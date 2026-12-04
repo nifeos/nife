@@ -39,7 +39,7 @@
 //! - The table it reads is not checked against the image's size (`check_disk_size`).
 
 use boot_slot::State;
-use globally_unique_identifier_partition_table::PartitionTable;
+use globally_unique_id_partition_table::PartitionTable;
 
 use crate::install;
 use crate::rollback::{

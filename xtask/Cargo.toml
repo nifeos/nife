@@ -17,7 +17,7 @@ workspace = true
 [dependencies]
 nifefs = { version = "0.1.0", path = "../crates/nifefs" }
 # The address-space map, milestone 206 (a program image has under 896 KiB): every archived program is checked against its image band.
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "141fe265905bda91217169353f8e3249dffef609" }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "462a80f76bea3d28d67d26cfc2414ff3e5ee5560" }
 # The documentation store (milestone 40). The index is built HERE, on a host with a heap and no
 # constraints, because the guest has neither: there is no directory iteration in this system, so
 # "what pages exist" cannot be discovered at runtime and has to be computed at image time. Only the
@@ -37,7 +37,7 @@ walk_pricing = { version = "0.1.0", path = "../crates/walk_pricing" }
 # wrote, from outside the guest, with the same parser the guest used and the same one whose host
 # tests run against tables `sgdisk` and macOS `diskutil` wrote. It also slices the data partition out
 # of the image so the host tool can open the filesystem inside it.
-globally_unique_identifier_partition_table = { version = "0.1.0", path = "../crates/globally_unique_identifier_partition_table" }
+globally_unique_id_partition_table = { version = "0.1.0", path = "../crates/globally_unique_id_partition_table" }
 moho_partition_types = { version = "0.1.0", path = "../crates/moho_partition_types" }
 uuid = { version = "1.28.0", default-features = false }
 # The FAT32 `mkfs` the installer lays its EFI system partition down with (milestone 578 (an ACPI
@@ -95,8 +95,7 @@ glyph_atlas = { version = "0.1.0", path = "../crates/glyph_atlas" }
 screen_console = { version = "0.1.0", path = "../crates/screen_console" }
 # The programs the shell can spawn (milestone 150): the packer refuses to build an archive missing
 # one, because a `Program` whose binary is not packed compiles, passes every host test and cannot be
-# spawned. Both `no_std`, so they cost the host build nothing.
-grant_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/grant_contract", rev = "f84cd7e6ff2efccbaf18988c584ff9bb7b32e4e7" }
+# spawned. `no_std`, so it costs the host build nothing.
 program_table = { version = "0.1.0", path = "../crates/program_table" }
 # To find a program's manifest note on the host and stage a copy of it that cannot be read
 # (milestone 597 (a program carries its manifest in an ELF note), provisional), for

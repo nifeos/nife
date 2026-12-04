@@ -951,7 +951,7 @@ fn actor(i: usize, doorbell: RendezvousId) {
             m.table.fill(None);
             let table = &mut m.table;
             sched::with_current_capability_table(|t| {
-                for (key, c) in t {
+                for (key, c) in t.iter() {
                     table[crate::capability_object::slot_index(key) as usize] =
                         Some((key.bits(), c));
                 }
@@ -1081,7 +1081,7 @@ fn abstract_capability(
         Object::PageFrame(phys, n) if n.get() == 1 => {
             Obj::Frame(w.frames.iter().position(|&f| f == phys)?)
         }
-        Object::Reply(tid) => Obj::Reply(tids.iter().position(|&t| t == tid)?),
+        Object::Reply(tid, _) => Obj::Reply(tids.iter().position(|&t| t == tid)?),
         _ => return None,
     };
     let badge = match *c.object() {

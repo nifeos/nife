@@ -37,11 +37,11 @@ const REPORT: u64 = 0;
 
 /// **The process domain** (slot 7): a supervision endpoint with `ENUMERATE`, whose members this
 /// program may name. Everything it can see comes through here, and both walks use it.
-const DOMAIN_SLOT: u64 = grant_contract::DOMAIN_SLOT;
+const DOMAIN_SLOT: u64 = moho_abi::grant::DOMAIN_SLOT;
 
 /// The declared second stream (slot 8, DECISIONS §67 (a program's second stream is a declaration,
 /// not a number)): complaints about the run, never about the domain, so `>` cannot swallow them.
-const DIAG_SLOT: u64 = grant_contract::DIAGNOSTICS_SLOT;
+const DIAG_SLOT: u64 = moho_abi::grant::DIAGNOSTICS_SLOT;
 
 /// Whether this process was granted a second stream, decided once in [`_start`].
 static HAS_DIAG: AtomicBool = AtomicBool::new(false);
@@ -59,32 +59,28 @@ interfaces_note::carry_interfaces!(&[
         version: machine_statistics_contract::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: byte_sink_contract::INTERFACE_ID,
-        version: byte_sink_contract::VERSION
+        id: moho_abi::byte_sink::INTERFACE_ID,
+        version: moho_abi::byte_sink::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: clock_contract::INTERFACE_ID,
-        version: clock_contract::VERSION
+        id: moho_abi::clock::INTERFACE_ID,
+        version: moho_abi::clock::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: counter_frequency_contract::INTERFACE_ID,
-        version: counter_frequency_contract::VERSION
+        id: moho_abi::counter_frequency::INTERFACE_ID,
+        version: moho_abi::counter_frequency::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: current_cpu_contract::INTERFACE_ID,
         version: current_cpu_contract::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: entropy_contract::INTERFACE_ID,
-        version: entropy_contract::VERSION
+        id: moho_abi::entropy::INTERFACE_ID,
+        version: moho_abi::entropy::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: grant_contract::INTERFACE_ID,
-        version: grant_contract::VERSION
-    },
-    interfaces_note::DeclaredInterface {
-        id: program_argument_contract::INTERFACE_ID,
-        version: program_argument_contract::VERSION
+        id: moho_abi::grant::INTERFACE_ID,
+        version: moho_abi::grant::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: socket_contract::INTERFACE_ID,
@@ -149,7 +145,7 @@ fn start(_a0: u64, a1: u64, _a2: u64) -> ! {
         });
         // What became of `tload` (milestone 126, DECISIONS §225): the machine's run queue and busy
         // share, from the machine statistics page when the owner granted it.
-        let machine = if is_granted(grant_contract::MACHINE_SLOT) {
+        let machine = if is_granted(moho_abi::grant::MACHINE_SLOT) {
             // SAFETY: granted only alongside a read-only mapping of the same frame at `PAGE_VIRTUAL_ADDRESS`,
             // which lives as long as this process (`system_initializer`'s spawn service).
             unsafe {
@@ -163,7 +159,7 @@ fn start(_a0: u64, a1: u64, _a2: u64) -> ! {
         top::write_machine_line(machine.as_ref(), &mut |bytes| write_on(REPORT, bytes));
     }
     found.write_report(&mut |bytes| write_on(REPORT, bytes));
-    send(REPORT, byte_sink_contract::end_of_stream(), 0, 0);
+    send(REPORT, moho_abi::byte_sink::end_of_stream(), 0, 0);
     exit();
 }
 
@@ -182,7 +178,7 @@ fn diag_slot() -> u64 {
 /// the first, so a `top` that exited without this would leave the prompt blocked.
 fn diag_end() {
     if HAS_DIAG.load(Ordering::Relaxed) {
-        send(DIAG_SLOT, byte_sink_contract::end_of_stream(), 0, 0);
+        send(DIAG_SLOT, moho_abi::byte_sink::end_of_stream(), 0, 0);
     }
 }
 
@@ -191,7 +187,7 @@ fn diag_end() {
 fn write_on(slot: u64, bytes: &[u8]) {
     let mut rest = bytes;
     while !rest.is_empty() {
-        let (words, n) = byte_sink_contract::pack(rest);
+        let (words, n) = moho_abi::byte_sink::pack(rest);
         send(slot, words.word_zero, words.word_one, words.word_two);
         rest = &rest[n..];
     }

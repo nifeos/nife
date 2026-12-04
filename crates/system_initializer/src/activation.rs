@@ -224,7 +224,7 @@ fn drop_name(spawn: &mut SpawnEndpoint) {
 }
 
 /// **Take a name's frame off the endpoint and copy the name into `out`** (milestone 1122 (every
-/// name travels on a page)): one `READ` frame laid out by `file_system_contract::grant::write_page`,
+/// name travels on a page)): one `READ` frame laid out by `file_system_contract::start_conventions::grant::write_page`,
 /// as a caretaker's granted name is. Returns the name's length. A plain message in the frame's
 /// place, a frame that will not map, a page that does not parse, or a name longer than `out` all
 /// read as the empty name, which nothing holds, so the verb refuses it as a name it does not know.
@@ -243,7 +243,7 @@ fn receive_name(spawn: &mut SpawnEndpoint, own_ut: u64, out: &mut [u8]) -> usize
     let page = unsafe {
         core::slice::from_raw_parts(theirs as *const u8, spawn_protocol::IMAGE_PAGE as usize)
     };
-    match file_system_contract::grant::page_name(page) {
+    match file_system_contract::start_conventions::grant::page_name(page) {
         Some(name) if name.len() <= out.len() => {
             out[..name.len()].copy_from_slice(name);
             name.len()
@@ -283,7 +283,7 @@ fn approval_document<'a>(
     text: &'a mut [u8; PAGE_BYTES],
 ) -> Option<installed_programs::approval::Document<'a>> {
     let store = files.named(
-        fs_operation::OPENDIR,
+        fs_operation::Operation::OPENDIR,
         act,
         installed_programs::approval::STORE,
         directory::rights::ENUMERATE | directory::rights::READ | directory::rights::DESCEND,
@@ -291,7 +291,7 @@ fn approval_document<'a>(
     let mut name_buf = [0u8; installed_programs::approval::NAME_MAXIMUM];
     let answer = if store >= 0 {
         let file = files.named(
-            fs_operation::OPEN,
+            fs_operation::Operation::OPEN,
             store as u64,
             name_of(name, &mut name_buf),
             0,
@@ -342,7 +342,8 @@ pub(super) struct Answer {
 /// **The longest name an [`Ask`] carries**: a zone's, the longest of the two names an ask may
 /// hold, so a directory's fits too (milestone 1122 (every name travels on a page)).
 const ASK_NAME_BYTES: usize = capability_manifest_note::MAXIMUM_ZONE_BYTES;
-const _: () = assert!(ASK_NAME_BYTES >= file_system_contract::grant::MAXIMUM_NAME_BYTES);
+const _: () =
+    assert!(ASK_NAME_BYTES >= file_system_contract::start_conventions::grant::MAXIMUM_NAME_BYTES);
 
 /// **The ask an owner's `--approved` install's check refused** (milestone 911): its kind
 /// (`spawn_protocol::ASK_NETWORK` and its neighbors, zero for none), a directory's rights, and a
@@ -471,7 +472,7 @@ pub(super) fn package_manager_parts(
 }
 
 /// **The image's package catalog, copied into a fresh page of the child's own region**, for a
-/// child that declares `grant_contract::Manifest::catalog` (milestone 809 (the package client becomes
+/// child that declares `moho_abi::grant::Manifest::catalog` (milestone 809 (the package client becomes
 /// a program)), and mapped read-only at `std_runtime_contract::CATALOG_PAGE`. The rest of the page
 /// is zero, which is where the text ends. `None` if the catalog does not fit in a page or the page
 /// could not be made; the spawn is then refused rather than started with half a catalog.
@@ -547,7 +548,7 @@ pub(super) fn activate(
         }
         _ => None,
     };
-    let mut named = [0u8; file_system_contract::grant::MAXIMUM_NAME_BYTES];
+    let mut named = [0u8; file_system_contract::start_conventions::grant::MAXIMUM_NAME_BYTES];
     // A vouch's name follows its frames, which `take_frames` has just taken; a revoke's names
     // the approval to drop (milestone 911 (scripted installs grant only what the owner's
     // approval file allows)). Each is its own frame (milestone 1122 (every name travels on a
@@ -1166,7 +1167,7 @@ fn store_approval(
     if let Some(buf) = store {
         let mut name_buf = [0u8; installed_programs::approval::NAME_MAXIMUM];
         let file = files.named(
-            fs_operation::OPEN,
+            fs_operation::Operation::OPEN,
             act2 as u64,
             name_of(document.name().as_bytes(), &mut name_buf),
             0,
@@ -1224,7 +1225,7 @@ fn drop_approval(cx: &EditContext, named: &[u8]) -> Answer {
     // holds it, so the store is opened carrying that right. A store this boot cannot open is
     // the state the request asks for, and the answer is `Done`.
     let act2 = files.named(
-        fs_operation::OPENDIR,
+        fs_operation::Operation::OPENDIR,
         act,
         installed_programs::approval::STORE,
         directory::rights::ENUMERATE
@@ -1237,7 +1238,7 @@ fn drop_approval(cx: &EditContext, named: &[u8]) -> Answer {
     }
     let mut name_buf = [0u8; installed_programs::approval::NAME_MAXIMUM];
     let gone = files.named(
-        fs_operation::UNLINK,
+        fs_operation::Operation::UNLINK,
         act2 as u64,
         name_of(name.as_bytes(), &mut name_buf),
         0,
@@ -1248,7 +1249,7 @@ fn drop_approval(cx: &EditContext, named: &[u8]) -> Answer {
         // opened from is a store the file is gone from, and `Done` is the answer; one that
         // still opens it is the refusal.
         let act3 = files.named(
-            fs_operation::OPENDIR,
+            fs_operation::Operation::OPENDIR,
             act,
             installed_programs::approval::STORE,
             directory::rights::ENUMERATE | directory::rights::READ | directory::rights::DESCEND,
@@ -1256,7 +1257,7 @@ fn drop_approval(cx: &EditContext, named: &[u8]) -> Answer {
         if act3 >= 0 {
             let mut name_buf = [0u8; installed_programs::approval::NAME_MAXIMUM];
             let file = files.named(
-                fs_operation::OPEN,
+                fs_operation::Operation::OPEN,
                 act3 as u64,
                 name_of(name.as_bytes(), &mut name_buf),
                 0,

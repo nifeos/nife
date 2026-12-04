@@ -95,17 +95,25 @@ fn start() -> Option<crate::sched::RendezvousId> {
         };
         count += 1;
     };
-    for (window, va, kind) in [
+    for (base, va, kind) in [
         (
-            system_top_group,
+            system_top_group.map(|w| w.base_physical_address()),
             SYSTEM_TOP_GROUP_VIRTUAL_ADDRESS,
             SYSTEM_TOP_GROUP_KIND,
         ),
-        (system, SYSTEM_VIRTUAL_ADDRESS, SYSTEM_KIND),
-        (always_on, ALWAYS_ON_VIRTUAL_ADDRESS, ALWAYS_ON_KIND),
+        (
+            system.map(|w| w.base_physical_address()),
+            SYSTEM_VIRTUAL_ADDRESS,
+            SYSTEM_KIND,
+        ),
+        (
+            always_on.map(|w| w.base_physical_address()),
+            ALWAYS_ON_VIRTUAL_ADDRESS,
+            ALWAYS_ON_KIND,
+        ),
     ] {
-        if let Some(w) = window {
-            add(va, w.base_physical_address, Flags::user_device(), kind);
+        if let Some(base) = base {
+            add(va, base, Flags::user_device(), kind);
         }
     }
     // The syscon has no discovery of its own: the SYS window's presence says the machine is a

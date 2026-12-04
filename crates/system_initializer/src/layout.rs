@@ -104,9 +104,9 @@ pub(super) const CARETAKER_STACK_PAGES: u64 = 4;
 pub(super) const FS_CLIENT_PAGE_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0060_0000).start();
 
 /// **Where a caretaker reads its grant page, read-only**: the granted directory's name and, for
-/// `fs_nameset_caretaker`, the name set (`file_system_contract::grant::write_page`).
+/// `fs_nameset_caretaker`, the name set (`file_system_contract::start_conventions::grant::write_page`).
 pub(super) const GRANT_PAGE_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(file_system_contract::grant::PAGE_VIRTUAL_ADDRESS)
+    .page(file_system_contract::start_conventions::grant::PAGE_VIRTUAL_ADDRESS)
     .start();
 
 /// **The job pool**: six live native jobs and one `std` program's region
@@ -127,7 +127,7 @@ pub const JOBS_BUDGET_PAGES: u64 = program_table::JOB_POOL_PAGES;
 /// - Reserved at boot, not borrowed, whether or not an image ever runs.
 pub const IMAGE_POOL_PAGES: u64 = program_table::image_region_pages(
     spawn_protocol::IMAGE_MAXIMUM_PAGES,
-    grant_contract::StartupContract::Std,
+    moho_abi::grant::StartupContract::Std,
     JOB_REGION_PAGES,
 ) + spawn_protocol::IMAGE_MAXIMUM_PAGES
     + 2 * installed_programs::GENERATION_MAXIMUM_PAGES as u64;
@@ -223,12 +223,12 @@ pub(super) const NET_STACK_ROLE_SERVER: u64 = 0;
 /// through the console's two-endpoint protocol.
 pub(super) const LINE_EDITOR_MODE_CONSOLE: u64 = 0;
 /// `line_editor.rs`'s own `MODE_DISPLAY`: the `graphical_terminal` session's wiring, prints through
-/// `display_terminal`'s `OPERATION_WRITE`/one-`CALL` contract instead.
+/// `display_terminal`'s `Operation::WRITE`/one-`CALL` contract instead.
 pub(super) const LINE_EDITOR_MODE_DISPLAY: u64 = 1;
 
 // The VAs each program hardcodes; they must match console.rs / input.rs / line_editor.rs / swish.rs.
 pub(super) const CON_SHARED_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0060_0000).start(); // console reads text here; line_editor writes it
-/// Where the console maps the page `display_terminal` reads an `OPERATION_WRITE`'s bytes from, when a
+/// Where the console maps the page `display_terminal` reads an `Operation::WRITE`'s bytes from, when a
 /// screen was wired beside the UART. Must match `components/src/console.rs`'s `SCREEN_OUT_VA`.
 pub(super) const CON_SCREEN_OUT_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0068_0000).start();
 /// `console.rs`'s own `MODE_SCREEN`: [`LINE_EDITOR_MODE_CONSOLE`]'s reasoning, one program over.

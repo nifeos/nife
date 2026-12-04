@@ -10,6 +10,10 @@
 
 use core::num::NonZeroU64;
 
+use driver_process_contract::device_hand_off::{
+    BackingEscapeBlock, DirectRole, DisplayRole, VictimFrame,
+};
+
 use super::*;
 use crate::capability_object::{
     Rights, interrupt_capability, memory_region_capability, page_frame_run_capability,
@@ -27,9 +31,6 @@ const DMA_PAGE_FRAMES: u64 = 1 + graphics_contract::SURFACE_PAGE_FRAMES as u64;
 const SURFACE_RUN: NonZeroU64 = page_frame_run_len(graphics_contract::SURFACE_PAGE_FRAMES as u64);
 const DMA_RUN: NonZeroU64 = page_frame_run_len(DMA_PAGE_FRAMES);
 const ONE_PAGE_RUN: NonZeroU64 = NonZeroU64::MIN;
-
-/// The driver binary's escape-attempt role; must match `components/src/gpu_driver.rs` `ROLE_BACKING_ESCAPE`.
-const ROLE_BACKING_ESCAPE: u64 = 1;
 
 /// The budget, in pages, every program on this path draws its page tables from.
 ///
@@ -96,7 +97,7 @@ pub fn start(
     driver_image: &'static [u8],
     client_image: &'static [u8],
 ) -> Option<(RendezvousId, RendezvousId)> {
-    let (driver_report, display_ep, surface) = wire_driver(driver_image, 0, 0)?;
+    let (driver_report, display_ep, surface) = wire_driver(driver_image, DisplayRole::Serve)?;
 
     let client_report = crate::sched::create_rendezvous();
     let budget =
@@ -142,13 +143,19 @@ pub fn start(
 ///
 /// Returns `(report endpoint, the victim frame's physical address)`, or `None` if no GPU is on the
 /// bus. The driver gets the honest driver's world exactly, and no client. The kernel picks the
-/// victim frame, passes it in `arg2`, and never frees it, since a device has been told to read it.
+/// victim frame, passes it (in `arg2` on a mediated grant, in the device handoff record on a direct
+/// one), and never frees it, since a device has been told to read it.
 /// See nifeos/record:notes/framebuffer-contract/kernel-wiring.md.
 pub fn start_backing_escape(driver_image: &'static [u8]) -> Option<(RendezvousId, u64)> {
     let victim = crate::memory::alloc()
         .expect("no victim frame for the backing-escape test")
         .physical_address();
-    let (report, _, _) = wire_driver(driver_image, ROLE_BACKING_ESCAPE, victim)?;
+    let (report, _, _) = wire_driver(
+        driver_image,
+        DisplayRole::BackingEscape(BackingEscapeBlock {
+            victim: VictimFrame::at(victim),
+        }),
+    )?;
     Some((report, victim))
 }
 
@@ -189,12 +196,18 @@ pub(crate) const GPU_SURFACE_RUN: NonZeroU64 = SURFACE_RUN;
 /// The region is one contiguous, zeroed run of [`DMA_PAGE_FRAMES`] frames, registered with
 /// `crate::virtual_io` as one region and granted as one `PageFrame` capability (§102).
 pub(crate) fn wire_device() -> Option<GpuDevice> {
-    let d = crate::pci::find_gpu_device()?;
+    let Some(d) = crate::pci::find_gpu_device() else {
+        crate::println!("  display: REFUSED, no display function is found");
+        return None;
+    };
 
     // Contiguous, so the device's backing is one memory entry and the IOMMU domain one range.
-    let dma = crate::memory::alloc_contiguous_zeroed(DMA_PAGE_FRAMES as usize)
-        .expect("no contiguous DMA region for the GPU driver")
-        .physical_address();
+    // A direct carve refused for want of memory falls back to here: no region wires nothing.
+    let Some(dma) = crate::memory::alloc_contiguous_zeroed(DMA_PAGE_FRAMES as usize) else {
+        crate::println!("  display: REFUSED, no contiguous DMA region is free");
+        return None;
+    };
+    let dma = dma.physical_address();
     // A progenitor-built driver has no other way to learn the region's physical base.
     super::write_dma_phys(dma);
     let surface = dma + FRAME_BYTES; // page 1 onward: the frames the client also maps
@@ -208,6 +221,7 @@ pub(crate) fn wire_device() -> Option<GpuDevice> {
         DMA_PAGE_FRAMES * FRAME_BYTES,
         Some(d.rid), // the PCIe requester id the IOMMU keys its tables on
     ) else {
+        crate::println!("  display: REFUSED, the transport did not register it");
         free_dma(dma);
         return None;
     };
@@ -217,7 +231,7 @@ pub(crate) fn wire_device() -> Option<GpuDevice> {
     // A line that already has a driver is refused (step 1 of milestone 1065 (MSI replaces the
     // interrupt lines on aarch64 and riscv64)), and the GPU is not wired: its driver would wait on
     // interrupts that go to the other one.
-    if !super::route_interrupt_or_report(d.intid, interrupt_ep, "display") {
+    if !super::route_interrupt_or_report(d.intid, interrupt_ep, "display", Some(d.rid)) {
         crate::virtual_io::unregister(vid);
         free_dma(dma);
         return None;
@@ -245,16 +259,15 @@ fn free_dma(dma: u64) {
 /// retire, because on a shared INTx line another PCI function's driver can own the same line.
 static LAST_GPU_DRIVER: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
-/// The shared half of both spawns: [`wire_device`], then spawn `driver_image` at `role` with
-/// `arg2`. Returns `(report endpoint, display endpoint, the surface's physical base)`.
+/// The shared half of both spawns: [`wire_device`], then spawn `driver_image` at `role`.
+/// Returns `(report endpoint, display endpoint, the surface's physical base)`.
 ///
 /// BUGS: the GPU driver it started last is retired before [`wire_device`] runs, because the new
 /// bind would be refused while that driver holds the line. So when `wire_device` then fails, the
 /// old driver is already on its way out and the display has no driver until the next wiring.
 fn wire_driver(
     driver_image: &'static [u8],
-    role: u64,
-    arg2: u64,
+    role: DisplayRole,
 ) -> Option<(RendezvousId, RendezvousId, u64)> {
     // One GPU: a driver this function started earlier and left serving is replaced, not refused
     // (milestone 1065 step 1). A line held for the boot, by a progenitor's driver, stays held.
@@ -265,15 +278,13 @@ fn wire_driver(
         // `false` when the last driver already gave the line back by leaving: nothing to retire.
         let _retired = crate::sched::retire_interrupt_driver(d.intid, last - 1);
     }
-    // The GPU driver itself, on a function the IOMMU confines, gets the direct grant (milestone
-    // 1202 (direct transports for the other four virtio drivers)). The escape role stays on the
-    // mediated grant: its victim frame rides in `arg2`, which a direct handoff fills, and the IOMMU
-    // refuses its backing on either grant.
-    if role == 0
-        && let Some(d) = crate::pci::find_gpu_device()
+    // Either role, on a function the IOMMU confines, gets the direct grant (milestone 1202
+    // (direct transports for the other four virtio drivers)). The escape role's victim frame is its
+    // block in the device handoff record instead of the third spawn word.
+    if let Some(d) = crate::pci::find_gpu_device()
         && let Ok(window) = super::virtual_io_grant::choose(&d)
     {
-        return wire_direct_driver(driver_image, &d, &window);
+        return wire_direct_driver(driver_image, &d, &window, role);
     }
     LAST_GPU_GRANT_DIRECT.store(false, core::sync::atomic::Ordering::Relaxed);
     let GpuDevice {
@@ -284,6 +295,11 @@ fn wire_driver(
         surface,
     } = wire_device()?;
 
+    // The escape role's victim frame; unused (0) by the GPU driver.
+    let arg2 = match role {
+        DisplayRole::Serve => 0,
+        DisplayRole::BackingEscape(block) => block.victim.physical_address(),
+    };
     let display_ep = crate::sched::create_rendezvous(); // client WRITE (CALL) -> driver READ
     let driver_report = crate::sched::create_rendezvous();
 
@@ -313,10 +329,10 @@ fn wire_driver(
         run(
             driver_image,
             Spawn {
-                arg0: role, // 0 = the GPU driver; 1 = the escape attempt
+                arg0: u64::from(role.number()), // 0 = the GPU driver; 1 = the escape attempt
                 // The region's first page carries its address, as for a progenitor-built driver.
                 arg1: 0,
-                arg2,        // the escape role's victim frame; unused (0) by the GPU driver
+                arg2,
                 grants: &[], // every one of them is placed above, at its own slot
                 maps: &[],
                 windows: &[],
@@ -347,21 +363,23 @@ pub fn was_last_driver_granted_direct() -> bool {
 /// [`wire_driver`]'s GPU driver on a direct grant of `d`: the function's structure pages, and the
 /// whole DMA run confined by the IOMMU and mapped where the startup page lists it, too long for
 /// [`Mapping`]s and so a spawn-time run. Slot 2 gets a stand-in the driver never uses, and slot 5,
-/// the run the driver maps itself on a mediated grant, stays empty. `None` when
+/// the run the driver maps itself on a mediated grant, stays empty. `role` travels, with its
+/// arguments, in the device handoff record. `None` when
 /// [`super::virtual_io_grant::carve_unmapped`] finds no run, the IOMMU refuses the function, or the
 /// line already has a driver.
 fn wire_direct_driver(
     driver_image: &'static [u8],
     d: &crate::pci::PciVirtualIoDevice,
     window: &driver_process_contract::virtual_io::RegisterWindow,
+    role: DisplayRole,
 ) -> Option<(RendezvousId, RendezvousId, u64)> {
     let (direct, dma) =
-        super::virtual_io_grant::carve_unmapped(d, window, 0, DMA_PAGE_FRAMES as usize)?;
+        super::virtual_io_grant::carve_unmapped(d, window, role, DMA_PAGE_FRAMES as usize)?;
     let surface = dma + FRAME_BYTES; // page 1 onward: the frames the client also maps
     let interrupt_ep = crate::sched::create_rendezvous();
     // A line that already has a driver is refused (milestone 1065 step 1). The carved run stays
     // the function's, as it does across grants.
-    if !super::route_interrupt_or_report(d.intid, interrupt_ep, "display") {
+    if !super::route_interrupt_or_report(d.intid, interrupt_ep, "display", Some(d.rid)) {
         return None;
     }
     crate::arch::interrupt_controller::enable(d.intid);
@@ -391,13 +409,12 @@ fn wire_direct_driver(
         .expect("driver slot 3 was occupied");
         crate::sched::grant_at(DRIVER_SLOT_BUDGET, memory_region_capability(budget))
             .expect("driver slot 4 was occupied");
-        let words = direct.words;
         run_with_device_run(
             driver_image,
             Spawn {
-                arg0: words[0],
-                arg1: words[1],
-                arg2: words[2],
+                arg0: 0,
+                arg1: 0,
+                arg2: 0,
                 grants: &[], // every one of them is placed above, at its own slot
                 maps: direct.maps(),
                 windows: &direct.windows,
@@ -425,7 +442,7 @@ fn wire_direct_driver(
 /// The caller must receive `FLUSHED` on the report endpoint after the client's first flush, or
 /// the driver never serves a second one; see [`start_terminal`].
 pub fn start_driver(driver_image: &'static [u8]) -> Option<(RendezvousId, RendezvousId, u64)> {
-    wire_driver(driver_image, 0, 0)
+    wire_driver(driver_image, DisplayRole::Serve)
 }
 
 /// What the kernel keeps after wiring a display terminal onto the scanout.
@@ -435,9 +452,9 @@ pub struct TerminalWiring {
     /// The terminal's status endpoint.
     pub term_report: RendezvousId,
     /// The endpoint the terminal serves. The kernel holds WRITE, so it can play **both** classes
-    /// of sender: an application (`OPERATION_WRITE`) and an input source (`OPERATION_BYTES`).
+    /// of sender: an application (`Operation::WRITE`) and an input source (`Operation::BYTES`).
     pub term: RendezvousId,
-    /// The application's output page, so the kernel can put the bytes of an `OPERATION_WRITE` there.
+    /// The application's output page, so the kernel can put the bytes of an `Operation::WRITE` there.
     pub out: u64,
     /// The scanout frames, so the kernel can read the picture back through the direct map and
     /// grade it against a value it computed itself.
@@ -483,7 +500,7 @@ pub fn start_terminal(
         "video_terminal::script's geometry and the scanout's have drifted apart",
     );
 
-    let (driver_report, display_ep, surface) = wire_driver(driver_image, 0, 0)?;
+    let (driver_report, display_ep, surface) = wire_driver(driver_image, DisplayRole::Serve)?;
     let t = spawn_terminal(
         SURFACE_RUN,
         term_image,
@@ -583,17 +600,16 @@ struct SpawnedTerminal {
 /// Where `framebuffer_driver` finds the covered part of the aperture, a service window on the
 /// address-space map. Must match `components/src/framebuffer_driver.rs`'s `APERTURE_VA`.
 const SCREEN_APERTURE_VA: u64 = moho_abi::layout::SERVICE_WINDOWS.page(0x5800_0000).start();
-const _: () = assert!(moho_abi::layout::SERVICE_WINDOWS.contains_range(
-    SCREEN_APERTURE_VA,
-    SCREEN_APERTURE_VA + MAXIMUM_APERTURE_PAGES * page_frames::FRAME_BYTES
-));
 
-/// The most aperture pages this wiring maps: 8 MiB, four 2 MiB page-table windows.
+/// The most aperture pages this wiring maps: everything from [`SCREEN_APERTURE_VA`] to the end of
+/// its band, 128 MiB, which holds a 7680x4320 screen of four-byte pixels.
 ///
-/// The tables come out of the driver's own address-space budget (`AS_OVERHEAD`, sixteen pages shared
-/// with its image and stack), so this is a bound. xenon's 1920x1080 is 2,025 pages; a larger screen
-/// gets a terminal over the rows that fit (see [`start_screen_terminal`]).
-const MAXIMUM_APERTURE_PAGES: u64 = 2048;
+/// Only the address space bounds it. The driver's region grows by the tables and mapping records
+/// the mapped pages need (`load`'s `windowed` count), so a screen costs in proportion to itself: a
+/// 3840x2160 one is 8,100 pages, for 16 tables and 48 record pages. A larger screen gets a
+/// terminal over the rows that fit (see [`start_screen_terminal`]).
+const MAXIMUM_APERTURE_PAGES: u64 =
+    (moho_abi::layout::SERVICE_WINDOWS.end() - SCREEN_APERTURE_VA) / FRAME_BYTES;
 
 // The firmware screen driver's capability table. Must match components/src/framebuffer_driver.rs.
 const SCREEN_SLOT_REPORT: u64 = 0;
@@ -633,8 +649,8 @@ fn screen_terminal_aperture(
     let offset = screen.base % FRAME_BYTES;
     let mut pages = (offset + aperture.span() as u64).div_ceil(FRAME_BYTES);
     if pages > MAXIMUM_APERTURE_PAGES {
-        // A screen too large to map whole (past 8 MiB, so a 2560x1440 or a 4K panel) gets the
-        // shell over the rows that fit rather than no shell at all. Each surface row is `scale`
+        // A screen too large to map whole gets the shell over the rows that fit rather than no
+        // shell at all. Each surface row is `scale`
         // screen rows of `stride` bytes.
         let row_bytes = screen.stride as u64 * aperture.scale() as u64;
         let fit = (MAXIMUM_APERTURE_PAGES * FRAME_BYTES - offset) / row_bytes;
@@ -757,16 +773,16 @@ pub fn start_screen_terminal(
 }
 
 impl TerminalWiring {
-    /// **Play the application**: put `text` in the output page and `OPERATION_WRITE` it.
+    /// **Play the application**: put `text` in the output page and `Operation::WRITE` it.
     ///
     /// Returns when the terminal has drawn it and the GPU driver has put it on the scanout,
-    /// because that is what the terminal contract says an `OPERATION_WRITE` reply means (the bytes are
+    /// because that is what the terminal contract says an `Operation::WRITE` reply means (the bytes are
     /// on the console's side). So a test needs no polling and no sleep between writes.
     pub fn print(&self, text: &[u8]) {
         super::term_print(self.out, self.term, text);
     }
 
-    /// **Play the input driver**: `OPERATION_BYTES` these keystrokes, eight to a message.
+    /// **Play the input driver**: `Operation::BYTES` these keystrokes, eight to a message.
     ///
     /// Byte for byte the framing `components/src/input.rs` sends and the compositor forwards
     /// (DECISIONS §33), which is the point: the display terminal is fed by the same driver half
@@ -778,7 +794,8 @@ impl TerminalWiring {
             for (k, &b) in chunk.iter().enumerate() {
                 w1 |= (b as u64) << (8 * k);
             }
-            let w0 = terminal_contract::req(terminal_contract::OPERATION_BYTES, chunk.len() as u64);
+            let w0 = terminal_contract::request(terminal_contract::Operation::BYTES, chunk.len())
+                .expect("a count the operation takes");
             assert_eq!(
                 crate::sched::ipc_call(self.term, [w0, w1])[0],
                 0,

@@ -53,7 +53,7 @@
 //   1. park cores 1..n
 //   2. set up a PHYSICAL stack (adrp)
 //   3. zero .bss (adrp)
-//   4. build a crude 1 GiB-block map: device @ 0, RAM @ 0x4000_0000
+//   4. build a crude 1 GiB-block map: device @ 0, RAM @ 0x4000_0000, the device tree's block
 //   5. TTBR0 = TTBR1 = that map
 //   6. MMU on. We are still executing at the physical address, via TTBR0's identity map.
 //   7. sp = the HIGH virtual address of the stack
@@ -72,16 +72,21 @@
 .section ".text.boot", "ax"
 .global _boot
 
-// The boot map is deliberately COARSE and PERMISSIVE: two 1 GiB blocks, and the RAM one is
+// The boot map is deliberately COARSE and PERMISSIVE: 1 GiB blocks, and the RAM one is
 // executable everywhere. It exists to survive the next twenty instructions, nothing more.
 // mmu.rs immediately replaces it with a fine-grained map that enforces W^X and punches out
-// the guard page. Linux does exactly this, for exactly this reason.
+// the guard page.
 //
 //   block @ 0x0000_0000, DEVICE:  AF | PXN | UXN | block
 //   block @ 0x4000_0000, NORMAL:  AF | SH_inner | AttrIdx=1 | UXN | block   (PXN clear: we
 //                                 must be able to execute our own .text)
 .equ BOOT_DEVICE_BLOCK, 0x0060000000000401
 .equ BOOT_NORMAL_BLOCK, 0x0040000040000705
+
+// The attributes of a block added for the device tree: BOOT_NORMAL_BLOCK's, read-only (AP[2]) and
+// PXN as well, and no address. Name: provisional, minted 2026-12-03 (UTC) by
+// lane/aarch64-boot-map-reach.
+.equ BOOT_TREE_BLOCK,   0x0060000000000785
 
 // MAIR: slot 0 = Device-nGnRnE (0x00), slot 1 = Normal write-back (0xff).
 .equ BOOT_MAIR,         0xff00
@@ -107,7 +112,7 @@ _boot:
     // **What is verified and what is a firmware contract.** That QEMU puts a device tree here is
     // verified continuously: `device_tree_pointer_was_provided` in main.rs fails if x0 arrives as
     // zero, and it exists because milestone 1 shipped an ELF, printed x0, and got zero. That
-    // U-Boot's `booti` does the same is Linux's arm64 boot protocol
+    // U-Boot's `booti` does the same is the arm64 boot protocol
     // (Documentation/arch/arm64/booting.rst: x0 is the physical address of the device tree blob,
     // x1-x3 zero), which is a contract this project has not yet held a board to. It is the first
     // thing milestone 127's bench list checks.
@@ -178,6 +183,28 @@ _boot_el1:
     ldr     x2, =BOOT_NORMAL_BLOCK
     str     x2, [x1, #8]
 
+    // L1[n]: the 1 GiB block or blocks holding the device tree, when it is above both of those.
+    // The kernel reads it before its first print, at an address the firmware chose, and VBAR_EL1
+    // holds nothing yet, so a fault on that read is silent. Only those blocks, not all of memory:
+    // a Normal mapping lets the core read speculatively from whatever is there, devices included.
+    // The tree is at most 2 MiB (Documentation/arch/arm64/booting.rst), so it spans at most two.
+    // One at or above 512 GiB is past this L1 table and is left unmapped.
+    ldr     x4, =BOOT_TREE_BLOCK
+    lsr     x2, x19, #30                // the block of its first byte
+    mov     x3, #0x1fffff
+    add     x3, x19, x3
+    lsr     x3, x3, #30                 // the block of its last possible byte
+2:  cmp     x2, #2
+    b.lo    3f                          // L1[0] and L1[1] are already written
+    cmp     x2, #512
+    b.hs    4f
+    orr     x5, x4, x2, lsl #30
+    str     x5, [x1, x2, lsl #3]
+3:  add     x2, x2, #1
+    cmp     x2, x3
+    b.ls    2b
+4:
+
     // --- turn the MMU on ---
 
     ldr     x2, =BOOT_MAIR
@@ -243,8 +270,8 @@ _boot_el1:
 // criterion: at EL1 these are either invisible (the kernel cannot write `HCR_EL2`) or read as
 // something the kernel would then believe. Each one cites where it comes from; the register
 // descriptions are Arm DDI 0487 (the Arm Architecture Reference Manual for A-profile), and the
-// choice of *which* ones is checked against Linux's `arch/arm64/kernel/head.S` `init_el2`, which
-// is the same list arrived at independently by people who have booted on everything.
+// choice of *which* ones is checked against OpenBSD's `drop_to_el1` (`locore.S` 1.53) and FreeBSD's
+// `enter_kernel_el` (`locore.S`).
 //
 // **Not here, and deliberately:** `SCTLR_EL2` is left alone, because the arm64 boot protocol
 // requires the MMU and caches to be off on entry and this kernel takes that contract rather than
@@ -269,8 +296,8 @@ enter_el1:
     // 1. SCTLR_EL1. Its reset value is UNKNOWN and this is the register the MMU-enable below
     //    read-modify-writes, so entering at EL2 without this would `orr` three bits into
     //    garbage. 0x30d0_0800 is the RES1 bits (11, 20, 22, 23, 28, 29) and nothing else: MMU
-    //    off, caches off, alignment checking off, little-endian. Linux spells the same constant
-    //    `INIT_SCTLR_EL1_MMU_OFF`.
+    //    off, caches off, alignment checking off, little-endian. OpenBSD's `drop_to_el1` writes
+    //    the same constant, `SCTLR_RES1`.
     mov     x0, #0x0800
     movk    x0, #0x30d0, lsl #16
     msr     sctlr_el1, x0
@@ -301,15 +328,16 @@ enter_el1:
     //
     //    **Every field is zero except HPMN (bits 4:0), and HPMN is not zero on purpose.** It says
     //    how many event counters EL1 may use, and zero is a RESERVED value unless the part has
-    //    FEAT_HPMN0, which the Cortex-A57 on argon (Armv8.0) does not: the Arm ARM makes the
-    //    split CONSTRAINED UNPREDICTABLE, and EL1's `PMCR_EL0.N` reads HPMN back. This wrote 0 from
-    //    2026-09-02, when the drop was built, until milestone 74's boot line found it on
-    //    2026-09-19 by printing `0 event counters visible` under `NIFE_EL2=1` and 6 without it. Linux's `init_el2`
-    //    (`arch/arm64/include/asm/el2_setup.h`) does exactly this, HPMN = `PMCR_EL0.N` read at
-    //    EL2, where N is the real count. Gated on `ID_AA64DFR0_EL1.PMUVer` like every other PMU
-    //    access in this kernel, because `PMCR_EL0` is UNDEFINED without PMUv3; there, HPMN is
-    //    RES0 and zero is right. The cycle counter is not an event counter and never depended on
-    //    this; nothing in this kernel uses an event counter yet either.
+    //    FEAT_HPMN0, which the Cortex-A57 on argon (Armv8.0) does not: the Arm ARM makes the split
+    //    CONSTRAINED UNPREDICTABLE, and EL1's `PMCR_EL0.N` reads HPMN back. This wrote 0 from
+    //    2026-09-02, when the drop was built, until the boot line of milestone 74 (cycle counters)
+    //    found it on 2026-09-19 by printing `0 event counters visible` under `NIFE_EL2=1` and 6 without it. So HPMN is
+    //    `PMCR_EL0.N` read at EL2, where N is the real count (Arm DDI 0487, `MDCR_EL2.HPMN`), as
+    //    FreeBSD's hypervisor does (`vmm_reset.c`); no BSD boot drop sets it. Gated on
+    //    `ID_AA64DFR0_EL1.PMUVer` like every other PMU access in this kernel, because `PMCR_EL0` is
+    //    UNDEFINED without PMUv3; there, HPMN is RES0 and zero is right. The cycle counter is not
+    //    an event counter and never depended on this; nothing in this kernel uses an event counter
+    //    yet either.
     mov     x0, xzr
     mrs     x1, id_aa64dfr0_el1
     ubfx    x1, x1, #8, #4              // PMUVer
@@ -321,8 +349,8 @@ enter_el1:
 5:  msr     mdcr_el2, x0
 
     // 6. MDSCR_EL1 = 0: no EL1 debug exceptions armed (MDE, SS). Reset UNKNOWN, and a bootloader
-    //    that was itself debugged can leave single-stepping on. Linux zeroes this on the same
-    //    path and for the same reason.
+    //    that was itself debugged can leave single-stepping on. OpenBSD's `start_mmu`
+    //    zeroes it too.
     msr     mdscr_el1, xzr
 
     // 7. The counter and timer. Two writes, and the second is the one that matters here.
@@ -360,11 +388,12 @@ enter_el1:
     //     every EL1 write of `ICC_SRE_EL1.SRE` read back as zero, and `ICC_SRE_EL2.SRE` (bit 0) is
     //     this level's own switch. Both set, then `isb` and read back; only if SRE stuck is
     //     `ICH_HCR_EL2` zeroed, which turns the virtual CPU interface off so nothing is diverted to
-    //     it. That is Linux's `__init_el2_gicv3` (arch/arm64/include/asm/el2_setup.h, v6.16),
-    //     including the guard: `ID_AA64PFR0_EL1.GIC` (bits 27:24) zero means the core has no
-    //     system-register interface, the registers do not exist, and touching them is UNDEFINED.
-    //     So a GICv2 machine, argon's, skips the whole step. `gic_cpu_interface::initialize_this_cpu`
-    //     asserts the EL1 half actually stuck.
+    //     it. OpenBSD and FreeBSD set the same two bits in their drops, and neither reads them back
+    //     nor writes `ICH_HCR_EL2`: those rest on Arm IHI 0069's entries for `ICC_SRE_EL2` and
+    //     `ICH_HCR_EL2`. The guard is NetBSD's `drop_to_el1` one: `ID_AA64PFR0_EL1.GIC` (bits
+    //     27:24) zero means the core has no system-register interface, the registers do not exist,
+    //     and touching them is UNDEFINED. So a GICv2 machine, argon's, skips the whole step.
+    //     `gic_cpu_interface::initialize_this_cpu` asserts the EL1 half actually stuck.
     mrs     x0, id_aa64pfr0_el1
     ubfx    x0, x0, #24, #4
     cbz     x0, 8f

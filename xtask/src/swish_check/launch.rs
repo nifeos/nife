@@ -182,7 +182,7 @@ impl RebootPhase<'_> {
     fn wait_prompt(&self, seconds: u64) -> bool {
         let deadline = Instant::now() + Duration::from_secs(seconds);
         while Instant::now() < deadline {
-            if self.seen.lock().expect("transcript lock").ends_with("$ ") {
+            if ends_at_a_prompt(&self.seen.lock().expect("transcript lock")) {
                 return true;
             }
             std::thread::sleep(Duration::from_millis(100));
@@ -266,10 +266,24 @@ fn screen_rows(
     Ok(screen)
 }
 
-/// **Launch `graphical_terminal` from the prompt a boot is sitting at, read the screen, and press
-/// one key** through either [`Keystrokes`] source. Called by [`swish_check_boot`] once its
-/// script has finished and the prompt is back, on a boot that has a virtio-gpu attached; `sock` is
-/// that gpu's monitor socket, which `screendump` reads. `Ok` carries the sentence to print.
+/// **Launch `graphical_terminal` twice from the prompt a boot is sitting at**, read the screen and
+/// press one key each time, through either [`Keystrokes`] source. Called by [`swish_check_boot`]
+/// once its script has finished and the prompt is back, on a boot that has a virtio-gpu attached;
+/// `sock` is that gpu's monitor socket, which `screendump` reads. `Ok` carries the sentence to print.
+///
+/// The second launch is what requires the devices to be handed to new drivers: on a direct grant the
+/// spawn service resets them first. It may be refused while the first session is being reaped, so
+/// a refusal is tried again, [`RELAUNCHES`] times.
+///
+/// On a boot whose keystrokes come from a device the session is not ended, unless it lingers: its
+/// `terminal_supervisor` splits its budget, so the session's region has children and no reap can
+/// take it back (`children.rs`'s `BUGS`).
+///
+/// Under [`Probe::LingeringSession`] the first session never ends, and the second launch must be
+/// refused each time.
+///
+/// Under [`Probe::DirectCarveRefused`] the display is mediated, and only the first session is
+/// launched.
 pub(super) fn launch_graphical_terminal(
     arch: &str,
     keystrokes: Keystrokes,
@@ -277,107 +291,282 @@ pub(super) fn launch_graphical_terminal(
     seen: &std::sync::Arc<std::sync::Mutex<String>>,
     sock: &str,
 ) -> Result<String, String> {
-    // **Launch.** `graphical_terminal\n` over the UART, exactly as a person would. The prompt is
-    // out and nothing was echoed since it appeared, so the line is read by the prompt, not
-    // buffered ahead of it.
-    stdin
-        .write_all(b"graphical_terminal\n")
-        .and_then(|()| stdin.flush())
-        .map_err(|e| format!("could not type the launch command: {e}"))?;
-    // Where the UART transcript stood at the launch, so a launch that fails can say what the shell
-    // and the progenitor printed after it rather than only that the screen stayed dark.
-    let launched_at = seen.lock().expect("transcript lock").len();
-
-    // `a`..`z`, `0`..`9`, space and `$`: every byte this check's own reads look for, plus enough of
-    // the alphabet that a decode failure names the wrong character instead of silently reading `?`
-    // for one this check simply never bothered to include.
-    let mut alphabet: Vec<u8> = (b'a'..=b'z').collect();
-    alphabet.extend(b'0'..=b'9');
-    alphabet.push(b' ');
-    alphabet.push(b'$');
-
-    // **The session's prompt, on the screen.** This is the silent-failure assertion: a collision
-    // anywhere from the shell's seven slots through the session build fails without a word, so any
-    // `$ ` decoded off the scanout at all disproves one. The deadline covers the session's whole
-    // build, not just its first paint.
-    let shot = workspace_root().join(format!("target/gpu-swish-check-{arch}.ppm"));
-    let deadline = Instant::now() + Duration::from_secs(SWISH_CHECK_BOOT_SECONDS);
-    let mut prompt_row: Option<String> = None;
-    while Instant::now() < deadline && prompt_row.is_none() {
-        if screendump(sock, &shot)
-            && let Ok(bytes) = std::fs::read(&shot)
-            && let Ok(screen) = screen_rows(&bytes, &alphabet)
-        {
-            prompt_row = screen.rows.into_iter().find(|r| r.contains("$ "));
+    let mut session = GraphicalSession {
+        arch,
+        keystrokes,
+        stdin,
+        seen,
+        sock,
+    };
+    let key = video_terminal::script::HOST_KEY;
+    let Launched::Prompt(before) = session.launch()? else {
+        return Err("the first `graphical_terminal` was refused".to_string());
+    };
+    eprintln!("swish-check ({arch}, graphical): session prompt found: {before:?}");
+    let first = session.echo(key)?;
+    let lingers = probe() == Probe::LingeringSession;
+    // A mediated display takes one session a boot: a second gpu driver on the same mediated
+    // transport stops the device (`children.rs`'s `BUGS`).
+    let one_session = probe() == Probe::DirectCarveRefused;
+    if !lingers && (one_session || matches!(keystrokes, Keystrokes::Device)) {
+        return Ok(format!(
+            "swish-check ({arch}, graphical): the session's prompt reached the screen, and a key \
+             press reached it back through {}: {first:?}",
+            session.path()
+        ));
+    }
+    session.end(if lingers { "linger" } else { "quit" })?;
+    let mut refused = 0;
+    while refused < RELAUNCHES {
+        match session.launch()? {
+            // Only the live-driver refusal counts while the session lingers: any other would pass
+            // with the guard gone, because the lent region refuses the split too.
+            Launched::Refused if lingers => {
+                return Err(
+                    "a launch while the last session was still running was refused, but not \
+                     because its drivers were still running"
+                        .to_string(),
+                );
+            }
+            Launched::Prompt(_) if lingers => {
+                return Err(
+                    "`graphical_terminal` was launched while the last session was still running"
+                        .to_string(),
+                );
+            }
+            Launched::Prompt(_) => {
+                let second = session.echo(SECOND_KEY)?;
+                return Ok(format!(
+                    "swish-check ({arch}, graphical): the session's prompt reached the screen, and \
+                     a key press reached it back through {}: {first:?}; a second session did the \
+                     same: {second:?}",
+                    session.path()
+                ));
+            }
+            Launched::Refused | Launched::Busy => refused += 1,
         }
         std::thread::sleep(Duration::from_millis(200));
     }
-    let Some(before) = prompt_row else {
-        return Err(format!(
+    if lingers {
+        Ok(format!(
+            "swish-check ({arch}, graphical): a launch was refused {refused} times while the last \
+             session was still running, each because its drivers were"
+        ))
+    } else {
+        Err(format!(
+            "the second `graphical_terminal` was refused {refused} times after the first ended"
+        ))
+    }
+}
+
+/// How often a launch after the first session is tried again when it is refused.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
+const RELAUNCHES: usize = 10;
+
+/// The key pressed in the second session: not the first's, so the first session's row cannot answer.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
+const SECOND_KEY: &str = "z";
+
+/// What one `graphical_terminal` line answered.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
+enum Launched {
+    /// The session's prompt row, off the screen.
+    ///
+    /// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
+    Prompt(String),
+    /// The shell's `could not spawn`.
+    ///
+    /// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
+    Refused,
+    /// The spawn service's answer that the last session's drivers are still running
+    /// ([`DISPLAY_BUSY`]).
+    ///
+    /// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
+    Busy,
+}
+
+/// What the shell prints for `spawn_protocol::SPAWN_DISPLAY_BUSY`, up to where a row could wrap.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
+const DISPLAY_BUSY: &str = "drivers are still running";
+
+/// Whether `row` is the session's prompt with nothing typed at it. The cursor is drawn on the row and
+/// decodes as no character of the alphabet.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
+fn is_bare_prompt(row: &str) -> bool {
+    row.strip_prefix("$ ")
+        .is_some_and(|typed| !typed.contains(|c: char| c.is_ascii_alphanumeric()))
+}
+
+/// One boot's way to launch sessions, type into them and read the screen.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
+struct GraphicalSession<'a> {
+    arch: &'a str,
+    keystrokes: Keystrokes,
+    stdin: &'a mut std::process::ChildStdin,
+    seen: &'a std::sync::Arc<std::sync::Mutex<String>>,
+    sock: &'a str,
+}
+
+impl GraphicalSession<'_> {
+    /// Where a screendump is written.
+    fn shot(&self) -> std::path::PathBuf {
+        workspace_root().join(format!("target/gpu-swish-check-{}.ppm", self.arch))
+    }
+
+    /// What the UART has printed so far.
+    fn printed(&self) -> String {
+        self.seen.lock().expect("transcript lock").clone()
+    }
+
+    /// The first row on the screen that `wanted` accepts.
+    fn row(&self, wanted: impl Fn(&str) -> bool) -> Option<String> {
+        // `a`..`z`, `0`..`9`, space and `$`: every byte this check's own reads look for, plus enough
+        // of the alphabet that a decode failure names the wrong character instead of silently
+        // reading `?` for one this check simply never bothered to include.
+        let mut alphabet: Vec<u8> = (b'a'..=b'z').collect();
+        alphabet.extend(b'0'..=b'9');
+        alphabet.extend(b" $");
+        let shot = self.shot();
+        if !screendump(self.sock, &shot) {
+            return None;
+        }
+        let screen = screen_rows(&std::fs::read(&shot).ok()?, &alphabet).ok()?;
+        screen.rows.into_iter().find(|row| wanted(row))
+    }
+
+    /// Type `bytes` down the UART.
+    fn type_at_uart(&mut self, bytes: &[u8]) -> Result<(), String> {
+        self.stdin
+            .write_all(bytes)
+            .and_then(|()| self.stdin.flush())
+            .map_err(|e| format!("could not type into the UART: {e}"))
+    }
+
+    /// Press `key`, a monitor key name of one character, or `ret`, where this session reads its keys.
+    fn press(&mut self, key: &str) -> Result<(), String> {
+        match self.keystrokes {
+            Keystrokes::Device => sendkey(self.sock, key),
+            Keystrokes::Serial => {
+                self.type_at_uart(if key == "ret" { b"\n" } else { key.as_bytes() })?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Type `graphical_terminal` over the UART, exactly as a person would, and wait for an answer.
+    /// The prompt is out and nothing was echoed since it appeared, so the line is read by the
+    /// prompt, not buffered ahead of it.
+    fn launch(&mut self) -> Result<Launched, String> {
+        // Where the UART transcript stood at the launch, so a launch that fails can say what the
+        // shell and the progenitor printed after it rather than only that the screen stayed dark.
+        let launched_at = self.printed().len();
+        self.type_at_uart(b"graphical_terminal\n")?;
+        // **The session's prompt, on the screen.** This is the silent-failure assertion: a collision
+        // anywhere from the shell's seven slots through the session build fails without a word, so a
+        // bare prompt decoded off the scanout disproves one. Bare, so that no row an earlier session
+        // left is taken for it. The deadline covers the session's whole build, not just its first
+        // paint.
+        let deadline = Instant::now() + Duration::from_secs(SWISH_CHECK_BOOT_SECONDS);
+        while Instant::now() < deadline {
+            if let Some(row) = self.row(is_bare_prompt) {
+                return Ok(Launched::Prompt(row));
+            }
+            let answered = &self.printed()[launched_at..];
+            let refusal = if answered.contains(DISPLAY_BUSY) {
+                Some(Launched::Busy)
+            } else if answered.contains("could not spawn") {
+                Some(Launched::Refused)
+            } else {
+                None
+            };
+            if let Some(refusal) = refusal {
+                return if self.back_at_prompt() {
+                    Ok(refusal)
+                } else {
+                    Err("no prompt after a refused `graphical_terminal`".to_string())
+                };
+            }
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        Err(format!(
             "`graphical_terminal` was launched but no `$ ` prompt reached the scanout within \
              {SWISH_CHECK_BOOT_SECONDS}s (see {}). A capability-slot collision fails in silence, so \
              this is the check's central assertion. The UART after the launch: {:?}",
-            shot.display(),
-            &seen.lock().expect("transcript lock")[launched_at..],
-        ));
-    };
-    eprintln!("swish-check ({arch}, graphical): session prompt found: {before:?}");
-
-    // `HOST_KEY` is the kernel keyboard test's key too, so a wrong evdev mapping fails in one
-    // place. A UART carries no scancode, so the serial arm sends `HOST_KEY_BYTE`, defined beside it.
-    match keystrokes {
-        Keystrokes::Device => sendkey(sock, video_terminal::script::HOST_KEY),
-        Keystrokes::Serial => stdin
-            .write_all(&[video_terminal::script::HOST_KEY_BYTE])
-            .and_then(|()| stdin.flush())
-            .map_err(|e| format!("could not type into the UART: {e}"))?,
+            self.shot().display(),
+            &self.printed()[launched_at..],
+        ))
     }
 
-    let want = format!("$ {}", video_terminal::script::HOST_KEY);
-    let deadline = Instant::now() + Duration::from_secs(SWISH_CHECK_LINE_SECONDS);
-    let mut typed_row: Option<String> = None;
-    while Instant::now() < deadline && typed_row.is_none() {
-        if screendump(sock, &shot)
-            && let Ok(bytes) = std::fs::read(&shot)
-            && let Ok(screen) = screen_rows(&bytes, &alphabet)
-        {
-            typed_row = screen.rows.into_iter().find(|r| r.contains(&want));
+    /// Press `key` and wait for the session to echo it behind its prompt. `HOST_KEY` is the kernel
+    /// keyboard test's key too, so a wrong evdev mapping fails in one place.
+    fn echo(&mut self, key: &str) -> Result<String, String> {
+        self.press(key)?;
+        let want = format!("$ {key}");
+        let deadline = Instant::now() + Duration::from_secs(SWISH_CHECK_LINE_SECONDS);
+        while Instant::now() < deadline {
+            if let Some(row) = self.row(|row| row.contains(&want)) {
+                return Ok(row);
+            }
+            std::thread::sleep(Duration::from_millis(200));
         }
-        std::thread::sleep(Duration::from_millis(200));
+        let blame = match self.keystrokes {
+            Keystrokes::Device => {
+                "the session's `keyboard_driver` came up but its bytes are not reaching the \
+                 discipline, or the host's `sendkey` is not reaching the device"
+            }
+            Keystrokes::Serial => {
+                "the session is not reading the boot discipline raw, or the byte written to \
+                 the runner's stdin is not reaching the guest's UART"
+            }
+        };
+        Err(format!(
+            "the session's prompt appeared but the key press ({key:?}) never echoed back within \
+             {SWISH_CHECK_LINE_SECONDS}s (see {}): {blame}",
+            self.shot().display(),
+        ))
     }
 
-    match typed_row {
-        Some(after) => {
-            let by = match keystrokes {
-                Keystrokes::Device => {
-                    "the session's `keyboard_driver`, through its line discipline"
-                }
-                Keystrokes::Serial => {
-                    "the boot's line discipline in raw mode, echoed by the session itself"
-                }
-            };
-            Ok(format!(
-                "swish-check ({arch}, graphical): the session's prompt reached the screen, and a \
-                 key press reached it back through {by}: {after:?}"
-            ))
+    /// Finish the line the session is on, type `line` at it, and wait for the shell's prompt after
+    /// its sentence.
+    fn end(&mut self, line: &str) -> Result<(), String> {
+        let at = self.printed().len();
+        self.press("ret")?;
+        for key in line.chars() {
+            self.press(&key.to_string())?;
         }
-        None => {
-            let blame = match keystrokes {
-                Keystrokes::Device => {
-                    "the session's `keyboard_driver` came up but its bytes are not reaching the \
-                     discipline, or the host's `sendkey` is not reaching the device"
-                }
-                Keystrokes::Serial => {
-                    "the session is not reading the boot discipline raw, or the byte written to \
-                     the runner's stdin is not reaching the guest's UART"
-                }
-            };
-            Err(format!(
-                "the session's prompt appeared ({before:?}) but the key press ({:?}) never echoed \
-                 back within {SWISH_CHECK_LINE_SECONDS}s (see {}): {blame}",
-                video_terminal::script::HOST_KEY,
-                shot.display(),
-            ))
+        self.press("ret")?;
+        let ended = wait_until(SWISH_CHECK_LINE_SECONDS, || {
+            self.printed()[at..].contains("the graphical terminal session ended")
+        });
+        if ended && self.back_at_prompt() {
+            return Ok(());
+        }
+        Err(format!(
+            "`{line}` did not bring the shell's prompt back within {SWISH_CHECK_LINE_SECONDS}s. The \
+             UART after it: {:?}",
+            &self.printed()[at..]
+        ))
+    }
+
+    /// Wait for the shell's prompt.
+    fn back_at_prompt(&mut self) -> bool {
+        let (seen, stdin) = (self.seen, &mut *self.stdin);
+        RebootPhase { seen, stdin }.wait_prompt(RebootPhase::LINE_SECONDS)
+    }
+
+    /// Which way a key press takes to this session's screen.
+    fn path(&self) -> &'static str {
+        match self.keystrokes {
+            Keystrokes::Device => "the session's `keyboard_driver`, through its line discipline",
+            Keystrokes::Serial => {
+                "the boot's line discipline in raw mode, echoed by the session itself"
+            }
         }
     }
 }

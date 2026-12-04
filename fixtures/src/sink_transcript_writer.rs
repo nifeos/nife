@@ -17,7 +17,7 @@
 //!
 //! `a0 = 0` means "until the sink stops taking it", for the destroyed-sink test: like a producer in
 //! `yes | head`, it cannot know when its reader will die. An empty slot 0 is a case ("you were
-//! never given one"): it runs on and classifies [`byte_sink_contract::Sent::NoSink`], as a process
+//! never given one"): it runs on and classifies [`moho_abi::byte_sink::SendError::NoSink`], as a process
 //! whose stdout is closed runs to completion anywhere.
 
 //! # EXAMPLES
@@ -27,7 +27,7 @@
 //! ```text
 //! let report = spawn_writer(image, Some(endpoint), 1);
 //! let [class, total, ..] = ipc_receive(report);
-//! assert_eq!(class, fixture::code(Sent::Ok));
+//! assert_eq!(class, fixture::code(Ok(())));
 //! assert_eq!(total as usize, fixture::TRANSCRIPT.len());
 //! ```
 
@@ -37,7 +37,7 @@
 //! process forever at `exit`'s doorstep: drain the report or do not spawn it.
 //!
 //! Name: ratified 2026-10-17 (calef, convention-rulings Rule 2). Named for the contract it speaks
-//! (`byte_sink_contract`, which nifeos/record:design/naming/vocabulary.md keeps) and the pinned transcript it
+//! (the byte sink, which nifeos/record:design/naming/vocabulary.md keeps) and the pinned transcript it
 //! writes; see nifeos/record:design/roadmap/0292-the-sink-contract-ends-are-three-programs.md and
 //! nifeos/record:notes/sink-protocol.md. Refused `writer` (generic). Refused `indifferent_writer` (names the
 //! property being proved, not the program). Refused `sink_writer` (reads as the thing that writes a
@@ -69,19 +69,19 @@ user_mode_runtime::program_entry!(start);
 fn start(repeat: u64, _a1: u64, _a2: u64) -> ! {
     let mut total = 0u64;
     let mut rounds = 0u64;
-    let mut last = byte_sink_contract::Sent::Ok;
+    let mut last = Ok(());
 
     'outer: loop {
         let mut off = 0usize;
         while off < fixture::TRANSCRIPT.len() {
-            let (words, n) = byte_sink_contract::pack(&fixture::TRANSCRIPT[off..]);
-            last = byte_sink_contract::classify(send(
+            let (words, n) = moho_abi::byte_sink::pack(&fixture::TRANSCRIPT[off..]);
+            last = moho_abi::byte_sink::classify(send(
                 SINK,
                 words.word_zero,
                 words.word_one,
                 words.word_two,
             ));
-            if !matches!(last, byte_sink_contract::Sent::Ok) {
+            if last.is_err() {
                 break 'outer;
             }
             off += n;
@@ -93,8 +93,8 @@ fn start(repeat: u64, _a1: u64, _a2: u64) -> ! {
         }
     }
 
-    if matches!(last, byte_sink_contract::Sent::Ok) {
-        let _ = send(SINK, byte_sink_contract::end_of_stream(), 0, 0);
+    if last.is_ok() {
+        let _ = send(SINK, moho_abi::byte_sink::end_of_stream(), 0, 0);
     }
     send(REPORT, fixture::code(last), total, rounds);
     exit();

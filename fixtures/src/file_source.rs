@@ -91,7 +91,12 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
     let name = fixture::SINK_NAME.as_bytes();
     put(name);
     let handle = fs_call(
-        file_system::request(file_system::OPEN, file_system::ROOT, name.len() as u64),
+        file_system::request(
+            file_system::Operation::OPEN,
+            file_system::ROOT,
+            name.len() as u64,
+        )
+        .expect("a request the contract packs"),
         0,
     );
     if handle < 0 {
@@ -100,7 +105,11 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
     }
     let handle = handle as u64;
 
-    let size = fs_call(file_system::request(file_system::FSTAT, handle, 0), 0);
+    let size = fs_call(
+        file_system::request(file_system::Operation::FSTAT, handle, 0)
+            .expect("a request the contract packs"),
+        0,
+    );
     if size < 0 {
         send(REPORT, fixture::BAD, size as u64, 1);
         exit();
@@ -110,7 +119,11 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
     let mut off = 0u64;
     while off < size {
         let want = (size - off).min(PAGE as u64);
-        let got = fs_call(file_system::request(file_system::READ, handle, want), off);
+        let got = fs_call(
+            file_system::request(file_system::Operation::READ, handle, want)
+                .expect("a request the contract packs"),
+            off,
+        );
         if got <= 0 {
             send(REPORT, fixture::BAD, got as u64, off);
             exit();
@@ -120,20 +133,24 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
         // and it is the whole of what a sink adapter is.
         let mut i = 0usize;
         while i < got as usize {
-            let mut chunk = [0u8; byte_sink_contract::MAXIMUM_INLINE_BYTES];
-            let n = (got as usize - i).min(byte_sink_contract::MAXIMUM_INLINE_BYTES);
+            let mut chunk = [0u8; moho_abi::byte_sink::MAXIMUM_INLINE_BYTES];
+            let n = (got as usize - i).min(moho_abi::byte_sink::MAXIMUM_INLINE_BYTES);
             for (k, b) in chunk[..n].iter_mut().enumerate() {
                 *b = get(i + k);
             }
-            let (words, _) = byte_sink_contract::pack(&chunk[..n]);
+            let (words, _) = moho_abi::byte_sink::pack(&chunk[..n]);
             send(SINK, words.word_zero, words.word_one, words.word_two);
             i += n;
         }
         off += got as u64;
     }
 
-    send(SINK, byte_sink_contract::end_of_stream(), 0, 0);
-    let _ = fs_call(file_system::request(file_system::CLOSE, handle, 0), 0);
+    send(SINK, moho_abi::byte_sink::end_of_stream(), 0, 0);
+    let _ = fs_call(
+        file_system::request(file_system::Operation::CLOSE, handle, 0)
+            .expect("a request the contract packs"),
+        0,
+    );
     send(REPORT, fixture::DONE, size, 0);
     exit();
 }

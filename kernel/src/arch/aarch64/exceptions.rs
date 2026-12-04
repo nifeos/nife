@@ -496,6 +496,10 @@ fn user_fault(frame: &TrapFrame, esr: u64) -> ! {
 pub(crate) fn deliver_or_mask_line(intid: u32) {
     if let Some(ep) = crate::sched::interrupt_route(intid) {
         ROUTED_INTERRUPTS.fetch_add(1, Ordering::Relaxed);
+        #[cfg(feature = "system_tests")]
+        if let Some(index) = interrupt_controller::message_route_index(intid) {
+            MSI_MESSAGES[index].fetch_add(1, Ordering::Relaxed);
+        }
         interrupt_controller::disable(intid);
         crate::sched::interrupt_notify(ep);
     } else {
@@ -503,6 +507,24 @@ pub(crate) fn deliver_or_mask_line(intid: u32) {
         interrupt_controller::disable(intid);
         println!("[interrupt] unexpected interrupt {intid}, masked");
     }
+}
+
+/// Interrupts taken per LPI since boot, [`msi_messages`]' storage; a message coalesced into one
+/// already pending is not counted.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by milestone/1065-aarch64-its-msi, after riscv64's.
+#[cfg(feature = "system_tests")]
+static MSI_MESSAGES: [AtomicUsize; interrupt_controller::MESSAGE_ROUTES] =
+    [const { AtomicUsize::new(0) }; interrupt_controller::MESSAGE_ROUTES];
+
+/// How many routed messages LPI `intid` has delivered since boot; 0 for an interrupt that is no
+/// LPI. System tests only.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by milestone/1065-aarch64-its-msi, after riscv64's.
+#[cfg(feature = "system_tests")]
+pub fn msi_messages(intid: u32) -> usize {
+    interrupt_controller::message_route_index(intid)
+        .map_or(0, |index| MSI_MESSAGES[index].load(Ordering::Relaxed))
 }
 
 /// Service one hardware interrupt.

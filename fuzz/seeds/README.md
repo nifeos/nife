@@ -11,7 +11,7 @@ tree**, committed for their own reasons and tested by their own tests:
 
 | Target | Seeds from | What they are |
 |---|---|---|
-| `globally_unique_identifier_partition_table` | `crates/globally_unique_identifier_partition_table/tests/fixtures/` | two real disks, formatted by `sgdisk` and by Apple's Disk Utility |
+| `globally_unique_id_partition_table` | `crates/globally_unique_id_partition_table/tests/fixtures/` | two real disks, formatted by `sgdisk` and by Apple's Disk Utility |
 | `device_tree_patch_initial_ramdisk` | `crates/machine_discovery/tests/fixtures/`, and here | the same three device trees; and `no_root_node.dtb`, the input that found a tree accepted with no root node, which `crates/device_tree_patch/tests/fuzz_seed.rs` holds refused |
 | `machine_description_from_device_tree` | `crates/machine_discovery/tests/fixtures/` | the real and hand-built device trees the CPU, ISA, PLIC, interrupt and JH7110 tests read |
 | `acpi_firmware_tables` | here | eight table bodies, each behind a selector byte: four IVRS, a GTDT, an SPCR, and two FADT readings. `make-acpi-tables.py` beside the directory rebuilds them, and `crates/machine_discovery/tests/fuzz_seed.rs` holds each to decoding |

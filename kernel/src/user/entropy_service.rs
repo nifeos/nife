@@ -1,3 +1,5 @@
+use driver_process_contract::device_hand_off::EntropyRole;
+
 use super::*;
 use crate::capability_object::{
     Capability, Rights, interrupt_capability, rendezvous_capability, virtual_io_capability,
@@ -18,11 +20,6 @@ const DMA_PAGE_FRAMES: u64 = 1;
 /// rule 7 does not apply), the same footing `DMA_VA` above is already on.
 const MODE_VIRTUAL_IO: u64 = 0;
 const MODE_INSTRUCTION: u64 = 1;
-/// A direct grant's role for a service that polls: the handoff fills all three spawn words, so the
-/// polling flag travels as the role. Must match `components/src/entropy.rs`.
-///
-/// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-shared-direct-transport.
-const MODE_VIRTUAL_IO_POLLED: u64 = 2;
 
 // What `Spawn::arg2` means in `MODE_VIRTUAL_IO`: no interrupt was routed, so the service polls.
 use driver_process_contract::entropy::POLL_WITHOUT_INTERRUPT;
@@ -164,7 +161,7 @@ fn start(image: &'static [u8], bus: Bus) -> Option<Wiring> {
                 Some(d.rid),
                 // No MSI-X vector of its own: the function raises an INTx line it shares with up
                 // to three others.
-                d.msix_vector == pci_configuration_space::VIRTUAL_IO_MSIX_NO_VECTOR,
+                d.msix_vector == crate::pci::VIRTUAL_IO_MSIX_NO_VECTOR,
                 Some(d),
             )
         }
@@ -185,7 +182,7 @@ fn start(image: &'static [u8], bus: Bus) -> Option<Wiring> {
     // (mmio, or an MSI-X vector) is bound; if even that is refused, it polls too, and says so.
     let routed = !shared_line && {
         let interrupt_ep = crate::sched::create_rendezvous();
-        super::route_interrupt_or_report(intid, interrupt_ep, "entropy")
+        super::route_interrupt_or_report(intid, interrupt_ep, "entropy", rid)
     };
     if routed {
         crate::arch::interrupt_controller::enable(intid);
@@ -224,8 +221,8 @@ fn interrupt_or_stand_in(routed: bool, intid: u32, ready: RendezvousId) -> Capab
 }
 
 /// [`start`] on a direct grant of `d`: the function's structure pages and a region the IOMMU
-/// confines, the mode as the handoff's role, and slot 2 the same stand-in as slot 1's. A function of
-/// its own, never inlined, so the carved grant's mappings stay out of [`start`]'s frame.
+/// confines, the mode as the record's role, and slot 2 the same stand-in as slot 1's. A function
+/// of its own, never inlined, so the carved grant's mappings stay out of [`start`]'s frame.
 #[inline(never)]
 fn spawn_direct(
     image: &'static [u8],
@@ -238,20 +235,19 @@ fn spawn_direct(
     let ready = wiring.ready?;
     let request = wiring.request;
     let role = if routed {
-        MODE_VIRTUAL_IO
+        EntropyRole::Interrupt
     } else {
-        MODE_VIRTUAL_IO_POLLED
+        EntropyRole::Polled
     };
-    let carved = super::virtual_io_grant::carve(d, window, role as u16, DMA_PAGE_FRAMES as usize)?;
+    let carved = super::virtual_io_grant::carve(d, window, role, DMA_PAGE_FRAMES as usize)?;
     let slot_1 = interrupt_or_stand_in(routed, intid, ready);
     crate::sched::spawn(move || {
-        let words = carved.words;
         run(
             image,
             Spawn {
-                arg0: words[0],
-                arg1: words[1],
-                arg2: words[2],
+                arg0: 0,
+                arg1: 0,
+                arg2: 0,
                 grants: &[
                     rendezvous_capability(request, Rights::READ), // slot 0: RECEIVE client requests
                     slot_1, // slot 1: the completion interrupt, or an unused stand-in
@@ -477,14 +473,15 @@ fn start_jh7110(image: &'static [u8]) -> Option<Wiring> {
 /// received-spelling question as `jh7110_trng_device`, sharpened by calef's 2026-09-13 ruling
 /// that the crate spelling this block's clocks expands to `jh7110_clock_and_reset`. The function
 /// waits on the name ratification queue beside its sibling; it does not rule for itself.
-pub fn jh7110_crg_window() -> Option<jh7110_clock_and_reset::WindowLocation> {
+pub fn jh7110_crg_window()
+-> Option<jh7110_clock_and_reset::WindowLocation<jh7110_clock_and_reset::SystemTopGroup>> {
     crate::memory::jh7110_clock_and_reset()
 }
 
 impl Wiring {
     /// Take the startup report, or `None` when this caller was not the one that wired the service,
     /// since the report is sent once. Three words, as the JH7110 backend fills them:
-    /// - `[0]` the readiness verdict: [`entropy_contract::READY`], or a `0xDEAD_..` word whose low
+    /// - `[0]` the readiness verdict: [`moho_abi::entropy::READY`], or a `0xDEAD_..` word whose low
     ///   byte names the bring-up step that failed.
     /// - `[1]` `(STAT-after-init << 32) | bytes_in_hand`: the status register once programmed
     ///   (the only place `STAT.R256` can be checked), and the bytes the driver had in hand.
@@ -497,17 +494,17 @@ impl Wiring {
 
     /// Play a client: ask for `n` random bytes over the request endpoint, the one a userspace
     /// client holds, and copy what arrives into `out`. Returns how many landed.
-    pub fn get(&self, n: u64, out: &mut [u8]) -> usize {
+    pub fn get(&self, n: usize, out: &mut [u8]) -> usize {
         let r = crate::sched::ipc_call(
             self.request,
             [
-                entropy_contract::request(entropy_contract::GET, n)
+                moho_abi::entropy::request(moho_abi::entropy::Operation::GET, n)
                     .expect("GET is a defined operation"),
                 0,
             ],
         );
-        match entropy_contract::delivered_bytes(r[0]) {
-            Some(count) => entropy_contract::copy_delivered_bytes(count, r[1], out),
+        match moho_abi::entropy::delivered_bytes(r[0]) {
+            Some(count) => moho_abi::entropy::copy_delivered_bytes(count, r[1], out),
             None => 0,
         }
     }
@@ -516,14 +513,14 @@ impl Wiring {
     /// landed. Stops at the first short reply, since a service short of bytes is out.
     ///
     /// [`get`](Wiring::get) is one exchange of at most
-    /// [`MAXIMUM_BYTES`](entropy_contract::MAXIMUM_BYTES) bytes, so `get(32, ..)` returns 8; a
+    /// [`MAXIMUM_BYTES`](moho_abi::entropy::MAXIMUM_BYTES) bytes, so `get(32, ..)` returns 8; a
     /// caller that wants a bufferful uses this rather than comparing one `get` against its request.
     pub fn fill(&self, out: &mut [u8]) -> usize {
         let mut got = 0;
         while got < out.len() {
-            let n = self.get(entropy_contract::MAXIMUM_BYTES, &mut out[got..]);
+            let n = self.get(moho_abi::entropy::MAXIMUM_BYTES, &mut out[got..]);
             got += n;
-            if n == 0 || (n as u64) < entropy_contract::MAXIMUM_BYTES {
+            if n == 0 || n < moho_abi::entropy::MAXIMUM_BYTES {
                 break;
             }
         }

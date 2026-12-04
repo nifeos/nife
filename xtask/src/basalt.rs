@@ -163,15 +163,17 @@ pub(crate) fn repository_index() -> PathBuf {
 }
 
 /// **`rg` for `triple`, taken from basalt's package**: present only after `cargo xtask
-/// basalt-fetch`. Never part of the base image (calef, 2026-10-07 UTC); the kernel harness's
-/// archive and the shell check's disk carry it when it is here.
+/// basalt-fetch`. Never part of the base image (calef, 2026-10-07 UTC). The shell check's disk
+/// carries it when it is here; an archive carries it only when the run asks the kernel suite to
+/// require one of basalt's programs (`crate::archive::is_basalt_packed`), and refuses to pack
+/// without it then.
 pub(crate) fn ripgrep_elf(triple: &str) -> PathBuf {
     program_elf(triple, "rg")
 }
 
 /// **`ioping` for `triple`, taken from basalt's package** (milestone 906 (ioping is packaged in
 /// basalt, and its test installs it with `jig`)): present only after `cargo xtask basalt-fetch`, on
-/// [`ripgrep_elf`]'s terms. The kernel harness's archive carries it when it is here.
+/// [`ripgrep_elf`]'s terms.
 pub(crate) fn ioping_elf(triple: &str) -> PathBuf {
     program_elf(triple, "ioping")
 }

@@ -1,8 +1,9 @@
 //! **What the kernel and a virtio driver granted direct agree on**: which pages of the function's
 //! BARs the driver is mapped ([`register_window`]), where each virtio-pci structure sits in that
-//! window, and the three spawn words ([`HandOff`]). A driver granted mediated holds a `VirtualIo`
-//! capability instead and uses none of this. The virtio-pci layout itself is the specification's
-//! (virtio 1.2 section 4.1.4); this module holds only nife's process plan around it. See
+//! window, and what the starter hands over about the function ([`HandOff`]). A driver granted
+//! mediated holds a `VirtualIo` capability instead and uses none of this. The virtio-pci layout
+//! itself is the specification's (virtio 1.2 section 4.1.4); this module holds only nife's process
+//! plan around it. See
 //! `nifeos/record:design/roadmap/1062-the-device-control-planes-leave-the-kernel.md`, "Step 7".
 //!
 //! # BUGS
@@ -15,8 +16,9 @@
 //! whole as every name does.
 
 use pci_configuration_space::{
-    BusDeviceFunction, VIRTUAL_IO_CAPABILITY_COMMON, VIRTUAL_IO_CAPABILITY_DEVICE,
-    VIRTUAL_IO_CAPABILITY_INTERRUPT_STATUS, VIRTUAL_IO_CAPABILITY_NOTIFY,
+    BusDeviceFunction, ConfigurationAccess, MsixCapabilityError, VIRTUAL_IO_CAPABILITY_COMMON,
+    VIRTUAL_IO_CAPABILITY_DEVICE, VIRTUAL_IO_CAPABILITY_INTERRUPT_STATUS,
+    VIRTUAL_IO_CAPABILITY_NOTIFY,
 };
 use startup_page_contract::WindowKind;
 
@@ -43,6 +45,12 @@ pub const REGISTER_KIND: WindowKind = WindowKind(12);
 ///
 /// Name: provisional, minted 2026-11-11 (UTC) by lane/1062-virtio-direct-contract.
 pub const DATA_PLANE_KIND: WindowKind = WindowKind(13);
+/// The device handoff record's entry on the startup page: one read-only page holding a
+/// [record](crate::device_hand_off), which the starter writes and the
+/// driver only reads.
+///
+/// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-shared-direct-transport.
+pub const DEVICE_HAND_OFF_KIND: WindowKind = WindowKind(14);
 
 /// **The bytes of the common configuration structure** a virtio 1.0 device must present, through
 /// `queue_device` (virtio 1.2 section 4.1.4.3). A shorter structure is refused.
@@ -96,16 +104,16 @@ pub struct Structures {
 /// `None` for a function that lacks a common configuration, a notify structure or an ISR byte. The
 /// first capability of each type wins, as virtio 1.2 section 4.1.4 tells a driver to prefer it.
 ///
-/// `read32` reads the function's configuration space, as [`pci_configuration_space::virtual_io_capabilities`] takes it.
+/// `access` reaches the function's configuration space, as [`pci_configuration_space::virtual_io_capabilities`] takes it.
 ///
 /// Name: provisional, minted 2026-11-11 (UTC) by lane/1062-virtio-direct-contract.
-pub fn structures(
+pub fn structures<A: ConfigurationAccess + ?Sized>(
     function: BusDeviceFunction,
-    read32: &mut dyn FnMut(BusDeviceFunction, u64) -> u32,
+    access: &mut A,
 ) -> Option<(Structures, u32)> {
     let (mut common, mut notify, mut interrupt_status, mut device) = (None, None, None, None);
     let mut multiplier = 0;
-    pci_configuration_space::virtual_io_capabilities(function, read32, &mut |c| {
+    pci_configuration_space::virtual_io_capabilities(function, access, &mut |c| {
         let s = Structure {
             bar: c.bar,
             offset: u64::from(c.offset),
@@ -139,36 +147,42 @@ pub fn structures(
 /// or not this machine delivers the function's interrupt by MSI-X: a driver that could write the
 /// table could enable it and aim it. A function without MSI-X withholds nothing, two empty ranges.
 ///
+/// # Errors
+///
+/// [`MsixCapabilityError`] when the capability puts its table or its array in a base address
+/// register that does not exist. One of the two may still be in a register a window maps, and the
+/// capability as a whole is not to be believed, so the caller refuses the function.
+///
 /// Name: provisional, minted 2026-11-11 (UTC) by lane/1062-virtio-direct-contract.
-pub fn withheld(
+pub fn withheld<A: ConfigurationAccess + ?Sized>(
     function: BusDeviceFunction,
-    read32: &mut dyn FnMut(BusDeviceFunction, u64) -> u32,
-) -> [Withheld; 2] {
+    access: &mut A,
+) -> Result<[Withheld; 2], MsixCapabilityError> {
     let none = Withheld {
         bar: 0,
         start: 0,
         end: 0,
     };
-    let Some(c) = pci_configuration_space::msix_capability(function, read32) else {
-        return [none; 2];
+    let Some(c) = pci_configuration_space::msix_capability(function, access)? else {
+        return Ok([none; 2]);
     };
     let (table, pending) = (
-        u64::from(c.table_offset),
-        u64::from(c.pending_bit_array_offset),
+        u64::from(c.table_offset()),
+        u64::from(c.pending_bit_array_offset()),
     );
-    [
+    Ok([
         Withheld {
-            bar: c.table_bar,
+            bar: c.table_bar(),
             start: table,
-            end: table + u64::from(c.table_entries) * pci_configuration_space::MSIX_ENTRY_BYTES,
+            end: table + u64::from(c.table_entries()) * pci_configuration_space::MSIX_ENTRY_BYTES,
         },
         // One bit per entry, in whole quadwords.
         Withheld {
-            bar: c.pending_bit_array_bar,
+            bar: c.pending_bit_array_bar(),
             start: pending,
-            end: pending + u64::from(c.table_entries).div_ceil(64) * 8,
+            end: pending + u64::from(c.table_entries()).div_ceil(64) * 8,
         },
-    ]
+    ])
 }
 
 /// **A byte range of one BAR the driver must never be mapped**: the MSI-X table or the pending-bit
@@ -382,10 +396,11 @@ pub fn register_window(
     })
 }
 
-/// **Everything a direct driver is told at spawn that a window cannot say**: which of its roles to
-/// run, where each structure begins in its register window, the notify multiplier, the MSI-X table
-/// entry the kernel armed, and where its DMA region is physically. The region's length is its
-/// window's, on the startup page. Every ring address the device reads is physical, and a
+/// **What a direct driver is told about its function that a window cannot say**: where each
+/// structure begins in its register window, the notify multiplier, the MSI-X table entry the kernel
+/// armed, and where its DMA region is physically. The device handoff record
+/// ([`crate::device_hand_off`]) carries it, packed. The region's length is its window's, on the
+/// startup page. Every ring address the device reads is physical, and a
 /// process knows only virtual ones; every IOMMU domain is an identity map
 /// (`kernel/src/iommu.rs`), so the physical address is the bus address too.
 ///
@@ -407,9 +422,6 @@ pub struct HandOff {
     /// The MSI-X table entry the kernel armed, for `queue_msix_vector` and `config_msix_vector`,
     /// or `None` where the function delivers its legacy pin interrupt.
     pub interrupt_vector: Option<u16>,
-    /// Which of the program's roles to run, in the program's own numbering: the number a mediated
-    /// spawn of the same program passes as its first word.
-    pub role: u16,
     /// The DMA region's physical base, page aligned and not zero.
     pub data_plane_physical_address: u64,
 }
@@ -417,9 +429,9 @@ pub struct HandOff {
 /// The largest MSI-X table entry index a function can have: a table holds at most 2048.
 const LAST_INTERRUPT_TABLE_ENTRY: u16 = 2047;
 
-/// The two packed words' fields share no bit (four `u16`s in word 0; a `u32` and two `u16`s in word
-/// 1), which the compiler checks here. The constant-assertion lint is off on purpose: the assertion
-/// is constant by construction, and the compiler checking it is its job.
+/// The two packed words' fields share no bit (four `u16`s in word 0; a `u32` and a `u16` in word
+/// 1, beside 16 reserved bits), which the compiler checks here. The constant-assertion lint is off
+/// on purpose: the assertion is constant by construction, and the compiler checking it is its job.
 ///
 /// Name: provisional, minted 2026-11-11 (UTC) by lane/1062-virtio-direct-contract.
 #[allow(clippy::assertions_on_constants, clippy::eq_op)]
@@ -427,8 +439,8 @@ pub const THE_HAND_OFF_WORD_FIELDS_SHARE_NO_BIT: () =
     assert!(u32::MAX as u64 + ((u16::MAX as u64) << 32) + ((u16::MAX as u64) << 48) == u64::MAX);
 
 impl HandOff {
-    /// The three spawn words: the four offsets, then the multiplier, vector and role, then the
-    /// physical base.
+    /// The three packed words: the four offsets, then the multiplier and vector with the top 16
+    /// bits zero, then the physical base.
     ///
     /// Name: provisional, minted 2026-11-11 (UTC) by lane/1062-virtio-direct-contract.
     pub const fn pack(&self) -> [u64; 3] {
@@ -445,14 +457,15 @@ impl HandOff {
                 | (self.notify as u64) << 16
                 | (self.interrupt_status as u64) << 32
                 | (device as u64) << 48,
-            self.notify_off_multiplier as u64 | (vector as u64) << 32 | (self.role as u64) << 48,
+            self.notify_off_multiplier as u64 | (vector as u64) << 32,
             self.data_plane_physical_address,
         ]
     }
 
-    /// The three spawn words back, or `None` for words no kernel would have sent: an offset outside
-    /// the register window or misaligned for its structure, a multiplier the specification does
-    /// not allow, a vector past any MSI-X table, or a base that is zero or not page aligned.
+    /// The handoff back, or `None` for words no starter would have packed: an offset outside the
+    /// register window or misaligned for its structure, a multiplier the specification does not
+    /// allow, a vector past any MSI-X table, a set reserved bit, or a base that is zero or not page
+    /// aligned.
     ///
     /// Name: provisional, minted 2026-11-11 (UTC) by lane/1062-virtio-direct-contract.
     pub fn unpack(w: [u64; 3]) -> Option<HandOff> {
@@ -464,7 +477,7 @@ impl HandOff {
             field(w[0], 48),
         );
         let notify_off_multiplier = w[1] as u32;
-        let (vector, role) = (field(w[1], 32), field(w[1], 48));
+        let (vector, reserved) = (field(w[1], 32), field(w[1], 48));
         let inside = |offset: u16| u64::from(offset) < WINDOW_BYTES;
         let device = match device {
             NO_DEVICE_CONFIGURATION => None,
@@ -476,7 +489,8 @@ impl HandOff {
             v if v <= LAST_INTERRUPT_TABLE_ENTRY => Some(v),
             _ => return None,
         };
-        let ok = inside(common)
+        let ok = reserved == 0
+            && inside(common)
             && common.is_multiple_of(4)
             && inside(notify)
             && notify.is_multiple_of(2)
@@ -492,7 +506,6 @@ impl HandOff {
             device,
             notify_off_multiplier,
             interrupt_vector,
-            role,
             data_plane_physical_address: w[2],
         })
     }
@@ -695,16 +708,28 @@ mod tests {
         assert!(register_window(&qemu(), &QEMU_BARS, &[]).is_ok());
     }
 
+    /// **A configuration space that only reads**: each read answers `F`, and a write changes
+    /// nothing, which is all the capability walks here need.
+    struct ReadOnly<F>(F);
+
+    impl<F: FnMut(BusDeviceFunction, u32) -> u32> ConfigurationAccess for ReadOnly<F> {
+        fn read(&mut self, function: BusDeviceFunction, offset: u32) -> u32 {
+            (self.0)(function, offset)
+        }
+
+        fn write(&mut self, _: BusDeviceFunction, _: u32, _: u32) {}
+    }
+
     /// QEMU's capability list for a modern `virtio-blk-pci`, in the fake configuration space
     /// `pci_configuration_space`'s tests build: the four vendor capabilities, then MSI-X with its table at
     /// `table_offset` in `table_bar` and its pending bits at 0x800 of BAR 1.
     fn configuration_space(
         table_bar: u32,
         table_offset: u32,
-    ) -> impl FnMut(BusDeviceFunction, u64) -> u32 {
+    ) -> ReadOnly<impl FnMut(BusDeviceFunction, u32) -> u32> {
         let vendor =
             |next: u32, kind: u32, length: u32| 0x09 | next << 8 | length << 16 | kind << 24;
-        let space: std::collections::HashMap<u64, u32> = [
+        let space: std::collections::HashMap<u32, u32> = [
             (0x04, 0x0010 << 16),
             (0x34, 0x40),
             (0x40, vendor(0x50, 1, 16)),
@@ -731,17 +756,17 @@ mod tests {
         ]
         .into_iter()
         .collect();
-        move |_, offset| *space.get(&(offset & !3)).unwrap_or(&0)
+        ReadOnly(move |_, offset| *space.get(&(offset & !3)).unwrap_or(&0))
     }
 
     /// [`configuration_space`] with a second capability of every virtio type after the MSI-X one,
     /// each naming BAR 5 and a notify multiplier of 8, as a device that lists a structure twice.
     fn configuration_space_listing_each_structure_twice()
-    -> impl FnMut(BusDeviceFunction, u64) -> u32 {
+    -> ReadOnly<impl FnMut(BusDeviceFunction, u32) -> u32> {
         let vendor =
             |next: u32, kind: u32, length: u32| 0x09 | next << 8 | length << 16 | kind << 24;
         let mut first = configuration_space(1, 0);
-        let second: std::collections::HashMap<u64, u32> = [
+        let second: std::collections::HashMap<u32, u32> = [
             // MSI-X, two entries, now pointing on to the second list.
             (0x84, 0x11 | 0x90 << 8 | 1 << 16),
             (0x90, vendor(0xa0, 1, 16)),
@@ -764,10 +789,10 @@ mod tests {
         ]
         .into_iter()
         .collect();
-        move |f, offset| match second.get(&(offset & !3)) {
+        ReadOnly(move |f, offset| match second.get(&(offset & !3)) {
             Some(word) => *word,
-            None => first(f, offset),
-        }
+            None => first.read(f, offset),
+        })
     }
 
     /// **The first capability of each type is the structure**, as virtio 1.2 section 4.1.4 has a
@@ -843,10 +868,9 @@ mod tests {
         );
     }
 
-    const FUNCTION: BusDeviceFunction = BusDeviceFunction {
-        bus: 0,
-        device: 3,
-        function: 0,
+    const FUNCTION: BusDeviceFunction = match BusDeviceFunction::new(0, 3, 0) {
+        Ok(function) => function,
+        Err(_) => panic!("device 3, function 0 is in range"),
     };
 
     /// A modern function's capability list reads as QEMU's layout, and its window maps the four
@@ -857,7 +881,7 @@ mod tests {
         let (structures, multiplier) = structures(FUNCTION, &mut read).unwrap();
         assert_eq!(structures, qemu_four_pages());
         assert_eq!(multiplier, 4);
-        let withheld = withheld(FUNCTION, &mut read);
+        let withheld = withheld(FUNCTION, &mut read).unwrap();
         assert_eq!(withheld, qemu_interrupt_table_of_two_entries());
         assert!(register_window(&structures, &QEMU_BARS, &withheld).is_ok());
     }
@@ -870,7 +894,11 @@ mod tests {
         let mut read = configuration_space(4, 0x1800);
         let (structures, _) = structures(FUNCTION, &mut read).unwrap();
         assert_eq!(
-            register_window(&structures, &QEMU_BARS, &withheld(FUNCTION, &mut read)),
+            register_window(
+                &structures,
+                &QEMU_BARS,
+                &withheld(FUNCTION, &mut read).unwrap()
+            ),
             Err(WindowRefusal::SharesTheInterruptPage {
                 bar: 4,
                 offset: 0x1000
@@ -878,20 +906,41 @@ mod tests {
         );
     }
 
+    /// **A capability with one structure in no register is refused whole**, whichever structure it
+    /// is: the other one is still in a register a window maps.
+    #[test]
+    fn an_interrupt_capability_naming_no_register_is_an_error_and_not_an_empty_range() {
+        let mut table_nowhere = configuration_space(6, 0);
+        assert!(matches!(
+            withheld(FUNCTION, &mut table_nowhere),
+            Err(MsixCapabilityError::TableBarOutOfRange { bar: 6, .. })
+        ));
+        let mut inner = configuration_space(4, 0x1000);
+        let mut array_nowhere = ReadOnly(move |function, offset| match offset {
+            0x8c => 0x800 | 7,
+            _ => inner.read(function, offset),
+        });
+        assert!(matches!(
+            withheld(FUNCTION, &mut array_nowhere),
+            Err(MsixCapabilityError::PendingBitArrayBarOutOfRange { bar: 7, .. })
+        ));
+    }
+
     /// A function without MSI-X withholds nothing, and one missing a structure has no window.
     #[test]
     fn a_list_without_an_interrupt_table_withholds_nothing_and_one_without_interrupt_status_names_no_structures()
      {
-        let mut read = |_: BusDeviceFunction, offset: u64| match offset {
+        let mut read = ReadOnly(|_: BusDeviceFunction, offset: u32| match offset {
             0x04 => 0x0010 << 16,
             0x34 => 0x40,
             0x40 => 0x09 | 16 << 16 | 1 << 24,
             0x44 => 4,
             0x4c => 0x1000,
             _ => 0,
-        };
+        });
         assert!(
             withheld(FUNCTION, &mut read)
+                .unwrap()
                 .iter()
                 .all(|w| w.start == w.end)
         );
@@ -973,7 +1022,6 @@ mod tests {
             device: Some(0x2000),
             notify_off_multiplier: 4,
             interrupt_vector: Some(0),
-            role: 3,
             data_plane_physical_address: 0x4010_0000,
         }
     }
@@ -1014,6 +1062,12 @@ mod tests {
             refused(|w| w[1] = w[1] & !(0xffff << 32) | 2048 << 32),
             None
         );
+        // Each reserved bit, alone.
+        for bit in 48..64 {
+            let mut w = h.pack();
+            w[1] |= 1 << bit;
+            assert_eq!(HandOff::unpack(w), None, "bit {bit}");
+        }
         // A base of zero or off a page.
         assert_eq!(refused(|w| w[2] = 0), None);
         assert_eq!(refused(|w| w[2] |= 0x800), None);
@@ -1028,7 +1082,7 @@ mod tests {
     fn the_fields_land_in_their_own_bits() {
         let w = hand_off().pack();
         assert_eq!(w[0], 0x2000_u64 << 48 | 0x1000 << 32 | 0x3000 << 16);
-        assert_eq!(w[1], 3_u64 << 48 | 4);
+        assert_eq!(w[1], 4);
         assert_eq!(w[2], 0x4010_0000);
     }
 

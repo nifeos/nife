@@ -13,15 +13,15 @@ The test needs an NVMe controller attached, which `cargo xtask test` does on eve
 Expected to fail: "the restarted data plane did not come up (it reported 0xdead0002)". The new
 data plane's first read goes in at submission slot 0 against a controller whose head is past it,
 so it never completes.
-Replayed 2026-11-28 (UTC), aarch64: failed at exactly that assertion.
+Replayed 2026-12-03 (UTC), aarch64: failed at exactly that assertion.
 
 diff --git a/components/src/non_volatile_memory_express_admin.rs b/components/src/non_volatile_memory_express_admin.rs
 --- a/components/src/non_volatile_memory_express_admin.rs
 +++ b/components/src/non_volatile_memory_express_admin.rs
-@@ -382,7 +382,8 @@
-             continue;
-         };
-         if request.w0 == QUEUE_PAIR {
+@@ -410,7 +410,8 @@
+                 reply(to, 0, 0);
+                 continue;
+             }
 -            match controller.renew_queue_pair() {
 +            let fresh = !controller.has_submission_queue;
 +            match if fresh { controller.renew_queue_pair() } else { Ok(()) } {

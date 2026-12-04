@@ -61,16 +61,14 @@ fn start(startup_word: u64, _a1: u64, _a2: u64) -> ! {
     let mut seen = 0u64;
     loop {
         let (w0, w1, w2) = receive(INPUT);
-        let mut buf = [0u8; byte_sink_contract::MAXIMUM_INLINE_BYTES];
-        let n = match byte_sink_contract::unpack(
-            byte_sink_contract::MessageWords::new(w0, w1, w2),
+        let mut buf = [0u8; moho_abi::byte_sink::MAXIMUM_INLINE_BYTES];
+        let n = match moho_abi::byte_sink::Message::decode(
+            moho_abi::byte_sink::MessageWords::new(w0, w1, w2),
             &mut buf,
         ) {
-            byte_sink_contract::Message::Bytes(n) => n,
+            Ok(moho_abi::byte_sink::Message::Bytes(n)) => n,
             // End of stream, or a message this framing does not know: stop reading either way.
-            byte_sink_contract::Message::EndOfStream | byte_sink_contract::Message::Malformed => {
-                break;
-            }
+            Ok(moho_abi::byte_sink::Message::EndOfStream) | Err(_) => break,
         };
         seen += 1;
         if seen == SINK_WARMUP_MESSAGES {
@@ -83,7 +81,7 @@ fn start(startup_word: u64, _a1: u64, _a2: u64) -> ! {
         }
     }
     write_row(
-        |w0, w1, w2| byte_sink_contract::classify(send(OUTPUT, w0, w1, w2)),
+        |w0, w1, w2| moho_abi::byte_sink::classify(send(OUTPUT, w0, w1, w2)),
         Prefix::from_startup_word(startup_word),
         "sink_throughput",
         ticks,

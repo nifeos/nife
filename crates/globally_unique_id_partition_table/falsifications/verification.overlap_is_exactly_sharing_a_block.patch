@@ -1,0 +1,16 @@
+Falsifies `globally_unique_id_partition_table::verification::overlap_is_exactly_sharing_a_block`.
+
+The defect: `Entry::overlaps` compares with `<` where `last_logical_block_address` is inclusive. Two partitions that meet in one
+block (one ends exactly where the next begins) are reported as disjoint.
+
+Expected to fail: the harness's `assert_eq!(a.overlaps(&b), shared)`.
+
+diff --git a/crates/globally_unique_id_partition_table/src/entry.rs b/crates/globally_unique_id_partition_table/src/entry.rs
+index 04d4270c8..1344cf887 100644
+--- a/crates/globally_unique_id_partition_table/src/entry.rs
++++ b/crates/globally_unique_id_partition_table/src/entry.rs
+@@ -230,3 +230,3 @@ impl Entry {
+             && other.is_used()
+-            && self.first_logical_block_address <= other.last_logical_block_address
++            && self.first_logical_block_address < other.last_logical_block_address
+             && other.first_logical_block_address <= self.last_logical_block_address

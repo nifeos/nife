@@ -36,28 +36,72 @@ const MAXIMUM_THREADS: usize = 4;
 /// ninth panics rather than leaking memory that looks reclaimed.
 const MAXIMUM_REGIONS: usize = 8;
 
-/// How long [`Holding::release`] waits for a teardown to land, in seconds of wall clock.
+/// Wait for one step of a teardown to land, or say what did not.
 ///
-/// Wall clock rather than a yield count, for DECISIONS §28's reason: a killed thread is converted
-/// to a corpse by **its own core's** next timer tick, and with threads scattered across cores a
-/// hundred yields on this core can all complete inside one such tick. Two seconds is roughly two
-/// hundred ticks, far beyond any honest teardown and far under the 60 s hang watchdog, so a
-/// genuinely stuck service reports `false` instead of hanging the run.
-const RELEASE_SECONDS: u64 = 2;
+/// A killed thread becomes a corpse at **its own core's** next timer tick and keeps its name until
+/// that core has reaped it. So the wait counts ticks taken by every online core, not wall clock: a
+/// core the host does not run cannot finish a reap, and the counter keeps going meanwhile
+/// (nifeos/record:notes/load-sensitive-assertions.md). A service that is stuck while every core
+/// runs reports `false` after two seconds of ticks on each. The printed budget says when it was the
+/// counter's backstop that ended the wait instead.
+#[cfg(any(test, feature = "system_tests"))]
+fn lands(what: core::fmt::Arguments<'_>, done: impl FnMut() -> bool) -> bool {
+    let Err(budget) = crate::testing::wait_on_every_core(done) else {
+        return true;
+    };
+    crate::println!("holding: {what}; {budget}");
+    false
+}
 
-/// Reclaim one region, retrying until it lands or the deadline passes.
-///
-/// The retry is the mechanism, not politeness: the first pass is what **arms** §16's kill on a live
-/// resident, and only a later pass can find it converted. `force_kill_tests` proves the same loop on
-/// a runaway.
-fn reclaim(region: u64, deadline: u64) -> bool {
+/// Wait for one step of a teardown to land, or say what did not, in a boot without the test harness
+/// and so without its tick budget: twenty seconds of the counter, the length of that budget's
+/// backstop, with a last look after them.
+#[cfg(not(any(test, feature = "system_tests")))]
+fn lands(what: core::fmt::Arguments<'_>, mut done: impl FnMut() -> bool) -> bool {
+    let deadline = crate::arch::timer::now() + 20 * crate::arch::timer::frequency();
     while crate::arch::timer::now() < deadline {
-        if sched::reclaim_region(region).is_ok() {
+        if done() {
             return true;
         }
         sched::yield_now();
     }
+    if done() {
+        return true;
+    }
+    crate::println!("holding: {what}; twenty seconds of the counter");
     false
+}
+
+/// Reclaim one region, retrying until it lands.
+///
+/// The retry is the mechanism, not politeness: the first pass is what **arms** §16's kill on a live
+/// resident, and only a later pass can find it converted. `force_kill_tests` proves the same loop on
+/// a runaway.
+fn reclaim(region: u64) -> bool {
+    let back = lands(format_args!("region {region:#x} still refuses"), || {
+        sched::reclaim_region(region).is_ok()
+    });
+    if !back {
+        // First, since the next refusal anywhere replaces it.
+        #[cfg(feature = "system_tests")]
+        crate::println!(
+            "holding: the last refusal was {:?}",
+            sched::last_reclaim_refusal()
+        );
+        sched::dump_threads();
+    }
+    back
+}
+
+/// Wait for one thread's name to stop resolving.
+fn is_gone(tid: ThreadId) -> bool {
+    let gone = lands(format_args!("thread {tid:#x} is still present"), || {
+        !sched::is_thread_present(tid)
+    });
+    if !gone {
+        sched::dump_threads();
+    }
+    gone
 }
 
 /// A service's memory, remembered so it can be handed back. See the module note.
@@ -137,6 +181,9 @@ impl Holding {
     /// Returns whether everything came back. A `false` is worth asserting on in a test: it means a
     /// service outlived its holding, which is the leak this type exists to remove, and a caller that
     /// ignores it has an instrument that reports success either way.
+    ///
+    /// Each region and thread is waited for on its own, and the first that does not come back ends
+    /// the call, after printing which it was.
     pub fn release(&self) -> bool {
         // Arm first, so that a thread woken by the region reclaim below is already doomed and
         // cannot get further work done with capabilities that are about to go stale.
@@ -144,35 +191,14 @@ impl Holding {
             sched::kill_thread(*tid);
         }
 
-        let deadline =
-            crate::arch::timer::now() + RELEASE_SECONDS * crate::arch::timer::frequency();
-        let mut all = true;
-
-        for region in self.regions.iter().flatten() {
-            all &= reclaim(*region, deadline);
-        }
-
-        // Then wait for the threads, because a thread's own address space (and the region behind it)
-        // is freed by the `Drop` chain at reap, and the frame ledger reads the count right after this
-        // returns. Waiting for the name to stop resolving is what makes that reading honest.
-        for tid in self.threads.iter().flatten() {
-            let mut gone = false;
-            while crate::arch::timer::now() < deadline {
-                if !sched::is_thread_present(*tid) {
-                    gone = true;
-                    break;
-                }
-                sched::yield_now();
-            }
-            all &= gone;
-        }
-
-        // And only now the memory a live thread was standing on (`add_region_after_death`).
-        for region in self.after.iter().flatten() {
-            all &= reclaim(*region, deadline);
-        }
-
-        all
+        // Then, after the regions, wait for the threads, because a thread's own address space (and
+        // the region behind it) is freed by the `Drop` chain at reap, and the frame ledger reads the
+        // count right after this returns. Waiting for the name to stop resolving is what makes that
+        // reading honest. Last comes the memory a live thread was standing on
+        // (`add_region_after_death`), which is why a thread that did not go ends the call.
+        self.regions.iter().flatten().all(|r| reclaim(*r))
+            && self.threads.iter().flatten().all(|t| is_gone(*t))
+            && self.after.iter().flatten().all(|r| reclaim(*r))
     }
 
     /// [`release`](Self::release), and fail the run if anything did not come back.
@@ -185,8 +211,9 @@ impl Holding {
             self.release(),
             "{what} could not hand its memory back. A thread it started is still alive, or a region \
              still refuses: a service blocked on an endpoint that is not in any region this holding \
-             names cannot be woken, and so cannot spend the kill (see this module's BUGS). This is \
-             the leak rather than a flake. Left alone it takes the boot's free frames down until an \
+             names cannot be woken, and so cannot spend the kill (see this module's BUGS). Unless \
+             the `holding:` line above says the backstop ended the wait, this is the leak rather than \
+             a flake. Left alone it takes the boot's free frames down until an \
              innocent later test fails as Unmappable(OutOfPageFrames); nifeos/record:notes/frames.md.",
         );
     }

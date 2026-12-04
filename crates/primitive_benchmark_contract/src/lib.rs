@@ -23,8 +23,8 @@
 //!   run with the console, `net_stack` and the shell competing for the core.
 //!
 //! Name: provisional (2026-10-31 UTC, lane/961-step-1-bench-commands). `_contract` is the suffix
-//! for a crate two programs agree on (`byte_sink_contract`, `clock_contract`). Refused `bench_constants` (a
-//! contract here is also a line format and a startup word, not only constants).
+//! for a crate two programs agree on (`credential_contract`, `supervision_contract`). Refused
+//! `bench_constants` (a contract here is also a line format and a startup word, not only constants).
 
 #![no_std]
 
@@ -35,7 +35,7 @@
 pub const NULL_SYSTEM_CALL_ITERATIONS: u64 = 20_000;
 
 /// Sink messages in the timed part of the throughput loop, each carrying
-/// `byte_sink_contract::MAXIMUM_INLINE_BYTES` bytes. 5 000 messages are 80 000 bytes, past the 64 KiB a
+/// `moho_abi::byte_sink::MAXIMUM_INLINE_BYTES` bytes. 5 000 messages are 80 000 bytes, past the 64 KiB a
 /// Unix pipe buffers, so a producer that could run ahead would have had to stop at least once.
 ///
 /// Name: provisional, minted 2026-10-31 (UTC) by lane/961-step-1-bench-commands.
@@ -129,13 +129,13 @@ pub fn format_row(out: &mut [u8], prefix: Prefix, row: &str, ticks: u64, count: 
 
 /// Write one row to a sink in the sink contract's framing and end the stream.
 ///
-/// `send` takes the three message words and returns what the sink answered; anything but `Ok` ends the
+/// `send` takes the three message words and returns what the sink answered; any error ends the
 /// write, because a reader that stopped caring has nothing left to be told. The end-of-stream
 /// message goes last, so a reader downstream (the shell, or another stage) stops waiting.
 ///
 /// Name: provisional, minted 2026-10-31 (UTC) by lane/961-step-1-bench-commands.
 pub fn write_row(
-    mut send: impl FnMut(u64, u64, u64) -> byte_sink_contract::Sent,
+    mut send: impl FnMut(u64, u64, u64) -> Result<(), moho_abi::byte_sink::SendError>,
     prefix: Prefix,
     row: &str,
     ticks: u64,
@@ -145,16 +145,14 @@ pub fn write_row(
     let length = format_row(&mut line, prefix, row, ticks, count);
     let mut offset = 0;
     while offset < length {
-        let (words, took) = byte_sink_contract::pack(&line[offset..length]);
-        if !matches!(
-            send(words.word_zero, words.word_one, words.word_two),
-            byte_sink_contract::Sent::Ok
-        ) {
+        let (words, took) = moho_abi::byte_sink::pack(&line[offset..length]);
+        if send(words.word_zero, words.word_one, words.word_two).is_err() {
             return;
         }
         offset += took;
     }
-    send(byte_sink_contract::end_of_stream(), 0, 0);
+    // The end of stream is the last message, so there is nothing left to stop on a refusal.
+    let _ = send(moho_abi::byte_sink::end_of_stream(), 0, 0);
 }
 
 fn push(out: &mut [u8], at: usize, bytes: &[u8]) -> usize {
@@ -203,19 +201,19 @@ mod tests {
                 // Bounded, so a loop that never ends fails here instead of hanging the run.
                 sent += 1;
                 assert!(sent <= 8, "write_row did not stop");
-                let mut buf = [0u8; byte_sink_contract::MAXIMUM_INLINE_BYTES];
-                match byte_sink_contract::unpack(
-                    byte_sink_contract::MessageWords::new(w0, w1, w2),
+                let mut buf = [0u8; moho_abi::byte_sink::MAXIMUM_INLINE_BYTES];
+                match moho_abi::byte_sink::Message::decode(
+                    moho_abi::byte_sink::MessageWords::new(w0, w1, w2),
                     &mut buf,
                 ) {
-                    byte_sink_contract::Message::Bytes(n) => {
+                    Ok(moho_abi::byte_sink::Message::Bytes(n)) => {
                         bytes[length..length + n].copy_from_slice(&buf[..n]);
                         length += n;
                     }
-                    byte_sink_contract::Message::EndOfStream => ended = true,
-                    byte_sink_contract::Message::Malformed => panic!("malformed"),
+                    Ok(moho_abi::byte_sink::Message::EndOfStream) => ended = true,
+                    Err(e) => panic!("malformed: {e}"),
                 }
-                byte_sink_contract::Sent::Ok
+                Ok(())
             },
             Prefix::QuietBoot,
             "null_system_call",
@@ -237,14 +235,16 @@ mod tests {
             |w0, w1, w2| {
                 sent += 1;
                 assert!(sent <= 8, "write_row did not stop");
-                let mut buf = [0u8; byte_sink_contract::MAXIMUM_INLINE_BYTES];
-                if let byte_sink_contract::Message::Bytes(0) = byte_sink_contract::unpack(
-                    byte_sink_contract::MessageWords::new(w0, w1, w2),
-                    &mut buf,
-                ) {
+                let mut buf = [0u8; moho_abi::byte_sink::MAXIMUM_INLINE_BYTES];
+                if let Ok(moho_abi::byte_sink::Message::Bytes(0)) =
+                    moho_abi::byte_sink::Message::decode(
+                        moho_abi::byte_sink::MessageWords::new(w0, w1, w2),
+                        &mut buf,
+                    )
+                {
                     empty += 1;
                 }
-                byte_sink_contract::Sent::Ok
+                Ok(())
             },
             Prefix::QuietBoot,
             "null_system_call",

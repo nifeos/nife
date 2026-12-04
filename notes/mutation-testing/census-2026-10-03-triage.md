@@ -67,7 +67,7 @@ the crates the 2026-09-21 triage never reached come first.
 - `stack_works -> true` is equivalent as a value: every path of the function returns true, and its
   job is to touch stack, which only a run inside the guest can show.
 
-## globally_unique_identifier_partition_table
+## globally_unique_id_partition_table
 
 7 missed: 1 killed, 6 equivalent.
 

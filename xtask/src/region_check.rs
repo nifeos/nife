@@ -40,7 +40,7 @@
 
 use std::collections::BTreeMap;
 
-use grant_contract::{DirectoryGrantDeclaration, StartupContract};
+use moho_abi::grant::{DirectoryGrantDeclaration, StartupContract};
 use object::Endianness;
 use object::read::elf::{ElfFile64, ProgramHeader};
 use program_table::{Program, job_region_pages};

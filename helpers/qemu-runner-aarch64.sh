@@ -85,7 +85,7 @@ fi
 # (`its@8080000`) where 2 gives a GICv2m frame, and under HVF QEMU gives a GICv2m frame either way.
 # Under TCG with 3 the runner asks for the ITS by name (`its=on`, QEMU's default today), since
 # `drivers::interrupt_translation_service` turns PCI messages into LPIs through it
-# (nifeos/record:design/roadmap/1068, step 4) and its test skips without one. The kernel drives
+# (nifeos/record:design/roadmap/1068, step 4) and its tests skip without one. The kernel drives
 # no GICv2m frame.
 if [ "$NIFE_ACCEL" = "hvf" ]; then
     GIC="${NIFE_GIC:-3}"
@@ -307,6 +307,15 @@ if [ -n "$NIFE_DISK" ]; then
     if [ -f "$REDOXFS_DISK" ]; then
         REDOXFS_MMIO="-drive file=$REDOXFS_DISK,if=none,format=raw,id=hd2 -device virtio-blk-device,drive=hd2"
     fi
+    # NIFE_REDOXFS_PCI=1 makes it a PCI function behind the IOMMU instead, so the kernel grants it
+    # direct (milestone 1202 (direct transports for the other four virtio drivers)). No other mmio
+    # disk is attached, and 0xe.0 sorts before the PCI disk's 0x10.0, so it is still the second
+    # block device, and slot 14's line, line 2, is neither the display's nor the keyboard's
+    # (see their slots).
+    # Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
+    if [ -n "$NIFE_REDOXFS_PCI" ] && [ -f "$REDOXFS_DISK" ]; then
+        REDOXFS_MMIO="-drive file=$REDOXFS_DISK,if=none,format=raw,id=hd2 -device virtio-blk-pci,drive=hd2,disable-legacy=on,iommu_platform=on,addr=0xe.0"
+    fi
     # The crash test's OWN RedoxFS image (milestone 37), the THIRD mmio block device, at slot 2. It
     # goes FIRST on the command line because the slot assignment is reverse of the command-line
     # order, so the three land at nifefs=0, redoxfs=1, crash=2, which is what
@@ -324,7 +333,7 @@ if [ -n "$NIFE_DISK" ]; then
     # the four land at nifefs=0, redoxfs=1, crash=2, gpt=3, which is what `find_block_device_n`
     # counts and what `disk_service::GPT_DISK` asks for. This one carries no filesystem at all: the
     # bytes are the `sgdisk` fixture from
-    # crates/globally_unique_identifier_partition_table/tests/fixtures, so the guest reads a
+    # crates/globally_unique_id_partition_table/tests/fixtures, so the guest reads a
     # partition table written by gptfdisk rather than by us. Soft, like the others: present only
     # when the test flow built it (cargo xtask test).
     GPT_DISK_IMG="${NIFE_DISK%.img}-gpt.img"
@@ -358,6 +367,9 @@ if [ -n "$NIFE_DISK" ]; then
             exit 1
         fi
         EXT4_MMIO="-drive file=$NIFE_EXT4_DISK,if=none,format=raw,id=hd6 -device virtio-blk-device,drive=hd6"
+    fi
+    if [ -n "$NIFE_REDOXFS_PCI" ]; then
+        CRASH_MMIO="" GPT_MMIO="" BLANK_MMIO="" EXT4_MMIO=""
     fi
     DISK="$EXT4_MMIO $BLANK_MMIO $GPT_MMIO $CRASH_MMIO $REDOXFS_MMIO -drive file=$NIFE_DISK,if=none,format=raw,id=hd0 -device virtio-blk-device,drive=hd0 -drive file=$PCI_DISK,if=none,format=raw,id=hd1 -device virtio-blk-pci,drive=hd1,disable-legacy=on,iommu_platform=on,addr=0x10.0"
 fi
@@ -473,8 +485,13 @@ fi
 # runner's note on that flag). Attached on every `NIFE_NET` boot because the kernel touches it only
 # when a test asks `e1000e_service` for it. `mac=` is the address `e1000e_tests` asserts reached
 # `net_stack` through the kernel; `romfile=` skips an option ROM nothing here boots.
+#
+# **A slot of its own, 00:14.0, whose INTA swizzles onto the PCI disk's line**: slot 0x10 + 4, and a
+# root-bus function's INTx is `(slot + pin - 1) % 4`. The system test of two functions on one line
+# (milestone 1065 (MSI replaces the interrupt lines on aarch64 and riscv64)) reads the two lines back
+# and fails if they differ.
 if [ -n "$NIFE_NET" ]; then
-    NET="$NET -netdev user,id=net2,$GUESTFWD,tftp=$TFTPDIR -device e1000e,netdev=net2,mac=52:54:00:e1:00:0e,romfile="
+    NET="$NET -netdev user,id=net2,$GUESTFWD,tftp=$TFTPDIR -device e1000e,netdev=net2,mac=52:54:00:e1:00:0e,romfile=,addr=0x14.0"
 fi
 
 # **The boot NIC's frames held** under NIFE_NET_HOLD, the id of its `-netdev` (milestone 1180): a
@@ -501,9 +518,18 @@ fi
 # There is no image file to fail loud on, as with the NIC. The manufactured-fact hazard (NIFE_GPU
 # set but no GPU enumerated) is caught in the kernel test, which ASSERTS a GPU is present rather than
 # skipping, and asserts the IOMMU is active while one is.
+#
+# **Slot 0x11, so line 1**: a root-bus function's INTx is `(slot + pin - 1) % 4`, and a device
+# granted direct holds its line alone. Of the placed functions, line 0 is the PCI disk's and the
+# e1000e's, line 2 the RedoxFS disk's under NIFE_REDOXFS_PCI, and line 3 the keyboard's. The
+# functions QEMU places itself (virtio-net-pci, virtio-rng-pci and, when attached, the NVMe drive)
+# take slots 1 to 3 in that order, so they share lines 1 to 3 with the display, the RedoxFS disk and
+# the keyboard. That is harmless: in swish-check their drivers poll on a shared line or bind none.
+# Left to QEMU, the display's slot moves whenever another device's does, and it can land on a line a
+# direct grant holds.
 GPU=""
 if [ -n "$NIFE_GPU" ]; then
-    GPU="-device virtio-gpu-pci,disable-legacy=on,iommu_platform=on"
+    GPU="-device virtio-gpu-pci,disable-legacy=on,iommu_platform=on,addr=0x11.0"
 fi
 
 # Attach a virtio keyboard when NIFE_KEYBOARD is set (milestone 29's input).
@@ -516,9 +542,12 @@ fi
 # The keys themselves come from the HOST, over the QEMU monitor below (`sendkey`), because nothing in
 # the guest can press one. QEMU drops key events until a driver sets DRIVER_OK, so xtask can send
 # them from the start of the run with nothing to synchronize.
+#
+# Slot 0x13, so line 3, a line no other device that may be granted direct is placed on (see the
+# display's slot).
 KBD=""
 if [ -n "$NIFE_KEYBOARD" ]; then
-    KBD="-device virtio-keyboard-pci,disable-legacy=on,iommu_platform=on"
+    KBD="-device virtio-keyboard-pci,disable-legacy=on,iommu_platform=on,addr=0x13.0"
 fi
 
 # Attach a USB keyboard on an xHCI controller when NIFE_USB_KEYBOARD is set (milestone 242 (USB host
@@ -640,6 +669,28 @@ SMP="${NIFE_SMP:-4}"
 # the suite, which is the "unrelated test failing to get memory" shape disk_service.rs and
 # fs_service.rs already narrate from 128 MiB days. The kernel asserts this size in memory.rs, so
 # a drift between the two files fails loudly rather than silently changing what the suite means.
+
+# NIFE_SPLIT_TREE=1 hands the kernel its device tree at 0xbffff000, so it crosses the 3 GiB mark.
+# QEMU has no option for that and aligns the tree to 2 MiB, so this writes out the tree QEMU would
+# have passed, loads it there, and starts core 0 in a stub below it that sets x0 and jumps to the
+# kernel (both addresses are the stub's literals). The caller passes a `-m` of at least 3G.
+#
+# Name: provisional, minted 2026-12-03 (UTC) by lane/aarch64-boot-map-reach.
+if [ -n "$NIFE_SPLIT_TREE" ]; then
+    TREE="$IMG.dtb"
+    STUB="$IMG.stub"
+    # shellcheck disable=SC2086  # $INITIAL_RAMDISK is deliberately word-split or empty
+    qemu-system-aarch64 -machine "$MACHINE,dumpdtb=$TREE" -cpu "$CPU" -smp "$SMP" -display none \
+        -kernel "$IMG" $INITIAL_RAMDISK ${LOADER_DIGESTS:+-append "$LOADER_DIGESTS"} "$@" >&2
+    # ldr x0, 1f; ldr x4, 2f; br x4; nop; 1: .quad 0xbffff000; 2: .quad 0x40080000
+    {
+        printf '\200\000\000\130\244\000\000\130\200\000\037\326\037\040\003\325'
+        printf '\000\360\377\277\000\000\000\000\000\000\010\100\000\000\000\000'
+    } >"$STUB"
+    set -- "$@" -device "loader,file=$TREE,addr=0xbffff000,force-raw=on" \
+        -device "loader,file=$STUB,addr=0xbfffe000,cpu-num=0,force-raw=on"
+fi
+
 # shellcheck disable=SC2086  # $INITIAL_RAMDISK, $DISK, $NET, $GPU, $SCREEN, $KBD, $RNG and $NVME
 # are deliberately word-split or empty
 exec qemu-system-aarch64 \

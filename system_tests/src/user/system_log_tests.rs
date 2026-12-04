@@ -259,7 +259,7 @@ fn run_the_writers(writer: &'static [u8], intake: RendezvousId, report: Rendezvo
         let [class, total, ..] = crate::sched::ipc_receive(report);
         assert_eq!(
             class,
-            fixture::code(byte_sink_contract::Sent::Ok),
+            fixture::code(Ok(())),
             "a writer's log sink refused it"
         );
         assert_eq!(total as usize, fixture::TRANSCRIPT.len());
@@ -288,10 +288,10 @@ fn badge_of_every_message(ep: RendezvousId) -> u64 {
             "the badge changed between messages"
         );
         seen = Some(m[3]);
-        if m[0] == byte_sink_contract::end_of_stream() {
+        if m[0] == moho_abi::byte_sink::end_of_stream() {
             break;
         }
-        bytes += byte_sink_contract::len(m[0]);
+        bytes += moho_abi::byte_sink::len(m[0]);
     }
     assert_eq!(bytes, fixture::TRANSCRIPT.len());
     seen.unwrap()
@@ -319,7 +319,7 @@ fn a_plain_send_arrives_with_its_capabilitys_badge_on_receive_and_receive_capabi
     spawn_writer(writer, ep, 0x5a5a, report);
     assert_eq!(badge_of_every_message(ep), 0x5a5a);
     let [class, ..] = crate::sched::ipc_receive(report);
-    assert_eq!(class, fixture::code(byte_sink_contract::Sent::Ok));
+    assert_eq!(class, fixture::code(Ok(())));
 
     crate::sched::spawn(move || {
         run(
@@ -340,7 +340,7 @@ fn a_plain_send_arrives_with_its_capabilitys_badge_on_receive_and_receive_capabi
     .expect("could not spawn the unbadged writer");
     assert_eq!(badge_of_every_message(ep), 0);
     let [class, ..] = crate::sched::ipc_receive(report);
-    assert_eq!(class, fixture::code(byte_sink_contract::Sent::Ok));
+    assert_eq!(class, fixture::code(Ok(())));
 
     assert!(
         wait_for(|| crate::sched::reclaim_region(region).is_ok()),

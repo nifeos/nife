@@ -5,8 +5,8 @@
 //!
 //! Name: provisional, minted 2026-11-14 (UTC) by lane milestone/1094-grant-plan-split.
 
-use grant_contract::{Manifest, ShortOptions};
 use grant_plan::{line_verb, write_argument_page};
+use moho_abi::grant::{Manifest, ShortOptions};
 
 use crate::*;
 
@@ -39,7 +39,11 @@ fn only_a_program_that_declares_a_share_view_is_sent_one() {
     assert!(!spawn_protocol::held_shares(Program::Date));
     assert!(!spawn_protocol::held_shares(Program::Ps));
     for p in Program::ALL {
-        assert_eq!(spawn_protocol::held_shares(*p), p.manifest().share, "{p:?}");
+        assert_eq!(
+            spawn_protocol::held_shares(*p),
+            p.manifest().job_budget,
+            "{p:?}"
+        );
     }
 }
 
@@ -79,14 +83,14 @@ fn an_installer_region_holds_one_more_package() {
 /// **A verb narrows and never widens** (milestone 809, option V2). `jig list` holds the catalog
 /// alone, `jig remove` the installer alone, `jig install` all three, and a word that is no verb
 /// nothing; and no verb names an authority the manifest does not declare. A program with a verb
-/// table declares no `machine`, the one such field the shell delivers rather than the
+/// table declares no `machine_statistics`, the one such field the shell delivers rather than the
 /// progenitor, so a shell that read the unnarrowed manifest could not send it a page.
 #[test]
 fn a_verb_narrows_and_never_widens() {
     let jig = Program::Jig.manifest();
     let as_typed = |line: &[u8]| {
         let mut buf = [0u8; MAXIMUM_VERB_BYTES];
-        narrow_by_verb(&jig, Program::Jig.verbs(), line_verb(line, &mut buf))
+        Program::Jig.narrowed_by_verb(&jig, line_verb(line, &mut buf))
     };
     let list = as_typed(b"jig list");
     assert!(list.catalog && !list.installer && !list.network);
@@ -97,15 +101,15 @@ fn a_verb_narrows_and_never_widens() {
     // Milestone 801: only `update` writes the index store; `list` and `install` read it, and
     // `remove` holds none of it.
     assert_eq!(
-        as_typed(b"jig update").indexes,
+        as_typed(b"jig update").index_store,
         IndexStoreDeclaration::ReadWrite
     );
     assert!(!as_typed(b"jig update").installer);
-    assert_eq!(list.indexes, IndexStoreDeclaration::ReadOnly);
-    assert_eq!(install.indexes, IndexStoreDeclaration::ReadOnly);
-    assert_eq!(remove.indexes, IndexStoreDeclaration::Forbidden);
+    assert_eq!(list.index_store, IndexStoreDeclaration::ReadOnly);
+    assert_eq!(install.index_store, IndexStoreDeclaration::ReadOnly);
+    assert_eq!(remove.index_store, IndexStoreDeclaration::Forbidden);
     // The progenitor's reading of the page the shell assembles agrees with the shell's.
-    let mut page = [0u8; program_argument_contract::PAGE_BYTES];
+    let mut page = [0u8; moho_abi::program_argument::PAGE_BYTES];
     write_argument_page(b"jig 'install' greeting", &mut page).unwrap();
     let mut read = [0u8; MAXIMUM_VERB_BYTES];
     assert_eq!(page_verb(&page, &mut read), Some(&b"install greeting"[..]));
@@ -113,44 +117,43 @@ fn a_verb_narrows_and_never_widens() {
     // only typed as two words: quoted as one, it is no verb at all.
     let outdated = as_typed(b"jig list -u");
     assert!(outdated.activation_directory && !outdated.catalog);
-    assert_eq!(outdated.indexes, IndexStoreDeclaration::Forbidden);
+    assert_eq!(outdated.index_store, IndexStoreDeclaration::Forbidden);
     assert!(!list.activation_directory && !install.activation_directory);
     assert!(!as_typed(b"jig list --upgradable").activation_directory);
     assert_eq!(as_typed(b"jig 'list -u'"), as_typed(b"jig upgrade"));
-    let mut page = [0u8; program_argument_contract::PAGE_BYTES];
+    let mut page = [0u8; moho_abi::program_argument::PAGE_BYTES];
     write_argument_page(b"jig list -u", &mut page).unwrap();
     let mut read = [0u8; MAXIMUM_VERB_BYTES];
     assert_eq!(page_verb(&page, &mut read), Some(&b"list -u"[..]));
     let nothing = as_typed(b"jig upgrade");
     assert!(!nothing.installer && !nothing.catalog && !nothing.network);
-    assert_eq!(nothing.indexes, IndexStoreDeclaration::Forbidden);
+    assert_eq!(nothing.index_store, IndexStoreDeclaration::Forbidden);
     assert_eq!(as_typed(b"jig"), nothing);
     // Everything else about the manifest is untouched.
     assert_eq!(list.program_argument, jig.program_argument);
     assert_eq!(list.startup, jig.startup);
     for &p in Program::ALL {
         let m = p.manifest();
-        for v in p.verbs() {
-            assert!(v.verb.len() <= MAXIMUM_VERB_BYTES, "{}", v.verb);
+        for v in p.verbs().unwrap_or(&[]) {
             // Everything the verb names survives the narrowing: it names only what the
             // manifest declares.
-            let narrowed = narrow_by_verb(&m, p.verbs(), Some(v.verb.as_bytes()));
+            let narrowed = p.narrowed_by_verb(&m, Some(v.verb.as_bytes()));
             let kept = [
                 (narrowed.clock, ManifestAuthorities::CLOCK),
                 (narrowed.configuration, ManifestAuthorities::CONFIGURATION),
                 (narrowed.entropy, ManifestAuthorities::ENTROPY),
                 (narrowed.network, ManifestAuthorities::NETWORK),
                 (narrowed.domain, ManifestAuthorities::DOMAIN),
-                (narrowed.machine, ManifestAuthorities::MACHINE),
-                (narrowed.share, ManifestAuthorities::SHARE),
+                (narrowed.machine_statistics, ManifestAuthorities::MACHINE),
+                (narrowed.job_budget, ManifestAuthorities::SHARE),
                 (narrowed.installer, ManifestAuthorities::INSTALLER),
                 (narrowed.catalog, ManifestAuthorities::CATALOG),
                 (
-                    narrowed.indexes != IndexStoreDeclaration::Forbidden,
+                    narrowed.index_store != IndexStoreDeclaration::Forbidden,
                     ManifestAuthorities::INDEXES,
                 ),
                 (
-                    narrowed.indexes == IndexStoreDeclaration::ReadWrite,
+                    narrowed.index_store == IndexStoreDeclaration::ReadWrite,
                     ManifestAuthorities::INDEXES_WRITE,
                 ),
                 (
@@ -161,20 +164,20 @@ fn a_verb_narrows_and_never_widens() {
             .into_iter()
             .filter(|(held, _)| *held)
             .fold(ManifestAuthorities::NONE, |g, (_, bit)| g.union(bit));
-            assert_eq!(kept, v.authorities, "{} {}", p.name(), v.verb);
-            assert!(!narrowed.machine, "{}", p.name());
+            assert_eq!(kept, v.authorities, "{} {:?}", p.name(), v.verb);
+            assert!(!narrowed.machine_statistics, "{}", p.name());
             // The `std` layout has one directory slot: a verb holds the activation directory
             // or the index store, never both.
             assert!(
                 !(narrowed.activation_directory
-                    && narrowed.indexes != IndexStoreDeclaration::Forbidden),
-                "{} {}",
+                    && narrowed.index_store != IndexStoreDeclaration::Forbidden),
+                "{} {:?}",
                 p.name(),
                 v.verb
             );
         }
-        if p.verbs().is_empty() {
-            assert_eq!(narrow_by_verb(&m, p.verbs(), Some(b"x")), m);
+        if p.verbs().is_none() {
+            assert_eq!(p.narrowed_by_verb(&m, Some(b"x")), m);
         }
     }
     assert_eq!(
@@ -195,13 +198,13 @@ fn only_jig_holds_the_installer_and_the_catalog() {
         let m = p.manifest();
         assert_eq!(m.installer, p == Program::Jig, "{}", p.name());
         assert_eq!(
-            m.indexes != IndexStoreDeclaration::Forbidden,
+            m.index_store != IndexStoreDeclaration::Forbidden,
             p == Program::Jig,
             "{}",
             p.name()
         );
         assert_eq!(m.activation_directory, p == Program::Jig, "{}", p.name());
-        if m.installer || m.catalog || m.indexes != IndexStoreDeclaration::Forbidden {
+        if m.installer || m.catalog || m.index_store != IndexStoreDeclaration::Forbidden {
             assert_eq!(m.startup, StartupContract::Std, "{}", p.name());
         }
     }
@@ -222,14 +225,14 @@ fn only_jig_holds_the_installer_and_the_catalog() {
     assert!(!image_can_carry(&Manifest {
         installer: false,
         catalog: false,
-        indexes: IndexStoreDeclaration::Forbidden,
+        index_store: IndexStoreDeclaration::Forbidden,
         network: false,
         ..jig
     }));
     assert!(image_can_carry(&Manifest {
         installer: false,
         catalog: false,
-        indexes: IndexStoreDeclaration::Forbidden,
+        index_store: IndexStoreDeclaration::Forbidden,
         activation_directory: false,
         console_input: false,
         network: false,
@@ -277,11 +280,14 @@ fn a_typed_name_is_planned_against_its_row() {
 
 /// **Every shipped manifest agrees with itself**: a widening option a directory grant names is one
 /// the manifest declares, so the planner's narrow reading of an undeclared one never happens to a
-/// program of ours.
+/// program of ours; and its verb table names only what it declares, each verb once.
 #[test]
 fn every_shipped_manifest_is_well_formed() {
     for &p in Program::ALL {
-        assert!(p.manifest().is_well_formed(), "{p:?}");
+        assert!(
+            p.manifest().is_well_formed(p.verbs().unwrap_or(&[])),
+            "{p:?}"
+        );
     }
 }
 
@@ -290,33 +296,33 @@ fn every_shipped_manifest_is_well_formed() {
 #[test]
 fn a_widening_option_must_be_declared() {
     let remove_manifest = Program::Rm.manifest();
-    assert!(remove_manifest.is_well_formed());
+    assert!(remove_manifest.is_well_formed(&[]));
     let undeclared = Manifest {
         short_options: ShortOptions::new(b"f"),
         ..remove_manifest
     };
-    assert!(!undeclared.is_well_formed());
+    assert!(!undeclared.is_well_formed(&[]));
     let declared = Manifest {
         short_options: ShortOptions::new(b"fr"),
         ..remove_manifest
     };
-    assert!(declared.is_well_formed());
+    assert!(declared.is_well_formed(&[]));
 }
 
 /// **The rights a word grant asks for are the filesystem contract's bits**.
-/// `grant_contract::WordGrant::rights` spells them as numbers because `grant_contract` does not link the
+/// `moho_abi::grant::WordGrant::rights` spells them as numbers because `moho_abi::grant` does not link the
 /// contract, so the pin lives here, in a crate that links both.
 #[test]
 fn word_rights_are_the_file_system_contracts() {
     use file_system_contract::directory;
     let read = directory::rights::ENUMERATE | directory::rights::READ | directory::rights::DESCEND;
-    assert_eq!(grant_contract::WordGrant::ReadOnly.rights(), read);
+    assert_eq!(moho_abi::grant::WordGrant::ReadOnly.rights(), read);
     assert_eq!(
-        grant_contract::WordGrant::ReadWrite.rights(),
+        moho_abi::grant::WordGrant::ReadWrite.rights(),
         read | directory::rights::WRITE
     );
     assert_eq!(
-        grant_contract::WordGrant::Create.rights(),
+        moho_abi::grant::WordGrant::Create.rights(),
         read | directory::rights::WRITE | directory::rights::CREATE
     );
 }
@@ -330,15 +336,15 @@ fn the_index_store_opens_with_a_word_grants_rights() {
     use file_system_contract::directory;
     let read = directory::rights::ENUMERATE | directory::rights::READ | directory::rights::DESCEND;
     assert_eq!(
-        grant_contract::IndexStoreDeclaration::Forbidden.rights(),
+        moho_abi::grant::IndexStoreDeclaration::Forbidden.rights(),
         None
     );
     assert_eq!(
-        grant_contract::IndexStoreDeclaration::ReadOnly.rights(),
+        moho_abi::grant::IndexStoreDeclaration::ReadOnly.rights(),
         Some(read)
     );
     assert_eq!(
-        grant_contract::IndexStoreDeclaration::ReadWrite.rights(),
+        moho_abi::grant::IndexStoreDeclaration::ReadWrite.rights(),
         Some(read | directory::rights::WRITE | directory::rights::CREATE)
     );
 }

@@ -25,7 +25,7 @@ pub struct BootEndowment {
     pub boot_information_page: u64,
     /// **The wall clock**: a `PageFrame` capability with `READ | WRITE | GRANT`, granted on every
     /// boot ahead of the filesystem pair so its slot never moves. A zeroed page, which reads as
-    /// `clock_contract::state::UNKNOWN` until the clock service the supervision tree builds
+    /// `moho_abi::clock::State::UNKNOWN` until the clock service the supervision tree builds
     /// publishes to it; its spawner is lent `WRITE`, and nothing else is. Handed on, `READ` alone,
     /// to a child whose manifest declares a clock and to the shell for `time`, so nothing spawned
     /// can set the time (DECISIONS §43 (reading the clock is a page, setting it is a page you may
@@ -38,7 +38,7 @@ pub struct BootEndowment {
     /// defaults (`TZ=UTC`, `LANG=C`, `TERM=dumb`) into it before the progenitor exists
     /// (`kernel::user::boot_config_page`). Handed on,
     /// `READ` alone, only to a child whose manifest declares
-    /// [`grant_contract::Manifest::configuration`].
+    /// [`moho_abi::grant::Manifest::configuration`].
     pub config_page: u64,
     /// **The filesystem, when this boot has one** (milestone 50). The kernel wires the block server
     /// and the FS server before it starts us and grants the service endpoint plus the page its
@@ -53,7 +53,7 @@ pub struct BootEndowment {
     /// source. [`boot`](crate::boot) hands this to the console server, which writes every byte to
     /// both. `WRITE | GRANT`. **Absent** on every other boot, and never beside a virtio-gpu.
     pub disp_term_ep: u64,
-    /// The physical page shared with that `display_terminal`, written before an `OPERATION_WRITE` on
+    /// The physical page shared with that `display_terminal`, written before an `Operation::WRITE` on
     /// [`disp_term_ep`](BootEndowment::disp_term_ep), and absent exactly when that is. `READ |
     /// WRITE | GRANT`.
     pub disp_term_page: u64,
@@ -64,7 +64,7 @@ pub struct BootEndowment {
     /// [`config_page`](BootEndowment::config_page), so its slot never moves. [`boot`](crate::boot) hands it to
     /// the boot prompt's shell when [`GRANT_MACHINE_PAGE`](crate::GRANT_MACHINE_PAGE) says the owner allows it, and keeps no
     /// copy; the shell sends it back with the spawn request of a program that declares
-    /// [`grant_contract::Manifest::machine`] (`spawn_protocol::MACHINE_BIT`).
+    /// [`moho_abi::grant::Manifest::machine_statistics`] (`spawn_protocol::MACHINE_BIT`).
     ///
     /// Name: provisional, milestone 126's `free` lane, 2026-09-26.
     pub machine_page: u64,
@@ -122,7 +122,7 @@ pub struct BootEndowment {
     /// progenitor hands out)), `WRITE | GRANT`: the one capability
     /// on the machine that may restart it, granted on every boot. [`boot`](crate::boot) never invokes it. The
     /// spawn service keeps it and places `WRITE` in a child whose manifest declares
-    /// [`grant_contract::Manifest::reboot`], which syncs for itself through its sync-only
+    /// [`moho_abi::grant::Manifest::reboot`], which syncs for itself through its sync-only
     /// capability. The shell holds none.
     ///
     /// Name: provisional, milestone 805's lane, 2026-10-06 (UTC).
@@ -131,7 +131,7 @@ pub struct BootEndowment {
     /// step 5; §251, "A board's PMIC route runs in userspace"), `WRITE | GRANT`: an endpoint the
     /// kernel grants only on a board whose tree names the power controller's bus, and empty on
     /// every other machine. [`boot`](crate::boot) never calls it. The spawn service keeps it and
-    /// places `WRITE` at [`grant_contract::POWER_MANAGEMENT_CHIP_ROUTE_SLOT`] in the child that holds
+    /// places `WRITE` at [`moho_abi::grant::POWER_MANAGEMENT_CHIP_ROUTE_SLOT`] in the child that holds
     /// the reboot object, which asks the route before the object.
     ///
     /// Name: provisional.

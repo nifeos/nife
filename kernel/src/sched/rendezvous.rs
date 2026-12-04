@@ -294,7 +294,7 @@ pub fn ipc_receive(ep: RendezvousId) -> [u64; 5] {
                     // PROVISIONAL number). See `collected_without_serving`.
                     let leave_blocked = matches!(
                         sched.threads.get(sender).unwrap().outgoing_capability,
-                        Some(c) if matches!(*c.object(), crate::capability_object::Object::Reply(_))
+                        Some(c) if matches!(*c.object(), crate::capability_object::Object::Reply(..))
                     ) || sched.threads.get(sender).unwrap().handshake.state
                         == State::Dead;
                     if !leave_blocked {
@@ -631,7 +631,7 @@ pub fn inter_process_communication_receive_capability(ep: RendezvousId) -> [u64;
                     // SEND_CAPABILITY sender's is the capability it chose to delegate. The difference is liveness:
                     // a caller stays blocked awaiting its reply, so it must NOT be woken here; a SEND_CAPABILITY
                     // sender's rendezvous is complete the moment we take the cap.
-                    let is_reply = matches!(capability, Some(c) if matches!(*c.object(), crate::capability_object::Object::Reply(_)));
+                    let is_reply = matches!(capability, Some(c) if matches!(*c.object(), crate::capability_object::Object::Reply(..)));
                     let slot = match capability {
                         Some(c) => {
                             deliver_capability(sched.threads.capabilities(current).unwrap(), c)
@@ -639,10 +639,18 @@ pub fn inter_process_communication_receive_capability(ep: RendezvousId) -> [u64;
                         None => NO_CAPABILITY,
                     };
                     if !is_reply {
-                        // Collected: the sender's rendezvous is complete (the boot-8 gate).
-                        sched.threads.get_mut(sender).unwrap().handshake.serve();
-                        trace::record(trace::Event::Served, sender, 4);
-                        wake(sched, sender);
+                        let s = sched.threads.get_mut(sender).unwrap();
+                        if s.handshake.state == State::Dead {
+                            // A corpse waits on nothing now and is never woken, as in
+                            // [`collected_without_serving`]; only a plain `RECEIVE` is documented
+                            // to deliver its label.
+                            s.handshake.wait_on = None;
+                        } else {
+                            // Collected: the sender's rendezvous is complete (the boot-8 gate).
+                            s.handshake.serve();
+                            trace::record(trace::Event::Served, sender, 4);
+                            wake(sched, sender);
+                        }
                     }
                     // x0 = word0, x1 = the delivered slot, x2 = word1 (a CALL's second word; 0 for a plain
                     // SEND_CAPABILITY, whose sender parked mailbox[1] = 0), x3 = the sender's badge (msg[3],
@@ -712,7 +720,6 @@ pub fn inter_process_communication_receive_capability(ep: RendezvousId) -> [u64;
 /// # BUGS
 /// - A live server that never replies, or had no room for the Reply, blocks its caller forever:
 ///   a `CALL` has no deadline. One that can no longer answer frees it ([`strand_reply_caller`]).
-/// - A Reply names a thread, not a call (milestone 371 (a reply capability that names a call)).
 // Inlined so the unbadged fastpath (`ipc_call_reply`, the shape real services run and the one
 // `script/icount` measures) gains no call frame: this forwards to `ipc_call_badged` with badge 0,
 // which writes the same mailbox word 3 it always did.
@@ -741,7 +748,9 @@ pub fn ipc_call_badged(ep: RendezvousId, msg: [u64; 2], badge: u64) -> [u64; 3] 
         let mut guard = IPC_TABLES.lock();
         let sched = guard.as_mut().expect("no scheduler");
         let current = current_thread_id();
-        let reply = crate::capability_object::reply_capability(current);
+        // A fresh identity, so no Reply from an earlier call answers this one.
+        let call = sched.threads.get_mut(current).unwrap().call.advance();
+        let reply = crate::capability_object::reply_capability(current, call);
 
         // `send` decides the rendezvous exactly as a plain SEND: a waiting server, or block. The
         // difference is the caller *always* blocks awaiting the reply, whether or not it met a server.
@@ -795,7 +804,7 @@ pub fn ipc_call_badged(ep: RendezvousId, msg: [u64; 2], badge: u64) -> [u64; 3] 
             }
         }
         // Either way we block until the reply arrives. We are NOT queued as a receiver; the Reply
-        // capability, which carries our tid, is the only thing that can wake us.
+        // capability, which carries our tid and this call, is the only thing that can wake us.
         let me = sched.threads.get_mut(current).unwrap();
         me.handshake.park(Wait::Rendezvous(ep, WaitRole::Reply)); // only the reply (or an abort) may wake us
         trace::record(trace::Event::BlockSelf, current, ep as u8);
@@ -814,24 +823,62 @@ pub fn ipc_call_badged(ep: RendezvousId, msg: [u64; 2], badge: u64) -> [u64; 3] 
     [m[0], m[1], m[2]] // a reply is two words plus the pad; the fault path owns the top two
 }
 
-/// **Reply: deliver two words to a blocked caller and wake it** (milestone 12). The other half of
-/// [`ipc_call`], reached by invoking the one-shot Reply capability, which carries the caller's `tid`.
-/// A `caller` that is gone, or is not parked awaiting a reply, gets nothing.
+/// **Accept an answer through a `Reply` naming `presented`, for a thread waiting as `wait_on` in
+/// `call`**: only a thread parked awaiting a reply, and only in the call that Reply was minted for.
+/// An accepted answer ends the call, so a second one through the same `Reply` is refused.
 ///
-/// Takes `IPC_TABLES`.
+/// Name: provisional (milestone 371 (a reply capability that names a call)'s lane, 2026-12-03 UTC).
+#[inline(always)]
+fn accept_answer(wait_on: Option<Wait>, call: &mut CallId, presented: CallId) -> bool {
+    if *call != presented || !matches!(wait_on, Some(Wait::Rendezvous(_, WaitRole::Reply))) {
+        return false;
+    }
+    call.advance();
+    true
+}
+
+/// **Reply: consume the running thread's `Reply` in `slot` and deliver two words to its caller**
+/// (milestone 12 (call/reply IPC)). The other half of [`ipc_call`].
+///
+/// The capability leaves the table, and its answer is delivered, under one hold of `IPC_TABLES`
+/// (milestone 959 (a reply is consumed and delivered under one hold)). Threads of one process share
+/// a table, so of two that answer through one `Reply` the second finds the slot empty and gets
+/// `NoSuchSlot`. A caller that is gone, or not parked awaiting this answer, gets nothing, and the
+/// `Reply` is consumed all the same.
+///
+/// The slot must have been seen to hold a `Reply`: another kind of object is taken and answers
+/// `WrongObject`. A key names one capability for as long as it names any, so a key seen to name a
+/// `Reply` names that one or nothing.
+///
+/// Takes `IPC_TABLES`, then the running thread's own table lock beneath it.
 // In the pinned hot section: milestone 796 (pin the hot trap path's placement).
 #[cfg_attr(target_os = "none", unsafe(link_section = ".text.hot.sched.ipc_reply"))]
-pub fn ipc_reply(caller: ThreadId, msg: [u64; 2]) {
+pub fn ipc_reply(slot: u64, msg: [u64; 2]) -> Result<(), moho_abi::Error> {
     let mut guard = IPC_TABLES.lock();
     let sched = guard.as_mut().expect("no scheduler");
+    // The table's lock is released at the end of this statement.
+    let taken = current_capabilities()
+        .and_then(|mut table| table.remove(capability_table::Key::from_bits(slot)).ok())
+        .ok_or(moho_abi::Error::NoSuchSlot)?;
+    let crate::capability_object::Object::Reply(caller, call) = *taken.object() else {
+        debug_assert!(false, "the slot was not seen to hold a Reply");
+        return Err(moho_abi::Error::WrongObject);
+    };
+    deliver_answer(sched, caller, call, msg);
+    Ok(())
+}
+
+/// **The delivery half of [`ipc_reply`]**, for a caller in `call`: nothing happens unless it is
+/// parked awaiting that answer.
+///
+/// Name: provisional (milestone 959 (a reply is consumed and delivered under one hold)'s lane, 2026-12-03 UTC).
+#[inline(always)]
+fn deliver_answer(sched: &mut IpcTables, caller: ThreadId, call: CallId, msg: [u64; 2]) {
     if let Some(t) = sched.threads.get_mut(caller) {
-        // Only a caller awaiting a reply is touched: a Reply names a tid, not a wait state, and a
-        // thread parked as a receiver is still linked on a wait queue, so waking it would
-        // double-enqueue its one intrusive link.
-        if !matches!(
-            t.handshake.wait_on,
-            Some(Wait::Rendezvous(_, WaitRole::Reply))
-        ) {
+        // Only a caller awaiting this answer is touched. A stale Reply must not complete a later
+        // call, and a thread parked as a receiver is still linked on a wait queue, so waking it
+        // would double-enqueue its one intrusive link.
+        if !accept_answer(t.handshake.wait_on, &mut t.call, call) {
             return;
         }
         // Word 2 is `NO_CAPABILITY`: a plain `REPLY` carries no capability, and `CALL` returns word 2 in
@@ -844,49 +891,66 @@ pub fn ipc_reply(caller: ThreadId, msg: [u64; 2]) {
     }
 }
 
-/// **Reply with `msg` and a copy of the running thread's capability in `slot`**, filed in
-/// `caller`'s table with the landing slot as word 2 (§255 (each socket is its own capability)).
+/// [`deliver_answer`] with no `Reply` consumed: a stale answer injected by a test, or a caller the
+/// confined fuzzer frees. No system call reaches it.
 ///
-/// Read, checked (`GRANT`) and filed under one hold of `IPC_TABLES` ([`Delegation`]); the copy
-/// keeps its rights, so a server narrows first. `Err` is the source's answer, the caller still
-/// waiting. `Ok(true)`: the copy is in the caller's table. `Ok(false)`: the caller was not awaiting
-/// a reply, or its full table got the words and `NO_CAPABILITY`. Out of line, off the `REPLY` round trip.
+/// Takes `IPC_TABLES`.
 ///
-/// Takes `IPC_TABLES`, and capability-table locks beneath it.
+/// Name: provisional (milestone 959 (a reply is consumed and delivered under one hold)'s lane, 2026-12-03 UTC).
+#[cfg(any(test, feature = "system_tests"))]
+pub fn answer_without_reply(caller: ThreadId, call: CallId, msg: [u64; 2]) {
+    let mut guard = IPC_TABLES.lock();
+    deliver_answer(guard.as_mut().expect("no scheduler"), caller, call, msg);
+}
+
+/// **Consume the running thread's `Reply` in `slot`, and reply with `msg` and a copy of its
+/// capability in `carried`**, filed in the caller's table with the landing slot as word 2 (§255
+/// (each socket is its own capability)).
+///
+/// One hold of `IPC_TABLES`, as [`ipc_reply`]: the source is read and checked (`GRANT`,
+/// [`Delegation`]), the `Reply` is taken, and the copy is filed. The copy keeps its rights, so a
+/// server narrows first. `Err` consumed nothing: the caller is still waiting and the `Reply` still
+/// held, or the slot held none. `Ok(true)`: the copy is in the caller's table. `Ok(false)`: the
+/// caller was not awaiting this answer, or its full table got the words and `NO_CAPABILITY`. Out of
+/// line, off the `REPLY` round trip.
+///
+/// Takes `IPC_TABLES`, and capability-table locks beneath it, one at a time.
 #[inline(never)]
 pub(crate) fn ipc_reply_capability(
-    caller: ThreadId,
-    msg: [u64; 2],
     slot: u64,
+    msg: [u64; 2],
+    carried: u64,
 ) -> Result<bool, moho_abi::Error> {
     let mut guard = IPC_TABLES.lock();
     let sched = guard.as_mut().expect("no scheduler");
-    let current = current_thread_id();
-    let capability = {
-        let ours = sched
-            .threads
-            .capabilities(current)
-            .ok_or(moho_abi::Error::NoSuchSlot)?;
-        let table = ours.lock();
+    let (caller, call, capability) = {
+        // Dropped before the caller's table is taken, which a caller in this process shares.
+        let mut table = current_capabilities().ok_or(moho_abi::Error::NoSuchSlot)?;
+        let reply = capability_table::Key::from_bits(slot);
+        let held = table.get(reply).map_err(|_| moho_abi::Error::NoSuchSlot)?;
+        let crate::capability_object::Object::Reply(caller, call) = *held.object() else {
+            return Err(moho_abi::Error::WrongObject);
+        };
         let src = table
-            .get(capability_table::Key::from_bits(slot))
+            .get(capability_table::Key::from_bits(carried))
             .map_err(|_| moho_abi::Error::NoSuchSlot)?;
-        Delegation {
-            slot,
+        let capability = Delegation {
+            slot: carried,
             rights: src.rights(),
         }
-        .derive(&table)?
+        .derive(&table)?;
+        table
+            .remove(reply)
+            .map_err(|_| moho_abi::Error::NoSuchSlot)?;
+        (caller, call, capability)
     };
     let delivered;
     {
         let Some((t, theirs)) = sched.threads.get_mut_with_capabilities(caller) else {
             return Ok(false);
         };
-        // `ipc_reply`'s guard, for its reason: only a thread parked awaiting a reply is touched.
-        if !matches!(
-            t.handshake.wait_on,
-            Some(Wait::Rendezvous(_, WaitRole::Reply))
-        ) {
+        // `deliver_answer`'s guard, for its reason: only a thread parked awaiting this answer is touched.
+        if !accept_answer(t.handshake.wait_on, &mut t.call, call) {
             return Ok(false);
         }
         delivered = deliver_capability(theirs, capability);
@@ -899,19 +963,18 @@ pub(crate) fn ipc_reply_capability(
 }
 
 /// **Delete every unconsumed `Reply` capability naming `caller`**, in every capability table and
-/// every `outgoing_capability`, so no Reply names a thread that has left its park.
+/// every `outgoing_capability`, so a Reply nothing can use holds no slot. Garbage collection, not
+/// the defense against a stale answer: that is the call identity [`accept_answer`] compares.
 ///
 /// Run by [`strand_reply_caller`] before it wakes a caller, and by [`finish_blocked_resident`] on
 /// a caller it ends. O(threads x slots), on teardown paths only. See nifeos/record:notes/scheduler/rendezvous.md.
 ///
 /// Runs with `IPC_TABLES` held and takes each capability table's lock beneath it.
 pub(super) fn delete_reply_capabilities_naming(sched: &mut IpcTables, caller: ThreadId) {
-    let target = crate::capability_object::Object::Reply(caller);
+    let names_caller = |object: &crate::capability_object::Object| matches!(*object, crate::capability_object::Object::Reply(named, _) if named == caller);
     for (t, table) in sched.threads.iter_mut_with_capabilities() {
-        table
-            .lock()
-            .remove_matching(|object: &crate::capability_object::Object| *object == target);
-        if matches!(t.outgoing_capability, Some(c) if *c.object() == target) {
+        table.lock().remove_matching(names_caller);
+        if matches!(t.outgoing_capability, Some(c) if names_caller(c.object())) {
             t.outgoing_capability = None;
         }
     }
@@ -920,8 +983,8 @@ pub(super) fn delete_reply_capabilities_naming(sched: &mut IpcTables, caller: Th
 /// **Free one `caller` its server can no longer answer, with `moho_abi::Error::Gone`.**
 ///
 /// A `CALL` caller whose request was taken is linked on no wait queue, and only [`ipc_reply`] wakes
-/// it. Every `Reply` naming it is deleted before the wake, or a server holding a stale one could
-/// answer the caller's next, unrelated `CALL`. Only a thread parked awaiting a reply is touched;
+/// it. The call's identity advances and every `Reply` naming it is deleted, so no answer to this
+/// call lands after it. Only a thread parked awaiting a reply is touched;
 /// returns whether this did anything. `#[cold]` because every caller is a teardown, one of them
 /// the top of [`schedule`]. See nifeos/record:notes/scheduler/rendezvous.md and nifeos/record:notes/blocked-thread-teardown.md.
 ///
@@ -938,7 +1001,10 @@ pub(super) fn strand_reply_caller(sched: &mut IpcTables, caller: ThreadId) -> bo
     if !parked {
         return false;
     }
-    delete_reply_capabilities_naming(sched, caller); // the sweep, before the wake
+    if let Some(t) = sched.threads.get_mut(caller) {
+        t.call.advance();
+    }
+    delete_reply_capabilities_naming(sched, caller);
     set_ipc_aborted(sched, caller);
     wake(sched, caller);
     true
@@ -968,7 +1034,13 @@ pub(super) fn strand_callers_of(sched: &mut IpcTables, tid: ThreadId) {
             return;
         }
         for (_, c) in t.iter() {
-            if let crate::capability_object::Object::Reply(caller) = *c.object() {
+            // A stale Reply is no reason to free a caller some other server is answering.
+            if let crate::capability_object::Object::Reply(caller, call) = *c.object()
+                && sched
+                    .threads
+                    .get(caller)
+                    .is_some_and(|thread| thread.call == call)
+            {
                 victims[found] = caller;
                 found += 1;
             }
@@ -989,6 +1061,10 @@ pub(super) fn strand_callers_of(sched: &mut IpcTables, tid: ThreadId) {
 /// nifeos/record:notes/scheduler/rendezvous.md.
 ///
 /// Runs with `IPC_TABLES` held and takes capability-table locks beneath it.
+///
+/// # BUGS
+/// A caller already answered whose wake is deferred still shows the wait and no abort, so its answer
+/// is overwritten with `moho_abi::Error::Gone`.
 #[cold]
 #[inline(never)]
 pub(super) fn strand_callers_awaiting(sched: &mut IpcTables, ep: RendezvousId) {
@@ -1007,6 +1083,10 @@ pub(super) fn strand_callers_awaiting(sched: &mut IpcTables, ep: RendezvousId) {
         }
     }
 }
+
+/// Kani proofs of `accept_answer`: which answers a parked caller accepts.
+#[cfg(kani)]
+mod verification;
 
 #[cfg(test)]
 mod tests;

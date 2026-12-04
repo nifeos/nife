@@ -33,7 +33,15 @@ impl FileAttr {
     }
 
     pub fn file_type(&self) -> FileType {
-        FileType { dir: self.dir }
+        // Metadata is reached by opening the name, and an open answers only "file" or "directory".
+        // BUGS: an entry `read_dir` lists as `Other` that a server still opens (redoxfs_server opens
+        // a socket as a file) is reported here as a regular file.
+        let kind = if self.dir {
+            fsproto::directory_entry::Kind::Directory
+        } else {
+            fsproto::directory_entry::Kind::RegularFile
+        };
+        FileType { kind }
     }
 
     /// **`Metadata::modified`** (milestone 64, rank 19), from the `GET_MODIFICATION_TIME_UNIX_SECONDS` [`stat`] issued.
@@ -155,23 +163,24 @@ impl FilePermissions {
     }
 }
 
-/// A name is a file or a directory. Symlinks are not exposed over this contract at all, so
-/// `is_symlink` is not "we did not look", it is "there is no such thing here".
+/// What the contract says a name is: a listing's kind byte, or the open that answered for it. The
+/// server follows no link, so metadata or an open of a name that lists as one fails with `ELOOP`.
+/// Every method here is false of anything else a listing can hold, such as a named pipe.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct FileType {
-    pub(super) dir: bool,
+    pub(super) kind: fsproto::directory_entry::Kind,
 }
 
 impl FileType {
     pub fn is_dir(&self) -> bool {
-        self.dir
+        self.kind == fsproto::directory_entry::Kind::Directory
     }
 
     pub fn is_file(&self) -> bool {
-        !self.dir
+        self.kind == fsproto::directory_entry::Kind::RegularFile
     }
 
     pub fn is_symlink(&self) -> bool {
-        false
+        self.kind == fsproto::directory_entry::Kind::SymbolicLink
     }
 }

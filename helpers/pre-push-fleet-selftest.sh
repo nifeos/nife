@@ -12,7 +12,8 @@
 #   1. With the opt-in, a push reaches `gh` (the queued check and the ready-status read).
 #   2. With the opt-in, a failing script/lint-fleet refuses the push.
 #   3. Without it, neither happens: no `gh` call, and a failing script/lint-fleet is not run.
-#   4. With the opt-in and NIFE_PUSH_QUEUED=1, the override `script/push --requeue` sets, the push
+#   4. A TERM to the hook ends what script/lint-fleet started and leaves no temporary file.
+#   5. With the opt-in and NIFE_PUSH_QUEUED=1, the override `script/push --requeue` sets, the push
 #      passes and the queued check does not ask GitHub.
 #
 # The override is unset first. `script/push --requeue` exports it to the hook, the hook runs
@@ -28,7 +29,10 @@ unset NIFE_PUSH_QUEUED
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_CONFIG_PARAMETERS
 
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/nife-pre-push-fleet-selftest.XXXXXX")"
-trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+trap 'rm -rf "$tmp"' EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 repo="$tmp/repo"
 mkdir -p "$repo/script" "$repo/.githooks" "$repo/helpers" "$tmp/bin"
 g() { git -C "$repo" -c commit.gpgsign=false -c core.hooksPath=/dev/null "$@"; }
@@ -37,7 +41,7 @@ g init -q
 g config user.name selftest
 g config user.email selftest@invalid
 cp "$here/../.githooks/pre-push" "$repo/.githooks/pre-push"
-cp "$here/pre-push-fleet.sh" "$here/push-queued-check.sh" "$here/push-rewrite-check.sh" "$here/stash-block.sh" "$repo/helpers/"
+cp "$here/pre-push-fleet.sh" "$here/push-queued-check.sh" "$here/push-rewrite-check.sh" "$here/stash-block.sh" "$here/end-descendants.sh" "$repo/helpers/"
 stub() { printf '#!/bin/sh\nexit %s\n' "$2" >"$repo/script/$1"; chmod +x "$repo/script/$1"; }
 stub fmt 0
 stub lint 0
@@ -80,7 +84,40 @@ g config --unset nife.fleet
 push || fail "without nife.fleet, the hook refused a push that only script/lint-fleet would refuse"
 [ ! -s "$calls" ] || fail "without nife.fleet, the hook called gh: $(cat "$calls")"
 
-# 4. Opted in, with the override script/push --requeue sets: the push passes without the queued
+# 4. A TERM while script/lint-fleet waits on a child ends the child and leaves no file. The child is
+# a grandchild of the hook's fleet half, which ending that half alone would leave running.
+cat >"$repo/script/lint-fleet" <<'STUB'
+#!/bin/sh
+sh -c 'echo $$ >"$FLEET_CHILD"; exec sleep 60'
+true
+STUB
+FLEET_CHILD="$tmp/fleet-child"
+export FLEET_CHILD
+g config nife.fleet true
+mkdir "$tmp/tmp"
+printf 'refs/heads/main %s refs/heads/main %s\n' "$after" "$before" >"$tmp/refs"
+(cd "$repo" && PATH="$tmp/bin:$PATH" TMPDIR="$tmp/tmp" exec sh .githooks/pre-push origin "file://$tmp/remote") \
+	<"$tmp/refs" >"$tmp/out" 2>&1 &
+pid=$!
+tries=0
+until [ -s "$FLEET_CHILD" ]; do
+	tries=$((tries + 1))
+	[ "$tries" -lt 300 ] || fail "the TERM fixture never reached script/lint-fleet's child"
+	sleep 0.1
+done
+kill -TERM "$pid"
+status=0
+wait "$pid" || status=$?
+child="$(cat "$FLEET_CHILD")"
+if kill -0 "$child" 2>/dev/null; then
+	kill -KILL "$child"
+	fail "a TERM to the hook left script/lint-fleet's child running"
+fi
+[ "$status" -eq 143 ] || fail "a TERM ended the hook with $status, not 143"
+[ -z "$(ls "$tmp/tmp")" ] || fail "a TERM to the hook left $(ls "$tmp/tmp")"
+g config --unset nife.fleet
+
+# 5. Opted in, with the override script/push --requeue sets: the push passes without the queued
 # check's GraphQL call.
 g config nife.fleet true
 stub lint-fleet 0

@@ -36,8 +36,8 @@
 //! crate attributes survive the copy, nor does the test module. Every address below is a row of
 //! `moho_abi::layout` (milestone 206 (a program image has under 896 KiB),
 //! DECISIONS §171 (where a program image starts) option D), restated as a number because the PAL
-//! has no crate to name; the test module pins each to its band, the shape `byte_sink_contract`
-//! uses for `moho_abi`. A std program is linked at the map's `IMAGE_BASE_VIRTUAL_ADDRESS` and its stack grows down from
+//! has no crate to name; the test module pins each to its band. A std program is linked at
+//! the map's `IMAGE_BASE_VIRTUAL_ADDRESS` and its stack grows down from
 //! `STACK_TOP_PAGE_VIRTUAL_ADDRESS`.
 
 //! # BUGS
@@ -50,7 +50,7 @@
 
 /// The untyped budget the global allocator maps heap pages from, lazily, at [`HEAP_BASE`].
 pub const MEMORY_REGION_SLOT: u64 = 0;
-/// The endpoint `stdout` and `stderr` both send on, in `byte_sink_contract`'s framing.
+/// The endpoint `stdout` and `stderr` both send on, in `moho_abi::byte_sink`'s framing.
 pub const STDOUT_SLOT: u64 = 1;
 /// The network stack's client endpoint, which `std::net` speaks `socket_contract` over. The name
 /// means the stack, not a call stack.
@@ -69,7 +69,7 @@ pub const ENTROPY_SLOT: u64 = 6;
 pub const CONFIG_SLOT: u64 = 7;
 /// A `READ` page frame capability naming the argument page, mapped read-only at [`ARGS_PAGE`]
 /// (milestone 205 (how a foreign program is told what to do), DECISIONS §170 (how a foreign program is told what to do); the layout is
-/// `program_argument_contract`'s). Plain bytes that carry no authority. Provisional, with the layout: where
+/// `moho_abi::program_argument`'s). Plain bytes that carry no authority. Provisional, with the layout: where
 /// the page sits is one of the things the ruling on that layout fixes.
 pub const ARGS_SLOT: u64 = 8;
 
@@ -91,15 +91,15 @@ pub const RESOLVER_SLOT: u64 = 9;
 /// Name: provisional, minted 2026-10-19 (UTC) by milestone/892-installed-programs-hold-the-network-and-zones.
 pub const RESOLVER_SLOTS: [u64; 8] = [RESOLVER_SLOT, 22, 23, 24, 25, 26, 27, 28];
 
-/// **Standard input: the terminal endpoint, badged `terminal_contract::STDIN_BADGE`** (milestone
+/// **Standard input: the terminal endpoint, badged `terminal_contract::Badge::STDIN`** (milestone
 /// 892; calef, 2026-10-19 (UTC), on #2405: "a"). std's `Stdin::read` asks it for the line being
-/// typed, eight bytes at a time (`OPERATION_READ_LINE_BYTES`); an empty slot is end of input at
-/// once. Placed only for a program whose manifest sets `grant_contract::Manifest::console_input`.
+/// typed, eight bytes at a time (`Operation::READ_LINE_BYTES`); an empty slot is end of input at
+/// once. Placed only for a program whose manifest sets `moho_abi::grant::Manifest::console_input`.
 ///
 /// Name: provisional, minted 2026-10-19 (UTC) by milestone/892-installed-programs-hold-the-network-and-zones.
 pub const STDIN_SLOT: u64 = 29;
 
-/// **The word std `CALL`s [`STDIN_SLOT`] with**: `terminal_contract::OPERATION_READ_LINE_BYTES` in
+/// **The word std `CALL`s [`STDIN_SLOT`] with**: `terminal_contract::Operation::READ_LINE_BYTES` in
 /// the opcode bits, no length. Restated as a number for the PAL, which cannot name `line_editor`;
 /// this crate's test pins it to the terminal's own encoding.
 ///
@@ -109,7 +109,7 @@ pub const STDIN_READ_REQUEST: u64 = 10 << 56;
 /// **Standard input as a byte stream, with `READ`** (milestone 784 (reuse what the tree wrote),
 /// item (f2)'s prerequisite; calef, 2026-10-20 16:53 UTC, on #2461: "a"). Placed when the line gave
 /// the program an input, a file the shell streams (`prog file`, `prog < file`) or a pipe's read end
-/// (`a | prog`). It carries `byte_sink_contract` frames ending in that contract's EOF message.
+/// (`a | prog`). It carries `moho_abi::byte_sink` frames ending in that contract's EOF message.
 /// std's `Stdin::read` prefers it to [`STDIN_SLOT`]: an input the line named wins over the console.
 ///
 /// Thirty because this contract's numbers are 0 to 12 and 22 upward, and 13 to 21 are
@@ -142,11 +142,11 @@ pub const SLOTS: u64 = 31;
 /// Where the loader maps the page a std program shares with its file service: one file block,
 /// carrying a name out on `OPEN` and file bytes both ways on `READ` and `WRITE`.
 pub const FS_PAGE: u64 = 0x1100_0000;
-/// Where the loader maps the wall-clock page, read-only (`clock_contract`'s layout).
+/// Where the loader maps the wall-clock page, read-only (`moho_abi::clock`'s layout).
 pub const CLOCK_PAGE: u64 = 0x1200_0000;
 /// Where the loader maps the inert-configuration page, read-only (`moho_abi::environment`'s layout).
 pub const CONFIG_PAGE: u64 = 0x1300_0000;
-/// Where the loader maps the argument page, read-only (`program_argument_contract`'s layout). One page
+/// Where the loader maps the argument page, read-only (`moho_abi::program_argument`'s layout). One page
 /// above the configuration page, following its pattern. Provisional, like [`ARGS_SLOT`].
 pub const ARGS_PAGE: u64 = 0x1400_0000;
 
@@ -156,17 +156,17 @@ pub const ARGS_PAGE: u64 = 0x1400_0000;
 pub const RESOLVER_PAGE: u64 = 0x1500_0000;
 
 /// **Where the loader maps a copy of the image's package catalog**, read-only, for a program that
-/// declares `grant_contract::Manifest::catalog` (milestone 809 (the package client becomes a program)):
+/// declares `moho_abi::grant::Manifest::catalog` (milestone 809 (the package client becomes a program)):
 /// `package_archive::CATALOG`'s `<stem> <digest>` lines, padded with zero bytes to the page's end.
 /// The page is the child's own, carved from its region, so its reap takes it back; its capability
-/// is at `grant_contract::CATALOG_SLOT`, above the ten fixed slots, for the program to probe. One page
+/// is at `moho_abi::grant::CATALOG_SLOT`, above the ten fixed slots, for the program to probe. One page
 /// above the resolver's. Provisional.
 pub const CATALOG_PAGE: u64 = 0x1600_0000;
 
 /// **Where the loader maps a copy of the image's index sources**, read-only, for a program that
-/// holds `grant_contract::Manifest::indexes` (milestone 801 (packages over the internet)): the
+/// holds `moho_abi::grant::Manifest::index_store` (milestone 801 (packages over the internet)): the
 /// `package_index::SOURCES_ENTRY` text, padded with zero bytes to the page's end, as
-/// [`CATALOG_PAGE`] is. Its capability is at `grant_contract::INDEX_SOURCES_SLOT`. One page above the
+/// [`CATALOG_PAGE`] is. Its capability is at `moho_abi::grant::INDEX_SOURCES_SLOT`. One page above the
 /// catalog's. Provisional, 2026-10-12 (UTC).
 pub const INDEX_SOURCES_PAGE: u64 = 0x1700_0000;
 
@@ -206,7 +206,8 @@ mod tests {
         use terminal_contract as proto;
         assert_eq!(
             STDIN_READ_REQUEST,
-            proto::req(proto::OPERATION_READ_LINE_BYTES, 0)
+            proto::request(proto::Operation::READ_LINE_BYTES, 0)
+                .expect("a count the operation takes")
         );
     }
 

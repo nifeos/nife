@@ -65,7 +65,7 @@ dependencies = [
 [[package]]
 name = "file_system_contract"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/file_system_contract?rev=aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b#aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b"
+source = "git+https://github.com/partsfoundry/file_system_contract?rev=44c5ffc0a7976351f1987e08f66b62d096c35c02#44c5ffc0a7976351f1987e08f66b62d096c35c02"
 
 [[package]]
 name = "find-msvc-tools"
@@ -146,7 +146,7 @@ checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
 [[package]]
 name = "rsext4"
 version = "0.10.0-partsfoundry.1"
-source = "git+https://github.com/partsfoundry/rsext4?rev=dd1499cd33e0e0cbacae6cfa873d00d1b8ef3c8b#dd1499cd33e0e0cbacae6cfa873d00d1b8ef3c8b"
+source = "git+https://github.com/partsfoundry/rsext4?rev=d65184b23365852448a909cfb2d55d1f56b4255b#d65184b23365852448a909cfb2d55d1f56b4255b"
 dependencies = [
  "bitflags",
  "spinning_top",
@@ -156,7 +156,7 @@ dependencies = [
 [[package]]
 name = "rsext4-fuzz"
 version = "0.0.0"
-source = "git+https://github.com/partsfoundry/rsext4?rev=dd1499cd33e0e0cbacae6cfa873d00d1b8ef3c8b#dd1499cd33e0e0cbacae6cfa873d00d1b8ef3c8b"
+source = "git+https://github.com/partsfoundry/rsext4?rev=d65184b23365852448a909cfb2d55d1f56b4255b#d65184b23365852448a909cfb2d55d1f56b4255b"
 dependencies = [
  "libfuzzer-sys",
  "rsext4",
@@ -195,7 +195,7 @@ dependencies = [
 [[package]]
 name = "subtree_scope"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/subtree_scope?rev=11a992d694aeecdb9959a01d58596b53f47b6847#11a992d694aeecdb9959a01d58596b53f47b6847"
+source = "git+https://github.com/partsfoundry/subtree_scope?rev=afca4b32b2c5a58e5c301970b8c645139a6c4c97#afca4b32b2c5a58e5c301970b8c645139a6c4c97"
 dependencies = [
  "file_system_contract",
 ]

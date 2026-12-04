@@ -78,12 +78,12 @@
 <text class="fg val" x="357.0" y="154.6" font-size="10" text-anchor="middle">370.9</text>
 <rect class="seg c2" x="387.2" y="297.1" width="29.8" height="26.9"><title>2026W44, Opus 5.5: 60.6</title></rect>
 <rect class="seg c4" x="387.2" y="236.5" width="29.8" height="60.6"><title>2026W44, Sonnet 5.5: 136.7</title></rect>
-<rect class="seg c7" x="387.2" y="226.7" width="29.8" height="9.9"><title>2026W44, GLM 5.3: 22.2</title></rect>
-<rect class="seg c8" x="387.2" y="226.7" width="29.8" height="0.0"><title>2026W44, GLM 5.3 Flash: 0.1</title></rect>
-<rect class="seg c9" x="387.2" y="218.6" width="29.8" height="8.1"><title>2026W44, other models: 18.3</title></rect>
-<path class="seg c10" d="M387.2,218.6 V204.7 Q387.2,200.7 391.2,200.7 H413.0 Q417.0,200.7 417.0,204.7 V218.6 Z"><title>2026W44, unattributed: 40.2</title></path>
+<rect class="seg c7" x="387.2" y="226.1" width="29.8" height="10.5"><title>2026W44, GLM 5.3: 23.6</title></rect>
+<rect class="seg c8" x="387.2" y="226.0" width="29.8" height="0.0"><title>2026W44, GLM 5.3 Flash: 0.1</title></rect>
+<rect class="seg c9" x="387.2" y="217.9" width="29.8" height="8.1"><title>2026W44, other models: 18.3</title></rect>
+<path class="seg c10" d="M387.2,217.9 V204.1 Q387.2,200.1 391.2,200.1 H413.0 Q417.0,200.1 417.0,204.1 V217.9 Z"><title>2026W44, unattributed: 40.2</title></path>
 <text class="mut" x="402.1" y="342" font-size="10" text-anchor="middle">2026W44</text>
-<text class="fg val" x="402.1" y="195.7" font-size="10" text-anchor="middle">278.1</text>
+<text class="fg val" x="402.1" y="195.1" font-size="10" text-anchor="middle">279.5</text>
 <rect class="seg c2" x="432.3" y="308.2" width="29.8" height="15.8"><title>2026W45, Opus 5.5: 35.7</title></rect>
 <rect class="seg c4" x="432.3" y="240.3" width="29.8" height="67.8"><title>2026W45, Sonnet 5.5: 153.0</title></rect>
 <path class="seg c10" d="M432.3,240.3 V223.8 Q432.3,219.8 436.3,219.8 H458.0 Q462.0,219.8 462.0,223.8 V240.3 Z"><title>2026W45, unattributed: 46.4</title></path>
@@ -104,11 +104,11 @@
 <path class="seg c10" d="M567.5,101.1 V97.7 Q567.5,94.3 570.9,94.3 H593.9 Q597.3,94.3 597.3,97.7 V101.1 Z"><title>2026W48, unattributed: 15.4</title></path>
 <text class="mut" x="582.4" y="342" font-size="10" text-anchor="middle">2026W48</text>
 <text class="fg val" x="582.4" y="89.3" font-size="10" text-anchor="middle">518.2</text>
-<rect class="seg c2" x="612.6" y="316.0" width="29.8" height="8.0"><title>2026W49, Opus 5.5: 18.2</title></rect>
-<rect class="seg c4" x="612.6" y="315.4" width="29.8" height="0.6"><title>2026W49, Sonnet 5.5: 1.3</title></rect>
-<path class="seg c10" d="M612.6,315.4 V307.1 Q612.6,303.1 616.6,303.1 H638.3 Q642.3,303.1 642.3,307.1 V315.4 Z"><title>2026W49, unattributed: 27.6</title></path>
+<rect class="seg c2" x="612.6" y="265.0" width="29.8" height="59.0"><title>2026W49, Opus 5.5: 133.0</title></rect>
+<rect class="seg c4" x="612.6" y="261.5" width="29.8" height="3.6"><title>2026W49, Sonnet 5.5: 8.0</title></rect>
+<path class="seg c10" d="M612.6,261.5 V243.8 Q612.6,239.8 616.6,239.8 H638.3 Q642.3,239.8 642.3,243.8 V261.5 Z"><title>2026W49, unattributed: 48.8</title></path>
 <text class="mut" x="627.5" y="342" font-size="10" text-anchor="middle">2026W49</text>
-<text class="fg val" x="627.5" y="298.1" font-size="10" text-anchor="middle">47.1</text>
+<text class="fg val" x="627.5" y="234.8" font-size="10" text-anchor="middle">189.9</text>
 <rect class="c10" x="672" y="64" width="11" height="11" rx="2"/>
 <text class="fg" y="74" font-size="11"><tspan x="689" dy="0">unattributed</tspan></text>
 <rect class="c9" x="672" y="83" width="11" height="11" rx="2"/>

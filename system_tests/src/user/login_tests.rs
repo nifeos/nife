@@ -38,11 +38,11 @@ fn install_scheduled_program() {
 }
 
 /// `EEXIST`, matching `identity_provisioner.rs`'s own local constant: `fs_proto` does not re-export
-/// it under a name (that file's own comment), so every direct caller of `file_system::MKDIR` names it again.
+/// it under a name (that file's own comment), so every direct caller of `file_system::Operation::MKDIR` names it again.
 const EEXIST: i32 = 17;
 
 /// Ensure `name` exists as a subtree under `fs_ep`'s root, as `identity_provisioner.rs`'s
-/// `mkdir_home` does: [`file_system_contract::file_system::MKDIR`] with [`file_system_contract::directory::rights::ALL`] and
+/// `mkdir_home` does: [`file_system_contract::file_system::Operation::MKDIR`] with [`file_system_contract::directory::rights::ALL`] and
 /// the identity string as the name (DECISIONS §117 (a principal's subtree is named by its identity
 /// string)). The FS root is the whole test binary's shared fixture and another suite may have made
 /// the name already, so `EEXIST` is tolerated.
@@ -65,10 +65,11 @@ fn ensure_home_subtree(fs_ep: sched::RendezvousId, fs_page_frame: u64, name: &[u
         fs_ep,
         [
             file_system_contract::file_system::request(
-                file_system_contract::file_system::MKDIR,
+                file_system_contract::file_system::Operation::MKDIR,
                 file_system_contract::file_system::ROOT,
                 name.len() as u64,
-            ),
+            )
+            .expect("a request the contract packs"),
             file_system_contract::directory::rights::ALL,
         ],
     );
@@ -85,10 +86,11 @@ fn ensure_home_subtree(fs_ep: sched::RendezvousId, fs_page_frame: u64, name: &[u
                 fs_ep,
                 [
                     file_system_contract::file_system::request(
-                        file_system_contract::file_system::CLOSE,
+                        file_system_contract::file_system::Operation::CLOSE,
                         r[0],
                         0,
-                    ),
+                    )
+                    .expect("a request the contract packs"),
                     0,
                 ],
             );

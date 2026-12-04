@@ -51,7 +51,11 @@ fn a_bare_prompt_is_emitted_whole_although_its_space_could_start_a_gauge() {
     // The same prompt, read as two chunks, which is how the third local run with the gauge hung.
     let (out, _) = filtered(&["up 00:00:06\n$", " "]);
     assert!(out.ends_with("$ "));
-    let (out, gauges) = filtered(&["$  ", " progenitor stack: 1 of 2 bytes at peak\n", "wc\n"]);
+    let (out, gauges) = filtered(&[
+        "$  ",
+        " progenitor stack: 1 of 2 bytes at peak, 1 spare\n",
+        "wc\n",
+    ]);
     assert_eq!(out, "$ wc\n");
     assert_eq!(gauges.len(), 1);
 }
@@ -69,7 +73,7 @@ fn a_question_is_emitted_whole_although_its_space_could_start_a_gauge() {
     // A gauge spliced in after the prompt is still taken out, by its own two spaces.
     let (out, gauges) = filtered(&[
         "  ask? [y/N] ",
-        "  progenitor stack: 1 of 2 bytes at peak\n",
+        "  progenitor stack: 1 of 2 bytes at peak, 1 spare\n",
         "y\n",
     ]);
     assert_eq!(out, "  ask? [y/N] y\n");
@@ -209,4 +213,76 @@ fn a_gauge_is_billed_to_the_command_whose_prompt_it_followed() {
     let t = "banner\n$ package install greeting\ninstalled\n$ ";
     assert_eq!(gauge_follows(t, t.len()), "package install greeting");
     assert_eq!(gauge_follows("banner\n$ ", 9), "(boot)");
+}
+
+#[test]
+fn a_gauge_another_line_is_spliced_into_stays_and_fails_the_run() {
+    for spliced in [
+        // Two lines sent in 16-byte messages, the second's begun between two of the first's.
+        "  progenitor stack: 32328 of 573supervision: roo44 bytes at peak, 25016 spare\n",
+        // The word the headroom check reads, cut: at byte 64 here, and for the slot gauge not at
+        // a message boundary today.
+        "  progenitor stack: 53290 of 57344 bytes at peak, 4054 spare, BEsupervision: rooLOW the \
+         8192-byte floor in kernel/src/progenitor_stack.rs\n",
+        "  capability slots: 45 of 64 at peak, ABOsupervision: rooVE the 44 recorded in \
+         kernel/src/capability_object.rs\n",
+        // The needle itself cut, which the filter cannot see.
+        "  progenitor stasupervision: roock: 53290 of 57344 bytes at peak, 4054 spare, BELOW the \
+         8192-byte floor in kernel/src/progenitor_stack.rs\n",
+        "  capability slosupervision: roots: 45 of 64 at peak, ABOVE the 44 recorded in \
+         kernel/src/capability_object.rs\n",
+        // Text after an otherwise whole gauge.
+        "  progenitor stack: 1 of 2 bytes at peak, 1 sparex\n",
+    ] {
+        let raw = format!("{}\n$ wc\n{spliced}$ ", *crate::install::SHELL_BANNER);
+        let (out, gauges) = filtered(&[&raw]);
+        assert_eq!(out, raw);
+        assert!(gauges.is_empty(), "{gauges:?}");
+        assert_eq!(gauge_failures(&raw).len(), 1, "{raw:?}");
+    }
+}
+
+#[test]
+fn whole_gauges_and_a_line_still_arriving_are_not_failures() {
+    let raw = "$   progenitor stack: 1 of 2 bytes at peak, 1 spare\n\
+               \x20 progenitor stack: 2 of 2 bytes at peak, 0 spare, BELOW the 1-byte floor in \
+               kernel/src/progenitor_stack.rs\n\
+               \x20 capability slots: 1 of 64 at peak\n\
+               \x20 capability slots: 45 of 64 at peak, ABOVE the 44 recorded in \
+               kernel/src/capability_object.rs\n\
+               an ordinary line\n  progenitor stack: 12";
+    assert_eq!(gauge_failures(raw), Vec::<String>::new());
+    assert_eq!(filtered(&[raw]).1.len(), 4);
+}
+
+#[test]
+fn a_splice_before_the_shells_banner_fails_only_when_it_reads_an_alarm() {
+    // The kernel may write the UART itself there while the console writes it, byte by byte.
+    let plain = "nife: handing the system to the userspace progenitor.\n\
+                 \x20 capability slo-ts: 3 of 64 at peak\n\
+                 \x20 progenitor stack: 1 of 2 byte-s at peak, 1 spare\n";
+    let banner = &**crate::install::SHELL_BANNER;
+    let before = format!("{plain}{banner}\n$ ");
+    assert_eq!(gauge_failures(&before), Vec::<String>::new());
+    // The same line a banner later is judged, so it is the place that differs.
+    let after = format!("{banner}\n{plain}$ ");
+    assert_eq!(gauge_failures(&after).len(), 1);
+    let alarm = format!(
+        "  capability slots: 45 of 64 at peak, ABO-VE the 44 recorded in \
+         kernel/src/capability_object.rs\n{banner}\n$ "
+    );
+    assert_eq!(gauge_failures(&alarm).len(), 1);
+}
+
+#[test]
+fn a_flood_line_is_taken_out_only_when_whole() {
+    let mut f = GaugeFilter::with_needles(&[FLOOD_NEEDLE], FLOOD_TEMPLATES);
+    let (mut out, mut lines) = (String::new(), Vec::new());
+    f.feed(
+        "$   kernel flood: 7\nhi  kernel flood: 8x\n",
+        &mut out,
+        &mut lines,
+    );
+    assert_eq!(out, "$ hi  kernel flood: 8x\n");
+    assert_eq!(lines.len(), 1);
 }

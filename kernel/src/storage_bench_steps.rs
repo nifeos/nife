@@ -15,9 +15,16 @@
 use designware_mobile_storage::host_controller::{HostController, RegisterWindowAndClock};
 use designware_mobile_storage::internal_direct_memory_access::DirectMemoryAccessRegion;
 use designware_mobile_storage::sd::{
-    self, BLOCK_BYTES, BlockTransferError, Card, InitializationError,
+    self, BLOCK_BYTES, BlockTransferError, BusWidth, Card, InitializationError,
 };
 use master_boot_record::MasterBootRecord;
+
+/// The slot's widest bus, from the device tree's `bus-width` for it. A count no card bus has is
+/// taken as one line, the width every card is identified at; the bench's transcript says so when
+/// that happens.
+fn maximum_bus_width(lines: u8) -> BusWidth {
+    BusWidth::from_lines(lines).unwrap_or(BusWidth::One)
+}
 
 // The registers and fields below are the ones the bench reads for its transcript and the driver
 // does not export, because a caller of the driver never needs them. Each is from the register map
@@ -90,8 +97,8 @@ pub(crate) const fn queue_count(status: u32) -> u32 {
 ///
 /// Name: provisional. The FIFO's offset, named `queue` as the driver names the FIFO.
 #[doc(alias = "fifo")]
-pub(crate) const fn queue_offset(version_identification: u32) -> u32 {
-    if version_identification & 0xffff < 0x240a {
+pub(crate) const fn queue_offset(version_id: u32) -> u32 {
+    if version_id & 0xffff < 0x240a {
         0x100
     } else {
         0x200
@@ -217,10 +224,11 @@ pub fn run_read_only_probe<R: RegisterWindowAndClock, D: DirectMemoryAccessRegio
     buffer: &mut [u8],
     timed_blocks: u64,
 ) -> Result<ReadOnlyProbeReport, ReadOnlyProbeFailure> {
-    let card = sd::identify(host, bus_width).map_err(ReadOnlyProbeFailure::Initialization)?;
-    let mut sector = [0u8; BLOCK_BYTES];
+    let card = sd::identify(host, maximum_bus_width(bus_width))
+        .map_err(ReadOnlyProbeFailure::Initialization)?;
+    let mut sector = [[0u8; BLOCK_BYTES]];
     sd::read_blocks(host, &card, 0, &mut sector).map_err(|e| ReadOnlyProbeFailure::Read(0, e))?;
-    let master_boot_record = MasterBootRecord::parse(&sector);
+    let master_boot_record = MasterBootRecord::parse(&sector[0]);
     let first = master_boot_record
         .and_then(first_partition_start_of)
         .map_or(0, u64::from);
@@ -229,8 +237,8 @@ pub fn run_read_only_probe<R: RegisterWindowAndClock, D: DirectMemoryAccessRegio
     if first != 0 {
         sd::read_blocks(host, &card, first, &mut sector)
             .map_err(|e| ReadOnlyProbeFailure::Read(first, e))?;
-        partition_boot_signature = sector[510..512] == [0x55, 0xaa];
-        file_system_type.copy_from_slice(&sector[82..90]);
+        partition_boot_signature = sector[0][510..512] == [0x55, 0xaa];
+        file_system_type.copy_from_slice(&sector[0][82..90]);
     }
     let (timed, timed_microseconds) = timed_read(host, &card, first, buffer, timed_blocks)?;
     Ok(ReadOnlyProbeReport {
@@ -253,11 +261,13 @@ fn timed_read<R: RegisterWindowAndClock, D: DirectMemoryAccessRegion>(
     buffer: &mut [u8],
     timed_blocks: u64,
 ) -> Result<(u64, u64), ReadOnlyProbeFailure> {
-    let per = (buffer.len() / BLOCK_BYTES) as u64;
+    let (buffer, rest) = buffer.as_chunks_mut::<BLOCK_BYTES>();
+    debug_assert!(rest.is_empty(), "the transfer buffer is whole blocks");
+    let per = buffer.len() as u64;
     let mut timed = 0u64;
     let start = host.registers_mut().now_microseconds();
     if per > 0 {
-        while timed < timed_blocks && first + timed + per <= card.blocks {
+        while timed < timed_blocks && first + timed + per <= card.blocks() {
             sd::read_blocks(host, card, first + timed, buffer)
                 .map_err(|e| ReadOnlyProbeFailure::Read(first + timed, e))?;
             timed += per;
@@ -309,10 +319,19 @@ pub fn internal_direct_memory_access_read<
     timed_blocks: u64,
 ) -> Result<InternalDirectMemoryAccessReport, ReadOnlyProbeFailure> {
     let (card, first) = (&report.card, report.timed_from);
-    let n = reference.len().min(buffer.len());
-    sd::read_blocks(host, card, first, &mut buffer[..n])
-        .map_err(|e| ReadOnlyProbeFailure::Read(first, e))?;
-    // An empty reference never gets here: a read of no blocks is refused as `Length`.
+    debug_assert!(
+        reference.len().is_multiple_of(BLOCK_BYTES) && buffer.len().is_multiple_of(BLOCK_BYTES),
+        "the reference and the transfer buffer are whole blocks"
+    );
+    let n = reference.len().min(buffer.len()) / BLOCK_BYTES * BLOCK_BYTES;
+    sd::read_blocks(
+        host,
+        card,
+        first,
+        buffer[..n].as_chunks_mut::<BLOCK_BYTES>().0,
+    )
+    .map_err(|e| ReadOnlyProbeFailure::Read(first, e))?;
+    // A reference shorter than a block never gets here: a read of no blocks is refused as `NoBlocks`.
     let matches = buffer[..n] == reference[..n];
     let (timed_blocks, timed_microseconds) = timed_read(host, card, first, buffer, timed_blocks)?;
     Ok(InternalDirectMemoryAccessReport {
@@ -342,6 +361,8 @@ pub const fn scratch_pattern_byte(logical_block_address: u64, i: usize) -> u8 {
 pub enum ScratchWriteVerdict {
     /// No MBR, a GPT disk, or no gap before the first partition: nothing was written.
     Refused,
+    /// A buffer is shorter than the scratch range: nothing was read or written.
+    BufferTooShort,
     /// The pattern was written, read back intact, and the original contents written back and read
     /// back intact: `(first sector, count, the original was all zero)`.
     Verified(u32, u32, bool),
@@ -372,22 +393,20 @@ pub fn run_scratch_write_test<R: RegisterWindowAndClock, D: DirectMemoryAccessRe
     else {
         return ScratchWriteVerdict::Refused;
     };
-    let bytes = count as usize * BLOCK_BYTES;
-    if original.len() < bytes || scratch.len() < bytes {
-        return ScratchWriteVerdict::Failed(0, BlockTransferError::Length);
+    let blocks = count as usize;
+    let original = original.as_chunks_mut::<BLOCK_BYTES>().0;
+    let scratch = scratch.as_chunks_mut::<BLOCK_BYTES>().0;
+    // Checked before any command goes out.
+    if original.len() < blocks || scratch.len() < blocks {
+        return ScratchWriteVerdict::BufferTooShort;
     }
     let logical_block_address = u64::from(first);
-    let (original, scratch) = (&mut original[..bytes], &mut scratch[..bytes]);
+    let (original, scratch) = (&mut original[..blocks], &mut scratch[..blocks]);
     if let Err(e) = sd::read_blocks(host, card, logical_block_address, original) {
         return ScratchWriteVerdict::Failed(0, e);
     }
-    let blank = original.iter().all(|&b| b == 0);
-    for (s, block) in scratch
-        .as_chunks_mut::<BLOCK_BYTES>()
-        .0
-        .iter_mut()
-        .enumerate()
-    {
+    let blank = original.as_flattened().iter().all(|&b| b == 0);
+    for (s, block) in scratch.iter_mut().enumerate() {
         for (i, b) in block.iter_mut().enumerate() {
             *b = scratch_pattern_byte(logical_block_address + s as u64, i);
         }
@@ -396,14 +415,13 @@ pub fn run_scratch_write_test<R: RegisterWindowAndClock, D: DirectMemoryAccessRe
     if let Err(e) = sd::write_blocks(host, card, logical_block_address, scratch) {
         verdict = Some(ScratchWriteVerdict::Failed(1, e));
     } else {
-        let mut back = [0u8; BLOCK_BYTES];
+        let mut back = [[0u8; BLOCK_BYTES]];
         for s in 0..u64::from(count) {
             if let Err(e) = sd::read_blocks(host, card, logical_block_address + s, &mut back) {
                 verdict = Some(ScratchWriteVerdict::Failed(2, e));
                 break;
             }
-            let at = s as usize * BLOCK_BYTES;
-            if back[..] != scratch[at..at + BLOCK_BYTES] {
+            if back[0] != scratch[s as usize] {
                 verdict = Some(ScratchWriteVerdict::PatternMismatch(
                     logical_block_address + s,
                 ));
@@ -419,10 +437,8 @@ pub fn run_scratch_write_test<R: RegisterWindowAndClock, D: DirectMemoryAccessRe
         return ScratchWriteVerdict::Failed(4, e);
     }
     if let Some(s) = scratch
-        .as_chunks::<BLOCK_BYTES>()
-        .0
         .iter()
-        .zip(original.as_chunks::<BLOCK_BYTES>().0)
+        .zip(original.iter())
         .position(|(a, b)| a != b)
     {
         return ScratchWriteVerdict::RestoreMismatch(logical_block_address + s as u64);
@@ -548,12 +564,15 @@ pub fn read_matrix<R: RegisterWindowAndClock>(
 ) -> Result<(), InitializationError> {
     for &hertz in &MATRIX_HERTZ {
         for &blocks in &MATRIX_BLOCKS {
-            let card = sd::identify(host, bus_width)?;
+            let card = sd::identify(host, maximum_bus_width(bus_width))?;
             let card_hertz = host
                 .set_clock(hertz)
                 .map_err(InitializationError::Controller)?;
-            let len = blocks as usize * BLOCK_BYTES;
-            let Some(dst) = buffer.get_mut(..len) else {
+            let Some(dst) = buffer
+                .as_chunks_mut::<BLOCK_BYTES>()
+                .0
+                .get_mut(..blocks as usize)
+            else {
                 continue;
             };
             host.registers_mut().clear();
@@ -584,8 +603,7 @@ pub fn read_matrix<R: RegisterWindowAndClock>(
 
 #[cfg(test)]
 mod tests {
-    use designware_mobile_storage::card::CardIdentification;
-    use designware_mobile_storage::sd::CardKind;
+    use test_and_set_lock::SpinLock;
 
     use super::*;
 
@@ -650,7 +668,7 @@ mod tests {
     #[test_case]
     fn the_read_failure_names_its_block() {
         use core::fmt::Write;
-        struct Text([u8; 96], usize);
+        struct Text([u8; 128], usize);
         impl Write for Text {
             fn write_str(&mut self, s: &str) -> core::fmt::Result {
                 self.0[self.1..self.1 + s.len()].copy_from_slice(s.as_bytes());
@@ -658,25 +676,58 @@ mod tests {
                 Ok(())
             }
         }
-        let mut t = Text([0; 96], 0);
+        let mut t = Text([0; 128], 0);
         write!(
             t,
             "{}",
-            ReadOnlyProbeFailure::Read(7, BlockTransferError::Length)
+            ReadOnlyProbeFailure::Read(7, BlockTransferError::NoBlocks)
         )
         .unwrap();
         assert_eq!(
             &t.0[..t.1],
-            b"reading block 7 failed: the buffer is empty or not a whole number of blocks"
+            b"reading block 7 failed: the buffer holds no block".as_slice()
         );
     }
-    /// Sectors on the fake card: a 4 KiB card, so the tests fit a kernel thread's 24 KiB stack. The
-    /// partition starts at sector 4, so the scratch range is sectors 1 to 3.
+    /// Sectors on the fake card: a 4 KiB card. The partition starts at sector 4, so the scratch
+    /// range is sectors 1 to 3.
     const FAKE_SECTORS: usize = 8;
     const FAKE_BYTES: usize = FAKE_SECTORS * BLOCK_BYTES;
     const GAP_FIRST: u32 = 1;
     const GAP_COUNT: u32 = 3;
     const GAP_BYTES: usize = GAP_COUNT as usize * BLOCK_BYTES;
+
+    /// Everything these tests hold that is sized in blocks: the card and the buffers the steps
+    /// under test take. In a static, because the suite runs on the boot stack and the unoptimized
+    /// build copies a value at every move, so on the stack these would be held several times over
+    /// (`stack::report_high_water` holds the limit).
+    struct Buffers {
+        sectors: [u8; FAKE_BYTES],
+        write_buffer: [u8; GAP_BYTES],
+        original: [u8; GAP_BYTES + BLOCK_BYTES],
+        scratch: [u8; GAP_BYTES + BLOCK_BYTES],
+    }
+
+    static BUFFERS: SpinLock<Buffers> = SpinLock::new(Buffers {
+        sectors: [0; FAKE_BYTES],
+        write_buffer: [0; GAP_BYTES],
+        original: [0; GAP_BYTES + BLOCK_BYTES],
+        scratch: [0; GAP_BYTES + BLOCK_BYTES],
+    });
+
+    /// What a buffer holds before a step fills it, a value no fake card holds: a
+    /// gap's bytes are all zero or all odd.
+    const STALE: u8 = 0xa6;
+
+    /// Run `body` with `BUFFERS` to itself. The suite runs one test at a time, so a second holder
+    /// is a bug in these tests and fails the one that asked.
+    fn with_buffers(body: impl FnOnce(&mut Buffers)) {
+        let mut buffers = BUFFERS
+            .try_lock()
+            .expect("two tests want the fake card's buffers");
+        buffers.original.fill(STALE);
+        buffers.scratch.fill(STALE);
+        body(&mut buffers);
+    }
 
     /// What the fake card holds before a test: odd (so never zero) and different for each sector,
     /// except sector 0, which is the master boot record, and the gap of a `blank` card, which is zero.
@@ -701,9 +752,11 @@ mod tests {
     }
 
     /// **A fake controller with a card behind it**: just the registers the polled data path of
-    /// `HostController` reads and writes (the command, the response, the raw interrupt status, the
-    /// queue), `CMD13`, `CMD17`, `CMD18`, `CMD24` and `CMD25`, and a card that is an array. It is
-    /// not the crate's simulator and models no timing, identification or error bits. The faults are
+    /// `HostController` reads and writes (the command, the responses, the raw interrupt status, the
+    /// queue), `CMD13`, `CMD17`, `CMD18`, `CMD24` and `CMD25`, and a card that is an array. It
+    /// answers identification as a standard-capacity SD card of `FAKE_SECTORS` sectors, addressed
+    /// in bytes, because only the driver makes a `Card`. It is not the crate's simulator and models
+    /// no timing or error bits beyond the faults. The faults are
     /// the ones the write test must report: a data command whose response carries an error, a write
     /// the card accepts and drops, and a write that lands with one sector damaged.
     struct FakeCard<'a> {
@@ -713,13 +766,14 @@ mod tests {
         raw_interrupt_status: u32,
         byte_count: u32,
         argument: u32,
-        response: u32,
+        /// `RESP0` to `RESP3`: a short response is word 0.
+        response: [u32; 4],
         read_at: usize,
         read_end: usize,
         write_at: usize,
         write_length: usize,
         write_received: usize,
-        write_buffer: [u8; GAP_BYTES],
+        write_buffer: &'a mut [u8; GAP_BYTES],
         /// Commands the host started, and how many were data commands and how many of those wrote.
         commands: usize,
         data_commands: usize,
@@ -741,7 +795,8 @@ mod tests {
         const BYTE_COUNT: u32 = 0x020;
         const ARGUMENT: u32 = 0x028;
         const COMMAND: u32 = 0x02c;
-        const RESPONSE: u32 = 0x030;
+        const RESPONSE_0: u32 = 0x030;
+        const RESPONSE_3: u32 = 0x03c;
         const RAW_INTERRUPT_STATUS: u32 = 0x044;
         const VERSION: u32 = 0x06c;
         const HARDWARE_CONFIGURATION: u32 = 0x070;
@@ -754,8 +809,18 @@ mod tests {
         const AUTOMATIC_STOP_DONE: u32 = 1 << 14;
         /// An error bit in a response, one `sd::read_blocks` and `write_blocks` refuse.
         const STATUS_ERROR: u32 = 1 << 31;
+        /// `ACMD41`'s answer: powered up (bit 31), no high-capacity bit, so a standard-capacity
+        /// card addressed in bytes.
+        const OPERATION_CONDITIONS: u32 = 1 << 31 | 0x00ff_8000;
+        /// A version 1 CSD, `RESP0` first: `READ_BL_LEN` (bits 83:80) 9, `C_SIZE` (bits 73:62) 1
+        /// and `C_SIZE_MULT` (bits 49:47) 0, so (1 + 1) * 2^2 = 8 blocks of 512 bytes.
+        const CARD_SPECIFIC_DATA: [u32; 4] = [0, 1 << 30, 9 << 16, 0];
 
-        fn new(sectors: &'a mut [u8; FAKE_BYTES], blank_gap: bool) -> FakeCard<'a> {
+        fn new(
+            sectors: &'a mut [u8; FAKE_BYTES],
+            write_buffer: &'a mut [u8; GAP_BYTES],
+            blank_gap: bool,
+        ) -> FakeCard<'a> {
             for (at, b) in sectors.iter_mut().enumerate() {
                 *b = original_byte(at / BLOCK_BYTES, at % BLOCK_BYTES, blank_gap);
             }
@@ -766,13 +831,13 @@ mod tests {
                 raw_interrupt_status: 0,
                 byte_count: 0,
                 argument: 0,
-                response: 0,
+                response: [0; 4],
                 read_at: 0,
                 read_end: 0,
                 write_at: 0,
                 write_length: 0,
                 write_received: 0,
-                write_buffer: [0; GAP_BYTES],
+                write_buffer,
                 commands: 0,
                 data_commands: 0,
                 writes: 0,
@@ -794,15 +859,24 @@ mod tests {
         fn start_command(&mut self, index: u32) {
             self.commands += 1;
             self.raw_interrupt_status = Self::COMMAND_DONE;
-            self.response = 0;
+            self.response = match index {
+                // `CMD8` echoes the check pattern; `ACMD41` reports powered up.
+                8 => [self.argument, 0, 0, 0],
+                41 => [Self::OPERATION_CONDITIONS, 0, 0, 0],
+                // `CMD3` gives relative card address 1; `CMD9` the CSD. `CMD2`'s CID is zeros.
+                3 => [1 << 16, 0, 0, 0],
+                9 => Self::CARD_SPECIFIC_DATA,
+                _ => [0; 4],
+            };
             let (n, data) = (self.data_commands, matches!(index, 17 | 18 | 24 | 25));
             if data {
                 self.data_commands += 1;
                 if self.fail_data_command == Some(n) {
-                    self.response = Self::STATUS_ERROR;
+                    self.response[0] = Self::STATUS_ERROR;
                 }
             }
-            let at = self.argument as usize * BLOCK_BYTES;
+            // A standard-capacity card: the argument is a byte address.
+            let at = self.argument as usize;
             match index {
                 17 | 18 => {
                     self.read_at = at;
@@ -852,7 +926,9 @@ mod tests {
             let writing = self.write_received < self.write_length;
             match offset {
                 Self::CONTROL => self.control,
-                Self::RESPONSE => self.response,
+                Self::RESPONSE_0..=Self::RESPONSE_3 => {
+                    self.response[((offset - Self::RESPONSE_0) / 4) as usize]
+                }
                 Self::RAW_INTERRUPT_STATUS => {
                     self.raw_interrupt_status
                         | if reading { Self::RECEIVE_REQUEST } else { 0 }
@@ -898,26 +974,15 @@ mod tests {
         }
     }
 
-    /// A block-addressed card of `FAKE_SECTORS` sectors, and a controller over `fake` with a
-    /// 128-word queue.
+    /// A controller over `fake` with a 128-word queue, and the card the driver identified behind
+    /// it: `FAKE_SECTORS` sectors, four data lines. The command count starts again at zero after
+    /// identification, so a test counts only the commands the step under test sent.
     fn host_over(fake: FakeCard<'_>) -> (HostController<FakeCard<'_>>, Card) {
-        let (host, _) = HostController::new(fake, 50_000_000, Some(128)).unwrap();
-        let card = Card {
-            kind: CardKind::SdHighCapacity,
-            relative_card_address: 1,
-            operation_conditions: 0,
-            card_identification_raw: [0; 4],
-            card_specific_data_raw: [0; 4],
-            card_identification: CardIdentification {
-                manufacturer: 0,
-                name: [0; 6],
-                serial: 0,
-            },
-            blocks: FAKE_SECTORS as u64,
-            block_addressed: true,
-            bus_width: 4,
-            clock_hertz: TRANSFER_HERTZ,
-        };
+        let (mut host, _) = HostController::new(fake, 50_000_000, Some(128)).unwrap();
+        let card = sd::identify(&mut host, BusWidth::Four).unwrap();
+        assert_eq!(card.blocks(), FAKE_SECTORS as u64);
+        assert_eq!(card.bus_width(), BusWidth::Four);
+        host.registers_mut().commands = 0;
         (host, card)
     }
 
@@ -926,94 +991,132 @@ mod tests {
         MasterBootRecord::parse(&table_sector(4))
     }
 
-    /// Run the write test over `fake` with exactly-sized buffers.
-    fn write_test(fake: FakeCard<'_>) -> (ScratchWriteVerdict, FakeCard<'_>) {
+    /// Run the write test over `fake` with the first `GAP_BYTES` of each buffer, exactly the range,
+    /// stale beforehand.
+    fn write_test<'a>(
+        fake: FakeCard<'a>,
+        original: &mut [u8],
+        scratch: &mut [u8],
+    ) -> (ScratchWriteVerdict, FakeCard<'a>) {
+        original.fill(STALE);
+        scratch.fill(STALE);
         let (mut host, card) = host_over(fake);
-        let (mut original, mut scratch) = ([0u8; GAP_BYTES], [0u8; GAP_BYTES]);
         let verdict = run_scratch_write_test(
             &mut host,
             &card,
             table().as_ref(),
-            &mut original,
-            &mut scratch,
+            &mut original[..GAP_BYTES],
+            &mut scratch[..GAP_BYTES],
         );
         (verdict, host.into_registers())
+    }
+
+    /// A sector with no table in it.
+    fn no_table() -> Option<MasterBootRecord> {
+        MasterBootRecord::parse(&[0u8; BLOCK_BYTES])
+    }
+
+    /// A table whose first partition starts at sector 1.
+    fn first_at_sector_one() -> Option<MasterBootRecord> {
+        MasterBootRecord::parse(&table_sector(1))
+    }
+
+    /// A protective table.
+    fn protective() -> Option<MasterBootRecord> {
+        let mut sector = table_sector(2048);
+        sector[446 + 4] = 0xee;
+        MasterBootRecord::parse(&sector)
     }
 
     /// The test must write nothing when it has no gap: not with no table, not with a first
     /// partition at sector 1, and not with a protective table. It must also send no command at all.
     #[test_case]
     fn a_card_with_no_gap_is_refused_and_not_written() {
-        let mut protective = table_sector(2048);
-        protective[446 + 4] = 0xee;
-        let mut at_one = table_sector(1);
-        at_one[446 + 4] = 0x0b;
-        let sectors = [[0u8; BLOCK_BYTES], at_one, protective];
-        for sector in &sectors {
-            let mut store = [0u8; FAKE_BYTES];
-            let (mut host, card) = host_over(FakeCard::new(&mut store, false));
-            let table = MasterBootRecord::parse(sector);
-            let (mut a, mut b) = ([0u8; GAP_BYTES], [0u8; GAP_BYTES]);
-            let verdict = run_scratch_write_test(&mut host, &card, table.as_ref(), &mut a, &mut b);
-            let fake = host.into_registers();
-            assert_eq!(verdict, ScratchWriteVerdict::Refused);
-            assert_eq!(fake.commands, 0);
-            assert!(fake.is_untouched(false));
-        }
+        with_buffers(|b| {
+            for make_table in [no_table as fn() -> _, first_at_sector_one, protective] {
+                let (mut host, card) =
+                    host_over(FakeCard::new(&mut b.sectors, &mut b.write_buffer, false));
+                let table = make_table();
+                let verdict = run_scratch_write_test(
+                    &mut host,
+                    &card,
+                    table.as_ref(),
+                    &mut b.original[..GAP_BYTES],
+                    &mut b.scratch[..GAP_BYTES],
+                );
+                let fake = host.into_registers();
+                assert_eq!(verdict, ScratchWriteVerdict::Refused);
+                assert_eq!(fake.commands, 0);
+                assert!(fake.is_untouched(false));
+            }
+        });
     }
 
     /// The timed read says which block it stopped at: the start of the command that failed.
     #[test_case]
     fn the_timed_read_says_which_block_it_could_not_read() {
-        let mut store = [0u8; FAKE_BYTES];
-        let mut fake = FakeCard::new(&mut store, false);
-        fake.fail_data_command = Some(3);
-        let (mut host, card) = host_over(fake);
-        let mut buffer = [0u8; 2 * BLOCK_BYTES];
-        let failed = timed_read(&mut host, &card, 0, &mut buffer, 16);
-        assert!(matches!(
-            failed,
-            Err(ReadOnlyProbeFailure::Read(6, BlockTransferError::Status(_)))
-        ));
-        // Nothing is read once a command failed.
-        assert_eq!(host.into_registers().data_commands, 4);
+        with_buffers(|b| {
+            let mut fake = FakeCard::new(&mut b.sectors, &mut b.write_buffer, false);
+            fake.fail_data_command = Some(3);
+            let (mut host, card) = host_over(fake);
+            let failed = timed_read(&mut host, &card, 0, &mut b.original[..2 * BLOCK_BYTES], 16);
+            assert!(matches!(
+                failed,
+                Err(ReadOnlyProbeFailure::Read(
+                    6,
+                    BlockTransferError::Status { .. }
+                ))
+            ));
+            // Nothing is read once a command failed.
+            assert_eq!(host.into_registers().data_commands, 4);
+        });
     }
 
     /// The timed read stops before the card's end, and reads nothing with no buffer.
     #[test_case]
     fn the_timed_read_stops_at_the_card_end_and_an_empty_buffer_reads_nothing() {
-        let mut store = [0u8; FAKE_BYTES];
-        let (mut host, card) = host_over(FakeCard::new(&mut store, false));
-        let mut buffer = [0u8; 3 * BLOCK_BYTES];
-        // From sector 2, three commands of three sectors would pass the end; two fit.
-        let (blocks, _) = timed_read(&mut host, &card, 2, &mut buffer, 1000).unwrap();
-        assert_eq!(blocks, 6);
-        let (blocks, _) = timed_read(&mut host, &card, 0, &mut [], 1000).unwrap();
-        assert_eq!(blocks, 0);
-        assert_eq!(host.into_registers().data_commands, 2);
+        with_buffers(|b| {
+            let (mut host, card) =
+                host_over(FakeCard::new(&mut b.sectors, &mut b.write_buffer, false));
+            // From sector 2, three commands of three sectors would pass the end; two fit.
+            let (blocks, _) = timed_read(
+                &mut host,
+                &card,
+                2,
+                &mut b.original[..3 * BLOCK_BYTES],
+                1000,
+            )
+            .unwrap();
+            assert_eq!(blocks, 6);
+            let (blocks, _) = timed_read(&mut host, &card, 0, &mut [], 1000).unwrap();
+            assert_eq!(blocks, 0);
+            assert_eq!(host.into_registers().data_commands, 2);
+        });
     }
 
-    /// A buffer shorter than the range is refused as phase 0 before any command goes out, for
+    /// A buffer shorter than the range is refused before any command goes out, for
     /// either buffer; a longer one is fine.
     #[test_case]
     fn the_write_test_refuses_buffers_too_small_for_its_range_before_touching_the_card() {
-        let short = BlockTransferError::Length;
-        for (original_len, scratch_len) in [(GAP_BYTES - BLOCK_BYTES, GAP_BYTES), (GAP_BYTES, 0)] {
-            let mut store = [0u8; FAKE_BYTES];
-            let (mut host, card) = host_over(FakeCard::new(&mut store, false));
-            let (mut original, mut scratch) = ([0u8; GAP_BYTES], [0u8; GAP_BYTES]);
-            let verdict = run_scratch_write_test(
-                &mut host,
-                &card,
-                table().as_ref(),
-                &mut original[..original_len],
-                &mut scratch[..scratch_len],
-            );
-            assert_eq!(verdict, ScratchWriteVerdict::Failed(0, short));
-            let fake = host.into_registers();
-            assert_eq!(fake.commands, 0);
-            assert!(fake.is_untouched(false));
-        }
+        with_buffers(|b| {
+            for (original_len, scratch_len) in
+                [(GAP_BYTES - BLOCK_BYTES, GAP_BYTES), (GAP_BYTES, 0)]
+            {
+                let (mut host, card) =
+                    host_over(FakeCard::new(&mut b.sectors, &mut b.write_buffer, false));
+                let verdict = run_scratch_write_test(
+                    &mut host,
+                    &card,
+                    table().as_ref(),
+                    &mut b.original[..original_len],
+                    &mut b.scratch[..scratch_len],
+                );
+                assert_eq!(verdict, ScratchWriteVerdict::BufferTooShort);
+                let fake = host.into_registers();
+                assert_eq!(fake.commands, 0);
+                assert!(fake.is_untouched(false));
+            }
+        });
     }
 
     /// Whichever of the five commands fails, the verdict names its phase and the error. The data
@@ -1021,119 +1124,119 @@ mod tests {
     /// sector, then the write of the original and its read back.
     #[test_case]
     fn the_write_test_names_the_phase_that_failed() {
-        let count = GAP_COUNT as usize;
-        let ordinals = [0, 1, 2, 2 + count, 3 + count];
-        for (phase, ordinal) in ordinals.into_iter().enumerate() {
-            let mut store = [0u8; FAKE_BYTES];
-            let mut fake = FakeCard::new(&mut store, false);
-            fake.fail_data_command = Some(ordinal);
-            let (verdict, fake) = write_test(fake);
-            assert!(
-                matches!(
-                    verdict,
-                    ScratchWriteVerdict::Failed(p, BlockTransferError::Status(_)) if usize::from(p) == phase
-                ),
-                "phase {phase}: {verdict:?}"
-            );
-            if phase == 0 {
-                // The original could not be read, so nothing may be written over it.
-                assert_eq!(fake.writes, 0);
+        with_buffers(|b| {
+            let count = GAP_COUNT as usize;
+            let ordinals = [0, 1, 2, 2 + count, 3 + count];
+            for (phase, ordinal) in ordinals.into_iter().enumerate() {
+                let mut fake = FakeCard::new(&mut b.sectors, &mut b.write_buffer, false);
+                fake.fail_data_command = Some(ordinal);
+                let (verdict, fake) = write_test(fake, &mut b.original, &mut b.scratch);
+                assert!(
+                    matches!(
+                        verdict,
+                        ScratchWriteVerdict::Failed(p, BlockTransferError::Status { .. }) if usize::from(p) == phase
+                    ),
+                    "phase {phase}: {verdict:?}"
+                );
+                if phase == 0 {
+                    // The original could not be read, so nothing may be written over it.
+                    assert_eq!(fake.writes, 0);
+                }
+                if phase != 3 {
+                    // Every other failure still puts the original back, or never changed it.
+                    assert!(fake.is_untouched(false), "phase {phase}");
+                }
             }
-            if phase != 3 {
-                // Every other failure still puts the original back, or never changed it.
-                assert!(fake.is_untouched(false), "phase {phase}");
-            }
-        }
+        });
     }
 
     /// A card that drops the pattern is a pattern mismatch at the first sector, and the original
     /// is still put back; one that drops the restore is a restore mismatch, and says so.
     #[test_case]
     fn a_card_that_drops_writes_is_a_pattern_mismatch_and_one_that_drops_the_restore_says_so() {
-        let mut store = [0u8; FAKE_BYTES];
-        let mut fake = FakeCard::new(&mut store, false);
-        fake.drop_write = Some(0);
-        let (verdict, fake) = write_test(fake);
-        assert_eq!(
-            verdict,
-            ScratchWriteVerdict::PatternMismatch(u64::from(GAP_FIRST))
-        );
-        assert!(fake.is_untouched(false));
+        with_buffers(|b| {
+            let mut fake = FakeCard::new(&mut b.sectors, &mut b.write_buffer, false);
+            fake.drop_write = Some(0);
+            let (verdict, fake) = write_test(fake, &mut b.original, &mut b.scratch);
+            assert_eq!(
+                verdict,
+                ScratchWriteVerdict::PatternMismatch(u64::from(GAP_FIRST))
+            );
+            assert!(fake.is_untouched(false));
 
-        let mut store = [0u8; FAKE_BYTES];
-        let mut fake = FakeCard::new(&mut store, false);
-        fake.drop_write = Some(1);
-        let (verdict, _) = write_test(fake);
-        assert_eq!(
-            verdict,
-            ScratchWriteVerdict::RestoreMismatch(u64::from(GAP_FIRST))
-        );
+            let mut fake = FakeCard::new(&mut b.sectors, &mut b.write_buffer, false);
+            fake.drop_write = Some(1);
+            let (verdict, _) = write_test(fake, &mut b.original, &mut b.scratch);
+            assert_eq!(
+                verdict,
+                ScratchWriteVerdict::RestoreMismatch(u64::from(GAP_FIRST))
+            );
+        });
     }
 
     /// When the restore is dropped, what the card is left holding is the pattern, and in each
     /// sector it is that sector's own, not one block repeated.
     #[test_case]
     fn the_pattern_left_behind_is_each_sectors_own() {
-        let mut store = [0u8; FAKE_BYTES];
-        let mut fake = FakeCard::new(&mut store, false);
-        fake.drop_write = Some(1);
-        let (_, fake) = write_test(fake);
-        for s in 0..GAP_COUNT as usize {
-            let lba = GAP_FIRST as usize + s;
-            let sector = &fake.sectors[lba * BLOCK_BYTES..(lba + 1) * BLOCK_BYTES];
-            assert!(
-                sector
-                    .iter()
-                    .enumerate()
-                    .all(|(i, &b)| b == scratch_pattern_byte(lba as u64, i)),
-                "sector {lba}"
-            );
-        }
+        with_buffers(|b| {
+            let mut fake = FakeCard::new(&mut b.sectors, &mut b.write_buffer, false);
+            fake.drop_write = Some(1);
+            let (_, fake) = write_test(fake, &mut b.original, &mut b.scratch);
+            for s in 0..GAP_COUNT as usize {
+                let lba = GAP_FIRST as usize + s;
+                let sector = &fake.sectors[lba * BLOCK_BYTES..(lba + 1) * BLOCK_BYTES];
+                assert!(
+                    sector
+                        .iter()
+                        .enumerate()
+                        .all(|(i, &b)| b == scratch_pattern_byte(lba as u64, i)),
+                    "sector {lba}"
+                );
+            }
+        });
     }
 
     /// A sector that lands damaged is named by its own address, whether the damage is in the
     /// pattern or in the restore.
     #[test_case]
     fn a_mismatch_names_its_own_sector() {
-        let mut store = [0u8; FAKE_BYTES];
-        let mut fake = FakeCard::new(&mut store, false);
-        fake.corrupt_write = Some((0, 2));
-        let (verdict, fake) = write_test(fake);
-        assert_eq!(verdict, ScratchWriteVerdict::PatternMismatch(2));
-        assert!(fake.is_untouched(false));
+        with_buffers(|b| {
+            let mut fake = FakeCard::new(&mut b.sectors, &mut b.write_buffer, false);
+            fake.corrupt_write = Some((0, 2));
+            let (verdict, fake) = write_test(fake, &mut b.original, &mut b.scratch);
+            assert_eq!(verdict, ScratchWriteVerdict::PatternMismatch(2));
+            assert!(fake.is_untouched(false));
 
-        let mut store = [0u8; FAKE_BYTES];
-        let mut fake = FakeCard::new(&mut store, false);
-        fake.corrupt_write = Some((1, 3));
-        let (verdict, _) = write_test(fake);
-        assert_eq!(verdict, ScratchWriteVerdict::RestoreMismatch(3));
+            let mut fake = FakeCard::new(&mut b.sectors, &mut b.write_buffer, false);
+            fake.corrupt_write = Some((1, 3));
+            let (verdict, _) = write_test(fake, &mut b.original, &mut b.scratch);
+            assert_eq!(verdict, ScratchWriteVerdict::RestoreMismatch(3));
+        });
     }
 
     /// Longer buffers than the range are used by their first bytes; the verdict reports whether the
     /// gap was all zero; and the writes land only in the gap, which is put back exactly.
     #[test_case]
     fn the_write_test_takes_long_buffers_and_reports_a_blank_gap() {
-        for blank in [false, true] {
-            let mut store = [0u8; FAKE_BYTES];
-            let (mut host, card) = host_over(FakeCard::new(&mut store, blank));
-            let (mut original, mut scratch) = (
-                [0u8; GAP_BYTES + BLOCK_BYTES],
-                [0u8; GAP_BYTES + BLOCK_BYTES],
-            );
-            let verdict = run_scratch_write_test(
-                &mut host,
-                &card,
-                table().as_ref(),
-                &mut original,
-                &mut scratch,
-            );
-            assert_eq!(
-                verdict,
-                ScratchWriteVerdict::Verified(GAP_FIRST, GAP_COUNT, blank)
-            );
-            let fake = host.into_registers();
-            assert_eq!(fake.written, Some((1, 4)));
-            assert!(fake.is_untouched(blank));
-        }
+        with_buffers(|b| {
+            for blank in [false, true] {
+                let (mut host, card) =
+                    host_over(FakeCard::new(&mut b.sectors, &mut b.write_buffer, blank));
+                let verdict = run_scratch_write_test(
+                    &mut host,
+                    &card,
+                    table().as_ref(),
+                    &mut b.original,
+                    &mut b.scratch,
+                );
+                assert_eq!(
+                    verdict,
+                    ScratchWriteVerdict::Verified(GAP_FIRST, GAP_COUNT, blank)
+                );
+                let fake = host.into_registers();
+                assert_eq!(fake.written, Some((1, 4)));
+                assert!(fake.is_untouched(blank));
+            }
+        });
     }
 }

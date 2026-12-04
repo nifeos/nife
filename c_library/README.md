@@ -90,7 +90,7 @@ as if it were something else (BUGS).
 | files | a process-local table from `int` to a `std::fs::File`, a directory or a standard stream. `open`, `read`, `write`, `pread`, `pwrite`, `lseek`, `fstat`, `stat`, `fsync`, `ftruncate`, `unlink`, `mkdir`, `rmdir`, `rename`, `access`, `getcwd` |
 | clock | `CLOCK_REALTIME` from the clock page (`SystemTime`), `CLOCK_MONOTONIC` from the counter (`Instant`), `nanosleep` real |
 | memory | `malloc` on `std`'s heap; anonymous `mmap` from the same heap; `brk` refused |
-| process | `exit`, `atexit`, `getenv`, `uname` (`nife`); `getpid` 0 and the user and group calls 65534 (`nobody`), because nife issues no process identifier and attaches no identity to a process; `fork` and `exec*` refused (§264 (`fork` is declined for good)) |
+| process | `exit`, `atexit`, `getenv`, `uname` (system name `Moho`, release the Moho interface version the program was built for); `getpid` 0 and the user and group calls 65534 (`nobody`), because nife issues no process identifier and attaches no identity to a process; `fork` and `exec*` refused (§264 (`fork` is declined for good)) |
 | signals | `sigaction` records, `sigprocmask` masks, and `raise` (or `kill` of this process) delivers synchronously; nothing else ever sends one |
 | threads | `pthread_create` is `std::thread::Builder::spawn`; mutexes, condition variables, read-write locks, barriers, semaphores and `pthread_once` are relibc's, waiting through `address_wait.rs`; keys, `errno` and the locale per thread |
 | pipes and sockets | `pipe`, `pipe2` and `socketpair(AF_UNIX, SOCK_STREAM)` are byte queues in the process; `poll` and `select` wait on any of them; every other socket call is `ENOSYS` until stage 3, and so is `getaddrinfo` |
@@ -131,10 +131,9 @@ Each sender will pass 100 messages of 100 bytes
 Time: 0.050
 ```
 
-The library's own contract program fetches nothing:
+The library's own contract program fetches nothing, and `script/test` builds it:
 
 ```
-$ helpers/build-c-library-contract.sh
 $ script/test --arch x86_64 --test c_library_keeps
 test system_tests::user::c_thread_tests::the_c_library_keeps_the_pieces_fio_needed ...
 ok basename
@@ -179,9 +178,11 @@ $ helpers/c-library-headers.sh stdio
   `helpers/c-library-cflags.sh`, plus `-D__nife__`, which the headers' `target_os = "nife"` arms
   test. No compiler defines it, because none has a nife target.
 - **The startup path**: `std`'s, as above, rather than relibc's `crt0` and dynamic linker.
-- **The ABI values**: Linux's generic ones (open flags, clock ids, `errno`, `struct stat`), by
-  extending each of relibc's Linux `cfg` arms to nife, so a program's compile-time assumptions
-  match the commonest platform.
+- **The ABI values**: Linux's generic ones (open flags, clock ids, `struct stat`), by extending
+  each of relibc's Linux `cfg` arms to nife, so a program's compile-time assumptions match the
+  commonest platform. Error numbers are the exception: they are FreeBSD's (`sys/sys/errno.h`),
+  as nife numbers its errors everywhere, from the `errno` module's own nife arm
+  (`vendor/relibc/header/errno/nife.rs`).
 - **Dependencies**: relibc's own (about thirty crates) are replaced except `libm`, which `math.h`
   needs (calef, #1896); that is relibc's opt-in Rust `math` module rather than its default,
   openlibm, and `jiff` (ruled 2026-11-12, UTC), which takes the place of `chrono`. The rest were
@@ -202,7 +203,8 @@ also reversible: `sys/resource.h` without its limits, `libgen.h`, `select` and `
 platform layer's `poll`, `O_SYNC` and `O_DSYNC` (a write is synced before it returns), and the
 honest refusals in `dlfcn.h`, `syslog.h`, `netdb.h` and `sys/shm.h`, so a program that only links
 them builds. `nifeos/record:notes/fio-on-nife.md` has what fio needed and why. `fixtures/c/c_library_contract.c`
-checks each, built by `helpers/build-c-library-contract.sh` and run by `c_thread_tests`.
+checks each; `cargo xtask test` builds it (`helpers/build-c-library-contract.sh`) and
+`c_thread_tests` runs it.
 
 ## BUGS
 
@@ -231,6 +233,11 @@ checks each, built by `helpers/build-c-library-contract.sh` and run by `c_thread
   sync also waits for the metadata.
 - **No log service.** `syslog` drops a message unless `openlog` asked for `LOG_PERROR` or
   `LOG_CONS`, and then writes it to standard error with `%m` unexpanded.
+- **`scanf` reads no exponent, `inf`, `nan` or hexadecimal floating constant**, stores a `long
+  double` as a `double`, and reads `%F`, `%G` and `%A` as unknown conversions. A wide scan of a stream
+  (`fwscanf`) always fails, because the conversion that reads a wide character is not built.
+- **`getline` does not read what `ungetc` gave back**, and `fgets` reads past a newline that
+  `ungetc` gave back.
 - **`sys/user.h` does not compile**: it includes relibc's `arch/*/user.h`, which were not seeded.
 - **16 threads a process**, the main thread included (`std`'s limit). One more `pthread_create`
   answers `EAGAIN`.
@@ -284,8 +291,7 @@ checks each, built by `helpers/build-c-library-contract.sh` and run by `c_thread
 - **`wcwidth` is 1 for every printable character**, which is wrong for East Asian wide characters
   and combining marks; relibc's `unicode-width` was not taken.
 - **The CPU-time clock is the monotonic one**, because nife accounts no CPU time to a process.
-- **Nothing runs this in CI.** The two programs are fetched from their projects' servers, so the
-  tests skip unless their `helpers/build-*.sh` ran. calef ruled on #1896 that foreign programs are
-  tested in basalt's package build, not in nife
-  (`nifeos/record:design/roadmap/0897-sqlite-is-packaged-in-basalt.md`). Milestone 869 (the C library's
-  headers cannot drift, and its contract is tested in nife) gives the library its own tests in CI.
+- **No gate checks the generated headers.** `cargo xtask test` runs the contract program, so the merge
+  queue does; a check that regenerates the headers and fails on a difference is the open half of
+  milestone 869 (the C library's headers cannot drift, and its contract is tested in nife). Foreign
+  programs run only as basalt's packages (`script/ci-build`'s `rg-threads` rows).

@@ -26,17 +26,21 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/nife-verify-stub-selftest.XXXXXX")"
 holder=""
+pid=""
 cleanup() {
 	# Every process that can write under $tmp must be gone before rm -rf, or it recreates entries
 	# mid-removal ("Directory not empty") or after it (a leaked scratch tree). The holder is waited
-	# here; bounded reaps the runs it starts.
-	if [ -n "$holder" ]; then
-		kill "$holder" 2>/dev/null || true
-		wait "$holder" 2>/dev/null || true
-	fi
+	# here, and so is a run a signal left bounded waiting on; bounded reaps the others.
+	for left in $pid $holder; do
+		kill "$left" 2>/dev/null || true
+		wait "$left" 2>/dev/null || true
+	done
 	rm -rf "$tmp"
 }
-trap cleanup EXIT HUP INT TERM
+trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 fail() { echo "verify-stub-selftest: $*" >&2; exit 1; }
 
 mkdir -p "$tmp/bin" "$tmp/slots"
@@ -96,11 +100,16 @@ bounded() {
 		if [ "$n" -gt $((secs * 10)) ]; then
 			kill "$pid" 2>/dev/null || true
 			wait "$pid" 2>/dev/null || true
+			pid=""
 			return 124
 		fi
 		sleep 0.1
 	done
-	wait "$pid"
+	ended=0
+	wait "$pid" || ended=$?
+	# Reaped: cleanup must not signal a pid the system may hand to another process.
+	pid=""
+	return "$ended"
 }
 
 # The control: with the pool left on, the same run waits behind the holder. If this finished, the

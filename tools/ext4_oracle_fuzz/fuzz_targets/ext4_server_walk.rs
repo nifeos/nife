@@ -46,7 +46,14 @@ struct Client {
 type Reply = core::result::Result<u64, i32>;
 
 impl Client {
-    fn call(&mut self, code: u64, handle: u64, name: &[u8], len: u64, w1: u64) -> (Reply, u64) {
+    fn call(
+        &mut self,
+        code: file_system::Operation,
+        handle: u64,
+        name: &[u8],
+        len: u64,
+        w1: u64,
+    ) -> (Reply, u64) {
         self.window[..name.len()].copy_from_slice(name);
         let (r0, r1) = self
             .server
@@ -66,7 +73,7 @@ impl Client {
     }
 
     fn close(&mut self, handle: u64) {
-        let (reply, _) = self.call(file_system::CLOSE, handle, &[], 0, 0);
+        let (reply, _) = self.call(file_system::Operation::CLOSE, handle, &[], 0, 0);
         assert_eq!(
             reply,
             Ok(0),
@@ -78,7 +85,13 @@ impl Client {
     fn entries(&mut self, handle: u64) -> Vec<(Vec<u8>, bool)> {
         let mut all = Vec::new();
         for _ in 0..MAXIMUM_LISTING_PAGES {
-            let (reply, _) = self.call(file_system::READDIR, handle, &[], 0, all.len() as u64);
+            let (reply, _) = self.call(
+                file_system::Operation::READDIR,
+                handle,
+                &[],
+                0,
+                all.len() as u64,
+            );
             let Ok(filled) = reply else { break };
             let filled = filled as usize;
             assert!(filled <= self.window.len(), "READDIR filled {filled} bytes");
@@ -86,7 +99,9 @@ impl Client {
                 break;
             }
             let before = all.len();
-            for (name, is_directory) in directory_entry::iter(&self.window[..filled]) {
+            for directory_entry::Entry { name, kind, .. } in
+                directory_entry::iter(&self.window[..filled])
+            {
                 assert!(
                     !name.is_empty()
                         && name != b"."
@@ -96,7 +111,7 @@ impl Client {
                         && name != extended_attribute::STORE_DIRECTORY.as_bytes(),
                     "READDIR listed {name:?}"
                 );
-                all.push((name.to_vec(), is_directory));
+                all.push((name.to_vec(), kind == directory_entry::Kind::Directory));
             }
             if all.len() == before {
                 break;
@@ -106,19 +121,25 @@ impl Client {
     }
 
     fn attributes(&mut self, handle: u64) {
-        let (reply, _) = self.call(file_system::LISTXATTR, handle, &[], 0, 0);
+        let (reply, _) = self.call(file_system::Operation::LISTXATTR, handle, &[], 0, 0);
         let Ok(filled) = reply else { return };
         let names: Vec<Vec<u8>> = extended_attribute::list::iter(&self.window[..filled as usize])
             .map(<[u8]>::to_vec)
             .collect();
         for name in names {
-            let _ = self.call(file_system::GETXATTR, handle, &name, name.len() as u64, 0);
+            let _ = self.call(
+                file_system::Operation::GETXATTR,
+                handle,
+                &name,
+                name.len() as u64,
+                0,
+            );
         }
     }
 
     fn file(&mut self, parent: u64, name: &[u8]) {
         let (reply, size) = self.call(
-            file_system::OPEN,
+            file_system::Operation::OPEN,
             parent,
             name,
             name.len() as u64,
@@ -126,13 +147,19 @@ impl Client {
         );
         let Ok(handle) = reply else { return };
         self.mint(handle);
-        if let Ok(stat) = self.call(file_system::FSTAT, handle, &[], 0, 0).0 {
+        if let Ok(stat) = self
+            .call(file_system::Operation::FSTAT, handle, &[], 0, 0)
+            .0
+        {
             assert_eq!(stat, size, "FSTAT answered {stat}, OPEN answered {size}");
         }
         let mut at = 0;
         while at < MAXIMUM_READ_BYTES {
             let ask = file_system::MAXIMUM_TRANSFER_BYTES as u64;
-            let Ok(n) = self.call(file_system::READ, handle, &[], ask, at).0 else {
+            let Ok(n) = self
+                .call(file_system::Operation::READ, handle, &[], ask, at)
+                .0
+            else {
                 break;
             };
             assert!(n <= ask, "READ of {ask} answered {n}");
@@ -157,7 +184,13 @@ impl Client {
                 continue;
             }
             directories += 1;
-            let _ = self.call(file_system::GET_VOLUME_STATISTICS, directory, &[], 0, 0);
+            let _ = self.call(
+                file_system::Operation::GET_VOLUME_STATISTICS,
+                directory,
+                &[],
+                0,
+                0,
+            );
             self.attributes(directory);
             for (name, is_directory) in self.entries(directory) {
                 if visited == MAXIMUM_ENTRIES {
@@ -165,7 +198,7 @@ impl Client {
                 }
                 visited += 1;
                 let _ = self.call(
-                    file_system::GET_MODIFICATION_TIME_UNIX_SECONDS,
+                    file_system::Operation::GET_MODIFICATION_TIME_UNIX_SECONDS,
                     directory,
                     &name,
                     name.len() as u64,
@@ -173,7 +206,7 @@ impl Client {
                 );
                 if is_directory {
                     let (reply, _) = self.call(
-                        file_system::OPENDIR,
+                        file_system::Operation::OPENDIR,
                         directory,
                         &name,
                         name.len() as u64,

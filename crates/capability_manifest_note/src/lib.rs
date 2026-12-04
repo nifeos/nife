@@ -18,7 +18,7 @@
 //! # The descriptor, version 1
 //!
 //! A version word, then little-endian fields in a fixed order. Every field is one of
-//! `grant_contract::Manifest`'s, in bytes; nothing here is a new authority.
+//! `moho_abi::grant::Manifest`'s, in bytes; nothing here is a new authority.
 //!
 //! | offset | size | field | values |
 //! |---|---|---|---|
@@ -29,7 +29,7 @@
 //! | 7 | 1 | `directory` | 0 forbidden, 1 required |
 //! | 8 | 8 | `memory_grant` minimum pages | 0 unless `memory_grant` is required |
 //! | 16 | 8 | `memory_grant` maximum pages | 0 unless `memory_grant` is required; at least the minimum |
-//! | 24 | 1 | `output` | 0 silent, 1 words, 2 bytes, 3 bytes and diagnostics (at `grant_contract::DIAGNOSTICS_SLOT`) |
+//! | 24 | 1 | `output` | 0 silent, 1 words, 2 bytes, 3 bytes and diagnostics (at `moho_abi::grant::DIAGNOSTICS_SLOT`) |
 //! | 25 | 1 | `input` | 0 forbidden, 1 required |
 //! | 26 | 1 | `input` writes while reading | 0 or 1; 0 unless `input` is required |
 //! | 27 | 1 | `directory`'s subtree option | 0 for none, else one of the declared option letters; 0 unless `directory` is required |
@@ -41,10 +41,10 @@
 //! | 33 | 1 | `entropy` | 0 or 1 |
 //! | 34 | 1 | `network` | 0 or 1 |
 //! | 35 | 1 | `startup` | 0 native, 1 std |
-//! | 36 | 1 | option count | at most `grant_contract::MAXIMUM_DECLARED_SHORT_OPTIONS` (16) |
+//! | 36 | 1 | option count | at most `moho_abi::grant::MAXIMUM_DECLARED_SHORT_OPTIONS` (16) |
 //! | 37 | 16 | option letters | the first *count* are the letters in bit order, the rest 0 |
-//! | 53 | 1 | `machine` | 0 or 1, the machine statistics page |
-//! | 54 | 1 | `share` | 0 or 1, a view of the job budget |
+//! | 53 | 1 | `machine_statistics` | 0 or 1, the machine statistics page |
+//! | 54 | 1 | `job_budget` | 0 or 1, a view of the job budget |
 //! | 55 | 1 | zero | |
 //!
 //! Byte 55 is the last zero.
@@ -82,16 +82,16 @@
 //!
 //! Name: ratified 2026-10-18 (calef, "`capability_manifest_note`"). The descriptor is the capabilities
 //! a program requests ("manifest" in the Android sense), and "note" separates the ELF-note encoding
-//! from `grant_contract::Manifest`, the in-memory type. The owner string, the type number and the
+//! from `moho_abi::grant::Manifest`, the in-memory type. The owner string, the type number and the
 //! encoding are ratified separately; [`carry!`] and the public functions are provisional. Version
 //! 3 is provisional, minted 2026-10-28 (UTC) by milestone/911-scripted-installs-approval-file.
 
 #![no_std]
 
-use grant_contract::{
-    DIAGNOSTICS_SLOT, DirectoryGrantDeclaration, FileGrantDeclaration, IndexStoreDeclaration,
-    InputDeclaration, MAXIMUM_DECLARED_SHORT_OPTIONS, Manifest, MemoryGrantDeclaration,
-    OutputDeclaration, ProgramArgumentDeclaration, ShortOptions, StartupContract, WordGrant,
+use moho_abi::grant::{
+    DirectoryGrantDeclaration, FileGrantDeclaration, IndexStoreDeclaration, InputDeclaration,
+    MAXIMUM_DECLARED_SHORT_OPTIONS, Manifest, MemoryGrantDeclaration, OutputDeclaration,
+    ProgramArgumentDeclaration, ShortOptions, StartupContract, WordGrant,
 };
 
 /// The note's owner string, without its terminating null (NUL) byte: the name of the operating
@@ -295,8 +295,8 @@ const fn refuse_what_no_note_carries(m: &Manifest) {
     );
     // The index store likewise, for the same reason.
     assert!(
-        matches!(m.indexes, IndexStoreDeclaration::Forbidden),
-        "a manifest note cannot carry `indexes`: only the owner's console grants the index store"
+        matches!(m.index_store, IndexStoreDeclaration::Forbidden),
+        "a manifest note cannot carry `index_store`: only the owner's console grants the index store"
     );
     // And the activation directory.
     assert!(
@@ -312,10 +312,9 @@ const fn refuse_what_no_note_carries(m: &Manifest) {
 
 /// `m` as a version 1 descriptor. A `const fn`, so a program's note is computed by the compiler
 /// from the constant its source declares ([`carry!`]). Panics, a compile error in a constant, on
-/// what the layout cannot spell: a second stream off `grant_contract::DIAGNOSTICS_SLOT`, a subtree
-/// option that is not a declared letter or lacks a directory grant, and `reboot`, `sync`,
-/// `installer` or `catalog`, which no image may be endowed, and the other grants only the owner's
-/// console gives (the README says why they have no byte).
+/// what the layout cannot spell: a subtree option that is not a declared letter or lacks a directory
+/// grant, and `reboot`, `sync`, `installer` or `catalog`, which no image may be endowed, and the
+/// other grants only the owner's console gives (the README says why they have no byte).
 pub const fn encode(m: &Manifest) -> [u8; DESCRIPTOR_BYTES] {
     refuse_what_no_note_carries(m);
     let mut out = [0u8; DESCRIPTOR_BYTES];
@@ -332,7 +331,11 @@ pub const fn encode(m: &Manifest) -> [u8; DESCRIPTOR_BYTES] {
         ProgramArgumentDeclaration::Words(WordGrant::ReadWrite) => 3,
         ProgramArgumentDeclaration::Words(WordGrant::Create) => 4,
     };
-    if let MemoryGrantDeclaration::Required { minimum, maximum } = m.memory_grant {
+    if let MemoryGrantDeclaration::Required {
+        minimum_pages: minimum,
+        maximum_pages: maximum,
+    } = m.memory_grant
+    {
         assert!(
             minimum <= maximum,
             "a required memory grant has a minimum no greater than its maximum"
@@ -367,13 +370,7 @@ pub const fn encode(m: &Manifest) -> [u8; DESCRIPTOR_BYTES] {
         OutputDeclaration::Silent => 0,
         OutputDeclaration::Words => 1,
         OutputDeclaration::Bytes => 2,
-        OutputDeclaration::BytesAndDiagnostics { slot } => {
-            assert!(
-                slot == DIAGNOSTICS_SLOT,
-                "a second stream lands at grant_contract::DIAGNOSTICS_SLOT"
-            );
-            3
-        }
+        OutputDeclaration::BytesAndDiagnostics => 3,
     };
     if let InputDeclaration::Required {
         writes_while_reading,
@@ -389,8 +386,8 @@ pub const fn encode(m: &Manifest) -> [u8; DESCRIPTOR_BYTES] {
     out[CONFIGURATION] = m.configuration as u8;
     out[ENTROPY] = m.entropy as u8;
     out[NETWORK] = m.network as u8;
-    out[MACHINE] = m.machine as u8;
-    out[SHARE] = m.share as u8;
+    out[MACHINE] = m.machine_statistics as u8;
+    out[SHARE] = m.job_budget as u8;
     out[STARTUP] = match m.startup {
         StartupContract::Native => 0,
         StartupContract::Std => 1,
@@ -438,18 +435,18 @@ fn zero(d: &[u8], at: usize, len: usize) -> Result<(), Error> {
 /// # Examples
 ///
 /// ```
-/// # use grant_contract::*;
+/// # use moho_abi::grant::*;
 /// # // What a program that asks for nothing but its output and its exit report declares.
 /// # const OUTPUT_ONLY: Manifest = Manifest {
 /// #     program_argument: ProgramArgumentDeclaration::Forbidden, memory_grant: MemoryGrantDeclaration::Forbidden,
 /// #     file: FileGrantDeclaration::Forbidden, directory: DirectoryGrantDeclaration::Forbidden,
 /// #     short_options: NO_SHORT_OPTIONS, output: OutputDeclaration::Bytes, input: InputDeclaration::Forbidden,
 /// #     reports: true, interruptible: false, clock: false, domain: false, configuration: false,
-/// #     entropy: false, network: false, machine: false, share: false, reboot: false, sync: false,
-/// #     installer: false, catalog: false, indexes: IndexStoreDeclaration::Forbidden,
+/// #     entropy: false, network: false, machine_statistics: false, job_budget: false, reboot: false, sync: false,
+/// #     installer: false, catalog: false, index_store: IndexStoreDeclaration::Forbidden,
 /// #     activation_directory: false, console_input: false, startup: StartupContract::Native,
 /// # };
-/// const M: grant_contract::Manifest = grant_contract::Manifest {
+/// const M: moho_abi::grant::Manifest = moho_abi::grant::Manifest {
 ///     clock: true,
 ///     ..OUTPUT_ONLY
 /// };
@@ -495,7 +492,8 @@ pub fn decode(d: &[u8]) -> Result<Manifest, Error> {
         return Err(Error::BadField(OPTION_COUNT));
     }
     let letters = &d[OPTION_LETTERS..OPTION_LETTERS + count];
-    let short_options = ShortOptions::try_new(letters).ok_or(Error::BadField(OPTION_LETTERS))?;
+    let short_options =
+        ShortOptions::try_new(letters).map_err(|_| Error::BadField(OPTION_LETTERS))?;
     zero(
         d,
         OPTION_LETTERS + count,
@@ -521,14 +519,14 @@ pub fn decode(d: &[u8]) -> Result<Manifest, Error> {
         configuration: flag(d, CONFIGURATION)?,
         entropy: flag(d, ENTROPY)?,
         network: flag(d, NETWORK)?,
-        machine: flag(d, MACHINE)?,
-        share: flag(d, SHARE)?,
+        machine_statistics: flag(d, MACHINE)?,
+        job_budget: flag(d, SHARE)?,
         // Never from a note: see `encode`.
         reboot: false,
         sync: false,
         installer: false,
         catalog: false,
-        indexes: IndexStoreDeclaration::Forbidden,
+        index_store: IndexStoreDeclaration::Forbidden,
         activation_directory: false,
         console_input: false,
         startup,
@@ -559,7 +557,10 @@ fn decode_memory_grant(d: &[u8]) -> Result<MemoryGrantDeclaration, Error> {
             if minimum > maximum {
                 return Err(Error::BadField(MEMORY_MINIMUM_PAGES));
             }
-            MemoryGrantDeclaration::Required { minimum, maximum }
+            MemoryGrantDeclaration::Required {
+                minimum_pages: minimum,
+                maximum_pages: maximum,
+            }
         }
         _ => return Err(Error::BadField(MEMORY_GRANT)),
     })
@@ -599,9 +600,7 @@ fn decode_output(d: &[u8]) -> Result<OutputDeclaration, Error> {
         0 => OutputDeclaration::Silent,
         1 => OutputDeclaration::Words,
         2 => OutputDeclaration::Bytes,
-        3 => OutputDeclaration::BytesAndDiagnostics {
-            slot: DIAGNOSTICS_SLOT,
-        },
+        3 => OutputDeclaration::BytesAndDiagnostics,
         _ => return Err(Error::BadField(OUTPUT)),
     })
 }
@@ -662,19 +661,19 @@ pub const fn zoned_descriptor_bytes(zones: &[&str]) -> usize {
 /// `zones`, named by the caller's type, as [`encode_verbs`] does:
 ///
 /// ```
-/// # use grant_contract::*;
+/// # use moho_abi::grant::*;
 /// # // What a program that asks for nothing but its output and its exit report declares.
 /// # const OUTPUT_ONLY: Manifest = Manifest {
 /// #     program_argument: ProgramArgumentDeclaration::Forbidden, memory_grant: MemoryGrantDeclaration::Forbidden,
 /// #     file: FileGrantDeclaration::Forbidden, directory: DirectoryGrantDeclaration::Forbidden,
 /// #     short_options: NO_SHORT_OPTIONS, output: OutputDeclaration::Bytes, input: InputDeclaration::Forbidden,
 /// #     reports: true, interruptible: false, clock: false, domain: false, configuration: false,
-/// #     entropy: false, network: false, machine: false, share: false, reboot: false, sync: false,
-/// #     installer: false, catalog: false, indexes: IndexStoreDeclaration::Forbidden,
+/// #     entropy: false, network: false, machine_statistics: false, job_budget: false, reboot: false, sync: false,
+/// #     installer: false, catalog: false, index_store: IndexStoreDeclaration::Forbidden,
 /// #     activation_directory: false, console_input: false, startup: StartupContract::Native,
 /// # };
 /// const ZONES: &[&str] = &["", "example.net"];
-/// const M: grant_contract::Manifest = OUTPUT_ONLY;
+/// const M: moho_abi::grant::Manifest = OUTPUT_ONLY;
 /// const D: [u8; capability_manifest_note::zoned_descriptor_bytes(ZONES)] = capability_manifest_note::encode_zoned(&M, ZONES);
 /// assert_eq!(capability_manifest_note::decode(&D), Ok(M));
 /// let zones = capability_manifest_note::zones(&D).unwrap();
@@ -1046,7 +1045,7 @@ impl<const N: usize> ServicedNote<N> {
 const _: () = assert!(OWNER.len() < NAME_FIELD_BYTES && NAME_FIELD_BYTES.is_multiple_of(4));
 
 /// Carry this manifest in the program's own bytes: one line at module scope, any constant
-/// `grant_contract::Manifest`, and optionally its resolver zones, sorted, `""` for the root
+/// `moho_abi::grant::Manifest`, and optionally its resolver zones, sorted, `""` for the root
 /// ([`ZonedNote`]). It places one [`Note`] in the program's note section, which the program's
 /// linker script must keep in a `PT_NOTE`; used twice it is a duplicate symbol, and a reader should
 /// refuse a file with two manifest notes.
@@ -1198,7 +1197,7 @@ macro_rules! carry_subtree_grants {
 
 /// The note type that carries a program's verb table: `3`. Each entry names one word a line may
 /// give after the program's name and which loader-endowed authorities that line is granted
-/// (`grant_contract::narrow_by_verb`); a word not in the table is granted none.
+/// (`moho_abi::grant::narrow_by_verb`); a word not in the table is granted none.
 ///
 /// Name and number provisional.
 pub const VERBS: u32 = 3;
@@ -1213,11 +1212,11 @@ pub const VERBS_VERSION: u32 = 1;
 /// Name: ratified 2026-10-27 (#2797).
 pub const MAXIMUM_VERBS: usize = 256;
 
-/// One verb's record: the word in `grant_contract::MAXIMUM_VERB_BYTES` bytes, zero-padded; then the grants'
+/// One verb's record: the word in `moho_abi::grant::MAXIMUM_VERB_BYTES` bytes, zero-padded; then the grants'
 /// bits, little-endian; then two zero bytes.
 ///
 /// Name: provisional. A length carries its unit (`design/naming.md`, units).
-pub const VERB_RECORD_BYTES: usize = grant_contract::MAXIMUM_VERB_BYTES + 4;
+pub const VERB_RECORD_BYTES: usize = moho_abi::grant::MAXIMUM_VERB_BYTES + 4;
 
 /// A [`VERBS`] descriptor's length for `count` verbs: the version word, the count word, and
 /// exactly `count` records. Variable in length; one table still has one encoding, because the
@@ -1233,10 +1232,10 @@ pub const fn verbs_descriptor_bytes(count: usize) -> usize {
 /// `LEN` is [`verbs_descriptor_bytes`] of the table's length, named by the caller's type:
 ///
 /// ```
-/// use grant_contract::{ManifestAuthorities, VerbGrant};
+/// use moho_abi::grant::{ManifestAuthorities, Verb, VerbGrant};
 /// const TABLE: &[VerbGrant] = &[
-///     VerbGrant { verb: "fetch", authorities: ManifestAuthorities::NETWORK },
-///     VerbGrant { verb: "list", authorities: ManifestAuthorities::NONE },
+///     VerbGrant { verb: Verb::new(b"fetch"), authorities: ManifestAuthorities::NETWORK },
+///     VerbGrant { verb: Verb::new(b"list"), authorities: ManifestAuthorities::NONE },
 /// ];
 /// const BYTES: [u8; capability_manifest_note::verbs_descriptor_bytes(TABLE.len())] = capability_manifest_note::encode_verbs(TABLE);
 /// assert_eq!(capability_manifest_note::decode_verbs(&BYTES).unwrap().len(), TABLE.len());
@@ -1246,7 +1245,7 @@ pub const fn verbs_descriptor_bytes(count: usize) -> usize {
 /// [`MAXIMUM_VERBS`] entries, an empty or too-long word, a word with a zero byte, or a table that
 /// is not sorted ascending by its words' bytes with each word once. Sorted is what makes one table
 /// one encoding.
-pub const fn encode_verbs<const LEN: usize>(verbs: &[grant_contract::VerbGrant]) -> [u8; LEN] {
+pub const fn encode_verbs<const LEN: usize>(verbs: &[moho_abi::grant::VerbGrant]) -> [u8; LEN] {
     assert!(
         verbs.len() <= MAXIMUM_VERBS,
         "a verb table holds at most 256 verbs"
@@ -1268,7 +1267,7 @@ pub const fn encode_verbs<const LEN: usize>(verbs: &[grant_contract::VerbGrant])
     while i < verbs.len() {
         let word = verbs[i].verb.as_bytes();
         assert!(
-            !word.is_empty() && word.len() <= grant_contract::MAXIMUM_VERB_BYTES,
+            !word.is_empty() && word.len() <= moho_abi::grant::MAXIMUM_VERB_BYTES,
             "a verb is one to sixteen bytes"
         );
         if i > 0 {
@@ -1285,8 +1284,8 @@ pub const fn encode_verbs<const LEN: usize>(verbs: &[grant_contract::VerbGrant])
             b += 1;
         }
         let bits = verbs[i].authorities.bits().to_le_bytes();
-        out[at + grant_contract::MAXIMUM_VERB_BYTES] = bits[0];
-        out[at + grant_contract::MAXIMUM_VERB_BYTES + 1] = bits[1];
+        out[at + moho_abi::grant::MAXIMUM_VERB_BYTES] = bits[0];
+        out[at + moho_abi::grant::MAXIMUM_VERB_BYTES + 1] = bits[1];
         i += 1;
     }
     out
@@ -1329,7 +1328,7 @@ impl<'a> Verbs<'a> {
     /// length alone, not on the words, as in `slice::binary_search`, which is what lets the Kani
     /// proof that it finds each verb finish in a minute; the count is a bound, not a condition, so
     /// no change to it can loop forever.
-    pub fn grants_for(&self, verb: &[u8]) -> Option<grant_contract::ManifestAuthorities> {
+    pub fn grants_for(&self, verb: &[u8]) -> Option<moho_abi::grant::ManifestAuthorities> {
         let mut size = self.len();
         if size == 0 {
             return None;
@@ -1360,24 +1359,24 @@ impl<'a> Verbs<'a> {
     }
 
     /// Record `i`, which [`decode_verbs`] has already checked.
-    fn record(&self, i: usize) -> (&'a [u8], grant_contract::ManifestAuthorities) {
+    fn record(&self, i: usize) -> (&'a [u8], moho_abi::grant::ManifestAuthorities) {
         let r = &self.records[i * VERB_RECORD_BYTES..(i + 1) * VERB_RECORD_BYTES];
-        let word = &r[..grant_contract::MAXIMUM_VERB_BYTES];
+        let word = &r[..moho_abi::grant::MAXIMUM_VERB_BYTES];
         let len = word.iter().position(|&b| b == 0).unwrap_or(word.len());
         let bits = u16::from_le_bytes([
-            r[grant_contract::MAXIMUM_VERB_BYTES],
-            r[grant_contract::MAXIMUM_VERB_BYTES + 1],
+            r[moho_abi::grant::MAXIMUM_VERB_BYTES],
+            r[moho_abi::grant::MAXIMUM_VERB_BYTES + 1],
         ]);
         (
             &word[..len],
-            grant_contract::ManifestAuthorities::from_bits(bits)
-                .unwrap_or(grant_contract::ManifestAuthorities::NONE),
+            moho_abi::grant::ManifestAuthorities::from_bits(bits)
+                .unwrap_or(moho_abi::grant::ManifestAuthorities::NONE),
         )
     }
 }
 
 impl<'a> IntoIterator for &Verbs<'a> {
-    type Item = (&'a [u8], grant_contract::ManifestAuthorities);
+    type Item = (&'a [u8], moho_abi::grant::ManifestAuthorities);
     type IntoIter = VerbsIter<'a>;
 
     fn into_iter(self) -> VerbsIter<'a> {
@@ -1395,7 +1394,7 @@ pub struct VerbsIter<'a> {
 }
 
 impl<'a> Iterator for VerbsIter<'a> {
-    type Item = (&'a [u8], grant_contract::ManifestAuthorities);
+    type Item = (&'a [u8], moho_abi::grant::ManifestAuthorities);
 
     fn next(&mut self) -> Option<Self::Item> {
         if self.next == self.verbs.len() {
@@ -1436,7 +1435,7 @@ pub fn decode_verbs(d: &[u8]) -> Result<Verbs<'_>, Error> {
     for i in 0..count {
         let at = 8 + i * VERB_RECORD_BYTES;
         let record = &d[at..at + VERB_RECORD_BYTES];
-        let word = &record[..grant_contract::MAXIMUM_VERB_BYTES];
+        let word = &record[..moho_abi::grant::MAXIMUM_VERB_BYTES];
         let len = word.iter().position(|&b| b == 0).unwrap_or(word.len());
         if len == 0 {
             return Err(Error::BadField(at));
@@ -1445,16 +1444,18 @@ pub fn decode_verbs(d: &[u8]) -> Result<Verbs<'_>, Error> {
             return Err(Error::BadField(at + len + k));
         }
         let bits = u16::from_le_bytes([
-            record[grant_contract::MAXIMUM_VERB_BYTES],
-            record[grant_contract::MAXIMUM_VERB_BYTES + 1],
+            record[moho_abi::grant::MAXIMUM_VERB_BYTES],
+            record[moho_abi::grant::MAXIMUM_VERB_BYTES + 1],
         ]);
-        if grant_contract::ManifestAuthorities::from_bits(bits).is_none() {
-            return Err(Error::BadField(at + grant_contract::MAXIMUM_VERB_BYTES));
+        if moho_abi::grant::ManifestAuthorities::from_bits(bits).is_none() {
+            return Err(Error::BadField(at + moho_abi::grant::MAXIMUM_VERB_BYTES));
         }
-        if record[grant_contract::MAXIMUM_VERB_BYTES + 2] != 0
-            || record[grant_contract::MAXIMUM_VERB_BYTES + 3] != 0
+        if record[moho_abi::grant::MAXIMUM_VERB_BYTES + 2] != 0
+            || record[moho_abi::grant::MAXIMUM_VERB_BYTES + 3] != 0
         {
-            return Err(Error::BadField(at + grant_contract::MAXIMUM_VERB_BYTES + 2));
+            return Err(Error::BadField(
+                at + moho_abi::grant::MAXIMUM_VERB_BYTES + 2,
+            ));
         }
         if previous.is_some_and(|p| !before(p, &word[..len])) {
             return Err(Error::BadField(at));
@@ -1475,7 +1476,7 @@ extern crate std;
 
 #[cfg(test)]
 mod verb_tests {
-    use grant_contract::{ManifestAuthorities, VerbGrant};
+    use moho_abi::grant::{ManifestAuthorities, Verb, VerbGrant};
 
     use super::*;
 
@@ -1483,26 +1484,26 @@ mod verb_tests {
     /// least it needs. `list` sorts before `list -u` because the word's padding is zero.
     const PACKAGES: &[VerbGrant] = &[
         VerbGrant {
-            verb: "approve",
+            verb: Verb::new(b"approve"),
             authorities: ManifestAuthorities::INSTALLER.union(ManifestAuthorities::ACTIVATION),
         },
         VerbGrant {
-            verb: "install",
+            verb: Verb::new(b"install"),
             authorities: ManifestAuthorities::INSTALLER
                 .union(ManifestAuthorities::CATALOG)
                 .union(ManifestAuthorities::NETWORK)
                 .union(ManifestAuthorities::CLOCK),
         },
         VerbGrant {
-            verb: "list",
+            verb: Verb::new(b"list"),
             authorities: ManifestAuthorities::CATALOG.union(ManifestAuthorities::INDEXES),
         },
         VerbGrant {
-            verb: "list -u",
+            verb: Verb::new(b"list -u"),
             authorities: ManifestAuthorities::ACTIVATION,
         },
         VerbGrant {
-            verb: "remove",
+            verb: Verb::new(b"remove"),
             authorities: ManifestAuthorities::INSTALLER,
         },
     ];
@@ -1601,7 +1602,7 @@ mod verb_tests {
         );
         assert_eq!(refused(8, 0), Some(Error::BadField(8)), "an empty word");
         // Each refusal names the byte at fault, which is what a person reading a bad note needs.
-        let word = PACKAGES[0].verb.len();
+        let word = PACKAGES[0].verb.as_bytes().len();
         assert_eq!(
             refused(8 + word + 1, b'x'),
             Some(Error::BadField(8 + word + 1)),
@@ -1669,7 +1670,7 @@ mod verb_tests {
         };
         let table: std::vec::Vec<VerbGrant> = (0..N)
             .map(|i| VerbGrant {
-                verb: core::str::from_utf8(&WORDS[i]).unwrap(),
+                verb: Verb::new(&WORDS[i]),
                 authorities: ManifestAuthorities::CATALOG,
             })
             .collect();
@@ -1707,11 +1708,11 @@ mod verb_tests {
     fn an_unsorted_table_is_not_encoded() {
         let unsorted = [
             VerbGrant {
-                verb: "remove",
+                verb: Verb::new(b"remove"),
                 authorities: ManifestAuthorities::INSTALLER,
             },
             VerbGrant {
-                verb: "list",
+                verb: Verb::new(b"list"),
                 authorities: ManifestAuthorities::CATALOG,
             },
         ];

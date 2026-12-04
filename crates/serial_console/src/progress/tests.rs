@@ -228,6 +228,18 @@ fn a_failed_verdict_carries_every_name() {
     );
 }
 
+/// **A verdict whose counts the link corrupted still names its failed checks**, and only those,
+/// wherever on the line it starts.
+#[test]
+fn a_corrupted_verdict_names_only_its_failed_checks() {
+    let mut progress = BootProgress::default();
+    progress.observe_line("~~nife self-test: v1 x of 5 passed, 2 FAILED: mapping scheduler");
+    assert_eq!(
+        progress.failure(),
+        Some(&Failure::SelfTestFailed("mapping scheduler".to_string())),
+    );
+}
+
 /// **`FAILED:` on its own is not a self-test failure**, and this is the regression that says
 /// so. The boot tour has printed that token since milestone 267 for its preemption check, so a
 /// recogniser keying on the word alone would report every such line as a broken self-test.

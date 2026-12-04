@@ -70,7 +70,7 @@ expect "the recorded 2026-10-03T23:54:15Z response decided wrong" \
 
 # 2. Every cause, and every clearing, at 22:00 UTC with a 30-minute grace. #11, #22 and #33 name
 #    an open blocker and #12 only resolved ones.
-want='["1:label:ejected","2:clear","3:clear","4:label:conflict,ejected","5:clear","6:label:unarmed","7:label:unarmed","9:label:unarmed","12:label:unarmed","14:label:conflict","16:clear","20:label:off-main","24:label:red","27:label:red","29:label:red","30:label:stale-draft","32:label:stale-draft","36:keep:stale-draft","39:clear","41:label:unmergeable","42:clear","45:label:unarmed","47:label:unarmed","50:label:budget","51:keep:budget","52:clear","53:label:budget","1555:keep:stale","1556:clear"]'
+want='["1:label:ejected","2:clear","3:clear","4:label:conflict,ejected","5:clear","6:label:unarmed","7:label:unarmed","9:label:unarmed","12:label:unarmed","14:label:conflict","16:clear","20:label:off-main","24:label:red","27:label:red","29:label:red","30:label:stale-draft","32:label:stale-draft","36:keep:stale-draft","39:clear","41:label:unmergeable","42:clear","45:label:unarmed","47:label:unarmed","49:clear","50:label:budget","51:keep:budget","52:clear","53:label:budget","1555:keep:stale","1556:clear"]'
 got="$(decide "$fx/every-cause.json" 2026-10-03T22:00:00Z '{"11": ["OPEN", "MERGED"], "12": ["MERGED"], "22": ["OPEN"], "33": ["OPEN"]}')"
 if [ "$got" != "$want" ]; then
 	echo "$me: the needs-maintainer decision is wrong." >&2
@@ -97,7 +97,8 @@ if [ "$got" != "$want" ]; then
   claim commit: stale-draft, not exempt. 33 an old draft Blocked-by an open pull request:
   nothing. 34 an old draft held needs-architect: nothing. 35 a fork's old draft: nothing. 36 an
   old draft already labelled: keep. 37 a ready, armed pull request with an old commit: nothing.
-  38 an old draft labeled parked: nothing. 39 the same, already labeled: clear. 40 ready an hour,
+  38 an old draft labeled parked: nothing. 39 the same, already labeled: clear. 48 and 49 the
+  same, labeled needs-bench: nothing, and clear. 40 ready an hour,
   unarmed, sent back with held-by-lane and architect-ruled: nothing. 41 armed, queued at position
   4, its entry UNMERGEABLE: unmergeable (#1795). 42 labeled, its entry AWAITING_CHECKS: clear.
   50 an open near-budget issue (milestone 808 (every gate accounts for its time)), seen by both
@@ -112,6 +113,13 @@ if [ "$got" != "$want" ]; then
 EOF
 	exit 1
 fi
+
+mutated=$(printf '%s' "$program" | sed 's@ // index(nm_bench_label)@@')
+[ "$mutated" != "$program" ] || { echo "$me: the needs-bench exemption is not where the falsification looks." >&2; exit 1; }
+out=$(jq -r --arg l needs-maintainer --argjson now "$(jq -n '"2026-10-03T22:00:00Z" | fromdateiso8601')" \
+	"$mutated"'[ nm_decide($l; $now; 30; {}) | select(.number == 48 or .number == 49) | "\(.number):\(.action)" ] | join(",")' \
+	"$fx/every-cause.json")
+expect "without the needs-bench exemption, 48 and 49 decided as with it" "$out" 48:label,49:keep
 
 # 2b. The orphan cause, at 22:00 UTC: a tip from 10:00 is past the two hours, one from 21:00 is not.
 #     The cases: o1 work, no pull request, tip 12 hours old: adopt. o2 the same, an hour old:
@@ -260,6 +268,45 @@ if [ -n "$(jq '.workflow_runs[0].status = "in_progress"' "$fx/stuck-head-runs-18
 	echo "$me: stuck-head.jq called a group with a running run, or no runs, finished." >&2
 	exit 1
 fi
+# 2f'. A merge group with no workflow run at all (nife, 2026-12-02 UTC: two group commits lost their
+#     checks in a GitHub incident and the queue stood still from 16:20 to 22:00). The verdict comes from
+#     the time the caller gives (the drain's marker comment), and only when it gives one. The cause
+#     is plain `stuck-head`, never a re-queue.
+nr='{"total_count":0,"workflow_runs":[]}'
+expect "stuck-head.jq did not report a group with no runs, given the marker time" \
+	"$(printf '%s' "$nr" | jq -c --arg since 2026-12-02T17:14:00Z -f "$here/stuck-head.jq")" \
+	'{"completedAt":"2026-12-02T17:14:00Z","runs":[],"noRuns":true}'
+expect "stuck-head.jq reported a group with no runs and no marker time" \
+	"$(printf '%s' "$nr" | jq -c --arg since "" -f "$here/stuck-head.jq")$(printf '%s' "$nr" | jq -c -f "$here/stuck-head.jq")" ""
+# An API error body is not an empty group: a rate limit would otherwise report every old entry.
+expect "stuck-head.jq read an error body as a group with no runs" \
+	"$(printf '%s' '{"message":"API rate limit exceeded"}' | jq -c --arg since 2026-12-02T17:14:00Z -f "$here/stuck-head.jq")" ""
+expect "stuck-head.jq read a listing that omits workflow_runs as a group with no runs" \
+	"$(printf '%s' '{"total_count":0}' | jq -c --arg since 2026-12-02T17:14:00Z -f "$here/stuck-head.jq")" ""
+expect "stuck-head.jq reported an unfinished group because of the marker time" \
+	"$(jq '.workflow_runs[0].status = "in_progress"' "$fx/stuck-head-runs-1824.json" | jq -c --arg since 2026-12-02T17:14:00Z -f "$here/stuck-head.jq")" ""
+nr_decide() { # <jq edit of the fixture>: the 1824 entry's causes, as [cause, noRuns] pairs
+	nr_fx=$(mktemp)
+	jq -c '.data.repository.mergeQueue.entries.nodes[0].stuckHead = {completedAt: "2026-10-07T17:01:00Z", runs: [], noRuns: true}
+		| '"$1" "$fx/stuck-head.json" >"$nr_fx"
+	jq -c --arg l needs-maintainer --argjson now "$(jq -n '"2026-10-07T19:30:00Z" | fromdateiso8601')" \
+		"${2:-$program}"'[ nm_decide($l; $now; 30; {}) | select(.number == 1824) | .causes[0] | [.cause, .noRuns] ]' "$nr_fx"
+	rm -f "$nr_fx"
+}
+# calef, #1833, 2026-12-02 UTC, option C: re-queued at the head of the queue, the first time only.
+expect "an empty group at the head was not re-queued" "$(nr_decide .)" '[["stuck-head-requeue",true]]'
+expect "an empty group further back was acted on" "$(nr_decide '.data.repository.mergeQueue.entries.nodes[0].position = 2')" '[]'
+expect "a plain stuck-head report used up the one re-queue" \
+	"$(nr_decide '.data.repository.pullRequests.nodes += [(.data.repository.pullRequests.nodes[0] | .number = 1824 | .comments = {nodes: [{body: "<!-- needs-maintainer:stuck-head:g -->"}]})]')" \
+	'[["stuck-head-requeue",true]]'
+expect "a second stall of an empty group was re-queued again" \
+	"$(nr_decide '.data.repository.pullRequests.nodes += [(.data.repository.pullRequests.nodes[0] | .number = 1824 | .comments = {nodes: [{body: "<!-- needs-maintainer:stuck-head-requeue:g -->"}]})]')" \
+	'[["stuck-head",true]]'
+# Falsification: without the position test an empty group further back is acted on.
+nr_mut=$(printf '%s' "$program" | sed 's/ or \.position == 1)/ or true)/')
+[ "$nr_mut" != "$program" ] || { echo "$me: the position test of an empty group is not where the falsification looks." >&2; exit 1; }
+[ "$(nr_decide '.data.repository.mergeQueue.entries.nodes[0].position = 2' "$nr_mut")" != '[]' ] ||
+	{ echo "$me: removing the head-of-queue test changed nothing, so the selftest does not test it." >&2; exit 1; }
 stuck_want='["1824:requeue:stuck-head-requeue","1853:clear","1860:label:stuck-head"]'
 stuck_decide() {
 	jq -c --arg l needs-maintainer --argjson now "$(jq -n '"2026-10-07T19:30:00Z" | fromdateiso8601')" \
@@ -270,7 +317,7 @@ stuck_decide() {
 expect "the stuck-head cause decided wrong" "$(stuck_decide "$program")" "$stuck_want"
 for m in 'def nm_stuck_head_minutes: 10;|def nm_stuck_head_minutes: 0;|the ten-minute threshold' \
 	'.state == "AWAITING_CHECKS" and .stuckHead|.stuckHead|the AWAITING_CHECKS test' \
-	'contains("needs-maintainer:stuck-head")|contains("NEVER-MATCHES")|the earlier-stall marker (a second stall would re-queue forever)' \
+	'contains("needs-maintainer:stuck-head-requeue")|contains("NEVER-MATCHES")|the earlier-stall marker (a second stall would re-queue forever)' \
 	'elif .requeue then "requeue"|elif false then "requeue"|the requeue action'; do
 	mutated=$(printf '%s' "$program" | awk -v from="${m%%|*}" -v to="$(printf '%s' "$m" | cut -d'|' -f2)" '
 		{ n = index($0, from); if (n) { $0 = substr($0, 1, n - 1) to substr($0, n + length(from)); hit = 1 } print }
@@ -386,6 +433,34 @@ sed 's|^dequeue_held() {|dequeue_held() {\
 if [ -z "$(armers_in "$planted")" ]; then
 	rm -f "$planted"
 	echo "$me: section 5 no longer catches a helpers/arm.sh call planted in dequeue_held, so it guards nothing." >&2
+	exit 1
+fi
+rm -f "$planted"
+
+# 5a. The sourced dead-groups.sh is part of the drain: it never arms or enqueues either, and neither
+#     it nor the read-only functions of the no-run path (no_runs_since, stuck_heads_scan,
+#     entry_still_empty_head) may dequeue. Only dequeue_held and requeue_stuck_head do.
+dg_file="$here/dead-groups.sh"
+if [ -n "$(armers_in "$dg_file")" ] || grep -v '^[[:space:]]*#' "$dg_file" | grep -q -e dequeuePullRequest -e enqueuePullRequest; then
+	echo "$me: dead-groups.sh arms, enqueues or dequeues, which only dequeue_held and requeue_stuck_head may." >&2
+	exit 1
+fi
+readonly_fns=$(awk '/^(no_runs_since|stuck_heads_scan|entry_still_empty_head)\(\) \{/ { p = 1 } p { print } p && /^\}/ { p = 0 }' "$f" | grep -v '^[[:space:]]*#')
+if printf '%s\n' "$readonly_fns" | grep -q -e dequeuePullRequest -e enqueuePullRequest -e 'gh pr merge'; then
+	echo "$me: a read-only function of the no-run path dequeues or enqueues." >&2
+	exit 1
+fi
+[ -n "$readonly_fns" ] || { echo "$me: the read-only functions of the no-run path are not found." >&2; exit 1; }
+# Executed dequeues (a tab-indented `gh api graphql` line; the comment texts are space-indented):
+# exactly two, one in dequeue_held and one in requeue_stuck_head.
+dequeues=$(grep -v '^[[:space:]]*#' "$f" | grep -c "^	*\(w \)\{0,1\}gh api graphql.*dequeuePullRequest" || true)
+[ "$dequeues" = 2 ] || { echo "$me: merge-drain.sh executes $dequeues dequeues, wanted 2 (dequeue_held and requeue_stuck_head)." >&2; exit 1; }
+planted=$(mktemp)
+sed 's|^no_runs_since() {|no_runs_since() {\
+	gh api graphql -f query="mutation{dequeuePullRequest(input:{id:1}){clientMutationId}}"|' "$f" >"$planted"
+if ! awk '/^(no_runs_since|stuck_heads_scan|entry_still_empty_head)\(\) \{/ { p = 1 } p { print } p && /^\}/ { p = 0 }' "$planted" | grep -q dequeuePullRequest; then
+	rm -f "$planted"
+	echo "$me: the read-only gate of the no-run path no longer sees a planted dequeue." >&2
 	exit 1
 fi
 rm -f "$planted"

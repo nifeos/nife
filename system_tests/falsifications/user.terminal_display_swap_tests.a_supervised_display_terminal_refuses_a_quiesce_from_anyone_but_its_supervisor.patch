@@ -13,16 +13,19 @@ on aarch64 on 2026-11-22 (UTC), cut against the decode that refuses a reserved b
 checks each answer before its next call; checked together, the second call parks on the quiesced
 terminal and the run ends at the watchdog instead.
 
+Re-cut 2026-12-02 (UTC) by lane/pin-contract-release-review: `terminal_contract` now types its
+operations, so the hunk compares against `proto::Operation::QUIESCE`. The mutation is unchanged.
+
 diff --git a/components/src/display_terminal.rs b/components/src/display_terminal.rs
-index 02c94deac..4ef8e0de7 100644
+index f1a576fdc..60cd7d0e8 100644
 --- a/components/src/display_terminal.rs
 +++ b/components/src/display_terminal.rs
-@@ -576,7 +576,7 @@ fn start(mode: u64, control: u64, start: u64) -> ! {
+@@ -602,7 +602,7 @@ fn start(mode: u64, control: u64, start: u64) -> ! {
              continue;
          };
-         let from_supervisor = req.badge == proto::SUPERVISOR_BADGE;
--        if from_supervisor != (operation == proto::OPERATION_QUIESCE) {
-+        if from_supervisor && operation != proto::OPERATION_QUIESCE {
+         let from_supervisor = proto::Badge::from(req.badge) == proto::Badge::SUPERVISOR;
+-        if from_supervisor != (operation == proto::Operation::QUIESCE) {
++        if from_supervisor && operation != proto::Operation::QUIESCE {
              if let Some(to) = reply_slot {
                  reply(to, proto::BAD_REQUEST, 0);
              }

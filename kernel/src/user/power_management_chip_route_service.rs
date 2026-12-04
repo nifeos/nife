@@ -109,46 +109,48 @@ fn start() -> Option<crate::sched::RendezvousId> {
 #[cfg(target_arch = "riscv64")]
 fn timing(controller: u64, address: u8) -> Option<designware_inter_integrated_circuit::Timing> {
     use jh7110_clock_and_reset::{
-        InterIntegratedCircuitClockWords,
+        InterIntegratedCircuitClockWords, SYSTEM,
         SYSTEM_CLOCK_ADVANCED_EXTENSIBLE_INTERFACE_CONFIGURATION_0,
         SYSTEM_CLOCK_ADVANCED_PERIPHERAL_BUS_FUNCTION, SYSTEM_CLOCK_BUS_ROOT,
         SYSTEM_CLOCK_SYSTEM_TOP_GROUP_ADVANCED_EXTENSIBLE_INTERFACE_ADVANCED_HIGH_PERFORMANCE_BUS,
-        SYSTEM_CONTROLLER_BASE_PHYSICAL_ADDRESS, inter_integrated_circuit_5_clock_frequency,
+        SYSTEM_CONTROLLER_BASE_PHYSICAL_ADDRESS, inter_integrated_circuit_5_clock_hertz,
         one_based_divider,
     };
     let (sys, _bus) = crate::memory::jh7110_pmic_bus()?;
-    // The CRG words at their ids' offsets, the PLL2 words in the syscon at the offsets the
+    // The CRG words at their clocks' addresses, the PLL2 words in the syscon at the offsets the
     // vendor's pll.c masks name.
     // SAFETY: `mmu::map_everything` maps the SYS CRG window and the syscon device-typed in the
-    // direct map on every machine `jh7110_pmic_bus` answers for, every call passes one of those
-    // two and an aligned offset inside it, and these are read-only status words, so the read has
-    // no side effect.
-    let word = |base: usize, offset: usize| unsafe {
-        core::ptr::read_volatile((base + offset) as *const u32)
+    // direct map on every machine `jh7110_pmic_bus` answers for, every call passes an aligned
+    // address inside one of those two, and these are read-only status words, so the read has no
+    // side effect.
+    let word = |physical: u64| unsafe {
+        core::ptr::read_volatile(crate::arch::mmu::phys_to_virt(physical) as *const u32)
     };
-    let crg = crate::arch::mmu::phys_to_virt(sys.base_physical_address) as usize;
-    let syscon = crate::arch::mmu::phys_to_virt(SYSTEM_CONTROLLER_BASE_PHYSICAL_ADDRESS) as usize;
+    let clock = |clock| {
+        let address = SYSTEM.clock_physical_address(&sys, clock);
+        if address.is_none() {
+            println!(
+                "{MARKER} JH7110: no PMIC route: the tree's SYS window {sys:?} does not hold \
+                 {clock:?}'s word, so `reboot` asks the firmware alone"
+            );
+        }
+        address.map(word)
+    };
+    let syscon = |offset: u64| word(SYSTEM_CONTROLLER_BASE_PHYSICAL_ADDRESS + offset);
     let words = InterIntegratedCircuitClockWords {
-        bus_root: word(crg, SYSTEM_CLOCK_BUS_ROOT as usize * 4),
-        advanced_extensible_interface_configuration_0: word(
-            crg,
-            SYSTEM_CLOCK_ADVANCED_EXTENSIBLE_INTERFACE_CONFIGURATION_0 as usize * 4,
-        ),
-        system_top_group_advanced_extensible_interface_advanced_high_performance_bus: word(
-            crg,
-            SYSTEM_CLOCK_SYSTEM_TOP_GROUP_ADVANCED_EXTENSIBLE_INTERFACE_ADVANCED_HIGH_PERFORMANCE_BUS
-                as usize
-                * 4,
-        ),
-        advanced_peripheral_bus_function: word(
-            crg,
-            SYSTEM_CLOCK_ADVANCED_PERIPHERAL_BUS_FUNCTION as usize * 4,
-        ),
-        phase_locked_loop_2_dacpd_dsmpd_and_feedback_divider_word: word(syscon, 0x2c),
-        phase_locked_loop_2_post_divider_1_word: word(syscon, 0x30),
-        phase_locked_loop_2_pre_divider_word: word(syscon, 0x34),
+        bus_root: clock(SYSTEM_CLOCK_BUS_ROOT)?,
+        advanced_extensible_interface_configuration_0: clock(
+            SYSTEM_CLOCK_ADVANCED_EXTENSIBLE_INTERFACE_CONFIGURATION_0,
+        )?,
+        system_top_group_advanced_extensible_interface_advanced_high_performance_bus: clock(
+            SYSTEM_CLOCK_SYSTEM_TOP_GROUP_ADVANCED_EXTENSIBLE_INTERFACE_ADVANCED_HIGH_PERFORMANCE_BUS,
+        )?,
+        advanced_peripheral_bus_function: clock(SYSTEM_CLOCK_ADVANCED_PERIPHERAL_BUS_FUNCTION)?,
+        phase_locked_loop_2_dacpd_dsmpd_and_feedback_divider_word: syscon(0x2c),
+        phase_locked_loop_2_post_divider_1_word: syscon(0x30),
+        phase_locked_loop_2_pre_divider_word: syscon(0x34),
     };
-    let ic = inter_integrated_circuit_5_clock_frequency(&words);
+    let ic = inter_integrated_circuit_5_clock_hertz(&words);
     let mode = designware_inter_integrated_circuit::standard_mode_100_kilohertz(ic);
     let fbdiv = (words.phase_locked_loop_2_dacpd_dsmpd_and_feedback_divider_word >> 17) & 0xfff;
     println!(

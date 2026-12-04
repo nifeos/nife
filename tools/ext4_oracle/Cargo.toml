@@ -1,9 +1,10 @@
 # Its own workspace root, deliberately NOT a member of the nife workspace, for the reason
-# tools/glyph_atlas_generator is one: `rsext4` below is ruled for this host tool only, and its own
-# lockfile keeps it out of the graph any shipped program is built from. `script/supply-chain` finds
+# tools/glyph_atlas_generator is one: its own lockfile keeps `rsext4` below and the oracle's
+# dependencies out of the graph any shipped program is built from. `script/supply-chain` finds
 # that lockfile on its own and runs cargo-deny over it; deny.toml's `wrappers` entry refuses
-# `rsext4` in any graph where something else depends on it, and the package-boundary rule refuses
-# a link to this crate from anything outside a test package (packages/ext4-oracle.package.toml).
+# `rsext4` in any graph where something other than the named wrappers depends on it, and the
+# package-boundary rule refuses a link to this crate from anything outside a test package
+# (packages/ext4-oracle.package.toml).
 # `script/fmt` reaches it by --manifest-path; the CI job `ext4 read oracle` builds, lints and runs it
 # on aarch64, riscv64 and x86_64.
 [workspace]
@@ -23,27 +24,25 @@ publish = false
 name = "ext4_oracle_manifest"
 path = "src/lib.rs"
 
-# The implementation under test. Ruled 2026-11-16 (UTC) on pull request #3639: a host-only
-# dependency of this tool, pinned exactly, in a workspace of its own, never in a nife image,
-# kernel, program or shipping lockfile. That ruling is not the §46 (thin primitives or whole
-# subsystems) ruling on whether nife ships `rsext4`, which stays open. Taken from partsfoundry/rsext4,
-# the fork that carries nife's fixes until upstream releases them (ruled 2026-11-23 UTC), pinned
+# The implementation under test, adopted as the ext4 server's implementation (record#420, ruled
+# 2026-12-04 UTC) and taken here directly so the oracle reads with it. Taken from
+# partsfoundry/rsext4, the fork that carries nife's fixes until upstream releases them (ruled 2026-11-23 UTC), pinned
 # by `rev` under §305 (git dependencies are allowed on `nifeos/*` only, pinned to a landed
 # commit), because the four expected files (`expected.txt`, `write-expected.txt` and their
 # `server-` twins) describe what that commit reads and writes; a bump re-measures them.
 # Default features off: the reader needs no `std` integration from the crate, and the defaults
 # would add nothing the oracle reads.
 [dependencies]
-rsext4 = { version = "0.10.0-partsfoundry.1", git = "https://github.com/partsfoundry/rsext4", rev = "dd1499cd33e0e0cbacae6cfa873d00d1b8ef3c8b", default-features = false }
+rsext4 = { version = "0.10.0-partsfoundry.1", git = "https://github.com/partsfoundry/rsext4", rev = "d65184b23365852448a909cfb2d55d1f56b4255b", default-features = false }
 # The crash injector's damage model, the one RedoxFS's crash test uses, for the crash sweeps
 # (`ext4_oracle_crash`). `no_std` and dependency-free, so it brings no filesystem along.
 write_log_damage = { path = "../../crates/write_log_damage" }
 # The server path: `ext4_oracle_server` drives the read-only server's contract side over the
-# `rsext4` mount above, through file-service requests, and is the one place the two meet. The
-# crate is in the ext4-oracle test package with this one, so nothing that ships links it.
+# `rsext4` mount above, through file-service requests. It is in the `ext4` package, which this
+# test package depends on.
 ext4_server = { path = "../../crates/ext4_server" }
 # The server path's `rsext4` adapter, re-exported as `ext4_oracle_manifest::volume`. A crate of
 # its own, `no_std`, so the on-target server program links the adapter this oracle judges.
 rsext4_volume = { path = "../../crates/rsext4_volume" }
 # The wire the server path speaks, at the revision `ext4_server` is built against.
-file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b" }
+file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "44c5ffc0a7976351f1987e08f66b62d096c35c02" }

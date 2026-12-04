@@ -2,7 +2,7 @@
 //! workload), raw since milestone 28 (a solid terminal: the line discipline as a component)).
 //!
 //! It owns the UART's receive side and its interrupt and forwards every byte that arrives,
-//! interpreting nothing. Bytes travel up to 8 per `OPERATION_BYTES` `CALL`
+//! interpreting nothing. Bytes travel up to 8 per `Operation::BYTES` `CALL`
 //! (nifeos/record:notes/terminal-contract.md), whose rendezvous is the flow control. Its whole authority is
 //! `WRITE` on the terminal endpoint ([`TERM`]), the receive interrupt ([`INTERRUPT`]) and the
 //! device: the
@@ -291,7 +291,7 @@ fn hold_after_drain() {
 #[cfg(not(feature = "input_race_probe"))]
 fn hold_after_drain() {}
 
-/// Read everything in the FIFO and forward it, up to 8 bytes per `OPERATION_BYTES` message, packed
+/// Read everything in the FIFO and forward it, up to 8 bytes per `Operation::BYTES` message, packed
 /// little-endian in the second word. The CALL blocks until the discipline has taken the bytes;
 /// the FIFO fills while we wait, and we drain what accumulated on return.
 fn drain() {
@@ -305,7 +305,12 @@ fn drain() {
         if n == 0 {
             return;
         }
-        call(TERM, proto::req(proto::OPERATION_BYTES, n), word);
+        call(
+            TERM,
+            proto::request(proto::Operation::BYTES, n as usize)
+                .expect("a count the operation takes"),
+            word,
+        );
     }
 }
 

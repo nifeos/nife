@@ -14,11 +14,11 @@ use std::process::ExitCode;
 // Unvouched bytes are granted what §219 (how the shell names an installed program to the spawner)
 // and §170 say whatever this declares; it declares what is
 // true: it hears words, reads what they name, and runs on `std`.
-capability_manifest_note::carry!(grant_contract::Manifest {
-    program_argument: grant_contract::ProgramArgumentDeclaration::Words(
-        grant_contract::WordGrant::ReadOnly
+capability_manifest_note::carry!(moho_abi::grant::Manifest {
+    program_argument: moho_abi::grant::ProgramArgumentDeclaration::Words(
+        moho_abi::grant::WordGrant::ReadOnly
     ),
-    startup: grant_contract::StartupContract::Std,
+    startup: moho_abi::grant::StartupContract::Std,
     ..program_table::UNVOUCHED_MANIFEST
 });
 
@@ -41,12 +41,12 @@ interfaces_note::carry_interfaces!(&[
         version: domain_name_resolution_contract::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: grant_contract::INTERFACE_ID,
-        version: grant_contract::VERSION
+        id: moho_abi::grant::INTERFACE_ID,
+        version: moho_abi::grant::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: program_argument_contract::INTERFACE_ID,
-        version: program_argument_contract::VERSION
+        id: moho_abi::program_argument::INTERFACE_ID,
+        version: moho_abi::program_argument::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: interfaces_note::INTERFACE_ID,

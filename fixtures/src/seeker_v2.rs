@@ -21,7 +21,7 @@ use user_mode_runtime::{exit, send};
 /// Slot 0: where the line goes.
 const OUT: u64 = 0;
 
-const MANIFEST: grant_contract::Manifest = grant_contract::Manifest {
+const MANIFEST: moho_abi::grant::Manifest = moho_abi::grant::Manifest {
     network: true,
     ..program_table::Program::Uptime.manifest()
 };
@@ -37,20 +37,20 @@ interfaces_note::carry_interfaces!(&[
         version: moho_abi::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: byte_sink_contract::INTERFACE_ID,
-        version: byte_sink_contract::VERSION
+        id: moho_abi::byte_sink::INTERFACE_ID,
+        version: moho_abi::byte_sink::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: capability_manifest_note::INTERFACE_ID,
         version: capability_manifest_note::NOTE_SET_VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: clock_contract::INTERFACE_ID,
-        version: clock_contract::VERSION
+        id: moho_abi::clock::INTERFACE_ID,
+        version: moho_abi::clock::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: counter_frequency_contract::INTERFACE_ID,
-        version: counter_frequency_contract::VERSION
+        id: moho_abi::counter_frequency::INTERFACE_ID,
+        version: moho_abi::counter_frequency::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: current_cpu_contract::INTERFACE_ID,
@@ -61,16 +61,16 @@ interfaces_note::carry_interfaces!(&[
         version: domain_name_resolution_contract::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: entropy_contract::INTERFACE_ID,
-        version: entropy_contract::VERSION
+        id: moho_abi::entropy::INTERFACE_ID,
+        version: moho_abi::entropy::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: grant_contract::INTERFACE_ID,
-        version: grant_contract::VERSION
+        id: moho_abi::grant::INTERFACE_ID,
+        version: moho_abi::grant::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: program_argument_contract::INTERFACE_ID,
-        version: program_argument_contract::VERSION
+        id: moho_abi::program_argument::INTERFACE_ID,
+        version: moho_abi::program_argument::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: socket_contract::INTERFACE_ID,
@@ -90,13 +90,13 @@ user_mode_runtime::program_entry!(start);
 
 fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
     say(b"seeker 0.2.0: holding the network and two zones\n");
-    send(OUT, byte_sink_contract::end_of_stream(), 0, 0);
+    send(OUT, moho_abi::byte_sink::end_of_stream(), 0, 0);
     exit();
 }
 
 fn say(mut rest: &[u8]) {
     while !rest.is_empty() {
-        let (words, n) = byte_sink_contract::pack(rest);
+        let (words, n) = moho_abi::byte_sink::pack(rest);
         send(OUT, words.word_zero, words.word_one, words.word_two);
         rest = &rest[n..];
     }

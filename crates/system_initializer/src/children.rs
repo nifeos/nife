@@ -4,6 +4,7 @@
 //!
 //! Name: provisional (milestone 843's lane, 2026-10-11 UTC).
 
+use super::devices::{DeviceGrant, DirectGrant};
 use super::*;
 
 // -------------------------------------------------------------------------------------------
@@ -14,7 +15,7 @@ use super::*;
 ///
 /// `fs_subtree_caretaker` for a directory, or `fs_nameset_caretaker` when `set` names any names
 /// (`spawn_protocol::NAMESET_BIT`). Either way the caretaker reads the directory `name` and the set
-/// on a grant page written here from the job's `region` (`file_system_contract::grant::write_page`),
+/// on a grant page written here from the job's `region` (`file_system_contract::start_conventions::grant::write_page`),
 /// and its `START` words carry only the rights: `care_words` that still carry a name are refused
 /// before anything is built. A set only narrows the directory it names, so it is taken for any
 /// program: a program that hears words is granted the names its words designated, and `rm` the
@@ -30,20 +31,20 @@ pub(super) fn build_grant(
     care: &Caretakers,
     care_words: (u64, u64, u64),
     (name, set): (&[u8], &[u8]),
-    manifest: Option<grant_contract::Manifest>,
+    manifest: Option<moho_abi::grant::Manifest>,
 ) -> Option<u64> {
-    use file_system_contract::grant as gr;
+    use file_system_contract::start_conventions::grant as gr;
     if !gr::words_carry_no_name(care_words.0, care_words.1, care_words.2) {
         return None;
     }
     let rights = match manifest.map(|m| m.program_argument) {
-        Some(grant_contract::ProgramArgumentDeclaration::Words(g)) => {
+        Some(moho_abi::grant::ProgramArgumentDeclaration::Words(g)) => {
             gr::specification_rights(care_words.2) & g.rights()
         }
         _ => gr::specification_rights(care_words.2),
     };
     let words = (0, 0, gr::specification(0, rights));
-    let caretaker = if file_system_contract::nameset::count(set) != 0 {
+    let caretaker = if file_system_contract::start_conventions::nameset::count(set) != 0 {
         care.nameset.as_ref()
     } else {
         care.subtree.as_ref()
@@ -55,7 +56,7 @@ pub(super) fn build_grant(
 }
 
 /// **Write a caretaker's grant page on a page from the child's `region`**: the directory `name`
-/// and the name `set`, `file_system_contract::grant::write_page`'s layout. `None` when the region
+/// and the name `set`, `file_system_contract::start_conventions::grant::write_page`'s layout. `None` when the region
 /// cannot pay for the page or the two do not fit, which the shell's own bounds make unexpected.
 fn grant_page(own_ut: u64, region: u64, name: &[u8], set: &[u8]) -> Option<u64> {
     let page = retype_page_frame(region).ok()?;
@@ -68,7 +69,7 @@ fn grant_page(own_ut: u64, region: u64, name: &[u8], set: &[u8]) -> Option<u64> 
     let out = unsafe {
         core::slice::from_raw_parts_mut(ours as *mut u8, spawn_protocol::IMAGE_PAGE as usize)
     };
-    let written = file_system_contract::grant::write_page(name, true, set, out);
+    let written = file_system_contract::start_conventions::grant::write_page(name, true, set, out);
     // Written, and the child's from here: give our window onto it up (milestone 95 (an unmap
     // primitive), §249 (a running address space stays nameable)).
     process_builder::give_up_own_page(ours);
@@ -136,7 +137,7 @@ pub(super) fn build_caretaker(
     // The one bounded wait: the caretaker answers `READY` or `DESCENT_REFUSED`, never nothing.
     let (verdict, _, _) = receive(ready);
     capability_delete(ready);
-    if verdict == file_system_contract::READY {
+    if verdict == file_system_contract::start_conventions::READY {
         Some(narrow_ep)
     } else {
         // A refused descent; the caretaker has already exited.
@@ -400,27 +401,38 @@ pub(super) fn graphical_terminal_grants(
     fs: &nifefs::Fs<'static>,
     table: &str,
     g: &Endowed,
+    ut: u64,
 ) -> GraphicalTerminalCapabilities {
     let driver = measured(fs, table, "gpu_driver").elf;
     let terminal = measured(fs, table, "display_terminal").elf;
     let held = g.devices.gpu.is_some() && driver.is_some() && terminal.is_some();
-    if let Some(gpu) = g.devices.gpu
+    if let Some((gpu, surface)) = g.devices.gpu
         && !held
     {
-        drop_capabilities(&gpu);
+        gpu.drop();
+        capability_delete(surface);
     }
     let kbd_driver = measured(fs, table, "keyboard_driver").elf;
     let keyboard = held && g.devices.keyboard.is_some() && kbd_driver.is_some();
     if let Some(kbd) = g.devices.keyboard
         && !keyboard
     {
-        drop_capabilities(&kbd);
+        kbd.drop();
     }
+    let gpu = g.devices.gpu.filter(|_| held);
+    let keyboard = g.devices.keyboard.filter(|_| keyboard);
+    let direct =
+        gpu.is_some_and(|(gpu, _)| gpu.is_direct()) || keyboard.is_some_and(DeviceGrant::is_direct);
     GraphicalTerminalCapabilities {
-        held,
+        gpu,
         keyboard,
-        gpu: g.devices.gpu.unwrap_or_default(),
-        kbd: g.devices.keyboard.unwrap_or_default(),
+        own_space: g.own_space,
+        live_drivers: direct.then(|| {
+            must(retype_into_kernel_object_from(
+                ut,
+                moho_abi::object_type::RENDEZVOUS,
+            ))
+        }),
         driver,
         terminal,
         kbd_driver,
@@ -429,19 +441,70 @@ pub(super) fn graphical_terminal_grants(
 
 /// The spawn service's half of [`graphical_terminal_grants`]' verdict: whether this boot has the
 /// display devices, the devices themselves, and the measured images a session is built from.
-/// `held` false means no session can be launched: the caps were deleted at boot, and a
+/// No [`gpu`](Self::gpu) means no session can be launched: the caps were deleted at boot, and a
 /// `graphical_terminal` request is answered [`spawn_protocol::SPAWN_NO_DISPLAY`].
 pub(super) struct GraphicalTerminalCapabilities {
-    pub(super) held: bool,
-    pub(super) keyboard: bool,
-    /// The gpu's four, in the slots the boot information page names, held by the spawn service for
-    /// the life of the boot. Meaningful only when `held`.
-    pub(super) gpu: [u64; 4],
-    /// The keyboard's three, likewise. Meaningful only when `keyboard`.
-    pub(super) kbd: [u64; 3],
+    /// The gpu and its surface run, in the slots the boot information page names, held by the
+    /// spawn service for the life of the boot.
+    pub(super) gpu: Option<(DeviceGrant, u64)>,
+    /// The keyboard, likewise.
+    pub(super) keyboard: Option<DeviceGrant>,
+    /// This process's own address space, which a direct device is reset through.
+    ///
+    /// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
+    own_space: u64,
+    /// The supervision endpoint of every driver granted direct, outside any session's region, and
+    /// only when one of the two devices is direct. It is surveyed and nothing else: nothing reaps
+    /// through it, since a reap would take the whole session's region.
+    ///
+    /// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
+    live_drivers: Option<u64>,
     driver: Option<static_elf::Elf<'static>>,
     terminal: Option<static_elf::Elf<'static>>,
     kbd_driver: Option<static_elf::Elf<'static>>,
+}
+
+impl GraphicalTerminalCapabilities {
+    /// Whether a driver of an earlier session is still on a direct device: running, or ended and
+    /// not yet reclaimed with its session's region. A launch would reset the device under that
+    /// session, so it is refused. A survey that cannot answer counts as one.
+    ///
+    /// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
+    pub(super) fn has_live_driver(&self) -> bool {
+        self.live_drivers.is_some_and(|supervised| {
+            user_mode_runtime::survey(supervised, 0).0 != moho_abi::survey::DONE as i64
+        })
+    }
+
+    /// Build `driver` on `device`: its registers, its DMA run and its record mapped and listed on
+    /// its startup page, and `capabilities` in its low slots. The device is reset first, so it
+    /// is quiet and no earlier driver can reach it; `Err(())` when it could not be.
+    ///
+    /// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
+    fn build_direct_driver(
+        &self,
+        l: &GraphicalTerminalLaunch,
+        driver: &static_elf::Elf,
+        device: &DirectGrant,
+        capabilities: &[(u64, u64)],
+    ) -> Result<supervision_contract::Child, ()> {
+        if device.reset(self.own_space).is_err() {
+            return Err(());
+        }
+        build_child(
+            l.own_ut,
+            l.region,
+            driver,
+            &ChildEndowment {
+                capabilities,
+                maps: &device.maps(),
+                windows: &device.windows(),
+                fault: self.live_drivers,
+                ..ChildEndowment::new(Retention::Nothing)
+            },
+        )
+        .map_err(|_| ())
+    }
 }
 
 /// The session's line discipline, which is the boot's own pair of programs: the supervisor that
@@ -451,12 +514,6 @@ pub(super) struct SessionDiscipline {
     pub(super) supervisor: static_elf::Elf<'static>,
     pub(super) discipline: &'static [u8],
 }
-
-/// **The budget `gpu_driver` and `display_terminal` each map their frames through**, in pages of
-/// page tables. The kernel's test wiring hands each the same (`kernel::user::display_service`'s
-/// `MAP_BUDGET_PAGES`, whose doc says why twenty-four); stated here for [`CRED_BUDGET_PAGES`]'s
-/// reason, a spawner states the budget it hands.
-const GRAPHICAL_MAP_BUDGET_PAGES: u64 = 24;
 
 /// Where `keyboard_driver` finds its DMA page. Must match `components/src/keyboard_driver.rs`'s
 /// `DMA_VA`, the same kernel-and-spawner convention [`RNG_DMA_VA`] is.
@@ -490,11 +547,31 @@ const SCREEN_IN_VA: u64 = moho_abi::layout::PAIR_PAGES
 /// # BUGS
 ///
 /// - On `x86_64` this is unmeasured and ungated: there is no graphical leg.
+/// - A session with a keyboard does not come back when it ends. Its `terminal_supervisor` splits
+///   its budget, so the reap refuses the region until `job_undertaker` gives up and traps, and no
+///   session can be launched again. `MemoryRegion::DESTROY_SUBTREE`
+///   (`nifeos/record:design/decisions/0321-reclaiming-a-whole-region-subtree.md`) is the cure.
+///   Until then every later launch is refused with `SPAWN_DISPLAY_BUSY`, whose sentence asks the
+///   user to wait for a session that has already ended.
+/// - A launch right after a session ends can be refused, while that session is being reaped.
+/// - On a mediated display a second session does not come up: its gpu driver resets the device
+///   through the kernel's transport, and QEMU then stops the device with "Virtqueue size
+///   exceeded". It appears only on a boot whose display was granted mediated, and
+///   milestone 1205 (the `VirtualIo` object kind leaves the kernel) retires the mediated paths.
 pub(super) const GRAPHICAL_TERMINAL_SESSION_PAGES: u64 =
-    464 + line_editor_component::supervisor::BUDGET_PAGES;
+    464 + DIRECT_DRIVERS_PAGES + line_editor_component::supervisor::BUDGET_PAGES;
 // Written out so a changed operator in the sum is a build error, the reason
 // `line_editor_component`'s own sums are.
-const _: () = assert!(GRAPHICAL_TERMINAL_SESSION_PAGES == 624);
+const _: () = assert!(GRAPHICAL_TERMINAL_SESSION_PAGES == 648);
+
+/// **What the two drivers cost the session more when their devices are granted direct**: the
+/// builder maps what each driver would have mapped out of a budget of its own, so the tables and
+/// the mapping log come out of the region. For `gpu_driver`, a table for the registers, two for
+/// the run, one for the record, at most two above them, and the log of the 684-page run; the same
+/// for `keyboard_driver` without the log and with one table for its page.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
+const DIRECT_DRIVERS_PAGES: u64 = 24;
 
 /// Drop every capability named, freeing the slots: a builder's means, spent once the children hold
 /// their own copies or the build failed, so a failed spawn costs no slot for the rest of the boot.
@@ -520,16 +597,16 @@ pub(super) struct GraphicalTerminalLaunch<'a> {
     pub(super) boot_terminal: u64,
     /// The shell's result endpoint, the session program's slot 0.
     pub(super) result_ep: u64,
-    /// The gpu's four, the spawn service's own: lent, never consumed.
-    pub(super) gpu: &'a [u64; 4],
-    /// The keyboard's three, when this boot has one; lent likewise.
-    pub(super) kbd: Option<&'a [u64; 3]>,
+    /// The gpu and its surface run, the spawn service's own: lent, never consumed.
+    pub(super) gpu: (DeviceGrant, u64),
+    /// The keyboard, when this boot has one; lent likewise.
+    pub(super) kbd: Option<DeviceGrant>,
     /// The `graphical_terminal` program itself, measured.
     pub(super) program: &'a static_elf::Elf<'a>,
 }
 
 /// **Build a whole `graphical_terminal` session and start it**: `gpu_driver` and
-/// `display_terminal` on the gpu's four (lent, never deleted), then the session's own line
+/// `display_terminal` on the gpu's grant (lent, never deleted), then the session's own line
 /// discipline with `keyboard_driver` when `kbd` is `Some`, or a raw view of the boot line
 /// discipline when it is not. Everything comes from the session's `region` but the loader's
 /// tables, and only the session program is supervised, so its one reap ends the drivers too.
@@ -569,16 +646,16 @@ fn graphical_terminal_session_children(
     if kbd.is_some() && s.kbd_driver.is_none() {
         return Err(());
     }
-    let (display, driver_report) = start_gpu_driver(l, gpu_program)?;
+    let (display, driver_report) = start_gpu_driver(l, s, gpu_program)?;
 
     let (term, out) = start_display_terminal(l, disp_program, display, driver_report)?;
 
     let arm = match kbd {
-        Some(k) => start_keyboard_arm(l, &s.kbd_driver, d, k, (term, out))?,
-        // Only the raw half: a copy badged `proto::RAW_ONLY_BADGE`, so the session cannot send a
+        Some(k) => start_keyboard_arm(l, s, d, k, (term, out))?,
+        // Only the raw half: a copy badged `proto::Badge::RAW_ONLY`, so the session cannot send a
         // line the boot shell would run with its own authority.
         None => {
-            let raw = user_mode_runtime::badge(boot_terminal, proto::RAW_ONLY_BADGE);
+            let raw = user_mode_runtime::badge(boot_terminal, u64::from(proto::Badge::RAW_ONLY));
             let Ok(raw) = u64::try_from(raw) else {
                 drop_capabilities(&[term, out]);
                 return Err(());
@@ -593,11 +670,21 @@ fn graphical_terminal_session_children(
 /// in_page, write_ep)`, where `arm` is the program's `x0` and `in_page` exists only on arm 0.
 type SessionArm = (u64, u64, u64, Option<u64>, u64);
 
-/// Build and start `gpu_driver` from the session's region, on `components/src/gpu_driver.rs`'s
-/// slots 0 to 5, and wait for its `UP`. On success the display endpoint and the driver's report
-/// endpoint, which the terminal phase needs next.
+/// Build and start `gpu_driver` from the session's region, which it also maps its frames through,
+/// spend-only: a budget split from the region would be a child no reap could take back
+/// (`nifeos/record:design/decisions/0321-reclaiming-a-whole-region-subtree.md`). It runs on
+/// `components/src/gpu_driver.rs`'s slots 0 to 5, and its `UP` is waited for. On success the display endpoint and the driver's report
+/// endpoint, which the terminal phase needs next. On a direct grant, slots 2, 4 and 5 hold the
+/// report again, since the driver uses none of them.
+///
+/// # BUGS
+///
+/// - The wait for `UP` has no time limit. A driver that traps before it, mediated or direct, leaves
+///   the spawn service blocked here and not only the session: a direct driver's fault goes to the
+///   session's `live_drivers` endpoint, which nothing receives on while the build runs.
 fn start_gpu_driver(
     l: &GraphicalTerminalLaunch,
+    s: &GraphicalTerminalCapabilities,
     gpu_program: &static_elf::Elf,
 ) -> Result<(u64, u64), ()> {
     let GraphicalTerminalLaunch {
@@ -617,34 +704,47 @@ fn start_gpu_driver(
         drop_capabilities(&[display]);
         return Err(());
     };
-    let Ok(budget) = memory_region_split(region, GRAPHICAL_MAP_BUDGET_PAGES) else {
+    let built = match &gpu.0 {
+        DeviceGrant::Mediated([transport, interrupt, run]) => build_child(
+            own_ut,
+            region,
+            gpu_program,
+            &ChildEndowment {
+                capabilities: &[
+                    (driver_report, moho_abi::rights::WRITE),
+                    (*interrupt, moho_abi::rights::READ),
+                    (*transport, moho_abi::rights::WRITE),
+                    (display, moho_abi::rights::READ),
+                    (region, moho_abi::rights::SPEND_ONLY),
+                    (*run, moho_abi::rights::READ | moho_abi::rights::WRITE),
+                ],
+                ..ChildEndowment::new(Retention::Nothing)
+            },
+        )
+        .map_err(|_| ()),
+        DeviceGrant::Direct(device) => s.build_direct_driver(
+            l,
+            gpu_program,
+            device,
+            &[
+                (driver_report, moho_abi::rights::WRITE),
+                (device.interrupt, moho_abi::rights::READ),
+                (driver_report, moho_abi::rights::WRITE),
+                (display, moho_abi::rights::READ),
+                // The builder mapped everything, so the budget slot holds a stand-in too: no
+                // authority over the session's region that the driver would never use.
+                (driver_report, moho_abi::rights::WRITE),
+                (driver_report, moho_abi::rights::WRITE),
+            ],
+        ),
+    };
+    let Ok(driver) = built else {
         drop_capabilities(&[display, driver_report]);
         return Err(());
     };
-    let Some(driver) = build_child(
-        own_ut,
-        region,
-        gpu_program,
-        &ChildEndowment {
-            capabilities: &[
-                (driver_report, moho_abi::rights::WRITE),
-                (gpu[1], moho_abi::rights::READ),
-                (gpu[0], moho_abi::rights::WRITE),
-                (display, moho_abi::rights::READ),
-                (budget, moho_abi::rights::SPEND_ONLY),
-                (gpu[2], moho_abi::rights::READ | moho_abi::rights::WRITE),
-            ],
-            ..ChildEndowment::new(Retention::Nothing)
-        },
-    )
-    .ok() else {
-        drop_capabilities(&[display, driver_report, budget]);
-        return Err(());
-    };
-    capability_delete(budget);
     // Role 0, the honest driver. No physical address: the run's first page carries it
     // (`moho_abi::virtual_io::DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET`), and this
-    // process could not supply one anyway.
+    // process could not supply one anyway. A direct grant's record carries both.
     if !start_child(driver, 0, 0, 0) {
         drop_capabilities(&[display, driver_report]);
         return Err(());
@@ -687,10 +787,6 @@ fn start_display_terminal(
         drop_capabilities(&[display, driver_report, term_report, term]);
         return Err(());
     };
-    let Ok(budget) = memory_region_split(region, GRAPHICAL_MAP_BUDGET_PAGES) else {
-        drop_capabilities(&[display, driver_report, term_report, term, out]);
-        return Err(());
-    };
     let Some(terminal) = build_child(
         own_ut,
         region,
@@ -700,18 +796,17 @@ fn start_display_terminal(
                 (term_report, moho_abi::rights::WRITE),
                 (display, moho_abi::rights::WRITE),
                 (term, moho_abi::rights::READ),
-                (budget, moho_abi::rights::SPEND_ONLY),
-                (gpu[3], moho_abi::rights::READ | moho_abi::rights::WRITE),
+                (region, moho_abi::rights::SPEND_ONLY),
+                (gpu.1, moho_abi::rights::READ | moho_abi::rights::WRITE),
                 (out, moho_abi::rights::READ | moho_abi::rights::WRITE),
             ],
             ..ChildEndowment::new(Retention::Nothing)
         },
     )
     .ok() else {
-        drop_capabilities(&[display, driver_report, term_report, term, out, budget]);
+        drop_capabilities(&[display, driver_report, term_report, term, out]);
         return Err(());
     };
-    capability_delete(budget);
     capability_delete(display);
     if !start_child(terminal, video_terminal::status::MODE_DISPLAY, 0, 0) {
         drop_capabilities(&[driver_report, term_report, term, out]);
@@ -733,13 +828,13 @@ fn start_display_terminal(
 }
 
 /// Arm 0: build the session's own line discipline (`line_editor` in `MODE_DISPLAY`) and start
-/// `keyboard_driver` behind it in `MODE_DIRECT`, waiting for its `KEYBOARD_UP`. On failure `term`
+/// `keyboard_driver` behind it in its `MODE_DIRECT`, waiting for its `KEYBOARD_UP`. On failure `term`
 /// and `out` are dropped with everything made here.
 fn start_keyboard_arm(
     l: &GraphicalTerminalLaunch,
-    kbd_driver: &Option<static_elf::Elf<'static>>,
+    s: &GraphicalTerminalCapabilities,
     d: &SessionDiscipline,
-    k: &[u64; 3],
+    k: DeviceGrant,
     (term, out): (u64, u64),
 ) -> Result<SessionArm, ()> {
     let GraphicalTerminalLaunch { own_ut, region, .. } = *l;
@@ -781,27 +876,48 @@ fn start_keyboard_arm(
         return Err(());
     };
     // The guard in `graphical_terminal_session_children` saw this `Some`.
-    let kbd_program = kbd_driver.as_ref().unwrap();
-    let Some(driver) = build_child(
-        own_ut,
-        region,
-        kbd_program,
-        &ChildEndowment {
-            capabilities: &[
-                (report, moho_abi::rights::WRITE),
-                (k[1], moho_abi::rights::READ),
-                (k[0], moho_abi::rights::WRITE),
-                (session_term, moho_abi::rights::WRITE),
-            ],
-            maps: &[(KBD_DMA_VA, k[2], moho_abi::address_space::MAP_READ_WRITE)],
-            ..ChildEndowment::new(Retention::Nothing)
-        },
-    )
-    .ok() else {
+    let kbd_program = s.kbd_driver.as_ref().unwrap();
+    let (built, mode) = match &k {
+        DeviceGrant::Mediated([transport, interrupt, run]) => (
+            build_child(
+                own_ut,
+                region,
+                kbd_program,
+                &ChildEndowment {
+                    capabilities: &[
+                        (report, moho_abi::rights::WRITE),
+                        (*interrupt, moho_abi::rights::READ),
+                        (*transport, moho_abi::rights::WRITE),
+                        (session_term, moho_abi::rights::WRITE),
+                    ],
+                    maps: &[(KBD_DMA_VA, *run, moho_abi::address_space::MAP_READ_WRITE)],
+                    ..ChildEndowment::new(Retention::Nothing)
+                },
+            )
+            .map_err(|_| ()),
+            KBD_MODE_DIRECT,
+        ),
+        // The mode is the role in the record, and slot 2 holds the report again.
+        DeviceGrant::Direct(device) => (
+            s.build_direct_driver(
+                l,
+                kbd_program,
+                device,
+                &[
+                    (report, moho_abi::rights::WRITE),
+                    (device.interrupt, moho_abi::rights::READ),
+                    (report, moho_abi::rights::WRITE),
+                    (session_term, moho_abi::rights::WRITE),
+                ],
+            ),
+            0,
+        ),
+    };
+    let Ok(driver) = built else {
         drop_capabilities(&[term, out, session_term, session_out, session_in, report]);
         return Err(());
     };
-    if !start_child(driver, KBD_MODE_DIRECT, 0, 0) {
+    if !start_child(driver, mode, 0, 0) {
         drop_capabilities(&[term, out, session_term, session_out, session_in, report]);
         return Err(());
     }
@@ -996,8 +1112,8 @@ pub(super) fn vouched_image<'a>(
 /// `root_supervisor` from measured bytes, handed the measured bytes of `spawner` and
 /// `sub_server_supervisor`, a budget sized for `supervised`, and a copy of the spawn endpoint
 /// badged [`spawn_protocol::SUPERVISION_BADGE`] to report on (`process_builder::supervision_tree`).
-/// `false`, having built nothing, on a boot whose table vouches for none of the three, which it
-/// says; a build that fails traps, as every boot build does.
+/// `false`, having built nothing and recorded it in `refusals`, on a boot whose table does not
+/// vouch for all three; a build that fails traps, as every boot build does.
 ///
 /// The tree holds each program's passed capabilities from here on, so the caller deletes its own
 /// copies once this returns (fork 5).
@@ -1008,7 +1124,7 @@ pub(super) fn start_supervision_tree(
     memory: u64,
     (fs, table): (&nifefs::Fs<'static>, &str),
     spawn_endpoint: u64,
-    terminal_endpoint: u64,
+    refusals: &mut Refusals,
     supervised: &[process_builder::supervision_tree::Program],
 ) -> bool {
     let (Some(root), Some(spawn_server), Some(sub_server_supervisor)) = (
@@ -1016,8 +1132,7 @@ pub(super) fn start_supervision_tree(
         vouched_image((fs, table), "spawner"),
         vouched_image((fs, table), "sub_server_supervisor"),
     ) else {
-        announce(
-            terminal_endpoint,
+        refusals.tree = Some(
             b"progenitor: no supervision tree (root_supervisor, spawner or sub_server_supervisor not vouched)\n",
         );
         return false;
@@ -1029,7 +1144,17 @@ pub(super) fn start_supervision_tree(
     let budgets: u64 = supervised
         .iter()
         .map(|p| {
-            p.budget_pages + sub_server_pages + image_pages(p.image) + SUB_SERVER_OVERHEAD_PAGES
+            // A spawner that resets its program's device maps it in its own space, whose tables
+            // come out of the root's region.
+            let reset = match p.reset {
+                Some(_) => process_builder::device_reset::TABLE_PAGES,
+                None => 0,
+            };
+            p.budget_pages
+                + sub_server_pages
+                + image_pages(p.image)
+                + SUB_SERVER_OVERHEAD_PAGES
+                + reset
         })
         .sum();
     let tree = process_builder::supervision_tree::Tree {
@@ -1076,7 +1201,7 @@ pub(super) fn announce_tree_report(console: u64, kind: u64, w1: u64) {
             b"supervision: root_supervisor did NOT drop its construction budget; it can still build",
             None,
         ),
-        (file_system_contract::READY, _) => (b"supervision: a supervised program is ready", None),
+        (file_system_contract::start_conventions::READY, _) => (b"supervision: a supervised program is ready", None),
         (driver_process_contract::clock::READY, _) => {
             (b"supervision: the clock service is ready", None)
         }

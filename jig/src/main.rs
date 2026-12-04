@@ -40,7 +40,7 @@ use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, TcpStream, ToSocketAddrs};
 use std::process::ExitCode;
 
 use entropy_backend as _;
-use grant_contract::{CATALOG_SLOT, INDEX_SOURCES_SLOT, INSTALLER_REPLY_SLOT, INSTALLER_SLOT};
+use moho_abi::grant::{CATALOG_SLOT, INDEX_SOURCES_SLOT, INSTALLER_REPLY_SLOT, INSTALLER_SLOT};
 use package_index::{
     Configured, Entry, IMAGE_INDEX_COPY, Index, Miss, PATH_MAXIMUM, Root, STAND_IN_INDEX_FILE,
     Source, Sources,
@@ -57,11 +57,11 @@ use user_mode_runtime as rt;
 // from a file is, and it finds no installer endpoint and says so, which is how `script/swish-check`
 // shows a program without the grant is refused. The note cannot carry `installer` or `catalog`
 // (`capability_manifest_note::encode` refuses both at compile time), and a `std` image cannot carry the network.
-capability_manifest_note::carry!(grant_contract::Manifest {
+capability_manifest_note::carry!(moho_abi::grant::Manifest {
     network: false,
     installer: false,
     catalog: false,
-    indexes: grant_contract::IndexStoreDeclaration::Forbidden,
+    index_store: moho_abi::grant::IndexStoreDeclaration::Forbidden,
     activation_directory: false,
     console_input: false,
     ..program_table::Program::Jig.manifest()
@@ -92,12 +92,12 @@ interfaces_note::carry_interfaces!(&[
         version: file_system_contract::file_system::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: grant_contract::INTERFACE_ID,
-        version: grant_contract::VERSION
+        id: moho_abi::grant::INTERFACE_ID,
+        version: moho_abi::grant::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: program_argument_contract::INTERFACE_ID,
-        version: program_argument_contract::VERSION
+        id: moho_abi::program_argument::INTERFACE_ID,
+        version: moho_abi::program_argument::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: interfaces_note::INTERFACE_ID,
@@ -195,7 +195,7 @@ fn parse_flags<'a>(words: &'a [&'a str]) -> Option<Flags<'a>> {
 }
 
 /// **One follower of a request on the installer endpoint**: three words in one message, or a name
-/// on one `READ` frame laid out by `file_system_contract::grant::write_page` ([`send_name`]).
+/// on one `READ` frame laid out by `file_system_contract::start_conventions::grant::write_page` ([`send_name`]).
 ///
 /// Name: provisional.
 #[derive(Clone)]
@@ -213,11 +213,12 @@ const CONSOLE_TRAILER: [Follower; 1] = [Follower::Words(spawn_protocol::ANSWERED
 /// §307 (how long a name may be) rule 5 holds an installed package's name to, so nothing is
 /// installed that `jig remove` cannot name.
 fn carries(name: &str) -> bool {
-    !name.is_empty() && name.len() <= file_system_contract::grant::MAXIMUM_NAME_BYTES
+    !name.is_empty()
+        && name.len() <= file_system_contract::start_conventions::grant::MAXIMUM_NAME_BYTES
 }
 
 /// **Send `name` on the installer endpoint as one `READ` frame**, laid out by
-/// `file_system_contract::grant::write_page` as a caretaker's granted name is (milestone 1122).
+/// `file_system_contract::start_conventions::grant::write_page` as a caretaker's granted name is (milestone 1122).
 /// The frame is retyped from this program's region, written at the next page of [`NAME_VA`]'s
 /// window, and sent narrowed to `READ`. When no frame can be made, the window is used up, or the
 /// name does not fit the page, a plain message goes in its place, which the progenitor reads as a
@@ -246,10 +247,11 @@ fn send_name(name: &str) {
         let out = unsafe {
             std::slice::from_raw_parts_mut(
                 address as *mut u8,
-                file_system_contract::grant::PAGE_USED_BYTES,
+                file_system_contract::start_conventions::grant::PAGE_USED_BYTES,
             )
         };
-        file_system_contract::grant::write_page(name.as_bytes(), false, &[], out).is_some()
+        file_system_contract::start_conventions::grant::write_page(name.as_bytes(), false, &[], out)
+            .is_some()
     });
     match written {
         Some(run) => {

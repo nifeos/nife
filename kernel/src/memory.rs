@@ -214,10 +214,13 @@ fn record_devices(dtb: &device_tree_blob::DeviceTreeBlob<'_>) {
     {
         let mut rtc = [Region::new(0, 0); 1];
         for (compat, kind) in [
-            (&b"arm,pl031"[..], clock_contract::real_time_clock::PL031),
+            (
+                &b"arm,pl031"[..],
+                driver_process_contract::clock::real_time_clock::PL031,
+            ),
             (
                 &b"google,goldfish-rtc"[..],
-                clock_contract::real_time_clock::GOLDFISH,
+                driver_process_contract::clock::real_time_clock::GOLDFISH,
             ),
         ] {
             if let Ok(n) = dtb.node_register_regions_compatible(compat, &mut rtc)
@@ -239,15 +242,16 @@ fn record_devices(dtb: &device_tree_blob::DeviceTreeBlob<'_>) {
     }
 
     // The PCIe host bridge, by the generic-ECAM binding: `reg` is the config window and the 32-bit
-    // non-prefetchable `ranges` entry the BAR window (`pci_configuration_space::memory_window_32_bit`). It must come from the
-    // tree: QEMU's BAR window is DRAM on the JH7110, which has no such node.
+    // non-prefetchable `ranges` entry the BAR window
+    // (`machine_discovery::pci_host_bridge::memory_window_32_bit`). It must come from the tree:
+    // QEMU's BAR window is DRAM on the JH7110, which has no such node.
     {
         let mut ecam = [Region::new(0, 0); 1];
         if let Ok(n) = dtb.node_register_regions_compatible(b"pci-host-ecam-generic", &mut ecam)
             && n >= 1
             && let Ok(Some(ranges)) =
                 dtb.node_property_compatible(b"pci-host-ecam-generic", b"ranges")
-            && let Some(mem32) = ::pci_configuration_space::memory_window_32_bit(ranges)
+            && let Some(mem32) = machine_discovery::pci_host_bridge::memory_window_32_bit(ranges)
         {
             *PCI_REGIONS.lock() = Some(((ecam[0].start, ecam[0].size_bytes), mem32));
         }
@@ -291,7 +295,7 @@ fn record_jh7110(dtb: &device_tree_blob::DeviceTreeBlob<'_>) {
         Ok(Some(_))
     );
     if let Some(found) = crg
-        && (found.from_tree || has_trng)
+        && (found.is_from_tree() || has_trng)
     {
         *JH7110_CRG.lock() = Some(found);
         if let (Ok(sys), Ok(bus)) = (
@@ -753,7 +757,8 @@ pub(crate) fn jh7110_storage()
 /// and an address the firmware named are different claims, and by the time anyone reads the log
 /// they cannot be told apart from the number alone.
 #[cfg_attr(not(target_arch = "riscv64"), allow(dead_code))] // no JH7110 anywhere but a JH7110
-pub(crate) fn jh7110_clock_and_reset() -> Option<jh7110_clock_and_reset::WindowLocation> {
+pub(crate) fn jh7110_clock_and_reset()
+-> Option<jh7110_clock_and_reset::WindowLocation<jh7110_clock_and_reset::SystemTopGroup>> {
     *JH7110_CRG.lock()
 }
 
@@ -766,7 +771,7 @@ pub(crate) fn jh7110_clock_and_reset() -> Option<jh7110_clock_and_reset::WindowL
 /// reset asserted. See `nifeos/record:design/roadmap/0592-radons-reboot-dies-in-opensbis-pmic-write.md`.
 #[cfg_attr(not(target_arch = "riscv64"), allow(dead_code))] // no JH7110 anywhere but a JH7110
 pub(crate) fn jh7110_pmic_bus() -> Option<(
-    jh7110_clock_and_reset::WindowLocation,
+    jh7110_clock_and_reset::WindowLocation<jh7110_clock_and_reset::System>,
     machine_discovery::jh7110::clock_and_reset::PowerManagementChipBus,
 )> {
     *JH7110_PMIC_BUS.lock()
@@ -786,7 +791,8 @@ pub(crate) fn jh7110_ethernet() -> Option<Jh7110Ethernet> {
 /// they are the same window, and `mmu::initialize` maps it once through this rather than once per
 /// user.
 #[cfg_attr(not(target_arch = "riscv64"), allow(dead_code))] // no JH7110 anywhere but a JH7110
-pub(crate) fn jh7110_sys_window() -> Option<jh7110_clock_and_reset::WindowLocation> {
+pub(crate) fn jh7110_sys_window()
+-> Option<jh7110_clock_and_reset::WindowLocation<jh7110_clock_and_reset::System>> {
     let sys = jh7110_pmic_bus()
         .map(|(sys, _)| sys)
         .or_else(|| jh7110_ethernet().map(|e| e.sys))
@@ -802,7 +808,7 @@ pub(crate) fn jh7110_sys_window() -> Option<jh7110_clock_and_reset::WindowLocati
 #[cfg(all(target_arch = "riscv64", soak_watchdog))]
 pub(crate) fn jh7110_watchdog() -> Option<(
     jh7110_watchdog::Discovered,
-    jh7110_clock_and_reset::WindowLocation,
+    jh7110_clock_and_reset::WindowLocation<jh7110_clock_and_reset::System>,
 )> {
     *JH7110_WATCHDOG.lock()
 }
@@ -814,9 +820,9 @@ pub(crate) struct Jh7110Ethernet {
     /// The controller, its PHY's settings, its station address if the tree has one.
     pub port: machine_discovery::jh7110::designware_ethernet::Discovered,
     /// The AON clock-and-reset window: `gmac0`'s bus clocks, transmit clock and resets.
-    pub aon: jh7110_clock_and_reset::WindowLocation,
+    pub aon: jh7110_clock_and_reset::WindowLocation<jh7110_clock_and_reset::AlwaysOn>,
     /// The SYS clock-and-reset window: `gmac0`'s transmit and PTP clocks.
-    pub sys: jh7110_clock_and_reset::WindowLocation,
+    pub sys: jh7110_clock_and_reset::WindowLocation<jh7110_clock_and_reset::System>,
     /// The AON syscon: `gmac0`'s interface select.
     pub syscon: machine_discovery::jh7110::designware_ethernet::SystemController,
 }
@@ -828,7 +834,7 @@ pub(crate) struct Jh7110PciExpress {
     /// The port's windows and its `PERST#` pin.
     pub port: jh7110_pci_express::Port,
     /// The SYS clock-and-reset window: `NOC_BUS_STG_AXI` and its reset.
-    pub sys: jh7110_clock_and_reset::WindowLocation,
+    pub sys: jh7110_clock_and_reset::WindowLocation<jh7110_clock_and_reset::System>,
 }
 
 /// **The JH7110's M.2 root port and the windows its bring-up writes** (milestone 163), or `None`
@@ -943,7 +949,8 @@ pub(crate) fn record_amd_vi_region(base: u64, size: u64) {
     *slot = Some((base, size));
 }
 
-/// **The screen's aperture** (start, size), both **physical**, as the boot handoff described it.
+/// **The part of the screen's aperture this kernel maps** (start, size), both **physical**: what the
+/// boot handoff described, less any rows that did not read back (`console::attach_screen`).
 /// `None` on a machine that reported no linear framebuffer, which is every machine booted by
 /// anything but `uefi_loader` today.
 ///
@@ -953,10 +960,21 @@ pub(crate) fn record_amd_vi_region(base: u64, size: u64) {
 /// the moment a console armed on the boot tables would otherwise start faulting.
 #[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
 pub(crate) fn framebuffer() -> Option<(u64, u64)> {
-    *FRAMEBUFFER.lock()
+    FRAMEBUFFER.lock().map(|(base, mapped, _)| (base, mapped))
 }
 
-/// **Record the screen's aperture**, from the boot command line (`machine_discovery::framebuffer`).
+/// **The whole of the screen's aperture** (start, size), both **physical**, as the boot handoff
+/// described it. The device decodes all of it, rows [`framebuffer`] leaves out included, so nothing
+/// else may be placed there. Name: provisional (lane `screen-readback-clip`).
+#[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
+pub(crate) fn framebuffer_aperture() -> Option<(u64, u64)> {
+    FRAMEBUFFER
+        .lock()
+        .map(|(base, _, aperture)| (base, aperture))
+}
+
+/// **Record the screen's aperture**, from the boot command line (`machine_discovery::framebuffer`):
+/// `mapped` bytes of it to map, of the `aperture` bytes the device decodes.
 ///
 /// Must run before `mmu::initialize`, exactly as [`record_vtd_region`] must, and for the identical
 /// reason: `mmu::map_everything` reads this to decide what to map, and a fact recorded afterwards
@@ -965,12 +983,12 @@ pub(crate) fn framebuffer() -> Option<(u64, u64)> {
 /// mapped, so the first `println!` after the `mov cr3` takes a page fault, and the fault handler
 /// prints, and it faults.
 #[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
-pub(crate) fn record_framebuffer(base: u64, size: u64) {
-    *FRAMEBUFFER.lock() = Some((base, size));
+pub(crate) fn record_framebuffer(base: u64, mapped: u64, aperture: u64) {
+    *FRAMEBUFFER.lock() = Some((base, mapped, aperture));
 }
 
 /// The real-time clock's register block and which binding it is: `(start, size, kind)`, the
-/// address **physical** and the kind one of `clock_contract::rtc`. `None` on a machine whose device
+/// address **physical** and the kind one of `driver_process_contract::clock::real_time_clock`. `None` on a machine whose device
 /// tree describes no RTC we can drive, which is a state the clock service has an answer for rather
 /// than a case it papers over.
 ///
@@ -1202,14 +1220,14 @@ static JH7110_STORAGE: InterruptSafeMutualExclusionLock<
 /// published trees agree on (milestone 220 (this kernel drives no clock or reset controller)).
 /// `None` until `initialize`, and on every machine that is not a JH7110.
 static JH7110_CRG: InterruptSafeMutualExclusionLock<
-    Option<jh7110_clock_and_reset::WindowLocation>,
+    Option<jh7110_clock_and_reset::WindowLocation<jh7110_clock_and_reset::SystemTopGroup>>,
 > = InterruptSafeMutualExclusionLock::new(rank::RAM, None);
 
 /// The JH7110's SYS clock-and-reset window and the PMIC bus's plan (milestone 592). `None` until
 /// `initialize`, and on every machine that is not a JH7110.
 static JH7110_PMIC_BUS: InterruptSafeMutualExclusionLock<
     Option<(
-        jh7110_clock_and_reset::WindowLocation,
+        jh7110_clock_and_reset::WindowLocation<jh7110_clock_and_reset::System>,
         machine_discovery::jh7110::clock_and_reset::PowerManagementChipBus,
     )>,
 > = InterruptSafeMutualExclusionLock::new(rank::RAM, None);
@@ -1220,7 +1238,7 @@ static JH7110_PMIC_BUS: InterruptSafeMutualExclusionLock<
 static JH7110_WATCHDOG: InterruptSafeMutualExclusionLock<
     Option<(
         jh7110_watchdog::Discovered,
-        jh7110_clock_and_reset::WindowLocation,
+        jh7110_clock_and_reset::WindowLocation<jh7110_clock_and_reset::System>,
     )>,
 > = InterruptSafeMutualExclusionLock::new(rank::RAM, None);
 
@@ -1282,7 +1300,7 @@ static AMD_VI_REGIONS: InterruptSafeMutualExclusionLock<
 );
 
 /// The screen the boot handoff described (milestone 243). See [`framebuffer`].
-static FRAMEBUFFER: InterruptSafeMutualExclusionLock<Option<(u64, u64)>> =
+static FRAMEBUFFER: InterruptSafeMutualExclusionLock<Option<(u64, u64, u64)>> =
     InterruptSafeMutualExclusionLock::new(rank::RAM, None);
 
 /// The RTC's register block and binding kind (milestone 51 (wall-clock time, the `date` command,

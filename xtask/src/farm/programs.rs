@@ -72,20 +72,16 @@ pub(crate) fn package_fetch_exerciser_elf(triple: &str) -> PathBuf {
     ))
 }
 
-/// **The C programs milestones 835 (a C library, stage 1: files, clock and memory) and 836 (a C
-/// library, stage 2: threads) run unmodified, by name.** Each is built by its own
-/// `helpers/build-<name>.sh`, which fetches somebody else's C and links it with nife's C library;
-/// the archive carries whichever are on disk. `c_library_contract` is the exception that fetches
-/// nothing: the C library's own contract program (`fixtures/c/c_library_contract.c`, milestone
-/// 833), here until milestone 869 (the C library's headers cannot drift, and its contract is tested
-/// in nife) builds it in the gate.
-/// speedtest1, ioping and hackbench left this list for basalt's packages (milestones 897 (SQLite is
-/// packaged in basalt), 906 (ioping is packaged in basalt) and 907 (hackbench is packaged in
-/// basalt)); the archive takes them from `crate::basalt`.
-pub(crate) const C_PROGRAMS: [&str; 1] = ["c_library_contract"];
-
-/// **One of [`C_PROGRAMS`], if somebody built it**: present when on disk, absent otherwise.
-/// `system_tests/src/user/c_thread_tests.rs` skips its test when the program is absent.
+/// **Where a C program built by its own `helpers/build-<name>.sh` lands for `triple`**: C that
+/// milestones 835 (a C library, stage 1: files, clock and memory) and 836 (a C library, stage 2:
+/// threads) run unmodified, linked with nife's C library. The one an archive packs is
+/// `c_library_contract`, the C library's own contract program (`fixtures/c/c_library_contract.c`,
+/// milestone 869 (the C library's headers cannot drift, and its contract is tested in nife)), which
+/// [`build_c_library_contract`] builds; an archive carries it when the run asks for the test
+/// programs (`crate::archive::PACKS_TEST_PROGRAMS`), and refuses to pack without it then.
+/// speedtest1, ioping and hackbench are basalt's packages (milestones 897 (SQLite is packaged in
+/// basalt), 906 (ioping is packaged in basalt) and 907 (hackbench is packaged in basalt)); the
+/// archive takes them from `crate::basalt`.
 pub(crate) fn c_program_elf(name: &str, triple: &str) -> PathBuf {
     workspace_root().join(format!("target/{name}/{triple}/{name}"))
 }
@@ -144,6 +140,39 @@ pub(crate) fn tls_graph(triples: &[&str]) -> bool {
     }
     eprintln!(
         "tls-graph: built for {} in {:.1} s",
+        triples.join(" "),
+        started.elapsed().as_secs_f64()
+    );
+    true
+}
+
+/// **Build the C library's contract program for `triples`**, and return whether it built: the
+/// contract half of milestone 869 (the C library's headers cannot drift, and its contract is tested
+/// in nife).
+///
+/// Its own helper does it (no second copy of the cargo lines) wherever the kernel suite runs, so
+/// `system_tests/src/user/c_thread_tests.rs` runs the contract on every architecture a gate boots.
+/// Only `triples` are built (`NIFE_CONTRACT_TRIPLES`).
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by maintainer/c-library-contract-in-the-queue.
+pub(crate) fn build_c_library_contract(triples: &[&str]) -> bool {
+    let started = std::time::Instant::now();
+    let helper = "helpers/build-c-library-contract.sh";
+    let ok = Command::new(workspace_root().join(helper))
+        .current_dir(workspace_root())
+        .env("NIFE_CONTRACT_TRIPLES", triples.join(" "))
+        .status()
+        .map(|st| st.success())
+        .unwrap_or(false);
+    if !ok {
+        eprintln!(
+            "c-library-contract: {helper} failed for {}",
+            triples.join(" ")
+        );
+        return false;
+    }
+    eprintln!(
+        "c-library-contract: built for {} in {:.1} s",
         triples.join(" "),
         started.elapsed().as_secs_f64()
     );

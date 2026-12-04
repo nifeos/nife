@@ -46,7 +46,8 @@
 #             bot comment and every retarget bumps. #1644 had no commit after 2026-10-04 22:11 UTC
 #             once its lane's session ended, and every other cause skips a draft. A draft holding
 #             only its claim commit is not exempt: that is the clearest case of a lane that died.
-#             An open `Blocked-by:` holds it, as it holds `unarmed`, and so does `nm_parked_label`.
+#             An open `Blocked-by:` holds it, as it holds `unarmed`, and so do `nm_parked_label`
+#             and `nm_bench_label`.
 #   unmergeable  an open pull request whose merge-queue entry reads `UNMERGEABLE`: GitHub cannot
 #             build it on top of the entries ahead of it, usually because it conflicts with one of
 #             them rather than with `main`, so `conflict` never fires. The queue does not eject such
@@ -80,8 +81,11 @@
 #             2026-10-07 (UTC): CI finished `failure` with every job green, and the required cpu
 #             matrix job was never created. Keyed on the head, so one comment per head.
 #   stuck-head  a merge-queue entry that reads `AWAITING_CHECKS` although every workflow run of its
-#             merge group has completed, and the last of them did so `nm_stuck_head_minutes` (10)
-#             ago. #1824 sat at the head of the queue from 16:38 to 19:42 UTC on 2026-10-07: its
+#             merge group has completed, and the last of them did so `nm_stuck_head_minutes` (10) ago.
+#             A group with no workflow run and no check run at all (`noRuns`) is the same cause with the
+#             drain's own marker comment as the clock (`no_runs_since`, helpers/merge-drain.sh), and
+#             only for the entry at the head of the queue (position 1; the first sighting may come
+#             further back). calef, #1833, 2026-12-02 UTC, option C. #1824 sat at the head of the queue from 16:38 to 19:42 UTC on 2026-10-07: its
 #             runs were done by 17:01, CI and verify `failure` with every listed job green, so a
 #             required check never posted and GitHub neither merged nor ejected it, and everything
 #             behind it waited until the maintainer dequeued it by hand. The shell splices each
@@ -90,7 +94,7 @@
 #             that the drain recovers a stuck head itself, a narrow exception to #1564: the FIRST
 #             stall of a pull request is `stuck-head-requeue`, which carries no label and makes the
 #             shell dequeue the entry and enqueue it again at the back. A SECOND stall (the drain's
-#             own earlier `needs-maintainer:stuck-head` comment is on the pull request) is plain
+#             own earlier `needs-maintainer:stuck-head-requeue` comment is on the pull request) is plain
 #             `stuck-head`: label and comment, no re-queue. Keyed on the group's head commit, so
 #             every stall gets its own comment. Do not extend this to another cause.
 #   hold-no-ask, ask-no-hold, surface-no-hold   the architect queue's invariant broken
@@ -176,6 +180,10 @@ def nm_stale_draft_hours: 6;
 # `stale-draft` and `orphan`, and the pull request must carry a comment giving the reason it is
 # parked. The name is provisional.
 def nm_parked_label: "parked";
+
+# A draft that waits on a bench boot (helpers/issue_claim.py `handoff` puts it on, and the claim
+# that continues the draft takes it off). It exempts `stale-draft`. The name is provisional.
+def nm_bench_label: "needs-bench";
 
 # How long a branch may hold work no open pull request carries, by its tip's committer date. A tip
 # clock, not a birth clock: a lane still pushing is never called an orphan, and one that stopped is
@@ -294,7 +302,7 @@ def nm_stale_draft($now; $blockers):
   | (.commits.nodes[-1].commit.committedDate // null) as $at
   | select(.isDraft == true and .isCrossRepository == false and $at != null)
   | nm_unheld
-  | select([.labels.nodes[].name] | index(nm_parked_label) == null)
+  | select([.labels.nodes[].name] | (index(nm_parked_label) // index(nm_bench_label)) == null)
   | select(($bs | index("OPEN")) == null)
   | select(($at | nm_ts) <= $now - nm_stale_draft_hours * 3600)
   | { cause: "stale-draft", key: $at, since: $at, head: $pr.headRefOid, branch: $pr.headRefName, blockers: $bs };
@@ -370,13 +378,14 @@ def nm_stuck_head($now; $prs):
   . as $e
   | select(.pullRequest.state == "OPEN" and .state == "AWAITING_CHECKS" and .stuckHead != null
            and (.stuckHead.completedAt | nm_ts) <= $now - nm_stuck_head_minutes * 60)
+  | select((.stuckHead.noRuns // false | not) or .position == 1)
   | ([ $prs[] | select(.number == $e.pullRequest.number) | .comments.nodes[]?
-       | select(.body | contains("needs-maintainer:stuck-head")) ] | length) as $prior
+       | select(.body | contains("needs-maintainer:stuck-head-requeue")) ] | length) as $prior
   | { number: .pullRequest.number, labeled: false,
       causes: [ { cause: (if $prior == 0 then "stuck-head-requeue" else "stuck-head" end),
                   key: .headCommit.oid, head: .pullRequest.headRefOid,
                   group: .headCommit.oid, position: .position, enqueued: .enqueuedAt,
-                  completed: .stuckHead.completedAt, runs: .stuckHead.runs, id: .pullRequest.id } ] };
+                  completed: .stuckHead.completedAt, runs: .stuckHead.runs, noRuns: (.stuckHead.noRuns // false), id: .pullRequest.id } ] };
 
 def nm_decide($label; $now; $minutes; $blockers):
   .data as $d

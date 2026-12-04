@@ -54,7 +54,7 @@ const SURVEY_SLOT_ROSTER: u64 = 4;
 const SURVEY_SLOT_RESUME: u64 = 5;
 
 /// Stack pages below the single one `run` maps, for the survey role. With none the surveyor
-/// overflowed by about 200 bytes: `GloballyUniqueIdentifierPartitionTable::parse` walks 128
+/// overflowed by about 200 bytes: `GloballyUniqueIdPartitionTable::parse` walks 128
 /// entries of 128 bytes each in a debug build, and `check_backup` decodes a second header.
 const SURVEY_EXTRA_STACK: usize = 4;
 
@@ -396,7 +396,7 @@ pub fn blank_disk(blk_image: &'static [u8]) -> Option<BlankDisk> {
 ///
 /// `entropy` is the experiment: `Some(ep)` lets the program draw a GPT's unique ids, and `None`
 /// leaves slot 2 empty, so its first `CALL` there is a kernel error that
-/// `entropy_contract::delivered_bytes` reports as "no entropy". Nothing else differs.
+/// `moho_abi::entropy::delivered_bytes` reports as "no entropy". Nothing else differs.
 pub fn start_partitioner(
     image: &'static [u8],
     disk: &BlankDisk,

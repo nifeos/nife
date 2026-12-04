@@ -240,6 +240,14 @@ by.
 The wired run's NIC, cabling, peer and capture, booted from milestone 1183's tree. The transfer ran
 on 2026-11-29 (UTC), a few hours after the runs above, and sits beside them for the comparison.
 
+The two wired runs differ in more than the window. They booted different nife commits (`eac7e716`
+merged with #4168's head, against `3da66f01`) and different initial ramdisks, 130 programs in
+7,050,240 bytes against 140 in 12,412,416, because the packer at both commits packed some programs
+only when an earlier build had left them in `target` (#4527 made every archive a declared list).
+The archive does not account for the rate: the receive path never reads those entries, 941.6
+Mbit/s is 99.2% of what TCP carries on a gigabit line, and 532.6 Mbit/s is 98.7% of the 539.4
+Mbit/s that a 16384-byte window allows over the 243 us round trip.
+
 | item | value |
 |---|---|
 | nife commit | `3da66f012c2df56fd2259ab5b55cec5cbf1b41a2` |

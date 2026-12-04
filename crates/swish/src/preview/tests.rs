@@ -5,7 +5,7 @@
 use std::string::String;
 use std::vec::Vec;
 
-use grant_contract::{FileGrantDeclaration, InputDeclaration, MemoryGrantDeclaration};
+use moho_abi::grant::{FileGrantDeclaration, InputDeclaration, MemoryGrantDeclaration};
 
 use super::*;
 use crate::test_support::{directory_grant, endowment, file_grant, listing, shown};
@@ -18,9 +18,9 @@ use crate::test_support::{directory_grant, endowment, file_grant, listing, shown
 /// be refused and grants nothing.
 #[test]
 fn capabilities_of_an_image_names_its_provenance_the_gate_and_what_the_note_asks() {
-    use grant_contract::Manifest;
     use grant_plan::expansion::Expansion;
     use grant_plan::{CommandLine, ShellHoldings};
+    use moho_abi::grant::Manifest;
     use program_table::NO_NOTE_MANIFEST;
     let say = |v: Option<super::Vouched>, holds: bool, declared: Option<Manifest>, line: &[u8]| {
         let CommandLine::Run(spec) = grant_plan::parse(line) else {
@@ -76,10 +76,10 @@ fn capabilities_of_an_image_names_its_provenance_the_gate_and_what_the_note_asks
     );
     assert!(vouched_clock.contains("its manifest note asks for: output bytes, the clock"));
 
-    // A note's `machine` and `share` are read from the note, not from the placeholder row.
+    // A note's `machine_statistics` and `job_budget` are read from the note, not from the placeholder row.
     let asks_machine_and_share = Manifest {
-        machine: true,
-        share: true,
+        machine_statistics: true,
+        job_budget: true,
         ..NO_NOTE_MANIFEST
     };
     let vouched_procps = say(by(3, false), false, Some(asks_machine_and_share), b"bin/x");
@@ -603,7 +603,11 @@ fn the_arg_line_follows_the_manifest_for_every_program() {
         let m = prog.manifest();
         let takes_arg = m.program_argument == ProgramArgumentDeclaration::Required;
         let mut line = String::from(prog.name());
-        if let MemoryGrantDeclaration::Required { minimum, .. } = m.memory_grant {
+        if let MemoryGrantDeclaration::Required {
+            minimum_pages: minimum,
+            ..
+        } = m.memory_grant
+        {
             line.push_str(&std::format!(" --mem {minimum}"));
         }
         line.push_str(" 21");
@@ -788,7 +792,7 @@ fn capabilities_refuses_a_second_stream_the_program_never_declared() {
 fn a_manifest_note_names_the_kind_of_output_it_asks_for() {
     let asks = |output| {
         shown(|o| {
-            let m = grant_contract::Manifest {
+            let m = moho_abi::grant::Manifest {
                 output,
                 ..program_table::NO_NOTE_MANIFEST
             };

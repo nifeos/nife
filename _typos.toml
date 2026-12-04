@@ -179,7 +179,7 @@ MKE2FS_CONFIG = "MKE2FS_CONFIG"
 # test feeds `parse(b"hlep")` to prove an unknown word becomes a Run command rather than a builtin.
 # Correcting it would delete the test's subject.
 hlep = "hlep"
-# Deliberate wordplay in a `globally_unique_identifier_partition_table` test comment: "it is just
+# Deliberate wordplay in a `globally_unique_id_partition_table` test comment: "it is just
 # what everybody does, and here are two everybodies".
 everybodies = "everybodies"
 # ACPI Namespace Device Declaration, one of the DMAR's remapping-structure type codes named beside

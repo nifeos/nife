@@ -555,8 +555,8 @@ fn arm_watchdog() -> Option<Watchdog> {
          SYS CRG at {:#x} ({})",
         core::str::from_utf8(found.compatible).unwrap_or("?"),
         found.base,
-        sys.base_physical_address,
-        if sys.from_tree {
+        sys.base_physical_address(),
+        if sys.is_from_tree() {
             "named by this machine's tree"
         } else {
             "NOT named by this tree: the constant both published trees agree on"
@@ -609,12 +609,13 @@ fn arm_watchdog() -> Option<Watchdog> {
 #[cfg(all(soak_watchdog, target_arch = "riscv64"))]
 fn start_watchdog_clocks(
     found: &jh7110_watchdog::Discovered,
-    sys: &jh7110_clock_and_reset::WindowLocation,
+    sys: &jh7110_clock_and_reset::WindowLocation<jh7110_clock_and_reset::System>,
 ) -> bool {
     use jh7110_clock_and_reset::Step;
     let plan = found.clocks_and_resets;
     if !plan
         .plan()
+        .steps()
         .iter()
         .any(|s| matches!(s, Step::EnableClock(_)))
     {
@@ -627,16 +628,16 @@ fn start_watchdog_clocks(
     }
     // SAFETY: `memory::initialize` recorded this window only for a tree that names the watchdog,
     // and `mmu::map_everything` mapped it device-typed in the direct map. The plan's identifiers
-    // were bounded by `SYSTEM` when it was built, and `bring_up` bounds them again.
+    // were bounded by `SYSTEM` when it was built, and `bring_up` refuses a word outside the window.
     let report = unsafe {
         crate::drivers::jh7110_clock_and_reset::bring_up(
-            arch::mmu::phys_to_virt(sys.base_physical_address) as usize,
+            sys,
             &jh7110_clock_and_reset::SYSTEM,
             plan.plan(),
         )
     };
-    let clocks = plan.plan().iter().filter_map(|s| match s {
-        Step::EnableClock(i) => Some(*i),
+    let clocks = plan.plan().steps().iter().filter_map(|s| match s {
+        Step::EnableClock(clock) => Some(clock.index()),
         _ => None,
     });
     for (n, index) in clocks.enumerate().take(report.clocks) {

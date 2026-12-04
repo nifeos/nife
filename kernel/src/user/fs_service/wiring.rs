@@ -6,11 +6,29 @@
 //! Name: provisional (lane `maintainer/last-three-over-2000`, 2026-10-12 UTC), for the module and
 //! the file.
 
-use super::*;
+use driver_process_contract::device_hand_off::BlockDriverRole;
 
-/// The block server's role in the driver binary (must match `components/src/block_driver.rs` and
-/// `components/src/block_driver_roles.rs`).
-const ROLE_BLK_SERVER: u64 = 32;
+use super::*;
+use crate::user::virtual_io_grant;
+
+/// The block server's role in the driver binary, the same number on either grant.
+const ROLE_BLK_SERVER: u64 = BlockDriverRole::Serve as u64;
+
+/// Which grant [`spawn_block_server`] last gave a PCI disk: 0 before any, 1 mediated, 2 direct.
+static PCI_BLOCK_SERVER_GRANT: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
+
+/// **Whether the last block server started on a PCI disk was granted direct**, or `None` before
+/// any started. A virtio-mmio disk, always granted mediated, changes nothing here. The system
+/// tests hold a confining runner to the default with it.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by milestone/1202-block-server-direct.
+#[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))]
+pub fn pci_block_server_was_granted_direct() -> Option<bool> {
+    match PCI_BLOCK_SERVER_GRANT.load(core::sync::atomic::Ordering::Relaxed) {
+        0 => None,
+        grant => Some(grant == 2),
+    }
+}
 
 /// The heap budget the FS server draws RedoxFS's allocations from. RedoxFS keeps a 128 KiB
 /// compress buffer, block buffers, and small tree structures for the images phase 2 serves; 8 MiB
@@ -134,11 +152,86 @@ fn nvme_disk() -> Option<(RendezvousId, Option<RendezvousId>, u64)> {
 /// Returns `(blk_ep, blk_ready, blk_shared)`: the request endpoint, the readiness endpoint, and the
 /// physical base of the region transfers land in. `None` when the IOMMU refuses to attach `dev`.
 ///
-/// The DMA region is `1 + BLK_PAGES` contiguous pages: page 0 for the rings, request header and
-/// status, then the data pages, which are also the region shared with the client, so the device
-/// DMAs up to `BLK_PAGES` blocks straight into it. The crash test and `disk_service` start their
-/// own. See nifeos/record:notes/fs-server/block-server.md.
+/// The grant is the default's (`virtual_io_grant::choose`): direct for a PCI function the IOMMU
+/// confines, mediated otherwise. On either, the DMA region is `1 + BLK_PAGES` contiguous pages:
+/// page 0 for the rings, request header and status, then the data pages, which are also the region
+/// shared with the client, so the device DMAs up to `BLK_PAGES` blocks straight into it. The crash
+/// test and `disk_service` start their own. See nifeos/record:notes/fs-server/block-server.md.
 pub(in crate::user) fn spawn_block_server(
+    blk_image: &'static [u8],
+    dev: crate::virtual_io::BlockDevice,
+) -> Option<(RendezvousId, RendezvousId, u64)> {
+    let Some(d) = dev.pci else {
+        return spawn_block_server_mediated(blk_image, dev);
+    };
+    let (grant, server) = match virtual_io_grant::choose(&d) {
+        Ok(window) => (2, spawn_block_server_direct(blk_image, &d, &window)?),
+        Err(_) => (1, spawn_block_server_mediated(blk_image, dev)?),
+    };
+    PCI_BLOCK_SERVER_GRANT.store(grant, core::sync::atomic::Ordering::Relaxed);
+    Some(server)
+}
+
+/// [`spawn_block_server`] on a direct grant of `d`: its structure pages, a DMA region the IOMMU
+/// confines and the device handoff record, and no `VirtualIo` capability. `None` when no region is
+/// free, the IOMMU refuses the function or its line already has a driver.
+///
+/// BUGS: the region stays the function's, so a start after the first server died reuses and zeroes
+/// the pages its client may still map, and that client reads what the new server transfers. A
+/// mediated start takes fresh pages. A start while the first server lives is refused at the line,
+/// before the region is touched. A start whose region cannot be carved keeps its line routed, so a
+/// later start of that disk is refused. No caller starts one disk twice.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by milestone/1202-block-server-direct.
+fn spawn_block_server_direct(
+    blk_image: &'static [u8],
+    d: &crate::pci::PciVirtualIoDevice,
+    window: &driver_process_contract::virtual_io::RegisterWindow,
+) -> Option<(RendezvousId, RendezvousId, u64)> {
+    let intid = d.intid;
+    let blk_ep = crate::sched::create_rendezvous(); // FS server WRITE (CALL) -> block server READ
+    let blk_ready = crate::sched::create_rendezvous(); // block server WRITE -> the kernel test receives
+    let interrupt_ep = crate::sched::create_rendezvous();
+    // Before the carve, which resets a function carved before and zeroes its region: a line that
+    // already has a driver is a running server's, and this start must not touch it.
+    if !super::super::route_interrupt_or_report(intid, interrupt_ep, "block server", Some(d.rid)) {
+        return None;
+    }
+    let direct = virtual_io_grant::carve(d, window, BlockDriverRole::Serve, 1 + BLK_PAGES)?;
+    let blk_shared = direct.region + FRAME_BYTES; // the data pages start right after the rings page
+    crate::arch::interrupt_controller::enable(intid);
+    let driver = crate::sched::spawn(move || {
+        run(
+            blk_image,
+            Spawn {
+                arg0: 0,
+                arg1: 0,
+                arg2: 0,
+                grants: &[
+                    rendezvous_capability(blk_ep, Rights::READ), // slot 0: RECEIVE blk requests
+                    interrupt_capability(intid),                 // slot 1: the device interrupt
+                    // slot 2: what slot 3 holds, so the readiness endpoint keeps its slot and the
+                    // server gains nothing it does not already hold.
+                    rendezvous_capability(blk_ready, Rights::WRITE),
+                    rendezvous_capability(blk_ready, Rights::WRITE), // slot 3: signal readiness once
+                ],
+                maps: direct.maps(),
+                windows: &direct.windows,
+            },
+        )
+    })
+    .expect("could not spawn the direct block server");
+    // The driver's death gives the line back (milestone 1065 (MSI replaces the interrupt lines on
+    // aarch64 and riscv64) step 1).
+    super::super::own_interrupt_line_or_report(intid, interrupt_ep, driver, "block server");
+    Some((blk_ep, blk_ready, blk_shared))
+}
+
+/// [`spawn_block_server`] on a mediated grant: a `VirtualIo` capability, and the kernel validates
+/// every descriptor.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by milestone/1202-block-server-direct.
+fn spawn_block_server_mediated(
     blk_image: &'static [u8],
     dev: crate::virtual_io::BlockDevice,
 ) -> Option<(RendezvousId, RendezvousId, u64)> {
@@ -167,10 +260,11 @@ pub(in crate::user) fn spawn_block_server(
     let blk_ready = crate::sched::create_rendezvous(); // block server WRITE -> the kernel test receives
 
     let interrupt_ep = crate::sched::create_rendezvous();
+    let intid = dev.intid;
     // A line that already has a driver is refused (step 1 of milestone 1065 (MSI replaces the
     // interrupt lines on aarch64 and riscv64)), and the block server is not started: it would wait
     // on interrupts that go to the other one.
-    if !super::super::route_interrupt_or_report(dev.intid, interrupt_ep, "block server") {
+    if !super::super::route_interrupt_or_report(intid, interrupt_ep, "block server", dev.rid) {
         crate::virtual_io::unregister(vid);
         for page in 0..(1 + BLK_PAGES) as u64 {
             crate::memory::free(page_frames::PageFrame::from_physical_address(
@@ -179,7 +273,7 @@ pub(in crate::user) fn spawn_block_server(
         }
         return None;
     }
-    crate::arch::interrupt_controller::enable(dev.intid);
+    crate::arch::interrupt_controller::enable(intid);
     let driver = crate::sched::spawn(move || {
         // The driver's death gives the slot back (§16 (object revocation), amendment of
         // 2026-10-27).
@@ -204,7 +298,7 @@ pub(in crate::user) fn spawn_block_server(
                 arg2: 0,
                 grants: &[
                     rendezvous_capability(blk_ep, Rights::READ), // slot 0: RECEIVE blk requests
-                    interrupt_capability(dev.intid),             // slot 1: the device interrupt
+                    interrupt_capability(intid),                 // slot 1: the device interrupt
                     virtual_io_capability(vid),                  // slot 2: the confined transport
                     rendezvous_capability(blk_ready, Rights::WRITE), // slot 3: signal readiness once
                 ],
@@ -215,7 +309,7 @@ pub(in crate::user) fn spawn_block_server(
     })
     .expect("could not spawn the block server");
     // And the line, owned by the spawner (milestone 1065 step 1).
-    super::super::own_interrupt_line_or_report(dev.intid, interrupt_ep, driver, "block server");
+    super::super::own_interrupt_line_or_report(intid, interrupt_ep, driver, "block server");
 
     Some((blk_ep, blk_ready, blk_shared))
 }

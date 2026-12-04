@@ -33,6 +33,24 @@ fn disk_pci_path() -> String {
 /// block: the driver writes a pattern there and reads it back, so nothing else on the disk is a
 /// write target. Regenerating per run rebuilds scratch to zeros, keeping runs independent.
 pub(crate) fn mkdisk() -> bool {
+    let Some(img) = nifefs_disk() else {
+        eprintln!("mkdisk: could not build the image");
+        return false;
+    };
+    // One identical image per transport; see disk_pci_path for why they cannot share a file.
+    for path in [disk_path(), disk_pci_path()] {
+        if let Err(e) = std::fs::write(&path, &img) {
+            eprintln!("mkdisk: could not write {path}: {e}");
+            return false;
+        }
+    }
+    true
+}
+
+/// The bytes [`mkdisk`] writes.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by lane/announce-needs-its-window.
+pub(crate) fn nifefs_disk() -> Option<Vec<u8>> {
     let files: [(&str, &[u8]); 3] = [
         (
             "motd",
@@ -46,18 +64,8 @@ pub(crate) fn mkdisk() -> bool {
     ];
     let size = nifefs::image_size(&files).max(64 * 1024); // pad to a friendly size
     let mut img = std::vec![0u8; size];
-    if nifefs::write_image(&files, &mut img).is_err() {
-        eprintln!("mkdisk: could not build the image");
-        return false;
-    }
-    // One identical image per transport; see disk_pci_path for why they cannot share a file.
-    for path in [disk_path(), disk_pci_path()] {
-        if let Err(e) = std::fs::write(&path, &img) {
-            eprintln!("mkdisk: could not write {path}: {e}");
-            return false;
-        }
-    }
-    true
+    nifefs::write_image(&files, &mut img).ok()?;
+    Some(img)
 }
 
 // ===========================================================================================
@@ -1116,6 +1124,12 @@ fn stage_subtree() -> Option<String> {
         eprintln!("mkredoxfs: cannot stage milestone 121's priced tree: {e}");
         return None;
     }
+    // A listing must name a symbolic link as one, which `std_exerciser` checks.
+    let link = root.join(file_system_fixture::LINK_NAME);
+    if let Err(e) = std::os::unix::fs::symlink(file_system_fixture::MOTD_NAME, link) {
+        eprintln!("mkredoxfs: cannot stage the symbolic link: {e}");
+        return None;
+    }
     Some(root.display().to_string())
 }
 
@@ -1160,7 +1174,7 @@ fn gpt_disk_path() -> String {
 
 /// Build the milestone-57 test disk: a 64 MiB image whose partition table **`sgdisk` wrote**.
 ///
-/// A disk `crates/globally_unique_identifier_partition_table` laid out would test the reader
+/// A disk `crates/globally_unique_id_partition_table` laid out would test the reader
 /// against its own writer, making every mistake symmetrically. So the bytes come from the committed
 /// fixture in that crate's `tests/fixtures/`, produced by `sgdisk` 1.0.10 (gptfdisk, C++);
 /// `tests/real_disks.rs` has the regeneration commands. The fixture is the first 34 and last 33
@@ -1169,8 +1183,7 @@ fn gpt_disk_path() -> String {
 pub(crate) fn mkgptdisk() -> bool {
     const BLOCK: usize = 512;
     const BLOCKS: usize = 131_072; // 64 MiB
-    let dir =
-        workspace_root().join("crates/globally_unique_identifier_partition_table/tests/fixtures");
+    let dir = workspace_root().join("crates/globally_unique_id_partition_table/tests/fixtures");
     let (Ok(head), Ok(tail)) = (
         std::fs::read(dir.join("sgdisk-64m.head")),
         std::fs::read(dir.join("sgdisk-64m.tail")),

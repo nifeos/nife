@@ -350,7 +350,7 @@ static MSI_NEXT: AtomicU32 = AtomicU32::new(0);
 #[derive(Clone, Copy)]
 struct MsiGrant {
     requester_id: u32,
-    target: pci_configuration_space::MsiTarget,
+    target: crate::pci::MsiTarget,
 }
 
 /// **Every MSI vector handed out, by offset from [`MSI_VECTOR_BASE`]**, so a function brought up
@@ -413,7 +413,7 @@ pub(crate) const MSI_VECTORS: u32 = SPURIOUS_VECTOR as u32 - MSI_VECTOR_BASE as 
 /// do. See nifeos/record:notes/x86-port/traps.md.
 ///
 /// Name: provisional (milestone 215).
-pub fn alloc_msi_vector(requester_id: u32) -> Option<(u32, pci_configuration_space::MsiTarget)> {
+pub fn alloc_msi_vector(requester_id: u32) -> Option<(u32, crate::pci::MsiTarget)> {
     let mut grants = MSI_GRANTS.lock();
     let held = grants.iter().enumerate().find_map(|(offset, grant)| {
         grant
@@ -475,8 +475,8 @@ pub fn alloc_msi_vector(requester_id: u32) -> Option<(u32, pci_configuration_spa
 /// `destination`**: physical destination, `Fixed` delivery, edge trigger.
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by lane/msi-vectors-freed-at-driver-exit.
-fn compatibility_message(vector: u32, destination: u8) -> pci_configuration_space::MsiTarget {
-    pci_configuration_space::MsiTarget {
+fn compatibility_message(vector: u32, destination: u8) -> crate::pci::MsiTarget {
+    crate::pci::MsiTarget {
         message_address: LOCAL_APIC_MSI_BASE | (u64::from(destination) << 12),
         data: vector,
     }

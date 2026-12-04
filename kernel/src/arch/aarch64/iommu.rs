@@ -27,7 +27,7 @@ use crate::sync::{InterruptSafeMutualExclusionLock, rank};
 ///
 /// Name: provisional.
 #[doc(alias = "SMMU_IDR0")]
-const IDENTIFICATION_REGISTER_0: u64 = 0x00;
+const ID_REGISTER_0: u64 = 0x00;
 const IDR1: u64 = 0x04;
 const CR0: u64 = 0x20;
 const CR0ACK: u64 = 0x24;
@@ -72,7 +72,7 @@ const STE_BYTES: u64 = 64;
 
 /// `STRTAB_BASE_CFG.SPLIT`, the bit at which a stream id divides into a level-one index above and
 /// a leaf index below: 6, so a leaf holds 64 STEs and fills exactly one frame (Arm IHI 0070,
-/// 6.3.24). Linux's `STRTAB_SPLIT` is 8, a leaf of four frames.
+/// 6.3.24). OpenBSD's `smmu.c` uses 8, a leaf of four frames.
 ///
 /// Name: provisional.
 #[doc(alias = "SPLIT")]
@@ -238,7 +238,7 @@ pub fn initialize(base: u64) {
         assert!(spins < 1_000_000, "SMMU GBPA update never completed");
     }
 
-    let idr0 = r32(base, IDENTIFICATION_REGISTER_0);
+    let idr0 = r32(base, ID_REGISTER_0);
     assert!(
         (idr0 >> 27) & 0b11 == 0b01,
         "SMMU walks only a linear stream table (IDR0 {idr0:#x}); this driver builds two levels"

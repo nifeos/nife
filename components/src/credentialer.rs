@@ -248,7 +248,7 @@ fn wipe(window: MappedWindow) {
     proto::wipe(page);
 }
 
-/// Fill `out` with bytes from the entropy service, `entropy_contract::MAXIMUM_BYTES` at a time.
+/// Fill `out` with bytes from the entropy service, `moho_abi::entropy::MAXIMUM_BYTES` at a time.
 /// `false` when the service could not supply them, which every caller treats as fatal to the
 /// request.
 ///
@@ -257,22 +257,22 @@ fn wipe(window: MappedWindow) {
 fn fill(out: &mut [u8]) -> bool {
     let mut done = 0;
     while done < out.len() {
-        let want = (out.len() - done).min(entropy_contract::MAXIMUM_BYTES as usize);
+        let want = (out.len() - done).min(moho_abi::entropy::MAXIMUM_BYTES);
         let (r0, r1) = call(
             ENTROPY,
-            entropy_contract::request(entropy_contract::GET, want as u64)
+            moho_abi::entropy::request(moho_abi::entropy::Operation::GET, want)
                 .expect("GET is a defined operation"),
             0,
         );
         // `delivered` is what makes "no entropy capability" distinguishable from "no entropy"
         // without a probe: a count is 0..=8 and every kernel error is a huge u64.
-        let Some(n) = entropy_contract::delivered_bytes(r0) else {
+        let Some(n) = moho_abi::entropy::delivered_bytes(r0) else {
             return false;
         };
         if n < want {
             return false;
         }
-        done += entropy_contract::copy_delivered_bytes(n, r1, &mut out[done..]);
+        done += moho_abi::entropy::copy_delivered_bytes(n, r1, &mut out[done..]);
     }
     true
 }

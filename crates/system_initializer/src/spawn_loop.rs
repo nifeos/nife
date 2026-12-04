@@ -60,7 +60,7 @@ pub(super) struct Channels {
     /// READ on the wall clock, endowed to a child whose manifest declares one (DECISIONS §43).
     pub(super) clock_page: u64,
     /// READ on the inert-configuration page, endowed to a child whose manifest declares
-    /// [`grant_contract::Manifest::configuration`] (DECISIONS §111 (inert configuration is a read-only page)). [`clock_page`](Channels::clock_page)'s
+    /// [`moho_abi::grant::Manifest::configuration`] (DECISIONS §111 (inert configuration is a read-only page)). [`clock_page`](Channels::clock_page)'s
     /// twin in every respect: unconditional, read-only, and handed on only where the manifest asks.
     pub(super) config_page: u64,
     /// WRITE-delegable: the endpoint the terminal's sink adapter serves, which is where a declared
@@ -82,18 +82,18 @@ pub(super) struct Channels {
     pub(super) disk: Option<Fs>,
     /// **A client view of the entropy service** (milestone 111 (endow a child with entropy)),
     /// endowed `WRITE`, the right to `CALL`, to a child whose manifest declares
-    /// [`grant_contract::Manifest::entropy`]; the progenitor keeps the full-rights capability it
+    /// [`moho_abi::grant::Manifest::entropy`]; the progenitor keeps the full-rights capability it
     /// retyped and never receives on it. `None` on a boot that built no entropy service (no
     /// virtio-rng device, no `entropy` program in the initial ramdisk, or a service that did not
-    /// answer `READY`), and then a declaring child gets an empty [`grant_contract::ENTROPY_SLOT`] and
+    /// answer `READY`), and then a declaring child gets an empty [`moho_abi::grant::ENTROPY_SLOT`] and
     /// says so rather than drawing predictable bytes. The shell holds none, since nothing it does
     /// as a builtin is unpredictable.
     pub(super) entropy: Option<u64>,
     /// **The network stack's client endpoint** (milestone 590 (provisional)), endowed to a child
-    /// whose manifest declares [`grant_contract::Manifest::network`]. [`entropy`](Channels::entropy)'s
+    /// whose manifest declares [`moho_abi::grant::Manifest::network`]. [`entropy`](Channels::entropy)'s
     /// shape exactly: the progenitor keeps the full-rights capability it retyped and never receives
     /// on it, and places `WRITE` for a declaring child. `None` on a boot with no NIC or no
-    /// `net_stack`, and then a declaring child holds an empty [`grant_contract::NETWORK_SLOT`] and says
+    /// `net_stack`, and then a declaring child holds an empty [`moho_abi::grant::NETWORK_SLOT`] and says
     /// so. The shell holds none, for `entropy`'s reason: nothing it does as a builtin reaches the
     /// network.
     pub(super) network: Option<u64>,
@@ -104,13 +104,13 @@ pub(super) struct Channels {
     /// it ([`SpawnEndpoint::resolver_for`]).
     pub(super) resolver: Option<IdleResolver>,
     /// **The reboot object** (milestone 805, DECISIONS §251), endowed `WRITE` to a child whose
-    /// manifest declares [`grant_contract::Manifest::reboot`], and to nothing else. `None` only on a
+    /// manifest declares [`moho_abi::grant::Manifest::reboot`], and to nothing else. `None` only on a
     /// kernel that did not grant it, and then a declaring child holds an empty
-    /// [`grant_contract::REBOOT_SLOT`] and says so. The shell holds none: restarting the machine is not
+    /// [`moho_abi::grant::REBOOT_SLOT`] and says so. The shell holds none: restarting the machine is not
     /// something a builtin does.
     pub(super) reboot: Option<u64>,
     /// **The board's PMIC route** (milestone 1062 (the device control planes leave the kernel), step 5), endowed `WRITE` at
-    /// [`grant_contract::POWER_MANAGEMENT_CHIP_ROUTE_SLOT`] beside the reboot object, and to nothing
+    /// [`moho_abi::grant::POWER_MANAGEMENT_CHIP_ROUTE_SLOT`] beside the reboot object, and to nothing
     /// else. `None` on every machine whose kernel spawned no route, and then the declaring child
     /// holds an empty slot and asks the reboot object alone.
     pub(super) power_management_chip_route: Option<u64>,
@@ -316,14 +316,14 @@ impl Delegated {
 /// What a request resolved to before anything is built: the one manifest, the word a refusal
 /// answers with, the image's parsed bytes when it is one, and the verb read from its argv.
 struct Resolved {
-    manifest: Option<grant_contract::Manifest>,
+    manifest: Option<moho_abi::grant::Manifest>,
     /// The reply a job that is not built answers with: a sentinel and the two words it carries.
     failure: (u64, u64, u64),
     image_elf: Option<static_elf::Elf<'static>>,
     /// The digest of an image the live generation vouched for, which its zone grants are keyed on
     /// (milestone 892).
     image_digest: Option<measured_boot::Digest>,
-    verb: [u8; grant_contract::MAXIMUM_VERB_BYTES],
+    verb: [u8; moho_abi::grant::MAXIMUM_VERB_BYTES],
     verb_len: Option<usize>,
     /// **The approval a delegated line asked to act within** (milestone 911 (scripted installs
     /// grant only what the owner's approval file allows)), as the line's `--within <name>` said.
@@ -357,14 +357,14 @@ impl Wants {
     /// Read each declaration from the program's own manifest, never from the request: a person
     /// designates none of these, so no bit on the wire carries them. See
     /// nifeos/record:notes/system-initializer/the-spawn-service.md, "What a manifest declares that no command line can".
-    fn of(manifest: Option<grant_contract::Manifest>) -> Wants {
+    fn of(manifest: Option<moho_abi::grant::Manifest>) -> Wants {
         let wants_clock = manifest.is_some_and(|m| m.clock);
         let wants_domain = manifest.is_some_and(|m| m.domain);
         let wants_config = manifest.is_some_and(|m| m.configuration);
         let wants_entropy = manifest.is_some_and(|m| m.entropy);
         let wants_network = manifest.is_some_and(|m| m.network);
-        let wants_machine = manifest.is_some_and(|m| m.machine);
-        let wants_share = manifest.is_some_and(|m| m.share);
+        let wants_machine = manifest.is_some_and(|m| m.machine_statistics);
+        let wants_share = manifest.is_some_and(|m| m.job_budget);
         // `program_table::image_can_carry` keeps this off every image, so only the built-in `reboot`.
         let wants_reboot = manifest.is_some_and(|m| m.reboot);
         let wants_sync = manifest.is_some_and(|m| m.sync);
@@ -663,9 +663,9 @@ impl Service<'_> {
                 program_table::image_region_pages(
                     spawn_protocol::image_pages(spawn_protocol::image_len(w0)),
                     if wiring.program_arguments {
-                        grant_contract::StartupContract::Std
+                        moho_abi::grant::StartupContract::Std
                     } else {
-                        grant_contract::StartupContract::Native
+                        moho_abi::grant::StartupContract::Native
                     },
                     JOB_REGION_PAGES,
                 ),
@@ -694,7 +694,7 @@ impl Service<'_> {
     /// A session is built from this process's own copies alone and takes no delegated capability,
     /// so a request that delegated one is malformed and refused. The honest shell sends none: the
     /// manifest forbids `--mem`, a redirection and every pipeline operator, and declares neither
-    /// `machine` nor `interruptible`. A manifest that declared one would refuse every launch.
+    /// `machine_statistics` nor `interruptible`. A manifest that declared one would refuse every launch.
     fn launch_graphical_terminal(&mut self, req: &Request) {
         let Channels {
             result_ep,
@@ -712,9 +712,12 @@ impl Service<'_> {
             || req.delegated.arrived().next().is_some();
         let answer = if malformed {
             spawn_protocol::SPAWN_FAILED
-        } else if !graphical_terminal_capabilities.held {
-            spawn_protocol::SPAWN_NO_DISPLAY
-        } else {
+        } else if graphical_terminal_capabilities.gpu.is_some()
+            && graphical_terminal_capabilities.has_live_driver()
+        {
+            // Before anything is split or reset: the last session's drivers are still running.
+            spawn_protocol::SPAWN_DISPLAY_BUSY
+        } else if let Some(gpu) = graphical_terminal_capabilities.gpu {
             let built = match (
                 self.progs[Program::GraphicalTerminal.id() as usize].as_ref(),
                 self.spawn.split(jobs_ut, GRAPHICAL_TERMINAL_SESSION_PAGES),
@@ -726,10 +729,8 @@ impl Service<'_> {
                         deaths,
                         boot_terminal,
                         result_ep,
-                        gpu: &graphical_terminal_capabilities.gpu,
-                        kbd: graphical_terminal_capabilities
-                            .keyboard
-                            .then_some(&graphical_terminal_capabilities.kbd),
+                        gpu,
+                        kbd: graphical_terminal_capabilities.keyboard,
                         program: elf,
                     },
                     graphical_terminal_capabilities,
@@ -742,6 +743,8 @@ impl Service<'_> {
                 Ok(()) => return,
                 Err(()) => spawn_protocol::SPAWN_FAILED,
             }
+        } else {
+            spawn_protocol::SPAWN_NO_DISPLAY
         };
         send(result_ep, answer, 0, 0);
     }
@@ -797,20 +800,17 @@ impl Service<'_> {
                 }
             }
         });
+        // SAFETY: `receive_args` mapped the shell's frame read-only at `theirs`, one page, and it
+        // stays mapped until the shell reclaims its frame after this request's answer.
+        let args_page = args_seen.map(|theirs| unsafe {
+            core::slice::from_raw_parts(theirs as *const u8, spawn_protocol::IMAGE_PAGE as usize)
+        });
         // The verb is read from the shell's page before the region is split, which an installer
         // holder's manifest sizes, and checked again against the child's copy ([`copy_args`]).
-        let mut verb = [0u8; grant_contract::MAXIMUM_VERB_BYTES];
-        let verb_len = args_seen.and_then(|theirs| {
-            // SAFETY: `receive_args` mapped the shell's frame read-only at `theirs`, one page, and
-            // it stays mapped until the shell reclaims its frame after this request's answer.
-            let page = unsafe {
-                core::slice::from_raw_parts(
-                    theirs as *const u8,
-                    spawn_protocol::IMAGE_PAGE as usize,
-                )
-            };
-            let mut read = [0u8; grant_contract::MAXIMUM_VERB_BYTES];
-            let w = grant_contract::page_verb(page, &mut read)?;
+        let mut verb = [0u8; moho_abi::grant::MAXIMUM_VERB_BYTES];
+        let verb_len = args_page.and_then(|page| {
+            let mut read = [0u8; moho_abi::grant::MAXIMUM_VERB_BYTES];
+            let w = moho_abi::grant::page_verb(page, &mut read)?;
             verb[..w.len()].copy_from_slice(w);
             Some(w.len())
         });
@@ -820,22 +820,16 @@ impl Service<'_> {
         // progenitor reads it when it places the installer endpoint, and the badge carries the
         // approval the name is stored under.
         let mut within = [0u8; 32];
-        let within_len = args_seen.and_then(|theirs| {
-            // SAFETY: `receive_args` mapped the shell's frame read-only at `theirs`, one page,
-            // and it stays mapped until the shell reclaims its frame after this request's answer.
-            let page = unsafe {
-                core::slice::from_raw_parts(
-                    theirs as *const u8,
-                    spawn_protocol::IMAGE_PAGE as usize,
-                )
-            };
-            grant_contract::delegated_identity(page, &mut within)
+        let within_len = args_page.and_then(|page| {
+            let name = program_table::delegated_identity(page)?;
+            within[..name.len()].copy_from_slice(name);
+            Some(name.len())
         });
         let manifest = if wiring.image {
             image_manifest
         } else {
             let verb = verb_len.map(|n| &verb[..n]);
-            prog.map(|p| grant_contract::narrow_by_verb(&p.manifest(), p.verbs(), verb))
+            prog.map(|p| p.narrowed_by_verb(&p.manifest(), verb))
         };
         let failure = if unvouched && !presented {
             (spawn_protocol::SPAWN_UNVOUCHED, 0, 0)
@@ -935,7 +929,7 @@ impl Service<'_> {
         // The region comes before any grant: a directory grant's caretaker is built from the same
         // region as the program it serves (§92 (a caretaker is supervised by the client it serves)).
         let std_layout =
-            manifest.is_some_and(|m| m.startup == grant_contract::StartupContract::Std);
+            manifest.is_some_and(|m| m.startup == moho_abi::grant::StartupContract::Std);
         let wants_installer = manifest.is_some_and(|m| m.installer);
         let (region, held_misfit) =
             self.job_region(req, manifest, image_region, (std_layout, wants_installer));
@@ -944,7 +938,7 @@ impl Service<'_> {
         let store = manifest
             .and_then(|m| match m.activation_directory {
                 true => Some(ActivationGrant::ReadOnly),
-                false => m.indexes.rights().map(ActivationGrant::IndexStore),
+                false => m.index_store.rights().map(ActivationGrant::IndexStore),
             })
             .filter(|_| std_layout && !req.wiring.directory_grant && req.badge == 0);
         let dir = self.wire_directory(req, manifest, region, (wants.sync, store));
@@ -1044,7 +1038,7 @@ impl Service<'_> {
     fn job_region(
         &mut self,
         req: &Request,
-        manifest: Option<grant_contract::Manifest>,
+        manifest: Option<moho_abi::grant::Manifest>,
         image_region: Option<u64>,
         (std_layout, wants_installer): (bool, bool),
     ) -> (Option<u64>, bool) {
@@ -1068,8 +1062,9 @@ impl Service<'_> {
     fn console_input(&self, req: &Request, wants: &Wants, std_layout: bool) -> (Option<u64>, bool) {
         let quiet = req.delegated.screen.is_some() || (req.wiring.held && req.wiring.screen);
         let wants_stdin = std_layout && wants.console_input && !quiet;
+        let badge = u64::from(terminal_contract::Badge::STDIN);
         let stdin = wants_stdin
-            .then(|| badged(self.c.boot_terminal, terminal_contract::STDIN_BADGE).ok())
+            .then(|| badged(self.c.boot_terminal, badge).ok())
             .flatten();
         (stdin, wants_stdin && stdin.is_none())
     }
@@ -1091,7 +1086,7 @@ impl Service<'_> {
     fn split_job_region(
         &mut self,
         req: &Request,
-        manifest: Option<grant_contract::Manifest>,
+        manifest: Option<moho_abi::grant::Manifest>,
         image_region: Option<u64>,
         (std_layout, wants_installer): (bool, bool),
     ) -> Option<u64> {
@@ -1130,7 +1125,7 @@ impl Service<'_> {
         let own_ut = self.c.own_ut;
         let page = match (std_layout, region, seen) {
             (true, Some(r), Some(theirs)) => copy_args(own_ut, r, theirs, |copy| {
-                grant_contract::page_verb(copy, &mut [0u8; grant_contract::MAXIMUM_VERB_BYTES])
+                moho_abi::grant::page_verb(copy, &mut [0u8; moho_abi::grant::MAXIMUM_VERB_BYTES])
                     == job.verb()
             }),
             _ => None,
@@ -1147,7 +1142,7 @@ impl Service<'_> {
         &mut self,
         req: &Request,
         job: &Resolved,
-        manifest: Option<grant_contract::Manifest>,
+        manifest: Option<moho_abi::grant::Manifest>,
         region: Option<u64>,
         (std_layout, wants_installer): (bool, bool),
         label: u64,
@@ -1173,7 +1168,7 @@ impl Service<'_> {
     fn package_parts(
         &mut self,
         req: &Request,
-        manifest: Option<grant_contract::Manifest>,
+        manifest: Option<moho_abi::grant::Manifest>,
         region: Option<u64>,
         (std_layout, wants_installer): (bool, bool),
         label: u64,
@@ -1211,7 +1206,7 @@ impl Service<'_> {
         directory_grant: bool,
         (bound, channel): (Option<Fs>, Option<Fs>),
         (region, grant, page): (Option<u64>, Option<GrantWords>, Option<&ShellGrant>),
-        manifest: Option<grant_contract::Manifest>,
+        manifest: Option<moho_abi::grant::Manifest>,
     ) -> Option<u64> {
         if let Some(b) = bound {
             match (page.filter(|p| p.is_set()), region, grant) {
@@ -1252,7 +1247,7 @@ impl Service<'_> {
     fn wire_directory(
         &mut self,
         req: &Request,
-        manifest: Option<grant_contract::Manifest>,
+        manifest: Option<moho_abi::grant::Manifest>,
         region: Option<u64>,
         (wants_sync, store): (bool, Option<ActivationGrant>),
     ) -> DirWiring {
@@ -1339,7 +1334,7 @@ impl Service<'_> {
         // A directory grant that produced no capability refuses the spawn: a program told to act on
         // something and holding nothing is the one outcome this model must never trade away.
         let dir_failed = wiring.directory_grant && narrowed.is_none();
-        // The window's badge bound by `file_system::BIND_SYNC`, so the server answers `SYNC` alone; no page,
+        // The window's badge bound by `file_system::Operation::BIND_SYNC`, so the server answers `SYNC` alone; no page,
         // since a sync carries no bytes. `reboot` must not start unable to sync when there is a
         // filesystem, and with none the slot is left empty.
         let sync_ep = match (wants_sync && self.fs_scoped, fs, window) {
@@ -1367,7 +1362,7 @@ impl Service<'_> {
     /// disk tree's pool, the disk tree's endpoint badged with it, and a caretaker over that.
     fn wire_mounted(
         &mut self,
-        manifest: Option<grant_contract::Manifest>,
+        manifest: Option<moho_abi::grant::Manifest>,
         region: Option<u64>,
         tree: Fs,
         (care_words, name, set): ((u64, u64, u64), &[u8], &[u8]),
@@ -1426,7 +1421,7 @@ impl Service<'_> {
     fn native_endowment(
         &self,
         req: &Request,
-        manifest: Option<grant_contract::Manifest>,
+        manifest: Option<moho_abi::grant::Manifest>,
         wants: &Wants,
         dir: &DirWiring,
         out: (u64, u64),
@@ -1490,7 +1485,7 @@ impl Service<'_> {
     fn named_slots(
         &self,
         req: &Request,
-        manifest: Option<grant_contract::Manifest>,
+        manifest: Option<moho_abi::grant::Manifest>,
         wants: &Wants,
         sync_ep: Option<u64>,
     ) -> ([(u64, u64, u64); 9], usize) {
@@ -1520,7 +1515,7 @@ impl Service<'_> {
             // them, since the progenitor's `deaths` holds none of them (milestone 933).
             let domain = req.delegated.held.map_or(deaths, |(_, exit)| exit);
             placed_buf[placed_n] = (
-                grant_contract::DOMAIN_SLOT,
+                moho_abi::grant::DOMAIN_SLOT,
                 domain,
                 moho_abi::rights::ENUMERATE,
             );
@@ -1529,17 +1524,17 @@ impl Service<'_> {
         // `WRITE` alone, the right to `CALL`: `READ` would let it take another client's request,
         // and `GRANT` would let it hand the service on. The network's slot is narrowed the same way.
         if let (true, Some(ep)) = (wants.entropy, entropy) {
-            placed_buf[placed_n] = (grant_contract::ENTROPY_SLOT, ep, moho_abi::rights::WRITE);
+            placed_buf[placed_n] = (moho_abi::grant::ENTROPY_SLOT, ep, moho_abi::rights::WRITE);
             placed_n += 1;
         }
         if let (true, Some(ep)) = (wants.network, network) {
-            placed_buf[placed_n] = (grant_contract::NETWORK_SLOT, ep, moho_abi::rights::WRITE);
+            placed_buf[placed_n] = (moho_abi::grant::NETWORK_SLOT, ep, moho_abi::rights::WRITE);
             placed_n += 1;
         }
         // The job pool with `ENUMERATE` alone answers `moho_abi::memory_region::USAGE` and nothing that
         // spends, splits or destroys.
         if let (true, Some(page)) = (wants.machine, req.delegated.machine_page) {
-            placed_buf[placed_n] = (grant_contract::MACHINE_SLOT, page, moho_abi::rights::READ);
+            placed_buf[placed_n] = (moho_abi::grant::MACHINE_SLOT, page, moho_abi::rights::READ);
             placed_n += 1;
         }
         if wants.share {
@@ -1547,7 +1542,7 @@ impl Service<'_> {
             // other job's is the progenitor's pool.
             let share = req.delegated.share.unwrap_or(jobs_ut);
             placed_buf[placed_n] = (
-                grant_contract::SHARE_SLOT,
+                moho_abi::grant::SHARE_SLOT,
                 share,
                 moho_abi::rights::ENUMERATE,
             );
@@ -1555,21 +1550,21 @@ impl Service<'_> {
         }
         // `WRITE` alone: the child can invoke the reboot object and cannot hand it on.
         if let (true, Some(r)) = (wants.reboot, reboot) {
-            placed_buf[placed_n] = (grant_contract::REBOOT_SLOT, r, moho_abi::rights::WRITE);
+            placed_buf[placed_n] = (moho_abi::grant::REBOOT_SLOT, r, moho_abi::rights::WRITE);
             placed_n += 1;
         }
         // `WRITE` alone, the right to `CALL` the route, under the same declaration: the route
         // restarts the board and does nothing else.
         if let (true, Some(route)) = (wants.reboot, power_management_chip_route) {
             placed_buf[placed_n] = (
-                grant_contract::POWER_MANAGEMENT_CHIP_ROUTE_SLOT,
+                moho_abi::grant::POWER_MANAGEMENT_CHIP_ROUTE_SLOT,
                 route,
                 moho_abi::rights::WRITE,
             );
             placed_n += 1;
         }
         if let Some(f) = sync_ep {
-            placed_buf[placed_n] = (grant_contract::SYNC_SLOT, f, moho_abi::rights::WRITE);
+            placed_buf[placed_n] = (moho_abi::grant::SYNC_SLOT, f, moho_abi::rights::WRITE);
             placed_n += 1;
         }
         (placed_buf, placed_n)
@@ -1825,10 +1820,10 @@ impl Service<'_> {
             let (w0, w1, w2) = failure;
             send(result_ep, w0, w1, w2);
         }
-        // The shell drains the second stream to `OPERATION_END_OF_STREAM` before reading anything else, and a
+        // The shell drains the second stream to `Operation::END_OF_STREAM` before reading anything else, and a
         // child never built cannot end it, so the progenitor does.
         if !ok && let Some(ep) = req.delegated.diagnostics {
-            send(ep, byte_sink_contract::end_of_stream(), 0, 0);
+            send(ep, moho_abi::byte_sink::end_of_stream(), 0, 0);
         }
     }
 }

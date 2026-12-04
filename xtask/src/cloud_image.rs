@@ -41,9 +41,9 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 use file_allocation_table as fat;
-use globally_unique_identifier_partition_table::entry::Entry;
-use globally_unique_identifier_partition_table::guid::types;
-use globally_unique_identifier_partition_table::{
+use globally_unique_id_partition_table::entry::Entry;
+use globally_unique_id_partition_table::guid::types;
+use globally_unique_id_partition_table::{
     DEFAULT_ENTRY_COUNT, PRIMARY_HEADER_LOGICAL_BLOCK_ADDRESS, PartitionTable, entry,
 };
 use uuid::Builder;

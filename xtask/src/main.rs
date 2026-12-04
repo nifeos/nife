@@ -50,6 +50,7 @@ mod measure;
 mod network_bench;
 mod package;
 mod portable_executable;
+mod refused_component;
 mod region_check;
 mod restamp;
 mod rollback;

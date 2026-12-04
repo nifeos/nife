@@ -278,8 +278,9 @@ fn start_admin(image: &'static [u8], found: &Found) -> Result<Admin, Absent> {
 const DATA_PLANE_MAPS: usize = DATA_PLANE_PAGES as usize + 1;
 
 /// **Spawn a data plane** on the run at `dma`, with `request` and `ready` at its first two slots
-/// and the admin process's control endpoint at the third. Its run and BAR0's doorbell page at
-/// `bar0` are spawn-time mappings listed on its startup page, which it holds no name for.
+/// and the admin process's control endpoint, badged [`contract::DATA_PLANE_BADGE`], at the third.
+/// Its run and BAR0's doorbell page at `bar0` are spawn-time mappings listed on its startup page,
+/// which it holds no name for.
 fn spawn_data_plane(
     image: &'static [u8],
     request: crate::capability_object::Capability,
@@ -314,7 +315,11 @@ fn spawn_data_plane(
         let grant_list = [
             request,
             ready,
-            rendezvous_capability(control, Rights::WRITE),
+            crate::capability_object::rendezvous_capability_badged(
+                control,
+                Rights::WRITE,
+                contract::DATA_PLANE_BADGE,
+            ),
         ];
         const _: () = assert!(data_plane_slots::CONTROL == 2);
         run(
@@ -448,6 +453,18 @@ pub fn restart_data_plane(image: &'static [u8], wiring: &Wiring) -> Option<[u64;
     Some(crate::sched::ipc_receive(ready))
 }
 
+/// **Ask the running admin process for a queue pair as a holder of `CONTROL` badged `badge`**, and
+/// return the reply's two words, or `None` if the admin process ended without replying. Call it
+/// only after [`ensure`] has wired a server.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by maintainer/nvme-queue-pair-badge.
+#[cfg(feature = "system_tests")]
+pub fn ask_for_queue_pair(badge: u64) -> Option<[u64; 2]> {
+    let control = RUNNING.control.load(core::sync::atomic::Ordering::Relaxed);
+    let reply = crate::sched::ipc_call_badged(control, [contract::QUEUE_PAIR, 0], badge);
+    (!crate::sched::take_ipc_aborted()).then_some([reply[0], reply[1]])
+}
+
 /// **Wake a server parked in RECEIVE on `request` so its armed kill is carried out**, with one
 /// `GET_SIZE` `CALL` whose answer does not matter, and leave the calling thread with no IPC
 /// outcome set.
@@ -466,7 +483,11 @@ pub fn wake_to_be_killed(request: RendezvousId) {
     crate::sched::ipc_call(
         request,
         [
-            file_system_contract::request(file_system_contract::block::GET_SIZE_BYTES),
+            file_system_contract::block::request(
+                file_system_contract::block::Operation::GET_SIZE_BYTES,
+                1,
+            )
+            .expect("one block is in range"),
             0,
         ],
     );
@@ -669,7 +690,7 @@ impl Wiring {
     }
 
     /// Take the startup report, or `None` when this caller was not the one that wired the server.
-    /// Word 0 is [`file_system_contract::READY`] when the first command round-tripped, and
+    /// Word 0 is [`file_system_contract::start_conventions::READY`] when the first command round-tripped, and
     /// a `0xDEAD_..` word naming the failing step otherwise; word 1 is the namespace size the
     /// server was handed, so a bench transcript can see the geometry reached ring 3 intact.
     pub fn wait_for_ready(&self) -> Option<[u64; 5]> {
@@ -678,10 +699,13 @@ impl Wiring {
 
     /// Play a client: one blk `operation` on `block` over the request endpoint, the way any holder
     /// of that endpoint would. Returns the server's status word.
-    pub fn blk(&self, operation: u64, block: u64) -> i64 {
+    pub fn blk(&self, operation: file_system_contract::block::Operation, block: u64) -> i64 {
         crate::sched::ipc_call(
             self.request,
-            [file_system_contract::request(operation), block],
+            [
+                file_system_contract::block::request(operation, 1).expect("one block is in range"),
+                block,
+            ],
         )[0] as i64
     }
 

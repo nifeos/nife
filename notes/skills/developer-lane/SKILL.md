@@ -50,12 +50,15 @@ The maintainer side of the same queue is in [the maintainer](../maintainer/SKILL
 - **A lane on an issue claims the issue first, with `script/claim <branch> --new-work --issue N`**
   (`owner/repo#N` for an issue in another repository; decided 2026-11-25 UTC, flag name
   provisional). It refuses an issue that is held: a standing claim comment, any assignee, or an
-  open pull request that closes it. A refusal ends the claim there. Never steal a held issue, and
+  open pull request that closes it. `agent-ready` beside your own login's assignment is an offer. A refusal ends the claim there. Never steal a held issue, and
   never work it unclaimed; report the holder instead. On success the issue carries a comment
   naming the lane, its branch and its draft, the account as assignee, and the draft says
   `Closes #N`, so the merge ends the claim; keep that line in the body. The claim stands
   while the draft it names is open. A lane that stops without finishing gives the issue
-  back with `helpers/issue_claim.py release --issue N --reason "<why>"`. An outside contributor
+  back with `helpers/issue_claim.py release --issue N --reason "<why>"`. A lane whose next step
+  needs the hardware bench pushes and runs `helpers/issue_claim.py handoff --issue N` in its
+  worktree; a session on a machine with `git config --global nife.bench true` continues the same
+  branch and draft with `script/claim <branch> --issue N --continue`. An outside contributor
   claims the same issues by commenting `/claim` (`.github/workflows/issue-claim.yml`), and each
   mechanism refuses the other's claim.
 - **Push the real commits, confirm the remote head, and only then mark the pull request ready.**
@@ -91,6 +94,9 @@ wants a lane of its own.
 What a lane writes into the tree states what is true when it merges. What it changed, what that
 replaced and why go in its commit messages and pull request body, never in the document (§298, a
 document states what is in force now).
+
+A lane that writes code from an outside source, or cites prior art, first reads [prior art, and the
+source code follows](../decisions/SKILL.md#prior-art-and-the-source-code-follows).
 
 A lane that writes a note reads it against the code it describes, [§310 (read a note against its
 code)](https://github.com/nifeos/record/blob/main/design/decisions/0310-read-a-note-against-its-code.md): the note names the item and

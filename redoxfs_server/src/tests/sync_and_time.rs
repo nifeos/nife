@@ -5,7 +5,7 @@
 use super::*;
 
 /// A sync is a write-side authority, and a read-only capability may not ask for one (milestone
-/// 55). This pins the choice argued at `file_system_contract::file_system::SYNC`: a device flush stalls the
+/// 55). This pins the choice argued at `file_system_contract::file_system::Operation::SYNC`: a device flush stalls the
 /// queue for every client, and a holder with nothing written has nothing to make durable. It also
 /// pins the shape: either kind of handle, because the answer is about the storage, which is
 /// `GET_VOLUME_STATISTICS`'s rule and why this goes through `node_at` rather than `file_at`.
@@ -45,7 +45,7 @@ fn a_sync_needs_write_and_takes_a_handle_of_either_kind() {
         .expect("open sub read-only");
     assert_eq!(
         srv.sync_permitted(ro).unwrap_err().errno,
-        directory::EROFS,
+        syscall::error::EROFS,
         "a read-only capability must not be able to make the whole device flush"
     );
 

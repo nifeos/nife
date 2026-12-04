@@ -8,8 +8,8 @@
 use jh7110_clock_and_reset::{
     ALWAYS_ON_WINDOW, COMPATIBLE_SYSTEM_CLOCK_AND_RESET_GENERATOR,
     COMPATIBLE_SYSTEM_TOP_GROUP_CLOCK_AND_RESET_GENERATOR, COMPATIBLE_VENDOR_CLOCK_GENERATOR,
-    GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX, SYSTEM_TOP_GROUP_WINDOW,
-    SYSTEM_WINDOW, Step,
+    ClockId, GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX, ResetId,
+    SYSTEM_TOP_GROUP_WINDOW, SYSTEM_WINDOW, Step, System,
 };
 use machine_discovery::jh7110::clock_and_reset::{
     COMPATIBLE_POWER_MANAGEMENT_CHIP_MAINLINE, COMPATIBLE_POWER_MANAGEMENT_CHIP_VENDOR, discover,
@@ -36,7 +36,10 @@ const GMAC_MAINLINE: &[u8] = include_bytes!("fixtures/jh7110-gmac-mainline.dtb")
 const GMAC_VENDOR: &[u8] = include_bytes!("fixtures/jh7110-gmac-vendor.dtb");
 
 /// The plan a tree that names nothing usable gets: I2C5's one gate, then its one reset.
-const CONSTANT_PLAN: &[Step] = &[Step::EnableClock(143), Step::DeassertReset(81)];
+const CONSTANT_PLAN: &[Step<System>] = &[
+    Step::EnableClock(ClockId::new(143)),
+    Step::DeassertReset(ResetId::new(81)),
+];
 
 fn tree(bytes: &[u8]) -> device_tree_blob::DeviceTreeBlob<'_> {
     device_tree_blob::DeviceTreeBlob::from_bytes(bytes).expect("fixture parses")
@@ -51,8 +54,11 @@ fn radons_pmic_bus_is_one_real_gate_and_one_reset_and_the_virtual_clock_is_skipp
     let tree = tree(PMIC_BUS_RADON);
     let bus = pmic_bus(&tree).unwrap();
     assert_eq!(
-        bus.plan(),
-        &[Step::EnableClock(143), Step::DeassertReset(81)]
+        bus.plan().steps(),
+        &[
+            Step::EnableClock(ClockId::new(143)),
+            Step::DeassertReset(ResetId::new(81))
+        ]
     );
     assert!(bus.from_tree);
     assert_eq!(
@@ -68,18 +74,18 @@ fn radons_sys_window_is_the_vendor_nodes_first_entry_found_by_name() {
     let tree = tree(PMIC_BUS_RADON);
     let found = discover_sys(&tree).unwrap();
     assert_eq!(
-        (found.base_physical_address, found.size_bytes),
+        (found.base_physical_address(), found.size_bytes()),
         (
-            SYSTEM_WINDOW.base_physical_address,
-            SYSTEM_WINDOW.size_bytes
+            SYSTEM_WINDOW.base_physical_address(),
+            SYSTEM_WINDOW.size_bytes()
         )
     );
-    assert!(found.from_tree);
-    assert_eq!(found.compatible, Some(COMPATIBLE_VENDOR_CLOCK_GENERATOR));
+    assert!(found.is_from_tree());
+    assert_eq!(found.compatible(), Some(COMPATIBLE_VENDOR_CLOCK_GENERATOR));
     // And STG, from the same node, is still its second window.
     assert_eq!(
-        discover(&tree).unwrap().base_physical_address,
-        SYSTEM_TOP_GROUP_WINDOW.base_physical_address
+        discover(&tree).unwrap().base_physical_address(),
+        SYSTEM_TOP_GROUP_WINDOW.base_physical_address()
     );
 }
 
@@ -89,7 +95,7 @@ fn mainlines_pmic_bus_gives_the_same_plan_through_syscrg() {
     // agreement that lets the constant fallback exist at all.
     let tree = tree(PMIC_BUS_MAINLINE);
     let bus = pmic_bus(&tree).unwrap();
-    assert_eq!(bus.plan(), CONSTANT_PLAN);
+    assert_eq!(bus.plan().steps(), CONSTANT_PLAN);
     assert!(bus.from_tree);
     assert_eq!(
         bus.power_management_chip,
@@ -98,11 +104,11 @@ fn mainlines_pmic_bus_gives_the_same_plan_through_syscrg() {
     assert_eq!(bus.skipped, 0);
     let found = discover_sys(&tree).unwrap();
     assert_eq!(
-        found.base_physical_address,
-        SYSTEM_WINDOW.base_physical_address
+        found.base_physical_address(),
+        SYSTEM_WINDOW.base_physical_address()
     );
     assert_eq!(
-        found.compatible,
+        found.compatible(),
         Some(COMPATIBLE_SYSTEM_CLOCK_AND_RESET_GENERATOR)
     );
 }
@@ -114,7 +120,7 @@ fn a_bus_naming_only_foreign_specifiers_falls_back_and_says_so() {
     // `from_tree` says it was.
     let tree = tree(PMIC_BUS_FOREIGN);
     let bus = pmic_bus(&tree).unwrap();
-    assert_eq!(bus.plan(), CONSTANT_PLAN);
+    assert_eq!(bus.plan().steps(), CONSTANT_PLAN);
     assert!(!bus.from_tree);
     assert_eq!(
         bus.power_management_chip,
@@ -125,12 +131,12 @@ fn a_bus_naming_only_foreign_specifiers_falls_back_and_says_so() {
 
 #[test]
 fn a_two_cell_provider_leaves_the_whole_list_untrusted() {
-    // Both lists are whole strides, and the first and last specifiers are the real gate. A stride
-    // through a two-cell specifier reads its second cell as a handle, so the crate refuses the
-    // lists, and the constant plan is used.
+    // Both lists are whole strides, and the first and last specifiers are the real gate. A JH7110
+    // provider of two cells fits no binding, so the crate refuses the lists, and the constant plan
+    // is used.
     let tree = tree(PMIC_BUS_TWO_CELL);
     let bus = pmic_bus(&tree).unwrap();
-    assert_eq!(bus.plan(), CONSTANT_PLAN);
+    assert_eq!(bus.plan().steps(), CONSTANT_PLAN);
     assert!(!bus.from_tree);
     // 40 bytes of `clocks` as five eight-byte strides, then the one reset.
     assert_eq!(bus.skipped, 5 + 1);
@@ -141,19 +147,39 @@ fn a_two_cell_provider_leaves_the_whole_list_untrusted() {
 }
 
 #[test]
+fn another_chips_two_cell_provider_is_stepped_over_and_the_rest_is_used() {
+    // The same tree with the two-cell provider's `compatible` made another chip's.
+    let mut bytes = PMIC_BUS_TWO_CELL.to_vec();
+    let ours = b"starfive,jh7110-syscrg";
+    let at = bytes
+        .windows(ours.len())
+        .rposition(|window| window == ours)
+        .expect("the two-cell provider is the last node");
+    bytes[at..at + ours.len()].copy_from_slice(b"othermake,any-clockgen");
+    let bus = pmic_bus(&tree(&bytes)).unwrap();
+    let gate = Step::EnableClock(ClockId::new(143));
+    assert_eq!(
+        bus.plan().steps(),
+        &[gate, gate, Step::DeassertReset(ResetId::new(81))]
+    );
+    assert!(bus.from_tree);
+    assert_eq!(bus.skipped, 2);
+}
+
+#[test]
 fn a_bus_with_more_gates_than_the_plan_holds_keeps_the_first_and_says_so() {
     let tree = tree(PMIC_BUS_OVERFULL);
     let bus = pmic_bus(&tree).unwrap();
     assert_eq!(
-        bus.plan(),
+        bus.plan().steps(),
         &[
-            Step::EnableClock(140),
-            Step::EnableClock(141),
-            Step::EnableClock(142),
-            Step::EnableClock(143)
+            Step::EnableClock(ClockId::new(140)),
+            Step::EnableClock(ClockId::new(141)),
+            Step::EnableClock(ClockId::new(142)),
+            Step::EnableClock(ClockId::new(143))
         ]
     );
-    assert_eq!(bus.plan().len(), 4);
+    assert_eq!(bus.plan().steps().len(), 4);
     assert!(bus.truncated);
     assert!(bus.from_tree);
     assert_eq!(bus.skipped, 0);
@@ -163,21 +189,21 @@ fn a_bus_with_more_gates_than_the_plan_holds_keeps_the_first_and_says_so() {
 fn qemus_virt_board_has_no_pmic_and_gets_the_constant_plan_unclaimed() {
     let tree = tree(QEMU_RISCV64_VIRT);
     let bus = pmic_bus(&tree).unwrap();
-    assert_eq!(bus.plan(), CONSTANT_PLAN);
+    assert_eq!(bus.plan().steps(), CONSTANT_PLAN);
     assert!(!bus.from_tree);
     assert_eq!(bus.power_management_chip, None);
-    assert!(!discover_sys(&tree).unwrap().from_tree);
+    assert!(!discover_sys(&tree).unwrap().is_from_tree());
 }
 
 #[test]
 fn mainline_stgcrg_is_read_from_its_single_reg() {
     let tree = tree(STGCRG_MAINLINE);
     let found = discover(&tree).unwrap();
-    assert_eq!(found.base_physical_address, 0x1023_0000);
-    assert_eq!(found.size_bytes, 0x1_0000);
-    assert!(found.from_tree);
+    assert_eq!(found.base_physical_address(), 0x1023_0000);
+    assert_eq!(found.size_bytes(), 0x1_0000);
+    assert!(found.is_from_tree());
     assert_eq!(
-        found.compatible,
+        found.compatible(),
         Some(COMPATIBLE_SYSTEM_TOP_GROUP_CLOCK_AND_RESET_GENERATOR)
     );
 }
@@ -189,12 +215,13 @@ fn the_vendor_clkgens_stg_window_is_found_by_name() {
     let tree = tree(CLKGEN_VENDOR);
     let found = discover(&tree).unwrap();
     assert_eq!(
-        found.base_physical_address, SYSTEM_TOP_GROUP_WINDOW.base_physical_address,
+        found.base_physical_address(),
+        SYSTEM_TOP_GROUP_WINDOW.base_physical_address(),
         "the second window, not the first"
     );
-    assert_eq!(found.size_bytes, 0x1_0000);
-    assert!(found.from_tree);
-    assert_eq!(found.compatible, Some(COMPATIBLE_VENDOR_CLOCK_GENERATOR));
+    assert_eq!(found.size_bytes(), 0x1_0000);
+    assert!(found.is_from_tree());
+    assert_eq!(found.compatible(), Some(COMPATIBLE_VENDOR_CLOCK_GENERATOR));
 }
 
 #[test]
@@ -202,14 +229,14 @@ fn a_multi_window_node_without_reg_names_falls_back_rather_than_guessing() {
     let tree = tree(CLKGEN_VENDOR_UNNAMED);
     let found = discover(&tree).unwrap();
     assert_eq!(
-        found.base_physical_address,
-        SYSTEM_TOP_GROUP_WINDOW.base_physical_address
+        found.base_physical_address(),
+        SYSTEM_TOP_GROUP_WINDOW.base_physical_address()
     );
     assert!(
-        !found.from_tree,
+        !found.is_from_tree(),
         "the address is right and nothing in the tree said so; the transcript must say which"
     );
-    assert_eq!(found.compatible, None);
+    assert_eq!(found.compatible(), None);
 }
 
 #[test]
@@ -219,32 +246,32 @@ fn qemus_virt_board_has_no_clock_controller_at_all() {
     // program, so what runs here is the fallback and the arithmetic, never a device.
     let tree = tree(QEMU_RISCV64_VIRT);
     let found = discover(&tree).unwrap();
-    assert!(!found.from_tree);
-    assert_eq!(found.compatible, None);
+    assert!(!found.is_from_tree());
+    assert_eq!(found.compatible(), None);
     assert_eq!(
-        found.base_physical_address,
-        SYSTEM_TOP_GROUP_WINDOW.base_physical_address
+        found.base_physical_address(),
+        SYSTEM_TOP_GROUP_WINDOW.base_physical_address()
     );
 }
 
 #[test]
 fn a_reg_names_entry_past_the_end_of_reg_is_refused_rather_than_read() {
     // `reg-names` lists three names but `reg` has only two windows, with "stg" at index 2: an index
-    // `regions` was never filled at. `Found::from_regions`'s `i < regions.len()` guard exists for
+    // `regions` was never filled at. `RegisterWindow::locate`'s `i < regions.len()` guard exists for
     // exactly this: a tree this malformed must fall back to the corroborated constant rather than
     // read the zeroed slot an off-by-one would land on. Kills the `i < n -> true` and `< -> <=`
     // mutants, neither of which any other fixture reaches.
     let tree = tree(CLKGEN_VENDOR_MISMATCHED);
     let found = discover(&tree).unwrap();
     assert!(
-        !found.from_tree,
+        !found.is_from_tree(),
         "the named window does not exist; this must not be trusted"
     );
     assert_eq!(
-        found.base_physical_address,
-        SYSTEM_TOP_GROUP_WINDOW.base_physical_address
+        found.base_physical_address(),
+        SYSTEM_TOP_GROUP_WINDOW.base_physical_address()
     );
-    assert_eq!(found.compatible, None);
+    assert_eq!(found.compatible(), None);
 }
 
 #[test]
@@ -252,14 +279,14 @@ fn radons_aon_window_is_the_vendor_nodes_third_entry_found_by_name() {
     let tree = tree(CLKGEN_VENDOR);
     let found = discover_aon(&tree).unwrap();
     assert_eq!(
-        (found.base_physical_address, found.size_bytes),
+        (found.base_physical_address(), found.size_bytes()),
         (
-            ALWAYS_ON_WINDOW.base_physical_address,
-            ALWAYS_ON_WINDOW.size_bytes
+            ALWAYS_ON_WINDOW.base_physical_address(),
+            ALWAYS_ON_WINDOW.size_bytes()
         )
     );
-    assert!(found.from_tree);
-    assert_eq!(found.compatible, Some(COMPATIBLE_VENDOR_CLOCK_GENERATOR));
+    assert!(found.is_from_tree());
+    assert_eq!(found.compatible(), Some(COMPATIBLE_VENDOR_CLOCK_GENERATOR));
 }
 
 #[test]
@@ -267,10 +294,10 @@ fn a_tree_naming_no_aon_controller_gets_the_constant_and_says_so() {
     let tree = tree(STGCRG_MAINLINE);
     let found = discover_aon(&tree).unwrap();
     assert_eq!(
-        found.base_physical_address,
-        ALWAYS_ON_WINDOW.base_physical_address
+        found.base_physical_address(),
+        ALWAYS_ON_WINDOW.base_physical_address()
     );
-    assert!(!found.from_tree);
+    assert!(!found.is_from_tree());
 }
 
 #[test]

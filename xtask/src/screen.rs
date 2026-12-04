@@ -14,6 +14,7 @@ use std::process::Command;
 use crate::archive::{
     has_initial_ramdisk_riscv64, initial_ramdisk_path, riscv64_initial_ramdisk_path,
 };
+use crate::disk::{mkdisk, mkredoxfs, redoxfs_server_build};
 use crate::host::{cargo, workspace_root};
 use crate::scanout::screendump;
 use crate::{RISCV64_TARGET, TARGET, profile_dir};
@@ -27,6 +28,25 @@ const WATCH_SECONDS: u64 = 300;
 /// copy is printed after the screen's, by the progenitor before the prompt, and like the watch
 /// above the bound is only ever paid by a failure.
 const SERIAL_GRACE_SECONDS: u64 = 120;
+
+/// [`screen_boot`] on its own: build what `script/test` has built by the time it gets there, then
+/// boot.
+///
+/// The runner refuses to start without the disk images, and a machine with disks whose archive has
+/// no `redoxfs_server` never prints the self-test's verdict on the serial line. Not inside
+/// [`screen_boot`], because the suite reads the images back after it (`images_after_the_run`) and
+/// a fresh image would hide what the guest wrote.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by lane/screen-boot-prerequisites.
+pub(crate) fn lone_screen_boot_passes(arch: &str) -> bool {
+    let target = match arch {
+        "aarch64" => TARGET,
+        "riscv64" => RISCV64_TARGET,
+        // `screen_boot` refuses any other by name.
+        _ => return screen_boot(arch),
+    };
+    redoxfs_server_build(target) && mkdisk() && mkredoxfs() && screen_boot(arch)
+}
 
 /// Boot one of the two board architectures, `arch`, with a `ramfb` and read the tour back off it.
 ///
@@ -52,7 +72,7 @@ pub(crate) fn screen_boot(arch: &str) -> bool {
     let _ = std::fs::remove_file(&sock);
     let _ = std::fs::remove_file(&shot);
 
-    let Some(mut child) = start_ramfb_boot(runner, &elf, &sock, &archive) else {
+    let Some(mut child) = start_ramfb_boot(runner, arch, &elf, &sock, &archive) else {
         return false;
     };
     // Each stream is read into a buffer the watch below can look at while QEMU still runs.
@@ -114,6 +134,9 @@ pub(crate) fn screen_boot(arch: &str) -> bool {
 
     let mut ok = screen_showed_the_tour(seen.as_deref(), arch, &shot);
     ok &= serial_control_holds(&transcript, ok);
+    if arch == "aarch64" {
+        ok &= aarch64_device_tree_was_split(&transcript);
+    }
     let _ = std::fs::remove_file(&sock);
     ok
 }
@@ -158,12 +181,19 @@ fn build_screen_leg(arch: &str) -> Option<(&'static str, String, String)> {
 /// saying why it did not start.
 fn start_ramfb_boot(
     runner: &str,
+    arch: &str,
     elf: &str,
     sock: &str,
     archive: &str,
 ) -> Option<std::process::Child> {
-    match Command::new(runner)
-        .arg(elf)
+    let mut command = Command::new(runner);
+    command.arg(elf);
+    // The aarch64 tree crosses the 3 GiB mark, where the boot map reaches it only because `boot.s`
+    // maps both its blocks. The later `-m` wins over the runner's.
+    if arch == "aarch64" {
+        command.args(["-m", "3G"]).env("NIFE_SPLIT_TREE", "1");
+    }
+    match command
         .current_dir(workspace_root())
         .env("NIFE_SCREEN", "1")
         .env("NIFE_SCREEN_MON", sock)
@@ -241,6 +271,37 @@ fn serial_control_holds(transcript: &str, screen_ok: bool) -> bool {
         }
     }
     serial_ok
+}
+
+/// Where the aarch64 runner's `NIFE_SPLIT_TREE` puts the device tree: across the 3 GiB mark.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by lane/aarch64-boot-map-reach.
+const SPLIT_TREE: u64 = 0xbfff_f000;
+
+/// **The aarch64 boot's device tree was at [`SPLIT_TREE`]**, read off the address the kernel printed.
+/// Without this, a QEMU that placed the tree lower would leave the boot green and proving nothing
+/// about how far the boot map reaches.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by lane/aarch64-boot-map-reach.
+fn aarch64_device_tree_was_split(transcript: &str) -> bool {
+    let at = transcript
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("firmware handoff: 0x"))
+        .and_then(|rest| u64::from_str_radix(rest.split_whitespace().next()?, 16).ok());
+    match at {
+        Some(SPLIT_TREE) => true,
+        Some(address) => {
+            eprintln!(
+                "screen-boot: the aarch64 device tree was at {address:#x}, not {SPLIT_TREE:#x}, \
+                 so this boot did not test a tree across two of the boot map's blocks"
+            );
+            false
+        }
+        None => {
+            eprintln!("screen-boot: the aarch64 boot never printed its device tree's address");
+            false
+        }
+    }
 }
 
 /// Poll the monitor for a screendump until the tour's marker is on the screen.

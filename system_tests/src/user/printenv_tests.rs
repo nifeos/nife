@@ -11,7 +11,7 @@ const CONFIG_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x00e0_0000).start();
 /// `page` is the whole of its config authority, `date_tests::spawn_date`'s own shape: `Some(phys)`
 /// grants the frame with **`READ`** and maps it **read-only**, the same rung
 /// `crates/system_initializer`'s real wiring grants a child that declares
-/// [`grant_contract::Manifest::configuration`]. `None` grants no capability at all, which is the other
+/// [`moho_abi::grant::Manifest::configuration`]. `None` grants no capability at all, which is the other
 /// "nothing to print" cause and a different message.
 fn spawn_printenv(endpoints: u64, page: Option<u64>) -> RendezvousId {
     let image = program("printenv").expect("no printenv program in the initial ramdisk");
@@ -81,7 +81,7 @@ fn line(out: RendezvousId, buf: &mut [u8; 128]) -> usize {
 /// Read `printenv`'s stream to its end, so it has nothing left to send when its stdout goes, then
 /// reclaim the region the endpoint came from.
 fn finish(out: RendezvousId, endpoints: u64) {
-    while crate::sched::ipc_receive(out)[0] != byte_sink_contract::end_of_stream() {}
+    while crate::sched::ipc_receive(out)[0] != moho_abi::byte_sink::end_of_stream() {}
     crate::sched::reclaim_region(endpoints).expect("the endpoint region did not come back");
 }
 

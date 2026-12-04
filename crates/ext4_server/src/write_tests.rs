@@ -23,10 +23,10 @@ impl Client {
 
     /// The names a directory handle lists.
     fn names(&mut self, handle: u64) -> Vec<Vec<u8>> {
-        let n = self.call(file_system::READDIR, handle, 0, 0).0;
+        let n = self.call(file_system::Operation::READDIR, handle, 0, 0).0;
         assert!(n >= 0, "READDIR answered {n}");
         directory_entry::iter(&self.window[..n as usize])
-            .map(|(name, _)| name.to_vec())
+            .map(|entry| entry.name.to_vec())
             .collect()
     }
 
@@ -35,9 +35,15 @@ impl Client {
         let end = from_name.len() + to_name.len();
         self.window[..from_name.len()].copy_from_slice(from_name);
         self.window[from_name.len()..end].copy_from_slice(to_name);
-        let w1 = file_system::rename_destination(to, to_name.len() as u64);
-        self.call(file_system::RENAME, from, from_name.len() as u64, w1)
-            .0
+        let w1 = file_system::rename_destination(to, to_name.len() as u64)
+            .expect("a request the contract packs");
+        self.call(
+            file_system::Operation::RENAME,
+            from,
+            from_name.len() as u64,
+            w1,
+        )
+        .0
     }
 
     /// `SETXATTR` of a raw `value` named `name` on `handle`.
@@ -50,14 +56,24 @@ impl Client {
         self.window[..name.len()].copy_from_slice(name);
         self.window[name.len()..end].copy_from_slice(value);
         let w1 = extended_attribute::specification(kind, value.len() as u64);
-        self.call(file_system::SETXATTR, handle, name.len() as u64, w1)
-            .0
+        self.call(
+            file_system::Operation::SETXATTR,
+            handle,
+            name.len() as u64,
+            w1,
+        )
+        .0
     }
 
     /// A directory handle on the root narrowed to `granted`.
     fn narrowed(&mut self, granted: u64) -> u64 {
         let h = self
-            .call(file_system::NARROW, file_system::ROOT, 0, granted)
+            .call(
+                file_system::Operation::NARROW,
+                file_system::ROOT,
+                0,
+                granted,
+            )
             .0;
         assert!(h > 0, "NARROW answered {h}");
         h as u64
@@ -65,12 +81,17 @@ impl Client {
 
     fn write(&mut self, handle: u64, offset: u64, data: &[u8]) -> i64 {
         self.window[..data.len()].copy_from_slice(data);
-        self.call(file_system::WRITE, handle, data.len() as u64, offset)
-            .0
+        self.call(
+            file_system::Operation::WRITE,
+            handle,
+            data.len() as u64,
+            offset,
+        )
+        .0
     }
 
     fn read_all(&mut self, handle: u64) -> Vec<u8> {
-        let n = self.call(file_system::READ, handle, 4096, 0).0;
+        let n = self.call(file_system::Operation::READ, handle, 4096, 0).0;
         assert!(n >= 0, "READ answered {n}");
         self.window[..n as usize].to_vec()
     }
@@ -81,12 +102,12 @@ const ROOT: u64 = file_system::ROOT;
 #[test]
 fn a_writable_volume_serves_every_mutating_verb() {
     let mut c = Client::writable();
-    for operation in [file_system::WRITE, file_system::SYNC] {
+    for operation in [file_system::Operation::WRITE, file_system::Operation::SYNC] {
         // A handle that does not exist is a handle error, not a read-only one.
         assert_eq!(c.call(operation, 999, 0, 0).0, error_word(BAD_HANDLE));
     }
-    assert_eq!(c.call(file_system::SYNC, ROOT, 0, 0).0, 1);
-    assert_eq!(c.call(file_system::SYNC, ROOT, 0, 0).0, 2);
+    assert_eq!(c.call(file_system::Operation::SYNC, ROOT, 0, 0).0, 1);
+    assert_eq!(c.call(file_system::Operation::SYNC, ROOT, 0, 0).0, 2);
     assert_eq!(c.server.volume().syncs, 2);
 }
 
@@ -94,18 +115,18 @@ fn a_writable_volume_serves_every_mutating_verb() {
 fn a_file_is_created_written_truncated_and_read_back() {
     let mut c = Client::writable();
     assert!(!c.names(ROOT).contains(&b"new".to_vec()));
-    let h = c.named(file_system::CREATE, ROOT, b"new", 0).0;
+    let h = c.named(file_system::Operation::CREATE, ROOT, b"new", 0).0;
     assert!(h > 0);
     let h = h as u64;
     assert_eq!(c.write(h, 0, b"hello"), 5);
     assert_eq!(c.write(h, 3, b"p me"), 4);
-    assert_eq!(c.call(file_system::FSTAT, h, 0, 0).0, 7);
+    assert_eq!(c.call(file_system::Operation::FSTAT, h, 0, 0).0, 7);
     assert_eq!(c.read_all(h), b"help me");
-    assert_eq!(c.call(file_system::TRUNCATE, h, 0, 4).0, 0);
+    assert_eq!(c.call(file_system::Operation::TRUNCATE, h, 0, 4).0, 0);
     assert_eq!(c.read_all(h), b"help");
     // The volume's own refusal passes through.
     assert_eq!(
-        c.call(file_system::TRUNCATE, h, 0, 1 << 30).0,
+        c.call(file_system::Operation::TRUNCATE, h, 0, 1 << 30).0,
         error_word(FILE_TOO_LARGE)
     );
     // An end past a u64 is refused before the volume is asked.
@@ -113,7 +134,7 @@ fn a_file_is_created_written_truncated_and_read_back() {
     // The new name is listed: the root's listing, read before the create, did not go stale.
     assert!(c.names(ROOT).contains(&b"new".to_vec()));
     // Reopened by path, it reads the same.
-    let again = c.named(file_system::OPEN, ROOT, b"new", rights::READ);
+    let again = c.named(file_system::Operation::OPEN, ROOT, b"new", rights::READ);
     assert_eq!(again.1, 4);
 }
 
@@ -122,19 +143,19 @@ fn create_is_create_not_create_or_open() {
     let mut c = Client::writable();
     let docs = c.open_directory(ROOT, b"docs") as u64;
     assert_eq!(
-        c.named(file_system::CREATE, docs, b"a.txt", 0).0,
+        c.named(file_system::Operation::CREATE, docs, b"a.txt", 0).0,
         error_word(ALREADY_EXISTS)
     );
     assert_eq!(c.server.volume().get(4).unwrap().bytes, b"hello, ext4");
     for bad in [&b""[..], b".", b"..", b"a/b", b"a\0b"] {
         assert_eq!(
-            c.named(file_system::CREATE, docs, bad, 0).0,
+            c.named(file_system::Operation::CREATE, docs, bad, 0).0,
             error_word(directory::EINVAL)
         );
     }
     assert_eq!(
         c.named(
-            file_system::CREATE,
+            file_system::Operation::CREATE,
             ROOT,
             extended_attribute::STORE_DIRECTORY.as_bytes(),
             0
@@ -143,9 +164,10 @@ fn create_is_create_not_create_or_open() {
         error_word(directory::EINVAL)
     );
     // A file handle is not a directory.
-    let (file, _) = c.named(file_system::OPEN, docs, b"a.txt", rights::READ);
+    let (file, _) = c.named(file_system::Operation::OPEN, docs, b"a.txt", rights::READ);
     assert_eq!(
-        c.named(file_system::CREATE, file as u64, b"x", 0).0,
+        c.named(file_system::Operation::CREATE, file as u64, b"x", 0)
+            .0,
         error_word(directory::ENOTDIR)
     );
 }
@@ -156,17 +178,17 @@ fn each_mutating_verb_refuses_a_handle_without_its_right() {
     let reader = c.narrowed(rights::ENUMERATE | rights::READ | rights::DESCEND);
     // Names that do not exist: the refusal comes before the name is resolved.
     for operation in [
-        file_system::CREATE,
-        file_system::MKDIR,
-        file_system::UNLINK,
-        file_system::RMDIR,
-        file_system::SET_MODIFICATION_TIME,
-        file_system::SET_MODIFICATION_TIME_AT_UNIX_SECONDS,
+        file_system::Operation::CREATE,
+        file_system::Operation::MKDIR,
+        file_system::Operation::UNLINK,
+        file_system::Operation::RMDIR,
+        file_system::Operation::SET_MODIFICATION_TIME,
+        file_system::Operation::SET_MODIFICATION_TIME_AT_UNIX_SECONDS,
     ] {
         assert_eq!(
             c.named(operation, reader, b"missing", 0).0,
             error_word(directory::EROFS),
-            "verb {operation}"
+            "verb {operation:?}"
         );
     }
     assert_eq!(
@@ -174,7 +196,7 @@ fn each_mutating_verb_refuses_a_handle_without_its_right() {
         error_word(directory::EROFS)
     );
     assert_eq!(
-        c.call(file_system::SYNC, reader, 0, 0).0,
+        c.call(file_system::Operation::SYNC, reader, 0, 0).0,
         error_word(directory::EROFS)
     );
     assert_eq!(
@@ -182,15 +204,21 @@ fn each_mutating_verb_refuses_a_handle_without_its_right() {
         error_word(directory::EROFS)
     );
     assert_eq!(
-        c.named(file_system::REMOVEXATTR, reader, b"user.x", 0).0,
+        c.named(file_system::Operation::REMOVEXATTR, reader, b"user.x", 0)
+            .0,
         error_word(directory::EROFS)
     );
     // A file opened through it carries READ and not WRITE.
-    let (file, _) = c.named(file_system::OPEN, reader, b"docs/a.txt", rights::READ);
+    let (file, _) = c.named(
+        file_system::Operation::OPEN,
+        reader,
+        b"docs/a.txt",
+        rights::READ,
+    );
     let file = file as u64;
     assert_eq!(c.write(file, 0, b"x"), error_word(directory::EROFS));
     assert_eq!(
-        c.call(file_system::TRUNCATE, file, 0, 0).0,
+        c.call(file_system::Operation::TRUNCATE, file, 0, 0).0,
         error_word(directory::EROFS)
     );
     assert_eq!(c.server.volume().get(4).unwrap().bytes, b"hello, ext4");
@@ -214,7 +242,7 @@ fn each_mutating_verb_refuses_a_handle_without_its_right() {
     let writer = c.narrowed(rights::WRITE);
     assert_eq!(
         c.named(
-            file_system::SET_MODIFICATION_TIME_AT_UNIX_SECONDS,
+            file_system::Operation::SET_MODIFICATION_TIME_AT_UNIX_SECONDS,
             writer,
             b"older",
             5
@@ -223,8 +251,13 @@ fn each_mutating_verb_refuses_a_handle_without_its_right() {
         error_word(directory::EROFS)
     );
     assert_eq!(
-        c.named(file_system::SET_MODIFICATION_TIME, writer, b"older", 0)
-            .0,
+        c.named(
+            file_system::Operation::SET_MODIFICATION_TIME,
+            writer,
+            b"older",
+            0
+        )
+        .0,
         0
     );
 }
@@ -234,13 +267,18 @@ fn modification_times_are_set_now_or_at_a_time() {
     let mut c = Client::writable();
     let docs = c.open_directory(ROOT, b"docs") as u64;
     assert_eq!(
-        c.named(file_system::SET_MODIFICATION_TIME, docs, b"a.txt", 0)
-            .0,
+        c.named(
+            file_system::Operation::SET_MODIFICATION_TIME,
+            docs,
+            b"a.txt",
+            0
+        )
+        .0,
         0
     );
-    let get = file_system::GET_MODIFICATION_TIME_UNIX_SECONDS;
+    let get = file_system::Operation::GET_MODIFICATION_TIME_UNIX_SECONDS;
     assert_eq!(c.named(get, docs, b"a.txt", 0).0, FAKE_NOW);
-    let at = file_system::SET_MODIFICATION_TIME_AT_UNIX_SECONDS;
+    let at = file_system::Operation::SET_MODIFICATION_TIME_AT_UNIX_SECONDS;
     assert_eq!(c.named(at, docs, b"a.txt", 1234).0, 0);
     assert_eq!(c.named(get, docs, b"a.txt", 0).0, 1234);
     // A time the volume cannot hold is its refusal, passed through.
@@ -258,29 +296,45 @@ fn modification_times_are_set_now_or_at_a_time() {
 fn make_directory_hands_back_a_capability_no_wider_than_its_parent() {
     let mut c = Client::writable();
     let made = c
-        .named(file_system::MKDIR, ROOT, b"made", rights::PARENT_RIGHTS)
+        .named(
+            file_system::Operation::MKDIR,
+            ROOT,
+            b"made",
+            rights::PARENT_RIGHTS,
+        )
         .0;
     assert!(made > 0);
     let made = made as u64;
-    let inner = c.named(file_system::CREATE, made, b"inner", 0).0;
+    let inner = c.named(file_system::Operation::CREATE, made, b"inner", 0).0;
     assert!(inner > 0);
     assert_eq!(c.names(made), [b"inner".to_vec()]);
     assert_eq!(
-        c.named(file_system::MKDIR, ROOT, b"made", rights::PARENT_RIGHTS)
-            .0,
+        c.named(
+            file_system::Operation::MKDIR,
+            ROOT,
+            b"made",
+            rights::PARENT_RIGHTS
+        )
+        .0,
         error_word(ALREADY_EXISTS)
     );
     // CREATE without DESCEND makes nothing it could hand back.
     let flat = c.narrowed(rights::CREATE | rights::ENUMERATE);
     assert_eq!(
-        c.named(file_system::MKDIR, flat, b"x", rights::PARENT_RIGHTS)
-            .0,
+        c.named(
+            file_system::Operation::MKDIR,
+            flat,
+            b"x",
+            rights::PARENT_RIGHTS
+        )
+        .0,
         error_word(directory::EPERM)
     );
     // Asking for more than the parent holds is short, and refused.
     let narrow = c.narrowed(rights::CREATE | rights::DESCEND);
     assert_eq!(
-        c.named(file_system::MKDIR, narrow, b"x", rights::ALL).0,
+        c.named(file_system::Operation::MKDIR, narrow, b"x", rights::ALL)
+            .0,
         error_word(directory::EPERM)
     );
     assert!(!c.names(ROOT).contains(&b"x".to_vec()));
@@ -291,7 +345,12 @@ fn rename_follows_the_contract_kind_by_kind() {
     let mut c = Client::writable();
     let docs = c.open_directory(ROOT, b"docs") as u64;
     let made = c
-        .named(file_system::MKDIR, ROOT, b"made", rights::PARENT_RIGHTS)
+        .named(
+            file_system::Operation::MKDIR,
+            ROOT,
+            b"made",
+            rights::PARENT_RIGHTS,
+        )
         .0 as u64;
     // A file within a directory, and to another one.
     assert_eq!(c.rename(docs, b"a.txt", docs, b"c.txt"), 0);
@@ -324,7 +383,12 @@ fn rename_follows_the_contract_kind_by_kind() {
         error_word(directory::ENOTEMPTY)
     );
     let empty = c
-        .named(file_system::MKDIR, ROOT, b"empty", rights::PARENT_RIGHTS)
+        .named(
+            file_system::Operation::MKDIR,
+            ROOT,
+            b"empty",
+            rights::PARENT_RIGHTS,
+        )
         .0 as u64;
     let empty_node = c.server.volume().nodes.keys().max().copied().unwrap();
     assert_eq!(c.rename(ROOT, b"made", ROOT, b"empty"), 0);
@@ -332,10 +396,10 @@ fn rename_follows_the_contract_kind_by_kind() {
     // The handle on the replaced directory is gone, as after RMDIR.
     assert_eq!(c.names_error(empty), error_word(NO_SUCH_ENTRY));
     // A destination that would run past the page is refused, not clamped.
-    let w1 = file_system::rename_destination(ROOT, 4096);
+    let w1 = file_system::rename_destination(ROOT, 4096).expect("a request the contract packs");
     c.window[..3].copy_from_slice(b"old");
     assert_eq!(
-        c.call(file_system::RENAME, ROOT, 3, w1).0,
+        c.call(file_system::Operation::RENAME, ROOT, 3, w1).0,
         error_word(directory::EINVAL)
     );
 }
@@ -344,18 +408,21 @@ fn rename_follows_the_contract_kind_by_kind() {
 fn a_file_replaced_by_rename_lives_on_while_a_handle_holds_it() {
     let mut c = Client::writable();
     let docs = c.open_directory(ROOT, b"docs") as u64;
-    let (held, _) = c.named(file_system::OPEN, docs, b"b.txt", rights::READ);
+    let (held, _) = c.named(file_system::Operation::OPEN, docs, b"b.txt", rights::READ);
     assert_eq!(c.rename(docs, b"a.txt", docs, b"b.txt"), 0);
     assert!(c.server.volume().released.is_empty());
     assert_eq!(c.read_all(held as u64), b"b");
-    assert_eq!(c.call(file_system::CLOSE, held as u64, 0, 0).0, 0);
+    assert_eq!(
+        c.call(file_system::Operation::CLOSE, held as u64, 0, 0).0,
+        0
+    );
     assert_eq!(c.server.volume().released, [9]);
 }
 
 impl Client {
     /// `READDIR`'s error word on `handle`.
     fn names_error(&mut self, handle: u64) -> i64 {
-        self.call(file_system::READDIR, handle, 0, 0).0
+        self.call(file_system::Operation::READDIR, handle, 0, 0).0
     }
 }
 
@@ -363,24 +430,36 @@ impl Client {
 fn a_removed_file_is_released_when_its_last_handle_closes() {
     let mut c = Client::writable();
     let docs = c.open_directory(ROOT, b"docs") as u64;
-    let (first, _) = c.named(file_system::OPEN, docs, b"a.txt", rights::READ);
-    let (second, _) = c.named(file_system::OPEN, docs, b"a.txt", rights::READ);
-    assert_eq!(c.named(file_system::UNLINK, docs, b"a.txt", 0).0, 0);
+    let (first, _) = c.named(file_system::Operation::OPEN, docs, b"a.txt", rights::READ);
+    let (second, _) = c.named(file_system::Operation::OPEN, docs, b"a.txt", rights::READ);
+    assert_eq!(
+        c.named(file_system::Operation::UNLINK, docs, b"a.txt", 0).0,
+        0
+    );
     assert_eq!(c.names(docs), [b"b.txt".to_vec()]);
     assert_eq!(c.read_all(first as u64), b"hello, ext4");
-    assert_eq!(c.call(file_system::CLOSE, first as u64, 0, 0).0, 0);
+    assert_eq!(
+        c.call(file_system::Operation::CLOSE, first as u64, 0, 0).0,
+        0
+    );
     assert!(c.server.volume().released.is_empty());
-    assert_eq!(c.call(file_system::CLOSE, second as u64, 0, 0).0, 0);
+    assert_eq!(
+        c.call(file_system::Operation::CLOSE, second as u64, 0, 0).0,
+        0
+    );
     assert_eq!(c.server.volume().released, [4]);
     // A name no handle holds is released at once.
-    assert_eq!(c.named(file_system::UNLINK, docs, b"b.txt", 0).0, 0);
+    assert_eq!(
+        c.named(file_system::Operation::UNLINK, docs, b"b.txt", 0).0,
+        0
+    );
     assert_eq!(c.server.volume().released, [4, 9]);
     assert_eq!(
-        c.named(file_system::UNLINK, docs, b"b.txt", 0).0,
+        c.named(file_system::Operation::UNLINK, docs, b"b.txt", 0).0,
         error_word(NO_SUCH_ENTRY)
     );
     assert_eq!(
-        c.named(file_system::UNLINK, ROOT, b"docs", 0).0,
+        c.named(file_system::Operation::UNLINK, ROOT, b"docs", 0).0,
         error_word(directory::EISDIR)
     );
 }
@@ -389,31 +468,41 @@ fn a_removed_file_is_released_when_its_last_handle_closes() {
 fn a_removed_directory_leaves_its_handles_answering_no_such_entry() {
     let mut c = Client::writable();
     assert_eq!(
-        c.named(file_system::RMDIR, ROOT, b"docs", 0).0,
+        c.named(file_system::Operation::RMDIR, ROOT, b"docs", 0).0,
         error_word(directory::ENOTEMPTY)
     );
     assert_eq!(
-        c.named(file_system::RMDIR, ROOT, b"old", 0).0,
+        c.named(file_system::Operation::RMDIR, ROOT, b"old", 0).0,
         error_word(directory::ENOTDIR)
     );
     let made = c
-        .named(file_system::MKDIR, ROOT, b"made", rights::PARENT_RIGHTS)
+        .named(
+            file_system::Operation::MKDIR,
+            ROOT,
+            b"made",
+            rights::PARENT_RIGHTS,
+        )
         .0 as u64;
     let node = c.server.volume().nodes.keys().max().copied().unwrap();
-    let twin = c.call(file_system::NARROW, made, 0, rights::ENUMERATE).0 as u64;
-    assert_eq!(c.named(file_system::RMDIR, ROOT, b"made", 0).0, 0);
+    let twin = c
+        .call(file_system::Operation::NARROW, made, 0, rights::ENUMERATE)
+        .0 as u64;
+    assert_eq!(
+        c.named(file_system::Operation::RMDIR, ROOT, b"made", 0).0,
+        0
+    );
     assert_eq!(c.server.volume().released, [node]);
     for handle in [made, twin] {
         assert_eq!(c.names_error(handle), error_word(NO_SUCH_ENTRY));
         assert_eq!(
-            c.named(file_system::CREATE, handle, b"x", 0).0,
+            c.named(file_system::Operation::CREATE, handle, b"x", 0).0,
             error_word(NO_SUCH_ENTRY)
         );
         assert_eq!(
-            c.call(file_system::FSTAT, handle, 0, 0).0,
+            c.call(file_system::Operation::FSTAT, handle, 0, 0).0,
             error_word(NO_SUCH_ENTRY)
         );
-        assert_eq!(c.call(file_system::CLOSE, handle, 0, 0).0, 0);
+        assert_eq!(c.call(file_system::Operation::CLOSE, handle, 0, 0).0, 0);
     }
 }
 
@@ -421,21 +510,28 @@ fn a_removed_directory_leaves_its_handles_answering_no_such_entry() {
 fn extended_attributes_are_set_replaced_and_removed() {
     let mut c = Client::writable();
     let docs = c.open_directory(ROOT, b"docs") as u64;
-    let (h, _) = c.named(file_system::OPEN, docs, b"a.txt", rights::READ);
+    let (h, _) = c.named(file_system::Operation::OPEN, docs, b"a.txt", rights::READ);
     let h = h as u64;
     assert_eq!(c.set_attribute(h, b"user.new", b"value"), 0);
     assert_eq!(c.set_attribute(h, b"user.comment", b"second"), 0);
-    let r = c.named(file_system::GETXATTR, h, b"user.comment", 0).0;
+    let r = c
+        .named(file_system::Operation::GETXATTR, h, b"user.comment", 0)
+        .0;
     assert_eq!(
         &c.window[..extended_attribute::reply_value_len(r)],
         b"second"
     );
     // On a directory handle too.
     assert_eq!(c.set_attribute(docs, b"user.dir", b""), 0);
-    assert_eq!(c.named(file_system::REMOVEXATTR, h, b"user.new", 0).0, 0);
     assert_eq!(
-        c.named(file_system::REMOVEXATTR, h, b"user.new", 0).0,
-        error_word(extended_attribute::ENODATA)
+        c.named(file_system::Operation::REMOVEXATTR, h, b"user.new", 0)
+            .0,
+        0
+    );
+    assert_eq!(
+        c.named(file_system::Operation::REMOVEXATTR, h, b"user.new", 0)
+            .0,
+        error_word(extended_attribute::ENOATTR)
     );
     assert_eq!(
         c.set_attribute(h, b"", b"x"),
@@ -444,7 +540,8 @@ fn extended_attributes_are_set_replaced_and_removed() {
     let longest = vec![7u8; extended_attribute::MAXIMUM_VALUE_BYTES];
     assert_eq!(c.set_attribute(h, b"user.longest", &longest), 0);
     assert_eq!(
-        c.named(file_system::REMOVEXATTR, h, b"user.longest", 0).0,
+        c.named(file_system::Operation::REMOVEXATTR, h, b"user.longest", 0)
+            .0,
         0
     );
     let long = vec![7u8; extended_attribute::MAXIMUM_VALUE_BYTES + 1];
@@ -460,7 +557,7 @@ fn extended_attributes_are_set_replaced_and_removed() {
     c.window[..6].copy_from_slice(b"user.x");
     let w1 = extended_attribute::specification(extended_attribute::RAW, 4091);
     assert_eq!(
-        c.call(file_system::SETXATTR, h, 6, w1).0,
+        c.call(file_system::Operation::SETXATTR, h, 6, w1).0,
         error_word(directory::EINVAL)
     );
     // Room for a new name runs out at the contract's limit; a held name can still change.
@@ -576,7 +673,7 @@ fn a_create_with_no_handle_free_leaves_no_file_behind() {
         assert!(c.open_directory(ROOT, b"docs") > 0);
     }
     assert_eq!(
-        c.named(file_system::CREATE, ROOT, b"new", 0).0,
+        c.named(file_system::Operation::CREATE, ROOT, b"new", 0).0,
         error_word(crate::TOO_MANY_OPEN_HANDLES)
     );
     let root = c.server.volume().get(2).unwrap();
@@ -587,7 +684,7 @@ fn a_create_with_no_handle_free_leaves_no_file_behind() {
 struct Memory {
     blocks: Vec<[u8; block::BLOCK_BYTES]>,
     flushes: u64,
-    /// What `block::GET_LOGICAL_BLOCK_BYTES` answers.
+    /// What `block::Operation::GET_LOGICAL_BLOCK_BYTES` answers.
     logical_block_bytes: Result<u32, ErrorNumber>,
     reads: u64,
 }
@@ -750,13 +847,14 @@ fn the_server_refuses_every_write_to_a_read_half_volume() {
     let mut window = vec![0u8; 16];
     window[..1].copy_from_slice(b"a");
     for operation in [
-        file_system::CREATE,
-        file_system::MKDIR,
-        file_system::UNLINK,
-        file_system::RMDIR,
-        file_system::SYNC,
+        file_system::Operation::CREATE,
+        file_system::Operation::MKDIR,
+        file_system::Operation::UNLINK,
+        file_system::Operation::RMDIR,
+        file_system::Operation::SYNC,
     ] {
-        let w0 = file_system::request(operation, file_system::ROOT, 1);
+        let w0 = file_system::request(operation, file_system::ROOT, 1)
+            .expect("a request the contract packs");
         assert_eq!(
             server.handle(0, w0, 0, &mut window).0,
             error_word(directory::EROFS)

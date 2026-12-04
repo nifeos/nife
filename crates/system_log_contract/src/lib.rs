@@ -6,7 +6,7 @@
 //!   the unbadged intake capability, which only the spawner holds.
 //! - [`read`]: how a reader asks for records, and the shared page they land in as JSONL.
 //!
-//! A writer speaks the byte sink (`partsfoundry/byte_sink_contract`), not this crate. See
+//! A writer speaks the byte sink (`moho_abi::byte_sink`), not this crate. See
 //! `nifeos/record:notes/system-log.md`, "Attribution".
 
 //! # BUGS
@@ -41,7 +41,7 @@ pub mod severity {
 
     /// The keyword a JSONL record spells a level with: syslog's own (`logger -p user.err`), so a
     /// reader who knows syslog reads these without a table. Past 7 is `debug`, the clamp
-    /// `byte_sink_contract::with_severity` makes.
+    /// `moho_abi::byte_sink::with_severity` makes.
     pub const fn name(level: u8) -> &'static str {
         match level {
             EMERGENCY => "emerg",
@@ -67,7 +67,7 @@ pub mod severity {
 /// | 24 | `severity`, syslog's level | the writer's framing bits, or inferred |
 /// | 25 | `flags` ([`record::flags`]) | the service |
 /// | 26..28 | `len`, the text's length | the service |
-/// | 28 | `kind`, the body kind (`byte_sink_contract::KIND_TEXT`) | the writer's framing bits |
+/// | 28 | `kind`, the body kind (`moho_abi::byte_sink::Kind::TEXT`) | the writer's framing bits |
 /// | 29..32 | zero | reserved, and refused when not zero |
 pub mod record {
     /// The header's length. F1's 32 bytes with one spare byte spent on `kind`.
@@ -135,8 +135,7 @@ pub mod record {
 
         /// Decode a header, or `None` when it cannot be one: a length past [`TEXT_MAXIMUM`]
         /// (obeying it would be a read past the record), a level past 7, or a reserved byte that is
-        /// not zero. Refused rather than repaired, for `byte_sink_contract::Message::Malformed`'s
-        /// reason.
+        /// not zero. Refused rather than repaired, as `moho_abi::byte_sink` does.
         pub fn decode(b: &[u8; HEADER_LEN]) -> Option<Header> {
             let word = |i: usize| {
                 let mut w = [0u8; 8];
@@ -567,12 +566,54 @@ pub mod kernel_ring {
 /// [`OPERATION_KERNEL_LINE`](console::OPERATION_KERNEL_LINE) with the count in the low bits, which
 /// the console never acknowledges. [`Inserter`](console::Inserter) writes a kernel line only at
 /// the start of a terminal line, and [`OPERATION_FLUSH`](console::OPERATION_FLUSH) forces queued
-/// lines out. See `nifeos/record:notes/system-log.md`, "Kernel lines on the console".
+/// lines out. The progenitor sends its own lines the same way, so each [`Sender`](console::Sender)
+/// has its own line buffer. See `nifeos/record:notes/system-log.md`, "Kernel lines on the console".
 pub mod console {
     /// A chunk of a kernel line: `OPERATION_KERNEL_LINE << 56 | count`, bytes in the next two words.
     pub const OPERATION_KERNEL_LINE: u64 = 0x4b;
     /// Write whatever kernel lines are queued now, redrawing the partial line beneath them.
     pub const OPERATION_FLUSH: u64 = 0x46;
+
+    /// **Who sends kernel lines**, as the badge the kernel stamps on a request says. Each has a
+    /// line buffer of its own in [`Inserter`], because a line is several messages and two
+    /// senders' messages interleave.
+    ///
+    /// Name: provisional.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum Sender {
+        /// The system log service, forwarding the kernel's ring.
+        SystemLog,
+        /// The progenitor, saying its own lines.
+        Progenitor,
+    }
+
+    impl Sender {
+        const COUNT: usize = 2;
+
+        /// The badge the progenitor mints this sender's copy of the request endpoint with. Never
+        /// 0, which is an unbadged copy's.
+        ///
+        /// Name: provisional.
+        pub const fn badge(self) -> u64 {
+            match self {
+                Sender::SystemLog => 1,
+                Sender::Progenitor => 2,
+            }
+        }
+
+        /// The sender `badge` names. `None` for any other badge, whose kernel chunks the console
+        /// drops: a third sender needs a variant here, and so a buffer, before a line of its
+        /// shows.
+        ///
+        /// Name: provisional.
+        pub const fn of_badge(badge: u64) -> Option<Self> {
+            match badge {
+                1 => Some(Sender::SystemLog),
+                2 => Some(Sender::Progenitor),
+                _ => None,
+            }
+        }
+    }
 
     /// The opcode in a request word, 0 for the console's own client's byte counts.
     pub const fn operation(w0: u64) -> u64 {
@@ -600,14 +641,27 @@ pub mod console {
     pub const QUEUE_MAXIMUM: usize = 2048;
 
     /// The console's kernel-line state. See the module doc.
+    ///
+    /// # BUGS
+    ///
+    /// - A sender that stops mid-line leaves the fragment in its own buffer: it is never written,
+    ///   and a restarted sender with the same badge would continue it. The other sender's lines
+    ///   do not wait for it.
+    /// - A holder of an unbadged copy with `GRANT` (the line editor) could mint either badge.
     pub struct Inserter {
         partial: [u8; PARTIAL_MAXIMUM],
         plen: usize,
         partial_lost: bool,
-        kline: [u8; LINE_MAXIMUM],
-        klen: usize,
+        lines: [Line; Sender::COUNT],
         queue: [u8; QUEUE_MAXIMUM],
         qlen: usize,
+    }
+
+    /// One sender's unfinished line.
+    #[derive(Clone, Copy)]
+    struct Line {
+        bytes: [u8; LINE_MAXIMUM],
+        used_bytes: usize,
     }
 
     impl Default for Inserter {
@@ -623,8 +677,10 @@ pub mod console {
                 partial: [0; PARTIAL_MAXIMUM],
                 plen: 0,
                 partial_lost: false,
-                kline: [0; LINE_MAXIMUM],
-                klen: 0,
+                lines: [Line {
+                    bytes: [0; LINE_MAXIMUM],
+                    used_bytes: 0,
+                }; Sender::COUNT],
                 queue: [0; QUEUE_MAXIMUM],
                 qlen: 0,
             }
@@ -660,8 +716,9 @@ pub mod console {
             }
         }
 
-        /// A kernel chunk arrived. A finished line is written now if the terminal is at a line
-        /// start, and queued otherwise.
+        /// A kernel chunk arrived from `sender`, and joins that sender's line. A finished line is
+        /// written now if the terminal is at a line start, and queued otherwise. A line that
+        /// reaches [`LINE_MAXIMUM`] is cut there, and the rest is that sender's next line.
         ///
         /// **Every line it writes ends `\r\n`, whatever the chunk ended it with.** The console's
         /// terminals are not all alike about a bare `\n`: the kernel's own screen and most serial
@@ -670,41 +727,41 @@ pub mod console {
         /// starting where the kernel line ended, so the prompt beneath it no longer began a row,
         /// and `cargo xtask uefi-boot` failed on PR #1498 (run 37108087239) with the shell
         /// unreadable on the firmware screen. The line editor writes `\r\n` for the same reason.
-        pub fn kernel_chunk(&mut self, bytes: &[u8], mut out: impl FnMut(&[u8])) {
+        pub fn kernel_chunk(&mut self, sender: Sender, bytes: &[u8], mut out: impl FnMut(&[u8])) {
             for &b in bytes {
                 if b == b'\r' {
                     continue;
                 }
+                let line = &mut self.lines[sender as usize];
                 if b != b'\n' {
-                    self.kline[self.klen] = b;
-                    self.klen += 1;
+                    line.bytes[line.used_bytes] = b;
+                    line.used_bytes += 1;
                 }
                 // A cut leaves room for the line end, so it gets a line of its own rather than
                 // running into the next.
-                if b == b'\n' || self.klen == LINE_MAXIMUM - LINE_END.len() {
-                    self.kline[self.klen..self.klen + LINE_END.len()].copy_from_slice(LINE_END);
-                    self.klen += LINE_END.len();
-                    self.finish_line(&mut out);
+                if b == b'\n' || line.used_bytes == LINE_MAXIMUM - LINE_END.len() {
+                    line.bytes[line.used_bytes..line.used_bytes + LINE_END.len()]
+                        .copy_from_slice(LINE_END);
+                    line.used_bytes += LINE_END.len();
+                    self.finish_line(sender, &mut out);
                 }
             }
         }
 
-        fn finish_line(&mut self, out: &mut impl FnMut(&[u8])) {
-            if self.at_line_start() && self.qlen == 0 {
-                out(&self.kline[..self.klen]);
-            } else {
-                if self.qlen + self.klen > QUEUE_MAXIMUM {
-                    self.flush(&mut *out);
-                }
-                if self.at_line_start() {
-                    out(&self.kline[..self.klen]);
-                } else {
-                    self.queue[self.qlen..self.qlen + self.klen]
-                        .copy_from_slice(&self.kline[..self.klen]);
-                    self.qlen += self.klen;
-                }
+        fn finish_line(&mut self, sender: Sender, out: &mut impl FnMut(&[u8])) {
+            let Line { bytes, used_bytes } = self.lines[sender as usize];
+            self.lines[sender as usize].used_bytes = 0;
+            let line = &bytes[..used_bytes];
+            // The queue is empty at a line start: `wrote` empties it as it reaches one.
+            if self.at_line_start() {
+                out(line);
+                return;
             }
-            self.klen = 0;
+            if self.qlen + used_bytes > QUEUE_MAXIMUM {
+                self.flush(&mut *out);
+            }
+            self.queue[self.qlen..self.qlen + used_bytes].copy_from_slice(line);
+            self.qlen += used_bytes;
         }
 
         /// Write the queue now. Mid-line, the queued lines go on a line of their own and the
@@ -729,6 +786,8 @@ pub mod console {
 
 #[cfg(test)]
 mod tests {
+    use console::Sender;
+
     use super::*;
 
     /// A header survives the wire, and the three things that cannot be a header are refused: a
@@ -772,7 +831,7 @@ mod tests {
         ] {
             assert!(
                 operation > 1,
-                "opcode {operation:#x} collides with OPERATION_BYTES or OPERATION_END_OF_STREAM"
+                "opcode {operation:#x} collides with Operation::BYTES or Operation::END_OF_STREAM"
             );
         }
         let w = control::word(
@@ -1006,17 +1065,117 @@ mod tests {
         c.wrote(b"$ ", |_| unreachable!());
         let line = [b'k'; console::LINE_MAXIMUM - console::LINE_END.len()];
         for _ in 0..8 {
-            c.kernel_chunk(&line, |_| panic!("flushed before the queue was full"));
+            c.kernel_chunk(Sender::SystemLog, &line, |_| {
+                panic!("flushed before the queue was full")
+            });
         }
         assert_eq!(c.queued(), console::QUEUE_MAXIMUM);
         c.wrote(b"more", |_| panic!("released mid-line"));
         let mut t: Vec<u8> = Vec::new();
-        c.kernel_chunk(&line, |b| t.extend_from_slice(b));
+        c.kernel_chunk(Sender::SystemLog, &line, |b| t.extend_from_slice(b));
         assert_eq!(
             t.len(),
             console::LINE_END.len() + console::QUEUE_MAXIMUM + b"$ more".len()
         );
         assert_eq!(c.queued(), console::LINE_MAXIMUM);
+    }
+
+    /// `line` in the sixteen-byte messages a sender splits it into.
+    fn chunks(line: &[u8]) -> impl Iterator<Item = &[u8]> {
+        line.chunks(16)
+    }
+
+    /// **Two senders' lines never splice, in any order their messages arrive in**: the lines of
+    /// the splice `stack: 32328 of 573supervision: roo44 bytes`, under
+    /// every interleaving of their chunks.
+    #[test]
+    fn two_senders_lines_are_whole_under_every_interleaving() {
+        extern crate std;
+        use std::vec::Vec;
+        let gauge: &[u8] = b"  progenitor stack: 32328 of 57344 bytes at peak, 25016 spare\n";
+        let report: &[u8] =
+            b"supervision: root_supervisor dropped its construction budget; retype answers NoSuchSlot\n";
+        let total = chunks(gauge).count() + chunks(report).count();
+        let mut tried = 0;
+        for order in 0u32..1 << total {
+            if order.count_ones() as usize != chunks(gauge).count() {
+                continue;
+            }
+            tried += 1;
+            let (mut g, mut s) = (chunks(gauge), chunks(report));
+            let mut c = console::Inserter::new();
+            let mut t: Vec<u8> = Vec::new();
+            for i in 0..total {
+                if order >> i & 1 == 1 {
+                    c.kernel_chunk(Sender::SystemLog, g.next().unwrap(), |b| {
+                        t.extend_from_slice(b);
+                    });
+                } else {
+                    c.kernel_chunk(Sender::Progenitor, s.next().unwrap(), |b| {
+                        t.extend_from_slice(b);
+                    });
+                }
+            }
+            let mut lines: Vec<&[u8]> = t.split_inclusive(|&b| b == b'\n').collect();
+            lines.sort_unstable();
+            let whole = |l: &[u8]| [&l[..l.len() - 1], b"\r\n"].concat();
+            assert_eq!(lines, [whole(gauge), whole(report)], "order {order:#b}");
+        }
+        assert_eq!(tried, 210, "four of ten");
+    }
+
+    /// A sender that stops mid-line holds up nothing of the other's, and is not written as a
+    /// fragment in it, by a chunk or by a flush.
+    #[test]
+    fn a_sender_that_stops_mid_line_does_not_hold_the_other_back() {
+        extern crate std;
+        use std::vec::Vec;
+        for (dead, live) in [
+            (Sender::SystemLog, Sender::Progenitor),
+            (Sender::Progenitor, Sender::SystemLog),
+        ] {
+            let mut c = console::Inserter::new();
+            let mut t: Vec<u8> = Vec::new();
+            c.kernel_chunk(dead, b"  progenitor sta", |b| t.extend_from_slice(b));
+            for _ in 0..3 {
+                c.kernel_chunk(live, b"whole\n", |b| t.extend_from_slice(b));
+            }
+            c.flush(|b| t.extend_from_slice(b));
+            assert_eq!(t, b"whole\r\nwhole\r\nwhole\r\n");
+        }
+    }
+
+    /// Overflow is each sender's own: a line past its buffer is cut on a line end of its own, and
+    /// the other sender's unfinished line is neither cut nor shortened by it.
+    #[test]
+    fn one_senders_overlong_line_leaves_the_others_alone() {
+        extern crate std;
+        use std::vec::Vec;
+        let mut c = console::Inserter::new();
+        let mut t: Vec<u8> = Vec::new();
+        let full = console::LINE_MAXIMUM - console::LINE_END.len();
+        let half = [b'p'; 200];
+        c.kernel_chunk(Sender::Progenitor, &half, |_| unreachable!());
+        c.kernel_chunk(Sender::SystemLog, &[b'k'; 300], |b| t.extend_from_slice(b));
+        assert_eq!(t, [&[b'k'; 254][..], b"\r\n"].concat());
+        assert_eq!(full, 254);
+        t.clear();
+        c.kernel_chunk(Sender::Progenitor, b"\n", |b| t.extend_from_slice(b));
+        assert_eq!(t, [&half[..], b"\r\n"].concat());
+        t.clear();
+        c.kernel_chunk(Sender::SystemLog, b"\n", |b| t.extend_from_slice(b));
+        assert_eq!(t, [&[b'k'; 46][..], b"\r\n"].concat());
+    }
+
+    /// Each sender's badge names it and no other badge names one: 0, an unbadged copy's, least of
+    /// all.
+    #[test]
+    fn a_senders_badge_names_it_and_no_other_badge_does() {
+        for s in [Sender::SystemLog, Sender::Progenitor] {
+            assert_eq!(Sender::of_badge(s.badge()), Some(s));
+        }
+        assert_eq!(Sender::of_badge(0), None);
+        assert_eq!(Sender::of_badge(3), None);
     }
 
     /// At a line start with nothing queued, the client's own write sends no kernel bytes at all.
@@ -1034,7 +1193,7 @@ mod tests {
         use std::vec::Vec;
         let mut c = console::Inserter::new();
         c.wrote(&[b'p'; console::PARTIAL_MAXIMUM + 1], |_| unreachable!());
-        c.kernel_chunk(b"k\n", |_| unreachable!());
+        c.kernel_chunk(Sender::SystemLog, b"k\n", |_| unreachable!());
         let mut t: Vec<u8> = Vec::new();
         c.flush(|b| t.extend_from_slice(b));
         assert_eq!(t, b"\r\nk\r\n");
@@ -1049,11 +1208,11 @@ mod tests {
         use std::vec::Vec;
         let mut c = console::Inserter::new();
         let mut t: Vec<u8> = Vec::new();
-        c.kernel_chunk(b"  k one\n", |b| t.extend_from_slice(b));
+        c.kernel_chunk(Sender::SystemLog, b"  k one\n", |b| t.extend_from_slice(b));
         assert_eq!(t, b"  k one\r\n");
         c.wrote(b"$ package ins", |b| t.extend_from_slice(b));
         t.extend_from_slice(b"$ package ins");
-        c.kernel_chunk(b"  k two\n", |b| t.extend_from_slice(b));
+        c.kernel_chunk(Sender::SystemLog, b"  k two\n", |b| t.extend_from_slice(b));
         assert_eq!(c.queued(), 9);
         t.extend_from_slice(b"tall x\n");
         c.wrote(b"tall x\n", |b| t.extend_from_slice(b));
@@ -1061,7 +1220,7 @@ mod tests {
         t.clear();
         t.extend_from_slice(b"$ ");
         c.wrote(b"$ ", |_| unreachable!());
-        c.kernel_chunk(b"  k three\n", |_| unreachable!());
+        c.kernel_chunk(Sender::SystemLog, b"  k three\n", |_| unreachable!());
         c.flush(|b| t.extend_from_slice(b));
         assert_eq!(t, b"$ \r\n  k three\r\n$ ");
         assert_eq!(c.queued(), 0);
@@ -1077,12 +1236,14 @@ mod tests {
         use std::vec::Vec;
         let mut c = console::Inserter::new();
         let mut t: Vec<u8> = Vec::new();
-        c.kernel_chunk(b"bare\nwindows\r\n", |b| t.extend_from_slice(b));
+        c.kernel_chunk(Sender::SystemLog, b"bare\nwindows\r\n", |b| {
+            t.extend_from_slice(b);
+        });
         assert_eq!(t, b"bare\r\nwindows\r\n");
         t.clear();
         let long = [b'x'; console::LINE_MAXIMUM + 10];
-        c.kernel_chunk(&long, |b| t.extend_from_slice(b));
-        c.kernel_chunk(b"\n", |b| t.extend_from_slice(b));
+        c.kernel_chunk(Sender::SystemLog, &long, |b| t.extend_from_slice(b));
+        c.kernel_chunk(Sender::SystemLog, b"\n", |b| t.extend_from_slice(b));
         let text: Vec<u8> = t.iter().copied().filter(|&b| b == b'x').collect();
         assert_eq!(text.len(), long.len());
         assert_eq!(t.iter().filter(|&&b| b == b'\n').count(), 2);

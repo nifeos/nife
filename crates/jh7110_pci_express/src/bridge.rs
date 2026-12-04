@@ -28,14 +28,14 @@ pub const ROOT_PORT_ENABLE: u32 = 1 << 0;
 ///
 /// Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex.
 #[doc(alias = "PCI_IDS_DW1")]
-pub const IDENTIFICATION_CLASS_AND_REVISION: u32 = 0x9c;
-/// [`IDENTIFICATION_CLASS_AND_REVISION`]: the revision field, which the bring-up keeps.
+pub const ID_CLASS_AND_REVISION: u32 = 0x9c;
+/// [`ID_CLASS_AND_REVISION`]: the revision field, which the bring-up keeps.
 ///
 /// Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex.
 #[doc(alias = "REV_ID_MASK")]
 pub const REVISION_MASK: u32 = 0xff;
 /// The class and subclass a PCI-to-PCI bridge reports, `0x0604`, shifted to where
-/// [`IDENTIFICATION_CLASS_AND_REVISION`] holds it (programming interface 0).
+/// [`ID_CLASS_AND_REVISION`] holds it (programming interface 0).
 ///
 /// Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex.
 #[doc(alias = "PCI_CLASS_BRIDGE_PCI")]

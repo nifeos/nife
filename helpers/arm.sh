@@ -37,6 +37,14 @@
 # red from it (exit 3) arms with a line saying so. Each rule and its cases are at its check,
 # below.
 #
+# Arming is the only way into the queue, and a removal is expensive: it rebuilds the group of every
+# entry behind it and throws away the builds in progress. So never dequeue an entry with another
+# group building behind it unless it would fail (a failed check in its own group, a conflict, or a
+# group with no check runs ten minutes after the merge drain first saw it empty, which the drain
+# re-queues itself when the entry is at the head).
+# Several removals are one sweep, farthest from the head first; a push to a queued branch is
+# `script/push --requeue`. The maintainer skill (notes/skills/maintainer) has the rule.
+#
 # `--despite-conflict "<why>"` is the override: it arms over a reported conflict, after posting the
 # reason as a comment on the pull request, since
 # nifeos/record:notes/merge-queue/conflict-precheck.md asks a lane that arms over a conflict to say

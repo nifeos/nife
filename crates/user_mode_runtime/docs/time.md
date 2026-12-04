@@ -38,7 +38,7 @@ parts, and calibrating against the 8254 programmable interval timer (PIT) needs 
 calibrates, and maps the page into every top-level address space it builds.
 
 Both publish the rate on the timebase page, mapped read-only into every process at
-`counter_frequency_contract::PAGE_VIRTUAL_ADDRESS`. A parent fills a child's page from its own rate,
+`moho_abi::counter_frequency::PAGE_VIRTUAL_ADDRESS`. A parent fills a child's page from its own rate,
 so a subtree inherits the measured number. A parent that does not know the rate writes a zeroed
 page, and its whole subtree refuses rather than guessing. `counter_hertz_checked` returns `None`
 for a zeroed or unrecognized page, and `counter_hertz` panics on it, because a plausible wrong rate

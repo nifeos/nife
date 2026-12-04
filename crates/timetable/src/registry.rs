@@ -7,8 +7,8 @@
 //!
 //! Name: provisional (milestone 877, 2026-10-12), as are its sibling modules' names.
 
-use grant_contract::Manifest;
 use grant_plan::Endowment;
+use moho_abi::grant::Manifest;
 use periodic_deadline::next_after;
 use program_table::Program;
 
@@ -395,7 +395,7 @@ impl<'a> Registry<'a> {
 
 #[cfg(test)]
 mod tests {
-    use clock_contract::NANOSECONDS_PER_SECOND;
+    use moho_abi::clock::NANOSECONDS_PER_SECOND;
 
     use super::*;
     use crate::parse;

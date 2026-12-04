@@ -192,8 +192,10 @@ fn only_jig_has_a_resolver_zone_and_it_is_the_root() {
 #[test]
 fn map_el0_declares_the_budget_the_bench_contract_measured() {
     // The manifest cannot depend on the contract crate, so this holds the two numbers together.
-    let MemoryGrantDeclaration::Required { minimum, maximum } =
-        Program::MapEl0.manifest().memory_grant
+    let MemoryGrantDeclaration::Required {
+        minimum_pages: minimum,
+        maximum_pages: maximum,
+    } = Program::MapEl0.manifest().memory_grant
     else {
         panic!("map_el0 must require a memory grant");
     };
@@ -214,7 +216,7 @@ fn every_compiled_in_manifest_round_trips() {
             || m.sync
             || m.installer
             || m.catalog
-            || m.indexes != IndexStoreDeclaration::Forbidden
+            || m.index_store != IndexStoreDeclaration::Forbidden
             || m.activation_directory
         {
             continue;

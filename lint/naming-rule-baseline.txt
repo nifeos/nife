@@ -10,7 +10,7 @@ components/src/swish/witness.rs::removed question-shape
 
 
 
-crates/address_space_identifier/src/lib.rs::ASIDS spelled-out
+crates/address_space_id/src/lib.rs::ASIDS spelled-out
 
 crates/boot_slot/src/lib.rs::NVME spelled-out
 

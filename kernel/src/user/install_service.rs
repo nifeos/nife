@@ -48,7 +48,7 @@ const SYSTEM_INSTALLER_BUDGET_PAGES: u64 = 64;
 ///
 /// It keeps a 16 KiB entry array in `.bss` rather than on the stack and recurses nowhere, so this
 /// is the partitioner's number rather than a measurement of its own; the deepest thing it does is
-/// `GloballyUniqueIdentifierPartitionTable::create`.
+/// `GloballyUniqueIdPartitionTable::create`.
 const SYSTEM_INSTALLER_STACK_PAGES: usize = 8;
 
 /// `mkfs`'s create role, from `redoxfs_server/src/bin/mkfs.rs`. Spelled here for the same reason

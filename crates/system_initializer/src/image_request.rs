@@ -134,7 +134,7 @@ pub(super) struct SpawnEndpoint {
     /// so the request unwinds instead of waiting for frames nobody will send.
     pub(super) abandoned: bool,
     /// The endpoint each live installer holder's answers go back on, by its job's label
-    /// (`grant_contract::INSTALLER_REPLY_SLOT`). Ours is `WRITE`; the holder's is `READ`. Deleted at
+    /// (`moho_abi::grant::INSTALLER_REPLY_SLOT`). Ours is `WRITE`; the holder's is `READ`. Deleted at
     /// the holder's reap.
     replies: [Option<(u64, u64, &'static str)>; INSTALLER_HOLDERS],
     /// The label the next job's supervision capability carries (DECISIONS §148 (resolves by asking
@@ -786,7 +786,7 @@ fn with_live_table<R>(
 ) -> Option<R> {
     let files = FsCalls::map(fs, own_ut, fs_mapped)?;
     let d = files.named(
-        fs_operation::OPENDIR,
+        fs_operation::Operation::OPENDIR,
         fs_operation::ROOT,
         installed_programs::DIRECTORY,
         directory::rights::READ,
@@ -855,7 +855,7 @@ pub(super) fn endowed_image(
     mem_pages: u64,
     words: bool,
     kernel_version: u32,
-) -> Result<grant_contract::Manifest, Refusal> {
+) -> Result<moho_abi::grant::Manifest, Refusal> {
     let declared = match elf.note(
         capability_manifest_note::OWNER,
         capability_manifest_note::MANIFEST,

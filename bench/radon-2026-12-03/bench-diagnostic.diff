@@ -1,0 +1,150 @@
+diff --git a/crates/jh7110_pci_express/src/bring_up.rs b/crates/jh7110_pci_express/src/bring_up.rs
+index 1de28e4ada..4f7059fb42 100644
+--- a/crates/jh7110_pci_express/src/bring_up.rs
++++ b/crates/jh7110_pci_express/src/bring_up.rs
+@@ -73,6 +73,8 @@ pub struct BroughtUp {
+     /// How many outbound translation entries were programmed: configuration, 32-bit memory, and
+     /// prefetchable memory when the port has it.
+     pub windows: u32,
++    /// BENCH ONLY: inbound words 0x600 and 0x604, before then after.
++    pub inbound: [u32; 4],
+ }
+ 
+ /// Why [`bring_up`] stopped.
+@@ -148,12 +150,13 @@ pub fn bring_up(registers: &mut dyn Registers, port: &Port) -> Result<BroughtUp,
+     registers.wait_milliseconds(RESET_HOLD_MILLISECONDS);
+     let (link_up, link_polls, link_status) = poll_link(registers, glue_base);
+     let windows = program_windows(registers, port)?;
+-    open_inbound_window(registers);
++    let inbound = open_inbound_window(registers);
+     Ok(BroughtUp {
+         link_up,
+         link_polls,
+         link_status,
+         windows,
++        inbound,
+     })
+ }
+ 
+@@ -362,12 +365,19 @@ fn program_windows(registers: &mut dyn Registers, port: &Port) -> Result<u32, Fa
+ /// access reaches memory: the size set in what the entry holds, then source address 0. NetBSD's
+ /// `jh7110_pcie_atr_init` and FreeBSD's `jh7110_pcie_set_atr` both do this, in this order. Neither clears the old size or sets
+ /// the entry's enable bit, so both rely on reset or earlier firmware leaving the entry enabled.
+-fn open_inbound_window(registers: &mut dyn Registers) {
++fn open_inbound_window(registers: &mut dyn Registers) -> [u32; 4] {
+     let source = registers.read(Block::Bridge, bridge::INBOUND_SOURCE_LOW);
++    let high = registers.read(Block::Bridge, bridge::INBOUND_SOURCE_HIGH);
+     registers.write(
+         Block::Bridge,
+         bridge::INBOUND_SOURCE_LOW,
+         source | bridge::INBOUND_SIZE_ORDER,
+     );
+     registers.write(Block::Bridge, bridge::INBOUND_SOURCE_HIGH, 0);
++    [
++        source,
++        high,
++        registers.read(Block::Bridge, bridge::INBOUND_SOURCE_LOW),
++        registers.read(Block::Bridge, bridge::INBOUND_SOURCE_HIGH),
++    ]
+ }
+diff --git a/kernel/src/console.rs b/kernel/src/console.rs
+index 01ead5ac8b..3e58b53ed1 100644
+--- a/kernel/src/console.rs
++++ b/kernel/src/console.rs
+@@ -502,6 +502,12 @@ pub fn is_byte_waiting() -> bool {
+     CONSOLE.lock().uart.is_byte_waiting()
+ }
+ 
++/// BENCH ONLY: the byte typed, if one waits.
++#[cfg(any(feature = "reboot_soak_test", soak_watchdog))]
++pub fn take_byte() -> Option<u8> {
++    CONSOLE.lock().uart.read_byte()
++}
++
+ /// Throw away whatever is already in the console UART's receive buffer, so that [`is_byte_waiting`]
+ /// answers about what arrives from now on. Called once, when a rebooting soak arms itself; see
+ /// `Ns16550::discard_waiting_bytes` for why U-Boot's leftovers are the thing being cleared.
+diff --git a/kernel/src/pci.rs b/kernel/src/pci.rs
+index f942e32855..2292dd656c 100644
+--- a/kernel/src/pci.rs
++++ b/kernel/src/pci.rs
+@@ -1459,14 +1459,20 @@ pub(crate) fn bring_up_jh7110_root_port() {
+         port.memory_32_bit.size_bytes,
+         port.reset_pin,
+     );
++    let hold_ended = core::cell::Cell::new(0u64);
+     let mut wait = |milliseconds: u32| {
+         spin_milliseconds(milliseconds);
++        if milliseconds == jh7110_pci_express::RESET_HOLD_MILLISECONDS {
++            hold_ended.set(crate::arch::timer::now());
++        }
+     };
+     // SAFETY: `memory::jh7110_pci_express` recorded this port only from its own tree node on a
+     // JH7110 (the STG window is recorded too), and `mmu::map_everything` mapped every page of
+     // `regions(&port)` device-typed, and both clock-and-reset windows for their whole domain.
+     let mut controller = unsafe { Controller::new(windows, &mut wait) };
+     let brought_up = jh7110_pci_express::bring_up(&mut controller, &port);
++    let poll_us = crate::arch::timer::now().wrapping_sub(hold_ended.get()) * 1_000_000
++        / crate::arch::timer::frequency();
+     print_jh7110_clocks_and_refusals(&controller);
+     let brought_up = match brought_up {
+         Ok(b) => b,
+@@ -1476,6 +1482,11 @@ pub(crate) fn bring_up_jh7110_root_port() {
+         }
+     };
+     print_jh7110_link(&brought_up);
++    let [low, high, low_after, high_after] = brought_up.inbound;
++    crate::println!(
++        "{JH7110_MARKER} BENCH: link poll and windows took {poll_us} us after the 100 ms wait; inbound \
++         0x600 {low:#010x} -> {low_after:#010x}, 0x604 {high:#010x} -> {high_after:#010x}"
++    );
+     let configured = jh7110_pci_express::root_port::configure(
+         &mut |b, o| controller.configuration_read(b, o),
+         &mut |b, o, v| controller.configuration_write(b, o, v),
+diff --git a/kernel/src/soak.rs b/kernel/src/soak.rs
+index 7d38b44bc1..968a9100d5 100644
+--- a/kernel/src/soak.rs
++++ b/kernel/src/soak.rs
+@@ -529,7 +529,7 @@ fn print_watchdog_escape() {
+         "{WATCHDOG_MARKER} a soak that FAILS prints its verdict and dump and then stops \
+          petting, so the reset follows the evidence and never replaces it. To stop the \
+          watchdog: press any key on this console. It is halted at the next beat and the soak \
+-         keeps running."
++         keeps running. BENCH BUILD: typing w wedges this boot once instead."
+     );
+ }
+ 
+@@ -1035,7 +1035,21 @@ fn ask_reboot_questions(armed: &mut bool, elapsed: u64) {
+ #[cfg(soak_watchdog)]
+ fn tend_watchdog(watchdog: &mut Option<Watchdog>, elapsed: u64, beat: u64) {
+     if let Some(tco) = watchdog.take() {
+-        if crate::console::is_byte_waiting() {
++        let typed = crate::console::take_byte();
++        if typed == Some(b'w') {
++            // BENCH ONLY: one wedge per typed `w`, so a reset cannot repeat unattended.
++            tco.pet();
++            println!(
++                "{WATCHDOG_MARKER} BENCH: WEDGING NOW at t={elapsed}s because a w was typed. \
++                 Expect U-Boot SPL about 60 s from here."
++            );
++            crate::console::drain();
++            arch::interrupts::disable();
++            loop {
++                core::hint::spin_loop();
++            }
++        }
++        if typed.is_some() {
+             // The TCO answers from its halt bit; the JH7110's enable bit is read back after.
+             #[cfg(target_arch = "x86_64")]
+             let halted = tco.disarm();
+@@ -1056,6 +1070,10 @@ fn tend_watchdog(watchdog: &mut Option<Watchdog>, elapsed: u64, beat: u64) {
+         } else {
+             let left = tco.ticks_left();
+             tco.pet();
++            let after = tco.ticks_left();
++            // Every beat: the stock report comes every 30 s, the counter's own period, so a pet that
++            // clears without reloading would print nearly the same number each time.
++            println!("{WATCHDOG_MARKER} BENCH: beat={beat} left {left} before the pet, {after} after");
+             if beat % WATCHDOG_REPORT_EVERY_BEATS == 1 {
+                 println!(
+                     "{WATCHDOG_MARKER} petted at t={elapsed}s beat={beat}: the count had {left} \

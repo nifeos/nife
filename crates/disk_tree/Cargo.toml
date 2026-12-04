@@ -10,7 +10,7 @@ license.workspace = true
 # a block range. The server supplies the two endpoints and the pages.
 
 [dependencies]
-file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b" }
+file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "44c5ffc0a7976351f1987e08f66b62d096c35c02" }
 
 [lints]
 workspace = true

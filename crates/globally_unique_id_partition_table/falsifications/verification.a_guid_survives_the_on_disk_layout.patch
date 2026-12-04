@@ -1,0 +1,19 @@
+Falsifies `globally_unique_id_partition_table::verification::a_guid_survives_the_on_disk_layout`.
+
+The defect: a typo in the swap table repeats an index (`7, 7` where the third group should read
+`7, 6`). `from_disk` then reads on-disk byte 7 twice and never reads byte 6, so one byte of every
+GUID read off a disk is lost. What this harness proves is that the table is a permutation, which is
+what makes `from_disk` and `to_disk` inverses; that it is the RIGHT permutation is the EFI System
+Partition vector test in `guid.rs`, not this harness.
+
+Expected to fail: the harness's `assert_eq!(guid::to_disk(guid::from_disk(bytes)), bytes)`.
+
+diff --git a/crates/globally_unique_id_partition_table/src/guid.rs b/crates/globally_unique_id_partition_table/src/guid.rs
+index 18e37a46a..0bb4a183a 100644
+--- a/crates/globally_unique_id_partition_table/src/guid.rs
++++ b/crates/globally_unique_id_partition_table/src/guid.rs
+@@ -15,3 +15,3 @@ pub use uuid::Uuid;
+ /// The same table read either way, because each swap is its own inverse.
+-const SWAP: [usize; 16] = [3, 2, 1, 0, 5, 4, 7, 6, 8, 9, 10, 11, 12, 13, 14, 15];
++const SWAP: [usize; 16] = [3, 2, 1, 0, 5, 4, 7, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+ 

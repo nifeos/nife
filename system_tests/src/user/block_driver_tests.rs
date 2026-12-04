@@ -80,8 +80,8 @@ fn the_kernel_refuses_an_indirect_descriptor_escape() {
 /// **The PCIe transport end to end** (DECISIONS §18 (the PCIe transport: one driver, two buses)):
 /// the same driver reads the same file off the disk QEMU attached as `virtio-blk-pci`, found by
 /// ECAM enumeration, BARs placed by the kernel, and the completion arriving as an interrupt the
-/// kernel turned into a message. On aarch64 that is INTx through the GIC (SPI 3 + swizzle). On
-/// `x86_64` it is an **MSI-X** message the device writes straight to the local APIC, because a
+/// kernel turned into a message. On aarch64 that is INTx through a GIC with no ITS (SPI 3 +
+/// swizzle), and the next test is the ITS. On `x86_64` it is an **MSI-X** message the device writes straight to the local APIC, because a
 /// legacy INTx pin on `q35` goes through a PIRQ router only ACPI's `_PRT` describes (milestone 215
 /// (a PCI function's interrupt reaches nothing on `x86_64`)). The assertion is the same either way:
 /// a driver binds an intid and waits.
@@ -131,6 +131,53 @@ fn a_userspace_driver_reads_a_file_over_the_pcie_transport() {
          ({interrupts_before} routed before the device was wired, {interrupts_after} after the \
          report)",
     );
+}
+
+/// **On a GICv3 with an ITS the PCI disk interrupts by message** (milestone 1065 (MSI replaces the
+/// interrupt lines on aarch64 and riscv64) step 2): the same driver reads the same file, and a
+/// message reaches it as the disk's own LPI while it does. The count would also take a message left
+/// pending by an earlier driver, so the INTID is what tells an LPI from a line. The previous test
+/// cannot tell an LPI from an INTx line. Skipped on a machine whose PCI functions use INTx.
+///
+/// Falsification: replayable `system_tests/falsifications/user.block_driver_tests.the_pci_disk_interrupts_by_message_under_an_its.patch`
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by milestone/1065-aarch64-its-msi.
+#[cfg(target_arch = "aarch64")]
+#[test_case]
+fn the_pci_disk_interrupts_by_message_under_an_its() {
+    use crate::arch::exceptions::msi_messages;
+    use crate::arch::interrupt_controller::{MESSAGE_ROUTES, is_msi_routed};
+    /// INTID of the first LPI.
+    const FIRST: u32 = 8192;
+    if !is_msi_routed() {
+        crate::testing::skip!("INTx is this machine's route (a GIC with no ITS)");
+    }
+    // The driver the test before this one started may not have left the thread table yet.
+    if let Some(interrupt) = virtual_io_service::pci_disk_interrupt() {
+        the_driver_gives_its_line_back(interrupt);
+    }
+    // The disk's own LPI is known only once it is brought up, so every count is read first.
+    let before: [usize; MESSAGE_ROUTES] =
+        core::array::from_fn(|index| msi_messages(FIRST + index as u32));
+    // The runner attaches this disk whenever it attaches any; one refused a message is no disk.
+    let report = virtual_io_service::start_pci(blk_image())
+        .expect("no virtio-pci disk was brought up on a machine with an ITS");
+    let word = sched::ipc_receive(report)[0];
+    assert_eq!(
+        &word.to_le_bytes(),
+        b"nife: re",
+        "the driver reported the wrong file contents over pci",
+    );
+    let interrupt = virtual_io_service::pci_disk_interrupt().expect("the disk has no interrupt");
+    let before = interrupt
+        .checked_sub(FIRST)
+        .and_then(|index| before.get(index as usize))
+        .unwrap_or_else(|| panic!("the disk was brought up on INTID {interrupt}, no LPI"));
+    assert!(
+        msi_messages(interrupt) > *before,
+        "the disk was read and LPI {interrupt} never reached its driver",
+    );
+    the_driver_gives_its_line_back(interrupt);
 }
 
 /// **A direct driver that aims the device outside its region is stopped by the IOMMU.** On a
@@ -186,7 +233,7 @@ fn the_iommu_stops_a_direct_escape(declining: bool) {
             "the honest handshake's FEATURES_OK did not stick"
         );
         while crate::iommu::take_fault().is_some() {}
-        the_direct_driver_gives_its_line_back(line);
+        the_driver_gives_its_line_back(line);
         return;
     }
     assert_eq!(rang, 1, "the direct driver's doorbell did not ring");
@@ -223,7 +270,7 @@ fn the_iommu_stops_a_direct_escape(declining: bool) {
     }
     // Leave the fault queue as it was found: the RISC-V IOMMU's queue is bounded.
     while crate::iommu::take_fault().is_some() {}
-    the_direct_driver_gives_its_line_back(line);
+    the_driver_gives_its_line_back(line);
 }
 
 /// **A direct driver that aims its device's DMA at the interrupt message window raises no vector
@@ -383,7 +430,7 @@ fn message_window_sweep(image: &'static [u8], aimed_at_window: bool) -> Option<M
     }
     let risen = core::array::from_fn(rose);
     while crate::iommu::take_fault().is_some() {}
-    the_direct_driver_gives_its_line_back(line);
+    the_driver_gives_its_line_back(line);
     Some(MessageWindowSweep {
         requester,
         reads: [aimed, completed, succeeded],
@@ -395,29 +442,45 @@ fn message_window_sweep(image: &'static [u8], aimed_at_window: bool) -> Option<M
 /// brings the disk's PCI function up again, and the function keeps the one vector, and the
 /// remapping entry with it, that it was first handed (`alloc_msi_vector` in
 /// `kernel/src/arch/x86_64/interrupt_controller.rs`). So after sixteen restarts the counts are
-/// what they were after the first start, which brought every disk up: with a vector per start, 63 vectors would last a few dozen test
-/// starts, and the next driver would get none. The driver declines `VIRTIO_F_ACCESS_PLATFORM`,
+/// what they were after the first start, which brought every disk up: with a vector per start, 63
+/// vectors would last a few dozen test starts on x86_64, and 159 a little longer on riscv64's AIA.
+/// The IOMMU remaps interrupts on x86_64 alone. The driver declines `VIRTIO_F_ACCESS_PLATFORM`,
 /// which QEMU refuses, so it exits without ringing, and each start waits for it to give its line
 /// back before the next.
 ///
 /// Prior art: FreeBSD's `pci_alloc_msix` hands a device its vectors at attach and
 /// `pci_release_msi` takes them back at detach, freeing each remapping entry
 /// (`dmar_ir_free_irte` in `sys/x86/iommu/intel_intrmap.c`); a PCI function here is never
-/// detached, so it keeps its vector instead.
+/// detached, so it keeps its vector instead, on riscv64 until another needs it.
 ///
 /// Falsification: attested 2026-12-02. With `alloc_msi_vector`'s lookup of a held grant removed,
 /// it fails on both legs: each start hands the disk a new vector, and on VT-d a new entry.
+/// On riscv64 (attested 2026-12-03, `NIFE_AIA=1`), with `choose_identity`'s removed, 17 vectors are
+/// handed out for 1.
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by lane/msi-vectors-freed-at-driver-exit.
-#[cfg(target_arch = "x86_64")]
+#[cfg(any(target_arch = "riscv64", target_arch = "x86_64"))]
 #[test_case]
 fn restarting_a_direct_driver_takes_no_new_vector_or_remapping_entry() {
+    #[cfg(target_arch = "riscv64")]
+    use riscv64_remapping_entries_handed_out as remapping_entries_handed_out;
+
     use crate::arch::interrupt_controller::{msi_vector_requester, msi_vectors_handed_out};
+    #[cfg(target_arch = "x86_64")]
     use crate::arch::iommu::remapping_entries_handed_out;
+
+    #[cfg(target_arch = "riscv64")]
+    fn riscv64_remapping_entries_handed_out() -> u32 {
+        0
+    }
 
     /// How many times the driver is started after the first.
     const STARTS: usize = 16;
 
+    #[cfg(target_arch = "riscv64")]
+    if !crate::arch::interrupt_controller::is_aia() {
+        crate::testing::skip!("a PLIC machine: no message vectors");
+    }
     if !crate::iommu::is_active() {
         crate::testing::skip!("no IOMMU confines the PCIe disk, so the default grants it mediated");
     }
@@ -427,7 +490,7 @@ fn restarting_a_direct_driver_takes_no_new_vector_or_remapping_entry() {
         let (report, requester, line) = virtual_io_service::start_attacker_direct(image, true)?;
         let _ = sched::ipc_receive(report);
         while crate::iommu::take_fault().is_some() {}
-        the_direct_driver_gives_its_line_back(line);
+        the_driver_gives_its_line_back(line);
         Some(requester)
     };
     // The first start brings up every disk, so the counts below change only if a restart takes.
@@ -452,16 +515,16 @@ fn restarting_a_direct_driver_takes_no_new_vector_or_remapping_entry() {
     );
 }
 
-/// Wait, bounded by wall clock, for the attacker to leave and its death to give the disk's
+/// Wait, bounded by wall clock, for a driver to leave and its death to give the disk's
 /// interrupt line back, so the next test that starts a driver on this disk is not refused the
 /// line and skipped. Name: provisional, minted 2026-12-01 (UTC) by
 /// milestone/1062-direct-notify-measurement.
-fn the_direct_driver_gives_its_line_back(line: u32) {
+pub(super) fn the_driver_gives_its_line_back(line: u32) {
     let deadline = crate::arch::timer::now() + 2 * crate::arch::timer::frequency();
     while sched::interrupt_route(line).is_some() {
         assert!(
             crate::arch::timer::now() < deadline,
-            "the direct attacker reported and then kept interrupt {line} for two seconds",
+            "the driver reported and then kept interrupt {line} for two seconds",
         );
         sched::yield_now();
     }

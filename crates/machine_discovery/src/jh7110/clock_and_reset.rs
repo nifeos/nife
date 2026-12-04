@@ -11,15 +11,19 @@
 
 use device_tree_blob::{DeviceTreeBlob, Error, Region};
 use jh7110_clock_and_reset::{
-    ALWAYS_ON_WINDOW, DevicePlan, DeviceProperties, MAXIMUM_DEVICE_STEPS, MAXIMUM_REGISTER_ENTRIES,
-    POWER_MANAGEMENT_CHIP_BUS_BRING_UP, PhysicalRegion, RegisterWindow, SYSTEM_TOP_GROUP_WINDOW,
-    SYSTEM_WINDOW, Step, WindowLocation,
+    ALWAYS_ON_WINDOW, AlwaysOn, ClockId, DeviceProperties, DeviceSpecifier, DeviceSpecifiers,
+    MAXIMUM_REGISTER_ENTRIES, POWER_MANAGEMENT_CHIP_BUS_BRING_UP, PhysicalRegion, Plan,
+    RegisterWindow, SYSTEM_TOP_GROUP_WINDOW, SYSTEM_WINDOW, Step, System, SystemTopGroup,
+    WindowLocation,
 };
+
+/// The steps [`PowerManagementChipBus`] holds: the published trees name one gate and one reset.
+const MAXIMUM_BUS_STEPS: usize = 4;
 
 /// **Find the STG clock and reset window in `tree`**, where the TRNG's clocks and reset live.
 ///
 /// Never fails to produce an address: a tree that names no controller gets the constant both
-/// published trees agree on, with `from_tree: false`. The caller must not store through that
+/// published trees agree on, with `is_from_tree()` false. The caller must not store through that
 /// answer on a machine the tree does not name as a JH7110.
 ///
 /// # Errors
@@ -29,7 +33,7 @@ use jh7110_clock_and_reset::{
 /// Name: recorded (milestone 220), which wrote it as `jh7110_clock_and_reset::discover`. The
 /// module path carries the chip and the controller, so the verb alone is left. calef has not
 /// ruled on it.
-pub fn discover(tree: &DeviceTreeBlob<'_>) -> Result<WindowLocation, Error> {
+pub fn discover(tree: &DeviceTreeBlob<'_>) -> Result<WindowLocation<SystemTopGroup>, Error> {
     discover_window(tree, &SYSTEM_TOP_GROUP_WINDOW)
 }
 
@@ -42,7 +46,7 @@ pub fn discover(tree: &DeviceTreeBlob<'_>) -> Result<WindowLocation, Error> {
 ///
 /// Name: provisional (milestone 53's lane, 2026-10-06 UTC), after [`discover_sys`]; moved here
 /// from `jh7110_clock_and_reset` by lane crates-stand-alone, 2026-10-25 (UTC).
-pub fn discover_aon(tree: &DeviceTreeBlob<'_>) -> Result<WindowLocation, Error> {
+pub fn discover_aon(tree: &DeviceTreeBlob<'_>) -> Result<WindowLocation<AlwaysOn>, Error> {
     discover_window(tree, &ALWAYS_ON_WINDOW)
 }
 
@@ -55,16 +59,16 @@ pub fn discover_aon(tree: &DeviceTreeBlob<'_>) -> Result<WindowLocation, Error> 
 ///
 /// Name: provisional (milestone 592), 2026-09-25; moved here from `jh7110_clock_and_reset` by
 /// lane crates-stand-alone, 2026-10-25 (UTC). calef names public functions.
-pub fn discover_sys(tree: &DeviceTreeBlob<'_>) -> Result<WindowLocation, Error> {
+pub fn discover_sys(tree: &DeviceTreeBlob<'_>) -> Result<WindowLocation<System>, Error> {
     discover_window(tree, &SYSTEM_WINDOW)
 }
 
 /// The walk the three `discover` functions share: each spelling in order, then the constant.
-fn discover_window(
+fn discover_window<D>(
     tree: &DeviceTreeBlob<'_>,
-    window: &RegisterWindow,
-) -> Result<WindowLocation, Error> {
-    for spelling in window.spellings {
+    window: &RegisterWindow<D>,
+) -> Result<WindowLocation<D>, Error> {
+    for spelling in window.spellings() {
         let mut regions = [Region::new(0, 0); MAXIMUM_REGISTER_ENTRIES];
         let n = tree.node_register_regions_compatible(spelling.compatible, &mut regions)?;
         if n == 0 {
@@ -86,7 +90,7 @@ fn discover_window(
         }
         // A refusal says the node does not name the window plainly; the next spelling, then the
         // constant, is the answer rather than a guess at its position.
-        if let Ok(found) = WindowLocation::from_regions(spelling, &entries[..n], names) {
+        if let Ok(found) = window.locate(spelling, &entries[..n], names) {
             return Ok(found);
         }
     }
@@ -132,20 +136,20 @@ pub const POWER_MANAGEMENT_CHIP_COMPATIBLES: [&[u8]; 2] = [
 #[non_exhaustive]
 #[doc(alias = "pmic")]
 pub struct PowerManagementChipBus {
-    steps: [Step; MAXIMUM_DEVICE_STEPS],
+    steps: [Step<System>; MAXIMUM_BUS_STEPS],
     step_entries: usize,
     /// **True when the plan is the tree's own `clocks` and `resets` of the PMIC's parent bus**,
     /// false when it is the constant I2C5 plan
     /// ([`jh7110_clock_and_reset::POWER_MANAGEMENT_CHIP_BUS_BRING_UP`]). The field a caller's log
-    /// must carry, for [`WindowLocation::from_tree`]'s reason.
+    /// must carry, for [`WindowLocation::is_from_tree`]'s reason.
     pub from_tree: bool,
     /// Which PMIC `compatible` was found, or `None` when the tree names no known PMIC.
     pub power_management_chip: Option<&'static [u8]>,
     /// Clock or reset specifiers the bus named that are **not** a SYS-domain gate or line, and
     /// were skipped rather than written: the vendor tree's virtual clock 298 is the expected one.
-    /// When the crate refuses the lists (a partial specifier, or a provider of other than one
-    /// cell), their eight-byte strides are counted here, the last partial one included, and the
-    /// constant plan is used.
+    /// When the crate refuses the lists (a partial specifier, a JH7110 provider of other than
+    /// one cell, or a provider whose cell count it cannot read), their eight-byte strides are
+    /// counted here, the last partial one included, and the constant plan is used.
     pub skipped: usize,
     /// True when the bus named more usable steps than the plan holds.
     pub truncated: bool,
@@ -165,8 +169,8 @@ impl PowerManagementChipBus {
     /// Name: provisional. Moved here from `jh7110_clock_and_reset` with the type; considered:
     /// keeping the crate's spelling.
     #[must_use]
-    pub fn plan(&self) -> &[Step] {
-        &self.steps[..self.step_entries]
+    pub fn plan(&self) -> Plan<'_, System> {
+        Plan::new(&self.steps[..self.step_entries])
     }
 
     /// **The plan when the tree names no known PMIC**: the constant I2C5 plan, with `from_tree`
@@ -181,8 +185,8 @@ impl PowerManagementChipBus {
 
     fn fallback(power_management_chip: Option<&'static [u8]>, skipped: usize) -> Self {
         let mut bus = PowerManagementChipBus {
-            steps: [Step::EnableClock(0); MAXIMUM_DEVICE_STEPS],
-            step_entries: POWER_MANAGEMENT_CHIP_BUS_BRING_UP.len(),
+            steps: [Step::EnableClock(ClockId::new(0)); MAXIMUM_BUS_STEPS],
+            step_entries: 0,
             from_tree: false,
             power_management_chip,
             skipped,
@@ -190,8 +194,9 @@ impl PowerManagementChipBus {
             controller_physical_window: None,
             power_management_chip_bus_address: None,
         };
-        bus.steps[..POWER_MANAGEMENT_CHIP_BUS_BRING_UP.len()]
-            .copy_from_slice(POWER_MANAGEMENT_CHIP_BUS_BRING_UP);
+        let constant = POWER_MANAGEMENT_CHIP_BUS_BRING_UP.steps();
+        bus.steps[..constant.len()].copy_from_slice(constant);
+        bus.step_entries = constant.len();
         bus
     }
 }
@@ -222,7 +227,7 @@ fn parse_register_property(cells: &[u8]) -> Option<(u64, u64)> {
 
 /// **Read the PMIC's I2C bus's clocks and resets out of `tree`**: the `clocks`, `resets` and `reg`
 /// of the AXP15060's parent bus and the PMIC's own `reg`, mainline's `compatible` tried first. The
-/// bus's specifiers become steps through [`DevicePlan::from_specifiers`]; with no usable step, or
+/// bus's specifiers become steps through [`DeviceSpecifiers`]; with no usable step, or
 /// lists the crate refuses, the answer is the constant I2C5 plan with `from_tree` false. A tree
 /// naming no known PMIC gets [`PowerManagementChipBus::without_power_management_chip`]. Like
 /// [`discover`], an answer is not evidence of a JH7110.
@@ -259,27 +264,39 @@ pub fn pmic_bus(tree: &DeviceTreeBlob<'_>) -> Result<PowerManagementChipBus, Err
             // A bus that names nothing keeps the constant plan, and the addresses it does state.
             return Ok(bus);
         }
-        let plan = match DevicePlan::from_specifiers(
+        let mut steps = bus.steps;
+        let (mut step_entries, mut skipped, mut truncated) = (0, 0, false);
+        for specifier in DeviceSpecifiers::new(
             DeviceProperties { clocks, resets },
-            |phandle, name| tree.pointer_handle_property(phandle, name),
+            |phandle, name: &[u8]| tree.pointer_handle_property(phandle, name),
         ) {
-            Ok(plan) => plan,
-            Err(jh7110_clock_and_reset::Error::Lookup { source, .. }) => return Err(source),
-            Err(_) => {
-                // The lists are not whole one-cell specifiers, so none of them is trusted.
-                let specifiers = |list: Option<&[u8]>| list.map_or(0, |l| l.len().div_ceil(8));
-                bus.skipped = specifiers(clocks) + specifiers(resets);
-                return Ok(bus);
+            match specifier {
+                Ok(DeviceSpecifier::System(step)) => {
+                    if let Some(slot) = steps.get_mut(step_entries) {
+                        *slot = step;
+                        step_entries += 1;
+                    } else {
+                        truncated = true;
+                    }
+                }
+                Ok(_) => skipped += 1,
+                Err(jh7110_clock_and_reset::Error::Lookup { source, .. }) => return Err(source),
+                Err(_) => {
+                    // The lists are not whole specifiers, so none of them is trusted.
+                    let strides = |list: Option<&[u8]>| list.map_or(0, |l| l.len().div_ceil(8));
+                    bus.skipped = strides(clocks) + strides(resets);
+                    return Ok(bus);
+                }
             }
-        };
-        bus.skipped = plan.skipped;
-        bus.truncated = plan.truncated;
-        if plan.plan().is_empty() {
+        }
+        bus.skipped = skipped;
+        bus.truncated = truncated;
+        if step_entries == 0 {
             // Only foreign specifiers: the constant plan, and the locations the tree did state.
             return Ok(bus);
         }
-        bus.steps[..plan.plan().len()].copy_from_slice(plan.plan());
-        bus.step_entries = plan.plan().len();
+        bus.steps = steps;
+        bus.step_entries = step_entries;
         bus.from_tree = true;
         return Ok(bus);
     }
@@ -302,7 +319,7 @@ pub fn pmic_bus(tree: &DeviceTreeBlob<'_>) -> Result<PowerManagementChipBus, Err
 /// Name: provisional.
 pub fn first_ethernet_port_transmit_parent(
     tree: &DeviceTreeBlob<'_>,
-) -> Result<Result<Option<Step>, jh7110_clock_and_reset::Error<Error>>, Error> {
+) -> Result<Result<Option<Step<AlwaysOn>>, jh7110_clock_and_reset::Error<Error>>, Error> {
     for compatible in super::designware_ethernet::COMPATIBLES {
         if tree
             .node_property_compatible(compatible, b"compatible")?
@@ -313,7 +330,7 @@ pub fn first_ethernet_port_transmit_parent(
         return Ok(jh7110_clock_and_reset::gmac0_transmit_parent(
             tree.node_property_compatible(compatible, b"assigned-clocks")?,
             tree.node_property_compatible(compatible, b"assigned-clock-parents")?,
-            |phandle, name| tree.pointer_handle_property(phandle, name),
+            |phandle, name: &[u8]| tree.pointer_handle_property(phandle, name),
         ));
     }
     Ok(Ok(None))

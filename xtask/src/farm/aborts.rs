@@ -282,17 +282,22 @@ pub(super) const ABORTS_ACCEPTED: &[(&str, &str, &str)] = &[
          invent a time (milestone 51)",
     ),
     (
-        "sys/pal/nife/clockproto.rs",
-        "panic!(",
-        "the clock contract's own host-side test assertions, generated verbatim from \
-         the clock_contract crate and unreachable in a target build",
-    ),
-    (
         "sys/pal/nife/moho_abi.rs",
         "panic!(\"a window must",
         "`moho_abi::layout`'s `Band::window`, generated verbatim: a `const fn` the layout's \
          constants call, so a window it refuses is a compile error in the constant and no running \
          process meets it",
+    ),
+    (
+        "sys/pal/nife/moho_abi.rs",
+        "an option set is at most 16 distinct ASCII letters or digits",
+        "`moho_abi::grant`'s `ShortOptions::new`, generated verbatim: std calls nothing in the \
+         grant module, so this copy is compiled and unreachable",
+    ),
+    (
+        "sys/pal/nife/moho_abi.rs",
+        "a verb is one or two words of at most 16 bytes, one space between",
+        "`moho_abi::grant`'s `Verb::new`, generated verbatim, unreachable the same way",
     ),
 ];
 

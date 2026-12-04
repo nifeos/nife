@@ -59,7 +59,7 @@ const SCREEN_BIT: u64 = 1 << 37;
 ///
 /// The one bit here that announces data as well as a capability: two `SEND`s ([`GRANT_WORDS`]),
 /// then, after the argv's frame, one `READ` frame holding the grant page
-/// (`file_system_contract::grant::write_page`): the granted directory's name and the name set,
+/// (`file_system_contract::start_conventions::grant::write_page`): the granted directory's name and the name set,
 /// empty unless [`NAMESET_BIT`] is set. Milestone 1122 (every name travels on a page): the words
 /// carry rights and options alone. The shell's file-service endpoint carries no `GRANT`, so
 /// it cannot delegate what a caretaker needs; it says what the grant is, and the progenitor builds
@@ -101,7 +101,7 @@ const IMAGE_BIT: u64 = 1 << 39;
 /// What follows depends on the verb: an install's or a vouch's frames as [`IMAGE_BIT`]'s, with word
 /// 0 the file's length; for a vouch, then the name as one `READ` frame; for a remove or a revoke,
 /// that name frame alone; for a rollback, nothing. A name's frame is laid out by
-/// `file_system_contract::grant::write_page`, the page a caretaker's own name travels on, so it
+/// `file_system_contract::start_conventions::grant::write_page`, the page a caretaker's own name travels on, so it
 /// carries any name up to `grant::MAXIMUM_NAME_BYTES` (milestone 1122 (every name travels on a
 /// page)). `nifeos/record:notes/grant-expression/spawn-protocol.md` says why.
 ///
@@ -123,7 +123,7 @@ const RUN_UNVOUCHED_BIT: u64 = 1 << 41;
 
 /// **The line's argv follows as one frame** (milestone 205 (how a foreign program is told what to
 /// do), DECISIONS §170 (how a foreign program is told what to do)). The shell assembles the words
-/// it was typed into one page in `program_argument_contract`'s layout and `SEND_CAPABILITY`s it narrowed
+/// it was typed into one page in `moho_abi::program_argument`'s layout and `SEND_CAPABILITY`s it narrowed
 /// to `READ`, after the directory grant's data and any image's frames, and before every other
 /// delegated capability.
 ///
@@ -136,7 +136,7 @@ const PROGRAM_ARGUMENTS_BIT: u64 = 1 << 42;
 /// **The machine statistics page follows as one `SEND_CAPABILITY`, after every other delegated
 /// capability** (milestone 126 (the `procps` package), DECISIONS §225 (`free` sees the machine and
 /// your share)). Set by a shell that holds the page at [`MACHINE_PAGE_SLOT`] when the program's
-/// manifest declares `machine`; the progenitor maps it read-only into the child and places it at
+/// manifest declares `machine_statistics`; the progenitor maps it read-only into the child and places it at
 /// `crate::MACHINE_SLOT`, then deletes its copy.
 ///
 /// The page travels with the request because the progenitor's capability table has no slot to
@@ -271,7 +271,7 @@ pub fn in_mounted_tree(name: &[u8]) -> Option<&[u8]> {
 /// **The directory grant is a set of names** (milestone 205 (how a foreign program is told what
 /// to do), §170 clauses 2 to 5). Meaningful with [`Wiring::directory_grant`]: the progenitor builds
 /// `fs_nameset_caretaker` rather than `fs_subtree_caretaker` for the grant, and the grant page's
-/// set, `file_system_contract::nameset`'s encoding, is not empty. A page whose set disagrees with
+/// set, `file_system_contract::start_conventions::nameset`'s encoding, is not empty. A page whose set disagrees with
 /// this bit is refused. A program that hears words gets exactly the names its words designated and
 /// no sibling, and `rm` gets its one operand; nothing sends it for `rm *.txt` yet.
 ///
@@ -541,7 +541,7 @@ pub const fn answered_console() -> (u64, u64, u64) {
 /// The approval's three trailer messages: the kind, then the file's digest the records bind to,
 /// thirty-two raw bytes over two messages. The approval's name, the file's own `approval` key,
 /// follows them as one `READ` frame laid out as a removal's name is
-/// (`file_system_contract::grant::write_page`), which the sender writes, since this crate does
+/// (`file_system_contract::start_conventions::grant::write_page`), which the sender writes, since this crate does
 /// not link the contract.
 ///
 /// Name: provisional, minted 2026-10-28 (UTC) by milestone/911-scripted-installs-approval-file.
@@ -757,7 +757,7 @@ pub const IMAGE_PAGE: u64 = 4096;
 /// 2. **the confined program's `START` words**, passed to the program verbatim: for `rm`, the
 ///    options that were typed, its name words zero too.
 ///
-/// Opaque here: they are `file_system_contract::grant`'s layout, which this crate does not link.
+/// Opaque here: they are `file_system_contract::start_conventions::grant`'s layout, which this crate does not link.
 /// Two messages because the two processes start with different words; six do not fit in three.
 pub const GRANT_WORDS: usize = 2;
 
@@ -890,7 +890,7 @@ pub fn wiring(w2: u64) -> Wiring {
 }
 
 /// **Whether a held job is also sent a view of the shell's budget** (milestone 933): when its
-/// program declares [`Manifest::share`](crate::Manifest::share), the third capability of the
+/// program declares [`Manifest::job_budget`](crate::Manifest::job_budget), the third capability of the
 /// held group is the shell's budget narrowed to `ENUMERATE`, which becomes the job's share view
 /// (`free`'s `Yours:`) in place of the progenitor's pool. Both sides ask this one function, so the
 /// shell never sends a capability the progenitor does not read.
@@ -898,7 +898,7 @@ pub fn wiring(w2: u64) -> Wiring {
 /// Name: provisional, minted 2026-10-27 (UTC) by lane milestone/933-every-job-built-like-a-supervised-job.
 #[must_use]
 pub const fn held_shares(program: crate::Program) -> bool {
-    program.manifest().share
+    program.manifest().job_budget
 }
 
 /// **The "release" request for job `label`** (`RELEASE_BIT`): the three words the shell sends
@@ -1151,7 +1151,8 @@ pub const SPAWN_REFUSED_BY_MANIFEST: u64 = u64::MAX - 3;
 /// **The spawn service's word for a `graphical_terminal` launch on a boot with no display**
 /// (milestone 715 (provisional)). The shell holds no display device, so it asks, and this is the
 /// answer. Distinct from [`SPAWN_FAILED`]: no display is a fact about the machine, and a session
-/// that could not be built (a second session, the job pool spent) is a failure. Four below
+/// that could not be built (the job pool spent) is a failure, and a session refused over the last
+/// one's drivers gets [`SPAWN_DISPLAY_BUSY`]. Four below
 /// `u64::MAX`, for [`JOB_FAULTED`]'s reason.
 ///
 /// Mechanism: ruled 2026-10-04 (UTC, calef): the shell learns "no display" from this result word,
@@ -1199,6 +1200,15 @@ pub const fn interface_not_served(declared: u32, served: u32) -> (u64, u64, u64)
 ///
 /// Name: provisional, minted 2026-12-01 (UTC) by lane/spawn-interface-undeclared.
 pub const SPAWN_INTERFACE_UNDECLARED: u64 = u64::MAX - 7;
+
+/// **The spawn service's word for a `graphical_terminal` launch while the last session's drivers
+/// are still running.** Their devices cannot be reset and handed to new drivers until they have
+/// gone, so nothing is built. Distinct from [`SPAWN_FAILED`]: nothing ran out, and the same line
+/// succeeds once the last session has been reaped. Eight below `u64::MAX`, for [`JOB_FAULTED`]'s
+/// reason.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
+pub const SPAWN_DISPLAY_BUSY: u64 = u64::MAX - 8;
 
 /// **The three words of [`SPAWN_INTERFACE_UNDECLARED`]**: the word, then the kernel's `moho_abi`
 /// version word (`served`, breaking part in bits 31 to 16 and additions part in bits 15 to 0),
@@ -1678,9 +1688,10 @@ mod tests {
             SPAWN_NOT_IN_IMAGE,
             SPAWN_INTERFACE_NOT_SERVED,
             SPAWN_INTERFACE_UNDECLARED,
+            SPAWN_DISPLAY_BUSY,
         ];
         for (i, a) in all.iter().enumerate() {
-            assert!(*a > u64::MAX - 8, "{a:#x}");
+            assert!(*a > u64::MAX - 9, "{a:#x}");
             for b in &all[i + 1..] {
                 assert_ne!(a, b);
             }

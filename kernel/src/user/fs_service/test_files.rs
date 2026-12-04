@@ -44,7 +44,12 @@ fn set_file(dir: Option<&[u8]>, file: &str, contents: Option<&[u8]>) {
         Some(d) => {
             page[..d.len()].copy_from_slice(d);
             let h = call([
-                file_system::request(file_system::OPENDIR, file_system::ROOT, d.len() as u64),
+                file_system::request(
+                    file_system::Operation::OPENDIR,
+                    file_system::ROOT,
+                    d.len() as u64,
+                )
+                .expect("a request the contract packs"),
                 directory::rights::ALL,
             ]);
             assert!(
@@ -56,35 +61,52 @@ fn set_file(dir: Option<&[u8]>, file: &str, contents: Option<&[u8]>) {
         }
     };
     let name = file.as_bytes();
-    let named = |page: &mut [u8], verb: u64| {
+    let named = |page: &mut [u8], verb: file_system::Operation| {
         page[..name.len()].copy_from_slice(name);
-        call([file_system::request(verb, at, name.len() as u64), 0])
+        call([
+            file_system::request(verb, at, name.len() as u64)
+                .expect("a request the contract packs"),
+            0,
+        ])
     };
     if let Some(contents) = contents {
-        let mut h = named(page, file_system::OPEN);
+        let mut h = named(page, file_system::Operation::OPEN);
         if h < 0 {
-            h = named(page, file_system::CREATE);
+            h = named(page, file_system::Operation::CREATE);
         }
         assert!(h >= 0, "could not open or create {file} ({h})");
         let h = h as u64;
         assert_eq!(
-            call([file_system::request(file_system::TRUNCATE, h, 0), 0]),
+            call([
+                file_system::request(file_system::Operation::TRUNCATE, h, 0)
+                    .expect("a request the contract packs"),
+                0
+            ]),
             0,
             "could not truncate {file}"
         );
         page[..contents.len()].copy_from_slice(contents);
         let wrote = call([
-            file_system::request(file_system::WRITE, h, contents.len() as u64),
+            file_system::request(file_system::Operation::WRITE, h, contents.len() as u64)
+                .expect("a request the contract packs"),
             0,
         ]);
         assert_eq!(wrote, contents.len() as i64, "short write of {file}");
-        call([file_system::request(file_system::CLOSE, h, 0), 0]);
+        call([
+            file_system::request(file_system::Operation::CLOSE, h, 0)
+                .expect("a request the contract packs"),
+            0,
+        ]);
     } else {
         // `ENOENT` is the state asked for, so the answer is not checked.
-        named(page, file_system::UNLINK);
+        named(page, file_system::Operation::UNLINK);
     }
     if at != file_system::ROOT {
-        call([file_system::request(file_system::CLOSE, at, 0), 0]);
+        call([
+            file_system::request(file_system::Operation::CLOSE, at, 0)
+                .expect("a request the contract packs"),
+            0,
+        ]);
     }
 }
 
@@ -108,7 +130,12 @@ pub fn read_root_file(file: &str, out: &mut [u8]) -> Option<usize> {
     let h = crate::sched::ipc_call(
         fs_ep,
         [
-            file_system::request(file_system::OPEN, file_system::ROOT, file.len() as u64),
+            file_system::request(
+                file_system::Operation::OPEN,
+                file_system::ROOT,
+                file.len() as u64,
+            )
+            .expect("a request the contract packs"),
             0,
         ],
     )[0] as i64;
@@ -118,11 +145,19 @@ pub fn read_root_file(file: &str, out: &mut [u8]) -> Option<usize> {
     let want = out.len().min(file_system_contract::PAGE_BYTES) as u64;
     let n = crate::sched::ipc_call(
         fs_ep,
-        [file_system::request(file_system::READ, h as u64, want), 0],
+        [
+            file_system::request(file_system::Operation::READ, h as u64, want)
+                .expect("a request the contract packs"),
+            0,
+        ],
     )[0] as i64;
     crate::sched::ipc_call(
         fs_ep,
-        [file_system::request(file_system::CLOSE, h as u64, 0), 0],
+        [
+            file_system::request(file_system::Operation::CLOSE, h as u64, 0)
+                .expect("a request the contract packs"),
+            0,
+        ],
     );
     let n = usize::try_from(n).ok()?.min(out.len());
     out[..n].copy_from_slice(&page[..n]);

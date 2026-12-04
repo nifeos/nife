@@ -255,7 +255,7 @@ fn paths_answer_or_refuse_honestly() {
     println!("paths ok");
 }
 
-/// The same sanity window `clock_contract::policy` applies, restated here because a std program links
+/// The same sanity window `moho_abi::clock::policy` applies, restated here because a std program links
 /// std and not the contract crate. 2026-01-01 and 2100-01-01.
 const NOT_BEFORE: Duration = Duration::from_secs(1_767_225_600);
 const NOT_AFTER: Duration = Duration::from_secs(4_102_444_800);
@@ -443,10 +443,11 @@ fn namespace_transcript() {
     std::fs::create_dir(DIR).expect("create_dir failed");
     println!("mkdir ok");
 
-    // The listing must reach real image contents (the fixture's own name) and carry `dirent`'s
-    // IS_DIR across the wire (the directory just made).
+    // The listing must reach real image contents (the fixture's own name) and carry each
+    // entry's kind across the wire (the directory just made, and the image's symbolic link).
     let mut saw_motd = false;
     let mut saw_dir = false;
+    let mut saw_link = false;
     for entry in std::fs::read_dir(".").expect("read_dir of the granted directory failed") {
         let entry = entry.expect("a directory entry did not decode");
         let name = entry.file_name();
@@ -455,6 +456,14 @@ fn namespace_transcript() {
             assert!(
                 entry.file_type().expect("file_type failed").is_file(),
                 "the motd came back marked as a directory",
+            );
+        }
+        if name == file_system_fixture::LINK_NAME {
+            saw_link = true;
+            let kind = entry.file_type().expect("file_type failed");
+            assert!(
+                kind.is_symlink() && !kind.is_file() && !kind.is_dir(),
+                "a symbolic link came back as {kind:?}",
             );
         }
         if name == DIR {
@@ -467,6 +476,7 @@ fn namespace_transcript() {
     }
     assert!(saw_motd, "read_dir did not list the fixture's own file");
     assert!(saw_dir, "read_dir did not list the directory just created");
+    assert!(saw_link, "read_dir did not list the symbolic link");
     println!("read_dir ok");
 
     // Descending is its own path: `OPENDIR` mints a capability and the listing runs through it.

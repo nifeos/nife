@@ -1,32 +1,24 @@
 # Repositories that move to partsfoundry, ruled 2026-11-24: the crate repositories,
 # crate-workflows and crate-workflows-test, and the crates nife has yet to extract.
 address_space_layout
-boot_ladder
 byte_glob
-byte_sink_contract
 capability_table
-clock_contract
-counter_frequency_contract
 crate-workflows
 crate-workflows-test
 designware_ethernet_quality_of_service
 designware_mobile_storage
 device_tree_blob
-domain_name_system
+domain_name_stub_resolver
 e1000e_ethernet
-entropy_contract
 extensible_host_controller_interface
 file_allocation_table
 file_system_contract
 generational_table
-grant_contract
-grant_plan
 interfaces_note
 intrusive_queue
 jh7110_entropy
 line_editor
 non_volatile_memory_express
-program_argument_contract
 rsext4
 terminal_contract
 universal_serial_bus_host

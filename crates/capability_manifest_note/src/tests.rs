@@ -13,7 +13,7 @@ pub(crate) const OUTPUT_ONLY: Manifest = Manifest {
     memory_grant: MemoryGrantDeclaration::Forbidden,
     file: FileGrantDeclaration::Forbidden,
     directory: DirectoryGrantDeclaration::Forbidden,
-    short_options: grant_contract::NO_SHORT_OPTIONS,
+    short_options: moho_abi::grant::NO_SHORT_OPTIONS,
     output: OutputDeclaration::Bytes,
     input: InputDeclaration::Forbidden,
     reports: true,
@@ -23,13 +23,13 @@ pub(crate) const OUTPUT_ONLY: Manifest = Manifest {
     configuration: false,
     entropy: false,
     network: false,
-    machine: false,
-    share: false,
+    machine_statistics: false,
+    job_budget: false,
     reboot: false,
     sync: false,
     installer: false,
     catalog: false,
-    indexes: IndexStoreDeclaration::Forbidden,
+    index_store: IndexStoreDeclaration::Forbidden,
     activation_directory: false,
     console_input: false,
     startup: StartupContract::Native,
@@ -44,6 +44,20 @@ const REMOVER: Manifest = Manifest {
     short_options: ShortOptions::new(b"rfv"),
     ..OUTPUT_ONLY
 };
+
+/// **A required input round-trips with either answer to whether it writes while reading.**
+#[test]
+fn a_required_input_round_trips_with_each_flag() {
+    for writes_while_reading in [false, true] {
+        let manifest = Manifest {
+            input: InputDeclaration::Required {
+                writes_while_reading,
+            },
+            ..OUTPUT_ONLY
+        };
+        assert_eq!(decode(&encode(&manifest)), Ok(manifest));
+    }
+}
 
 /// **The subtree-grants note round-trips, and one encoding is the only encoding**: the note's own descriptor decodes to its scope, and a wrong version, scope
 /// or length is refused rather than read as "eligible".
@@ -165,8 +179,8 @@ fn options_are_distinct_letters_and_the_subtree_option_is_one_of_them() {
 fn a_memory_range_upside_down_is_refused() {
     let m = Manifest {
         memory_grant: MemoryGrantDeclaration::Required {
-            minimum: 4,
-            maximum: 8,
+            minimum_pages: 4,
+            maximum_pages: 8,
         },
         ..OUTPUT_ONLY
     };
@@ -236,27 +250,11 @@ fn every_value_of_every_field_round_trips() {
         OutputDeclaration::Silent,
         OutputDeclaration::Words,
         OutputDeclaration::Bytes,
-        OutputDeclaration::BytesAndDiagnostics {
-            slot: DIAGNOSTICS_SLOT,
-        },
+        OutputDeclaration::BytesAndDiagnostics,
     ] {
         let m = Manifest { output, ..base() };
         assert_eq!(decode(&encode(&m)), Ok(m), "{output:?}");
     }
-}
-
-/// A second stream is declared at one slot only, and a manifest naming another has no spelling:
-/// the constant evaluation that would reject it is a compile error, and here a panic.
-#[test]
-#[should_panic(expected = "DIAGNOSTICS_SLOT")]
-fn a_second_stream_at_any_other_slot_has_no_encoding() {
-    let m = Manifest {
-        output: OutputDeclaration::BytesAndDiagnostics {
-            slot: DIAGNOSTICS_SLOT + 1,
-        },
-        ..base()
-    };
-    let _ = encode(&m);
 }
 
 /// The reboot object has no spelling in a note: a program carrying one that
@@ -308,8 +306,8 @@ fn the_layout_accepts_its_largest_values_and_checks_its_last_byte() {
 
     let m = Manifest {
         memory_grant: MemoryGrantDeclaration::Required {
-            minimum: 8,
-            maximum: 8,
+            minimum_pages: 8,
+            maximum_pages: 8,
         },
         ..base()
     };
@@ -644,8 +642,8 @@ fn the_serviced_encoder_refuses_a_zone_with_a_trailing_dot() {
 fn the_encoder_refuses_an_inverted_memory_grant() {
     let _ = encode(&Manifest {
         memory_grant: MemoryGrantDeclaration::Required {
-            minimum: 8,
-            maximum: 4,
+            minimum_pages: 8,
+            maximum_pages: 4,
         },
         ..OUTPUT_ONLY
     });

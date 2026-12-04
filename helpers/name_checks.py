@@ -94,6 +94,8 @@ KEPT = {
     "crates/process_builder/src/child_start.rs::start_child": ({"question-shape"}, _ACTS),
     # Starts the boot's supervision tree and answers whether every step was allowed.
     "crates/system_initializer/src/children.rs::start_supervision_tree": ({"question-shape"}, _ACTS),
+    # Builds the contract program and answers whether it built.
+    "xtask/src/farm/programs.rs::build_c_library_contract": ({"question-shape"}, _ACTS),
     "kernel/src/arch/riscv64/harts.rs::sbi_send_ipi": ({"spelled-out"}, _SBI),
     "kernel/src/arch/riscv64/remote_fence.rs::sbi_remote_sfence_vma_asid": ({"spelled-out"}, _SBI),
     "kernel/src/arch/aarch64/interrupts.rs::disable": ({"question-shape"}, _ACTS),
@@ -121,6 +123,7 @@ KEPT = {
     "kernel/src/sched/interrupt_route.rs::own_interrupt_line": ({"question-shape"}, _ACTS),
     "kernel/src/sched/interrupt_route.rs::retire_interrupt_driver": ({"question-shape"}, _ACTS),
     "kernel/src/user/interrupt_line_routing.rs::route_interrupt_or_report": ({"question-shape"}, _ACTS),
+    "kernel/src/user/interrupt_line_routing.rs::confirm_route": ({"question-shape"}, _ACTS),
     "kernel/src/user/interrupt_line_routing.rs::own_interrupt_line_or_report":
         ({"question-shape"}, _ACTS),
     "kernel/src/user/keyboard_service.rs::stop": ({"question-shape"}, _ACTS),
@@ -196,7 +199,7 @@ def failures(name, kind, returns_bool, british):
     ruled = [(w, into) for w, into in hits if w not in _CAP]
     if ruled:
         out.append(f"spelled-out: `{ruled[0][0]}` is ruled to expand to {ruled[0][1]}")
-    elif any(w in _CAP for w, _ in hits):
+    elif any(w in _CAP for w, _ in hits) and name not in vendored_name_gates.CAP_KEPT_NAMES:
         out.append("cap: `cap` is ruled to expand (helpers/vendored_name_gates.py holds it)")
     if name in british:
         out.append(f"spelling: `{british[name]}` is British (helpers/house_style.py holds it)")

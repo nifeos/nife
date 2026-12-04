@@ -26,10 +26,10 @@
 
 use core::sync::atomic::{AtomicBool, Ordering};
 
-use clock_contract::{ClockPage, state};
 use jiff::Timestamp;
 use jiff::civil::{DateTime, Weekday};
 use jiff::tz::Offset;
+use moho_abi::clock::{ClockPage, State};
 use user_mode_runtime::{exit, is_granted, monotonic_nanoseconds, send};
 
 /// Slot 0: where the output goes. An endpoint with `WRITE`, and the same 16-bytes-per-message
@@ -46,7 +46,7 @@ const CLOCK_SLOT: u64 = 1;
 /// answer. "The time is unknown" is a statement about the run, not the time, so it stays out of a
 /// redirected file. The slot is the one `grant_plan`'s manifest declares: a program that declares
 /// none has no second stream, and `2>` aimed at it is refused at the prompt.
-const DIAG_SLOT: u64 = grant_contract::DIAGNOSTICS_SLOT;
+const DIAG_SLOT: u64 = moho_abi::grant::DIAGNOSTICS_SLOT;
 
 /// Where the wiring maps the clock page, read-only. Must match `kernel/src/user.rs`'s
 /// `date_tests::CLOCK_VA`.
@@ -69,32 +69,28 @@ interfaces_note::carry_interfaces!(&[
         version: moho_abi::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: byte_sink_contract::INTERFACE_ID,
-        version: byte_sink_contract::VERSION
+        id: moho_abi::byte_sink::INTERFACE_ID,
+        version: moho_abi::byte_sink::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: clock_contract::INTERFACE_ID,
-        version: clock_contract::VERSION
+        id: moho_abi::clock::INTERFACE_ID,
+        version: moho_abi::clock::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: counter_frequency_contract::INTERFACE_ID,
-        version: counter_frequency_contract::VERSION
+        id: moho_abi::counter_frequency::INTERFACE_ID,
+        version: moho_abi::counter_frequency::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: current_cpu_contract::INTERFACE_ID,
         version: current_cpu_contract::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: entropy_contract::INTERFACE_ID,
-        version: entropy_contract::VERSION
+        id: moho_abi::entropy::INTERFACE_ID,
+        version: moho_abi::entropy::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: grant_contract::INTERFACE_ID,
-        version: grant_contract::VERSION
-    },
-    interfaces_note::DeclaredInterface {
-        id: program_argument_contract::INTERFACE_ID,
-        version: program_argument_contract::VERSION
+        id: moho_abi::grant::INTERFACE_ID,
+        version: moho_abi::grant::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: socket_contract::INTERFACE_ID,
@@ -126,7 +122,7 @@ fn start(fmt: u64, offset_minutes: u64, provenance: u64) -> ! {
         end();
     };
     let r = page.read();
-    if !state::is_known(r.state) {
+    if !r.state.is_known() {
         complain(b"date: the time is unknown: the machine has no clock it believes");
         // Still worth saying which nothing it was, when asked: an unknown clock has a generation
         // too, and "nobody has ever published" reads differently from "somebody published unknown".
@@ -147,8 +143,8 @@ fn start(fmt: u64, offset_minutes: u64, provenance: u64) -> ! {
     // Nanoseconds to seconds, truncating towards zero, which is exact here: the wall clock is a
     // `u64` count of nanoseconds since 1970 and every format here prints whole seconds.
     let unix_seconds =
-        (clock_contract::wall_nanoseconds(r.offset_nanoseconds, monotonic_nanoseconds())
-            / clock_contract::NANOSECONDS_PER_SECOND) as i64;
+        (moho_abi::clock::wall_nanoseconds(r.offset_nanoseconds, monotonic_nanoseconds())
+            / moho_abi::clock::NANOSECONDS_PER_SECOND) as i64;
 
     // Out of range is not reachable from a clock the service believed (its sanity window is 2026 to
     // 2100 and the printable one is 0000 to 9999), and it is still an answer rather than a panic,
@@ -172,7 +168,7 @@ fn start(fmt: u64, offset_minutes: u64, provenance: u64) -> ! {
         // with the answer. That is also why the second stream is already closed above.
         source_line(REPORT, r.state, r.generation);
     }
-    send(REPORT, byte_sink_contract::end_of_stream(), 0, 0);
+    send(REPORT, moho_abi::byte_sink::end_of_stream(), 0, 0);
     exit();
 }
 
@@ -336,14 +332,14 @@ impl core::fmt::Write for Text {
     }
 }
 
-/// **Where the time came from**, which is the readable form of `clock_contract`'s four states.
+/// **Where the time came from**, which is the readable form of `moho_abi::clock`'s four states.
 ///
 /// Worth printing because the provenance is a real distinction this system makes and no `date` on a
 /// Unix can: "a human set it" and "an external source the service bounded accepted it" are
 /// different claims, and a caller weighing a certificate expiry wants the difference. The
 /// generation says how many times the page has been published to, so a reader can see whether the
 /// clock has been stepped since boot.
-fn source_line(slot: u64, st: u64, generation: u64) {
+fn source_line(slot: u64, st: State, generation: u64) {
     fn push(buf: &mut [u8; 64], n: &mut usize, bytes: &[u8]) {
         for &b in bytes {
             if *n < buf.len() {
@@ -360,9 +356,9 @@ fn source_line(slot: u64, st: u64, generation: u64) {
         &mut buf,
         &mut n,
         match st {
-            state::REAL_TIME_CLOCK => b"rtc" as &[u8],
-            state::SET => b"set",
-            state::SYNCHRONIZED => b"synced",
+            State::REAL_TIME_CLOCK => b"rtc" as &[u8],
+            State::SET => b"set",
+            State::SYNCHRONIZED => b"synced",
             _ => b"unknown",
         },
     );
@@ -390,7 +386,7 @@ fn source_line(slot: u64, st: u64, generation: u64) {
 /// somebody takes it, so a reader that stopped at the newline leaves this process parked.
 fn end() -> ! {
     diag_end();
-    send(REPORT, byte_sink_contract::end_of_stream(), 0, 0);
+    send(REPORT, moho_abi::byte_sink::end_of_stream(), 0, 0);
     exit();
 }
 
@@ -418,7 +414,7 @@ fn complain(bytes: &[u8]) {
 /// message nobody is going to send.
 fn diag_end() {
     if HAS_DIAG.load(Ordering::Relaxed) {
-        send(DIAG_SLOT, byte_sink_contract::end_of_stream(), 0, 0);
+        send(DIAG_SLOT, moho_abi::byte_sink::end_of_stream(), 0, 0);
     }
 }
 
@@ -436,7 +432,7 @@ fn clock_page() -> Option<ClockPage> {
     }
     // SAFETY: the wiring maps the clock page read-only at CLOCK_VA alongside the capability the
     // probe just found, and nothing unmaps it. Without the capability we never build the pointer.
-    Some(unsafe { ClockPage::new(CLOCK_VA) })
+    Some(unsafe { ClockPage::new(CLOCK_VA as *const _) })
 }
 
 /// Send `bytes` and a newline to the output endpoint, 16 bytes per message.

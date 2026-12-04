@@ -2,7 +2,7 @@
 //!
 //! Creates a filesystem with two capabilities and no more: a block-service endpoint for one disk
 //! (`file_system_contract::block`), the power to destroy that disk, and an entropy endpoint
-//! (`entropy_contract`), the power to obtain random bytes. Neither suffices alone: a filesystem
+//! (`moho_abi::entropy`), the power to obtain random bytes. Neither suffices alone: a filesystem
 //! carries a unique id, and the vendored RedoxFS has no `no_std` randomness, so the engine takes
 //! the uuid as an argument (`vendor/README.md` divergence 4,
 //! `patches/redoxfs-no-std-create-uuid.patch`). The kernel-side test runs it with both, with the
@@ -43,10 +43,10 @@
 
 extern crate alloc;
 
+use file_system_contract::block;
 use file_system_contract::block::LOGICAL_BLOCK_BYTES;
-use file_system_contract::{block, request};
 use file_system_fixture::blank;
-use globally_unique_identifier_partition_table::PartitionTable;
+use globally_unique_id_partition_table::PartitionTable;
 use moho_partition_types::MOHO_DATA;
 use redoxfs::{BLOCK_SIZE, Disk, FileSystem};
 use redoxfs_server::{NameCopy, Server};
@@ -103,7 +103,7 @@ pub const R_NO_DISK: u64 = 0x_4E_4F_44_53_4B;
 /// The disk answered, but it carries no Moho data partition to format.
 pub const R_NO_PARTITION: u64 = 0x_4E_4F_50_54_4E;
 /// The partition is there and the engine refused to make a filesystem in it. The second word is a
-/// step number, the third the engine's errno.
+/// step number, the third the engine's error number as FreeBSD numbers it.
 pub const R_FAILED: u64 = 0x_4D_4B_45_52_52;
 
 // [`ROLE_CHECK`]'s verdicts.
@@ -166,7 +166,12 @@ fn start(role: u64, _a1: u64, _a2: u64) -> ! {
     match FileSystem::create_reserved_with_uuid(disk, None, &[], 0, 0, uuid) {
         Ok(fs) => drop(fs),
         Err(e) => {
-            send(REPORT, R_FAILED, 1, e.errno as u64);
+            send(
+                REPORT,
+                R_FAILED,
+                1,
+                redoxfs_server::error_number::to_wire(e.errno) as u64,
+            );
             user_mode_runtime::exit()
         }
     }
@@ -179,7 +184,12 @@ fn start(role: u64, _a1: u64, _a2: u64) -> ! {
     }) {
         Ok(s) => s,
         Err(e) => {
-            send(REPORT, R_FAILED, 2, e.errno as u64);
+            send(
+                REPORT,
+                R_FAILED,
+                2,
+                redoxfs_server::error_number::to_wire(e.errno) as u64,
+            );
             user_mode_runtime::exit()
         }
     };
@@ -197,7 +207,12 @@ fn start(role: u64, _a1: u64, _a2: u64) -> ! {
             user_mode_runtime::exit()
         }
         Err(e) => {
-            send(REPORT, R_FAILED, 4, e.errno as u64);
+            send(
+                REPORT,
+                R_FAILED,
+                4,
+                redoxfs_server::error_number::to_wire(e.errno) as u64,
+            );
             user_mode_runtime::exit()
         }
     }
@@ -217,7 +232,7 @@ fn check(first_block: u64, blocks: u64) -> ! {
     // The signature first: on an unformatted partition `FileSystem::open`'s header scan runs until
     // a read fails at the end, 12,288 IPC round trips. Block 0 always holds generation zero's
     // header, so its signature answers "is there a filesystem here" in one read.
-    if blk_call(block::READ, first_block) < 0 {
+    if blk_call(block::Operation::READ, first_block) < 0 {
         send(REPORT, R_NO_DISK, 0, 0);
         user_mode_runtime::exit()
     }
@@ -257,12 +272,12 @@ fn check(first_block: u64, blocks: u64) -> ! {
 /// in RedoxFS blocks. `None` when there is no disk at all; `Some((_, 0))` when there is a disk and
 /// no such partition.
 ///
-/// The table is read with `crates/globally_unique_identifier_partition_table`, the same parser
+/// The table is read with `crates/globally_unique_id_partition_table`, the same parser
 /// `disk_surveyor` uses and the same one whose host tests run against tables `sgdisk` and macOS
 /// `diskutil` wrote. **The partition is found by type GUID**, never by name: macOS writes no GPT
-/// partition names at all (notes/globally-unique-identifier-partition-table.md).
+/// partition names at all (notes/globally-unique-id-partition-table.md).
 fn data_partition() -> Option<(u64, u64)> {
-    let size = blk_call(block::GET_SIZE_BYTES, 0);
+    let size = blk_call(block::Operation::GET_SIZE_BYTES, 0);
     if size <= 0 {
         return None; // no endpoint in slot BLK, or a device that cannot say how big it is
     }
@@ -272,7 +287,7 @@ fn data_partition() -> Option<(u64, u64)> {
     // blocks cover it. On the heap rather than in `.bss` because this program has one.
     let mut head = alloc::vec![0u8; 5 * BLOCK];
     for i in 0..5u64 {
-        if blk_call(block::READ, i) < 0 {
+        if blk_call(block::Operation::READ, i) < 0 {
             return None;
         }
         // SAFETY: BLK_PAGE is a mapped page of exactly BLOCK bytes; the window is in range by
@@ -315,8 +330,12 @@ fn data_partition() -> Option<(u64, u64)> {
 
 /// One blk `CALL`: the opcode and a block index, with the bulk in [`BLK_PAGE`]. Negative is an
 /// error, and "there is no endpoint in that slot" is one of them.
-fn blk_call(operation_code: u64, block: u64) -> i64 {
-    let (r0, _) = call(BLK, request(operation_code), block);
+fn blk_call(operation: block::Operation, block: u64) -> i64 {
+    let (r0, _) = call(
+        BLK,
+        block::request(operation, 1).expect("one block is in range"),
+        block,
+    );
     r0 as i64
 }
 
@@ -347,7 +366,7 @@ impl Disk for PartitionDisk {
             let Some(at) = self.device_block(block + i as u64) else {
                 return Err(Error::new(EIO));
             };
-            if blk_call(block::READ, at) < 0 {
+            if blk_call(block::Operation::READ, at) < 0 {
                 return Err(Error::new(EIO));
             }
             // SAFETY: BLK_PAGE is a mapped page of exactly BLOCK bytes and `chunk` is no larger.
@@ -371,7 +390,7 @@ impl Disk for PartitionDisk {
                 // A partial final block would clobber the rest of the block; read-modify-write so
                 // only the given bytes change. The same courtesy `IpcDisk` pays, for the same
                 // reason: a `Disk` owes it even if this engine never asks.
-                if blk_call(block::READ, at) < 0 {
+                if blk_call(block::Operation::READ, at) < 0 {
                     return Err(Error::new(EIO));
                 }
             }
@@ -379,7 +398,7 @@ impl Disk for PartitionDisk {
             unsafe {
                 core::ptr::copy_nonoverlapping(chunk.as_ptr(), BLK_PAGE as *mut u8, chunk.len())
             };
-            if blk_call(block::WRITE, at) < 0 {
+            if blk_call(block::Operation::WRITE, at) < 0 {
                 return Err(Error::new(EIO));
             }
         }

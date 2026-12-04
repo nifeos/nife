@@ -350,14 +350,21 @@ impl Client {
         }
     }
 
-    pub(crate) fn call(&mut self, operation: u64, handle: u64, len: u64, w1: u64) -> (i64, u64) {
-        let w0 = file_system::request(operation, handle, len);
+    pub(crate) fn call(
+        &mut self,
+        operation: file_system::Operation,
+        handle: u64,
+        len: u64,
+        w1: u64,
+    ) -> (i64, u64) {
+        let w0 =
+            file_system::request(operation, handle, len).expect("a request the contract packs");
         self.server.handle(self.now, w0, w1, &mut self.window)
     }
 
     pub(crate) fn named(
         &mut self,
-        operation: u64,
+        operation: file_system::Operation,
         handle: u64,
         name: &[u8],
         w1: u64,
@@ -367,8 +374,13 @@ impl Client {
     }
 
     pub(crate) fn open_directory(&mut self, handle: u64, path: &[u8]) -> i64 {
-        self.named(file_system::OPENDIR, handle, path, rights::PARENT_RIGHTS)
-            .0
+        self.named(
+            file_system::Operation::OPENDIR,
+            handle,
+            path,
+            rights::PARENT_RIGHTS,
+        )
+        .0
     }
 }
 
@@ -378,24 +390,25 @@ pub(crate) fn error_word(e: ErrorNumber) -> i64 {
 
 #[test]
 fn every_mutating_verb_is_refused_read_only() {
-    let mutating: Vec<u64> = (verb::FIRST..=verb::LAST)
-        .filter(|&operation| verb::of(operation).is_some_and(|v| v.mutates()))
+    let mutating: Vec<file_system::Operation> = verb::iter()
+        .filter(|v| v.mutates())
+        .map(|v| v.operation())
         .collect();
     assert_eq!(
         mutating,
         [
-            file_system::WRITE,
-            file_system::CREATE,
-            file_system::TRUNCATE,
-            file_system::MKDIR,
-            file_system::RENAME,
-            file_system::UNLINK,
-            file_system::RMDIR,
-            file_system::SETXATTR,
-            file_system::REMOVEXATTR,
-            file_system::SYNC,
-            file_system::SET_MODIFICATION_TIME,
-            file_system::SET_MODIFICATION_TIME_AT_UNIX_SECONDS,
+            file_system::Operation::WRITE,
+            file_system::Operation::CREATE,
+            file_system::Operation::TRUNCATE,
+            file_system::Operation::MKDIR,
+            file_system::Operation::RENAME,
+            file_system::Operation::UNLINK,
+            file_system::Operation::RMDIR,
+            file_system::Operation::SETXATTR,
+            file_system::Operation::REMOVEXATTR,
+            file_system::Operation::SYNC,
+            file_system::Operation::SET_MODIFICATION_TIME,
+            file_system::Operation::SET_MODIFICATION_TIME_AT_UNIX_SECONDS,
         ]
     );
     let mut c = Client::new();
@@ -413,11 +426,11 @@ fn every_mutating_verb_is_refused_read_only() {
 fn binding_verbs_and_unknown_codes_are_invalid() {
     let mut c = Client::new();
     for operation in [
-        file_system::BIND,
-        file_system::UNBIND,
-        file_system::BIND_SYNC,
-        40,
-        200,
+        file_system::Operation::BIND,
+        file_system::Operation::UNBIND,
+        file_system::Operation::BIND_SYNC,
+        file_system::Operation::from(40),
+        file_system::Operation::from(200),
     ] {
         assert_eq!(
             c.call(operation, file_system::ROOT, 0, 0).0,
@@ -430,30 +443,35 @@ fn binding_verbs_and_unknown_codes_are_invalid() {
 fn open_reads_a_file_by_path() {
     let mut c = Client::new();
     let (h, size) = c.named(
-        file_system::OPEN,
+        file_system::Operation::OPEN,
         file_system::ROOT,
         b"docs/a.txt",
         rights::READ,
     );
     assert!(h > 0);
     assert_eq!(size, 11);
-    assert_eq!(c.call(file_system::FSTAT, h as u64, 0, 0).0, 11);
-    let n = c.call(file_system::READ, h as u64, 5, 7).0;
+    assert_eq!(c.call(file_system::Operation::FSTAT, h as u64, 0, 0).0, 11);
+    let n = c.call(file_system::Operation::READ, h as u64, 5, 7).0;
     assert_eq!(&c.window[..n as usize], b"ext4");
-    assert_eq!(c.call(file_system::READ, h as u64, 100, 11).0, 0);
-    assert_eq!(c.call(file_system::CLOSE, h as u64, 0, 0).0, 0);
+    assert_eq!(c.call(file_system::Operation::READ, h as u64, 100, 11).0, 0);
+    assert_eq!(c.call(file_system::Operation::CLOSE, h as u64, 0, 0).0, 0);
     assert_eq!(
-        c.call(file_system::READ, h as u64, 5, 0).0,
+        c.call(file_system::Operation::READ, h as u64, 5, 0).0,
         error_word(BAD_HANDLE)
     );
     assert_eq!(
-        c.call(file_system::CLOSE, h as u64, 0, 0).0,
+        c.call(file_system::Operation::CLOSE, h as u64, 0, 0).0,
         error_word(BAD_HANDLE)
     );
     // A path's steps carry only DESCEND and what w1 asks for, so a walk asking nothing more
     // lands where READ is gone.
     let bare = c
-        .named(file_system::OPEN, file_system::ROOT, b"docs/a.txt", 0)
+        .named(
+            file_system::Operation::OPEN,
+            file_system::ROOT,
+            b"docs/a.txt",
+            0,
+        )
         .0;
     assert_eq!(bare, error_word(NO_SUCH_ENTRY));
 }
@@ -463,41 +481,46 @@ fn open_refuses_what_is_not_a_regular_file() {
     let mut c = Client::new();
     let root = file_system::ROOT;
     assert_eq!(
-        c.named(file_system::OPEN, root, b"docs", 0).0,
+        c.named(file_system::Operation::OPEN, root, b"docs", 0).0,
         error_word(directory::EISDIR)
     );
     assert_eq!(
-        c.named(file_system::OPEN, root, b"link", 0).0,
+        c.named(file_system::Operation::OPEN, root, b"link", 0).0,
         error_word(TOO_MANY_SYMBOLIC_LINKS)
     );
     assert_eq!(
-        c.named(file_system::OPEN, root, b"link/a.txt", rights::READ)
-            .0,
+        c.named(
+            file_system::Operation::OPEN,
+            root,
+            b"link/a.txt",
+            rights::READ
+        )
+        .0,
         error_word(TOO_MANY_SYMBOLIC_LINKS)
     );
     assert_eq!(
-        c.named(file_system::OPEN, root, b"pipe", 0).0,
+        c.named(file_system::Operation::OPEN, root, b"pipe", 0).0,
         error_word(NO_SUCH_DEVICE)
     );
     assert_eq!(
-        c.named(file_system::OPEN, root, b"pipe/x", 0).0,
+        c.named(file_system::Operation::OPEN, root, b"pipe/x", 0).0,
         error_word(directory::ENOTDIR)
     );
     assert_eq!(
-        c.named(file_system::OPEN, root, b"missing", 0).0,
+        c.named(file_system::Operation::OPEN, root, b"missing", 0).0,
         error_word(NO_SUCH_ENTRY)
     );
     assert_eq!(
-        c.named(file_system::OPEN, root, b"../docs", 0).0,
+        c.named(file_system::Operation::OPEN, root, b"../docs", 0).0,
         error_word(directory::EINVAL)
     );
     assert_eq!(
-        c.named(file_system::OPEN, root, b"", 0).0,
+        c.named(file_system::Operation::OPEN, root, b"", 0).0,
         error_word(directory::EINVAL)
     );
     let store = extended_attribute::STORE_DIRECTORY.as_bytes();
     assert_eq!(
-        c.named(file_system::OPEN, root, store, 0).0,
+        c.named(file_system::Operation::OPEN, root, store, 0).0,
         error_word(directory::EINVAL)
     );
 }
@@ -506,14 +529,14 @@ fn open_refuses_what_is_not_a_regular_file() {
 fn a_path_cannot_ask_for_a_write_right_the_root_lacks() {
     let mut c = Client::new();
     let asked = c.named(
-        file_system::OPEN,
+        file_system::Operation::OPEN,
         file_system::ROOT,
         b"docs/a.txt",
         rights::WRITE,
     );
     assert_eq!(asked.0, error_word(directory::EPERM));
     let asked = c.named(
-        file_system::OPENDIR,
+        file_system::Operation::OPENDIR,
         file_system::ROOT,
         b"docs",
         rights::ALL,
@@ -524,26 +547,35 @@ fn a_path_cannot_ask_for_a_write_right_the_root_lacks() {
 #[test]
 fn read_directory_is_sorted_and_hides_dot_entries_and_the_store() {
     let mut c = Client::new();
-    let n = c.call(file_system::READDIR, file_system::ROOT, 0, 0).0;
-    let names: Vec<(Vec<u8>, bool)> = directory_entry::iter(&c.window[..n as usize])
-        .map(|(name, d)| (name.to_vec(), d))
-        .collect();
+    let n = c
+        .call(file_system::Operation::READDIR, file_system::ROOT, 0, 0)
+        .0;
+    let names: Vec<(Vec<u8>, directory_entry::Kind)> =
+        directory_entry::iter(&c.window[..n as usize])
+            .map(|entry| (entry.name.to_vec(), entry.kind))
+            .collect();
     assert_eq!(
         names,
         [
-            (b"docs".to_vec(), true),
-            (b"link".to_vec(), false),
-            (b"old".to_vec(), false),
-            (b"pipe".to_vec(), false),
+            (b"docs".to_vec(), directory_entry::Kind::Directory),
+            (b"link".to_vec(), directory_entry::Kind::SymbolicLink),
+            (b"old".to_vec(), directory_entry::Kind::RegularFile),
+            (b"pipe".to_vec(), directory_entry::Kind::Other),
         ]
     );
     // The cursor counts entries: from 2 on is the last two.
-    let n = c.call(file_system::READDIR, file_system::ROOT, 0, 2).0;
+    let n = c
+        .call(file_system::Operation::READDIR, file_system::ROOT, 0, 2)
+        .0;
     let rest: Vec<&[u8]> = directory_entry::iter(&c.window[..n as usize])
-        .map(|(n, _)| n)
+        .map(|entry| entry.name)
         .collect();
     assert_eq!(rest, [&b"old"[..], b"pipe"]);
-    assert_eq!(c.call(file_system::READDIR, file_system::ROOT, 0, 99).0, 0);
+    assert_eq!(
+        c.call(file_system::Operation::READDIR, file_system::ROOT, 0, 99)
+            .0,
+        0
+    );
 }
 
 #[test]
@@ -552,31 +584,55 @@ fn a_directory_handle_carries_no_more_than_it_was_narrowed_to() {
     let docs = c.open_directory(file_system::ROOT, b"docs");
     assert!(docs > 0);
     let blind = c
-        .call(file_system::NARROW, docs as u64, 0, rights::DESCEND)
+        .call(
+            file_system::Operation::NARROW,
+            docs as u64,
+            0,
+            rights::DESCEND,
+        )
         .0;
     assert!(blind > 0);
     assert_eq!(
-        c.call(file_system::READDIR, blind as u64, 0, 0).0,
+        c.call(file_system::Operation::READDIR, blind as u64, 0, 0)
+            .0,
         error_word(directory::EPERM)
     );
     assert_eq!(
-        c.named(file_system::OPEN, blind as u64, b"a.txt", rights::READ)
-            .0,
+        c.named(
+            file_system::Operation::OPEN,
+            blind as u64,
+            b"a.txt",
+            rights::READ
+        )
+        .0,
         error_word(NO_SUCH_ENTRY)
     );
-    let widen = c.call(file_system::NARROW, blind as u64, 0, rights::READ).0;
+    let widen = c
+        .call(
+            file_system::Operation::NARROW,
+            blind as u64,
+            0,
+            rights::READ,
+        )
+        .0;
     assert_eq!(widen, error_word(directory::EPERM));
-    let (file, _) = c.named(file_system::OPEN, docs as u64, b"a.txt", rights::READ);
+    let (file, _) = c.named(
+        file_system::Operation::OPEN,
+        docs as u64,
+        b"a.txt",
+        rights::READ,
+    );
     assert_eq!(
-        c.call(file_system::NARROW, file as u64, 0, 0).0,
+        c.call(file_system::Operation::NARROW, file as u64, 0, 0).0,
         error_word(directory::ENOTDIR)
     );
     assert_eq!(
-        c.call(file_system::READ, docs as u64, 4, 0).0,
+        c.call(file_system::Operation::READ, docs as u64, 4, 0).0,
         error_word(directory::EISDIR)
     );
     assert_eq!(
-        c.call(file_system::CLOSE, file_system::ROOT, 0, 0).0,
+        c.call(file_system::Operation::CLOSE, file_system::ROOT, 0, 0)
+            .0,
         error_word(directory::EINVAL)
     );
     assert_eq!(
@@ -593,30 +649,43 @@ fn a_directory_handle_carries_no_more_than_it_was_narrowed_to() {
 fn extended_attributes_are_listed_sorted_and_read() {
     let mut c = Client::new();
     let (h, _) = c.named(
-        file_system::OPEN,
+        file_system::Operation::OPEN,
         file_system::ROOT,
         b"docs/a.txt",
         rights::READ,
     );
-    let n = c.call(file_system::LISTXATTR, h as u64, 0, 0).0;
+    let n = c.call(file_system::Operation::LISTXATTR, h as u64, 0, 0).0;
     let names: Vec<&[u8]> = extended_attribute::list::iter(&c.window[..n as usize]).collect();
     assert_eq!(names, [&b"security.selinux"[..], b"user.comment"]);
     let r = c
-        .named(file_system::GETXATTR, h as u64, b"user.comment", 0)
+        .named(
+            file_system::Operation::GETXATTR,
+            h as u64,
+            b"user.comment",
+            0,
+        )
         .0;
     assert_eq!(extended_attribute::reply_kind(r), extended_attribute::RAW);
     let len = extended_attribute::reply_value_len(r);
     assert_eq!(&c.window[..len], b"first");
-    let missing = c.named(file_system::GETXATTR, h as u64, b"user.none", 0).0;
-    assert_eq!(missing, error_word(extended_attribute::ENODATA));
-    let empty = c.call(file_system::GETXATTR, h as u64, 0, 0).0;
+    let missing = c
+        .named(file_system::Operation::GETXATTR, h as u64, b"user.none", 0)
+        .0;
+    assert_eq!(missing, error_word(extended_attribute::ENOATTR));
+    let empty = c.call(file_system::Operation::GETXATTR, h as u64, 0, 0).0;
     assert_eq!(empty, error_word(extended_attribute::ERANGE));
     // A directory handle without READ cannot read attributes.
     let blind = c
-        .call(file_system::NARROW, file_system::ROOT, 0, rights::DESCEND)
+        .call(
+            file_system::Operation::NARROW,
+            file_system::ROOT,
+            0,
+            rights::DESCEND,
+        )
         .0;
     assert_eq!(
-        c.call(file_system::LISTXATTR, blind as u64, 0, 0).0,
+        c.call(file_system::Operation::LISTXATTR, blind as u64, 0, 0)
+            .0,
         error_word(BAD_HANDLE)
     );
 }
@@ -625,16 +694,25 @@ fn extended_attributes_are_listed_sorted_and_read() {
 fn volume_statistics_and_modification_times() {
     let mut c = Client::new();
     let n = c
-        .call(file_system::GET_VOLUME_STATISTICS, file_system::ROOT, 0, 0)
+        .call(
+            file_system::Operation::GET_VOLUME_STATISTICS,
+            file_system::ROOT,
+            0,
+            0,
+        )
         .0;
     assert_eq!(n as usize, volume_statistics::RECORD_BYTES);
     assert_eq!(
-        volume_statistics::decode(&c.window),
+        volume_statistics::decode(&c.window).map(|s| (
+            s.block_bytes,
+            s.total_blocks,
+            s.free_blocks
+        )),
         Some((4096, 1000, 250))
     );
     let time = |c: &mut Client, name: &[u8]| {
         c.named(
-            file_system::GET_MODIFICATION_TIME_UNIX_SECONDS,
+            file_system::Operation::GET_MODIFICATION_TIME_UNIX_SECONDS,
             file_system::ROOT,
             name,
             0,
@@ -664,7 +742,8 @@ fn handles_run_out_at_the_limit() {
 fn a_short_window_is_never_read_past() {
     let mut server = Server::new(Fake::new());
     let mut window = *b"docs/a.txt";
-    let w0 = file_system::request(file_system::OPEN, file_system::ROOT, 4096);
+    let w0 = file_system::request(file_system::Operation::OPEN, file_system::ROOT, 4096)
+        .expect("a request the contract packs");
     // The length asks for a page; the window is 10 bytes, so the name is those 10.
     assert_eq!(server.handle(0, w0, rights::READ, &mut window).1, 11);
 }
@@ -819,7 +898,7 @@ fn an_error_number_outside_the_contract_range_answers_input_output_error() {
         fake.status_error = Some(raised);
         let mut c = Client::with(fake);
         assert_eq!(
-            c.call(file_system::FSTAT, file_system::ROOT, 0, 0),
+            c.call(file_system::Operation::FSTAT, file_system::ROOT, 0, 0),
             (error_word(answered), 0)
         );
     }
@@ -831,7 +910,7 @@ fn a_file_handle_without_the_read_right_cannot_be_read() {
     c.server
         .rebind_root(rights::ENUMERATE | rights::DESCEND | rights::WRITE);
     let (h, size) = c.named(
-        file_system::OPEN,
+        file_system::Operation::OPEN,
         file_system::ROOT,
         b"docs/a.txt",
         rights::WRITE,
@@ -839,11 +918,11 @@ fn a_file_handle_without_the_read_right_cannot_be_read() {
     assert!(h > 0);
     assert_eq!(size, 11);
     assert_eq!(
-        c.call(file_system::READ, h as u64, 5, 0).0,
+        c.call(file_system::Operation::READ, h as u64, 5, 0).0,
         error_word(BAD_HANDLE)
     );
     assert_eq!(
-        c.call(file_system::LISTXATTR, h as u64, 0, 0).0,
+        c.call(file_system::Operation::LISTXATTR, h as u64, 0, 0).0,
         error_word(BAD_HANDLE)
     );
 }
@@ -853,9 +932,9 @@ fn a_directory_is_listed_once_and_continued_from_the_cursor() {
     let mut c = Client::new();
     let docs = c.open_directory(file_system::ROOT, b"docs") as u64;
     let names = |c: &mut Client, cursor: u64| -> Vec<Vec<u8>> {
-        let n = c.call(file_system::READDIR, docs, 0, cursor).0;
+        let n = c.call(file_system::Operation::READDIR, docs, 0, cursor).0;
         directory_entry::iter(&c.window[..n as usize])
-            .map(|(name, _)| name.to_vec())
+            .map(|entry| entry.name.to_vec())
             .collect()
     };
     assert_eq!(names(&mut c, 0), [b"a.txt".to_vec(), b"b.txt".to_vec()]);
@@ -876,9 +955,9 @@ fn a_listing_ends_before_a_name_a_record_cannot_carry() {
         }
         let mut c = Client::with(fake);
         let docs = c.open_directory(file_system::ROOT, b"docs") as u64;
-        let n = c.call(file_system::READDIR, docs, 0, cursor).0;
+        let n = c.call(file_system::Operation::READDIR, docs, 0, cursor).0;
         directory_entry::iter(&c.window[..n as usize])
-            .map(|(name, _)| name.to_vec())
+            .map(|entry| entry.name.to_vec())
             .collect()
     };
     // A name of 255 bytes is carried; one of 256 ends the listing, so nothing after it is served
@@ -905,25 +984,28 @@ fn an_attribute_value_is_bounded_by_the_contract_and_by_the_window() {
     ];
     let mut c = Client::with(fake);
     let (h, _) = c.named(
-        file_system::OPEN,
+        file_system::Operation::OPEN,
         file_system::ROOT,
         b"docs/b.txt",
         rights::READ,
     );
     let h = h as u64;
-    let r = c.named(file_system::GETXATTR, h, b"user.at_limit", 0).0;
+    let r = c
+        .named(file_system::Operation::GETXATTR, h, b"user.at_limit", 0)
+        .0;
     assert_eq!(extended_attribute::reply_value_len(r), limit);
     assert!(c.window[..limit].iter().all(|&b| b == 1));
     for name in [&b"user.past_limit"[..], b"user.far_past_limit"] {
         assert_eq!(
-            c.named(file_system::GETXATTR, h, name, 0).0,
+            c.named(file_system::Operation::GETXATTR, h, name, 0).0,
             error_word(extended_attribute::E2BIG)
         );
     }
     // The value is written into the window, so a window of exactly its length holds it and one
     // byte less is refused.
     let mut server = c.server;
-    let w0 = file_system::request(file_system::GETXATTR, h, 8);
+    let w0 = file_system::request(file_system::Operation::GETXATTR, h, 8)
+        .expect("a request the contract packs");
     let mut window = *b"user.ten\0\0";
     let r = server.handle(0, w0, 0, &mut window).0;
     assert_eq!(extended_attribute::reply_value_len(r), 10);
@@ -943,12 +1025,12 @@ fn attribute_names_are_listed_up_to_the_contract_limit() {
             .collect();
         let mut c = Client::with(fake);
         let (h, _) = c.named(
-            file_system::OPEN,
+            file_system::Operation::OPEN,
             file_system::ROOT,
             b"docs/b.txt",
             rights::READ,
         );
-        let n = c.call(file_system::LISTXATTR, h as u64, 0, 0).0;
+        let n = c.call(file_system::Operation::LISTXATTR, h as u64, 0, 0).0;
         if n > 0 {
             assert_eq!(
                 extended_attribute::list::iter(&c.window[..n as usize]).count(),

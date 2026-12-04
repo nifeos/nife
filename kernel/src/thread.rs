@@ -240,6 +240,36 @@ pub enum WaitRole {
     Reply,
 }
 
+/// **Which call of one thread a `Reply` capability answers** (milestone 371 (a reply capability
+/// that names a call)). The counter advances when a `CALL` mints its Reply and when that call is
+/// answered or stranded, so a Reply is good for one answer and none of the caller's other calls.
+///
+/// Meaningful only beside a [`ThreadId`], whose generation separates one thread from the next.
+///
+/// # BUGS
+/// The count wraps after 2^64 advances, and only then can an earlier identity recur.
+///
+/// Name: provisional (milestone 371's lane, 2026-12-03 UTC).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub struct CallId(u64);
+
+impl CallId {
+    /// The identity of a thread that has never called.
+    ///
+    /// Name: provisional (milestone 371's lane, 2026-12-03 UTC).
+    pub const FIRST: Self = Self(0);
+
+    /// Move to the identity that follows, and return it.
+    ///
+    /// Name: provisional (milestone 371's lane, 2026-12-03 UTC).
+    #[inline(always)]
+    pub fn advance(&mut self) -> Self {
+        self.0 = self.0.wrapping_add(1);
+        *self
+    }
+}
+
 /// **A reserved slot in a spawner's resource budget, returned when this thread dies.**
 ///
 /// A process (the shell, say) that spawns children can be given a quota: at most N children alive
@@ -359,6 +389,12 @@ pub struct Thread {
     /// corpse delivers to its supervisor (§26 (the fault endpoint), `moho_abi`'s `fault` module).
     pub mailbox: [u64; 5], // [T]
 
+    /// The identity a `Reply` capability naming this thread must match to answer it. Advanced when a
+    /// call starts and again when it is answered or stranded, so between calls no `Reply` matches.
+    ///
+    /// Name: provisional (milestone 371's lane, 2026-12-03 UTC).
+    pub call: CallId, // [T]
+
     /// **A slot in a spawner's quota, or `None` for a thread nobody bounded.** Reaped with the
     /// thread, which is how the slot comes back. See [`QuotaToken`].
     ///
@@ -371,10 +407,9 @@ pub struct Thread {
     /// A capability parked here mid-delegation: a `SEND_CAPABILITY` with no receiver waiting blocks with
     /// it here, and the receiver `take()`s it into its own table. `None` for every ordinary send.
     ///
-    /// # BUGS
-    ///
-    /// - Latent: the teardown paths never clear this slot, safe only while every wake of a parked
-    ///   sender goes through `set_ipc_aborted` (nifeos/record:notes/thread-control-block.md).
+    /// A dead thread holds none, so its death message carries no capability. A thread finished while
+    /// blocked is cleared by `finish_blocked_resident`. A running thread has none, because every
+    /// collect or abort that wakes a parked sender clears it first.
     ///
     /// Name: provisional, minted 2026-10-27 (UTC) by lane capability-sweep-3. Spelled out from
     /// `outgoing_capability` under the capability ruling of 2026-10-06 (UTC).
@@ -468,15 +503,18 @@ pub struct Thread {
     /// **The process this thread joined**, or `None` for a thread that is a process of its own
     /// (milestone 812 (`std::thread::spawn` runs real threads in one address space), §269 (how
     /// threads share a process) forks 3 and 5). Set once, at a `CONFIGURE` given a process
-    /// capability, and cleared only if the process's page is reclaimed before this embryo starts.
+    /// capability, and cleared when the thread leaves the process (`sched::process::leave`): as it
+    /// is reaped, or when the process's page is reclaimed while this is an embryo or an unreaped
+    /// corpse.
     /// *(Field name provisional.)*
     pub(crate) process: Option<crate::sched::ProcessId>, // [T]
 
     /// **Where this thread's capabilities are**: its own table, in its own TCB page, or its
     /// process's, in the process's page (milestone 812). Written by `initialize_capability_table`
-    /// and by the join, both under `IPC_TABLES`, and read only through [`capability_table_of`]
-    /// under the same lock or by the core this thread runs on. A process page is never reclaimed
-    /// while a member points here (`sched::process`), so the pointer cannot outlive what it names.
+    /// and by the join, and set back to its own by leaving (`sched::process::leave`), all under
+    /// `IPC_TABLES`, and read only through [`capability_table_of`] under the same lock or by the
+    /// core this thread runs on. A process page is never reclaimed while it counts a member, and
+    /// only a member names its table, so the pointer cannot outlive what it names.
     /// *(Field name provisional.)*
     pub(crate) capability_table: *const CapabilityTableLock, // [T]
 
@@ -749,6 +787,7 @@ impl Thread {
             stack: None,
             space: None,
             mailbox: [0; 5],
+            call: CallId::FIRST,
             quota: None,
             outgoing_capability: None,
             capability_delivered: false,
@@ -804,6 +843,7 @@ impl Thread {
                 stack: None,
                 space: None,
                 mailbox: [0; 5],
+                call: CallId::FIRST,
                 quota: None,
                 outgoing_capability: None,
                 capability_delivered: false,
@@ -928,6 +968,7 @@ impl Thread {
                 stack: Some(stack),
                 space: None, // a kernel thread until it calls `user::exec`
                 mailbox: [0; 5],
+                call: CallId::FIRST,
                 quota: None,
                 outgoing_capability: None,
                 capability_delivered: false,
@@ -975,6 +1016,7 @@ impl Thread {
             stack: None,
             space: None,
             mailbox: [0; 5],
+            call: CallId::FIRST,
             quota: None,
             outgoing_capability: None,
             capability_delivered: false,

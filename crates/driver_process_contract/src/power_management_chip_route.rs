@@ -29,7 +29,7 @@ pub const CONTROLLER_KIND: WindowKind = WindowKind(26);
 /// Name: provisional.
 pub const REQUEST_SLOT: u64 = 0;
 
-/// Where the operation sits in request word 0, as `entropy_contract::OPERATION_SHIFT` puts it.
+/// Where the operation sits in request word 0, as `moho_abi::entropy::OPERATION_SHIFT` puts it.
 ///
 /// Name: provisional.
 pub const OPERATION_SHIFT: u32 = 56;

@@ -7,7 +7,7 @@ members = [
     "components",
     "fixtures",
     "uefi_loader",
-    "crates/address_space_identifier",
+    "crates/address_space_id",
     "crates/bitmap_font",
     "crates/glyph_atlas",
     "crates/serial_console",
@@ -48,7 +48,7 @@ members = [
     "crates/firmware_configuration",
     "crates/graphics_contract",
     "crates/master_boot_record",
-    "crates/globally_unique_identifier_partition_table",
+    "crates/globally_unique_id_partition_table",
     "crates/moho_partition_types",
     "crates/designware_inter_integrated_circuit",
     "crates/inter_process_communication",
@@ -132,9 +132,9 @@ members = [
 # every directory in the tree that is a package and is not ours to build in the ordinary way. A
 # crate that is to leave for a repository of its own keeps its fuzz targets in its own `fuzz/`
 # directory, so they leave with it; each of those is excluded here for the same reason.
-# `crates/rsext4_volume` links `rsext4`, which no shipping lockfile may hold, so it is a workspace
-# root of its own, as tools/ext4_oracle is (deny.toml has the rule); and so is
-# `tools/ext4_server_program`, the test-only EL0 program built on it.
+# `crates/rsext4_volume` links `rsext4`, which only graphs that serve ext4 may hold, so it is a
+# workspace root of its own, as tools/ext4_oracle is (deny.toml has the rule); and so is
+# `tools/ext4_server_program`, the EL0 program built on it.
 exclude = [
     "vendor/redoxfs",
     "vendor/talc",
@@ -200,7 +200,7 @@ unsafe_op_in_unsafe_fn = "warn"
 # rule against adding a lint before every existing violation is fixed: the worklist had shrunk from
 # 32 crates to 7 by the time this landed, so the cost is 7 `#[allow(missing_docs)]` lines, not an
 # open-ended commitment. Those remaining (`machine_discovery`,
-# `globally_unique_identifier_partition_table`, `grant_plan`, `compositor`;
+# `globally_unique_id_partition_table`, `grant_plan`, `compositor`;
 # `multicast_dns_protocol` was retired on 2026-09-15) carry the allow explicitly, citing their own item count; see nifeos/record:notes/doc-coverage.md
 # for the tracked worklist.
 missing_docs = "warn"
@@ -288,13 +288,13 @@ opt-level = 2
 [profile.dev.package.network_time_protocol]
 opt-level = 2
 
-# Same reason again (milestone 57). `globally_unique_identifier_partition_table`'s mutation tests
+# Same reason again (milestone 57 (partitioning and formatting a real drive)). `globally_unique_id_partition_table`'s mutation tests
 # are exhaustive rather than sampled: every byte position in a real header block and a real entry
 # array, crossed with every value that byte could have held, must be rejected. That is 460,000 table
 # validations, each recomputing a CRC-32, and unoptimised it is a minute of nothing for a crate that
 # is byte shuffling and one polynomial. See the tests' own comments for why exhaustion beats a
 # bounded solver run on these two properties.
-[profile.dev.package.globally_unique_identifier_partition_table]
+[profile.dev.package.globally_unique_id_partition_table]
 opt-level = 2
 
 # The credential KDF, compiled optimized even in a debug build (milestone 56, the credential half).

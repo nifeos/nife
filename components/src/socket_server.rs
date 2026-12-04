@@ -4,6 +4,9 @@
 //!
 //! Name: provisional (lane maintainer/split-parents-to-zero, 2026-10-13 UTC).
 
+use components::virtual_io_direct_transport as direct;
+use driver_process_contract::device_hand_off::NetworkServerRole;
+
 use super::*;
 
 pub(crate) const REPORT: u64 = 0;
@@ -52,13 +55,24 @@ user_mode_runtime::program_entry!(start);
 /// role runs a socket-contract client in the same binary (nifeos/record:notes/net.md, "One binary, one archive
 /// entry").
 ///
-/// `a2` is the server's **grant word**, both port authorities in one spawn argument: the TCP
+/// `a2` (the third spawn word on a mediated grant, the port grant in the device handoff record's
+/// block on a direct one) is the server's **grant word**, both port authorities in one word: the TCP
 /// listen range in the low half (milestone 107 (the socket contract learns to accept), `socket_contract::listen_grant`) and the fixed-UDP
 /// bind range in the high half (milestone 55 (time Machine: SMB3 with Apple's extensions, and mDNS)'s stack half, `socket_contract::udp_bind_grant`).
 /// Whoever spawns the server decides both; a server spawned with zero (`NO_PORT_GRANT`, which
 /// every outbound-only test uses) refuses every `LISTEN` and every `BIND_UDP`. The client half
 /// ignores it.
-fn start(role: u64, direct_memory_access_phys: u64, a2: u64) -> ! {
+fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
+    // A direct grant's device handoff record (milestone 1202 (direct transports for the other four
+    // virtio drivers)) names the virtio-net server's role, 0, and its block is the port grant.
+    // Every other role, and a mediated grant, lists no register window.
+    let (role, direct_memory_access_phys, a2) = match direct::take::<NetworkServerRole>() {
+        Some(granted) => {
+            let NetworkServerRole::Serve(block) = granted.role;
+            (0, granted.physical_address, block.ports.word())
+        }
+        None => (arg0, arg1, arg2),
+    };
     // Every role enters here, and a client runs on its spawner's small stack
     // (`NET_CLIENT_STACK_PAGES` in the kernel's virtual_io_service). Each server arm therefore
     // builds its `Nic` in a frame of its own: inlined here, an unoptimized build reserves every

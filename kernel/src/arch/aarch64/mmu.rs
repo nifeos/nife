@@ -22,7 +22,8 @@ pub type Format = Aarch64;
 // ---- the translation registers' fields ----
 //
 // Each from the Arm Architecture Reference Manual (Arm DDI 0487), under the register's own
-// heading, and checked against Linux's `arch/arm64/include/asm/pgtable-hwdef.h` (v6.16).
+// heading, and the `SCTLR` and `TCR` fields checked against OpenBSD's
+// `sys/arch/arm64/include/armreg.h`.
 
 /// `SCTLR_EL1.M`, bit 0: stage 1 translation at EL1 and EL0 is on (Arm DDI 0487, `SCTLR_EL1`).
 const SCTLR_M: u64 = 1 << 0;
@@ -340,8 +341,9 @@ pub(crate) const PCI_ECAM_BUSES: u16 = 1;
 pub(crate) const PCI_BAR_MAPPED: u64 = 0x20_0000;
 
 /// PCI INTx line A routes to GIC SPI 3 (INTID 32 + 3 = 35); B, C, D follow, by the standard
-/// swizzle (`pci_configuration_space::intx_interrupt_number`). The pci crate's fixture test walks the machine's own
-/// `interrupt-map` and asserts the formula matches all sixteen entries.
+/// swizzle (`machine_discovery::pci_host_bridge::intx_interrupt_number`). That crate's fixture
+/// test walks the machine's own `interrupt-map` and asserts the formula matches all sixteen
+/// entries.
 #[doc(alias = "irq")]
 pub(crate) const PCI_INTERRUPT_NUMBER_BASE: u32 = 35;
 
@@ -568,7 +570,7 @@ unsafe fn set_ttbr0(ttbr: u64) {
 }
 
 /// Discard every TLB entry tagged with `asid`, on every core. The teardown half of the ASID
-/// contract (`crates/address_space_identifier`): after this, and only after this, the number may tag someone else.
+/// contract (`crates/address_space_id`): after this, and only after this, the number may tag someone else.
 ///
 /// The leading `dsb ishst` makes earlier table stores visible to every walker before the
 /// invalidate is broadcast; the trailing pair completes it before return.

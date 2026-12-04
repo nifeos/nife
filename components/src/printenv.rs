@@ -2,7 +2,7 @@
 //! DECISIONS §111 (inert configuration is a read-only page), nifeos/record:notes/env-config.md).
 //!
 //! Read a page, print what it carries. Its two capabilities can change nothing: `date`'s shape,
-//! [`grant_contract::Manifest::configuration`] in place of [`grant_contract::Manifest::clock`]. The page
+//! [`moho_abi::grant::Manifest::configuration`] in place of [`moho_abi::grant::Manifest::clock`]. The page
 //! is mapped `READ`-only, so there is no `printenv -s TZ=...`: the missing authority is a page
 //! permission, not a check here. "No grant" is told apart from an unset key by checking for the
 //! capability before printing anything, as `date` does: `moho_abi::environment::ConfigurationPage::view`
@@ -63,24 +63,24 @@ interfaces_note::carry_interfaces!(&[
         version: moho_abi::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: byte_sink_contract::INTERFACE_ID,
-        version: byte_sink_contract::VERSION
+        id: moho_abi::byte_sink::INTERFACE_ID,
+        version: moho_abi::byte_sink::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: clock_contract::INTERFACE_ID,
-        version: clock_contract::VERSION
+        id: moho_abi::clock::INTERFACE_ID,
+        version: moho_abi::clock::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: counter_frequency_contract::INTERFACE_ID,
-        version: counter_frequency_contract::VERSION
+        id: moho_abi::counter_frequency::INTERFACE_ID,
+        version: moho_abi::counter_frequency::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: current_cpu_contract::INTERFACE_ID,
         version: current_cpu_contract::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: entropy_contract::INTERFACE_ID,
-        version: entropy_contract::VERSION
+        id: moho_abi::entropy::INTERFACE_ID,
+        version: moho_abi::entropy::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: moho_abi::environment::INTERFACE_ID,
@@ -105,7 +105,7 @@ user_mode_runtime::program_entry!(start);
 fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
     let Some(page) = config_page() else {
         line(b"printenv: no configuration was granted");
-        send(REPORT, byte_sink_contract::end_of_stream(), 0, 0);
+        send(REPORT, moho_abi::byte_sink::end_of_stream(), 0, 0);
         exit();
     };
 
@@ -120,7 +120,7 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
         view.as_ref().and_then(|v| v.terminal_type()),
     );
 
-    send(REPORT, byte_sink_contract::end_of_stream(), 0, 0);
+    send(REPORT, moho_abi::byte_sink::end_of_stream(), 0, 0);
     exit();
 }
 

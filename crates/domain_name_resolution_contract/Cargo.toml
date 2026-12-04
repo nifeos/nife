@@ -15,7 +15,7 @@ publish = false     # `false` until the release that publishes; that release del
 # zone with, and the resolver's start words. Plus the grant table the resolver keeps, because what a
 # grant means is half of the contract and it is pure logic a host test can reach. The resolver, its
 # spawner and every client link one definition. no_std, and its one dependency is
-# `domain_name_system`, whose `Name` a zone is.
+# `domain_name_stub_resolver`, whose `Name` a zone is.
 
 [lints.rust]
 # `cfg(kani)` is set by the Kani model checker, which proves this crate's harnesses.
@@ -32,5 +32,5 @@ manual_let_else = "warn"
 doc_markdown = "warn"
 
 [dependencies]
-domain_name_system = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/domain_name_stub_resolver", rev = "e6f92511e14eddfca687e2597f84e04a03f07455" }
+domain_name_stub_resolver = { version = "0.1.0-pre.4", git = "https://github.com/partsfoundry/domain_name_stub_resolver", rev = "cea54e8a05958281f0b17e2c198af90e7c2d5e17" }
 

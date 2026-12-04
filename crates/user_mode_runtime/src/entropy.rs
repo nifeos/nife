@@ -1,7 +1,7 @@
-//! **Fill a buffer from the entropy service**, the client half of `entropy_contract`. Entropy is a
+//! **Fill a buffer from the entropy service**, the client half of `moho_abi::entropy`. Entropy is a
 //! capability: a program reads random bytes only through an endpoint it was granted.
 //!
-//! The loop, where the refusals live, is `entropy_contract::fill_with`, host-tested there; this
+//! The loop, where the refusals live, is `moho_abi::entropy::fill_with`, host-tested there; this
 //! module supplies the `CALL` as a closure, so the contract does not depend on this runtime. Scoped
 //! to a module because only a program granted an entropy endpoint has a use for it. See
 //! `docs/design.md`.
@@ -16,10 +16,10 @@
 /// Fill `output` with random bytes from the entropy service whose endpoint is in `slot`, or `None` if
 /// that cannot be done in full.
 ///
-/// `None` covers both refusals of `entropy_contract::fill_with`, which every caller so far treats
+/// `None` covers both refusals of `moho_abi::entropy::fill_with`, which every caller so far treats
 /// alike: this process holds no entropy endpoint in `slot`, or the service answered with fewer
 /// bytes than asked. A caller that must tell them apart calls `fill_with` itself. On `None` the
-/// contents of `output` are unspecified and must not be used. See `entropy_contract::fill_with` for
+/// contents of `output` are unspecified and must not be used. See `moho_abi::entropy::fill_with` for
 /// the loop and its tests.
 ///
 /// Name: ratified 2026-11-20 (UTC), replacing `fill`, which stays as a `doc(alias)`: getrandom's
@@ -27,5 +27,5 @@
 #[must_use]
 #[doc(alias = "fill")]
 pub fn fill_random_bytes(slot: u64, output: &mut [u8]) -> Option<()> {
-    entropy_contract::fill_with(output, |w0| super::call(slot, w0, 0)).ok()
+    moho_abi::entropy::fill_with(output, |w0| super::call(slot, w0, 0)).ok()
 }

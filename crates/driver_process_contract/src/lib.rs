@@ -14,9 +14,11 @@
 pub mod clock;
 pub mod designware_ethernet;
 pub mod designware_mobile_storage;
+pub mod device_hand_off;
 pub mod e1000e;
 pub mod entropy;
 pub mod extensible_host_controller_interface;
+pub mod extensible_host_controller_interface_probe;
 pub mod jh7110_clock_and_reset;
 pub mod network_bench_report;
 pub mod non_volatile_memory_express;

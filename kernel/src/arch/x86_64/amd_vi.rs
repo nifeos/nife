@@ -38,12 +38,12 @@
 //! - The root is checked against the 52-bit field, not the unit's real address width.
 
 use machine_discovery::acpi::ivrs::{IvrsUnits, MAXIMUM_TRANSLATION_UNITS, SpecialDevice};
-use pci_configuration_space::MsiTarget;
 
 // Every message a remapping unit sees goes to the interrupt range's base with no destination,
 // because the interrupt table entry holds it.
 use super::interrupt_controller::LOCAL_APIC_MSI_BASE;
 use crate::arch::mmu::phys_to_virt;
+use crate::pci::MsiTarget;
 use crate::sync::{InterruptSafeMutualExclusionLock, rank};
 
 // --- MMIO register offsets (section 3.3.1). ---
@@ -1831,9 +1831,9 @@ mod tests {
     /// (`amdvi_mem_ir_write`, `hw/i386/amd_iommu.c`, QEMU 11.1.2), where section 2.5.3 has real
     /// hardware log an `IO_PAGE_FAULT` event unless `SupIOPF` is set (Table 20).
     ///
-    /// Falsification: replayable `kernel/falsifications/arch.x86_64.amd_vi.tests.a_message_forged_from_another_devices_grant_is_refused.patch`
+    /// Falsification: replayable `kernel/falsifications/arch.x86_64.amd_vi.tests.amd_vi_refuses_a_message_forged_from_another_devices_grant.patch`
     #[test_case]
-    fn a_message_forged_from_another_devices_grant_is_refused() {
+    fn amd_vi_refuses_a_message_forged_from_another_devices_grant() {
         if interrupt_remapping_enabled() != Some(true) {
             crate::testing::skip!("no AMD-Vi unit remaps interrupts on this machine");
         }

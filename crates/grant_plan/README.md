@@ -6,7 +6,7 @@ invocation's words into the grants a program's manifest declares and answers an 
 is exactly what to hand the child. A line the manifest does not allow gets a typed `Error` the
 shell prints at the prompt, before anything runs.
 
-The manifest types come from `grant_contract`; this crate knows no program, so the caller resolves
+The manifest types come from `moho_abi::grant`; this crate knows no program, so the caller resolves
 a program's name to its manifest. Patterns on the line expand against a directory listing the
 caller supplies, through the `byte_glob` matcher. `no_std`, no allocation, no input or output and
 no system call.
@@ -16,7 +16,7 @@ no system call.
 A program that reads one file named on the line and takes one option, `-v`:
 
 ```rust
-use grant_contract::*;
+use moho_abi::grant::*;
 use grant_plan::expansion::Expansion;
 use grant_plan::{CommandLine, Error, ShellHoldings, parse, plan_against};
 
@@ -35,13 +35,13 @@ const COUNT: Manifest = Manifest {
     configuration: false,
     entropy: false,
     network: false,
-    machine: false,
-    share: false,
+    machine_statistics: false,
+    job_budget: false,
     reboot: false,
     sync: false,
     installer: false,
     catalog: false,
-    indexes: IndexStoreDeclaration::Forbidden,
+    index_store: IndexStoreDeclaration::Forbidden,
     activation_directory: false,
     console_input: false,
     startup: StartupContract::Native,
@@ -104,9 +104,9 @@ runs one. A test fails when that count and the source differ.
 
 ## Dependencies
 
-The planner reads a line against `grant_contract`'s `Manifest`, and
-`write_argument_page` writes the page `program_argument_contract` lays out. This crate re-exports
-neither, so a caller that writes a manifest, as the example does, depends on `grant_contract` too,
+The planner reads a line against `moho_abi::grant`'s `Manifest`, and
+`write_argument_page` writes the page `moho_abi::program_argument` lays out. This crate re-exports
+neither, so a caller that writes a manifest, as the example does, depends on `moho_abi` too,
 at the revision this crate's `Cargo.toml` names. This crate is not published.
 
 ## Building and testing

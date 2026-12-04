@@ -48,7 +48,7 @@ const LINK_CHECK_INTERVAL_MILLISECONDS: u64 = 1000;
 ///
 /// Name: provisional.
 #[doc(alias = "E1000_PCI_LTR_CAP_LPT")]
-const PLATFORM_LATENCY_LIMITS_CONFIGURATION_OFFSET: u64 = 0xa8;
+const PLATFORM_LATENCY_LIMITS_CONFIGURATION_OFFSET: u32 = 0xa8;
 
 /// **What an I219's copper link advertises**: every speed, except in a bench boot built with
 /// `NIFE_NETWORK_BENCH_SPEED` set to `100` or `10`, which offers the link partner that speed alone
@@ -348,7 +348,7 @@ pub fn bring_up() -> Result<Found, Absent> {
     let physical_layer_device_id = match physical_layer_device_id {
         Some(id) => id,
         None => {
-            ::e1000e_ethernet::platform_controller_hub::physical_layer_device::read_identifier_at_device_number(
+            ::e1000e_ethernet::platform_controller_hub::physical_layer_device::read_id_at_device_number(
                 &mut hw, 1,
             )
             .map_err(|e| refused(Error::PhysicalLayerDeviceId(e)))?
@@ -561,8 +561,7 @@ impl ::e1000e_ethernet::platform_controller_hub::flush::FlushSupport for Rings<'
     fn descriptor_ring_status(&mut self) -> u16 {
         use ::e1000e_ethernet::platform_controller_hub::flush::PCI_CONFIGURATION_DESCRIPTOR_RING_STATUS_REGISTER;
         self.dev
-            .config_read32(u64::from(PCI_CONFIGURATION_DESCRIPTOR_RING_STATUS_REGISTER))
-            as u16
+            .config_read32(PCI_CONFIGURATION_DESCRIPTOR_RING_STATUS_REGISTER) as u16
     }
     fn barrier(&mut self) {
         crate::arch::direct_memory_access_write_barrier();

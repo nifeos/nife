@@ -18,7 +18,7 @@
 #![allow(missing_docs)]
 #![no_main]
 
-use clock_contract::propose;
+use moho_abi::clock::{Operation, request};
 use moho_abi::rights;
 use network_time_protocol::{Query, Reject, Timestamp};
 // The socket contract, verbatim from the file `net_stack` compiles, so this client and the test
@@ -56,8 +56,8 @@ const PROPOSE: u64 = 3;
 /// Slot 4: the entropy service's endpoint (WRITE): "you may obtain randomness", naming no device.
 const ENTROPY: u64 = 4;
 
-/// A sample was accepted and proposed. `w1` is the `clock_contract::status` the service answered with,
-/// `w2` the nanoseconds proposed.
+/// A sample was accepted and proposed. `w1` is the reply word the service answered with, a
+/// `moho_abi::clock::Status` or a refusal, and `w2` the nanoseconds proposed.
 pub(crate) const RPT_SYNCED: u64 = 1;
 /// A reply arrived and `Query::accept` refused it. `w1` is a [`reject_code`], `w2` the number of
 /// requests sent. **Nothing was proposed.**
@@ -111,9 +111,9 @@ fn done(w0: u64, w1: u64, w2: u64) -> ! {
 }
 
 fn client(server_ip: u64, server_port: u64) -> ! {
-    // The wall clock, by asking the service (`propose::STATE`): this process holds no mapping of
+    // The wall clock, by asking the service (`Operation::STATE`): this process holds no mapping of
     // the clock page. Taken once; the ambient monotonic counter carries the time from here.
-    let (_state, wall0) = call(PROPOSE, propose::request(propose::STATE), 0);
+    let (_state, wall0) = call(PROPOSE, request(Operation::STATE), 0);
     let local = LocalClock {
         wall0,
         mono0: monotonic_nanoseconds(),
@@ -185,8 +185,7 @@ fn client(server_ip: u64, server_port: u64) -> ! {
                 // claim about the present, and the service compares it against the present.
                 let corrected = local.now() as i128 + sample.offset.nanoseconds();
                 let proposed = corrected.clamp(0, u64::MAX as i128) as u64;
-                let (status, _wall_after) =
-                    call(PROPOSE, propose::request(propose::PROPOSE), proposed);
+                let (status, _wall_after) = call(PROPOSE, request(Operation::PROPOSE), proposed);
                 let _ = call(socket, OPERATION_CLOSE, 0);
                 done(RPT_SYNCED, status, proposed);
             }
@@ -210,24 +209,25 @@ fn client(server_ip: u64, server_port: u64) -> ! {
 
 /// **Eight unguessable bytes, or an error word that says why not.**
 ///
-/// `entropy_contract::delivered_bytes` is what makes the two failures distinguishable with no probe: a byte
+/// `moho_abi::entropy::delivered_bytes` is what makes the two failures distinguishable with no probe: a byte
 /// count is `0..=8`, and every error a `CALL` can return is one of the kernel's small negatives,
 /// which read as enormous `u64`s. So `Err(0)` is "the service has no entropy" and `Err(huge)` is
 /// "there is no entropy service in slot 4". Both stop the client; only the report tells them apart.
 fn nonce_bits() -> Result<u64, u64> {
     let (r0, r1) = call(
         ENTROPY,
-        entropy_contract::request(entropy_contract::GET, 8).expect("GET is a defined operation"),
+        moho_abi::entropy::request(moho_abi::entropy::Operation::GET, 8)
+            .expect("GET is a defined operation"),
         0,
     );
-    let Some(n) = entropy_contract::delivered_bytes(r0) else {
+    let Some(n) = moho_abi::entropy::delivered_bytes(r0) else {
         return Err(r0);
     };
     if n < 8 {
         return Err(r0);
     }
     let mut bytes = [0u8; 8];
-    let _ = entropy_contract::copy_delivered_bytes(n, r1, &mut bytes);
+    let _ = moho_abi::entropy::copy_delivered_bytes(n, r1, &mut bytes);
     Ok(u64::from_le_bytes(bytes))
 }
 
@@ -260,8 +260,8 @@ fn monotonic_nanoseconds() -> u64 {
     let ticks = counter_ticks();
     let seconds = ticks / freq;
     let rem = ticks % freq;
-    seconds * clock_contract::NANOSECONDS_PER_SECOND
-        + rem * clock_contract::NANOSECONDS_PER_SECOND / freq
+    seconds * moho_abi::clock::NANOSECONDS_PER_SECOND
+        + rem * moho_abi::clock::NANOSECONDS_PER_SECOND / freq
 }
 
 /// Unix nanoseconds to an NTP timestamp. `None` outside the crate's representable window, which the
@@ -269,8 +269,8 @@ fn monotonic_nanoseconds() -> u64 {
 /// alternative to checking is a timestamp 136 years out.
 fn stamp(unix_nanoseconds: u64) -> Option<Timestamp> {
     Timestamp::from_unix(
-        unix_nanoseconds / clock_contract::NANOSECONDS_PER_SECOND,
-        (unix_nanoseconds % clock_contract::NANOSECONDS_PER_SECOND) as u32,
+        unix_nanoseconds / moho_abi::clock::NANOSECONDS_PER_SECOND,
+        (unix_nanoseconds % moho_abi::clock::NANOSECONDS_PER_SECOND) as u32,
     )
 }
 

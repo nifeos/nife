@@ -9,11 +9,11 @@
 # never inherit.
 #
 # `entropy_backend` is calef's, ruled 2026-08-18. It names the thing rather than the slot it fills:
-# `entropy` and `entropy_contract` are this tree's words for the domain, and a third participant takes
-# the same stem. The refusals are recorded in src/lib.rs.
+# `entropy`, the service and the `moho_abi` module, is this tree's word for the domain, and a third
+# participant takes the same stem. The refusals are recorded in src/lib.rs.
 
 # Name: ratified 2026-08-18 (calef). `entropy` is this tree's word for the domain (`entropy` the
-# service, `entropy_contract` its contract) and a third participant takes the same stem. Refused:
+# service, `moho_abi::entropy` its contract) and a third participant takes the same stem. Refused:
 # `getrandom_backend` (upstream's word for the slot, and the strongest rival, but it names the slot
 # rather than the thing), `getrandom_nife`, and `entropy_shim`. The full argument, and why this package
 # is neither in `patches/` nor in `crates/`, is in src/lib.rs.

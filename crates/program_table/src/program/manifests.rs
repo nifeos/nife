@@ -7,10 +7,10 @@
 //! Name: provisional (milestone 842, 2026-10-11), as are its sibling modules' names.
 
 use crate::{
-    DIAGNOSTICS_SLOT, DirectoryGrantDeclaration, FileGrantDeclaration, IndexStoreDeclaration,
-    InputDeclaration, Manifest, ManifestAuthorities, MemoryGrantDeclaration, NO_SHORT_OPTIONS,
-    OutputDeclaration, Program, ProgramArgumentDeclaration, ShortOptions, StartupContract,
-    VerbGrant, WordGrant,
+    DirectoryGrantDeclaration, FileGrantDeclaration, IndexStoreDeclaration, InputDeclaration,
+    Manifest, ManifestAuthorities, MemoryGrantDeclaration, NO_SHORT_OPTIONS, OutputDeclaration,
+    Program, ProgramArgumentDeclaration, ShortOptions, StartupContract, Verb, VerbGrant, WordGrant,
+    narrow_by_verb,
 };
 
 /// **`jig`'s verbs** (milestone 809; the spellings are apt's, ruled 2026-10-10 by calef), sorted
@@ -22,7 +22,7 @@ use crate::{
 /// only the activation directory, comparing what is installed with the index copy beneath it.
 pub(crate) const JIG_VERBS: &[VerbGrant] = &[
     VerbGrant {
-        verb: "approve",
+        verb: Verb::new(b"approve"),
         // The owner's console compiles the file and sends the records; the store is read
         // through the activation directory for the diff the re-approval shows (milestone 911
         // (scripted installs grant only what the owner's approval file allows)). Standard
@@ -30,7 +30,7 @@ pub(crate) const JIG_VERBS: &[VerbGrant] = &[
         authorities: ManifestAuthorities::INSTALLER.union(ManifestAuthorities::ACTIVATION),
     },
     VerbGrant {
-        verb: "install",
+        verb: Verb::new(b"install"),
         authorities: ManifestAuthorities::INSTALLER
             .union(ManifestAuthorities::CATALOG)
             .union(ManifestAuthorities::NETWORK)
@@ -39,28 +39,28 @@ pub(crate) const JIG_VERBS: &[VerbGrant] = &[
             .union(ManifestAuthorities::ENTROPY),
     },
     VerbGrant {
-        verb: "list",
+        verb: Verb::new(b"list"),
         authorities: ManifestAuthorities::CATALOG.union(ManifestAuthorities::INDEXES),
     },
     VerbGrant {
-        verb: "list -u",
+        verb: Verb::new(b"list -u"),
         authorities: ManifestAuthorities::ACTIVATION,
     },
     VerbGrant {
-        verb: "remove",
+        verb: Verb::new(b"remove"),
         authorities: ManifestAuthorities::INSTALLER,
     },
     VerbGrant {
-        verb: "revoke",
+        verb: Verb::new(b"revoke"),
         // The owner's console drops the named approval; the name rides the request.
         authorities: ManifestAuthorities::INSTALLER,
     },
     VerbGrant {
-        verb: "rollback",
+        verb: Verb::new(b"rollback"),
         authorities: ManifestAuthorities::INSTALLER,
     },
     VerbGrant {
-        verb: "update",
+        verb: Verb::new(b"update"),
         authorities: ManifestAuthorities::NETWORK
             .union(ManifestAuthorities::INDEXES)
             .union(ManifestAuthorities::INDEXES_WRITE)
@@ -70,13 +70,27 @@ pub(crate) const JIG_VERBS: &[VerbGrant] = &[
 ];
 impl Program {
     /// **What each verb of this program is granted, when its manifest is narrowed by the line's
-    /// first word** (milestone 809 (the package client becomes a program), its option V2): empty
-    /// for every program but one, which is then endowed exactly [`manifest`](Program::manifest) as
-    /// always. [`narrow_by_verb`](crate::narrow_by_verb) reads it, and the shell and the progenitor both call that.
-    pub const fn verbs(self) -> &'static [VerbGrant] {
+    /// first word** (milestone 809 (the package client becomes a program), its option V2): `None`
+    /// for every program but one, which has no verbs and is endowed exactly
+    /// [`manifest`](Program::manifest). An empty table is not that: it grants nothing a verb
+    /// chooses. [`narrowed_by_verb`](Program::narrowed_by_verb) reads it.
+    pub const fn verbs(self) -> Option<&'static [VerbGrant]> {
         match self {
-            Program::Jig => JIG_VERBS,
-            _ => &[],
+            Program::Jig => Some(JIG_VERBS),
+            _ => None,
+        }
+    }
+
+    /// **`manifest` narrowed to what the line's `verb` is granted, for a program with verbs**, and
+    /// whole for a program without. The shell and the progenitor both call this, so both narrow
+    /// alike. `manifest` is the one the line was planned to, which is this program's own.
+    ///
+    /// Name: provisional, the lane of milestone 1156 (the grant contract release review),
+    /// 2026-12-03 (UTC). No other name was considered.
+    pub fn narrowed_by_verb(self, manifest: &Manifest, verb: Option<&[u8]>) -> Manifest {
+        match self.verbs() {
+            Some(verbs) => narrow_by_verb(manifest, verbs, verb),
+            None => *manifest,
         }
     }
 
@@ -137,7 +151,11 @@ pub(super) const fn well_formed_count(programs: &[Program]) -> usize {
     let mut i = 0;
     let mut count = 0;
     while i < programs.len() {
-        if programs[i].manifest().is_well_formed() {
+        let verbs = match programs[i].verbs() {
+            Some(verbs) => verbs,
+            None => &[],
+        };
+        if programs[i].manifest().is_well_formed(verbs) {
             count += 1;
         }
         i += 1;
@@ -176,13 +194,13 @@ const fn least_authority_demo_manifest() -> Manifest {
         configuration: false,
         entropy: false,
         network: false,
-        machine: false,
-        share: false,
+        machine_statistics: false,
+        job_budget: false,
         reboot: false,
         sync: false,
         installer: false,
         catalog: false,
-        indexes: IndexStoreDeclaration::Forbidden,
+        index_store: IndexStoreDeclaration::Forbidden,
         activation_directory: false,
         console_input: false,
         startup: StartupContract::Native,
@@ -208,13 +226,13 @@ const fn bench_row_manifest() -> Manifest {
         configuration: false,
         entropy: false,
         network: false,
-        machine: false,
-        share: false,
+        machine_statistics: false,
+        job_budget: false,
         reboot: false,
         sync: false,
         installer: false,
         catalog: false,
-        indexes: IndexStoreDeclaration::Forbidden,
+        index_store: IndexStoreDeclaration::Forbidden,
         activation_directory: false,
         console_input: false,
         startup: StartupContract::Native,
@@ -227,8 +245,8 @@ const fn bench_row_manifest() -> Manifest {
 const fn map_el0_manifest() -> Manifest {
     Manifest {
         memory_grant: MemoryGrantDeclaration::Required {
-            minimum: 10,
-            maximum: 16,
+            minimum_pages: 10,
+            maximum_pages: 16,
         },
         ..bench_row_manifest()
     }
@@ -240,8 +258,8 @@ const fn job_sleeper_manifest() -> Manifest {
     Manifest {
         program_argument: ProgramArgumentDeclaration::Required,
         memory_grant: MemoryGrantDeclaration::Required {
-            minimum: 4,
-            maximum: 16,
+            minimum_pages: 4,
+            maximum_pages: 16,
         },
         file: FileGrantDeclaration::Forbidden,
         directory: DirectoryGrantDeclaration::Forbidden,
@@ -255,13 +273,13 @@ const fn job_sleeper_manifest() -> Manifest {
         configuration: false,
         entropy: false,
         network: false,
-        machine: false,
-        share: false,
+        machine_statistics: false,
+        job_budget: false,
         reboot: false,
         sync: false,
         installer: false,
         catalog: false,
-        indexes: IndexStoreDeclaration::Forbidden,
+        index_store: IndexStoreDeclaration::Forbidden,
         activation_directory: false,
         console_input: false,
         startup: StartupContract::Native,
@@ -276,8 +294,8 @@ const fn memory_grant_depleter_manifest() -> Manifest {
         // a refusal (it exists to spend memory); the upper bound is a sanity ceiling the
         // shell's own budget can actually back.
         memory_grant: MemoryGrantDeclaration::Required {
-            minimum: 1,
-            maximum: 64,
+            minimum_pages: 1,
+            maximum_pages: 64,
         },
         file: FileGrantDeclaration::Forbidden,
         directory: DirectoryGrantDeclaration::Forbidden,
@@ -292,13 +310,13 @@ const fn memory_grant_depleter_manifest() -> Manifest {
         configuration: false,
         entropy: false,
         network: false,
-        machine: false,
-        share: false,
+        machine_statistics: false,
+        job_budget: false,
         reboot: false,
         sync: false,
         installer: false,
         catalog: false,
-        indexes: IndexStoreDeclaration::Forbidden,
+        index_store: IndexStoreDeclaration::Forbidden,
         activation_directory: false,
         console_input: false,
         startup: StartupContract::Native,
@@ -329,13 +347,13 @@ const fn interrupt_heeder_manifest() -> Manifest {
         configuration: false,
         entropy: false,
         network: false,
-        machine: false,
-        share: false,
+        machine_statistics: false,
+        job_budget: false,
         reboot: false,
         sync: false,
         installer: false,
         catalog: false,
-        indexes: IndexStoreDeclaration::Forbidden,
+        index_store: IndexStoreDeclaration::Forbidden,
         activation_directory: false,
         console_input: false,
         startup: StartupContract::Native,
@@ -359,13 +377,13 @@ const fn interrupt_ignorer_manifest() -> Manifest {
         configuration: false,
         entropy: false,
         network: false,
-        machine: false,
-        share: false,
+        machine_statistics: false,
+        job_budget: false,
         reboot: false,
         sync: false,
         installer: false,
         catalog: false,
-        indexes: IndexStoreDeclaration::Forbidden,
+        index_store: IndexStoreDeclaration::Forbidden,
         activation_directory: false,
         console_input: false,
         startup: StartupContract::Native,
@@ -387,9 +405,7 @@ const fn date_manifest() -> Manifest {
         // Its framing is a sink-contract `BYTES` message ending in end-of-stream
         // (`nifeos/record:notes/sink-protocol.md`). The second stream (DECISIONS §67) carries "the time is
         // unknown", so `date > when.txt` on a clockless machine leaves the file without it.
-        output: OutputDeclaration::BytesAndDiagnostics {
-            slot: DIAGNOSTICS_SLOT,
-        },
+        output: OutputDeclaration::BytesAndDiagnostics,
         input: InputDeclaration::Forbidden,
         reports: true,
         interruptible: false,
@@ -401,13 +417,13 @@ const fn date_manifest() -> Manifest {
         configuration: false,
         entropy: false,
         network: false,
-        machine: false,
-        share: false,
+        machine_statistics: false,
+        job_budget: false,
         reboot: false,
         sync: false,
         installer: false,
         catalog: false,
-        indexes: IndexStoreDeclaration::Forbidden,
+        index_store: IndexStoreDeclaration::Forbidden,
         activation_directory: false,
         console_input: false,
         startup: StartupContract::Native,
@@ -445,13 +461,13 @@ const fn rm_manifest() -> Manifest {
         configuration: false,
         entropy: false,
         network: false,
-        machine: false,
-        share: false,
+        machine_statistics: false,
+        job_budget: false,
         reboot: false,
         sync: false,
         installer: false,
         catalog: false,
-        indexes: IndexStoreDeclaration::Forbidden,
+        index_store: IndexStoreDeclaration::Forbidden,
         activation_directory: false,
         console_input: false,
         startup: StartupContract::Native,
@@ -484,13 +500,13 @@ const fn wc_manifest() -> Manifest {
         configuration: false,
         entropy: false,
         network: false,
-        machine: false,
-        share: false,
+        machine_statistics: false,
+        job_budget: false,
         reboot: false,
         sync: false,
         installer: false,
         catalog: false,
-        indexes: IndexStoreDeclaration::Forbidden,
+        index_store: IndexStoreDeclaration::Forbidden,
         activation_directory: false,
         console_input: false,
         startup: StartupContract::Native,
@@ -523,13 +539,13 @@ const fn mdr_manifest() -> Manifest {
         configuration: false,
         entropy: false,
         network: false,
-        machine: false,
-        share: false,
+        machine_statistics: false,
+        job_budget: false,
         reboot: false,
         sync: false,
         installer: false,
         catalog: false,
-        indexes: IndexStoreDeclaration::Forbidden,
+        index_store: IndexStoreDeclaration::Forbidden,
         activation_directory: false,
         console_input: false,
         startup: StartupContract::Std,
@@ -547,9 +563,7 @@ const fn ps_manifest() -> Manifest {
         file: FileGrantDeclaration::Forbidden,
         directory: DirectoryGrantDeclaration::Forbidden,
         short_options: NO_SHORT_OPTIONS,
-        output: OutputDeclaration::BytesAndDiagnostics {
-            slot: DIAGNOSTICS_SLOT,
-        },
+        output: OutputDeclaration::BytesAndDiagnostics,
         input: InputDeclaration::Forbidden,
         reports: true,
         interruptible: false,
@@ -558,13 +572,13 @@ const fn ps_manifest() -> Manifest {
         configuration: false,
         entropy: false,
         network: false,
-        machine: false,
-        share: false,
+        machine_statistics: false,
+        job_budget: false,
         reboot: false,
         sync: false,
         installer: false,
         catalog: false,
-        indexes: IndexStoreDeclaration::Forbidden,
+        index_store: IndexStoreDeclaration::Forbidden,
         activation_directory: false,
         console_input: false,
         startup: StartupContract::Native,
@@ -583,9 +597,7 @@ const fn pgrep_manifest() -> Manifest {
         file: FileGrantDeclaration::Forbidden,
         directory: DirectoryGrantDeclaration::Forbidden,
         short_options: NO_SHORT_OPTIONS,
-        output: OutputDeclaration::BytesAndDiagnostics {
-            slot: DIAGNOSTICS_SLOT,
-        },
+        output: OutputDeclaration::BytesAndDiagnostics,
         input: InputDeclaration::Forbidden,
         reports: true,
         interruptible: false,
@@ -594,13 +606,13 @@ const fn pgrep_manifest() -> Manifest {
         configuration: false,
         entropy: false,
         network: false,
-        machine: false,
-        share: false,
+        machine_statistics: false,
+        job_budget: false,
         reboot: false,
         sync: false,
         installer: false,
         catalog: false,
-        indexes: IndexStoreDeclaration::Forbidden,
+        index_store: IndexStoreDeclaration::Forbidden,
         activation_directory: false,
         console_input: false,
         startup: StartupContract::Native,
@@ -623,9 +635,7 @@ const fn top_manifest() -> Manifest {
         file: FileGrantDeclaration::Forbidden,
         directory: DirectoryGrantDeclaration::Forbidden,
         short_options: NO_SHORT_OPTIONS,
-        output: OutputDeclaration::BytesAndDiagnostics {
-            slot: DIAGNOSTICS_SLOT,
-        },
+        output: OutputDeclaration::BytesAndDiagnostics,
         input: InputDeclaration::Forbidden,
         reports: true,
         interruptible: false,
@@ -634,13 +644,13 @@ const fn top_manifest() -> Manifest {
         configuration: false,
         entropy: false,
         network: false,
-        machine: true,
-        share: false,
+        machine_statistics: true,
+        job_budget: false,
         reboot: false,
         sync: false,
         installer: false,
         catalog: false,
-        indexes: IndexStoreDeclaration::Forbidden,
+        index_store: IndexStoreDeclaration::Forbidden,
         activation_directory: false,
         console_input: false,
         startup: StartupContract::Native,
@@ -667,13 +677,13 @@ const fn printenv_manifest() -> Manifest {
         configuration: true,
         entropy: false,
         network: false,
-        machine: false,
-        share: false,
+        machine_statistics: false,
+        job_budget: false,
         reboot: false,
         sync: false,
         installer: false,
         catalog: false,
-        indexes: IndexStoreDeclaration::Forbidden,
+        index_store: IndexStoreDeclaration::Forbidden,
         activation_directory: false,
         console_input: false,
         startup: StartupContract::Native,
@@ -703,13 +713,13 @@ const fn uptime_manifest() -> Manifest {
         configuration: false,
         entropy: false,
         network: false,
-        machine: false,
-        share: false,
+        machine_statistics: false,
+        job_budget: false,
         reboot: false,
         sync: false,
         installer: false,
         catalog: false,
-        indexes: IndexStoreDeclaration::Forbidden,
+        index_store: IndexStoreDeclaration::Forbidden,
         activation_directory: false,
         console_input: false,
         startup: StartupContract::Native,
@@ -727,8 +737,8 @@ const fn network_echo_client_manifest() -> Manifest {
     Manifest {
         program_argument: ProgramArgumentDeclaration::Forbidden,
         memory_grant: MemoryGrantDeclaration::Required {
-            minimum: 4,
-            maximum: 16,
+            minimum_pages: 4,
+            maximum_pages: 16,
         },
         file: FileGrantDeclaration::Forbidden,
         directory: DirectoryGrantDeclaration::Forbidden,
@@ -742,13 +752,13 @@ const fn network_echo_client_manifest() -> Manifest {
         configuration: false,
         entropy: false,
         network: true,
-        machine: false,
-        share: false,
+        machine_statistics: false,
+        job_budget: false,
         reboot: false,
         sync: false,
         installer: false,
         catalog: false,
-        indexes: IndexStoreDeclaration::Forbidden,
+        index_store: IndexStoreDeclaration::Forbidden,
         activation_directory: false,
         console_input: false,
         startup: StartupContract::Native,
@@ -774,13 +784,13 @@ const fn unreachable_network_witness_manifest() -> Manifest {
         configuration: false,
         entropy: false,
         network: false,
-        machine: false,
-        share: false,
+        machine_statistics: false,
+        job_budget: false,
         reboot: false,
         sync: false,
         installer: false,
         catalog: false,
-        indexes: IndexStoreDeclaration::Forbidden,
+        index_store: IndexStoreDeclaration::Forbidden,
         activation_directory: false,
         console_input: false,
         startup: StartupContract::Native,
@@ -798,9 +808,7 @@ const fn uuid_manifest() -> Manifest {
         file: FileGrantDeclaration::Forbidden,
         directory: DirectoryGrantDeclaration::Forbidden,
         short_options: NO_SHORT_OPTIONS,
-        output: OutputDeclaration::BytesAndDiagnostics {
-            slot: DIAGNOSTICS_SLOT,
-        },
+        output: OutputDeclaration::BytesAndDiagnostics,
         input: InputDeclaration::Forbidden,
         reports: true,
         interruptible: false,
@@ -809,13 +817,13 @@ const fn uuid_manifest() -> Manifest {
         configuration: false,
         entropy: true,
         network: false,
-        machine: false,
-        share: false,
+        machine_statistics: false,
+        job_budget: false,
         reboot: false,
         sync: false,
         installer: false,
         catalog: false,
-        indexes: IndexStoreDeclaration::Forbidden,
+        index_store: IndexStoreDeclaration::Forbidden,
         activation_directory: false,
         console_input: false,
         startup: StartupContract::Native,
@@ -833,9 +841,7 @@ const fn free_manifest() -> Manifest {
         file: FileGrantDeclaration::Forbidden,
         directory: DirectoryGrantDeclaration::Forbidden,
         short_options: NO_SHORT_OPTIONS,
-        output: OutputDeclaration::BytesAndDiagnostics {
-            slot: DIAGNOSTICS_SLOT,
-        },
+        output: OutputDeclaration::BytesAndDiagnostics,
         input: InputDeclaration::Forbidden,
         reports: true,
         interruptible: false,
@@ -844,13 +850,13 @@ const fn free_manifest() -> Manifest {
         configuration: false,
         entropy: false,
         network: false,
-        machine: true,
-        share: true,
+        machine_statistics: true,
+        job_budget: true,
         reboot: false,
         sync: false,
         installer: false,
         catalog: false,
-        indexes: IndexStoreDeclaration::Forbidden,
+        index_store: IndexStoreDeclaration::Forbidden,
         activation_directory: false,
         console_input: false,
         startup: StartupContract::Native,
@@ -867,9 +873,7 @@ const fn vmstat_manifest() -> Manifest {
         file: FileGrantDeclaration::Forbidden,
         directory: DirectoryGrantDeclaration::Forbidden,
         short_options: NO_SHORT_OPTIONS,
-        output: OutputDeclaration::BytesAndDiagnostics {
-            slot: DIAGNOSTICS_SLOT,
-        },
+        output: OutputDeclaration::BytesAndDiagnostics,
         input: InputDeclaration::Forbidden,
         reports: true,
         interruptible: false,
@@ -878,13 +882,13 @@ const fn vmstat_manifest() -> Manifest {
         configuration: false,
         entropy: false,
         network: false,
-        machine: true,
-        share: false,
+        machine_statistics: true,
+        job_budget: false,
         reboot: false,
         sync: false,
         installer: false,
         catalog: false,
-        indexes: IndexStoreDeclaration::Forbidden,
+        index_store: IndexStoreDeclaration::Forbidden,
         activation_directory: false,
         console_input: false,
         startup: StartupContract::Native,
@@ -900,9 +904,7 @@ const fn slabtop_manifest() -> Manifest {
         file: FileGrantDeclaration::Forbidden,
         directory: DirectoryGrantDeclaration::Forbidden,
         short_options: NO_SHORT_OPTIONS,
-        output: OutputDeclaration::BytesAndDiagnostics {
-            slot: DIAGNOSTICS_SLOT,
-        },
+        output: OutputDeclaration::BytesAndDiagnostics,
         input: InputDeclaration::Forbidden,
         reports: true,
         interruptible: false,
@@ -911,13 +913,13 @@ const fn slabtop_manifest() -> Manifest {
         configuration: false,
         entropy: false,
         network: false,
-        machine: false,
-        share: true,
+        machine_statistics: false,
+        job_budget: true,
         reboot: false,
         sync: false,
         installer: false,
         catalog: false,
-        indexes: IndexStoreDeclaration::Forbidden,
+        index_store: IndexStoreDeclaration::Forbidden,
         activation_directory: false,
         console_input: false,
         startup: StartupContract::Native,
@@ -947,13 +949,13 @@ const fn graphical_terminal_manifest() -> Manifest {
         configuration: false,
         entropy: false,
         network: false,
-        machine: false,
-        share: false,
+        machine_statistics: false,
+        job_budget: false,
         reboot: false,
         sync: false,
         installer: false,
         catalog: false,
-        indexes: IndexStoreDeclaration::Forbidden,
+        index_store: IndexStoreDeclaration::Forbidden,
         activation_directory: false,
         console_input: false,
         startup: StartupContract::Native,
@@ -975,9 +977,7 @@ const fn reboot_manifest() -> Manifest {
         file: FileGrantDeclaration::Forbidden,
         directory: DirectoryGrantDeclaration::Forbidden,
         short_options: NO_SHORT_OPTIONS,
-        output: OutputDeclaration::BytesAndDiagnostics {
-            slot: DIAGNOSTICS_SLOT,
-        },
+        output: OutputDeclaration::BytesAndDiagnostics,
         input: InputDeclaration::Forbidden,
         reports: true,
         interruptible: false,
@@ -986,13 +986,13 @@ const fn reboot_manifest() -> Manifest {
         configuration: false,
         entropy: false,
         network: false,
-        machine: false,
-        share: false,
+        machine_statistics: false,
+        job_budget: false,
         reboot: true,
         sync: true,
         installer: false,
         catalog: false,
-        indexes: IndexStoreDeclaration::Forbidden,
+        index_store: IndexStoreDeclaration::Forbidden,
         activation_directory: false,
         console_input: false,
         startup: StartupContract::Native,
@@ -1026,13 +1026,13 @@ const fn std_exerciser_manifest() -> Manifest {
         configuration: true,
         entropy: true,
         network: false,
-        machine: false,
-        share: false,
+        machine_statistics: false,
+        job_budget: false,
         reboot: false,
         sync: false,
         installer: false,
         catalog: false,
-        indexes: IndexStoreDeclaration::Forbidden,
+        index_store: IndexStoreDeclaration::Forbidden,
         activation_directory: false,
         console_input: false,
         startup: StartupContract::Std,
@@ -1062,8 +1062,8 @@ const fn jig_manifest() -> Manifest {
         entropy: true,
         // `install <name>` fetches the package from the package source itself.
         network: true,
-        machine: false,
-        share: false,
+        machine_statistics: false,
+        job_budget: false,
         reboot: false,
         sync: false,
         // The request to install, remove or roll back, and the catalog it resolves a
@@ -1072,7 +1072,7 @@ const fn jig_manifest() -> Manifest {
         catalog: true,
         // The index copy it writes at `update` and resolves a name against after that
         // (milestone 801 (packages over the internet), ruling I2).
-        indexes: IndexStoreDeclaration::ReadWrite,
+        index_store: IndexStoreDeclaration::ReadWrite,
         // What is installed, read beside the index copy beneath it: `list -u` (milestone 809).
         activation_directory: true,
         // The owner's yes at `install` (milestone 892 (a std program at the prompt holds the

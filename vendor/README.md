@@ -211,8 +211,8 @@ a pinned copy so it runs the same words as the crates do, and the two cannot dri
   and never raises it.
 - **What nife adds beside it** (`helpers/vendored_name_gates.py`), because the template has no
   counterpart: the ceilings and the net-growth half of the `cap` and unit ratchets, the tables of
-  names a rule does not reach (`CAP_KEPT`, `UNIT_KEPT`, `UNIT_STD`), the units the unit ratchet
-  counts so far, and the check that `design/naming.md` and the word list agree.
+  names a rule does not reach (`CAP_KEPT`, `CAP_KEPT_NAMES`, `UNIT_KEPT`,
+  `UNIT_KEPT_SHAPES`, `UNIT_STD`), the units the unit ratchet counts so far, and the check that `design/naming.md` and the word list agree.
   `helpers/name_checks.py` keeps its baseline, `KEPT` and `RULED`, takes the words from the list, and
   runs the template's service-model and question-shape checks on the names it surveys. The wrapper
   also holds the program and crate names that keep a spelling on purpose (`PROGRAM_KEPT`,
@@ -287,7 +287,10 @@ that compiles it, and nife's own half (the platform layer, `malloc`, the start o
   every header module above not listed. The thirty-odd crates relibc depends on are gone too except
   `libm`; c_library/README.md says what replaced each.
 - **How it diverges:** every edit says `nife:` where it is, with its reason. The kinds: relibc's
-  Linux `cfg` arms are extended to `target_os = "nife"` (nife takes Linux's generic C ABI values);
+  Linux `cfg` arms are extended to `target_os = "nife"` (nife takes Linux's generic C ABI values),
+  except for error numbers, which are FreeBSD's: `header/errno` has its own nife arm (`nife.rs`,
+  FreeBSD's names, numbers and messages under FreeBSD's notice) and keeps relibc's table for its
+  other targets;
   `#[thread_local]` statics become `std`'s `thread_local!` (stage 1 made them single cells; nife's
   thread pointer names `std`'s block, which an ELF thread-local would misread); `setjmp` saves no
   float registers (a soft-float process has none); `poll` and `FIONBIO` call the platform layer;
@@ -295,7 +298,9 @@ that compiles it, and nife's own half (the platform layer, `malloc`, the start o
   functions that need what stage 1 lacks were removed (pseudo-terminals, `crypt`, `alarm`, timers); `select` and
   `pselect` are written on the platform layer's `poll` rather than epoll; relibc's misspelled
   `POSIX_MADV_WONTNEED` is `POSIX_MADV_DONTNEED`; time zones are UTC
-  on `jiff`'s civil arithmetic; `printf` reads a `double` vararg as the soft-float ABI passes it; and
+  on `jiff`'s civil arithmetic; `printf` reads a `double` vararg as the soft-float ABI passes it;
+  `scanf` is rewritten over a one-character lookahead, from ISO C, and reads a stream without
+  seeking; and
   `getopt_long_only`, which relibc lacks, was added.
 - **The headers** in `relibc/include/` are generated from the modules by cbindgen 0.29.0, as relibc
   generates them, and committed. `helpers/c-library-headers.sh` regenerates them; no build runs it.

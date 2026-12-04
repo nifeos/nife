@@ -47,12 +47,12 @@ pub use batching::{Sweep, write_batch, write_sweep};
 use endowment::write_config_values;
 pub use endowment::{write_census, write_holdings};
 use file_system_contract::directory;
-use grant_contract::{OutputDeclaration, ProgramArgumentDeclaration};
 use grant_plan::expansion::{Expansion, NameSet};
 use grant_plan::line::{self, Line};
 use grant_plan::navigation::{self, PathError};
 use grant_plan::{CommandLine, Endowment, Error, ParsedInvocation, ShellHoldings, Streams};
 use moho_abi::environment::ConfigurationPage;
+use moho_abi::grant::{OutputDeclaration, ProgramArgumentDeclaration};
 pub use number::write_num;
 pub use preview::{Vouched, write_capabilities, write_image_capabilities, write_preview};
 use program_table::{Program, spawn_protocol};
@@ -60,9 +60,9 @@ pub use reclaim::{BudgetReturn, is_reclaimed_within, reclaim_budget_within, writ
 pub use routing::{Route, route};
 pub use say::{HEAP_MAXIMUM_BYTES, Say, write_say};
 pub use sentences::{
-    FAULTED_SENTENCE, NO_DISPLAY_SENTENCE, REFUSED_BY_MANIFEST_SENTENCE, UNVOUCHED_SENTENCE,
-    USER_USAGE, VOUCH_USAGE, image_refusal_sentence, spawn_failure_sentence, write_help,
-    write_interface_not_served, write_interface_undeclared, write_outcome, write_pwd,
+    DISPLAY_BUSY_SENTENCE, FAULTED_SENTENCE, NO_DISPLAY_SENTENCE, REFUSED_BY_MANIFEST_SENTENCE,
+    UNVOUCHED_SENTENCE, USER_USAGE, VOUCH_USAGE, image_refusal_sentence, spawn_failure_sentence,
+    write_help, write_interface_not_served, write_interface_undeclared, write_outcome, write_pwd,
     write_refusal, write_vouch,
 };
 pub use status::{STATUS_WORD, Status};

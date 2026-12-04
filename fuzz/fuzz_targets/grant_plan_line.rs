@@ -13,11 +13,6 @@
 
 #![no_main]
 
-use grant_contract::{
-    DirectoryGrantDeclaration, FileGrantDeclaration, IndexStoreDeclaration, InputDeclaration,
-    Manifest, MemoryGrantDeclaration, OutputDeclaration, ProgramArgumentDeclaration, ShortOptions,
-    StartupContract, WordGrant,
-};
 use grant_plan::expansion::Expansion;
 use grant_plan::navigation::{DirectoryPath, Path};
 use grant_plan::{
@@ -25,6 +20,11 @@ use grant_plan::{
     plan_against_with_streams,
 };
 use libfuzzer_sys::fuzz_target;
+use moho_abi::grant::{
+    DirectoryGrantDeclaration, FileGrantDeclaration, IndexStoreDeclaration, InputDeclaration,
+    Manifest, MemoryGrantDeclaration, OutputDeclaration, ProgramArgumentDeclaration, ShortOptions,
+    StartupContract, WordGrant,
+};
 
 /// The manifest the selector byte names. Every combination is a manifest a program could declare.
 fn manifest(selector: u8) -> Manifest {
@@ -50,8 +50,8 @@ fn manifest(selector: u8) -> Manifest {
         MemoryGrantDeclaration::Forbidden
     } else {
         MemoryGrantDeclaration::Required {
-            minimum: 4096,
-            maximum: 1 << 20,
+            minimum_pages: 4096,
+            maximum_pages: 1 << 20,
         }
     };
     let input = if selector & 0b100_0000 == 0 {
@@ -81,13 +81,13 @@ fn manifest(selector: u8) -> Manifest {
         configuration: false,
         entropy: false,
         network: false,
-        machine: false,
-        share: false,
+        machine_statistics: false,
+        job_budget: false,
         reboot: false,
         sync: false,
         installer: false,
         catalog: false,
-        indexes: IndexStoreDeclaration::Forbidden,
+        index_store: IndexStoreDeclaration::Forbidden,
         activation_directory: false,
         console_input: false,
         startup: StartupContract::Native,

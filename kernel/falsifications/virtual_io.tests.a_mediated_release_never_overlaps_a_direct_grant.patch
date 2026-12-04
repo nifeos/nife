@@ -1,0 +1,24 @@
+Falsifies `kernel::virtual_io::tests::a_mediated_release_never_overlaps_a_direct_grant`.
+
+Architecture: riscv64
+
+The defect: a direct grant resets the function after it gives up the device table's lock, so a
+mediated release on another hart resets the same device at the same time.
+
+Expected to fail: the panic "unexpected RISC-V trap" (scause 0x5 or 0x7) at the common
+configuration's device_status, after QEMU's "Blocked re-entrant IO on MemoryRegion:
+virtio-pci-common-virtio-gpu at addr: 0x14". It is a race between two harts: 3 of 3 boots failed on
+the default CPU model and 3 of 3 on `-cpu rva23s64`.
+
+diff --git a/kernel/src/virtual_io.rs b/kernel/src/virtual_io.rs
+index 71547ee9b1..4e71b088bf 100644
+--- a/kernel/src/virtual_io.rs
++++ b/kernel/src/virtual_io.rs
+@@ -810,6 +810,7 @@ pub(crate) fn take_for_direct_grant(d: &crate::pci::PciVirtualIoDevice) {
+             }
+             *shadow = Some(dev.shadow_base);
+         }
++        drop(devs);
+         transport.write_reg(REG_STATUS, 0);
+         // Bounded: a device that never reads back zero is as quiet as it will get.
+         transport.reset_has_landed();

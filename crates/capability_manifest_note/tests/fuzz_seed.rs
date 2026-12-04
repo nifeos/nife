@@ -16,10 +16,10 @@ use capability_manifest_note::{
     encode_serviced, encode_verbs, encode_zoned, serviced_descriptor_bytes, verbs_descriptor_bytes,
     zoned_descriptor_bytes, zones,
 };
-use grant_contract::{
+use moho_abi::grant::{
     DirectoryGrantDeclaration, FileGrantDeclaration, IndexStoreDeclaration, InputDeclaration,
     Manifest, ManifestAuthorities, MemoryGrantDeclaration, NO_SHORT_OPTIONS, OutputDeclaration,
-    ProgramArgumentDeclaration, StartupContract, VerbGrant, WordGrant,
+    ProgramArgumentDeclaration, StartupContract, Verb, VerbGrant, WordGrant,
 };
 
 /// What a program that asks for nothing but its output and its exit report declares.
@@ -38,13 +38,13 @@ const OUTPUT_ONLY: Manifest = Manifest {
     configuration: false,
     entropy: false,
     network: false,
-    machine: false,
-    share: false,
+    machine_statistics: false,
+    job_budget: false,
     reboot: false,
     sync: false,
     installer: false,
     catalog: false,
-    indexes: IndexStoreDeclaration::Forbidden,
+    index_store: IndexStoreDeclaration::Forbidden,
     activation_directory: false,
     console_input: false,
     startup: StartupContract::Native,
@@ -82,20 +82,20 @@ const LONG: &[&str] = &[LONGEST];
 
 const VERBS: &[VerbGrant] = &[
     VerbGrant {
-        verb: "install",
+        verb: Verb::new(b"install"),
         authorities: ManifestAuthorities::ALL,
     },
     VerbGrant {
-        verb: "list",
+        verb: Verb::new(b"list"),
         authorities: ManifestAuthorities::from_bits(1).unwrap(),
     },
     VerbGrant {
-        verb: "list -u",
+        verb: Verb::new(b"list -u"),
         authorities: ManifestAuthorities::from_bits(3).unwrap(),
     },
 ];
 const ONE_VERB: &[VerbGrant] = &[VerbGrant {
-    verb: "0123456789abcdef",
+    verb: Verb::new(b"0123456789abcdef"),
     authorities: ManifestAuthorities::from_bits(0).unwrap(),
 }];
 

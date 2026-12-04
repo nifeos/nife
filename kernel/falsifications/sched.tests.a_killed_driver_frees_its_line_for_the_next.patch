@@ -1,5 +1,7 @@
 Falsifies `kernel::sched::tests::a_killed_driver_frees_its_line_for_the_next`.
 
+Architecture: aarch64
+
 The defect: `release_interrupts_owned_by` returns at once, so a driver that leaves the thread
 table keeps its route, and its line is held for the rest of the boot.
 
@@ -17,4 +19,4 @@ index 02c2d6f46..ea16ec4dc 100644
 +    if OWNED_ROUTES.load(Ordering::Acquire) != usize::MAX {
          return;
      }
-     for intid in 0..MAXIMUM_INTID {
+     for slot in 0..ROUTE_SLOTS {

@@ -118,7 +118,12 @@ fn a_link_sized_one_block_or_more_reads_as_an_error() {
         let mut window = vec![0u8; file_system::MAXIMUM_TRANSFER_BYTES];
         for name in [&b"fast"[..], b"slow"] {
             window[..name.len()].copy_from_slice(name);
-            let w0 = file_system::request(file_system::OPEN, file_system::ROOT, name.len() as u64);
+            let w0 = file_system::request(
+                file_system::Operation::OPEN,
+                file_system::ROOT,
+                name.len() as u64,
+            )
+            .expect("a request the contract packs");
             let (r0, _) = server.handle(0, w0, rights::READ, &mut window);
             assert_eq!(r0, error::word(ext4_server::TOO_MANY_SYMBOLIC_LINKS));
         }

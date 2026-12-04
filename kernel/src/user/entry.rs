@@ -80,18 +80,18 @@ pub const DELEGATED_TEST_INTERRUPT: u32 =
 
 /// **Route a builder's two lines**, the test interrupt and the UART receive interrupt: the UART's
 /// number, then each line routed with its rendezvous, one entry where the two are the same line.
-/// Panics naming the rendezvous that keeps a line that is refused.
+/// Panics after printing why a line is refused.
 ///
 /// Name: provisional, minted 2026-12-01 (UTC) by milestone/1065-interrupt-bind-refusal.
 #[cfg_attr(not(feature = "system_tests"), allow(dead_code))]
 fn route_builder_interrupts() -> (u32, [Option<(u32, crate::sched::RendezvousId)>; 2]) {
     let bind_for_builder = |intid: u32| {
         let ep = crate::sched::create_rendezvous();
-        if let Err(held) = crate::sched::bind_interrupt(intid, ep) {
+        if !super::route_interrupt_or_report(intid, ep, "child builder", None) {
             panic!(
-                "interrupt {intid} still has a driver (rendezvous {:#x}) as a builder starts: an \
-                 earlier builder's holding was not released, or another driver holds the line",
-                held.holder,
+                "interrupt {intid} is refused as a builder starts, for the reason printed above: an \
+                 earlier builder's holding was not released, another driver holds the line, or it \
+                 cannot be armed",
             );
         }
         crate::arch::interrupt_controller::enable(intid);
@@ -278,8 +278,8 @@ pub(crate) struct DeviceRun {
     pub va: u64,
     /// The first page's physical address. Page-aligned.
     pub phys: u64,
-    /// How many pages. The intermediate page tables come out of the address space's own
-    /// `AS_OVERHEAD`, so a caller bounds this (`display_service`'s `MAXIMUM_APERTURE_PAGES`).
+    /// How many pages. The address space's region grows by the tables and mapping records they need
+    /// (`load`'s `windowed`), so the caller's window is the only bound on it.
     pub pages: u64,
     /// **How each page is mapped**: `page_tables::Flags::user_write_combining` only for memory the
     /// process writes and never reads (a framebuffer aperture; a register window combined would

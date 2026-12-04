@@ -221,7 +221,7 @@ pub(crate) const PCI_ECAM_BUSES: u16 = 1;
 pub(crate) const PCI_BAR_MAPPED: u64 = 0x20_0000;
 
 /// The PLIC input for INTx line A on `virt`'s root complex; B, C and D follow, by the standard
-/// swizzle in `pci_configuration_space::intx_interrupt_number`.
+/// swizzle in `machine_discovery::pci_host_bridge::intx_interrupt_number`.
 #[doc(alias = "irq")]
 pub(crate) const PCI_INTERRUPT_NUMBER_BASE: u32 = 32;
 
@@ -346,7 +346,7 @@ static ASID_BITS: core::sync::atomic::AtomicUsize =
 /// The widest ASID the architecture allows in Sv39: `satp` bits 59:44.
 const SATP_ASID_WIDTH: u32 = 16;
 
-/// Return how many `satp.ASID` bits this hart implements, which `crates/address_space_identifier`
+/// Return how many `satp.ASID` bits this hart implements, which `crates/address_space_id`
 /// needs to be at least [`ASID_BITS_NEEDED`].
 ///
 /// `satp.ASID` is WARL and may be zero bits wide. The probe writes ones into the live `satp`'s ASID
@@ -383,10 +383,10 @@ pub(crate) fn asid_bits() -> usize {
 }
 
 /// How many `satp.ASID` bits the allocator needs to hold its largest tag,
-/// `address_space_identifier::ASIDS - 1`. Derived, so raising `ASIDS` moves the gate.
+/// `address_space_id::ASIDS - 1`. Derived, so raising `ASIDS` moves the gate.
 ///
 /// `arch::riscv64::isa`'s record test checks [`asid_tagging_is_trusted`] against it.
-pub(crate) const ASID_BITS_NEEDED: u32 = (address_space_identifier::ASIDS as u64 - 1).ilog2() + 1;
+pub(crate) const ASID_BITS_NEEDED: u32 = (address_space_id::ASIDS as u64 - 1).ilog2() + 1;
 
 /// Whether two live address spaces are guaranteed distinct in this hart's TLB. False until
 /// [`initialize`] probes, so every earlier `satp` write flushes.
@@ -497,13 +497,13 @@ where
 
     // 6b. The JH7110's STG clock and reset generator, which ungates the TRNG.
     if let Some(crg) = memory::jh7110_clock_and_reset() {
-        direct_map_device_window(m, crg.base_physical_address, crg.size_bytes)?;
+        direct_map_device_window(m, crg.base_physical_address(), crg.size_bytes())?;
     }
 
     // 6c. The JH7110's SYS clock and reset generator: I2C5 for the PMIC reset, gmac0's clocks, and
     //     the PCI Express port's bus clock.
     if let Some(sys) = memory::jh7110_sys_window() {
-        direct_map_device_window(m, sys.base_physical_address, sys.size_bytes)?;
+        direct_map_device_window(m, sys.base_physical_address(), sys.size_bytes())?;
     }
 
     // 6c'. The SYS syscon, the PLL words the PMIC route's starter derives the I2C clock from. The
@@ -527,7 +527,7 @@ where
             e.port.registers_physical_address + e.port.registers_size_bytes,
             Flags::device(),
         )?;
-        direct_map_device_window(m, e.aon.base_physical_address, e.aon.size_bytes)?;
+        direct_map_device_window(m, e.aon.base_physical_address(), e.aon.size_bytes())?;
         direct_map(
             m,
             e.syscon.base_physical_address,
