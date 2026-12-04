@@ -40,11 +40,11 @@ pub(super) fn stat_under(at: u64, path: &Path) -> io::Result<FileAttr> {
     let mut p = page();
     let (at, name) = walk(&mut p, at, path, fsproto::directory::rights::READ)?;
     p.put(name.as_bytes());
-    let (size, dir) = match request(proto::request(proto::OPEN, at.0, name.len() as u64), 0) {
+    let (size, dir) = match request(packed(proto::Operation::OPEN, at.0, name.len() as u64), 0) {
         Ok(handle) => {
-            let size = request(proto::request(proto::FSTAT, handle, 0), 0);
+            let size = request(packed(proto::Operation::FSTAT, handle, 0), 0);
             // Closed before `size?` can return, so an `FSTAT` failure does not leak the handle.
-            let _ = request(proto::request(proto::CLOSE, handle, 0), 0);
+            let _ = request(packed(proto::Operation::CLOSE, handle, 0), 0);
             (size?, false)
         }
         Err(e) if e.kind() == io::ErrorKind::IsADirectory => (0, true),
@@ -52,7 +52,7 @@ pub(super) fn stat_under(at: u64, path: &Path) -> io::Result<FileAttr> {
     };
     // The name again: nothing promises `OPEN`'s reply left the page as it found it.
     p.put(name.as_bytes());
-    let (r0, _) = rt::call(FS, proto::request(proto::GET_MODIFICATION_TIME_UNIX_SECONDS, at.0, name.len() as u64), 0);
+    let (r0, _) = rt::call(FS, packed(proto::Operation::GET_MODIFICATION_TIME_UNIX_SECONDS, at.0, name.len() as u64), 0);
     let mtime = match fsproto::error::code(r0 as i64) {
         None => Mtime::Seconds(r0),
         Some(_) => Mtime::Refused(r0),
@@ -97,12 +97,12 @@ pub fn readdir(p: &Path) -> io::Result<ReadDir> {
     let at = dir_at(&mut page, p, fsproto::directory::rights::ENUMERATE)?;
     let handle = at.0;
 
-    let mut entries: Vec<(OsString, bool)> = Vec::new();
+    let mut entries: Vec<(OsString, fsproto::directory_entry::Kind)> = Vec::new();
     let mut buf = [0u8; PAGE];
     let mut cursor: u64 = 0;
     let result = loop {
         // `request_length_bytes` is ignored by READDIR; the cursor rides in the second word.
-        let filled = match request(proto::request(proto::READDIR, handle, 0), cursor) {
+        let filled = match request(packed(proto::Operation::READDIR, handle, 0), cursor) {
             Ok(n) => n as usize,
             Err(e) => break Err(e),
         };
@@ -114,13 +114,14 @@ pub fn readdir(p: &Path) -> io::Result<ReadDir> {
         let filled = filled.min(PAGE);
         page.get(&mut buf[..filled]);
         let mut this_page = 0u64;
-        for (name, dir) in fsproto::directory_entry::iter(&buf[..filled]) {
+        for entry in fsproto::directory_entry::iter(&buf[..filled]) {
+            let (name, kind) = (entry.name, entry.kind);
             // A name is bytes on the wire and an `OsString` in std, and on this target an
             // `OsString` is UTF-8. A name the FS server holds that is not UTF-8 cannot be
             // represented, so it is skipped rather than lossily renamed: handing back a name that
             // does not open is worse than not listing it.
             if let Ok(s) = core::str::from_utf8(name) {
-                entries.push((OsString::from(s), dir));
+                entries.push((OsString::from(s), kind));
             }
             this_page += 1;
         }
@@ -152,7 +153,7 @@ pub fn unlink(p: &Path) -> io::Result<()> {
     let mut page = page();
     let (at, name) = walk(&mut page, proto::ROOT, p, fsproto::directory::rights::REMOVE)?;
     page.put(name.as_bytes());
-    request(proto::request(proto::UNLINK, at.0, name.len() as u64), 0)?;
+    request(packed(proto::Operation::UNLINK, at.0, name.len() as u64), 0)?;
     Ok(())
 }
 
@@ -167,7 +168,7 @@ pub fn rmdir(p: &Path) -> io::Result<()> {
     let mut page = page();
     let (at, name) = walk(&mut page, proto::ROOT, p, fsproto::directory::rights::REMOVE)?;
     page.put(name.as_bytes());
-    request(proto::request(proto::RMDIR, at.0, name.len() as u64), 0)?;
+    request(packed(proto::Operation::RMDIR, at.0, name.len() as u64), 0)?;
     Ok(())
 }
 
@@ -195,8 +196,8 @@ pub fn rename(old: &Path, new: &Path) -> io::Result<()> {
     page.put(src.as_bytes());
     page.put_at(src.len(), dst.as_bytes());
     request(
-        proto::request(proto::RENAME, src_at.0, src.len() as u64),
-        proto::rename_destination(dst_at.0, dst.len() as u64),
+        packed(proto::Operation::RENAME, src_at.0, src.len() as u64),
+        packed_destination(dst_at.0, dst.len() as u64),
     )?;
     Ok(())
 }
@@ -306,7 +307,7 @@ pub fn set_times(p: &Path, times: FileTimes) -> io::Result<()> {
     let (at, name) =
         walk(&mut page, proto::ROOT, p, fsproto::directory::rights::WRITE | fsproto::directory::rights::SET_MODIFICATION_TIME_AT)?;
     page.put(name.as_bytes());
-    request(proto::request(proto::SET_MODIFICATION_TIME_AT_UNIX_SECONDS, at.0, name.len() as u64), secs)?;
+    request(packed(proto::Operation::SET_MODIFICATION_TIME_AT_UNIX_SECONDS, at.0, name.len() as u64), secs)?;
     Ok(())
 }
 
@@ -339,8 +340,8 @@ impl DirBuilder {
         // The second word asks for rights on the child. `create_dir` needs nothing from the handle
         // it gets back, because it closes it, so it asks for none. A caller that kept the handle
         // would send `fsproto::directory::rights::PARENT_RIGHTS` (§98) rather than guess a mask.
-        let handle = request(proto::request(proto::MKDIR, at.0, name.len() as u64), 0)?;
-        let _ = request(proto::request(proto::CLOSE, handle, 0), 0);
+        let handle = request(packed(proto::Operation::MKDIR, at.0, name.len() as u64), 0)?;
+        let _ = request(packed(proto::Operation::CLOSE, handle, 0), 0);
         Ok(())
     }
 }

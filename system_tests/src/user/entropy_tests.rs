@@ -15,7 +15,7 @@ fn start(bus: Bus) -> Option<entropy_service::Wiring> {
     if let Some(report) = w.wait_for_ready() {
         assert_eq!(
             report[0],
-            entropy_contract::READY,
+            moho_abi::entropy::READY,
             "the entropy service did not come up on {bus:?} (it reported {:#x}; a 0xDEAD_.. \
              word's low byte names the step, see components/src/entropy.rs)",
             report[0],
@@ -193,9 +193,10 @@ fn two_entropy_services_on_two_devices_do_not_produce_the_same_bytes() {
 
 /// **The count in a reply is the truth about the reply.** A short request gets exactly that
 /// many bytes and leaves the rest of the caller's buffer alone, so a caller cannot be handed
-/// padding it mistakes for entropy; an oversized one is clamped and answered rather than
-/// refused; and an opcode the service does not implement is answered with nothing rather than
-/// killing the service, which the draw afterwards proves.
+/// padding it mistakes for entropy; an oversized one, which `moho_abi::entropy::request` cannot
+/// build, is refused with the code `Request::decode` names for it and no bytes; and an opcode the
+/// service does not implement is refused with a code rather than killing the service, which the
+/// draw afterwards proves.
 #[test_case]
 fn a_reply_never_delivers_more_bytes_than_it_says() {
     let Some(w) = start(Bus::Mmio) else {
@@ -210,31 +211,35 @@ fn a_reply_never_delivers_more_bytes_than_it_says() {
         "the service wrote past the count it reported",
     );
 
-    let mut big = [0u8; 8];
+    // The word `request` refuses to build: the GET operation and a count of 200.
+    let oversized =
+        (u64::from(moho_abi::entropy::Operation::GET) << moho_abi::entropy::OPERATION_SHIFT) | 200;
+    let r = crate::sched::ipc_call(w.request, [oversized, 0]);
     assert_eq!(
-        w.get(200, &mut big),
-        entropy_contract::MAXIMUM_BYTES as usize,
-        "an oversized request should be clamped and answered, not refused",
+        r[0],
+        moho_abi::service_error::Code::InvalidInput.word() as u64,
+        "an oversized request should be refused with no bytes, not clamped",
     );
 
     let r = crate::sched::ipc_call(
         w.request,
         [
-            entropy_contract::request(0xff, 8).expect("0xff fits the operation byte"),
+            moho_abi::entropy::request(moho_abi::entropy::Operation::from(0xff), 8)
+                .expect("eight bytes is a count a request carries"),
             0,
         ],
     );
     assert_eq!(
         r[0],
-        entropy_contract::NO_ENTROPY,
-        "an unknown opcode should be answered with no bytes",
+        moho_abi::service_error::Code::UnknownOperation.word() as u64,
+        "an unknown opcode should be refused with its code",
     );
 
     for bit in [8, 31, 55] {
         let r = crate::sched::ipc_call(
             w.request,
             [
-                entropy_contract::request(entropy_contract::GET, 8)
+                moho_abi::entropy::request(moho_abi::entropy::Operation::GET, 8)
                     .expect("GET is a defined operation")
                     | (1 << bit),
                 0,
@@ -242,8 +247,8 @@ fn a_reply_never_delivers_more_bytes_than_it_says() {
         );
         assert_eq!(
             r[0],
-            entropy_contract::NO_ENTROPY,
-            "a request with reserved bit {bit} set should be answered with no bytes",
+            moho_abi::service_error::Code::InvalidInput.word() as u64,
+            "a request with reserved bit {bit} set should be refused with its code",
         );
     }
 
@@ -258,7 +263,7 @@ fn a_reply_never_delivers_more_bytes_than_it_says() {
 /// A fill of more than one exchange gathers across round trips (milestone 159 (a real hardware
 /// entropy source: the JH7110's TRNG)).
 ///
-/// `entropy_contract` carries [`entropy_contract::MAXIMUM_BYTES`] bytes per exchange, so a 32-byte
+/// `moho_abi::entropy` carries [`moho_abi::entropy::MAXIMUM_BYTES`] bytes per exchange, so a 32-byte
 /// buffer takes four; `Wiring::fill` is the loop, run here against the backend CI has. A full
 /// buffer comes back full, and two consecutive fills differ, which for 32 bytes means the service
 /// crossed an internal refill boundary without repeating itself.

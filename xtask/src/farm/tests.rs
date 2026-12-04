@@ -144,7 +144,7 @@ fn the_std_copy_drops_doc_examples_and_keeps_the_prose() {
 //! # Examples
 //!
 //! ```
-//! # use entropy_contract::GET;
+//! # use a_contract::Operation::GET;
 //! assert_eq!(GET, 1);
 //! ```
 //!
@@ -169,7 +169,7 @@ pub const GET: u64 = 1;
     assert!(got.contains("pub const GET: u64 = 1;"));
     assert!(!got.contains("# Examples"));
     assert!(
-        !got.contains("entropy_contract"),
+        !got.contains("a_contract"),
         "the copy is an inner module of std, where that crate does not exist"
     );
     assert!(
@@ -194,6 +194,17 @@ fn an_out_of_line_module_is_inlined_as_it_was_written_inline() {
     assert!(inline_modules("pub mod gone;", |_| None).is_err());
 }
 
+/// A module std has no use for is copied empty, whatever is around it, and no other line changes.
+#[test]
+fn a_module_left_out_is_copied_empty() {
+    assert_eq!(
+        empty_modules_left_out("/// Docs.\npub mod start_conventions;\npub mod error;"),
+        "/// Docs.\npub mod start_conventions {}\npub mod error;"
+    );
+    let unchanged = "    pub mod start_conventions;\npub mod start_conventions_two;";
+    assert_eq!(empty_modules_left_out(unchanged), unchanged);
+}
+
 /// A copied crate that has left the tree resolves to Cargo's checkout of its pin, read from the
 /// package's `manifest_path`, and is stamped under a name that does not say where that checkout
 /// is. A crate still in the tree resolves to `crates/<name>` and keeps its tree-relative name, so
@@ -203,20 +214,19 @@ fn a_copied_crate_resolves_through_its_manifest_path() {
     let metadata = r#"{"packages": [
         {"name": "moho_abi", "version": "0.1.0", "manifest_path": "/w/nife/crates/moho_abi/Cargo.toml",
          "targets": [{"kind": ["lib"], "edition": "2024"}], "rust_version": null},
-        {"name": "counter_frequency_contract", "version": "0.1.0",
-         "manifest_path": "/home/u/.cargo/git/checkouts/counter_frequency_contract-1a2b/3c4d5e6/Cargo.toml",
+        {"name": "socket_contract", "version": "0.1.0",
+         "manifest_path": "/home/u/.cargo/git/checkouts/socket_contract-1a2b/3c4d5e6/Cargo.toml",
          "description": "a \"quoted\" word, a é and a 😀"},
         {"name": "uuid", "version": "1.28.0", "manifest_path": "/r/uuid-1.28.0/Cargo.toml"}
     ], "workspace_root": "/w/nife", "version": 1}"#;
-    let directories = package_directories(metadata, &["moho_abi", "counter_frequency_contract"])
+    let directories = package_directories(metadata, &["moho_abi", "socket_contract"])
         .expect("both packages are listed");
     assert_eq!(
         directories["moho_abi"],
         Path::new("/w/nife/crates/moho_abi")
     );
-    let checkout =
-        Path::new("/home/u/.cargo/git/checkouts/counter_frequency_contract-1a2b/3c4d5e6");
-    assert_eq!(directories["counter_frequency_contract"], checkout);
+    let checkout = Path::new("/home/u/.cargo/git/checkouts/socket_contract-1a2b/3c4d5e6");
+    assert_eq!(directories["socket_contract"], checkout);
     let root = Path::new("/w/nife");
     assert_eq!(
         stamp_name(
@@ -228,7 +238,7 @@ fn a_copied_crate_resolves_through_its_manifest_path() {
     );
     assert_eq!(
         stamp_name(&checkout.join("src/lib.rs"), root, &directories),
-        "counter_frequency_contract/src/lib.rs"
+        "socket_contract/src/lib.rs"
     );
 }
 
@@ -237,8 +247,8 @@ fn a_copied_crate_resolves_through_its_manifest_path() {
 #[test]
 fn a_missing_or_doubled_package_is_refused() {
     let one = r#"{"packages": [{"name": "moho_abi", "manifest_path": "/a/moho_abi/Cargo.toml"}]}"#;
-    let missing = package_directories(one, &["moho_abi", "clock_contract"]).unwrap_err();
-    assert!(missing.contains("clock_contract"), "{missing}");
+    let missing = package_directories(one, &["moho_abi", "socket_contract"]).unwrap_err();
+    assert!(missing.contains("socket_contract"), "{missing}");
     let two = r#"{"packages": [{"name": "moho_abi", "manifest_path": "/a/moho_abi/Cargo.toml"},
                               {"name": "moho_abi", "manifest_path": "/b/moho_abi/Cargo.toml"}]}"#;
     let doubled = package_directories(two, &["moho_abi"]).unwrap_err();
@@ -303,6 +313,18 @@ fn every_copied_file_stands_alone() {
     }
 }
 
+/// A crate's own root paths move under the copy's module, and nothing else does.
+#[test]
+fn a_root_path_moves_under_the_copy() {
+    assert_eq!(
+        root_paths_under(
+            "crate::Error (crate::rights) $crate::x my_crate::y pub(crate) crate::z",
+            "crate::sys::m::"
+        ),
+        "crate::sys::m::Error (crate::sys::m::rights) $crate::x my_crate::y pub(crate) crate::sys::m::z"
+    );
+}
+
 /// A private or nested `mod x;` and an ungated `include!` are refused; the same under a gate std
 /// never sets, a comment, and an inline module pass.
 #[test]
@@ -314,12 +336,16 @@ fn a_file_the_copy_leaves_behind_is_refused() {
         "const TABLE: &[u8] = include_bytes!(\"table.bin\");",
         "#[doc = include_str!(\"../README.md\")]\nstruct Readme;",
         "#[cfg(feature = \"x\")]\nmod optional;",
+        "#[cfg(all(loom, feature = \"x\"))]\nmod optional;",
+        "#[cfg(all(not(test), loom))]\nmod optional;",
+        "#[cfg(all(any(loom, test), feature = \"x\"))]\nmod optional;",
     ] {
         assert!(!references_left_behind(refused).is_empty(), "{refused}");
     }
     for allowed in [
         "#[cfg(kani)]\nmod verification;",
         "#[cfg(any(test, kani))]\nmod verification;",
+        "#[cfg(all(test, loom))]\nmod interleavings;",
         "#[cfg(doctest)]\n#[doc = include_str!(\"../README.md\")]\nstruct Readme;",
         "// Read at run time, not with `include_str!`.",
         "mod inline {\n    pub const A: u8 = 1;\n}",

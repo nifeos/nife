@@ -1,11 +1,11 @@
-//! **The error numbers the server answers with**, as the contract numbers them (Linux's), and
+//! **The error numbers the server answers with**, as the contract numbers them (FreeBSD's), and
 //! the type that carries one until the server turns it into a reply word. Each constant spells out
 //! what its C library name abbreviates, and carries that name as its alias and the first word of its
 //! documentation.
 //!
 //! Name: provisional, minted 2026-11-26 (UTC) by milestone/190-ext4-server-read-only.
 
-/// An error number, as the contract numbers them (Linux's), from 1 to
+/// An error number, as the contract numbers them (FreeBSD's), from 1 to
 /// `file_system_contract::MAXIMUM_ERRNO`. The server turns it into a reply word at one place.
 ///
 /// Name: provisional, minted 2026-11-26 (UTC) by milestone/190-ext4-server-read-only.
@@ -31,7 +31,7 @@ pub const NO_SUCH_DEVICE: ErrorNumber = 6;
 ///
 /// Name: provisional, minted 2026-11-26 (UTC) by milestone/190-ext4-server-read-only.
 #[doc(alias = "EBADF")]
-pub const BAD_HANDLE: ErrorNumber = file_system_contract::verb::file_grant::EBADF;
+pub const BAD_HANDLE: ErrorNumber = file_system_contract::start_conventions::file_grant::EBADF;
 /// `EEXIST`: the name is already there. Create is create, not create-or-open. The contract carries
 /// no constant for it.
 ///
@@ -52,9 +52,9 @@ pub const TOO_MANY_OPEN_HANDLES: ErrorNumber = 24;
 ///
 /// Name: provisional, minted 2026-11-26 (UTC) by milestone/190-ext4-server-read-only.
 #[doc(alias = "ELOOP")]
-pub const TOO_MANY_SYMBOLIC_LINKS: ErrorNumber = 40;
+pub const TOO_MANY_SYMBOLIC_LINKS: ErrorNumber = 62;
 /// `EOVERFLOW`: a modification time the contract's reply word cannot carry.
 ///
 /// Name: provisional, minted 2026-11-26 (UTC) by milestone/190-ext4-server-read-only.
 #[doc(alias = "EOVERFLOW")]
-pub const VALUE_TOO_LARGE: ErrorNumber = 75;
+pub const VALUE_TOO_LARGE: ErrorNumber = 84;

@@ -255,9 +255,9 @@ pub(crate) fn initialize_frequency(boot_info_pointer: usize) {
     };
 
     // A measured rate can be wrong with nothing broken, so it is held to the band the other
-    // architectures' rates are (`counter_frequency_contract::is_plausible`).
+    // architectures' rates are (`moho_abi::counter_frequency::is_plausible`).
     assert!(
-        counter_frequency_contract::is_plausible(hertz),
+        moho_abi::counter_frequency::is_plausible(hertz),
         "the TSC rate came back as {hertz} Hz ({}), which no real part runs at",
         if from_cpuid {
             "CPUID leaf 0x15"

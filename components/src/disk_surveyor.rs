@@ -6,7 +6,7 @@
 //! for one device (`file_system_contract::block`). It was handed one disk: no path to type, and
 //! nothing in the roster turns into a handle. It reads LBA 1, parses the GUID Partition Table,
 //! checks the backup at the far end against it, and reports. Every byte of judging is
-//! `crates/globally_unique_identifier_partition_table`; this file is the I/O.
+//! `crates/globally_unique_id_partition_table`; this file is the I/O.
 
 //! # The roles
 //!
@@ -42,11 +42,11 @@
 #![allow(missing_docs)]
 #![no_main]
 
+use file_system_contract::block;
 use file_system_contract::block::LOGICAL_BLOCK_BYTES;
-use file_system_contract::{block, request};
-use globally_unique_identifier_partition_table::PartitionTable;
-use globally_unique_identifier_partition_table::entry::NAME_UNITS;
-use globally_unique_identifier_partition_table::span::Span;
+use globally_unique_id_partition_table::PartitionTable;
+use globally_unique_id_partition_table::entry::NAME_UNITS;
+use globally_unique_id_partition_table::span::Span;
 use moho_abi::block_roster::{Roster, Transport};
 use user_mode_runtime::mapped_window::MappedWindow;
 use user_mode_runtime::{call, send};
@@ -110,7 +110,7 @@ pub const F_BACKUP: u64 = 1 << 4;
 /// `EC5CC08B-D749-4434-AC38-A274C50385BA`, and that never changes)).
 pub const F_NIFE: u64 = 1 << 5;
 /// Every partition's name decoded as UTF-8 (`sgdisk` writes them; macOS does not,
-/// notes/globally-unique-identifier-partition-table.md).
+/// notes/globally-unique-id-partition-table.md).
 pub const F_NAMES: u64 = 1 << 6;
 
 /// The probe's announcement, so a fault that never reached the write is distinguishable from the
@@ -138,20 +138,20 @@ interfaces_note::carry_interfaces!(&[
         version: moho_abi::block_roster::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: clock_contract::INTERFACE_ID,
-        version: clock_contract::VERSION
+        id: moho_abi::clock::INTERFACE_ID,
+        version: moho_abi::clock::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: counter_frequency_contract::INTERFACE_ID,
-        version: counter_frequency_contract::VERSION
+        id: moho_abi::counter_frequency::INTERFACE_ID,
+        version: moho_abi::counter_frequency::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: current_cpu_contract::INTERFACE_ID,
         version: current_cpu_contract::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: entropy_contract::INTERFACE_ID,
-        version: entropy_contract::VERSION
+        id: moho_abi::entropy::INTERFACE_ID,
+        version: moho_abi::entropy::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: file_system_contract::block::INTERFACE_ID,
@@ -253,7 +253,12 @@ fn survey() -> ! {
     // How big is the disk? This is the question only a *holder* can ask: the roster deliberately
     // carries no capacity, because a size is a fact about the device rather than about the machine
     // having one (`moho_abi::block_roster`).
-    let size = call(BLK, request(block::GET_SIZE_BYTES), 0).0 as i64;
+    let size = call(
+        BLK,
+        block::request(block::Operation::GET_SIZE_BYTES, 1).expect("one block is in range"),
+        0,
+    )
+    .0 as i64;
     if size > 0 && (size as u64).is_multiple_of(LOGICAL_BLOCK_BYTES) {
         flags |= F_SIZE;
         let block_count = size as u64 / LOGICAL_BLOCK_BYTES;
@@ -279,7 +284,7 @@ fn read_table(block_count: u64, partitions: &mut u64, nife_first_lba: &mut u64) 
     // Reborrowed immutably from here on, so this and the backup buffer can be live at once.
     let primary: &[u8] = head_buf;
 
-    if globally_unique_identifier_partition_table::master_boot_record::validate(
+    if globally_unique_id_partition_table::master_boot_record::validate(
         &primary[..LOGICAL_BLOCK_BYTES as usize],
         block_count,
     )
@@ -353,7 +358,14 @@ fn read_span(span: Span, into: &mut [u8]) -> bool {
         if at + block::BLOCK_BYTES > into.len() {
             return false;
         }
-        if (call(BLK, request(block::READ), span.first_block + i).0 as i64) < 0 {
+        if (call(
+            BLK,
+            block::request(block::Operation::READ, 1).expect("one block is in range"),
+            span.first_block + i,
+        )
+        .0 as i64)
+            < 0
+        {
             return false;
         }
         // SAFETY: BLK_PAGE is a page this program mapped from a frame it holds, of exactly one

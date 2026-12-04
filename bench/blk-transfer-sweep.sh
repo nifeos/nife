@@ -12,9 +12,9 @@
 # WHAT IT DOES. `file_system_contract::block::TRANSFER_BLOCKS` is how many contiguous pages the FS server and the
 # block server share, and therefore the most one blk request can carry. Every party's mapping, the
 # block server's clamp and `IpcDisk`'s batching all derive from it, so setting it to 1 reproduces
-# the contract exactly as it stood before step 4. This script therefore EDITS THAT CONSTANT IN
-# PLACE, builds, measures, and puts it back. It restores on any exit, including a signal, and
-# refuses to start if that file is already dirty, so it can never restore over somebody else's edit.
+# the contract exactly as it stood before step 4. The crate is a git dependency, so this script
+# sets the constant in a scratch copy of the pinned crate and builds from that copy
+# (bench/patched-file-system-contract.sh), which it undoes on any exit, including a signal.
 #
 # The benchmark holds BYTES MOVED constant (`fixture::throughput::TOTAL`, 1 MiB) rather than the
 # transfer count, exactly as the file-channel sweep does; the file channel's own transfer size
@@ -40,7 +40,7 @@
 # other two sweeps: it reads `motd`, which is 69 bytes and lives INLINE in its node, so it moves no
 # record and issues no blk request larger than one block whatever this constant is set to. A round
 # whose `fs_read` is far from its quiet value was taken on a loaded machine, and the analysis
-# discards it rather than averaging it in (the discipline milestone 38 set; see notes/benchmarks.md).
+# discards it rather than averaging it in (the discipline milestone 38 set; see nifeos/record:notes/benchmarks.md).
 #
 # BUGS
 #
@@ -57,36 +57,15 @@ set -eu
 
 cd "$(dirname "$0")/.."
 
-LIB=crates/file_system_contract/src/blk.rs
-SAVED=$(mktemp -t blk-transfer-sweep)
-
-restore() {
-    if [ -f "$SAVED" ]; then
-        cp "$SAVED" "$LIB"
-        rm -f "$SAVED"
-    fi
-}
-trap restore EXIT HUP INT TERM
-
-if ! git diff --quiet -- "$LIB"; then
-    echo "blk-transfer-sweep: $LIB has uncommitted changes; refusing to edit and restore over them" >&2
-    exit 1
-fi
-cp "$LIB" "$SAVED"
+. bench/patched-file-system-contract.sh
+patch_file_system_contract blk-transfer-sweep
 
 ROUNDS=${1:-5}
 [ $# -gt 0 ] && shift || true
 BLOCKS=${*:-1 16}
 
 for blocks in $BLOCKS; do
-    # The constant, and only the constant. Anchored on the whole line so a comment mentioning
-    # TRANSFER_BLOCKS cannot be caught by it.
-    cp "$SAVED" "$LIB"
-    sed -i '' "s|^pub const TRANSFER_BLOCKS: usize = .*;|pub const TRANSFER_BLOCKS: usize = $blocks;|" "$LIB"
-    grep -q "^pub const TRANSFER_BLOCKS: usize = $blocks;" "$LIB" || {
-        echo "blk-transfer-sweep: could not set TRANSFER_BLOCKS to $blocks in $LIB" >&2
-        exit 1
-    }
+    set_contract_constant blk-transfer-sweep src/block.rs TRANSFER_BLOCKS "$blocks"
 
     round=0
     while [ "$round" -lt "$ROUNDS" ]; do

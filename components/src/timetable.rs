@@ -39,7 +39,7 @@ use user_mode_runtime::{
 /// The document. Compiled in; see `BUGS`.
 const CONFIG: &str = include_str!("../timetable.conf");
 
-/// The output endpoint: the plan, and the summary. `byte_sink_contract` bytes. Unused with a
+/// The output endpoint: the plan, and the summary. `moho_abi::byte_sink` bytes. Unused with a
 /// registration page; see [`PAGE`].
 const OUT: u64 = contract::OUT_SLOT;
 /// The budget every instance is made of, and what pays this loader's scratch mappings.
@@ -526,17 +526,28 @@ mod store {
     }
 
     /// A request that names something: `name` into the page, then the call.
-    fn named(ep: u64, verb: u64, at: u64, name: &[u8], w1: u64) -> i64 {
+    fn named(ep: u64, verb: file_system::Operation, at: u64, name: &[u8], w1: u64) -> i64 {
         if name.len() > PAGE_BYTES {
             return -1;
         }
         page()[..name.len()].copy_from_slice(name);
-        call(ep, file_system::request(verb, at, name.len() as u64), w1).0 as i64
+        call(
+            ep,
+            file_system::request(verb, at, name.len() as u64)
+                .expect("a request the contract packs"),
+            w1,
+        )
+        .0 as i64
     }
 
     fn close(ep: u64, h: i64) {
         if h >= 0 {
-            call(ep, file_system::request(file_system::CLOSE, h as u64, 0), 0);
+            call(
+                ep,
+                file_system::request(file_system::Operation::CLOSE, h as u64, 0)
+                    .expect("a request the contract packs"),
+                0,
+            );
         }
     }
 
@@ -551,7 +562,8 @@ mod store {
             let want = (out.len() - done).clamp(1, PAGE_BYTES);
             let n = call(
                 ep,
-                file_system::request(file_system::READ, h as u64, want as u64),
+                file_system::request(file_system::Operation::READ, h as u64, want as u64)
+                    .expect("a request the contract packs"),
                 done as u64,
             )
             .0 as i64;
@@ -574,7 +586,7 @@ mod store {
     fn live_table(buf: &mut [u8; PAGE_BYTES]) -> Option<usize> {
         let h = named(
             ACTIVATION,
-            file_system::OPEN,
+            file_system::Operation::OPEN,
             file_system::ROOT,
             CURRENT.as_bytes(),
             0,
@@ -587,7 +599,7 @@ mod store {
         let name = generation_name(number, &mut digits);
         let h = named(
             ACTIVATION,
-            file_system::OPEN,
+            file_system::Operation::OPEN,
             file_system::ROOT,
             name.as_bytes(),
             0,
@@ -612,7 +624,7 @@ mod store {
         let walk = directory::rights::READ | directory::rights::DESCEND;
         let d1 = named(
             PACKAGES,
-            file_system::OPENDIR,
+            file_system::Operation::OPENDIR,
             file_system::ROOT,
             package.as_bytes(),
             walk,
@@ -620,7 +632,7 @@ mod store {
         let d2 = if d1 >= 0 {
             named(
                 PACKAGES,
-                file_system::OPENDIR,
+                file_system::Operation::OPENDIR,
                 d1 as u64,
                 version.as_bytes(),
                 walk,
@@ -631,7 +643,7 @@ mod store {
         let f = if d2 >= 0 {
             named(
                 PACKAGES,
-                file_system::OPEN,
+                file_system::Operation::OPEN,
                 d2 as u64,
                 entry.program.as_bytes(),
                 0,
@@ -928,16 +940,16 @@ fn clock_map(clock: bool) -> &'static [(u64, u64, u64)] {
 fn wall_reading() -> Option<timetable::WallReading> {
     // SAFETY: the spawn site maps the clock page read-only at `contract::CLOCK_VA` whenever it
     // places the capability in `contract::CLOCK_SLOT`, which `_start` probed before calling this.
-    let page = unsafe { clock_contract::ClockPage::new(contract::CLOCK_VA) };
+    let page = unsafe { moho_abi::clock::ClockPage::new(contract::CLOCK_VA as *const _) };
     let r = page.read();
-    if !clock_contract::state::is_known(r.state) {
+    if !r.state.is_known() {
         return None;
     }
-    let wall = clock_contract::wall_nanoseconds(r.offset_nanoseconds, monotonic_nanoseconds());
+    let wall = moho_abi::clock::wall_nanoseconds(r.offset_nanoseconds, monotonic_nanoseconds());
     Some(timetable::WallReading {
-        minute: (wall / (60 * clock_contract::NANOSECONDS_PER_SECOND)) as i64,
+        minute: (wall / (60 * moho_abi::clock::NANOSECONDS_PER_SECOND)) as i64,
         generation: r.generation,
-        set: r.state == clock_contract::state::SET,
+        set: r.state == moho_abi::clock::State::SET,
     })
 }
 
@@ -998,7 +1010,7 @@ fn collect(exits: &mut u64, faults: &mut u64) {
     user_mode_runtime::trap()
 }
 
-/// Write bytes down the output endpoint, `byte_sink_contract`-framed. Nothing, with a registration
+/// Write bytes down the output endpoint, `moho_abi::byte_sink`-framed. Nothing, with a registration
 /// page: see [`PAGE`].
 fn say(bytes: &[u8]) {
     if PAGE.load(core::sync::atomic::Ordering::Relaxed) != 0 {
@@ -1006,7 +1018,7 @@ fn say(bytes: &[u8]) {
     }
     let mut rest = bytes;
     while !rest.is_empty() {
-        let (words, n) = byte_sink_contract::pack(rest);
+        let (words, n) = moho_abi::byte_sink::pack(rest);
         send(OUT, words.word_zero, words.word_one, words.word_two);
         rest = &rest[n..];
     }
@@ -1034,7 +1046,7 @@ fn say_num(v: u64) {
 
 /// End the stream, report the verdict, and stop.
 ///
-/// The `byte_sink_contract` end-of-stream comes first so a reader draining text sees a stream that ended
+/// The `moho_abi::byte_sink` end-of-stream comes first so a reader draining text sees a stream that ended
 /// rather than one that stopped, and the verdict word after it so a spawn site reading one word
 /// still learns how this went.
 ///
@@ -1054,7 +1066,7 @@ fn done(code: u64) -> ! {
         );
         exit();
     }
-    send(OUT, byte_sink_contract::end_of_stream(), 0, 0);
+    send(OUT, moho_abi::byte_sink::end_of_stream(), 0, 0);
     send(OUT, code, 0, 0);
     exit();
 }

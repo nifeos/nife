@@ -5,7 +5,9 @@
 # The rule (the coordinator, 2026-12-02 UTC): cancel a merge_group run only when ALL hold,
 #   1. its head SHA is no queue entry's `headCommit`,
 #   2. its `gh-readonly-queue/...` ref no longer exists (or names another commit), and
-#   3. the run is more than five minutes old,
+#   3. the run is more than five minutes old, and
+#   4. its commit is not in `main` (a merged group's ref is gone too, and its non-required jobs may
+#      still run),
 # and the queue is read again just before each cancel, because a group can be made between the
 # listing and the cancel. Anything unreadable (the queue, the ref) cancels nothing.
 #
@@ -56,7 +58,7 @@ cancel_dead_group_runs() {
 		case "$dg_cmp" in ahead | diverged) ;; *) continue ;; esac
 		if dg_cancel "$dg_id"; then
 			[ -z "$dry" ] || continue
-			echo "$ME: CANCELLED run $dg_id ($dg_branch, head $dg_sha is no queue entry's group and its ref is gone)"
+			echo "$ME: CANCELLED run $dg_id ($dg_branch, head $dg_sha is no queue entry's group and its ref is gone, and it is not in main)"
 		else
 			echo "$ME: run $dg_id of a dead merge group ($dg_branch) could not be cancelled"
 		fi

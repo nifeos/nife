@@ -315,7 +315,7 @@ fn map_a_clock_page(space: &mut AddressSpace) -> u64 {
         .expect("no frame for a clock page")
         .physical_address();
     // SAFETY: a frame this test just allocated, named through the direct map.
-    unsafe { clock_contract::ClockPage::new(mmu::phys_to_virt(phys)) }.initialize();
+    unsafe { moho_abi::clock::ClockWriter::new(mmu::phys_to_virt(phys) as *mut _) }.initialize();
     space
         .map_physical(
             timetable::contract::CLOCK_VA,
@@ -371,21 +371,21 @@ fn install_the_fixed_slots(
     assert_eq!(s, 3, "the supervision endpoint must land in slot 3");
 }
 
-/// One line of `byte_sink_contract` bytes off `ep`, without its newline. `None` at end of stream.
+/// One line of `moho_abi::byte_sink` bytes off `ep`, without its newline. `None` at end of stream.
 fn line(ep: RendezvousId, buf: &mut [u8; 256]) -> Option<usize> {
     let mut len = 0usize;
     loop {
         let m = crate::sched::ipc_receive(ep);
-        let mut chunk = [0u8; byte_sink_contract::MAXIMUM_INLINE_BYTES];
-        match byte_sink_contract::unpack(
-            byte_sink_contract::MessageWords::new(m[0], m[1], m[2]),
+        let mut chunk = [0u8; moho_abi::byte_sink::MAXIMUM_INLINE_BYTES];
+        match moho_abi::byte_sink::Message::decode(
+            moho_abi::byte_sink::MessageWords::new(m[0], m[1], m[2]),
             &mut chunk,
         ) {
-            byte_sink_contract::Message::EndOfStream => return None,
-            byte_sink_contract::Message::Malformed => {
+            Ok(moho_abi::byte_sink::Message::EndOfStream) => return None,
+            Err(_) => {
                 panic!("the timetable wrote a malformed sink message")
             }
-            byte_sink_contract::Message::Bytes(n) => {
+            Ok(moho_abi::byte_sink::Message::Bytes(n)) => {
                 for &b in &chunk[..n] {
                     if b == b'\n' {
                         return Some(len);
@@ -540,7 +540,7 @@ fn only_the_admitted_entries_fired(t: &Spawned) {
     // `least_authority_demo` squares its argument: 49 for `least_authority_demo 7`, 9 for
     // `least_authority_demo 3`. `memory_grant_depleter --mem 4` answers how many of its pages it
     // mapped, bounded by `MEM_GRANT_PAGES`. A leaked refusal (`date` and `wc` write
-    // `byte_sink_contract` bytes) fails on the value rather than on a count.
+    // `moho_abi::byte_sink` bytes) fails on the value rather than on a count.
     let mut nines = 0;
     let mut forty_nines = 0;
     let mut depleter_reports = 0;
@@ -834,12 +834,12 @@ fn publish(t: &Spawned, set: bool, hh: u64, mm: u64, ss: u64) {
     publish_at(
         t,
         set,
-        ((TUESDAY * 86_400) + hh * 3600 + mm * 60 + ss) * clock_contract::NANOSECONDS_PER_SECOND,
+        ((TUESDAY * 86_400) + hh * 3600 + mm * 60 + ss) * moho_abi::clock::NANOSECONDS_PER_SECOND,
     );
 }
 
 /// 02:00:00 on [`TUESDAY`], in wall nanoseconds: the occurrence the calendar test waits on.
-const TWO_AM: u64 = (TUESDAY * 86_400 + 2 * 3600) * clock_contract::NANOSECONDS_PER_SECOND;
+const TWO_AM: u64 = (TUESDAY * 86_400 + 2 * 3600) * moho_abi::clock::NANOSECONDS_PER_SECOND;
 
 /// **How far before 02:00 the calendar test publishes**, and so how long it waits for real time.
 ///
@@ -848,25 +848,25 @@ const TWO_AM: u64 = (TUESDAY * 86_400 + 2 * 3600) * clock_contract::NANOSECONDS_
 /// next day's occurrence instead. A pass is one yield of a loop that never blocks here, so a second
 /// covers it with room, and when it does not, [`fires_at_two`] publishes again instead of going
 /// red.
-const LEAD: u64 = clock_contract::NANOSECONDS_PER_SECOND;
+const LEAD: u64 = moho_abi::clock::NANOSECONDS_PER_SECOND;
 
 /// **How long after 02:00 to wait for the report before publishing again.** Four seconds, so a
 /// lead plus this is the five-second window the test always had for the timetable to read a
 /// publication; see [`fires_at_two`] for why step 4 depends on that window and step 2 does not.
-const MISSED: u64 = 4 * clock_contract::NANOSECONDS_PER_SECOND;
+const MISSED: u64 = 4 * moho_abi::clock::NANOSECONDS_PER_SECOND;
 
 /// **Publish `wall` (nanoseconds) to the clock page, and return the offset it published**, so a
 /// caller can turn any later wall time on that page into a reading of the same counter.
 fn publish_at(t: &Spawned, set: bool, wall: u64) -> u64 {
     let phys = t.clock.expect("a clock-granted spawn");
     let state = if set {
-        clock_contract::state::SET
+        moho_abi::clock::State::SET
     } else {
-        clock_contract::state::SYNCHRONIZED
+        moho_abi::clock::State::SYNCHRONIZED
     };
     // SAFETY: the frame `spawn_timetable_with` allocated for this test, through the direct map.
-    let page = unsafe { clock_contract::ClockPage::new(mmu::phys_to_virt(phys)) };
-    let offset = clock_contract::offset_for(wall, super::clock_service::monotonic_nanoseconds());
+    let page = unsafe { moho_abi::clock::ClockWriter::new(mmu::phys_to_virt(phys) as *mut _) };
+    let offset = moho_abi::clock::offset_for(wall, super::clock_service::monotonic_nanoseconds());
     page.publish(state, offset);
     offset
 }

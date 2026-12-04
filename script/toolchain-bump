@@ -62,7 +62,10 @@ restore() {
     rm -f rust-toolchain.toml.bak
     echo "toolchain-bump: the tree still builds on $old. Nothing was committed." >&2
 }
-trap restore EXIT INT TERM
+trap restore EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 sed -i.bak "s|^channel = \"$old\"|channel = \"$new\"|" rust-toolchain.toml
 rm -f rust-toolchain.toml.bak
@@ -100,7 +103,7 @@ echo "     to fail, and CI on the resulting pull request is what actually enforc
 NIFE_BUMP_IN_PROGRESS=1 script/lint
 script/test
 
-trap - EXIT INT TERM
+trap - EXIT HUP INT TERM
 echo
 echo "==> Bumped to $new, and every gate passed."
 echo "    Commit rust-toolchain.toml (and the overlay, if it needed new re-exports)."

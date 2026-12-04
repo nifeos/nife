@@ -224,7 +224,7 @@ pub(crate) fn wire_device() -> Option<GpuDevice> {
     // A line that already has a driver is refused (step 1 of milestone 1065 (MSI replaces the
     // interrupt lines on aarch64 and riscv64)), and the GPU is not wired: its driver would wait on
     // interrupts that go to the other one.
-    if !super::route_interrupt_or_report(d.intid, interrupt_ep, "display") {
+    if !super::route_interrupt_or_report(d.intid, interrupt_ep, "display", Some(d.rid)) {
         crate::virtual_io::unregister(vid);
         free_dma(dma);
         return None;
@@ -373,7 +373,7 @@ fn wire_direct_driver(
     let interrupt_ep = crate::sched::create_rendezvous();
     // A line that already has a driver is refused (milestone 1065 step 1). The carved run stays
     // the function's, as it does across grants.
-    if !super::route_interrupt_or_report(d.intid, interrupt_ep, "display") {
+    if !super::route_interrupt_or_report(d.intid, interrupt_ep, "display", Some(d.rid)) {
         return None;
     }
     crate::arch::interrupt_controller::enable(d.intid);
@@ -447,9 +447,9 @@ pub struct TerminalWiring {
     /// The terminal's status endpoint.
     pub term_report: RendezvousId,
     /// The endpoint the terminal serves. The kernel holds WRITE, so it can play **both** classes
-    /// of sender: an application (`OPERATION_WRITE`) and an input source (`OPERATION_BYTES`).
+    /// of sender: an application (`Operation::WRITE`) and an input source (`Operation::BYTES`).
     pub term: RendezvousId,
-    /// The application's output page, so the kernel can put the bytes of an `OPERATION_WRITE` there.
+    /// The application's output page, so the kernel can put the bytes of an `Operation::WRITE` there.
     pub out: u64,
     /// The scanout frames, so the kernel can read the picture back through the direct map and
     /// grade it against a value it computed itself.
@@ -595,17 +595,16 @@ struct SpawnedTerminal {
 /// Where `framebuffer_driver` finds the covered part of the aperture, a service window on the
 /// address-space map. Must match `components/src/framebuffer_driver.rs`'s `APERTURE_VA`.
 const SCREEN_APERTURE_VA: u64 = moho_abi::layout::SERVICE_WINDOWS.page(0x5800_0000).start();
-const _: () = assert!(moho_abi::layout::SERVICE_WINDOWS.contains_range(
-    SCREEN_APERTURE_VA,
-    SCREEN_APERTURE_VA + MAXIMUM_APERTURE_PAGES * page_frames::FRAME_BYTES
-));
 
-/// The most aperture pages this wiring maps: 8 MiB, four 2 MiB page-table windows.
+/// The most aperture pages this wiring maps: everything from [`SCREEN_APERTURE_VA`] to the end of
+/// its band, 128 MiB, which holds a 7680x4320 screen of four-byte pixels.
 ///
-/// The tables come out of the driver's own address-space budget (`AS_OVERHEAD`, sixteen pages shared
-/// with its image and stack), so this is a bound. xenon's 1920x1080 is 2,025 pages; a larger screen
-/// gets a terminal over the rows that fit (see [`start_screen_terminal`]).
-const MAXIMUM_APERTURE_PAGES: u64 = 2048;
+/// Only the address space bounds it. The driver's region grows by the tables and mapping records
+/// the mapped pages need (`load`'s `windowed` count), so a screen costs in proportion to itself: a
+/// 3840x2160 one is 8,100 pages, for 16 tables and 48 record pages. A larger screen gets a
+/// terminal over the rows that fit (see [`start_screen_terminal`]).
+const MAXIMUM_APERTURE_PAGES: u64 =
+    (moho_abi::layout::SERVICE_WINDOWS.end() - SCREEN_APERTURE_VA) / FRAME_BYTES;
 
 // The firmware screen driver's capability table. Must match components/src/framebuffer_driver.rs.
 const SCREEN_SLOT_REPORT: u64 = 0;
@@ -645,8 +644,8 @@ fn screen_terminal_aperture(
     let offset = screen.base % FRAME_BYTES;
     let mut pages = (offset + aperture.span() as u64).div_ceil(FRAME_BYTES);
     if pages > MAXIMUM_APERTURE_PAGES {
-        // A screen too large to map whole (past 8 MiB, so a 2560x1440 or a 4K panel) gets the
-        // shell over the rows that fit rather than no shell at all. Each surface row is `scale`
+        // A screen too large to map whole gets the shell over the rows that fit rather than no
+        // shell at all. Each surface row is `scale`
         // screen rows of `stride` bytes.
         let row_bytes = screen.stride as u64 * aperture.scale() as u64;
         let fit = (MAXIMUM_APERTURE_PAGES * FRAME_BYTES - offset) / row_bytes;
@@ -769,16 +768,16 @@ pub fn start_screen_terminal(
 }
 
 impl TerminalWiring {
-    /// **Play the application**: put `text` in the output page and `OPERATION_WRITE` it.
+    /// **Play the application**: put `text` in the output page and `Operation::WRITE` it.
     ///
     /// Returns when the terminal has drawn it and the GPU driver has put it on the scanout,
-    /// because that is what the terminal contract says an `OPERATION_WRITE` reply means (the bytes are
+    /// because that is what the terminal contract says an `Operation::WRITE` reply means (the bytes are
     /// on the console's side). So a test needs no polling and no sleep between writes.
     pub fn print(&self, text: &[u8]) {
         super::term_print(self.out, self.term, text);
     }
 
-    /// **Play the input driver**: `OPERATION_BYTES` these keystrokes, eight to a message.
+    /// **Play the input driver**: `Operation::BYTES` these keystrokes, eight to a message.
     ///
     /// Byte for byte the framing `components/src/input.rs` sends and the compositor forwards
     /// (DECISIONS §33), which is the point: the display terminal is fed by the same driver half
@@ -790,7 +789,8 @@ impl TerminalWiring {
             for (k, &b) in chunk.iter().enumerate() {
                 w1 |= (b as u64) << (8 * k);
             }
-            let w0 = terminal_contract::req(terminal_contract::OPERATION_BYTES, chunk.len() as u64);
+            let w0 = terminal_contract::request(terminal_contract::Operation::BYTES, chunk.len())
+                .expect("a count the operation takes");
             assert_eq!(
                 crate::sched::ipc_call(self.term, [w0, w1])[0],
                 0,

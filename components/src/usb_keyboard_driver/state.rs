@@ -10,6 +10,8 @@ use super::*;
 pub(super) const INTERRUPT: u64 = 0;
 pub(super) const ATTACH: u64 = 1;
 pub(super) const REPORT: u64 = 2;
+pub(super) const REPEAT_TIMER: u64 = 3;
+pub(super) const REPEAT_WAKE: u64 = 4;
 
 // SAFETY: the kernel lists the register window on the startup page and maps the pages its register
 // mask chose before `_start` runs; this program reads only the capability, operational, port,
@@ -117,6 +119,8 @@ pub(super) struct Attached {
     pub(super) device: usize,
     pub(super) slot: SlotId,
     pub(super) dci: DeviceContextIndex,
+    /// The interface number its class requests name.
+    pub(super) interface: u8,
 }
 
 /// **A device the driver holds a slot for**, on device page `DEVICE_PAGES + index`.
@@ -181,6 +185,10 @@ pub(super) struct Host {
     pub(super) refused: u64,
     pub(super) last: BootReport,
     pub(super) keys: Keyboard,
+    pub(super) repeat: KeyRepeat,
+    pub(super) lights: KeyboardLights,
+    /// A lights transfer failed, and the keyboard's endpoint 0 waits to be reset.
+    pub(super) lights_halted: bool,
     #[cfg(feature = "xhci_port_probe")]
     pub(super) probe: probe::Counts,
 }

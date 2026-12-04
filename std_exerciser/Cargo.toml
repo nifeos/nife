@@ -34,14 +34,13 @@ publish = false
 # no other dependency here already brings into scope. `moho_abi` must be the main
 # lock's commit, the one `std`'s copy is built from.
 interfaces_note = { version = "0.1.0", git = "https://github.com/partsfoundry/interfaces_note", rev = "62570094367baa0b2daccdd3ddcdc91b03b93b01" }
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "141fe265905bda91217169353f8e3249dffef609" }
-program_argument_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/program_argument_contract", rev = "b097970b8650ca8a370018f18ce533c1f22db3e4" }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "7d2fb6307f37a678424464da9c4eda5dc480e36d" }
 
 # Delivers `link.ld` (the image layout every program links with), through its build script. Linked
 # for that and nothing else, so no source line names it.
 user_mode_runtime = { version = "0.1.0", path = "../crates/user_mode_runtime" }
 
-file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b" }
+file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "44c5ffc0a7976351f1987e08f66b62d096c35c02" }
 file_system_fixture = { version = "0.1.0", path = "../crates/file_system_fixture" }
 
 # The socket contract's shared fixture (milestone 64's inbound half): the port the runners forward
@@ -60,7 +59,7 @@ walk_pricing = { path = "../crates/walk_pricing" }
 # encoding and the manifest it encodes, both no_std, so a `std` program carries one the same way a
 # native program does. The manifests start from the progenitor's unvouched one, which is nife's
 # program table's; neither links the planner.
-grant_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/grant_contract", rev = "f84cd7e6ff2efccbaf18988c584ff9bb7b32e4e7" }
+grant_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/grant_contract", rev = "58bc6624df862d9a8419abbaf83ccfb72820e8e5" }
 program_table = { path = "../crates/program_table" }
 capability_manifest_note = { path = "../crates/capability_manifest_note" }
 

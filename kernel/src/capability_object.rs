@@ -52,11 +52,12 @@ pub enum Object {
     /// mints or narrows one. See nifeos/record:notes/capability-objects.md.
     DeviceFrame(u64, NonZeroU64),
 
-    /// A one-shot reply channel to a blocked caller, named by the caller's thread id. The kernel
+    /// A one-shot reply channel to a blocked caller, named by the caller's thread id and the call
+    /// it is in, so one kept past its call answers nothing. The kernel
     /// mints one at a `CALL` rendezvous and hands it to the server; invoking it delivers the reply
     /// to exactly that caller and consumes the capability. See §12 (call/reply IPC: a one-shot
     /// reply capability) and notes/ipc-naming.md.
-    Reply(crate::thread::ThreadId),
+    Reply(crate::thread::ThreadId, crate::thread::CallId),
 
     /// **An address space under construction** (milestone 19b), by generational name in the
     /// user address-space registry. The object itself is its L0 root page, resident in the page
@@ -156,7 +157,134 @@ const _: () = assert!(
 // whatever this table's size) and three `u16` counts, rounded to eight. If this fires,
 // `crate::thread`'s page-fit check is the next thing to read.
 const _: () = assert!(core::mem::size_of::<CapabilityTable>() == 2632);
-pub(crate) type CapabilityTable = capability_table::CapabilityTable<Object, CAPABILITY_TABLE_SLOTS>;
+
+/// **A thread's table, and the only way into it.** It reads as the crate's table does (`Deref`), and
+/// changes only through the methods here. The inner table is private and there is no `DerefMut`, so
+/// a path outside this module that filed a capability without raising [`HIGHEST_LEN`] would not
+/// compile.
+///
+/// Each wrapper is `#[inline(always)]` so the debug build the icount tripwire measures adds no call
+/// for it.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by lane capability-highest-len, the name the alias it
+/// replaced had.
+pub struct CapabilityTable(capability_table::CapabilityTable<Object, CAPABILITY_TABLE_SLOTS>);
+
+impl core::ops::Deref for CapabilityTable {
+    type Target = capability_table::CapabilityTable<Object, CAPABILITY_TABLE_SLOTS>;
+
+    #[inline(always)]
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl CapabilityTable {
+    /// An empty table of [`CAPABILITY_TABLE_SLOTS`] slots.
+    ///
+    /// Name: provisional, minted 2026-12-03 (UTC) by lane capability-highest-len, after the crate's
+    /// method of the same name.
+    pub const fn new() -> Self {
+        Self(capability_table::CapabilityTable::new())
+    }
+
+    /// Run `fill` on the inner table and raise [`HIGHEST_LEN`] when the table went past its own
+    /// record. Two reads of the table the caller already holds, and no shared word otherwise.
+    #[inline(always)]
+    fn fill(
+        &mut self,
+        fill: impl FnOnce(
+            &mut <Self as core::ops::Deref>::Target,
+        ) -> Result<capability_table::Key, Error>,
+    ) -> Result<capability_table::Key, Error> {
+        let before = self.0.highest_len();
+        let key = fill(&mut self.0);
+        let after = self.0.highest_len();
+        if after != before {
+            raise_highest_len(after);
+        }
+        key
+    }
+
+    /// The crate's `insert`: the first free slot.
+    ///
+    /// Name: provisional, minted 2026-12-03 (UTC) by lane capability-highest-len, after the crate's
+    /// method of the same name.
+    #[inline(always)]
+    pub fn insert(&mut self, capability: Capability) -> Result<capability_table::Key, Error> {
+        self.fill(|table| table.insert(capability))
+    }
+
+    /// The crate's `insert_at`: the empty slot numbered `slot`.
+    ///
+    /// Name: provisional, minted 2026-12-03 (UTC) by lane capability-highest-len, after the crate's
+    /// method of the same name.
+    #[inline(always)]
+    pub fn insert_at(
+        &mut self,
+        slot: u64,
+        capability: Capability,
+    ) -> Result<capability_table::Key, Error> {
+        self.fill(|table| table.insert_at(slot, capability))
+    }
+
+    /// The crate's `insert_at_or_above`: the first free slot at or above `floor`.
+    ///
+    /// Name: provisional, minted 2026-12-03 (UTC) by lane capability-highest-len, after the crate's
+    /// method of the same name.
+    #[inline(always)]
+    pub fn insert_at_or_above(
+        &mut self,
+        floor: u64,
+        capability: Capability,
+    ) -> Result<capability_table::Key, Error> {
+        self.fill(|table| table.insert_at_or_above(floor, capability))
+    }
+
+    /// The crate's `remove`.
+    #[inline(always)]
+    pub(crate) fn remove(&mut self, key: capability_table::Key) -> Result<Capability, Error> {
+        self.0.remove(key)
+    }
+
+    /// The crate's `remove_matching`.
+    #[inline(always)]
+    pub(crate) fn remove_matching(&mut self, matches: impl FnMut(&Object) -> bool) -> usize {
+        self.0.remove_matching(matches)
+    }
+}
+
+/// The most slots any [`CapabilityTable`] has ever had occupied. Its `fill` alone raises this, apart
+/// from the two test hooks below.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by lane capability-highest-len.
+static HIGHEST_LEN: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+
+/// Raise [`HIGHEST_LEN`] to `len` if it is higher. `#[cold]`: a table passes its own record at most
+/// [`CAPABILITY_TABLE_SLOTS`] times in its life.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by lane capability-highest-len.
+#[cold]
+#[inline(never)]
+fn raise_highest_len(len: usize) {
+    HIGHEST_LEN.fetch_max(len, core::sync::atomic::Ordering::Relaxed);
+}
+
+/// **Answer [`HIGHEST_LEN`] and start it again at zero**, so a test can see which call raised it.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by lane capability-highest-len.
+#[cfg(feature = "system_tests")]
+pub fn take_highest_len() -> usize {
+    HIGHEST_LEN.swap(0, core::sync::atomic::Ordering::Relaxed)
+}
+
+/// Put back a mark [`take_highest_len`] answered, unless the boot has passed it since.
+///
+/// Name: provisional, minted 2026-12-03 (UTC) by lane capability-highest-len.
+#[cfg(feature = "system_tests")]
+pub fn restore_highest_len(len: usize) {
+    raise_highest_len(len);
+}
 
 /// The bits of a [`capability_table::Key`] that hold its slot index, the low 16 as that type
 /// documents; the slot's generation sits above them.
@@ -221,14 +349,14 @@ const PEAK_STABLE_PASSES_NEEDED: usize = 16;
 /// Say the boot's capability-slot high-water mark once it has stopped moving. Called from the
 /// scheduler's idle loop. It waits for [`PEAK_STABLE_PASSES_NEEDED`] passes with the mark
 /// unchanged, and `fetch_max` lets exactly one caller report a new peak, so a four-core machine
-/// prints one line. The number is `capability_table::highest_seen`'s, the highest any table reached.
+/// prints one line. The number is [`HIGHEST_LEN`], the highest any table reached.
 ///
 /// # BUGS
 ///
 /// - It names no thread: finding the table's owner would mean a walk under the scheduler lock.
 pub(crate) fn report_peak() {
     use core::sync::atomic::Ordering;
-    let (peak, ceiling) = capability_table::highest_seen();
+    let (peak, ceiling) = (HIGHEST_LEN.load(Ordering::Relaxed), CAPABILITY_TABLE_SLOTS);
     if peak == 0 {
         return;
     }
@@ -528,11 +656,14 @@ pub fn address_space_capability(name: u64, rights: Rights) -> Capability {
     Capability::new(Object::AddressSpace(name), rights)
 }
 
-/// A one-shot reply capability naming the caller `tid` (milestone 12). Minted with `WRITE` (may
+/// A one-shot reply capability naming `call` of the caller `tid` (milestone 12 (call/reply IPC)). Minted with `WRITE` (may
 /// answer) and **no `GRANT`** (cannot be delegated onward), so it is non-transferable as well as
 /// single-use. The kernel is the only minter, at a `CALL` rendezvous.
-pub(crate) fn reply_capability(tid: crate::thread::ThreadId) -> Capability {
-    Capability::new(Object::Reply(tid), Rights::WRITE)
+pub(crate) fn reply_capability(
+    tid: crate::thread::ThreadId,
+    call: crate::thread::CallId,
+) -> Capability {
+    Capability::new(Object::Reply(tid, call), Rights::WRITE)
 }
 
 /// A capability naming a device's MMIO page (milestone 19d.2). `WRITE` lets the holder map it

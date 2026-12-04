@@ -34,7 +34,7 @@ pub(super) struct CopiedFile {
 /// Every file [`std_generate_modules`] copies, in the order it copies them.
 ///
 /// Name: provisional, minted 2026-11-11 (UTC) by lane/farm-sources-from-cargo-metadata.
-pub(super) const COPIED_FILES: [CopiedFile; 13] = [
+pub(super) const COPIED_FILES: [CopiedFile; 8] = [
     CopiedFile {
         package: "moho_abi",
         file: "src/lib.rs",
@@ -70,37 +70,6 @@ pub(super) const COPIED_FILES: [CopiedFile; 13] = [
         file: "src/lib.rs",
         destination: "sys/pal/nife/fsproto.rs",
     },
-    // The wall-clock contract (DECISIONS §43 (reading the clock is a page)), so the time PAL reads the clock page with the same
-    // publish protocol and the same layout the clock service publishes it with. A drift here would
-    // be a torn read of a timestamp rather than a compile error.
-    CopiedFile {
-        package: "clock_contract",
-        file: "src/lib.rs",
-        destination: "sys/pal/nife/clockproto.rs",
-    },
-    // The entropy contract (DECISIONS §44), so the random PAL packs its requests and reads its
-    // replies exactly the way the entropy service serves them. A drift here would be a program
-    // reading the wrong bytes as a key.
-    CopiedFile {
-        package: "entropy_contract",
-        file: "src/lib.rs",
-        destination: "sys/pal/nife/entropyproto.rs",
-    },
-    // The argument page (milestone 205 (how a foreign program is told what to do), DECISIONS
-    // §170), so `sys/args` reads the argv with the layout the shell assembles it in.
-    CopiedFile {
-        package: "program_argument_contract",
-        file: "src/lib.rs",
-        destination: "sys/pal/nife/argproto.rs",
-    },
-    // The byte-sink contract (milestone 50 (pipes and redirection: one sink protocol)), so `println!`'s framing and the classification of a
-    // failed SEND are one definition shared with every sink and with the kernel-side tests. A
-    // drift in `GONE` would be a program that keeps printing into a pipe whose reader has exited.
-    CopiedFile {
-        package: "byte_sink_contract",
-        file: "src/lib.rs",
-        destination: "sys/pal/nife/sinkproto.rs",
-    },
     // The std runtime contract (milestone 595 (provisional)): the eight fixed slots and the three
     // shared pages, which `rt` re-exports. The progenitor places a std child's capabilities by
     // these numbers, so a drift here would be a program reading its heap budget out of the slot
@@ -118,16 +87,6 @@ pub(super) const COPIED_FILES: [CopiedFile; 13] = [
         package: "domain_name_resolution_contract",
         file: "src/wire.rs",
         destination: "sys/pal/nife/resolveproto.rs",
-    },
-    // The timebase page (milestone 184 (extend the `std` port to x86_64)), so `rt::cntfrq` reads
-    // the machine's rate at the address and with the magic the kernel writes it with. Generated
-    // for every farm and compiled only on x86_64 and riscv64 (`sys/pal/nife/mod.rs` gates the
-    // module), because the farm is one source tree for all three targets and aarch64 reads a
-    // register instead.
-    CopiedFile {
-        package: "counter_frequency_contract",
-        file: "src/lib.rs",
-        destination: "sys/pal/nife/counterfreqproto.rs",
     },
     // The current-CPU page (milestone 812 (`std::thread::spawn` runs real threads in one address
     // space)): a thread's allowance, which is `available_parallelism`'s answer, at the layout the

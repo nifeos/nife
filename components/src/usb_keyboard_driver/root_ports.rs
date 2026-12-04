@@ -42,6 +42,9 @@ impl Host {
             refused: 0,
             last: BootReport::RELEASED,
             keys: Keyboard::new(),
+            repeat: KeyRepeat::new(),
+            lights: KeyboardLights::new(),
+            lights_halted: false,
             #[cfg(feature = "xhci_port_probe")]
             probe: probe::Counts::new(),
         };

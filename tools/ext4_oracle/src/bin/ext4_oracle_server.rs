@@ -89,19 +89,20 @@ fn errno_text(e: ErrorNumber) -> String {
 impl Client {
     fn call(
         &mut self,
-        op: u64,
+        op: file_system::Operation,
         handle: u64,
         len: usize,
         w1: u64,
     ) -> (Result<u64, ErrorNumber>, u64) {
-        let w0 = file_system::request(op, handle, len as u64);
+        let w0 =
+            file_system::request(op, handle, len as u64).expect("a request the contract packs");
         let (r0, r1) = self.server.handle(0, w0, w1, &mut self.window);
         (result(r0), r1)
     }
 
     fn named(
         &mut self,
-        op: u64,
+        op: file_system::Operation,
         handle: u64,
         name: &[u8],
         w1: u64,
@@ -111,7 +112,7 @@ impl Client {
     }
 
     fn close(&mut self, handle: u64) {
-        self.call(file_system::CLOSE, handle, 0, 0)
+        self.call(file_system::Operation::CLOSE, handle, 0, 0)
             .0
             .expect("a handle this client opened closes");
     }
@@ -121,12 +122,17 @@ impl Client {
         let mut all = Vec::new();
         loop {
             let filled = self
-                .call(file_system::READDIR, handle, 0, all.len() as u64)
+                .call(file_system::Operation::READDIR, handle, 0, all.len() as u64)
                 .0? as usize;
             if filled == 0 {
                 return Ok(all);
             }
-            all.extend(directory_entry::iter(&self.window[..filled]).map(|(n, d)| (n.to_vec(), d)));
+            all.extend(directory_entry::iter(&self.window[..filled]).map(|entry| {
+                (
+                    entry.name.to_vec(),
+                    entry.kind == directory_entry::Kind::Directory,
+                )
+            }));
         }
     }
 
@@ -137,7 +143,7 @@ impl Client {
             let at = bytes.len() as u64;
             let n = self
                 .call(
-                    file_system::READ,
+                    file_system::Operation::READ,
                     handle,
                     file_system::MAXIMUM_TRANSFER_BYTES,
                     at,
@@ -152,7 +158,7 @@ impl Client {
 
     /// Every attribute of what a handle names, as `name=length:FNV-1a-64`, sorted, or `none`.
     fn attributes(&mut self, handle: u64) -> String {
-        let filled = match self.call(file_system::LISTXATTR, handle, 0, 0).0 {
+        let filled = match self.call(file_system::Operation::LISTXATTR, handle, 0, 0).0 {
             Ok(n) => n as usize,
             Err(e) => return errno_text(e),
         };
@@ -162,7 +168,10 @@ impl Client {
         let mut parts = Vec::new();
         for name in names {
             let text = String::from_utf8_lossy(&name).into_owned();
-            match self.named(file_system::GETXATTR, handle, &name, 0).0 {
+            match self
+                .named(file_system::Operation::GETXATTR, handle, &name, 0)
+                .0
+            {
                 Ok(r0) => {
                     let len = extended_attribute::reply_value_len(r0 as i64);
                     let value = &self.window[..len];
@@ -191,7 +200,7 @@ impl Client {
             } else {
                 match self
                     .named(
-                        file_system::OPENDIR,
+                        file_system::Operation::OPENDIR,
                         file_system::ROOT,
                         &path[1..],
                         rights::PARENT_RIGHTS,
@@ -230,7 +239,7 @@ impl Client {
     fn entry_line(&mut self, parent: u64, path: &[u8], name: &[u8], is_directory: bool) -> String {
         let modification = match self
             .named(
-                file_system::GET_MODIFICATION_TIME_UNIX_SECONDS,
+                file_system::Operation::GET_MODIFICATION_TIME_UNIX_SECONDS,
                 parent,
                 name,
                 0,
@@ -242,7 +251,12 @@ impl Client {
         };
         let (kind, size, content, attributes) = if is_directory {
             match self
-                .named(file_system::OPENDIR, parent, name, rights::PARENT_RIGHTS)
+                .named(
+                    file_system::Operation::OPENDIR,
+                    parent,
+                    name,
+                    rights::PARENT_RIGHTS,
+                )
                 .0
             {
                 Ok(h) => {
@@ -258,9 +272,9 @@ impl Client {
                 ),
             }
         } else {
-            match self.named(file_system::OPEN, parent, name, rights::READ) {
+            match self.named(file_system::Operation::OPEN, parent, name, rights::READ) {
                 (Ok(h), opened_size) => {
-                    let size = match self.call(file_system::FSTAT, h, 0, 0).0 {
+                    let size = match self.call(file_system::Operation::FSTAT, h, 0, 0).0 {
                         Ok(s) if s == opened_size => s.to_string(),
                         Ok(s) => format!("{s}-OPEN-SAID-{opened_size}"),
                         Err(e) => errno_text(e),

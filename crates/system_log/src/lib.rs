@@ -25,7 +25,7 @@ pub mod registry;
 pub mod ring;
 
 use assembler::{Assembler, Line};
-use byte_sink_contract::{MAXIMUM_INLINE_BYTES, Message, MessageWords, unpack};
+use moho_abi::byte_sink::{MAXIMUM_INLINE_BYTES, Message, MessageWords};
 use registry::{Name, Registry};
 use ring::Ring;
 pub use system_log_contract::record;

@@ -1,4 +1,4 @@
-//! The JH7110 TRNG driver (nifeos/record:notes/entropy.md): a backend for `entropy_contract` beside
+//! The JH7110 TRNG driver (nifeos/record:notes/entropy.md): a backend for `moho_abi::entropy` beside
 //! `entropy.rs`'s virtio-rng one, with no virtqueue and no DMA page, just a register window.
 //! `kernel/src/user/entropy_service.rs` spawns it on the riscv64 boot tour; QEMU has no JH7110, so
 //! CI resolves that to a skip. The register decode, the device-tree query and the byte buffer are
@@ -28,13 +28,13 @@
 #![allow(missing_docs)]
 #![no_main]
 
-use entropy_contract as proto;
 use jh7110_entropy::{
     CONTROL_COMMAND_GENERATE, CONTROL_COMMAND_RESEED, GenerationOutcome,
     INTERRUPT_STATUS_DOCUMENTED_BITS_MASK, INTERRUPT_STATUS_RANDOM_NUMBER_READY,
     INTERRUPT_STATUS_SEED_DONE, InterruptStatus, MODE_256_BIT_OUTPUT, Pool, Status,
     generation_outcome,
 };
+use moho_abi::entropy as proto;
 use tock_registers::{Mmio64, Read, Write};
 use user_mode_runtime::{receive_request, reply, send};
 
@@ -93,11 +93,11 @@ mod trng {
 use trng::registers;
 
 /// Capability slots, by convention with `kernel/src/user/entropy_service.rs`. Slot 0, the request
-/// endpoint, received on in `entropy_contract`'s wire format.
+/// endpoint, received on in `moho_abi::entropy`'s wire format.
 const REQ: u64 = 0;
 /// Slot 1, a readiness endpoint (`WRITE`) that gets one message:
-/// [`proto::READY`](entropy_contract::READY) once a first generation is not all zero, or a
-/// [`bring_up_failure`](entropy_contract::bring_up_failure) word naming the failed step.
+/// [`proto::READY`](moho_abi::entropy::READY) once a first generation is not all zero, or a
+/// [`bring_up_failure`](moho_abi::entropy::bring_up_failure) word naming the failed step.
 const READY: u64 = 1;
 
 /// Where the spawner maps the TRNG's register page (a device-typed mapping, the same mechanism
@@ -272,12 +272,12 @@ fn start(_arg0: u64, _arg1: u64, _arg2: u64) -> ! {
 /// zeros, or of one value repeated. An empty draw is not condemned, since a source that answered
 /// nothing may start answering.
 fn refuses_service(report: u64) -> bool {
-    Ok(report) == proto::bring_up_failure(proto::STEP_FIRST_ALL_ZERO)
-        || Ok(report) == proto::bring_up_failure(proto::STEP_FIRST_ALL_SAME)
+    report == proto::bring_up_failure(proto::STEP_FIRST_ALL_ZERO)
+        || report == proto::bring_up_failure(proto::STEP_FIRST_ALL_SAME)
 }
 
 /// The serve loop: one endpoint, one wait point, forever. Identical in shape to `entropy.rs`'s,
-/// because the contract (`entropy_contract`) is the thing that does not change between backends.
+/// because the contract (`moho_abi::entropy`) is the thing that does not change between backends.
 fn serve(mut pool: Pool, refuse: bool) -> ! {
     loop {
         let req = receive_request(REQ);
@@ -287,17 +287,18 @@ fn serve(mut pool: Pool, refuse: bool) -> ! {
             // `entropy.rs`'s identical comment.
             continue;
         };
-        let (count, word) = match proto::operation(w0) {
+        let (count, word) = match proto::Request::decode(w0) {
             // `refuse` is a device this driver condemned at bring-up (see `_start`). It is
             // answered exactly the way a dry device is, because `NO_ENTROPY` already means the one
             // thing a client has to know: it is not getting randomness here.
             // The crate's `take_into` fills the slice it is given, or says how much of it it
             // filled before the device stopped answering, so the reply is built from those bytes
             // through the contract's `reply`, which makes the zero tail past the count the
-            // contract's guarantee.
-            proto::GET if !refuse && proto::request_is_well_formed(w0) => {
-                let mut bytes = [0u8; proto::MAXIMUM_BYTES as usize];
-                let wanted = proto::requested_bytes(w0).min(proto::MAXIMUM_BYTES) as usize;
+            // contract's guarantee. `decode` refuses an unknown operation, a reserved bit and a
+            // count of zero or past `MAXIMUM_BYTES`, so `byte_count` fits `bytes`.
+            Ok(asked) if !refuse => {
+                let mut bytes = [0u8; proto::MAXIMUM_BYTES];
+                let wanted = asked.byte_count;
                 let served =
                     match pool.take_into(&mut bytes[..wanted], &mut || generate().ok_or(())) {
                         Ok(()) => wanted,
@@ -305,18 +306,19 @@ fn serve(mut pool: Pool, refuse: bool) -> ! {
                     };
                 proto::reply(&bytes[..served])
             }
-            _ => (proto::NO_ENTROPY, 0),
+            Ok(_) => (proto::NO_ENTROPY, 0),
+            Err(refusal) => (refusal.code().word() as u64, 0),
         };
         reply(capability, count, word);
     }
 }
 
 /// **The two 8s are the same 8.** `jh7110_entropy::Pool::take` clamps to the width of the word it
-/// answers with; `entropy_contract::requested_bytes` clamps to the width of the word the wire carries. This file
+/// answers with; `moho_abi::entropy::Request::decode` refuses a count past the width of the word the wire carries. This file
 /// is the only one that depends on both, so it is where the agreement can be checked, and a
 /// compile-time assert is the rung this project reaches for when a fact can be made unrepresentable
 /// rather than remembered.
-const _: () = assert!(jh7110_entropy::WORD_BYTES as u64 == proto::MAXIMUM_BYTES);
+const _: () = assert!(jh7110_entropy::WORD_BYTES == proto::MAXIMUM_BYTES);
 
 user_mode_runtime::panic_handler!();
 

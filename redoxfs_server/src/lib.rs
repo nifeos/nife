@@ -24,9 +24,10 @@
 
 //! # The error boundary
 //!
-//! Every method here returns `syscall::error::Result`, RedoxFS's own error type, unmapped. The
-//! translation to the wire (a negated errno, `file_system_contract::error::word`) happens once, at the
-//! process boundary, and nowhere else: there is no ABI type in here to leak.
+//! Every method here returns `syscall::error::Result`, RedoxFS's own error type, unmapped, and
+//! numbered as `redox_syscall` numbers errors. The translation to the wire (FreeBSD's number,
+//! negated, `file_system_contract::error::word`) happens once, at the process boundary, and nowhere
+//! else (`error_number`): there is no ABI type in here to leak.
 
 #![cfg_attr(not(test), no_std)]
 
@@ -49,6 +50,7 @@ mod memo;
 // The serve loop's request dispatch, moved out of the EL0 binary so a host fuzz target and host
 // tests drive the same code the running server does.
 mod dispatch;
+pub mod error_number;
 use alloc::vec::Vec;
 
 pub use block::{BLOCK, BlockDisk, BlockIo, CACHE_SLOTS, CachedDisk};

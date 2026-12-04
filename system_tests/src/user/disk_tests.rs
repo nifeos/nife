@@ -39,7 +39,7 @@ const P_RW_REFUSED: u64 = 1 << 0;
 const R_HOLDING: u64 = 0x_48_4F_4C_44_47;
 
 /// The layout `sgdisk` 1.0.10 wrote into the fixture the test image is built from
-/// (`crates/globally_unique_identifier_partition_table/tests/real_disks.rs` has the exact
+/// (`crates/globally_unique_id_partition_table/tests/real_disks.rs` has the exact
 /// commands). Three partitions on a 64 MiB disk, the third of them a Moho data partition (DECISIONS
 /// §45) starting at block 30720.
 const PARTITIONS: u64 = 3;
@@ -143,7 +143,7 @@ fn roster_message_names_every_disk(w: &disk_service::Wiring) {
 /// disk it did not create. The image is built from the committed `sgdisk` fixture, so the table was
 /// written by gptfdisk, not by this project. The backup check reads a second, differently aligned
 /// run: the 33 logical blocks ending on the last block, which begin partway into a filesystem block
-/// (`globally_unique_identifier_partition_table::span`). The roster half holds milestone 421 (the
+/// (`globally_unique_id_partition_table::span`). The roster half holds milestone 421 (the
 /// block roster names an NVMe disk): an attached NVMe controller must be listed.
 ///
 /// Falsification: replayable `system_tests/falsifications/user.disk_tests.the_disk_surveyor_reads_a_table_gptfdisk_wrote.patch`
@@ -176,7 +176,21 @@ fn the_disk_surveyor_reads_a_table_gptfdisk_wrote() {
     }
     // Past device bring-up, so a hang below is a hang in a read rather than in the driver.
     let [ready, ..] = crate::sched::ipc_receive(w.ready);
-    assert_eq!(ready, file_system_contract::READY);
+    assert_eq!(ready, file_system_contract::start_conventions::READY);
+
+    // The default (milestone 1202 (direct transports for the other four virtio drivers)): a PCI
+    // disk the runner's IOMMU confines is served on a direct grant. `None` where the disk is
+    // virtio-mmio, which has no direct grant.
+    let direct = fs_service::pci_block_server_was_granted_direct();
+    assert!(
+        direct != Some(false) || !crate::iommu::is_active(),
+        "the runner's IOMMU confines the GPT disk, yet its block server was granted mediated",
+    );
+    assert!(
+        !X86_FIXTURES_REQUIRED || direct == Some(crate::iommu::is_active()),
+        "every x86_64 disk is a PCI function, and its grant must be direct exactly when an IOMMU \
+         is active",
+    );
 
     roster_message_names_every_disk(&w);
 
@@ -331,7 +345,7 @@ fn entropy_rendezvous() -> Option<crate::sched::RendezvousId> {
     if let Some(report) = w.wait_for_ready() {
         assert_eq!(
             report[0],
-            entropy_contract::READY,
+            moho_abi::entropy::READY,
             "the entropy service did not come up (it reported {:#x})",
             report[0],
         );
@@ -368,7 +382,7 @@ fn the_write_half_needs_a_disk_and_an_entropy_rendezvous_and_holds_nothing_else(
     if let Some(ready) = disk.blk_ready {
         // Past device bring-up, so a hang below is a hang in a write rather than in the driver.
         let [word, ..] = crate::sched::ipc_receive(ready);
-        assert_eq!(word, file_system_contract::READY);
+        assert_eq!(word, file_system_contract::start_conventions::READY);
     }
     let Some(entropy) = entropy_rendezvous() else {
         skip_unless_required!(
@@ -532,12 +546,18 @@ fn a_transfer_past_the_disks_capacity_is_refused_and_the_block_server_keeps_serv
     if let Some(ready) = disk.blk_ready {
         // Past device bring-up, so a hang below is a hang in a request rather than in the driver.
         let [word, ..] = crate::sched::ipc_receive(ready);
-        assert_eq!(word, file_system_contract::READY);
+        assert_eq!(word, file_system_contract::start_conventions::READY);
     }
     let call = |operation, index| {
-        crate::sched::ipc_call(disk.blk_ep, [block::request(operation, 1), index])[0] as i64
+        crate::sched::ipc_call(
+            disk.blk_ep,
+            [
+                block::request(operation, 1).expect("one block is in range"),
+                index,
+            ],
+        )[0] as i64
     };
-    let size = call(block::GET_SIZE_BYTES, 0);
+    let size = call(block::Operation::GET_SIZE_BYTES, 0);
     assert!(size > 0, "the server answered {size} for the disk's size");
     let first_past_the_end = size as u64 / block::BLOCK_BYTES as u64;
     // The largest index whose sector number (eight sectors to a block) still fits a `u64` is
@@ -548,7 +568,10 @@ fn a_transfer_past_the_disks_capacity_is_refused_and_the_block_server_keeps_serv
         ("the first block past the end", first_past_the_end),
         ("a block index whose sector number overflows", overflowing),
     ] {
-        for (verb, operation) in [("read", block::READ), ("write", block::WRITE)] {
+        for (verb, operation) in [
+            ("read", block::Operation::READ),
+            ("write", block::Operation::WRITE),
+        ] {
             assert_eq!(
                 call(operation, index),
                 error::word(22),
@@ -559,12 +582,12 @@ fn a_transfer_past_the_disks_capacity_is_refused_and_the_block_server_keeps_serv
 
     // Still serving: the same size, and a read of block 0 that the device completes.
     assert_eq!(
-        call(block::GET_SIZE_BYTES, 0),
+        call(block::Operation::GET_SIZE_BYTES, 0),
         size,
         "the server answered a different size after a refusal"
     );
     assert_eq!(
-        call(block::READ, 0),
+        call(block::Operation::READ, 0),
         0,
         "the server could not read block 0 after refusing a transfer past the end"
     );

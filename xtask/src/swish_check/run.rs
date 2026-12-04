@@ -151,6 +151,10 @@ pub(crate) fn probe_program_feature() -> Option<&'static str> {
 
 /// What a flood line looks like: `kernel::kernel_log::flood_tick`'s sentence, indent included.
 pub(super) const FLOOD_NEEDLE: &str = "  kernel flood:";
+/// The whole line [`FLOOD_NEEDLE`] begins, as `kernel_log` prints it.
+/// Name: provisional, minted 2026-12-03 (UTC) by lane/whole-gauge-lines-only.
+pub(super) const FLOOD_TEMPLATES: &[&[GaugeSeg]] =
+    &[&[GaugeSeg::Lit("  kernel flood: "), GaugeSeg::Num]];
 
 /// Count the flood lines in a transcript: `(whole, spliced)`, a whole one being a line that is
 /// exactly the sentence, and a spliced one any other place its text appears.

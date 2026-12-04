@@ -14,8 +14,8 @@ use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use globally_unique_identifier_partition_table::guid::types;
-use globally_unique_identifier_partition_table::{Entry, PartitionTable};
+use globally_unique_id_partition_table::guid::types;
+use globally_unique_id_partition_table::{Entry, PartitionTable};
 use uuid::Uuid;
 
 /// The built binary, not the library: `cargo test` compiles it and hands us the path.
@@ -123,7 +123,7 @@ fn build_device(device: &Path, payload: &[u8], data: (u64, u64), device_blocks: 
             .with_name("nife data")
             .unwrap(),
     ];
-    let mut array = [0u8; globally_unique_identifier_partition_table::ENTRY_ARRAY_BYTES];
+    let mut array = [0u8; globally_unique_id_partition_table::ENTRY_ARRAY_BYTES];
     let table = PartitionTable::create(
         guid(0x44),
         LBA as usize,
@@ -153,7 +153,7 @@ fn build_device(device: &Path, payload: &[u8], data: (u64, u64), device_blocks: 
         .expect("primary header");
     file.write_all_at(
         &block,
-        globally_unique_identifier_partition_table::PRIMARY_HEADER_LOGICAL_BLOCK_ADDRESS * LBA,
+        globally_unique_id_partition_table::PRIMARY_HEADER_LOGICAL_BLOCK_ADDRESS * LBA,
     )
     .unwrap();
     table

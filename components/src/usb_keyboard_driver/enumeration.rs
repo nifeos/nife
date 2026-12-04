@@ -275,6 +275,7 @@ impl Host {
             device: d,
             slot: device.slot,
             dci,
+            interface: keyboard.interface,
         };
         self.keyboard = Some(attached);
         for i in 0..direct_memory_access::REPORTS_QUEUED {
@@ -289,6 +290,9 @@ impl Host {
         // and without this the next one types as if they were still down.
         self.last = BootReport::RELEASED;
         self.keys = Keyboard::new();
+        self.repeat.stop();
+        self.lights = KeyboardLights::new();
+        self.lights_halted = false;
         self.found = Some((
             device_descriptor.vendor,
             device_descriptor.product,

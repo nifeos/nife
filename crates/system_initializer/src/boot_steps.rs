@@ -10,25 +10,25 @@
 use super::*;
 
 /// Draw `out.len()` bytes from the entropy service through `request`, at most
-/// [`entropy_contract::MAXIMUM_BYTES`] at a time, as `components/src/credentialer.rs`'s `fill`
+/// [`moho_abi::entropy::MAXIMUM_BYTES`] at a time, as `components/src/credentialer.rs`'s `fill`
 /// does. `false` when the service could not supply them all; the caller then generates no password.
 fn fill_entropy(request: u64, out: &mut [u8]) -> bool {
     let mut done = 0;
     while done < out.len() {
-        let want = (out.len() - done).min(entropy_contract::MAXIMUM_BYTES as usize);
+        let want = (out.len() - done).min(moho_abi::entropy::MAXIMUM_BYTES);
         let (r0, r1) = call(
             request,
-            entropy_contract::request(entropy_contract::GET, want as u64)
+            moho_abi::entropy::request(moho_abi::entropy::Operation::GET, want)
                 .expect("GET is a defined operation"),
             0,
         );
-        let Some(n) = entropy_contract::delivered_bytes(r0) else {
+        let Some(n) = moho_abi::entropy::delivered_bytes(r0) else {
             return false;
         };
         if n < want {
             return false;
         }
-        done += entropy_contract::copy_delivered_bytes(n, r1, &mut out[done..]);
+        done += moho_abi::entropy::copy_delivered_bytes(n, r1, &mut out[done..]);
     }
     true
 }
@@ -119,7 +119,7 @@ pub(super) struct Terminal {
     pub(super) ep: u64,
     pub(super) out: u64,
     pub(super) input: u64,
-    /// The console's request endpoint: the lease's lines (milestone 1180) and the supervision
+    /// The console's request endpoint, badged as this process's: the lease's lines (milestone 1180) and the supervision
     /// tree's reports (milestone 811 (the boot services leave the kernel)) go to it as kernel lines do, so they land on a row of their
     /// own above the prompt.
     pub(super) console: u64,
@@ -431,7 +431,7 @@ fn start_instruction_entropy(
     must_ok(start_child(entropy, RNG_MODE_INSTRUCTION, 0, 0));
     let (verdict, _, _) = receive(ready);
     capability_delete(ready);
-    if verdict == entropy_contract::READY {
+    if verdict == moho_abi::entropy::READY {
         Some(request)
     } else {
         capability_delete(request);
@@ -499,7 +499,7 @@ fn start_virtual_io_entropy(
         // `READY` comes after the service's first bufferful from the device.
         let (verdict, _, _) = receive(ready);
         capability_delete(ready);
-        let entropy_ready = verdict == entropy_contract::READY;
+        let entropy_ready = verdict == moho_abi::entropy::READY;
         if entropy_ready {
             Some(request)
         } else {
@@ -568,7 +568,28 @@ pub(super) fn start_terminal_stack(
     ts_elf: &static_elf::Elf<'static>,
     td_bytes: &[u8],
 ) -> Terminal {
-    // Retyped with full rights, so narrowed views can be delegated.
+    let request = must(retype_into_kernel_object_from(
+        ut,
+        moho_abi::object_type::RENDEZVOUS,
+    ));
+    let reply = must(retype_into_kernel_object_from(
+        ut,
+        moho_abi::object_type::RENDEZVOUS,
+    ));
+    let con_shared = must(retype_page_frame(ut)); // line_editor -> console text
+
+    start_console(
+        g,
+        ut,
+        con_elf,
+        has_screen,
+        uart_shape,
+        [request, reply, con_shared],
+    );
+    start_system_log(g, ut, log_elf, request);
+
+    // Retyped with full rights, so narrowed views can be delegated. After the log service, whose
+    // build is the table's peak: these three slots would be on top of it.
     let term_out = must(retype_page_frame(ut)); // shell -> line_editor text and prompts
     let term_in = must(retype_page_frame(ut)); // line_editor -> shell completed lines
 
@@ -577,55 +598,37 @@ pub(super) fn start_terminal_stack(
         moho_abi::object_type::RENDEZVOUS,
     ));
 
-    let console = {
-        let request = must(retype_into_kernel_object_from(
-            ut,
-            moho_abi::object_type::RENDEZVOUS,
-        ));
-        let reply = must(retype_into_kernel_object_from(
-            ut,
-            moho_abi::object_type::RENDEZVOUS,
-        ));
-        let con_shared = must(retype_page_frame(ut)); // line_editor -> console text
+    // The console's only client; everyone else prints through the line discipline, but for
+    // the kernel's lines, the lease's and the supervision tree's, which arrive as kernel lines.
+    build_terminal(
+        ut,
+        ut,
+        ts_elf,
+        td_bytes,
+        LINE_EDITOR_MODE_CONSOLE,
+        &[
+            (
+                term_ep,
+                moho_abi::rights::READ | moho_abi::rights::WRITE | moho_abi::rights::GRANT,
+            ),
+            (request, moho_abi::rights::WRITE | moho_abi::rights::GRANT),
+            (con_shared, moho_abi::rights::READ | moho_abi::rights::WRITE), // it fills what the console reads
+            (term_out, moho_abi::rights::READ),
+            (term_in, moho_abi::rights::READ | moho_abi::rights::WRITE),
+            (reply, moho_abi::rights::READ | moho_abi::rights::GRANT),
+        ],
+    );
 
-        start_console(
-            g,
-            ut,
-            con_elf,
-            has_screen,
-            uart_shape,
-            [request, reply, con_shared],
-        );
-        start_system_log(g, ut, log_elf, request);
-
-        // The console's only client; everyone else prints through the line discipline, but for
-        // the kernel's lines, the lease's and the supervision tree's, which arrive as kernel lines.
-        build_terminal(
-            ut,
-            ut,
-            ts_elf,
-            td_bytes,
-            LINE_EDITOR_MODE_CONSOLE,
-            &[
-                (
-                    term_ep,
-                    moho_abi::rights::READ | moho_abi::rights::WRITE | moho_abi::rights::GRANT,
-                ),
-                (request, moho_abi::rights::WRITE | moho_abi::rights::GRANT),
-                (con_shared, moho_abi::rights::READ | moho_abi::rights::WRITE), // it fills what the console reads
-                (term_out, moho_abi::rights::READ),
-                (term_in, moho_abi::rights::READ | moho_abi::rights::WRITE),
-                (reply, moho_abi::rights::READ | moho_abi::rights::GRANT),
-            ],
-        );
-
-        // Both children hold their own copies; freed now to lower the shell's peak. The request
-        // endpoint stays, for the lease's lines and the tree's reports.
-        for c in [reply, con_shared] {
-            capability_delete(c);
-        }
-        request
-    };
+    // Both children hold their own copies; freed now to lower the shell's peak. The request
+    // endpoint stays, for the lease's lines and the tree's reports, as a copy badged
+    // as this process's: the unbadged one could splice with the log service's lines.
+    let console = must(badged(
+        request,
+        system_log_contract::console::Sender::Progenitor.badge(),
+    ));
+    for c in [reply, con_shared, request] {
+        capability_delete(c);
+    }
     Terminal {
         ep: term_ep,
         out: term_out,
@@ -769,6 +772,11 @@ fn start_system_log(
             ut,
             moho_abi::object_type::TIMER,
         ));
+        // The same `WRITE` the child would hold on the unbadged endpoint: the badge adds no right.
+        let console = must(badged(
+            request,
+            system_log_contract::console::Sender::SystemLog.badge(),
+        ));
         let log = must(build_child(
             ut,
             ut,
@@ -781,7 +789,7 @@ fn start_system_log(
                         moho_abi::rights::READ | moho_abi::rights::WRITE,
                     ),
                     (timer, moho_abi::rights::WRITE),
-                    (request, moho_abi::rights::WRITE),
+                    (console, moho_abi::rights::WRITE),
                 ],
                 maps: &[
                     (
@@ -805,6 +813,7 @@ fn start_system_log(
         // No log writer registers yet, so the intake is not kept (the service's BUGS).
         capability_delete(intake);
         capability_delete(timer);
+        capability_delete(console);
     }
     // Either way, so none is carried across the login block's peak. Only what was granted: an
     // empty one's slot may hold a retyped object by now.
@@ -842,17 +851,14 @@ pub(super) fn refuse_unvouched(
     ];
     if unvouched.iter().any(|n| !n.is_empty()) {
         // The shell's output page, mapped here so the refusal can be read.
-        if map_page_frame(term.out, PROGENITOR_SHELL_OUTPUT_VIRTUAL_ADDRESS, true, ut) {
+        if let Some(window) = OutputWindow::map(term, ut) {
             let mut buf = [0u8; SENTENCE];
-            announce(
-                term.ep,
-                sentence(
-                    &mut buf,
-                    b"progenitor: cannot vouch for",
-                    &unvouched,
-                    b"; halting rather than building an unmeasured system\n",
-                ),
-            );
+            window.announce(sentence(
+                &mut buf,
+                b"progenitor: cannot vouch for",
+                &unvouched,
+                b"; halting rather than building an unmeasured system\n",
+            ));
         }
         fail()
     }
@@ -1512,8 +1518,12 @@ fn place_login_capabilities(w: &Wiring, login_tcb: u64, run_unvouched: &mut Opti
 /// - The prompt holds it with no login, which §221's 2026-10-06 amendment rules out (milestone
 ///   806).
 #[inline(never)]
-pub(super) fn give_away_budget(w: &Wiring, shell_tcb: u64, run_unvouched: Option<u64>) -> Kept {
-    let (ut, term_ep) = (w.ut, w.term.ep);
+pub(super) fn give_away_budget(
+    w: &Wiring,
+    shell_tcb: u64,
+    run_unvouched: Option<u64>,
+) -> (Kept, OutputWindow) {
+    let ut = w.ut;
     let run_unvouched = run_unvouched.unwrap_or_else(|| {
         must(retype_into_kernel_object_from(
             ut,
@@ -1534,32 +1544,25 @@ pub(super) fn give_away_budget(w: &Wiring, shell_tcb: u64, run_unvouched: Option
     let images_ut = must(memory_region_split(ut, IMAGE_POOL_PAGES));
     // Given up with `UNMAP` before the shell starts: `PageFrame::REVOKE` would take it from the
     // shell too.
-    if !map_page_frame(
-        w.term.out,
-        PROGENITOR_SHELL_OUTPUT_VIRTUAL_ADDRESS,
-        true,
-        ut,
-    ) {
+    let Some(window) = OutputWindow::map(w.term, ut) else {
         fail()
-    }
+    };
     capability_delete(ut);
 
     // `NoSuchSlot` (-1), not `NotPermitted` (-3): gone, not narrowed. `script/swish-check` reads
     // the sentence.
     let frame = retype_into_page_frame(ut);
     let object = retype_into_kernel_object(ut, moho_abi::object_type::THREAD_CONTROL_BLOCK);
-    announce(
-        term_ep,
-        if frame == -1 && object == -1 {
-            b"progenitor: construction budget dropped; retype answers NoSuchSlot\n"
-        } else {
-            b"progenitor: construction budget NOT dropped; it can still build\n"
-        },
-    );
-    Kept {
+    window.announce(if frame == -1 && object == -1 {
+        b"progenitor: construction budget dropped; retype answers NoSuchSlot\n"
+    } else {
+        b"progenitor: construction budget NOT dropped; it can still build\n"
+    });
+    let kept = Kept {
         run_unvouched,
         own_ut,
         jobs_ut,
         images_ut,
-    }
+    };
+    (kept, window)
 }

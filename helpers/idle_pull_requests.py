@@ -39,7 +39,7 @@ import sys
 from datetime import datetime, timedelta, timezone
 
 DEFAULT_REPOS = [
-    "nife", "crate-workflows", "entropy_contract", "designware_mobile_storage",
+    "nife", "crate-workflows", "designware_mobile_storage",
     "jh7110_entropy", "basalt",
 ]
 HOLD_LABELS = ("needs-architect", "held-by-lane", "held-for-red-trunk")

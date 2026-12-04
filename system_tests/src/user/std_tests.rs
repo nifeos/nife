@@ -3,10 +3,10 @@ use super::*;
 /// Reassemble a std program's stdout off its endpoint until the writer says the stream is over,
 /// and compare byte for byte.
 ///
-/// The framing is the sink contract's (`partsfoundry/byte_sink_contract`, milestone 50 (pipes and
+/// The framing is the sink contract's (`moho_abi::byte_sink`, milestone 50 (pipes and
 /// redirection: one sink protocol, and `|` turns out to be an endpoint)): `w0` is the count, `w1`
 /// and `w2` the bytes, little-endian. `SEND` blocks until a receiver takes it, so the program is
-/// between its last `println!` and `SYSTEM_CALL_EXIT` when the bytes land. Reading to `OPERATION_END_OF_STREAM`
+/// between its last `println!` and `SYSTEM_CALL_EXIT` when the bytes land. Reading to `Operation::END_OF_STREAM`
 /// rather than to `want.len()` proves the program printed exactly this and then finished. Every
 /// std test on every ISA asserts through here, so a drift is a diff in one place.
 pub(super) fn assert_std_transcript(report: crate::sched::RendezvousId, want: &[u8], what: &str) {
@@ -54,20 +54,20 @@ pub(super) fn drain_sink(ep: crate::sched::RendezvousId, out: &mut [u8], what: &
     let mut len = 0usize;
     loop {
         let words = crate::sched::ipc_receive(ep);
-        let mut chunk = [0u8; byte_sink_contract::MAXIMUM_INLINE_BYTES];
-        match byte_sink_contract::unpack(
-            byte_sink_contract::MessageWords::new(words[0], words[1], words[2]),
+        let mut chunk = [0u8; moho_abi::byte_sink::MAXIMUM_INLINE_BYTES];
+        match moho_abi::byte_sink::Message::decode(
+            moho_abi::byte_sink::MessageWords::new(words[0], words[1], words[2]),
             &mut chunk,
         ) {
-            byte_sink_contract::Message::Bytes(n) => {
+            Ok(moho_abi::byte_sink::Message::Bytes(n)) => {
                 for &b in &chunk[..n] {
                     assert!(len < out.len(), "{what}: wrote more than the buffer holds");
                     out[len] = b;
                     len += 1;
                 }
             }
-            byte_sink_contract::Message::EndOfStream => return len,
-            byte_sink_contract::Message::Malformed => {
+            Ok(moho_abi::byte_sink::Message::EndOfStream) => return len,
+            Err(_) => {
                 panic!(
                     "{what}: a sink message the contract does not define: {:#x}",
                     words[0]
@@ -129,12 +129,12 @@ pub(super) fn drain_sink_from(
             arm();
             continue;
         }
-        let mut chunk = [0u8; byte_sink_contract::MAXIMUM_INLINE_BYTES];
-        match byte_sink_contract::unpack(
-            byte_sink_contract::MessageWords::new(words[0], words[1], words[2]),
+        let mut chunk = [0u8; moho_abi::byte_sink::MAXIMUM_INLINE_BYTES];
+        match moho_abi::byte_sink::Message::decode(
+            moho_abi::byte_sink::MessageWords::new(words[0], words[1], words[2]),
             &mut chunk,
         ) {
-            byte_sink_contract::Message::Bytes(n) => {
+            Ok(moho_abi::byte_sink::Message::Bytes(n)) => {
                 for &b in &chunk[..n] {
                     assert!(len < out.len(), "{what}: wrote more than the buffer holds");
                     out[len] = b;
@@ -145,8 +145,8 @@ pub(super) fn drain_sink_from(
                     }
                 }
             }
-            byte_sink_contract::Message::EndOfStream => break true,
-            byte_sink_contract::Message::Malformed => {
+            Ok(moho_abi::byte_sink::Message::EndOfStream) => break true,
+            Err(_) => {
                 panic!(
                     "{what}: a sink message the contract does not define: {:#x}",
                     words[0]
@@ -198,7 +198,7 @@ pub(super) fn assert_a_kill_mid_transaction_recovers(
     redoxfs_server_image: &'static [u8],
     client_image: &'static [u8],
 ) {
-    use file_system_contract::READY;
+    use file_system_contract::start_conventions::READY;
     use file_system_fixture::{SUCCESS, crash};
     // The caller has already established the disk is there (`fs_service::is_crash_disk_present`)
     // and skipped its own `#[test_case]` if it is not. This `expect` is that guard restated where
@@ -270,7 +270,7 @@ pub(super) fn assert_attrs(attrs: u64) {
         ),
         (a::LISTED, "the listing named it and nothing else"),
         (a::SURVIVED_RENAME, "it followed its file across a rename"),
-        (a::GONE_AFTER_REMOVE, "removing it made it ENODATA"),
+        (a::GONE_AFTER_REMOVE, "removing it made it ENOATTR"),
         (
             a::GONE_AFTER_UNLINK,
             "a file remade at the same name inherited nothing",

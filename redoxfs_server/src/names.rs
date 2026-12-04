@@ -3,6 +3,8 @@
 //!
 //! Name: provisional (lane maintainer/split-parents-to-zero, 2026-10-13 UTC).
 
+use file_system_contract::directory_entry;
+
 use super::*;
 
 /// What a RedoxFS node is, in the terms `subtree_scope` decides with. RedoxFS has no mount points.
@@ -16,9 +18,23 @@ pub(crate) fn kind_of(node: &Node) -> NodeKind {
     }
 }
 
-/// A `subtree_scope` refusal as this crate's error.
+/// What a RedoxFS node is as a listing says it: finer than [`kind_of`], which tells apart only what
+/// decides a walk.
+pub(crate) fn listed_kind(node: &Node) -> directory_entry::Kind {
+    if node.is_dir() {
+        directory_entry::Kind::Directory
+    } else if node.is_symlink() {
+        directory_entry::Kind::SymbolicLink
+    } else if node.is_file() {
+        directory_entry::Kind::RegularFile
+    } else {
+        directory_entry::Kind::Other
+    }
+}
+
+/// A `subtree_scope` refusal as this crate's error, in the engine's numbering like every other.
 pub(crate) fn refused(r: subtree_scope::Refusal) -> Error {
-    Error::new(r.errno())
+    Error::new(crate::error_number::from_wire(r.errno()))
 }
 
 /// An engine error carried through `subtree_scope::walk`'s lookup, so a device error on the way

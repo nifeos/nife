@@ -245,7 +245,7 @@
 #   the shipped boot path compile in no leg, and a file counts as reached when its package is, though
 #   that package may build for one target alone (`jh7110_watchdog`) or hold only `cfg(test)` code.
 # - **A kernel record is swept on the architectures its patch names** (milestone 323 (the falsification record is incomplete in five ways)).
-#   `Architecture:` in the patch head (default `aarch64`) picks the legs, and takes a comma list
+#   `Architecture:` in the patch head (required) picks the legs, and takes a comma list
 #   (`Architecture: aarch64, riscv64, x86_64`): each leg is its own boot and each must come back red,
 #   so one patch carries a hunk per ISA's own file and a hunk for an ISA not being booted is dead text
 #   to that boot. It stays one record per test because the patch path is the test's name. A defect is
@@ -394,12 +394,12 @@ TEST_CASE = re.compile(r"^#\[test_case\]")
 # A host `#[test]` (milestone 742, provisional), the fourth thing a block can sit above.
 HOST_TEST = re.compile(r"^#\[test\]$")
 
-# `Architecture: riscv64` in a kernel patch's prose head: which leg the sweep boots. Default
-# `aarch64`. See this script's BUGS on why a kernel record is swept on one architecture.
+# `Architecture: riscv64` in a kernel patch's prose head: which leg the sweep boots. Every
+# replayable record that boots carries one, so a misspelled line is refused as an absent one.
 # A comma list (`Architecture: aarch64, x86_64`) names every leg the record is replayed on, and the
 # patch then carries one hunk per ISA's own file (milestone 323 part 3). The legs are independent
 # boots and every one must come back red.
-ARCH_DECL = re.compile(r"^Architecture:\s*(\w+(?:\s*,\s*\w+)*)\s*$", re.M)
+ARCH_DECL = re.compile(r"^Architecture:[ \t]*(\w+(?:[ \t]*,[ \t]*\w+)*)[ \t]*$", re.M)
 ARCHES = ("aarch64", "riscv64", "x86_64")
 # A line that means to name legs, however it is spelled. It begins with a word in `arch` and holds a
 # separator, an ISA or `all`; or one word qualifies that word and a separator follows. A path
@@ -407,6 +407,17 @@ ARCHES = ("aarch64", "riscv64", "x86_64")
 # silent.
 ARCH_KEY = re.compile(r"^(?:[^a-z<]|<[^>]*>)*(?!(?-i:arch(?:::\w|/)))arch.*?(?:[:=]|\b(?:all|%s)\b)"
                       r"|^[^a-z]*[a-z]+[ _*-]+arch[a-z_]*(?: [a-z]+)?[\W_]*[:=]" % "|".join(ARCHES), re.I)
+# The same meaning anywhere in a line, for one that a record carries beside a good line: such a word,
+# `leg` or `ISA`, then an ISA, or a separator and `all` or `both`, whatever precedes it; `Legs:` at
+# the head of a line; a key whose value is nothing but ISAs; or a line of nothing but ISAs, which is
+# a list wrapped. A sentence that ends in ISAs, a path and a command's `--arch` are not one.
+LEG = r"(?:all|both|%s)\b" % "|".join(ARCHES)
+LEG_KEY = re.compile(
+    r"(?<![a-z])(?<!--)(?!(?-i:arch(?:::\w|/)))(?:arch[a-z_]*|legs?\b|isas?\b)"
+    + r"(?:[^\w:=]*[:=]\W*%s|[^\w;.]*\b(?:%s)\b)" % (LEG, "|".join(ARCHES))
+    + r"|^[^a-z]*(?:legs?|isas?)\b[\W_]*[:=]"
+    + r"|^[^:=]*[:=]\W*{0}(?:(?:\W|\band\b)+{0})*\W*$".format(LEG)
+    + r"|^(?:(?:\W|\band\b)*\b(?:%s)\b)+[^\w.]*$" % "|".join(ARCHES), re.I)
 
 # `Environment: NIFE_IOMMU=amd` in a kernel patch's prose head (lane `amd-vi`; the line's name is
 # PROVISIONAL): runner variables the replay sets, for a claim that holds on a machine the default
@@ -761,7 +772,7 @@ def kernel_tests(pkgs=None):
 
 # Packages whose harnesses use `#[kani::stub]`, which Kani refuses without `-Z stubbing`.
 # `script/verify` passes the same flag for the same package.
-PACKAGES_THAT_STUB = {"domain_name_resolution_contract", "globally_unique_identifier_partition_table"}
+PACKAGES_THAT_STUB = {"domain_name_resolution_contract", "globally_unique_id_partition_table"}
 
 
 class Harness:
@@ -892,18 +903,29 @@ class Harness:
         return argv + ["--harness", self.qualified, "--exact", "--output-format=terse"]
 
 
+def prose_head(body):
+    """A patch's text before its first hunk. Prose may name `diff --git` without ending the head.
+
+    Name: provisional, minted 2026-12-03 (UTC) by lane/architecture-line-total.
+    """
+    return re.split(r"^diff --git ", body, maxsplit=1, flags=re.M)[0]
+
+
 def architecture_problem(body):
-    """Why a patch's `Architecture:` line cannot be read, or None. Anything ARCH_DECL does not match
-    whole would otherwise read as no line at all, and boot aarch64 alone under a head claiming more.
+    """Why a patch's `Architecture:` line cannot be read, or None. A head with no line is refused, so
+    no spelling of one can leave a leg unbooted without a word. The detectors say which line is at
+    fault, and refuse one that a good line would otherwise outvote.
 
     Name: provisional, minted 2026-12-02 (UTC) by lane/kernel-falsifications-compile-in-queue.
     """
-    head = body.split("diff --git")[0]
+    head = prose_head(body)
     # Twice, because a `<` that opens no tag is punctuation before a key and not the start of one.
     said = [line for line in head.split("\n")
-            if ARCH_KEY.search(line) or ARCH_KEY.search(re.sub("[<>]", " ", line))]
+            if ARCH_KEY.search(line) or ARCH_KEY.search(re.sub("[<>]", " ", line))
+            or LEG_KEY.search(line)]
     if not said:
-        return None
+        return ("has no `Architecture:` line; a comma list of %s, on its own line, names every leg"
+                % ", ".join(ARCHES))
     if len(said) > 1:
         return "has %d `Architecture:` lines; one list names every leg" % len(said)
     hit = ARCH_DECL.fullmatch(said[0])
@@ -932,17 +954,19 @@ class KernelTest(Harness):
     def architectures(self):
         """Which legs the sweep boots, from `Architecture:` in the patch's prose head.
 
-        Defaulted rather than required, because `aarch64` is what every one of these was written
-        against and a record that says nothing is saying that. A spelling that is not one of the
-        three is a `--check` problem rather than a silent fallback: the sweep would otherwise run a
-        leg nobody asked for and call the result evidence.
+        Required of a record that boots, and refused here as `--check` refuses it, because a default
+        would run a leg nobody asked for and call the result evidence. A record with no patch has no
+        head to read and answers `aarch64`, which nothing boots.
         """
         path = self.patch
         if not path or not os.path.exists(os.path.join(root, path)):
             return ["aarch64"]
         body = open(os.path.join(root, path), errors="replace").read()
-        hit = ARCH_DECL.search(body.split("diff --git")[0])
-        return [a.strip() for a in hit.group(1).split(",")] if hit else ["aarch64"]
+        bad = architecture_problem(body)
+        if bad:
+            sys.exit("script/falsifications: `%s` %s" % (path, bad))
+        hit = ARCH_DECL.search(prose_head(body))
+        return [a.strip() for a in hit.group(1).split(",")]
 
     @property
     def environment(self):
@@ -1327,6 +1351,51 @@ def compile_selftest():
     return bad
 
 
+def check_selftest():
+    """Holds check() and KernelTest.architectures to the `Architecture:` line of a record that boots.
+    0 when they hold.
+
+    Name: provisional, minted 2026-12-03 (UTC) by lane/architecture-line-total.
+    """
+    import tempfile
+    global root
+    kept, bad = root, 0
+    with tempfile.TemporaryDirectory() as root:
+        try:
+            subprocess.run(["git", "init", "-q", root], check=True, capture_output=True)
+            os.mkdir(os.path.join(root, "falsifications"))
+            for kind, what, head, problem, legs in [
+                (KernelTest, "a list", "Architecture: riscv64, x86_64\n", None, ["riscv64", "x86_64"]),
+                (KernelTest, "no line", "Prose.\n", "has no `Architecture:` line", None),
+                (KernelTest, "a key of legs", "Legs: riscv64\n", "says `Legs: riscv64`", None),
+                (KernelTest, "a key of legs beside a list", "Architecture: aarch64\nLegs: riscv64\n",
+                 "has 2 `Architecture:` lines", None),
+                (KernelTest, "a list wrapped at its comma", "Architecture: aarch64\n, sparc\n", None, ["aarch64"]),
+                (SwishCheckRecord, "no line", "Line: x\n", "has no `Architecture:` line", None),
+                (HostTest, "no line", "Prose.\n", None, ["host"]),
+            ]:
+                path = "falsifications/%s.patch" % kind.__name__
+                with open(os.path.join(root, path), "w") as f:
+                    f.write(head + "diff --git a/born b/born\n--- /dev/null\n+++ b/born\n@@ -0,0 +1 @@\n+x\n")
+                t = kind(Package("p", ".", [], False), ("t", "lib", "t.rs"), "f", "t.rs", 1, "replayable `%s`" % path, 1, [])
+                said = [p for p in check([], [], [t])[0] if "Architecture:` " in p]
+                if len(said) != int(problem is not None) or not all(problem in p for p in said):
+                    print("falsifications --selftest: check(), %s, %s: wanted %r, got %r"
+                          % (t.kind, what, problem, said))
+                    bad += 1
+                try:
+                    got = t.architectures
+                except SystemExit:
+                    got = None
+                if got != legs:
+                    print("falsifications --selftest: architectures, %s, %s: wanted %r, got %r"
+                          % (t.kind, what, legs, got))
+                    bad += 1
+        finally:
+            root = kept
+    return bad
+
+
 def selftest():
     """Fixtures, the git ones in scratch repositories. Exit non-zero if any expectation fails."""
     # A hook exports GIT_DIR, which outranks `-C` and would aim the fixtures' git at the real
@@ -1336,7 +1405,7 @@ def selftest():
         del os.environ[name]
     bad_heads = 0
     for what, head, want in [
-        ("no line is fine", "Falsifies x.\n", 0),
+        ("prose and nothing else", "Falsifies x.\n", 0),
         ("one ISA", "Architecture: x86_64\n", 0),
         ("a list", "Architecture: aarch64, riscv64, x86_64\n", 0),
         ("a trailing parenthetical", "Architecture: aarch64, x86_64 (portable code).\n", 1),
@@ -1381,16 +1450,62 @@ def selftest():
         ("a path with a later colon", "arch::init is the callee: it returns.\n", 0),
         ("a file at the head of a line", "`arch/x86_64/mmu.rs` (moved): see there.\n", 0),
         ("a path at the head of a line", "arch::aarch64::init is the callee.\n", 0),
+        ("several qualifiers", "The target boot architecture: both\n", 1),
+        ("several qualifiers and a list", "Every other target arch list = riscv64, x86_64\n", 1),
+        ("a key after a sentence", "It is portable. Architecture: riscv64\n", 1),
+        ("a bold key after a sentence", "It is portable. **Architecture:** `riscv64` too\n", 1),
+        ("a key of legs", "Legs: riscv64, x86_64\n", 1),
+        ("a listed key of legs in words", "- Legs: the two with a ring\n", 1),
+        ("a key of legs after a sentence", "It is portable. Legs: riscv64, x86_64 and more\n", 1),
+        ("one leg and an equals sign", "boots on leg = all\n", 1),
+        ("another word for the key", "Runs on: aarch64, riscv64 and x86_64.\n", 1),
+        ("another word, in words", "Boots: both\n", 1),
+        ("a stray angle bracket and words", "< Architecture: the two with a ring\n", 1),
+        ("a qualified key and words", "Target architecture: the two with a ring\n", 1),
+        ("a qualified longer key and words", "Boot architecture list: the two with a ring\n", 1),
+        ("another word, in a code span", "Machines: `riscv64`\n", 1),
+        ("one leg as a key", "Leg: the one with a ring\n", 1),
+        ("a key of ISAs", "ISAs: riscv64 (portable)\n", 1),
+        ("a key of ISAs in words", "ISAs: the two with a ring\n", 1),
+        ("a key of legs and a parenthetical", "Legs (riscv64)\n", 1),
+        ("a table row of legs", "| Legs | riscv64 |\n", 1),
+        ("a shortened plural after a sentence", "It is red. Archs riscv64, x86_64 too\n", 1),
+        ("an ISA word after a sentence", "It is red. ISA riscv64 (portable)\n", 1),
+        ("one leg after a sentence", "It is red. It boots on leg riscv64 alone\n", 1),
+        ("legs in words after a sentence", "It is red. Legs: both of those with a ring\n", 1),
+        ("a bare list", "riscv64, x86_64\n", 1),
+        ("a bare item", "- riscv64\n", 1),
+        ("a bare continuation", "  and riscv64\n", 1),
+        ("a line after prose naming a diff", "The `diff --git` line.\nLegs: riscv64\n", 1),
+        ("the end of a sentence", "riscv64 and x86_64.\n", 0),
+        ("a sentence after a leg", "One patch serves every leg. riscv64 has no such path.\n", 0),
+        ("a clause after a leg", "One patch serves every leg; riscv64 has no such path.\n", 0),
+        ("an ISA and more in prose", "riscv64 has no such path.\n", 0),
+        ("a command with a space", "`cargo xtask test --arch x86_64 --test x`: red.\n", 0),
+        ("prose that counts legs", "Every leg: the hunk is portable.\n", 0),
+        ("a path after a sentence", "See there. arch::aarch64::init is the callee.\n", 0),
+        ("a longer word", "The search: both hunks are portable.\n", 0),
+        ("a command", "`cargo xtask test --arch=x86_64 --test x`: red.\n", 0),
+        ("a colon before an ISA in prose", "Red as follows: x86_64 at two cores.\n", 0),
         ("two lines", "Architecture: aarch64\nArchitecture: x86_64\n", 1),
         ("prose naming an architecture", "The architecture does not matter.\n", 0),
         ("a line in the diff is not the head's", "x\ndiff --git a/b b/b\nArchitecture: all\n", 0),
     ]:
-        got = int(architecture_problem(head) is not None)
-        if got != want:
-            print("falsifications --selftest: Architecture line, %s: wanted %d problem(s), got %d"
-                  % (what, want, got))
+        # Alone, a head the detectors see is refused for what it says; one they do not see is refused
+        # for saying nothing. Beside a good line, only the first is refused.
+        declares = ARCH_DECL.search(prose_head(head))
+        alone = architecture_problem(head)
+        beside = architecture_problem("Architecture: aarch64\n" + head)
+        if declares:
+            held = (alone is not None) == bool(want)
+        else:
+            held = ((alone or "has no").startswith("has no") != bool(want)
+                    and alone is not None and (beside is not None) == bool(want))
+        if not held:
+            print("falsifications --selftest: Architecture line, %s: wanted %d problem(s), got %r alone "
+                  "and %r beside a good line" % (what, want, alone, beside))
             bad_heads += 1
-    if bad_heads or compile_selftest():
+    if bad_heads or compile_selftest() or check_selftest():
         return 1
     old = "#[test_case]\nfn an_old_claim() {}\n"
     cases = [
@@ -2357,6 +2472,8 @@ def sweep(hs, only=None, empty_is_clean=False, attested=False):
         todo = [h for h in hs if h.state == "replayable" and (only is None or h.package in only)]
         for h in todo:
             h.state_patch = h.patch
+    for h in todo:
+        getattr(h, "architectures", None)  # refuses an unreadable line before any patch is applied
     if not todo:
         print("nothing to sweep" + (" in %s" % ", ".join(sorted(only)) if only else ""))
         if empty_is_clean:
@@ -2461,6 +2578,8 @@ def compile_patched(todo):
         return 2
     began = time.monotonic()
     failed, unseen, late = [], [], []
+    for t in todo:
+        t.architectures  # refuses an unreadable line before any patch is applied
     for t in todo:
         patch = os.path.join(root, t.patch)
         outside = unchecked_files(patched_files(t.patch))

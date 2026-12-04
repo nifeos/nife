@@ -58,16 +58,32 @@ esac
 # script/lint-fleet. A fleet lane's push ran them before that, inside `script/lint --no-cargo`, and
 # still does from here. No `[ -x ]` tolerance: on a checkout that opted in, a missing script is a
 # broken gate and fails loudly.
+#
+# The hook ends this half with a TERM when the text checks fail or the push is interrupted. lint-fleet
+# is waited for rather than run in the foreground, where the trap would not start until it ended.
+. "$root/helpers/end-descendants.sh"
+out=
+on_signal() {
+    trap '' HUP INT TERM
+    end_descendants
+    exit "$1"
+}
+trap '[ -z "$out" ] || rm -f "$out"' EXIT
+trap 'on_signal 129' HUP
+trap 'on_signal 130' INT
+trap 'on_signal 143' TERM
 out="$(mktemp "${TMPDIR:-/tmp}/nife-pre-push-fleet.XXXXXX")"
-if ! "$root/script/lint-fleet" >"$out" 2>&1; then
+"$root/script/lint-fleet" >"$out" 2>&1 &
+if ! wait "$!"; then
     echo "pre-push: script/lint-fleet failed; CI's lint job runs it too and will fail the same way." >&2
     tail -n 15 "$out" | sed 's/^/  | /' >&2
     echo "  Fix:    script/lint-fleet   (read its output, fix, commit, push again)" >&2
     echo "  Bypass: git push --no-verify" >&2
-    rm -f "$out"
     exit 1
 fi
 rm -f "$out"
+# A signal below ends this at once, rather than after the network calls answer.
+trap - HUP INT TERM
 
 # **A ready pull request may not carry an IN-PROGRESS block on its own branch** (milestone 630).
 # The same question `.github/workflows/ready-status.yml` asks on `pull_request`, asked here for a

@@ -105,7 +105,7 @@ runs one. A test fails when that count and the source differ.
 ## Dependencies
 
 The planner reads a line against `grant_contract`'s `Manifest`, and
-`write_argument_page` writes the page `program_argument_contract` lays out. This crate re-exports
+`write_argument_page` writes the page `moho_abi::program_argument` lays out. This crate re-exports
 neither, so a caller that writes a manifest, as the example does, depends on `grant_contract` too,
 at the revision this crate's `Cargo.toml` names. This crate is not published.
 

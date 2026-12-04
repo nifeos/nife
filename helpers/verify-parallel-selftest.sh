@@ -17,7 +17,10 @@
 set -eu
 root="$(cd "$(dirname "$0")/.." && pwd)"
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/nife-verify-parallel-selftest.XXXXXX")"
-trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+trap 'rm -rf "$tmp"' EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 fail() { echo "verify-parallel-selftest: $*" >&2; exit 1; }
 # While debugging: keep the workspace on failure instead of deleting it.

@@ -12,9 +12,9 @@
 # WHAT IT DOES. `file_system_contract::file_system::TRANSFER_PAGES` is how many contiguous pages the client and the FS
 # server share, and therefore the most one request can carry. Every party's mapping, the server's
 # clamp and the benchmark's transfer unit all derive from it, so setting it to 1 reproduces the
-# contract exactly as it stood before step 3. This script therefore EDITS THAT CONSTANT IN PLACE,
-# builds, measures, and puts it back. It restores on any exit, including a signal, and refuses to
-# start if that file is already dirty, so it can never restore over somebody else's edit.
+# contract exactly as it stood before step 3. The crate is a git dependency, so this script sets
+# the constant in a scratch copy of the pinned crate and builds from that copy
+# (bench/patched-file-system-contract.sh), which it undoes on any exit, including a signal.
 #
 # The benchmark holds BYTES MOVED constant (`fixture::throughput::TOTAL`, 1 MiB) rather than the
 # transfer count, so every point moves the same file and the MiB/s figures are comparable across
@@ -40,7 +40,7 @@
 # record sweep: it reads `motd`, which is 69 bytes and lives INLINE in its node, so it moves no
 # record and asks for no more than a page whatever this constant is set to. A round whose `fs_read`
 # is far from its quiet value was taken on a loaded machine, and the analysis discards it rather
-# than averaging it in (the discipline milestone 38 set; see notes/benchmarks.md).
+# than averaging it in (the discipline milestone 38 set; see nifeos/record:notes/benchmarks.md).
 #
 # BUGS
 #
@@ -56,36 +56,15 @@ set -eu
 
 cd "$(dirname "$0")/.."
 
-LIB=crates/file_system_contract/src/file_system.rs
-SAVED=$(mktemp -t transfer-size-sweep)
-
-restore() {
-    if [ -f "$SAVED" ]; then
-        cp "$SAVED" "$LIB"
-        rm -f "$SAVED"
-    fi
-}
-trap restore EXIT HUP INT TERM
-
-if ! git diff --quiet -- "$LIB"; then
-    echo "transfer-size-sweep: $LIB has uncommitted changes; refusing to edit and restore over them" >&2
-    exit 1
-fi
-cp "$LIB" "$SAVED"
+. bench/patched-file-system-contract.sh
+patch_file_system_contract transfer-size-sweep
 
 ROUNDS=${1:-5}
 [ $# -gt 0 ] && shift || true
 PAGES=${*:-1 16}
 
 for pages in $PAGES; do
-    # The constant, and only the constant. Anchored on the whole line so a comment mentioning
-    # TRANSFER_PAGES cannot be caught by it.
-    cp "$SAVED" "$LIB"
-    sed -i '' "s|^pub const TRANSFER_PAGES: usize = .*;|pub const TRANSFER_PAGES: usize = $pages;|" "$LIB"
-    grep -q "^pub const TRANSFER_PAGES: usize = $pages;" "$LIB" || {
-        echo "transfer-size-sweep: could not set TRANSFER_PAGES to $pages in $LIB" >&2
-        exit 1
-    }
+    set_contract_constant transfer-size-sweep src/file_system.rs TRANSFER_PAGES "$pages"
 
     round=0
     while [ "$round" -lt "$ROUNDS" ]; do

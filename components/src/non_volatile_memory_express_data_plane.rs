@@ -8,9 +8,9 @@
 //!
 //! The data plane holds, the complete list: `data_plane_slots::REQUEST`, the request endpoint
 //! (`file_system_contract::block`, as the virtio block server speaks); `READY`, a readiness endpoint;
-//! `CONTROL`, the admin process's control endpoint, which it calls for its queue pair
-//! ([`QUEUE_PAIR`]); and two windows its spawner maps and names on the startup page, named by no
-//! capability it holds: the data-plane run ([`RUN`]: the two I/O rings and one window of
+//! `CONTROL`, the admin process's control endpoint, badged as this server's, which it calls for
+//! its queue pair ([`QUEUE_PAIR`]); and two windows its spawner maps and names on the startup page,
+//! named by no capability it holds: the data-plane run ([`RUN`]: the two I/O rings and one window of
 //! [`TRANSFER_BLOCKS`] pages per client) and BAR0's doorbell page ([`DOORBELLS`]). Denied, each
 //! by decision: its own address space, so it maps nothing; BAR0's register page (`CC`, `CSTS`, the
 //! admin ring registers), which NVMe 1.4 puts on its own page so this split costs no system call; the
@@ -27,13 +27,6 @@
 //! - A PRP aimed backwards from its run's physical base could overwrite the admin ring; not an
 //!   escape, and §86 option 4's doorbell validator would close it.
 //! - One command per filesystem block (`physical_region_page_pair` builds no PRP list); bulk trails virtio.
-//! - Nothing stops a second holder of `CONTROL` from renewing the pair under this server's cursors.
-//!   No zeroed completion entry, nor the completion of a wholly zeroed command, is then taken for a
-//!   command's success ([`newest_command_status`], [`next_command_identifier`]). A renewal that
-//!   zeroes the ring while this server writes a command can still leave that command mixed with
-//!   zeroes, such as a write aimed at block 0, which the controller runs and completes as the
-//!   command. Other commands may be refused `EIO` until this server renews in its turn. Only this
-//!   server asks today; the admin process ignores the caller's badge.
 //!
 //! Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace, for the
 //! module and its file. The program's name is ratified; this module's is not.
@@ -41,8 +34,8 @@
 use driver_process_contract::non_volatile_memory_express::{
     DATA_PLANE_KIND, DATA_PLANE_PAGES, DISK_TREE_WINDOW, DOORBELL_KIND, FIRST_TRANSFER_PAGE,
     Handoff, IO_COMPLETION_QUEUE_PAGE, IO_SUBMISSION_QUEUE_PAGE, QUEUE_PAIR, QueuePairCursors,
-    SUBMISSION_RING_FULL, client_window, data_plane_slots, newest_command_status,
-    next_command_identifier, refusal_word, take_completion,
+    SUBMISSION_RING_FULL, client_window, data_plane_slots, newest_command_status, next_command_id,
+    refusal_word, take_completion,
 };
 use file_system_contract::block;
 use non_volatile_memory_express::{Command, CommandId, Completion, Direction, Doorbell, Namespace};
@@ -98,8 +91,8 @@ fn mapped(window: &StartupWindow) -> MappedWindow {
 }
 
 /// The bring-up step words this server reports on its readiness endpoint, in the `0xDEAD_..`
-/// shape `entropy_contract::bring_up_failure` established, so a boot transcript reads the same way
-/// across services. A report of [`file_system_contract::READY`] means a command went to
+/// shape `moho_abi::entropy::bring_up_failure` established, so a boot transcript reads the same way
+/// across services. A report of [`file_system_contract::start_conventions::READY`] means a command went to
 /// the controller and came back.
 const STEP_NO_QUEUE_PAIR: u64 = 0xDEAD_0001;
 const STEP_FIRST_READ: u64 = 0xDEAD_0002;
@@ -116,9 +109,9 @@ struct Plane {
     /// The cursors into the pair, or none after a renewal that failed.
     pair: QueuePairCursors,
     cid: CommandId,
-    /// How many device flushes have completed, answered back on every successful `block::FLUSH`.
+    /// How many device flushes have completed, answered back on every successful `block::Operation::FLUSH`.
     /// A strictly increasing count is what makes that verb's success falsifiable; see the
-    /// contract's own argument at `file_system_contract::block::FLUSH`.
+    /// contract's own argument at `file_system_contract::block::Operation::FLUSH`.
     flushes: i64,
 }
 
@@ -137,7 +130,7 @@ impl Plane {
     }
 
     fn next_cid(&mut self) -> CommandId {
-        self.cid = next_command_identifier(self.cid);
+        self.cid = next_command_id(self.cid);
         self.cid
     }
 
@@ -305,7 +298,7 @@ pub(crate) fn run(physical: u64) -> ! {
     // that asks is answered. It is also the only end-to-end check here, since `CSTS` is unmapped.
     let first = plane.transfer(0, 0, 0, false);
     let report = if first.is_ok() {
-        file_system_contract::READY
+        file_system_contract::start_conventions::READY
     } else {
         STEP_FIRST_READ
     };
@@ -352,21 +345,22 @@ fn serve(mut plane: Plane) -> ! {
             reply(reply_to, file_system_contract::error::word(22) as u64, 0); // EINVAL
             continue;
         };
-        let op = file_system_contract::operation(w0);
-        if (op == block::WRITE || op == block::FLUSH) && !can_write(req.badge) {
+        let op = block::operation(w0);
+        if (op == block::Operation::WRITE || op == block::Operation::FLUSH) && !can_write(req.badge)
+        {
             reply(reply_to, file_system_contract::error::word(30) as u64, 0); // EROFS
             continue;
         }
         let r0: i64 = match op {
-            block::READ => transfer_range(&mut plane, block, window, count, false),
-            block::WRITE => transfer_range(&mut plane, block, window, count, true),
-            block::GET_SIZE_BYTES => plane.handoff.size_bytes as i64,
+            block::Operation::READ => transfer_range(&mut plane, block, window, count, false),
+            block::Operation::WRITE => transfer_range(&mut plane, block, window, count, true),
+            block::Operation::GET_SIZE_BYTES => plane.handoff.size_bytes as i64,
             // The namespace's formatted LBA size, from IDENTIFY through the handoff.
-            block::GET_LOGICAL_BLOCK_BYTES => plane
+            block::Operation::GET_LOGICAL_BLOCK_BYTES => plane
                 .handoff
                 .logical_block_bytes()
                 .map_or(file_system_contract::error::word(22), i64::from), // EINVAL: cannot say
-            block::FLUSH => {
+            block::Operation::FLUSH => {
                 let cid = plane.next_cid();
                 match plane.transact(Command::flush(cid, NSID)) {
                     // Never EOPNOTSUPP, unlike the virtio server: NVMe 1.4 section 6.8 makes Flush

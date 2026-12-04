@@ -22,7 +22,7 @@ workspace = true
 # The parser and the planner, the manifests, and the program table. Everything this crate renders is
 # one of `grant_plan`'s values (`Error`, `Endowment`, `Line`), which is why the split lands here:
 # `grant_plan` decides what a line means and this decides what the user is told about it.
-grant_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/grant_contract", rev = "f84cd7e6ff2efccbaf18988c584ff9bb7b32e4e7" }
+grant_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/grant_contract", rev = "58bc6624df862d9a8419abbaf83ccfb72820e8e5" }
 grant_plan = { version = "0.1.0", path = "../grant_plan" }
 program_table = { version = "0.1.0", path = "../program_table" }
 
@@ -34,7 +34,7 @@ std_runtime_contract = { version = "0.1.0", path = "../std_runtime_contract" }
 # `ConfigurationPage`, so `caps` prints the inert-configuration values a child would read (milestone 47
 # (navigation and naming), DECISIONS §111 (inert configuration is a validated page)) from the
 # shell's own view of the same page, from `moho_abi::environment`.
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "141fe265905bda91217169353f8e3249dffef609" }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "7d2fb6307f37a678424464da9c4eda5dc480e36d" }
 
 # `lookup_name` and `stem_parts`, so a bare word at the prompt resolves through the live activation
 # set exactly as the progenitor records it (DECISIONS §229 (how a bare name at the prompt reaches an
@@ -45,7 +45,7 @@ installed_programs = { version = "0.1.0", path = "../installed_programs" }
 # dependency so a command line can be checked without linking the filesystem contract; the shell
 # links it either way, because `Say::Failed` carries an errno that only `file_system_contract` can put a sentence
 # to, and inventing a friendlier word for it here is exactly what must not happen.
-file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "aaafd1ed4a134c7d1130ccf75aa83280d0c1ac6b" }
+file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "44c5ffc0a7976351f1987e08f66b62d096c35c02" }
 
 # `has_magic`, and only that. Whether an arbitrary word is a pattern at all is asked before anything
 # treats it as a path, so `echo a:b` prints text instead of being refused as a name. Expansion itself

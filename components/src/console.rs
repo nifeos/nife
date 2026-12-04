@@ -12,7 +12,7 @@
 //! # A screen beside the wire (milestone 198 (a package manager)'s rung 1b)
 //!
 //! Started with `arg0` = [`MODE_SCREEN`], it also holds slot 2, `display_terminal`'s served
-//! endpoint (`WRITE`), and [`SCREEN_OUT_VA`], the page that terminal reads an `OPERATION_WRITE`'s
+//! endpoint (`WRITE`), and [`SCREEN_OUT_VA`], the page that terminal reads an `Operation::WRITE`'s
 //! bytes from. Every byte it puts on the UART it hands that terminal too, as the kernel's console
 //! does (`kernel/src/console.rs`, "both, not either"). It holds no device for the screen. A batcher
 //! that paints at most once per [`SCREEN_BATCH_NANOSECONDS`] is built but off
@@ -26,7 +26,9 @@
 //! `system_log_contract::console::OPERATION_KERNEL_LINE`, never acknowledged. They are written
 //! only at the start of a terminal line: mid-line they wait for this console's own client to end
 //! the line, or for the service's `OPERATION_FLUSH`, which puts them on a line of their own and
-//! redraws the partial line beneath them.
+//! redraws the partial line beneath them. The progenitor sends its own lines the same way; each
+//! sender's copy of the request endpoint is badged (`system_log_contract::console::Sender`), each
+//! badge has its own line buffer, and a kernel line under any other badge is dropped.
 
 //! # BUGS
 //!
@@ -133,7 +135,7 @@ const SCREEN_BATCHING_ENABLED: bool = false;
 /// lands within the window reads as instant to the person it is for, while every write a line
 /// generates (echo, output, prompt) folds into one paint instead of one paint per write.
 const SCREEN_BATCH_NANOSECONDS: u32 = 20_000_000;
-/// Where the page `display_terminal` reads an `OPERATION_WRITE`'s bytes from is mapped, in [`MODE_SCREEN`]
+/// Where the page `display_terminal` reads an `Operation::WRITE`'s bytes from is mapped, in [`MODE_SCREEN`]
 /// only. Must match `crates/system_initializer`'s `CON_SCREEN_OUT_VA`.
 const SCREEN_OUT_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0068_0000).start();
 
@@ -165,7 +167,7 @@ fn start(mode: u64, uart_shape: u64, _x2: u64) -> ! {
         // Block until a client hands us a length, or, when a batch is waiting on the screen,
         // until the window's deadline ends the wait instead (milestone 151 (notification objects)'s
         // bound receive; on a thread with nothing bound it is an ordinary receive, which is the fallback's path).
-        let (len, w1, w2) = match if screen {
+        let (len, w1, w2, badge) = match if screen {
             receive_message(REQUEST)
         } else {
             Received::Message(receive_message(REQUEST).into_message())
@@ -175,11 +177,15 @@ fn start(mode: u64, uart_shape: u64, _x2: u64) -> ! {
                 continue;
             }
             Received::Message(Message {
-                w0: len, w1, w2, ..
-            }) => (len, w1, w2),
+                w0: len,
+                w1,
+                w2,
+                badge,
+                ..
+            }) => (len, w1, w2, badge),
         };
 
-        // **A kernel line from the log service** (milestone 342 (the kernel and the `console`
+        // **A kernel line from the log service or the progenitor** (milestone 342 (the kernel and the `console`
         // server drive one UART from two address spaces)): sixteen bytes in the message, never
         // acknowledged, because the acknowledgement on `REPLY` belongs to the client waiting for
         // it. `Inserter` writes the line at the start of a terminal line and holds it otherwise,
@@ -190,7 +196,9 @@ fn start(mode: u64, uart_shape: u64, _x2: u64) -> ! {
                 bytes[..8].copy_from_slice(&w1.to_le_bytes());
                 bytes[8..].copy_from_slice(&w2.to_le_bytes());
                 let n = ((len & 0xff) as usize).min(16);
-                inserter().kernel_chunk(&bytes[..n], |b| emit(b, screen, &mut batch));
+                if let Some(sender) = system_log_contract::console::Sender::of_badge(badge) {
+                    inserter().kernel_chunk(sender, &bytes[..n], |b| emit(b, screen, &mut batch));
+                }
                 continue;
             }
             system_log_contract::console::OPERATION_FLUSH => {
@@ -268,7 +276,7 @@ fn emit(bytes: &[u8], screen: bool, batch: &mut ScreenBatch) {
 }
 
 /// **The screen's batching state.** `pending` is what is staged in the out page awaiting its
-/// `OPERATION_WRITE`; `armed` is whether a deadline is outstanding; `batching` is whether the timer answers
+/// `Operation::WRITE`; `armed` is whether a deadline is outstanding; `batching` is whether the timer answers
 /// at all.
 struct ScreenBatch {
     pending: u64,
@@ -279,7 +287,7 @@ struct ScreenBatch {
 /// **Stage `len` bytes for the screen**, painting first if the batch cannot hold them.
 ///
 /// The copy lands in the out page at `pending`, so the terminal contract is untouched: one
-/// `OPERATION_WRITE` naming a length, bytes from the page's start. Staging is copies through
+/// `Operation::WRITE` naming a length, bytes from the page's start. Staging is copies through
 /// cacheable RAM, so a batched reply need not wait for a paint.
 fn take_screen(shared: *const u8, len: u64, b: &mut ScreenBatch) {
     if b.pending + len > PAGE {
@@ -330,7 +338,7 @@ fn take_screen(shared: *const u8, len: u64, b: &mut ScreenBatch) {
 
 /// **Hand the staged batch to the terminal**, or do nothing when nothing is staged.
 ///
-/// One `OPERATION_WRITE` `CALL`, which returns once the terminal has drawn the batch and its driver has
+/// One `Operation::WRITE` `CALL`, which returns once the terminal has drawn the batch and its driver has
 /// put it on the screen. A terminal that refuses or answers short is not an error this process can
 /// act on: the UART already had the bytes, and the UART is the surface every gate reads. So the
 /// answer is ignored, the way `print!` ignores a UART write's.
@@ -354,7 +362,12 @@ fn paint_screen(b: &mut ScreenBatch) {
     // side) is the pair. Redundant, kept, for the reason `kernel::user::term_print` keeps the same
     // fence for the same contract. See nifeos/record:notes/memory-ordering.md.
     core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
-    let _ = call(SCREEN, proto::req(proto::OPERATION_WRITE, pending), 0);
+    let _ = call(
+        SCREEN,
+        proto::request(proto::Operation::WRITE, pending as usize)
+            .expect("a count the operation takes"),
+        0,
+    );
 }
 
 /// Transmit one byte, spinning while the transmit path is busy. The register layout is the one

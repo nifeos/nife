@@ -146,7 +146,12 @@ fn mkdir_home(identity: &[u8]) -> Option<i32> {
     page[..n].copy_from_slice(&identity[..n]);
     let (r0, _) = call(
         FS_EP,
-        file_system::request(file_system::MKDIR, file_system::ROOT, identity.len() as u64),
+        file_system::request(
+            file_system::Operation::MKDIR,
+            file_system::ROOT,
+            identity.len() as u64,
+        )
+        .expect("a request the contract packs"),
         file_system_contract::directory::rights::ALL,
     );
     match file_system_contract::error::code(r0 as i64) {
@@ -154,7 +159,12 @@ fn mkdir_home(identity: &[u8]) -> Option<i32> {
         None => {
             // Best-effort: a failed close leaks a handle-table slot in the file service and
             // corrupts nothing a caller of this tool could observe.
-            let _ = call(FS_EP, file_system::request(file_system::CLOSE, r0, 0), 0);
+            let _ = call(
+                FS_EP,
+                file_system::request(file_system::Operation::CLOSE, r0, 0)
+                    .expect("a request the contract packs"),
+                0,
+            );
             None
         }
     }

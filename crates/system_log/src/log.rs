@@ -28,7 +28,7 @@ pub enum Handled {
 /// ```
 /// use system_log::{Log, Handled};
 /// use system_log_contract::{control, read};
-/// use byte_sink_contract::pack;
+/// use moho_abi::byte_sink::pack;
 ///
 /// let mut log = Log::new();
 /// for (badge, program) in [(1u32, &b"alpha"[..]), (2, &b"beta"[..])] {
@@ -100,7 +100,7 @@ impl Log {
             self.control(w0, w1, w2);
             return Handled::Nothing;
         }
-        let operation = w0 >> byte_sink_contract::OPERATION_SHIFT;
+        let operation = w0 >> moho_abi::byte_sink::OPERATION_SHIFT;
         if operation == read::OPERATION_READ {
             return match self.registry.get(badge).and_then(|e| e.reader) {
                 Some(r) => Handled::Read {
@@ -110,14 +110,14 @@ impl Log {
                 None => Handled::Refused,
             };
         }
-        if byte_sink_contract::kind(w0) != byte_sink_contract::KIND_TEXT {
+        if moho_abi::byte_sink::kind(w0) != moho_abi::byte_sink::Kind::TEXT {
             self.refused += 1;
             return Handled::Nothing;
         }
         let mut bytes = [0u8; MAXIMUM_INLINE_BYTES];
-        match unpack(MessageWords::new(w0, w1, w2), &mut bytes) {
-            Message::Bytes(n) => {
-                let level = byte_sink_contract::severity(w0);
+        match Message::decode(MessageWords::new(w0, w1, w2), &mut bytes) {
+            Ok(Message::Bytes(n)) => {
+                let level = moho_abi::byte_sink::severity(w0).map(|s| s as u8);
                 // Split the borrow: the assembler emits while the store takes the line.
                 let Log {
                     assembler,
@@ -129,12 +129,12 @@ impl Log {
                     store.line(registry, line, now);
                 });
             }
-            Message::EndOfStream => {
+            Ok(Message::EndOfStream) => {
                 if let Some(line) = self.assembler.finish(badge) {
                     self.store.line(&self.registry, line, now);
                 }
             }
-            Message::Malformed => self.refused += 1,
+            Err(_) => self.refused += 1,
         }
         Handled::Nothing
     }

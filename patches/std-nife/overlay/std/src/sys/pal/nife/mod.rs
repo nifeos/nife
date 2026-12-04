@@ -16,7 +16,8 @@
 // public in rustc's eyes whatever module holds it, so the types it names count as reachable, and
 // std refuses a reachable item with no stability attribute. Nothing outside std can name it either
 // way. The feature name `nife_platform` is provisional (minted 2026-12-02 UTC by lane
-// 1158-block-roster-from-moho-abi).
+// 1158-block-roster-from-moho-abi). The contracts below that implement such traits carry the same
+// attribute for the same reason.
 #[unstable(feature = "nife_platform", issue = "none")]
 pub(crate) mod moho_abi;
 // The net_stack socket-contract wire format (opcodes, frame offsets), generated verbatim from
@@ -28,30 +29,8 @@ pub(crate) mod netproto;
 // step. The fs PAL (`sys/fs`) is a client of it. `blk` in there belongs to the other party,
 // hence the allow.
 #[allow(dead_code)]
+#[unstable(feature = "nife_platform", issue = "none")]
 pub(crate) mod fsproto;
-// The wall-clock contract (DECISIONS §43): the clock page's layout and its seqlock, the propose
-// protocol, and the policy, generated verbatim from `src/lib.rs` of the `clock_contract` package by
-// the same xtask step. The time PAL (`sys/time`) is a *reader* of the page and never a writer, so the
-// publish half and the propose half belong to the other parties; hence the allow.
-#[allow(dead_code)]
-pub(crate) mod clockproto;
-// The entropy contract (DECISIONS §44): the request packing and the reply's byte count, generated
-// verbatim from `src/lib.rs` of the `entropy_contract` package by the same xtask step. The random PAL
-// (`sys/random`) is a client of it; `READY` belongs to the service and its spawner, hence the allow.
-#[allow(dead_code)]
-pub(crate) mod entropyproto;
-// The byte-sink contract (milestone 50, notes/sink-protocol.md): the one framing every "write
-// these bytes there" destination speaks, generated verbatim from `src/lib.rs` of the pinned `partsfoundry/byte_sink_contract` by
-// the same xtask step. `sys/stdio` is a *writer* of it, so the receiving half (`unpack`, `Message`)
-// belongs to the sinks; hence the allow.
-#[allow(dead_code)]
-pub(crate) mod sinkproto;
-// The argument page (milestone 205 (how a foreign program is told what to do), DECISIONS §170):
-// the byte argv's layout, generated verbatim from `src/lib.rs` of the pinned `partsfoundry/program_argument_contract` by the same
-// xtask step. `sys/args` is a *reader*; `PageBuilder` belongs to whoever assembles a page (the
-// shell), hence the allow.
-#[allow(dead_code)]
-pub(crate) mod argproto;
 // The name resolver's client wire (milestone 384 (in a capability system the resolver is a grant)),
 // generated verbatim from `crates/domain_name_resolution_contract/src/wire.rs` by the same xtask step.
 // `sys/net`'s `lookup_host` is a client of it; the grant words belong to the spawner, hence the allow.
@@ -63,14 +42,6 @@ pub(crate) mod resolveproto;
 // drift. `rt` re-exports what it reads; `SLOTS` and `STACK_PAGES` are the loader's, hence the allow.
 #[allow(dead_code)]
 pub(crate) mod runtimeproto;
-// The timebase page (milestone 184; riscv64 joined 2026-09-21): where `rt::cntfrq` reads the rate
-// on the two architectures that have no register stating it. Generated verbatim from
-// `src/lib.rs` of the `counter_frequency_contract` package by the same xtask step, so the page's
-// address and layout cannot drift from the kernel that writes it. Compiled only where it is read; aarch64
-// states its rate in `CNTFRQ_EL0`. `build_page` is the kernel's half.
-#[cfg(any(target_arch = "x86_64", target_arch = "riscv64"))]
-#[allow(dead_code)]
-pub(crate) mod counterfreqproto;
 pub(crate) mod rt;
 // The current-CPU page (milestone 812 (`std::thread::spawn` runs real threads in one address
 // space)): a thread's allowance is read from its page, whose layout is `current_cpu_contract`'s,

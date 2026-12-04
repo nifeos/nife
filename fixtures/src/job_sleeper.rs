@@ -69,16 +69,15 @@ fn start(_a0: u64, milliseconds: u64, _a2: u64) -> ! {
 fn say(bytes: &[u8]) {
     let mut off = 0usize;
     while off < bytes.len() {
-        let (words, took) = byte_sink_contract::pack(&bytes[off..]);
-        if !matches!(
-            byte_sink_contract::classify(send(
-                REPORT,
-                words.word_zero,
-                words.word_one,
-                words.word_two
-            )),
-            byte_sink_contract::Sent::Ok
-        ) {
+        let (words, took) = moho_abi::byte_sink::pack(&bytes[off..]);
+        if moho_abi::byte_sink::classify(send(
+            REPORT,
+            words.word_zero,
+            words.word_one,
+            words.word_two,
+        ))
+        .is_err()
+        {
             return;
         }
         off += took;
@@ -87,7 +86,7 @@ fn say(bytes: &[u8]) {
 
 /// End the stream and exit.
 fn done() -> ! {
-    send(REPORT, byte_sink_contract::end_of_stream(), 0, 0);
+    send(REPORT, moho_abi::byte_sink::end_of_stream(), 0, 0);
     exit();
 }
 

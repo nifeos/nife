@@ -3,8 +3,8 @@
 //! A **program, not a shell builtin**: a builtin would run with the shell's entire endowment, where
 //! a program takes an explicit attenuated grant, so `caps rm -r logs` prints the subtree at risk
 //! first and a bug in the recursion reaches only what this process was handed. The recursion is
-//! here because no single call on `file_system_contract` takes a tree away ([`file_system::UNLINK`] refuses a
-//! directory, [`file_system::RMDIR`] a non-empty one): enumerate, unlink, recurse, remove bottom-up, each
+//! here because no single call on `file_system_contract` takes a tree away ([`file_system::Operation::UNLINK`] refuses a
+//! directory, [`file_system::Operation::RMDIR`] a non-empty one): enumerate, unlink, recurse, remove bottom-up, each
 //! step needing its right at that level, so the walk stops where the capabilities stop. An
 //! interrupted run leaves a partial tree and a non-zero exit, since no transaction spans requests.
 
@@ -13,13 +13,13 @@
 //! - **slot 0**: the narrowed directory endpoint, `WRITE`; [`file_system::ROOT`] on it is **the directory
 //!   the name is in**, because taking a name away is an operation on a directory.
 //! - **slot 1**: a report endpoint, `WRITE`: framed text, then one end of stream
-//!   ([`byte_sink_contract::end_of_stream`], its reserved words zero). Output at slot 1, unlike every other
+//!   ([`moho_abi::byte_sink::end_of_stream`], its reserved words zero). Output at slot 1, unlike every other
 //!   program, so both wirings agree (nifeos/record:notes/rm.md, "The program's shape").
 //! - **slot 2** ([`rm::VERDICT_SLOT`]): a verdict endpoint, `WRITE`, optional: the exit status
 //!   and the count, once, after the end of stream ([`grant_plan::rm_report`], [`verdict`]). The
 //!   shell leaves it empty.
 //! - **[`PAGE_VA`]**: the page shared with the FS server. The options ride in the `START` spec
-//!   word ([`file_system_contract::grant`]), and its two name words are zero: the operands are
+//!   word ([`file_system_contract::start_conventions::grant`]), and its two name words are zero: the operands are
 //!   the names slot 0's set capability holds.
 //!
 //! Name: ratified 2026-09-14 (calef, working the unratified worklist), on AGENTS.md's naming
@@ -40,7 +40,8 @@
 #![allow(missing_docs)]
 #![no_main]
 
-use file_system_contract::{directory, directory_entry, file_system, grant};
+use file_system_contract::start_conventions::grant;
+use file_system_contract::{directory, directory_entry, file_system};
 use grant_plan::rm_report as rm;
 use user_mode_runtime::mapped_window::MappedWindow;
 use user_mode_runtime::{call, exit, send};
@@ -70,7 +71,7 @@ const EINVAL: i32 = 22;
 /// `ELOOP`, borrowed for a tree deeper than this program can walk. It is **this program's refusal
 /// and not the filesystem's**, which is why it prints its own sentence for it: nothing was wrong
 /// with the directory.
-const ELOOP: i32 = 40;
+const ELOOP: i32 = 62;
 
 /// How deep the walk goes. This program has no allocator, so the recursion is real stack, and each
 /// level holds a listing buffer by value. Eight matches the shell's path stack (`grant_plan::navigation`) and
@@ -88,8 +89,8 @@ const LISTING: usize = 128;
 /// set may hold. It is one frame at the top of the stack and is never held across the recursion,
 /// which is why it can be larger than [`LISTING`] on a program with four stack pages.
 const SET_LISTING: usize = directory_entry::record_len(0)
-    * file_system_contract::nameset::MAXIMUM_NAMES
-    + file_system_contract::nameset::MAXIMUM_NAME_SET_BYTES;
+    * file_system_contract::start_conventions::nameset::MAXIMUM_NAMES
+    + file_system_contract::start_conventions::nameset::MAXIMUM_NAME_SET_BYTES;
 
 /// The most rounds one directory takes before the walk gives up on it. A ceiling rather than a limit
 /// on directories: **each round removes everything it saw and starts again at cursor 0**, because a
@@ -118,11 +119,12 @@ fn get_page(n: usize, out: &mut [u8]) {
 
 /// One request that names something: stage the name in the shared page and call. The reply is the
 /// contract's `i64`, so a negative value is a negated errno.
-fn name_call(verb: u64, handle: u64, name: &[u8], w1: u64) -> i64 {
+fn name_call(verb: file_system::Operation, handle: u64, name: &[u8], w1: u64) -> i64 {
     put_page(name);
     call(
         DIR,
-        file_system::request(verb, handle, name.len() as u64),
+        file_system::request(verb, handle, name.len() as u64)
+            .expect("a request the contract packs"),
         w1,
     )
     .0 as i64
@@ -132,17 +134,22 @@ fn name_call(verb: u64, handle: u64, name: &[u8], w1: u64) -> i64 {
 /// program is exiting shortly either way, and a handle nobody closes pins a node in a server whose
 /// table outlives its clients.
 fn close(handle: u64) {
-    call(DIR, file_system::request(file_system::CLOSE, handle, 0), 0);
+    call(
+        DIR,
+        file_system::request(file_system::Operation::CLOSE, handle, 0)
+            .expect("a request the contract packs"),
+        0,
+    );
 }
 
 /// **Remove `name` from the directory `parent` names**, recursing if it is a directory and `-r` is
 /// on. Returns the errno of the first failure, or `Ok`.
 ///
 /// The order of the two attempts is the whole of "`rm` on a directory is a refusal, never a silent
-/// escalation": the [`file_system::UNLINK`] goes first, and its `EISDIR` is what a plain `rm` reports. The
+/// escalation": the [`file_system::Operation::UNLINK`] goes first, and its `EISDIR` is what a plain `rm` reports. The
 /// recursive path is only reached because the option said so.
 fn remove(parent: u64, name: &[u8], flags: u64, depth: usize, count: &mut u64) -> Result<(), i32> {
-    let r = name_call(file_system::UNLINK, parent, name, 0);
+    let r = name_call(file_system::Operation::UNLINK, parent, name, 0);
     if r == 0 {
         *count += 1;
         if flags & grant_plan::rm_options::VERBOSE != 0 {
@@ -180,7 +187,7 @@ fn remove(parent: u64, name: &[u8], flags: u64, depth: usize, count: &mut u64) -
     // grant that carries less is `ENOENT` from the rung above: **a `rm` handed the narrow grant
     // cannot even learn there is a subtree there.**
     let child = name_call(
-        file_system::OPENDIR,
+        file_system::Operation::OPENDIR,
         parent,
         name,
         directory::rights::REMOVE_TREE,
@@ -195,7 +202,7 @@ fn remove(parent: u64, name: &[u8], flags: u64, depth: usize, count: &mut u64) -
 
     // Bottom-up: the name goes only once nothing is behind it. A `RMDIR` before this point would
     // have been `ENOTEMPTY`, which is the contract refusing to let one call take a tree away.
-    let r = name_call(file_system::RMDIR, parent, name, 0);
+    let r = name_call(file_system::Operation::RMDIR, parent, name, 0);
     if r < 0 {
         diagnose(name, (-r) as i32);
         return Err((-r) as i32);
@@ -222,7 +229,8 @@ fn empty(handle: u64, flags: u64, depth: usize, count: &mut u64) -> Result<(), i
     for _ in 0..MAXIMUM_ROUNDS {
         let n = call(
             DIR,
-            file_system::request(file_system::READDIR, handle, 0),
+            file_system::request(file_system::Operation::READDIR, handle, 0)
+                .expect("a request the contract packs"),
             0,
         )
         .0 as i64;
@@ -247,7 +255,7 @@ fn empty(handle: u64, flags: u64, depth: usize, count: &mut u64) -> Result<(), i
         get_page(n, &mut buf);
 
         let mut progress = false;
-        for (name, _) in directory_entry::iter(&buf[..n]) {
+        for directory_entry::Entry { name, .. } in directory_entry::iter(&buf[..n]) {
             match remove(handle, name, flags, depth, count) {
                 Ok(()) => progress = true,
                 Err(e) => first_error = first_error.or(Some(e)),
@@ -271,7 +279,8 @@ fn empty(handle: u64, flags: u64, depth: usize, count: &mut u64) -> Result<(), i
 fn sweep(flags: u64, count: &mut u64) -> Result<(), i32> {
     let n = call(
         DIR,
-        file_system::request(file_system::READDIR, file_system::ROOT, 0),
+        file_system::request(file_system::Operation::READDIR, file_system::ROOT, 0)
+            .expect("a request the contract packs"),
         0,
     )
     .0 as i64;
@@ -287,7 +296,7 @@ fn sweep(flags: u64, count: &mut u64) -> Result<(), i32> {
     get_page(n, &mut buf);
 
     let mut first_error = None;
-    for (name, _) in directory_entry::iter(&buf[..n]) {
+    for directory_entry::Entry { name, .. } in directory_entry::iter(&buf[..n]) {
         if let Err(e) = remove(file_system::ROOT, name, flags, 0, count) {
             first_error = first_error.or(Some(e));
         }
@@ -364,13 +373,13 @@ fn text(bytes: &[u8]) {
 ///
 /// This program's manifest declares [`grant_contract::OutputDeclaration::Bytes`], the sink contract:
 /// self-framing byte messages ending in `(end_of_stream(), 0, 0)`, which the shell reads through
-/// `byte_sink_contract::unpack`, so `rm -rv logs | wc` works. The contract reserves the end of
+/// `moho_abi::byte_sink::Message::decode`, so `rm -rv logs | wc` works. The contract reserves the end of
 /// stream's other two words, so the status and the count cannot ride there; they go to
 /// [`VERDICT`]. A `SEND` returns only once its message is received, so the verdict cannot overtake
 /// the text: when it goes out, the reader already holds every line and the end. With no verdict
 /// endpoint the second `SEND` is refused, and nothing is lost that the spawner asked for.
 fn verdict(status: u64, count: u64) {
-    send(REPORT, byte_sink_contract::end_of_stream(), 0, 0);
+    send(REPORT, moho_abi::byte_sink::end_of_stream(), 0, 0);
     send(VERDICT, status, count, 0);
 }
 
@@ -383,24 +392,24 @@ interfaces_note::carry_interfaces!(&[
         version: moho_abi::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: byte_sink_contract::INTERFACE_ID,
-        version: byte_sink_contract::VERSION
+        id: moho_abi::byte_sink::INTERFACE_ID,
+        version: moho_abi::byte_sink::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: clock_contract::INTERFACE_ID,
-        version: clock_contract::VERSION
+        id: moho_abi::clock::INTERFACE_ID,
+        version: moho_abi::clock::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: counter_frequency_contract::INTERFACE_ID,
-        version: counter_frequency_contract::VERSION
+        id: moho_abi::counter_frequency::INTERFACE_ID,
+        version: moho_abi::counter_frequency::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: current_cpu_contract::INTERFACE_ID,
         version: current_cpu_contract::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: entropy_contract::INTERFACE_ID,
-        version: entropy_contract::VERSION
+        id: moho_abi::entropy::INTERFACE_ID,
+        version: moho_abi::entropy::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: file_system_contract::file_system::INTERFACE_ID,
@@ -411,8 +420,8 @@ interfaces_note::carry_interfaces!(&[
         version: grant_contract::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: program_argument_contract::INTERFACE_ID,
-        version: program_argument_contract::VERSION
+        id: moho_abi::program_argument::INTERFACE_ID,
+        version: moho_abi::program_argument::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: socket_contract::INTERFACE_ID,

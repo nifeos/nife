@@ -916,8 +916,9 @@ fn corpses_in_each_others_processes_are_both_reapable() {
 }
 
 /// Give `waiter`, an embryo at [`super::address_wait_tests::WAITER`], `space` in slot 0, start it
-/// and wait until it has parked on its address wait.
-fn park_waiter(waiter: u64, space: u64) {
+/// and wait until it sleeps on its address wait, off its core. It is the only member of `pid`. The
+/// wait lists a waiter before its switch, and a waiter killed in that gap finishes itself there.
+fn park_waiter(waiter: u64, space: u64, pid: sched::ProcessId) {
     sched::thread_control_block_insert_capability(
         waiter,
         crate::capability_object::address_space_capability(space, Rights::READ),
@@ -929,13 +930,16 @@ fn park_waiter(waiter: u64, space: u64) {
         wait_for(5, || sched::address_wait_waiters(space, VA) == 1),
         "the waiter never parked",
     );
+    assert!(
+        wait_for(5, || sched::is_process_asleep(pid)),
+        "the waiter never left its core",
+    );
 }
 
 /// **A blocked member elsewhere does not hold its process's region.** The process's page comes from
 /// one region and a member's thread control block from another, and the member is parked on an
-/// address wait. Destroying the process's region ends that member where it is blocked and succeeds,
-/// retried only while the member is still leaving its core; the member's own region comes back
-/// afterwards.
+/// address wait. Destroying the process's region ends that member where it is blocked and succeeds;
+/// the member's own region comes back afterwards.
 ///
 /// Falsification: replayable `system_tests/falsifications/user.process_tests.a_blocked_member_elsewhere_does_not_hold_the_region_of_its_process.patch`
 #[test_case]
@@ -945,7 +949,7 @@ fn a_blocked_member_elsewhere_does_not_hold_the_region_of_its_process() {
     let (space, _) = lay_out(region, &[super::address_wait_tests::WAITER]);
     let (process, pid) = create_process(region, space);
     let (waiter, waiter_tcb) = join(threads, process, 0, STACK_VA);
-    park_waiter(waiter, space);
+    park_waiter(waiter, space, pid);
     assert!(
         wait_for(5, || sched::reclaim_region(region).is_ok()),
         "a member that can never run again held its process's region",
@@ -976,7 +980,7 @@ fn a_member_elsewhere_stranded_killed_does_not_hold_the_region_of_its_process() 
     let (space, _) = lay_out(region, &[super::address_wait_tests::WAITER]);
     let (process, pid) = create_process(region, space);
     let (waiter, waiter_tcb) = join(threads, process, 0, STACK_VA);
-    park_waiter(waiter, space);
+    park_waiter(waiter, space, pid);
     sched::strand_member(pid, waiter);
     assert!(
         wait_for(5, || sched::reclaim_region(region).is_ok()),
@@ -1006,9 +1010,9 @@ fn a_refused_pass_leaves_a_corpse_elsewhere_to_its_process() {
     let region = crate::memory_region::create(32).expect("no region");
     let threads = crate::memory_region::create(4).expect("no thread region");
     let (space, _) = lay_out(region, &[super::address_wait_tests::WAITER, SPINNER]);
-    let (process, _) = create_process(region, space);
+    let (process, pid) = create_process(region, space);
     let (waiter, waiter_tcb) = join(threads, process, 0, STACK_VA);
-    park_waiter(waiter, space);
+    park_waiter(waiter, space, pid);
     let (spinner, spinner_tcb) = join(threads, process, 1, STACK_B_VA);
     sched::start_thread_control_block(spinner, [0; 4]).expect("start the spinner");
     assert!(
@@ -1093,11 +1097,7 @@ fn a_stranded_resident_reports_the_end_of_its_process() {
     let (process, pid) = create_process(region, space);
     let (waiter, waiter_tcb) = join(region, process, 0, STACK_VA);
     supervise(waiter, supervisor);
-    park_waiter(waiter, space);
-    assert!(
-        wait_for(5, || sched::is_process_asleep(pid)),
-        "the waiter never left its core",
-    );
+    park_waiter(waiter, space, pid);
     let (spinner, spinner_tcb) = join(region, process, 1, STACK_B_VA);
     sched::start_thread_control_block(spinner, [0; 4]).expect("start the spinner");
     sched::strand_member(pid, waiter);
@@ -1197,6 +1197,10 @@ fn a_member_stranded_killed_on_an_address_wait_is_finished_and_reaped() {
         wait_for(5, || sched::address_wait_waiters(space, VA) == 1),
         "the waiter never parked",
     );
+    assert!(
+        wait_for(5, || sched::is_process_asleep(pid)),
+        "the waiter never left its core",
+    );
 
     sched::strand_member(pid, waiter);
     sched::reap_corpses_now(pid);
@@ -1226,6 +1230,195 @@ fn a_member_stranded_killed_on_an_address_wait_is_finished_and_reaped() {
         wait_for(5, || sched::reclaim_region(region).is_ok()),
         "the process's region did not come back"
     );
+}
+
+/// **The replier.** Start arguments: a capability slot, the address of its own cell, a word, the
+/// address of the go word. Stores `1` in its cell, spins until the go word is not zero, invokes
+/// `REPLY` on the slot with the word, stores the result at `+8` of its cell, then
+/// `SYSTEM_CALL_EXIT_THREAD(0)`.
+#[cfg(target_arch = "aarch64")]
+const REPLIER: &[u32] = &[
+    0xAA00_03F3,                                          // mov  x19, x0
+    0xAA01_03F4,                                          // mov  x20, x1
+    0xAA02_03F5,                                          // mov  x21, x2
+    0xD280_0029,                                          // mov  x9, #1
+    0xF900_0289,                                          // str  x9, [x20]
+    0xF940_006A,                                          // ldr  x10, [x3]
+    0xB4FF_FFEA,                                          // cbz  x10, .-4
+    0xAA13_03E0,                                          // mov  x0, x19
+    0xD280_0001 | ((moho_abi::reply::REPLY as u32) << 5), // movz x1, #REPLY
+    0xAA15_03E2,                                          // mov  x2, x21
+    0xD280_0003,                                          // mov  x3, #0
+    0xD280_0004,                                          // mov  x4, #0
+    0xD280_0048,                                          // mov  x8, #2  (SYSTEM_CALL_INVOKE)
+    0xD400_0001,                                          // svc  #0
+    0xF900_0680,                                          // str  x0, [x20, #8]
+    0xD280_0000,                                          // mov  x0, #0
+    0xD280_0001,                                          // mov  x1, #0
+    0xD280_0002,                                          // mov  x2, #0
+    0xD280_0003,                                          // mov  x3, #0
+    0xD280_0004,                                          // mov  x4, #0
+    0xD280_0088,                                          // mov  x8, #4  (SYSTEM_CALL_EXIT_THREAD)
+    0xD400_0001,                                          // svc  #0
+    0x1400_0000,                                          // b    .
+];
+#[cfg(target_arch = "riscv64")]
+const REPLIER: &[u32] = &[
+    0x0005_0913,                                                        // mv   s2, a0
+    0x0005_8993,                                                        // mv   s3, a1
+    0x0006_0A13,                                                        // mv   s4, a2
+    0x0010_0293,                                                        // li   t0, 1
+    0x0059_B023,                                                        // sd   t0, 0(s3)
+    0x0006_B303,                                                        // ld   t1, 0(a3)
+    0xFE03_0EE3,                                                        // beqz t1, .-4
+    0x0009_0513,                                                        // mv   a0, s2
+    0x0000_05B7 | ((moho_abi::reply::REPLY as u32 + 0x800) & 0xF_F000), // lui a1, %hi(REPLY)
+    0x0005_8593 | ((moho_abi::reply::REPLY as u32) << 20),              // addi a1, a1, %lo(REPLY)
+    0x000A_0613,                                                        // mv   a2, s4
+    0x0000_0693,                                                        // li   a3, 0
+    0x0000_0713,                                                        // li   a4, 0
+    0x0020_0893, // li   a7, 2             (SYSTEM_CALL_INVOKE)
+    0x0000_0073, // ecall
+    0x00A9_B423, // sd   a0, 8(s3)
+    0x0000_0513, // li   a0, 0
+    0x0000_0593, // li   a1, 0
+    0x0000_0613, // li   a2, 0
+    0x0000_0693, // li   a3, 0
+    0x0000_0713, // li   a4, 0
+    0x0040_0893, // li   a7, 4             (SYSTEM_CALL_EXIT_THREAD)
+    0x0000_0073, // ecall
+    0x0000_006F, // j    .
+];
+/// `mov r12, rdi; mov r13, rsi; mov r14, rdx; mov qword [r13], 1; mov rax, [rcx]; test rax, rax;
+/// jz .-6; mov rdi, r12; mov esi, REPLY; mov rdx, r14; xor r10d, r10d; xor r8d, r8d; mov eax, 2;
+/// system call; mov [r13 + 8], rdi; xor edi, edi; xor esi, esi; xor edx, edx; xor r10d, r10d;
+/// xor r8d, r8d; mov eax, 4; system call; jmp .`, then `nop`s to a word.
+#[cfg(target_arch = "x86_64")]
+const REPLIER: &[u32] = &[
+    0x49FC_8949,
+    0x8949_F589,
+    0x45C7_49D6,
+    0x0000_0100,
+    0x018B_4800,
+    0x74C0_8548,
+    0xE789_4CF8,
+    0x0000_00BE | ((moho_abi::reply::REPLY as u32) << 8),
+    0xF289_4C00,
+    0x45D2_3145,
+    0x02B8_C031,
+    0x0F00_0000,
+    0x7D89_4905,
+    0x31FF_3108,
+    0x45D2_31F6,
+    0x3145_D231,
+    0x0004_B8C0,
+    0x050F_0000,
+    0x9090_FEEB,
+    0x9090_9090,
+];
+
+/// **Two threads of one process answer through one `Reply`, and exactly one answer is taken**
+/// (milestone 959 (a reply is consumed and delivered under one hold)).
+///
+/// Each round, both members of the process spin until the go word is set, then `REPLY` on one slot
+/// of the table they share. The client's next call is to a second server, which answers it only
+/// after both members have finished, so an answer the second member delivered late would be what
+/// that call returns. One member gets 0 and the other `NoSuchSlot`.
+///
+/// Falsification: replayable `system_tests/falsifications/user.process_tests.one_of_two_threads_holding_one_reply_answers_and_the_other_has_no_such_slot.patch`
+#[test_case]
+fn one_of_two_threads_holding_one_reply_answers_and_the_other_has_no_such_slot() {
+    use core::sync::atomic::{AtomicU64, Ordering};
+    const ROUNDS: u64 = 32;
+    const GO: u64 = 64;
+    const SECOND: u64 = 0xB2;
+    static ANSWERS: [AtomicU64; 2] = [AtomicU64::new(0), AtomicU64::new(0)];
+    static FINISHED: AtomicU64 = AtomicU64::new(0);
+    FINISHED.store(0, Ordering::SeqCst);
+
+    let endpoints = crate::memory_region::create(2).expect("no region for the rendezvous");
+    let first = sched::create_rendezvous_from(endpoints).expect("no first rendezvous");
+    let second = sched::create_rendezvous_from(endpoints).expect("no second rendezvous");
+    let client = sched::spawn(move || {
+        for round in 0..ROUNDS {
+            let a = sched::ipc_call(first, [round, 0]);
+            let b = sched::ipc_call(second, [round, 0]);
+            ANSWERS[0].store(a[0], Ordering::SeqCst);
+            ANSWERS[1].store(b[0], Ordering::SeqCst);
+            FINISHED.fetch_add(1, Ordering::SeqCst);
+        }
+    })
+    .expect("spawn the client");
+
+    for round in 0..ROUNDS {
+        // A process per round: it ends with the last of its two members.
+        let region = crate::memory_region::create(32).expect("no region");
+        let (space, page) = lay_out(region, &[REPLIER]);
+        let store = |offset: u64, value: u64| {
+            // SAFETY: a data frame retyped for this test, through the direct map.
+            unsafe {
+                core::ptr::write_volatile((mmu::phys_to_virt(page) + offset) as *mut u64, value);
+            }
+        };
+        store(GO, 0);
+        let (process, _) = create_process(region, space);
+        let members = [STACK_VA, STACK_B_VA].map(|stack| join(region, process, 0, stack));
+
+        let own = sched::inter_process_communication_receive_capability(first)[1];
+        let reply = sched::current_capability(own).expect("no Reply to the first call");
+        let shared = sched::thread_control_block_insert_capability(members[0].0, reply, None)
+            .expect("file the Reply in the table the members share");
+        sched::delete_current_capability(own).expect("drop the test's own copy");
+        for (i, (tid, _)) in members.iter().enumerate() {
+            let i = i as u64;
+            sched::start_thread_control_block(*tid, [shared, VA + 16 * i, 1 + i, VA + GO])
+                .expect("start a member");
+        }
+        assert!(
+            wait_for(5, || word(page, 0) == 1 && word(page, 16) == 1),
+            "round {round}: a member never reached the go word",
+        );
+        store(GO, 1);
+
+        let next = sched::inter_process_communication_receive_capability(second)[1];
+        assert!(
+            wait_for(5, || members.iter().all(|m| !sched::is_thread_present(m.0))),
+            "round {round}: a member did not finish",
+        );
+        sched::ipc_reply(next, [SECOND, 0]).expect("answer the second call");
+        assert!(
+            wait_for(5, || FINISHED.load(Ordering::SeqCst) == round + 1),
+            "round {round}: the client's second call did not return",
+        );
+
+        let results = [word(page, 8) as i64, word(page, 24) as i64];
+        let refused = Error::NoSuchSlot as i64;
+        let taken = match results {
+            [0, r] if r == refused => 1,
+            [r, 0] if r == refused => 2,
+            _ => panic!("round {round}: the members' answers returned {results:?}"),
+        };
+        assert_eq!(
+            ANSWERS[0].load(Ordering::SeqCst),
+            taken,
+            "round {round}: the first call returned the refused answer",
+        );
+        assert_eq!(
+            ANSWERS[1].load(Ordering::SeqCst),
+            SECOND,
+            "round {round}: the second call returned an answer to the first",
+        );
+        for slot in [process, members[0].1, members[1].1] {
+            let _ = sched::delete_current_capability(slot);
+        }
+        sched::reclaim_region(region).expect("the process's region did not come back");
+    }
+
+    assert!(
+        wait_for(5, || !sched::is_thread_present(client)),
+        "the client did not finish",
+    );
+    sched::reclaim_region(endpoints).expect("the rendezvous region did not come back");
 }
 
 /// **A member that has left its process no longer names the process's capability table.** A reaper
@@ -1264,6 +1457,10 @@ fn a_member_that_has_left_does_not_name_a_freed_table() {
     assert!(
         wait_for(5, || sched::address_wait_waiters(space, VA) == 1),
         "the waiter never parked",
+    );
+    assert!(
+        wait_for(5, || sched::is_process_asleep(pid)),
+        "the waiter never left its core",
     );
     assert_eq!(
         sched::names_its_own_table(waiter),

@@ -19,7 +19,7 @@
 
 //! # EXAMPLES
 //! ```
-//! use byte_sink_contract::{end_of_stream, pack};
+//! use moho_abi::byte_sink::{end_of_stream, pack};
 //!
 //! let (words, n) = pack(b"hello\n"); // SEND these three words: append n bytes
 //! assert_eq!(n, 6);
@@ -97,7 +97,12 @@ fn open_for_writing() -> u64 {
     let name = fixture::SINK_NAME.as_bytes();
     put(name);
     let created = fs_call(
-        file_system::request(file_system::CREATE, file_system::ROOT, name.len() as u64),
+        file_system::request(
+            file_system::Operation::CREATE,
+            file_system::ROOT,
+            name.len() as u64,
+        )
+        .expect("a request the contract packs"),
         0,
     );
     if created >= 0 {
@@ -105,7 +110,12 @@ fn open_for_writing() -> u64 {
     }
     put(name);
     let opened = fs_call(
-        file_system::request(file_system::OPEN, file_system::ROOT, name.len() as u64),
+        file_system::request(
+            file_system::Operation::OPEN,
+            file_system::ROOT,
+            name.len() as u64,
+        )
+        .expect("a request the contract packs"),
         0,
     );
     if opened < 0 {
@@ -113,7 +123,8 @@ fn open_for_writing() -> u64 {
         exit();
     }
     if fs_call(
-        file_system::request(file_system::TRUNCATE, opened as u64, 0),
+        file_system::request(file_system::Operation::TRUNCATE, opened as u64, 0)
+            .expect("a request the contract packs"),
         0,
     ) < 0
     {
@@ -134,16 +145,17 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
     let mut off = 0u64;
     loop {
         let (w0, w1, w2) = receive(SINK);
-        let mut buf = [0u8; byte_sink_contract::MAXIMUM_INLINE_BYTES];
-        match byte_sink_contract::unpack(
-            byte_sink_contract::MessageWords::new(w0, w1, w2),
+        let mut buf = [0u8; moho_abi::byte_sink::MAXIMUM_INLINE_BYTES];
+        match moho_abi::byte_sink::Message::decode(
+            moho_abi::byte_sink::MessageWords::new(w0, w1, w2),
             &mut buf,
         ) {
-            byte_sink_contract::Message::Bytes(0) => {}
-            byte_sink_contract::Message::Bytes(n) => {
+            Ok(moho_abi::byte_sink::Message::Bytes(0)) => {}
+            Ok(moho_abi::byte_sink::Message::Bytes(n)) => {
                 put(&buf[..n]);
                 let wrote = fs_call(
-                    file_system::request(file_system::WRITE, handle, n as u64),
+                    file_system::request(file_system::Operation::WRITE, handle, n as u64)
+                        .expect("a request the contract packs"),
                     off,
                 );
                 if wrote != n as i64 {
@@ -154,15 +166,19 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
                 }
                 off += n as u64;
             }
-            byte_sink_contract::Message::EndOfStream => break,
-            byte_sink_contract::Message::Malformed => {
+            Ok(moho_abi::byte_sink::Message::EndOfStream) => break,
+            Err(_) => {
                 send(REPORT, fixture::BAD, w0, off);
                 exit();
             }
         }
     }
 
-    let _ = fs_call(file_system::request(file_system::CLOSE, handle, 0), 0);
+    let _ = fs_call(
+        file_system::request(file_system::Operation::CLOSE, handle, 0)
+            .expect("a request the contract packs"),
+        0,
+    );
     send(REPORT, fixture::DONE, off, 0);
     exit();
 }

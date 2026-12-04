@@ -23,7 +23,7 @@ impl Host {
         }
         let speed = device.context.speed;
         self.transfer(d, SetupPacket::set_configuration(hub.configuration))?;
-        let n = self.transfer(d, get_hub_descriptor(HUB_DESCRIPTOR_MAXIMUM_BYTES))?;
+        let n = self.transfer(d, get_hub_descriptor(MAXIMUM_HUB_DESCRIPTOR_BYTES))?;
         // SAFETY: as in `configure`.
         let hub_descriptor = HubDescriptor::parse(&unsafe { control_buffer().as_slice() }[..n])
             .map_err(|r| (BringUpStep::HubFailed, hub_code(r)))?;
@@ -75,7 +75,7 @@ impl Host {
         }
         self.queue_status(d);
 
-        for setup in power_on_every_port(&hub_descriptor) {
+        for setup in power_on_all_ports(&hub_descriptor) {
             // A port whose power request is refused reads as unpowered and is refused in its turn.
             // A hub that does not answer has been given back.
             match self.transfer(d, setup) {
@@ -210,7 +210,7 @@ impl Host {
 
     /// Disable hub `d`'s `port`. A hub that refuses is left as it is: nothing more can be done.
     pub(super) fn disable_port(&mut self, d: usize, port: NonZeroU8) {
-        let _ = self.transfer(d, clear_port_feature(port, PortFeature::Enable));
+        let _ = self.transfer(d, clear_port_enable(port));
     }
 
     /// Carry out `plan` on hub `d`'s port to its end. However it fails, the hub may have enabled
@@ -239,7 +239,7 @@ impl Host {
     ) -> Result<PortProgress, Fail> {
         let end = deadline(HUB_PORT_TIMEOUT_MILLISECONDS);
         while !past(end) {
-            let n = match plan.next_action() {
+            let n = match plan.action() {
                 PortAction::Request(setup) => self.transfer(d, setup)?,
                 PortAction::Wait { milliseconds } => {
                     sleep_milliseconds(u64::from(milliseconds));
@@ -248,7 +248,7 @@ impl Host {
             };
             // SAFETY: as in `configure`; after a wait or a request with no data stage, `n` is 0.
             let reply = &unsafe { control_buffer().as_slice() }[..n];
-            match plan.consume(reply) {
+            match plan.advance(reply) {
                 Ok(PortProgress::Continue(next)) => plan = next,
                 Ok(end) => return Ok(end),
                 Err(refusal) => return Err((BringUpStep::HubFailed, port_code(refusal))),
@@ -276,6 +276,7 @@ impl Host {
         if self.keyboard.is_some_and(|k| k.device == d) {
             self.keyboard = None;
             self.found = None;
+            self.repeat.stop();
             self.reports = [None; direct_memory_access::REPORTS_QUEUED as usize];
         }
     }
@@ -405,7 +406,7 @@ impl Host {
     /// arrived when no keyboard is being served. One that arrives while a keyboard is served has
     /// its port disabled, so it never answers at address 0 beside the next device brought up.
     pub(super) fn service_hub_port(&mut self, d: usize, port: NonZeroU8) {
-        match self.drive_port(d, PortConnection::changed(port)) {
+        match self.drive_port(d, PortConnection::after_status_change(port)) {
             Ok(PortProgress::Enabled { speed }) => {
                 // A connection change on a port that still holds devices is a replug.
                 self.tear_down_below(Some(d), port.get());
@@ -439,7 +440,7 @@ pub(super) fn clear_endpoint_halt(address: u8) -> SetupPacket {
             RequestKind::Standard,
             Recipient::Endpoint,
         ),
-        request: hub::CLEAR_FEATURE,
+        request: request::CLEAR_FEATURE,
         value: 0,
         index: u16::from(address),
         length: 0,

@@ -27,6 +27,7 @@ use pci_configuration_space::{
 };
 
 use crate::arch::mmu::{self, PCI_BAR_MAPPED, PCI_ECAM_BUSES};
+use crate::pci_messages::{program_msi, program_msix};
 
 /// One bus of ECAM configuration space: 32 devices of 8 functions of 4 KiB.
 const BUS_BYTES: u64 = 0x10_0000;
@@ -226,7 +227,7 @@ pub(crate) fn survey() -> usize {
 /// recorded (the JH7110's tree, an x86 machine with no MCFG) reports nobody home with no MMIO
 /// access. Single-hart boot-path code (see `BAR_NEXT`); the store order (cursor and limit before
 /// the base that stands for "present") is documentation, not synchronization.
-fn is_host_bridge_present() -> bool {
+pub(crate) fn is_host_bridge_present() -> bool {
     if ECAM_BASE.load(Ordering::Relaxed) != 0 {
         return true;
     }
@@ -305,9 +306,9 @@ const COMMAND_IO_SPACE_ENABLE: u32 = 1 << 0;
 /// Name: provisional. Considered: writing the placed address back into the crate's `Bar`, which
 /// has no setter, since a `Bar` states what the function reported.
 #[derive(Debug, Clone, Copy)]
-struct PlacedBar {
-    base_physical_address: u64,
-    size_bytes: u64,
+pub(crate) struct PlacedBar {
+    pub(crate) base_physical_address: u64,
+    pub(crate) size_bytes: u64,
 }
 
 /// Say that a function is refused because its MSI-X capability is.
@@ -471,7 +472,7 @@ fn adopt(bus_device_function: BusDeviceFunction, index: usize, bar: &PlacedBar) 
 
 /// Callers sit behind [`is_host_bridge_present`], which is what makes the cached base nonzero and
 /// the window below it device-mapped.
-fn cfg_read32(bus_device_function: BusDeviceFunction, off: u32) -> u32 {
+pub(crate) fn cfg_read32(bus_device_function: BusDeviceFunction, off: u32) -> u32 {
     let va = mmu::phys_to_virt(
         ECAM_BASE.load(Ordering::Relaxed)
             + u64::from(bus_device_function.ecam_offset())
@@ -556,7 +557,7 @@ pub(crate) fn print_dma_path(rid: u32) {
     }
 }
 
-fn cfg_write32(bus_device_function: BusDeviceFunction, off: u32, v: u32) {
+pub(crate) fn cfg_write32(bus_device_function: BusDeviceFunction, off: u32, v: u32) {
     let va = mmu::phys_to_virt(
         ECAM_BASE.load(Ordering::Relaxed)
             + u64::from(bus_device_function.ecam_offset())
@@ -570,7 +571,7 @@ fn cfg_write32(bus_device_function: BusDeviceFunction, off: u32, v: u32) {
 /// [`cfg_write32`]. Callers sit behind [`is_host_bridge_present`], as those two require.
 ///
 /// Name: provisional. Considered: `EcamWindow`; the type holds no window, only the way in.
-struct Ecam;
+pub(crate) struct Ecam;
 
 impl ConfigurationAccess for Ecam {
     fn read(&mut self, function: BusDeviceFunction, offset: u32) -> u32 {
@@ -961,8 +962,19 @@ fn bind_function_interrupt(
             {
                 return Some((intid, VIRTUAL_IO_MSIX_NO_VECTOR));
             }
-            let vector = program_msix(bus_device_function, bars, target)?;
-            Some((intid, vector))
+            match program_msix(bus_device_function, bars, target) {
+                Some(vector) => Some((intid, vector)),
+                None => {
+                    crate::println!(
+                        "  pci: {:02x}:{:02x}.{} was handed message vector {intid} and cannot send \
+                         it; the function is not brought up",
+                        bus_device_function.bus(),
+                        bus_device_function.device(),
+                        bus_device_function.function()
+                    );
+                    None
+                }
+            }
         }
         None if !is_intx_routed() => {
             crate::println!(
@@ -979,46 +991,6 @@ fn bind_function_interrupt(
         #[cfg(not(target_arch = "x86_64"))]
         None => Some((intx_intid(bus_device_function)?, VIRTUAL_IO_MSIX_NO_VECTOR)),
     }
-}
-
-/// Point this function's one MSI vector at `target` and enable it. `false`, having touched
-/// nothing, when the function has no MSI capability.
-///
-/// Address and data first, enable last, so no half-written message is ever live; one vector
-/// (Multiple Message Enable left 0), because one is what every driver here asks for.
-fn program_msi(bus_device_function: BusDeviceFunction, target: MsiTarget) -> bool {
-    let Some(capability) = pci_configuration_space::msi_capability(bus_device_function, &mut Ecam)
-    else {
-        return false;
-    };
-    cfg_write32(
-        bus_device_function,
-        capability.message_address_low(),
-        target.message_address as u32,
-    );
-    if capability.is_64_bit() {
-        cfg_write32(
-            bus_device_function,
-            capability.message_address_low() + 4,
-            (target.message_address >> 32) as u32,
-        );
-    }
-    // The data register is 16 bits, and the dword holding it has the (64-bit) layout's reserved
-    // half or the next register above it; a read-modify-write keeps whichever it is.
-    let old = cfg_read32(bus_device_function, capability.message_data_register());
-    cfg_write32(
-        bus_device_function,
-        capability.message_data_register(),
-        (old & 0xffff_0000) | (target.data & 0xffff),
-    );
-    let head = cfg_read32(bus_device_function, capability.capability_offset());
-    let control = ((head >> 16) as u16 & !(0x7 << 4)) | pci_configuration_space::MSI_ENABLE;
-    cfg_write32(
-        bus_device_function,
-        capability.capability_offset(),
-        (head & 0xffff) | (control as u32) << 16,
-    );
-    true
 }
 
 /// **Where entry 0 of `bus_device_function`'s MSI-X table lives, as a physical address**: the BAR its BIR names,
@@ -1118,81 +1090,6 @@ fn intx_intid(bus_device_function: BusDeviceFunction) -> Option<u32> {
         bus_device_function,
         pin,
     ))
-}
-
-/// Point entry 0 of this function's MSI-X table at `target` and arm it. Returns the table index
-/// the device must be told to raise, or `None` (loudly) when the function has no usable table.
-///
-/// `bars` are the placed BARs: the table lives in the one its BIR names, and one that is unplaced
-/// or too small is refused. The entry is written before MSI-X Enable, its mask cleared last, and
-/// Function Mask cleared explicitly because some parts set it at reset. See nifeos/record:notes/pcie.md,
-/// "Placing BARs, and routing interrupts".
-fn program_msix(
-    bus_device_function: BusDeviceFunction,
-    bars: &[Option<PlacedBar>; 6],
-    target: MsiTarget,
-) -> Option<u16> {
-    let capability = match pci_configuration_space::msix_capability(bus_device_function, &mut Ecam)
-    {
-        Ok(Some(capability)) => capability,
-        Ok(None) => {
-            crate::println!(
-                "  pci: the function at {:02x}:{:02x}.{} declares no MSI-X, and this kernel takes \
-                 no other route for its interrupt",
-                bus_device_function.bus(),
-                bus_device_function.device(),
-                bus_device_function.function(),
-            );
-            return None;
-        }
-        Err(refused) => {
-            crate::println!(
-                "  pci: the MSI-X capability of the function at {:02x}:{:02x}.{} was refused \
-                 ({refused}), and this kernel takes no other route for its interrupt",
-                bus_device_function.bus(),
-                bus_device_function.device(),
-                bus_device_function.function(),
-            );
-            return None;
-        }
-    };
-
-    // Entry 0: every device this tree attaches uses a single queue's completion.
-    let bar = bars.get(usize::from(capability.table_bar()))?.as_ref()?;
-    let entry = u64::from(capability.table_offset());
-    if entry + pci_configuration_space::MSIX_ENTRY_BYTES > bar.size_bytes {
-        crate::println!(
-            "  pci: the MSI-X table of the function at {:02x} does not fit its own BAR{}",
-            bus_device_function.device(),
-            capability.table_bar(),
-        );
-        return None;
-    }
-    let at = mmu::phys_to_virt(bar.base_physical_address + entry);
-
-    // SAFETY: `at` is inside BAR `capability.table_bar()`, which `place_bars` put inside the window
-    // `mmu::map_everything` maps as device memory, and the bounds check above keeps all sixteen
-    // bytes inside it. The four words are the specified layout of one MSI-X table entry.
-    unsafe {
-        core::ptr::write_volatile(at as *mut u32, target.message_address as u32);
-        core::ptr::write_volatile((at + 4) as *mut u32, (target.message_address >> 32) as u32);
-        core::ptr::write_volatile((at + 8) as *mut u32, target.data);
-        core::ptr::write_volatile((at + 12) as *mut u32, 0); // unmasked, last
-    }
-
-    // Message Control is the upper half of the capability's first dword, so it is written back
-    // with the (read-only) id and next-pointer bytes underneath it, which is what a 32-bit config
-    // write to a capability header means.
-    let head = cfg_read32(bus_device_function, capability.capability_offset());
-    let control = ((head >> 16) as u16 | pci_configuration_space::MSIX_ENABLE)
-        & !pci_configuration_space::MSIX_FUNCTION_MASK;
-    cfg_write32(
-        bus_device_function,
-        capability.capability_offset(),
-        (head & 0xffff) | ((control as u32) << 16),
-    );
-
-    Some(0)
 }
 
 /// Every function on the bus carrying the NVMe class code, in bus-walk order. One walk for the
@@ -1557,7 +1454,7 @@ pub(crate) fn bring_up_jh7110_root_port() {
     };
     print_jh7110_tree_nodes();
     let port = found.port;
-    let windows = jh7110_windows(&found, top_group.base_physical_address);
+    let windows = jh7110_windows(&found, top_group);
     crate::println!(
         "{JH7110_MARKER} port {:?}: bridge {:#x}, cfg {:#x}, 32-bit memory {:#x}+{:#x}, PERST# pin \
          {:?}",
@@ -1573,7 +1470,7 @@ pub(crate) fn bring_up_jh7110_root_port() {
     };
     // SAFETY: `memory::jh7110_pci_express` recorded this port only from its own tree node on a
     // JH7110 (the STG window is recorded too), and `mmu::map_everything` mapped every page of
-    // `regions(&port)` device-typed, and both clock-and-reset windows for their whole domain.
+    // `regions(&port)` device-typed, and both clock-and-reset windows whole.
     let mut controller = unsafe { Controller::new(windows, &mut wait) };
     let brought_up = jh7110_pci_express::bring_up(&mut controller, &port);
     print_jh7110_clocks_and_refusals(&controller);
@@ -1622,7 +1519,9 @@ pub(crate) fn bring_up_jh7110_root_port() {
 #[cfg(target_arch = "riscv64")]
 fn jh7110_windows(
     found: &crate::memory::Jh7110PciExpress,
-    system_top_group_clock_and_reset_physical_address: u64,
+    system_top_group_clock_and_reset: jh7110_clock_and_reset::WindowLocation<
+        jh7110_clock_and_reset::SystemTopGroup,
+    >,
 ) -> crate::drivers::jh7110_pci_express::Windows {
     use crate::drivers::jh7110_pci_express::{Page, Windows, regions};
     let page = |(physical_address, bytes): (u64, u64)| Page {
@@ -1642,11 +1541,8 @@ fn jh7110_windows(
         physical_layer: page(physical_layer),
         system_controller: Page::UNMAPPED,
         general_purpose_input_output: page(gpio),
-        system_clock_and_reset_virtual_address: mmu::phys_to_virt(found.sys.base_physical_address)
-            as usize,
-        system_top_group_clock_and_reset_virtual_address: mmu::phys_to_virt(
-            system_top_group_clock_and_reset_physical_address,
-        ) as usize,
+        system_clock_and_reset: found.sys,
+        system_top_group_clock_and_reset,
         configuration: page(configuration),
     }
 }

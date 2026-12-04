@@ -1068,8 +1068,9 @@ impl Service<'_> {
     fn console_input(&self, req: &Request, wants: &Wants, std_layout: bool) -> (Option<u64>, bool) {
         let quiet = req.delegated.screen.is_some() || (req.wiring.held && req.wiring.screen);
         let wants_stdin = std_layout && wants.console_input && !quiet;
+        let badge = u64::from(terminal_contract::Badge::STDIN);
         let stdin = wants_stdin
-            .then(|| badged(self.c.boot_terminal, terminal_contract::STDIN_BADGE).ok())
+            .then(|| badged(self.c.boot_terminal, badge).ok())
             .flatten();
         (stdin, wants_stdin && stdin.is_none())
     }
@@ -1339,7 +1340,7 @@ impl Service<'_> {
         // A directory grant that produced no capability refuses the spawn: a program told to act on
         // something and holding nothing is the one outcome this model must never trade away.
         let dir_failed = wiring.directory_grant && narrowed.is_none();
-        // The window's badge bound by `file_system::BIND_SYNC`, so the server answers `SYNC` alone; no page,
+        // The window's badge bound by `file_system::Operation::BIND_SYNC`, so the server answers `SYNC` alone; no page,
         // since a sync carries no bytes. `reboot` must not start unable to sync when there is a
         // filesystem, and with none the slot is left empty.
         let sync_ep = match (wants_sync && self.fs_scoped, fs, window) {
@@ -1825,10 +1826,10 @@ impl Service<'_> {
             let (w0, w1, w2) = failure;
             send(result_ep, w0, w1, w2);
         }
-        // The shell drains the second stream to `OPERATION_END_OF_STREAM` before reading anything else, and a
+        // The shell drains the second stream to `Operation::END_OF_STREAM` before reading anything else, and a
         // child never built cannot end it, so the progenitor does.
         if !ok && let Some(ep) = req.delegated.diagnostics {
-            send(ep, byte_sink_contract::end_of_stream(), 0, 0);
+            send(ep, moho_abi::byte_sink::end_of_stream(), 0, 0);
         }
     }
 }

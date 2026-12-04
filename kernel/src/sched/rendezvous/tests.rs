@@ -79,13 +79,16 @@ fn outstanding_reply_capabilities(caller: super::ThreadId) -> usize {
     let Some(sched) = guard.as_ref() else {
         return 0;
     };
-    let target = crate::capability_object::Object::Reply(caller);
+    let names_caller = |object: &crate::capability_object::Object| matches!(*object, crate::capability_object::Object::Reply(named, _) if named == caller);
     let mut found = 0;
     for (_, t) in sched.threads.iter_from(0) {
         let table = sched.threads.capabilities(t.id).unwrap().lock();
-        found += table.iter().filter(|(_, c)| *c.object() == target).count();
+        found += table
+            .iter()
+            .filter(|(_, c)| names_caller(c.object()))
+            .count();
         drop(table);
-        if matches!(t.outgoing_capability, Some(c) if *c.object() == target) {
+        if matches!(t.outgoing_capability, Some(c) if names_caller(c.object())) {
             found += 1;
         }
     }
@@ -349,7 +352,7 @@ fn a_reply_to_a_thread_parked_as_a_receiver_is_dropped() {
 
     // A reply aimed at a thread that is not awaiting a reply: dropped, like a reply to a
     // dead caller.
-    crate::sched::ipc_reply(tid, [0xDEAD, 0]);
+    crate::sched::answer_without_reply(tid, crate::thread::CallId::FIRST, [0xDEAD, 0]);
 
     let deadline = crate::arch::timer::now() + crate::arch::timer::frequency() / 2;
     while crate::arch::timer::now() < deadline {
@@ -572,13 +575,12 @@ fn a_call_gets_a_reply() {
     let server = super::spawn(move || {
         let m = super::inter_process_communication_receive_capability(ep); // [n, reply_slot, second_word]
         let slot = m[1];
-        let crate::capability_object::Object::Reply(caller) =
+        let crate::capability_object::Object::Reply(..) =
             *super::current_capability(slot).unwrap().object()
         else {
             panic!("RECEIVE_CAPABILITY of a CALL did not deliver a Reply capability");
         };
-        super::ipc_reply(caller, [m[0] + 1, 0]);
-        super::delete_current_capability(slot).expect("consume the one-shot reply");
+        super::ipc_reply(slot, [m[0] + 1, 0]).expect("consume the one-shot reply");
     })
     .expect("spawn failed");
 
@@ -622,13 +624,12 @@ fn a_reply_reaches_the_caller_that_called() {
         for _ in 0..2 {
             let m = super::inter_process_communication_receive_capability(ep);
             let (word, slot) = (m[0], m[1]);
-            let crate::capability_object::Object::Reply(caller) =
+            let crate::capability_object::Object::Reply(..) =
                 *super::current_capability(slot).unwrap().object()
             else {
                 panic!("not a reply cap");
             };
-            super::ipc_reply(caller, [word + 11, 0]);
-            super::delete_current_capability(slot).unwrap();
+            super::ipc_reply(slot, [word + 11, 0]).expect("consume the one-shot reply");
         }
     })
     .expect("spawn failed");
@@ -660,6 +661,227 @@ fn a_reply_reaches_the_caller_that_called() {
             && !crate::sched::is_thread_present(client_a)
             && !crate::sched::is_thread_present(client_b)),
         "this test's own threads had not finished when it returned",
+    );
+    crate::sched::reclaim_region(region).expect("test region would not reclaim");
+}
+
+/// **An answer to one call never completes the caller's next one** (milestone 371 (a reply
+/// capability that names a call)).
+///
+/// Copies of one `Reply` outlive its answer: the first answers, the caller goes on to call a second
+/// server, and the copies' answers arrive there. The kernel mints no second copy of a `Reply`; the
+/// test files two to stand for a copy taken by any route, one for each method that answers.
+#[test_case]
+fn a_delayed_answer_does_not_complete_the_callers_next_call() {
+    const FIRST: u64 = 0xA1;
+    const STALE: u64 = 0xDEAD;
+    const SECOND: u64 = 0xB2;
+    static ANSWERS: [AtomicU64; 2] = [AtomicU64::new(0), AtomicU64::new(0)];
+    static CARRIED: AtomicU64 = AtomicU64::new(0);
+    static DONE: AtomicBool = AtomicBool::new(false);
+    DONE.store(false, Ordering::SeqCst);
+
+    let region = crate::memory_region::create(2).expect("no region for the test rendezvous");
+    let first = super::create_rendezvous_from(region).expect("no first rendezvous");
+    let second = super::create_rendezvous_from(region).expect("no second rendezvous");
+    let delegable = super::grant(crate::capability_object::rendezvous_capability(
+        first,
+        crate::capability_object::INTERFACE_RIGHTS,
+    ))
+    .expect("grant the capability the stale answer carries");
+
+    let client = super::spawn(move || {
+        let a = super::ipc_call(first, [1, 0]);
+        let b = super::ipc_call(second, [2, 0]);
+        ANSWERS[0].store(a[0], Ordering::SeqCst);
+        ANSWERS[1].store(b[0], Ordering::SeqCst);
+        CARRIED.store(b[2], Ordering::SeqCst);
+        DONE.store(true, Ordering::SeqCst);
+    })
+    .expect("spawn the client");
+
+    let slot = super::inter_process_communication_receive_capability(first)[1];
+    let reply = super::current_capability(slot).expect("no Reply to the first call");
+    let delayed = [(); 2].map(|()| super::grant(reply).expect("file a copy of the Reply"));
+    super::ipc_reply(slot, [FIRST, 0]).expect("answer the first call");
+
+    // Collecting the second call needs the first one finished, so the client is parked in it here.
+    let slot = super::inter_process_communication_receive_capability(second)[1];
+    let filed = super::ipc_reply_capability(delayed[0], [STALE, 0], delegable);
+    super::ipc_reply(delayed[1], [STALE, 0]).expect("a stale Reply is consumed");
+    super::ipc_reply(slot, [SECOND, 0]).expect("answer the second call");
+
+    assert!(
+        wait_for(|| DONE.load(Ordering::SeqCst)),
+        "the client's second call never returned"
+    );
+    assert_eq!(
+        ANSWERS[0].load(Ordering::SeqCst),
+        FIRST,
+        "the first call did not get its own answer"
+    );
+    assert_eq!(
+        ANSWERS[1].load(Ordering::SeqCst),
+        SECOND,
+        "the second server's call was completed by a delayed answer to the first"
+    );
+    assert_eq!(
+        CARRIED.load(Ordering::SeqCst),
+        moho_abi::rendezvous::NO_CAPABILITY,
+        "a delayed answer put a capability in the second call's reply"
+    );
+    assert_eq!(
+        filed,
+        Ok(false),
+        "a delayed answer said its capability reached the caller"
+    );
+
+    super::delete_current_capability(delegable).expect("drop the capability");
+    assert!(
+        wait_for(|| !crate::sched::is_thread_present(client)),
+        "the client had not finished when the test returned",
+    );
+    crate::sched::reclaim_region(region).expect("test region would not reclaim");
+}
+
+/// **A `Reply` is consumed with its answer, and a refused answer consumes nothing** (milestone 959
+/// (a reply is consumed and delivered under one hold)), for both methods that answer.
+///
+/// A thread that read the slot and answers after a sibling did gets `NoSuchSlot`. One whose carried
+/// capability is refused still holds the `Reply` and can answer. A key that names something else
+/// answers `WrongObject` to the method that carries a capability, and keeps what it names.
+#[test_case]
+fn a_reply_is_consumed_with_its_answer_and_not_by_a_refused_one() {
+    static GOT: AtomicU64 = AtomicU64::new(0);
+    GOT.store(0, Ordering::SeqCst);
+    let region = crate::memory_region::create(1).expect("no region for the test rendezvous");
+    let ep = super::create_rendezvous_from(region).expect("no rendezvous");
+    let grantable = super::grant(crate::capability_object::rendezvous_capability(
+        ep,
+        crate::capability_object::INTERFACE_RIGHTS,
+    ))
+    .expect("grant a capability to carry");
+    let fixed = super::grant(crate::capability_object::rendezvous_capability(
+        ep,
+        crate::capability_object::Rights::WRITE,
+    ))
+    .expect("grant a capability that may not be carried");
+
+    let client = super::spawn(move || {
+        let first = super::ipc_call(ep, [1, 0]);
+        let second = super::ipc_call(ep, [2, 0]);
+        GOT.store(first[0] << 8 | second[0], Ordering::SeqCst);
+    })
+    .expect("spawn the client");
+
+    let reply = super::inter_process_communication_receive_capability(ep)[1];
+    assert_eq!(
+        super::ipc_reply_capability(reply, [9, 0], fixed),
+        Err(moho_abi::Error::NotPermitted),
+        "a capability without GRANT was carried"
+    );
+    assert_eq!(
+        super::ipc_reply_capability(grantable, [9, 0], grantable),
+        Err(moho_abi::Error::WrongObject),
+        "a rendezvous answered as a Reply"
+    );
+    super::current_capability(grantable).expect("the refused answer took what its key named");
+    assert_eq!(super::ipc_reply(reply, [3, 0]), Ok(()));
+    assert_eq!(
+        super::ipc_reply(reply, [9, 0]),
+        Err(moho_abi::Error::NoSuchSlot),
+        "one Reply answered twice"
+    );
+    assert_eq!(
+        super::ipc_reply_capability(reply, [9, 0], grantable),
+        Err(moho_abi::Error::NoSuchSlot),
+        "one Reply answered twice, the second time with a capability"
+    );
+
+    let reply = super::inter_process_communication_receive_capability(ep)[1];
+    assert_eq!(
+        super::ipc_reply_capability(reply, [4, 0], grantable),
+        Ok(true),
+        "the carried capability did not reach the caller"
+    );
+    assert_eq!(
+        super::ipc_reply(reply, [9, 0]),
+        Err(moho_abi::Error::NoSuchSlot),
+        "a Reply that carried a capability answered again"
+    );
+    assert!(
+        wait_for(|| !crate::sched::is_thread_present(client)),
+        "the client never finished"
+    );
+    assert_eq!(
+        GOT.load(Ordering::SeqCst),
+        0x0304,
+        "a refused answer reached the client"
+    );
+    for slot in [grantable, fixed] {
+        super::delete_current_capability(slot).expect("drop the capability");
+    }
+    crate::sched::reclaim_region(region).expect("test region would not reclaim");
+}
+
+/// **A departing thread's stale `Reply` strands nobody** (milestone 371 (a reply capability that
+/// names a call)).
+///
+/// The first server answers and keeps its `Reply`, the caller calls a second server, and the first
+/// server exits. The caller is still waiting, and gets the second server's answer.
+#[test_case]
+fn a_departing_servers_stale_reply_does_not_strand_the_callers_next_call() {
+    const FIRST: u64 = 0xA1;
+    const SECOND: u64 = 0xB2;
+    static ANSWER: AtomicU64 = AtomicU64::new(0);
+    static DONE: AtomicBool = AtomicBool::new(false);
+    static LEAVE: AtomicBool = AtomicBool::new(false);
+    DONE.store(false, Ordering::SeqCst);
+    LEAVE.store(false, Ordering::SeqCst);
+
+    let region = crate::memory_region::create(2).expect("no region for the test rendezvous");
+    let first = super::create_rendezvous_from(region).expect("no first rendezvous");
+    let second = super::create_rendezvous_from(region).expect("no second rendezvous");
+
+    let server = super::spawn(move || {
+        let slot = super::inter_process_communication_receive_capability(first)[1];
+        let reply = super::current_capability(slot).expect("no Reply to the first call");
+        super::grant(reply).expect("file a copy of the Reply");
+        super::ipc_reply(slot, [FIRST, 0]).expect("answer the first call");
+        while !LEAVE.load(Ordering::SeqCst) {
+            super::yield_now();
+        }
+    })
+    .expect("spawn the first server");
+    let client = super::spawn(move || {
+        super::ipc_call(first, [1, 0]);
+        let b = super::ipc_call(second, [2, 0]);
+        ANSWER.store(b[0], Ordering::SeqCst);
+        DONE.store(true, Ordering::SeqCst);
+    })
+    .expect("spawn the client");
+
+    // Collecting the second call needs the first one finished, so the client is parked in it here.
+    let slot = super::inter_process_communication_receive_capability(second)[1];
+    LEAVE.store(true, Ordering::SeqCst);
+    assert!(
+        wait_for(|| !crate::sched::is_thread_present(server)),
+        "the first server did not exit"
+    );
+    assert_eq!(super::ipc_reply(slot, [SECOND, 0]), Ok(()));
+
+    assert!(
+        wait_for(|| DONE.load(Ordering::SeqCst)),
+        "the client's second call never returned"
+    );
+    assert_eq!(
+        ANSWER.load(Ordering::SeqCst),
+        SECOND,
+        "the first server's exit ended the second server's call"
+    );
+    assert!(
+        wait_for(|| !crate::sched::is_thread_present(client)),
+        "the client had not finished when the test returned",
     );
     crate::sched::reclaim_region(region).expect("test region would not reclaim");
 }

@@ -31,11 +31,11 @@ fn the_hardware_has_at_least_the_asid_bits_the_allocator_assumes() {
     assert_eq!(
         super::asid_tagging_is_trusted(),
         bits >= super::ASID_BITS_NEEDED as usize,
-        "satp.ASID implements {bits} bits, address_space_identifier::ASIDS needs {}: the trust flag must agree \
+        "satp.ASID implements {bits} bits, address_space_id::ASIDS needs {}: the trust flag must agree \
          with whether this width holds every tag the allocator can hand out. If it does not, \
          either the flush stays where it should have been dropped, or address spaces would \
          alias in the TLB with no flush catching it.",
-        address_space_identifier::ASIDS,
+        address_space_id::ASIDS,
     );
 }
 

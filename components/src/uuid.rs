@@ -19,7 +19,7 @@
 
 //! # Without the entropy grant
 //!
-//! It prints nothing and says why on its second stream: `entropy_contract::delivered_bytes` reports the
+//! It prints nothing and says why on its second stream: `moho_abi::entropy::delivered_bytes` reports the
 //! empty slot as `None`, and `uuid > id.txt` must leave the file empty, because a predictable
 //! identifier is wrong and looks right. No counter fallback, as in `disk_partitioner` and the
 //! partition table.
@@ -65,7 +65,7 @@ const DIAG_SLOT: u64 = grant_contract::DIAGNOSTICS_SLOT;
 
 /// Slot 9: the entropy service, `WRITE`. Its *presence* is what the draw finds out about, and it
 /// finds out by asking rather than by probing: a `CALL` on an empty slot answers
-/// `moho_abi::Error::NoSuchSlot`, which `entropy_contract::delivered_bytes` separates from every real count.
+/// `moho_abi::Error::NoSuchSlot`, which `moho_abi::entropy::delivered_bytes` separates from every real count.
 const ENTROPY_SLOT: u64 = grant_contract::ENTROPY_SLOT;
 
 // **The interfaces it links, and the version of each** (milestone 956 (the linked interfaces carry
@@ -77,32 +77,32 @@ interfaces_note::carry_interfaces!(&[
         version: moho_abi::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: byte_sink_contract::INTERFACE_ID,
-        version: byte_sink_contract::VERSION
+        id: moho_abi::byte_sink::INTERFACE_ID,
+        version: moho_abi::byte_sink::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: clock_contract::INTERFACE_ID,
-        version: clock_contract::VERSION
+        id: moho_abi::clock::INTERFACE_ID,
+        version: moho_abi::clock::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: counter_frequency_contract::INTERFACE_ID,
-        version: counter_frequency_contract::VERSION
+        id: moho_abi::counter_frequency::INTERFACE_ID,
+        version: moho_abi::counter_frequency::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: current_cpu_contract::INTERFACE_ID,
         version: current_cpu_contract::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: entropy_contract::INTERFACE_ID,
-        version: entropy_contract::VERSION
+        id: moho_abi::entropy::INTERFACE_ID,
+        version: moho_abi::entropy::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: grant_contract::INTERFACE_ID,
         version: grant_contract::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: program_argument_contract::INTERFACE_ID,
-        version: program_argument_contract::VERSION
+        id: moho_abi::program_argument::INTERFACE_ID,
+        version: moho_abi::program_argument::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: socket_contract::INTERFACE_ID,
@@ -138,7 +138,7 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
         );
     }
     if has_diag {
-        send(DIAG_SLOT, byte_sink_contract::end_of_stream(), 0, 0);
+        send(DIAG_SLOT, moho_abi::byte_sink::end_of_stream(), 0, 0);
     }
 
     if let Some(bytes) = drawn {
@@ -151,7 +151,7 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
         write_on(REPORT, &line);
     }
 
-    send(REPORT, byte_sink_contract::end_of_stream(), 0, 0);
+    send(REPORT, moho_abi::byte_sink::end_of_stream(), 0, 0);
     exit();
 }
 
@@ -160,7 +160,7 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
 fn write_on(slot: u64, bytes: &[u8]) {
     let mut rest = bytes;
     while !rest.is_empty() {
-        let (words, n) = byte_sink_contract::pack(rest);
+        let (words, n) = moho_abi::byte_sink::pack(rest);
         send(slot, words.word_zero, words.word_one, words.word_two);
         rest = &rest[n..];
     }

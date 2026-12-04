@@ -28,7 +28,7 @@
 //!   one file with fully qualified paths.
 //!
 //! Name: ratified 2026-10-18. `current_cpu` is the field's own word for this quantity; the suffix
-//! follows its sibling `counter_frequency_contract`.
+//! follows its sibling `moho_abi::counter_frequency`.
 
 #![no_std]
 
@@ -265,7 +265,7 @@ pub struct CurrentCpuPage {
     base: *const u8,
 }
 
-// Deliberately neither `Send` nor `Sync`, unlike `counter_frequency_contract::CounterFrequencyPage`:
+// Deliberately neither `Send` nor `Sync`, unlike `moho_abi::counter_frequency::CounterFrequencyPage`:
 // this is this thread's answer, and carrying it to another thread carries a wrong one. The raw
 // pointer makes the type neither by default.
 
@@ -441,7 +441,7 @@ mod tests {
     }
 
     /// An unrecognized magic refuses the answer even when the word after it is a plausible core
-    /// id: the magic check runs first, the discipline `counter_frequency_contract`'s equivalent
+    /// id: the magic check runs first, the discipline `moho_abi::counter_frequency`'s equivalent
     /// test pins.
     #[test]
     fn an_unrecognized_magic_reads_as_unknown() {
@@ -538,7 +538,7 @@ mod tests {
 
     /// The layout constants do not overlap and the page fits in one frame and one cache line,
     /// pinned so a mutant swapping an offset is caught here rather than by a wrong core id on real
-    /// hardware. The shape `counter_frequency_contract::the_layout_offsets_do_not_overlap` uses.
+    /// hardware. The shape `moho_abi::counter_frequency`'s `the_layout_offsets_do_not_overlap` uses.
     #[test]
     #[allow(clippy::assertions_on_constants)]
     fn the_layout_offsets_do_not_overlap() {

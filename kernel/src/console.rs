@@ -22,6 +22,7 @@ use crate::drivers::pl011::Pl011 as ConsoleUart;
 #[cfg(target_arch = "x86_64")]
 type ConsoleUart = crate::drivers::ns16550::Ns16550<crate::arch::PortIo>;
 use machine_discovery::framebuffer::Framebuffer;
+use machine_discovery::screen_read_back::{self, Verdict};
 use screen_console::{Cells, PixelSink, ScreenConsole};
 
 use crate::sync::{InterruptSafeMutualExclusionLock, rank};
@@ -228,30 +229,86 @@ const CONSOLE_KIND: &str = "NS16550";
 /// Start printing to a screen as well as to the UART, and clear it.
 ///
 /// `found` is what the previous boot stage measured and wrote into the boot handoff; `virt` is
-/// where that framebuffer is readable (the direct map). Returns the grid in character cells, or
-/// `None` when the geometry cannot hold one. The clear removes whatever firmware left there.
+/// where that framebuffer is readable (the direct map). Returns the screen to use and its grid in
+/// character cells, or `None` when the geometry cannot hold one. The screen returned is `found`
+/// less any rows at its end that do not keep what is written to them ([`screen_read_back`]), and everything
+/// that asks for the screen later gets that one. Whatever firmware left on the screen is gone.
 ///
 /// # Safety
 ///
-/// `virt` must name `found.span()` bytes of mapped, writable framebuffer memory for the life of
-/// the kernel, a previous stage's assertion that nothing here can check.
-// Dead on the other two architectures until a framebuffer handoff gives them a caller.
-#[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
-pub(crate) unsafe fn attach_screen(found: Framebuffer, virt: u64) -> Option<(u32, u32)> {
-    let mut console = ScreenConsole::new(found)?;
-    let len = console.span();
-    let mut guard = CONSOLE.lock();
+/// `virt` must name `found.span()` bytes of mapped, writable framebuffer memory until this returns,
+/// and the returned screen's span of it for the life of the kernel, a previous stage's assertion
+/// that nothing here can check.
+pub(crate) unsafe fn attach_screen(
+    found: Framebuffer,
+    virt: u64,
+) -> Option<(Framebuffer, u32, u32)> {
+    // Before the probe, so a geometry the console refuses is never written to.
+    ScreenConsole::new(found)?;
     // SAFETY: this function's own contract, forwarded.
-    let pixels = unsafe { core::slice::from_raw_parts_mut(virt as *mut u8, len) };
-    console.clear(&mut guard.cells, &mut PixelSink::new(pixels));
-    let size = console.size();
-    guard.screen = Some(Screen {
-        console,
-        painter: Painter::Kernel,
-        pixels: virt as usize,
-        len,
-    });
-    Some(size)
+    let verdict = unsafe { read_screen_back(found, virt) };
+    let usable = verdict.usable(found);
+    let mut console = ScreenConsole::new(usable)?;
+    let (cols, rows) = console.size();
+    let len = console.span();
+    {
+        let mut guard = CONSOLE.lock();
+        // SAFETY: this function's own contract, forwarded.
+        let pixels = unsafe { core::slice::from_raw_parts_mut(virt as *mut u8, len) };
+        console.clear(&mut guard.cells, &mut PixelSink::new(pixels));
+        guard.screen = Some(Screen {
+            console,
+            painter: Painter::Kernel,
+            pixels: virt as usize,
+            len,
+        });
+    }
+    match verdict {
+        Verdict::Whole => {}
+        Verdict::TailLost { screen, first_lost } => crate::println!(
+            "  screen      : {} rows, using {}: writes past byte {first_lost:#x} do not read back",
+            found.height,
+            screen.height,
+        ),
+        Verdict::KeptAll {
+            failed,
+            samples,
+            why,
+        } => crate::println!(
+            "  screen      : {failed} of {samples} pages do not read back; using all {} rows, {}",
+            found.height,
+            why.text(),
+        ),
+    }
+    Some((usable, cols, rows))
+}
+
+/// [`screen_read_back::probe`] over the screen at `virt`, then black over whatever a clipped screen's last,
+/// partial row still shows. The clear that follows in [`attach_screen`] removes the probe's own
+/// words from the rest.
+///
+/// # Safety
+///
+/// `virt` must name `found.span()` bytes of mapped, writable framebuffer memory.
+unsafe fn read_screen_back(found: Framebuffer, virt: u64) -> Verdict {
+    let verdict = screen_read_back::probe(
+        found,
+        &mut (),
+        // SAFETY: the probe's offsets are four-byte words inside `found.span()`, aligned in memory:
+        // `virt` and `found.base` are the same address modulo a page.
+        |(), at, word| unsafe { ((virt as usize + at) as *mut u32).write_volatile(word) },
+        crate::arch::direct_memory_access_write_barrier,
+        // SAFETY: as the write.
+        |(), at| unsafe { ((virt as usize + at) as *const u32).read_volatile() },
+        |screen| ScreenConsole::new(screen).is_some(),
+    );
+    if let Verdict::TailLost { screen, first_lost } = verdict {
+        for at in screen.span().unwrap_or(first_lost)..first_lost {
+            // SAFETY: before `first_lost`, which is inside `found.span()`.
+            unsafe { ((virt as usize + at) as *mut u8).write_volatile(0) };
+        }
+    }
+    verdict
 }
 
 /// **Paint `line` on the screen and nowhere else**, while the kernel paints it; nothing when there

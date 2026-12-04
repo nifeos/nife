@@ -66,7 +66,8 @@ does not owe another module that a library it links reads (`disk_partitioner` na
 
 Name: provisional, minted 2026-11-01 (UTC) by lane
 milestone/956-the-linked-interfaces-carry-checkable-versions; `FOLDED` provisional, minted
-2026-12-02 (UTC) by lane 1158-block-roster-from-moho-abi. A shared module under `helpers/`,
+2026-12-02 (UTC) by lane 1158-block-roster-from-moho-abi; `as_folded` provisional, minted
+2026-12-03 (UTC) by lane 1157-program-argument-from-moho-abi. A shared module under `helpers/`,
 which `script/names` puts out of its own scope, so its provenance is this paragraph.
 """
 import json
@@ -94,9 +95,15 @@ OWED = {}
 # Interfaces folded into a module of `moho_abi` by ruling 03b (2026-12-01 UTC) of milestone 1129
 # (the combine review: each crate's interface against the best in its space), each mapped to the
 # crate it left. A fold keeps the crate's id, so while the old crate is still built, or the table's
-# row still names it, the module and the crate share one number and either name matches the row. An
-# entry leaves once nife no longer builds the crate and the row names the module.
+# row still names it, the module and the crate share one number and either name matches the row. A
+# program that reaches the old crate through a library not folded yet owes the module's entry, since
+# both stand for one id; nothing here compares the two copies' versions, so the library must pin the
+# crate at the revision the module was folded from. An entry leaves once nife no longer builds the
+# crate and the row names the module.
 FOLDED = {
+    'moho_abi::byte_sink': 'byte_sink_contract',
+    'moho_abi::counter_frequency': 'counter_frequency_contract',
+    'moho_abi::entropy': 'entropy_contract',
     'moho_abi::program_argument': 'program_argument_contract',
 }
 
@@ -107,7 +114,7 @@ NOT_A_FORMAT = {
     'byte_glob': 'a pattern matcher on two byte strings, with no peer',
     'grant_plan': 'the shell\'s command-line planner; the format it plans to is grant_contract\'s',
     'moho_partition_types': 'two partition type identifiers and their names; no peer reads them but the disk',
-    'globally_unique_identifier_partition_table':
+    'globally_unique_id_partition_table':
         'UEFI\'s on-disk table, whose revision the header carries; nife does not own the format',
     'master_boot_record':
         'the IBM PC\'s sector 0, a format nife does not own; read and written only through the disk',
@@ -174,6 +181,12 @@ def required(source, linked, interfaces, reached=''):
         else:
             out |= modules & (named_modules(source, crate) | named_modules(reached, crate))
     return out
+
+
+def as_folded(paths, folded=FOLDED):
+    """`paths` with each crate that has folded named as its module of `moho_abi`."""
+    modules = {crate: path for path, crate in folded.items()}
+    return {modules.get(path, path) for path in paths}
 
 
 def declarations(source):
@@ -514,7 +527,8 @@ def tree_problems():
         # parts, but a `moho_abi` module it names is linked into the program all the same.
         library = '\n'.join(text_of(graph, c) for c in sorted(closure | linked)
                              if c in graph.by_name)
-        out += problems(program, source, required(source, linked, interfaces, library), versions)
+        needed = as_folded(required(source, linked, interfaces, library))
+        out += problems(program, source, needed, versions)
     return classification_problems(reached, set(interfaces)) + out, stale
 
 
@@ -641,6 +655,8 @@ def selftest():
     assert id_problems({'moho_abi': '1', 'moho_abi::block_roster': '5',
                         'moho_abi::program_argument': '18'}, folded, {'moho_abi'}, mapped) == []
     assert stale_rows(folded, {'moho_abi', 'program_argument_contract'}, mapped) == []
+    assert as_folded({'program_argument_contract', 'a'}, mapped) == {
+        'moho_abi::program_argument', 'a'}
     assert stale_rows(folded, {'moho_abi'}, mapped) == [
         'FOLDED maps moho_abi::program_argument to program_argument_contract, which this tree no '
         'longer builds, and the table names moho_abi::program_argument; remove the entry from '

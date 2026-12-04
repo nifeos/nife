@@ -1,4 +1,4 @@
-//! stdout/stderr over the **sink contract** (`partsfoundry/byte_sink_contract`, milestone 50), on the
+//! stdout/stderr over the **sink contract** (`moho_abi::byte_sink`, milestone 50), on the
 //! endpoint the std slot convention puts in slot 1 (see `pal/nife/rt.rs`): SEND, register-only, up
 //! to 16 bytes per message. Register-only is forced by substitutability: a sink that also required
 //! a page mapped at an agreed address could not be swapped by putting a different capability in
@@ -18,11 +18,11 @@
 
 //! # A dead reader ends this program, and a missing one does not
 //!
-//! `byte_sink_contract::classify` splits the two, and each is routed through std's own seam:
+//! `moho_abi::byte_sink::classify` splits the two, and each is routed through std's own seam:
 //!
-//! - **No sink** ([`byte_sink_contract::Sent::NoSink`]) is [`io::ErrorKind::Unsupported`], which
+//! - **No sink** ([`moho_abi::byte_sink::SendError::NoSink`]) is [`io::ErrorKind::Unsupported`], which
 //!   [`is_ebadf`] accepts, so `io::stdio`'s `handle_ebadf` swallows it and the program runs on.
-//! - **A destroyed sink** ([`byte_sink_contract::Sent::Gone`]) is [`io::ErrorKind::BrokenPipe`],
+//! - **A destroyed sink** ([`moho_abi::byte_sink::SendError::Gone`]) is [`io::ErrorKind::BrokenPipe`],
 //!   which `is_ebadf` rejects, so `println!` panics and (panic=abort) the process dies with the
 //!   fault attributed: what a Rust program on Linux does when its reader exits, as `yes | head`
 //!   needs. It is milestone 50's "`SIGPIPE` becomes a return code".
@@ -30,7 +30,8 @@
 use crate::io;
 use crate::sync::Mutex;
 use crate::sync::atomic::{AtomicU64, AtomicU8, Ordering};
-use crate::sys::pal::nife::{rt, sinkproto};
+use crate::sys::pal::nife::moho_abi::byte_sink;
+use crate::sys::pal::nife::rt;
 
 pub struct Stdin;
 pub struct Stdout;
@@ -55,11 +56,11 @@ fn sink_gone() -> io::Error {
 
 /// One message on the sink. Returns how many bytes it carried.
 fn send_chunk(bytes: &[u8]) -> io::Result<usize> {
-    let (words, n) = sinkproto::pack(bytes);
-    match sinkproto::classify(rt::send(rt::STDOUT_SLOT, words.word_zero, words.word_one, words.word_two)) {
-        sinkproto::Sent::Ok => Ok(n),
-        sinkproto::Sent::Gone => Err(sink_gone()),
-        sinkproto::Sent::NoSink => Err(no_sink()),
+    let (words, n) = byte_sink::pack(bytes);
+    match byte_sink::classify(rt::send(rt::STDOUT_SLOT, words.word_zero, words.word_one, words.word_two)) {
+        Ok(()) => Ok(n),
+        Err(byte_sink::SendError::Gone) => Err(sink_gone()),
+        Err(byte_sink::SendError::NoSink) => Err(no_sink()),
     }
 }
 
@@ -70,7 +71,7 @@ fn send_chunk(bytes: &[u8]) -> io::Result<usize> {
 /// would block forever on a writer that has exited. Errors are dropped on purpose: a program on its
 /// way out cannot act on one, and a sink that is already gone has already heard everything it needs.
 pub fn end_of_stream() {
-    let _ = rt::send(rt::STDOUT_SLOT, sinkproto::end_of_stream(), 0, 0);
+    let _ = rt::send(rt::STDOUT_SLOT, byte_sink::end_of_stream(), 0, 0);
 }
 
 impl Stdin {
@@ -93,8 +94,8 @@ const STREAM_ENDED: u8 = 3;
 
 /// The bytes of the last frame a short read could not take: the frame, where the rest starts, and
 /// where it ends.
-static STREAM_AHEAD: Mutex<([u8; sinkproto::MAXIMUM_INLINE_BYTES], usize, usize)> =
-    Mutex::new(([0; sinkproto::MAXIMUM_INLINE_BYTES], 0, 0));
+static STREAM_AHEAD: Mutex<([u8; byte_sink::MAXIMUM_INLINE_BYTES], usize, usize)> =
+    Mutex::new(([0; byte_sink::MAXIMUM_INLINE_BYTES], 0, 0));
 
 /// One read from the byte stream, or `None` when the slot turned out to be empty and the console
 /// should answer instead.
@@ -117,14 +118,14 @@ fn read_stream(buf: &mut [u8]) -> Option<usize> {
             return None;
         }
         STREAM.store(STREAM_HELD, Ordering::Relaxed);
-        match sinkproto::unpack(sinkproto::MessageWords::new(w0, w1, w2), frame) {
-            sinkproto::Message::Bytes(n) => {
+        match byte_sink::Message::decode(byte_sink::MessageWords::new(w0, w1, w2), frame) {
+            Ok(byte_sink::Message::Bytes(n)) => {
                 *at = 0;
                 *end = n;
             }
-            // A malformed frame ends the input rather than being skipped, `mdr`'s and `wc`'s rule:
+            // A refused frame ends the input rather than being skipped, `mdr`'s and `wc`'s rule:
             // a document silently missing a paragraph cannot be told from one that never had it.
-            sinkproto::Message::EndOfStream | sinkproto::Message::Malformed => {
+            Ok(byte_sink::Message::EndOfStream) | Err(_) => {
                 STREAM.store(STREAM_ENDED, Ordering::Relaxed);
                 return Some(0);
             }

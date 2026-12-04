@@ -95,7 +95,11 @@ const ADMINISTRATION_MAPS: [Map; 3] = [
 const DATA_PLANE_GRANTS: [Grant; 3] = [
     passed(0, moho_abi::rights::READ),
     report(),
-    passed(1, moho_abi::rights::WRITE),
+    Grant {
+        source: Source::Passed(1),
+        rights: moho_abi::rights::WRITE,
+        badge: contract::DATA_PLANE_BADGE,
+    },
 ];
 const _: () = assert!(
     data_plane_slots::REQUEST == 0
@@ -168,10 +172,8 @@ pub(super) fn start_tree(
     (fs, table): (&nifefs::Fs<'static>, &str),
     (spawn_endpoint, tree_pool, clock): (u64, u64, Option<&ClockService>),
     disk: [u64; 3],
-    (terminal_endpoint, console): (u64, u64),
+    (console, mut started): (u64, TreeStarted),
 ) -> TreeStarted {
-    let endpoints_out = (spawn_endpoint, terminal_endpoint);
-    let mut started = TreeStarted::nothing();
     started.refused = true;
     let images = (
         vouched_image((fs, table), "non_volatile_memory_express"),
@@ -179,13 +181,13 @@ pub(super) fn start_tree(
         vouched_image((fs, table), "disk_tree"),
     );
     let (Some(driver), Some(server), Some(disk_tree)) = images else {
-        announce(
-            terminal_endpoint,
+        started.refusals.file_service = Some(
             b"progenitor: no file service (non_volatile_memory_express, redoxfs_server or disk_tree not vouched)\n",
         );
         drop_capabilities(&disk);
         capability_delete(tree_pool);
-        start_tree_with_clock(memory, (fs, table), endpoints_out, &[], clock);
+        let out = (spawn_endpoint, &mut started.refusals);
+        start_tree_with_clock(memory, (fs, table), out, &[], clock);
         return started;
     };
     let endpoints = Endpoints::new(memory);
@@ -199,7 +201,8 @@ pub(super) fn start_tree(
     });
     let passed = endpoints.passed(g, disk, &pages);
     let programs = programs((driver, server, disk_tree), &passed, pages.physical_address);
-    let built = start_tree_with_clock(memory, (fs, table), endpoints_out, &programs, clock);
+    let out = (spawn_endpoint, &mut started.refusals);
+    let built = start_tree_with_clock(memory, (fs, table), out, &programs, clock);
     // The tree holds its own copies now. The pools stay, since window slices come from them.
     drop_capabilities(&disk);
     pages.drop();
@@ -236,12 +239,14 @@ pub(super) fn start_tree(
 
 /// What one report from the tree means while it brings the disk up: a program ready, or the
 /// service refused. The admin process says ready in its own words, and the clock service in its
-/// own word; the others say [`file_system_contract::READY`]. Anything this boot cannot read
+/// own word; the others say [`file_system_contract::start_conventions::READY`]. Anything this boot cannot read
 /// refuses the service, since the data plane and the disk tree each say a refusal in words of
 /// their own and may not exit after.
 fn verdict(w0: u64, [w1, w2]: [u64; 2]) -> Option<bool> {
     match w0 {
-        file_system_contract::READY | driver_process_contract::clock::READY => Some(true),
+        file_system_contract::start_conventions::READY | driver_process_contract::clock::READY => {
+            Some(true)
+        }
         supervision_contract::REPORT_CONSTRUCTION_AUTHORITY_DROPPED
         | supervision_contract::REPORT_SERVER_RAN
         | supervision_contract::REPORT_SUP_SAW_DEATH => None,

@@ -173,14 +173,16 @@ fn split_tokens<'a, 'b>(line: &'a [u8], out: &'b mut [&'a [u8]]) -> (&'b [&'a [u
 /// Name: ratified 2026-11-20 (UTC).
 pub fn write_argument_page(
     line: &[u8],
-    page: &mut [u8; program_argument_contract::PAGE_BYTES],
+    page: &mut [u8; moho_abi::program_argument::PAGE_BYTES],
 ) -> Result<u32, Error> {
-    let mut b =
-        program_argument_contract::PageBuilder::new(page).map_err(|_| Error::ArgumentsTooLong)?;
+    let mut b = moho_abi::program_argument::PageBuilder::new(page);
     for w in program_words(line) {
         b.push(w?).map_err(|_| Error::ArgumentsTooLong)?;
     }
-    Ok(b.finish())
+    let count = b.finish().map_err(|_| Error::ArgumentsTooLong)?;
+    // A page holds fewer records than it has bytes, so the count is far inside a `u32`.
+    #[allow(clippy::cast_possible_truncation)]
+    Ok(count as u32)
 }
 
 /// **Whether [`write_argument_page`] would take `line`**, without a page to write on. The planner asks it, so a
@@ -198,8 +200,8 @@ pub fn write_argument_page(
 pub fn check_words(line: &[u8]) -> Result<(), Error> {
     let mut used = 0usize;
     for w in program_words(line) {
-        used += program_argument_contract::record_bytes(w?.len());
-        if used > program_argument_contract::MAXIMUM_RECORDS_BYTES {
+        used += moho_abi::program_argument::record_bytes(w?.len());
+        if used > moho_abi::program_argument::MAXIMUM_RECORDS_BYTES {
             return Err(Error::ArgumentsTooLong);
         }
     }

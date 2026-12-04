@@ -88,7 +88,7 @@ fn wire_found_device(d: crate::pci::PciVirtualIoDevice) -> Option<KeyboardDevice
     // A line that already has a driver is refused (step 1 of milestone 1065 (MSI replaces the
     // interrupt lines on aarch64 and riscv64)), and the keyboard is not wired: its driver would
     // wait on interrupts that go to the other one.
-    if !super::route_interrupt_or_report(d.intid, interrupt_ep, "keyboard") {
+    if !super::route_interrupt_or_report(d.intid, interrupt_ep, "keyboard", Some(d.rid)) {
         crate::virtual_io::unregister(vid);
         free_contiguous(dma);
         return None;
@@ -191,7 +191,7 @@ fn start_direct(
     let interrupt_ep = crate::sched::create_rendezvous();
     // A line that already has a driver is refused (milestone 1065 step 1). The carved region stays
     // the function's, as it does across grants.
-    if !super::route_interrupt_or_report(d.intid, interrupt_ep, "keyboard") {
+    if !super::route_interrupt_or_report(d.intid, interrupt_ep, "keyboard", Some(d.rid)) {
         return None;
     }
     crate::arch::interrupt_controller::enable(d.intid);
@@ -313,10 +313,9 @@ impl Wiring {
     pub fn answer_doorbell(&self) -> u64 {
         let m = crate::sched::inter_process_communication_receive_capability(self.doorbell);
         let arrived = crate::arch::timer::now();
-        let crate::capability_object::Object::Reply(caller) =
-            *crate::sched::current_capability(m[1])
-                .expect("the keyboard driver's ring was not a CALL")
-                .object()
+        let crate::capability_object::Object::Reply(..) = *crate::sched::current_capability(m[1])
+            .expect("the keyboard driver's ring was not a CALL")
+            .object()
         else {
             panic!("the keyboard driver rang without a reply capability");
         };
@@ -325,8 +324,7 @@ impl Wiring {
             compositor::proto::COMMIT,
             "the keyboard driver rang with something other than COMMIT",
         );
-        crate::sched::ipc_reply(caller, [0, 0]);
-        crate::sched::delete_current_capability(m[1]).expect("consume the one-shot reply");
+        crate::sched::ipc_reply(m[1], [0, 0]).expect("consume the one-shot reply");
         arrived
     }
 }

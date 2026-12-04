@@ -200,6 +200,49 @@ fn a_new_thread_holds_no_capabilities() {
     }
 }
 
+/// **Every way to file a capability raises the boot's high-water mark.** `swish-check` reads that
+/// mark from the console, and a path that filed without raising it would read low forever. The table
+/// is new, so each call takes it past its own record, and the mark is started again before each.
+/// Another thread may raise the mark too, so it is a floor.
+///
+/// Falsification: replayable `system_tests/falsifications/user.capability_tests.every_way_to_file_a_capability_raises_the_high_water_mark.patch`
+#[test_case]
+fn every_way_to_file_a_capability_raises_the_high_water_mark() {
+    use crate::capability_object::{
+        Capability, CapabilityTable, Object, Rights, restore_highest_len, take_highest_len,
+    };
+
+    let capability = || Capability::new(Object::Interrupt(0), Rights::READ);
+    // Built at compile time: building one at run time takes a debug frame larger than the guard page.
+    let mut table = const { CapabilityTable::new() };
+    let mut highest = take_highest_len();
+    let mut mark_after = |table: &CapabilityTable| {
+        let mark = take_highest_len();
+        highest = highest.max(mark);
+        (table.highest_len(), mark >= table.highest_len())
+    };
+    let first = table.insert(capability()).is_ok();
+    let after_insert = mark_after(&table);
+    let second = table.insert_at(9, capability()).is_ok();
+    let after_insert_at = mark_after(&table);
+    let third = table.insert_at_or_above(20, capability()).is_ok();
+    let after_insert_at_or_above = mark_after(&table);
+    restore_highest_len(highest);
+
+    assert!(first && second && third, "a new table refused a capability");
+    assert_eq!(after_insert, (1, true), "`insert` left the mark behind");
+    assert_eq!(
+        after_insert_at,
+        (2, true),
+        "`insert_at` left the mark behind"
+    );
+    assert_eq!(
+        after_insert_at_or_above,
+        (3, true),
+        "`insert_at_or_above` left the mark behind"
+    );
+}
+
 /// **Milestone 19a, end to end: an rendezvous minted by a process out of its own memory
 /// carries IPC between processes.** The maker retypes a page of its untyped into an rendezvous
 /// (`RETYPE_OBJECT`), delegates a READ view to a peer it has never met, and sends a word into
