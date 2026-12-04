@@ -9,7 +9,7 @@ license.workspace = true
 workspace = true
 
 [dependencies]
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "462a80f76bea3d28d67d26cfc2414ff3e5ee5560" }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "b70f9a250142ae61820e67f42c43c6535ad91920" }
 ps = { version = "0.1.0", path = "../ps" }
 uptime = { version = "0.1.0", path = "../uptime" }
 machine_statistics_contract = { version = "0.1.0", path = "../machine_statistics_contract" }
