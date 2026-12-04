@@ -1028,7 +1028,17 @@ pub(super) fn start_supervision_tree(
     let budgets: u64 = supervised
         .iter()
         .map(|p| {
-            p.budget_pages + sub_server_pages + image_pages(p.image) + SUB_SERVER_OVERHEAD_PAGES
+            // A spawner that resets its program's device maps it in its own space, whose tables
+            // come out of the root's region.
+            let reset = match p.reset {
+                Some(_) => process_builder::device_reset::TABLE_PAGES,
+                None => 0,
+            };
+            p.budget_pages
+                + sub_server_pages
+                + image_pages(p.image)
+                + SUB_SERVER_OVERHEAD_PAGES
+                + reset
         })
         .sum();
     let tree = process_builder::supervision_tree::Tree {

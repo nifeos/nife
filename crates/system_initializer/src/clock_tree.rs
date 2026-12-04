@@ -146,6 +146,7 @@ impl ClockService {
             passed: &self.passed[..self.count],
             grants,
             maps,
+            reset: None,
             image: self.image,
         }
     }
@@ -171,6 +172,7 @@ const NO_PROGRAM: Supervised<'static> = Supervised {
     passed: &[],
     grants: &[],
     maps: &[],
+    reset: None,
     image: &[],
 };
 

@@ -2,7 +2,8 @@
 //! BARs the driver is mapped ([`register_window`]), where each virtio-pci structure sits in that
 //! window, and what the starter hands over about the function ([`HandOff`]). A driver granted
 //! mediated holds a `VirtualIo` capability instead and uses none of this. The virtio-pci layout
-//! itself is the specification's (virtio 1.2 section 4.1.4); this module holds only nife's process plan around it. See
+//! itself is the specification's (virtio 1.2 section 4.1.4); this module holds only nife's process
+//! plan around it. See
 //! `nifeos/record:design/roadmap/1062-the-device-control-planes-leave-the-kernel.md`, "Step 7".
 //!
 //! # BUGS
@@ -438,8 +439,8 @@ pub const THE_HAND_OFF_WORD_FIELDS_SHARE_NO_BIT: () =
     assert!(u32::MAX as u64 + ((u16::MAX as u64) << 32) + ((u16::MAX as u64) << 48) == u64::MAX);
 
 impl HandOff {
-    /// The three packed words: the four offsets, then the multiplier and vector with the top 16 bits
-    /// zero, then the physical base.
+    /// The three packed words: the four offsets, then the multiplier and vector with the top 16
+    /// bits zero, then the physical base.
     ///
     /// Name: provisional, minted 2026-11-11 (UTC) by lane/1062-virtio-direct-contract.
     pub const fn pack(&self) -> [u64; 3] {

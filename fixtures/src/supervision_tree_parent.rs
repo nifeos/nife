@@ -77,6 +77,7 @@ fn start(_a0: u64, initial_ramdisk_len: u64, _a2: u64) -> ! {
             badge: 0,
         }],
         maps: &[],
+        reset: None,
         image: crasher,
     };
     let supervised = SUB_SERVER_LABELS.map(program);

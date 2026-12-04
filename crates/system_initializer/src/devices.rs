@@ -48,10 +48,9 @@ pub(super) struct Devices {
     /// and then deleted.
     pub(super) self_test_disk: Option<[u64; 3]>,
     /// The filesystem disk, unmounted (milestone 811 (the boot services leave the kernel)): a
-    /// second virtio disk's trio, its DMA run being the rings page and then the transfer pages,
-    /// with the run's own physical base in its first page. The supervision tree's block driver and
-    /// filesystem server are built on it.
-    pub(super) file_system_disk: Option<[u64; 3]>,
+    /// second virtio disk. The supervision tree's block driver and filesystem server are built on
+    /// it.
+    pub(super) file_system_disk: Option<FileSystemDisk>,
     /// The NVMe disk, unmounted: BAR0's register page, its doorbell page and the controller's
     /// confined DMA run, with the run's physical base in its
     /// `driver_process_contract::non_volatile_memory_express::PHYSICAL_BASE_PAGE`.
@@ -148,11 +147,94 @@ impl Devices {
             gpu,
             keyboard: trio(Kind::VIRTUAL_IO_KEYBOARD, 0),
             self_test_disk: trio(Kind::VIRTUAL_IO_BLOCK, 0),
-            file_system_disk: trio(Kind::VIRTUAL_IO_BLOCK, 1),
+            file_system_disk: FileSystemDisk::from_page(page),
             non_volatile_memory_express_disk,
             real_time_clock,
             seed_instruction: page.find(Kind::SEED_INSTRUCTION, 0).map(|r| r.value),
         })
+    }
+}
+
+/// **The filesystem disk, as the kernel granted it.** Its DMA run is the rings page and then the
+/// transfer pages either way.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
+#[derive(Clone, Copy)]
+pub(super) enum FileSystemDisk {
+    /// A `VirtualIo` transport, an interrupt and the run, whose physical base is in its first page.
+    Mediated([u64; 3]),
+    /// The function's registers themselves, which the tree's spawner resets it through.
+    Direct(DirectDisk),
+}
+
+/// **A disk granted direct**: the slots of what the kernel carved out for its driver.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
+#[derive(Clone, Copy)]
+pub(super) struct DirectDisk {
+    /// Its interrupt.
+    pub(super) interrupt: u64,
+    /// The `DeviceFrame` run over its register window.
+    pub(super) registers: u64,
+    /// How many pages that run spans.
+    pub(super) register_pages: u32,
+    /// Its DMA run.
+    pub(super) run: u64,
+    /// How many pages that run spans.
+    pub(super) run_pages: u32,
+    /// Its device handoff record.
+    pub(super) record: u64,
+}
+
+impl FileSystemDisk {
+    /// Its DMA run.
+    ///
+    /// Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
+    pub(super) fn run(self) -> u64 {
+        match self {
+            Self::Mediated([_, _, run]) => run,
+            Self::Direct(disk) => disk.run,
+        }
+    }
+
+    /// Delete every capability it names. The tree's spawner revokes a direct disk's registers
+    /// before its first build, so that slot may already be empty; nothing may be retyped between
+    /// the tree's start and this call, or the delete could take the newcomer.
+    ///
+    /// Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
+    pub(super) fn drop(self) {
+        match self {
+            Self::Mediated(trio) => drop_capabilities(&trio),
+            Self::Direct(disk) => {
+                drop_capabilities(&[disk.interrupt, disk.registers, disk.run, disk.record]);
+            }
+        }
+    }
+
+    fn from_page(page: &Page<'_>) -> Option<Self> {
+        let disk = page.find(Kind::VIRTUAL_IO_BLOCK, 1)?;
+        let interrupt = disk.slot(Role::Interrupt)?;
+        let run = disk.reference(Role::DirectMemoryAccess)?;
+        let value = boot_information_contract::hand_off_value(Kind::VIRTUAL_IO_BLOCK, 1);
+        let hand_off = page
+            .records()
+            .find(|r| r.kind == Kind::DEVICE_HAND_OFF && r.value == value);
+        let Some(hand_off) = hand_off else {
+            return Some(Self::Mediated([
+                disk.slot(Role::Registers)?,
+                interrupt,
+                disk.slot(Role::DirectMemoryAccess)?,
+            ]));
+        };
+        let registers = hand_off.reference(Role::Registers)?;
+        Some(Self::Direct(DirectDisk {
+            interrupt,
+            registers: hand_off.slot(Role::Registers)?,
+            register_pages: registers.pages,
+            run: disk.slot(Role::DirectMemoryAccess)?,
+            run_pages: run.pages,
+            record: hand_off.slot(Role::DirectMemoryAccess)?,
+        }))
     }
 }
 

@@ -65,7 +65,8 @@ const HAND_OFF_WORD_BYTES: usize = 8;
 /// The longest block a role has. [`write()`] holds every role to it.
 const MAXIMUM_BLOCK_BYTES: usize = 8;
 
-/// The shortest page a record is written to or read from: the header and the longest block.
+/// The shortest page a record is written to or read from: the header, the
+/// handoff and the longest block.
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-device-hand-off.
 pub const MINIMUM_RECORD_BYTES: usize = BLOCK_OFFSET_BYTES + MAXIMUM_BLOCK_BYTES;
@@ -271,18 +272,7 @@ pub fn write<R: DirectRole>(role: R, hand_off: &HandOff, page: &mut [u8]) {
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-device-hand-off.
 pub fn read<R: DirectRole>(page: &[u8]) -> Result<(R, HandOff), Refusal> {
-    if page.len() < MINIMUM_RECORD_BYTES {
-        return Err(Refusal::TooShort);
-    }
-    let version = u32::from_le_bytes(word(page, VERSION_OFFSET_BYTES));
-    if version != VERSION {
-        return Err(Refusal::UnknownVersion(version));
-    }
-    if u32::from_le_bytes(word(page, RESERVED_OFFSET_BYTES)) != 0
-        || u64::from_le_bytes(word(page, SECOND_RESERVED_OFFSET_BYTES)) != 0
-    {
-        return Err(Refusal::ReservedBitsSet);
-    }
+    header(page)?;
     let device_type = u32::from_le_bytes(word(page, DEVICE_TYPE_OFFSET_BYTES));
     let found = u32::from_le_bytes(word(page, ROLE_OFFSET_BYTES));
     let block = &page[BLOCK_OFFSET_BYTES..];
@@ -298,10 +288,7 @@ pub fn read<R: DirectRole>(page: &[u8]) -> Result<(R, HandOff), Refusal> {
         Some(known) => *known,
         None => return Err(Refusal::WrongRole(found)),
     };
-    let hand_off = HandOff::unpack(core::array::from_fn(|n| {
-        u64::from_le_bytes(word(page, HAND_OFF_OFFSET_BYTES + n * HAND_OFF_WORD_BYTES))
-    }))
-    .ok_or(Refusal::BadHandOff)?;
+    let hand_off = hand_off_words(page)?;
     let (block, rest) = block
         .split_at_checked(known.block_bytes())
         .ok_or(Refusal::TooShort)?;
@@ -309,6 +296,46 @@ pub fn read<R: DirectRole>(page: &[u8]) -> Result<(R, HandOff), Refusal> {
         return Err(Refusal::BytesPastTheBlock);
     }
     Ok((known.with_block(block), hand_off))
+}
+
+/// **The handoff words alone, whatever device and role the record is for**: what a starter that
+/// resets a function before it rebuilds the driver needs, and all it may read without knowing the
+/// driver's protocol. The length, version and reserved fields are checked as [`read`] checks them.
+///
+/// # Errors
+///
+/// [`Refusal::TooShort`], [`Refusal::UnknownVersion`], [`Refusal::ReservedBitsSet`] or
+/// [`Refusal::BadHandOff`], as for [`read`].
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
+pub fn read_hand_off(page: &[u8]) -> Result<HandOff, Refusal> {
+    header(page)?;
+    hand_off_words(page)
+}
+
+/// The checks every reader makes first: the length, the version and the reserved fields.
+fn header(page: &[u8]) -> Result<(), Refusal> {
+    if page.len() < MINIMUM_RECORD_BYTES {
+        return Err(Refusal::TooShort);
+    }
+    let version = u32::from_le_bytes(word(page, VERSION_OFFSET_BYTES));
+    if version != VERSION {
+        return Err(Refusal::UnknownVersion(version));
+    }
+    if u32::from_le_bytes(word(page, RESERVED_OFFSET_BYTES)) != 0
+        || u64::from_le_bytes(word(page, SECOND_RESERVED_OFFSET_BYTES)) != 0
+    {
+        return Err(Refusal::ReservedBitsSet);
+    }
+    Ok(())
+}
+
+/// The packed handoff words of a page [`header`] accepted.
+fn hand_off_words(page: &[u8]) -> Result<HandOff, Refusal> {
+    HandOff::unpack(core::array::from_fn(|n| {
+        u64::from_le_bytes(word(page, HAND_OFF_OFFSET_BYTES + n * HAND_OFF_WORD_BYTES))
+    }))
+    .ok_or(Refusal::BadHandOff)
 }
 
 /// **The network server's role**, `net_stack`'s virtio entry.
@@ -606,6 +633,26 @@ mod tests {
         check(&[EntropyRole::Interrupt, EntropyRole::Polled]);
         check(&[DisplayRole::Serve, ESCAPE]);
         check(&[KeyboardRole::Ring, KeyboardRole::Direct]);
+    }
+
+    /// **A reader that does not know the role gets the handoff**, and refuses the rest as [`read`]
+    /// does.
+    #[test]
+    fn the_hand_off_reads_back_without_the_role() {
+        let page = written(BlockDriverRole::Serve);
+        assert_eq!(read_hand_off(&page), Ok(HAND_OFF));
+        assert_eq!(
+            read_hand_off(&page[..MINIMUM_RECORD_BYTES - 1]),
+            Err(Refusal::TooShort)
+        );
+        let mut other = page;
+        other[VERSION_OFFSET_BYTES] = 1;
+        assert_eq!(read_hand_off(&other), Err(Refusal::UnknownVersion(1)));
+        for reserved in [RESERVED_OFFSET_BYTES, SECOND_RESERVED_OFFSET_BYTES] {
+            let mut other = page;
+            other[reserved] = 1;
+            assert_eq!(read_hand_off(&other), Err(Refusal::ReservedBitsSet));
+        }
     }
 
     /// **The bytes are the documented ones.**

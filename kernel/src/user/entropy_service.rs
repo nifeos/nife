@@ -221,8 +221,8 @@ fn interrupt_or_stand_in(routed: bool, intid: u32, ready: RendezvousId) -> Capab
 }
 
 /// [`start`] on a direct grant of `d`: the function's structure pages and a region the IOMMU
-/// confines, the mode as the handoff's role, and slot 2 the same stand-in as slot 1's. A function of
-/// its own, never inlined, so the carved grant's mappings stay out of [`start`]'s frame.
+/// confines, the mode as the record's role, and slot 2 the same stand-in as slot 1's. A function
+/// of its own, never inlined, so the carved grant's mappings stay out of [`start`]'s frame.
 #[inline(never)]
 fn spawn_direct(
     image: &'static [u8],

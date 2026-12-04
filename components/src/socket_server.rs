@@ -64,8 +64,8 @@ user_mode_runtime::program_entry!(start);
 /// ignores it.
 fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
     // A direct grant's device handoff record (milestone 1202 (direct transports for the other four
-    // virtio drivers)) names the virtio-net server's role, 0, and its block is the port grant. Every
-    // other role, and a mediated grant, lists no register window.
+    // virtio drivers)) names the virtio-net server's role, 0, and its block is the port grant.
+    // Every other role, and a mediated grant, lists no register window.
     let (role, direct_memory_access_phys, a2) = match direct::take::<NetworkServerRole>() {
         Some(granted) => {
             let NetworkServerRole::Serve(block) = granted.role;

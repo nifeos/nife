@@ -32,6 +32,12 @@ pub(super) enum Probe {
     ///
     /// Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
     FileServiceRestart,
+    /// `--block-driver-restart`: the first `block_driver` the supervision tree starts on a direct
+    /// disk dies in its first marked write (`components/block_driver_restart_probe`), and the boot
+    /// must show the rebuild and a file service that answers after it. One boot, its own script.
+    ///
+    /// Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
+    BlockDriverRestart,
     /// `--lost-reschedule`: the kernel loses every reschedule owed to one core (its
     /// `lost_reschedule_test` feature), and the boot must print the stall report and the thread
     /// dump within [`LOST_RESCHEDULE_REPORT_SECONDS`] of the first one lost (milestone 1192 (a
@@ -57,6 +63,7 @@ const PROBES: &[(&str, Probe)] = &[
     ("--panic-probe", Probe::Panic),
     ("--input-race", Probe::InputRace),
     ("--file-service-restart", Probe::FileServiceRestart),
+    ("--block-driver-restart", Probe::BlockDriverRestart),
     ("--lost-reschedule", Probe::LostReschedule),
 ];
 
@@ -70,6 +77,7 @@ const SWISH_CHECK_FLAGS: &[Flag] = &[
     Flag::Switch("--panic-probe"),
     Flag::Switch("--input-race"),
     Flag::Switch("--file-service-restart"),
+    Flag::Switch("--block-driver-restart"),
     Flag::Switch("--lost-reschedule"),
     Flag::Switch("--composed"),
     Flag::Switch("--graphical"),
@@ -136,7 +144,7 @@ pub(super) fn probe_features() -> &'static str {
         Probe::FloodDetached => "console_flood,kernel_log_detached",
         Probe::Panic => "kernel_log_panic_probe",
         Probe::LostReschedule => "lost_reschedule_test",
-        Probe::InputRace | Probe::FileServiceRestart => "",
+        Probe::InputRace | Probe::FileServiceRestart | Probe::BlockDriverRestart => "",
     }
 }
 
@@ -145,6 +153,7 @@ pub(crate) fn probe_program_feature() -> Option<&'static str> {
     match probe() {
         Probe::InputRace => Some("components/input_race_probe"),
         Probe::FileServiceRestart => Some("components/file_service_restart_probe"),
+        Probe::BlockDriverRestart => Some("components/block_driver_restart_probe"),
         _ => None,
     }
 }

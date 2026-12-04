@@ -389,8 +389,8 @@ impl Pool {
 user_mode_runtime::program_entry!(start);
 
 fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
-    // A direct grant's device handoff record names the mode as its role; a mediated grant's first word is the mode, its second the DMA page's physical base, its third
-    // the polling flag.
+    // A direct grant's device handoff record names the mode as its role; a mediated grant's first
+    // word is the mode, its second the DMA page's physical base, its third the polling flag.
     let (mode, direct_memory_access_phys, polled) = match direct::take::<EntropyRole>() {
         Some(granted) => (
             MODE_VIRTUAL_IO,

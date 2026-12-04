@@ -84,12 +84,22 @@ pub struct Granted<R> {
     pub virtual_address: u64,
 }
 
+/// Whether the device's status reads zero, as it does after a reset and before a handshake. Asked
+/// after [`take`] found a direct grant.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
+#[cfg(feature = "block_driver_restart_probe")]
+pub fn is_reset() -> bool {
+    read(STATUS_REGISTER) == 0
+}
+
 /// **Take a direct grant, if this process holds one**: the startup page lists a register window,
 /// a DMA region and a device handoff record, and the record names one of `R`'s roles, the virtio
-/// device type that role drives, and a handoff whose structures fit the window. `None` for a process
-/// granted mediated, whose startup page lists no register window. A direct grant whose record is
-/// missing, refused ([`device_hand_off::read`]) or does not fit panics before any register access:
-/// no starter writes one, and a driver that went on would drive a device it does not know.
+/// device type that role drives, and a handoff whose structures fit the window. `None` for a
+/// process granted mediated, whose startup page lists no register window. A direct grant whose
+/// record is missing, refused ([`device_hand_off::read`]) or does not fit panics before any
+/// register access: no starter writes one, and a driver that went on would drive a device it does
+/// not know.
 ///
 /// Called once, first thing in `_start`, before any register access.
 ///

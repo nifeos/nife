@@ -9,8 +9,9 @@
 //! Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
 
 use process_builder::supervision_tree::Program as Supervised;
-use supervision_contract::tree_plan::{Grant, Map, Source, WindowKind};
+use supervision_contract::tree_plan::{Grant, Map, Reset, Source, WindowKind};
 
+use super::devices::{DirectDisk, FileSystemDisk};
 use super::*;
 
 /// Where this process briefly maps the filesystem disk's rings page to read
@@ -77,12 +78,28 @@ const BLOCK_DRIVER_GRANTS: [Grant; 4] = [
     passed(2, moho_abi::rights::WRITE),
     report(),
 ];
-const BLOCK_DRIVER_MAPS: [Map; 1] = [Map {
-    virtual_address: BLOCK_DRIVER_DIRECT_MEMORY_ACCESS_VIRTUAL_ADDRESS,
-    passed: 3,
-    mode: READ_WRITE,
-    ..UNLISTED
-}];
+
+/// What each `block_driver` on a direct disk is lent, in the same slot order. It holds no
+/// transport, so the report stands in its slot: the registers are a mapping, never a name.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
+const DIRECT_BLOCK_DRIVER_GRANTS: [Grant; 4] = [
+    passed(0, moho_abi::rights::READ),
+    passed(1, moho_abi::rights::READ),
+    report(),
+    report(),
+];
+
+/// Where `block_driver` maps a direct disk's registers, which it reads off its startup page.
+const DIRECT_REGISTERS_VIRTUAL_ADDRESS: u64 =
+    moho_abi::layout::PAIR_PAGES.page(0x0100_0000).start();
+
+/// Where it maps the disk's DMA run.
+const DIRECT_DATA_PLANE_VIRTUAL_ADDRESS: u64 =
+    moho_abi::layout::PAIR_PAGES.page(0x0200_0000).start();
+
+/// Where it maps the device handoff record.
+const DIRECT_HAND_OFF_VIRTUAL_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES.page(0x0300_0000).start();
 
 /// What each `redoxfs_server` is lent, in its slot order (its heap, the block channel, file
 /// requests, readiness, the clock), and what it maps.
@@ -171,8 +188,8 @@ impl TreeStarted {
 pub(super) enum GrantedDisk {
     /// None: the kernel mounted the filesystem, or there is none.
     Absent,
-    /// A second virtio disk, [`Devices::file_system_disk`]'s trio.
-    VirtualIo([u64; 3]),
+    /// A second virtio disk, [`Devices::file_system_disk`].
+    VirtualIo(FileSystemDisk),
     /// The NVMe controller, [`Devices::non_volatile_memory_express_disk`], with the disk tree's
     /// client-window pool at `tree_pool`.
     NonVolatileMemoryExpress {
@@ -215,7 +232,7 @@ pub(super) fn start_tree(
 ) -> TreeStarted {
     let mut started = TreeStarted::nothing();
     let clock = ClockService::plan(g, memory, (fs, table), (clock, &mut started.refusals));
-    let [transport, interrupt, run] = match disk {
+    let disk = match disk {
         GrantedDisk::Absent => {
             let out = (spawn_endpoint, &mut started.refusals);
             start_tree_with_clock(memory, (fs, table), out, &[], clock.as_ref());
@@ -238,10 +255,10 @@ pub(super) fn start_tree(
         vouched_image((fs, table), "block_driver"),
         vouched_image((fs, table), "redoxfs_server"),
     );
-    let (Some(driver), Some(server)) = images else {
+    let (Some(driver_image), Some(server)) = images else {
         started.refusals.file_service =
             Some(b"progenitor: no file service (block_driver or redoxfs_server not vouched)\n");
-        drop_capabilities(&[transport, interrupt, run]);
+        disk.drop();
         let out = (spawn_endpoint, &mut started.refusals);
         start_tree_with_clock(memory, (fs, table), out, &[], clock.as_ref());
         return started;
@@ -254,43 +271,33 @@ pub(super) fn start_tree(
     };
     let block_endpoint = rendezvous();
     let file_endpoint = rendezvous();
-    let physical_address = disk_direct_memory_access_physical_address(run, 0, memory);
+    let run = disk.run();
     let data = must(page_slice(
         run,
         1,
         file_system_contract::block::TRANSFER_BLOCKS as u64,
     ));
 
-    let rights = |r: u64| r | moho_abi::rights::GRANT;
-    let driver_passed = [
-        (block_endpoint, rights(moho_abi::rights::READ)),
-        (interrupt, rights(moho_abi::rights::READ)),
-        (transport, rights(moho_abi::rights::WRITE)),
-        (
-            run,
-            rights(moho_abi::rights::READ | moho_abi::rights::WRITE),
-        ),
-    ];
+    let driver = BlockDriver::new(disk, block_endpoint, memory);
     let server_passed = [
-        (block_endpoint, rights(moho_abi::rights::WRITE)),
-        (file_endpoint, rights(moho_abi::rights::READ)),
+        (block_endpoint, passing(moho_abi::rights::WRITE)),
+        (file_endpoint, passing(moho_abi::rights::READ)),
         (
             data,
-            rights(moho_abi::rights::READ | moho_abi::rights::WRITE),
+            passing(moho_abi::rights::READ | moho_abi::rights::WRITE),
         ),
-        (g.fs_page, rights(moho_abi::rights::WRITE)),
-        (g.clock_page, rights(moho_abi::rights::READ)),
+        (g.fs_page, passing(moho_abi::rights::WRITE)),
+        (g.clock_page, passing(moho_abi::rights::READ)),
     ];
-    let programs = file_service_programs(
-        (driver, server),
-        &driver_passed,
-        &server_passed,
-        physical_address,
-    );
+    let programs = [
+        driver.program(driver_image),
+        file_system_program(server, &server_passed),
+    ];
     let out = (spawn_endpoint, &mut started.refusals);
     let built = start_tree_with_clock(memory, (fs, table), out, &programs, clock.as_ref());
     // The tree holds its own copies now; the pool stays, since window slices come from it.
-    drop_capabilities(&[block_endpoint, data, transport, interrupt, run]);
+    drop_capabilities(&[block_endpoint, data]);
+    disk.drop();
     let Some(supervised) = built else {
         capability_delete(file_endpoint);
         return started;
@@ -304,30 +311,140 @@ pub(super) fn start_tree(
     started
 }
 
-/// The two programs' plan entries: `block_driver` serving the disk at `physical_address`, and
-/// `redoxfs_server` on it, each lent the capabilities `start_tree` passes it.
-fn file_service_programs<'a>(
-    (driver, server): (&'a [u8], &'a [u8]),
-    driver_passed: &'a [(u64, u64)],
-    server_passed: &'a [(u64, u64)],
-    physical_address: u64,
-) -> [Supervised<'a>; 2] {
-    let driver_pages = must(segment_pages(driver).ok_or(())) + 1 + INSTANCE_OVERHEAD_PAGES;
-    [
-        Supervised {
-            label: BLOCK_DRIVER_LABEL,
-            instance_pages: driver_pages,
-            budget_pages: driver_pages + SUB_SERVER_SCRATCH_PAGES,
-            stack_pages: 1,
+/// The most capabilities passed for `block_driver`: a direct disk's.
+const BLOCK_DRIVER_PASSED: usize = 5;
+
+/// **`block_driver`'s plan entry in the making**: what `start_tree` passes it, what each instance
+/// maps and starts with, all decided by how the kernel granted the disk.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
+struct BlockDriver {
+    passed: [(u64, u64); BLOCK_DRIVER_PASSED],
+    passed_count: usize,
+    grants: [Grant; 4],
+    maps: [Map; 3],
+    map_count: usize,
+    first_arguments: [u64; 3],
+    restart_arguments: [u64; 3],
+    reset: Option<Reset>,
+}
+
+impl BlockDriver {
+    fn new(disk: FileSystemDisk, block_endpoint: u64, memory: u64) -> Self {
+        match disk {
+            FileSystemDisk::Mediated(trio) => Self::mediated(trio, block_endpoint, memory),
+            FileSystemDisk::Direct(disk) => Self::direct(disk, block_endpoint),
+        }
+    }
+
+    fn mediated([transport, interrupt, run]: [u64; 3], block_endpoint: u64, memory: u64) -> Self {
+        let physical_address = disk_direct_memory_access_physical_address(run, 0, memory);
+        Self {
+            passed: [
+                (block_endpoint, passing(moho_abi::rights::READ)),
+                (interrupt, passing(moho_abi::rights::READ)),
+                (transport, passing(moho_abi::rights::WRITE)),
+                (
+                    run,
+                    passing(moho_abi::rights::READ | moho_abi::rights::WRITE),
+                ),
+                (0, 0),
+            ],
+            passed_count: 4,
+            grants: BLOCK_DRIVER_GRANTS,
+            maps: [
+                Map {
+                    virtual_address: BLOCK_DRIVER_DIRECT_MEMORY_ACCESS_VIRTUAL_ADDRESS,
+                    passed: 3,
+                    mode: READ_WRITE,
+                    ..UNLISTED
+                },
+                UNLISTED,
+                UNLISTED,
+            ],
+            map_count: 1,
             first_arguments: [BLOCK_SERVER_ROLE, physical_address, 0],
             restart_arguments: [BLOCK_SERVER_ROLE, physical_address, 0],
-            passed: driver_passed,
-            grants: &BLOCK_DRIVER_GRANTS,
-            maps: &BLOCK_DRIVER_MAPS,
-            image: driver,
-        },
-        file_system_program(server, server_passed),
-    ]
+            reset: None,
+        }
+    }
+
+    /// The driver reads its role and its handoff from the record, so it starts with no arguments,
+    /// and finds its three windows on its startup page. Under `block_driver_restart_probe` the
+    /// first one's first word arms it to die in its first marked write.
+    fn direct(disk: DirectDisk, block_endpoint: u64) -> Self {
+        let read_write = moho_abi::rights::READ | moho_abi::rights::WRITE;
+        Self {
+            passed: [
+                (block_endpoint, passing(moho_abi::rights::READ)),
+                (disk.interrupt, passing(moho_abi::rights::READ)),
+                (disk.registers, passing(read_write)),
+                (disk.run, passing(read_write)),
+                (disk.record, passing(moho_abi::rights::READ)),
+            ],
+            passed_count: BLOCK_DRIVER_PASSED,
+            grants: DIRECT_BLOCK_DRIVER_GRANTS,
+            maps: [
+                Map {
+                    virtual_address: DIRECT_REGISTERS_VIRTUAL_ADDRESS,
+                    passed: 2,
+                    mode: READ_WRITE,
+                    kind: driver_process_contract::virtual_io::REGISTER_KIND,
+                    pages: disk.register_pages,
+                },
+                Map {
+                    virtual_address: DIRECT_DATA_PLANE_VIRTUAL_ADDRESS,
+                    passed: 3,
+                    mode: READ_WRITE,
+                    kind: driver_process_contract::virtual_io::DATA_PLANE_KIND,
+                    pages: disk.run_pages,
+                },
+                Map {
+                    virtual_address: DIRECT_HAND_OFF_VIRTUAL_ADDRESS,
+                    passed: 4,
+                    mode: moho_abi::address_space::MAP_READ_ONLY as u8,
+                    kind: driver_process_contract::virtual_io::DEVICE_HAND_OFF_KIND,
+                    pages: 1,
+                },
+            ],
+            map_count: 3,
+            first_arguments: [
+                u64::from(cfg!(feature = "block_driver_restart_probe")),
+                0,
+                0,
+            ],
+            restart_arguments: [0; 3],
+            reset: Some(Reset {
+                interrupt: 1,
+                registers: 2,
+                direct_memory_access: 3,
+                record: 4,
+            }),
+        }
+    }
+
+    /// The plan entry, for the checked `image`.
+    fn program<'a>(&'a self, image: &'a [u8]) -> Supervised<'a> {
+        let pages = must(segment_pages(image).ok_or(())) + 1 + INSTANCE_OVERHEAD_PAGES;
+        Supervised {
+            label: BLOCK_DRIVER_LABEL,
+            instance_pages: pages,
+            budget_pages: pages + SUB_SERVER_SCRATCH_PAGES,
+            stack_pages: 1,
+            first_arguments: self.first_arguments,
+            restart_arguments: self.restart_arguments,
+            passed: &self.passed[..self.passed_count],
+            grants: &self.grants,
+            maps: &self.maps[..self.map_count],
+            reset: self.reset,
+            image,
+        }
+    }
+}
+
+/// `rights` with the `GRANT` every hand onward takes.
+const fn passing(rights: u64) -> u64 {
+    rights | moho_abi::rights::GRANT
 }
 
 /// `redoxfs_server`'s plan entry, on the block channel and file endpoint in `passed`, in
@@ -350,6 +467,7 @@ pub(super) fn file_system_program<'a>(
         passed,
         grants: &FILE_SYSTEM_GRANTS,
         maps: &FILE_SYSTEM_MAPS,
+        reset: None,
         image: server,
     }
 }
