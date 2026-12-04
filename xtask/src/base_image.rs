@@ -1197,12 +1197,8 @@ fn first_generation(
 ///
 /// # BUGS
 ///
-/// - **Its writer is in a test package.** `ext4_oracle_format` and `ext4_oracle_server_write`
-///   belong to `ext4-oracle` (`kind = "test"`), the one package deny.toml lets wrap `rsext4`,
-///   until the ext4 adoption ruling (journey 6 step 6) says whether nife ships `rsext4`. They run
-///   on the host and no image links them.
 /// - **No server can hold it at boot yet**, so milestone 1131's items 2 and 3 wait.
-///   `ext4_server_program` serves one client window (window 0) with no badge, so every client
+///   `ext4_server_program`, a program of the `ext4-oracle` test package, serves one client window (window 0) with no badge, so every client
 ///   shares one handle table; it answers the subtree binding verbs with `EINVAL`; and it holds no
 ///   clock page. The boot path's file service gives each badge its own window and binds jobs to
 ///   subtrees (`redoxfs_server`), and every job started behind a directory grant relies on both.
@@ -1216,104 +1212,69 @@ const LAUNCH_VOLUME: &str = "launch.img";
 /// installs onto a composed image's volume (milestone 990's `BUGS`).
 const LAUNCH_VOLUME_MEBIBYTES: &str = "32";
 
-/// **The launch volume's logical sector size**, in bytes: what the virtio block device that will
-/// carry it reports, and what `ext4_oracle_format` formats for.
-const LAUNCH_VOLUME_SECTOR_BYTES: &str = "512";
-
 /// **Write the launch volume** to `<out>/launch.img`: stage `activation/1` and `activation/current`
-/// in `<out>/launch-tree`, format an empty ext4 volume with `rsext4` on the host
-/// (`ext4_oracle_format`), and put each file onto it through `ext4_server`'s file-service requests
-/// (`ext4_oracle_server_write`), the path the on-target server takes. `None` after saying what
-/// failed.
+/// under `<out>/launch-tree`, then have `ext4_from_tree` (`crates/rsext4_volume`, the adapter the
+/// on-target server mounts) format an ext4 volume with `rsext4` on the host and copy that tree onto
+/// it through the server's `Volume` calls. `None` after saying what failed.
 ///
 /// A fixed date: the volume ships, so two builds of one commit must write the same bytes
 /// (milestone 1193 (every shipped artifact builds the same bytes twice)). The format dates the
 /// volume by `SOURCE_DATE_EPOCH`, the caller's value or 0, and `rsext4` derives the volume's id
 /// from constants; the adapter dates every node it writes by its own fixed clock. No host file's
-/// owner, mode, time or directory order reaches the volume: only the staged bytes do.
+/// owner, mode, time or directory order reaches the volume: only the staged names and bytes do.
 fn write_launch_volume(arch: &str, out: &Path, first_generation: &str) -> Option<PathBuf> {
     let tree = out.join("launch-tree");
     let _ = std::fs::remove_dir_all(&tree);
+    let directory = tree.join(installed_programs::DIRECTORY);
     let mut current = [0u8; 16];
     let mut name = [0u8; 10];
     let staged = installed_programs::format_current(1, &mut current)
         .map_err(|e| format!("{e:?}"))
         .and_then(|n| {
             let generation = installed_programs::generation_name(1, &mut name);
-            let files = [
+            std::fs::create_dir_all(&directory)
+                .map_err(|e| format!("{}: {e}", directory.display()))?;
+            [
                 (generation, first_generation.as_bytes()),
                 (installed_programs::CURRENT, &current[..n]),
-            ];
-            std::fs::create_dir_all(&tree).map_err(|e| format!("{}: {e}", tree.display()))?;
-            files
-                .into_iter()
-                .map(|(file, bytes)| {
-                    let host = tree.join(file);
-                    match std::fs::write(&host, bytes) {
-                        Ok(()) => Ok((format!("{}/{file}", installed_programs::DIRECTORY), host)),
-                        Err(e) => Err(format!("{}: {e}", host.display())),
-                    }
-                })
-                .collect::<Result<Vec<_>, String>>()
+            ]
+            .into_iter()
+            .try_for_each(|(file, bytes)| {
+                let host = directory.join(file);
+                std::fs::write(&host, bytes).map_err(|e| format!("{}: {e}", host.display()))
+            })
         });
-    let files = match staged {
-        Ok(files) => files,
-        Err(complaint) => {
-            eprintln!("base-image ({arch}): cannot stage the launch volume: {complaint}");
-            return None;
-        }
-    };
-    let volume = out.join(LAUNCH_VOLUME);
-    let volume_text = volume.display().to_string();
-    let mut operations = format!("mkdir /{}\n", installed_programs::DIRECTORY);
-    for (path, host) in &files {
-        operations += &format!("put /{path} {}\n", host.display());
-    }
-    let written = ext4_oracle_dated(
-        "ext4_oracle_format",
-        &[&volume_text, LAUNCH_VOLUME_MEBIBYTES],
-        None,
-    ) && ext4_oracle_dated(
-        "ext4_oracle_server_write",
-        &[&volume_text, LAUNCH_VOLUME_SECTOR_BYTES],
-        Some(&operations),
-    );
-    if !written {
-        eprintln!("base-image ({arch}): cannot write the launch volume {volume_text}");
+    if let Err(complaint) = staged {
+        eprintln!("base-image ({arch}): cannot stage the launch volume: {complaint}");
         return None;
     }
-    Some(volume)
-}
-
-/// One of `tools/ext4_oracle`'s binaries with `SOURCE_DATE_EPOCH` set (the caller's, or 0) and
-/// `input` on its standard input. True when it exits 0; what it printed goes to this process's
-/// output. See [`write_launch_volume`].
-fn ext4_oracle_dated(binary: &str, args: &[&str], input: Option<&str>) -> bool {
-    use std::io::Write;
+    let volume = out.join(LAUNCH_VOLUME);
     let epoch = std::env::var("SOURCE_DATE_EPOCH").unwrap_or_else(|_| "0".to_string());
-    let child = std::process::Command::new("cargo")
+    let written = std::process::Command::new("cargo")
         .args([
             "run",
             "--quiet",
             "--locked",
             "--manifest-path",
-            "tools/ext4_oracle/Cargo.toml",
+            "crates/rsext4_volume/Cargo.toml",
             "--bin",
-            binary,
+            "ext4_from_tree",
             "--",
         ])
-        .args(args)
+        .arg(&volume)
+        .arg(LAUNCH_VOLUME_MEBIBYTES)
+        .arg(&tree)
         .env("SOURCE_DATE_EPOCH", epoch)
-        .stdin(std::process::Stdio::piped())
-        .spawn();
-    let Ok(mut child) = child else {
-        return false;
-    };
-    let fed = match child.stdin.take() {
-        Some(mut stdin) => stdin.write_all(input.unwrap_or("").as_bytes()).is_ok(),
-        None => false,
-    };
-    child.wait().is_ok_and(|s| s.success()) && fed
+        .status()
+        .is_ok_and(|s| s.success());
+    if !written {
+        eprintln!(
+            "base-image ({arch}): cannot write the launch volume {}",
+            volume.display()
+        );
+        return None;
+    }
+    Some(volume)
 }
 
 /// **What one carried program's note asks for**, for the composition to check. A program with no

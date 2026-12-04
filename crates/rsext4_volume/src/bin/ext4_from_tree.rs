@@ -95,7 +95,7 @@ impl Clock for EpochClock {
 /// The image file as the block device the server reads, in whole blocks of the contract.
 struct FileBlocks {
     file: File,
-    size: u64,
+    size_bytes: u64,
     flushes: u64,
 }
 
@@ -106,10 +106,10 @@ impl BlockDevice for FileBlocks {
         out: &mut [u8; block::BLOCK_BYTES],
     ) -> Result<(), ErrorNumber> {
         let at = index * block::BLOCK_BYTES as u64;
-        if at >= self.size {
+        if at >= self.size_bytes {
             return Err(INPUT_OUTPUT_ERROR);
         }
-        let take = (self.size - at).min(block::BLOCK_BYTES as u64) as usize;
+        let take = (self.size_bytes - at).min(block::BLOCK_BYTES as u64) as usize;
         out[take..].fill(0);
         self.file
             .read_exact_at(&mut out[..take], at)
@@ -117,7 +117,7 @@ impl BlockDevice for FileBlocks {
     }
 
     fn size_bytes(&self) -> u64 {
-        self.size
+        self.size_bytes
     }
 
     fn write_block(
@@ -126,10 +126,10 @@ impl BlockDevice for FileBlocks {
         data: &[u8; block::BLOCK_BYTES],
     ) -> Result<(), ErrorNumber> {
         let at = index * block::BLOCK_BYTES as u64;
-        if at >= self.size {
+        if at >= self.size_bytes {
             return Err(INPUT_OUTPUT_ERROR);
         }
-        let take = (self.size - at).min(block::BLOCK_BYTES as u64) as usize;
+        let take = (self.size_bytes - at).min(block::BLOCK_BYTES as u64) as usize;
         self.file
             .write_all_at(&data[..take], at)
             .map_err(|_| INPUT_OUTPUT_ERROR)
@@ -245,7 +245,7 @@ fn main() {
     };
     let blocks = FileBlocks {
         file,
-        size: bytes,
+        size_bytes: bytes,
         flushes: 0,
     };
     let mut volume = match rsext4_volume::mount_writable(blocks) {

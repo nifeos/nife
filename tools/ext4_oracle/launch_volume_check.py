@@ -3,17 +3,16 @@
 and Linux reads the image).
 
 Usage: launch_volume_check.py <image> <tree>
-       launch_volume_check.py --make <ext4_oracle_format> <ext4_oracle_server_write> <work>
+       launch_volume_check.py --make <ext4_from_tree> <work>
 
 The first form judges a volume `cargo xtask base-image` wrote (`target/base-image-<arch>/launch.img`)
-against the tree it staged beside it (`launch-tree`): `e2fsck -fn` must find the volume clean, and
-the `debugfs` manifest (`debugfs_manifest.py`) must hold `activation/` with each staged file's
-exact bytes under its own name, `lost+found`, and nothing else.
+against the tree it staged beside it (`launch-tree`, the volume's root): `e2fsck -fn` must find
+the volume clean, and the `debugfs` manifest (`debugfs_manifest.py`) must hold each staged
+directory and each staged file's exact bytes under its own path, `lost+found`, and nothing else.
 
-The second form makes a volume as base-image does, from the two binaries it runs: it stages a
-generation and `current` in `<work>/launch-tree`, formats `<work>/launch.img` at 32 MiB, puts the
-files on it through `ext4_server`'s file-service requests, and then judges it as the first form
-does. The `ext4 read oracle` job runs it on each architecture, since base-image's own job boots one.
+The second form makes a volume as base-image does, with the binary it runs: it stages
+`activation/` with a generation and `current` in `<work>/launch-tree`, has `ext4_from_tree` write
+`<work>/launch.img` at 32 MiB from it, and then judges it as the first form does. The `ext4 read oracle` job runs it on each architecture, since base-image's own job boots one.
 
 Each step that fails stops the run with what it printed. Needs e2fsprogs 1.47 or later.
 
@@ -50,11 +49,16 @@ def run(command, stdin=None):
 
 def judge(image, tree):
     run(['e2fsck', '-fn', image])
-    expected = {'/lost+found': ('Directory', '-'), f'/{DIRECTORY}': ('Directory', '-')}
-    for name in sorted(os.listdir(tree)):
-        with open(os.path.join(tree, name), 'rb') as f:
-            data = f.read()
-        expected[f'/{DIRECTORY}/{name}'] = ('RegularFile', f'{len(data)}:{fnv(data):016x}')
+    expected = {'/lost+found': ('Directory', '-')}
+    for parent, directories, files in os.walk(tree):
+        relative = os.path.relpath(parent, tree)
+        at = '/' if relative == '.' else '/' + relative
+        for name in directories:
+            expected[os.path.join(at, name)] = ('Directory', '-')
+        for name in files:
+            with open(os.path.join(parent, name), 'rb') as f:
+                data = f.read()
+            expected[os.path.join(at, name)] = ('RegularFile', f'{len(data)}:{fnv(data):016x}')
     found = {}
     for line in run([sys.executable, '-I', os.path.join(HERE, 'debugfs_manifest.py'),
                      image]).splitlines():
@@ -66,21 +70,18 @@ def judge(image, tree):
     return len(expected)
 
 
-def make(format_binary, write_binary, work):
+def make(writer, work):
     tree, image = os.path.join(work, 'launch-tree'), os.path.join(work, 'launch.img')
-    os.makedirs(tree, exist_ok=True)
-    operations = f'mkdir /{DIRECTORY}\n'
+    os.makedirs(os.path.join(tree, DIRECTORY), exist_ok=True)
     for name, data in (('1', GENERATION), ('current', CURRENT)):
-        with open(os.path.join(tree, name), 'wb') as f:
+        with open(os.path.join(tree, DIRECTORY, name), 'wb') as f:
             f.write(data)
-        operations += f'put /{DIRECTORY}/{name} {os.path.join(tree, name)}\n'
-    run([format_binary, image, '32'])
-    run([write_binary, image, '512'], stdin=operations.encode())
+    run([writer, image, '32', tree])
     return image, tree
 
 
 def main():
-    if len(sys.argv) == 5 and sys.argv[1] == '--make':
+    if len(sys.argv) == 4 and sys.argv[1] == '--make':
         image, tree = make(*sys.argv[2:])
     elif len(sys.argv) == 3:
         image, tree = sys.argv[1:]

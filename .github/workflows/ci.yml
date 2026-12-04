@@ -2440,39 +2440,42 @@ jobs:
           fi
           cargo test --locked --manifest-path tools/ext4_oracle/Cargo.toml --target ${{ matrix.target }}
           cargo build --locked --release --manifest-path tools/ext4_oracle/Cargo.toml --target ${{ matrix.target }}
+          cargo build --locked --release --manifest-path crates/rsext4_volume/Cargo.toml --target ${{ matrix.target }} --bin ext4_from_tree
       # The scripts run each binary by its path, so on riscv64 that path is a wrapper that runs the
       # binary under qemu-user, as cargo's runner above does for the tests.
       - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true'
         name: Name the binaries the scripts run
         run: |
           built="$GITHUB_WORKSPACE/tools/ext4_oracle/target/${{ matrix.target }}/release"
+          writer="$GITHUB_WORKSPACE/crates/rsext4_volume/target/${{ matrix.target }}/release/ext4_from_tree"
           if [ "${{ matrix.arch }}" = riscv64 ]; then
               mkdir -p "$RUNNER_TEMP/ext4-oracle-bin"
-              for name in ext4_oracle ext4_oracle_server ext4_oracle_write ext4_oracle_server_write ext4_oracle_format; do
+              for binary in "$built/ext4_oracle" "$built/ext4_oracle_server" "$built/ext4_oracle_write" "$built/ext4_oracle_server_write" "$writer"; do
+                  name=$(basename "$binary")
                   printf '#!/bin/sh\nexec qemu-riscv64 -L /usr/riscv64-linux-gnu %s "$@"\n' \
-                      "$built/$name" > "$RUNNER_TEMP/ext4-oracle-bin/$name"
+                      "$binary" > "$RUNNER_TEMP/ext4-oracle-bin/$name"
                   chmod +x "$RUNNER_TEMP/ext4-oracle-bin/$name"
               done
               built="$RUNNER_TEMP/ext4-oracle-bin"
+              writer="$built/ext4_from_tree"
           fi
           echo "ORACLE_BIN=$built" >> "$GITHUB_ENV"
+          echo "EXT4_FROM_TREE=$writer" >> "$GITHUB_ENV"
       - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true'
         name: Compare the reader and the server path with debugfs over the corpus
         run: |
           helpers/hang_evidence.py run -- python3 -I tools/ext4_oracle/compare.py \
               "$ORACLE_BIN/ext4_oracle" "$RUNNER_TEMP/ext4-oracle" \
               --server "$ORACLE_BIN/ext4_oracle_server"
-      # Milestone 1131 (ext4 becomes the launch store, and Linux reads the image): a launch volume made as `cargo xtask
-      # base-image` makes one, `rsext4` formatting it on the host and the files put on it through
-      # `ext4_server`, must be one `e2fsck -fn` finds clean and `debugfs` reads back as staged.
-      # The base-image job judges the volume the builder wrote, on one architecture; this judges
-      # the same two binaries on all three.
+      # Milestone 1131 (ext4 becomes the launch store, and Linux reads the image): a launch volume
+      # made as `cargo xtask base-image` makes one, by `ext4_from_tree` (crates/rsext4_volume), must
+      # be one `e2fsck -fn` finds clean and `debugfs` reads back as staged. The base-image job
+      # judges the volume the builder wrote, on one architecture; this judges the writer on all three.
       - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true'
         name: Make a launch volume as base-image does and judge it with e2fsck and debugfs
         run: |
           python3 -I tools/ext4_oracle/launch_volume_check.py --make \
-              "$ORACLE_BIN/ext4_oracle_format" "$ORACLE_BIN/ext4_oracle_server_write" \
-              "$RUNNER_TEMP/ext4-launch-volume"
+              "$EXT4_FROM_TREE" "$RUNNER_TEMP/ext4-launch-volume"
       # The kernel read oracle: heavy, so a merge group, `main` and the `full-ci` label run it.
       - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true' && matrix.arch == 'x86_64' && (github.event_name == 'merge_group' || github.event_name == 'push' || needs.gate.outputs.heavy != 'false')
         name: Cache QEMU
