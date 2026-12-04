@@ -95,8 +95,8 @@ if [ -n "$NIFE_DISK" ]; then
     # NIFE_REDOXFS_PCI=1 makes it a PCI function behind the IOMMU instead, so the kernel grants it
     # direct (milestone 1202 (direct transports for the other four virtio drivers)). No other mmio
     # disk is attached, and 0xe.0 sorts before the PCI disk's 0x10.0, so it is still the second
-    # block device, and the interrupt line slot 14 takes is neither the display's nor the
-    # keyboard's. Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
+    # block device, and slot 14's line, line 2, is neither the display's nor the keyboard's
+    # (see their slots). Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
     if [ -n "$NIFE_REDOXFS_PCI" ] && [ -f "$REDOXFS_DISK" ]; then
         REDOXFS_MMIO="-drive file=$REDOXFS_DISK,if=none,format=raw,id=hd2 -device virtio-blk-pci,drive=hd2,disable-legacy=on,iommu_platform=on,addr=0xe.0"
     fi
@@ -262,18 +262,26 @@ fi
 # the disk: a virtio-gpu's backing addresses ride in a device-level command payload rather than in a
 # descriptor, so the transport's shadow-ring validator never sees them and the IOMMU is the only thing
 # that bounds them. See nifeos/record:notes/framebuffer-contract.md and the aarch64 runner.
+#
+# **Slot 0x11, so line 1**: a root-bus function's INTx is `(slot + pin - 1) % 4`, and a device
+# granted direct holds its line alone. Line 0 is the PCI disk's and the e1000e's, line 2 the RedoxFS
+# disk's under NIFE_REDOXFS_PCI, line 3 the keyboard's. Left to QEMU, the slot moves whenever another
+# device's does, and the display can land on a held line.
 GPU=""
 if [ -n "$NIFE_GPU" ]; then
-    GPU="-device virtio-gpu-pci,disable-legacy=on,iommu_platform=on"
+    GPU="-device virtio-gpu-pci,disable-legacy=on,iommu_platform=on,addr=0x11.0"
 fi
 
 # A virtio keyboard when NIFE_KEYBOARD is set (milestone 29's input), the twin of the aarch64 runner's
 # block. PCIe by choice rather than by necessity here (this machine does have a virtio-keyboard-device
 # on the mmio bus), so the keyboard lands in the same IOMMU domain the GPU does. The keys come from
 # the host over the monitor below, because nothing in the guest can press one.
+#
+# Slot 0x13, so line 3, a line no other device that may be granted direct is placed on (see the
+# display's slot).
 KBD=""
 if [ -n "$NIFE_KEYBOARD" ]; then
-    KBD="-device virtio-keyboard-pci,disable-legacy=on,iommu_platform=on"
+    KBD="-device virtio-keyboard-pci,disable-legacy=on,iommu_platform=on,addr=0x13.0"
 fi
 
 # Attach a USB keyboard on an xHCI controller when NIFE_USB_KEYBOARD is set (milestone 242 (USB host
