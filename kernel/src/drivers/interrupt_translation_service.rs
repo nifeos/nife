@@ -11,9 +11,9 @@
 //! This driver is the tables and the commands that fill them (Arm IHI 0069, chapter 5; OpenBSD
 //! `sys/arch/arm64/dev/agintc.c` 1.68, its `agintcmsi` half): the device and collection tables (`GITS_BASER<n>`),
 //! the command queue (`MAPD`, `MAPC`, `MAPTI`, `INV`, `INVALL`, `SYNC`), and the LPI configuration
-//! and pending tables the redistributor reads. [`allocate`] hands out one LPI per call, with the
-//! message that raises it; `arch::interrupt_controller::alloc_msi_vector` comes through here from
-//! nifeos/record:design/roadmap/1065, step 2.
+//! and pending tables the redistributor reads. [`allocate`] answers a device's one LPI, with the
+//! message that raises it, for `arch::interrupt_controller::alloc_msi_vector`; [`set_enabled`] is
+//! the LPI's mask, which the interrupt handler sets and a driver's ACKNOWLEDGE clears.
 
 //! # BUGS
 //!
@@ -24,12 +24,11 @@
 //!   events, or none.
 //! - A flat device table of at most [`DEVICE_TABLE_PAGES`] pages: a device id past what it covers
 //!   is refused. A two-level table (`GITS_BASER.Indirect`) would cover any.
-//! - At most [`DEVICES`] devices and [`EVENTS`] events each, and LPIs are never taken back,
-//!   like `x86_64`'s MSI vectors.
-//! - An LPI is never disabled: `arch::interrupt_controller::disable` leaves LPIs alone, so the
-//!   "masked" that `exceptions::deliver_or_mask_line` prints for an unrouted one is untrue, and a
-//!   routed one is not masked until its driver acknowledges it. Nothing routes one until
-//!   nifeos/record:design/roadmap/1065, step 2, which must settle both.
+//! - At most [`DEVICES`] devices and one event each, and LPIs are never taken back, like
+//!   `x86_64`'s MSI vectors.
+//! - Masking an LPI costs two commands and a wait for the ITS, under one lock, twice per interrupt.
+//!   A driver that takes messages fast enough for that to show would want the LPI left enabled and
+//!   the edge taken as it comes, as `x86_64` and the AIA do.
 //! - An ITS or redistributor that reads back Non-shareable is refused rather than driven with
 //!   cache maintenance, so a non-coherent GIC keeps every device on its wired line.
 //!
@@ -37,7 +36,7 @@
 
 use core::sync::atomic::{AtomicU64, Ordering};
 
-use page_frames::{FRAME_BYTES, PageFrame};
+use page_frames::FRAME_BYTES;
 
 use crate::arch::mmu::phys_to_virt;
 use crate::drivers::gicv3;
@@ -115,13 +114,14 @@ const CONFIGURATION_RESERVED_ONE: u8 = 1 << 1;
 /// The most pages the flat device table takes: 64 KiB, which covers 8192 device ids at QEMU's
 /// 8-byte entry, every requester id on buses 0-31.
 pub(crate) const DEVICE_TABLE_PAGES: u64 = 16;
-/// How many devices [`allocate`] keeps a translation table for.
+/// How many devices [`allocate`] gives an LPI, and so how many LPIs there are to route: device
+/// slot `n` raises LPI 8192 + `n`.
 pub(crate) const DEVICES: usize = 64;
-/// Events per device: an 8-bit event id, so a 256-entry translation table, which fits one frame at
-/// the largest entry `GITS_TYPER.ITT_entry_size` can name (16 bytes).
-pub(crate) const EVENT_BITS: u32 = 8;
-pub(crate) const EVENTS: u32 = 1 << EVENT_BITS;
-const _: () = assert!(EVENTS as u64 * 16 <= FRAME_BYTES);
+const _: () = assert!(DEVICES <= LOCALITY_SPECIFIC_PERIPHERAL_INTERRUPTS as usize);
+/// The one event a device's translation table maps. One event-id bit is the fewest `MAPD` can
+/// name, so the ITS discards every event id past 1, and event 1 is unmapped.
+const EVENT: u32 = 0;
+const EVENT_BITS: u32 = 1;
 
 /// The one collection every LPI goes to, mapped to the boot core.
 const COLLECTION: u16 = 0;
@@ -205,14 +205,6 @@ fn flat_table(entry_bytes: u64, id_bits: u32, maximum_pages: u64) -> (u64, u64) 
     (pages, (pages * FRAME_BYTES / entry_bytes).min(ids))
 }
 
-/// One device the ITS has a translation table for, and the next event to hand out of it. The
-/// table's frame belongs to the ITS from `MAPD` on and is never freed.
-#[derive(Clone, Copy)]
-struct Device {
-    id: u32,
-    next_event: u32,
-}
-
 /// The ITS as brought up.
 struct Its {
     /// The registers' virtual base.
@@ -226,8 +218,9 @@ struct Its {
     device_ids: u64,
     /// The LPI configuration table, physical.
     properties: u64,
-    devices: [Option<Device>; DEVICES],
-    next_interrupt: u32,
+    /// The device each slot's LPI belongs to. Its translation table's frame belongs to the ITS from
+    /// `MAPD` on and is never freed.
+    devices: [Option<u32>; DEVICES],
 }
 
 impl Its {
@@ -287,29 +280,61 @@ impl Its {
         panic!("its: the command queue was never drained; the ITS is not answering");
     }
 
-    /// Write LPI `interrupt`'s configuration byte. The caller follows with an `INV` or `INVALL`.
-    fn configure(&self, interrupt: u32, priority: u8, enabled: bool) {
+    /// Write LPI `interrupt`'s configuration byte, at `priority` or the one it has. The caller
+    /// follows with an `INV` or `INVALL`.
+    fn configure(&mut self, interrupt: u32, priority: Option<u8>, enabled: bool) {
         let index = interrupt - FIRST_LOCALITY_SPECIFIC_PERIPHERAL_INTERRUPT;
         assert!(index < LOCALITY_SPECIFIC_PERIPHERAL_INTERRUPTS);
-        let byte = (priority & 0xfc)
-            | CONFIGURATION_RESERVED_ONE
-            | if enabled { CONFIGURATION_ENABLED } else { 0 };
-        // SAFETY: the configuration table is kernel-owned frames covering every LPI, and the
-        // assertion keeps `index` inside it.
+        let at = (phys_to_virt(self.properties) + u64::from(index)) as *mut u8;
+        // SAFETY: the configuration table is kernel-owned frames covering every LPI, the assertion
+        // keeps `index` inside it, and the ITS lock's holder is its one writer.
         unsafe {
+            let priority = priority.unwrap_or_else(|| core::ptr::read_volatile(at));
             core::ptr::write_volatile(
-                (phys_to_virt(self.properties) + u64::from(index)) as *mut u8,
-                byte,
+                at,
+                (priority & 0xfc)
+                    | CONFIGURATION_RESERVED_ONE
+                    | if enabled { CONFIGURATION_ENABLED } else { 0 },
             );
         }
         // The redistributor reads the table from memory on the `INV` that follows.
         crate::arch::direct_memory_access_write_barrier();
     }
+
+    /// The slot `device` holds, if it holds one.
+    fn slot_of(&self, device: u32) -> Option<usize> {
+        self.devices.iter().position(|&d| d == Some(device))
+    }
+
+    /// Give `device` a slot and map its event to the slot's LPI, disabled, through the zeroed frame
+    /// `table`: the slot, and whether `table` was used. A device another core mapped first keeps
+    /// its own slot and table.
+    fn map(&mut self, device: u32, table: u64) -> Option<(usize, bool)> {
+        if u64::from(device) >= self.device_ids {
+            return None;
+        }
+        if let Some(slot) = self.slot_of(device) {
+            return Some((slot, false));
+        }
+        let slot = self.devices.iter().position(Option::is_none)?;
+        let interrupt = FIRST_LOCALITY_SPECIFIC_PERIPHERAL_INTERRUPT + slot as u32;
+        self.configure(interrupt, Some(gicv3::ENABLED_PRIORITY), false);
+        let target = self.target;
+        // The barrier in `run` publishes the zeroed table before `MAPD` points the ITS at it.
+        self.run(&[
+            map_device(device, EVENT_BITS, table),
+            map_translation_interrupt(device, EVENT, interrupt, COLLECTION),
+            invalidate(device, EVENT),
+            sync(target),
+        ]);
+        self.devices[slot] = Some(device);
+        Some((slot, true))
+    }
 }
 
 /// The ITS once [`initialize`] has brought it up; `None` on a machine without one. Taken by
-/// [`allocate`], never by the interrupt path, and never nested with the GIC driver's own lock: the
-/// GICv2 driver takes that, and a GICv2 has no ITS.
+/// [`allocate`] and, from the interrupt handler too, by [`set_enabled`]. Never nested with the GIC
+/// driver's own lock: the GICv2 driver takes that, and a GICv2 has no ITS.
 static ITS: InterruptSafeMutualExclusionLock<Option<Its>> =
     InterruptSafeMutualExclusionLock::new(rank::INTERRUPT_CONTROLLER, None);
 
@@ -370,7 +395,6 @@ pub(crate) unsafe fn initialize(base: u64) -> Result<(), &'static str> {
         device_ids: 0,
         properties: 0,
         devices: [None; DEVICES],
-        next_interrupt: FIRST_LOCALITY_SPECIFIC_PERIPHERAL_INTERRUPT,
     };
     let control = its.control();
     if control & GITS_CTLR_ENABLED != 0 {
@@ -468,103 +492,83 @@ pub(crate) unsafe fn initialize(base: u64) -> Result<(), &'static str> {
 /// **Whether the ITS is up.**
 ///
 /// Name: provisional, minted 2026-12-01 (UTC) by milestone/1068-gicv3-its.
-// Its test calls it; `alloc_msi_vector` will from 1065 step 2.
-#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn is_active() -> bool {
     DOORBELL.load(Ordering::Acquire) != 0
 }
 
-/// **Reserve an LPI for device `device`**, a PCI requester id, and answer it with the message
-/// that raises it: the doorbell's address and the event id. `None` without an ITS, for a device id
-/// past the device table, or once LPIs, devices or the device's events run out.
+/// **The LPI of device `device`**, a PCI requester id, with the message that raises it: the
+/// doorbell's address and the event id. The first call maps it; every later one answers the same
+/// LPI, so a function brought up again keeps its own. `None` without an ITS, for a device id past
+/// the device table, or once [`DEVICES`] devices have one.
 ///
-/// In the order OpenBSD's `agintc_intr_establish_msi` keeps: the device's table mapped (`MAPD`) on
-/// its first LPI, the LPI's configuration byte written and enabled, the event mapped to it
-/// (`MAPTI`), and a `SYNC` so that when this returns a message already raises the LPI. Before the
-/// `SYNC` comes an `INV`, which OpenBSD leaves out and FreeBSD's `gicv3_its_enable_intr` issues
-/// after it writes a configuration byte: a redistributor may have cached the byte while the LPI
-/// was disabled.
+/// A new LPI is disabled until [`set_enabled`], as a wired line is until its driver is bound. In
+/// the order OpenBSD's `agintc_intr_establish_msi` keeps: the device's table mapped (`MAPD`), the
+/// LPI's configuration byte written, the event mapped to it (`MAPTI`), and a `SYNC`. Before the
+/// `SYNC` comes an `INV`, which OpenBSD leaves out and FreeBSD issues after it writes a
+/// configuration byte: a redistributor may have cached the byte.
 ///
 /// Name: provisional, minted 2026-12-01 (UTC) by milestone/1068-gicv3-its.
-// Its test calls it; `alloc_msi_vector` will from 1065 step 2.
-#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn allocate(device: u32) -> Option<(u32, crate::pci::MsiTarget)> {
     if !is_active() {
         return None;
     }
-    // A table for a device not yet seen, taken before the lock: the allocator's rank is above it.
-    let spare = crate::memory::alloc_zeroed()?;
-    let answer = {
-        let mut guard = ITS.lock();
-        guard
-            .as_mut()
-            .and_then(|its| allocate_locked(its, device, spare))
+    let held = ITS.lock().as_ref().and_then(|its| its.slot_of(device));
+    let slot = match held {
+        Some(slot) => slot,
+        None => {
+            // The device's table, taken before the lock: the allocator's rank is above it.
+            let table = crate::memory::alloc_zeroed()?;
+            let mapped = ITS
+                .lock()
+                .as_mut()
+                .and_then(|its| its.map(device, table.physical_address()));
+            let Some((slot, used_table)) = mapped else {
+                crate::memory::free(table);
+                return None;
+            };
+            if !used_table {
+                crate::memory::free(table);
+            }
+            slot
+        }
     };
-    let Some((interrupt, event, used_spare)) = answer else {
-        crate::memory::free(spare);
-        return None;
-    };
-    if !used_spare {
-        crate::memory::free(spare);
-    }
     Some((
-        interrupt,
+        FIRST_LOCALITY_SPECIFIC_PERIPHERAL_INTERRUPT + slot as u32,
         crate::pci::MsiTarget {
             message_address: DOORBELL.load(Ordering::Acquire),
-            data: event,
+            data: EVENT,
         },
     ))
 }
 
-/// [`allocate`] under the lock: `(interrupt, event, whether spare became the device's table)`.
-fn allocate_locked(its: &mut Its, device: u32, spare: PageFrame) -> Option<(u32, u32, bool)> {
-    if u64::from(device) >= its.device_ids {
-        return None;
-    }
-    let interrupt = its.next_interrupt;
-    if interrupt - FIRST_LOCALITY_SPECIFIC_PERIPHERAL_INTERRUPT
-        >= LOCALITY_SPECIFIC_PERIPHERAL_INTERRUPTS
-    {
-        return None;
-    }
-    let mut used_spare = false;
-    let slot = match its
-        .devices
-        .iter()
-        .position(|d| d.is_some_and(|d| d.id == device))
-    {
-        Some(slot) => slot,
-        None => {
-            let slot = its.devices.iter().position(Option::is_none)?;
-            // The table is zeroed, and the barrier publishes it before `MAPD` points the ITS at it.
-            crate::arch::direct_memory_access_write_barrier();
-            its.run(&[map_device(device, EVENT_BITS, spare.physical_address())]);
-            its.devices[slot] = Some(Device {
-                id: device,
-                next_event: 0,
-            });
-            used_spare = true;
-            slot
-        }
+/// **Enable or disable LPI `interrupt`**, and wait until its redistributor acts on it. Does nothing
+/// for an LPI no device has.
+///
+/// A message that arrives while its LPI is disabled sets the pending bit (Arm IHI 0069, section
+/// 6.1) and the LPI is taken when it is enabled again, so a driver that acknowledges late loses
+/// nothing: several such messages are one interrupt, as with an edge on a masked wired line.
+/// FreeBSD's `gicv3_its_disable_intr` and `gicv3_its_enable_intr` change the one bit and issue an
+/// `INV` with no `SYNC`; OpenBSD's `agintc_msi_inv` sends the `SYNC` and waits, which is kept here
+/// so that a disabled LPI is not taken after this returns.
+///
+/// Taken from the interrupt handler too, so it allocates nothing and its one lock is the interrupt
+/// controller's rank.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by milestone/1065-aarch64-its-msi.
+pub(crate) fn set_enabled(interrupt: u32, enabled: bool) {
+    let mut guard = ITS.lock();
+    let Some(its) = guard.as_mut() else {
+        return;
     };
-    let Some(mut entry) = its.devices[slot] else {
-        unreachable!("its: slot {slot} was just found or filled");
+    let Some(device) = interrupt
+        .checked_sub(FIRST_LOCALITY_SPECIFIC_PERIPHERAL_INTERRUPT)
+        .and_then(|slot| *its.devices.get(slot as usize)?)
+    else {
+        return;
     };
-    let event = entry.next_event;
-    if event >= EVENTS {
-        return None;
-    }
-    its.configure(interrupt, gicv3::ENABLED_PRIORITY, true);
+    its.configure(interrupt, None, enabled);
     let target = its.target;
-    its.run(&[
-        map_translation_interrupt(device, event, interrupt, COLLECTION),
-        invalidate(device, event),
-        sync(target),
-    ]);
-    entry.next_event += 1;
-    its.devices[slot] = Some(entry);
-    its.next_interrupt += 1;
-    Some((interrupt, event, used_spare))
+    its.run(&[invalidate(device, EVENT), sync(target)]);
 }
 
 /// **Give LPI `interrupt` priority `priority`, enabled or not.** Tests only: a test raises its LPI
@@ -574,7 +578,7 @@ fn allocate_locked(its: &mut Its, device: u32, spare: PageFrame) -> Option<(u32,
 pub(crate) fn configure(interrupt: u32, priority: u8, enabled: bool) {
     let mut guard = ITS.lock();
     let its = guard.as_mut().expect("its: configure without an ITS");
-    its.configure(interrupt, priority, enabled);
+    its.configure(interrupt, Some(priority), enabled);
     let target = its.target;
     its.run(&[invalidate_all(COLLECTION), sync(target)]);
 }

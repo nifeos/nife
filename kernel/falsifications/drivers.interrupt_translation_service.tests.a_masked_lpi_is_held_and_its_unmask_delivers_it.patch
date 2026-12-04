@@ -1,0 +1,21 @@
+Falsifies `kernel::drivers::interrupt_translation_service::tests::a_masked_lpi_is_held_and_its_unmask_delivers_it`.
+
+Architecture: aarch64
+Environment: NIFE_GIC=3
+
+The defect: `set_enabled` leaves the LPI's enable bit set whichever way it is asked, so a handler's mask does
+nothing and the device's next message is signaled through it.
+
+Expected to fail: `assert!(quiet, "masked LPI {interrupt} was signaled")`.
+
+--- a/kernel/src/drivers/interrupt_translation_service.rs
++++ b/kernel/src/drivers/interrupt_translation_service.rs
+@@ -566,7 +566,7 @@
+     else {
+         return;
+     };
+-    its.configure(interrupt, None, enabled);
++    its.configure(interrupt, None, true);
+     let target = its.target;
+     its.run(&[invalidate(device, EVENT), sync(target)]);
+ }

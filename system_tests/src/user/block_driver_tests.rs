@@ -80,8 +80,8 @@ fn the_kernel_refuses_an_indirect_descriptor_escape() {
 /// **The PCIe transport end to end** (DECISIONS §18 (the PCIe transport: one driver, two buses)):
 /// the same driver reads the same file off the disk QEMU attached as `virtio-blk-pci`, found by
 /// ECAM enumeration, BARs placed by the kernel, and the completion arriving as an interrupt the
-/// kernel turned into a message. On aarch64 that is INTx through the GIC (SPI 3 + swizzle). On
-/// `x86_64` it is an **MSI-X** message the device writes straight to the local APIC, because a
+/// kernel turned into a message. On aarch64 that is INTx through a GIC with no ITS (SPI 3 +
+/// swizzle), and the next test is the ITS. On `x86_64` it is an **MSI-X** message the device writes straight to the local APIC, because a
 /// legacy INTx pin on `q35` goes through a PIRQ router only ACPI's `_PRT` describes (milestone 215
 /// (a PCI function's interrupt reaches nothing on `x86_64`)). The assertion is the same either way:
 /// a driver binds an intid and waits.
@@ -130,6 +130,46 @@ fn a_userspace_driver_reads_a_file_over_the_pcie_transport() {
         "the read completed but the device's interrupt was never delivered to this kernel \
          ({interrupts_before} routed before the device was wired, {interrupts_after} after the \
          report)",
+    );
+}
+
+/// **On a GICv3 with an ITS the PCI disk interrupts by message** (milestone 1065 (MSI replaces the
+/// interrupt lines on aarch64 and riscv64) step 2): the same driver reads the same file, and a
+/// message reaches a driver as an LPI while it does. Only PCI functions have LPIs, and only the
+/// disk is working here. The previous test cannot tell an LPI from an INTx line. Skipped on a
+/// machine whose PCI functions use INTx.
+///
+/// Falsification: replayable `system_tests/falsifications/user.block_driver_tests.the_pci_disk_interrupts_by_message_under_an_its.patch`
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by milestone/1065-aarch64-its-msi.
+#[cfg(target_arch = "aarch64")]
+#[test_case]
+fn the_pci_disk_interrupts_by_message_under_an_its() {
+    use crate::arch::interrupt_controller::{MESSAGE_ROUTES, is_msi_routed};
+    /// INTID of the first LPI.
+    const FIRST: u32 = 8192;
+    if !is_msi_routed() {
+        crate::testing::skip!("INTx is this machine's route (a GIC with no ITS)");
+    }
+    let messages = || -> usize {
+        (FIRST..FIRST + MESSAGE_ROUTES as u32)
+            .map(crate::arch::exceptions::msi_messages)
+            .sum()
+    };
+    let before = messages();
+    // The runner attaches this disk whenever it attaches any; one refused a message is no disk.
+    let report = virtual_io_service::start_pci(blk_image())
+        .expect("no virtio-pci disk was brought up on a machine with an ITS");
+    let word = sched::ipc_receive(report)[0];
+    assert_eq!(
+        &word.to_le_bytes(),
+        b"nife: re",
+        "the driver reported the wrong file contents over pci",
+    );
+    let after = messages();
+    assert!(
+        after > before,
+        "the disk was read and no LPI reached a driver",
     );
 }
 

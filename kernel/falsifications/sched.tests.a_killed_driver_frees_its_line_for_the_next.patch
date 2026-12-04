@@ -19,4 +19,4 @@ index 02c2d6f46..ea16ec4dc 100644
 +    if OWNED_ROUTES.load(Ordering::Acquire) != usize::MAX {
          return;
      }
-     for intid in 0..MAXIMUM_INTID {
+     for slot in 0..ROUTE_SLOTS {
