@@ -1567,6 +1567,7 @@ dependencies = [
  "program_table",
  "self_test_contract",
  "socket_contract",
+ "startup_page_contract",
  "static_elf",
  "std_runtime_contract",
  "supervision_contract",

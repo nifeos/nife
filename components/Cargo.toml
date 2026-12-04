@@ -46,6 +46,10 @@ file_service_restart_probe = ["system_initializer/file_service_restart_probe"]
 # for `script/swish-check --block-driver-restart`, which checks that the tree resets the disk and
 # rebuilds it. Off in every shipped image. Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
 block_driver_restart_probe = ["system_initializer/block_driver_restart_probe"]
+# **`graphical_terminal` takes a line that reports the session over and keeps it running**, for
+# `script/swish-check --lingering-session`, which checks that a second launch is refused. Off in
+# every shipped image. Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
+lingering_session_probe = []
 # **The USB keyboard driver reports what only it sees** (milestone 1060 (the outside review's
 # findings land before its first release)): ring laps, a No Op storm, debounce timing, connects and an endpoint 0 stall, as probe
 # records the kernel's `xhci_port_probe` prints. xtask turns it on with that kernel feature and

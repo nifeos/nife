@@ -340,7 +340,7 @@ pub(super) fn start_device_services(
         capability_delete(c);
     }
 
-    let screen = graphical_terminal_grants(fs, table, g);
+    let screen = graphical_terminal_grants(fs, table, g, ut);
     let has_screen = g.granted(g.disp_term_ep);
 
     // Entropy and the network before the terminal plumbing is retyped: their trios are kernel

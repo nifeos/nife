@@ -25,7 +25,7 @@ use super::*;
 pub(super) fn swish_check_leg(arch: &str) -> bool {
     // **Where the graphical launch rides** (2026-10-03 UTC, calef's ruling folding the
     // `swish-check-graphical` job in; milestone 632 (graphics on demand)). `graphical_terminal` is a
-    // plain spawn the shell waits on, so a launch ends the boot it is typed into. The first boot
+    // plain spawn the shell waits on, so the launches are the last lines a boot is typed. The first boot
     // therefore stays GPU-less, which is what lets its `graphical_terminal` line require the
     // refusal sentence on every ISA at no extra boot. The second boot (after the reboot) attaches a
     // gpu and no keyboard and launches at the end of its short script: the keystrokes are the
@@ -41,14 +41,17 @@ pub(super) fn swish_check_leg(arch: &str) -> bool {
             | Probe::InputRace
             | Probe::FileServiceRestart
             | Probe::BlockDriverRestart
+            | Probe::LingeringSession
             | Probe::LostReschedule
     );
     let first = match probe() {
         Probe::FileServiceRestart => FILE_SERVICE_RESTART_SCRIPT,
         Probe::BlockDriverRestart => BLOCK_DRIVER_RESTART_SCRIPT,
+        Probe::LingeringSession => SWISH_CHECK_KEYBOARD_BOOT,
         _ => &SWISH_CHECK_SCRIPT,
     };
-    swish_check_boot(arch, first, true, None)
+    let first_graphics = (probe() == Probe::LingeringSession).then_some(Keystrokes::Serial);
+    swish_check_boot(arch, first, true, first_graphics)
         && (one_boot
             || swish_check_boot(
                 arch,
@@ -496,7 +499,8 @@ fn drive_the_prompt(
         &took,
     );
     report_line_times(arch, leg.kvm, line_seconds, took, failed);
-    // The launch ends the boot (the shell waits on the session), so it is the last thing typed.
+    // The boot ends inside a session (the shell waits on it), so the launches are the last thing
+    // typed.
     if failed.is_empty()
         && probe() != Probe::Panic
         && let Some(keystrokes) = leg.graphics

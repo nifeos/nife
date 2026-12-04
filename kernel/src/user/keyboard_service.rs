@@ -16,7 +16,7 @@ const RING_VA: u64 = moho_abi::layout::PAIR_PAGES
 
 /// One page: a keyboard's event queue is eight eight-byte records, and a device gets the grant it
 /// needs and no more.
-const DMA_PAGE_FRAMES: u64 = 1;
+pub(super) const DMA_PAGE_FRAMES: u64 = 1;
 
 pub struct Wiring {
     /// The driver's status endpoint.
