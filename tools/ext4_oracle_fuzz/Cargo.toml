@@ -1,12 +1,12 @@
 # The ext4 fuzz workspace: libFuzzer targets over `rsext4` and over `ext4_server` driving it, run by
 # `script/fuzz` in the same rotation as `fuzz/` (`--fuzz-dir tools/ext4_oracle_fuzz`).
 #
-# **Its own workspace, and not part of `fuzz/`**, for the reason tools/ext4_oracle is its own: `rsext4`
-# is ruled host-only (pull request #3639, 2026-11-16 UTC), so it stays out of every lockfile a shipped
-# program or the top-level fuzz workspace resolves. deny.toml's `wrappers` entries refuse `rsext4`, and
-# `rsext4-fuzz` that carries it, in any graph but this one and the oracle's; the package-boundary rule
-# refuses a link to this crate from anything outside the ext4-oracle test package. That ruling is not
-# the §46 (thin primitives or whole subsystems) adoption ruling, which stays open.
+# **Its own workspace, and not part of `fuzz/`**, for the reason tools/ext4_oracle is its own: a
+# lockfile of its own keeps `rsext4`'s fuzz targets out of every lockfile a shipped program or the
+# top-level fuzz workspace resolves. deny.toml's `wrappers` entries refuse `rsext4-fuzz` in any
+# graph but this one, and `rsext4` in any but this one, the oracle's and its adapter's; the
+# package-boundary rule refuses a link to this crate from anything outside the ext4-oracle test
+# package.
 #
 # Name: provisional, minted 2026-11-26 (UTC) by lane/ext4-fuzz-rotation. A package name of its own,
 # since helpers/packages.py keys crates by name and `fuzz` is taken. calef names things.

@@ -33,8 +33,9 @@
 # git checkouts and the toolchain out of every panic location and symbol; `.cargo/config.toml`'s
 # `/Brepro` and `/DEBUG:NONE` for UEFI applications, which date `BOOTX64.EFI` by a hash of itself
 # and keep a `.pdb` holding build paths out of it; and `base-image`
-# writing the launch volume with `redoxfs_host put` under `SOURCE_DATE_EPOCH`, so no clock, random
-# volume id or host file metadata reaches it.
+# writing the launch volume with `redoxfs_host put` under `SOURCE_DATE_EPOCH`, and its ext4 twin
+# with `rsext4` on the host under `SOURCE_DATE_EPOCH` (the format) and a fixed clock (the files),
+# so no clock, random volume id or host file metadata reaches either.
 #
 # BUGS
 #

@@ -1,10 +1,9 @@
-# Its own workspace root, deliberately NOT a member of the nife workspace, for the reason
-# tools/ext4_oracle is one: `rsext4` below is ruled for host tools and test images only, and a
-# lockfile of its own keeps it out of the graph any shipped program is built from. deny.toml's
-# `wrappers` entry names this crate among the few that may take `rsext4`, and the package-boundary
-# rule refuses a link to it from anything outside a test package (packages/ext4-oracle.package.toml).
-# `script/fmt` reaches it by --manifest-path; the CI job `ext4 read oracle` lints it, and every
-# graph that links it (the oracle, the ext4 fuzz workspace, the on-target server program) builds it.
+# Its own workspace root, deliberately NOT a member of the nife workspace: a lockfile of its own
+# keeps `rsext4` out of every graph that does not serve ext4. deny.toml's `wrappers` entry names
+# this crate among the few that may take `rsext4`, and the package-boundary rule lets only a package
+# that depends on `ext4` (packages/ext4.package.toml) link it. `script/fmt` reaches it by
+# --manifest-path; the CI job `ext4 read oracle` lints it and runs `ext4_from_tree`, and every graph
+# that links it (the oracle, the ext4 fuzz workspace, the on-target server program) builds it.
 [workspace]
 
 # Name: provisional, minted 2026-12-01 (UTC) by lane/190-ext4-server-qemu. calef names crates.
@@ -16,9 +15,9 @@ license = "MIT OR Apache-2.0"
 publish = false
 
 [dependencies]
-# The implementation the adapter mounts, at the commit tools/ext4_oracle pins and for the same
-# reasons (pull request #3639, 2026-11-16 UTC; partsfoundry/rsext4, the fork that carries nife's
-# fixes), pinned by `rev` under §305 (git dependencies are allowed on `nifeos/*` and
+# The implementation the adapter mounts, adopted as the ext4 server's (record#420, ruled
+# 2026-12-04 UTC), at the commit tools/ext4_oracle pins (partsfoundry/rsext4, the fork that carries
+# nife's fixes), pinned by `rev` under §305 (git dependencies are allowed on `nifeos/*` and
 # `partsfoundry/*` only, pinned). The oracle names `rsext4` too, so a bump moves both pins in one
 # change. Default features off, as the oracle takes it.
 rsext4 = { version = "0.10.0-partsfoundry.1", git = "https://github.com/partsfoundry/rsext4", rev = "d65184b23365852448a909cfb2d55d1f56b4255b", default-features = false }

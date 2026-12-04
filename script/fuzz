@@ -43,7 +43,8 @@ cd "$(dirname "$0")/.."
 # (`prepare_moho_abi`), so the targets and their seeds have one copy, in that repository.
 #
 # The ext4 targets come last and live in a fuzz workspace of their own, tools/ext4_oracle_fuzz, because
-# `rsext4` is ruled host-only (pull request #3639) and stays out of fuzz/'s lockfile. `rsext4_*` are
+# deny.toml lets `rsext4` into no graph but its adapter's, the oracle's and that workspace's, so it
+# stays out of fuzz/'s lockfile. `rsext4_*` are
 # `rsext4`'s own targets, seeded by its make-seeds.sh, or by its committed seeds for
 # `rsext4_power_loss`; `ext4_server_*` drive the read-only server over the generated ext4 corpus. The
 # seeds make-seeds.sh writes and the corpus need e2fsprogs 1.47 or later, and the corpus needs Linux,
