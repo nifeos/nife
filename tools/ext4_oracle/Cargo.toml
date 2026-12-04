@@ -25,8 +25,8 @@ name = "ext4_oracle_manifest"
 path = "src/lib.rs"
 
 # The implementation under test, adopted as the ext4 server's implementation (record#420, ruled
-# 2026-12-04 UTC) and taken here directly so the oracle reads with it. Taken from partsfoundry/rsext4,
-# the fork that carries nife's fixes until upstream releases them (ruled 2026-11-23 UTC), pinned
+# 2026-12-04 UTC) and taken here directly so the oracle reads with it. Taken from
+# partsfoundry/rsext4, the fork that carries nife's fixes until upstream releases them (ruled 2026-11-23 UTC), pinned
 # by `rev` under §305 (git dependencies are allowed on `nifeos/*` only, pinned to a landed
 # commit), because the four expected files (`expected.txt`, `write-expected.txt` and their
 # `server-` twins) describe what that commit reads and writes; a bump re-measures them.

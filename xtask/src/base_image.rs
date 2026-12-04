@@ -1220,8 +1220,9 @@ const LAUNCH_VOLUME_MEBIBYTES: &str = "16";
 ///   each badge its own window and binds jobs to subtrees (`redoxfs_server`), and every job
 ///   started behind a directory grant relies on both.
 /// - **Every volume has the same filesystem universally unique identifier (UUID).** `rsext4`
-///   derives the UUID (and the directory hash seed) from constants rather than from a random or caller-given value, so two images'
-///   volumes cannot be told apart by UUID, and a host that mounts by UUID confuses them.
+///   derives the UUID (and the directory hash seed) from constants rather than from a random or
+///   caller-given value, so two images' volumes cannot be told apart by UUID, and a host that
+///   mounts by UUID confuses them.
 ///
 /// Name: provisional, minted 2026-12-04 (UTC) by lane
 /// milestone/1131-ext4-becomes-the-launch-store.

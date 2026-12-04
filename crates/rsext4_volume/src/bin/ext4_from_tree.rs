@@ -16,14 +16,14 @@
 //! directory order reaches the volume.
 //!
 //! Exits 0 when the volume is written and unmounted; 2 with `FORMAT-ERROR` when the format is
-//! refused (16 MiB is too small for the journal at 4 KiB blocks); 3 with `MOUNT-ERROR`, `WRITE-ERROR`
-//! or `UNMOUNT-ERROR` and what refused it; 64 on a usage error.
+//! refused (16 MiB is too small for the journal at 4 KiB blocks); 3 with `MOUNT-ERROR`,
+//! `WRITE-ERROR` or `UNMOUNT-ERROR` and what refused it; 64 on a usage error.
 //!
 //! # BUGS
 //!
 //! - **Every volume it writes has the same filesystem universally unique identifier (UUID)**,
-//!   because `rsext4` derives the UUID from constants and takes none from its caller, so a host that mounts by UUID cannot tell two
-//!   such volumes apart.
+//!   because `rsext4` derives the UUID from constants and takes none from its caller, so a host
+//!   that mounts by UUID cannot tell two such volumes apart.
 //!
 //! Name: provisional, minted 2026-12-04 (UTC) by milestone/1131-ext4-becomes-the-launch-store.
 //! calef names files.
