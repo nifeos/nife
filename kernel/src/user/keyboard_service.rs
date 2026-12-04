@@ -203,8 +203,8 @@ fn start_direct(
 
     let driver = crate::sched::spawn(move || {
         // The grant's pages (the record's among them), then the input ring. Built here, on the new
-        // thread's stack, so the
-        // spawner's frame holds the grant once and stays under the guard page.
+        // thread's stack, so the spawner's frame holds the grant once and stays under the guard
+        // page.
         let mut maps = [Mapping {
             va: 0,
             phys: 0,
