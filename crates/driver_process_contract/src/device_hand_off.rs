@@ -251,11 +251,9 @@ pub fn write<R: DirectRole>(role: R, hand_off: &HandOff, page: &mut [u8]) {
     page[ROLE_OFFSET_BYTES..RESERVED_OFFSET_BYTES]
         .copy_from_slice(&u32::from(role.number()).to_le_bytes());
     let words = &mut page[HAND_OFF_OFFSET_BYTES..SECOND_RESERVED_OFFSET_BYTES];
-    for (bytes, word) in words
-        .chunks_exact_mut(HAND_OFF_WORD_BYTES)
-        .zip(hand_off.pack())
-    {
-        bytes.copy_from_slice(&word.to_le_bytes());
+    let (words, _) = words.as_chunks_mut::<HAND_OFF_WORD_BYTES>();
+    for (bytes, word) in words.iter_mut().zip(hand_off.pack()) {
+        *bytes = word.to_le_bytes();
     }
     assert!(
         role.block_bytes() <= MAXIMUM_BLOCK_BYTES,
@@ -817,7 +815,7 @@ mod tests {
 
     /// **A handoff that does not unpack is refused**, whichever word is wrong.
     #[test]
-    fn a_handoff_that_does_not_unpack_is_refused() {
+    fn a_hand_off_that_does_not_unpack_is_refused() {
         // A misaligned common configuration, a multiplier of three, a base off a page.
         for (at, byte) in [(16, 2), (24, 3), (32, 1)] {
             let mut page = written(SERVER);

@@ -1,0 +1,22 @@
+Falsifies `kernel::drivers::interrupt_translation_service::tests::a_device_keeps_its_one_lpi`.
+
+Architecture: aarch64
+Environment: NIFE_GIC=3
+
+The defect: a device that already has an LPI is not found, so every bring-up of one function takes another
+slot, and sixty-four driver restarts spend them all.
+
+Expected to fail: `assert_eq!(super::allocate(one), Some(first))`.
+
+diff --git a/kernel/src/drivers/interrupt_translation_service.rs b/kernel/src/drivers/interrupt_translation_service.rs
+--- a/kernel/src/drivers/interrupt_translation_service.rs
++++ b/kernel/src/drivers/interrupt_translation_service.rs
+@@ -303,7 +303,7 @@
+ 
+     /// The slot `device` holds, if it holds one.
+     fn slot_of(&self, device: u32) -> Option<usize> {
+-        self.devices.iter().position(|&d| d == Some(device))
++        self.devices.iter().position(|&d| d == Some(device) && device == u32::MAX)
+     }
+ 
+     /// Give `device` a slot and map its event to the slot's LPI, disabled, through the zeroed frame

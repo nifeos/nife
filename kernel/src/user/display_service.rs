@@ -356,8 +356,8 @@ pub fn was_last_driver_granted_direct() -> bool {
 /// [`wire_driver`]'s GPU driver on a direct grant of `d`: the function's structure pages, and the
 /// whole DMA run confined by the IOMMU and mapped where the startup page lists it, too long for
 /// [`Mapping`]s and so a spawn-time run. Slot 2 gets a stand-in the driver never uses, and slot 5,
-/// the run the driver maps itself on a mediated grant, stays empty. `role` travels in the handoff
-/// and, with its arguments, in the device handoff record. `None` when
+/// the run the driver maps itself on a mediated grant, stays empty. `role` travels, with its
+/// arguments, in the device handoff record. `None` when
 /// [`super::virtual_io_grant::carve_unmapped`] finds no run, the IOMMU refuses the function, or the
 /// line already has a driver.
 fn wire_direct_driver(

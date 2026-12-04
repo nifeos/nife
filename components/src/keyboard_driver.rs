@@ -229,7 +229,7 @@ fn direct_send(buf: &[u8], n: &mut usize) {
 
 user_mode_runtime::program_entry!(start);
 
-fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
+fn start(arg0: u64, _arg1: u64, _arg2: u64) -> ! {
     // A direct grant's device handoff record names the mode as its role.
     let granted = direct::take::<KeyboardRole>();
     let mode = granted.map_or(arg0, |g| u64::from(g.role.number()));

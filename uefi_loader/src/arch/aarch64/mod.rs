@@ -549,10 +549,7 @@ fn say_acpi_machine(table: &SystemTable, machine: &device_tree_from_acpi::Machin
             say_decimal(table, madt.its_count - 1);
             say(table, " more");
         }
-        say(
-            table,
-            "; not described to the kernel, which drives no ITS\r\n",
-        );
+        say(table, "; not described to the kernel\r\n");
     }
     if machine.uart.is_none() {
         say(
