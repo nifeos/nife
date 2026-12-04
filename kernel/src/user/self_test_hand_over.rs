@@ -160,9 +160,12 @@ fn wire_disk_zero(
         )
     };
     // Zeroed first, so no stale descriptor is visible to the device or the driver's first read.
-    let dma = crate::memory::alloc_zeroed()
-        .expect("no DMA frame for disk 0")
-        .physical_address();
+    // No free frame refuses the grant, as for a direct carve refused for want of memory.
+    let Some(dma) = crate::memory::alloc_zeroed() else {
+        crate::println!("  disk 0: REFUSED, no DMA frame is free");
+        return None;
+    };
+    let dma = dma.physical_address();
     // Registered first, so a device the IOMMU refuses leaves nothing else behind.
     let Some(vid) = crate::virtual_io::register(transport, dma, FRAME_BYTES, rid) else {
         crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
