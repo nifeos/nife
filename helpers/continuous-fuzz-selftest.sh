@@ -401,12 +401,20 @@ stop_check_clean "stop by TERM"
 
 stop_start sleep
 stop_wait_for_stub
-# Everything below the supervisor and the supervisor itself, at once.
+# Everything below the supervisor and the supervisor itself, at once. The list is a snapshot, and
+# the supervisor's tick `sleep` and its command substitutions come and go, so a process listed
+# here may exit before the signal reaches it. kill then answers "No such process" and status 1
+# after signalling the rest, as systemd's stop of a control group skips a process already gone.
+# That answer alone is not a failure; any other is.
 # shellcheck disable=SC2046  # a list of pids
-kill -TERM $(ps -A -o pid= -o ppid= | awk -v root="$stop_sup" '
+if ! stop_kill=$(kill -TERM $(ps -A -o pid= -o ppid= | awk -v root="$stop_sup" '
     { parent[$1] = $2 }
     END { mark[root] = 1; grow = 1
-          while (grow) { grow = 0; for (p in parent) if (!(p in mark) && (parent[p] in mark)) { mark[p] = 1; grow = 1; print p } } }') "$stop_sup"
+          while (grow) { grow = 0; for (p in parent) if (!(p in mark) && (parent[p] in mark)) { mark[p] = 1; grow = 1; print p } } }') "$stop_sup" 2>&1); then
+    if printf '%s\n' "$stop_kill" | grep -v 'No such process' | grep -q .; then
+        fail "stop of the whole tree: kill: $stop_kill"
+    fi
+fi
 stop_wait_for_exit "stop of the whole tree"
 stop_check_clean "stop of the whole tree"
 
