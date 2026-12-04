@@ -100,8 +100,8 @@ pub fn start(image: &'static [u8]) -> Option<RendezvousId> {
 }
 
 /// Start the same driver binary against the PCIe disk (§18 (the PCIe transport: one driver, two
-/// buses)): enumeration by kernel/src/pci.rs, INTx through the interrupt controller, and the same
-/// confinement, backed by the IOMMU when the machine has one (§20 (IOMMU-backed DMA isolation)).
+/// buses)): enumeration by kernel/src/pci.rs, a message or INTx, as the machine routes it, and the
+/// same confinement, backed by the IOMMU when the machine has one (§20 (IOMMU-backed DMA isolation)).
 /// The driver cannot tell which bus it is on.
 pub fn start_pci(image: &'static [u8]) -> Option<RendezvousId> {
     start_role_pci(image, BlockDriverRole::Read)

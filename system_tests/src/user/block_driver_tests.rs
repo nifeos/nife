@@ -151,6 +151,10 @@ fn the_pci_disk_interrupts_by_message_under_an_its() {
     if !is_msi_routed() {
         crate::testing::skip!("INTx is this machine's route (a GIC with no ITS)");
     }
+    // The driver the test before this one started may not have left the thread table yet.
+    if let Some(interrupt) = virtual_io_service::pci_disk_interrupt() {
+        the_driver_gives_its_line_back(interrupt);
+    }
     // The disk's own LPI is known only once it is brought up, so every count is read first.
     let before: [usize; MESSAGE_ROUTES] =
         core::array::from_fn(|index| msi_messages(FIRST + index as u32));
@@ -172,6 +176,7 @@ fn the_pci_disk_interrupts_by_message_under_an_its() {
         msi_messages(interrupt) > *before,
         "the disk was read and LPI {interrupt} never reached its driver",
     );
+    the_driver_gives_its_line_back(interrupt);
 }
 
 /// **A direct driver that aims the device outside its region is stopped by the IOMMU.** On a
@@ -227,7 +232,7 @@ fn the_iommu_stops_a_direct_escape(declining: bool) {
             "the honest handshake's FEATURES_OK did not stick"
         );
         while crate::iommu::take_fault().is_some() {}
-        the_direct_driver_gives_its_line_back(line);
+        the_driver_gives_its_line_back(line);
         return;
     }
     assert_eq!(rang, 1, "the direct driver's doorbell did not ring");
@@ -264,7 +269,7 @@ fn the_iommu_stops_a_direct_escape(declining: bool) {
     }
     // Leave the fault queue as it was found: the RISC-V IOMMU's queue is bounded.
     while crate::iommu::take_fault().is_some() {}
-    the_direct_driver_gives_its_line_back(line);
+    the_driver_gives_its_line_back(line);
 }
 
 /// **A direct driver that aims its device's DMA at the interrupt message window raises no vector
@@ -424,7 +429,7 @@ fn message_window_sweep(image: &'static [u8], aimed_at_window: bool) -> Option<M
     }
     let risen = core::array::from_fn(rose);
     while crate::iommu::take_fault().is_some() {}
-    the_direct_driver_gives_its_line_back(line);
+    the_driver_gives_its_line_back(line);
     Some(MessageWindowSweep {
         requester,
         reads: [aimed, completed, succeeded],
@@ -484,7 +489,7 @@ fn restarting_a_direct_driver_takes_no_new_vector_or_remapping_entry() {
         let (report, requester, line) = virtual_io_service::start_attacker_direct(image, true)?;
         let _ = sched::ipc_receive(report);
         while crate::iommu::take_fault().is_some() {}
-        the_direct_driver_gives_its_line_back(line);
+        the_driver_gives_its_line_back(line);
         Some(requester)
     };
     // The first start brings up every disk, so the counts below change only if a restart takes.
@@ -513,12 +518,12 @@ fn restarting_a_direct_driver_takes_no_new_vector_or_remapping_entry() {
 /// interrupt line back, so the next test that starts a driver on this disk is not refused the
 /// line and skipped. Name: provisional, minted 2026-12-01 (UTC) by
 /// milestone/1062-direct-notify-measurement.
-fn the_direct_driver_gives_its_line_back(line: u32) {
+fn the_driver_gives_its_line_back(line: u32) {
     let deadline = crate::arch::timer::now() + 2 * crate::arch::timer::frequency();
     while sched::interrupt_route(line).is_some() {
         assert!(
             crate::arch::timer::now() < deadline,
-            "the direct attacker reported and then kept interrupt {line} for two seconds",
+            "the driver reported and then kept interrupt {line} for two seconds",
         );
         sched::yield_now();
     }

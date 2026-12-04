@@ -3,15 +3,16 @@ Falsifies `system_tests::user::block_driver_tests::the_pci_disk_interrupts_by_me
 Architecture: aarch64
 Environment: NIFE_GIC=3
 
-The defect: `alloc_msi_vector` answers none on a machine whose ITS is up, as it did before LPIs were routed. A
-function with no vector is refused there, so the PCI disk is brought up on no interrupt.
+The defect: on a machine whose ITS is up, `alloc_msi_vector` answers none and the PCI disk falls back
+to its INTx pin, as it did before LPIs were routed. The driver reads its file all the same.
 
-Expected to fail: `expect("no virtio-pci disk was brought up on a machine with an ITS")`.
+Expected to fail: "the disk was brought up on INTID".
 
 diff --git a/kernel/src/arch/aarch64/interrupt_controller.rs b/kernel/src/arch/aarch64/interrupt_controller.rs
+index f42b1182c1..c65591a8db 100644
 --- a/kernel/src/arch/aarch64/interrupt_controller.rs
 +++ b/kernel/src/arch/aarch64/interrupt_controller.rs
-@@ -188,7 +188,8 @@
+@@ -188,7 +188,8 @@ pub fn send_sgi(intid: u32, target_cpu: usize) {
  /// `mmu::PCI_INTERRUPT_NUMBER_BASE`; and once the ITS has no more to give, where the function is
  /// refused. See nifeos/record:design/roadmap/1065, step 2.
  pub(crate) fn alloc_msi_vector(requester_id: u32) -> Option<(u32, crate::pci::MsiTarget)> {
@@ -21,3 +22,16 @@ diff --git a/kernel/src/arch/aarch64/interrupt_controller.rs b/kernel/src/arch/a
  }
  
  /// **Do PCI functions interrupt by message on this machine?** Where a GICv3's ITS is up; a GICv2,
+diff --git a/kernel/src/pci.rs b/kernel/src/pci.rs
+index 0b85c12478..0b28aa3ec4 100644
+--- a/kernel/src/pci.rs
++++ b/kernel/src/pci.rs
+@@ -929,7 +929,7 @@ fn is_intx_routed() -> bool {
+     #[cfg(target_arch = "riscv64")]
+     return !crate::arch::interrupt_controller::is_aia();
+     #[cfg(target_arch = "aarch64")]
+-    return !crate::arch::interrupt_controller::is_msi_routed();
++    return true;
+     #[cfg(target_arch = "x86_64")]
+     return false;
+ }

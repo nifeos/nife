@@ -80,9 +80,9 @@ fn net_stack_gets_a_dhcp_lease_over_the_e1000e_nic_behind_the_iommu() {
 }
 
 /// **Where the kernel routes the NIC's interrupt, the stack's lease arrives on it** (milestone 1181
-/// (the `e1000e` driver waits on a receive interrupt instead of polling)): x86_64, and riscv64 on
-/// the AIA machine, route the MSI and grant it; aarch64 and riscv64 on the PLIC machine route none
-/// and the stack polls (milestone 1065 (MSI replaces the interrupt lines on aarch64 and riscv64)).
+/// (the `e1000e` driver waits on a receive interrupt instead of polling)): x86_64,
+/// aarch64 with an ITS and riscv64 on the AIA machine route the MSI and grant it; a GIC with no ITS
+/// and the PLIC machine route none and the stack polls (milestone 1065 (MSI replaces the interrupt lines on aarch64 and riscv64)).
 ///
 /// Where one is routed, the vector delivers at least two messages during the lease, and the stack has taken
 /// at least one of them off its interrupt endpoint. The count alone cannot tell a stack that waits
