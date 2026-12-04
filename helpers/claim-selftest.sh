@@ -153,12 +153,12 @@ printf '#!/bin/sh\ncase "$*" in\n"api repos/nifeos/nife/git/matching-refs/"*) ec
 printf '#!/bin/sh\necho "git $*" >> "%s/called"\nexit 97\n' "$work" > "$work/bin/git"
 expect "issue held by an assignee" 1 "assigned to @someone" "maintainer/claim-selftest-issue-$$" --new-work --issue o/r#12
 
-# --continue takes the handed-off branch from origin, opens nothing, and links the draft it finds.
-# A claim that cannot find one gives the issue back. python3 is a stub here: the claim's own rules
+# --continue takes the handed-off branch from origin, opens nothing, and links the draft the
+# claim names. A draft of another repository than the checkout gives the issue back. python3 is a stub here: the claim's own rules
 # are helpers/issue_claim.py --selftest's.
 rm -f "$work/called"
-"$real_git" init -q --bare "$work/origin.git"
-"$real_git" clone -q "$work/origin.git" "$work/clone" 2>/dev/null
+"$real_git" init -q --bare "$work/o/r.git"
+"$real_git" clone -q "$work/o/r.git" "$work/clone" 2>/dev/null
 "$real_git" -C "$work/clone" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m one
 "$real_git" -C "$work/clone" push -q origin HEAD:main
 "$real_git" -C "$work/clone" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m two
@@ -169,9 +169,9 @@ cp "$claim" "$work/clone/script/claim"
 cp "$root/helpers/branch-name-check.sh" "$root/helpers/stash-block.sh" "$work/clone/helpers/"
 printf '#!/bin/sh\n' > "$work/clone/helpers/smelter-token"; chmod +x "$work/clone/helpers/smelter-token"
 printf '#!/bin/sh\nexec "%s" "$@"\n' "$real_git" > "$work/bin/git"
-printf '#!/bin/sh\nshift\necho "$*" >> "%s/steps"\n[ "$1" != claim ] || echo 55\n' "$work" > "$work/bin/python3"
+printf '#!/bin/sh\nshift\necho "$*" >> "%s/steps"\n[ "$1" != claim ] || { echo 55; cat "%s/url"; }\n' "$work" "$work" > "$work/bin/python3"
 chmod +x "$work/bin/python3"
-printf '#!/bin/sh\ncase "$*" in "pr list"*) cat "%s/url"; exit 0 ;; esac\necho "gh $*" >> "%s/called"\nexit 97\n' "$work" "$work" > "$work/bin/gh"
+printf '#!/bin/sh\necho "gh $*" >> "%s/called"\nexit 97\n' "$work" > "$work/bin/gh"
 echo https://github.com/o/r/pull/7 > "$work/url"
 sh "$work/clone/script/claim" lane/handed --continue --issue 12 --worktree "$work/continued" >"$work/out" 2>&1 \
     || fail "--continue failed ($(cat "$work/out"))"
@@ -182,11 +182,12 @@ grep -q -- "claim --issue 12 --branch lane/handed --continue yes" "$work/steps" 
 grep -q "link --issue 12 --comment 55 --pull-request https://github.com/o/r/pull/7" "$work/steps" || fail "--continue did not link the draft"
 grep -q drop "$work/steps" && fail "--continue took its claim back"
 "$real_git" -C "$work/clone" worktree remove "$work/continued"
-: > "$work/url"; : > "$work/steps"
+echo https://github.com/o/other/pull/7 > "$work/url"; : > "$work/steps"
 sh "$work/clone/script/claim" lane/handed --continue --issue 12 --worktree "$work/continued" >"$work/out" 2>&1 \
-    && fail "--continue without a draft passed"
-grep -q "drop --issue 12 --comment 55" "$work/steps" || fail "--continue without a draft kept the claim"
-"$real_git" -C "$work/clone" worktree remove "$work/continued"
+    && fail "--continue took another repository's draft"
+grep -q "drop --issue 12 --comment 55" "$work/steps" || fail "--continue refused and kept the claim"
+[ ! -e "$work/continued" ] || fail "--continue refused and left a worktree"
+echo https://github.com/o/r/pull/7 > "$work/url"
 "$real_git" -C "$work/clone" branch -q -f lane/handed origin/main
 sh "$work/clone/script/claim" lane/handed --continue --issue 12 --worktree "$work/continued" >"$work/out" 2>&1 \
     && fail "--continue took a local branch that is behind"

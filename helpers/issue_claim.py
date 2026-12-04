@@ -106,7 +106,10 @@ released by the sweep: a person made it, and a person undoes it.
 - A lane needs to write refs in `LOCK_REPO`. A token that cannot makes `claim` refuse.
 - The lock's age is GitHub's commit time against this machine's clock, so a clock that runs
   `LOCK_MINUTES` fast treats a live lock as abandoned. The read-back still leaves one claim.
-- A handed-off issue is held only while its draft is open and still says `Closes #N`.
+- A handed-off issue is held only while its draft is open and still says `Closes #N`. Drafts are
+  compared by number, as open pull requests are, so one with the same number elsewhere looks alike.
+- `handoff` offers an issue nobody had offered, so a release after it leaves the label on.
+- A run killed outright (SIGKILL, a lost machine) leaves its claim for `drop` or the sweep.
 - A lane needs `gh api user` to name the account it claims as. A token that cannot answer it, such
   as an App installation token, makes `claim` refuse before it posts anything.
 """
@@ -117,6 +120,7 @@ import re
 import signal
 import subprocess
 import sys
+import tempfile
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -342,11 +346,15 @@ def claim_body(holder, lane=None, pull_request=None, ready=False, assigned=False
 
 # The GitHub side. Everything below calls `gh`; everything above is pure and tested by --selftest.
 
+class Failed(SystemExit):
+    """A call that failed. A signal's exit is not one, so nothing below takes it for an answer."""
+
+
 def gh(*args, data=None):
     proc = subprocess.run(["gh", *args], input=json.dumps(data) if data is not None else None,
                           capture_output=True, text=True)
     if proc.returncode != 0:
-        raise SystemExit(f"issue_claim: gh {' '.join(args[:3])} failed: {proc.stderr.strip()}")
+        raise Failed(f"issue_claim: gh {' '.join(args[:3])} failed: {proc.stderr.strip()}")
     return json.loads(proc.stdout) if proc.stdout.strip() else None
 
 
@@ -355,7 +363,7 @@ def gh_list(endpoint):
     proc = subprocess.run(["gh", "api", "--paginate", "--jq", ".[] | tojson", endpoint],
                           capture_output=True, text=True)
     if proc.returncode != 0:
-        raise SystemExit(f"issue_claim: gh api {endpoint} failed: {proc.stderr.strip()}")
+        raise Failed(f"issue_claim: gh api {endpoint} failed: {proc.stderr.strip()}")
     return [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
 
 
@@ -393,14 +401,19 @@ def label(repo, number, name):
 
 
 def unlabel(repo, number, name):
-    gh("api", "-X", "DELETE", f"repos/{repo}/issues/{number}/labels/{name}")
+    """Take a label off. One that is already off (GitHub answers 404) is what was asked for."""
+    try:
+        gh("api", "-X", "DELETE", f"repos/{repo}/issues/{number}/labels/{name}")
+    except Failed as failure:
+        if "HTTP 404" not in str(failure):
+            raise
 
 
 def attempt(step, *args):
     """Run one step of an undo; a failure is said and does not stop the next step."""
     try:
         step(*args)
-    except SystemExit as failure:
+    except Failed as failure:
         print(f"issue_claim: while taking the claim back: {failure}", file=sys.stderr)
 
 
@@ -422,12 +435,12 @@ def has_bench():
 class Lock:
     """The ref one claim of one issue holds while it checks and claims ("THE LOCK" above).
 
-    call(*args, data=None) runs `gh` and raises SystemExit when it fails, as gh() does; --selftest
+    call(*args, data=None) runs `gh` and raises Failed when it fails, as gh() does; --selftest
     passes its own.
     """
 
     def __init__(self, repo, number, branch, call=None):
-        self.path = f"issue-claim/{repo.lower()}/{number}"
+        self.path = f"issue-claim/{repo.lower().replace('/.', '/_.')}/{number}"  # no part of a ref starts with a dot
         self.branch, self.call, self.mine = branch, call or gh, None
 
     def current(self):
@@ -467,7 +480,7 @@ class Lock:
                 data={"message": f"issue-claim lock for branch {self.branch}\n\n{uuid.uuid4()}",
                       "tree": EMPTY_TREE, "parents": []})["sha"]
             self.swap(ZERO_OID, self.mine)
-        except SystemExit as failure:
+        except Failed as failure:
             # A lost answer and a lost race look alike, so the ref decides.
             held = self.current()
             if held and held[0] == self.mine:
@@ -482,7 +495,7 @@ class Lock:
             return
         try:
             self.swap(self.mine, ZERO_OID)
-        except SystemExit as failure:
+        except Failed as failure:
             print(f"issue_claim: the claim lock refs/{self.path} was not given back, and the next "
                   f"claim removes it after {LOCK_MINUTES} minutes: {failure}", file=sys.stderr)
         self.mine = None
@@ -493,7 +506,7 @@ def whoami():
     proc = subprocess.run(["gh", "api", "user", "--jq", ".login"], capture_output=True, text=True)
     login = proc.stdout.strip()
     if proc.returncode != 0 or not SAFE_VALUE.match(login):
-        raise SystemExit("issue_claim: cannot tell which account this lane acts as (`gh api user`: "
+        raise Failed("issue_claim: cannot tell which account this lane acts as (`gh api user`: "
                          f"{proc.stderr.strip() or 'no login'}). An App installation token cannot "
                          "answer it; claim with a user's token. Nothing was posted.")
     return login
@@ -501,7 +514,12 @@ def whoami():
 
 def pull_is_open(ref):
     repo, number = ref.split("#", 1)
-    return gh("api", f"repos/{repo}/pulls/{number}").get("state") == "open"
+    try:
+        return gh("api", f"repos/{repo}/pulls/{number}").get("state") == "open"
+    except Failed as failure:
+        if "HTTP 404" not in str(failure):
+            raise
+        return False  # deleted, or a repository this login cannot read
 
 
 def assigned_claims(repo, author):
@@ -524,17 +542,26 @@ def command_status(repo, number):
     issue, comments, pulls = fetch(repo, number)
     try:
         login = whoami()
-    except SystemExit:
+    except Failed:
         login = None  # an App's token cannot say; the reading without it is the stricter one
-    reason = refusal(issue, comments, pulls, login=login)
+    reason = refusal(issue, comments, pulls, login=login) or bench_refusal(issue, has_bench())
     print(f"{repo}#{number}: {reason or 'free to claim'}")
     return 1 if reason else 0
 
 
 def command_claim(repo, number, branch, continuing=False):
-    """A lane's claim. Prints the claim comment's id on stdout; exits 1 when the issue is held."""
-    # A terminated run must reach the `finally` below, which Python's default does not do.
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+    """A lane's claim. Prints the claim comment's id, and a continued draft's address after it.
+
+    Exits 1 when the issue is held.
+    """
+    # A stopped run must reach the `finally` below, which Python's default does not do for these.
+    def stop(signum, _):
+        for name in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+            signal.signal(name, signal.SIG_IGN)  # nothing interrupts the undo
+        sys.exit(128 + signum)
+
+    for name in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+        signal.signal(name, stop)
     lock = Lock(repo, number, branch)
     try:
         reason = lock.take(datetime.now(timezone.utc))
@@ -556,14 +583,29 @@ def claim_locked(repo, number, branch, continuing):
     if reason:
         print(f"issue_claim: {repo}#{number}: {reason}. Not claimed; take another issue.", file=sys.stderr)
         return 1
+    url = None
+    if continuing:
+        # The draft a trusted handoff names, never one found by its branch's name: a fork may use it.
+        pull_repo, pull_number = handed_off(comments)[1].split("#")
+        pull = gh("api", f"repos/{pull_repo}/pulls/{pull_number}")
+        head = pull["head"]
+        if (pull["state"] != "open" or not pull["draft"] or head["ref"] != branch
+                or (head["repo"] or {}).get("full_name") != pull["base"]["repo"]["full_name"]):
+            print(f"issue_claim: {repo}#{number}: {pull_repo}#{pull_number} is not an open draft on "
+                  f"that repository's own branch `{branch}`. Not claimed.", file=sys.stderr)
+            return 1
+        url = pull["html_url"]
     ready = READY_LABEL in label_names(issue)
     assigned = login in [a["login"] for a in issue.get("assignees") or []]
-    mine = post(repo, number, claim_body(login, lane=branch, ready=ready, assigned=assigned))
+    body = claim_body(login, lane=branch, pull_request=url, ready=ready, assigned=assigned)
+    before, mine, ours = {comment["id"] for comment in comments}, None, False
     try:
+        mine = post(repo, number, body)["id"]
         # Read back: if another claim landed first, ours is the one ignored, so take ours away.
         _, comments, _ = fetch(repo, number)
-        if not won(comments, mine["id"]):
-            gh("api", "-X", "DELETE", f"repos/{repo}/issues/comments/{mine['id']}")
+        ours = won(comments, mine)
+        if not ours:
+            gh("api", "-X", "DELETE", f"repos/{repo}/issues/comments/{mine}")
             winner = standing_claim(comments)
             held = winner.describe() if winner else "a release that landed at the same moment"
             print(f"issue_claim: {repo}#{number}: lost a race to {held}. Not claimed.",
@@ -573,15 +615,26 @@ def claim_locked(repo, number, branch, continuing):
         if ready:
             unlabel(repo, number, READY_LABEL)
     except BaseException:
-        # Anything that stops us between the post and the printed id would orphan the comment.
-        attempt(gh, "api", "-X", "DELETE", f"repos/{repo}/issues/comments/{mine['id']}")
-        if not assigned:
-            attempt(unassign, repo, number, login)
-        if ready:
-            attempt(label, repo, number, READY_LABEL)
+        # Anything that stops us between the post and the printed id would orphan the comment. Only
+        # a claim that won has an assignee and a label to put back.
+        if ours:
+            attempt(put_back, repo, number, Claim(login, branch, None, mine, None, ready, assigned))
+        attempt(take_away, repo, number, mine, body, before)
         raise
-    print(mine["id"])
+    print("\n".join([str(mine)] + ([url] if url else [])))
     return 0
+
+
+def take_away(repo, number, comment_id, body, before):
+    """Delete a claim's comment. With no id (the post's answer was lost), the new one that is ours."""
+    if comment_id is None:
+        _, comments, _ = fetch(repo, number)
+        for comment in comments:
+            # The lock admits one lane's claim at a time, so a new comment with this body is ours.
+            if comment["id"] not in before and (comment.get("body") or "").strip() == body.strip():
+                comment_id = comment["id"]
+    if comment_id is not None:
+        gh("api", "-X", "DELETE", f"repos/{repo}/issues/comments/{comment_id}")
 
 
 def command_link(repo, number, comment_id, pull_request):
@@ -635,6 +688,15 @@ def handoff_refusal(claim, pulls, branch, head, clean, pull):
     return None
 
 
+def claim_command(repo, number, handoff=None):
+    """The command that claims an issue, from nife, or takes up its handoff (branch, owner/repo#N)."""
+    branch, kind, target = "<branch>", "--new-work", repo
+    if handoff:
+        branch, kind, target = handoff[0], "--continue", handoff[1].split("#")[0]
+    where = "" if target.lower() == LOCK_REPO else f" --repo-dir <a checkout of {target}>"
+    return f"script/claim {branch} {kind} --issue {repo}#{number}{where}"
+
+
 def command_handoff(repo, number):
     """Give the lane's claim to a session with the bench: same branch, same draft."""
     _, comments, pulls = fetch(repo, number)
@@ -658,12 +720,11 @@ def command_handoff(repo, number):
     label(repo, number, READY_LABEL)
     if not claim.assigned:
         unassign(repo, number, claim.holder)
-    target = "" if pull_repo.lower() == LOCK_REPO else f" --repo-dir <a checkout of {pull_repo}>"
     post(repo, number,
          f"Handed to the bench by lane `{claim.lane}`, written by an agent; the account shown is "
          f"the person running it. The work is pushed on branch `{claim.lane}` at "
          f"`{pull['head']['sha']}`, draft {claim.pull}. A session that reaches the bench continues "
-         f"it with `script/claim {claim.lane} --issue {repo}#{number} --continue{target}`.\n\n"
+         f"it with `{claim_command(repo, number, (claim.lane, claim.pull))}`.\n\n"
          + marker("release", holder=claim.holder, branch=claim.lane, pull=claim.pull))
     return 0
 
@@ -691,8 +752,7 @@ def command_ready(repo, now=None):
             handoff = handed_off(comments)
             branch = handoff[0] if handoff and int(handoff[1].split("#")[1]) in open_pulls else None
             reason = refusal(issue, comments, open_pulls, branch, login) or bench_refusal(issue, bench)
-            how = (f": script/claim {branch} --issue {item['number']} --continue" if branch else
-                   f": script/claim <branch> --new-work --issue {item['number']}")
+            how = f": {claim_command(repo, item['number'], branch and handoff)}"
             (refused if reason else take).append(line + (f": {reason}" if reason else how))
     waiting += [f"  #{p['number']} {p['title']} (pull request)" for p in pulls]
     for heading, lines in ((f"this session may take, as {login}", take),
@@ -708,13 +768,12 @@ def command_drop(repo, number, comment_id):
     """Undo a lane's claim that never reached a draft: delete its comment and its assignment."""
     comment = gh("api", f"repos/{repo}/issues/comments/{comment_id}")
     found = MARKER.search(comment["body"])
-    gh("api", "-X", "DELETE", f"repos/{repo}/issues/comments/{comment_id}")
     if found:
+        # First, while the comment still holds the issue and still says what to put back.
         values = dict(FIELD.findall(found.group(2)))
-        if "assigned" not in values:
-            unassign(repo, number, values.get("holder", ""))
-        if "ready" in values:
-            label(repo, number, READY_LABEL)
+        put_back(repo, number, Claim(values.get("holder", ""), None, None, comment_id, None,
+                                     "ready" in values, "assigned" in values))
+    gh("api", "-X", "DELETE", f"repos/{repo}/issues/comments/{comment_id}")
     return 0
 
 
@@ -940,12 +999,12 @@ def selftest_pickup(c, issue, lane, release):
                 if hook:
                     hook()
                 if self.refs.get(name, ZERO_OID) != before:
-                    raise SystemExit("not at beforeOid")
+                    raise Failed("not at beforeOid")
                 self.refs.pop(name, None)
                 if after != ZERO_OID:
                     self.refs[name] = after
                 if self.lose_answer:
-                    raise SystemExit("lost answer")
+                    raise Failed("lost answer")
                 return {}
             if "POST" in args:
                 self.made += 1
@@ -999,13 +1058,20 @@ def selftest_claim(c, remote, clock):
             return remote(*args, data=data)
         assert remote.refs or state.get("unlocked"), f"{verb} {path} without the lock"
         if (verb, path) in fail:
-            raise SystemExit("refused")
+            raise Failed("refused")
         if path.endswith("/comments") and verb == "POST":
+            if state.get("race"):
+                thread.append(state.pop("race"))
+                assignees.add("calef")
             thread.append(c(len(thread) + 1, data["body"], "calef", "OWNER"))
+            if (verb, path, "answer") in fail:
+                raise Failed("lost answer")
             return thread[-1]
         if "/issues/comments/" in path:
             mine = next(x for x in thread if path.endswith(f"/{x['id']}"))
             if verb == "DELETE":
+                if state.get("stuck"):
+                    raise Failed(state.pop("stuck"))
                 thread.remove(mine)
             elif verb == "PATCH":
                 mine["body"] = data["body"]
@@ -1013,12 +1079,19 @@ def selftest_claim(c, remote, clock):
         if path == "repos/o/r/issues/7":
             return {"labels": [{"name": n} for n in pull_labels]}
         if path == "repos/o/r/pulls/7":
-            return {"state": "open", "draft": True, "head": {"sha": "a" * 40}}
+            return {"state": "open", "draft": True, "html_url": pull, "base": {"repo": {"full_name": "o/r"}},
+                    "head": {"sha": "a" * 40, "ref": state.get("ref", "lane/a"),
+                             "repo": {"full_name": state.get("from", "o/r")}}}
         held = pull_labels if "/issues/7/" in path else labels
         if "/labels" in path:
-            held.update(data["labels"]) if verb == "POST" else held.remove(path.split("/")[-1])
+            if verb == "POST":
+                held.update(data["labels"])
+            elif path.split("/")[-1] in held:
+                held.remove(path.split("/")[-1])
+            else:
+                raise Failed("gh: Label does not exist (HTTP 404)")
             if (verb, path, "answer") in fail:
-                raise SystemExit("lost answer")
+                raise Failed("lost answer")
         elif verb == "POST":
             assignees.update(data["assignees"])
         else:
@@ -1035,14 +1108,15 @@ def selftest_claim(c, remote, clock):
             out = {"--abbrev-ref": "lane/a", "HEAD": "a" * 40, "--porcelain": ""}[args[2]]
             return type("Done", (), {"stdout": out, "returncode": 0})
 
-    real = {name: globals()[name] for name in ("gh", "fetch", "whoami", "has_bench", "subprocess")}
+    real = {name: globals()[name] for name in ("gh", "gh_list", "fetch", "whoami", "has_bench", "subprocess")}
     globals().update(gh=call, fetch=view, whoami=lambda: "calef", has_bench=lambda: state["bench"],
                      subprocess=Git, print=lambda *_, **__: None)
     try:
         clock[0] = datetime.now(timezone.utc)
         assign_call = ("POST", "repos/o/r/issues/12/assignees")
         unlabel_call = ("DELETE", f"repos/o/r/issues/12/labels/{READY_LABEL}")
-        for broken in (assign_call, unlabel_call, (*unlabel_call, "answer")):
+        post_call = ("POST", "repos/o/r/issues/12/comments", "answer")
+        for broken in (assign_call, unlabel_call, (*unlabel_call, "answer"), post_call):
             fail.add(broken)
             try:
                 command_claim("o/r", 12, "lane/a")
@@ -1051,6 +1125,27 @@ def selftest_claim(c, remote, clock):
                 pass
             fail.clear()
             assert (labels, assignees, thread, remote.refs) == ({READY_LABEL, "bug"}, set(), [], {}), broken
+        # A claim that lost a race leaves the winner's assignee alone, even when its undo fails once.
+        for stuck in (None, "refused"):
+            state.update(race=c(90, claim_body("calef"), "github-actions[bot]", "NONE"), stuck=stuck)
+            try:
+                assert command_claim("o/r", 12, "lane/a") == 1 and not stuck, "a lost race"
+            except Failed:
+                assert stuck
+            assert assignees == {"calef"} and READY_LABEL in labels, "the winner's state"
+            assert [x["id"] for x in thread] == [90], "the losing comment goes"
+            del thread[:]
+            assignees.clear()
+
+        # A signal is not a failed call: the claim stops, and leaves nothing.
+        def kill():
+            raise SystemExit(143)
+        remote.before_swap = kill
+        try:
+            command_claim("o/r", 12, "lane/a")
+            raise AssertionError("a stopped claim went on")
+        except SystemExit as stopped:
+            assert stopped.code == 143 and not thread and not remote.refs and not assignees
         other = Lock("o/r", 12, "lane/b")
         assert other.take(clock[0]) is None
         assert command_claim("o/r", 12, "lane/a") == 1 and not thread, "the lock refuses"
@@ -1063,6 +1158,7 @@ def selftest_claim(c, remote, clock):
         assert labels == {"bug", BENCH_LABEL} and assignees == {"calef"}, "the claim takes the label"
         assert command_claim("o/r", 12, "lane/b") == 1, "the claim holds after the lock"
         state["unlocked"] = True
+        unlabel("o/r", 12, READY_LABEL)  # off already, which GitHub answers with a 404
         command_link("o/r", 12, thread[0]["id"], pull)
         command_drop("o/r", 12, thread[0]["id"])
         assert READY_LABEL in labels and not assignees and not thread, "a drop puts the label back"
@@ -1073,7 +1169,21 @@ def selftest_claim(c, remote, clock):
         assert command_handoff("o/r", 12) == 0
         assert {READY_LABEL, BENCH_LABEL} <= labels and pull_labels == {BENCH_LABEL} and not assignees
         assert command_claim("o/r", 12, "lane/c") == 1, "a handoff refuses a new branch"
+        for wrong in ({"from": "mallory/r"}, {"ref": "lane/z"}):
+            state.update(wrong)
+            assert command_claim("o/r", 12, "lane/a", True) == 1, "another branch's draft is refused"
+            [state.pop(key) for key in wrong]
         assert command_claim("o/r", 12, "lane/a", True) == 0, "and its own branch continues"
+        assert standing_claim(thread).pull == "o/r#7", "the claim names the handed-off draft"
+        # An end that fails keeps the record of what to put back.
+        fail.add(("DELETE", "repos/o/r/issues/12/assignees"))
+        try:
+            command_drop("o/r", 12, thread[-1]["id"])
+            raise AssertionError("a failed drop says so")
+        except Failed:
+            assert standing_claim(thread), "a failed drop keeps the claim"
+        fail.clear()
+        unlabel("o/r", 12, READY_LABEL)
         command_link("o/r", 12, thread[-1]["id"], pull)
         assert not pull_labels and READY_LABEL not in labels, "the draft is a lane's again"
         # A claim of an issue offered to its assignee: every end leaves their assignment and label.
@@ -1109,9 +1219,76 @@ def selftest_claim(c, remote, clock):
         assert command_claim("o/r", 12, "lane/a") == 0 and assignees == {"calef"}
         command_release("o/r", 12, "why")
         assert READY_LABEL in labels and not assignees, "and the claim's own assignment goes"
+        selftest_ready_and_workflow(c, labels, assignees, thread, pulls, state)
     finally:
         globals().pop("print", None)
         globals().update(real)
+
+
+def selftest_ready_and_workflow(c, labels, assignees, thread, pulls, state):
+    """ready, /release and the sweep, on selftest_claim's stand-in issue."""
+    issue_call, printed = globals()["gh"], []
+
+    def call(*args, data=None):
+        if args[:2] == ("issue", "list"):
+            return [{"number": 12, "title": "T", "labels": [{"name": n} for n in labels],
+                     "assignees": [{"login": n} for n in assignees]}]
+        if args[:2] == ("pr", "list"):
+            return [{"number": 9, "title": "P"}]
+        return issue_call(*args, data=data)
+
+    globals().update(gh=call, print=lambda text="", **_: printed.append(text))
+
+    def listing():
+        del printed[:]
+        command_ready("o/r")
+        return [printed[i + 1].strip() for i in range(0, len(printed), 2)]
+
+    del pulls[:], thread[:]
+    labels.clear(), labels.add(READY_LABEL)
+    state["bench"] = False
+    new = "#12 T: script/claim <branch> --new-work --issue o/r#12 --repo-dir <a checkout of o/r>"
+    assert listing() == [new, "none", "#9 P (pull request)", "none"], printed
+    assert claim_command(LOCK_REPO, 3) == f"script/claim <branch> --new-work --issue {LOCK_REPO}#3"
+    assignees.add("other")
+    assert listing()[:2] == ["none", "none"], "another person's offer is not listed"
+    assignees.clear()
+    labels.add(BENCH_LABEL)
+    take, refused, waiting, _ = listing()
+    assert take == "none" and "nife.bench" in refused and "#12 T" in waiting, "no bench"
+    state["bench"] = True
+    assert listing()[0] == new, "a bench"
+    pulls.append(7)
+    assert "closed by open" in listing()[1], "held"
+    thread.append(c(1, marker("release", holder="calef", branch="lane/a", pull="o/r#7"), "calef", "OWNER"))
+    assert "script/claim lane/a --continue --issue o/r#12" in listing()[0], "a handoff"
+    del pulls[:], thread[:]
+    labels.clear(), assignees.add("calef")
+    thread.append(c(1, claim_body("calef", lane="lane/a", ready=True), "calef", "OWNER"))
+    assert "lane/a" in listing()[3], "a claim with no draft"
+
+    def workflow_release():
+        with tempfile.NamedTemporaryFile("w", suffix=".json") as event:
+            json.dump({"comment": {"body": "/release", "user": {"login": "calef", "type": "User"},
+                                   "author_association": "OWNER"}, "issue": {"number": 12}}, event)
+            event.flush()
+            held = {name: os.environ.get(name) for name in ("GITHUB_EVENT_PATH", "GITHUB_REPOSITORY")}
+            os.environ.update(GITHUB_EVENT_PATH=event.name, GITHUB_REPOSITORY="o/r")
+            try:
+                command_comment()
+            finally:
+                for name, value in held.items():
+                    os.environ.pop(name) if value is None else os.environ.update({name: value})
+
+    globals()["gh_list"] = lambda _: [{"number": 12, "comments": 1}]
+    for end in (workflow_release, lambda: command_sweep("o/r")):
+        for own in (False, True):
+            del thread[:]
+            labels.clear(), assignees.clear(), assignees.add("calef")
+            thread.append(c(1, claim_body("calef", lane="lane/a", ready=True, assigned=own), "calef", "OWNER"))
+            end()
+            assert labels == {READY_LABEL} and bool(assignees) == own, "what the claim found"
+            assert standing_claim(thread) is None, "and the claim ends"
 
 
 def main(argv):

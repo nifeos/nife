@@ -320,11 +320,27 @@ if [ -n "$issue_number" ]; then
     # Set before the claim is posted: an interrupt inside the helper is handled there (it deletes
     # its own comment), and one after it returns is handled here.
     trap drop_unused_claim EXIT
-    trap 'exit 130' INT TERM
+    trap 'exit 130' HUP INT TERM
     continuing=no
     [ "$kind" != --continue ] || continuing=yes
     issue_comment="$(python3 "$repo_root/helpers/issue_claim.py" claim --issue "$issue_number" \
         --branch "$branch" --continue "$continuing" ${issue_repo:+--repo "$issue_repo"})" || exit 1
+    # A continued claim prints the draft it takes up after the comment's id.
+    if [ "$kind" = --continue ]; then
+        pr_url="${issue_comment#*
+}"
+        issue_comment="${issue_comment%%
+*}"
+        pr_repo="${pr_url#https://github.com/}"
+        pr_repo="$(printf '%s' "${pr_repo%/pull/*}" | tr '[:upper:]' '[:lower:]')"
+        origin_url="$(git -C "$target" remote get-url origin | tr '[:upper:]' '[:lower:]')"
+        case "${origin_url%.git}" in
+        */"$pr_repo"|*:"$pr_repo") ;;
+        *)
+            echo "claim: the draft is $pr_url; name a checkout of $pr_repo with --repo-dir" >&2
+            exit 1 ;;
+        esac
+    fi
 fi
 
 # A lane's first act is the right moment to say which identity it is about to act as. A session
@@ -419,8 +435,6 @@ if [ "$make_claim" = no ]; then
 fi
 
 if [ "$kind" = --continue ]; then
-    pr_url="$(gh pr list ${target_repo:+--repo "$target_repo"} --head "$branch" --state open --json url --jq '.[0].url // ""')"
-    [ -n "$pr_url" ] || { echo "claim: no open draft on '$branch' to continue" >&2; exit 1; }
     python3 "$repo_root/helpers/issue_claim.py" link --issue "$issue_number" \
         --comment "$issue_comment" --pull-request "$pr_url" ${issue_repo:+--repo "$issue_repo"} \
         || echo "claim: continuing $pr_url, but the claim comment does not name it yet" >&2
