@@ -95,9 +95,10 @@ pub(super) fn wait_for_nic(
 }
 
 /// **A polled NIC's wait** (milestone 494 (a driver for the network card a PC actually has)): the
-/// `e1000e` server's where the kernel routed it no interrupt (aarch64 and riscv64), and since
-/// milestone 53 (the board's own peripherals: network and storage on real silicon) radon's Ethernet
-/// port's. Neither holds an interrupt (`kernel/src/user/e1000e_service.rs` says why). A frame already waiting returns at once. Within
+/// `e1000e` server's where the kernel routed it no interrupt (a GIC with no ITS, and the PLIC), and
+/// since milestone 53 (the board's own peripherals: network and storage on real silicon) radon's
+/// Ethernet port's. Neither holds an interrupt there (`kernel/src/user/e1000e_service.rs` says why
+/// for the `e1000e`). A frame already waiting returns at once. Within
 /// a scheduler tick of the last frame taken, the wait is a yield, because a sleep could not end
 /// before that tick and a stream's next segment comes sooner (`network_stack::polled_wait` has
 /// the argument and its measurements). After that it sleeps until smoltcp's own deadline or

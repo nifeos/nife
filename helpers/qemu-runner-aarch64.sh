@@ -85,7 +85,7 @@ fi
 # (`its@8080000`) where 2 gives a GICv2m frame, and under HVF QEMU gives a GICv2m frame either way.
 # Under TCG with 3 the runner asks for the ITS by name (`its=on`, QEMU's default today), since
 # `drivers::interrupt_translation_service` turns PCI messages into LPIs through it
-# (nifeos/record:design/roadmap/1068, step 4) and its test skips without one. The kernel drives
+# (nifeos/record:design/roadmap/1068, step 4) and its tests skip without one. The kernel drives
 # no GICv2m frame.
 if [ "$NIFE_ACCEL" = "hvf" ]; then
     GIC="${NIFE_GIC:-3}"
