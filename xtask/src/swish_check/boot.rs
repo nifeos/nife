@@ -25,7 +25,7 @@ use super::*;
 pub(super) fn swish_check_leg(arch: &str) -> bool {
     // **Where the graphical launch rides** (2026-10-03 UTC, calef's ruling folding the
     // `swish-check-graphical` job in; milestone 632 (graphics on demand)). `graphical_terminal` is a
-    // plain spawn the shell waits on, so a launch ends the boot it is typed into. The first boot
+    // plain spawn the shell waits on, so the launches are the last lines a boot is typed. The first boot
     // therefore stays GPU-less, which is what lets its `graphical_terminal` line require the
     // refusal sentence on every ISA at no extra boot. The second boot (after the reboot) attaches a
     // gpu and no keyboard and launches at the end of its short script: the keystrokes are the
@@ -41,14 +41,22 @@ pub(super) fn swish_check_leg(arch: &str) -> bool {
             | Probe::InputRace
             | Probe::FileServiceRestart
             | Probe::BlockDriverRestart
+            | Probe::LingeringSession
+            | Probe::GraphicalSessionReset
             | Probe::LostReschedule
     );
     let first = match probe() {
         Probe::FileServiceRestart => FILE_SERVICE_RESTART_SCRIPT,
         Probe::BlockDriverRestart => BLOCK_DRIVER_RESTART_SCRIPT,
+        Probe::LingeringSession | Probe::GraphicalSessionReset => SWISH_CHECK_KEYBOARD_BOOT,
         _ => &SWISH_CHECK_SCRIPT,
     };
-    swish_check_boot(arch, first, true, None)
+    let first_graphics = matches!(
+        probe(),
+        Probe::LingeringSession | Probe::GraphicalSessionReset
+    )
+    .then_some(Keystrokes::Serial);
+    swish_check_boot(arch, first, true, first_graphics)
         && (one_boot
             || swish_check_boot(
                 arch,
@@ -500,7 +508,8 @@ fn drive_the_prompt(
         &took,
     );
     report_line_times(arch, leg.kvm, line_seconds, took, failed);
-    // The launch ends the boot (the shell waits on the session), so it is the last thing typed.
+    // The boot ends inside a session (the shell waits on it), so the launches are the last thing
+    // typed.
     if failed.is_empty()
         && probe() != Probe::Panic
         && let Some(keystrokes) = leg.graphics
@@ -557,6 +566,8 @@ fn transcript_failures(leg: &Leg, console: &Console, failed: &mut Vec<String>) -
         failed.extend(gauge_failures(&raw_transcript));
     }
     failed.extend(disk_grant_failure(&raw_transcript, arch, leg.fresh));
+    failed.extend(display_grant_failure(&raw_transcript));
+    failed.extend(carve_refusal_failure(&raw_transcript, arch, leg.fresh));
     failed.extend(slot_gauge_failure(arch, &after_hand_over(&raw_transcript)));
     failed.extend(stack_gauge_failures(arch, &console.gauges, &filtered));
     failed.extend(job_pool_failure(&filtered));
@@ -757,14 +768,15 @@ fn build_leg(arch: &str, fresh: bool) -> bool {
 ///
 /// Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
 fn disk_is_direct(arch: &str, fresh: bool) -> bool {
-    arch == "x86_64" || !fresh || probe() == Probe::BlockDriverRestart
+    probe() != Probe::DirectCarveRefused
+        && (arch == "x86_64" || !fresh || probe() == Probe::BlockDriverRestart)
 }
 
 /// What the kernel prints when it grants the filesystem disk direct.
 const DIRECT_DISK: &str = "fs disk: direct grant";
 
 /// A failure line when the filesystem disk's grant is not the one [`disk_is_direct`] expects: a
-/// silent fall back to the mediated path boots, and serves, and proves nothing.
+/// silent fallback to the mediated path boots, and serves, and proves nothing.
 fn disk_grant_failure(raw: &str, arch: &str, fresh: bool) -> Option<String> {
     let expected = disk_is_direct(arch, fresh);
     (raw.contains(DIRECT_DISK) != expected).then(|| {
@@ -778,6 +790,56 @@ fn disk_grant_failure(raw: &str, arch: &str, fresh: bool) -> Option<String> {
             },
         )
     })
+}
+
+/// What the kernel prints after a device's name when its direct grant could not be carved:
+/// `kernel::user::progenitor_boot::CARVE_REFUSED`, kept in step by hand.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
+const CARVE_REFUSED: &str = "its direct grant could not be carved, so it is granted mediated";
+
+/// **A failure line when `--direct-carve-refused` did not show the fallback**: on a boot whose
+/// filesystem disk is a PCI function (every x86_64 boot, and each boot after the first on the
+/// other two, which also carry the gpu) no device said its carve was refused; or a device was
+/// still granted direct; or a mediated grant found its interrupt line still held (the route the
+/// refused grant made, not taken back). The boot's own lines then show the mediated drivers
+/// working on their interrupts.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
+fn carve_refusal_failure(raw: &str, arch: &str, fresh: bool) -> Option<String> {
+    if probe() != Probe::DirectCarveRefused {
+        return None;
+    }
+    if (arch == "x86_64" || !fresh) && !raw.contains(CARVE_REFUSED) {
+        return Some(format!("no device fell back: {CARVE_REFUSED:?} is missing"));
+    }
+    if let Some(line) = raw
+        .lines()
+        .find(|l| l.trim_end().ends_with(": direct grant"))
+    {
+        return Some(format!(
+            "a device was granted direct with every carve refused: {line:?}"
+        ));
+    }
+    raw.lines()
+        .find(|l| l.contains("REFUSED, the line already has a driver"))
+        .map(|line| format!("a fallback found its interrupt line still held: {line:?}"))
+}
+
+/// What the kernel prints when it grants the display direct.
+const DIRECT_DISPLAY: &str = "display: direct grant";
+
+/// A failure line when a probe about the display's direct grant boots one granted mediated: its
+/// reset assertion holds vacuously there, and a refused relaunch proves nothing about a reset.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
+fn display_grant_failure(raw: &str) -> Option<String> {
+    let about_the_display = matches!(
+        probe(),
+        Probe::GraphicalSessionReset | Probe::LingeringSession
+    );
+    (about_the_display && !raw.contains(DIRECT_DISPLAY))
+        .then(|| format!("the display was not granted direct: {DIRECT_DISPLAY:?} is missing"))
 }
 
 /// **The runner [`swish_check_boot`] starts**: [`leg_runner`], bounded on x86_64 by every wait

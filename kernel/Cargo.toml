@@ -434,6 +434,11 @@ wedge_soak_test = ["watchdog_soak_test"]
 # (milestone 1192 (a lost reschedule in a release image reports itself)). Never in anything that
 # ships. Name provisional.
 lost_reschedule_test = []
+# `script/swish-check --direct-carve-refused`: every direct grant's carve at boot is refused, so
+# each PCI virtio device the hand-over would grant direct falls back to its mediated grant
+# (milestone 1202 (direct transports for the other four virtio drivers)). Never in anything that
+# ships. Name provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
+direct_carve_refusal_probe = []
 # Milestone 342's proofs (names provisional). `console_flood`: once a drainer attaches, the kernel
 # prints a line every ten ticks, for `script/swish-check --flood`. `kernel_log_detached`: the kernel
 # never treats its drainer as keeping up, the negative control (every line direct, as before 342).

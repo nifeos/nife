@@ -11,7 +11,7 @@
 use process_builder::supervision_tree::Program as Supervised;
 use supervision_contract::tree_plan::{Grant, Map, Reset, Source, WindowKind};
 
-use super::devices::{DirectDisk, FileSystemDisk};
+use super::devices::{DeviceGrant, DirectGrant};
 use super::*;
 
 /// Where this process briefly maps the filesystem disk's rings page to read
@@ -90,16 +90,17 @@ const DIRECT_BLOCK_DRIVER_GRANTS: [Grant; 4] = [
     report(),
 ];
 
-/// Where `block_driver` maps a direct disk's registers, which it reads off its startup page.
-const DIRECT_REGISTERS_VIRTUAL_ADDRESS: u64 =
+/// Where a driver granted direct maps its device's registers, which it reads off its startup page.
+pub(super) const DIRECT_REGISTERS_VIRTUAL_ADDRESS: u64 =
     moho_abi::layout::PAIR_PAGES.page(0x0100_0000).start();
 
-/// Where it maps the disk's DMA run.
-const DIRECT_DATA_PLANE_VIRTUAL_ADDRESS: u64 =
+/// Where it maps the device's DMA run.
+pub(super) const DIRECT_DATA_PLANE_VIRTUAL_ADDRESS: u64 =
     moho_abi::layout::PAIR_PAGES.page(0x0200_0000).start();
 
 /// Where it maps the device handoff record.
-const DIRECT_HAND_OFF_VIRTUAL_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES.page(0x0300_0000).start();
+pub(super) const DIRECT_HAND_OFF_VIRTUAL_ADDRESS: u64 =
+    moho_abi::layout::PAIR_PAGES.page(0x0300_0000).start();
 
 /// What each `redoxfs_server` is lent, in its slot order (its heap, the block channel, file
 /// requests, readiness, the clock), and what it maps.
@@ -189,7 +190,7 @@ pub(super) enum GrantedDisk {
     /// None: the kernel mounted the filesystem, or there is none.
     Absent,
     /// A second virtio disk, [`Devices::file_system_disk`].
-    VirtualIo(FileSystemDisk),
+    VirtualIo(DeviceGrant),
     /// The NVMe controller, [`Devices::non_volatile_memory_express_disk`], with the disk tree's
     /// client-window pool at `tree_pool`.
     NonVolatileMemoryExpress {
@@ -330,10 +331,10 @@ struct BlockDriver {
 }
 
 impl BlockDriver {
-    fn new(disk: FileSystemDisk, block_endpoint: u64, memory: u64) -> Self {
+    fn new(disk: DeviceGrant, block_endpoint: u64, memory: u64) -> Self {
         match disk {
-            FileSystemDisk::Mediated(trio) => Self::mediated(trio, block_endpoint, memory),
-            FileSystemDisk::Direct(disk) => Self::direct(disk, block_endpoint),
+            DeviceGrant::Mediated(trio) => Self::mediated(trio, block_endpoint, memory),
+            DeviceGrant::Direct(disk) => Self::direct(disk, block_endpoint),
         }
     }
 
@@ -372,7 +373,7 @@ impl BlockDriver {
     /// The driver reads its role and its handoff from the record, so it starts with no arguments,
     /// and finds its three windows on its startup page. Under `block_driver_restart_probe` the
     /// first one's first word arms it to die in its first marked write.
-    fn direct(disk: DirectDisk, block_endpoint: u64) -> Self {
+    fn direct(disk: DirectGrant, block_endpoint: u64) -> Self {
         let read_write = moho_abi::rights::READ | moho_abi::rights::WRITE;
         Self {
             passed: [

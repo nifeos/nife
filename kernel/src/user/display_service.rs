@@ -196,12 +196,18 @@ pub(crate) const GPU_SURFACE_RUN: NonZeroU64 = SURFACE_RUN;
 /// The region is one contiguous, zeroed run of [`DMA_PAGE_FRAMES`] frames, registered with
 /// `crate::virtual_io` as one region and granted as one `PageFrame` capability (§102).
 pub(crate) fn wire_device() -> Option<GpuDevice> {
-    let d = crate::pci::find_gpu_device()?;
+    let Some(d) = crate::pci::find_gpu_device() else {
+        crate::println!("  display: REFUSED, no display function is found");
+        return None;
+    };
 
     // Contiguous, so the device's backing is one memory entry and the IOMMU domain one range.
-    let dma = crate::memory::alloc_contiguous_zeroed(DMA_PAGE_FRAMES as usize)
-        .expect("no contiguous DMA region for the GPU driver")
-        .physical_address();
+    // A direct carve refused for want of memory falls back to here: no region wires nothing.
+    let Some(dma) = crate::memory::alloc_contiguous_zeroed(DMA_PAGE_FRAMES as usize) else {
+        crate::println!("  display: REFUSED, no contiguous DMA region is free");
+        return None;
+    };
+    let dma = dma.physical_address();
     // A progenitor-built driver has no other way to learn the region's physical base.
     super::write_dma_phys(dma);
     let surface = dma + FRAME_BYTES; // page 1 onward: the frames the client also maps
@@ -215,6 +221,7 @@ pub(crate) fn wire_device() -> Option<GpuDevice> {
         DMA_PAGE_FRAMES * FRAME_BYTES,
         Some(d.rid), // the PCIe requester id the IOMMU keys its tables on
     ) else {
+        crate::println!("  display: REFUSED, the transport did not register it");
         free_dma(dma);
         return None;
     };

@@ -1540,6 +1540,7 @@ fn outcome(program: Program, e: Endowment, answer: u64) {
     // attempted and nothing broke; the progenitor declined, the way this shell declines a grant.
     if answer == spawn_protocol::SPAWN_UNVOUCHED
         || answer == spawn_protocol::SPAWN_REFUSED_BY_MANIFEST
+        || answer == spawn_protocol::SPAWN_DISPLAY_BUSY
     {
         refused();
     }

@@ -57,7 +57,8 @@ const VIRTUAL_IO: u64 = 2;
 const TRANSPORT: EitherGrant = EitherGrant { slot: VIRTUAL_IO };
 /// Slot 3, the display endpoint this driver receives on: where clients ask for a flush.
 const DISPLAY: u64 = 3;
-/// Slot 4: the untyped this driver spends on the page tables its DMA region needs.
+/// Slot 4: the untyped this driver spends on the page tables its DMA region needs. A direct grant
+/// fills it with a stand-in: its builder mapped the region.
 const BUDGET: u64 = 4;
 /// Slot 5: the whole DMA region, one `PageFrame` capability naming the [`DMA_PAGE_FRAMES`]-page run
 /// (DECISIONS §102), which this driver maps itself in one call (milestone 108 (the drivers move onto
@@ -497,6 +498,8 @@ user_mode_runtime::program_entry!(start);
 fn start(arg0: u64, _arg1: u64, arg2: u64) -> ! {
     // A direct grant's device handoff record names the role.
     let granted = direct::take::<DisplayRole>();
+    #[cfg(feature = "graphical_session_reset_probe")]
+    assert!(!direct::is_direct() || direct::is_reset());
     // The escape role's target: in the role's block on a direct grant, in the third word on a
     // mediated one.
     let victim = match granted.map(|g| g.role) {
