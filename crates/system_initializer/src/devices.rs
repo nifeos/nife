@@ -163,7 +163,8 @@ impl Devices {
 /// **A virtio device whose driver this process has built, as the kernel granted it.** Its DMA run
 /// starts with the rings page either way.
 ///
-/// Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct, replacing
+/// `FileSystemDisk` (lane/file-service-disk-direct) once the display and the keyboard took it too.
 #[derive(Clone, Copy)]
 pub(super) enum DeviceGrant {
     /// A `VirtualIo` transport, an interrupt and the run, whose physical base is in its first page.
@@ -174,7 +175,8 @@ pub(super) enum DeviceGrant {
 
 /// **A device granted direct**: the slots of what the kernel carved out for its driver.
 ///
-/// Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct, replacing
+/// `DirectDisk` (lane/file-service-disk-direct) once the display and the keyboard took it too.
 #[derive(Clone, Copy)]
 pub(super) struct DirectGrant {
     /// Its interrupt.

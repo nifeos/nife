@@ -665,8 +665,14 @@ type SessionArm = (u64, u64, u64, Option<u64>, u64);
 /// spend-only: a budget split from the region would be a child no reap could take back
 /// (`nifeos/record:design/decisions/0321-reclaiming-a-whole-region-subtree.md`). It runs on
 /// `components/src/gpu_driver.rs`'s slots 0 to 5, and its `UP` is waited for. On success the display endpoint and the driver's report
-/// endpoint, which the terminal phase needs next. On a direct grant, slots 2 and 5 hold the report
-/// again, since the driver uses neither.
+/// endpoint, which the terminal phase needs next. On a direct grant, slots 2, 4 and 5 hold the
+/// report again, since the driver uses none of them.
+///
+/// # BUGS
+///
+/// - The wait for `UP` has no time limit. A driver that traps before it, mediated or direct, leaves
+///   the spawn service blocked here and not only the session: a direct driver's fault goes to the
+///   session's `live_drivers` endpoint, which nothing receives on while the build runs.
 fn start_gpu_driver(
     l: &GraphicalTerminalLaunch,
     s: &GraphicalTerminalCapabilities,
@@ -716,7 +722,9 @@ fn start_gpu_driver(
                 (device.interrupt, moho_abi::rights::READ),
                 (driver_report, moho_abi::rights::WRITE),
                 (display, moho_abi::rights::READ),
-                (region, moho_abi::rights::SPEND_ONLY),
+                // The builder mapped everything, so the budget slot holds a stand-in too: no
+                // authority over the session's region that the driver would never use.
+                (driver_report, moho_abi::rights::WRITE),
                 (driver_report, moho_abi::rights::WRITE),
             ],
         ),

@@ -313,6 +313,15 @@ pub(super) fn launch_graphical_terminal(
     let mut refused = 0;
     while refused < RELAUNCHES {
         match session.launch()? {
+            // Only the live-driver refusal counts while the session lingers: any other would pass
+            // with the guard gone, because the lent region refuses the split too.
+            Launched::Refused if lingers => {
+                return Err(
+                    "a launch while the last session was still running was refused, but not \
+                     because its drivers were still running"
+                        .to_string(),
+                );
+            }
             Launched::Prompt(_) if lingers => {
                 return Err(
                     "`graphical_terminal` was launched while the last session was still running"
@@ -328,14 +337,14 @@ pub(super) fn launch_graphical_terminal(
                     session.path()
                 ));
             }
-            Launched::Refused => refused += 1,
+            Launched::Refused | Launched::Busy => refused += 1,
         }
         std::thread::sleep(Duration::from_millis(200));
     }
     if lingers {
         Ok(format!(
             "swish-check ({arch}, graphical): a launch was refused {refused} times while the last \
-             session was still running"
+             session was still running, each because its drivers were"
         ))
     } else {
         Err(format!(
@@ -362,7 +371,17 @@ enum Launched {
     Prompt(String),
     /// The shell's `could not spawn`.
     Refused,
+    /// The spawn service's answer that the last session's drivers are still running
+    /// ([`DISPLAY_BUSY`]).
+    ///
+    /// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
+    Busy,
 }
+
+/// What the shell prints for `spawn_protocol::SPAWN_DISPLAY_BUSY`, up to where a row could wrap.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
+const DISPLAY_BUSY: &str = "drivers are still running";
 
 /// Whether `row` is the session's prompt with nothing typed at it. The cursor is drawn on the row and
 /// decodes as no character of the alphabet.
@@ -448,9 +467,17 @@ impl GraphicalSession<'_> {
             if let Some(row) = self.row(is_bare_prompt) {
                 return Ok(Launched::Prompt(row));
             }
-            if self.printed()[launched_at..].contains("could not spawn") {
+            let answered = &self.printed()[launched_at..];
+            let refusal = if answered.contains(DISPLAY_BUSY) {
+                Some(Launched::Busy)
+            } else if answered.contains("could not spawn") {
+                Some(Launched::Refused)
+            } else {
+                None
+            };
+            if let Some(refusal) = refusal {
                 return if self.back_at_prompt() {
-                    Ok(Launched::Refused)
+                    Ok(refusal)
                 } else {
                     Err("no prompt after a refused `graphical_terminal`".to_string())
                 };

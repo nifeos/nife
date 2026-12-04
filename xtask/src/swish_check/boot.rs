@@ -562,6 +562,7 @@ fn transcript_failures(leg: &Leg, console: &Console, failed: &mut Vec<String>) -
         failed.extend(gauge_failures(&raw_transcript));
     }
     failed.extend(disk_grant_failure(&raw_transcript, arch, leg.fresh));
+    failed.extend(display_grant_failure(&raw_transcript));
     failed.extend(slot_gauge_failure(arch, &after_hand_over(&raw_transcript)));
     failed.extend(stack_gauge_failures(arch, &console.gauges, &filtered));
     failed.extend(job_pool_failure(&filtered));
@@ -780,6 +781,22 @@ fn disk_grant_failure(raw: &str, arch: &str, fresh: bool) -> Option<String> {
             },
         )
     })
+}
+
+/// What the kernel prints when it grants the display direct.
+const DIRECT_DISPLAY: &str = "display: direct grant";
+
+/// A failure line when a probe about the display's direct grant boots one granted mediated: its
+/// reset assertion holds vacuously there, and a refused relaunch proves nothing about a reset.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
+fn display_grant_failure(raw: &str) -> Option<String> {
+    let about_the_display = matches!(
+        probe(),
+        Probe::GraphicalSessionReset | Probe::LingeringSession
+    );
+    (about_the_display && !raw.contains(DIRECT_DISPLAY))
+        .then(|| format!("the display was not granted direct: {DIRECT_DISPLAY:?} is missing"))
 }
 
 /// **The runner [`swish_check_boot`] starts**: [`leg_runner`], bounded on x86_64 by every wait
