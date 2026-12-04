@@ -19,7 +19,7 @@ use alloc::vec::Vec;
 use getrandom::SysRng;
 use getrandom::rand_core::UnwrapErr;
 use ml_kem::{Decapsulate as _, Encapsulate as _, Generate as _, KeyExport as _};
-use p256::elliptic_curve::zeroize::Zeroizing;
+use p256::elliptic_curve::zeroize::Zeroize;
 use rustls::crypto::{ActiveKeyExchange, CompletedKeyExchange, SharedSecret, SupportedKxGroup};
 use rustls::{Error, NamedGroup, PeerMisbehaved, ProtocolVersion};
 
@@ -131,21 +131,21 @@ impl SupportedKxGroup for X25519MlKem768 {
         // `new` runs FIPS 203 section 7.2's modulus check, which the draft requires of a server.
         let encapsulation_key = ml_kem::ml_kem_768::EncapsulationKey::new(&encapsulation_key)
             .map_err(|_| INVALID_KEY_SHARE)?;
-        let (ciphertext, post_quantum) =
-            encapsulation_key.encapsulate_with_rng(&mut UnwrapErr(SysRng));
-        // ML-KEM's key is a plain array; this wipes it once it is copied into the secret.
-        let post_quantum = Zeroizing::new(post_quantum);
-
+        // X25519 first, because it is the half that can still refuse (a low-order share): once
+        // ML-KEM's key exists, nothing returns before `join` wipes it.
         let classical = ActiveX25519::start();
+        let classical_public = classical.public.clone();
+        let classical = Box::new(classical).complete(classical_share)?;
+        let (ciphertext, mut post_quantum) =
+            encapsulation_key.encapsulate_with_rng(&mut UnwrapErr(SysRng));
+
         let mut share = Vec::with_capacity(ML_KEM_768_CIPHERTEXT_LENGTH + X25519_SHARE_LENGTH);
         share.extend_from_slice(&ciphertext);
-        share.extend_from_slice(&classical.public);
-        let classical = Box::new(classical).complete(classical_share)?;
-
+        share.extend_from_slice(&classical_public);
         Ok(CompletedKeyExchange {
             group: NamedGroup::X25519MLKEM768,
             pub_key: share,
-            secret: concatenate(&post_quantum, classical.secret_bytes()),
+            secret: join(&mut post_quantum, classical.secret_bytes()),
         })
     }
 
@@ -163,11 +163,14 @@ impl SupportedKxGroup for X25519MlKem768 {
 }
 
 /// The hybrid secret, ML-KEM's key then X25519's, built in one allocation that `SharedSecret`
-/// takes and wipes on drop.
-fn concatenate(post_quantum: &[u8], classical: &[u8]) -> SharedSecret {
-    let mut secret = Vec::with_capacity(post_quantum.len() + classical.len());
-    secret.extend_from_slice(post_quantum);
+/// takes and wipes on drop. ML-KEM's key is a plain `Copy` array, so this wipes it where the
+/// caller holds it. That is best effort: the compiler may leave copies of it in registers or in
+/// stack slots this cannot reach.
+fn join<K: AsRef<[u8]> + Zeroize>(post_quantum: &mut K, classical: &[u8]) -> SharedSecret {
+    let mut secret = Vec::with_capacity(post_quantum.as_ref().len() + classical.len());
+    secret.extend_from_slice(post_quantum.as_ref());
     secret.extend_from_slice(classical);
+    post_quantum.zeroize();
     SharedSecret::from(secret)
 }
 
@@ -187,9 +190,10 @@ impl ActiveKeyExchange for ActiveX25519MlKem768 {
             ml_kem::ml_kem_768::Ciphertext::try_from(ciphertext).map_err(|_| INVALID_KEY_SHARE)?;
         // Decapsulation never fails: a ciphertext that does not re-encrypt yields FIPS 203's
         // implicit-rejection key, so a tampered share ends at the Finished check, not here.
-        let post_quantum = Zeroizing::new(self.decapsulation_key.decapsulate(&ciphertext));
+        // X25519 first, so nothing returns between decapsulation and `join`'s wipe.
         let classical = Box::new(self.classical).complete(classical_share)?;
-        Ok(concatenate(&post_quantum, classical.secret_bytes()))
+        let mut post_quantum = self.decapsulation_key.decapsulate(&ciphertext);
+        Ok(join(&mut post_quantum, classical.secret_bytes()))
     }
 
     /// The X25519 half, which `rustls` also sends as a key share of its own, so a server without
