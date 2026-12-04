@@ -51,7 +51,7 @@ dependencies = [
 [[package]]
 name = "rsext4"
 version = "0.10.0-partsfoundry.1"
-source = "git+https://github.com/partsfoundry/rsext4?rev=dd1499cd33e0e0cbacae6cfa873d00d1b8ef3c8b#dd1499cd33e0e0cbacae6cfa873d00d1b8ef3c8b"
+source = "git+https://github.com/partsfoundry/rsext4?rev=d03f9c327b4aca88a44c801846f23dc5cdd9a0ac#d03f9c327b4aca88a44c801846f23dc5cdd9a0ac"
 dependencies = [
  "bitflags",
  "spinning_top",
