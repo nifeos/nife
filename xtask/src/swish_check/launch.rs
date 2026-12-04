@@ -281,6 +281,9 @@ fn screen_rows(
 ///
 /// Under [`Probe::LingeringSession`] the first session never ends, and the second launch must be
 /// refused each time.
+///
+/// Under [`Probe::DirectCarveRefused`] the display is mediated, and only the first session is
+/// launched.
 pub(super) fn launch_graphical_terminal(
     arch: &str,
     keystrokes: Keystrokes,
@@ -302,7 +305,10 @@ pub(super) fn launch_graphical_terminal(
     eprintln!("swish-check ({arch}, graphical): session prompt found: {before:?}");
     let first = session.echo(key)?;
     let lingers = probe() == Probe::LingeringSession;
-    if !lingers && matches!(keystrokes, Keystrokes::Device) {
+    // A mediated display takes one session a boot: a second gpu driver on the same mediated
+    // transport stops the device (`children.rs`'s `BUGS`).
+    let one_session = probe() == Probe::DirectCarveRefused;
+    if !lingers && (one_session || matches!(keystrokes, Keystrokes::Device)) {
         return Ok(format!(
             "swish-check ({arch}, graphical): the session's prompt reached the screen, and a key \
              press reached it back through {}: {first:?}",
