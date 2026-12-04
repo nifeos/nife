@@ -138,8 +138,8 @@ pub(crate) fn choose(d: &PciVirtualIoDevice) -> Result<RegisterWindow, Mediated>
     )
 }
 
-/// **A direct grant, carved out**: the mappings, the two startup page windows and the three spawn
-/// words, for a spawn closure to hand to `run`.
+/// **A direct grant, carved out**: the mappings, and the startup page windows, for a spawn closure to
+/// hand to `run`. The device handoff record is on its page already.
 ///
 /// Name: provisional, minted 2026-11-11 (UTC) by lane/1062-virtio-direct-starter.
 #[derive(Clone, Copy)]
@@ -148,9 +148,8 @@ pub(crate) struct Direct {
     count: usize,
     /// The register window, the DMA region, then the device handoff record.
     pub windows: [startup_page_contract::Window; 3],
-    /// The spawn words, [`HandOff::pack`]'s, the DMA region's physical base among them.
-    pub words: [u64; 3],
-    /// The DMA region's physical base, for a starter that shares part of the region.
+    /// The DMA region's physical base, for a starter that shares part of the region or maps it
+    /// itself.
     ///
     /// Name: provisional, minted 2026-12-03 (UTC) by milestone/1202-block-server-direct.
     pub region: u64,
@@ -168,8 +167,8 @@ impl Direct {
 
 /// **Carve out a direct grant of `d`** for a driver that runs `role`, with `pages` pages of DMA,
 /// in the step 7 order: confine the function to a zeroed region before any queue exists, map the
-/// window's pages and nothing else of its BARs, pack the handoff, and write the device handoff
-/// record (`role`, with its arguments) on a page the driver maps read-only. `None`
+/// window's pages and nothing else of its BARs, and write the device handoff record (`role`, with
+/// its arguments, and the function's handoff) on a page the driver maps read-only. `None`
 /// when no contiguous run of `pages` or no record frame is free, or when the IOMMU refuses to
 /// attach the function. The region is never returned to the allocator, because the domain maps it
 /// for as long as the function lives; a function granted again gets the same region, zeroed again
@@ -227,7 +226,17 @@ fn carve_region(
     let page = unsafe {
         core::slice::from_raw_parts_mut(mmu::phys_to_virt(record) as *mut u8, FRAME_BYTES as usize)
     };
-    device_hand_off::write(role, page);
+    let hand_off = HandOff {
+        common: window.common,
+        notify: window.notify,
+        interrupt_status: window.interrupt_status,
+        device: window.device,
+        notify_off_multiplier: d.notify_mult,
+        interrupt_vector: (d.msix_vector != crate::pci::VIRTUAL_IO_MSIX_NO_VECTOR)
+            .then_some(d.msix_vector),
+        data_plane_physical_address: dma,
+    };
+    device_hand_off::write(role, &hand_off, page);
     let mut maps = [Mapping {
         va: 0,
         phys: 0,
@@ -254,17 +263,6 @@ fn carve_region(
         phys: record,
         flags: Flags::user_read_only_data(),
     };
-    let handoff = HandOff {
-        common: window.common,
-        notify: window.notify,
-        interrupt_status: window.interrupt_status,
-        device: window.device,
-        notify_off_multiplier: d.notify_mult,
-        interrupt_vector: (d.msix_vector != crate::pci::VIRTUAL_IO_MSIX_NO_VECTOR)
-            .then_some(d.msix_vector),
-        role: role.number(),
-        data_plane_physical_address: dma,
-    };
     let direct = Direct {
         maps,
         count: registers.len() + mapped_pages + 1,
@@ -285,7 +283,6 @@ fn carve_region(
                 pages: 1,
             },
         ],
-        words: handoff.pack(),
         region: dma,
     };
     Some((direct, dma))
@@ -467,8 +464,8 @@ mod tests {
     /// **The carve-out maps the window and the region and nothing else**, on the machine's PCI
     /// disk: every register mapping is a page of a structure the capability list names, the DMA
     /// mappings are the region, the record is one read-only page that reads back as the disk's,
-    /// the windows list exactly them, and the handoff unpacks to the window's offsets and the
-    /// region's base.
+    /// the windows list exactly them, and the record's handoff names the window's offsets and
+    /// the region's base.
     #[test_case]
     fn a_direct_grant_maps_the_structure_pages_and_its_region_only() {
         let Some(d) = crate::pci::find_block_device() else {
@@ -500,7 +497,7 @@ mod tests {
         let again =
             carve(&d, &window, BlockDriverRole::Read, 2).expect("the region is kept for the boot");
         assert!(domain_maps_region());
-        assert_eq!(again.words, direct.words);
+        assert_eq!(again.region, direct.region);
         let maps = direct.maps();
         let registers = window.pages().len();
         assert_eq!(maps.len(), registers + 3);
@@ -534,18 +531,14 @@ mod tests {
                 FRAME_BYTES as usize,
             )
         };
-        assert_eq!(
-            device_hand_off::read::<BlockDriverRole>(bytes, BlockDriverRole::Read.number()),
-            Ok(BlockDriverRole::Read)
-        );
-
-        let h = HandOff::unpack(direct.words).expect("the handoff a starter packs unpacks");
+        let (role, h) = device_hand_off::read::<BlockDriverRole>(bytes)
+            .expect("the record a starter writes reads back");
+        assert_eq!(role, BlockDriverRole::Read);
         assert_eq!(
             (h.common, h.notify, h.interrupt_status),
             (window.common, window.notify, window.interrupt_status)
         );
         assert_eq!(h.data_plane_physical_address, maps[registers].phys);
-        assert_eq!(h.role, 3);
         assert!(h.fits(direct.windows[0].pages));
         // The common configuration the driver will find at its window offset is the one the
         // mediated transport drives.

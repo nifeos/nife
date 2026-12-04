@@ -272,9 +272,8 @@ fn wire_driver(
         let _retired = crate::sched::retire_interrupt_driver(d.intid, last - 1);
     }
     // Either role, on a function the IOMMU confines, gets the direct grant (milestone 1202
-    // (direct transports for the other four virtio drivers)). A direct handoff fills all three
-    // spawn words, so the escape role's victim frame is its block in the device handoff
-    // record instead of the third word.
+    // (direct transports for the other four virtio drivers)). The escape role's victim frame is its
+    // block in the device handoff record instead of the third spawn word.
     if let Some(d) = crate::pci::find_gpu_device()
         && let Ok(window) = super::virtual_io_grant::choose(&d)
     {
@@ -403,13 +402,12 @@ fn wire_direct_driver(
         .expect("driver slot 3 was occupied");
         crate::sched::grant_at(DRIVER_SLOT_BUDGET, memory_region_capability(budget))
             .expect("driver slot 4 was occupied");
-        let words = direct.words;
         run_with_device_run(
             driver_image,
             Spawn {
-                arg0: words[0],
-                arg1: words[1],
-                arg2: words[2],
+                arg0: 0,
+                arg1: 0,
+                arg2: 0,
                 grants: &[], // every one of them is placed above, at its own slot
                 maps: direct.maps(),
                 windows: &direct.windows,

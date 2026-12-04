@@ -1,4 +1,4 @@
-//! The register window and the spawn handoff, proved.
+//! The register window and the handoff, proved.
 //!
 //! Name: provisional, minted 2026-11-11 (UTC) by lane/1062-virtio-direct-contract, after the
 //! sibling `extensible_host_controller_interface::proofs`.
