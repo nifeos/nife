@@ -21,8 +21,8 @@
 //!
 //! # BUGS
 //!
-//! - **Every volume it writes has the same filesystem UUID**, because `rsext4` derives the UUID
-//!   from constants and takes none from its caller, so a host that mounts by UUID cannot tell two
+//! - **Every volume it writes has the same filesystem universally unique identifier (UUID)**,
+//!   because `rsext4` derives the UUID from constants and takes none from its caller, so a host that mounts by UUID cannot tell two
 //!   such volumes apart.
 //!
 //! Name: provisional, minted 2026-12-04 (UTC) by milestone/1131-ext4-becomes-the-launch-store.

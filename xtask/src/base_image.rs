@@ -32,8 +32,7 @@
 //!   archive entry, and the `kernel` package declares crates and no programs, so this builds it
 //!   from those crates. The binary claim is about the ramdisk, which is 909's "Done when".
 //! - **The base image names no approval file** until a base program's note asks (909's `BUGS`).
-//! - **`--boot` attaches neither launch volume** (`launch.img`, nor its ext4 twin
-//!   `launch-ext4.img`); milestone 990's `BUGS` and [`EXT4_LAUNCH_VOLUME`]'s say why.
+//! - **`--boot` attaches no launch volume**, RedoxFS or ext4; milestone 990's `BUGS` says why.
 //! - **The catalog lists only the packages the image used**, and under `--test` the test recipes'
 //!   too; `jig` needs the fetched index for anything else, which is what `SOURCES_ENTRY` is for.
 //! - **A package's digest is checked against the catalog it was handed.** That catalog's trust is
@@ -1196,8 +1195,9 @@ fn first_generation(
 /// **The launch volume's file in the output directory** (milestone 990): a RedoxFS volume holding
 /// generation 1 as `activation/1` and `activation/current` naming it, the store decision 34 makes
 /// the image boot into and `jig` install onto. RedoxFS stays the launch store until milestone 1133
-/// measures the ext4 server's throughput; [`EXT4_LAUNCH_VOLUME`] is its twin, so milestone 990's
-/// item 2 can attach either.
+/// (filesystem operations on one ext4 volume, through nife and through Linux) measures the ext4
+/// server's throughput; [`EXT4_LAUNCH_VOLUME`] is its twin, so milestone 990's item 2 can attach
+/// either.
 ///
 /// Name: provisional, minted 2026-11-01 (UTC) by lane
 /// milestone/990-the-base-images-first-installed-programs-table.
@@ -1219,8 +1219,8 @@ const LAUNCH_VOLUME_MEBIBYTES: &str = "16";
 ///   binding verbs with `EINVAL`; and it holds no clock page. The boot path's file service gives
 ///   each badge its own window and binds jobs to subtrees (`redoxfs_server`), and every job
 ///   started behind a directory grant relies on both.
-/// - **Every volume has the same filesystem UUID.** `rsext4` derives the UUID (and the directory
-///   hash seed) from constants rather than from a random or caller-given value, so two images'
+/// - **Every volume has the same filesystem universally unique identifier (UUID).** `rsext4`
+///   derives the UUID (and the directory hash seed) from constants rather than from a random or caller-given value, so two images'
 ///   volumes cannot be told apart by UUID, and a host that mounts by UUID confuses them.
 ///
 /// Name: provisional, minted 2026-12-04 (UTC) by lane
