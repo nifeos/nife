@@ -485,7 +485,7 @@ impl GraphicalTerminalCapabilities {
         device: &DirectGrant,
         capabilities: &[(u64, u64)],
     ) -> Result<supervision_contract::Child, ()> {
-        if !device.reset(self.own_space) {
+        if device.reset(self.own_space).is_err() {
             return Err(());
         }
         build_child(
