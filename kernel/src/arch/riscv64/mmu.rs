@@ -123,6 +123,9 @@ const _: () = {
 /// The boot page table: one Sv39 root of RWX gigapage leaves, identity-mapped and aliased at
 /// `KERNEL_VA_BASE`, that lasts until `mmu::initialize` installs the W^X tables.
 ///
+/// `boot.s` adds a read-only high alias of the gigapage or two holding the device tree, where this
+/// has none.
+///
 /// `boot.s` loads its physical address into `satp`, so it is a real static in `.data`. See
 /// nifeos/record:notes/riscv-port/memory.md for which gigapages it maps and why.
 #[repr(C, align(4096))]
@@ -173,9 +176,10 @@ const fn boot_table() -> BootTable {
     BootTable(t)
 }
 
-/// The boot table instance `boot.s` points `satp` at, unmangled so the assembly can name it.
+/// The boot table instance `boot.s` points `satp` at, unmangled so the assembly can name it. `mut`
+/// because `boot.s` writes it, before any Rust runs.
 #[unsafe(no_mangle)]
-static BOOT_PAGE_TABLE: BootTable = boot_table();
+static mut BOOT_PAGE_TABLE: BootTable = boot_table();
 
 /// The physical base of the virtio-mmio transport window on QEMU's `virt` machine.
 ///
