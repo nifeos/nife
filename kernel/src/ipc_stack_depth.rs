@@ -570,7 +570,8 @@ fn call_reply_el0() -> Option<()> {
     let responder = spawn(0, SOAK_RESPONDER, Rights::READ);
     let caller = spawn(1, SOAK_CALLER, Rights::WRITE);
 
-    // Wall clock, not a yield count, for `Holding`'s own reason (threads may run on other cores).
+    // Wall clock, not a yield count: the threads may run on other cores, and a count of yields on
+    // this one can pass before they run.
     let deadline = crate::arch::timer::now() + 30 * crate::arch::timer::frequency();
     let filled = || {
         EL0[0].series[series_index(moho_abi::rendezvous::RECEIVE_CAPABILITY)].is_full()

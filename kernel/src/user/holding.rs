@@ -36,32 +36,40 @@ const MAXIMUM_THREADS: usize = 4;
 /// ninth panics rather than leaking memory that looks reclaimed.
 const MAXIMUM_REGIONS: usize = 8;
 
-/// Wait for one step of a teardown to land, or say which step did not and print the thread dump.
+/// Wait for one step of a teardown to land, or say what did not.
 ///
 /// A killed thread becomes a corpse at **its own core's** next timer tick and keeps its name until
 /// that core has reaped it. So the wait counts ticks taken by every online core, not wall clock: a
 /// core the host does not run cannot finish a reap, and the counter keeps going meanwhile
 /// (nifeos/record:notes/load-sensitive-assertions.md). A service that is stuck while every core
-/// runs still reports `false`, far under the 60 s hang watchdog.
+/// runs reports `false` after two seconds of ticks on each. The printed budget says when it was the
+/// counter's backstop that ended the wait instead.
 #[cfg(any(test, feature = "system_tests"))]
 fn lands(what: core::fmt::Arguments<'_>, done: impl FnMut() -> bool) -> bool {
     let Err(budget) = crate::testing::wait_on_every_core(done) else {
         return true;
     };
     crate::println!("holding: {what}; {budget}");
-    sched::dump_threads();
     false
 }
 
-/// Wait for one step of a teardown to land. The boots without the test harness release a holding
-/// only while measuring, and have no budget type: a step that never lands hangs the boot, which its
-/// own runner bounds.
+/// Wait for one step of a teardown to land, or say what did not, in a boot without the test harness
+/// and so without its tick budget: twenty seconds of the counter, the length of that budget's
+/// backstop, with a last look after them.
 #[cfg(not(any(test, feature = "system_tests")))]
-fn lands(_what: core::fmt::Arguments<'_>, mut done: impl FnMut() -> bool) -> bool {
-    while !done() {
+fn lands(what: core::fmt::Arguments<'_>, mut done: impl FnMut() -> bool) -> bool {
+    let deadline = crate::arch::timer::now() + 20 * crate::arch::timer::frequency();
+    while crate::arch::timer::now() < deadline {
+        if done() {
+            return true;
+        }
         sched::yield_now();
     }
-    true
+    if done() {
+        return true;
+    }
+    crate::println!("holding: {what}; twenty seconds of the counter");
+    false
 }
 
 /// Reclaim one region, retrying until it lands.
@@ -73,21 +81,27 @@ fn reclaim(region: u64) -> bool {
     let back = lands(format_args!("region {region:#x} still refuses"), || {
         sched::reclaim_region(region).is_ok()
     });
-    #[cfg(feature = "system_tests")]
     if !back {
+        // First, since the next refusal anywhere replaces it.
+        #[cfg(feature = "system_tests")]
         crate::println!(
             "holding: the last refusal was {:?}",
             sched::last_reclaim_refusal()
         );
+        sched::dump_threads();
     }
     back
 }
 
 /// Wait for one thread's name to stop resolving.
 fn is_gone(tid: ThreadId) -> bool {
-    lands(format_args!("thread {tid:#x} is still present"), || {
+    let gone = lands(format_args!("thread {tid:#x} is still present"), || {
         !sched::is_thread_present(tid)
-    })
+    });
+    if !gone {
+        sched::dump_threads();
+    }
+    gone
 }
 
 /// A service's memory, remembered so it can be handed back. See the module note.
@@ -197,8 +211,9 @@ impl Holding {
             self.release(),
             "{what} could not hand its memory back. A thread it started is still alive, or a region \
              still refuses: a service blocked on an endpoint that is not in any region this holding \
-             names cannot be woken, and so cannot spend the kill (see this module's BUGS). This is \
-             the leak rather than a flake. Left alone it takes the boot's free frames down until an \
+             names cannot be woken, and so cannot spend the kill (see this module's BUGS). Unless \
+             the `holding:` line above says the backstop ended the wait, this is the leak rather than \
+             a flake. Left alone it takes the boot's free frames down until an \
              innocent later test fails as Unmappable(OutOfPageFrames); nifeos/record:notes/frames.md.",
         );
     }

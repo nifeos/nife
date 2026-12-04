@@ -12,8 +12,8 @@ Confirmed red on 2026-12-04 (UTC) on x86_64 and aarch64 at two or more cores.
 diff --git a/kernel/src/user/holding.rs b/kernel/src/user/holding.rs
 --- a/kernel/src/user/holding.rs
 +++ b/kernel/src/user/holding.rs
-@@ -45,10 +45,15 @@ const MAXIMUM_REGIONS: usize = 8;
- /// runs still reports `false`, far under the 60 s hang watchdog.
+@@ -46,10 +46,15 @@ const MAXIMUM_REGIONS: usize = 8;
+ /// counter's backstop that ended the wait instead.
  #[cfg(any(test, feature = "system_tests"))]
  fn lands(what: core::fmt::Arguments<'_>, done: impl FnMut() -> bool) -> bool {
 -    let Err(budget) = crate::testing::wait_on_every_core(done) else {
@@ -29,6 +29,6 @@ diff --git a/kernel/src/user/holding.rs b/kernel/src/user/holding.rs
 +        sched::yield_now();
 +    }
 +    crate::println!("holding: {what}; two seconds of the counter");
-     sched::dump_threads();
      false
  }
+ 
