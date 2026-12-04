@@ -127,9 +127,10 @@ fn the_e1000e_lease_arrives_on_its_interrupt_where_one_is_routed() {
         "no lease in slirp's network: {addr:#010x}"
     );
     if let Some(intid) = w.interrupt {
-        let messages = crate::arch::exceptions::msi_messages(intid) - before;
         let endpoint = crate::sched::interrupt_route(intid).expect("the vector is routed nowhere");
+        // Read first: a message is counted before it signals, so every signal read here is counted.
         let pending = crate::sched::rendezvous_pending_signals(endpoint) as usize;
+        let messages = crate::arch::exceptions::msi_messages(intid) - before;
         let least = if cfg!(target_arch = "aarch64") { 1 } else { 2 };
         assert!(
             messages >= least,
