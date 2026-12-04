@@ -75,7 +75,7 @@ pub const SUB_SERVER_PASSED_SLOT: u64 = 5;
 /// most capabilities that can be passed. No other spawner holds it.
 ///
 /// Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
-pub const SPAWNER_OWN_SPACE_SLOT: u64 = SUB_SERVER_PASSED_SLOT + PASSED_MAXIMUM as u64;
+pub const OWN_ADDRESS_SPACE_SLOT: u64 = SUB_SERVER_PASSED_SLOT + PASSED_MAXIMUM as u64;
 
 /// Words one supervised program takes in the plan: five sizes, two argument triples, the passed
 /// rights with their count, the grants with theirs, and the maps with theirs, and the reset.
@@ -227,7 +227,7 @@ pub struct Supervised {
     pub map_count: u64,
     /// How its spawner resets the device before every build, or `None` for a program whose device
     /// the kernel mediates or that drives none. A spawner with one also holds its own address
-    /// space ([`SPAWNER_OWN_SPACE_SLOT`]).
+    /// space ([`OWN_ADDRESS_SPACE_SLOT`]).
     pub reset: Option<Reset>,
 }
 
@@ -771,7 +771,7 @@ mod tests {
                     registers: 4,
                     direct_memory_access: 3,
                     ..r
-                })
+                });
             },
             |p| p.map_count = 2,
             // One capability named twice.
@@ -781,7 +781,7 @@ mod tests {
                 p.reset = p.reset.map(|r| Reset {
                     direct_memory_access: 1,
                     ..r
-                })
+                });
             },
             // Each names one capability past those passed.
             |p| p.reset = p.reset.map(|r| Reset { interrupt: 6, ..r }),
@@ -789,7 +789,7 @@ mod tests {
                 p.reset = p.reset.map(|r| Reset {
                     direct_memory_access: 6,
                     ..r
-                })
+                });
             },
             |p| p.reset = p.reset.map(|r| Reset { record: 6, ..r }),
         ];

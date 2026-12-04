@@ -21,8 +21,8 @@
 
 use static_elf::Elf;
 use supervision_contract::tree_plan::{
-    IMAGES_VIRTUAL_ADDRESS, PASSED_MAXIMUM, PLAN_BYTES, PLAN_VIRTUAL_ADDRESS,
-    SPAWNER_OWN_SPACE_SLOT, SUPERVISED_MAXIMUM, Supervised, TreePlan, supervisor_reply_slot,
+    IMAGES_VIRTUAL_ADDRESS, OWN_ADDRESS_SPACE_SLOT, PASSED_MAXIMUM, PLAN_BYTES,
+    PLAN_VIRTUAL_ADDRESS, SUPERVISED_MAXIMUM, Supervised, TreePlan, supervisor_reply_slot,
     supervisor_request_slot,
 };
 use supervision_contract::{
@@ -190,7 +190,7 @@ fn start_spawner(
             ],
             placed: if program.reset.is_some() {
                 &[(
-                    SPAWNER_OWN_SPACE_SLOT,
+                    OWN_ADDRESS_SPACE_SLOT,
                     supervision_contract::CHILDS_OWN_SPACE,
                     moho_abi::rights::WRITE,
                 )]

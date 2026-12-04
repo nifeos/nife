@@ -67,9 +67,16 @@ pub struct DirectDevice {
     pub record: u64,
 }
 
+/// **A device that could not be taken back and left quiet**: a step of [`reset`] was refused, or the
+/// function did not come back from reset.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ResetRefused;
+
 /// **Take the device back from whoever drove it and leave it quiet**: every other mapping of its
 /// registers and every other name for them gone, the function reset, its interrupt unmasked, its
-/// ring page zero. `false` when any step was refused or the function did not come back from reset,
+/// ring page zero. `Err` when any step was refused or the function did not come back from reset,
 /// and then nothing may be built on it. Nothing stays mapped in the builder either way.
 ///
 /// The revoke comes first, so the driver this replaces cannot touch the function while it resets.
@@ -77,12 +84,11 @@ pub struct DirectDevice {
 /// acknowledgement left it masked, and it stays masked until someone does.
 ///
 /// Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
-#[must_use]
-pub fn reset(device: &DirectDevice) -> bool {
+pub fn reset(device: &DirectDevice) -> Result<(), ResetRefused> {
     if device.register_pages as usize > MAXIMUM_REGISTER_PAGES
         || revoke_page_frame(device.registers) != 0
     {
-        return false;
+        return Err(ResetRefused);
     }
     let quiet = with_mapped(
         device.own_space,
@@ -101,7 +107,11 @@ pub fn reset(device: &DirectDevice) -> bool {
             )
         },
     );
-    quiet && interrupt_acknowledge(device.interrupt) == 0 && zero_the_rings(device)
+    if quiet && interrupt_acknowledge(device.interrupt) == 0 && zero_the_rings(device) {
+        Ok(())
+    } else {
+        Err(ResetRefused)
+    }
 }
 
 /// Run `body` with a frame capability mapped in `space`, `(slot, mode, pages)`, and unmap it after.
@@ -116,11 +126,11 @@ fn with_mapped(
         return false;
     }
     let done = body();
-    let mut unmapped = true;
+    let mut removed = true;
     for page in 0..pages {
-        unmapped &= address_space_remove_page(space, at + page * PAGE_BYTES) == 0;
+        removed &= address_space_remove_page(space, at + page * PAGE_BYTES) == 0;
     }
-    done && unmapped
+    done && removed
 }
 
 /// Write zero to the function's status and wait until it reads back zero, which it does once every
