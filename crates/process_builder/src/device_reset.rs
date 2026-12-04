@@ -35,7 +35,9 @@ const RINGS: Window = RUNTIME_WINDOWS.page(0x2800_9000);
 const _: () = assert_disjoint(&[REGISTERS, RECORD, RINGS]);
 
 /// **The pages a builder's own address space spends on these windows, once**: they lie in one
-/// 2 MiB span, so at most one page table at each of the three levels below the root.
+/// 2 MiB span, so at most one page table at each of the three levels below the root. The kernel,
+/// which does not link this crate, copies it as `DEVICE_RESET_TABLE_PAGES` in
+/// `kernel/src/user/progenitor_boot.rs`; change both together.
 ///
 /// Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
 pub const TABLE_PAGES: u64 = 3;

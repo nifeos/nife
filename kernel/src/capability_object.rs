@@ -317,8 +317,9 @@ pub fn occupied_key(table: &CapabilityTable, index: u64) -> Option<capability_ta
         .find(|&key| slot_index(key) == index)
 }
 
-/// The progenitor's peak capability count on `script/swish-check`'s aarch64 and riscv64 legs: 46
-/// of [`CAPABILITY_TABLE_SLOTS`], on the boot with a gpu and a virtio keyboard (2026-12-04 UTC).
+/// The progenitor's peak capability count on `script/swish-check`'s graphical legs: 46 of
+/// [`CAPABILITY_TABLE_SLOTS`], measured on aarch64, the higher of the aarch64 and riscv64 legs, on
+/// the boot with a gpu and a virtio keyboard (2026-12-04 UTC).
 /// One of the 46 is the real-time clock's grant, which the progenitor holds from the hand-over
 /// until it starts the supervision tree; the clock's propose endpoint comes after the peak. A
 /// record, not a target: [`report_peak`] says on the console when a boot goes past it, and
