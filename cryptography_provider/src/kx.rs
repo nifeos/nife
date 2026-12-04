@@ -19,6 +19,7 @@ use alloc::vec::Vec;
 use getrandom::SysRng;
 use getrandom::rand_core::UnwrapErr;
 use ml_kem::{Decapsulate as _, Encapsulate as _, Generate as _, KeyExport as _};
+use p256::elliptic_curve::zeroize::Zeroizing;
 use rustls::crypto::{ActiveKeyExchange, CompletedKeyExchange, SharedSecret, SupportedKxGroup};
 use rustls::{Error, NamedGroup, PeerMisbehaved, ProtocolVersion};
 
@@ -132,6 +133,8 @@ impl SupportedKxGroup for X25519MlKem768 {
             .map_err(|_| INVALID_KEY_SHARE)?;
         let (ciphertext, post_quantum) =
             encapsulation_key.encapsulate_with_rng(&mut UnwrapErr(SysRng));
+        // ML-KEM's key is a plain array; this wipes it once it is copied into the secret.
+        let post_quantum = Zeroizing::new(post_quantum);
 
         let classical = ActiveX25519::start();
         let mut share = Vec::with_capacity(ML_KEM_768_CIPHERTEXT_LENGTH + X25519_SHARE_LENGTH);
@@ -184,7 +187,7 @@ impl ActiveKeyExchange for ActiveX25519MlKem768 {
             ml_kem::ml_kem_768::Ciphertext::try_from(ciphertext).map_err(|_| INVALID_KEY_SHARE)?;
         // Decapsulation never fails: a ciphertext that does not re-encrypt yields FIPS 203's
         // implicit-rejection key, so a tampered share ends at the Finished check, not here.
-        let post_quantum = self.decapsulation_key.decapsulate(&ciphertext);
+        let post_quantum = Zeroizing::new(self.decapsulation_key.decapsulate(&ciphertext));
         let classical = Box::new(self.classical).complete(classical_share)?;
         Ok(concatenate(&post_quantum, classical.secret_bytes()))
     }

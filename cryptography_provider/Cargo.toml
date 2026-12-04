@@ -61,7 +61,9 @@ hmac = { version = "0.13", default-features = false }
 # negotiates it and because GitHub's certificate chain is ECDSA P-256.
 p256 = { version = "0.14", default-features = false, features = ["ecdsa", "ecdh", "pkcs8"] }
 p384 = { version = "0.14", default-features = false, features = ["ecdsa"] }
-x25519-dalek = { version = "3", default-features = false, features = ["static_secrets"] }
+# `zeroize` wipes X25519's secret scalar and shared secret on drop. It reaches only the `zeroize`
+# crate already in this graph, through `curve25519-dalek`'s own `zeroize` feature.
+x25519-dalek = { version = "3", default-features = false, features = ["static_secrets", "zeroize"] }
 ed25519-dalek = { version = "3", default-features = false }
 
 # The randomness. `getrandom` 0.4's `SysRng` is the `rand_core` 0.10 generator the key-generation
