@@ -50,6 +50,13 @@ pub(super) enum Probe {
     ///
     /// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
     GraphicalSessionReset,
+    /// `--direct-carve-refused`: the kernel refuses every direct grant's carve at boot (its
+    /// `direct_carve_refusal_probe` feature), so each PCI virtio device falls back to its mediated
+    /// grant, and every boot of the leg must still pass with no device granted direct. A route the
+    /// refused grant left behind would refuse the mediated driver its interrupts. Every boot.
+    ///
+    /// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
+    DirectCarveRefused,
     /// `--lost-reschedule`: the kernel loses every reschedule owed to one core (its
     /// `lost_reschedule_test` feature), and the boot must print the stall report and the thread
     /// dump within [`LOST_RESCHEDULE_REPORT_SECONDS`] of the first one lost (milestone 1192 (a
@@ -78,6 +85,7 @@ const PROBES: &[(&str, Probe)] = &[
     ("--block-driver-restart", Probe::BlockDriverRestart),
     ("--lingering-session", Probe::LingeringSession),
     ("--graphical-session-reset", Probe::GraphicalSessionReset),
+    ("--direct-carve-refused", Probe::DirectCarveRefused),
     ("--lost-reschedule", Probe::LostReschedule),
 ];
 
@@ -94,6 +102,7 @@ const SWISH_CHECK_FLAGS: &[Flag] = &[
     Flag::Switch("--block-driver-restart"),
     Flag::Switch("--lingering-session"),
     Flag::Switch("--graphical-session-reset"),
+    Flag::Switch("--direct-carve-refused"),
     Flag::Switch("--lost-reschedule"),
     Flag::Switch("--composed"),
     Flag::Switch("--graphical"),
@@ -160,6 +169,7 @@ pub(super) fn probe_features() -> &'static str {
         Probe::FloodDetached => "console_flood,kernel_log_detached",
         Probe::Panic => "kernel_log_panic_probe",
         Probe::LostReschedule => "lost_reschedule_test",
+        Probe::DirectCarveRefused => "direct_carve_refusal_probe",
         Probe::InputRace
         | Probe::FileServiceRestart
         | Probe::BlockDriverRestart

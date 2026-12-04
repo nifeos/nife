@@ -564,6 +564,7 @@ fn transcript_failures(leg: &Leg, console: &Console, failed: &mut Vec<String>) -
     failed.extend(disk_grant_failure(&raw_transcript, arch, leg.fresh));
     failed.extend(display_grant_failure(&raw_transcript));
     failed.extend(self_test_disk_failure(&raw_transcript, arch));
+    failed.extend(carve_refusal_failure(&raw_transcript, arch, leg.fresh));
     failed.extend(slot_gauge_failure(arch, &after_hand_over(&raw_transcript)));
     failed.extend(stack_gauge_failures(arch, &console.gauges, &filtered));
     failed.extend(job_pool_failure(&filtered));
@@ -761,7 +762,8 @@ fn build_leg(arch: &str, fresh: bool) -> bool {
 ///
 /// Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
 fn disk_is_direct(arch: &str, fresh: bool) -> bool {
-    arch == "x86_64" || !fresh || probe() == Probe::BlockDriverRestart
+    probe() != Probe::DirectCarveRefused
+        && (arch == "x86_64" || !fresh || probe() == Probe::BlockDriverRestart)
 }
 
 /// What the kernel prints when it grants the filesystem disk direct.
@@ -782,6 +784,40 @@ fn disk_grant_failure(raw: &str, arch: &str, fresh: bool) -> Option<String> {
             },
         )
     })
+}
+
+/// What the kernel prints after a device's name when its direct grant could not be carved:
+/// `kernel::user::progenitor_boot::CARVE_REFUSED`, kept in step by hand.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
+const CARVE_REFUSED: &str = "its direct grant could not be carved, so it is granted mediated";
+
+/// **A failure line when `--direct-carve-refused` did not show the fall back**: on a boot whose
+/// filesystem disk is a PCI function (every x86_64 boot, and each boot after the first on the
+/// other two, which also carry the gpu) no device said its carve was refused; or a device was
+/// still granted direct; or a mediated grant found its interrupt line still held (the route the
+/// refused grant made, not taken back). The boot's own lines then show the mediated drivers
+/// working on their interrupts.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
+fn carve_refusal_failure(raw: &str, arch: &str, fresh: bool) -> Option<String> {
+    if probe() != Probe::DirectCarveRefused {
+        return None;
+    }
+    if (arch == "x86_64" || !fresh) && !raw.contains(CARVE_REFUSED) {
+        return Some(format!("no device fell back: {CARVE_REFUSED:?} is missing"));
+    }
+    if let Some(line) = raw
+        .lines()
+        .find(|l| l.trim_end().ends_with(": direct grant"))
+    {
+        return Some(format!(
+            "a device was granted direct with every carve refused: {line:?}"
+        ));
+    }
+    raw.lines()
+        .find(|l| l.contains("REFUSED, the line already has a driver"))
+        .map(|line| format!("a fall back found its interrupt line still held: {line:?}"))
 }
 
 /// What the kernel prints when it grants the display direct.
@@ -809,7 +845,8 @@ const SELF_TEST_DISK: &str = "self-test       : block_device ";
 /// Its verdict only reports, and `script/boot-check` boots no disk, so this is where a disk 0
 /// driver that stopped reading is caught. On x86_64 disk 0 is a virtio-pci function and is granted
 /// direct; on the other two it is a virtio-mmio transport, which stays mediated (milestone 1202
-/// (direct transports for the other four virtio drivers)).
+/// (direct transports for the other four virtio drivers)). Under [`Probe::DirectCarveRefused`] its
+/// carve is refused, and it must pass on the mediated grant it falls back to.
 ///
 /// Name: provisional, minted 2026-12-04 (UTC) by lane/self-test-disk-direct.
 fn self_test_disk_failure(raw: &str, arch: &str) -> Option<String> {
@@ -818,7 +855,8 @@ fn self_test_disk_failure(raw: &str, arch: &str) -> Option<String> {
     };
     let passed = line.contains(&format!("{SELF_TEST_DISK}ok "));
     let direct = line.contains("(granted direct)");
-    (!passed || direct != (arch == "x86_64")).then(|| {
+    let expected = arch == "x86_64" && probe() != Probe::DirectCarveRefused;
+    (!passed || direct != expected).then(|| {
         format!("the self-test's disk 0 check did not pass on the grant expected: {line:?}")
     })
 }

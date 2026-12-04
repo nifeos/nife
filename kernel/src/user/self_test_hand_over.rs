@@ -109,7 +109,7 @@ fn paint_the_verdict() -> Option<crate::sched::RendezvousId> {
 /// first, else the PCIe virtio-blk. A PCIe function [`virtual_io_grant::choose_for_hand_over`]
 /// grants direct is staged by [`stage_direct`](super::progenitor_boot::stage_direct): its register
 /// run, its interrupt, a one-page DMA run and a device handoff record naming `block_driver`'s read
-/// role. Any other is registered with the kernel's virtio confinement, its interrupt routed and
+/// role. A PCIe function whose direct grant cannot be carved, and any other, is registered with the kernel's virtio confinement, its interrupt routed and
 /// enabled, with a zeroed DMA page that records its own physical base
 /// (`moho_abi::virtual_io::DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET`). The
 /// hand-over's file service, installer and surveyor use disks of their own. Nothing is staged with
@@ -131,21 +131,25 @@ fn wire_disk_zero(
     } else {
         let d = crate::pci::find_block_device()?;
         match virtual_io_grant::choose_for_hand_over(&d) {
-            Ok((window, registers)) => {
-                super::progenitor_boot::stage_direct(
-                    information,
-                    &super::progenitor_boot::DirectStage {
-                        device: (boot_information_contract::Kind::VIRTUAL_IO_BLOCK, 0),
-                        name: "disk 0",
-                        function: (&d, d.intid, Some(d.rid)),
-                        grant: (&window, registers),
-                        pages: 1,
-                    },
-                    ::driver_process_contract::device_hand_off::BlockDriverRole::Read,
-                )?;
-                half.flags |= flag::DISK_PCI;
-                return Some(());
-            }
+            Ok((window, registers)) => match super::progenitor_boot::stage_direct(
+                information,
+                &super::progenitor_boot::DirectStage {
+                    device: (boot_information_contract::Kind::VIRTUAL_IO_BLOCK, 0),
+                    name: "disk 0",
+                    function: (&d, d.intid, Some(d.rid)),
+                    grant: (&window, registers),
+                    pages: 1,
+                },
+                ::driver_process_contract::device_hand_off::BlockDriverRole::Read,
+            ) {
+                Ok(_) => {
+                    half.flags |= flag::DISK_PCI;
+                    return Some(());
+                }
+                Err(super::progenitor_boot::DirectRefusal::Line) => return None,
+                // The route is taken back, and the disk is granted mediated below.
+                Err(super::progenitor_boot::DirectRefusal::Carve) => {}
+            },
             Err(why) => crate::println!("  disk 0: mediated grant ({why:?})"),
         }
         (
