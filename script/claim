@@ -64,6 +64,11 @@
 # taken back on the way out. `--issue` with `--no-claim` is refused: an issue claimed by a lane
 # with no draft is the state this exists to prevent. The flag's name is provisional.
 #
+# `--continue` takes up a claim another session handed to the bench (helpers/issue_claim.py
+# handoff): the same branch, from origin, and the draft already open on it. It makes no commit and
+# opens no draft. The issue's own rules (a claim lock, `agent-ready`, `needs-bench`) are in
+# helpers/issue_claim.py. The flag's name is provisional, 2026-12-04 (UTC).
+#
 # See notes/scripts.md.
 
 set -eu
@@ -77,6 +82,7 @@ usage() {
     cat >&2 <<'EOF'
 usage: script/claim <branch-name> (--debt-paydown | --new-work) [--worktree <dir>] [--title <text>] [--no-claim]
                     [--issue <N | owner/repo#N>] [--repo-dir <checkout>]
+       script/claim <branch-name> --continue --issue <N | owner/repo#N> [--worktree <dir>] [--repo-dir <checkout>]
 
   <branch-name>     e.g. milestone/238-a-thing or maintainer/some-fix. Checked against the same
                      shape rule script/lint-fleet's check 4 enforces, before anything is created.
@@ -112,6 +118,9 @@ usage: script/claim <branch-name> (--debt-paydown | --new-work) [--worktree <dir
                      assignee, or an open pull request that closes it), else claim it with a
                      comment naming this lane and branch, and open the draft with `Closes #N`.
                      owner/repo#N names an issue in another repository. Not with --no-claim.
+                     `needs-bench` on it needs `git config nife.bench true` on this machine.
+  --continue        take up an issue handed to the bench, on its branch and draft, in place of
+                     --debt-paydown or --new-work. `helpers/issue_claim.py ready` lists them.
 EOF
 }
 
@@ -149,9 +158,9 @@ while [ $# -gt 0 ]; do
         --issue)
             [ $# -ge 2 ] || { echo "claim: --issue needs an issue number" >&2; exit 2; }
             issue="$2"; shift 2 ;;
-        --debt-paydown|--new-work)
+        --debt-paydown|--new-work|--continue)
             if [ -n "$kind" ] && [ "$kind" != "$1" ]; then
-                echo "claim: --debt-paydown and --new-work both given; a lane is one or the other" >&2
+                echo "claim: $kind and $1 both given; a lane is one or the other" >&2
                 exit 2
             fi
             kind="$1"; shift ;;
@@ -208,6 +217,11 @@ if [ -n "$issue" ]; then
         echo "claim: --issue with --no-claim would claim an issue with no draft; drop one of them" >&2
         exit 2
     fi
+fi
+
+if [ "$kind" = --continue ] && [ -z "$issue" ]; then
+    echo "claim: --continue takes up a handed-off issue; name it with --issue" >&2
+    exit 2
 fi
 
 # The refusal this script exists for, and it runs first: before the worktree, before the branch,
@@ -299,16 +313,36 @@ if [ -n "$issue_number" ]; then
     echo "==> claiming issue $issue_ref for $branch"
     drop_unused_claim() {
         [ -n "$issue_comment" ] || return 0
+        # A continued claim stopped early still holds the draft's address on a second line.
         echo "claim: stopped before the draft; taking back the claim on issue $issue_ref" >&2
         python3 "$repo_root/helpers/issue_claim.py" drop --issue "$issue_number" \
-            --comment "$issue_comment" ${issue_repo:+--repo "$issue_repo"} || true
+            --comment "${issue_comment%%
+*}" ${issue_repo:+--repo "$issue_repo"} || true
     }
     # Set before the claim is posted: an interrupt inside the helper is handled there (it deletes
     # its own comment), and one after it returns is handled here.
     trap drop_unused_claim EXIT
-    trap 'exit 130' INT TERM
+    trap 'exit 130' HUP INT TERM
+    continuing=no
+    [ "$kind" != --continue ] || continuing=yes
     issue_comment="$(python3 "$repo_root/helpers/issue_claim.py" claim --issue "$issue_number" \
-        --branch "$branch" ${issue_repo:+--repo "$issue_repo"})" || exit 1
+        --branch "$branch" --continue "$continuing" ${issue_repo:+--repo "$issue_repo"})" || exit 1
+    # A continued claim prints the draft it takes up after the comment's id.
+    if [ "$kind" = --continue ]; then
+        pr_url="${issue_comment#*
+}"
+        issue_comment="${issue_comment%%
+*}"
+        pr_repo="${pr_url#https://github.com/}"
+        pr_repo="$(printf '%s' "${pr_repo%/pull/*}" | tr '[:upper:]' '[:lower:]')"
+        origin_url="$(git -C "$target" remote get-url origin | tr '[:upper:]' '[:lower:]')"
+        case "${origin_url%.git}" in
+        */"$pr_repo"|*:"$pr_repo") ;;
+        *)
+            echo "claim: the draft is $pr_url; name a checkout of $pr_repo with --repo-dir" >&2
+            exit 1 ;;
+        esac
+    fi
 fi
 
 # A lane's first act is the right moment to say which identity it is about to act as. A session
@@ -334,7 +368,7 @@ if [ -e "$worktree" ]; then
     exit 1
 fi
 
-if git -C "$target" rev-parse --verify --quiet "refs/heads/$branch" >/dev/null 2>&1; then
+if [ "$kind" != --continue ] && git -C "$target" rev-parse --verify --quiet "refs/heads/$branch" >/dev/null 2>&1; then
     echo "claim: branch '$branch' already exists locally" >&2
     exit 1
 fi
@@ -343,7 +377,20 @@ echo "==> fetching origin, so the branch starts from the real tip rather than a 
 git -C "$target" fetch origin
 
 echo "==> creating worktree at $worktree on branch $branch"
-git -C "$target" worktree add "$worktree" -b "$branch" origin/main
+if [ "$kind" = --continue ]; then
+    # A branch left here by an earlier lane must be the one that was handed off, not behind or past it.
+    if git -C "$target" rev-parse --verify --quiet "refs/heads/$branch" >/dev/null 2>&1; then
+        [ "$(git -C "$target" rev-parse "refs/heads/$branch")" = "$(git -C "$target" rev-parse "refs/remotes/origin/$branch")" ] || {
+            echo "claim: the local branch '$branch' is not at origin's; bring it there first" >&2
+            exit 1
+        }
+        git -C "$target" worktree add "$worktree" "$branch"
+    else
+        git -C "$target" worktree add "$worktree" -b "$branch" --track "origin/$branch"
+    fi
+else
+    git -C "$target" worktree add "$worktree" -b "$branch" origin/main
+fi
 
 # Lanes build without incremental compilation; the main checkout keeps it (2026-10-12 UTC,
 # maintainer/build-output-size). On 2026-10-12 the disk nearly filled with every lane worktree
@@ -385,6 +432,16 @@ fi
 
 if [ "$make_claim" = no ]; then
     echo "claim: worktree and branch created; --no-claim given, stopping before the §90 claim"
+    echo "claim: cd $worktree"
+    exit 0
+fi
+
+if [ "$kind" = --continue ]; then
+    python3 "$repo_root/helpers/issue_claim.py" link --issue "$issue_number" \
+        --comment "$issue_comment" --pull-request "$pr_url" ${issue_repo:+--repo "$issue_repo"} \
+        || echo "claim: continuing $pr_url, but the claim comment does not name it yet" >&2
+    issue_comment=""
+    echo "claim: worktree $worktree, branch $branch, continuing $pr_url"
     echo "claim: cd $worktree"
     exit 0
 fi

@@ -70,7 +70,7 @@ expect "the recorded 2026-10-03T23:54:15Z response decided wrong" \
 
 # 2. Every cause, and every clearing, at 22:00 UTC with a 30-minute grace. #11, #22 and #33 name
 #    an open blocker and #12 only resolved ones.
-want='["1:label:ejected","2:clear","3:clear","4:label:conflict,ejected","5:clear","6:label:unarmed","7:label:unarmed","9:label:unarmed","12:label:unarmed","14:label:conflict","16:clear","20:label:off-main","24:label:red","27:label:red","29:label:red","30:label:stale-draft","32:label:stale-draft","36:keep:stale-draft","39:clear","41:label:unmergeable","42:clear","45:label:unarmed","47:label:unarmed","50:label:budget","51:keep:budget","52:clear","53:label:budget","1555:keep:stale","1556:clear"]'
+want='["1:label:ejected","2:clear","3:clear","4:label:conflict,ejected","5:clear","6:label:unarmed","7:label:unarmed","9:label:unarmed","12:label:unarmed","14:label:conflict","16:clear","20:label:off-main","24:label:red","27:label:red","29:label:red","30:label:stale-draft","32:label:stale-draft","36:keep:stale-draft","39:clear","41:label:unmergeable","42:clear","45:label:unarmed","47:label:unarmed","49:clear","50:label:budget","51:keep:budget","52:clear","53:label:budget","1555:keep:stale","1556:clear"]'
 got="$(decide "$fx/every-cause.json" 2026-10-03T22:00:00Z '{"11": ["OPEN", "MERGED"], "12": ["MERGED"], "22": ["OPEN"], "33": ["OPEN"]}')"
 if [ "$got" != "$want" ]; then
 	echo "$me: the needs-maintainer decision is wrong." >&2
@@ -97,7 +97,8 @@ if [ "$got" != "$want" ]; then
   claim commit: stale-draft, not exempt. 33 an old draft Blocked-by an open pull request:
   nothing. 34 an old draft held needs-architect: nothing. 35 a fork's old draft: nothing. 36 an
   old draft already labelled: keep. 37 a ready, armed pull request with an old commit: nothing.
-  38 an old draft labeled parked: nothing. 39 the same, already labeled: clear. 40 ready an hour,
+  38 an old draft labeled parked: nothing. 39 the same, already labeled: clear. 48 and 49 the
+  same, labeled needs-bench: nothing, and clear. 40 ready an hour,
   unarmed, sent back with held-by-lane and architect-ruled: nothing. 41 armed, queued at position
   4, its entry UNMERGEABLE: unmergeable (#1795). 42 labeled, its entry AWAITING_CHECKS: clear.
   50 an open near-budget issue (milestone 808 (every gate accounts for its time)), seen by both
@@ -112,6 +113,13 @@ if [ "$got" != "$want" ]; then
 EOF
 	exit 1
 fi
+
+mutated=$(printf '%s' "$program" | sed 's@ // index(nm_bench_label)@@')
+[ "$mutated" != "$program" ] || { echo "$me: the needs-bench exemption is not where the falsification looks." >&2; exit 1; }
+out=$(jq -r --arg l needs-maintainer --argjson now "$(jq -n '"2026-10-03T22:00:00Z" | fromdateiso8601')" \
+	"$mutated"'[ nm_decide($l; $now; 30; {}) | select(.number == 48 or .number == 49) | "\(.number):\(.action)" ] | join(",")' \
+	"$fx/every-cause.json")
+expect "without the needs-bench exemption, 48 and 49 decided as with it" "$out" 48:label,49:keep
 
 # 2b. The orphan cause, at 22:00 UTC: a tip from 10:00 is past the two hours, one from 21:00 is not.
 #     The cases: o1 work, no pull request, tip 12 hours old: adopt. o2 the same, an hour old:

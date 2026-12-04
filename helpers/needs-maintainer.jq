@@ -46,7 +46,8 @@
 #             bot comment and every retarget bumps. #1644 had no commit after 2026-10-04 22:11 UTC
 #             once its lane's session ended, and every other cause skips a draft. A draft holding
 #             only its claim commit is not exempt: that is the clearest case of a lane that died.
-#             An open `Blocked-by:` holds it, as it holds `unarmed`, and so does `nm_parked_label`.
+#             An open `Blocked-by:` holds it, as it holds `unarmed`, and so do `nm_parked_label`
+#             and `nm_bench_label`.
 #   unmergeable  an open pull request whose merge-queue entry reads `UNMERGEABLE`: GitHub cannot
 #             build it on top of the entries ahead of it, usually because it conflicts with one of
 #             them rather than with `main`, so `conflict` never fires. The queue does not eject such
@@ -180,6 +181,10 @@ def nm_stale_draft_hours: 6;
 # parked. The name is provisional.
 def nm_parked_label: "parked";
 
+# A draft that waits on a bench boot (helpers/issue_claim.py `handoff` puts it on, and the claim
+# that continues the draft takes it off). It exempts `stale-draft`. The name is provisional.
+def nm_bench_label: "needs-bench";
+
 # How long a branch may hold work no open pull request carries, by its tip's committer date. A tip
 # clock, not a birth clock: a lane still pushing is never called an orphan, and one that stopped is
 # called one two hours later. helpers/merge-drain.sh's `needs_maintainer` header has its BUGS.
@@ -297,7 +302,7 @@ def nm_stale_draft($now; $blockers):
   | (.commits.nodes[-1].commit.committedDate // null) as $at
   | select(.isDraft == true and .isCrossRepository == false and $at != null)
   | nm_unheld
-  | select([.labels.nodes[].name] | index(nm_parked_label) == null)
+  | select([.labels.nodes[].name] | (index(nm_parked_label) // index(nm_bench_label)) == null)
   | select(($bs | index("OPEN")) == null)
   | select(($at | nm_ts) <= $now - nm_stale_draft_hours * 3600)
   | { cause: "stale-draft", key: $at, since: $at, head: $pr.headRefOid, branch: $pr.headRefName, blockers: $bs };
