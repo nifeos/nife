@@ -63,9 +63,8 @@ pub(crate) fn wire_device() -> Option<KeyboardDevice> {
 /// [`wire_device`] for a function already found and brought up.
 fn wire_found_device(d: crate::pci::PciVirtualIoDevice) -> Option<KeyboardDevice> {
     // Zeroed so no stale descriptor and no stale event is ever visible to the device or to us.
-    let dma = crate::memory::alloc_contiguous_zeroed(DMA_PAGE_FRAMES as usize)
-        .expect("no DMA region for the keyboard driver")
-        .physical_address();
+    // A direct carve refused for want of memory falls back to here: no region wires nothing.
+    let dma = crate::memory::alloc_contiguous_zeroed(DMA_PAGE_FRAMES as usize)?.physical_address();
     // Where the page is, in the page
     // (`moho_abi::virtual_io::DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET`): the driver
     // reads it there rather than from `arg1`, so a supervisor that holds only the frame capability

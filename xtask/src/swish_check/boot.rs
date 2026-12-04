@@ -791,7 +791,7 @@ fn disk_grant_failure(raw: &str, arch: &str, fresh: bool) -> Option<String> {
 /// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
 const CARVE_REFUSED: &str = "its direct grant could not be carved, so it is granted mediated";
 
-/// **A failure line when `--direct-carve-refused` did not show the fall back**: on a boot whose
+/// **A failure line when `--direct-carve-refused` did not show the fallback**: on a boot whose
 /// filesystem disk is a PCI function (every x86_64 boot, and each boot after the first on the
 /// other two, which also carry the gpu) no device said its carve was refused; or a device was
 /// still granted direct; or a mediated grant found its interrupt line still held (the route the
@@ -816,7 +816,7 @@ fn carve_refusal_failure(raw: &str, arch: &str, fresh: bool) -> Option<String> {
     }
     raw.lines()
         .find(|l| l.contains("REFUSED, the line already has a driver"))
-        .map(|line| format!("a fall back found its interrupt line still held: {line:?}"))
+        .map(|line| format!("a fallback found its interrupt line still held: {line:?}"))
 }
 
 /// What the kernel prints when it grants the display direct.

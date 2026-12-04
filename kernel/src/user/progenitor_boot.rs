@@ -467,9 +467,12 @@ fn grant_file_system_disk(
     let pages = 1 + file_system_contract::block::TRANSFER_BLOCKS;
     // Zeroed so neither stale descriptors nor stale file bytes are ever visible to the device or
     // the filesystem server.
-    let dma = crate::memory::alloc_contiguous_zeroed(pages)
-        .expect("no DMA region for the filesystem disk")
-        .physical_address();
+    // A carve refused for want of memory falls back to here, so no region is a refusal, not a panic.
+    let Some(dma) = crate::memory::alloc_contiguous_zeroed(pages) else {
+        crate::println!("  fs disk: REFUSED, no contiguous DMA region is free");
+        return None;
+    };
+    let dma = dma.physical_address();
     let Some(vid) =
         crate::virtual_io::register(dev.transport, dma, pages as u64 * FRAME_BYTES, dev.rid)
     else {
@@ -555,7 +558,8 @@ enum DirectRefusal {
     /// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
     Line,
     /// No DMA run or record frame was free, or the IOMMU refused to attach the function. The route
-    /// is taken back, so the caller grants the device mediated instead.
+    /// is taken back, so the caller grants the device mediated instead; a mediated grant that then
+    /// finds no memory, or is refused by the IOMMU too, stages nothing.
     ///
     /// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
     Carve,
@@ -571,10 +575,13 @@ const CARVE_REFUSED: &str = "its direct grant could not be carved, so it is gran
 /// handoff record beside them, which whoever builds its driver resets it through before each one.
 /// The DMA run's physical base, or why nothing is staged ([`DirectRefusal`]). The line is routed
 /// first; when the carve then fails the route is taken back before this returns, so the caller's
-/// mediated grant can route the line again.
+/// mediated grant can route the line again. Its rendezvous is left behind, sealed: one per refused
+/// device.
 ///
-/// Under the kernel's `direct_carve_refusal_probe` feature every carve is refused, for
-/// `script/swish-check --direct-carve-refused`.
+/// Under the kernel's `direct_carve_refusal_probe` feature every carve is refused before it touches
+/// the device, for `script/swish-check --direct-carve-refused`. An IOMMU refusal comes after
+/// `virtual_io_grant::take_for_direct_grant` has reset the function and left it blocked; the
+/// mediated grant resets and confines it again, and no test reaches that path.
 ///
 /// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
 fn stage_direct(
