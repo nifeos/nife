@@ -1,0 +1,19 @@
+# ext4: the ext4 file server's contract side (`ext4_server`), its adapter over `rsext4`
+# (`rsext4_volume`), and the host tool that writes a volume through that adapter
+# (`ext4_from_tree`, a binary of `rsext4_volume`), which `cargo xtask base-image` runs to write the
+# launch volume (milestone 1131 (ext4 becomes the launch store, and Linux reads the image)).
+# Debian's analogue is e2fsprogs beside the kernel's ext4 driver.
+#
+# `rsext4` is adopted as the ext4 server's implementation (record#420, ruled 2026-12-04 UTC), so
+# this package ships, and deny.toml lets `rsext4_volume` wrap `rsext4`. `optional`, as `redoxfs`
+# is, until an image's boot path starts the ext4 server: the program that serves these crates
+# under QEMU, `ext4_server_program`, stays in the `ext4-oracle` test package (its `BUGS` say why
+# it cannot hold the launch volume at boot).
+#
+# Name: provisional, minted 2026-12-04 (UTC) by milestone/1131-ext4-becomes-the-launch-store.
+# calef names packages. The home is undecided.
+
+name = "ext4"
+kind = "optional"
+home = { status = "undecided", reason = "the ext4 server's package is not yet named; it leaves whole, with its adapter" }
+crates = ["ext4_server", "rsext4_volume"]
