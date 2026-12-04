@@ -33,6 +33,15 @@
 //!   from those crates. The binary claim is about the ramdisk, which is 909's "Done when".
 //! - **The base image names no approval file** until a base program's note asks (909's `BUGS`).
 //! - **`--boot` attaches no launch volume** (`launch.img`); milestone 990's `BUGS` says why.
+//! - **The launch volume's writer is in a test package.** `ext4_oracle_format` and
+//!   `ext4_oracle_server_write` belong to `ext4-oracle` (`kind = "test"`), the one package
+//!   deny.toml lets wrap `rsext4`, until the ext4 adoption ruling (journey 6 step 6) says whether
+//!   nife ships `rsext4`. They run on the host and no image links them.
+//! - **No server can hold the ext4 volume at boot yet**, so milestone 1131's items 2 and 3 wait.
+//!   `ext4_server_program` serves one client window (window 0) with no badge, so every client
+//!   shares one handle table; it answers the subtree binding verbs with `EINVAL`; and it holds no
+//!   clock page. The boot path's file service gives each badge its own window and binds jobs to
+//!   subtrees (`redoxfs_server`), and every job started behind a directory grant relies on both.
 //! - **The catalog lists only the packages the image used**, and under `--test` the test recipes'
 //!   too; `jig` needs the fetched index for anything else, which is what `SOURCES_ENTRY` is for.
 //! - **A package's digest is checked against the catalog it was handed.** That catalog's trust is
