@@ -98,3 +98,21 @@ getrandom = { version = "0.4", default-features = false, features = ["sys_rng"] 
 # 0.8.0-rc.5, the other candidate in this graph. BUGS in nifeos/record:notes/cryptography-provider.md has
 # what ends it.
 rsa = { version = "=0.10.0-rc.19", default-features = false, features = ["sha2", "encoding"] }
+
+# **`ml-kem`, the post-quantum half of the X25519MLKEM768 hybrid, ruled 2026-12-04 (UTC) under
+# §46 (thin primitives or whole subsystems) for this provider alone.** RustCrypto's FIPS 203
+# implementation, pure Rust and `no_std`. `src/kx.rs` pairs it with `x25519-dalek` above in the
+# share layout draft-ietf-tls-ecdhe-mlkem defines.
+#
+# It brings six crates, all RustCrypto's and all MIT OR Apache-2.0: `kem` (the traits),
+# `module-lattice` (the polynomial arithmetic), `sha3`, `shake` and `keccak` (FIPS 202, which
+# FIPS 203 hashes and samples with), and `sponge-cursor` (the sponge's buffer). Every other crate
+# it reaches (`hybrid-array`, `rand_core`, `digest`, `ctutils`, `num-traits`, `zeroize`) is
+# already here at the same version, so the graph holds one copy of each.
+#
+# `alloc` keeps the large key halves on the heap rather than a user thread's stack, and `zeroize`
+# wipes a dropped decapsulation key. `keccak` picks its aarch64 implementation by asking the CPU
+# on a hard-float target; every nife target is soft-float, which compiles that probe out, and
+# `cryptography_exerciser/.cargo/config.toml` sets `keccak_backend="soft"` beside the other
+# backends so no build of this graph for nife can reach it.
+ml-kem = { version = "0.3.4", default-features = false, features = ["alloc", "zeroize"] }
