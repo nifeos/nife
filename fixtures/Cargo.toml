@@ -639,7 +639,7 @@ bench = false
 # the rest is the USB keyboard driver's own list.
 components = { version = "0.1.0", path = "../components" }
 driver_process_contract = { version = "0.1.0", path = "../crates/driver_process_contract" }
-universal_serial_bus_host = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/universal_serial_bus_host", rev = "60e9e5edd39d66c9acc9b3f83b1ce099a8a372d0" }
+universal_serial_bus_host = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/universal_serial_bus_host", rev = "f8c4194196a4acb2490a3cc8da0332c0b6829489" }
 extensible_host_controller_interface = { version = "0.1.0-pre.6", git = "https://github.com/partsfoundry/extensible_host_controller_interface", rev = "8d2eb653464941cf37207bfafcefcdf13dea8e95" }
 moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "462a80f76bea3d28d67d26cfc2414ff3e5ee5560" }
 # **What a program run as bytes declares it links** (milestone 956 (the linked interfaces carry
