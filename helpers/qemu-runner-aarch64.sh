@@ -311,7 +311,8 @@ if [ -n "$NIFE_DISK" ]; then
     # direct (milestone 1202 (direct transports for the other four virtio drivers)). No other mmio
     # disk is attached, and 0xe.0 sorts before the PCI disk's 0x10.0, so it is still the second
     # block device, and slot 14's line, line 2, is neither the display's nor the keyboard's
-    # (see their slots). Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
+    # (see their slots).
+    # Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
     if [ -n "$NIFE_REDOXFS_PCI" ] && [ -f "$REDOXFS_DISK" ]; then
         REDOXFS_MMIO="-drive file=$REDOXFS_DISK,if=none,format=raw,id=hd2 -device virtio-blk-pci,drive=hd2,disable-legacy=on,iommu_platform=on,addr=0xe.0"
     fi
@@ -519,9 +520,13 @@ fi
 # skipping, and asserts the IOMMU is active while one is.
 #
 # **Slot 0x11, so line 1**: a root-bus function's INTx is `(slot + pin - 1) % 4`, and a device
-# granted direct holds its line alone. Line 0 is the PCI disk's and the e1000e's, line 2 the RedoxFS
-# disk's under NIFE_REDOXFS_PCI, line 3 the keyboard's. Left to QEMU, the slot moves whenever another
-# device's does, and the display can land on a held line.
+# granted direct holds its line alone. Of the placed functions, line 0 is the PCI disk's and the
+# e1000e's, line 2 the RedoxFS disk's under NIFE_REDOXFS_PCI, and line 3 the keyboard's. The
+# functions QEMU places itself (virtio-net-pci, virtio-rng-pci and, when attached, the NVMe drive)
+# take slots 1 to 3 in that order, so they share lines 1 to 3 with the display, the RedoxFS disk and
+# the keyboard. That is harmless: in swish-check their drivers poll on a shared line or bind none.
+# Left to QEMU, the display's slot moves whenever another device's does, and it can land on a line a
+# direct grant holds.
 GPU=""
 if [ -n "$NIFE_GPU" ]; then
     GPU="-device virtio-gpu-pci,disable-legacy=on,iommu_platform=on,addr=0x11.0"
