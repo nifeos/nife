@@ -304,6 +304,10 @@ pub(super) fn swish_check_boot(
             "the default kernel"
         }
     );
+    // The leg's archive carries the test programs when its script types at `std_exerciser`, and
+    // the packer then builds them from this tree rather than packing whatever is on disk.
+    crate::archive::PACKS_TEST_PROGRAMS
+        .store(leg.programs.std_built, std::sync::atomic::Ordering::Relaxed);
     if !build_leg(arch, fresh) {
         return false;
     }
@@ -583,7 +587,7 @@ impl OptionalPrograms {
             crate::farm::std_exerciser_elf(&format!("{arch}-unknown-nife")).exists()
         };
         // `jig` is not optional: every archive builds it for its own target and refuses to pack
-        // without it (`initial_ramdisk_writer::SHIPPED_STD_PROGRAMS`), so its lines are never skipped.
+        // without it (`packages/base-image.toml` lists it), so its lines are never skipped.
         // Said once per leg, on the first boot: the second boot types no `std` line.
         if fresh && !std_built {
             if std::env::var_os("CI").is_some() {
@@ -614,7 +618,10 @@ impl OptionalPrograms {
         // package's `rg` for the lines that run it by path. Every `swish-check` row of
         // `script/ci-build` runs it first, so in CI a missing one means the fetch broke and its
         // lines are refused rather than skipped, exactly as `std_exerciser`'s are: fatal risk 1's
-        // claim rests on them. A local run without a network skips them and says so.
+        // claim rests on them. A local run without a network skips them and says so. None of
+        // these lines reads an `rg` from the initial ramdisk: `/installed/rg` is seeded onto the
+        // disk from the fetched file, and the bare `rg` is the one `jig install ripgrep` installs,
+        // so the leg never asks the packer for basalt's programs (`archive::is_basalt_packed`).
         let rg_built = crate::basalt::ripgrep_elf(&format!("{arch}-unknown-nife")).exists();
         let basalt = crate::basalt::repository_index().exists();
         if fresh && !(rg_built && basalt) {
