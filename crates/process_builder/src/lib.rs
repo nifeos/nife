@@ -19,6 +19,7 @@
 //! (`nifeos/record:design/naming/convention-rulings.md`). calef names it.
 
 mod child_start;
+pub mod device_reset;
 mod loader;
 mod memory_regions;
 mod scratch_window;

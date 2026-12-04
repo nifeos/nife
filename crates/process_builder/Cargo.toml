@@ -17,3 +17,5 @@ user_mode_runtime = { version = "0.1.0", path = "../user_mode_runtime" }
 supervision_contract = { version = "0.1.0", path = "../supervision_contract" }
 # The startup page every child gets: `lay_out_child` writes it with the contract's own `write`.
 startup_page_contract = { version = "0.1.0", path = "../startup_page_contract" }
+# The device handoff record, which `device_reset` reads the common configuration's offset from.
+driver_process_contract = { version = "0.1.0", path = "../driver_process_contract" }

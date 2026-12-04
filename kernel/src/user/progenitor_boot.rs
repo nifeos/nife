@@ -30,6 +30,12 @@ pub const PROGENITOR_ENTRY: &str = measured_boot::PROGENITOR;
 /// Name: ratified 2026-10-18 (calef: "Progenitors numbers are ratified."), replacing `INIT_STACK_PAGES`.
 #[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))]
 pub const PROGENITOR_STACK_PAGES: u64 = 14;
+
+/// The page tables the progenitor's own address space spends on the windows it resets a direct
+/// device through: `process_builder::device_reset::TABLE_PAGES`, which the kernel does not link.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
+const DEVICE_RESET_TABLE_PAGES: u64 = 3;
 const _: () = assert!(PROGENITOR_STACK_PAGES <= moho_abi::layout::MAXIMUM_STACK_PAGES);
 
 /// **Boot the system: load the progenitor and start it as the first process, on every
@@ -112,12 +118,11 @@ pub fn boot_progenitor(archive: &'static [u8]) -> Result<crate::thread::ThreadId
     grant_real_time_clock(&mut information);
     let (fs_rights, fs_pool, fs_arm) = grant_file_service(tid, &mut information);
     let virtual_io_rng = grant_entropy_source(&mut information);
-    let (gpu, keyboard) = wire_graphics();
+    let has_gpu = grant_graphics(&mut information);
     grant_machine_slots(tid, aspace_name);
     grant_kernel_log(tid);
     grant_usb_keyboard(tid);
-    grant_screen_terminal(tid, gpu.is_none());
-    grant_graphics(&mut information, gpu.as_ref(), keyboard.as_ref());
+    grant_screen_terminal(tid, !has_gpu);
     let virtual_io_net = grant_virtual_io_net(&mut information);
     grant_kernel_network_stack(tid, virtual_io_net.is_none());
     // Say that this boot worked, if a chooser started it (milestone 198 (a package manager)'s rung
@@ -199,7 +204,8 @@ fn progenitor_address_space(
     ramdisk_pages: u64,
 ) -> Result<u64, LoadError> {
     // Segments, a deep stack, the archive's page tables and its mapping log (the archive is the
-    // largest window `map_physical` records: `crate::revoke::log_pages_for`), and slack.
+    // largest window `map_physical` records: `crate::revoke::log_pages_for`), the windows it resets
+    // a direct device through, and slack.
     let content: u64 = elf
         .segments()
         .map(|seg| {
@@ -211,6 +217,7 @@ fn progenitor_address_space(
         + ramdisk_pages / 512
         + crate::revoke::log_pages_for(ramdisk_pages)
         + PROGENITOR_STACK_PAGES
+        + DEVICE_RESET_TABLE_PAGES
         + 8;
     let mut space =
         AddressSpace::new(content).ok_or(LoadError::Unmappable(MapError::OutOfPageFrames))?;
@@ -428,11 +435,34 @@ fn grant_file_service(
 ///
 /// The device is bound to no thread, so it outlives a driver that dies and its restart is
 /// endowed with the same one. `None`, leaving nothing granted, when the transport refuses it.
+///
+/// A function [`virtual_io_grant::choose_for_hand_over`] grants direct is staged by
+/// [`stage_direct`] instead.
 fn grant_file_system_disk(
     tid: crate::thread::ThreadId,
     information: &mut BootInformation,
     dev: crate::virtual_io::BlockDevice,
 ) -> Option<u64> {
+    match &dev.pci {
+        Some(d) => match virtual_io_grant::choose_for_hand_over(d) {
+            Ok((window, registers)) => {
+                stage_direct(
+                    information,
+                    &DirectStage {
+                        device: (Kind::VIRTUAL_IO_BLOCK, 1),
+                        name: "fs disk",
+                        function: (d, dev.intid, dev.rid),
+                        grant: (&window, registers),
+                        pages: 1 + file_system_contract::block::TRANSFER_BLOCKS,
+                    },
+                    ::driver_process_contract::device_hand_off::BlockDriverRole::Serve,
+                )?;
+                return Some(grant_file_client_windows(tid));
+            }
+            Err(why) => crate::println!("  fs disk: mediated grant ({why:?})"),
+        },
+        None => crate::println!("  fs disk: mediated grant (virtio-mmio)"),
+    }
     let pages = 1 + file_system_contract::block::TRANSFER_BLOCKS;
     // Zeroed so neither stale descriptors nor stale file bytes are ever visible to the device or
     // the filesystem server.
@@ -464,9 +494,6 @@ fn grant_file_system_disk(
         return None;
     }
     crate::arch::interrupt_controller::enable(dev.intid);
-    let pool = crate::memory::alloc_contiguous_zeroed(fs_service::FILE_POOL_PAGES as usize)
-        .expect("no contiguous run for the file service's client windows")
-        .physical_address();
     information.device(
         Kind::VIRTUAL_IO_BLOCK,
         1,
@@ -495,6 +522,99 @@ fn grant_file_system_disk(
             )),
         ],
     );
+    Some(grant_file_client_windows(tid))
+}
+
+/// What [`stage_direct`] grants a device on.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
+struct DirectStage<'a> {
+    /// The device's kind and instance on the boot information page.
+    device: (Kind, u32),
+    /// The name its lines in the transcript use.
+    name: &'static str,
+    /// The function, and the line and requester its interrupt is routed by.
+    function: (&'a crate::pci::PciVirtualIoDevice, u32, Option<u32>),
+    /// What [`virtual_io_grant::choose_for_hand_over`] answered for it.
+    grant: (
+        &'a ::driver_process_contract::virtual_io::RegisterWindow,
+        u64,
+    ),
+    /// How many pages its DMA run spans.
+    pages: usize,
+}
+
+/// A device staged for a direct grant (milestone 1202 (direct transports for the other four virtio
+/// drivers)): its interrupt and its DMA run as its own record, and its register run and device
+/// handoff record beside them, which whoever builds its driver resets it through before each one.
+/// The DMA run's physical base, or `None`, with nothing staged, when the line already has a driver
+/// or the function cannot be confined. The line is routed first, so a refusal leaves the function
+/// as it was found.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
+fn stage_direct(
+    information: &mut BootInformation,
+    stage: &DirectStage<'_>,
+    role: impl ::driver_process_contract::device_hand_off::DirectRole,
+) -> Option<u64> {
+    let (d, intid, rid) = stage.function;
+    let (kind, instance) = stage.device;
+    if !route_interrupt_or_report(intid, crate::sched::create_rendezvous(), stage.name, rid) {
+        return None;
+    }
+    let Some(hand_over) = virtual_io_grant::carve_for_hand_over(d, stage.grant, role, stage.pages)
+    else {
+        crate::println!(
+            "  {}: REFUSED, its direct grant could not be carved",
+            stage.name
+        );
+        return None;
+    };
+    crate::arch::interrupt_controller::enable(intid);
+    let all = Rights::READ.union(Rights::WRITE).union(Rights::GRANT);
+    let pages = stage.pages as u64;
+    information.device(
+        kind,
+        instance,
+        [
+            None,
+            Some((
+                crate::capability_object::interrupt_capability_rights(
+                    intid,
+                    Rights::READ.union(Rights::GRANT),
+                ),
+                0,
+            )),
+            Some((
+                page_frame_run_capability(hand_over.region, page_frame_run_len(pages), all),
+                pages as u32,
+            )),
+        ],
+    );
+    information.hand_off(
+        kind,
+        instance,
+        (
+            crate::capability_object::device_frame_run_capability(
+                hand_over.registers,
+                page_frame_run_len(hand_over.register_pages),
+                all,
+            ),
+            hand_over.register_pages as u32,
+        ),
+        page_frame_capability(hand_over.record, Rights::READ.union(Rights::GRANT)),
+    );
+    crate::println!("  {}: direct grant", stage.name);
+    Some(hand_over.region)
+}
+
+/// A fresh client-window pool at [`FixedSlot::FILE_CLIENT_WINDOWS`]; its physical base.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
+fn grant_file_client_windows(tid: crate::thread::ThreadId) -> u64 {
+    let pool = crate::memory::alloc_contiguous_zeroed(fs_service::FILE_POOL_PAGES as usize)
+        .expect("no contiguous run for the file service's client windows")
+        .physical_address();
     grant_fixed(
         tid,
         page_frame_run_capability(
@@ -505,7 +625,7 @@ fn grant_file_system_disk(
         FixedSlot::FILE_CLIENT_WINDOWS,
         "the filesystem disk's client windows",
     );
-    Some(pool)
+    pool
 }
 
 /// The NVMe disk an installed system boots from, found, confined and handed over unmounted: BAR0's
@@ -684,38 +804,154 @@ fn grant_entropy_source(information: &mut BootInformation) -> Option<VirtualIoBo
     virtual_io_rng
 }
 
-/// Wire the virtio-gpu and virtio keyboard when present, and say what this boot has.
+/// The virtio-gpu's and the virtio keyboard's raw materials when the bus has them, staged in
+/// `information` for a `graphical_terminal` launch to build from; whether there is a gpu.
 ///
-/// Nothing is built from them at boot (milestone 632 (graphics on demand)): the progenitor hands
-/// the grants to the shell, and a `graphical_terminal` launch builds the drivers. No gpu is wired
+/// Nothing is built from them at boot (milestone 632 (graphics on demand)): the spawn service keeps
+/// the grants, and a `graphical_terminal` launch builds the drivers. No gpu is wired
 /// without `gpu_driver` and `display_terminal` in the archive, and no keyboard without a gpu beside
 /// it; a graphical session's keystrokes then come over the UART (milestone 192 (a keyboard on real
 /// silicon)'s option A). See nifeos/record:notes/progenitor-boot.md.
-fn wire_graphics() -> (
-    Option<display_service::GpuDevice>,
-    Option<keyboard_service::KeyboardDevice>,
-) {
-    let gpu = if program("gpu_driver").is_some() && program("display_terminal").is_some() {
-        display_service::wire_device()
-    } else {
-        None
-    };
-    let keyboard = if gpu.is_some() && program("keyboard_driver").is_some() {
-        keyboard_service::wire_device()
-    } else {
-        None
-    };
-    if gpu.is_some() {
+fn grant_graphics(information: &mut BootInformation) -> bool {
+    let gpu = program("gpu_driver").is_some()
+        && program("display_terminal").is_some()
+        && grant_display(information).is_some();
+    let keyboard =
+        gpu && program("keyboard_driver").is_some() && grant_keyboard(information).is_some();
+    if gpu {
         crate::println!(
             "  graphics  : a virtio-gpu and {}; the spawn service holds the grants, a `graphical_terminal` launch builds from them",
-            if keyboard.is_some() {
+            if keyboard {
                 "a virtio keyboard"
             } else {
                 "no keyboard (a graphical terminal session's keystrokes come over the UART)"
             }
         );
     }
-    (gpu, keyboard)
+    gpu
+}
+
+/// Stage the gpu: its transport, or on a direct grant its registers and its device handoff record,
+/// with its interrupt and its whole DMA run, and its surface run as a record of its own.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
+fn grant_display(information: &mut BootInformation) -> Option<()> {
+    let d = crate::pci::find_gpu_device()?;
+    let run = display_service::GPU_DMA_RUN;
+    let surface_run = display_service::GPU_SURFACE_RUN;
+    let all = Rights::READ.union(Rights::WRITE).union(Rights::GRANT);
+    let surface = match virtual_io_grant::choose_for_hand_over(&d) {
+        Ok((window, registers)) => {
+            let region = stage_direct(
+                information,
+                &DirectStage {
+                    device: (Kind::VIRTUAL_IO_GRAPHICS, 0),
+                    name: "display",
+                    function: (&d, d.intid, Some(d.rid)),
+                    grant: (&window, registers),
+                    pages: run.get() as usize,
+                },
+                ::driver_process_contract::device_hand_off::DisplayRole::Serve,
+            )?;
+            region + FRAME_BYTES
+        }
+        Err(why) => {
+            crate::println!("  display: mediated grant ({why:?})");
+            let g = display_service::wire_device()?;
+            stage_mediated(
+                information,
+                Kind::VIRTUAL_IO_GRAPHICS,
+                (g.vid, g.intid),
+                page_frame_run_capability(g.dma, run, all),
+                run.get() as u32,
+            );
+            g.surface
+        }
+    };
+    information.device(
+        Kind::GRAPHICS_SURFACE,
+        0,
+        [
+            None,
+            None,
+            Some((
+                page_frame_run_capability(surface, surface_run, all),
+                surface_run.get() as u32,
+            )),
+        ],
+    );
+    Some(())
+}
+
+/// Stage the keyboard: its transport, or on a direct grant its registers and its device handoff
+/// record, with its interrupt and its DMA page. Its driver's role is the one that types into a
+/// terminal, the only one a `graphical_terminal` launch starts.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
+fn grant_keyboard(information: &mut BootInformation) -> Option<()> {
+    let d = crate::pci::find_input_device()?;
+    match virtual_io_grant::choose_for_hand_over(&d) {
+        Ok((window, registers)) => {
+            stage_direct(
+                information,
+                &DirectStage {
+                    device: (Kind::VIRTUAL_IO_KEYBOARD, 0),
+                    name: "keyboard",
+                    function: (&d, d.intid, Some(d.rid)),
+                    grant: (&window, registers),
+                    pages: keyboard_service::DMA_PAGE_FRAMES as usize,
+                },
+                ::driver_process_contract::device_hand_off::KeyboardRole::Direct,
+            )?;
+        }
+        Err(why) => {
+            crate::println!("  keyboard: mediated grant ({why:?})");
+            let k = keyboard_service::wire_device()?;
+            let all = Rights::READ.union(Rights::WRITE).union(Rights::GRANT);
+            stage_mediated(
+                information,
+                Kind::VIRTUAL_IO_KEYBOARD,
+                (k.vid, k.intid),
+                page_frame_capability(k.dma, all),
+                1,
+            );
+        }
+    }
+    Some(())
+}
+
+/// Stage a mediated device's trio: the transport and the interrupt `(vid, intid)` name, and its
+/// DMA `run` of `pages` pages.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
+fn stage_mediated(
+    information: &mut BootInformation,
+    kind: Kind,
+    (vid, intid): (u64, u32),
+    run: crate::capability_object::Capability,
+    pages: u32,
+) {
+    information.device(
+        kind,
+        0,
+        [
+            Some((
+                crate::capability_object::virtual_io_capability_rights(
+                    vid,
+                    Rights::WRITE.union(Rights::GRANT),
+                ),
+                0,
+            )),
+            Some((
+                crate::capability_object::interrupt_capability_rights(
+                    intid,
+                    Rights::READ.union(Rights::GRANT),
+                ),
+                0,
+            )),
+            Some((run, pages)),
+        ],
+    );
 }
 
 /// Slots 23, 28 and 31, granted on every boot so they never move: the machine statistics page, the
@@ -915,77 +1151,6 @@ fn grant_screen_terminal(tid: crate::thread::ThreadId, no_gpu: bool) {
             ),
             FixedSlot::SCREEN_TERMINAL_OUTPUT,
             "the screen terminal's output page",
-        );
-    }
-}
-
-/// The gpu's and keyboard's raw materials, staged in `information` for a `graphical_terminal`
-/// launch to build from: the gpu's transport, interrupt and whole DMA run, its surface run as a
-/// record of its own, and the keyboard's trio.
-fn grant_graphics(
-    information: &mut BootInformation,
-    gpu: Option<&display_service::GpuDevice>,
-    keyboard: Option<&keyboard_service::KeyboardDevice>,
-) {
-    let all = Rights::READ.union(Rights::WRITE).union(Rights::GRANT);
-    if let Some(g) = gpu {
-        let dma = display_service::GPU_DMA_RUN;
-        let surface = display_service::GPU_SURFACE_RUN;
-        information.device(
-            Kind::VIRTUAL_IO_GRAPHICS,
-            0,
-            [
-                Some((
-                    crate::capability_object::virtual_io_capability_rights(
-                        g.vid,
-                        Rights::WRITE.union(Rights::GRANT),
-                    ),
-                    0,
-                )),
-                Some((
-                    crate::capability_object::interrupt_capability_rights(
-                        g.intid,
-                        Rights::READ.union(Rights::GRANT),
-                    ),
-                    0,
-                )),
-                Some((page_frame_run_capability(g.dma, dma, all), dma.get() as u32)),
-            ],
-        );
-        information.device(
-            Kind::GRAPHICS_SURFACE,
-            0,
-            [
-                None,
-                None,
-                Some((
-                    page_frame_run_capability(g.surface, surface, all),
-                    surface.get() as u32,
-                )),
-            ],
-        );
-    }
-    if let Some(k) = keyboard {
-        information.device(
-            Kind::VIRTUAL_IO_KEYBOARD,
-            0,
-            [
-                Some((
-                    crate::capability_object::virtual_io_capability_rights(
-                        k.vid,
-                        Rights::WRITE.union(Rights::GRANT),
-                    ),
-                    0,
-                )),
-                Some((
-                    crate::capability_object::interrupt_capability_rights(
-                        k.intid,
-                        Rights::READ.union(Rights::GRANT),
-                    ),
-                    0,
-                )),
-                Some((page_frame_capability(k.dma, all), 1)),
-            ],
         );
     }
 }

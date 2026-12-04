@@ -63,18 +63,16 @@ user_mode_runtime::program_entry!(start);
 /// every outbound-only test uses) refuses every `LISTEN` and every `BIND_UDP`. The client half
 /// ignores it.
 fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
-    // A direct grant's three words are its handoff (milestone 1202 (direct transports for the other
-    // four virtio drivers)), so the virtio-net server's role, 0, travels in it, and its port grant
-    // is its block in the device handoff record. Every other role, and a
-    // mediated grant, lists no register window.
-    let (role, direct_memory_access_phys, a2) =
-        match direct::take::<NetworkServerRole>([arg0, arg1, arg2]) {
-            Some(granted) => {
-                let NetworkServerRole::Serve(block) = granted.role;
-                (0, granted.physical_address, block.ports.word())
-            }
-            None => (arg0, arg1, arg2),
-        };
+    // A direct grant's device handoff record (milestone 1202 (direct transports for the other four
+    // virtio drivers)) names the virtio-net server's role, 0, and its block is the port grant. Every
+    // other role, and a mediated grant, lists no register window.
+    let (role, direct_memory_access_phys, a2) = match direct::take::<NetworkServerRole>() {
+        Some(granted) => {
+            let NetworkServerRole::Serve(block) = granted.role;
+            (0, granted.physical_address, block.ports.word())
+        }
+        None => (arg0, arg1, arg2),
+    };
     // Every role enters here, and a client runs on its spawner's small stack
     // (`NET_CLIENT_STACK_PAGES` in the kernel's virtual_io_service). Each server arm therefore
     // builds its `Nic` in a frame of its own: inlined here, an unoptimized build reserves every

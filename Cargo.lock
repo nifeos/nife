@@ -1211,6 +1211,7 @@ dependencies = [
 name = "process_builder"
 version = "0.1.0"
 dependencies = [
+ "driver_process_contract",
  "moho_abi",
  "startup_page_contract",
  "static_elf",
@@ -1566,6 +1567,7 @@ dependencies = [
  "program_table",
  "self_test_contract",
  "socket_contract",
+ "startup_page_contract",
  "static_elf",
  "std_runtime_contract",
  "supervision_contract",

@@ -82,6 +82,7 @@ program_asks = { version = "0.1.0", path = "../program_asks" }
 package_index = { version = "0.1.0", path = "../package_index" }
 # The userspace ELF loader, and the fault slot that makes a child born supervised. One loader in the
 # tree since milestone 96; this crate is one of its two callers.
+startup_page_contract = { version = "0.1.0", path = "../startup_page_contract" }
 supervision_contract = { version = "0.1.0", path = "../supervision_contract" }
 # The userspace ELF loader and the builder's scratch window (DECISIONS §235 (the OS is built and updated from packages, and its source divides by purpose) P3 split the loader out
 # of the contract so the contract carries no runtime edge).
@@ -122,3 +123,7 @@ credential_contract = { version = "0.1.0", path = "../credential_contract" }
 # services leave the kernel)). Every rebuilt instance starts inert. Name: provisional, minted
 # 2026-11-29 (UTC) by lane/811-supervision-on-boot.
 file_service_restart_probe = []
+# Arms the first `block_driver` the supervision tree starts on a direct disk to die in its first
+# marked write, for `script/swish-check --block-driver-restart`. Every rebuilt instance starts inert.
+# Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
+block_driver_restart_probe = []

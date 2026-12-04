@@ -242,13 +242,12 @@ fn spawn_direct(
     let carved = super::virtual_io_grant::carve(d, window, role, DMA_PAGE_FRAMES as usize)?;
     let slot_1 = interrupt_or_stand_in(routed, intid, ready);
     crate::sched::spawn(move || {
-        let words = carved.words;
         run(
             image,
             Spawn {
-                arg0: words[0],
-                arg1: words[1],
-                arg2: words[2],
+                arg0: 0,
+                arg1: 0,
+                arg2: 0,
                 grants: &[
                     rendezvous_capability(request, Rights::READ), // slot 0: RECEIVE client requests
                     slot_1, // slot 1: the completion interrupt, or an unused stand-in
