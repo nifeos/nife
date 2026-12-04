@@ -14,13 +14,11 @@ extensible_host_controller_interface
 file_allocation_table
 file_system_contract
 generational_table
-grant_contract
 interfaces_note
 intrusive_queue
 jh7110_entropy
 line_editor
 non_volatile_memory_express
-program_argument_contract
 rsext4
 terminal_contract
 universal_serial_bus_host
