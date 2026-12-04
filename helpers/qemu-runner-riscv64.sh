@@ -94,10 +94,11 @@ if [ -n "$NIFE_DISK" ]; then
     fi
     # NIFE_REDOXFS_PCI=1 makes it a PCI function behind the IOMMU instead, so the kernel grants it
     # direct (milestone 1202 (direct transports for the other four virtio drivers)). No other mmio
-    # disk is attached, and 0xf.0 sorts before the PCI disk's 0x10.0, so it is still the second
-    # block device. Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
+    # disk is attached, and 0xe.0 sorts before the PCI disk's 0x10.0, so it is still the second
+    # block device, and the interrupt line slot 14 takes is neither the display's nor the
+    # keyboard's. Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
     if [ -n "$NIFE_REDOXFS_PCI" ]; then
-        REDOXFS_MMIO="-drive file=$REDOXFS_DISK,if=none,format=raw,id=hd2 -device virtio-blk-pci,drive=hd2,disable-legacy=on,iommu_platform=on,addr=0xf.0"
+        REDOXFS_MMIO="-drive file=$REDOXFS_DISK,if=none,format=raw,id=hd2 -device virtio-blk-pci,drive=hd2,disable-legacy=on,iommu_platform=on,addr=0xe.0"
     fi
     # The crash test's own RedoxFS image (milestone 37), the third mmio block device, at slot 2, and
     # FIRST on the command line because slots are assigned in reverse of it. The twin of the aarch64
