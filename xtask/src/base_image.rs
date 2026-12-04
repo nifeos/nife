@@ -1179,27 +1179,35 @@ fn first_generation(
     String::from_utf8(out).map_err(|_| "the first installed-programs table is not text".to_string())
 }
 
-/// **The launch volume's file in the output directory** (milestone 990): a RedoxFS volume holding
+/// **The launch volume's file in the output directory** (milestone 990): an ext4 volume holding
 /// generation 1 as `activation/1` and `activation/current` naming it, the store decision 34 makes
-/// the image boot into and `jig` install onto.
+/// the image boot into and `jig` install onto. ext4 since milestone 1131 (ext4 becomes the launch
+/// store).
 ///
 /// Name: provisional, minted 2026-11-01 (UTC) by lane
 /// milestone/990-the-base-images-first-installed-programs-table.
 const LAUNCH_VOLUME: &str = "launch.img";
 
-/// **How large the launch volume is**, in MiB: the size of the RedoxFS fixture the kernel tests
-/// mount. Provisional: nothing yet installs onto a composed image's volume (milestone 990's `BUGS`).
-const LAUNCH_VOLUME_MEBIBYTES: &str = "16";
+/// **How large the launch volume is**, in MiB: the smallest power of two `rsext4` formats with its
+/// journal at 4 KiB blocks (16 MiB is refused for want of space). Provisional: nothing yet
+/// installs onto a composed image's volume (milestone 990's `BUGS`).
+const LAUNCH_VOLUME_MEBIBYTES: &str = "32";
+
+/// **The launch volume's logical sector size**, in bytes: what the virtio block device that will
+/// carry it reports, and what `ext4_oracle_format` formats for.
+const LAUNCH_VOLUME_SECTOR_BYTES: &str = "512";
 
 /// **Write the launch volume** to `<out>/launch.img`: stage `activation/1` and `activation/current`
-/// in `<out>/launch-tree`, make an empty RedoxFS image with the host tool the swish-check seed uses,
-/// and `put` each file into it. `None` after saying what failed.
+/// in `<out>/launch-tree`, format an empty ext4 volume with `rsext4` on the host
+/// (`ext4_oracle_format`), and put each file onto it through `ext4_server`'s file-service requests
+/// (`ext4_oracle_server_write`), the path the on-target server takes. `None` after saying what
+/// failed.
 ///
-/// `put` rather than `import`, and a fixed date: the volume ships, so two builds of one commit must
-/// write the same bytes (milestone 1193 (every shipped artifact builds the same bytes twice)).
-/// `import` copies the host's owner, mode, times and directory order into every node, and the
-/// clock would date each one. Under `SOURCE_DATE_EPOCH` the tool dates every node and derives the
-/// volume's id from that one number; it is the caller's value, or 0 when there is none.
+/// A fixed date: the volume ships, so two builds of one commit must write the same bytes
+/// (milestone 1193 (every shipped artifact builds the same bytes twice)). The format dates the
+/// volume by `SOURCE_DATE_EPOCH`, the caller's value or 0, and `rsext4` derives the volume's id
+/// from constants; the adapter dates every node it writes by its own fixed clock. No host file's
+/// owner, mode, time or directory order reaches the volume: only the staged bytes do.
 fn write_launch_volume(arch: &str, out: &Path, first_generation: &str) -> Option<PathBuf> {
     let tree = out.join("launch-tree");
     let _ = std::fs::remove_dir_all(&tree);
@@ -1234,10 +1242,19 @@ fn write_launch_volume(arch: &str, out: &Path, first_generation: &str) -> Option
     };
     let volume = out.join(LAUNCH_VOLUME);
     let volume_text = volume.display().to_string();
-    let written = redoxfs_host_dated(&["mkfs", &volume_text, LAUNCH_VOLUME_MEBIBYTES])
-        && files.iter().all(|(path, host)| {
-            redoxfs_host_dated(&["put", &volume_text, path, &host.display().to_string()])
-        });
+    let mut operations = format!("mkdir /{}\n", installed_programs::DIRECTORY);
+    for (path, host) in &files {
+        operations += &format!("put /{path} {}\n", host.display());
+    }
+    let written = ext4_oracle_dated(
+        "ext4_oracle_format",
+        &[&volume_text, LAUNCH_VOLUME_MEBIBYTES],
+        None,
+    ) && ext4_oracle_dated(
+        "ext4_oracle_server_write",
+        &[&volume_text, LAUNCH_VOLUME_SECTOR_BYTES],
+        Some(&operations),
+    );
     if !written {
         eprintln!("base-image ({arch}): cannot write the launch volume {volume_text}");
         return None;
@@ -1245,21 +1262,35 @@ fn write_launch_volume(arch: &str, out: &Path, first_generation: &str) -> Option
     Some(volume)
 }
 
-/// `redoxfs_host` with `SOURCE_DATE_EPOCH` set: the caller's, or 0. See [`write_launch_volume`].
-fn redoxfs_host_dated(args: &[&str]) -> bool {
+/// One of `tools/ext4_oracle`'s binaries with `SOURCE_DATE_EPOCH` set (the caller's, or 0) and
+/// `input` on its standard input. True when it exits 0; what it printed goes to this process's
+/// output. See [`write_launch_volume`].
+fn ext4_oracle_dated(binary: &str, args: &[&str], input: Option<&str>) -> bool {
+    use std::io::Write;
     let epoch = std::env::var("SOURCE_DATE_EPOCH").unwrap_or_else(|_| "0".to_string());
-    std::process::Command::new("cargo")
+    let child = std::process::Command::new("cargo")
         .args([
             "run",
             "--quiet",
+            "--locked",
             "--manifest-path",
-            "tools/redoxfs_host/Cargo.toml",
+            "tools/ext4_oracle/Cargo.toml",
+            "--bin",
+            binary,
             "--",
         ])
         .args(args)
         .env("SOURCE_DATE_EPOCH", epoch)
-        .status()
-        .is_ok_and(|s| s.success())
+        .stdin(std::process::Stdio::piped())
+        .spawn();
+    let Ok(mut child) = child else {
+        return false;
+    };
+    let fed = match child.stdin.take() {
+        Some(mut stdin) => stdin.write_all(input.unwrap_or("").as_bytes()).is_ok(),
+        None => false,
+    };
+    child.wait().is_ok_and(|s| s.success()) && fed
 }
 
 /// **What one carried program's note asks for**, for the composition to check. A program with no
