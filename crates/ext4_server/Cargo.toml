@@ -9,10 +9,10 @@ license.workspace = true
 [lints]
 workspace = true
 
-# No ext4 implementation here, on purpose: `rsext4` is ruled a host-only dependency of
-# tools/ext4_oracle (#3639), and the adoption ruling under §46 (thin primitives, whole subsystems
-# and everything in between) is still open. This crate is the contract side, which any ext4
-# implementation plugs into through `Volume`.
+# No ext4 implementation here, on purpose: this crate is the contract side, which an ext4
+# implementation plugs into through `Volume`. `rsext4`, adopted as that implementation
+# (record#420, ruled 2026-12-04 UTC), plugs in through `rsext4_volume`, the one crate that links
+# both.
 [dependencies]
 # The wire this server answers.
 file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "44c5ffc0a7976351f1987e08f66b62d096c35c02" }
