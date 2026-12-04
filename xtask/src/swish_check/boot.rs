@@ -1550,8 +1550,8 @@ pub(super) fn kernel_fault_failure(transcript: &str) -> Option<String> {
     ))
 }
 
-/// What the progenitor says when a supervised program is ready. Spelled here rather than imported, as
-/// [`JOB_DID_NOT_RUN`] is: a phrase is enough for a transcript.
+/// What the progenitor says when a supervised program is ready. Spelled here rather than imported,
+/// as [`JOB_DID_NOT_RUN`] is: a phrase is enough for a transcript.
 const SUPERVISED_READY: &str = "supervision: a supervised program is ready";
 
 /// **A restart probe's verdict**: a program reported ready after `crashing_line`, which only a

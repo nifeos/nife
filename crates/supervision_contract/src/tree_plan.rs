@@ -259,8 +259,8 @@ impl Supervised {
         self.grants().iter().any(|g| g.source == Source::OwnRegion)
     }
 
-    /// How many pages the register run the reset names spans, from the map of it; `None` when no map
-    /// names it.
+    /// How many pages the register run the reset names spans, from the map of it; `None` when no
+    /// map names it.
     ///
     /// Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
     #[must_use]

@@ -162,8 +162,8 @@ impl Kind {
     /// access reference is the page frame over the device handoff record; the interrupt reference
     /// is absent. The device's own record carries its interrupt and its DMA run, with its register
     /// reference absent: a reader that does not know this kind sees no complete device, never a
-    /// `DeviceFrame` where it expects a `VirtualIo` capability. A virtio device with no record of this
-    /// kind is mediated.
+    /// `DeviceFrame` where it expects a `VirtualIo` capability. A virtio device with no record of
+    /// this kind is mediated.
     ///
     /// Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
     pub const DEVICE_HAND_OFF: Kind = Kind(14);
