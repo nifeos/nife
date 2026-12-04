@@ -91,7 +91,7 @@ riscv64	228e8024a	ipc_rtt_el0	*	milestone 629's own save; #1486 attributed the d
 riscv64	228e8024a	map_el0	*	milestone 629's own save; #1486 attributed the drift it absorbed
 riscv64	228e8024a	null_system_call	*	milestone 629's own save; #1486 attributed the drift it absorbed
 riscv64	228e8024a	relay_rtt	*	milestone 629's own save; #1486 attributed the drift it absorbed
-riscv64	228e8024a	rfence_self	*	milestone 629's own save; #1486 attributed the drift it absorbed
+riscv64	228e8024a	rfence_self	*	the preemption tick lands inside the timed window; the same tree reads 6073 with it moved out, measured
 riscv64	228e8024a	sink_throughput	*	milestone 629's own save; #1486 attributed the drift it absorbed
 riscv64	228e8024a	spawn_el0	*	milestone 629's own save; #1486 attributed the drift it absorbed
 riscv64	228e8024a	yield_switch	*	milestone 629's own save; #1486 attributed the drift it absorbed
@@ -122,6 +122,7 @@ aarch64	62619d7ff	yield_switch	*	fatal risk 4: SVC_COUNT leaves non-test builds
 aarch64	493ee18ec	map_el0	*	milestone 139 round 9: the revocation walk behind revoke::chain
 aarch64	493ee18ec	spawn_el0	*	milestone 139 round 9: the revocation walk behind revoke::chain
 riscv64	493ee18ec	map_el0	*	milestone 139 round 9: the revocation walk behind revoke::chain
+riscv64	493ee18ec	rfence_self	*	the preemption tick leaves the timed window again, measured: 228e8024a's step reversed
 riscv64	493ee18ec	spawn_el0	*	milestone 139 round 9: the revocation walk behind revoke::chain
 aarch64	bc06c6a23	broker_rtt	*	QEMU 11.1.2 alone, and #1852 for the switch rows
 aarch64	bc06c6a23	call_reply	*	QEMU 11.1.2 alone, and #1852 for the switch rows
