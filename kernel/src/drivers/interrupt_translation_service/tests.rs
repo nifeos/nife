@@ -28,15 +28,28 @@ struct Disk {
     interrupt: u32,
     transport: u64,
     direct_memory_access: u64,
+    /// Whether interrupts were enabled, which [`Disk::release`] restores.
+    interrupts: bool,
 }
 
 impl Disk {
     /// `Err` is why the test must skip: no ITS (a GICv2, or QEMU under HVF), no PCI disk, or a core
-    /// the disk's LPI does not go to.
+    /// the disk's LPI does not go to. `Ok` leaves interrupts masked, so the test stays on that core
+    /// until [`Disk::release`].
     fn find(enabled: bool) -> Result<Self, &'static str> {
         if !super::is_active() {
             return Err("no GICv3 ITS on this machine (a GICv2, or QEMU under HVF)");
         }
+        let interrupts = crate::arch::interrupts::disable();
+        let found = Self::find_masked(enabled, interrupts);
+        if found.is_err() {
+            crate::arch::interrupts::restore(interrupts);
+        }
+        found
+    }
+
+    /// [`Disk::find`], with interrupts masked.
+    fn find_masked(enabled: bool, interrupts: bool) -> Result<Self, &'static str> {
         if crate::cpu::id() != 0 {
             return Err("every LPI goes to the boot core, and this test is not on it");
         }
@@ -62,10 +75,12 @@ impl Disk {
             interrupt,
             transport,
             direct_memory_access,
+            interrupts,
         })
     }
 
-    /// Put the LPI back as [`super::allocate`] left it, and release the transport.
+    /// Put the LPI back as [`super::allocate`] left it, release the transport, and restore the
+    /// interrupt state.
     fn release(self) {
         super::configure(
             self.interrupt,
@@ -76,6 +91,7 @@ impl Disk {
         crate::memory::free(page_frames::PageFrame::from_physical_address(
             self.direct_memory_access,
         ));
+        crate::arch::interrupts::restore(self.interrupts);
     }
 }
 
@@ -95,7 +111,6 @@ fn a_pci_functions_message_arrives_as_its_lpi() {
         Err(why) => crate::testing::skip!(why),
     };
     let interrupt = disk.interrupt;
-    let was = crate::arch::interrupts::disable();
     assert_ne!(
         interrupt_controller::highest_pending(),
         interrupt,
@@ -110,7 +125,6 @@ fn a_pci_functions_message_arrives_as_its_lpi() {
     if let Some(taken) = taken {
         interrupt_controller::end_of_interrupt(taken);
     }
-    crate::arch::interrupts::restore(was);
     disk.release();
 
     assert!(landed, "the disk's message never raised LPI {interrupt}");
@@ -136,7 +150,6 @@ fn a_masked_lpi_is_held_and_its_unmask_delivers_it() {
         Err(why) => crate::testing::skip!(why),
     };
     let interrupt = disk.interrupt;
-    let was = crate::arch::interrupts::disable();
     interrupt_controller::disable(interrupt);
     assert!(
         crate::virtual_io::provoke_completion(disk.transport),
@@ -149,7 +162,6 @@ fn a_masked_lpi_is_held_and_its_unmask_delivers_it() {
         let taken = interrupt_controller::acknowledge();
         interrupt_controller::end_of_interrupt(taken);
     }
-    crate::arch::interrupts::restore(was);
     disk.release();
 
     assert!(quiet, "masked LPI {interrupt} was signaled");
@@ -200,7 +212,6 @@ fn a_message_wakes_the_driver_its_lpi_is_routed_to() {
     let region = crate::memory_region::create(1).expect("no region for a test rendezvous");
     let endpoint = crate::sched::create_rendezvous_from(region).expect("no rendezvous from region");
     crate::sched::bind_interrupt(interrupt, endpoint).expect("the disk's LPI was already routed");
-    let was = crate::arch::interrupts::disable();
     assert!(
         crate::virtual_io::provoke_completion(disk.transport),
         "the PCI disk did not complete"
@@ -224,7 +235,6 @@ fn a_message_wakes_the_driver_its_lpi_is_routed_to() {
         let interrupt = interrupt_controller::acknowledge();
         interrupt_controller::end_of_interrupt(interrupt);
     }
-    crate::arch::interrupts::restore(was);
     disk.release();
 
     assert!(landed, "the disk's message never raised LPI {interrupt}");

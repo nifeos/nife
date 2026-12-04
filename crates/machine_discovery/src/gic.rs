@@ -16,7 +16,7 @@
 //! - The GICv2 list is three of the four strings OpenBSD's arm64 `ampintc.c` (1.35) matches; the
 //!   fourth, `arm,cortex-a9-gic`, is the 32-bit Cortex-A9's. Like OpenBSD and NetBSD, it leaves out
 //!   `qcom,msm-qgic2`, which FreeBSD's `gic_fdt.c` binds on arm64.
-//! - The ITS is not read; milestone 317 (the interrupt-remapping flags) says why it matters.
+//! - The ITS is not read here; the kernel reads its node itself (`kernel/src/memory.rs`).
 //! - This is aarch64's question: on RISC-V an `interrupt-controller@...` node is the PLIC.
 //!
 //! Name: provisional (`gic` for the module, `Gic` for the record, `Refusal` and `Mismatch` for the

@@ -135,8 +135,7 @@ fn a_userspace_driver_reads_a_file_over_the_pcie_transport() {
 
 /// **On a GICv3 with an ITS the PCI disk interrupts by message** (milestone 1065 (MSI replaces the
 /// interrupt lines on aarch64 and riscv64) step 2): the same driver reads the same file, and a
-/// message reaches a driver as an LPI while it does. Only PCI functions have LPIs, and only the
-/// disk is working here. The previous test cannot tell an LPI from an INTx line. Skipped on a
+/// message reaches it as the disk's own LPI while it does. The previous test cannot tell an LPI from an INTx line. Skipped on a
 /// machine whose PCI functions use INTx.
 ///
 /// Falsification: replayable `system_tests/falsifications/user.block_driver_tests.the_pci_disk_interrupts_by_message_under_an_its.patch`
@@ -145,18 +144,16 @@ fn a_userspace_driver_reads_a_file_over_the_pcie_transport() {
 #[cfg(target_arch = "aarch64")]
 #[test_case]
 fn the_pci_disk_interrupts_by_message_under_an_its() {
+    use crate::arch::exceptions::msi_messages;
     use crate::arch::interrupt_controller::{MESSAGE_ROUTES, is_msi_routed};
     /// INTID of the first LPI.
     const FIRST: u32 = 8192;
     if !is_msi_routed() {
         crate::testing::skip!("INTx is this machine's route (a GIC with no ITS)");
     }
-    let messages = || -> usize {
-        (FIRST..FIRST + MESSAGE_ROUTES as u32)
-            .map(crate::arch::exceptions::msi_messages)
-            .sum()
-    };
-    let before = messages();
+    // The disk's own LPI is known only once it is brought up, so every count is read first.
+    let before: [usize; MESSAGE_ROUTES] =
+        core::array::from_fn(|index| msi_messages(FIRST + index as u32));
     // The runner attaches this disk whenever it attaches any; one refused a message is no disk.
     let report = virtual_io_service::start_pci(blk_image())
         .expect("no virtio-pci disk was brought up on a machine with an ITS");
@@ -166,10 +163,14 @@ fn the_pci_disk_interrupts_by_message_under_an_its() {
         b"nife: re",
         "the driver reported the wrong file contents over pci",
     );
-    let after = messages();
+    let interrupt = virtual_io_service::pci_disk_interrupt().expect("the disk has no interrupt");
+    let before = interrupt
+        .checked_sub(FIRST)
+        .and_then(|index| before.get(index as usize))
+        .unwrap_or_else(|| panic!("the disk was brought up on INTID {interrupt}, no LPI"));
     assert!(
-        after > before,
-        "the disk was read and no LPI reached a driver",
+        msi_messages(interrupt) > *before,
+        "the disk was read and LPI {interrupt} never reached its driver",
     );
 }
 

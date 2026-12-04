@@ -830,7 +830,22 @@ fn start_role_pci(image: &'static [u8], role: BlockDriverRole) -> Option<Rendezv
         Err(_) => (1, wire_mediated_pci(image, &d, role)?),
     };
     PCI_DISK_GRANT.store(grant, core::sync::atomic::Ordering::Relaxed);
+    PCI_DISK_INTERRUPT.store(d.intid, core::sync::atomic::Ordering::Relaxed);
     Some(report)
+}
+
+/// The interrupt number of the PCIe disk's last driver; 0 before any.
+static PCI_DISK_INTERRUPT: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+
+/// **The interrupt number the PCIe disk's last driver was routed**, or `None` before any started.
+/// For system tests, as [`pci_disk_was_granted_direct`] is.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by milestone/1065-aarch64-its-msi.
+pub fn pci_disk_interrupt() -> Option<u32> {
+    match PCI_DISK_INTERRUPT.load(core::sync::atomic::Ordering::Relaxed) {
+        0 => None,
+        intid => Some(intid),
+    }
 }
 
 /// **Whether the PCIe disk's last driver was granted direct**, or `None` before any started. The
