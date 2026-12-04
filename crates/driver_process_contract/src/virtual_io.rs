@@ -1,8 +1,8 @@
 //! **What the kernel and a virtio driver granted direct agree on**: which pages of the function's
 //! BARs the driver is mapped ([`register_window`]), where each virtio-pci structure sits in that
-//! window, and what the starter hands over about the function ([`HandOff`]). A driver granted mediated holds a `VirtualIo`
-//! capability instead and uses none of this. The virtio-pci layout itself is the specification's
-//! (virtio 1.2 section 4.1.4); this module holds only nife's process plan around it. See
+//! window, and what the starter hands over about the function ([`HandOff`]). A driver granted
+//! mediated holds a `VirtualIo` capability instead and uses none of this. The virtio-pci layout
+//! itself is the specification's (virtio 1.2 section 4.1.4); this module holds only nife's process plan around it. See
 //! `nifeos/record:design/roadmap/1062-the-device-control-planes-leave-the-kernel.md`, "Step 7".
 //!
 //! # BUGS
@@ -429,8 +429,8 @@ pub struct HandOff {
 const LAST_INTERRUPT_TABLE_ENTRY: u16 = 2047;
 
 /// The two packed words' fields share no bit (four `u16`s in word 0; a `u32` and a `u16` in word
-/// 1, beside 16 reserved bits), which the compiler checks here. The constant-assertion lint is off on purpose: the assertion
-/// is constant by construction, and the compiler checking it is its job.
+/// 1, beside 16 reserved bits), which the compiler checks here. The constant-assertion lint is off
+/// on purpose: the assertion is constant by construction, and the compiler checking it is its job.
 ///
 /// Name: provisional, minted 2026-11-11 (UTC) by lane/1062-virtio-direct-contract.
 #[allow(clippy::assertions_on_constants, clippy::eq_op)]
