@@ -851,3 +851,4 @@ riscv64	eb0fc8c33	call_reply	1.26	milestone 371 (a reply capability names a call
 riscv64	eb0fc8c33	broker_rtt	1.26	milestone 371 (a reply capability names a call): a reply capability names the call it answers, checked on every CALL and REPLY; bisected to this merge alone, measured against its parent
 x86_64	eb0fc8c33	call_reply	0.73	milestone 371 (a reply capability names a call): a reply capability names the call it answers, checked on every CALL and REPLY; bisected to this merge alone, measured against its parent
 x86_64	eb0fc8c33	broker_rtt	0.73	milestone 371 (a reply capability names a call): a reply capability names the call it answers, checked on every CALL and REPLY; bisected to this merge alone, measured against its parent
+riscv64	2b486127b	*	*	nightly-2026-11-21, the compiler alone: measured by the bump workflow at both pins and reproduced, and coremark, which touches no OS primitive, moved with the rest, so the step is code generation
