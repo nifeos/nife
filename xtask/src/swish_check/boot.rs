@@ -563,7 +563,7 @@ fn transcript_failures(leg: &Leg, console: &Console, failed: &mut Vec<String>) -
     }
     failed.extend(disk_grant_failure(&raw_transcript, arch, leg.fresh));
     failed.extend(display_grant_failure(&raw_transcript));
-    failed.extend(carve_refusal_failure(&raw_transcript));
+    failed.extend(carve_refusal_failure(&raw_transcript, arch, leg.fresh));
     failed.extend(slot_gauge_failure(arch, &after_hand_over(&raw_transcript)));
     failed.extend(stack_gauge_failures(arch, &console.gauges, &filtered));
     failed.extend(job_pool_failure(&filtered));
@@ -791,17 +791,19 @@ fn disk_grant_failure(raw: &str, arch: &str, fresh: bool) -> Option<String> {
 /// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
 const CARVE_REFUSED: &str = "its direct grant could not be carved, so it is granted mediated";
 
-/// **A failure line when `--direct-carve-refused` did not show the fall back**: no device said its
-/// carve was refused, a device was still granted direct, or a mediated grant found its interrupt
-/// line still held (the route the refused grant made, not taken back). The boot's own lines then
-/// show the mediated drivers working on their interrupts.
+/// **A failure line when `--direct-carve-refused` did not show the fall back**: on a boot whose
+/// filesystem disk is a PCI function (every x86_64 boot, and each boot after the first on the
+/// other two, which also carry the gpu) no device said its carve was refused; or a device was
+/// still granted direct; or a mediated grant found its interrupt line still held (the route the
+/// refused grant made, not taken back). The boot's own lines then show the mediated drivers
+/// working on their interrupts.
 ///
 /// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
-fn carve_refusal_failure(raw: &str) -> Option<String> {
+fn carve_refusal_failure(raw: &str, arch: &str, fresh: bool) -> Option<String> {
     if probe() != Probe::DirectCarveRefused {
         return None;
     }
-    if !raw.contains(CARVE_REFUSED) {
+    if (arch == "x86_64" || !fresh) && !raw.contains(CARVE_REFUSED) {
         return Some(format!("no device fell back: {CARVE_REFUSED:?} is missing"));
     }
     if let Some(line) = raw
