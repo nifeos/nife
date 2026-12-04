@@ -562,6 +562,7 @@ fn transcript_failures(leg: &Leg, console: &Console, failed: &mut Vec<String>) -
         failed.extend(gauge_failures(&raw_transcript));
     }
     failed.extend(disk_grant_failure(&raw_transcript, arch, leg.fresh));
+    failed.extend(self_test_disk_failure(&raw_transcript, arch));
     failed.extend(slot_gauge_failure(arch, &after_hand_over(&raw_transcript)));
     failed.extend(stack_gauge_failures(arch, &console.gauges, &filtered));
     failed.extend(job_pool_failure(&filtered));
@@ -779,6 +780,25 @@ fn disk_grant_failure(raw: &str, arch: &str, fresh: bool) -> Option<String> {
                 "was printed"
             },
         )
+    })
+}
+
+/// The self-test's line for disk 0, up to its outcome.
+const SELF_TEST_DISK: &str = "self-test       : block_device ";
+
+/// **A failure line when the self-test's disk check did not pass, or passed on the wrong grant.**
+/// Its verdict only reports, and `script/boot-check` boots no disk, so this is where a disk 0
+/// driver that stopped reading is caught. On x86_64 disk 0 is a virtio-pci function and is granted
+/// direct; on the other two it is a virtio-mmio transport, which stays mediated (milestone 1202
+/// (direct transports for the other four virtio drivers)).
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/self-test-disk-direct.
+fn self_test_disk_failure(raw: &str, arch: &str) -> Option<String> {
+    let line = raw.lines().find(|l| l.contains(SELF_TEST_DISK))?;
+    let passed = line.contains(&format!("{SELF_TEST_DISK}ok "));
+    let direct = line.contains("(granted direct)");
+    (!passed || direct != (arch == "x86_64")).then(|| {
+        format!("the self-test's disk 0 check did not pass on the grant expected: {line:?}")
     })
 }
 

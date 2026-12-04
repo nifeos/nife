@@ -24,6 +24,7 @@ use self_test_contract::self_test_program::{
 
 use super::*;
 use crate::boot_steps::Entropy;
+use crate::devices::DeviceGrant;
 
 /// Where the progenitor maps the transcript frame, read-only, to print it.
 const TRANSCRIPT_VIEW_VIRTUAL_ADDRESS: u64 = PAIR_PAGES.page(0x0f90_0000).start();
@@ -52,7 +53,7 @@ const SELF_TEST_BUDGET_SLACK_PAGES: u64 = 192;
 pub(super) struct SelfTestGrants {
     page: bool,
     random_number_generator: bool,
-    disk: Option<[u64; 3]>,
+    disk: Option<DeviceGrant>,
     screen: bool,
 }
 
@@ -105,7 +106,7 @@ pub(super) fn run_self_test(
         capability_delete(g.self_test_random_number_generator);
     }
     if let Some(disk) = grants.disk {
-        drop_capabilities(&disk);
+        disk.drop();
     }
     transcript
 }
@@ -131,7 +132,7 @@ fn run_measured(
         lengths_bytes: lengths,
         images,
         head,
-    }) = image_table((fs, table), entropy)
+    }) = image_table((fs, table), entropy, grants.disk)
     else {
         return none;
     };
@@ -232,7 +233,11 @@ struct ImageTable {
 
 /// **Read the images the table vouches for and write the header**, or `None` when they do not fit
 /// the program's address space.
-fn image_table((fs, table): (&nifefs::Fs<'static>, &str), entropy: &Entropy) -> Option<ImageTable> {
+fn image_table(
+    (fs, table): (&nifefs::Fs<'static>, &str),
+    entropy: &Entropy,
+    disk: Option<DeviceGrant>,
+) -> Option<ImageTable> {
     let source = match (entropy.client, entropy.from_instruction) {
         (None, _) => entropy_source::NONE,
         (Some(_), true) => entropy_source::INSTRUCTION,
@@ -254,6 +259,9 @@ fn image_table((fs, table): (&nifefs::Fs<'static>, &str), entropy: &Entropy) -> 
     }
     let mut words = [0u64; header::COUNT];
     words[header::ENTROPY_SOURCE] = source;
+    if let Some(DeviceGrant::Direct(disk)) = disk {
+        words[header::DISK_REGISTER_PAGES] = u64::from(disk.register_pages);
+    }
     words[header::IMAGE_BYTE_COUNTS..].copy_from_slice(&lengths);
     let mut head = [0u8; header::COUNT * 8];
     for (chunk, w) in head.as_chunks_mut::<8>().0.iter_mut().zip(words) {
@@ -273,8 +281,8 @@ fn placements(
     g: &Endowed,
     grants: SelfTestGrants,
     entropy: &Entropy,
-) -> ([(u64, u64, u64); 6], usize) {
-    let mut placed = [(0u64, 0u64, 0u64); 6];
+) -> ([(u64, u64, u64); 7], usize) {
+    let mut placed = [(0u64, 0u64, 0u64); 7];
     let mut n = 0;
     let mut place = |child_slot, ours, rights| {
         placed[n] = (child_slot, ours, rights);
@@ -295,7 +303,33 @@ fn placements(
             moho_abi::rights::WRITE,
         );
     }
-    if let Some([transport, interrupt, direct_memory_access]) = grants.disk {
+    if let Some(DeviceGrant::Direct(disk)) = grants.disk {
+        // `GRANT` on the interrupt, because the program passes it on to `block_driver`; the
+        // registers, the DMA run and the record it only maps into the driver, which needs none.
+        // The kernel reset the device when it carved the grant, and the driver is built once, so
+        // nothing resets it here.
+        place(
+            slot::DISK_TRANSPORT,
+            disk.registers,
+            moho_abi::rights::READ | moho_abi::rights::WRITE,
+        );
+        place(
+            slot::DISK_INTERRUPT,
+            disk.interrupt,
+            moho_abi::rights::READ | moho_abi::rights::GRANT,
+        );
+        place(
+            slot::DISK_DIRECT_MEMORY_ACCESS,
+            disk.run,
+            moho_abi::rights::READ | moho_abi::rights::WRITE,
+        );
+        place(
+            slot::DISK_HAND_OFF_RECORD,
+            disk.record,
+            moho_abi::rights::READ,
+        );
+    }
+    if let Some(DeviceGrant::Mediated([transport, interrupt, direct_memory_access])) = grants.disk {
         // `GRANT` on the transport and the interrupt, because the program passes both on to
         // `block_driver`; the DMA page it only maps into the driver, which needs none.
         place(

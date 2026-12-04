@@ -50,7 +50,7 @@ pub(super) struct Devices {
     pub(super) keyboard: Option<DeviceGrant>,
     /// Disk 0's virtio trio, all with `GRANT`, passed to `boot_self_test`'s `block_device` check
     /// and then deleted.
-    pub(super) self_test_disk: Option<[u64; 3]>,
+    pub(super) self_test_disk: Option<DeviceGrant>,
     /// The filesystem disk, unmounted (milestone 811 (the boot services leave the kernel)): a
     /// second virtio disk. The supervision tree's block driver and filesystem server are built on
     /// it.
@@ -151,7 +151,7 @@ impl Devices {
             network: trio(Kind::VIRTUAL_IO_NETWORK, 0),
             gpu,
             keyboard: DeviceGrant::from_page(page, Kind::VIRTUAL_IO_KEYBOARD, 0),
-            self_test_disk: trio(Kind::VIRTUAL_IO_BLOCK, 0),
+            self_test_disk: DeviceGrant::from_page(page, Kind::VIRTUAL_IO_BLOCK, 0),
             file_system_disk: DeviceGrant::from_page(page, Kind::VIRTUAL_IO_BLOCK, 1),
             non_volatile_memory_express_disk,
             real_time_clock,

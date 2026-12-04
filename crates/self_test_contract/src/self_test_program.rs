@@ -30,7 +30,8 @@ pub mod slot {
     ///
     /// Name: ratified 2026-11-14 (UTC), block 1078.
     pub const TRUE_RANDOM_NUMBER_GENERATOR: u64 = 3;
-    /// Disk 0's `VirtualIo` transport, when this machine has a virtio disk.
+    /// Disk 0's `VirtualIo` transport, when this machine has a virtio disk; on a disk granted
+    /// direct, the `DeviceFrame` run over its register window instead.
     ///
     /// Name: provisional.
     pub const DISK_TRANSPORT: u64 = 4;
@@ -39,7 +40,8 @@ pub mod slot {
     /// Name: provisional.
     pub const DISK_INTERRUPT: u64 = 5;
     /// Disk 0's direct memory access (DMA) page, which records its own physical base in its last
-    /// word.
+    /// word; on a disk granted direct, its one-page DMA run, whose base the device handoff record
+    /// carries instead.
     ///
     /// Name: provisional.
     pub const DISK_DIRECT_MEMORY_ACCESS: u64 = 6;
@@ -48,6 +50,10 @@ pub mod slot {
     ///
     /// Name: provisional.
     pub const OWN_THREAD: u64 = 7;
+    /// Disk 0's device handoff record, on a disk granted direct ([`super::header::DISK_REGISTER_PAGES`]).
+    ///
+    /// Name: provisional, minted 2026-12-04 (UTC) by lane/self-test-disk-direct.
+    pub const DISK_HAND_OFF_RECORD: u64 = 8;
 }
 
 /// Where the kernel-half page (`crate::kernel_half`) is mapped, read-only.
@@ -78,6 +84,17 @@ pub const DIRECT_MEMORY_ACCESS_PEEK_VIRTUAL_ADDRESS: u64 = 0x0062_0000;
 ///
 /// Name: provisional.
 pub const BLOCK_DRIVER_DIRECT_MEMORY_ACCESS_VIRTUAL_ADDRESS: u64 = 0x0090_0000;
+
+/// Where the program maps disk 0's register run in the driver it builds, on a disk granted
+/// direct; the driver reads it off its startup page.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/self-test-disk-direct.
+pub const BLOCK_DRIVER_REGISTERS_VIRTUAL_ADDRESS: u64 = 0x0100_0000;
+
+/// Where the program maps disk 0's device handoff record in that driver, read-only.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/self-test-disk-direct.
+pub const BLOCK_DRIVER_HAND_OFF_VIRTUAL_ADDRESS: u64 = 0x0300_0000;
 
 /// An address nothing maps in `kernel_test_subject`, for the `supervised` check to fault on.
 ///
@@ -134,11 +151,16 @@ pub mod header {
     ///
     /// Name: provisional.
     pub const ENTROPY_SOURCE: usize = 0;
+    /// How many pages disk 0's register run spans when the disk is granted direct, and 0 when it
+    /// is granted mediated or absent: the word that says which.
+    ///
+    /// Name: provisional, minted 2026-12-04 (UTC) by lane/self-test-disk-direct.
+    pub const DISK_REGISTER_PAGES: usize = 1;
     /// Each image's length in bytes, in [`super::image`] order; 0 for one the archive lacked or
     /// the measurement refused.
     ///
     /// Name: provisional.
-    pub const IMAGE_BYTE_COUNTS: usize = 1;
+    pub const IMAGE_BYTE_COUNTS: usize = 2;
     /// The number of words in use.
     ///
     /// Name: provisional.
@@ -147,7 +169,8 @@ pub mod header {
 
 // The header holds the entropy source and then one length per image, and nothing past them.
 const _: () = assert!(header::COUNT - header::IMAGE_BYTE_COUNTS == image::COUNT);
-const _: () = assert!(header::ENTROPY_SOURCE < header::IMAGE_BYTE_COUNTS);
+const _: () = assert!(header::ENTROPY_SOURCE < header::DISK_REGISTER_PAGES);
+const _: () = assert!(header::DISK_REGISTER_PAGES + 1 == header::IMAGE_BYTE_COUNTS);
 
 /// **What the boot's entropy service draws from**, so the `entropy` check can say.
 ///
