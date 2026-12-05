@@ -146,7 +146,7 @@ checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
 [[package]]
 name = "rsext4"
 version = "0.10.0-partsfoundry.1"
-source = "git+https://github.com/partsfoundry/rsext4?rev=d03f9c327b4aca88a44c801846f23dc5cdd9a0ac#d03f9c327b4aca88a44c801846f23dc5cdd9a0ac"
+source = "git+https://github.com/partsfoundry/rsext4?rev=8c7b5f5b1d66f45436cba39481b852f670d0403a#8c7b5f5b1d66f45436cba39481b852f670d0403a"
 dependencies = [
  "bitflags",
  "spinning_top",
@@ -156,7 +156,7 @@ dependencies = [
 [[package]]
 name = "rsext4-fuzz"
 version = "0.0.0"
-source = "git+https://github.com/partsfoundry/rsext4?rev=d03f9c327b4aca88a44c801846f23dc5cdd9a0ac#d03f9c327b4aca88a44c801846f23dc5cdd9a0ac"
+source = "git+https://github.com/partsfoundry/rsext4?rev=8c7b5f5b1d66f45436cba39481b852f670d0403a#8c7b5f5b1d66f45436cba39481b852f670d0403a"
 dependencies = [
  "libfuzzer-sys",
  "rsext4",

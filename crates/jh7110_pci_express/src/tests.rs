@@ -377,7 +377,7 @@ fn the_link_poll_budget_is_a_hundred_reads_a_millisecond_apart() {
 }
 
 /// NetBSD's `jh7110_pcie_atr_init` and FreeBSD's `jh7110_pcie_set_atr` open inbound entry 0 over
-/// 2^38 bytes from bus address 0, setting the size in what the word already holds.
+/// 2^38 bytes from bus address 0, keeping the rest of the word.
 #[test]
 fn bring_up_opens_the_inbound_window_over_all_of_memory() {
     let mut simulated = Simulated::new(PortNumber::One);
@@ -399,6 +399,34 @@ fn bring_up_opens_the_inbound_window_over_all_of_memory() {
     assert_eq!(
         bridge::translated_size_bytes(0x25 << 1 | bridge::TRANSLATION_ENABLE),
         Some(1 << 38)
+    );
+}
+
+/// A cold VisionFive 2 holds `0x3b` in this word: enabled, size field `0x1d`. The size has to replace
+/// that field. `OR`ed in, it reads `0x7b`, which is 2^62 bytes.
+#[test]
+fn bring_up_replaces_the_inbound_size_the_entry_already_holds() {
+    let mut simulated = Simulated::new(PortNumber::One);
+    simulated
+        .words
+        .insert((Block::Bridge, bridge::INBOUND_SOURCE_LOW), 0x3b);
+    bring_up(&mut simulated, &PortNumber::One.mainline()).unwrap();
+    let source = simulated.words[&(Block::Bridge, bridge::INBOUND_SOURCE_LOW)];
+    assert_eq!(source, 0x4b);
+    assert_eq!(bridge::translated_size_bytes(source), Some(1 << 38));
+}
+
+/// The entry's enable bit and source address stay as the entry holds them: only the size changes.
+#[test]
+fn bring_up_leaves_the_inbound_enable_bit_and_source_alone() {
+    let mut simulated = Simulated::new(PortNumber::One);
+    simulated
+        .words
+        .insert((Block::Bridge, bridge::INBOUND_SOURCE_LOW), 0xabcd_e03a);
+    bring_up(&mut simulated, &PortNumber::One.mainline()).unwrap();
+    assert_eq!(
+        simulated.words[&(Block::Bridge, bridge::INBOUND_SOURCE_LOW)],
+        0xabcd_e04a
     );
 }
 

@@ -220,7 +220,8 @@ macro_rules! skip_without_hackbench {
                  basalt-fetch` ran and its hackbench did not reach the archive"
             );
             crate::testing::skip!(
-                "no hackbench in this archive: `cargo xtask basalt-fetch` fetches it (milestone 907)"
+                "no hackbench in this archive: `cargo xtask basalt-fetch` fetches it (milestone \
+                 907), and NIFE_HACKBENCH_REQUIRED=1 packs it"
             );
         }
         if clock_service::machine_has_no_rtc() {

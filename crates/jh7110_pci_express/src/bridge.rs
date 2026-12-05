@@ -193,9 +193,10 @@ pub const INBOUND_SOURCE_LOW: u32 = 0x600;
 pub const INBOUND_SOURCE_HIGH: u32 = 0x604;
 /// The size field the bring-up sets in [`INBOUND_SOURCE_LOW`], already shifted: `0x25` (FreeBSD's
 /// `ATR0_PCIE_ATR_SIZE`, which its driver shifts as it writes), a window of 2^38 bytes (256 GiB)
-/// from bus address 0, so that a device's direct memory access reaches all of memory. NetBSD's
-/// `jh7110_pcie_atr_init` and FreeBSD's `jh7110_pcie_set_atr` write it; OpenBSD's driver leaves the
-/// entry as it finds it.
+/// from bus address 0, so that a device's direct memory access reaches all of memory. It is the
+/// field's value, so it replaces what [`TRANSLATION_SIZE_ORDER_MASK`] covers. NetBSD's
+/// `jh7110_pcie_atr_init` and FreeBSD's `jh7110_pcie_set_atr` OR it into the word instead; OpenBSD's
+/// driver leaves the entry as it finds it.
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by lane lane/bsd-jh7110-pci-express.
 pub const INBOUND_SIZE_ORDER: u32 = 0x25 << 1;

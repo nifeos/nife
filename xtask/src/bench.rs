@@ -9,7 +9,7 @@ use crate::archive::{
     riscv64_initial_ramdisk_path, x86_initial_ramdisk_path,
 };
 use crate::arguments::{Flag, Words};
-use crate::disk::{disk_path, mkdisk, mkredoxfs, redoxfs_server_build};
+use crate::disk::{disk_path, mkdisk, mkredoxfs};
 use crate::host::{flag_value, kernel_elf, workspace_root};
 use crate::{
     RELEASE, RISCV64_TARGET, RUNNER, TARGET, X86_TARGET, cargo_profiled, profile_dir, user,
@@ -170,15 +170,14 @@ fn leg(real: bool, check: bool, save: bool, features: &str) -> bool {
     // self-skip on one hart. Only meaningful with `--real`.
     let smp = std::env::args().any(|a| a == "--smp");
 
-    // For --smp, the FS server goes before `user()` so the archive packs it, and the RedoxFS image
-    // is the second mmio disk `fs_read` opens. Without it the bench skips, so the icount gate's
-    // build never needs it.
-    if (smp && !redoxfs_server_build(TARGET))
-        // `fs_walk` (milestone 606 (a directory walk costs what it does on Linux)) runs
-        // `std_exerciser`, which reaches the archive only if built first, from this worktree's own
-        // std farm (nifeos/record:notes/std.md).
-        || (smp && !crate::farm::std_exerciser())
-        || !mkdisk()
+    // `fs_walk` (milestone 606 (a directory walk costs what it does on Linux)) runs
+    // `std_exerciser`, so `--smp`'s archive carries the test programs, built by `user()`'s packer
+    // from this worktree's own std farm (nifeos/record:notes/std.md). `rg_search` runs `rg` only
+    // when the run asks for basalt's programs (`crate::archive::is_basalt_packed`).
+    crate::archive::PACKS_TEST_PROGRAMS.store(smp, std::sync::atomic::Ordering::Relaxed);
+    // For --smp, the RedoxFS image is the second mmio disk `fs_read` opens. Without it the bench
+    // skips, so the icount gate's build never needs it.
+    if !mkdisk()
         || !user()
         || (smp && !mkredoxfs())
         || !cargo_profiled(&[

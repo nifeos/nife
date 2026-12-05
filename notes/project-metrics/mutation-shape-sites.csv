@@ -1,4 +1,4 @@
-# census=2026-12-03 run=47062916832 sha=0f5d2b2b17e228d8a2ac3f19f3439247fabaced6
+# census=2026-12-04 run=47294048709 sha=2255bc15f45551d144d0167418eb6f9ea756ad70
 crate,function,mutation,path,line,verdict,detail
 boot_ladder,Tally::fail_unrecorded,replace | with ^,crates/boot_ladder/src/verdict.rs,229,site,let missing = !(self.passed | self.failed | self.absent) & all_checks();
 boot_ladder,Tally::fail_unrecorded,replace | with ^,crates/boot_ladder/src/verdict.rs,229,site,let missing = !(self.passed | self.failed | self.absent) & all_checks();
@@ -63,17 +63,16 @@ driver_process_contract::power_management_chip_route,Target::pack,replace | with
 driver_process_contract::power_management_chip_route,Target::pack,replace | with ^,crates/driver_process_contract/src/power_management_chip_route.rs,154,site,self.chip as u64 | (self.register as u64) << 8 | (self.bit as u64) << 16
 driver_process_contract::power_management_chip_route,pack_timing,replace | with ^,crates/driver_process_contract/src/power_management_chip_route.rs,182,site,"timing.control as u64 | (timing.high_count as u64) << 32,"
 driver_process_contract::power_management_chip_route,pack_timing,replace | with ^,crates/driver_process_contract/src/power_management_chip_route.rs,183,site,"timing.low_count as u64 | (timing.data_hold as u64) << 32,"
-driver_process_contract::virtual_io,HandOff::pack,replace | with ^,crates/driver_process_contract/src/virtual_io.rs,458,site,| (self.notify as u64) << 16
-driver_process_contract::virtual_io,HandOff::pack,replace | with ^,crates/driver_process_contract/src/virtual_io.rs,459,site,| (self.interrupt_status as u64) << 32
-driver_process_contract::virtual_io,HandOff::pack,replace | with ^,crates/driver_process_contract/src/virtual_io.rs,460,site,"| (device as u64) << 48,"
-driver_process_contract::virtual_io,HandOff::pack,replace | with ^,crates/driver_process_contract/src/virtual_io.rs,461,site,"self.notify_off_multiplier as u64 | (vector as u64) << 32 | (self.role as u64) << 48,"
-driver_process_contract::virtual_io,HandOff::pack,replace | with ^,crates/driver_process_contract/src/virtual_io.rs,461,site,"self.notify_off_multiplier as u64 | (vector as u64) << 32 | (self.role as u64) << 48,"
+driver_process_contract::virtual_io,HandOff::pack,replace | with ^,crates/driver_process_contract/src/virtual_io.rs,456,site,| (self.notify as u64) << 16
+driver_process_contract::virtual_io,HandOff::pack,replace | with ^,crates/driver_process_contract/src/virtual_io.rs,457,site,| (self.interrupt_status as u64) << 32
+driver_process_contract::virtual_io,HandOff::pack,replace | with ^,crates/driver_process_contract/src/virtual_io.rs,458,site,"| (device as u64) << 48,"
+driver_process_contract::virtual_io,HandOff::pack,replace | with ^,crates/driver_process_contract/src/virtual_io.rs,459,site,"self.notify_off_multiplier as u64 | (vector as u64) << 32,"
 ext4_server,,replace | with ^,crates/ext4_server/src/server.rs,41,site,const READ_ONLY_ROOT_RIGHTS: u64 = rights::ENUMERATE | rights::READ | rights::DESCEND;
 ext4_server,,replace | with ^,crates/ext4_server/src/server.rs,41,site,const READ_ONLY_ROOT_RIGHTS: u64 = rights::ENUMERATE | rights::READ | rights::DESCEND;
-ext4_server,Server<V>::open,replace | with ^,crates/ext4_server/src/server.rs,405,site,if rights.denies_all(rights::READ | rights::WRITE) {
-ext4_server,Server<V>::open,replace | with ^,crates/ext4_server/src/server.rs,417,site,let rights = rights.attenuate(rights::READ | rights::WRITE);
-ext4_server,Server<V>::create,replace | with ^,crates/ext4_server/src/server.rs,692,site,let rights = rights.attenuate(rights::READ | rights::WRITE);
-ext4_server,Server<V>::set_modification_time,replace | with ^,crates/ext4_server/src/server.rs,888,site,"Some(_) => rights::WRITE | rights::SET_MODIFICATION_TIME_AT,"
+ext4_server,Server<V>::open,replace | with ^,crates/ext4_server/src/server.rs,411,site,if rights.denies_all(rights::READ | rights::WRITE) {
+ext4_server,Server<V>::open,replace | with ^,crates/ext4_server/src/server.rs,423,site,let rights = rights.attenuate(rights::READ | rights::WRITE);
+ext4_server,Server<V>::create,replace | with ^,crates/ext4_server/src/server.rs,698,site,let rights = rights.attenuate(rights::READ | rights::WRITE);
+ext4_server,Server<V>::set_modification_time,replace | with ^,crates/ext4_server/src/server.rs,894,site,"Some(_) => rights::WRITE | rights::SET_MODIFICATION_TIME_AT,"
 firmware_configuration,DmaCommand::read,replace | with ^,crates/firmware_configuration/src/lib.rs,82,site,"control: ((key as u32) << 16) | control::SELECT | control::READ,"
 firmware_configuration,DmaCommand::read,replace | with ^,crates/firmware_configuration/src/lib.rs,82,site,"control: ((key as u32) << 16) | control::SELECT | control::READ,"
 firmware_configuration,DmaCommand::write,replace | with ^,crates/firmware_configuration/src/lib.rs,106,site,"control: ((key as u32) << 16) | control::SELECT | control::WRITE,"
@@ -87,13 +86,13 @@ graphics_contract,req,replace | with ^,crates/graphics_contract/src/lib.rs,165,s
 graphics_contract,rect,replace | with ^,crates/graphics_contract/src/lib.rs,201,site,| (((y as u64) & 0x3fff) << 14)
 graphics_contract,rect,replace | with ^,crates/graphics_contract/src/lib.rs,202,site,| (((w as u64) & 0x3fff) << 28)
 graphics_contract,rect,replace | with ^,crates/graphics_contract/src/lib.rs,203,site,| (((h as u64) & 0x3fff) << 42)
-hot_swap_contract,,replace << with >>,crates/hot_swap_contract/src/lib.rs,217,literal,a zero feed or amount: 1 and 0
-hot_swap_contract,,replace << with >>,crates/hot_swap_contract/src/lib.rs,234,literal,a zero feed or amount: 1 and 0
-hot_swap_contract,survey_counts,replace | with ^,crates/hot_swap_contract/src/lib.rs,271,site,saturate(ready) | (saturate(running) << 8) | (saturate(blocked) << 16) | (saturate(dead) << 24)
-hot_swap_contract,survey_counts,replace | with ^,crates/hot_swap_contract/src/lib.rs,271,site,saturate(ready) | (saturate(running) << 8) | (saturate(blocked) << 16) | (saturate(dead) << 24)
-hot_swap_contract,survey_counts,replace | with ^,crates/hot_swap_contract/src/lib.rs,271,site,saturate(ready) | (saturate(running) << 8) | (saturate(blocked) << 16) | (saturate(dead) << 24)
-hot_swap_contract,state_blob,replace | with ^,crates/hot_swap_contract/src/lib.rs,453,site,"[STATE_MAGIC | layout, tally]"
-hot_swap_contract,tag,replace | with ^,crates/hot_swap_contract/src/lib.rs,715,site,(version << 32) | (seq & 0xffff_ffff)
+hot_swap_contract,,replace << with >>,crates/hot_swap_contract/src/lib.rs,219,literal,a zero feed or amount: 1 and 0
+hot_swap_contract,,replace << with >>,crates/hot_swap_contract/src/lib.rs,236,literal,a zero feed or amount: 1 and 0
+hot_swap_contract,survey_counts,replace | with ^,crates/hot_swap_contract/src/lib.rs,273,site,saturate(ready) | (saturate(running) << 8) | (saturate(blocked) << 16) | (saturate(dead) << 24)
+hot_swap_contract,survey_counts,replace | with ^,crates/hot_swap_contract/src/lib.rs,273,site,saturate(ready) | (saturate(running) << 8) | (saturate(blocked) << 16) | (saturate(dead) << 24)
+hot_swap_contract,survey_counts,replace | with ^,crates/hot_swap_contract/src/lib.rs,273,site,saturate(ready) | (saturate(running) << 8) | (saturate(blocked) << 16) | (saturate(dead) << 24)
+hot_swap_contract,state_blob,replace | with ^,crates/hot_swap_contract/src/lib.rs,455,site,"[STATE_MAGIC | layout, tally]"
+hot_swap_contract,tag,replace | with ^,crates/hot_swap_contract/src/lib.rs,717,site,(version << 32) | (seq & 0xffff_ffff)
 jh7110_clock_and_reset_contract,request,replace | with ^,crates/jh7110_clock_and_reset_contract/src/lib.rs,97,site,((operation & 0xff) << OPERATION_SHIFT) | index as u64
 jh7110_clock_and_reset_contract,,replace | with ^,crates/jh7110_clock_and_reset_contract/src/lib.rs,240,site,const SUMMARY_BITS: u64 = 0xffff_ffff | 1 << 32 | 0xff << 40;
 jh7110_clock_and_reset_contract,,replace | with ^,crates/jh7110_clock_and_reset_contract/src/lib.rs,240,site,const SUMMARY_BITS: u64 = 0xffff_ffff | 1 << 32 | 0xff << 40;
@@ -125,8 +124,8 @@ machine_discovery,,replace << with >>,crates/machine_discovery/src/acpi/madt.rs,
 machine_discovery,PixelOrder::store,replace | with ^,crates/machine_discovery/src/framebuffer.rs,53,site,(rrggbb & 0x0000_ff00) | ((rrggbb & 0xff) << 16) | ((rrggbb >> 16) & 0xff)
 machine_discovery,PixelOrder::store,replace | with ^,crates/machine_discovery/src/framebuffer.rs,53,site,(rrggbb & 0x0000_ff00) | ((rrggbb & 0xff) << 16) | ((rrggbb >> 16) & 0xff)
 machine_discovery,parse_hex,replace | with ^,crates/machine_discovery/src/framebuffer.rs,266,site,value = (value << 4) | u64::from(digit);
-machine_discovery,parse_register_property,replace | with ^,crates/machine_discovery/src/jh7110/clock_and_reset.rs,217,site,"(big_endian_word(0) << 32) | big_endian_word(4),"
-machine_discovery,parse_register_property,replace | with ^,crates/machine_discovery/src/jh7110/clock_and_reset.rs,218,site,"(big_endian_word(8) << 32) | big_endian_word(12),"
+machine_discovery,parse_register_property,replace | with ^,crates/machine_discovery/src/jh7110/clock_and_reset.rs,218,site,"(big_endian_word(0) << 32) | big_endian_word(4),"
+machine_discovery,parse_register_property,replace | with ^,crates/machine_discovery/src/jh7110/clock_and_reset.rs,219,site,"(big_endian_word(8) << 32) | big_endian_word(12),"
 machine_discovery,select_reduced_gigabit_media_independent_interface,replace | with ^,crates/machine_discovery/src/jh7110/designware_ethernet.rs,151,site,| REDUCED_GIGABIT_MEDIA_INDEPENDENT_INTERFACE_SELECT << PORT_0_SYSTEM_CONTROLLER_SHIFT
 machine_discovery,prefetch_window,replace | with ^,crates/machine_discovery/src/jh7110/pci_express.rs,76,site,let bus = (word(1)? << 32) | word(2)?;
 machine_discovery,prefetch_window,replace | with ^,crates/machine_discovery/src/jh7110/pci_express.rs,77,site,let processor = (word(3)? << 32) | word(4)?;
@@ -137,6 +136,7 @@ machine_discovery,memory_window_32_bit,replace | with ^,crates/machine_discovery
 machine_discovery,,replace << with >>,crates/machine_discovery/src/riscv64.rs,357,literal,a zero feed or amount: 1 and 0
 machine_discovery,eid,replace | with ^,crates/machine_discovery/src/riscv64.rs,376,site,acc = (acc << 8) | b[i] as usize;
 machine_discovery,pmu_event,replace | with ^,crates/machine_discovery/src/riscv64.rs,933,site,(event_type << 16) | code
+machine_discovery,word,replace | with ^,crates/machine_discovery/src/screen_read_back.rs,113,site,0x0050_0000 | (index as u32 & 0x000f_ffff)
 machine_discovery,,replace << with >>,crates/machine_discovery/src/x86_64.rs,347,literal,a zero feed or amount: 1 and 0
 measured_boot,Sha256::compress,replace ^ with |,crates/measured_boot/src/lib.rs,147,site,let ch = (e & f) ^ ((!e) & g);
 measured_boot,Sha256::compress,replace ^ with |,crates/measured_boot/src/lib.rs,154,site,let maj = (a & b) ^ (a & c) ^ (b & c);
@@ -169,8 +169,8 @@ supervision_contract,Supervised::encode,replace | with ^,crates/supervision_cont
 supervision_contract,Supervised::encode,replace | with ^,crates/supervision_contract/src/tree_plan.rs,274,site,| u64::from(m.mode) << 8
 supervision_contract,Supervised::encode,replace | with ^,crates/supervision_contract/src/tree_plan.rs,275,site,| u64::from(m.kind.0) << 16
 supervision_contract,Supervised::encode,replace | with ^,crates/supervision_contract/src/tree_plan.rs,276,site,| u64::from(m.pages) << 32;
-system_log_contract,kernel_ring::Ring<'a>::read,replace >> with <<,crates/system_log_contract/src/lib.rs,522,site,"kind: ((m >> 32) & 0xff) as u8,"
-system_log_contract,console::chunk,replace | with ^,crates/system_log_contract/src/lib.rs,584,site,(OPERATION_KERNEL_LINE << 56) | n as u64
+system_log_contract,kernel_ring::Ring<'a>::read,replace >> with <<,crates/system_log_contract/src/lib.rs,521,site,"kind: ((m >> 32) & 0xff) as u8,"
+system_log_contract,console::chunk,replace | with ^,crates/system_log_contract/src/lib.rs,625,site,(OPERATION_KERNEL_LINE << 56) | n as u64
 timetable,request,replace | with ^,crates/timetable/src/registration.rs,89,site,(seq << 8) | (operation & 0xff)
 timetable,verdict,replace | with ^,crates/timetable/src/registration.rs,123,site,"Admission::Unbacked(u) => KIND_UNBACKED | (unbacked_code(*u) << 2),"
 timetable,verdict,replace | with ^,crates/timetable/src/registration.rs,125,site,if kept { base | KEPT_PHASE } else { base }

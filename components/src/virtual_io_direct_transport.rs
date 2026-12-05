@@ -98,10 +98,11 @@ pub fn is_reset() -> bool {
 
 /// **Take a direct grant, if this process holds one**: the startup page lists a register window,
 /// a DMA region and a device handoff record, and the record names one of `R`'s roles, the virtio
-/// device type that role drives, and a handoff whose structures fit the window. `None` for a process
-/// granted mediated, whose startup page lists no register window. A direct grant whose record is
-/// missing, refused ([`device_hand_off::read`]) or does not fit panics before any register access:
-/// no starter writes one, and a driver that went on would drive a device it does not know.
+/// device type that role drives, and a handoff whose structures fit the window. `None` for a
+/// process granted mediated, whose startup page lists no register window. A direct grant whose
+/// record is missing, refused ([`device_hand_off::read`]) or does not fit panics before any
+/// register access: no starter writes one, and a driver that went on would drive a device it does
+/// not know.
 ///
 /// Called once, first thing in `_start`, before any register access.
 ///

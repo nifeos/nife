@@ -138,11 +138,22 @@ tar -xJf "$work/qemu.tar.xz" -C "$work"
     # edk2 firmware under `$prefix/share/qemu`, where helpers/qemu-uefi-x86_64.sh looks first.
     # On macOS three flags more (nifeos/record:notes/qemu.md, BUGS): `hw/display/apple-gfx.m` does not link on the
     # SDK without the Cocoa display and the paravirtualized graphics device off, and the suite runs
-    # headless anyway; and configure stops in `mkvenv` under Apple's python3 (3.9), so Homebrew's
-    # is named.
+    # headless anyway; and Homebrew's python3 is named, because Apple's (3.9.6) passes configure's
+    # own `>= 3.9` check and then fails in `mkvenv`: its venv's setuptools cannot do the editable
+    # install of QEMU's python/ package (no PEP 660 `build_editable` hook). Letting configure search
+    # PATH, or gating PATH's python3 on its version, still takes Apple's whenever /usr/bin comes
+    # first. `$(brew --prefix)/bin/python3` is the link `brew install python` above makes for
+    # whichever python@3.x is Homebrew's default; a keg's `libexec/bin` is not, since python@3.15's
+    # has `python` but no `python3`.
     macos_flags=
     if [ "$os" = Darwin ]; then
-        macos_flags="--python=$(brew --prefix python)/libexec/bin/python3 --disable-cocoa --disable-pvg"
+        brew_python="$(brew --prefix)/bin/python3"
+        if [ ! -x "$brew_python" ]; then
+            echo "ci-qemu: $brew_python is missing; QEMU's configure needs Homebrew's python3." >&2
+            echo "  Run 'brew link python', then re-run script/ci-qemu." >&2
+            exit 1
+        fi
+        macos_flags="--python=$brew_python --disable-cocoa --disable-pvg"
     fi
     # shellcheck disable=SC2086 # macos_flags is a list of whitespace-free words, or nothing
     ./configure $macos_flags \

@@ -192,7 +192,7 @@ pub(crate) fn test() -> bool {
     if !host_pass(hvf, filter.is_some()) {
         return false;
     }
-    if !build_suite_programs(legs) {
+    if !build_suite_programs() {
         return false;
     }
     attach_test_leg_devices();
@@ -601,43 +601,17 @@ fn host_tests() -> bool {
     true
 }
 
-/// **The programs every leg's archive packs that the suite builds first**: `std_exerciser` and the
-/// nifefs data disk, then the TLS graph's programs and the C library's contract program for the
-/// legs this run boots.
-pub(crate) fn build_suite_programs(legs: ArchLegs) -> bool {
-    // Build the std demo (milestone 27 (Rust `std` on the native ABI)) for every custom target
-    // first, so every initial ramdisk carries it: has_initial_ramdisk_aarch64 (inside `user`) packs the
-    // aarch64 std_exerciser, has_initial_ramdisk_riscv64 packs the riscv one. Outside the leg guards
-    // below because BOTH legs need it, and the nifefs data disk with it: it is arch-neutral, and
-    // the riscv leg reads it whether or not the aarch64 leg ran.
+/// **Ask every leg's archive for the test programs**, and build what is shared across legs first:
+/// `std_exerciser` for every custom target (its abort sweep reads that build) and the nifefs data
+/// disk, which is arch-neutral. Each packer then builds the test programs for its own target and
+/// refuses an archive without one (`crate::archive::PACKS_TEST_PROGRAMS`), so a build that breaks
+/// fails this gate instead of turning tests into skips.
+pub(crate) fn build_suite_programs() -> bool {
+    crate::archive::PACKS_TEST_PROGRAMS.store(true, std::sync::atomic::Ordering::Relaxed);
     if !std_exerciser() || !mkdisk() {
         return false;
     }
-    // The TLS graph's programs, for the legs this run boots (milestone 855 (the TLS graph enters
-    // the gated build)): `cryptography_exerciser`, `pinned_tls_exerciser` and milestone 801
-    // (packages over the internet)'s `package_fetch_exerciser`. Built here rather than in a `script/ci-build` row, as `rg` is, so
-    // that `script/test` and CI's kernel legs mean the same suite and a build that breaks fails
-    // this gate instead of turning three tests into skips. After `std_exerciser`, whose `std-src`
-    // the helpers repeat for nothing.
-    let mut triples = Vec::new();
-    if legs.aarch64() {
-        triples.push("aarch64-unknown-nife");
-    }
-    if legs.riscv64() {
-        triples.push("riscv64-unknown-nife");
-    }
-    if legs.x86_64() {
-        triples.push("x86_64-unknown-nife");
-    }
-    if !crate::farm::tls_graph(&triples) {
-        return false;
-    }
-    // The C library's contract program, for the same legs and the same reason (milestone 869 (the C
-    // library's headers cannot drift, and its contract is tested in nife)).
-    if !crate::farm::build_c_library_contract(&triples) {
-        return false;
-    }
-    // Built, so the suite's test may not skip for want of it (system_tests/build.rs).
+    // Packed, so the suite's test may not skip for want of it (system_tests/build.rs).
     // SAFETY: `set_var` became unsafe in edition 2024 because it races other threads. xtask is
     // single-threaded here: this runs on the main thread before any leg is spawned.
     unsafe { std::env::set_var("NIFE_C_LIBRARY_CONTRACT_REQUIRED", "1") };

@@ -28,21 +28,18 @@
 <path class="seg s2" d="M79.1,324.0 V249.9 Q79.1,248.5 80.5,248.5 H80.5 Q81.8,248.5 81.8,249.9 V324.0 Z"><title>2026W37, test: 11.3</title></path>
 <path class="seg s3" d="M82.8,324.0 V233.0 Q82.8,231.7 84.2,231.7 H84.2 Q85.5,231.7 85.5,233.0 V324.0 Z"><title>2026W37, cpu-matrix: 13.9</title></path>
 <path class="seg s4" d="M86.5,324.0 V294.4 Q86.5,293.1 87.9,293.1 H87.9 Q89.3,293.1 89.3,294.4 V324.0 Z"><title>2026W37, fuzz: 4.7</title></path>
-<path class="seg s7" d="M97.7,324.0 V291.2 Q97.7,289.9 99.1,289.9 H99.1 Q100.4,289.9 100.4,291.2 V324.0 Z"><title>2026W37, bench: 5.1</title></path>
 <text class="mut" x="86.5" y="342" font-size="10" text-anchor="middle">2026W37</text>
 <path class="seg s0" d="M116.7,324.0 V313.1 Q116.7,311.7 118.1,311.7 H118.1 Q119.5,311.7 119.5,313.1 V324.0 Z"><title>2026W38, falsify (verify): 1.9</title></path>
 <path class="seg s1" d="M120.5,324.0 V211.1 Q120.5,209.7 121.8,209.7 H121.8 Q123.2,209.7 123.2,211.1 V324.0 Z"><title>2026W38, prove (verify): 17.2</title></path>
 <path class="seg s2" d="M124.2,324.0 V246.2 Q124.2,244.9 125.5,244.9 H125.5 Q126.9,244.9 126.9,246.2 V324.0 Z"><title>2026W38, test: 11.9</title></path>
 <path class="seg s3" d="M127.9,324.0 V231.4 Q127.9,230.0 129.3,230.0 H129.3 Q130.6,230.0 130.6,231.4 V324.0 Z"><title>2026W38, cpu-matrix: 14.1</title></path>
 <path class="seg s4" d="M131.6,324.0 V294.5 Q131.6,293.2 133.0,293.2 H133.0 Q134.3,293.2 134.3,294.5 V324.0 Z"><title>2026W38, fuzz: 4.6</title></path>
-<path class="seg s7" d="M142.8,324.0 V291.0 Q142.8,289.6 144.1,289.6 H144.1 Q145.5,289.6 145.5,291.0 V324.0 Z"><title>2026W38, bench: 5.2</title></path>
 <text class="mut" x="131.6" y="342" font-size="10" text-anchor="middle">2026W38</text>
 <path class="seg s0" d="M161.8,324.0 V246.1 Q161.8,244.8 163.2,244.8 H163.2 Q164.5,244.8 164.5,246.1 V324.0 Z"><title>2026W39, falsify (verify): 11.9</title></path>
 <path class="seg s1" d="M165.5,324.0 V206.0 Q165.5,204.6 166.9,204.6 H166.9 Q168.3,204.6 168.3,206.0 V324.0 Z"><title>2026W39, prove (verify): 17.9</title></path>
 <path class="seg s2" d="M169.3,324.0 V187.7 Q169.3,186.3 170.6,186.3 H170.6 Q172.0,186.3 172.0,187.7 V324.0 Z"><title>2026W39, test: 20.7</title></path>
 <path class="seg s3" d="M173.0,324.0 V247.1 Q173.0,245.7 174.3,245.7 H174.3 Q175.7,245.7 175.7,247.1 V324.0 Z"><title>2026W39, cpu-matrix: 11.8</title></path>
 <path class="seg s4" d="M176.7,324.0 V292.6 Q176.7,291.2 178.1,291.2 H178.1 Q179.4,291.2 179.4,292.6 V324.0 Z"><title>2026W39, fuzz: 4.9</title></path>
-<path class="seg s7" d="M187.8,324.0 V317.0 Q187.8,315.7 189.2,315.7 H189.2 Q190.6,315.7 190.6,317.0 V324.0 Z"><title>2026W39, bench: 1.2</title></path>
 <text class="mut" x="176.7" y="342" font-size="10" text-anchor="middle">2026W39</text>
 <path class="seg s0" d="M206.9,324.0 V151.7 Q206.9,150.4 208.3,150.4 H208.3 Q209.6,150.4 209.6,151.7 V324.0 Z"><title>2026W40, falsify (verify): 26.1</title></path>
 <path class="seg s1" d="M210.6,324.0 V176.5 Q210.6,175.2 212.0,175.2 H212.0 Q213.3,175.2 213.3,176.5 V324.0 Z"><title>2026W40, prove (verify): 22.4</title></path>
@@ -50,7 +47,7 @@
 <path class="seg s3" d="M218.1,324.0 V223.8 Q218.1,222.5 219.4,222.5 H219.4 Q220.8,222.5 220.8,223.8 V324.0 Z"><title>2026W40, cpu-matrix: 15.3</title></path>
 <path class="seg s4" d="M221.8,324.0 V277.5 Q221.8,276.1 223.1,276.1 H223.1 Q224.5,276.1 224.5,277.5 V324.0 Z"><title>2026W40, fuzz: 7.2</title></path>
 <path class="seg s5" d="M225.5,324.0 V292.5 Q225.5,291.1 226.8,291.1 H226.8 Q228.2,291.1 228.2,292.5 V324.0 Z"><title>2026W40, swish-check: 4.9</title></path>
-<path class="seg s7" d="M232.9,324.0 V305.0 Q232.9,303.7 234.3,303.7 H234.3 Q235.6,303.7 235.6,305.0 V324.0 Z"><title>2026W40, bench: 3.1</title></path>
+<path class="seg s7" d="M232.9,324.0 V307.5 Q232.9,306.1 234.3,306.1 H234.3 Q235.6,306.1 235.6,307.5 V324.0 Z"><title>2026W40, boot-check: 2.7</title></path>
 <text class="mut" x="221.8" y="342" font-size="10" text-anchor="middle">2026W40</text>
 <path class="seg s0" d="M252.0,324.0 V323.8 Q252.0,323.6 252.2,323.6 H254.5 Q254.7,323.6 254.7,323.8 V324.0 Z"><title>2026W41, falsify (verify): 0.1</title></path>
 <path class="seg s1" d="M255.7,324.0 V186.7 Q255.7,185.3 257.0,185.3 H257.0 Q258.4,185.3 258.4,186.7 V324.0 Z"><title>2026W41, prove (verify): 20.9</title></path>
@@ -58,7 +55,7 @@
 <path class="seg s3" d="M263.1,324.0 V233.4 Q263.1,232.0 264.5,232.0 H264.5 Q265.8,232.0 265.8,233.4 V324.0 Z"><title>2026W41, cpu-matrix: 13.8</title></path>
 <path class="seg s4" d="M266.8,324.0 V246.3 Q266.8,245.0 268.2,245.0 H268.2 Q269.6,245.0 269.6,246.3 V324.0 Z"><title>2026W41, fuzz: 11.9</title></path>
 <path class="seg s5" d="M270.6,324.0 V289.9 Q270.6,288.5 271.9,288.5 H271.9 Q273.3,288.5 273.3,289.9 V324.0 Z"><title>2026W41, swish-check: 5.3</title></path>
-<path class="seg s7" d="M278.0,324.0 V313.6 Q278.0,312.3 279.4,312.3 H279.4 Q280.7,312.3 280.7,313.6 V324.0 Z"><title>2026W41, bench: 1.8</title></path>
+<path class="seg s7" d="M278.0,324.0 V315.1 Q278.0,313.7 279.4,313.7 H279.4 Q280.7,313.7 280.7,315.1 V324.0 Z"><title>2026W41, boot-check: 1.6</title></path>
 <text class="mut" x="266.8" y="342" font-size="10" text-anchor="middle">2026W41</text>
 <path class="seg s0" d="M297.0,324.0 V323.8 Q297.0,323.6 297.3,323.6 H299.5 Q299.8,323.6 299.8,323.8 V324.0 Z"><title>2026W42, falsify (verify): 0.1</title></path>
 <path class="seg s1" d="M300.8,324.0 V232.4 Q300.8,231.0 302.1,231.0 H302.1 Q303.5,231.0 303.5,232.4 V324.0 Z"><title>2026W42, prove (verify): 14.0</title></path>
@@ -67,7 +64,7 @@
 <path class="seg s4" d="M311.9,324.0 V246.3 Q311.9,245.0 313.3,245.0 H313.3 Q314.6,245.0 314.6,246.3 V324.0 Z"><title>2026W42, fuzz: 11.9</title></path>
 <path class="seg s5" d="M315.6,324.0 V256.3 Q315.6,254.9 317.0,254.9 H317.0 Q318.4,254.9 318.4,256.3 V324.0 Z"><title>2026W42, swish-check: 10.4</title></path>
 <path class="seg s6" d="M319.4,324.0 V281.8 Q319.4,280.4 320.7,280.4 H320.7 Q322.1,280.4 322.1,281.8 V324.0 Z"><title>2026W42, rg-threads: 6.5</title></path>
-<path class="seg s7" d="M323.1,324.0 V313.7 Q323.1,312.4 324.4,312.4 H324.4 Q325.8,312.4 325.8,313.7 V324.0 Z"><title>2026W42, bench: 1.8</title></path>
+<path class="seg s7" d="M323.1,324.0 V315.4 Q323.1,314.0 324.4,314.0 H324.4 Q325.8,314.0 325.8,315.4 V324.0 Z"><title>2026W42, boot-check: 1.5</title></path>
 <text class="mut" x="311.9" y="342" font-size="10" text-anchor="middle">2026W42</text>
 <path class="seg s0" d="M342.1,324.0 V323.8 Q342.1,323.6 342.3,323.6 H344.6 Q344.8,323.6 344.8,323.8 V324.0 Z"><title>2026W43, falsify (verify): 0.1</title></path>
 <path class="seg s1" d="M345.8,324.0 V234.2 Q345.8,232.8 347.2,232.8 H347.2 Q348.6,232.8 348.6,234.2 V324.0 Z"><title>2026W43, prove (verify): 13.7</title></path>
@@ -76,7 +73,7 @@
 <path class="seg s4" d="M357.0,324.0 V245.9 Q357.0,244.5 358.4,244.5 H358.4 Q359.7,244.5 359.7,245.9 V324.0 Z"><title>2026W43, fuzz: 11.9</title></path>
 <path class="seg s5" d="M360.7,324.0 V252.8 Q360.7,251.4 362.1,251.4 H362.1 Q363.4,251.4 363.4,252.8 V324.0 Z"><title>2026W43, swish-check: 10.9</title></path>
 <path class="seg s6" d="M364.4,324.0 V278.3 Q364.4,277.0 365.8,277.0 H365.8 Q367.2,277.0 367.2,278.3 V324.0 Z"><title>2026W43, rg-threads: 7.1</title></path>
-<path class="seg s7" d="M368.2,324.0 V302.7 Q368.2,301.3 369.5,301.3 H369.5 Q370.9,301.3 370.9,302.7 V324.0 Z"><title>2026W43, bench: 3.4</title></path>
+<path class="seg s7" d="M368.2,324.0 V269.4 Q368.2,268.0 369.5,268.0 H369.5 Q370.9,268.0 370.9,269.4 V324.0 Z"><title>2026W43, boot-check: 8.4</title></path>
 <text class="mut" x="357.0" y="342" font-size="10" text-anchor="middle">2026W43</text>
 <path class="seg s0" d="M387.2,324.0 V323.8 Q387.2,323.6 387.4,323.6 H389.7 Q389.9,323.6 389.9,323.8 V324.0 Z"><title>2026W44, falsify (verify): 0.1</title></path>
 <path class="seg s1" d="M390.9,324.0 V232.1 Q390.9,230.8 392.3,230.8 H392.3 Q393.6,230.8 393.6,232.1 V324.0 Z"><title>2026W44, prove (verify): 14.0</title></path>
@@ -85,7 +82,7 @@
 <path class="seg s4" d="M402.1,324.0 V238.8 Q402.1,237.4 403.4,237.4 H403.4 Q404.8,237.4 404.8,238.8 V324.0 Z"><title>2026W44, fuzz: 13.0</title></path>
 <path class="seg s5" d="M405.8,324.0 V243.5 Q405.8,242.1 407.2,242.1 H407.2 Q408.5,242.1 408.5,243.5 V324.0 Z"><title>2026W44, swish-check: 12.3</title></path>
 <path class="seg s6" d="M409.5,324.0 V275.7 Q409.5,274.3 410.9,274.3 H410.9 Q412.2,274.3 412.2,275.7 V324.0 Z"><title>2026W44, rg-threads: 7.5</title></path>
-<path class="seg s7" d="M413.2,324.0 V252.9 Q413.2,251.5 414.6,251.5 H414.6 Q416.0,251.5 416.0,252.9 V324.0 Z"><title>2026W44, bench: 10.9</title></path>
+<path class="seg s7" d="M413.2,324.0 V257.2 Q413.2,255.8 414.6,255.8 H414.6 Q416.0,255.8 416.0,257.2 V324.0 Z"><title>2026W44, boot-check: 10.2</title></path>
 <text class="mut" x="402.1" y="342" font-size="10" text-anchor="middle">2026W44</text>
 <path class="seg s0" d="M432.3,324.0 V323.5 Q432.3,323.0 432.8,323.0 H434.5 Q435.0,323.0 435.0,323.5 V324.0 Z"><title>2026W45, falsify (verify): 0.1</title></path>
 <path class="seg s1" d="M436.0,324.0 V228.2 Q436.0,226.8 437.4,226.8 H437.4 Q438.7,226.8 438.7,228.2 V324.0 Z"><title>2026W45, prove (verify): 14.6</title></path>
@@ -94,7 +91,7 @@
 <path class="seg s4" d="M447.2,324.0 V253.1 Q447.2,251.7 448.5,251.7 H448.5 Q449.9,251.7 449.9,253.1 V324.0 Z"><title>2026W45, fuzz: 10.9</title></path>
 <path class="seg s5" d="M450.9,324.0 V233.9 Q450.9,232.6 452.2,232.6 H452.2 Q453.6,232.6 453.6,233.9 V324.0 Z"><title>2026W45, swish-check: 13.8</title></path>
 <path class="seg s6" d="M454.6,324.0 V273.2 Q454.6,271.8 456.0,271.8 H456.0 Q457.3,271.8 457.3,273.2 V324.0 Z"><title>2026W45, rg-threads: 7.8</title></path>
-<path class="seg s7" d="M458.3,324.0 V262.2 Q458.3,260.8 459.7,260.8 H459.7 Q461.0,260.8 461.0,262.2 V324.0 Z"><title>2026W45, bench: 9.5</title></path>
+<path class="seg s7" d="M458.3,324.0 V256.2 Q458.3,254.8 459.7,254.8 H459.7 Q461.0,254.8 461.0,256.2 V324.0 Z"><title>2026W45, boot-check: 10.4</title></path>
 <text class="mut" x="447.2" y="342" font-size="10" text-anchor="middle">2026W45</text>
 <path class="seg s0" d="M477.4,324.0 V323.7 Q477.4,323.4 477.6,323.4 H479.8 Q480.1,323.4 480.1,323.7 V324.0 Z"><title>2026W46, falsify (verify): 0.1</title></path>
 <path class="seg s1" d="M481.1,324.0 V235.0 Q481.1,233.7 482.4,233.7 H482.4 Q483.8,233.7 483.8,235.0 V324.0 Z"><title>2026W46, prove (verify): 13.6</title></path>
@@ -103,7 +100,7 @@
 <path class="seg s4" d="M492.2,324.0 V259.7 Q492.2,258.4 493.6,258.4 H493.6 Q494.9,258.4 494.9,259.7 V324.0 Z"><title>2026W46, fuzz: 9.9</title></path>
 <path class="seg s5" d="M495.9,324.0 V233.8 Q495.9,232.5 497.3,232.5 H497.3 Q498.7,232.5 498.7,233.8 V324.0 Z"><title>2026W46, swish-check: 13.8</title></path>
 <path class="seg s6" d="M499.7,324.0 V273.3 Q499.7,272.0 501.0,272.0 H501.0 Q502.4,272.0 502.4,273.3 V324.0 Z"><title>2026W46, rg-threads: 7.8</title></path>
-<path class="seg s7" d="M503.4,324.0 V266.2 Q503.4,264.8 504.7,264.8 H504.7 Q506.1,264.8 506.1,266.2 V324.0 Z"><title>2026W46, bench: 8.9</title></path>
+<path class="seg s7" d="M503.4,324.0 V255.8 Q503.4,254.4 504.7,254.4 H504.7 Q506.1,254.4 506.1,255.8 V324.0 Z"><title>2026W46, boot-check: 10.5</title></path>
 <text class="mut" x="492.2" y="342" font-size="10" text-anchor="middle">2026W46</text>
 <path class="seg s0" d="M522.4,324.0 V318.4 Q522.4,317.0 523.8,317.0 H523.8 Q525.2,317.0 525.2,318.4 V324.0 Z"><title>2026W47, falsify (verify): 1.1</title></path>
 <path class="seg s1" d="M526.2,324.0 V228.2 Q526.2,226.8 527.5,226.8 H527.5 Q528.9,226.8 528.9,228.2 V324.0 Z"><title>2026W47, prove (verify): 14.6</title></path>
@@ -112,7 +109,7 @@
 <path class="seg s4" d="M537.3,324.0 V259.9 Q537.3,258.6 538.7,258.6 H538.7 Q540.0,258.6 540.0,259.9 V324.0 Z"><title>2026W47, fuzz: 9.8</title></path>
 <path class="seg s5" d="M541.0,324.0 V252.9 Q541.0,251.5 542.4,251.5 H542.4 Q543.7,251.5 543.7,252.9 V324.0 Z"><title>2026W47, swish-check: 10.9</title></path>
 <path class="seg s6" d="M544.7,324.0 V254.8 Q544.7,253.4 546.1,253.4 H546.1 Q547.5,253.4 547.5,254.8 V324.0 Z"><title>2026W47, rg-threads: 10.6</title></path>
-<path class="seg s7" d="M548.5,324.0 V269.6 Q548.5,268.3 549.8,268.3 H549.8 Q551.2,268.3 551.2,269.6 V324.0 Z"><title>2026W47, bench: 8.4</title></path>
+<path class="seg s7" d="M548.5,324.0 V254.8 Q548.5,253.4 549.8,253.4 H549.8 Q551.2,253.4 551.2,254.8 V324.0 Z"><title>2026W47, boot-check: 10.6</title></path>
 <text class="mut" x="537.3" y="342" font-size="10" text-anchor="middle">2026W47</text>
 <path class="seg s0" d="M567.5,324.0 V297.5 Q567.5,296.2 568.9,296.2 H568.9 Q570.2,296.2 570.2,297.5 V324.0 Z"><title>2026W48, falsify (verify): 4.2</title></path>
 <path class="seg s1" d="M571.2,324.0 V246.1 Q571.2,244.7 572.6,244.7 H572.6 Q573.9,244.7 573.9,246.1 V324.0 Z"><title>2026W48, prove (verify): 11.9</title></path>
@@ -121,16 +118,16 @@
 <path class="seg s4" d="M582.4,324.0 V265.3 Q582.4,263.9 583.7,263.9 H583.7 Q585.1,263.9 585.1,265.3 V324.0 Z"><title>2026W48, fuzz: 9.0</title></path>
 <path class="seg s5" d="M586.1,324.0 V252.4 Q586.1,251.1 587.5,251.1 H587.5 Q588.8,251.1 588.8,252.4 V324.0 Z"><title>2026W48, swish-check: 11.0</title></path>
 <path class="seg s6" d="M589.8,324.0 V254.2 Q589.8,252.8 591.2,252.8 H591.2 Q592.5,252.8 592.5,254.2 V324.0 Z"><title>2026W48, rg-threads: 10.7</title></path>
-<path class="seg s7" d="M593.5,324.0 V257.6 Q593.5,256.3 594.9,256.3 H594.9 Q596.3,256.3 596.3,257.6 V324.0 Z"><title>2026W48, bench: 10.2</title></path>
+<path class="seg s7" d="M593.5,324.0 V253.9 Q593.5,252.5 594.9,252.5 H594.9 Q596.3,252.5 596.3,253.9 V324.0 Z"><title>2026W48, boot-check: 10.8</title></path>
 <text class="mut" x="582.4" y="342" font-size="10" text-anchor="middle">2026W48</text>
-<path class="seg s0" d="M612.6,324.0 V299.4 Q612.6,298.1 613.9,298.1 H613.9 Q615.3,298.1 615.3,299.4 V324.0 Z"><title>2026W49, falsify (verify): 3.9</title></path>
-<path class="seg s1" d="M616.3,324.0 V248.1 Q616.3,246.7 617.7,246.7 H617.7 Q619.0,246.7 619.0,248.1 V324.0 Z"><title>2026W49, prove (verify): 11.6</title></path>
-<path class="seg s2" d="M620.0,324.0 V236.2 Q620.0,234.8 621.4,234.8 H621.4 Q622.7,234.8 622.7,236.2 V324.0 Z"><title>2026W49, test: 13.4</title></path>
-<path class="seg s3" d="M623.7,324.0 V234.0 Q623.7,232.6 625.1,232.6 H625.1 Q626.5,232.6 626.5,234.0 V324.0 Z"><title>2026W49, cpu-matrix: 13.7</title></path>
-<path class="seg s4" d="M627.5,324.0 V230.5 Q627.5,229.1 628.8,229.1 H628.8 Q630.2,229.1 630.2,230.5 V324.0 Z"><title>2026W49, fuzz: 14.3</title></path>
-<path class="seg s5" d="M631.2,324.0 V250.9 Q631.2,249.6 632.5,249.6 H632.5 Q633.9,249.6 633.9,250.9 V324.0 Z"><title>2026W49, swish-check: 11.2</title></path>
-<path class="seg s6" d="M634.9,324.0 V252.5 Q634.9,251.2 636.3,251.2 H636.3 Q637.6,251.2 637.6,252.5 V324.0 Z"><title>2026W49, rg-threads: 10.9</title></path>
-<path class="seg s7" d="M638.6,324.0 V256.9 Q638.6,255.5 640.0,255.5 H640.0 Q641.3,255.5 641.3,256.9 V324.0 Z"><title>2026W49, bench: 10.3</title></path>
+<path class="seg s0" d="M612.6,324.0 V298.1 Q612.6,296.7 613.9,296.7 H613.9 Q615.3,296.7 615.3,298.1 V324.0 Z"><title>2026W49, falsify (verify): 4.1</title></path>
+<path class="seg s1" d="M616.3,324.0 V246.7 Q616.3,245.3 617.7,245.3 H617.7 Q619.0,245.3 619.0,246.7 V324.0 Z"><title>2026W49, prove (verify): 11.8</title></path>
+<path class="seg s2" d="M620.0,324.0 V235.1 Q620.0,233.7 621.4,233.7 H621.4 Q622.7,233.7 622.7,235.1 V324.0 Z"><title>2026W49, test: 13.6</title></path>
+<path class="seg s3" d="M623.7,324.0 V232.3 Q623.7,230.9 625.1,230.9 H625.1 Q626.5,230.9 626.5,232.3 V324.0 Z"><title>2026W49, cpu-matrix: 14</title></path>
+<path class="seg s4" d="M627.5,324.0 V226.9 Q627.5,225.5 628.8,225.5 H628.8 Q630.2,225.5 630.2,226.9 V324.0 Z"><title>2026W49, fuzz: 14.8</title></path>
+<path class="seg s5" d="M631.2,324.0 V250.6 Q631.2,249.2 632.5,249.2 H632.5 Q633.9,249.2 633.9,250.6 V324.0 Z"><title>2026W49, swish-check: 11.2</title></path>
+<path class="seg s6" d="M634.9,324.0 V251.0 Q634.9,249.6 636.3,249.6 H636.3 Q637.6,249.6 637.6,251.0 V324.0 Z"><title>2026W49, rg-threads: 11.2</title></path>
+<path class="seg s7" d="M638.6,324.0 V252.3 Q638.6,251.0 640.0,251.0 H640.0 Q641.3,251.0 641.3,252.3 V324.0 Z"><title>2026W49, boot-check: 11.0</title></path>
 <text class="mut" x="627.5" y="342" font-size="10" text-anchor="middle">2026W49</text>
 <line class="tr" x1="86.5" y1="201.6" x2="131.6" y2="225.6" stroke-width="2"/>
 <line class="tr" x1="131.6" y1="225.6" x2="176.7" y2="179.0" stroke-width="2"/>
@@ -143,7 +140,7 @@
 <line class="tr" x1="447.2" y1="212.9" x2="492.2" y2="209.6" stroke-width="2"/>
 <line class="tr" x1="492.2" y1="209.6" x2="537.3" y2="216.9" stroke-width="2"/>
 <line class="tr" x1="537.3" y1="216.9" x2="582.4" y2="227.6" stroke-width="2"/>
-<line class="tr" x1="582.4" y1="227.6" x2="627.5" y2="188.3" stroke-width="2"/>
+<line class="tr" x1="582.4" y1="227.6" x2="627.5" y2="187.7" stroke-width="2"/>
 <circle class="trd" cx="86.5" cy="201.6" r="3"><title>2026W37, median build: 18.4</title></circle>
 <text class="fg val" x="86.5" y="194.6" font-size="10" text-anchor="middle">18.4</text>
 <circle class="trd" cx="131.6" cy="225.6" r="3"><title>2026W38, median build: 14.8</title></circle>
@@ -168,8 +165,8 @@
 <text class="fg val" x="537.3" y="209.9" font-size="10" text-anchor="middle">16.1</text>
 <circle class="trd" cx="582.4" cy="227.6" r="3"><title>2026W48, median build: 14.5</title></circle>
 <text class="fg val" x="582.4" y="220.6" font-size="10" text-anchor="middle">14.5</text>
-<circle class="trd" cx="627.5" cy="188.3" r="3"><title>2026W49, median build: 20.4</title></circle>
-<text class="fg val" x="627.5" y="181.3" font-size="10" text-anchor="middle">20.4</text>
+<circle class="trd" cx="627.5" cy="187.7" r="3"><title>2026W49, median build: 20.5</title></circle>
+<text class="fg val" x="627.5" y="180.7" font-size="10" text-anchor="middle">20.5</text>
 <line class="tr" x1="86.5" y1="152.4" x2="131.6" y2="171.1" stroke-width="2" stroke-dasharray="0.1 4" stroke-linecap="round"/>
 <line class="tr" x1="131.6" y1="171.1" x2="176.7" y2="69.3" stroke-width="2" stroke-dasharray="0.1 4" stroke-linecap="round"/>
 <line class="tr" x1="176.7" y1="69.3" x2="221.8" y2="66.0" stroke-width="2" stroke-dasharray="0.1 4" stroke-linecap="round"/>
@@ -181,7 +178,7 @@
 <line class="tr" x1="447.2" y1="151.8" x2="492.2" y2="109.9" stroke-width="2" stroke-dasharray="0.1 4" stroke-linecap="round"/>
 <line class="tr" x1="492.2" y1="109.9" x2="537.3" y2="123.2" stroke-width="2" stroke-dasharray="0.1 4" stroke-linecap="round"/>
 <line class="tr" x1="537.3" y1="123.2" x2="582.4" y2="169.7" stroke-width="2" stroke-dasharray="0.1 4" stroke-linecap="round"/>
-<line class="tr" x1="582.4" y1="169.7" x2="627.5" y2="58.0" stroke-width="2" stroke-dasharray="0.1 4" stroke-linecap="round"/>
+<line class="tr" x1="582.4" y1="169.7" x2="627.5" y2="61.3" stroke-width="2" stroke-dasharray="0.1 4" stroke-linecap="round"/>
 <circle class="trh" cx="86.5" cy="152.4" r="3" stroke-width="1.5"><title>2026W37, p90 build: 25.8</title></circle>
 <text class="fg val" x="86.5" y="145.4" font-size="10" text-anchor="middle">25.8</text>
 <circle class="trh" cx="131.6" cy="171.1" r="3" stroke-width="1.5"><title>2026W38, p90 build: 23</title></circle>
@@ -206,8 +203,8 @@
 <text class="fg val" x="537.3" y="116.2" font-size="10" text-anchor="middle">30.2</text>
 <circle class="trh" cx="582.4" cy="169.7" r="3" stroke-width="1.5"><title>2026W48, p90 build: 23.2</title></circle>
 <text class="fg val" x="582.4" y="162.7" font-size="10" text-anchor="middle">23.2</text>
-<circle class="trh" cx="627.5" cy="58.0" r="3" stroke-width="1.5"><title>2026W49, p90 build: 40</title></circle>
-<text class="fg val" x="627.5" y="51.0" font-size="10" text-anchor="middle">40</text>
+<circle class="trh" cx="627.5" cy="61.3" r="3" stroke-width="1.5"><title>2026W49, p90 build: 39.5</title></circle>
+<text class="fg val" x="627.5" y="54.3" font-size="10" text-anchor="middle">39.5</text>
 <text class="mut" x="20" y="368" font-size="10">30 other jobs, past the palette’s eight bars or under 6.7 minutes</text>
 <line class="tr" x1="672" y1="69" x2="683" y2="69" stroke-width="2"/>
 <circle class="trd" cx="677.5" cy="69" r="3"/>
@@ -230,7 +227,7 @@
 <rect class="s6" x="672" y="216" width="11" height="11" rx="2"/>
 <text class="fg" y="226" font-size="11"><tspan x="689" dy="0">rg-threads</tspan></text>
 <rect class="s7" x="672" y="235" width="11" height="11" rx="2"/>
-<text class="fg" y="245" font-size="11"><tspan x="689" dy="0">bench</tspan></text>
+<text class="fg" y="245" font-size="11"><tspan x="689" dy="0">boot-check</tspan></text>
 <line x1="672" y1="259" x2="683" y2="259" stroke="#D55E00" stroke-width="1.5" stroke-dasharray="5 4"/>
 <text class="fg" x="689" y="264" font-size="11">build lid 20</text>
 </svg>

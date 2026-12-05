@@ -96,11 +96,10 @@ fn build_loader(target: &str, kernel: &str, archive: &str, extra: &[(&str, &str)
 
 /// `BOOTX64.EFI`: exactly what `cargo xtask uefi-image` stages for xenon, copied.
 fn payload_x86_64() -> bool {
-    // `mkfs` and the FS server go in the archive only if built first. Without them the file this
-    // stick installs partitions the disk and leaves the data partition empty, which
-    // `install::prepare` already avoids for the gate: the stick must install what the gate proves.
-    crate::disk::redoxfs_server_build(crate::X86_TARGET)
-        && uefi_image()
+    // The archive's packer builds `mkfs` and the FS server and refuses to pack without them, so the
+    // file this stick installs never partitions the disk and leaves the data partition empty: the
+    // stick installs what the gate proves.
+    uefi_image()
         && copy_into_stick(
             &workspace_root().join("target/esp/EFI/BOOT/BOOTX64.EFI"),
             "BOOTX64.EFI",

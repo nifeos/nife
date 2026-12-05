@@ -476,6 +476,7 @@ fn grant_file_system_disk(
     let Some(vid) =
         crate::virtual_io::register(dev.transport, dma, pages as u64 * FRAME_BYTES, dev.rid)
     else {
+        crate::println!("  fs disk: REFUSED, the transport did not register it");
         for page in 0..pages as u64 {
             crate::memory::free(PageFrame::from_physical_address(dma + page * FRAME_BYTES));
         }
@@ -899,6 +900,7 @@ fn grant_display(information: &mut BootInformation) -> Option<()> {
     let surface = match direct {
         Some(region) => region + FRAME_BYTES,
         None => {
+            // Every refusal inside prints its own REFUSED line.
             let g = display_service::wire_device()?;
             stage_mediated(
                 information,
@@ -954,6 +956,7 @@ fn grant_keyboard(information: &mut BootInformation) -> Option<()> {
         }
     };
     if !direct {
+        // Every refusal inside prints its own REFUSED line.
         let k = keyboard_service::wire_device()?;
         let all = Rights::READ.union(Rights::WRITE).union(Rights::GRANT);
         stage_mediated(
