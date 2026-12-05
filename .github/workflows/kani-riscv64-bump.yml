@@ -1,5 +1,10 @@
 # kani riscv64 bump: keep the riscv64 row's Kani on the head of model-checking/kani#4913.
 #
+# Observed failing: 2026-12-05, by script: `helpers/kani-riscv64-bump-selftest.sh` rewrote a fixture
+#   upstream branch and script/kani-riscv64-bump went red with "non-fast-forward", pushing nothing
+#   and leaving the pin alone; and the first step's refusal ran with the secret unset and exited 1.
+#   A real run cannot be staged until nifeos/kani grants this workflow write access.
+#
 # **DISABLED pending write access to nifeos/kani (milestone 1230 (nife's patched riscv64 Kani is kept
 # current), step 3).** It has no `schedule:` and runs only when dispatched, and its first step fails
 # unless the `automation` environment holds `KANI_RISCV64_PUSH_TOKEN`, a token that can push to
