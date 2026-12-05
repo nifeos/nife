@@ -11,5 +11,5 @@
 # The file goes when #4913 ships in a Kani release that .kani-version reaches: script/verify-riscv64
 # then builds stock Kani, and the check and the bump go with it.
 #
-# Name: provisional (milestone 1230, nife's patched riscv64 Kani is kept current).
+# Name: provisional (milestone 1230 (nife's patched riscv64 Kani is kept current)).
 e7239cc5fe2fe5de20a5c674ea16b1e1fef9980b

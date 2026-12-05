@@ -18,7 +18,7 @@
 # KANI_MIRROR_URL (fetched and pushed) and KANI_STOCK_URL (the stock release tag). Pushing needs
 # write access to the mirror, which the caller's git credentials carry; this script holds none.
 #
-# Name: provisional (milestone 1230, nife's patched riscv64 Kani is kept current).
+# Name: provisional (milestone 1230 (nife's patched riscv64 Kani is kept current)).
 
 set -eu
 cd "$(dirname "$0")/.."

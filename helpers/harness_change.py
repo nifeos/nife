@@ -25,7 +25,7 @@ any of these holds between the pull request's merge base and its head:
   which harnesses prove alone; the rest of the file is how a shard runs them. Telling one from the
   other would mean parsing shell, and either can change what a shard holds in memory;
 - the riscv64 row's prover changes: `script/verify-riscv64`, which builds it, or `.kani-riscv64`,
-  the nifeos/kani commit it builds (milestone 1230, nife's patched riscv64 Kani is kept current).
+  the nifeos/kani commit it builds (milestone 1230 (nife's patched riscv64 Kani is kept current)).
   A pin pull request changes nothing else, and it exists so its own `verify` run builds and proves
   the new commit before the merge queue does.
 

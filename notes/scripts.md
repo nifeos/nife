@@ -21,7 +21,7 @@ Full rows: [build-test-and-gate.md](https://github.com/nifeos/record/blob/main/n
 | `script/update` | After a pull: `bootstrap`, `ci-qemu`, then rebuild. |
 | `script/test` | The suite: host-logic crates, then the kernel under QEMU. The gate. `--arch`, `--no-host`, `--cpu`, `--hvf`, `--test` narrow it. |
 | `script/verify` | The Kani proofs over the pure-logic crates. |
-| `script/verify-riscv64` | The `kernel` row for riscv64, under Kani built from the nifeos/kani commit in `.kani-riscv64`. Provisional name. |
+| `script/verify-riscv64` | The `kernel` row for riscv64, under the Kani `.kani-riscv64` pins. Provisional name. |
 | `script/bench` | icount microbenchmarks; `--check` fails on drift from the baseline. |
 | `script/icount` | Boot a `--features icount` kernel and assert the two timing claims a wall clock cannot make. |
 | `script/fmt` | Format with the pinned rustfmt; `--check` is the CI gate. |
@@ -35,7 +35,7 @@ Full rows: [build-test-and-gate.md](https://github.com/nifeos/record/blob/main/n
 | `script/kani-install` | Install the stock Kani that `.kani-version` pins. The only place that does. |
 | `script/license-match` | Check each crate's `license` against its SPDX notices. |
 | `script/kani-bump` | Raise `.kani-version` to the newest stable Kani, and nothing else. |
-| `script/kani-riscv64-bump` | Fast-forward nifeos/kani's `riscv64-target` to its upstream and move `.kani-riscv64` to the new head. Provisional name. |
+| `script/kani-riscv64-bump` | Move `.kani-riscv64` to its upstream's head, by fast-forward only. Provisional name. |
 | `script/server` | Boot the OS in QEMU: the milestone tour, then the shell. |
 | `script/console` | Boot straight to the interactive shell at EL0. |
 

@@ -7,7 +7,7 @@
 # `.kani-version` pins stock Kani for every proof row but one; `.kani-riscv64` pins the nifeos/kani
 # commit script/verify-riscv64 builds for that one, DECISIONS §218 (Kani for riscv64). This fails
 # unless the stock `kani-<.kani-version>` tag is an ancestor of that commit, so a stock bump goes red
-# until the riscv64 pin catches up (milestone 1230, nife's patched riscv64 Kani is kept current).
+# until the riscv64 pin catches up (milestone 1230 (nife's patched riscv64 Kani is kept current)).
 #
 # A pin knowingly behind stock carries one line in `.kani-riscv64`,
 # `# Behind stock since <YYYY-MM-DD> (UTC): <why>.`, and passes with a notice. The exception is
@@ -25,7 +25,7 @@
 #
 # Selftest: helpers/kani-pin-check-selftest.sh, against local fixture repositories.
 #
-# Name: provisional (milestone 1230, nife's patched riscv64 Kani is kept current).
+# Name: provisional (milestone 1230 (nife's patched riscv64 Kani is kept current)).
 
 set -eu
 tree="${1:-$(cd "$(dirname "$0")/.." && pwd)}"

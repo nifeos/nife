@@ -114,6 +114,7 @@ paths = [
     ".cargo-mutants-version",
     ".cargo-mutants-sha256",
     ".kani-version",
+    ".kani-riscv64",
 ]
 
 [[home]]

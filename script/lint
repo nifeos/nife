@@ -1439,8 +1439,8 @@ echo "==> the riscv64 Kani pin holds the stock Kani release"
 # lint-scope: code
 # DECISIONS §218 (Kani for riscv64): the riscv64 row builds the nifeos/kani commit in .kani-riscv64,
 # and every other row runs stock Kani at .kani-version. This fails unless that commit holds the stock
-# release's tag, or the pin file records a dated exception (milestone 1230, nife's patched riscv64
-# Kani is kept current). Not in --quick: a cold cache fetches about 3 MB of commit history.
+# release's tag, or the pin file records a dated exception (milestone 1230 (nife's patched riscv64
+# Kani is kept current)). Not in --quick: a cold cache fetches about 3 MB of commit history.
 helpers/kani-pin-check-selftest.sh >/dev/null
 helpers/kani-pin-check.sh
 
