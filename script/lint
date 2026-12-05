@@ -1444,6 +1444,14 @@ echo "==> the riscv64 Kani pin holds the stock Kani release"
 helpers/kani-pin-check-selftest.sh >/dev/null
 helpers/kani-pin-check.sh
 
+echo "==> script/kani-riscv64-bump moves nifeos/kani only by fast-forward"
+# lint-scope: code
+# lint-quick
+# The `kani riscv64 bump` workflow pushes to nifeos/kani with this script, so a mirror overwritten by
+# a rewritten upstream branch is the failure it exists to refuse (milestone 1230). Local fixture
+# repositories; no network.
+helpers/kani-riscv64-bump-selftest.sh >/dev/null
+
 # Every `uses:` in .github/ is pinned to a full 40-hex commit SHA, with the tag in a trailing
 # comment. A tag is a mutable pointer: whoever controls the action's repository can move `v2` to new
 # code, and that code then runs in a job that holds a token. metrics.yml and toolchain-bump.yml mint

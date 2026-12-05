@@ -1,0 +1,68 @@
+#!/bin/sh
+# script/kani-riscv64-bump: fast-forward nifeos/kani's riscv64-target to its upstream, and move
+# .kani-riscv64 to the new head.
+#
+# The riscv64 row builds Kani from the nifeos/kani commit in .kani-riscv64, DECISIONS §218 (Kani for
+# riscv64). That branch follows calef/kani's `riscv64-target`, the head of
+# model-checking/kani#4913. This moves both: it pushes the upstream head to nifeos/kani **only as a
+# fast-forward**, and fails on anything else, so a rewritten upstream branch stops here instead of
+# overwriting the mirror; a person decides what the mirror should hold then. It then writes the head
+# into .kani-riscv64 and deletes a `# Behind stock since` exception the new commit no longer needs
+# (helpers/kani-pin-check.sh refuses a stale one). It builds and proves nothing: the pin pull
+# request's own `verify` run does that. The `kani riscv64 bump` workflow runs it.
+#
+# Prints `unchanged` or `bumped OLD NEW` on stdout. Exit 1 on a non-fast-forward, a failed fetch or a
+# refused push, so none of them reads as "nothing to do".
+#
+# The URLs are overridable for helpers/kani-riscv64-bump-selftest.sh: KANI_UPSTREAM_URL,
+# KANI_MIRROR_URL (fetched and pushed) and KANI_STOCK_URL (the stock release tag). Pushing needs
+# write access to the mirror, which the caller's git credentials carry; this script holds none.
+#
+# Name: provisional (milestone 1230, nife's patched riscv64 Kani is kept current).
+
+set -eu
+cd "$(dirname "$0")/.."
+me=script/kani-riscv64-bump
+upstream="${KANI_UPSTREAM_URL:-https://github.com/calef/kani.git}"
+mirror="${KANI_MIRROR_URL:-https://github.com/nifeos/kani.git}"
+stock="${KANI_STOCK_URL:-https://github.com/model-checking/kani.git}"
+branch=riscv64-target
+
+old="$(grep -v '^#' .kani-riscv64 | tr -d '[:space:]')"
+tag="kani-$(tr -d '[:space:]' <.kani-version)"
+
+work="$(mktemp -d "${TMPDIR:-/tmp}/kani-riscv64-bump.XXXXXX")"
+trap 'rm -rf "$work"' EXIT
+g() { git --git-dir="$work" "$@"; }
+git init -q --bare "$work"
+# The mirror first and whole, so the upstream fetch brings only the commits the push will send.
+g fetch -q --no-tags "$mirror" "+refs/heads/$branch:refs/mirror"
+g fetch -q --no-tags "$upstream" "+refs/heads/$branch:refs/upstream"
+m="$(g rev-parse refs/mirror)"
+u="$(g rev-parse refs/upstream)"
+
+if [ "$m" != "$u" ]; then
+	if ! g merge-base --is-ancestor "$m" "$u"; then
+		echo "$me: non-fast-forward: $upstream $branch ($u) does not contain" >&2
+		echo "  $mirror $branch ($m). Nothing was pushed; a person decides what the mirror holds." >&2
+		exit 1
+	fi
+	g push -q "$mirror" "$u:refs/heads/$branch"
+	echo "$me: fast-forwarded $mirror $branch from $m to $u" >&2
+fi
+
+if [ "$u" = "$old" ]; then
+	echo unchanged
+	exit 0
+fi
+
+g fetch -q --no-tags "$stock" "refs/tags/$tag:refs/tags/$tag"
+# A pin that now holds the stock release no longer needs its exception, and the check refuses one.
+drop=0
+if g merge-base --is-ancestor "refs/tags/$tag^{commit}" "$u"; then drop=1; fi
+awk -v old="$old" -v new="$u" -v drop="$drop" '
+	$0 == old { print new; next }
+	drop && /^# Behind stock since / { next }
+	{ print }
+' .kani-riscv64 >"$work/pin" && cat "$work/pin" >.kani-riscv64
+echo "bumped $old $u"
