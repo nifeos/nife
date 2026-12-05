@@ -1,7 +1,7 @@
 # kani riscv64 bump: keep the riscv64 row's Kani on the head of model-checking/kani#4913.
 #
-# **DISABLED pending write access to nifeos/kani (milestone 1230, nife's patched riscv64 Kani is kept
-# current, step 3).** It has no `schedule:` and runs only when dispatched, and its first step fails
+# **DISABLED pending write access to nifeos/kani (milestone 1230 (nife's patched riscv64 Kani is kept
+# current), step 3).** It has no `schedule:` and runs only when dispatched, and its first step fails
 # unless the `automation` environment holds `KANI_RISCV64_PUSH_TOKEN`, a token that can push to
 # nifeos/kani. Enabling it is two changes: create that secret, then add a `schedule:` below.
 #
