@@ -55,6 +55,8 @@ stack-frames	0	stack_frames	-	0	stack_frames	code	stack frames: no kernel frame 
 -	1	-	-	0	-	code	the shell allocates only where it can fail
 -	1	-	-	1	-	both	conflict markers
 -	1	-	-	1	-	code	no [patch] section reaches main
+-	1	-	-	0	-	code	the riscv64 Kani pin holds the stock Kani release
+-	1	-	-	1	-	code	script/kani-riscv64-bump moves nifeos/kani only by fast-forward
 -	1	-	-	0	-	code	actions are pinned to a commit SHA
 -	1	-	-	1	-	both	TODO markers cite a milestone
 review-status	1	-	-	1	-	both	crate reviews keep one closed set of finding states

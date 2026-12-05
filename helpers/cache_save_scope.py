@@ -40,7 +40,7 @@ reordered `hashFiles` argument may hash the same, but it is a copy that has stop
 
 # BUGS
 
-- Only rust-cache is covered by the first rule. `actions/cache` steps (QEMU, the patched Kani, the vendor pins) use
+- Only rust-cache is covered by the first rule. `actions/cache` steps (QEMU, the riscv64 Kani, the vendor pins) use
   stable keys that hit `main`'s entries, so they save only on a miss. After a key change a merge
   group's save is just as unreachable, so ci.yml's `main-caches` job saves the QEMU and
   patched-Kani keys on every push to `main` (milestone 870 (`main` keeps its CI caches warm),

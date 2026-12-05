@@ -641,7 +641,9 @@ jobs:
   # (calef, 2026-09-24), held with `needs-architect` and a `## What I need from you` comment only
   # when a proof or falsification result changed, which is a red `verify`. Its own branch and
   # pull request, so a Kani bump and a nightly bump never wait on each other. The riscv64 row builds
-  # its own patched 0.67.0 and is not part of this pin.
+  # the nifeos/kani commit in `.kani-riscv64`, which `kani-riscv64-bump.yml` moves; a bump here is
+  # red in script/lint until that commit holds the new release or the pin file carries a dated
+  # exception (helpers/kani-pin-check.sh).
   propose-kani:
     name: propose a Kani pin bump
     if: ${{ github.ref == 'refs/heads/main' }}
@@ -712,8 +714,10 @@ jobs:
           \`## What I need from you\` comment only when a Kani proof or falsification result changed
           (a red \`verify\` or \`falsifications\`), and record any harness whose result or time moved.
 
-          The riscv64 row is not on this pin: it builds a patched 0.67.0 until upstream kani#4913
-          ships (nifeos/record:notes/kernel-proofs/riscv64-with-a-patched-kani.md).
+          The riscv64 row builds the nifeos/kani commit in \`.kani-riscv64\` until upstream
+          kani#4913 ships. \`script/lint\` fails here until that commit holds the new release, or
+          until the pin file carries a dated \`# Behind stock since\` exception
+          (helpers/kani-pin-check.sh).
 
           This branch is force-pushed daily, so it always proposes the newest stable release."
           git push --force origin "$branch"

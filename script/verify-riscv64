@@ -2,40 +2,44 @@
 # script/verify-riscv64: prove the `kernel` row for riscv64, from an aarch64 or x86_64 host.
 #
 # Usage:
-#   script/verify-riscv64                    # build the patched Kani if needed, then prove
+#   script/verify-riscv64                    # build the pinned Kani if needed, then prove
 #   script/verify-riscv64 --harness <name>   # anything after the script name goes to `cargo kani`
-#   script/verify-riscv64 --build-only       # build (or confirm) the patched Kani and stop
+#   script/verify-riscv64 --build-only       # build (or confirm) the pinned Kani and stop
 #
 # **Why this exists**: milestone 589 (Kani can prove riscv64 from the hosts we already have) and
 # DECISIONS §218 (Kani for riscv64).
 # `kernel/src/arch/mod.rs` picks its subtree by
 # `target_arch`, and stock Kani compiles for the host it runs on, so no stock Kani on any machine
-# here compiles a line of `arch/riscv64/`. CBMC does not care what it runs on; Kani does, in four
-# places that hard-code the host triple. `patches/kani-<version>-riscv64-target.patch` unpins them
-# and reads the target from `KANI_TARGET`, and this script builds Kani with that patch, from the
-# release tag and never from a fork, then runs `script/verify --only kernel` under it.
+# here compiles a line of `arch/riscv64/`. CBMC does not care what it runs on; Kani does.
+# model-checking/kani#4913 adds an unstable `--target` option and a riscv64 machine model, and
+# §218 has nife build Kani from one pinned commit of nifeos/kani's `riscv64-target` branch, which
+# carries that pull request. This script builds that commit, then runs `script/verify --only kernel`
+# with `--target riscv64gc-unknown-linux-gnu -Z unstable-options`.
 #
-# **The Kani version lives in exactly one place, the patch's file name.** The script finds the one
-# `patches/kani-*-riscv64-target.patch` and builds that release. Bumping Kani is renaming and
-# rebasing that file; nothing else here names a version.
+# **The commit lives in exactly one place, `.kani-riscv64`.** helpers/kani-pin-check.sh holds it to
+# containing the stock `kani-<.kani-version>` release, and script/kani-riscv64-bump moves it. When
+# #4913 ships in a release, the pin file goes and this script builds stock Kani; the flags it passes
+# stay the same.
 #
 # **Where it builds, and why the path must not move.** Kani bakes the absolute path of its build
 # tree into `kani-driver` (`KANI_SYSROOT`, relative to the checkout at compile time), so the build
-# lives at a fixed prefix, `$HOME/.cache/nife-kani-riscv64/kani-<version>`, and CI caches that
-# directory rather than an artifact that could be restored somewhere else. After a build the
-# intermediates (about 1.4 GB) are deleted and what Kani runs from stays. The prefix also holds the
-# stock release's CBMC and kissat, taken from the same version's release bundle, because CBMC needs
-# no change for riscv64 (`set_arch_spec_riscv64` has been in CBMC's `config.cpp` for years).
+# lives at a fixed prefix, `$HOME/.cache/nife-kani-riscv64/kani`, and CI caches that directory
+# rather than an artifact that could be restored somewhere else. After a build the intermediates
+# (about 1.4 GB) are deleted and what Kani runs from stays. The prefix also holds CBMC and kissat
+# from the stock release bundle of the version the pinned commit's `Cargo.toml` states, because CBMC
+# needs no change for riscv64 (`set_arch_spec_riscv64` has been in CBMC's `config.cpp` for years).
+# The build refuses a bundle whose CBMC or kissat is not the version the pinned commit's
+# `kani-dependencies` names.
 #
-# **Idempotent**, like script/ci-qemu, which is the shape this follows: a prefix built from the same
-# version and the same patch bytes is reused, and anything else is rebuilt. The patch's hash is
-# stamped in the prefix, so editing the patch locally is enough to trigger a rebuild.
+# **Idempotent**, like script/ci-qemu, which is the shape this follows: a prefix built from the
+# pinned commit is reused, and anything else is rebuilt. The commit is stamped in the prefix, so
+# moving the pin locally is enough to trigger a rebuild.
 #
 # **It refuses to fall back to stock Kani.** `script/verify` installs stock Kani if `cargo kani` is
-# missing, and stock Kani ignores `KANI_TARGET`, so a fallback would prove the host's `arch/` and
-# report it as riscv64's. This script hands script/verify the patched launcher by path
-# (`VERIFY_CARGO_KANI`, which also switches that fallback off), and after the run checks that
-# Kani's output landed under the riscv64 triple.
+# missing, and stock Kani refuses `--target`, but a fallback is still a different prover from the one
+# this row names. This script hands script/verify the built launcher by path (`VERIFY_CARGO_KANI`,
+# which also switches that fallback off), and after the run checks that Kani's output landed under
+# the riscv64 triple.
 #
 # Name: provisional, minted by milestone 589's lane 2026-09-25. Pairs with `script/verify`, whose
 # `kernel` row it runs for one more target. calef names what a reader meets, and a script is an
@@ -45,7 +49,6 @@ set -eu
 # A heavy job: wait for one of the machine's heavy-job slots first (helpers/heavy_slot.py).
 . "$(dirname "$0")/../helpers/heavy-slot.sh"
 cd "$(dirname "$0")/.."
-root="$(pwd)"
 
 target=riscv64gc-unknown-linux-gnu
 
@@ -55,24 +58,20 @@ if [ "${1:-}" = "--build-only" ]; then
 	shift
 fi
 
-# The one patch, and the version its name pins.
-patch=""
-for p in patches/kani-*-riscv64-target.patch; do
-	[ -e "$p" ] || continue
-	if [ -n "$patch" ]; then
-		echo "verify-riscv64: more than one patches/kani-*-riscv64-target.patch; keep exactly one" >&2
-		exit 2
-	fi
-	patch="$p"
-done
-if [ -z "$patch" ]; then
-	echo "verify-riscv64: no patches/kani-*-riscv64-target.patch to build from" >&2
+# The pinned commit: the one line of .kani-riscv64 that is not a comment.
+pin="$(grep -v '^#' .kani-riscv64 | tr -d '[:space:]')"
+case "$pin" in
+[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]*) ;;
+*)
+	echo "verify-riscv64: .kani-riscv64 names no commit (want one uncommented line, a full sha)" >&2
 	exit 2
-fi
-version="$(basename "$patch" | sed 's/^kani-\(.*\)-riscv64-target\.patch$/\1/')"
-patch_sha="$(shasum -a 256 "$patch" | cut -d' ' -f1)"
-
-prefix="${KANI_RISCV64_PREFIX:-$HOME/.cache/nife-kani-riscv64}/kani-$version"
+	;;
+esac
+[ "${#pin}" -eq 40 ] || {
+	echo "verify-riscv64: .kani-riscv64 names '$pin', not a full 40-character commit" >&2
+	exit 2
+}
+prefix="${KANI_RISCV64_PREFIX:-$HOME/.cache/nife-kani-riscv64}/kani"
 src="$prefix/src"
 cbmc_bin="$prefix/cbmc/bin"
 
@@ -82,23 +81,34 @@ case "$(uname -s)-$(uname -m)" in
 	Darwin-arm64) host=aarch64-apple-darwin ;;
 	Darwin-x86_64) host=x86_64-apple-darwin ;;
 	*)
-		echo "verify-riscv64: Kani $version ships no release for $(uname -s)-$(uname -m)" >&2
+		echo "verify-riscv64: Kani ships no release for $(uname -s)-$(uname -m)" >&2
 		exit 2
 		;;
 esac
 
-# The warm path: the same version, built from the same patch bytes.
+# The warm path: the same pinned commit, already built.
 if [ -x "$src/target/kani/bin/kani-driver" ] && [ -x "$cbmc_bin/cbmc" ] &&
-	[ "$(cat "$prefix/patch.sha256" 2>/dev/null || true)" = "$patch_sha" ]; then
-	echo "==> patched Kani $version already built at $prefix (cache hit)"
+	[ -d "$src/target/kani/targets/$target/lib" ] &&
+	[ "$(cat "$prefix/pin" 2>/dev/null || true)" = "$pin" ]; then
+	echo "==> Kani at nifeos/kani@$pin already built at $prefix (cache hit)"
 else
-	echo "==> building Kani $version with $patch (cold; this is the slow path)"
+	echo "==> building Kani at nifeos/kani@$pin for $target (cold; this is the slow path)"
 	start="$(date +%s)"
 	rm -rf "$prefix"
 	mkdir -p "$prefix" "$cbmc_bin"
 
-	# CBMC and kissat from the stock release bundle: unmodified, and the exact versions Kani
-	# $version was released and tested against (its `kani-dependencies` file).
+	# Kani at the pinned commit. `charon` is an optional dependency (the LLBC backend, off by
+	# default) but cargo still resolves its manifest, so the submodule has to be present; the other
+	# submodules are test fixtures and are left out.
+	git init --quiet "$src"
+	git -C "$src" fetch --quiet --depth 1 https://github.com/nifeos/kani.git "$pin"
+	git -C "$src" checkout --quiet FETCH_HEAD
+	git -C "$src" submodule --quiet update --init --depth 1 charon
+
+	# CBMC and kissat from the stock release bundle of the version the commit states, unmodified.
+	# The commit names the versions it was tested against in `kani-dependencies`; a bundle that
+	# ships others is refused here rather than found out from a proof.
+	version="$(sed -n 's/^version = "\(.*\)"$/\1/p' "$src/Cargo.toml" | head -1)"
 	bundle="kani-$version-$host.tar.gz"
 	curl -fsSL "https://github.com/model-checking/kani/releases/download/kani-$version/$bundle" \
 		-o "$prefix/$bundle"
@@ -107,14 +117,15 @@ else
 		mv "$prefix/kani-$version/bin/$b" "$cbmc_bin/$b"
 	done
 	rm -rf "${prefix:?}/$bundle" "${prefix:?}/kani-$version"
-
-	# Kani itself, from the release tag plus the carried patch. `charon` is an optional dependency
-	# (the LLBC backend, off by default) but cargo still resolves its manifest, so the submodule
-	# has to be present; the other two submodules are test fixtures and are left out.
-	git clone --quiet --depth 1 --branch "kani-$version" \
-		https://github.com/model-checking/kani.git "$src"
-	git -C "$src" submodule --quiet update --init --depth 1 charon
-	git -C "$src" -c user.name=nife -c user.email=nife@invalid am --quiet "$root/$patch"
+	want_cbmc="$(sed -n 's/^CBMC_VERSION="\(.*\)"$/\1/p' "$src/kani-dependencies")"
+	want_kissat="$(sed -n 's/^KISSAT_VERSION="\(.*\)"$/\1/p' "$src/kani-dependencies")"
+	got_cbmc="$("$cbmc_bin/cbmc" --version | sed -n '1s/^\([0-9][0-9.]*\).*/\1/p')"
+	got_kissat="$("$cbmc_bin/kissat" --version | sed -n '1s/^\([0-9][0-9.]*\).*/\1/p')"
+	if [ "$got_cbmc" != "$want_cbmc" ] || [ "$got_kissat" != "$want_kissat" ]; then
+		echo "verify-riscv64: the kani-$version bundle has CBMC $got_cbmc and kissat $got_kissat; nifeos/kani@$pin wants CBMC $want_cbmc and kissat $want_kissat" >&2
+		rm -rf "$prefix"
+		exit 1
+	fi
 
 	# The toolchain Kani pins, with what building it needs. Installed explicitly rather than left to
 	# rustup's toolchain-file auto-install, which rustup 1.28 briefly removed.
@@ -122,16 +133,16 @@ else
 	rustup toolchain install "$build_channel" --profile minimal \
 		--component llvm-tools,rustc-dev,rust-src,rustfmt
 
-	# KANI_TARGET at BUILD time as well as run time: the sysroot build (`tools/build-kani`) reads
-	# it through `option_env!` to decide which `std` it builds, and Kani's sysroot has one slot.
-	(cd "$src" && KANI_TARGET="$target" cargo build-dev -- --release)
+	# `--lib-target` builds Kani's libraries for riscv64 into `targets/<triple>/lib` beside the
+	# host's, which `--target` reads at run time.
+	(cd "$src" && cargo build-dev --lib-target "$target" -- --release)
 
-	# Keep what Kani runs from (`target/kani`: the binaries and the riscv64 sysroot; `library/`,
-	# where the driver finds `kani_lib.c`; `rust-toolchain.toml`, which names the toolchain), and
-	# drop the build's intermediates.
-	rm -rf "$src/target/tools" "$src/target/release" "$src/target/debug" \
-		"$src/target/build-libs" "$src/target/legacy-libs" "$src/.git" "$src/charon"
-	echo "$patch_sha" >"$prefix/patch.sha256"
+	# Keep what Kani runs from (`target/kani`: the binaries and both sysroots; `library/`, where the
+	# driver finds `kani_lib.c`; `rust-toolchain.toml`, which names the toolchain), and drop the
+	# build's intermediates.
+	find "$src/target" -mindepth 1 -maxdepth 1 ! -name kani -exec rm -rf {} +
+	rm -rf "$src/.git" "$src/charon"
+	echo "$pin" >"$prefix/pin"
 	echo "==> built in $(($(date +%s) - start)) s; $(du -sh "$prefix" | cut -f1) at $prefix"
 fi
 
@@ -145,21 +156,20 @@ fi
 
 $build_only && exit 0
 
-# CBMC on PATH (a developer-mode Kani looks for it there), the patched launcher named to
+# CBMC on PATH (a developer-mode Kani looks for it there), the built launcher named to
 # script/verify directly (cargo would find a stock `cargo-kani` in `$CARGO_HOME/bin` first), and the
-# target the patch reads.
+# target ahead of any arguments given here.
 # A marker older than anything this run writes, for the check after it.
 marker="$(mktemp)"
 trap 'rm -f "$marker"' EXIT
 
 PATH="$cbmc_bin:$PATH" \
 	VERIFY_CARGO_KANI="$src/scripts/cargo-kani" \
-	KANI_TARGET="$target" \
-	script/verify --only kernel "$@"
+	script/verify --only kernel --target "$target" -Z unstable-options "$@"
 
 # The last check, and the one that does not trust anything above it: Kani's build output for this
-# run must be under the riscv64 triple. A Kani that ignored `KANI_TARGET` would have written it
-# under the host's.
+# run must be under the riscv64 triple. A Kani that dropped `--target` would have written it under
+# the host's.
 out="target/kani/$target"
 if [ ! -d "$out" ] || [ -z "$(find "$out" -newer "$marker" -name '*.symtab.out' -print -quit 2>/dev/null)" ]; then
 	echo "verify-riscv64: no riscv64 goto output under $out from this run; the proofs above were not riscv64's" >&2
@@ -171,10 +181,10 @@ fi
 # harness's `.symtab.out` as `__CPROVER_architecture_*` symbols, and links that into the `.out`
 # CBMC checks. When `goto-cc` links goto binaries the first input's symbols win, but a C source in
 # the same invocation is compiled with goto-cc's own (host) configuration and overwrites them, and
-# stock Kani 0.67.0 passes `kani_lib.c` that way. CBMC then loads its C library for the host, and
+# stock Kani passes `kani_lib.c` that way. CBMC then loads its C library for the host, and
 # where CBMC interprets C (that library, `kani_lib.c`, an `extern "C"` model) the host's `char`
-# signedness and `long double` width apply. The carried patch links `kani_lib.c` precompiled and
-# last, and this check is what says it worked.
+# signedness and `long double` width apply. #4913 links `kani_lib.c` precompiled and last, and this
+# check is what says it worked.
 #
 # Every field Kani wrote must survive into every linked `.out` this run produced, compared value for
 # value, so nothing here hard-codes riscv64's widths; `arch` must also read "riscv64", which is the

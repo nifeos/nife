@@ -1,0 +1,15 @@
+# .kani-riscv64: the nifeos/kani commit that script/verify-riscv64 builds to prove the `kernel` row
+# for riscv64gc-unknown-linux-gnu, §218 (Kani for riscv64). The commit is on nifeos/kani's
+# `riscv64-target` branch, which follows model-checking/kani#4913 ("Add an unstable --target option
+# and a riscv64 machine model"). The one uncommented line is the commit, in full.
+#
+# helpers/kani-pin-check.sh (script/lint) requires the stock `kani-<.kani-version>` tag to be an
+# ancestor of the commit. A pin that is knowingly behind stock carries one comment line of the form
+# `# Behind stock since <YYYY-MM-DD> (UTC): <why>.`, which the check accepts in place of the tag and
+# refuses once the pin holds the tag again. script/kani-riscv64-bump moves the commit.
+#
+# The file goes when #4913 ships in a Kani release that .kani-version reaches: script/verify-riscv64
+# then builds stock Kani, and the check and the bump go with it.
+#
+# Name: provisional (milestone 1230 (nife's patched riscv64 Kani is kept current)).
+e7239cc5fe2fe5de20a5c674ea16b1e1fef9980b

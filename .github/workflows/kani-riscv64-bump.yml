@@ -1,0 +1,150 @@
+# kani riscv64 bump: keep the riscv64 row's Kani on the head of model-checking/kani#4913.
+#
+# Observed failing: 2026-12-05, by script: `helpers/kani-riscv64-bump-selftest.sh` rewrote a fixture
+#   upstream branch and script/kani-riscv64-bump went red with "non-fast-forward", pushing nothing
+#   and leaving the pin alone; and the first step's refusal ran with the secret unset and exited 1.
+#   A real run cannot be staged until nifeos/kani grants this workflow write access.
+#
+# **DISABLED pending write access to nifeos/kani (milestone 1230 (nife's patched riscv64 Kani is kept
+# current), step 3).** It has no `schedule:` and runs only when dispatched, and its first step fails
+# unless the `automation` environment holds `KANI_RISCV64_PUSH_TOKEN`, a token that can push to
+# nifeos/kani. Enabling it is two changes: create that secret, then add a `schedule:` below.
+#
+# The riscv64 row builds the nifeos/kani commit in `.kani-riscv64`, DECISIONS §218 (Kani for
+# riscv64), and nifeos/kani's `riscv64-target` follows calef/kani's, the head of #4913.
+# script/kani-riscv64-bump fast-forwards the mirror to that head and fails on a non-fast-forward, so
+# a rewritten upstream branch turns this run red instead of overwriting the mirror. It then moves the
+# pin, and this job opens or updates one pull request on a fixed branch, `toolchain/kani-riscv64-bump`.
+# That pull request's own `verify` run builds and proves the new commit; this job proves nothing.
+#
+# **Loud when the pin breaks**, the pattern `toolchain-bump.yml`'s `propose` uses for a nightly whose
+# std overlay does not build. Before moving anything it reads the open pull request's `prove the
+# kernel on riscv64` check. If it failed and upstream has nothing newer, the pull request becomes a
+# draft titled for the breakage and this run goes red. A newer head is proposed as usual, ready,
+# since it may be the fix.
+#
+# Name: provisional (milestone 1230: the workflow, its job and the branch `toolchain/kani-riscv64-bump`).
+
+name: kani riscv64 bump
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: kani-riscv64-bump
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  propose-kani-riscv64:
+    name: propose a riscv64 Kani pin bump
+    if: ${{ github.ref == 'refs/heads/main' }}
+    environment: automation
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    env:
+      AUTOMATION_APP_ID: ${{ secrets.AUTOMATION_APP_ID }}
+      KANI_PUSH_TOKEN: ${{ secrets.KANI_RISCV64_PUSH_TOKEN }}
+    steps:
+      - name: Refuse to run without write access to nifeos/kani
+        run: |
+          if [ -z "$KANI_PUSH_TOKEN" ]; then
+            echo "::error::kani riscv64 bump is disabled pending write access to nifeos/kani (milestone 1230, step 3): the automation environment has no KANI_RISCV64_PUSH_TOKEN"
+            exit 1
+          fi
+      # Same identity ladder as toolchain-bump.yml's `propose` (its comments say why): the App's
+      # installation token so the pull request triggers CI, else the ephemeral `github.token`.
+      - name: Mint an installation token for the automation App
+        id: app-token
+        if: env.AUTOMATION_APP_ID != ''
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+        with:
+          app-id: ${{ secrets.AUTOMATION_APP_ID }}
+          private-key: ${{ secrets.AUTOMATION_APP_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        id: checkout_first_1
+        timeout-minutes: 2
+        continue-on-error: true  # outcome: re-raised
+        with:
+          token: ${{ steps.app-token.outputs.token || github.token }}
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        timeout-minutes: 3
+        if: steps.checkout_first_1.outcome != 'success'
+        with:
+          token: ${{ steps.app-token.outputs.token || github.token }}
+      - name: Move the pin and open or update the pull request
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
+          APP_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          set -e
+          branch="toolchain/kani-riscv64-bump"
+          check="prove the kernel on riscv64"
+
+          # The push token reaches git only through this rewrite, scoped to nifeos/kani.
+          git config --global "url.https://x-access-token:${KANI_PUSH_TOKEN}@github.com/nifeos/kani.git.insteadOf" \
+            https://github.com/nifeos/kani.git
+
+          existing="$(gh pr list --head "$branch" --state open --json number --jq '.[].number')"
+          broken=""
+          if [ -n "$existing" ]; then
+            head="$(gh pr view "$existing" --json headRefOid --jq .headRefOid)"
+            verdict="$(gh api "repos/${GITHUB_REPOSITORY}/commits/$head/check-runs" -X GET -f check_name="$check" \
+              --jq '[.check_runs[].conclusion] | map(select(. == "failure" or . == "timed_out")) | length')"
+            [ "$verdict" = 0 ] || broken="$head"
+          fi
+
+          result="$(script/kani-riscv64-bump)"
+          if [ "$result" = unchanged ]; then
+            if [ -n "$broken" ]; then
+              gh pr ready "$existing" --undo || true
+              gh pr edit "$existing" --title "toolchain: the riscv64 Kani pin BREAKS '$check' (needs a fix, do not merge)"
+              echo "::error::#$existing's head $broken fails '$check' and upstream has nothing newer"
+              exit 1
+            fi
+            echo "nifeos/kani riscv64-target is already pinned; nothing to propose."
+            exit 0
+          fi
+          set -- $result
+          old="$2"; new="$3"
+          if [ -n "$APP_TOKEN" ]; then
+            lane="**Lane:** $branch, opened by a workflow under the project's own automation identity."
+          else
+            lane="**Lane:** $branch, opened by a workflow; the author GitHub shows is the person running it."
+          fi
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add .kani-riscv64
+          git commit -m "toolchain: move the riscv64 Kani pin to nifeos/kani@$(printf %.10s "$new")
+
+          Proposed by script/kani-riscv64-bump, which fast-forwarded nifeos/kani riscv64-target to
+          calef/kani's head. Only .kani-riscv64 changes; this pull request's own verify run builds
+          and proves the new commit."
+          title="toolchain: move the riscv64 Kani pin to nifeos/kani@$(printf %.10s "$new")"
+          body="$lane
+
+          Moves \`.kani-riscv64\` from nifeos/kani@$old to nifeos/kani@$new, the head of
+          model-checking/kani#4913 (DECISIONS §218 (Kani for riscv64); milestone 1230). Changes:
+          https://github.com/nifeos/kani/compare/$old...$new
+
+          The proof is this pull request's own \`verify\` run: \`$check\` builds the new commit and
+          proves the \`kernel\` row with it, and \`script/lint\` checks that it holds the stock release
+          in \`.kani-version\` (helpers/kani-pin-check.sh). If that check fails, the next run of this
+          workflow makes this pull request a draft titled for the breakage.
+
+          This branch is force-pushed on each run, so it always proposes the newest head."
+          git push --force origin "$branch"
+          if [ -z "$existing" ]; then
+            gh pr create --head "$branch" --base main --title "$title" --body "$body"
+          else
+            gh pr edit "$existing" --title "$title" --body "$body"
+            gh pr ready "$existing" || true
+          fi
+          gh pr merge "$branch" --auto --merge || echo "::warning::could not arm the pull request"

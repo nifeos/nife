@@ -89,6 +89,9 @@ needed, inert, todo = [], [], []
 for f in changed:
     if DOC.match(f):
         inert.append((f, "documentation"))
+    elif f == ".kani-riscv64":
+        # The nifeos/kani commit script/verify-riscv64 builds: a moved pin is a different prover.
+        needed.append((f, "the proofs' own wiring"))
     elif f.startswith("script/") or f.startswith("helpers/"):
         # A script/ entry point is not an input to `cargo kani`, by exactly the argument the
         # workflow-file case below already makes: the proofs are a function of the harness crates
@@ -373,7 +376,7 @@ if [ -z "$parallel" ]; then
 fi
 
 # **`VERIFY_CARGO_KANI` names a different `cargo kani`** (milestone 589; name provisional), and it
-# exists for exactly one caller: script/verify-riscv64, whose patched Kani cannot be reached as
+# exists for exactly one caller: script/verify-riscv64, whose pinned Kani cannot be reached as
 # `cargo kani` on a machine that also has the stock one, because cargo searches `$CARGO_HOME/bin`
 # before PATH for its subcommands. When it is set, the stock install below is refused rather than
 # attempted: stock Kani ignores the riscv64 target, so installing it would prove the host's `arch/`

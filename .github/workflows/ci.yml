@@ -441,7 +441,7 @@ jobs:
         if: always()
         run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
 
-  # **On every push to `main`, `main` holds the QEMU and patched-Kani caches for the tree as it now
+  # **On every push to `main`, `main` holds the QEMU and riscv64 Kani caches for the tree as it now
   # is** (milestone 870 (main keeps its CI caches warm), provisional; the job id and name are
   # provisional too). A pull request or merge group restores `actions/cache` entries from its own
   # ref and from `refs/heads/main` only. A′ above skips the suite on a push to `main` that a merge
@@ -450,7 +450,7 @@ jobs:
   # entries and every pull request and merge-group QEMU job spent 265 to 274 s in "Build QEMU if
   # the cache missed"; `test` went from about 13 to 18.5 minutes until calef dispatched this
   # workflow on `main` by hand (run 38084559582). verify.yml's `prove-kernel-riscv64` has the same
-  # gap for the patched Kani, and A′ skips it the same way.
+  # gap for the riscv64 Kani, and A′ skips it the same way.
   #
   # **It does not ask the gate, on purpose.** It runs on every push to `main` whether the suite runs
   # or not, so a later change to A′ cannot reopen the gap. `lookup-only` asks whether `main` has the
@@ -464,7 +464,7 @@ jobs:
   # mechanism heals an evicted entry: the next push to `main` puts it back.
   #
   # **Coverage, by runner.** QEMU on both pools: x64 serves `swish-check-x86_64` and `bench`, ARM64
-  # serves `test`, `swish-check`, `boot-check`, `cpu-matrix-shard` and `watchdog`. The patched Kani
+  # serves `test`, `swish-check`, `boot-check`, `cpu-matrix-shard` and `watchdog`. The riscv64 Kani
   # on ARM64 only, the one runner `prove-kernel-riscv64` uses. Not covered: `supply-chain`'s vendor
   # tarballs (a miss costs one HTTP request) and rust-cache (calef's ruling (a) on #1814 dropped it
   # from every job but three; nifeos/record:notes/actions-cache-budget-2026-10-07.md).
@@ -488,7 +488,7 @@ jobs:
             kani: false
           - runner: ubuntu-26.04-arm
             kani: true
-    # Cold: QEMU about 4.5 minutes (265 to 274 s in the runs above), the patched Kani about 3.
+    # Cold: QEMU about 4.5 minutes (265 to 274 s in the runs above), the riscv64 Kani about 3.
     timeout-minutes: 25
     steps:
       - name: Start the job wall-time clock
@@ -513,19 +513,19 @@ jobs:
         if: steps.qemu.outputs.cache-hit != 'true'
         run: script/ci-qemu
       # verify.yml's `prove-kernel-riscv64` key, path and build step.
-      - name: Name the carried Kani patch
+      - name: Read the pinned Kani commit
         id: kani
         if: matrix.kani
-        run: echo "patch=$(basename patches/kani-*-riscv64-target.patch .patch)" >> "$GITHUB_OUTPUT"
-      - name: Does main hold the patched Kani?
+        run: echo "pin=$(grep -v '^#' .kani-riscv64 | tr -d '[:space:]')" >> "$GITHUB_OUTPUT"
+      - name: Does main hold the pinned Kani?
         id: kani-cache
         if: matrix.kani
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.cache/nife-kani-riscv64
-          key: kani-riscv64-ubuntu-26.04-${{ runner.os }}-${{ runner.arch }}-${{ steps.kani.outputs.patch }}-${{ hashFiles('patches/kani-*-riscv64-target.patch', 'script/verify-riscv64') }}
+          key: kani-riscv64-ubuntu-26.04-${{ runner.os }}-${{ runner.arch }}-${{ steps.kani.outputs.pin }}-${{ hashFiles('script/verify-riscv64') }}
           lookup-only: true
-      - name: Build the patched Kani if the cache missed
+      - name: Build the pinned Kani if the cache missed
         if: matrix.kani && steps.kani-cache.outputs.cache-hit != 'true'
         run: script/verify-riscv64 --build-only
       - name: Check the job's wall time against its budget
