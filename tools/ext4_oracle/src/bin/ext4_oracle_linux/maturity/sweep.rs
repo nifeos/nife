@@ -282,14 +282,70 @@ fn parse_verdict(lines: &[String]) -> (Verdict, bool) {
     (Verdict::Clean(state), unmounted)
 }
 
+/// Why `debugfs` refused to open an image, from its exit status and what it printed to standard
+/// error, or `None` when it opened it. It does not always exit non-zero: an image whose bitmap
+/// checksum does not match is reported ("while reading allocation bitmaps"), the open is dropped
+/// ("Filesystem not open"), and the exit status is 0, with nothing on standard output. A reader
+/// that took that for a directory with no names would read every such image as an empty file
+/// system.
+fn refused_open(success: bool, stderr: &str) -> Option<String> {
+    let text = stderr.trim();
+    let named = text.contains("Filesystem not open")
+        || text.contains("while reading allocation bitmaps")
+        || text.contains("checksum does not match")
+        || text.contains("while trying to open");
+    (!success || named).then(|| {
+        if text.is_empty() {
+            "debugfs exited with a failure".to_string()
+        } else {
+            text.replace('\n', " / ")
+        }
+    })
+}
+
+/// Run `debugfs` on `path`, with `-n` (no metadata checksum verification, `debugfs.8`) when
+/// `lenient`. The refusal of the open, if any, comes back with the output.
+fn run_debugfs(
+    lenient: bool,
+    arguments: &[&std::ffi::OsStr],
+    path: &Path,
+) -> (std::process::Output, Option<String>) {
+    let mut command = Command::new("debugfs");
+    if lenient {
+        command.arg("-n");
+    }
+    let out = command.args(arguments).arg(path).output().unwrap();
+    let refusal = refused_open(out.status.success(), &String::from_utf8_lossy(&out.stderr));
+    (out, refusal)
+}
+
+/// What `debugfs` read from an image: the files, and, if plain `debugfs` refused to open it, why.
+/// A refused image is read again with `-n`, so the readers are still compared on what the
+/// kernel read; the refusal is reported on its own and is never taken for an empty file system.
+struct DebugfsRead {
+    state: State,
+    refused: Option<String>,
+}
+
 /// The image's files as `debugfs` reads them, from its directory listing and each file's extent
 /// tree, reading the blocks straight from the image: a reader that shares no code with the kernel.
-fn debugfs_state(path: &Path) -> Result<State, String> {
-    let out = Command::new("debugfs")
-        .args(["-R", "ls -p /"])
-        .arg(path)
-        .output()
-        .unwrap();
+/// An image `debugfs` cannot open even with `-n` is an `Err`.
+fn debugfs_state(path: &Path) -> Result<DebugfsRead, String> {
+    let list: [&std::ffi::OsStr; 2] = ["-R".as_ref(), "ls -p /".as_ref()];
+    let (mut out, refused) = run_debugfs(false, &list, path);
+    let lenient = refused.is_some();
+    if lenient {
+        let again;
+        (again, _) = run_debugfs(true, &list, path);
+        let retried = refused_open(
+            again.status.success(),
+            &String::from_utf8_lossy(&again.stderr),
+        );
+        if let Some(why) = retried {
+            return Err(format!("not even with -n: {why}"));
+        }
+        out = again;
+    }
     let mut files: Vec<(String, u64)> = Vec::new();
     let mut state = State::new();
     for line in String::from_utf8_lossy(&out.stdout).lines() {
@@ -310,13 +366,11 @@ fn debugfs_state(path: &Path) -> Result<State, String> {
     let script = path.with_extension("debugfs");
     let commands: String = files.iter().map(|(n, _)| format!("ex {n}\n")).collect();
     fs::write(&script, commands).unwrap();
-    let out = Command::new("debugfs")
-        .arg("-f")
-        .arg(&script)
-        .arg(path)
-        .output()
-        .unwrap();
+    let (out, again) = run_debugfs(lenient, &["-f".as_ref(), script.as_os_str()], path);
     let _ = fs::remove_file(&script);
+    if let Some(why) = again {
+        return Err(format!("reading the extents: {why}"));
+    }
     let text = String::from_utf8_lossy(&out.stdout).to_string();
     let image = File::open(path).unwrap();
     let mut sections = text.split("debugfs: ex ").skip(1);
@@ -360,7 +414,7 @@ fn debugfs_state(path: &Path) -> Result<State, String> {
         }
         state.insert(name, f);
     }
-    Ok(state)
+    Ok(DebugfsRead { state, refused })
 }
 
 /// Where a state read back falls: real (and whether in flight), or wrong with the reason.
@@ -524,8 +578,16 @@ fn record(guest: &Guest, driver: &str, workload: &str, pristine: &Path, work: &P
     }
 }
 
+/// How the second reader fared on a point: whether it disagreed with the kernel, and whether
+/// `debugfs` refused to open the image (a refusal is its own outcome, never an empty listing).
+#[derive(Clone, Default)]
+struct Readers {
+    disagreement: Option<String>,
+    refused: Option<String>,
+}
+
 /// Judge every point in its own guest, then with `debugfs` when the kernel mounted and unmounted
-/// it; `jobs` at a time. Returns each verdict and whether the two readers disagreed.
+/// it; `jobs` at a time. Returns each verdict and how the two readers compared.
 fn judge_all(
     guest: &Guest,
     tag: &str,
@@ -534,7 +596,7 @@ fn judge_all(
     points: &[Point],
     work: &Path,
     jobs: usize,
-) -> Vec<(Verdict, Option<String>)> {
+) -> Vec<(Verdict, Readers)> {
     let next = AtomicUsize::new(0);
     let verdicts = Mutex::new(vec![None; points.len()]);
     std::thread::scope(|scope| {
@@ -568,23 +630,27 @@ fn judge_all(
                         Verdict::Refused { read, .. } => read.as_ref(),
                         Verdict::None(_) => None,
                     };
-                    let disagreement = match (unmounted, kernel_read) {
-                        (true, Some(k)) => match debugfs_state(&path) {
-                            Ok(d) if d == *k => None,
-                            Ok(d) => Some(format!(
-                                "debugfs reads {} names, the kernel {}; first differing {:?}",
-                                d.len(),
-                                k.len(),
-                                d.iter()
-                                    .find(|(n, f)| k.get(*n) != Some(f))
-                                    .map(|(n, _)| n)
-                                    .or_else(|| k.keys().find(|n| !d.contains_key(*n)))
-                            )),
-                            Err(why) => Some(format!("debugfs refused: {why}")),
-                        },
-                        _ => None,
-                    };
-                    verdicts.lock().unwrap()[i] = Some((verdict, disagreement));
+                    let mut readers = Readers::default();
+                    if let (true, Some(k)) = (unmounted, kernel_read) {
+                        match debugfs_state(&path) {
+                            Ok(DebugfsRead { state: d, refused }) => {
+                                readers.refused = refused;
+                                if d != *k {
+                                    readers.disagreement = Some(format!(
+                                        "debugfs reads {} names, the kernel {}; first differing {:?}",
+                                        d.len(),
+                                        k.len(),
+                                        d.iter()
+                                            .find(|(n, f)| k.get(*n) != Some(f))
+                                            .map(|(n, _)| n)
+                                            .or_else(|| k.keys().find(|n| !d.contains_key(*n)))
+                                    ));
+                                }
+                            }
+                            Err(why) => readers.refused = Some(why),
+                        }
+                    }
+                    verdicts.lock().unwrap()[i] = Some((verdict, readers));
                 }
                 let _ = fs::remove_file(&path);
             });
@@ -628,7 +694,10 @@ pub(crate) fn sweep(guest: &Guest, work: &Path, only: Option<&str>, runs: usize)
     let mut table = vec![
         "# driver\tworkload\tfault\tlost\tpoints\treal\tof real, in place\trefused\tat mount\tat read\tby check\tof which read wrong\twrong\tno verdict".to_string(),
     ];
-    let mut readers = vec!["# driver\tworkload\tpoints both read\treaders disagree".to_string()];
+    let mut readers = vec![
+        "# driver\tworkload\tpoints both read\treaders disagree\tdebugfs refused to open"
+            .to_string(),
+    ];
     let mut amplification =
         vec!["# driver\tworkload\tuser bytes\tdevice bytes\twrite amplification".to_string()];
     let mut fills = Vec::new();
@@ -678,14 +747,24 @@ pub(crate) fn sweep(guest: &Guest, work: &Path, only: Option<&str>, runs: usize)
             );
             let mut both = 0;
             let mut disagree = 0;
-            for (point, (verdict, d)) in points.iter().zip(&verdicts) {
+            let mut refused = 0;
+            for (point, (verdict, r)) in points.iter().zip(&verdicts) {
                 both += usize::from(!matches!(verdict, Verdict::None(_)));
-                if let Some(d) = d {
+                if let Some(d) = &r.disagreement {
                     disagree += 1;
                     eprintln!("{driver}\t{workload}\t{}\treaders: {d}", point.label);
                 }
+                if let Some(why) = &r.refused {
+                    refused += 1;
+                    eprintln!(
+                        "{driver}\t{workload}\t{}\tdebugfs refused to open the image: {why}",
+                        point.label
+                    );
+                }
             }
-            readers.push(format!("{driver}\t{workload}\t{both}\t{disagree}"));
+            readers.push(format!(
+                "{driver}\t{workload}\t{both}\t{disagree}\t{refused}"
+            ));
             tally(
                 &format!("{driver}\t{workload}"),
                 &points,
@@ -716,7 +795,7 @@ pub(crate) fn sweep(guest: &Guest, work: &Path, only: Option<&str>, runs: usize)
 fn tally(
     prefix: &str,
     points: &[Point],
-    verdicts: &[(Verdict, Option<String>)],
+    verdicts: &[(Verdict, Readers)],
     groups: &[Group],
     table: &mut Vec<String>,
 ) {
@@ -818,4 +897,32 @@ fn bench(guest: &Guest, work: &Path, pristine: &Path, only: Option<&str>, runs: 
         );
     }
     let _ = fs::remove_file(&disk);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_stale_bitmap_checksum_is_a_refusal_even_with_exit_zero() {
+        let stderr = "debugfs 1.47.2 (1-Jan-2025)\n\
+            debugfs: Block bitmap checksum does not match bitmap while reading allocation bitmaps\n\
+            ls: Filesystem not open\n";
+        let why = refused_open(true, stderr).expect("a refused open");
+        assert!(why.contains("Filesystem not open"), "{why}");
+        assert!(!why.contains('\n'), "{why}");
+    }
+
+    #[test]
+    fn an_inode_bitmap_complaint_and_a_failed_exit_are_refusals_too() {
+        assert!(refused_open(true, "Inode bitmap checksum does not match bitmap").is_some());
+        assert!(refused_open(false, "").is_some());
+        assert!(refused_open(false, "no such file").is_some());
+    }
+
+    #[test]
+    fn a_quiet_open_is_not_a_refusal() {
+        assert_eq!(refused_open(true, ""), None);
+        assert_eq!(refused_open(true, "debugfs 1.47.2 (1-Jan-2025)\n"), None);
+    }
 }

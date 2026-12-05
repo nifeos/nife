@@ -737,7 +737,7 @@ impl Tally {
                 }
                 None => {
                     self.wrong += 1;
-                    Some(format!("wrong: {}", nearest(state, &model.states)))
+                    Some(format!("wrong: {}", nearest(state, model)))
                 }
             },
             Verdict::Refused { stage, why, read } => {
