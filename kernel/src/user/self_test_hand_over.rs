@@ -1,9 +1,10 @@
 //! **What the kernel hands the progenitor for the boot self-test's userspace half** (milestone
-//! 1063): the page that carries the kernel's half (`self_test_contract::kernel_half`), the JH7110 TRNG
-//! service the `clock` and `true_random_number_generator` checks read, and disk 0's virtio trio for
-//! `block_device`. The progenitor passes all of it to `boot_self_test` and keeps none of it. On a
-//! machine with a screen it also grants the endpoint the verdict comes back on, for the kernel to
-//! paint ([`paint_the_verdict`]). See nifeos/record:notes/self-test-checks.md, "The two halves".
+//! 1063): the page that carries the kernel's half (`self_test_contract::kernel_half`), the JH7110
+//! TRNG service the `clock` and `true_random_number_generator` checks read, and disk 0 for
+//! `block_device`, mediated or direct. The progenitor passes all of it to `boot_self_test` and
+//! keeps none of it. On a machine with a screen it also grants the endpoint the verdict comes back
+//! on, for the kernel to paint ([`paint_the_verdict`]). See
+//! nifeos/record:notes/self-test-checks.md, "The two halves".
 //!
 //! Name: provisional, minted 2026-11-10 (UTC) by lane
 //! `milestone/1063-the-boot-self-test-spawns-from-userspace`.
@@ -25,8 +26,8 @@ use super::*;
 use crate::capability_object::{Rights, page_frame_capability, rendezvous_capability};
 
 /// **Grant the self-test's slots**: build the kernel-half page from the kernel's tally and the
-/// facts below, then insert it and whatever services this machine has. Disk 0's virtio trio, when
-/// there is one, is staged in `information` as block device instance 0.
+/// facts below, then insert it and whatever services this machine has. Disk 0, when there is one,
+/// is staged in `information` as block device instance 0 ([`wire_disk_zero`]).
 pub(super) fn grant_self_test(
     tid: crate::thread::ThreadId,
     information: &mut super::boot_information::BootInformation,
@@ -50,13 +51,8 @@ pub(super) fn grant_self_test(
             "the JH7110 TRNG service",
         );
     }
-    if let Some(disk) = wire_disk_zero(&mut half) {
-        information.device(
-            boot_information_contract::Kind::VIRTUAL_IO_BLOCK,
-            0,
-            super::progenitor_boot::virtual_io_trio(&disk),
-        );
-    }
+    // `None` is a disk 0 not staged; `block_device` reports it absent itself.
+    let _ = wire_disk_zero(&mut half, information);
 
     if crate::console::peek_screen().is_some()
         && let Some(verdict) = paint_the_verdict()
@@ -109,13 +105,20 @@ fn paint_the_verdict() -> Option<crate::sched::RendezvousId> {
     Some(verdict)
 }
 
-/// **Disk 0 for `block_device`**: virtio-mmio first, else the PCIe virtio-blk, registered with the
-/// kernel's virtio confinement, its interrupt routed and enabled, and a zeroed DMA page that
-/// records its own physical base (`moho_abi::virtual_io::DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET`).
-/// The hand-over's file service, installer and surveyor use disks of their own. `None` with no
-/// virtio disk, which is every boot `boot-check` makes and every board, and `None` when the IOMMU
-/// refuses to attach it.
-fn wire_disk_zero(half: &mut KernelHalf) -> Option<VirtualIoBootGrant> {
+/// **Stage disk 0 for `block_device`** in `information` as block device instance 0: virtio-mmio
+/// first, else the PCIe virtio-blk. A PCIe function [`virtual_io_grant::choose_for_hand_over`]
+/// grants direct is staged by [`stage_direct`](super::progenitor_boot::stage_direct): its register
+/// run, its interrupt, a one-page DMA run and a device handoff record naming `block_driver`'s read
+/// role. A PCIe function whose direct grant cannot be carved, and any other, is registered with the kernel's virtio confinement, its interrupt routed and
+/// enabled, with a zeroed DMA page that records its own physical base
+/// (`moho_abi::virtual_io::DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET`). The
+/// hand-over's file service, installer and surveyor use disks of their own. Nothing is staged with
+/// no virtio disk, which is every boot `boot-check` makes and every board, nor when the IOMMU
+/// refuses to attach it or the line already has a driver.
+fn wire_disk_zero(
+    half: &mut KernelHalf,
+    information: &mut super::boot_information::BootInformation,
+) -> Option<()> {
     let (transport, intid, rid, bit) = if let Some(d) = crate::virtual_io::find_block_device() {
         (
             crate::virtual_io::Transport::Mmio {
@@ -127,6 +130,28 @@ fn wire_disk_zero(half: &mut KernelHalf) -> Option<VirtualIoBootGrant> {
         )
     } else {
         let d = crate::pci::find_block_device()?;
+        match virtual_io_grant::choose_for_hand_over(&d) {
+            Ok((window, registers)) => match super::progenitor_boot::stage_direct(
+                information,
+                &super::progenitor_boot::DirectStage {
+                    device: (boot_information_contract::Kind::VIRTUAL_IO_BLOCK, 0),
+                    name: "disk 0",
+                    function: (&d, d.intid, Some(d.rid)),
+                    grant: (&window, registers),
+                    pages: 1,
+                },
+                ::driver_process_contract::device_hand_off::BlockDriverRole::Read,
+            ) {
+                Ok(_) => {
+                    half.flags |= flag::DISK_PCI;
+                    return Some(());
+                }
+                Err(super::progenitor_boot::DirectRefusal::Line) => return None,
+                // The route is taken back, and the disk is granted mediated below.
+                Err(super::progenitor_boot::DirectRefusal::Carve) => {}
+            },
+            Err(why) => crate::println!("  disk 0: mediated grant ({why:?})"),
+        }
         (
             crate::virtual_io::Transport::pci(&d),
             d.intid,
@@ -135,9 +160,12 @@ fn wire_disk_zero(half: &mut KernelHalf) -> Option<VirtualIoBootGrant> {
         )
     };
     // Zeroed first, so no stale descriptor is visible to the device or the driver's first read.
-    let dma = crate::memory::alloc_zeroed()
-        .expect("no DMA frame for disk 0")
-        .physical_address();
+    // No free frame refuses the grant, as for a direct carve refused for want of memory.
+    let Some(dma) = crate::memory::alloc_zeroed() else {
+        crate::println!("  disk 0: REFUSED, no DMA frame is free");
+        return None;
+    };
+    let dma = dma.physical_address();
     // Registered first, so a device the IOMMU refuses leaves nothing else behind.
     let Some(vid) = crate::virtual_io::register(transport, dma, FRAME_BYTES, rid) else {
         crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
@@ -153,7 +181,12 @@ fn wire_disk_zero(half: &mut KernelHalf) -> Option<VirtualIoBootGrant> {
     }
     crate::arch::interrupt_controller::enable(intid);
     half.flags |= bit;
-    Some(VirtualIoBootGrant { vid, intid, dma })
+    information.device(
+        boot_information_contract::Kind::VIRTUAL_IO_BLOCK,
+        0,
+        super::progenitor_boot::virtual_io_trio(&VirtualIoBootGrant { vid, intid, dma }),
+    );
+    Some(())
 }
 
 /// How long the hand-over waits for the TRNG service's readiness report, in seconds: far beyond an

@@ -67,6 +67,12 @@ const DISK_DMA_PEEK_VA: u64 = moho_abi::layout::PAIR_PAGES
 const BLOCK_DRIVER_DMA_VA: u64 = moho_abi::layout::PAIR_PAGES
     .page(contract::BLOCK_DRIVER_DIRECT_MEMORY_ACCESS_VIRTUAL_ADDRESS)
     .start();
+const BLOCK_DRIVER_REGISTERS_VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(contract::BLOCK_DRIVER_REGISTERS_VIRTUAL_ADDRESS)
+    .start();
+const BLOCK_DRIVER_HAND_OFF_VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(contract::BLOCK_DRIVER_HAND_OFF_VIRTUAL_ADDRESS)
+    .start();
 const UNMAPPED_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES
     .page(contract::ABSENT_PAGE_VIRTUAL_ADDRESS)
     .start();
@@ -96,11 +102,25 @@ struct Grants {
     entropy: bool,
     true_random_number_generator: bool,
     disk: bool,
+    /// How many pages disk 0's register run spans when it is granted direct, and 0 when it is
+    /// granted mediated. When nonzero, the device handoff record is in
+    /// [`slot::DISK_HAND_OFF_RECORD`] and [`slot::DISK_TRANSPORT`] holds the register run.
+    ///
+    /// Name: provisional, minted 2026-12-04 (UTC) by lane/self-test-disk-direct.
+    disk_register_pages: u32,
+    /// Whether disk 0's device handoff record is in [`slot::DISK_HAND_OFF_RECORD`].
+    ///
+    /// Name: provisional, minted 2026-12-04 (UTC) by lane/self-test-disk-direct.
+    disk_hand_off_record: bool,
 }
 
 /// The images, as the header page lays them out.
 struct Images {
     entropy_source: u64,
+    /// [`header::DISK_REGISTER_PAGES`].
+    ///
+    /// Name: provisional, minted 2026-12-04 (UTC) by lane/self-test-disk-direct.
+    disk_register_pages: u32,
     bytes: [&'static [u8]; image::COUNT],
 }
 
@@ -183,6 +203,7 @@ macro_rules! check {
 }
 
 fn start(_arg0: u64, _arg1: u64, _arg2: u64) -> ! {
+    let images = images();
     let grants = Grants {
         entropy: is_granted(slot::ENTROPY),
         true_random_number_generator: is_granted(slot::TRUE_RANDOM_NUMBER_GENERATOR),
@@ -193,13 +214,14 @@ fn start(_arg0: u64, _arg1: u64, _arg2: u64) -> ! {
         ]
         .iter()
         .all(|&s| is_granted(s)),
+        disk_register_pages: images.disk_register_pages,
+        disk_hand_off_record: is_granted(slot::DISK_HAND_OFF_RECORD),
     };
     // SAFETY: the progenitor mapped the kernel-half page read-only here, and `word::COUNT` words
     // are far under a page.
     let words = unsafe { core::ptr::read_volatile(KERNEL_HALF_VA as *const [u64; word::COUNT]) };
     // A page without the magic is a kernel that recorded nothing: its checks fail by name below.
     let half = KernelHalf::from_words(&words).unwrap_or_default();
-    let images = images();
     let deadline = deadline();
     let mut r = Report {
         tally: half.tally,
@@ -248,6 +270,7 @@ fn images() -> Images {
     });
     Images {
         entropy_source: words[header::ENTROPY_SOURCE],
+        disk_register_pages: u32::try_from(words[header::DISK_REGISTER_PAGES]).unwrap_or(0),
         bytes,
     }
 }
@@ -400,11 +423,12 @@ fn end_region(region: u64) {
 }
 
 /// **Build `bytes` as a supervised child in a region of its own and start it with `args`.** It gets
-/// `grants` in slot order and `maps` mapped; its supervision endpoint sits in its fault slot.
+/// `grants` in slot order, `maps` mapped and `windows` listed on its startup page; its supervision
+/// endpoint sits in its fault slot.
 fn spawn(
     bytes: &[u8],
     grants: &[Grant],
-    maps: &[(u64, u64, u64)],
+    (maps, windows): (&[(u64, u64, u64)], &[startup_page_contract::Window]),
     args: [u64; 3],
 ) -> Result<Child, &'static str> {
     let elf = static_elf::Elf::parse(bytes).map_err(|_| "its image is not an ELF")?;
@@ -440,6 +464,7 @@ fn spawn(
         &ChildEndowment {
             capabilities: &capabilities[..grants.len().min(capabilities.len())],
             maps,
+            windows,
             fault: Some(supervisor),
             ..ChildEndowment::new(Retention::Nothing)
         },
@@ -482,7 +507,7 @@ fn userspace(r: &mut Report, half: &KernelHalf, images: &Images) {
     }
     let inject = half.has(flag::INJECT);
     let wanted = if inject { address + 8 } else { address };
-    let child = match spawn(bytes, &[], &[], [READ_ADDRESS_ROLE, address, 0]) {
+    let child = match spawn(bytes, &[], (&[], &[]), [READ_ADDRESS_ROLE, address, 0]) {
         Ok(c) => c,
         Err(why) => {
             r.record(
@@ -553,7 +578,7 @@ fn budget(r: &mut Report, images: &Images, d: Option<&Deadline>) {
         Grant::Ours(spend, moho_abi::rights::SPEND_ONLY),
         Grant::Report,
     ];
-    let outcome = spawn(bytes, &grants, &[], [0; 3]).map(|child| {
+    let outcome = spawn(bytes, &grants, (&[], &[]), [0; 3]).map(|child| {
         let ready = receive_within(child.report, 2, d).map(|_| free_frames());
         let done = ready.and_then(|before| {
             receive_within(child.report, 2, d).map(|(mapped, ..)| (before, free_frames(), mapped))
@@ -598,7 +623,12 @@ fn supervised_round(
     bytes: &[u8],
     check: Check,
 ) -> Result<(Death, u64), &'static str> {
-    let child = spawn(bytes, &[], &[], [READ_ADDRESS_ROLE, UNMAPPED_ADDRESS, 0])?;
+    let child = spawn(
+        bytes,
+        &[],
+        (&[], &[]),
+        [READ_ADDRESS_ROLE, UNMAPPED_ADDRESS, 0],
+    )?;
     let tid = child.tid;
     r.subject(tid, check);
     let Some(message) = child.death(2) else {
@@ -675,7 +705,8 @@ fn teardown(r: &mut Report, images: &Images) {
 
 /// **A user-level driver reads a file off a virtio disk, woken by the device's interrupt.**
 ///
-/// `block_driver` gets disk 0's confined transport, its interrupt and a DMA page, parses nifefs
+/// `block_driver` gets disk 0's confined transport (or, granted direct, its register run and device
+/// handoff record), its interrupt and a DMA page, parses nifefs
 /// itself and reports `motd`'s first eight bytes; nothing else issues a virtio command. Absent on
 /// a machine with no virtio disk, which is every boot `boot-check` makes and every board.
 fn block_device(
@@ -697,6 +728,11 @@ fn block_device(
     } else {
         "virtio-pci"
     };
+    let grant = if g.disk_register_pages != 0 {
+        " (granted direct)"
+    } else {
+        ""
+    };
     let bytes = images.bytes[image::BLOCK_DRIVER];
     if bytes.is_empty() {
         r.record(
@@ -706,41 +742,30 @@ fn block_device(
         );
         return;
     }
-    if !map_page_frame(
-        slot::DISK_DIRECT_MEMORY_ACCESS,
-        DISK_DMA_PEEK_VA,
-        false,
-        slot::BUDGET,
-    ) {
+    if g.disk_register_pages != 0 && !g.disk_hand_off_record {
         r.record(
             check!("block_device"),
             false,
-            format_args!("a {transport} disk, but its DMA page would not map"),
+            format_args!(
+                "a {transport} disk granted direct, but its device handoff record is not here"
+            ),
         );
         return;
     }
-    let offset =
-        moho_abi::virtual_io::DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET;
-    // SAFETY: just mapped read-only, one page; the offset is its last word, which the kernel wrote.
-    let physical = unsafe { core::ptr::read_volatile((DISK_DMA_PEEK_VA + offset) as *const u64) };
-    // `block_driver`'s slots: 0 its report, 1 the interrupt, 2 the transport.
-    let grants = [
-        Grant::Report,
-        Grant::Ours(slot::DISK_INTERRUPT, moho_abi::rights::READ),
-        Grant::Ours(slot::DISK_TRANSPORT, moho_abi::rights::WRITE),
-    ];
-    let maps = [(
-        BLOCK_DRIVER_DMA_VA,
-        slot::DISK_DIRECT_MEMORY_ACCESS,
-        moho_abi::address_space::MAP_READ_WRITE,
-    )];
-    let child = match spawn(bytes, &grants, &maps, [BLOCK_DRIVER_READ_ROLE, physical, 0]) {
+    let child = if g.disk_register_pages != 0 {
+        spawn_direct_block_driver(bytes, g.disk_register_pages)
+    } else {
+        spawn_mediated_block_driver(bytes)
+    };
+    let child = match child {
         Ok(c) => c,
         Err(why) => {
             r.record(
                 check!("block_device"),
                 false,
-                format_args!("a {transport} disk, but its driver could not be spawned: {why}"),
+                format_args!(
+                    "a {transport} disk, but its driver could not be spawned{grant}: {why}"
+                ),
             );
             return;
         }
@@ -757,7 +782,9 @@ fn block_device(
         r.record(
             check!("block_device"),
             false,
-            format_args!("a user-level driver on the {transport} disk did not report within 5s"),
+            format_args!(
+                "a user-level driver on the {transport} disk did not report within 5s{grant}"
+            ),
         );
         return;
     };
@@ -765,9 +792,92 @@ fn block_device(
         check!("block_device"),
         &head == MOTD_HEAD,
         format_args!(
-            "a user-level driver read motd off the {transport} disk through its own nifefs parse: {head:?}"
+            "a user-level driver read motd off the {transport} disk through its own nifefs parse{grant}: {head:?}"
         ),
     );
+}
+
+/// **`block_driver` on disk 0 granted mediated**: its slots are its report, the interrupt and the
+/// transport, its DMA page is mapped where it expects it, and its words are its read role and the
+/// page's physical base, which the page records and this program peeks.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/self-test-disk-direct.
+fn spawn_mediated_block_driver(bytes: &[u8]) -> Result<Child, &'static str> {
+    if !map_page_frame(
+        slot::DISK_DIRECT_MEMORY_ACCESS,
+        DISK_DMA_PEEK_VA,
+        false,
+        slot::BUDGET,
+    ) {
+        return Err("its DMA page would not map here");
+    }
+    let offset =
+        moho_abi::virtual_io::DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET;
+    // SAFETY: just mapped read-only, one page; the offset is its last word, which the kernel wrote.
+    let physical = unsafe { core::ptr::read_volatile((DISK_DMA_PEEK_VA + offset) as *const u64) };
+    let grants = [
+        Grant::Report,
+        Grant::Ours(slot::DISK_INTERRUPT, moho_abi::rights::READ),
+        Grant::Ours(slot::DISK_TRANSPORT, moho_abi::rights::WRITE),
+    ];
+    let maps = [(
+        BLOCK_DRIVER_DMA_VA,
+        slot::DISK_DIRECT_MEMORY_ACCESS,
+        moho_abi::address_space::MAP_READ_WRITE,
+    )];
+    spawn(
+        bytes,
+        &grants,
+        (&maps, &[]),
+        [BLOCK_DRIVER_READ_ROLE, physical, 0],
+    )
+}
+
+/// **`block_driver` on disk 0 granted direct**: the device's register run of `register_pages`
+/// pages, its DMA run and its
+/// device handoff record are mapped and listed on the driver's startup page, and the record names
+/// the role and the run's physical base, so the words are zero. Its slots are its report and the
+/// interrupt, and the interrupt again where a mediated driver finds its transport, so the slots
+/// hold no gap. The kernel reset the device when it carved the grant, and this is its one build.
+///
+/// Name: provisional, minted 2026-12-04 (UTC) by lane/self-test-disk-direct.
+fn spawn_direct_block_driver(bytes: &[u8], register_pages: u32) -> Result<Child, &'static str> {
+    use driver_process_contract::virtual_io::{
+        DATA_PLANE_KIND, DEVICE_HAND_OFF_KIND, REGISTER_KIND,
+    };
+    use moho_abi::address_space::{MAP_READ_ONLY, MAP_READ_WRITE};
+    let interrupt = Grant::Ours(slot::DISK_INTERRUPT, moho_abi::rights::READ);
+    let grants = [Grant::Report, interrupt, interrupt];
+    let maps = [
+        (
+            BLOCK_DRIVER_REGISTERS_VA,
+            slot::DISK_TRANSPORT,
+            MAP_READ_WRITE,
+        ),
+        (
+            BLOCK_DRIVER_DMA_VA,
+            slot::DISK_DIRECT_MEMORY_ACCESS,
+            MAP_READ_WRITE,
+        ),
+        (
+            BLOCK_DRIVER_HAND_OFF_VA,
+            slot::DISK_HAND_OFF_RECORD,
+            MAP_READ_ONLY,
+        ),
+    ];
+    let windows = [
+        (REGISTER_KIND, BLOCK_DRIVER_REGISTERS_VA, register_pages),
+        (DATA_PLANE_KIND, BLOCK_DRIVER_DMA_VA, 1),
+        (DEVICE_HAND_OFF_KIND, BLOCK_DRIVER_HAND_OFF_VA, 1),
+    ]
+    .map(
+        |(kind, virtual_address, pages)| startup_page_contract::Window {
+            kind,
+            virtual_address,
+            pages,
+        },
+    );
+    spawn(bytes, &grants, (&maps, &windows), [0; 3])
 }
 
 /// **The JH7110's clock controller ungated its TRNG, and the TRNG serves a client, timed.**

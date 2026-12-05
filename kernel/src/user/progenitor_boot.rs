@@ -533,26 +533,26 @@ fn grant_file_system_disk(
 /// What [`stage_direct`] grants a device on.
 ///
 /// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
-struct DirectStage<'a> {
+pub(super) struct DirectStage<'a> {
     /// The device's kind and instance on the boot information page.
-    device: (Kind, u32),
+    pub(super) device: (Kind, u32),
     /// The name its lines in the transcript use.
-    name: &'static str,
+    pub(super) name: &'static str,
     /// The function, and the line and requester its interrupt is routed by.
-    function: (&'a crate::pci::PciVirtualIoDevice, u32, Option<u32>),
+    pub(super) function: (&'a crate::pci::PciVirtualIoDevice, u32, Option<u32>),
     /// What [`virtual_io_grant::choose_for_hand_over`] answered for it.
-    grant: (
+    pub(super) grant: (
         &'a ::driver_process_contract::virtual_io::RegisterWindow,
         u64,
     ),
     /// How many pages its DMA run spans.
-    pages: usize,
+    pub(super) pages: usize,
 }
 
 /// Why [`stage_direct`] staged nothing.
 ///
 /// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
-enum DirectRefusal {
+pub(super) enum DirectRefusal {
     /// The interrupt line already has a driver, or cannot be routed: no grant of this device can
     /// take its interrupts, so the caller stages nothing.
     ///
@@ -585,7 +585,7 @@ const CARVE_REFUSED: &str = "its direct grant could not be carved, so it is gran
 /// mediated grant resets and confines it again, and no test reaches that path.
 ///
 /// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
-fn stage_direct(
+pub(super) fn stage_direct(
     information: &mut BootInformation,
     stage: &DirectStage<'_>,
     role: impl ::driver_process_contract::device_hand_off::DirectRole,
