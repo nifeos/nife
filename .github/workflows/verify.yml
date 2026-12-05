@@ -438,7 +438,7 @@ jobs:
   # **riscv64 is the next job down, not this one.** This paragraph said riscv64 could not be proved
   # here at all, on the grounds that Kani had no cross-target flag. That was true of stock Kani and
   # is not a fact about CBMC, which is host-independent; milestone 589 (Kani can prove riscv64 from the hosts we already have) carries a patch that gives
-  # Kani the target instead (DECISIONS §218 (carry a Kani patch so riscv64 is proved)).
+  # Kani the target instead (DECISIONS §218 (Kani for riscv64)).
   prove-kernel-aarch64:
     name: prove the kernel on aarch64
     needs: [gate, scope]

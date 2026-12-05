@@ -7,7 +7,7 @@
 #   script/verify-riscv64 --build-only       # build (or confirm) the patched Kani and stop
 #
 # **Why this exists**: milestone 589 (Kani can prove riscv64 from the hosts we already have) and
-# DECISIONS §218 (carry a Kani patch so riscv64 is proved).
+# DECISIONS §218 (Kani for riscv64).
 # `kernel/src/arch/mod.rs` picks its subtree by
 # `target_arch`, and stock Kani compiles for the host it runs on, so no stock Kani on any machine
 # here compiles a line of `arch/riscv64/`. CBMC does not care what it runs on; Kani does, in four
