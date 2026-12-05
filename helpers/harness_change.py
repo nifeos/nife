@@ -23,7 +23,11 @@ any of these holds between the pull request's merge base and its head:
   carries its falsification) puts at `<package>/falsifications/<module.path>.<harness>.patch`;
 - `script/verify` changes. Its tables say which crates a shard proves, how long each takes, and
   which harnesses prove alone; the rest of the file is how a shard runs them. Telling one from the
-  other would mean parsing shell, and either can change what a shard holds in memory.
+  other would mean parsing shell, and either can change what a shard holds in memory;
+- the riscv64 row's prover changes: `script/verify-riscv64`, which builds it, or `.kani-riscv64`,
+  the nifeos/kani commit it builds (milestone 1230, nife's patched riscv64 Kani is kept current).
+  A pin pull request changes nothing else, and it exists so its own `verify` run builds and proves
+  the new commit before the merge queue does.
 
 **It fails toward running.** A base that does not resolve, a git command that fails, a file that
 does not lex, or a proof attribute with no function after it answers true. A merge group or a push
@@ -60,6 +64,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import rust_source  # noqa: E402
 
 PROVER = 'script/verify'
+RISCV64_PROVER = ('script/verify-riscv64', '.kani-riscv64')
 PROOF_ATTRIBUTES = ('proof', 'proof_for_contract')
 
 
@@ -179,6 +184,8 @@ def reasons(base, cwd=None):
     for path in paths:
         if path == PROVER:
             out.append(f'{path}: the prover and its shard tables changed')
+        elif path in RISCV64_PROVER:
+            out.append(f'{path}: the Kani the riscv64 row builds changed')
         elif 'falsifications' in path.split('/')[:-1]:
             out.append(f'{path}: a falsification patch changed')
         elif path.endswith('.rs'):
@@ -361,6 +368,8 @@ def selftest():
                                     'patch two\n')) is True)
         check('a changed prover table takes the proofs',
               verdict(lambda: write('script/verify', 'CRATES="add\t2"\n')) is True)
+        check('a moved riscv64 Kani pin takes the proofs',
+              verdict(lambda: write('.kani-riscv64', 'f' * 40 + '\n')) is True)
         check('an unlexable file that names kani takes the proofs',
               verdict(lambda: write('crates/other/src/broken.rs', '// kani\nfn f() { "open\n')) is True)
         check('a base that is not a commit takes the proofs',

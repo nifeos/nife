@@ -10,7 +10,10 @@
 # Prints `unchanged` or `bumped OLD NEW` on stdout. Exit 0 either way; non-zero only when crates.io
 # cannot be read or the version is malformed, so a network failure is loud, not "nothing to do".
 #
-# The riscv64 row is not touched: it builds a patched 0.67.0 (script/verify-riscv64).
+# The riscv64 row is not touched: it builds the nifeos/kani commit in .kani-riscv64
+# (script/verify-riscv64), which script/kani-riscv64-bump moves. A bump here goes red in
+# script/lint (helpers/kani-pin-check.sh) until that commit holds the new release, or until the pin
+# file carries a dated exception.
 #
 # Name: provisional (milestone 795); no architect has ratified it.
 

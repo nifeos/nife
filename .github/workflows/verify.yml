@@ -20,9 +20,10 @@
 #
 # Stock Kani is pinned in `.kani-version` and installed only by `script/kani-install` (milestone
 # 795); `script/kani-bump` and the `toolchain bump` workflow move the pin by a pull request that
-# changes that one file. The riscv64 job builds 0.67.0 plus a carried patch and is the one row that
-# is not on the pin until upstream kani#4913 ships, so `kernel` is proved by two Kani versions
-# today. See nifeos/record:design/roadmap/0795-pin-stock-kani-to-a-version-bumped-deliberately.md.
+# changes that one file. The riscv64 job builds Kani from the nifeos/kani commit in `.kani-riscv64`
+# until upstream kani#4913 ships, so `kernel` is proved by two Kani builds today; script/lint holds
+# that commit to containing the stock release (helpers/kani-pin-check.sh). See
+# nifeos/record:design/roadmap/0795-pin-stock-kani-to-a-version-bumped-deliberately.md.
 name: verify
 
 # Observed failing: 2026-10-03, run 37156069481: the `re-falsify` leg went red on a push to main,
@@ -475,16 +476,17 @@ jobs:
         if: always()
         run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
 
-  # **The same `kernel` row for riscv64**, which no hosted runner is (milestone 589, DECISIONS §218).
-  # CBMC checks a goto program and does not care what it runs on; stock Kani compiles for its own host
-  # in four places, and `patches/kani-0.67.0-riscv64-target.patch` unpins them. script/verify-riscv64
-  # builds Kani from the release tag plus that patch, then runs `script/verify --only kernel` for
-  # `riscv64gc-unknown-linux-gnu`, and refuses to report green unless Kani's output landed under that
-  # triple (a stock Kani would silently prove the host's `arch/` instead).
+  # **The same `kernel` row for riscv64**, which no hosted runner is (milestone 589, DECISIONS §218
+  # (Kani for riscv64)). CBMC checks a goto program and does not care what it runs on; stock Kani
+  # compiles for its own host, and model-checking/kani#4913 adds a `--target` option. §218 has nife
+  # build Kani from the nifeos/kani commit pinned in `.kani-riscv64`, whose branch carries that pull
+  # request. script/verify-riscv64 builds it, then runs `script/verify --only kernel` with `--target
+  # riscv64gc-unknown-linux-gnu`, and refuses to report green unless Kani's output landed under that
+  # triple and CBMC checked riscv64's machine model.
   #
-  # **The cache is the whole cost story.** The key is the runner's architecture, the patch's file
-  # name (which is the Kani version) and the hash of the patch and of the script that builds it, so a
-  # version bump, a rebase or a change to the build all miss, and nothing else does. The path is
+  # **The cache is the whole cost story.** The key is the runner's architecture, the pinned commit
+  # and the hash of the script that builds it, so a moved pin or a change to the build misses, and
+  # nothing else does; an edit to the pin file's comments keeps the commit and hits. The path is
   # fixed because Kani bakes its build tree's absolute path into `kani-driver`; script/verify-riscv64
   # says more. Measured 2026-09-25: cold 2 min 57 s for the job (145 s of it building Kani), warm
   # 45 s (20 s of it installing Kani's toolchain, 3 s proving).
@@ -519,17 +521,16 @@ jobs:
       # No rust-cache in this job (calef, #1814, 2026-10-07 UTC): a hit gained under half a minute,
       # and without it the time the step spent moves into the first cargo build rather than
       # growing. See nifeos/record:notes/actions-cache-budget-2026-10-07.md.
-      # The patch's file name carries the Kani version, and hashFiles reads bytes, not names, so the
-      # name goes into the key on its own.
-      - name: Name the carried Kani patch
+      # The commit, not the file's hash, so a comment edit in `.kani-riscv64` does not rebuild.
+      - name: Read the pinned Kani commit
         id: kani
-        run: echo "patch=$(basename patches/kani-*-riscv64-target.patch .patch)" >> "$GITHUB_OUTPUT"
-      - name: Cache the patched Kani
+        run: echo "pin=$(grep -v '^#' .kani-riscv64 | tr -d '[:space:]')" >> "$GITHUB_OUTPUT"
+      - name: Cache the pinned Kani
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.cache/nife-kani-riscv64
-          key: kani-riscv64-ubuntu-26.04-${{ runner.os }}-${{ runner.arch }}-${{ steps.kani.outputs.patch }}-${{ hashFiles('patches/kani-*-riscv64-target.patch', 'script/verify-riscv64') }}
-      - name: Build the patched Kani if the cache missed
+          key: kani-riscv64-ubuntu-26.04-${{ runner.os }}-${{ runner.arch }}-${{ steps.kani.outputs.pin }}-${{ hashFiles('script/verify-riscv64') }}
+      - name: Build the pinned Kani if the cache missed
         run: script/verify-riscv64 --build-only
       - name: script/verify-riscv64
         run: script/verify-riscv64

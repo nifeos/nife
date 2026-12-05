@@ -22,7 +22,7 @@ What counts as pinned, and so is never touched:
     (`kani-0.67.0` pins `nightly-2025-11-21`), and an installed Kani writes that pin to
     `~/.kani/kani-<version>/rust-toolchain-version`. The patched riscv64 Kani
     (nifeos/record:notes/kernel-proofs/riscv64-with-a-patched-kani.md) builds from a source tree under
-    `~/.cache/nife-kani-riscv64/kani-<version>/src`, whose `rust-toolchain.toml` names its pin. Both
+    `~/.cache/nife-kani-riscv64/kani/src`, whose `rust-toolchain.toml` names its pin. Both
     are read, never hard-coded, so a Kani upgrade moves the pin with it
     (helpers/kani-install-selftest.sh holds the prune to keeping it);
   - anything that is not a dated `nightly-*`: `stable`, a numbered release such as `1.98.1`, and
@@ -83,7 +83,7 @@ def kani_pins(home):
             pins.setdefault(open(os.path.join(d, "rust-toolchain-version")).read().strip(), []).append(d)
         except OSError:
             unreadable = True
-    for f in glob.glob(os.path.join(home, ".cache/nife-kani-riscv64/kani-*/src/rust-toolchain.toml")):
+    for f in glob.glob(os.path.join(home, ".cache/nife-kani-riscv64/kani*/src/rust-toolchain.toml")):
         ch = channel_of(f)
         if ch:
             pins.setdefault(ch, []).append(f)
