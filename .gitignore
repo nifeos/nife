@@ -17,9 +17,11 @@ target/
 # settings.json is the project's shared hook configuration (#1202 meant to check it in and could
 # not, for exactly that reason). settings.local.json stays ignored: it is per person. skills/ holds
 # symlinks into notes/skills/, so Claude Code loads those instructions (2026-10-06, UTC); shared too.
+# agents/ holds the subagent definitions a maintainer launches lanes as; shared too.
 .claude/*
 !.claude/settings.json
 !.claude/skills/
+!.claude/agents/
 .playwright-mcp/
 
 # macOS finder junk, tracked once by accident.
