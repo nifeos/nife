@@ -85,6 +85,33 @@ Maintainer tooling reads and writes GitHub through GraphQL (`gh pr`, `gh issue`,
 because the REST budget is shared by every agent and script on the account and the GraphQL budget is
 separate. A REST call stays only where GraphQL has no equivalent, such as workflow runs and their logs.
 
+## Which agent and which model a lane gets
+
+Ruled 2026-12-06 (UTC). Launch every lane as `subagent_type: lane` (`.claude/agents/lane.md`). It
+runs on Sonnet unless the launch passes `model: opus`. The definition carries the standing rules
+(the claim, no stash, no `--no-verify`, no rewritten pushes, no CI polling, public text, when to
+stop), so a brief states the work and what done looks like and does not repeat them.
+
+Pass `model: opus` for:
+
+- a design fork;
+- debugging a failure nobody has explained;
+- a bench session on hardware;
+- the system call surface, proofs or `unsafe`;
+- a write-up for an upstream project;
+- re-launching a Sonnet lane that stopped on a judgment call.
+
+Keep Sonnet for record bookkeeping, pin bumps, citation and wording fixes, and any brief that states
+exactly what done looks like. A lane that meets a judgment call stops and reports, and the re-launch
+on Opus starts from that report.
+
+Planning stays with the maintainer. No separate planning agent sits between the maintainer and a
+lane: the brief is the breakdown. Each handoff loses detail, and the hard part of a lane often shows
+up only once it is under way, where a plan written beforehand cannot see it.
+
+The routing runs as a two-week trial. The maintainer logs each lane's model, whether its work was
+sent back, and how many CI failures came before green, in the maintainers' off-tree lane log.
+
 ## A held finding gets one lane
 
 The fuzz host files each held fuzz finding as a private security advisory. The maintainer raises at
