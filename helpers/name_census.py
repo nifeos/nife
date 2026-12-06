@@ -85,6 +85,32 @@ STRAY_WHY = {
 # covered by the parent's block. helpers/agents-index-check.py fails an entry with no row there.
 SKILLS_DIR = "notes/skills"
 
+# A Claude Code subagent definition: the maintainer launches each by the `name:` in its frontmatter,
+# so that name is as public as a script's. Its block is a paragraph of the file opening `Name:`, read
+# the way a document's is. The file stem must equal the frontmatter `name:`, or the block would
+# record a name nobody launches.
+AGENTS_DIR = ".claude/agents"
+
+
+def _agent_records(paths, read, problems):
+    """`(records, missing)` for every definition directly under `AGENTS_DIR`, as documents."""
+    out, missing = [], 0
+    for path in paths:
+        if os.path.dirname(path) != AGENTS_DIR or not path.endswith(".md"):
+            continue
+        stem, text = os.path.basename(path)[:-3], read(path) or ""
+        declared = re.search(r"^name:\s*(\S+)\s*$", text, re.M)
+        if declared is None or declared.group(1) != stem:
+            problems.append(f"agent {stem} ({path}): its frontmatter `name:` must equal the file "
+                            f"stem, which is the name its `Name:` block records")
+        block = name_provenance.document_block(text)
+        if block is None:
+            problems.append(f"agent {stem}: no paragraph opening `Name:` in {path}")
+            missing += 1
+            continue
+        out.append(("document", stem, path, block, "agent definition", False))
+    return out, missing
+
 
 def _surfaces(paths, read):
     """`(kind, name, path, prefix)` for every crate, program, module, script and package."""
@@ -460,6 +486,9 @@ def census(paths, read, british=None):
     markdown = [p for p in paths if p.endswith(".md") and p.startswith(("design/", "notes/",
                                                                          "briefs/"))]
     docs, missing, unblocked_docs = _document_records(markdown, pathset, read, problems)
+    agents, missing_agents = _agent_records(paths, read, problems)
+    docs += agents
+    missing += missing_agents
     rust, unblocked = _rust_records(paths, read, surface_files, problems)
     unblocked += unblocked_docs
     for kind, name, path, text, what, legacy in [r + (False,) for r in rust] + docs:
