@@ -52,7 +52,7 @@ Sorted by breaking changes in the last four weeks (2026W46 to 2026W49), then by 
 
 ## What broke in 2026W49
 
-Read at `99b6eca13f0c` against the week before. Each line is one removed or changed public item, quoted as it stood that week; a crate rename is one line for the whole crate.
+Read at `b75dacf6bda6` against the week before. Each line is one removed or changed public item, quoted as it stood that week; a crate rename is one line for the whole crate.
 
 > - `capability_manifest_note`: changed `Verbs::grants_for`
 > - `capability_manifest_note`: changed `decode`
@@ -76,11 +76,11 @@ Every package in `packages/`, 2026W29 to 2026W49, by the method of the contracts
 |---|---:|---:|---:|---:|---|
 | `kernel` | 2949 | 1691 (57%) | 1320 (45%) | 52% | `contracts` (365) |
 | `contracts` | 1593 | 1107 (69%) | 998 (63%) | 62% | `kernel` (365) |
-| `host-tools` | 1263 | 880 (70%) | 738 (58%) | 63% | `kernel` (308) |
+| `host-tools` | 1264 | 880 (70%) | 738 (58%) | 63% | `kernel` (308) |
 | `init` | 985 | 846 (86%) | 814 (83%) | 81% | `contracts` (262) |
 | `system-tests` | 983 | 658 (67%) | 631 (64%) | 58% | `kernel` (276) |
 | `fixtures` | 736 | 615 (84%) | 575 (78%) | 74% | `contracts` (118) |
-| `runtime` | 486 | 395 (81%) | 359 (74%) | 71% | `kernel` (78) |
+| `runtime` | 487 | 396 (81%) | 359 (74%) | 71% | `kernel` (78) |
 | `boot` | 323 | 231 (72%) | 207 (64%) | 61% | `host-tools` (75) |
 | `display` | 271 | 211 (78%) | 197 (73%) | 66% | `kernel` (50) |
 | `redoxfs` | 269 | 217 (81%) | 199 (74%) | 60% | `fixtures` (36) |

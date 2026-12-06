@@ -1622,7 +1622,7 @@ week,kind,unit,commits,commits_crossing,commits_touching_another,commits_excludi
 2026W49,crate,user_mode_runtime,19,18,18,1,0
 2026W49,crate,video_terminal,22,22,22,6,6
 2026W49,crate,walk_pricing,3,3,3,0,0
-2026W49,crate,xtask,158,101,85,127,70
+2026W49,crate,xtask,159,101,85,128,70
 2026W49,package,boot,23,18,18,17,12
 2026W49,package,contracts,201,152,147,164,116
 2026W49,package,core-tools,15,15,15,4,4
@@ -1636,7 +1636,7 @@ week,kind,unit,commits,commits_crossing,commits_touching_another,commits_excludi
 2026W49,package,ext4-oracle,43,39,29,27,23
 2026W49,package,filesystem,8,8,8,2,2
 2026W49,package,fixtures,97,85,84,57,45
-2026W49,package,host-tools,171,113,98,136,79
+2026W49,package,host-tools,172,113,98,137,79
 2026W49,package,init,164,141,139,120,98
 2026W49,package,jig,39,39,39,9,9
 2026W49,package,kernel,344,217,205,300,176
@@ -1646,7 +1646,7 @@ week,kind,unit,commits,commits_crossing,commits_touching_another,commits_excludi
 2026W49,package,nife-libc,33,27,27,15,9
 2026W49,package,process-tools,22,22,22,2,2
 2026W49,package,redoxfs,40,34,33,11,5
-2026W49,package,runtime,42,35,31,16,9
+2026W49,package,runtime,43,36,31,17,10
 2026W49,package,swish,27,25,25,11,9
 2026W49,package,system-tests,179,133,130,137,92
 2026W49,package,system_installer,4,4,4,0,0
