@@ -1,4 +1,4 @@
-# toolchain: nightly-2026-12-05
+# toolchain: nightly-2026-12-06
 # qemu: 11.1.2
 # date: 2026-11-29
 # why: decision 1128 step 10 (nifeos/moho_abi@c4032173d): an undefined system call number now faults the caller, so null_system_call no longer traps number 0xFFFF, which the kernel refused before reading any slot; it deletes an empty slot instead, the cheapest defined call, a no-op that answers 0 after one slot read. The same save records step 10's cost on every trap from EL0, the inline argument check and the zeroed refusal words, inside the 10% tripwire: ctx_switch +8.1%, map_el0 +6.2%, ipc_rtt_el0 +5.7%, sink_throughput +4.6%, spawn_el0 +1.4%. The kernel-thread rows moved under 0.1%.
@@ -6,6 +6,7 @@
 # why: 2026-12-03: restamped from nightly-2026-12-02 to nightly-2026-12-03 by `cargo xtask bench --restamp`, rows unchanged; compiler term on one machine, largest: none (bounds 0.5% per row, 2% cumulative); cumulative since the last --save: spawn_el0 -0.024%
 # why: 2026-12-04: restamped from nightly-2026-12-03 to nightly-2026-12-04 by `cargo xtask bench --restamp`, rows unchanged; compiler term on one machine, largest: none (bounds 0.5% per row, 2% cumulative); cumulative since the last --save: spawn_el0 -0.024%
 # why: 2026-12-05: restamped from nightly-2026-12-04 to nightly-2026-12-05 by `cargo xtask bench --restamp`, rows unchanged; compiler term on one machine, largest: map_el0 -0.372%, spawn_reap -0.162%, spawn_el0 -0.122% (bounds 0.5% per row, 2% cumulative); cumulative since the last --save: map_el0 -0.372%, spawn_reap -0.162%, spawn_el0 -0.146%
+# why: 2026-12-06: restamped from nightly-2026-12-05 to nightly-2026-12-06 by `cargo xtask bench --restamp`, rows unchanged; compiler term on one machine, largest: spawn_reap +0.013%, spawn_el0 +0.010%, map_el0 +0.002% (bounds 0.5% per row, 2% cumulative); cumulative since the last --save: map_el0 -0.370%, spawn_reap -0.150%, spawn_el0 -0.136%
 # bench/baseline-aarch64.txt: deterministic icount tick counts (cargo xtask bench --save).
 # Recorded against the QEMU pinned in .qemu-version. icount counts guest instructions, so the
 # emulator version is part of what these numbers mean: script/qemu-check fails when the QEMU on
