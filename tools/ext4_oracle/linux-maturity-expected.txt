@@ -3,7 +3,9 @@
 # image judged by a kernel mount and readback, `e2fsck -fn` and a `debugfs` readback. One line per
 # driver, workload, fault and class of the damaged or lost write; `all` is their sum. Columns are
 # tab-separated, in the order of the header lines. The second table counts the points both readers
-# read and those where the kernel and debugfs disagree. Throughput, write amplification and the
+# read, those where the kernel and debugfs disagree, and those where debugfs refused to open the
+# image (a stale bitmap checksum that the kernel does not read unless it allocates; debugfs is then
+# run again with -n, so the readers are still compared). Throughput, write amplification and the
 # file past 4 GiB are printed too and are not held here: they move with the host's load.
 #
 # Measured with the Ubuntu kernel 7.0.0-44-generic, e2fsprogs 1.47.2 and QEMU 10.2.1 with KVM. Each volume
@@ -45,65 +47,65 @@ ext4-nodelalloc	delalloc	dropped	journal	63	63	0	0	0	0	0	0	0	0
 ext4-nodelalloc	delalloc	lying-flush	all	24	23	0	0	0	0	0	0	1	0
 ext4-nodelalloc	delalloc	lying-flush	metadata	3	3	0	0	0	0	0	0	0	0
 ext4-nodelalloc	delalloc	lying-flush	journal	21	20	0	0	0	0	0	0	1	0
-rsext4	delalloc	power-cut	all	164	164	1	0	0	0	0	0	0	0
+rsext4	delalloc	power-cut	all	165	165	1	0	0	0	0	0	0	0
 rsext4	delalloc	power-cut	file data	88	88	1	0	0	0	0	0	0	0
-rsext4	delalloc	power-cut	metadata	8	8	0	0	0	0	0	0	0	0
+rsext4	delalloc	power-cut	metadata	9	9	0	0	0	0	0	0	0	0
 rsext4	delalloc	power-cut	journal	68	68	0	0	0	0	0	0	0	0
-rsext4	delalloc	torn	all	164	164	2	0	0	0	0	0	0	0
+rsext4	delalloc	torn	all	165	165	2	0	0	0	0	0	0	0
 rsext4	delalloc	torn	file data	88	88	2	0	0	0	0	0	0	0
-rsext4	delalloc	torn	metadata	8	8	0	0	0	0	0	0	0	0
+rsext4	delalloc	torn	metadata	9	9	0	0	0	0	0	0	0	0
 rsext4	delalloc	torn	journal	68	68	0	0	0	0	0	0	0	0
-rsext4	delalloc	dropped	all	164	143	0	5	0	1	4	0	16	0
+rsext4	delalloc	dropped	all	165	144	0	5	0	1	4	0	16	0
 rsext4	delalloc	dropped	file data	88	72	0	0	0	0	0	0	16	0
-rsext4	delalloc	dropped	metadata	8	3	0	5	0	1	4	0	0	0
+rsext4	delalloc	dropped	metadata	9	4	0	5	0	1	4	0	0	0
 rsext4	delalloc	dropped	journal	68	68	0	0	0	0	0	0	0	0
-rsext4	delalloc	lying-flush	all	25	21	0	0	0	0	0	0	4	0
-rsext4	delalloc	lying-flush	metadata	3	3	0	0	0	0	0	0	0	0
+rsext4	delalloc	lying-flush	all	26	22	0	0	0	0	0	0	4	0
+rsext4	delalloc	lying-flush	metadata	4	4	0	0	0	0	0	0	0	0
 rsext4	delalloc	lying-flush	journal	22	18	0	0	0	0	0	0	4	0
-ext4	concurrent	power-cut	all	197	189	0	0	0	0	0	0	8	0
-ext4	concurrent	power-cut	file data	104	102	0	0	0	0	0	0	2	0
-ext4	concurrent	power-cut	metadata	9	9	0	0	0	0	0	0	0	0
-ext4	concurrent	power-cut	journal	84	78	0	0	0	0	0	0	6	0
-ext4	concurrent	torn	all	197	189	18	0	0	0	0	0	8	0
-ext4	concurrent	torn	file data	104	102	18	0	0	0	0	0	2	0
-ext4	concurrent	torn	metadata	9	9	0	0	0	0	0	0	0	0
-ext4	concurrent	torn	journal	84	78	0	0	0	0	0	0	6	0
-ext4	concurrent	dropped	all	197	174	0	3	0	1	2	0	20	0
-ext4	concurrent	dropped	file data	104	84	0	0	0	0	0	0	20	0
-ext4	concurrent	dropped	metadata	9	6	0	3	0	1	2	0	0	0
-ext4	concurrent	dropped	journal	84	84	0	0	0	0	0	0	0	0
-ext4	concurrent	lying-flush	all	62	47	0	0	0	0	0	0	15	0
+ext4	concurrent	power-cut	all	197	197	6	0	0	0	0	0	0	0
+ext4	concurrent	power-cut	file data	108	108	2	0	0	0	0	0	0	0
+ext4	concurrent	power-cut	metadata	8	8	0	0	0	0	0	0	0	0
+ext4	concurrent	power-cut	journal	81	81	4	0	0	0	0	0	0	0
+ext4	concurrent	torn	all	197	197	21	0	0	0	0	0	0	0
+ext4	concurrent	torn	file data	108	108	17	0	0	0	0	0	0	0
+ext4	concurrent	torn	metadata	8	8	0	0	0	0	0	0	0	0
+ext4	concurrent	torn	journal	81	81	4	0	0	0	0	0	0	0
+ext4	concurrent	dropped	all	197	172	0	2	0	0	2	0	23	0
+ext4	concurrent	dropped	file data	108	85	0	0	0	0	0	0	23	0
+ext4	concurrent	dropped	metadata	8	6	0	2	0	0	2	0	0	0
+ext4	concurrent	dropped	journal	81	81	0	0	0	0	0	0	0	0
+ext4	concurrent	lying-flush	all	61	51	3	0	0	0	0	0	10	0
 ext4	concurrent	lying-flush	metadata	3	3	0	0	0	0	0	0	0	0
-ext4	concurrent	lying-flush	journal	59	44	0	0	0	0	0	0	15	0
+ext4	concurrent	lying-flush	journal	58	48	3	0	0	0	0	0	10	0
 ext4-nodelalloc	concurrent	power-cut	all	197	197	0	0	0	0	0	0	0	0
-ext4-nodelalloc	concurrent	power-cut	file data	129	129	0	0	0	0	0	0	0	0
-ext4-nodelalloc	concurrent	power-cut	metadata	8	8	0	0	0	0	0	0	0	0
-ext4-nodelalloc	concurrent	power-cut	journal	60	60	0	0	0	0	0	0	0	0
-ext4-nodelalloc	concurrent	torn	all	197	197	19	0	0	0	0	0	0	0
-ext4-nodelalloc	concurrent	torn	file data	129	129	19	0	0	0	0	0	0	0
-ext4-nodelalloc	concurrent	torn	metadata	8	8	0	0	0	0	0	0	0	0
-ext4-nodelalloc	concurrent	torn	journal	60	60	0	0	0	0	0	0	0	0
-ext4-nodelalloc	concurrent	dropped	all	197	166	0	3	0	1	2	0	28	0
-ext4-nodelalloc	concurrent	dropped	file data	129	101	0	0	0	0	0	0	28	0
-ext4-nodelalloc	concurrent	dropped	metadata	8	5	0	3	0	1	2	0	0	0
-ext4-nodelalloc	concurrent	dropped	journal	60	60	0	0	0	0	0	0	0	0
-ext4-nodelalloc	concurrent	lying-flush	all	34	29	0	0	0	0	0	0	5	0
+ext4-nodelalloc	concurrent	power-cut	file data	109	109	0	0	0	0	0	0	0	0
+ext4-nodelalloc	concurrent	power-cut	metadata	11	11	0	0	0	0	0	0	0	0
+ext4-nodelalloc	concurrent	power-cut	journal	77	77	0	0	0	0	0	0	0	0
+ext4-nodelalloc	concurrent	torn	all	197	197	16	0	0	0	0	0	0	0
+ext4-nodelalloc	concurrent	torn	file data	109	109	16	0	0	0	0	0	0	0
+ext4-nodelalloc	concurrent	torn	metadata	11	11	0	0	0	0	0	0	0	0
+ext4-nodelalloc	concurrent	torn	journal	77	77	0	0	0	0	0	0	0	0
+ext4-nodelalloc	concurrent	dropped	all	197	171	0	3	0	1	2	0	23	0
+ext4-nodelalloc	concurrent	dropped	file data	109	86	0	0	0	0	0	0	23	0
+ext4-nodelalloc	concurrent	dropped	metadata	11	8	0	3	0	1	2	0	0	0
+ext4-nodelalloc	concurrent	dropped	journal	77	77	0	0	0	0	0	0	0	0
+ext4-nodelalloc	concurrent	lying-flush	all	57	47	0	0	0	0	0	0	10	0
 ext4-nodelalloc	concurrent	lying-flush	metadata	3	3	0	0	0	0	0	0	0	0
-ext4-nodelalloc	concurrent	lying-flush	journal	31	26	0	0	0	0	0	0	5	0
+ext4-nodelalloc	concurrent	lying-flush	journal	54	44	0	0	0	0	0	0	10	0
 rsext4	concurrent	power-cut	all	198	198	0	0	0	0	0	0	0	0
-rsext4	concurrent	power-cut	file data	64	64	0	0	0	0	0	0	0	0
-rsext4	concurrent	power-cut	metadata	3	3	0	0	0	0	0	0	0	0
-rsext4	concurrent	power-cut	journal	131	131	0	0	0	0	0	0	0	0
+rsext4	concurrent	power-cut	file data	62	62	0	0	0	0	0	0	0	0
+rsext4	concurrent	power-cut	metadata	4	4	0	0	0	0	0	0	0	0
+rsext4	concurrent	power-cut	journal	132	132	0	0	0	0	0	0	0	0
 rsext4	concurrent	torn	all	198	198	12	0	0	0	0	0	0	0
-rsext4	concurrent	torn	file data	64	64	12	0	0	0	0	0	0	0
-rsext4	concurrent	torn	metadata	3	3	0	0	0	0	0	0	0	0
-rsext4	concurrent	torn	journal	131	131	0	0	0	0	0	0	0	0
+rsext4	concurrent	torn	file data	62	62	12	0	0	0	0	0	0	0
+rsext4	concurrent	torn	metadata	4	4	0	0	0	0	0	0	0	0
+rsext4	concurrent	torn	journal	132	132	0	0	0	0	0	0	0	0
 rsext4	concurrent	dropped	all	198	184	0	1	0	0	1	0	13	0
-rsext4	concurrent	dropped	file data	64	51	0	0	0	0	0	0	13	0
-rsext4	concurrent	dropped	metadata	3	2	0	1	0	0	1	0	0	0
-rsext4	concurrent	dropped	journal	131	131	0	0	0	0	0	0	0	0
-rsext4	concurrent	lying-flush	all	175	175	0	0	0	0	0	0	0	0
-rsext4	concurrent	lying-flush	metadata	3	3	0	0	0	0	0	0	0	0
+rsext4	concurrent	dropped	file data	62	49	0	0	0	0	0	0	13	0
+rsext4	concurrent	dropped	metadata	4	3	0	1	0	0	1	0	0	0
+rsext4	concurrent	dropped	journal	132	132	0	0	0	0	0	0	0	0
+rsext4	concurrent	lying-flush	all	176	176	0	0	0	0	0	0	0	0
+rsext4	concurrent	lying-flush	metadata	4	4	0	0	0	0	0	0	0	0
 rsext4	concurrent	lying-flush	journal	172	172	0	0	0	0	0	0	0	0
 ext4	sparse	power-cut	all	83	83	0	0	0	0	0	0	0	0
 ext4	sparse	power-cut	file data	11	11	0	0	0	0	0	0	0	0
@@ -135,33 +137,33 @@ ext4-nodelalloc	sparse	dropped	journal	54	54	0	0	0	0	0	0	0	0
 ext4-nodelalloc	sparse	lying-flush	all	25	24	0	0	0	0	0	0	1	0
 ext4-nodelalloc	sparse	lying-flush	metadata	3	3	0	0	0	0	0	0	0	0
 ext4-nodelalloc	sparse	lying-flush	journal	22	21	0	0	0	0	0	0	1	0
-rsext4	sparse	power-cut	all	80	80	0	0	0	0	0	0	0	0
+rsext4	sparse	power-cut	all	81	81	0	0	0	0	0	0	0	0
 rsext4	sparse	power-cut	file data	11	11	0	0	0	0	0	0	0	0
-rsext4	sparse	power-cut	metadata	8	8	0	0	0	0	0	0	0	0
+rsext4	sparse	power-cut	metadata	9	9	0	0	0	0	0	0	0	0
 rsext4	sparse	power-cut	journal	61	61	0	0	0	0	0	0	0	0
-rsext4	sparse	torn	all	80	80	1	0	0	0	0	0	0	0
+rsext4	sparse	torn	all	81	81	1	0	0	0	0	0	0	0
 rsext4	sparse	torn	file data	11	11	1	0	0	0	0	0	0	0
-rsext4	sparse	torn	metadata	8	8	0	0	0	0	0	0	0	0
+rsext4	sparse	torn	metadata	9	9	0	0	0	0	0	0	0	0
 rsext4	sparse	torn	journal	61	61	0	0	0	0	0	0	0	0
-rsext4	sparse	dropped	all	80	72	0	5	0	1	4	0	3	0
+rsext4	sparse	dropped	all	81	73	0	5	0	1	4	0	3	0
 rsext4	sparse	dropped	file data	11	8	0	0	0	0	0	0	3	0
-rsext4	sparse	dropped	metadata	8	3	0	5	0	1	4	0	0	0
+rsext4	sparse	dropped	metadata	9	4	0	5	0	1	4	0	0	0
 rsext4	sparse	dropped	journal	61	61	0	0	0	0	0	0	0	0
-rsext4	sparse	lying-flush	all	25	24	0	0	0	0	0	0	1	0
-rsext4	sparse	lying-flush	metadata	3	3	0	0	0	0	0	0	0	0
+rsext4	sparse	lying-flush	all	26	25	0	0	0	0	0	0	1	0
+rsext4	sparse	lying-flush	metadata	4	4	0	0	0	0	0	0	0	0
 rsext4	sparse	lying-flush	journal	22	21	0	0	0	0	0	0	1	0
-ext4	enospc	power-cut	all	199	197	0	0	0	0	0	0	0	2
-ext4	enospc	power-cut	file data	167	166	0	0	0	0	0	0	0	1
+ext4	enospc	power-cut	all	199	199	0	0	0	0	0	0	0	0
+ext4	enospc	power-cut	file data	167	167	0	0	0	0	0	0	0	0
 ext4	enospc	power-cut	metadata	2	2	0	0	0	0	0	0	0	0
-ext4	enospc	power-cut	journal	30	29	0	0	0	0	0	0	0	1
-ext4	enospc	torn	all	199	197	1	0	0	0	0	0	0	2
-ext4	enospc	torn	file data	167	165	1	0	0	0	0	0	0	2
+ext4	enospc	power-cut	journal	30	30	0	0	0	0	0	0	0	0
+ext4	enospc	torn	all	199	199	1	0	0	0	0	0	0	0
+ext4	enospc	torn	file data	167	167	1	0	0	0	0	0	0	0
 ext4	enospc	torn	metadata	2	2	0	0	0	0	0	0	0	0
 ext4	enospc	torn	journal	30	30	0	0	0	0	0	0	0	0
-ext4	enospc	dropped	all	199	114	0	0	0	0	0	0	84	1
+ext4	enospc	dropped	all	199	115	0	0	0	0	0	0	84	0
 ext4	enospc	dropped	file data	167	83	0	0	0	0	0	0	84	0
 ext4	enospc	dropped	metadata	2	2	0	0	0	0	0	0	0	0
-ext4	enospc	dropped	journal	30	29	0	0	0	0	0	0	0	1
+ext4	enospc	dropped	journal	30	30	0	0	0	0	0	0	0	0
 ext4	enospc	lying-flush	all	100	99	0	0	0	0	0	0	1	0
 ext4	enospc	lying-flush	metadata	3	3	0	0	0	0	0	0	0	0
 ext4	enospc	lying-flush	journal	97	96	0	0	0	0	0	0	1	0
@@ -173,27 +175,27 @@ ext4-nodelalloc	enospc	torn	all	199	199	1	0	0	0	0	0	0	0
 ext4-nodelalloc	enospc	torn	file data	167	167	1	0	0	0	0	0	0	0
 ext4-nodelalloc	enospc	torn	metadata	2	2	0	0	0	0	0	0	0	0
 ext4-nodelalloc	enospc	torn	journal	30	30	0	0	0	0	0	0	0	0
-ext4-nodelalloc	enospc	dropped	all	199	116	0	0	0	0	0	0	83	0
-ext4-nodelalloc	enospc	dropped	file data	167	84	0	0	0	0	0	0	83	0
+ext4-nodelalloc	enospc	dropped	all	199	115	0	0	0	0	0	0	84	0
+ext4-nodelalloc	enospc	dropped	file data	167	83	0	0	0	0	0	0	84	0
 ext4-nodelalloc	enospc	dropped	metadata	2	2	0	0	0	0	0	0	0	0
 ext4-nodelalloc	enospc	dropped	journal	30	30	0	0	0	0	0	0	0	0
 ext4-nodelalloc	enospc	lying-flush	all	100	99	0	0	0	0	0	0	1	0
 ext4-nodelalloc	enospc	lying-flush	metadata	3	3	0	0	0	0	0	0	0	0
 ext4-nodelalloc	enospc	lying-flush	journal	97	96	0	0	0	0	0	0	1	0
-rsext4	enospc	power-cut	all	199	199	0	0	0	0	0	0	0	0
-rsext4	enospc	power-cut	file data	165	165	0	0	0	0	0	0	0	0
-rsext4	enospc	power-cut	metadata	1	1	0	0	0	0	0	0	0	0
-rsext4	enospc	power-cut	journal	33	33	0	0	0	0	0	0	0	0
-rsext4	enospc	torn	all	199	199	0	0	0	0	0	0	0	0
-rsext4	enospc	torn	file data	165	165	0	0	0	0	0	0	0	0
-rsext4	enospc	torn	metadata	1	1	0	0	0	0	0	0	0	0
-rsext4	enospc	torn	journal	33	33	0	0	0	0	0	0	0	0
-rsext4	enospc	dropped	all	199	117	0	0	0	0	0	0	82	0
-rsext4	enospc	dropped	file data	165	83	0	0	0	0	0	0	82	0
-rsext4	enospc	dropped	metadata	1	1	0	0	0	0	0	0	0	0
-rsext4	enospc	dropped	journal	33	33	0	0	0	0	0	0	0	0
-rsext4	enospc	lying-flush	all	101	99	0	0	0	0	0	0	2	0
-rsext4	enospc	lying-flush	metadata	3	3	0	0	0	0	0	0	0	0
+rsext4	enospc	power-cut	all	200	200	0	0	0	0	0	0	0	0
+rsext4	enospc	power-cut	file data	163	163	0	0	0	0	0	0	0	0
+rsext4	enospc	power-cut	metadata	2	2	0	0	0	0	0	0	0	0
+rsext4	enospc	power-cut	journal	35	35	0	0	0	0	0	0	0	0
+rsext4	enospc	torn	all	200	200	0	0	0	0	0	0	0	0
+rsext4	enospc	torn	file data	163	163	0	0	0	0	0	0	0	0
+rsext4	enospc	torn	metadata	2	2	0	0	0	0	0	0	0	0
+rsext4	enospc	torn	journal	35	35	0	0	0	0	0	0	0	0
+rsext4	enospc	dropped	all	200	119	0	0	0	0	0	0	81	0
+rsext4	enospc	dropped	file data	163	82	0	0	0	0	0	0	81	0
+rsext4	enospc	dropped	metadata	2	2	0	0	0	0	0	0	0	0
+rsext4	enospc	dropped	journal	35	35	0	0	0	0	0	0	0	0
+rsext4	enospc	lying-flush	all	102	100	0	0	0	0	0	0	2	0
+rsext4	enospc	lying-flush	metadata	4	4	0	0	0	0	0	0	0	0
 rsext4	enospc	lying-flush	journal	98	96	0	0	0	0	0	0	2	0
 ext4	journal	power-cut	all	199	199	0	0	0	0	0	0	0	0
 ext4	journal	power-cut	file data	38	38	0	0	0	0	0	0	0	0
@@ -218,38 +220,38 @@ ext4-nodelalloc	journal	torn	all	199	199	32	0	0	0	0	0	0	0
 ext4-nodelalloc	journal	torn	file data	38	38	32	0	0	0	0	0	0	0
 ext4-nodelalloc	journal	torn	metadata	9	9	0	0	0	0	0	0	0	0
 ext4-nodelalloc	journal	torn	journal	152	152	0	0	0	0	0	0	0	0
-ext4-nodelalloc	journal	dropped	all	199	194	0	1	0	0	1	0	4	0
+ext4-nodelalloc	journal	dropped	all	199	195	0	0	0	0	0	0	4	0
 ext4-nodelalloc	journal	dropped	file data	38	34	0	0	0	0	0	0	4	0
-ext4-nodelalloc	journal	dropped	metadata	9	8	0	1	0	0	1	0	0	0
+ext4-nodelalloc	journal	dropped	metadata	9	9	0	0	0	0	0	0	0	0
 ext4-nodelalloc	journal	dropped	journal	152	152	0	0	0	0	0	0	0	0
 ext4-nodelalloc	journal	lying-flush	all	200	190	0	0	0	0	0	0	10	0
 ext4-nodelalloc	journal	lying-flush	metadata	2	2	0	0	0	0	0	0	0	0
 ext4-nodelalloc	journal	lying-flush	journal	198	188	0	0	0	0	0	0	10	0
-rsext4	journal	power-cut	all	197	197	0	0	0	0	0	0	0	0
-rsext4	journal	power-cut	file data	22	22	0	0	0	0	0	0	0	0
-rsext4	journal	power-cut	journal	175	175	0	0	0	0	0	0	0	0
-rsext4	journal	torn	all	197	197	14	0	0	0	0	0	0	0
-rsext4	journal	torn	file data	22	22	14	0	0	0	0	0	0	0
-rsext4	journal	torn	journal	175	175	0	0	0	0	0	0	0	0
-rsext4	journal	dropped	all	197	195	0	0	0	0	0	0	2	0
-rsext4	journal	dropped	file data	22	20	0	0	0	0	0	0	2	0
-rsext4	journal	dropped	journal	175	175	0	0	0	0	0	0	0	0
-rsext4	journal	lying-flush	all	200	190	0	0	0	0	0	0	10	0
+rsext4	journal	power-cut	all	199	199	0	0	0	0	0	0	0	0
+rsext4	journal	power-cut	file data	34	34	0	0	0	0	0	0	0	0
+rsext4	journal	power-cut	journal	162	162	0	0	0	0	0	0	0	0
+rsext4	journal	torn	all	199	199	31	0	0	0	0	0	0	0
+rsext4	journal	torn	file data	34	34	31	0	0	0	0	0	0	0
+rsext4	journal	torn	journal	162	162	0	0	0	0	0	0	0	0
+rsext4	journal	dropped	all	199	195	0	0	0	0	0	0	4	0
+rsext4	journal	dropped	file data	34	30	0	0	0	0	0	0	4	0
+rsext4	journal	dropped	journal	162	162	0	0	0	0	0	0	0	0
+rsext4	journal	lying-flush	all	200	187	0	0	0	0	0	0	13	0
 rsext4	journal	lying-flush	file data	23	23	0	0	0	0	0	0	0	0
-rsext4	journal	lying-flush	journal	177	167	0	0	0	0	0	0	10	0
-# driver	workload	points both read	readers disagree
-ext4	delalloc	591	3
-ext4-nodelalloc	delalloc	591	3
-rsext4	delalloc	517	3
-ext4	concurrent	653	2
-ext4-nodelalloc	concurrent	625	1
-rsext4	concurrent	769	1
-ext4	sparse	274	3
-ext4-nodelalloc	sparse	274	3
-rsext4	sparse	265	3
-ext4	enospc	692	0
-ext4-nodelalloc	enospc	697	0
-rsext4	enospc	698	0
-ext4	journal	797	0
-ext4-nodelalloc	journal	797	1
-rsext4	journal	791	0
+rsext4	journal	lying-flush	journal	198	185	0	0	0	0	0	0	13	0
+# driver	workload	points both read	readers disagree	debugfs refused to open
+ext4	delalloc	591	0	3
+ext4-nodelalloc	delalloc	591	0	3
+rsext4	delalloc	521	0	3
+ext4	concurrent	652	0	1
+ext4-nodelalloc	concurrent	648	0	1
+rsext4	concurrent	770	0	1
+ext4	sparse	274	0	3
+ext4-nodelalloc	sparse	274	0	3
+rsext4	sparse	269	0	3
+ext4	enospc	697	0	0
+ext4-nodelalloc	enospc	697	0	0
+rsext4	enospc	702	0	0
+ext4	journal	797	0	0
+ext4-nodelalloc	journal	797	0	0
+rsext4	journal	797	0	0

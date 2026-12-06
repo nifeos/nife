@@ -11,10 +11,10 @@
 # defaults. A different kernel or tool version may move these counts; a change re-measures them.
 #
 # Name: provisional, minted 2026-11-29 (UTC) by lane/997-linux-lying-device. calef names files.
-ext4	power-cut	all	128	124	11	0	0	0	0	0	4	0
-ext4	power-cut	file data	45	44	3	0	0	0	0	0	1	0
+ext4	power-cut	all	128	128	15	0	0	0	0	0	0	0
+ext4	power-cut	file data	45	45	4	0	0	0	0	0	0	0
 ext4	power-cut	metadata	28	28	0	0	0	0	0	0	0	0
-ext4	power-cut	journal	55	52	8	0	0	0	0	0	3	0
+ext4	power-cut	journal	55	55	11	0	0	0	0	0	0	0
 ext4	lying	all	256	198	0	6	0	3	3	0	52	0
 ext4	lying	file data	90	39	0	0	0	0	0	0	51	0
 ext4	lying	metadata	56	49	0	6	0	3	3	0	1	0
