@@ -673,6 +673,35 @@ fn median(mut v: Vec<f64>) -> f64 {
     }
 }
 
+/// One row of the readers table for a driver and workload: the points both readers read, the
+/// readers' disagreements and the images debugfs refused to open; each of the last two also gets
+/// a detail line on standard error.
+fn reader_row(
+    driver: &str,
+    workload: &str,
+    points: &[Point],
+    verdicts: &[(Verdict, Readers)],
+) -> String {
+    let mut both = 0;
+    let mut disagree = 0;
+    let mut refused = 0;
+    for (point, (verdict, r)) in points.iter().zip(verdicts) {
+        both += usize::from(!matches!(verdict, Verdict::None(_)));
+        if let Some(d) = &r.disagreement {
+            disagree += 1;
+            eprintln!("{driver}\t{workload}\t{}\treaders: {d}", point.label);
+        }
+        if let Some(why) = &r.refused {
+            refused += 1;
+            eprintln!(
+                "{driver}\t{workload}\t{}\tdebugfs refused to open the image: {why}",
+                point.label
+            );
+        }
+    }
+    format!("{driver}\t{workload}\t{both}\t{disagree}\t{refused}")
+}
+
 /// The maturity sweep: per workload and driver, the verdict table (standard output), a detail
 /// line per point that is not real (standard error), the readers' disagreements, then the timings.
 pub(crate) fn sweep(guest: &Guest, work: &Path, only: Option<&str>, runs: usize) {
@@ -745,26 +774,7 @@ pub(crate) fn sweep(guest: &Guest, work: &Path, only: Option<&str>, runs: usize)
                 work,
                 jobs,
             );
-            let mut both = 0;
-            let mut disagree = 0;
-            let mut refused = 0;
-            for (point, (verdict, r)) in points.iter().zip(&verdicts) {
-                both += usize::from(!matches!(verdict, Verdict::None(_)));
-                if let Some(d) = &r.disagreement {
-                    disagree += 1;
-                    eprintln!("{driver}\t{workload}\t{}\treaders: {d}", point.label);
-                }
-                if let Some(why) = &r.refused {
-                    refused += 1;
-                    eprintln!(
-                        "{driver}\t{workload}\t{}\tdebugfs refused to open the image: {why}",
-                        point.label
-                    );
-                }
-            }
-            readers.push(format!(
-                "{driver}\t{workload}\t{both}\t{disagree}\t{refused}"
-            ));
+            readers.push(reader_row(driver, workload, &points, &verdicts));
             tally(
                 &format!("{driver}\t{workload}"),
                 &points,
