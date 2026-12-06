@@ -119,14 +119,14 @@
 <path class="seg s6" d="M589.8,324.0 V254.2 Q589.8,252.8 591.2,252.8 H591.2 Q592.5,252.8 592.5,254.2 V324.0 Z"><title>2026W48, rg-threads: 10.7</title></path>
 <path class="seg s7" d="M593.5,324.0 V262.0 Q593.5,260.6 594.9,260.6 H594.9 Q596.3,260.6 596.3,262.0 V324.0 Z"><title>2026W48, lint: 9.5</title></path>
 <text class="mut" x="582.4" y="342" font-size="10" text-anchor="middle">2026W48</text>
-<path class="seg s0" d="M612.6,324.0 V297.5 Q612.6,296.2 613.9,296.2 H613.9 Q615.3,296.2 615.3,297.5 V324.0 Z"><title>2026W49, falsify (verify): 4.2</title></path>
-<path class="seg s1" d="M616.3,324.0 V246.7 Q616.3,245.3 617.7,245.3 H617.7 Q619.0,245.3 619.0,246.7 V324.0 Z"><title>2026W49, prove (verify): 11.8</title></path>
-<path class="seg s2" d="M620.0,324.0 V234.8 Q620.0,233.4 621.4,233.4 H621.4 Q622.7,233.4 622.7,234.8 V324.0 Z"><title>2026W49, test: 13.6</title></path>
-<path class="seg s3" d="M623.7,324.0 V232.0 Q623.7,230.6 625.1,230.6 H625.1 Q626.5,230.6 626.5,232.0 V324.0 Z"><title>2026W49, cpu-matrix: 14.0</title></path>
-<path class="seg s4" d="M627.5,324.0 V225.9 Q627.5,224.5 628.8,224.5 H628.8 Q630.2,224.5 630.2,225.9 V324.0 Z"><title>2026W49, fuzz: 15.0</title></path>
-<path class="seg s5" d="M631.2,324.0 V250.4 Q631.2,249.1 632.5,249.1 H632.5 Q633.9,249.1 633.9,250.4 V324.0 Z"><title>2026W49, swish-check: 11.3</title></path>
-<path class="seg s6" d="M634.9,324.0 V250.9 Q634.9,249.5 636.3,249.5 H636.3 Q637.6,249.5 637.6,250.9 V324.0 Z"><title>2026W49, rg-threads: 11.2</title></path>
-<path class="seg s7" d="M638.6,324.0 V252.0 Q638.6,250.6 640.0,250.6 H640.0 Q641.3,250.6 641.3,252.0 V324.0 Z"><title>2026W49, lint: 11.0</title></path>
+<path class="seg s0" d="M612.6,324.0 V297.7 Q612.6,296.3 613.9,296.3 H613.9 Q615.3,296.3 615.3,297.7 V324.0 Z"><title>2026W49, falsify (verify): 4.2</title></path>
+<path class="seg s1" d="M616.3,324.0 V246.7 Q616.3,245.4 617.7,245.4 H617.7 Q619.0,245.4 619.0,246.7 V324.0 Z"><title>2026W49, prove (verify): 11.8</title></path>
+<path class="seg s2" d="M620.0,324.0 V234.7 Q620.0,233.3 621.4,233.3 H621.4 Q622.7,233.3 622.7,234.7 V324.0 Z"><title>2026W49, test: 13.6</title></path>
+<path class="seg s3" d="M623.7,324.0 V231.9 Q623.7,230.6 625.1,230.6 H625.1 Q626.5,230.6 626.5,231.9 V324.0 Z"><title>2026W49, cpu-matrix: 14.1</title></path>
+<path class="seg s4" d="M627.5,324.0 V224.7 Q627.5,223.4 628.8,223.4 H628.8 Q630.2,223.4 630.2,224.7 V324.0 Z"><title>2026W49, fuzz: 15.1</title></path>
+<path class="seg s5" d="M631.2,324.0 V250.3 Q631.2,249.0 632.5,249.0 H632.5 Q633.9,249.0 633.9,250.3 V324.0 Z"><title>2026W49, swish-check: 11.3</title></path>
+<path class="seg s6" d="M634.9,324.0 V250.8 Q634.9,249.4 636.3,249.4 H636.3 Q637.6,249.4 637.6,250.8 V324.0 Z"><title>2026W49, rg-threads: 11.2</title></path>
+<path class="seg s7" d="M638.6,324.0 V252.1 Q638.6,250.7 640.0,250.7 H640.0 Q641.3,250.7 641.3,252.1 V324.0 Z"><title>2026W49, lint: 11.0</title></path>
 <text class="mut" x="627.5" y="342" font-size="10" text-anchor="middle">2026W49</text>
 <line class="tr" x1="86.5" y1="201.6" x2="131.6" y2="225.6" stroke-width="2"/>
 <line class="tr" x1="131.6" y1="225.6" x2="176.7" y2="179.0" stroke-width="2"/>
@@ -139,7 +139,7 @@
 <line class="tr" x1="447.2" y1="212.9" x2="492.2" y2="209.6" stroke-width="2"/>
 <line class="tr" x1="492.2" y1="209.6" x2="537.3" y2="216.9" stroke-width="2"/>
 <line class="tr" x1="537.3" y1="216.9" x2="582.4" y2="227.6" stroke-width="2"/>
-<line class="tr" x1="582.4" y1="227.6" x2="627.5" y2="198.3" stroke-width="2"/>
+<line class="tr" x1="582.4" y1="227.6" x2="627.5" y2="199.6" stroke-width="2"/>
 <circle class="trd" cx="86.5" cy="201.6" r="3"><title>2026W37, median build: 18.4</title></circle>
 <text class="fg val" x="86.5" y="194.6" font-size="10" text-anchor="middle">18.4</text>
 <circle class="trd" cx="131.6" cy="225.6" r="3"><title>2026W38, median build: 14.8</title></circle>
@@ -164,8 +164,8 @@
 <text class="fg val" x="537.3" y="209.9" font-size="10" text-anchor="middle">16.1</text>
 <circle class="trd" cx="582.4" cy="227.6" r="3"><title>2026W48, median build: 14.5</title></circle>
 <text class="fg val" x="582.4" y="220.6" font-size="10" text-anchor="middle">14.5</text>
-<circle class="trd" cx="627.5" cy="198.3" r="3"><title>2026W49, median build: 18.9</title></circle>
-<text class="fg val" x="627.5" y="191.3" font-size="10" text-anchor="middle">18.9</text>
+<circle class="trd" cx="627.5" cy="199.6" r="3"><title>2026W49, median build: 18.7</title></circle>
+<text class="fg val" x="627.5" y="192.6" font-size="10" text-anchor="middle">18.7</text>
 <line class="tr" x1="86.5" y1="152.4" x2="131.6" y2="171.1" stroke-width="2" stroke-dasharray="0.1 4" stroke-linecap="round"/>
 <line class="tr" x1="131.6" y1="171.1" x2="176.7" y2="69.3" stroke-width="2" stroke-dasharray="0.1 4" stroke-linecap="round"/>
 <line class="tr" x1="176.7" y1="69.3" x2="221.8" y2="66.0" stroke-width="2" stroke-dasharray="0.1 4" stroke-linecap="round"/>
