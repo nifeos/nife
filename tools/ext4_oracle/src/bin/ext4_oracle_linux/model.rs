@@ -4,7 +4,10 @@
 //!
 //! The model is `ext4_oracle_crash`'s: `S(p)` is the state after the first `p` operations, and an
 //! overwrite caught with its data landed and its commit not (the new bytes, or a leading part of
-//! them, under the old size) counts as real, which Linux's `data=ordered` mode allows.
+//! them, under the old size) counts as real, which Linux's `data=ordered` mode allows. So does a
+//! shrinking truncate caught in flight: ext4 writes the zeroed tail of the last block that stays
+//! (ordered with the transaction, as `ext4_block_zero_eof` does) before the commit that shrinks
+//! the size, so the file may read as the new bytes followed by zeros, still at the old length.
 //!
 //! Name: provisional, minted 2026-11-29 (UTC) by lane/997-linux-lying-device. calef names files.
 
@@ -123,8 +126,9 @@ fn slot(name: &str) -> usize {
         .expect("a name the workload touches")
 }
 
-/// The states a crash may leave: `states[p]` is `S(p)`, and `in_place` holds the overwrites caught
-/// in place, each with the `p` of the `S(p)` it grows from.
+/// The states a crash may leave: `states[p]` is `S(p)`, and `in_place` holds the operations caught
+/// in flight (an overwrite caught in place, or a shrinking truncate whose zeroed tail landed before
+/// its size), each with the `p` of the `S(p)` it grows from.
 pub(super) struct Model {
     pub(super) states: Vec<State>,
     pub(super) in_place: Vec<(usize, State)>,
@@ -164,6 +168,21 @@ impl Model {
     }
 }
 
+/// A shrinking truncate to `length` caught after the zeroed tail of its last block landed and
+/// before the size commit: the bytes to `length`, zeros to the end of that block (or of the
+/// file), the old bytes beyond it, and the old size. `None` when the truncate grows the file or
+/// leaves it as it was.
+fn truncate_in_flight(now: &State, slot: usize, length: usize) -> Option<State> {
+    let old = &now[slot].as_ref()?.0;
+    if length >= old.len() {
+        return None;
+    }
+    let end = length.next_multiple_of(4096).min(old.len());
+    let mut state = now.clone();
+    state[slot].as_mut()?.0[length..end].fill(0);
+    (state != *now).then_some(state)
+}
+
 /// The model, from the operations: the initial state, then each operation's change.
 pub(super) fn model() -> Model {
     let mut now: State = vec![
@@ -195,7 +214,14 @@ pub(super) fn model() -> Model {
                 bytes[..data.len()].copy_from_slice(&data);
             }
             Op::Truncate { name, length } => {
-                now[slot(name)].as_mut().unwrap().0.resize(length, 0);
+                let s = slot(name);
+                let p = states.len() - 1;
+                if let Some(state) = truncate_in_flight(&now, s, length)
+                    && !in_place.iter().any(|(_, x)| *x == state)
+                {
+                    in_place.push((p, state));
+                }
+                now[s].as_mut().unwrap().0.resize(length, 0);
             }
             Op::Create { name } => now[slot(name)] = Some((vec![], vec![])),
             Op::Rename { from, to } => now[slot(to)] = now[slot(from)].take(),
@@ -229,10 +255,20 @@ pub(super) fn model() -> Model {
     Model { states, in_place }
 }
 
-/// How `state` differs from the prefix state it is closest to, for a report line.
-pub(super) fn nearest(state: &State, states: &[State]) -> String {
-    let differences = |s: &State| -> Vec<String> {
+/// How many bytes of `got` differ from `want`, counting each byte of the longer one past the
+/// shorter as different.
+fn bytes_apart(got: &[u8], want: &[u8]) -> usize {
+    got.iter().zip(want).filter(|(a, b)| a != b).count() + got.len().abs_diff(want.len())
+}
+
+/// How `state` differs from the model state it is closest to, for a report line. Closeness is the
+/// number of names that differ, then the number of bytes that differ, so a state one byte away
+/// is named before one that differs everywhere (a tie on names alone once named `S(0)` for every
+/// wrong point). The candidates are every `S(p)` and every state caught in flight.
+pub(super) fn nearest(state: &State, model: &Model) -> String {
+    let differences = |s: &State| -> (Vec<String>, usize) {
         let mut out = Vec::new();
+        let mut apart = 0;
         for ((name, got), want) in NAMES.iter().zip(state).zip(s) {
             match (got, want) {
                 (None, None) => {}
@@ -240,9 +276,11 @@ pub(super) fn nearest(state: &State, states: &[State]) -> String {
                 (None, Some(_)) => out.push(format!("{name} is missing")),
                 (Some((bytes, attributes)), Some((want_bytes, want_attributes))) => {
                     if bytes != want_bytes {
+                        let count = bytes_apart(bytes, want_bytes);
+                        apart += count;
                         let at = bytes.iter().zip(want_bytes).position(|(a, b)| a != b);
                         out.push(format!(
-                            "{name} holds {} bytes, not {}, first differing at {at:?}",
+                            "{name} holds {} bytes, want {}; {count} bytes differ, first at {at:?}",
                             bytes.len(),
                             want_bytes.len()
                         ));
@@ -254,13 +292,71 @@ pub(super) fn nearest(state: &State, states: &[State]) -> String {
                 }
             }
         }
-        out
+        (out, apart)
     };
-    let (p, d) = states
+    let candidates = model
+        .states
         .iter()
         .enumerate()
-        .map(|(p, s)| (p, differences(s)))
-        .min_by_key(|(_, d)| d.len())
+        .map(|(p, s)| (format!("S({p})"), s))
+        .chain(
+            model
+                .in_place
+                .iter()
+                .map(|(p, s)| (format!("S({p}) caught in flight"), s)),
+        );
+    let (label, d, _) = candidates
+        .map(|(label, s)| {
+            let (d, apart) = differences(s);
+            (label, d, apart)
+        })
+        .min_by_key(|(_, d, apart)| (d.len(), *apart))
         .unwrap();
-    format!("nearest S({p}): {}", d.join("; "))
+    format!("nearest {label}: {}", d.join("; "))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The state a crash leaves when it cuts operation 3, `Truncate scratch 61`, after the zeroed
+    /// tail landed and before the size commit: the 61 bytes of write 2, then zeros to 64.
+    fn cut_truncate() -> State {
+        let m = model();
+        let mut got = m.states[2].clone();
+        got[1].as_mut().unwrap().0[61..].fill(0);
+        got
+    }
+
+    #[test]
+    fn a_truncate_cut_midway_is_a_state_of_the_model() {
+        let m = model();
+        let got = cut_truncate();
+        assert_eq!(got[1].as_ref().unwrap().0.len(), 64);
+        assert_eq!(m.place(&got), Some((2, true)));
+    }
+
+    #[test]
+    fn a_truncate_cut_midway_does_not_excuse_other_bytes() {
+        let m = model();
+        let mut got = cut_truncate();
+        got[1].as_mut().unwrap().0[10] ^= 1;
+        assert_eq!(m.place(&got), None);
+        let mut got = cut_truncate();
+        got[1].as_mut().unwrap().0[62] = 1;
+        assert_eq!(m.place(&got), None);
+    }
+
+    #[test]
+    fn nearest_names_the_state_the_files_are_closest_to() {
+        let m = model();
+        let mut got = cut_truncate();
+        got[1].as_mut().unwrap().0[10] ^= 1;
+        let line = nearest(&got, &m);
+        assert!(line.starts_with("nearest S(2) caught in flight:"), "{line}");
+        let mut got = m.states[5].clone();
+        got[1].as_mut().unwrap().0[0] ^= 1;
+        let line = nearest(&got, &m);
+        assert!(line.starts_with("nearest S(5):"), "{line}");
+    }
 }
