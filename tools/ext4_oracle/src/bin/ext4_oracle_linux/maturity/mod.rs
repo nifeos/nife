@@ -14,10 +14,9 @@
 //!
 //! # BUGS
 //!
-//! - A wrong point names only the model state nearest the files as read, by count of differing
-//!   names, not the files themselves, so a wrong point is explained only by rerunning it. Linux
-//!   ext4 with delayed allocation is wrong at eight power-cut points of the concurrent workload,
-//!   where nodelalloc and `rsext4` are not, and the report does not show why.
+//! - A wrong point names the model state nearest the files as read, by count of differing names
+//!   and then of differing bytes or blocks, not the files themselves, so a wrong point is
+//!   explained fully only by rerunning it.
 //! - `rsext4` runs the concurrent workload's writers interleaved on one thread, as one library
 //!   value; Linux runs them on threads. The two schedules differ.
 //! - The lying flush is this harness's own model (the writes before the flush are lost, those after

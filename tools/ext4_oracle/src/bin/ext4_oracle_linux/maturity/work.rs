@@ -415,7 +415,10 @@ impl Group {
     /// a block it writes holds the old or the new tag; blocks it does not write keep the old tags;
     /// the size is between the old and the new. Below the old size that is all; above it, every
     /// sector must hold the new tag, except that one block may end in zeros (the block the cut
-    /// tore). Zeros or old bytes anywhere else above the old size are data nobody wrote there.
+    /// tore) and, once the size is the new one, any block may be all zeros (allocated, not yet
+    /// written: with delayed allocation the commit that carries the new size and the new
+    /// unwritten extents can land before the data, and an unwritten extent reads as zeros). Old bytes, or tags other than the new one,
+    /// anywhere else above the old size are data nobody wrote there.
     pub(crate) fn place(&self, got: &State) -> Option<(usize, bool)> {
         if let Some(p) = self.seen.iter().position(|s| s == got) {
             return Some((p, false));
@@ -447,27 +450,68 @@ impl Group {
             if file.size < old.size.min(new_size) || file.size > old.size.max(new_size) {
                 continue;
             }
-            if in_flight(file, old, *block..block + count, *tag) {
+            if in_flight(
+                file,
+                old,
+                *block..block + count,
+                *tag,
+                file.size == new_size,
+            ) {
                 return Some((p, true));
             }
         }
         None
     }
 
-    /// The state after every operation, for a report line.
+    /// The state after some operation that the files as read are closest to, for a report line.
+    /// Closeness is the number of files that differ, then the number of blocks and bytes of size
+    /// that differ, so equal counts of files no longer name the first state every time.
     pub(crate) fn nearest(&self, got: &State) -> String {
-        let (p, d) = self
+        let (p, d, _) = self
             .seen
             .iter()
             .enumerate()
-            .map(|(p, s)| (p, differences(got, s)))
-            .min_by_key(|(_, d)| d.len())
+            .map(|(p, s)| (p, differences(got, s), distance(got, s)))
+            .min_by_key(|(_, d, apart)| (d.len(), *apart))
             .unwrap();
         format!("nearest state after {p} operations: {}", d.join("; "))
     }
 }
 
-fn in_flight(file: &File, old: &Model, range: std::ops::Range<u64>, tag: u32) -> bool {
+/// How far `got` is from `want`: per file, the blocks whose tags differ plus the difference in
+/// size in blocks, and every file only one of them holds counts as its whole size in blocks.
+fn distance(got: &State, want: &State) -> u64 {
+    let blocks = |f: &File| f.size.div_ceil(BLOCK);
+    let mut apart = 0;
+    for (name, f) in got {
+        match want.get(name) {
+            None => apart += blocks(f) + 1,
+            Some(w) => {
+                let all: std::collections::BTreeSet<u64> =
+                    f.blocks.keys().chain(w.blocks.keys()).copied().collect();
+                apart += all
+                    .iter()
+                    .filter(|b| f.blocks.get(b) != w.blocks.get(b))
+                    .count() as u64;
+                apart += blocks(f).abs_diff(blocks(w));
+            }
+        }
+    }
+    for (name, w) in want {
+        if !got.contains_key(name) {
+            apart += blocks(w) + 1;
+        }
+    }
+    apart
+}
+
+fn in_flight(
+    file: &File,
+    old: &Model,
+    range: std::ops::Range<u64>,
+    tag: u32,
+    unwritten: bool,
+) -> bool {
     let mut torn = false;
     let last = file.size.div_ceil(BLOCK);
     let mut blocks: Vec<u64> = file.blocks.keys().copied().collect();
@@ -490,7 +534,7 @@ fn in_flight(file: &File, old: &Model, range: std::ops::Range<u64>, tag: u32) ->
             }
             continue;
         }
-        if got == [tag; SECTORS] {
+        if got == [tag; SECTORS] || (unwritten && got == [ZERO; SECTORS]) {
             continue;
         }
         let k = got.iter().take_while(|t| **t == tag).count();
@@ -604,6 +648,64 @@ mod tests {
         assert_eq!(decode(4, &data), [UNKNOWN; SECTORS]);
         data[SECTOR..].fill(0);
         assert_eq!(decode(3, &data)[..2], [7, ZERO]);
+    }
+
+    /// A group with one file that a write of eight blocks extends from nothing, as a log does.
+    fn extending_group() -> Group {
+        Group::new(&[
+            Op::Create {
+                name: "g0-log".into(),
+            },
+            Op::Write {
+                name: "g0-log".into(),
+                block: 0,
+                count: 8,
+                tag: 5,
+            },
+        ])
+    }
+
+    #[test]
+    fn a_write_that_grew_a_file_may_read_zeros_where_it_is_not_yet_written() {
+        let g = extending_group();
+        // The commit with the new size landed; the data did not: the whole range reads as zeros.
+        let mut got = g.seen[1].clone();
+        got.get_mut("g0-log").unwrap().size = 8 * BLOCK;
+        assert_eq!(g.place(&got), Some((1, true)));
+        // A size short of the new one has no unwritten extents to explain the zeros.
+        let mut short = g.seen[1].clone();
+        short.get_mut("g0-log").unwrap().size = 4 * BLOCK;
+        assert_eq!(g.place(&short), None);
+        // The first four blocks landed, the next four did not.
+        let log = got.get_mut("g0-log").unwrap();
+        for b in 0..4 {
+            log.blocks.insert(b, [5; SECTORS]);
+        }
+        assert_eq!(g.place(&got), Some((1, true)));
+    }
+
+    #[test]
+    fn zeros_do_not_excuse_old_bytes_or_other_tags_past_the_old_size() {
+        let g = extending_group();
+        let mut got = g.seen[1].clone();
+        let log = got.get_mut("g0-log").unwrap();
+        log.size = 8 * BLOCK;
+        log.blocks.insert(2, [9; SECTORS]);
+        assert_eq!(g.place(&got), None);
+    }
+
+    #[test]
+    fn nearest_does_not_name_the_first_state_for_every_tie() {
+        let g = extending_group();
+        // One block of the finished write is missing; the state after the write is one block
+        // away, the state after the create is eight.
+        let mut got = g.seen[2].clone();
+        got.get_mut("g0-log").unwrap().blocks.remove(&3);
+        let line = g.nearest(&got);
+        assert!(
+            line.starts_with("nearest state after 2 operations:"),
+            "{line}"
+        );
     }
 
     #[test]
