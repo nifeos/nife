@@ -104,6 +104,7 @@ FOLDED = {
     'moho_abi::entropy': 'entropy_contract',
     'moho_abi::grant': 'grant_contract',
     'moho_abi::interfaces_note': 'interfaces_note',
+    'moho_abi::terminal': 'terminal_contract',
 }
 
 # Linked crates that define no run-time format another released part reads: a Rust API only.

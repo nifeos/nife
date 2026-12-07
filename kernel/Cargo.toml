@@ -36,7 +36,7 @@ workspace = true
 # variables into DECISIONS §111 (inert configuration is a read-only page)) and maps it read-only
 # into a std program the same way it does the clock page, so no party has its own copy of the layout
 # or the validated domains.
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "b710d5977191dd44a6f802eb9312369351e875c6", features = ["unstable"] }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "f94183f4fc5c50f4e72884bf9d4d8e087067c50c", features = ["unstable"] }
 address_space_id = { version = "0.1.0", path = "../crates/address_space_id" }
 # The corruption canary's arm/check/disarm serialization (2026-08-15), lifted out of `sched.rs`
 # after its hand-written two-flag protocol raced: the kernel calls the loom-searched gate rather
@@ -64,7 +64,7 @@ periodic_deadline = { version = "0.1.0", path = "../crates/periodic_deadline" }
 # The shell's grant-expression logic (milestone 47's `rm -r`). The kernel plans nothing; its `rm`
 # test **starts the program the way the shell would**, so the option bits it packs come from the
 # manifest the prompt checks against rather than from a second copy of an ordering. Same rule as
-# `terminal_contract` and `video_terminal` below: no party has its own copy of a shared definition.
+# `moho_abi::terminal` and `video_terminal` below: no party has its own copy of a shared definition.
 # The spawn protocol's slots are the program table's.
 grant_plan = { version = "0.1.0", path = "../crates/grant_plan" }
 program_table = { version = "0.1.0", path = "../crates/program_table" }
@@ -190,7 +190,6 @@ machine_discovery = { version = "0.1.0", path = "../crates/machine_discovery" }
 # The terminal contract's IPC framing (DECISIONS §21): the kernel's display-terminal tests play both
 # an application (Operation::WRITE) and an input driver (Operation::BYTES), so they speak the same protocol the
 # serial terminal's clients and drivers do rather than a second one invented for a test.
-terminal_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/terminal_contract", rev = "a3927446cdde74ed442537ee2524379da3a22db6" }
 measured_boot = { version = "0.1.0", path = "../crates/measured_boot" }
 # The installed-programs table's names and line format (milestone 198 (a package manager)), which the harness
 # writes when a test installs a program the way an installer would: milestone 152 (durable

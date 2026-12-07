@@ -45,10 +45,10 @@ pub const WEDGE_SEQ: u64 = 24;
 pub const OPERATION_QUIESCE: u64 = 2;
 
 /// The `OPERATION_QUIESCE` answer's first word. A distinctive constant rather than `0`, so a reply that
-/// was never written cannot be mistaken for an acknowledgement. `terminal_contract` holds the value
+/// was never written cannot be mistaken for an acknowledgement. `moho_abi::terminal` holds the value
 /// (milestone 1165 (`terminal_contract`'s release review), D7), and this crate takes it from there, so a swappable terminal and its
 /// supervisor read one definition.
-pub use terminal_contract::QUIESCED;
+pub use moho_abi::terminal::QUIESCED;
 
 /// What a component replies to a request it does not understand. Never seen in a healthy run; it is
 /// here so that a protocol mismatch is a value the client can assert on rather than a hang.

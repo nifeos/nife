@@ -96,7 +96,7 @@ dependencies = [
 [[package]]
 name = "moho_abi"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/nifeos/moho_abi?rev=b710d5977191dd44a6f802eb9312369351e875c6#b710d5977191dd44a6f802eb9312369351e875c6"
+source = "git+https://github.com/nifeos/moho_abi?rev=f94183f4fc5c50f4e72884bf9d4d8e087067c50c#f94183f4fc5c50f4e72884bf9d4d8e087067c50c"
 
 [[package]]
 name = "program_table"

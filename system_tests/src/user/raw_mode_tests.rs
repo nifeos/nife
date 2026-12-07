@@ -9,6 +9,7 @@
 //! discipline `c_seam`'s confiner tests use, applied to "nothing was echoed" instead of "nothing
 //! outside a grant changed".
 
+use moho_abi::service_error::Code;
 use raw_mode_service as svc;
 
 use super::*;
@@ -45,13 +46,13 @@ fn read(phys: u64, len: usize) -> [u8; 8] {
 
 /// A request's first word, packed by hand so a test may send a count the operation refuses (a
 /// holder that is refused by its badge must be refused before its count is looked at).
-fn request_word(operation: terminal_contract::Operation, count: usize) -> u64 {
-    (u64::from(operation) << terminal_contract::OPERATION_SHIFT) | count as u64
+fn request_word(operation: moho_abi::terminal::Operation, count: usize) -> u64 {
+    (u64::from(operation) << moho_abi::OPERATION_SHIFT) | count as u64
 }
 
 fn rawmode(term: sched::RendezvousId, on: bool) {
-    let w0 = terminal_contract::request(
-        terminal_contract::Operation::RAW_MODE,
+    let w0 = moho_abi::terminal::request(
+        moho_abi::terminal::Operation::RAW_MODE,
         if on { OPERATION_ON } else { OPERATION_OFF },
     )
     .expect("raw mode takes a count of 0 or 1");
@@ -66,13 +67,13 @@ fn send_bytes(term: sched::RendezvousId, bytes: &[u8]) -> [u64; 3] {
     for (i, &b) in bytes.iter().enumerate() {
         w1 |= (b as u64) << (8 * i);
     }
-    let w0 = terminal_contract::request(terminal_contract::Operation::BYTES, bytes.len())
+    let w0 = moho_abi::terminal::request(moho_abi::terminal::Operation::BYTES, bytes.len())
         .expect("a count the operation takes");
     sched::ipc_call(term, [w0, w1])
 }
 
 fn read_raw(term: sched::RendezvousId) -> (usize, [u8; 8]) {
-    let w0 = terminal_contract::request(terminal_contract::Operation::READ_RAW, 0)
+    let w0 = moho_abi::terminal::request(moho_abi::terminal::Operation::READ_RAW, 0)
         .expect("a count the operation takes");
     let r = sched::ipc_call(term, [w0, 0]);
     (r[0] as usize, r[1].to_le_bytes())
@@ -122,7 +123,7 @@ fn raw_mode_suppresses_echo_and_delivers_bytes_unbuffered() {
     let report = sched::create_rendezvous_from(endpoints).expect("no report rendezvous");
     let term = w.term;
     sched::spawn(move || {
-        let w0 = terminal_contract::request(terminal_contract::Operation::READ_LINE, 0)
+        let w0 = moho_abi::terminal::request(moho_abi::terminal::Operation::READ_LINE, 0)
             .expect("a count the operation takes");
         let r = sched::ipc_call(term, [w0, 0]);
         sched::ipc_send(report, [r[0], r[1], 0]);
@@ -173,7 +174,7 @@ fn raw_mode_delivers_control_bytes_literally() {
         "^C must arrive as a literal byte in raw mode"
     );
 
-    let intr_w0 = terminal_contract::request(terminal_contract::Operation::INTERRUPT_COUNT, 0)
+    let intr_w0 = moho_abi::terminal::request(moho_abi::terminal::Operation::INTERRUPT_COUNT, 0)
         .expect("a count the operation takes");
     let r = sched::ipc_call(w.term, [intr_w0, 0]);
     assert_eq!(
@@ -201,29 +202,29 @@ fn raw_mode_delivers_control_bytes_literally() {
 }
 
 /// **The two input models refuse each other.** `Operation::READ_LINE` while raw mode is on, and
-/// `Operation::READ_RAW` while it is off, are both protocol violations refused with `BAD_REQUEST`, the
-/// exact refusal a second concurrent `Operation::READ_LINE` already gets: a client that mixed them up
+/// `Operation::READ_RAW` while it is off, are both protocol violations refused with `Code::BadState`, where a
+/// second concurrent `Operation::READ_LINE` gets `Code::Busy`: a client that mixed them up
 /// fails fast rather than hanging on a reply that will never come.
 #[test_case]
 fn the_two_input_models_refuse_each_other() {
     let (w, held) = svc::start();
 
-    let readraw_w0 = terminal_contract::request(terminal_contract::Operation::READ_RAW, 0)
+    let readraw_w0 = moho_abi::terminal::request(moho_abi::terminal::Operation::READ_RAW, 0)
         .expect("a count the operation takes");
     let r = sched::ipc_call(w.term, [readraw_w0, 0]);
     assert_eq!(
         r[0],
-        terminal_contract::BAD_REQUEST,
+        Code::BadState.word() as u64,
         "OPERATION_READRAW while raw mode is off must be refused",
     );
 
     rawmode(w.term, true);
-    let readline_w0 = terminal_contract::request(terminal_contract::Operation::READ_LINE, 0)
+    let readline_w0 = moho_abi::terminal::request(moho_abi::terminal::Operation::READ_LINE, 0)
         .expect("a count the operation takes");
     let r = sched::ipc_call(w.term, [readline_w0, 0]);
     assert_eq!(
         r[0],
-        terminal_contract::BAD_REQUEST,
+        Code::BadState.word() as u64,
         "OPERATION_READLINE while raw mode is on must be refused",
     );
     held.release_or_fail("raw_mode_service");
@@ -289,7 +290,7 @@ fn switching_mode_abandons_a_parked_read_of_the_other_kind() {
     let report = sched::create_rendezvous_from(endpoints).expect("no report rendezvous");
     let term = w.term;
     sched::spawn(move || {
-        let w0 = terminal_contract::request(terminal_contract::Operation::READ_LINE, 0)
+        let w0 = moho_abi::terminal::request(moho_abi::terminal::Operation::READ_LINE, 0)
             .expect("a count the operation takes");
         let r = sched::ipc_call(term, [w0, 0]);
         sched::ipc_send(report, [r[0], r[1], 0]);
@@ -303,7 +304,7 @@ fn switching_mode_abandons_a_parked_read_of_the_other_kind() {
     let [r0, ..] = sched::ipc_receive(report);
     assert_eq!(
         r0,
-        terminal_contract::BAD_REQUEST,
+        Code::BadState.word() as u64,
         "entering raw mode must fail a parked OPERATION_READLINE rather than hang it",
     );
 
@@ -323,7 +324,7 @@ fn switching_mode_abandons_a_parked_read_of_the_other_kind() {
     let [n2, ..] = sched::ipc_receive(report2);
     assert_eq!(
         n2,
-        terminal_contract::BAD_REQUEST,
+        Code::BadState.word() as u64,
         "leaving raw mode must fail a parked OPERATION_READRAW rather than hang it",
     );
     held.release_or_fail("raw_mode_service");
@@ -347,7 +348,7 @@ fn operation_write_ignores_raw_mode_and_operation_readline_survives_a_round_trip
         // this test is the only writer, and no request naming it is in flight yet.
         unsafe { core::ptr::write_volatile((base + i as u64) as *mut u8, b) };
     }
-    let w0 = terminal_contract::request(terminal_contract::Operation::WRITE, text.len())
+    let w0 = moho_abi::terminal::request(moho_abi::terminal::Operation::WRITE, text.len())
         .expect("a count the operation takes");
     let r = sched::ipc_call(w.term, [w0, 0]);
     assert_eq!(
@@ -367,7 +368,7 @@ fn operation_write_ignores_raw_mode_and_operation_readline_survives_a_round_trip
     // mode off actually re-enabled the line discipline rather than leaving Operation::BYTES stuck.
     rawmode(w.term, false);
     send_bytes(w.term, b"hi\r");
-    let w0 = terminal_contract::request(terminal_contract::Operation::READ_LINE, 0)
+    let w0 = moho_abi::terminal::request(moho_abi::terminal::Operation::READ_LINE, 0)
         .expect("a count the operation takes");
     let r = sched::ipc_call(w.term, [w0, 0]);
     assert_eq!(
@@ -419,7 +420,7 @@ fn a_keystroke_edited_by_the_client_costs_two_more_round_trips() {
         // SAFETY: the app-output frame this test allocated; `line_editor` maps it read-only and
         // reads it only inside the `Operation::WRITE` below.
         unsafe { core::ptr::write_volatile(app_out as *mut u8, bytes[0]) };
-        let w0 = terminal_contract::request(terminal_contract::Operation::WRITE, 1)
+        let w0 = moho_abi::terminal::request(moho_abi::terminal::Operation::WRITE, 1)
             .expect("a count the operation takes");
         let r = sched::ipc_call(w.term, [w0, 0]);
         assert_eq!(r[0], 1, "OPERATION_WRITE did not consume the echoed byte");
@@ -449,14 +450,14 @@ fn a_keystroke_edited_by_the_client_costs_two_more_round_trips() {
 /// discipline), fatal risk 7's confinement claim).
 ///
 /// A keyboardless `graphical_terminal` session reads the boot discipline through a copy badged
-/// [`terminal_contract::Badge::RAW_ONLY`], served only `Operation::RAW_MODE` and `Operation::READ_RAW`.
+/// [`moho_abi::terminal::Badge::RAW_ONLY`], served only `Operation::RAW_MODE` and `Operation::READ_RAW`.
 /// Its cooked `ls\r` is refused, the unbadged reader gets exactly the driver's later line, other
 /// requests are refused, and the raw half still works, so a terminal refusing everything fails.
 ///
 /// Falsification: replayable `system_tests/falsifications/user.raw_mode_tests.a_badged_copy_of_the_terminal_reads_keystrokes_and_cannot_type_them.patch`
 #[test_case]
 fn a_badged_copy_of_the_terminal_reads_keystrokes_and_cannot_type_them() {
-    use terminal_contract::{self as proto, BAD_REQUEST, Badge};
+    use moho_abi::terminal::{self as proto, Badge};
     let (w, held) = svc::start();
     // The kernel's own delivery of a badged `CALL`: the badge lands in `x3` of the server's
     // `RECEIVE_CAPABILITY`, as it would for a user program holding the copy.
@@ -477,7 +478,8 @@ fn a_badged_copy_of_the_terminal_reads_keystrokes_and_cannot_type_them() {
     // The attack: a line typed through the badged copy, in cooked mode, where the shell reads.
     let r = badged(proto::Operation::BYTES, 3, pack(b"ls\r"));
     assert_eq!(
-        r[0], BAD_REQUEST,
+        r[0],
+        Code::PermissionDenied.word() as u64,
         "a badged holder's OPERATION_BYTES was served (r0 = {}): it can type a line the boot shell reads",
         r[0],
     );
@@ -517,7 +519,11 @@ fn a_badged_copy_of_the_terminal_reads_keystrokes_and_cannot_type_them() {
         (proto::Operation::READ_LINE, "OPERATION_READLINE"),
     ] {
         let r = badged(operation, 1, pack(b"x"));
-        assert_eq!(r[0], BAD_REQUEST, "a badged holder's {what} was served");
+        assert_eq!(
+            r[0],
+            Code::PermissionDenied.word() as u64,
+            "a badged holder's {what} was served"
+        );
     }
 
     // The raw half, through the same badged copy: the session's whole use of it.
@@ -553,7 +559,7 @@ fn a_badged_copy_of_the_terminal_reads_keystrokes_and_cannot_type_them() {
 /// Falsification: replayable `system_tests/falsifications/user.raw_mode_tests.a_copy_badged_as_stdin_reads_the_typed_line_and_nothing_else.patch`
 #[test_case]
 fn a_copy_badged_as_stdin_reads_the_typed_line_and_nothing_else() {
-    use terminal_contract::{self as proto, BAD_REQUEST, Badge};
+    use moho_abi::terminal::{self as proto, Badge};
     let (w, held) = svc::start();
     let stdin = |operation: proto::Operation, count: usize, w1: u64| {
         sched::ipc_call_badged(
@@ -589,7 +595,11 @@ fn a_copy_badged_as_stdin_reads_the_typed_line_and_nothing_else() {
         (proto::Operation::QUIESCE, "OPERATION_QUIESCE"),
     ] {
         let r = stdin(operation, 1, u64::from(b'x'));
-        assert_eq!(r[0], BAD_REQUEST, "a stdin holder's {what} was served");
+        assert_eq!(
+            r[0],
+            Code::PermissionDenied.word() as u64,
+            "a stdin holder's {what} was served"
+        );
     }
     let r = sched::ipc_call(
         w.term,
@@ -600,7 +610,8 @@ fn a_copy_badged_as_stdin_reads_the_typed_line_and_nothing_else() {
         ],
     );
     assert_eq!(
-        r[0], BAD_REQUEST,
+        r[0],
+        Code::PermissionDenied.word() as u64,
         "the unbadged surface served a stdin read, which could take the shell's next line"
     );
     held.release_or_fail("raw_mode_service");

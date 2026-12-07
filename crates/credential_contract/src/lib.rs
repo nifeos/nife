@@ -25,7 +25,7 @@
 pub const PAGE: usize = 4096;
 
 /// Where a request packs its opcode: bits 63:56 of the first `CALL` word, the same position
-/// `file_system_contract`, `moho_abi::entropy` and `terminal_contract` use, so the contracts read alike.
+/// `file_system_contract`, `moho_abi::entropy` and `moho_abi::terminal` use, so the contracts read alike.
 pub const OPERATION_SHIFT: u32 = 56;
 
 /// The longest identity, in bytes. An identity here is **an opaque byte string and nothing more**:

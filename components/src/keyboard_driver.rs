@@ -6,7 +6,7 @@
 //! compositor, and that mapping is its power to type (DECISIONS §33 (the compositor's authority is
 //! memory, not messages)): the doorbell it rings is content-free, and focus is the compositor's
 //! decision. In [`MODE_DIRECT`], for a boot with one terminal, it holds one fixed `CALL` capability
-//! to `line_editor` and sends the UART driver's [`terminal_contract::Operation::BYTES`] framing:
+//! to `line_editor` and sends the UART driver's [`moho_abi::terminal::Operation::BYTES`] framing:
 //! narrower authority, not looser. See notes/line-discipline.md and nifeos/record:notes/glyphs.md.
 
 //! Reuse: write, under §46 (thin primitives or whole subsystems). Ruled by calef on 2026-10-24
@@ -39,7 +39,7 @@
 
 use components::virtual_io_direct_transport::{self as direct, EitherGrant};
 use driver_process_contract::device_hand_off::{DirectRole, KeyboardRole};
-use terminal_contract as proto;
+use moho_abi::terminal as proto;
 use user_mode_runtime::mapped_window::{MappedWindow, PAGE_BYTES};
 use user_mode_runtime::virtual_io::virtual_io_ring_barrier;
 use user_mode_runtime::{call, interrupt_acknowledge, interrupt_wait, send};
