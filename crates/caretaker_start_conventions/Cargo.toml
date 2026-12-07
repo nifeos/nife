@@ -11,7 +11,7 @@ categories = ["no-std", "embedded", "filesystem"]
 publish = false     # the convention is between nife's own programs, and never publishes
 
 # The start conventions of the three filesystem caretakers. They left the file protocol when it
-# folded into `moho_abi` (milestone 1164, decision D6), because the protocol carries no start
+# folded into `moho_abi` (milestone 1164 (`file_system_contract`: the release review's findings), decision D6), because the protocol carries no start
 # words. Placement in this unpublished crate is provisional, a two-way door.
 #
 # Name: provisional, minted 2026-12-07 (UTC) by lane/1164-file-system-from-moho-abi.

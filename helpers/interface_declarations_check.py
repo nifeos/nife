@@ -99,7 +99,7 @@ OWED = {}
 # crate at the revision the module was folded from. An entry leaves once nife no longer builds the
 # crate and the row names the module.
 FOLDED = {
-    # Folded by the ruling of 2026-12-07 (UTC) on milestone 1164: both ids lived in one crate.
+    # Folded by the ruling of 2026-12-07 (UTC) on milestone 1164 (`file_system_contract`: the release review's findings): both ids lived in one crate.
     'moho_abi::block': 'file_system_contract::block',
     'moho_abi::file_system': 'file_system_contract::file_system',
     'moho_abi::byte_sink': 'byte_sink_contract',

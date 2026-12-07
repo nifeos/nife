@@ -15,9 +15,13 @@ fn a_granted_name_survives_the_two_argument_words() {
     ] {
         assert!(grant::fits_words(name), "{name:?} should fit two words");
         let (lo, hi) = grant::pack_name(name).expect("it fits two words");
-        let mut buf = [0u8; grant::MAXIMUM_WORDS_NAME_BYTES];
-        let n = grant::unpack_name(lo, hi, name.len(), &mut buf).unwrap();
-        assert_eq!(&buf[..n], name, "{name:?} did not survive the round trip");
+        let mut buffer = [0u8; grant::MAXIMUM_WORDS_NAME_BYTES];
+        let n = grant::unpack_name(lo, hi, name.len(), &mut buffer).unwrap();
+        assert_eq!(
+            &buffer[..n],
+            name,
+            "{name:?} did not survive the round trip"
+        );
     }
     assert!(!grant::fits_words(b""), "an empty name designates nothing");
     assert!(
@@ -64,12 +68,12 @@ fn a_granted_name_may_be_longer_than_two_words() {
 fn a_grant_specification_carries_its_length_and_its_direction_apart() {
     // A read grant and a write grant of the same name differ only here, so the two fields must
     // not bleed: a 16-byte name must not look like a write bit, and write must not lengthen it.
-    let ro = grant::specification(16, grant::rights::READ);
-    let rw = grant::specification(16, grant::rights::READ | grant::rights::WRITE);
-    assert_eq!(grant::specification_len(ro), Some(16));
-    assert_eq!(grant::specification_len(rw), Some(16));
-    assert!(!grant::is_writable(ro));
-    assert!(grant::is_writable(rw));
+    let read_only = grant::specification(16, grant::rights::READ);
+    let read_write = grant::specification(16, grant::rights::READ | grant::rights::WRITE);
+    assert_eq!(grant::specification_len(read_only), Some(16));
+    assert_eq!(grant::specification_len(read_write), Some(16));
+    assert!(!grant::is_writable(read_only));
+    assert!(grant::is_writable(read_write));
     // And a zero-rights spec grants nothing, rather than defaulting to something.
     assert!(!grant::is_writable(grant::specification(4, 0)));
 }
@@ -105,13 +109,13 @@ fn a_root_grant_is_an_empty_name_carrying_its_rights() {
     assert!(!grant::fits(b""));
     assert!(grant::pack_name(b"").is_none());
     let specification = grant::specification(0, moho_abi::file_system::directory::rights::REMOVE);
-    let mut buf = [0u8; grant::MAXIMUM_WORDS_NAME_BYTES];
+    let mut buffer = [0u8; grant::MAXIMUM_WORDS_NAME_BYTES];
     assert_eq!(
         grant::unpack_name(
             0,
             0,
             grant::specification_len(specification).unwrap(),
-            &mut buf
+            &mut buffer
         ),
         Some(0)
     );
@@ -212,10 +216,10 @@ fn a_specification_refuses_rights_past_the_field() {
 /// is a different file.
 #[test]
 fn a_length_past_the_limit_is_refused() {
-    let mut buf = [0u8; grant::MAXIMUM_WORDS_NAME_BYTES];
+    let mut buffer = [0u8; grant::MAXIMUM_WORDS_NAME_BYTES];
     let (lo, hi) = grant::pack_name(b"sixteen-bytes!!!").unwrap();
-    assert_eq!(grant::unpack_name(lo, hi, 16, &mut buf), Some(16));
-    assert_eq!(grant::unpack_name(lo, hi, 17, &mut buf), None);
+    assert_eq!(grant::unpack_name(lo, hi, 16, &mut buffer), Some(16));
+    assert_eq!(grant::unpack_name(lo, hi, 17, &mut buffer), None);
     assert_eq!(grant::specification_len(252), Some(252));
     assert_eq!(grant::specification_len(253), None);
     assert_eq!(grant::specification_len(0xff | (1 << 8)), None);

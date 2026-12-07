@@ -1,6 +1,6 @@
 use crate::{grant, nameset};
 
-/// Falsification: replayable `falsifications/grant.verification.a_packed_name_comes_back_whole.patch`
+/// Falsification: replayable `crates/caretaker_start_conventions/falsifications/verification.a_packed_name_comes_back_whole.patch`
 /// **A packed name comes back whole at every length the two words hold.** Eight bytes are all the
 /// proof needs per word, so the name is symbolic in full.
 #[kani::proof]
@@ -17,7 +17,7 @@ fn a_packed_name_comes_back_whole() {
     assert!(&out[..n] == name);
 }
 
-/// Falsification: replayable `falsifications/nameset.verification.the_name_set_walk_ends.patch`
+/// Falsification: replayable `crates/caretaker_start_conventions/falsifications/verification.the_name_set_walk_ends.patch`
 /// **A name set's walk ends, and every name it yields is a whole record inside the buffer.** Each
 /// record takes at least three bytes (a length, a flags byte and one byte of name), for the
 /// directory listing's reason above. The walk would end after [`nameset::MAXIMUM_NAMES`] records

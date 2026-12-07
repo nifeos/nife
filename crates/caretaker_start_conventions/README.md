@@ -7,6 +7,20 @@ starts it, which neither interface carries.
 
 It is not published. The name is provisional.
 
+## EXAMPLES
+
+```rust
+use caretaker_start_conventions::grant;
+
+let specification = grant::specification(b"report.txt".len(), grant::rights::READ);
+assert!(!grant::is_writable(specification));
+```
+
+## What is proven
+
+Two Kani harnesses, `a_packed_name_comes_back_whole` and `the_name_set_walk_ends`, in
+`src/verification.rs`, each with a falsification patch in `falsifications/`.
+
 ## What is here
 
 - `grant`: the specification word, the packed name, and the page a name set rides on.
@@ -14,10 +28,15 @@ It is not published. The name is provisional.
 - `file_grant`: the policy a per-file caretaker applies to each verb.
 - `READY` and `DESCENT_REFUSED`: the two messages a caretaker sends before it serves.
 
-## Proofs
+## BUGS
 
-Two Kani harnesses, `a_packed_name_comes_back_whole` and `the_name_set_walk_ends`, in
-`src/verification.rs`, each with a falsification patch in `falsifications/`.
+- The crate name and the module names are provisional.
+- A name set rides on a page mapped read-only into the caretaker, so a set that does not fit the page
+  is refused at the planner, never truncated.
+
+## Minimum Rust version
+
+1.88.
 
 ## License
 

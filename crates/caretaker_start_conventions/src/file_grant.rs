@@ -1,9 +1,13 @@
+//! Name: provisional, minted 2026-12-07 (UTC) by lane/1164-file-system-from-moho-abi.
+
 use moho_abi::file_system::{Operation, verb};
 use moho_abi::service_error::Code;
 
 use super::grant;
 
 /// What the caretaker does with one verb.
+///
+/// Name: provisional, minted 2026-12-07 (UTC) by lane/1164-file-system-from-moho-abi.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 #[non_exhaustive]
 pub enum Policy {
@@ -81,6 +85,8 @@ const POLICY: &[Policy] = &[
 /// capability is not a directory, so the request does not mean anything here. The two words
 /// mean one thing each: `BadHandle` is about the caller's handle (a handle this program never
 /// minted), `NotADirectory` is about the request.
+///
+/// Name: provisional, minted 2026-12-07 (UTC) by lane/1164-file-system-from-moho-abi.
 pub fn of(operation: Operation) -> Option<Policy> {
     if verb::of(operation).is_none() {
         return None;
@@ -89,6 +95,8 @@ pub fn of(operation: Operation) -> Option<Policy> {
 }
 
 /// **Every verb's policy, in opcode order**: the verb and what the caretaker does with it.
+///
+/// Name: provisional, minted 2026-12-07 (UTC) by lane/1164-file-system-from-moho-abi.
 pub fn iter() -> impl ExactSizeIterator<Item = (&'static verb::Verb, Policy)> + Clone {
     verb::iter().zip(POLICY.iter().copied())
 }

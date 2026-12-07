@@ -11,17 +11,17 @@ use crate::{grant, nameset};
 /// supposed to make impossible.
 #[test]
 fn a_name_set_round_trips_and_refuses_rather_than_truncating() {
-    let mut buf = [0u8; nameset::MAXIMUM_BYTES];
+    let mut buffer = [0u8; nameset::MAXIMUM_BYTES];
     let names: [(&[u8], bool); 3] = [(b"one.txt", false), (b"logs", true), (b"z", false)];
-    let n = nameset::encode(&names, &mut buf).expect("three short names must fit");
-    assert_eq!(nameset::count(&buf[..n]), 3);
+    let n = nameset::encode(&names, &mut buffer).expect("three short names must fit");
+    assert_eq!(nameset::count(&buffer[..n]), 3);
     let want: [(&[u8], bool); 3] = [(b"one.txt", false), (b"logs", true), (b"z", false)];
-    for (got, want) in nameset::iter(&buf[..n]).zip(want) {
+    for (got, want) in nameset::iter(&buffer[..n]).zip(want) {
         assert_eq!(got, want, "the set did not come back as it went in");
     }
-    assert!(nameset::contains(&buf[..n], b"logs"));
+    assert!(nameset::contains(&buffer[..n], b"logs"));
     assert!(
-        !nameset::contains(&buf[..n], b"log"),
+        !nameset::contains(&buffer[..n], b"log"),
         "a prefix is a different name; the caretaker's whole check is this comparison",
     );
 
@@ -33,7 +33,7 @@ fn a_name_set_round_trips_and_refuses_rather_than_truncating() {
     let full: [(&[u8], bool); nameset::MAXIMUM_NAMES] =
         [(&wide[..], false); nameset::MAXIMUM_NAMES];
     assert_eq!(
-        nameset::encode(&full, &mut buf),
+        nameset::encode(&full, &mut buffer),
         Some(2 * nameset::MAXIMUM_NAMES + each * nameset::MAXIMUM_NAMES + 1),
     );
     assert_eq!(
@@ -50,9 +50,9 @@ fn a_name_set_round_trips_and_refuses_rather_than_truncating() {
     // that would take the set past its bytes.
     let longest = [b'l'; grant::MAXIMUM_NAME_BYTES];
     let two: [(&[u8], bool); 2] = [(&longest[..], false), (&longest[..], true)];
-    let n = nameset::encode(&two, &mut buf).expect("two of the longest names fit");
-    assert_eq!(nameset::iter(&buf[..n]).count(), 2);
-    assert!(nameset::contains(&buf[..n], &longest));
+    let n = nameset::encode(&two, &mut buffer).expect("two of the longest names fit");
+    assert_eq!(nameset::iter(&buffer[..n]).count(), 2);
+    assert!(nameset::contains(&buffer[..n], &longest));
     let spill = [b's'; nameset::MAXIMUM_NAME_SET_BYTES - 2 * grant::MAXIMUM_NAME_BYTES + 1];
     let three: [(&[u8], bool); 3] = [
         (&longest[..], false),
@@ -60,23 +60,27 @@ fn a_name_set_round_trips_and_refuses_rather_than_truncating() {
         (&spill[..], false),
     ];
     assert_eq!(
-        nameset::encode(&three, &mut buf),
+        nameset::encode(&three, &mut buffer),
         None,
         "one byte past MAXIMUM_NAME_SET_BYTES is refused, not dropped",
     );
     let over: [(&[u8], bool); nameset::MAXIMUM_NAMES + 1] =
         [(b"a", false); nameset::MAXIMUM_NAMES + 1];
-    assert_eq!(nameset::encode(&over, &mut buf), None, "one name too many");
+    assert_eq!(
+        nameset::encode(&over, &mut buffer),
+        None,
+        "one name too many"
+    );
     assert_eq!(
         nameset::encode(
             &[(&[b'n'; grant::MAXIMUM_NAME_BYTES + 1][..], false)],
-            &mut buf
+            &mut buffer
         ),
         None,
         "a name that cannot travel in a grant cannot travel in a set either",
     );
     assert_eq!(
-        nameset::encode(&[(b"", false)], &mut buf),
+        nameset::encode(&[(b"", false)], &mut buffer),
         None,
         "an empty name is the terminator, so it cannot also be a name",
     );
@@ -157,16 +161,16 @@ fn a_truncated_set_stops_at_the_last_whole_record() {
 /// could otherwise hold hundreds of records.
 #[test]
 fn a_set_past_maximum_names_reads_as_its_first_maximum_names() {
-    let mut buf = [0u8; nameset::MAXIMUM_BYTES];
+    let mut buffer = [0u8; nameset::MAXIMUM_BYTES];
     for i in 0..=nameset::MAXIMUM_NAMES {
-        buf[3 * i..3 * i + 3].copy_from_slice(&[1, 0, b'a' + i as u8]);
+        buffer[3 * i..3 * i + 3].copy_from_slice(&[1, 0, b'a' + i as u8]);
     }
-    assert_eq!(nameset::count(&buf), nameset::MAXIMUM_NAMES);
+    assert_eq!(nameset::count(&buffer), nameset::MAXIMUM_NAMES);
     let last = [b'a' + nameset::MAXIMUM_NAMES as u8 - 1];
-    assert!(nameset::contains(&buf, &last));
+    assert!(nameset::contains(&buffer, &last));
     let extra = [b'a' + nameset::MAXIMUM_NAMES as u8];
     assert!(
-        !nameset::contains(&buf, &extra),
+        !nameset::contains(&buffer, &extra),
         "a record past MAXIMUM_NAMES widened the set"
     );
     let names: [(&[u8], bool); 2] = [(b"ab", false), (b"cde", true)];
@@ -193,20 +197,20 @@ fn a_page_of_the_smallest_records_walks_to_its_end() {
 /// runs off the end, a missing terminator, an empty buffer and a ninth record are each damage.
 #[test]
 fn a_set_walk_reports_where_it_stopped_short() {
-    let mut buf = [0u8; nameset::MAXIMUM_BYTES];
-    let n = nameset::encode(&[(b"ab", false), (b"cd", true)], &mut buf).unwrap();
-    let mut whole = nameset::iter(&buf[..n]);
+    let mut buffer = [0u8; nameset::MAXIMUM_BYTES];
+    let n = nameset::encode(&[(b"ab", false), (b"cd", true)], &mut buffer).unwrap();
+    let mut whole = nameset::iter(&buffer[..n]);
     assert_eq!(whole.by_ref().count(), 2);
     assert_eq!(whole.damage_offset(), None);
     assert_eq!(whole.next(), None);
 
-    let mut no_terminator = nameset::iter(&buf[..n - 1]);
+    let mut no_terminator = nameset::iter(&buffer[..n - 1]);
     assert_eq!(no_terminator.by_ref().count(), 2);
     assert_eq!(no_terminator.damage_offset(), Some(8));
-    let mut cut = nameset::iter(&buf[..n - 2]);
+    let mut cut = nameset::iter(&buffer[..n - 2]);
     assert_eq!(cut.by_ref().count(), 1);
     assert_eq!(cut.damage_offset(), Some(4));
-    let mut flags_missing = nameset::iter(&buf[..5]);
+    let mut flags_missing = nameset::iter(&buffer[..5]);
     assert_eq!(flags_missing.by_ref().count(), 1);
     assert_eq!(flags_missing.damage_offset(), Some(4));
     let mut empty = nameset::iter(&[]);

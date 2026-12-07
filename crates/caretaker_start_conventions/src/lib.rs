@@ -4,7 +4,7 @@
 //! between a starter and the caretaker it starts, which neither interface carries. It is not
 //! published: nothing outside this repository starts a caretaker.
 //!
-//! *(Crate name provisional.)*
+//! Name: provisional, minted 2026-12-07 (UTC) by lane/1164-file-system-from-moho-abi.
 
 #![no_std]
 #![cfg_attr(not(test), forbid(unsafe_code))]
@@ -55,6 +55,8 @@ pub mod file_grant;
 /// block path) from a hang in the serve path, and catches a booted-but-empty run. Shipping
 /// programs send it to each other, so it lives in a published crate rather than in a test
 /// fixture.
+///
+/// Name: provisional, minted 2026-12-07 (UTC) by lane/1164-file-system-from-moho-abi.
 pub const READY: u64 = 0xF5_0BEEF5;
 
 /// **A caretaker's descent was refused**, sent on the same endpoint [`READY`] would have gone
@@ -63,4 +65,6 @@ pub const READY: u64 = 0xF5_0BEEF5;
 /// The program that started the caretaker may wait on that endpoint with no other thread, and a
 /// caretaker that panicked would leave it waiting forever. A grant naming a directory that is not
 /// there is an ordinary thing to type, so the caretaker answers it with a message.
+///
+/// Name: provisional, minted 2026-12-07 (UTC) by lane/1164-file-system-from-moho-abi.
 pub const DESCENT_REFUSED: u64 = 0xF5_0DEAD5;

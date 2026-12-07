@@ -1,3 +1,5 @@
+//! Name: provisional, minted 2026-12-07 (UTC) by lane/1164-file-system-from-moho-abi.
+
 use super::grant;
 
 /// **The most names one set grant carries**, where `ARG_MAX` becomes a capability limit.
@@ -6,6 +8,8 @@ use super::grant;
 /// a set travels by value through four frames a debug build does not collapse. Exceeding it is a
 /// refusal before anything runs, never a truncation: a program that grants `rm *.txt` can show the
 /// set first, and a grant that quietly took a prefix would be one nobody checked.
+///
+/// Name: provisional, minted 2026-12-07 (UTC) by lane/1164-file-system-from-moho-abi.
 pub const MAXIMUM_NAMES: usize = 8;
 
 /// **The most bytes of name one set carries, all its names together.** A second bound beside
@@ -14,10 +18,14 @@ pub const MAXIMUM_NAMES: usize = 8;
 /// cost eight times what a set of ordinary names needs. Two of the longest names fit, or eight of
 /// 64 bytes. Over it is the same
 /// refusal as a ninth name, never a truncation.
+///
+/// Name: provisional, minted 2026-12-07 (UTC) by lane/1164-file-system-from-moho-abi.
 pub const MAXIMUM_NAME_SET_BYTES: usize = 512;
 
 /// Bytes an encoded set occupies at most: a two-byte header per name, the names, and the
 /// terminator.
+///
+/// Name: provisional, minted 2026-12-07 (UTC) by lane/1164-file-system-from-moho-abi.
 pub const MAXIMUM_BYTES: usize = 2 * MAXIMUM_NAMES + MAXIMUM_NAME_SET_BYTES + 1;
 
 // A set arrives in one page, and the longest name has to fit in one set.
@@ -25,6 +33,8 @@ const _: () = assert!(MAXIMUM_BYTES <= moho_abi::file_system::PAGE_BYTES);
 const _: () = assert!(MAXIMUM_NAME_SET_BYTES >= 2 * grant::MAXIMUM_NAME_BYTES);
 
 /// Bit 0 of a record's flags byte: this name was a directory when the grant was planned.
+///
+/// Name: provisional, minted 2026-12-07 (UTC) by lane/1164-file-system-from-moho-abi.
 pub const IS_DIRECTORY: u8 = 1 << 0;
 
 /// Write `names` into `out`, returning the bytes used, or `None` if the set does not fit, a name
@@ -36,6 +46,8 @@ pub const IS_DIRECTORY: u8 = 1 << 0;
 ///
 /// **`None` rather than a short write**, for [`MAXIMUM_NAMES`]'s reason: the caller is building a
 /// capability, and a truncated capability is a different capability.
+///
+/// Name: provisional, minted 2026-12-07 (UTC) by lane/1164-file-system-from-moho-abi.
 pub fn encode(names: &[(&[u8], bool)], out: &mut [u8]) -> Option<usize> {
     if names.len() > MAXIMUM_NAMES {
         return None;
@@ -94,9 +106,11 @@ pub fn encode(names: &[(&[u8], bool)], out: &mut [u8]) -> Option<usize> {
 /// assert_eq!(cut.by_ref().count(), 2);
 /// assert_eq!(cut.damage_offset(), Some(used - 1));
 /// ```
-pub fn iter(buf: &[u8]) -> Names<'_> {
+///
+/// Name: provisional, minted 2026-12-07 (UTC) by lane/1164-file-system-from-moho-abi.
+pub fn iter(buffer: &[u8]) -> Names<'_> {
     Names {
-        buf,
+        buffer,
         at: 0,
         read: 0,
         damage: None,
@@ -106,20 +120,26 @@ pub fn iter(buf: &[u8]) -> Names<'_> {
 /// Whether `name` is in the set. **This is the whole of the attenuation**: the caretaker asks
 /// it once per name-taking request against its granted directory, and a name that is not in the
 /// set is `ENOENT`, because in that scope there is no such name.
-pub fn contains(buf: &[u8], name: &[u8]) -> bool {
-    iter(buf).any(|(n, _)| n == name)
+///
+/// Name: provisional, minted 2026-12-07 (UTC) by lane/1164-file-system-from-moho-abi.
+pub fn contains(buffer: &[u8], name: &[u8]) -> bool {
+    iter(buffer).any(|(n, _)| n == name)
 }
 
 /// How many names the set holds.
-pub fn count(buf: &[u8]) -> usize {
-    iter(buf).count()
+///
+/// Name: provisional, minted 2026-12-07 (UTC) by lane/1164-file-system-from-moho-abi.
+pub fn count(buffer: &[u8]) -> usize {
+    iter(buffer).count()
 }
 
 /// The iterator [`iter`] returns.
+///
+/// Name: provisional, minted 2026-12-07 (UTC) by lane/1164-file-system-from-moho-abi.
 #[derive(Clone, Debug)]
 pub struct Names<'a> {
     /// What is left to read, starting at the next record.
-    buf: &'a [u8],
+    buffer: &'a [u8],
     /// Bytes read so far, so a damaged record has an offset.
     at: usize,
     /// Records read so far, against [`MAXIMUM_NAMES`].
@@ -133,6 +153,8 @@ impl Names<'_> {
     /// end, at a missing terminator, at a flag [`encode`] never writes, or at a record past
     /// [`MAXIMUM_NAMES`]. `None` while the walk
     /// goes on or when it ended at the terminator.
+    ///
+    /// Name: provisional, minted 2026-12-07 (UTC) by lane/1164-file-system-from-moho-abi.
     pub const fn damage_offset(&self) -> Option<usize> {
         self.damage
     }
@@ -142,7 +164,7 @@ impl<'a> Iterator for Names<'a> {
     type Item = (&'a [u8], bool);
 
     fn next(&mut self) -> Option<Self::Item> {
-        if self.buf.first() == Some(&0) {
+        if self.buffer.first() == Some(&0) {
             return None;
         }
         let record = if self.read < MAXIMUM_NAMES {
@@ -156,7 +178,7 @@ impl<'a> Iterator for Names<'a> {
         };
         self.at += 2 + name.len();
         self.read += 1;
-        self.buf = rest;
+        self.buffer = rest;
         Some((name, is_directory))
     }
 }
@@ -165,7 +187,7 @@ impl<'a> Names<'a> {
     /// The record at the front of what is left, or `None` when it runs off the end or sets a
     /// flag [`encode`] never writes.
     fn read_record(&self) -> Option<(&'a [u8], bool, &'a [u8])> {
-        let (&len, rest) = self.buf.split_first()?;
+        let (&len, rest) = self.buffer.split_first()?;
         let (&flags, rest) = rest.split_first()?;
         if flags & !IS_DIRECTORY != 0 {
             return None;
