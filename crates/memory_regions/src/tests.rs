@@ -95,39 +95,39 @@ fn no_short_call_sequence_overlaps_a_childs_run_with_its_parents_retyped_pages()
     for code in (0..CALLS.pow(DEPTH)).step_by(stride) {
         let mut table = RegionTable::<4>::new();
         let root = table.insert_root(0x100, 6).unwrap();
-        // (name, parent index, retyped_to) of each region made, in order.
-        let mut made: Vec<(RegionName, Option<usize>, u64)> = vec![(root, None, 0)];
+        // (key, parent index, retyped_to) of each region made, in order.
+        let mut made: Vec<(RegionKey, Option<usize>, u64)> = vec![(root, None, 0)];
         let mut rest = code;
         for _ in 0..DEPTH {
             let call = rest % CALLS;
             rest /= CALLS;
             if call < 20 {
                 let (region, kind) = ((call / 5) as usize, call % 5);
-                let Some(&(name, _, _)) = made.get(region) else {
+                let Some(&(key, _, _)) = made.get(region) else {
                     continue;
                 };
                 if kind < 3 {
-                    if table.retype_run(name, u64::from(kind) + 1).is_some() {
-                        made[region].2 = table.usage(name).unwrap().0;
+                    if table.retype_run(key, u64::from(kind) + 1).is_some() {
+                        made[region].2 = table.usage(key).unwrap().0;
                     }
-                } else if let Some(child) = table.split(name, u64::from(kind - 2)) {
+                } else if let Some(child) = table.split(key, u64::from(kind - 2)) {
                     made.push((child, Some(region), 0));
                 }
-            } else if let Some(&(name, Some(_), _)) = made.get((call - 19) as usize) {
-                table.unpin(name);
-                if let Some(claim) = table.claim_for_destroy(name) {
+            } else if let Some(&(key, Some(_), _)) = made.get((call - 19) as usize) {
+                table.unpin(key);
+                if let Some(claim) = table.claim_for_destroy(key) {
                     table.return_to_parent(claim);
                 }
             }
-            for &(name, parent, retyped_to) in &made {
-                let Some((watermark, pages)) = table.usage(name) else {
+            for &(key, parent, retyped_to) in &made {
+                let Some((watermark, pages)) = table.usage(key) else {
                     continue;
                 };
                 assert!(retyped_to <= watermark && watermark <= pages, "code {code}");
                 let Some(parent) = parent else { continue };
                 let (parent_name, _, parent_retyped_to) = made[parent];
                 let (parent_watermark, _) = table.usage(parent_name).unwrap();
-                let (base_page, run) = table.bounds(name).unwrap();
+                let (base_page, run) = table.bounds(key).unwrap();
                 let (parent_base, _) = table.bounds(parent_name).unwrap();
                 let (start, end) = (base_page - parent_base, base_page - parent_base + run);
                 assert!(

@@ -618,10 +618,10 @@ struct Devices {
 
 /// The device table's typed name for a device id. A temporary adapter: a device is still named
 /// by a `u64` across the kernel, and this is the one edge where that word becomes the table's
-/// `EntryName`. It goes when the device id is that `EntryName` itself.
+/// `Key`. It goes when the device id is that `Key` itself.
 #[inline(always)]
-const fn device_entry(id: u64) -> generational_table::EntryName<Device> {
-    generational_table::EntryName::from_bits(id)
+const fn device_entry(id: u64) -> generational_table::Key<Device> {
+    generational_table::Key::from_bits(id)
 }
 
 impl Devices {
@@ -684,8 +684,8 @@ pub(crate) fn register(
     let mut devs = DEVICES.lock();
     let id = devs
         .table
-        .insert_with_name(|name| Device {
-            name: name.to_bits(),
+        .insert_with_key(|key| Device {
+            name: key.to_bits(),
             owner: None,
             transport,
             direct_memory_access_base,

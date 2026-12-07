@@ -13,7 +13,7 @@ index dfe4470fa..6339a4f6e 100644
 @@ -418,7 +418,7 @@ impl<const N: usize> RegionTable<N> {
          pages: u64,
          ceilings: Ceilings,
-     ) -> Option<RegionName> {
+     ) -> Option<RegionKey> {
 -        if pages == 0 || base_page.checked_add(pages).is_none() {
 +        if pages == 0 {
              return None;

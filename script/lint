@@ -4304,11 +4304,11 @@ KERNEL = "kernel/src/memory_region.rs"
 # because the narrowness of this list is the safety property rather than a side effect of it.
 PINNED = {
     ("-", "NO_PARENT", "const"),
-    # The region name's type: `EntryName<Region>`, so a name of another table does not type-check
+    # The region name's type: `Key<Region>`, so a name of another table does not type-check
     # here. `Region` is its opaque marker, a type with no fields and no methods: it names nothing a
     # caller can act on.
     ("-", "Region", "struct"),
-    ("-", "RegionName", "type"),
+    ("-", "RegionKey", "type"),
     ("-", "DestroyClaim", "struct"),
     ("-", "RegionTable", "struct"),
     # The claim's own getters. `&self` on a claim is harmless: holding one already means the table

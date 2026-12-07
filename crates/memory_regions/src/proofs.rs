@@ -218,7 +218,7 @@ struct Counts {
 /// released, and how many regions it split that are still live.
 struct Run {
     table: RegionTable<4>,
-    names: [Option<RegionName>; REGIONS],
+    keys: [Option<RegionKey>; REGIONS],
     root_ceilings: Ceilings,
     own: [[u32; 8]; REGIONS],
 }
@@ -257,7 +257,7 @@ impl Run {
             }
         }
         let mut table = RegionTable::<4>::new();
-        let mut names = [None; REGIONS];
+        let mut keys = [None; REGIONS];
         let mut parent = NO_PARENT;
         let (mut spent_from, mut spent_to) = (0u64, u64::MAX);
         for r in 0..depth {
@@ -268,7 +268,7 @@ impl Run {
             kani::assume(retyped_to <= watermark && watermark <= pages);
             kani::assume(spent_from <= base_page && base_page <= spent_to);
             kani::assume(pages <= spent_to - base_page);
-            names[r] = table.insert_in_any_state(
+            keys[r] = table.insert_in_any_state(
                 parent,
                 (base_page, pages, watermark, retyped_to),
                 pinned,
@@ -279,12 +279,12 @@ impl Run {
                     core::array::from_fn(|k| own[r][k]),
                 ),
             );
-            parent = names[r].expect("the table has room for the tree");
+            parent = keys[r].expect("the table has room for the tree");
             (spent_from, spent_to) = (base_page, base_page + watermark);
         }
         Run {
             table,
-            names,
+            keys,
             root_ceilings,
             own,
         }
@@ -320,13 +320,13 @@ impl Run {
     /// `r`'s ghost subtree: its own counts and every live descendant's.
     fn ghost_tree_count(&self, r: usize, k: usize) -> u32 {
         (r..REGIONS)
-            .filter(|&d| self.names[d].is_some())
+            .filter(|&d| self.keys[d].is_some())
             .map(|d| self.own[d][k])
             .sum()
     }
 
     fn snapshots(&self) -> [Option<RegionSnapshot>; REGIONS] {
-        self.names.map(|n| n.and_then(|n| self.table.snapshot(n)))
+        self.keys.map(|n| n.and_then(|n| self.table.snapshot(n)))
     }
 
     /// Whether every region's snapshot is the one in `before`.
@@ -343,7 +343,7 @@ impl Run {
             exact: true,
         };
         for r in 0..REGIONS {
-            let Some(s) = self.names[r].and_then(|n| self.table.snapshot(n)) else {
+            let Some(s) = self.keys[r].and_then(|n| self.table.snapshot(n)) else {
                 continue;
             };
             counts.shares &= same_ceilings(s.ceilings, ceilings_of(r, self.root_ceilings));
@@ -356,13 +356,13 @@ impl Run {
         counts
     }
 
-    fn name(&self, r: usize) -> RegionName {
-        self.names[r].expect("a region of the tree")
+    fn key(&self, r: usize) -> RegionKey {
+        self.keys[r].expect("a region of the tree")
     }
 
     /// Carve one page for a `kind` object out of `r`. Returns whether the table refused.
     fn carve(&mut self, r: usize, kind: ObjectKind) -> bool {
-        let carved = self.table.retype_object_page(self.name(r), kind).is_some();
+        let carved = self.table.retype_object_page(self.key(r), kind).is_some();
         if carved {
             self.own[r][kind as usize] += 1;
         }
@@ -373,8 +373,8 @@ impl Run {
     /// [`fill_table`](Self::fill_table) makes a split here refused for a full table. The child is
     /// live and counted, a region nobody drives. Returns its name, or `None` when the table
     /// refused.
-    fn split(&mut self, r: usize) -> Option<RegionName> {
-        let child = self.table.split(self.name(r), 1);
+    fn split(&mut self, r: usize) -> Option<RegionKey> {
+        let child = self.table.split(self.key(r), 1);
         if child.is_some() {
             self.own[r][REGION_COUNT] += 1;
         }
@@ -396,7 +396,7 @@ impl Run {
     /// one. Returns whether it held one.
     fn release(&mut self, r: usize, kind: ObjectKind) -> bool {
         let held = self.own[r][kind as usize] > 0;
-        let released = self.table.release_object(self.name(r), kind);
+        let released = self.table.release_object(self.key(r), kind);
         assert!(
             released == held,
             "a release taken without a held object, or refused with one"
@@ -417,7 +417,7 @@ fn a_refused_carve_moves_nothing() {
     Run::for_every_depth(|mut run, r| {
         let before = run.snapshots();
         let regions = run.table.len();
-        let (watermark, pages) = run.table.usage(run.name(r)).expect("a region of the tree");
+        let (watermark, pages) = run.table.usage(run.key(r)).expect("a region of the tree");
         let kind = any_object_kind();
         let refused = run.carve(r, kind);
         if refused {
@@ -446,7 +446,7 @@ fn a_refused_split_moves_nothing() {
     Run::for_every_depth(|mut run, r| {
         let before = run.snapshots();
         let regions = run.table.len();
-        let (watermark, pages) = run.table.usage(run.name(r)).expect("a region of the tree");
+        let (watermark, pages) = run.table.usage(run.key(r)).expect("a region of the tree");
         let refused = run.split(r).is_none();
         if refused {
             assert!(run.is_unmoved_since(before), "a refusal moved something");
@@ -478,7 +478,7 @@ fn a_split_refused_for_a_full_table_moves_nothing() {
         run.fill_table();
         let before = run.snapshots();
         let regions = run.table.len();
-        let (watermark, pages) = run.table.usage(run.name(r)).expect("a region of the tree");
+        let (watermark, pages) = run.table.usage(run.key(r)).expect("a region of the tree");
         assert!(run.split(r).is_none(), "a full table took a child");
         assert!(run.is_unmoved_since(before), "a refusal moved something");
         assert!(run.table.len() == regions, "a refusal left a region");
@@ -598,7 +598,7 @@ fn a_release_of_nothing_held_moves_nothing() {
     kani::assume(run.own[0][kind as usize] == 0);
     let before = run.snapshots();
     let root = before[0].expect("the root is live");
-    let released = run.table.release_object(run.name(0), kind);
+    let released = run.table.release_object(run.key(0), kind);
     assert!(!released, "a release of nothing held was taken");
     assert!(
         run.is_unmoved_since(before),
@@ -621,10 +621,7 @@ fn any_small_page_count() -> u64 {
 /// no pages or one whose end does not fit is refused, and for exactly that reason; otherwise the
 /// root is returned, and it is checked to fit. `small` draws the root's first page from the top 256 page numbers, where an
 /// end can overflow, and its size from a byte, for the harnesses that go on to split it.
-fn any_root_or_refused_for_its_range(
-    table: &mut RegionTable<2>,
-    small: bool,
-) -> Option<RegionName> {
+fn any_root_or_refused_for_its_range(table: &mut RegionTable<2>, small: bool) -> Option<RegionKey> {
     let (base_page, pages): (u64, u64) = if small {
         (u64::MAX - any_small_page_count(), any_small_page_count())
     } else {
@@ -649,7 +646,7 @@ fn any_root_or_refused_for_its_range(
 }
 
 /// The reports a caller reads off a root, which compute ends and spent figures from its range.
-fn read_every_report_of(table: &RegionTable<2>, root: RegionName) {
+fn read_every_report_of(table: &RegionTable<2>, root: RegionKey) {
     let _ = table.usage(root);
     let _ = table.bounds(root);
     let _ = table.spent(root, PageUse::Frames);
@@ -751,10 +748,10 @@ fn a_return_keeps_every_run_inside_its_parents_spent_part() {
     // Each region sits inside its parent's spent part, retyped pages end by its watermark, and
     // the two parents hold at least the one child they have.
     let mut table = RegionTable::<4>::new();
-    let mut names = [NO_PARENT; 3];
+    let mut keys = [NO_PARENT; 3];
     let mut parent = NO_PARENT;
     let (mut spent_from, mut spent_to) = (0u64, u64::MAX);
-    for (r, name) in names.iter_mut().enumerate() {
+    for (r, key) in keys.iter_mut().enumerate() {
         let base_page: u64 = kani::any();
         let pages: u64 = kani::any();
         let watermark: u64 = kani::any();
@@ -764,7 +761,7 @@ fn a_return_keeps_every_run_inside_its_parents_spent_part() {
         kani::assume(pages <= spent_to - base_page);
         let children: u32 = if r < 2 { kani::any() } else { 0 };
         kani::assume(r == 2 || (1..=2).contains(&children));
-        *name = table
+        *key = table
             .insert_in_any_state(
                 parent,
                 (base_page, pages, watermark, retyped_to),
@@ -773,17 +770,17 @@ fn a_return_keeps_every_run_inside_its_parents_spent_part() {
                 (Ceilings::UNLIMITED, Ceilings::from_counts([0; 8]), [0; 7]),
             )
             .expect("the table has room for the tree");
-        parent = *name;
+        parent = *key;
         (spent_from, spent_to) = (base_page, base_page + watermark);
     }
-    let before = names.map(|n| table.snapshot(n));
+    let before = keys.map(|n| table.snapshot(n));
     for (parent, child) in [(0, 1), (1, 2)] {
         if let (Some(p), Some(c)) = (before[parent], before[child]) {
             let start = c.base_page - p.base_page;
             kani::assume(p.retyped_to <= start || p.retyped_to > start + c.pages);
         }
     }
-    let claim = table.claim_for_destroy(names[2]);
+    let claim = table.claim_for_destroy(keys[2]);
     kani::cover!(
         claim.is_some() && before[1].is_some_and(|c| c.retyped_to > 0),
         "the grandchild is claimed under a child with retyped pages"
@@ -801,7 +798,7 @@ fn a_return_keeps_every_run_inside_its_parents_spent_part() {
     // Each region by name, never through `Iterator::flatten` over the three: the flatten's inner
     // loop is one the model checker cannot bound, and unrolling it ran CBMC past a hosted
     // runner's memory before the solver started.
-    let [root, child, grandchild] = names.map(|n| table.snapshot(n));
+    let [root, child, grandchild] = keys.map(|n| table.snapshot(n));
     assert!(
         grandchild.is_none(),
         "the claimed grandchild still resolves"
@@ -837,18 +834,18 @@ fn a_reclaimed_region_tree_leaves_no_count_behind() {
     );
     // The reaper's half: a thread or a space it holds may already have been released, or not.
     for r in [2, 1] {
-        let name = run.name(r);
+        let key = run.key(r);
         if kani::any() {
             run.release(r, any_object_kind());
         }
-        run.table.unpin(name);
-        let claim = run.table.claim_for_destroy(name);
+        run.table.unpin(key);
+        let claim = run.table.claim_for_destroy(key);
         assert!(claim.is_some(), "an unpinned leaf is claimable");
         if let Some(claim) = claim {
             run.table.return_to_parent(claim);
         }
     }
-    let after = run.table.snapshot(run.name(0)).expect("the root is live");
+    let after = run.table.snapshot(run.key(0)).expect("the root is live");
     for counted in KINDS {
         assert!(after.live.get(counted) == 0, "a count outlived its subtree");
     }
