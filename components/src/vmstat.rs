@@ -47,50 +47,50 @@ const MACHINE_SLOT: u64 = moho_abi::grant::MACHINE_SLOT;
 // **The interfaces it links, and the version of each** (milestone 956 (the linked interfaces carry
 // checkable versions)): the progenitor refuses these bytes when their ABI entry is not the version
 // it serves, and `helpers/interface_declarations_check.py` holds the list to the link graph.
-interfaces_note::carry_interfaces!(&[
-    interfaces_note::DeclaredInterface {
+moho_abi::carry_interfaces!(&[
+    moho_abi::interfaces_note::DeclaredInterface {
         id: moho_abi::INTERFACE_ID,
         version: moho_abi::VERSION
     },
-    interfaces_note::DeclaredInterface {
+    moho_abi::interfaces_note::DeclaredInterface {
         id: machine_statistics_contract::INTERFACE_ID,
         version: machine_statistics_contract::VERSION
     },
-    interfaces_note::DeclaredInterface {
+    moho_abi::interfaces_note::DeclaredInterface {
         id: moho_abi::byte_sink::INTERFACE_ID,
         version: moho_abi::byte_sink::VERSION
     },
-    interfaces_note::DeclaredInterface {
+    moho_abi::interfaces_note::DeclaredInterface {
         id: moho_abi::clock::INTERFACE_ID,
         version: moho_abi::clock::VERSION
     },
-    interfaces_note::DeclaredInterface {
+    moho_abi::interfaces_note::DeclaredInterface {
         id: moho_abi::counter_frequency::INTERFACE_ID,
         version: moho_abi::counter_frequency::VERSION
     },
-    interfaces_note::DeclaredInterface {
+    moho_abi::interfaces_note::DeclaredInterface {
         id: current_cpu_contract::INTERFACE_ID,
         version: current_cpu_contract::VERSION
     },
-    interfaces_note::DeclaredInterface {
+    moho_abi::interfaces_note::DeclaredInterface {
         id: moho_abi::entropy::INTERFACE_ID,
         version: moho_abi::entropy::VERSION
     },
-    interfaces_note::DeclaredInterface {
+    moho_abi::interfaces_note::DeclaredInterface {
         id: moho_abi::grant::INTERFACE_ID,
         version: moho_abi::grant::VERSION
     },
-    interfaces_note::DeclaredInterface {
+    moho_abi::interfaces_note::DeclaredInterface {
         id: socket_contract::INTERFACE_ID,
         version: socket_contract::VERSION
     },
-    interfaces_note::DeclaredInterface {
+    moho_abi::interfaces_note::DeclaredInterface {
         id: user_mode_runtime::INTERFACE_ID,
         version: user_mode_runtime::VERSION
     },
-    interfaces_note::DeclaredInterface {
-        id: interfaces_note::INTERFACE_ID,
-        version: interfaces_note::INTERFACES_VERSION
+    moho_abi::interfaces_note::DeclaredInterface {
+        id: moho_abi::interfaces_note::INTERFACE_ID,
+        version: moho_abi::interfaces_note::VERSION
     },
 ]);
 

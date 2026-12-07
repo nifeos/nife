@@ -23,53 +23,55 @@
 <line class="grid" x1="64" y1="58.0" x2="650.0" y2="58.0" stroke-width="1"/>
 <text class="mut" x="56" y="61.0" font-size="10" text-anchor="end">10</text>
 <line x1="64" y1="191.0" x2="650.0" y2="191.0" stroke="#D55E00" stroke-width="1.5" stroke-dasharray="5 4"/>
-<text class="mut" x="86.5" y="342" font-size="10" text-anchor="middle">2026W37</text>
-<text class="mut" x="86.5" y="308.0" font-size="9" text-anchor="middle">not<tspan x="86.5" dy="10">measured</tspan><title>2026W37: not measured</title></text>
-<text class="mut" x="131.6" y="342" font-size="10" text-anchor="middle">2026W38</text>
-<text class="mut" x="131.6" y="308.0" font-size="9" text-anchor="middle">not<tspan x="131.6" dy="10">measured</tspan><title>2026W38: not measured</title></text>
-<path class="seg s0" d="M161.8,324.0 V321.9 Q161.8,319.7 163.9,319.7 H168.6 Q170.7,319.7 170.7,321.9 V324.0 Z"><title>2026W39, aarch64: 0.2</title></path>
-<path class="seg s1" d="M171.7,324.0 V316.9 Q171.7,313.9 174.7,313.9 H177.7 Q180.7,313.9 180.7,316.9 V324.0 Z"><title>2026W39, riscv64: 0.4</title></path>
-<path class="seg s2" d="M181.7,324.0 V277.5 Q181.7,274.5 184.7,274.5 H187.6 Q190.6,274.5 190.6,277.5 V324.0 Z"><title>2026W39, x86_64: 1.9</title></path>
-<text class="mut" x="176.7" y="342" font-size="10" text-anchor="middle">2026W39</text>
-<path class="seg s1" d="M216.8,324.0 V303.9 Q216.8,300.9 219.8,300.9 H222.7 Q225.7,300.9 225.7,303.9 V324.0 Z"><title>2026W40, riscv64: 0.9</title></path>
-<path class="seg s2" d="M226.7,324.0 V320.1 Q226.7,317.1 229.7,317.1 H232.6 Q235.6,317.1 235.6,320.1 V324.0 Z"><title>2026W40, x86_64: 0.3</title></path>
-<text class="mut" x="221.8" y="342" font-size="10" text-anchor="middle">2026W40</text>
-<path class="seg s0" d="M252.0,324.0 V263.4 Q252.0,260.4 255.0,260.4 H257.9 Q260.9,260.4 260.9,263.4 V324.0 Z"><title>2026W41, aarch64: 2.4</title></path>
-<path class="seg s1" d="M261.9,324.0 V289.0 Q261.9,286.0 264.9,286.0 H267.8 Q270.8,286.0 270.8,289.0 V324.0 Z"><title>2026W41, riscv64: 1.4</title></path>
-<path class="seg s2" d="M271.8,324.0 V274.6 Q271.8,271.6 274.8,271.6 H277.7 Q280.7,271.6 280.7,274.6 V324.0 Z"><title>2026W41, x86_64: 2.0</title></path>
-<text class="mut" x="266.8" y="342" font-size="10" text-anchor="middle">2026W41</text>
-<path class="seg s0" d="M297.0,324.0 V263.4 Q297.0,260.4 300.0,260.4 H303.0 Q306.0,260.4 306.0,263.4 V324.0 Z"><title>2026W42, aarch64: 2.4</title></path>
-<path class="seg s1" d="M307.0,324.0 V290.6 Q307.0,287.6 310.0,287.6 H312.9 Q315.9,287.6 315.9,290.6 V324.0 Z"><title>2026W42, riscv64: 1.4</title></path>
-<path class="seg s2" d="M316.9,324.0 V320.4 Q316.9,317.4 319.9,317.4 H322.8 Q325.8,317.4 325.8,320.4 V324.0 Z"><title>2026W42, x86_64: 0.2</title></path>
-<text class="mut" x="311.9" y="342" font-size="10" text-anchor="middle">2026W42</text>
-<path class="seg s0" d="M342.1,324.0 V307.1 Q342.1,304.1 345.1,304.1 H348.0 Q351.0,304.1 351.0,307.1 V324.0 Z"><title>2026W43, aarch64: 0.8</title></path>
-<path class="seg s1" d="M352.0,324.0 V290.6 Q352.0,287.6 355.0,287.6 H358.0 Q361.0,287.6 361.0,290.6 V324.0 Z"><title>2026W43, riscv64: 1.4</title></path>
-<path class="seg s2" d="M362.0,324.0 V321.3 Q362.0,318.7 364.6,318.7 H368.2 Q370.9,318.7 370.9,321.3 V324.0 Z"><title>2026W43, x86_64: 0.2</title></path>
-<text class="mut" x="357.0" y="342" font-size="10" text-anchor="middle">2026W43</text>
-<path class="seg s0" d="M387.2,324.0 V307.3 Q387.2,304.3 390.2,304.3 H393.1 Q396.1,304.3 396.1,307.3 V324.0 Z"><title>2026W44, aarch64: 0.7</title></path>
-<path class="seg s1" d="M397.1,324.0 V290.6 Q397.1,287.6 400.1,287.6 H403.0 Q406.0,287.6 406.0,290.6 V324.0 Z"><title>2026W44, riscv64: 1.4</title></path>
-<path class="seg s2" d="M407.0,324.0 V321.1 Q407.0,318.1 410.0,318.1 H413.0 Q416.0,318.1 416.0,321.1 V324.0 Z"><title>2026W44, x86_64: 0.2</title></path>
-<text class="mut" x="402.1" y="342" font-size="10" text-anchor="middle">2026W44</text>
-<path class="seg s0" d="M432.3,324.0 V307.3 Q432.3,304.3 435.3,304.3 H438.2 Q441.2,304.3 441.2,307.3 V324.0 Z"><title>2026W45, aarch64: 0.7</title></path>
-<path class="seg s1" d="M442.2,324.0 V290.6 Q442.2,287.6 445.2,287.6 H448.1 Q451.1,287.6 451.1,290.6 V324.0 Z"><title>2026W45, riscv64: 1.4</title></path>
-<path class="seg s2" d="M452.1,324.0 V319.6 Q452.1,316.6 455.1,316.6 H458.0 Q461.0,316.6 461.0,319.6 V324.0 Z"><title>2026W45, x86_64: 0.3</title></path>
-<text class="mut" x="447.2" y="342" font-size="10" text-anchor="middle">2026W45</text>
-<path class="seg s0" d="M477.4,324.0 V113.4 Q477.4,110.4 480.4,110.4 H483.3 Q486.3,110.4 486.3,113.4 V324.0 Z"><title>2026W46, aarch64: 8.0</title></path>
-<path class="seg s1" d="M487.3,324.0 V132.3 Q487.3,129.3 490.3,129.3 H493.2 Q496.2,129.3 496.2,132.3 V324.0 Z"><title>2026W46, riscv64: 7.3</title></path>
-<path class="seg s2" d="M497.2,324.0 V287.1 Q497.2,284.1 500.2,284.1 H503.1 Q506.1,284.1 506.1,287.1 V324.0 Z"><title>2026W46, x86_64: 1.5</title></path>
-<text class="mut" x="492.2" y="342" font-size="10" text-anchor="middle">2026W46</text>
-<path class="seg s0" d="M522.4,324.0 V265.3 Q522.4,262.3 525.4,262.3 H528.3 Q531.3,262.3 531.3,265.3 V324.0 Z"><title>2026W47, aarch64: 2.3</title></path>
-<path class="seg s1" d="M532.3,324.0 V267.9 Q532.3,264.9 535.3,264.9 H538.3 Q541.3,264.9 541.3,267.9 V324.0 Z"><title>2026W47, riscv64: 2.2</title></path>
-<path class="seg s2" d="M542.3,324.0 V275.7 Q542.3,272.7 545.3,272.7 H548.2 Q551.2,272.7 551.2,275.7 V324.0 Z"><title>2026W47, x86_64: 1.9</title></path>
-<text class="mut" x="537.3" y="342" font-size="10" text-anchor="middle">2026W47</text>
-<path class="seg s0" d="M567.5,324.0 V219.0 Q567.5,216.0 570.5,216.0 H573.4 Q576.4,216.0 576.4,219.0 V324.0 Z"><title>2026W48, aarch64: 4.1</title></path>
-<path class="seg s1" d="M577.4,324.0 V266.1 Q577.4,263.1 580.4,263.1 H583.3 Q586.3,263.1 586.3,266.1 V324.0 Z"><title>2026W48, riscv64: 2.3</title></path>
-<path class="seg s2" d="M587.3,324.0 V285.2 Q587.3,282.2 590.3,282.2 H593.3 Q596.3,282.2 596.3,285.2 V324.0 Z"><title>2026W48, x86_64: 1.6</title></path>
-<text class="mut" x="582.4" y="342" font-size="10" text-anchor="middle">2026W48</text>
-<path class="seg s0" d="M612.6,324.0 V252.0 Q612.6,249.0 615.6,249.0 H618.5 Q621.5,249.0 621.5,252.0 V324.0 Z"><title>2026W49, aarch64: 2.8</title></path>
-<path class="seg s1" d="M622.5,324.0 V227.0 Q622.5,224.0 625.5,224.0 H628.4 Q631.4,224.0 631.4,227.0 V324.0 Z"><title>2026W49, riscv64: 3.8</title></path>
-<path class="seg s2" d="M632.4,324.0 V302.5 Q632.4,299.5 635.4,299.5 H638.3 Q641.3,299.5 641.3,302.5 V324.0 Z"><title>2026W49, x86_64: 0.9</title></path>
-<text class="mut" x="627.5" y="342" font-size="10" text-anchor="middle">2026W49</text>
+<text class="mut" x="86.5" y="342" font-size="10" text-anchor="middle">2026W38</text>
+<text class="mut" x="86.5" y="308.0" font-size="9" text-anchor="middle">not<tspan x="86.5" dy="10">measured</tspan><title>2026W38: not measured</title></text>
+<path class="seg s0" d="M116.7,324.0 V321.9 Q116.7,319.7 118.9,319.7 H123.5 Q125.7,319.7 125.7,321.9 V324.0 Z"><title>2026W39, aarch64: 0.2</title></path>
+<path class="seg s1" d="M126.7,324.0 V316.9 Q126.7,313.9 129.7,313.9 H132.6 Q135.6,313.9 135.6,316.9 V324.0 Z"><title>2026W39, riscv64: 0.4</title></path>
+<path class="seg s2" d="M136.6,324.0 V277.5 Q136.6,274.5 139.6,274.5 H142.5 Q145.5,274.5 145.5,277.5 V324.0 Z"><title>2026W39, x86_64: 1.9</title></path>
+<text class="mut" x="131.6" y="342" font-size="10" text-anchor="middle">2026W39</text>
+<path class="seg s1" d="M171.7,324.0 V303.9 Q171.7,300.9 174.7,300.9 H177.7 Q180.7,300.9 180.7,303.9 V324.0 Z"><title>2026W40, riscv64: 0.9</title></path>
+<path class="seg s2" d="M181.7,324.0 V320.1 Q181.7,317.1 184.7,317.1 H187.6 Q190.6,317.1 190.6,320.1 V324.0 Z"><title>2026W40, x86_64: 0.3</title></path>
+<text class="mut" x="176.7" y="342" font-size="10" text-anchor="middle">2026W40</text>
+<path class="seg s0" d="M206.9,324.0 V263.4 Q206.9,260.4 209.9,260.4 H212.8 Q215.8,260.4 215.8,263.4 V324.0 Z"><title>2026W41, aarch64: 2.4</title></path>
+<path class="seg s1" d="M216.8,324.0 V289.0 Q216.8,286.0 219.8,286.0 H222.7 Q225.7,286.0 225.7,289.0 V324.0 Z"><title>2026W41, riscv64: 1.4</title></path>
+<path class="seg s2" d="M226.7,324.0 V274.6 Q226.7,271.6 229.7,271.6 H232.6 Q235.6,271.6 235.6,274.6 V324.0 Z"><title>2026W41, x86_64: 2.0</title></path>
+<text class="mut" x="221.8" y="342" font-size="10" text-anchor="middle">2026W41</text>
+<path class="seg s0" d="M252.0,324.0 V263.4 Q252.0,260.4 255.0,260.4 H257.9 Q260.9,260.4 260.9,263.4 V324.0 Z"><title>2026W42, aarch64: 2.4</title></path>
+<path class="seg s1" d="M261.9,324.0 V290.6 Q261.9,287.6 264.9,287.6 H267.8 Q270.8,287.6 270.8,290.6 V324.0 Z"><title>2026W42, riscv64: 1.4</title></path>
+<path class="seg s2" d="M271.8,324.0 V320.4 Q271.8,317.4 274.8,317.4 H277.7 Q280.7,317.4 280.7,320.4 V324.0 Z"><title>2026W42, x86_64: 0.2</title></path>
+<text class="mut" x="266.8" y="342" font-size="10" text-anchor="middle">2026W42</text>
+<path class="seg s0" d="M297.0,324.0 V307.1 Q297.0,304.1 300.0,304.1 H303.0 Q306.0,304.1 306.0,307.1 V324.0 Z"><title>2026W43, aarch64: 0.8</title></path>
+<path class="seg s1" d="M307.0,324.0 V290.6 Q307.0,287.6 310.0,287.6 H312.9 Q315.9,287.6 315.9,290.6 V324.0 Z"><title>2026W43, riscv64: 1.4</title></path>
+<path class="seg s2" d="M316.9,324.0 V321.3 Q316.9,318.7 319.5,318.7 H323.1 Q325.8,318.7 325.8,321.3 V324.0 Z"><title>2026W43, x86_64: 0.2</title></path>
+<text class="mut" x="311.9" y="342" font-size="10" text-anchor="middle">2026W43</text>
+<path class="seg s0" d="M342.1,324.0 V307.3 Q342.1,304.3 345.1,304.3 H348.0 Q351.0,304.3 351.0,307.3 V324.0 Z"><title>2026W44, aarch64: 0.7</title></path>
+<path class="seg s1" d="M352.0,324.0 V290.6 Q352.0,287.6 355.0,287.6 H358.0 Q361.0,287.6 361.0,290.6 V324.0 Z"><title>2026W44, riscv64: 1.4</title></path>
+<path class="seg s2" d="M362.0,324.0 V321.1 Q362.0,318.1 364.9,318.1 H367.9 Q370.9,318.1 370.9,321.1 V324.0 Z"><title>2026W44, x86_64: 0.2</title></path>
+<text class="mut" x="357.0" y="342" font-size="10" text-anchor="middle">2026W44</text>
+<path class="seg s0" d="M387.2,324.0 V307.3 Q387.2,304.3 390.2,304.3 H393.1 Q396.1,304.3 396.1,307.3 V324.0 Z"><title>2026W45, aarch64: 0.7</title></path>
+<path class="seg s1" d="M397.1,324.0 V290.6 Q397.1,287.6 400.1,287.6 H403.0 Q406.0,287.6 406.0,290.6 V324.0 Z"><title>2026W45, riscv64: 1.4</title></path>
+<path class="seg s2" d="M407.0,324.0 V319.6 Q407.0,316.6 410.0,316.6 H413.0 Q416.0,316.6 416.0,319.6 V324.0 Z"><title>2026W45, x86_64: 0.3</title></path>
+<text class="mut" x="402.1" y="342" font-size="10" text-anchor="middle">2026W45</text>
+<path class="seg s0" d="M432.3,324.0 V113.4 Q432.3,110.4 435.3,110.4 H438.2 Q441.2,110.4 441.2,113.4 V324.0 Z"><title>2026W46, aarch64: 8.0</title></path>
+<path class="seg s1" d="M442.2,324.0 V132.3 Q442.2,129.3 445.2,129.3 H448.1 Q451.1,129.3 451.1,132.3 V324.0 Z"><title>2026W46, riscv64: 7.3</title></path>
+<path class="seg s2" d="M452.1,324.0 V287.1 Q452.1,284.1 455.1,284.1 H458.0 Q461.0,284.1 461.0,287.1 V324.0 Z"><title>2026W46, x86_64: 1.5</title></path>
+<text class="mut" x="447.2" y="342" font-size="10" text-anchor="middle">2026W46</text>
+<path class="seg s0" d="M477.4,324.0 V265.3 Q477.4,262.3 480.4,262.3 H483.3 Q486.3,262.3 486.3,265.3 V324.0 Z"><title>2026W47, aarch64: 2.3</title></path>
+<path class="seg s1" d="M487.3,324.0 V267.9 Q487.3,264.9 490.3,264.9 H493.2 Q496.2,264.9 496.2,267.9 V324.0 Z"><title>2026W47, riscv64: 2.2</title></path>
+<path class="seg s2" d="M497.2,324.0 V275.7 Q497.2,272.7 500.2,272.7 H503.1 Q506.1,272.7 506.1,275.7 V324.0 Z"><title>2026W47, x86_64: 1.9</title></path>
+<text class="mut" x="492.2" y="342" font-size="10" text-anchor="middle">2026W47</text>
+<path class="seg s0" d="M522.4,324.0 V219.0 Q522.4,216.0 525.4,216.0 H528.3 Q531.3,216.0 531.3,219.0 V324.0 Z"><title>2026W48, aarch64: 4.1</title></path>
+<path class="seg s1" d="M532.3,324.0 V266.1 Q532.3,263.1 535.3,263.1 H538.3 Q541.3,263.1 541.3,266.1 V324.0 Z"><title>2026W48, riscv64: 2.3</title></path>
+<path class="seg s2" d="M542.3,324.0 V285.2 Q542.3,282.2 545.3,282.2 H548.2 Q551.2,282.2 551.2,285.2 V324.0 Z"><title>2026W48, x86_64: 1.6</title></path>
+<text class="mut" x="537.3" y="342" font-size="10" text-anchor="middle">2026W48</text>
+<path class="seg s0" d="M567.5,324.0 V252.0 Q567.5,249.0 570.5,249.0 H573.4 Q576.4,249.0 576.4,252.0 V324.0 Z"><title>2026W49, aarch64: 2.8</title></path>
+<path class="seg s1" d="M577.4,324.0 V227.0 Q577.4,224.0 580.4,224.0 H583.3 Q586.3,224.0 586.3,227.0 V324.0 Z"><title>2026W49, riscv64: 3.8</title></path>
+<path class="seg s2" d="M587.3,324.0 V302.5 Q587.3,299.5 590.3,299.5 H593.3 Q596.3,299.5 596.3,302.5 V324.0 Z"><title>2026W49, x86_64: 0.9</title></path>
+<text class="mut" x="582.4" y="342" font-size="10" text-anchor="middle">2026W49</text>
+<path class="seg s0" d="M612.6,324.0 V252.0 Q612.6,249.0 615.6,249.0 H618.5 Q621.5,249.0 621.5,252.0 V324.0 Z"><title>2026W50, aarch64: 2.8</title></path>
+<path class="seg s1" d="M622.5,324.0 V227.0 Q622.5,224.0 625.5,224.0 H628.4 Q631.4,224.0 631.4,227.0 V324.0 Z"><title>2026W50, riscv64: 3.8</title></path>
+<path class="seg s2" d="M632.4,324.0 V302.5 Q632.4,299.5 635.4,299.5 H638.3 Q641.3,299.5 641.3,302.5 V324.0 Z"><title>2026W50, x86_64: 0.9</title></path>
+<text class="mut" x="627.5" y="342" font-size="10" text-anchor="middle">2026W50</text>
 <rect class="s0" x="672" y="64" width="11" height="11" rx="2"/>
 <text class="fg" y="74" font-size="11"><tspan x="689" dy="0">aarch64</tspan></text>
 <rect class="s1" x="672" y="83" width="11" height="11" rx="2"/>

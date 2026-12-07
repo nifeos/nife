@@ -402,3 +402,12 @@ week,crate,breaking,additions,commits,commits_crossing
 2026W49,measured_boot,0,0,3,3
 2026W49,std_runtime_contract,0,0,20,20
 2026W49,supervision_contract,4,15,20,20
+2026W50,capability_manifest_note,0,0,2,2
+2026W50,capability_plan,0,0,2,2
+2026W50,capability_witness_contract,0,0,2,2
+2026W50,current_cpu_contract,0,0,2,2
+2026W50,grant_plan,6,0,3,3
+2026W50,hot_swap_contract,0,0,2,2
+2026W50,machine_statistics_contract,0,0,2,2
+2026W50,std_runtime_contract,0,0,2,2
+2026W50,supervision_contract,0,0,2,2
