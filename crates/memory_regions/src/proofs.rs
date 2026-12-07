@@ -621,10 +621,7 @@ fn any_small_page_count() -> u64 {
 /// no pages or one whose end does not fit is refused, and for exactly that reason; otherwise the
 /// root is returned, and it is checked to fit. `small` draws the root's first page from the top 256 page numbers, where an
 /// end can overflow, and its size from a byte, for the harnesses that go on to split it.
-fn any_root_or_refused_for_its_range(
-    table: &mut RegionTable<2>,
-    small: bool,
-) -> Option<RegionKey> {
+fn any_root_or_refused_for_its_range(table: &mut RegionTable<2>, small: bool) -> Option<RegionKey> {
     let (base_page, pages): (u64, u64) = if small {
         (u64::MAX - any_small_page_count(), any_small_page_count())
     } else {
