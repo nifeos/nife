@@ -817,7 +817,7 @@ mod shell_navigation_tests;
 /// One module for both ISAs, for [`dir_capability_tests`]'s reason (DECISIONS §19). The **real
 /// `rm` binary** (`components/src/rm.rs`) runs behind a real `fs_subtree_caretaker`, started as the
 /// shell would: the name in a grant's two argument words and the options in the spec word, in
-/// `grant_plan::rm_options`'s bit order. The claim is that **the walk stops exactly where the
+/// `moho_abi::grant::rm_options`'s bit order. The claim is that **the walk stops exactly where the
 /// capabilities stop**: the same command line against the same tree does the whole job through one
 /// grant and cannot begin through a narrower one, and no branch in the program decides which.
 #[cfg(all(test, initial_ramdisk))]

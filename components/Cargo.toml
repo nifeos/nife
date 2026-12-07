@@ -704,7 +704,7 @@ boot_ladder = { version = "0.1.0", path = "../crates/boot_ladder" }
 # What `boot_self_test` and the kernel pass between the two halves of the boot self-test.
 self_test_contract = { version = "0.1.0", path = "../crates/self_test_contract" }
 # `unstable` builds the reboot object, whose reasons `reboot` prints (decision 1128 step 10).
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "b70f9a250142ae61820e67f42c43c6535ad91920", features = ["unstable"] }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "4f8313cf6d7e6d987c9af74e850a588ed01a90b2", features = ["unstable"] }
 # Named here so the first cut's `carry_interfaces!` lists can read these interfaces' ids and
 # versions (milestone 956 (the linked interfaces carry checkable versions)); each program already
 # links them through `user_mode_runtime` or `grant_plan`.
@@ -730,7 +730,6 @@ domain_name_stub_resolver = { version = "0.1.0-pre.4", git = "https://github.com
 # The name resolver's contract with its clients and its spawner (milestone 384, provisional name).
 domain_name_resolution_contract = { version = "0.1.0", path = "../crates/domain_name_resolution_contract" }
 globally_unique_id_partition_table = { version = "0.1.0", path = "../crates/globally_unique_id_partition_table" }
-moho_partition_types = { version = "0.1.0", path = "../crates/moho_partition_types" }
 # RFC 9562's UUID: what `uuid` prints and what `disk_partitioner` and `system_installer` stamp
 # before the partition table stores it mixed-endian. Taken, not written: calef's "A" on #2548
 # (§46 (thin primitives or whole subsystems)), default features off, so `no_std` with no dependencies of its own.

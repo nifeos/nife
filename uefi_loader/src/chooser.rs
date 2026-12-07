@@ -43,6 +43,9 @@ use r_efi::protocols::loaded_image;
 use uefi_loader::device_path;
 use uuid::Uuid;
 
+/// A boot slot's partition type, from the binary interface's value.
+const MOHO_BOOT: Uuid = Uuid::from_u128(moho_abi::partition_type::MOHO_BOOT);
+
 use crate::{BOOT_FILE_MAXIMUM, PAGE, SUCCESS, allocate_below, boot_services, say, say_decimal};
 
 /// **The marker the chooser puts in a chain-loaded image's `LoadOptions`**, followed by one ASCII
@@ -374,7 +377,7 @@ fn read_table(handle: Handle, services: &BootServices, scratch: &mut Scratch) ->
             return None;
         }
         disk.parts[disk.used] = part;
-        if part.type_guid == moho_partition_types::MOHO_BOOT && disk.slots < MAXIMUM_SLOTS {
+        if part.type_guid == MOHO_BOOT && disk.slots < MAXIMUM_SLOTS {
             disk.at[disk.slots] = disk.used;
             disk.states[disk.slots] = State::from_attributes(part.attributes);
             disk.slots += 1;

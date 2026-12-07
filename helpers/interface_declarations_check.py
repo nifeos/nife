@@ -60,9 +60,7 @@ such a record every pull request's lint fails until the crate is gone.
 It reads text and the dependency graph, not the linked bytes: a crate a program reaches only through
 a macro it names by another crate's path is read as that other crate's. A crate with no interface at
 its root is read from the program's own source only, so a program that names one of its modules
-does not owe another module that a library it links reads (`disk_partitioner` names
-`file_system_contract::block`, and `file_system_fixture`, which it links, names
-`file_system_contract::file_system`). The compiler already refuses an unsorted list.
+does not owe another module that a library it links reads. The compiler already refuses an unsorted list.
 
 Name: provisional, minted 2026-11-01 (UTC) by lane
 milestone/956-the-linked-interfaces-carry-checkable-versions; `FOLDED` provisional, minted
@@ -101,6 +99,9 @@ OWED = {}
 # crate at the revision the module was folded from. An entry leaves once nife no longer builds the
 # crate and the row names the module.
 FOLDED = {
+    # Folded by the ruling of 2026-12-07 (UTC) on milestone 0756's open question, from a crate
+    # that stays in nife and no longer carries the id.
+    'moho_abi::blank_disk': 'file_system_fixture',
     'moho_abi::byte_sink': 'byte_sink_contract',
     'moho_abi::counter_frequency': 'counter_frequency_contract',
     'moho_abi::entropy': 'entropy_contract',
@@ -113,7 +114,7 @@ NOT_A_FORMAT = {
     'domain_name_stub_resolver': 'RFC 1035, a format nife does not own, exchanged with name servers',
     'byte_glob': 'a pattern matcher on two byte strings, with no peer',
     'grant_plan': 'the shell\'s command-line planner; the format it plans to is moho_abi::grant\'s',
-    'moho_partition_types': 'two partition type identifiers and their names; no peer reads them but the disk',
+    'moho_partition_types': 'a name for each partition type, for a host tool to print; the values are moho_abi::partition_type\'s',
     'globally_unique_id_partition_table':
         'UEFI\'s on-disk table, whose revision the header carries; nife does not own the format',
     'master_boot_record':

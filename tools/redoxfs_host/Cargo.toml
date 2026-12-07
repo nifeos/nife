@@ -71,6 +71,8 @@ libc = "0.2"
 # anything. Not a runtime dependency: recovery never needs the server.
 [dev-dependencies]
 redoxfs_server = { path = "../../redoxfs_server" }
+# The data partition type the tests lay a device out with.
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "4f8313cf6d7e6d987c9af74e850a588ed01a90b2" }
 
 # cargo-machete (script/lint) reports `redox_syscall` unused here and is wrong: the crate's LIB name
 # is `syscall`, so every real use reads `use syscall::error::...` and a name-based scan cannot see

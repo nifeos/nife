@@ -1,15 +1,13 @@
-//! **The partition types a Moho system writes to a disk**, and a name for each.
+//! **A name for every partition type a Moho system meets**: its own two and the well-known ones.
 //!
 //! An entry in a disk's partition table names the kind of partition with a type Globally Unique
-//! Identifier (GUID). These two belong to the Moho system, not to any one kernel: the data
-//! partition and the boot slot. Any kernel that speaks the Moho binary interface may use the store
-//! or sit in a slot. Every installed disk carries them, so their values never change. The
-//! well-known types (the Extensible Firmware Interface (EFI) system partition, Linux filesystem and
-//! the rest) are in [`globally_unique_id_partition_table::guid::types`], and [`name`]
-//! answers for both sets.
+//! Identifier (GUID). The two that belong to the Moho system, the data partition and the boot slot,
+//! are [`moho_abi::partition_type`]'s, because every program that writes or reads them compiles them
+//! in. The well-known types (the Extensible Firmware Interface (EFI) system partition, Linux
+//! filesystem and the rest) are in [`globally_unique_id_partition_table::guid::types`]. [`name`]
+//! answers for both sets, for the host tools that print a table.
 //!
-//! Name: ratified 2026-12-01 (UTC), with [`MOHO_DATA`] and [`MOHO_BOOT`]: the partitions belong
-//! to the Moho system, not to the kernel.
+//! Name: ratified 2026-12-01 (UTC): the partitions belong to the Moho system, not to the kernel.
 
 #![no_std]
 #![forbid(unsafe_code)]
@@ -17,41 +15,8 @@
 use globally_unique_id_partition_table::guid::types;
 use uuid::Uuid;
 
-/// **A Moho data partition**, holding the system's store.
-///
-/// A random version-4 GUID, generated once on 2026-07-30 and fixed forever. It has to be random:
-/// a type GUID's whole job is to not collide with anybody else's, and there is no registry to
-/// ask. **Never change this value.** A disk written by one release and read by another has only
-/// this number to agree on, and the recovery story ("the board is dead, can I get my
-/// data") depends on a `sgdisk -p` five years from now still showing it.
-///
-/// Name: ratified 2026-12-01 (UTC).
-pub const MOHO_DATA: Uuid = Uuid::from_fields(
-    0xEC5C_C08B,
-    0xD749,
-    0x4434,
-    &[0xAC, 0x38, 0xA2, 0x74, 0xC5, 0x03, 0x85, 0xBA],
-);
-
-/// **A Moho boot slot**, holding one copy of the image the firmware's chooser starts
-/// (one slot of an A/B install).
-///
-/// A random version-4 GUID generated on 2026-09-21 and fixed. **Never change this value**, for [`MOHO_DATA`]'s reason. Unified Extensible Firmware Interface (UEFI) 2.11
-/// 5.3.3 reserves attribute bits 48 to 63 for "GUID specific use": *"Only the owner of the
-/// `PartitionTypeGUID` is allowed to modify these bits"*. They carry a boot slot's
-/// priority, tries and confirmed flag, and are ours because this GUID is, which is why a boot
-/// slot is a partition and not a file.
-///
-/// Name: ratified 2026-12-01 (UTC).
-pub const MOHO_BOOT: Uuid = Uuid::from_fields(
-    0x1163_1EE3,
-    0xE18F,
-    0x4AFC,
-    &[0x9D, 0x7F, 0x17, 0x15, 0x72, 0x63, 0x56, 0x29],
-);
-
-/// A short name for a partition type, or `None` for one neither this crate nor
-/// [`types::name`] recognizes.
+/// A short name for a partition type, or `None` for one neither [`moho_abi::partition_type`] nor
+/// [`types::name`] holds.
 ///
 /// Answers for the two Moho types, and for every other GUID asks [`types::name`]. It returns
 /// `None` rather than a placeholder: a partition tool should print the raw GUID for an unknown
@@ -59,19 +24,22 @@ pub const MOHO_BOOT: Uuid = Uuid::from_fields(
 ///
 /// Name: provisional.
 pub fn name(type_id: Uuid) -> Option<&'static str> {
-    match type_id {
-        MOHO_DATA => Some("Moho data"),
-        MOHO_BOOT => Some("Moho boot slot"),
-        other => types::name(other),
+    match type_id.as_u128() {
+        moho_abi::partition_type::MOHO_DATA => Some("Moho data"),
+        moho_abi::partition_type::MOHO_BOOT => Some("Moho boot slot"),
+        _ => types::name(type_id),
     }
 }
 
 #[cfg(test)]
 mod tests {
-    extern crate std;
     use super::*;
 
-    /// The values are on every installed disk, so the printed form is pinned.
+    const MOHO_DATA: Uuid = Uuid::from_u128(moho_abi::partition_type::MOHO_DATA);
+    const MOHO_BOOT: Uuid = Uuid::from_u128(moho_abi::partition_type::MOHO_BOOT);
+
+    /// The values are on every installed disk, so the printed form is pinned here too, where the
+    /// `u128` becomes the type a partition table holds.
     #[test]
     fn printing_a_type_constant_gives_its_registered_string() {
         assert_eq!(

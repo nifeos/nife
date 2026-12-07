@@ -45,9 +45,8 @@ extern crate alloc;
 
 use file_system_contract::block;
 use file_system_contract::block::LOGICAL_BLOCK_BYTES;
-use file_system_fixture::blank;
 use globally_unique_id_partition_table::PartitionTable;
-use moho_partition_types::MOHO_DATA;
+use moho_abi::blank_disk as blank;
 use redoxfs::{BLOCK_SIZE, Disk, FileSystem};
 use redoxfs_server::{NameCopy, Server};
 use syscall::error::{EIO, Error, Result};
@@ -307,7 +306,7 @@ fn data_partition() -> Option<(u64, u64)> {
     )
     .ok()?;
     for (_, part) in table.partitions() {
-        if part.type_guid != MOHO_DATA {
+        if part.type_guid.as_u128() != moho_abi::partition_type::MOHO_DATA {
             continue;
         }
         let start = part.first_logical_block_address * LOGICAL_BLOCK_BYTES;

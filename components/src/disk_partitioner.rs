@@ -7,7 +7,7 @@
 //! required: a GPT's unique ids must be random, so without entropy it writes nothing rather than
 //! fall back to a counter. `a0` is [`ROLE_PARTITION`] (draw four GUIDs, lay out a table, write
 //! both copies over blocks read first) or [`ROLE_VERIFY`] (a separate process with no entropy that
-//! reads the disk back). The layout, `file_system_fixture::blank`, is 2048-block aligned.
+//! reads the disk back). The layout, `moho_abi::blank_disk`, is 2048-block aligned.
 
 //! # BUGS
 //!
@@ -29,15 +29,22 @@
 
 use file_system_contract::block;
 use file_system_contract::block::LOGICAL_BLOCK_BYTES;
-use file_system_fixture::blank;
 use globally_unique_id_partition_table::entry::{Entry, NAME_UNITS};
 use globally_unique_id_partition_table::guid::types;
 use globally_unique_id_partition_table::span::Span;
 use globally_unique_id_partition_table::{
     ENTRY_ARRAY_BYTES, PRIMARY_HEADER_LOGICAL_BLOCK_ADDRESS, PartitionTable,
 };
+use moho_abi::blank_disk as blank;
 use user_mode_runtime::{call, send};
 use uuid::Uuid;
+
+/// The data partition's type, from the binary interface's value.
+const MOHO_DATA: Uuid = Uuid::from_u128(moho_abi::partition_type::MOHO_DATA);
+
+// The blank disk's table counts in the block protocol's logical blocks, which this program reads
+// and writes in; the two crates state the size apart, so it is checked here, where both meet.
+const _: () = assert!(blank::LOGICAL_BLOCK_BYTES == LOGICAL_BLOCK_BYTES);
 
 /// Slot 0: where the verdict goes. An endpoint with `WRITE`.
 const REPORT: u64 = 0;
@@ -125,8 +132,8 @@ interfaces_note::carry_interfaces!(&[
         version: file_system_contract::block::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: file_system_fixture::INTERFACE_ID,
-        version: file_system_fixture::VERSION
+        id: moho_abi::blank_disk::INTERFACE_ID,
+        version: moho_abi::blank_disk::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: socket_contract::INTERFACE_ID,
@@ -179,11 +186,7 @@ fn partition() -> ! {
             blank::NAMES[0],
         ),
         (types::LINUX_FILESYSTEM, blank::LINUX, blank::NAMES[1]),
-        (
-            moho_partition_types::MOHO_DATA,
-            blank::DATA,
-            blank::NAMES[2],
-        ),
+        (MOHO_DATA, blank::DATA, blank::NAMES[2]),
     ];
     let mut parts = [Entry::UNUSED; blank::PARTITIONS];
     for (i, (type_guid, (first, last), name)) in layout.iter().enumerate() {
@@ -344,7 +347,7 @@ fn verify() -> ! {
             partitions += 1; // more entries than the layout has: the count below will say so
             continue;
         }
-        if part.type_guid == moho_partition_types::MOHO_DATA {
+        if part.type_guid == MOHO_DATA {
             flags |= F_NIFE;
             data_first_lba = part.first_logical_block_address;
         }

@@ -398,7 +398,7 @@ fn the_write_half_needs_a_disk_and_an_entropy_rendezvous_and_holds_nothing_else(
 /// Steps 1 to 3 of the write half: the partitioner refuses without entropy, leaves the disk
 /// untouched, then succeeds with it and the table reads back.
 fn partition_phase(disk: &disk_service::BlankDisk, entropy: crate::sched::RendezvousId) {
-    use file_system_fixture::blank;
+    use moho_abi::blank_disk as blank;
 
     // 1. The partitioner, with the disk and NO entropy rendezvous. It must refuse, and it must refuse
     //    before writing anything, which is why the program draws all four ids first and lays out
@@ -463,7 +463,7 @@ fn mkfs_phase(
     disk: &disk_service::BlankDisk,
     entropy: crate::sched::RendezvousId,
 ) {
-    use file_system_fixture::blank;
+    use moho_abi::blank_disk as blank;
 
     // 4. `mkfs` with the disk and no entropy. The same refusal one layer up: a filesystem's uuid has
     //    the GPT's problem, and the engine now takes it as an argument for exactly this reason.

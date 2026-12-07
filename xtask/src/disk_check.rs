@@ -21,8 +21,9 @@ use crate::host::capture;
 /// - The table is not checked against the image's size (`check_disk_size`); the protective MBR's
 ///   size field is the only check of the disk's size here.
 pub(crate) fn blank_check_after_run() -> bool {
-    use file_system_fixture::blank;
     use globally_unique_id_partition_table::PartitionTable;
+    use moho_abi::blank_disk as blank;
+    let moho_data = uuid::Uuid::from_u128(moho_abi::partition_type::MOHO_DATA);
 
     let path = blank_disk_path();
     let Ok(img) = std::fs::read(&path) else {
@@ -79,17 +80,14 @@ pub(crate) fn blank_check_after_run() -> bool {
             }
         }
     }
-    if !parts
-        .iter()
-        .any(|(_, p)| p.type_guid == moho_partition_types::MOHO_DATA)
-    {
+    if !parts.iter().any(|(_, p)| p.type_guid == moho_data) {
         eprintln!("BLANK IMAGE CHECK FAILED: no Moho data partition on the guest's disk");
         return false;
     }
 
     // The filesystem inside it, opened by the pinned engine on the host, at the offset the tool
     // works out from the same table this function just checked.
-    let data_type = format!("{:X}", moho_partition_types::MOHO_DATA);
+    let data_type = format!("{moho_data:X}");
     let out = capture(
         "cargo",
         &[

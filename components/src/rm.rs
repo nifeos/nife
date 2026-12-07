@@ -16,7 +16,7 @@
 //!   ([`moho_abi::byte_sink::end_of_stream`], its reserved words zero). Output at slot 1, unlike every other
 //!   program, so both wirings agree (nifeos/record:notes/rm.md, "The program's shape").
 //! - **slot 2** ([`rm::VERDICT_SLOT`]): a verdict endpoint, `WRITE`, optional: the exit status
-//!   and the count, once, after the end of stream ([`grant_plan::rm_report`], [`verdict`]). The
+//!   and the count, once, after the end of stream ([`moho_abi::grant::rm_report`], [`verdict`]). The
 //!   shell leaves it empty.
 //! - **[`PAGE_VA`]**: the page shared with the FS server. The options ride in the `START` spec
 //!   word ([`file_system_contract::start_conventions::grant`]), and its two name words are zero: the operands are
@@ -42,7 +42,7 @@
 
 use file_system_contract::start_conventions::grant;
 use file_system_contract::{directory, directory_entry, file_system};
-use grant_plan::rm_report as rm;
+use moho_abi::grant::rm_report as rm;
 use user_mode_runtime::mapped_window::MappedWindow;
 use user_mode_runtime::{call, exit, send};
 
@@ -74,7 +74,7 @@ const EINVAL: i32 = 22;
 const ELOOP: i32 = 62;
 
 /// How deep the walk goes. This program has no allocator, so the recursion is real stack, and each
-/// level holds a listing buffer by value. Eight matches the shell's path stack (`grant_plan::navigation`) and
+/// level holds a listing buffer by value. Eight matches the depth of the shell's path stack and
 /// is well inside the sixteen handles a `fs_subtree_caretaker` will mint. Deeper is refused rather
 /// than silently leaving a tree half-removed with a zero exit status.
 const MAXIMUM_DEPTH: usize = 8;
@@ -152,7 +152,7 @@ fn remove(parent: u64, name: &[u8], flags: u64, depth: usize, count: &mut u64) -
     let r = name_call(file_system::Operation::UNLINK, parent, name, 0);
     if r == 0 {
         *count += 1;
-        if flags & grant_plan::rm_options::VERBOSE != 0 {
+        if flags & moho_abi::grant::rm_options::VERBOSE != 0 {
             say(name, b"");
         }
         return Ok(());
@@ -164,7 +164,7 @@ fn remove(parent: u64, name: &[u8], flags: u64, depth: usize, count: &mut u64) -
     // still reports, and so does an `ENOENT` from elsewhere in the walk: the `OPENDIR` below
     // answers `ENOENT` when the capability may not descend, and swallowing that would turn a walk
     // that could not start into a silent success.
-    if errno == ENOENT && flags & grant_plan::rm_options::FORCE != 0 {
+    if errno == ENOENT && flags & moho_abi::grant::rm_options::FORCE != 0 {
         return Ok(());
     }
     if errno != directory::EISDIR {
@@ -173,7 +173,7 @@ fn remove(parent: u64, name: &[u8], flags: u64, depth: usize, count: &mut u64) -
     }
 
     // It is a directory. Without `-r` that is the answer, and it is `rm`'s answer.
-    if flags & grant_plan::rm_options::RECURSIVE == 0 {
+    if flags & moho_abi::grant::rm_options::RECURSIVE == 0 {
         diagnose(name, directory::EISDIR);
         return Err(directory::EISDIR);
     }
@@ -208,7 +208,7 @@ fn remove(parent: u64, name: &[u8], flags: u64, depth: usize, count: &mut u64) -
         return Err((-r) as i32);
     }
     *count += 1;
-    if flags & grant_plan::rm_options::VERBOSE != 0 {
+    if flags & moho_abi::grant::rm_options::VERBOSE != 0 {
         say(name, b"/");
     }
     Ok(())
@@ -369,7 +369,7 @@ fn text(bytes: &[u8]) {
     }
 }
 
-/// **Close the report, then send the verdict on its own endpoint** ([`grant_plan::rm_report`]).
+/// **Close the report, then send the verdict on its own endpoint** ([`moho_abi::grant::rm_report`]).
 ///
 /// This program's manifest declares [`moho_abi::grant::OutputDeclaration::Bytes`], the sink contract:
 /// self-framing byte messages ending in `(end_of_stream(), 0, 0)`, which the shell reads through
@@ -416,8 +416,8 @@ interfaces_note::carry_interfaces!(&[
         version: file_system_contract::file_system::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: moho_abi::program_argument::INTERFACE_ID,
-        version: moho_abi::program_argument::VERSION
+        id: moho_abi::grant::INTERFACE_ID,
+        version: moho_abi::grant::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: socket_contract::INTERFACE_ID,
@@ -438,7 +438,7 @@ user_mode_runtime::program_entry!(start);
 fn start(spec: u64, name_lo: u64, name_hi: u64) -> ! {
     // The options ride in the spec word's mask field, the same field a caretaker's rights ride in:
     // both are "what this process was started with", and neither needs a frame. The bit order is
-    // `grant_plan::rm_options`, which is the shell's own numbering, so the program and the prompt cannot
+    // `moho_abi::grant::rm_options`, which is the shell's own numbering, so the program and the prompt cannot
     // disagree about what `-r` means.
     let flags = grant::specification_rights(spec);
 
