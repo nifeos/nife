@@ -49,42 +49,42 @@ const LINE: &[u8] = b"noteless: installed, and carrying no manifest note\n";
 // It is an `INTERFACES` note and not a manifest note: `endowed_image` reads the two by type, so this
 // program still has no `MANIFEST` note and is still endowed as `program_table::NO_NOTE_MANIFEST`,
 // which is what it exists to show.
-interfaces_note::carry_interfaces!(&[
-    interfaces_note::DeclaredInterface {
+moho_abi::carry_interfaces!(&[
+    moho_abi::interfaces_note::DeclaredInterface {
         id: moho_abi::INTERFACE_ID,
         version: moho_abi::VERSION
     },
-    interfaces_note::DeclaredInterface {
+    moho_abi::interfaces_note::DeclaredInterface {
         id: moho_abi::byte_sink::INTERFACE_ID,
         version: moho_abi::byte_sink::VERSION
     },
-    interfaces_note::DeclaredInterface {
+    moho_abi::interfaces_note::DeclaredInterface {
         id: moho_abi::clock::INTERFACE_ID,
         version: moho_abi::clock::VERSION
     },
-    interfaces_note::DeclaredInterface {
+    moho_abi::interfaces_note::DeclaredInterface {
         id: moho_abi::counter_frequency::INTERFACE_ID,
         version: moho_abi::counter_frequency::VERSION
     },
-    interfaces_note::DeclaredInterface {
+    moho_abi::interfaces_note::DeclaredInterface {
         id: current_cpu_contract::INTERFACE_ID,
         version: current_cpu_contract::VERSION
     },
-    interfaces_note::DeclaredInterface {
+    moho_abi::interfaces_note::DeclaredInterface {
         id: moho_abi::entropy::INTERFACE_ID,
         version: moho_abi::entropy::VERSION
     },
-    interfaces_note::DeclaredInterface {
+    moho_abi::interfaces_note::DeclaredInterface {
         id: socket_contract::INTERFACE_ID,
         version: socket_contract::VERSION
     },
-    interfaces_note::DeclaredInterface {
+    moho_abi::interfaces_note::DeclaredInterface {
         id: user_mode_runtime::INTERFACE_ID,
         version: user_mode_runtime::VERSION
     },
-    interfaces_note::DeclaredInterface {
-        id: interfaces_note::INTERFACE_ID,
-        version: interfaces_note::INTERFACES_VERSION
+    moho_abi::interfaces_note::DeclaredInterface {
+        id: moho_abi::interfaces_note::INTERFACE_ID,
+        version: moho_abi::interfaces_note::VERSION
     },
 ]);
 

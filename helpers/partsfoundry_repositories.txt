@@ -14,7 +14,6 @@ extensible_host_controller_interface
 file_allocation_table
 file_system_contract
 generational_table
-interfaces_note
 intrusive_queue
 jh7110_entropy
 line_editor
