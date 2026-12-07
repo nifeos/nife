@@ -74,8 +74,8 @@ dependencies = [
 
 [[package]]
 name = "byte_glob"
-version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/byte_glob?rev=f148b15108255218a952133b1f0405b1ce1d3e3d#f148b15108255218a952133b1f0405b1ce1d3e3d"
+version = "0.1.0-pre.2"
+source = "git+https://github.com/partsfoundry/byte_glob?rev=50817b4dd4b83873a462490ffd9f2f917dfac215#50817b4dd4b83873a462490ffd9f2f917dfac215"
 
 [[package]]
 name = "capability_manifest_note"
