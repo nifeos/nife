@@ -162,8 +162,7 @@ fn grant_page(
 ) -> Result<Argv, Option<&'static [u8]>> {
     let va = SET_VA + stage as u64 * spawn_protocol::IMAGE_PAGE;
     let page = fresh_page(va).ok_or(None)?;
-    let mut list =
-        [(&b""[..], false); caretaker_start_conventions::nameset::MAXIMUM_NAMES];
+    let mut list = [(&b""[..], false); caretaker_start_conventions::nameset::MAXIMUM_NAMES];
     let mut n = 0;
     if with_names {
         for (name, is_dir) in g.names.iter() {
@@ -175,8 +174,8 @@ fn grant_page(
     // SAFETY: `va` is one page this shell just mapped read/write, fresh, and nothing else reaches
     // it until the frame is sent; the borrow ends before this function returns.
     let out = unsafe { &mut *(va as *mut [u8; spawn_protocol::IMAGE_PAGE as usize]) };
-    let written = caretaker_start_conventions::nameset::encode(&list[..n], &mut set)
-        .and_then(|len| {
+    let written =
+        caretaker_start_conventions::nameset::encode(&list[..n], &mut set).and_then(|len| {
             caretaker_start_conventions::grant::write_page(dir, true, &set[..len], out)
         });
     match written {
@@ -697,7 +696,7 @@ pub(super) fn open_for_bytes(nav: &mut Nav, path: &[u8]) -> Option<(Tree, u64, u
     let opened = nav.name_call_in(t, file_system::Operation::OPEN, w.handle, name, 0);
     nav.unwind(&w);
     if opened < 0 {
-        say(Say::Failed(-opened as i32));
+        say(Say::Failed(opened));
         return None;
     }
     let handle = opened as u64;

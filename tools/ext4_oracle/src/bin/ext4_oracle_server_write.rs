@@ -26,7 +26,6 @@
 //!
 //! Name: provisional, minted 2026-11-28 (UTC) by lane/190-ext4-server-write-oracle. calef names
 //! files.
-use moho_abi::service_error::Code;
 use std::fs::{File, OpenOptions};
 use std::io::{BufRead, Write};
 use std::os::unix::fs::FileExt;
@@ -34,9 +33,9 @@ use std::os::unix::fs::FileExt;
 use ext4_oracle_manifest::volume::{self, Ext4Volume};
 use ext4_server::{BlockDevice, ErrorNumber, Server};
 use moho_abi::file_system::directory::{self, rights};
-use moho_abi::block;
 use moho_abi::file_system::extended_attribute;
-use moho_abi::file_system;
+use moho_abi::service_error::{Code, Decoded};
+use moho_abi::{block, file_system};
 
 /// The image file as a block device of `logical_block_bytes`-byte sectors.
 struct FileBlocks {
@@ -135,7 +134,10 @@ impl Client {
             file_system::request(op, handle, len as u64).expect("a request the contract packs");
         let (r0, _) = self.server.handle(0, w0, w1, &mut self.window);
         if r0 < 0 {
-            Err((-r0) as ErrorNumber)
+            Err(match Code::from_word(r0) {
+                Some(Decoded::Code(code)) => code,
+                _ => ext4_server::INPUT_OUTPUT_ERROR,
+            })
         } else {
             Ok(r0 as u64)
         }

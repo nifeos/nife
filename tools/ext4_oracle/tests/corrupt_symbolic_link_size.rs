@@ -16,9 +16,7 @@ use std::process::Command;
 use ext4_oracle_manifest::volume;
 use ext4_server::{BlockDevice, ErrorNumber, NodeKind, Server, Volume};
 use moho_abi::file_system::directory::rights;
-use moho_abi::block;
-use moho_abi::file_system;
-use file_system_contract::{error};
+use moho_abi::{block, file_system};
 
 /// An image held in memory.
 struct Memory(Vec<u8>);

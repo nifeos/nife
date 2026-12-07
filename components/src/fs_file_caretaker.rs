@@ -29,10 +29,9 @@
 #![allow(missing_docs)]
 #![no_main]
 
-use moho_abi::service_error::Code;
 use caretaker_start_conventions::grant;
 use moho_abi::file_system;
-use file_system_contract::{error};
+use moho_abi::service_error::Code;
 use user_mode_runtime::mapped_window::MappedWindow;
 use user_mode_runtime::{Reply, call, receive_request, send};
 
@@ -45,9 +44,9 @@ const CLIENT: u64 = 1;
 /// The report endpoint (slot 2, `WRITE`): readiness, sent once the granted name is open.
 const REPORT: u64 = 2;
 
-/// `EBADF`: a handle this capability never minted, or a verb this contract does not carry. One
-/// number and one refusal site, so a forged handle and a forged opcode are refused alike.
-const EBADF: i32 = caretaker_start_conventions::Code::BadHandle;
+/// `BadHandle`: a handle this capability never minted, or a verb this contract does not carry. One
+/// code and one refusal site, so a forged handle and a forged opcode are refused alike.
+const BAD_HANDLE: Code = Code::BadHandle;
 
 /// The one page, shared with the FS server above and the client below. One frame for three parties
 /// is sound because every request on both hops is a blocking `CALL`: the client is parked inside its
@@ -123,18 +122,18 @@ fn serve(handle: u64, name: &[u8], writable: bool) -> ! {
         let asked = file_system::request_handle(w0);
         let code = file_system::operation(w0);
 
-        // One refusal site: an opcode this contract does not carry gets `EBADF`, as a forged
+        // One refusal site: an opcode this contract does not carry gets `BadHandle`, as a forged
         // handle does.
         let (Some(v), Some(policy)) = (
             verb::of(code),
             caretaker_start_conventions::file_grant::of(code),
         ) else {
-            reply(reply_slot, EBADF.word());
+            reply(reply_slot, BAD_HANDLE.word());
             continue;
         };
 
         let r: i64 = match policy {
-            // Any name but the granted one is ENOENT: in this scope there is no such name. The
+            // Any name but the granted one is NotFound: in this scope there is no such name. The
             // buffer is `grant::MAXIMUM_NAME_BYTES` bytes, the granted name's own bound, and a
             // length mismatch is refused before any copy.
             Policy::Local if code == file_system::Operation::OPEN => {
@@ -145,18 +144,18 @@ fn serve(handle: u64, name: &[u8], writable: bool) -> ! {
                 if len == name.len() && &asked_name[..len] == name {
                     grant::HANDLE as i64
                 } else {
-                    2.word() // ENOENT
+                    Code::NotFound.word()
                 }
             }
             // CLOSE is answered, not forwarded: this process owns the underlying handle for its
             // whole life, so a client's CLOSE must not make the next request fail.
             Policy::Local if asked == grant::HANDLE => 0,
             // A CLOSE of a handle this capability never minted.
-            Policy::Local => EBADF.word(),
+            Policy::Local => BAD_HANDLE.word(),
             // The client's handle is checked and then replaced by this process's, so a request
             // that gets through names the granted file whatever the client meant. Extended
             // attributes ride here too, and `mutates()` refuses changing them read-only.
-            Policy::Forward if asked != grant::HANDLE => EBADF.word(),
+            Policy::Forward if asked != grant::HANDLE => BAD_HANDLE.word(),
             Policy::Forward if v.mutates() && !writable => Code::ReadOnlyFilesystem.word(),
             Policy::Forward => {
                 let n = if v.carries_len() { len as u64 } else { 0 };
@@ -166,11 +165,11 @@ fn serve(handle: u64, name: &[u8], writable: bool) -> ! {
                     second,
                 )
             }
-            // Not offered: the row's errno says which "no", ENOTDIR for every directory verb.
-            Policy::Refused(errno) => errno.word(),
+            // Not offered: the row's code says which "no", NotADirectory for every directory verb.
+            Policy::Refused(code) => code.word(),
             // A policy a later contract adds and this caretaker does not know: refused as an
             // opcode the contract does not carry is.
-            _ => EBADF.word(),
+            _ => BAD_HANDLE.word(),
         };
         reply(reply_slot, r);
     }
@@ -206,7 +205,7 @@ fn start(name_lo: u64, name_hi: u64, spec: u64) -> ! {
             .expect("a request the contract packs"),
         0,
     );
-    if error::code(r0 as i64).is_some() {
+    if Code::from_word(r0 as i64).is_some() {
         panic!();
     }
 

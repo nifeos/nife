@@ -500,10 +500,9 @@ fn load_current(p: &Installed) -> Option<(static_elf::Elf<'static>, moho_abi::gr
 /// mapped at `timetable::contract::STORE_PAGE_VA`. Every call is a blocking `CALL`, so the page is
 /// this process's between them.
 mod store {
-    use moho_abi::file_system::PAGE_BYTES;
-    use moho_abi::file_system::directory;
-    use moho_abi::file_system;
     use installed_programs::{CURRENT, generation_name, lookup, parse_current};
+    use moho_abi::file_system;
+    use moho_abi::file_system::{PAGE_BYTES, directory};
     use timetable::contract;
     use user_mode_runtime::call;
 

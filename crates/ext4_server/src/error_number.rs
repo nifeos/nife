@@ -24,7 +24,8 @@ pub const NO_SUCH_ENTRY: ErrorNumber = Code::NotFound;
 #[doc(alias = "EIO")]
 pub const INPUT_OUTPUT_ERROR: ErrorNumber = Code::InputOutputError;
 /// `ENXIO` (no such device or address): a device, a named pipe or a socket, which this server cannot
-/// open. The services' table has no code of its own for it, so it answers [`Code::Unsupported`].
+/// open. The services' table has no code of its own for it, so it answers [`Code::Unsupported`]. Provisional (maintainer ruling 2026-12-07 UTC, a two-way door): the
+/// translation lives here alone, and a code of its own later changes only this line.
 ///
 /// Name: provisional, minted 2026-11-26 (UTC) by milestone/190-ext4-server-read-only.
 #[doc(alias = "ENXIO")]
@@ -55,7 +56,8 @@ pub const TOO_MANY_OPEN_HANDLES: ErrorNumber = Code::TooManyOpenFiles;
 #[doc(alias = "ELOOP")]
 pub const TOO_MANY_SYMBOLIC_LINKS: ErrorNumber = Code::FilesystemLoop;
 /// `EOVERFLOW`: a modification time the contract's reply word cannot carry. The services' table has
-/// no code of its own for it, so it answers [`Code::ValueTooLarge`].
+/// no code of its own for it, so it answers [`Code::ValueTooLarge`]. Provisional (maintainer ruling 2026-12-07 UTC, a two-way door): the
+/// translation lives here alone, and a code of its own later changes only this line.
 ///
 /// Name: provisional, minted 2026-11-26 (UTC) by milestone/190-ext4-server-read-only.
 #[doc(alias = "EOVERFLOW")]

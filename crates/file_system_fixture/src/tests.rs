@@ -337,8 +337,7 @@ fn a_text_frame_and_a_verdict_are_told_apart_by_the_first_word() {
     // And the caretakers' two answers to a descent are told apart the same way, which is what
     // lets init read one word and know whether it holds a capability or a refusal.
     const _: () = assert!(
-        caretaker_start_conventions::READY
-            != caretaker_start_conventions::DESCENT_REFUSED,
+        caretaker_start_conventions::READY != caretaker_start_conventions::DESCENT_REFUSED,
         "a caretaker's two possible answers must not be the same word",
     );
 }
@@ -350,8 +349,8 @@ fn a_text_frame_and_a_verdict_are_told_apart_by_the_first_word() {
 /// `every_witness_bit_is_a_distinct_single_bit` checks the bits themselves.
 #[test]
 fn the_attribute_witness_expectation_matches_its_bits() {
-    use moho_abi::file_system::extended_attribute;
     use caretaker_start_conventions::grant;
+    use moho_abi::file_system::extended_attribute;
 
     use crate::attributes::*;
     let seen = ALL.iter().fold(0, |word, bit| word | bit);

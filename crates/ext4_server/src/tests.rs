@@ -418,7 +418,10 @@ fn every_mutating_verb_is_refused_read_only() {
             c.named(operation, file_system::ROOT, b"docs", 0).0,
             error_word(Code::ReadOnlyFilesystem)
         );
-        assert_eq!(c.call(operation, 999, 0, 0).0, error_word(Code::ReadOnlyFilesystem));
+        assert_eq!(
+            c.call(operation, 999, 0, 0).0,
+            error_word(Code::ReadOnlyFilesystem)
+        );
     }
 }
 

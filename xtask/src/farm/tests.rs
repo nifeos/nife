@@ -180,7 +180,7 @@ pub const GET: u64 = 1;
 
 /// A crate root split into module files generates the text it did as one file: milestone 845 (the
 /// filesystem-protocol crate root is split along its seams) relies on this to split
-/// `file_system_contract` without changing what std builds.
+/// the filesystem protocol without changing what std builds.
 #[test]
 fn an_out_of_line_module_is_inlined_as_it_was_written_inline() {
     let split = "/// Docs.\npub mod fs;\n\nmod private;\npub const PAGE: usize = 4096;";
@@ -194,15 +194,24 @@ fn an_out_of_line_module_is_inlined_as_it_was_written_inline() {
     assert!(inline_modules("pub mod gone;", |_| None).is_err());
 }
 
-/// A module std has no use for is copied empty, whatever is around it, and no other line changes.
+/// A module file that names `pub mod` modules of its own gets them inlined too, from the directory
+/// named for it, to any depth.
 #[test]
-fn a_module_left_out_is_copied_empty() {
+fn a_module_inside_a_module_file_is_inlined_from_its_directory() {
+    let root = "pub mod outer;";
+    let outer = "/// Docs.\npub mod inner;\npub const A: u8 = 1;";
+    let inner = "pub const B: u8 = 2;";
+    let got = inline_modules(root, |path| match path {
+        "outer" => Some(outer.to_string()),
+        "outer/inner" => Some(inner.to_string()),
+        _ => None,
+    })
+    .unwrap();
     assert_eq!(
-        empty_modules_left_out("/// Docs.\npub mod start_conventions;\npub mod error;"),
-        "/// Docs.\npub mod start_conventions {}\npub mod error;"
+        got,
+        "pub mod outer {\n    /// Docs.\n    pub mod inner {\n        pub const B: u8 = 2;\n    }\n    pub const A: u8 = 1;\n}"
     );
-    let unchanged = "    pub mod start_conventions;\npub mod start_conventions_two;";
-    assert_eq!(empty_modules_left_out(unchanged), unchanged);
+    assert!(inline_modules(root, |p| (p == "outer").then(|| outer.to_string())).is_err());
 }
 
 /// A copied crate that has left the tree resolves to Cargo's checkout of its pin, read from the

@@ -8,9 +8,9 @@
 //! Name: provisional (lane maintainer/files-over-1500, 2026-10-12 UTC), for the module and the
 //! file.
 
-use moho_abi::file_system;
 use file_system_fixture as fixture;
 use grant_plan::navigation::{DirectoryPath, Path, Step};
+use moho_abi::file_system;
 use user_mode_runtime::{call, exit, send};
 
 use crate::channel::put_page;

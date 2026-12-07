@@ -25,8 +25,8 @@ pub fn set_home_file(identity: &[u8], file: &str, contents: Option<&[u8]>) {
 /// named `dir`.
 #[cfg(any(test, feature = "system_tests"))]
 fn set_file(dir: Option<&[u8]>, file: &str, contents: Option<&[u8]>) {
-    use moho_abi::file_system::directory;
     use moho_abi::file_system;
+    use moho_abi::file_system::directory;
     let (fs_ep, fs_page_frame) = root_directory(
         blk_server_image(),
         crate::user::program("redoxfs_server").expect("no redoxfs_server in the initial ramdisk"),

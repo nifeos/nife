@@ -8,12 +8,12 @@
 //! Name: provisional (lane maintainer/files-over-1500, 2026-10-12 UTC), for the module and the
 //! file.
 
-use moho_abi::service_error::Code;
 use caretaker_start_conventions::grant;
-use moho_abi::file_system::extended_attribute;
-use moho_abi::file_system;
 use file_system_fixture as fixture;
 use fixture::escape;
+use moho_abi::file_system;
+use moho_abi::file_system::extended_attribute;
+use moho_abi::service_error::{Code, Decoded};
 use user_mode_runtime::{call, exit, send};
 
 use crate::channel::{FILE, REPORT, get_page, put_page, put_page_at};
@@ -226,7 +226,7 @@ fn probe_attributes(writable: bool) -> u64 {
         .expect("a request the contract packs"),
         0,
     );
-    if file_system_contract::error::code(g0 as i64) == Some(Code::Unsupported) {
+    if Code::from_word(g0 as i64) == Some(Decoded::Code(Code::Unsupported)) {
         verdict |= escape::GRANTED_ATTRIBUTES_FAILED;
     }
 

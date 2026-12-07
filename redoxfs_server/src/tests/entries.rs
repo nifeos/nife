@@ -388,9 +388,7 @@ fn a_subtree_built_through_directory_handles_survives_a_reopen() {
 fn statfs_reports_the_image_and_a_write_takes_space_out_of_it() {
     let mut srv = server_with(&[("small", b"x")]);
 
-    let (block, total, free) = srv
-        .statfs(moho_abi::file_system::ROOT as u32)
-        .unwrap();
+    let (block, total, free) = srv.statfs(moho_abi::file_system::ROOT as u32).unwrap();
     assert_eq!(
         block,
         redoxfs::BLOCK_SIZE,
@@ -407,9 +405,7 @@ fn statfs_reports_the_image_and_a_write_takes_space_out_of_it() {
 
     let h = srv.create_file(&named("big")).unwrap();
     srv.write(h, 0, &[7u8; 1024 * 1024]).unwrap();
-    let (_, after_total, after_free) = srv
-        .statfs(moho_abi::file_system::ROOT as u32)
-        .unwrap();
+    let (_, after_total, after_free) = srv.statfs(moho_abi::file_system::ROOT as u32).unwrap();
     assert_eq!(after_total, total, "the image did not change size");
     assert!(
         after_free < free,

@@ -26,10 +26,8 @@
 //!   between `extended_attribute::is_valid_name` and the store's use of it, or the value as it is stored. Only
 //!   `GETXATTR` copies first.
 
-use moho_abi::block;
 use moho_abi::file_system::extended_attribute;
-use moho_abi::file_system;
-use file_system_contract::{error};
+use moho_abi::{block, file_system};
 use redoxfs::Disk;
 use syscall::error::{EINVAL, EPERM, Error, Result};
 
@@ -77,7 +75,7 @@ impl<D: Disk> Server<D> {
             return if code == file_system::Operation::SYNC {
                 (edges.sync(), 0)
             } else {
-                ((error_number::to_wire(EPERM)).word(), 0)
+                (error_number::to_wire(EPERM).word(), 0)
             };
         }
         // A bound badge's handles go through `subtree_scope` (milestone 606 (a directory walk costs
@@ -99,7 +97,7 @@ impl<D: Disk> Server<D> {
         };
         let handle = match admitted {
             Ok(h) => h,
-            Err(e) => return ((error_number::to_wire(e.errno)).word(), 0),
+            Err(e) => return (error_number::to_wire(e.errno).word(), 0),
         };
         // Two clamps (milestone 138 (close the read gap) step 3): a reply length this server
         // chooses stays inside the one page every client maps, and only `READ` and `WRITE`, whose
@@ -140,7 +138,7 @@ impl<D: Disk> Server<D> {
         // The error mapping: RedoxFS's Error, in the engine's numbering, -> FreeBSD's
         // number, negated, as the wire carries it.
         (
-            result.unwrap_or_else(|e| (error_number::to_wire(e.errno)).word()),
+            result.unwrap_or_else(|e| error_number::to_wire(e.errno).word()),
             size,
         )
     }

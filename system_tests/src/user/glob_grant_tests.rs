@@ -1,6 +1,6 @@
-use moho_abi::file_system::directory;
 use file_system_fixture::{VERDICT, globbing, tree};
 use moho_abi::byte_sink::end_of_stream;
+use moho_abi::file_system::directory;
 use moho_abi::grant::rm_report as rr;
 
 use super::*;
@@ -13,7 +13,7 @@ const ROLE_GLOB: u64 = 2;
 /// [`rm_program_tests`] bounds it and for the same reason.
 const MAXIMUM_MESSAGES: usize = 64;
 
-/// The set `gl-*.txt` matches in the fixture, which `file_system_contract`'s host test pins against the
+/// The set `gl-*.txt` matches in the fixture, which `moho_abi::file_system`'s host test pins against the
 /// matcher. Stated literally here because building a grant is the one thing the kernel can do
 /// without an enumeration, and proved to *be* the expansion over there.
 const MATCHED: [(&[u8], bool); 2] = [

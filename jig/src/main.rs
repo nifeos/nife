@@ -84,10 +84,6 @@ interfaces_note::carry_interfaces!(&[
         version: domain_name_resolution_contract::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: moho_abi::block::INTERFACE_ID,
-        version: moho_abi::block::VERSION
-    },
-    interfaces_note::DeclaredInterface {
         id: moho_abi::file_system::INTERFACE_ID,
         version: moho_abi::file_system::VERSION
     },
@@ -213,8 +209,7 @@ const CONSOLE_TRAILER: [Follower; 1] = [Follower::Words(spawn_protocol::ANSWERED
 /// §307 (how long a name may be) rule 5 holds an installed package's name to, so nothing is
 /// installed that `jig remove` cannot name.
 fn carries(name: &str) -> bool {
-    !name.is_empty()
-        && name.len() <= caretaker_start_conventions::grant::MAXIMUM_NAME_BYTES
+    !name.is_empty() && name.len() <= caretaker_start_conventions::grant::MAXIMUM_NAME_BYTES
 }
 
 /// **Send `name` on the installer endpoint as one `READ` frame**, laid out by
@@ -250,8 +245,7 @@ fn send_name(name: &str) {
                 caretaker_start_conventions::grant::PAGE_USED_BYTES,
             )
         };
-        caretaker_start_conventions::grant::write_page(name.as_bytes(), false, &[], out)
-            .is_some()
+        caretaker_start_conventions::grant::write_page(name.as_bytes(), false, &[], out).is_some()
     });
     match written {
         Some(run) => {

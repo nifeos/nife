@@ -11,8 +11,8 @@
 
 use std::time::Instant;
 
-use moho_abi::file_system::directory;
 use file_system_fixture::walk as tree;
+use moho_abi::file_system::directory;
 use redoxfs::{DiskMemory, FileSystem};
 use redoxfs_server::walk_model::{self, Counting};
 use redoxfs_server::{CachedDisk, NameCopy, Server};

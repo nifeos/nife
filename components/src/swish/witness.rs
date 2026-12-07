@@ -205,8 +205,9 @@ pub(super) fn navigate(spec: u64) -> ! {
     use file_system_fixture::{VERDICT, navigation as nb, tree};
     let run = caretaker_start_conventions::grant::specification_len(spec)
         .expect("a run index the spawner wrote, 252 at most") as u64;
-    let mut nav =
-        Nav::rooted(caretaker_start_conventions::grant::specification_rights(spec));
+    let mut nav = Nav::rooted(caretaker_start_conventions::grant::specification_rights(
+        spec,
+    ));
     let mut v = 0u64;
 
     probe_root_and_reach(&mut nav, &mut v);
@@ -800,8 +801,9 @@ impl Text {
 /// agreement from being vacuous. See `nifeos/record:notes/swish-language/witness.md`, "The globbing script".
 pub(super) fn globbing(spec: u64) -> ! {
     use file_system_fixture::{VERDICT, globbing, tree};
-    let mut nav =
-        Nav::rooted(caretaker_start_conventions::grant::specification_rights(spec));
+    let mut nav = Nav::rooted(caretaker_start_conventions::grant::specification_rights(
+        spec,
+    ));
     let mut v = 0u64;
 
     // 1. What `echo` shows.
@@ -1064,8 +1066,8 @@ fn touch_mtime_probes(nav: &mut Nav, touched: &([u8; 16], usize), v: &mut u64) {
 /// cannot exercise. A raw `file_system::Operation::MKDIR` mints a **fresh** directory attenuated to `WRITE` and not
 /// `SET_MODIFICATION_TIME_AT`, one level below the shell's own root, and both mtime verbs are sent straight to it.
 fn touch_mtime_without_settime(nav: &Nav, name: &[u8], v: &mut u64) {
-    use moho_abi::file_system::directory;
     use file_system_fixture::navigation as nb;
+    use moho_abi::file_system::directory;
 
     let narrow_rights = directory::rights::ALL & !directory::rights::SET_MODIFICATION_TIME_AT;
     let r = nav.name_call(

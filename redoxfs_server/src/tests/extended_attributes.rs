@@ -1,4 +1,5 @@
 use moho_abi::file_system;
+use moho_abi::service_error::Code;
 
 use super::*;
 
@@ -153,11 +154,8 @@ fn unlink_takes_the_attributes_and_a_reused_node_inherits_nothing() {
     assert!(store_holds(&mut srv, doomed));
 
     srv.close(h).unwrap(); // an open handle pins the node; close first so the id is really freed
-    srv.unlink(
-        moho_abi::file_system::ROOT as u32,
-        &named("doomed"),
-    )
-    .unwrap();
+    srv.unlink(moho_abi::file_system::ROOT as u32, &named("doomed"))
+        .unwrap();
     assert!(
         !store_holds(&mut srv, doomed),
         "the blob outlived the file it belonged to",
@@ -246,11 +244,8 @@ fn a_directory_carries_attributes_and_rmdir_takes_them_with_it() {
         (3, b"yes".to_vec()),
     );
 
-    srv.rmdir(
-        moho_abi::file_system::ROOT as u32,
-        &named("attrdir"),
-    )
-    .unwrap();
+    srv.rmdir(moho_abi::file_system::ROOT as u32, &named("attrdir"))
+        .unwrap();
     assert!(
         !store_holds(&mut srv, id),
         "an empty directory left its attributes behind"
@@ -306,11 +301,8 @@ fn the_last_attribute_takes_the_store_with_it() {
     srv.set_xattr(motd, b"user.c", extended_attribute::RAW, b"3")
         .unwrap();
     assert!(store_exists(&mut srv));
-    srv.unlink(
-        moho_abi::file_system::ROOT as u32,
-        &named("motd"),
-    )
-    .unwrap();
+    srv.unlink(moho_abi::file_system::ROOT as u32, &named("motd"))
+        .unwrap();
     srv.close(motd).unwrap();
     assert!(
         !store_exists(&mut srv),
@@ -568,13 +560,13 @@ impl crate::ServeEdges for NoEdges {
     }
 }
 
-/// **An absent attribute leaves the server as `-87`**, FreeBSD's `ENOATTR` negated, on the reply
+/// **An absent attribute leaves the server as `AttributeNotFound`**, on the reply
 /// word of both verbs that can meet one: `GETXATTR` with the engine's error, `REMOVEXATTR` with the
 /// attribute store's. Dispatch puts either on the wire, and only a call through dispatch covers
 /// that step. The value is spelled out because it is the wire's, and a constant shared with the
 /// code under test would move with it.
 #[test]
-fn an_absent_attribute_is_minus_87_on_the_reply_word() {
+fn an_absent_attribute_is_attribute_not_found_on_the_reply_word() {
     let mut srv = server_with_tree();
     let h = srv.open_file(&named("motd")).unwrap();
     let mut window = vec![0u8; file_system::MAXIMUM_TRANSFER_BYTES];
@@ -587,7 +579,7 @@ fn an_absent_attribute_is_minus_87_on_the_reply_word() {
         let request = file_system::request(operation, u64::from(h), name.len() as u64)
             .expect("a request the contract packs");
         let (r0, _) = srv.handle(0, request, 0, &mut window, &mut NoEdges);
-        assert_eq!(r0, -87, "{operation:?}");
+        assert_eq!(r0, Code::AttributeNotFound.word(), "{operation:?}");
     }
 }
 

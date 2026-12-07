@@ -1,6 +1,7 @@
 use core::sync::atomic::Ordering;
 
 use moho_abi::block_roster::{self, Roster, Transport};
+use moho_abi::service_error::Code;
 
 use super::*;
 use crate::arch::exceptions::USER_FAULTS;
@@ -503,8 +504,7 @@ fn mkfs_phase(
     assert_eq!(blocks, want_blocks, "the filesystem covers the partition");
     assert_eq!(
         first,
-        blank::DATA.0 * blank::LOGICAL_BLOCK_BYTES
-            / moho_abi::block::BLOCK_BYTES as u64,
+        blank::DATA.0 * blank::LOGICAL_BLOCK_BYTES / moho_abi::block::BLOCK_BYTES as u64,
         "and starts at the partition's first block",
     );
 
@@ -536,7 +536,6 @@ fn mkfs_phase(
 #[test_case]
 fn a_transfer_past_the_disks_capacity_is_refused_and_the_block_server_keeps_serving() {
     use moho_abi::block;
-    use file_system_contract::{error};
 
     let Some(disk) = disk_service::blank_disk(fs_service::blk_server_image()) else {
         skip_unless_required!(
@@ -575,8 +574,8 @@ fn a_transfer_past_the_disks_capacity_is_refused_and_the_block_server_keeps_serv
         ] {
             assert_eq!(
                 call(operation, index),
-                22.word(),
-                "a {verb} of {what} must answer EINVAL"
+                Code::InvalidInput.word(),
+                "a {verb} of {what} must answer InvalidInput"
             );
         }
     }

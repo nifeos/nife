@@ -428,7 +428,7 @@ test = false
 bench = false
 
 # radon's SD/MMC block server (milestone 53 (the board's own peripherals: network and storage on
-# real silicon)): `file_system_contract::block` over the JH7110's DesignWare Mobile Storage Host
+# real silicon)): `moho_abi::block` over the JH7110's DesignWare Mobile Storage Host
 # Controller, one register page and a transfer region, no DMA. It shares its crate's name, as
 # `non_volatile_memory_express` does. Name provisional.
 [[bin]]
@@ -829,7 +829,7 @@ swish = { version = "0.1.0", path = "../crates/swish" }
 timetable = { version = "0.1.0", path = "../crates/timetable" }
 # The durable schedule store's shared names (milestone 152, DECISIONS §122/§125): the fixed file
 # names and the manifest format `login.rs` writes at a login and reads at start-up, which neither
-# `timetable` nor `file_system_contract` already owns.
+# `timetable` nor `moho_abi::file_system` already owns.
 timetable_store = { version = "0.1.0", path = "../crates/timetable_store" }
 user_mode_runtime = { version = "0.1.0", path = "../crates/user_mode_runtime" }
 # The heap, for the programs that name one (a program that names none links neither it nor `alloc`).

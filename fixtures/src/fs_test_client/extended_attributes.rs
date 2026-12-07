@@ -8,12 +8,11 @@
 //! Name: provisional (lane maintainer/files-over-1500, 2026-10-12 UTC), for the module and the
 //! file.
 
-use moho_abi::service_error::Code;
-use moho_abi::file_system::directory;
-use moho_abi::file_system::extended_attribute;
-use moho_abi::file_system;
 use file_system_fixture as fixture;
 use fixture::attributes;
+use moho_abi::file_system;
+use moho_abi::file_system::{directory, extended_attribute};
+use moho_abi::service_error::{Code, Decoded};
 use user_mode_runtime::call;
 
 use crate::channel::{
@@ -151,15 +150,15 @@ pub(crate) fn attr_witness(scratch: u64) -> u64 {
         ),
     )
     .0 as i64;
-    if file_system_contract::error::code(r) == Some(Code::ValueTooLarge) {
+    if Code::from_word(r) == Some(Decoded::Code(Code::ValueTooLarge)) {
         v |= attributes::OVERSIZE_REFUSED;
     }
 
     // 4. Removing it takes it away, and reading it afterwards is ENOATTR. Without this the round
     //    trip above is equally true of a store that never forgets anything.
     if xattr_remove(scratch, attributes::NAME) >= 0
-        && file_system_contract::error::code(xattr_get(scratch, attributes::NAME))
-            == Some(Code::AttributeNotFound)
+        && Code::from_word(xattr_get(scratch, attributes::NAME))
+            == Some(Decoded::Code(Code::AttributeNotFound))
     {
         v |= attributes::GONE_AFTER_REMOVE;
     }

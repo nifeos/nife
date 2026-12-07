@@ -24,13 +24,6 @@ pub(crate) mod moho_abi;
 // `crates/socket_contract` by `cargo xtask std-src` so the numbers cannot drift from the server.
 // The net PAL (`sys/net`) is a client of it.
 pub(crate) mod netproto;
-// The FS-service wire format (opcodes, request packing, the errno convention), generated verbatim
-// from `crates/file_system_contract/src/lib.rs`, with each module file inlined, by the same xtask
-// step. The fs PAL (`sys/fs`) is a client of it. `blk` in there belongs to the other party,
-// hence the allow.
-#[allow(dead_code)]
-#[unstable(feature = "nife_platform", issue = "none")]
-pub(crate) mod fsproto;
 // The name resolver's client wire (milestone 384 (in a capability system the resolver is a grant)),
 // generated verbatim from `crates/domain_name_resolution_contract/src/wire.rs` by the same xtask step.
 // `sys/net`'s `lookup_host` is a client of it; the grant words belong to the spawner, hence the allow.

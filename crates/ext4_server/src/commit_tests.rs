@@ -3,9 +3,9 @@
 //!
 //! Name: provisional, minted 2026-11-29 (UTC) by lane/190-ext4-timed-commit.
 
-use moho_abi::service_error::Code;
-use moho_abi::file_system::directory::rights;
 use moho_abi::file_system;
+use moho_abi::file_system::directory::rights;
+use moho_abi::service_error::Code;
 
 use crate::tests::{Client, Fake, error_word};
 use crate::{BAD_HANDLE, COMMIT_INTERVAL_NANOSECONDS, INPUT_OUTPUT_ERROR};

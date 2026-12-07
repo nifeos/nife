@@ -116,7 +116,6 @@ source = "git+https://github.com/partsfoundry/byte_glob?rev=50817b4dd4b83873a462
 name = "byte_sink_fixture"
 version = "0.1.0"
 dependencies = [
- "caretaker_start_conventions",
  "moho_abi",
 ]
 

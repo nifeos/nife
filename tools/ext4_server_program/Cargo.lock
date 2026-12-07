@@ -15,6 +15,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06"
 
 [[package]]
+name = "caretaker_start_conventions"
+version = "0.1.0"
+dependencies = [
+ "moho_abi",
+]
+
+[[package]]
 name = "current_cpu_contract"
 version = "0.1.0"
 dependencies = [
@@ -25,7 +32,7 @@ dependencies = [
 name = "ext4_server"
 version = "0.0.0"
 dependencies = [
- "file_system_contract",
+ "moho_abi",
  "subtree_scope",
 ]
 
@@ -33,18 +40,13 @@ dependencies = [
 name = "ext4_server_program"
 version = "0.0.0"
 dependencies = [
+ "caretaker_start_conventions",
  "ext4_server",
- "file_system_contract",
  "memory_region_heap",
  "moho_abi",
  "rsext4_volume",
  "user_mode_runtime",
 ]
-
-[[package]]
-name = "file_system_contract"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/file_system_contract?rev=44c5ffc0a7976351f1987e08f66b62d096c35c02#44c5ffc0a7976351f1987e08f66b62d096c35c02"
 
 [[package]]
 name = "lock_api"
@@ -76,7 +78,7 @@ dependencies = [
 [[package]]
 name = "moho_abi"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/nifeos/moho_abi?rev=4f8313cf6d7e6d987c9af74e850a588ed01a90b2#4f8313cf6d7e6d987c9af74e850a588ed01a90b2"
+source = "git+https://github.com/nifeos/moho_abi?rev=951dfc9020f49f982349ff760a9c768ad14cad44#951dfc9020f49f982349ff760a9c768ad14cad44"
 
 [[package]]
 name = "proc-macro2"
@@ -111,7 +113,7 @@ name = "rsext4_volume"
 version = "0.0.0"
 dependencies = [
  "ext4_server",
- "file_system_contract",
+ "moho_abi",
  "rsext4",
 ]
 
@@ -137,9 +139,9 @@ dependencies = [
 [[package]]
 name = "subtree_scope"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/subtree_scope?rev=afca4b32b2c5a58e5c301970b8c645139a6c4c97#afca4b32b2c5a58e5c301970b8c645139a6c4c97"
+source = "git+https://github.com/partsfoundry/subtree_scope?rev=c96c94049714c3f171ecd256fed3a034f8b795e6#c96c94049714c3f171ecd256fed3a034f8b795e6"
 dependencies = [
- "file_system_contract",
+ "moho_abi",
 ]
 
 [[package]]

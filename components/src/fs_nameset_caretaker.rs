@@ -26,10 +26,9 @@
 #![no_main]
 
 use caretaker_start_conventions::{grant, nameset};
-use moho_abi::file_system::directory_entry;
 use moho_abi::file_system;
-use moho_abi::file_system::verb;
-use file_system_contract::{error};
+use moho_abi::file_system::{directory_entry, verb};
+use moho_abi::service_error::Code;
 use user_mode_runtime::mapped_window::MappedWindow;
 use user_mode_runtime::{Reply, call, receive_request, send};
 
@@ -68,15 +67,15 @@ const SET_WINDOW: MappedWindow =
 const SLOTS: usize = 16;
 
 /// `EMFILE`: as many handles open through this caretaker as the client may have.
-const EMFILE: i32 = 24;
+const EMFILE: Code = Code::TooManyOpenFiles;
 /// `EINVAL`, for the verbs this contract does not carry and for closing the root of a namespace.
-const EINVAL: i32 = 22;
+const EINVAL: Code = Code::InvalidInput;
 /// `EBADF`, for a handle this process never minted.
-const EBADF: i32 = 9;
+const EBADF: Code = Code::BadHandle;
 /// `ENOENT`: **in this scope there is no such name.** The only refusal the set itself ever produces.
-const ENOENT: i32 = 2;
+const ENOENT: Code = Code::NotFound;
 /// `EPERM`: the set capability does not carry that.
-const EPERM: i32 = 1;
+const EPERM: Code = Code::PermissionDenied;
 
 /// Copy `bytes` into the shared page at `off`.
 fn put_at(off: usize, bytes: &[u8]) {
@@ -187,7 +186,7 @@ fn forward_one(
 /// Serve [`CLIENT`] forever: `fs_subtree_caretaker`'s dispatch, plus one question asked in one
 /// place, whether a name in the granted directory `dir` is in `set`.
 ///
-/// Which verbs are asked is [`verb::Verb::takes_name`], a row in `file_system_contract`'s verb
+/// Which verbs are asked is [`verb::Verb::takes_name`], a row in `moho_abi::file_system`'s verb
 /// table, so a name-taking verb added to the contract is filtered from the day its row exists. An
 /// attribute name ([`verb::Operand::Payload`]) is a payload, not a name in the directory, so the
 /// four extended-attribute verbs are never compared against the set. See nifeos/record:notes/glob-grant.md.
@@ -387,7 +386,7 @@ fn start(name_lo: u64, name_hi: u64, spec: u64) -> ! {
             grant::specification_rights(spec),
         )
     };
-    if error::code(r0 as i64).is_some() {
+    if Code::from_word(r0 as i64).is_some() {
         panic!();
     }
     let dir = r0;

@@ -243,7 +243,7 @@ pub struct Endowment {
 
 /// One resolved per-file grant: the directory it was resolved against, the name the command
 /// designated, and the direction the program's manifest declared. Those three are the whole
-/// authority; `file_system_contract::grant` packs the name and the direction into the file caretaker's start
+/// authority; `caretaker_start_conventions::grant` packs the name and the direction into the file caretaker's start
 /// arguments, and the directory is which capability the caretaker is handed to narrow.
 ///
 /// [`directory`](FileGrant::directory) is where [`plan_against`](crate::plan_against) resolved

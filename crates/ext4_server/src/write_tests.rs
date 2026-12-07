@@ -3,15 +3,13 @@
 //!
 //! Name: provisional, minted 2026-11-28 (UTC) by milestone/190-ext4-server-write-half.
 
-use moho_abi::service_error::Code;
 use alloc::vec;
 use alloc::vec::Vec;
 
 use moho_abi::file_system::directory::rights;
-use moho_abi::block;
-use moho_abi::file_system::directory_entry;
-use moho_abi::file_system::extended_attribute;
-use moho_abi::file_system;
+use moho_abi::file_system::{directory_entry, extended_attribute};
+use moho_abi::service_error::Code;
+use moho_abi::{block, file_system};
 
 use crate::tests::{Client, FAKE_NOW, Fake, error_word};
 use crate::{

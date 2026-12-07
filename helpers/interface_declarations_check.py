@@ -99,6 +99,9 @@ OWED = {}
 # crate at the revision the module was folded from. An entry leaves once nife no longer builds the
 # crate and the row names the module.
 FOLDED = {
+    # Folded by the ruling of 2026-12-07 (UTC) on milestone 1164: both ids lived in one crate.
+    'moho_abi::block': 'file_system_contract::block',
+    'moho_abi::file_system': 'file_system_contract::file_system',
     'moho_abi::byte_sink': 'byte_sink_contract',
     'moho_abi::counter_frequency': 'counter_frequency_contract',
     'moho_abi::entropy': 'entropy_contract',
@@ -107,6 +110,8 @@ FOLDED = {
 
 # Linked crates that define no run-time format another released part reads: a Rust API only.
 NOT_A_FORMAT = {
+    'caretaker_start_conventions':
+        'the words a starter hands a caretaker; the file protocol it serves is moho_abi::file_system\'s',
     'calendar': 'arithmetic on seconds and dates, with no peer',
     'domain_name_stub_resolver': 'RFC 1035, a format nife does not own, exchanged with name servers',
     'byte_glob': 'a pattern matcher on two byte strings, with no peer',

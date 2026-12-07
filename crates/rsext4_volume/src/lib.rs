@@ -27,7 +27,6 @@
 
 extern crate alloc;
 
-use moho_abi::service_error::Code;
 use alloc::format;
 use alloc::rc::Rc;
 use alloc::string::String;
@@ -38,7 +37,7 @@ use ext4_server::{
     BlockDevice, DirectoryEntry, ErrorNumber, NodeId, NodeKind, NodeStatus, Removed, Sectors,
     VALUE_TOO_LARGE, Volume, VolumeStatistics,
 };
-use moho_abi::file_system::directory;
+use moho_abi::service_error::Code;
 use rsext4::error::Ext4Result;
 use rsext4::*;
 
@@ -177,13 +176,15 @@ impl<B: BlockDevice> Ext4Volume<B> {
 }
 
 /// `ENOSPC`: the volume has no free block or inode for the change.
-const NO_SPACE: ErrorNumber = 28;
-/// `EMLINK`: the node holds as many links as ext4 allows.
-const TOO_MANY_LINKS: ErrorNumber = 31;
+const NO_SPACE: ErrorNumber = Code::StorageFull;
+/// `EMLINK`: the node holds as many links as ext4 allows. The services' table has no code of its own
+/// for it, so it answers [`Code::Unsupported`]; provisional (maintainer ruling 2026-12-07 UTC, a
+/// two-way door), and no verb of the protocol makes a link today.
+const TOO_MANY_LINKS: ErrorNumber = Code::Unsupported;
 /// `ENOTEMPTY`: the directory still names something.
-const NOT_EMPTY: ErrorNumber = 66;
+const NOT_EMPTY: ErrorNumber = Code::DirectoryNotEmpty;
 /// `EOPNOTSUPP`: an attribute name in no namespace ext4 stores.
-const NOT_SUPPORTED: ErrorNumber = 45;
+const NOT_SUPPORTED: ErrorNumber = Code::Unsupported;
 
 /// The mode bits a created file gets: no client names any, and these are what a umask of 022
 /// leaves of 0666.
@@ -193,11 +194,11 @@ const DIRECTORY_PERMISSIONS: u16 = 0o755;
 /// The owner, group and umask a change is made as: root, and no mask beyond the bits above.
 const CONTEXT: MutationContext = MutationContext::new(0, 0, 0, 0);
 
-/// The errno a client sees for an `rsext4` error: the ones the contract tells apart, and `EIO`
+/// The code a client sees for an `rsext4` error: the ones the contract tells apart, and `InputOutputError`
 /// for every other, corruption and checksum failures included.
 fn error_number(error: Ext4Error) -> ErrorNumber {
     match error.kind() {
-        Ext4ErrorKind::NotFound => 2,
+        Ext4ErrorKind::NotFound => Code::NotFound,
         Ext4ErrorKind::NotDirectory => Code::NotADirectory,
         Ext4ErrorKind::IsDirectory => Code::IsADirectory,
         Ext4ErrorKind::AlreadyExists => ext4_server::ALREADY_EXISTS,

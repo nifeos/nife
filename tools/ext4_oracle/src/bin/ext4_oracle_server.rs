@@ -21,7 +21,6 @@
 //! See nifeos/record:design/roadmap/0190-ext4-read-write/read-oracle.md.
 //!
 //! Name: provisional. calef names files.
-use moho_abi::service_error::Code;
 use std::fs::File;
 use std::io::Write;
 use std::os::unix::fs::FileExt;
@@ -30,10 +29,9 @@ use ext4_oracle_manifest::volume::{self, Ext4Volume};
 use ext4_oracle_manifest::{fnv, hex_or_text};
 use ext4_server::{BlockDevice, ErrorNumber, Server};
 use moho_abi::file_system::directory::rights;
-use moho_abi::block;
-use moho_abi::file_system::directory_entry;
-use moho_abi::file_system::extended_attribute;
-use moho_abi::file_system;
+use moho_abi::file_system::{directory_entry, extended_attribute};
+use moho_abi::service_error::{Code, Decoded};
+use moho_abi::{block, file_system};
 
 /// The image file as a block device: whole blocks, the tail of the last one zero.
 struct FileBlocks {
@@ -69,24 +67,33 @@ struct Client {
     window: Vec<u8>,
 }
 
-/// A reply word as a result: an errno when it is negative.
+/// The code a negative reply word carries, `InputOutputError` for a word no code names.
+fn code_of(word: i64) -> ErrorNumber {
+    match Code::from_word(word) {
+        Some(Decoded::Code(code)) => code,
+        _ => ext4_server::INPUT_OUTPUT_ERROR,
+    }
+}
+
+/// A reply word as a result: a code when it is negative.
 fn result(r0: i64) -> Result<u64, ErrorNumber> {
     if r0 < 0 {
-        Err((-r0) as ErrorNumber)
+        Err(code_of(r0))
     } else {
         Ok(r0 as u64)
     }
 }
 
-/// An errno as the manifest prints it.
+/// An error code as the manifest prints it: the `errno` name of the same meaning. Two codes stand
+/// for two names each in the manifest (`Unsupported` for `ENXIO`, and `ValueTooLarge` for
+/// `EOVERFLOW`), and the one the manifest compares is printed.
 fn errno_text(e: ErrorNumber) -> String {
     match e {
-        ext4_server::TOO_MANY_SYMBOLIC_LINKS => "ELOOP".into(),
-        ext4_server::NO_SUCH_DEVICE => "ENXIO".into(),
-        ext4_server::VALUE_TOO_LARGE => "EOVERFLOW".into(),
+        Code::FilesystemLoop => "ELOOP".into(),
+        Code::Unsupported => "ENXIO".into(),
+        Code::ValueTooLarge => "EOVERFLOW".into(),
         Code::InvalidAttributeName => "ERANGE".into(),
-        Code::ValueTooLarge => "E2BIG".into(),
-        other => format!("E{other}"),
+        other => format!("{other:?}"),
     }
 }
 

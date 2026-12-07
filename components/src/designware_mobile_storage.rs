@@ -189,11 +189,7 @@ fn serve(mut host: HostController<Page>, card: Card, h: Handoff) -> ! {
         // Refused, as every block server here refuses: the packing can spell more blocks than the
         // shared region holds, and a clamped transfer would return fewer than asked without saying so.
         let Some(count) = block::request_block_count(w0) else {
-            reply(
-                reply_capability,
-                Code::InvalidInput.word() as u64,
-                0,
-            );
+            reply(reply_capability, Code::InvalidInput.word() as u64, 0);
             continue;
         };
         let r0 = match block::operation(w0) {

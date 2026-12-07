@@ -190,12 +190,8 @@ impl BoundStd {
         let unbound = crate::sched::ipc_call(
             self.file_ep,
             [
-                moho_abi::file_system::request(
-                    moho_abi::file_system::Operation::UNBIND,
-                    0,
-                    0,
-                )
-                .expect("a request the contract packs"),
+                moho_abi::file_system::request(moho_abi::file_system::Operation::UNBIND, 0, 0)
+                    .expect("a request the contract packs"),
                 self.window,
             ],
         )[0] == 0;

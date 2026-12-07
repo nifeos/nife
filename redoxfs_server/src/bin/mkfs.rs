@@ -43,10 +43,9 @@
 
 extern crate alloc;
 
-use moho_abi::block;
-use moho_abi::block::LOGICAL_BLOCK_BYTES;
 use globally_unique_id_partition_table::PartitionTable;
-use moho_abi::blank_disk as blank;
+use moho_abi::block::LOGICAL_BLOCK_BYTES;
+use moho_abi::{blank_disk as blank, block};
 use redoxfs::{BLOCK_SIZE, Disk, FileSystem};
 use redoxfs_server::{NameCopy, Server};
 use syscall::error::{EIO, Error, Result};
@@ -169,7 +168,7 @@ fn start(role: u64, _a1: u64, _a2: u64) -> ! {
                 REPORT,
                 R_FAILED,
                 1,
-                redoxfs_server::error_number::to_wire(e.errno) as u64,
+                (redoxfs_server::error_number::to_wire(e.errno).word() as u64),
             );
             user_mode_runtime::exit()
         }
@@ -187,15 +186,13 @@ fn start(role: u64, _a1: u64, _a2: u64) -> ! {
                 REPORT,
                 R_FAILED,
                 2,
-                redoxfs_server::error_number::to_wire(e.errno) as u64,
+                (redoxfs_server::error_number::to_wire(e.errno).word() as u64),
             );
             user_mode_runtime::exit()
         }
     };
     let made = NameCopy::copy_in(blank::MADE_NAME.as_bytes())
-        .and_then(|name| {
-            server.create_file_at(moho_abi::file_system::ROOT as u32, &name)
-        })
+        .and_then(|name| server.create_file_at(moho_abi::file_system::ROOT as u32, &name))
         .and_then(|h| server.write(h, 0, blank::MADE_BODY).map(|n| (h, n)));
     match made {
         Ok((h, n)) if n == blank::MADE_BODY.len() => {
@@ -210,7 +207,7 @@ fn start(role: u64, _a1: u64, _a2: u64) -> ! {
                 REPORT,
                 R_FAILED,
                 4,
-                redoxfs_server::error_number::to_wire(e.errno) as u64,
+                (redoxfs_server::error_number::to_wire(e.errno).word() as u64),
             );
             user_mode_runtime::exit()
         }

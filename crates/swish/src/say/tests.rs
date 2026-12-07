@@ -1,5 +1,7 @@
 //! Tests of [`Say`]'s sentences, `bind`'s refusal among them, and the heap cap's.
 
+use moho_abi::service_error::Code;
+
 use super::*;
 use crate::test_support::shown;
 
@@ -9,7 +11,7 @@ fn every_say_but_nothing_is_one_line() {
     for s in [
         Say::Refused(PathError::AtYourRoot),
         Say::Refused(PathError::NotAName),
-        Say::Failed(-2),
+        Say::Failed(Code::NotFound.word()),
         Say::NoDirectory,
         Say::NeedsAName,
         Say::Cannot(Error::NoMatch),
@@ -24,11 +26,11 @@ fn every_say_but_nothing_is_one_line() {
 
 #[test]
 fn a_filesystem_refusal_keeps_the_filesystems_own_words() {
-    // The shell does not get to invent a friendlier sentence for an errno. This pins that the
-    // rendering goes through `file_system_contract`, which is where the number was chosen.
+    // The shell does not get to invent a friendlier sentence for a code. This pins that the
+    // rendering goes through `moho_abi::file_system`, which is where the number was chosen.
     assert_eq!(
-        shown(|o| write_say(Say::Failed(-2), o)).trim(),
-        moho_abi::file_system::directory::explain(-2)
+        shown(|o| write_say(Say::Failed(Code::NotFound.word()), o)).trim(),
+        moho_abi::file_system::directory::explain(Code::NotFound)
     );
 }
 

@@ -1,5 +1,6 @@
 use credential_contract::fixture::{ALICE, BOB, CAROL, NONE, WRONG};
 use login_service as ls;
+use moho_abi::service_error::{Code, Decoded};
 
 use super::*;
 use crate::sched;
@@ -37,9 +38,8 @@ fn install_scheduled_program() {
     fs_service::install_for_test("scheduled_demo", "demo", "0.1.0", bytes);
 }
 
-/// `EEXIST`, matching `identity_provisioner.rs`'s own local constant: `fs_proto` does not re-export
-/// it under a name (that file's own comment), so every direct caller of `file_system::Operation::MKDIR` names it again.
-const EEXIST: i32 = 17;
+/// `AlreadyExists`, the one `MKDIR` failure the provisioner tolerates.
+const EEXIST: Decoded = Decoded::Code(Code::AlreadyExists);
 
 /// Ensure `name` exists as a subtree under `fs_ep`'s root, as `identity_provisioner.rs`'s
 /// `mkdir_home` does: [`moho_abi::file_system::Operation::MKDIR`] with [`moho_abi::file_system::directory::rights::ALL`] and
@@ -73,9 +73,9 @@ fn ensure_home_subtree(fs_ep: sched::RendezvousId, fs_page_frame: u64, name: &[u
             moho_abi::file_system::directory::rights::ALL,
         ],
     );
-    match file_system_contract::error::code(r[0] as i64) {
-        Some(errno) => assert_eq!(
-            errno,
+    match Code::from_word(r[0] as i64) {
+        Some(refused) => assert_eq!(
+            refused,
             EEXIST,
             "MKDIR of {:?} failed for a reason other than already existing",
             core::str::from_utf8(name),

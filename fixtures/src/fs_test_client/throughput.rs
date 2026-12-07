@@ -8,8 +8,8 @@
 //! Name: provisional (lane maintainer/files-over-1500, 2026-10-12 UTC), for the module and the
 //! file.
 
-use moho_abi::file_system;
 use file_system_fixture as fixture;
+use moho_abi::file_system;
 use user_mode_runtime::{call, counter_ticks, exit, require, send};
 
 use crate::channel::{FILE, REPORT, STAGE_WRITE, WINDOW, fail, open, put_page, read};
@@ -145,7 +145,7 @@ pub(crate) fn throughput() -> ! {
 }
 
 /// Open the throughput file, creating it if this is the first run against this image and emptying
-/// it if it is not. `CREATE` answers `EEXIST` rather than opening (`file_system_contract`'s note says why), so
+/// it if it is not. `CREATE` answers `EEXIST` rather than opening (`moho_abi::file_system`'s note says why), so
 /// the fallback is an explicit open-and-truncate.
 fn throughput_file() -> u64 {
     let name = fixture::THROUGHPUT_NAME;

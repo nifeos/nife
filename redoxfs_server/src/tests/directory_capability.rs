@@ -1,3 +1,5 @@
+use moho_abi::service_error::Code;
+
 use super::*;
 
 // --- The directory capability (milestone 47) ---
@@ -426,7 +428,11 @@ fn a_sync_only_badge_answers_sync_and_refuses_everything_else() {
                 &mut window,
                 &mut edges,
             );
-            assert_eq!(r0, -(EPERM as i64), "opcode {code:?} on handle {handle}");
+            assert_eq!(
+                r0,
+                Code::PermissionDenied.word(),
+                "opcode {code:?} on handle {handle}"
+            );
         }
     }
     assert_eq!(edges.0, 0, "a refused verb reached the device");
@@ -471,9 +477,7 @@ fn a_bound_badge_reaches_its_grant_and_what_it_minted() {
     let outside = srv.open_file(&named("motd")).unwrap();
     srv.bind(0, grant, 3).unwrap();
 
-    let root = srv
-        .admit(3, moho_abi::file_system::ROOT)
-        .unwrap();
+    let root = srv.admit(3, moho_abi::file_system::ROOT).unwrap();
     assert_eq!(root, grant, "a bound badge's ROOT is its grant");
     let f = srv
         .open_file_path(root, &named("deeper/leaf"), directory::rights::READ)
@@ -637,9 +641,7 @@ fn a_grant_root_cannot_be_closed_while_bound() {
     );
     let other = srv.open_file(&named("motd")).unwrap();
     assert_ne!(other, grant, "the grant's slot was reused");
-    let root = srv
-        .admit(3, moho_abi::file_system::ROOT)
-        .unwrap();
+    let root = srv.admit(3, moho_abi::file_system::ROOT).unwrap();
     let mut buf = [0u8; 16];
     assert_ne!(
         srv.read(root, 0, &mut buf).map(|n| buf[..n].to_vec()).ok(),
@@ -880,11 +882,7 @@ fn a_child_directory_cannot_carry_a_right_the_parent_lacked() {
     let narrow =
         directory::rights::DESCEND | directory::rights::READ | directory::rights::ENUMERATE;
     let sub = srv
-        .open_dir(
-            moho_abi::file_system::ROOT as u32,
-            &named("sub"),
-            narrow,
-        )
+        .open_dir(moho_abi::file_system::ROOT as u32, &named("sub"), narrow)
         .unwrap();
 
     assert_eq!(
@@ -1391,12 +1389,8 @@ fn a_listing_holds_exactly_the_names_in_that_directory() {
 
     // The root's own listing has the sibling in it, which is what makes the assertion above a
     // statement about the capability rather than about an empty directory.
-    let mut root = list(
-        &mut srv,
-        moho_abi::file_system::ROOT as u32,
-        256,
-    )
-    .expect("enumerate the root");
+    let mut root =
+        list(&mut srv, moho_abi::file_system::ROOT as u32, 256).expect("enumerate the root");
     root.sort();
     assert!(root.iter().any(|(n, d)| n == "other" && *d));
 }
@@ -1432,11 +1426,7 @@ fn mkdir_returns_a_capability_no_wider_than_the_one_that_made_it() {
         | directory::rights::WRITE
         | directory::rights::ENUMERATE;
     let sub = srv
-        .open_dir(
-            moho_abi::file_system::ROOT as u32,
-            &named("sub"),
-            held,
-        )
+        .open_dir(moho_abi::file_system::ROOT as u32, &named("sub"), held)
         .unwrap();
 
     let made = srv.make_dir(sub, &named("logs"), held).expect("mkdir");

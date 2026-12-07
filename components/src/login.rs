@@ -133,8 +133,7 @@ const CARETAKER_FS_VA: u64 = moho_abi::layout::PAIR_PAGES
 
 /// Where a built caretaker reads its grant page, read-only: the directory it narrows to
 /// (`caretaker_start_conventions::grant::write_page`).
-const CARETAKER_GRANT_VA: u64 =
-    caretaker_start_conventions::grant::PAGE_VIRTUAL_ADDRESS;
+const CARETAKER_GRANT_VA: u64 = caretaker_start_conventions::grant::PAGE_VIRTUAL_ADDRESS;
 
 /// **Write a caretaker's grant page naming directory `name`**, on a page retyped from `region`, so
 /// it goes when the caretaker's region does. `None` when the region cannot pay for the page, the
@@ -1500,12 +1499,8 @@ fn is_suspended(identity: &[u8]) -> bool {
 fn on_list(file: &str, identity: &[u8]) -> bool {
     let mut list = [0u8; login_contract::PAGE];
     // A short read lists by what arrived, which can only be fewer names.
-    read_file(
-        moho_abi::file_system::ROOT,
-        file.as_bytes(),
-        &mut list,
-    )
-    .is_some_and(|n| login_contract::lists(&list[..n], identity))
+    read_file(moho_abi::file_system::ROOT, file.as_bytes(), &mut list)
+        .is_some_and(|n| login_contract::lists(&list[..n], identity))
 }
 
 /// **Read `name` under directory handle `at` into `out`**, through the file page at [`LIST_VA`]:
@@ -1623,8 +1618,8 @@ fn write_root_file(name: &[u8], bytes: &[u8]) -> bool {
 /// schedule store)) into `out`: the byte count, or `None` when there is none. Descends by name, as
 /// [`rederive`] and the file service's other clients do, and never enumerates.
 fn read_stored_schedule(identity: &[u8], out: &mut [u8]) -> Option<usize> {
-    use moho_abi::file_system::directory;
     use moho_abi::file_system;
+    use moho_abi::file_system::directory;
     let page = file_page()?;
     page[..identity.len()].copy_from_slice(identity);
     let d = call(

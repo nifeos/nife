@@ -38,8 +38,7 @@ pub(super) fn page_frame() -> u64 {
 }
 
 /// Where every caretaker maps its read-only grant page.
-pub(super) const GRANT_VA_CARETAKER: u64 =
-    caretaker_start_conventions::grant::PAGE_VIRTUAL_ADDRESS;
+pub(super) const GRANT_VA_CARETAKER: u64 = caretaker_start_conventions::grant::PAGE_VIRTUAL_ADDRESS;
 
 /// A caretaker's grant page, written before anything can see it: `name` at offset 0 and `names`,
 /// the set, after it ([`caretaker_start_conventions::grant::write_page`]). Returns its frame, which the
@@ -57,13 +56,8 @@ pub(super) fn grant_page(name: &[u8], is_directory: bool, names: &[(&[u8], bool)
             .expect("this set does not fit one grant, so no command line could have named it")
     };
     let mut page = [0u8; caretaker_start_conventions::grant::PAGE_USED_BYTES];
-    caretaker_start_conventions::grant::write_page(
-        name,
-        is_directory,
-        &set[..n],
-        &mut page,
-    )
-    .expect("this name does not fit a grant page, so no command line could have named it");
+    caretaker_start_conventions::grant::write_page(name, is_directory, &set[..n], &mut page)
+        .expect("this name does not fit a grant page, so no command line could have named it");
     let phys = page_frame();
     // SAFETY: a fresh frame of FRAME_BYTES bytes reachable through the direct map, and the page is
     // grant::PAGE_USED_BYTES, which is far smaller.

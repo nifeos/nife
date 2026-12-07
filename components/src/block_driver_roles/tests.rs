@@ -8,8 +8,9 @@
 extern crate std;
 
 use std::vec;
-use moho_abi::service_error::Code;
 use std::vec::Vec;
+
+use moho_abi::service_error::Code;
 
 use super::*;
 
@@ -85,10 +86,7 @@ fn logical_block_bytes_answers_blk_size_or_512() {
         assert_eq!(logical_block_bytes(Some(bytes)), i64::from(bytes));
     }
     for bytes in [0, 256, 768, 8192] {
-        assert_eq!(
-            logical_block_bytes(Some(bytes)),
-            Code::InvalidInput.word()
-        );
+        assert_eq!(logical_block_bytes(Some(bytes)), Code::InvalidInput.word());
     }
 }
 

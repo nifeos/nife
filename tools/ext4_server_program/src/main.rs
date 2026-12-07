@@ -38,8 +38,8 @@
 extern crate alloc;
 
 use ext4_server::{BlockDevice, ErrorNumber, INPUT_OUTPUT_ERROR, Server};
-use moho_abi::block;
-use moho_abi::file_system;
+use moho_abi::service_error::{Code, Decoded};
+use moho_abi::{block, file_system};
 use user_mode_runtime::{call, exit, monotonic_nanoseconds, receive_request, send};
 
 /// Capability table slots, by convention with the kernel test's wiring.
@@ -88,7 +88,10 @@ impl IpcBlocks {
     /// The block service's answer as a result: a negative word is its errno.
     fn result(word: i64) -> Result<u64, ErrorNumber> {
         if word < 0 {
-            Err(ErrorNumber::try_from(-word).unwrap_or(INPUT_OUTPUT_ERROR))
+            Err(match Code::from_word(word) {
+                Some(Decoded::Code(code)) => code,
+                _ => INPUT_OUTPUT_ERROR,
+            })
         } else {
             Ok(word as u64)
         }

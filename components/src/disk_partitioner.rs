@@ -27,15 +27,14 @@
 #![allow(missing_docs)]
 #![no_main]
 
-use moho_abi::block;
-use moho_abi::block::LOGICAL_BLOCK_BYTES;
 use globally_unique_id_partition_table::entry::{Entry, NAME_UNITS};
 use globally_unique_id_partition_table::guid::types;
 use globally_unique_id_partition_table::span::Span;
 use globally_unique_id_partition_table::{
     ENTRY_ARRAY_BYTES, PRIMARY_HEADER_LOGICAL_BLOCK_ADDRESS, PartitionTable,
 };
-use moho_abi::blank_disk as blank;
+use moho_abi::block::LOGICAL_BLOCK_BYTES;
+use moho_abi::{blank_disk as blank, block};
 use user_mode_runtime::{call, send};
 use uuid::Uuid;
 

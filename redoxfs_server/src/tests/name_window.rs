@@ -16,6 +16,7 @@
 //! these tests do not fire it. The type closes it: the resolve reads the server's copy.
 
 use moho_abi::file_system;
+use moho_abi::service_error::Code;
 
 use super::*;
 
@@ -75,7 +76,7 @@ fn open_refuses_every_refused_name_and_opens_a_legal_one() {
         );
         assert_eq!(
             r0,
-            -(EINVAL as i64),
+            Code::InvalidInput.word(),
             "OPEN acted on the refused name {name:?} instead of refusing it",
         );
     }
@@ -109,7 +110,7 @@ fn opendir_refuses_every_refused_name_and_descends_a_legal_one() {
         );
         assert_eq!(
             r0,
-            -(EINVAL as i64),
+            Code::InvalidInput.word(),
             "OPENDIR acted on the refused name {name:?}",
         );
     }
@@ -150,7 +151,7 @@ fn create_and_mkdir_refuse_every_refused_name_and_change_nothing() {
             );
             assert_eq!(
                 r0,
-                -(EINVAL as i64),
+                Code::InvalidInput.word(),
                 "verb {code:?} acted on the refused name {name:?}",
             );
         }
@@ -207,7 +208,7 @@ fn unlink_and_rmdir_refuse_every_refused_name_and_remove_nothing() {
             );
             assert_eq!(
                 r0,
-                -(EINVAL as i64),
+                Code::InvalidInput.word(),
                 "verb {code:?} acted on the refused name {name:?}",
             );
         }
@@ -243,7 +244,7 @@ fn the_mtime_verbs_refuse_every_refused_name() {
             );
             assert_eq!(
                 r0,
-                -(EINVAL as i64),
+                Code::InvalidInput.word(),
                 "verb {code:?} acted on the refused name {name:?}",
             );
         }
@@ -299,13 +300,13 @@ fn rename_refuses_a_refused_name_in_either_operand_and_changes_nothing() {
         // A refused source, a legal destination.
         assert_eq!(
             rename(&mut srv, &mut window, bad, b"dst-ok"),
-            -(EINVAL as i64),
+            Code::InvalidInput.word(),
             "RENAME acted on the refused source {bad:?}",
         );
         // A legal source, a refused destination.
         assert_eq!(
             rename(&mut srv, &mut window, b"motd", bad),
-            -(EINVAL as i64),
+            Code::InvalidInput.word(),
             "RENAME acted on the refused destination {bad:?}",
         );
     }
@@ -343,12 +344,12 @@ fn rename_refuses_the_store_name(srv: &mut Server<DiskMemory>, window: &mut [u8]
     };
     assert_eq!(
         sub_rename(srv, window, b"inner", STORE_DIRECTORY.as_bytes()),
-        -(EINVAL as i64),
+        Code::InvalidInput.word(),
         "RENAME took the store name as a destination from a subdirectory",
     );
     assert_eq!(
         sub_rename(srv, window, STORE_DIRECTORY.as_bytes(), b"anywhere"),
-        -(EINVAL as i64),
+        Code::InvalidInput.word(),
         "RENAME took the store name as a source from a subdirectory",
     );
 }
@@ -390,7 +391,7 @@ fn the_store_name_is_refused_at_every_depth_and_listed_nowhere() {
         );
         assert_eq!(
             r0,
-            -(EINVAL as i64),
+            Code::InvalidInput.word(),
             "verb {code:?} took the store name in a subdirectory"
         );
     }
@@ -416,7 +417,7 @@ fn the_store_name_is_refused_at_every_depth_and_listed_nowhere() {
             );
             assert_eq!(
                 r0,
-                -(EINVAL as i64),
+                Code::InvalidInput.word(),
                 "verb {code:?} walked the path {path:?}"
             );
         }

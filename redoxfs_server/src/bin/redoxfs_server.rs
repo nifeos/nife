@@ -41,8 +41,7 @@ capability_manifest_note::carry_subtree_grants!(capability_manifest_note::Scope:
 
 extern crate alloc;
 
-use moho_abi::block;
-use moho_abi::file_system;
+use moho_abi::{block, file_system};
 use redoxfs::Disk;
 use redoxfs_server::{CachedDisk, ServeEdges, Server};
 use syscall::error::{EIO, Error, Result};

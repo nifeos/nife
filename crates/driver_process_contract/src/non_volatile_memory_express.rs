@@ -8,11 +8,11 @@
 //! serves, as this crate's other modules are named.
 
 use ::non_volatile_memory_express::registers::FIRST_DOORBELL_REGISTER;
-use moho_abi::service_error::Code;
 use ::non_volatile_memory_express::{
     Capabilities, CommandId, Completion, CompletionQueue, Doorbell, ImpossibleHeadError,
     SubmissionQueue,
 };
+use moho_abi::service_error::Code;
 use startup_page_contract::WindowKind;
 
 // ---------------------------------------------------------------------------------------------

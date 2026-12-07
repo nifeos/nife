@@ -19,8 +19,8 @@ const FILE_PAGE: u64 = BLK_PAGE + moho_abi::block::MAXIMUM_TRANSFER_BYTES as u64
 
 const BLK_PAGES: usize = moho_abi::block::TRANSFER_BLOCKS;
 /// Every client window, one run, as the filesystem server's pool is.
-pub(crate) const POOL_PAGES: usize = moho_abi::file_system::CLIENT_WINDOWS
-    * moho_abi::file_system::TRANSFER_PAGES;
+pub(crate) const POOL_PAGES: usize =
+    moho_abi::file_system::CLIENT_WINDOWS * moho_abi::file_system::TRANSFER_PAGES;
 
 /// A running disk tree, from the outside.
 #[derive(Clone, Copy)]

@@ -709,12 +709,8 @@ fn write_marker(dir: u64, content: &[u8]) -> bool {
     let ok = w as i64 == content.len() as i64;
     let _ = call(
         dir,
-        moho_abi::file_system::request(
-            moho_abi::file_system::Operation::CLOSE,
-            h,
-            0,
-        )
-        .expect("a request the contract packs"),
+        moho_abi::file_system::request(moho_abi::file_system::Operation::CLOSE, h, 0)
+            .expect("a request the contract packs"),
         0,
     );
     ok
@@ -759,22 +755,14 @@ fn read_marker(dir: u64) -> Option<u64> {
     }
     let (n, _) = call(
         dir,
-        moho_abi::file_system::request(
-            moho_abi::file_system::Operation::READ,
-            h,
-            16,
-        )
-        .expect("a request the contract packs"),
+        moho_abi::file_system::request(moho_abi::file_system::Operation::READ, h, 16)
+            .expect("a request the contract packs"),
         0,
     );
     let _ = call(
         dir,
-        moho_abi::file_system::request(
-            moho_abi::file_system::Operation::CLOSE,
-            h,
-            0,
-        )
-        .expect("a request the contract packs"),
+        moho_abi::file_system::request(moho_abi::file_system::Operation::CLOSE, h, 0)
+            .expect("a request the contract packs"),
         0,
     );
     if (n as i64) < 0 {

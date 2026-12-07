@@ -4,6 +4,8 @@
 
 extern crate std;
 
+use moho_abi::service_error::Code;
+
 use super::*;
 
 const SIZE: u64 = 256 << 20;

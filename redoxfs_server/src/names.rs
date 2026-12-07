@@ -34,7 +34,7 @@ pub(crate) fn listed_kind(node: &Node) -> directory_entry::Kind {
 
 /// A `subtree_scope` refusal as this crate's error, in the engine's numbering like every other.
 pub(crate) fn refused(r: subtree_scope::Refusal) -> Error {
-    Error::new(crate::error_number::from_wire(r.errno()))
+    Error::new(crate::error_number::from_wire(r.code()))
 }
 
 /// An engine error carried through `subtree_scope::walk`'s lookup, so a device error on the way

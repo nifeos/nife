@@ -3,7 +3,6 @@
 //!
 //! Name: provisional (lane maintainer/split-parents-to-zero, 2026-10-13 UTC).
 
-use moho_abi::service_error::Code;
 use alloc::boxed::Box;
 
 use super::*;
@@ -581,7 +580,7 @@ impl<D: Disk> Server<D> {
     //
     // A layer the engine knows nothing of: a store in the image keyed on the node's `TreePtr` id
     // (`moho_abi::file_system::extended_attribute::store`), which nothing can bypass because every path to these
-    // bytes goes through `file_system_contract`. See nifeos/record:notes/xattr.md.
+    // bytes goes through `moho_abi::file_system`. See nifeos/record:notes/xattr.md.
 
     /// Read one extended attribute of the node `handle` names, returning its type code and the
     /// number of bytes written into `out`.

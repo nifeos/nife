@@ -17,9 +17,8 @@
 #![no_main]
 
 use disk_tree::{Answer, Tree};
-use moho_abi::block;
-use moho_abi::file_system;
-use file_system_contract::{error};
+use moho_abi::service_error::Code;
+use moho_abi::{block, file_system};
 use user_mode_runtime::{call, receive_request, reply, send};
 
 /// Slot 0: the NVMe server's request endpoint, `WRITE`, badged
@@ -40,8 +39,8 @@ const BLK_PAGE: u64 = moho_abi::layout::SERVICE_WINDOWS.page(0x5000_0000).start(
 /// request (milestone 599 (a frame per filesystem client channel)'s pattern).
 const FILE_PAGE: u64 = BLK_PAGE + block::MAXIMUM_TRANSFER_BYTES as u64;
 
-const EIO: i32 = 5;
-const EINVAL: i32 = 22;
+const EIO: Code = Code::InputOutputError;
+const EINVAL: Code = Code::InvalidInput;
 
 user_mode_runtime::program_entry!(start);
 
@@ -57,12 +56,7 @@ fn start(_: u64, _: u64, _: u64) -> ! {
         send(REPORT, 0xDEAD_0001, size as u64, 0);
         user_mode_runtime::exit();
     }
-    send(
-        REPORT,
-        caretaker_start_conventions::READY,
-        size as u64,
-        0,
-    );
+    send(REPORT, caretaker_start_conventions::READY, size as u64, 0);
 
     let mut tree = Tree::new(size as u64);
     loop {

@@ -244,9 +244,7 @@ pub(super) fn start_tree(
 /// their own and may not exit after.
 fn verdict(w0: u64, [w1, w2]: [u64; 2]) -> Option<bool> {
     match w0 {
-        caretaker_start_conventions::READY | driver_process_contract::clock::READY => {
-            Some(true)
-        }
+        caretaker_start_conventions::READY | driver_process_contract::clock::READY => Some(true),
         supervision_contract::REPORT_CONSTRUCTION_AUTHORITY_DROPPED
         | supervision_contract::REPORT_SERVER_RAN
         | supervision_contract::REPORT_SUP_SAW_DEATH => None,

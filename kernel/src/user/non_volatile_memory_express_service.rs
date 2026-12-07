@@ -483,11 +483,8 @@ pub fn wake_to_be_killed(request: RendezvousId) {
     crate::sched::ipc_call(
         request,
         [
-            moho_abi::block::request(
-                moho_abi::block::Operation::GET_SIZE_BYTES,
-                1,
-            )
-            .expect("one block is in range"),
+            moho_abi::block::request(moho_abi::block::Operation::GET_SIZE_BYTES, 1)
+                .expect("one block is in range"),
             0,
         ],
     );

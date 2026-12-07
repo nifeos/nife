@@ -116,6 +116,10 @@ interfaces_note::carry_interfaces!(&[
         version: moho_abi::entropy::VERSION
     },
     interfaces_note::DeclaredInterface {
+        id: moho_abi::file_system::INTERFACE_ID,
+        version: moho_abi::file_system::VERSION
+    },
+    interfaces_note::DeclaredInterface {
         id: moho_abi::grant::INTERFACE_ID,
         version: moho_abi::grant::VERSION
     },

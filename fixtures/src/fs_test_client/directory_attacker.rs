@@ -7,11 +7,10 @@
 //! Name: provisional (lane maintainer/files-over-1500, 2026-10-12 UTC), for the module and the
 //! file.
 
-use moho_abi::file_system::directory;
-use moho_abi::file_system::extended_attribute;
-use moho_abi::file_system;
 use file_system_fixture as fixture;
 use fixture::{directory_escape as esc, tree};
+use moho_abi::file_system;
+use moho_abi::file_system::{directory, extended_attribute};
 use user_mode_runtime::{call, exit, send};
 
 use crate::channel::{

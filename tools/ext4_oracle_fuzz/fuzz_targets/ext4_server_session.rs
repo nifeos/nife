@@ -26,16 +26,15 @@
 
 #![no_main]
 
-use moho_abi::service_error::Code;
 use std::collections::BTreeSet;
 
 use ext4_oracle_fuzz::{image, is_relative_path_of_names, request, result, serve};
-use moho_abi::file_system::directory::{self, rights};
-use moho_abi::file_system::extended_attribute;
-use moho_abi::file_system;
-use moho_abi::file_system::verb;
 use libfuzzer_sys::arbitrary::{Result, Unstructured};
 use libfuzzer_sys::fuzz_target;
+use moho_abi::file_system;
+use moho_abi::file_system::directory::rights;
+use moho_abi::file_system::{extended_attribute, verb};
+use moho_abi::service_error::Code;
 
 /// Requests per session. Long enough to open, descend, read, close and reuse a slot.
 const MAXIMUM_REQUESTS: usize = 48;
@@ -285,7 +284,7 @@ fn refused_as_it_must_be(
     false
 }
 
-type Reply = core::result::Result<u64, i32>;
+type Reply = core::result::Result<u64, ext4_server::ErrorNumber>;
 
 fn session(u: &mut Unstructured) -> Result<()> {
     let image = image(u)?;

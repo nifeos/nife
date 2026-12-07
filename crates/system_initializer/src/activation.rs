@@ -342,8 +342,7 @@ pub(super) struct Answer {
 /// **The longest name an [`Ask`] carries**: a zone's, the longest of the two names an ask may
 /// hold, so a directory's fits too (milestone 1122 (every name travels on a page)).
 const ASK_NAME_BYTES: usize = capability_manifest_note::MAXIMUM_ZONE_BYTES;
-const _: () =
-    assert!(ASK_NAME_BYTES >= caretaker_start_conventions::grant::MAXIMUM_NAME_BYTES);
+const _: () = assert!(ASK_NAME_BYTES >= caretaker_start_conventions::grant::MAXIMUM_NAME_BYTES);
 
 /// **The ask an owner's `--approved` install's check refused** (milestone 911): its kind
 /// (`spawn_protocol::ASK_NETWORK` and its neighbors, zero for none), a directory's rights, and a

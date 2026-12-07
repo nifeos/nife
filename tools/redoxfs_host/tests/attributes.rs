@@ -12,9 +12,8 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use moho_abi::file_system::directory;
-use moho_abi::file_system::extended_attribute;
 use moho_abi::file_system;
+use moho_abi::file_system::{directory, extended_attribute};
 use redoxfs::DiskFile;
 use redoxfs_server::NameCopy;
 

@@ -30,7 +30,7 @@
 use caretaker_start_conventions::grant;
 use moho_abi::file_system;
 use moho_abi::file_system::verb;
-use file_system_contract::{error};
+use moho_abi::service_error::Code;
 use user_mode_runtime::mapped_window::MappedWindow;
 use user_mode_runtime::{Reply, call, exit, receive_request, send};
 
@@ -76,12 +76,12 @@ const GRANT_WINDOW: MappedWindow =
 const SLOTS: usize = 16;
 
 /// `EMFILE`: the client has as many handles open through this caretaker as it may.
-const EMFILE: i32 = 24;
+const EMFILE: Code = Code::TooManyOpenFiles;
 /// `EINVAL`, for the verbs this contract does not carry and for closing the root of a namespace.
-const EINVAL: i32 = 22;
+const EINVAL: Code = Code::InvalidInput;
 /// `EBADF`, for a handle this process never minted. One refusal site, so a forged handle and a
 /// stale one are refused by the same check.
-const EBADF: i32 = 9;
+const EBADF: Code = Code::BadHandle;
 
 /// Copy `bytes` into the shared page.
 fn put(bytes: &[u8]) {
@@ -234,11 +234,11 @@ fn serve(dir: u64) -> ! {
 }
 
 /// Report a refused descent on [`REPORT`] and exit without serving.
-fn refuse(errno: i32) -> ! {
+fn refuse(word: i64) -> ! {
     send(
         REPORT,
         caretaker_start_conventions::DESCENT_REFUSED,
-        errno as i64 as u64,
+        word as u64,
         0,
     );
     exit();
@@ -262,7 +262,7 @@ fn start(name_lo: u64, name_hi: u64, spec: u64) -> ! {
         {
             name
         }
-        _ => refuse(EINVAL),
+        _ => refuse(EINVAL.word()),
     };
 
     // The whole grant, in one request. The FS server intersects the asked rights with its own and
@@ -294,8 +294,8 @@ fn start(name_lo: u64, name_hi: u64, spec: u64) -> ! {
     // command and has no second thread, so a caretaker that died silently would park the machine in
     // `RECEIVE`, and `rm nosuchdir/x` is ordinary. It then exits: with no narrowed handle, serving
     // would mean answering from `file_system::ROOT`, the whole directory it was meant to attenuate.
-    if let Some(errno) = error::code(r0 as i64) {
-        refuse(errno);
+    if Code::from_word(r0 as i64).is_some() {
+        refuse(r0 as i64);
     }
 
     send(REPORT, caretaker_start_conventions::READY, 0, 0);

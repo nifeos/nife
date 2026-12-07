@@ -10,8 +10,8 @@
 use driver_process_contract::designware_mobile_storage::{
     Handoff, REGISTER_VIRTUAL_ADDRESS, TRANSFER_VIRTUAL_ADDRESS, Window,
 };
-use moho_abi::block;
 use machine_discovery::jh7110::designware_mobile_storage::Slot;
+use moho_abi::block;
 
 use super::*;
 use crate::capability_object::{Rights, rendezvous_capability};

@@ -20,7 +20,6 @@
 
 #![no_std]
 
-
 #[cfg(doctest)]
 #[doc = include_str!("../README.md")]
 struct ReadmeExample;
@@ -110,7 +109,7 @@ pub const THROUGHPUT_NAME: &str = "throughput";
 /// The throughput benchmark's shape, read by the client that runs it and the boot that names its
 /// results.
 pub mod throughput {
-    /// Bytes per transfer: the most one `file_system_contract` request carries,
+    /// Bytes per transfer: the most one `moho_abi::file_system` request carries,
     /// [`moho_abi::file_system::MAXIMUM_TRANSFER_BYTES`].
     ///
     /// Name: provisional, minted 2026-11-21 (UTC) by the filesystem-fixture-renames lane.

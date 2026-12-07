@@ -16,10 +16,9 @@ use std::sync::OnceLock;
 
 use ext4_oracle_manifest::volume::{self, Ext4Volume};
 use ext4_server::{BlockDevice, ErrorNumber, Server};
-use moho_abi::block;
-use moho_abi::file_system;
-use file_system_contract::{error};
 use libfuzzer_sys::arbitrary::{Result, Unstructured};
+use moho_abi::service_error::{Code, Decoded};
+use moho_abi::{block, file_system};
 
 /// The block the block capability serves, and the unit a template is stored in.
 ///
@@ -183,15 +182,16 @@ pub fn request(operation: file_system::Operation, handle: u64, len: u64) -> u64 
 }
 
 /// **A reply's first word as a result**, checking the rule every reply keeps: a negative word is
-/// an error word whose code is in `1..=MAXIMUM_ERRNO`.
+/// an error word of the services' range.
 ///
 /// Name: provisional, minted 2026-11-26 (UTC) by lane/ext4-fuzz-rotation.
 pub fn result(r0: i64) -> core::result::Result<u64, ErrorNumber> {
     if r0 >= 0 {
         return Ok(r0 as u64);
     }
-    match error::code(r0) {
-        Some(code) => Err(code),
+    match Code::from_word(r0) {
+        Some(Decoded::Code(code)) => Err(code),
+        Some(_) => Err(ext4_server::INPUT_OUTPUT_ERROR),
         None => panic!("a reply word {r0} that is neither a value nor an error word"),
     }
 }

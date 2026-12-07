@@ -21,7 +21,7 @@ pub const MAXIMUM_NAME_BYTES: usize = crate::MAXIMUM_FILE_NAME_BYTES;
 /// **The most names one expansion may grant**: Unix's `ARG_MAX` as a capability limit. The set
 /// travels by value in a frame the caretaker keeps whole and through four frames of the shell's
 /// stack, and sixteen run a small stack out. It matches
-/// `file_system_contract::nameset::MAXIMUM_NAMES`, and a caller that links both pins the two together
+/// `caretaker_start_conventions::nameset::MAXIMUM_NAMES`, and a caller that links both pins the two together
 /// in its own tests. Exceeding it is
 /// [`Error::TooManyNames`] at the prompt, never a truncation.
 ///
@@ -31,7 +31,7 @@ pub const MAXIMUM_NAMES: usize = 8;
 /// **The most bytes of name one expansion may grant, all its names together**, for
 /// [`MAXIMUM_NAMES`]'s reason: a [`NameSet`] is copied through the shell's deepest frames, so it
 /// holds its names packed in this many bytes rather than [`MAXIMUM_NAMES`] slots of
-/// [`MAXIMUM_NAME_BYTES`] each. It matches `file_system_contract::nameset::MAXIMUM_NAME_SET_BYTES`, pinned the same way,
+/// [`MAXIMUM_NAME_BYTES`] each. It matches `caretaker_start_conventions::nameset::MAXIMUM_NAME_SET_BYTES`, pinned the same way,
 /// and exceeding it is the same [`Error::TooManyNames`].
 ///
 /// Name: ratified 2026-11-20 (UTC).
@@ -138,11 +138,11 @@ impl core::error::Error for NameSetError {}
 ///
 /// This is the type that makes a pattern's grant true in the code rather than only in the prose.
 /// A file caretaker serves "a namespace of exactly one name"; globbing generalizes it to
-/// a set, and a literal operand is simply the set of one. Same caretaker shape, same `file_system_contract`
+/// a set, and a literal operand is simply the set of one. Same caretaker shape, same `moho_abi::file_system`
 /// protocol above and below, wider namespace, nothing new in the kernel.
 ///
 /// Each name carries what the directory said it was, because the caretaker answers `READDIR` from
-/// the set itself (`file_system_contract::nameset`), and because a listing is a rendering of authority.
+/// the set itself (`caretaker_start_conventions::nameset`), and because a listing is a rendering of authority.
 ///
 /// Name: provisional.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]

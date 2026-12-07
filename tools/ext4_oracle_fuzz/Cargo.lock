@@ -37,7 +37,7 @@ name = "ext4_oracle"
 version = "0.0.0"
 dependencies = [
  "ext4_server",
- "file_system_contract",
+ "moho_abi",
  "rsext4",
  "rsext4_volume",
  "write_log_damage",
@@ -49,8 +49,8 @@ version = "0.0.0"
 dependencies = [
  "ext4_oracle",
  "ext4_server",
- "file_system_contract",
  "libfuzzer-sys",
+ "moho_abi",
  "rsext4-fuzz",
 ]
 
@@ -58,14 +58,9 @@ dependencies = [
 name = "ext4_server"
 version = "0.0.0"
 dependencies = [
- "file_system_contract",
+ "moho_abi",
  "subtree_scope",
 ]
-
-[[package]]
-name = "file_system_contract"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/file_system_contract?rev=44c5ffc0a7976351f1987e08f66b62d096c35c02#44c5ffc0a7976351f1987e08f66b62d096c35c02"
 
 [[package]]
 name = "find-msvc-tools"
@@ -120,6 +115,11 @@ dependencies = [
 ]
 
 [[package]]
+name = "moho_abi"
+version = "0.1.0-pre.1"
+source = "git+https://github.com/nifeos/moho_abi?rev=951dfc9020f49f982349ff760a9c768ad14cad44#951dfc9020f49f982349ff760a9c768ad14cad44"
+
+[[package]]
 name = "proc-macro2"
 version = "1.0.107"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -167,7 +167,7 @@ name = "rsext4_volume"
 version = "0.0.0"
 dependencies = [
  "ext4_server",
- "file_system_contract",
+ "moho_abi",
  "rsext4",
 ]
 
@@ -195,9 +195,9 @@ dependencies = [
 [[package]]
 name = "subtree_scope"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/subtree_scope?rev=afca4b32b2c5a58e5c301970b8c645139a6c4c97#afca4b32b2c5a58e5c301970b8c645139a6c4c97"
+source = "git+https://github.com/partsfoundry/subtree_scope?rev=c96c94049714c3f171ecd256fed3a034f8b795e6#c96c94049714c3f171ecd256fed3a034f8b795e6"
 dependencies = [
- "file_system_contract",
+ "moho_abi",
 ]
 
 [[package]]

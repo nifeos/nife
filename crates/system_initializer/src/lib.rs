@@ -63,8 +63,6 @@ use devices::{Devices, Endowed};
 pub use endowment::{BootEndowment, MountedTreeGrant};
 use fault::*;
 use file_service_tree::*;
-use moho_abi::file_system::directory;
-use moho_abi::file_system as fs_operation;
 use generation_pages::*;
 use image_request::*;
 use layout::*;
@@ -73,6 +71,8 @@ pub use layout::{
     PROGENITOR_RESERVED_PAGES, SHELL_STACK_PAGES,
 };
 use measurement::*;
+use moho_abi::file_system as fs_operation;
+use moho_abi::file_system::directory;
 use process_builder::{
     build_child, forget_thread_control_block, hand_to_requester, retype_into_kernel_object_from,
     retype_into_page_frame_from as retype_page_frame, start_child,

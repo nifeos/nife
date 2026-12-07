@@ -20,8 +20,8 @@
 
 use alloc::vec::Vec;
 
-use moho_abi::file_system::directory;
 use file_system_fixture::walk as tree;
+use moho_abi::file_system::directory;
 use redoxfs::Disk;
 use syscall::error::Result;
 

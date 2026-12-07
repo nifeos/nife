@@ -26,7 +26,7 @@
 //!
 //! Every method here returns `syscall::error::Result`, RedoxFS's own error type, unmapped, and
 //! numbered as `redox_syscall` numbers errors. The translation to the wire (FreeBSD's number,
-//! negated, `file_system_contract::error::word`) happens once, at the process boundary, and nowhere
+//! negated, `moho_abi::service_error::Code`) happens once, at the process boundary, and nowhere
 //! else (`error_number`): there is no ABI type in here to leak.
 
 #![cfg_attr(not(test), no_std)]

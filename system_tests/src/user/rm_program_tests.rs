@@ -1,7 +1,7 @@
-use moho_abi::service_error::Code;
-use moho_abi::file_system::directory;
 use file_system_fixture::tree;
+use moho_abi::file_system::directory;
 use moho_abi::grant::{rm_options, rm_report as rr};
+use moho_abi::service_error::Code;
 
 use super::*;
 use crate::sched;
@@ -12,7 +12,7 @@ const MAXIMUM_MESSAGES: usize = 64;
 
 /// What one run of the program reported.
 struct Outcome {
-    /// Its exit status: 0, or the errno of the first failure (`moho_abi::grant::rm_report`).
+    /// Its exit status: 0, or the magnitude of the first failure's code (`moho_abi::grant::rm_report`).
     status: u64,
     /// How many names it removed.
     removed: u64,
@@ -105,7 +105,7 @@ fn rm_r_takes_the_subtree_it_was_granted_and_a_narrower_grant_cannot_begin() {
     };
     assert_eq!(
         refused.status,
-        rr::status(Code::IsADirectory),
+        rr::status(-Code::IsADirectory.word() as i32),
         "`rm` of a directory must refuse, not quietly recurse",
     );
     assert_eq!(refused.removed, 0);
@@ -123,7 +123,7 @@ fn rm_r_takes_the_subtree_it_was_granted_and_a_narrower_grant_cannot_begin() {
     .expect("the service was wired by the first run");
     assert_eq!(
         blind.status,
-        rr::status(2), // ENOENT
+        rr::status(-Code::NotFound.word() as i32), // NotFound
         "a capability that may not descend must not learn that the subtree is there",
     );
     assert_eq!(
@@ -164,7 +164,11 @@ fn rm_f_ignores_a_name_that_is_not_there_and_success_says_nothing() {
     let Some(loud) = run_rm(directory::rights::REMOVE_TREE, tree::RM_MISSING, 0) else {
         crate::testing::skip!("no RedoxFS disk attached");
     };
-    assert_eq!(loud.status, rr::status(2), "a missing name is ENOENT");
+    assert_eq!(
+        loud.status,
+        rr::status(-Code::NotFound.word() as i32),
+        "a missing name is NotFound"
+    );
     assert!(loud.printed > 0, "and it says so");
 
     let quiet = run_rm(

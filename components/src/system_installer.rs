@@ -35,13 +35,13 @@ use boot_slot::install::{
 };
 use boot_slot::{SlotHeader, State};
 use file_allocation_table as fat;
-use moho_abi::block;
-use moho_abi::block::LOGICAL_BLOCK_BYTES;
 use globally_unique_id_partition_table::entry::Entry;
 use globally_unique_id_partition_table::guid::types;
 use globally_unique_id_partition_table::{
     ENTRY_ARRAY_BYTES, PRIMARY_HEADER_LOGICAL_BLOCK_ADDRESS, PartitionTable,
 };
+use moho_abi::block;
+use moho_abi::block::LOGICAL_BLOCK_BYTES;
 use user_mode_runtime::{call, send};
 use uuid::Uuid;
 

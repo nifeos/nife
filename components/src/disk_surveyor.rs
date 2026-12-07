@@ -42,11 +42,11 @@
 #![allow(missing_docs)]
 #![no_main]
 
-use moho_abi::block;
-use moho_abi::block::LOGICAL_BLOCK_BYTES;
 use globally_unique_id_partition_table::PartitionTable;
 use globally_unique_id_partition_table::entry::NAME_UNITS;
 use globally_unique_id_partition_table::span::Span;
+use moho_abi::block;
+use moho_abi::block::LOGICAL_BLOCK_BYTES;
 use moho_abi::block_roster::{Roster, Transport};
 use user_mode_runtime::mapped_window::MappedWindow;
 use user_mode_runtime::{call, send};
@@ -160,6 +160,10 @@ interfaces_note::carry_interfaces!(&[
     interfaces_note::DeclaredInterface {
         id: moho_abi::block::INTERFACE_ID,
         version: moho_abi::block::VERSION
+    },
+    interfaces_note::DeclaredInterface {
+        id: moho_abi::file_system::INTERFACE_ID,
+        version: moho_abi::file_system::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: socket_contract::INTERFACE_ID,
@@ -422,7 +426,9 @@ fn roster_page() -> &'static [u8] {
     // SAFETY: a page this program mapped read-only from a frame it holds `READ` on, of exactly
     // `moho_abi::file_system::PAGE_BYTES` bytes, and never written by anybody after that (the roster is built once at
     // wiring time).
-    unsafe { core::slice::from_raw_parts(ROSTER_VA as *const u8, moho_abi::file_system::PAGE_BYTES) }
+    unsafe {
+        core::slice::from_raw_parts(ROSTER_VA as *const u8, moho_abi::file_system::PAGE_BYTES)
+    }
 }
 
 /// The primary table buffer.

@@ -13,9 +13,9 @@ pub enum Say {
     Nothing,
     /// The name could not be navigated, and nothing was sent.
     Refused(PathError),
-    /// The filesystem refused, with this errno. Rendered by `moho_abi::file_system::directory::explain`, which keeps
-    /// the sentence next to the decision that chose the number.
-    Failed(i32),
+    /// The filesystem refused, with this reply word (a negative `Code` word). Rendered by `moho_abi::file_system::directory::explain`, which keeps
+    /// the sentence next to the decision that chose the code.
+    Failed(i64),
     /// This shell holds no directory capability, so there is nothing to name.
     NoDirectory,
     /// The verb needs an operand and got none.
@@ -61,7 +61,7 @@ pub const HEAP_MAXIMUM_BYTES: u64 = 32 * 1024;
 
 /// Write what a builtin had to say. Every line is a statement about a name or a capability, never
 /// about a policy: `moho_abi::file_system::directory::explain` keeps the filesystem's half next to the decision that
-/// chose the errno, so this function does not get to invent a friendlier word for a refusal.
+/// chose the code, so this function does not get to invent a friendlier word for a refusal.
 pub fn write_say(s: Say, out: &mut dyn FnMut(&[u8])) {
     match s {
         Say::Nothing => {}
@@ -70,9 +70,13 @@ pub fn write_say(s: Say, out: &mut dyn FnMut(&[u8])) {
             out(r.message().as_bytes());
             out(b"\n");
         }
-        Say::Failed(errno) => {
+        Say::Failed(word) => {
             out(b"  ");
-            out(directory::explain(errno).as_bytes());
+            out(match Code::from_word(word) {
+                Some(Decoded::Code(code)) => directory::explain(code),
+                _ => "the filesystem refused",
+            }
+            .as_bytes());
             out(b"\n");
         }
         Say::NoDirectory => {

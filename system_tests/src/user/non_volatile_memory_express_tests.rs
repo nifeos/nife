@@ -10,7 +10,6 @@
 //! risk 6's prerequisite, not its experiment, and a number measured under QEMU is about QEMU; see
 //! the note's "What the test proves, and where".
 
-use moho_abi::service_error::Code;
 use super::*;
 
 /// Wire the server, or `None` when this machine has no NVMe controller (a bare board boot, or a
@@ -199,10 +198,7 @@ fn a_caller_without_the_data_planes_badge_cannot_renew_its_queue_pair() {
     for (i, b) in unsafe { disk.transfer_block() }.iter_mut().enumerate() {
         *b = pattern(i);
     }
-    assert_eq!(
-        disk.blk(moho_abi::block::Operation::WRITE, BLOCK),
-        0
-    );
+    assert_eq!(disk.blk(moho_abi::block::Operation::WRITE, BLOCK), 0);
 
     for badge in [0, DATA_PLANE_BADGE + 1, u64::MAX] {
         assert_eq!(
@@ -251,10 +247,7 @@ fn a_client_is_served_by_a_restarted_data_plane() {
     for (i, b) in unsafe { disk.transfer_block() }.iter_mut().enumerate() {
         *b = pattern(i);
     }
-    assert_eq!(
-        disk.blk(moho_abi::block::Operation::WRITE, BLOCK),
-        0
-    );
+    assert_eq!(disk.blk(moho_abi::block::Operation::WRITE, BLOCK), 0);
 
     let image = program("non_volatile_memory_express").expect("no NVMe program");
     let report = non_volatile_memory_express_service::restart_data_plane(image, &disk)

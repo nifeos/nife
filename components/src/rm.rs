@@ -3,7 +3,7 @@
 //! A **program, not a shell builtin**: a builtin would run with the shell's entire endowment, where
 //! a program takes an explicit attenuated grant, so `caps rm -r logs` prints the subtree at risk
 //! first and a bug in the recursion reaches only what this process was handed. The recursion is
-//! here because no single call on `file_system_contract` takes a tree away ([`file_system::Operation::UNLINK`] refuses a
+//! here because no single call on `moho_abi::file_system` takes a tree away ([`file_system::Operation::UNLINK`] refuses a
 //! directory, [`file_system::Operation::RMDIR`] a non-empty one): enumerate, unlink, recurse, remove bottom-up, each
 //! step needing its right at that level, so the walk stops where the capabilities stop. An
 //! interrupted run leaves a partial tree and a non-zero exit, since no transaction spans requests.
@@ -40,12 +40,11 @@
 #![allow(missing_docs)]
 #![no_main]
 
-use moho_abi::service_error::Code;
 use caretaker_start_conventions::grant;
-use moho_abi::file_system::directory;
-use moho_abi::file_system::directory_entry;
 use moho_abi::file_system;
+use moho_abi::file_system::{directory, directory_entry};
 use moho_abi::grant::rm_report as rm;
+use moho_abi::service_error::{Code, Decoded};
 use user_mode_runtime::mapped_window::MappedWindow;
 use user_mode_runtime::{call, exit, send};
 
@@ -66,15 +65,24 @@ const PAGE_VA: u64 = moho_abi::layout::PAIR_PAGES
 const WINDOW: MappedWindow =
     unsafe { MappedWindow::new(PAGE_VA, moho_abi::file_system::PAGE_BYTES as u64) };
 
-/// `ENOENT`. Not in [`directory`]'s list because it is POSIX's oldest number and this contract answers it
-/// from three different rungs; `-f` cares about exactly one of them (see [`remove`]).
-const ENOENT: i32 = 2;
-/// `EINVAL`, for START words that still carry a name, which no wiring sends.
-const EINVAL: i32 = 22;
-/// `ELOOP`, borrowed for a tree deeper than this program can walk. It is **this program's refusal
-/// and not the filesystem's**, which is why it prints its own sentence for it: nothing was wrong
-/// with the directory.
-const ELOOP: i32 = 62;
+/// `NotFound`, which this contract answers from three different rungs; `-f` cares about exactly one
+/// of them (see [`remove`]).
+const ENOENT: Code = Code::NotFound;
+/// `InvalidInput`, for START words that still carry a name, which no wiring sends.
+const EINVAL: Code = Code::InvalidInput;
+/// `FilesystemLoop`, borrowed for a tree deeper than this program can walk. It is **this program's
+/// refusal and not the filesystem's**, which is why it prints its own sentence for it: nothing was
+/// wrong with the directory.
+const ELOOP: Code = Code::FilesystemLoop;
+
+/// The code a negative reply word carries, and `InputOutputError` for a word no code of the table
+/// names, so a newer server's answer still stops the walk.
+fn code_of(word: i64) -> Code {
+    match Code::from_word(word) {
+        Some(Decoded::Code(code)) => code,
+        _ => Code::InputOutputError,
+    }
+}
 
 /// How deep the walk goes. This program has no allocator, so the recursion is real stack, and each
 /// level holds a listing buffer by value. Eight matches the depth of the shell's path stack and
@@ -151,7 +159,7 @@ fn close(handle: u64) {
 /// The order of the two attempts is the whole of "`rm` on a directory is a refusal, never a silent
 /// escalation": the [`file_system::Operation::UNLINK`] goes first, and its `EISDIR` is what a plain `rm` reports. The
 /// recursive path is only reached because the option said so.
-fn remove(parent: u64, name: &[u8], flags: u64, depth: usize, count: &mut u64) -> Result<(), i32> {
+fn remove(parent: u64, name: &[u8], flags: u64, depth: usize, count: &mut u64) -> Result<(), Code> {
     let r = name_call(file_system::Operation::UNLINK, parent, name, 0);
     if r == 0 {
         *count += 1;
@@ -160,7 +168,7 @@ fn remove(parent: u64, name: &[u8], flags: u64, depth: usize, count: &mut u64) -
         }
         return Ok(());
     }
-    let errno = (-r) as i32;
+    let errno = code_of(r);
 
     // **`-f`, and exactly what it means** (`rm(1)`: "If the file does not exist, do not display a
     // diagnostic message or modify the exit status"), for *this* case only. A permission failure
@@ -196,8 +204,8 @@ fn remove(parent: u64, name: &[u8], flags: u64, depth: usize, count: &mut u64) -
         directory::rights::REMOVE_TREE,
     );
     if child < 0 {
-        diagnose(name, (-child) as i32);
-        return Err((-child) as i32);
+        diagnose(name, code_of(child));
+        return Err(code_of(child));
     }
     let emptied = empty(child as u64, flags, depth + 1, count);
     close(child as u64);
@@ -207,8 +215,8 @@ fn remove(parent: u64, name: &[u8], flags: u64, depth: usize, count: &mut u64) -
     // have been `ENOTEMPTY`, which is the contract refusing to let one call take a tree away.
     let r = name_call(file_system::Operation::RMDIR, parent, name, 0);
     if r < 0 {
-        diagnose(name, (-r) as i32);
-        return Err((-r) as i32);
+        diagnose(name, code_of(r));
+        return Err(code_of(r));
     }
     *count += 1;
     if flags & moho_abi::grant::rm_options::VERBOSE != 0 {
@@ -227,7 +235,7 @@ fn remove(parent: u64, name: &[u8], flags: u64, depth: usize, count: &mut u64) -
 /// A failure does not stop the round: `rm(1)` removes what it can and reports what it cannot, so
 /// the first errno is kept and the walk keeps going. What it does stop is the `RMDIR` above, which
 /// would only have answered `ENOTEMPTY` anyway.
-fn empty(handle: u64, flags: u64, depth: usize, count: &mut u64) -> Result<(), i32> {
+fn empty(handle: u64, flags: u64, depth: usize, count: &mut u64) -> Result<(), Code> {
     let mut first_error = None;
     for _ in 0..MAXIMUM_ROUNDS {
         let n = call(
@@ -240,7 +248,7 @@ fn empty(handle: u64, flags: u64, depth: usize, count: &mut u64) -> Result<(), i
         if n < 0 {
             // `ENUMERATE` withheld is `EPERM` here, and that is the walk stopping where the
             // capability stops: it can see the directory and not what is in it.
-            let errno = (-n) as i32;
+            let errno = code_of(n);
             diagnose(b"", errno);
             return Err(first_error.unwrap_or(errno));
         }
@@ -279,7 +287,7 @@ fn empty(handle: u64, flags: u64, depth: usize, count: &mut u64) -> Result<(), i
 /// **enumerating its own capability**, which reveals exactly what the command line printed. One
 /// listing, no rounds: a set namespace is *fixed*, so re-reading as [`empty`] must would hand this
 /// loop the names it has already taken away, a page of `ENOENT`s.
-fn sweep(flags: u64, count: &mut u64) -> Result<(), i32> {
+fn sweep(flags: u64, count: &mut u64) -> Result<(), Code> {
     let n = call(
         DIR,
         file_system::request(file_system::Operation::READDIR, file_system::ROOT, 0)
@@ -290,7 +298,7 @@ fn sweep(flags: u64, count: &mut u64) -> Result<(), i32> {
     if n < 0 {
         // A capability that may not be listed cannot say what it was granted, which is the one
         // failure this mode cannot work around.
-        let errno = (-n) as i32;
+        let errno = code_of(n);
         diagnose(b"", errno);
         return Err(errno);
     }
@@ -321,7 +329,7 @@ fn say(name: &[u8], suffix: &[u8]) {
 /// **A diagnostic, which is not behind an option**: a failure is a line plus a non-zero exit,
 /// always. The sentence comes from [`directory::explain`], so what a human reads is chosen next to the
 /// decision that chose the errno rather than reinvented here.
-fn diagnose(name: &[u8], errno: i32) {
+fn diagnose(name: &[u8], errno: Code) {
     let reason: &[u8] = if errno == ELOOP {
         // This program's own refusal, not the filesystem's: `explain` would say "the filesystem
         // refused", which would be a lie about which side gave up.
@@ -458,7 +466,8 @@ fn start(spec: u64, name_lo: u64, name_hi: u64) -> ! {
     };
     let status = match removal {
         Ok(()) => rm::OK,
-        Err(errno) => rm::status(errno),
+        // The status is the magnitude of the code word, so it is never zero.
+        Err(code) => rm::status((-code.word()) as i32),
     };
     // The end of stream and then the verdict, last and once. Anything this run printed went out
     // before them, so a report that holds only the end means the run printed nothing, which is
