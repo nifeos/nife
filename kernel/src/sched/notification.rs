@@ -69,9 +69,9 @@ pub fn create_notification_from(region: u64) -> Result<NotificationId, moho_abi:
     // insert. Then the count the retype took goes back; the page stays spent.
     let name = sched
         .notification_table
-        .insert_with_name(|_| NotificationPageAddress::new(phys))
+        .insert_with_key(|_| NotificationPageAddress::new(phys))
         .ok()
-        .map(EntryName::to_bits);
+        .map(Key::to_bits);
     if name.is_none() {
         crate::memory_region::release_object(
             region,
@@ -351,15 +351,15 @@ pub(super) fn reap_region_notifications(sched: &mut IpcTables, base: u64, end: u
             .notification_table
             .iter()
             .find(|&(_, entry)| (base..end).contains(&entry.address()))
-            .map(|(name, _)| name);
-        let Some(name) = doomed else { break };
-        if let Some(page) = notification_of(sched, name.to_bits()) {
+            .map(|(key, _)| key);
+        let Some(key) = doomed else { break };
+        if let Some(page) = notification_of(sched, key.to_bits()) {
             page.state.drain_waiters(|w| {
                 let tid = hold_token(w);
                 set_ipc_aborted(sched, tid);
                 wake(sched, tid);
             });
         }
-        sched.notification_table.remove(name);
+        sched.notification_table.remove(key);
     }
 }

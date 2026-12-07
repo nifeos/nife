@@ -8,7 +8,7 @@
 //! Name: provisional, for `RegionTable`, `DestroyClaim`, `insert_root`, `claim_for_destroy` and
 //! `return_to_parent`. Nouns, as the tree's naming rule asks; `RegionTable` takes its shape from the crate's name, `memory_regions`.
 
-use generational_table::EntryName;
+use generational_table::Key;
 
 use crate::{DestroyOutcome, coalesced_watermark, destroy_outcome, split_new_watermark};
 
@@ -23,18 +23,18 @@ pub(crate) use verification::RegionSnapshot;
 /// not type-check here.
 ///
 /// Name: provisional.
-pub type RegionName = EntryName<Region>;
+pub type RegionKey = Key<Region>;
 
 /// A region's parent field naming no parent: this region came from the frame allocator rather than from
 /// a [`split`](RegionTable::split), so it is a **root** and its pages go back to the allocator.
 ///
 /// This is `generational_table`'s `NEVER_MINTED` name, which the dependency documents as never
 /// minted for any entry of any table, so it cannot collide with a real region.
-pub const NO_PARENT: RegionName = EntryName::<Region>::NEVER_MINTED;
+pub const NO_PARENT: RegionKey = Key::<Region>::NEVER_MINTED;
 
 /// **One untyped region**: a run of physical pages, and how far into it the table has retyped.
 ///
-/// Callers never hold one. It is the type a [`RegionName`] names, so a name from this table cannot
+/// Callers never hold one. It is the type a [`RegionKey`] names, so a name from this table cannot
 /// be handed to any other generational table, and every field is private: a caller that could read
 /// them could rebuild the check-then-release-then-remove shape by hand, and the whole value of the
 /// claim is that it cannot.
@@ -58,7 +58,7 @@ pub struct Region {
     /// objects down and called [`unpin`](RegionTable::unpin).
     pinned: bool,
     /// The region this one was split out of, or [`NO_PARENT`].
-    parent: RegionName,
+    parent: RegionKey,
     /// **How many live children were split off this region.** A count rather than a bool, so a
     /// parent becomes reclaimable again once its last child returns, which is what stops a split
     /// parent being committed for its whole lifetime.
@@ -228,7 +228,7 @@ impl Ceilings {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct CeilingReached {
     /// The region at its ceiling: the refused one or an ancestor.
-    pub region: RegionName,
+    pub region: RegionKey,
     /// How many ancestors above the refused region it sits; `0` for the region itself.
     pub levels_up: u32,
     /// Its subtree's live count, equal to `ceiling`.
@@ -296,7 +296,7 @@ pub enum PageUse {
 pub struct DestroyClaim {
     base_page: u64,
     pages: u64,
-    parent: RegionName,
+    parent: RegionKey,
     is_root: bool,
 }
 
@@ -406,7 +406,7 @@ impl<const N: usize> RegionTable<N> {
     /// because a crate that can be model-checked cannot also own a physical allocator.
     ///
     /// Name: provisional, minted 2026-09-24 (UTC) with the `table` module.
-    pub fn insert_root(&mut self, base_page: u64, pages: u64) -> Option<RegionName> {
+    pub fn insert_root(&mut self, base_page: u64, pages: u64) -> Option<RegionKey> {
         self.insert_root_with_ceilings(base_page, pages, Ceilings::UNLIMITED)
     }
 
@@ -422,12 +422,12 @@ impl<const N: usize> RegionTable<N> {
         base_page: u64,
         pages: u64,
         ceilings: Ceilings,
-    ) -> Option<RegionName> {
+    ) -> Option<RegionKey> {
         if pages == 0 || base_page.checked_add(pages).is_none() {
             return None;
         }
         self.table
-            .insert_with_name(|_| Region {
+            .insert_with_key(|_| Region {
                 base_page,
                 pages,
                 watermark: 0,
@@ -453,7 +453,7 @@ impl<const N: usize> RegionTable<N> {
     /// the parent changes, and the child's slot is taken before the parent's watermark and child
     /// count move, so a split refused for a full table leaves the parent as it found it. The
     /// child's ceilings are fixed here, from its parent's.
-    pub fn split(&mut self, parent: RegionName, pages: u64) -> Option<RegionName> {
+    pub fn split(&mut self, parent: RegionKey, pages: u64) -> Option<RegionKey> {
         let r = self.table.get(parent)?;
         let new_watermark = split_new_watermark(r.pages, r.watermark, pages)?;
         let base_page = r.base_page + r.watermark;
@@ -463,7 +463,7 @@ impl<const N: usize> RegionTable<N> {
         }
         let child = self
             .table
-            .insert_with_name(|_| Region {
+            .insert_with_key(|_| Region {
                 base_page,
                 pages,
                 watermark: 0,
@@ -492,20 +492,20 @@ impl<const N: usize> RegionTable<N> {
     /// nothing** when any of them is at its ceiling: [`can_charge`](Self::can_charge) decides and
     /// [`count_one_more`](Self::count_one_more) commits, under one borrow, so a refusal moves no
     /// count.
-    fn charge(&mut self, name: RegionName, counted: Counted) -> bool {
-        if !self.can_charge(name, counted) {
+    fn charge(&mut self, key: RegionKey, counted: Counted) -> bool {
+        if !self.can_charge(key, counted) {
             return false;
         }
-        self.count_one_more(name, counted);
+        self.count_one_more(key, counted);
         true
     }
 
     /// Whether `name` and every ancestor are under their `counted` ceilings, so one more would
     /// fit. `false` for a dead name. The walk is bounded by the capacity, since a chain longer
     /// than the table would be a cycle, which the split protocol cannot build.
-    fn can_charge(&self, name: RegionName, counted: Counted) -> bool {
+    fn can_charge(&self, key: RegionKey, counted: Counted) -> bool {
         let k = counted.index();
-        let mut at = name;
+        let mut at = key;
         for _ in 0..N {
             let Some(r) = self.table.get(at) else {
                 return false;
@@ -523,9 +523,9 @@ impl<const N: usize> RegionTable<N> {
 
     /// Count one more live `counted` against `name` and every ancestor, once
     /// [`can_charge`](Self::can_charge) has said each is under its ceiling.
-    fn count_one_more(&mut self, name: RegionName, counted: Counted) {
+    fn count_one_more(&mut self, key: RegionKey, counted: Counted) {
         let k = counted.index();
-        let mut at = name;
+        let mut at = key;
         for _ in 0..N {
             let Some(r) = self.table.get_mut(at) else {
                 break;
@@ -540,9 +540,9 @@ impl<const N: usize> RegionTable<N> {
 
     /// Count one fewer live `counted` against `name` and every ancestor. A no-op on a dead name,
     /// whose counts left its ancestors when it was claimed.
-    fn release(&mut self, name: RegionName, counted: Counted) {
+    fn release(&mut self, key: RegionKey, counted: Counted) {
         let k = counted.index();
-        let mut at = name;
+        let mut at = key;
         for _ in 0..N {
             let Some(r) = self.table.get_mut(at) else {
                 break;
@@ -569,8 +569,8 @@ impl<const N: usize> RegionTable<N> {
     ///
     /// Name: provisional.
     #[must_use]
-    pub fn release_object(&mut self, name: RegionName, kind: ObjectKind) -> bool {
-        let Some(r) = self.table.get_mut(name) else {
+    pub fn release_object(&mut self, key: RegionKey, kind: ObjectKind) -> bool {
+        let Some(r) = self.table.get_mut(key) else {
             return true;
         };
         let held = &mut r.held[kind as usize];
@@ -578,7 +578,7 @@ impl<const N: usize> RegionTable<N> {
             return false;
         }
         *held -= 1;
-        self.release(name, Counted::Object(kind));
+        self.release(key, Counted::Object(kind));
         true
     }
 
@@ -589,9 +589,9 @@ impl<const N: usize> RegionTable<N> {
     ///
     /// Name: provisional.
     #[must_use]
-    pub fn ceiling_reached(&self, name: RegionName, counted: Counted) -> Option<CeilingReached> {
+    pub fn ceiling_reached(&self, key: RegionKey, counted: Counted) -> Option<CeilingReached> {
         let k = counted.index();
-        let mut at = name;
+        let mut at = key;
         for levels_up in 0..N as u32 {
             let r = self.table.get(at)?;
             if r.live.0[k] >= r.ceilings.0[k] {
@@ -616,16 +616,16 @@ impl<const N: usize> RegionTable<N> {
     ///
     /// Name: provisional.
     #[must_use]
-    pub fn live_and_ceiling(&self, name: RegionName, counted: Counted) -> Option<(u32, u32)> {
+    pub fn live_and_ceiling(&self, key: RegionKey, counted: Counted) -> Option<(u32, u32)> {
         let k = counted.index();
-        self.table.get(name).map(|r| (r.live.0[k], r.ceilings.0[k]))
+        self.table.get(key).map(|r| (r.live.0[k], r.ceilings.0[k]))
     }
 
     /// Whether this region has live children, so a claim on it will be refused. `false` for a dead
     /// name.
     #[must_use]
-    pub fn has_children(&self, name: RegionName) -> bool {
-        self.table.get(name).is_some_and(|r| r.children > 0)
+    pub fn has_children(&self, key: RegionKey) -> bool {
+        self.table.get(key).is_some_and(|r| r.children > 0)
     }
 
     /// **Retype one page out of the region**, returning its physical page number. `None` when the
@@ -633,8 +633,8 @@ impl<const N: usize> RegionTable<N> {
     ///
     /// The caller zeroes the page. This cannot, and the split is the reason the kernel keeps the
     /// I/O: a crate loom can run has no direct map to write through.
-    pub fn retype_page(&mut self, name: RegionName) -> Option<u64> {
-        self.retype_run(name, 1)
+    pub fn retype_page(&mut self, key: RegionKey) -> Option<u64> {
+        self.retype_run(key, 1)
     }
 
     /// **Retype a run of `count` pages out of the region**, returning the first page's number. The
@@ -643,8 +643,8 @@ impl<const N: usize> RegionTable<N> {
     /// refuses a child of none), or when the name is dead.
     ///
     /// The caller zeroes the run, for [`retype_page`](RegionTable::retype_page)'s reason.
-    pub fn retype_run(&mut self, name: RegionName, count: u64) -> Option<u64> {
-        let r = self.table.get_mut(name)?;
+    pub fn retype_run(&mut self, key: RegionKey, count: u64) -> Option<u64> {
+        let r = self.table.get_mut(key)?;
         let new = crate::retype_new_watermark(r.pages, r.watermark, count)?;
         let page = r.base_page.checked_add(r.watermark)?;
         let spent = new - r.watermark;
@@ -664,16 +664,16 @@ impl<const N: usize> RegionTable<N> {
     ///
     /// `kind` is recorded for [`spent`](Self::spent) and counted against every subtree the region
     /// is in.
-    pub fn retype_object_page(&mut self, name: RegionName, kind: ObjectKind) -> Option<u64> {
-        let r = self.table.get(name)?;
+    pub fn retype_object_page(&mut self, key: RegionKey, kind: ObjectKind) -> Option<u64> {
+        let r = self.table.get(key)?;
         if r.watermark >= r.pages {
             return None;
         }
         let page = r.base_page.checked_add(r.watermark)?;
-        if !self.charge(name, Counted::Object(kind)) {
+        if !self.charge(key, Counted::Object(kind)) {
             return None;
         }
-        let r = self.table.get_mut(name)?;
+        let r = self.table.get_mut(key)?;
         r.pinned = true;
         r.watermark += 1;
         r.retyped_to = r.watermark;
@@ -688,8 +688,8 @@ impl<const N: usize> RegionTable<N> {
     /// Deliberately separate from the claim, and the split is not cosmetic: tearing down a thread control block needs
     /// the scheduler lock, and the claim must never take it, because reclamation is reachable from
     /// an address space's `Drop`.
-    pub fn unpin(&mut self, name: RegionName) {
-        if let Some(r) = self.table.get_mut(name) {
+    pub fn unpin(&mut self, key: RegionKey) {
+        if let Some(r) = self.table.get_mut(key) {
             r.pinned = false;
         }
     }
@@ -697,8 +697,8 @@ impl<const N: usize> RegionTable<N> {
     /// `(watermark, pages)`: the watermark counts the pages spent on retypes and on live children, and
     /// `pages` is the region's size. `None` for a dead name.
     #[must_use]
-    pub fn usage(&self, name: RegionName) -> Option<(u64, u64)> {
-        self.table.get(name).map(|r| (r.watermark, r.pages))
+    pub fn usage(&self, key: RegionKey) -> Option<(u64, u64)> {
+        self.table.get(key).map(|r| (r.watermark, r.pages))
     }
 
     /// How many of the region's pages went to `on` or
@@ -712,8 +712,8 @@ impl<const N: usize> RegionTable<N> {
     /// Cost: for `Frames` and each `Object` kind the walk visits every slot and, for each, its
     /// ancestor chain, so it is O(N times depth); call it for a report, not on a hot path.
     #[must_use]
-    pub fn spent(&self, name: RegionName, on: PageUse) -> Option<u64> {
-        let own = self.table.get(name)?;
+    pub fn spent(&self, key: RegionKey, on: PageUse) -> Option<u64> {
+        let own = self.table.get(key)?;
         let count = |r: &Region| match on {
             PageUse::Frames => r.spent.frames,
             PageUse::Object(kind) => r.spent.objects[kind as usize],
@@ -725,7 +725,7 @@ impl<const N: usize> RegionTable<N> {
         Some(
             self.table
                 .iter()
-                .filter(|&(n, _)| n == name || self.descends_from(n, name))
+                .filter(|&(n, _)| n == key || self.descends_from(n, key))
                 .map(|(_, r)| count(r))
                 .sum(),
         )
@@ -734,7 +734,7 @@ impl<const N: usize> RegionTable<N> {
     /// Whether live region `n` was split, directly or through its ancestors, from `ancestor`.
     /// Bounded by the capacity, because a parent chain longer than the table would be a cycle,
     /// which the split protocol cannot build.
-    fn descends_from(&self, n: RegionName, ancestor: RegionName) -> bool {
+    fn descends_from(&self, n: RegionKey, ancestor: RegionKey) -> bool {
         let mut at = self.table.get(n).map_or(NO_PARENT, |r| r.parent);
         for _ in 0..N {
             if at == NO_PARENT {
@@ -751,8 +751,8 @@ impl<const N: usize> RegionTable<N> {
     /// This region's physical span as `(base_page, pages)`, or `None` for a dead name. Object
     /// revocation needs it to find which kernel objects live inside the region.
     #[must_use]
-    pub fn bounds(&self, name: RegionName) -> Option<(u64, u64)> {
-        self.table.get(name).map(|r| (r.base_page, r.pages))
+    pub fn bounds(&self, key: RegionKey) -> Option<(u64, u64)> {
+        self.table.get(key).map(|r| (r.base_page, r.pages))
     }
 
     /// Decide whether this region may be reclaimed, and claim it in the same borrow.
@@ -775,8 +775,8 @@ impl<const N: usize> RegionTable<N> {
     /// ```
     ///
     /// Name: provisional, minted 2026-09-24 (UTC) with the `table` module.
-    pub fn claim_for_destroy(&mut self, name: RegionName) -> Option<DestroyClaim> {
-        let r = self.table.get(name)?;
+    pub fn claim_for_destroy(&mut self, key: RegionKey) -> Option<DestroyClaim> {
+        let r = self.table.get(key)?;
         let is_root = r.parent == NO_PARENT;
         // The refuse/root/child decision is the Kani-proved arithmetic in the crate root. The last-in-first-out
         // input is irrelevant to a refusal and to the root case, so a placeholder is honest here;
@@ -807,7 +807,7 @@ impl<const N: usize> RegionTable<N> {
         }
         // The generation bump. Every `MemoryRegion` capability for this region stops resolving here, and
         // that is what makes the claim single-winner rather than merely first.
-        self.table.remove(name);
+        self.table.remove(key);
         Some(claim)
     }
 
@@ -1667,7 +1667,7 @@ mod interleavings {
 
         loom::model(|| {
             let table = Arc::new(Mutex::new(RegionTable::<2>::new()));
-            let name = table.lock().unwrap().insert_root(0x1000, 4).unwrap();
+            let key = table.lock().unwrap().insert_root(0x1000, 4).unwrap();
             // Stands in for the frame allocator: how many times the free loop ran over this run,
             // and which thread ran it. Two is the double free, in the units the bug report used.
             let freed = Arc::new(Mutex::new(Vec::<usize>::new()));
@@ -1677,7 +1677,7 @@ mod interleavings {
                     let table = Arc::clone(&table);
                     let freed = Arc::clone(&freed);
                     thread::spawn(move || {
-                        let claim = table.lock().unwrap().claim_for_destroy(name);
+                        let claim = table.lock().unwrap().claim_for_destroy(key);
                         if let Some(claim) = claim {
                             assert!(claim.is_root(), "a created region frees to the allocator");
                             assert_eq!((claim.base_page(), claim.pages()), (0x1000, 4));
@@ -1725,13 +1725,13 @@ mod interleavings {
         /// than in the crate's API so that nothing outside a loom run can call it.
         fn destroy_with_the_gap(
             table: &Mutex<RegionTable<2>>,
-            name: RegionName,
+            key: RegionKey,
             freed: &Mutex<usize>,
         ) {
             // 1. Decide under the lock.
             let captured = {
                 let guard = table.lock().unwrap();
-                let Some(r) = guard.table.get(name) else {
+                let Some(r) = guard.table.get(key) else {
                     return;
                 };
                 let is_root = r.parent == NO_PARENT;
@@ -1748,19 +1748,19 @@ mod interleavings {
             let _ = captured;
             *freed.lock().unwrap() += 1;
             // 4. And only now remove the slot, far too late to have decided anything.
-            table.lock().unwrap().table.remove(name);
+            table.lock().unwrap().table.remove(key);
         }
 
         loom::model(|| {
             let table = Arc::new(Mutex::new(RegionTable::<2>::new()));
-            let name = table.lock().unwrap().insert_root(0x1000, 4).unwrap();
+            let key = table.lock().unwrap().insert_root(0x1000, 4).unwrap();
             let freed = Arc::new(Mutex::new(0usize));
 
             let handles: Vec<_> = (0..2)
                 .map(|_| {
                     let table = Arc::clone(&table);
                     let freed = Arc::clone(&freed);
-                    thread::spawn(move || destroy_with_the_gap(&table, name, &freed))
+                    thread::spawn(move || destroy_with_the_gap(&table, key, &freed))
                 })
                 .collect();
             for h in handles {
@@ -1793,14 +1793,14 @@ mod interleavings {
 
         loom::model(|| {
             let table = Arc::new(Mutex::new(RegionTable::<2>::new()));
-            let name = table.lock().unwrap().insert_root(0x2000, 4).unwrap();
+            let key = table.lock().unwrap().insert_root(0x2000, 4).unwrap();
             let outcome = Arc::new(Mutex::new((None::<u64>, false)));
 
             let retyper = {
                 let table = Arc::clone(&table);
                 let outcome = Arc::clone(&outcome);
                 thread::spawn(move || {
-                    let page = table.lock().unwrap().retype_page(name);
+                    let page = table.lock().unwrap().retype_page(key);
                     outcome.lock().unwrap().0 = page;
                 })
             };
@@ -1808,7 +1808,7 @@ mod interleavings {
                 let table = Arc::clone(&table);
                 let outcome = Arc::clone(&outcome);
                 thread::spawn(move || {
-                    let claim = table.lock().unwrap().claim_for_destroy(name);
+                    let claim = table.lock().unwrap().claim_for_destroy(key);
                     if let Some(claim) = claim {
                         assert_eq!(claim.pages(), 4);
                         outcome.lock().unwrap().1 = true;
@@ -1848,7 +1848,7 @@ mod interleavings {
         loom::model(|| {
             let table = Arc::new(Mutex::new(RegionTable::<4>::new()));
             let parent = table.lock().unwrap().insert_root(0x3000, 8).unwrap();
-            let outcome = Arc::new(Mutex::new((None::<RegionName>, false)));
+            let outcome = Arc::new(Mutex::new((None::<RegionKey>, false)));
 
             let splitter = {
                 let table = Arc::clone(&table);

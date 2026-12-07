@@ -28,4 +28,4 @@ diff --git a/kernel/src/memory_region.rs b/kernel/src/memory_region.rs
 -    }
      let (child, reached, full) = {
          let mut table = REGIONS.lock();
-         let child = table.split(typed(parent), pages).map(RegionName::to_bits);
+         let child = table.split(typed(parent), pages).map(RegionKey::to_bits);
