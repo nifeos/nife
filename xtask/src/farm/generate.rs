@@ -156,8 +156,16 @@ pub(super) fn root_paths_under(body: &str, root: &str) -> String {
     out
 }
 
+/// What a column-0 `#[macro_export]` becomes in a copy. An exported macro would be a public item of
+/// `std` with no stability attribute, which std refuses, and a program's `carry_interfaces!` is no
+/// use inside std, so the copy keeps the macro as a private one that nothing calls.
+///
+/// Name: provisional, minted 2026-12-07 (UTC) by lane 1152-interfaces-note-from-moho-abi.
+const MACRO_EXPORT_REPLACEMENT: &str = "#[allow(unused_macros)]";
+
 /// One copied file's text as std takes it, before the doc-example strip: `text`, read from `src`,
-/// without its crate-level inner attributes and its trailing `#[cfg(test)]` module, with each
+/// without its crate-level inner attributes and its trailing `#[cfg(test)]` module, with a column-0
+/// `#[macro_export]` made private ([`MACRO_EXPORT_REPLACEMENT`]) and each
 /// column-0 `pub mod x;` inlined, or emptied when it is one of [`MODULES_LEFT_OUT`]. Refuses a file
 /// whose `pub mod` file cannot be read, and one that still names a source file the copy leaves behind
 /// ([`references_left_behind`]).
@@ -165,6 +173,13 @@ pub(super) fn copied_body(src: &Path, text: &str) -> Result<String, String> {
     let mut body: String = text
         .lines()
         .filter(|l| !l.trim_start().starts_with("#!["))
+        .map(|l| {
+            if l == "#[macro_export]" {
+                MACRO_EXPORT_REPLACEMENT
+            } else {
+                l
+            }
+        })
         .collect::<Vec<_>>()
         .join("\n");
     if let Some(idx) = body.find("\n#[cfg(test)]\nmod tests") {

@@ -828,9 +828,14 @@ const REFUSED_BY_MANIFEST: Refusal = (spawn_protocol::SPAWN_REFUSED_BY_MANIFEST,
 /// nothing says which system calls they were built against.
 fn serves_declared_abi(elf: &static_elf::Elf<'_>, kernel_version: u32) -> Result<(), Refusal> {
     let undeclared = spawn_protocol::interface_undeclared(kernel_version);
-    let interfaces = match elf.note(capability_manifest_note::OWNER, interfaces_note::INTERFACES) {
+    let interfaces = match elf.note(
+        capability_manifest_note::OWNER,
+        moho_abi::interfaces_note::INTERFACES,
+    ) {
         Ok(None) => return Err(undeclared),
-        Ok(Some(d)) => interfaces_note::decode_interfaces(d).map_err(|_| REFUSED_BY_MANIFEST)?,
+        Ok(Some(d)) => {
+            moho_abi::interfaces_note::Interfaces::decode(d).map_err(|_| REFUSED_BY_MANIFEST)?
+        }
         Err(_) => return Err(REFUSED_BY_MANIFEST),
     };
     if interfaces.version_of(moho_abi::INTERFACE_ID).is_none() {
@@ -886,7 +891,7 @@ pub(super) fn endowed_image(
 
 #[cfg(test)]
 mod tests {
-    use interfaces_note::{DeclaredInterface, InterfacesNote, descriptor_bytes, note_bytes};
+    use moho_abi::interfaces_note::{DeclaredInterface, InterfacesNote, note_bytes};
 
     use super::serves_declared_abi;
     extern crate std;
@@ -935,8 +940,8 @@ mod tests {
             id: moho_abi::INTERFACE_ID,
             version,
         }];
-        InterfacesNote::<{ note_bytes(1) }>::of::<{ descriptor_bytes(1) }>(&list)
-            .0
+        InterfacesNote::<{ note_bytes(1) }>::of(&list)
+            .as_bytes()
             .to_vec()
     }
 
@@ -1029,8 +1034,8 @@ mod tests {
             id: moho_abi::INTERFACE_ID + 1,
             version: moho_abi::VERSION,
         }];
-        let note = InterfacesNote::<{ note_bytes(1) }>::of::<{ descriptor_bytes(1) }>(&list)
-            .0
+        let note = InterfacesNote::<{ note_bytes(1) }>::of(&list)
+            .as_bytes()
             .to_vec();
         assert_eq!(
             refusal(&image(&note), moho_abi::VERSION),

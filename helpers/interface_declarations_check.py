@@ -11,7 +11,7 @@ condition covers only the crates that define a run-time format exchanged between
 released parts. Every other linked crate is a Rust API, which its Cargo version and a semver check
 guard, and it is declared nowhere.
 
-A program declares its formats with `interfaces_note::carry_interfaces!`, a list written
+A program declares its formats with `moho_abi::carry_interfaces!`, a list written
 by hand (the ruling of 2026-10-31 UTC leaves deriving it at package build to the first package that
 leaves the tree). What a program links is the workspace crates its source names (`crate::` paths,
 the list's own entries aside), closed over their normal dependencies in `cargo metadata`, less the
@@ -103,6 +103,7 @@ FOLDED = {
     'moho_abi::counter_frequency': 'counter_frequency_contract',
     'moho_abi::entropy': 'entropy_contract',
     'moho_abi::grant': 'grant_contract',
+    'moho_abi::interfaces_note': 'interfaces_note',
 }
 
 # Linked crates that define no run-time format another released part reads: a Rust API only.
