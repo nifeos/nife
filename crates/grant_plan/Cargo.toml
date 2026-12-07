@@ -45,4 +45,4 @@ byte_glob = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/by
 # by verb. A program reads them without linking this parser. And the argument page's
 # layout: `argv` assembles a line's words onto it, so the shell and the program
 # that reads the page share one definition.
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "4f8313cf6d7e6d987c9af74e850a588ed01a90b2" }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "951dfc9020f49f982349ff760a9c768ad14cad44" }

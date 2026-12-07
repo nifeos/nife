@@ -42,7 +42,7 @@ fn install_scheduled_program() {
 const EEXIST: i32 = 17;
 
 /// Ensure `name` exists as a subtree under `fs_ep`'s root, as `identity_provisioner.rs`'s
-/// `mkdir_home` does: [`file_system_contract::file_system::Operation::MKDIR`] with [`file_system_contract::directory::rights::ALL`] and
+/// `mkdir_home` does: [`moho_abi::file_system::Operation::MKDIR`] with [`moho_abi::file_system::directory::rights::ALL`] and
 /// the identity string as the name (DECISIONS §117 (a principal's subtree is named by its identity
 /// string)). The FS root is the whole test binary's shared fixture and another suite may have made
 /// the name already, so `EEXIST` is tolerated.
@@ -57,20 +57,20 @@ fn ensure_home_subtree(fs_ep: sched::RendezvousId, fs_page_frame: u64, name: &[u
     let page = unsafe {
         core::slice::from_raw_parts_mut(
             mmu::phys_to_virt(fs_page_frame) as *mut u8,
-            file_system_contract::PAGE_BYTES,
+            moho_abi::file_system::PAGE_BYTES,
         )
     };
     page[..name.len()].copy_from_slice(name);
     let r = sched::ipc_call(
         fs_ep,
         [
-            file_system_contract::file_system::request(
-                file_system_contract::file_system::Operation::MKDIR,
-                file_system_contract::file_system::ROOT,
+            moho_abi::file_system::request(
+                moho_abi::file_system::Operation::MKDIR,
+                moho_abi::file_system::ROOT,
                 name.len() as u64,
             )
             .expect("a request the contract packs"),
-            file_system_contract::directory::rights::ALL,
+            moho_abi::file_system::directory::rights::ALL,
         ],
     );
     match file_system_contract::error::code(r[0] as i64) {
@@ -85,8 +85,8 @@ fn ensure_home_subtree(fs_ep: sched::RendezvousId, fs_page_frame: u64, name: &[u
             let _ = sched::ipc_call(
                 fs_ep,
                 [
-                    file_system_contract::file_system::request(
-                        file_system_contract::file_system::Operation::CLOSE,
+                    moho_abi::file_system::request(
+                        moho_abi::file_system::Operation::CLOSE,
                         r[0],
                         0,
                     )

@@ -127,7 +127,7 @@ pub(super) fn fs_walk() {
         println!("bench-probe: fs_walk skipped (a program is missing from the archive)");
         return;
     };
-    use file_system_contract::directory;
+    use moho_abi::file_system::directory;
     let Some(spawned) = crate::user::fs_service::start_std_narrowed(
         blk,
         server,
@@ -155,7 +155,7 @@ pub(super) fn fs_walk_bound() {
     ) else {
         return;
     };
-    use file_system_contract::directory;
+    use moho_abi::file_system::directory;
     let Some(spawned) = crate::user::fs_service::start_std_bound(
         blk,
         server,
@@ -200,7 +200,7 @@ pub(super) fn rg_search() {
         println!("bench-probe: rg_search skipped (no rg in the archive; cargo xtask basalt-fetch)");
         return;
     };
-    use file_system_contract::directory;
+    use moho_abi::file_system::directory;
     use file_system_fixture::walk as tree;
     let hertz = crate::arch::timer::frequency();
     let mut searched = [0u64; RG_SEARCH_RUNS];

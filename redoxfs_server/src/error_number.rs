@@ -9,7 +9,8 @@
 //!
 //! Name: provisional, minted 2026-12-02 (UTC) by lane/errno-freebsd.
 
-use file_system_contract::extended_attribute;
+use moho_abi::service_error::Code;
+use moho_abi::file_system::extended_attribute;
 use syscall::error;
 
 /// Every name both numberings define (bar `EWOULDBLOCK`, which is FreeBSD's `EAGAIN` and which the
@@ -100,7 +101,7 @@ const BY_NAME: [(i32, i32); 84] = [
     (error::EPROTO, 92),
     (error::ENOTRECOVERABLE, 95),
     (error::EOWNERDEAD, 96),
-    (error::ENODATA, extended_attribute::ENOATTR),
+    (error::ENODATA, Code::AttributeNotFound),
 ];
 
 /// FreeBSD's `EIO`, the answer for an engine error no FreeBSD name means.
@@ -128,7 +129,7 @@ pub(crate) fn from_wire(wire: i32) -> i32 {
 
 #[cfg(test)]
 mod tests {
-    use file_system_contract::directory;
+    use moho_abi::file_system::directory;
 
     use super::*;
 
@@ -147,11 +148,11 @@ mod tests {
     #[test]
     fn the_contracts_own_constants_come_out_of_the_engines_names() {
         let pairs = [
-            (error::ENOTEMPTY, directory::ENOTEMPTY),
-            (error::EROFS, directory::EROFS),
-            (error::EPERM, directory::EPERM),
-            (error::ENODATA, extended_attribute::ENOATTR),
-            (error::ERANGE, extended_attribute::ERANGE),
+            (error::ENOTEMPTY, Code::DirectoryNotEmpty),
+            (error::EROFS, Code::ReadOnlyFilesystem),
+            (error::EPERM, Code::PermissionDenied),
+            (error::ENODATA, Code::AttributeNotFound),
+            (error::ERANGE, Code::InvalidAttributeName),
             (error::ELOOP, subtree_scope::Refusal::Symlink.errno()),
         ];
         for (i, (engine, contract)) in pairs.into_iter().enumerate() {

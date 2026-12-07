@@ -8,6 +8,7 @@
 extern crate std;
 
 use std::vec;
+use moho_abi::service_error::Code;
 use std::vec::Vec;
 
 use super::*;
@@ -86,7 +87,7 @@ fn logical_block_bytes_answers_blk_size_or_512() {
     for bytes in [0, 256, 768, 8192] {
         assert_eq!(
             logical_block_bytes(Some(bytes)),
-            file_system_contract::error::word(22)
+            Code::InvalidInput.word()
         );
     }
 }

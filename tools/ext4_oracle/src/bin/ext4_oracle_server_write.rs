@@ -26,14 +26,17 @@
 //!
 //! Name: provisional, minted 2026-11-28 (UTC) by lane/190-ext4-server-write-oracle. calef names
 //! files.
+use moho_abi::service_error::Code;
 use std::fs::{File, OpenOptions};
 use std::io::{BufRead, Write};
 use std::os::unix::fs::FileExt;
 
 use ext4_oracle_manifest::volume::{self, Ext4Volume};
 use ext4_server::{BlockDevice, ErrorNumber, Server};
-use file_system_contract::directory::{self, rights};
-use file_system_contract::{block, extended_attribute, file_system};
+use moho_abi::file_system::directory::{self, rights};
+use moho_abi::block;
+use moho_abi::file_system::extended_attribute;
+use moho_abi::file_system;
 
 /// The image file as a block device of `logical_block_bytes`-byte sectors.
 struct FileBlocks {
@@ -172,7 +175,7 @@ impl Client {
 
     /// The parent directory's handle and the last component of an absolute path.
     fn parent<'a>(&mut self, path: &'a str) -> Result<(u64, &'a [u8]), ErrorNumber> {
-        let (parent, name) = path.rsplit_once('/').ok_or(directory::EINVAL)?;
+        let (parent, name) = path.rsplit_once('/').ok_or(Code::InvalidInput)?;
         Ok((self.directory(parent)?, name.as_bytes()))
     }
 
@@ -186,7 +189,7 @@ impl Client {
             below,
             rights::READ | rights::WRITE,
         ) {
-            Err(directory::EISDIR) => self.directory(path),
+            Err(Code::IsADirectory) => self.directory(path),
             other => other,
         }
     }
@@ -261,11 +264,11 @@ fn number(words: &[&str], index: usize) -> Result<u64, ErrorNumber> {
     words
         .get(index)
         .and_then(|w| w.parse().ok())
-        .ok_or(directory::EINVAL)
+        .ok_or(Code::InvalidInput)
 }
 
 fn word<'a>(words: &[&'a str], index: usize) -> Result<&'a str, ErrorNumber> {
-    words.get(index).copied().ok_or(directory::EINVAL)
+    words.get(index).copied().ok_or(Code::InvalidInput)
 }
 
 /// `fill <directory> <count> <prefix> [<length> <seed>]`: create `count` files, each optionally
@@ -374,7 +377,7 @@ fn apply(c: &mut Client, line: &str) -> Result<(), Refused> {
             })?;
         }
         "put" => {
-            let bytes = std::fs::read(word(&words, 2)?).map_err(|_| directory::EINVAL)?;
+            let bytes = std::fs::read(word(&words, 2)?).map_err(|_| Code::InvalidInput)?;
             let file = c.create(word(&words, 1)?)?;
             let written = c.write(file, 0, &bytes);
             c.close(file)?;
@@ -383,7 +386,7 @@ fn apply(c: &mut Client, line: &str) -> Result<(), Refused> {
         "sync" => {
             c.call(file_system::Operation::SYNC, file_system::ROOT, 0, 0)?;
         }
-        _ => return Err(Refused::Server(directory::EINVAL)),
+        _ => return Err(Refused::Server(Code::InvalidInput)),
     }
     Ok(())
 }

@@ -27,6 +27,7 @@
 
 extern crate alloc;
 
+use moho_abi::service_error::Code;
 use alloc::format;
 use alloc::rc::Rc;
 use alloc::string::String;
@@ -37,7 +38,7 @@ use ext4_server::{
     BlockDevice, DirectoryEntry, ErrorNumber, NodeId, NodeKind, NodeStatus, Removed, Sectors,
     VALUE_TOO_LARGE, Volume, VolumeStatistics,
 };
-use file_system_contract::directory;
+use moho_abi::file_system::directory;
 use rsext4::error::Ext4Result;
 use rsext4::*;
 
@@ -197,14 +198,14 @@ const CONTEXT: MutationContext = MutationContext::new(0, 0, 0, 0);
 fn error_number(error: Ext4Error) -> ErrorNumber {
     match error.kind() {
         Ext4ErrorKind::NotFound => 2,
-        Ext4ErrorKind::NotDirectory => directory::ENOTDIR,
-        Ext4ErrorKind::IsDirectory => directory::EISDIR,
+        Ext4ErrorKind::NotDirectory => Code::NotADirectory,
+        Ext4ErrorKind::IsDirectory => Code::IsADirectory,
         Ext4ErrorKind::AlreadyExists => ext4_server::ALREADY_EXISTS,
         Ext4ErrorKind::NoSpace => NO_SPACE,
         Ext4ErrorKind::NotEmpty => NOT_EMPTY,
         Ext4ErrorKind::TooManyLinks => TOO_MANY_LINKS,
         Ext4ErrorKind::FileTooLarge => ext4_server::FILE_TOO_LARGE,
-        Ext4ErrorKind::ReadOnly => directory::EROFS,
+        Ext4ErrorKind::ReadOnly => Code::ReadOnlyFilesystem,
         _ => ext4_server::INPUT_OUTPUT_ERROR,
     }
 }
@@ -259,7 +260,7 @@ impl<B: BlockDevice> Volume for Ext4Volume<B> {
         directory: NodeId,
         name: &[u8],
     ) -> Result<Option<(NodeId, NodeKind)>, ErrorNumber> {
-        let name = FileName::new(name).map_err(|_| directory::EINVAL)?;
+        let name = FileName::new(name).map_err(|_| Code::InvalidInput)?;
         let found = self
             .file_system
             .lookup_child(inode_number(directory)?, name)
@@ -370,7 +371,7 @@ impl<B: BlockDevice> Volume for Ext4Volume<B> {
     }
 
     fn create_file(&mut self, directory: NodeId, name: &[u8]) -> Result<NodeId, ErrorNumber> {
-        let name = FileName::new(name).map_err(|_| directory::EINVAL)?;
+        let name = FileName::new(name).map_err(|_| Code::InvalidInput)?;
         let permissions = FilePermissions::new(FILE_PERMISSIONS).map_err(error_number)?;
         let information = self
             .file_system
@@ -380,7 +381,7 @@ impl<B: BlockDevice> Volume for Ext4Volume<B> {
     }
 
     fn create_directory(&mut self, directory: NodeId, name: &[u8]) -> Result<NodeId, ErrorNumber> {
-        let name = FileName::new(name).map_err(|_| directory::EINVAL)?;
+        let name = FileName::new(name).map_err(|_| Code::InvalidInput)?;
         let permissions = FilePermissions::new(DIRECTORY_PERMISSIONS).map_err(error_number)?;
         let information = self
             .file_system
@@ -409,8 +410,8 @@ impl<B: BlockDevice> Volume for Ext4Volume<B> {
         to_directory: NodeId,
         to_name: &[u8],
     ) -> Result<Option<Removed>, ErrorNumber> {
-        let from_name = FileName::new(from_name).map_err(|_| directory::EINVAL)?;
-        let to_name = FileName::new(to_name).map_err(|_| directory::EINVAL)?;
+        let from_name = FileName::new(from_name).map_err(|_| Code::InvalidInput)?;
+        let to_name = FileName::new(to_name).map_err(|_| Code::InvalidInput)?;
         let outcome = self
             .file_system
             .rename(
@@ -425,7 +426,7 @@ impl<B: BlockDevice> Volume for Ext4Volume<B> {
     }
 
     fn remove_file(&mut self, directory: NodeId, name: &[u8]) -> Result<Removed, ErrorNumber> {
-        let name = FileName::new(name).map_err(|_| directory::EINVAL)?;
+        let name = FileName::new(name).map_err(|_| Code::InvalidInput)?;
         self.file_system
             .unlink(inode_number(directory)?, name)
             .map(removed)
@@ -433,7 +434,7 @@ impl<B: BlockDevice> Volume for Ext4Volume<B> {
     }
 
     fn remove_directory(&mut self, directory: NodeId, name: &[u8]) -> Result<Removed, ErrorNumber> {
-        let name = FileName::new(name).map_err(|_| directory::EINVAL)?;
+        let name = FileName::new(name).map_err(|_| Code::InvalidInput)?;
         self.file_system
             .remove_empty_directory(inode_number(directory)?, name)
             .map(removed)

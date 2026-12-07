@@ -39,7 +39,8 @@
 //! (`block_driver`) and says what it holds. The name `virtio` stays reserved for a library cut later
 //! from what the six copies of the virtio-mmio handshake share.
 
-use file_system_contract::block;
+use moho_abi::block;
+use moho_abi::service_error::Code;
 use user_mode_runtime::virtual_io::{read_register, virtual_io_ring_barrier, write_register};
 use user_mode_runtime::{
     exit, interrupt_acknowledge, interrupt_wait, receive_request, reply, send,
@@ -1694,12 +1695,12 @@ pub fn run_block_server(direct_memory_access_physical_address: u64) -> ! {
     // first read completion. SEND rendezvous, so this also paces the test past bring-up.
     send(
         BLOCK_READY_ENDPOINT,
-        file_system_contract::start_conventions::READY,
+        caretaker_start_conventions::READY,
         0,
         0,
     );
     // How many device flushes have completed. Answered back on every successful `block::Operation::FLUSH`, so a
-    // client can tell a real round trip from a constant yes: see `file_system_contract::block::Operation::FLUSH`.
+    // client can tell a real round trip from a constant yes: see `moho_abi::block::Operation::FLUSH`.
     let mut flushes: i64 = 0;
     loop {
         // RECEIVE_CAPABILITY: (first word, the Reply, second word = the starting block index). The Reply is
@@ -1714,7 +1715,7 @@ pub fn run_block_server(direct_memory_access_physical_address: u64) -> ! {
         // blocks than asked without saying so.
         let Some(count) = block::request_block_count(first_word) else {
             if let Some(to) = to {
-                reply(to, file_system_contract::error::word(22) as u64, 0); // EINVAL
+                reply(to, Code::InvalidInput.word() as u64, 0);
             }
             continue;
         };
@@ -1723,19 +1724,19 @@ pub fn run_block_server(direct_memory_access_physical_address: u64) -> ! {
         let answer: i64 = match operation {
             block::Operation::READ | block::Operation::WRITE => {
                 match transfer_first_sector(block, count, capacity_sectors) {
-                    // EINVAL: some block of the request lies past the end of the disk.
-                    None => file_system_contract::error::word(22),
+                    // InvalidInput: some block of the request lies past the end of the disk.
+                    None => Code::InvalidInput.word(),
                     Some(sector) => {
                         let done = if operation == block::Operation::READ {
                             block_read(direct_memory_access_physical_address, sector, count)
                         } else {
                             block_write(direct_memory_access_physical_address, sector, count)
                         };
-                        // EIO: the device took the request and completed it with a non-OK status.
+                        // InputOutputError: the device took the request and completed it with a non-OK status.
                         if done {
                             0
                         } else {
-                            file_system_contract::error::word(5)
+                            Code::InputOutputError.word()
                         }
                     }
                 }
@@ -1743,19 +1744,19 @@ pub fn run_block_server(direct_memory_access_physical_address: u64) -> ! {
             block::Operation::GET_SIZE_BYTES => disk_size_bytes(capacity_sectors),
             block::Operation::GET_LOGICAL_BLOCK_BYTES => logical_block_bytes,
             // The one verb that can refuse for a reason outside this program. A device that never
-            // offered the feature gets EOPNOTSUPP rather than a zero, because a zero here is a lie
-            // about somebody's data; see `file_system_contract::block::Operation::FLUSH`.
+            // offered the feature gets Unsupported rather than a zero, because a zero here is a lie
+            // about somebody's data; see `moho_abi::block::Operation::FLUSH`.
             block::Operation::FLUSH => {
                 if !can_flush {
-                    -45 // EOPNOTSUPP: this device has no flush, and pretending otherwise is the bug
+                    Code::Unsupported.word() // this device has no flush, and pretending otherwise is the bug
                 } else if block_flush(direct_memory_access_physical_address) {
                     flushes += 1;
                     flushes
                 } else {
-                    -5 // EIO: the device took the request and completed it with a non-OK status
+                    Code::InputOutputError.word() // the device took the request and completed it with a non-OK status
                 }
             }
-            _ => -22, // EINVAL: an opcode this server does not implement
+            _ => Code::UnknownOperation.word(), // an opcode this server does not implement
         };
         // Answer through the one-shot Reply, which the kernel consumes.
         if let Some(to) = to {

@@ -80,7 +80,7 @@ const FS_VA: u64 = moho_abi::layout::PAIR_PAGES
 // ..)` having already returned true), the same condition the hand-rolled comment this replaces
 // relied on (milestone 139 round 2; see `user_mode_runtime::mapped_window`).
 const FS_WINDOW: MappedWindow =
-    unsafe { MappedWindow::new(FS_VA, file_system_contract::PAGE_BYTES as u64) };
+    unsafe { MappedWindow::new(FS_VA, moho_abi::file_system::PAGE_BYTES as u64) };
 
 /// **Present the credential and prove what came back.** The whole of what every credential case
 /// needs: two identities' correct credentials, a wrong secret, an identity with no home subtree, and
@@ -421,9 +421,9 @@ fn prove_the_directory(behavior: u64, identity: &[u8], dir_ep: u64, region: u64)
     let mut hint = 0u64;
     let (r0, _) = call(
         dir_ep,
-        file_system_contract::file_system::request(
-            file_system_contract::file_system::Operation::READDIR,
-            file_system_contract::file_system::ROOT,
+        moho_abi::file_system::request(
+            moho_abi::file_system::Operation::READDIR,
+            moho_abi::file_system::ROOT,
             0,
         )
         .expect("a request the contract packs"),
@@ -593,7 +593,7 @@ fn schedule(behaviour: u64, budget: u64, dir: u64) -> u64 {
 /// the root of the delegated directory, which is the identity's own subtree), replacing whatever
 /// was there. `true` when every byte landed.
 fn store_schedule(dir: u64, doc: &[u8]) -> bool {
-    use file_system_contract::file_system;
+    use moho_abi::file_system;
     let name = timetable_store::SCHEDULE_FILE_NAME.as_bytes();
     put_page(name);
     let (mut h, _) = call(
@@ -677,15 +677,15 @@ fn get_page(n: usize, out: &mut [u8]) {
 
 /// `CREATE` [`MARKER_NAME`] under `dir` and `WRITE` `content` into it, then `CLOSE` the handle.
 /// `true` only if every step succeeded. Create is create, not create-or-open
-/// (`file_system_contract::file_system::Operation::CREATE`'s own contract), so this fails loudly rather than overwriting a marker a
+/// (`moho_abi::file_system::Operation::CREATE`'s own contract), so this fails loudly rather than overwriting a marker a
 /// previous run left behind, which would silently defeat the isolation proof this behaviour exists
 /// for.
 fn write_marker(dir: u64, content: &[u8]) -> bool {
     put_page(MARKER_NAME.as_bytes());
     let (h, _) = call(
         dir,
-        file_system_contract::file_system::request(
-            file_system_contract::file_system::Operation::CREATE,
+        moho_abi::file_system::request(
+            moho_abi::file_system::Operation::CREATE,
             0,
             MARKER_NAME.len() as u64,
         )
@@ -698,8 +698,8 @@ fn write_marker(dir: u64, content: &[u8]) -> bool {
     put_page(content);
     let (w, _) = call(
         dir,
-        file_system_contract::file_system::request(
-            file_system_contract::file_system::Operation::WRITE,
+        moho_abi::file_system::request(
+            moho_abi::file_system::Operation::WRITE,
             h,
             content.len() as u64,
         )
@@ -709,8 +709,8 @@ fn write_marker(dir: u64, content: &[u8]) -> bool {
     let ok = w as i64 == content.len() as i64;
     let _ = call(
         dir,
-        file_system_contract::file_system::request(
-            file_system_contract::file_system::Operation::CLOSE,
+        moho_abi::file_system::request(
+            moho_abi::file_system::Operation::CLOSE,
             h,
             0,
         )
@@ -727,8 +727,8 @@ fn is_absent(dir: u64, name: &str) -> bool {
     put_page(name.as_bytes());
     let (r0, _) = call(
         dir,
-        file_system_contract::file_system::request(
-            file_system_contract::file_system::Operation::OPEN,
+        moho_abi::file_system::request(
+            moho_abi::file_system::Operation::OPEN,
             0,
             name.len() as u64,
         )
@@ -746,8 +746,8 @@ fn read_marker(dir: u64) -> Option<u64> {
     put_page(MARKER_NAME.as_bytes());
     let (h, _) = call(
         dir,
-        file_system_contract::file_system::request(
-            file_system_contract::file_system::Operation::OPEN,
+        moho_abi::file_system::request(
+            moho_abi::file_system::Operation::OPEN,
             0,
             MARKER_NAME.len() as u64,
         )
@@ -759,8 +759,8 @@ fn read_marker(dir: u64) -> Option<u64> {
     }
     let (n, _) = call(
         dir,
-        file_system_contract::file_system::request(
-            file_system_contract::file_system::Operation::READ,
+        moho_abi::file_system::request(
+            moho_abi::file_system::Operation::READ,
             h,
             16,
         )
@@ -769,8 +769,8 @@ fn read_marker(dir: u64) -> Option<u64> {
     );
     let _ = call(
         dir,
-        file_system_contract::file_system::request(
-            file_system_contract::file_system::Operation::CLOSE,
+        moho_abi::file_system::request(
+            moho_abi::file_system::Operation::CLOSE,
             h,
             0,
         )
@@ -797,9 +797,9 @@ fn teardown_directory(dir: u64, region: u64) -> u64 {
     };
     let (r0, _) = call(
         dir,
-        file_system_contract::file_system::request(
-            file_system_contract::file_system::Operation::READDIR,
-            file_system_contract::file_system::ROOT,
+        moho_abi::file_system::request(
+            moho_abi::file_system::Operation::READDIR,
+            moho_abi::file_system::ROOT,
             0,
         )
         .expect("a request the contract packs"),

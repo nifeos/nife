@@ -3,11 +3,15 @@
 //!
 //! Name: provisional, minted 2026-11-28 (UTC) by milestone/190-ext4-server-write-half.
 
+use moho_abi::service_error::Code;
 use alloc::vec;
 use alloc::vec::Vec;
 
-use file_system_contract::directory::{self, rights};
-use file_system_contract::{block, directory_entry, extended_attribute, file_system};
+use moho_abi::file_system::directory::rights;
+use moho_abi::block;
+use moho_abi::file_system::directory_entry;
+use moho_abi::file_system::extended_attribute;
+use moho_abi::file_system;
 
 use crate::tests::{Client, FAKE_NOW, Fake, error_word};
 use crate::{
@@ -150,7 +154,7 @@ fn create_is_create_not_create_or_open() {
     for bad in [&b""[..], b".", b"..", b"a/b", b"a\0b"] {
         assert_eq!(
             c.named(file_system::Operation::CREATE, docs, bad, 0).0,
-            error_word(directory::EINVAL)
+            error_word(Code::InvalidInput)
         );
     }
     assert_eq!(
@@ -161,14 +165,14 @@ fn create_is_create_not_create_or_open() {
             0
         )
         .0,
-        error_word(directory::EINVAL)
+        error_word(Code::InvalidInput)
     );
     // A file handle is not a directory.
     let (file, _) = c.named(file_system::Operation::OPEN, docs, b"a.txt", rights::READ);
     assert_eq!(
         c.named(file_system::Operation::CREATE, file as u64, b"x", 0)
             .0,
-        error_word(directory::ENOTDIR)
+        error_word(Code::NotADirectory)
     );
 }
 
@@ -187,26 +191,26 @@ fn each_mutating_verb_refuses_a_handle_without_its_right() {
     ] {
         assert_eq!(
             c.named(operation, reader, b"missing", 0).0,
-            error_word(directory::EROFS),
+            error_word(Code::ReadOnlyFilesystem),
             "verb {operation:?}"
         );
     }
     assert_eq!(
         c.rename(reader, b"missing", reader, b"other"),
-        error_word(directory::EROFS)
+        error_word(Code::ReadOnlyFilesystem)
     );
     assert_eq!(
         c.call(file_system::Operation::SYNC, reader, 0, 0).0,
-        error_word(directory::EROFS)
+        error_word(Code::ReadOnlyFilesystem)
     );
     assert_eq!(
         c.set_attribute(reader, b"user.x", b"1"),
-        error_word(directory::EROFS)
+        error_word(Code::ReadOnlyFilesystem)
     );
     assert_eq!(
         c.named(file_system::Operation::REMOVEXATTR, reader, b"user.x", 0)
             .0,
-        error_word(directory::EROFS)
+        error_word(Code::ReadOnlyFilesystem)
     );
     // A file opened through it carries READ and not WRITE.
     let (file, _) = c.named(
@@ -216,10 +220,10 @@ fn each_mutating_verb_refuses_a_handle_without_its_right() {
         rights::READ,
     );
     let file = file as u64;
-    assert_eq!(c.write(file, 0, b"x"), error_word(directory::EROFS));
+    assert_eq!(c.write(file, 0, b"x"), error_word(Code::ReadOnlyFilesystem));
     assert_eq!(
         c.call(file_system::Operation::TRUNCATE, file, 0, 0).0,
-        error_word(directory::EROFS)
+        error_word(Code::ReadOnlyFilesystem)
     );
     assert_eq!(c.server.volume().get(4).unwrap().bytes, b"hello, ext4");
     // RENAME needs REMOVE on the source and CREATE on the destination: each alone is short.
@@ -227,15 +231,15 @@ fn each_mutating_verb_refuses_a_handle_without_its_right() {
     let creator = c.narrowed(rights::CREATE | rights::DESCEND);
     assert_eq!(
         c.rename(creator, b"old", remover, b"older"),
-        error_word(directory::EROFS)
+        error_word(Code::ReadOnlyFilesystem)
     );
     assert_eq!(
         c.rename(remover, b"old", remover, b"older"),
-        error_word(directory::EROFS)
+        error_word(Code::ReadOnlyFilesystem)
     );
     assert_eq!(
         c.rename(creator, b"old", creator, b"older"),
-        error_word(directory::EROFS)
+        error_word(Code::ReadOnlyFilesystem)
     );
     assert_eq!(c.rename(remover, b"old", creator, b"older"), 0);
     // Setting a time asks WRITE, and a time of one's choosing also SET_MODIFICATION_TIME_AT.
@@ -248,7 +252,7 @@ fn each_mutating_verb_refuses_a_handle_without_its_right() {
             5
         )
         .0,
-        error_word(directory::EROFS)
+        error_word(Code::ReadOnlyFilesystem)
     );
     assert_eq!(
         c.named(
@@ -328,14 +332,14 @@ fn make_directory_hands_back_a_capability_no_wider_than_its_parent() {
             rights::PARENT_RIGHTS
         )
         .0,
-        error_word(directory::EPERM)
+        error_word(Code::PermissionDenied)
     );
     // Asking for more than the parent holds is short, and refused.
     let narrow = c.narrowed(rights::CREATE | rights::DESCEND);
     assert_eq!(
         c.named(file_system::Operation::MKDIR, narrow, b"x", rights::ALL)
             .0,
-        error_word(directory::EPERM)
+        error_word(Code::PermissionDenied)
     );
     assert!(!c.names(ROOT).contains(&b"x".to_vec()));
 }
@@ -366,21 +370,21 @@ fn rename_follows_the_contract_kind_by_kind() {
     // A file over a directory, a directory over a file.
     assert_eq!(
         c.rename(ROOT, b"old", ROOT, b"docs"),
-        error_word(directory::EISDIR)
+        error_word(Code::IsADirectory)
     );
     assert_eq!(
         c.rename(ROOT, b"docs", ROOT, b"old"),
-        error_word(directory::ENOTDIR)
+        error_word(Code::NotADirectory)
     );
     // A directory moved between directories.
     assert_eq!(
         c.rename(ROOT, b"made", docs, b"made"),
-        error_word(directory::EINVAL)
+        error_word(Code::InvalidInput)
     );
     // A non-empty destination directory, then an empty one, which is replaced.
     assert_eq!(
         c.rename(ROOT, b"docs", ROOT, b"made"),
-        error_word(directory::ENOTEMPTY)
+        error_word(Code::DirectoryNotEmpty)
     );
     let empty = c
         .named(
@@ -400,7 +404,7 @@ fn rename_follows_the_contract_kind_by_kind() {
     c.window[..3].copy_from_slice(b"old");
     assert_eq!(
         c.call(file_system::Operation::RENAME, ROOT, 3, w1).0,
-        error_word(directory::EINVAL)
+        error_word(Code::InvalidInput)
     );
 }
 
@@ -460,7 +464,7 @@ fn a_removed_file_is_released_when_its_last_handle_closes() {
     );
     assert_eq!(
         c.named(file_system::Operation::UNLINK, ROOT, b"docs", 0).0,
-        error_word(directory::EISDIR)
+        error_word(Code::IsADirectory)
     );
 }
 
@@ -469,11 +473,11 @@ fn a_removed_directory_leaves_its_handles_answering_no_such_entry() {
     let mut c = Client::writable();
     assert_eq!(
         c.named(file_system::Operation::RMDIR, ROOT, b"docs", 0).0,
-        error_word(directory::ENOTEMPTY)
+        error_word(Code::DirectoryNotEmpty)
     );
     assert_eq!(
         c.named(file_system::Operation::RMDIR, ROOT, b"old", 0).0,
-        error_word(directory::ENOTDIR)
+        error_word(Code::NotADirectory)
     );
     let made = c
         .named(
@@ -531,11 +535,11 @@ fn extended_attributes_are_set_replaced_and_removed() {
     assert_eq!(
         c.named(file_system::Operation::REMOVEXATTR, h, b"user.new", 0)
             .0,
-        error_word(extended_attribute::ENOATTR)
+        error_word(Code::AttributeNotFound)
     );
     assert_eq!(
         c.set_attribute(h, b"", b"x"),
-        error_word(extended_attribute::ERANGE)
+        error_word(Code::InvalidAttributeName)
     );
     let longest = vec![7u8; extended_attribute::MAXIMUM_VALUE_BYTES];
     assert_eq!(c.set_attribute(h, b"user.longest", &longest), 0);
@@ -547,18 +551,18 @@ fn extended_attributes_are_set_replaced_and_removed() {
     let long = vec![7u8; extended_attribute::MAXIMUM_VALUE_BYTES + 1];
     assert_eq!(
         c.set_attribute(h, b"user.long", &long),
-        error_word(extended_attribute::E2BIG)
+        error_word(Code::ValueTooLarge)
     );
     assert_eq!(
         c.set_attribute_of_kind(h, b"user.kind", b"x", extended_attribute::RAW + 1),
-        error_word(directory::EINVAL)
+        error_word(Code::InvalidInput)
     );
     // A value that would run past the page is refused, not clamped.
     c.window[..6].copy_from_slice(b"user.x");
     let w1 = extended_attribute::specification(extended_attribute::RAW, 4091);
     assert_eq!(
         c.call(file_system::Operation::SETXATTR, h, 6, w1).0,
-        error_word(directory::EINVAL)
+        error_word(Code::InvalidInput)
     );
     // Room for a new name runs out at the contract's limit; a held name can still change.
     let held = c.server.volume().get(4).unwrap().attributes.len();
@@ -568,7 +572,7 @@ fn extended_attributes_are_set_replaced_and_removed() {
     }
     assert_eq!(
         c.set_attribute(h, b"user.over", b"1"),
-        error_word(extended_attribute::ENOSPC)
+        error_word(Code::StorageFull)
     );
     assert_eq!(c.set_attribute(h, b"user.comment", b"third"), 0);
 }
@@ -651,15 +655,15 @@ fn a_device_with_only_the_read_half_refuses_writes_and_flushes() {
     let mut device = ReadHalfOnlyBlocks;
     assert_eq!(
         device.write_block(0, &[0u8; block::BLOCK_BYTES]),
-        Err(directory::EROFS)
+        Err(Code::ReadOnlyFilesystem)
     );
-    assert_eq!(device.flush(), Err(directory::EROFS));
+    assert_eq!(device.flush(), Err(Code::ReadOnlyFilesystem));
 }
 
 #[test]
 fn a_device_with_only_the_read_half_cannot_say_its_logical_block_size() {
     let mut device = ReadHalfOnlyBlocks;
-    assert_eq!(device.logical_block_bytes(), Err(directory::EINVAL));
+    assert_eq!(device.logical_block_bytes(), Err(Code::InvalidInput));
     // So a mount reads it as 512-byte sectors and never writes it.
     let sectors = Sectors::mount(ReadHalfOnlyBlocks).unwrap();
     assert_eq!(sectors.sector_bytes(), crate::SECTOR_BYTES);
@@ -749,13 +753,13 @@ fn a_mount_reads_in_the_logical_block_size_the_device_answers() {
 
 #[test]
 fn a_device_that_cannot_say_its_logical_block_size_is_read_but_never_written() {
-    let mut sectors = Sectors::mount(memory(Err(directory::EINVAL))).unwrap();
+    let mut sectors = Sectors::mount(memory(Err(Code::InvalidInput))).unwrap();
     assert_eq!(sectors.sector_bytes(), crate::SECTOR_BYTES);
     assert!(!sectors.is_writable());
     let mut out = [0u8; 512];
     assert_eq!(sectors.read(0, 1, &mut out), Ok(()));
-    assert_eq!(sectors.write(0, 1, &out), Err(directory::EROFS));
-    assert_eq!(sectors.flush(), Err(directory::EROFS));
+    assert_eq!(sectors.write(0, 1, &out), Err(Code::ReadOnlyFilesystem));
+    assert_eq!(sectors.flush(), Err(Code::ReadOnlyFilesystem));
     // Nothing reached the device.
     assert_eq!(sectors.device().flushes, 0);
     assert_eq!(sectors.device().blocks, vec![[0u8; block::BLOCK_BYTES]; 2]);
@@ -824,7 +828,7 @@ impl Volume for ReadHalfOnly {
 #[test]
 fn a_volume_with_only_the_read_half_refuses_every_write_read_only() {
     let mut v = ReadHalfOnly;
-    let read_only = directory::EROFS;
+    let read_only = Code::ReadOnlyFilesystem;
     assert!(!v.is_writable());
     assert_eq!(v.create_file(2, b"a"), Err(read_only));
     assert_eq!(v.create_directory(2, b"a"), Err(read_only));
@@ -857,7 +861,7 @@ fn the_server_refuses_every_write_to_a_read_half_volume() {
             .expect("a request the contract packs");
         assert_eq!(
             server.handle(0, w0, 0, &mut window).0,
-            error_word(directory::EROFS)
+            error_word(Code::ReadOnlyFilesystem)
         );
     }
 }

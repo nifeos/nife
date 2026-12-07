@@ -46,7 +46,7 @@ pub use apropos::{write_apropos, write_found};
 pub use batching::{Sweep, write_batch, write_sweep};
 use endowment::write_config_values;
 pub use endowment::{write_census, write_holdings};
-use file_system_contract::directory;
+use moho_abi::file_system::directory;
 use grant_plan::expansion::{Expansion, NameSet};
 use grant_plan::line::{self, Line};
 use grant_plan::navigation::{self, PathError};

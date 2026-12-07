@@ -3,6 +3,7 @@
 //!
 //! Name: provisional, minted 2026-11-26 (UTC) by milestone/190-ext4-server-read-only.
 
+use moho_abi::service_error::Code;
 use alloc::vec::Vec;
 
 use crate::ErrorNumber;
@@ -139,7 +140,7 @@ pub trait Volume {
     /// Name: provisional, minted 2026-11-28 (UTC) by milestone/190-ext4-server-write-half.
     fn create_file(&mut self, directory: NodeId, name: &[u8]) -> Result<NodeId, ErrorNumber> {
         let _ = (directory, name);
-        Err(file_system_contract::directory::EROFS)
+        Err(Code::ReadOnlyFilesystem)
     }
 
     /// Create an empty directory `name` in `directory`, which has no such name, and return its
@@ -148,7 +149,7 @@ pub trait Volume {
     /// Name: provisional, minted 2026-11-28 (UTC) by milestone/190-ext4-server-write-half.
     fn create_directory(&mut self, directory: NodeId, name: &[u8]) -> Result<NodeId, ErrorNumber> {
         let _ = (directory, name);
-        Err(file_system_contract::directory::EROFS)
+        Err(Code::ReadOnlyFilesystem)
     }
 
     /// Write `data` into the regular file at `offset`, growing it as needed, and return how many
@@ -157,7 +158,7 @@ pub trait Volume {
     /// Name: provisional, minted 2026-11-28 (UTC) by milestone/190-ext4-server-write-half.
     fn write(&mut self, node: NodeId, offset: u64, data: &[u8]) -> Result<usize, ErrorNumber> {
         let _ = (node, offset, data);
-        Err(file_system_contract::directory::EROFS)
+        Err(Code::ReadOnlyFilesystem)
     }
 
     /// Set the regular file's size to exactly `size` bytes: shrinking discards the tail, growing
@@ -166,7 +167,7 @@ pub trait Volume {
     /// Name: provisional, minted 2026-11-28 (UTC) by milestone/190-ext4-server-write-half.
     fn set_len(&mut self, node: NodeId, size: u64) -> Result<(), ErrorNumber> {
         let _ = (node, size);
-        Err(file_system_contract::directory::EROFS)
+        Err(Code::ReadOnlyFilesystem)
     }
 
     /// Move `from_name` in `from_directory` to `to_name` in `to_directory`, replacing what that
@@ -183,7 +184,7 @@ pub trait Volume {
         to_name: &[u8],
     ) -> Result<Option<Removed>, ErrorNumber> {
         let _ = (from_directory, from_name, to_directory, to_name);
-        Err(file_system_contract::directory::EROFS)
+        Err(Code::ReadOnlyFilesystem)
     }
 
     /// Take the name of a file, which is not a directory, out of `directory`.
@@ -191,7 +192,7 @@ pub trait Volume {
     /// Name: provisional, minted 2026-11-28 (UTC) by milestone/190-ext4-server-write-half.
     fn remove_file(&mut self, directory: NodeId, name: &[u8]) -> Result<Removed, ErrorNumber> {
         let _ = (directory, name);
-        Err(file_system_contract::directory::EROFS)
+        Err(Code::ReadOnlyFilesystem)
     }
 
     /// Take the name of an empty directory out of `directory`.
@@ -199,7 +200,7 @@ pub trait Volume {
     /// Name: provisional, minted 2026-11-28 (UTC) by milestone/190-ext4-server-write-half.
     fn remove_directory(&mut self, directory: NodeId, name: &[u8]) -> Result<Removed, ErrorNumber> {
         let _ = (directory, name);
-        Err(file_system_contract::directory::EROFS)
+        Err(Code::ReadOnlyFilesystem)
     }
 
     /// Reclaim a node whose last link is gone and which no handle holds.
@@ -207,7 +208,7 @@ pub trait Volume {
     /// Name: provisional, minted 2026-11-28 (UTC) by milestone/190-ext4-server-write-half.
     fn release(&mut self, node: NodeId) -> Result<(), ErrorNumber> {
         let _ = node;
-        Err(file_system_contract::directory::EROFS)
+        Err(Code::ReadOnlyFilesystem)
     }
 
     /// Set the attribute with the full name `name` to `value`, creating or replacing it.
@@ -220,7 +221,7 @@ pub trait Volume {
         value: &[u8],
     ) -> Result<(), ErrorNumber> {
         let _ = (node, name, value);
-        Err(file_system_contract::directory::EROFS)
+        Err(Code::ReadOnlyFilesystem)
     }
 
     /// Remove the attribute with the full name `name`, returning whether it was set.
@@ -232,7 +233,7 @@ pub trait Volume {
         name: &[u8],
     ) -> Result<bool, ErrorNumber> {
         let _ = (node, name);
-        Err(file_system_contract::directory::EROFS)
+        Err(Code::ReadOnlyFilesystem)
     }
 
     /// Set the node's modification time: to the volume's clock for `None`, or to `Some` Unix
@@ -241,7 +242,7 @@ pub trait Volume {
     /// Name: provisional, minted 2026-11-28 (UTC) by milestone/190-ext4-server-write-half.
     fn set_modified(&mut self, node: NodeId, seconds: Option<u64>) -> Result<(), ErrorNumber> {
         let _ = (node, seconds);
-        Err(file_system_contract::directory::EROFS)
+        Err(Code::ReadOnlyFilesystem)
     }
 
     /// Make every change so far durable on the device, and return the block server's count of
@@ -249,6 +250,6 @@ pub trait Volume {
     ///
     /// Name: provisional, minted 2026-11-28 (UTC) by milestone/190-ext4-server-write-half.
     fn sync(&mut self) -> Result<u64, ErrorNumber> {
-        Err(file_system_contract::directory::EROFS)
+        Err(Code::ReadOnlyFilesystem)
     }
 }

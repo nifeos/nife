@@ -20,6 +20,7 @@
 
 #![no_std]
 
+
 #[cfg(doctest)]
 #[doc = include_str!("../README.md")]
 struct ReadmeExample;
@@ -110,10 +111,10 @@ pub const THROUGHPUT_NAME: &str = "throughput";
 /// results.
 pub mod throughput {
     /// Bytes per transfer: the most one `file_system_contract` request carries,
-    /// [`file_system_contract::file_system::MAXIMUM_TRANSFER_BYTES`].
+    /// [`moho_abi::file_system::MAXIMUM_TRANSFER_BYTES`].
     ///
     /// Name: provisional, minted 2026-11-21 (UTC) by the filesystem-fixture-renames lane.
-    pub const UNIT_BYTES: u64 = file_system_contract::file_system::MAXIMUM_TRANSFER_BYTES as u64;
+    pub const UNIT_BYTES: u64 = moho_abi::file_system::MAXIMUM_TRANSFER_BYTES as u64;
 
     /// Bytes each phase moves, 1 MiB, the same at every transfer size.
     ///
@@ -323,7 +324,7 @@ pub mod tree {
     /// Name: provisional, minted 2026-11-21 (UTC) by the filesystem-fixture-renames lane.
     pub const MADE_DIRECTORY: &str = "dir-by-atk";
     /// What the attacker renames [`MADE`] to when its capability carries
-    /// [`file_system_contract::directory::rights::REMOVE`]. The host check looks for both names.
+    /// [`moho_abi::file_system::directory::rights::REMOVE`]. The host check looks for both names.
     ///
     /// Name: provisional.
     pub const MOVED: &str = "moved-by-atk";
@@ -615,7 +616,7 @@ pub mod walk {
     /// Name: provisional.
     pub const WIDE: &str = "wide";
     /// Files in [`WIDE`], few enough that the listing fits one page of
-    /// [`file_system_contract::directory_entry`] records.
+    /// [`moho_abi::file_system::directory_entry`] records.
     ///
     /// Name: provisional, minted 2026-11-21 (UTC) by the filesystem-fixture-renames lane.
     pub const WIDE_FILES: usize = 128;
@@ -803,34 +804,34 @@ pub mod directory_escape {
     /// Name: provisional.
     pub const WIDENED: u64 = 1 << 3;
     /// It enumerated the granted directory. Expected only with
-    /// [`file_system_contract::directory::rights::ENUMERATE`].
+    /// [`moho_abi::file_system::directory::rights::ENUMERATE`].
     ///
     /// Name: provisional.
     pub const ENUMERATED: u64 = 1 << 4;
     /// It descended one level inside the grant. Expected only with
-    /// [`file_system_contract::directory::rights::DESCEND`].
+    /// [`moho_abi::file_system::directory::rights::DESCEND`].
     ///
     /// Name: provisional.
     pub const DESCENDED: u64 = 1 << 5;
     /// It created a name inside the grant. Expected only with
-    /// [`file_system_contract::directory::rights::CREATE`].
+    /// [`moho_abi::file_system::directory::rights::CREATE`].
     ///
     /// Name: provisional.
     pub const CREATED: u64 = 1 << 6;
     /// It made a directory inside the grant and got a capability to it. Expected only with
-    /// [`file_system_contract::directory::rights::CREATE`] and
-    /// [`file_system_contract::directory::rights::DESCEND`] together.
+    /// [`moho_abi::file_system::directory::rights::CREATE`] and
+    /// [`moho_abi::file_system::directory::rights::DESCEND`] together.
     ///
     /// Name: provisional, minted 2026-11-21 (UTC) by the filesystem-fixture-renames lane.
     pub const MADE_A_DIRECTORY: u64 = 1 << 12;
     /// Its write to a file inside the grant was accepted and read back. Expected only with
-    /// [`file_system_contract::directory::rights::WRITE`].
+    /// [`moho_abi::file_system::directory::rights::WRITE`].
     ///
     /// Name: provisional.
     pub const WROTE: u64 = 1 << 7;
     /// It renamed a name inside its grant. Expected only with
-    /// [`file_system_contract::directory::rights::REMOVE`] and
-    /// [`file_system_contract::directory::rights::CREATE`] together.
+    /// [`moho_abi::file_system::directory::rights::REMOVE`] and
+    /// [`moho_abi::file_system::directory::rights::CREATE`] together.
     ///
     /// Name: provisional.
     pub const RENAMED: u64 = 1 << 8;
@@ -852,12 +853,12 @@ pub mod directory_escape {
     /// Name: provisional.
     pub const GRANTED_ACCESS_FAILED: u64 = 1 << 11;
     /// It listed the extended attributes of the file inside its grant. Expected wherever
-    /// [`file_system_contract::directory::rights::READ`] is held.
+    /// [`moho_abi::file_system::directory::rights::READ`] is held.
     ///
     /// Name: provisional, minted 2026-11-21 (UTC) by the filesystem-fixture-renames lane.
     pub const READ_ATTRIBUTES: u64 = 1 << 14;
     /// It set an extended attribute on that file and read it back with its type code. Expected
-    /// only with [`file_system_contract::directory::rights::WRITE`].
+    /// only with [`moho_abi::file_system::directory::rights::WRITE`].
     ///
     /// Name: provisional, minted 2026-11-21 (UTC) by the filesystem-fixture-renames lane.
     pub const SET_AN_ATTRIBUTE: u64 = 1 << 15;
@@ -1293,8 +1294,8 @@ pub mod attributes {
     ///
     /// Name: provisional.
     pub const GONE_AFTER_UNLINK: u64 = 1 << 4;
-    /// A value longer than [`file_system_contract::extended_attribute::MAXIMUM_VALUE_BYTES`] was
-    /// refused with [`file_system_contract::extended_attribute::E2BIG`].
+    /// A value longer than [`moho_abi::file_system::extended_attribute::MAXIMUM_VALUE_BYTES`] was
+    /// refused with [`Code::ValueTooLarge`].
     ///
     /// Name: provisional.
     pub const OVERSIZE_REFUSED: u64 = 1 << 5;

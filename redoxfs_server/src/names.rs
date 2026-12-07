@@ -3,7 +3,7 @@
 //!
 //! Name: provisional (lane maintainer/split-parents-to-zero, 2026-10-13 UTC).
 
-use file_system_contract::directory_entry;
+use moho_abi::file_system::directory_entry;
 
 use super::*;
 
@@ -84,7 +84,7 @@ pub struct NameCopy {
 
 /// The longest name a [`NameCopy`] holds: one block, the length `Server::handle` clamps every
 /// name to, so a copy from the window never truncates.
-const NAME_MAXIMUM: usize = file_system_contract::block::BLOCK_BYTES;
+const NAME_MAXIMUM: usize = moho_abi::block::BLOCK_BYTES;
 
 impl NameCopy {
     /// Copy `src` into a new value and validate UTF-8 on the copy. `EINVAL` for invalid UTF-8 or a

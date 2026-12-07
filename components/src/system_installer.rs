@@ -1,6 +1,6 @@
 //! **`system_installer`**: what a booted stick runs to put this system on the machine's own disk.
 //! It is the most destructive program in the tree, so what stands between a stranger and a wiped
-//! disk is its authority, not its judgement: one disk as a `file_system_contract::block` endpoint,
+//! disk is its authority, not its judgement: one disk as a `moho_abi::block` endpoint,
 //! with no path to type, and an entropy endpoint so GPT ids are drawn (no entropy, no write). It is
 //! spawned only after a person answers a question naming the disk, asked by
 //! `kernel/src/user/install_service.rs`, because a confirmation it printed itself could be skipped.
@@ -35,8 +35,8 @@ use boot_slot::install::{
 };
 use boot_slot::{SlotHeader, State};
 use file_allocation_table as fat;
-use file_system_contract::block;
-use file_system_contract::block::LOGICAL_BLOCK_BYTES;
+use moho_abi::block;
+use moho_abi::block::LOGICAL_BLOCK_BYTES;
 use globally_unique_id_partition_table::entry::Entry;
 use globally_unique_id_partition_table::guid::types;
 use globally_unique_id_partition_table::{

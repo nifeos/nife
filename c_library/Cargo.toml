@@ -23,7 +23,7 @@ crate-type = ["rlib"]
 user_mode_runtime = { version = "0.1.0", path = "../crates/user_mode_runtime" }
 
 # The Moho interface version, which `uname` gives as its release.
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "4f8313cf6d7e6d987c9af74e850a588ed01a90b2" }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "951dfc9020f49f982349ff760a9c768ad14cad44" }
 
 # The `std::io::ErrorKind` to `errno` table, host-tested in the main workspace (milestone 835 (a C
 # library, stage 1: files, clock and memory)).

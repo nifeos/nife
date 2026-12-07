@@ -1,4 +1,5 @@
-use file_system_contract::directory;
+use moho_abi::service_error::Code;
+use moho_abi::file_system::directory;
 use file_system_fixture::tree;
 use moho_abi::grant::{rm_options, rm_report as rr};
 
@@ -41,7 +42,7 @@ fn run_rm(rights: u64, name: &str, flags: u64) -> Option<Outcome> {
             // `rm` is started with a **grant's** three words rather than a role and a number:
             // the spec (the options where a caretaker's rights ride), then two name words, zero
             // because the operand is the set.
-            role: file_system_contract::start_conventions::grant::specification(0, flags),
+            role: caretaker_start_conventions::grant::specification(0, flags),
             arg: 0,
             arg2: 0,
             // Measured the way `spawn_fs_client` asks for: the recursion is real stack, each
@@ -104,7 +105,7 @@ fn rm_r_takes_the_subtree_it_was_granted_and_a_narrower_grant_cannot_begin() {
     };
     assert_eq!(
         refused.status,
-        rr::status(directory::EISDIR),
+        rr::status(Code::IsADirectory),
         "`rm` of a directory must refuse, not quietly recurse",
     );
     assert_eq!(refused.removed, 0);

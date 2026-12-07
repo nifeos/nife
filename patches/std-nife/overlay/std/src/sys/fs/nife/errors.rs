@@ -76,7 +76,7 @@ pub(super) fn from_errno(errno: i32) -> io::Error {
             io::ErrorKind::ReadOnlyFilesystem,
             "this directory capability does not carry the right that verb needs"
         ),
-        fsproto::directory::ENOTEMPTY => {
+        fsproto::Code::DirectoryNotEmpty => {
             io::const_error!(io::ErrorKind::DirectoryNotEmpty, "that directory is not empty")
         }
         // `ELOOP`: the server never follows a symbolic link, so an open that lands on one, or goes

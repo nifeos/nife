@@ -34,7 +34,7 @@ std_runtime_contract = { version = "0.1.0", path = "../std_runtime_contract" }
 # (navigation and naming), DECISIONS §111 (inert configuration is a validated page)) from the
 # shell's own view of the same page, from `moho_abi::environment`, and
 # the manifests and slot numbers a preview is written from, from `moho_abi::grant`.
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "4f8313cf6d7e6d987c9af74e850a588ed01a90b2" }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "951dfc9020f49f982349ff760a9c768ad14cad44" }
 
 # `lookup_name` and `stem_parts`, so a bare word at the prompt resolves through the live activation
 # set exactly as the progenitor records it (DECISIONS §229 (how a bare name at the prompt reaches an
@@ -45,7 +45,6 @@ installed_programs = { version = "0.1.0", path = "../installed_programs" }
 # dependency so a command line can be checked without linking the filesystem contract; the shell
 # links it either way, because `Say::Failed` carries an errno that only `file_system_contract` can put a sentence
 # to, and inventing a friendlier word for it here is exactly what must not happen.
-file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "44c5ffc0a7976351f1987e08f66b62d096c35c02" }
 
 # `has_magic`, and only that. Whether an arbitrary word is a pattern at all is asked before anything
 # treats it as a path, so `echo a:b` prints text instead of being refused as a name. Expansion itself

@@ -28,7 +28,7 @@ fn a_filesystem_refusal_keeps_the_filesystems_own_words() {
     // rendering goes through `file_system_contract`, which is where the number was chosen.
     assert_eq!(
         shown(|o| write_say(Say::Failed(-2), o)).trim(),
-        file_system_contract::directory::explain(-2)
+        moho_abi::file_system::directory::explain(-2)
     );
 }
 

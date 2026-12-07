@@ -44,6 +44,7 @@ members = [
     "crates/initial_ramdisk_writer",
     "crates/page_frames",
     "crates/file_system_fixture",
+    "crates/caretaker_start_conventions",
     "crates/byte_sink_fixture",
     "crates/firmware_configuration",
     "crates/graphics_contract",

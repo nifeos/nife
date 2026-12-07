@@ -20,11 +20,10 @@
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
 
-use file_system_contract::directory::{self, Rights, rights};
-use file_system_contract::{
-    MAXIMUM_ERRNO, block, directory_entry, error, extended_attribute, file_system, verb,
-    volume_statistics,
-};
+use moho_abi::file_system::directory::{Rights, rights};
+use moho_abi::file_system::{directory_entry, extended_attribute, verb, volume_statistics};
+use moho_abi::service_error::Code;
+use moho_abi::{block, file_system};
 use subtree_scope::Refusal;
 
 use crate::{
@@ -75,7 +74,7 @@ struct Failure(ErrorNumber);
 
 impl From<Refusal> for Failure {
     fn from(refusal: Refusal) -> Self {
-        Failure(refusal.errno())
+        Failure(refusal.code())
     }
 }
 
@@ -236,7 +235,7 @@ impl<V: Volume> Server<V> {
     fn answer(&mut self, w0: u64, w1: u64, window: &mut [u8]) -> (i64, u64) {
         let code = file_system::operation(w0);
         if verb::of(code).is_some_and(|v| v.mutates()) && !self.volume.is_writable() {
-            return (error::word(directory::EROFS), 0);
+            return (Code::ReadOnlyFilesystem.word(), 0);
         }
         let handle = file_system::request_handle(w0);
         let requested = file_system::request_length_bytes(w0);
@@ -300,12 +299,11 @@ impl<V: Volume> Server<V> {
             file_system::Operation::SET_MODIFICATION_TIME_AT_UNIX_SECONDS => self
                 .set_modification_time(handle, &name, Some(w1))
                 .map(with_zero),
-            _ => Err(directory::EINVAL),
+            _ => Err(Code::InvalidInput),
         };
         match result {
             Ok(reply) => reply,
-            Err(e) if (1..=MAXIMUM_ERRNO).contains(&e) => (error::word(e), 0),
-            Err(_) => (error::word(INPUT_OUTPUT_ERROR), 0),
+            Err(e) => (e.word(), 0),
         }
     }
 
@@ -314,7 +312,7 @@ impl<V: Volume> Server<V> {
     fn directory(&self, handle: u64) -> Result<(NodeId, Rights), ErrorNumber> {
         match self.handles.get(&handle) {
             Some(Open::Directory { node, rights, .. }) => Ok((*node, *rights)),
-            Some(Open::File { .. }) => Err(directory::ENOTDIR),
+            Some(Open::File { .. }) => Err(Code::NotADirectory),
             Some(Open::Removed) => Err(NO_SUCH_ENTRY),
             None => Err(BAD_HANDLE),
         }
@@ -328,7 +326,7 @@ impl<V: Volume> Server<V> {
         match self.handles.get(&handle) {
             Some(Open::File { node, rights }) if rights.allows(needed) => Ok(*node),
             Some(Open::File { .. }) => Err(refusal),
-            Some(Open::Directory { .. }) => Err(directory::EISDIR),
+            Some(Open::Directory { .. }) => Err(Code::IsADirectory),
             Some(Open::Removed) => Err(NO_SUCH_ENTRY),
             None => Err(BAD_HANDLE),
         }
@@ -386,7 +384,7 @@ impl<V: Volume> Server<V> {
             .split(|&b| b == b'/')
             .any(|c| c == extended_attribute::STORE_DIRECTORY.as_bytes())
         {
-            return Err(directory::EINVAL);
+            return Err(Code::InvalidInput);
         }
         let volume = &mut self.volume;
         subtree_scope::walk(start, rights, path, requested, |node, step| {
@@ -418,7 +416,7 @@ impl<V: Volume> Server<V> {
         if kind == NodeKind::Special {
             return Err(NO_SUCH_DEVICE);
         }
-        subtree_scope::check_landing(scope_kind(kind), false).map_err(Refusal::errno)?;
+        subtree_scope::check_landing(scope_kind(kind), false).map_err(Refusal::code)?;
         let size = self.volume.status(node)?.size_bytes;
         let rights = rights.attenuate(rights::READ | rights::WRITE);
         let handle = self.mint(Open::File { node, rights })?;
@@ -443,10 +441,10 @@ impl<V: Volume> Server<V> {
             .volume
             .lookup(directory_node, last)?
             .ok_or(NO_SUCH_ENTRY)?;
-        subtree_scope::check_landing(scope_kind(kind), true).map_err(Refusal::errno)?;
+        subtree_scope::check_landing(scope_kind(kind), true).map_err(Refusal::code)?;
         let child = rights.attenuate(requested);
         if child != Rights::root(requested) {
-            return Err(directory::EPERM);
+            return Err(Code::PermissionDenied);
         }
         self.mint(Open::Directory {
             node,
@@ -462,7 +460,7 @@ impl<V: Volume> Server<V> {
         let requested = rights.substitute_parent_rights(requested);
         let child = rights.attenuate(requested);
         if child != Rights::root(requested) {
-            return Err(directory::EPERM);
+            return Err(Code::PermissionDenied);
         }
         self.mint(Open::Directory {
             node,
@@ -482,7 +480,7 @@ impl<V: Volume> Server<V> {
     /// Closing the last handle on a file whose last name is gone releases the file.
     fn close(&mut self, handle: u64) -> Result<i64, ErrorNumber> {
         if handle == file_system::ROOT {
-            return Err(directory::EINVAL);
+            return Err(Code::InvalidInput);
         }
         match self.handles.remove(&handle).ok_or(BAD_HANDLE)? {
             Open::File { node, .. } if self.orphans.contains(&node) && !self.held(node) => {
@@ -517,7 +515,7 @@ impl<V: Volume> Server<V> {
     ) -> Result<i64, ErrorNumber> {
         let (node, rights) = self.directory(handle)?;
         if !rights.allows(rights::ENUMERATE) {
-            return Err(directory::EPERM);
+            return Err(Code::PermissionDenied);
         }
         let listing = match self.handles.get(&handle) {
             Some(Open::Directory {
@@ -558,14 +556,14 @@ impl<V: Volume> Server<V> {
     ) -> Result<i64, ErrorNumber> {
         let node = self.readable(handle)?;
         if !extended_attribute::is_valid_name(name) {
-            return Err(extended_attribute::ERANGE);
+            return Err(Code::InvalidAttributeName);
         }
         let value = self
             .volume
             .extended_attribute(node, name)?
-            .ok_or(extended_attribute::ENOATTR)?;
+            .ok_or(Code::AttributeNotFound)?;
         if value.len() > extended_attribute::MAXIMUM_VALUE_BYTES || value.len() > out.len() {
-            return Err(extended_attribute::E2BIG);
+            return Err(Code::ValueTooLarge);
         }
         out[..value.len()].copy_from_slice(&value);
         Ok(extended_attribute::reply(
@@ -583,13 +581,13 @@ impl<V: Volume> Server<V> {
         let node = self.readable(handle)?;
         let mut names = self.volume.extended_attribute_names(node)?;
         if names.len() > extended_attribute::MAXIMUM_ATTRIBUTES {
-            return Err(extended_attribute::ERANGE);
+            return Err(Code::InvalidAttributeName);
         }
         names.sort();
         let mut filled = 0;
         for name in &names {
             filled += extended_attribute::list::encode(name, &mut out[filled..])
-                .ok_or(extended_attribute::ERANGE)?;
+                .ok_or(Code::InvalidAttributeName)?;
         }
         Ok(filled as i64)
     }
@@ -667,7 +665,7 @@ impl<V: Volume> Server<V> {
     /// `WRITE`: `data` into a file at `offset`. Needs `WRITE`, else `EROFS`; `EFBIG` when the
     /// end would pass a `u64`.
     fn write(&mut self, handle: u64, offset: u64, data: &[u8]) -> Result<i64, ErrorNumber> {
-        let node = self.file(handle, rights::WRITE, directory::EROFS)?;
+        let node = self.file(handle, rights::WRITE, Code::ReadOnlyFilesystem)?;
         offset
             .checked_add(data.len() as u64)
             .ok_or(FILE_TOO_LARGE)?;
@@ -677,7 +675,7 @@ impl<V: Volume> Server<V> {
     /// `TRUNCATE`: a file's size, set to exactly `size`. Needs `WRITE`, else `EROFS`, since it
     /// destroys bytes as a write does.
     fn set_len(&mut self, handle: u64, size: u64) -> Result<i64, ErrorNumber> {
-        let node = self.file(handle, rights::WRITE, directory::EROFS)?;
+        let node = self.file(handle, rights::WRITE, Code::ReadOnlyFilesystem)?;
         self.changing().set_len(node, size).map(|()| 0)
     }
 
@@ -686,7 +684,7 @@ impl<V: Volume> Server<V> {
     fn create(&mut self, parent: u64, name: &[u8]) -> Result<i64, ErrorNumber> {
         let (directory_node, rights) = self.directory(parent)?;
         if !rights.allows(rights::CREATE) {
-            return Err(directory::EROFS);
+            return Err(Code::ReadOnlyFilesystem);
         }
         check_name(name)?;
         if self.volume.lookup(directory_node, name)?.is_some() {
@@ -709,15 +707,15 @@ impl<V: Volume> Server<V> {
     ) -> Result<i64, ErrorNumber> {
         let (directory_node, rights) = self.directory(parent)?;
         if !rights.allows(rights::CREATE) {
-            return Err(directory::EROFS);
+            return Err(Code::ReadOnlyFilesystem);
         }
         if !rights.allows(rights::DESCEND) {
-            return Err(directory::EPERM);
+            return Err(Code::PermissionDenied);
         }
         let requested = rights.substitute_parent_rights(requested);
         let child = rights.attenuate(requested);
         if child != Rights::root(requested) {
-            return Err(directory::EPERM);
+            return Err(Code::PermissionDenied);
         }
         check_name(name)?;
         if self.volume.lookup(directory_node, name)?.is_some() {
@@ -748,13 +746,13 @@ impl<V: Volume> Server<V> {
         let end = from_length
             .checked_add(file_system::destination_length_bytes(w1))
             .filter(|&end| end <= PAGE.min(window.len()))
-            .ok_or(directory::EINVAL)?;
+            .ok_or(Code::InvalidInput)?;
         let from_name = window[..from_length].to_vec();
         let to_name = window[from_length..end].to_vec();
         let (from_directory, from_rights) = self.directory(from)?;
         let (to_directory, to_rights) = self.directory(to)?;
         if !from_rights.allows(rights::REMOVE) || !to_rights.allows(rights::CREATE) {
-            return Err(directory::EROFS);
+            return Err(Code::ReadOnlyFilesystem);
         }
         check_name(&from_name)?;
         check_name(&to_name)?;
@@ -764,16 +762,16 @@ impl<V: Volume> Server<V> {
             .ok_or(NO_SUCH_ENTRY)?;
         let is_directory = kind == NodeKind::Directory;
         if is_directory && from_directory != to_directory {
-            return Err(directory::EINVAL);
+            return Err(Code::InvalidInput);
         }
         if let Some((existing, existing_kind)) = self.volume.lookup(to_directory, &to_name)? {
             if existing == node {
                 return Ok(0);
             }
             match (is_directory, existing_kind == NodeKind::Directory) {
-                (false, true) => return Err(directory::EISDIR),
-                (true, false) => return Err(directory::ENOTDIR),
-                (true, true) if !self.is_empty(existing)? => return Err(directory::ENOTEMPTY),
+                (false, true) => return Err(Code::IsADirectory),
+                (true, false) => return Err(Code::NotADirectory),
+                (true, true) if !self.is_empty(existing)? => return Err(Code::DirectoryNotEmpty),
                 _ => {}
             }
         }
@@ -793,7 +791,7 @@ impl<V: Volume> Server<V> {
     fn remove(&mut self, parent: u64, name: &[u8], directory: bool) -> Result<i64, ErrorNumber> {
         let (directory_node, rights) = self.directory(parent)?;
         if !rights.allows(rights::REMOVE) {
-            return Err(directory::EROFS);
+            return Err(Code::ReadOnlyFilesystem);
         }
         check_name(name)?;
         let (node, kind) = self
@@ -802,13 +800,13 @@ impl<V: Volume> Server<V> {
             .ok_or(NO_SUCH_ENTRY)?;
         let is_directory = kind == NodeKind::Directory;
         if directory && !is_directory {
-            return Err(directory::ENOTDIR);
+            return Err(Code::NotADirectory);
         }
         if !directory && is_directory {
-            return Err(directory::EISDIR);
+            return Err(Code::IsADirectory);
         }
         if directory && !self.is_empty(node)? {
-            return Err(directory::ENOTEMPTY);
+            return Err(Code::DirectoryNotEmpty);
         }
         let removed = if directory {
             self.changing().remove_directory(directory_node, name)?
@@ -832,24 +830,24 @@ impl<V: Volume> Server<V> {
         let end = name_length
             .checked_add(extended_attribute::specification_value_len(w1))
             .filter(|&end| end <= PAGE.min(window.len()))
-            .ok_or(directory::EINVAL)?;
+            .ok_or(Code::InvalidInput)?;
         // Both copied off the window before either is judged, so a second thread cannot change
         // what was checked.
         let name = window[..name_length].to_vec();
         let value = window[name_length..end].to_vec();
         if !extended_attribute::is_valid_name(&name) {
-            return Err(extended_attribute::ERANGE);
+            return Err(Code::InvalidAttributeName);
         }
         if value.len() > extended_attribute::MAXIMUM_VALUE_BYTES {
-            return Err(extended_attribute::E2BIG);
+            return Err(Code::ValueTooLarge);
         }
         if extended_attribute::specification_kind(w1) != extended_attribute::RAW {
-            return Err(directory::EINVAL);
+            return Err(Code::InvalidInput);
         }
-        let node = self.node(handle, rights::WRITE, directory::EROFS)?;
+        let node = self.node(handle, rights::WRITE, Code::ReadOnlyFilesystem)?;
         let names = self.volume.extended_attribute_names(node)?;
         if !names.contains(&name) && names.len() >= extended_attribute::MAXIMUM_ATTRIBUTES {
-            return Err(extended_attribute::ENOSPC);
+            return Err(Code::StorageFull);
         }
         self.changing()
             .set_extended_attribute(node, &name, &value)
@@ -860,12 +858,12 @@ impl<V: Volume> Server<V> {
     /// `ENOATTR` when it was not set.
     fn remove_extended_attribute(&mut self, handle: u64, name: &[u8]) -> Result<i64, ErrorNumber> {
         if !extended_attribute::is_valid_name(name) {
-            return Err(extended_attribute::ERANGE);
+            return Err(Code::InvalidAttributeName);
         }
-        let node = self.node(handle, rights::WRITE, directory::EROFS)?;
+        let node = self.node(handle, rights::WRITE, Code::ReadOnlyFilesystem)?;
         match self.changing().remove_extended_attribute(node, name)? {
             true => Ok(0),
-            false => Err(extended_attribute::ENOATTR),
+            false => Err(Code::AttributeNotFound),
         }
     }
 
@@ -873,7 +871,7 @@ impl<V: Volume> Server<V> {
     /// deadline. Needs `WRITE` on the handle, of either kind, else `EROFS`. Replies with the
     /// block server's flush count. Afterwards nothing is uncommitted, so the deadline is `None`.
     fn sync(&mut self, handle: u64) -> Result<i64, ErrorNumber> {
-        self.node(handle, rights::WRITE, directory::EROFS)?;
+        self.node(handle, rights::WRITE, Code::ReadOnlyFilesystem)?;
         let count = self.volume.sync()?;
         self.commit_deadline = None;
         i64::try_from(count).map_err(|_| INPUT_OUTPUT_ERROR)
@@ -894,7 +892,7 @@ impl<V: Volume> Server<V> {
             Some(_) => rights::WRITE | rights::SET_MODIFICATION_TIME_AT,
         };
         if !rights.allows(needed) {
-            return Err(directory::EROFS);
+            return Err(Code::ReadOnlyFilesystem);
         }
         check_name(name)?;
         let (child, _) = self.volume.lookup(node, name)?.ok_or(NO_SUCH_ENTRY)?;
@@ -907,7 +905,7 @@ fn check_name(name: &[u8]) -> Result<(), ErrorNumber> {
     if subtree_scope::is_name(name) && name != extended_attribute::STORE_DIRECTORY.as_bytes() {
         Ok(())
     } else {
-        Err(directory::EINVAL)
+        Err(Code::InvalidInput)
     }
 }
 

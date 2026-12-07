@@ -11,7 +11,7 @@
 //! - **slot 0**: an untyped budget, the heap's.
 //! - **slot 1**: the block-service endpoint, `WRITE`.
 //! - **slot 2**: the file-service endpoint, `READ`. One client, bound to the volume's root.
-//! - **slot 3**: the readiness endpoint, `WRITE`. The program sends [`file_system_contract::start_conventions::READY`]
+//! - **slot 3**: the readiness endpoint, `WRITE`. The program sends [`caretaker_start_conventions::READY`]
 //!   once the volume is mounted, or [`MOUNT_REFUSED`] and exits; and, after a stop, [`UNMOUNTED`]
 //!   or [`UNMOUNT_FAILED`].
 //! - **[`BLK_PAGE`]** and **[`FILE_PAGE`]**: the block channel and the client's channel, as
@@ -38,7 +38,8 @@
 extern crate alloc;
 
 use ext4_server::{BlockDevice, ErrorNumber, INPUT_OUTPUT_ERROR, Server};
-use file_system_contract::{block, file_system};
+use moho_abi::block;
+use moho_abi::file_system;
 use user_mode_runtime::{call, exit, monotonic_nanoseconds, receive_request, send};
 
 /// Capability table slots, by convention with the kernel test's wiring.
@@ -153,7 +154,7 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
         }
     };
     let mut server = Server::new(volume);
-    send(READY, file_system_contract::start_conventions::READY, 0, 0);
+    send(READY, caretaker_start_conventions::READY, 0, 0);
     loop {
         // A refused commit keeps its work uncommitted and moves the deadline on; the next `SYNC`,
         // or the stop's unmount, reports the volume's error.

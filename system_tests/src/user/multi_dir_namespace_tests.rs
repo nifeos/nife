@@ -1,4 +1,4 @@
-use file_system_contract::directory;
+use moho_abi::file_system::directory;
 use file_system_fixture::endpoint_boundary as t;
 
 use super::*;
@@ -112,7 +112,7 @@ fn two_tree_shell() -> Option<u64> {
             a: (file_system_fixture::tree::SUB, rights),
             b: (file_system_fixture::tree::OTHER, rights),
             role: ROLE_TWO_TREES,
-            arg: file_system_contract::start_conventions::grant::specification(0, rights),
+            arg: caretaker_start_conventions::grant::specification(0, rights),
             // **Eleven.** This script plans an `rm`, and in a debug build the deepest chain
             // from `_start` through `two_tree_rm` and the planner (`plan_against_with_streams`,
             // `plan_input_operand`, `designate`) is about 43.8 KiB, the sum of each frame's

@@ -1,7 +1,7 @@
 //! `mkfs`: `mkfs` on the target (milestone 57's write half, notes/nifefs.md).
 //!
 //! Creates a filesystem with two capabilities and no more: a block-service endpoint for one disk
-//! (`file_system_contract::block`), the power to destroy that disk, and an entropy endpoint
+//! (`moho_abi::block`), the power to destroy that disk, and an entropy endpoint
 //! (`moho_abi::entropy`), the power to obtain random bytes. Neither suffices alone: a filesystem
 //! carries a unique id, and the vendored RedoxFS has no `no_std` randomness, so the engine takes
 //! the uuid as an argument (`vendor/README.md` divergence 4,
@@ -43,8 +43,8 @@
 
 extern crate alloc;
 
-use file_system_contract::block;
-use file_system_contract::block::LOGICAL_BLOCK_BYTES;
+use moho_abi::block;
+use moho_abi::block::LOGICAL_BLOCK_BYTES;
 use globally_unique_id_partition_table::PartitionTable;
 use moho_abi::blank_disk as blank;
 use redoxfs::{BLOCK_SIZE, Disk, FileSystem};
@@ -194,7 +194,7 @@ fn start(role: u64, _a1: u64, _a2: u64) -> ! {
     };
     let made = NameCopy::copy_in(blank::MADE_NAME.as_bytes())
         .and_then(|name| {
-            server.create_file_at(file_system_contract::file_system::ROOT as u32, &name)
+            server.create_file_at(moho_abi::file_system::ROOT as u32, &name)
         })
         .and_then(|h| server.write(h, 0, blank::MADE_BODY).map(|n| (h, n)));
     match made {
@@ -256,7 +256,7 @@ fn check(first_block: u64, blocks: u64) -> ! {
     };
     let mut buf = [0u8; 128];
     let read = NameCopy::copy_in(blank::MADE_NAME.as_bytes())
-        .and_then(|name| server.open_file_at(file_system_contract::file_system::ROOT as u32, &name))
+        .and_then(|name| server.open_file_at(moho_abi::file_system::ROOT as u32, &name))
         .and_then(|h| server.read(h, 0, &mut buf[..blank::MADE_BODY.len()]));
     match read {
         Ok(n) if n == blank::MADE_BODY.len() && buf[..n] == *blank::MADE_BODY => {

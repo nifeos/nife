@@ -15,7 +15,7 @@
 //! (threads in one address space)) is a data race safe single-threaded host code cannot stage, so
 //! these tests do not fire it. The type closes it: the resolve reads the server's copy.
 
-use file_system_contract::file_system;
+use moho_abi::file_system;
 
 use super::*;
 
@@ -39,7 +39,7 @@ const REFUSED: &[&[u8]] = &[
     b"a/../b",
     b"a\\b",
     b"a:b",
-    file_system_contract::extended_attribute::STORE_DIRECTORY.as_bytes(),
+    moho_abi::file_system::extended_attribute::STORE_DIRECTORY.as_bytes(),
     &[0xff, 0xfe],
 ];
 
@@ -103,7 +103,7 @@ fn opendir_refuses_every_refused_name_and_descends_a_legal_one() {
             0,
             file_system::request(file_system::Operation::OPENDIR, file_system::ROOT, len)
                 .expect("a request the contract packs"),
-            file_system_contract::directory::rights::ALL,
+            moho_abi::file_system::directory::rights::ALL,
             &mut window,
             &mut NoEdges,
         );
@@ -118,7 +118,7 @@ fn opendir_refuses_every_refused_name_and_descends_a_legal_one() {
         0,
         file_system::request(file_system::Operation::OPENDIR, file_system::ROOT, len)
             .expect("a request the contract packs"),
-        file_system_contract::directory::rights::ALL,
+        moho_abi::file_system::directory::rights::ALL,
         &mut window,
         &mut NoEdges,
     );
@@ -324,7 +324,7 @@ fn rename_refuses_a_refused_name_in_either_operand_and_changes_nothing() {
 
 /// RENAME between directories refuses the store name in either operand, from the handle `sub`.
 fn rename_refuses_the_store_name(srv: &mut Server<DiskMemory>, window: &mut [u8], sub: u32) {
-    use file_system_contract::extended_attribute::STORE_DIRECTORY;
+    use moho_abi::file_system::extended_attribute::STORE_DIRECTORY;
 
     let sub_rename = |srv: &mut Server<DiskMemory>, window: &mut [u8], src: &[u8], dst: &[u8]| {
         window[..src.len()].copy_from_slice(src);
@@ -360,8 +360,8 @@ fn rename_refuses_the_store_name(srv: &mut Server<DiskMemory>, window: &mut [u8]
 /// subdirectory behind the server's back to show a listing hides it there too.
 #[test]
 fn the_store_name_is_refused_at_every_depth_and_listed_nowhere() {
-    use file_system_contract::directory::rights;
-    use file_system_contract::extended_attribute::STORE_DIRECTORY;
+    use moho_abi::file_system::directory::rights;
+    use moho_abi::file_system::extended_attribute::STORE_DIRECTORY;
 
     let mut srv = server_with_tree();
     let root = file_system::ROOT as u32;

@@ -34,7 +34,7 @@ use std::path::Path;
 use std::process::exit;
 
 use ext4_server::{BlockDevice, ErrorNumber, INPUT_OUTPUT_ERROR, NodeId, Volume};
-use file_system_contract::block;
+use moho_abi::block;
 use rsext4::error::Ext4Result;
 use rsext4::{
     BlockIo, Clock, DeviceCapabilities, DeviceGeometry, Ext4Error, Ext4Timestamp, MkfsOptions,

@@ -1,0 +1,18 @@
+Falsifies `caretaker_start_conventions::verification::the_name_set_walk_ends`.
+
+The defect: `nameset::iter` never drops the record it read, so the walk yields the first name again until the cap stops it.
+
+Expected to fail: the unwinding assertion of the walk's loop.
+
+diff --git a/crates/caretaker_start_conventions/src/nameset.rs b/crates/caretaker_start_conventions/src/nameset.rs
+--- a/crates/caretaker_start_conventions/src/nameset.rs
++++ b/crates/caretaker_start_conventions/src/nameset.rs
+@@ -156,7 +156,7 @@
+         };
+         self.at += 2 + name.len();
+         self.read += 1;
+-        self.buf = rest;
++        let _ = rest;
+         Some((name, is_directory))
+     }
+ }

@@ -144,7 +144,7 @@ pub fn readdir(p: &Path) -> io::Result<ReadDir> {
 }
 
 /// **Remove a name** (`UNLINK`, milestone 64). Not revocation: a handle already open on the file
-/// keeps reading, exactly as POSIX promises, and `file_system_contract::file_system::UNLINK` records why the contract
+/// keeps reading, exactly as POSIX promises, and `moho_abi::file_system::UNLINK` records why the contract
 /// draws that line. A directory is refused (`IsADirectory`); [`rmdir`] is its verb.
 pub fn unlink(p: &Path) -> io::Result<()> {
     if !is_reachable() {
@@ -173,7 +173,7 @@ pub fn rmdir(p: &Path) -> io::Result<()> {
 }
 
 /// **Move a name** (`RENAME`, milestone 64): write-a-temp-then-rename is how a careful program
-/// replaces a file, and `file_system_contract::file_system::RENAME` is concurrency-atomic and crash-atomic.
+/// replaces a file, and `moho_abi::file_system::RENAME` is concurrency-atomic and crash-atomic.
 ///
 /// Each side is walked separately (milestone 122) and both handles go in one request, so
 /// `rename("a/tmp", "b/final")` is a single atomic message. The source directory loses a name

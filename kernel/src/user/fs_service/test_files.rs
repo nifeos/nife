@@ -25,7 +25,8 @@ pub fn set_home_file(identity: &[u8], file: &str, contents: Option<&[u8]>) {
 /// named `dir`.
 #[cfg(any(test, feature = "system_tests"))]
 fn set_file(dir: Option<&[u8]>, file: &str, contents: Option<&[u8]>) {
-    use file_system_contract::{directory, file_system};
+    use moho_abi::file_system::directory;
+    use moho_abi::file_system;
     let (fs_ep, fs_page_frame) = root_directory(
         blk_server_image(),
         crate::user::program("redoxfs_server").expect("no redoxfs_server in the initial ramdisk"),
@@ -35,7 +36,7 @@ fn set_file(dir: Option<&[u8]>, file: &str, contents: Option<&[u8]>) {
     let page = unsafe {
         core::slice::from_raw_parts_mut(
             mmu::phys_to_virt(fs_page_frame) as *mut u8,
-            file_system_contract::PAGE_BYTES,
+            moho_abi::file_system::PAGE_BYTES,
         )
     };
     let call = |w: [u64; 2]| crate::sched::ipc_call(fs_ep, w)[0] as i64;
@@ -114,7 +115,7 @@ fn set_file(dir: Option<&[u8]>, file: &str, contents: Option<&[u8]>) {
 /// other half: the byte count, or `None` when there is no such file.
 #[cfg(any(test, feature = "system_tests"))]
 pub fn read_root_file(file: &str, out: &mut [u8]) -> Option<usize> {
-    use file_system_contract::file_system;
+    use moho_abi::file_system;
     let (fs_ep, fs_page_frame) = root_directory(
         blk_server_image(),
         crate::user::program("redoxfs_server").expect("no redoxfs_server in the initial ramdisk"),
@@ -123,7 +124,7 @@ pub fn read_root_file(file: &str, out: &mut [u8]) -> Option<usize> {
     let page = unsafe {
         core::slice::from_raw_parts_mut(
             mmu::phys_to_virt(fs_page_frame) as *mut u8,
-            file_system_contract::PAGE_BYTES,
+            moho_abi::file_system::PAGE_BYTES,
         )
     };
     page[..file.len()].copy_from_slice(file.as_bytes());
@@ -142,7 +143,7 @@ pub fn read_root_file(file: &str, out: &mut [u8]) -> Option<usize> {
     if h < 0 {
         return None;
     }
-    let want = out.len().min(file_system_contract::PAGE_BYTES) as u64;
+    let want = out.len().min(moho_abi::file_system::PAGE_BYTES) as u64;
     let n = crate::sched::ipc_call(
         fs_ep,
         [

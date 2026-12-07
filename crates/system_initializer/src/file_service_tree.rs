@@ -35,7 +35,7 @@ const BLOCK_DRIVER_DIRECT_MEMORY_ACCESS_VIRTUAL_ADDRESS: u64 =
 pub(super) const BLOCK_CHANNEL_VIRTUAL_ADDRESS: u64 =
     moho_abi::layout::SERVICE_WINDOWS.page(0x5000_0000).start();
 pub(super) const FILE_CHANNEL_VIRTUAL_ADDRESS: u64 =
-    BLOCK_CHANNEL_VIRTUAL_ADDRESS + file_system_contract::block::MAXIMUM_TRANSFER_BYTES as u64;
+    BLOCK_CHANNEL_VIRTUAL_ADDRESS + moho_abi::block::MAXIMUM_TRANSFER_BYTES as u64;
 const FILE_SYSTEM_CLOCK_VIRTUAL_ADDRESS: u64 =
     moho_abi::layout::PAIR_PAGES.page(0x00c0_0000).start();
 
@@ -276,7 +276,7 @@ pub(super) fn start_tree(
     let data = must(page_slice(
         run,
         1,
-        file_system_contract::block::TRANSFER_BLOCKS as u64,
+        moho_abi::block::TRANSFER_BLOCKS as u64,
     ));
 
     let driver = BlockDriver::new(disk, block_endpoint, memory);
@@ -550,7 +550,7 @@ fn await_ready(
     early: &mut [Option<(u64, u64, u64)>; EARLY_MAXIMUM],
 ) -> bool {
     await_reports(spawn_endpoint, console, ready, early, |w0, _| match w0 {
-        file_system_contract::start_conventions::READY | driver_process_contract::clock::READY => {
+        caretaker_start_conventions::READY | driver_process_contract::clock::READY => {
             Some(true)
         }
         supervision_contract::REPORT_FAILED | supervision_contract::REPORT_SUP_GAVE_UP => {

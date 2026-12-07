@@ -7,7 +7,9 @@ use super::*;
 /// with their digest, made live by `current`. Anything already there is overwritten, and a
 /// generation this writes replaces the whole table, which no test here needs more of.
 pub fn install_for_test(program: &str, name: &str, version: &str, bytes: &[u8]) {
-    use file_system_contract::{PAGE_BYTES, directory, file_system};
+    use moho_abi::file_system::PAGE_BYTES;
+    use moho_abi::file_system::directory;
+    use moho_abi::file_system;
     let first_word = |operation, handle, count| {
         file_system::request(operation, handle, count).expect("a request the contract packs")
     };

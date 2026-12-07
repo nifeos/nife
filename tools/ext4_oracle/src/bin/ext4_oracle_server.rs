@@ -21,6 +21,7 @@
 //! See nifeos/record:design/roadmap/0190-ext4-read-write/read-oracle.md.
 //!
 //! Name: provisional. calef names files.
+use moho_abi::service_error::Code;
 use std::fs::File;
 use std::io::Write;
 use std::os::unix::fs::FileExt;
@@ -28,8 +29,11 @@ use std::os::unix::fs::FileExt;
 use ext4_oracle_manifest::volume::{self, Ext4Volume};
 use ext4_oracle_manifest::{fnv, hex_or_text};
 use ext4_server::{BlockDevice, ErrorNumber, Server};
-use file_system_contract::directory::rights;
-use file_system_contract::{block, directory_entry, extended_attribute, file_system};
+use moho_abi::file_system::directory::rights;
+use moho_abi::block;
+use moho_abi::file_system::directory_entry;
+use moho_abi::file_system::extended_attribute;
+use moho_abi::file_system;
 
 /// The image file as a block device: whole blocks, the tail of the last one zero.
 struct FileBlocks {
@@ -80,8 +84,8 @@ fn errno_text(e: ErrorNumber) -> String {
         ext4_server::TOO_MANY_SYMBOLIC_LINKS => "ELOOP".into(),
         ext4_server::NO_SUCH_DEVICE => "ENXIO".into(),
         ext4_server::VALUE_TOO_LARGE => "EOVERFLOW".into(),
-        extended_attribute::ERANGE => "ERANGE".into(),
-        extended_attribute::E2BIG => "E2BIG".into(),
+        Code::InvalidAttributeName => "ERANGE".into(),
+        Code::ValueTooLarge => "E2BIG".into(),
         other => format!("E{other}"),
     }
 }

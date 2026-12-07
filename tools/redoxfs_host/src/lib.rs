@@ -13,7 +13,7 @@ use std::fs::File;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use file_system_contract::extended_attribute;
+use moho_abi::file_system::extended_attribute;
 use globally_unique_id_partition_table::PartitionTable;
 use redoxfs::{BLOCK_SIZE, Disk, DiskFile, FileSystem, Node, Transaction, TreeData, TreePtr};
 use syscall::error::{EIO, ENOENT, Error};

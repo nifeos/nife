@@ -116,6 +116,7 @@ source = "git+https://github.com/partsfoundry/byte_glob?rev=50817b4dd4b83873a462
 name = "byte_sink_fixture"
 version = "0.1.0"
 dependencies = [
+ "caretaker_start_conventions",
  "moho_abi",
 ]
 
@@ -170,6 +171,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "caretaker_start_conventions"
+version = "0.1.0"
+dependencies = [
+ "moho_abi",
+]
+
+[[package]]
 name = "cc"
 version = "1.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -199,6 +207,7 @@ dependencies = [
  "boot_slot",
  "capability_manifest_note",
  "capability_plan",
+ "caretaker_start_conventions",
  "compositor",
  "credential_contract",
  "credentialer",
@@ -214,7 +223,6 @@ dependencies = [
  "e1000e_ethernet",
  "extensible_host_controller_interface",
  "file_allocation_table",
- "file_system_contract",
  "file_system_fixture",
  "free",
  "globally_unique_id_partition_table",
@@ -430,7 +438,7 @@ dependencies = [
 name = "disk_tree"
 version = "0.1.0"
 dependencies = [
- "file_system_contract",
+ "moho_abi",
 ]
 
 [[package]]
@@ -469,7 +477,6 @@ dependencies = [
  "designware_inter_integrated_circuit",
  "driver_process_contract",
  "extensible_host_controller_interface",
- "file_system_contract",
  "memory_address_kinds",
  "moho_abi",
  "non_volatile_memory_express",
@@ -495,7 +502,7 @@ checksum = "877a4ace8713b0bcf2a4e7eec82529c029f1d0619886d18145fea96c3ffe5c0f"
 name = "ext4_server"
 version = "0.0.0"
 dependencies = [
- "file_system_contract",
+ "moho_abi",
  "subtree_scope",
 ]
 
@@ -511,15 +518,11 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b99810164dcf21895cef8cf797bb50075a8c24032ae77ef500ecf76640a9509d"
 
 [[package]]
-name = "file_system_contract"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/file_system_contract?rev=44c5ffc0a7976351f1987e08f66b62d096c35c02#44c5ffc0a7976351f1987e08f66b62d096c35c02"
-
-[[package]]
 name = "file_system_fixture"
 version = "0.1.0"
 dependencies = [
- "file_system_contract",
+ "caretaker_start_conventions",
+ "moho_abi",
 ]
 
 [[package]]
@@ -544,6 +547,7 @@ dependencies = [
  "capability_manifest_note",
  "capability_plan",
  "capability_witness_contract",
+ "caretaker_start_conventions",
  "components",
  "compositor",
  "confined_system_call_fuzzer_contract",
@@ -554,7 +558,6 @@ dependencies = [
  "domain_name_resolution_fixture",
  "driver_process_contract",
  "extensible_host_controller_interface",
- "file_system_contract",
  "file_system_fixture",
  "grant_plan",
  "graphics_contract",
@@ -842,6 +845,7 @@ dependencies = [
  "boot_ladder",
  "boot_slot",
  "capability_table",
+ "caretaker_start_conventions",
  "compositor",
  "coremark",
  "cpu_set",
@@ -854,7 +858,6 @@ dependencies = [
  "driver_process_contract",
  "e1000e_ethernet",
  "extensible_host_controller_interface",
- "file_system_contract",
  "file_system_fixture",
  "firmware_configuration",
  "generational_table",
@@ -950,7 +953,7 @@ name = "login_contract"
 version = "0.1.0"
 dependencies = [
  "credential_contract",
- "file_system_contract",
+ "moho_abi",
 ]
 
 [[package]]
@@ -1060,7 +1063,7 @@ dependencies = [
 [[package]]
 name = "moho_abi"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/nifeos/moho_abi?rev=4f8313cf6d7e6d987c9af74e850a588ed01a90b2#4f8313cf6d7e6d987c9af74e850a588ed01a90b2"
+source = "git+https://github.com/nifeos/moho_abi?rev=951dfc9020f49f982349ff760a9c768ad14cad44#951dfc9020f49f982349ff760a9c768ad14cad44"
 
 [[package]]
 name = "moho_partition_types"
@@ -1237,7 +1240,7 @@ version = "0.1.0"
 dependencies = [
  "byte_glob",
  "capability_manifest_note",
- "file_system_contract",
+ "caretaker_start_conventions",
  "file_system_fixture",
  "grant_plan",
  "moho_abi",
@@ -1490,9 +1493,9 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 [[package]]
 name = "subtree_scope"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/subtree_scope?rev=afca4b32b2c5a58e5c301970b8c645139a6c4c97#afca4b32b2c5a58e5c301970b8c645139a6c4c97"
+source = "git+https://github.com/partsfoundry/subtree_scope?rev=c96c94049714c3f171ecd256fed3a034f8b795e6#c96c94049714c3f171ecd256fed3a034f8b795e6"
 dependencies = [
- "file_system_contract",
+ "moho_abi",
 ]
 
 [[package]]
@@ -1509,7 +1512,6 @@ version = "0.1.0"
 dependencies = [
  "byte_glob",
  "documentation",
- "file_system_contract",
  "grant_plan",
  "installed_programs",
  "moho_abi",
@@ -1547,10 +1549,10 @@ dependencies = [
  "boot_information_contract",
  "boot_slot",
  "capability_manifest_note",
+ "caretaker_start_conventions",
  "credential_contract",
  "domain_name_resolution_contract",
  "driver_process_contract",
- "file_system_contract",
  "graphics_contract",
  "installed_programs",
  "interfaces_note",
@@ -1604,6 +1606,7 @@ dependencies = [
  "byte_sink_fixture",
  "c_program_fixture",
  "capability_witness_contract",
+ "caretaker_start_conventions",
  "compositor",
  "confined_system_call_fuzzer_contract",
  "coremark",
@@ -1614,7 +1617,6 @@ dependencies = [
  "domain_name_stub_resolver",
  "driver_process_contract",
  "e1000e_ethernet",
- "file_system_contract",
  "file_system_fixture",
  "grant_plan",
  "graphics_contract",

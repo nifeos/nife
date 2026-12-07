@@ -1,4 +1,4 @@
-use file_system_contract::file_system;
+use moho_abi::file_system;
 
 use super::*;
 
@@ -33,7 +33,7 @@ fn store_holds(srv: &mut Server<DiskMemory>, node_id: u32) -> bool {
 fn attr_names(srv: &mut Server<DiskMemory>, handle: u32) -> Vec<Vec<u8>> {
     let mut page = [0u8; 4096];
     let n = srv.list_xattr(handle, &mut page).expect("list");
-    file_system_contract::extended_attribute::list::iter(&page[..n])
+    moho_abi::file_system::extended_attribute::list::iter(&page[..n])
         .map(|s| s.to_vec())
         .collect()
 }
@@ -96,21 +96,21 @@ fn a_rename_carries_the_attributes_because_the_store_keys_on_the_node() {
 
     // Rename within the root, then into a subdirectory: neither touches the node.
     srv.rename(
-        file_system_contract::file_system::ROOT as u32,
+        moho_abi::file_system::ROOT as u32,
         &named("motd"),
-        file_system_contract::file_system::ROOT as u32,
+        moho_abi::file_system::ROOT as u32,
         &named("motd2"),
     )
     .expect("rename in place");
     let sub = srv
         .open_dir(
-            file_system_contract::file_system::ROOT as u32,
+            moho_abi::file_system::ROOT as u32,
             &named("sub"),
             directory::rights::ALL,
         )
         .unwrap();
     srv.rename(
-        file_system_contract::file_system::ROOT as u32,
+        moho_abi::file_system::ROOT as u32,
         &named("motd2"),
         sub,
         &named("moved"),
@@ -154,7 +154,7 @@ fn unlink_takes_the_attributes_and_a_reused_node_inherits_nothing() {
 
     srv.close(h).unwrap(); // an open handle pins the node; close first so the id is really freed
     srv.unlink(
-        file_system_contract::file_system::ROOT as u32,
+        moho_abi::file_system::ROOT as u32,
         &named("doomed"),
     )
     .unwrap();
@@ -207,9 +207,9 @@ fn a_rename_over_a_file_takes_the_replaced_files_attributes() {
     let winner_id = node_id_of(&mut srv, TreePtr::root(), "winner");
 
     srv.rename(
-        file_system_contract::file_system::ROOT as u32,
+        moho_abi::file_system::ROOT as u32,
         &named("winner"),
-        file_system_contract::file_system::ROOT as u32,
+        moho_abi::file_system::ROOT as u32,
         &named("victim"),
     )
     .expect("replace");
@@ -234,7 +234,7 @@ fn a_directory_carries_attributes_and_rmdir_takes_them_with_it() {
     let mut srv = server_with_tree();
     let d = srv
         .make_dir(
-            file_system_contract::file_system::ROOT as u32,
+            moho_abi::file_system::ROOT as u32,
             &named("attrdir"),
             directory::rights::ALL,
         )
@@ -247,7 +247,7 @@ fn a_directory_carries_attributes_and_rmdir_takes_them_with_it() {
     );
 
     srv.rmdir(
-        file_system_contract::file_system::ROOT as u32,
+        moho_abi::file_system::ROOT as u32,
         &named("attrdir"),
     )
     .unwrap();
@@ -307,7 +307,7 @@ fn the_last_attribute_takes_the_store_with_it() {
         .unwrap();
     assert!(store_exists(&mut srv));
     srv.unlink(
-        file_system_contract::file_system::ROOT as u32,
+        moho_abi::file_system::ROOT as u32,
         &named("motd"),
     )
     .unwrap();
@@ -336,7 +336,7 @@ fn the_attribute_store_is_not_in_the_namespace() {
         "nothing was created, so nothing is being hidden",
     );
 
-    let root = file_system_contract::file_system::ROOT as u32;
+    let root = moho_abi::file_system::ROOT as u32;
     let listed = list(&mut srv, root, 4096).unwrap();
     assert!(
         !listed
@@ -424,7 +424,7 @@ fn attributes_take_the_direction_the_capability_already_carries() {
     // A read-only directory, so the file handle under it inherits read and not write.
     let ro = srv
         .open_dir(
-            file_system_contract::file_system::ROOT as u32,
+            moho_abi::file_system::ROOT as u32,
             &named("sub"),
             directory::rights::READ | directory::rights::DESCEND,
         )
@@ -449,7 +449,7 @@ fn attributes_take_the_direction_the_capability_already_carries() {
     // `EBADF` because it is a fact about the handle rather than about the capability.
     let wo = srv
         .open_dir(
-            file_system_contract::file_system::ROOT as u32,
+            moho_abi::file_system::ROOT as u32,
             &named("sub"),
             directory::rights::WRITE | directory::rights::DESCEND,
         )

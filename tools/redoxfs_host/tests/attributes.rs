@@ -12,7 +12,9 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use file_system_contract::{directory, extended_attribute, file_system};
+use moho_abi::file_system::directory;
+use moho_abi::file_system::extended_attribute;
+use moho_abi::file_system;
 use redoxfs::DiskFile;
 use redoxfs_server::NameCopy;
 
@@ -271,7 +273,7 @@ fn the_round_trip_closes_on_the_host_files(out: &Path, finder: &[u8]) {
     );
 
     // The type code is not lost, it is relocated: the raw store comes out with the tree, and the
-    // format is published in `file_system_contract::extended_attribute::store`. That is what makes "dropped" honest rather
+    // format is published in `moho_abi::file_system::extended_attribute::store`. That is what makes "dropped" honest rather
     // than lossy, so the test asserts the fallback is really there.
     let blobs = std::fs::read_dir(out.join(extended_attribute::STORE_DIRECTORY))
         .expect("the raw store must be extracted alongside, as the type codes' only home")

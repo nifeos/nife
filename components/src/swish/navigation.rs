@@ -528,7 +528,7 @@ impl Nav {
                 let errno = -r as i32;
                 // `CREATE` is create, not create-or-open (DECISIONS §27): an existing name answers
                 // `EEXIST`, which is exactly the outcome this half of `touch` wants for a name that
-                // is already there. Not in `file_system_contract::directory`'s named list, for
+                // is already there. Not in `moho_abi::file_system::directory`'s named list, for
                 // `components/src/rm.rs::ENOENT`'s reason: this contract answers it from one rung only,
                 // so there is nothing else in this program that would collide with a local name for
                 // it.

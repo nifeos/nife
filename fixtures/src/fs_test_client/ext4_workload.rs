@@ -22,8 +22,9 @@
 //! Name: provisional, minted 2026-12-01 (UTC) by lane/190-ext4-server-qemu, for the module, the
 //! file and the script's words. calef names files.
 
-use file_system_contract::directory::rights;
-use file_system_contract::{extended_attribute, file_system};
+use moho_abi::file_system::directory::rights;
+use moho_abi::file_system::extended_attribute;
+use moho_abi::file_system;
 use file_system_fixture as fixture;
 use user_mode_runtime::{call, exit, send};
 

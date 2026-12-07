@@ -185,7 +185,7 @@ macro_rules! skip_without_the_walk {
 /// opens a file it can name two levels down, so the refusals are about enumeration alone.
 #[test_case]
 fn a_walk_without_enumerate_is_refused_rather_than_empty() {
-    use file_system_contract::directory;
+    use moho_abi::file_system::directory;
     skip_without_the_walk!();
     let mut got = [0u8; 1024];
     let Some(len) = walk_with(
@@ -237,7 +237,7 @@ impl core::fmt::Write for Line {
 fn a_walk_through_a_confined_grant_is_priced() {
     use core::fmt::Write;
 
-    use file_system_contract::directory;
+    use moho_abi::file_system::directory;
     use file_system_fixture::walk as tree;
     skip_without_the_walk!();
     let mut got = [0u8; 2048];
@@ -294,7 +294,7 @@ fn a_walk_through_a_confined_grant_is_priced() {
 /// the tree, fails here. The timings print beside the caretaker's for the comparison.
 #[test_case]
 fn a_walk_through_a_bound_grant_is_priced() {
-    use file_system_contract::directory;
+    use moho_abi::file_system::directory;
     use file_system_fixture::walk as tree;
     skip_without_the_walk!();
     let Some(spawned) = fs_service::start_std_bound(
@@ -346,8 +346,8 @@ fn a_walk_through_a_bound_grant_is_priced() {
 /// and after the grant is taken back even its own root is gone.
 #[test_case]
 fn a_bound_grant_reaches_nothing_outside_it() {
-    use file_system_contract::directory::rights;
-    use file_system_contract::file_system::{self as file_wire, Operation, ROOT};
+    use moho_abi::file_system::directory::rights;
+    use moho_abi::file_system::{self as file_wire, Operation, ROOT};
     use file_system_fixture::walk as tree;
     skip_without_the_walk!();
     let Some(grant) = fs_service::bind_subtree(
@@ -505,7 +505,7 @@ impl Line {
 /// skip here.
 #[test_case]
 fn ripgrep_searches_the_tree_it_was_granted() {
-    use file_system_contract::directory;
+    use moho_abi::file_system::directory;
     use file_system_fixture::walk as tree;
     skip_without_rg!();
     let mut got = [0u8; 8192];
@@ -554,7 +554,7 @@ fn ripgrep_searches_the_tree_it_was_granted() {
 /// skip here.
 #[test_case]
 fn ripgrep_without_enumerate_is_refused_rather_than_empty() {
-    use file_system_contract::directory;
+    use moho_abi::file_system::directory;
     use file_system_fixture::walk as tree;
     skip_without_rg!();
     let mut got = [0u8; 8192];
@@ -591,7 +591,7 @@ fn ripgrep_without_enumerate_is_refused_rather_than_empty() {
 /// skip here.
 #[test_case]
 fn ripgrep_reaches_a_named_file_without_enumerate() {
-    use file_system_contract::directory;
+    use moho_abi::file_system::directory;
     use file_system_fixture::walk as tree;
     skip_without_rg!();
     let mut got = [0u8; 1024];

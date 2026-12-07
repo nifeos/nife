@@ -234,7 +234,7 @@ fn the_walk_totals_are_what_the_shape_adds_up_to() {
 /// test pass for the wrong reason.
 #[test]
 fn the_subtree_fixture_is_grantable_and_unambiguous() {
-    use file_system_contract::start_conventions::grant;
+    use caretaker_start_conventions::grant;
 
     use crate::tree::*;
     for name in [
@@ -337,8 +337,8 @@ fn a_text_frame_and_a_verdict_are_told_apart_by_the_first_word() {
     // And the caretakers' two answers to a descent are told apart the same way, which is what
     // lets init read one word and know whether it holds a capability or a refusal.
     const _: () = assert!(
-        file_system_contract::start_conventions::READY
-            != file_system_contract::start_conventions::DESCENT_REFUSED,
+        caretaker_start_conventions::READY
+            != caretaker_start_conventions::DESCENT_REFUSED,
         "a caretaker's two possible answers must not be the same word",
     );
 }
@@ -350,8 +350,8 @@ fn a_text_frame_and_a_verdict_are_told_apart_by_the_first_word() {
 /// `every_witness_bit_is_a_distinct_single_bit` checks the bits themselves.
 #[test]
 fn the_attribute_witness_expectation_matches_its_bits() {
-    use file_system_contract::extended_attribute;
-    use file_system_contract::start_conventions::grant;
+    use moho_abi::file_system::extended_attribute;
+    use caretaker_start_conventions::grant;
 
     use crate::attributes::*;
     let seen = ALL.iter().fold(0, |word, bit| word | bit);
@@ -567,7 +567,7 @@ fn the_plan_holds_the_root_entries_and_every_name_fits() {
     use crate::image::for_each;
     let mut root = Vec::new();
     for_each(|entry| -> Result<(), ()> {
-        assert!(file_system_contract::start_conventions::grant::fits(
+        assert!(caretaker_start_conventions::grant::fits(
             entry.path[entry.path.len() - 1]
         ));
         if entry.path.len() == 1 {

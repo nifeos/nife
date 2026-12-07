@@ -190,8 +190,8 @@ impl BoundStd {
         let unbound = crate::sched::ipc_call(
             self.file_ep,
             [
-                file_system_contract::file_system::request(
-                    file_system_contract::file_system::Operation::UNBIND,
+                moho_abi::file_system::request(
+                    moho_abi::file_system::Operation::UNBIND,
                     0,
                     0,
                 )
@@ -267,7 +267,7 @@ pub fn bind_subtree(
     name: &'static str,
     rights: u64,
 ) -> Option<BoundGrant> {
-    use file_system_contract::file_system;
+    use moho_abi::file_system;
     let (file_ep, shared, readiness) = ensure(blk_image, fs_server_image)?;
     wait_for_service(readiness);
     let (window, phys) = claim_window().expect("no free client window for a bound grant");

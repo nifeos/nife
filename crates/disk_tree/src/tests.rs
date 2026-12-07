@@ -142,7 +142,7 @@ fn a_path_reaches_the_file_from_the_root() {
             b"nvme0/../n1",
             directory::rights::READ
         ),
-        err(directory::EINVAL)
+        err(Code::InvalidInput)
     );
 }
 
@@ -154,7 +154,7 @@ fn nothing_writes() {
         file_system::Operation::WRITE,
         file_system::Operation::TRUNCATE,
     ] {
-        assert_eq!(call(&mut t, code, f, b"", 0), err(directory::EROFS));
+        assert_eq!(call(&mut t, code, f, b"", 0), err(Code::ReadOnlyFilesystem));
     }
     for code in [
         file_system::Operation::CREATE,
@@ -165,7 +165,7 @@ fn nothing_writes() {
     ] {
         assert_eq!(
             call(&mut t, code, file_system::ROOT, b"x", 0),
-            err(directory::EROFS)
+            err(Code::ReadOnlyFilesystem)
         );
     }
     // A descent cannot ask for a right the root never had.
@@ -177,7 +177,7 @@ fn nothing_writes() {
             DIRECTORY,
             directory::rights::WRITE
         ),
-        err(directory::EPERM)
+        err(Code::PermissionDenied)
     );
 }
 
@@ -193,7 +193,7 @@ fn a_grant_without_read_cannot_open_the_file() {
     ));
     assert_eq!(
         call(&mut t, file_system::Operation::OPEN, d, FILE, 0),
-        err(ENOENT)
+        err(Code::NotFound)
     );
 }
 
@@ -237,7 +237,7 @@ fn the_reachability_probe_is_refused_as_a_bad_handle() {
             b"",
             0
         ),
-        err(EBADF)
+        err(Code::BadHandle)
     );
     assert_eq!(
         call(
@@ -247,7 +247,7 @@ fn the_reachability_probe_is_refused_as_a_bad_handle() {
             b"",
             0
         ),
-        err(directory::EINVAL)
+        err(Code::InvalidInput)
     );
 }
 
@@ -264,7 +264,7 @@ fn only_the_two_names_resolve() {
             b"nope",
             directory::rights::READ
         ),
-        err(ENOENT)
+        err(Code::NotFound)
     );
     assert_eq!(
         call(
@@ -274,7 +274,7 @@ fn only_the_two_names_resolve() {
             b"n1",
             directory::rights::READ
         ),
-        err(ENOENT)
+        err(Code::NotFound)
     );
     let d = handle_of(call(
         &mut t,
@@ -285,7 +285,7 @@ fn only_the_two_names_resolve() {
     ));
     assert_eq!(
         call(&mut t, file_system::Operation::OPEN, d, b"nope", 0),
-        err(ENOENT)
+        err(Code::NotFound)
     );
     assert_eq!(
         call(
@@ -295,7 +295,7 @@ fn only_the_two_names_resolve() {
             DIRECTORY,
             directory::rights::READ
         ),
-        err(directory::EISDIR)
+        err(Code::IsADirectory)
     );
     // A descent from `nvme0` needs `DESCEND` on it: without, `n1` is not there; with, it is a file.
     assert_eq!(
@@ -306,7 +306,7 @@ fn only_the_two_names_resolve() {
             FILE,
             directory::rights::READ
         ),
-        err(ENOENT)
+        err(Code::NotFound)
     );
     let walkable = directory::rights::READ | directory::rights::DESCEND;
     let d = handle_of(call(
@@ -324,7 +324,7 @@ fn only_the_two_names_resolve() {
             FILE,
             directory::rights::READ
         ),
-        err(directory::ENOTDIR)
+        err(Code::NotADirectory)
     );
 }
 
@@ -342,7 +342,7 @@ fn a_path_is_checked_at_every_step() {
                 name,
                 directory::rights::READ
             ),
-            err(directory::EINVAL),
+            err(Code::InvalidInput),
             "{name:?}"
         );
     }
@@ -357,7 +357,7 @@ fn a_path_is_checked_at_every_step() {
             b"nvme0/n1",
             both
         ),
-        err(directory::ENOTDIR)
+        err(Code::NotADirectory)
     );
 }
 
@@ -374,7 +374,7 @@ fn a_name_longer_than_the_buffer_or_the_page_is_refused() {
             &long,
             directory::rights::READ
         ),
-        err(ENOENT)
+        err(Code::NotFound)
     );
     let longer = [b'x'; 257];
     assert_eq!(
@@ -385,7 +385,7 @@ fn a_name_longer_than_the_buffer_or_the_page_is_refused() {
             &longer,
             directory::rights::READ
         ),
-        err(directory::EINVAL)
+        err(Code::InvalidInput)
     );
     let mut page = *b"nvme0";
     let w0 = file_system::request(file_system::Operation::OPENDIR, file_system::ROOT, 5)
@@ -397,7 +397,7 @@ fn a_name_longer_than_the_buffer_or_the_page_is_refused() {
         .expect("a request the contract packs");
     assert_eq!(
         t.handle(w0, directory::rights::READ, &mut page),
-        err(directory::EINVAL)
+        err(Code::InvalidInput)
     );
 }
 
@@ -416,7 +416,7 @@ fn the_other_verbs_answer_what_a_read_only_disk_can_say() {
     );
     assert_eq!(
         call(&mut t, file_system::Operation::GETXATTR, f, b"user.x", 0),
-        err(extended_attribute::ENOATTR)
+        err(Code::AttributeNotFound)
     );
     assert_eq!(
         call(
@@ -426,7 +426,7 @@ fn the_other_verbs_answer_what_a_read_only_disk_can_say() {
             DIRECTORY,
             0
         ),
-        err(EOPNOTSUPP)
+        err(Code::Unsupported)
     );
     assert_eq!(
         call(
@@ -446,11 +446,11 @@ fn the_other_verbs_answer_what_a_read_only_disk_can_say() {
             b"",
             0
         ),
-        err(directory::EINVAL)
+        err(Code::InvalidInput)
     );
     assert_eq!(
         read(&mut t, file_system::ROOT, BS as u64, 0),
-        err(directory::EISDIR)
+        err(Code::IsADirectory)
     );
     assert_eq!(read(&mut t, f, 0, 0), Answer::Reply(0, 0));
     let mut page = [0u8; 64];
@@ -461,7 +461,7 @@ fn the_other_verbs_answer_what_a_read_only_disk_can_say() {
             0,
             &mut page
         ),
-        err(directory::ENOTDIR)
+        err(Code::NotADirectory)
     );
 }
 
@@ -484,7 +484,7 @@ fn a_listing_without_enumerate_is_refused() {
             0,
             &mut page
         ),
-        err(directory::EPERM)
+        err(Code::PermissionDenied)
     );
 }
 
@@ -500,7 +500,7 @@ fn handles_close_and_run_out() {
     );
     assert_eq!(
         call(&mut t, file_system::Operation::FSTAT, f, b"", 0),
-        err(EBADF)
+        err(Code::BadHandle)
     );
     let d = handle_of(call(
         &mut t,
@@ -514,6 +514,6 @@ fn handles_close_and_run_out() {
     }
     assert_eq!(
         call(&mut t, file_system::Operation::OPEN, d, FILE, 0),
-        err(EMFILE)
+        err(Code::TooManyOpenFiles)
     );
 }

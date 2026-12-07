@@ -2,12 +2,12 @@
 //! DECISIONS §27 (the filesystem service: a capability-shaped contract), nifeos/record:notes/grant-expression.md).
 //!
 //! It holds the FS service's directory capability ([`FS`]), opens the granted name once at startup,
-//! and serves the same [`file_system_contract::file_system`] protocol on [`CLIENT`] with a namespace of
+//! and serves the same [`moho_abi::file_system`] protocol on [`CLIENT`] with a namespace of
 //! exactly one name and a direction it cannot widen. The confined program holds an endpoint to this
 //! process and nothing that names the FS server, so the boundary is an address space, not a branch.
 //! `start_granted` in `kernel/src/user/fs_service/file_grant.rs` wires its slots, maps the name on
 //! a read-only grant page at [`GRANT_VA`] and passes the direction in the `START` words
-//! ([`file_system_contract::start_conventions::grant`]). Why it is a
+//! ([`caretaker_start_conventions::grant`]). Why it is a
 //! process and not a check in the FS server is in nifeos/record:notes/grant-expression/per-file-grants.md.
 
 //! Name: ratified 2026-08-01 (calef, milestone 61), replacing `fwarden`. Refused `fwarden` and the
@@ -29,8 +29,10 @@
 #![allow(missing_docs)]
 #![no_main]
 
-use file_system_contract::start_conventions::grant;
-use file_system_contract::{error, file_system};
+use moho_abi::service_error::Code;
+use caretaker_start_conventions::grant;
+use moho_abi::file_system;
+use file_system_contract::{error};
 use user_mode_runtime::mapped_window::MappedWindow;
 use user_mode_runtime::{Reply, call, receive_request, send};
 
@@ -45,7 +47,7 @@ const REPORT: u64 = 2;
 
 /// `EBADF`: a handle this capability never minted, or a verb this contract does not carry. One
 /// number and one refusal site, so a forged handle and a forged opcode are refused alike.
-const EBADF: i32 = file_system_contract::start_conventions::file_grant::EBADF;
+const EBADF: i32 = caretaker_start_conventions::Code::BadHandle;
 
 /// The one page, shared with the FS server above and the client below. One frame for three parties
 /// is sound because every request on both hops is a blocking `CALL`: the client is parked inside its
@@ -54,7 +56,7 @@ const PAGE_VA: u64 = moho_abi::layout::PAIR_PAGES
     .page(0x0000_0000_0060_0000)
     .start();
 /// Its size, the contract's transfer unit.
-const PAGE: usize = file_system_contract::PAGE_BYTES;
+const PAGE: usize = moho_abi::file_system::PAGE_BYTES;
 
 // SAFETY: the wiring maps one page read/write at PAGE_VA before this program runs (milestone 139
 // round 2; see `user_mode_runtime::mapped_window`, which is what collapsed the hand-rolled read_volatile/
@@ -100,13 +102,13 @@ fn reply(to: Reply, r0: i64) {
 /// `handle` is the FS server's handle for the granted file, which the client never learns: it sends
 /// [`grant::HANDLE`] and this substitutes, so a client guessing handle numbers guesses in a space
 /// with one inhabitant. `name` is the granted name and `writable` the grant's direction. Each verb's
-/// answer is its row in [`file_system_contract::start_conventions::file_grant::of`], and a verb with no row
-/// fails to compile. A mutating verb ([`file_system_contract::verb::Verb::mutates`]) under a
-/// read-only grant is [`grant::EROFS`] by one rule, and `CREATE` is [`grant::ENOTDIR`] because a
+/// answer is its row in [`caretaker_start_conventions::file_grant::of`], and a verb with no row
+/// fails to compile. A mutating verb ([`moho_abi::file_system::verb::Verb::mutates`]) under a
+/// read-only grant is [`Code::ReadOnlyFilesystem`] by one rule, and `CREATE` is [`Code::NotADirectory`] because a
 /// file capability is not a directory. See nifeos/record:notes/grant-expression/per-file-grants.md.
 fn serve(handle: u64, name: &[u8], writable: bool) -> ! {
-    use file_system_contract::start_conventions::file_grant::Policy;
-    use file_system_contract::verb::{self};
+    use caretaker_start_conventions::file_grant::Policy;
+    use moho_abi::file_system::verb::{self};
 
     loop {
         // A CALL-only contract: a plain SEND or a client's SEND_CAPABILITY has nobody waiting, so it does
@@ -125,9 +127,9 @@ fn serve(handle: u64, name: &[u8], writable: bool) -> ! {
         // handle does.
         let (Some(v), Some(policy)) = (
             verb::of(code),
-            file_system_contract::start_conventions::file_grant::of(code),
+            caretaker_start_conventions::file_grant::of(code),
         ) else {
-            reply(reply_slot, error::word(EBADF));
+            reply(reply_slot, EBADF.word());
             continue;
         };
 
@@ -143,19 +145,19 @@ fn serve(handle: u64, name: &[u8], writable: bool) -> ! {
                 if len == name.len() && &asked_name[..len] == name {
                     grant::HANDLE as i64
                 } else {
-                    error::word(2) // ENOENT
+                    2.word() // ENOENT
                 }
             }
             // CLOSE is answered, not forwarded: this process owns the underlying handle for its
             // whole life, so a client's CLOSE must not make the next request fail.
             Policy::Local if asked == grant::HANDLE => 0,
             // A CLOSE of a handle this capability never minted.
-            Policy::Local => error::word(EBADF),
+            Policy::Local => EBADF.word(),
             // The client's handle is checked and then replaced by this process's, so a request
             // that gets through names the granted file whatever the client meant. Extended
             // attributes ride here too, and `mutates()` refuses changing them read-only.
-            Policy::Forward if asked != grant::HANDLE => error::word(EBADF),
-            Policy::Forward if v.mutates() && !writable => error::word(grant::EROFS),
+            Policy::Forward if asked != grant::HANDLE => EBADF.word(),
+            Policy::Forward if v.mutates() && !writable => Code::ReadOnlyFilesystem.word(),
             Policy::Forward => {
                 let n = if v.carries_len() { len as u64 } else { 0 };
                 let second = if v.carries_second_word() { w1 } else { 0 };
@@ -165,10 +167,10 @@ fn serve(handle: u64, name: &[u8], writable: bool) -> ! {
                 )
             }
             // Not offered: the row's errno says which "no", ENOTDIR for every directory verb.
-            Policy::Refused(errno) => error::word(errno),
+            Policy::Refused(errno) => errno.word(),
             // A policy a later contract adds and this caretaker does not know: refused as an
             // opcode the contract does not carry is.
-            _ => error::word(EBADF),
+            _ => EBADF.word(),
         };
         reply(reply_slot, r);
     }
@@ -208,7 +210,7 @@ fn start(name_lo: u64, name_hi: u64, spec: u64) -> ! {
         panic!();
     }
 
-    send(REPORT, file_system_contract::start_conventions::READY, 0, 0);
+    send(REPORT, caretaker_start_conventions::READY, 0, 0);
     serve(r0, name, grant::is_writable(spec));
 }
 

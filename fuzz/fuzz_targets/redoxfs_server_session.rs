@@ -26,7 +26,9 @@
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
-use file_system_contract::{directory, extended_attribute, file_system};
+use moho_abi::file_system::directory;
+use moho_abi::file_system::extended_attribute;
+use moho_abi::file_system;
 use libfuzzer_sys::arbitrary::{Result as ArbResult, Unstructured};
 use libfuzzer_sys::fuzz_target;
 use redoxfs::{BLOCK_SIZE, Disk, FileSystem, Node, TreePtr};

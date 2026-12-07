@@ -8,7 +8,7 @@ use super::*;
 #[test]
 fn a_rename_moves_a_name_within_a_directory_and_between_two() {
     let mut srv = server_with_tree();
-    let root = file_system_contract::file_system::ROOT as u32;
+    let root = moho_abi::file_system::ROOT as u32;
     let sub = srv
         .open_dir(root, &named("sub"), directory::rights::ALL)
         .unwrap();
@@ -60,7 +60,7 @@ fn a_rename_moves_a_name_within_a_directory_and_between_two() {
 #[test]
 fn a_rename_needs_remove_where_it_takes_from_and_create_where_it_puts() {
     let mut srv = server_with_tree();
-    let root = file_system_contract::file_system::ROOT as u32;
+    let root = moho_abi::file_system::ROOT as u32;
     // Everything but REMOVE: milestone 47's motivating sentence, "add to this, destroy nothing".
     let append = srv
         .open_dir(
@@ -117,7 +117,7 @@ fn a_rename_needs_remove_where_it_takes_from_and_create_where_it_puts() {
 #[test]
 fn a_cross_directory_rename_consults_both_directories_rights() {
     let mut srv = server_with_tree();
-    let root = file_system_contract::file_system::ROOT as u32;
+    let root = moho_abi::file_system::ROOT as u32;
     let src = srv
         .open_dir(root, &named("sub"), directory::rights::ALL)
         .unwrap();
@@ -154,7 +154,7 @@ fn a_cross_directory_rename_consults_both_directories_rights() {
 #[test]
 fn a_rename_replaces_a_file_and_refuses_to_cross_kinds() {
     let mut srv = server_with_tree();
-    let root = file_system_contract::file_system::ROOT as u32;
+    let root = moho_abi::file_system::ROOT as u32;
     let sub = srv
         .open_dir(root, &named("sub"), directory::rights::ALL)
         .unwrap();
@@ -212,7 +212,7 @@ fn a_rename_replaces_a_file_and_refuses_to_cross_kinds() {
 #[test]
 fn a_directory_renames_in_place_and_refuses_to_move_between_directories() {
     let mut srv = server_with_tree();
-    let root = file_system_contract::file_system::ROOT as u32;
+    let root = moho_abi::file_system::ROOT as u32;
     let sub = srv
         .open_dir(root, &named("sub"), directory::rights::ALL)
         .unwrap();
@@ -248,7 +248,7 @@ fn a_directory_renames_in_place_and_refuses_to_move_between_directories() {
 #[test]
 fn a_rename_refuses_what_every_other_name_taking_verb_refuses() {
     let mut srv = server_with_tree();
-    let root = file_system_contract::file_system::ROOT as u32;
+    let root = moho_abi::file_system::ROOT as u32;
     let sub = srv
         .open_dir(root, &named("sub"), directory::rights::ALL)
         .unwrap();
@@ -306,7 +306,7 @@ fn a_rename_survives_a_reopen() {
         let mut srv = Server::open(disk).expect("open");
         let sub = srv
             .open_dir(
-                file_system_contract::file_system::ROOT as u32,
+                moho_abi::file_system::ROOT as u32,
                 &named("sub"),
                 directory::rights::ALL,
             )
@@ -318,7 +318,7 @@ fn a_rename_survives_a_reopen() {
     let mut srv = Server::open(disk).expect("reopen");
     let sub = srv
         .open_dir(
-            file_system_contract::file_system::ROOT as u32,
+            moho_abi::file_system::ROOT as u32,
             &named("sub"),
             directory::rights::ALL,
         )
@@ -346,7 +346,7 @@ fn a_subtree_built_through_directory_handles_survives_a_reopen() {
         let mut srv = Server::open(disk).expect("open");
         let sub = srv
             .open_dir(
-                file_system_contract::file_system::ROOT as u32,
+                moho_abi::file_system::ROOT as u32,
                 &named("sub"),
                 directory::rights::ALL,
             )
@@ -361,7 +361,7 @@ fn a_subtree_built_through_directory_handles_survives_a_reopen() {
     let mut srv = Server::open(disk).expect("reopen");
     let sub = srv
         .open_dir(
-            file_system_contract::file_system::ROOT as u32,
+            moho_abi::file_system::ROOT as u32,
             &named("sub"),
             directory::rights::ALL,
         )
@@ -389,7 +389,7 @@ fn statfs_reports_the_image_and_a_write_takes_space_out_of_it() {
     let mut srv = server_with(&[("small", b"x")]);
 
     let (block, total, free) = srv
-        .statfs(file_system_contract::file_system::ROOT as u32)
+        .statfs(moho_abi::file_system::ROOT as u32)
         .unwrap();
     assert_eq!(
         block,
@@ -398,7 +398,7 @@ fn statfs_reports_the_image_and_a_write_takes_space_out_of_it() {
     );
     // `server_with` builds a 16 MiB DiskMemory; the filesystem is that minus the reservation
     // RedoxFS makes at the front, so the assertion is a range rather than an equality.
-    let bytes = file_system_contract::volume_statistics::total_bytes(block, total);
+    let bytes = moho_abi::file_system::volume_statistics::total_bytes(block, total);
     assert!(
         (8 * 1024 * 1024..=16 * 1024 * 1024).contains(&bytes),
         "a 16 MiB image reported {bytes} bytes",
@@ -408,7 +408,7 @@ fn statfs_reports_the_image_and_a_write_takes_space_out_of_it() {
     let h = srv.create_file(&named("big")).unwrap();
     srv.write(h, 0, &[7u8; 1024 * 1024]).unwrap();
     let (_, after_total, after_free) = srv
-        .statfs(file_system_contract::file_system::ROOT as u32)
+        .statfs(moho_abi::file_system::ROOT as u32)
         .unwrap();
     assert_eq!(after_total, total, "the image did not change size");
     assert!(
@@ -422,13 +422,13 @@ fn statfs_reports_the_image_and_a_write_takes_space_out_of_it() {
     assert_eq!(srv.statfs(9999).err().map(|e| e.errno), Some(EBADF));
 }
 
-/// **No right is demanded**, which is the row `file_system_contract::verb::TABLE` carries and the thing a
+/// **No right is demanded**, which is the row `moho_abi::file_system::verb::TABLE` carries and the thing a
 /// narrowed capability depends on: a grant that may write but not read still has to be able to
 /// find out whether its next write fits.
 #[test]
 fn statfs_answers_through_a_capability_that_carries_nothing() {
     let mut srv = server_with_tree();
-    let root = file_system_contract::file_system::ROOT as u32;
+    let root = moho_abi::file_system::ROOT as u32;
     // A child directory holding one right, and not one of the ones a read would need.
     let narrow = srv
         .open_dir(root, &named("sub"), directory::rights::DESCEND)
@@ -440,7 +440,7 @@ fn statfs_answers_through_a_capability_that_carries_nothing() {
     assert_eq!(
         srv.statfs(narrow).unwrap().0,
         redoxfs::BLOCK_SIZE,
-        "GET_VOLUME_STATISTICS asks for no right; see file_system_contract::file_system::Operation::GET_VOLUME_STATISTICS",
+        "GET_VOLUME_STATISTICS asks for no right; see moho_abi::file_system::Operation::GET_VOLUME_STATISTICS",
     );
 }
 

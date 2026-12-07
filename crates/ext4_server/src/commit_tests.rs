@@ -3,8 +3,9 @@
 //!
 //! Name: provisional, minted 2026-11-29 (UTC) by lane/190-ext4-timed-commit.
 
-use file_system_contract::directory::{self, rights};
-use file_system_contract::file_system;
+use moho_abi::service_error::Code;
+use moho_abi::file_system::directory::rights;
+use moho_abi::file_system;
 
 use crate::tests::{Client, Fake, error_word};
 use crate::{BAD_HANDLE, COMMIT_INTERVAL_NANOSECONDS, INPUT_OUTPUT_ERROR};
@@ -91,7 +92,7 @@ fn an_idle_server_arms_no_timer() {
     assert_eq!(
         c.named(file_system::Operation::CREATE, reader as u64, b"new", 0)
             .0,
-        error_word(directory::EROFS)
+        error_word(Code::ReadOnlyFilesystem)
     );
     assert_eq!(
         c.named(file_system::Operation::UNLINK, ROOT, b"missing", 0)
@@ -107,7 +108,7 @@ fn an_idle_server_arms_no_timer() {
     let mut r = Client::with(Fake::new());
     assert_eq!(
         r.named(file_system::Operation::CREATE, ROOT, b"new", 0).0,
-        error_word(directory::EROFS)
+        error_word(Code::ReadOnlyFilesystem)
     );
     assert_eq!(r.server.commit_deadline(), None);
 }

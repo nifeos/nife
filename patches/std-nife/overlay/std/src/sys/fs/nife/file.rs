@@ -126,7 +126,7 @@ impl File {
     }
 
     /// **`File::set_len`** (milestone 64, rank 8). The contract's `TRUNCATE` is POSIX `ftruncate` in
-    /// both directions already (`file_system_contract::file_system::TRUNCATE` says so and the server implements it), and
+    /// both directions already (`moho_abi::file_system::TRUNCATE` says so and the server implements it), and
     /// the size rides in the second word. This was refused here for the same reason the five verbs
     /// in milestone 64's first pass were: the binding was never written, not the verb missing.
     ///

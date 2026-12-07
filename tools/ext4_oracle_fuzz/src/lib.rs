@@ -16,7 +16,9 @@ use std::sync::OnceLock;
 
 use ext4_oracle_manifest::volume::{self, Ext4Volume};
 use ext4_server::{BlockDevice, ErrorNumber, Server};
-use file_system_contract::{block, error, file_system};
+use moho_abi::block;
+use moho_abi::file_system;
+use file_system_contract::{error};
 use libfuzzer_sys::arbitrary::{Result, Unstructured};
 
 /// The block the block capability serves, and the unit a template is stored in.

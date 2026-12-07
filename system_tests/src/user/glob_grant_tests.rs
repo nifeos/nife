@@ -1,4 +1,4 @@
-use file_system_contract::directory;
+use moho_abi::file_system::directory;
 use file_system_fixture::{VERDICT, globbing, tree};
 use moho_abi::byte_sink::end_of_stream;
 use moho_abi::grant::rm_report as rr;
@@ -62,7 +62,7 @@ fn shell_expanded() -> Option<u64> {
             role: ROLE_GLOB,
             // The shell is told what its capability carries, for nifeos/record:notes/shell-navigation.md's
             // reason: nothing on this wire reports what a handle holds.
-            arg: file_system_contract::start_conventions::grant::specification(
+            arg: caretaker_start_conventions::grant::specification(
                 0,
                 directory::rights::ENUMERATE | directory::rights::DESCEND | directory::rights::READ,
             ),
@@ -103,7 +103,7 @@ fn assert_shell_agreed(v: u64) {
 /// Run `rm` once behind a `fs_nameset_caretaker` holding [`MATCHED`] inside `globset`, started with
 /// `flags` and the two name words `name_lo` and `name_hi`.
 ///
-/// Every wiring sends zero name words ([`file_system_contract::start_conventions::grant::WHOLE_NAMESPACE`]): the
+/// Every wiring sends zero name words ([`caretaker_start_conventions::grant::WHOLE_NAMESPACE`]): the
 /// operand is the set, and `rm` learns it by enumerating the capability it was handed.
 fn run_rm(name_lo: u64, name_hi: u64, flags: u64) -> (u64, u64) {
     let (report, verdict, held) = fs_service::start_granted_set(
@@ -119,7 +119,7 @@ fn run_rm(name_lo: u64, name_hi: u64, flags: u64) -> (u64, u64) {
             // under its names. Listing the set needs no right; the caretaker answers it from the
             // grant.
             rights: directory::rights::REMOVE,
-            role: file_system_contract::start_conventions::grant::specification(0, flags),
+            role: caretaker_start_conventions::grant::specification(0, flags),
             arg: name_lo,
             arg2: name_hi,
             stack_pages: 6,

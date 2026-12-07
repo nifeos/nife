@@ -21,7 +21,7 @@
 #![allow(missing_docs)]
 #![no_main]
 
-use file_system_contract::file_system;
+use moho_abi::file_system;
 use user_mode_runtime::call;
 use user_mode_runtime::mapped_window::MappedWindow;
 
@@ -59,7 +59,7 @@ const FS_VA: u64 = moho_abi::layout::PAIR_PAGES
 // SAFETY: the wiring maps one page read/write at FS_VA before this process runs, shared with the
 // file service and with nothing else.
 const FS_WINDOW: MappedWindow =
-    unsafe { MappedWindow::new(FS_VA, file_system_contract::PAGE_BYTES as u64) };
+    unsafe { MappedWindow::new(FS_VA, moho_abi::file_system::PAGE_BYTES as u64) };
 
 /// **Success**: the subtree exists (freshly made or already there) and the credential was stored.
 pub const RPT_OK: u64 = 1;
@@ -136,7 +136,7 @@ fn start(id_len: u64, secret_len: u64, _a2: u64) -> ! {
 }
 
 /// `MKDIR` the identity's home subtree under [`FS_EP`]'s root, asking for full rights on it
-/// ([`file_system_contract::directory::rights::ALL`]), the same rights `login.rs` requests when it descends into the fixed
+/// ([`moho_abi::file_system::directory::rights::ALL`]), the same rights `login.rs` requests when it descends into the fixed
 /// fixture subtree today. `None` on success (the handle this process minted is closed immediately;
 /// it has no further use for it), `Some(errno)` otherwise.
 fn mkdir_home(identity: &[u8]) -> Option<i32> {
@@ -152,7 +152,7 @@ fn mkdir_home(identity: &[u8]) -> Option<i32> {
             identity.len() as u64,
         )
         .expect("a request the contract packs"),
-        file_system_contract::directory::rights::ALL,
+        moho_abi::file_system::directory::rights::ALL,
     );
     match file_system_contract::error::code(r0 as i64) {
         Some(errno) => Some(errno),

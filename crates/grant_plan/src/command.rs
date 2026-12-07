@@ -73,7 +73,7 @@ pub enum CommandLine<'a> {
     /// to hold the power to read everything it lists.
     List(&'a [u8]),
     /// `mkdir <path>`: make a directory and, in the same verb, obtain a capability to it
-    /// (`file_system_contract::file_system::MKDIR` is descend-with-creation). Needs `CREATE` **and** `DESCEND`.
+    /// (`moho_abi::file_system::MKDIR` is descend-with-creation). Needs `CREATE` **and** `DESCEND`.
     MakeDirectory(&'a [u8]),
     /// `touch <path>` or `touch -t <RFC-3339-instant> <path>`: create an empty file if the name is
     /// not there (a no-op if it already is), then set its modification time to now, or with `-t` to

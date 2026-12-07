@@ -1,0 +1,32 @@
+[package]
+name = "caretaker_start_conventions"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "What a program that starts a file, name-set or subtree caretaker and the caretaker agree on: start words, spec word, name-set page and readiness messages"
+license = "MIT OR Apache-2.0"
+readme = "README.md"
+keywords = ["no-std", "filesystem", "capabilities", "kani"]
+categories = ["no-std", "embedded", "filesystem"]
+publish = false     # the convention is between nife's own programs, and never publishes
+
+# The start conventions of the three filesystem caretakers. They left the file protocol when it
+# folded into `moho_abi` (milestone 1164, decision D6), because the protocol carries no start
+# words. Placement in this unpublished crate is provisional, a two-way door.
+#
+# Name: provisional, minted 2026-12-07 (UTC) by lane/1164-file-system-from-moho-abi.
+
+[lints.rust]
+# `cfg(kani)` is set by the Kani model checker, which proves this crate's harnesses.
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
+unsafe_op_in_unsafe_fn = "warn"
+missing_docs = "warn"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"
+semicolon_if_nothing_returned = "warn"
+manual_let_else = "warn"
+doc_markdown = "warn"
+
+[dependencies]
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "951dfc9020f49f982349ff760a9c768ad14cad44" }

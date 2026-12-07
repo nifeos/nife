@@ -1,4 +1,4 @@
-use file_system_contract::directory;
+use moho_abi::file_system::directory;
 use file_system_fixture::directory_escape as esc;
 
 use super::*;

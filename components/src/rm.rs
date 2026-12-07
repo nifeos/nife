@@ -19,7 +19,7 @@
 //!   and the count, once, after the end of stream ([`moho_abi::grant::rm_report`], [`verdict`]). The
 //!   shell leaves it empty.
 //! - **[`PAGE_VA`]**: the page shared with the FS server. The options ride in the `START` spec
-//!   word ([`file_system_contract::start_conventions::grant`]), and its two name words are zero: the operands are
+//!   word ([`caretaker_start_conventions::grant`]), and its two name words are zero: the operands are
 //!   the names slot 0's set capability holds.
 //!
 //! Name: ratified 2026-09-14 (calef, working the unratified worklist), on AGENTS.md's naming
@@ -40,8 +40,11 @@
 #![allow(missing_docs)]
 #![no_main]
 
-use file_system_contract::start_conventions::grant;
-use file_system_contract::{directory, directory_entry, file_system};
+use moho_abi::service_error::Code;
+use caretaker_start_conventions::grant;
+use moho_abi::file_system::directory;
+use moho_abi::file_system::directory_entry;
+use moho_abi::file_system;
 use moho_abi::grant::rm_report as rm;
 use user_mode_runtime::mapped_window::MappedWindow;
 use user_mode_runtime::{call, exit, send};
@@ -61,7 +64,7 @@ const PAGE_VA: u64 = moho_abi::layout::PAIR_PAGES
 // round 2; see `user_mode_runtime::mapped_window`, which is what collapsed the hand-rolled read_volatile/
 // write_volatile loops below).
 const WINDOW: MappedWindow =
-    unsafe { MappedWindow::new(PAGE_VA, file_system_contract::PAGE_BYTES as u64) };
+    unsafe { MappedWindow::new(PAGE_VA, moho_abi::file_system::PAGE_BYTES as u64) };
 
 /// `ENOENT`. Not in [`directory`]'s list because it is POSIX's oldest number and this contract answers it
 /// from three different rungs; `-f` cares about exactly one of them (see [`remove`]).
@@ -89,8 +92,8 @@ const LISTING: usize = 128;
 /// set may hold. It is one frame at the top of the stack and is never held across the recursion,
 /// which is why it can be larger than [`LISTING`] on a program with four stack pages.
 const SET_LISTING: usize = directory_entry::record_len(0)
-    * file_system_contract::start_conventions::nameset::MAXIMUM_NAMES
-    + file_system_contract::start_conventions::nameset::MAXIMUM_NAME_SET_BYTES;
+    * caretaker_start_conventions::nameset::MAXIMUM_NAMES
+    + caretaker_start_conventions::nameset::MAXIMUM_NAME_SET_BYTES;
 
 /// The most rounds one directory takes before the walk gives up on it. A ceiling rather than a limit
 /// on directories: **each round removes everything it saw and starts again at cursor 0**, because a
@@ -103,7 +106,7 @@ const MAXIMUM_ROUNDS: usize = 64;
 fn put_page(bytes: &[u8]) {
     for (i, &b) in bytes
         .iter()
-        .take(file_system_contract::PAGE_BYTES)
+        .take(moho_abi::file_system::PAGE_BYTES)
         .enumerate()
     {
         WINDOW.write_volatile::<u8>(i as u64, b);
@@ -167,15 +170,15 @@ fn remove(parent: u64, name: &[u8], flags: u64, depth: usize, count: &mut u64) -
     if errno == ENOENT && flags & moho_abi::grant::rm_options::FORCE != 0 {
         return Ok(());
     }
-    if errno != directory::EISDIR {
+    if errno != Code::IsADirectory {
         diagnose(name, errno);
         return Err(errno);
     }
 
     // It is a directory. Without `-r` that is the answer, and it is `rm`'s answer.
     if flags & moho_abi::grant::rm_options::RECURSIVE == 0 {
-        diagnose(name, directory::EISDIR);
-        return Err(directory::EISDIR);
+        diagnose(name, Code::IsADirectory);
+        return Err(Code::IsADirectory);
     }
     if depth >= MAXIMUM_DEPTH {
         diagnose(name, ELOOP);
@@ -263,7 +266,7 @@ fn empty(handle: u64, flags: u64, depth: usize, count: &mut u64) -> Result<(), i
         }
         if !progress {
             // Nothing in this round could be removed, so another round would read the same names.
-            return Err(first_error.unwrap_or(directory::EPERM));
+            return Err(first_error.unwrap_or(Code::PermissionDenied));
         }
     }
     Err(first_error.unwrap_or(ELOOP))
@@ -412,8 +415,8 @@ interfaces_note::carry_interfaces!(&[
         version: moho_abi::entropy::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: file_system_contract::file_system::INTERFACE_ID,
-        version: file_system_contract::file_system::VERSION
+        id: moho_abi::file_system::INTERFACE_ID,
+        version: moho_abi::file_system::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: moho_abi::grant::INTERFACE_ID,

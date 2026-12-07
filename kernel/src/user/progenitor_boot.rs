@@ -420,7 +420,7 @@ fn grant_file_service(
     };
     match pool {
         Some(pool) => (
-            file_system_contract::directory::rights::ALL,
+            moho_abi::file_system::directory::rights::ALL,
             Some(pool),
             arm,
         ),
@@ -452,7 +452,7 @@ fn grant_file_system_disk(
                     name: "fs disk",
                     function: (d, dev.intid, dev.rid),
                     grant: (&window, registers),
-                    pages: 1 + file_system_contract::block::TRANSFER_BLOCKS,
+                    pages: 1 + moho_abi::block::TRANSFER_BLOCKS,
                 },
                 ::driver_process_contract::device_hand_off::BlockDriverRole::Serve,
             ) {
@@ -464,7 +464,7 @@ fn grant_file_system_disk(
         },
         None => crate::println!("  fs disk: mediated grant (virtio-mmio)"),
     }
-    let pages = 1 + file_system_contract::block::TRANSFER_BLOCKS;
+    let pages = 1 + moho_abi::block::TRANSFER_BLOCKS;
     // Zeroed so neither stale descriptors nor stale file bytes are ever visible to the device or
     // the filesystem server.
     // A carve refused for want of memory falls back to here, so no region is a refusal, not a panic.
@@ -814,7 +814,7 @@ fn grant_mounted_file_service(tid: crate::thread::ThreadId) -> (u64, Option<u64>
                 "the shared file page",
             );
             (
-                file_system_contract::directory::rights::ALL,
+                moho_abi::file_system::directory::rights::ALL,
                 Some(file_shared),
             )
         }

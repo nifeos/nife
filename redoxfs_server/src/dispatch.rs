@@ -3,7 +3,7 @@
 //! The serve loop's dispatch, in the library so a host fuzz target
 //! (`fuzz/fuzz_targets/redoxfs_server_session.rs`) and host tests drive the code the running server
 //! runs. The binary keeps the IO, including the two edges [`ServeEdges`] reaches: the device flush
-//! behind [`file_system_contract::file_system::Operation::SYNC`] and the `WRITE` count of milestone 37 (prove RedoxFS's
+//! behind [`moho_abi::file_system::Operation::SYNC`] and the `WRITE` count of milestone 37 (prove RedoxFS's
 //! crash consistency).
 //!
 //! Names: `handle`, `ServeEdges` and this module's are provisional, minted by the fuzz lane
@@ -26,7 +26,10 @@
 //!   between `extended_attribute::is_valid_name` and the store's use of it, or the value as it is stored. Only
 //!   `GETXATTR` copies first.
 
-use file_system_contract::{block, error, extended_attribute, file_system};
+use moho_abi::block;
+use moho_abi::file_system::extended_attribute;
+use moho_abi::file_system;
+use file_system_contract::{error};
 use redoxfs::Disk;
 use syscall::error::{EINVAL, EPERM, Error, Result};
 
@@ -74,7 +77,7 @@ impl<D: Disk> Server<D> {
             return if code == file_system::Operation::SYNC {
                 (edges.sync(), 0)
             } else {
-                (error::word(error_number::to_wire(EPERM)), 0)
+                ((error_number::to_wire(EPERM)).word(), 0)
             };
         }
         // A bound badge's handles go through `subtree_scope` (milestone 606 (a directory walk costs
@@ -96,12 +99,12 @@ impl<D: Disk> Server<D> {
         };
         let handle = match admitted {
             Ok(h) => h,
-            Err(e) => return (error::word(error_number::to_wire(e.errno)), 0),
+            Err(e) => return ((error_number::to_wire(e.errno)).word(), 0),
         };
         // Two clamps (milestone 138 (close the read gap) step 3): a reply length this server
         // chooses stays inside the one page every client maps, and only `READ` and `WRITE`, whose
         // length the client chooses, may use the whole channel. See
-        // `file_system_contract::file_system::TRANSFER_PAGES`.
+        // `moho_abi::file_system::TRANSFER_PAGES`.
         let len = file_system::request_length_bytes(w0).min(BLOCK);
         let bulk_len =
             file_system::request_length_bytes(w0).min(file_system::MAXIMUM_TRANSFER_BYTES);
@@ -137,7 +140,7 @@ impl<D: Disk> Server<D> {
         // The error mapping: RedoxFS's Error, in the engine's numbering, -> FreeBSD's
         // number, negated, as the wire carries it.
         (
-            result.unwrap_or_else(|e| error::word(error_number::to_wire(e.errno))),
+            result.unwrap_or_else(|e| (error_number::to_wire(e.errno)).word()),
             size,
         )
     }
@@ -265,7 +268,7 @@ impl<D: Disk> Server<D> {
             // encoding here keeps the core's verbs free of the wire's layout.
             file_system::Operation::GET_VOLUME_STATISTICS => {
                 self.statfs(handle).and_then(|(block, total, free)| {
-                    file_system_contract::volume_statistics::encode(
+                    moho_abi::file_system::volume_statistics::encode(
                         block,
                         total,
                         free,
