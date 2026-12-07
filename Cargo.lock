@@ -236,7 +236,6 @@ dependencies = [
  "memory_address_kinds",
  "memory_region_heap",
  "moho_abi",
- "moho_partition_types",
  "network_stack",
  "network_time_protocol",
  "nifefs",
@@ -1061,13 +1060,14 @@ dependencies = [
 [[package]]
 name = "moho_abi"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/nifeos/moho_abi?rev=b70f9a250142ae61820e67f42c43c6535ad91920#b70f9a250142ae61820e67f42c43c6535ad91920"
+source = "git+https://github.com/nifeos/moho_abi?rev=20e115d30fdeced4f0605c1ab9eaaa5adbc82c3f#20e115d30fdeced4f0605c1ab9eaaa5adbc82c3f"
 
 [[package]]
 name = "moho_partition_types"
 version = "0.1.0"
 dependencies = [
  "globally_unique_id_partition_table",
+ "moho_abi",
  "uuid",
 ]
 
@@ -1868,7 +1868,7 @@ dependencies = [
  "globally_unique_id_partition_table",
  "machine_discovery",
  "measured_boot",
- "moho_partition_types",
+ "moho_abi",
  "nifefs",
  "r-efi",
  "screen_console",

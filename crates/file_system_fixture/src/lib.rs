@@ -24,17 +24,6 @@
 #[doc = include_str!("../README.md")]
 struct ReadmeExample;
 
-/// The version of the test disk layouts, 1. A change an older reader would misread bumps it.
-///
-/// Name: provisional, minted 2026-11-01 (UTC) by lane lane/956-interface-ids-for-the-owed-formats.
-pub const VERSION: u32 = 1;
-
-/// This interface's number in a program's `INTERFACES` note, 16, declared beside [`VERSION`]. It
-/// never changes; a format change is a new version.
-///
-/// Name: provisional, minted 2026-11-01 (UTC) by lane lane/956-interface-ids-for-the-owed-formats.
-pub const INTERFACE_ID: u64 = 16;
-
 /// A file at the image root that the client reads back through a directory capability.
 ///
 /// Name: provisional.
@@ -1403,53 +1392,6 @@ pub mod crash {
     ///
     /// Name: provisional.
     pub const SAW_NEITHER: u64 = 0x0037_00FF;
-}
-
-/// The blank disk the partitioner and the filesystem maker write, and the layout they and the host
-/// check agree on. It arrives as zeros with no partition table.
-pub mod blank {
-    /// The disk's size in 512-byte logical blocks: 64 MiB.
-    ///
-    /// Name: provisional.
-    pub const DISK_BLOCKS: u64 = 131_072;
-    /// The logical block size the table counts in, the contract's.
-    ///
-    /// Name: provisional, minted 2026-11-21 (UTC) by the filesystem-fixture-renames lane.
-    pub const LOGICAL_BLOCK_BYTES: u64 = file_system_contract::block::LOGICAL_BLOCK_BYTES;
-
-    /// The Extensible Firmware Interface system partition: first and last logical block,
-    /// inclusive. Left unformatted.
-    ///
-    /// Name: provisional, minted 2026-11-21 (UTC) by the filesystem-fixture-renames lane.
-    pub const EFI_SYSTEM_PARTITION: (u64, u64) = (2048, 10239);
-    /// The Linux filesystem partition, left unformatted.
-    ///
-    /// Name: provisional.
-    pub const LINUX: (u64, u64) = (10240, 30719);
-    /// The data partition, which the filesystem maker formats. Its start and length are whole
-    /// RedoxFS blocks.
-    ///
-    /// Name: provisional.
-    pub const DATA: (u64, u64) = (30720, 129_023);
-
-    /// How many partitions the table carries.
-    ///
-    /// Name: provisional.
-    pub const PARTITIONS: usize = 3;
-
-    /// The name written into each partition entry, in order.
-    ///
-    /// Name: provisional.
-    pub const NAMES: [&str; PARTITIONS] = ["boot", "root", "data"];
-
-    /// The file the filesystem maker creates on the new filesystem, which the host reads back.
-    ///
-    /// Name: provisional.
-    pub const MADE_NAME: &str = "made-on-target";
-    /// What [`MADE_NAME`] holds, checked byte for byte on the host after the run.
-    ///
-    /// Name: provisional.
-    pub const MADE_BODY: &[u8] = b"CRK57: this filesystem was created on the target\n";
 }
 
 pub mod image {

@@ -67,6 +67,9 @@ use gpt::{Entry, PartitionTable};
 
 use crate::install;
 
+/// A boot slot's partition type, from the binary interface's value.
+const MOHO_BOOT: uuid::Uuid = uuid::Uuid::from_u128(moho_abi::partition_type::MOHO_BOOT);
+
 /// The logical block size the installer writes and this gate reads. Its own `BUGS` has the note.
 pub(crate) const LBA: u64 = 512;
 
@@ -259,7 +262,7 @@ fn installed_table(
             eprintln!("rollback-boot: the installed disk's entries are not contiguous");
             return None;
         }
-        if part.type_guid == moho_partition_types::MOHO_BOOT {
+        if part.type_guid == MOHO_BOOT {
             slots.push(parts.len());
         }
         parts.push(part);
@@ -384,7 +387,7 @@ fn the_disk_agrees(disk: &Path) -> bool {
 pub(crate) fn slot_states(table: &PartitionTable) -> Vec<State> {
     table
         .partitions()
-        .filter(|(_, p)| p.type_guid == moho_partition_types::MOHO_BOOT)
+        .filter(|(_, p)| p.type_guid == MOHO_BOOT)
         .map(|(_, p)| State::from_attributes(p.attributes))
         .collect()
 }

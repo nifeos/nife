@@ -45,6 +45,11 @@ use globally_unique_id_partition_table::{
 use user_mode_runtime::{call, send};
 use uuid::Uuid;
 
+/// The data partition's type, from the binary interface's value.
+const MOHO_DATA: Uuid = Uuid::from_u128(moho_abi::partition_type::MOHO_DATA);
+/// A boot slot's type, from the binary interface's value.
+const MOHO_BOOT: Uuid = Uuid::from_u128(moho_abi::partition_type::MOHO_BOOT);
+
 // The capability table, the roles and the verdicts a spawner reads are `boot_slot::install`'s,
 // shared with the kernel and the progenitor (rule 7).
 const REPORT: u64 = install::REPORT_SLOT;
@@ -201,7 +206,7 @@ fn survey() -> ! {
         user_mode_runtime::exit()
     };
     for (_, part) in table.partitions() {
-        if part.type_guid == moho_partition_types::MOHO_DATA {
+        if part.type_guid == MOHO_DATA {
             send(REPORT, R_ALREADY, part.first_logical_block_address, 0);
             user_mode_runtime::exit()
         }
@@ -302,7 +307,7 @@ fn confirm(slot: u64) -> ! {
                 send(REPORT, R_NO_SLOT, slots, 0);
                 user_mode_runtime::exit()
             }
-            if part.type_guid == moho_partition_types::MOHO_BOOT {
+            if part.type_guid == MOHO_BOOT {
                 if slots == slot {
                     at = used;
                 }
@@ -537,13 +542,7 @@ fn write_table(
     guids: &[Uuid; 1 + 2 + SLOTS],
 ) -> Result<(), u64> {
     let mut entries = [(types::UNUSED, 0u64, 0u64, "", 0u64); 2 + SLOTS];
-    entries[0] = (
-        moho_partition_types::MOHO_DATA,
-        layout.data_first,
-        layout.data_last,
-        NAMES[0],
-        0,
-    );
+    entries[0] = (MOHO_DATA, layout.data_first, layout.data_last, NAMES[0], 0);
     for i in 0..SLOTS {
         // Slot 0 holds the image this install is about to copy; every other slot is laid out and
         // will not be chosen until something writes an image into it.
@@ -553,7 +552,7 @@ fn write_table(
             State::EMPTY
         };
         entries[1 + i] = (
-            moho_partition_types::MOHO_BOOT,
+            MOHO_BOOT,
             layout.slot_first[i],
             layout.slot_last[i],
             NAMES[1 + i],

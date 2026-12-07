@@ -137,7 +137,7 @@ this is a decision somebody can make later with the error already named.
 
 ## The Moho data partition type GUID
 
-`EC5CC08B-D749-4434-AC38-A274C50385BA`, `moho_partition_types::MOHO_DATA`, a Moho data partition
+`EC5CC08B-D749-4434-AC38-A274C50385BA`, `moho_abi::partition_type::MOHO_DATA`, a Moho data partition
 holding the system's store. A random version-4 GUID generated on 2026-07-30 and fixed forever: a
 type GUID's whole job is to not collide with anybody else's and there is no registry to ask. See
 DECISIONS §45 for why it is never to change; the short version is that the recovery story ("the

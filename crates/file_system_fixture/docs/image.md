@@ -114,13 +114,13 @@ The crash test runs on its own disk, so nothing it does can pass for a change to
 image's `scratch`. Its file starts as `crash::INITIAL`, and recovering that would mean an
 acknowledged write vanished. [witnesses.md](witnesses.md) gives the reasons behind the payloads.
 
-The blank disk is the one the partitioner and the filesystem maker write. Each run makes it anew,
+The blank disk, `moho_abi::blank_disk`, is the one the partitioner and the filesystem maker write. Each run makes it anew,
 because a test that writes a partition table cannot share a disk other tests read. It arrives as 64
 MiB of zeros with no table, so a program refused entropy that wrote nothing leaves a disk that still
 parses as nothing. Its three partitions start at the 1 MiB alignment every real tool uses. The boot
 and Linux partitions stay unformatted; they give the table more than one entry and more than one
 identifier. The data partition's start and length are whole multiples of the 4096-byte RedoxFS
 block, which the filesystem maker requires. A filesystem whose blocks straddle the partition's first
-byte would read through the offset disk that made it and through nothing else. `blank::MADE_NAME`
+byte would read through the offset disk that made it and through nothing else. `MADE_NAME`
 is the file the maker writes on the new filesystem. An empty filesystem that opens proves the
 header; a file the guest wrote proves the tree, the allocator and the root node too.

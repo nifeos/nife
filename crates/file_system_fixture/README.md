@@ -35,8 +35,9 @@ staged glob names against a glob matcher live with the matcher.
 ## What it holds
 
 - Image contents: `MOTD_NAME` and `MOTD`, `LINK_NAME`, `SCRATCH_NAME` and `SCRATCH_PLACEHOLDER`, `WRITE_PATTERN`, and
-  the `tree`, `walk`, `blank` and `crash` modules, which name the directories and files a test
-  image carries and the disk each test starts from.
+  the `tree`, `walk` and `crash` modules, which name the directories and files a test image
+  carries and the crash test's own disk. The blank disk's layout is `moho_abi::blank_disk`, since
+  the partitioner and the filesystem maker compile it in.
 - Verdict words and bitmaps: `SUCCESS`, `VERDICT` and the witnesses `escape`, `directory_escape`,
   `endpoint_boundary`, `mounted_tree`, `navigation`, `globbing`, `attributes` and the shared-frame
   report words. A

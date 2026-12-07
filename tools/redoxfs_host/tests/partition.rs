@@ -42,6 +42,11 @@ const DATA: (u64, u64) = (24_576, 65_535);
 const FAR_DEVICE_BLOCKS: u64 = 655_360;
 const FAR_DATA: (u64, u64) = (557_056, 598_015);
 
+/// The data partition's type, from the binary interface's value.
+fn moho_data() -> Uuid {
+    Uuid::from_u128(moho_abi::partition_type::MOHO_DATA)
+}
+
 fn scratch(name: &str) -> PathBuf {
     std::env::temp_dir().join(format!("redoxfs_host-part-{}-{name}", std::process::id()))
 }
@@ -119,7 +124,7 @@ fn build_device(device: &Path, payload: &[u8], data: (u64, u64), device_blocks: 
             MISALIGNED.0,
             MISALIGNED.1,
         ),
-        Entry::new(moho_partition_types::MOHO_DATA, guid(0x33), data.0, data.1)
+        Entry::new(moho_data(), guid(0x33), data.0, data.1)
             .with_name("nife data")
             .unwrap(),
     ];
@@ -189,7 +194,7 @@ fn a_filesystem_inside_a_partition_reads_back_through_the_tool() {
     let payload = b"CRK110: this filesystem lives in partition 3 of a device\n";
     build_device(&device, payload, DATA, DEVICE_BLOCKS);
     let dev = device.display().to_string();
-    let data_type = format!("{:X}", moho_partition_types::MOHO_DATA);
+    let data_type = format!("{:X}", moho_data());
 
     let before = digest(&std::fs::read(&device).unwrap());
 

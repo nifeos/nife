@@ -1270,7 +1270,7 @@ pub(crate) fn mknvmedisk() -> bool {
 /// not apply here for the same reason it does not apply to the crash image.
 pub(crate) fn mkblankdisk() -> bool {
     let path = blank_disk_path();
-    let bytes = std::vec![0u8; (file_system_fixture::blank::DISK_BLOCKS * file_system_fixture::blank::LOGICAL_BLOCK_BYTES) as usize];
+    let bytes = std::vec![0u8; (moho_abi::blank_disk::DISK_BLOCKS * moho_abi::blank_disk::LOGICAL_BLOCK_BYTES) as usize];
     if let Err(e) = std::fs::write(&path, &bytes) {
         eprintln!("mkblankdisk: could not write {path}: {e}");
         return false;

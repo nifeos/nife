@@ -50,6 +50,10 @@ use globally_unique_id_partition_table::span::Span;
 use moho_abi::block_roster::{Roster, Transport};
 use user_mode_runtime::mapped_window::MappedWindow;
 use user_mode_runtime::{call, send};
+use uuid::Uuid;
+
+/// The data partition's type, from the binary interface's value.
+const MOHO_DATA: Uuid = Uuid::from_u128(moho_abi::partition_type::MOHO_DATA);
 
 /// Slot 0: where the verdict goes. An endpoint with `WRITE`.
 const REPORT: u64 = 0;
@@ -335,7 +339,7 @@ fn read_table(block_count: u64, partitions: &mut u64, nife_first_lba: &mut u64) 
     let mut named = 0;
     for (_, part) in table.partitions() {
         *partitions += 1;
-        if part.type_guid == moho_partition_types::MOHO_DATA {
+        if part.type_guid == MOHO_DATA {
             flags |= F_NIFE;
             *nife_first_lba = part.first_logical_block_address;
         }
