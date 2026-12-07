@@ -1,5 +1,6 @@
-# census=2026-12-04 run=47294048709 sha=2255bc15f45551d144d0167418eb6f9ea756ad70
+# census=2026-12-07 run=47871069720 sha=d247d19e786cf8d16e540f381341639487161b0a
 crate,function,mutation,path,line,verdict,detail
+boot_information_contract,hand_off_value,replace | with ^,crates/boot_information_contract/src/lib.rs,177,site,(kind.0 as u64) << 32 | instance as u64
 boot_ladder,Tally::fail_unrecorded,replace | with ^,crates/boot_ladder/src/verdict.rs,229,site,let missing = !(self.passed | self.failed | self.absent) & all_checks();
 boot_ladder,Tally::fail_unrecorded,replace | with ^,crates/boot_ladder/src/verdict.rs,229,site,let missing = !(self.passed | self.failed | self.absent) & all_checks();
 boot_ladder,Tally::to_packed,replace | with ^,crates/boot_ladder/src/verdict.rs,265,site,self.passed | (self.failed << PACKED_FIELD_BITS) | (self.absent << (2 * PACKED_FIELD_BITS))
@@ -63,10 +64,10 @@ driver_process_contract::power_management_chip_route,Target::pack,replace | with
 driver_process_contract::power_management_chip_route,Target::pack,replace | with ^,crates/driver_process_contract/src/power_management_chip_route.rs,154,site,self.chip as u64 | (self.register as u64) << 8 | (self.bit as u64) << 16
 driver_process_contract::power_management_chip_route,pack_timing,replace | with ^,crates/driver_process_contract/src/power_management_chip_route.rs,182,site,"timing.control as u64 | (timing.high_count as u64) << 32,"
 driver_process_contract::power_management_chip_route,pack_timing,replace | with ^,crates/driver_process_contract/src/power_management_chip_route.rs,183,site,"timing.low_count as u64 | (timing.data_hold as u64) << 32,"
-driver_process_contract::virtual_io,HandOff::pack,replace | with ^,crates/driver_process_contract/src/virtual_io.rs,456,site,| (self.notify as u64) << 16
-driver_process_contract::virtual_io,HandOff::pack,replace | with ^,crates/driver_process_contract/src/virtual_io.rs,457,site,| (self.interrupt_status as u64) << 32
-driver_process_contract::virtual_io,HandOff::pack,replace | with ^,crates/driver_process_contract/src/virtual_io.rs,458,site,"| (device as u64) << 48,"
-driver_process_contract::virtual_io,HandOff::pack,replace | with ^,crates/driver_process_contract/src/virtual_io.rs,459,site,"self.notify_off_multiplier as u64 | (vector as u64) << 32,"
+driver_process_contract::virtual_io,HandOff::pack,replace | with ^,crates/driver_process_contract/src/virtual_io.rs,457,site,| (self.notify as u64) << 16
+driver_process_contract::virtual_io,HandOff::pack,replace | with ^,crates/driver_process_contract/src/virtual_io.rs,458,site,| (self.interrupt_status as u64) << 32
+driver_process_contract::virtual_io,HandOff::pack,replace | with ^,crates/driver_process_contract/src/virtual_io.rs,459,site,"| (device as u64) << 48,"
+driver_process_contract::virtual_io,HandOff::pack,replace | with ^,crates/driver_process_contract/src/virtual_io.rs,460,site,"self.notify_off_multiplier as u64 | (vector as u64) << 32,"
 ext4_server,,replace | with ^,crates/ext4_server/src/server.rs,41,site,const READ_ONLY_ROOT_RIGHTS: u64 = rights::ENUMERATE | rights::READ | rights::DESCEND;
 ext4_server,,replace | with ^,crates/ext4_server/src/server.rs,41,site,const READ_ONLY_ROOT_RIGHTS: u64 = rights::ENUMERATE | rights::READ | rights::DESCEND;
 ext4_server,Server<V>::open,replace | with ^,crates/ext4_server/src/server.rs,411,site,if rights.denies_all(rights::READ | rights::WRITE) {
@@ -104,10 +105,11 @@ jh7110_clock_and_reset_contract,Summary::pack,replace | with ^,crates/jh7110_clo
 jh7110_clock_and_reset_devices,Device::set_rate,replace | with ^,crates/jh7110_clock_and_reset_devices/src/lib.rs,505,site,"windows.write(WindowName::System, offset, gated | (before & CLOCK_ENABLE));"
 jh7110_pci_express,,replace << with >>,crates/jh7110_pci_express/src/bridge.rs,25,literal,a zero feed or amount: 1 and 0
 jh7110_pci_express,,replace << with >>,crates/jh7110_pci_express/src/bridge.rs,163,literal,a zero feed or amount: 1 and 0
-jh7110_pci_express,outbound_window,replace | with ^,crates/jh7110_pci_express/src/bridge.rs,245,site,"source_low | ((size_field << 1) & TRANSLATION_SIZE_ORDER_MASK) | TRANSLATION_ENABLE,"
-jh7110_pci_express,outbound_window,replace | with ^,crates/jh7110_pci_express/src/bridge.rs,245,site,"source_low | ((size_field << 1) & TRANSLATION_SIZE_ORDER_MASK) | TRANSLATION_ENABLE,"
+jh7110_pci_express,outbound_window,replace | with ^,crates/jh7110_pci_express/src/bridge.rs,246,site,"source_low | ((size_field << 1) & TRANSLATION_SIZE_ORDER_MASK) | TRANSLATION_ENABLE,"
+jh7110_pci_express,outbound_window,replace | with ^,crates/jh7110_pci_express/src/bridge.rs,246,site,"source_low | ((size_field << 1) & TRANSLATION_SIZE_ORDER_MASK) | TRANSLATION_ENABLE,"
 jh7110_pci_express,update,replace | with ^,crates/jh7110_pci_express/src/bring_up.rs,91,site,"registers.write(block, offset, (before & !mask) | (value & mask));"
 jh7110_pci_express,drive_reset_pin,replace << with >>,crates/jh7110_pci_express/src/bring_up.rs,110,site,"gpio::DRIVE << shift,"
+jh7110_pci_express,open_inbound_window,replace | with ^,crates/jh7110_pci_express/src/bring_up.rs,374,site,"(source & !bridge::TRANSLATION_SIZE_ORDER_MASK) | bridge::INBOUND_SIZE_ORDER,"
 jh7110_pci_express,memory_base_and_limit,replace | with ^,crates/jh7110_pci_express/src/root_port.rs,79,site,Some((((last >> 16) as u32 & 0xfff0) << 16) | ((base >> 16) as u32 & 0xfff0))
 jh7110_pci_express,bus_numbers,replace | with ^,crates/jh7110_pci_express/src/root_port.rs,88,site,(before & 0xff00_0000) | ((SECONDARY_BUS as u32) << 16) | ((SECONDARY_BUS as u32) << 8)
 jh7110_pci_express,bus_numbers,replace | with ^,crates/jh7110_pci_express/src/root_port.rs,88,site,(before & 0xff00_0000) | ((SECONDARY_BUS as u32) << 16) | ((SECONDARY_BUS as u32) << 8)
@@ -163,12 +165,13 @@ self_test_contract,,replace << with >>,crates/self_test_contract/src/kernel_half
 socket_contract,peer_word,replace | with ^,crates/socket_contract/src/lib.rs,141,site,(u32::from_be_bytes(octets) as u64) << 16 | port as u64
 socket_contract,listen_grant,replace | with ^,crates/socket_contract/src/lib.rs,241,site,(start as u64) | ((end as u64) << 16)
 socket_contract,udp_bind_grant,replace | with ^,crates/socket_contract/src/lib.rs,291,site,((start as u64) << 32) | ((end as u64) << 48)
-supervision_contract,Supervised::encode,replace | with ^,crates/supervision_contract/src/tree_plan.rs,263,site,*word = kind | u64::from(n) << 8 | g.rights << 16 | g.badge << 32;
-supervision_contract,Supervised::encode,replace | with ^,crates/supervision_contract/src/tree_plan.rs,263,site,*word = kind | u64::from(n) << 8 | g.rights << 16 | g.badge << 32;
-supervision_contract,Supervised::encode,replace | with ^,crates/supervision_contract/src/tree_plan.rs,263,site,*word = kind | u64::from(n) << 8 | g.rights << 16 | g.badge << 32;
-supervision_contract,Supervised::encode,replace | with ^,crates/supervision_contract/src/tree_plan.rs,274,site,| u64::from(m.mode) << 8
-supervision_contract,Supervised::encode,replace | with ^,crates/supervision_contract/src/tree_plan.rs,275,site,| u64::from(m.kind.0) << 16
-supervision_contract,Supervised::encode,replace | with ^,crates/supervision_contract/src/tree_plan.rs,276,site,| u64::from(m.pages) << 32;
+supervision_contract,Supervised::encode,replace | with ^,crates/supervision_contract/src/tree_plan.rs,334,site,*word = kind | u64::from(n) << 8 | g.rights << 16 | g.badge << 32;
+supervision_contract,Supervised::encode,replace | with ^,crates/supervision_contract/src/tree_plan.rs,334,site,*word = kind | u64::from(n) << 8 | g.rights << 16 | g.badge << 32;
+supervision_contract,Supervised::encode,replace | with ^,crates/supervision_contract/src/tree_plan.rs,334,site,*word = kind | u64::from(n) << 8 | g.rights << 16 | g.badge << 32;
+supervision_contract,Supervised::encode,replace | with ^,crates/supervision_contract/src/tree_plan.rs,345,site,| u64::from(m.mode) << 8
+supervision_contract,Supervised::encode,replace | with ^,crates/supervision_contract/src/tree_plan.rs,346,site,| u64::from(m.kind.0) << 16
+supervision_contract,Supervised::encode,replace | with ^,crates/supervision_contract/src/tree_plan.rs,347,site,| u64::from(m.pages) << 32;
+supervision_contract,Supervised::encode,replace | with ^,crates/supervision_contract/src/tree_plan.rs,350,site,RESET_PRESENT | u64::from(u32::from_le_bytes(r.all()))
 system_log_contract,kernel_ring::Ring<'a>::read,replace >> with <<,crates/system_log_contract/src/lib.rs,521,site,"kind: ((m >> 32) & 0xff) as u8,"
 system_log_contract,console::chunk,replace | with ^,crates/system_log_contract/src/lib.rs,625,site,(OPERATION_KERNEL_LINE << 56) | n as u64
 timetable,request,replace | with ^,crates/timetable/src/registration.rs,89,site,(seq << 8) | (operation & 0xff)
