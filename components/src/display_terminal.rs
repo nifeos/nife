@@ -657,6 +657,8 @@ fn start(mode: u64, control: u64, start: u64) -> ! {
             // protocol because `line_editor`'s echo is exactly a byte stream this engine parses (the
             // `video_terminal` crate's interoperability test proves that on the host). Recorded as a limit in
             // nifeos/record:notes/glyphs.md rather than half-implemented.
+            // A request this component knows and does not carry answers `Unsupported`: a provisional
+            // maintainer ruling of 2026-12-07, since no ruling names that cause.
             _ => r0 = Code::Unsupported.word() as u64,
         }
         if let Some(to) = reply_slot {
