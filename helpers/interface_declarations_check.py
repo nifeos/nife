@@ -99,9 +99,6 @@ OWED = {}
 # crate at the revision the module was folded from. An entry leaves once nife no longer builds the
 # crate and the row names the module.
 FOLDED = {
-    # Folded by the ruling of 2026-12-07 (UTC) on milestone 0756's open question, from a crate
-    # that stays in nife and no longer carries the id.
-    'moho_abi::blank_disk': 'file_system_fixture',
     'moho_abi::byte_sink': 'byte_sink_contract',
     'moho_abi::counter_frequency': 'counter_frequency_contract',
     'moho_abi::entropy': 'entropy_contract',
