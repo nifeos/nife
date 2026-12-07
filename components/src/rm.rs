@@ -416,8 +416,8 @@ interfaces_note::carry_interfaces!(&[
         version: file_system_contract::file_system::VERSION
     },
     interfaces_note::DeclaredInterface {
-        id: moho_abi::program_argument::INTERFACE_ID,
-        version: moho_abi::program_argument::VERSION
+        id: moho_abi::grant::INTERFACE_ID,
+        version: moho_abi::grant::VERSION
     },
     interfaces_note::DeclaredInterface {
         id: socket_contract::INTERFACE_ID,
