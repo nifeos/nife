@@ -20,7 +20,7 @@ too, which milestone 14 forbids.
 ## The mechanism
 
 A name is `(generation, slot)` packed in one u64: slot in the low 32 bits, generation in the
-high 32. The crate hands it out as an `Key<T>`, where `T` is the table's entry type (the next
+high 32. The crate hands it out as a `Key<T>`, where `T` is the table's entry type (the next
 section).
 
 - Lookup indexes the slot and compares the generation. O(1), two loads.
