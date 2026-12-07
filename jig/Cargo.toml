@@ -40,7 +40,7 @@ http_response = { path = "../crates/http_response" }
 capability_manifest_note = { path = "../crates/capability_manifest_note" }
 # Finding each program's manifest note in a package, to list what it asks the owner for at install
 # (milestone 892 (a std program at the prompt holds the network and a resolver)).
-static_elf = { version = "0.1.0", git = "https://github.com/partsfoundry/static_elf", rev = "3b31044315460d94b91a9796472a7bba31fd1829" }
+static_elf = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/static_elf", rev = "ae5b40a72c8ed3c2fda305136c9499ab22ca4f60" }
 package_archive = { path = "../crates/package_archive" }
 # What is installed, for `list -u`: the installed-programs table's reader and where it lives.
 installed_programs = { path = "../crates/installed_programs" }

@@ -11,7 +11,7 @@
 
 use pci_configuration_space::{
     BUS_NUMBERS_REGISTER, BusDeviceFunction, COMMAND_BUS_MASTER_ENABLE,
-    COMMAND_MEMORY_SPACE_ENABLE, COMMAND_REGISTER, ConfigurationAccess, HEADER_TYPE_BRIDGE,
+    COMMAND_MEMORY_SPACE_ENABLE, ConfigurationAccess, HEADER_TYPE_BRIDGE, Register,
     VENDOR_ID_REGISTER, header_type,
 };
 
@@ -35,17 +35,23 @@ pub const SECONDARY_BUS: u8 = 1;
 ///
 /// Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex.
 #[doc(alias = "PPB_REG_IOSTATUS")]
-pub const INPUT_OUTPUT_BASE_AND_LIMIT: u32 = 0x1c;
+pub const INPUT_OUTPUT_BASE_AND_LIMIT: Register<u32> = Register::new(0x1c);
 /// The type 1 header's memory base and limit word.
 ///
 /// Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex.
 #[doc(alias = "PPB_REG_MEM")]
-pub const MEMORY_BASE_AND_LIMIT: u32 = 0x20;
+pub const MEMORY_BASE_AND_LIMIT: Register<u32> = Register::new(0x20);
 /// The type 1 header's prefetchable memory base and limit word.
 ///
 /// Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex.
 #[doc(alias = "PPB_REG_PREFMEM")]
-pub const PREFETCH_BASE_AND_LIMIT: u32 = 0x24;
+pub const PREFETCH_BASE_AND_LIMIT: Register<u32> = Register::new(0x24);
+
+/// The command word and the status word above it, read and written as one dword. The crate's own
+/// `COMMAND_REGISTER` is the command word alone, and a word write would read the status half back and
+/// write it, which clears every status bit that is set. A dword write of the command with the status
+/// half zero clears nothing, as the status bits clear on a one.
+const COMMAND_AND_STATUS: Register<u32> = Register::new(0x04);
 
 /// A base above its limit, which forwards nothing: base `0xf0`, limit `0x00` in the I/O word.
 /// The secondary status half is written zero, which clears nothing, as its bits clear on a one.
@@ -120,7 +126,7 @@ pub enum Configured {
 ///
 /// Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex.
 pub fn configure<A: ConfigurationAccess + ?Sized>(access: &mut A, memory: Window) -> Configured {
-    if access.read(LOCATION, VENDOR_ID_REGISTER) & 0xffff == 0xffff {
+    if access.read32(LOCATION, VENDOR_ID_REGISTER) & 0xffff == 0xffff {
         return Configured::Absent;
     }
     let header_type = header_type(LOCATION, access);
@@ -130,19 +136,19 @@ pub fn configure<A: ConfigurationAccess + ?Sized>(access: &mut A, memory: Window
     let Some(memory_word) = memory_base_and_limit(memory) else {
         return Configured::WindowUnusable;
     };
-    let before = access.read(LOCATION, BUS_NUMBERS_REGISTER);
-    access.write(LOCATION, BUS_NUMBERS_REGISTER, bus_numbers(before));
-    access.write(LOCATION, MEMORY_BASE_AND_LIMIT, memory_word);
-    access.write(LOCATION, INPUT_OUTPUT_BASE_AND_LIMIT, INPUT_OUTPUT_CLOSED);
-    access.write(LOCATION, PREFETCH_BASE_AND_LIMIT, PREFETCH_CLOSED);
-    let command = access.read(LOCATION, COMMAND_REGISTER) & 0xffff;
-    access.write(
+    let before = access.read32(LOCATION, BUS_NUMBERS_REGISTER);
+    access.write32(LOCATION, BUS_NUMBERS_REGISTER, bus_numbers(before));
+    access.write32(LOCATION, MEMORY_BASE_AND_LIMIT, memory_word);
+    access.write32(LOCATION, INPUT_OUTPUT_BASE_AND_LIMIT, INPUT_OUTPUT_CLOSED);
+    access.write32(LOCATION, PREFETCH_BASE_AND_LIMIT, PREFETCH_CLOSED);
+    let command = access.read32(LOCATION, COMMAND_AND_STATUS) & 0xffff;
+    access.write32(
         LOCATION,
-        COMMAND_REGISTER,
+        COMMAND_AND_STATUS,
         command | u32::from(COMMAND_MEMORY_SPACE_ENABLE | COMMAND_BUS_MASTER_ENABLE),
     );
     Configured::Forwarding {
-        bus_numbers: access.read(LOCATION, BUS_NUMBERS_REGISTER),
-        memory_base_and_limit: access.read(LOCATION, MEMORY_BASE_AND_LIMIT),
+        bus_numbers: access.read32(LOCATION, BUS_NUMBERS_REGISTER),
+        memory_base_and_limit: access.read32(LOCATION, MEMORY_BASE_AND_LIMIT),
     }
 }

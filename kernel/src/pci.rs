@@ -23,7 +23,7 @@ use core::sync::atomic::{AtomicU16, AtomicU64, Ordering};
 
 use page_tables::PAGE_SIZE;
 use pci_configuration_space::{
-    Bar, BarError, BarSlot, BarSpace, BusDeviceFunction, ConfigurationAccess, walk,
+    Bar, BarError, BarSlot, BarSpace, BusDeviceFunction, ConfigurationAccess, Register, walk,
 };
 
 use crate::arch::mmu::{self, PCI_BAR_MAPPED, PCI_ECAM_BUSES};
@@ -271,13 +271,10 @@ fn memory_bars<A: ConfigurationAccess + ?Sized>(
 ) -> [Option<Bar>; 6] {
     // The upper half of this dword is STATUS, whose error bits are write-1-to-clear, so it is
     // written as zero.
-    let command = access.read(
+    let command = pci_configuration_space::command(bus_device_function, access);
+    pci_configuration_space::write_command(
         bus_device_function,
-        pci_configuration_space::COMMAND_REGISTER,
-    ) & 0xffff;
-    access.write(
-        bus_device_function,
-        pci_configuration_space::COMMAND_REGISTER,
+        access,
         command & !COMMAND_IO_SPACE_ENABLE,
     );
     let mut bars = [None; 6];
@@ -289,16 +286,24 @@ fn memory_bars<A: ConfigurationAccess + ?Sized>(
             Err(reason) => refused(index, reason),
         }
     }
-    access.write(
-        bus_device_function,
-        pci_configuration_space::COMMAND_REGISTER,
-        command,
-    );
+    pci_configuration_space::write_command(bus_device_function, access, command);
     bars
 }
 
 /// Command register bit 0, I/O Space Enable (PCI Local Bus Specification 3.0, section 6.2.2).
-const COMMAND_IO_SPACE_ENABLE: u32 = 1 << 0;
+const COMMAND_IO_SPACE_ENABLE: u16 = pci_configuration_space::COMMAND_INPUT_OUTPUT_SPACE_ENABLE;
+
+/// The byte offsets of the crate's typed registers, for [`cfg_read32`] and [`cfg_write32`], which
+/// take a raw offset.
+const VENDOR_ID_OFFSET: u32 = pci_configuration_space::VENDOR_ID_REGISTER.offset();
+/// The Command register's offset: the low half of the dword the status register shares.
+const COMMAND_OFFSET: u32 = pci_configuration_space::COMMAND_REGISTER.offset();
+/// The first base address register's offset.
+const BAR0_OFFSET: u32 = pci_configuration_space::BAR0_REGISTER.offset();
+/// The capabilities pointer's offset.
+#[cfg(feature = "e1000e_interrupt_probe")]
+const CAPABILITIES_POINTER_OFFSET: u32 =
+    pci_configuration_space::CAPABILITIES_POINTER_REGISTER.offset();
 
 /// **A BAR where this kernel left it**: its physical base and size in bytes, after [`place_bars`]
 /// kept, adopted or moved it.
@@ -386,7 +391,7 @@ fn place_bars(
                 break base;
             }
         };
-        let off = pci_configuration_space::BAR0_REGISTER + i as u32 * 4;
+        let off = BAR0_OFFSET + i as u32 * 4;
         cfg_write32(
             bus_device_function,
             off,
@@ -494,12 +499,7 @@ pub(crate) fn bridge_bus_range(bus: u8, dev: u8, func: u8) -> Option<(u8, u8)> {
         return None;
     }
     let bus_device_function = BusDeviceFunction::new(bus, dev, func).ok()?;
-    if cfg_read32(
-        bus_device_function,
-        pci_configuration_space::VENDOR_ID_REGISTER,
-    ) & 0xffff
-        == 0xffff
-    {
+    if cfg_read32(bus_device_function, VENDOR_ID_OFFSET) & 0xffff == 0xffff {
         return None;
     }
     if pci_configuration_space::header_type(bus_device_function, &mut Ecam)
@@ -523,7 +523,7 @@ pub(crate) fn print_dma_path(rid: u32) {
     else {
         return;
     };
-    let w = cfg_read32(ep, pci_configuration_space::COMMAND_REGISTER);
+    let w = cfg_read32(ep, COMMAND_OFFSET);
     crate::println!(
         "diag pci  {:02x}:{:02x}.{} cmd {:#06x} sts {:#06x} (bme {})",
         ep.bus(),
@@ -544,7 +544,7 @@ pub(crate) fn print_dma_path(rid: u32) {
             let Ok(b) = BusDeviceFunction::new(0, dev, func) else {
                 continue;
             };
-            let w = cfg_read32(b, pci_configuration_space::COMMAND_REGISTER);
+            let w = cfg_read32(b, COMMAND_OFFSET);
             // Secondary status is the upper half of the dword at 0x1c (I/O base and limit below).
             let sec_sts = cfg_read32(b, 0x1c) >> 16;
             crate::println!(
@@ -574,12 +574,12 @@ pub(crate) fn cfg_write32(bus_device_function: BusDeviceFunction, off: u32, v: u
 pub(crate) struct Ecam;
 
 impl ConfigurationAccess for Ecam {
-    fn read(&mut self, function: BusDeviceFunction, offset: u32) -> u32 {
-        cfg_read32(function, offset)
+    fn read32(&mut self, function: BusDeviceFunction, register: Register<u32>) -> u32 {
+        cfg_read32(function, register.offset())
     }
 
-    fn write(&mut self, function: BusDeviceFunction, offset: u32, value: u32) {
-        cfg_write32(function, offset, value);
+    fn write32(&mut self, function: BusDeviceFunction, register: Register<u32>, value: u32) {
+        cfg_write32(function, register.offset(), value);
     }
 }
 
@@ -759,10 +759,7 @@ pub(crate) fn bar_census() -> (usize, usize) {
         // The raw BAR registers, not `pci_configuration_space::read_bars`, which sizes them by writing all-ones.
         // Unsized, so only a BAR's first page is checked against RAM; `adopt` refuses the rest.
         let stuck = (0..6).any(|i| {
-            let raw = cfg_read32(
-                bus_device_function,
-                pci_configuration_space::BAR0_REGISTER + i * 4,
-            );
+            let raw = cfg_read32(bus_device_function, BAR0_OFFSET + i * 4);
             let base = u64::from(raw & !0xf);
             raw & 1 == 0
                 && base != 0
@@ -861,24 +858,17 @@ fn bring_up(
 
     // The upper half of this dword is STATUS, whose error bits are write-1-to-clear, so it is
     // written as zero.
-    let cmd = cfg_read32(
-        bus_device_function,
-        pci_configuration_space::COMMAND_REGISTER,
-    ) as u16;
+    let cmd = cfg_read32(bus_device_function, COMMAND_OFFSET) as u16;
     cfg_write32(
         bus_device_function,
-        pci_configuration_space::COMMAND_REGISTER,
+        COMMAND_OFFSET,
         (cmd | pci_configuration_space::COMMAND_MEMORY_SPACE_ENABLE
             | pci_configuration_space::COMMAND_BUS_MASTER_ENABLE) as u32,
     );
 
     // A function refused an interrupt stops decoding and mastering, as it was found.
     let Some((intid, msix_vector)) = function_interrupt(bus_device_function, &bars, false) else {
-        cfg_write32(
-            bus_device_function,
-            pci_configuration_space::COMMAND_REGISTER,
-            u32::from(cmd),
-        );
+        cfg_write32(bus_device_function, COMMAND_OFFSET, u32::from(cmd));
         return None;
     };
 
@@ -1004,7 +994,7 @@ pub(crate) fn msix_table_entry(bus_device_function: BusDeviceFunction) -> Option
     let capability = pci_configuration_space::msix_capability(bus_device_function, &mut Ecam)
         .ok()
         .flatten()?;
-    let at = pci_configuration_space::BAR0_REGISTER + u32::from(capability.table_bar()) * 4;
+    let at = BAR0_OFFSET + u32::from(capability.table_bar()) * 4;
     let low = cfg_read32(bus_device_function, at);
     // Bits 2:1 = 10 is a 64-bit memory BAR, whose upper half is the next register.
     let high = if low & 0b110 == 0b100 {
@@ -1127,13 +1117,10 @@ pub(crate) fn find_nvme_device() -> Option<PciNvmeDevice> {
     let bars = place_bars(bus_device_function, &read_bars(bus_device_function))?;
     let bar0 = bars[0].as_ref().map(|b| b.base_physical_address)?;
 
-    let cmd = cfg_read32(
-        bus_device_function,
-        pci_configuration_space::COMMAND_REGISTER,
-    ) as u16;
+    let cmd = cfg_read32(bus_device_function, COMMAND_OFFSET) as u16;
     cfg_write32(
         bus_device_function,
-        pci_configuration_space::COMMAND_REGISTER,
+        COMMAND_OFFSET,
         (cmd | pci_configuration_space::COMMAND_MEMORY_SPACE_ENABLE
             | pci_configuration_space::COMMAND_BUS_MASTER_ENABLE) as u32,
     );
@@ -1210,24 +1197,17 @@ pub(crate) fn find_xhci_device() -> Option<PciXhciDevice> {
         }
     }
 
-    let cmd = cfg_read32(
-        bus_device_function,
-        pci_configuration_space::COMMAND_REGISTER,
-    ) as u16;
+    let cmd = cfg_read32(bus_device_function, COMMAND_OFFSET) as u16;
     cfg_write32(
         bus_device_function,
-        pci_configuration_space::COMMAND_REGISTER,
+        COMMAND_OFFSET,
         (cmd | pci_configuration_space::COMMAND_MEMORY_SPACE_ENABLE
             | pci_configuration_space::COMMAND_BUS_MASTER_ENABLE) as u32,
     );
 
     // A function refused an interrupt stops decoding and mastering, as it was found.
     let Some((intid, _)) = function_interrupt(bus_device_function, &bars, true) else {
-        cfg_write32(
-            bus_device_function,
-            pci_configuration_space::COMMAND_REGISTER,
-            u32::from(cmd),
-        );
+        cfg_write32(bus_device_function, COMMAND_OFFSET, u32::from(cmd));
         return None;
     };
 
@@ -1283,13 +1263,10 @@ pub(crate) fn find_e1000e_device() -> Option<PciE1000eDevice> {
     let bars = place_bars(bus_device_function, &read_bars(bus_device_function))?;
     let bar0 = bars[0].as_ref().map(|b| b.base_physical_address)?;
 
-    let cmd = cfg_read32(
-        bus_device_function,
-        pci_configuration_space::COMMAND_REGISTER,
-    ) as u16;
+    let cmd = cfg_read32(bus_device_function, COMMAND_OFFSET) as u16;
     cfg_write32(
         bus_device_function,
-        pci_configuration_space::COMMAND_REGISTER,
+        COMMAND_OFFSET,
         (cmd | pci_configuration_space::COMMAND_MEMORY_SPACE_ENABLE
             | pci_configuration_space::COMMAND_BUS_MASTER_ENABLE) as u32,
     );
@@ -1346,15 +1323,9 @@ fn route_e1000e(bus_device_function: BusDeviceFunction) -> Option<u32> {
 fn route_e1000e_for_the_probe(bus_device_function: BusDeviceFunction) {
     let mut identifiers = [0u8; 16];
     let mut count = 0;
-    let status = (cfg_read32(
-        bus_device_function,
-        pci_configuration_space::COMMAND_REGISTER,
-    ) >> 16) as u16;
+    let status = (cfg_read32(bus_device_function, COMMAND_OFFSET) >> 16) as u16;
     if status & (1 << 4) != 0 {
-        let mut at = cfg_read32(
-            bus_device_function,
-            pci_configuration_space::CAPABILITIES_POINTER_REGISTER,
-        ) & 0xfc;
+        let mut at = cfg_read32(bus_device_function, CAPABILITIES_POINTER_OFFSET) & 0xfc;
         // 48 hops is the most a 256-byte space can hold past its header, so a cycle ends here.
         for _ in 0..48 {
             if at == 0 || count == identifiers.len() {
@@ -1690,13 +1661,10 @@ pub(crate) fn initialize_iommu() {
         return;
     };
 
-    let cmd = cfg_read32(
-        bus_device_function,
-        pci_configuration_space::COMMAND_REGISTER,
-    ) as u16;
+    let cmd = cfg_read32(bus_device_function, COMMAND_OFFSET) as u16;
     cfg_write32(
         bus_device_function,
-        pci_configuration_space::COMMAND_REGISTER,
+        COMMAND_OFFSET,
         (cmd | pci_configuration_space::COMMAND_MEMORY_SPACE_ENABLE) as u32,
     );
 

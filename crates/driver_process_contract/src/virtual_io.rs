@@ -16,11 +16,25 @@
 //! whole as every name does.
 
 use pci_configuration_space::{
-    BusDeviceFunction, ConfigurationAccess, MsixCapabilityError, VIRTUAL_IO_CAPABILITY_COMMON,
-    VIRTUAL_IO_CAPABILITY_DEVICE, VIRTUAL_IO_CAPABILITY_INTERRUPT_STATUS,
-    VIRTUAL_IO_CAPABILITY_NOTIFY,
+    BusDeviceFunction, CapabilityEntry, ConfigurationAccess, MsixCapabilityError, Register,
+    capability_entries, read,
 };
 use startup_page_contract::WindowKind;
+
+/// The virtio vendor capability's identifier in a function's capability list (virtio 1.2, section
+/// 4.1.4).
+const CAPABILITY_ID_VENDOR: u8 = 0x09;
+
+/// The virtio vendor capability's `cfg_type` for the common configuration structure (virtio 1.2,
+/// section 4.1.4).
+const VIRTUAL_IO_CAPABILITY_COMMON: u8 = 1;
+/// The `cfg_type` for the notification structure: the doorbells (virtio 1.2, section 4.1.4.4).
+const VIRTUAL_IO_CAPABILITY_NOTIFY: u8 = 2;
+/// The `cfg_type` for the interrupt status structure (virtio 1.2, section 4.1.4.5): one byte whose
+/// read acknowledges a legacy interrupt.
+const VIRTUAL_IO_CAPABILITY_INTERRUPT_STATUS: u8 = 3;
+/// The `cfg_type` for the device-specific configuration structure (virtio 1.2, section 4.1.4.6).
+const VIRTUAL_IO_CAPABILITY_DEVICE: u8 = 4;
 
 /// **One page, in bytes**: the granule of every mapping a starter makes.
 const PAGE_BYTES: u64 = moho_abi::layout::PAGE_BYTES;
@@ -104,34 +118,70 @@ pub struct Structures {
 /// `None` for a function that lacks a common configuration, a notify structure or an ISR byte. The
 /// first capability of each type wins, as virtio 1.2 section 4.1.4 tells a driver to prefer it.
 ///
-/// `access` reaches the function's configuration space, as [`pci_configuration_space::virtual_io_capabilities`] takes it.
+/// `access` reaches the function's configuration space. The capability list is read with
+/// [`capability_entries`], and each virtio vendor capability's own fields through
+/// [`CapabilityEntry::register`]. A vendor capability states its own length in byte 2 (`cap_len`):
+/// the specification fixes 16 bytes as the least a virtio capability holds (20 for the notify one,
+/// which carries a multiplier). One that states less is bad data, and the fields past its end belong
+/// to the next entry, so it is skipped.
 ///
 /// Name: provisional, minted 2026-11-11 (UTC) by lane/1062-virtio-direct-contract.
 pub fn structures<A: ConfigurationAccess + ?Sized>(
     function: BusDeviceFunction,
     access: &mut A,
 ) -> Option<(Structures, u32)> {
-    let (mut common, mut notify, mut interrupt_status, mut device) = (None, None, None, None);
-    let mut multiplier = 0;
-    pci_configuration_space::virtual_io_capabilities(function, access, &mut |c| {
-        let s = Structure {
-            bar: c.bar,
-            offset: u64::from(c.offset),
-            length: u64::from(c.length_bytes),
+    // The iterator holds `access` until it is dropped, and a capability's fields are read through
+    // the same access, so the walk only picks the entries and the reads come after it. The first
+    // capability of each type is the one that counts, so four slots are all it needs, indexed by
+    // the type minus one.
+    let mut chosen: [Option<CapabilityEntry>; 4] = [None; 4];
+    for entry in capability_entries(function, access) {
+        let head = entry.first_dword();
+        let capability_length = (head >> 16) & 0xff;
+        let configuration_type = ((head >> 24) & 0xff) as u8;
+        let least_length = if configuration_type == VIRTUAL_IO_CAPABILITY_NOTIFY {
+            20
+        } else {
+            16
         };
-        match c.configuration_type {
-            VIRTUAL_IO_CAPABILITY_COMMON if common.is_none() => common = Some(s),
-            VIRTUAL_IO_CAPABILITY_NOTIFY if notify.is_none() => {
-                notify = Some(s);
-                multiplier = c.notify_offset_multiplier;
-            }
-            VIRTUAL_IO_CAPABILITY_INTERRUPT_STATUS if interrupt_status.is_none() => {
-                interrupt_status = Some(s);
-            }
-            VIRTUAL_IO_CAPABILITY_DEVICE if device.is_none() => device = Some(s),
-            _ => {}
+        if entry.id() != CAPABILITY_ID_VENDOR || capability_length < least_length {
+            continue;
         }
-    });
+        if let Some(slot) = usize::from(configuration_type)
+            .checked_sub(1)
+            .and_then(|index| chosen.get_mut(index))
+            && slot.is_none()
+        {
+            *slot = Some(entry);
+        }
+    }
+    // struct virtio_pci_cap: u8 id, next, cap_len, cfg_type; u8 bar; 3 pad; u32 offset, length;
+    // the notify capability carries one extra u32 after that.
+    let structure = |type_number: u8, access: &mut A| -> Option<Structure> {
+        let entry = chosen[usize::from(type_number - 1)]?;
+        let word = |relative: u32, access: &mut A| -> Option<u32> {
+            let register: Register<u32> = entry.register(relative).ok()?;
+            Some(read(function, access, register))
+        };
+        Some(Structure {
+            bar: (word(4, access)? & 0xff) as u8,
+            offset: u64::from(word(8, access)?),
+            length: u64::from(word(12, access)?),
+        })
+    };
+    let common = structure(VIRTUAL_IO_CAPABILITY_COMMON, access);
+    let notify = structure(VIRTUAL_IO_CAPABILITY_NOTIFY, access);
+    let interrupt_status = structure(VIRTUAL_IO_CAPABILITY_INTERRUPT_STATUS, access);
+    let device = structure(VIRTUAL_IO_CAPABILITY_DEVICE, access);
+    let multiplier = match (
+        notify,
+        chosen[usize::from(VIRTUAL_IO_CAPABILITY_NOTIFY - 1)],
+    ) {
+        (Some(_), Some(entry)) => entry
+            .register::<u32>(16)
+            .map_or(0, |register| read(function, access, register)),
+        _ => 0,
+    };
     Some((
         Structures {
             common: common?,
@@ -713,11 +763,11 @@ mod tests {
     struct ReadOnly<F>(F);
 
     impl<F: FnMut(BusDeviceFunction, u32) -> u32> ConfigurationAccess for ReadOnly<F> {
-        fn read(&mut self, function: BusDeviceFunction, offset: u32) -> u32 {
-            (self.0)(function, offset)
+        fn read32(&mut self, function: BusDeviceFunction, register: Register<u32>) -> u32 {
+            (self.0)(function, register.offset())
         }
 
-        fn write(&mut self, _: BusDeviceFunction, _: u32, _: u32) {}
+        fn write32(&mut self, _: BusDeviceFunction, _: Register<u32>, _: u32) {}
     }
 
     /// QEMU's capability list for a modern `virtio-blk-pci`, in the fake configuration space
@@ -791,7 +841,7 @@ mod tests {
         .collect();
         ReadOnly(move |f, offset| match second.get(&(offset & !3)) {
             Some(word) => *word,
-            None => first.read(f, offset),
+            None => first.read32(f, Register::new(offset)),
         })
     }
 
@@ -918,7 +968,7 @@ mod tests {
         let mut inner = configuration_space(4, 0x1000);
         let mut array_nowhere = ReadOnly(move |function, offset| match offset {
             0x8c => 0x800 | 7,
-            _ => inner.read(function, offset),
+            _ => inner.read32(function, Register::new(offset)),
         });
         assert!(matches!(
             withheld(FUNCTION, &mut array_nowhere),
