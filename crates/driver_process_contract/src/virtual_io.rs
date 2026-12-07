@@ -976,6 +976,43 @@ mod tests {
         ));
     }
 
+    /// **A capability that is not a virtio vendor capability, or that states less than the least
+    /// length, is passed over**: each of the two first entries below has the type of the structure
+    /// the third one holds, so taking either would put BAR 1 where BAR 4 belongs.
+    #[test]
+    fn a_wrong_identifier_or_a_short_length_is_skipped() {
+        let entry =
+            |id: u32, next: u32, kind: u32, length: u32| id | next << 8 | length << 16 | kind << 24;
+        let space: std::collections::HashMap<u32, u32> = [
+            (0x04, 0x0010 << 16),
+            (0x34, 0x40),
+            // Not a vendor capability (0x05 is MSI), whose length and type look like one.
+            (0x40, entry(0x05, 0x50, 1, 16)),
+            (0x44, 1),
+            // A vendor capability of 12 bytes, which the specification does not allow.
+            (0x50, entry(0x09, 0x60, 1, 12)),
+            (0x54, 2),
+            // The common configuration, the notify one at 20 bytes, and the rest at 16.
+            (0x60, entry(0x09, 0x70, 1, 16)),
+            (0x64, 4),
+            (0x70, entry(0x09, 0x84, 2, 20)),
+            (0x74, 4),
+            (0x80, 4),
+            (0x84, entry(0x09, 0x94, 3, 16)),
+            (0x88, 4),
+            (0x94, entry(0x09, 0, 4, 16)),
+            (0x98, 4),
+        ]
+        .into_iter()
+        .collect();
+        let mut read = ReadOnly(move |_, offset| *space.get(&(offset & !3)).unwrap_or(&0));
+        let (structures, multiplier) = structures(FUNCTION, &mut read).unwrap();
+        assert_eq!(structures.common.bar, 4);
+        assert_eq!(structures.notify.bar, 4);
+        assert_eq!(multiplier, 4);
+        assert!(structures.device.is_some());
+    }
+
     /// A function without MSI-X withholds nothing, and one missing a structure has no window.
     #[test]
     fn a_list_without_an_interrupt_table_withholds_nothing_and_one_without_interrupt_status_names_no_structures()
