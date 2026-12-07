@@ -76,12 +76,18 @@ yields it, and drops one in a file that an open pull request carrying `architect
    `https://github.com/nifeos/<repository>` (a trailing `.git` is allowed) with `rev` a full 40-hexadecimal-digit commit and no `branch` or `tag`. A branch, a tag,
    a short rev, no rev, another organization, or a look-alike such as `nifeos-fork` still fires.
    Third-party dependencies are unchanged (§46). Known gaps, both deliberate: (a) a crates.io
-   dependency whose name is a first-party crate still fires, because no reliable list exists (the
-   organization's repositories include non-crates, `packages/homes.toml` names homes rather than
-   crates, and nothing is published to crates.io yet); (b) the rule cannot tell that the commit is
+   dependency whose name is a first-party crate but not on the publish allowlist still fires,
+   because no other reliable list exists (the organization's repositories include non-crates and
+   `packages/homes.toml` names homes rather than crates); (b) the rule cannot tell that the commit is
    on that repository's main, which the ruling requires. Reviewers check it until a lint does.
    The ruling of 2026-11-25 (UTC) extends that approval to the same crates in the `partsfoundry`
    organization, where the crate repositories are moving, so both organizations count as our own.
+   The ruling of 2026-12-07 (UTC, option A, nife#4577) extends it again to our own crates taken from
+   crates.io, when the crate's own release workflow published the version: a crates.io requirement
+   for a crate named in the base tree's `crates/publish-allowlist.txt` does not fire (a plain
+   version requirement only; a `git`, `registry`, `package` or `path` key in it still reads as
+   before). The allowlist is read from the base, so a pull request cannot approve itself by adding
+   its own crate to it. A third-party crate, and a first-party crate not on the allowlist, fire.
 3. **format-crate**: a version constant, magic value, or documented on-disk layout moved in a crate
    that is classified, from its own head content, as a format crate: it declares a `pub const`
    ending in `VERSION` or `MAGIC`, or its module doc carries a markdown table with a `version`
@@ -1111,9 +1117,24 @@ def cargo_config_sources(text):
     return {k: _canonical(doc[k]) for k in CARGO_CONFIG_SOURCE_KEYS if k in doc}
 
 
-def toml_external_deps(lines):
+PUBLISH_ALLOWLIST = 'crates/publish-allowlist.txt'
+# The keys that leave a dependency a plain crates.io requirement. Any other key naming where cargo
+# fetches code (`git`, `registry`, `package`, `path`, ...) takes it out of the approved case.
+PLAIN_REQUIREMENT_KEYS = frozenset({'version', 'features', 'default-features', 'default_features',
+                                    'optional'})
+
+
+def parse_publish_allowlist(text):
+    """The crate names of a `crates/publish-allowlist.txt`: one per line, `#` begins a comment."""
+    return frozenset(line.split('#')[0].strip() for line in (text or '').split('\n')
+                     if line.split('#')[0].strip())
+
+
+def toml_external_deps(lines, allowed=frozenset()):
     """{(dep_name, requirement)} in a manifest's dependency tables, less in-tree `path`
-    dependencies and our own crates pinned at a full commit.
+    dependencies and our own crates pinned at a full commit, and less a plain crates.io
+    requirement for a crate in `allowed` (the publish allowlist: our own published crates,
+    approved 2026-12-07 UTC).
 
     The requirement is the `version` string (or the bare `name = "..."` string); a dep with
     neither (a git or `workspace = true` entry) uses its whole table, keys sorted, so a changed rev
@@ -1122,9 +1143,12 @@ def toml_external_deps(lines):
     """
     deps = manifest_dependencies('\n'.join(lines) + '\n')
     if deps is None:
-        return _toml_external_deps_by_line(lines)
+        return _toml_external_deps_by_line(lines, allowed)
     external = set()
     for name, value in deps:
+        if name in allowed and (isinstance(value, str) or (
+                isinstance(value, dict) and set(value) <= PLAIN_REQUIREMENT_KEYS)):
+            continue  # our own published crate from crates.io (approved 2026-12-07 UTC)
         if isinstance(value, dict):
             if 'path' in value or _pin_of(value):
                 continue  # in-tree, or our own crate at a full commit (approved 2026-11-09 UTC)
@@ -1136,7 +1160,7 @@ def toml_external_deps(lines):
     return external
 
 
-def _toml_external_deps_by_line(lines):
+def _toml_external_deps_by_line(lines, allowed=frozenset()):
     """toml_external_deps for a manifest that does not parse: each dependency written on one line,
     with no `path = ` on it."""
     external = set()
@@ -1157,6 +1181,9 @@ def _toml_external_deps_by_line(lines):
             continue  # `path = "../crates/x"` somewhere in the value: an in-tree dependency
         if is_pinned_first_party_git(rest):
             continue  # our own crate at a full commit: approved in advance (2026-11-09 UTC)
+        if name in allowed and (BARE_REQ_RE.match(rest) or not re.search(
+                r'\b(git|registry|registry-index|package|path)\s*=', rest)):
+            continue  # our own published crate from crates.io (approved 2026-12-07 UTC)
         vm = BARE_REQ_RE.match(rest) or VERSION_RE.search(rest)
         external.add((name, vm.group(1) if vm else rest.strip()))
     return external
@@ -1274,7 +1301,10 @@ class KnownDeps:
     makes rule 2 fire on any
     dependency the diff touches (the pre-narrowing behaviour, minus a pure features change)."""
 
-    def __init__(self, manifests=(), locks=(), links=None, paths=None):
+    def __init__(self, manifests=(), locks=(), links=None, paths=None, allowlist=()):
+        # The base's publish allowlist: our own published crates, whose crates.io requirements
+        # are approved in advance (2026-12-07 UTC). Read from the base, never from the head.
+        self.allowlist = frozenset(allowlist)
         # A manifest is its text, or (path, text) when its place is known (BaseTree's are), which
         # lets an in-tree patch it holds be read from the repository root.
         self.pairs = set()
@@ -1343,7 +1373,8 @@ class BaseTree:
             elif meta.split()[0] == '160000':
                 submodules.add(path)
             if meta.split()[0] == '120000' or (
-                    path.endswith(('Cargo.toml', 'Cargo.lock')) and meta.split()[1] == 'blob'):
+                    (path.endswith(('Cargo.toml', 'Cargo.lock')) or path == PUBLISH_ALLOWLIST)
+                    and meta.split()[1] == 'blob'):
                 entries.append((path, meta.split()[2]))
         blobs = blobs if blobs is not None else {}
         wanted = sorted({oid for _path, oid in entries if oid not in blobs})
@@ -1360,6 +1391,9 @@ class BaseTree:
         self.manifest_files = [(path, blobs[oid]) for path, oid in entries
                                if path.endswith('Cargo.toml')]
         self.locks = [blobs[oid] for path, oid in entries if path.endswith('Cargo.lock')]
+        self.allowlist = parse_publish_allowlist(
+            ''.join(blobs[oid] for path, oid in entries
+                    if path == PUBLISH_ALLOWLIST and path not in link_paths))
         self.links = {path: blobs[oid].rstrip('\n') for path, oid in entries
                       if path in link_paths}
         self.links.update(dict.fromkeys(submodules, GITLINK))
@@ -1373,7 +1407,7 @@ def known_deps_from_git(rev, tree=None):
     """
     tree = tree or BaseTree(rev)
     return KnownDeps(manifests=tree.manifest_files, locks=tree.locks, links=tree.links,
-                     paths=tree.names)
+                     paths=tree.names, allowlist=tree.allowlist)
 
 
 CARGO_CONFIG_PATHS = ('.cargo/config.toml', '.cargo/config')
@@ -1537,10 +1571,11 @@ def rule_dependency(fd, out, known, links):
     # dependency either one sees entering fires, so this rule is never quieter than the line one.
     # No fixture tells them apart today (the parser reads all the line reading does); the second
     # is a guard against a parser gap, and KnownDeps holds both readings of the base to match.
-    changed = toml_external_deps(head) - toml_external_deps(base)
+    allowed = known.allowlist
+    changed = toml_external_deps(head, allowed) - toml_external_deps(base, allowed)
     parsed = {name for name, _req in changed}
     changed |= {(name, req) for name, req in
-                _toml_external_deps_by_line(head) - _toml_external_deps_by_line(base)
+                _toml_external_deps_by_line(head, allowed) - _toml_external_deps_by_line(base, allowed)
                 if name not in parsed}
     for name, req in sorted(changed):
         if not known.has(name, req):
@@ -2862,6 +2897,35 @@ diff --git a/kernel/Cargo.toml b/kernel/Cargo.toml
  [dependencies]
 +jh7110_entropy = { git = "https://github.com/nifeos/jh7110_entropy", rev = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
 """, None),
+
+    ("dependency: a crates.io requirement for a crate on the publish allowlist stays quiet (ruling of 2026-12-07 UTC)", """\
+diff --git a/kernel/Cargo.toml b/kernel/Cargo.toml
+--- a/kernel/Cargo.toml
++++ b/kernel/Cargo.toml
+@@ -1,2 +1,2 @@
+ [dependencies]
+-generational_table = "0.1.0"
++generational_table = "0.2.0"
+""", None, KnownDeps(manifests=['[dependencies]\ngenerational_table = "0.1.0"\n'],
+                      allowlist=parse_publish_allowlist('# our crates\ngenerational_table\n'))),
+
+    ("dependency: a git source for a crate on the publish allowlist still fires", """\
+diff --git a/kernel/Cargo.toml b/kernel/Cargo.toml
+--- a/kernel/Cargo.toml
++++ b/kernel/Cargo.toml
+@@ -1,2 +1,3 @@
+ [dependencies]
++generational_table = { version = "0.2.0", git = "https://example.com/generational_table" }
+""", 'dependency', KnownDeps(allowlist=parse_publish_allowlist('generational_table\n'))),
+
+    ("dependency: a third-party crates.io requirement still fires beside the publish allowlist", """\
+diff --git a/kernel/Cargo.toml b/kernel/Cargo.toml
+--- a/kernel/Cargo.toml
++++ b/kernel/Cargo.toml
+@@ -1,2 +1,3 @@
+ [dependencies]
++aarch64-cpu = "9.0"
+""", 'dependency', KnownDeps(allowlist=parse_publish_allowlist('generational_table\n'))),
 
     ("dependency: a crates.io dependency named like a first-party crate still fires", """\
 diff --git a/kernel/Cargo.toml b/kernel/Cargo.toml
