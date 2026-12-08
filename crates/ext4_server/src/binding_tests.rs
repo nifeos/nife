@@ -253,12 +253,12 @@ fn a_bound_badge_holds_at_most_its_share_of_handles() {
         assert!(h > 0, "OPEN answered {h}");
         held.push(h as u64);
     }
-    let emfile = error_word(TOO_MANY_OPEN_HANDLES);
-    assert_eq!(open_a(&mut c), emfile);
+    let too_many = error_word(TOO_MANY_OPEN_HANDLES);
+    assert_eq!(open_a(&mut c), too_many);
     assert_eq!(
         c.named(file_system::Operation::CREATE, file_system::ROOT, b"new", 0)
             .0,
-        emfile
+        too_many
     );
     assert!(
         c.server
