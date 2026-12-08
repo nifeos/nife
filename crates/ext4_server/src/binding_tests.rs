@@ -105,7 +105,7 @@ fn a_bound_badge_cannot_bind_close_its_root_or_rename_outside() {
 }
 
 #[test]
-fn the_unbadged_caller_cannot_close_a_grant_root() {
+fn badge_zero_cannot_close_a_grant_root() {
     let (mut c, docs) = bound_to_docs(2);
     assert_eq!(
         c.call(file_system::Operation::CLOSE, docs, 0, 0).0,
