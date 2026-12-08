@@ -1,7 +1,8 @@
 Falsifies `page_tables::sv39::the_user_va_gate_admits_only_the_aligned_low_half`.
 
-The defect: `is_user_page_virtual_address` asks whether the address is *not in the kernel half*
-instead of whether it is in the user half. Those read as the same question and are
+The defect: `is_user_page_virtual_address` asks only whether the address is *not in the kernel
+half*, in place of both of its user-half tests (the half itself and `LOW_HALF_MAPPING_END`,
+either of which alone refuses a hole on Sv39). Those read as the same question and are
 not, because the two halves are not exhaustive: on Sv39 an address is canonical
 only if bits 63:38 are all copies of bit 38, and a VA in neither half is a hole.
 With this, a user program may name a non-canonical address and the walk indexes on
@@ -22,12 +23,14 @@ records break it in two other ways; the three patches are not copies.
 diff --git a/crates/page_tables/src/page_format.rs b/crates/page_tables/src/page_format.rs
 --- a/crates/page_tables/src/page_format.rs
 +++ b/crates/page_tables/src/page_format.rs
-@@ -44,7 +44,7 @@
+@@ -46,9 +46,7 @@
  /// assert_eq!(PAGE_SIZE, 4096);
  /// ```
  pub fn is_user_page_virtual_address<F: PageFormat>(virtual_address: u64) -> bool {
 -    F::is_in_half(Half::Low, virtual_address)
-+    !F::is_in_half(Half::High, virtual_address)
-         && virtual_address.is_multiple_of(PAGE_SIZE)
-         && virtual_address < F::LOW_HALF_MAPPING_END
+-        && virtual_address.is_multiple_of(PAGE_SIZE)
+-        && virtual_address < F::LOW_HALF_MAPPING_END
++    !F::is_in_half(Half::High, virtual_address) && virtual_address.is_multiple_of(PAGE_SIZE)
  }
+ 
+ /// **The seam between the shared walk and a hardware page-table format.**
