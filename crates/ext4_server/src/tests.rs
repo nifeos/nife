@@ -993,9 +993,82 @@ fn listings_cached_across_handles_stay_under_the_bound() {
     }
     // The first handle's listing was dropped along the way; continuing it re-reads the volume and
     // answers the names that follow its cursor.
+    let lists = c.server.volume().lists;
     let page = first_names(&mut c, handles[0], 1000);
+    assert_eq!(
+        c.server.volume().lists,
+        lists + 1,
+        "the first listing was dropped"
+    );
     assert_eq!(page[0], names[1000]);
     assert_eq!(&page[..], &names[1000..1000 + page.len()]);
+}
+
+/// The bytes one read of `docs` caches when the directory holds `fake`'s names.
+fn one_listing_bytes(fake: Fake) -> usize {
+    let mut c = Client::with(fake);
+    let docs = c.open_directory(file_system::ROOT, b"docs") as u64;
+    assert!(c.call(file_system::Operation::READDIR, docs, 0, 0).0 > 0);
+    c.server.cached_listing_bytes()
+}
+
+/// Two handles on `docs`, each read once and then continued: how many times the volume listed it.
+fn lists_for_two_handles(fake: Fake) -> usize {
+    let mut c = Client::with(fake);
+    let a = c.open_directory(file_system::ROOT, b"docs") as u64;
+    let b = c.open_directory(file_system::ROOT, b"docs") as u64;
+    for (handle, cursor) in [(a, 0), (b, 0), (a, 1), (b, 1)] {
+        assert!(c.call(file_system::Operation::READDIR, handle, 0, cursor).0 > 0);
+    }
+    c.server.volume().lists
+}
+
+/// **Listings that fit the bound together are all kept**: two handles on a directory of 2048
+/// names each list it once, however often they continue.
+#[test]
+fn listings_that_fit_the_bound_together_are_kept() {
+    let mut fake = Fake::new();
+    for i in 0..2048u32 {
+        fake.insert(
+            3,
+            alloc::format!("entry-{i:010}").as_bytes(),
+            NodeKind::RegularFile,
+        )
+        .expect("a name in docs");
+    }
+    assert_eq!(lists_for_two_handles(fake), 2);
+}
+
+/// **A listing that brings the cache to exactly the bound is kept**, since the bound is the most
+/// the cache may hold, not the first size it refuses.
+#[test]
+fn listings_that_reach_the_bound_exactly_are_kept() {
+    let half = MAXIMUM_LISTING_CACHE_BYTES / 2;
+    let slot = core::mem::size_of::<(Vec<u8>, directory_entry::Kind)>();
+    let mut names = Vec::new();
+    let mut deficit = half - one_listing_bytes(Fake::new());
+    while deficit > 0 {
+        // Each name costs its slot and its bytes; leave a remainder a nonempty name can fill.
+        let length = if deficit - slot <= 255 {
+            deficit - slot
+        } else {
+            (deficit - slot - (slot + 1)).min(255)
+        };
+        let mut name = alloc::format!("fill-{:06}-", names.len()).into_bytes();
+        name.resize(length, b'x');
+        names.push(name);
+        deficit -= slot + length;
+    }
+    let filled = || {
+        let mut fake = Fake::new();
+        for name in &names {
+            fake.insert(3, name, NodeKind::RegularFile)
+                .expect("a name in docs");
+        }
+        fake
+    };
+    assert_eq!(one_listing_bytes(filled()), half);
+    assert_eq!(lists_for_two_handles(filled()), 2);
 }
 
 #[test]
