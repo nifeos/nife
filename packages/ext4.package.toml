@@ -19,6 +19,7 @@ name = "ext4"
 kind = "optional"
 home = { status = "undecided", reason = "the ext4 server's package is not yet named; it leaves whole, with its adapter" }
 crates = ["ext4_server", "ext4_server_program", "rsext4_volume"]
+programs = ["ext4_server_program"]
 # The server enforces subtree grants itself, through `subtree_scope`, as `redoxfs_server` does:
 # `ext4_server_program` carries `capability_manifest_note::carry_subtree_grants!`, and the
 # progenitor gives its clients a bound badge instead of a caretaker. `helpers/packages.py` checks
