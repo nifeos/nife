@@ -25,11 +25,64 @@ pub struct CrashRun {
 /// is a reservation and a test boot has 128 MiB.
 pub(super) const CRASH_BUDGET_PAGES: u64 = 512;
 
-/// The crash disk's block-service endpoint and shared block page, remembered between the two
-/// halves of the test: the recovery server is a different process on the same block server, which
-/// never learns its client was replaced.
-static CRASH_BLK_EP: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
-static CRASH_BLK_SHARED: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+/// **Which filesystem a crash run kills**, and so which disk, which two server slots, and which
+/// heap budget it takes: RedoxFS on its own fixture disk in every ordinary boot (milestone 37), or
+/// `ext4_server_program` on the ext4 leg's disk in the boot `cargo xtask ext4-crash` makes (the
+/// ext4 twin of milestone 37's crash test, a prerequisite of milestone 1132 (RedoxFS leaves the
+/// tree)). The two share the driver and verifier clients, the injector's arguments and every
+/// assertion; only the server and its disk differ.
+///
+/// Name: provisional, minted 2026-12-08 (UTC) by lane/1132-ext4-crash-twins.
+#[derive(Clone, Copy)]
+#[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))]
+pub enum CrashDisk {
+    /// RedoxFS, on virtio block device 2.
+    RedoxFs,
+    /// `ext4_server_program`, on the ext4 leg's block device 5, which only a boot that sets
+    /// `NIFE_EXT4_DISK` attaches.
+    Ext4,
+}
+
+impl CrashDisk {
+    /// The block device this run owns.
+    fn index(self) -> usize {
+        match self {
+            Self::RedoxFs => CRASH_DISK_INDEX,
+            Self::Ext4 => super::ext4::EXT4_DISK_INDEX,
+        }
+    }
+
+    /// The `FS_STACK_PHYS` banks of the killed server and the recovering one.
+    fn slots(self) -> (usize, usize) {
+        match self {
+            Self::RedoxFs => (1, 2),
+            Self::Ext4 => (4, 5),
+        }
+    }
+
+    /// Each server's heap budget, in frames: the ext4 server needs its own, which is twice
+    /// RedoxFS's.
+    fn budget_pages(self) -> u64 {
+        match self {
+            Self::RedoxFs => CRASH_BUDGET_PAGES,
+            Self::Ext4 => EXT4_SERVER_BUDGET_PAGES,
+        }
+    }
+
+    /// Where this disk's block-service endpoint and shared block page are remembered between the
+    /// two halves of the test: the recovery server is a different process on the same block
+    /// server, which never learns its client was replaced.
+    fn block(self) -> &'static [core::sync::atomic::AtomicU64; 2] {
+        static REDOXFS: [core::sync::atomic::AtomicU64; 2] =
+            [const { core::sync::atomic::AtomicU64::new(0) }; 2];
+        static EXT4: [core::sync::atomic::AtomicU64; 2] =
+            [const { core::sync::atomic::AtomicU64::new(0) }; 2];
+        match self {
+            Self::RedoxFs => &REDOXFS,
+            Self::Ext4 => &EXT4,
+        }
+    }
+}
 
 /// The mmio slot the crash test's dedicated disk arrives on, named once so [`start_crash`] and
 /// [`is_crash_disk_present`] cannot drift apart about which device this test owns.
@@ -44,14 +97,15 @@ pub fn is_crash_disk_present() -> bool {
     crate::virtual_io::find_block_device_n(CRASH_DISK_INDEX).is_some()
 }
 
-/// Phase one: wire a filesystem on virtio block device 2, which nothing else touches, and kill it
-/// mid-transaction. `None` when that disk is absent.
+/// Phase one: wire a filesystem on `disk`'s block device, which nothing else in the boot touches,
+/// and kill it mid-transaction. `None` when that disk is absent.
 ///
 /// The FS server is spawned armed: die one block write into the second `WRITE` request, that block
 /// torn in half. One is the count that cannot miss, since every write transaction issues at least
 /// one block write.
 #[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))]
 pub fn start_crash(
+    disk: CrashDisk,
     blk_image: &'static [u8],
     fs_server_image: &'static [u8],
     client_image: &'static [u8],
@@ -59,10 +113,11 @@ pub fn start_crash(
     use core::sync::atomic::Ordering;
     let (blk_ep, blk_ready, blk_shared) = spawn_block_server(
         blk_image,
-        crate::virtual_io::find_block_device_n(CRASH_DISK_INDEX)?,
+        crate::virtual_io::find_block_device_n(disk.index())?,
     )?;
-    CRASH_BLK_EP.store(blk_ep, Ordering::Relaxed);
-    CRASH_BLK_SHARED.store(blk_shared, Ordering::Relaxed);
+    let [ep, shared] = disk.block();
+    ep.store(blk_ep, Ordering::Relaxed);
+    shared.store(blk_shared, Ordering::Relaxed);
 
     let file_shared = file_channel();
     let file_ep = crate::sched::create_rendezvous();
@@ -70,13 +125,13 @@ pub fn start_crash(
     spawn_fs_server(
         fs_server_image,
         FsServer {
-            slot: 1,
+            slot: disk.slots().0,
             blk_ep,
             blk_shared,
             file_ep,
             file_shared,
             ready: fs_ready,
-            budget_pages: CRASH_BUDGET_PAGES,
+            budget_pages: disk.budget_pages(),
             // Die one block write into the SECOND write request, tearing that block at 2048
             // bytes. The first write is acknowledged and must survive; the second is the one the
             // property is about.
@@ -116,23 +171,25 @@ pub fn start_crash(
 /// Returns `(ready, report)`.
 #[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))]
 pub fn recover_crash(
+    disk: CrashDisk,
     fs_server_image: &'static [u8],
     client_image: &'static [u8],
 ) -> (RendezvousId, RendezvousId) {
     use core::sync::atomic::Ordering;
+    let [blk_ep, blk_shared] = disk.block();
     let file_shared = file_channel();
     let file_ep = crate::sched::create_rendezvous();
     let ready = crate::sched::create_rendezvous();
     spawn_fs_server(
         fs_server_image,
         FsServer {
-            slot: 2,
-            blk_ep: CRASH_BLK_EP.load(Ordering::Relaxed),
-            blk_shared: CRASH_BLK_SHARED.load(Ordering::Relaxed),
+            slot: disk.slots().1,
+            blk_ep: blk_ep.load(Ordering::Relaxed),
+            blk_shared: blk_shared.load(Ordering::Relaxed),
             file_ep,
             file_shared,
             ready,
-            budget_pages: CRASH_BUDGET_PAGES,
+            budget_pages: disk.budget_pages(),
             crash: (0, 0, 0), // this one is not armed: it is the one that has to survive
             extra_windows: 0, // single-client crash service
             clock_page: None,

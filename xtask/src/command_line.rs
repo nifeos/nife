@@ -130,6 +130,10 @@ pub(crate) fn main() -> ExitCode {
         // The boot ladder's gate (milestone 268, item 6): boot every architecture's default kernel
         // and fail if its self-test verdict is not green. See script/boot-check.
         "boot-check" => boot_check(),
+        // Milestone 37's crash test on ext4, in a boot of its own, judged by e2fsprogs: the ext4
+        // twin of the RedoxFS crash test (milestone 1132's prerequisite). Name provisional,
+        // minted 2026-12-08 (UTC) by lane/1132-ext4-crash-twins. See xtask/src/suite.rs.
+        "ext4-crash" => suite::ext4_crash(),
         "test" => test(),
         // Milestone 781 (measure kernel and service coverage under QEMU): the kernel's unit-test
         // image built with `-C instrument-coverage`, its counters dumped through semihosting, and

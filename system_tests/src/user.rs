@@ -485,6 +485,12 @@ mod filesystem_tests;
 #[cfg(all(test, initial_ramdisk))]
 mod ext4_server_tests;
 
+/// **A kill mid-transaction leaves an ext4 volume consistent**: milestone 37's crash test with
+/// `ext4_server_program` in place of the RedoxFS server, in a boot of its own (`cargo xtask
+/// ext4-crash`). Skips unless an ext4 leg attached the disk.
+#[cfg(all(test, initial_ramdisk))]
+mod ext4_crash_tests;
+
 /// **The network path**: virtio-net, DHCP, the socket contract, name resolution, TCP, HTTP and
 /// `std::net`. aarch64 only; the RISC-V twins are in `riscv64_virtual_io_tests`.
 #[cfg(all(test, initial_ramdisk))]

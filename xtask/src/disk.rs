@@ -1226,6 +1226,42 @@ pub(crate) fn mkredoxfs_crash() -> bool {
         && redoxfs_host(&["put", &img, file_system_fixture::crash::NAME, &initial])
 }
 
+/// **Where the ext4 crash test's disk is written**: the ext4 twin of [`crash_disk_path`]. `cargo
+/// xtask ext4-crash` attaches it as `NIFE_EXT4_DISK`, the ext4 leg's block device 5, in a boot of
+/// its own.
+///
+/// Name: provisional, minted 2026-12-08 (UTC) by lane/1132-ext4-crash-twins.
+pub(crate) fn ext4_crash_disk_path() -> String {
+    workspace_root()
+        .join("target/nifefs-ext4-crash.img")
+        .display()
+        .to_string()
+}
+
+/// **Build the ext4 crash test's image**, the ext4 twin of [`mkredoxfs_crash`]: an ext4 volume
+/// that `rsext4` (the implementation that serves it) formats with its journal, holding one file,
+/// `cut`, at its known initial value. Its own disk and rebuilt every run, for the reasons
+/// [`mkredoxfs_crash`] gives.
+///
+/// Name: provisional, minted 2026-12-08 (UTC) by lane/1132-ext4-crash-twins.
+pub(crate) fn mkext4_crash() -> bool {
+    let tree = workspace_root().join("target/ext4-crash-tree");
+    let _ = std::fs::remove_dir_all(&tree);
+    let staged = std::fs::create_dir_all(&tree).and_then(|()| {
+        std::fs::write(
+            tree.join(file_system_fixture::crash::NAME),
+            file_system_fixture::crash::INITIAL,
+        )
+    });
+    if let Err(e) = staged {
+        eprintln!("mkext4_crash: cannot stage the fixture file: {e}");
+        return false;
+    }
+    let image = ext4_crash_disk_path();
+    let _ = std::fs::remove_file(&image);
+    ext4_from_tree(&image, FILE_DISK_MEBIBYTES, &tree.display().to_string())
+}
+
 /// Where the GPT-partitioned test image is written. The runners derive exactly this name from
 /// `NIFE_DISK` (`${NIFE_DISK%.img}-gpt.img`), so the two stay in lockstep.
 fn gpt_disk_path() -> String {
