@@ -228,7 +228,7 @@ fn draw(u: &mut Unstructured, held: &BTreeSet<u64>) -> Result<Drawn> {
     })
 }
 
-/// Whether `code` is one of the binding verbs.
+/// Whether `code` is one of the binding verbs, which the contract's verb table does not carry.
 fn is_binding(code: file_system::Operation) -> bool {
     matches!(
         code,
@@ -257,7 +257,7 @@ fn refused_as_it_must_be(
             );
             return true;
         }
-        Some(_) if is_binding(code) => {}
+        None if is_binding(code) => {}
         None => {
             assert_eq!(
                 answer,
