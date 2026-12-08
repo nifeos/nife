@@ -252,9 +252,9 @@ esac
 # (kernel/src/non_volatile_memory_express.rs). serial= is mandatory (QEMU refuses the device without one). A set
 # NIFE_NVME naming a missing file is an error, the same NIFE_INITIAL_RAMDISK lesson above: a
 # silently absent controller would read as a machine fact when it is a build-order mistake.
-# The PCIe transport's disk (milestone 215, a PCI function's interrupt reaches nothing on x86_64)
-# and the file disk (milestone 303, x86_64's FS service has a server and no disk it can find), an
-# ext4 volume. `q35` has no
+# The PCIe transport's disk, from milestone 215 (a PCI function's interrupt reaches nothing on
+# x86_64), and the file disk, an ext4 volume, from milestone 303 (x86_64's FS service has a
+# server and no disk it can find). `q35` has no
 # virtio-mmio bus at all (`arch::x86_64::mmu::VIRTUAL_IO_SLOTS` is 0), so unlike the other two runners
 # every block device here is a PCI function, and `NIFE_DISK` names the fixture set the same way it
 # does there: the siblings `-pci.img` (mkdisk writes it) and `-file.img` (make_file_disk does). A

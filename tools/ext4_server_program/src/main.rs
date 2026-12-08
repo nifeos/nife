@@ -31,7 +31,7 @@
 //! milestone 853 (orderly shutdown closes the sync window) says, on a channel the starter holds.
 //!
 //! **Any other non-zero first START argument arms the crash injector**, under the rules
-//! `redoxfs_server`'s follows (milestone 37, prove RedoxFS's crash consistency): the program dies
+//! `redoxfs_server`'s follows, from milestone 37 (prove RedoxFS's crash consistency): the program dies
 //! inside the `WRITE` request the first argument counts, from 1, after letting through as many
 //! block writes in it as the second argument says, laying the first bytes of the last one, as many
 //! as the third argument says, over the old block. It sends [`CUT`] on the readiness endpoint and
