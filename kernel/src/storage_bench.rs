@@ -18,7 +18,7 @@
 //! - The eMMC socket is probed read-only, always: the recovery step runs there, the busy step
 //!   never does, so an eMMC's busy durations are not measured.
 //! - The busy step measures the polled FIFO path only, from the driver's own polls, so each figure
-//!   is late by up to one poll; `review::run_busy_step` says what the method cannot separate.
+//!   is late by up to one poll; `review::BusySample` says what the method cannot separate.
 
 use designware_mobile_storage::host_controller::{
     HostController, Identity, RegisterWindowAndClock,

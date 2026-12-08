@@ -396,8 +396,17 @@ pub fn run_recovery_step<R: RegisterWindowAndClock>(
     })
 }
 
-/// One write's busy, in microseconds, each measured to the first `STATUS` read that found `DAT0`
-/// released.
+/// **One write's busy**, in microseconds.
+///
+/// **The method.** Each figure runs to the first `STATUS` read that finds `DAT0` released, which is
+/// the driver's own wait after the data phase; the watch only notes the times. The verdict's figure
+/// starts at the host's last data word, so it is an upper bound: it also holds the bus time of the
+/// words still queued and the card's CRC status. The transcript also prints the part after `DTO`,
+/// and for multi-block writes after the automatic `CMD12` was answered. The method cannot separate
+/// two things. In a multi-block write the card's programming of the last block and the R1b busy of
+/// the `CMD12` are one stretch of `DAT0` held low, so the figure after the automatic `CMD12` is
+/// both. And whether the controller raises `DTO` before or after the card releases `DAT0` decides
+/// how the busy splits around `DTO`, which is why the verdict starts at the last word.
 ///
 /// Name: provisional. One sample of the busy step.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -599,25 +608,16 @@ pub struct BusyReport {
 }
 
 /// **The busy step (P1-2), scratch range only.** Identifies the card, reads its partition table
-/// (sector 0) to find the scratch range, reads what that range holds into `original`, then writes the scratch pattern [`BUSY_SAMPLES`] times one sector at a
-/// time (`CMD24`, walking the range) and [`BUSY_SAMPLES`] times the whole range at once (`CMD25`),
-/// timing each write's busy with the [`TransferWatch`], and ends as [`run_scratch_write_test`](crate::storage_bench_steps::run_scratch_write_test) does:
-/// the original written back and read back into `scratch` and compared. Nothing outside
+/// (sector 0) to find the scratch range, reads what that range holds into `original`, then writes
+/// the scratch pattern [`BUSY_SAMPLES`] times one sector at a time (`CMD24`, walking the range) and
+/// [`BUSY_SAMPLES`] times the whole range at once (`CMD25`), timing each write's busy with the
+/// [`TransferWatch`] as [`BusySample`] describes. It ends as the scratch write test does: the
+/// original written back and read back into `scratch` and compared. Nothing outside
 /// `MasterBootRecord::scratch_sector_range` is written, and nothing at all before the original
 /// is read.
 ///
-/// **The method.** Each figure runs to the first `STATUS` read that finds `DAT0` released, which is
-/// the driver's own wait after the data phase; the watch only notes the times. The verdict's figure
-/// starts at the host's last data word, so it is an upper bound: it also holds the bus time of the
-/// words still queued and the card's CRC status. The transcript also prints the part after `DTO`,
-/// and for multi-block writes after the automatic `CMD12` was answered. The method cannot separate
-/// two things. In a multi-block write the card's programming of the last block and the R1b busy of
-/// the `CMD12` are one stretch of `DAT0` held low, so the figure after the automatic `CMD12` is
-/// both. And whether the controller raises `DTO` before or after the card releases `DAT0` decides
-/// how the busy splits around `DTO`, which is why the verdict starts at the last word.
-///
-/// `original` and `scratch` hold at least [`MAXIMUM_SCRATCH_SECTORS`] blocks. `default_deadline` is the busy
-/// deadline the verdict compares with, the driver's default; the step runs with
+/// `original` and `scratch` hold at least [`MAXIMUM_SCRATCH_SECTORS`] blocks. `default_deadline`
+/// is the busy deadline the verdict compares with, the driver's default; the step runs with
 /// [`BUSY_STEP_DEADLINE_MICROSECONDS`] and sets the defaults back at the end.
 ///
 /// Name: provisional. The function that runs the busy step; a verb phrase says that it acts on the
