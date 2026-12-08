@@ -65,7 +65,6 @@ const CLOCK: u64 = 4;
 /// Where the spawner maps the clock page, read-only: where `redoxfs_server` and `date` read it.
 const CLOCK_VIRTUAL_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES.page(0x00c0_0000).start();
 
-
 /// The first START argument that makes a Reply-less message on the file endpoint the order to
 /// unmount and exit: `file_system_fixture::ext4_leg::STOP_ON_SEND`, which this workspace cannot
 /// import, since a shipped program links no test data. The kernel's test leg passes it and no
