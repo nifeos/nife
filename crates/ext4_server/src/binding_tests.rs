@@ -8,8 +8,8 @@ use moho_abi::file_system;
 use moho_abi::file_system::directory::rights;
 use moho_abi::service_error::Code;
 
-use crate::{BAD_HANDLE, NO_SUCH_ENTRY};
 use crate::tests::{Client, Fake, error_word};
+use crate::{BAD_HANDLE, NO_SUCH_ENTRY};
 
 /// Badge 0, the unbadged caller, opens `docs` and binds badge `badge` to it.
 fn bound_to_docs(badge: u64) -> (Client, u64) {
@@ -34,7 +34,10 @@ fn a_bound_badge_sees_its_grant_as_root() {
     assert!(h > 0, "OPEN answered {h}");
     assert_eq!(size, 11);
     // The volume's root is out of reach: `docs` holds no `docs`.
-    assert_eq!(c.open_directory(file_system::ROOT, b"docs"), error_word(NO_SUCH_ENTRY));
+    assert_eq!(
+        c.open_directory(file_system::ROOT, b"docs"),
+        error_word(NO_SUCH_ENTRY)
+    );
 }
 
 #[test]

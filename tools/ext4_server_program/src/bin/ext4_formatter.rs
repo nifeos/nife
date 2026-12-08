@@ -47,10 +47,9 @@ extern crate alloc;
 
 use ext4_server::{BlockDevice, ErrorNumber, INPUT_OUTPUT_ERROR, Volume};
 use globally_unique_id_partition_table::PartitionTable;
-use moho_abi::block;
 use moho_abi::block::LOGICAL_BLOCK_BYTES;
-use moho_abi::blank_disk as blank;
 use moho_abi::service_error::{Code, Decoded};
+use moho_abi::{blank_disk as blank, block};
 use user_mode_runtime::{call, send};
 
 /// Capability table slots, by convention with `kernel/src/user/disk_service.rs`, `mkfs`'s.

@@ -422,10 +422,7 @@ impl<V: Volume> Server<V> {
     /// `UNBIND`: take `badge`'s grant back, asked for by `caller`. Closes every handle the badge
     /// minted and the grant's root, and leaves the badge revoked, so it reaches nothing after.
     fn unbind(&mut self, caller: u64, badge: u64) -> Result<i64, ErrorNumber> {
-        let held = self
-            .bindings
-            .unbind(caller, badge)
-            .map_err(Refusal::code)?;
+        let held = self.bindings.unbind(caller, badge).map_err(Refusal::code)?;
         let minted: Vec<u64> = self
             .owners
             .iter()
