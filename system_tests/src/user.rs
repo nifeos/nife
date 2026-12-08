@@ -1008,6 +1008,14 @@ mod revocation_window_tests;
 #[cfg(test)]
 mod map_revocation_window_tests;
 
+/// **A `DESTROY` that lands inside a `MemoryRegion::RETYPE` frees nothing** (provisional). The
+/// retype-side sibling of [`map_revocation_window_tests`]: the retyping thread held between the
+/// carve and the grant while the region is destroyed. Its own header has the reasoning.
+///
+/// Cross-ISA: the retype, the reclaim and the seam are portable kernel code (DECISIONS §19).
+#[cfg(test)]
+mod retype_window_tests;
+
 /// **A seeded system call driver with a shadow model** (milestone 752 (a seeded system call driver with a
 /// shadow model), provisional). Random capability operations from a seed, every answer and every table
 /// predicted by a model and compared. Its own header has the oracle, the replay and the `BUGS`;

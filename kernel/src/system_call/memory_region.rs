@@ -117,6 +117,11 @@ pub(super) fn memory_region_map(region: u64, va: u64) -> Result<i64, Error> {
 /// The frame carries the budget's rights and no others (milestone 824 (a retype mints no right its
 /// budget lacks)), so `GRANT` is delegated down the budget tree and never minted at a leaf.
 ///
+/// Holds the region from the carve to the grant
+/// ([`RunInFlight`](crate::memory_region::RunInFlight)), so a `DESTROY` of it in that window
+/// answers `WrongState` and frees nothing. Takes `MEMORY_REGION` for the carve and again when the
+/// hold ends, and the grant's locks between, never two of them at once.
+///
 /// # BUGS
 ///
 /// - A full capability table leaves the run retyped and unnamed until the region is destroyed.
@@ -127,13 +132,20 @@ pub(super) fn memory_region_retype(
     region: u64,
     requested: u64,
 ) -> Result<i64, Error> {
-    let (phys, count) =
-        crate::memory_region::retype_run(region, requested).ok_or(Error::OutOfMemory)?;
-    // The run is non-empty by construction (`memory_region::retype_run` maps a zero count to one).
-    let count = core::num::NonZeroU64::new(count).ok_or(Error::OutOfMemory)?;
+    // Held from the carve until the grant has filed the capability, so a `DESTROY` in between
+    // refuses rather than freeing a run this call is about to name. The hold ends when `run`
+    // drops, after the grant or on any refusal before it, with no lock held.
+    let run =
+        crate::memory_region::retype_run_in_flight(region, requested).ok_or(Error::OutOfMemory)?;
+    #[cfg(feature = "system_tests")]
+    crate::delegation_pause::here(); // no lock held
+    // The run is non-empty by construction (`memory_region::retype_run_in_flight` maps a zero count
+    // to one).
+    let count = core::num::NonZeroU64::new(run.count).ok_or(Error::OutOfMemory)?;
     // `mint_child`, the inheriting mint `split_never_widens_rights` proves.
-    let slot = sched::grant(capability.mint_child(Object::PageFrame(phys, count)))
+    let slot = sched::grant(capability.mint_child(Object::PageFrame(run.phys, count)))
         .map_err(|_| Error::TableFull)?;
+    drop(run);
     Ok(slot as i64)
 }
 
