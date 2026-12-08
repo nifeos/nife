@@ -1,0 +1,3 @@
+ext the file system's own name, ext4, as Linux and e2fsprogs spell it
+unmount the operation's name in Linux, rsext4 and every Unix, the opposite of mount
+unmounted the past participle of unmount, as Linux's umount(8) says a file system is unmounted

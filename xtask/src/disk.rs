@@ -79,8 +79,9 @@ pub(crate) fn nifefs_disk() -> Option<Vec<u8>> {
 
 /// Build the FS-server ELF for `triple`. Its own workspace, so it takes `--manifest-path` and its
 /// artifacts land under `redoxfs_server/target/`. On a run that asks for the ext4 leg
-/// ([`is_ext4_server_required`]), the test-only ext4 server program as well, so every leg that builds
-/// the FS server for its archive builds that program beside it.
+/// ([`is_ext4_server_required`]), the ext4 server program as well, so every leg that builds
+/// the FS server for its archive builds that program beside it. No boot starts it yet (milestone
+/// 1131 (ext4 becomes the launch store, and Linux reads the image)).
 pub(crate) fn redoxfs_server_build(triple: &str) -> bool {
     (!is_ext4_server_required() || ext4_server_program_build(triple))
         && redoxfs_server_only_build(triple)
@@ -97,7 +98,7 @@ pub(crate) fn is_ext4_server_required() -> bool {
     std::env::var_os("NIFE_EXT4_SERVER_REQUIRED").is_some_and(|v| !v.is_empty())
 }
 
-/// Build the test-only ext4 server program for `triple`: its own workspace, like the FS server.
+/// Build the ext4 server program for `triple`: its own workspace, like the FS server.
 pub(crate) fn ext4_server_program_build(triple: &str) -> bool {
     run(
         "cargo",
@@ -112,11 +113,12 @@ pub(crate) fn ext4_server_program_build(triple: &str) -> bool {
     )
 }
 
-/// The test-only ext4 server program's ELF for a target triple.
-pub(crate) fn ext4_server_program_elf(triple: &str) -> String {
+/// The ELF of `name`, one of the ext4 server program's workspace's binaries
+/// (`ext4_server_program`, `ext4_formatter`), for a target triple.
+pub(crate) fn ext4_program_elf(triple: &str, name: &str) -> String {
     workspace_root()
         .join(format!(
-            "tools/ext4_server_program/target/{triple}/release/ext4_server_program"
+            "tools/ext4_server_program/target/{triple}/release/{name}"
         ))
         .display()
         .to_string()

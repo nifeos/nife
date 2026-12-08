@@ -172,13 +172,7 @@ pub(super) fn expire_timers() {
 /// waiters of its own, so there is nothing to abort; an armed one simply never fires. The cache may
 /// be left stale-low, which is safe. Caller holds `IPC_TABLES`.
 pub(super) fn reap_region_timers(sched: &mut IpcTables, base: u64, end: u64) {
-    loop {
-        let doomed = sched
-            .timer_table
-            .iter()
-            .find(|&(_, entry)| (base..end).contains(&entry.address()))
-            .map(|(name, _)| name);
-        let Some(name) = doomed else { break };
-        sched.timer_table.remove(name);
-    }
+    sched
+        .timer_table
+        .retain(|_, entry| !(base..end).contains(&entry.address()));
 }

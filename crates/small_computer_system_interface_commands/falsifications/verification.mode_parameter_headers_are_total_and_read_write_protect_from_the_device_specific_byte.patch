@@ -1,0 +1,21 @@
+Falsifies `small_computer_system_interface_commands::verification::mode_parameter_headers_are_total_and_read_write_protect_from_the_device_specific_byte`.
+
+The defect: the MODE SENSE (10) header reads the device-specific parameter from byte 2 (the medium
+type) instead of byte 3, the six-byte header's offset carried over. A host would then miss a
+write-protected medium, or refuse writes to a writable one.
+
+Expected to fail: the harness assertion that the MODE SENSE (10) write-protect bit equals bit 7 of
+byte 3, on any accepted ten-byte-header reply whose bytes 2 and 3 differ in bit 7.
+diff --git a/crates/small_computer_system_interface_commands/src/mode.rs b/crates/small_computer_system_interface_commands/src/mode.rs
+index b6bdee90b9..d2680344db 100644
+--- a/crates/small_computer_system_interface_commands/src/mode.rs
++++ b/crates/small_computer_system_interface_commands/src/mode.rs
+@@ -88,7 +88,7 @@ impl ModeParameterHeader {
+         Ok(Self {
+             mode_data_length_bytes,
+             medium_type: bytes[2],
+-            device_specific_parameter: bytes[3],
++            device_specific_parameter: bytes[2],
+             long_logical_block_address: bytes[4] & 0x01 != 0,
+             block_descriptor_length_bytes: big_endian_u16(bytes, 6),
+         })

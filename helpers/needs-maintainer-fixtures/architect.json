@@ -761,6 +761,99 @@
         }
        ]
       }
+     },
+     {
+      "number": 219,
+      "isDraft": true,
+      "baseRefName": "main",
+      "isCrossRepository": false,
+      "headRefName": "lane/case-219",
+      "headRefOid": "0000000000000000000000000000000000000219",
+      "createdAt": "2026-10-03T19:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "Summary.\n\n## What I need from you\n\nNothing for this change. The fuzz host's four parked causes (#4490) still need their signatures read from the host's dry run before rules can be written; the lane's report carries that.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n",
+      "url": "https://github.com/o/r/pull/219",
+      "labels": {
+       "nodes": []
+      },
+      "autoMergeRequest": null,
+      "comments": {
+       "nodes": []
+      },
+      "labelEvents": {
+       "nodes": []
+      },
+      "commits": {
+       "nodes": [
+        {
+         "commit": {
+          "committedDate": "2026-10-03T21:00:00Z"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "number": 220,
+      "isDraft": true,
+      "baseRefName": "main",
+      "isCrossRepository": false,
+      "headRefName": "lane/case-220",
+      "headRefOid": "0000000000000000000000000000000000000220",
+      "createdAt": "2026-10-03T19:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "Summary.\n\n## What I need from you\n\nNothing blocks this change. Should the parked causes (#4490) wait for the dry run?\n",
+      "url": "https://github.com/o/r/pull/220",
+      "labels": {
+       "nodes": []
+      },
+      "autoMergeRequest": null,
+      "comments": {
+       "nodes": []
+      },
+      "labelEvents": {
+       "nodes": []
+      },
+      "commits": {
+       "nodes": [
+        {
+         "commit": {
+          "committedDate": "2026-10-03T21:00:00Z"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "number": 221,
+      "isDraft": true,
+      "baseRefName": "main",
+      "isCrossRepository": false,
+      "headRefName": "lane/case-221",
+      "headRefOid": "0000000000000000000000000000000000000221",
+      "createdAt": "2026-10-03T19:00:00Z",
+      "mergeable": "MERGEABLE",
+      "body": "## What I need from you\n\nNothing.\n\nWhat would a rename cost later?\n",
+      "url": "https://github.com/o/r/pull/221",
+      "labels": {
+       "nodes": []
+      },
+      "autoMergeRequest": null,
+      "comments": {
+       "nodes": []
+      },
+      "labelEvents": {
+       "nodes": []
+      },
+      "commits": {
+       "nodes": [
+        {
+         "commit": {
+          "committedDate": "2026-10-03T21:00:00Z"
+         }
+        }
+       ]
+      }
      }
     ]
    },

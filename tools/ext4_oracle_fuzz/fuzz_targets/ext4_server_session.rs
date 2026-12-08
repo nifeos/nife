@@ -9,12 +9,15 @@
 //!
 //! # The rules it checks, beyond "no panic"
 //!
-//! 1. *Read only.* Every verb the contract marks as mutating answers `EROFS`; the binding verbs
-//!    and an unknown code answer `EINVAL`.
+//! 1. *Read only.* Every verb the contract marks as mutating answers `EROFS`, and an unknown code
+//!    answers `EINVAL`. The binding verbs change no byte of the volume, so they answer as
+//!    `subtree_scope` rules, for the session's badge `0`, which no binding can scope.
 //! 2. *Handles.* A minted handle is in `1..=MAXIMUM_HANDLE`, is not one already held, and no more
-//!    than 256 are held at once. `CLOSE` of `ROOT` answers `EINVAL`, and of a held handle
-//!    succeeds. A request on a handle that is neither `ROOT` nor held succeeds at nothing. The
-//!    model of what is held is this file's own, kept from the replies.
+//!    than 256 are held at once. `CLOSE` of `ROOT` or of a grant's root answers `EINVAL`, and of
+//!    any other held handle succeeds. A request on a handle that is neither `ROOT` nor held
+//!    succeeds at nothing, except `UNBIND` and `BIND_SYNC`, which name a badge and no handle. An
+//!    `UNBIND` that succeeds closes the grant's root. The model of what is held and which badge is
+//!    rooted where is this file's own, kept from the replies.
 //! 3. *Scope.* A request that succeeds through a path named only names: no `.`, `..`, empty
 //!    component, leading or trailing `/`, or the attribute store's reserved name.
 //! 4. *Bounds.* A reply never claims more bytes than the window it could fill, and every error
@@ -26,7 +29,7 @@
 
 #![no_main]
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ext4_oracle_fuzz::{image, is_relative_path_of_names, request, result, serve};
 use file_system_contract::directory::{self, rights};
@@ -223,13 +226,24 @@ fn draw(u: &mut Unstructured, held: &BTreeSet<u64>) -> Result<Drawn> {
     })
 }
 
+/// Whether `code` is one of the binding verbs, which the contract's verb table does not carry.
+fn is_binding(code: file_system::Operation) -> bool {
+    matches!(
+        code,
+        file_system::Operation::BIND
+            | file_system::Operation::UNBIND
+            | file_system::Operation::BIND_SYNC
+    )
+}
+
 /// Rules 1 and 2 for a request whose answer they settle: whether the request is done with.
+/// `roots` maps each badge a `BIND` scoped to the handle of its grant's root.
 fn refused_as_it_must_be(
     code: file_system::Operation,
     handle: u64,
     answer: Reply,
     r0: i64,
-    held: &BTreeSet<u64>,
+    (held, roots): (&BTreeSet<u64>, &BTreeMap<u64, u64>),
 ) -> bool {
     // Rule 1: read only.
     match verb::of(code) {
@@ -241,14 +255,7 @@ fn refused_as_it_must_be(
             );
             return true;
         }
-        Some(_) if matches!(u8::from(code), 64..=66) => {
-            assert_eq!(
-                answer,
-                Err(directory::EINVAL),
-                "binding verb {code:?} answered {r0}"
-            );
-            return true;
-        }
+        None if is_binding(code) => {}
         None => {
             assert_eq!(
                 answer,
@@ -269,7 +276,19 @@ fn refused_as_it_must_be(
         );
         return true;
     }
-    if handle != file_system::ROOT && !held.contains(&handle) {
+    if code == file_system::Operation::CLOSE && roots.values().any(|&root| root == handle) {
+        assert_eq!(
+            answer,
+            Err(directory::EINVAL),
+            "CLOSE of grant root {handle} answered {r0}"
+        );
+        return true;
+    }
+    let names_a_handle = !matches!(
+        code,
+        file_system::Operation::UNBIND | file_system::Operation::BIND_SYNC
+    );
+    if names_a_handle && handle != file_system::ROOT && !held.contains(&handle) {
         assert!(
             answer.is_err(),
             "verb {code:?} on handle {handle}, never minted, answered {r0}"
@@ -291,6 +310,7 @@ fn session(u: &mut Unstructured) -> Result<()> {
     };
     let mut window = vec![0u8; file_system::MAXIMUM_TRANSFER_BYTES];
     let mut held: BTreeSet<u64> = BTreeSet::new();
+    let mut roots: BTreeMap<u64, u64> = BTreeMap::new();
 
     for _ in 0..u.int_in_range(1..=MAXIMUM_REQUESTS)? {
         let Drawn {
@@ -302,9 +322,9 @@ fn session(u: &mut Unstructured) -> Result<()> {
         } = draw(u, &held)?;
         window[..name.len()].copy_from_slice(&name);
         let w0 = request(code, handle, len);
-        let (r0, _) = server.handle(0, w0, w1, &mut window);
+        let (r0, _) = server.handle(0, 0, w0, w1, &mut window);
         let answer = result(r0);
-        if refused_as_it_must_be(code, handle, answer, r0, &held) {
+        if refused_as_it_must_be(code, handle, answer, r0, (&held, &roots)) {
             continue;
         }
         let Ok(value) = answer else { continue };
@@ -338,6 +358,17 @@ fn session(u: &mut Unstructured) -> Result<()> {
             file_system::Operation::CLOSE => {
                 held.remove(&handle);
             }
+            file_system::Operation::BIND => {
+                assert!(
+                    roots.insert(w1, handle).is_none(),
+                    "BIND of badge {w1}, already bound, succeeded"
+                );
+            }
+            file_system::Operation::UNBIND => {
+                if let Some(root) = roots.remove(&w1) {
+                    held.remove(&root);
+                }
+            }
             // Rules 4 and 5: bounds, and a stable read.
             file_system::Operation::READ => {
                 let n = value as usize;
@@ -346,7 +377,7 @@ fn session(u: &mut Unstructured) -> Result<()> {
                     "READ of {len} answered {n}"
                 );
                 let first = window[..n].to_vec();
-                let (again, _) = server.handle(0, w0, w1, &mut window);
+                let (again, _) = server.handle(0, 0, w0, w1, &mut window);
                 assert_eq!(again, r0, "the same READ answered {r0}, then {again}");
                 assert_eq!(
                     &window[..n],

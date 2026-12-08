@@ -110,7 +110,8 @@ The merge drain reads every `## What I need from you` section as a question that
 and adds `needs-architect` to one that has no ruling since. So that section holds questions only,
 each with its question mark. A task for a person that needs the pull request merged first, such as
 a bench session on `main`, goes under `## After this merges`, which the drain does not read. A
-section with nothing to ask opens with "Nothing." on a line of its own. The
+section with nothing to ask opens with "Nothing." on a line of its own, or with a sentence that begins
+"Nothing", "None" or "No question" and holds no question mark ("Nothing for this change. ..."). The
 `pr text asks a question under What I need from you` check refuses a body that breaks this
 (helpers/ask-section-check.sh; heading name provisional).
 
