@@ -8,6 +8,48 @@
 
 use super::*;
 
+/// **The capability a revoke was invoked through**: the invoker's slot and the object the system call
+/// read there at entry. The call checked `GRANT` on that copy, and the copy can go stale before the
+/// sweep runs: another holder's revoke, or a region's destruction, can delete the invoker's own
+/// capability in between. A sweep given one re-reads the slot under `IPC_TABLES`, the lock every
+/// deleter holds, and refuses with `NotPermitted` unless the slot still holds `object` with `GRANT`.
+/// So a revoke takes effect only while its authority is live, as if it ran whole at that instant.
+/// See nifeos/record:notes/capability-lifecycle.md.
+///
+/// Name: provisional, minted 2026-12-08 (UTC) by lane/revoke-rechecks-its-capability, for the type
+/// and its fields.
+#[derive(Clone, Copy, Debug)]
+pub struct RevokeAuthority {
+    /// The invoker's slot, as the system call named it.
+    pub slot: u64,
+    /// The object the system call read in that slot.
+    pub object: crate::capability_object::Object,
+}
+
+impl RevokeAuthority {
+    /// Whether the running thread's slot still holds [`Self::object`] with `GRANT`. Called with
+    /// `IPC_TABLES` held, so no sweep can run between this answer and the caller's deletions.
+    ///
+    /// Takes the running thread's table lock, beneath `IPC_TABLES`, as every sweep does.
+    fn is_live(&self) -> bool {
+        current_capability(self.slot).is_ok_and(|held| {
+            *held.object() == self.object
+                && held
+                    .rights()
+                    .allows(crate::capability_object::Rights::GRANT)
+        })
+    }
+}
+
+/// The re-check every revoking sweep makes first, under `IPC_TABLES`: `Ok` with no authority to
+/// check (a kernel-internal sweep) or a live one, `NotPermitted` for a stale one.
+fn check_authority(authority: Option<RevokeAuthority>) -> Result<(), moho_abi::Error> {
+    match authority {
+        Some(a) if !a.is_live() => Err(moho_abi::Error::NotPermitted),
+        _ => Ok(()),
+    }
+}
+
 /// Delete every `PageFrame` capability naming exactly the run `(phys, count)` from every thread's
 /// table and hand-off slot, the caller's included: `PageFrame::REVOKE`'s sweep (§13 (capability
 /// revocation and untyped reclamation), §102 (a frame names a run of pages)).
@@ -16,13 +58,20 @@ use super::*;
 /// does not. A `count` of 0 deletes nothing. Reclamation wants
 /// [`delete_page_frame_capabilities_overlapping`] instead. See nifeos/record:notes/capability-lifecycle.md.
 ///
+/// With an `authority`, refuses `NotPermitted` and deletes nothing once the invoker's own
+/// capability is gone ([`RevokeAuthority`]).
+///
 /// Takes `IPC_TABLES`, then each table's lock.
-pub(crate) fn delete_page_frame_capabilities(phys: u64, count: u64) {
+pub(crate) fn delete_page_frame_capabilities(
+    phys: u64,
+    count: u64,
+    authority: Option<RevokeAuthority>,
+) -> Result<(), moho_abi::Error> {
     let Some(count) = core::num::NonZeroU64::new(count) else {
-        return;
+        return Ok(());
     };
     let target = crate::capability_object::Object::PageFrame(phys, count);
-    delete_page_frame_capabilities_where(|object| *object == target);
+    delete_page_frame_capabilities_where(|object| *object == target, authority)
 }
 
 /// Delete every `PageFrame` capability whose run overlaps `[base, base + size)` from every thread's
@@ -36,13 +85,18 @@ pub(crate) fn delete_page_frame_capabilities(phys: u64, count: u64) {
 /// Takes `IPC_TABLES`, then each table's lock.
 pub(crate) fn delete_page_frame_capabilities_overlapping(base: u64, size: u64) {
     let end = base.saturating_add(size);
-    delete_page_frame_capabilities_where(|object| match object {
-        crate::capability_object::Object::PageFrame(phys, count) => {
-            let run_end = phys.saturating_add(count.get().saturating_mul(page_frames::FRAME_BYTES));
-            *phys < end && base < run_end
-        }
-        _ => false,
-    });
+    let swept = delete_page_frame_capabilities_where(
+        |object| match object {
+            crate::capability_object::Object::PageFrame(phys, count) => {
+                let run_end =
+                    phys.saturating_add(count.get().saturating_mul(page_frames::FRAME_BYTES));
+                *phys < end && base < run_end
+            }
+            _ => false,
+        },
+        None,
+    );
+    debug_assert!(swept.is_ok(), "a sweep with no authority to check refused");
 }
 
 /// The body both `PageFrame` sweeps share: delete every slot whose object satisfies `matches`, in
@@ -52,20 +106,26 @@ pub(crate) fn delete_page_frame_capabilities_overlapping(base: u64, size: u64) {
 /// alive. The send still delivers its data word and the receiver sees `NO_CAPABILITY`. See
 /// nifeos/record:notes/capability-lifecycle.md.
 ///
+/// With an `authority`, refuses `NotPermitted` and deletes nothing once the invoker's own
+/// capability is gone ([`RevokeAuthority`]).
+///
 /// Takes `IPC_TABLES`, then each table's lock.
 pub(super) fn delete_page_frame_capabilities_where(
     matches: impl Fn(&crate::capability_object::Object) -> bool,
-) {
+    authority: Option<RevokeAuthority>,
+) -> Result<(), moho_abi::Error> {
     let mut guard = IPC_TABLES.lock();
     let Some(sched) = guard.as_mut() else {
-        return;
+        return Ok(());
     };
+    check_authority(authority)?;
     for (t, capabilities) in sched.threads.iter_mut_with_capabilities() {
         capabilities.lock().remove_matching(&matches);
         if matches!(t.outgoing_capability, Some(c) if matches(c.object())) {
             t.outgoing_capability = None;
         }
     }
+    Ok(())
 }
 
 /// Delete every `DeviceFrame` capability whose run overlaps the `count` pages at `phys` from every
@@ -74,15 +134,21 @@ pub(super) fn delete_page_frame_capabilities_where(
 /// [`crate::revoke::revoke_device_from_others`] has the reasoning, and why overlap and not
 /// equality.
 ///
+/// With an `authority`, refuses `NotPermitted` and deletes nothing once the invoker's own
+/// capability is gone ([`RevokeAuthority`]): a holder whose device was taken back must not take it
+/// back in turn from the one that holds it now.
+///
 /// Takes `IPC_TABLES`, then each table's lock.
 pub(crate) fn delete_device_frame_capabilities_from_others(
     phys: u64,
     count: core::num::NonZeroU64,
-) {
+    authority: Option<RevokeAuthority>,
+) -> Result<(), moho_abi::Error> {
     let mut guard = IPC_TABLES.lock();
     let Some(sched) = guard.as_mut() else {
-        return;
+        return Ok(());
     };
+    check_authority(authority)?;
     let keeper = current_thread_id();
     let overlaps = |object: &crate::capability_object::Object| match object {
         crate::capability_object::Object::DeviceFrame(base, pages) => {
@@ -101,6 +167,7 @@ pub(crate) fn delete_device_frame_capabilities_from_others(
             t.outgoing_capability = None;
         }
     }
+    Ok(())
 }
 
 /// Whether two page runs, each `(base, pages)`, share a page. The ends saturate, as
@@ -123,11 +190,18 @@ fn device_runs_overlap((a, a_pages): (u64, u64), (b, b_pages): (u64, u64)) -> bo
 /// Matches by object equality, so a capability over a wider or narrower range of the same ports is
 /// left alone. No system call can name a sub-range today (nifeos/record:notes/capability-lifecycle.md, "BUGS").
 ///
+/// With an `authority`, refuses `NotPermitted` and deletes nothing once the invoker's own
+/// capability is gone ([`RevokeAuthority`]).
+///
 /// Name: provisional, minted 2026-10-27 (UTC) by lane capability-sweep-3. Spelled out from
 /// `delete_port_range_capabilities_from_others` under the capability ruling of 2026-10-06 (UTC).
 #[cfg(target_arch = "x86_64")]
-pub fn delete_port_range_capabilities_from_others(base: u16, count: u16) {
-    delete_port_range_capabilities_impl(base, count, Some(current_thread_id()));
+pub fn delete_port_range_capabilities_from_others(
+    base: u16,
+    count: u16,
+    authority: Option<RevokeAuthority>,
+) -> Result<(), moho_abi::Error> {
+    delete_port_range_capabilities_impl(base, count, Some(current_thread_id()), authority)
 }
 
 /// Take a port range back from everyone, the invoker included: the whole-machine revoke the
@@ -141,20 +215,28 @@ pub fn delete_port_range_capabilities_from_others(base: u16, count: u16) {
     allow(dead_code)
 )]
 pub fn delete_port_range_capabilities(base: u16, count: u16) {
-    delete_port_range_capabilities_impl(base, count, None);
+    let swept = delete_port_range_capabilities_impl(base, count, None, None);
+    debug_assert!(swept.is_ok(), "a sweep with no authority to check refused");
 }
 
 /// The body of both port-range sweeps. `keeper` is the thread spared (the take-back's invoker), or
-/// `None` for the whole-machine sweep. `x86_64` only.
+/// `None` for the whole-machine sweep. `x86_64` only. An `authority` is re-checked first
+/// ([`RevokeAuthority`]).
 ///
 /// Takes `IPC_TABLES`, then each table's lock, and sends the TSS broadcast under it.
 #[cfg(target_arch = "x86_64")]
-pub(super) fn delete_port_range_capabilities_impl(base: u16, count: u16, keeper: Option<ThreadId>) {
+pub(super) fn delete_port_range_capabilities_impl(
+    base: u16,
+    count: u16,
+    keeper: Option<ThreadId>,
+    authority: Option<RevokeAuthority>,
+) -> Result<(), moho_abi::Error> {
     {
         let mut guard = IPC_TABLES.lock();
         let Some(sched) = guard.as_mut() else {
-            return;
+            return Ok(());
         };
+        check_authority(authority)?;
         let target = crate::capability_object::Object::PortRange(base, count);
         for (t, capabilities) in sched.threads.iter_mut_with_capabilities() {
             if Some(t.id) == keeper {
@@ -180,6 +262,7 @@ pub(super) fn delete_port_range_capabilities_impl(base: u16, count: u16, keeper:
         #[cfg(target_arch = "x86_64")]
         crate::arch::segments::revoke_port_grant_everywhere(base, count, keeper.is_some());
     }
+    Ok(())
 }
 
 /// Remove the capability in `slot` from the current thread's table. A `Reply` is consumed in
