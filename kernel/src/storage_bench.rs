@@ -948,7 +948,7 @@ fn busy(slot: &Slot, probed: &Outcome) {
         return;
     }
     let Some(mut host) = watched_host(slot, |a| {
-        println!("storage-bench: busy verdict NOT-MEASURED: {a}")
+        println!("storage-bench: busy verdict NOT-MEASURED: {a}");
     }) else {
         return;
     };

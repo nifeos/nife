@@ -15,7 +15,9 @@ use designware_mobile_storage::command::{self, Command, Response};
 use designware_mobile_storage::host_controller::{
     Deadlines, Error as HostError, HostController, RegisterWindowAndClock,
 };
-use designware_mobile_storage::sd::{self, BLOCK_BYTES, BlockTransferError, InitializationError};
+use designware_mobile_storage::sd::{
+    self, BLOCK_BYTES, BlockTransferError, Card, InitializationError,
+};
 use master_boot_record::MasterBootRecord;
 
 use crate::storage_bench_steps::{
@@ -637,39 +639,59 @@ pub fn run_busy_step<R: RegisterWindowAndClock>(
         restore: Err(ScratchWriteVerdict::Refused),
         verdict: BusyVerdict::NotMeasured,
     };
-    let stop = |mut report: BusyReport, failure| {
-        report.failure = Some(failure);
-        report
+    report.failure = busy_step_into(&mut report, host, bus_width, original, scratch).err();
+    let largest = if report.failure.is_none() {
+        report.single.samples[..report.single.taken]
+            .iter()
+            .chain(&report.multiple.samples[..report.multiple.taken])
+            .map(|s| s.after_last_word)
+            .max()
+    } else {
+        None
     };
-    let card = match sd::identify(host, maximum_bus_width(bus_width)) {
-        Ok(c) => c,
-        Err(e) => return stop(report, BusyStepFailure::Initialization(e)),
+    // `Refused` is the restore's starting value and means nothing was written, so nothing needed
+    // putting back; the restore itself never returns it.
+    let restored = matches!(report.restore, Ok(()) | Err(ScratchWriteVerdict::Refused));
+    report.verdict = busy_verdict(largest, default_deadline, restored);
+    report
+}
+
+/// **The busy step's body**, filling `report` in place rather than moving it, so the frame stays
+/// under the kernel's guard page in an unoptimized build. The partition table is read into the
+/// first block of `original`, which then holds what the scratch range held. Restores whenever it
+/// wrote, whatever happened, before it returns the write's failure.
+fn busy_step_into<R: RegisterWindowAndClock>(
+    report: &mut BusyReport,
+    host: &mut HostController<TransferWatch<R>>,
+    bus_width: u8,
+    original: &mut [u8],
+    scratch: &mut [u8],
+) -> Result<(), BusyStepFailure> {
+    let card = sd::identify(host, maximum_bus_width(bus_width))
+        .map_err(BusyStepFailure::Initialization)?;
+    let original = original.as_chunks_mut::<BLOCK_BYTES>().0;
+    let scratch = scratch.as_chunks_mut::<BLOCK_BYTES>().0;
+    let Some(table) = original.first_mut() else {
+        return Err(BusyStepFailure::BufferTooShort);
     };
-    let mut sector = [[0u8; BLOCK_BYTES]];
-    if let Err(e) = sd::read_blocks(host, &card, 0, &mut sector) {
-        return stop(report, BusyStepFailure::ReadTable(e));
-    }
-    let Some((first, count)) = MasterBootRecord::parse(&sector[0])
+    sd::read_blocks(host, &card, 0, core::slice::from_mut(table))
+        .map_err(BusyStepFailure::ReadTable)?;
+    let (first, count) = MasterBootRecord::parse(table)
         .and_then(|m| m.scratch_sector_range(MAXIMUM_SCRATCH_SECTORS))
-    else {
-        return stop(report, BusyStepFailure::Refused);
-    };
+        .ok_or(BusyStepFailure::Refused)?;
     report.range = (first, count);
     report.multiple.sectors = count;
     let blocks = count as usize;
-    let original = original.as_chunks_mut::<BLOCK_BYTES>().0;
-    let scratch = scratch.as_chunks_mut::<BLOCK_BYTES>().0;
     if original.len() < blocks || scratch.len() < blocks {
-        return stop(report, BusyStepFailure::BufferTooShort);
+        return Err(BusyStepFailure::BufferTooShort);
     }
     if count < 2 {
-        return stop(report, BusyStepFailure::TooFewSectors);
+        return Err(BusyStepFailure::TooFewSectors);
     }
     let logical_block_address = u64::from(first);
     let (original, scratch) = (&mut original[..blocks], &mut scratch[..blocks]);
-    if let Err(e) = sd::read_blocks(host, &card, logical_block_address, original) {
-        return stop(report, BusyStepFailure::ReadOriginal(e));
-    }
+    sd::read_blocks(host, &card, logical_block_address, original)
+        .map_err(BusyStepFailure::ReadOriginal)?;
     for (s, block) in scratch.iter_mut().enumerate() {
         for (i, b) in block.iter_mut().enumerate() {
             *b = scratch_pattern_byte(logical_block_address + s as u64, i);
@@ -680,58 +702,68 @@ pub fn run_busy_step<R: RegisterWindowAndClock>(
     deadlines.data_microseconds = BUSY_STEP_DEADLINE_MICROSECONDS;
     host.set_deadlines(deadlines);
 
-    let timed = |host: &mut HostController<TransferWatch<R>>,
-                 series: &mut BusySeries,
-                 at: usize,
-                 n: usize|
-     -> Result<(), BusyStepFailure> {
-        host.registers_mut().arm();
-        sd::write_blocks(
+    let mut written = Ok(());
+    for i in 0..BUSY_SAMPLES {
+        written = timed_write(
             host,
             &card,
-            logical_block_address + at as u64,
-            &scratch[at..at + n],
-        )
-        .map_err(|e| BusyStepFailure::Write(n as u32, series.taken, e))?;
-        let sample = host
-            .registers_mut()
-            .sample()
-            .ok_or(BusyStepFailure::NotSeen(n as u32, series.taken))?;
-        series.samples[series.taken] = sample;
-        series.taken += 1;
-        Ok(())
-    };
-    let mut failure = None;
-    for i in 0..BUSY_SAMPLES {
-        if let Err(f) = timed(host, &mut report.single, i % blocks, 1) {
-            failure = Some(f);
+            logical_block_address,
+            scratch,
+            &mut report.single,
+            i % blocks,
+            1,
+        );
+        if written.is_err() {
             break;
         }
     }
-    if failure.is_none() {
+    if written.is_ok() {
         for _ in 0..BUSY_SAMPLES {
-            if let Err(f) = timed(host, &mut report.multiple, 0, blocks) {
-                failure = Some(f);
+            written = timed_write(
+                host,
+                &card,
+                logical_block_address,
+                scratch,
+                &mut report.multiple,
+                0,
+                blocks,
+            );
+            if written.is_err() {
                 break;
             }
         }
     }
-    report.failure = failure;
     // Whatever happened, put back what was there.
     report.restore = restore_scratch(host, &card, logical_block_address, original, scratch);
     host.set_deadlines(Deadlines::default());
+    written
+}
 
-    let largest = if failure.is_none() {
-        report.single.samples[..report.single.taken]
-            .iter()
-            .chain(&report.multiple.samples[..report.multiple.taken])
-            .map(|s| s.after_last_word)
-            .max()
-    } else {
-        None
-    };
-    report.verdict = busy_verdict(largest, default_deadline, report.restore.is_ok());
-    report
+/// **One timed write** of `n` blocks of `scratch` from block `at`, its busy added to `series`.
+fn timed_write<R: RegisterWindowAndClock>(
+    host: &mut HostController<TransferWatch<R>>,
+    card: &Card,
+    logical_block_address: u64,
+    scratch: &[[u8; BLOCK_BYTES]],
+    series: &mut BusySeries,
+    at: usize,
+    n: usize,
+) -> Result<(), BusyStepFailure> {
+    host.registers_mut().arm();
+    sd::write_blocks(
+        host,
+        card,
+        logical_block_address + at as u64,
+        &scratch[at..at + n],
+    )
+    .map_err(|e| BusyStepFailure::Write(n as u32, series.taken, e))?;
+    let sample = host
+        .registers_mut()
+        .sample()
+        .ok_or(BusyStepFailure::NotSeen(n as u32, series.taken))?;
+    series.samples[series.taken] = sample;
+    series.taken += 1;
+    Ok(())
 }
 
 #[cfg(test)]
