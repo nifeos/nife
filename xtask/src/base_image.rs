@@ -361,7 +361,12 @@ fn run(arguments: &Arguments) -> bool {
         let Some(runner) = runner(arch) else {
             return false;
         };
-        if !crate::boot_check::boot_image(arch, runner, &kernel, &archive) {
+        if !crate::boot_check::boot_image(
+            arch,
+            runner,
+            (&kernel, &archive),
+            &out.join(LAUNCH_VOLUME),
+        ) {
             return false;
         }
     }
