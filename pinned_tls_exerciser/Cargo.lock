@@ -518,7 +518,7 @@ dependencies = [
 [[package]]
 name = "moho_abi"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/nifeos/moho_abi?rev=da3268a4cf1b7bc555d713c0e4c493394bbec7e5#da3268a4cf1b7bc555d713c0e4c493394bbec7e5"
+source = "git+https://github.com/nifeos/moho_abi?rev=2db6ef61f3af520cd5a6e49667a38032898a9652#2db6ef61f3af520cd5a6e49667a38032898a9652"
 
 [[package]]
 name = "num-traits"
