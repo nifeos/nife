@@ -262,7 +262,7 @@ fn ext4_check_copy(original: &str, failed: &str, passed: &str) -> Option<String>
 /// question asked of e2fsprogs, so a recovery that only `rsext4` understands does not pass.
 ///
 /// Name: provisional, minted 2026-12-08 (UTC) by lane/1132-ext4-crash-twins.
-pub(crate) fn ext4_crash_check_after_run() -> bool {
+pub(crate) fn ext4_crash_disk_is_whole_after_run() -> bool {
     use file_system_fixture::crash;
     let Some(copy) = ext4_check_copy(
         &ext4_crash_disk_path(),

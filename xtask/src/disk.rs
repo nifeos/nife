@@ -1244,7 +1244,7 @@ pub(crate) fn ext4_crash_disk_path() -> String {
 /// [`mkredoxfs_crash`] gives.
 ///
 /// Name: provisional, minted 2026-12-08 (UTC) by lane/1132-ext4-crash-twins.
-pub(crate) fn mkext4_crash() -> bool {
+pub(crate) fn ext4_crash_disk_builds() -> bool {
     let tree = workspace_root().join("target/ext4-crash-tree");
     let _ = std::fs::remove_dir_all(&tree);
     let staged = std::fs::create_dir_all(&tree).and_then(|()| {
@@ -1254,7 +1254,7 @@ pub(crate) fn mkext4_crash() -> bool {
         )
     });
     if let Err(e) = staged {
-        eprintln!("mkext4_crash: cannot stage the fixture file: {e}");
+        eprintln!("ext4_crash_disk_builds: cannot stage the fixture file: {e}");
         return false;
     }
     let image = ext4_crash_disk_path();

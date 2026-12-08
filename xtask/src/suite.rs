@@ -21,11 +21,11 @@ use crate::archive::{
 };
 use crate::arguments::{Flag, Words};
 use crate::disk::{
-    disk_path, ext4_crash_disk_path, file_servers_build, make_file_disk, mkblankdisk, mkdisk,
-    mkext4_crash, mkgptdisk, mknvmedisk, mkredoxfs_crash, nvme_disk_path,
+    disk_path, ext4_crash_disk_builds, ext4_crash_disk_path, file_servers_build, make_file_disk,
+    mkblankdisk, mkdisk, mkgptdisk, mknvmedisk, mkredoxfs_crash, nvme_disk_path,
 };
 use crate::disk_check::{
-    blank_check_after_run, ext4_crash_check_after_run, file_disk_check_after_run,
+    blank_check_after_run, ext4_crash_disk_is_whole_after_run, file_disk_check_after_run,
     redoxfs_crash_check_after_run,
 };
 use crate::farm::std_exerciser;
@@ -1061,27 +1061,26 @@ fn images_after_the_run(legs: ArchLegs, filtered: bool) -> bool {
     file_disk_check_after_run() && redoxfs_crash_check_after_run() && blank_check_after_run()
 }
 
-/// **`cargo xtask ext4-crash <architecture>`: milestone 37's crash test on ext4**, the ext4 twin
-/// of the RedoxFS crash test and its two helpers (a prerequisite of milestone 1132 (RedoxFS
-/// leaves the tree)). [`mkext4_crash`] builds the disk with `rsext4`, `script/test` boots the
-/// suite filtered to `ext4_crash_` with that disk as the ext4 leg's block device 5
-/// (`NIFE_EXT4_DISK`, required by `NIFE_EXT4_SERVER_REQUIRED`), and
-/// [`ext4_crash_check_after_run`] judges what the killed and the recovering server left with
-/// `e2fsck` and `debugfs`. The `ext4-server-qemu` CI rows run it after the round trip, on every
-/// architecture.
+/// **`cargo xtask ext4-crash <architecture>`: milestone 37's crash test on ext4**, the ext4 twin of
+/// the RedoxFS crash test and its two helpers (a prerequisite of milestone 1132 (RedoxFS leaves the
+/// tree)). [`ext4_crash_disk_builds`] builds the disk with `rsext4`, `script/test` boots the suite
+/// filtered to `ext4_crash_` with that disk as the ext4 leg's block device 5 (`NIFE_EXT4_DISK`,
+/// required by `NIFE_EXT4_SERVER_REQUIRED`), and [`ext4_crash_disk_is_whole_after_run`] judges what
+/// the killed and the recovering server left with `e2fsck` and `debugfs`. The `ext4-server-qemu` CI
+/// rows run it after the round trip, on every architecture.
 ///
 /// A boot of its own rather than a disk in every boot: an ordinary riscv64 boot already takes seven
 /// of the `virt` machine's eight mmio transports and the ext4 leg's disk the eighth, so a further
 /// disk would be dropped there; and the ext4 leg's disk is the one a crash run on ext4 needs.
 ///
 /// Name: provisional, minted 2026-12-08 (UTC) by lane/1132-ext4-crash-twins.
-pub(crate) fn ext4_crash() -> bool {
+pub(crate) fn ext4_crash_passes() -> bool {
     let architecture = std::env::args().nth(2).unwrap_or_default();
     if !["aarch64", "riscv64", "x86_64"].contains(&architecture.as_str()) {
         eprintln!("usage: cargo xtask ext4-crash <aarch64|riscv64|x86_64>");
         return false;
     }
-    if !mkext4_crash() {
+    if !ext4_crash_disk_builds() {
         return false;
     }
     let booted = Command::new(workspace_root().join("script/test"))
@@ -1096,7 +1095,7 @@ pub(crate) fn ext4_crash() -> bool {
     }
     eprintln!();
     eprintln!("--- the ext4 crash disk, read back on the host ---");
-    ext4_crash_check_after_run()
+    ext4_crash_disk_is_whole_after_run()
 }
 
 /// Both test images on the physical core, and under `--test` the selection counted across them

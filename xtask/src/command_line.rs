@@ -134,7 +134,7 @@ pub(crate) fn main() -> ExitCode {
         // own, judged by e2fsprogs: the ext4 twin of the RedoxFS crash test (milestone 1132
         // (RedoxFS leaves the tree)'s prerequisite). Name provisional, minted 2026-12-08 (UTC) by
         // lane/1132-ext4-crash-twins. See xtask/src/suite.rs.
-        "ext4-crash" => suite::ext4_crash(),
+        "ext4-crash" => suite::ext4_crash_passes(),
         "test" => test(),
         // Milestone 781 (measure kernel and service coverage under QEMU): the kernel's unit-test
         // image built with `-C instrument-coverage`, its counters dumped through semihosting, and

@@ -2,12 +2,12 @@
 //! `ext4_server` (the ext4 twin of the RedoxFS crash test, a prerequisite of milestone 1132
 //! (RedoxFS leaves the tree)), on each architecture.
 //!
-//! The host half is `cargo xtask ext4-crash` (xtask/src/disk.rs `mkext4_crash` and
-//! xtask/src/disk_check.rs `ext4_crash_check_after_run`): it builds the disk with `rsext4`, holding
-//! `cut` at its initial value, boots this test alone with the disk as the ext4 leg's block device
-//! 5, and afterwards judges the disk with `e2fsck` and `debugfs`. This half proves the guest side:
-//! the server was killed inside the injector, a fresh server mounted what it left, and `cut` holds
-//! one payload whole.
+//! The host half is `cargo xtask ext4-crash` (xtask/src/disk.rs `ext4_crash_disk_builds` and
+//! xtask/src/disk_check.rs `ext4_crash_disk_is_whole_after_run`): it builds the disk with `rsext4`,
+//! holding `cut` at its initial value, boots this test alone with the disk as the ext4 leg's block
+//! device 5, and afterwards judges the disk with `e2fsck` and `debugfs`. This half proves the guest
+//! side: the server was killed inside the injector, a fresh server mounted what it left, and `cut`
+//! holds one payload whole.
 //!
 //! Its own boot, not the round trip's: the round trip's workload and this kill would share one
 //! volume, and each would make the other's verdict a function of the order they ran in.
@@ -27,7 +27,7 @@ use super::*;
 /// Skips unless this is the ext4 crash boot (`NIFE_EXT4_SERVER_REQUIRED`, set only by the ext4
 /// legs, with this test selected by name); fails there if the disk is missing.
 ///
-/// Falsification: replayable `system_tests/falsifications/user.ext4_crash_tests.ext4_crash_a_kill_mid_transaction_leaves_the_volume_consistent.patch`.
+/// Falsification: replayable `system_tests/falsifications/user.ext4_crash_tests.ext4_crash_a_kill_mid_transaction_leaves_the_volume_consistent.patch`
 /// Its replay is `cargo xtask ext4-crash <arch>`, since the test needs the ext4 crash boot.
 #[test_case]
 fn ext4_crash_a_kill_mid_transaction_leaves_the_volume_consistent() {
