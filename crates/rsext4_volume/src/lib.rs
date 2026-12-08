@@ -94,8 +94,9 @@ pub fn mount_writable_with_clock<B: BlockDevice, C: WallClock + Clone + Send + '
     open(sectors, true, clock)
 }
 
-/// How many random bytes [`format`] takes: sixteen for the filesystem's UUID and sixteen for its
-/// directory hash seed, in that order, each made a version 4 UUID by `rsext4`.
+/// How many random bytes [`format`] takes: sixteen for the filesystem's universally unique
+/// identifier (UUID) and sixteen for its directory hash seed, in that order, each made a version 4
+/// UUID by `rsext4`.
 ///
 /// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-formatter.
 pub const FORMAT_RANDOM_BYTES: usize = 32;
@@ -719,7 +720,7 @@ mod tests {
     /// The superblock (byte 1024) carries the UUID at 0x68 and the hash seed at 0xEC: the given
     /// bytes, in that order, each with only the version and variant bits changed.
     #[test]
-    fn the_uuid_and_hash_seed_are_the_bytes_given_marked_version_4() {
+    fn the_identifier_and_hash_seed_are_the_bytes_given_marked_version_4() {
         let disk = Memory::new(BLOCKS, Some(512));
         let mut random = [0u8; FORMAT_RANDOM_BYTES];
         for (i, b) in random.iter_mut().enumerate() {
@@ -727,14 +728,14 @@ mod tests {
         }
         format(disk.clone(), random).expect("format");
         let bytes = disk.bytes.borrow();
-        let superblock = &bytes[1024..2048];
+        let super_block = &bytes[1024..2048];
         for (field, given) in [(0x68, &random[..16]), (0xec, &random[16..])] {
             let mut want = [0u8; 16];
             want.copy_from_slice(given);
             want[6] = (want[6] & 0x0f) | 0x40;
             want[8] = (want[8] & 0x3f) | 0x80;
             assert_eq!(
-                &superblock[field..field + 16],
+                &super_block[field..field + 16],
                 &want[..],
                 "field at {field:#x}"
             );
