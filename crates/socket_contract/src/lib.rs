@@ -282,17 +282,17 @@ pub enum DecodeError {
 }
 
 impl core::fmt::Display for DecodeError {
-    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+    fn fmt(&self, output: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             DecodeError::UnknownOperation { operation } => {
                 write!(
-                    formatter,
+                    output,
                     "the request's opcode {} is not defined",
                     operation.0
                 )
             }
             DecodeError::ReservedBitsSet { word } => {
-                write!(formatter, "the request sets a reserved bit in word {word}")
+                write!(output, "the request sets a reserved bit in word {word}")
             }
         }
     }
@@ -369,8 +369,8 @@ pub enum PeerError {
 }
 
 impl core::fmt::Display for PeerError {
-    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        formatter.write_str(match self {
+    fn fmt(&self, output: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        output.write_str(match self {
             PeerError::Absent => "the reply names no peer",
             PeerError::ReservedBitsSet => "the peer word sets a bit above bit 47",
         })
@@ -647,9 +647,9 @@ pub const MAXIMUM_PAYLOAD_BYTES: usize = FRAME_BYTES - PAYLOAD_OFFSET_BYTES as u
 /// use socket_contract::lease;
 ///
 /// let word = lease::ipv4_to_word([10, 0, 2, 3]);
-/// assert_eq!(lease::Address::decode(word).map(|a| a.octets()), Ok([10, 0, 2, 3]));
+/// assert_eq!(lease::Ipv4::decode(word).map(|a| a.octets()), Ok([10, 0, 2, 3]));
 /// assert_eq!(
-///     lease::Address::decode(lease::NO_NAME_SERVER),
+///     lease::Ipv4::decode(lease::NO_NAME_SERVER),
 ///     Err(lease::DecodeError::Unset)
 /// );
 /// ```
@@ -667,13 +667,13 @@ pub mod lease {
         u32::from_be_bytes(octets) as u64
     }
 
-    /// **An IPv4 address a lease report carries**, read from its word by [`Address::decode`].
+    /// **An IPv4 address a lease report carries**, read from its word by [`Ipv4::decode`].
     ///
     /// Name: provisional.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-    pub struct Address([u8; 4]);
+    pub struct Ipv4([u8; 4]);
 
-    impl Address {
+    impl Ipv4 {
         /// A report word back to an address.
         ///
         /// # Errors
@@ -689,7 +689,7 @@ pub mod lease {
             if word == NO_NAME_SERVER {
                 return Err(DecodeError::Unset);
             }
-            Ok(Address((word as u32).to_be_bytes()))
+            Ok(Ipv4((word as u32).to_be_bytes()))
         }
 
         /// The address, as written.
@@ -700,7 +700,7 @@ pub mod lease {
         }
     }
 
-    /// Why [`Address::decode`] found no address in a report word.
+    /// Why [`Ipv4::decode`] found no address in a report word.
     ///
     /// Name: provisional.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -713,8 +713,8 @@ pub mod lease {
     }
 
     impl core::fmt::Display for DecodeError {
-        fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-            formatter.write_str(match self {
+        fn fmt(&self, output: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+            output.write_str(match self {
                 DecodeError::Unset => "the lease word names no address",
                 DecodeError::ReservedBitsSet => "the lease word sets a bit above bit 31",
             })
@@ -746,7 +746,7 @@ mod tests {
 
     #[test]
     fn a_lease_word_round_trips_and_refuses_what_no_encoder_writes() {
-        let read = |word| lease::Address::decode(word).map(|a| a.octets());
+        let read = |word| lease::Ipv4::decode(word).map(|a| a.octets());
         assert_eq!(lease::ipv4_to_word([10, 0, 2, 3]), 0x0a00_0203);
         assert_eq!(read(0x0a00_0203), Ok([10, 0, 2, 3]));
         assert_eq!(read(lease::NO_NAME_SERVER), Err(lease::DecodeError::Unset));

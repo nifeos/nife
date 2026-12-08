@@ -286,7 +286,7 @@ impl IdleResolver {
     pub(super) fn start(self, name_server: u64) -> Option<u64> {
         use domain_name_resolution_contract::endowment;
         let Ok(server) =
-            socket_contract::lease::Address::decode(name_server).map(|address| address.octets())
+            socket_contract::lease::Ipv4::decode(name_server).map(|address| address.octets())
         else {
             process_builder::forget_thread_control_block(self.child.tcb);
             capability_delete(self.service);

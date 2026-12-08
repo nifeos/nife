@@ -43,7 +43,7 @@ never assumed.
   length in the argument word) and up to `MAXIMUM_PAYLOAD_BYTES` payload bytes at `PAYLOAD_OFFSET_BYTES`.
 - `stack_slots` names where a network stack finds the two capabilities it is spawned with.
 - `lease` encodes the report a stack sends its spawner when it has an address: the Internet Protocol version 4
-  (IPv4) address (`ipv4_to_word`, `Address::decode`) and the first nameserver or `NO_NAME_SERVER`.
+  (IPv4) address (`ipv4_to_word`, `Ipv4::decode`) and the first nameserver or `NO_NAME_SERVER`.
 
 ## EXAMPLES
 

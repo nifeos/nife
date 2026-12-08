@@ -409,18 +409,18 @@ pub enum ReadError {
 }
 
 impl core::fmt::Display for ReadError {
-    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+    fn fmt(&self, output: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            ReadError::Unknown => formatter.write_str("the page is not a current-CPU page"),
+            ReadError::Unknown => output.write_str("the page is not a current-CPU page"),
             ReadError::OtherVersion { digit } => write!(
-                formatter,
+                output,
                 "the page is a current-CPU page of version digit {}, not {}",
                 *digit as char, MAGIC[7] as char
             ),
-            ReadError::Unset => formatter.write_str("the kernel has not written the word"),
+            ReadError::Unset => output.write_str("the kernel has not written the word"),
             ReadError::OutOfRange { value } => {
                 write!(
-                    formatter,
+                    output,
                     "the page holds {value}, which this build cannot use"
                 )
             }
