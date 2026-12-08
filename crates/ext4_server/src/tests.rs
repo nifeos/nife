@@ -7,7 +7,7 @@ use file_system_contract::{
     block, directory_entry, error, extended_attribute, file_system, verb, volume_statistics,
 };
 
-use crate::server::MAXIMUM_OPEN_HANDLES;
+use crate::server::{MAXIMUM_LISTING_CACHE_BYTES, MAXIMUM_OPEN_HANDLES};
 use crate::{
     BAD_HANDLE, BlockDevice, DirectoryEntry, ErrorNumber, INPUT_OUTPUT_ERROR, NO_SUCH_DEVICE,
     NO_SUCH_ENTRY, NodeId, NodeKind, NodeStatus, Removed, Sectors, Server, TOO_MANY_OPEN_HANDLES,
@@ -942,6 +942,49 @@ fn a_directory_is_listed_once_and_continued_from_the_cursor() {
     assert_eq!(names(&mut c, 1), [b"b.txt".to_vec()]);
     assert_eq!(names(&mut c, 2), Vec::<Vec<u8>>::new());
     assert_eq!(c.server.volume().lists, 1);
+}
+
+/// **Every handle open on one large directory and read does not hold a copy each.** Before the
+/// bound, 255 handles on a directory of 2048 names cached 255 listings, about 20 MiB against the
+/// server program's 8 MiB heap: one client could end the server for every other. The cached bytes
+/// now stay under [`MAXIMUM_LISTING_CACHE_BYTES`], and a handle whose listing was dropped still
+/// reads the same names from where its cursor stands.
+#[test]
+fn listings_cached_across_handles_stay_under_the_bound() {
+    let mut fake = Fake::new();
+    let mut names: Vec<Vec<u8>> = (0..2048u32)
+        .map(|i| alloc::format!("entry-{i:010}").into_bytes())
+        .collect();
+    for name in &names {
+        fake.insert(3, name, NodeKind::RegularFile)
+            .expect("a name in docs");
+    }
+    names.extend([b"a.txt".to_vec(), b"b.txt".to_vec()]);
+    names.sort();
+    let mut c = Client::with(fake);
+    let handles: Vec<u64> = (1..MAXIMUM_OPEN_HANDLES)
+        .map(|_| c.open_directory(file_system::ROOT, b"docs") as u64)
+        .collect();
+    let first_names = |c: &mut Client, handle: u64, cursor: u64| -> Vec<Vec<u8>> {
+        let n = c.call(file_system::Operation::READDIR, handle, 0, cursor).0;
+        assert!(n > 0, "READDIR answered {n}");
+        directory_entry::iter(&c.window[..n as usize])
+            .map(|entry| entry.name.to_vec())
+            .collect()
+    };
+    for &handle in &handles {
+        first_names(&mut c, handle, 0);
+        assert!(
+            c.server.cached_listing_bytes() <= MAXIMUM_LISTING_CACHE_BYTES,
+            "{} bytes of listings cached after handle {handle}",
+            c.server.cached_listing_bytes(),
+        );
+    }
+    // The first handle's listing was dropped along the way; continuing it re-reads the volume and
+    // answers the names that follow its cursor.
+    let page = first_names(&mut c, handles[0], 1000);
+    assert_eq!(page[0], names[1000]);
+    assert_eq!(&page[..], &names[1000..1000 + page.len()]);
 }
 
 #[test]
