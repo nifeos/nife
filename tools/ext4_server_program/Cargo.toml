@@ -54,7 +54,7 @@ moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi"
 # The scope crate `ext4_server` enforces subtree grants with, named directly because the program
 # carries the note that says so, and the note it carries (`carry_subtree_grants!`): the progenitor
 # then gives its clients a bound badge rather than a caretaker, as it does `redoxfs_server`'s.
-subtree_scope = { version = "0.1.0", git = "https://github.com/partsfoundry/subtree_scope", rev = "02115e84d1ebfee1bf3aa36cc428c78503d38b6c" }
+subtree_scope = { version = "0.1.0", git = "https://github.com/nifeos/subtree_scope", rev = "02115e84d1ebfee1bf3aa36cc428c78503d38b6c" }
 # The formatter's partition table reader, the one `mkfs` and `disk_surveyor` read with.
 globally_unique_id_partition_table = { version = "0.1.0", path = "../../crates/globally_unique_id_partition_table" }
 capability_manifest_note = { version = "0.1.0", path = "../../crates/capability_manifest_note" }
