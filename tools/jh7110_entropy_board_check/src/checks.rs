@@ -279,7 +279,7 @@ pub(crate) fn run(hart: u64, device_tree: u64) {
                 Ok(Some(&[a, b, c, d])) => u32::from_be_bytes([a, b, c, d]),
                 _ => 0,
             };
-            configure(regions[0].start, shift);
+            configure(regions[0].start(), shift);
         }
         match tree.node_property(b"cpus", b"timebase-frequency") {
             Ok(Some(&[a, b, c, d])) => {
@@ -317,12 +317,12 @@ pub(crate) fn run(hart: u64, device_tree: u64) {
         Some((region, compatible, okay)) => {
             record(format_args!(
                 "window trng={:#x} size={:#x} from_tree=1 compatible={} status_okay={}",
-                region.start,
-                region.size_bytes,
+                region.start(),
+                region.size_bytes(),
                 core::str::from_utf8(compatible).unwrap_or("?"),
                 u32::from(okay),
             ));
-            region.start
+            region.start()
         }
         None if model == 1 => {
             record(format_args!(
