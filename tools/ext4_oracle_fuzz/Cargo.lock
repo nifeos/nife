@@ -195,7 +195,7 @@ dependencies = [
 [[package]]
 name = "subtree_scope"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/subtree_scope?rev=75160adc0e1d726b8f4bd9519f30c7356cc06adc#75160adc0e1d726b8f4bd9519f30c7356cc06adc"
+source = "git+https://github.com/partsfoundry/subtree_scope?rev=21cfd7da82635f635bf546ae2849ef998366f00e#21cfd7da82635f635bf546ae2849ef998366f00e"
 dependencies = [
  "moho_abi",
 ]
