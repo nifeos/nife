@@ -55,3 +55,5 @@ use toolchain::*;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod reply_word_tests;
