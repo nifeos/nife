@@ -75,7 +75,8 @@ fn run(name: &str, line: &str, out: &mut [u8]) -> Option<usize> {
     let faults_before = USER_FAULTS.load(Ordering::Relaxed);
     let Some(spawned) = fs_service::start_std_narrowed_clocked(
         program("block_driver").expect("no block_driver program in the initial ramdisk"),
-        crate::user::fs_service::fs_server_image().expect("no file server program in the initial ramdisk"),
+        crate::user::fs_service::fs_server_image()
+            .expect("no file server program in the initial ramdisk"),
         program("fs_subtree_caretaker").expect("no fs_subtree_caretaker in the initial ramdisk"),
         image,
         c_program_fixture::ROOT,

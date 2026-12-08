@@ -19,7 +19,8 @@ pub(super) fn blk_server_image() -> &'static [u8] {
 fn two_dir_witness() -> Option<u64> {
     let Some(report) = fs_service::start_granted_two_dirs(
         blk_server_image(),
-        crate::user::fs_service::fs_server_image().expect("no file server program in the initial ramdisk"),
+        crate::user::fs_service::fs_server_image()
+            .expect("no file server program in the initial ramdisk"),
         program("fs_subtree_caretaker")
             .expect("no fs_subtree_caretaker program in the initial ramdisk"),
         program("fs_test_client").expect("no fs_test_client program in the initial ramdisk"),
@@ -104,7 +105,8 @@ fn two_tree_shell() -> Option<u64> {
     let rights = TWO_TREE_RIGHTS;
     let report = fs_service::start_granted_two_dirs(
         blk_server_image(),
-        crate::user::fs_service::fs_server_image().expect("no file server program in the initial ramdisk"),
+        crate::user::fs_service::fs_server_image()
+            .expect("no file server program in the initial ramdisk"),
         program("fs_subtree_caretaker")
             .expect("no fs_subtree_caretaker program in the initial ramdisk"),
         program("swish").expect("no swish program in the initial ramdisk"),

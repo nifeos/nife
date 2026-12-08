@@ -177,7 +177,8 @@ pub(super) fn wired() -> Option<ls::Wiring> {
 /// The name `redoxfs_server`'s image travels under, on the same terms `dir_capability_tests` reads it:
 /// present only when `test` built the FS server, absent for a plain interactive run.
 pub(super) fn redoxfs_server_image() -> &'static [u8] {
-    crate::user::fs_service::fs_server_image().expect("no file server program in the initial ramdisk")
+    crate::user::fs_service::fs_server_image()
+        .expect("no file server program in the initial ramdisk")
 }
 
 /// Free the terminal directly, without spawning a client.

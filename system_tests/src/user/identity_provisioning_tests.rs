@@ -43,7 +43,8 @@ struct Wired {
 
 /// The name `redoxfs_server`'s image travels under; present only when `test` built it.
 fn redoxfs_server_image() -> &'static [u8] {
-    crate::user::fs_service::fs_server_image().expect("no file server program in the initial ramdisk")
+    crate::user::fs_service::fs_server_image()
+        .expect("no file server program in the initial ramdisk")
 }
 
 /// Wire fresh entropy, an unsealed credential service and the file service, then run
