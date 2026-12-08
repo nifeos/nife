@@ -13,6 +13,7 @@ Replayed red on aarch64 on 2026-12-08 (UTC), at that assertion.
 **The assertion above the headline stays green under this patch**: the seam was reached and the
 revoke reached the revoker's own table, so the red means the claim rather than the fixture.
 
+diff --git a/kernel/src/sched/capabilities.rs b/kernel/src/sched/capabilities.rs
 --- a/kernel/src/sched/capabilities.rs
 +++ b/kernel/src/sched/capabilities.rs
 @@ -118,7 +118,6 @@

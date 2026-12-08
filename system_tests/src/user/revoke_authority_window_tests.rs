@@ -184,6 +184,8 @@ fn a_frame_revoke_whose_capability_was_revoked_spares_a_later_holder() {
 /// object. The range (`0x1000`, past the legacy device ports) is the one the port tests use for
 /// harmlessness, and no thread here executes `in` or `out`.
 ///
+/// Falsification: replayable `system_tests/falsifications/user.revoke_authority_window_tests.a_port_revoke_whose_capability_was_taken_back_takes_nothing.patch`
+///
 /// Name: provisional, minted 2026-12-08 (UTC) by lane/revoke-rechecks-its-capability.
 #[cfg(target_arch = "x86_64")]
 #[test_case]
