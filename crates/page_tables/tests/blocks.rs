@@ -510,4 +510,20 @@ fn the_top_user_page_is_never_mapped_on_ia32e() {
     let pool = Pool::new(16);
     let mut m = pool.mapper::<Aarch64>(Half::Low);
     assert_eq!(m.map((1 << 48) - PAGE_SIZE, PA, Flags::user_data()), Ok(()),);
+    drop(m);
+
+    // A block that ends exactly at the end of the mappable half is inside it, so the bound is
+    // exclusive of the end and not of the block's last byte.
+    let pool = Pool::new(16);
+    let mut m = pool.mapper::<Aarch64>(Half::Low);
+    assert_eq!(
+        m.map_block(
+            (1 << 48) - TWO_MEBIBYTES,
+            PA,
+            PageSize::TwoMebibytes,
+            Flags::user_data()
+        ),
+        Ok(()),
+        "a block ending exactly at the top of the aarch64 user half is an ordinary user block",
+    );
 }
