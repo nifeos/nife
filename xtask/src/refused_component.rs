@@ -6,7 +6,7 @@
 //!
 //! - The line reaches the console through the progenitor's own output page, so these legs read the
 //!   refusals it prints and not `input`, `swish` and `job_undertaker`, whose refusal halts the boot.
-//! - `redoxfs_server` stands for `block_driver` too: the boot self-test reads the disk through the
+//! - `ext4_server_program` stands for `block_driver` too: the boot self-test reads the disk through the
 //!   latter, and a red verdict ends the leg.
 //! - The controller leg is `x86_64` only. No loader on the other two says `boot-medium=nvme`.
 //!
@@ -53,15 +53,15 @@ const REFUSALS: [Refusal; 4] = [
         architectures: EVERY,
     },
     Refusal {
-        component: "redoxfs_server",
+        component: "ext4_server_program",
         machine: Machine::VirtualIo,
-        line: "progenitor: no file service (block_driver or redoxfs_server not vouched)",
+        line: "progenitor: no file service (block_driver or ext4_server_program not vouched)",
         architectures: EVERY,
     },
     Refusal {
         component: "non_volatile_memory_express",
         machine: Machine::NonVolatileMemoryExpress,
-        line: "progenitor: no file service (non_volatile_memory_express, redoxfs_server or disk_tree not vouched)",
+        line: "progenitor: no file service (non_volatile_memory_express, ext4_server_program or disk_tree not vouched)",
         architectures: &["x86_64"],
     },
 ];
@@ -126,7 +126,7 @@ fn leg(
     Ok(())
 }
 
-/// A copy of `archive` with one byte of the refused component changed (`redoxfs_server` is in an
+/// A copy of `archive` with one byte of the refused component changed (a file server is in an
 /// archive only when something has built it, and an absent component is refused alike), and beside it the loader's
 /// digests, which cover the progenitor and the table and so still hold.
 fn tampered_archive(refusal: &Refusal, arch: &str, archive: &Path) -> Result<PathBuf, String> {

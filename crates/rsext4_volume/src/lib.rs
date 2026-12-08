@@ -4,7 +4,7 @@
 //! through it, and the ext4 server program (`ext4_server_program`) serves a block device through
 //! it, under QEMU today, so all three judge the same adapter. The oracle's write path
 //! (`bin/ext4_oracle_server_write.rs`), the server program and this crate's own `ext4_from_tree`,
-//! which writes the ext4 twin of base-image's launch volume, mount it writable.
+//! which writes base-image's launch volume and every boot disk, mount it writable.
 //!
 //! The device is read and written as the block capability serves one, in whole 4,096-byte blocks,
 //! through [`Sectors`], which asks the device its logical block size once

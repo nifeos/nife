@@ -330,8 +330,8 @@ fn a_kill_mid_transaction_leaves_the_filesystem_consistent() {
     }
     assert_a_kill_mid_transaction_recovers(
         blk_image(),
-        crate::user::fs_service::fs_server_image()
-            .expect("no file server program in the initial ramdisk"),
+        fs_service::redoxfs_server_image()
+            .expect("no RedoxFS server program in the initial ramdisk"),
         program("fs_test_client").expect("no fs_test_client program in the initial ramdisk"),
     );
 }

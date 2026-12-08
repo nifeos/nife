@@ -246,7 +246,11 @@ pub(super) fn read_boot_programs(fs: &nifefs::Fs<'static>, table: &str) -> BootP
     let care_elf = measured(fs, table, "fs_subtree_caretaker").elf;
     let set_elf = measured(fs, table, "fs_nameset_caretaker").elf;
     // `false` on any doubt, so every doubt ends in a caretaker.
-    let fs_scoped = subtree_grants(measured(fs, table, "redoxfs_server").elf.as_ref());
+    let fs_scoped = subtree_grants(
+        measured(fs, table, super::file_service_tree::FILE_SERVER)
+            .elf
+            .as_ref(),
+    );
     // `login` cannot read the archive, so it is handed the caretaker's bytes; empty when unvouched,
     // and then `login` denies every login.
     let care_blob: &[u8] = if care_elf.is_some() {

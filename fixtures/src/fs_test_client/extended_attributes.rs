@@ -196,7 +196,7 @@ fn an_attribute_follows_its_file_across_a_rename() -> u64 {
     let mut v = 0u64;
     let mut buf = [0u8; 512];
     // 5. **The headline: an attribute follows its file across a rename.** The two names are unlinked
-    //    first, because `NIFE_KEEP_REDOXFS` makes a second boot meet the first boot's leftovers
+    //    first, because `NIFE_KEEP_FILE_DISK` makes a second boot meet the first boot's leftovers
     //    and an `EEXIST` here would read as a broken layer.
     let _ = dir_unlink(file_system::ROOT, attributes::PROBE);
     let _ = dir_unlink(file_system::ROOT, attributes::PROBE_MOVED);

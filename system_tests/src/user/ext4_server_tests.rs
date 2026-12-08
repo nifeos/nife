@@ -11,21 +11,15 @@
 
 use super::*;
 
-/// Skip unless the ext4 leg packed the program and attached its disk; fail instead where it said
-/// it did.
+/// Skip unless the ext4 leg attached its disk; fail instead where it said it did. Every archive
+/// packs the program, since it serves every boot disk.
 macro_rules! skip_without_the_ext4_leg {
     () => {
         let required = !env!("NIFE_EXT4_SERVER_REQUIRED").is_empty();
-        if program("ext4_server_program").is_none() {
-            assert!(
-                !required,
-                "no ext4_server_program in this archive, and NIFE_EXT4_SERVER_REQUIRED is set: \
-                 the ext4 leg built it and it did not reach the archive"
-            );
-            crate::testing::skip!(
-                "no ext4_server_program in this archive: only the ext4 leg packs it"
-            );
-        }
+        assert!(
+            program("ext4_server_program").is_some(),
+            "no ext4_server_program in this archive: `packages/base-image.toml` lists it"
+        );
         if !fs_service::is_ext4_disk_present() {
             assert!(
                 !required,

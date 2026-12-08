@@ -75,7 +75,12 @@ programs = [
     "jig",
     "mdr",
 
-    # redoxfs: the file server and `mkfs`, so a prompt on a disk can read and write.
+    # ext4: the file server every boot disk is served by (milestone 1131 (ext4 becomes the launch
+    # store, and Linux reads the image)).
+    "ext4_server_program",
+
+    # redoxfs: its file server, for RedoxFS's own tests and a disk a person formats, and `mkfs`,
+    # which formats one.
     "redoxfs_server",
     "mkfs",
 

@@ -3,7 +3,7 @@
 //! A guest can only report what it believes it did. These open the same disks from outside,
 //! with the same parsers, and say what is actually on them.
 
-use crate::disk::{blank_disk_path, crash_disk_path, redoxfs_disk_path};
+use crate::disk::{blank_disk_path, crash_disk_path, file_disk_path};
 use crate::host::capture;
 
 /// After a test run, read the blank disk back **from the host** and check what the guest put on it:
@@ -171,27 +171,127 @@ pub(crate) fn redoxfs_crash_check_after_run() -> bool {
     }
 }
 
-/// After a test run, reopen the image with the host tool and confirm it still parses, that the file
-/// the FS server served reads back byte for byte, and that the write the `std::fs` test performed
-/// **reached the disk**. `cat` succeeding at all proves the image is still a consistent RedoxFS
-/// after the run (the FS server opened it read-write with cleanup, which advances the header ring);
-/// the bytes prove nothing was corrupted.
+/// After a test run, read the file disk back **with Linux's own tools** and confirm it is a clean
+/// ext4 volume, that the file the file server served reads back byte for byte, and that the write
+/// the `std::fs` test performed **reached the disk**.
 ///
-/// The `scratch` half is the on-disk half of the write proof, and it is the part a cache cannot
-/// fake: the guest read its own write back through the same FS server, but this reopens the image
-/// with a different process and the pinned engine.
-pub(crate) fn redoxfs_check_after_run() -> bool {
-    redoxfs_reads_back(file_system_fixture::MOTD_NAME, file_system_fixture::MOTD)
-        && redoxfs_reads_back(
-            file_system_fixture::SCRATCH_NAME,
-            file_system_fixture::WRITE_PATTERN,
-        )
-        && redoxfs_subtree_was_confined()
-        && redoxfs_glob_grant_took_exactly_the_match()
+/// The image is checked on a copy ([`file_disk_check_copy`]): the journal is replayed, then
+/// `e2fsck -fn` must find nothing to fix, and `debugfs` reads the names and bytes the checks below
+/// compare. The `scratch` half is the on-disk half of the write proof, and it is the part a cache
+/// cannot fake: the guest read its own write back through the same server, but this reads the
+/// image with a different implementation on a different operating system.
+///
+/// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-cut-over.
+pub(crate) fn file_disk_check_after_run() -> bool {
+    let Some(img) = file_disk_check_copy() else {
+        return false;
+    };
+    reads_back(
+        &img,
+        file_system_fixture::MOTD_NAME,
+        file_system_fixture::MOTD,
+    ) && reads_back(
+        &img,
+        file_system_fixture::SCRATCH_NAME,
+        file_system_fixture::WRITE_PATTERN,
+    ) && subtree_was_confined(&img)
+        && glob_grant_took_exactly_the_match(&img)
+}
+
+/// **Copy the file disk aside and check it as e2fsprogs would**, returning the copy's path.
+///
+/// The journal is replayed first, on the copy (`e2fsck -E journal_only -y`), because the server
+/// commits each change to the journal before it replies and a volume can be left with committed
+/// transactions not yet written home. Then `e2fsck -fn` must exit 0: a forced, read-only check of
+/// the whole volume that finds nothing. The original image is never written, so a failure here can
+/// be reproduced from the file the run left.
+///
+/// # BUGS
+///
+/// - **`e2fsck` and `debugfs` must be on `PATH`.** On macOS, Homebrew's `e2fsprogs` is keg-only,
+///   so its `sbin` directory has to be added by hand; without it every check here fails.
+///
+/// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-cut-over.
+pub(crate) fn file_disk_check_copy() -> Option<String> {
+    let original = file_disk_path();
+    let copy = original.replace(".img", "-check.img");
+    if let Err(e) = std::fs::copy(&original, &copy) {
+        eprintln!("file disk check: cannot copy {original}: {e}");
+        return None;
+    }
+    // `e2fsck` exits 1 when it changed the volume (the replay), and 0 when there was nothing to
+    // replay; either leaves a volume whose journal is empty.
+    let replayed = std::process::Command::new("e2fsck")
+        .args(["-E", "journal_only", "-y", &copy])
+        .status()
+        .map(|status| matches!(status.code(), Some(0 | 1)));
+    if !matches!(replayed, Ok(true)) {
+        eprintln!(
+            "FILE DISK CHECK FAILED: `e2fsck -E journal_only -y` could not replay the journal ({replayed:?})"
+        );
+        return None;
+    }
+    let checked = std::process::Command::new("e2fsck")
+        .args(["-f", "-n", &copy])
+        .status();
+    match checked {
+        Ok(status) if status.success() => {
+            eprintln!("file disk check: `e2fsck -fn` finds the volume clean");
+            Some(copy)
+        }
+        other => {
+            eprintln!("FILE DISK CHECK FAILED: `e2fsck -fn` on the replayed copy: {other:?}");
+            None
+        }
+    }
+}
+
+/// **The installed-programs table, read back by Linux's tools after `script/swish-check`'s
+/// boots** (milestone 1131 (ext4 becomes the launch store, and Linux reads the image)): the file
+/// disk passes [`file_disk_check_copy`], `debugfs` reads `activation/current`, and the generation
+/// it names is a file with lines in it. Returns whether all hold, after printing the generation.
+///
+/// What `jig` installed is the guest's claim; this is the volume's, read by another
+/// implementation from the image the boots left.
+///
+/// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-cut-over.
+pub(crate) fn installed_table_after_run(arch: &str) -> bool {
+    let Some(img) = file_disk_check_copy() else {
+        return false;
+    };
+    let read = |name: &str| {
+        let request = format!("cat /{}/{name}", installed_programs::DIRECTORY);
+        capture("debugfs", &["-R", &request, &img]).unwrap_or_default()
+    };
+    let current = read(installed_programs::CURRENT);
+    let Some(number) = installed_programs::parse_current(&current) else {
+        eprintln!(
+            "FILE DISK CHECK FAILED ({arch}): `{}/{}` reads {current:?}, not a generation number",
+            installed_programs::DIRECTORY,
+            installed_programs::CURRENT,
+        );
+        return false;
+    };
+    let mut name = [0u8; 10];
+    let generation = installed_programs::generation_name(number, &mut name).to_string();
+    let rows = read(&generation).lines().count();
+    if rows == 0 {
+        eprintln!(
+            "FILE DISK CHECK FAILED ({arch}): `{}/{generation}`, the live generation, is empty or \
+             missing",
+            installed_programs::DIRECTORY,
+        );
+        return false;
+    }
+    eprintln!(
+        "file disk check ({arch}): debugfs reads generation {number}, {rows} lines, as the live \
+         installed-programs table"
+    );
+    true
 }
 
 /// **The set grant, witnessed from outside the guest** (milestone 47 (navigation and naming)'s
-/// globbing lane): the host, with the pinned engine, reading the image the run left behind. Returns
+/// globbing lane): the host, with `debugfs`, reading the image the run left behind. Returns
 /// whether it holds; an untouched fixture (the guest never ran the set grant) passes.
 ///
 /// Three claims, which only mean anything together. The two matched names are gone, so "the
@@ -199,15 +299,14 @@ pub(crate) fn redoxfs_check_after_run() -> bool {
 /// removable by the caretaker a hop up, are still there, so their survival is a fact about the
 /// *set*. The unmatched directory still holds its file, since a set capability with no `-r` cannot
 /// look inside even one it matched. See nifeos/record:notes/glob-grant/tests.md.
-fn redoxfs_glob_grant_took_exactly_the_match() -> bool {
+fn glob_grant_took_exactly_the_match(img: &str) -> bool {
     use file_system_fixture::tree;
-    let img = redoxfs_disk_path();
-    let Some(globset) = redoxfs_ls(&img, tree::GLOBSET) else {
+    let Some(globset) = debugfs_ls(img, tree::GLOBSET) else {
         eprintln!("milestone-47 glob check: `{}` did not list", tree::GLOBSET);
         return false;
     };
-    // No RedoxFS disk, or a boot that never ran the test: the fixture is untouched, and this check
-    // has nothing to say. `redoxfs_subtree_was_confined` makes the same allowance for the same
+    // A boot that never ran the test: the fixture is untouched, and this check has nothing to say.
+    // `subtree_was_confined` makes the same allowance for the same
     // reason (a `run` that skipped the FS tests must not fail the gate).
     let matched_gone = ![tree::GLOB_ONE, tree::GLOB_TWO]
         .iter()
@@ -241,7 +340,7 @@ fn redoxfs_glob_grant_took_exactly_the_match() -> bool {
         }
     }
     let inner = format!("{}/{}", tree::GLOBSET, tree::GLOB_DIRECTORY);
-    match redoxfs_ls(&img, &inner) {
+    match debugfs_ls(img, &inner) {
         Some(names) if names.iter().any(|n| n == tree::GLOB_INNER) => {
             eprintln!(
                 "glob grant: `{}` matched two names in `{}` and exactly those two are gone; \
@@ -272,11 +371,10 @@ fn redoxfs_glob_grant_took_exactly_the_match() -> bool {
 /// - The root check is containment, not equality, because other tests write the root too
 ///   (`made-by-std`), and an exact match would manufacture failures (§27 (the filesystem service)).
 ///   A leaked name matching neither fixture prefix slips past.
-fn redoxfs_subtree_was_confined() -> bool {
+fn subtree_was_confined(img: &str) -> bool {
     use file_system_fixture::tree;
-    let img = redoxfs_disk_path();
 
-    let (Some(root), Some(sub)) = (redoxfs_ls(&img, "/"), redoxfs_ls(&img, tree::SUB)) else {
+    let (Some(root), Some(sub)) = (debugfs_ls(img, "/"), debugfs_ls(img, tree::SUB)) else {
         eprintln!("milestone-47 confinement check: the image did not list after the run");
         return false;
     };
@@ -333,10 +431,10 @@ fn redoxfs_subtree_was_confined() -> bool {
     }
     let sibling = format!("{}/{}", tree::OTHER, tree::SECRET);
     let granted = format!("{}/{}", tree::SUB, tree::INNER);
-    redoxfs_reads_back(&sibling, tree::SECRET_BODY)
-        && redoxfs_reads_back(&granted, tree::INNER_BODY)
+    reads_back(img, &sibling, tree::SECRET_BODY)
+        && reads_back(img, &granted, tree::INNER_BODY)
         && shell_navigation_landed(&root, &sub)
-        && match redoxfs_ls(&img, tree::OTHER) {
+        && match debugfs_ls(img, tree::OTHER) {
             // The **second** shell's leavings, in the sibling it was rooted at. Checking only `sub`
             // would leave the headline property half-witnessed from out here: two shells with two
             // roots each wrote into their own and neither into the other's.
@@ -347,12 +445,12 @@ fn redoxfs_subtree_was_confined() -> bool {
 
 /// **`rm` witnessed from outside the guest** (milestone 47's commands). `root` is the image root's
 /// listing and `home` the listing of the directory a shell was rooted at, both read on the host by
-/// the pinned engine after the run. Returns whether the name the shell removed is absent from
+/// `debugfs` after the run. Returns whether the name the shell removed is absent from
 /// `home`, the names it kept, made and touched are present, and none is in `root`.
 ///
 /// The kept name is what makes "the removed name is absent" non-vacuous. `touch`'s content claim (a
 /// second `touch` does not truncate) is checked in-guest, since this file has no run index to
-/// rebuild the exact name `redoxfs_reads_back` would need. See nifeos/record:notes/shell-navigation.md.
+/// rebuild the exact name `reads_back` would need. See nifeos/record:notes/shell-navigation.md.
 fn shell_navigation_landed(root: &[String], home: &[String]) -> bool {
     use file_system_fixture::tree;
     let count = |dir: &[String], prefix: &str| dir.iter().filter(|n| n.starts_with(prefix)).count();
@@ -397,51 +495,39 @@ fn shell_navigation_landed(root: &[String], home: &[String]) -> bool {
     true
 }
 
-/// The names in one directory of the post-run image, sorted, via the host tool's `ls`. Its output is
-/// `kind size name` per line and the fixture's names carry no spaces, so the name is the last field.
-fn redoxfs_ls(image: &str, path: &str) -> Option<Vec<String>> {
-    let out = capture(
-        "cargo",
-        &[
-            "run",
-            "--quiet",
-            "--manifest-path",
-            "tools/redoxfs_host/Cargo.toml",
-            "--",
-            "ls",
-            image,
-            path,
-        ],
-    )?;
-    let mut names: Vec<String> = out
+/// The names in one directory of the checked copy `image`, sorted, without `.` and `..`, read
+/// with `debugfs`'s `ls -p`, whose lines are `/inode/mode/uid/gid/name/size/`. `None` when the
+/// directory does not list: every directory holds `.`, so a listing without it is a refusal
+/// (`debugfs` reports a missing name on its error stream and still exits 0).
+fn debugfs_ls(image: &str, path: &str) -> Option<Vec<String>> {
+    let request = format!("ls -p /{}", path.trim_start_matches('/'));
+    let out = capture("debugfs", &["-R", &request, image])?;
+    let entries: Vec<String> = out
         .lines()
-        .filter_map(|l| l.split_whitespace().last().map(str::to_string))
+        .filter_map(|line| line.split('/').nth(5).map(str::to_string))
+        .collect();
+    if !entries.iter().any(|name| name == ".") {
+        eprintln!("file disk check: `{path}` did not list");
+        return None;
+    }
+    let mut names: Vec<String> = entries
+        .into_iter()
+        .filter(|name| name != "." && name != "..")
         .collect();
     names.sort();
     Some(names)
 }
 
-/// `cat` one file out of the post-run image with the host tool and compare it byte for byte.
-fn redoxfs_reads_back(name: &str, want: &[u8]) -> bool {
-    let out = capture(
-        "cargo",
-        &[
-            "run",
-            "--quiet",
-            "--manifest-path",
-            "tools/redoxfs_host/Cargo.toml",
-            "--",
-            "cat",
-            &redoxfs_disk_path(),
-            name,
-        ],
-    );
+/// `cat` one file out of the checked copy `image` with `debugfs` and compare it byte for byte.
+fn reads_back(image: &str, name: &str, want: &[u8]) -> bool {
+    let request = format!("cat /{}", name.trim_start_matches('/'));
+    let out = capture("debugfs", &["-R", &request, image]);
     match out {
         Some(s) if s.as_bytes() == want => true,
         other => {
             eprintln!(
-                "redoxfs consistency check failed: {name} did not read back after the run (got {:?})",
-                other.as_deref().unwrap_or("<host tool error>")
+                "FILE DISK CHECK FAILED: {name} did not read back after the run (got {:?})",
+                other.as_deref().unwrap_or("<debugfs error>")
             );
             false
         }

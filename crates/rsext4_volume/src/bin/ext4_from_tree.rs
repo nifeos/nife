@@ -1,6 +1,6 @@
 //! **Make an ext4 volume from a host directory tree**, with `rsext4` through this crate's adapter:
-//! the ext4 twin of the launch volume `cargo xtask base-image` writes (milestone 1131 (ext4
-//! becomes the launch store, and Linux reads the image)).
+//! the launch volume `cargo xtask base-image` writes and the boot disks `cargo xtask` builds
+//! (milestone 1131 (ext4 becomes the launch store, and Linux reads the image)).
 //!
 //! Usage: `ext4_from_tree <image> <mebibytes> <tree>`
 //!
