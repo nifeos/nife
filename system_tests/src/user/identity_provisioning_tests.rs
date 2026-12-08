@@ -41,8 +41,8 @@ struct Wired {
     duplicate: [u64; 2],
 }
 
-/// The name `redoxfs_server`'s image travels under; present only when `test` built it.
-fn redoxfs_server_image() -> &'static [u8] {
+/// The file server's image, packed as `fs_service::FILE_SERVER`; present only when `test` built it.
+fn file_server_image() -> &'static [u8] {
     crate::user::fs_service::fs_server_image()
         .expect("no file server program in the initial ramdisk")
 }
@@ -78,7 +78,7 @@ fn wired() -> Option<Wired> {
                 program("credentialer").expect("no credentialer program in the initial ramdisk");
             let w = cs::start(svc, e.request);
             let (fs_ep, fs_page_frame) =
-                fs_service::root_directory(fs_service::blk_server_image(), redoxfs_server_image())?;
+                fs_service::root_directory(fs_service::blk_server_image(), file_server_image())?;
 
             let prov_image = program("identity_provisioner")
                 .expect("no identity_provisioner program in the initial ramdisk");
@@ -190,7 +190,7 @@ fn provisioning_creates_a_working_credential_and_a_real_subtree() {
     // `narrow_dir` asserts the descent (`wait_for_caretaker`), so reaching here proves the subtree.
     let (_, _, _, held) = fs_service::narrow_dir_held(
         fs_service::blk_server_image(),
-        redoxfs_server_image(),
+        file_server_image(),
         caretaker,
         IDENTITY_STR,
         file_system_contract::directory::rights::ALL,

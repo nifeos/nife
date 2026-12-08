@@ -131,7 +131,7 @@ pub(super) fn wired() -> Option<ls::Wiring> {
         let result = (|| {
             let (cred_wiring, _, _) = credential_tests::provisioned()?;
             let (fs_ep, fs_page_frame) =
-                fs_service::root_directory(fs_service::blk_server_image(), redoxfs_server_image())?;
+                fs_service::root_directory(fs_service::blk_server_image(), file_server_image())?;
             ensure_home_subtree(fs_ep, fs_page_frame, b"alice");
             ensure_home_subtree(fs_ep, fs_page_frame, b"bob");
             // A fresh machine's manifest, so no test here meets a durable session.
@@ -174,9 +174,10 @@ pub(super) fn wired() -> Option<ls::Wiring> {
     })
 }
 
-/// The name `redoxfs_server`'s image travels under, on the same terms `dir_capability_tests` reads it:
-/// present only when `test` built the FS server, absent for a plain interactive run.
-pub(super) fn redoxfs_server_image() -> &'static [u8] {
+/// The file server's image, packed as `fs_service::FILE_SERVER`, on the same terms
+/// `dir_capability_tests` reads it: present only when `test` built the FS server, absent for a
+/// plain interactive run.
+pub(super) fn file_server_image() -> &'static [u8] {
     crate::user::fs_service::fs_server_image()
         .expect("no file server program in the initial ramdisk")
 }
