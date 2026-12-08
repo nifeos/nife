@@ -23,6 +23,7 @@ pub(crate) mod moho_abi;
 // The net_stack socket-contract wire format (opcodes, frame offsets), generated verbatim from
 // `crates/socket_contract` by `cargo xtask std-src` so the numbers cannot drift from the server.
 // The net PAL (`sys/net`) is a client of it.
+#[unstable(feature = "nife_platform", issue = "none")]
 pub(crate) mod netproto;
 // The FS-service wire format (opcodes, request packing, the errno convention), generated verbatim
 // from `crates/file_system_contract/src/lib.rs`, with each module file inlined, by the same xtask
@@ -48,6 +49,7 @@ pub(crate) mod rt;
 // generated here like every contract above and pointed at `moho_abi` for the one constant it takes
 // from the user address-space layout.
 #[allow(dead_code)]
+#[unstable(feature = "nife_platform", issue = "none")]
 pub(crate) mod currentcpuproto;
 
 use crate::io;

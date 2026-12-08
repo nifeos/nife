@@ -5023,9 +5023,6 @@ crates/soak_page/src/lib.rs::rounds
 
 crates/soak_page/src/lib.rs::wakes
 
-crates/socket_contract/src/lib.rs::CONNECT_ESTABLISHED
-
-crates/socket_contract/src/lib.rs::CONNECT_REFUSED
 
 
 
@@ -5040,24 +5037,16 @@ crates/socket_contract/src/lib.rs::CONNECT_REFUSED
 
 
 
-crates/socket_contract/src/lib.rs::OPERATION_ACCEPT
 
 
-crates/socket_contract/src/lib.rs::OPERATION_BIND_UDP
 
-crates/socket_contract/src/lib.rs::OPERATION_CLOSE
 
-crates/socket_contract/src/lib.rs::OPERATION_CONNECT
 
-crates/socket_contract/src/lib.rs::OPERATION_LISTEN
 
-crates/socket_contract/src/lib.rs::OPERATION_OPEN_TCP
 
-crates/socket_contract/src/lib.rs::OPERATION_OPEN_UDP
 
-crates/socket_contract/src/lib.rs::OPERATION_RECEIVE
 
-crates/socket_contract/src/lib.rs::OPERATION_SEND
+
 
 
 

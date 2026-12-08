@@ -24,8 +24,9 @@
 //!   ride on a badged front door, which nothing builds yet.
 //! - A listener's backlog is one connection: a second arriving before `ACCEPT` is refused by the
 //!   Transmission Control Protocol (TCP).
-//! - No operation carries [`VERSION`]: a client and a stack built from different versions of this
-//!   crate are not told apart when the client binds.
+//! - Nothing yet compares a client's declared [`VERSION`] with its stack's. A client built
+//!   against another breaking version is caught only where [`Operation::decode`] refuses its
+//!   request.
 //!
 //! Name: ratified 2026-08-01 (calef, the naming tenet); `_contract` per calef's 2026-10-18 ruling.
 
@@ -33,15 +34,19 @@
 #[doc = include_str!("../README.md")]
 struct ReadmeExample;
 
-// Operations. The opcode is the whole request word.
+// Operations. The opcode is the top byte of the request word; the low 56 bits are reserved.
 
-/// The protocol's version, one for the operation set and the reply shapes together: one constant
-/// per wire format. A break bumps this; an addition (a new opcode, an optional field) does not. No
-/// operation carries it yet, so a client and a stack built from different versions are not told
-/// apart at bind (see BUGS).
+/// The protocol's version, 1.0: the breaking part in bits 31 to 16 and the additions part in bits
+/// 15 to 0, held at zero, so any change a peer can see raises the breaking part. It covers every
+/// number a second party compiles in: [`OPERATION_SHIFT`] and each [`Operation`]'s opcode, which
+/// operations read their argument word and how ([`MAXIMUM_PAYLOAD_BYTES`], the port's 16 bits),
+/// the reply words ([`REPLY_OK`], [`REPLY_ERROR`], [`ConnectOutcome`], [`PortClaim`]) and the
+/// layout of [`peer_word`], [`SOCKET_BADGE_BIT`], the grant word ([`listen_grant`],
+/// [`udp_bind_grant`]), [`stack_slots`], the shared frame's offsets and [`FRAME_BYTES`], and the
+/// [`lease`] report's words. `VERSION` rides in no message, only in the pair a program declares.
 ///
 /// Name: ratified 2026-11-20 (UTC).
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 1 << 16;
 
 /// This interface's identity in a program's `INTERFACES` note: 19, naming the socket protocol and
 /// its shared frame. The number is this interface's for good: no other interface takes it, and a
@@ -51,106 +56,328 @@ pub const VERSION: u32 = 1;
 /// Name: ratified 2026-11-20 (UTC).
 pub const INTERFACE_ID: u64 = 19;
 
-/// `SEND_CAPABILITY` on a socket's capability: delegate that socket's shared frame. Not a `CALL`:
-/// it has no argument word, and a `CALL` with this opcode is answered [`REPLY_ERROR`].
+/// Where a request word's opcode sits: bits 63 to 56. The low 56 bits are reserved, sent as zero,
+/// and the stack refuses a request that sets any of them.
 ///
-/// Name: ratified 2026-11-19 (UTC), the same spelling as the resolver contract's operation for the
-/// same act; the earlier page-frame spelling is refused, since `frame` also means a network frame
-/// that a stack takes off a network card.
-pub const OPERATION_ATTACH_SHARED_PAGE: u64 = 1;
-/// `CALL` on the front door: create a User Datagram Protocol (UDP) socket and bind an ephemeral local port. Answered
-/// [`REPLY_OK`] with the socket's capability.
-pub const OPERATION_OPEN_UDP: u64 = 2;
-/// `CALL` on the front door: create a TCP socket. Answered [`REPLY_OK`] with the socket's capability.
-pub const OPERATION_OPEN_TCP: u64 = 3;
-/// `CALL(udp socket, OPERATION_SEND_TO, length)`: UDP send. The argument word is the payload length
-/// in bytes, at most [`MAXIMUM_PAYLOAD_BYTES`]; a larger one is answered [`REPLY_ERROR`]. The destination is in
-/// the frame header and the payload at [`PAYLOAD_OFFSET_BYTES`]. The frame's [`PAYLOAD_LENGTH_OFFSET_BYTES`] is not read. Replies
-/// [`REPLY_OK`], or [`REPLY_ERROR`].
-///
-/// Name: ratified 2026-11-20 (UTC).
-#[doc(alias = "sendto")]
-pub const OPERATION_SEND_TO: u64 = 4;
-/// `CALL(socket, OPERATION_RECEIVE, 0)`: block until a datagram or segment arrives, and write it to
-/// the frame. The argument word is ignored: pass 0. Replies the payload length in bytes, which is
-/// also written at [`PAYLOAD_LENGTH_OFFSET_BYTES`]; 0 means the stream has closed, and [`REPLY_ERROR`] a failure. A UDP
-/// reply also writes the sender's address and port at [`DESTINATION_IPV4_ADDRESS_OFFSET_BYTES`] and [`DESTINATION_PORT_OFFSET_BYTES`].
-pub const OPERATION_RECEIVE: u64 = 5;
-/// `CALL(tcp socket, OPERATION_CONNECT, 0)`: connect to the destination in the frame header. The
-/// argument word is ignored: pass 0. Replies [`CONNECT_ESTABLISHED`] or [`CONNECT_REFUSED`], or
-/// [`REPLY_ERROR`].
-pub const OPERATION_CONNECT: u64 = 6;
-/// `CALL(tcp socket, OPERATION_SEND, length)`: TCP send. The argument word is the payload length in
-/// bytes, at most [`MAXIMUM_PAYLOAD_BYTES`]; a larger one is answered [`REPLY_ERROR`]. The payload is at
-/// [`PAYLOAD_OFFSET_BYTES`]. The frame's [`PAYLOAD_LENGTH_OFFSET_BYTES`] is not read. Replies the count of bytes the stack
-/// accepted, which may be fewer than `length` when its buffer is short: send the rest.
-///
-/// ```
-/// use socket_contract::{MAXIMUM_PAYLOAD_BYTES, PAYLOAD_LENGTH_OFFSET_BYTES, PAYLOAD_OFFSET_BYTES, OPERATION_SEND};
-///
-/// // A client's side of a send: the payload goes in the frame, and the length goes in the
-/// // argument word of the `CALL`. It never writes `PAYLOAD_LENGTH_OFFSET_BYTES`.
-/// let mut frame = [0u8; 4096];
-/// let payload = b"hello out!";
-/// let at = PAYLOAD_OFFSET_BYTES as usize;
-/// frame[at..at + payload.len()].copy_from_slice(payload);
-/// let (operation, argument) = (OPERATION_SEND, payload.len() as u64);
-///
-/// // The stack's side: the argument is the whole length, checked against `MAXIMUM_PAYLOAD_BYTES`.
-/// assert_eq!(operation, 7);
-/// assert!(argument <= MAXIMUM_PAYLOAD_BYTES as u64);
-/// let sent = &frame[at..at + argument as usize];
-/// assert_eq!(sent, payload);
-/// // Nothing was written at `PAYLOAD_LENGTH_OFFSET_BYTES`.
-/// assert_eq!(frame[PAYLOAD_LENGTH_OFFSET_BYTES as usize..PAYLOAD_LENGTH_OFFSET_BYTES as usize + 2], [0, 0]);
-/// ```
-pub const OPERATION_SEND: u64 = 7;
-/// `CALL(socket, OPERATION_CLOSE, 0)`: close the socket and drop its frame mapping. The argument
-/// word is ignored: pass 0. Replies [`REPLY_OK`].
-pub const OPERATION_CLOSE: u64 = 8;
-/// `CALL(front door, OPERATION_LISTEN, port)`: start listening on `port`. Replies one of the
-/// [`PORT_CLAIM_GRANTED`] outcomes, and a granted one carries the listener's capability.
-pub const OPERATION_LISTEN: u64 = 9;
-/// `CALL(listener, OPERATION_ACCEPT, 0)`: block until a connection arrives on this listener, then
-/// answer [`REPLY_OK`] carrying the connection's capability, or [`REPLY_ERROR`]. The listener keeps
-/// listening, and the connection wants a frame attached before it carries bytes. The argument word
-/// is ignored: pass 0. The reply's second word is the peer that connected, packed by [`peer_word`]
-/// and read back by [`word_peer`]: the Internet Protocol version 4 (IPv4) address in bits 47 to 16
-/// and the port in bits 15 to 0. The word is the IPv4 answer only, and a peer of another family
-/// would need its own route.
-///
-/// ```
-/// use socket_contract::{peer_word, word_peer};
-///
-/// // The second reply word of an ACCEPT from 10.0.2.2, port 50161.
-/// assert_eq!(peer_word([10, 0, 2, 2], 50161), 0x0a00_0202_c3f1);
-/// assert_eq!(word_peer(0x0a00_0202_c3f1), Some(([10, 0, 2, 2], 50161)));
-/// ```
-pub const OPERATION_ACCEPT: u64 = 10;
-/// `CALL(front door, OPERATION_BIND_UDP, port)`: create a UDP socket bound to the fixed
-/// `port`, subject to the stack's [`udp_bind_grant`]. Replies the [`PORT_CLAIM_GRANTED`] vocabulary,
-/// which is the port-claim vocabulary rather than a TCP one, and a granted one carries the socket's
-/// capability.
-pub const OPERATION_BIND_UDP: u64 = 11;
+/// Name: ratified 2026-12-01 (UTC) under ruling 03c.
+pub const OPERATION_SHIFT: u32 = 56;
 
-/// A connection's peer as the second reply word of `OPERATION_ACCEPT`: the IPv4 address in bits 47
-/// to 16, big-endian as an address is written, and the port in bits 15 to 0.
+/// **An operation of the socket protocol**: the opcode in the top byte of a request's first word,
+/// built by [`request`]. A value this crate does not name survives [`operation`], and
+/// [`Operation::decode`] refuses it as [`DecodeError::UnknownOperation`].
+///
+/// Name: ratified 2026-12-01 (UTC) under ruling 03c.
+#[repr(transparent)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Operation(u8);
+
+impl Operation {
+    /// `SEND_CAPABILITY` on a socket's capability: delegate that socket's shared frame. Not a
+    /// `CALL`: it has no argument word, and a `CALL` with this opcode is answered [`REPLY_ERROR`].
+    ///
+    /// Name: provisional (ruling 03c's form for the ratified `OPERATION_ATTACH_SHARED_PAGE`).
+    pub const ATTACH_SHARED_PAGE: Self = Self(1);
+    /// `CALL` on the front door: create a User Datagram Protocol (UDP) socket and bind an
+    /// ephemeral local port. The argument word is reserved: pass 0. Answered [`REPLY_OK`] with the
+    /// socket's capability.
+    ///
+    /// Name: provisional (ruling 03c's form for `OPERATION_OPEN_UDP`).
+    pub const OPEN_UDP: Self = Self(2);
+    /// `CALL` on the front door: create a Transmission Control Protocol (TCP) socket. The argument
+    /// word is reserved: pass 0. Answered [`REPLY_OK`] with the socket's capability.
+    ///
+    /// Name: provisional (ruling 03c's form for `OPERATION_OPEN_TCP`).
+    pub const OPEN_TCP: Self = Self(3);
+    /// `CALL(udp socket, request(Operation::SEND_TO), length)`: UDP send. The argument word is the
+    /// payload length in bytes, at most [`MAXIMUM_PAYLOAD_BYTES`]; a larger one is answered
+    /// [`REPLY_ERROR`]. The destination is in the frame header and the payload at
+    /// [`PAYLOAD_OFFSET_BYTES`]. The frame's [`PAYLOAD_LENGTH_OFFSET_BYTES`] is not read. Replies
+    /// [`REPLY_OK`], or [`REPLY_ERROR`].
+    ///
+    /// Name: provisional (ruling 03c's form for the ratified `OPERATION_SEND_TO`).
+    #[doc(alias = "sendto")]
+    pub const SEND_TO: Self = Self(4);
+    /// `CALL(socket, request(Operation::RECEIVE), 0)`: block until a datagram or segment arrives,
+    /// and write it to the frame. The argument word is reserved: pass 0. Replies the payload
+    /// length in bytes, which is also written at [`PAYLOAD_LENGTH_OFFSET_BYTES`]; 0 means the
+    /// stream has closed, and [`REPLY_ERROR`] a failure. A UDP reply also writes the sender's
+    /// address and port at [`DESTINATION_IPV4_ADDRESS_OFFSET_BYTES`] and
+    /// [`DESTINATION_PORT_OFFSET_BYTES`].
+    ///
+    /// Name: provisional (ruling 03c's form for `OPERATION_RECEIVE`).
+    pub const RECEIVE: Self = Self(5);
+    /// `CALL(tcp socket, request(Operation::CONNECT), 0)`: connect to the destination in the frame
+    /// header. The argument word is reserved: pass 0. Replies a [`ConnectOutcome`], or
+    /// [`REPLY_ERROR`].
+    ///
+    /// Name: provisional (ruling 03c's form for `OPERATION_CONNECT`).
+    pub const CONNECT: Self = Self(6);
+    /// `CALL(tcp socket, request(Operation::SEND), length)`: TCP send. The argument word is the
+    /// payload length in bytes, at most [`MAXIMUM_PAYLOAD_BYTES`]; a larger one is answered
+    /// [`REPLY_ERROR`]. The payload is at [`PAYLOAD_OFFSET_BYTES`]. The frame's
+    /// [`PAYLOAD_LENGTH_OFFSET_BYTES`] is not read. Replies the count of bytes the stack accepted,
+    /// which may be fewer than `length` when its buffer is short: send the rest.
+    ///
+    /// ```
+    /// use socket_contract::{
+    ///     MAXIMUM_PAYLOAD_BYTES, Operation, PAYLOAD_LENGTH_OFFSET_BYTES, PAYLOAD_OFFSET_BYTES, request,
+    /// };
+    ///
+    /// // A client's side of a send: the payload goes in the frame, and the length goes in the
+    /// // argument word of the `CALL`. It never writes `PAYLOAD_LENGTH_OFFSET_BYTES`.
+    /// let mut frame = [0u8; 4096];
+    /// let payload = b"hello out!";
+    /// let at = PAYLOAD_OFFSET_BYTES as usize;
+    /// frame[at..at + payload.len()].copy_from_slice(payload);
+    /// let (word, argument) = (request(Operation::SEND), payload.len() as u64);
+    ///
+    /// // The stack's side: the operation, then the length, checked against `MAXIMUM_PAYLOAD_BYTES`.
+    /// assert_eq!(Operation::decode(word, argument), Ok(Operation::SEND));
+    /// assert!(argument <= MAXIMUM_PAYLOAD_BYTES as u64);
+    /// let sent = &frame[at..at + argument as usize];
+    /// assert_eq!(sent, payload);
+    /// // Nothing was written at `PAYLOAD_LENGTH_OFFSET_BYTES`.
+    /// assert_eq!(frame[PAYLOAD_LENGTH_OFFSET_BYTES as usize..PAYLOAD_LENGTH_OFFSET_BYTES as usize + 2], [0, 0]);
+    /// ```
+    ///
+    /// Name: provisional (ruling 03c's form for `OPERATION_SEND`).
+    pub const SEND: Self = Self(7);
+    /// `CALL(socket, request(Operation::CLOSE), 0)`: close the socket and drop its frame mapping.
+    /// The argument word is reserved: pass 0. Replies [`REPLY_OK`].
+    ///
+    /// Name: provisional (ruling 03c's form for `OPERATION_CLOSE`).
+    pub const CLOSE: Self = Self(8);
+    /// `CALL(front door, request(Operation::LISTEN), port)`: start listening on `port`, which
+    /// fills the argument word's low 16 bits; the rest are reserved. Replies a [`PortClaim`], and
+    /// a granted one carries the listener's capability.
+    ///
+    /// Name: provisional (ruling 03c's form for `OPERATION_LISTEN`).
+    pub const LISTEN: Self = Self(9);
+    /// `CALL(listener, request(Operation::ACCEPT), 0)`: block until a connection arrives on this
+    /// listener, then answer [`REPLY_OK`] carrying the connection's capability, or [`REPLY_ERROR`].
+    /// The listener keeps listening, and the connection wants a frame attached before it carries
+    /// bytes. The argument word is reserved: pass 0. The reply's second word is the peer that
+    /// connected, packed by [`peer_word`] and read back by [`Peer::decode`]: the Internet Protocol
+    /// version 4 (IPv4) address in bits 47 to 16 and the port in bits 15 to 0. The word is the
+    /// IPv4 answer only, and a peer of another family would need its own route.
+    ///
+    /// ```
+    /// use socket_contract::{Peer, peer_word};
+    ///
+    /// // The second reply word of an ACCEPT from 10.0.2.2, port 50161.
+    /// assert_eq!(peer_word([10, 0, 2, 2], 50161), 0x0a00_0202_c3f1);
+    /// let peer = Peer::decode(0x0a00_0202_c3f1).unwrap();
+    /// assert_eq!((peer.octets(), peer.port()), ([10, 0, 2, 2], 50161));
+    /// ```
+    ///
+    /// Name: provisional (ruling 03c's form for `OPERATION_ACCEPT`).
+    pub const ACCEPT: Self = Self(10);
+    /// `CALL(front door, request(Operation::BIND_UDP), port)`: create a UDP socket bound to the
+    /// fixed `port`, subject to the stack's [`udp_bind_grant`]. The port fills the argument word's
+    /// low 16 bits; the rest are reserved. Replies a [`PortClaim`], and a granted one carries the
+    /// socket's capability.
+    ///
+    /// Name: provisional (ruling 03c's form for `OPERATION_BIND_UDP`).
+    pub const BIND_UDP: Self = Self(11);
+
+    /// The operation of a `CALL`, read from its two words: refusing an opcode this contract does
+    /// not define, then a request word that sets any reserved bit, then an argument word that sets
+    /// a bit its operation reserves. A [`SEND_TO`](Self::SEND_TO) or [`SEND`](Self::SEND) takes
+    /// any argument here, and the stack answers a length past [`MAXIMUM_PAYLOAD_BYTES`] with
+    /// [`REPLY_ERROR`]. An [`ATTACH_SHARED_PAGE`](Self::ATTACH_SHARED_PAGE) carries no argument
+    /// word, and its second word is not read.
+    ///
+    /// # Errors
+    ///
+    /// [`DecodeError::UnknownOperation`] when the opcode is not one of the eleven, whatever the
+    /// other bits hold; otherwise [`DecodeError::ReservedBitsSet`] with `word` 0 when any of the
+    /// request word's low 56 bits is set, and with `word` 1 when the argument word sets a bit its
+    /// operation reserves: any bit for `OPEN_UDP`, `OPEN_TCP`, `RECEIVE`, `CONNECT`, `CLOSE` and
+    /// `ACCEPT`, and a bit above the 16 port bits for `LISTEN` and `BIND_UDP`.
+    ///
+    /// Name: provisional, the form `moho_abi::clock::Operation::decode` has.
+    pub const fn decode(request_word: u64, argument_word: u64) -> Result<Self, DecodeError> {
+        let operation = operation(request_word);
+        if operation.0 == 0 || operation.0 > Self::BIND_UDP.0 {
+            return Err(DecodeError::UnknownOperation { operation });
+        }
+        if request_word & ((1 << OPERATION_SHIFT) - 1) != 0 {
+            return Err(DecodeError::ReservedBitsSet { word: 0 });
+        }
+        let reserved_argument_bits = match operation {
+            Self::ATTACH_SHARED_PAGE | Self::SEND_TO | Self::SEND => 0,
+            Self::LISTEN | Self::BIND_UDP => !(u16::MAX as u64),
+            _ => u64::MAX,
+        };
+        if argument_word & reserved_argument_bits != 0 {
+            return Err(DecodeError::ReservedBitsSet { word: 1 });
+        }
+        Ok(operation)
+    }
+}
+
+impl From<u8> for Operation {
+    fn from(opcode: u8) -> Self {
+        Self(opcode)
+    }
+}
+
+impl From<Operation> for u8 {
+    fn from(operation: Operation) -> u8 {
+        operation.0
+    }
+}
+
+impl From<Operation> for u64 {
+    fn from(operation: Operation) -> u64 {
+        operation.0 as u64
+    }
+}
+
+/// Build a request word: the opcode in the top byte, and the reserved bits zero.
+///
+/// ```
+/// use socket_contract::{OPERATION_SHIFT, Operation, operation, request};
+///
+/// let word = request(Operation::OPEN_TCP);
+/// assert_eq!(word, 3 << OPERATION_SHIFT);
+/// assert_eq!(operation(word), Operation::OPEN_TCP);
+/// assert_eq!(Operation::decode(word, 0), Ok(Operation::OPEN_TCP));
+/// ```
+///
+/// Name: ratified 2026-12-01 (UTC) under ruling 03c.
+pub const fn request(operation: Operation) -> u64 {
+    (operation.0 as u64) << OPERATION_SHIFT
+}
+
+/// The opcode of a request word, whatever its reserved bits hold. [`Operation::decode`] is the
+/// reader that refuses a set reserved bit.
+///
+/// Name: provisional, the form `moho_abi::clock::operation` has.
+pub const fn operation(word: u64) -> Operation {
+    Operation((word >> OPERATION_SHIFT) as u8)
+}
+
+/// Why [`Operation::decode`] refused a `CALL`. Each variant is its own cause, in the order the
+/// decoder checks them. The stack answers either with [`REPLY_ERROR`].
+///
+/// Name: provisional, the form `moho_abi::clock::DecodeError` has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum DecodeError {
+    /// The opcode is one this contract does not define. The decoder checks it first, so a word
+    /// that also sets a reserved bit is refused for this.
+    #[non_exhaustive]
+    UnknownOperation {
+        /// The opcode the request word carries.
+        operation: Operation,
+    },
+    /// A bit the contract reserves is set: one of the low 56 bits of the request word, or a bit of
+    /// the argument word that its operation does not read.
+    #[non_exhaustive]
+    ReservedBitsSet {
+        /// Which word holds the bit: 0 for the request word, 1 for the argument word.
+        word: u8,
+    },
+}
+
+impl core::fmt::Display for DecodeError {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            DecodeError::UnknownOperation { operation } => {
+                write!(
+                    formatter,
+                    "the request's opcode {} is not defined",
+                    operation.0
+                )
+            }
+            DecodeError::ReservedBitsSet { word } => {
+                write!(formatter, "the request sets a reserved bit in word {word}")
+            }
+        }
+    }
+}
+
+impl core::error::Error for DecodeError {}
+
+/// A connection's peer as the second reply word of [`Operation::ACCEPT`]: the IPv4 address in bits
+/// 47 to 16, big-endian as an address is written, and the port in bits 15 to 0.
 ///
 /// Name: ratified 2026-11-20 (UTC).
 pub const fn peer_word(octets: [u8; 4], port: u16) -> u64 {
     (u32::from_be_bytes(octets) as u64) << 16 | port as u64
 }
 
-/// The peer a [`peer_word`] names, or `None` for the word 0 that a reply without a peer carries
-/// and for a word with any of the bits 63 to 48 set, which no stack here produces.
+/// **The peer an [`Operation::ACCEPT`] reply names**, read from its second word by
+/// [`Peer::decode`].
 ///
-/// Name: ratified 2026-11-20 (UTC).
-pub const fn word_peer(word: u64) -> Option<([u8; 4], u16)> {
-    if word == 0 || word >> 48 != 0 {
-        return None;
-    }
-    Some((((word >> 16) as u32).to_be_bytes(), word as u16))
+/// Name: provisional.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Peer {
+    octets: [u8; 4],
+    port: u16,
 }
+
+impl Peer {
+    /// The peer a [`peer_word`] names.
+    ///
+    /// # Errors
+    ///
+    /// [`PeerError::Absent`] for the word 0, which a reply without a peer carries, and
+    /// [`PeerError::ReservedBitsSet`] for a word with any of the bits 63 to 48 set, which no stack
+    /// writes.
+    ///
+    /// Name: provisional (ruling 03e's form for the ratified `word_peer`).
+    pub const fn decode(word: u64) -> Result<Self, PeerError> {
+        if word >> 48 != 0 {
+            return Err(PeerError::ReservedBitsSet);
+        }
+        if word == 0 {
+            return Err(PeerError::Absent);
+        }
+        Ok(Peer {
+            octets: ((word >> 16) as u32).to_be_bytes(),
+            port: word as u16,
+        })
+    }
+
+    /// The peer's IPv4 address, as written.
+    ///
+    /// Name: provisional.
+    pub const fn octets(&self) -> [u8; 4] {
+        self.octets
+    }
+
+    /// The peer's port.
+    ///
+    /// Name: provisional.
+    pub const fn port(&self) -> u16 {
+        self.port
+    }
+}
+
+/// Why [`Peer::decode`] found no peer in a word.
+///
+/// Name: provisional.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum PeerError {
+    /// The word is 0: the reply carries no peer.
+    Absent,
+    /// One of the bits 63 to 48 is set, which no stack writes.
+    ReservedBitsSet,
+}
+
+impl core::fmt::Display for PeerError {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        formatter.write_str(match self {
+            PeerError::Absent => "the reply names no peer",
+            PeerError::ReservedBitsSet => "the peer word sets a bit above bit 47",
+        })
+    }
+}
+
+impl core::error::Error for PeerError {}
 
 /// The badge bit that marks a socket's capability. The stack mints every
 /// socket's badge with this bit set, so a request whose badge has it names a socket and any other
@@ -178,8 +405,8 @@ pub const fn names_a_socket(badge: u64) -> bool {
     badge & SOCKET_BADGE_BIT != 0
 }
 
-// Reply words. The connect outcomes are their own small vocabulary, so a client can tell
-// "refused" from "connected".
+// Reply words. The connect and port-claim outcomes are their own small vocabularies, so a client
+// can tell "refused" from "connected", and "not yours" from "taken".
 
 /// Success. Non-negative is success, and `RECEIVE` and `SEND` reply a byte count here instead: from
 /// `RECEIVE`, 0 is the end of the stream, and from `SEND`, a count below the length sent means send
@@ -187,33 +414,84 @@ pub const fn names_a_socket(badge: u64) -> bool {
 ///
 /// Name: ratified 2026-11-20 (UTC).
 pub const REPLY_OK: u64 = 0;
-/// `OPERATION_CONNECT` succeeded.
-pub const CONNECT_ESTABLISHED: u64 = 0;
-/// The peer sent a reset (RST), or the connect otherwise failed or closed.
-pub const CONNECT_REFUSED: u64 = 1;
-/// A failure sentinel (a capability that names no live socket, a bad operation, or a server-side
-/// timeout). Bit 32 set, so it is never mistaken for a length or a connect outcome.
+
+/// A failure sentinel (a capability that names no live socket, a request [`Operation::decode`]
+/// refuses, or a server-side timeout). Bit 32 set, so it is never mistaken for a length, a
+/// [`ConnectOutcome`] or a [`PortClaim`].
 ///
 /// Name: ratified 2026-11-20 (UTC).
 pub const REPLY_ERROR: u64 = 1 << 32;
 
-// `LISTEN`'s outcomes, its own small vocabulary because "never granted this port" and "somebody
-// else holds it" call for opposite responses: ask for authority, or pick another port.
+/// **The reply word of an [`Operation::CONNECT`]**. A value this crate does not name, such as
+/// [`REPLY_ERROR`], survives `From<u64>`.
+///
+/// Name: provisional (ruling 03c's form for `CONNECT_ESTABLISHED` and `CONNECT_REFUSED`).
+#[repr(transparent)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ConnectOutcome(u64);
 
-/// The port claim was granted; the reply carries the new capability.
+impl ConnectOutcome {
+    /// The connection is established.
+    ///
+    /// Name: provisional (ruling 03c's form for `CONNECT_ESTABLISHED`).
+    pub const ESTABLISHED: Self = Self(0);
+    /// The peer sent a reset (RST), or the connect otherwise failed or closed.
+    ///
+    /// Name: provisional (ruling 03c's form for `CONNECT_REFUSED`).
+    pub const REFUSED: Self = Self(1);
+}
+
+impl From<u64> for ConnectOutcome {
+    fn from(word: u64) -> Self {
+        Self(word)
+    }
+}
+
+impl From<ConnectOutcome> for u64 {
+    fn from(outcome: ConnectOutcome) -> u64 {
+        outcome.0
+    }
+}
+
+/// **The reply word of an [`Operation::LISTEN`] or [`Operation::BIND_UDP`]**, its own small
+/// vocabulary because "never granted this port" and "somebody else holds it" call for opposite
+/// responses: ask for authority, or pick another port. A value this crate does not name, such as
+/// [`REPLY_ERROR`] for a full table, survives `From<u64>`.
 ///
-/// Name: ratified 2026-11-20 (UTC).
-pub const PORT_CLAIM_GRANTED: u64 = 0;
-/// The port is outside this stack's [`listen_grant`]. The capability refusal: no retry, no
-/// other port in range will help unless the caller was granted it.
-///
-/// Name: ratified 2026-11-20 (UTC).
-pub const PORT_CLAIM_DENIED: u64 = 1;
-/// The port is inside the grant but another socket already listens there. Exclusivity is the whole
-/// reason a port is a grantable thing; this is what enforcing it looks like from the client side.
-///
-/// Name: ratified 2026-11-20 (UTC).
-pub const PORT_CLAIM_IN_USE: u64 = 2;
+/// Name: provisional (ruling 03c's form for the ratified `PORT_CLAIM_*` constants).
+#[repr(transparent)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct PortClaim(u64);
+
+impl PortClaim {
+    /// The port claim was granted; the reply carries the new capability.
+    ///
+    /// Name: provisional (ruling 03c's form for `PORT_CLAIM_GRANTED`).
+    pub const GRANTED: Self = Self(0);
+    /// The port is outside this stack's [`listen_grant`] or [`udp_bind_grant`]. The capability
+    /// refusal: no retry, no other port in range will help unless the caller was granted it.
+    ///
+    /// Name: provisional (ruling 03c's form for `PORT_CLAIM_DENIED`).
+    pub const DENIED: Self = Self(1);
+    /// The port is inside the grant but another socket already holds it. Exclusivity is the whole
+    /// reason a port is a grantable thing; this is what enforcing it looks like from the client
+    /// side.
+    ///
+    /// Name: provisional (ruling 03c's form for `PORT_CLAIM_IN_USE`).
+    pub const IN_USE: Self = Self(2);
+}
+
+impl From<u64> for PortClaim {
+    fn from(word: u64) -> Self {
+        Self(word)
+    }
+}
+
+impl From<PortClaim> for u64 {
+    fn from(claim: PortClaim) -> u64 {
+        claim.0
+    }
+}
 
 /// No inbound authority at all, and the default a net server is spawned with.
 ///
@@ -369,8 +647,11 @@ pub const MAXIMUM_PAYLOAD_BYTES: usize = FRAME_BYTES - PAYLOAD_OFFSET_BYTES as u
 /// use socket_contract::lease;
 ///
 /// let word = lease::ipv4_to_word([10, 0, 2, 3]);
-/// assert_eq!(lease::word_to_ipv4(word), Some([10, 0, 2, 3]));
-/// assert_eq!(lease::word_to_ipv4(lease::NO_NAME_SERVER), None);
+/// assert_eq!(lease::Address::decode(word).map(|a| a.octets()), Ok([10, 0, 2, 3]));
+/// assert_eq!(
+///     lease::Address::decode(lease::NO_NAME_SERVER),
+///     Err(lease::DecodeError::Unset)
+/// );
 /// ```
 pub mod lease {
     /// Word 1 when the lease named no DNS server. 0.0.0.0 is never a nameserver, so it cannot
@@ -386,16 +667,61 @@ pub mod lease {
         u32::from_be_bytes(octets) as u64
     }
 
-    /// A report word back to an address, or `None` for [`NO_NAME_SERVER`] or a word with any of the
-    /// high 32 bits set, which no encoder here produces.
+    /// **An IPv4 address a lease report carries**, read from its word by [`Address::decode`].
     ///
-    /// Name: ratified 2026-11-20 (UTC).
-    pub const fn word_to_ipv4(word: u64) -> Option<[u8; 4]> {
-        if word == NO_NAME_SERVER || word > u32::MAX as u64 {
-            return None;
+    /// Name: provisional.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub struct Address([u8; 4]);
+
+    impl Address {
+        /// A report word back to an address.
+        ///
+        /// # Errors
+        ///
+        /// [`DecodeError::ReservedBitsSet`] for a word with any of the high 32 bits set, which no
+        /// encoder here produces, and [`DecodeError::Unset`] for [`NO_NAME_SERVER`], the word 0.
+        ///
+        /// Name: provisional (ruling 03e's form for the ratified `word_to_ipv4`).
+        pub const fn decode(word: u64) -> Result<Self, DecodeError> {
+            if word > u32::MAX as u64 {
+                return Err(DecodeError::ReservedBitsSet);
+            }
+            if word == NO_NAME_SERVER {
+                return Err(DecodeError::Unset);
+            }
+            Ok(Address((word as u32).to_be_bytes()))
         }
-        Some((word as u32).to_be_bytes())
+
+        /// The address, as written.
+        ///
+        /// Name: provisional.
+        pub const fn octets(&self) -> [u8; 4] {
+            self.0
+        }
     }
+
+    /// Why [`Address::decode`] found no address in a report word.
+    ///
+    /// Name: provisional.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    #[non_exhaustive]
+    pub enum DecodeError {
+        /// The word is 0, [`NO_NAME_SERVER`]: the lease named no server.
+        Unset,
+        /// One of the high 32 bits is set, which no encoder writes.
+        ReservedBitsSet,
+    }
+
+    impl core::fmt::Display for DecodeError {
+        fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+            formatter.write_str(match self {
+                DecodeError::Unset => "the lease word names no address",
+                DecodeError::ReservedBitsSet => "the lease word sets a bit above bit 31",
+            })
+        }
+    }
+
+    impl core::error::Error for DecodeError {}
 }
 
 #[cfg(test)]
@@ -404,52 +730,120 @@ mod tests {
 
     #[test]
     fn a_peer_word_round_trips_and_refuses_what_no_stack_writes() {
+        let read = |word| Peer::decode(word).map(|p| (p.octets(), p.port()));
         assert_eq!(peer_word([10, 0, 2, 2], 50161), 0x0a00_0202_c3f1);
-        assert_eq!(word_peer(0x0a00_0202_c3f1), Some(([10, 0, 2, 2], 50161)));
+        assert_eq!(read(0x0a00_0202_c3f1), Ok(([10, 0, 2, 2], 50161)));
         assert_eq!(
-            word_peer(peer_word([255; 4], u16::MAX)),
-            Some(([255; 4], u16::MAX))
+            read(peer_word([255; 4], u16::MAX)),
+            Ok(([255; 4], u16::MAX))
         );
-        assert_eq!(
-            word_peer(peer_word([0, 0, 0, 1], 0)),
-            Some(([0, 0, 0, 1], 0))
-        );
-        assert_eq!(word_peer(0), None);
-        assert_eq!(word_peer(1 << 48), None);
+        assert_eq!(read(peer_word([0, 0, 0, 1], 0)), Ok(([0, 0, 0, 1], 0)));
+        assert_eq!(read(0), Err(PeerError::Absent));
+        assert_eq!(read(1 << 48), Err(PeerError::ReservedBitsSet));
+        // A word with a reserved bit set is refused for that, even when the rest is zero.
+        assert_eq!(read(u64::MAX), Err(PeerError::ReservedBitsSet));
     }
 
     #[test]
     fn a_lease_word_round_trips_and_refuses_what_no_encoder_writes() {
+        let read = |word| lease::Address::decode(word).map(|a| a.octets());
         assert_eq!(lease::ipv4_to_word([10, 0, 2, 3]), 0x0a00_0203);
-        assert_eq!(lease::word_to_ipv4(0x0a00_0203), Some([10, 0, 2, 3]));
-        assert_eq!(lease::word_to_ipv4(lease::NO_NAME_SERVER), None);
-        assert_eq!(lease::word_to_ipv4(1 << 32), None);
-        assert_eq!(lease::word_to_ipv4(u32::MAX as u64), Some([255; 4]));
+        assert_eq!(read(0x0a00_0203), Ok([10, 0, 2, 3]));
+        assert_eq!(read(lease::NO_NAME_SERVER), Err(lease::DecodeError::Unset));
+        assert_eq!(read(1 << 32), Err(lease::DecodeError::ReservedBitsSet));
+        assert_eq!(read(u32::MAX as u64), Ok([255; 4]));
     }
 
     /// Every opcode the contract defines, in one place: a list repeated per property will one day
     /// be missing an entry in exactly the property that would have caught it.
-    const OPERATIONS: &[u64] = &[
-        OPERATION_ATTACH_SHARED_PAGE,
-        OPERATION_OPEN_UDP,
-        OPERATION_OPEN_TCP,
-        OPERATION_SEND_TO,
-        OPERATION_RECEIVE,
-        OPERATION_CONNECT,
-        OPERATION_SEND,
-        OPERATION_CLOSE,
-        OPERATION_LISTEN,
-        OPERATION_ACCEPT,
-        OPERATION_BIND_UDP,
+    const OPERATIONS: &[Operation] = &[
+        Operation::ATTACH_SHARED_PAGE,
+        Operation::OPEN_UDP,
+        Operation::OPEN_TCP,
+        Operation::SEND_TO,
+        Operation::RECEIVE,
+        Operation::CONNECT,
+        Operation::SEND,
+        Operation::CLOSE,
+        Operation::LISTEN,
+        Operation::ACCEPT,
+        Operation::BIND_UDP,
     ];
 
-    /// Opcodes are distinct from each other and from zero, and stay small. The request word is the
-    /// opcode alone now, so a wide opcode costs nothing on the wire, but zero is what an empty
-    /// word reads as and must never mean an operation.
+    /// Every opcode is nonzero, since zero is what an empty word reads as and must never mean an
+    /// operation, and every one survives [`request`] and [`Operation::decode`] with the argument
+    /// its operation takes.
     #[test]
-    fn every_opcode_is_nonzero_and_small() {
+    fn every_opcode_is_nonzero_and_round_trips() {
+        for &each in OPERATIONS {
+            assert_ne!(u8::from(each), 0);
+            assert_eq!(operation(request(each)), each);
+            assert_eq!(Operation::decode(request(each), 0), Ok(each));
+        }
+    }
+
+    /// The decoder refuses an opcode the contract does not define, before it looks at anything
+    /// else, so an unknown request is never answered as if it were a known one.
+    #[test]
+    fn an_unknown_opcode_is_refused_first() {
+        for opcode in [0u8, 12, 0x7f, 0xff] {
+            let unknown = Operation::from(opcode);
+            assert_eq!(
+                Operation::decode(request(unknown) | 1, u64::MAX),
+                Err(DecodeError::UnknownOperation { operation: unknown })
+            );
+        }
+    }
+
+    /// A request word that sets any of its low 56 bits is refused, including the opcode alone as
+    /// the whole word, which is what a client of the old layout sends.
+    #[test]
+    fn a_reserved_request_bit_is_refused() {
         for &operation in OPERATIONS {
-            assert!(operation != 0 && operation <= 0xff, "opcode {operation}");
+            for bit in [0u32, 8, 32, 55] {
+                assert_eq!(
+                    Operation::decode(request(operation) | 1 << bit, 0),
+                    Err(DecodeError::ReservedBitsSet { word: 0 })
+                );
+            }
+        }
+        assert_eq!(
+            Operation::decode(u8::from(Operation::SEND) as u64, 0),
+            Err(DecodeError::UnknownOperation {
+                operation: Operation::from(0)
+            })
+        );
+    }
+
+    /// The argument word: a length for the sends, which the stack bounds; a 16-bit port for
+    /// `LISTEN` and `BIND_UDP`, with the bits above reserved; and reserved whole for the rest.
+    #[test]
+    fn a_reserved_argument_bit_is_refused() {
+        let refused = Err(DecodeError::ReservedBitsSet { word: 1 });
+        for operation in [
+            Operation::SEND_TO,
+            Operation::SEND,
+            Operation::ATTACH_SHARED_PAGE,
+        ] {
+            assert_eq!(
+                Operation::decode(request(operation), u64::MAX),
+                Ok(operation)
+            );
+        }
+        for operation in [Operation::LISTEN, Operation::BIND_UDP] {
+            assert_eq!(Operation::decode(request(operation), 65535), Ok(operation));
+            assert_eq!(Operation::decode(request(operation), 1 << 16), refused);
+        }
+        for operation in [
+            Operation::OPEN_UDP,
+            Operation::OPEN_TCP,
+            Operation::RECEIVE,
+            Operation::CONNECT,
+            Operation::CLOSE,
+            Operation::ACCEPT,
+        ] {
+            assert_eq!(Operation::decode(request(operation), 1), refused);
+            assert_eq!(Operation::decode(request(operation), 1 << 63), refused);
         }
     }
 
@@ -518,19 +912,21 @@ mod tests {
     /// which is the whole reason they have their own vocabulary.
     #[test]
     fn connect_outcomes_are_their_own_vocabulary() {
-        assert_ne!(CONNECT_ESTABLISHED, CONNECT_REFUSED);
-        assert_ne!(CONNECT_ESTABLISHED, REPLY_ERROR);
-        assert_ne!(CONNECT_REFUSED, REPLY_ERROR);
+        let [established, refused] =
+            [ConnectOutcome::ESTABLISHED, ConnectOutcome::REFUSED].map(u64::from);
+        assert_ne!(established, refused);
+        assert_ne!(established, REPLY_ERROR);
+        assert_ne!(refused, REPLY_ERROR);
     }
 
     /// The same for `LISTEN`'s three outcomes, and for the same reason: a client that cannot tell
     /// a refusal of *authority* from a collision on a port cannot do the right thing about either.
     #[test]
     fn listen_outcomes_are_their_own_vocabulary() {
-        let outcomes = [
-            PORT_CLAIM_GRANTED,
-            PORT_CLAIM_DENIED,
-            PORT_CLAIM_IN_USE,
+        let outcomes: [u64; 4] = [
+            PortClaim::GRANTED.into(),
+            PortClaim::DENIED.into(),
+            PortClaim::IN_USE.into(),
             REPLY_ERROR,
         ];
         for (i, a) in outcomes.iter().enumerate() {
@@ -752,7 +1148,7 @@ mod verification {
     }
 
     /// **A peer word round-trips for every address and port**: for any four octets and any port,
-    /// [`word_peer`] of [`peer_word`] gives them back, and a word with a bit above 47 set names no peer.
+    /// [`Peer::decode`] of [`peer_word`] gives them back, and a word with a bit above 47 set is refused.
     /// Falsification: replayable `crates/socket_contract/falsifications/verification.a_peer_word_round_trips_for_every_host_and_port.patch`
     #[kani::proof]
     fn a_peer_word_round_trips_for_every_host_and_port() {
@@ -760,13 +1156,14 @@ mod verification {
         let port: u16 = kani::any();
         let word = peer_word(octets, port);
         assert_eq!(word >> 48, 0);
+        let read = Peer::decode(word).map(|peer| (peer.octets(), peer.port()));
         if word != 0 {
-            assert_eq!(word_peer(word), Some((octets, port)));
+            assert_eq!(read, Ok((octets, port)));
         } else {
-            assert_eq!(word_peer(word), None);
+            assert_eq!(read, Err(PeerError::Absent));
         }
         let stray: u64 = kani::any();
         kani::assume(stray >> 48 != 0);
-        assert_eq!(word_peer(stray), None);
+        assert_eq!(Peer::decode(stray), Err(PeerError::ReservedBitsSet));
     }
 }

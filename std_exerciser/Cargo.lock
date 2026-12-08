@@ -42,7 +42,7 @@ checksum = "a31eee39dddec8330830986fcd7625edb5a24ec90ea038215273bbc3adb08ac6"
 
 [[package]]
 name = "current_cpu_contract"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "moho_abi",
 ]
@@ -128,7 +128,7 @@ dependencies = [
 
 [[package]]
 name = "socket_contract"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "socket_fixture"

@@ -417,7 +417,9 @@ fn the_net_server_acquires_a_dhcp_lease_over_smoltcp() {
     // word (`socket_contract::lease`, provisional) for a resolver's spawner (§248 (the name
     // resolver is its own confined program)).
     assert_eq!(
-        socket_contract::lease::word_to_ipv4(nameserver),
+        socket_contract::lease::Address::decode(nameserver)
+            .ok()
+            .map(|address| address.octets()),
         Some([10, 0, 2, 3]),
         "the lease report did not carry slirp's DNS server (word {nameserver:#x})",
     );

@@ -241,7 +241,7 @@ dependencies = [
 
 [[package]]
 name = "current_cpu_contract"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "moho_abi",
 ]
@@ -868,7 +868,7 @@ dependencies = [
 
 [[package]]
 name = "socket_contract"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "spki"

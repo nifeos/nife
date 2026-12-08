@@ -116,19 +116,24 @@ fn echo_at(address: [u8; 4]) -> u64 {
     // A socket of our own (§255 (each socket is its own capability)): the resolver shares this
     // stack, and before milestone 649 (every client of a network stack shares its socket numbers)
     // the two had to agree by convention on which socket number each used.
-    let (socket::REPLY_OK, _, Some(socket)) = call_receiving(STACK, socket::OPERATION_OPEN_TCP, 0)
+    let (socket::REPLY_OK, _, Some(socket)) =
+        call_receiving(STACK, socket::request(socket::Operation::OPEN_TCP), 0)
     else {
         return ECHO_FAILED;
     };
     let verdict = echo_on(socket, address);
-    let _ = call(socket, socket::OPERATION_CLOSE, 0);
+    let _ = call(socket, socket::request(socket::Operation::CLOSE), 0);
     capability_delete(socket);
     verdict
 }
 
 fn echo_on(socket: u64, address: [u8; 4]) -> u64 {
     const MSG: &[u8] = b"nife-by-name";
-    if !attach(socket, SOCKET_VA, socket::OPERATION_ATTACH_SHARED_PAGE) {
+    if !attach(
+        socket,
+        SOCKET_VA,
+        socket::request(socket::Operation::ATTACH_SHARED_PAGE),
+    ) {
         return ECHO_FAILED;
     }
     for (i, &b) in address.iter().enumerate() {
@@ -139,14 +144,21 @@ fn echo_on(socket: u64, address: [u8; 4]) -> u64 {
         socket::DESTINATION_PORT_OFFSET_BYTES,
         socket_fixture::ECHO_PEER_PORT,
     );
-    if call(socket, socket::OPERATION_CONNECT, 0).0 != socket::CONNECT_ESTABLISHED {
+    if call(socket, socket::request(socket::Operation::CONNECT), 0).0
+        != u64::from(socket::ConnectOutcome::ESTABLISHED)
+    {
         return ECHO_FAILED;
     }
     for (i, &b) in MSG.iter().enumerate() {
         SOCKET_PAGE.write_volatile::<u8>(socket::PAYLOAD_OFFSET_BYTES + i as u64, b);
     }
-    if call(socket, socket::OPERATION_SEND, MSG.len() as u64).0 == MSG.len() as u64
-        && call(socket, socket::OPERATION_RECEIVE, 0).0 == MSG.len() as u64
+    if call(
+        socket,
+        socket::request(socket::Operation::SEND),
+        MSG.len() as u64,
+    )
+    .0 == MSG.len() as u64
+        && call(socket, socket::request(socket::Operation::RECEIVE), 0).0 == MSG.len() as u64
         && MSG.iter().enumerate().all(|(i, &b)| {
             SOCKET_PAGE.read_volatile::<u8>(socket::PAYLOAD_OFFSET_BYTES + i as u64) == b
         })

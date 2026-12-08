@@ -13,21 +13,26 @@ never assumed.
 
 ## The contract
 
-- `VERSION` (1) is the protocol's version: one number for the operation set and the reply shapes.
-  A break bumps it; an addition (a new opcode, an optional field) does not.
-- Operations (`OPERATION_*`): attach the shared page frame, open a User Datagram Protocol (UDP)
-  socket, open a Transmission Control Protocol (TCP) socket, send a datagram, receive, connect, send, close, listen, accept, and bind a UDP port. The opcode is
-  the whole request word.
-- Arguments: `SEND` and `SENDTO` take the payload length in the `CALL` argument word, at most
-  `MAXIMUM_PAYLOAD_BYTES`; `LISTEN` and `BIND_UDP` take the port; the rest ignore it, so pass 0.
+- `VERSION` (`1 << 16`, version 1.0) is the protocol's version: the breaking part in bits 31 to
+  16 and the additions part, held at zero, in bits 15 to 0, so any change a peer can see raises
+  the breaking part. It rides in no message, only in the pair a program declares with
+  `INTERFACE_ID` (19).
+- Operations (`Operation`): attach the shared page frame, open a User Datagram Protocol (UDP)
+  socket, open a Transmission Control Protocol (TCP) socket, send a datagram, receive, connect,
+  send, close, listen, accept, and bind a UDP port. `request(operation)` puts the opcode in bits 63
+  to 56 (`OPERATION_SHIFT`) and leaves the rest of the word reserved; `Operation::decode` reads a
+  `CALL`'s two words and refuses an unknown opcode or a set reserved bit with a `DecodeError`.
+- Arguments: `SEND` and `SEND_TO` take the payload length in the `CALL` argument word, at most
+  `MAXIMUM_PAYLOAD_BYTES`; `LISTEN` and `BIND_UDP` take the port in its low 16 bits; for the rest
+  the word is reserved, so pass 0.
 - Replies: `REPLY_OK` (0, and `RECEIVE` replies its byte count instead, 0 meaning end of stream, and
   `SEND` the count accepted, which may be short), `REPLY_ERROR` (bit 32 set, so it is
-  never mistaken for a length), `CONNECT_ESTABLISHED` and `CONNECT_REFUSED` for connect, and
-  `PORT_CLAIM_GRANTED`, `PORT_CLAIM_DENIED` and `PORT_CLAIM_IN_USE` for a port claim. Denied means the port is
+  never mistaken for a length), `ConnectOutcome::ESTABLISHED` and `ConnectOutcome::REFUSED` for
+  connect, and `PortClaim::GRANTED`, `PortClaim::DENIED` and `PortClaim::IN_USE` for a port claim. Denied means the port is
   outside the stack's grant, so do not retry; in use means pick another port.
-- The accepted peer: `OPERATION_ACCEPT` replies its connection's capability and, in the second
+- The accepted peer: `Operation::ACCEPT` replies its connection's capability and, in the second
   reply word, the peer that connected, packed by `peer_word(octets, port)` (the Internet Protocol version 4
-  (IPv4) address in bits 47 to 16 and the port in bits 15 to 0) and read back by `word_peer`, so `10.0.2.2:50161` is
+  (IPv4) address in bits 47 to 16 and the port in bits 15 to 0) and read back by `Peer::decode`, so `10.0.2.2:50161` is
   `0x0a00_0202_c3f1`. The word is IPv4 only.
 - Port grants: `listen_grant(lo, hi)` packs an inclusive TCP listen range into the low half of one
   word and `udp_bind_grant(lo, hi)` a UDP range into the high half, and the two compose with `|`.
@@ -38,7 +43,7 @@ never assumed.
   length in the argument word) and up to `MAXIMUM_PAYLOAD_BYTES` payload bytes at `PAYLOAD_OFFSET_BYTES`.
 - `stack_slots` names where a network stack finds the two capabilities it is spawned with.
 - `lease` encodes the report a stack sends its spawner when it has an address: the Internet Protocol version 4
-  (IPv4) address (`ipv4_to_word`, `word_to_ipv4`) and the first nameserver or `NO_NAME_SERVER`.
+  (IPv4) address (`ipv4_to_word`, `Address::decode`) and the first nameserver or `NO_NAME_SERVER`.
 
 ## EXAMPLES
 
@@ -83,8 +88,8 @@ differently.
 - A grant is the stack's, shared by every holder of its front door; a per-client grant would ride on
   a badged front door, which nothing builds yet.
 - A listener's backlog is one connection: a second arriving before `ACCEPT` is refused by TCP.
-- No operation carries `VERSION`, so a client and a stack built from different versions are not
-  told apart when the client binds.
+- Nothing yet compares a client's declared `VERSION` with its stack's. A client built against
+  another breaking version is caught only where `Operation::decode` refuses its request.
 
 ## Minimum Rust version
 

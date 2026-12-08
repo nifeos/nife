@@ -10,12 +10,17 @@
 //! tear, and the scheduler's release/acquire handoff of a thread to a core orders everything about
 //! a migration, so the page needs no fence of its own. A reader may be stale one instruction after
 //! it reads, so a per-core cache built on the answer must stay correct when the thread has already
-//! moved. Each word reads as [`None`] when it is unknown, never as a fabricated zero: for a frame
-//! without the [`MAGIC`], for a thread that was never switched in (the CPU), and for a zero the
-//! kernel never wrote (the allowance and the tick). The CPU word is an id, not an index into
-//! `0..count`: size per-core arrays by [`CPU_ID_BOUND`].
+//! moved. Each reader refuses with a [`ReadError`] when its word holds no answer, never a
+//! fabricated zero: for a frame without the [`MAGIC`], for a thread that was never switched in
+//! (the CPU), and for a zero the kernel never wrote (the allowance and the tick). The CPU word is
+//! an id, not an index into `0..count`: size per-core arrays by [`CPU_ID_BOUND`].
 //!
-//! Any change a reader can see, an added word included, bumps [`VERSION`] and re-mints the magic.
+//! The page has no safe reader over its bytes: the kernel writes the CPU word while the thread
+//! reads it, so [`CurrentCpuPage::new`] and [`publish`] take a pointer to the page's [`WORDS`]
+//! atomic words, never an integer address.
+//!
+//! Any change a reader can see, an added word included, raises [`VERSION`]'s breaking part and
+//! re-mints the magic.
 //!
 //! # BUGS
 //!
@@ -51,11 +56,19 @@ use core::sync::atomic::{AtomicU64, Ordering};
 /// Name: ratified 2026-11-19 (UTC).
 pub const MAGIC: [u8; 8] = *b"CURRCPU1";
 
-/// The page layout's version, the digit [`MAGIC`] carries. A reader's check is the magic itself;
-/// a break bumps this and re-mints the magic in one change.
+/// This interface's version, 1.0: the breaking part in bits 31 to 16, the additions part in bits 15
+/// to 0, held at zero, so any change a peer can see raises the breaking part. It covers every
+/// number a second party compiles in: the page's [`PAGE_CONTENT_BYTES`] and [`WORDS`], [`MAGIC`],
+/// the CPU word's offset ([`CPU_OFFSET_BYTES`]) and the order of the words after it,
+/// [`UNSCHEDULED`], [`CPU_ID_BOUND`], [`PAGE_VIRTUAL_ADDRESS`] and the [`THREAD_PAGE_SLOTS`] below
+/// it. `VERSION` rides on no page, only in the pair a program declares. The magic's last digit is
+/// the breaking part, and a reader's check is the magic itself: a break raises both in one change.
 ///
 /// Name: ratified 2026-11-19 (UTC).
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 1 << 16;
+
+// The magic's digit is the breaking part.
+const _: () = assert!((MAGIC[7] - b'0') as u32 == VERSION >> 16);
 
 /// This interface's identity in a program's interface note: 10, naming the current-CPU page. The
 /// number is this interface's for good: no other interface takes it, and a format change is a new
@@ -74,17 +87,19 @@ pub const INTERFACE_ID: u64 = 10;
 /// Neither a zeroed frame nor a thread that has never run fabricates an answer:
 ///
 /// ```
-/// use current_cpu_contract::{CurrentCpuPage, PAGE_CONTENT_BYTES, build_page};
+/// use current_cpu_contract::{CurrentCpuPage, PAGE_CONTENT_BYTES, ReadError, build_page};
 ///
 /// # #[repr(align(8))]
 /// # struct Aligned([u8; PAGE_CONTENT_BYTES]);
 /// let mut zeroed = Aligned([0u8; PAGE_CONTENT_BYTES]);
 /// // SAFETY: a live, aligned buffer of exactly `PAGE_CONTENT_BYTES` for this block.
-/// assert_eq!(unsafe { CurrentCpuPage::new(zeroed.0.as_mut_ptr() as u64) }.cpu(), None);
+/// let page = unsafe { CurrentCpuPage::new(zeroed.0.as_mut_ptr().cast()) };
+/// assert_eq!(page.cpu(), Err(ReadError::Unknown));
 ///
 /// let mut fresh = Aligned(build_page());
 /// // SAFETY: as above.
-/// assert_eq!(unsafe { CurrentCpuPage::new(fresh.0.as_mut_ptr() as u64) }.cpu(), None);
+/// let page = unsafe { CurrentCpuPage::new(fresh.0.as_mut_ptr().cast()) };
+/// assert_eq!(page.cpu(), Err(ReadError::Unset));
 /// ```
 pub const UNSCHEDULED: u64 = u64::MAX;
 
@@ -94,9 +109,9 @@ pub const UNSCHEDULED: u64 = u64::MAX;
 ///
 /// **The bound is part of this page's identity.** The page's layout does not change when the bound
 /// does, so a reader built with one bound would otherwise accept a page from a writer built with
-/// another. Any change to this value therefore re-mints [`MAGIC`] and bumps [`VERSION`] in the
-/// same change. The reader backs this up: [`CurrentCpuPage::cpu`] reads an id at or past the bound
-/// as unknown.
+/// another. Any change to this value therefore re-mints [`MAGIC`] and raises [`VERSION`] in the
+/// same change. The reader backs this up: [`CurrentCpuPage::cpu`] refuses an id at or past the
+/// bound as [`ReadError::OutOfRange`].
 ///
 /// Name: ratified 2026-11-19 (UTC). Kept over `MAXIMUM_CPUS`: it bounds ids, and is not a count.
 ///
@@ -110,12 +125,12 @@ pub const UNSCHEDULED: u64 = u64::MAX;
 /// # #[repr(align(8))]
 /// # struct Aligned([u8; current_cpu_contract::PAGE_CONTENT_BYTES]);
 /// # let mut bytes = Aligned(build_page());
-/// # let page_virtual_address = bytes.0.as_mut_ptr() as u64;
+/// # let frame = bytes.0.as_mut_ptr().cast();
 /// # // SAFETY: as in `CurrentCpuPage`'s example.
-/// # unsafe { publish(page_virtual_address, 3) };
+/// # unsafe { publish(frame, 3) };
 /// # // SAFETY: as in `CurrentCpuPage`'s example.
-/// # let page = unsafe { CurrentCpuPage::new(page_virtual_address) };
-/// if let Some(cpu) = page.cpu() {
+/// # let page = unsafe { CurrentCpuPage::new(frame) };
+/// if let Ok(cpu) = page.cpu() {
 ///     caches[cpu] += 1;
 /// }
 /// ```
@@ -131,6 +146,8 @@ const MAGIC_OFFSET_BYTES: usize = 0;
 pub const CPU_OFFSET_BYTES: u64 = MAGIC_OFFSET_BYTES as u64 + 8;
 
 const CPU_OFFSET: usize = CPU_OFFSET_BYTES as usize;
+const MAGIC_WORD_INDEX: usize = MAGIC_OFFSET_BYTES / 8;
+const CPU_WORD_INDEX: usize = CPU_OFFSET / 8;
 const ALLOWANCE_OFFSET_BYTES: usize = CPU_OFFSET + 8;
 const TICK_HERTZ_OFFSET_BYTES: usize = ALLOWANCE_OFFSET_BYTES + 8;
 
@@ -140,6 +157,12 @@ const TICK_HERTZ_OFFSET_BYTES: usize = ALLOWANCE_OFFSET_BYTES + 8;
 ///
 /// Name: ratified 2026-11-19 (UTC). The bytes are the page's content, not the whole page it is mapped as.
 pub const PAGE_CONTENT_BYTES: usize = TICK_HERTZ_OFFSET_BYTES + 8;
+
+/// The page's words: four, the magic, the CPU, the allowance and the tick, each eight bytes. The
+/// pointer [`CurrentCpuPage::new`] and [`publish`] take is to this many atomic words.
+///
+/// Name: provisional, the spelling `moho_abi::clock::WORDS` has.
+pub const WORDS: usize = PAGE_CONTENT_BYTES / 8;
 
 /// How many threads of one process can each have a page: the slots below
 /// [`PAGE_VIRTUAL_ADDRESS`] in `moho_abi::layout::PROCESS_PAGES`. Slot `k` is at
@@ -212,27 +235,20 @@ pub fn build_page_with(
 ///
 /// # Safety
 ///
-/// `page_virtual_address` must name a mapped, 8-byte-aligned buffer of at least
-/// [`PAGE_CONTENT_BYTES`] bytes that this caller is the only writer of, live for the duration of
-/// the call. In a kernel that is its direct-map view of a frame the address space owns and nothing
-/// else can reach.
+/// `page` must point at a mapped, 8-byte-aligned page of [`WORDS`] words that this caller is the
+/// only writer of, live for the duration of the call. In a kernel that is its direct-map view of a
+/// frame the address space owns and nothing else can reach.
 ///
-/// Name: ratified 2026-11-19 (UTC). The parameter `page_virtual_address` too.
+/// Name: ratified 2026-11-19 (UTC). The parameter `page` is provisional, the spelling
+/// `moho_abi::clock::ClockWriter::new` has.
 #[inline]
-pub unsafe fn publish(page_virtual_address: u64, cpu: u64) {
-    debug_assert!(
-        page_virtual_address.is_multiple_of(8),
-        "the page is 8-aligned"
-    );
+pub unsafe fn publish(page: *mut [AtomicU64; WORDS], cpu: u64) {
+    debug_assert!(page.is_aligned(), "the page is 8-aligned");
     debug_assert!(cpu != UNSCHEDULED, "publishing the sentinel un-publishes");
     debug_assert!(cpu < CPU_ID_BOUND as u64, "the id is inside the bound");
-    // SAFETY: the caller's contract gives us a live, aligned, exclusively written buffer of at
-    // least `PAGE_CONTENT_BYTES`, and `CPU_OFFSET_BYTES + 8` is inside it.
-    // `wrapping_add` because the wrap cannot happen and this runs on every context switch (release
-    // builds check overflow): the contract says `page_virtual_address` starts a live buffer of
-    // `PAGE_CONTENT_BYTES`, and no live buffer runs past the top of the address space.
-    let word =
-        unsafe { &*(page_virtual_address.wrapping_add(CPU_OFFSET_BYTES) as *const AtomicU64) };
+    // SAFETY: the caller's contract gives us a live, aligned, exclusively written page of `WORDS`
+    // words, and `CPU_WORD_INDEX` is below `WORDS`.
+    let word = unsafe { &(*page)[CPU_WORD_INDEX] };
     word.store(cpu, Ordering::Relaxed);
 }
 
@@ -252,17 +268,17 @@ pub unsafe fn publish(page_virtual_address: u64, cpu: u64) {
 /// # struct Aligned([u8; current_cpu_contract::PAGE_CONTENT_BYTES]);
 /// // The kernel's page is a frame; a test's must be given the frame's alignment by hand.
 /// let mut bytes = Aligned(build_page());
-/// let page_virtual_address = bytes.0.as_mut_ptr() as u64;
+/// let frame = bytes.0.as_mut_ptr().cast();
 /// // SAFETY: `bytes` is a live, 8-aligned buffer of exactly `PAGE_CONTENT_BYTES` for this block,
 /// // built by `build_page`, and this thread is its only writer.
-/// unsafe { publish(page_virtual_address, 3) };
+/// unsafe { publish(frame, 3) };
 /// // SAFETY: as above.
-/// let page = unsafe { CurrentCpuPage::new(page_virtual_address) };
-/// assert_eq!(page.cpu(), Some(3));
+/// let page = unsafe { CurrentCpuPage::new(frame) };
+/// assert_eq!(page.cpu(), Ok(3));
 /// ```
 #[derive(Debug, Clone, Copy)]
 pub struct CurrentCpuPage {
-    base: *const u8,
+    base: *const AtomicU64,
 }
 
 // Deliberately neither `Send` nor `Sync`, unlike `moho_abi::counter_frequency::CounterFrequencyPage`:
@@ -270,84 +286,149 @@ pub struct CurrentCpuPage {
 // pointer makes the type neither by default.
 
 impl CurrentCpuPage {
-    /// Name the current-CPU page mapped at `virtual_address`.
+    /// Name the current-CPU page mapped at `page`. The page has no safe reader over its bytes:
+    /// the kernel writes the CPU word while this thread reads it, so every access is one of the
+    /// page's atomic loads, through this pointer.
     ///
     /// # Safety
     ///
-    /// `virtual_address` must be a mapped, 8-byte-aligned buffer of at least
-    /// [`PAGE_CONTENT_BYTES`] bytes (a page [`build_page`] wrote, or a zeroed frame, which reads as
-    /// "unknown"), and it must stay mapped for as long as this value is used. A kernel maps exactly
-    /// such a page, read-only, at [`PAGE_VIRTUAL_ADDRESS`]; see the crate's `BUGS` section for the
-    /// shape that does not get one.
+    /// `page` must point at a mapped, 8-byte-aligned page of [`WORDS`] words (a page
+    /// [`build_page`] wrote, or a zeroed frame, which reads as [`ReadError::Unknown`]), and it
+    /// must stay mapped for as long as this value is used. A read-only mapping is enough: a
+    /// `CurrentCpuPage` only loads. A kernel maps exactly such a page, read-only, at
+    /// [`PAGE_VIRTUAL_ADDRESS`]; see the crate's `BUGS` section for the shape that does not get one.
     ///
-    /// Name: ratified 2026-11-19 (UTC). The parameter `virtual_address` too.
-    pub const unsafe fn new(virtual_address: u64) -> Self {
-        debug_assert!(virtual_address.is_multiple_of(8), "the page is 8-aligned");
-        CurrentCpuPage {
-            base: virtual_address as *const u8,
-        }
+    /// Name: ratified 2026-11-19 (UTC). The parameter `page` is provisional, the spelling
+    /// `moho_abi::clock::ClockPage::new` has.
+    pub const unsafe fn new(page: *const [AtomicU64; WORDS]) -> Self {
+        CurrentCpuPage { base: page.cast() }
     }
 
-    /// The little-endian word at `off`, or `None` if this page is unrecognized (a frame nobody
-    /// prepared). The magic is checked on every call rather than once at startup because the page
-    /// is one cache line, so the check is in the line the answer is in and costs a compare rather
-    /// than a miss.
-    fn word(&self, off: usize) -> Option<u64> {
-        // SAFETY: `new`'s contract: `base` names at least `PAGE_CONTENT_BYTES` mapped, stable bytes.
-        let magic = unsafe { core::slice::from_raw_parts(self.base, 8) };
+    /// The word at `index`, or why this page is not one this build reads. The magic is checked on
+    /// every call rather than once at startup because the page is one cache line, so the check is
+    /// in the line the answer is in and costs a compare rather than a miss.
+    fn word(&self, index: usize) -> Result<u64, ReadError> {
+        // SAFETY: `new`'s contract: `base` names `WORDS` mapped, aligned atomic words, and every
+        // index this crate passes is below `WORDS`. The offset keeps the pointer's provenance, so
+        // a checker can tie the load to the page it came from.
+        let load = |i: usize| unsafe { &*self.base.add(i) }.load(Ordering::Relaxed);
+        let magic = load(MAGIC_WORD_INDEX).to_ne_bytes();
         if magic != MAGIC {
-            return None;
+            // The first seven bytes name this page; only the version digit differs.
+            if magic[..7] == MAGIC[..7] {
+                return Err(ReadError::OtherVersion { digit: magic[7] });
+            }
+            return Err(ReadError::Unknown);
         }
-        // SAFETY: `new`'s contract again, plus its alignment clause: every word is 8-aligned
-        // because `base` is and every offset is a multiple of 8. The offset keeps the pointer's
-        // provenance, so a checker can tie the load to the buffer it came from.
-        #[allow(clippy::cast_ptr_alignment)]
-        let word = unsafe { &*self.base.add(off).cast::<AtomicU64>() };
-        Some(word.load(Ordering::Relaxed))
+        Ok(load(index))
     }
 
     /// How many cores this thread's process may use (the answer a standard library gives for
-    /// available parallelism), or `None` for an unrecognized page or one built without an
-    /// allowance. An allowance the target cannot hold reads as unknown, never as a truncated count.
+    /// available parallelism). An allowance the target cannot hold is refused, never truncated.
     /// One load, never written after the page is built, so it needs no ordering.
     ///
-    /// Name: ratified 2026-11-19 (UTC).
-    pub fn allowance(&self) -> Option<NonZeroUsize> {
-        usize::try_from(self.word(ALLOWANCE_OFFSET_BYTES)?)
-            .ok()
-            .and_then(NonZeroUsize::new)
-    }
-
-    /// The scheduler tick's rate in hertz, and so the resolution of every timed wait, or `None` for
-    /// an unrecognized page or one built without it. A kernel that checks deadlines only from its
-    /// tick fires a timer at the first tick at or after its deadline: a wait asked for 1 ms lasts
-    /// up to `1 / tick_hertz` seconds. The rate is the kernel's to choose and it publishes it here,
-    /// the one page every process on every architecture has. One load, never written after the page
-    /// is built.
+    /// # Errors
+    ///
+    /// [`ReadError::Unknown`] or [`ReadError::OtherVersion`] for a page this build does not read,
+    /// [`ReadError::Unset`] for a page built without an allowance, and [`ReadError::OutOfRange`]
+    /// for one past `usize`.
     ///
     /// Name: ratified 2026-11-19 (UTC).
-    pub fn tick_hertz(&self) -> Option<NonZeroU64> {
-        NonZeroU64::new(self.word(TICK_HERTZ_OFFSET_BYTES)?)
+    pub fn allowance(&self) -> Result<NonZeroUsize, ReadError> {
+        let value = self.word(ALLOWANCE_OFFSET_BYTES / 8)?;
+        let allowance = usize::try_from(value).map_err(|_| ReadError::OutOfRange { value })?;
+        NonZeroUsize::new(allowance).ok_or(ReadError::Unset)
     }
 
-    /// Which CPU this thread is running on, or `None` if this page is unrecognized (a frame
-    /// nobody prepared), its thread has never been switched in, or the published id is one this
-    /// crate's bound cannot index. Never a fabricated 0.
+    /// The scheduler tick's rate in hertz, and so the resolution of every timed wait. A kernel
+    /// that checks deadlines only from its tick fires a timer at the first tick at or after its
+    /// deadline: a wait asked for 1 ms lasts up to `1 / tick_hertz` seconds. The rate is the
+    /// kernel's to choose and it publishes it here, the one page every process on every
+    /// architecture has. One load, never written after the page is built.
     ///
-    /// An id at or past [`CPU_ID_BOUND`] reads as unknown, so the answer always indexes an array
-    /// of `CPU_ID_BOUND` elements.
+    /// # Errors
+    ///
+    /// [`ReadError::Unknown`] or [`ReadError::OtherVersion`] for a page this build does not read,
+    /// and [`ReadError::Unset`] for a page built without a tick.
+    ///
+    /// Name: ratified 2026-11-19 (UTC).
+    pub fn tick_hertz(&self) -> Result<NonZeroU64, ReadError> {
+        NonZeroU64::new(self.word(TICK_HERTZ_OFFSET_BYTES / 8)?).ok_or(ReadError::Unset)
+    }
+
+    /// Which CPU this thread is running on. Never a fabricated 0: the answer always indexes an
+    /// array of [`CPU_ID_BOUND`] elements.
     ///
     /// Two aligned loads and three comparisons, no system call.
     ///
+    /// # Errors
+    ///
+    /// [`ReadError::Unknown`] or [`ReadError::OtherVersion`] for a page this build does not read,
+    /// [`ReadError::Unset`] when the thread has never been switched in ([`UNSCHEDULED`]), and
+    /// [`ReadError::OutOfRange`] for an id at or past [`CPU_ID_BOUND`].
+    ///
     /// Name: ratified 2026-11-19 (UTC).
-    pub fn cpu(&self) -> Option<usize> {
-        match self.word(CPU_OFFSET)? {
-            UNSCHEDULED => None,
-            cpu if cpu >= CPU_ID_BOUND as u64 => None,
-            cpu => Some(cpu as usize),
+    pub fn cpu(&self) -> Result<usize, ReadError> {
+        match self.word(CPU_WORD_INDEX)? {
+            UNSCHEDULED => Err(ReadError::Unset),
+            value if value >= CPU_ID_BOUND as u64 => Err(ReadError::OutOfRange { value }),
+            cpu => Ok(cpu as usize),
         }
     }
 }
+
+/// Why a [`CurrentCpuPage`] reader gave no answer. Each refusal points at a different cause, so a
+/// reader can tell a frame nobody prepared from a writer of a newer layout, and both from a word
+/// the kernel has not written yet.
+///
+/// Name: provisional, the form `moho_abi::counter_frequency::ReadError` has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum ReadError {
+    /// The page does not start with [`MAGIC`] or with a current-CPU magic of another version: a
+    /// frame nobody prepared, or a page of another kind.
+    Unknown,
+    /// The page starts with a current-CPU magic whose version digit is `digit`, not the digit of
+    /// this build's [`VERSION`]: a page from a writer of another layout, which this build cannot
+    /// read.
+    #[non_exhaustive]
+    OtherVersion {
+        /// The digit the page's magic ends with.
+        digit: u8,
+    },
+    /// The word holds the value that means the kernel has not written it: [`UNSCHEDULED`] for the
+    /// CPU, zero for the allowance and the tick.
+    Unset,
+    /// The word holds a value this build cannot use: a CPU id at or past [`CPU_ID_BOUND`], or an
+    /// allowance past `usize`.
+    #[non_exhaustive]
+    OutOfRange {
+        /// The word the page holds.
+        value: u64,
+    },
+}
+
+impl core::fmt::Display for ReadError {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            ReadError::Unknown => formatter.write_str("the page is not a current-CPU page"),
+            ReadError::OtherVersion { digit } => write!(
+                formatter,
+                "the page is a current-CPU page of version digit {}, not {}",
+                *digit as char, MAGIC[7] as char
+            ),
+            ReadError::Unset => formatter.write_str("the kernel has not written the word"),
+            ReadError::OutOfRange { value } => {
+                write!(
+                    formatter,
+                    "the page holds {value}, which this build cannot use"
+                )
+            }
+        }
+    }
+}
+
+impl core::error::Error for ReadError {}
 
 #[cfg(test)]
 mod tests {
@@ -362,8 +443,8 @@ mod tests {
     struct Aligned([u8; PAGE_CONTENT_BYTES]);
 
     impl Aligned {
-        fn virtual_address(&mut self) -> u64 {
-            self.0.as_mut_ptr() as u64
+        fn frame(&mut self) -> *mut [AtomicU64; WORDS] {
+            self.0.as_mut_ptr().cast()
         }
 
         /// Store `word` in the CPU word the way a writer built with another bound or an older
@@ -376,26 +457,26 @@ mod tests {
         fn publish(&mut self, cpu: u64) {
             // SAFETY: `self` is a live, 8-aligned buffer of exactly `PAGE_CONTENT_BYTES`, borrowed
             // mutably for the call, so this thread is its only writer.
-            unsafe { publish(self.virtual_address(), cpu) }
+            unsafe { publish(self.frame(), cpu) }
         }
 
         /// [`CurrentCpuPage::cpu`] over this buffer. The page value never leaves the call, so it
         /// cannot outlive the buffer it names.
-        fn cpu(&mut self) -> Option<usize> {
+        fn cpu(&mut self) -> Result<usize, ReadError> {
             // SAFETY: as `publish`; the page is read and dropped while `self` is borrowed.
-            unsafe { CurrentCpuPage::new(self.virtual_address()) }.cpu()
+            unsafe { CurrentCpuPage::new(self.frame()) }.cpu()
         }
 
         /// [`CurrentCpuPage::allowance`] over this buffer, under `cpu`'s argument.
-        fn allowance(&mut self) -> Option<core::num::NonZeroUsize> {
+        fn allowance(&mut self) -> Result<NonZeroUsize, ReadError> {
             // SAFETY: as `cpu`.
-            unsafe { CurrentCpuPage::new(self.virtual_address()) }.allowance()
+            unsafe { CurrentCpuPage::new(self.frame()) }.allowance()
         }
 
         /// [`CurrentCpuPage::tick_hertz`] over this buffer, under `cpu`'s argument.
-        fn tick_hertz(&mut self) -> Option<core::num::NonZeroU64> {
+        fn tick_hertz(&mut self) -> Result<NonZeroU64, ReadError> {
             // SAFETY: as `cpu`.
-            unsafe { CurrentCpuPage::new(self.virtual_address()) }.tick_hertz()
+            unsafe { CurrentCpuPage::new(self.frame()) }.tick_hertz()
         }
     }
 
@@ -409,7 +490,7 @@ mod tests {
     fn a_published_cpu_reads_back() {
         let mut bytes = aligned_page();
         bytes.publish(2);
-        assert_eq!(bytes.cpu(), Some(2));
+        assert_eq!(bytes.cpu(), Ok(2));
     }
 
     /// **Zero is an answer, not an absence**, which is the whole reason the unset state is a magic
@@ -418,14 +499,14 @@ mod tests {
     fn cpu_zero_is_a_real_answer() {
         let mut bytes = aligned_page();
         bytes.publish(0);
-        assert_eq!(bytes.cpu(), Some(0));
+        assert_eq!(bytes.cpu(), Ok(0));
     }
 
     /// A frame nobody prepared reads as unknown, not as CPU 0.
     #[test]
     fn a_zeroed_frame_reads_as_unknown() {
         let mut zeroed = Aligned([0u8; PAGE_CONTENT_BYTES]);
-        assert_eq!(zeroed.cpu(), None);
+        assert_eq!(zeroed.cpu(), Err(ReadError::Unknown));
     }
 
     /// A prepared page whose thread has never been switched in reads as unknown, and the sentinel
@@ -437,7 +518,7 @@ mod tests {
             &bytes.0[CPU_OFFSET..CPU_OFFSET + 8],
             &UNSCHEDULED.to_le_bytes()
         );
-        assert_eq!(bytes.cpu(), None);
+        assert_eq!(bytes.cpu(), Err(ReadError::Unset));
     }
 
     /// An unrecognized magic refuses the answer even when the word after it is a plausible core
@@ -448,7 +529,22 @@ mod tests {
         let mut bytes = aligned_page();
         bytes.0[MAGIC_OFFSET_BYTES] ^= 0xff;
         bytes.publish(1);
-        assert_eq!(bytes.cpu(), None);
+        assert_eq!(bytes.cpu(), Err(ReadError::Unknown));
+        assert_eq!(bytes.allowance(), Err(ReadError::Unknown));
+        assert_eq!(bytes.tick_hertz(), Err(ReadError::Unknown));
+    }
+
+    /// A magic that matches in all but its version digit is a refusal of its own, naming the
+    /// digit, so a reader can tell a newer kernel's page from a frame nobody prepared.
+    #[test]
+    fn a_magic_of_another_version_is_its_own_refusal() {
+        let mut bytes = Aligned(build_page_with(NonZeroU64::new(4), NonZeroU64::new(100)));
+        bytes.publish(1);
+        bytes.0[MAGIC_OFFSET_BYTES + 7] = b'2';
+        let refused = ReadError::OtherVersion { digit: b'2' };
+        assert_eq!(bytes.cpu(), Err(refused));
+        assert_eq!(bytes.allowance(), Err(refused));
+        assert_eq!(bytes.tick_hertz(), Err(refused));
     }
 
     /// Publishing twice is what a migration looks like from this page's side: the second write
@@ -458,7 +554,7 @@ mod tests {
         let mut bytes = aligned_page();
         bytes.publish(3);
         bytes.publish(1);
-        assert_eq!(bytes.cpu(), Some(1));
+        assert_eq!(bytes.cpu(), Ok(1));
     }
 
     /// Every CPU id this kernel can hand out survives the round trip, including the top of the
@@ -468,7 +564,7 @@ mod tests {
         let mut bytes = aligned_page();
         for id in 0..CPU_ID_BOUND {
             bytes.publish(id as u64);
-            assert_eq!(bytes.cpu(), Some(id));
+            assert_eq!(bytes.cpu(), Ok(id));
         }
     }
 
@@ -478,13 +574,13 @@ mod tests {
     fn an_id_past_the_bound_reads_as_unknown() {
         let mut bytes = aligned_page();
         bytes.publish(CPU_ID_BOUND as u64 - 1);
-        assert_eq!(bytes.cpu(), Some(CPU_ID_BOUND - 1));
-        bytes.write_cpu_word(CPU_ID_BOUND as u64);
-        assert_eq!(bytes.cpu(), None);
-        bytes.write_cpu_word(CPU_ID_BOUND as u64 + 1);
-        assert_eq!(bytes.cpu(), None);
+        assert_eq!(bytes.cpu(), Ok(CPU_ID_BOUND - 1));
+        for value in [CPU_ID_BOUND as u64, CPU_ID_BOUND as u64 + 1] {
+            bytes.write_cpu_word(value);
+            assert_eq!(bytes.cpu(), Err(ReadError::OutOfRange { value }));
+        }
         bytes.write_cpu_word(UNSCHEDULED);
-        assert_eq!(bytes.cpu(), None);
+        assert_eq!(bytes.cpu(), Err(ReadError::Unset));
     }
 
     /// **The allowance reads back, and a page built without one has no answer**, which is what keeps
@@ -493,9 +589,13 @@ mod tests {
     fn the_allowance_reads_back_and_none_is_unknown() {
         let mut with = Aligned(build_page_with(NonZeroU64::new(4), NonZeroU64::new(100)));
         let mut without = aligned_page();
-        assert_eq!(with.allowance().map(|n| n.get()), Some(4));
-        assert_eq!(without.allowance(), None);
-        assert_eq!(with.cpu(), None, "an allowance is not a CPU");
+        assert_eq!(with.allowance().map(|n| n.get()), Ok(4));
+        assert_eq!(without.allowance(), Err(ReadError::Unset));
+        assert_eq!(
+            with.cpu(),
+            Err(ReadError::Unset),
+            "an allowance is not a CPU"
+        );
     }
 
     /// **The tick reads back from its own word, and a page built without one has no answer**, so
@@ -504,10 +604,10 @@ mod tests {
     fn the_tick_reads_back_and_none_is_unknown() {
         let mut with = Aligned(build_page_with(NonZeroU64::new(4), NonZeroU64::new(100)));
         let mut without = Aligned(build_page_with(NonZeroU64::new(4), None));
-        assert_eq!(with.tick_hertz().map(|n| n.get()), Some(100));
-        assert_eq!(without.tick_hertz(), None);
+        assert_eq!(with.tick_hertz().map(|n| n.get()), Ok(100));
+        assert_eq!(without.tick_hertz(), Err(ReadError::Unset));
         let mut zeroed = aligned_page();
-        assert_eq!(zeroed.tick_hertz(), None);
+        assert_eq!(zeroed.tick_hertz(), Err(ReadError::Unset));
     }
 
     /// Every thread page slot is inside `PROCESS_PAGES`, slot 0 is the page every thread read
@@ -534,6 +634,7 @@ mod tests {
     #[test]
     fn the_magic_is_the_one_published_programs_compare() {
         assert_eq!(&MAGIC, b"CURRCPU1");
+        assert_eq!(VERSION, 1 << 16);
     }
 
     /// The layout constants do not overlap and the page fits in one frame and one cache line,
@@ -546,6 +647,7 @@ mod tests {
         assert_eq!(ALLOWANCE_OFFSET_BYTES, 16);
         assert_eq!(TICK_HERTZ_OFFSET_BYTES, 24);
         assert_eq!(PAGE_CONTENT_BYTES, 32);
+        assert_eq!(WORDS, 4);
         assert!(
             PAGE_CONTENT_BYTES <= 64,
             "the page must fit in one cache line"
@@ -587,7 +689,7 @@ mod verification {
     }
 
     /// Falsification: replayable `crates/current_cpu_contract/falsifications/verification.the_readers_answer_only_what_the_page_holds.patch`
-    /// **Each reader answers `Some` exactly when the magic matches and its word is a real answer**,
+    /// **Each reader answers `Ok` exactly when the magic matches and its word is a real answer**,
     /// over every 32-byte frame: the CPU when it is neither the sentinel nor at or past the bound,
     /// the allowance and the tick when they are nonzero.
     #[kani::proof]
@@ -595,25 +697,25 @@ mod verification {
         let mut frame = Aligned(kani::any());
         let bytes = frame.0;
         // SAFETY: `frame` is a live, 8-aligned buffer of exactly `PAGE_CONTENT_BYTES`.
-        let page = unsafe { CurrentCpuPage::new(frame.0.as_mut_ptr() as u64) };
+        let page = unsafe { CurrentCpuPage::new(frame.0.as_mut_ptr().cast()) };
         let magic_matches = bytes[..8] == MAGIC;
         let cpu = word(&bytes, CPU_OFFSET);
         let allowance = word(&bytes, ALLOWANCE_OFFSET_BYTES);
         let tick = word(&bytes, TICK_HERTZ_OFFSET_BYTES);
         if magic_matches && cpu != UNSCHEDULED && cpu < CPU_ID_BOUND as u64 {
-            assert_eq!(page.cpu(), Some(cpu as usize));
+            assert_eq!(page.cpu(), Ok(cpu as usize));
         } else {
-            assert_eq!(page.cpu(), None);
+            assert!(page.cpu().is_err());
         }
         if magic_matches && allowance != 0 {
-            assert_eq!(page.allowance().map(|n| n.get() as u64), Some(allowance));
+            assert_eq!(page.allowance().map(|n| n.get() as u64), Ok(allowance));
         } else {
-            assert_eq!(page.allowance(), None);
+            assert!(page.allowance().is_err());
         }
         if magic_matches && tick != 0 {
-            assert_eq!(page.tick_hertz().map(NonZeroU64::get), Some(tick));
+            assert_eq!(page.tick_hertz().map(NonZeroU64::get), Ok(tick));
         } else {
-            assert_eq!(page.tick_hertz(), None);
+            assert!(page.tick_hertz().is_err());
         }
     }
 
@@ -626,12 +728,12 @@ mod verification {
         let tick = NonZeroU64::new(kani::any());
         let mut frame = Aligned(build_page_with(allowance, tick));
         // SAFETY: `frame` is a live, 8-aligned buffer of exactly `PAGE_CONTENT_BYTES`.
-        let page = unsafe { CurrentCpuPage::new(frame.0.as_mut_ptr() as u64) };
+        let page = unsafe { CurrentCpuPage::new(frame.0.as_mut_ptr().cast()) };
         assert_eq!(
-            page.allowance().map(|n| n.get() as u64),
+            page.allowance().map(|n| n.get() as u64).ok(),
             allowance.map(NonZeroU64::get)
         );
-        assert_eq!(page.tick_hertz(), tick);
-        assert_eq!(page.cpu(), None);
+        assert_eq!(page.tick_hertz().ok(), tick);
+        assert_eq!(page.cpu(), Err(ReadError::Unset));
     }
 }
