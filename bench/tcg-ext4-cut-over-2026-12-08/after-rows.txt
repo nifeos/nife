@@ -1,0 +1,10 @@
+benchmark             ticks    iters   ticks/iter    ns/iter
+fs_read            31508165     2000        15754     252065
+fs_payload_fill       838663       16        52416     838663
+fs_seq_write       18290049       16      1143128   18290049
+fs_seq_read         6814481       16       425905    6814481
+fs_rand_read        8216544       16       513534    8216544
+fs_record_read    250702008       16     15668875  250702008
+fs_rand_write     125204670       16      7825291  125204670
+fs_walk            25618052        1     25618052  409888832
+fs_walk_bound      49111762        1     49111762  785788192

@@ -47,7 +47,8 @@ fn unmodified_ripgrep_runs_and_has_no_arguments_to_run_on() {
     let faults_before = USER_FAULTS.load(Ordering::Relaxed);
     let Some(rg) = fs_service::start_std_full(
         block_server_image(),
-        program("redoxfs_server").expect("no redoxfs_server program in the initial ramdisk"),
+        crate::user::fs_service::fs_server_image()
+            .expect("no file server program in the initial ramdisk"),
         image,
     ) else {
         crate::testing::skip!("no RedoxFS disk attached");
@@ -130,7 +131,8 @@ fn run_confined(
     let faults_before = USER_FAULTS.load(Ordering::Relaxed);
     let spawned = fs_service::start_std_narrowed(
         block_server_image(),
-        program("redoxfs_server").expect("no redoxfs_server program in the initial ramdisk"),
+        crate::user::fs_service::fs_server_image()
+            .expect("no file server program in the initial ramdisk"),
         caretaker_image(),
         image,
         file_system_fixture::walk::ROOT,
@@ -299,7 +301,8 @@ fn a_walk_through_a_bound_grant_is_priced() {
     skip_without_the_walk!();
     let Some(spawned) = fs_service::start_std_bound(
         block_server_image(),
-        program("redoxfs_server").expect("no redoxfs_server program in the initial ramdisk"),
+        crate::user::fs_service::fs_server_image()
+            .expect("no file server program in the initial ramdisk"),
         program("std_exerciser").expect("no std_exerciser program in the initial ramdisk"),
         tree::ROOT,
         directory::rights::ENUMERATE | directory::rights::READ | directory::rights::DESCEND,
@@ -352,7 +355,8 @@ fn a_bound_grant_reaches_nothing_outside_it() {
     skip_without_the_walk!();
     let Some(grant) = fs_service::bind_subtree(
         block_server_image(),
-        program("redoxfs_server").expect("no redoxfs_server program in the initial ramdisk"),
+        crate::user::fs_service::fs_server_image()
+            .expect("no file server program in the initial ramdisk"),
         tree::ROOT,
         rights::ENUMERATE | rights::READ | rights::DESCEND,
     ) else {

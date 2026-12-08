@@ -1,0 +1,26 @@
+Falsifies `system_tests::user::revoke_authority_window_tests::a_device_revoke_whose_capability_was_taken_back_takes_nothing`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect is the tree as it stood until 2026-12-08 (UTC): the patch removes the re-check of the
+invoker's capability from the device-frame sweep, so `DeviceFrame::REVOKE` trusts the copy the
+system call read at entry. The revoker held at the seam has lost its capability to this thread's
+take-back, and when let go it takes the device from this thread in turn.
+
+Expected to fail: `assert!(kept, "a DeviceFrame::REVOKE ran on a capability taken back after its rights check ...")`.
+Replayed red on aarch64 on 2026-12-08 (UTC), at that assertion.
+
+**The assertion above the headline stays green under this patch**: the seam was reached and the
+take-back reached the revoker's own table, so the red means the claim rather than the fixture.
+
+diff --git a/kernel/src/sched/capabilities.rs b/kernel/src/sched/capabilities.rs
+--- a/kernel/src/sched/capabilities.rs
++++ b/kernel/src/sched/capabilities.rs
+@@ -148,7 +148,6 @@
+     let Some(sched) = guard.as_mut() else {
+         return Ok(());
+     };
+-    check_authority(authority)?;
+     let keeper = current_thread_id();
+     let overlaps = |object: &crate::capability_object::Object| match object {
+         crate::capability_object::Object::DeviceFrame(base, pages) => {

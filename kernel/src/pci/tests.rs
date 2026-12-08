@@ -87,7 +87,7 @@ fn the_discovered_pci_windows_are_the_machines_own_and_match_the_old_constants()
         .expect("the bridge's reg parses");
     assert_eq!(n, 1, "one host bridge, one register window");
     assert_eq!(
-        (regs[0].start, regs[0].size_bytes),
+        (regs[0].start(), regs[0].size_bytes()),
         ecam,
         "the recorded ECAM window is not the tree's"
     );

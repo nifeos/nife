@@ -49,12 +49,12 @@ fn the_th1520_plic_register_block_is_found_40_bits_up() {
         found,
         "no compatible in the shared list names the TH1520's PLIC"
     );
-    assert_eq!(plic[0].start, 0xff_d800_0000);
-    assert_eq!(plic[0].size_bytes, 0x0100_0000);
+    assert_eq!(plic[0].start(), 0xff_d800_0000);
+    assert_eq!(plic[0].size_bytes(), 0x0100_0000);
 
     const SV39_HIGH_HALF: u64 = 1 << 38;
     assert!(
-        plic[0].start >= SV39_HIGH_HALF,
+        plic[0].start() >= SV39_HIGH_HALF,
         "the PLIC sits past the 256 GiB a pa + KERNEL_VA_BASE direct map can reach"
     );
 }

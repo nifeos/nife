@@ -70,7 +70,8 @@ is the gate, and the [decisions skill](../decisions/SKILL.md) holds the label, t
 
 ## Machine names in public text
 
-The lab machines argon, xenon and radon are public (2026-10-24 UTC). Those three may appear
+The lab machines argon, xenon and radon are public (2026-10-24 UTC), and so is krypton
+(2026-12-08 UTC). Those four may appear
 anywhere in nife: bench directories, milestone names, doc
 comments. Do not scrub or flag them.
 

@@ -266,6 +266,7 @@ pub fn schedule() {
         let here = cpu::current();
         here.switched_from.store(current, Ordering::Relaxed);
         here.switches.fetch_add(1, Ordering::Relaxed);
+        super::preemption::note_switch_in();
 
         // Read at the last point the lock is held, into the variable above, not the switch tuple.
         #[cfg(any(test, feature = "system_tests", feature = "cycle_counter_grant"))]
@@ -305,6 +306,9 @@ pub fn schedule() {
         // SAFETY: `prev_fp` and `next_fp` name the `FpState`s of the outgoing and incoming threads,
         // pinned by the same argument the two lines below make for their contexts.
         unsafe { crate::fp::hand_over(prev_fp, next_fp) };
+
+        #[cfg(feature = "system_tests")]
+        super::slow_switch::slow_switch_seam();
 
         // SAFETY: both pointers name live `Context`s owned by boxed `Thread`s in the map, and
         // interrupts are masked so nothing can reorder underneath us.

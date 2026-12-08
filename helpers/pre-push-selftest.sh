@@ -163,13 +163,17 @@ echo "pre-push selftest: the fleet half runs beside the text checks, is joined a
 
 # HUP, INT and TERM each refuse the push with their own status, end both halves and leave no file.
 # The launcher gives the hook the default INT, which a background job of this shell would ignore.
+# The bounds below are not a speed test: a hook that ignores the signal waits out its halves, which
+# sleep 300 s, so any bound well under that tells a live hook from a dead one. 120 s is generous
+# enough that a host at a load average of 64 does not turn it red (a hook that did end takes
+# milliseconds on an idle host, and the loop returns the moment it does).
 for half in "$repo/script/lint" "$repo/helpers/pre-push-fleet.sh"; do
 	cat >"$half" <<'STUB'
 #!/bin/sh
 cat >/dev/null
 [ "$1" != queued ] || exit 0
 echo $$ >"$FLEET_DIR/pid.$(basename "$0")"
-exec sleep 60
+exec sleep 300
 STUB
 done
 printf 'refs/heads/main %s refs/heads/main %s\n' "$after" "$before" >"$tmp/refs"
@@ -186,12 +190,12 @@ os.execvp("sh", ["sh", ".githooks/pre-push", "origin", sys.argv[1]])' "file://$t
 	tries=0
 	until [ -s "$FLEET_DIR/pid.lint" ] && [ -s "$FLEET_DIR/pid.pre-push-fleet.sh" ]; do
 		tries=$((tries + 1))
-		[ "$tries" -lt 300 ] || { echo "$me: the $signal fixture never started both halves" >&2; exit 1; }
+		[ "$tries" -lt 1200 ] || { echo "$me: the $signal fixture never started both halves" >&2; exit 1; }
 		sleep 0.1
 	done
 	kill -"$signal" "$pid"
 	tries=0
-	while kill -0 "$pid" 2>/dev/null && [ "$tries" -lt 100 ]; do
+	while kill -0 "$pid" 2>/dev/null && [ "$tries" -lt 1200 ]; do
 		sleep 0.1
 		tries=$((tries + 1))
 	done
@@ -209,7 +213,7 @@ os.execvp("sh", ["sh", ".githooks/pre-push", "origin", sys.argv[1]])' "file://$t
 			kill -KILL "$half"
 		fi
 	done
-	[ -n "$ended" ] || { echo "$me: a $signal did not end the hook within 10 s" >&2; exit 1; }
+	[ -n "$ended" ] || { echo "$me: a $signal did not end the hook within 120 s" >&2; exit 1; }
 	[ "$status" -eq "${want#*:}" ] || { echo "$me: a $signal ended the hook with $status, not ${want#*:}" >&2; exit 1; }
 	[ -z "$left" ] || { echo "$me: a $signal left a half running" >&2; exit 1; }
 	[ -z "$(ls "$tmp/tmp")" ] || { echo "$me: a $signal left $(ls "$tmp/tmp")" >&2; exit 1; }

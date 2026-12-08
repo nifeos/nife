@@ -86,13 +86,17 @@ fn a_masked_window_takes_no_preemption() {
 /// The window waits for the pending bit before the mask comes off, so delivery at `restore` is a
 /// matter of instructions, not of when the host raises the timer. The spin after `restore` is
 /// bounded at one tick period, far beyond the few cycles real hardware takes to deliver.
+///
+/// It counts this core's ticks taken, not its preemptions: the held tick may be the first one the
+/// thread sees since it was switched in, which preempts nothing (`sched::preemption`'s
+/// `TICK_SEEN`).
 #[test_case]
 fn unmasking_delivers_the_tick_that_was_held() {
     let was_enabled = crate::arch::interrupts::disable();
     // The core is fixed under the mask: the preemption may migrate this thread, and every later
     // read must be of the core that held the tick.
     let cpu = crate::cpu::id();
-    let count = || sched::preemptions_on(cpu);
+    let count = || crate::arch::timer::ticks_on(cpu);
     let before = count();
 
     crate::arch::timer::spin_for(three_tick_periods());
@@ -110,7 +114,7 @@ fn unmasking_delivers_the_tick_that_was_held() {
 
     assert!(
         after > before,
-        "a tick was pending when the mask came off and no preemption followed within a tick \
+        "a tick was pending when the mask came off and this core took none within a tick \
          period, so the tick held across the mask was dropped rather than deferred; masking a \
          benchmark window would then be starving the scheduler rather than excluding it",
     );
