@@ -120,8 +120,8 @@ impl RootPort {
                 .position(|n| n == wanted)
                 .and_then(|i| regions.get(i))
                 .map(|r| Window {
-                    physical_address: r.start,
-                    size_bytes: r.size_bytes,
+                    physical_address: r.start(),
+                    size_bytes: r.size_bytes(),
                 })
         };
         let (Some(bridge), Some(configuration)) = (named(b"apb"), named(b"cfg")) else {

@@ -84,8 +84,8 @@ fn discover_window<D>(
         }; MAXIMUM_REGISTER_ENTRIES];
         for (entry, region) in entries.iter_mut().zip(&regions[..n]) {
             *entry = PhysicalRegion {
-                base_physical_address: region.start,
-                size_bytes: region.size_bytes,
+                base_physical_address: region.start(),
+                size_bytes: region.size_bytes(),
             };
         }
         // A refusal says the node does not name the window plainly; the next spelling, then the

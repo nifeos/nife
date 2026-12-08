@@ -243,9 +243,9 @@ pub(crate) fn device_line_interrupts() -> Option<u64> {
 /// nifeos/record:design/naming/acronyms-and-abbreviations.md.
 pub fn initialize() {
     let found = crate::memory::gic_regions().expect("no interrupt controller in the DTB");
-    let gicd = crate::arch::mmu::phys_to_virt(found.distributor().start);
+    let gicd = crate::arch::mmu::phys_to_virt(found.distributor().start());
     let second = found.second_region();
-    let second_virt = crate::arch::mmu::phys_to_virt(second.start);
+    let second_virt = crate::arch::mmu::phys_to_virt(second.start());
 
     // `mmu::initialize` mapped both blocks as device memory at their device-tree length.
     let identification = match found {
@@ -275,7 +275,7 @@ pub fn initialize() {
             // SAFETY: the tree named a GICv3 here, its distributor confirmed it, and the
             // distributor
             // and the whole redistributor region are mapped device memory that nothing else drives.
-            unsafe { gicv3::initialize(gicd, second_virt, second.size_bytes) };
+            unsafe { gicv3::initialize(gicd, second_virt, second.size_bytes()) };
             initialize_this_cpu();
             if let Some((its, _)) = crate::memory::interrupt_translation_service_region() {
                 // SAFETY: the tree named an ITS here, `mmu::initialize` mapped its two frames as
@@ -332,8 +332,8 @@ pub(crate) fn print_summary() {
             cpu_interface,
         }) => crate::println!(
             "  interrupts       : GICv2, distributor {:#018x}, cpu interface {:#018x}",
-            distributor.start,
-            cpu_interface.start,
+            distributor.start(),
+            cpu_interface.start(),
         ),
         Some(Gic::V3 {
             distributor,
@@ -341,8 +341,8 @@ pub(crate) fn print_summary() {
         }) => crate::println!(
             "  interrupts       : GICv3, distributor {:#018x}, redistributors {:#018x}, cpu \
              interface in system registers",
-            distributor.start,
-            redistributors.start,
+            distributor.start(),
+            redistributors.start(),
         ),
         None => {
             crate::println!("  interrupts       : none (this machine's device tree names no GIC)");

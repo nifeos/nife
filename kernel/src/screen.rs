@@ -107,7 +107,7 @@ pub fn attach() -> Result<(Framebuffer, u32, u32), Why> {
     // translation `arch::mmu::map_everything` uses on the kernel image.
     let mut config = unsafe {
         FirmwareConfiguration::new(
-            crate::arch::mmu::phys_to_virt(node[0].start),
+            crate::arch::mmu::phys_to_virt(node[0].start()),
             scratch.cast::<u8>(),
             crate::arch::mmu::virt_to_phys(scratch as u64),
         )

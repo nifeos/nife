@@ -363,8 +363,8 @@ pub fn discover(
             Err(_) => continue,
         };
         return Ok(Some(Discovered {
-            base: reg[0].start,
-            size: reg[0].size_bytes,
+            base: reg[0].start(),
+            size: reg[0].size_bytes(),
             compatible,
             clocks_and_resets,
         }));
