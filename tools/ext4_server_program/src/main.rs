@@ -22,21 +22,8 @@
 //!   [`rsext4_volume::FIXED_SECONDS`].
 //! - **[`BLK_PAGE`]** and **[`FILE_PAGE`]**: the block channel and client windows, mapped as there.
 //!
-//! **The first START argument may enable a test's stop.** When it is [`STOP_ON_SEND`], a message
-//! on the file endpoint that carries no Reply is the order to stop: the program unmounts the
-//! volume, which commits the journal and leaves the file system clean for `e2fsck -fn`, says how
-//! that went on the readiness endpoint, and exits. A client of the contract always `CALL`s, so no
-//! request of the contract can mean it, and only the kernel's test leg passes the argument. Every
-//! other boot passes `0`, and such a message is dropped unanswered. A shipped store stops as
-//! milestone 853 (orderly shutdown closes the sync window) says, on a channel the starter holds.
-//!
-//! **Any other non-zero first START argument arms the crash injector**, under the rules
-//! `redoxfs_server`'s follows, from milestone 37 (prove RedoxFS's crash consistency): the program dies
-//! inside the `WRITE` request the first argument counts, from 1, after letting through as many
-//! block writes in it as the second argument says, laying the first bytes of the last one, as many
-//! as the third argument says, over the old block. It sends [`CUT`] on the readiness endpoint and
-//! traps. Zero, on every boot but a test's, leaves it inert. `system_initializer`'s restart probe
-//! passes `[2, 1, 2048]`.
+//! **The first START argument may enable a test's stop** ([`STOP_ON_SEND`]) **or arm the crash
+//! injector** (`inject`). Every boot but a test's passes `0`.
 //!
 //! # BUGS
 //!
@@ -80,7 +67,11 @@ const CLOCK_VIRTUAL_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES.page(0x00c0_0000
 /// The first START argument that makes a Reply-less message on the file endpoint the order to
 /// unmount and exit: `file_system_fixture::ext4_leg::STOP_ON_SEND`, which this workspace cannot
 /// import, since a shipped program links no test data. The kernel's test leg passes it and no
-/// other spawner does.
+/// other spawner does. On that order the program unmounts the volume, which commits the journal and
+/// leaves the file system clean for `e2fsck -fn`, says how that went on the readiness endpoint, and
+/// exits. A client of the contract always `CALL`s, so no request of the contract can mean it. On
+/// every other boot such a message is dropped unanswered; a shipped store stops as milestone 853
+/// (orderly shutdown closes the sync window) says, on a channel the starter holds.
 ///
 /// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-server-shipped.
 pub const STOP_ON_SEND: u64 = 0x0E40_5709;
@@ -91,8 +82,13 @@ pub const STOP_ON_SEND: u64 = 0x0E40_5709;
 /// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-cut-over.
 pub const CUT: u64 = 0x0C07_DEAD;
 
-/// The crash injector, armed by the START arguments and inert otherwise, counted as
-/// `redoxfs_server`'s is.
+/// The crash injector, armed by a non-zero first START argument other than [`STOP_ON_SEND`] and
+/// inert otherwise, under the rules `redoxfs_server`'s follows, from milestone 37 (prove RedoxFS's
+/// crash consistency). The program dies inside the `WRITE` request the first argument counts, from
+/// 1, after letting through as many block writes in it as the second argument says, laying the
+/// first bytes of the last one, as many as the third argument says, over the old block. It sends
+/// [`CUT`] on the readiness endpoint and traps. Zero, on every boot but a test's, leaves it inert.
+/// `system_initializer`'s restart probe passes `[2, 1, 2048]`.
 mod inject {
     use core::sync::atomic::{AtomicU64, Ordering};
 
