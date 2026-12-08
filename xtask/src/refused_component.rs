@@ -169,7 +169,7 @@ fn disks(machine: Machine, arch: &str) -> Result<Vec<(&'static str, PathBuf)>, S
         Machine::VirtualIo => {
             let image = nifefs_disk().ok_or("the disk image could not be built")?;
             write("-pci", &image)?;
-            write("-redoxfs", &blank)?;
+            write("-file", &blank)?;
             vec![("NIFE_DISK", write("", &image)?)]
         }
         Machine::NonVolatileMemoryExpress => vec![("NIFE_NVME", write("-nvme", &blank)?)],
