@@ -1,8 +1,8 @@
 //! **An `rsext4` mount as `ext4_server`'s [`Volume`]**, over any block device the server can read.
 //! The oracle's server path (`tools/ext4_oracle`, `bin/ext4_oracle_server.rs`) serves an image
 //! file through it, the ext4 fuzz targets (`tools/ext4_oracle_fuzz`) serve the generated corpus
-//! through it, and the test-only server program (`ext4_server_program`) serves a virtio disk
-//! through it under QEMU, so all three judge the same adapter. The oracle's write path
+//! through it, and the ext4 server program (`ext4_server_program`) serves a block device through
+//! it, under QEMU today, so all three judge the same adapter. The oracle's write path
 //! (`bin/ext4_oracle_server_write.rs`), the server program and this crate's own `ext4_from_tree`,
 //! which writes the ext4 twin of base-image's launch volume, mount it writable.
 //!
@@ -27,6 +27,7 @@
 
 extern crate alloc;
 
+use alloc::boxed::Box;
 use alloc::format;
 use alloc::rc::Rc;
 use alloc::string::String;
@@ -65,7 +66,7 @@ pub fn namespace(attribute_namespace: XattrNamespace) -> String {
 /// Name: provisional, minted 2026-11-26 (UTC) by lane/ext4-fuzz-rotation.
 pub fn mount<B: BlockDevice>(blocks: B) -> Result<Ext4Volume<B>, Ext4Error> {
     let sectors = Sectors::mount(blocks).map_err(|_| Ext4Error::io())?;
-    open(sectors, false)
+    open(sectors, false, FixedClock)
 }
 
 /// **Mount `blocks` read-write**, replaying the journal, as a writable volume: what `rsext4`
@@ -74,21 +75,38 @@ pub fn mount<B: BlockDevice>(blocks: B) -> Result<Ext4Volume<B>, Ext4Error> {
 ///
 /// Name: provisional, minted 2026-11-28 (UTC) by lane/190-ext4-server-write-oracle.
 pub fn mount_writable<B: BlockDevice>(blocks: B) -> Result<Ext4Volume<B>, Ext4Error> {
+    mount_writable_with_clock(blocks, FixedClock)
+}
+
+/// **[`mount_writable`], with the times of every change read from `clock`**: what a server that
+/// can read the wall clock mounts with, so an inode it writes, or a `UTIMENS` that asks for now,
+/// carries the time it was written.
+///
+/// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-server-shipped.
+pub fn mount_writable_with_clock<B: BlockDevice, C: WallClock + Clone + Send + 'static>(
+    blocks: B,
+    clock: C,
+) -> Result<Ext4Volume<B>, Ext4Error> {
     let sectors = Sectors::mount(blocks).map_err(|_| Ext4Error::io())?;
     if !sectors.is_writable() {
         return Err(Ext4Error::read_only());
     }
-    open(sectors, true)
+    open(sectors, true, clock)
 }
 
-fn open<B: BlockDevice>(sectors: Sectors<B>, writable: bool) -> Result<Ext4Volume<B>, Ext4Error> {
+fn open<B: BlockDevice, C: WallClock + Clone + Send + 'static>(
+    sectors: Sectors<B>,
+    writable: bool,
+    clock: C,
+) -> Result<Ext4Volume<B>, Ext4Error> {
     let flushes = Rc::new(Cell::new(0));
     let device = Device {
         sectors,
         writable,
         flushes: Rc::clone(&flushes),
     };
-    let services = MountServices::new(FixedClock, (), NoopObserver);
+    let stamps: Box<dyn WallClock> = Box::new(clock.clone());
+    let services = MountServices::new(ReadClock(clock), (), NoopObserver);
     let options = if writable {
         MountOptions::read_write()
     } else {
@@ -98,6 +116,7 @@ fn open<B: BlockDevice>(sectors: Sectors<B>, writable: bool) -> Result<Ext4Volum
         file_system,
         writable,
         flushes,
+        clock: stamps,
     })
 }
 
@@ -146,12 +165,49 @@ impl<B: BlockDevice> BlockIo for Device<B> {
     }
 }
 
-/// The clock every mount is given: one fixed time, the corpus's own `SOURCE_DATE_EPOCH`, which is
-/// also the time the write oracle tells `e2fsck` it is, so no inode reads as written in the future.
+/// **The wall clock a writable mount stamps its changes with**: nanoseconds since the Unix epoch,
+/// or `None` while the clock is not yet set, when the change gets [`FIXED_SECONDS`] instead.
+///
+/// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-server-shipped, after
+/// `redoxfs_server::WallClock`, the same reading for the other server.
+pub trait WallClock {
+    /// The time now, or `None` when it is not known.
+    fn wall_nanoseconds(&self) -> Option<u64>;
+}
+
+/// The time a change is stamped with when no clock can say: the corpus's own `SOURCE_DATE_EPOCH`,
+/// which is also the time the write oracle tells `e2fsck` it is, so no inode reads as written in
+/// the future.
+///
+/// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-server-shipped.
+pub const FIXED_SECONDS: u64 = 1_600_000_000;
+
+/// The clock [`mount`] and [`mount_writable`] are given: always [`FIXED_SECONDS`].
+#[derive(Clone)]
 struct FixedClock;
-impl Clock for FixedClock {
+impl WallClock for FixedClock {
+    fn wall_nanoseconds(&self) -> Option<u64> {
+        None
+    }
+}
+
+/// A [`WallClock`] as `rsext4` reads one.
+struct ReadClock<C>(C);
+impl<C: WallClock> Clock for ReadClock<C> {
     fn now(&self) -> Ext4Result<Ext4Timestamp> {
-        Ok(Ext4Timestamp::new(1_600_000_000, 0))
+        Ok(timestamp(self.0.wall_nanoseconds()))
+    }
+}
+
+/// The timestamp for a clock's reading: whole seconds and the nanoseconds past them, or
+/// [`FIXED_SECONDS`] when the clock could not say.
+fn timestamp(reading: Option<u64>) -> Ext4Timestamp {
+    match reading {
+        Some(nanoseconds) => Ext4Timestamp::new(
+            (nanoseconds / 1_000_000_000) as i64,
+            (nanoseconds % 1_000_000_000) as u32,
+        ),
+        None => Ext4Timestamp::new(FIXED_SECONDS as i64, 0),
     }
 }
 
@@ -164,6 +220,8 @@ pub struct Ext4Volume<B: BlockDevice> {
     file_system: Mounted<B>,
     writable: bool,
     flushes: Rc<Cell<u64>>,
+    /// A copy of the clock `rsext4` stamps changes with, for a `UTIMENS` that asks for now.
+    clock: Box<dyn WallClock>,
 }
 
 impl<B: BlockDevice> Ext4Volume<B> {
@@ -485,7 +543,7 @@ impl<B: BlockDevice> Volume for Ext4Volume<B> {
 
     fn set_modified(&mut self, node: NodeId, seconds: Option<u64>) -> Result<(), ErrorNumber> {
         let time = match seconds {
-            None => FixedClock.now().map_err(error_number)?,
+            None => timestamp(self.clock.wall_nanoseconds()),
             Some(s) => Ext4Timestamp::new(i64::try_from(s).map_err(|_| VALUE_TOO_LARGE)?, 0),
         };
         let update = InodeMetadataUpdate {

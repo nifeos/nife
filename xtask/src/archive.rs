@@ -276,8 +276,8 @@ pub(crate) fn bin_names(manifest: &str) -> Result<Vec<String>, String> {
 }
 
 /// **Whether `name` is an archive entry built outside `components/` and `fixtures/`**: a program
-/// `packages/base-image.toml` lists (`jig`, `mdr`, the FS server and `mkfs`), the test-only ext4
-/// server program, or one of [`TEST_PROGRAMS`] and [`BASALT_PROGRAMS`]. Each archive builds or
+/// `packages/base-image.toml` lists (`jig`, `mdr`, the FS server and `mkfs`), the ext4 server
+/// program, which only the ext4 leg packs today, or one of [`TEST_PROGRAMS`] and [`BASALT_PROGRAMS`]. Each archive builds or
 /// requires exactly these ([`blobs_built_elsewhere`]). [`check_declared_programs`] and the lookup
 /// test both ask.
 fn is_built_elsewhere(name: &str) -> bool {
@@ -594,7 +594,7 @@ fn listed_programs() -> Result<Vec<String>, String> {
 /// - The programs `packages/base-image.toml` lists that no `[[bin]]` builds: `jig` and `mdr` from
 ///   the patched farm, the FS server and `mkfs` from their own workspace. A listed program this
 ///   does not know how to build is refused by name.
-/// - The test-only ext4 server program (milestone 190 (ext4, read and write)), when
+/// - The ext4 server program (milestone 190 (ext4, read and write)), when
 ///   `NIFE_EXT4_SERVER_REQUIRED` asks for it: it links `rsext4`, which reaches test images and
 ///   nothing else.
 /// - [`TEST_PROGRAMS`], when [`PACKS_TEST_PROGRAMS`] is set.

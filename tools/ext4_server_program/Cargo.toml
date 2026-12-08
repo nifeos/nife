@@ -1,11 +1,9 @@
-# The test-only ext4 server program: `ext4_server` serving an `rsext4` mount of a virtio disk, so the
-# QEMU leg of milestone 190 (ext4, read and write) can write a Linux-formatted drive through the
-# file-service contract and hand it back to Linux's tools. Its own workspace root, deliberately not a
-# member of the nife workspace, for the reason crates/rsext4_volume is one: `rsext4` reaches only
-# host tools and test images (pull request #3639, 2026-11-16 UTC; a test-only QEMU image,
-# 2026-11-28 UTC), and a lockfile of its own keeps it out of every graph a shipped program is built
-# from. The package-boundary rule holds it to the ext4-oracle test package, and only a test run that
-# asks for it builds it (`NIFE_EXT4_SERVER_REQUIRED`, see xtask/src/disk.rs).
+# The ext4 server program: `ext4_server` serving an `rsext4` mount of a block device to every client
+# window, with the wall clock. Its own workspace root, deliberately not a member of the nife workspace, for the reason crates/rsext4_volume is one: a lockfile of its own keeps
+# `rsext4` out of every graph but the ext4 server's (record#420 adopted it, 2026-12-04 UTC). It is in
+# the `ext4` package. Until milestone 1131 (ext4 becomes the launch store, and Linux reads the image)
+# boots it, only a run that asks for it builds and packs it (`NIFE_EXT4_SERVER_REQUIRED`, see
+# xtask/src/disk.rs).
 #
 # It builds only for the bare targets: it has no host half, since everything it does beyond the
 # serve loop is `ext4_server` and `rsext4_volume`, which the oracle tests on the host.
@@ -47,6 +45,11 @@ rsext4_volume = { path = "../../crates/rsext4_volume" }
 file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "44c5ffc0a7976351f1987e08f66b62d096c35c02" }
 # The user address-space map: the block and file channels are service windows on it.
 moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "b710d5977191dd44a6f802eb9312369351e875c6" }
+# The scope crate `ext4_server` enforces subtree grants with, named directly because the program
+# carries the note that says so, and the note it carries (`carry_subtree_grants!`): the progenitor
+# then gives its clients a bound badge rather than a caretaker, as it does `redoxfs_server`'s.
+subtree_scope = { version = "0.1.0", git = "https://github.com/partsfoundry/subtree_scope", rev = "afca4b32b2c5a58e5c301970b8c645139a6c4c97" }
+capability_manifest_note = { version = "0.1.0", path = "../../crates/capability_manifest_note" }
 # The system call runtime and the heap, as every EL0 program here takes them.
 user_mode_runtime = { version = "0.1.0", path = "../../crates/user_mode_runtime" }
 memory_region_heap = { version = "0.1.0", path = "../../crates/memory_region_heap" }
