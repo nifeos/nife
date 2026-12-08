@@ -1294,7 +1294,7 @@ pub mod attributes {
     /// Name: provisional.
     pub const GONE_AFTER_UNLINK: u64 = 1 << 4;
     /// A value longer than [`moho_abi::file_system::extended_attribute::MAXIMUM_VALUE_BYTES`] was
-    /// refused with [`Code::ValueTooLarge`].
+    /// refused with [`moho_abi::service_error::Code::ValueTooLarge`].
     ///
     /// Name: provisional.
     pub const OVERSIZE_REFUSED: u64 = 1 << 5;

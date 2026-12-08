@@ -102,7 +102,7 @@ fn start(id_len: u64, secret_len: u64, _a2: u64) -> ! {
         && errno != EEXIST
     {
         wipe_req();
-        report(RPT_SUBTREE_FAILED, errno as i64 as u64);
+        report(RPT_SUBTREE_FAILED, errno as u64);
     }
 
     // SAFETY: forwarded from PROV_WINDOW's own contract.

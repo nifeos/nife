@@ -496,6 +496,7 @@ memory_regions	540	the untyped-region accounting, no double-free
 boot_ladder	204	the verdict reader: a count never overflows and a name list holds only plain names
 grant_plan	178	the shell planner: tokens and words stay inside the line, a name set keeps its bounds, a walk never climbs above its root, and one interrupt brings one teardown
 page_frames	20	the physical frame allocator
+caretaker_start_conventions	3	the start conventions: a packed name comes back whole at every length the two words hold, and a name set walk ends inside its buffer
 allocation_cache	3	the size-class arithmetic: a request lands in a class that holds it, and the heap layout is never empty or smaller
 domain_name_resolution_contract	494	the grant table: any short run of control messages never panics, and a badge is in force only once a message said Granted, in a window that never moves
 inter_process_communication	16	the rendezvous state machine

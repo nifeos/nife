@@ -142,7 +142,7 @@ const MACRO_EXPORT_REPLACEMENT: &str = "#[allow(unused_macros)]";
 /// One copied file's text as std takes it, before the doc-example strip: `text`, read from `src`,
 /// without its crate-level inner attributes and its trailing `#[cfg(test)]` module, with a column-0
 /// `#[macro_export]` made private ([`MACRO_EXPORT_REPLACEMENT`]) and each
-/// column-0 `pub mod x;` inlined, or emptied when it is one of [`MODULES_LEFT_OUT`]. Refuses a file
+/// column-0 `pub mod x;` inlined. Refuses a file
 /// whose `pub mod` file cannot be read, and one that still names a source file the copy leaves behind
 /// ([`references_left_behind`]).
 pub(super) fn copied_body(src: &Path, text: &str) -> Result<String, String> {
