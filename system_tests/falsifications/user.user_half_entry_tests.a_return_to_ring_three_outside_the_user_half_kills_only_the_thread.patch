@@ -1,0 +1,26 @@
+Falsifies `system_tests::user::user_half_entry_tests::a_return_to_ring_three_outside_the_user_half_kills_only_the_thread`.
+
+Architecture: x86_64
+
+The defect: `isr_restore` no longer checks the RIP it returns to ring 3 with, so a frame whose RIP
+lies outside the user half reaches `swapgs` and `iretq`. On the silicon and on KVM that `iretq`
+raises `#GP` in ring 0 with the user's GS base loaded, and the handler's first `gs` read
+double-faults the kernel. Under QEMU's TCG the `iretq` completes and the thread faults in ring 3,
+so the thread still dies and only the refusal counter shows the difference.
+
+Expected to fail under TCG: "isr_restore did not refuse a return to ring 3", because
+`REFUSED_USER_RETURNS` never rises. Under KVM the run ends earlier, in a double fault.
+
+diff --git a/kernel/src/arch/x86_64/trap.s b/kernel/src/arch/x86_64/trap.s
+--- a/kernel/src/arch/x86_64/trap.s
++++ b/kernel/src/arch/x86_64/trap.s
+@@ -306,9 +306,6 @@
+     # with `sysretq`. The one other `iretq` that can reach ring 3 is `isr_paranoid`'s, whose RIP
+     # is the one the CPU pushed when the NMI arrived; `page_tables`' `Ia32e` keeps the top page of
+     # the user half unmappable, so no ring-3 instruction ends at the edge and that RIP is canonical.
+-    mov rax, [rsp + 17*8]           # rip
+-    shr rax, {USER_HALF_SPLIT_SHIFT}
+-    jnz isr_refuse_user_return
+ 
+     lea rax, [rsp + 176]            # this thread's kernel-stack top
+     mov gs:[{SYSTEM_CALL_KERNEL_RSP_OFF}], rax
