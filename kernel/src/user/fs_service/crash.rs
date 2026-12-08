@@ -26,11 +26,11 @@ pub struct CrashRun {
 pub(super) const CRASH_BUDGET_PAGES: u64 = 512;
 
 /// **Which filesystem a crash run kills**, and so which disk, which two server slots, and which
-/// heap budget it takes: RedoxFS on its own fixture disk in every ordinary boot (milestone 37), or
-/// `ext4_server_program` on the ext4 leg's disk in the boot `cargo xtask ext4-crash` makes (the
-/// ext4 twin of milestone 37's crash test, a prerequisite of milestone 1132 (RedoxFS leaves the
-/// tree)). The two share the driver and verifier clients, the injector's arguments and every
-/// assertion; only the server and its disk differ.
+/// heap budget it takes: RedoxFS on its own fixture disk in every ordinary boot (milestone 37
+/// (prove RedoxFS's crash consistency)), or `ext4_server_program` on the ext4 leg's disk in the
+/// boot `cargo xtask ext4-crash` makes (the ext4 twin of milestone 37's crash test, a prerequisite
+/// of milestone 1132 (RedoxFS leaves the tree)). The two share the driver and verifier clients, the
+/// injector's arguments and every assertion; only the server and its disk differ.
 ///
 /// Name: provisional, minted 2026-12-08 (UTC) by lane/1132-ext4-crash-twins.
 #[derive(Clone, Copy)]

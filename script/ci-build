@@ -213,13 +213,13 @@ TABLE
 #   ext4-server-qemu-aarch64, -riscv64 and -x86_64  `ext4_server` writes a drive Linux's
 #                       `mkfs.ext4` formatted, under QEMU, and Linux's `e2fsck -fn`, `debugfs` and
 #                       `borg check` judge it afterwards (milestone 190 (ext4, read and write), its
-#                       QEMU leg). Each rebuilds its architecture's test image with the
-#                       test-only server program packed and a sixth disk attached, which nothing
-#                       else boots, so nothing warm is shared. They need borg 1.4.4 on the path, as
-#                       tools/ext4_oracle/borg_round_trip.py does. Each then runs
-#                       `cargo xtask ext4-crash`, milestone 37's kill mid-transaction on ext4 in a
-#                       boot of its own, which `e2fsck` and `debugfs` judge (the ext4 twin of the
-#                       RedoxFS crash test).
+#                       QEMU leg). Each rebuilds its architecture's test image with the test-only
+#                       server program packed and a sixth disk attached, which nothing else boots,
+#                       so nothing warm is shared. They need borg 1.4.4 on the path, as
+#                       tools/ext4_oracle/borg_round_trip.py does. Each then runs `cargo xtask
+#                       ext4-crash`, milestone 37 (prove RedoxFS's crash consistency)'s kill
+#                       mid-transaction on ext4 in a boot of its own, which `e2fsck` and `debugfs`
+#                       judge (the ext4 twin of the RedoxFS crash test).
 #   base-image          builds the base packages from this tree's own definitions, composes an image
 #                       from them and boots it to the shell (milestone 909 (basalt composes the
 #                       bootable image from its packages)). It passes `--test`, so the image also

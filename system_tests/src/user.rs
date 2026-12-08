@@ -485,9 +485,9 @@ mod filesystem_tests;
 #[cfg(all(test, initial_ramdisk))]
 mod ext4_server_tests;
 
-/// **A kill mid-transaction leaves an ext4 volume consistent**: milestone 37's crash test with
-/// `ext4_server_program` in place of the RedoxFS server, in a boot of its own (`cargo xtask
-/// ext4-crash`). Skips unless an ext4 leg attached the disk.
+/// **A kill mid-transaction leaves an ext4 volume consistent**: milestone 37 (prove RedoxFS's crash
+/// consistency)'s crash test with `ext4_server_program` in place of the RedoxFS server, in a boot
+/// of its own (`cargo xtask ext4-crash`). Skips unless an ext4 leg attached the disk.
 #[cfg(all(test, initial_ramdisk))]
 mod ext4_crash_tests;
 

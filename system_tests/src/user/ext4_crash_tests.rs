@@ -1,6 +1,6 @@
-//! `ext4_crash_tests`: milestone 37's kill mid-transaction, on `ext4_server` (the ext4 twin of the
-//! RedoxFS crash test, a prerequisite of milestone 1132 (RedoxFS leaves the tree)), on each
-//! architecture.
+//! `ext4_crash_tests`: milestone 37 (prove RedoxFS's crash consistency)'s kill mid-transaction, on
+//! `ext4_server` (the ext4 twin of the RedoxFS crash test, a prerequisite of milestone 1132
+//! (RedoxFS leaves the tree)), on each architecture.
 //!
 //! The host half is `cargo xtask ext4-crash` (xtask/src/disk.rs `mkext4_crash` and
 //! xtask/src/disk_check.rs `ext4_crash_check_after_run`): it builds the disk with `rsext4`, holding

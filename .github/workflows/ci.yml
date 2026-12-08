@@ -1289,17 +1289,18 @@ jobs:
 
   # The QEMU leg of milestone 190 (ext4, read and write): `ext4_server` reads and writes a drive
   # Linux formatted, on each architecture, and Linux's tools judge it afterwards. Each leg runs
-  # tools/ext4_oracle/qemu_round_trip.py, which formats a 64 MiB image with `mkfs.ext4` holding
-  # a borg repository and a script, boots the kernel suite filtered to `ext4_server_` with the
-  # image as a sixth virtio disk and the test-only server program packed, and then holds it to
-  # `e2fsck -fn`, `debugfs` and `borg check --verify-data`. Each then runs `cargo xtask
-  # ext4-crash`: milestone 37's kill mid-transaction with `ext4_server` in place of RedoxFS, in a
-  # boot of its own on a disk rsext4 made, judged by `e2fsck` and `debugfs` (the ext4 twin of the
-  # RedoxFS crash test, which milestone 1132 needs). Only these legs attach the sixth disk;
-  # every image packs the program, which serves every boot disk (milestone 1131). A heavy gate: it runs in the merge group, on a
-  # push to `main` and on a pull request carrying `full-ci`, as the clause above `test-host` says.
-  # Every leg runs on arm64, x86_64 under TCG as in `test-shard`. A matrix, because none of its
-  # names is a required context; a required one would want fixed names, as `rg-threads` says.
+  # tools/ext4_oracle/qemu_round_trip.py, which formats a 64 MiB image with `mkfs.ext4` holding a
+  # borg repository and a script, boots the kernel suite filtered to `ext4_server_` with the image
+  # as a sixth virtio disk and the test-only server program packed, and then holds it to `e2fsck
+  # -fn`, `debugfs` and `borg check --verify-data`. Each then runs `cargo xtask ext4-crash`:
+  # milestone 37 (prove RedoxFS's crash consistency)'s kill mid-transaction with `ext4_server` in
+  # place of RedoxFS, in a boot of its own on a disk rsext4 made, judged by `e2fsck` and `debugfs`
+  # (the ext4 twin of the RedoxFS crash test, which milestone 1132 (RedoxFS leaves the tree) needs).
+  # Only these legs attach the sixth disk; every image packs the program, which serves every boot
+  # disk (milestone 1131). A heavy gate: it runs in the merge group, on a push to `main` and on a
+  # pull request carrying `full-ci`, as the clause above `test-host` says. Every leg runs on arm64,
+  # x86_64 under TCG as in `test-shard`. A matrix, because none of its names is a required context;
+  # a required one would want fixed names, as `rg-threads` says.
   ext4-server-qemu:
     name: ext4-server-qemu (${{ matrix.arch }}; ext4_server writes a drive mkfs.ext4 made, e2fsck and borg check judge it)
     runs-on: ubuntu-26.04-arm
