@@ -1552,3 +1552,107 @@ fn a_kill_armed_while_a_space_is_built_waits_for_it_to_be_adopted() {
         "the builder ran past allow_kill with a kill armed on it"
     );
 }
+
+/// The region sweeps (`reap_region_objects`' rendezvous phase, `reap_region_notifications`) resume
+/// at the slot after each victim instead of rescanning from slot 0. A resume point one slot too
+/// far skips a victim in the next slot, so every run of adjacent matches here must be removed
+/// whole, and the victims must come in the same (slot) order the rescan found them.
+#[test_case]
+fn a_resumed_sweep_removes_adjacent_victims_in_slot_order() {
+    use generational_table::Table;
+    // Pattern per slot: true marks a victim. Adjacent pairs, a run, a lone entry at each end, and a
+    // hole left by an earlier removal.
+    let pattern = [
+        true, true, false, true, true, true, false, false, true, false, true,
+    ];
+    let mut table: Table<u64, 16> = Table::new();
+    for (i, &victim) in pattern.iter().enumerate() {
+        table
+            .insert(if victim { 1000 + i as u64 } else { i as u64 })
+            .unwrap();
+    }
+    // Punch a hole between two victims' neighbours, as a destroyed object would.
+    let hole = super::next_slot_in(&table, 6, |&v| v == 6).unwrap().1;
+    table.remove(hole);
+
+    let mut removed = [0u64; 16];
+    let mut count = 0;
+    let mut cursor = 0;
+    while let Some((slot, key)) = super::next_slot_in(&table, cursor, |&v| v >= 1000) {
+        cursor = slot + 1;
+        removed[count] = *table.get(key).unwrap();
+        count += 1;
+        table.remove(key);
+    }
+    assert_eq!(
+        &removed[..count],
+        &[1000, 1001, 1003, 1004, 1005, 1008, 1010],
+        "a victim was missed or the order changed"
+    );
+    assert!(
+        super::next_slot_in(&table, 0, |&v| v >= 1000).is_none(),
+        "a victim survived the resumed sweep"
+    );
+    assert_eq!(table.iter().count(), 3, "a keeper was removed");
+}
+
+/// **Measurement, not a gate.** Time the rescan-from-zero sweep the kernel used before against the
+/// resumed sweep and `retain`, over a full 512-slot table with every entry a victim (the worst
+/// case, a region holding every object). Each variant runs in its own frame, because a table is
+/// kilobytes and the kernel stack is not deep (nifeos/record:notes/stack-high-water.md). The counts
+/// must agree; the times are printed for the pull request. The speed check is loose by design
+/// (nifeos/record:notes/load-sensitive-assertions.md).
+#[test_case]
+fn a_resumed_sweep_is_not_slower_than_a_rescan() {
+    use generational_table::Table;
+    const SLOTS: usize = 512;
+    fn fill(t: &mut Table<u64, SLOTS>) {
+        for i in 0..SLOTS as u64 {
+            t.insert(i).unwrap();
+        }
+    }
+    #[inline(never)]
+    fn rescan() -> (usize, u64) {
+        let mut t: Table<u64, SLOTS> = Table::new();
+        fill(&mut t);
+        let start = crate::arch::timer::now();
+        let mut n = 0;
+        while let Some(key) = t.iter().find(|&(_, &v)| v < SLOTS as u64).map(|(k, _)| k) {
+            t.remove(key);
+            n += 1;
+        }
+        (n, crate::arch::timer::now() - start)
+    }
+    #[inline(never)]
+    fn resumed() -> (usize, u64) {
+        let mut t: Table<u64, SLOTS> = Table::new();
+        fill(&mut t);
+        let start = crate::arch::timer::now();
+        let (mut n, mut cursor) = (0, 0);
+        while let Some((slot, key)) = super::next_slot_in(&t, cursor, |&v| v < SLOTS as u64) {
+            cursor = slot + 1;
+            t.remove(key);
+            n += 1;
+        }
+        (n, crate::arch::timer::now() - start)
+    }
+    #[inline(never)]
+    fn retained() -> (usize, u64) {
+        let mut t: Table<u64, SLOTS> = Table::new();
+        fill(&mut t);
+        let start = crate::arch::timer::now();
+        t.retain(|_, &mut v| v >= SLOTS as u64);
+        (t.iter().count(), crate::arch::timer::now() - start)
+    }
+    let (rescanned, rescan_ticks) = rescan();
+    let (resumed_count, resumed_ticks) = resumed();
+    let (left, retain_ticks) = retained();
+    crate::println!(
+        "region sweep over {SLOTS} entries, timer ticks: rescan {rescan_ticks}, resumed {resumed_ticks}, retain {retain_ticks}"
+    );
+    assert_eq!((rescanned, resumed_count, left), (SLOTS, SLOTS, 0));
+    assert!(
+        resumed_ticks <= rescan_ticks,
+        "the resumed sweep was slower than the rescan"
+    );
+}
