@@ -4,7 +4,7 @@
 //! through it, and the ext4 server program (`ext4_server_program`) serves a block device through
 //! it, under QEMU today, so all three judge the same adapter. The oracle's write path
 //! (`bin/ext4_oracle_server_write.rs`), the server program and this crate's own `ext4_from_tree`,
-//! which writes the ext4 twin of base-image's launch volume, mount it writable.
+//! which writes base-image's launch volume and every boot disk, mount it writable.
 //!
 //! The device is read and written as the block capability serves one, in whole 4,096-byte blocks,
 //! through [`Sectors`], which asks the device its logical block size once
@@ -300,6 +300,24 @@ impl<B: BlockDevice> Ext4Volume<B> {
     pub fn unmount(mut self) -> Result<(), Ext4Error> {
         self.file_system.unmount()
     }
+
+    /// **Bound the committed block images the mount holds in memory until their checkpoint**, in
+    /// bytes: `rsext4`'s `Ext4::set_pending_checkpoint_bytes_maximum`. Past the bound, the next
+    /// change checkpoints every committed transaction first, so a server whose heap is smaller
+    /// than the journal is not exhausted by a run of commits. The mount starts at `rsext4`'s
+    /// `DEFAULT_PENDING_CHECKPOINT_BYTES_MAXIMUM`.
+    ///
+    /// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-cut-over, `rsext4`'s own.
+    pub fn set_pending_checkpoint_bytes_maximum(&mut self, bytes: usize) {
+        self.file_system.set_pending_checkpoint_bytes_maximum(bytes);
+    }
+
+    /// The bound [`Ext4Volume::set_pending_checkpoint_bytes_maximum`] set, in bytes.
+    ///
+    /// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-cut-over, `rsext4`'s own.
+    pub fn pending_checkpoint_bytes_maximum(&self) -> usize {
+        self.file_system.pending_checkpoint_bytes_maximum()
+    }
 }
 
 /// `ENOSPC`: the volume has no free block or inode for the change.
@@ -521,6 +539,20 @@ impl<B: BlockDevice> Volume for Ext4Volume<B> {
         Ok(u64::from(information.number.raw()))
     }
 
+    fn create_symbolic_link(
+        &mut self,
+        directory: NodeId,
+        name: &[u8],
+        target: &[u8],
+    ) -> Result<NodeId, ErrorNumber> {
+        let name = FileName::new(name).map_err(|_| Code::InvalidInput)?;
+        let information = self
+            .file_system
+            .create_symlink(CONTEXT, inode_number(directory)?, name, target)
+            .map_err(error_number)?;
+        Ok(u64::from(information.number.raw()))
+    }
+
     fn write(&mut self, node: NodeId, offset: u64, data: &[u8]) -> Result<usize, ErrorNumber> {
         self.file_system
             .write_inode(inode_number(node)?, offset, data)
@@ -717,6 +749,27 @@ mod tests {
         let mut back = [0u8; 8];
         assert_eq!(volume.read(node, 0, &mut back), Ok(5));
         assert_eq!(&back[..5], b"hello");
+    }
+
+    /// The bound starts at `rsext4`'s default and is the one set after, so the server's small
+    /// bound reaches the mount.
+    #[test]
+    fn the_pending_checkpoint_bound_reaches_the_mount() {
+        let disk = Memory::new(BLOCKS, Some(512));
+        format(disk.clone(), [0x5a; FORMAT_RANDOM_BYTES]).expect("format");
+        let mut volume = mount_writable(disk).expect("mount");
+        assert_eq!(
+            volume.pending_checkpoint_bytes_maximum(),
+            rsext4::DEFAULT_PENDING_CHECKPOINT_BYTES_MAXIMUM
+        );
+        volume.set_pending_checkpoint_bytes_maximum(12_288);
+        assert_eq!(volume.pending_checkpoint_bytes_maximum(), 12_288);
+        let root = volume.root();
+        let file = volume
+            .create_file(root, b"after")
+            .expect("create past the bound");
+        assert_eq!(volume.write(file, 0, b"kept"), Ok(4));
+        volume.unmount().expect("unmount");
     }
 
     /// The superblock (byte 1024) carries the UUID at 0x68 and the hash seed at 0xEC: the given

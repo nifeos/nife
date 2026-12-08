@@ -266,7 +266,7 @@ pub(super) fn assert_attrs(attrs: u64) {
     for (bit, what) in [
         (
             a::SET_AND_READ_BACK,
-            "an attribute set and read back with its type code",
+            "an attribute set and read back, with its type code where the store keeps one",
         ),
         (a::LISTED, "the listing named it and nothing else"),
         (a::SURVIVED_RENAME, "it followed its file across a rename"),

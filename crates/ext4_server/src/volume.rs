@@ -153,6 +153,21 @@ pub trait Volume {
         Err(Code::ReadOnlyFilesystem)
     }
 
+    /// Create a symbolic link `name` in `directory`, which has no such name, holding `target`,
+    /// and return its node. No verb of the file-system contract reaches it: a host tool that
+    /// builds a volume from a directory tree calls it.
+    ///
+    /// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-cut-over.
+    fn create_symbolic_link(
+        &mut self,
+        directory: NodeId,
+        name: &[u8],
+        target: &[u8],
+    ) -> Result<NodeId, ErrorNumber> {
+        let _ = (directory, name, target);
+        Err(Code::ReadOnlyFilesystem)
+    }
+
     /// Write `data` into the regular file at `offset`, growing it as needed, and return how many
     /// bytes were written. `offset + data.len()` does not overflow.
     ///

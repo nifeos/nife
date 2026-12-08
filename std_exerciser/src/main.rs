@@ -418,7 +418,7 @@ fn fs_demo(mut motd: File) {
 /// **The namespace verbs** (milestone 64): `create_dir`, `read_dir`, `rename`, `remove_file`,
 /// `remove_dir`, bound end to end on a real RedoxFS image.
 ///
-/// It cleans up before it starts, not after: `NIFE_KEEP_REDOXFS=1` runs the suite against an image
+/// It cleans up before it starts, not after: `NIFE_KEEP_FILE_DISK=1` runs the suite against an image
 /// a previous boot wrote (the cross-boot write case), so it must be idempotent, and the
 /// directory's contents are then known when `read_dir` looks.
 fn namespace_transcript() {
@@ -621,7 +621,7 @@ const TIMES_DIR: &str = "times-dir";
 fn file_times() {
     use std::fs::FileTimes;
 
-    // Cleanup first, for `namespace_transcript`'s reason: `NIFE_KEEP_REDOXFS=1` reuses an image.
+    // Cleanup first, for `namespace_transcript`'s reason: `NIFE_KEEP_FILE_DISK=1` reuses an image.
     for (name, is_dir) in [(TIMES_SUBJECT, false), (TIMES_DIR, true)] {
         let r = if is_dir {
             std::fs::remove_dir(name)

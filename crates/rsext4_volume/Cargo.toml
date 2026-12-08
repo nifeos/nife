@@ -20,7 +20,7 @@ publish = false
 # nife's fixes), pinned by `rev` under §305 (git dependencies are allowed on `nifeos/*` and
 # `partsfoundry/*` only, pinned). The oracle names `rsext4` too, so a bump moves both pins in one
 # change. Default features off, as the oracle takes it.
-rsext4 = { version = "0.10.0-partsfoundry.1", git = "https://github.com/partsfoundry/rsext4", rev = "d1cfedb096e4b199965f64c3afaadc16a3623e67", default-features = false }
+rsext4 = { version = "0.10.0-partsfoundry.1", git = "https://github.com/partsfoundry/rsext4", rev = "801e3376ebb3371e01033839f72ee3542e930b32", default-features = false }
 # The server's contract side, whose `Volume` and `BlockDevice` this crate implements and adapts.
 ext4_server = { path = "../ext4_server" }
 # The wire, at the revision `ext4_server` is built against.

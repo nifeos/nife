@@ -386,7 +386,7 @@ fn write_intc(o: &mut Out<'_>, machine: &Machine) -> Result<(), Error> {
         } => (&b"arm,gic-v3\0"[..], distributor, redistributors),
     };
     let mut buf = [0u8; 40];
-    o.begin(unit_name(b"intc", distributor.start, &mut buf))?;
+    o.begin(unit_name(b"intc", distributor.start(), &mut buf))?;
     o.prop(b"compatible", compatible)?;
     o.prop_empty(b"interrupt-controller")?;
     // Three cells is the GIC binding: <type number flags>. `machine_discovery::interrupt_id` reads
@@ -397,10 +397,10 @@ fn write_intc(o: &mut Out<'_>, machine: &Machine) -> Result<(), Error> {
     o.prop_cells(b"#size-cells", &[2])?;
     o.prop_cells(b"phandle", &[INTC_PHANDLE])?;
     let mut reg = [0u32; 8];
-    reg[..2].copy_from_slice(&cells64(distributor.start));
-    reg[2..4].copy_from_slice(&cells64(distributor.size_bytes));
-    reg[4..6].copy_from_slice(&cells64(second.start));
-    reg[6..8].copy_from_slice(&cells64(second.size_bytes));
+    reg[..2].copy_from_slice(&cells64(distributor.start()));
+    reg[2..4].copy_from_slice(&cells64(distributor.size_bytes()));
+    reg[4..6].copy_from_slice(&cells64(second.start()));
+    reg[6..8].copy_from_slice(&cells64(second.size_bytes()));
     o.prop_cells(b"reg", &reg)?;
     o.end_node()
 }
@@ -551,7 +551,7 @@ mod tests {
             .expect("the memory nodes parse");
         assert_eq!(n, 1);
         assert_eq!(
-            (regions[0].start, regions[0].size_bytes),
+            (regions[0].start(), regions[0].size_bytes()),
             (0x4000_0000, 0x1000_0000)
         );
 
@@ -706,8 +706,8 @@ mod tests {
             .initial_ramdisk()
             .expect("/chosen parses")
             .expect("the archive is named");
-        assert_eq!(initial_ramdisk.start, 0x4ac6_0000);
-        assert_eq!(initial_ramdisk.size_bytes, 0x4b70_0000 - 0x4ac6_0000);
+        assert_eq!(initial_ramdisk.start(), 0x4ac6_0000);
+        assert_eq!(initial_ramdisk.size_bytes(), 0x4b70_0000 - 0x4ac6_0000);
         // And the machine survived the rewrite, which is the half a `/chosen` test usually forgets.
         assert!(gic::discover(&dt).expect("the GIC node parses").is_some());
     }

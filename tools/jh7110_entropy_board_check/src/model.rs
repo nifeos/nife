@@ -6,7 +6,8 @@
 //! in 128-bit mode, `RAND_RDY` stays latched until acknowledged, an `AUTO_RQSTS` of 1 raises the
 //! request alarm on the next generation, an `AUTO_AGE` of 1 raises the age alarm after a few reads,
 //! and the 5000th generation raises `LFSR_LOCKUP`, which a reseed leaves standing and an
-//! acknowledgement clears. The output is xorshift64*, which passes the statistics on purpose so the
+//! acknowledgement clears. Its reset line starts released, and asserting it returns the block to its
+//! reset state, so a modeled `reset_cycle` record always equals the `reset_state` before it. The output is xorshift64*, which passes the statistics on purpose so the
 //! rehearsal's statistics rows pass. A run under the model prints `model=1` on its `begin` record,
 //! and `results.py check` refuses such a log as a board result.
 //!
@@ -45,6 +46,7 @@ pub(crate) struct Model {
     generations: u64,
     reads_since_age_set: u32,
     state: u64,
+    line_asserted: bool,
 }
 
 impl Model {
@@ -62,6 +64,7 @@ impl Model {
             generations: 0,
             reads_since_age_set: 0,
             state: 0x9e37_79b9_7f4a_7c15,
+            line_asserted: false,
         }
     }
 
@@ -106,6 +109,26 @@ impl Model {
             self.status |= STATUS_SEEDED;
             self.interrupt_status |= INTERRUPT_STATUS_SEED_DONE;
         }
+    }
+
+    /// The modeled reset line's assert word (`status` false) or status word (`status` true): only
+    /// the line's own bit, set in the assert word while asserted and in the status word while
+    /// released.
+    pub(crate) fn line_read(&mut self, mask: u32, status: bool) -> u32 {
+        if self.line_asserted != status {
+            mask
+        } else {
+            0
+        }
+    }
+
+    /// A write of `value` to the modeled line's assert word. Asserting the line resets the block.
+    pub(crate) fn line_write(&mut self, mask: u32, value: u32) {
+        let asserted = value & mask != 0;
+        if asserted && !self.line_asserted {
+            *self = Model::new();
+        }
+        self.line_asserted = asserted;
     }
 
     /// A read of the register at `offset`.

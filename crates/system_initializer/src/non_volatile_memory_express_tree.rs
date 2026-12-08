@@ -177,12 +177,12 @@ pub(super) fn start_tree(
     started.refused = true;
     let images = (
         vouched_image((fs, table), "non_volatile_memory_express"),
-        vouched_image((fs, table), "redoxfs_server"),
+        vouched_image((fs, table), super::file_service_tree::FILE_SERVER),
         vouched_image((fs, table), "disk_tree"),
     );
     let (Some(driver), Some(server), Some(disk_tree)) = images else {
         started.refusals.file_service = Some(
-            b"progenitor: no file service (non_volatile_memory_express, redoxfs_server or disk_tree not vouched)\n",
+            b"progenitor: no file service (non_volatile_memory_express, ext4_server_program or disk_tree not vouched)\n",
         );
         drop_capabilities(&disk);
         capability_delete(tree_pool);
@@ -397,7 +397,7 @@ impl Pages {
 }
 
 /// The four programs' plan entries: the admin process and the data plane from the one driver
-/// image, both told the run is at `physical_address`, then `redoxfs_server` and the disk tree.
+/// image, both told the run is at `physical_address`, then the file server and the disk tree.
 fn programs<'a>(
     (driver, server, disk_tree): (&'a [u8], &'a [u8], &'a [u8]),
     passed: &'a Passed,

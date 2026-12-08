@@ -159,7 +159,7 @@ ext4-server-qemu-aarch64|ci|python3 -I tools/ext4_oracle/qemu_round_trip.py aarc
 ext4-server-qemu-riscv64|ci|python3 -I tools/ext4_oracle/qemu_round_trip.py riscv64 target/ext4-server-qemu-riscv64
 ext4-server-qemu-x86_64|ci|python3 -I tools/ext4_oracle/qemu_round_trip.py x86_64 target/ext4-server-qemu-x86_64
 boot-check|local|script/boot-check
-base-image|ci|cargo xtask basalt-fetch && cargo xtask base-packages aarch64 --test && cargo xtask base-image aarch64 --from target/packages --test --boot && python3 -I tools/ext4_oracle/launch_volume_check.py target/base-image-aarch64/launch-ext4.img target/base-image-aarch64/launch-tree && script/swish-check --arch aarch64 --composed && script/region-check --arch aarch64 --composed
+base-image|ci|cargo xtask basalt-fetch && cargo xtask base-packages aarch64 --test && cargo xtask base-image aarch64 --from target/packages --test --boot && python3 -I tools/ext4_oracle/launch_volume_check.py target/base-image-aarch64/launch.img target/base-image-aarch64/launch-tree && script/swish-check --arch aarch64 --composed && script/region-check --arch aarch64 --composed
 release-uefi-boot|ci|cargo xtask uefi-boot --release
 acpi-boot|ci|cargo xtask acpi-boot
 netboot-rehearsal|ci|cargo xtask uefi-image --release && script/netboot-rehearsal --check && script/netboot-rehearsal && script/netboot-rehearsal --mac 02:00:00:00:00:01
@@ -222,13 +222,13 @@ TABLE
 #                       bootable image from its packages)). It passes `--test`, so the image also
 #                       carries the `fixtures` package's programs: the kernel's boot self-test runs
 #                       two of them and its verdict gates the ladder's top rung. It rebuilds
-#                       `components`, the std farm, the RedoxFS server and the kernel, so nothing
+#                       `components`, the std farm, the file servers and the kernel, so nothing
 #                       another row built is warm, and a developer names it when touching
 #                       composition. It runs one architecture here because nife proves the verb;
 #                       basalt's workflow, the customer, composes and boots all three. It composes
 #                       through `--from`, the path basalt takes, from the packages `base-packages`
-#                       just wrote, has `e2fsck -fn` and `debugfs` judge the ext4 twin of the
-#                       launch volume it wrote (tools/ext4_oracle/launch_volume_check.py,
+#                       just wrote, has `e2fsck -fn` and `debugfs` judge the ext4 launch
+#                       volume it wrote (tools/ext4_oracle/launch_volume_check.py,
 #                       milestone 1131 (ext4 becomes the launch store, and Linux reads the
 #                       image)), and then types the shell's check at that image (`swish-check
 #                       --composed`), so a nife change that breaks basalt's composed check fails in

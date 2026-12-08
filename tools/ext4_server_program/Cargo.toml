@@ -1,9 +1,8 @@
 # The ext4 server program: `ext4_server` serving an `rsext4` mount of a block device to every client
 # window, with the wall clock. Its own workspace root, deliberately not a member of the nife workspace, for the reason crates/rsext4_volume is one: a lockfile of its own keeps
 # `rsext4` out of every graph but the ext4 server's (record#420 adopted it, 2026-12-04 UTC). It is in
-# the `ext4` package. Until milestone 1131 (ext4 becomes the launch store, and Linux reads the image)
-# boots it, only a run that asks for it builds and packs it (`NIFE_EXT4_SERVER_REQUIRED`, see
-# xtask/src/disk.rs).
+# the `ext4` package and serves every boot disk (milestone 1131 (ext4 becomes the launch store, and
+# Linux reads the image)), so every archive packs it.
 #
 # It builds only for the bare targets: it has no host half, since everything it does beyond the
 # serve loop is `ext4_server` and `rsext4_volume`, which the oracle tests on the host.

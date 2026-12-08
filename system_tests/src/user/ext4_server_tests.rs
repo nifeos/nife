@@ -11,29 +11,25 @@
 
 use super::*;
 
-/// Skip unless the ext4 leg packed the program and attached its disk; fail instead where it said
-/// it did.
+/// Skip unless this is the ext4 leg, which says so with `NIFE_EXT4_SERVER_REQUIRED`; fail where
+/// it is and its disk is missing. Every archive packs the program, since it serves every boot disk.
+///
+/// The flag decides, not the disk: without the leg's disk, block device 5 is the first PCI disk
+/// on a board with five virtio-mmio disks, and that carries no volume of the leg's making.
 macro_rules! skip_without_the_ext4_leg {
     () => {
-        let required = !env!("NIFE_EXT4_SERVER_REQUIRED").is_empty();
-        if program("ext4_server_program").is_none() {
-            assert!(
-                !required,
-                "no ext4_server_program in this archive, and NIFE_EXT4_SERVER_REQUIRED is set: \
-                 the ext4 leg built it and it did not reach the archive"
-            );
-            crate::testing::skip!(
-                "no ext4_server_program in this archive: only the ext4 leg packs it"
-            );
+        assert!(
+            program("ext4_server_program").is_some(),
+            "no ext4_server_program in this archive: `packages/base-image.toml` lists it"
+        );
+        if env!("NIFE_EXT4_SERVER_REQUIRED").is_empty() {
+            crate::testing::skip!("not the ext4 leg: only it attaches its disk");
         }
-        if !fs_service::is_ext4_disk_present() {
-            assert!(
-                !required,
-                "no ext4 disk at block device 5, and NIFE_EXT4_SERVER_REQUIRED is set: the runner \
-                 did not attach NIFE_EXT4_DISK"
-            );
-            crate::testing::skip!("no ext4 disk attached: only the ext4 leg attaches it");
-        }
+        assert!(
+            fs_service::is_ext4_disk_present(),
+            "no ext4 disk at block device 5, and NIFE_EXT4_SERVER_REQUIRED is set: the runner did \
+             not attach NIFE_EXT4_DISK"
+        );
     };
 }
 
@@ -93,21 +89,16 @@ fn ext4_server_writes_a_drive_linux_formatted() {
 ///
 /// It runs on a blank disk no test has partitioned, and skips when the write half got there first:
 /// that test's host check reads the RedoxFS filesystem it made, which a format here would replace.
-/// Only the ext4 leg packs the formatter, and its filter runs this test alone of the two.
+/// Every archive carries the formatter, since `packages/base-image.toml` lists it; the ext4 leg's
+/// filter runs this test alone of the two.
 ///
 /// Falsification: unfalsified. A replay needs the ext4 leg, which only the `ext4-server-qemu` CI
 /// rows run.
 #[test_case]
 fn ext4_server_formatter_needs_a_disk_and_an_entropy_rendezvous() {
     let required = !env!("NIFE_EXT4_SERVER_REQUIRED").is_empty();
-    let Some(formatter) = program("ext4_formatter") else {
-        assert!(
-            !required,
-            "no ext4_formatter in this archive, and NIFE_EXT4_SERVER_REQUIRED is set: the ext4 leg \
-             built it and it did not reach the archive"
-        );
-        crate::testing::skip!("no ext4_formatter in this archive: only the ext4 leg packs it");
-    };
+    let formatter = program("ext4_formatter")
+        .expect("no ext4_formatter in this archive, though packages/base-image.toml lists it");
     let Some(disk) = disk_service::blank_disk(fs_service::blk_server_image()) else {
         assert!(
             !required,

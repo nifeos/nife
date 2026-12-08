@@ -1292,8 +1292,8 @@ jobs:
   # tools/ext4_oracle/qemu_round_trip.py, which formats a 64 MiB image with `mkfs.ext4` holding
   # a borg repository and a script, boots the kernel suite filtered to `ext4_server_` with the
   # image as a sixth virtio disk and the test-only server program packed, and then holds it to
-  # `e2fsck -fn`, `debugfs` and `borg check --verify-data`. The launch volume stays RedoxFS; only
-  # these legs pack the program or attach the disk. A heavy gate: it runs in the merge group, on a
+  # `e2fsck -fn`, `debugfs` and `borg check --verify-data`. Only these legs attach the sixth disk;
+  # every image packs the program, which serves every boot disk (milestone 1131). A heavy gate: it runs in the merge group, on a
   # push to `main` and on a pull request carrying `full-ci`, as the clause above `test-host` says.
   # Every leg runs on arm64, x86_64 under TCG as in `test-shard`. A matrix, because none of its
   # names is a required context; a required one would want fixed names, as `rg-threads` says.
@@ -2469,9 +2469,9 @@ jobs:
               "$ORACLE_BIN/ext4_oracle" "$RUNNER_TEMP/ext4-oracle" \
               --server "$ORACLE_BIN/ext4_oracle_server"
       # Milestone 1131 (ext4 becomes the launch store, and Linux reads the image): an ext4 launch
-      # volume made as `cargo xtask base-image` makes its twin, by `ext4_from_tree`
+      # volume made as `cargo xtask base-image` makes it, by `ext4_from_tree`
       # (crates/rsext4_volume), must be one `e2fsck -fn` finds clean and `debugfs` reads back as
-      # staged. The base-image job judges the twin the builder wrote, on one architecture; this
+      # staged. The base-image job judges the volume the builder wrote, on one architecture; this
       # judges the writer on all three.
       - if: steps.merge-group-gate.outputs.skip != 'true' && steps.scope.outputs.skip != 'true'
         name: Make an ext4 launch volume as base-image does and judge it with e2fsck and debugfs

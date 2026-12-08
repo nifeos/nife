@@ -429,6 +429,17 @@ fn every_mutating_verb_is_refused_read_only() {
     }
 }
 
+/// A volume that does not build symbolic links, as the fake does not, refuses one as read-only.
+#[test]
+fn a_volume_without_symbolic_links_refuses_one_as_read_only() {
+    let mut fake = Fake::writable();
+    let root = fake.root();
+    assert_eq!(
+        fake.create_symbolic_link(root, b"link", b"target"),
+        Err(Code::ReadOnlyFilesystem)
+    );
+}
+
 #[test]
 fn unknown_codes_are_invalid() {
     let mut c = Client::new();

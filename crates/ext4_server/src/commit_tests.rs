@@ -1,5 +1,6 @@
 //! When the server commits: a change starts a [`COMMIT_INTERVAL_NANOSECONDS`] deadline, the
-//! deadline commits, `SYNC` commits at once and clears it, and an idle server has none.
+//! deadline commits, `SYNC` commits at once and clears it, and an idle server has none; and
+//! [`crate::Server::handle_and_commit`] commits each change before its reply.
 //!
 //! Name: provisional, minted 2026-11-29 (UTC) by lane/190-ext4-timed-commit.
 
@@ -223,4 +224,88 @@ fn a_failed_commit_keeps_the_work_and_waits_a_whole_interval() {
     );
     assert_eq!(c.server.volume().syncs, 1);
     assert_eq!(c.server.commit_deadline(), None);
+}
+
+/// [`crate::Server::handle_and_commit`] for `operation`, as [`Client::call`] sends it.
+fn committed(c: &mut Client, operation: file_system::Operation, handle: u64, len: u64) -> i64 {
+    let w0 = file_system::request(operation, handle, len).expect("a request the contract packs");
+    c.server
+        .handle_and_commit(c.now, c.badge, w0, 0, &mut c.window)
+        .0
+}
+
+#[test]
+fn a_committed_write_is_in_the_journal_before_its_reply() {
+    let mut c = writable_at(SECOND);
+    c.window[..3].copy_from_slice(b"new");
+    let h = committed(&mut c, file_system::Operation::CREATE, ROOT, 3);
+    assert!(h > 0, "CREATE answered {h}");
+    assert_eq!(c.server.volume().syncs, 1);
+    assert_eq!(c.server.commit_deadline(), None);
+    c.window[..5].copy_from_slice(b"entry");
+    assert_eq!(
+        committed(&mut c, file_system::Operation::WRITE, h as u64, 5),
+        5
+    );
+    assert_eq!(c.server.volume().syncs, 2);
+    assert_eq!(c.server.commit_deadline(), None);
+    // A read changes nothing and commits nothing.
+    assert!(committed(&mut c, file_system::Operation::READDIR, ROOT, 4096) > 0);
+    assert_eq!(c.server.volume().syncs, 2);
+}
+
+#[test]
+fn a_refused_commit_answers_the_error_and_keeps_the_work() {
+    let mut c = writable_at(SECOND);
+    let h = create(&mut c, b"f");
+    assert_eq!(c.call(file_system::Operation::SYNC, ROOT, 0, 0).0, 1);
+    c.server.volume_mut().sync_error = Some(INPUT_OUTPUT_ERROR);
+    c.window[..1].copy_from_slice(b"x");
+    assert_eq!(
+        committed(&mut c, file_system::Operation::WRITE, h, 1),
+        error_word(INPUT_OUTPUT_ERROR)
+    );
+    assert_eq!(
+        c.server.commit_deadline(),
+        Some(SECOND + COMMIT_INTERVAL_NANOSECONDS)
+    );
+}
+
+#[test]
+fn a_request_that_changes_nothing_after_a_refused_commit_gets_its_own_answer() {
+    let mut c = writable_at(SECOND);
+    let h = create(&mut c, b"f");
+    assert_eq!(c.call(file_system::Operation::SYNC, ROOT, 0, 0).0, 1);
+    c.server.volume_mut().sync_error = Some(INPUT_OUTPUT_ERROR);
+    c.window[..1].copy_from_slice(b"x");
+    assert_eq!(
+        committed(&mut c, file_system::Operation::WRITE, h, 1),
+        error_word(INPUT_OUTPUT_ERROR)
+    );
+    // The volume still refuses to commit, and a read neither tries nor carries that refusal.
+    assert!(committed(&mut c, file_system::Operation::READDIR, ROOT, 4096) > 0);
+    assert_eq!(
+        c.server.commit_deadline(),
+        Some(SECOND + COMMIT_INTERVAL_NANOSECONDS)
+    );
+}
+
+#[test]
+fn a_refused_commit_answers_the_code_the_volume_raised() {
+    for raised in [
+        crate::NO_SUCH_ENTRY,
+        moho_abi::service_error::Code::StorageFull,
+        INPUT_OUTPUT_ERROR,
+    ] {
+        let mut c = writable_at(SECOND);
+        let h = create(&mut c, b"f");
+        assert_eq!(c.call(file_system::Operation::SYNC, ROOT, 0, 0).0, 1);
+        c.server.volume_mut().sync_error = Some(raised);
+        c.window[..1].copy_from_slice(b"x");
+        assert_eq!(
+            committed(&mut c, file_system::Operation::WRITE, h, 1),
+            error_word(raised),
+            "a commit refused with {raised:?}"
+        );
+    }
 }
