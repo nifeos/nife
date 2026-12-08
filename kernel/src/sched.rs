@@ -120,6 +120,8 @@ mod current;
 mod departure;
 mod ipc_outcome;
 mod preemption;
+#[cfg(feature = "system_tests")]
+mod slow_switch;
 mod switch;
 mod waking;
 
@@ -130,9 +132,9 @@ use ipc_outcome::*;
 pub use ipc_outcome::{take_ipc_aborted, take_ipc_refused};
 use preemption::*;
 pub use preemption::{on_tick, preempt_if_needed, sample_tick};
-pub(crate) use switch::finish_switch;
 #[cfg(feature = "system_tests")]
-pub use switch::slow_every_switch_on;
+pub use slow_switch::slow_every_switch_on;
+pub(crate) use switch::finish_switch;
 use switch::*;
 pub use switch::{initialize, is_running, mark_current_fp_live, schedule};
 use waking::*;
