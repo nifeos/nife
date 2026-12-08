@@ -643,7 +643,7 @@ fn a_rolled_back_run_leaves_no_record_past_its_first_page() {
         crate::revoke::PageMapSource::NoCapability,
     )
     .expect("the other page maps");
-    crate::revoke::revoke_page_frame_run(base, 3);
+    crate::revoke::revoke_page_frame_run(base, 3, None).expect("an unchecked revoke refused");
     assert_eq!(
         mmu::translate_at(root, va + page_tables::PAGE_SIZE).map(|(phys, _)| phys),
         Some(other),

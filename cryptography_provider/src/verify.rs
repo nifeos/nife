@@ -5,7 +5,7 @@
 //! algorithm identifiers plus one call into a primitive. RSA is taken (calef, 2026-09-20: "take
 //! rsa") because the hosts that serve the bytes are RSA: `objects.githubusercontent.com` is RSA
 //! 2048 and `ghcr.io` RSA 4096. RUSTSEC-2023-0071 is a Marvin timing side channel in PKCS#1 v1.5
-//! decryption, which nothing here does; `deny.toml`'s first `ignore` entry bounds that claim.
+//! decryption, patched in `rsa` 0.10.0; nothing here decrypts.
 //! Writing RSA verification here is refused (nifeos/record:notes/cryptography-provider/pricing-the-glue-path.md).
 
 //! # The two bounds this file enforces itself
@@ -128,8 +128,8 @@ const MAXIMUM_MODULUS_BYTES: usize = 8192 / 8;
 /// The `subjectPublicKey` of an `rsaEncryption` SPKI is a DER `RSAPublicKey ::= SEQUENCE
 /// { modulus INTEGER, publicExponent INTEGER }`, which is PKCS#1 rather than PKCS#8: the PKCS#8
 /// wrapper is the SPKI itself, and webpki has already unwrapped it by the time this is called.
-fn public_key(der: &[u8]) -> Result<rsa::RsaPublicKey, InvalidSignature> {
-    let key = rsa::RsaPublicKey::from_pkcs1_der(der).map_err(|_| InvalidSignature)?;
+fn public_key(der: &[u8]) -> Result<rsa::PublicKey, InvalidSignature> {
+    let key = rsa::PublicKey::from_pkcs1_der(der).map_err(|_| InvalidSignature)?;
     let size = key.size();
     if !(MINIMUM_MODULUS_BYTES..=MAXIMUM_MODULUS_BYTES).contains(&size) {
         return Err(InvalidSignature);

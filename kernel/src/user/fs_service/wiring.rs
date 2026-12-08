@@ -339,7 +339,8 @@ pub(super) struct FsServer {
     pub(super) ready: RendezvousId,
     /// The untyped budget this server's heap draws from, in frames:
     /// [`EXT4_SERVER_BUDGET_PAGES`] for the ext4 server, or [`CRASH_BUDGET_PAGES`] for the crash
-    /// test's two RedoxFS servers, since an untyped is a reservation.
+    /// test's two RedoxFS servers, since an untyped is a reservation. The ext4 crash test's two
+    /// take the ext4 server's.
     pub(super) budget_pages: u64,
     /// The crash injection, straight into the process's START arguments:
     /// `(which WRITE request to die in, block writes to allow first, bytes of the last one that
@@ -393,9 +394,10 @@ fn server_maps(slot: usize) -> &'static mut [Mapping; SERVER_MAPS_LEN] {
         "FS server slot {slot}'s mapping list was claimed twice; one server per slot per boot",
     );
     let lists = SERVER_MAPS.get();
-    // SAFETY: `slot` is below `FS_SERVERS` (every caller passes a literal 0, 1 or 2, or `ext4::EXT4_SLOT`, and indexing
-    // checks it), and the claim bit above guarantees this is the only live reference to this
-    // slot's list for the life of the boot; the other slots' lists are disjoint elements.
+    // SAFETY: `slot` is below `FS_SERVERS` (every caller passes a literal 0, `ext4::EXT4_SLOT` or
+    // one of `crash::CrashDisk`'s slots, and indexing checks it), and the claim bit above
+    // guarantees this is the only live reference to this slot's list for the life of the boot; the
+    // other slots' lists are disjoint elements.
     unsafe { &mut (*lists)[slot] }
 }
 
