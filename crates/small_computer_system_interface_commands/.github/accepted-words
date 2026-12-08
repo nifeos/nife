@@ -1,0 +1,7 @@
+# Words this crate keeps from SCSI Primary Commands (SPC-4) and Multimedia Commands, one per line
+# with its reason.
+subpage    SPC-4 names the mode page subpage and its SUBPAGE CODE field; every reader says it
+miscompare SPC-4 names sense key Eh MISCOMPARE; the specification has no longer spelling
+unrecovered SPC-4 names additional sense 11h/00h UNRECOVERED READ ERROR
+cd         peripheral device type 05h is a CD or DVD device; nobody says the expansion
+dvd        peripheral device type 05h is a CD or DVD device; nobody says the expansion
