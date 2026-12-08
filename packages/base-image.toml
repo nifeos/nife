@@ -76,8 +76,10 @@ programs = [
     "mdr",
 
     # ext4: the file server every boot disk is served by (milestone 1131 (ext4 becomes the launch
-    # store, and Linux reads the image)).
+    # store, and Linux reads the image)), and `ext4_formatter`, which `install_service` runs to
+    # make the data partition's file system.
     "ext4_server_program",
+    "ext4_formatter",
 
     # redoxfs: its file server, for RedoxFS's own tests and a disk a person formats, and `mkfs`,
     # which formats one.

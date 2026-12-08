@@ -276,9 +276,9 @@ pub(crate) fn bin_names(manifest: &str) -> Result<Vec<String>, String> {
 }
 
 /// **Whether `name` is an archive entry built outside `components/` and `fixtures/`**: a program
-/// `packages/base-image.toml` lists (`jig`, `mdr`, the file servers and `mkfs`), or one of
-/// [`TEST_PROGRAMS`] and [`BASALT_PROGRAMS`]. Each archive builds or requires exactly these ([`blobs_built_elsewhere`]). [`check_declared_programs`] and the lookup
-/// test both ask.
+/// `packages/base-image.toml` lists (`jig`, `mdr`, the file servers, `ext4_formatter` and `mkfs`),
+/// or one of [`TEST_PROGRAMS`] and [`BASALT_PROGRAMS`]. Each archive builds or requires exactly
+/// these ([`blobs_built_elsewhere`]). [`check_declared_programs`] and the lookup test both ask.
 fn is_built_elsewhere(name: &str) -> bool {
     TEST_PROGRAMS.iter().any(|(n, _)| *n == name)
         || BASALT_PROGRAMS.iter().any(|(n, _)| *n == name)
@@ -559,8 +559,8 @@ fn c_library_contract_elf(triple: &str) -> std::path::PathBuf {
 }
 
 /// **The names an archive is declared to carry**: [`declared_programs`], then every program
-/// `packages/base-image.toml` lists, then the opt-ins this run set (the ext4 server program,
-/// [`TEST_PROGRAMS`], [`BASALT_PROGRAMS`]). Read apart from the blobs, so
+/// `packages/base-image.toml` lists, then the opt-ins this run set ([`TEST_PROGRAMS`],
+/// [`BASALT_PROGRAMS`]). Read apart from the blobs, so
 /// [`initial_ramdisk_writer::compose`] refuses a packer that dropped one on the way.
 fn listed_programs() -> Result<Vec<String>, String> {
     let mut listed: Vec<String> = declared_programs()?.to_vec();
@@ -587,9 +587,9 @@ fn listed_programs() -> Result<Vec<String>, String> {
 /// archive is never packed without an entry it lists ([`listed_programs`]).
 ///
 /// - The programs `packages/base-image.toml` lists that no `[[bin]]` builds: `jig` and `mdr` from
-///   the patched farm, the ext4 server program, the RedoxFS server and `mkfs` from their own
-///   workspaces. A listed program this
-///   does not know how to build is refused by name.
+///   the patched farm, the ext4 server program and `ext4_formatter`, the RedoxFS server and `mkfs`
+///   from their own workspaces. A listed program this does not know how to build is refused by
+///   name.
 /// - [`TEST_PROGRAMS`], when [`PACKS_TEST_PROGRAMS`] is set.
 /// - [`BASALT_PROGRAMS`], when [`is_basalt_packed`]; fetched, never built here.
 fn blobs_built_elsewhere(
@@ -611,8 +611,8 @@ fn blobs_built_elsewhere(
         let (name, built, elf) = match name.as_str() {
             "jig" => ("jig", crate::farm::build_jig(triple), jig_elf(triple)),
             "mdr" => ("mdr", crate::farm::build_mdr(triple), mdr_elf(triple)),
-            "redoxfs_server" | "mkfs" | "ext4_server_program" => {
-                // One build makes all three.
+            "redoxfs_server" | "mkfs" | "ext4_server_program" | "ext4_formatter" => {
+                // One build makes all four.
                 let built = file_servers_built || crate::disk::file_servers_build(target);
                 file_servers_built = built;
                 let result = if built {
@@ -625,7 +625,12 @@ fn blobs_built_elsewhere(
                     "ext4_server_program" => (
                         "ext4_server_program",
                         result,
-                        crate::disk::ext4_server_program_elf(target).into(),
+                        crate::disk::ext4_program_elf(target, "ext4_server_program").into(),
+                    ),
+                    "ext4_formatter" => (
+                        "ext4_formatter",
+                        result,
+                        crate::disk::ext4_program_elf(target, "ext4_formatter").into(),
                     ),
                     _ => ("redoxfs_server", result, redoxfs_server_elf(target).into()),
                 }

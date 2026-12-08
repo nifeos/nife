@@ -264,10 +264,14 @@ for i in 1 2; do
 	until_true "stage 9 waiter $i to wait" grep -q "waiting for" "$tmp/s9-wait$i.out"
 done
 NIFE_HEAVY_SLOTS=2 python3 "$root/helpers/heavy_slot.py" lint -- sh -c ": >'$tmp/s9-lint'" >"$tmp/s9-lint.out" 2>&1 &
-pids="$pids $!"
+lintpid="$!"
+pids="$pids $lintpid"
 # Bounded so a failure still releases the runs below; the assertions after it name the missing event.
 end=$(($(date +%s) + DEADLINE_SECONDS))
 while [ ! -e "$tmp/s9-lint" ] && [ "$(date +%s)" -lt "$end" ]; do sleep 0.1; done
+# The lint command writes its marker before heavy_slot.py reaps it and frees the slot, so the status
+# below must wait for the lint job itself to exit, or it counts the lint as a second holder.
+while kill -0 "$lintpid" 2>/dev/null && [ "$(date +%s)" -lt "$end" ]; do sleep 0.1; done
 st9="$(NIFE_HEAVY_SLOTS=2 NIFE_VERIFY_MEMORY_BYTES=$POOL2 python3 "$root/helpers/heavy_slot.py" --status)"
 ended9="$(grep -c '^end' "$tmp/events" || true)"
 lint9=no

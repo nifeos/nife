@@ -8,9 +8,10 @@
 # `rsext4` is adopted as the ext4 server's implementation (record#420, ruled 2026-12-04 UTC), so
 # this package ships, and deny.toml lets `rsext4_volume` wrap `rsext4`. `ext4_server_program`
 # (tools/ext4_server_program) is the server as an EL0 program: it serves every client window, reads
-# the wall clock and commits each change before it replies. `packages/base-image.toml` lists it,
-# because it serves every boot disk; `optional`, as `redoxfs` is, because the package also carries
-# host tools.
+# the wall clock and commits each change before it replies. Its `ext4_formatter` binary makes an
+# ext4 filesystem in the Moho data partition for `install_service`. `packages/base-image.toml`
+# lists both, because ext4 serves every boot disk; `optional`, as `redoxfs` is, because the package
+# also carries host tools.
 #
 # Name: provisional, minted 2026-12-04 (UTC) by milestone/1131-ext4-becomes-the-launch-store.
 # calef names packages. The home is undecided.
@@ -19,7 +20,7 @@ name = "ext4"
 kind = "optional"
 home = { status = "undecided", reason = "the ext4 server's package is not yet named; it leaves whole, with its adapter" }
 crates = ["ext4_server", "ext4_server_program", "rsext4_volume"]
-programs = ["ext4_server_program"]
+programs = ["ext4_server_program", "ext4_formatter"]
 # The server enforces subtree grants itself, through `subtree_scope`, as `redoxfs_server` does:
 # `ext4_server_program` carries `capability_manifest_note::carry_subtree_grants!`, and the
 # progenitor gives its clients a bound badge instead of a caretaker. `helpers/packages.py` checks

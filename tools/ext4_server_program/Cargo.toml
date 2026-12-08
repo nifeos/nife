@@ -28,6 +28,13 @@ path = "src/main.rs"
 test = false
 bench = false
 
+# The formatter: `mkfs` for the ext4 store, in this workspace because it links the same adapter.
+[[bin]]
+name = "ext4_formatter"
+path = "src/bin/ext4_formatter.rs"
+test = false
+bench = false
+
 # The image band and a deterministic ELF, as redoxfs_server builds; overflow checks in release, as
 # every target build here (nifeos/record:notes/overflow-checks.md, option A).
 [profile.release]
@@ -48,6 +55,8 @@ moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi"
 # carries the note that says so, and the note it carries (`carry_subtree_grants!`): the progenitor
 # then gives its clients a bound badge rather than a caretaker, as it does `redoxfs_server`'s.
 subtree_scope = { version = "0.1.0", git = "https://github.com/partsfoundry/subtree_scope", rev = "afca4b32b2c5a58e5c301970b8c645139a6c4c97" }
+# The formatter's partition table reader, the one `mkfs` and `disk_surveyor` read with.
+globally_unique_id_partition_table = { version = "0.1.0", path = "../../crates/globally_unique_id_partition_table" }
 capability_manifest_note = { version = "0.1.0", path = "../../crates/capability_manifest_note" }
 # The system call runtime and the heap, as every EL0 program here takes them.
 user_mode_runtime = { version = "0.1.0", path = "../../crates/user_mode_runtime" }

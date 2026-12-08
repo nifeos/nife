@@ -78,3 +78,56 @@ fn ext4_server_writes_a_drive_linux_formatted() {
         "the ext4 server did not unmount the volume cleanly (word {unmounted:#x})",
     );
 }
+
+/// **`ext4_formatter` makes an ext4 filesystem in the Moho data partition, and cannot without
+/// both the disk and the entropy rendezvous.** The write half's steps
+/// (`disk_tests::the_write_half_needs_a_disk_and_an_entropy_rendezvous_and_holds_nothing_else`)
+/// run with the ext4 formatter in `mkfs`'s place: it refuses with no entropy and with no disk,
+/// neither refusal leaves a filesystem, and with both it formats the partition and writes the file
+/// a second process then reads. `tools/ext4_oracle/qemu_round_trip.py` judges the partition
+/// afterwards with `e2fsck -fn` and `debugfs`.
+///
+/// It runs on a blank disk no test has partitioned, and skips when the write half got there first:
+/// that test's host check reads the RedoxFS filesystem it made, which a format here would replace.
+/// Every archive carries the formatter, since `packages/base-image.toml` lists it; the ext4 leg's
+/// filter runs this test alone of the two.
+///
+/// Falsification: unfalsified. A replay needs the ext4 leg, which only the `ext4-server-qemu` CI
+/// rows run.
+#[test_case]
+fn ext4_server_formatter_needs_a_disk_and_an_entropy_rendezvous() {
+    let required = !env!("NIFE_EXT4_SERVER_REQUIRED").is_empty();
+    let formatter = program("ext4_formatter")
+        .expect("no ext4_formatter in this archive, though packages/base-image.toml lists it");
+    let Some(disk) = disk_service::blank_disk(fs_service::blk_server_image()) else {
+        assert!(
+            !required,
+            "no blank-disk fixture attached, and NIFE_EXT4_SERVER_REQUIRED is set"
+        );
+        crate::testing::skip!("no blank-disk fixture attached (this boot did not build one)");
+    };
+    if let Some(ready) = disk.blk_ready {
+        let [word, ..] = crate::sched::ipc_receive(ready);
+        assert_eq!(word, file_system_contract::start_conventions::READY);
+    }
+    let report = disk_service::start_partitioner(
+        super::disk_tests::partitioner_image(),
+        &disk,
+        super::disk_tests::ROLE_VERIFY,
+        None,
+    );
+    let [_, partitions, ..] = crate::sched::ipc_receive(report);
+    if partitions != 0 {
+        crate::testing::skip!("the write half partitioned the blank disk first in this boot");
+    }
+    let entropy = super::disk_tests::entropy_rendezvous();
+    let Some(entropy) = entropy else {
+        assert!(
+            !required,
+            "no entropy device, and NIFE_EXT4_SERVER_REQUIRED is set"
+        );
+        crate::testing::skip!("no virtio-rng device on the bus this fixture asks for");
+    };
+    super::disk_tests::partition_phase(&disk, entropy);
+    super::disk_tests::mkfs_phase(formatter, &disk, entropy);
+}
