@@ -88,9 +88,7 @@ const POLICY: &[Policy] = &[
 ///
 /// Name: provisional, minted 2026-12-07 (UTC) by lane/1164-file-system-from-moho-abi.
 pub fn of(operation: Operation) -> Option<Policy> {
-    if verb::of(operation).is_none() {
-        return None;
-    }
+    verb::of(operation)?;
     Some(POLICY[usize::from(u8::from(operation) - u8::from(verb::FIRST))])
 }
 
