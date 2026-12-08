@@ -12,7 +12,7 @@ checksum = "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06"
 name = "ext4_server"
 version = "0.0.0"
 dependencies = [
- "moho_abi 0.1.0-pre.1 (git+https://github.com/nifeos/moho_abi?rev=da3268a4cf1b7bc555d713c0e4c493394bbec7e5)",
+ "moho_abi",
  "subtree_scope",
 ]
 
@@ -24,11 +24,6 @@ checksum = "65d91b22da179613dcf4d6ec8349563f52a363f6849e03b00dd0a185ec4a59af"
 dependencies = [
  "scopeguard",
 ]
-
-[[package]]
-name = "moho_abi"
-version = "0.1.0-pre.1"
-source = "git+https://github.com/nifeos/moho_abi?rev=951dfc9020f49f982349ff760a9c768ad14cad44#951dfc9020f49f982349ff760a9c768ad14cad44"
 
 [[package]]
 name = "moho_abi"
@@ -68,7 +63,7 @@ name = "rsext4_volume"
 version = "0.0.0"
 dependencies = [
  "ext4_server",
- "moho_abi 0.1.0-pre.1 (git+https://github.com/nifeos/moho_abi?rev=da3268a4cf1b7bc555d713c0e4c493394bbec7e5)",
+ "moho_abi",
  "rsext4",
 ]
 
@@ -90,9 +85,9 @@ dependencies = [
 [[package]]
 name = "subtree_scope"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/subtree_scope?rev=c96c94049714c3f171ecd256fed3a034f8b795e6#c96c94049714c3f171ecd256fed3a034f8b795e6"
+source = "git+https://github.com/partsfoundry/subtree_scope?rev=e4c5411058a943bfee974a27fde725fa8c6ae557#e4c5411058a943bfee974a27fde725fa8c6ae557"
 dependencies = [
- "moho_abi 0.1.0-pre.1 (git+https://github.com/nifeos/moho_abi?rev=951dfc9020f49f982349ff760a9c768ad14cad44)",
+ "moho_abi",
 ]
 
 [[package]]

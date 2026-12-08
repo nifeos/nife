@@ -17,4 +17,4 @@ workspace = true
 # The wire this server answers.
 moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "da3268a4cf1b7bc555d713c0e4c493394bbec7e5" }
 # The one shared path walk: a step is one name, and a walk never widens or follows a link.
-subtree_scope = { version = "0.1.0", git = "https://github.com/partsfoundry/subtree_scope", rev = "c96c94049714c3f171ecd256fed3a034f8b795e6" }
+subtree_scope = { version = "0.1.0", git = "https://github.com/partsfoundry/subtree_scope", rev = "e4c5411058a943bfee974a27fde725fa8c6ae557" }

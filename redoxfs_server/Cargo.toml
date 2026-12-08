@@ -95,7 +95,7 @@ strip = "debuginfo"
 [dependencies]
 # Ruling D's one shared scope crate: every path this server resolves, and every handle a bound
 # badge presents, goes through it. `no_std`, depends only on `moho_abi::file_system`.
-subtree_scope = { version = "0.1.0", git = "https://github.com/partsfoundry/subtree_scope", rev = "c96c94049714c3f171ecd256fed3a034f8b795e6" }
+subtree_scope = { version = "0.1.0", git = "https://github.com/partsfoundry/subtree_scope", rev = "e4c5411058a943bfee974a27fde725fa8c6ae557" }
 # Ruling T1 (2026-09-27): the note that tells the progenitor this server enforces subtree grants
 # itself, carried in the EL0 binary (`carry_subtree_grants!`).
 capability_manifest_note = { version = "0.1.0", path = "../crates/capability_manifest_note" }
