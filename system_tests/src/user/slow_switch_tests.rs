@@ -57,10 +57,10 @@ fn a_thread_switched_in_with_a_tick_pending_still_runs() {
     FINISHED.store(0, Ordering::SeqCst);
 
     sched::slow_every_switch_on(Some(target));
-    for i in 0..COUNTS.len() {
+    for count in &COUNTS {
         sched::spawn_on(target, move || {
             while !STOP.load(Ordering::Relaxed) {
-                COUNTS[i].fetch_add(1, Ordering::Relaxed);
+                count.fetch_add(1, Ordering::Relaxed);
             }
             FINISHED.fetch_add(1, Ordering::SeqCst);
         })
