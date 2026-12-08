@@ -1571,7 +1571,7 @@ fn a_resumed_sweep_removes_adjacent_victims_in_slot_order() {
             .insert(if victim { 1000 + i as u64 } else { i as u64 })
             .unwrap();
     }
-    // Punch a hole between two victims' neighbours, as a destroyed object would.
+    // Punch a hole inside the run of slots, as a destroyed object would.
     let hole = super::next_slot_in(&table, 6, |&v| v == 6).unwrap().1;
     table.remove(hole);
 
