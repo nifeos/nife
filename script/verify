@@ -515,6 +515,7 @@ direct_memory_access_validator	122	the DMA-confinement validator, no descriptor 
 network_time_protocol	20	the 1900-epoch era pivot, and no hostile packet moves the clock
 globally_unique_id_partition_table	190	the CRC-32 of the partition table, its round trips, and partitions that overlap
 master_boot_record	8	the MBR parse reads each entry from its own bytes, and the scratch range never touches a partition or sector 0
+small_computer_system_interface_commands	30	every SCSI reply parser is total, accepts exactly what its layout allows and reads each field from its own offset
 current_cpu_contract	3	the current-CPU page: a reader answers only what the page holds, and a built page reads back its words
 boot_information_contract	12	no page makes the reader panic; a written record reads back equal
 credential_contract	2	no request word reads outside the page; nothing but MATCH authenticates

@@ -1,0 +1,28 @@
+[package]
+name = "small_computer_system_interface_commands"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "SCSI command descriptor blocks and total reply parsers for the transparent command set a USB stick speaks, sans I/O, with Kani-proven parsers"
+license = "MIT OR Apache-2.0"
+readme = "README.md"
+keywords = ["no-std", "scsi", "usb-mass-storage", "kani", "sans-io"]
+categories = ["no-std", "embedded", "hardware-support", "parser-implementations"]
+publish = false     # the default; the allowlist lint holds the exception (crates/publish-allowlist.txt)
+include = ["src/**", "falsifications/**", "README.md", "LICENSE-*"]
+
+[dependencies]
+
+[lints.rust]
+# `cfg(kani)` is set by the Kani model checker, which proves this crate's harnesses.
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
+unsafe_op_in_unsafe_fn = "warn"
+missing_docs = "warn"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"
+cast_ptr_alignment = "warn"
+ptr_as_ptr = "warn"
+semicolon_if_nothing_returned = "warn"
+manual_let_else = "warn"
+doc_markdown = "warn"
