@@ -4,8 +4,7 @@
 //! and Linux reads it back.
 //!
 //! Before each receive the serve loop commits the volume when [`Server::commit_deadline`] has
-//! passed and arms the timer for the next deadline, so an idle server commits a change
-//! [`ext4_server::COMMIT_INTERVAL_NANOSECONDS`] after it, with no request to wake it.
+//! passed.
 //!
 //! # Capability contract (the slots `redoxfs_server` takes, wired by `spawn_fs_server`)
 //! - **slot 0**: an untyped budget, the heap's.
@@ -15,11 +14,8 @@
 //! - **slot 3**: the readiness endpoint, `WRITE`. The program sends [`file_system_contract::start_conventions::READY`]
 //!   once the volume is mounted, or [`MOUNT_REFUSED`] and exits; and, after a test's stop,
 //!   [`UNMOUNTED`] or [`UNMOUNT_FAILED`].
-//! - **slot 4**: the commit timer, `WRITE`, which the program arms for the commit deadline.
-//! - **slot 5**: the notification the timer signals, which the spawner bound to this thread, so it
-//!   ends a receive on slot 2.
-//! - **slot 6** (optional): the clock page's `PageFrame`, `READ`, mapped read-only at
-//!   [`CLOCK_VIRTUAL_ADDRESS`]. Without it, or before the clock is set, a change carries
+//! - **slot 4** (optional): the clock page's `PageFrame`, `READ`, which the spawner maps read-only
+//!   at [`CLOCK_VIRTUAL_ADDRESS`]. Without it, or before the clock is set, a change carries
 //!   [`rsext4_volume::FIXED_SECONDS`].
 //! - **[`BLK_PAGE`]** and **[`FILE_PAGE`]**: the block channel and client windows, mapped as there.
 //!
@@ -33,6 +29,9 @@
 //!
 //! # BUGS
 //!
+//! - An idle server commits only when the next request arrives: the loop holds no timer, so a
+//!   change waits past [`ext4_server::COMMIT_INTERVAL_NANOSECONDS`] if no request follows it. A
+//!   `SYNC` or the stop commits it.
 //! - Each block is one `CALL`: a 64 KiB write is sixteen round trips to the block server.
 //! - A volume never unmounted, every one but a test's, keeps its journal's recovery flag set
 //!   between commits, so a reader of the partition while it is mounted finds a journal to replay.
@@ -47,8 +46,7 @@ extern crate alloc;
 use ext4_server::{BlockDevice, ErrorNumber, INPUT_OUTPUT_ERROR, Server};
 use file_system_contract::{block, file_system};
 use user_mode_runtime::{
-    Received, call, counter_hertz, counter_ticks, exit, monotonic_nanoseconds,
-    receive_capability_message, send, timer_arm,
+    Received, call, exit, monotonic_nanoseconds, receive_capability_message, send,
 };
 
 // **This server enforces subtree grants itself**: `ext4_server` checks every walk through
@@ -62,15 +60,10 @@ const MEMORY_REGION: u64 = 0;
 const BLK: u64 = 1;
 const FILE: u64 = 2;
 const READY: u64 = 3;
-const TIMER: u64 = 4;
-const COMMIT_DUE: u64 = 5;
-const CLOCK: u64 = 6;
+const CLOCK: u64 = 4;
 
-/// Where the kernel maps the clock page, read-only: where `redoxfs_server` and `date` read it.
+/// Where the spawner maps the clock page, read-only: where `redoxfs_server` and `date` read it.
 const CLOCK_VIRTUAL_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES.page(0x00c0_0000).start();
-
-/// The bit the commit timer signals on [`COMMIT_DUE`].
-const COMMIT_BIT: u64 = 1;
 
 /// The first START argument that makes a Reply-less message on the file endpoint the order to
 /// unmount and exit: `file_system_fixture::ext4_leg::STOP_ON_SEND`, which this workspace cannot
@@ -182,7 +175,7 @@ impl rsext4_volume::WallClock for ClockPageClock {
     }
 }
 
-/// The clock page if the kernel granted it, or a clock that cannot say.
+/// The clock page if the spawner granted it, or a clock that cannot say.
 #[derive(Clone)]
 struct GrantedClock(Option<ClockPageClock>);
 
@@ -194,7 +187,7 @@ impl rsext4_volume::WallClock for GrantedClock {
 
 fn granted_clock() -> GrantedClock {
     GrantedClock(user_mode_runtime::is_granted(CLOCK).then(|| {
-        // SAFETY: the kernel maps the clock page read-only at CLOCK_VIRTUAL_ADDRESS together with
+        // SAFETY: the spawner maps the clock page read-only at CLOCK_VIRTUAL_ADDRESS together with
         // the capability in slot CLOCK, and `is_granted` just found that capability.
         ClockPageClock(unsafe {
             moho_abi::clock::ClockPage::new(CLOCK_VIRTUAL_ADDRESS as *const _)
@@ -213,39 +206,6 @@ fn window_base(badge: u64) -> u64 {
         0
     };
     FILE_PAGE + window * file_system::MAXIMUM_TRANSFER_BYTES as u64
-}
-
-/// The commit timer: armed for the server's deadline, so a change is committed without a request
-/// to wake the server.
-struct CommitTimer {
-    /// The deadline, in monotonic nanoseconds, the timer is armed for.
-    armed_for: Option<u64>,
-}
-
-impl CommitTimer {
-    /// Arm the timer for `deadline` unless it is already armed for it. A refused arm leaves the
-    /// next request to commit, as the program did before it held a timer.
-    fn arm(&mut self, deadline: Option<u64>) {
-        let Some(deadline) = deadline else {
-            return;
-        };
-        if self.armed_for == Some(deadline) {
-            return;
-        }
-        let wait = deadline.saturating_sub(monotonic_nanoseconds());
-        let ticks = moho_abi::timer::counter_ticks_for(
-            wait / 1_000_000_000,
-            (wait % 1_000_000_000) as u32,
-            counter_hertz(),
-        );
-        let at = counter_ticks().saturating_add(ticks);
-        self.armed_for = (timer_arm(TIMER, at, COMMIT_DUE, COMMIT_BIT) >= 0).then_some(deadline);
-    }
-
-    /// The timer fired: the next deadline needs arming again.
-    fn fired(&mut self) {
-        self.armed_for = None;
-    }
 }
 
 user_mode_runtime::program_entry!(start);
@@ -271,19 +231,13 @@ fn start(stop_argument: u64, _a1: u64, _a2: u64) -> ! {
         }
     };
     let mut server = Server::new(volume);
-    let mut timer = CommitTimer { armed_for: None };
     send(READY, file_system_contract::start_conventions::READY, 0, 0);
     loop {
         // A refused commit keeps its work uncommitted and moves the deadline on; the next `SYNC`,
         // or a test's stop, reports the volume's error.
         let _ = server.commit_if_due(monotonic_nanoseconds());
-        timer.arm(server.commit_deadline());
-        let request = match receive_capability_message(FILE) {
-            Received::Message(request) => request,
-            Received::Notification(_) => {
-                timer.fired();
-                continue;
-            }
+        let Received::Message(request) = receive_capability_message(FILE) else {
+            continue;
         };
         // A delegation is deleted here, and a plain `SEND` has nobody to answer.
         let Some(reply) = request.delivered.into_reply() else {
