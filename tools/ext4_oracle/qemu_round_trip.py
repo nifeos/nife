@@ -11,7 +11,7 @@ Usage: qemu_round_trip.py <architecture> <work-directory>
    (fixtures/src/fs_test_client/ext4_workload.rs has its words);
 2. formats a 64 MiB image with `mkfs.ext4 -d` from that tree, at 4 KiB blocks;
 3. boots the system tests on that architecture, filtered to `ext4_server_tests`, with the image as
-   the sixth block device (`NIFE_EXT4_DISK`) and the test-only server program packed
+   the sixth block device (`NIFE_EXT4_DISK`), required rather than skipped
    (`NIFE_EXT4_SERVER_REQUIRED`). The guest reads the files Linux wrote, copies the repository
    into `copy/` through the server, writes new files, renames, removes, sets an extended attribute
    and syncs, and the server unmounts the volume before the run ends;

@@ -152,6 +152,7 @@ exclude_globs = [
     "kernel/src/retype_fault.rs",
     "kernel/src/delegation_pause.rs",
     "kernel/src/user/fs_service/test_install.rs",
+    "kernel/src/sched/slow_switch.rs",
 ]
 
 # Matched against mutant names ("replace X with Y in path::fn"). Entries arrive with reasons or

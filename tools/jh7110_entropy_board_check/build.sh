@@ -6,6 +6,10 @@
 #   tools/jh7110_entropy_board_check/build.sh --model                 # the QEMU rehearsal build
 #   tools/jh7110_entropy_board_check/build.sh --model --rehearse      # ...and run it under QEMU virt
 #
+# BOARD_CHECK_LONG_RUN_GENERATIONS=<n> in the environment sets check 8's length, a positive decimal
+# count; unset, it is 1048576. The payload prints it on its `begin` record and results.py judges
+# check 8 against it. src/checks.rs gives the time a longer run costs on the board.
+#
 # The board build ends in target/jh7110-entropy-board-check/serve/, which holds the payload under
 # the file name the board's network-first boot script asks for (nife-vf2.img) and a placeholder
 # beside it under the archive's name, because that script falls back to the card unless both
@@ -47,6 +51,11 @@ if [ "$REHEARSE" = yes ] && [ "$MODEL" = no ]; then
     echo "build.sh: --rehearse runs the model build under QEMU; add --model" >&2
     exit 2
 fi
+GENERATIONS="${BOARD_CHECK_LONG_RUN_GENERATIONS:-1048576}"
+case "$GENERATIONS" in
+    ''|*[!0-9]*|0*) echo "build.sh: BOARD_CHECK_LONG_RUN_GENERATIONS must be a positive decimal count without a leading zero, not '$GENERATIONS'" >&2; exit 2 ;;
+esac
+[ "$GENERATIONS" -le 4294967295 ] || { echo "build.sh: BOARD_CHECK_LONG_RUN_GENERATIONS must fit in 32 bits" >&2; exit 2; }
 mkdir -p "$OUT"
 
 # Cargo rewrites the lock under a [patch]; put it back however this script ends.
@@ -71,12 +80,12 @@ fi
 FEATURES=""
 [ "$MODEL" = yes ] && FEATURES="--features model"
 # shellcheck disable=SC2086 # FEATURES is empty or one flag and its value
-BOARD_CHECK_CRATE_COMMIT="$RESOLVED" cargo build --quiet --release --target "$TARGET" \
+BOARD_CHECK_CRATE_COMMIT="$RESOLVED" BOARD_CHECK_LONG_RUN_GENERATIONS="$GENERATIONS" cargo build --quiet --release --target "$TARGET" \
     --manifest-path "$TOOL/Cargo.toml" $FEATURES "$@"
 ELF="$TOOL/target/$TARGET/release/jh7110_entropy_board_check"
 
 if [ "$MODEL" = yes ]; then
-    echo "build.sh: model build of crate commit $RESOLVED at $ELF (not a board payload)"
+    echo "build.sh: model build of crate commit $RESOLVED, long run $GENERATIONS, at $ELF (not a board payload)"
     if [ "$REHEARSE" = yes ]; then
         LOG="$OUT/rehearsal.log"
         helpers/qemu-bounded.sh 600 qemu-system-riscv64 -machine virt -smp 1 -m 256M \
@@ -101,5 +110,6 @@ printf 'jh7110_entropy board check: a placeholder so the boot script takes both 
     > "$OUT/serve/nife-initial-ramdisk.img"
 if command -v shasum >/dev/null 2>&1; then SUM="$(shasum -a 256 "$IMG")"; else SUM="$(sha256sum "$IMG")"; fi
 echo "build.sh: crate commit $RESOLVED"
+echo "build.sh: long run $GENERATIONS generations"
 echo "build.sh: payload $SUM"
 echo "build.sh: serve it with: script/board-netboot --root $OUT/serve"

@@ -17,8 +17,9 @@
 #                            unexplained drift (calef's ruling on #2554, 2026-10-22 UTC).
 #   script/bench --real      HVF: natively on the Apple Silicon core; per-core magnitudes, no gating;
 #                            the dev build unless --release is given
-#   script/bench --real --smp  HVF on 4 harts; adds the multi-hart throughput bench (smp_throughput)
-#                              and, with a RedoxFS disk attached, the filesystem ones: fs_read and
+#   script/bench --real --smp  HVF on 4 harts (NIFE_ACCEL=tcg: plain TCG, wall clock, where there
+#                              is no HVF); adds the multi-hart throughput bench (smp_throughput)
+#                              and, with the ext4 file disk attached, the filesystem ones: fs_read and
 #                              milestone 38's four throughput phases (fs_seq_read and friends)
 #   script/bench --keyboard  attach a virtio keyboard and press it over the QEMU monitor, for the
 #                            keyboard_up and keyboard_event rows of keyboard_driver; composes with

@@ -1,0 +1,26 @@
+Falsifies `system_tests::user::revoke_authority_window_tests::a_frame_revoke_whose_capability_was_revoked_spares_a_later_holder`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect is the tree as it stood until 2026-12-08 (UTC): the patch removes the re-check of the
+invoker's capability from the page-frame sweep, so `PageFrame::REVOKE` trusts the copy the system
+call read at entry. The revoker held at the seam has lost its capability to an earlier revoke, and
+when let go it deletes the capability this thread holds to the same run afterwards.
+
+Expected to fail: `assert!(kept, "a PageFrame::REVOKE ran on a capability revoked after its rights check ...")`.
+Replayed red on aarch64 on 2026-12-08 (UTC), at that assertion.
+
+**The assertion above the headline stays green under this patch**: the seam was reached and the
+revoke reached the revoker's own table, so the red means the claim rather than the fixture.
+
+diff --git a/kernel/src/sched/capabilities.rs b/kernel/src/sched/capabilities.rs
+--- a/kernel/src/sched/capabilities.rs
++++ b/kernel/src/sched/capabilities.rs
+@@ -118,7 +118,6 @@
+     let Some(sched) = guard.as_mut() else {
+         return Ok(());
+     };
+-    check_authority(authority)?;
+     for (t, capabilities) in sched.threads.iter_mut_with_capabilities() {
+         capabilities.lock().remove_matching(&matches);
+         if matches!(t.outgoing_capability, Some(c) if matches(c.object())) {

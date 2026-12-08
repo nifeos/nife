@@ -14,9 +14,8 @@ use crate::channel::{REPORT, open, read};
 
 /// Iterations for the timed read loop (`ROLE_BENCH`), self-timed and reported home like
 /// `os_primitives_benchmarker`'s primitives. Warmup pays the `OPEN`; the timed loop rereads one
-/// block. `motd` is 69 bytes inline in its node, so each read rides the tree walk that
-/// `redoxfs_server::CachedDisk` answers from memory: the report is the FS-server contract's cost
-/// above a raw endpoint call, warm. nifeos/record:notes/fs-server/throughput.md has the measurement.
+/// block. `motd` is 69 bytes, so each read is answered from the server's memory after the first: the
+/// report is the FS-server contract's cost above a raw endpoint call, warm. nifeos/record:notes/fs-server/throughput.md has the measurement.
 const BENCH_ITERS: u64 = 2000;
 const BENCH_WARMUP: u64 = 64;
 

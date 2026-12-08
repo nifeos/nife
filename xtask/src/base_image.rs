@@ -32,7 +32,6 @@
 //!   archive entry, and the `kernel` package declares crates and no programs, so this builds it
 //!   from those crates. The binary claim is about the ramdisk, which is 909's "Done when".
 //! - **The base image names no approval file** until a base program's note asks (909's `BUGS`).
-//! - **`--boot` attaches no launch volume**, RedoxFS or ext4; milestone 990's `BUGS` says why.
 //! - **The catalog lists only the packages the image used**, and under `--test` the test recipes'
 //!   too; `jig` needs the fetched index for anything else, which is what `SOURCES_ENTRY` is for.
 //! - **A package's digest is checked against the catalog it was handed.** That catalog's trust is
@@ -239,7 +238,7 @@ pub(crate) fn composed_directory(arch: &str) -> PathBuf {
     workspace_root().join(format!("target/base-image-{arch}"))
 }
 
-/// **Write the files that sit beside the archive**: the system manifest and the launch volumes'
+/// **Write the files that sit beside the archive**: the system manifest and the launch volume's
 /// first generation. False when any could not be written.
 fn write_companions(arch: &str, out: &Path, composed: &Composed) -> bool {
     match write_system_manifest(out, composed) {
@@ -249,16 +248,14 @@ fn write_companions(arch: &str, out: &Path, composed: &Composed) -> bool {
             return false;
         }
     }
-    let Some(volumes) = write_launch_volume(arch, out, &composed.first_generation) else {
+    let Some(volume) = write_launch_volume(arch, out, &composed.first_generation) else {
         return false;
     };
-    for volume in volumes {
-        println!(
-            "wrote {}: generation 1, {} bytes",
-            volume.display(),
-            composed.first_generation.len()
-        );
-    }
+    println!(
+        "wrote {}: generation 1, {} bytes",
+        volume.display(),
+        composed.first_generation.len()
+    );
     true
 }
 
@@ -1193,59 +1190,40 @@ fn first_generation(
     String::from_utf8(out).map_err(|_| "the first installed-programs table is not text".to_string())
 }
 
-/// **The launch volume's file in the output directory** (milestone 990): a RedoxFS volume holding
-/// generation 1 as `activation/1` and `activation/current` naming it, the store decision 34 makes
-/// the image boot into and `jig` install onto. RedoxFS stays the launch store until milestone 1133
-/// (filesystem operations on one ext4 volume, through nife and through Linux) measures the ext4
-/// server's throughput; [`EXT4_LAUNCH_VOLUME`] is its twin, so milestone 990's item 2 can attach
-/// either.
-///
-/// Name: provisional, minted 2026-11-01 (UTC) by lane
-/// milestone/990-the-base-images-first-installed-programs-table.
-const LAUNCH_VOLUME: &str = "launch.img";
-
-/// **How large the launch volume is**, in MiB: the size of the RedoxFS fixture the kernel tests
-/// mount. Provisional: nothing yet installs onto a composed image's volume (milestone 990's `BUGS`).
-const LAUNCH_VOLUME_MEBIBYTES: &str = "16";
-
-/// **The launch volume's ext4 twin in the output directory** (milestone 1131 (ext4 becomes the
-/// launch store, and Linux reads the image)): an ext4 volume holding the same files as
-/// [`LAUNCH_VOLUME`], written by `rsext4`, the ext4 server's implementation (record#420).
+/// **The launch volume's file in the output directory** (milestone 990, milestone 1131 (ext4
+/// becomes the launch store, and Linux reads the image)): an ext4 volume holding generation 1 as
+/// `activation/1` and `activation/current` naming it, the store decision 34 makes the image boot
+/// into and `jig` install onto, written by `rsext4`, the ext4 server's implementation
+/// (record#420).
 ///
 /// # BUGS
 ///
-/// - **No boot holds it yet**, so milestone 1131's items 2 and 3 wait. `ext4_server_program`, in
-///   the `ext4` package, serves every client window, binds jobs to subtrees and reads the clock,
-///   but the boot path's file service still starts `redoxfs_server` on the RedoxFS volume.
 /// - **Every volume has the same filesystem universally unique identifier (UUID).** `rsext4`
 ///   derives the UUID (and the directory hash seed) from constants rather than from a random or
 ///   caller-given value, so two images' volumes cannot be told apart by UUID, and a host that
 ///   mounts by UUID confuses them.
 ///
-/// Name: provisional, minted 2026-12-04 (UTC) by lane
-/// milestone/1131-ext4-becomes-the-launch-store.
-const EXT4_LAUNCH_VOLUME: &str = "launch-ext4.img";
+/// Name: provisional, minted 2026-11-01 (UTC) by lane
+/// milestone/990-the-base-images-first-installed-programs-table.
+const LAUNCH_VOLUME: &str = "launch.img";
 
-/// **How large the ext4 twin is**, in MiB: the smallest power of two `rsext4` formats with its
-/// journal at 4 KiB blocks (16 MiB is refused for want of space). Provisional: nothing yet
-/// installs onto a composed image's volume (milestone 990's `BUGS`).
-const EXT4_LAUNCH_VOLUME_MEBIBYTES: &str = "32";
+/// **How large the launch volume is**, in MiB: the smallest power of two `rsext4` formats with
+/// its journal at 4 KiB blocks (16 MiB is refused for want of space). Provisional: nothing yet
+/// sizes a composed image's volume to what it will hold (milestone 990's `BUGS`).
+const LAUNCH_VOLUME_MEBIBYTES: &str = "32";
 
-/// **Write both launch volumes**, `<out>/launch.img` (RedoxFS) and `<out>/launch-ext4.img`
-/// (ext4): stage `activation/1` and `activation/current` under `<out>/launch-tree`, the volumes'
-/// root. The RedoxFS volume is an empty image from the host tool the swish-check seed uses with
-/// each file `put` into it; the ext4 one is formatted by `ext4_from_tree` (`crates/rsext4_volume`,
-/// the adapter the on-target server mounts) with `rsext4` on the host, which then copies the tree
-/// onto it through the server's `Volume` calls. `None` after saying what failed.
+/// **Write the launch volume**, `<out>/launch.img`: stage `activation/1` and `activation/current`
+/// under `<out>/launch-tree`, the volume's root, and have `ext4_from_tree`
+/// (`crates/rsext4_volume`, the adapter the on-target server mounts) format the volume with
+/// `rsext4` on the host and copy the tree onto it through the server's `Volume` calls. `None`
+/// after saying what failed.
 ///
-/// A fixed date: the volumes ship, so two builds of one commit must write the same bytes
-/// (milestone 1193 (every shipped artifact builds the same bytes twice)). RedoxFS's `put` rather
-/// than `import`, because `import` copies the host's owner, mode, times and directory order into
-/// every node. Under `SOURCE_DATE_EPOCH`, the caller's value or 0, `redoxfs_host` dates every node
-/// and derives the volume's id from that one number; `ext4_from_tree` dates the format by it and
-/// every node it writes by its own fixed clock, and `rsext4` derives the volume's id from
-/// constants ([`EXT4_LAUNCH_VOLUME`]'s `BUGS`).
-fn write_launch_volume(arch: &str, out: &Path, first_generation: &str) -> Option<[PathBuf; 2]> {
+/// A fixed date: the volume ships, so two builds of one commit must write the same bytes
+/// (milestone 1193 (every shipped artifact builds the same bytes twice)). Under
+/// `SOURCE_DATE_EPOCH`, the caller's value or 0, `ext4_from_tree` dates the format by it and every
+/// node it writes by its own fixed clock, and `rsext4` derives the volume's id from constants
+/// ([`LAUNCH_VOLUME`]'s `BUGS`).
+fn write_launch_volume(arch: &str, out: &Path, first_generation: &str) -> Option<PathBuf> {
     let tree = out.join("launch-tree");
     let _ = std::fs::remove_dir_all(&tree);
     let directory = tree.join(installed_programs::DIRECTORY);
@@ -1262,39 +1240,16 @@ fn write_launch_volume(arch: &str, out: &Path, first_generation: &str) -> Option
                 (installed_programs::CURRENT, &current[..n]),
             ]
             .into_iter()
-            .map(|(file, bytes)| {
+            .try_for_each(|(file, bytes)| {
                 let host = directory.join(file);
-                match std::fs::write(&host, bytes) {
-                    Ok(()) => Ok((format!("{}/{file}", installed_programs::DIRECTORY), host)),
-                    Err(e) => Err(format!("{}: {e}", host.display())),
-                }
+                std::fs::write(&host, bytes).map_err(|e| format!("{}: {e}", host.display()))
             })
-            .collect::<Result<Vec<_>, String>>()
         });
-    let files = match staged {
-        Ok(files) => files,
-        Err(complaint) => {
-            eprintln!("base-image ({arch}): cannot stage the launch volume: {complaint}");
-            return None;
-        }
-    };
-    let volume = out.join(LAUNCH_VOLUME);
-    let volume_text = volume.display().to_string();
-    let written = dated_tool(&["--manifest-path", "tools/redoxfs_host/Cargo.toml"])
-        .args(["mkfs", &volume_text, LAUNCH_VOLUME_MEBIBYTES])
-        .status()
-        .is_ok_and(|s| s.success())
-        && files.iter().all(|(path, host)| {
-            dated_tool(&["--manifest-path", "tools/redoxfs_host/Cargo.toml"])
-                .args(["put", &volume_text, path, &host.display().to_string()])
-                .status()
-                .is_ok_and(|s| s.success())
-        });
-    if !written {
-        eprintln!("base-image ({arch}): cannot write the launch volume {volume_text}");
+    if let Err(complaint) = staged {
+        eprintln!("base-image ({arch}): cannot stage the launch volume: {complaint}");
         return None;
     }
-    let twin = out.join(EXT4_LAUNCH_VOLUME);
+    let volume = out.join(LAUNCH_VOLUME);
     let written = dated_tool(&[
         "--locked",
         "--manifest-path",
@@ -1302,19 +1257,19 @@ fn write_launch_volume(arch: &str, out: &Path, first_generation: &str) -> Option
         "--bin",
         "ext4_from_tree",
     ])
-    .arg(&twin)
-    .arg(EXT4_LAUNCH_VOLUME_MEBIBYTES)
+    .arg(&volume)
+    .arg(LAUNCH_VOLUME_MEBIBYTES)
     .arg(&tree)
     .status()
     .is_ok_and(|s| s.success());
     if !written {
         eprintln!(
-            "base-image ({arch}): cannot write the ext4 launch volume {}",
-            twin.display()
+            "base-image ({arch}): cannot write the launch volume {}",
+            volume.display()
         );
         return None;
     }
-    Some([volume, twin])
+    Some(volume)
 }
 
 /// **A host tool run through `cargo run`** with `cargo_arguments` (its manifest, and its binary
