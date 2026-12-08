@@ -483,7 +483,7 @@ fn each_code_answers_the_value_it_was_built_from() {
 }
 
 #[test]
-fn mode_sense_10_header_accepts_the_shortest_length_and_a_clear_long_address_bit() {
+fn mode_sense_10_header_accepts_the_shortest_length_and_a_clear_long_block_bit() {
     // A mode data length of 6 covers exactly the eight-byte header.
     let header =
         ModeParameterHeader::from_mode_sense_10(&[0, 6, 0x00, 0x00, 0xFE, 0, 0, 0]).unwrap();
