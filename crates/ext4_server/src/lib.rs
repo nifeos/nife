@@ -49,6 +49,8 @@ mod server;
 mod volume;
 
 #[cfg(test)]
+mod binding_tests;
+#[cfg(test)]
 mod commit_tests;
 #[cfg(test)]
 mod tests;

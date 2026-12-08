@@ -302,7 +302,7 @@ fn session(u: &mut Unstructured) -> Result<()> {
         } = draw(u, &held)?;
         window[..name.len()].copy_from_slice(&name);
         let w0 = request(code, handle, len);
-        let (r0, _) = server.handle(0, w0, w1, &mut window);
+        let (r0, _) = server.handle(0, 0, w0, w1, &mut window);
         let answer = result(r0);
         if refused_as_it_must_be(code, handle, answer, r0, &held) {
             continue;
@@ -346,7 +346,7 @@ fn session(u: &mut Unstructured) -> Result<()> {
                     "READ of {len} answered {n}"
                 );
                 let first = window[..n].to_vec();
-                let (again, _) = server.handle(0, w0, w1, &mut window);
+                let (again, _) = server.handle(0, 0, w0, w1, &mut window);
                 assert_eq!(again, r0, "the same READ answered {r0}, then {again}");
                 assert_eq!(
                     &window[..n],
