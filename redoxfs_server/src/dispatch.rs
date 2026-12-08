@@ -57,7 +57,7 @@ impl<D: Disk> Server<D> {
     /// `window` must be at least [`file_system::MAXIMUM_TRANSFER_BYTES`] bytes, which the EL0 binary's mapped
     /// window is exactly. A shorter slice panics on the first verb that reaches past it.
     ///
-    /// This is the **only** place a RedoxFS error becomes a wire value ([`error::word`]); everything
+    /// This is the **only** place a RedoxFS error becomes a wire value ([`moho_abi::service_error::Code::word`]); everything
     /// below it speaks `syscall::error::Result`.
     pub fn handle(
         &mut self,

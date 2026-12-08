@@ -13,7 +13,7 @@ use syscall::error;
 
 /// Every engine name that has a code of its own, as (the engine's number, the code). Several engine
 /// names that share a code have the first as the way back. An
-/// engine name no code means reaches the wire as [`Code::InputOutputError`].
+/// engine name no code means reaches the wire as [`moho_abi::service_error::Code::InputOutputError`].
 const BY_NAME: [(i32, Code); 19] = [
     (error::EPERM, Code::PermissionDenied),
     (error::ENOENT, Code::NotFound),

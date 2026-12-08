@@ -142,7 +142,7 @@ impl<D: Disk> Server<D> {
     /// Resolve `name` under the directory `handle` names and return a file handle for it.
     ///
     /// `name` is a single component, never a path. `EINVAL` for anything that is not one component,
-    /// [`Code::IsADirectory`] for a directory ([`Server::open_dir`] is that verb), and `ENOENT` if there is
+    /// [`moho_abi::service_error::Code::IsADirectory`] for a directory ([`Server::open_dir`] is that verb), and `ENOENT` if there is
     /// no such entry or the directory carries neither [`directory::rights::READ`] nor [`directory::rights::WRITE`]: a holder
     /// that may not reach a name must not learn it is there. The file handle inherits the
     /// directory's read and write bits and cannot widen them (milestone 47 (navigation and naming)).
@@ -223,7 +223,7 @@ impl<D: Disk> Server<D> {
     /// Make a child directory and hand back a capability to it: `mkdir` as descend-with-creation,
     /// sharing [`Server::open_dir`]'s rights arithmetic exactly.
     ///
-    /// Needs [`directory::rights::CREATE`] (else [`Code::ReadOnlyFilesystem`]) and [`directory::rights::DESCEND`] (else `EPERM`) on the
+    /// Needs [`directory::rights::CREATE`] (else [`moho_abi::service_error::Code::ReadOnlyFilesystem`]) and [`directory::rights::DESCEND`] (else `EPERM`) on the
     /// parent: a directory you could not walk into would mint a capability from a withheld right.
     /// `EEXIST` if the name is already there, and nothing is modified.
     pub fn make_dir(&mut self, handle: u32, name: &NameCopy, requested: u64) -> Result<u32> {
@@ -251,7 +251,7 @@ impl<D: Disk> Server<D> {
     }
 
     /// Enumerate the directory `handle` names into `out` as [`moho_abi::file_system::directory_entry`] records
-    /// from index `cursor` on, returning the bytes used (0 past the end). [`Code::PermissionDenied`] without
+    /// from index `cursor` on, returning the bytes used (0 past the end). [`moho_abi::service_error::Code::PermissionDenied`] without
     /// [`directory::rights::ENUMERATE`], never an empty listing (DECISIONS §42). Sorted by name so a cursor means
     /// the same thing across calls, and memoized until the next namespace change.
     ///
@@ -310,7 +310,7 @@ impl<D: Disk> Server<D> {
     /// Write `data` to `handle` at `offset`, returning the count, and advance the logical clock so
     /// the node's mtime moves forward.
     ///
-    /// [`Code::ReadOnlyFilesystem`] without [`directory::rights::WRITE`]. `EFBIG` when `offset + data.len()` overflows or passes
+    /// [`moho_abi::service_error::Code::ReadOnlyFilesystem`] without [`directory::rights::WRITE`]. `EFBIG` when `offset + data.len()` overflows or passes
     /// [`MAXIMUM_FILE_END`], checked before the engine, which adds the two unchecked (found by the
     /// `redoxfs_server_session` fuzz target; nifeos/record:notes/fs-server/the-core.md).
     pub fn write(&mut self, handle: u32, offset: u64, data: &[u8]) -> Result<usize> {
@@ -346,7 +346,7 @@ impl<D: Disk> Server<D> {
     }
 
     /// [`Server::create_file`], under the directory `handle` names. Needs [`directory::rights::CREATE`] on it;
-    /// without it the answer is [`Code::ReadOnlyFilesystem`], because through this capability that directory takes
+    /// without it the answer is [`moho_abi::service_error::Code::ReadOnlyFilesystem`], because through this capability that directory takes
     /// no new names.
     pub fn create_file_at(&mut self, handle: u32, name: &NameCopy) -> Result<u32> {
         let name = name.component()?;
@@ -376,7 +376,7 @@ impl<D: Disk> Server<D> {
 
     /// Set the size of the file a handle names to exactly `size` bytes (milestone 31 phase 2).
     /// Shrinking discards the tail and growing extends with zeroes, POSIX `ftruncate`, so a shorter
-    /// write can replace a file's contents (§27). [`Code::ReadOnlyFilesystem`] without [`directory::rights::WRITE`], `EFBIG`
+    /// write can replace a file's contents (§27). [`moho_abi::service_error::Code::ReadOnlyFilesystem`] without [`directory::rights::WRITE`], `EFBIG`
     /// past [`MAXIMUM_FILE_END`].
     ///
     /// # BUGS
@@ -401,7 +401,7 @@ impl<D: Disk> Server<D> {
     /// (milestone 47): `mv`'s verb, concurrency-atomic and crash-atomic (DECISIONS §42).
     ///
     /// Needs [`directory::rights::REMOVE`] on the source and [`directory::rights::CREATE`] on the destination, each refused
-    /// with [`Code::ReadOnlyFilesystem`] before anything is resolved. `EINVAL` for a directory moved between
+    /// with [`moho_abi::service_error::Code::ReadOnlyFilesystem`] before anything is resolved. `EINVAL` for a directory moved between
     /// directories ([`moho_abi::file_system::Operation::RENAME`]) or a name that is not one component.
     /// `EISDIR` or `ENOTDIR` for replacing a destination of the other kind, a check the engine does
     /// not make; `ENOTEMPTY` from the engine. See nifeos/record:notes/fs-server/the-core.md.
@@ -459,8 +459,8 @@ impl<D: Disk> Server<D> {
 
     /// Remove `name` from the directory `handle` names: `rm`'s verb, an unlink and not a revoke.
     ///
-    /// Needs [`directory::rights::REMOVE`], refused with [`Code::ReadOnlyFilesystem`] before the name is resolved. `ENOENT` if
-    /// there is no such entry, `EINVAL` if it is not one component, [`Code::IsADirectory`] for a directory
+    /// Needs [`directory::rights::REMOVE`], refused with [`moho_abi::service_error::Code::ReadOnlyFilesystem`] before the name is resolved. `ENOENT` if
+    /// there is no such entry, `EINVAL` if it is not one component, [`moho_abi::service_error::Code::IsADirectory`] for a directory
     /// ([`moho_abi::file_system::Operation::UNLINK`]). A file still open survives until its last
     /// [`Server::close`] (milestone 47; nifeos/record:notes/fs-server/the-core.md).
     ///
@@ -486,7 +486,7 @@ impl<D: Disk> Server<D> {
 
     /// Remove the empty directory `name` from the directory `handle` names: `rmdir(2)`, and
     /// empty-only is the safety property (milestone 47's `rm -r`, which recurses in userspace).
-    /// Needs [`directory::rights::REMOVE`], refused with [`Code::ReadOnlyFilesystem`] before the name is resolved. `ENOTEMPTY`,
+    /// Needs [`directory::rights::REMOVE`], refused with [`moho_abi::service_error::Code::ReadOnlyFilesystem`] before the name is resolved. `ENOTEMPTY`,
     /// `ENOTDIR` for a file, `EINVAL` if not one component, `ENOENT` if there is no such name.
     ///
     /// # BUGS
@@ -540,7 +540,7 @@ impl<D: Disk> Server<D> {
     /// "Now" is [`Server::stamp`]: the wall clock as seconds and nanoseconds once the clock page
     /// reads as set, and strictly later than every earlier stamp, so a touch after a write never
     /// lands earlier than the write, even across a clock step backward. Two touches in sequence
-    /// observe increasing times. Needs [`directory::rights::WRITE`], refused with [`Code::ReadOnlyFilesystem`]
+    /// observe increasing times. Needs [`directory::rights::WRITE`], refused with [`moho_abi::service_error::Code::ReadOnlyFilesystem`]
     /// before the name is resolved, and no more, because the server observed the value (DECISIONS
     /// §112). See `moho_abi::file_system::Operation::SET_MODIFICATION_TIME` and nifeos/record:notes/touch.md's `BUGS`.
     pub fn set_mtime_now(&mut self, handle: u32, name: &NameCopy) -> Result<()> {
@@ -562,7 +562,7 @@ impl<D: Disk> Server<D> {
     ///
     /// Needs [`directory::rights::WRITE`] and [`directory::rights::SET_MODIFICATION_TIME_AT`] (DECISIONS §112 (`touch`'s two behaviors need two
     /// rights: write covers "now", a separate right covers "arbitrary")), refused with
-    /// [`Code::ReadOnlyFilesystem`] before the name is resolved. Any `seconds` is accepted.
+    /// [`moho_abi::service_error::Code::ReadOnlyFilesystem`] before the name is resolved. Any `seconds` is accepted.
     pub fn set_mtime_at(&mut self, handle: u32, name: &NameCopy, seconds: u64) -> Result<()> {
         let name = name.component()?;
         let (parent, rights) = self.dir_at(handle)?;
@@ -609,8 +609,8 @@ impl<D: Disk> Server<D> {
     /// Set one extended attribute on the node `handle` names; creating and replacing are one
     /// operation ([`moho_abi::file_system::Operation::SETXATTR`]).
     ///
-    /// [`Code::ReadOnlyFilesystem`] without [`directory::rights::WRITE`]. The three ceilings answer [`Code::InvalidAttributeName`],
-    /// [`Code::ValueTooLarge`] and [`Code::StorageFull`], so a caller can tell which it hit. Crash-atomic with
+    /// [`moho_abi::service_error::Code::ReadOnlyFilesystem`] without [`directory::rights::WRITE`]. The three ceilings answer [`moho_abi::service_error::Code::InvalidAttributeName`],
+    /// [`moho_abi::service_error::Code::ValueTooLarge`] and [`moho_abi::service_error::Code::StorageFull`], so a caller can tell which it hit. Crash-atomic with
     /// the file's bytes: the read, rewrite and store write are one transaction (DECISIONS §34).
     pub fn set_xattr(&mut self, handle: u32, name: &[u8], kind: u32, value: &[u8]) -> Result<()> {
         // Checked before anything is allocated or opened, so a client cannot make the server size a
@@ -653,7 +653,7 @@ impl<D: Disk> Server<D> {
     }
 
     /// **Remove one extended attribute from the node `handle` names.** Needs [`directory::rights::WRITE`],
-    /// refused with [`Code::ReadOnlyFilesystem`]. `ENODATA` if it was not set, rather than a quiet success: the
+    /// refused with [`moho_abi::service_error::Code::ReadOnlyFilesystem`]. `ENODATA` if it was not set, rather than a quiet success: the
     /// caller asked about one specific thing.
     pub fn remove_xattr(&mut self, handle: u32, name: &[u8]) -> Result<()> {
         if !extended_attribute::is_valid_name(name) {
@@ -738,7 +738,7 @@ impl<D: Disk> Server<D> {
     ///
     /// The permission half of `moho_abi::file_system::Operation::SYNC`, and it performs no flush: RedoxFS's
     /// `Disk` has no sync method, so the flush is a `moho_abi::block::Operation::FLUSH` in the binary.
-    /// Takes a handle of either kind and needs [`directory::rights::WRITE`], refused with [`Code::ReadOnlyFilesystem`];
+    /// Takes a handle of either kind and needs [`directory::rights::WRITE`], refused with [`moho_abi::service_error::Code::ReadOnlyFilesystem`];
     /// `moho_abi::file_system::Operation::SYNC` has the rights argument.
     ///
     /// Name: provisional, minted by milestone 55's durability lane on 2026-08-18.
@@ -865,7 +865,7 @@ impl<D: Disk> Server<D> {
             .ok_or(Error::new(EBADF))
     }
 
-    /// The directory a handle names and the rights it carries. [`Code::NotADirectory`] for a file handle,
+    /// The directory a handle names and the rights it carries. [`moho_abi::service_error::Code::NotADirectory`] for a file handle,
     /// which is a fact about the handle rather than a refusal of the request.
     fn dir_at(&self, handle: u32) -> Result<(TreePtr<Node>, Rights)> {
         match self.entry(handle)? {
@@ -877,7 +877,7 @@ impl<D: Disk> Server<D> {
     /// The file a handle names, once its rights carry `needed`. `refusal` is the errno to answer
     /// when they do not, which differs by direction on purpose: a read through a write-only handle
     /// is `EBADF` (POSIX's answer, a fact about the handle) and a write through a read-only one is
-    /// [`Code::ReadOnlyFilesystem`] (`fs_file_caretaker`'s answer, a fact about the capability).
+    /// [`moho_abi::service_error::Code::ReadOnlyFilesystem`] (`fs_file_caretaker`'s answer, a fact about the capability).
     fn file_at(&self, handle: u32, needed: u64, refusal: i32) -> Result<TreePtr<Node>> {
         match self.entry(handle)? {
             Entry::File(ptr, rights) if rights.allows(needed) => Ok(ptr),
