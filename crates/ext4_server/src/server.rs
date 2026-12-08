@@ -7,8 +7,13 @@
 //! and whether the name exists, and only then asks the volume. A file whose last name goes while
 //! a handle holds it is released when that handle closes; a handle onto a removed directory
 //! answers `ENOENT`. A directory moved between directories answers `EINVAL`, as the contract's
-//! `RENAME` asks, though ext4 allows it. The binding verbs answer `EINVAL`, as the contract asks
-//! of a server that does not resolve through `subtree_scope`'s bindings.
+//! `RENAME` asks, though ext4 allows it.
+//!
+//! Each request arrives under the badge of the client window it came through. An unbound badge
+//! carries the whole endpoint's authority. `BIND`, `UNBIND` and `BIND_SYNC` scope a badge as
+//! `subtree_scope::Bindings` rules: a bound badge's `ROOT` is its grant's directory and it reaches
+//! only the handles it minted, a sync-only badge may `SYNC` and nothing else, and a revoked badge
+//! reaches nothing.
 //!
 //! A change is applied before its reply and committed later: by `SYNC` at once, by the volume on
 //! unmount or when its journal fills, and otherwise [`COMMIT_INTERVAL_NANOSECONDS`] after the
@@ -25,7 +30,7 @@ use file_system_contract::{
     MAXIMUM_ERRNO, block, directory_entry, error, extended_attribute, file_system, verb,
     volume_statistics,
 };
-use subtree_scope::Refusal;
+use subtree_scope::{Binding, Bindings, Handle, Refusal};
 
 use crate::{
     ALREADY_EXISTS, BAD_HANDLE, ErrorNumber, FILE_TOO_LARGE, INPUT_OUTPUT_ERROR, NO_SUCH_DEVICE,
@@ -92,6 +97,10 @@ pub struct Server<V> {
     commit_deadline: Option<u64>,
     /// Whether the request being answered has asked the volume to change.
     changed: bool,
+    /// What each client window's badge may reach.
+    bindings: Bindings<{ file_system::CLIENT_WINDOWS }>,
+    /// The bound badge that minted each handle. A handle an unbound badge minted has no entry.
+    owners: BTreeMap<u64, u64>,
 }
 
 impl<V: Volume> Server<V> {
@@ -118,6 +127,8 @@ impl<V: Volume> Server<V> {
             orphans: BTreeSet::new(),
             commit_deadline: None,
             changed: false,
+            bindings: Bindings::new(),
+            owners: BTreeMap::new(),
         }
     }
 
@@ -199,10 +210,10 @@ impl<V: Volume> Server<V> {
         &mut self.volume
     }
 
-    /// **Answer one request**: `w0` and `w1` as the client sent them, `window` the client's
-    /// channel, which names and bytes are read from and replies written into, and
-    /// `now_nanoseconds` the monotonic clock as the request is served. Returns the two reply
-    /// words.
+    /// **Answer one request**: `w0` and `w1` as the client sent them, `badge` as the kernel
+    /// delivered it, `window` the client's channel, which names and bytes are read from and
+    /// replies written into, and `now_nanoseconds` the monotonic clock as the request is served.
+    /// Returns the two reply words.
     ///
     /// A request that changes the volume and finds nothing uncommitted starts the commit clock
     /// at `now_nanoseconds` ([`Server::commit_deadline`]). Each write is applied before its reply
@@ -212,19 +223,26 @@ impl<V: Volume> Server<V> {
     /// Over a read-only volume, a verb the contract marks as mutating answers `EROFS` before
     /// anything else is read. Over a writable one, each mutating verb checks the rights its
     /// handle carries first, as the read verbs do, and answers `EROFS` for a mutating right the
-    /// handle lacks. The binding verbs and an unknown code answer `EINVAL`. This is the one place
-    /// an [`ErrorNumber`](crate::ErrorNumber) becomes a reply word.
+    /// handle lacks. An unknown code answers `EINVAL`. A sync-only badge's `SYNC` commits
+    /// everything, and its every other verb answers `EPERM`; a handle a bound badge did not mint,
+    /// or any handle under a revoked badge, answers `EBADF`. This is the one place an
+    /// [`ErrorNumber`](crate::ErrorNumber) becomes a reply word.
     ///
     /// Name: provisional, minted 2026-11-26 (UTC) by milestone/190-ext4-server-read-only.
     pub fn handle(
         &mut self,
         now_nanoseconds: u64,
+        badge: u64,
         w0: u64,
         w1: u64,
         window: &mut [u8],
     ) -> (i64, u64) {
         self.changed = false;
-        let reply = self.answer(w0, w1, window);
+        let reply = match self.answer(badge, w0, w1, window) {
+            Ok(reply) => reply,
+            Err(e) if (1..=MAXIMUM_ERRNO).contains(&e) => (error::word(e), 0),
+            Err(_) => (error::word(INPUT_OUTPUT_ERROR), 0),
+        };
         if self.changed && self.commit_deadline.is_none() {
             self.commit_deadline =
                 Some(now_nanoseconds.saturating_add(COMMIT_INTERVAL_NANOSECONDS));
@@ -232,13 +250,42 @@ impl<V: Volume> Server<V> {
         reply
     }
 
-    /// [`Server::handle`]'s decoding and dispatch, without the commit clock.
-    fn answer(&mut self, w0: u64, w1: u64, window: &mut [u8]) -> (i64, u64) {
+    /// [`Server::handle`]'s decoding, admission and dispatch, without the commit clock.
+    fn answer(
+        &mut self,
+        badge: u64,
+        w0: u64,
+        w1: u64,
+        window: &mut [u8],
+    ) -> Result<(i64, u64), ErrorNumber> {
         let code = file_system::operation(w0);
-        if verb::of(code).is_some_and(|v| v.mutates()) && !self.volume.is_writable() {
-            return (error::word(directory::EROFS), 0);
+        // A sync-only badge names no directory, so it is judged before a handle is read.
+        if self.bindings.binding(badge) == Binding::SyncOnly {
+            return if code != file_system::Operation::SYNC {
+                Err(directory::EPERM)
+            } else if !self.volume.is_writable() {
+                Err(directory::EROFS)
+            } else {
+                self.sync_everything().map(with_zero)
+            };
         }
-        let handle = file_system::request_handle(w0);
+        if verb::of(code).is_some_and(|v| v.mutates()) && !self.volume.is_writable() {
+            return Err(directory::EROFS);
+        }
+        let raw = file_system::request_handle(w0);
+        // The binding verbs name a handle of the binder's own, and `subtree_scope` refuses a
+        // binder that is not unbound. A bound badge may not close its grant's `ROOT`.
+        let handle = match code {
+            file_system::Operation::BIND
+            | file_system::Operation::UNBIND
+            | file_system::Operation::BIND_SYNC => raw,
+            file_system::Operation::CLOSE
+                if raw == file_system::ROOT && self.bindings.binding(badge) != Binding::Unbound =>
+            {
+                return Err(directory::EINVAL);
+            }
+            _ => self.admit(badge, raw)?,
+        };
         let requested = file_system::request_length_bytes(w0);
         let len = requested.min(PAGE).min(window.len());
         let bulk = requested
@@ -283,7 +330,9 @@ impl<V: Volume> Server<V> {
             file_system::Operation::TRUNCATE => self.set_len(handle, w1).map(with_zero),
             file_system::Operation::MKDIR => self.make_directory(handle, &name, w1).map(with_zero),
             file_system::Operation::RENAME => {
-                self.rename(handle, requested, w1, window).map(with_zero)
+                let to = self.admit(badge, file_system::destination_handle(w1))?;
+                self.rename(handle, requested, to, w1, window)
+                    .map(with_zero)
             }
             file_system::Operation::UNLINK => self.remove(handle, &name, false).map(with_zero),
             file_system::Operation::RMDIR => self.remove(handle, &name, true).map(with_zero),
@@ -300,13 +349,87 @@ impl<V: Volume> Server<V> {
             file_system::Operation::SET_MODIFICATION_TIME_AT_UNIX_SECONDS => self
                 .set_modification_time(handle, &name, Some(w1))
                 .map(with_zero),
+            file_system::Operation::BIND => self.bind(badge, handle, w1).map(with_zero),
+            file_system::Operation::UNBIND => self.unbind(badge, w1).map(with_zero),
+            file_system::Operation::BIND_SYNC => self
+                .bindings
+                .bind_sync_only(badge, w1)
+                .map(|()| (0, 0))
+                .map_err(Refusal::errno),
             _ => Err(directory::EINVAL),
         };
-        match result {
-            Ok(reply) => reply,
-            Err(e) if (1..=MAXIMUM_ERRNO).contains(&e) => (error::word(e), 0),
-            Err(_) => (error::word(INPUT_OUTPUT_ERROR), 0),
+        // A handle a bound badge mints is that badge's, and no other badge can name it.
+        if let (
+            file_system::Operation::OPEN
+            | file_system::Operation::OPENDIR
+            | file_system::Operation::CREATE
+            | file_system::Operation::MKDIR
+            | file_system::Operation::NARROW,
+            Ok((minted, _)),
+        ) = (code, &result)
+            && let Binding::Bound { .. } = self.bindings.binding(badge)
+            && let Ok(minted) = u64::try_from(*minted)
+        {
+            self.owners.insert(minted, badge);
         }
+        result
+    }
+
+    /// **The handle a request under `badge` may use**, as `subtree_scope::admit` decides: an
+    /// unbound badge's handle passes through, a bound badge's `ROOT` is its grant's directory and
+    /// any other handle must be one it minted, and a revoked badge reaches nothing (`EBADF`).
+    fn admit(&self, badge: u64, requested: u64) -> Result<u64, ErrorNumber> {
+        let owner = self
+            .handles
+            .contains_key(&requested)
+            .then(|| self.owners.get(&requested).copied().unwrap_or(0));
+        subtree_scope::admit(
+            self.bindings.binding(badge),
+            badge,
+            Handle(requested),
+            owner,
+        )
+        .map_err(Refusal::errno)
+    }
+
+    /// Whether some badge's grant is rooted at `handle`, which [`Server::close`] refuses.
+    fn is_grant_root(&self, handle: u64) -> bool {
+        (1..file_system::CLIENT_WINDOWS as u64)
+            .any(|b| self.bindings.binding(b) == Binding::Bound { root: handle })
+    }
+
+    /// `BIND`: scope `badge` to the directory `handle` names, asked for by `caller`. The rules are
+    /// `subtree_scope::Bindings::bind`'s, and the grant carries the rights the directory handle
+    /// was opened with.
+    fn bind(&mut self, caller: u64, handle: u64, badge: u64) -> Result<i64, ErrorNumber> {
+        self.directory(handle)?;
+        self.bindings
+            .bind(caller, badge, handle)
+            .map(|()| 0)
+            .map_err(Refusal::errno)
+    }
+
+    /// `UNBIND`: take `badge`'s grant back, asked for by `caller`. Closes every handle the badge
+    /// minted and the grant's root, and leaves the badge revoked, so it reaches nothing after.
+    fn unbind(&mut self, caller: u64, badge: u64) -> Result<i64, ErrorNumber> {
+        let held = self
+            .bindings
+            .unbind(caller, badge)
+            .map_err(Refusal::errno)?;
+        let minted: Vec<u64> = self
+            .owners
+            .iter()
+            .filter(|&(_, &owner)| owner == badge)
+            .map(|(&h, _)| h)
+            .collect();
+        for h in minted {
+            let _ = self.close(h);
+        }
+        // The endpoint's own `ROOT` is never closed, even when a badge was bound to it.
+        if let Some(root) = held.filter(|&r| r != file_system::ROOT) {
+            let _ = self.close(root);
+        }
+        Ok(0)
     }
 
     /// The directory a handle names, with its rights: `EBADF` for no such handle, `ENOTDIR`
@@ -481,10 +604,12 @@ impl<V: Volume> Server<V> {
     /// `CLOSE`: any handle but [`file_system::ROOT`], which stays bound while the server runs.
     /// Closing the last handle on a file whose last name is gone releases the file.
     fn close(&mut self, handle: u64) -> Result<i64, ErrorNumber> {
-        if handle == file_system::ROOT {
+        if handle == file_system::ROOT || self.is_grant_root(handle) {
             return Err(directory::EINVAL);
         }
-        match self.handles.remove(&handle).ok_or(BAD_HANDLE)? {
+        let open = self.handles.remove(&handle).ok_or(BAD_HANDLE)?;
+        self.owners.remove(&handle);
+        match open {
             Open::File { node, .. } if self.orphans.contains(&node) && !self.held(node) => {
                 self.orphans.remove(&node);
                 self.changing().release(node).map(|()| 0)
@@ -734,17 +859,17 @@ impl<V: Volume> Server<V> {
         .map(|h| h as i64)
     }
 
-    /// `RENAME`: the source name under `from`, both names in the window and the destination's
-    /// handle and length in `w1`. Needs `REMOVE` on the source and `CREATE` on the destination,
-    /// else `EROFS`, before either name is resolved.
+    /// `RENAME`: the source name under `from`, both names in the window, the destination's
+    /// length in `w1` and `to` the destination's handle as admitted from `w1`. Needs `REMOVE` on
+    /// the source and `CREATE` on the destination, else `EROFS`, before either name is resolved.
     fn rename(
         &mut self,
         from: u64,
         from_length: usize,
+        to: u64,
         w1: u64,
         window: &[u8],
     ) -> Result<i64, ErrorNumber> {
-        let to = file_system::destination_handle(w1);
         let end = from_length
             .checked_add(file_system::destination_length_bytes(w1))
             .filter(|&end| end <= PAGE.min(window.len()))
@@ -874,6 +999,11 @@ impl<V: Volume> Server<V> {
     /// block server's flush count. Afterwards nothing is uncommitted, so the deadline is `None`.
     fn sync(&mut self, handle: u64) -> Result<i64, ErrorNumber> {
         self.node(handle, rights::WRITE, directory::EROFS)?;
+        self.sync_everything()
+    }
+
+    /// Commit everything and make it durable, for `SYNC` under any badge that may ask.
+    fn sync_everything(&mut self) -> Result<i64, ErrorNumber> {
         let count = self.volume.sync()?;
         self.commit_deadline = None;
         i64::try_from(count).map_err(|_| INPUT_OUTPUT_ERROR)
