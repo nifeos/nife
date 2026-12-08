@@ -14,13 +14,14 @@ Expected to fail under TCG: "isr_restore did not refuse a return to ring 3", bec
 diff --git a/kernel/src/arch/x86_64/trap.s b/kernel/src/arch/x86_64/trap.s
 --- a/kernel/src/arch/x86_64/trap.s
 +++ b/kernel/src/arch/x86_64/trap.s
-@@ -306,9 +306,6 @@
+@@ -306,9 +306,7 @@
      # with `sysretq`. The one other `iretq` that can reach ring 3 is `isr_paranoid`'s, whose RIP
      # is the one the CPU pushed when the NMI arrived; `page_tables`' `Ia32e` keeps the top page of
      # the user half unmappable, so no ring-3 instruction ends at the edge and that RIP is canonical.
 -    mov rax, [rsp + 17*8]           # rip
 -    shr rax, {USER_HALF_SPLIT_SHIFT}
 -    jnz isr_refuse_user_return
++    # no check of the saved rip against bit {USER_HALF_SPLIT_SHIFT}
  
      lea rax, [rsp + 176]            # this thread's kernel-stack top
      mov gs:[{SYSTEM_CALL_KERNEL_RSP_OFF}], rax
