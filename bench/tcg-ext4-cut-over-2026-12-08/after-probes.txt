@@ -1,0 +1,20 @@
+  probe: fs_payload_fill_mib_per_s 74.52
+  probe: fs_seq_write_mib_per_s 3.41
+  probe: fs_seq_read_mib_per_s 9.17
+  probe: fs_rand_read_mib_per_s 7.60
+  probe: fs_record_read_mib_per_s 0.24
+  probe: fs_rand_write_mib_per_s 0.49
+  probe: fs_walk granted with enumerate
+  probe: fs_walk visited 153 entries, 141 files, 333984 bytes, 366 components
+  probe: fs_walk per component 205429 ns (depth 2: 1069232 ns, depth 10: 2150864 ns)
+  probe: fs_walk per entry 7193 ns (list 1: 931072 ns, list 128: 1844576 ns)
+  probe: fs_walk per KiB 265847 ns (read 4 KiB: 2050992 ns, read 256 KiB: 69044320 ns)
+  probe: fs_walk whole 409888832 ns (min 346181344 ns, max 1149830624 ns, 5 runs)
+  probe: fs_walk split list 21538240 ns, open 95073920 ns, read 259850576 ns, close 30062288 ns
+  probe: fs_walk_bound granted with enumerate
+  probe: fs_walk_bound visited 153 entries, 141 files, 333984 bytes, 366 components
+  probe: fs_walk_bound per component -1503 ns (depth 2: 824432 ns, depth 10: 1022992 ns)
+  probe: fs_walk_bound per entry 4372 ns (list 1: 793520 ns, list 128: 1348704 ns)
+  probe: fs_walk_bound per KiB 241722 ns (read 4 KiB: 731072 ns, read 256 KiB: 61645040 ns)
+  probe: fs_walk_bound whole 785788192 ns (min 275175904 ns, max 1897038240 ns, 5 runs)
+  probe: fs_walk_bound split list 14317344 ns, open 84307760 ns, read 665268336 ns, close 18677024 ns
