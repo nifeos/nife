@@ -447,6 +447,20 @@ impl<B: BlockDevice> Volume for Ext4Volume<B> {
         Ok(u64::from(information.number.raw()))
     }
 
+    fn create_symbolic_link(
+        &mut self,
+        directory: NodeId,
+        name: &[u8],
+        target: &[u8],
+    ) -> Result<NodeId, ErrorNumber> {
+        let name = FileName::new(name).map_err(|_| directory::EINVAL)?;
+        let information = self
+            .file_system
+            .create_symlink(CONTEXT, inode_number(directory)?, name, target)
+            .map_err(error_number)?;
+        Ok(u64::from(information.number.raw()))
+    }
+
     fn write(&mut self, node: NodeId, offset: u64, data: &[u8]) -> Result<usize, ErrorNumber> {
         self.file_system
             .write_inode(inode_number(node)?, offset, data)

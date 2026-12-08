@@ -7,8 +7,9 @@
 //! It creates `<image>`, or truncates it, at `<mebibytes>` MiB of 512-byte sectors, formats it at
 //! 4 KiB blocks and 256-byte inodes, mounts it writable through [`rsext4_volume::mount_writable`],
 //! the mount the on-target server takes, and copies `<tree>` onto the volume's root through the
-//! server's [`Volume`] calls: each directory and regular file under it, in byte order of name, and
-//! nothing else. A symbolic link or other special file in the tree is refused.
+//! server's [`Volume`] calls: each directory, regular file and symbolic link under it, in byte
+//! order of name, and nothing else. A link is copied as its target's bytes, not followed. Any
+//! other special file in the tree is refused.
 //!
 //! The bytes depend only on the tree's names and contents and on `SOURCE_DATE_EPOCH` (0 when
 //! unset), which dates the format: `rsext4` derives the volume's id and hash seed from constants,
@@ -185,9 +186,15 @@ fn copy_tree(volume: &mut impl Volume, from: &Path, into: NodeId) -> Result<(), 
                 }
                 done += n;
             }
+        } else if kind.is_symlink() {
+            let target =
+                std::fs::read_link(&host).map_err(|e| format!("{}: {e}", host.display()))?;
+            volume
+                .create_symbolic_link(into, name, target.as_os_str().as_encoded_bytes())
+                .map_err(refused)?;
         } else {
             return Err(format!(
-                "{}: neither a directory nor a regular file",
+                "{}: neither a directory, a regular file nor a symbolic link",
                 host.display()
             ));
         }
