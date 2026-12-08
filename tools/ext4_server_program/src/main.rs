@@ -31,11 +31,12 @@
 //! milestone 853 (orderly shutdown closes the sync window) says, on a channel the starter holds.
 //!
 //! **Any other non-zero first START argument arms the crash injector**, under the rules
-//! `redoxfs_server`'s follows (milestone 37): the program dies inside the `WRITE` request the
-//! first argument counts, from 1, after letting through as many block writes in it as the second
-//! argument says, laying the first bytes of the last one, as many as the third argument says,
-//! over the old block. It sends [`CUT`] on the readiness endpoint and traps. Zero, on every boot
-//! but a test's, leaves it inert. `system_initializer`'s restart probe passes `[2, 1, 2048]`.
+//! `redoxfs_server`'s follows (milestone 37, prove RedoxFS's crash consistency): the program dies
+//! inside the `WRITE` request the first argument counts, from 1, after letting through as many
+//! block writes in it as the second argument says, laying the first bytes of the last one, as many
+//! as the third argument says, over the old block. It sends [`CUT`] on the readiness endpoint and
+//! traps. Zero, on every boot but a test's, leaves it inert. `system_initializer`'s restart probe
+//! passes `[2, 1, 2048]`.
 //!
 //! # BUGS
 //!
@@ -96,16 +97,24 @@ mod inject {
     use core::sync::atomic::{AtomicU64, Ordering};
 
     /// Which `WRITE` request to die in, from 1. Zero means never.
+    ///
+    /// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-cut-over.
     pub static AT_WRITE: AtomicU64 = AtomicU64::new(0);
     /// Block writes to allow inside that request before dying.
+    ///
+    /// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-cut-over.
     pub static AFTER_BLOCKS: AtomicU64 = AtomicU64::new(0);
     /// Bytes of the final block that reach the disk (0 means the write never happens).
+    ///
+    /// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-cut-over.
     pub static TEAR_BYTES: AtomicU64 = AtomicU64::new(0);
     static WRITES_SEEN: AtomicU64 = AtomicU64::new(0);
     static BLOCKS: AtomicU64 = AtomicU64::new(0);
     static ARMED: AtomicU64 = AtomicU64::new(0);
 
     /// The serve loop begins a `WRITE`: arm the injector if this is the one.
+    ///
+    /// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-cut-over.
     pub fn note_write() {
         let at = AT_WRITE.load(Ordering::Relaxed);
         if at != 0 && WRITES_SEEN.fetch_add(1, Ordering::Relaxed) + 1 == at {
@@ -114,6 +123,8 @@ mod inject {
     }
 
     /// Before each block write: `Some(n)` when this is the one to tear at `n` bytes and die on.
+    ///
+    /// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-cut-over.
     pub fn tear_now() -> Option<usize> {
         if ARMED.load(Ordering::Relaxed) == 0 {
             return None;

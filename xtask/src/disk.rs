@@ -1210,8 +1210,9 @@ pub(crate) fn crash_disk_path() -> String {
 /// half-written on purpose. Pointing it at the shared fixture would make every other FS test's
 /// result depend on whether this one had run first, and keeping the image across runs would make
 /// each run's starting state a function of the last one's damage. Both are the order-coupled fixture
-/// DECISIONS §27 spent a day on, so `NIFE_KEEP_FILE_DISK` deliberately does **not** apply here: the
-/// cross-boot case is interesting for the shared disk and is nothing but noise for this one.
+/// DECISIONS §27 (the filesystem service contract) spent a day on, so `NIFE_KEEP_FILE_DISK`
+/// deliberately does **not** apply here: the cross-boot case is interesting for the shared disk
+/// and is nothing but noise for this one.
 pub(crate) fn mkredoxfs_crash() -> bool {
     let img = crash_disk_path();
     let initial = workspace_root().join("target/redoxfs-crash-initial.tmp");
