@@ -21,6 +21,10 @@
 //! - A stale capability whose object no longer resolves is not judged; every fill still is.
 //! - A delegation taken by an already-parked receiver is judged at the next quiet point, one step
 //!   late.
+//! - Under KVM with other guests running, a step can run out its budget although the stepped
+//!   fuzzer has reported and parked back on `GO`: the conductor sees the report only after the
+//!   budget ran out. The fuzz host files this as signature `1fc0510a81e1`; the cause is not yet
+//!   found, and nifeos/nife#4608 (find and fix the parked-fuzzer cause) works it.
 
 //! Name: provisional, as are the fixture's and the protocol crate's.
 
