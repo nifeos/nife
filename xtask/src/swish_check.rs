@@ -34,7 +34,7 @@ use crate::archive::{
     has_initial_ramdisk_riscv64, initial_ramdisk_path, riscv64_initial_ramdisk_path,
 };
 use crate::disk::{
-    SWISH_CHECK_DISK_MEBIBYTES, disk_path, mkdisk, mkredoxfs_of, redoxfs_server_build,
+    SWISH_CHECK_DISK_MEBIBYTES, disk_path, file_servers_build, make_file_disk_of, mkdisk,
 };
 use crate::host::workspace_root;
 use crate::scanout::{gpu_mon_socket, screendump, sendkey};

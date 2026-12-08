@@ -1,19 +1,22 @@
 //! **Make an ext4 volume from a host directory tree**, with `rsext4` through this crate's adapter:
-//! the ext4 twin of the launch volume `cargo xtask base-image` writes (milestone 1131 (ext4
-//! becomes the launch store, and Linux reads the image)).
+//! the launch volume `cargo xtask base-image` writes and the boot disks `cargo xtask` builds
+//! (milestone 1131 (ext4 becomes the launch store, and Linux reads the image)).
 //!
 //! Usage: `ext4_from_tree <image> <mebibytes> <tree>`
 //!
 //! It creates `<image>`, or truncates it, at `<mebibytes>` MiB of 512-byte sectors, formats it at
-//! 4 KiB blocks and 256-byte inodes, mounts it writable through [`rsext4_volume::mount_writable`],
+//! 4 KiB blocks and 256-byte inodes, mounts it writable through
+//! [`rsext4_volume::mount_writable_with_clock`],
 //! the mount the on-target server takes, and copies `<tree>` onto the volume's root through the
-//! server's [`Volume`] calls: each directory and regular file under it, in byte order of name, and
-//! nothing else. A symbolic link or other special file in the tree is refused.
+//! server's [`Volume`] calls: each directory, regular file and symbolic link under it, in byte
+//! order of name, and nothing else. A link is copied as its target's bytes, not followed. Any
+//! other special file in the tree is refused.
 //!
-//! The bytes depend only on the tree's names and contents and on `SOURCE_DATE_EPOCH` (0 when
-//! unset), which dates the format: `rsext4` derives the volume's id and hash seed from constants,
-//! and the adapter dates every node it writes by its own fixed clock. No host owner, mode, time or
-//! directory order reaches the volume.
+//! The format and every node it writes are dated by `SOURCE_DATE_EPOCH` when it is set, and by the
+//! host's clock when it is not, as `redoxfs_host` dates its images: an image made for shipping
+//! (`cargo xtask base-image` always sets the variable) holds the same bytes on every build, and a
+//! test disk's files carry the time they were made. `rsext4` derives the volume's id and hash seed
+//! from constants. No host owner, mode, file time or directory order reaches the volume.
 //!
 //! Exits 0 when the volume is written and unmounted; 2 with `FORMAT-ERROR` when the format is
 //! refused (16 MiB is too small for the journal at 4 KiB blocks); 3 with `MOUNT-ERROR`,
@@ -90,11 +93,38 @@ impl BlockIo for Image {
     }
 }
 
-/// The time the format records: `SOURCE_DATE_EPOCH`, for reproducible bytes.
-struct EpochClock(i64);
+/// The time the volume records, for the format and every node: `SOURCE_DATE_EPOCH`'s whole seconds
+/// when it is set, for reproducible bytes, and the host's clock when it is not.
+///
+/// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-cut-over.
+#[derive(Clone, Copy)]
+struct EpochClock(Option<i64>);
+
+impl EpochClock {
+    /// The reading in nanoseconds since the epoch. A host clock before 1970 reads as 0.
+    fn nanoseconds(self) -> u64 {
+        match self.0 {
+            Some(seconds) => (seconds.max(0) as u64).saturating_mul(1_000_000_000),
+            None => std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |t| t.as_nanos() as u64),
+        }
+    }
+}
+
 impl Clock for EpochClock {
     fn now(&self) -> Ext4Result<Ext4Timestamp> {
-        Ok(Ext4Timestamp::new(self.0, 0))
+        let nanoseconds = self.nanoseconds();
+        Ok(Ext4Timestamp::new(
+            (nanoseconds / 1_000_000_000) as i64,
+            (nanoseconds % 1_000_000_000) as u32,
+        ))
+    }
+}
+
+impl rsext4_volume::WallClock for EpochClock {
+    fn wall_nanoseconds(&self) -> Option<u64> {
+        Some(self.nanoseconds())
     }
 }
 
@@ -185,9 +215,15 @@ fn copy_tree(volume: &mut impl Volume, from: &Path, into: NodeId) -> Result<(), 
                 }
                 done += n;
             }
+        } else if kind.is_symlink() {
+            let target =
+                std::fs::read_link(&host).map_err(|e| format!("{}: {e}", host.display()))?;
+            volume
+                .create_symbolic_link(into, name, target.as_os_str().as_encoded_bytes())
+                .map_err(refused)?;
         } else {
             return Err(format!(
-                "{}: neither a directory nor a regular file",
+                "{}: neither a directory, a regular file nor a symbolic link",
                 host.display()
             ));
         }
@@ -205,15 +241,15 @@ fn main() {
         eprintln!("ext4_from_tree: the size is a number of mebibytes");
         exit(64);
     };
-    let epoch: i64 = match std::env::var("SOURCE_DATE_EPOCH") {
+    let clock = match std::env::var("SOURCE_DATE_EPOCH") {
         Ok(s) => match s.parse() {
-            Ok(epoch) => epoch,
+            Ok(epoch) => EpochClock(Some(epoch)),
             Err(_) => {
                 eprintln!("ext4_from_tree: SOURCE_DATE_EPOCH is a number of seconds");
                 exit(64);
             }
         },
-        Err(_) => 0,
+        Err(_) => EpochClock(None),
     };
     let bytes = mebibytes << 20;
     let file = OpenOptions::new()
@@ -238,7 +274,7 @@ fn main() {
         block_size: BLOCK_BYTES,
         inode_size: INODE_BYTES,
     };
-    if let Err(e) = format(image, EpochClock(epoch), options) {
+    if let Err(e) = format(image, clock, options) {
         println!("FORMAT-ERROR\t{e:?}");
         exit(2);
     }
@@ -254,7 +290,7 @@ fn main() {
         size_bytes: bytes,
         flushes: 0,
     };
-    let mut volume = match rsext4_volume::mount_writable(blocks) {
+    let mut volume = match rsext4_volume::mount_writable_with_clock(blocks, clock) {
         Ok(volume) => volume,
         Err(e) => {
             println!("MOUNT-ERROR\t{e:?}");

@@ -1,7 +1,7 @@
 //! The checks, in the order the runbook numbers them, and the records each one prints.
 //!
-//! One boot runs them all, from the block's state as the board leaves reset to a capture of
-//! 40,960 generations. Each poll is bounded by one second of the `time` CSR, so a block that never
+//! One boot runs them all, from the block's state as the payload finds it, through a deliberate
+//! cycle of its reset line, to a capture of 40,960 generations. Each poll is bounded by one second of the `time` CSR, so a block that never
 //! answers ends a check with `timeouts` counted rather than a hang. nifeos/record:notes/jh7110-entropy-board-check.md
 //! lists every record and the pass criterion `results.py` applies to it.
 //!
@@ -24,11 +24,11 @@ use jh7110_entropy::{
 };
 
 use crate::console::{Hex, configure, record};
-use crate::device::Trng;
+use crate::device::{ResetLine, Trng};
 use crate::machine::ticks;
 
 /// The record format's version, printed on `begin`; `results.py` refuses another.
-const FORMAT: u32 = 1;
+const FORMAT: u32 = 2;
 /// The crate commit the payload was built against, which `build.sh` passes in.
 const CRATE_COMMIT: &str = match option_env!("BOARD_CHECK_CRATE_COMMIT") {
     Some(commit) => commit,
@@ -39,13 +39,54 @@ const OVERLAP_TRIALS: u32 = 1000;
 /// Samples of each timing (check 6).
 const GENERATE_SAMPLES: usize = 1000;
 const RESEED_SAMPLES: usize = 100;
-/// Generations in the long run (check 8).
-const LONG_RUN_GENERATIONS: u32 = 1 << 20;
+/// Generations in the long run (check 8): `BOARD_CHECK_LONG_RUN_GENERATIONS` at build time, which
+/// `build.sh` passes in, or 1,048,576. A bench session that wants a longer look for `LFSR_LOCKUP`
+/// raises it; the `begin` record carries the value and `results.py` judges check 8 against it.
+/// Budget: on a VisionFive 2 a generation takes 6.0 microseconds from `GENERATE` to `RAND_RDY` (row
+/// 6a's median, 24 ticks of the 4 MHz timebase, 2026-11-10 UTC), so 16 times the default,
+/// 16,777,216 generations, takes at least 101 seconds. The driver path also reads `STAT` on each
+/// poll and the eight words after, at about half a microsecond a read (check 1's reseed: 86 polls in
+/// 185 ticks), which puts it nearer 12 microseconds a generation and 200 seconds for that run. The
+/// `long_run` record's `ticks` measures it.
+const LONG_RUN_GENERATIONS: u32 = match option_env!("BOARD_CHECK_LONG_RUN_GENERATIONS") {
+    Some(text) => generations(text),
+    None => 1 << 20,
+};
 /// Capture lines (check 9): 40,960 generations of 32 bytes is 1.25 MiB, a quarter more than the
 /// mebibyte the checker requires, so a few lines the serial link damages do not sink the check.
 const CAPTURE_LINES: u32 = 40_960;
 /// How long the age alarm is given to latch (check 7), in seconds.
 const AGE_ALARM_SECONDS: u64 = 2;
+
+/// How long the reset cycle holds the line asserted, in microseconds of the `time` CSR.
+const RESET_HOLD_MICROSECONDS: u64 = 10;
+
+/// `text` as a positive decimal count of generations; a build error otherwise.
+const fn generations(text: &str) -> u32 {
+    let bytes = text.as_bytes();
+    let mut value: u32 = 0;
+    let mut i = 0;
+    while i < bytes.len() {
+        let digit = bytes[i];
+        assert!(
+            digit.is_ascii_digit(),
+            "BOARD_CHECK_LONG_RUN_GENERATIONS is not a decimal number"
+        );
+        value = match value.checked_mul(10) {
+            Some(v) => match v.checked_add((digit - b'0') as u32) {
+                Some(v) => v,
+                None => panic!("BOARD_CHECK_LONG_RUN_GENERATIONS does not fit in 32 bits"),
+            },
+            None => panic!("BOARD_CHECK_LONG_RUN_GENERATIONS does not fit in 32 bits"),
+        };
+        i += 1;
+    }
+    assert!(
+        value > 0,
+        "BOARD_CHECK_LONG_RUN_GENERATIONS is not positive"
+    );
+    value
+}
 
 /// Every `STAT` bit or field the crate names; anything outside it is unnamed.
 const STATUS_NAMED: u32 = STATUS_NONCE_MODE
@@ -238,7 +279,7 @@ pub(crate) fn run(hart: u64, device_tree: u64) {
                 Ok(Some(&[a, b, c, d])) => u32::from_be_bytes([a, b, c, d]),
                 _ => 0,
             };
-            configure(regions[0].start, shift);
+            configure(regions[0].start(), shift);
         }
         match tree.node_property(b"cpus", b"timebase-frequency") {
             Ok(Some(&[a, b, c, d])) => {
@@ -254,7 +295,7 @@ pub(crate) fn run(hart: u64, device_tree: u64) {
     }
     let model = u32::from(cfg!(feature = "model"));
     record(format_args!(
-        "begin format={FORMAT} model={model} crate_commit={CRATE_COMMIT} hart={hart} device_tree={device_tree:#x} tree_parsed={} timebase_hertz={hertz} timebase_from_tree={hertz_from_tree}",
+        "begin format={FORMAT} model={model} crate_commit={CRATE_COMMIT} hart={hart} device_tree={device_tree:#x} tree_parsed={} timebase_hertz={hertz} timebase_from_tree={hertz_from_tree} long_run_generations={LONG_RUN_GENERATIONS}",
         u32::from(tree.is_some()),
     ));
 
@@ -276,12 +317,12 @@ pub(crate) fn run(hart: u64, device_tree: u64) {
         Some((region, compatible, okay)) => {
             record(format_args!(
                 "window trng={:#x} size={:#x} from_tree=1 compatible={} status_okay={}",
-                region.start,
-                region.size_bytes,
+                region.start(),
+                region.size_bytes(),
                 core::str::from_utf8(compatible).unwrap_or("?"),
                 u32::from(okay),
             ));
-            region.start
+            region.start()
         }
         None if model == 1 => {
             record(format_args!(
@@ -312,6 +353,10 @@ pub(crate) fn run(hart: u64, device_tree: u64) {
         last_reseed_values_seen: 0,
     };
     reset_state(&mut run);
+    if !reset_cycle(&mut run) {
+        record(format_args!("end complete=0"));
+        return;
+    }
     bring_up(&mut run);
     first_reseed(&mut run);
     two_generations(&mut run);
@@ -408,25 +453,194 @@ fn clock_plan(hertz: u64) -> bool {
     ok
 }
 
-/// Checks 1 to 3's evidence from before any write: every register the crate names that a read
-/// cannot disturb, as the block leaves reset (or as firmware left it).
+/// Every register the crate names that a read cannot disturb, read in one order, printed as the
+/// `key=value` tokens `reset_state` and `reset_cycle` share.
+struct Registers([u32; 9]);
+
+impl Registers {
+    /// `STAT` first (folded into what the run has seen), then `ISTAT`, `MODE`, `SMODE`, `IE`,
+    /// `FEATURES`, `BCONF`, `AUTO_RQSTS` and `AUTO_AGE`.
+    fn read(run: &mut Run) -> Self {
+        let status = run.status();
+        let t = &mut run.trng;
+        Registers([
+            status,
+            t.read(INTERRUPT_STATUS_REGISTER),
+            t.read(MODE_REGISTER),
+            t.read(STATUS_MODE_REGISTER),
+            t.read(INTERRUPT_ENABLE_REGISTER),
+            t.read(FEATURES_REGISTER),
+            t.read(BUILD_CONFIGURATION_REGISTER),
+            t.read(AUTOMATIC_RESEED_REQUESTS_REGISTER),
+            t.read(AUTOMATIC_RESEED_AGE_REGISTER),
+        ])
+    }
+}
+
+impl core::fmt::Display for Registers {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let [
+            stat,
+            istat,
+            mode,
+            smode,
+            ie,
+            features,
+            bconf,
+            auto_rqsts,
+            auto_age,
+        ] = self.0;
+        write!(
+            f,
+            "stat={stat:#010x} istat={istat:#010x} mode={mode:#010x} smode={smode:#010x} ie={ie:#010x} features={features:#010x} bconf={bconf:#010x} auto_rqsts={auto_rqsts:#010x} auto_age={auto_age:#010x} seeded={} last_reseed={} r256={}",
+            bit(stat, STATUS_SEEDED),
+            last_reseed(stat),
+            bit(stat, STATUS_256_BIT_OUTPUT),
+        )
+    }
+}
+
+/// Checks 2 and 3's first evidence, before any write to the block: the registers as the payload
+/// finds them, the first read after the bring-up plan releases the reset line. Whether these are
+/// the block's reset values or something the line kept is what [`reset_cycle`] asks.
 fn reset_state(run: &mut Run) {
-    let status = run.status();
-    let t = &mut run.trng;
+    let registers = Registers::read(run);
+    record(format_args!("reset_state {registers}"));
+}
+
+/// Check 2's reset cycle: asserts the TRNG's reset line (the one the bring-up plan released), holds
+/// it `RESET_HOLD_MICROSECONDS`, releases it the way the plan's deassert step does, and prints the
+/// same registers as `reset_state` in a `reset_cycle` record, with the line's words before, while
+/// held and after. If `reset_state` and this record agree, the line gives the block those values;
+/// if not, `reset_state` was not the reset state.
+///
+/// The line also resets the security block's DMA engine, which is why `jh7110_clock_and_reset`
+/// offers no assert. Here nothing else runs: the payload found the line asserted, released it
+/// itself moments before, and no code behind it has run since, so asserting it again interrupts no
+/// transaction. The CRG words are read only, never the TRNG, while the line is held.
+///
+/// Refuses (`refused=1`, then `true`, so the run goes on) when the crate cannot place the line,
+/// when the line does not read as released beforehand, or when it never reads as asserted, in which
+/// case it still releases it. Returns `false`, ending the run, only when the line never reads as
+/// released again, since every later check would then time out on a block held in reset.
+fn reset_cycle(run: &mut Run) -> bool {
+    use jh7110_clock_and_reset::is_deasserted;
+    let Some(line) = ResetLine::entropy() else {
+        record(format_args!("reset_cycle refused=1 reason=no_line"));
+        return true;
+    };
+    let limit = run.hertz / 10;
+    let assert_before = run.trng.line_read(&line, false);
+    let status_before = run.trng.line_read(&line, true);
+    let mask = line.mask;
+    if !is_deasserted(status_before, mask) {
+        record(format_args!(
+            "reset_cycle refused=1 reason=not_released_before id={} mask={mask:#010x} assert_before={assert_before:#010x} status_before={status_before:#010x}",
+            line.id
+        ));
+        return true;
+    }
+
+    run.trng.line_write(&line, assert_before | mask);
+    let start = ticks();
+    let mut status_held;
+    loop {
+        status_held = run.trng.line_read(&line, true);
+        if !is_deasserted(status_held, mask) || ticks() - start > limit {
+            break;
+        }
+    }
+    let asserted = !is_deasserted(status_held, mask);
+    let assert_held = run.trng.line_read(&line, false);
+    let hold = (run.hertz * RESET_HOLD_MICROSECONDS / 1_000_000).max(1);
+    let hold_start = ticks();
+    while ticks() - hold_start < hold {}
+    let held_ticks = ticks() - start;
+
+    // As the plan's deassert step: a read-modify-write that clears only this line's bit.
+    let assert_release = run.trng.line_read(&line, false);
+    run.trng.line_write(&line, assert_release & !mask);
+    let start = ticks();
+    let mut status_after;
+    loop {
+        status_after = run.trng.line_read(&line, true);
+        if is_deasserted(status_after, mask) || ticks() - start > limit {
+            break;
+        }
+    }
+    let released = is_deasserted(status_after, mask);
+    let assert_after = run.trng.line_read(&line, false);
+    let line_words = Words {
+        id: line.id,
+        assert_address: line.assert_physical_address,
+        status_address: line.status_physical_address,
+        mask,
+        assert_before,
+        status_before,
+        assert_held,
+        status_held,
+        asserted,
+        held_ticks,
+        assert_after,
+        status_after,
+        released,
+    };
+    if !released {
+        record(format_args!(
+            "reset_cycle refused=1 reason=never_released {line_words}"
+        ));
+        return false;
+    }
+    if !asserted {
+        record(format_args!(
+            "reset_cycle refused=1 reason=never_asserted {line_words}"
+        ));
+        return true;
+    }
+    let registers = Registers::read(run);
     record(format_args!(
-        "reset_state stat={status:#010x} istat={:#010x} mode={:#010x} smode={:#010x} ie={:#010x} features={:#010x} bconf={:#010x} auto_rqsts={:#010x} auto_age={:#010x} seeded={} last_reseed={} r256={}",
-        t.read(INTERRUPT_STATUS_REGISTER),
-        t.read(MODE_REGISTER),
-        t.read(STATUS_MODE_REGISTER),
-        t.read(INTERRUPT_ENABLE_REGISTER),
-        t.read(FEATURES_REGISTER),
-        t.read(BUILD_CONFIGURATION_REGISTER),
-        t.read(AUTOMATIC_RESEED_REQUESTS_REGISTER),
-        t.read(AUTOMATIC_RESEED_AGE_REGISTER),
-        bit(status, STATUS_SEEDED),
-        last_reseed(status),
-        bit(status, STATUS_256_BIT_OUTPUT),
+        "reset_cycle refused=0 {line_words} {registers}"
     ));
+    true
+}
+
+/// The reset line's words through one cycle, as `reset_cycle` prints them.
+struct Words {
+    id: u32,
+    assert_address: u64,
+    status_address: u64,
+    mask: u32,
+    assert_before: u32,
+    status_before: u32,
+    assert_held: u32,
+    status_held: u32,
+    asserted: bool,
+    held_ticks: u64,
+    assert_after: u32,
+    status_after: u32,
+    released: bool,
+}
+
+impl core::fmt::Display for Words {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(
+            f,
+            "id={} assert_address={:#x} status_address={:#x} mask={:#010x} assert_before={:#010x} status_before={:#010x} assert_held={:#010x} status_held={:#010x} asserted={} held_ticks={} assert_after={:#010x} status_after={:#010x} released={}",
+            self.id,
+            self.assert_address,
+            self.status_address,
+            self.mask,
+            self.assert_before,
+            self.status_before,
+            self.assert_held,
+            self.status_held,
+            u32::from(self.asserted),
+            self.held_ticks,
+            self.assert_after,
+            self.status_after,
+            u32::from(self.released),
+        )
+    }
 }
 
 /// Check 2 and check 3's second half: the crate's documented bring-up, then what `ISTAT` still
@@ -661,9 +875,12 @@ fn alarms(run: &mut Run) {
     let _ = run.reseed();
 }
 
-/// Check 8: `LONG_RUN_GENERATIONS` driver-path generations, counting each outcome; on the first
-/// `LFSR_LOCKUP`, whether a reseed alone clears the bit and whether the next generation serves.
+/// Check 8: `LONG_RUN_GENERATIONS` driver-path generations, counting each outcome and the ticks
+/// they took; on the first `LFSR_LOCKUP`, whether a reseed alone clears the bit and whether the next
+/// generation serves. No register forces a lockup as far as the crate's sources say, so the only
+/// lever is the run's length.
 fn long_run(run: &mut Run) {
+    let start = ticks();
     let (mut ready, mut lockups, mut unseeded, mut wrong_width, mut timeouts, mut zero) =
         (0u32, 0u32, 0u32, 0u32, 0u32, 0u32);
     let mut first_lockup = false;
@@ -714,7 +931,8 @@ fn long_run(run: &mut Run) {
         }
     }
     record(format_args!(
-        "long_run generations={LONG_RUN_GENERATIONS} ready={ready} all_zero={zero} lockups={lockups} unseeded={unseeded} wrong_output_width={wrong_width} timeouts={timeouts}"
+        "long_run generations={LONG_RUN_GENERATIONS} ready={ready} all_zero={zero} lockups={lockups} unseeded={unseeded} wrong_output_width={wrong_width} timeouts={timeouts} ticks={}",
+        ticks() - start,
     ));
 }
 

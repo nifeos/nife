@@ -299,9 +299,9 @@ fn parse_definition(text: &str) -> Result<Vec<String>, String> {
 
 /// **Where this tree's build put the program `name` for `arch`**, as a recipe member line.
 ///
-/// The four places a program of the base packages is built, in the order the image has always
+/// The five places a program of the base packages is built, in the order the image has always
 /// looked: cargo's own target directory, the `std` farm, the TLS graph (where `jig` and `mdr`
-/// build) and the RedoxFS server's workspace. Naming the place rather than searching the tree is
+/// build), the RedoxFS server's workspace and the ext4 server program's. Naming the place rather than searching the tree is
 /// what makes a program that moved here a refusal that names the paths it tried.
 fn program_path(
     root: &std::path::Path,
@@ -327,6 +327,12 @@ fn program_path(
         (
             Source::Elf(format!("redoxfs_server/target/{triple}/release/{name}")),
             format!("redoxfs_server/target/{triple}/release/{name}"),
+        ),
+        (
+            Source::Elf(format!(
+                "tools/ext4_server_program/target/{triple}/release/{name}"
+            )),
+            format!("tools/ext4_server_program/target/{triple}/release/{name}"),
         ),
     ];
     let mut tried = Vec::new();
@@ -378,7 +384,7 @@ fn definition_recipe(
 
 /// **Build the programs the base packages contain**, for one architecture (milestone 909 (basalt
 /// composes the bootable image from its packages)): `components`, the two `std` programs every
-/// image ships, and the RedoxFS server with `mkfs`; under `test`, also `fixtures` and the
+/// image ships, and the file servers with `mkfs`; under `test`, also `fixtures` and the
 /// `std_exerciser` workspace, which only a test image carries.
 ///
 /// The three places are the three builds that put a base program where [`program_path`] looks,
@@ -404,8 +410,8 @@ pub(crate) fn build_base_programs(triple: &str, arch: &str, test: bool) -> bool 
             return false;
         }
     }
-    if !crate::disk::redoxfs_server_build(triple) {
-        eprintln!("package: building the RedoxFS server for {arch} failed");
+    if !crate::disk::file_servers_build(triple) {
+        eprintln!("package: building the file servers for {arch} failed");
         return false;
     }
     true

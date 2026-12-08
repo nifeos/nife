@@ -14,23 +14,23 @@ use super::*;
 /// baseline, because the path is interrupt-driven. It is not a throughput number. See
 /// nifeos/record:notes/benchmarks/kernel-bench-harness.md.
 pub(super) fn fs_read() {
-    // Only the `--real --smp` boot attaches the RedoxFS disk.
+    // Only the `--real --smp` boot attaches the file disk.
     if crate::smp::online_count() <= 1 {
         return;
     }
-    // Absent any of the three binaries, or the RedoxFS disk, skip.
-    let (Some(blk_image), Some(redoxfs_server), Some(fs_test_client)) = (
+    // Absent any of the three binaries, or the file disk, skip.
+    let (Some(blk_image), Some(file_server), Some(fs_test_client)) = (
         crate::trust::require_program("block_driver"),
-        crate::trust::require_program("redoxfs_server"),
+        crate::trust::require_program(crate::user::fs_service::FILE_SERVER),
         crate::trust::require_program("fs_test_client"),
     ) else {
         return;
     };
     // Spawn the block server, the FS server, and the client in its ROLE_BENCH (timed) role.
     let Some((readiness, report)) =
-        crate::user::fs_service::start(blk_image, redoxfs_server, fs_test_client, 1)
+        crate::user::fs_service::start(blk_image, file_server, fs_test_client, 1)
     else {
-        return; // no RedoxFS disk on this run
+        return; // no file disk on this run
     };
     // Device up, then mount, then the timed loop, as the test sequences it.
     if let Some((blk_ready, ready)) = readiness {
@@ -53,13 +53,13 @@ pub(super) fn fs_read() {
 /// shared page. `--real --smp` only. See nifeos/record:notes/benchmarks/filesystem-throughput.md and
 /// nifeos/record:notes/benchmarks/kernel-bench-harness.md.
 pub(super) fn fs_throughput() {
-    // Only the `--real --smp` boot attaches the RedoxFS disk.
+    // Only the `--real --smp` boot attaches the file disk.
     if crate::smp::online_count() <= 1 {
         return;
     }
-    let (Some(blk_image), Some(redoxfs_server), Some(fs_test_client)) = (
+    let (Some(blk_image), Some(file_server), Some(fs_test_client)) = (
         crate::trust::require_program("block_driver"),
-        crate::trust::require_program("redoxfs_server"),
+        crate::trust::require_program(crate::user::fs_service::FILE_SERVER),
         crate::trust::require_program("fs_test_client"),
     ) else {
         return;
@@ -67,11 +67,11 @@ pub(super) fn fs_throughput() {
     // Reuses the service `fs_read` wired, so `readiness` is `None`.
     let Some((readiness, report)) = crate::user::fs_service::start(
         blk_image,
-        redoxfs_server,
+        file_server,
         fs_test_client,
         file_system_fixture::throughput::ROLE,
     ) else {
-        return; // no RedoxFS disk on this run
+        return; // no file disk on this run
     };
     if let Some((blk_ready, ready)) = readiness {
         // `None` only when the block service was already running; the first bench wires it.
@@ -109,7 +109,7 @@ pub(super) fn fs_throughput() {
 ///
 /// The row is the median warm walk; probes split it by call. `bench/host/run_linux_walk.sh` prices
 /// Linux alike. It is the release-kernel figure the debug kernel suite cannot give. `--real --smp`
-/// only; skips without the RedoxFS disk or `std_exerciser`.
+/// only; skips without the file disk or `std_exerciser`.
 ///
 /// # BUGS
 /// Warm only: the first walk fills the FS server's memo, as a repeated `rg` or `find` finds it. A
@@ -120,7 +120,7 @@ pub(super) fn fs_walk() {
     }
     let (Some(blk), Some(server), Some(caretaker), Some(walker)) = (
         crate::trust::require_program("block_driver"),
-        crate::trust::require_program("redoxfs_server"),
+        crate::trust::require_program(crate::user::fs_service::FILE_SERVER),
         crate::trust::require_program("fs_subtree_caretaker"),
         crate::trust::require_program("std_exerciser"),
     ) else {
@@ -137,7 +137,7 @@ pub(super) fn fs_walk() {
         directory::rights::ENUMERATE | directory::rights::READ | directory::rights::DESCEND,
         None,
     ) else {
-        return; // no RedoxFS disk on this run
+        return; // no file disk on this run
     };
     walk_rows(spawned.report, "fs_walk");
 }
@@ -150,7 +150,7 @@ pub(super) fn fs_walk_bound() {
     }
     let (Some(blk), Some(server), Some(walker)) = (
         crate::trust::require_program("block_driver"),
-        crate::trust::require_program("redoxfs_server"),
+        crate::trust::require_program(crate::user::fs_service::FILE_SERVER),
         crate::trust::require_program("std_exerciser"),
     ) else {
         return;
@@ -193,7 +193,7 @@ pub(super) fn rg_search() {
     }
     let (Some(blk), Some(server), Some(caretaker), Some(rg)) = (
         crate::trust::require_program("block_driver"),
-        crate::trust::require_program("redoxfs_server"),
+        crate::trust::require_program(crate::user::fs_service::FILE_SERVER),
         crate::trust::require_program("fs_subtree_caretaker"),
         crate::trust::require_program("rg"),
     ) else {
@@ -216,7 +216,7 @@ pub(super) fn rg_search() {
             directory::rights::ENUMERATE | directory::rights::READ | directory::rights::DESCEND,
             Some(tree::RG_SEARCH.as_bytes()),
         ) else {
-            return; // no RedoxFS disk on this run
+            return; // no file disk on this run
         };
         let mut text = [0u8; 8192];
         let len = drain_report(spawned.report, &mut text);

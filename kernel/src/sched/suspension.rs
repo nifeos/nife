@@ -45,7 +45,8 @@ pub fn suspend_thread_control_block(tid: ThreadId) -> Result<(), moho_abi::Error
     }
     if let Some(core) = poke {
         // The flag before the interrupt, so the handler's `preempt_if_needed` sees it. A lost race
-        // costs one tick at most: that core's timer sets the same flag.
+        // costs two ticks at most: that core's timer sets the same flag at the second tick the
+        // thread sees (`preemption::TICK_SEEN`).
         cpu::of(core).need_resched.store(true, Ordering::SeqCst);
         crate::arch::interrupt_controller::send_reschedule(core);
         wait_until_off_core(tid);

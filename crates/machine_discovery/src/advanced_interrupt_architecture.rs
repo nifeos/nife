@@ -98,10 +98,10 @@ impl InterruptFiles {
         let index = self.hart_index(hart)? as u64;
         let offset = index.checked_shl(FILE_SHIFT + self.guest_index_bits)?;
         let end = offset.checked_add(1 << FILE_SHIFT)?;
-        if end > self.region.size_bytes {
+        if end > self.region.size_bytes() {
             return None;
         }
-        self.region.start.checked_add(offset)
+        self.region.start().checked_add(offset)
     }
 
     /// How many harts have a file recorded.
@@ -364,9 +364,9 @@ fn read_platform_controller(
     if !(1..=1023).contains(&sources) {
         return Err(Refusal::Sources(sources));
     }
-    if region[0].size_bytes < PLATFORM_CONTROLLER_REGISTER_BYTES {
+    if region[0].size_bytes() < PLATFORM_CONTROLLER_REGISTER_BYTES {
         return Err(Refusal::RegisterBlockTooSmall {
-            size_bytes: region[0].size_bytes,
+            size_bytes: region[0].size_bytes(),
         });
     }
     let mut other_than_level_high = [0; 32];

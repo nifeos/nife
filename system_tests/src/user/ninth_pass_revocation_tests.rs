@@ -62,7 +62,8 @@ fn a_device_frame_revoked_while_in_flight_does_not_reach_the_receiver() {
         "the sender never parked on the rendezvous, so nothing was ever in flight to revoke",
     );
 
-    crate::revoke::revoke_device_from_others(phys, core::num::NonZeroU64::MIN);
+    crate::revoke::revoke_device_from_others(phys, core::num::NonZeroU64::MIN, None)
+        .expect("an unchecked take-back refused");
 
     let [_word, slot, _second, _badge, ..] = inter_process_communication_receive_capability(ep);
     let delivered = if slot == moho_abi::rendezvous::NO_CAPABILITY {

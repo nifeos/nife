@@ -27,7 +27,7 @@ pub(super) fn transcript(out: &mut [u8; TRANSCRIPT_MAXIMUM]) -> Option<usize> {
     if cache.is_none() {
         let dir = fs_service::narrow_dir(
             dir_capability_tests::blk_server_image(),
-            program("redoxfs_server")?,
+            crate::user::fs_service::fs_server_image()?,
             program("fs_subtree_caretaker")
                 .expect("no fs_subtree_caretaker program in the initial ramdisk"),
             file_system_fixture::tree::REDIRECTION,
@@ -240,7 +240,7 @@ fn append_keeps_what_truncate_throws_away() {
     // **`>>` creates a name that is not there**, so it is not "open, then seek to the end":
     // there is nothing to open. On a fresh fixture that file holds exactly one copy of what
     // `echo one` writes; the assertion is stated as a whole number of copies because
-    // `NIFE_KEEP_REDOXFS=1` deliberately re-runs the suite against the image the last boot
+    // `NIFE_KEEP_FILE_DISK=1` deliberately re-runs the suite against the image the last boot
     // left behind, and this line would then append to its own leftovers. Order-independent
     // either way, and it still fails on a `>>` that wrote a partial or a doubled line.
     assert_eq!(

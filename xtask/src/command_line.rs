@@ -32,8 +32,8 @@ pub(crate) fn main() -> ExitCode {
             // name, and the RedoxFS image because the runner attaches it only when the file exists.
             // Both are rebuilt per boot, so the prompt always meets a fresh fixture rather than
             // whatever the last session wrote.
-            redoxfs_server_build(TARGET)
-                && mkredoxfs()
+            file_servers_build(TARGET)
+                && make_file_disk()
                 && mkdisk()
                 && user()
                 && cargo(&["run", "-p", "kernel", "--target", TARGET])

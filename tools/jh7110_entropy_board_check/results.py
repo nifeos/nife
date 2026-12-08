@@ -9,7 +9,8 @@
 
 `summarize` keeps only `board-check:` records whose CRC-32 matches (the payload's console.rs writes
 them), takes the last run in the log, extracts the capture, runs the statistics on it and prints
-the table with every value and verdict filled in. Two rows are the person's to fill: how the board
+the table with every value and verdict filled in. The `begin` record's format must be this file's
+FORMAT (row R10), and check 8 is judged against the long run's length on `begin` (row R11). Two rows are the person's to fill: how the board
 came up before the run (R4) and any outside statistical suite (9g). `fill` sets one of them.
 
 `check` reads the values back out of a table, recomputes every verdict from them, and exits 1 when
@@ -34,7 +35,12 @@ import sys
 import tempfile
 import zlib
 
-FORMAT = 1
+FORMAT = 2
+# Check 8's length when the build sets none; a board result needs at least this many (row R11).
+DEFAULT_LONG_RUN_GENERATIONS = 1 << 20
+# The registers `reset_state` and `reset_cycle` both print, in their order.
+REGISTER_KEYS = ("stat", "istat", "mode", "smode", "ie", "features", "bconf", "auto_rqsts",
+                 "auto_age")
 RECORD = re.compile(r"board-check: (.*) \*([0-9a-f]{8})$")
 MEBIBYTE = 1 << 20
 # STAT bits 19 to 23, just above LAST_RESEED's three bits: one set would say the field is wider.
@@ -144,7 +150,8 @@ def extract(records):
         if kind == "begin":
             v.update(crate_commit=f.get("crate_commit"), model=f.get("model"),
                      format=f.get("format"), timebase_hertz=f.get("timebase_hertz"),
-                     timebase_from_tree=f.get("timebase_from_tree"))
+                     timebase_from_tree=f.get("timebase_from_tree"),
+                     long_run_generations=f.get("long_run_generations"))
         elif kind == "window":
             v["window"] = f"{f.get('trng')} {f.get('compatible')} from_tree={f.get('from_tree')}"
         elif kind == "clock_step":
@@ -166,6 +173,15 @@ def extract(records):
         elif kind == "reset_state":
             for key in ("seeded", "last_reseed", "r256", "mode", "features", "bconf", "istat"):
                 v[f"reset_{key}"] = f.get(key)
+            v["reset_registers"] = registers(f)
+        elif kind == "reset_cycle":
+            if f.get("refused") == "0":
+                v["cycle"] = f"asserted={f.get('asserted')} released={f.get('released')}"
+                for key in ("seeded", "last_reseed", "r256"):
+                    v[f"cycle_{key}"] = f.get(key)
+                v["cycle_registers"] = registers(f)
+            else:
+                v["cycle"] = f"refused reason={f.get('reason')}"
         elif kind == "bring_up":
             v["bring_up_residue"], v["r256_after"] = f.get("istat_residue"), f.get("r256")
         elif kind == "overlap":
@@ -187,11 +203,16 @@ def extract(records):
         elif kind == "long_run":
             v["long_run"] = " ".join(f"{key}={f[key]}" for key in (
                 "generations", "ready", "all_zero", "lockups", "unseeded", "wrong_output_width",
-                "timeouts"))
+                "timeouts", "ticks") if key in f)
         elif kind == "lockup":
             v["lockup"] = " ".join(f"{key}={f.get(key)}" for key in (
                 "bit_after_reseed", "bit_after_acknowledge", "next_outcome"))
     return v, bytes(capture)
+
+
+def registers(f):
+    """One record's register set, as the `key=value` cell rows 2g and 2h hold."""
+    return " ".join(f"{key}={f.get(key)}" for key in REGISTER_KEYS)
 
 
 def kv(text):
@@ -207,6 +228,37 @@ def width_meaning(values):
     """Check 3f: which value of BCONF bit 3 means 256 bits, read off the reset width."""
     r256, bconf = int(values["3a"]), hexint(values["3d"])
     return "1 means 256-bit" if (bconf >> 3) & 1 == r256 else "0 means 256-bit"
+
+
+def width_meaning_after_cycle(values):
+    """Check 3i: the same reading as 3f, off the registers after the reset cycle (3h and 2h)."""
+    r256, bconf = int(values["3h"]), hexint(kv(values["2h"])["bconf"])
+    return "1 means 256-bit" if (bconf >> 3) & 1 == r256 else "0 means 256-bit"
+
+
+def compare(values):
+    """Check 2i: whether the as-found registers (2g) equal those after the reset cycle (2h)."""
+    found, cycled = kv(values["2g"]), kv(values["2h"])
+    if set(found) != set(REGISTER_KEYS) or set(cycled) != set(REGISTER_KEYS):
+        raise ValueError("a register set is incomplete")
+    differ = [key for key in REGISTER_KEYS if hexint(found[key]) != hexint(cycled[key])]
+    return "equal" if not differ else "differ in " + ",".join(differ)
+
+
+def long_run_matches(values):
+    """Check 8a's length: the long run counted as many generations as `begin` says it was built for."""
+    return kv(values["8a"]).get("generations") == values["R11"]
+
+
+def none_seen(values):
+    return f"none seen in {values['R11']} generations"
+
+
+def per_generation(values):
+    """Check 8c: the long run's microseconds per generation, from its ticks and the timebase."""
+    run = kv(values["8a"])
+    hertz = int(values["R5"].split()[0])
+    return f"{int(run['ticks']) * 1e6 / hertz / int(run['generations']):.3f}"
 
 
 def widest(values):
@@ -247,6 +299,11 @@ ROWS = [
      lambda v: passes(v["R7"] == "clocks=1 released=1")),
     ("R8", "the run reached its end record", "1", lambda v: passes(v["R8"] == "1")),
     ("R9", "records dropped for a bad checksum", "recorded", lambda v: "RECORDED"),
+    ("R10", "record format on the `begin` line", str(FORMAT),
+     lambda v: passes(v["R10"] == str(FORMAT))),
+    ("R11", "generations the long run (check 8) was built for, from the `begin` line",
+     f"at least {DEFAULT_LONG_RUN_GENERATIONS}",
+     lambda v: passes(int(v["R11"]) >= DEFAULT_LONG_RUN_GENERATIONS)),
     ("1a", "first reseed completed by polling, and STAT.SEEDED after it", "done=1 seeded=1",
      lambda v: passes(v["1a"] == "done=1 seeded=1")),
     ("1b", "first generation's outcome", "ready", lambda v: passes(v["1b"] == "ready")),
@@ -256,21 +313,39 @@ ROWS = [
     ("1e", "second generation's 32 bytes", "not all zero, and differ from 1d",
      lambda v: passes(re.fullmatch(r"[0-9a-f]{64}", v["1e"]) is not None
                       and set(v["1e"]) != {"0"} and v["1e"] != v["1d"])),
-    ("2a", "STAT.SEEDED as the board leaves reset", "recorded", lambda v: "RECORDED"),
-    ("2b", "STAT.LAST_RESEED as the board leaves reset", "recorded (7 is unseeded)",
+    ("2a", "STAT.SEEDED as found, the first read after the payload releases the reset (reset_state)",
+     "recorded", lambda v: "RECORDED"),
+    ("2b", "STAT.LAST_RESEED as found (reset_state)", "recorded (7 is unseeded)",
      lambda v: "RECORDED"),
-    ("2c", "STAT.LAST_RESEED after the first reseed", "recorded", lambda v: "RECORDED"),
-    ("3a", "STAT.R256 before the mode write", "recorded", lambda v: "RECORDED"),
-    ("3b", "MODE before the mode write", "recorded", lambda v: "RECORDED"),
-    ("3c", "FEATURES", "recorded", lambda v: "RECORDED"),
-    ("3d", "BCONF", "recorded", lambda v: "RECORDED"),
+    ("2c", "STAT.LAST_RESEED after check 1's first reseed, which follows the reset cycle",
+     "recorded", lambda v: "RECORDED"),
+    ("2d", "the reset cycle: the line read as asserted, then as released (reset_cycle)",
+     "asserted=1 released=1", lambda v: passes(v["2d"] == "asserted=1 released=1")),
+    ("2e", "STAT.SEEDED after the reset cycle (reset_cycle)", "recorded", lambda v: "RECORDED"),
+    ("2f", "STAT.LAST_RESEED after the reset cycle (reset_cycle)", "recorded (7 is unseeded)",
+     lambda v: "RECORDED"),
+    ("2g", "the registers as found (reset_state)", "recorded", lambda v: "RECORDED"),
+    ("2h", "the same registers after the reset cycle (reset_cycle)", "recorded",
+     lambda v: "RECORDED"),
+    ("2i", "2g against 2h: equal means the reset line gives the block these values, differ means "
+     "the as-found read was not the reset state", "derived from 2g and 2h",
+     lambda v: "RECORDED" if v["2i"] == compare(v) else "FAIL"),
+    ("3a", "STAT.R256 as found (reset_state)", "recorded", lambda v: "RECORDED"),
+    ("3b", "MODE as found (reset_state)", "recorded", lambda v: "RECORDED"),
+    ("3c", "FEATURES as found (reset_state)", "recorded", lambda v: "RECORDED"),
+    ("3d", "BCONF as found (reset_state)", "recorded", lambda v: "RECORDED"),
     ("3e", "STAT.R256 after MODE_256_BIT_OUTPUT is written", "1",
      lambda v: passes(v["3e"] == "1")),
-    ("3f", "which value of BCONF bit 3 means 256 bits", "derived from 3a and 3d",
+    ("3f", "which value of BCONF bit 3 means 256 bits, read off the as-found registers (reset_state)",
+     "derived from 3a and 3d",
      lambda v: "RECORDED" if v["3f"] == width_meaning(v) else "FAIL"),
     ("3g", "FEATURES bits 1:0 and BCONF bit 2, the widest output each says the block was built for",
      "max_rand_length=1 max_prng_len=1 (both 256-bit), as read in 3c and 3d",
      lambda v: passes(v["3g"] == widest(v) == "max_rand_length=1 max_prng_len=1")),
+    ("3h", "STAT.R256 after the reset cycle (reset_cycle)", "recorded", lambda v: "RECORDED"),
+    ("3i", "which value of BCONF bit 3 means 256 bits, read off the registers after the reset cycle "
+     "(reset_cycle)", "derived from 3h and 2h",
+     lambda v: "RECORDED" if v["3i"] == width_meaning_after_cycle(v) else "FAIL"),
     ("4a", "RAND_RDY with RAND_GENERATING, RAND_RDY acknowledged first (1000 trials)",
      "timeouts=0; together recorded",
      lambda v: passes(kv(v["4a"]).get("timeouts") == "0")),
@@ -301,13 +376,18 @@ ROWS = [
      lambda v: passes(hexint(kv(v["7b"])["istat_residue"]) & INTERRUPT_STATUS_DOCUMENTED == 0)),
     ("7c", "ISTAT bit 2 with AUTO_AGE=1", "recorded; residue has no documented bit",
      lambda v: passes(hexint(kv(v["7c"])["istat_residue"]) & INTERRUPT_STATUS_DOCUMENTED == 0)),
-    ("8a", "long run of driver-path generations", "all_zero=0 wrong_output_width=0 timeouts=0",
-     lambda v: passes(all(kv(v["8a"]).get(k) == "0"
-                          for k in ("all_zero", "wrong_output_width", "timeouts")))),
+    ("8a", "long run of driver-path generations",
+     "generations equal to R11; all_zero=0 wrong_output_width=0 timeouts=0",
+     lambda v: passes(long_run_matches(v) and all(kv(v["8a"]).get(k) == "0"
+                                                  for k in ("all_zero", "wrong_output_width",
+                                                            "timeouts")))),
     ("8b", "first LFSR_LOCKUP: does a reseed clear it, and does the next generation serve",
-     "next_outcome=ready, or none seen",
-     lambda v: "RECORDED" if v["8b"] == "none seen"
+     "next_outcome=ready, or none seen in R11 generations",
+     lambda v: ("RECORDED" if v["8b"] == none_seen(v) and long_run_matches(v) else "FAIL")
+     if v["8b"].startswith("none seen")
      else passes(kv(v["8b"]).get("next_outcome") == "ready")),
+    ("8c", "long run, microseconds per driver-path generation", "derived from 8a and R5",
+     lambda v: "RECORDED" if v["8c"] == per_generation(v) else "FAIL"),
     ("9a", "capture: bytes whose records verified", "bytes>=1048576",
      lambda v: judge_capture(v, "9a", lambda s: int(s["bytes"]) >= MEBIBYTE)),
     ("9b", "FIPS 140-2 blocks failed", "at most 3",
@@ -357,11 +437,15 @@ def summarize(text, capture_out=None):
         "R5": f"{v.get('timebase_hertz')} from_tree={v.get('timebase_from_tree')}",
         "R6": v.get("window"),
         "R7": f"clocks={v.get('clocks_enabled')} released={v.get('reset_released')}",
-        "R8": v.get("complete"), "R9": str(damaged), "1a": v.get("first_reseed"),
+        "R8": v.get("complete"), "R9": str(damaged), "R10": v.get("format"),
+        "R11": v.get("long_run_generations"), "1a": v.get("first_reseed"),
         "1b": v.get("generation_1"), "1c": v.get("generation_2"),
         "1d": v.get("bytes_1"), "1e": v.get("bytes_2"),
         "2a": v.get("reset_seeded"), "2b": v.get("reset_last_reseed"),
-        "2c": v.get("last_reseed_after_reseed"), "3a": v.get("reset_r256"),
+        "2c": v.get("last_reseed_after_reseed"), "2d": v.get("cycle"),
+        "2e": v.get("cycle_seeded"), "2f": v.get("cycle_last_reseed"),
+        "2g": v.get("reset_registers"), "2h": v.get("cycle_registers"),
+        "3h": v.get("cycle_r256"), "3a": v.get("reset_r256"),
         "3b": v.get("reset_mode"), "3c": v.get("reset_features"), "3d": v.get("reset_bconf"),
         "3e": v.get("r256_after"), "4a": v.get("overlap_acknowledged"),
         "4b": v.get("overlap_stale_ready"), "5a": v.get("unnamed_seen"),
@@ -369,12 +453,23 @@ def summarize(text, capture_out=None):
         "6c": v.get("timing_reseed"), "6e": kv(v.get("timing_time_read")).get("minimum"),
         "7a": v.get("bring_up_residue"), "7b": v.get("alarm_requests"),
         "7c": v.get("alarm_age"), "8a": v.get("long_run"),
-        "8b": v.get("lockup", "none seen" if "long_run" in v else None),
+        "8b": v.get("lockup"),
     }
+    if "long_run" in v and "lockup" not in v:
+        values["8b"] = f"none seen in {kv(v['long_run']).get('generations')} generations"
     values.update(stats if capture else {})
     try:
         values["3f"] = width_meaning(values)
         values["3g"] = widest(values)
+    except (KeyError, TypeError, ValueError):
+        pass
+    for row, derive in (("2i", compare), ("3i", width_meaning_after_cycle),
+                        ("8c", per_generation)):
+        try:
+            values[row] = derive(values)
+        except (KeyError, TypeError, ValueError, ZeroDivisionError):
+            pass
+    try:
         values["5c"] = str(int(hexint(v["status_seen"]) & STATUS_ABOVE_LAST_RESEED != 0))
         values["6b"] = f"{micro(values, '6a', 'median')} {micro(values, '6a', 'maximum')}"
         values["6d"] = f"{micro(values, '6c', 'median')} {micro(values, '6c', 'maximum')}"
@@ -454,19 +549,35 @@ def check(text, allow_model=False):
     return problems
 
 
-def synthetic_log(capture, damage=True, model=0, lockup=True):
-    """A log in the payload's format, for the selftest."""
+RESET_REGISTERS = ("stat=0x00070100 istat=0x0 mode=0x0 smode=0x100 ie=0x0 features=0x0000000d "
+                   "bconf=0x00000034 auto_rqsts=0x0 auto_age=0x0 seeded=0 last_reseed=7 r256=0")
+LINE_WORDS = ("id=3 assert_address=0x10230074 status_address=0x10230078 mask=0x00000008 "
+              "assert_before=0x007ffff6 status_before=0x00000009 assert_held=0x007ffffe "
+              "status_held=0x00000001 asserted=1 held_ticks=41 assert_after=0x007ffff6 "
+              "status_after=0x00000009 released=1")
+
+
+def synthetic_log(capture, damage=True, model=0, lockup=True, cycle="equal", format_=FORMAT,
+                  built_for=DEFAULT_LONG_RUN_GENERATIONS, ran=DEFAULT_LONG_RUN_GENERATIONS):
+    """A log in the payload's format, for the selftest. `cycle` is how the reset cycle went:
+    `equal` to the as-found registers, `differ`, or `refused`. `built_for` is the long run's length
+    on `begin`, and `ran` the generations its `long_run` record counts."""
     def rec(payload):
         return f"board-check: {payload} *{zlib.crc32(payload.encode()):08x}\r\n"
     lines = ["U-Boot noise\r\n", "nife: payload came from net\r\n",
-             rec(f"begin format=1 model={model} crate_commit={'ab' * 20} hart=1 "
-                 "device_tree=0x86000000 tree_parsed=1 timebase_hertz=4000000 timebase_from_tree=1"),
+             rec(f"begin format={format_} model={model} crate_commit={'ab' * 20} hart=1 "
+                 "device_tree=0x86000000 tree_parsed=1 timebase_hertz=4000000 timebase_from_tree=1 "
+                 f"long_run_generations={built_for}"),
              rec("window trng=0x1600c000 size=0x4000 from_tree=1 compatible=starfive,trng status_okay=0"),
              rec("clock_step kind=enable index=15 before=0x00000000 after=0x80000000"),
              rec("clock_step kind=enable index=16 before=0x00000000 after=0x80000000"),
              rec("clock_step kind=deassert id=3 assert_before=0x8 status_before=0x0 status_after=0x8 released=1"),
-             rec("reset_state stat=0x00070100 istat=0x0 mode=0x0 smode=0x100 ie=0x0 features=0x0000000d "
-                 "bconf=0x00000034 auto_rqsts=0x0 auto_age=0x0 seeded=0 last_reseed=7 r256=0"),
+             rec(f"reset_state {RESET_REGISTERS}"),
+             rec({"equal": f"reset_cycle refused=0 {LINE_WORDS} {RESET_REGISTERS}",
+                  "differ": f"reset_cycle refused=0 {LINE_WORDS} "
+                  + RESET_REGISTERS.replace("stat=0x00070100", "stat=0x00070000")
+                  .replace("auto_age=0x0", "auto_age=0xffff"),
+                  "refused": "reset_cycle refused=1 reason=no_line"}[cycle]),
              rec("bring_up istat_residue=0x00000000 mode=0x8 stat=0x00070108 r256=1"),
              rec("first_reseed done=1 ticks=40 polls=9 stat=0x00000308 seeded=1 last_reseed=0"),
              rec(f"generation index=1 outcome=ready ticks=9 bytes={'11' * 32}"),
@@ -478,7 +589,8 @@ def synthetic_log(capture, damage=True, model=0, lockup=True):
              rec("timing kind=reseed samples=100 timeouts=0 minimum=30 median=40 p99=50 maximum=60 polls_median=9"),
              rec("alarm kind=requests written=1 readback=0x1 latched=1 istat_seen=0x00000009 seed_done_seen=0 last_reseed_values=0x01 istat_residue=0x00000000"),
              rec("alarm kind=age written=1 readback=0x1 latched=0 latched_after_ticks=0 istat_seen=0x0 istat_residue=0x00000000 stat=0x308"),
-             rec("long_run generations=1048576 ready=1048575 all_zero=0 lockups=1 unseeded=0 wrong_output_width=0 timeouts=0")]
+             rec(f"long_run generations={ran} ready={ran - 1} all_zero=0 lockups=1 unseeded=0 "
+                 f"wrong_output_width=0 timeouts=0 ticks={ran * 48}")]
     if lockup:
         lines.append(rec("lockup index=4999 istat=0x11 reseed_done=1 bit_after_reseed=1 bit_after_acknowledge=0 next_outcome=ready"))
     lines.append(rec("status_bits seen=0x40070b08 unnamed_seen=0x00000000 last_reseed_values_seen=0x81"))
@@ -508,7 +620,25 @@ def selftest():
     problems = check(filled)
     assert problems == [], problems
     assert "| R9 | records dropped for a bad checksum | 1 |" in filled, filled
-    assert "| 3f | which value of BCONF bit 3 means 256 bits | 1 means 256-bit |" in filled, filled
+    assert "| 1 means 256-bit | derived from 3a and 3d |" in filled, filled
+    assert "| 1 means 256-bit | derived from 3h and 2h |" in filled, filled
+    assert "| equal | derived from 2g and 2h | RECORDED |" in filled, filled
+    assert "| 12.000 | derived from 8a and R5 | RECORDED |" in filled, filled
+    # A reset cycle that differs is an answer; one refused fails 2d and leaves its rows blank.
+    differ = fill(fill(summarize(synthetic_log(good, cycle="differ")), "R4", "x"), "9g", "x")
+    assert "| differ in stat,auto_age |" in differ and check(differ) == [], check(differ)
+    refused = check(summarize(synthetic_log(good, cycle="refused")))
+    assert any(p.startswith("2d: FAIL") for p in refused), refused
+    assert any(p.startswith("2h: not filled") for p in refused), refused
+    # Another record format, a long run shorter than the build asked for, or a build shorter than
+    # the default, each fails.
+    assert any(p.startswith("R10: FAIL") for p in check(summarize(synthetic_log(good, format_=1))))
+    short_run = check(summarize(synthetic_log(good, ran=1000)))
+    assert any(p.startswith("8a: FAIL") for p in short_run), short_run
+    assert any(p.startswith("R11: FAIL") for p in
+               check(summarize(synthetic_log(good, built_for=1000, ran=1000))))
+    longer = check(summarize(synthetic_log(good, lockup=False, built_for=1 << 24, ran=1 << 24)))
+    assert not any(p[:3] in ("R11", "8a:", "8b:") for p in longer), longer
     # A hand edit that breaks a criterion is caught, and so is a verdict that does not follow.
     assert any(p.startswith("3e: FAIL") for p in check(re.sub(r"(\| 3e \|[^|]*\|) 1 ", r"\1 0 ", filled)))
     assert any(p.startswith("1b:") for p in check(filled.replace("| ready | PASS |", "| ready | FAIL |", 1)))
@@ -524,7 +654,7 @@ def selftest():
     short = summarize(synthetic_log(counter_bytes(4096)))
     assert any(p.startswith("9a: FAIL") for p in check(short))
     # No lockup in the long run reads as none seen, which is recorded, not failed.
-    assert "| none seen |" in summarize(synthetic_log(good, lockup=False))
+    assert "| none seen in 1048576 generations |" in summarize(synthetic_log(good, lockup=False))
     # The committed template is this file's own.
     here = os.path.dirname(os.path.abspath(__file__))
     with open(os.path.join(here, "results-template.md"), encoding="utf-8") as f:

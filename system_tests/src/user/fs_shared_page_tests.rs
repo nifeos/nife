@@ -36,7 +36,8 @@ const ROLE_SHARE_ATTACKER: u64 = 14;
 fn witness(shared: bool) -> Option<u64> {
     let (_readiness, report, held) = fs_service::start_shared_frame_witness(
         fs_service::blk_server_image(),
-        program("redoxfs_server").expect("no redoxfs_server program in the initial ramdisk"),
+        crate::user::fs_service::fs_server_image()
+            .expect("no file server program in the initial ramdisk"),
         program("fs_test_client").expect("no fs_test_client program in the initial ramdisk"),
         ROLE_SHARE_VICTIM,
         ROLE_SHARE_ATTACKER,
