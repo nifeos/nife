@@ -170,7 +170,7 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
                 file_system::MAXIMUM_TRANSFER_BYTES,
             )
         };
-        let (r0, r1) = server.handle(monotonic_nanoseconds(), request.w0, request.w1, window);
+        let (r0, r1) = server.handle(monotonic_nanoseconds(), 0, request.w0, request.w1, window);
         user_mode_runtime::reply(reply, r0 as u64, r1);
     }
     let word = match server.into_volume().unmount() {
