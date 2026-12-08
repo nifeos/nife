@@ -30,18 +30,22 @@ pub fn pci_block_server_was_granted_direct() -> Option<bool> {
     }
 }
 
-/// **The untyped budget the file server's heap draws from, in frames**: 1032, 4 MiB of heap and 8
-/// frames of page tables. The server is `ext4_server_program`, whose `HEAP_MAXIMUM` is the same 4
-/// MiB.
+/// **The untyped budget an `ext4_server_program` heap draws from, in frames**: 1032, 4 MiB of heap
+/// and 8 frames of page tables. The program's `HEAP_MAXIMUM` is the same 4 MiB. Only the ext4
+/// server takes it: the main file service (every boot disk is ext4) and the ext4 leg's own disk.
+/// The RedoxFS server, which only the crash test still starts, draws from
+/// [`CRASH_BUDGET_PAGES`](super::crash::CRASH_BUDGET_PAGES) instead.
 ///
 /// Sized by measurement. Across the whole riscv64 suite, with the server's held checkpoint images
 /// bounded at 512 KiB, its heap peaked at 0.84 MiB live, the geometric growth had committed 2 MiB,
 /// and the server's region held 513 frames: the heap and one page table. The heap's next doubling,
 /// to 4 MiB, still fits, so the budget keeps twice the measured region.
-pub(super) const FS_BUDGET_PAGES: u64 = 1032;
+///
+/// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-cut-over.
+pub(super) const EXT4_SERVER_BUDGET_PAGES: u64 = 1032;
 
 // The margin the measurement asks for: twice the 513 frames the riscv64 suite reached.
-const _: () = assert!(FS_BUDGET_PAGES >= 2 * 513);
+const _: () = assert!(EXT4_SERVER_BUDGET_PAGES >= 2 * 513);
 
 /// One boot, one FS service, remembered here: a second wiring would put a second driver on the
 /// same virtio slot and re-bind its interrupt. The first caller receives the two readiness
@@ -134,7 +138,7 @@ fn wire_servers(
             file_ep,
             file_shared,
             ready,
-            budget_pages: FS_BUDGET_PAGES,
+            budget_pages: EXT4_SERVER_BUDGET_PAGES,
             crash: (0, 0, 0),
             // The main service maps every pool window; a client's badge picks which one it reads.
             extra_windows: CLIENT_WINDOWS - 1,
@@ -333,8 +337,9 @@ pub(super) struct FsServer {
     pub(super) file_ep: RendezvousId,
     pub(super) file_shared: u64,
     pub(super) ready: RendezvousId,
-    /// The untyped budget this server's heap draws from, in frames: [`FS_BUDGET_PAGES`], or
-    /// [`CRASH_BUDGET_PAGES`] for the crash test's two, since an untyped is a reservation.
+    /// The untyped budget this server's heap draws from, in frames:
+    /// [`EXT4_SERVER_BUDGET_PAGES`] for the ext4 server, or [`CRASH_BUDGET_PAGES`] for the crash
+    /// test's two RedoxFS servers, since an untyped is a reservation.
     pub(super) budget_pages: u64,
     /// The crash injection, straight into the process's START arguments:
     /// `(which WRITE request to die in, block writes to allow first, bytes of the last one that

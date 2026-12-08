@@ -73,7 +73,7 @@ pub fn start_ext4(
             file_ep,
             file_shared,
             ready,
-            budget_pages: FS_BUDGET_PAGES,
+            budget_pages: EXT4_SERVER_BUDGET_PAGES,
             crash: (server_argument, 0, 0),
             // One client, on window 0.
             extra_windows: 0,

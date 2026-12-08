@@ -344,8 +344,8 @@ const MAKER_STACK_PAGES: u64 = 48;
 /// The untyped budget every `mkfs` process draws its heap from, the same for the runs meant to be
 /// refused, so a refusal cannot be explained by a smaller budget.
 ///
-/// 1.5 MiB is four times a real mount's 352 KiB high-water (§27). It is far below
-/// `fs_service::FS_BUDGET_PAGES` because an untyped is a reservation, and a test boot has 128 MiB.
+/// 1.5 MiB is four times a real mount's 352 KiB high-water (§27), and no more, because an untyped
+/// is a reservation and a test boot has 128 MiB.
 const MAKER_BUDGET_PAGES: u64 = 384;
 
 /// The blank disk's block server, wired once per boot, since a second server on the device would

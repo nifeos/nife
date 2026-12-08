@@ -20,9 +20,9 @@ pub struct CrashRun {
     pub driver_report: RendezvousId,
 }
 
-/// The heap budget each of the crash test's two FS servers draws from: smaller than
-/// [`FS_BUDGET_PAGES`], because an untyped is a reservation and a test boot has 128 MiB. 2 MiB is
-/// five times a real mount's 352 KiB high-water (§27 (the filesystem service)).
+/// The heap budget each of the crash test's two RedoxFS servers draws from: 2 MiB, five times a
+/// real mount's 352 KiB high-water (§27 (the filesystem service)), and no more, because an untyped
+/// is a reservation and a test boot has 128 MiB.
 pub(super) const CRASH_BUDGET_PAGES: u64 = 512;
 
 /// The crash disk's block-service endpoint and shared block page, remembered between the two
