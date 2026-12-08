@@ -16,7 +16,10 @@ fn word(signed: i64) -> u64 {
 fn a_word_that_is_not_negative_is_a_result() {
     assert_eq!(classify(0), ReplyWord::Result(0));
     assert_eq!(classify(4096), ReplyWord::Result(4096));
-    assert_eq!(classify(i64::MAX as u64), ReplyWord::Result(i64::MAX as u64));
+    assert_eq!(
+        classify(i64::MAX as u64),
+        ReplyWord::Result(i64::MAX as u64)
+    );
 }
 
 #[test]
