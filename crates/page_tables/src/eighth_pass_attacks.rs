@@ -22,9 +22,16 @@ fn the_user_va_gate_is_exact_at_each_formats_own_split() {
         );
         assert!(is_user_page_virtual_address::<F>(PAGE_SIZE));
         assert!(!is_user_page_virtual_address::<F>(1));
+        let end = F::LOW_HALF_MAPPABLE_END;
+        assert!(end <= split && end.is_multiple_of(PAGE_SIZE));
         assert!(
+            is_user_page_virtual_address::<F>(end - PAGE_SIZE),
+            "the last mappable page of the low half must be admitted",
+        );
+        assert_eq!(
             is_user_page_virtual_address::<F>(split - PAGE_SIZE),
-            "the last page of the low half must be admitted",
+            end == split,
+            "the last page of the low half is admitted exactly when the format maps the whole half",
         );
         assert!(
             !is_user_page_virtual_address::<F>(split - 1),
@@ -44,6 +51,13 @@ fn the_user_va_gate_is_exact_at_each_formats_own_split() {
     edges::<Aarch64>();
     edges::<Sv39>();
     edges::<Ia32e>();
+    assert_eq!(Aarch64::LOW_HALF_MAPPABLE_END, 1 << 48);
+    assert_eq!(Sv39::LOW_HALF_MAPPABLE_END, 1 << 38);
+    assert_eq!(
+        Ia32e::LOW_HALF_MAPPABLE_END,
+        0x7fff_ffff_f000,
+        "x86_64 keeps the top page of the user half unmapped, so no ring-3 instruction ends at the canonical edge",
+    );
 }
 
 /// **No leaf of any format is both writable and executable, over every public constructor.**

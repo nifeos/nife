@@ -5,7 +5,10 @@ Architecture: aarch64, riscv64, x86_64
 The defect is the removal of the half check in `page_tables::Mapper::map`, which is the guard the
 test's own doc comment says it is testing: the refusal is "by construction, not by a check we
 remembered to write", because the user `Mapper` is built with `Half::Low` and a high address
-is not a thing it can express. This patch makes it expressible.
+is not a thing it can express. This patch makes it expressible. It removes the low-half end
+check that follows the half check as well, because that check refuses every address at or above
+the format's mappable end, a kernel address included, and with it left in, the load would still
+be refused, as `ReservedPage`.
 
 `WrongHalf` is the only thing between a hostile ELF naming `KERNEL_VA_BASE` as its load
 address and a walk down the low tables with the top bits thrown away. With the guard gone the
@@ -26,15 +29,17 @@ claim is stated in, with nothing upstream. A load that succeeds returns `Ok`, `e
 Replayed on all three ISAs. The hunk is portable code, so one patch serves every leg. On 2026-10-03 (UTC), `cargo xtask test --arch riscv64 --test an_elf_that_asks_to_be_loaded_over_the_kernel_is_refused` and the same with `--arch x86_64` both came back red at `system_tests/src/user/tests.rs:415`, the assertion this record predicts, which is where aarch64 was already red.
 
 diff --git a/crates/page_tables/src/mapper.rs b/crates/page_tables/src/mapper.rs
-index a7b5ebb10..876e9dbd9 100644
 --- a/crates/page_tables/src/mapper.rs
 +++ b/crates/page_tables/src/mapper.rs
-@@ -191,10 +191,6 @@ where
+@@ -196,13 +196,6 @@
      ) -> Result<(), MapError> {
          // The hardware selects the table set from the top bits before it touches an index, so
          // mapping a high address into the low tables would build a mapping the CPU never consults.
 -        if !F::is_in_half(self.half, virtual_address) {
 -            return Err(MapError::WrongHalf);
+-        }
+-        if self.half == Half::Low && virtual_address >= F::LOW_HALF_MAPPABLE_END {
+-            return Err(MapError::ReservedPage);
 -        }
 -
          if !virtual_address.is_multiple_of(PAGE_SIZE) || !physical_address.is_multiple_of(PAGE_SIZE)

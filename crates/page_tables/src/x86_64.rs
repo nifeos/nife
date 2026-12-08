@@ -157,6 +157,10 @@ impl PageFormat for Ia32e {
     /// same shape as Sv39's sign extension from bit 38, one bit position over.
     const SPLIT_SHIFT: u32 = 47;
 
+    /// One page short of the half: the top page of the user half is never mapped, so no ring-3
+    /// instruction can end at the canonical edge ([`PageFormat::LOW_HALF_MAPPABLE_END`] says why).
+    const LOW_HALF_MAPPABLE_END: u64 = (1 << Self::SPLIT_SHIFT) - crate::PAGE_SIZE;
+
     fn is_present(entry: u64) -> bool {
         entry & P != 0
     }
@@ -278,6 +282,8 @@ impl PageFormat for Vtd {
     /// about, every physical address the frame allocator hands out on a machine with less than 128
     /// TiB of RAM.
     const SPLIT_SHIFT: u32 = 47;
+    /// The whole range: no CPU returns to an I/O virtual address.
+    const LOW_HALF_MAPPABLE_END: u64 = 1 << Self::SPLIT_SHIFT;
 
     fn is_present(entry: u64) -> bool {
         entry & (VTD_R | VTD_W) != 0
@@ -397,6 +403,8 @@ impl PageFormat for AmdVi {
 
     /// Not an AMD-Vi concept either; kept equal to [`Vtd`]'s for the same reason [`Vtd`] gives.
     const SPLIT_SHIFT: u32 = 47;
+    /// The whole range, as [`Vtd`]'s.
+    const LOW_HALF_MAPPABLE_END: u64 = 1 << Self::SPLIT_SHIFT;
 
     fn is_present(entry: u64) -> bool {
         entry & AMD_VI_PRESENT != 0
@@ -1003,14 +1011,15 @@ mod verification {
         );
     }
 
-    /// **The user-VA gate admits exactly the aligned low half**, never the high one.
+    /// **The user-VA gate admits exactly the aligned low half**, never the high one, and never
+    /// the top page of the low half, which `Ia32e` keeps unmapped.
     /// Falsification: replayable `crates/page_tables/falsifications/x86_64.verification.the_user_va_gate_admits_only_the_aligned_low_half.patch`
     #[kani::proof]
     fn the_user_va_gate_admits_only_the_aligned_low_half() {
         let virtual_address: u64 = kani::any();
         assert_eq!(
             crate::is_user_page_virtual_address::<Ia32e>(virtual_address),
-            virtual_address & 0xfff == 0 && virtual_address >> 47 == 0
+            virtual_address & 0xfff == 0 && virtual_address < 0x7fff_ffff_f000
         );
         if crate::is_user_page_virtual_address::<Ia32e>(virtual_address) {
             assert!(

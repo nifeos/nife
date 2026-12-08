@@ -1,0 +1,30 @@
+Falsifies `page_tables::blocks::the_top_user_page_is_never_mapped_on_ia32e`.
+
+The defect: `Ia32e` maps the whole low half, as the other formats do. It reads as making the
+x86_64 format consistent with its neighbours, and it reopens the hazard the constant closes. A
+user program may then place code in the last page below the canonical edge, so a `syscall` in its
+last two bytes, or an NMI or trap taken after its last instruction, hands the kernel a
+non-canonical return address. The kernel's return to ring 3 then faults in ring 0. `isr_restore`
+refuses the ordinary return, and the NMI return on the IST stack has nothing behind this page.
+
+Expected to fail: the first assertion, "the top page of the x86_64 user half was mapped", because
+`map` returns `Ok(())` for `0x7fff_ffff_f000`.
+
+`script/falsifications --sweep page_tables` replays it. By hand, the same thing is:
+
+    git apply crates/page_tables/falsifications/blocks.the_top_user_page_is_never_mapped_on_ia32e.patch
+    cargo test -p page_tables --test blocks the_top_user_page_is_never_mapped_on_ia32e        # must fail
+    git apply -R crates/page_tables/falsifications/blocks.the_top_user_page_is_never_mapped_on_ia32e.patch
+
+diff --git a/crates/page_tables/src/x86_64.rs b/crates/page_tables/src/x86_64.rs
+--- a/crates/page_tables/src/x86_64.rs
++++ b/crates/page_tables/src/x86_64.rs
+@@ -159,7 +159,7 @@
+ 
+     /// One page short of the half: the top page of the user half is never mapped, so no ring-3
+     /// instruction can end at the canonical edge ([`PageFormat::LOW_HALF_MAPPABLE_END`] says why).
+-    const LOW_HALF_MAPPABLE_END: u64 = (1 << Self::SPLIT_SHIFT) - crate::PAGE_SIZE;
++    const LOW_HALF_MAPPABLE_END: u64 = 1 << Self::SPLIT_SHIFT;
+ 
+     fn is_present(entry: u64) -> bool {
+         entry & P != 0
