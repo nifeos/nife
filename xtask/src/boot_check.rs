@@ -227,7 +227,7 @@ pub(crate) fn boot_image(
 
 /// **Stage the disks a composed boot attaches**, under `target/base-image-<arch>-disks/`, and
 /// return the path `NIFE_DISK` names. The runners derive every disk from that one name and put
-/// the `-redoxfs.img` sibling at block slot 1, so the launch volume's copy goes there. Slot 0
+/// the `-file.img` sibling at block slot 1, so the launch volume's copy goes there. Slot 0
 /// must hold a disk for slot 1 to exist, and it holds the `nifefs` fixture every development
 /// boot attaches (`mkdisk`'s bytes, in its two transports' files), which no shipped program reads.
 ///
@@ -243,7 +243,7 @@ fn launch_disks(arch: &str, launch: &std::path::Path) -> Result<std::path::PathB
         std::fs::write(&path, &fixture)
             .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
     }
-    let copy = directory.join("nifefs-redoxfs.img");
+    let copy = directory.join("nifefs-file.img");
     std::fs::copy(launch, &copy).map_err(|e| {
         format!(
             "cannot copy the launch volume {} to {}: {e}",

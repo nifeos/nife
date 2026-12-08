@@ -277,17 +277,24 @@ pub(super) fn virtual_io_invoke(id: u64, method: u64, a0: u64, a1: u64) -> Resul
 #[cold]
 #[inline(never)]
 pub(super) fn port_range_invoke(
-    rights: Rights,
+    capability: Capability,
+    slot: u64,
     base: u16,
     count: u16,
     method: u64,
 ) -> Result<i64, Error> {
     match method {
         moho_abi::port_range::REVOKE => {
-            if !rights.allows(Rights::GRANT) {
+            if !capability.rights().allows(Rights::GRANT) {
                 return Err(Error::NotPermitted);
             }
-            crate::revoke::revoke_port_range_from_others(base, count);
+            #[cfg(feature = "system_tests")]
+            crate::delegation_pause::here(); // no lock held
+            let authority = crate::sched::RevokeAuthority {
+                slot,
+                object: *capability.object(),
+            };
+            crate::revoke::revoke_port_range_from_others(base, count, Some(authority))?;
             Ok(0)
         }
         _ => Err(Error::WrongObject),
@@ -324,7 +331,7 @@ pub(super) fn frame_or_device_invoke(
                 if !capability.rights().allows(Rights::GRANT) {
                     return Err(Error::NotPermitted);
                 }
-                page_frame_revoke(phys, count.get())
+                page_frame_revoke(slot, phys, count)
             }
             moho_abi::page_frame::SLICE => page_frame_slice(slot, a0, a1),
             _ => Err(Error::WrongObject),
@@ -338,7 +345,15 @@ pub(super) fn frame_or_device_invoke(
                 if !capability.rights().allows(Rights::GRANT) {
                     return Err(Error::NotPermitted);
                 }
-                crate::revoke::revoke_device_from_others(phys, count);
+                // The seam holds the invoker after its rights check, so a test can take its
+                // capability away before the sweep runs.
+                #[cfg(feature = "system_tests")]
+                crate::delegation_pause::here(); // no lock held
+                let authority = crate::sched::RevokeAuthority {
+                    slot,
+                    object: *capability.object(),
+                };
+                crate::revoke::revoke_device_from_others(phys, count, Some(authority))?;
                 Ok(0)
             }
             _ => Err(Error::WrongObject),

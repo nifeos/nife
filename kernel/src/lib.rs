@@ -143,6 +143,16 @@ compile_error!("storage_bench probes the JH7110's SD/MMC controller and builds o
 #[cfg(any(test, all(feature = "storage_bench", target_arch = "riscv64")))]
 #[cfg_attr(not(feature = "storage_bench"), allow(dead_code))]
 mod storage_bench_steps;
+// The bench's two steps from the outside review of the SD/MMC driver (the recovery step and the
+// busy step), generic over the register window, built as `storage_bench_steps` is.
+// See kernel/src/storage_bench_recovery_and_busy.rs.
+#[cfg(any(test, all(feature = "storage_bench", target_arch = "riscv64")))]
+#[cfg_attr(not(feature = "storage_bench"), allow(dead_code))]
+mod storage_bench_recovery_and_busy;
+// The fake card both of those modules' unit tests run against.
+// See kernel/src/storage_bench_fake_card.rs.
+#[cfg(test)]
+mod storage_bench_fake_card;
 // The JH7110's SD/MMC controller's volatile half (milestone 53): a mapped window and a clock for
 // `designware_mobile_storage`'s driver. riscv64-only because the JH7110 is; the module header
 // carries the parity note. See kernel/src/designware_mobile_storage.rs.

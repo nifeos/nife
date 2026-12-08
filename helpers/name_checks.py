@@ -96,6 +96,12 @@ KEPT = {
     "crates/system_initializer/src/children.rs::start_supervision_tree": ({"question-shape"}, _ACTS),
     # Builds the contract program and answers whether it built.
     "xtask/src/farm/programs.rs::build_c_library_contract": ({"question-shape"}, _ACTS),
+    # Build the file servers, write the boot's file disk, and read the disk and the installed
+    # table back on the host; each answers whether it worked.
+    "xtask/src/disk.rs::file_servers_build": ({"question-shape"}, _ACTS),
+    "xtask/src/disk.rs::make_file_disk": ({"question-shape"}, _ACTS),
+    "xtask/src/disk_check.rs::file_disk_check_after_run": ({"question-shape"}, _ACTS),
+    "xtask/src/disk_check.rs::installed_table_after_run": ({"question-shape"}, _ACTS),
     "kernel/src/arch/riscv64/harts.rs::sbi_send_ipi": ({"spelled-out"}, _SBI),
     "kernel/src/arch/riscv64/remote_fence.rs::sbi_remote_sfence_vma_asid": ({"spelled-out"}, _SBI),
     "kernel/src/arch/aarch64/interrupts.rs::disable": ({"question-shape"}, _ACTS),
