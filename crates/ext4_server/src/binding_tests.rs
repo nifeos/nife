@@ -1,6 +1,8 @@
 //! **Badges and the binding verbs**: `BIND` scopes a badge to one directory, `BIND_SYNC` lets a
 //! badge `SYNC` and nothing else, and `UNBIND` takes either back, as `subtree_scope::Bindings`
 //! rules.
+//!
+//! Name: provisional, minted 2026-12-08 (UTC) by milestone/1131-ext4-becomes-the-launch-store.
 
 use file_system_contract::directory::{self, rights};
 use file_system_contract::file_system;
