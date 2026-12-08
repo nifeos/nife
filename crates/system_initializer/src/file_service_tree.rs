@@ -47,7 +47,7 @@ const FILE_SYSTEM_CLOCK_VIRTUAL_ADDRESS: u64 =
     moho_abi::layout::PAIR_PAGES.page(0x00c0_0000).start();
 
 /// The file server's heap, which it retypes from its own region. Must match its `HEAP_MAXIMUM`.
-const FILE_SYSTEM_HEAP_PAGES: u64 = 8 * 1024 * 1024 / process_builder::PAGE;
+const FILE_SYSTEM_HEAP_PAGES: u64 = 4 * 1024 * 1024 / process_builder::PAGE;
 
 /// The file server's stack: 97 pages, what the kernel gives the server it starts itself.
 const FILE_SYSTEM_STACK_PAGES: u64 = 97;

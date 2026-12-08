@@ -34,6 +34,10 @@
 //! - Each block is one `CALL`: a 64 KiB write is sixteen round trips to the block server.
 //! - A volume never unmounted, every one but a test's, keeps its journal's recovery flag set
 //!   between commits, so a reader of the partition while it is mounted finds a journal to replay.
+//! - The crash injector is in every build, not only a test's: any non-zero first START argument
+//!   other than [`STOP_ON_SEND`] arms it. Only the program's starter chooses that argument, never
+//!   a client, so no client can reach it. A build feature, as `file_service_restart_probe` gates
+//!   the restart probe, would keep it out of shipped images.
 //!
 //! Name: provisional, minted 2026-12-01 (UTC) by lane/190-ext4-server-qemu. calef names programs.
 
