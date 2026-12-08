@@ -10,6 +10,9 @@ home = { repo = "drivers", status = "provisional" }
 crates = [
     # The JH7110 clock and reset server's device table; only that server links it.
     "jh7110_clock_and_reset_devices",
+    # SCSI command blocks and reply parsers for the USB mass storage driver (milestone 859 (USB
+    # mass storage), step 2); no other program links it yet.
+    "small_computer_system_interface_commands",
 ]
 # The crate `e1000e_ethernet` lives in the repository `partsfoundry/e1000e_ethernet` and is not listed here. The kernel
 # resets the NIC and programs the rings' bases through it, and `net_stack` in the network package
