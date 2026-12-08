@@ -29,18 +29,18 @@ pub enum ParseError {
         /// The total length the reply's own length field gives.
         stated: usize,
     },
-    /// Sense data whose RESPONSE CODE is neither fixed (`0x70`, `0x71`) nor descriptor format
+    /// Sense data whose `RESPONSE CODE` is neither fixed (`0x70`, `0x71`) nor descriptor format
     /// (`0x72`, `0x73`). `0x7F` is the vendor-specific format, whose layout no standard gives.
     ///
     /// Name: provisional.
     #[doc(alias = "RESPONSE_CODE")]
     UnsupportedResponseCode(u8),
-    /// READ CAPACITY gave a logical block length of zero bytes, which no medium has.
+    /// `READ CAPACITY` gave a logical block length of zero bytes, which no medium has.
     ///
     /// Name: provisional.
     #[doc(alias = "LOGICAL_BLOCK_LENGTH_IN_BYTES")]
     ZeroLogicalBlockLength,
-    /// READ CAPACITY (16) gave `0xFFFF_FFFF_FFFF_FFFF` as the last logical block address, a
+    /// `READ CAPACITY (16)` gave `0xFFFF_FFFF_FFFF_FFFF` as the last logical block address, a
     /// medium of 2^64 blocks whose count no `u64` holds.
     ///
     /// Name: provisional.

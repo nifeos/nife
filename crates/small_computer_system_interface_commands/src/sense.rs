@@ -1,11 +1,11 @@
-//! Sense data: why a command ended in CHECK CONDITION, in fixed or descriptor format.
+//! Sense data: why a command ended in `CHECK CONDITION`, in fixed or descriptor format.
 //!
 //! Name: provisional, minted 2026-12-08 (UTC) by lane/859-scsi-commands.
 
 use crate::ParseError;
 use crate::reply::require;
 
-/// The two sense data layouts SPC-4 defines.
+/// The two sense data layouts `SPC-4` defines.
 ///
 /// Name: provisional.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -22,7 +22,7 @@ pub enum SenseFormat {
     Descriptor,
 }
 
-/// The SENSE KEY, four bits: the class of the condition.
+/// The `SENSE KEY`, four bits: the class of the condition.
 ///
 /// Name: provisional.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -100,9 +100,9 @@ impl SenseKey {
     }
 }
 
-/// The ADDITIONAL SENSE CODE and ADDITIONAL SENSE CODE QUALIFIER: the condition itself.
+/// The `ADDITIONAL SENSE CODE` and `ADDITIONAL SENSE CODE QUALIFIER`: the condition itself.
 ///
-/// The constants are those a USB mass storage driver acts on; SPC-4's table of additional sense
+/// The constants are those a USB mass storage driver acts on; `SPC-4`'s table of additional sense
 /// codes holds the rest.
 ///
 /// Name: provisional.
@@ -119,40 +119,40 @@ impl AdditionalSense {
     ///
     /// Name: provisional.
     pub const NONE: Self = Self::new(0x00, 0x00);
-    /// `04h/01h`: LOGICAL UNIT IS IN PROCESS OF BECOMING READY.
+    /// `04h/01h`: `LOGICAL UNIT IS IN PROCESS OF BECOMING READY`.
     ///
     /// Name: provisional.
     pub const BECOMING_READY: Self = Self::new(0x04, 0x01);
-    /// `11h/00h`: UNRECOVERED READ ERROR.
+    /// `11h/00h`: `UNRECOVERED READ ERROR`.
     ///
     /// Name: provisional.
     pub const UNRECOVERED_READ_ERROR: Self = Self::new(0x11, 0x00);
-    /// `20h/00h`: INVALID COMMAND OPERATION CODE.
+    /// `20h/00h`: `INVALID COMMAND OPERATION CODE`.
     ///
     /// Name: provisional.
     pub const INVALID_COMMAND_OPERATION_CODE: Self = Self::new(0x20, 0x00);
-    /// `21h/00h`: LOGICAL BLOCK ADDRESS OUT OF RANGE.
+    /// `21h/00h`: `LOGICAL BLOCK ADDRESS OUT OF RANGE`.
     ///
     /// Name: provisional.
     pub const LOGICAL_BLOCK_ADDRESS_OUT_OF_RANGE: Self = Self::new(0x21, 0x00);
-    /// `24h/00h`: INVALID FIELD IN CDB.
+    /// `24h/00h`: `INVALID FIELD IN CDB`.
     ///
     /// Name: provisional.
     #[doc(alias = "INVALID_FIELD_IN_CDB")]
     pub const INVALID_FIELD_IN_COMMAND_DESCRIPTOR_BLOCK: Self = Self::new(0x24, 0x00);
-    /// `27h/00h`: WRITE PROTECTED.
+    /// `27h/00h`: `WRITE PROTECTED`.
     ///
     /// Name: provisional.
     pub const WRITE_PROTECTED: Self = Self::new(0x27, 0x00);
-    /// `28h/00h`: NOT READY TO READY CHANGE, MEDIUM MAY HAVE CHANGED.
+    /// `28h/00h`: `NOT READY TO READY CHANGE`, `MEDIUM MAY HAVE CHANGED`.
     ///
     /// Name: provisional.
     pub const MEDIUM_MAY_HAVE_CHANGED: Self = Self::new(0x28, 0x00);
-    /// `29h/00h`: POWER ON, RESET, OR BUS DEVICE RESET OCCURRED.
+    /// `29h/00h`: `POWER ON, RESET, OR BUS DEVICE RESET OCCURRED`.
     ///
     /// Name: provisional.
     pub const POWER_ON_OR_RESET: Self = Self::new(0x29, 0x00);
-    /// `3Ah/00h`: MEDIUM NOT PRESENT. Qualifiers 01h to 04h add the tray's state.
+    /// `3Ah/00h`: `MEDIUM NOT PRESENT`. Qualifiers 01h to 04h add the tray's state.
     ///
     /// Name: provisional.
     pub const MEDIUM_NOT_PRESENT: Self = Self::new(0x3A, 0x00);
@@ -165,7 +165,7 @@ impl AdditionalSense {
         Self { code, qualifier }
     }
 
-    /// The ADDITIONAL SENSE CODE.
+    /// The `ADDITIONAL SENSE CODE`.
     ///
     /// Name: provisional.
     #[doc(alias = "ADDITIONAL_SENSE_CODE")]
@@ -174,7 +174,7 @@ impl AdditionalSense {
         self.code
     }
 
-    /// The ADDITIONAL SENSE CODE QUALIFIER.
+    /// The `ADDITIONAL SENSE CODE QUALIFIER`.
     ///
     /// Name: provisional.
     #[doc(alias = "ADDITIONAL_SENSE_CODE_QUALIFIER")]
@@ -204,18 +204,18 @@ impl SenseData {
     /// sense code qualifier, byte 13.
     ///
     /// Name: provisional.
-    pub const FIXED_LENGTH: usize = 14;
+    pub const FIXED_LENGTH_BYTES: usize = 14;
     /// The bytes descriptor-format sense data must hold for [`Self::parse`]: its header.
     ///
     /// Name: provisional.
-    pub const DESCRIPTOR_HEADER_LENGTH: usize = 8;
+    pub const DESCRIPTOR_HEADER_LENGTH_BYTES: usize = 8;
 
     /// Parse sense data in either format.
     ///
-    /// Bits 6 to 0 of byte 0 are the RESPONSE CODE: `0x70` (current) or `0x71` (deferred) for fixed
-    /// format, `0x72` or `0x73` for descriptor format. Fixed format reads the sense key from bits 3
-    /// to 0 of byte 2 and the additional sense from bytes 12 and 13, and checks that the
-    /// ADDITIONAL SENSE LENGTH in byte 7 covers them. Descriptor format reads the sense key from
+    /// Bits 6 to 0 of byte 0 are the `RESPONSE CODE`: `0x70` (current) or `0x71` (deferred) for
+    /// fixed format, `0x72` or `0x73` for descriptor format. Fixed format reads the sense key from
+    /// bits 3 to 0 of byte 2 and the additional sense from bytes 12 and 13, and checks that the
+    /// `ADDITIONAL SENSE LENGTH` in byte 7 covers them. Descriptor format reads the sense key from
     /// bits 3 to 0 of byte 1 and the additional sense from bytes 2 and 3; its descriptors are not
     /// read.
     ///
@@ -229,7 +229,7 @@ impl SenseData {
     /// Name: provisional.
     pub fn parse(bytes: &[u8]) -> Result<Self, ParseError> {
         require(bytes, 1).map_err(|_| ParseError::Truncated {
-            required: Self::DESCRIPTOR_HEADER_LENGTH,
+            required: Self::DESCRIPTOR_HEADER_LENGTH_BYTES,
             received: 0,
         })?;
         let response_code = bytes[0] & 0x7F;
@@ -242,18 +242,18 @@ impl SenseData {
         };
         let (sense_key, code, qualifier) = match format {
             SenseFormat::Fixed => {
-                require(bytes, Self::FIXED_LENGTH)?;
+                require(bytes, Self::FIXED_LENGTH_BYTES)?;
                 let stated = 8 + usize::from(bytes[7]);
-                if stated < Self::FIXED_LENGTH {
+                if stated < Self::FIXED_LENGTH_BYTES {
                     return Err(ParseError::LengthFieldTooShort {
-                        required: Self::FIXED_LENGTH,
+                        required: Self::FIXED_LENGTH_BYTES,
                         stated,
                     });
                 }
                 (bytes[2] & 0x0F, bytes[12], bytes[13])
             }
             SenseFormat::Descriptor => {
-                require(bytes, Self::DESCRIPTOR_HEADER_LENGTH)?;
+                require(bytes, Self::DESCRIPTOR_HEADER_LENGTH_BYTES)?;
                 (bytes[1] & 0x0F, bytes[2], bytes[3])
             }
         };

@@ -1,11 +1,11 @@
-//! The standard INQUIRY data: what the device is, who made it, and which standard it claims.
+//! The standard `INQUIRY` data: what the device is, who made it, and which standard it claims.
 //!
 //! Name: provisional, minted 2026-12-08 (UTC) by lane/859-scsi-commands.
 
 use crate::ParseError;
 use crate::reply::require;
 
-/// The PERIPHERAL DEVICE TYPE, bits 4 to 0 of byte 0: what kind of device the logical unit is.
+/// The `PERIPHERAL DEVICE TYPE`, bits 4 to 0 of byte 0: what kind of device the logical unit is.
 ///
 /// The constants are the types a USB mass storage device reports; any five-bit value can arrive.
 ///
@@ -15,11 +15,11 @@ use crate::reply::require;
 pub struct PeripheralDeviceType(u8);
 
 impl PeripheralDeviceType {
-    /// `0x00`, a direct-access block device (SBC): a disk, a USB stick, a card reader.
+    /// `0x00`, a direct-access block device (`SBC`): a disk, a USB stick, a card reader.
     ///
     /// Name: provisional.
     pub const DIRECT_ACCESS_BLOCK: Self = Self(0x00);
-    /// `0x05`, a CD or DVD device (MMC).
+    /// `0x05`, a `CD` or `DVD` device (`MMC`).
     ///
     /// Name: provisional.
     pub const CD_DVD: Self = Self(0x05);
@@ -27,7 +27,7 @@ impl PeripheralDeviceType {
     ///
     /// Name: provisional.
     pub const OPTICAL_MEMORY: Self = Self(0x07);
-    /// `0x0E`, a simplified direct-access device (RBC).
+    /// `0x0E`, a simplified direct-access device (`RBC`).
     ///
     /// Name: provisional.
     pub const SIMPLIFIED_DIRECT_ACCESS: Self = Self(0x0E);
@@ -45,7 +45,7 @@ impl PeripheralDeviceType {
     }
 }
 
-/// The PERIPHERAL QUALIFIER, bits 7 to 5 of byte 0: whether a device is attached at this logical
+/// The `PERIPHERAL QUALIFIER`, bits 7 to 5 of byte 0: whether a device is attached at this logical
 /// unit.
 ///
 /// Name: provisional.
@@ -76,11 +76,12 @@ impl PeripheralQualifier {
     }
 }
 
-/// The VERSION byte, byte 2: the standard the device claims to follow.
+/// The `VERSION` byte, byte 2: the standard the device claims to follow.
 ///
-/// Only the values below are current; SPC-4 marks the rest obsolete or reserved, and devices still
-/// send them. A device's claim is often wrong in both directions, so a caller that picks a command
-/// by it (OpenBSD's `sd` asks READ CAPACITY (16) first only above SPC-2) also keeps the fallback.
+/// Only the values below are current; `SPC-4` marks the rest obsolete or reserved, and devices
+/// still send them. A device's claim is often wrong in both directions, so a caller that picks a
+/// command by it (OpenBSD's `sd` asks `READ CAPACITY (16)` first only above `SPC-2`) also keeps the
+/// fallback.
 ///
 /// Name: provisional.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -92,27 +93,27 @@ impl Version {
     ///
     /// Name: provisional.
     pub const NONE: Self = Self(0x00);
-    /// `0x03`: SCSI Primary Commands (SPC), ANSI INCITS 301-1997.
+    /// `0x03`: SCSI Primary Commands (`SPC`), `ANSI INCITS` 301-1997.
     ///
     /// Name: provisional.
     #[doc(alias = "SPC")]
     pub const PRIMARY_COMMANDS: Self = Self(0x03);
-    /// `0x04`: SCSI Primary Commands - 2 (SPC-2).
+    /// `0x04`: SCSI Primary Commands - 2 (`SPC-2`).
     ///
     /// Name: provisional.
     #[doc(alias = "SPC-2")]
     pub const PRIMARY_COMMANDS_2: Self = Self(0x04);
-    /// `0x05`: SCSI Primary Commands - 3 (SPC-3).
+    /// `0x05`: SCSI Primary Commands - 3 (`SPC-3`).
     ///
     /// Name: provisional.
     #[doc(alias = "SPC-3")]
     pub const PRIMARY_COMMANDS_3: Self = Self(0x05);
-    /// `0x06`: SCSI Primary Commands - 4 (SPC-4).
+    /// `0x06`: SCSI Primary Commands - 4 (`SPC-4`).
     ///
     /// Name: provisional.
     #[doc(alias = "SPC-4")]
     pub const PRIMARY_COMMANDS_4: Self = Self(0x06);
-    /// `0x07`: SCSI Primary Commands - 5 (SPC-5).
+    /// `0x07`: SCSI Primary Commands - 5 (`SPC-5`).
     ///
     /// Name: provisional.
     #[doc(alias = "SPC-5")]
@@ -127,13 +128,13 @@ impl Version {
     }
 }
 
-/// The standard INQUIRY data: the first 36 bytes of the reply to [`crate::command::inquiry`].
+/// The standard `INQUIRY` data: the first 36 bytes of the reply to [`crate::command::inquiry`].
 ///
-/// The layout is SPC-4's: byte 0 is the qualifier and type, bit 7 of byte 1 the RMB (removable
+/// The layout is `SPC-4`'s: byte 0 is the qualifier and type, bit 7 of byte 1 the `RMB` (removable
 /// medium) bit, byte 2 the version, bits 3 to 0 of byte 3 the response data format, byte 4 the
 /// additional length, bytes 8 to 15 the T10 vendor identification, 16 to 31 the product
 /// identification and 32 to 35 the product revision level. The three identification fields are
-/// ASCII padded with spaces, kept as the device sent them.
+/// `ASCII` padded with spaces, kept as the device sent them.
 ///
 /// Name: provisional.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -144,7 +145,7 @@ pub struct StandardInquiryData {
     removable: bool,
     version: Version,
     response_data_format: u8,
-    additional_length: u8,
+    additional_length_bytes: u8,
     vendor_identification: [u8; 8],
     product_identification: [u8; 16],
     product_revision_level: [u8; 4],
@@ -154,22 +155,23 @@ impl StandardInquiryData {
     /// The bytes [`Self::parse`] reads: the standard data through the product revision level.
     ///
     /// Name: provisional.
-    pub const LENGTH: usize = 36;
+    pub const LENGTH_BYTES: usize = 36;
 
-    /// Parse the standard INQUIRY data the device sent.
+    /// Parse the standard `INQUIRY` data the device sent.
     ///
     /// `bytes` is what the device returned (the transfer less its residue); bytes past
-    /// [`Self::LENGTH`] are ignored. Refuses with [`ParseError::Truncated`] when fewer than 36
-    /// arrived. It does not check the ADDITIONAL LENGTH field against the bytes, because USB devices
-    /// often get it wrong while sending all 36; the field is returned for a caller that wants it.
+    /// [`Self::LENGTH_BYTES`] are ignored. Refuses with [`ParseError::Truncated`] when fewer than
+    /// 36 arrived. It does not check the `ADDITIONAL LENGTH` field against the bytes, because USB
+    /// devices often get it wrong while sending all 36; the field is returned for a caller that
+    /// wants it.
     ///
     /// # Errors
     ///
-    /// [`ParseError::Truncated`] when `bytes` is shorter than [`Self::LENGTH`].
+    /// [`ParseError::Truncated`] when `bytes` is shorter than [`Self::LENGTH_BYTES`].
     ///
     /// Name: provisional.
     pub fn parse(bytes: &[u8]) -> Result<Self, ParseError> {
-        require(bytes, Self::LENGTH)?;
+        require(bytes, Self::LENGTH_BYTES)?;
         let mut vendor_identification = [0u8; 8];
         vendor_identification.copy_from_slice(&bytes[8..16]);
         let mut product_identification = [0u8; 16];
@@ -182,7 +184,7 @@ impl StandardInquiryData {
             removable: bytes[1] & 0x80 != 0,
             version: Version(bytes[2]),
             response_data_format: bytes[3] & 0x0F,
-            additional_length: bytes[4],
+            additional_length_bytes: bytes[4],
             vendor_identification,
             product_identification,
             product_revision_level,
@@ -205,7 +207,7 @@ impl StandardInquiryData {
         self.peripheral_device_type
     }
 
-    /// The RMB bit: the medium is removable (a card reader, an optical drive, and many USB sticks
+    /// The `RMB` bit: the medium is removable (a card reader, an optical drive, and many USB sticks
     /// that claim it of fixed flash).
     ///
     /// Name: provisional.
@@ -223,8 +225,8 @@ impl StandardInquiryData {
         self.version
     }
 
-    /// The RESPONSE DATA FORMAT, bits 3 to 0 of byte 3: 2 for the SPC layout, and often 0 or 1 on
-    /// a USB device that sends the same layout anyway.
+    /// The `RESPONSE DATA FORMAT`, bits 3 to 0 of byte 3: 2 for the `SPC` layout, and often 0 or 1
+    /// on a USB device that sends the same layout anyway.
     ///
     /// Name: provisional.
     #[doc(alias = "RESPONSE_DATA_FORMAT")]
@@ -233,16 +235,16 @@ impl StandardInquiryData {
         self.response_data_format
     }
 
-    /// The ADDITIONAL LENGTH, byte 4: the bytes that follow byte 4, as the device states it.
+    /// The `ADDITIONAL LENGTH`, byte 4: the bytes that follow byte 4, as the device states it.
     ///
     /// Name: provisional.
     #[doc(alias = "ADDITIONAL_LENGTH")]
     #[must_use]
-    pub const fn additional_length(&self) -> u8 {
-        self.additional_length
+    pub const fn additional_length_bytes(&self) -> u8 {
+        self.additional_length_bytes
     }
 
-    /// The T10 VENDOR IDENTIFICATION, bytes 8 to 15, space padded.
+    /// The T10 `VENDOR IDENTIFICATION`, bytes 8 to 15, space padded.
     ///
     /// Name: provisional.
     #[doc(alias = "T10_VENDOR_IDENTIFICATION")]
@@ -251,7 +253,7 @@ impl StandardInquiryData {
         &self.vendor_identification
     }
 
-    /// The PRODUCT IDENTIFICATION, bytes 16 to 31, space padded.
+    /// The `PRODUCT IDENTIFICATION`, bytes 16 to 31, space padded.
     ///
     /// Name: provisional.
     #[doc(alias = "PRODUCT_IDENTIFICATION")]
@@ -260,7 +262,7 @@ impl StandardInquiryData {
         &self.product_identification
     }
 
-    /// The PRODUCT REVISION LEVEL, bytes 32 to 35, space padded.
+    /// The `PRODUCT REVISION LEVEL`, bytes 32 to 35, space padded.
     ///
     /// Name: provisional.
     #[doc(alias = "PRODUCT_REVISION_LEVEL")]

@@ -16,9 +16,9 @@ fn reply<const N: usize>() -> ([u8; N], usize) {
 }
 
 /// Falsification: replayable `crates/small_computer_system_interface_commands/falsifications/verification.inquiry_parse_is_total_and_reads_each_field_from_its_offset.patch`
-/// The standard INQUIRY parse never panics on any reply up to 40 bytes, accepts exactly the
-/// replies of 36 bytes or more, and reads the qualifier, type, RMB bit, version, response data
-/// format, additional length and the three identification strings from their SPC-4 offsets.
+/// The standard `INQUIRY` parse never panics on any reply up to 40 bytes, accepts exactly the
+/// replies of 36 bytes or more, and reads the qualifier, type, `RMB` bit, version, response data
+/// format, additional length and the three identification strings from their `SPC-4` offsets.
 #[kani::proof]
 #[kani::unwind(41)]
 fn inquiry_parse_is_total_and_reads_each_field_from_its_offset() {
@@ -42,7 +42,7 @@ fn inquiry_parse_is_total_and_reads_each_field_from_its_offset() {
             assert!(parsed.is_removable() == (bytes[1] & 0x80 != 0));
             assert!(parsed.version().value() == bytes[2]);
             assert!(parsed.response_data_format() == bytes[3] & 0x0F);
-            assert!(parsed.additional_length() == bytes[4]);
+            assert!(parsed.additional_length_bytes() == bytes[4]);
             assert!(parsed.vendor_identification()[..] == bytes[8..16]);
             assert!(parsed.product_identification()[..] == bytes[16..32]);
             assert!(parsed.product_revision_level()[..] == bytes[32..36]);
@@ -51,7 +51,7 @@ fn inquiry_parse_is_total_and_reads_each_field_from_its_offset() {
 }
 
 /// Falsification: replayable `crates/small_computer_system_interface_commands/falsifications/verification.read_capacity_10_parse_is_total_and_sends_the_sentinel_to_read_capacity_16.patch`
-/// The READ CAPACITY (10) parse never panics on any reply up to 10 bytes. It accepts exactly the
+/// The `READ CAPACITY (10)` parse never panics on any reply up to 10 bytes. It accepts exactly the
 /// replies of 8 bytes or more whose block length (bytes 4 to 7) is not zero. A last address
 /// (bytes 0 to 3) of `0xFFFF_FFFF` answers `NeedsReadCapacity16`, and any other is the capacity,
 /// read big-endian.
@@ -91,7 +91,7 @@ fn read_capacity_10_parse_is_total_and_sends_the_sentinel_to_read_capacity_16() 
 }
 
 /// Falsification: replayable `crates/small_computer_system_interface_commands/falsifications/verification.read_capacity_16_parse_is_total_and_its_block_count_never_overflows.patch`
-/// The READ CAPACITY (16) parse never panics on any reply up to 16 bytes. It accepts exactly the
+/// The `READ CAPACITY (16)` parse never panics on any reply up to 16 bytes. It accepts exactly the
 /// replies of 12 bytes or more whose block length (bytes 8 to 11) is not zero and whose last
 /// address (bytes 0 to 7) is not `u64::MAX`, reads both big-endian, and its block count is the
 /// last address plus one, which then cannot overflow.
@@ -177,9 +177,9 @@ fn sense_parse_is_total_and_reads_each_format_from_its_own_offsets() {
 }
 
 /// Falsification: replayable `crates/small_computer_system_interface_commands/falsifications/verification.mode_parameter_headers_are_total_and_read_write_protect_from_the_device_specific_byte.patch`
-/// Both mode parameter header parses never panic on any reply up to 10 bytes. MODE SENSE (6)'s
+/// Both mode parameter header parses never panic on any reply up to 10 bytes. `MODE SENSE (6)`'s
 /// accepts exactly 4 bytes or more with a mode data length (byte 0) of at least 3, and reads
-/// write protect from bit 7 of byte 2. MODE SENSE (10)'s accepts exactly 8 bytes or more with a
+/// write protect from bit 7 of byte 2. `MODE SENSE (10)`'s accepts exactly 8 bytes or more with a
 /// mode data length (bytes 0 and 1) of at least 6, and reads write protect from bit 7 of byte 3.
 #[kani::proof]
 #[kani::unwind(11)]
@@ -192,7 +192,7 @@ fn mode_parameter_headers_are_total_and_read_write_protect_from_the_device_speci
     if let Ok(header) = short {
         assert!(header.is_write_protected() == (bytes[2] & 0x80 != 0));
         assert!(header.medium_type() == bytes[1]);
-        assert!(header.block_descriptor_length() == u16::from(bytes[3]));
+        assert!(header.block_descriptor_length_bytes() == u16::from(bytes[3]));
     }
 
     let long = ModeParameterHeader::from_mode_sense_10(data);
@@ -202,6 +202,6 @@ fn mode_parameter_headers_are_total_and_read_write_protect_from_the_device_speci
         assert!(header.is_write_protected() == (bytes[3] & 0x80 != 0));
         assert!(header.medium_type() == bytes[2]);
         assert!(header.has_long_logical_block_addresses() == (bytes[4] & 1 != 0));
-        assert!(header.block_descriptor_length() == u16::from_be_bytes([bytes[6], bytes[7]]));
+        assert!(header.block_descriptor_length_bytes() == u16::from_be_bytes([bytes[6], bytes[7]]));
     }
 }

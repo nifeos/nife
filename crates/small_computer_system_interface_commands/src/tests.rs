@@ -1,4 +1,5 @@
-//! Host tests: each command block and each reply laid out by hand from the SPC-4 and SBC-3 tables.
+//! Host tests: each command block and each reply laid out by hand from the `SPC-4` and `SBC-3`
+//! tables.
 
 use crate::command::{self, MediumRemoval, PageCode, PageControl, StartStop};
 use crate::*;
@@ -43,7 +44,7 @@ fn six_byte_commands_match_their_tables() {
 }
 
 #[test]
-fn mode_sense_places_page_control_page_and_dbd() {
+fn mode_sense_places_page_control_page_and_disable_block_descriptors() {
     // Byte 1 bit 3 is DBD; byte 2 is PC in bits 7-6 and the page code in bits 5-0.
     assert_eq!(
         command::mode_sense_6(
@@ -72,7 +73,7 @@ fn mode_sense_places_page_control_page_and_dbd() {
 }
 
 #[test]
-fn ten_byte_commands_carry_big_endian_address_and_length() {
+fn ten_byte_commands_carry_the_big_endian_block_and_count() {
     assert_eq!(
         command::read_capacity_10(),
         [0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0]
@@ -96,7 +97,7 @@ fn ten_byte_commands_carry_big_endian_address_and_length() {
 }
 
 #[test]
-fn sixteen_byte_commands_carry_big_endian_address_and_length() {
+fn sixteen_byte_commands_carry_the_big_endian_block_and_count() {
     assert_eq!(
         command::read_16(0x0102_0304_0506_0708, 0x090A_0B0C),
         [0x88, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 0, 0]
@@ -113,7 +114,7 @@ fn sixteen_byte_commands_carry_big_endian_address_and_length() {
     );
 }
 
-/// The standard INQUIRY data of a removable direct-access device claiming SPC-4.
+/// The standard `INQUIRY` data of a removable direct-access device claiming `SPC-4`.
 fn inquiry_reply() -> [u8; 36] {
     let mut data = [0u8; 36];
     data[0] = 0x00; // connected, direct access
@@ -141,7 +142,7 @@ fn inquiry_reads_each_field_from_its_offset() {
     assert!(parsed.is_removable());
     assert_eq!(parsed.version(), Version::PRIMARY_COMMANDS_4);
     assert_eq!(parsed.response_data_format(), 2);
-    assert_eq!(parsed.additional_length(), 31);
+    assert_eq!(parsed.additional_length_bytes(), 31);
     assert_eq!(parsed.vendor_identification(), b"Generic ");
     assert_eq!(parsed.product_identification(), b"Flash Disk      ");
     assert_eq!(parsed.product_revision_level(), b"8.07");
@@ -269,7 +270,7 @@ fn read_capacity_16_refuses_what_has_no_block_count() {
     );
 }
 
-/// Fixed-format sense data, 18 bytes: NOT READY, MEDIUM NOT PRESENT.
+/// Fixed-format sense data, 18 bytes: `NOT READY`, `MEDIUM NOT PRESENT`.
 fn fixed_sense() -> [u8; 18] {
     let mut data = [0u8; 18];
     data[0] = 0xF0; // VALID, current, fixed
@@ -380,16 +381,16 @@ fn sense_refuses_other_response_codes_and_nothing() {
 fn mode_sense_6_header_reads_write_protect() {
     let header = ModeParameterHeader::from_mode_sense_6(&[0x03, 0x00, 0x80, 0x00]).unwrap();
     assert!(header.is_write_protected());
-    assert_eq!(header.mode_data_length(), 3);
+    assert_eq!(header.mode_data_length_bytes(), 3);
     assert_eq!(header.device_specific_parameter(), 0x80);
-    assert_eq!(header.block_descriptor_length(), 0);
+    assert_eq!(header.block_descriptor_length_bytes(), 0);
     assert!(!header.has_long_logical_block_addresses());
 
     let header =
         ModeParameterHeader::from_mode_sense_6(&[0x0B, 0x05, 0x10, 0x08, 0xAA, 0xAA]).unwrap();
     assert!(!header.is_write_protected());
     assert_eq!(header.medium_type(), 0x05);
-    assert_eq!(header.block_descriptor_length(), 8);
+    assert_eq!(header.block_descriptor_length_bytes(), 8);
 }
 
 #[test]
@@ -416,8 +417,8 @@ fn mode_sense_10_header_reads_write_protect() {
     let header = ModeParameterHeader::from_mode_sense_10(&reply).unwrap();
     assert!(header.is_write_protected());
     assert!(header.has_long_logical_block_addresses());
-    assert_eq!(header.mode_data_length(), 14);
-    assert_eq!(header.block_descriptor_length(), 16);
+    assert_eq!(header.mode_data_length_bytes(), 14);
+    assert_eq!(header.block_descriptor_length_bytes(), 16);
     assert_eq!(
         ModeParameterHeader::from_mode_sense_10(&reply[..7]),
         Err(ParseError::Truncated {

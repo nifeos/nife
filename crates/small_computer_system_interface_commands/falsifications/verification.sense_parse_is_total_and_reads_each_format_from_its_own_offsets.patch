@@ -7,13 +7,13 @@ and retry a medium error or give up on a unit attention.
 Expected to fail: the harness assertion that a descriptor-format sense key equals bits 3 to 0 of
 byte 1, on any descriptor-format reply whose bytes 1 and 2 differ in their low four bits.
 diff --git a/crates/small_computer_system_interface_commands/src/sense.rs b/crates/small_computer_system_interface_commands/src/sense.rs
-index b64b7692d1..30dd0588f9 100644
+index c801e674d5..e886810cda 100644
 --- a/crates/small_computer_system_interface_commands/src/sense.rs
 +++ b/crates/small_computer_system_interface_commands/src/sense.rs
 @@ -254,7 +254,7 @@ impl SenseData {
              }
              SenseFormat::Descriptor => {
-                 require(bytes, Self::DESCRIPTOR_HEADER_LENGTH)?;
+                 require(bytes, Self::DESCRIPTOR_HEADER_LENGTH_BYTES)?;
 -                (bytes[1] & 0x0F, bytes[2], bytes[3])
 +                (bytes[2] & 0x0F, bytes[2], bytes[3])
              }

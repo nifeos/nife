@@ -1,24 +1,25 @@
 # small_computer_system_interface_commands
 
-SCSI commands for a block device, without I/O. This crate builds the command descriptor blocks a
-host sends to a direct-access device (a USB stick, a disk behind a SCSI or UAS bridge) and parses
-the replies, from the layouts of the T10 SPC-4 and SBC-3 drafts. It moves no bytes: the caller
-owns the transport. It is `no_std`, allocates nothing, has no `unsafe` and no dependency.
+Small computer system interface (SCSI) commands for a block device, without I/O. This crate builds
+the command descriptor blocks a host sends to a direct-access device (a universal serial bus (USB)
+stick, a disk behind a SCSI or USB Attached SCSI bridge) and parses the replies, from the layouts of
+the T10 SCSI Primary Commands (`SPC-4`) and SCSI Block Commands (`SBC-3`) drafts. It moves no bytes:
+the caller owns the transport. It is `no_std`, allocates nothing, has no `unsafe` and no dependency.
 
 ## The contract
 
-- Each builder in `command` is a `const fn` that returns the command block as a fixed array: TEST
-  UNIT READY, INQUIRY, REQUEST SENSE, READ CAPACITY (10) and (16), READ and WRITE (10) and (16),
-  MODE SENSE (6) and (10), SYNCHRONIZE CACHE (10), START STOP UNIT and PREVENT ALLOW MEDIUM
-  REMOVAL. Addresses and lengths go in big-endian at their table offsets; every reserved bit and
-  the CONTROL byte are zero.
+- Each builder in `command` is a `const fn` that returns the command block as a fixed array:
+  `TEST UNIT READY`, `INQUIRY`, `REQUEST SENSE`, `READ CAPACITY (10)` and `(16)`, `READ (10)`,
+  `READ (16)`, `WRITE (10)`, `WRITE (16)`, `MODE SENSE (6)` and `(10)`, `SYNCHRONIZE CACHE (10)`,
+  `START STOP UNIT` and `PREVENT ALLOW MEDIUM REMOVAL`. Addresses and lengths go in big-endian at
+  their table offsets; every reserved bit and the `CONTROL` byte are zero.
 - Each parser takes the bytes the device returned and answers a decoded value or a `ParseError`
   naming what was wrong. It checks the length before it reads, ignores bytes past the fields it
   reads, and never panics.
   - `StandardInquiryData::parse` needs 36 bytes and reads the peripheral qualifier and device
     type, the removable bit, the version and the vendor, product and revision strings.
   - `ReadCapacity10Data::parse` needs 8 bytes. A last address of `0xFFFF_FFFF` answers
-    `NeedsReadCapacity16`; the caller then sends READ CAPACITY (16) and parses its reply with
+    `NeedsReadCapacity16`; the caller then sends `READ CAPACITY (16)` and parses its reply with
     `Capacity::from_read_capacity_16`, which needs 12 bytes. Both refuse a block length of zero,
     and the (16) parse refuses a last address of `u64::MAX`, so `logical_block_count` never
     overflows.
@@ -28,8 +29,8 @@ owns the transport. It is `no_std`, allocates nothing, has no `unsafe` and no de
     included, and refuses fixed-format data whose additional sense length ends before byte 13.
   - `ModeParameterHeader::from_mode_sense_6` and `from_mode_sense_10` read the header and its
     write-protect bit. Each refuses a header whose mode data length ends inside the header.
-- Policy belongs to the caller: which READ CAPACITY to send first, which block lengths it accepts,
-  how often it retries after UNIT ATTENTION.
+- Policy belongs to the caller: which `READ CAPACITY` to send first, which block lengths it accepts,
+  how often it retries after `UNIT ATTENTION`.
 
 ## EXAMPLES
 
@@ -63,18 +64,19 @@ assert_eq!(sense.additional_sense(), AdditionalSense::MEDIUM_NOT_PRESENT);
 Five Kani harnesses (`src/verification.rs`), each with a falsification patch that turns it red.
 Over any reply up to a bound a few bytes past its longest read, each parser never panics, accepts
 exactly the replies its layout allows, and reads each field from that field's own offset. The
-READ CAPACITY (10) harness proves that `0xFFFF_FFFF` and only it asks for (16); the (16) harness
+`READ CAPACITY (10)` harness proves that `0xFFFF_FFFF` and only it asks for (16); the (16) harness
 proves the block count cannot overflow. The builders are checked byte for byte by host tests.
 
 ## BUGS
 
-- The READ and WRITE builders set no FUA, DPO or protection bits, START STOP UNIT sets no power
-  condition, and MODE SENSE (10) cannot set LLBAA.
-- READ CAPACITY (16)'s protection, physical block exponent and provisioning fields are not decoded.
-- Sense data decodes only the key and the additional sense: descriptors, the INFORMATION field and
+- The `READ` and `WRITE` builders set no `FUA`, `DPO` or protection bits, `START STOP UNIT` sets no
+  power condition, and `MODE SENSE (10)` cannot set `LLBAA`.
+- `READ CAPACITY (16)`'s protection, physical block exponent and provisioning fields are not
+  decoded.
+- Sense data decodes only the key and the additional sense: descriptors, the `INFORMATION` field and
   the sense-key specific bytes are not read, and vendor-specific sense data is refused.
-- MODE SENSE decodes only the header: block descriptors and mode pages are not read.
-- The INQUIRY parse does not check the additional length against the 36 bytes it reads.
+- `MODE SENSE` decodes only the header: block descriptors and mode pages are not read.
+- The `INQUIRY` parse does not check the additional length against the 36 bytes it reads.
 - No fuzz target yet.
 - The API may still change before the first release; the names are provisional.
 
@@ -84,4 +86,4 @@ Rust 1.88.
 
 ## License
 
-Licensed under either of MIT (LICENSE-MIT) or Apache-2.0 (LICENSE-APACHE), at your option.
+Licensed under either of MIT (`LICENSE-MIT`) or Apache-2.0 (`LICENSE-APACHE`), at your option.
