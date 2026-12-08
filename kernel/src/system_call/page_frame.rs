@@ -137,8 +137,23 @@ pub(super) fn page_frame_slice(slot: u64, first: u64, len: u64) -> Result<i64, E
 /// `PageFrame::REVOKE`: un-share the run of `count` frames at `phys` from every holder and delete
 /// every capability naming it, the caller's own included. The pages are not reclaimed; that is
 /// `MemoryRegion::DESTROY` (§13 (capability revocation and untyped reclamation)).
+///
+/// `NotPermitted`, with nothing deleted or unmapped, when the invoker's capability in `slot` was
+/// deleted after the system call read it ([`crate::sched::RevokeAuthority`]).
 #[inline(never)]
-pub(super) fn page_frame_revoke(phys: u64, count: u64) -> Result<i64, Error> {
-    crate::revoke::revoke_page_frame_run(phys, count);
+pub(super) fn page_frame_revoke(
+    slot: u64,
+    phys: u64,
+    count: core::num::NonZeroU64,
+) -> Result<i64, Error> {
+    // The seam holds the invoker after its rights check, so a test can take its capability away
+    // before the sweep runs.
+    #[cfg(feature = "system_tests")]
+    crate::delegation_pause::here(); // no lock held
+    let authority = crate::sched::RevokeAuthority {
+        slot,
+        object: Object::PageFrame(phys, count),
+    };
+    crate::revoke::revoke_page_frame_run(phys, count.get(), Some(authority))?;
     Ok(0)
 }
