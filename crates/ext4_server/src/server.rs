@@ -270,7 +270,10 @@ impl<V: Volume> Server<V> {
         window: &mut [u8],
     ) -> (i64, u64) {
         let reply = self.handle(now_nanoseconds, badge, w0, w1, window);
-        if self.commit_deadline.is_none() {
+        // Work a refused commit left behind is retried on its deadline by
+        // `Server::commit_if_due` and by the next request that changes something, never by one
+        // that changed nothing, whose own answer is true.
+        if !self.changed {
             return reply;
         }
         match self.volume.sync() {

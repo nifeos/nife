@@ -271,6 +271,25 @@ fn a_refused_commit_answers_the_error_and_keeps_the_work() {
 }
 
 #[test]
+fn a_request_that_changes_nothing_after_a_refused_commit_gets_its_own_answer() {
+    let mut c = writable_at(SECOND);
+    let h = create(&mut c, b"f");
+    assert_eq!(c.call(file_system::Operation::SYNC, ROOT, 0, 0).0, 1);
+    c.server.volume_mut().sync_error = Some(INPUT_OUTPUT_ERROR);
+    c.window[..1].copy_from_slice(b"x");
+    assert_eq!(
+        committed(&mut c, file_system::Operation::WRITE, h, 1),
+        error_word(INPUT_OUTPUT_ERROR)
+    );
+    // The volume still refuses to commit, and a read neither tries nor carries that refusal.
+    assert!(committed(&mut c, file_system::Operation::READDIR, ROOT, 4096) > 0);
+    assert_eq!(
+        c.server.commit_deadline(),
+        Some(SECOND + COMMIT_INTERVAL_NANOSECONDS)
+    );
+}
+
+#[test]
 fn a_refused_commit_answers_an_error_number_outside_the_contract_range_as_input_output_error() {
     for (raised, answered) in [
         (crate::NO_SUCH_ENTRY, crate::NO_SUCH_ENTRY),
