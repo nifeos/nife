@@ -10,7 +10,7 @@
 
 use std::collections::HashMap;
 
-use pci_configuration_space::{BusDeviceFunction, ConfigurationAccess};
+use pci_configuration_space::{BusDeviceFunction, ConfigurationAccess, Register};
 
 use crate::{
     Block, PortNumber, Registers, bridge, general_purpose_input_output as gpio, glue,
@@ -172,12 +172,12 @@ impl Simulated {
     fn forwards_bus_one(&self) -> bool {
         let buses = self
             .root_port
-            .get(&pci_configuration_space::BUS_NUMBERS_REGISTER)
+            .get(&pci_configuration_space::BUS_NUMBERS_REGISTER.offset())
             .copied()
             .unwrap_or(0);
         let command = self
             .root_port
-            .get(&pci_configuration_space::COMMAND_REGISTER)
+            .get(&pci_configuration_space::COMMAND_REGISTER.offset())
             .copied()
             .unwrap_or(0);
         (buses >> 8) & 0xff == 1
@@ -265,12 +265,12 @@ impl Simulated {
 
 /// The `cfg` window as the processor sees it, at each function's offset into it.
 impl ConfigurationAccess for Simulated {
-    fn read(&mut self, function: BusDeviceFunction, offset: u32) -> u32 {
-        self.configuration_read(function.ecam_offset() + offset)
+    fn read32(&mut self, function: BusDeviceFunction, register: Register<u32>) -> u32 {
+        self.configuration_read(function.ecam_offset() + register.offset())
     }
 
-    fn write(&mut self, function: BusDeviceFunction, offset: u32, value: u32) {
-        self.configuration_write(function.ecam_offset() + offset, value);
+    fn write32(&mut self, function: BusDeviceFunction, register: Register<u32>, value: u32) {
+        self.configuration_write(function.ecam_offset() + register.offset(), value);
     }
 }
 

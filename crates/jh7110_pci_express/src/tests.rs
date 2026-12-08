@@ -495,26 +495,29 @@ fn a_window_may_end_exactly_at_four_gibibytes() {
 
 #[test]
 fn configure_keeps_the_command_bits_and_writes_no_status_bit() {
-    use pci_configuration_space::{BUS_NUMBERS_REGISTER, COMMAND_REGISTER, ConfigurationAccess};
+    use pci_configuration_space::{
+        BUS_NUMBERS_REGISTER, COMMAND_REGISTER, ConfigurationAccess, Register,
+    };
 
     /// A root port whose command word carries a status bit, recording every write.
     struct StatusBitSet(Vec<(u32, u32)>);
 
     impl ConfigurationAccess for StatusBitSet {
-        fn read(&mut self, _: BusDeviceFunction, offset: u32) -> u32 {
+        fn read32(&mut self, _: BusDeviceFunction, register: Register<u32>) -> u32 {
+            let offset = register.offset();
             match offset {
                 0 => 0x0000_1556,
                 // Header type 1 in bits 23:16 of the word at 0x0c.
                 0x0c => 0x0001_0000,
                 // A status bit set in the high half, which a write of one would clear.
-                o if o == COMMAND_REGISTER => 0x0010_0004,
-                o if o == BUS_NUMBERS_REGISTER => 0,
+                o if o == COMMAND_REGISTER.offset() => 0x0010_0004,
+                o if o == BUS_NUMBERS_REGISTER.offset() => 0,
                 _ => 0,
             }
         }
 
-        fn write(&mut self, _: BusDeviceFunction, offset: u32, value: u32) {
-            self.0.push((offset, value));
+        fn write32(&mut self, _: BusDeviceFunction, register: Register<u32>, value: u32) {
+            self.0.push((register.offset(), value));
         }
     }
 
@@ -531,7 +534,10 @@ fn configure_keeps_the_command_bits_and_writes_no_status_bit() {
         configured,
         root_port::Configured::Forwarding { .. }
     ));
-    assert_eq!(writes.last(), Some(&(COMMAND_REGISTER, 0x0000_0006)));
+    assert_eq!(
+        writes.last(),
+        Some(&(COMMAND_REGISTER.offset(), 0x0000_0006))
+    );
 }
 
 #[test]
