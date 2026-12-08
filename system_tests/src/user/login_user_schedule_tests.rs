@@ -20,7 +20,7 @@
 use credential_contract::fixture::{ALICE, BOB, WRONG};
 use login_service as ls;
 
-use super::login_tests::{DURABLE_UT_PAGES, free_terminal, file_server_image, wired};
+use super::login_tests::{DURABLE_UT_PAGES, file_server_image, free_terminal, wired};
 use super::*;
 use crate::sched;
 
