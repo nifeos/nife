@@ -18,7 +18,7 @@
 //! - The eMMC socket is probed read-only, always: the recovery step runs there, the busy step
 //!   never does, so an eMMC's busy durations are not measured.
 //! - The busy step measures the polled FIFO path only, from the driver's own polls, so each figure
-//!   is late by up to one poll; `bench::run_busy_step` says what the method cannot separate.
+//!   is late by up to one poll; `review::run_busy_step` says what the method cannot separate.
 
 use designware_mobile_storage::host_controller::{
     HostController, Identity, RegisterWindowAndClock,
@@ -35,7 +35,7 @@ use crate::designware_mobile_storage::{Region, Window};
 use crate::storage_bench_steps::{
     self as bench, ReadOnlyProbeFailure, ReadOnlyProbeReport, ScratchWriteVerdict,
 };
-use crate::{arch, println};
+use crate::{arch, println, storage_bench_recovery_and_busy as review};
 
 /// Whether this build carries the scratch write test: `NIFE_STORAGE_BENCH_WRITE=scratch` at build
 /// time, and nothing else, so a card is never written by a build that did not ask in so many words.
@@ -821,19 +821,19 @@ macro_rules! say_recovery {
 }
 
 /// A fresh polled controller over the slot, with its card clock set again and a
-/// [`bench::TransferWatch`] between it and the window, for one of the review's steps; `None`, said
+/// [`review::TransferWatch`] between it and the window, for one of the review's steps; `None`, said
 /// with `say`, when the controller refuses.
 fn watched_host(
     slot: &Slot,
     say: impl FnOnce(core::fmt::Arguments<'_>),
-) -> Option<HostController<bench::TransferWatch<Window>>> {
+) -> Option<HostController<review::TransferWatch<Window>>> {
     let ciu_hertz = card_clock(slot);
     // SAFETY: as `probe`'s window: the same mapped page, and this boot thread alone drives it now.
     let window = unsafe { Window::new(slot.registers_physical_address) };
     // The queue offset is set once the controller's `VERID` is known; nothing writes the queue
     // before then.
     match HostController::new(
-        bench::TransferWatch::new(window, 0x200),
+        review::TransferWatch::new(window, 0x200),
         ciu_hertz,
         slot.queue_depth_words,
     ) {
@@ -851,7 +851,7 @@ fn watched_host(
 
 /// **The recovery step (P1-1)** on `slot`, read-only, where the probe reached a card: a multi-block
 /// read forced to fail in its data phase, then the card's state and a read of the same blocks.
-/// `bench::run_recovery_step` says how the failure is forced.
+/// `review::run_recovery_step` says how the failure is forced.
 fn recovery(slot: &Slot, probed: &Outcome) {
     if let Outcome::NoCard(e) = probed {
         say_recovery!(slot, "verdict NO-CARD, skipped ({e:?})");
@@ -872,7 +872,7 @@ fn recovery(slot: &Slot, probed: &Outcome) {
         say_recovery!(slot, "verdict NOT-INJECTED: no pages for the buffers");
         return;
     };
-    let r = match bench::run_recovery_step(&mut host, slot.bus_width, 0, reference, again) {
+    let r = match review::run_recovery_step(&mut host, slot.bus_width, 0, reference, again) {
         Ok(r) => r,
         Err(e) => {
             say_recovery!(
@@ -894,8 +894,8 @@ fn recovery(slot: &Slot, probed: &Outcome) {
         Ok(s) => say_recovery!(
             slot,
             "after: CMD13 status {s:#010x}, state {} ({})",
-            bench::card_state_from_status(s),
-            bench::card_state_name(bench::card_state_from_status(s)),
+            review::card_state_from_status(s),
+            review::card_state_name(review::card_state_from_status(s)),
         ),
         Err(e) => say_recovery!(slot, "after: CMD13 failed, {e:?}"),
     }
@@ -916,9 +916,9 @@ fn recovery(slot: &Slot, probed: &Outcome) {
         slot,
         "verdict {}",
         match r.verdict {
-            bench::RecoveryVerdict::Recovered => "RECOVERED",
-            bench::RecoveryVerdict::NotRecovered => "NOT-RECOVERED",
-            bench::RecoveryVerdict::NotInjected => "NOT-INJECTED",
+            review::RecoveryVerdict::Recovered => "RECOVERED",
+            review::RecoveryVerdict::NotRecovered => "NOT-RECOVERED",
+            review::RecoveryVerdict::NotInjected => "NOT-INJECTED",
         }
     );
 }
@@ -956,18 +956,18 @@ fn busy(slot: &Slot, probed: &Outcome) {
         println!("storage-bench: busy verdict NOT-MEASURED: no pages for the buffers");
         return;
     };
-    let b = bench::run_busy_step(&mut host, slot.bus_width, original, scratch, deadline);
+    let b = review::run_busy_step(&mut host, slot.bus_width, original, scratch, deadline);
     let (first, count) = b.range;
     // No range means nothing was written; the stopped-short line says why.
     if count != 0 {
         println!(
             "storage-bench: busy sectors {first}..{}, {} writes of each kind, polled FIFO; microseconds to the first STATUS read with DAT0 released",
             first + count,
-            bench::BUSY_SAMPLES,
+            review::BUSY_SAMPLES,
         );
     }
     let triple =
-        |s: Option<bench::Summary>| s.map_or((0, 0, 0), |s| (s.minimum, s.median, s.maximum));
+        |s: Option<review::Summary>| s.map_or((0, 0, 0), |s| (s.minimum, s.median, s.maximum));
     for (command, series) in [("CMD24", &b.single), ("CMD25", &b.multiple)] {
         // A kind with no write measured has no figures to print; the stopped-short line says why.
         if series.taken == 0 {
@@ -998,19 +998,19 @@ fn busy(slot: &Slot, probed: &Outcome) {
         Err(v) => println!("storage-bench: busy restore FAILED: {v:?}"),
     }
     match b.verdict {
-        bench::BusyVerdict::WithinDefault { largest, deadline } => {
-            let h = bench::hundredths_of_percent(largest, deadline);
+        review::BusyVerdict::WithinDefault { largest, deadline } => {
+            let h = review::hundredths_of_percent(largest, deadline);
             println!(
                 "storage-bench: busy verdict WITHIN-DEFAULT: the largest, {largest} us, is {}.{:02}% of the {deadline} us busy deadline",
                 h / 100,
                 h % 100
             );
         }
-        bench::BusyVerdict::ExceedsDefault { largest, deadline } => println!(
+        review::BusyVerdict::ExceedsDefault { largest, deadline } => println!(
             "storage-bench: busy verdict EXCEEDS-DEFAULT: the largest, {largest} us, is past the {deadline} us busy deadline"
         ),
-        bench::BusyVerdict::NotMeasured => println!("storage-bench: busy verdict NOT-MEASURED"),
-        bench::BusyVerdict::RestoreFailed => {
+        review::BusyVerdict::NotMeasured => println!("storage-bench: busy verdict NOT-MEASURED"),
+        review::BusyVerdict::RestoreFailed => {
             println!("storage-bench: busy verdict FAILED: the scratch range was not restored");
         }
     }
