@@ -1,8 +1,8 @@
 //! **An `rsext4` mount as `ext4_server`'s [`Volume`]**, over any block device the server can read.
 //! The oracle's server path (`tools/ext4_oracle`, `bin/ext4_oracle_server.rs`) serves an image
 //! file through it, the ext4 fuzz targets (`tools/ext4_oracle_fuzz`) serve the generated corpus
-//! through it, and the test-only server program (`ext4_server_program`) serves a virtio disk
-//! through it under QEMU, so all three judge the same adapter. The oracle's write path
+//! through it, and the ext4 server program (`ext4_server_program`) serves a block device through
+//! it, under QEMU today, so all three judge the same adapter. The oracle's write path
 //! (`bin/ext4_oracle_server_write.rs`), the server program and this crate's own `ext4_from_tree`,
 //! which writes the ext4 twin of base-image's launch volume, mount it writable.
 //!
@@ -27,6 +27,7 @@
 
 extern crate alloc;
 
+use alloc::boxed::Box;
 use alloc::format;
 use alloc::rc::Rc;
 use alloc::string::String;
@@ -65,7 +66,7 @@ pub fn namespace(attribute_namespace: XattrNamespace) -> String {
 /// Name: provisional, minted 2026-11-26 (UTC) by lane/ext4-fuzz-rotation.
 pub fn mount<B: BlockDevice>(blocks: B) -> Result<Ext4Volume<B>, Ext4Error> {
     let sectors = Sectors::mount(blocks).map_err(|_| Ext4Error::io())?;
-    open(sectors, false)
+    open(sectors, false, FixedClock)
 }
 
 /// **Mount `blocks` read-write**, replaying the journal, as a writable volume: what `rsext4`
@@ -74,21 +75,107 @@ pub fn mount<B: BlockDevice>(blocks: B) -> Result<Ext4Volume<B>, Ext4Error> {
 ///
 /// Name: provisional, minted 2026-11-28 (UTC) by lane/190-ext4-server-write-oracle.
 pub fn mount_writable<B: BlockDevice>(blocks: B) -> Result<Ext4Volume<B>, Ext4Error> {
+    mount_writable_with_clock(blocks, FixedClock)
+}
+
+/// **[`mount_writable`], with the times of every change read from `clock`**: what a server that
+/// can read the wall clock mounts with, so an inode it writes, or a `UTIMENS` that asks for now,
+/// carries the time it was written.
+///
+/// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-server-shipped.
+pub fn mount_writable_with_clock<B: BlockDevice, C: WallClock + Clone + Send + 'static>(
+    blocks: B,
+    clock: C,
+) -> Result<Ext4Volume<B>, Ext4Error> {
     let sectors = Sectors::mount(blocks).map_err(|_| Ext4Error::io())?;
     if !sectors.is_writable() {
         return Err(Ext4Error::read_only());
     }
-    open(sectors, true)
+    open(sectors, true, clock)
 }
 
-fn open<B: BlockDevice>(sectors: Sectors<B>, writable: bool) -> Result<Ext4Volume<B>, Ext4Error> {
+/// How many random bytes [`format`] takes: sixteen for the filesystem's universally unique
+/// identifier (UUID) and sixteen for its directory hash seed, in that order, each made a version 4
+/// UUID by `rsext4`.
+///
+/// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-formatter.
+pub const FORMAT_RANDOM_BYTES: usize = 32;
+
+/// The filesystem block size [`format`] makes: what `mkfs.ext4` picks for a volume of 512 MiB and
+/// over, and the block capability's transfer unit, so one filesystem block is one block `CALL`.
+///
+/// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-formatter.
+pub const FORMAT_BLOCK_BYTES: u32 = 4096;
+
+/// The on-disk inode size [`format`] makes: room for the extended attributes the store keeps in
+/// the inode.
+///
+/// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-formatter.
+pub const FORMAT_INODE_BYTES: u16 = 256;
+
+/// **Make an empty ext4 filesystem covering all of `blocks`**, its UUID and directory hash seed
+/// taken from `random` ([`FORMAT_RANDOM_BYTES`]), at [`FORMAT_BLOCK_BYTES`] and
+/// [`FORMAT_INODE_BYTES`], every time on it [`FIXED_SECONDS`]. The caller draws `random` before
+/// calling, so a caller that cannot be given randomness finds out before the first write.
+///
+/// `Ext4Error::read_only` when the device cannot say its logical block size, since [`Sectors`] then
+/// takes no writes; `Ext4Error::io` as [`mount`] answers it; otherwise what `rsext4` refuses the
+/// format with. Mount the result with [`mount_writable`] to put a tree in it.
+///
+/// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-formatter.
+pub fn format<B: BlockDevice>(
+    blocks: B,
+    random: [u8; FORMAT_RANDOM_BYTES],
+) -> Result<(), Ext4Error> {
+    let sectors = Sectors::mount(blocks).map_err(|_| Ext4Error::io())?;
+    if !sectors.is_writable() {
+        return Err(Ext4Error::read_only());
+    }
+    let device = Device {
+        sectors,
+        writable: true,
+        flushes: Rc::new(Cell::new(0)),
+    };
+    let options = MkfsOptions {
+        block_size: FORMAT_BLOCK_BYTES,
+        inode_size: FORMAT_INODE_BYTES,
+    };
+    let mut drawn = Drawn { random, used: 0 };
+    rsext4::format_with_entropy(device, ReadClock(FixedClock), &mut drawn, options).map(drop)
+}
+
+/// The bytes [`format`] was given, as `rsext4`'s entropy source: each asked for once, in order, and
+/// a request past the end refused rather than answered with a repeat.
+struct Drawn {
+    random: [u8; FORMAT_RANDOM_BYTES],
+    used: usize,
+}
+
+impl EntropySource for Drawn {
+    fn fill_bytes(&mut self, output: &mut [u8]) -> Ext4Result<()> {
+        let end = self.used + output.len();
+        let Some(bytes) = self.random.get(self.used..end) else {
+            return Err(Ext4Error::unsupported_capability("runtime:entropy"));
+        };
+        output.copy_from_slice(bytes);
+        self.used = end;
+        Ok(())
+    }
+}
+
+fn open<B: BlockDevice, C: WallClock + Clone + Send + 'static>(
+    sectors: Sectors<B>,
+    writable: bool,
+    clock: C,
+) -> Result<Ext4Volume<B>, Ext4Error> {
     let flushes = Rc::new(Cell::new(0));
     let device = Device {
         sectors,
         writable,
         flushes: Rc::clone(&flushes),
     };
-    let services = MountServices::new(FixedClock, (), NoopObserver);
+    let stamps: Box<dyn WallClock> = Box::new(clock.clone());
+    let services = MountServices::new(ReadClock(clock), (), NoopObserver);
     let options = if writable {
         MountOptions::read_write()
     } else {
@@ -98,6 +185,7 @@ fn open<B: BlockDevice>(sectors: Sectors<B>, writable: bool) -> Result<Ext4Volum
         file_system,
         writable,
         flushes,
+        clock: stamps,
     })
 }
 
@@ -146,12 +234,49 @@ impl<B: BlockDevice> BlockIo for Device<B> {
     }
 }
 
-/// The clock every mount is given: one fixed time, the corpus's own `SOURCE_DATE_EPOCH`, which is
-/// also the time the write oracle tells `e2fsck` it is, so no inode reads as written in the future.
+/// **The wall clock a writable mount stamps its changes with**: nanoseconds since the Unix epoch,
+/// or `None` while the clock is not yet set, when the change gets [`FIXED_SECONDS`] instead.
+///
+/// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-server-shipped, after
+/// `redoxfs_server::WallClock`, the same reading for the other server.
+pub trait WallClock {
+    /// The time now, or `None` when it is not known.
+    fn wall_nanoseconds(&self) -> Option<u64>;
+}
+
+/// The time a change is stamped with when no clock can say: the corpus's own `SOURCE_DATE_EPOCH`,
+/// which is also the time the write oracle tells `e2fsck` it is, so no inode reads as written in
+/// the future.
+///
+/// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-server-shipped.
+pub const FIXED_SECONDS: u64 = 1_600_000_000;
+
+/// The clock [`mount`] and [`mount_writable`] are given: always [`FIXED_SECONDS`].
+#[derive(Clone)]
 struct FixedClock;
-impl Clock for FixedClock {
+impl WallClock for FixedClock {
+    fn wall_nanoseconds(&self) -> Option<u64> {
+        None
+    }
+}
+
+/// A [`WallClock`] as `rsext4` reads one.
+struct ReadClock<C>(C);
+impl<C: WallClock> Clock for ReadClock<C> {
     fn now(&self) -> Ext4Result<Ext4Timestamp> {
-        Ok(Ext4Timestamp::new(1_600_000_000, 0))
+        Ok(timestamp(self.0.wall_nanoseconds()))
+    }
+}
+
+/// The timestamp for a clock's reading: whole seconds and the nanoseconds past them, or
+/// [`FIXED_SECONDS`] when the clock could not say.
+fn timestamp(reading: Option<u64>) -> Ext4Timestamp {
+    match reading {
+        Some(nanoseconds) => Ext4Timestamp::new(
+            (nanoseconds / 1_000_000_000) as i64,
+            (nanoseconds % 1_000_000_000) as u32,
+        ),
+        None => Ext4Timestamp::new(FIXED_SECONDS as i64, 0),
     }
 }
 
@@ -164,6 +289,8 @@ pub struct Ext4Volume<B: BlockDevice> {
     file_system: Mounted<B>,
     writable: bool,
     flushes: Rc<Cell<u64>>,
+    /// A copy of the clock `rsext4` stamps changes with, for a `UTIMENS` that asks for now.
+    clock: Box<dyn WallClock>,
 }
 
 impl<B: BlockDevice> Ext4Volume<B> {
@@ -196,7 +323,10 @@ const CONTEXT: MutationContext = MutationContext::new(0, 0, 0, 0);
 
 /// The code a client sees for an `rsext4` error: the ones the contract tells apart, and `InputOutputError`
 /// for every other, corruption and checksum failures included.
-fn error_number(error: Ext4Error) -> ErrorNumber {
+///
+/// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-formatter, when the formatter
+/// came to report a format's or a mount's error the way the server reports a request's.
+pub fn error_number(error: Ext4Error) -> ErrorNumber {
     match error.kind() {
         Ext4ErrorKind::NotFound => Code::NotFound,
         Ext4ErrorKind::NotDirectory => Code::NotADirectory,
@@ -487,7 +617,7 @@ impl<B: BlockDevice> Volume for Ext4Volume<B> {
 
     fn set_modified(&mut self, node: NodeId, seconds: Option<u64>) -> Result<(), ErrorNumber> {
         let time = match seconds {
-            None => FixedClock.now().map_err(error_number)?,
+            None => timestamp(self.clock.wall_nanoseconds()),
             Some(s) => Ext4Timestamp::new(i64::try_from(s).map_err(|_| VALUE_TOO_LARGE)?, 0),
         };
         let update = InodeMetadataUpdate {
@@ -506,5 +636,122 @@ impl<B: BlockDevice> Volume for Ext4Volume<B> {
     fn sync(&mut self) -> Result<u64, ErrorNumber> {
         self.file_system.sync().map_err(error_number)?;
         Ok(self.flushes.get())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    extern crate std;
+
+    use alloc::vec;
+    use core::cell::RefCell;
+
+    use moho_abi::block::BLOCK_BYTES;
+
+    use super::*;
+
+    /// A disk in memory, shared between a format and the mounts after it.
+    #[derive(Clone)]
+    struct Memory {
+        bytes: Rc<RefCell<Vec<u8>>>,
+        /// What `logical_block_bytes` answers; `None` for a device that cannot say.
+        sector_bytes: Option<u32>,
+    }
+
+    impl Memory {
+        fn new(blocks: usize, sector_bytes: Option<u32>) -> Self {
+            Self {
+                bytes: Rc::new(RefCell::new(vec![0; blocks * BLOCK_BYTES])),
+                sector_bytes,
+            }
+        }
+    }
+
+    impl BlockDevice for Memory {
+        fn read_block(
+            &mut self,
+            index: u64,
+            out: &mut [u8; BLOCK_BYTES],
+        ) -> Result<(), ErrorNumber> {
+            let at = index as usize * BLOCK_BYTES;
+            out.copy_from_slice(&self.bytes.borrow()[at..at + BLOCK_BYTES]);
+            Ok(())
+        }
+        fn size_bytes(&self) -> u64 {
+            self.bytes.borrow().len() as u64
+        }
+        fn write_block(&mut self, index: u64, data: &[u8; BLOCK_BYTES]) -> Result<(), ErrorNumber> {
+            let at = index as usize * BLOCK_BYTES;
+            self.bytes.borrow_mut()[at..at + BLOCK_BYTES].copy_from_slice(data);
+            Ok(())
+        }
+        fn flush(&mut self) -> Result<u64, ErrorNumber> {
+            Ok(1)
+        }
+        fn logical_block_bytes(&mut self) -> Result<u32, ErrorNumber> {
+            self.sector_bytes.ok_or(Code::InvalidInput)
+        }
+    }
+
+    /// 32 MiB: past the size `rsext4` needs for a journal.
+    const BLOCKS: usize = 8192;
+
+    #[test]
+    fn a_formatted_device_mounts_and_keeps_a_file_across_mounts() {
+        let disk = Memory::new(BLOCKS, Some(512));
+        format(disk.clone(), [0x5a; FORMAT_RANDOM_BYTES]).expect("format");
+
+        let mut volume = mount_writable(disk.clone()).expect("mount the new filesystem writable");
+        let root = volume.root();
+        let file = volume.create_file(root, b"made").expect("create");
+        assert_eq!(volume.write(file, 0, b"hello"), Ok(5));
+        volume.unmount().expect("unmount");
+
+        let mut volume = mount(disk).expect("mount it again, read-only");
+        let root = volume.root();
+        let (node, kind) = volume
+            .lookup(root, b"made")
+            .expect("lookup")
+            .expect("present");
+        assert_eq!(kind, NodeKind::RegularFile);
+        let mut back = [0u8; 8];
+        assert_eq!(volume.read(node, 0, &mut back), Ok(5));
+        assert_eq!(&back[..5], b"hello");
+    }
+
+    /// The superblock (byte 1024) carries the UUID at 0x68 and the hash seed at 0xEC: the given
+    /// bytes, in that order, each with only the version and variant bits changed.
+    #[test]
+    fn the_identifier_and_hash_seed_are_the_bytes_given_marked_version_4() {
+        let disk = Memory::new(BLOCKS, Some(512));
+        let mut random = [0u8; FORMAT_RANDOM_BYTES];
+        for (i, b) in random.iter_mut().enumerate() {
+            *b = i as u8 | 0xf0;
+        }
+        format(disk.clone(), random).expect("format");
+        let bytes = disk.bytes.borrow();
+        let super_block = &bytes[1024..2048];
+        for (field, given) in [(0x68, &random[..16]), (0xec, &random[16..])] {
+            let mut want = [0u8; 16];
+            want.copy_from_slice(given);
+            want[6] = (want[6] & 0x0f) | 0x40;
+            want[8] = (want[8] & 0x3f) | 0x80;
+            assert_eq!(
+                &super_block[field..field + 16],
+                &want[..],
+                "field at {field:#x}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_device_that_cannot_say_its_sector_size_is_refused_before_a_write() {
+        let disk = Memory::new(BLOCKS, None);
+        let refused = format(disk.clone(), [1; FORMAT_RANDOM_BYTES]).expect_err("refused");
+        assert_eq!(refused.kind(), Ext4ErrorKind::ReadOnly);
+        assert!(
+            disk.bytes.borrow().iter().all(|&b| b == 0),
+            "nothing was written"
+        );
     }
 }

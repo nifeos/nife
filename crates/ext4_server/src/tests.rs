@@ -335,6 +335,8 @@ pub(crate) struct Client {
     pub(crate) window: Vec<u8>,
     /// The monotonic nanoseconds each request is served at.
     pub(crate) now: u64,
+    /// The badge each request arrives under: 0, the unbadged caller, unless a test changes it.
+    pub(crate) badge: u64,
 }
 
 impl Client {
@@ -347,6 +349,7 @@ impl Client {
             server: Server::new(fake),
             window: vec![0; file_system::MAXIMUM_TRANSFER_BYTES],
             now: 0,
+            badge: 0,
         }
     }
 
@@ -359,7 +362,8 @@ impl Client {
     ) -> (i64, u64) {
         let w0 =
             file_system::request(operation, handle, len).expect("a request the contract packs");
-        self.server.handle(self.now, w0, w1, &mut self.window)
+        self.server
+            .handle(self.now, self.badge, w0, w1, &mut self.window)
     }
 
     pub(crate) fn named(
@@ -426,12 +430,9 @@ fn every_mutating_verb_is_refused_read_only() {
 }
 
 #[test]
-fn binding_verbs_and_unknown_codes_are_invalid() {
+fn unknown_codes_are_invalid() {
     let mut c = Client::new();
     for operation in [
-        file_system::Operation::BIND,
-        file_system::Operation::UNBIND,
-        file_system::Operation::BIND_SYNC,
         file_system::Operation::from(40),
         file_system::Operation::from(200),
     ] {
@@ -748,7 +749,7 @@ fn a_short_window_is_never_read_past() {
     let w0 = file_system::request(file_system::Operation::OPEN, file_system::ROOT, 4096)
         .expect("a request the contract packs");
     // The length asks for a page; the window is 10 bytes, so the name is those 10.
-    assert_eq!(server.handle(0, w0, rights::READ, &mut window).1, 11);
+    assert_eq!(server.handle(0, 0, w0, rights::READ, &mut window).1, 11);
 }
 
 /// The byte a [`Device`] holds at `position`: it changes with every byte and every sector, so a
@@ -990,11 +991,11 @@ fn an_attribute_value_is_bounded_by_the_contract_and_by_the_window() {
     let w0 = file_system::request(file_system::Operation::GETXATTR, h, 8)
         .expect("a request the contract packs");
     let mut window = *b"user.ten\0\0";
-    let r = server.handle(0, w0, 0, &mut window).0;
+    let r = server.handle(0, 0, w0, 0, &mut window).0;
     assert_eq!(extended_attribute::reply_value_len(r), 10);
     assert_eq!(window, [4; 10]);
     let mut window = *b"user.ten\0";
-    let r = server.handle(0, w0, 0, &mut window).0;
+    let r = server.handle(0, 0, w0, 0, &mut window).0;
     assert_eq!(r, error_word(Code::ValueTooLarge));
 }
 

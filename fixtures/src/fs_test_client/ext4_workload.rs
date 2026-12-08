@@ -1,6 +1,6 @@
 //! **The ext4 workload** (milestone 190 (ext4, read and write), its QEMU leg): a script the host
 //! put on a Linux-formatted ext4 volume, run through the file-service contract against the
-//! test-only `ext4_server_program`, so that what Linux reads back afterwards is what a client of
+//! `ext4_server_program`, so that what Linux reads back afterwards is what a client of
 //! the server wrote.
 //!
 //! The script is the file `workload` at the volume's root, written by

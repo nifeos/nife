@@ -123,6 +123,26 @@ pub(super) fn finish_blocked_resident(sched: &mut IpcTables, tid: ThreadId) {
     }
 }
 
+/// The first live entry of `table` at slot `from` or later that satisfies `doomed`, as its slot and
+/// key, or `None`.
+///
+/// A sweep that must act on each victim with scheduler state in hand (waking its waiters) cannot
+/// hold a borrow of the table across the action, so it asks for one victim at a time. Rescanning
+/// from slot 0 each time is quadratic in the table. Resuming at `slot + 1` is linear and loses
+/// nothing: a slot below the cursor was either examined and kept, or removed, and a removal never
+/// moves another entry to a lower slot. The caller resumes at the slot *after* the victim, so an
+/// adjacent victim is the next one found.
+pub(super) fn next_slot_in<T, const N: usize>(
+    table: &generational_table::Table<T, N>,
+    from: usize,
+    doomed: impl Fn(&T) -> bool,
+) -> Option<(usize, generational_table::Key<T>)> {
+    table
+        .iter_from_slot_index(from)
+        .find(|&(_, _, entry)| doomed(entry))
+        .map(|(slot, key, _)| (slot, key))
+}
+
 /// Tear down every kernel object whose backing page lies in `[base, end)`, so
 /// `memory_region::destroy` can reclaim the region (§16 (object revocation)).
 ///
@@ -149,13 +169,13 @@ pub(super) fn reap_region_objects(base: u64, end: u64) -> Result<(), ()> {
     // lets a resident parked in `RECEIVE` here become schedulable and spend its kill. Every phase
     // that removes rescans for one victim at a time, because a list of victims would be a scratch
     // array on one of the kernel's deepest frames (nifeos/record:notes/stack-high-water.md).
-    loop {
-        let doomed = sched
-            .rendezvous_table
-            .iter()
-            .find(|&(_, entry)| (base..end).contains(&entry.address()))
-            .map(|(name, _)| name);
-        let Some(name) = doomed else { break };
+    let mut cursor = 0;
+    while let Some((slot, name)) = next_slot_in(
+        &sched.rendezvous_table,
+        cursor,
+        |entry: &RendezvousPageAddress| (base..end).contains(&entry.address()),
+    ) {
+        cursor = slot + 1;
 
         // Wake inside the drain, not from a list. `drain_waiters` pops each entry before calling
         // back, so its intrusive link is free for `wake`, and `rendezvous_of` returns a `'static`

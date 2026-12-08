@@ -357,15 +357,16 @@ fn run(arguments: &Arguments) -> bool {
         return false;
     }
 
-    if arguments.boot {
-        let Some(runner) = runner(arch) else {
-            return false;
-        };
-        if !crate::boot_check::boot_image(arch, runner, &kernel, &archive) {
-            return false;
-        }
-    }
-    true
+    !arguments.boot || boot(arch, &out, (&kernel, &archive))
+}
+
+/// **Boot what `run` composed** under the architecture's runner, with the launch volume in `out`
+/// attached, and climb the ladder to the prompt.
+fn boot(arch: &str, out: &Path, (kernel, archive): (&Path, &Path)) -> bool {
+    let Some(runner) = runner(arch) else {
+        return false;
+    };
+    crate::boot_check::boot_image(arch, runner, (kernel, archive), &out.join(LAUNCH_VOLUME))
 }
 
 /// **`cargo xtask base-packages`**: build every base package the image needs from this tree, into
@@ -1213,12 +1214,9 @@ const LAUNCH_VOLUME_MEBIBYTES: &str = "16";
 ///
 /// # BUGS
 ///
-/// - **No server can hold it at boot yet**, so milestone 1131's items 2 and 3 wait.
-///   `ext4_server_program`, a program of the `ext4-oracle` test package, serves one client window
-///   (window 0) with no badge, so every client shares one handle table; it answers the subtree
-///   binding verbs with `EINVAL`; and it holds no clock page. The boot path's file service gives
-///   each badge its own window and binds jobs to subtrees (`redoxfs_server`), and every job
-///   started behind a directory grant relies on both.
+/// - **No boot holds it yet**, so milestone 1131's items 2 and 3 wait. `ext4_server_program`, in
+///   the `ext4` package, serves every client window, binds jobs to subtrees and reads the clock,
+///   but the boot path's file service still starts `redoxfs_server` on the RedoxFS volume.
 /// - **Every volume has the same filesystem universally unique identifier (UUID).** `rsext4`
 ///   derives the UUID (and the directory hash seed) from constants rather than from a random or
 ///   caller-given value, so two images' volumes cannot be told apart by UUID, and a host that

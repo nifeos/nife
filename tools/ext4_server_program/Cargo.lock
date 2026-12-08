@@ -15,6 +15,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06"
 
 [[package]]
+name = "capability_manifest_note"
+version = "0.1.0"
+dependencies = [
+ "domain_name_resolution_contract",
+ "moho_abi",
+]
+
+[[package]]
 name = "caretaker_start_conventions"
 version = "0.1.0"
 dependencies = [
@@ -29,6 +37,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "domain_name_resolution_contract"
+version = "0.1.0"
+dependencies = [
+ "domain_name_stub_resolver",
+]
+
+[[package]]
+name = "domain_name_stub_resolver"
+version = "0.1.0-pre.4"
+source = "git+https://github.com/partsfoundry/domain_name_stub_resolver?rev=cea54e8a05958281f0b17e2c198af90e7c2d5e17#cea54e8a05958281f0b17e2c198af90e7c2d5e17"
+
+[[package]]
 name = "ext4_server"
 version = "0.0.0"
 dependencies = [
@@ -40,12 +60,23 @@ dependencies = [
 name = "ext4_server_program"
 version = "0.0.0"
 dependencies = [
+ "capability_manifest_note",
  "caretaker_start_conventions",
  "ext4_server",
+ "globally_unique_id_partition_table",
  "memory_region_heap",
  "moho_abi",
  "rsext4_volume",
+ "subtree_scope",
  "user_mode_runtime",
+]
+
+[[package]]
+name = "globally_unique_id_partition_table"
+version = "0.1.0"
+dependencies = [
+ "master_boot_record",
+ "uuid",
 ]
 
 [[package]]
@@ -65,6 +96,10 @@ checksum = "65d91b22da179613dcf4d6ec8349563f52a363f6849e03b00dd0a185ec4a59af"
 dependencies = [
  "scopeguard",
 ]
+
+[[package]]
+name = "master_boot_record"
+version = "0.1.0"
 
 [[package]]
 name = "memory_region_heap"
@@ -101,7 +136,7 @@ dependencies = [
 [[package]]
 name = "rsext4"
 version = "0.10.0-partsfoundry.1"
-source = "git+https://github.com/partsfoundry/rsext4?rev=8c7b5f5b1d66f45436cba39481b852f670d0403a#8c7b5f5b1d66f45436cba39481b852f670d0403a"
+source = "git+https://github.com/partsfoundry/rsext4?rev=d1cfedb096e4b199965f64c3afaadc16a3623e67#d1cfedb096e4b199965f64c3afaadc16a3623e67"
 dependencies = [
  "bitflags",
  "spinning_top",
@@ -197,3 +232,9 @@ dependencies = [
  "moho_abi",
  "socket_contract",
 ]
+
+[[package]]
+name = "uuid"
+version = "1.29.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3c14b15dffa2f4bd712103e857140aa04a4f2ff6e955c77d7eb8e53ee02a3b64"

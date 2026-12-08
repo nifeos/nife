@@ -23,7 +23,7 @@ fn surveyor_image() -> &'static [u8] {
     program("disk_surveyor").expect("no disk_surveyor program in the initial ramdisk")
 }
 
-fn partitioner_image() -> &'static [u8] {
+pub(super) fn partitioner_image() -> &'static [u8] {
     program("disk_partitioner").expect("no disk_partitioner program in the initial ramdisk")
 }
 
@@ -306,7 +306,7 @@ fn the_roster_can_be_revoked_out_from_under_its_holder() {
 
 // The partitioner's roles and verdicts. Must match components/src/disk_partitioner.rs.
 const ROLE_PARTITION: u64 = 0;
-const ROLE_VERIFY: u64 = 1;
+pub(super) const ROLE_VERIFY: u64 = 1;
 const R_PARTITIONED: u64 = 0x_50_41_52_54_44;
 const P_NO_ENTROPY: u64 = 0x_4E_4F_52_4E_47;
 const PF_MBR: u64 = 1 << 0;
@@ -335,7 +335,7 @@ const R_NO_FS: u64 = 0x_4E_4F_46_53_00;
 /// Returns `None` if the bus asked for has no virtio-rng device (milestone 145 (a test that needs
 /// hardware the boot doesn't have can say so): correct on a bare board boot with no
 /// `NIFE_RNG`-equivalent).
-fn entropy_rendezvous() -> Option<crate::sched::RendezvousId> {
+pub(super) fn entropy_rendezvous() -> Option<crate::sched::RendezvousId> {
     let image = program("entropy").expect("no entropy program in the initial ramdisk");
     let bus = if cfg!(target_arch = "x86_64") {
         entropy_service::Bus::Pci
@@ -398,7 +398,7 @@ fn the_write_half_needs_a_disk_and_an_entropy_rendezvous_and_holds_nothing_else(
 
 /// Steps 1 to 3 of the write half: the partitioner refuses without entropy, leaves the disk
 /// untouched, then succeeds with it and the table reads back.
-fn partition_phase(disk: &disk_service::BlankDisk, entropy: crate::sched::RendezvousId) {
+pub(super) fn partition_phase(disk: &disk_service::BlankDisk, entropy: crate::sched::RendezvousId) {
     use moho_abi::blank_disk as blank;
 
     // 1. The partitioner, with the disk and NO entropy rendezvous. It must refuse, and it must refuse
@@ -459,7 +459,9 @@ fn partition_phase(disk: &disk_service::BlankDisk, entropy: crate::sched::Rendez
 
 /// Steps 4 to 8 of the write half: `mkfs` refuses without entropy or without a disk, neither
 /// refusal creates anything, and with both it makes a filesystem another process can open.
-fn mkfs_phase(
+/// `maker` is `mkfs` or `ext4_formatter`, which share the capability table, the roles and the
+/// report words (`ext4_server_tests`).
+pub(super) fn mkfs_phase(
     maker: &'static [u8],
     disk: &disk_service::BlankDisk,
     entropy: crate::sched::RendezvousId,

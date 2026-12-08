@@ -107,7 +107,7 @@ impl Client {
     ) -> (Result<u64, ErrorNumber>, u64) {
         let w0 =
             file_system::request(op, handle, len as u64).expect("a request the contract packs");
-        let (r0, r1) = self.server.handle(0, w0, w1, &mut self.window);
+        let (r0, r1) = self.server.handle(0, 0, w0, w1, &mut self.window);
         (result(r0), r1)
     }
 

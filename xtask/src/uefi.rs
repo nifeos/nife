@@ -884,7 +884,7 @@ fn prepare_uefi_test() -> bool {
     // copies pipe bytes into a String and never touches the environment.
     unsafe { std::env::remove_var("NIFE_X86_FIXTURES_REQUIRED") };
     // **Nor does it attach the ext4 leg's disk** (milestone 190 (ext4, read and write)), so this
-    // image neither packs the test-only ext4 server program nor requires it, and its ext4 test
+    // image neither packs the ext4 server program nor requires it, and its ext4 test
     // skips. The PVH suite already wrote that disk once, and a second run on it would find its
     // own changes. The rebuild is the same `system_tests/build.rs` re-run as above.
     // SAFETY: as the line above.

@@ -32,7 +32,7 @@ use std::os::unix::fs::FileExt;
 
 use ext4_oracle_manifest::volume::{self, Ext4Volume};
 use ext4_server::{BlockDevice, ErrorNumber, Server};
-use moho_abi::file_system::directory::{self, rights};
+use moho_abi::file_system::directory::rights;
 use moho_abi::file_system::extended_attribute;
 use moho_abi::service_error::{Code, Decoded};
 use moho_abi::{block, file_system};
@@ -132,7 +132,7 @@ impl Client {
     ) -> Result<u64, ErrorNumber> {
         let w0 =
             file_system::request(op, handle, len as u64).expect("a request the contract packs");
-        let (r0, _) = self.server.handle(0, w0, w1, &mut self.window);
+        let (r0, _) = self.server.handle(0, 0, w0, w1, &mut self.window);
         if r0 < 0 {
             Err(match Code::from_word(r0) {
                 Some(Decoded::Code(code)) => code,
