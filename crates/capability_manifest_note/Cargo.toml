@@ -32,11 +32,7 @@ doc_markdown = "warn"
 [dependencies]
 # The type a note carries. The note is `moho_abi::grant::Manifest` in bytes, so the vocabulary is the one
 # the shell already binds lines against and the loader already endows from.
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "951dfc9020f49f982349ff760a9c768ad14cad44" }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "da3268a4cf1b7bc555d713c0e4c493394bbec7e5" }
 # The zone limits and spelling, which are the resolver's: a manifest asks for what a badge can carry.
 domain_name_resolution_contract = { version = "0.1.0", path = "../domain_name_resolution_contract" }
 
-[dev-dependencies]
-# Only to hold its note header to this crate's: that crate repeats the owner string so it can
-# depend on nothing, and a test here is what notices if the two drift.
-interfaces_note = { version = "0.1.0", git = "https://github.com/partsfoundry/interfaces_note", rev = "62570094367baa0b2daccdd3ddcdc91b03b93b01" }

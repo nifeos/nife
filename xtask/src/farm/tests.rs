@@ -322,6 +322,20 @@ fn every_copied_file_stands_alone() {
     }
 }
 
+/// A copied crate's exported macro is private in the copy, since std refuses a public item with no
+/// stability attribute, and the macro's own body is left as written.
+#[test]
+fn an_exported_macro_is_private_in_the_copy() {
+    let dir = std::env::temp_dir().join("nife-farm-macro-export-test");
+    let body = copied_body(
+        &dir.join("lib.rs"),
+        "/// Doc.\n#[macro_export]\nmacro_rules! carry {\n    () => {};\n}\n",
+    )
+    .unwrap();
+    assert!(!body.contains("#[macro_export]"));
+    assert!(body.contains("#[allow(unused_macros)]\nmacro_rules! carry {"));
+}
+
 /// A crate's own root paths move under the copy's module, and nothing else does.
 #[test]
 fn a_root_path_moves_under_the_copy() {

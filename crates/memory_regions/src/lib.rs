@@ -25,7 +25,7 @@ mod table;
 
 pub use table::{
     CeilingReached, Ceilings, Counted, DestroyClaim, NO_PARENT, ObjectKind, PageUse, Region,
-    RegionName, RegionTable,
+    RegionKey, RegionTable,
 };
 
 mod destroy;

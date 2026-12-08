@@ -8,7 +8,7 @@
 //! `Error::OutOfMemory` collapses three causes into one code (DECISIONS §119 (splitting
 //! `OutOfMemory`'s three causes is declined for want of a customer)); see the note.
 
-use memory_regions::{CeilingReached, PageUse, RegionName, RegionTable};
+use memory_regions::{CeilingReached, PageUse, RegionKey, RegionTable};
 pub use memory_regions::{Ceilings, Counted, ObjectKind};
 use page_frames::{FRAME_BYTES, PageFrame};
 
@@ -61,8 +61,8 @@ static REGIONS: InterruptSafeMutualExclusionLock<RegionTable<MAXIMUM_REGIONS>> =
     InterruptSafeMutualExclusionLock::new(rank::MEMORY_REGION, RegionTable::new());
 
 /// The table's typed name for a region's `u64` form, which is what a capability carries.
-fn typed(region: u64) -> RegionName {
-    RegionName::from_bits(region)
+fn typed(region: u64) -> RegionKey {
+    RegionKey::from_bits(region)
 }
 
 /// Carve `pages` of physical memory out of the frame allocator, once, and make it an untyped
@@ -85,7 +85,7 @@ pub fn create_with_ceilings(pages: u64, ceilings: Ceilings) -> Option<u64> {
         let mut table = REGIONS.lock();
         let name = table
             .insert_root_with_ceilings(base / FRAME_BYTES, pages, ceilings)
-            .map(RegionName::to_bits);
+            .map(RegionKey::to_bits);
         note_peak(&table);
         name
     };
@@ -121,7 +121,7 @@ pub fn split(parent: u64, pages: u64) -> Result<u64, moho_abi::Error> {
     }
     let (child, reached, full) = {
         let mut table = REGIONS.lock();
-        let child = table.split(typed(parent), pages).map(RegionName::to_bits);
+        let child = table.split(typed(parent), pages).map(RegionKey::to_bits);
         note_peak(&table);
         let reached = child
             .is_none()

@@ -212,43 +212,43 @@ impl ProcessPageAddress {
 /// tree stops building the moment they do. (The kernel library sets `doctest = false`, so a
 /// `compile_fail` doctest cannot run here; a conflicting impl is the compile-time check that can.)
 trait NamesOneTable {}
-impl NamesOneTable for EntryName<RendezvousPageAddress> {}
-impl NamesOneTable for EntryName<NotificationPageAddress> {}
-impl NamesOneTable for EntryName<TimerPageAddress> {}
-impl NamesOneTable for EntryName<ProcessPageAddress> {}
+impl NamesOneTable for Key<RendezvousPageAddress> {}
+impl NamesOneTable for Key<NotificationPageAddress> {}
+impl NamesOneTable for Key<TimerPageAddress> {}
+impl NamesOneTable for Key<ProcessPageAddress> {}
 
 const _: () = {
     const fn names_one_table<T: NamesOneTable>() {}
-    names_one_table::<EntryName<RendezvousPageAddress>>();
-    names_one_table::<EntryName<NotificationPageAddress>>();
-    names_one_table::<EntryName<TimerPageAddress>>();
-    names_one_table::<EntryName<ProcessPageAddress>>();
+    names_one_table::<Key<RendezvousPageAddress>>();
+    names_one_table::<Key<NotificationPageAddress>>();
+    names_one_table::<Key<TimerPageAddress>>();
+    names_one_table::<Key<ProcessPageAddress>>();
 };
 
 /// The rendezvous table's typed name for a [`RendezvousId`]: the system-call word, converted at the
 /// boundary with `from_bits`. Each id is still a `u64` across the kernel; each adapter goes when
-/// its id is the table's `EntryName` itself.
+/// its id is the table's `Key` itself.
 #[inline(always)]
-pub(super) const fn rendezvous_entry(id: RendezvousId) -> EntryName<RendezvousPageAddress> {
-    EntryName::from_bits(id)
+pub(super) const fn rendezvous_entry(id: RendezvousId) -> Key<RendezvousPageAddress> {
+    Key::from_bits(id)
 }
 
 /// The notification table's typed name for a notification's id. See [`rendezvous_entry`].
 #[inline(always)]
-pub(super) const fn notification_entry(id: u64) -> EntryName<NotificationPageAddress> {
-    EntryName::from_bits(id)
+pub(super) const fn notification_entry(id: u64) -> Key<NotificationPageAddress> {
+    Key::from_bits(id)
 }
 
 /// The timer table's typed name for a timer's id. See [`rendezvous_entry`].
 #[inline(always)]
-pub(super) const fn timer_entry(id: u64) -> EntryName<TimerPageAddress> {
-    EntryName::from_bits(id)
+pub(super) const fn timer_entry(id: u64) -> Key<TimerPageAddress> {
+    Key::from_bits(id)
 }
 
 /// The process table's typed name for a process id. See [`rendezvous_entry`].
 #[inline(always)]
-pub(super) const fn process_entry(pid: u64) -> EntryName<ProcessPageAddress> {
-    EntryName::from_bits(pid)
+pub(super) const fn process_entry(pid: u64) -> Key<ProcessPageAddress> {
+    Key::from_bits(pid)
 }
 
 /// The pages in one of the kernel's rendezvous chunks: a batch size, not a ceiling, since

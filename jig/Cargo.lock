@@ -511,11 +511,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "interfaces_note"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/interfaces_note?rev=62570094367baa0b2daccdd3ddcdc91b03b93b01#62570094367baa0b2daccdd3ddcdc91b03b93b01"
-
-[[package]]
 name = "jig"
 version = "0.1.0"
 dependencies = [
@@ -526,7 +521,6 @@ dependencies = [
  "entropy_backend",
  "http_response",
  "installed_programs",
- "interfaces_note",
  "measured_boot",
  "moho_abi",
  "package_archive",
@@ -603,7 +597,7 @@ dependencies = [
 [[package]]
 name = "moho_abi"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/nifeos/moho_abi?rev=951dfc9020f49f982349ff760a9c768ad14cad44#951dfc9020f49f982349ff760a9c768ad14cad44"
+source = "git+https://github.com/nifeos/moho_abi?rev=da3268a4cf1b7bc555d713c0e4c493394bbec7e5#da3268a4cf1b7bc555d713c0e4c493394bbec7e5"
 
 [[package]]
 name = "num-traits"
@@ -840,9 +834,9 @@ dependencies = [
 
 [[package]]
 name = "rustls"
-version = "0.23.46"
+version = "0.23.48"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "48e13bd8c0e9365c43cfa5c9e8f9ad49d3c8444926c9aac819e0e4dc503c8fdf"
+checksum = "86c8de8f13bac4bb046743409c751e2343621c0293a805c143ede57c5c95c3f8"
 dependencies = [
  "once_cell",
  "rustls-pki-types",
@@ -1005,8 +999,8 @@ checksum = "3a0219bd7d979d58245a4f41f695e1ac9f8befdffadd7f61f1bae9e39abc6620"
 
 [[package]]
 name = "static_elf"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/static_elf?rev=3b31044315460d94b91a9796472a7bba31fd1829#3b31044315460d94b91a9796472a7bba31fd1829"
+version = "0.1.0-pre.1"
+source = "git+https://github.com/partsfoundry/static_elf?rev=ae5b40a72c8ed3c2fda305136c9499ab22ca4f60#ae5b40a72c8ed3c2fda305136c9499ab22ca4f60"
 
 [[package]]
 name = "std_runtime_contract"

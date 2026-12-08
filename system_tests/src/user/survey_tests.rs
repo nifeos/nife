@@ -582,7 +582,7 @@ fn the_survey_cursor_counts_threads_the_viewer_cannot_name() {
     let parking = rendezvous(rendezvous_region);
 
     // Creation order is the whole experiment: one of mine, then a stranger the viewer will never be
-    // shown, then a second of mine. `generational_table::Table::insert_with_name` takes the lowest free slot, so the
+    // shown, then a second of mine. `generational_table::Table::insert_with_key` takes the lowest free slot, so the
     // three land in strictly increasing slots in this order and the stranger's is between the two
     // the viewer can see.
     let a = child_in(budget, REPORT_STUB, Some(parking), mine);

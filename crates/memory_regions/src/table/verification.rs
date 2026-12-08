@@ -5,7 +5,7 @@
 //!
 //! Name: provisional; `verification` is the name for a Kani-only module.
 
-use super::{COUNTED_KINDS, Ceilings, ObjectKind, Region, RegionName, RegionTable, Spent};
+use super::{COUNTED_KINDS, Ceilings, ObjectKind, Region, RegionKey, RegionTable, Spent};
 
 /// What the subtree-ceiling harnesses in `proofs.rs` compare before and after a refusal.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -22,9 +22,9 @@ pub(crate) struct RegionSnapshot {
 }
 
 impl<const N: usize> RegionTable<N> {
-    /// Every field a charge, a split or a carve could move, for a live name.
-    pub(crate) fn snapshot(&self, name: RegionName) -> Option<RegionSnapshot> {
-        self.table.get(name).map(|r| RegionSnapshot {
+    /// Every field a charge, a split or a carve could move, for a live key.
+    pub(crate) fn snapshot(&self, key: RegionKey) -> Option<RegionSnapshot> {
+        self.table.get(key).map(|r| RegionSnapshot {
             base_page: r.base_page,
             pages: r.pages,
             retyped_to: r.retyped_to,
@@ -43,14 +43,14 @@ impl<const N: usize> RegionTable<N> {
     /// `held` objects of each kind retyped straight from it.
     pub(crate) fn insert_in_any_state(
         &mut self,
-        parent: RegionName,
+        parent: RegionKey,
         (base_page, pages, watermark, retyped_to): (u64, u64, u64, u64),
         pinned: bool,
         children: u32,
         (ceilings, live, held): (Ceilings, Ceilings, [u32; ObjectKind::COUNT]),
-    ) -> Option<RegionName> {
+    ) -> Option<RegionKey> {
         self.table
-            .insert_with_name(|_| Region {
+            .insert_with_key(|_| Region {
                 base_page,
                 pages,
                 watermark,

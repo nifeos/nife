@@ -26,7 +26,7 @@ use jh7110_pci_express::{
     Block, Port, PortNumber, Registers, SYSTEM_GENERAL_PURPOSE_INPUT_OUTPUT,
     SYSTEM_TOP_GROUP_CONTROLLER,
 };
-use pci_configuration_space::{BusDeviceFunction, ConfigurationAccess};
+use pci_configuration_space::{BusDeviceFunction, ConfigurationAccess, Register};
 
 use super::jh7110_clock_and_reset::BringUpReport;
 
@@ -227,12 +227,12 @@ impl<'a> Controller<'a> {
 /// The root port's configuration space as `jh7110_pci_express::root_port::configure` reads it,
 /// through [`Controller::configuration_read`] and [`Controller::configuration_write`].
 impl ConfigurationAccess for Controller<'_> {
-    fn read(&mut self, function: BusDeviceFunction, offset: u32) -> u32 {
-        self.configuration_read(function, offset)
+    fn read32(&mut self, function: BusDeviceFunction, register: Register<u32>) -> u32 {
+        self.configuration_read(function, register.offset())
     }
 
-    fn write(&mut self, function: BusDeviceFunction, offset: u32, value: u32) {
-        self.configuration_write(function, offset, value);
+    fn write32(&mut self, function: BusDeviceFunction, register: Register<u32>, value: u32) {
+        self.configuration_write(function, register.offset(), value);
     }
 }
 

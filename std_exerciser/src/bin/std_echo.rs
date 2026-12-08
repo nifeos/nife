@@ -22,34 +22,34 @@ capability_manifest_note::carry!(moho_abi::grant::Manifest {
 // it serves, and `helpers/interface_declarations_check.py` holds the list to the link graph.
 // `moho_abi` is not a dependency edge here: `std`'s system calls are compiled from the farm's copy,
 // taken from the main workspace's lock, and the check holds this workspace's lock to the same commit.
-interfaces_note::carry_interfaces!(&[
-    interfaces_note::DeclaredInterface {
+moho_abi::carry_interfaces!(&[
+    moho_abi::interfaces_note::DeclaredInterface {
         id: moho_abi::INTERFACE_ID,
         version: moho_abi::VERSION
     },
-    interfaces_note::DeclaredInterface {
+    moho_abi::interfaces_note::DeclaredInterface {
         id: capability_manifest_note::INTERFACE_ID,
         version: capability_manifest_note::NOTE_SET_VERSION
     },
-    interfaces_note::DeclaredInterface {
+    moho_abi::interfaces_note::DeclaredInterface {
         id: domain_name_resolution_contract::INTERFACE_ID,
         version: domain_name_resolution_contract::VERSION
     },
-    interfaces_note::DeclaredInterface {
+    moho_abi::interfaces_note::DeclaredInterface {
         id: moho_abi::file_system::INTERFACE_ID,
         version: moho_abi::file_system::VERSION
     },
-    interfaces_note::DeclaredInterface {
+    moho_abi::interfaces_note::DeclaredInterface {
         id: moho_abi::grant::INTERFACE_ID,
         version: moho_abi::grant::VERSION
     },
-    interfaces_note::DeclaredInterface {
+    moho_abi::interfaces_note::DeclaredInterface {
         id: moho_abi::program_argument::INTERFACE_ID,
         version: moho_abi::program_argument::VERSION
     },
-    interfaces_note::DeclaredInterface {
-        id: interfaces_note::INTERFACE_ID,
-        version: interfaces_note::INTERFACES_VERSION
+    moho_abi::interfaces_note::DeclaredInterface {
+        id: moho_abi::interfaces_note::INTERFACE_ID,
+        version: moho_abi::interfaces_note::VERSION
     },
 ]);
 

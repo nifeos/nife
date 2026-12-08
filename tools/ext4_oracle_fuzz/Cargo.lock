@@ -37,7 +37,7 @@ name = "ext4_oracle"
 version = "0.0.0"
 dependencies = [
  "ext4_server",
- "moho_abi",
+ "moho_abi 0.1.0-pre.1 (git+https://github.com/nifeos/moho_abi?rev=da3268a4cf1b7bc555d713c0e4c493394bbec7e5)",
  "rsext4",
  "rsext4_volume",
  "write_log_damage",
@@ -50,7 +50,7 @@ dependencies = [
  "ext4_oracle",
  "ext4_server",
  "libfuzzer-sys",
- "moho_abi",
+ "moho_abi 0.1.0-pre.1 (git+https://github.com/nifeos/moho_abi?rev=da3268a4cf1b7bc555d713c0e4c493394bbec7e5)",
  "rsext4-fuzz",
 ]
 
@@ -58,7 +58,7 @@ dependencies = [
 name = "ext4_server"
 version = "0.0.0"
 dependencies = [
- "moho_abi",
+ "moho_abi 0.1.0-pre.1 (git+https://github.com/nifeos/moho_abi?rev=da3268a4cf1b7bc555d713c0e4c493394bbec7e5)",
  "subtree_scope",
 ]
 
@@ -120,6 +120,11 @@ version = "0.1.0-pre.1"
 source = "git+https://github.com/nifeos/moho_abi?rev=951dfc9020f49f982349ff760a9c768ad14cad44#951dfc9020f49f982349ff760a9c768ad14cad44"
 
 [[package]]
+name = "moho_abi"
+version = "0.1.0-pre.1"
+source = "git+https://github.com/nifeos/moho_abi?rev=da3268a4cf1b7bc555d713c0e4c493394bbec7e5#da3268a4cf1b7bc555d713c0e4c493394bbec7e5"
+
+[[package]]
 name = "proc-macro2"
 version = "1.0.107"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -167,7 +172,7 @@ name = "rsext4_volume"
 version = "0.0.0"
 dependencies = [
  "ext4_server",
- "moho_abi",
+ "moho_abi 0.1.0-pre.1 (git+https://github.com/nifeos/moho_abi?rev=da3268a4cf1b7bc555d713c0e4c493394bbec7e5)",
  "rsext4",
 ]
 
@@ -197,7 +202,7 @@ name = "subtree_scope"
 version = "0.1.0"
 source = "git+https://github.com/partsfoundry/subtree_scope?rev=c96c94049714c3f171ecd256fed3a034f8b795e6#c96c94049714c3f171ecd256fed3a034f8b795e6"
 dependencies = [
- "moho_abi",
+ "moho_abi 0.1.0-pre.1 (git+https://github.com/nifeos/moho_abi?rev=951dfc9020f49f982349ff760a9c768ad14cad44)",
 ]
 
 [[package]]

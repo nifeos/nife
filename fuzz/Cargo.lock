@@ -90,14 +90,14 @@ name = "capability_manifest_note"
 version = "0.1.0"
 dependencies = [
  "domain_name_resolution_contract",
- "moho_abi",
+ "moho_abi 0.1.0-pre.1 (git+https://github.com/nifeos/moho_abi?rev=da3268a4cf1b7bc555d713c0e4c493394bbec7e5)",
 ]
 
 [[package]]
 name = "caretaker_start_conventions"
 version = "0.1.0"
 dependencies = [
- "moho_abi",
+ "moho_abi 0.1.0-pre.1 (git+https://github.com/nifeos/moho_abi?rev=da3268a4cf1b7bc555d713c0e4c493394bbec7e5)",
 ]
 
 [[package]]
@@ -158,7 +158,7 @@ dependencies = [
 name = "current_cpu_contract"
 version = "0.1.0"
 dependencies = [
- "moho_abi",
+ "moho_abi 0.1.0-pre.1 (git+https://github.com/nifeos/moho_abi?rev=da3268a4cf1b7bc555d713c0e4c493394bbec7e5)",
 ]
 
 [[package]]
@@ -235,7 +235,7 @@ name = "file_system_fixture"
 version = "0.1.0"
 dependencies = [
  "caretaker_start_conventions",
- "moho_abi",
+ "moho_abi 0.1.0-pre.1 (git+https://github.com/nifeos/moho_abi?rev=da3268a4cf1b7bc555d713c0e4c493394bbec7e5)",
 ]
 
 [[package]]
@@ -258,7 +258,7 @@ dependencies = [
  "http_response",
  "libfuzzer-sys",
  "machine_discovery",
- "moho_abi",
+ "moho_abi 0.1.0-pre.1 (git+https://github.com/nifeos/moho_abi?rev=da3268a4cf1b7bc555d713c0e4c493394bbec7e5)",
  "nifefs",
  "package_archive",
  "package_index",
@@ -307,7 +307,7 @@ name = "grant_plan"
 version = "0.1.0"
 dependencies = [
  "byte_glob",
- "moho_abi",
+ "moho_abi 0.1.0-pre.1 (git+https://github.com/nifeos/moho_abi?rev=da3268a4cf1b7bc555d713c0e4c493394bbec7e5)",
 ]
 
 [[package]]
@@ -347,8 +347,8 @@ dependencies = [
 
 [[package]]
 name = "jh7110_clock_and_reset"
-version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/jh7110_clock_and_reset?rev=9df12302a2b3f0e443ae9e157337b1d127e992b8#9df12302a2b3f0e443ae9e157337b1d127e992b8"
+version = "0.1.0-pre.2"
+source = "git+https://github.com/partsfoundry/jh7110_clock_and_reset?rev=c1012ed3ad9ac9a5c560b86869a7397bdcc4b9c5#c1012ed3ad9ac9a5c560b86869a7397bdcc4b9c5"
 
 [[package]]
 name = "jh7110_entropy"
@@ -465,7 +465,7 @@ source = "git+https://github.com/partsfoundry/memory_address_kinds?rev=15bc377ed
 name = "memory_region_heap"
 version = "0.1.0"
 dependencies = [
- "moho_abi",
+ "moho_abi 0.1.0-pre.1 (git+https://github.com/nifeos/moho_abi?rev=da3268a4cf1b7bc555d713c0e4c493394bbec7e5)",
  "talc",
  "user_mode_runtime",
 ]
@@ -474,6 +474,11 @@ dependencies = [
 name = "moho_abi"
 version = "0.1.0-pre.1"
 source = "git+https://github.com/nifeos/moho_abi?rev=951dfc9020f49f982349ff760a9c768ad14cad44#951dfc9020f49f982349ff760a9c768ad14cad44"
+
+[[package]]
+name = "moho_abi"
+version = "0.1.0-pre.1"
+source = "git+https://github.com/nifeos/moho_abi?rev=da3268a4cf1b7bc555d713c0e4c493394bbec7e5#da3268a4cf1b7bc555d713c0e4c493394bbec7e5"
 
 [[package]]
 name = "nifefs"
@@ -508,8 +513,8 @@ checksum = "487f2ccd1e17ce8c1bfab3a65c89525af41cfad4c8659021a1e9a2aacd73b89b"
 
 [[package]]
 name = "pci_configuration_space"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/pci_configuration_space?rev=8f9385772b86f4afae327a5db0cc82cdc90aa25d#8f9385772b86f4afae327a5db0cc82cdc90aa25d"
+version = "0.1.0-pre.1"
+source = "git+https://github.com/partsfoundry/pci_configuration_space?rev=a83bde2b6acff9fe4be83a5e369c2a2c5ce96900#a83bde2b6acff9fe4be83a5e369c2a2c5ce96900"
 
 [[package]]
 name = "plain"
@@ -609,7 +614,7 @@ dependencies = [
  "file_system_fixture",
  "globally_unique_id_partition_table",
  "memory_region_heap",
- "moho_abi",
+ "moho_abi 0.1.0-pre.1 (git+https://github.com/nifeos/moho_abi?rev=da3268a4cf1b7bc555d713c0e4c493394bbec7e5)",
  "redox_syscall",
  "redoxfs",
  "subtree_scope",
@@ -675,8 +680,8 @@ version = "0.1.0"
 
 [[package]]
 name = "static_elf"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/static_elf?rev=3b31044315460d94b91a9796472a7bba31fd1829#3b31044315460d94b91a9796472a7bba31fd1829"
+version = "0.1.0-pre.1"
+source = "git+https://github.com/partsfoundry/static_elf?rev=ae5b40a72c8ed3c2fda305136c9499ab22ca4f60#ae5b40a72c8ed3c2fda305136c9499ab22ca4f60"
 
 [[package]]
 name = "subtle"
@@ -689,7 +694,7 @@ name = "subtree_scope"
 version = "0.1.0"
 source = "git+https://github.com/partsfoundry/subtree_scope?rev=c96c94049714c3f171ecd256fed3a034f8b795e6#c96c94049714c3f171ecd256fed3a034f8b795e6"
 dependencies = [
- "moho_abi",
+ "moho_abi 0.1.0-pre.1 (git+https://github.com/nifeos/moho_abi?rev=951dfc9020f49f982349ff760a9c768ad14cad44)",
 ]
 
 [[package]]
@@ -707,7 +712,7 @@ dependencies = [
 name = "system_log"
 version = "0.1.0"
 dependencies = [
- "moho_abi",
+ "moho_abi 0.1.0-pre.1 (git+https://github.com/nifeos/moho_abi?rev=da3268a4cf1b7bc555d713c0e4c493394bbec7e5)",
  "system_log_contract",
 ]
 
@@ -750,7 +755,7 @@ name = "user_mode_runtime"
 version = "0.1.0"
 dependencies = [
  "current_cpu_contract",
- "moho_abi",
+ "moho_abi 0.1.0-pre.1 (git+https://github.com/nifeos/moho_abi?rev=da3268a4cf1b7bc555d713c0e4c493394bbec7e5)",
  "socket_contract",
 ]
 
@@ -774,7 +779,7 @@ name = "video_terminal"
 version = "0.1.0"
 dependencies = [
  "glyph_atlas",
- "moho_abi",
+ "moho_abi 0.1.0-pre.1 (git+https://github.com/nifeos/moho_abi?rev=da3268a4cf1b7bc555d713c0e4c493394bbec7e5)",
 ]
 
 [[package]]

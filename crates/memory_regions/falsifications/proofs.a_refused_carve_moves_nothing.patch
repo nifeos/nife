@@ -14,14 +14,14 @@ index dfe4470fa..af7effa92 100644
 @@ -654,11 +654,12 @@ impl<const N: usize> RegionTable<N> {
      /// `kind` is recorded for [`spent`](Self::spent) and counted against every subtree the region
      /// is in.
-     pub fn retype_object_page(&mut self, name: RegionName, kind: ObjectKind) -> Option<u64> {
--        let r = self.table.get(name)?;
-+        let r = self.table.get_mut(name)?;
+     pub fn retype_object_page(&mut self, key: RegionKey, kind: ObjectKind) -> Option<u64> {
+-        let r = self.table.get(key)?;
++        let r = self.table.get_mut(key)?;
          if r.watermark >= r.pages {
              return None;
          }
          let page = r.base_page.checked_add(r.watermark)?;
 +        r.pinned = true;
-         if !self.charge(name, Counted::Object(kind)) {
+         if !self.charge(key, Counted::Object(kind)) {
              return None;
          }

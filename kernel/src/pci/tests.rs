@@ -122,24 +122,24 @@ struct PortsThenMemory {
 }
 
 impl ConfigurationAccess for PortsThenMemory {
-    fn read(&mut self, _: BusDeviceFunction, offset: u32) -> u32 {
-        match offset {
+    fn read32(&mut self, _: BusDeviceFunction, register: Register<u32>) -> u32 {
+        match register.offset() {
             // STATUS, the upper half, with error bits a write of one would clear.
-            pci_configuration_space::COMMAND_REGISTER => 0xf910_0000 | self.command,
-            pci_configuration_space::BAR0_REGISTER => self.bars[0] & 0xffff_ffe0 | 1,
+            COMMAND_OFFSET => 0xf910_0000 | self.command,
+            BAR0_OFFSET => self.bars[0] & 0xffff_ffe0 | 1,
             0x14 => self.bars[1] & 0xffff_f000,
             _ => 0,
         }
     }
 
-    fn write(&mut self, _: BusDeviceFunction, offset: u32, value: u32) {
-        let quiet = self.command & COMMAND_IO_SPACE_ENABLE == 0;
-        match offset {
-            pci_configuration_space::COMMAND_REGISTER => {
+    fn write32(&mut self, _: BusDeviceFunction, register: Register<u32>, value: u32) {
+        let quiet = self.command & u32::from(COMMAND_IO_SPACE_ENABLE) == 0;
+        match register.offset() {
+            COMMAND_OFFSET => {
                 assert_eq!(value >> 16, 0, "a STATUS error bit was cleared");
                 self.command = value;
             }
-            pci_configuration_space::BAR0_REGISTER if quiet => self.bars[0] = value,
+            BAR0_OFFSET if quiet => self.bars[0] = value,
             0x14 if quiet => self.bars[1] = value,
             _ => {}
         }

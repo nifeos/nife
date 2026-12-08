@@ -17,7 +17,7 @@ workspace = true
 [dependencies]
 nifefs = { version = "0.1.0", path = "../crates/nifefs" }
 # The address-space map, milestone 206 (a program image has under 896 KiB): every archived program is checked against its image band.
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "951dfc9020f49f982349ff760a9c768ad14cad44" }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "da3268a4cf1b7bc555d713c0e4c493394bbec7e5" }
 # The documentation store (milestone 40). The index is built HERE, on a host with a heap and no
 # constraints, because the guest has neither: there is no directory iteration in this system, so
 # "what pages exist" cannot be discovered at runtime and has to be computed at image time. Only the
@@ -101,10 +101,6 @@ program_table = { version = "0.1.0", path = "../crates/program_table" }
 # (milestone 597 (a program carries its manifest in an ELF note), provisional), for
 # `script/swish-check`'s malformed-note line.
 capability_manifest_note = { version = "0.1.0", path = "../crates/capability_manifest_note" }
-# The `INTERFACES` note `cargo xtask foreign-note` puts beside the manifest note, encoded by the
-# crate whose `carry_interfaces!` writes an in-tree program's. The `moho_abi` version it declares
-# comes from the `moho_abi` dependency above.
-interfaces_note = { version = "0.1.0", git = "https://github.com/partsfoundry/interfaces_note", rev = "62570094367baa0b2daccdd3ddcdc91b03b93b01" }
 # **The archive writer** (milestone 976 (an OS update through a slot), part 4): every initial ramdisk
 # this tool packs is packed by the crate the device updater links, so the host composer and the
 # device write identical bytes (AGENTS.md rule 7). This tool reads the programs in and the file out.
@@ -132,7 +128,7 @@ installed_programs = { version = "0.1.0", path = "../crates/installed_programs" 
 program_asks = { version = "0.1.0", path = "../crates/program_asks" }
 # The program-header reader spawn finds the notes with, so the strip is checked to keep every note
 # segment the way spawn will look for it (`inspect::notes_survive`).
-static_elf = { version = "0.1.0", git = "https://github.com/partsfoundry/static_elf", rev = "3b31044315460d94b91a9796472a7bba31fd1829" }
+static_elf = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/static_elf", rev = "ae5b40a72c8ed3c2fda305136c9499ab22ca4f60" }
 # Recipes and package declarations are TOML (calef, 2026-09-27; JSON refused for having no comments,
 # YAML too). A §46 (thin primitives or whole subsystems) dependency, taken rather than written: it is
 # host-only and never on the shipping graph, no target reads a recipe, it parses a format calef chose
