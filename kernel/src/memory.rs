@@ -253,8 +253,7 @@ fn record_devices(dtb: &device_tree_blob::DeviceTreeBlob<'_>) {
         let mut ecam = [Region::new(0, 0); 1];
         if let Ok(n) = dtb.node_register_regions_compatible(b"pci-host-ecam-generic", &mut ecam)
             && n >= 1
-            && let Some(bridge) =
-                machine_discovery::pci_host_bridge::find_pci_host_ecam_generic(dtb)
+            && let Some(bridge) = machine_discovery::pci_host_bridge::find_generic_host_bridge(dtb)
             && let Ok(Some(mem32)) =
                 machine_discovery::pci_host_bridge::memory_window_32_bit_of(&bridge)
         {

@@ -16,10 +16,10 @@ use pci_configuration_space::{BusDeviceFunction, InterruptPin};
 /// none. Its `reg` is the configuration window and its `ranges` is [`memory_window_32_bit_of`]'s
 /// input.
 ///
-/// Name: provisional. Considered: `generic_ecam_bridge`; the lookup is by the binding's own
+/// Name: provisional. Considered: `find_pci_host_ecam_generic`, which the abbreviation gate refused; the lookup is by the binding's own
 /// string, which the function name should carry.
 #[must_use]
-pub fn find_pci_host_ecam_generic<'a>(tree: &DeviceTreeBlob<'a>) -> Option<Node<'a>> {
+pub fn find_generic_host_bridge<'a>(tree: &DeviceTreeBlob<'a>) -> Option<Node<'a>> {
     tree.nodes().find(|node| {
         node.property(b"compatible").is_some_and(|list| {
             list.split(|&b| b == 0)

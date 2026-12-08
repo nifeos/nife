@@ -91,7 +91,7 @@ fn the_discovered_pci_windows_are_the_machines_own_and_match_the_old_constants()
         ecam,
         "the recorded ECAM window is not the tree's"
     );
-    let bridge = machine_discovery::pci_host_bridge::find_pci_host_ecam_generic(&dt)
+    let bridge = machine_discovery::pci_host_bridge::find_generic_host_bridge(&dt)
         .expect("the tree has the bridge");
     assert_eq!(
         machine_discovery::pci_host_bridge::memory_window_32_bit_of(&bridge),

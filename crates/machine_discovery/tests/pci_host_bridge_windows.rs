@@ -13,7 +13,7 @@
 
 use device_tree_blob::{DeviceTreeBlob, Region};
 use machine_discovery::pci_host_bridge::{
-    find_pci_host_ecam_generic, intx_interrupt_number, memory_window_32_bit_of,
+    find_generic_host_bridge, intx_interrupt_number, memory_window_32_bit_of,
 };
 use pci_configuration_space::{BusDeviceFunction, InterruptPin};
 
@@ -42,7 +42,7 @@ fn discovery_finds_the_riscv64_windows_the_constants_named() {
             0x1000_0000, // 256 buses x 1 MB; the kernel maps bus 0's megabyte
         )
     );
-    let bridge = find_pci_host_ecam_generic(&dtb).expect("the tree has the bridge");
+    let bridge = find_generic_host_bridge(&dtb).expect("the tree has the bridge");
     assert_eq!(
         memory_window_32_bit_of(&bridge),
         Ok(Some((0x4000_0000, 0x4000_0000))), // base was PCI_BAR_BASE in arch/riscv64/mmu.rs
@@ -67,7 +67,7 @@ fn the_jh7110_has_no_generic_ecam_bridge_and_discovery_says_none() {
         "no node claims the generic-ECAM binding"
     );
     assert!(
-        find_pci_host_ecam_generic(&dtb).is_none(),
+        find_generic_host_bridge(&dtb).is_none(),
         "and no bridge node to read ranges from: both reads memory::initialize performs come back empty"
     );
 }
@@ -132,7 +132,7 @@ fn discovery_finds_the_aarch64_windows_the_constants_named() {
             0x1000_0000,
         )
     );
-    let bridge = find_pci_host_ecam_generic(&dtb).expect("the tree has the bridge");
+    let bridge = find_generic_host_bridge(&dtb).expect("the tree has the bridge");
     assert_eq!(
         memory_window_32_bit_of(&bridge),
         Ok(Some((0x1000_0000, 0x2eff_0000))), // base was PCI_BAR_BASE in arch/aarch64/mmu.rs
