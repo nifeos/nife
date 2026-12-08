@@ -3,8 +3,11 @@
 //! client window the kernel maps, so a client of the file-service contract writes an ext4 volume
 //! and Linux reads it back.
 //!
-//! Before each receive the serve loop commits the volume when [`Server::commit_deadline`] has
-//! passed.
+//! **Each reply follows its commit** ([`Server::handle_and_commit`]): a request that changed the
+//! volume has its journal transaction committed before the program replies, so a server that dies
+//! or a machine that loses power after a reply loses nothing that reply acknowledged, the guarantee
+//! RedoxFS gives by committing each write. A refused commit is answered as the volume's error and
+//! retried before each later receive once [`Server::commit_deadline`] has passed.
 //!
 //! # Capability contract (the slots `redoxfs_server` takes, wired by `spawn_fs_server`)
 //! - **slot 0**: an untyped budget, the heap's.
@@ -27,11 +30,19 @@
 //! other boot passes `0`, and such a message is dropped unanswered. A shipped store stops as
 //! milestone 853 (orderly shutdown closes the sync window) says, on a channel the starter holds.
 //!
+//! **Any other non-zero first START argument arms the crash injector**, under the rules
+//! `redoxfs_server`'s follows (milestone 37): the program dies inside the `WRITE` request the
+//! first argument counts, from 1, after letting through as many block writes in it as the second
+//! argument says, laying the first bytes of the last one, as many as the third argument says,
+//! over the old block. It sends [`CUT`] on the readiness endpoint and traps. Zero, on every boot
+//! but a test's, leaves it inert. `system_initializer`'s restart probe passes `[2, 1, 2048]`.
+//!
 //! # BUGS
 //!
-//! - An idle server commits only when the next request arrives: the loop holds no timer, so a
-//!   change waits past [`ext4_server::COMMIT_INTERVAL_NANOSECONDS`] if no request follows it. A
-//!   `SYNC` or the stop commits it.
+//! - A commit for every mutating request costs write speed: each one writes the journal's
+//!   descriptor, the changed metadata blocks and a commit block, and flushes, where grouped
+//!   commits would write a busy block once per interval. A timer would allow grouping only if an
+//!   acknowledged write still survives a server restart.
 //! - Each block is one `CALL`: a 64 KiB write is sixteen round trips to the block server.
 //! - A volume never unmounted, every one but a test's, keeps its journal's recovery flag set
 //!   between commits, so a reader of the partition while it is mounted finds a journal to replay.
@@ -72,6 +83,46 @@ const CLOCK_VIRTUAL_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES.page(0x00c0_0000
 ///
 /// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-server-shipped.
 pub const STOP_ON_SEND: u64 = 0x0E40_5709;
+
+/// The readiness word the crash injector sends just before it traps:
+/// `file_system_fixture::crash::CUT`, for the reason [`STOP_ON_SEND`] is.
+///
+/// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-cut-over.
+pub const CUT: u64 = 0x0C07_DEAD;
+
+/// The crash injector, armed by the START arguments and inert otherwise, counted as
+/// `redoxfs_server`'s is.
+mod inject {
+    use core::sync::atomic::{AtomicU64, Ordering};
+
+    /// Which `WRITE` request to die in, from 1. Zero means never.
+    pub static AT_WRITE: AtomicU64 = AtomicU64::new(0);
+    /// Block writes to allow inside that request before dying.
+    pub static AFTER_BLOCKS: AtomicU64 = AtomicU64::new(0);
+    /// Bytes of the final block that reach the disk (0 means the write never happens).
+    pub static TEAR_BYTES: AtomicU64 = AtomicU64::new(0);
+    static WRITES_SEEN: AtomicU64 = AtomicU64::new(0);
+    static BLOCKS: AtomicU64 = AtomicU64::new(0);
+    static ARMED: AtomicU64 = AtomicU64::new(0);
+
+    /// The serve loop begins a `WRITE`: arm the injector if this is the one.
+    pub fn note_write() {
+        let at = AT_WRITE.load(Ordering::Relaxed);
+        if at != 0 && WRITES_SEEN.fetch_add(1, Ordering::Relaxed) + 1 == at {
+            ARMED.store(1, Ordering::Relaxed);
+        }
+    }
+
+    /// Before each block write: `Some(n)` when this is the one to tear at `n` bytes and die on.
+    pub fn tear_now() -> Option<usize> {
+        if ARMED.load(Ordering::Relaxed) == 0 {
+            return None;
+        }
+        let n = BLOCKS.fetch_add(1, Ordering::Relaxed) + 1;
+        (n == AFTER_BLOCKS.load(Ordering::Relaxed))
+            .then(|| TEAR_BYTES.load(Ordering::Relaxed) as usize)
+    }
+}
 
 /// The readiness word when `rsext4` refused the volume: nothing is served. This and the two words
 /// below are `file_system_fixture::ext4_leg`'s, for the reason [`STOP_ON_SEND`] is.
@@ -146,6 +197,20 @@ impl BlockDevice for IpcBlocks {
         index: u64,
         data: &[u8; block::BLOCK_BYTES],
     ) -> Result<(), ErrorNumber> {
+        if let Some(tear) = inject::tear_now() {
+            // A torn write: the first `tear` new bytes over the old block, then death with the
+            // commit unwritten, announced first so the waiting side knows the kill was the
+            // injector's.
+            if tear > 0 {
+                Self::result(Self::call(block::Operation::READ, index))?;
+                let tear = tear.min(data.len());
+                // SAFETY: as below; the old block's bytes are in the channel from the read.
+                unsafe { core::ptr::copy_nonoverlapping(data.as_ptr(), BLK_PAGE as *mut u8, tear) };
+                Self::result(Self::call(block::Operation::WRITE, index))?;
+            }
+            send(READY, CUT, 0, 0);
+            panic!();
+        }
         // SAFETY: as in `read_block`; the block server reads the block from the channel's start.
         unsafe { core::ptr::copy_nonoverlapping(data.as_ptr(), BLK_PAGE as *mut u8, data.len()) };
         Self::result(Self::call(block::Operation::WRITE, index)).map(|_| ())
@@ -210,7 +275,7 @@ fn window_base(badge: u64) -> u64 {
 
 user_mode_runtime::program_entry!(start);
 
-fn start(stop_argument: u64, _a1: u64, _a2: u64) -> ! {
+fn start(first_argument: u64, crash_after_blocks: u64, crash_tear_bytes: u64) -> ! {
     user_mode_runtime::require(
         HEAP.initialize(
             MEMORY_REGION,
@@ -219,7 +284,13 @@ fn start(stop_argument: u64, _a1: u64, _a2: u64) -> ! {
         )
         .is_ok(),
     );
-    let stop_on_send = stop_argument == STOP_ON_SEND;
+    let stop_on_send = first_argument == STOP_ON_SEND;
+    if !stop_on_send {
+        use core::sync::atomic::Ordering;
+        inject::AT_WRITE.store(first_argument, Ordering::Relaxed);
+        inject::AFTER_BLOCKS.store(crash_after_blocks, Ordering::Relaxed);
+        inject::TEAR_BYTES.store(crash_tear_bytes, Ordering::Relaxed);
+    }
     let size = IpcBlocks::result(IpcBlocks::call(block::Operation::GET_SIZE_BYTES, 0));
     let mounted = size
         .map(|size| rsext4_volume::mount_writable_with_clock(IpcBlocks { size }, granted_clock()));
@@ -233,8 +304,7 @@ fn start(stop_argument: u64, _a1: u64, _a2: u64) -> ! {
     let mut server = Server::new(volume);
     send(READY, file_system_contract::start_conventions::READY, 0, 0);
     loop {
-        // A refused commit keeps its work uncommitted and moves the deadline on; the next `SYNC`,
-        // or a test's stop, reports the volume's error.
+        // Only a refused commit leaves work uncommitted: retry it once its deadline has passed.
         let _ = server.commit_if_due(monotonic_nanoseconds());
         let Received::Message(request) = receive_capability_message(FILE) else {
             continue;
@@ -254,7 +324,10 @@ fn start(stop_argument: u64, _a1: u64, _a2: u64) -> ! {
                 file_system::MAXIMUM_TRANSFER_BYTES,
             )
         };
-        let (r0, r1) = server.handle(
+        if file_system::operation(request.w0) == file_system::Operation::WRITE {
+            inject::note_write();
+        }
+        let (r0, r1) = server.handle_and_commit(
             monotonic_nanoseconds(),
             request.badge,
             request.w0,
