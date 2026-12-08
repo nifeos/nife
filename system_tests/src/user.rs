@@ -1008,6 +1008,16 @@ mod revocation_window_tests;
 #[cfg(test)]
 mod map_revocation_window_tests;
 
+/// **A revoke whose own capability is taken away before its sweep takes nothing**
+/// (lane/revoke-rechecks-its-capability, 2026-12-08 UTC, provisional). The `REVOKE` arms held
+/// between their rights check and their sweep while another holder takes the invoker's capability.
+/// Its own header has the reasoning.
+///
+/// Cross-ISA: the frame and device sweeps and the seam are portable kernel code (DECISIONS §19); the
+/// port-range test is x86_64 only, as the object is.
+#[cfg(test)]
+mod revoke_authority_window_tests;
+
 /// **A seeded system call driver with a shadow model** (milestone 752 (a seeded system call driver with a
 /// shadow model), provisional). Random capability operations from a seed, every answer and every table
 /// predicted by a model and compared. Its own header has the oracle, the replay and the `BUGS`;

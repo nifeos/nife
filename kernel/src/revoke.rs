@@ -717,7 +717,11 @@ fn unmap_matching(phys: u64, spare: u64, object: Option<u64>) {
     allow(dead_code)
 )]
 pub fn revoke_page_frame(phys: u64) {
-    revoke_page_frame_run(phys, 1);
+    let revoked = revoke_page_frame_run(phys, 1, None);
+    debug_assert!(
+        revoked.is_ok(),
+        "a revoke with no authority to check refused"
+    );
 }
 
 /// Revoke a run of `count` frames, `PageFrame::REVOKE`'s body: delete every capability naming
@@ -732,13 +736,22 @@ pub fn revoke_page_frame(phys: u64) {
 ///
 /// nifeos/record:notes/mapping-log.md has both.
 ///
+/// `authority` is the invoker's capability, for the system call; with one, the capability pass
+/// refuses `NotPermitted` and nothing is deleted or unmapped once that capability is gone
+/// ([`crate::sched::RevokeAuthority`]). `None` is a kernel-internal revoke.
+///
 /// Takes `IPC_TABLES` (each `CAPABILITY_TABLE` beneath it) for the capability pass and
 /// releases it, then `SPACES` once per page for the unmap pass.
-pub(crate) fn revoke_page_frame_run(phys: u64, count: u64) {
-    crate::sched::delete_page_frame_capabilities(phys, count);
+pub(crate) fn revoke_page_frame_run(
+    phys: u64,
+    count: u64,
+    authority: Option<crate::sched::RevokeAuthority>,
+) -> Result<(), moho_abi::Error> {
+    crate::sched::delete_page_frame_capabilities(phys, count, authority)?;
     for k in 0..count {
         unmap_under_object(phys + k * page_frames::FRAME_BYTES, phys);
     }
+    Ok(())
 }
 
 /// Take a device's register window back from everyone else: delete every `DeviceFrame` capability
@@ -754,24 +767,38 @@ pub(crate) fn revoke_page_frame_run(phys: u64, count: u64) {
 ///   this run. No two capabilities the kernel mints overlap, and no method mints a `DeviceFrame`,
 ///   so nothing builds that case today.
 ///
+/// `authority` is the invoker's capability, for the system call; with one, the capability pass
+/// refuses `NotPermitted` and nothing is deleted or unmapped once that capability is gone
+/// ([`crate::sched::RevokeAuthority`]). `None` is a kernel-internal take-back.
+///
 /// Takes `IPC_TABLES` for the capability pass and releases it, then `SPACES` once per
 /// page.
-pub fn revoke_device_from_others(phys: u64, count: core::num::NonZeroU64) {
-    crate::sched::delete_device_frame_capabilities_from_others(phys, count);
+pub fn revoke_device_from_others(
+    phys: u64,
+    count: core::num::NonZeroU64,
+    authority: Option<crate::sched::RevokeAuthority>,
+) -> Result<(), moho_abi::Error> {
+    crate::sched::delete_device_frame_capabilities_from_others(phys, count, authority)?;
     // The invoker is the current thread, so its space is the one installed in TTBR0 (satp, CR3).
     let spare = mmu::current_user_root();
     for k in 0..count.get() {
         unmap_everywhere(phys + k * page_frames::FRAME_BYTES, spare);
     }
+    Ok(())
 }
 
 /// Take an x86 port range back from every other thread: `PortRange::REVOKE`'s body, and the port
 /// analogue of [`revoke_device_from_others`]. A port has no page to unmap, so this is capability
 /// deletion and forgetting the cached grant; the TSS reset that follows makes the revoked holder
-/// fault on its next `in`/`out`. `x86_64` only.
+/// fault on its next `in`/`out`. `x86_64` only. `authority` is as for
+/// [`revoke_device_from_others`].
 #[cfg(target_arch = "x86_64")]
-pub fn revoke_port_range_from_others(base: u16, count: u16) {
-    crate::sched::delete_port_range_capabilities_from_others(base, count);
+pub fn revoke_port_range_from_others(
+    base: u16,
+    count: u16,
+    authority: Option<crate::sched::RevokeAuthority>,
+) -> Result<(), moho_abi::Error> {
+    crate::sched::delete_port_range_capabilities_from_others(base, count, authority)
 }
 
 /// Take an x86 port range back from everyone, the invoker included, for the kernel's port tests.
@@ -905,7 +932,7 @@ mod tests {
         ))
         .expect("grant the run");
 
-        revoke_page_frame_run(run[0], 3);
+        revoke_page_frame_run(run[0], 3, None).expect("an unchecked revoke refused");
 
         for k in 0..2u64 {
             assert!(
@@ -971,7 +998,7 @@ mod tests {
             .expect("map client");
 
         // The client hands its surface back.
-        revoke_page_frame_run(run[1], 3);
+        revoke_page_frame_run(run[1], 3, None).expect("an unchecked revoke refused");
 
         assert!(
             mmu::translate_at(client.root(), va_client).is_none(),

@@ -250,9 +250,7 @@ pub fn invoke(
 
         // `x86_64` only; the other two architectures' match is exhaustive without it.
         #[cfg(target_arch = "x86_64")]
-        Object::PortRange(base, count) => {
-            port_range_invoke(capability.rights(), base, count, method)
-        }
+        Object::PortRange(base, count) => port_range_invoke(capability, slot, base, count, method),
     }
 }
 
