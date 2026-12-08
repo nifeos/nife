@@ -50,6 +50,16 @@ const READ_ONLY_ROOT_RIGHTS: u64 = rights::ENUMERATE | rights::READ | rights::DE
 /// Name: provisional, minted 2026-11-26 (UTC) by milestone/190-ext4-server-read-only.
 pub const MAXIMUM_OPEN_HANDLES: usize = 256;
 
+/// **The most handles one bound badge may hold open at once**: an equal share of
+/// [`MAXIMUM_OPEN_HANDLES`] for every client window, 32. Without it one bound client could open
+/// every handle and leave every other client `EMFILE`. The unbound caller holds the endpoint's
+/// whole authority and is not limited past [`MAXIMUM_OPEN_HANDLES`]. Provisional, restrictive
+/// first.
+///
+/// Name: provisional, minted 2026-12-08 (UTC) by lane/ext4-handle-quota-per-badge.
+pub const MAXIMUM_OPEN_HANDLES_PER_BOUND_BADGE: usize =
+    MAXIMUM_OPEN_HANDLES / file_system::CLIENT_WINDOWS;
+
 /// **How old uncommitted work may grow before the server commits it**: 5 seconds, Linux ext4's
 /// `commit=` default, counted from the first change after a commit. A power cut loses at most
 /// this much acknowledged work. A named constant rather than a mount option until a caller needs
@@ -273,6 +283,19 @@ impl<V: Volume> Server<V> {
             return Err(directory::EROFS);
         }
         let handle = self.request_handle(badge, code, file_system::request_handle(w0))?;
+        // Asked before the verb runs, as `room` is, so a create never succeeds on the volume and
+        // fails on the wire.
+        if mints(code)
+            && let Binding::Bound { .. } = self.bindings.binding(badge)
+            && self
+                .owners
+                .values()
+                .filter(|&&owner| owner == badge)
+                .count()
+                >= MAXIMUM_OPEN_HANDLES_PER_BOUND_BADGE
+        {
+            return Err(TOO_MANY_OPEN_HANDLES);
+        }
         let requested = file_system::request_length_bytes(w0);
         let len = requested.min(PAGE).min(window.len());
         let bulk = requested
@@ -371,15 +394,7 @@ impl<V: Volume> Server<V> {
     /// Record that a bound badge minted the handle `code` answered with, so that no other badge
     /// can name it.
     fn claim(&mut self, badge: u64, code: file_system::Operation, minted: i64) {
-        let mints = matches!(
-            code,
-            file_system::Operation::OPEN
-                | file_system::Operation::OPENDIR
-                | file_system::Operation::CREATE
-                | file_system::Operation::MKDIR
-                | file_system::Operation::NARROW
-        );
-        if mints
+        if mints(code)
             && let Binding::Bound { .. } = self.bindings.binding(badge)
             && let Ok(minted) = u64::try_from(minted)
         {
@@ -1051,6 +1066,18 @@ fn check_name(name: &[u8]) -> Result<(), ErrorNumber> {
     } else {
         Err(directory::EINVAL)
     }
+}
+
+/// Whether a verb answers with a new handle.
+fn mints(code: file_system::Operation) -> bool {
+    matches!(
+        code,
+        file_system::Operation::OPEN
+            | file_system::Operation::OPENDIR
+            | file_system::Operation::CREATE
+            | file_system::Operation::MKDIR
+            | file_system::Operation::NARROW
+    )
 }
 
 /// A reply whose second word is 0.

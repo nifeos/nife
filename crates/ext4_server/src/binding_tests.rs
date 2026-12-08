@@ -7,8 +7,9 @@
 use file_system_contract::directory::{self, rights};
 use file_system_contract::file_system;
 
-use crate::BAD_HANDLE;
+use crate::server::MAXIMUM_OPEN_HANDLES_PER_BOUND_BADGE;
 use crate::tests::{Client, Fake, error_word};
+use crate::{BAD_HANDLE, TOO_MANY_OPEN_HANDLES};
 
 /// Badge 0, the unbadged caller, opens `docs` and binds badge `badge` to it.
 fn bound_to_docs(badge: u64) -> (Client, u64) {
@@ -222,4 +223,58 @@ fn binding_refuses_a_file_badge_zero_and_a_badge_past_the_windows() {
         c.call(file_system::Operation::BIND_SYNC, 0, 0, past).0,
         refused
     );
+}
+
+/// **One bound client cannot take every handle.** Before the quota a bound badge could open all
+/// 255 free handles, and every other client, bound or not, was then answered `EMFILE`. Now a
+/// bound badge stops at its share, a refused create leaves the volume unchanged, a close gives
+/// the share back, and the other clients still open.
+#[test]
+fn a_bound_badge_holds_at_most_its_share_of_handles() {
+    let (mut c, _) = bound_to_docs(2);
+    assert_eq!(
+        c.call(file_system::Operation::BIND, file_system::ROOT, 0, 3)
+            .0,
+        0
+    );
+    c.badge = 2;
+    let open_a = |c: &mut Client| {
+        c.named(
+            file_system::Operation::OPEN,
+            file_system::ROOT,
+            b"a.txt",
+            rights::READ,
+        )
+        .0
+    };
+    let mut held = alloc::vec::Vec::new();
+    for _ in 0..MAXIMUM_OPEN_HANDLES_PER_BOUND_BADGE {
+        let h = open_a(&mut c);
+        assert!(h > 0, "OPEN answered {h}");
+        held.push(h as u64);
+    }
+    let emfile = error_word(TOO_MANY_OPEN_HANDLES);
+    assert_eq!(open_a(&mut c), emfile);
+    assert_eq!(
+        c.named(file_system::Operation::CREATE, file_system::ROOT, b"new", 0)
+            .0,
+        emfile
+    );
+    assert!(
+        c.server
+            .volume()
+            .get(3)
+            .unwrap()
+            .children
+            .iter()
+            .all(|(name, _)| name != b"new"),
+        "a refused create left a name behind"
+    );
+    c.badge = 3;
+    assert!(c.open_directory(file_system::ROOT, b"docs") > 0);
+    c.badge = 0;
+    assert!(c.open_directory(file_system::ROOT, b"docs") > 0);
+    c.badge = 2;
+    assert_eq!(c.call(file_system::Operation::CLOSE, held[0], 0, 0).0, 0);
+    assert!(open_a(&mut c) > 0);
 }
