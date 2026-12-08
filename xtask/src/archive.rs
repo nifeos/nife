@@ -277,11 +277,13 @@ pub(crate) fn bin_names(manifest: &str) -> Result<Vec<String>, String> {
 
 /// **Whether `name` is an archive entry built outside `components/` and `fixtures/`**: a program
 /// `packages/base-image.toml` lists (`jig`, `mdr`, the FS server and `mkfs`), the ext4 server
-/// program, which only the ext4 leg packs today, or one of [`TEST_PROGRAMS`] and [`BASALT_PROGRAMS`]. Each archive builds or
+/// program and `ext4_formatter`, which only the ext4 leg packs today, or one of
+/// [`TEST_PROGRAMS`] and [`BASALT_PROGRAMS`]. Each archive builds or
 /// requires exactly these ([`blobs_built_elsewhere`]). [`check_declared_programs`] and the lookup
 /// test both ask.
 fn is_built_elsewhere(name: &str) -> bool {
     name == "ext4_server_program"
+        || name == "ext4_formatter"
         || TEST_PROGRAMS.iter().any(|(n, _)| *n == name)
         || BASALT_PROGRAMS.iter().any(|(n, _)| *n == name)
         || crate::base_image::base_programs().is_ok_and(|base| base.iter().any(|b| b == name))
@@ -561,8 +563,8 @@ fn c_library_contract_elf(triple: &str) -> std::path::PathBuf {
 }
 
 /// **The names an archive is declared to carry**: [`declared_programs`], then every program
-/// `packages/base-image.toml` lists, then the opt-ins this run set (the ext4 server program,
-/// [`TEST_PROGRAMS`], [`BASALT_PROGRAMS`]). Read apart from the blobs, so
+/// `packages/base-image.toml` lists, then the opt-ins this run set (the ext4 server program and
+/// `ext4_formatter`, [`TEST_PROGRAMS`], [`BASALT_PROGRAMS`]). Read apart from the blobs, so
 /// [`initial_ramdisk_writer::compose`] refuses a packer that dropped one on the way.
 fn listed_programs() -> Result<Vec<String>, String> {
     let mut listed: Vec<String> = declared_programs()?.to_vec();
@@ -576,6 +578,7 @@ fn listed_programs() -> Result<Vec<String>, String> {
     }
     if crate::disk::is_ext4_server_required() {
         add("ext4_server_program");
+        add("ext4_formatter");
     }
     if PACKS_TEST_PROGRAMS.load(std::sync::atomic::Ordering::Relaxed) {
         TEST_PROGRAMS.iter().for_each(|(name, _)| add(name));
@@ -594,7 +597,7 @@ fn listed_programs() -> Result<Vec<String>, String> {
 /// - The programs `packages/base-image.toml` lists that no `[[bin]]` builds: `jig` and `mdr` from
 ///   the patched farm, the FS server and `mkfs` from their own workspace. A listed program this
 ///   does not know how to build is refused by name.
-/// - The ext4 server program (milestone 190 (ext4, read and write)), when
+/// - The ext4 server program (milestone 190 (ext4, read and write)) and `ext4_formatter`, when
 ///   `NIFE_EXT4_SERVER_REQUIRED` asks for it: it links `rsext4`, which reaches test images and
 ///   nothing else.
 /// - [`TEST_PROGRAMS`], when [`PACKS_TEST_PROGRAMS`] is set.
@@ -653,9 +656,10 @@ fn blobs_built_elsewhere(
             eprintln!("{label}: building the FS server and the ext4 server program failed");
             return None;
         }
-        let elf: std::path::PathBuf = crate::disk::ext4_server_program_elf(target).into();
-        let bytes = required_blob(label, "ext4_server_program", &elf, "its build above")?;
-        blobs.push(("ext4_server_program", bytes));
+        for name in ["ext4_server_program", "ext4_formatter"] {
+            let elf: std::path::PathBuf = crate::disk::ext4_program_elf(target, name).into();
+            blobs.push((name, required_blob(label, name, &elf, "its build above")?));
+        }
     }
     if PACKS_TEST_PROGRAMS.load(std::sync::atomic::Ordering::Relaxed) {
         if let Err(e) = crate::farm::build_std_exerciser(triple) {

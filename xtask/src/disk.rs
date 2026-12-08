@@ -113,11 +113,12 @@ pub(crate) fn ext4_server_program_build(triple: &str) -> bool {
     )
 }
 
-/// The ext4 server program's ELF for a target triple.
-pub(crate) fn ext4_server_program_elf(triple: &str) -> String {
+/// The ELF of `name`, one of the ext4 server program's workspace's binaries
+/// (`ext4_server_program`, `ext4_formatter`), for a target triple.
+pub(crate) fn ext4_program_elf(triple: &str, name: &str) -> String {
     workspace_root()
         .join(format!(
-            "tools/ext4_server_program/target/{triple}/release/ext4_server_program"
+            "tools/ext4_server_program/target/{triple}/release/{name}"
         ))
         .display()
         .to_string()

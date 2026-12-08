@@ -56,6 +56,7 @@ dependencies = [
  "capability_manifest_note",
  "ext4_server",
  "file_system_contract",
+ "globally_unique_id_partition_table",
  "memory_region_heap",
  "moho_abi",
  "rsext4_volume",
@@ -67,6 +68,14 @@ dependencies = [
 name = "file_system_contract"
 version = "0.1.0"
 source = "git+https://github.com/partsfoundry/file_system_contract?rev=44c5ffc0a7976351f1987e08f66b62d096c35c02#44c5ffc0a7976351f1987e08f66b62d096c35c02"
+
+[[package]]
+name = "globally_unique_id_partition_table"
+version = "0.1.0"
+dependencies = [
+ "master_boot_record",
+ "uuid",
+]
 
 [[package]]
 name = "lock_api"
@@ -85,6 +94,10 @@ checksum = "65d91b22da179613dcf4d6ec8349563f52a363f6849e03b00dd0a185ec4a59af"
 dependencies = [
  "scopeguard",
 ]
+
+[[package]]
+name = "master_boot_record"
+version = "0.1.0"
 
 [[package]]
 name = "memory_region_heap"
@@ -217,3 +230,9 @@ dependencies = [
  "moho_abi",
  "socket_contract",
 ]
+
+[[package]]
+name = "uuid"
+version = "1.29.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3c14b15dffa2f4bd712103e857140aa04a4f2ff6e955c77d7eb8e53ee02a3b64"
