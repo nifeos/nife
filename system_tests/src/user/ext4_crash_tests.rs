@@ -27,8 +27,8 @@ use super::*;
 /// Skips unless this is the ext4 crash boot (`NIFE_EXT4_SERVER_REQUIRED`, set only by the ext4
 /// legs, with this test selected by name); fails there if the disk is missing.
 ///
-/// Falsification: unfalsified. A replay needs the ext4 crash boot, which only the
-/// `ext4-server-qemu` CI rows run.
+/// Falsification: replayable `system_tests/falsifications/user.ext4_crash_tests.ext4_crash_a_kill_mid_transaction_leaves_the_volume_consistent.patch`.
+/// Its replay is `cargo xtask ext4-crash <arch>`, since the test needs the ext4 crash boot.
 #[test_case]
 fn ext4_crash_a_kill_mid_transaction_leaves_the_volume_consistent() {
     let server = program("ext4_server_program")

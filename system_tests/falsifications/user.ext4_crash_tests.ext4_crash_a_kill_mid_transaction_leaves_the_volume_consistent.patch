@@ -1,0 +1,28 @@
+Falsifies `system_tests::user::ext4_crash_tests::ext4_crash_a_kill_mid_transaction_leaves_the_volume_consistent`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect is a missing flush: `ext4_server_program` replies to each request without committing
+the journal first (`Server::handle` in place of `Server::handle_and_commit`). The driver's first
+write is acknowledged while it lives only in the server's memory, so the kill loses it and the
+recovering server finds the volume's initial value in `cut`.
+
+Expected to fail: `std_tests::assert_a_kill_mid_transaction_recovers`'s "after a kill
+mid-transaction the file held 65 bytes that were neither payload whole", 65 being the length of
+`crash::INITIAL`. The test needs the ext4 crash boot, so replay it with
+`cargo xtask ext4-crash <arch>`, not a filtered `cargo xtask test`, under which it skips. Confirmed
+red on 2026-12-08 (UTC) on aarch64.
+
+diff --git a/tools/ext4_server_program/src/main.rs b/tools/ext4_server_program/src/main.rs
+index 0a9602a727..ffd8e5e687 100644
+--- a/tools/ext4_server_program/src/main.rs
++++ b/tools/ext4_server_program/src/main.rs
+@@ -383,7 +383,7 @@ fn start(first_argument: u64, crash_after_blocks: u64, crash_tear_bytes: u64) ->
+         }
+         // A capability receive puts the Reply's slot in `w1`, so the sender's second word, a rights
+         // mask, offset or length, is `w2`.
+-        let (r0, r1) = server.handle_and_commit(
++        let (r0, r1) = server.handle(
+             monotonic_nanoseconds(),
+             request.badge,
+             request.w0,
