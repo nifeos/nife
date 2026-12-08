@@ -9,12 +9,13 @@
 //! 3, so a thread with a bad RIP dies there with or without the exit-side check. The check's own
 //! counter, `arch::exceptions::REFUSED_USER_RETURNS`, is what tells the two apart under TCG.
 //!
-//! Name: provisional (lane/x86-noncanonical-user-rip, 2026-12-08 UTC), for the module, the file and
-//! each function.
+//! Name: provisional, minted 2026-12-08 (UTC) by lane/x86-noncanonical-user-rip, for the module
+//! and the file.
 
 use moho_abi::Error;
 
 use super::process_tests::{SPINNER, STACK_VA, call, create_process, lay_out};
+#[cfg(target_arch = "x86_64")]
 use super::*;
 use crate::capability_object::{Object, Rights};
 use crate::sched;
@@ -36,6 +37,8 @@ const SPLIT: u64 = 1 << <crate::arch::mmu::Format as page_tables::PageFormat>::S
 /// `0x0000_8000_0000_0000` took the kernel down on KVM with a double fault.
 ///
 /// Falsification: replayable `system_tests/falsifications/user.user_half_entry_tests.configure_refuses_an_entry_or_stack_outside_the_user_half.patch`
+///
+/// Name: provisional, minted 2026-12-08 (UTC) by lane/x86-noncanonical-user-rip.
 #[test_case]
 fn configure_refuses_an_entry_or_stack_outside_the_user_half() {
     let region = crate::memory_region::create(32).expect("no region");
@@ -136,6 +139,8 @@ fn configure_refuses_an_entry_or_stack_outside_the_user_half() {
 /// the check this test does not fail; the machine double-faults.
 ///
 /// Falsification: replayable `system_tests/falsifications/user.user_half_entry_tests.a_return_to_ring_three_outside_the_user_half_kills_only_the_thread.patch`
+///
+/// Name: provisional, minted 2026-12-08 (UTC) by lane/x86-noncanonical-user-rip.
 #[cfg(target_arch = "x86_64")]
 #[test_case]
 fn a_return_to_ring_three_outside_the_user_half_kills_only_the_thread() {
@@ -198,6 +203,8 @@ fn a_return_to_ring_three_outside_the_user_half_kills_only_the_thread() {
 /// no exit-side check behind it.
 ///
 /// Falsification: replayable `system_tests/falsifications/user.user_half_entry_tests.the_top_page_of_the_user_half_is_never_mapped.patch`
+///
+/// Name: provisional, minted 2026-12-08 (UTC) by lane/x86-noncanonical-user-rip.
 #[cfg(target_arch = "x86_64")]
 #[test_case]
 fn the_top_page_of_the_user_half_is_never_mapped() {
