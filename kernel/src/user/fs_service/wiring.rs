@@ -30,10 +30,18 @@ pub fn pci_block_server_was_granted_direct() -> Option<bool> {
     }
 }
 
-/// The heap budget the FS server draws RedoxFS's allocations from. RedoxFS keeps a 128 KiB
-/// compress buffer, block buffers, and small tree structures for the images phase 2 serves; 8 MiB
-/// is comfortable and is the process's hard ceiling (its `HEAP_MAXIMUM` matches).
-pub(super) const FS_BUDGET_PAGES: u64 = 2048;
+/// **The untyped budget the file server's heap draws from, in frames**: 1032, 4 MiB of heap and 8
+/// frames of page tables. The server is `ext4_server_program`, whose `HEAP_MAXIMUM` is the same 4
+/// MiB.
+///
+/// Sized by measurement. Across the whole riscv64 suite, with the server's held checkpoint images
+/// bounded at 512 KiB, its heap peaked at 0.84 MiB live, the geometric growth had committed 2 MiB,
+/// and the server's region held 513 frames: the heap and one page table. The heap's next doubling,
+/// to 4 MiB, still fits, so the budget keeps twice the measured region.
+pub(super) const FS_BUDGET_PAGES: u64 = 1032;
+
+// The margin the measurement asks for: twice the 513 frames the riscv64 suite reached.
+const _: () = assert!(FS_BUDGET_PAGES >= 2 * 513);
 
 /// One boot, one FS service, remembered here: a second wiring would put a second driver on the
 /// same virtio slot and re-bind its interrupt. The first caller receives the two readiness

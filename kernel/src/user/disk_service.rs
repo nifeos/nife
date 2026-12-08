@@ -345,8 +345,7 @@ const MAKER_STACK_PAGES: u64 = 48;
 /// refused, so a refusal cannot be explained by a smaller budget.
 ///
 /// 1.5 MiB is four times a real mount's 352 KiB high-water (§27). It is far below
-/// `fs_service::FS_BUDGET_PAGES` because an untyped is a reservation, and three 8 MiB ones do not
-/// fit in a 128 MiB test boot.
+/// `fs_service::FS_BUDGET_PAGES` because an untyped is a reservation, and a test boot has 128 MiB.
 const MAKER_BUDGET_PAGES: u64 = 384;
 
 /// The blank disk's block server, wired once per boot, since a second server on the device would

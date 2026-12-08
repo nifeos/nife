@@ -154,18 +154,23 @@ pub const UNMOUNT_FAILED: u64 = 0xE4_0003;
 const BLK_PAGE: u64 = moho_abi::layout::SERVICE_WINDOWS.page(0x5000_0000).start();
 const FILE_PAGE: u64 = BLK_PAGE + block::MAXIMUM_TRANSFER_BYTES as u64;
 
-/// The heap cap. The untyped the kernel grants is the real ceiling.
-const HEAP_MAXIMUM: u64 = 8 * 1024 * 1024;
+/// The heap cap: 4 MiB, which the kernel's file-server budget matches with its page tables on top.
+/// The riscv64 suite peaked at 0.84 MiB live, 2 MiB committed, with the held checkpoint images
+/// bounded by [`PENDING_CHECKPOINT_BYTES_MAXIMUM`]; the cap leaves room for one more doubling.
+const HEAP_MAXIMUM: u64 = 4 * 1024 * 1024;
 
 /// **The most bytes of committed block images the mount holds until their checkpoint**: 512 KiB,
 /// 128 blocks of 4 KiB. `rsext4` keeps a copy of every block each committed transaction changed
 /// until it writes them home. Unbounded, with a commit before every reply, those copies grew with
-/// the journal and exhausted the heap on riscv64; `rsext4`'s default bound, 4 MiB, is half of
+/// the journal and exhausted the heap on riscv64; `rsext4`'s default bound, 4 MiB, is all of
 /// [`HEAP_MAXIMUM`]. Past this bound the next change checkpoints first, which writes
 /// each held block home once, so a smaller bound costs only more frequent home writes.
 ///
 /// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-cut-over.
 const PENDING_CHECKPOINT_BYTES_MAXIMUM: usize = 512 * 1024;
+
+// The held images stay a small part of the heap: at most an eighth of it.
+const _: () = assert!(PENDING_CHECKPOINT_BYTES_MAXIMUM as u64 * 8 <= HEAP_MAXIMUM);
 
 #[global_allocator]
 static HEAP: memory_region_heap::MemoryRegionHeap = memory_region_heap::MemoryRegionHeap::new();

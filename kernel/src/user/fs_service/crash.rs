@@ -21,8 +21,8 @@ pub struct CrashRun {
 }
 
 /// The heap budget each of the crash test's two FS servers draws from: smaller than
-/// [`FS_BUDGET_PAGES`], because an untyped is a reservation and three 8 MiB ones do not fit in 128
-/// MiB. 2 MiB is five times a real mount's 352 KiB high-water (§27 (the filesystem service)).
+/// [`FS_BUDGET_PAGES`], because an untyped is a reservation and a test boot has 128 MiB. 2 MiB is
+/// five times a real mount's 352 KiB high-water (§27 (the filesystem service)).
 pub(super) const CRASH_BUDGET_PAGES: u64 = 512;
 
 /// The crash disk's block-service endpoint and shared block page, remembered between the two
