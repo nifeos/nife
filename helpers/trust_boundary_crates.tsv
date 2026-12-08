@@ -177,6 +177,7 @@ sink_proto	shared	retired
 slab	kernel	retired
 slabtop	userspace	components,fixtures
 slots	kernel	retired
+small_computer_system_interface_commands	host	-
 smb_proto	userspace	retired
 soak_page	shared	fixtures,kernel
 socket_contract	shared	c_library,components,cryptography_exerciser,fixtures,jig,kernel,mdr,pinned_tls_exerciser,redoxfs_server,std,std_exerciser

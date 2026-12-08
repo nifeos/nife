@@ -56,16 +56,14 @@ yanked = "deny"
 # next CVE nobody will fix. If this ever fires on something we cannot move off, the answer is an
 # `ignore` entry below WITH a written reason, per §35's rule that a dismissal is an argument.
 unmaintained = "all"
-# **One entry.** Every entry here is a known-vulnerable dependency we have decided to keep, so
-# each one carries the sentence that says why, in the `reason` field rather than only in a comment:
+# **No entries.** An entry here is a known-vulnerable dependency we have decided to keep, so it
+# carries the sentence that says why, in the `reason` field rather than only in a comment:
 # cargo-deny prints `reason` in its own output, so the argument travels with the finding instead of
 # living in a file the reader may not open.
 #
-# Keep this list short, and read the entry below as the shape the next one should take: a
-# **bounded claim about a path we do not call**, with what would end it, rather than a dismissal.
-ignore = [
-    { id = "RUSTSEC-2023-0071", reason = "The Marvin attack is a timing side channel in RSA PKCS#1 v1.5 DECRYPTION, which recovers a private key from an oracle that decrypts attacker-chosen ciphertexts. This tree uses `rsa` in exactly one place, `cryptography_provider`'s certificate and handshake signature verification, which performs public-key operations only: it holds no RSA private key, decrypts nothing, and has no oracle to offer. The advisory names a path we do not call. THIS STOPS BEING TRUE the moment anything here decrypts with `rsa`, signs with it, or uses RSA key transport; TLS 1.3 has no RSA key exchange, so the provider being TLS 1.3 only is part of what holds this claim up. Taken on calef's ruling of 2026-09-20 (\"Take rsa\") because `objects.githubusercontent.com` serves RSA 2048 and `ghcr.io` RSA 4096, so a client without RSA verification can reach GitHub and not download from it. See DECISIONS §198 (the glue is ours, the primitives are not) and nifeos/record:notes/cryptography-provider.md." },
-]
+# Keep this list short. The shape of an entry is a **bounded claim about a path we do not call**,
+# with what would end it, rather than a dismissal.
+ignore = []
 
 [licenses]
 version = 2
@@ -217,8 +215,8 @@ deny = [
     { crate = "rayon-core", wrappers = ["rayon"], reason = "reached only through rayon (#1892)" },
     # `rsext4` is adopted as the ext4 server's implementation (record#420, ruled 2026-12-04 UTC),
     # through one adapter: `rsext4_volume` (crates/rsext4_volume, in the `ext4` package), which
-    # every shipped graph that serves ext4 links and whose `ext4_from_tree` writes the ext4 twin of
-    # base-image's launch volume. Two test-only graphs take it directly: `ext4_oracle`, the oracle
+    # every shipped graph that serves ext4 links and whose `ext4_from_tree` writes base-image's
+    # launch volume and the boot disks. Two test-only graphs take it directly: `ext4_oracle`, the oracle
     # of milestone 190 (ext4, read and write), and `rsext4-fuzz`, its own fuzz target bodies, in the
     # ext4 fuzz workspace (tools/ext4_oracle_fuzz). Nothing else may take it, so a second path into `rsext4`
     # is a decision and not a dependency line.
@@ -243,11 +241,11 @@ skip = [
     # are in `components`. Neither version is ours to choose, and bitflags is macros over an
     # integer, so two copies cost compile time and no behavior. Drops when smoltcp takes bitflags 2.
     { crate = "bitflags@1.3.2", reason = "smoltcp 0.14's; pulldown-cmark takes 2.x. Goes away when smoltcp moves to bitflags 2" },
-    # `tools/ext4_server_program` links talc, which takes lock_api 0.4, and `rsext4`, whose
-    # `spinning_top` 0.4 takes lock_api 0.5. Neither version is ours to choose. `rsext4` is adopted
-    # (record#420), so this is an exception a shipped graph will hold once the ext4 server enters
-    # an image (milestone 1131 (ext4 becomes the launch store, and Linux reads the image)). No other
-    # graph holds both.
+    # `tools/ext4_server_program`, the ext4 server program of the `ext4` package, links talc, which
+    # takes lock_api 0.4, and `rsext4`, whose `spinning_top` 0.4 takes lock_api 0.5. Neither version
+    # is ours to choose. `rsext4` is adopted (record#420), so this is a shipped graph's exception,
+    # and the image holds it once milestone 1131 (ext4 becomes the launch store, and Linux reads the
+    # image) boots the program. No other graph holds both.
     { crate = "lock_api@0.4.14", reason = "talc's, beside rsext4's lock_api 0.5 in ext4_server_program; goes away when talc or spinning_top moves" },
 ]
 

@@ -57,11 +57,6 @@ def oq_first_line:
   (capture(oq_heading_re + "\\s*(?<l>[^\n]*)").l // "")
   | gsub("^\\s+|\\s+$"; "");
 
-def oq_is_ask:
-  (. // "") as $t
-  | ($t | test(oq_heading_re))
-    and (($t | oq_first_line) | test("^(\\*\\*)?(Nothing|None)\\.?(\\*\\*)?$"; "i") | not);
-
 # Each ask section of a text, as {heading: its line number, first: its first non-empty line, text}:
 # from the heading to the next heading of level 1 to 3, or the end. A `####` inside stays in it.
 def oq_ask_sections:
@@ -77,12 +72,25 @@ def oq_ask_sections:
   | map({ heading, text: (.lines | join("\n")),
           first: ([.lines[] | gsub("^\\s+|\\s+$"; "") | select(. != "")] | first // "") });
 
+# A section that says it asks nothing. Two forms. "Nothing." or "None." alone on the first line, with
+# whatever follows. Or a first line that opens with "Nothing", "None", "No question" or "No
+# questions" as a word ("Nothing for this change. The fuzz host's four parked causes still need ...",
+# #4581, 2026-12-08 UTC, which the drain read as a question) provided that no question mark appears
+# anywhere in the section: a real question after such an opening still counts.
+def oq_section_asks_nothing:
+  (.first | test("^(\\*\\*)?(Nothing|None)\\.?(\\*\\*)?$"; "i"))
+  or ((.first | test("^(\\*\\*)?(Nothing|None|No questions?)\\b"; "i"))
+      and (.text | contains("?") | not));
+
+def oq_is_ask:
+  [ oq_ask_sections[] | select(oq_section_asks_nothing | not) ] | length > 0;
+
 # The ask sections that ask nothing: no question mark anywhere in the section, and not the
 # "Nothing." form. A request for something to happen after the merge reads this way, and belongs
 # under `## After this merges`.
 def oq_unasked_sections:
   [ oq_ask_sections[]
-    | select((.first | test("^(\\*\\*)?(Nothing|None)\\.?(\\*\\*)?$"; "i")) | not)
+    | select(oq_section_asks_nothing | not)
     | select(.text | contains("?") | not) ];
 
 def oq_is_ruling:

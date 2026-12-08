@@ -96,12 +96,12 @@
 <path class="seg s3" d="M567.5,147.9 V99.2 Q567.5,95.2 571.5,95.2 H593.3 Q597.3,95.2 597.3,99.2 V147.9 Z"><title>2026W49, other comments: 99.0</title></path>
 <text class="mut" x="582.4" y="342" font-size="10" text-anchor="middle">2026W49</text>
 <text class="fg val" x="582.4" y="90.2" font-size="10" text-anchor="middle">430.0</text>
-<rect class="seg s0" x="612.6" y="293.4" width="29.8" height="30.6"><title>2026W50, kernel/src code: 57.4</title></rect>
-<rect class="seg s1" x="612.6" y="278.1" width="29.8" height="15.4"><title>2026W50, kernel/src comments: 28.9</title></rect>
-<rect class="seg s2" x="612.6" y="147.9" width="29.8" height="130.1"><title>2026W50, other code: 244.6</title></rect>
-<path class="seg s3" d="M612.6,147.9 V99.3 Q612.6,95.3 616.6,95.3 H638.3 Q642.3,95.3 642.3,99.3 V147.9 Z"><title>2026W50, other comments: 98.9</title></path>
+<rect class="seg s0" x="612.6" y="293.4" width="29.8" height="30.6"><title>2026W50, kernel/src code: 57.5</title></rect>
+<rect class="seg s1" x="612.6" y="278.0" width="29.8" height="15.4"><title>2026W50, kernel/src comments: 28.9</title></rect>
+<rect class="seg s2" x="612.6" y="146.6" width="29.8" height="131.4"><title>2026W50, other code: 247.0</title></rect>
+<path class="seg s3" d="M612.6,146.6 V97.4 Q612.6,93.4 616.6,93.4 H638.3 Q642.3,93.4 642.3,97.4 V146.6 Z"><title>2026W50, other comments: 100.0</title></path>
 <text class="mut" x="627.5" y="342" font-size="10" text-anchor="middle">2026W50</text>
-<text class="fg val" x="627.5" y="90.3" font-size="10" text-anchor="middle">429.9</text>
+<text class="fg val" x="627.5" y="88.4" font-size="10" text-anchor="middle">433.4</text>
 <rect class="s3" x="672" y="64" width="11" height="11" rx="2"/>
 <text class="fg" y="74" font-size="11"><tspan x="689" dy="0">other comments</tspan></text>
 <rect class="s2" x="672" y="83" width="11" height="11" rx="2"/>

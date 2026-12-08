@@ -124,7 +124,7 @@ fn a_link_sized_one_block_or_more_reads_as_an_error() {
                 name.len() as u64,
             )
             .expect("a request the contract packs");
-            let (r0, _) = server.handle(0, w0, rights::READ, &mut window);
+            let (r0, _) = server.handle(0, 0, w0, rights::READ, &mut window);
             assert_eq!(r0, error::word(ext4_server::TOO_MANY_SYMBOLIC_LINKS));
         }
     }

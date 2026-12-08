@@ -12,6 +12,10 @@
 //!   now), rule 4): a payload that is a tuple, an `Option` or `()`, a struct from another crate
 //!   (`REGIONS`' `RegionTable`, `ASIDS`), and every lock outside the kernel. Each crate letters its
 //!   own structs in its own repository.
+//! - The lock is not fair (`test_and_set_lock`): a waiter, interrupts masked, can lose every round
+//!   to a core that retakes it. In the seeded system call driver under KVM, `schedule` waited up to
+//!   170 ms for `IPC_TABLES`. `sched::preemption`'s `TICK_SEEN` keeps that core's threads running;
+//!   nothing bounds the wait. A ticket lock (OpenBSD's `__mp_lock`) would, at an unmeasured cost.
 
 use core::marker::PhantomData;
 use core::mem::ManuallyDrop;

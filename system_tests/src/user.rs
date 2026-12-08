@@ -485,6 +485,12 @@ mod filesystem_tests;
 #[cfg(all(test, initial_ramdisk))]
 mod ext4_server_tests;
 
+/// **A kill mid-transaction leaves an ext4 volume consistent**: milestone 37 (prove RedoxFS's crash
+/// consistency)'s crash test with `ext4_server_program` in place of the RedoxFS server, in a boot
+/// of its own (`cargo xtask ext4-crash`). Skips unless an ext4 leg attached the disk.
+#[cfg(all(test, initial_ramdisk))]
+mod ext4_crash_tests;
+
 /// **The network path**: virtio-net, DHCP, the socket contract, name resolution, TCP, HTTP and
 /// `std::net`. aarch64 only; the RISC-V twins are in `riscv64_virtual_io_tests`.
 #[cfg(all(test, initial_ramdisk))]
@@ -1008,6 +1014,16 @@ mod revocation_window_tests;
 #[cfg(test)]
 mod map_revocation_window_tests;
 
+/// **A revoke whose own capability is taken away before its sweep takes nothing**
+/// (lane/revoke-rechecks-its-capability, 2026-12-08 UTC, provisional). The `REVOKE` arms held
+/// between their rights check and their sweep while another holder takes the invoker's capability.
+/// Its own header has the reasoning.
+///
+/// Cross-ISA: the frame and device sweeps and the seam are portable kernel code (DECISIONS §19); the
+/// port-range test is x86_64 only, as the object is.
+#[cfg(test)]
+mod revoke_authority_window_tests;
+
 /// **A seeded system call driver with a shadow model** (milestone 752 (a seeded system call driver with a
 /// shadow model), provisional). Random capability operations from a seed, every answer and every table
 /// predicted by a model and compared. Its own header has the oracle, the replay and the `BUGS`;
@@ -1027,6 +1043,12 @@ mod system_call_fuzzer_tests;
 /// Cross-ISA: one portable body over every architecture's per-core tick count (DECISIONS §19).
 #[cfg(test)]
 mod every_core_tick_budget_tests;
+
+/// **A core whose switch takes longer than a tick still runs its threads** (`sched::preemption`'s
+/// `TICK_SEEN`). A pending tick never switches out the thread just switched in.
+/// Cross-ISA: one portable body over every architecture's tick (DECISIONS §19).
+#[cfg(test)]
+mod slow_switch_tests;
 
 /// **A core waiting for `IPC_TABLES` is overtaken at most once by each other core**
 /// (`sync::InterruptSafeTicketLock`), and the longest and median wait under contention from every

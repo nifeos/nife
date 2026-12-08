@@ -513,7 +513,7 @@ pub fn initialize() {
             // this is its virtual address there; this kernel is the domain's only driver.
             unsafe {
                 crate::drivers::aplic::initialize(
-                    super::mmu::phys_to_virt(aplic.region.start) as usize,
+                    super::mmu::phys_to_virt(aplic.region.start()) as usize,
                     aplic.sources,
                 );
             }
@@ -588,13 +588,13 @@ pub(crate) fn print_summary() {
         crate::println!(
             "  interrupts       : AIA, {} supervisor interrupt files at {:#018x} with {} identities",
             files.len(),
-            files.region.start,
+            files.region.start(),
             files.identities,
         );
         if let Some(aplic) = aia.platform_controller {
             crate::println!(
                 "                     APLIC at {:#018x}, {} sources by message",
-                aplic.region.start,
+                aplic.region.start(),
                 aplic.sources,
             );
         }

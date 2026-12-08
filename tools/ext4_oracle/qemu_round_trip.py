@@ -11,7 +11,7 @@ Usage: qemu_round_trip.py <architecture> <work-directory>
    (fixtures/src/fs_test_client/ext4_workload.rs has its words);
 2. formats a 64 MiB image with `mkfs.ext4 -d` from that tree, at 4 KiB blocks;
 3. boots the system tests on that architecture, filtered to `ext4_server_tests`, with the image as
-   the sixth block device (`NIFE_EXT4_DISK`) and the test-only server program packed
+   the sixth block device (`NIFE_EXT4_DISK`), required rather than skipped
    (`NIFE_EXT4_SERVER_REQUIRED`). The guest reads the files Linux wrote, copies the repository
    into `copy/` through the server, writes new files, renames, removes, sets an extended attribute
    and syncs, and the server unmounts the volume before the run ends;
@@ -19,7 +19,10 @@ Usage: qemu_round_trip.py <architecture> <work-directory>
    else (the renamed file at its new name only, the removed file and directory gone, the written
    bytes and the attribute's value as the guest wrote them); the copied repository read back with
    `debugfs -R rdump` must match the original byte for byte; `borg check --verify-data` must pass
-   on it, and `borg extract` of its second archive must equal the source tree.
+   on it, and `borg extract` of its second archive must equal the source tree;
+5. judges the ext4 filesystem `ext4_formatter` made in the blank disk's data partition
+   (`target/nifefs-blank.img`): `e2fsck -fn` on a copy of the partition must find it clean, and
+   `debugfs` must read back the file the formatter wrote.
 
 Each step that fails stops the run with what it printed. Needs borg 1.4 (borg_round_trip.py pins
 the version), e2fsprogs 1.47 or later, Linux, and what `script/test` needs.
@@ -38,6 +41,12 @@ import borg_round_trip as borg  # noqa: E402
 
 ARCHITECTURES = ('aarch64', 'riscv64', 'x86_64')
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+BLANK = os.path.join(ROOT, 'target', 'nifefs-blank.img')
+# The data partition's place on the blank disk, in 512-byte sectors, and the file the formatter
+# writes into it: `moho_abi::blank_disk` (DATA, MADE_NAME, MADE_BODY).
+DATA_FIRST_SECTOR, DATA_LAST_SECTOR = 30720, 129_023
+MADE_NAME = 'made-on-target'
+MADE_BODY = b'CRK57: this filesystem was created on the target\n'
 
 # What the guest writes, as (path, length, seed) of borg_round_trip.py's stream.
 LINUX_STREAM = ('linux/stream.bin', 200_000, 5)
@@ -145,6 +154,19 @@ def judge(work, source, repository, image):
         sys.exit(f'qemu_round_trip.py: the archive extracted from the copy differs: {differ}')
 
 
+def judge_formatted(work):
+    """Step 5: the partition `ext4_formatter` made, copied out of the blank disk."""
+    partition = os.path.join(work, 'formatted.img')
+    with open(BLANK, 'rb') as disk, open(partition, 'wb') as out:
+        disk.seek(DATA_FIRST_SECTOR * 512)
+        out.write(disk.read((DATA_LAST_SECTOR + 1 - DATA_FIRST_SECTOR) * 512))
+    borg.run(['e2fsck', '-fn', partition])
+    body = subprocess.run(['debugfs', '-R', f'cat /{MADE_NAME}', partition], capture_output=True,
+                          env=borg.ENVIRONMENT, check=True).stdout
+    if body != MADE_BODY:
+        sys.exit(f'qemu_round_trip.py: /{MADE_NAME} in the formatted partition holds {body!r}')
+
+
 def main():
     if len(sys.argv) != 3 or sys.argv[1] not in ARCHITECTURES:
         sys.exit(f'usage: qemu_round_trip.py <{"|".join(ARCHITECTURES)}> <work-directory>')
@@ -158,9 +180,11 @@ def main():
     source, repository, image, lines = prepare(work)
     boot(architecture, image)
     judge(work, source, repository, image)
+    judge_formatted(work)
     print(f'qemu_round_trip.py: {architecture}: {lines} script lines through ext4_server; e2fsck '
           f'clean, every change on the volume and no other, the copied repository reads back byte '
-          f'for byte, borg check passes, the archive extracts equal')
+          f'for byte, borg check passes, the archive extracts equal; the filesystem ext4_formatter '
+          f'made is clean and holds its file')
 
 
 if __name__ == '__main__':

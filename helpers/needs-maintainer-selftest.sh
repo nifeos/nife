@@ -175,13 +175,16 @@ falsify 'select($last == null or (nm_parked([$last.labels.nodes[]?.name]) | not)
 #     ask in the body: ask-no-hold. 215 the labeler's own comment quoting the heading: nothing. 216
 #     its needs-maintainer cause gone: clear. 217 case 206 already wearing needs-maintainer:
 #     clear, and still held. 218 a post-merge task under `## After this merges`, unlabeled:
-#     nothing, since that heading asks calef nothing. Issues 301 (held, no ask) and 302 (an ask in the body, unlabeled)
+#     nothing, since that heading asks calef nothing. 219 a section opening "Nothing for this change."
+#     with no question mark (#4581): nothing. 220 the same opening with a question mark in the
+#     section: ask-no-hold. 221 "Nothing." alone on its line, a question mark later:
+#     nothing (the #1651 form is exact). Issues 301 (held, no ask) and 302 (an ask in the body, unlabeled)
 #     take the first two causes, and come back as issues.
 #     The repair is asymmetric (calef, #1792, 2026-10-06 UTC): `+hold` marks the ADD of
 #     needs-architect the drain makes itself (ask-no-hold, surface-no-hold), with no
 #     needs-maintainer; hold-no-ask only flags. Section 5b holds the other half: the drain never
 #     removes needs-architect.
-arch_want='["202:pr:label:hold-no-ask","203:pr:label:hold-no-ask","205:pr:label:hold-no-ask","206:pr:hold+hold:ask-no-hold","209:pr:hold+hold:ask-no-hold","212:pr:hold+hold:surface-no-hold","214:pr:hold+hold:ask-no-hold","216:pr:clear","217:pr:clear+hold","301:issue:label:hold-no-ask","302:issue:hold+hold:ask-no-hold"]'
+arch_want='["202:pr:label:hold-no-ask","203:pr:label:hold-no-ask","205:pr:label:hold-no-ask","206:pr:hold+hold:ask-no-hold","209:pr:hold+hold:ask-no-hold","212:pr:hold+hold:surface-no-hold","214:pr:hold+hold:ask-no-hold","216:pr:clear","217:pr:clear+hold","220:pr:hold+hold:ask-no-hold","301:issue:label:hold-no-ask","302:issue:hold+hold:ask-no-hold"]'
 arch_decide() {
 	jq -c --arg l needs-maintainer --argjson now "$(jq -n '"2026-10-03T22:00:00Z" | fromdateiso8601')" \
 		"$1"'[ nm_decide($l; $now; 30; {})
@@ -209,6 +212,7 @@ arch_falsify 'select(($labeled_at | nm_ts) <= $now - $minutes * 60)' 'select(tru
 arch_falsify '(oq_has_label("needs-architect") or oq_has_label("architect-ruled") or oq_has_label("held-by-lane")) | not' 'true' "surface-no-hold's label exemption"
 arch_falsify '(.labelEvents.nodes[]? | select(.label.name == "architect-ruled" or .label.name == "held-by-lane") | .createdAt)' 'empty' 'a ruling label closing an ask'
 arch_falsify '(Nothing|None)' '(NEVER-EMPTY)' 'the "Nothing." exemption'
+arch_falsify '(Nothing|None|No questions?)' '(NEVER-EMPTY)' 'the "Nothing for this change" exemption'
 arch_falsify 'def nm_hold_causes: ["ask-no-hold", "surface-no-hold"];' 'def nm_hold_causes: [];' 'the drain adding needs-architect itself'
 arch_falsify 'def nm_hold_causes: ["ask-no-hold", "surface-no-hold"];' 'def nm_hold_causes: ["ask-no-hold", "surface-no-hold", "hold-no-ask"];' 'hold-no-ask staying flag-only'
 

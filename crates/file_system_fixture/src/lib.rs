@@ -1394,6 +1394,31 @@ pub mod crash {
     pub const SAW_NEITHER: u64 = 0x0037_00FF;
 }
 
+/// The ext4 test leg's vocabulary: the START argument that lets a test stop the ext4 server, and
+/// the words the server sends on its readiness endpoint about its volume.
+///
+/// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-server-shipped.
+pub mod ext4_leg {
+    /// The server's first START argument when a message on its file endpoint that carries no
+    /// Reply is the order to unmount and exit. Every other value, `0` on every shipped boot,
+    /// leaves such a message unanswered and the server serving.
+    ///
+    /// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-server-shipped.
+    pub const STOP_ON_SEND: u64 = 0x0E40_5709;
+    /// The readiness word when the server refused the volume: nothing is served.
+    ///
+    /// Name: provisional, minted 2026-12-01 (UTC) by lane/190-ext4-server-qemu.
+    pub const MOUNT_REFUSED: u64 = 0xE4_0001;
+    /// The word after a stop when the volume unmounted cleanly.
+    ///
+    /// Name: provisional, minted 2026-12-01 (UTC) by lane/190-ext4-server-qemu.
+    pub const UNMOUNTED: u64 = 0xE4_0002;
+    /// The word after a stop when the unmount failed: the volume may need its journal replayed.
+    ///
+    /// Name: provisional, minted 2026-12-01 (UTC) by lane/190-ext4-server-qemu.
+    pub const UNMOUNT_FAILED: u64 = 0xE4_0003;
+}
+
 pub mod image {
     //! The test image as a plan a harness can run. [`for_each`] visits every directory and file the
     //! image holds, parents first, so a harness can stage it through any filesystem. [`verify`] reads a

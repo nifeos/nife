@@ -378,8 +378,8 @@ pub(crate) fn for_each_reserved_region(
     if let Some(aia) = crate::memory::advanced_interrupt_architecture() {
         let files = aia.interrupt_files.region;
         each(page_tables::domain::DirectMemoryAccessRegion {
-            base: files.start,
-            size: files.size_bytes,
+            base: files.start(),
+            size: files.size_bytes(),
             writable: true,
         });
     }

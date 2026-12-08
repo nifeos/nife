@@ -125,7 +125,7 @@ primitive_benchmark_contract = { version = "0.1.0", path = "../crates/primitive_
 system_log_contract = { version = "0.1.0", path = "../crates/system_log_contract" }
 nifefs = { version = "0.1.0", path = "../crates/nifefs" }
 direct_memory_access_validator = { version = "0.1.0", path = "../crates/direct_memory_access_validator" }
-file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "44c5ffc0a7976351f1987e08f66b62d096c35c02" }
+file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "bbb23be27de64a8a7ecb616dc969b6c1cd6969f7" }
 # Optional, and only for the `bench` feature's filesystem benchmark (see the feature below):
 # the throughput and walk shapes are test data since milestone 886 (the filesystem test fixture
 # moves to its own crate), and nothing that boots links them.
@@ -142,7 +142,7 @@ jh7110_entropy = { version = "0.3.0-pre.3", git = "https://github.com/partsfound
 # `memory::initialize`'s discovery of the controller's window. Pure logic; the volatile half is the
 # kernel driver. On radon the TRNG's register file read as all zeros on 2026-09-04 because
 # nothing had ungated its clocks, which is the whole reason this is a dependency.
-jh7110_clock_and_reset = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/jh7110_clock_and_reset", rev = "c1012ed3ad9ac9a5c560b86869a7397bdcc4b9c5" }
+jh7110_clock_and_reset = { version = "0.1.0-pre.3", git = "https://github.com/partsfoundry/jh7110_clock_and_reset", rev = "627cf092745faad32a21ab662efc77219c36ef88" }
 # The JH7110's PCI Express root complex (milestone 163 (the JH7110's PCIe root complex)), for
 # `drivers::jh7110_pci_express`: the bring-up sequence and the root port's bus and window words.
 # Pure logic; the volatile half is the kernel driver.
@@ -160,7 +160,7 @@ designware_mobile_storage = { version = "0.1.0-pre.7", git = "https://github.com
 # Sector 0 of a card: the MBR's partition entries and the scratch range before the first partition
 # (`kernel/src/storage_bench_steps.rs`). It left `designware_mobile_storage` for a crate of its own.
 master_boot_record = { version = "0.1.0", path = "../crates/master_boot_record" }
-device_tree_blob = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/device_tree_blob", rev = "3b07534e6ad806f769e9a69b7938d7f2f287cda2" }
+device_tree_blob = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/device_tree_blob", rev = "f6b5b857e0138b2ed405145beac58b5ec8fb8f07" }
 pci_configuration_space = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/pci_configuration_space", rev = "a83bde2b6acff9fe4be83a5e369c2a2c5ce96900" }
 # The `e1000e` NIC family's register map, descriptors and ring logic (milestone 494 (a driver for the
 # network card a PC actually has)): the kernel resets the device and programs the rings' bases from
