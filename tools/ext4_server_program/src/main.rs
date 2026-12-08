@@ -268,7 +268,11 @@ impl rsext4_volume::WallClock for GrantedClock {
         const SECOND: u64 = 1_000_000_000;
         // One thread serves every request, so a load and a store are not raced.
         let last = self.last.load(Ordering::Relaxed);
-        let stamp = match self.page.as_ref().and_then(|clock| clock.wall_nanoseconds()) {
+        let stamp = match self
+            .page
+            .as_ref()
+            .and_then(|clock| clock.wall_nanoseconds())
+        {
             Some(reading) => reading.max(last.saturating_add(1)),
             None if last == 0 => rsext4_volume::FIXED_SECONDS * SECOND,
             None => last.saturating_add(SECOND),
