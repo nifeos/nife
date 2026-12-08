@@ -1,16 +1,22 @@
 //! A flattened device tree with one node under the root, for the unit tests that need a tree QEMU
 //! will not emit. Written out by hand because the crate has no tree writer.
+//!
+//! Name: provisional, minted 2026-12-08 (UTC) by lane lane/pci-host-bridge-ranges-from-device-tree-blob.
 
 extern crate std;
 use std::vec::Vec;
 
 /// Big-endian cells, as a property value holds them.
+///
+/// Name: provisional, minted 2026-12-08 (UTC) by lane lane/pci-host-bridge-ranges-from-device-tree-blob.
 pub fn cells(words: &[u32]) -> Vec<u8> {
     words.iter().flat_map(|w| w.to_be_bytes()).collect()
 }
 
 /// A blob whose root declares two address and two size cells, as `jh7110.dtsi` does, and holds
 /// one node named `name` with `properties`.
+///
+/// Name: provisional, minted 2026-12-08 (UTC) by lane lane/pci-host-bridge-ranges-from-device-tree-blob.
 pub fn tree_with_node(name: &[u8], properties: &[(&[u8], &[u8])]) -> Vec<u8> {
     let mut strings = Vec::new();
     let mut structure = Vec::new();
@@ -66,6 +72,8 @@ pub fn tree_with_node(name: &[u8], properties: &[(&[u8], &[u8])]) -> Vec<u8> {
 
 /// A PCI host bridge node `bridge` whose `ranges` is `ranges`, with the properties
 /// `Node::pci_host_bridge_ranges` requires.
+///
+/// Name: provisional, minted 2026-12-08 (UTC) by lane lane/pci-host-bridge-ranges-from-device-tree-blob.
 pub fn bridge_with_ranges(ranges: &[u8]) -> Vec<u8> {
     tree_with_node(
         b"pci@0",
