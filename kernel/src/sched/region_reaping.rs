@@ -170,14 +170,11 @@ pub(super) fn reap_region_objects(base: u64, end: u64) -> Result<(), ()> {
     // that removes rescans for one victim at a time, because a list of victims would be a scratch
     // array on one of the kernel's deepest frames (nifeos/record:notes/stack-high-water.md).
     let mut cursor = 0;
-    loop {
-        let Some((slot, name)) = next_slot_in(
-            &sched.rendezvous_table,
-            cursor,
-            |entry: &RendezvousPageAddress| (base..end).contains(&entry.address()),
-        ) else {
-            break;
-        };
+    while let Some((slot, name)) = next_slot_in(
+        &sched.rendezvous_table,
+        cursor,
+        |entry: &RendezvousPageAddress| (base..end).contains(&entry.address()),
+    ) {
         cursor = slot + 1;
 
         // Wake inside the drain, not from a list. `drain_waiters` pops each entry before calling

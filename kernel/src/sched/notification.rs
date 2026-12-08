@@ -347,14 +347,11 @@ pub(super) fn take_bound_signal(sched: &mut IpcTables, tid: ThreadId) -> Option<
 /// The caller holds `IPC_TABLES`.
 pub(super) fn reap_region_notifications(sched: &mut IpcTables, base: u64, end: u64) {
     let mut cursor = 0;
-    loop {
-        let Some((slot, key)) = next_slot_in(
-            &sched.notification_table,
-            cursor,
-            |entry: &NotificationPageAddress| (base..end).contains(&entry.address()),
-        ) else {
-            break;
-        };
+    while let Some((slot, key)) = next_slot_in(
+        &sched.notification_table,
+        cursor,
+        |entry: &NotificationPageAddress| (base..end).contains(&entry.address()),
+    ) {
         cursor = slot + 1;
         if let Some(page) = notification_of(sched, key.to_bits()) {
             page.state.drain_waiters(|w| {

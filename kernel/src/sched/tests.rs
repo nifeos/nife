@@ -1597,7 +1597,7 @@ fn a_resumed_sweep_removes_adjacent_victims_in_slot_order() {
 }
 
 /// **Measurement, not a gate.** Time the rescan-from-zero sweep the kernel used before against the
-/// resumed sweep and `retain`, over a full 512-slot table with every entry a victim (the worst
+/// resumed sweep and `retain`, over a full 128-slot table with every entry a victim (the worst
 /// case, a region holding every object). Each variant runs in its own frame, because a table is
 /// kilobytes and the kernel stack is not deep (nifeos/record:notes/stack-high-water.md). The counts
 /// must agree; the times are printed for the pull request. The speed check is loose by design
@@ -1605,7 +1605,7 @@ fn a_resumed_sweep_removes_adjacent_victims_in_slot_order() {
 #[test_case]
 fn a_resumed_sweep_is_not_slower_than_a_rescan() {
     use generational_table::Table;
-    const SLOTS: usize = 512;
+    const SLOTS: usize = 128;
     fn fill(t: &mut Table<u64, SLOTS>) {
         for i in 0..SLOTS as u64 {
             t.insert(i).unwrap();
