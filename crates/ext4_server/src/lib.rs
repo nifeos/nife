@@ -33,6 +33,12 @@
 //! - A commit the volume makes on its own (a full journal) leaves the server's deadline running,
 //!   so the deadline then commits once more, with less or nothing to carry.
 //! - `SETXATTR` of a kind other than `RAW` answers `EINVAL`: an ext4 attribute keeps no kind.
+//! - `READDIR` caches a directory's whole listing, so one directory whose listing alone passes
+//!   `server::MAXIMUM_LISTING_CACHE_BYTES` is still held whole and can exhaust the heap. Bounding
+//!   it means reading a window of the directory per reply rather than all of it.
+//! - `UNBIND` cannot close a handle the badge minted that another badge is now bound to, since
+//!   `CLOSE` refuses a grant's root. That handle stays open, counted against the server's handle
+//!   budget, until the other badge is unbound too.
 //!
 //! Name: provisional (milestone 190 phase 1's lane). The crate, [`Server`], [`Volume`],
 //! [`Sectors`], [`BlockDevice`] and every public item below are the lane's proposals; calef names
