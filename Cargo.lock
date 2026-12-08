@@ -498,8 +498,8 @@ dependencies = [
 
 [[package]]
 name = "extensible_host_controller_interface"
-version = "0.1.0-pre.6"
-source = "git+https://github.com/partsfoundry/extensible_host_controller_interface?rev=8d2eb653464941cf37207bfafcefcdf13dea8e95#8d2eb653464941cf37207bfafcefcdf13dea8e95"
+version = "0.1.0-pre.7"
+source = "git+https://github.com/partsfoundry/extensible_host_controller_interface?rev=d58cca3788faca3da0d9cfc86e0aa3c376690c7d#d58cca3788faca3da0d9cfc86e0aa3c376690c7d"
 
 [[package]]
 name = "file_allocation_table"
@@ -597,9 +597,9 @@ dependencies = [
 
 [[package]]
 name = "generational_table"
-version = "0.1.0"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5373f7ad980c01d69fcbfa128856c39ee7b8550792fef5f1c78b83ee396e253f"
+checksum = "06d1a8ba75549ef3aaeee32ff6aec1e6ff0f9e9d6ad4d1cc1fa95ae866c95006"
 
 [[package]]
 name = "generator"
@@ -749,8 +749,8 @@ source = "git+https://github.com/partsfoundry/intrusive_queue?rev=6a844ebe36803b
 
 [[package]]
 name = "jh7110_clock_and_reset"
-version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/jh7110_clock_and_reset?rev=9df12302a2b3f0e443ae9e157337b1d127e992b8#9df12302a2b3f0e443ae9e157337b1d127e992b8"
+version = "0.1.0-pre.2"
+source = "git+https://github.com/partsfoundry/jh7110_clock_and_reset?rev=c1012ed3ad9ac9a5c560b86869a7397bdcc4b9c5#c1012ed3ad9ac9a5c560b86869a7397bdcc4b9c5"
 
 [[package]]
 name = "jh7110_clock_and_reset_contract"
@@ -1048,7 +1048,7 @@ dependencies = [
 [[package]]
 name = "moho_abi"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/nifeos/moho_abi?rev=f94183f4fc5c50f4e72884bf9d4d8e087067c50c#f94183f4fc5c50f4e72884bf9d4d8e087067c50c"
+source = "git+https://github.com/nifeos/moho_abi?rev=66697fd76ad0eeba1821c356d703c092bbe77c3b#66697fd76ad0eeba1821c356d703c092bbe77c3b"
 
 [[package]]
 name = "moho_partition_types"
@@ -1135,8 +1135,8 @@ dependencies = [
 
 [[package]]
 name = "pci_configuration_space"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/pci_configuration_space?rev=8f9385772b86f4afae327a5db0cc82cdc90aa25d#8f9385772b86f4afae327a5db0cc82cdc90aa25d"
+version = "0.1.0-pre.1"
+source = "git+https://github.com/partsfoundry/pci_configuration_space?rev=a83bde2b6acff9fe4be83a5e369c2a2c5ce96900#a83bde2b6acff9fe4be83a5e369c2a2c5ce96900"
 
 [[package]]
 name = "periodic_deadline"
@@ -1451,8 +1451,8 @@ dependencies = [
 
 [[package]]
 name = "static_elf"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/static_elf?rev=3b31044315460d94b91a9796472a7bba31fd1829#3b31044315460d94b91a9796472a7bba31fd1829"
+version = "0.1.0-pre.1"
+source = "git+https://github.com/partsfoundry/static_elf?rev=ae5b40a72c8ed3c2fda305136c9499ab22ca4f60#ae5b40a72c8ed3c2fda305136c9499ab22ca4f60"
 
 [[package]]
 name = "std_runtime_contract"

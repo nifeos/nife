@@ -22,22 +22,25 @@ pub(crate) fn program_msi(bus_device_function: BusDeviceFunction, target: MsiTar
     };
     cfg_write32(
         bus_device_function,
-        capability.message_address_low(),
+        capability.message_address_low().offset(),
         target.message_address as u32,
     );
     if capability.is_64_bit() {
         cfg_write32(
             bus_device_function,
-            capability.message_address_low() + 4,
+            capability.message_address_low().offset() + 4,
             (target.message_address >> 32) as u32,
         );
     }
     // The data register is 16 bits, and the dword holding it has the (64-bit) layout's reserved
     // half or the next register above it; a read-modify-write keeps whichever it is.
-    let old = cfg_read32(bus_device_function, capability.message_data_register());
+    let old = cfg_read32(
+        bus_device_function,
+        capability.message_data_register().offset(),
+    );
     cfg_write32(
         bus_device_function,
-        capability.message_data_register(),
+        capability.message_data_register().offset(),
         (old & 0xffff_0000) | (target.data & 0xffff),
     );
     let head = cfg_read32(bus_device_function, capability.capability_offset());

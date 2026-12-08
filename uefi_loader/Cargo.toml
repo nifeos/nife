@@ -66,7 +66,7 @@ screen_hold = []
 # It is not "in between" the two shapes §46 allows: `static_elf` is ours, in its own repository, with no
 # dependencies of its own, and the alternative to depending on it is the duplicate this milestone
 # deleted.
-static_elf = { version = "0.1.0", git = "https://github.com/partsfoundry/static_elf", rev = "3b31044315460d94b91a9796472a7bba31fd1829" }
+static_elf = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/static_elf", rev = "ae5b40a72c8ed3c2fda305136c9499ab22ca4f60" }
 
 # **The painter the kernel uses, so the loader's last word and the kernel's first are the same
 # letters** (milestone 243's early-boot half). The loader paints one line into the framebuffer as
@@ -104,7 +104,7 @@ boot_slot = { version = "0.1.0", path = "../crates/boot_slot" }
 # GPT reader in the one place in the tree that must agree with the installer byte for byte.
 globally_unique_id_partition_table = { version = "0.1.0", path = "../crates/globally_unique_id_partition_table" }
 # The boot slot's partition type, which the installer writes and the chooser looks for.
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "f94183f4fc5c50f4e72884bf9d4d8e087067c50c" }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "66697fd76ad0eeba1821c356d703c092bbe77c3b" }
 uuid = { version = "1.28.0", default-features = false }
 
 # **The device-tree reader this loader's writers are tested against, and the riscv64 loader's own

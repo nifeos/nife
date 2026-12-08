@@ -28,7 +28,7 @@ publish = false
 # pages (`std_runtime_contract`), and the system calls a `std` program has no binding for
 # (`user_mode_runtime`, `moho_abi`).
 [dependencies]
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "f94183f4fc5c50f4e72884bf9d4d8e087067c50c" }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "66697fd76ad0eeba1821c356d703c092bbe77c3b" }
 domain_name_resolution_contract = { path = "../crates/domain_name_resolution_contract" }
 file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "44c5ffc0a7976351f1987e08f66b62d096c35c02" }
 program_table = { path = "../crates/program_table" }
@@ -36,7 +36,7 @@ http_response = { path = "../crates/http_response" }
 capability_manifest_note = { path = "../crates/capability_manifest_note" }
 # Finding each program's manifest note in a package, to list what it asks the owner for at install
 # (milestone 892 (a std program at the prompt holds the network and a resolver)).
-static_elf = { version = "0.1.0", git = "https://github.com/partsfoundry/static_elf", rev = "3b31044315460d94b91a9796472a7bba31fd1829" }
+static_elf = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/static_elf", rev = "ae5b40a72c8ed3c2fda305136c9499ab22ca4f60" }
 package_archive = { path = "../crates/package_archive" }
 # What is installed, for `list -u`: the installed-programs table's reader and where it lives.
 installed_programs = { path = "../crates/installed_programs" }

@@ -14,7 +14,7 @@ use jh7110_clock_and_reset::{
     ALWAYS_ON_WINDOW, AlwaysOn, ClockId, DeviceProperties, DeviceSpecifier, DeviceSpecifiers,
     MAXIMUM_REGISTER_ENTRIES, POWER_MANAGEMENT_CHIP_BUS_BRING_UP, PhysicalRegion, Plan,
     RegisterWindow, SYSTEM_TOP_GROUP_WINDOW, SYSTEM_WINDOW, Step, System, SystemTopGroup,
-    WindowLocation,
+    TransmitParent, WindowLocation,
 };
 
 /// The steps [`PowerManagementChipBus`] holds: the published trees name one gate and one reset.
@@ -319,7 +319,7 @@ pub fn pmic_bus(tree: &DeviceTreeBlob<'_>) -> Result<PowerManagementChipBus, Err
 /// Name: provisional.
 pub fn first_ethernet_port_transmit_parent(
     tree: &DeviceTreeBlob<'_>,
-) -> Result<Result<Option<Step<AlwaysOn>>, jh7110_clock_and_reset::Error<Error>>, Error> {
+) -> Result<Result<Option<TransmitParent>, jh7110_clock_and_reset::Error<Error>>, Error> {
     for compatible in super::designware_ethernet::COMPATIBLES {
         if tree
             .node_property_compatible(compatible, b"compatible")?

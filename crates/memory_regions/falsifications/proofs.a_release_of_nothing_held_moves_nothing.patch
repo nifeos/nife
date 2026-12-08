@@ -21,6 +21,6 @@ index 10e92b9ae..98b072db4 100644
 -        }
 -        *held -= 1;
 +        *held = held.saturating_sub(1);
-         self.release(name, Counted::Object(kind));
+         self.release(key, Counted::Object(kind));
          true
      }

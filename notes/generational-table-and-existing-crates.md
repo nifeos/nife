@@ -19,7 +19,7 @@ already relies on, and proofs, one of which `slotmap` fails.
 
 `generational_table::Table<T, N>` (about 820 lines with its tests and harnesses, no dependencies,
 `#![forbid(unsafe_code)]`) stores `[Option<T>; N]` beside `[u32; N]` generations. It names an entry with an
-`EntryName<T>`, a `u64` tagged with the entry type: the slot's generation in the high 32 bits and
+`Key<T>`, a `u64` tagged with the entry type: the slot's generation in the high 32 bits and
 the slot index in the low 32. Remove bumps the slot's
 generation with a saturating add, so every copy of the old name fails the compare from then on, slot
 reused or not. A slot whose generation reaches `u32::MAX` retires and is never filled again. The kernel holds seven tables of it (threads, rendezvous, notifications, timers,
@@ -32,7 +32,7 @@ Each of these is a requirement some kernel code depends on today:
 2. A `const fn new`. Every kernel table lives in a `static` behind a lock
    (`kernel/src/sched/ipc_tables.rs`), so the constructor must run at compile time.
 3. The boot thread's id is whatever name the table returns for the first insert. No table mints
-   `u64::MAX` (`EntryName::NEVER_MINTED`), which is `cpu::NO_TID`.
+   `u64::MAX` (`Key::NEVER_MINTED`), which is `cpu::NO_TID`.
 4. The slot index is reachable. `slot_of` returns it, because the thread table keeps control
    blocks in a parallel pool where pool slot *i* is table slot *i*.
 5. A resumable walk. `iter_from(slot)` yields `(slot, name, &T)` from a slot onward, and
@@ -93,7 +93,7 @@ generational table. `triple_arena`'s 226k recent downloads arrive through its de
 
 | crate | storage | fixed `N` | `const new` | handle | generation and overflow | free slots |
 |---|---|---|---|---|---|---|
-| nife | `[Option<T>; N]` + `[u32; N]` | yes | yes | `EntryName<T>`, a typed `u64`, generation high, slot low; first is `0` | per slot, `u32`, saturates: the slot retires after 2^32 - 1 occupants and never wraps | first-fit scan, lowest slot |
+| nife | `[Option<T>; N]` + `[u32; N]` | yes | yes | `Key<T>`, a typed `u64`, generation high, slot low; first is `0` | per slot, `u32`, saturates: the slot retires after 2^32 - 1 occupants and never wraps | first-fit scan, lowest slot |
 | `slotmap` | `Vec`, sentinel at index 0 | no | no | `KeyData { idx: u32, version: NonZeroU32 }`; `as_ffi` packs version high, index low; first is `0x1_0000_0001` | per slot, odd while occupied, so wraps after 2^31 reuses (its docs say so) | intrusive LIFO list |
 | `thunderdome` | `Vec` | no | yes (`Vec::new`) | `Index { slot: u32, generation: NonZeroU32 }`; `to_bits` packs generation high, slot low; first is `0x1_0000_0000` | per slot, `checked_add(1).unwrap_or(1)`, so it wraps past zero after 2^32 - 1 | LIFO list |
 | `generational-arena` | `Vec` | runtime only (`try_insert` refuses when full) | no | `(usize, u64)`, 16 bytes | one `u64` counter for the whole arena, bumped on remove | LIFO list |
@@ -246,7 +246,7 @@ should say what it is not for, and send growable tables to `slotmap` or `thunder
 the costs in its `BUGS` section: O(N) first-fit insert, one `Option` tag per slot, and a slot
 retiring after 2^32 - 1 occupants.
 
-The public name type is a typed key, `EntryName<T>`, as every growable candidate's is
+The public name type is a typed key, `Key<T>`, as every growable candidate's is
 (notes/generational-names.md, "Typed names"). One thing stays open after this ruling and is not
 asked here: whether the README states expected demand as low, in the words of the measurement
 above.

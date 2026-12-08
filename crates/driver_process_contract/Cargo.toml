@@ -20,11 +20,11 @@ confinement_attackers = []
 
 [dependencies]
 # Each window is a pair page, checked at compile time against the address-space map.
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "f94183f4fc5c50f4e72884bf9d4d8e087067c50c" }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "66697fd76ad0eeba1821c356d703c092bbe77c3b" }
 # The JH7110 Ethernet control process's handoff and report carry the driver crate's types.
 designware_ethernet_quality_of_service = { version = "0.1.0-pre.4", git = "https://github.com/partsfoundry/designware_ethernet_quality_of_service", rev = "d45568e396538ec19e9010999312536eb26dcce2" }
 # The xHCI register window is drawn from the controller's decoded capability registers.
-extensible_host_controller_interface = { version = "0.1.0-pre.6", git = "https://github.com/partsfoundry/extensible_host_controller_interface", rev = "8d2eb653464941cf37207bfafcefcdf13dea8e95" }
+extensible_host_controller_interface = { version = "0.1.0-pre.7", git = "https://github.com/partsfoundry/extensible_host_controller_interface", rev = "d58cca3788faca3da0d9cfc86e0aa3c376690c7d" }
 # The PMIC route's spawn words carry the I2C master's standard-mode timing.
 designware_inter_integrated_circuit = { version = "0.1.0", path = "../designware_inter_integrated_circuit" }
 # The block server answers `blk`, and its block size sets how many card sectors a block is.
@@ -32,7 +32,7 @@ file_system_contract = { version = "0.1.0", git = "https://github.com/partsfound
 # The NVMe handoff's doorbell stride bound is checked against the crate's doorbell arithmetic.
 non_volatile_memory_express = { version = "0.1.0-pre.7", git = "https://github.com/partsfoundry/non_volatile_memory_express", rev = "278492ed7b2b43d4bbb44e4f2027ddd5934d5dec" }
 # The virtio window is drawn from the function's capability list, which `pci` walks.
-pci_configuration_space = { version = "0.1.0", git = "https://github.com/partsfoundry/pci_configuration_space", rev = "8f9385772b86f4afae327a5db0cc82cdc90aa25d" }
+pci_configuration_space = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/pci_configuration_space", rev = "a83bde2b6acff9fe4be83a5e369c2a2c5ce96900" }
 # Each window's kind is a startup page entry kind.
 startup_page_contract = { version = "0.1.0", path = "../startup_page_contract" }
 

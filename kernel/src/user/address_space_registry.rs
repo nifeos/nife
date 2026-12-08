@@ -122,11 +122,11 @@ static USER_SPACES: crate::sync::InterruptSafeMutualExclusionLock<
 
 /// The registry's typed name for an address space's name. A temporary adapter: an address space
 /// is still named by a `u64` across the kernel, and this module is the one edge where that word
-/// becomes the registry's `EntryName`. It goes when `Object::AddressSpace` carries the
-/// `EntryName` itself.
+/// becomes the registry's `Key`. It goes when `Object::AddressSpace` carries the
+/// `Key` itself.
 #[inline(always)]
-const fn space_entry(name: u64) -> generational_table::EntryName<Registered> {
-    generational_table::EntryName::from_bits(name)
+const fn space_entry(name: u64) -> generational_table::Key<Registered> {
+    generational_table::Key::from_bits(name)
 }
 
 /// **The registry's static footprint in bytes**, for the boot that reports it (§249's
@@ -187,9 +187,9 @@ pub fn user_address_space_create(region: u64) -> Result<u64, moho_abi::Error> {
     // maps one from its parent's rate, and most callers build nothing like an ELF process.
     let name = USER_SPACES
         .lock()
-        .insert_with_name(|_| Registered { space, bound: None })
+        .insert_with_key(|_| Registered { space, bound: None })
         .ok()
-        .map(generational_table::EntryName::to_bits);
+        .map(generational_table::Key::to_bits);
     // On a refusal the closure is dropped uncalled, and `space`'s `Drop` forgets the root, frees
     // the ASID and gives the count back; the page stays spent on the caller's budget. Nothing is
     // left to undo here, and a second free could take the ASID from a space given it since.
@@ -363,8 +363,8 @@ pub(crate) fn register_bound_address_space(
     let mut spaces = USER_SPACES.lock();
     let mut copy = None;
     spaces
-        .insert_with_name(|name| {
-            copy = Some(BoundSpace::of(name.to_bits(), &space));
+        .insert_with_key(|key| {
+            copy = Some(BoundSpace::of(key.to_bits(), &space));
             Registered {
                 space: {
                     let mut space = space;
@@ -433,9 +433,9 @@ pub(crate) fn reap_address_spaces_in_region(base: u64, end: u64) {
 pub fn readopt_user_address_space(space: AddressSpace) -> Option<u64> {
     USER_SPACES
         .lock()
-        .insert_with_name(|_| Registered { space, bound: None })
+        .insert_with_key(|_| Registered { space, bound: None })
         .ok()
-        .map(generational_table::EntryName::to_bits)
+        .map(generational_table::Key::to_bits)
 }
 
 #[cfg(test)]
@@ -480,7 +480,7 @@ mod tests {
 
         {
             let mut spaces = USER_SPACES.lock();
-            while spaces.insert_with_name(|_| placeholder()).is_ok() {}
+            while spaces.insert_with_key(|_| placeholder()).is_ok() {}
         }
         let refused = user_address_space_create(region);
         loop {
