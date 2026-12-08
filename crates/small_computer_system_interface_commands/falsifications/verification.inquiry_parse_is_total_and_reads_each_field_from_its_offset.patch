@@ -1,0 +1,20 @@
+Falsifies `small_computer_system_interface_commands::verification::inquiry_parse_is_total_and_reads_each_field_from_its_offset`.
+
+The defect: the removable bit is read from bit 6 of byte 1 instead of bit 7 (RMB). A host would
+then treat a removable stick as fixed, and a fixed disk as removable, on whatever byte 1 holds.
+
+Expected to fail: the harness assertion that `is_removable` equals bit 7 of byte 1, on any reply
+whose bits 7 and 6 of byte 1 differ.
+diff --git a/crates/small_computer_system_interface_commands/src/inquiry.rs b/crates/small_computer_system_interface_commands/src/inquiry.rs
+index 03969ba823..834e2886e2 100644
+--- a/crates/small_computer_system_interface_commands/src/inquiry.rs
++++ b/crates/small_computer_system_interface_commands/src/inquiry.rs
+@@ -130,7 +130,7 @@ impl StandardInquiryData {
+         Ok(Self {
+             peripheral_qualifier: PeripheralQualifier(bytes[0] >> 5),
+             peripheral_device_type: PeripheralDeviceType(bytes[0] & 0x1F),
+-            removable: bytes[1] & 0x80 != 0,
++            removable: bytes[1] & 0x40 != 0,
+             version: Version(bytes[2]),
+             response_data_format: bytes[3] & 0x0F,
+             additional_length: bytes[4],

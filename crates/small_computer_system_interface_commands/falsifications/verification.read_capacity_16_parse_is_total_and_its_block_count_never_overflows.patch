@@ -1,0 +1,22 @@
+Falsifies `small_computer_system_interface_commands::verification::read_capacity_16_parse_is_total_and_its_block_count_never_overflows`.
+
+The defect: the READ CAPACITY (16) parse accepts a last address of `u64::MAX`, so
+`logical_block_count` adds one past the top of a `u64`.
+
+Expected to fail: the harness assertion that an accepted reply has a last address below
+`u64::MAX`, and the arithmetic overflow check in `logical_block_count`, on a reply of twelve bytes
+or more whose first eight bytes are all `0xFF` and whose block length is not zero.
+diff --git a/crates/small_computer_system_interface_commands/src/read_capacity.rs b/crates/small_computer_system_interface_commands/src/read_capacity.rs
+index 1b0040a0a6..6464af2fef 100644
+--- a/crates/small_computer_system_interface_commands/src/read_capacity.rs
++++ b/crates/small_computer_system_interface_commands/src/read_capacity.rs
+@@ -76,9 +76,6 @@ impl Capacity {
+         if length == 0 {
+             return Err(ParseError::ZeroLogicalBlockLength);
+         }
+-        if last == u64::MAX {
+-            return Err(ParseError::LastLogicalBlockAddressTooLarge);
+-        }
+         Ok(Self {
+             last_logical_block_address: last,
+             logical_block_length_bytes: length,

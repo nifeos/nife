@@ -1,0 +1,21 @@
+Falsifies `small_computer_system_interface_commands::verification::sense_parse_is_total_and_reads_each_format_from_its_own_offsets`.
+
+The defect: descriptor-format sense data takes its sense key from byte 2 (the fixed format's
+offset) instead of byte 1. A host would then read the additional sense code's low bits as the key,
+and retry a medium error or give up on a unit attention.
+
+Expected to fail: the harness assertion that a descriptor-format sense key equals bits 3 to 0 of
+byte 1, on any descriptor-format reply whose bytes 1 and 2 differ in their low four bits.
+diff --git a/crates/small_computer_system_interface_commands/src/sense.rs b/crates/small_computer_system_interface_commands/src/sense.rs
+index 70a6da27aa..1e21d08fba 100644
+--- a/crates/small_computer_system_interface_commands/src/sense.rs
++++ b/crates/small_computer_system_interface_commands/src/sense.rs
+@@ -175,7 +175,7 @@ impl SenseData {
+             }
+             SenseFormat::Descriptor => {
+                 require(bytes, Self::DESCRIPTOR_HEADER_LENGTH)?;
+-                (bytes[1] & 0x0F, bytes[2], bytes[3])
++                (bytes[2] & 0x0F, bytes[2], bytes[3])
+             }
+         };
+         Ok(Self {
