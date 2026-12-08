@@ -81,25 +81,26 @@ if [ -n "$NIFE_DISK" ]; then
         echo "qemu-runner-riscv64: $PCI_DISK does not exist (run mkdisk first; it writes both images)" >&2
         exit 1
     fi
-    # The RedoxFS image (milestone 32 phase 2), the SECOND mmio block device. Placed BEFORE the
-    # nifefs disk on the command line on purpose: QEMU's virt assigns virtio-mmio devices to
-    # slots in REVERSE command-line order, and the kernel finds block devices by ascending slot, so
-    # the nifefs disk must be the LAST mmio device to keep slot 0 (find_block_device -> nifefs,
-    # the phase-1 tests), leaving RedoxFS at slot 1 (find_block_device_n(1) -> RedoxFS). Soft:
-    # present only when the test flow built it. Created host-side by tools/redoxfs_host.
-    REDOXFS_DISK="${NIFE_DISK%.img}-redoxfs.img"
-    REDOXFS_MMIO=""
-    if [ -f "$REDOXFS_DISK" ]; then
-        REDOXFS_MMIO="-drive file=$REDOXFS_DISK,if=none,format=raw,id=hd2 -device virtio-blk-device,drive=hd2"
+    # The file disk, an ext4 volume (milestone 1131 (ext4 becomes the launch store, and Linux reads
+    # the image)), the SECOND mmio block device. Placed BEFORE the nifefs disk on the command line
+    # on purpose: QEMU's virt assigns virtio-mmio devices to slots in REVERSE command-line order,
+    # and the kernel finds block devices by ascending slot, so the nifefs disk must be the LAST
+    # mmio device to keep slot 0 (find_block_device -> nifefs, the phase-1 tests), leaving the file
+    # disk at slot 1 (find_block_device_n(1), the file server's). Soft: present only when the test
+    # flow built it. Created host-side by `ext4_from_tree` (crates/rsext4_volume).
+    FILE_DISK="${NIFE_DISK%.img}-file.img"
+    FILE_MMIO=""
+    if [ -f "$FILE_DISK" ]; then
+        FILE_MMIO="-drive file=$FILE_DISK,if=none,format=raw,id=hd2 -device virtio-blk-device,drive=hd2"
     fi
-    # NIFE_REDOXFS_PCI=1 makes it a PCI function behind the IOMMU instead, so the kernel grants it
+    # NIFE_FILE_DISK_PCI=1 makes it a PCI function behind the IOMMU instead, so the kernel grants it
     # direct (milestone 1202 (direct transports for the other four virtio drivers)). No other mmio
     # disk is attached, and 0xe.0 sorts before the PCI disk's 0x10.0, so it is still the second
     # block device, and slot 14's line, line 2, is neither the display's nor the keyboard's
     # (see their slots).
     # Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
-    if [ -n "$NIFE_REDOXFS_PCI" ] && [ -f "$REDOXFS_DISK" ]; then
-        REDOXFS_MMIO="-drive file=$REDOXFS_DISK,if=none,format=raw,id=hd2 -device virtio-blk-pci,drive=hd2,disable-legacy=on,iommu_platform=on,addr=0xe.0"
+    if [ -n "$NIFE_FILE_DISK_PCI" ] && [ -f "$FILE_DISK" ]; then
+        FILE_MMIO="-drive file=$FILE_DISK,if=none,format=raw,id=hd2 -device virtio-blk-pci,drive=hd2,disable-legacy=on,iommu_platform=on,addr=0xe.0"
     fi
     # The crash test's own RedoxFS image (milestone 37), the third mmio block device, at slot 2, and
     # FIRST on the command line because slots are assigned in reverse of it. The twin of the aarch64
@@ -123,7 +124,7 @@ if [ -n "$NIFE_DISK" ]; then
     fi
     # The blank image (milestone 57's write half), the FIFTH mmio block device, at slot 4. It goes
     # FIRST on the command line for the same reason as the others: slot assignment is the reverse of
-    # command-line order, so the five land at nifefs=0, redoxfs=1, crash=2, gpt=3, blank=4, which
+    # command-line order, so the five land at nifefs=0, file=1, crash=2, gpt=3, blank=4, which
     # is what `find_block_device_n` counts and what `disk_service::BLANK_DISK` asks for. This one
     # arrives as 64 MiB of ZEROS: the guest writes the partition table and then the filesystem
     # inside it, and the post-run host check reads both back. Its own disk, regenerated every run,
@@ -148,10 +149,10 @@ if [ -n "$NIFE_DISK" ]; then
         fi
         EXT4_MMIO="-drive file=$NIFE_EXT4_DISK,if=none,format=raw,id=hd6 -device virtio-blk-device,drive=hd6"
     fi
-    if [ -n "$NIFE_REDOXFS_PCI" ]; then
+    if [ -n "$NIFE_FILE_DISK_PCI" ]; then
         CRASH_MMIO="" GPT_MMIO="" BLANK_MMIO="" EXT4_MMIO=""
     fi
-    DISK="$EXT4_MMIO $BLANK_MMIO $GPT_MMIO $CRASH_MMIO $REDOXFS_MMIO -drive file=$NIFE_DISK,if=none,format=raw,id=hd0 -device virtio-blk-device,drive=hd0 -drive file=$PCI_DISK,if=none,format=raw,id=hd1 -device virtio-blk-pci,drive=hd1,disable-legacy=on,iommu_platform=on,addr=0x10.0"
+    DISK="$EXT4_MMIO $BLANK_MMIO $GPT_MMIO $CRASH_MMIO $FILE_MMIO -drive file=$NIFE_DISK,if=none,format=raw,id=hd0 -device virtio-blk-device,drive=hd0 -drive file=$PCI_DISK,if=none,format=raw,id=hd1 -device virtio-blk-pci,drive=hd1,disable-legacy=on,iommu_platform=on,addr=0x10.0"
 fi
 
 # **Modern virtio-mmio is a property of the BUS, not of the disks, so the switch that selects it
@@ -266,9 +267,9 @@ fi
 #
 # **Slot 0x11, so line 1**: a root-bus function's INTx is `(slot + pin - 1) % 4`, and a device
 # granted direct holds its line alone. Of the placed functions, line 0 is the PCI disk's and the
-# e1000e's, line 2 the RedoxFS disk's under NIFE_REDOXFS_PCI, and line 3 the keyboard's. The
+# e1000e's, line 2 the file disk's under NIFE_FILE_DISK_PCI, and line 3 the keyboard's. The
 # functions QEMU places itself (virtio-net-pci, virtio-rng-pci and, when attached, the NVMe drive)
-# take slots 1 to 3 in that order, so they share lines 1 to 3 with the display, the RedoxFS disk and
+# take slots 1 to 3 in that order, so they share lines 1 to 3 with the display, the file disk and
 # the keyboard. That is harmless: in swish-check their drivers poll on a shared line or bind none.
 # Left to QEMU, the display's slot moves whenever another device's does, and it can land on a line a
 # direct grant holds.

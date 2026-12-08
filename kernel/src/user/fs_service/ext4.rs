@@ -2,8 +2,8 @@
 //! leg): `ext4_server_program` on a drive Linux's `mkfs.ext4` made, and an
 //! `fs_test_client` that runs the script the host put on it.
 //!
-//! The launch volume stays RedoxFS; this disk is attached only on a run that asks for it
-//! (`NIFE_EXT4_DISK`), and the program is packed only then (`NIFE_EXT4_SERVER_REQUIRED`).
+//! This disk is attached only on a run that asks for it (`NIFE_EXT4_DISK`); the boot disks are
+//! the program's too, through the ordinary file service.
 //!
 //! Name: provisional, minted 2026-12-01 (UTC) by lane/190-ext4-server-qemu, for the module and
 //! the file.
@@ -27,7 +27,7 @@ pub struct Ext4Run {
 
 /// The mmio slot (PCI ordinal on x86_64) the ext4 disk arrives on: after the five fixtures, which
 /// take 0 to 4.
-const EXT4_DISK_INDEX: usize = 5;
+pub(super) const EXT4_DISK_INDEX: usize = 5;
 
 /// The bank of `FS_STACK_PHYS` and the mapping list this server takes: after the ordinary
 /// service's and the crash test's two.
@@ -73,7 +73,7 @@ pub fn start_ext4(
             file_ep,
             file_shared,
             ready,
-            budget_pages: FS_BUDGET_PAGES,
+            budget_pages: EXT4_SERVER_BUDGET_PAGES,
             crash: (server_argument, 0, 0),
             // One client, on window 0.
             extra_windows: 0,

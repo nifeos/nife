@@ -3,8 +3,11 @@
 //! client window the kernel maps, so a client of the file-service contract writes an ext4 volume
 //! and Linux reads it back.
 //!
-//! Before each receive the serve loop commits the volume when [`Server::commit_deadline`] has
-//! passed.
+//! **Each reply follows its commit** ([`Server::handle_and_commit`]): a request that changed the
+//! volume has its journal transaction committed before the program replies, so a server that dies
+//! or a machine that loses power after a reply loses nothing that reply acknowledged, the guarantee
+//! RedoxFS gives by committing each write. A refused commit is answered as the volume's error and
+//! retried before each later receive once [`Server::commit_deadline`] has passed.
 //!
 //! # Capability contract (the slots `redoxfs_server` takes, wired by `spawn_fs_server`)
 //! - **slot 0**: an untyped budget, the heap's.
@@ -15,26 +18,24 @@
 //!   once the volume is mounted, or [`MOUNT_REFUSED`] and exits; and, after a test's stop,
 //!   [`UNMOUNTED`] or [`UNMOUNT_FAILED`].
 //! - **slot 4** (optional): the clock page's `PageFrame`, `READ`, which the spawner maps read-only
-//!   at [`CLOCK_VIRTUAL_ADDRESS`]. Without it, or before the clock is set, a change carries
-//!   [`rsext4_volume::FIXED_SECONDS`].
+//!   at [`CLOCK_VIRTUAL_ADDRESS`]. Without it, or before the clock is set, the first change
+//!   carries [`rsext4_volume::FIXED_SECONDS`] and each later one a second more.
 //! - **[`BLK_PAGE`]** and **[`FILE_PAGE`]**: the block channel and client windows, mapped as there.
 //!
-//! **The first START argument may enable a test's stop.** When it is [`STOP_ON_SEND`], a message
-//! on the file endpoint that carries no Reply is the order to stop: the program unmounts the
-//! volume, which commits the journal and leaves the file system clean for `e2fsck -fn`, says how
-//! that went on the readiness endpoint, and exits. A client of the contract always `CALL`s, so no
-//! request of the contract can mean it, and only the kernel's test leg passes the argument. Every
-//! other boot passes `0`, and such a message is dropped unanswered. A shipped store stops as
-//! milestone 853 (orderly shutdown closes the sync window) says, on a channel the starter holds.
+//! **The first START argument may enable a test's stop** ([`STOP_ON_SEND`]) **or arm the crash
+//! injector** (`inject`). Every boot but a test's passes `0`.
 //!
 //! # BUGS
 //!
-//! - An idle server commits only when the next request arrives: the loop holds no timer, so a
-//!   change waits past [`ext4_server::COMMIT_INTERVAL_NANOSECONDS`] if no request follows it. A
-//!   `SYNC` or the stop commits it.
+//! - A commit for every mutating request costs write speed: each one writes the journal's
+//!   descriptor, the changed metadata blocks and a commit block, and flushes, where grouped
+//!   commits would write a busy block once per interval. A timer would allow grouping only if an
+//!   acknowledged write still survives a server restart.
 //! - Each block is one `CALL`: a 64 KiB write is sixteen round trips to the block server.
 //! - A volume never unmounted, every one but a test's, keeps its journal's recovery flag set
 //!   between commits, so a reader of the partition while it is mounted finds a journal to replay.
+//! - Every build carries the crash injector, which only the starter (never a client) can arm. A
+//!   build feature, as `file_service_restart_probe` is, would keep it out of shipped images.
 //!
 //! Name: provisional, minted 2026-12-01 (UTC) by lane/190-ext4-server-qemu. calef names programs.
 
@@ -42,6 +43,9 @@
 #![no_main]
 
 extern crate alloc;
+
+use alloc::sync::Arc;
+use core::sync::atomic::{AtomicU64, Ordering};
 
 use ext4_server::{BlockDevice, ErrorNumber, INPUT_OUTPUT_ERROR, Server};
 use file_system_contract::{block, file_system};
@@ -68,10 +72,69 @@ const CLOCK_VIRTUAL_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES.page(0x00c0_0000
 /// The first START argument that makes a Reply-less message on the file endpoint the order to
 /// unmount and exit: `file_system_fixture::ext4_leg::STOP_ON_SEND`, which this workspace cannot
 /// import, since a shipped program links no test data. The kernel's test leg passes it and no
-/// other spawner does.
+/// other spawner does. On that order the program unmounts the volume, which commits the journal and
+/// leaves the file system clean for `e2fsck -fn`, says how that went on the readiness endpoint, and
+/// exits. A client of the contract always `CALL`s, so no request of the contract can mean it. On
+/// every other boot such a message is dropped unanswered; a shipped store stops as milestone 853
+/// (orderly shutdown closes the sync window) says, on a channel the starter holds.
 ///
 /// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-server-shipped.
 pub const STOP_ON_SEND: u64 = 0x0E40_5709;
+
+/// The readiness word the crash injector sends just before it traps:
+/// `file_system_fixture::crash::CUT`, for the reason [`STOP_ON_SEND`] is.
+///
+/// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-cut-over.
+pub const CUT: u64 = 0x0C07_DEAD;
+
+/// The crash injector, armed by a non-zero first START argument other than [`STOP_ON_SEND`] and
+/// inert otherwise, under the rules `redoxfs_server`'s follows, from milestone 37 (prove RedoxFS's
+/// crash consistency). The program dies inside the `WRITE` request the first argument counts, from
+/// 1, after letting through as many block writes in it as the second argument says, laying the
+/// first bytes of the last one, as many as the third argument says, over the old block. It sends
+/// [`CUT`] on the readiness endpoint and traps. Zero, on every boot but a test's, leaves it inert.
+/// `system_initializer`'s restart probe passes `[2, 1, 2048]`.
+mod inject {
+    use core::sync::atomic::{AtomicU64, Ordering};
+
+    /// Which `WRITE` request to die in, from 1. Zero means never.
+    ///
+    /// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-cut-over.
+    pub static AT_WRITE: AtomicU64 = AtomicU64::new(0);
+    /// Block writes to allow inside that request before dying.
+    ///
+    /// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-cut-over.
+    pub static AFTER_BLOCKS: AtomicU64 = AtomicU64::new(0);
+    /// Bytes of the final block that reach the disk (0 means the write never happens).
+    ///
+    /// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-cut-over.
+    pub static TEAR_BYTES: AtomicU64 = AtomicU64::new(0);
+    static WRITES_SEEN: AtomicU64 = AtomicU64::new(0);
+    static BLOCKS: AtomicU64 = AtomicU64::new(0);
+    static ARMED: AtomicU64 = AtomicU64::new(0);
+
+    /// The serve loop begins a `WRITE`: arm the injector if this is the one.
+    ///
+    /// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-cut-over.
+    pub fn note_write() {
+        let at = AT_WRITE.load(Ordering::Relaxed);
+        if at != 0 && WRITES_SEEN.fetch_add(1, Ordering::Relaxed) + 1 == at {
+            ARMED.store(1, Ordering::Relaxed);
+        }
+    }
+
+    /// Before each block write: `Some(n)` when this is the one to tear at `n` bytes and die on.
+    ///
+    /// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-cut-over.
+    pub fn tear_now() -> Option<usize> {
+        if ARMED.load(Ordering::Relaxed) == 0 {
+            return None;
+        }
+        let n = BLOCKS.fetch_add(1, Ordering::Relaxed) + 1;
+        (n == AFTER_BLOCKS.load(Ordering::Relaxed))
+            .then(|| TEAR_BYTES.load(Ordering::Relaxed) as usize)
+    }
+}
 
 /// The readiness word when `rsext4` refused the volume: nothing is served. This and the two words
 /// below are `file_system_fixture::ext4_leg`'s, for the reason [`STOP_ON_SEND`] is.
@@ -93,8 +156,23 @@ pub const UNMOUNT_FAILED: u64 = 0xE4_0003;
 const BLK_PAGE: u64 = moho_abi::layout::SERVICE_WINDOWS.page(0x5000_0000).start();
 const FILE_PAGE: u64 = BLK_PAGE + block::MAXIMUM_TRANSFER_BYTES as u64;
 
-/// The heap cap. The untyped the kernel grants is the real ceiling.
-const HEAP_MAXIMUM: u64 = 8 * 1024 * 1024;
+/// The heap cap: 4 MiB, which the kernel's file-server budget matches with its page tables on top.
+/// The riscv64 suite peaked at 0.84 MiB live, 2 MiB committed, with the held checkpoint images
+/// bounded by [`PENDING_CHECKPOINT_BYTES_MAXIMUM`]; the cap leaves room for one more doubling.
+const HEAP_MAXIMUM: u64 = 4 * 1024 * 1024;
+
+/// **The most bytes of committed block images the mount holds until their checkpoint**: 512 KiB,
+/// 128 blocks of 4 KiB. `rsext4` keeps a copy of every block each committed transaction changed
+/// until it writes them home. Unbounded, with a commit before every reply, those copies grew with
+/// the journal and exhausted the heap on riscv64; `rsext4`'s default bound, 4 MiB, is all of
+/// [`HEAP_MAXIMUM`]. Past this bound the next change checkpoints first, which writes
+/// each held block home once, so a smaller bound costs only more frequent home writes.
+///
+/// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-cut-over.
+const PENDING_CHECKPOINT_BYTES_MAXIMUM: usize = 512 * 1024;
+
+// The held images stay a small part of the heap: at most an eighth of it.
+const _: () = assert!(PENDING_CHECKPOINT_BYTES_MAXIMUM as u64 * 8 <= HEAP_MAXIMUM);
 
 #[global_allocator]
 static HEAP: memory_region_heap::MemoryRegionHeap = memory_region_heap::MemoryRegionHeap::new();
@@ -146,6 +224,20 @@ impl BlockDevice for IpcBlocks {
         index: u64,
         data: &[u8; block::BLOCK_BYTES],
     ) -> Result<(), ErrorNumber> {
+        if let Some(tear) = inject::tear_now() {
+            // A torn write: the first `tear` new bytes over the old block, then death with the
+            // commit unwritten, announced first so the waiting side knows the kill was the
+            // injector's.
+            if tear > 0 {
+                Self::result(Self::call(block::Operation::READ, index))?;
+                let tear = tear.min(data.len());
+                // SAFETY: as below; the old block's bytes are in the channel from the read.
+                unsafe { core::ptr::copy_nonoverlapping(data.as_ptr(), BLK_PAGE as *mut u8, tear) };
+                Self::result(Self::call(block::Operation::WRITE, index))?;
+            }
+            send(READY, CUT, 0, 0);
+            panic!();
+        }
         // SAFETY: as in `read_block`; the block server reads the block from the channel's start.
         unsafe { core::ptr::copy_nonoverlapping(data.as_ptr(), BLK_PAGE as *mut u8, data.len()) };
         Self::result(Self::call(block::Operation::WRITE, index)).map(|_| ())
@@ -175,24 +267,50 @@ impl rsext4_volume::WallClock for ClockPageClock {
     }
 }
 
-/// The clock page if the spawner granted it, or a clock that cannot say.
+/// The clock page if the spawner granted it, and the last stamp given, which every copy shares.
+///
+/// A stamp is never earlier than the one before it, so a `touch` after a write always reads as
+/// later, as `redoxfs_server`'s stamps are. Until the clock is set, the first stamp is
+/// [`rsext4_volume::FIXED_SECONDS`] and each after it one second later, since a reader sees whole
+/// seconds; once it is set, a stamp is the clock's reading, or one nanosecond past the last stamp
+/// when that reading is not later.
 #[derive(Clone)]
-struct GrantedClock(Option<ClockPageClock>);
+struct GrantedClock {
+    page: Option<ClockPageClock>,
+    last: Arc<AtomicU64>,
+}
 
 impl rsext4_volume::WallClock for GrantedClock {
     fn wall_nanoseconds(&self) -> Option<u64> {
-        self.0.as_ref().and_then(|clock| clock.wall_nanoseconds())
+        const SECOND: u64 = 1_000_000_000;
+        // One thread serves every request, so a load and a store are not raced.
+        let last = self.last.load(Ordering::Relaxed);
+        let stamp = match self
+            .page
+            .as_ref()
+            .and_then(|clock| clock.wall_nanoseconds())
+        {
+            Some(reading) => reading.max(last.saturating_add(1)),
+            None if last == 0 => rsext4_volume::FIXED_SECONDS * SECOND,
+            None => last.saturating_add(SECOND),
+        };
+        self.last.store(stamp, Ordering::Relaxed);
+        Some(stamp)
     }
 }
 
 fn granted_clock() -> GrantedClock {
-    GrantedClock(user_mode_runtime::is_granted(CLOCK).then(|| {
+    let page = user_mode_runtime::is_granted(CLOCK).then(|| {
         // SAFETY: the spawner maps the clock page read-only at CLOCK_VIRTUAL_ADDRESS together with
         // the capability in slot CLOCK, and `is_granted` just found that capability.
         ClockPageClock(unsafe {
             moho_abi::clock::ClockPage::new(CLOCK_VIRTUAL_ADDRESS as *const _)
         })
-    }))
+    });
+    GrantedClock {
+        page,
+        last: Arc::new(AtomicU64::new(0)),
+    }
 }
 
 /// The base of the window a request's badge names: window `badge` sits `badge` windows above
@@ -210,7 +328,7 @@ fn window_base(badge: u64) -> u64 {
 
 user_mode_runtime::program_entry!(start);
 
-fn start(stop_argument: u64, _a1: u64, _a2: u64) -> ! {
+fn start(first_argument: u64, crash_after_blocks: u64, crash_tear_bytes: u64) -> ! {
     user_mode_runtime::require(
         HEAP.initialize(
             MEMORY_REGION,
@@ -219,22 +337,28 @@ fn start(stop_argument: u64, _a1: u64, _a2: u64) -> ! {
         )
         .is_ok(),
     );
-    let stop_on_send = stop_argument == STOP_ON_SEND;
+    let stop_on_send = first_argument == STOP_ON_SEND;
+    if !stop_on_send {
+        use core::sync::atomic::Ordering;
+        inject::AT_WRITE.store(first_argument, Ordering::Relaxed);
+        inject::AFTER_BLOCKS.store(crash_after_blocks, Ordering::Relaxed);
+        inject::TEAR_BYTES.store(crash_tear_bytes, Ordering::Relaxed);
+    }
     let size = IpcBlocks::result(IpcBlocks::call(block::Operation::GET_SIZE_BYTES, 0));
     let mounted = size
         .map(|size| rsext4_volume::mount_writable_with_clock(IpcBlocks { size }, granted_clock()));
-    let volume = match mounted {
+    let mut volume = match mounted {
         Ok(Ok(volume)) => volume,
         _ => {
             send(READY, MOUNT_REFUSED, 0, 0);
             exit();
         }
     };
+    volume.set_pending_checkpoint_bytes_maximum(PENDING_CHECKPOINT_BYTES_MAXIMUM);
     let mut server = Server::new(volume);
     send(READY, file_system_contract::start_conventions::READY, 0, 0);
     loop {
-        // A refused commit keeps its work uncommitted and moves the deadline on; the next `SYNC`,
-        // or a test's stop, reports the volume's error.
+        // Only a refused commit leaves work uncommitted: retry it once its deadline has passed.
         let _ = server.commit_if_due(monotonic_nanoseconds());
         let Received::Message(request) = receive_capability_message(FILE) else {
             continue;
@@ -254,9 +378,12 @@ fn start(stop_argument: u64, _a1: u64, _a2: u64) -> ! {
                 file_system::MAXIMUM_TRANSFER_BYTES,
             )
         };
+        if file_system::operation(request.w0) == file_system::Operation::WRITE {
+            inject::note_write();
+        }
         // A capability receive puts the Reply's slot in `w1`, so the sender's second word, a rights
         // mask, offset or length, is `w2`.
-        let (r0, r1) = server.handle(
+        let (r0, r1) = server.handle_and_commit(
             monotonic_nanoseconds(),
             request.badge,
             request.w0,

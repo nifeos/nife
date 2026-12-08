@@ -9,7 +9,7 @@ license.workspace = true
 # The device tree is the RISC-V source of truth for what the machine is, because RISC-V has no
 # CPUID, so the riscv64 half of this crate reads it. The aarch64 half needs nothing: its facts come
 # from architected ID registers, which the kernel reads and hands here as raw words.
-device_tree_blob = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/device_tree_blob", rev = "3b07534e6ad806f769e9a69b7938d7f2f287cda2" }
+device_tree_blob = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/device_tree_blob", rev = "f6b5b857e0138b2ed405145beac58b5ec8fb8f07" }
 # The JH7110 device crates take plain values and read no tree; `jh7110` finds each block for them
 # and fills in their types, so it names them. `designware_mobile_storage` has no type here: its
 # slot is this crate's own `jh7110::designware_mobile_storage::Slot`, plain values.

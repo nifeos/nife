@@ -73,7 +73,7 @@ use crate::archive::{
 use crate::bench::bench;
 use crate::board::{board_console, board_script};
 use crate::boot_check::boot_check;
-use crate::disk::{mkdisk, mkredoxfs, redoxfs_server_build};
+use crate::disk::{file_servers_build, make_file_disk, mkdisk};
 use crate::farm::{std_aborts, std_exerciser, std_inputs_stamp, std_src};
 use crate::host::cargo;
 use crate::icount::icount;

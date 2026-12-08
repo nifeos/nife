@@ -1,0 +1,28 @@
+Falsifies `system_tests::user::slow_switch_tests::a_thread_switched_in_with_a_tick_pending_still_runs`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect is `on_tick` asking for a switch at every tick, the first one after a switch included.
+A thread switched in with a tick already pending is then switched out before its first
+instruction, and on a core whose every switch takes longer than a tick period no thread runs at
+all while the core keeps taking ticks.
+
+Expected to fail: the final `assert!`, with both counts at zero. Confirmed red on 2026-12-08 (UTC)
+on x86_64 under KVM at two cores: "two threads on core 1, whose every switch took three tick
+periods, counted [0, 0] in two seconds; each should pass 1000".
+
+diff --git a/kernel/src/sched/preemption.rs b/kernel/src/sched/preemption.rs
+--- a/kernel/src/sched/preemption.rs
++++ b/kernel/src/sched/preemption.rs
+@@ -141,9 +141,8 @@
+ #[inline(never)]
+ pub fn on_tick() {
+     // A thread is preempted at the second tick it sees, never the first (see [`TICK_SEEN`]).
+-    if TICK_SEEN[cpu::id()].swap(true, Ordering::Relaxed) {
+-        cpu::current().need_resched.store(true, Ordering::Relaxed);
+-    }
++    let _ = TICK_SEEN[cpu::id()].swap(true, Ordering::Relaxed);
++    cpu::current().need_resched.store(true, Ordering::Relaxed);
+     // Charge this tick to whatever is on this CPU (§150 (how does a thread's CPU time reach
+     // userspace)); see [`CPU_TICKS`].
+     charge_tick();

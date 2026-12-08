@@ -17,7 +17,7 @@ use core::sync::atomic::Ordering;
 #[cfg(target_arch = "aarch64")]
 use super::std_tests::{assert_a_kill_mid_transaction_recovers, assert_attrs};
 #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
-use super::std_tests::{assert_fs_service_ready, assert_std_transcript, std_fs_expected};
+use super::std_tests::{assert_fs_service_ready, assert_std_transcript_from, std_fs_expected};
 #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
 use super::test_programs::blk_image;
 #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
@@ -89,18 +89,21 @@ fn std_fs_reads_a_file_through_a_granted_directory_capability() {
     if std_service::std_exerciser_image().is_none() {
         crate::testing::skip!(std_service::NO_STD_EXERCISER);
     }
-    let Some((readiness, report)) = fs_service::start_std(
+    let Some(spawned) = fs_service::start_std_full(
         blk_image(),
-        program("redoxfs_server").expect("no redoxfs_server program in the initial ramdisk"),
+        crate::user::fs_service::fs_server_image()
+            .expect("no file server program in the initial ramdisk"),
         program("std_exerciser").expect("no std_exerciser program in the initial ramdisk"),
     ) else {
-        crate::testing::skip!("no RedoxFS disk attached");
+        crate::testing::skip!("no file disk attached");
     };
-    assert_fs_service_ready(readiness);
+    assert_fs_service_ready(spawned.readiness);
 
+    // Watching the writer: a program that dies mid-transcript fails here with what it wrote,
+    // rather than leaving the test to the hang watchdog.
     let mut want = [0u8; 768];
     let n = std_fs_expected(&mut want);
-    assert_std_transcript(report, &want[..n], "std fs");
+    assert_std_transcript_from(spawned.report, spawned.thread, &want[..n], "std fs", true);
 }
 
 /// The RedoxFS filesystem service, end to end (milestone 32 (a real filesystem: RedoxFS behind a
@@ -119,7 +122,8 @@ fn the_redoxfs_server_serves_redoxfs_over_a_capability_contract() {
     }
     let Some((readiness, report)) = fs_service::start(
         blk_image(),
-        program("redoxfs_server").expect("no redoxfs_server program in the initial ramdisk"),
+        crate::user::fs_service::fs_server_image()
+            .expect("no file server program in the initial ramdisk"),
         program("fs_test_client").expect("no fs_test_client program in the initial ramdisk"),
         0, // the end-to-end proof role, not the benchmark loop
     ) else {
@@ -251,7 +255,8 @@ fn a_writable_per_file_grant_writes_that_file_and_still_only_that_file() {
 fn attack_a_grant(rights: u64, writable: bool) -> Option<u64> {
     let Some((report, held)) = fs_service::start_granted(
         blk_image(),
-        program("redoxfs_server").expect("no redoxfs_server program in the initial ramdisk"),
+        crate::user::fs_service::fs_server_image()
+            .expect("no file server program in the initial ramdisk"),
         program("fs_file_caretaker").expect("no fs_file_caretaker program in the initial ramdisk"),
         program("fs_test_client").expect("no fs_test_client program in the initial ramdisk"),
         fs_service::Grant {
@@ -318,15 +323,17 @@ fn describe_escape(v: u64) -> &'static str {
 #[cfg(target_arch = "aarch64")]
 #[test_case]
 fn a_kill_mid_transaction_leaves_the_filesystem_consistent() {
-    if fs_service::fs_server_image().is_none() {
-        crate::testing::skip!(fs_service::NO_FS_SERVER);
+    if fs_service::redoxfs_server_image().is_none() {
+        crate::testing::skip!("no RedoxFS server program in the initial ramdisk");
     }
     if !fs_service::is_crash_disk_present() {
         crate::testing::skip!("no crash disk attached");
     }
     assert_a_kill_mid_transaction_recovers(
+        fs_service::CrashDisk::RedoxFs,
         blk_image(),
-        program("redoxfs_server").expect("no redoxfs_server program in the initial ramdisk"),
+        fs_service::redoxfs_server_image()
+            .expect("no RedoxFS server program in the initial ramdisk"),
         program("fs_test_client").expect("no fs_test_client program in the initial ramdisk"),
     );
 }

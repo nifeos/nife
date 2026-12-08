@@ -443,13 +443,13 @@ where
     let files = aia.interrupt_files.region;
     direct_map(
         m,
-        files.start,
-        files.start + files.size_bytes,
+        files.start(),
+        files.start() + files.size_bytes(),
         Flags::device(),
     )?;
     if let Some(aplic) = aia.platform_controller {
         let r = aplic.region;
-        direct_map(m, r.start, r.start + r.size_bytes, Flags::device())?;
+        direct_map(m, r.start(), r.start() + r.size_bytes(), Flags::device())?;
     }
     Ok(())
 }

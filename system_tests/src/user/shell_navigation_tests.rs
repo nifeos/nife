@@ -61,7 +61,8 @@ pub(super) const ALWAYS: u64 = nb::PWD_IS_ROOT
 pub(super) fn navigate(root: &'static str, run: u64) -> Option<u64> {
     let (report, _, held) = fs_service::start_granted_dir(
         dir_capability_tests::blk_server_image(),
-        program("redoxfs_server").expect("no redoxfs_server program in the initial ramdisk"),
+        crate::user::fs_service::fs_server_image()
+            .expect("no file server program in the initial ramdisk"),
         program("fs_subtree_caretaker")
             .expect("no fs_subtree_caretaker program in the initial ramdisk"),
         program("swish").expect("no swish program in the initial ramdisk"),

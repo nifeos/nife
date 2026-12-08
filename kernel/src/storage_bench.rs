@@ -4,13 +4,21 @@
 //! [`run`] replaces the hand-over: for the microSD slot and then the eMMC socket it reports the
 //! clocks, the controller and the card as found, runs the read-only probe and a timed read (and,
 //! only in a `NIFE_STORAGE_BENCH_WRITE=scratch` build, the scratch write test on the microSD slot),
-//! repeats them through the IDMAC and the EL0 block server, prints a `storage-bench:` verdict and
-//! halts. See nifeos/record:notes/bench-boots.md and nifeos/record:notes/designware-mobile-storage.md.
+//! repeats them through the IDMAC and the EL0 block server, and prints a `storage-bench:` verdict.
+//! After the verdict, so neither can hide it, it runs two steps from milestone 1050
+//! (`designware_mobile_storage`: the outside review's findings land before its first release):
+//! the recovery step (P1-1) on every slot where a card answered, which prints
+//! `storage-bench: recovery` lines, and in a write build the busy step (P1-2) on the microSD
+//! slot, which prints `storage-bench: busy` lines. Then it halts. See
+//! nifeos/record:notes/bench-boots.md and nifeos/record:notes/designware-mobile-storage.md.
 
 //! # BUGS
 //! - The booted system has no block device on radon yet; this boot picks its own window.
 //! - It re-initializes the card U-Boot booted from, so it halts rather than hand the card back.
-//! - The eMMC socket is probed read-only, always.
+//! - The eMMC socket is probed read-only, always: the recovery step runs there, the busy step
+//!   never does, so an eMMC's busy durations are not measured.
+//! - The busy step measures the polled FIFO path only, from the driver's own polls, so each figure
+//!   is late by up to one poll; `review::BusySample` says what the method cannot separate.
 
 use designware_mobile_storage::host_controller::{
     HostController, Identity, RegisterWindowAndClock,
@@ -27,7 +35,7 @@ use crate::designware_mobile_storage::{Region, Window};
 use crate::storage_bench_steps::{
     self as bench, ReadOnlyProbeFailure, ReadOnlyProbeReport, ScratchWriteVerdict,
 };
-use crate::{arch, println};
+use crate::{arch, println, storage_bench_recovery_and_busy as review};
 
 /// Whether this build carries the scratch write test: `NIFE_STORAGE_BENCH_WRITE=scratch` at build
 /// time, and nothing else, so a card is never written by a build that did not ask in so many words.
@@ -64,19 +72,34 @@ pub fn run() -> ! {
             "Read-only build: nothing on any card is written."
         },
     );
-    let verdict = match crate::memory::jh7110_storage() {
-        None => Outcome::NotDescribed,
+    let (verdict, emmc) = match crate::memory::jh7110_storage() {
+        None => (Outcome::NotDescribed, None),
         Some(slots) => {
             let sd = slots[1].map_or(Outcome::NotDescribed, |s| probe(&s, WRITE_TEST));
-            if let Some(s) = slots[0] {
-                let _ = probe(&s, false);
+            let emmc = if let Some(s) = slots[0] {
+                Some(probe(&s, false))
             } else {
                 println!("storage-bench: slot 0 (eMMC socket): not in the device tree");
-            }
-            sd
+                None
+            };
+            (sd, emmc)
         }
     };
     print_verdict(&verdict);
+    // The review's steps run after the verdict line, so a failure in them cannot hide it. The
+    // kernel takes each controller back: `probe` is done with it, and the EL0 server that drove
+    // the microSD one is idle, since this boot thread was its only client and calls it no more.
+    if let Some(slots) = crate::memory::jh7110_storage() {
+        if let Some(s) = slots[1] {
+            recovery(&s, &verdict);
+            if WRITE_TEST {
+                busy(&s, &verdict);
+            }
+        }
+        if let (Some(s), Some(o)) = (slots[0], emmc.as_ref()) {
+            recovery(&s, o);
+        }
+    }
     #[cfg(feature = "storage_read_matrix")]
     if let Some(slots) = crate::memory::jh7110_storage()
         && let Some(sd) = slots[1]
@@ -775,6 +798,222 @@ fn through_idmac(
         None
     };
     Dma::Read(kibibytes_per_second, report.matches, verdict)
+}
+
+/// Whether the probe got as far as a card that answered identification.
+const fn reached_card(o: &Outcome) -> bool {
+    matches!(
+        o,
+        Outcome::ReadFailed(..) | Outcome::ReadOk(..) | Outcome::Written(..) | Outcome::El0(..)
+    )
+}
+
+/// Print one line of the recovery step about slot `i`, prefixed the same way every time.
+macro_rules! say_recovery {
+    ($slot:expr, $($arg:tt)*) => {
+        println!(
+            "storage-bench: recovery slot {} ({}): {}",
+            $slot.index,
+            $slot.board_role(),
+            format_args!($($arg)*)
+        )
+    };
+}
+
+/// A fresh polled controller over the slot, with its card clock set again and a
+/// [`review::TransferWatch`] between it and the window, for one of the review's steps; `None`, said
+/// with `say`, when the controller refuses.
+fn watched_host(
+    slot: &Slot,
+    say: impl FnOnce(core::fmt::Arguments<'_>),
+) -> Option<HostController<review::TransferWatch<Window>>> {
+    let ciu_hertz = card_clock(slot);
+    // SAFETY: as `probe`'s window: the same mapped page, and this boot thread alone drives it now.
+    let window = unsafe { Window::new(slot.registers_physical_address) };
+    // The queue offset is set once the controller's `VERID` is known; nothing writes the queue
+    // before then.
+    match HostController::new(
+        review::TransferWatch::new(window, 0x200),
+        ciu_hertz,
+        slot.queue_depth_words,
+    ) {
+        Ok((mut host, id)) => {
+            host.registers_mut()
+                .set_queue_offset(bench::queue_offset(id.version_id()));
+            Some(host)
+        }
+        Err(e) => {
+            say(format_args!("the controller refused: {e:?}"));
+            None
+        }
+    }
+}
+
+/// **The recovery step (P1-1)** on `slot`, read-only, where the probe reached a card: a multi-block
+/// read forced to fail in its data phase, then the card's state and a read of the same blocks.
+/// `review::run_recovery_step` says how the failure is forced.
+fn recovery(slot: &Slot, probed: &Outcome) {
+    if let Outcome::NoCard(e) = probed {
+        say_recovery!(slot, "verdict NO-CARD, skipped ({e:?})");
+        return;
+    }
+    if !reached_card(probed) {
+        say_recovery!(
+            slot,
+            "verdict NOT-INJECTED: the probe reached no card, so the step did not run"
+        );
+        return;
+    }
+    let Some(mut host) = watched_host(slot, |a| say_recovery!(slot, "verdict NOT-INJECTED: {a}"))
+    else {
+        return;
+    };
+    let (Some(reference), Some(again)) = (pages(1), pages(1)) else {
+        say_recovery!(slot, "verdict NOT-INJECTED: no pages for the buffers");
+        return;
+    };
+    let r = match review::run_recovery_step(&mut host, slot.bus_width, 0, reference, again) {
+        Ok(r) => r,
+        Err(e) => {
+            say_recovery!(
+                slot,
+                "verdict NOT-INJECTED: stopped before the injection, {e:?}"
+            );
+            return;
+        }
+    };
+    say_recovery!(
+        slot,
+        "injected a data read timeout of 1 card clock into CMD18 of {} blocks from block 0: {:?}; automatic CMD12 answered {}, CMD12 sent by the driver {}",
+        r.blocks,
+        r.injected,
+        if r.automatic_stop_done { "yes" } else { "no" },
+        r.stops_sent,
+    );
+    match r.status {
+        Ok(s) => say_recovery!(
+            slot,
+            "after: CMD13 status {s:#010x}, state {} ({})",
+            review::card_state_from_status(s),
+            review::card_state_name(review::card_state_from_status(s)),
+        ),
+        Err(e) => say_recovery!(slot, "after: CMD13 failed, {e:?}"),
+    }
+    match r.read_again {
+        Ok(true) => say_recovery!(
+            slot,
+            "read again: blocks 0..{} match the read before the injection",
+            r.blocks
+        ),
+        Ok(false) => say_recovery!(
+            slot,
+            "read again: blocks 0..{} DIFFER FROM the read before the injection",
+            r.blocks
+        ),
+        Err(e) => say_recovery!(slot, "read again: failed, {e:?}"),
+    }
+    say_recovery!(
+        slot,
+        "verdict {}",
+        match r.verdict {
+            review::RecoveryVerdict::Recovered => "RECOVERED",
+            review::RecoveryVerdict::NotRecovered => "NOT-RECOVERED",
+            review::RecoveryVerdict::NotInjected => "NOT-INJECTED",
+        }
+    );
+}
+
+/// The automatic `CMD12` figures of a busy line: whether one was sent, then min, median and max.
+struct AutomaticStop(bool, u64, u64, u64);
+
+impl core::fmt::Display for AutomaticStop {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self(true, a, m, z) => write!(f, "{a}/{m}/{z} us"),
+            Self(false, ..) => f.write_str("none sent"),
+        }
+    }
+}
+
+/// **The busy step (P1-2)** on the microSD slot, in a write build only, where the probe reached
+/// a card: timed writes inside the scratch range, then the range put back and read back.
+fn busy(slot: &Slot, probed: &Outcome) {
+    use designware_mobile_storage::host_controller::Deadlines;
+
+    let deadline = Deadlines::default().busy_microseconds;
+    if !reached_card(probed) {
+        println!(
+            "storage-bench: busy verdict NOT-MEASURED: the probe reached no card, so the step did not run"
+        );
+        return;
+    }
+    let Some(mut host) = watched_host(slot, |a| {
+        println!("storage-bench: busy verdict NOT-MEASURED: {a}");
+    }) else {
+        return;
+    };
+    let (Some(original), Some(scratch)) = (pages(1), pages(1)) else {
+        println!("storage-bench: busy verdict NOT-MEASURED: no pages for the buffers");
+        return;
+    };
+    let b = review::run_busy_step(&mut host, slot.bus_width, original, scratch, deadline);
+    let (first, count) = b.range;
+    // No range means nothing was written; the stopped-short line says why.
+    if count != 0 {
+        println!(
+            "storage-bench: busy sectors {first}..{}, {} writes of each kind, polled FIFO; microseconds to the first STATUS read with DAT0 released",
+            first + count,
+            review::BUSY_SAMPLES,
+        );
+    }
+    let triple =
+        |s: Option<review::Summary>| s.map_or((0, 0, 0), |s| (s.minimum, s.median, s.maximum));
+    for (command, series) in [("CMD24", &b.single), ("CMD25", &b.multiple)] {
+        // A kind with no write measured has no figures to print; the stopped-short line says why.
+        if series.taken == 0 {
+            continue;
+        }
+        let (a, m, z) = triple(series.summarize(|s| Some(s.after_last_word)));
+        let (ta, tm, tz) = triple(series.summarize(|s| Some(s.after_transfer_over)));
+        let (sa, sm, sz) = triple(series.summarize(|s| s.after_automatic_stop));
+        println!(
+            "storage-bench: busy {command} {} sector{} x{}: min/median/max after the last word {a}/{m}/{z} us, after DTO {ta}/{tm}/{tz} us, after the automatic CMD12 {}; busy deadline {deadline} us",
+            series.sectors,
+            if series.sectors == 1 { "" } else { "s" },
+            series.taken,
+            AutomaticStop(series.sectors > 1, sa, sm, sz),
+        );
+    }
+    if let Some(f) = b.failure {
+        println!("storage-bench: busy stopped short: {f:?}");
+    }
+    match b.restore {
+        Ok(()) => println!(
+            "storage-bench: busy restore: sectors {first}..{} written back and read back intact",
+            first + count
+        ),
+        Err(ScratchWriteVerdict::Refused) => {
+            println!("storage-bench: busy restore: nothing was written, so nothing to restore");
+        }
+        Err(v) => println!("storage-bench: busy restore FAILED: {v:?}"),
+    }
+    match b.verdict {
+        review::BusyVerdict::WithinDefault { largest, deadline } => {
+            let h = review::hundredths_of_percent(largest, deadline);
+            println!(
+                "storage-bench: busy verdict WITHIN-DEFAULT: the largest, {largest} us, is {}.{:02}% of the {deadline} us busy deadline",
+                h / 100,
+                h % 100
+            );
+        }
+        review::BusyVerdict::ExceedsDefault { largest, deadline } => println!(
+            "storage-bench: busy verdict EXCEEDS-DEFAULT: the largest, {largest} us, is past the {deadline} us busy deadline"
+        ),
+        review::BusyVerdict::NotMeasured => println!("storage-bench: busy verdict NOT-MEASURED"),
+        review::BusyVerdict::RestoreFailed => {
+            println!("storage-bench: busy verdict FAILED: the scratch range was not restored");
+        }
+    }
 }
 
 /// `count` zeroed, contiguous pages as a byte slice, leaked: this boot halts.

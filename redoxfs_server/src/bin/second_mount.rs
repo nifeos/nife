@@ -30,8 +30,7 @@ const POOL_SIZE: usize = 512 * 1024 * 1024;
 const PAGE: usize = 4096;
 
 /// The heap cap in bytes, from `NIFE_HEAP_MIB`, defaulting to the FS server's 8 MiB
-/// (`redoxfs_server.rs::HEAP_MAXIMUM`, which `FS_BUDGET_PAGES` in kernel/src/user.rs matches), and
-/// never past the pool.
+/// (`redoxfs_server.rs::HEAP_MAXIMUM`), and never past the pool.
 fn heap_cap() -> usize {
     std::env::var("NIFE_HEAP_MIB")
         .ok()

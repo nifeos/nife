@@ -373,11 +373,12 @@ fn a_take_back_leaves_the_invokers_own_bitmap_installed() {
 
     let was_enabled = interrupts::disable();
     segments::set_port_range_grant(Some((COM1_BASE, COM1_COUNT)));
-    sched::delete_port_range_capabilities_from_others(COM1_BASE, COM1_COUNT);
+    let swept = sched::delete_port_range_capabilities_from_others(COM1_BASE, COM1_COUNT, None);
     let after = segments::installed_port_grant();
     segments::set_port_range_grant(None);
     interrupts::restore(was_enabled);
 
+    assert_eq!(swept, Ok(()), "an unchecked take-back refused");
     assert_eq!(
         after,
         Some((COM1_BASE, COM1_COUNT)),

@@ -9,8 +9,10 @@ use super::*;
 /// Synchronous IPC round trip between two kernel threads: two rendezvous, two copies, two wakes and
 /// two switches per iteration.
 ///
-/// It measures the receiver-first mode, which the window's opening tick selects; the run fails if
-/// any send blocks.
+/// It measures the receiver-first mode; the run fails if any send blocks. A yield before the window
+/// sets the mode: the warm-up may end with the server ready rather than parked, and the yield lets
+/// it park on its receive. The window's opening tick does not set it: a tick switches out only a
+/// thread that has seen a tick since it was switched in (`sched::preemption`).
 pub(super) fn ipc_rtt() {
     let request = sched::create_rendezvous();
     let reply = sched::create_rendezvous();
@@ -30,6 +32,7 @@ pub(super) fn ipc_rtt() {
         sched::ipc_send(request, [1, 0, 0]);
         sched::ipc_receive(reply);
     }
+    sched::yield_now(); // the server parks on `request`, so the first send meets it
     let blocked = sched::sends_blocked();
     timed("ipc_rtt", IPC_ITERS, || {
         for _ in 0..IPC_ITERS {
