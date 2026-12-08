@@ -338,7 +338,7 @@ pub(super) struct FsServer {
     /// lands in its own frame; the crash-test servers serve one client and map 0 extra, keeping
     /// their footprint and their disks separate from the pool.
     pub(super) extra_windows: usize,
-    /// The clock page, mapped read-only and granted at slot 4 so the server stamps modification
+    /// The clock page, mapped read-only and granted at slot 6 so the server stamps modification
     /// times from the wall clock; `None` for a server whose boot made no clock page (the crash
     /// test's), which then counts.
     pub(super) clock_page: Option<u64>,
@@ -395,11 +395,12 @@ fn server_maps(slot: usize) -> &'static mut [Mapping; SERVER_MAPS_LEN] {
 pub(super) fn spawn_fs_server(fs_server_image: &'static [u8], cfg: FsServer) {
     let budget =
         crate::memory_region::create(cfg.budget_pages).expect("no heap budget for the FS server");
+    let (timer, wake) = commit_timer();
     let mut stack = [0u64; FS_STACK_PAGES as usize];
     for (i, f) in stack.iter_mut().enumerate() {
         *f = poisoned_stack_page_frame(cfg.slot, i);
     }
-    crate::sched::spawn(move || {
+    let server = crate::sched::spawn(move || {
         // The FS server maps the whole of both channels, the one party that must: it drives every
         // block the blk channel carries and serves any length a client asks for on the file one.
         let maps = server_maps(cfg.slot);
@@ -435,13 +436,15 @@ pub(super) fn spawn_fs_server(fs_server_image: &'static [u8], cfg: FsServer) {
             rendezvous_capability(cfg.blk_ep, Rights::WRITE), // slot 1: CALL the block server
             rendezvous_capability(cfg.file_ep, Rights::READ), // slot 2: RECEIVE file requests
             rendezvous_capability(cfg.ready, Rights::WRITE), // slot 3: signal readiness once
-            // Slot 4, only when there is a clock page: the wall clock, read-only.
+            timer_capability(timer, Rights::WRITE), // slot 4: the commit deadline
+            notification_capability(wake, INTERFACE_RIGHTS), // slot 5: bound; ends a receive
+            // Slot 6, only when there is a clock page: the wall clock, read-only.
             memory_region_capability(0),
         ];
-        let mut granted_count = 4;
+        let mut granted_count = 6;
         if let Some(phys) = cfg.clock_page {
-            granted[4] = page_frame_capability(phys, Rights::READ);
-            granted_count = 5;
+            granted[6] = page_frame_capability(phys, Rights::READ);
+            granted_count = 7;
         }
         run(
             fs_server_image,
@@ -456,4 +459,23 @@ pub(super) fn spawn_fs_server(fs_server_image: &'static [u8], cfg: FsServer) {
         )
     })
     .expect("could not spawn the FS server");
+    // Bound by the spawner, because a running thread holds no capability to its own thread
+    // (nifeos/record:notes/timer.md, "Binding a notification to yourself"). A signal that lands
+    // before the bind is counted in the word, and the server's next receive delivers it.
+    crate::sched::notification_bind(wake, server)
+        .expect("bind the FS server's commit notification");
+}
+
+/// **The FS server's commit timer and the notification it signals**, from a region of their own:
+/// the server arms the timer for its next commit, and the notification, bound to its thread, ends
+/// the receive it waits in when the deadline passes. Not given back: like the budget and the stack,
+/// a one-time cost per FS server a boot starts.
+///
+/// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-server-shipped.
+fn commit_timer() -> (crate::sched::TimerId, crate::sched::NotificationId) {
+    let region = crate::memory_region::create(2).expect("no region for the FS server's timer");
+    let timer = crate::sched::create_timer_from(region).expect("no FS server commit timer");
+    let wake =
+        crate::sched::create_notification_from(region).expect("no FS server commit notification");
+    (timer, wake)
 }

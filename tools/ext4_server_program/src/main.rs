@@ -1,34 +1,41 @@
-//! **The test-only ext4 server program** (milestone 190 (ext4, read and write), its QEMU leg):
-//! [`ext4_server::Server`] serving an `rsext4` mount ([`rsext4_volume::mount_writable`]) of the
-//! disk a block server drives, so a client of the file-service contract writes a drive Linux
-//! formatted and Linux reads it back.
+//! **The ext4 server program**: [`ext4_server::Server`] serving an `rsext4` mount
+//! ([`rsext4_volume::mount_writable_with_clock`]) of the disk a block server drives, to every
+//! client window the kernel maps, so a client of the file-service contract writes an ext4 volume
+//! and Linux reads it back.
 //!
-//! [`IpcBlocks`] is the server's [`BlockDevice`] as a client of the block service, one 4,096-byte
-//! block per `CALL`. The serve loop answers each request through the Reply the kernel mints and,
-//! before each receive, commits the volume when [`Server::commit_deadline`] has passed.
+//! Before each receive the serve loop commits the volume when [`Server::commit_deadline`] has
+//! passed and arms the timer for the next deadline, so an idle server commits a change
+//! [`ext4_server::COMMIT_INTERVAL_NANOSECONDS`] after it, with no request to wake it.
 //!
-//! # Capability contract (the same slots `redoxfs_server` takes, wired by the kernel test)
+//! # Capability contract (the slots `redoxfs_server` takes, wired by `spawn_fs_server`)
 //! - **slot 0**: an untyped budget, the heap's.
 //! - **slot 1**: the block-service endpoint, `WRITE`.
-//! - **slot 2**: the file-service endpoint, `READ`. One client, bound to the volume's root.
+//! - **slot 2**: the file-service endpoint, `READ`. A request's badge names its client's window and
+//!   its `subtree_scope` binding.
 //! - **slot 3**: the readiness endpoint, `WRITE`. The program sends [`file_system_contract::start_conventions::READY`]
-//!   once the volume is mounted, or [`MOUNT_REFUSED`] and exits; and, after a stop, [`UNMOUNTED`]
-//!   or [`UNMOUNT_FAILED`].
-//! - **[`BLK_PAGE`]** and **[`FILE_PAGE`]**: the block channel and the client's channel, as
-//!   `redoxfs_server` maps them.
+//!   once the volume is mounted, or [`MOUNT_REFUSED`] and exits; and, after a test's stop,
+//!   [`UNMOUNTED`] or [`UNMOUNT_FAILED`].
+//! - **slot 4**: the commit timer, `WRITE`, which the program arms for the commit deadline.
+//! - **slot 5**: the notification the timer signals, which the spawner bound to this thread, so it
+//!   ends a receive on slot 2.
+//! - **slot 6** (optional): the clock page's `PageFrame`, `READ`, mapped read-only at
+//!   [`CLOCK_VIRTUAL_ADDRESS`]. Without it, or before the clock is set, a change carries
+//!   [`rsext4_volume::FIXED_SECONDS`].
+//! - **[`BLK_PAGE`]** and **[`FILE_PAGE`]**: the block channel and client windows, mapped as there.
 //!
-//! **A message on the file endpoint that carries no Reply is the order to stop**: the program
-//! unmounts the volume, which commits the journal and leaves the file system clean for
-//! `e2fsck -fn`, says how that went on the readiness endpoint, and exits. A client of the contract
-//! always `CALL`s, so no request of the contract can mean it.
+//! **The first START argument may enable a test's stop.** When it is [`STOP_ON_SEND`], a message
+//! on the file endpoint that carries no Reply is the order to stop: the program unmounts the
+//! volume, which commits the journal and leaves the file system clean for `e2fsck -fn`, says how
+//! that went on the readiness endpoint, and exits. A client of the contract always `CALL`s, so no
+//! request of the contract can mean it, and only the kernel's test leg passes the argument. Every
+//! other boot passes `0`, and such a message is dropped unanswered. The stop a shipped store needs
+//! is milestone 853's, on a channel the starter holds.
 //!
 //! # BUGS
 //!
-//! - It serves one client: every request reads and writes window 0, whatever its badge.
-//! - An idle server commits only when the next request arrives: the loop holds no timer, so a
-//!   change waits past [`ext4_server::COMMIT_INTERVAL_NANOSECONDS`] if no request follows it. A
-//!   `SYNC` or the stop commits it.
 //! - Each block is one `CALL`: a 64 KiB write is sixteen round trips to the block server.
+//! - A volume never unmounted, every one but a test's, keeps its journal's recovery flag set
+//!   between commits, so a reader of the partition while it is mounted finds a journal to replay.
 //!
 //! Name: provisional, minted 2026-12-01 (UTC) by lane/190-ext4-server-qemu. calef names programs.
 
@@ -39,15 +46,42 @@ extern crate alloc;
 
 use ext4_server::{BlockDevice, ErrorNumber, INPUT_OUTPUT_ERROR, Server};
 use file_system_contract::{block, file_system};
-use user_mode_runtime::{call, exit, monotonic_nanoseconds, receive_request, send};
+use user_mode_runtime::{
+    Received, call, counter_hertz, counter_ticks, exit, monotonic_nanoseconds,
+    receive_capability_message, send, timer_arm,
+};
 
-/// Capability table slots, by convention with the kernel test's wiring.
+// **This server enforces subtree grants itself**: `ext4_server` checks every walk through
+// `subtree_scope::walk` and every handle through `subtree_scope::admit`, as `redoxfs_server` does,
+// so the progenitor gives its clients a bound badge rather than a caretaker. `helpers/packages.py`
+// checks that the `ext4` package declares it.
+capability_manifest_note::carry_subtree_grants!(capability_manifest_note::Scope::SubtreeScope);
+
+/// Capability table slots, by convention with `spawn_fs_server`.
 const MEMORY_REGION: u64 = 0;
 const BLK: u64 = 1;
 const FILE: u64 = 2;
 const READY: u64 = 3;
+const TIMER: u64 = 4;
+const COMMIT_DUE: u64 = 5;
+const CLOCK: u64 = 6;
 
-/// The readiness word when `rsext4` refused the volume: nothing is served.
+/// Where the kernel maps the clock page, read-only: where `redoxfs_server` and `date` read it.
+const CLOCK_VIRTUAL_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES.page(0x00c0_0000).start();
+
+/// The bit the commit timer signals on [`COMMIT_DUE`].
+const COMMIT_BIT: u64 = 1;
+
+/// The first START argument that makes a Reply-less message on the file endpoint the order to
+/// unmount and exit: `file_system_fixture::ext4_leg::STOP_ON_SEND`, which this workspace cannot
+/// import, since a shipped program links no test data. The kernel's test leg passes it and no
+/// other spawner does.
+///
+/// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-server-shipped.
+pub const STOP_ON_SEND: u64 = 0x0E40_5709;
+
+/// The readiness word when `rsext4` refused the volume: nothing is served. This and the two words
+/// below are `file_system_fixture::ext4_leg`'s, for the reason [`STOP_ON_SEND`] is.
 ///
 /// Name: provisional, minted 2026-12-01 (UTC) by lane/190-ext4-server-qemu.
 pub const MOUNT_REFUSED: u64 = 0xE4_0001;
@@ -60,8 +94,9 @@ pub const UNMOUNTED: u64 = 0xE4_0002;
 /// Name: provisional, minted 2026-12-01 (UTC) by lane/190-ext4-server-qemu.
 pub const UNMOUNT_FAILED: u64 = 0xE4_0003;
 
-/// The block channel and the client's channel, where `redoxfs_server` has them: service windows
-/// on the address-space map, the file channel directly above the block one.
+/// The block channel and the first client window, where `redoxfs_server` has them: service windows
+/// on the address-space map, the client windows directly above the block one, one
+/// `file_system::MAXIMUM_TRANSFER_BYTES` apart.
 const BLK_PAGE: u64 = moho_abi::layout::SERVICE_WINDOWS.page(0x5000_0000).start();
 const FILE_PAGE: u64 = BLK_PAGE + block::MAXIMUM_TRANSFER_BYTES as u64;
 
@@ -133,9 +168,89 @@ impl BlockDevice for IpcBlocks {
     }
 }
 
+/// The wall clock, read from the clock page: the page's offset plus the monotonic counter, and
+/// `None` until the page says the clock is set.
+#[derive(Clone)]
+struct ClockPageClock(moho_abi::clock::ClockPage);
+
+impl rsext4_volume::WallClock for ClockPageClock {
+    fn wall_nanoseconds(&self) -> Option<u64> {
+        let reading = self.0.read();
+        reading.state.is_known().then(|| {
+            moho_abi::clock::wall_nanoseconds(reading.offset_nanoseconds, monotonic_nanoseconds())
+        })
+    }
+}
+
+/// The clock page if the kernel granted it, or a clock that cannot say.
+#[derive(Clone)]
+struct GrantedClock(Option<ClockPageClock>);
+
+impl rsext4_volume::WallClock for GrantedClock {
+    fn wall_nanoseconds(&self) -> Option<u64> {
+        self.0.as_ref().and_then(|clock| clock.wall_nanoseconds())
+    }
+}
+
+fn granted_clock() -> GrantedClock {
+    GrantedClock(user_mode_runtime::is_granted(CLOCK).then(|| {
+        // SAFETY: the kernel maps the clock page read-only at CLOCK_VIRTUAL_ADDRESS together with
+        // the capability in slot CLOCK, and `is_granted` just found that capability.
+        ClockPageClock(unsafe {
+            moho_abi::clock::ClockPage::new(CLOCK_VIRTUAL_ADDRESS as *const _)
+        })
+    }))
+}
+
+/// The base of the window a request's badge names: window `badge` sits `badge` windows above
+/// [`FILE_PAGE`]. A badge at or past `file_system::CLIENT_WINDOWS` is folded onto window 0, as
+/// `redoxfs_server` folds it, rather than read past the mapping; `subtree_scope::admit` refuses
+/// such a badge before any verb reads the window, so the fold is only the second line.
+fn window_base(badge: u64) -> u64 {
+    let window = if (badge as usize) < file_system::CLIENT_WINDOWS {
+        badge
+    } else {
+        0
+    };
+    FILE_PAGE + window * file_system::MAXIMUM_TRANSFER_BYTES as u64
+}
+
+/// The commit timer: armed for the server's deadline, so a change is committed without a request
+/// to wake the server.
+struct CommitTimer {
+    /// The deadline, in monotonic nanoseconds, the timer is armed for.
+    armed_for: Option<u64>,
+}
+
+impl CommitTimer {
+    /// Arm the timer for `deadline` unless it is already armed for it. A refused arm leaves the
+    /// next request to commit, as the program did before it held a timer.
+    fn arm(&mut self, deadline: Option<u64>) {
+        let Some(deadline) = deadline else {
+            return;
+        };
+        if self.armed_for == Some(deadline) {
+            return;
+        }
+        let wait = deadline.saturating_sub(monotonic_nanoseconds());
+        let ticks = moho_abi::timer::counter_ticks_for(
+            wait / 1_000_000_000,
+            (wait % 1_000_000_000) as u32,
+            counter_hertz(),
+        );
+        let at = counter_ticks().saturating_add(ticks);
+        self.armed_for = (timer_arm(TIMER, at, COMMIT_DUE, COMMIT_BIT) >= 0).then_some(deadline);
+    }
+
+    /// The timer fired: the next deadline needs arming again.
+    fn fired(&mut self) {
+        self.armed_for = None;
+    }
+}
+
 user_mode_runtime::program_entry!(start);
 
-fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
+fn start(stop_argument: u64, _a1: u64, _a2: u64) -> ! {
     user_mode_runtime::require(
         HEAP.initialize(
             MEMORY_REGION,
@@ -144,8 +259,11 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
         )
         .is_ok(),
     );
+    let stop_on_send = stop_argument == STOP_ON_SEND;
     let size = IpcBlocks::result(IpcBlocks::call(block::Operation::GET_SIZE_BYTES, 0));
-    let volume = match size.map(|size| rsext4_volume::mount_writable(IpcBlocks { size })) {
+    let mounted = size
+        .map(|size| rsext4_volume::mount_writable_with_clock(IpcBlocks { size }, granted_clock()));
+    let volume = match mounted {
         Ok(Ok(volume)) => volume,
         _ => {
             send(READY, MOUNT_REFUSED, 0, 0);
@@ -153,24 +271,42 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
         }
     };
     let mut server = Server::new(volume);
+    let mut timer = CommitTimer { armed_for: None };
     send(READY, file_system_contract::start_conventions::READY, 0, 0);
     loop {
         // A refused commit keeps its work uncommitted and moves the deadline on; the next `SYNC`,
-        // or the stop's unmount, reports the volume's error.
+        // or a test's stop, reports the volume's error.
         let _ = server.commit_if_due(monotonic_nanoseconds());
-        let request = receive_request(FILE);
-        let Some(reply) = request.delivered.into_reply() else {
-            break;
+        timer.arm(server.commit_deadline());
+        let request = match receive_capability_message(FILE) {
+            Received::Message(request) => request,
+            Received::Notification(_) => {
+                timer.fired();
+                continue;
+            }
         };
-        // SAFETY: the kernel maps `file_system::MAXIMUM_TRANSFER_BYTES` writable bytes at
-        // FILE_PAGE, and this is the only slice of them alive until the reply.
+        // A delegation is deleted here, and a plain `SEND` has nobody to answer.
+        let Some(reply) = request.delivered.into_reply() else {
+            if stop_on_send {
+                break;
+            }
+            continue;
+        };
+        // SAFETY: the kernel maps `file_system::MAXIMUM_TRANSFER_BYTES` writable bytes at each
+        // window `window_base` returns, and this is the only slice of them alive until the reply.
         let window = unsafe {
             core::slice::from_raw_parts_mut(
-                FILE_PAGE as *mut u8,
+                window_base(request.badge) as *mut u8,
                 file_system::MAXIMUM_TRANSFER_BYTES,
             )
         };
-        let (r0, r1) = server.handle(monotonic_nanoseconds(), 0, request.w0, request.w1, window);
+        let (r0, r1) = server.handle(
+            monotonic_nanoseconds(),
+            request.badge,
+            request.w0,
+            request.w1,
+            window,
+        );
         user_mode_runtime::reply(reply, r0 as u64, r1);
     }
     let word = match server.into_volume().unmount() {

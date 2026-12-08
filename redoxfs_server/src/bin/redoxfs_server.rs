@@ -13,7 +13,10 @@
 //! - **slot 2**: the file-service endpoint, `READ`. Clients `CALL` here; this is the directory
 //!   capability, bound in the server to the image's root (phase 2). A client without it opens
 //!   nothing.
-//! - **slot 4** (optional): the clock page's `PageFrame`, `READ`, mapped read-only at [`CLOCK_VA`]. With
+//! - **slots 4 and 5**: a timer and a notification bound to this thread, which the kernel grants
+//!   every FS server for its commit deadline. RedoxFS commits before each reply, so this server
+//!   arms neither.
+//! - **slot 6** (optional): the clock page's `PageFrame`, `READ`, mapped read-only at [`CLOCK_VA`]. With
 //!   it the server stamps modification times from the wall clock once the clock reads as set;
 //!   without it, or before that, it counts (the `BUGS` of [`redoxfs_server::Server`]).
 //! - **[`BLK_PAGE`]**: the base of the block channel shared with the block server,
@@ -54,7 +57,7 @@ const FILE: u64 = 2;
 /// A readiness endpoint: the server SENDs one word here once the image is open, before it serves.
 const READY: u64 = 3;
 /// The clock page's capability, when this boot granted one (a server spawned by a test may not).
-const CLOCK: u64 = 4;
+const CLOCK: u64 = 6;
 /// Where the kernel maps the clock page, read-only: the address `date` reads it at.
 const CLOCK_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x00c0_0000).start();
 
