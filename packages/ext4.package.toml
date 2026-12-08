@@ -8,8 +8,9 @@
 # `rsext4` is adopted as the ext4 server's implementation (record#420, ruled 2026-12-04 UTC), so
 # this package ships, and deny.toml lets `rsext4_volume` wrap `rsext4`. `ext4_server_program`
 # (tools/ext4_server_program) is the server as an EL0 program: it serves every client window, reads
-# the wall clock and commits a due change before each request. `optional`, as `redoxfs` is, until
-# an image's boot path starts it.
+# the wall clock and commits a due change before each request. Its `ext4_formatter` binary makes an
+# ext4 filesystem in the Moho data partition, as `mkfs` makes a RedoxFS one. `optional`, as
+# `redoxfs` is, until an image's boot path starts it.
 #
 # Name: provisional, minted 2026-12-04 (UTC) by milestone/1131-ext4-becomes-the-launch-store.
 # calef names packages. The home is undecided.
