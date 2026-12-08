@@ -28,8 +28,8 @@
 //! volume, which commits the journal and leaves the file system clean for `e2fsck -fn`, says how
 //! that went on the readiness endpoint, and exits. A client of the contract always `CALL`s, so no
 //! request of the contract can mean it, and only the kernel's test leg passes the argument. Every
-//! other boot passes `0`, and such a message is dropped unanswered. The stop a shipped store needs
-//! is milestone 853's, on a channel the starter holds.
+//! other boot passes `0`, and such a message is dropped unanswered. A shipped store stops as
+//! milestone 853 (orderly shutdown closes the sync window) says, on a channel the starter holds.
 //!
 //! # BUGS
 //!
