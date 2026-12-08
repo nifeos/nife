@@ -13,9 +13,13 @@
 //!   (`REGIONS`' `RegionTable`, `ASIDS`), and every lock outside the kernel. Each crate letters its
 //!   own structs in its own repository.
 
+use core::marker::PhantomData;
 use core::mem::ManuallyDrop;
 use core::ops::{Deref, DerefMut};
 use core::sync::atomic::Ordering;
+
+use test_and_set_lock::SpinLock;
+use ticket_lock::TicketLock;
 
 use crate::arch::interrupts;
 
@@ -179,30 +183,138 @@ fn lock_order_violation(rank: u32, held: u32) -> ! {
     );
 }
 
+/// **The spinlock under an [`InterruptSafeMutualExclusionLock`]**: the exclusion alone, with no
+/// interrupt masking and no rank. Two implement it. A [`SpinLock`] (test-and-set) is the default and
+/// lets whichever waiter reaches it first win; a [`TicketLock`] serves waiters in the order they
+/// asked, for a lock that many cores take in a loop (`IPC_TABLES`, see [`InterruptSafeTicketLock`]).
+///
+/// Name: provisional, minted 2026-12-08 (UTC) by lane/ipc-tables-ticket-lock.
+pub trait RawSpinLock<T> {
+    /// The held lock; its drop releases it.
+    type Guard<'a>: DerefMut<Target = T>
+    where
+        Self: 'a;
+
+    /// Spin until held.
+    fn lock(&self) -> Self::Guard<'_>;
+
+    /// Take the lock only if that needs no wait.
+    #[cfg_attr(not(feature = "lock_wait"), allow(dead_code))] // `lock_wait`'s timing is the one caller
+    fn try_lock(&self) -> Option<Self::Guard<'_>>;
+
+    /// Release the lock, whoever holds it.
+    ///
+    /// # Safety
+    ///
+    /// The panic and fault paths only, as for the two crates' own `force_unlock`.
+    unsafe fn force_unlock(&self);
+}
+
+impl<T> RawSpinLock<T> for SpinLock<T> {
+    type Guard<'a>
+        = test_and_set_lock::SpinLockGuard<'a, T>
+    where
+        T: 'a;
+
+    #[inline(always)]
+    fn lock(&self) -> Self::Guard<'_> {
+        SpinLock::lock(self)
+    }
+
+    #[inline(always)]
+    fn try_lock(&self) -> Option<Self::Guard<'_>> {
+        SpinLock::try_lock(self)
+    }
+
+    unsafe fn force_unlock(&self) {
+        // SAFETY: the trait method's contract is the crate method's, forwarded unweakened.
+        unsafe { SpinLock::force_unlock(self) }
+    }
+}
+
+impl<T> RawSpinLock<T> for TicketLock<T> {
+    type Guard<'a>
+        = ticket_lock::TicketLockGuard<'a, T>
+    where
+        T: 'a;
+
+    #[inline(always)]
+    fn lock(&self) -> Self::Guard<'_> {
+        TicketLock::lock(self)
+    }
+
+    #[inline(always)]
+    fn try_lock(&self) -> Option<Self::Guard<'_>> {
+        TicketLock::try_lock(self)
+    }
+
+    unsafe fn force_unlock(&self) {
+        // SAFETY: the trait method's contract is the crate method's, forwarded unweakened.
+        unsafe { TicketLock::force_unlock(self) }
+    }
+}
+
 /// A mutual exclusion lock (the common word is mutex) that is a spinlock masking interrupts while it
 /// is held, and enforces a global lock order.
 ///
 /// Every lock in the kernel should be one of these. Keep the critical section short: interrupts are
-/// off for the whole of it (DECISIONS §9).
+/// off for the whole of it (DECISIONS §9). `L` is the spinlock underneath: a test-and-set
+/// [`SpinLock`] unless the lock is an [`InterruptSafeTicketLock`].
 ///
 /// Name: provisional. `Mutex` spelled out as `MutualExclusionLock`; the earlier `InterruptSafe`
 /// qualifier was ratified 2026-10-27 (#2797).
 #[doc(alias = "irq")]
 #[doc(alias = "mutex")]
-pub struct InterruptSafeMutualExclusionLock<T> {
-    inner: test_and_set_lock::SpinLock<T>,
+pub struct InterruptSafeMutualExclusionLock<T, L = SpinLock<T>> {
+    inner: L,
     rank: u32,
+    _data: PhantomData<fn() -> T>,
 }
+
+/// **An [`InterruptSafeMutualExclusionLock`] whose waiters are served in the order they asked**: a
+/// [`TicketLock`] underneath, made with [`InterruptSafeMutualExclusionLock::new_ticketed`].
+///
+/// For a lock that every core takes in a loop with interrupts masked, where a test-and-set lock let
+/// one core wait 170 ms while another released and retook it (`IPC_TABLES`; OpenBSD's kernel lock,
+/// `__mp_lock`, is a ticket lock for the same reason). The cost is the ticket lock's: a waiter whose
+/// turn comes while its virtual CPU is descheduled holds up every waiter behind it (`ticket_lock`'s
+/// BUGS).
+///
+/// Name: provisional, minted 2026-12-08 (UTC) by lane/ipc-tables-ticket-lock.
+pub type InterruptSafeTicketLock<T> = InterruptSafeMutualExclusionLock<T, TicketLock<T>>;
+
+/// The guard of an [`InterruptSafeTicketLock`].
+///
+/// Name: provisional, minted 2026-12-08 (UTC) by lane/ipc-tables-ticket-lock.
+pub type InterruptSafeTicketGuard<'a, T> = InterruptSafeGuard<'a, T, TicketLock<T>>;
 
 impl<T> InterruptSafeMutualExclusionLock<T> {
     /// Make a lock of `rank`, from [`rank`], holding `value`.
     pub const fn new(rank: u32, value: T) -> Self {
         Self {
-            inner: test_and_set_lock::SpinLock::new(value),
+            inner: SpinLock::new(value),
             rank,
+            _data: PhantomData,
         }
     }
+}
 
+impl<T> InterruptSafeTicketLock<T> {
+    /// Make a ticket lock of `rank`, from [`rank`], holding `value`. Named apart from
+    /// [`new`](InterruptSafeMutualExclusionLock::new) so a bare `InterruptSafeMutualExclusionLock::new`
+    /// still names one constructor.
+    ///
+    /// Name: provisional, minted 2026-12-08 (UTC) by lane/ipc-tables-ticket-lock.
+    pub const fn new_ticketed(rank: u32, value: T) -> Self {
+        Self {
+            inner: TicketLock::new(value),
+            rank,
+            _data: PhantomData,
+        }
+    }
+}
+
+impl<T, L: RawSpinLock<T>> InterruptSafeMutualExclusionLock<T, L> {
     /// Mask interrupts, then take the lock, and return the guard that undoes both.
     ///
     /// Panics if this core holds a lock of `self`'s rank or lower. `#[inline]` so each codegen unit
@@ -210,7 +322,7 @@ impl<T> InterruptSafeMutualExclusionLock<T> {
     ///
     /// Runs in any context, interrupt handlers included.
     #[inline]
-    pub fn lock(&self) -> InterruptSafeGuard<'_, T> {
+    pub fn lock(&self) -> InterruptSafeGuard<'_, T, L> {
         // ORDER: mask first, THEN acquire. Reversing these reintroduces the deadlock.
         let interrupts_were_enabled = interrupts::disable();
         self.lock_masked(interrupts_were_enabled)
@@ -220,7 +332,7 @@ impl<T> InterruptSafeMutualExclusionLock<T> {
     /// the guard restores. Private: [`lock_found`] is the one other caller. Always inlined, so
     /// `lock` is one call in the gate's -O0 build.
     #[inline(always)]
-    fn lock_masked(&self, interrupts_were_enabled: bool) -> InterruptSafeGuard<'_, T> {
+    fn lock_masked(&self, interrupts_were_enabled: bool) -> InterruptSafeGuard<'_, T, L> {
         // Interrupts are off until the guard's `drop`, so nothing else touches this held-rank.
         let held_rank = &crate::cpu::current().held_rank;
         let held = held_rank.load(Ordering::Relaxed);
@@ -273,9 +385,9 @@ impl<T> InterruptSafeMutualExclusionLock<T> {
 /// between reading this core's block and taking the lock it names. Returns `None`, with the state
 /// restored, when `find` does. The guard restores the state found before `find` ran.
 #[inline]
-pub(crate) fn lock_found<'a, T>(
-    find: impl FnOnce() -> Option<&'a InterruptSafeMutualExclusionLock<T>>,
-) -> Option<InterruptSafeGuard<'a, T>> {
+pub(crate) fn lock_found<'a, T: 'a, L: RawSpinLock<T> + 'a>(
+    find: impl FnOnce() -> Option<&'a InterruptSafeMutualExclusionLock<T, L>>,
+) -> Option<InterruptSafeGuard<'a, T, L>> {
     let interrupts_were_enabled = interrupts::disable();
     if let Some(lock) = find() {
         Some(lock.lock_masked(interrupts_were_enabled))
@@ -287,13 +399,13 @@ pub(crate) fn lock_found<'a, T>(
 
 /// Name: ratified 2026-10-27 (#2797).
 #[doc(alias = "irq")]
-pub struct InterruptSafeGuard<'a, T> {
-    guard: ManuallyDrop<test_and_set_lock::SpinLockGuard<'a, T>>,
+pub struct InterruptSafeGuard<'a, T, L: RawSpinLock<T> + 'a = SpinLock<T>> {
+    guard: ManuallyDrop<L::Guard<'a>>,
     interrupts_were_enabled: bool,
     previous_rank: u32,
 }
 
-impl<T> Drop for InterruptSafeGuard<'_, T> {
+impl<'a, T, L: RawSpinLock<T> + 'a> Drop for InterruptSafeGuard<'a, T, L> {
     /// Release the lock, restore the rank found, then restore interrupts.
     ///
     /// `#[inline(always)]` so it lands in `.text.hot` with its caller on every build
@@ -317,14 +429,14 @@ impl<T> Drop for InterruptSafeGuard<'_, T> {
     }
 }
 
-impl<T> Deref for InterruptSafeGuard<'_, T> {
+impl<'a, T, L: RawSpinLock<T> + 'a> Deref for InterruptSafeGuard<'a, T, L> {
     type Target = T;
     fn deref(&self) -> &T {
         &self.guard
     }
 }
 
-impl<T> DerefMut for InterruptSafeGuard<'_, T> {
+impl<'a, T, L: RawSpinLock<T> + 'a> DerefMut for InterruptSafeGuard<'a, T, L> {
     fn deref_mut(&mut self) -> &mut T {
         &mut self.guard
     }

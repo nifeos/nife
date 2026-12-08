@@ -453,7 +453,7 @@ pub(crate) fn finish_switch() {
 #[cold]
 #[inline(never)]
 pub(super) fn reap_switched_out(
-    guard: crate::sync::InterruptSafeGuard<'_, Option<IpcTables>>,
+    guard: super::InterProcessCommunicationTablesGuard<'_>,
     prev: ThreadId,
 ) {
     let process = guard

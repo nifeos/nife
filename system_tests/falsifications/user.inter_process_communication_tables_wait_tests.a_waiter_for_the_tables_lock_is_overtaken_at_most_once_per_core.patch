@@ -1,0 +1,35 @@
+Falsifies `system_tests::user::inter_process_communication_tables_wait_tests::a_waiter_for_the_tables_lock_is_overtaken_at_most_once_per_core`.
+
+Architecture: x86_64
+
+The defect is `IPC_TABLES` on a test-and-set lock, the lock it had before the ticket lock. A core
+that releases it and retakes it at once usually wins against a core already waiting, so a waiter is
+overtaken many times by one core.
+
+Expected to fail: the final `assert!`, with far more than one sample in a hundred over the bound.
+Confirmed red on 2026-12-08 (UTC) on x86_64 under KVM, eight cores per guest, twelve guests at
+once: 24 of 24 guests red, the most overtakes in one wait between 63 and 2,996. Alone on the host
+it is red in 2 of 9 guests at two to eight cores, and under TCG at two cores it passed, so the
+replay needs a loaded KVM host.
+
+diff --git a/kernel/src/sched/ipc_tables.rs b/kernel/src/sched/ipc_tables.rs
+--- a/kernel/src/sched/ipc_tables.rs
++++ b/kernel/src/sched/ipc_tables.rs
+@@ -270,14 +270,14 @@
+ /// masked, and a test-and-set lock let a core that released and retook it in a loop keep another
+ /// core's `schedule` waiting for up to 170 ms. A waiter now waits for at most the cores that asked
+ /// before it (`inter_process_communication_tables_wait_tests` in the system tests).
+-pub(super) static IPC_TABLES: crate::sync::InterruptSafeTicketLock<Option<IpcTables>> =
+-    crate::sync::InterruptSafeTicketLock::new_ticketed(rank::IPC_TABLES, None);
++pub(super) static IPC_TABLES: crate::sync::InterruptSafeMutualExclusionLock<Option<IpcTables>> =
++    crate::sync::InterruptSafeMutualExclusionLock::new(rank::IPC_TABLES, None);
+ 
+ /// [`IPC_TABLES`], held.
+ ///
+ /// Name: provisional, minted 2026-12-08 (UTC) by lane/ipc-tables-ticket-lock.
+ pub(super) type InterProcessCommunicationTablesGuard<'a> =
+-    crate::sync::InterruptSafeTicketGuard<'a, Option<IpcTables>>;
++    crate::sync::InterruptSafeGuard<'a, Option<IpcTables>>;
+ 
+ /// **Take [`IPC_TABLES`], run `f` holding it, and return how many counter ticks the lock took to get
+ /// and what `f` returned.** A system-test seam: the wait test

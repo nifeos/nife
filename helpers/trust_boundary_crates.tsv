@@ -204,6 +204,7 @@ terminal_contract	shared	retired
 test_and_set_lock	kernel	kernel
 test_times	kernel	kernel
 thread_wake_handshake	kernel	kernel
+ticket_lock	kernel	kernel
 timebase_proto	shared	retired
 timetable	userspace	components,fixtures
 timetable_store	userspace	components,fixtures
