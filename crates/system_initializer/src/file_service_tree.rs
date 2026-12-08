@@ -29,9 +29,16 @@ const BLOCK_SERVER_ROLE: u64 = 32;
 const BLOCK_DRIVER_DIRECT_MEMORY_ACCESS_VIRTUAL_ADDRESS: u64 =
     moho_abi::layout::PAIR_PAGES.page(0x0090_0000).start();
 
-/// Where `redoxfs_server` maps the block channel, the client-window pool above it, and the clock
-/// page. Must match `redoxfs_server/src/bin/redoxfs_server.rs`'s `BLK_PAGE`, `FILE_PAGE` and
-/// `CLOCK_VA`.
+/// **The program that serves the boot disk**, an ext4 volume (milestone 1131 (ext4 becomes the
+/// launch store, and Linux reads the image)), as the archive names it. The kernel's
+/// `fs_service::FILE_SERVER` names the same program.
+///
+/// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-cut-over.
+pub(super) const FILE_SERVER: &str = "ext4_server_program";
+
+/// Where the file server maps the block channel, the client-window pool above it, and the clock
+/// page. Must match `tools/ext4_server_program/src/main.rs`'s `BLK_PAGE`, `FILE_PAGE` and
+/// `CLOCK_VIRTUAL_ADDRESS`.
 pub(super) const BLOCK_CHANNEL_VIRTUAL_ADDRESS: u64 =
     moho_abi::layout::SERVICE_WINDOWS.page(0x5000_0000).start();
 pub(super) const FILE_CHANNEL_VIRTUAL_ADDRESS: u64 =
@@ -39,11 +46,10 @@ pub(super) const FILE_CHANNEL_VIRTUAL_ADDRESS: u64 =
 const FILE_SYSTEM_CLOCK_VIRTUAL_ADDRESS: u64 =
     moho_abi::layout::PAIR_PAGES.page(0x00c0_0000).start();
 
-/// `redoxfs_server`'s heap, which it retypes from its own region. Must match its `HEAP_MAXIMUM`.
-const FILE_SYSTEM_HEAP_PAGES: u64 = 8 * 1024 * 1024 / process_builder::PAGE;
+/// The file server's heap, which it retypes from its own region. Must match its `HEAP_MAXIMUM`.
+const FILE_SYSTEM_HEAP_PAGES: u64 = 4 * 1024 * 1024 / process_builder::PAGE;
 
-/// `redoxfs_server`'s stack: RedoxFS overflows one page on its first `open`, and 96 more is what
-/// the kernel gave it while it started the server.
+/// The file server's stack: 97 pages, what the kernel gives the server it starts itself.
 const FILE_SYSTEM_STACK_PAGES: u64 = 97;
 
 /// Pages an instance's region holds beyond its segments, stack and heap: its address space,
@@ -102,7 +108,7 @@ pub(super) const DIRECT_DATA_PLANE_VIRTUAL_ADDRESS: u64 =
 pub(super) const DIRECT_HAND_OFF_VIRTUAL_ADDRESS: u64 =
     moho_abi::layout::PAIR_PAGES.page(0x0300_0000).start();
 
-/// What each `redoxfs_server` is lent, in its slot order (its heap, the block channel, file
+/// What each file server is lent, in its slot order (its heap, the block channel, file
 /// requests, readiness, the clock), and what it maps.
 const FILE_SYSTEM_GRANTS: [Grant; 5] = [
     Grant {
@@ -137,7 +143,7 @@ const FILE_SYSTEM_MAPS: [Map; 3] = [
 ];
 
 /// How the first filesystem server starts: inert, or, under `file_service_restart_probe`, armed to
-/// die at its second write after one block, tearing half of it (`redoxfs_server`'s crash
+/// die at its second write after one block, tearing half of it (the file server's crash
 /// injector). Every rebuilt instance starts inert.
 const FILE_SYSTEM_FIRST_ARGUMENTS: [u64; 3] = if cfg!(feature = "file_service_restart_probe") {
     [2, 1, 2048]
@@ -254,11 +260,12 @@ pub(super) fn start_tree(
     started.refused = true;
     let images = (
         vouched_image((fs, table), "block_driver"),
-        vouched_image((fs, table), "redoxfs_server"),
+        vouched_image((fs, table), FILE_SERVER),
     );
     let (Some(driver_image), Some(server)) = images else {
-        started.refusals.file_service =
-            Some(b"progenitor: no file service (block_driver or redoxfs_server not vouched)\n");
+        started.refusals.file_service = Some(
+            b"progenitor: no file service (block_driver or ext4_server_program not vouched)\n",
+        );
         disk.drop();
         let out = (spawn_endpoint, &mut started.refusals);
         start_tree_with_clock(memory, (fs, table), out, &[], clock.as_ref());
@@ -448,7 +455,7 @@ const fn passing(rights: u64) -> u64 {
     rights | moho_abi::rights::GRANT
 }
 
-/// `redoxfs_server`'s plan entry, on the block channel and file endpoint in `passed`, in
+/// The file server's plan entry, on the block channel and file endpoint in `passed`, in
 /// [`FILE_SYSTEM_GRANTS`]'s order.
 pub(super) fn file_system_program<'a>(
     server: &'a [u8],

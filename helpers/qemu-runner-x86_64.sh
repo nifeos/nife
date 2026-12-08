@@ -10,7 +10,7 @@
 #
 # WHAT IS HERE, device by device: all five disk fixtures the other two runners build, every one a
 # `virtio-blk-pci` function, in the ordinal order `find_block_device_n` counts (nifefs=0,
-# redoxfs=1, crash=2, gpt=3, blank=4); an NVMe controller (below, decisions §86's x86_64/VT-d data
+# file=1, crash=2, gpt=3, blank=4); an NVMe controller (below, decisions §86's x86_64/VT-d data
 # point, because the kernel-resident NVMe driver is arch-neutral); an `e1000e` NIC under `NIFE_NET`
 # (milestone 494, the network card a PC actually has; there is no `virtio-net-pci`, because the
 # virtio-net tests' driver is not this port's NIC); a `virtio-rng-pci` under `NIFE_RNG`; and, under
@@ -252,19 +252,21 @@ esac
 # (kernel/src/non_volatile_memory_express.rs). serial= is mandatory (QEMU refuses the device without one). A set
 # NIFE_NVME naming a missing file is an error, the same NIFE_INITIAL_RAMDISK lesson above: a
 # silently absent controller would read as a machine fact when it is a build-order mistake.
-# The PCIe transport's disk (milestone 215) and the RedoxFS disk (milestone 303). `q35` has no
+# The PCIe transport's disk, from milestone 215 (a PCI function's interrupt reaches nothing on
+# x86_64), and the file disk, an ext4 volume, from milestone 303 (x86_64's FS service has a
+# server and no disk it can find). `q35` has no
 # virtio-mmio bus at all (`arch::x86_64::mmu::VIRTUAL_IO_SLOTS` is 0), so unlike the other two runners
 # every block device here is a PCI function, and `NIFE_DISK` names the fixture set the same way it
-# does there: the siblings `-pci.img` (mkdisk writes it) and `-redoxfs.img` (mkredoxfs does). A
+# does there: the siblings `-pci.img` (mkdisk writes it) and `-file.img` (make_file_disk does). A
 # separate file rather than the main image because both are attached writable elsewhere and QEMU's
 # image locking refuses one file to two writers.
 #
 # **The ORDER of these two -device arguments is a contract**, not a formatting choice.
 # `virtual_io::find_block_device_n` orders block devices mmio-first-then-PCI-in-bdf-order, QEMU assigns
 # `pcie.0` slots in command-line order, and the wirings ask for ordinals: the nifefs image is
-# ordinal 0 (the PCIe transport tests' disk) and the RedoxFS image is ordinal 1 (what
-# `fs_service::wire_servers` mounts). Swapping these two lines hands the FS server the nifefs image,
-# which is not a RedoxFS filesystem, and the failure arrives as a mount error rather than as
+# ordinal 0 (the PCIe transport tests' disk) and the file disk is ordinal 1 (what
+# `fs_service::wire_servers` mounts). Swapping these two lines hands the file server the nifefs
+# image, which is not an ext4 volume, and the failure arrives as a mount error rather than as
 # anything naming this file. The other two runners' mmio blocks carry the same coupling.
 #
 # disable-legacy=on makes the function MODERN (device id 0x1042); the transitional 0x1001 device's
@@ -292,21 +294,21 @@ if [ -n "$NIFE_DISK" ]; then
         exit 1
     fi
     DISK="-drive file=$PCI_DISK,if=none,format=raw,id=hd1 -device virtio-blk-pci,drive=hd1,disable-legacy=on,iommu_platform=on"
-    # The RedoxFS fixture as the SECOND function, when a leg built one (milestone 303). Absent is a
+    # The file disk as the SECOND function, when a leg built one (milestone 303). Absent is a
     # fact about the run rather than an error, unlike the two images above: `cargo xtask bench` and
-    # `boot-check` set NIFE_DISK without ever calling mkredoxfs, and the FS tests' own
-    # "no RedoxFS disk attached" arm is the honest answer for those boots.
-    REDOXFS_DISK="${NIFE_DISK%.img}-redoxfs.img"
-    if [ -f "$REDOXFS_DISK" ]; then
-        DISK="$DISK -drive file=$REDOXFS_DISK,if=none,format=raw,id=hd2 -device virtio-blk-pci,drive=hd2,disable-legacy=on,iommu_platform=on"
+    # `boot-check` set NIFE_DISK without ever calling make_file_disk, and the file tests' own
+    # "no file service" arm is the honest answer for those boots.
+    FILE_DISK="${NIFE_DISK%.img}-file.img"
+    if [ -f "$FILE_DISK" ]; then
+        DISK="$DISK -drive file=$FILE_DISK,if=none,format=raw,id=hd2 -device virtio-blk-pci,drive=hd2,disable-legacy=on,iommu_platform=on"
     fi
     # The crash disk (milestone 37 (prove RedoxFS's crash consistency)), the GPT disk and the
     # blank disk (milestone 57 (partitioning and formatting a real drive and extended attributes)),
-    # the THIRD through FIFTH functions, when a leg built them. Soft, like the RedoxFS sibling above: `cargo
+    # the THIRD through FIFTH functions, when a leg built them. Soft, like the file disk above: `cargo
     # xtask bench` and `boot-check` set NIFE_DISK without building these, and a fixture's absence
     # is the test's own skip line rather than a broken boot. The order extends the contract the
     # two functions above ride on: one function per fixture, in command-line order, so the
-    # ordinals stay nifefs=0, redoxfs=1, crash=2, gpt=3, blank=4. Those are the numbers
+    # ordinals stay nifefs=0, file=1, crash=2, gpt=3, blank=4. Those are the numbers
     # `fs_service::crash` (CRASH_DISK_INDEX) and `disk_service` (GPT_DISK, BLANK_DISK) name, the
     # same ordinals the mmio slots carry on the other two runners.
     CRASH_DISK="${NIFE_DISK%.img}-redoxfs-crash.img"
