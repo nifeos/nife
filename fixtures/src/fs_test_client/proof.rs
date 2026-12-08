@@ -83,8 +83,9 @@ pub(crate) fn proof() -> ! {
     // contents, so the gate's post-run byte comparison is unaffected either way and this ordering
     // keeps the restore the last thing that writes bytes.
     // `RAW`, because the boot disk's server is `ext4_server`, which keeps no kinds and refuses any
-    // other with `EINVAL`, as milestone 1131's ruling of 2026-12-01 has it. A kind kept is to be
-    // proved on a RedoxFS disk its test attaches, which 1131 lists as outstanding.
+    // other with `EINVAL`, as ruled on 2026-12-01 for milestone 1131 (ext4 becomes the launch
+    // store, and Linux reads the image). A kind kept is to be proved on a RedoxFS disk its test
+    // attaches, which that milestone lists as outstanding.
     let attrs = attr_witness(scratch, file_system_contract::extended_attribute::RAW);
 
     // Report the motd head, the success sentinel, and the attribute witness's bitmap; the kernel
