@@ -77,29 +77,26 @@ getrandom = { version = "0.4", default-features = false, features = ["sys_rng"] 
 # verify `github.com`, whose chain is ECDSA P-256 throughout, and not the hosts that serve the
 # bytes: `objects.githubusercontent.com` is RSA 2048 and `ghcr.io` is RSA 4096.
 #
-# It is the one crate here with an advisory against it, RUSTSEC-2023-0071, and `deny.toml` carries
-# the tree's first `ignore` entry for it with the argument written out. The short form: the Marvin
-# attack is a timing side channel in PKCS#1 v1.5 **decryption**, and this provider verifies
-# signatures and never decrypts. `src/verify.rs` is the whole of what this crate calls.
+# It is the one crate here that has carried an advisory, RUSTSEC-2023-0071, the Marvin timing side
+# channel in PKCS#1 v1.5 decryption. 0.10.0 is the first release the advisory lists as patched, and
+# this provider only verifies signatures: `src/verify.rs` is the whole of what this crate calls.
 #
 # `default-features = false` drops `std` and `pem`: nothing here parses a PEM file, and the two
 # bounds that matter (a 2048-to-8192-bit modulus, and a PSS salt length equal to the digest) are
 # enforced in `src/verify.rs` rather than by a feature.
 #
-# The `sha2` feature is on for one reason worth naming: PKCS#1 v1.5 prepends a DER `DigestInfo`
-# naming the hash, so verification needs each digest's object identifier. That feature is what
-# associates them, and it resolves to the same `sha2` named above, with `oid` unified onto one copy
-# rather than two. `encoding` is what parses the PKCS#1 `RSAPublicKey` a certificate carries
-# (`src/verify.rs`'s `public_key`).
+# The `pkcs1v15` feature is on because PKCS#1 v1.5 verification is gated behind it; `sha2` is no
+# longer a feature but a dependency of `rsa`, and it resolves to the same `sha2` named above, with
+# `oid` unified onto one copy rather than two (PKCS#1 v1.5 prepends a DER `DigestInfo` naming the
+# hash, so verification needs each digest's object identifier). `encoding` is what parses the PKCS#1
+# `RSAPublicKey` a certificate carries (`src/verify.rs`'s `public_key`).
 #
-# **A release candidate, pinned exactly.** `rsa` 0.10 is the only release of this crate on the
-# `digest` 0.11, `signature` 3 and `rand_core` 0.10 traits the rest of this graph moved to; 0.9.10
-# would keep a second copy of each of eleven crates, `sha2` among them, which `deny.toml`'s
-# `multiple-versions = "deny"` refuses. The `=` keeps a later candidate from arriving by `cargo
-# update` alone, since a candidate may change its interface; `encoding` brings `pkcs1`
-# 0.8.0-rc.5, the other candidate in this graph. BUGS in nifeos/record:notes/cryptography-provider.md has
-# what ends it.
-rsa = { version = "=0.10.0-rc.19", default-features = false, features = ["sha2", "encoding"] }
+# **Pinned exactly.** `rsa` 0.10 is the only line of this crate on the `digest` 0.11, `signature` 3
+# and `rand_core` 0.10 traits the rest of this graph moved to; 0.9.10 would keep a second copy of
+# eleven crates, `sha2` among them, which `deny.toml`'s `multiple-versions = "deny"` refuses. The
+# `=` keeps a later release from arriving by `cargo update` alone, since a minor may change its
+# interface.
+rsa = { version = "=0.10.0", default-features = false, features = ["pkcs1v15", "encoding"] }
 
 # **`ml-kem`, the post-quantum half of the X25519MLKEM768 hybrid, ruled 2026-12-04 (UTC) under
 # §46 (thin primitives or whole subsystems) for this provider alone.** RustCrypto's FIPS 203

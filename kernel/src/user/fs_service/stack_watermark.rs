@@ -26,13 +26,13 @@ const STACK_POISON: u64 = 0xC71C_5E57_C71C_5E57;
 
 /// How many FS servers one boot can start, and therefore how many banks of poisoned stack pages
 /// [`FS_STACK_PHYS`] holds: the ordinary one, the crash test's two (the server killed
-/// mid-transaction, and the one that mounts the disk it left behind), and the ext4 leg's test-only
-/// server (`ext4::EXT4_SLOT`).
+/// mid-transaction, and the one that mounts the disk it left behind), the ext4 leg's test-only
+/// server (`ext4::EXT4_SLOT`), and the ext4 crash test's two (`crash::CrashDisk::Ext4`).
 ///
 /// They cannot share stack frames. The killed server is still executing its trap when the
 /// recovery server starts, so reusing its pages would have one process writing another's stack,
 /// and the bug would present as the recovery mount failing for no reason.
-pub(super) const FS_SERVERS: usize = 4;
+pub(super) const FS_SERVERS: usize = 6;
 
 /// A fresh frame filled with [`STACK_POISON`], for one of the FS server's stack pages, and
 /// remembered in [`FS_STACK_PHYS`] so the depth actually reached can be read back afterwards.

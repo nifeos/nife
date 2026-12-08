@@ -3,7 +3,7 @@
 //! A guest can only report what it believes it did. These open the same disks from outside,
 //! with the same parsers, and say what is actually on them.
 
-use crate::disk::{blank_disk_path, crash_disk_path, file_disk_path};
+use crate::disk::{blank_disk_path, crash_disk_path, ext4_crash_disk_path, file_disk_path};
 use crate::host::capture;
 
 /// After a test run, read the blank disk back **from the host** and check what the guest put on it:
@@ -213,10 +213,16 @@ pub(crate) fn file_disk_check_after_run() -> bool {
 ///
 /// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-cut-over.
 pub(crate) fn file_disk_check_copy() -> Option<String> {
-    let original = file_disk_path();
+    ext4_check_copy(&file_disk_path(), "FILE DISK CHECK", "file disk check")
+}
+
+/// [`file_disk_check_copy`] for any ext4 image: copy `original` aside, replay its journal on the
+/// copy, and require `e2fsck -fn` clean. `failed` and `passed` begin the lines it prints either
+/// way, so each disk's verdict names that disk.
+fn ext4_check_copy(original: &str, failed: &str, passed: &str) -> Option<String> {
     let copy = original.replace(".img", "-check.img");
-    if let Err(e) = std::fs::copy(&original, &copy) {
-        eprintln!("file disk check: cannot copy {original}: {e}");
+    if let Err(e) = std::fs::copy(original, &copy) {
+        eprintln!("{failed} FAILED: cannot copy {original}: {e}");
         return None;
     }
     // `e2fsck` exits 1 when it changed the volume (the replay), and 0 when there was nothing to
@@ -227,7 +233,7 @@ pub(crate) fn file_disk_check_copy() -> Option<String> {
         .map(|status| matches!(status.code(), Some(0 | 1)));
     if !matches!(replayed, Ok(true)) {
         eprintln!(
-            "FILE DISK CHECK FAILED: `e2fsck -E journal_only -y` could not replay the journal ({replayed:?})"
+            "{failed} FAILED: `e2fsck -E journal_only -y` could not replay the journal ({replayed:?})"
         );
         return None;
     }
@@ -236,12 +242,57 @@ pub(crate) fn file_disk_check_copy() -> Option<String> {
         .status();
     match checked {
         Ok(status) if status.success() => {
-            eprintln!("file disk check: `e2fsck -fn` finds the volume clean");
+            eprintln!("{passed}: `e2fsck -fn` finds the volume clean");
             Some(copy)
         }
         other => {
-            eprintln!("FILE DISK CHECK FAILED: `e2fsck -fn` on the replayed copy: {other:?}");
+            eprintln!("{failed} FAILED: `e2fsck -fn` on the replayed copy: {other:?}");
             None
+        }
+    }
+}
+
+/// **After the ext4 crash boot, judge its disk with Linux's tools**: the ext4 twin of
+/// [`redoxfs_crash_check_after_run`], and the same property, held by a second implementation. The
+/// journal the killed server left is replayed by `e2fsck` (on a copy), the volume must then be
+/// clean under `e2fsck -fn`, and `debugfs` must read `cut` as payload A or payload B whole: never
+/// the initial value, a mixture or a length nobody wrote.
+///
+/// The guest's verifier already read `cut` through a recovering `ext4_server`; this is the same
+/// question asked of e2fsprogs, so a recovery that only `rsext4` understands does not pass.
+///
+/// Name: provisional, minted 2026-12-08 (UTC) by lane/1132-ext4-crash-twins.
+pub(crate) fn ext4_crash_disk_is_whole_after_run() -> bool {
+    use file_system_fixture::crash;
+    let Some(copy) = ext4_check_copy(
+        &ext4_crash_disk_path(),
+        "EXT4 CRASH CHECK",
+        "ext4 crash image",
+    ) else {
+        return false;
+    };
+    let request = format!("cat /{}", crash::NAME);
+    let out = capture("debugfs", &["-R", &request, &copy]);
+    match out.as_deref() {
+        Some(s) if s.as_bytes() == crash::A => {
+            eprintln!(
+                "ext4 crash image: `cut` holds payload A, whole (the interrupted write is absent)"
+            );
+            true
+        }
+        Some(s) if s.as_bytes() == crash::B => {
+            eprintln!(
+                "ext4 crash image: `cut` holds payload B, whole (the interrupted write completed)"
+            );
+            true
+        }
+        other => {
+            eprintln!(
+                "EXT4 CRASH CHECK FAILED: after a kill mid-transaction the volume's `cut` is \
+                 neither payload whole (got {:?}). A write must be wholly present or wholly absent.",
+                other.unwrap_or("<debugfs error: the volume did not even open>"),
+            );
+            false
         }
     }
 }

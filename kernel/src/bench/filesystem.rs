@@ -52,6 +52,16 @@ pub(super) fn fs_read() {
 /// Each prints a row in per-request ticks and a MiB/s probe. One transfer is 4096 bytes, the one
 /// shared page. `--real --smp` only. See nifeos/record:notes/benchmarks/filesystem-throughput.md and
 /// nifeos/record:notes/benchmarks/kernel-bench-harness.md.
+///
+/// The series is on ext4 since milestone 1131 (ext4 becomes the launch store); the RedoxFS rows
+/// before it and the first ext4 rows are in `bench/tcg-ext4-cut-over-2026-12-08/`, a change of
+/// backend and not a regression or a gain.
+///
+/// # BUGS
+/// `fs_record_read` is RedoxFS's 128 KiB record read; on ext4 it is an ordinary aligned read and
+/// measured 67 times slower than on RedoxFS in the first run (0.24 MiB/s, one TCG run), a gap
+/// nothing has explained. Run it under `--real` on HVF, then decide whether the row still means
+/// anything on ext4 or is replaced by a block-sized read.
 pub(super) fn fs_throughput() {
     // Only the `--real --smp` boot attaches the file disk.
     if crate::smp::online_count() <= 1 {

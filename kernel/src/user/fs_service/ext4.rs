@@ -27,7 +27,7 @@ pub struct Ext4Run {
 
 /// The mmio slot (PCI ordinal on x86_64) the ext4 disk arrives on: after the five fixtures, which
 /// take 0 to 4.
-const EXT4_DISK_INDEX: usize = 5;
+pub(super) const EXT4_DISK_INDEX: usize = 5;
 
 /// The bank of `FS_STACK_PHYS` and the mapping list this server takes: after the ordinary
 /// service's and the crash test's two.
