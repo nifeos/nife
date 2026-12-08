@@ -43,7 +43,8 @@ pub const ALREADY_EXISTS: ErrorNumber = 17;
 /// Name: provisional, minted 2026-11-28 (UTC) by milestone/190-ext4-server-write-half.
 #[doc(alias = "EFBIG")]
 pub const FILE_TOO_LARGE: ErrorNumber = 27;
-/// `EMFILE`: every handle this server can hold is open.
+/// `EMFILE`: every handle this server can hold is open, or a bound badge already holds its share
+/// of them (`server::MAXIMUM_OPEN_HANDLES_PER_BOUND_BADGE`).
 ///
 /// Name: provisional, minted 2026-11-26 (UTC) by milestone/190-ext4-server-read-only.
 #[doc(alias = "EMFILE")]
