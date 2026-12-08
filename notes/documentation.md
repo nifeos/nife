@@ -38,7 +38,7 @@ it cannot see are in [documentation/corpus-test.md](https://github.com/nifeos/re
 
 A doc bundle is a package's pages plus its index shard, installed as a unit. `doc/<bundle>/` in
 the filesystem image, with `doc/bundles` listing the names, built by `cargo xtask manual` from the
-`DOC_BUNDLES` table in `xtask/src/manual.rs` and imported into the RedoxFS image by `mkredoxfs`.
+`DOC_BUNDLES` table in `xtask/src/manual.rs` and copied onto the file disk by `make_file_disk`.
 
 The table names paths that already exist rather than copying notes into crate directories, and that
 is deliberate: a second copy of a note is a copy that can drift, and in-tree documentation earns
@@ -141,7 +141,7 @@ Build the store and search it from the host, with the same reader the guest runs
 
 ```text
 $ cargo xtask manual capability
-documentation store: target/redoxfs-tree/doc
+documentation store: target/file-disk-tree/doc
 
   bundle     pages   terms postings  markdown    index probes
   manual         1    1222     1222     34011    57344      5

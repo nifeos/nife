@@ -41,7 +41,7 @@ const DOC_BUNDLES: &[(&str, &[&str])] = &[
 /// constant in the crate they share.
 fn doc_store_path() -> std::path::PathBuf {
     workspace_root()
-        .join("target/redoxfs-tree")
+        .join("target/file-disk-tree")
         .join(documentation::index::STORE_DIR)
 }
 
@@ -57,7 +57,7 @@ pub(crate) struct Shard {
     index: usize,
 }
 
-/// Build the store into `target/redoxfs-tree/doc`, ready for `mkredoxfs`'s `import`.
+/// Build the store into `target/file-disk-tree/doc`, ready for `make_file_disk` to copy onto the volume.
 ///
 /// Returns one [`Shard`] per bundle. `None` means a listed page is missing, which is a build
 /// failure rather than a warning: a store that quietly ships without a page is a manual with a

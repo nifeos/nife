@@ -9,7 +9,7 @@ use crate::archive::{
     riscv64_initial_ramdisk_path, x86_initial_ramdisk_path,
 };
 use crate::arguments::{Flag, Words};
-use crate::disk::{disk_path, mkdisk, mkredoxfs};
+use crate::disk::{disk_path, make_file_disk, mkdisk};
 use crate::host::{flag_value, kernel_elf, workspace_root};
 use crate::{
     RELEASE, RISCV64_TARGET, RUNNER, TARGET, X86_TARGET, cargo_profiled, profile_dir, user,
@@ -179,7 +179,7 @@ fn leg(real: bool, check: bool, save: bool, features: &str) -> bool {
     // skips, so the icount gate's build never needs it.
     if !mkdisk()
         || !user()
-        || (smp && !mkredoxfs())
+        || (smp && !make_file_disk())
         || !cargo_profiled(&[
             "build",
             "-p",

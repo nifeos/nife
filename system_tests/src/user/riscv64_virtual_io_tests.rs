@@ -192,7 +192,8 @@ fn a_userspace_driver_reads_a_file_from_a_virtual_io_disk() {
 fn the_redoxfs_server_serves_redoxfs_over_a_capability_contract() {
     let Some((readiness, report)) = fs_service::start(
         blk_image(),
-        program("redoxfs_server").expect("no redoxfs_server program in the initial ramdisk"),
+        crate::user::fs_service::fs_server_image()
+            .expect("no file server program in the initial ramdisk"),
         program("fs_test_client").expect("no fs_test_client program in the initial ramdisk"),
         0, // the end-to-end proof role, not the benchmark loop
     ) else {
@@ -225,7 +226,8 @@ fn the_redoxfs_server_serves_redoxfs_over_a_capability_contract() {
 fn std_fs_reads_a_file_through_a_granted_directory_capability() {
     let Some((readiness, report)) = fs_service::start_std(
         blk_image(),
-        program("redoxfs_server").expect("no redoxfs_server program in the initial ramdisk"),
+        crate::user::fs_service::fs_server_image()
+            .expect("no file server program in the initial ramdisk"),
         program("std_exerciser").expect("no std_exerciser program in the initial ramdisk"),
     ) else {
         crate::testing::skip!("no RedoxFS disk attached");
@@ -283,7 +285,8 @@ fn a_writable_per_file_grant_writes_that_file_and_still_only_that_file() {
 fn attack_a_grant(rights: u64, writable: bool) -> Option<u64> {
     let Some((report, held)) = fs_service::start_granted(
         blk_image(),
-        program("redoxfs_server").expect("no redoxfs_server program in the initial ramdisk"),
+        crate::user::fs_service::fs_server_image()
+            .expect("no file server program in the initial ramdisk"),
         program("fs_file_caretaker").expect("no fs_file_caretaker program in the initial ramdisk"),
         program("fs_test_client").expect("no fs_test_client program in the initial ramdisk"),
         fs_service::Grant {
@@ -327,7 +330,8 @@ fn a_kill_mid_transaction_leaves_the_filesystem_consistent() {
     }
     assert_a_kill_mid_transaction_recovers(
         blk_image(),
-        program("redoxfs_server").expect("no redoxfs_server program in the initial ramdisk"),
+        fs_service::redoxfs_server_image()
+            .expect("no RedoxFS server program in the initial ramdisk"),
         program("fs_test_client").expect("no fs_test_client program in the initial ramdisk"),
     );
 }

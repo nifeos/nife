@@ -9,7 +9,8 @@
 //! - The disk is named by size, not model (nifeos/record:design/roadmap/0569).
 //! - It checks for nife and nothing else, so a disk holding Windows looks empty (0570).
 //! - A disk already carrying nife, even half-installed, is never offered again (0572).
-//! - Not crash-atomic: a power cut between the partitioner and `mkfs` leaves an unmountable disk.
+//! - Not crash-atomic: a power cut between the partitioner and `ext4_formatter` leaves an
+//!   unmountable disk.
 
 // The installer's capability table, roles and verdicts are `boot_slot::install`'s, which the
 // progenitor's confirm of an NVMe boot also reads (rule 7).
@@ -51,10 +52,11 @@ const SYSTEM_INSTALLER_BUDGET_PAGES: u64 = 64;
 /// `GloballyUniqueIdPartitionTable::create`.
 const SYSTEM_INSTALLER_STACK_PAGES: usize = 8;
 
-/// `mkfs`'s create role, from `redoxfs_server/src/bin/mkfs.rs`. Spelled here for the same reason
+/// `ext4_formatter`'s create role, from `tools/ext4_server_program/src/bin/ext4_formatter.rs`, which
+/// keeps `mkfs`'s roles and report words. Spelled here for the same reason
 /// `disk_tests` spells it: the kernel's convention with a program it spawns.
 const ROLE_MAKE: u64 = 0;
-/// `mkfs`'s "a filesystem was created and a file written into it" verdict, ASCII `MKFSD`.
+/// `ext4_formatter`'s "a filesystem was created and a file written into it" verdict, ASCII `MKFSD`.
 const R_MADE: u64 = 0x_4D_4B_46_53_44;
 
 /// Offer to install, and carry it out if a person says so. Returns after either, so the boot
@@ -133,8 +135,12 @@ pub(crate) fn offer() {
         answer[2]
     );
 
-    let Some(maker) = program("mkfs") else {
-        crate::println!("  install     : the archive has no mkfs, so the data partition is empty.");
+    // The installed disk is served by `ext4_server_program`, as every boot disk is (milestone 1131
+    // (ext4 becomes the launch store, and Linux reads the image)), so its data partition is ext4.
+    let Some(maker) = program("ext4_formatter") else {
+        crate::println!(
+            "  install     : the archive has no ext4_formatter, so the data partition is empty."
+        );
         return;
     };
     let target = disk_service::BlankDisk {
@@ -146,7 +152,7 @@ pub(crate) fn offer() {
     let answer = crate::sched::ipc_receive(report);
     if answer[0] != R_MADE {
         crate::println!(
-            "  install     : the partition table is written but mkfs refused ({:#x}).",
+            "  install     : the partition table is written but ext4_formatter refused ({:#x}).",
             answer[0]
         );
         return;

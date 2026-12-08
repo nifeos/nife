@@ -793,8 +793,8 @@ fn write_run_word(dma: u64, page: u64, offset: u64, value: u64) {
 /// Slots 5 and 6 for a filesystem the kernel mounts itself: a dev boot's one virtio disk, or an
 /// NVMe disk the boot did not come from.
 fn grant_mounted_file_service(tid: crate::thread::ThreadId) -> (u64, Option<u64>) {
-    match program("redoxfs_server").and_then(|redoxfs_server| {
-        fs_service::root_directory(fs_service::blk_server_image(), redoxfs_server)
+    match program(fs_service::FILE_SERVER).and_then(|file_server| {
+        fs_service::root_directory(fs_service::blk_server_image(), file_server)
     }) {
         Some((file_ep, file_shared)) => {
             grant_fixed(
