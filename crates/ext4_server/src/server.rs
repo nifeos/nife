@@ -58,6 +58,11 @@ pub const MAXIMUM_OPEN_HANDLES: usize = 256;
 /// the same from the volume while no name changes, so a dropped one costs a re-read and nothing
 /// else. Provisional, restrictive first.
 ///
+/// # BUGS
+///
+/// - One directory whose listing alone passes the bound is still cached whole and can exhaust the
+///   heap. Bounding it means `READDIR` reads a window of the directory per reply.
+///
 /// Name: provisional, minted 2026-12-08 (UTC) by lane/ext4-listing-cache-budget.
 pub const MAXIMUM_LISTING_CACHE_BYTES: usize = 1024 * 1024;
 
@@ -434,6 +439,12 @@ impl<V: Volume> Server<V> {
 
     /// `UNBIND`: take `badge`'s grant back, asked for by `caller`. Closes every handle the badge
     /// minted and the grant's root, and leaves the badge revoked, so it reaches nothing after.
+    ///
+    /// # BUGS
+    ///
+    /// - A handle the badge minted that another badge is now bound to stays open, since `CLOSE`
+    ///   refuses a grant's root. It counts against [`MAXIMUM_OPEN_HANDLES`] until the other badge
+    ///   is unbound too.
     fn unbind(&mut self, caller: u64, badge: u64) -> Result<i64, ErrorNumber> {
         let held = self
             .bindings
