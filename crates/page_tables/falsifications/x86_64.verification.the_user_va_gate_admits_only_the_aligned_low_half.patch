@@ -27,5 +27,5 @@ diff --git a/crates/page_tables/src/page_format.rs b/crates/page_tables/src/page
 -    F::is_in_half(Half::Low, virtual_address)
 +    F::is_in_half(Half::High, virtual_address)
          && virtual_address.is_multiple_of(PAGE_SIZE)
-         && virtual_address < F::LOW_HALF_MAPPABLE_END
+         && virtual_address < F::LOW_HALF_MAPPING_END
  }

@@ -77,7 +77,7 @@ fn map_into_refuses_the_kernel_half_straddling_and_wrapping_runs() {
     // page short of bit 47 on `x86_64`, which keeps the top page of the user half unmapped. The
     // last user page sits one page below it, which is not `KERNEL_VA_BASE - PAGE` on any
     // architecture.
-    let end = <crate::arch::mmu::Format as page_tables::PageFormat>::LOW_HALF_MAPPABLE_END;
+    let end = <crate::arch::mmu::Format as page_tables::PageFormat>::LOW_HALF_MAPPING_END;
     let last_user_page = end - page;
 
     // A one-page control at the last-but-one user page (writable), leaving the last user page
@@ -204,7 +204,7 @@ fn a_straddling_run_is_refused_before_it_spends_a_table() {
     let space = sched::grant(address_space_capability(space_name, Rights::WRITE))
         .expect("grant the space capability");
 
-    let end = <crate::arch::mmu::Format as page_tables::PageFormat>::LOW_HALF_MAPPABLE_END;
+    let end = <crate::arch::mmu::Format as page_tables::PageFormat>::LOW_HALF_MAPPING_END;
     let last_user_page = end - page_tables::PAGE_SIZE;
     let spent = || crate::memory_region::usage(space_region).map_or(0, |(spent, _)| spent);
     let before = spent();
@@ -272,7 +272,7 @@ fn a_refused_overlay_leaves_the_code_page_exactly_executable() {
     // The overlay: code first, then read/write asked at the same address. Derived from the
     // format's mappable end so the address is inside the user half on every architecture.
     let page = page_tables::PAGE_SIZE;
-    let end = <crate::arch::mmu::Format as page_tables::PageFormat>::LOW_HALF_MAPPABLE_END;
+    let end = <crate::arch::mmu::Format as page_tables::PageFormat>::LOW_HALF_MAPPING_END;
     let overlay_va = end - page;
     map_one_page(space, frame, overlay_va, address_space::MAP_CODE)
         .expect("MAP_INTO refused the code mapping of a READ|WRITE frame");
@@ -357,7 +357,7 @@ fn one_physical_page_is_never_writable_here_and_executable_there() {
         .expect("grant the space capability");
 
     let page = page_tables::PAGE_SIZE;
-    let end = <crate::arch::mmu::Format as page_tables::PageFormat>::LOW_HALF_MAPPABLE_END;
+    let end = <crate::arch::mmu::Format as page_tables::PageFormat>::LOW_HALF_MAPPING_END;
     let executable_va = end - page;
     let writable_va = end - page * 2;
     map_one_page(space, frame, writable_va, address_space::MAP_READ_WRITE)

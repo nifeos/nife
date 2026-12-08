@@ -28,6 +28,6 @@ diff --git a/crates/page_tables/src/page_format.rs b/crates/page_tables/src/page
  pub fn is_user_page_virtual_address<F: PageFormat>(virtual_address: u64) -> bool {
      F::is_in_half(Half::Low, virtual_address)
 -        && virtual_address.is_multiple_of(PAGE_SIZE)
-         && virtual_address < F::LOW_HALF_MAPPABLE_END
+         && virtual_address < F::LOW_HALF_MAPPING_END
  }
  

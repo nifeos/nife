@@ -680,8 +680,7 @@ fn page_frame_map_refuses_a_run_that_ends_past_the_user_half() {
     ))
     .expect("grant the run");
 
-    let last_user_page =
-        <mmu::Format as PageFormat>::LOW_HALF_MAPPABLE_END - page_tables::PAGE_SIZE;
+    let last_user_page = <mmu::Format as PageFormat>::LOW_HALF_MAPPING_END - page_tables::PAGE_SIZE;
     assert_eq!(
         invoke(
             &mut trap,

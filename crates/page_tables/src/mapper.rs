@@ -23,7 +23,7 @@ pub enum MapError {
     /// that address. Catching it here turns a mystery into an error.
     WrongHalf,
     /// **The leaf would reach the top of the low half that the format keeps unmapped**
-    /// ([`PageFormat::LOW_HALF_MAPPABLE_END`]): `Ia32e`'s last user page. Name: provisional
+    /// ([`PageFormat::LOW_HALF_MAPPING_END`]): `Ia32e`'s last user page. Name: provisional
     /// (lane/x86-noncanonical-user-rip, 2026-12-08 UTC).
     ReservedPage,
     /// Nothing is mapped at this address, so there is nothing to unmap.
@@ -201,7 +201,7 @@ where
         if !F::is_in_half(self.half, virtual_address) {
             return Err(MapError::WrongHalf);
         }
-        if self.half == Half::Low && virtual_address >= F::LOW_HALF_MAPPABLE_END {
+        if self.half == Half::Low && virtual_address >= F::LOW_HALF_MAPPING_END {
             return Err(MapError::ReservedPage);
         }
 
@@ -270,7 +270,7 @@ where
         }
         let bytes = size.bytes();
         // A low-half address is below `1 << SPLIT_SHIFT`, so the sum cannot wrap.
-        if self.half == Half::Low && virtual_address + bytes > F::LOW_HALF_MAPPABLE_END {
+        if self.half == Half::Low && virtual_address + bytes > F::LOW_HALF_MAPPING_END {
             return Err(MapError::ReservedPage);
         }
         if !virtual_address.is_multiple_of(bytes) || !physical_address.is_multiple_of(bytes) {

@@ -22,7 +22,7 @@ fn the_user_va_gate_is_exact_at_each_formats_own_split() {
         );
         assert!(is_user_page_virtual_address::<F>(PAGE_SIZE));
         assert!(!is_user_page_virtual_address::<F>(1));
-        let end = F::LOW_HALF_MAPPABLE_END;
+        let end = F::LOW_HALF_MAPPING_END;
         assert!(end <= split && end.is_multiple_of(PAGE_SIZE));
         assert!(
             is_user_page_virtual_address::<F>(end - PAGE_SIZE),
@@ -51,10 +51,10 @@ fn the_user_va_gate_is_exact_at_each_formats_own_split() {
     edges::<Aarch64>();
     edges::<Sv39>();
     edges::<Ia32e>();
-    assert_eq!(Aarch64::LOW_HALF_MAPPABLE_END, 1 << 48);
-    assert_eq!(Sv39::LOW_HALF_MAPPABLE_END, 1 << 38);
+    assert_eq!(Aarch64::LOW_HALF_MAPPING_END, 1 << 48);
+    assert_eq!(Sv39::LOW_HALF_MAPPING_END, 1 << 38);
     assert_eq!(
-        Ia32e::LOW_HALF_MAPPABLE_END,
+        Ia32e::LOW_HALF_MAPPING_END,
         0x7fff_ffff_f000,
         "x86_64 keeps the top page of the user half unmapped, so no ring-3 instruction ends at the canonical edge",
     );

@@ -14,7 +14,7 @@
 
 use moho_abi::Error;
 
-use super::process_tests::{SPINNER, STACK_VA, call, create_process, lay_out, wait_for};
+use super::process_tests::{SPINNER, STACK_VA, call, create_process, lay_out};
 use super::*;
 use crate::capability_object::{Object, Rights};
 use crate::sched;
@@ -141,6 +141,7 @@ fn configure_refuses_an_entry_or_stack_outside_the_user_half() {
 fn a_return_to_ring_three_outside_the_user_half_kills_only_the_thread() {
     use core::sync::atomic::Ordering;
 
+    use super::process_tests::wait_for;
     use crate::arch::exceptions::REFUSED_USER_RETURNS;
 
     let region = crate::memory_region::create(16).expect("no region");
@@ -168,7 +169,7 @@ fn a_return_to_ring_three_outside_the_user_half_kills_only_the_thread() {
         "premise: a good CONFIGURE",
     );
     assert!(
-        sched::overwrite_embryo_entry(tid, SPLIT),
+        sched::overwrite_embryo_entry(tid, SPLIT).is_some(),
         "premise: the embryo's entry could not be overwritten",
     );
 

@@ -158,8 +158,8 @@ impl PageFormat for Ia32e {
     const SPLIT_SHIFT: u32 = 47;
 
     /// One page short of the half: the top page of the user half is never mapped, so no ring-3
-    /// instruction can end at the canonical edge ([`PageFormat::LOW_HALF_MAPPABLE_END`] says why).
-    const LOW_HALF_MAPPABLE_END: u64 = (1 << Self::SPLIT_SHIFT) - crate::PAGE_SIZE;
+    /// instruction can end at the canonical edge ([`PageFormat::LOW_HALF_MAPPING_END`] says why).
+    const LOW_HALF_MAPPING_END: u64 = (1 << Self::SPLIT_SHIFT) - crate::PAGE_SIZE;
 
     fn is_present(entry: u64) -> bool {
         entry & P != 0
@@ -283,7 +283,7 @@ impl PageFormat for Vtd {
     /// TiB of RAM.
     const SPLIT_SHIFT: u32 = 47;
     /// The whole range: no CPU returns to an I/O virtual address.
-    const LOW_HALF_MAPPABLE_END: u64 = 1 << Self::SPLIT_SHIFT;
+    const LOW_HALF_MAPPING_END: u64 = 1 << Self::SPLIT_SHIFT;
 
     fn is_present(entry: u64) -> bool {
         entry & (VTD_R | VTD_W) != 0
@@ -404,7 +404,7 @@ impl PageFormat for AmdVi {
     /// Not an AMD-Vi concept either; kept equal to [`Vtd`]'s for the same reason [`Vtd`] gives.
     const SPLIT_SHIFT: u32 = 47;
     /// The whole range, as [`Vtd`]'s.
-    const LOW_HALF_MAPPABLE_END: u64 = 1 << Self::SPLIT_SHIFT;
+    const LOW_HALF_MAPPING_END: u64 = 1 << Self::SPLIT_SHIFT;
 
     fn is_present(entry: u64) -> bool {
         entry & AMD_VI_PRESENT != 0

@@ -15,9 +15,9 @@ diff --git a/crates/page_tables/src/x86_64.rs b/crates/page_tables/src/x86_64.rs
 @@ -159,7 +159,7 @@
  
      /// One page short of the half: the top page of the user half is never mapped, so no ring-3
-     /// instruction can end at the canonical edge ([`PageFormat::LOW_HALF_MAPPABLE_END`] says why).
--    const LOW_HALF_MAPPABLE_END: u64 = (1 << Self::SPLIT_SHIFT) - crate::PAGE_SIZE;
-+    const LOW_HALF_MAPPABLE_END: u64 = 1 << Self::SPLIT_SHIFT;
+     /// instruction can end at the canonical edge ([`PageFormat::LOW_HALF_MAPPING_END`] says why).
+-    const LOW_HALF_MAPPING_END: u64 = (1 << Self::SPLIT_SHIFT) - crate::PAGE_SIZE;
++    const LOW_HALF_MAPPING_END: u64 = 1 << Self::SPLIT_SHIFT;
  
      fn is_present(entry: u64) -> bool {
          entry & P != 0

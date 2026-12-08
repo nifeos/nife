@@ -38,7 +38,7 @@ diff --git a/crates/page_tables/src/mapper.rs b/crates/page_tables/src/mapper.rs
 -        if !F::is_in_half(self.half, virtual_address) {
 -            return Err(MapError::WrongHalf);
 -        }
--        if self.half == Half::Low && virtual_address >= F::LOW_HALF_MAPPABLE_END {
+-        if self.half == Half::Low && virtual_address >= F::LOW_HALF_MAPPING_END {
 -            return Err(MapError::ReservedPage);
 -        }
 -

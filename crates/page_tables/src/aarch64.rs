@@ -148,7 +148,7 @@ impl Aarch64 {
 impl PageFormat for Aarch64 {
     const LEVELS: usize = 4;
     const SPLIT_SHIFT: u32 = 48;
-    const LOW_HALF_MAPPABLE_END: u64 = 1 << Self::SPLIT_SHIFT;
+    const LOW_HALF_MAPPING_END: u64 = 1 << Self::SPLIT_SHIFT;
 
     fn is_present(entry: u64) -> bool {
         entry & VALID != 0

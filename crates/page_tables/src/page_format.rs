@@ -26,7 +26,7 @@ pub enum Half {
 /// **The user-VA gate: may a user process ask for a mapping at `virtual_address` at all?**
 ///
 /// True exactly when `virtual_address` is page-aligned, in the low half for format `F` and below
-/// its [`LOW_HALF_MAPPABLE_END`](PageFormat::LOW_HALF_MAPPABLE_END), so an admitted request walks
+/// its [`LOW_HALF_MAPPING_END`](PageFormat::LOW_HALF_MAPPING_END), so an admitted request walks
 /// only the process's own tables (the halves are proved disjoint per format) and never maps a page
 /// the format keeps empty. The system call layer runs it before a page is retyped for a user `MAP`
 /// request.
@@ -48,7 +48,7 @@ pub enum Half {
 pub fn is_user_page_virtual_address<F: PageFormat>(virtual_address: u64) -> bool {
     F::is_in_half(Half::Low, virtual_address)
         && virtual_address.is_multiple_of(PAGE_SIZE)
-        && virtual_address < F::LOW_HALF_MAPPABLE_END
+        && virtual_address < F::LOW_HALF_MAPPING_END
 }
 
 /// **The seam between the shared walk and a hardware page-table format.**
@@ -74,14 +74,14 @@ pub trait PageFormat {
     ///
     /// `Ia32e` keeps the top page of the user half unmapped because an instruction there could end
     /// at the canonical edge: a `syscall` in its last two bytes saves a non-canonical return
-    /// address, and an NMI or a trap taken after its last instruction pushes one. A ring-3 return
-    /// to such an address raises `#GP` in ring 0, the hazard behind CVE-2012-0217. Linux leaves the
+    /// address, and a non-maskable interrupt (NMI) or a trap taken after its last instruction pushes one. A ring-3 return
+    /// to such an address raises `#GP` in ring 0, the hazard behind the Common Vulnerabilities and Exposures (CVE) entry CVE-2012-0217. Linux leaves the
     /// same page unmapped (`TASK_SIZE_MAX`), for this and for an AMD erratum in code run from the
     /// highest canonical page. The other formats return to user mode at any address without a
     /// fault in the kernel.
     ///
     /// Name: provisional (lane/x86-noncanonical-user-rip, 2026-12-08 UTC).
-    const LOW_HALF_MAPPABLE_END: u64;
+    const LOW_HALF_MAPPING_END: u64;
 
     /// Is this entry present (valid)?
     fn is_present(entry: u64) -> bool;

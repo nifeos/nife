@@ -467,7 +467,7 @@ fn a_span_that_is_not_whole_pages_is_refused() {
 
 /// **`Ia32e` never maps the top page of the user half, as a page or inside a block**, and the
 /// page below it maps. A ring-3 instruction in that page could end at the canonical edge, and a
-/// return to the address after it would fault in ring 0 (`PageFormat::LOW_HALF_MAPPABLE_END`).
+/// return to the address after it would fault in ring 0 (`PageFormat::LOW_HALF_MAPPING_END`).
 /// aarch64 keeps no such page and maps its last one, so the refusal is `Ia32e`'s alone.
 ///
 /// Falsification: replayable `crates/page_tables/falsifications/blocks.the_top_user_page_is_never_mapped_on_ia32e.patch`
