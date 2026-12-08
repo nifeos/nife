@@ -352,8 +352,8 @@ impl<V: Volume> Server<V> {
     }
 
     /// The handle a request names, as its badge may use it. The binding verbs name a handle of
-    /// the binder's own, and `subtree_scope` refuses a binder that is not unbound. A bound badge
-    /// may not close its grant's `ROOT`.
+    /// the binder's own, and `subtree_scope` refuses a binder that is not unbound. A bound
+    /// badge's `ROOT` admits as its grant's root, which [`Server::close`] refuses.
     fn request_handle(
         &self,
         badge: u64,
@@ -364,11 +364,6 @@ impl<V: Volume> Server<V> {
             file_system::Operation::BIND
             | file_system::Operation::UNBIND
             | file_system::Operation::BIND_SYNC => Ok(raw),
-            file_system::Operation::CLOSE
-                if raw == file_system::ROOT && self.bindings.binding(badge) != Binding::Unbound =>
-            {
-                Err(directory::EINVAL)
-            }
             _ => self.admit(badge, raw),
         }
     }

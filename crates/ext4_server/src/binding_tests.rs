@@ -134,6 +134,16 @@ fn unbind_revokes_and_closes_what_the_badge_held() {
     // The badge reaches nothing until the unbadged caller binds it again.
     c.badge = 2;
     assert_eq!(c.open_directory(file_system::ROOT, b"docs"), bad);
+    assert_eq!(
+        c.call(file_system::Operation::CLOSE, file_system::ROOT, 0, 0)
+            .0,
+        bad
+    );
+    // The binding verbs' handle is not admitted, so a revoked binder is refused as a binder.
+    assert_eq!(
+        c.call(file_system::Operation::BIND_SYNC, 0, 0, 3).0,
+        error_word(directory::EPERM)
+    );
     c.badge = 0;
     assert_eq!(
         c.call(file_system::Operation::BIND, file_system::ROOT, 0, 2)
