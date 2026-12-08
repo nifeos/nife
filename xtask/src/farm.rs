@@ -57,3 +57,10 @@ use toolchain::*;
 mod tests;
 #[cfg(test)]
 mod reply_word_tests;
+/// std's reply-word classifier, compiled on the host against the `moho_abi` it copies, for
+/// [`reply_word_tests`]. The overlay file names its codes as `super::service_error`.
+#[cfg(test)]
+#[path = "../../patches/std-nife/overlay/std/src/sys/fs/nife/reply_word.rs"]
+mod reply_word;
+#[cfg(test)]
+use moho_abi::service_error;

@@ -1,16 +1,12 @@
 //! Host tests for std's reply-word classifier, which reads a file-system reply under both error
 //! conventions. They compile the overlay file itself against the `moho_abi` crate std copies, so
 //! what they prove is what std builds.
+//!
+//! Name: provisional (lane/std-reads-both-error-conventions, 2026-12-08 UTC), for the module.
 
-/// What the overlay file names as `super::service_error`.
-mod service_error {
-    pub use moho_abi::service_error::*;
-}
+use moho_abi::service_error;
 
-#[path = "../../../patches/std-nife/overlay/std/src/sys/fs/nife/reply_word.rs"]
-mod reply_word;
-
-use reply_word::{ReplyWord, classify};
+use super::reply_word::{ReplyWord, classify};
 
 fn word(signed: i64) -> u64 {
     signed as u64
