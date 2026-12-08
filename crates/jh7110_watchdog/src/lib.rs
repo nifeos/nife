@@ -348,10 +348,13 @@ pub fn discover(
         if tree.node_register_regions_compatible(compatible, &mut reg)? == 0 {
             continue;
         }
-        let properties = DeviceProperties {
-            clocks: tree.node_property_compatible(compatible, b"clocks")?,
-            resets: tree.node_property_compatible(compatible, b"resets")?,
-        };
+        let mut properties = DeviceProperties::new();
+        if let Some(clocks) = tree.node_property_compatible(compatible, b"clocks")? {
+            properties = properties.with_clocks(clocks);
+        }
+        if let Some(resets) = tree.node_property_compatible(compatible, b"resets")? {
+            properties = properties.with_resets(resets);
+        }
         let clocks_and_resets = match ClocksAndResets::from_specifiers(DeviceSpecifiers::new(
             properties,
             |phandle, name: &[u8]| tree.pointer_handle_property(phandle, name),

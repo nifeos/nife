@@ -551,7 +551,7 @@ mod tests {
             .expect("the memory nodes parse");
         assert_eq!(n, 1);
         assert_eq!(
-            (regions[0].start, regions[0].size_bytes),
+            (regions[0].start(), regions[0].size_bytes()),
             (0x4000_0000, 0x1000_0000)
         );
 
@@ -706,8 +706,8 @@ mod tests {
             .initial_ramdisk()
             .expect("/chosen parses")
             .expect("the archive is named");
-        assert_eq!(initial_ramdisk.start, 0x4ac6_0000);
-        assert_eq!(initial_ramdisk.size_bytes, 0x4b70_0000 - 0x4ac6_0000);
+        assert_eq!(initial_ramdisk.start(), 0x4ac6_0000);
+        assert_eq!(initial_ramdisk.size_bytes(), 0x4b70_0000 - 0x4ac6_0000);
         // And the machine survived the rewrite, which is the half a `/chosen` test usually forgets.
         assert!(gic::discover(&dt).expect("the GIC node parses").is_some());
     }
