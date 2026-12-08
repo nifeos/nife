@@ -397,8 +397,8 @@ fn a_bound_grant_reaches_nothing_outside_it() {
     let len = stage(file_system_fixture::MOTD_NAME);
     assert_eq!(
         call(request(Operation::OPEN, ROOT, len), rights::READ, b),
-        -2,
-        "the image root's motd is not in the subtree, so it is not there (ENOENT)",
+        moho_abi::service_error::Code::NotFound.word(),
+        "the image root's motd is not in the subtree, so it is not there",
     );
     let len0 = stage_in(grant.shared, file_system_fixture::MOTD_NAME);
     let theirs = call(request(Operation::OPEN, ROOT, len0), rights::READ, 0);
@@ -408,19 +408,19 @@ fn a_bound_grant_reaches_nothing_outside_it() {
     );
     assert_eq!(
         call(request(Operation::FSTAT, theirs as u64, 0), 0, b),
-        -9,
-        "a handle the badge did not mint is not its to use (EBADF)",
+        moho_abi::service_error::Code::BadHandle.word(),
+        "a handle the badge did not mint is not its to use",
     );
     let _ = call(request(Operation::CLOSE, theirs as u64, 0), 0, 0);
     assert_eq!(
         call(request(Operation::BIND, ROOT, 0), b + 1, b),
-        -1,
-        "a bound badge cannot bind another (EPERM)",
+        moho_abi::service_error::Code::PermissionDenied.word(),
+        "a bound badge cannot bind another",
     );
     assert_eq!(
         call(request(Operation::CLOSE, ROOT, 0), 0, b),
-        -22,
-        "a bound badge cannot close its grant's root (EINVAL)",
+        moho_abi::service_error::Code::InvalidInput.word(),
+        "a bound badge cannot close its grant's root",
     );
 
     assert_eq!(
@@ -431,8 +431,8 @@ fn a_bound_grant_reaches_nothing_outside_it() {
     let len = stage(inside);
     assert_eq!(
         call(request(Operation::OPEN, ROOT, len), rights::READ, b),
-        -9,
-        "after UNBIND the badge reaches nothing, not the whole image (EBADF)",
+        moho_abi::service_error::Code::BadHandle.word(),
+        "after UNBIND the badge reaches nothing, not the whole image",
     );
     fs_service::release_window_after_test(b);
 }

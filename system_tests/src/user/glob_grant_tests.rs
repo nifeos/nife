@@ -156,13 +156,13 @@ fn run_rm(name_lo: u64, name_hi: u64, flags: u64) -> (u64, u64) {
 
 /// **`rm` refuses START words that still carry a name**, restrictive first: its operands are the
 /// set it was granted, and a wiring that also wrote a name in the words is wrong, so it is
-/// `EINVAL` and nothing is removed. That a set capability cannot name a stranger is
+/// [`Code::InvalidInput`](moho_abi::service_error::Code::InvalidInput) and nothing is removed. That a set capability cannot name a stranger is
 /// `a_name_set_capability_reads_its_attributes_and_still_names_only_its_set`'s witness.
 fn a_name_in_the_start_words_is_refused() {
     let (status, removed) = run_rm(u64::from_le_bytes(*b"gl-three"), 0, 0);
     assert_eq!(
         status,
-        rr::status(22), // EINVAL
+        rr::status(-moho_abi::service_error::Code::InvalidInput.word() as i32),
         "rm must refuse name words rather than read a second operand from them",
     );
     assert_eq!(removed, 0);
