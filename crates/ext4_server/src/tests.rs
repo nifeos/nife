@@ -945,7 +945,7 @@ fn a_directory_is_listed_once_and_continued_from_the_cursor() {
 }
 
 /// **Every handle open on one large directory and read does not hold a copy each.** Before the
-/// bound, 255 handles on a directory of 2048 names cached 255 listings, about 20 MiB against the
+/// bound, 255 handles on a directory of 2048 names cached 255 listings, about 24 MiB against the
 /// server program's 8 MiB heap: one client could end the server for every other. The cached bytes
 /// now stay under [`MAXIMUM_LISTING_CACHE_BYTES`], and a handle whose listing was dropped still
 /// reads the same names from where its cursor stands.
