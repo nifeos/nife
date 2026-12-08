@@ -11,11 +11,11 @@ Expected to fail: `Rendezvous did not stop at the split child's ceiling`, the re
 rendezvous until the attempt bound instead of stopping at the split child's share.
 Replayed red on aarch64 on 2026-11-11 (UTC): `left: 128`, `right: 112`.
 
-diff --git a/crates/memory_regions/src/table.rs b/crates/memory_regions/src/table.rs
-index dfe4470fa..5516c32fa 100644
---- a/crates/memory_regions/src/table.rs
-+++ b/crates/memory_regions/src/table.rs
-@@ -499,9 +499,6 @@ impl<const N: usize> RegionTable<N> {
+diff --git a/crates/memory_regions/src/table/region_table.rs b/crates/memory_regions/src/table/region_table.rs
+index cb761d51e0..17b4bb846b 100644
+--- a/crates/memory_regions/src/table/region_table.rs
++++ b/crates/memory_regions/src/table/region_table.rs
+@@ -196,9 +196,6 @@ impl<const N: usize> RegionTable<N> {
              let Some(r) = self.table.get(at) else {
                  return false;
              };

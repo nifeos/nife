@@ -7,11 +7,11 @@ exactly as before, but a root can then be pushed past its own ceiling through th
 Expected to fail: the harness's `assert!(counts.within_ceilings, "past a ceiling")`, on a carve
 from the grandchild of a child at its ceiling.
 
-diff --git a/crates/memory_regions/src/table.rs b/crates/memory_regions/src/table.rs
-index 9d726ec87..bdb27015f 100644
---- a/crates/memory_regions/src/table.rs
-+++ b/crates/memory_regions/src/table.rs
-@@ -472,10 +472,7 @@ impl<const N: usize> RegionTable<N> {
+diff --git a/crates/memory_regions/src/table/region_table.rs b/crates/memory_regions/src/table/region_table.rs
+index cb761d51e0..8c3ba5f9c8 100644
+--- a/crates/memory_regions/src/table/region_table.rs
++++ b/crates/memory_regions/src/table/region_table.rs
+@@ -199,10 +199,7 @@ impl<const N: usize> RegionTable<N> {
              if r.live.0[k] >= r.ceilings.0[k] {
                  return false;
              }

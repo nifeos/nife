@@ -1,10 +1,12 @@
 //! The region itself, its name and the per-use counts it keeps.
 //!
 //! Name: provisional, minted 2026-12-08 (UTC) by lane/split-memory-regions-table, for `table::region`, a child of the
-//! table module that the split of `table.rs` cut along its seams (§282).
+//! table module that the split of `table.rs` cut along its seams (§282, when a file is split, the parent becomes an index).
 
 use generational_table::Key;
 
+#[cfg(doc)]
+use super::RegionTable;
 use super::{Ceilings, ObjectKind};
 
 /// **The name of a region in a [`RegionTable`]**, a generational name that carries its table's

@@ -1,8 +1,10 @@
 //! The subtree ceilings: what a region's subtree may hold, and the refusal that names the region at its ceiling.
 //!
 //! Name: provisional, minted 2026-12-08 (UTC) by lane/split-memory-regions-table, for `table::ceilings`, a child of the
-//! table module that the split of `table.rs` cut along its seams (§282).
+//! table module that the split of `table.rs` cut along its seams (§282, when a file is split, the parent becomes an index).
 
+#[cfg(doc)]
+use super::RegionTable;
 use super::{NO_PARENT, ObjectKind, Region, RegionKey};
 
 /// **What a subtree ceiling counts**: the live kernel objects of one kind, or the live regions
