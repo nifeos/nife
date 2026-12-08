@@ -763,7 +763,9 @@ mod tests {
         volume.set_pending_checkpoint_bytes_maximum(12_288);
         assert_eq!(volume.pending_checkpoint_bytes_maximum(), 12_288);
         let root = volume.root();
-        let file = volume.create_file(root, b"after").expect("create past the bound");
+        let file = volume
+            .create_file(root, b"after")
+            .expect("create past the bound");
         assert_eq!(volume.write(file, 0, b"kept"), Ok(4));
         volume.unmount().expect("unmount");
     }
