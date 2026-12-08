@@ -80,10 +80,10 @@ pub(super) struct Threads {
 
 /// The table's typed name for a thread id. A temporary adapter: `ThreadId` is still a `u64`
 /// across the kernel, and [`Threads`] is the one edge where it becomes the table's
-/// `EntryName`. It goes when `ThreadId` is that `EntryName` itself.
+/// `Key`. It goes when `ThreadId` is that `Key` itself.
 #[inline(always)]
-const fn thread_entry(tid: ThreadId) -> EntryName<ThreadControlBlockPointer> {
-    EntryName::from_bits(tid)
+const fn thread_entry(tid: ThreadId) -> Key<ThreadControlBlockPointer> {
+    Key::from_bits(tid)
 }
 
 impl Threads {
@@ -189,7 +189,7 @@ impl Threads {
         let mut built = false;
         let name = self
             .table
-            .insert_with_name(|tid| {
+            .insert_with_key(|tid| {
                 built = build(tid.to_bits(), ptr);
                 if built {
                     // In place, not in a constructor: this is a fact about the page, and the register
@@ -225,7 +225,7 @@ impl Threads {
     /// own `thread_control_block_kmem`, which `remove` reads to decide whether the page returns to `kmem`.
     fn insert_at(&mut self, page: u64, f: impl FnOnce(ThreadId) -> Thread) -> Option<ThreadId> {
         let ptr = crate::arch::mmu::phys_to_virt(page) as *mut Thread;
-        let name = self.table.insert_with_name(|tid| {
+        let name = self.table.insert_with_key(|tid| {
             // SAFETY: a fresh, exclusively-ours page; `write` moves the Thread in, no drop of
             // uninitialized bytes.
             unsafe { ptr.write(f(tid.to_bits())) };
@@ -239,7 +239,7 @@ impl Threads {
             unsafe { crate::thread::initialize_capability_table(ptr) };
             ThreadControlBlockPointer(ptr)
         });
-        let name = name.ok().map(EntryName::to_bits);
+        let name = name.ok().map(Key::to_bits);
         if let Some(name) = name {
             self.note_peak();
             self.mint_token(name);

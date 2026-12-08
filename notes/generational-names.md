@@ -20,7 +20,7 @@ too, which milestone 14 forbids.
 ## The mechanism
 
 A name is `(generation, slot)` packed in one u64: slot in the low 32 bits, generation in the
-high 32. The crate hands it out as an `EntryName<T>`, where `T` is the table's entry type (the next
+high 32. The crate hands it out as a `Key<T>`, where `T` is the table's entry type (the next
 section).
 
 - Lookup indexes the slot and compares the generation. O(1), two loads.
@@ -38,7 +38,7 @@ short-lived objects, and stored references that must fail safely rather than dan
 
 ## Typed names
 
-`Table<T, N>` mints `EntryName<T>`, and every lookup takes one. Two tables of different entry types
+`Table<T, N>` mints `Key<T>`, and every lookup takes one. Two tables of different entry types
 therefore mint names of different types. Handing a thread's name to the region table does not
 compile, where a bare word would have made a lookup that fails at run time or, worse, succeeds on
 the wrong entry. This is the top rung of the mechanisms ladder: nobody can write the wrong state
@@ -56,7 +56,7 @@ down.
   refuses any name it never minted. `a_name_the_table_never_minted_resolves_to_nothing` quantifies
   over `from_bits` of every u64. The type keeps an honest caller from mixing tables up; it is not
   the defense against a forged word, and does not need to be.
-- `EntryName::NEVER_MINTED` is the name no table mints, for a caller that stores "no entry" in a
+- `Key::NEVER_MINTED` is the name no table mints, for a caller that stores "no entry" in a
   name-sized field. It is `u64::MAX`: its generation is the retired one, which no live entry
   carries, and its slot is `u32::MAX`, which no table has because the constructor refuses
   `N > u32::MAX`. Either fact alone keeps it unminted.
@@ -87,7 +87,7 @@ audit may pass over it; §71 says what would promote it. See nifeos/record:notes
 
 - **The boot thread's id is the name the table returns**: the first insert into the thread table
   names it, and no code relies on what word that is.
-- **`u64::MAX` can never be minted**: it is `EntryName::NEVER_MINTED`, above. The kernel's
+- **`u64::MAX` can never be minted**: it is `Key::NEVER_MINTED`, above. The kernel's
   `cpu::NO_TID` is that word, the "no thread" sentinel, and it is the `UNNAMED` placeholder a
   `Thread` carries between construction and insertion.
 - Generations are 32-bit and saturate. A slot whose generation reaches `u32::MAX` retires: insert

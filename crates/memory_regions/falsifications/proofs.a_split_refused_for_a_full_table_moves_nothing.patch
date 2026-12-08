@@ -23,7 +23,7 @@ index 560f293..ba07505 100644
 +        }
          let child = self
              .table
-             .insert_with_name(|_| Region {
+             .insert_with_key(|_| Region {
 @@ -472,14 +478,6 @@ impl<const N: usize> RegionTable<N> {
                  live: Ceilings::ZERO,
              })
