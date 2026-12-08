@@ -5,7 +5,7 @@ Architecture: aarch64, riscv64, x86_64
 The defect: `CONFIGURE` checks only the thread pointer and takes any entry and stack pointer, by
 both ways in. A builder then sets a thread to enter user mode at an address outside the user half.
 On `x86_64` the first such entry was a whole-kernel double fault on KVM; on the other two it faults
-only the thread, and the refusal is still the parity rule (§19).
+only the thread, and the refusal is still the parity rule (§19 (architectural parity is a tenet)).
 
 Expected to fail: "CONFIGURE through an address space took the entry", for the first address past
 the user half, which gets the thread's current-CPU page instead of `BadPointer`.
