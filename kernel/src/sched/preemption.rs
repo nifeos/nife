@@ -3,6 +3,8 @@
 //!
 //! Name: provisional (lane maintainer/split-parents-to-zero, 2026-10-13 UTC).
 
+use core::sync::atomic::AtomicBool;
+
 use super::*;
 
 /// How many times a thread has had the CPU taken away: the number that says preemption is real.
@@ -17,6 +19,46 @@ pub(super) static PREEMPTIONS: AtomicU64 = AtomicU64::new(0);
 /// timer path; read by anyone.
 pub(super) static PREEMPTIONS_PER_CPU: [AtomicU64; cpu::MAXIMUM_CPUS] =
     [const { AtomicU64::new(0) }; cpu::MAXIMUM_CPUS];
+
+/// **Has the thread on this core seen a tick since it was switched in?** Cleared by
+/// [`note_switch_in`] at every switch, set by the first [`on_tick`] after it; only a tick that
+/// finds it already set asks for a switch.
+///
+/// So a thread runs at least until the second tick after it was switched in, never zero
+/// instructions. Without it, a core whose switch takes longer than a tick period (a contended
+/// `IPC_TABLES` with interrupts masked) resumes each thread with the next tick already pending,
+/// takes it before the thread's first instruction and switches again: every runnable thread on
+/// that core stops while the core keeps taking ticks. A time slice is one to two ticks.
+///
+/// FreeBSD ULE's `sched_clock` switches a thread out only when the ticks charged to its `ts_slice`
+/// reach a whole slice; Linux CFS (`sched_min_granularity`) and EEVDF (the request's slice) also
+/// guarantee a minimum run before a tick preempts. This is the smallest such slice. OpenBSD's
+/// `roundrobin()` is not prior art: it asks for a switch whenever its run queue is not empty.
+/// See nifeos/record:notes/scheduler/switch.md.
+///
+/// One array, written only by the owning core, for [`PREEMPTIONS_PER_CPU`]'s reason.
+///
+/// Name: provisional, minted 2026-12-08 (UTC) by lane/teardown-lost-wake.
+static TICK_SEEN: [AtomicBool; cpu::MAXIMUM_CPUS] =
+    [const { AtomicBool::new(false) }; cpu::MAXIMUM_CPUS];
+
+/// A new thread is being switched in on this core: its first tick does not preempt it (see
+/// [`TICK_SEEN`]).
+///
+/// Called by `schedule` with `IPC_TABLES` held and interrupts masked, on the core that will run the
+/// thread.
+///
+/// # BUGS
+/// A thread placed on this core's own run queue (a local wake, timer expiry or spawn) does not ask
+/// for a switch (`placement::place_on`), so behind a busy thread just switched in it waits up to two
+/// ticks, one more than before this rule. Asking for a switch at every local placement would make
+/// each local wake preempt its waker, a change to IPC's hand-off this rule does not need.
+///
+/// Name: provisional, minted 2026-12-08 (UTC) by lane/teardown-lost-wake.
+#[inline(always)]
+pub(super) fn note_switch_in() {
+    TICK_SEEN[cpu::id()].store(false, Ordering::Relaxed);
+}
 
 /// How many ticks each core remembers in [`sample_tick`]'s ring.
 #[cfg(feature = "system_tests")]
@@ -106,7 +148,10 @@ pub(super) fn dump_tick_samples(c: usize) {
 /// due.
 #[inline(never)]
 pub fn on_tick() {
-    cpu::current().need_resched.store(true, Ordering::Relaxed);
+    // A thread is preempted at the second tick it sees, never the first (see [`TICK_SEEN`]).
+    if TICK_SEEN[cpu::id()].swap(true, Ordering::Relaxed) {
+        cpu::current().need_resched.store(true, Ordering::Relaxed);
+    }
     // Charge this tick to whatever is on this CPU (§150 (how does a thread's CPU time reach
     // userspace)); see [`CPU_TICKS`].
     charge_tick();
