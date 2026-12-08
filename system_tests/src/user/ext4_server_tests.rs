@@ -11,10 +11,6 @@
 
 use super::*;
 
-/// The server program's word after a stop that unmounted cleanly: `UNMOUNTED` in
-/// `tools/ext4_server_program/src/main.rs`, which is its own workspace and cannot be imported.
-const UNMOUNTED: u64 = 0xE4_0002;
-
 /// Skip unless the ext4 leg packed the program and attached its disk; fail instead where it said
 /// it did.
 macro_rules! skip_without_the_ext4_leg {
@@ -53,11 +49,13 @@ macro_rules! skip_without_the_ext4_leg {
 fn ext4_server_writes_a_drive_linux_formatted() {
     use file_system_contract::start_conventions::READY;
     use file_system_fixture::SUCCESS;
+    use file_system_fixture::ext4_leg::{STOP_ON_SEND, UNMOUNTED};
     skip_without_the_ext4_leg!();
     let run = fs_service::start_ext4(
         program("block_driver").expect("no block_driver program in the initial ramdisk"),
         program("ext4_server_program").expect("checked above"),
         program("fs_test_client").expect("no fs_test_client program in the initial ramdisk"),
+        STOP_ON_SEND,
     )
     .expect("the ext4 disk was present a moment ago and the block server refused it");
     assert_eq!(
