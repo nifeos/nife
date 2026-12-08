@@ -357,15 +357,16 @@ fn run(arguments: &Arguments) -> bool {
         return false;
     }
 
-    if arguments.boot {
-        let Some(runner) = runner(arch) else {
-            return false;
-        };
-        if !crate::boot_check::boot_image(arch, runner, &kernel, &archive) {
-            return false;
-        }
-    }
-    true
+    !arguments.boot || boot(arch, &out, (&kernel, &archive))
+}
+
+/// **Boot what `run` composed** under the architecture's runner, with the launch volume in `out`
+/// attached, and climb the ladder to the prompt.
+fn boot(arch: &str, out: &Path, (kernel, archive): (&Path, &Path)) -> bool {
+    let Some(runner) = runner(arch) else {
+        return false;
+    };
+    crate::boot_check::boot_image(arch, runner, (kernel, archive), &out.join(LAUNCH_VOLUME))
 }
 
 /// **`cargo xtask base-packages`**: build every base package the image needs from this tree, into
