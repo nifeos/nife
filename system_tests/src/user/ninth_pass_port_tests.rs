@@ -220,7 +220,8 @@ fn a_parked_holder_revoked_by_the_sparing_take_back_faults_on_wake() {
 
     // Take the range back from everyone but the invoker (the test thread), while the holder is
     // provably still parked: it cannot reach its `out` before the wake below.
-    crate::revoke::revoke_port_range_from_others(COM1_BASE, COM1_COUNT);
+    crate::revoke::revoke_port_range_from_others(COM1_BASE, COM1_COUNT, None)
+        .expect("an unchecked take-back refused");
 
     sched::ipc_send(wake, [0, 0, 0]);
 

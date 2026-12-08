@@ -30,7 +30,7 @@ pub unsafe fn bytes<'a>(source: *const u8) -> Result<&'a [u8], &'static str> {
     let tree = unsafe { DeviceTreeBlob::from_pointer(source) }.map_err(reason)?;
     // SAFETY: `from_pointer` accepted the tree, so `total_size` is its bounded `totalsize`, which the
     // caller's contract covers for `'a`.
-    Ok(unsafe { core::slice::from_raw_parts(source, tree.total_size()) })
+    Ok(unsafe { core::slice::from_raw_parts(source, tree.total_size_bytes()) })
 }
 
 /// The firmware-console sentence for a tree `from_pointer` refused.

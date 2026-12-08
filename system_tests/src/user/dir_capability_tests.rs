@@ -19,7 +19,8 @@ pub(super) fn blk_server_image() -> &'static [u8] {
 pub(super) fn attack_a_subtree(rights: u64, run: u64) -> Option<u64> {
     let Some((report, _, held)) = fs_service::start_granted_dir(
         blk_server_image(),
-        program("redoxfs_server").expect("no redoxfs_server program in the initial ramdisk"),
+        crate::user::fs_service::fs_server_image()
+            .expect("no file server program in the initial ramdisk"),
         program("fs_subtree_caretaker")
             .expect("no fs_subtree_caretaker program in the initial ramdisk"),
         program("fs_test_client").expect("no fs_test_client program in the initial ramdisk"),
@@ -216,7 +217,8 @@ fn a_name_set_capability_reads_its_attributes_and_still_names_only_its_set() {
     }
     let Some((report, _, held)) = fs_service::start_granted_set(
         blk_server_image(),
-        program("redoxfs_server").expect("no redoxfs_server program in the initial ramdisk"),
+        crate::user::fs_service::fs_server_image()
+            .expect("no file server program in the initial ramdisk"),
         program("fs_nameset_caretaker")
             .expect("no fs_nameset_caretaker program in the initial ramdisk"),
         program("fs_test_client").expect("no fs_test_client program in the initial ramdisk"),

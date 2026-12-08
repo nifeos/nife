@@ -266,6 +266,42 @@ impl<V: Volume> Server<V> {
         reply
     }
 
+    /// **Answer one request, and commit before the reply anything it changed**: [`Server::handle`],
+    /// then [`Volume::sync`] when the request left work uncommitted. A reply never acknowledges a
+    /// change the journal does not hold, so a server that dies, or a machine that loses power,
+    /// after a reply loses nothing that reply acknowledged. RedoxFS gives the same guarantee by
+    /// committing each transaction.
+    ///
+    /// When the commit is refused, the reply is the volume's error in place of the verb's answer,
+    /// since the change may not survive, and the work stays uncommitted under its deadline, as
+    /// [`Server::commit_if_due`] leaves it. A request that changed nothing commits nothing.
+    ///
+    /// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-cut-over.
+    pub fn handle_and_commit(
+        &mut self,
+        now_nanoseconds: u64,
+        badge: u64,
+        w0: u64,
+        w1: u64,
+        window: &mut [u8],
+    ) -> (i64, u64) {
+        let reply = self.handle(now_nanoseconds, badge, w0, w1, window);
+        // Work a refused commit left behind is retried on its deadline by
+        // `Server::commit_if_due` and by the next request that changes something, never by one
+        // that changed nothing, whose own answer is true.
+        if !self.changed {
+            return reply;
+        }
+        match self.volume.sync() {
+            Ok(_) => {
+                self.commit_deadline = None;
+                reply
+            }
+            Err(e) if (1..=MAXIMUM_ERRNO).contains(&e) => (error::word(e), 0),
+            Err(_) => (error::word(INPUT_OUTPUT_ERROR), 0),
+        }
+    }
+
     /// [`Server::handle`]'s decoding, admission and dispatch, without the commit clock.
     fn answer(
         &mut self,

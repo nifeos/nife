@@ -14,7 +14,7 @@ use std::process::Command;
 use crate::archive::{
     has_initial_ramdisk_riscv64, initial_ramdisk_path, riscv64_initial_ramdisk_path,
 };
-use crate::disk::{mkdisk, mkredoxfs, redoxfs_server_build};
+use crate::disk::{file_servers_build, make_file_disk, mkdisk};
 use crate::host::{cargo, workspace_root};
 use crate::scanout::screendump;
 use crate::{RISCV64_TARGET, TARGET, profile_dir};
@@ -45,7 +45,7 @@ pub(crate) fn lone_screen_boot_passes(arch: &str) -> bool {
         // `screen_boot` refuses any other by name.
         _ => return screen_boot(arch),
     };
-    redoxfs_server_build(target) && mkdisk() && mkredoxfs() && screen_boot(arch)
+    file_servers_build(target) && mkdisk() && make_file_disk() && screen_boot(arch)
 }
 
 /// Boot one of the two board architectures, `arch`, with a `ramfb` and read the tour back off it.

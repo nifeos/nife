@@ -77,6 +77,7 @@ pub(super) fn swish_check_leg(arch: &str) -> bool {
                 .iter()
                 .all(|&hubs| usb_keyboard_boot(arch, hubs)))
         && (one_boot || lease_boots(arch))
+        && crate::disk_check::installed_table_after_run(arch)
 }
 
 /// The last `chars` characters of `transcript`, which is what a failed boot prints: the end is
@@ -714,7 +715,7 @@ fn build_leg(arch: &str, fresh: bool) -> bool {
             return false;
         }
         return mkdisk()
-            && mkredoxfs_of(SWISH_CHECK_DISK_MEBIBYTES)
+            && make_file_disk_of(SWISH_CHECK_DISK_MEBIBYTES)
             && crate::disk::seed_installed(
                 arch,
                 &archive,
@@ -725,18 +726,18 @@ fn build_leg(arch: &str, fresh: bool) -> bool {
         || if x86 {
         // `uefi_image` packs the archive, builds the kernel against it, and stages the loader;
         // the FS server has to exist first so the archive carries it.
-        redoxfs_server_build(X86_TARGET)
+        file_servers_build(X86_TARGET)
             && mkdisk()
-            && mkredoxfs_of(SWISH_CHECK_DISK_MEBIBYTES)
+            && make_file_disk_of(SWISH_CHECK_DISK_MEBIBYTES)
             && if probe_features().is_empty() {
                 uefi_image()
             } else {
                 uefi_image_with(Some(probe_features()))
             }
     } else if riscv64 {
-        redoxfs_server_build(RISCV64_TARGET) && mkdisk() && mkredoxfs_of(SWISH_CHECK_DISK_MEBIBYTES) && has_initial_ramdisk_riscv64()
+        file_servers_build(RISCV64_TARGET) && mkdisk() && make_file_disk_of(SWISH_CHECK_DISK_MEBIBYTES) && has_initial_ramdisk_riscv64()
     } else {
-        redoxfs_server_build(TARGET) && mkredoxfs_of(SWISH_CHECK_DISK_MEBIBYTES) && mkdisk() && user()
+        file_servers_build(TARGET) && make_file_disk_of(SWISH_CHECK_DISK_MEBIBYTES) && mkdisk() && user()
     } // After the archive build, whose packages it copies: a package the image's catalog
     // vouches for, a tampered copy, and an unvouched program, on the disk for the installer's
     // lines in the script (milestone 198 rung 3a).
@@ -892,10 +893,10 @@ pub(super) fn swish_check_runner(
     // The RedoxFS disk, which `>`, `<`, `ls` and `rm` need; opt-in on the x86_64 runner, and its
     // header says why.
     if x86 {
-        cmd.env("NIFE_UEFI_REDOXFS", "1");
+        cmd.env("NIFE_UEFI_FILE_DISK", "1");
     }
     if !x86 && disk_is_direct(arch, fresh) {
-        cmd.env("NIFE_REDOXFS_PCI", "1");
+        cmd.env("NIFE_FILE_DISK_PCI", "1");
     }
     cmd.env("NIFE_DISK", disk_path());
     // **The first boot ends with `reboot`** (milestone 805, [`reboot_phase`]), so the x86_64 runners

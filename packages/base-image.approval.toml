@@ -47,6 +47,10 @@ remove = false
 update = false
 remove = false
 
+[package.ext4]
+update = false
+remove = false
+
 [package.filesystem]
 update = false
 remove = false

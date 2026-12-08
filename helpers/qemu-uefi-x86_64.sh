@@ -179,8 +179,8 @@ fi
 #   - `intel-iommu`, so the confinement test has a unit to fault on, and so the two boots differ in
 #     the firmware rather than in the machine.
 #   - the NVMe controller, for the same reason it is on the PVH runner (decisions §86).
-#   - the RedoxFS disk (a second virtio-blk-pci function), for `script/swish-check`'s x86_64 leg,
-#     only when NIFE_UEFI_REDOXFS is set (see below).
+#   - the file disk (a second virtio-blk-pci function), for `script/swish-check`'s x86_64 leg,
+#     only when NIFE_UEFI_FILE_DISK is set (see below).
 #
 # Each is attached only when its variable names an image, exactly as on the PVH runner, so a plain
 # `helpers/qemu-uefi-x86_64.sh target/esp` is still the bare tour machine.
@@ -190,8 +190,8 @@ fi
 # - **The fixture set here is the two-disk one, and it stayed that way when the PVH runner got all
 #   five** (milestone 420 (x86_64 has one fixture of five and no NIC, GPU, keyboard or RNG)). The
 #   crash, GPT and blank disks are the PVH runner's alone, and they stay so for a reason that is
-#   not a `-device` line: they ride behind the RedoxFS disk in the ordinal order
-#   `find_block_device_n` counts, the RedoxFS disk is opt-in here (above, a recorded defect), and
+#   not a `-device` line: they ride behind the file disk in the ordinal order
+#   `find_block_device_n` counts, the file disk is opt-in here (above, a recorded defect), and
 #   `uefi_test` builds only the nifefs and NVMe images. Under OVMF the tests that want them skip on
 #   their own lines, which is honest but means the firmware path proves none of them. (The NIC is
 #   not in that set: the e1000e below is unconditional, so the net tests do run here. The RNG is
@@ -204,7 +204,7 @@ if [ -n "$NIFE_DISK" ]; then
         exit 1
     fi
     DISK="-drive file=$PCI_DISK,if=none,format=raw,id=hd1 -device virtio-blk-pci,drive=hd1,disable-legacy=on,iommu_platform=on"
-    # The RedoxFS fixture as the SECOND function, when a caller asks with NIFE_UEFI_REDOXFS=1
+    # The file disk as the SECOND function, when a caller asks with NIFE_UEFI_FILE_DISK=1
     # (name provisional). Added by milestone 182 (x86_64's own interactive-boot entry point), whose
     # `swish-check` leg boots this runner and
     # types `>`, `<` and `rm` at the prompt, all of which need a filesystem the progenitor mounts.
@@ -214,15 +214,15 @@ if [ -n "$NIFE_DISK" ]; then
     # `dir_capability_tests::a_full_directory_capability_does_everything_inside_and_nothing_outside`
     # (2026-09-19): the full directory capability "could not do what it was granted". The same test
     # passes on the PVH leg a minute earlier, which wrote to the SAME image, so the likeliest reading
-    # is `mkredoxfs`'s own second-boot case (a mount of an image a previous boot wrote) rather than
+    # is the file disk's own second-boot case (a mount of an image a previous boot wrote) rather than
     # anything about firmware. Not investigated; milestone 182's block records it.
-    if [ -n "$NIFE_UEFI_REDOXFS" ]; then
-        REDOXFS_DISK="${NIFE_DISK%.img}-redoxfs.img"
-        if [ ! -f "$REDOXFS_DISK" ]; then
-            echo "qemu-uefi-x86_64: $REDOXFS_DISK does not exist (run mkredoxfs first)" >&2
+    if [ -n "$NIFE_UEFI_FILE_DISK" ]; then
+        FILE_DISK="${NIFE_DISK%.img}-file.img"
+        if [ ! -f "$FILE_DISK" ]; then
+            echo "qemu-uefi-x86_64: $FILE_DISK does not exist (run make_file_disk first)" >&2
             exit 1
         fi
-        DISK="$DISK -drive file=$REDOXFS_DISK,if=none,format=raw,id=hd2 -device virtio-blk-pci,drive=hd2,disable-legacy=on,iommu_platform=on"
+        DISK="$DISK -drive file=$FILE_DISK,if=none,format=raw,id=hd2 -device virtio-blk-pci,drive=hd2,disable-legacy=on,iommu_platform=on"
     fi
 fi
 

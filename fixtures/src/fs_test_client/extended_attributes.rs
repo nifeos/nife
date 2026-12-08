@@ -87,23 +87,18 @@ fn xattr_remove(handle: u64, name: &[u8]) -> i64 {
 /// node, and a purge that never ran each fail a different bit. It removes its attribute from
 /// `scratch` and unlinks the two files it makes, so the image differs only by the store directory,
 /// which the host tool is expected to show (nifeos/record:notes/host-recovery.md). See nifeos/record:notes/xattr.md.
-pub(crate) fn attr_witness(scratch: u64) -> u64 {
+pub(crate) fn attr_witness(scratch: u64, kind: u32) -> u64 {
     let mut v = 0u64;
     let mut buf = [0u8; 512];
 
-    // 1. Set an attribute and read it back: its bytes AND its type code. The kind is the half that
-    //    catches a layer which stored the value and threw the type away, which is the thing that
-    //    would foreclose indexing later without anyone noticing.
-    if xattr_set(
-        scratch,
-        attributes::NAME,
-        attributes::KIND,
-        attributes::VALUE,
-    ) >= 0
-    {
+    // 1. Set an attribute of `kind` and read it back: its bytes AND its type code. Given a kind
+    //    other than `RAW`, the kind is the half that catches a layer which stored the value and
+    //    threw the type away. A store that keeps no kinds refuses one with `EINVAL`
+    //    (`file_system_contract::extended_attribute`), so its caller passes `RAW`.
+    if xattr_set(scratch, attributes::NAME, kind, attributes::VALUE) >= 0 {
         let r = xattr_get(scratch, attributes::NAME);
         if r >= 0
-            && extended_attribute::reply_kind(r) == attributes::KIND
+            && extended_attribute::reply_kind(r) == kind
             && extended_attribute::reply_value_len(r) == attributes::VALUE.len()
         {
             get_page(attributes::VALUE.len(), &mut buf);
@@ -161,7 +156,7 @@ pub(crate) fn attr_witness(scratch: u64) -> u64 {
         v |= attributes::GONE_AFTER_REMOVE;
     }
 
-    v |= an_attribute_follows_its_file_across_a_rename();
+    v |= an_attribute_follows_its_file_across_a_rename(kind);
 
     // 6. And the file's death takes its attributes with it: unlink the name, make it again, and the
     //    new file has nothing on it. The node id is very likely reused, which is the case that makes
@@ -192,22 +187,17 @@ pub(crate) fn attr_witness(scratch: u64) -> u64 {
 }
 
 /// Step 5 of [`attr_witness`]. Returns the bits it earned.
-fn an_attribute_follows_its_file_across_a_rename() -> u64 {
+fn an_attribute_follows_its_file_across_a_rename(kind: u32) -> u64 {
     let mut v = 0u64;
     let mut buf = [0u8; 512];
     // 5. **The headline: an attribute follows its file across a rename.** The two names are unlinked
-    //    first, because `NIFE_KEEP_REDOXFS` makes a second boot meet the first boot's leftovers
+    //    first, because `NIFE_KEEP_FILE_DISK` makes a second boot meet the first boot's leftovers
     //    and an `EEXIST` here would read as a broken layer.
     let _ = dir_unlink(file_system::ROOT, attributes::PROBE);
     let _ = dir_unlink(file_system::ROOT, attributes::PROBE_MOVED);
     let probe = dir_create(file_system::ROOT, attributes::PROBE);
     if probe >= 0
-        && xattr_set(
-            probe as u64,
-            attributes::NAME,
-            attributes::KIND,
-            attributes::VALUE,
-        ) >= 0
+        && xattr_set(probe as u64, attributes::NAME, kind, attributes::VALUE) >= 0
         && dir_rename(
             file_system::ROOT,
             attributes::PROBE,
