@@ -1,7 +1,8 @@
 //! The lines of a region's spending report.
 //!
 //! Name: provisional, minted 2026-12-08 (UTC) by lane/split-memory-regions-table, for `table::page_use`, a child of the
-//! table module that the split of `table.rs` cut along its seams (§282, when a file is split, the parent becomes an index).
+//! table module that the split of `table.rs` cut along its seams,
+//! under §282 (when a file is split, the parent becomes an index).
 
 use super::ObjectKind;
 #[cfg(doc)]

@@ -8,7 +8,8 @@
 //! on capacity. Every other input is the kernel's own source.
 //!
 //! Name: provisional, minted 2026-12-08 (UTC) by lane/split-memory-regions-table, for `table::interleavings`, a child of the
-//! table module that the split of `table.rs` cut along its seams (§282, when a file is split, the parent becomes an index).
+//! table module that the split of `table.rs` cut along its seams,
+//! under §282 (when a file is split, the parent becomes an index).
 
 use loom::sync::{Arc, Mutex};
 use loom::thread;

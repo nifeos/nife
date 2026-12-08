@@ -1,7 +1,8 @@
 //! The table of regions and every decision taken over it.
 //!
 //! Name: provisional, minted 2026-12-08 (UTC) by lane/split-memory-regions-table, for `table::region_table`, a child of the
-//! table module that the split of `table.rs` cut along its seams (§282, when a file is split, the parent becomes an index).
+//! table module that the split of `table.rs` cut along its seams,
+//! under §282 (when a file is split, the parent becomes an index).
 
 use super::{
     CeilingReached, Ceilings, Counted, DestroyClaim, NO_PARENT, ObjectKind, PageUse, Region,

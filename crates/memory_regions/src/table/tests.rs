@@ -4,7 +4,8 @@
 //! *interleavings* are the loom module, which is a different question and a different tool.
 //!
 //! Name: provisional, minted 2026-12-08 (UTC) by lane/split-memory-regions-table, for `table::tests`, a child of the
-//! table module that the split of `table.rs` cut along its seams (§282, when a file is split, the parent becomes an index).
+//! table module that the split of `table.rs` cut along its seams,
+//! under §282 (when a file is split, the parent becomes an index).
 
 use super::ceilings::{CHILD_SHARE_OF_ROOT, COUNTED_KINDS};
 use super::*;

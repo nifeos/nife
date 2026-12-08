@@ -1,7 +1,8 @@
 //! The kinds of kernel object a page can be retyped into.
 //!
 //! Name: provisional, minted 2026-12-08 (UTC) by lane/split-memory-regions-table, for `table::object_kind`, a child of the
-//! table module that the split of `table.rs` cut along its seams (§282, when a file is split, the parent becomes an index).
+//! table module that the split of `table.rs` cut along its seams,
+//! under §282 (when a file is split, the parent becomes an index).
 
 #[cfg(doc)]
 use super::Ceilings;
