@@ -50,7 +50,7 @@ fn what_a_shell_shows_is_what_a_set_grant_takes_away() {
 fn shell_expanded() -> Option<u64> {
     let (report, _, held) = fs_service::start_granted_dir(
         dir_capability_tests::blk_server_image(),
-        program("redoxfs_server").expect("no redoxfs_server program in the initial ramdisk"),
+        crate::user::fs_service::fs_server_image().expect("no file server program in the initial ramdisk"),
         program("fs_subtree_caretaker")
             .expect("no fs_subtree_caretaker program in the initial ramdisk"),
         program("swish").expect("no swish program in the initial ramdisk"),
@@ -108,7 +108,7 @@ fn assert_shell_agreed(v: u64) {
 fn run_rm(name_lo: u64, name_hi: u64, flags: u64) -> (u64, u64) {
     let (report, verdict, held) = fs_service::start_granted_set(
         dir_capability_tests::blk_server_image(),
-        program("redoxfs_server").expect("no redoxfs_server program in the initial ramdisk"),
+        crate::user::fs_service::fs_server_image().expect("no file server program in the initial ramdisk"),
         program("fs_nameset_caretaker")
             .expect("no fs_nameset_caretaker program in the initial ramdisk"),
         program("rm").expect("no rm program in the initial ramdisk"),

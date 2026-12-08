@@ -27,7 +27,7 @@ pub(super) fn transcript(out: &mut [u8; TRANSCRIPT_MAXIMUM]) -> Option<usize> {
     if cache.is_none() {
         let dir = fs_service::narrow_dir(
             dir_capability_tests::blk_server_image(),
-            program("redoxfs_server")?,
+            crate::user::fs_service::fs_server_image()?,
             program("fs_subtree_caretaker")
                 .expect("no fs_subtree_caretaker program in the initial ramdisk"),
             file_system_fixture::tree::REDIRECTION,

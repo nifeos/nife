@@ -28,7 +28,7 @@ struct Outcome {
 fn run_rm(rights: u64, name: &str, flags: u64) -> Option<Outcome> {
     let (report, verdict, held) = fs_service::start_granted_set(
         dir_capability_tests::blk_server_image(),
-        program("redoxfs_server").expect("no redoxfs_server program in the initial ramdisk"),
+        crate::user::fs_service::fs_server_image().expect("no file server program in the initial ramdisk"),
         program("fs_nameset_caretaker")
             .expect("no fs_nameset_caretaker program in the initial ramdisk"),
         program("rm").expect("no rm program in the initial ramdisk"),
