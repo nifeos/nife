@@ -272,20 +272,7 @@ impl<V: Volume> Server<V> {
         if verb::of(code).is_some_and(|v| v.mutates()) && !self.volume.is_writable() {
             return Err(directory::EROFS);
         }
-        let raw = file_system::request_handle(w0);
-        // The binding verbs name a handle of the binder's own, and `subtree_scope` refuses a
-        // binder that is not unbound. A bound badge may not close its grant's `ROOT`.
-        let handle = match code {
-            file_system::Operation::BIND
-            | file_system::Operation::UNBIND
-            | file_system::Operation::BIND_SYNC => raw,
-            file_system::Operation::CLOSE
-                if raw == file_system::ROOT && self.bindings.binding(badge) != Binding::Unbound =>
-            {
-                return Err(directory::EINVAL);
-            }
-            _ => self.admit(badge, raw)?,
-        };
+        let handle = self.request_handle(badge, code, file_system::request_handle(w0))?;
         let requested = file_system::request_length_bytes(w0);
         let len = requested.min(PAGE).min(window.len());
         let bulk = requested
@@ -358,21 +345,51 @@ impl<V: Volume> Server<V> {
                 .map_err(Refusal::errno),
             _ => Err(directory::EINVAL),
         };
-        // A handle a bound badge mints is that badge's, and no other badge can name it.
-        if let (
+        if let Ok((minted, _)) = result {
+            self.claim(badge, code, minted);
+        }
+        result
+    }
+
+    /// The handle a request names, as its badge may use it. The binding verbs name a handle of
+    /// the binder's own, and `subtree_scope` refuses a binder that is not unbound. A bound badge
+    /// may not close its grant's `ROOT`.
+    fn request_handle(
+        &self,
+        badge: u64,
+        code: file_system::Operation,
+        raw: u64,
+    ) -> Result<u64, ErrorNumber> {
+        match code {
+            file_system::Operation::BIND
+            | file_system::Operation::UNBIND
+            | file_system::Operation::BIND_SYNC => Ok(raw),
+            file_system::Operation::CLOSE
+                if raw == file_system::ROOT && self.bindings.binding(badge) != Binding::Unbound =>
+            {
+                Err(directory::EINVAL)
+            }
+            _ => self.admit(badge, raw),
+        }
+    }
+
+    /// Record that a bound badge minted the handle `code` answered with, so that no other badge
+    /// can name it.
+    fn claim(&mut self, badge: u64, code: file_system::Operation, minted: i64) {
+        let mints = matches!(
+            code,
             file_system::Operation::OPEN
-            | file_system::Operation::OPENDIR
-            | file_system::Operation::CREATE
-            | file_system::Operation::MKDIR
-            | file_system::Operation::NARROW,
-            Ok((minted, _)),
-        ) = (code, &result)
+                | file_system::Operation::OPENDIR
+                | file_system::Operation::CREATE
+                | file_system::Operation::MKDIR
+                | file_system::Operation::NARROW
+        );
+        if mints
             && let Binding::Bound { .. } = self.bindings.binding(badge)
-            && let Ok(minted) = u64::try_from(*minted)
+            && let Ok(minted) = u64::try_from(minted)
         {
             self.owners.insert(minted, badge);
         }
-        result
     }
 
     /// **The handle a request under `badge` may use**, as `subtree_scope::admit` decides: an
