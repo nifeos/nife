@@ -11,23 +11,25 @@
 
 use super::*;
 
-/// Skip unless the ext4 leg attached its disk; fail instead where it said it did. Every archive
-/// packs the program, since it serves every boot disk.
+/// Skip unless this is the ext4 leg, which says so with `NIFE_EXT4_SERVER_REQUIRED`; fail where
+/// it is and its disk is missing. Every archive packs the program, since it serves every boot disk.
+///
+/// The flag decides, not the disk: without the leg's disk, block device 5 is the first PCI disk
+/// on a board with five virtio-mmio disks, and that carries no volume of the leg's making.
 macro_rules! skip_without_the_ext4_leg {
     () => {
-        let required = !env!("NIFE_EXT4_SERVER_REQUIRED").is_empty();
         assert!(
             program("ext4_server_program").is_some(),
             "no ext4_server_program in this archive: `packages/base-image.toml` lists it"
         );
-        if !fs_service::is_ext4_disk_present() {
-            assert!(
-                !required,
-                "no ext4 disk at block device 5, and NIFE_EXT4_SERVER_REQUIRED is set: the runner \
-                 did not attach NIFE_EXT4_DISK"
-            );
-            crate::testing::skip!("no ext4 disk attached: only the ext4 leg attaches it");
+        if env!("NIFE_EXT4_SERVER_REQUIRED").is_empty() {
+            crate::testing::skip!("not the ext4 leg: only it attaches its disk");
         }
+        assert!(
+            fs_service::is_ext4_disk_present(),
+            "no ext4 disk at block device 5, and NIFE_EXT4_SERVER_REQUIRED is set: the runner did \
+             not attach NIFE_EXT4_DISK"
+        );
     };
 }
 
