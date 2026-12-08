@@ -48,6 +48,7 @@ members = [
     "crates/firmware_configuration",
     "crates/graphics_contract",
     "crates/master_boot_record",
+    "crates/small_computer_system_interface_commands",
     "crates/globally_unique_id_partition_table",
     "crates/moho_partition_types",
     "crates/designware_inter_integrated_circuit",

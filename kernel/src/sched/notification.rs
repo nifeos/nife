@@ -341,18 +341,18 @@ pub(super) fn take_bound_signal(sched: &mut IpcTables, tid: ThreadId) -> Option<
 }
 
 /// Tear down every notification whose page lies in `[base, end)`: abort and wake each waiter, then
-/// drop the name, rescanning as the rendezvous sweep does (nifeos/record:notes/region-reaping.md). A thread bound
+/// drop the name, resuming at the slot after each victim as the rendezvous sweep does (nifeos/record:notes/region-reaping.md). A thread bound
 /// to one keeps a stale name, which every reader treats as unbound.
 ///
 /// The caller holds `IPC_TABLES`.
 pub(super) fn reap_region_notifications(sched: &mut IpcTables, base: u64, end: u64) {
-    loop {
-        let doomed = sched
-            .notification_table
-            .iter()
-            .find(|&(_, entry)| (base..end).contains(&entry.address()))
-            .map(|(key, _)| key);
-        let Some(key) = doomed else { break };
+    let mut cursor = 0;
+    while let Some((slot, key)) = next_slot_in(
+        &sched.notification_table,
+        cursor,
+        |entry: &NotificationPageAddress| (base..end).contains(&entry.address()),
+    ) {
+        cursor = slot + 1;
         if let Some(page) = notification_of(sched, key.to_bits()) {
             page.state.drain_waiters(|w| {
                 let tid = hold_token(w);

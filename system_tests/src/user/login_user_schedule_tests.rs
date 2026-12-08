@@ -20,7 +20,7 @@
 use credential_contract::fixture::{ALICE, BOB, WRONG};
 use login_service as ls;
 
-use super::login_tests::{DURABLE_UT_PAGES, free_terminal, redoxfs_server_image, wired};
+use super::login_tests::{DURABLE_UT_PAGES, file_server_image, free_terminal, wired};
 use super::*;
 use crate::sched;
 
@@ -368,7 +368,7 @@ fn a_durable_session_is_re_derived_at_start_up_unless_suspended() {
         crate::testing::skip!("no virtio-rng device");
     };
     let (fs_ep, fs_page_frame) =
-        fs_service::root_directory(fs_service::blk_server_image(), redoxfs_server_image())
+        fs_service::root_directory(fs_service::blk_server_image(), file_server_image())
             .expect("wired() already brought the file service up");
 
     let doc = timetable_store::fixture::DEMO_SCHEDULE_DOC.as_bytes();

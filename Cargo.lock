@@ -395,8 +395,8 @@ source = "git+https://github.com/partsfoundry/designware_mobile_storage?rev=6d49
 
 [[package]]
 name = "device_tree_blob"
-version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/device_tree_blob?rev=3b07534e6ad806f769e9a69b7938d7f2f287cda2#3b07534e6ad806f769e9a69b7938d7f2f287cda2"
+version = "0.1.0-pre.2"
+source = "git+https://github.com/partsfoundry/device_tree_blob?rev=f6b5b857e0138b2ed405145beac58b5ec8fb8f07#f6b5b857e0138b2ed405145beac58b5ec8fb8f07"
 
 [[package]]
 name = "device_tree_patch"
@@ -510,7 +510,7 @@ checksum = "b99810164dcf21895cef8cf797bb50075a8c24032ae77ef500ecf76640a9509d"
 [[package]]
 name = "file_system_contract"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/file_system_contract?rev=44c5ffc0a7976351f1987e08f66b62d096c35c02#44c5ffc0a7976351f1987e08f66b62d096c35c02"
+source = "git+https://github.com/partsfoundry/file_system_contract?rev=bbb23be27de64a8a7ecb616dc969b6c1cd6969f7#bbb23be27de64a8a7ecb616dc969b6c1cd6969f7"
 
 [[package]]
 name = "file_system_fixture"
@@ -749,8 +749,8 @@ source = "git+https://github.com/partsfoundry/intrusive_queue?rev=6a844ebe36803b
 
 [[package]]
 name = "jh7110_clock_and_reset"
-version = "0.1.0-pre.2"
-source = "git+https://github.com/partsfoundry/jh7110_clock_and_reset?rev=c1012ed3ad9ac9a5c560b86869a7397bdcc4b9c5#c1012ed3ad9ac9a5c560b86869a7397bdcc4b9c5"
+version = "0.1.0-pre.3"
+source = "git+https://github.com/partsfoundry/jh7110_clock_and_reset?rev=627cf092745faad32a21ab662efc77219c36ef88#627cf092745faad32a21ab662efc77219c36ef88"
 
 [[package]]
 name = "jh7110_clock_and_reset_contract"
@@ -1399,6 +1399,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "small_computer_system_interface_commands"
+version = "0.1.0"
+
+[[package]]
 name = "smallvec"
 version = "1.15.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1477,7 +1481,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 [[package]]
 name = "subtree_scope"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/subtree_scope?rev=afca4b32b2c5a58e5c301970b8c645139a6c4c97#afca4b32b2c5a58e5c301970b8c645139a6c4c97"
+source = "git+https://github.com/partsfoundry/subtree_scope?rev=02115e84d1ebfee1bf3aa36cc428c78503d38b6c#02115e84d1ebfee1bf3aa36cc428c78503d38b6c"
 dependencies = [
  "file_system_contract",
 ]

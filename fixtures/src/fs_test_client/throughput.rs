@@ -33,12 +33,11 @@ pub(crate) fn throughput() -> ! {
 
     let handle = throughput_file();
 
-    // **Every write gets a fresh, incompressible page, and that is not fussiness.** RedoxFS stores
-    // a file in records (8 KiB), compresses each with lz4 when it is larger than one block, and
-    // skips a write outright when the record it would produce is byte-identical to the one already
-    // there. So a benchmark that sends one constant
-    // page measures the short circuit on every repeat, and one that sends several copies of an
-    // incompressible page into a single record measures lz4 finding the copies. See
+    // **Every write gets a fresh, incompressible page, and that is not fussiness.** The
+    // benchmark began on RedoxFS, which skips a write whose record is byte-identical to the one
+    // already there and lz4-compresses records, so a constant page measured the short circuit. The
+    // payload stays as it was on ext4 so the rows stay comparable across the change of backend, and
+    // a store that deduplicates or compresses would need it again. See
     // nifeos/record:notes/benchmarks/filesystem-throughput.md.
     let mut payload = 0x9E37_79B9_7F4A_7C15_u64;
 

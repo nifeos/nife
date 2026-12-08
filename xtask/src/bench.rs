@@ -9,7 +9,7 @@ use crate::archive::{
     riscv64_initial_ramdisk_path, x86_initial_ramdisk_path,
 };
 use crate::arguments::{Flag, Words};
-use crate::disk::{disk_path, mkdisk, mkredoxfs};
+use crate::disk::{disk_path, make_file_disk, mkdisk};
 use crate::host::{flag_value, kernel_elf, workspace_root};
 use crate::{
     RELEASE, RISCV64_TARGET, RUNNER, TARGET, X86_TARGET, cargo_profiled, profile_dir, user,
@@ -175,11 +175,11 @@ fn leg(real: bool, check: bool, save: bool, features: &str) -> bool {
     // from this worktree's own std farm (nifeos/record:notes/std.md). `rg_search` runs `rg` only
     // when the run asks for basalt's programs (`crate::archive::is_basalt_packed`).
     crate::archive::PACKS_TEST_PROGRAMS.store(smp, std::sync::atomic::Ordering::Relaxed);
-    // For --smp, the RedoxFS image is the second mmio disk `fs_read` opens. Without it the bench
+    // For --smp, the ext4 file disk is the second mmio disk `fs_read` opens. Without it the bench
     // skips, so the icount gate's build never needs it.
     if !mkdisk()
         || !user()
-        || (smp && !mkredoxfs())
+        || (smp && !make_file_disk())
         || !cargo_profiled(&[
             "build",
             "-p",
@@ -201,7 +201,12 @@ fn leg(real: bool, check: bool, save: bool, features: &str) -> bool {
         cmd.env("NIFE_SMP", "1");
         eprintln!("--- bench: aarch64, single hart, plain TCG on the wall clock (statistical) ---");
     } else if real {
-        cmd.env("NIFE_ACCEL", "hvf");
+        // HVF unless the caller names another accelerator: `NIFE_ACCEL=tcg` runs the same `--real`
+        // boot on plain TCG, so a host with no Hypervisor.framework can still print the
+        // filesystem rows (wall-clock magnitudes, comparable only with other TCG runs).
+        if std::env::var_os("NIFE_ACCEL").is_none() {
+            cmd.env("NIFE_ACCEL", "hvf");
+        }
         if smp {
             // Primitives in this run are not per-core clean (the reap-heavy ones inflate under
             // cross-core reap lag); see nifeos/record:notes/benchmarks/per-core-and-multi-hart.md. The bench

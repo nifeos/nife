@@ -189,17 +189,31 @@ fn boot_check_leg(
 ///
 /// The paths are explicit because the composed kernel and archive are not the tree's: they are
 /// `<out-dir>/kernel` and `<out-dir>/initrd.img`.
+///
+/// **The launch volume is attached** (milestone 990 (the base image's first installed-programs
+/// table), item 2): a copy of `launch`, so the boot writes the copy and the image keeps its own
+/// bytes, at virtio block slot 1, the slot the kernel and the progenitor give the file service
+/// on all three architectures. [`launch_disks`] stages it.
 pub(crate) fn boot_image(
     arch: &str,
     runner: &str,
-    kernel: &std::path::Path,
-    archive: &std::path::Path,
+    (kernel, archive): (&std::path::Path, &std::path::Path),
+    launch: &std::path::Path,
 ) -> bool {
     eprintln!();
     eprintln!(
         "--- base-image ({arch}): boot the composed image and climb the ladder to the prompt ---"
     );
-    let Some(mut child) = start_boot_check_leg(arch, runner, kernel, archive, &[]) else {
+    let disk = match launch_disks(arch, launch) {
+        Ok(disk) => disk,
+        Err(complaint) => {
+            eprintln!("base-image ({arch}): {complaint}");
+            return false;
+        }
+    };
+    let Some(mut child) =
+        start_boot_check_leg(arch, runner, kernel, archive, &[("NIFE_DISK", disk)])
+    else {
         return false;
     };
     let policy = boot_check_policy();
@@ -209,6 +223,35 @@ pub(crate) fn boot_image(
     };
     eprintln!("base-image ({arch}): {}", session.summary());
     boot_check_verdict(&session, arch, false, &log_path)
+}
+
+/// **Stage the disks a composed boot attaches**, under `target/base-image-<arch>-disks/`, and
+/// return the path `NIFE_DISK` names. The runners derive every disk from that one name and put
+/// the `-file.img` sibling at block slot 1, so the launch volume's copy goes there. Slot 0
+/// must hold a disk for slot 1 to exist, and it holds the `nifefs` fixture every development
+/// boot attaches (`mkdisk`'s bytes, in its two transports' files), which no shipped program reads.
+///
+/// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-boot-attaches-the-launch-volume.
+fn launch_disks(arch: &str, launch: &std::path::Path) -> Result<std::path::PathBuf, String> {
+    let directory = crate::host::workspace_root().join(format!("target/base-image-{arch}-disks"));
+    std::fs::create_dir_all(&directory)
+        .map_err(|e| format!("cannot create {}: {e}", directory.display()))?;
+    let fixture = crate::disk::nifefs_disk().ok_or("cannot build the nifefs fixture")?;
+    let disk = directory.join("nifefs.img");
+    for name in ["nifefs.img", "nifefs-pci.img"] {
+        let path = directory.join(name);
+        std::fs::write(&path, &fixture)
+            .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+    }
+    let copy = directory.join("nifefs-file.img");
+    std::fs::copy(launch, &copy).map_err(|e| {
+        format!(
+            "cannot copy the launch volume {} to {}: {e}",
+            launch.display(),
+            copy.display()
+        )
+    })?;
+    Ok(disk)
 }
 
 /// Read a boot's console to the policy's rung, then end the emulator. `None` after saying which

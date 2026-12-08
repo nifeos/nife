@@ -121,7 +121,7 @@ fn one_reader_two_sources_and_the_same_answer() {
     // The block server, whichever binary carries it on this architecture: the binary differs per
     // ISA, and `fs_service::blk_server_image()` is the one place that records which.
     let blk = fs_service::blk_server_image();
-    let Some(redoxfs_server) = program("redoxfs_server") else {
+    let Some(redoxfs_server) = crate::user::fs_service::fs_server_image() else {
         crate::testing::skip!("no redoxfs_server program in this archive");
     };
 
@@ -237,7 +237,7 @@ fn a_program_cannot_tell_what_its_output_slot_holds() {
     let entropy = program("entropy").expect("no entropy program in the initial ramdisk");
     let file_sink_image = program("file_sink").expect("no file_sink in the initial ramdisk");
     let file_source_image = program("file_source").expect("no file_source in the initial ramdisk");
-    let Some(redoxfs_server) = program("redoxfs_server") else {
+    let Some(redoxfs_server) = crate::user::fs_service::fs_server_image() else {
         crate::testing::skip!("no redoxfs_server program in this archive");
     };
 

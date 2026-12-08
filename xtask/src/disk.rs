@@ -69,35 +69,25 @@ pub(crate) fn nifefs_disk() -> Option<Vec<u8>> {
 }
 
 // ===========================================================================================
-// The RedoxFS FS server and its test image (milestone 32 phase 2).
+// The file servers and the file disk.
 //
-// The FS-server binary is out-of-workspace (it links the vendored engine), built for the bare
-// targets with the pure no_std core (`--no-default-features`) plus the EL0 runtime (`el0`),
-// release so the initial ramdisk stays small. The test image is made HOST-side by the redoxfs_host
-// tool, the same engine the server opens it with; the server never creates. See notes/fs-server.md.
+// Each server binary is out-of-workspace, built for the bare targets, release so the initial
+// ramdisk stays small. The file disk is made HOST-side by `ext4_from_tree` with `rsext4`, the
+// implementation the ext4 server opens it with; the server never formats. RedoxFS's own crash and
+// blank disks are made by the redoxfs_host tool. See notes/fs-server.md.
 // ===========================================================================================
 
-/// Build the FS-server ELF for `triple`. Its own workspace, so it takes `--manifest-path` and its
-/// artifacts land under `redoxfs_server/target/`. On a run that asks for the ext4 leg
-/// ([`is_ext4_server_required`]), the test-only ext4 server program as well, so every leg that builds
-/// the FS server for its archive builds that program beside it.
-pub(crate) fn redoxfs_server_build(triple: &str) -> bool {
-    (!is_ext4_server_required() || ext4_server_program_build(triple))
-        && redoxfs_server_only_build(triple)
-}
-
-/// **Does this run ask for the ext4 leg** (milestone 190 (ext4, read and write))? Set by the CI
-/// job that runs it, through `tools/ext4_oracle/qemu_round_trip.py`. Only then is
-/// `ext4_server_program` built and packed, so `rsext4` reaches a test image and nothing else, and
-/// only then does `system_tests` fail rather than skip when the program or its disk is missing.
+/// Build the file servers' ELFs for `triple`: the ext4 server program, which serves every boot
+/// disk (milestone 1131 (ext4 becomes the launch store, and Linux reads the image)), and the
+/// RedoxFS server with `mkfs`. Each is its own workspace, so each takes `--manifest-path` and its
+/// artifacts land under its own `target/`.
 ///
-/// Name: provisional, minted 2026-12-01 (UTC) by lane/190-ext4-server-qemu, for the variable
-/// `NIFE_EXT4_SERVER_REQUIRED` and the predicate.
-pub(crate) fn is_ext4_server_required() -> bool {
-    std::env::var_os("NIFE_EXT4_SERVER_REQUIRED").is_some_and(|v| !v.is_empty())
+/// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-cut-over.
+pub(crate) fn file_servers_build(triple: &str) -> bool {
+    ext4_server_program_build(triple) && redoxfs_server_only_build(triple)
 }
 
-/// Build the test-only ext4 server program for `triple`: its own workspace, like the FS server.
+/// Build the ext4 server program for `triple`: its own workspace, like the FS server.
 pub(crate) fn ext4_server_program_build(triple: &str) -> bool {
     run(
         "cargo",
@@ -112,17 +102,18 @@ pub(crate) fn ext4_server_program_build(triple: &str) -> bool {
     )
 }
 
-/// The test-only ext4 server program's ELF for a target triple.
-pub(crate) fn ext4_server_program_elf(triple: &str) -> String {
+/// The ELF of `name`, one of the ext4 server program's workspace's binaries
+/// (`ext4_server_program`, `ext4_formatter`), for a target triple.
+pub(crate) fn ext4_program_elf(triple: &str, name: &str) -> String {
     workspace_root()
         .join(format!(
-            "tools/ext4_server_program/target/{triple}/release/ext4_server_program"
+            "tools/ext4_server_program/target/{triple}/release/{name}"
         ))
         .display()
         .to_string()
 }
 
-/// The FS server's own build, which [`redoxfs_server_build`] wraps.
+/// The FS server's own build, which [`file_servers_build`] wraps.
 fn redoxfs_server_only_build(triple: &str) -> bool {
     run(
         "cargo",
@@ -146,7 +137,7 @@ fn redoxfs_server_only_build(triple: &str) -> bool {
     )
 }
 
-/// The FS-server ELF path for a target triple (always the release profile; see `redoxfs_server_build`).
+/// The FS-server ELF path for a target triple (always the release profile; see `file_servers_build`).
 pub(crate) fn redoxfs_server_elf(triple: &str) -> String {
     workspace_root()
         .join(format!(
@@ -164,13 +155,25 @@ pub(crate) fn mkfs_elf(triple: &str) -> String {
         .to_string()
 }
 
-/// Where the RedoxFS test image is written. The runners derive exactly this name from
-/// `NIFE_DISK` (`${NIFE_DISK%.img}-redoxfs.img`), so the two stay in lockstep.
-pub(crate) fn redoxfs_disk_path() -> String {
+/// **Where the file disk is written**: the ext4 volume at block slot 1 that the file server
+/// serves. The runners derive exactly this name from `NIFE_DISK` (`${NIFE_DISK%.img}-file.img`),
+/// so the two stay in lockstep.
+///
+/// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-cut-over, for the function, the
+/// file and the runners' `FILE_DISK`.
+pub(crate) fn file_disk_path() -> String {
     workspace_root()
-        .join("target/nifefs-redoxfs.img")
+        .join("target/nifefs-file.img")
         .display()
         .to_string()
+}
+
+/// **Where the file disk's tree is staged**: the volume's root, which [`make_file_disk_of`]
+/// fills and [`seed_installed`] adds to, and which `ext4_from_tree` copies onto the volume.
+///
+/// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-cut-over.
+pub(crate) fn file_disk_tree() -> std::path::PathBuf {
+    workspace_root().join("target/file-disk-tree")
 }
 
 /// Drive the `redoxfs_host` tool (its own workspace) by `--manifest-path`, quietly. Returns success.
@@ -186,86 +189,99 @@ pub(crate) fn redoxfs_host(args: &[&str]) -> bool {
     run("cargo", &v)
 }
 
-/// Build the RedoxFS test image the FS server serves: an empty filesystem with the two fixture
-/// files (`motd`, `scratch`) the client reads and writes, plus milestone 47's **subtree**
-/// (`sub/` with a file and a grandchild, and the sibling `other/` a directory capability must not
-/// reach). Made host-side with the pinned engine, so an image the server opens is proven against
-/// exactly the code that opens it. Arch-neutral (the on-disk format does not depend on the CPU), so
-/// one image serves both ISA test legs.
-pub(crate) fn mkredoxfs() -> bool {
-    mkredoxfs_of(REDOXFS_FIXTURE_MEBIBYTES)
+/// **Write `image` as an ext4 volume of `mebibytes` MiB holding `tree`**, with `ext4_from_tree`
+/// (`crates/rsext4_volume`): `rsext4` formats it and copies the tree on through the adapter the
+/// on-target server mounts. Returns success, after the tool has said what failed.
+pub(crate) fn ext4_from_tree(image: &str, mebibytes: &str, tree: &str) -> bool {
+    run(
+        "cargo",
+        &[
+            "run",
+            "--quiet",
+            "--locked",
+            "--manifest-path",
+            "crates/rsext4_volume/Cargo.toml",
+            "--bin",
+            "ext4_from_tree",
+            "--",
+            image,
+            mebibytes,
+            tree,
+        ],
+    )
 }
 
-/// **How large the shared RedoxFS fixture is**, in MiB: every suite, benchmark and the kernel tests
-/// read this size, and notes such as notes/xenon-bench-2026-10.md quote windows derived from it.
-const REDOXFS_FIXTURE_MEBIBYTES: &str = "16";
+/// Build the file disk the file server serves: an ext4 volume with the two fixture files
+/// (`motd`, `scratch`) the client reads and writes, the shared-frame witness's two, the manual's
+/// store, a symbolic link, and milestone 47's **subtree** (`sub/` with a file and a grandchild,
+/// and the sibling `other/` a directory capability must not reach). Written host-side by
+/// `rsext4`, the implementation that serves it. Arch-neutral (the on-disk format does not depend
+/// on the CPU), so one image serves every ISA's test legs.
+///
+/// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-cut-over.
+pub(crate) fn make_file_disk() -> bool {
+    make_file_disk_of(FILE_DISK_MEBIBYTES)
+}
 
-/// **How large `script/swish-check`'s RedoxFS image is**, in MiB: twice the fixture, for
-/// [`RIPGREP_CORPUS`] (milestone 121, 2026-10-07). The copy of `crates/` is 8.2 MB in 661 files
-/// and 275 directories, and RedoxFS spends a 4 KiB node on each of those 936 entries and rounds
-/// every file up to its block, so it took about 13.5 MiB on disk; beside the 4.8 MiB the image
-/// already held, the import failed with "No space left on device". Only this gate's image grows, so
-/// the benchmarks and the suite keep the disk their notes describe.
-pub(crate) const SWISH_CHECK_DISK_MEBIBYTES: &str = "32";
+/// **How large the shared file disk is**, in MiB: every suite, benchmark and the kernel tests
+/// read this size. The smallest power of two `rsext4` formats with its journal at 4 KiB blocks
+/// (16 MiB is refused for want of space).
+const FILE_DISK_MEBIBYTES: &str = "32";
 
-/// [`mkredoxfs`] at `mib` MiB rather than the fixture's size.
-pub(crate) fn mkredoxfs_of(mebibytes: &str) -> bool {
-    let img = redoxfs_disk_path();
-    // **`NIFE_KEEP_REDOXFS=1` keeps an existing image instead of rebuilding it.** This is the
+/// **How large `script/swish-check`'s file disk is**, in MiB: twice the fixture, for
+/// [`RIPGREP_CORPUS`] (milestone 121), a copy of `crates/`, and the packages the seed carries.
+/// Only this gate's image grows, so the benchmarks and the suite keep the disk their notes
+/// describe.
+pub(crate) const SWISH_CHECK_DISK_MEBIBYTES: &str = "64";
+
+/// [`make_file_disk`] at `mebibytes` MiB rather than the fixture's size.
+pub(crate) fn make_file_disk_of(mebibytes: &str) -> bool {
+    let img = file_disk_path();
+    // **`NIFE_KEEP_FILE_DISK=1` keeps an existing image instead of rebuilding it.** This is the
     // deliberate way to run the second-boot case: run the suite once normally, then again with this
     // set, and every mount in the second run is a mount of an image a previous *boot* wrote. That is
     // the condition the cross-boot write failure needs, and doing it this way keeps it independent of
     // which ISA leg happens to run first (the order-coupling that hid the bug for three rounds).
     // Absent the variable, each leg gets a fresh fixture, which is what makes the legs reproducible.
-    if std::env::var_os("NIFE_KEEP_REDOXFS").is_some() && std::path::Path::new(&img).exists() {
-        eprintln!("mkredoxfs: keeping the existing image (NIFE_KEEP_REDOXFS)");
+    if is_file_disk_kept(&img) {
+        eprintln!("make_file_disk: keeping the existing image (NIFE_KEEP_FILE_DISK)");
         return true;
     }
-    // Stage the fixture contents in temp files (the host tool's `put` takes a host file), then load
-    // them. The contents live in file_system_fixture, shared with the client and the fixture's readers.
-    let motd = workspace_root().join("target/redoxfs-motd.tmp");
-    let scratch = workspace_root().join("target/redoxfs-scratch.tmp");
-    if std::fs::write(&motd, file_system_fixture::MOTD).is_err()
-        || std::fs::write(&scratch, file_system_fixture::SCRATCH_PLACEHOLDER).is_err()
-    {
-        eprintln!("mkredoxfs: cannot stage the fixture files");
-        return false;
-    }
-    let motd = motd.display().to_string();
-    let scratch = scratch.display().to_string();
-    // The shared-frame witness's two files (milestone 599 (a frame per filesystem client channel), provisional): same-length names, distinct
-    // bodies, so a name substituted in the shared page shows up as the wrong body. Staged the same
-    // way motd is, from the shared `file_system_fixture` constants.
-    let witness_victim = workspace_root().join("target/redoxfs-witness-victim.tmp");
-    let witness_usurper = workspace_root().join("target/redoxfs-witness-usurper.tmp");
-    if std::fs::write(&witness_victim, file_system_fixture::SHARED_VICTIM_BODY).is_err()
-        || std::fs::write(&witness_usurper, file_system_fixture::SHARED_USURPER_BODY).is_err()
-    {
-        eprintln!("mkredoxfs: cannot stage the shared-frame witness files");
-        return false;
-    }
-    let witness_victim = witness_victim.display().to_string();
-    let witness_usurper = witness_usurper.display().to_string();
     let Some(tree) = stage_subtree() else {
         return false;
     };
-    redoxfs_host(&["mkfs", &img, mebibytes])
-        && redoxfs_host(&["put", &img, file_system_fixture::MOTD_NAME, &motd])
-        && redoxfs_host(&["put", &img, file_system_fixture::SCRATCH_NAME, &scratch])
-        && redoxfs_host(&[
-            "put",
-            &img,
+    // The contents live in file_system_fixture, shared with the client and the fixture's readers.
+    // The shared-frame witness's two files (milestone 599 (a frame per filesystem client channel),
+    // provisional) have same-length names and distinct bodies, so a name substituted in the shared
+    // page shows up as the wrong body.
+    let root = std::path::Path::new(&tree);
+    let files: [(&str, &[u8]); 4] = [
+        (file_system_fixture::MOTD_NAME, file_system_fixture::MOTD),
+        (
+            file_system_fixture::SCRATCH_NAME,
+            file_system_fixture::SCRATCH_PLACEHOLDER,
+        ),
+        (
             file_system_fixture::SHARED_VICTIM_NAME,
-            &witness_victim,
-        ])
-        && redoxfs_host(&[
-            "put",
-            &img,
+            file_system_fixture::SHARED_VICTIM_BODY,
+        ),
+        (
             file_system_fixture::SHARED_USURPER_NAME,
-            &witness_usurper,
-        ])
-        && doc_store().is_some()
-        && redoxfs_host(&["import", &img, &tree])
+            file_system_fixture::SHARED_USURPER_BODY,
+        ),
+    ];
+    for (name, body) in files {
+        if let Err(e) = std::fs::write(root.join(name), body) {
+            eprintln!("make_file_disk: cannot stage {name}: {e}");
+            return false;
+        }
+    }
+    doc_store().is_some() && ext4_from_tree(&img, mebibytes, &tree)
+}
+
+/// Whether `NIFE_KEEP_FILE_DISK` asks to keep the file disk at `img`, and there is one to keep.
+fn is_file_disk_kept(img: &str) -> bool {
+    std::env::var_os("NIFE_KEEP_FILE_DISK").is_some() && std::path::Path::new(img).exists()
 }
 
 /// **Where `script/swish-check` finds a package to install** (milestone 198 (a package manager)
@@ -583,13 +599,61 @@ pub(crate) fn seed_installed(
     archive: &str,
     packages: &std::path::Path,
 ) -> bool {
-    match stage_installed(architecture, archive, packages) {
-        Ok(tree) => redoxfs_host(&["import", &redoxfs_disk_path(), &tree]),
+    let img = file_disk_path();
+    if is_file_disk_kept(&img) {
+        eprintln!(
+            "seed_installed ({architecture}): keeping the existing image (NIFE_KEEP_FILE_DISK)"
+        );
+        return true;
+    }
+    let seeded = stage_installed(architecture, archive, packages).and_then(|seed| {
+        let tree = file_disk_tree();
+        merge_tree(std::path::Path::new(&seed), &tree)?;
+        let bytes = std::fs::metadata(&img)
+            .map_err(|e| format!("{img}: {e}; make_file_disk writes it first"))?
+            .len();
+        Ok((tree, (bytes >> 20).to_string()))
+    });
+    match seeded {
+        Ok((tree, mebibytes)) => ext4_from_tree(&img, &mebibytes, &tree.display().to_string()),
         Err(complaint) => {
             eprintln!("seed_installed ({architecture}): {complaint}");
             false
         }
     }
+}
+
+/// **Copy every directory, file and symbolic link under `from` into `into`**, beside what is
+/// there, replacing a file of the same name. A link is copied as a link. Refuses any other kind
+/// of file, and a name that is a directory on one side and not on the other.
+fn merge_tree(from: &std::path::Path, into: &std::path::Path) -> Result<(), String> {
+    std::fs::create_dir_all(into).map_err(|e| format!("{}: {e}", into.display()))?;
+    let entries = std::fs::read_dir(from).map_err(|e| format!("{}: {e}", from.display()))?;
+    for entry in entries {
+        let entry = entry.map_err(|e| format!("{}: {e}", from.display()))?;
+        let (source, target) = (entry.path(), into.join(entry.file_name()));
+        let kind = entry
+            .file_type()
+            .map_err(|e| format!("{}: {e}", source.display()))?;
+        if kind.is_dir() {
+            merge_tree(&source, &target)?;
+        } else if kind.is_symlink() {
+            let link =
+                std::fs::read_link(&source).map_err(|e| format!("{}: {e}", source.display()))?;
+            let _ = std::fs::remove_file(&target);
+            std::os::unix::fs::symlink(link, &target)
+                .map_err(|e| format!("{}: {e}", target.display()))?;
+        } else if kind.is_file() {
+            std::fs::copy(&source, &target)
+                .map_err(|e| format!("{} to {}: {e}", source.display(), target.display()))?;
+        } else {
+            return Err(format!(
+                "{} is not a directory, file or link",
+                source.display()
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn stage_installed(
@@ -655,7 +719,7 @@ fn stage_installed(
         ));
     }
 
-    let tree = root.join("target/redoxfs-installed");
+    let tree = root.join("target/file-disk-seed");
     let _ = std::fs::remove_dir_all(&tree);
     write_seed_file(tree.join(DOWNLOADED_PACKAGE), &package)?;
     write_seed_file(tree.join(TAMPERED_PACKAGE), &tampered)?;
@@ -1049,16 +1113,14 @@ fn basalt_lines(source: &std::path::Path, architecture: &str) -> Result<String, 
 /// which `script/swish-check` installs with `jig install greeting@0.3.0`. Provisional.
 pub(crate) const INDEXED_ONLY_VERSION: &str = "0.3.0";
 
-/// Stage milestone 47's subtree as a host directory and return its path, for `import` to copy into
-/// the image root.
+/// Stage milestone 47's subtree as a host directory and return its path, the file disk's root
+/// ([`file_disk_tree`]), for `ext4_from_tree` to copy onto the volume.
 ///
-/// `import` is upstream RedoxFS's own archiver (`redoxfs::archive`), so the directories the
-/// confinement tests attack are written by the people who defined the format, the write-side twin
-/// of notes/host-recovery.md's argument for `extract`. The staging directory is rebuilt each time:
-/// a name left by an older fixture would fail the post-run `ls /` check for an unrelated reason.
+/// The staging directory is rebuilt each time: a name left by an older fixture would fail the
+/// post-run `ls /` check for an unrelated reason.
 fn stage_subtree() -> Option<String> {
     use file_system_fixture::tree;
-    let root = workspace_root().join("target/redoxfs-tree");
+    let root = file_disk_tree();
     let _ = std::fs::remove_dir_all(&root);
     let sub = root.join(tree::SUB);
     let deeper = sub.join(tree::DEEPER);
@@ -1107,7 +1169,7 @@ fn stage_subtree() -> Option<String> {
         && std::fs::write(doomed.join(tree::RM_TWO), tree::RM_BODY).is_ok()
         && std::fs::write(nested.join(tree::RM_LEAF), tree::RM_BODY).is_ok();
     if !ok {
-        eprintln!("mkredoxfs: cannot stage the milestone-47 subtree");
+        eprintln!("make_file_disk: cannot stage the milestone-47 subtree");
         return None;
     }
     // Milestone 121 (`ripgrep` on nife: enumeration as a capability)'s priced tree, a sibling of
@@ -1116,18 +1178,18 @@ fn stage_subtree() -> Option<String> {
     // a host comparison stages it with. Milestone 835 (a C library, stage 1: files, clock and
     // memory)'s writable directory, empty: SQLite's `speedtest1` makes its database there.
     if std::fs::create_dir_all(root.join(c_program_fixture::ROOT)).is_err() {
-        eprintln!("mkredoxfs: cannot stage milestone 835's directory");
+        eprintln!("make_file_disk: cannot stage milestone 835's directory");
         return None;
     }
     let walk = root.join(file_system_fixture::walk::ROOT);
     if let Err(e) = walk_pricing::stage(&walk) {
-        eprintln!("mkredoxfs: cannot stage milestone 121's priced tree: {e}");
+        eprintln!("make_file_disk: cannot stage milestone 121's priced tree: {e}");
         return None;
     }
     // A listing must name a symbolic link as one, which `std_exerciser` checks.
     let link = root.join(file_system_fixture::LINK_NAME);
     if let Err(e) = std::os::unix::fs::symlink(file_system_fixture::MOTD_NAME, link) {
-        eprintln!("mkredoxfs: cannot stage the symbolic link: {e}");
+        eprintln!("make_file_disk: cannot stage the symbolic link: {e}");
         return None;
     }
     Some(root.display().to_string())
@@ -1149,8 +1211,9 @@ pub(crate) fn crash_disk_path() -> String {
 /// half-written on purpose. Pointing it at the shared fixture would make every other FS test's
 /// result depend on whether this one had run first, and keeping the image across runs would make
 /// each run's starting state a function of the last one's damage. Both are the order-coupled fixture
-/// DECISIONS §27 spent a day on, so `NIFE_KEEP_REDOXFS` deliberately does **not** apply here: the
-/// cross-boot case is interesting for the shared disk and is nothing but noise for this one.
+/// DECISIONS §27 (the filesystem service contract) spent a day on, so `NIFE_KEEP_FILE_DISK`
+/// deliberately does **not** apply here: the cross-boot case is interesting for the shared disk
+/// and is nothing but noise for this one.
 pub(crate) fn mkredoxfs_crash() -> bool {
     let img = crash_disk_path();
     let initial = workspace_root().join("target/redoxfs-crash-initial.tmp");
@@ -1161,6 +1224,42 @@ pub(crate) fn mkredoxfs_crash() -> bool {
     let initial = initial.display().to_string();
     redoxfs_host(&["mkfs", &img, "16"])
         && redoxfs_host(&["put", &img, file_system_fixture::crash::NAME, &initial])
+}
+
+/// **Where the ext4 crash test's disk is written**: the ext4 twin of [`crash_disk_path`]. `cargo
+/// xtask ext4-crash` attaches it as `NIFE_EXT4_DISK`, the ext4 leg's block device 5, in a boot of
+/// its own.
+///
+/// Name: provisional, minted 2026-12-08 (UTC) by lane/1132-ext4-crash-twins.
+pub(crate) fn ext4_crash_disk_path() -> String {
+    workspace_root()
+        .join("target/nifefs-ext4-crash.img")
+        .display()
+        .to_string()
+}
+
+/// **Build the ext4 crash test's image**, the ext4 twin of [`mkredoxfs_crash`]: an ext4 volume
+/// that `rsext4` (the implementation that serves it) formats with its journal, holding one file,
+/// `cut`, at its known initial value. Its own disk and rebuilt every run, for the reasons
+/// [`mkredoxfs_crash`] gives.
+///
+/// Name: provisional, minted 2026-12-08 (UTC) by lane/1132-ext4-crash-twins.
+pub(crate) fn ext4_crash_disk_builds() -> bool {
+    let tree = workspace_root().join("target/ext4-crash-tree");
+    let _ = std::fs::remove_dir_all(&tree);
+    let staged = std::fs::create_dir_all(&tree).and_then(|()| {
+        std::fs::write(
+            tree.join(file_system_fixture::crash::NAME),
+            file_system_fixture::crash::INITIAL,
+        )
+    });
+    if let Err(e) = staged {
+        eprintln!("ext4_crash_disk_builds: cannot stage the fixture file: {e}");
+        return false;
+    }
+    let image = ext4_crash_disk_path();
+    let _ = std::fs::remove_file(&image);
+    ext4_from_tree(&image, FILE_DISK_MEBIBYTES, &tree.display().to_string())
 }
 
 /// Where the GPT-partitioned test image is written. The runners derive exactly this name from
@@ -1266,7 +1365,7 @@ pub(crate) fn mknvmedisk() -> bool {
 /// It carries no table, no filesystem and no fixture, because what the guest is going to do to it is
 /// write both. Regenerated every run and never shared, for milestone 37's reason (DECISIONS §27): a
 /// test that partitions a disk cannot be pointed at an image another test reads, and a test whose
-/// starting state is last run's damage is not reproducible on its own. `NIFE_KEEP_REDOXFS` does
+/// starting state is last run's damage is not reproducible on its own. `NIFE_KEEP_FILE_DISK` does
 /// not apply here for the same reason it does not apply to the crash image.
 pub(crate) fn mkblankdisk() -> bool {
     let path = blank_disk_path();

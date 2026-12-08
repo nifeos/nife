@@ -41,8 +41,8 @@ the same and only the path and line numbers differ.
 diff --git a/kernel/src/sched/capabilities.rs b/kernel/src/sched/capabilities.rs
 --- a/kernel/src/sched/capabilities.rs
 +++ b/kernel/src/sched/capabilities.rs
-@@ -62,9 +62,7 @@ pub(super) fn delete_page_frame_capabilities_where(
-     };
+@@ -121,9 +121,7 @@
+     check_authority(authority)?;
      for (t, capabilities) in sched.threads.iter_mut_with_capabilities() {
          capabilities.lock().remove_matching(&matches);
 -        if matches!(t.outgoing_capability, Some(c) if matches(c.object())) {
@@ -50,5 +50,5 @@ diff --git a/kernel/src/sched/capabilities.rs b/kernel/src/sched/capabilities.rs
 -        }
 +        let _ = t;
      }
+     Ok(())
  }
- 

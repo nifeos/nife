@@ -15,11 +15,31 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06"
 
 [[package]]
+name = "capability_manifest_note"
+version = "0.1.0"
+dependencies = [
+ "domain_name_resolution_contract",
+ "moho_abi",
+]
+
+[[package]]
 name = "current_cpu_contract"
 version = "0.1.0"
 dependencies = [
  "moho_abi",
 ]
+
+[[package]]
+name = "domain_name_resolution_contract"
+version = "0.1.0"
+dependencies = [
+ "domain_name_stub_resolver",
+]
+
+[[package]]
+name = "domain_name_stub_resolver"
+version = "0.1.0-pre.4"
+source = "git+https://github.com/partsfoundry/domain_name_stub_resolver?rev=cea54e8a05958281f0b17e2c198af90e7c2d5e17#cea54e8a05958281f0b17e2c198af90e7c2d5e17"
 
 [[package]]
 name = "ext4_server"
@@ -33,18 +53,29 @@ dependencies = [
 name = "ext4_server_program"
 version = "0.0.0"
 dependencies = [
+ "capability_manifest_note",
  "ext4_server",
  "file_system_contract",
+ "globally_unique_id_partition_table",
  "memory_region_heap",
  "moho_abi",
  "rsext4_volume",
+ "subtree_scope",
  "user_mode_runtime",
 ]
 
 [[package]]
 name = "file_system_contract"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/file_system_contract?rev=44c5ffc0a7976351f1987e08f66b62d096c35c02#44c5ffc0a7976351f1987e08f66b62d096c35c02"
+source = "git+https://github.com/partsfoundry/file_system_contract?rev=bbb23be27de64a8a7ecb616dc969b6c1cd6969f7#bbb23be27de64a8a7ecb616dc969b6c1cd6969f7"
+
+[[package]]
+name = "globally_unique_id_partition_table"
+version = "0.1.0"
+dependencies = [
+ "master_boot_record",
+ "uuid",
+]
 
 [[package]]
 name = "lock_api"
@@ -63,6 +94,10 @@ checksum = "65d91b22da179613dcf4d6ec8349563f52a363f6849e03b00dd0a185ec4a59af"
 dependencies = [
  "scopeguard",
 ]
+
+[[package]]
+name = "master_boot_record"
+version = "0.1.0"
 
 [[package]]
 name = "memory_region_heap"
@@ -99,7 +134,7 @@ dependencies = [
 [[package]]
 name = "rsext4"
 version = "0.10.0-partsfoundry.1"
-source = "git+https://github.com/partsfoundry/rsext4?rev=8c7b5f5b1d66f45436cba39481b852f670d0403a#8c7b5f5b1d66f45436cba39481b852f670d0403a"
+source = "git+https://github.com/partsfoundry/rsext4?rev=801e3376ebb3371e01033839f72ee3542e930b32#801e3376ebb3371e01033839f72ee3542e930b32"
 dependencies = [
  "bitflags",
  "spinning_top",
@@ -137,7 +172,7 @@ dependencies = [
 [[package]]
 name = "subtree_scope"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/subtree_scope?rev=afca4b32b2c5a58e5c301970b8c645139a6c4c97#afca4b32b2c5a58e5c301970b8c645139a6c4c97"
+source = "git+https://github.com/partsfoundry/subtree_scope?rev=02115e84d1ebfee1bf3aa36cc428c78503d38b6c#02115e84d1ebfee1bf3aa36cc428c78503d38b6c"
 dependencies = [
  "file_system_contract",
 ]
@@ -195,3 +230,9 @@ dependencies = [
  "moho_abi",
  "socket_contract",
 ]
+
+[[package]]
+name = "uuid"
+version = "1.29.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3c14b15dffa2f4bd712103e857140aa04a4f2ff6e955c77d7eb8e53ee02a3b64"

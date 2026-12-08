@@ -243,7 +243,7 @@ fn probe_attributes(writable: bool) -> u64 {
         )
         .expect("a request the contract packs"),
         extended_attribute::specification(
-            fixture::attributes::KIND,
+            extended_attribute::RAW,
             fixture::attributes::VALUE.len() as u64,
         ),
     );
@@ -262,7 +262,7 @@ fn probe_attributes(writable: bool) -> u64 {
         );
         get_page(extended_attribute::reply_value_len(g as i64), &mut buf);
         if (g as i64) < 0
-            || extended_attribute::reply_kind(g as i64) != fixture::attributes::KIND
+            || extended_attribute::reply_kind(g as i64) != extended_attribute::RAW
             || extended_attribute::reply_value_len(g as i64) != fixture::attributes::VALUE.len()
             || &buf[..fixture::attributes::VALUE.len()] != fixture::attributes::VALUE
         {

@@ -44,7 +44,7 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 use crate::X86_TARGET;
-use crate::disk::redoxfs_server_build;
+use crate::disk::file_servers_build;
 use crate::host::workspace_root;
 use crate::uefi::{uefi_kernel, uefi_stage};
 
@@ -350,7 +350,7 @@ pub(crate) fn prepare() -> bool {
     // `mkfs` and the FS server, which the archive packs only if something built them for this
     // target. Without `mkfs` the install partitions the disk and leaves the data partition empty,
     // and the second boot then has nothing to read back.
-    if !redoxfs_server_build(X86_TARGET) {
+    if !file_servers_build(X86_TARGET) {
         eprintln!("install-boot: could not build the FS server and mkfs for {X86_TARGET}");
         return false;
     }
@@ -469,7 +469,7 @@ fn boot_lingering(
         // The machine is a disk and a firmware and nothing else, whether or not a suite leg set
         // these in this process first. One boot with two machines is one boot nobody can compare.
         .env_remove("NIFE_DISK")
-        .env_remove("NIFE_UEFI_REDOXFS")
+        .env_remove("NIFE_UEFI_FILE_DISK")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());

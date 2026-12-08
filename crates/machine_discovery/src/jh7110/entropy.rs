@@ -65,8 +65,8 @@ pub fn discover(tree: &DeviceTreeBlob<'_>) -> Result<Option<Discovered>, Error> 
             .and_then(jh7110_entropy::interrupt_line);
         let status = tree.node_property_compatible(compatible, b"status")?;
         return Ok(Some(Discovered {
-            registers_physical_address: regions[0].start,
-            registers_bytes: regions[0].size_bytes,
+            registers_physical_address: regions[0].start(),
+            registers_bytes: regions[0].size_bytes(),
             interrupt_line: interrupt,
             compatible,
             status_okay: jh7110_entropy::is_status_okay(status),
