@@ -269,3 +269,32 @@ fn a_refused_commit_answers_the_error_and_keeps_the_work() {
         Some(SECOND + COMMIT_INTERVAL_NANOSECONDS)
     );
 }
+
+#[test]
+fn a_refused_commit_answers_an_error_number_outside_the_contract_range_as_input_output_error() {
+    for (raised, answered) in [
+        (crate::NO_SUCH_ENTRY, crate::NO_SUCH_ENTRY),
+        (
+            file_system_contract::error::MAXIMUM_ERRNO,
+            file_system_contract::error::MAXIMUM_ERRNO,
+        ),
+        (0, INPUT_OUTPUT_ERROR),
+        (-1, INPUT_OUTPUT_ERROR),
+        (
+            file_system_contract::error::MAXIMUM_ERRNO + 1,
+            INPUT_OUTPUT_ERROR,
+        ),
+        (crate::ErrorNumber::MAX, INPUT_OUTPUT_ERROR),
+    ] {
+        let mut c = writable_at(SECOND);
+        let h = create(&mut c, b"f");
+        assert_eq!(c.call(file_system::Operation::SYNC, ROOT, 0, 0).0, 1);
+        c.server.volume_mut().sync_error = Some(raised);
+        c.window[..1].copy_from_slice(b"x");
+        assert_eq!(
+            committed(&mut c, file_system::Operation::WRITE, h, 1),
+            error_word(answered),
+            "a commit refused with {raised}"
+        );
+    }
+}
