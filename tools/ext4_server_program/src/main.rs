@@ -334,11 +334,13 @@ fn start(first_argument: u64, crash_after_blocks: u64, crash_tear_bytes: u64) ->
         if file_system::operation(request.w0) == file_system::Operation::WRITE {
             inject::note_write();
         }
+        // A capability receive puts the Reply's slot in `w1`, so the sender's second word, a rights
+        // mask, offset or length, is `w2`.
         let (r0, r1) = server.handle_and_commit(
             monotonic_nanoseconds(),
             request.badge,
             request.w0,
-            request.w1,
+            request.w2,
             window,
         );
         user_mode_runtime::reply(reply, r0 as u64, r1);
