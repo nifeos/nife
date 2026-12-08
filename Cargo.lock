@@ -396,8 +396,8 @@ source = "git+https://github.com/partsfoundry/designware_mobile_storage?rev=6d49
 
 [[package]]
 name = "device_tree_blob"
-version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/device_tree_blob?rev=3b07534e6ad806f769e9a69b7938d7f2f287cda2#3b07534e6ad806f769e9a69b7938d7f2f287cda2"
+version = "0.1.0-pre.2"
+source = "git+https://github.com/partsfoundry/device_tree_blob?rev=f6b5b857e0138b2ed405145beac58b5ec8fb8f07#f6b5b857e0138b2ed405145beac58b5ec8fb8f07"
 
 [[package]]
 name = "device_tree_patch"
@@ -752,8 +752,8 @@ source = "git+https://github.com/partsfoundry/intrusive_queue?rev=6a844ebe36803b
 
 [[package]]
 name = "jh7110_clock_and_reset"
-version = "0.1.0-pre.2"
-source = "git+https://github.com/partsfoundry/jh7110_clock_and_reset?rev=c1012ed3ad9ac9a5c560b86869a7397bdcc4b9c5#c1012ed3ad9ac9a5c560b86869a7397bdcc4b9c5"
+version = "0.1.0-pre.3"
+source = "git+https://github.com/partsfoundry/jh7110_clock_and_reset?rev=627cf092745faad32a21ab662efc77219c36ef88#627cf092745faad32a21ab662efc77219c36ef88"
 
 [[package]]
 name = "jh7110_clock_and_reset_contract"
@@ -1401,6 +1401,10 @@ dependencies = [
  "moho_abi",
  "number_writer",
 ]
+
+[[package]]
+name = "small_computer_system_interface_commands"
+version = "0.1.0"
 
 [[package]]
 name = "smallvec"

@@ -1,0 +1,22 @@
+Falsifies `small_computer_system_interface_commands::verification::read_capacity_10_parse_is_total_and_sends_the_sentinel_to_read_capacity_16`.
+
+The defect: the parse no longer recognizes a last address of `0xFFFF_FFFF` as the sign to ask READ
+CAPACITY (16), and reports it as a capacity. A medium past 2 TiB at 512-byte blocks would then
+look like one of exactly 2^32 blocks, and writes past that would land at the wrong addresses.
+
+Expected to fail: the harness assertion that a `Capacity` answer never has a last address of
+`u32::MAX`, on any 8-byte reply that starts with four `0xFF` bytes and has a non-zero block length.
+diff --git a/crates/small_computer_system_interface_commands/src/read_capacity.rs b/crates/small_computer_system_interface_commands/src/read_capacity.rs
+index bd8b137ca6..8d332303da 100644
+--- a/crates/small_computer_system_interface_commands/src/read_capacity.rs
++++ b/crates/small_computer_system_interface_commands/src/read_capacity.rs
+@@ -59,9 +59,6 @@ impl ReadCapacity10Data {
+         if length == 0 {
+             return Err(ParseError::ZeroLogicalBlockLength);
+         }
+-        if last == u32::MAX {
+-            return Ok(Self::NeedsReadCapacity16);
+-        }
+         Ok(Self::Capacity(Capacity {
+             last_logical_block_address: u64::from(last),
+             logical_block_length_bytes: length,

@@ -219,7 +219,9 @@ pub fn discover(tree: &DeviceTreeBlob<'_>, index: u8) -> Result<Option<Slot>, Er
             continue;
         }
         let prop = |p: &[u8]| tree.node_property(name, p);
-        if let Some(slot) = Slot::from_node(index, regions[0].start, regions[0].size_bytes, prop)? {
+        if let Some(slot) =
+            Slot::from_node(index, regions[0].start(), regions[0].size_bytes(), prop)?
+        {
             return Ok(Some(slot));
         }
     }

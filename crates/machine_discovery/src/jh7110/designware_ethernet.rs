@@ -414,8 +414,8 @@ pub fn discover(tree: &DeviceTreeBlob<'_>) -> Result<Option<Discovered>, Error> 
             })?,
         };
         return Discovered::from_node(
-            regions[0].start,
-            regions[0].size_bytes,
+            regions[0].start(),
+            regions[0].size_bytes(),
             compatible,
             prop,
             physical_layer_device,
@@ -443,8 +443,8 @@ pub fn discover_aon_syscon(tree: &DeviceTreeBlob<'_>) -> Result<SystemController
         || tree.node_register_regions(ALWAYS_ON_SYSTEM_CONTROLLER_NODE, &mut regions)? == 1
     {
         return Ok(SystemController {
-            base_physical_address: regions[0].start,
-            size_bytes: regions[0].size_bytes,
+            base_physical_address: regions[0].start(),
+            size_bytes: regions[0].size_bytes(),
             from_tree: true,
         });
     }

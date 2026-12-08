@@ -83,20 +83,23 @@ fn initialize_from_device_tree() {
     let mut n = 0;
 
     let mut claim = |r: Region| {
-        if r.size_bytes > 0 {
+        if r.size_bytes() > 0 {
             forbidden[n] = r;
             n += 1;
         }
     };
 
     claim(Region::new(image_start(), image_end() - image_start()));
-    claim(Region::new(dtb_phys, dtb.total_size() as u64));
+    claim(Region::new(dtb_phys, dtb.total_size_bytes() as u64));
     // The loader's two digests, from `/chosen/bootargs`, read while the tree is the boot map's.
     crate::trust::record_loader_digests(dtb.boot_arguments().expect("cannot read /chosen"));
     if let Some(image) = dtb.initial_ramdisk().expect("cannot read /chosen") {
-        INITIAL_RAMDISK_START.store(image.start as usize, core::sync::atomic::Ordering::Relaxed);
+        INITIAL_RAMDISK_START.store(
+            image.start() as usize,
+            core::sync::atomic::Ordering::Relaxed,
+        );
         INITIAL_RAMDISK_SIZE.store(
-            image.size_bytes as usize,
+            image.size_bytes() as usize,
             core::sync::atomic::Ordering::Relaxed,
         );
         claim(image);
@@ -153,7 +156,7 @@ fn record_interrupt_controllers(dtb: &device_tree_blob::DeviceTreeBlob<'_>) {
             .any(|compat| matches!(dtb.node_register_regions_compatible(compat, &mut plic), Ok(n) if n >= 1))
             || matches!(dtb.node_register_regions(b"plic", &mut plic), Ok(n) if n >= 1);
         if found {
-            *PLIC_REGION.lock() = Some((plic[0].start, plic[0].size_bytes));
+            *PLIC_REGION.lock() = Some((plic[0].start(), plic[0].size_bytes()));
         }
     }
 
@@ -192,7 +195,7 @@ fn record_devices(dtb: &device_tree_blob::DeviceTreeBlob<'_>) {
         if let Ok(n) = dtb.node_register_regions(b"smmuv3", &mut smmu)
             && n >= 1
         {
-            *SMMU_REGION.lock() = Some((smmu[0].start, smmu[0].size_bytes));
+            *SMMU_REGION.lock() = Some((smmu[0].start(), smmu[0].size_bytes()));
         }
     }
 
@@ -205,7 +208,8 @@ fn record_devices(dtb: &device_tree_blob::DeviceTreeBlob<'_>) {
         if let Ok(n) = dtb.node_register_regions_compatible(b"arm,gic-v3-its", &mut its)
             && n >= 1
         {
-            *INTERRUPT_TRANSLATION_SERVICE_REGION.lock() = Some((its[0].start, its[0].size_bytes));
+            *INTERRUPT_TRANSLATION_SERVICE_REGION.lock() =
+                Some((its[0].start(), its[0].size_bytes()));
         }
     }
 
@@ -226,7 +230,7 @@ fn record_devices(dtb: &device_tree_blob::DeviceTreeBlob<'_>) {
             if let Ok(n) = dtb.node_register_regions_compatible(compat, &mut rtc)
                 && n >= 1
             {
-                *RTC_REGION.lock() = Some((rtc[0].start, rtc[0].size_bytes, kind));
+                *RTC_REGION.lock() = Some((rtc[0].start(), rtc[0].size_bytes(), kind));
                 break;
             }
         }
@@ -253,7 +257,7 @@ fn record_devices(dtb: &device_tree_blob::DeviceTreeBlob<'_>) {
                 dtb.node_property_compatible(b"pci-host-ecam-generic", b"ranges")
             && let Some(mem32) = machine_discovery::pci_host_bridge::memory_window_32_bit(ranges)
         {
-            *PCI_REGIONS.lock() = Some(((ecam[0].start, ecam[0].size_bytes), mem32));
+            *PCI_REGIONS.lock() = Some(((ecam[0].start(), ecam[0].size_bytes()), mem32));
         }
     }
 }
@@ -406,12 +410,12 @@ pub(crate) fn bring_up_page_frames(ram: &[Region], forbidden: &[Region]) {
     {
         let mut map = RAM.lock();
         for (i, r) in ram.iter().enumerate() {
-            map.regions[i] = (r.start, r.size_bytes);
+            map.regions[i] = (r.start(), r.size_bytes());
         }
         map.count = ram.len();
     }
 
-    let base = ram.iter().map(|r| r.start).min().unwrap();
+    let base = ram.iter().map(|r| r.start()).min().unwrap();
 
     // The bitmap's span is RAM's widened by whatever `forbidden` reaches past it (x86_64's PVH
     // initial ramdisk can end past e820's usable RAM), so every claimed frame is in range and
@@ -452,13 +456,13 @@ pub(crate) fn bring_up_page_frames(ram: &[Region], forbidden: &[Region]) {
 
     // Now prove innocence, region by region.
     for r in ram {
-        allocator.mark_free(r.start, r.size_bytes);
+        allocator.mark_free(r.start(), r.size_bytes());
     }
 
     // And immediately take back everything that is already spoken for. Order matters:
     // free first, then reserve, because reserving is what has to win.
     for r in forbidden {
-        allocator.mark_used(r.start, r.size_bytes);
+        allocator.mark_used(r.start(), r.size_bytes());
     }
     allocator.mark_used(bitmap_start, bitmap_bytes as u64);
 
@@ -473,12 +477,12 @@ pub(crate) fn bring_up_page_frames(ram: &[Region], forbidden: &[Region]) {
 /// a 200 KiB initial ramdisk one page at a time would be silly.
 fn place_bitmap(need: u64, ram: &[Region], forbidden: &[Region]) -> u64 {
     for region in ram {
-        let mut candidate = align_up(region.start, FRAME_BYTES);
+        let mut candidate = align_up(region.start(), FRAME_BYTES);
 
         'scan: while candidate + need <= region.end() {
             for f in forbidden {
-                if overlaps(candidate, need, f.start, f.size_bytes) {
-                    candidate = align_up(f.start + f.size_bytes, FRAME_BYTES);
+                if overlaps(candidate, need, f.start(), f.size_bytes()) {
+                    candidate = align_up(f.start() + f.size_bytes(), FRAME_BYTES);
                     continue 'scan;
                 }
             }

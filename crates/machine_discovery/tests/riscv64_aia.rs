@@ -30,10 +30,15 @@ fn qemu_aia() -> AdvancedInterruptArchitecture {
 fn the_supervisor_interrupt_files_are_found() {
     let files = qemu_aia().interrupt_files;
     assert_eq!(
-        files.region.start, 0x2800_0000,
+        files.region.start(),
+        0x2800_0000,
         "the supervisor IMSIC's base"
     );
-    assert_eq!(files.region.size_bytes, 0x4000, "four harts, one page each");
+    assert_eq!(
+        files.region.size_bytes(),
+        0x4000,
+        "four harts, one page each"
+    );
     assert_eq!(files.identities, 255, "QEMU's riscv,num-ids");
     assert_eq!(files.guest_index_bits, 0);
     assert_eq!(files.len(), 4);
@@ -69,8 +74,8 @@ fn the_supervisor_aplic_is_the_child_domain() {
     let aplic = qemu_aia()
         .platform_controller
         .expect("the AIA machine has an APLIC");
-    assert_eq!(aplic.region.start, 0x0d00_0000);
-    assert_eq!(aplic.region.size_bytes, 0x8000);
+    assert_eq!(aplic.region.start(), 0x0d00_0000);
+    assert_eq!(aplic.region.size_bytes(), 0x8000);
     assert_eq!(aplic.sources, 96, "QEMU's riscv,num-sources");
 }
 
@@ -301,7 +306,7 @@ impl Machine {
 #[test]
 fn the_supervisor_parts_are_told_from_their_neighbors() {
     let aia = Machine::default().accepted();
-    assert_eq!(aia.interrupt_files.region.start, 0x2800_0000);
+    assert_eq!(aia.interrupt_files.region.start(), 0x2800_0000);
     assert_eq!(aia.interrupt_files.phandle, FILES);
     assert_eq!(aia.interrupt_files.hart_index(0), Some(0));
     assert_eq!(aia.interrupt_files.hart_index(1), Some(1));
@@ -311,7 +316,7 @@ fn the_supervisor_parts_are_told_from_their_neighbors() {
         "a cluster is no hart"
     );
     let aplic = aia.platform_controller.expect("an APLIC");
-    assert_eq!((aplic.region.start, aplic.sources), (0x0d00_0000, 96));
+    assert_eq!((aplic.region.start(), aplic.sources), (0x0d00_0000, 96));
 }
 
 /// A file's index is its place in `interrupts-extended`, not its hart's id, and a machine-level

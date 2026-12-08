@@ -84,8 +84,8 @@ fn discover_window<D>(
         }; MAXIMUM_REGISTER_ENTRIES];
         for (entry, region) in entries.iter_mut().zip(&regions[..n]) {
             *entry = PhysicalRegion {
-                base_physical_address: region.start,
-                size_bytes: region.size_bytes,
+                base_physical_address: region.start(),
+                size_bytes: region.size_bytes(),
             };
         }
         // A refusal says the node does not name the window plainly; the next spelling, then the
@@ -266,10 +266,16 @@ pub fn pmic_bus(tree: &DeviceTreeBlob<'_>) -> Result<PowerManagementChipBus, Err
         }
         let mut steps = bus.steps;
         let (mut step_entries, mut skipped, mut truncated) = (0, 0, false);
-        for specifier in DeviceSpecifiers::new(
-            DeviceProperties { clocks, resets },
-            |phandle, name: &[u8]| tree.pointer_handle_property(phandle, name),
-        ) {
+        let mut properties = DeviceProperties::new();
+        if let Some(clocks) = clocks {
+            properties = properties.with_clocks(clocks);
+        }
+        if let Some(resets) = resets {
+            properties = properties.with_resets(resets);
+        }
+        for specifier in DeviceSpecifiers::new(properties, |phandle, name: &[u8]| {
+            tree.pointer_handle_property(phandle, name)
+        }) {
             match specifier {
                 Ok(DeviceSpecifier::System(step)) => {
                     if let Some(slot) = steps.get_mut(step_entries) {
