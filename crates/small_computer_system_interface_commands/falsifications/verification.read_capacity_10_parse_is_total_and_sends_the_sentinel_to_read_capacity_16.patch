@@ -7,10 +7,10 @@ look like one of exactly 2^32 blocks, and writes past that would land at the wro
 Expected to fail: the harness assertion that a `Capacity` answer never has a last address of
 `u32::MAX`, on any 8-byte reply that starts with four `0xFF` bytes and has a non-zero block length.
 diff --git a/crates/small_computer_system_interface_commands/src/read_capacity.rs b/crates/small_computer_system_interface_commands/src/read_capacity.rs
-index 1b0040a0a6..ee8b6fc551 100644
+index bd8b137ca6..8d332303da 100644
 --- a/crates/small_computer_system_interface_commands/src/read_capacity.rs
 +++ b/crates/small_computer_system_interface_commands/src/read_capacity.rs
-@@ -44,9 +44,6 @@ impl ReadCapacity10Data {
+@@ -59,9 +59,6 @@ impl ReadCapacity10Data {
          if length == 0 {
              return Err(ParseError::ZeroLogicalBlockLength);
          }

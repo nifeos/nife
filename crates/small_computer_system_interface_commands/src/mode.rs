@@ -1,6 +1,9 @@
 //! The mode parameter header MODE SENSE returns, and the write-protect bit in it.
+//!
+//! Name: provisional, minted 2026-12-08 (UTC) by lane/859-scsi-commands.
 
-use crate::{ParseError, big_endian_u16, require};
+use crate::ParseError;
+use crate::reply::{big_endian_u16, require};
 
 /// The mode parameter header of MODE SENSE (6) or (10).
 ///
@@ -8,6 +11,8 @@ use crate::{ParseError, big_endian_u16, require};
 /// DEVICE-SPECIFIC PARAMETER and the BLOCK DESCRIPTOR LENGTH, one byte each. MODE SENSE (10)
 /// returns an eight-byte header with two-byte lengths and the LONGLBA bit (SPC-4). The block
 /// descriptors and mode pages that follow are not read.
+///
+/// Name: provisional.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[doc(alias = "MODE_PARAMETER_HEADER")]
 pub struct ModeParameterHeader {
@@ -20,8 +25,12 @@ pub struct ModeParameterHeader {
 
 impl ModeParameterHeader {
     /// The header's length in a MODE SENSE (6) reply.
+    ///
+    /// Name: provisional.
     pub const MODE_SENSE_6_LENGTH: usize = 4;
     /// The header's length in a MODE SENSE (10) reply.
+    ///
+    /// Name: provisional.
     pub const MODE_SENSE_10_LENGTH: usize = 8;
 
     /// Parse the four-byte header of a MODE SENSE (6) reply.
@@ -34,6 +43,8 @@ impl ModeParameterHeader {
     ///
     /// [`ParseError::Truncated`] when `bytes` is shorter than 4, and
     /// [`ParseError::LengthFieldTooShort`] when the mode data length ends inside the header.
+    ///
+    /// Name: provisional.
     pub fn from_mode_sense_6(bytes: &[u8]) -> Result<Self, ParseError> {
         require(bytes, Self::MODE_SENSE_6_LENGTH)?;
         let stated = usize::from(bytes[0]) + 1;
@@ -62,6 +73,8 @@ impl ModeParameterHeader {
     ///
     /// [`ParseError::Truncated`] when `bytes` is shorter than 8, and
     /// [`ParseError::LengthFieldTooShort`] when the mode data length ends inside the header.
+    ///
+    /// Name: provisional.
     pub fn from_mode_sense_10(bytes: &[u8]) -> Result<Self, ParseError> {
         require(bytes, Self::MODE_SENSE_10_LENGTH)?;
         let mode_data_length = big_endian_u16(bytes, 0);
@@ -85,6 +98,8 @@ impl ModeParameterHeader {
     ///
     /// This is the direct-access block device's meaning (SBC-3); another device type defines the
     /// byte its own way, and a caller reads [`Self::device_specific_parameter`] for it.
+    ///
+    /// Name: provisional.
     #[doc(alias = "WP")]
     #[must_use]
     pub const fn is_write_protected(&self) -> bool {
@@ -92,6 +107,8 @@ impl ModeParameterHeader {
     }
 
     /// The MODE DATA LENGTH: the bytes of the reply after this field, as the device states it.
+    ///
+    /// Name: provisional.
     #[doc(alias = "MODE_DATA_LENGTH")]
     #[must_use]
     pub const fn mode_data_length(&self) -> u16 {
@@ -99,6 +116,8 @@ impl ModeParameterHeader {
     }
 
     /// The MEDIUM TYPE byte.
+    ///
+    /// Name: provisional.
     #[doc(alias = "MEDIUM_TYPE")]
     #[must_use]
     pub const fn medium_type(&self) -> u8 {
@@ -106,6 +125,8 @@ impl ModeParameterHeader {
     }
 
     /// The DEVICE-SPECIFIC PARAMETER byte, whole.
+    ///
+    /// Name: provisional.
     #[doc(alias = "DEVICE_SPECIFIC_PARAMETER")]
     #[must_use]
     pub const fn device_specific_parameter(&self) -> u8 {
@@ -114,6 +135,8 @@ impl ModeParameterHeader {
 
     /// The LONGLBA bit of a MODE SENSE (10) header: the block descriptors are 16 bytes. Always
     /// false for MODE SENSE (6).
+    ///
+    /// Name: provisional.
     #[doc(alias = "LONGLBA")]
     #[must_use]
     pub const fn has_long_logical_block_addresses(&self) -> bool {
@@ -121,6 +144,8 @@ impl ModeParameterHeader {
     }
 
     /// The BLOCK DESCRIPTOR LENGTH: the bytes of block descriptors that follow the header.
+    ///
+    /// Name: provisional.
     #[doc(alias = "BLOCK_DESCRIPTOR_LENGTH")]
     #[must_use]
     pub const fn block_descriptor_length(&self) -> u16 {

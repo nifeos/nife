@@ -6,10 +6,10 @@ then treat a removable stick as fixed, and a fixed disk as removable, on whateve
 Expected to fail: the harness assertion that `is_removable` equals bit 7 of byte 1, on any reply
 whose bits 7 and 6 of byte 1 differ.
 diff --git a/crates/small_computer_system_interface_commands/src/inquiry.rs b/crates/small_computer_system_interface_commands/src/inquiry.rs
-index 03969ba823..834e2886e2 100644
+index 2e3a201cc4..da3b27e6a2 100644
 --- a/crates/small_computer_system_interface_commands/src/inquiry.rs
 +++ b/crates/small_computer_system_interface_commands/src/inquiry.rs
-@@ -130,7 +130,7 @@ impl StandardInquiryData {
+@@ -179,7 +179,7 @@ impl StandardInquiryData {
          Ok(Self {
              peripheral_qualifier: PeripheralQualifier(bytes[0] >> 5),
              peripheral_device_type: PeripheralDeviceType(bytes[0] & 0x1F),

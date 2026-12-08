@@ -7,10 +7,10 @@ Expected to fail: the harness assertion that an accepted reply has a last addres
 `u64::MAX`, and the arithmetic overflow check in `logical_block_count`, on a reply of twelve bytes
 or more whose first eight bytes are all `0xFF` and whose block length is not zero.
 diff --git a/crates/small_computer_system_interface_commands/src/read_capacity.rs b/crates/small_computer_system_interface_commands/src/read_capacity.rs
-index 1b0040a0a6..6464af2fef 100644
+index bd8b137ca6..92afbea50d 100644
 --- a/crates/small_computer_system_interface_commands/src/read_capacity.rs
 +++ b/crates/small_computer_system_interface_commands/src/read_capacity.rs
-@@ -76,9 +76,6 @@ impl Capacity {
+@@ -95,9 +95,6 @@ impl Capacity {
          if length == 0 {
              return Err(ParseError::ZeroLogicalBlockLength);
          }

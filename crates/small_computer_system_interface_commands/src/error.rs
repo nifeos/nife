@@ -1,12 +1,18 @@
 //! What a parser answers when the device's reply cannot be read as the layout it claims.
+//!
+//! Name: provisional, minted 2026-12-08 (UTC) by lane/859-scsi-commands.
 
 use core::fmt;
 
 /// Why a reply was refused. Each variant names the part of the reply that was wrong.
+///
+/// Name: provisional.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ParseError {
     /// The device sent `received` bytes, and the field the parser needs ends at byte `required`.
+    ///
+    /// Name: provisional.
     Truncated {
         /// The bytes the parser needs.
         required: usize,
@@ -15,6 +21,8 @@ pub enum ParseError {
     },
     /// A length field inside the reply says only `stated` bytes are valid, and the field the parser
     /// needs ends at byte `required`. The device sent the bytes, but said they were not data.
+    ///
+    /// Name: provisional.
     LengthFieldTooShort {
         /// The bytes the parser needs.
         required: usize,
@@ -23,13 +31,19 @@ pub enum ParseError {
     },
     /// Sense data whose RESPONSE CODE is neither fixed (`0x70`, `0x71`) nor descriptor format
     /// (`0x72`, `0x73`). `0x7F` is the vendor-specific format, whose layout no standard gives.
+    ///
+    /// Name: provisional.
     #[doc(alias = "RESPONSE_CODE")]
     UnsupportedResponseCode(u8),
     /// READ CAPACITY gave a logical block length of zero bytes, which no medium has.
+    ///
+    /// Name: provisional.
     #[doc(alias = "LOGICAL_BLOCK_LENGTH_IN_BYTES")]
     ZeroLogicalBlockLength,
     /// READ CAPACITY (16) gave `0xFFFF_FFFF_FFFF_FFFF` as the last logical block address, a
     /// medium of 2^64 blocks whose count no `u64` holds.
+    ///
+    /// Name: provisional.
     #[doc(alias = "RETURNED_LOGICAL_BLOCK_ADDRESS")]
     LastLogicalBlockAddressTooLarge,
 }
