@@ -18,8 +18,8 @@
 //!   once the volume is mounted, or [`MOUNT_REFUSED`] and exits; and, after a test's stop,
 //!   [`UNMOUNTED`] or [`UNMOUNT_FAILED`].
 //! - **slot 4** (optional): the clock page's `PageFrame`, `READ`, which the spawner maps read-only
-//!   at [`CLOCK_VIRTUAL_ADDRESS`]. Without it, or before the clock is set, a change carries
-//!   [`rsext4_volume::FIXED_SECONDS`].
+//!   at [`CLOCK_VIRTUAL_ADDRESS`]. Without it, or before the clock is set, the first change
+//!   carries [`rsext4_volume::FIXED_SECONDS`] and each later one a second more.
 //! - **[`BLK_PAGE`]** and **[`FILE_PAGE`]**: the block channel and client windows, mapped as there.
 //!
 //! **The first START argument may enable a test's stop** ([`STOP_ON_SEND`]) **or arm the crash
@@ -41,6 +41,9 @@
 #![no_main]
 
 extern crate alloc;
+
+use alloc::sync::Arc;
+use core::sync::atomic::{AtomicU64, Ordering};
 
 use ext4_server::{BlockDevice, ErrorNumber, INPUT_OUTPUT_ERROR, Server};
 use file_system_contract::{block, file_system};
@@ -247,24 +250,46 @@ impl rsext4_volume::WallClock for ClockPageClock {
     }
 }
 
-/// The clock page if the spawner granted it, or a clock that cannot say.
+/// The clock page if the spawner granted it, and the last stamp given, which every copy shares.
+///
+/// A stamp is never earlier than the one before it, so a `touch` after a write always reads as
+/// later, as `redoxfs_server`'s stamps are. Until the clock is set, the first stamp is
+/// [`rsext4_volume::FIXED_SECONDS`] and each after it one second later, since a reader sees whole
+/// seconds; once it is set, a stamp is the clock's reading, or one nanosecond past the last stamp
+/// when that reading is not later.
 #[derive(Clone)]
-struct GrantedClock(Option<ClockPageClock>);
+struct GrantedClock {
+    page: Option<ClockPageClock>,
+    last: Arc<AtomicU64>,
+}
 
 impl rsext4_volume::WallClock for GrantedClock {
     fn wall_nanoseconds(&self) -> Option<u64> {
-        self.0.as_ref().and_then(|clock| clock.wall_nanoseconds())
+        const SECOND: u64 = 1_000_000_000;
+        // One thread serves every request, so a load and a store are not raced.
+        let last = self.last.load(Ordering::Relaxed);
+        let stamp = match self.page.as_ref().and_then(|clock| clock.wall_nanoseconds()) {
+            Some(reading) => reading.max(last.saturating_add(1)),
+            None if last == 0 => rsext4_volume::FIXED_SECONDS * SECOND,
+            None => last.saturating_add(SECOND),
+        };
+        self.last.store(stamp, Ordering::Relaxed);
+        Some(stamp)
     }
 }
 
 fn granted_clock() -> GrantedClock {
-    GrantedClock(user_mode_runtime::is_granted(CLOCK).then(|| {
+    let page = user_mode_runtime::is_granted(CLOCK).then(|| {
         // SAFETY: the spawner maps the clock page read-only at CLOCK_VIRTUAL_ADDRESS together with
         // the capability in slot CLOCK, and `is_granted` just found that capability.
         ClockPageClock(unsafe {
             moho_abi::clock::ClockPage::new(CLOCK_VIRTUAL_ADDRESS as *const _)
         })
-    }))
+    });
+    GrantedClock {
+        page,
+        last: Arc::new(AtomicU64::new(0)),
+    }
 }
 
 /// The base of the window a request's badge names: window `badge` sits `badge` windows above
