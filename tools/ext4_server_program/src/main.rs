@@ -157,6 +157,16 @@ const FILE_PAGE: u64 = BLK_PAGE + block::MAXIMUM_TRANSFER_BYTES as u64;
 /// The heap cap. The untyped the kernel grants is the real ceiling.
 const HEAP_MAXIMUM: u64 = 8 * 1024 * 1024;
 
+/// **The most bytes of committed block images the mount holds until their checkpoint**: 512 KiB,
+/// 128 blocks of 4 KiB. `rsext4` keeps a copy of every block each committed transaction changed
+/// until it writes them home. Unbounded, with a commit before every reply, those copies grew with
+/// the journal and exhausted the heap on riscv64; `rsext4`'s default bound, 4 MiB, is half of
+/// [`HEAP_MAXIMUM`]. Past this bound the next change checkpoints first, which writes
+/// each held block home once, so a smaller bound costs only more frequent home writes.
+///
+/// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-cut-over.
+const PENDING_CHECKPOINT_BYTES_MAXIMUM: usize = 512 * 1024;
+
 #[global_allocator]
 static HEAP: memory_region_heap::MemoryRegionHeap = memory_region_heap::MemoryRegionHeap::new();
 
@@ -330,13 +340,14 @@ fn start(first_argument: u64, crash_after_blocks: u64, crash_tear_bytes: u64) ->
     let size = IpcBlocks::result(IpcBlocks::call(block::Operation::GET_SIZE_BYTES, 0));
     let mounted = size
         .map(|size| rsext4_volume::mount_writable_with_clock(IpcBlocks { size }, granted_clock()));
-    let volume = match mounted {
+    let mut volume = match mounted {
         Ok(Ok(volume)) => volume,
         _ => {
             send(READY, MOUNT_REFUSED, 0, 0);
             exit();
         }
     };
+    volume.set_pending_checkpoint_bytes_maximum(PENDING_CHECKPOINT_BYTES_MAXIMUM);
     let mut server = Server::new(volume);
     send(READY, file_system_contract::start_conventions::READY, 0, 0);
     loop {
