@@ -254,11 +254,13 @@ fn start(stop_argument: u64, _a1: u64, _a2: u64) -> ! {
                 file_system::MAXIMUM_TRANSFER_BYTES,
             )
         };
+        // A capability receive puts the Reply's slot in `w1`, so the sender's second word, a rights
+        // mask, offset or length, is `w2`.
         let (r0, r1) = server.handle(
             monotonic_nanoseconds(),
             request.badge,
             request.w0,
-            request.w1,
+            request.w2,
             window,
         );
         user_mode_runtime::reply(reply, r0 as u64, r1);
