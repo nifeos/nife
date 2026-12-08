@@ -448,7 +448,46 @@ fn errors_display_what_was_wrong() {
         "reply truncated: needed 36 bytes, received 4"
     );
     assert_eq!(
+        ParseError::LengthFieldTooShort {
+            required: 14,
+            stated: 10
+        }
+        .to_string(),
+        "reply's length field gives 10 valid bytes, and 14 are needed"
+    );
+    assert_eq!(
         ParseError::UnsupportedResponseCode(0x7F).to_string(),
         "unsupported sense data response code 0x7f"
     );
+    assert_eq!(
+        ParseError::ZeroLogicalBlockLength.to_string(),
+        "logical block length of zero bytes"
+    );
+    assert_eq!(
+        ParseError::LastLogicalBlockAddressTooLarge.to_string(),
+        "last logical block address of 2^64 - 1 has no block count"
+    );
+}
+
+#[test]
+fn each_code_answers_the_value_it_was_built_from() {
+    assert_eq!(PeripheralQualifier::NOT_SUPPORTED.value(), 0b011);
+    assert_eq!(PeripheralDeviceType::UNKNOWN_OR_NONE.value(), 0x1F);
+    assert_eq!(Version::PRIMARY_COMMANDS_4.value(), 0x06);
+    assert_eq!(SenseKey::NOT_READY.value(), 0x2);
+    let sense = AdditionalSense::new(0x3A, 0x02);
+    assert_eq!((sense.code(), sense.qualifier()), (0x3A, 0x02));
+    assert_eq!(PageCode::ALL.value(), 0x3F);
+    assert_eq!(PageCode::new(0x3F), Some(PageCode::ALL));
+    assert_eq!(PageCode::new(0x40), None);
+}
+
+#[test]
+fn mode_sense_10_header_accepts_the_shortest_length_and_a_clear_long_address_bit() {
+    // A mode data length of 6 covers exactly the eight-byte header.
+    let header =
+        ModeParameterHeader::from_mode_sense_10(&[0, 6, 0x00, 0x00, 0xFE, 0, 0, 0]).unwrap();
+    assert_eq!(header.mode_data_length_bytes(), 6);
+    assert!(!header.has_long_logical_block_addresses());
+    assert!(!header.is_write_protected());
 }
