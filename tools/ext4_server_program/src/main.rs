@@ -7,9 +7,7 @@
 //! volume has its journal transaction committed before the program replies, so a server that dies
 //! or a machine that loses power after a reply loses nothing that reply acknowledged, the guarantee
 //! RedoxFS gives by committing each write. A refused commit is answered as the volume's error and
-//! retried once [`Server::commit_deadline`] has passed: when the timer the program holds to that
-//! deadline wakes its receive, or, for a program with no wake-up granted, before its next receive.
-//! An idle server arms no timer.
+//! retried before each later receive once [`Server::commit_deadline`] has passed.
 //!
 //! # Capability contract (the slots `redoxfs_server` takes, wired by `spawn_fs_server`)
 //! - **slot 0**: an untyped budget, the heap's.
@@ -22,10 +20,7 @@
 //! - **slot 4** (optional): the clock page's `PageFrame`, `READ`, which the spawner maps read-only
 //!   at [`CLOCK_VIRTUAL_ADDRESS`]. Without it, or before the clock is set, the first change
 //!   carries [`rsext4_volume::FIXED_SECONDS`] and each later one a second more.
-//! - **slot 5** (optional): a notification its spawner bound to this program's thread, `WRITE`
-//!   (`tree_plan::Source::BoundNotification`). With it and every slot below it granted, the program
-//!   retypes a timer from slot 0 and arms it on this notification at each commit deadline, so the
-//!   deadline ends the receive on slot 2. The kernel's own spawn grants none.
+//! - **slot 5** (optional): [`WAKE_UP`], a notification bound to this program's thread, `WRITE`.
 //! - **[`BLK_PAGE`]** and **[`FILE_PAGE`]**: the block channel and client windows, mapped as there.
 //!
 //! **The first START argument may enable a test's stop** ([`STOP_ON_SEND`]) **or arm the crash
@@ -33,19 +28,14 @@
 //!
 //! # BUGS
 //!
-//! - A commit for every mutating request costs write speed: each one writes the journal's
-//!   descriptor, the changed metadata blocks and a commit block, and flushes, where grouped
-//!   commits would write a busy block once per interval. A timer would allow grouping only if an
-//!   acknowledged write still survives a server restart.
+//! - A commit for every mutating request costs write speed: each writes the journal's descriptor,
+//!   the changed metadata blocks and a commit block, and flushes. Commits grouped on [`WAKE_UP`]
+//!   would write a busy block once per interval, only if acknowledged writes survived a restart.
 //! - Each block is one `CALL`: a 64 KiB write is sixteen round trips to the block server.
 //! - A volume never unmounted, every one but a test's, keeps its journal's recovery flag set
 //!   between commits, so a reader of the partition while it is mounted finds a journal to replay.
 //! - Every build carries the crash injector, which only the starter (never a client) can arm. A
 //!   build feature, as `file_service_restart_probe` is, would keep it out of shipped images.
-//! - No check makes a commit fail, so no boot arms the commit timer or receives its wake-up: the
-//!   bind is proven by every boot that starts the server, and the timer's decisions only by
-//!   `ext4_server`'s host tests. A probe that refuses one commit, as the crash injector tears a
-//!   write, would prove the retry at its deadline.
 //!
 //! Name: provisional, minted 2026-12-01 (UTC) by lane/190-ext4-server-qemu. calef names programs.
 
@@ -76,6 +66,10 @@ const BLK: u64 = 1;
 const FILE: u64 = 2;
 const READY: u64 = 3;
 const CLOCK: u64 = 4;
+/// The notification the spawner bound to this program's thread
+/// (`tree_plan::Source::BoundNotification`). The program arms a timer on it at each commit
+/// deadline, so the deadline ends the receive on [`FILE`]. An idle server arms nothing, and a
+/// server the kernel spawns itself is granted no such slot and retries before each receive.
 const WAKE_UP: u64 = 5;
 
 /// Where the spawner maps the clock page, read-only: where `redoxfs_server` and `date` read it.

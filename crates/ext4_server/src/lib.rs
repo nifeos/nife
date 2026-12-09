@@ -29,6 +29,9 @@
 //! - A power cut loses up to [`COMMIT_INTERVAL_NANOSECONDS`] of acknowledged writes that no
 //!   `SYNC` covered, as on Linux: the server commits that long after the first uncommitted change.
 //!   The deadline is the serving loop's to wait on, with a timer held to it by [`CommitTimer`].
+//! - No boot check refuses a commit, so no boot arms `tools/ext4_server_program`'s commit timer:
+//!   its wake-up is proven only by [`CommitTimer`]'s host tests. A probe that refuses one commit,
+//!   as the program's crash injector tears a write, would prove the retry at its deadline.
 //! - A commit the volume makes on its own (a full journal) leaves the server's deadline running,
 //!   so the deadline then commits once more, with less or nothing to carry.
 //! - `SETXATTR` of a kind other than `RAW` answers `EINVAL`: an ext4 attribute keeps no kind.
