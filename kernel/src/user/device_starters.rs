@@ -234,7 +234,7 @@ pub(super) fn boot_designware_network()
     }
 }
 
-/// The shared body of [`boot_virtual_io_rng_device`] and [`boot_virtual_io_net_device`]: a zeroed DMA frame
+/// The shared body of `boot_virtual_io_rng_device` and [`boot_virtual_io_net_device`]: a zeroed DMA frame
 /// with its own physical base written at
 /// [`DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET`], the interrupt routed but not
 /// enabled, and the transport registered with the kernel, confined to that one frame.

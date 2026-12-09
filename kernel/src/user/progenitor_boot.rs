@@ -431,7 +431,7 @@ fn grant_file_service(
 /// The second virtio disk, registered and handed over unmounted: its transport, its interrupt and
 /// its DMA run (the rings page, then the transfer pages) staged as block device instance 1, and a
 /// fresh client-window pool at slot 6. The run's physical base is also written into its first page, as
-/// [`boot_virtual_io_rng_device`]'s is, for the progenitor to relay as the driver's `arg1`.
+/// `boot_virtual_io_rng_device`'s is, for the progenitor to relay as the driver's `arg1`.
 ///
 /// The device is bound to no thread, so it outlives a driver that dies and its restart is
 /// endowed with the same one. `None`, leaving nothing granted, when the transport refuses it.
@@ -828,7 +828,7 @@ fn grant_mounted_file_service(tid: crate::thread::ThreadId) -> (u64, Option<u64>
 /// The trio carries `GRANT` so the progenitor can delegate it to the entropy service it builds; a
 /// boot with no virtio-rng has no record for it on the boot information page, and the progenitor
 /// builds the service on the page's seed-instruction fact instead. See
-/// [`boot_virtual_io_rng_device`] and nifeos/record:notes/progenitor-boot.md.
+/// `boot_virtual_io_rng_device` and nifeos/record:notes/progenitor-boot.md.
 ///
 /// On aarch64 the source is the PCI function behind the SMMU, granted direct
 /// ([`grant_pci_entropy_source`]); the one virtio-mmio entropy device the runner keeps is reported

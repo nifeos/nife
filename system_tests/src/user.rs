@@ -31,14 +31,12 @@ use crate::memory;
 /// Name: provisional, minted 2026-11-16 (UTC) by milestone/1088-static-elf-outside-review-fixes.
 const FRAME_PAGE_BYTES: static_elf::PageBytes = static_elf::PageBytes::new(FRAME_BYTES).unwrap();
 
-/// **Whether the x86_64 runner was told to attach a device** (milestone 420 (x86_64 has one fixture
+/// **Whether the x86_64 runner was told to attach a NIC** (milestone 420 (x86_64 has one fixture
 /// of five and no NIC, GPU, keyboard or RNG)), baked in by `build.rs` because the guest cannot read
-/// the host's environment. `cargo xtask test` exports `NIFE_RNG` and `NIFE_NET` on every x86_64 leg,
-/// so a device missing there is a runner that lost a `-device` line. A bare `cargo test` exports
-/// neither, and the skip stays the honest answer. Other architectures have their own devices and
+/// the host's environment. `cargo xtask test` exports `NIFE_NET` on every x86_64 leg,
+/// so a NIC missing there is a runner that lost a `-device` line. A bare `cargo test` exports
+/// it, and the skip stays the honest answer. Other architectures have their own devices and
 /// their own skips, so these are false off x86_64.
-pub(crate) const X86_RNG_ATTACHED: bool =
-    cfg!(target_arch = "x86_64") && !env!("NIFE_RNG_ATTACHED").is_empty();
 pub(crate) const X86_NIC_ATTACHED: bool =
     cfg!(target_arch = "x86_64") && !env!("NIFE_NIC_ATTACHED").is_empty();
 /// True where every block fixture is a PCI function and the runner owes all of them: the PVH
