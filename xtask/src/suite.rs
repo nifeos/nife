@@ -785,7 +785,7 @@ fn aarch64_on_gicv2_passes() -> bool {
 /// Name: provisional, minted 2026-12-09 (UTC) by milestone/1203-runners-virtio-pci.
 fn aarch64_kept_mmio_system_tests() -> bool {
     // SAFETY: as in the caller. Single-threaded, on the main thread, before the child is spawned.
-    unsafe { std::env::set_var("NIFE_TEST_FILTER", "kept_virtio_mmio") };
+    unsafe { std::env::set_var("NIFE_TEST_FILTER", "kept_virtual_io_mmio") };
     let passed = time_record::cargo_test(
         &time_record::leg("aarch64"),
         "system_tests",

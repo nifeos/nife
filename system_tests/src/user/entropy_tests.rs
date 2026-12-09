@@ -74,7 +74,7 @@ fn assert_unpredictable(words: &[u64; WORDS], what: &str) {
 /// Falsification: unfalsified. Nobody has yet broken the code it guards to watch this test go
 /// red.
 #[test_case]
-fn the_kept_virtio_mmio_device_is_unconfined_and_has_no_driver() {
+fn the_kept_virtual_io_mmio_device_is_unconfined_and_has_no_driver() {
     if !cfg!(target_arch = "aarch64") {
         crate::testing::skip!("this runner still drives its virtio-mmio devices (milestone 1203)");
     }
