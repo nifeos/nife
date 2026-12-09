@@ -277,8 +277,8 @@ fn throughput(c: &mut Client) {
     let handle = c.named(file_system::Operation::CREATE, file_system::ROOT, name, 0);
     let mut payload = 0x9E37_79B9_7F4A_7C15_u64;
     let mut paint = |window: &mut [u8]| {
-        for word in window[..unit].chunks_exact_mut(8) {
-            word.copy_from_slice(&xorshift(&mut payload).to_le_bytes());
+        for word in window[..unit].as_chunks_mut::<8>().0 {
+            *word = xorshift(&mut payload).to_le_bytes();
         }
     };
     let next_offset = |rng: &mut u64| (xorshift(rng) % tp::BLOCKS) * tp::UNIT_BYTES;
@@ -431,8 +431,8 @@ fn operations(c: &mut Client) {
     let mut payload = 0x1133_0000_0000_0001_u64;
     let sync_bytes = op::SYNC_BYTES as usize;
     let mut write_and_flush = |c: &mut Client, offset: u64| {
-        for word in c.window[..sync_bytes].chunks_exact_mut(8) {
-            word.copy_from_slice(&xorshift(&mut payload).to_le_bytes());
+        for word in c.window[..sync_bytes].as_chunks_mut::<8>().0 {
+            *word = xorshift(&mut payload).to_le_bytes();
         }
         c.call(file_system::Operation::WRITE, durable, sync_bytes, offset);
         c.call(file_system::Operation::SYNC, file_system::ROOT, 0, 0);
