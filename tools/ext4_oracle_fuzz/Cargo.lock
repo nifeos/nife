@@ -15,6 +15,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06"
 
 [[package]]
+name = "caretaker_start_conventions"
+version = "0.1.0"
+dependencies = [
+ "moho_abi",
+]
+
+[[package]]
 name = "cc"
 version = "1.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -37,8 +44,8 @@ name = "ext4_oracle"
 version = "0.0.0"
 dependencies = [
  "ext4_server",
- "file_system_contract",
  "file_system_fixture",
+ "moho_abi",
  "rsext4",
  "rsext4_volume",
  "write_log_damage",
@@ -50,8 +57,8 @@ version = "0.0.0"
 dependencies = [
  "ext4_oracle",
  "ext4_server",
- "file_system_contract",
  "libfuzzer-sys",
+ "moho_abi",
  "rsext4-fuzz",
 ]
 
@@ -59,20 +66,16 @@ dependencies = [
 name = "ext4_server"
 version = "0.0.0"
 dependencies = [
- "file_system_contract",
+ "moho_abi",
  "subtree_scope",
 ]
-
-[[package]]
-name = "file_system_contract"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/file_system_contract?rev=bbb23be27de64a8a7ecb616dc969b6c1cd6969f7#bbb23be27de64a8a7ecb616dc969b6c1cd6969f7"
 
 [[package]]
 name = "file_system_fixture"
 version = "0.1.0"
 dependencies = [
- "file_system_contract",
+ "caretaker_start_conventions",
+ "moho_abi",
 ]
 
 [[package]]
@@ -128,6 +131,11 @@ dependencies = [
 ]
 
 [[package]]
+name = "moho_abi"
+version = "0.1.0-pre.1"
+source = "git+https://github.com/nifeos/moho_abi?rev=2db6ef61f3af520cd5a6e49667a38032898a9652#2db6ef61f3af520cd5a6e49667a38032898a9652"
+
+[[package]]
 name = "proc-macro2"
 version = "1.0.107"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -175,7 +183,7 @@ name = "rsext4_volume"
 version = "0.0.0"
 dependencies = [
  "ext4_server",
- "file_system_contract",
+ "moho_abi",
  "rsext4",
 ]
 
@@ -203,9 +211,9 @@ dependencies = [
 [[package]]
 name = "subtree_scope"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/subtree_scope?rev=02115e84d1ebfee1bf3aa36cc428c78503d38b6c#02115e84d1ebfee1bf3aa36cc428c78503d38b6c"
+source = "git+https://github.com/nifeos/subtree_scope?rev=21cfd7da82635f635bf546ae2849ef998366f00e#21cfd7da82635f635bf546ae2849ef998366f00e"
 dependencies = [
- "file_system_contract",
+ "moho_abi",
 ]
 
 [[package]]

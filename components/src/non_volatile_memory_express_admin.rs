@@ -54,7 +54,7 @@ use user_mode_runtime::{exit, receive_request, reply, send};
 use crate::{IO_QID, MEMORY_PAGE_SIZE, NSID, SPIN_BOUND, barrier};
 
 /// One filesystem block, the unit IDENTIFY's geometry is checked against.
-const BLOCK_SIZE: u64 = file_system_contract::block::BLOCK_BYTES as u64;
+const BLOCK_SIZE: u64 = moho_abi::block::BLOCK_BYTES as u64;
 
 /// A window from the startup page, as a bounds-checked [`MappedWindow`] of the length its static
 /// declares.

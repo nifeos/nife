@@ -3,7 +3,7 @@
 //!
 //! Name: provisional (lane maintainer/split-parents-to-zero, 2026-10-13 UTC).
 
-use file_system_contract::directory_entry;
+use moho_abi::file_system::directory_entry;
 
 use super::*;
 
@@ -34,7 +34,7 @@ pub(crate) fn listed_kind(node: &Node) -> directory_entry::Kind {
 
 /// A `subtree_scope` refusal as this crate's error, in the engine's numbering like every other.
 pub(crate) fn refused(r: subtree_scope::Refusal) -> Error {
-    Error::new(crate::error_number::from_wire(r.errno()))
+    Error::new(crate::error_number::from_wire(r.code()))
 }
 
 /// An engine error carried through `subtree_scope::walk`'s lookup, so a device error on the way
@@ -84,7 +84,7 @@ pub struct NameCopy {
 
 /// The longest name a [`NameCopy`] holds: one block, the length `Server::handle` clamps every
 /// name to, so a copy from the window never truncates.
-const NAME_MAXIMUM: usize = file_system_contract::block::BLOCK_BYTES;
+const NAME_MAXIMUM: usize = moho_abi::block::BLOCK_BYTES;
 
 impl NameCopy {
     /// Copy `src` into a new value and validate UTF-8 on the copy. `EINVAL` for invalid UTF-8 or a

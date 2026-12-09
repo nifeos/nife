@@ -3,7 +3,7 @@
 //!
 //! It holds a `READ`-only `PageFrame` capability on the roster page (`moho_abi::block_roster`), so no
 //! writable mapping of the listing can be obtained (see [`probe`]), and a block-service endpoint
-//! for one device (`file_system_contract::block`). It was handed one disk: no path to type, and
+//! for one device (`moho_abi::block`). It was handed one disk: no path to type, and
 //! nothing in the roster turns into a handle. It reads LBA 1, parses the GUID Partition Table,
 //! checks the backup at the far end against it, and reports. Every byte of judging is
 //! `crates/globally_unique_id_partition_table`; this file is the I/O.
@@ -21,11 +21,11 @@
 
 //! # BUGS
 //!
-//! - **The logical block size is assumed to be 512.** `file_system_contract::block::LOGICAL_BLOCK_BYTES`
+//! - **The logical block size is assumed to be 512.** `moho_abi::block::LOGICAL_BLOCK_BYTES`
 //!   is 512, though an NVMe namespace can be formatted at 4096 (`logical_block_size_shift`). Nothing
 //!   yet carries the driver's size to the partitioner, so a 4Kn disk would be read as though its
 //!   LBA 1 were at byte 512: a wrong answer rather than an error. The fix is a field in
-//!   `file_system_contract::block`, not a change here.
+//!   `moho_abi::block`, not a change here.
 //! - **It does not write.** Writing the table is `components/src/disk_partitioner.rs`.
 //! - **No hot plug.** The roster is written once at wiring time and never again.
 //! - **The table is not checked against the disk's size.** `check_disk_size` is never called, so a
@@ -42,11 +42,11 @@
 #![allow(missing_docs)]
 #![no_main]
 
-use file_system_contract::block;
-use file_system_contract::block::LOGICAL_BLOCK_BYTES;
 use globally_unique_id_partition_table::PartitionTable;
 use globally_unique_id_partition_table::entry::NAME_UNITS;
 use globally_unique_id_partition_table::span::Span;
+use moho_abi::block;
+use moho_abi::block::LOGICAL_BLOCK_BYTES;
 use moho_abi::block_roster::{Roster, Transport};
 use user_mode_runtime::mapped_window::MappedWindow;
 use user_mode_runtime::{call, send};
@@ -158,8 +158,12 @@ moho_abi::carry_interfaces!(&[
         version: moho_abi::entropy::VERSION
     },
     moho_abi::interfaces_note::DeclaredInterface {
-        id: file_system_contract::block::INTERFACE_ID,
-        version: file_system_contract::block::VERSION
+        id: moho_abi::block::INTERFACE_ID,
+        version: moho_abi::block::VERSION
+    },
+    moho_abi::interfaces_note::DeclaredInterface {
+        id: moho_abi::file_system::INTERFACE_ID,
+        version: moho_abi::file_system::VERSION
     },
     moho_abi::interfaces_note::DeclaredInterface {
         id: socket_contract::INTERFACE_ID,
@@ -199,7 +203,7 @@ fn holder() -> ! {
     // SAFETY: ROSTER_VA is mapped read-only from the frame in slot 4, on the line above: the
     // program's own `PageFrame::MAP` succeeded first, which is exactly the case
     // `user_mode_runtime::mapped_window::MappedWindow::new`'s own doc names (milestone 139 round 3).
-    let roster = unsafe { MappedWindow::new(ROSTER_VA, file_system_contract::PAGE_BYTES as u64) };
+    let roster = unsafe { MappedWindow::new(ROSTER_VA, moho_abi::file_system::PAGE_BYTES as u64) };
     let word = roster.read_volatile::<u64>(0);
     send(REPORT, R_HOLDING, word, 0);
 
@@ -409,7 +413,7 @@ fn probe() -> ! {
     // `PageFrame::MAP` succeeded). Not safe to write through, and that is the test: as in `holder`'s
     // second read, `MappedWindow`'s bounds check passes (offset 0 is inside the window) and the
     // kernel refuses the write itself, at the same volatile access the hand-written version made.
-    let roster = unsafe { MappedWindow::new(ROSTER_VA, file_system_contract::PAGE_BYTES as u64) };
+    let roster = unsafe { MappedWindow::new(ROSTER_VA, moho_abi::file_system::PAGE_BYTES as u64) };
     roster.write_volatile(0u64, 0u64);
     // Unreachable in a working kernel; if we get here the write was allowed and the test's
     // fault-count assertion is what says so.
@@ -420,9 +424,11 @@ fn probe() -> ! {
 /// which refuses a page nobody wrote and a count larger than the page can hold.
 fn roster_page() -> &'static [u8] {
     // SAFETY: a page this program mapped read-only from a frame it holds `READ` on, of exactly
-    // `file_system_contract::PAGE_BYTES` bytes, and never written by anybody after that (the roster is built once at
+    // `moho_abi::file_system::PAGE_BYTES` bytes, and never written by anybody after that (the roster is built once at
     // wiring time).
-    unsafe { core::slice::from_raw_parts(ROSTER_VA as *const u8, file_system_contract::PAGE_BYTES) }
+    unsafe {
+        core::slice::from_raw_parts(ROSTER_VA as *const u8, moho_abi::file_system::PAGE_BYTES)
+    }
 }
 
 /// The primary table buffer.

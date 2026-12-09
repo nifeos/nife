@@ -10,6 +10,8 @@ extern crate std;
 use std::vec;
 use std::vec::Vec;
 
+use moho_abi::service_error::Code;
+
 use super::*;
 
 /// The accessors' check admits an aligned access that ends at the last byte of the window, and
@@ -78,7 +80,7 @@ fn disk_size_bytes_saturates_rather_than_turn_negative() {
 /// `block::GET_LOGICAL_BLOCK_BYTES` answers the device's `blk_size`, 512 when the device reports
 /// none, and `EINVAL` for a size the contract cannot carry, so a writer never trusts one.
 #[test]
-fn logical_block_bytes_answers_blk_size_or_512() {
+fn logical_block_size_bytes_answers_blk_size_or_512() {
     assert_eq!(logical_block_size_bytes(None), 512);
     for bytes in [512, 1024, 2048, 4096] {
         assert_eq!(logical_block_size_bytes(Some(bytes)), i64::from(bytes));
@@ -86,7 +88,7 @@ fn logical_block_bytes_answers_blk_size_or_512() {
     for bytes in [0, 256, 768, 8192] {
         assert_eq!(
             logical_block_size_bytes(Some(bytes)),
-            file_system_contract::error::word(22)
+            Code::InvalidInput.word()
         );
     }
 }

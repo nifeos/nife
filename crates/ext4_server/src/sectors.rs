@@ -1,17 +1,18 @@
 //! **Sectors over the block capability**: an ext4 implementation reads sectors, and the block
-//! capability (`file_system_contract::block`) moves whole 4,096-byte blocks. [`Sectors`] serves the
+//! capability (`moho_abi::block`) moves whole 4,096-byte blocks. [`Sectors`] serves the
 //! first from the second, and writes a sector by reading its block, changing the sector and
 //! writing the whole block back.
 //!
 //! Name: provisional, minted 2026-11-26 (UTC) by milestone/190-ext4-server-read-only.
 
-use file_system_contract::block;
+use moho_abi::block;
+use moho_abi::service_error::Code;
 
 use crate::{ErrorNumber, INPUT_OUTPUT_ERROR};
 
 /// The sector size the server reports to the ext4 implementation when the block server cannot say
 /// its device's own (`block::Operation::GET_LOGICAL_BLOCK_BYTES` answers `EINVAL`):
-/// `file_system_contract::block::LOGICAL_BLOCK_BYTES`. Every read reaches the device as whole
+/// `moho_abi::block::LOGICAL_BLOCK_BYTES`. Every read reaches the device as whole
 /// blocks, so the bytes are right whatever the device's sector is. A write is not: the journal
 /// counts on the device writing a logical block whole or not at all, so [`Sectors::mount`]
 /// refuses every write on such a device.
@@ -29,7 +30,7 @@ const BLOCK: usize = block::BLOCK_BYTES;
 ///
 /// Name: provisional, minted 2026-11-26 (UTC) by milestone/190-ext4-server-read-only.
 pub trait BlockDevice {
-    /// Read block `index` (of [`file_system_contract::block::BLOCK_BYTES`] bytes) into `out`.
+    /// Read block `index` (of [`moho_abi::block::BLOCK_BYTES`] bytes) into `out`.
     fn read_block(&mut self, index: u64, out: &mut [u8; BLOCK]) -> Result<(), ErrorNumber>;
 
     /// The device's size in bytes, as `block::Operation::GET_SIZE_BYTES` answers.
@@ -40,7 +41,7 @@ pub trait BlockDevice {
     /// Name: provisional, minted 2026-11-28 (UTC) by milestone/190-ext4-server-write-half.
     fn write_block(&mut self, index: u64, data: &[u8; BLOCK]) -> Result<(), ErrorNumber> {
         let _ = (index, data);
-        Err(file_system_contract::directory::EROFS)
+        Err(Code::ReadOnlyFilesystem)
     }
 
     /// Read the whole blocks from block `first` into `out`, whose length is a whole number of
@@ -83,7 +84,7 @@ pub trait BlockDevice {
     ///
     /// Name: provisional, minted 2026-11-28 (UTC) by milestone/190-ext4-server-write-half.
     fn flush(&mut self) -> Result<u64, ErrorNumber> {
-        Err(file_system_contract::directory::EROFS)
+        Err(Code::ReadOnlyFilesystem)
     }
 
     /// The device's logical block size in bytes, as `block::Operation::GET_LOGICAL_BLOCK_BYTES` answers:
@@ -92,7 +93,7 @@ pub trait BlockDevice {
     ///
     /// Name: provisional, minted 2026-11-28 (UTC) by lane/190-logical-block-size.
     fn logical_block_size_bytes(&mut self) -> Result<u32, ErrorNumber> {
-        Err(file_system_contract::directory::EINVAL)
+        Err(Code::InvalidInput)
     }
 }
 
@@ -132,7 +133,7 @@ impl<D: BlockDevice> Sectors<D> {
         let (sector_size_bytes, writable) = match device.logical_block_size_bytes() {
             Ok(bytes) if valid_sector_bytes(bytes) => (bytes, true),
             Ok(_) => return Err(INPUT_OUTPUT_ERROR),
-            Err(file_system_contract::directory::EINVAL) => (SECTOR_BYTES, false),
+            Err(Code::InvalidInput) => (SECTOR_BYTES, false),
             Err(other) => return Err(other),
         };
         Ok(Sectors {
@@ -214,7 +215,7 @@ impl<D: BlockDevice> Sectors<D> {
     /// Name: provisional, minted 2026-11-26 (UTC) by milestone/190-ext4-server-read-only.
     pub fn write(&mut self, first: u64, count: u32, data: &[u8]) -> Result<(), ErrorNumber> {
         if !self.writable {
-            return Err(file_system_contract::directory::EROFS);
+            return Err(Code::ReadOnlyFilesystem);
         }
         let sector = u64::from(self.sector_size_bytes);
         let length = u64::from(count) * sector;
@@ -268,7 +269,7 @@ impl<D: BlockDevice> Sectors<D> {
     /// Name: provisional, minted 2026-11-28 (UTC) by milestone/190-ext4-server-write-half.
     pub fn flush(&mut self) -> Result<u64, ErrorNumber> {
         if !self.writable {
-            return Err(file_system_contract::directory::EROFS);
+            return Err(Code::ReadOnlyFilesystem);
         }
         self.device.flush()
     }

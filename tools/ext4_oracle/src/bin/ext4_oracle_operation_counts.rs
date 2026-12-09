@@ -27,8 +27,8 @@ use std::os::unix::fs::FileExt;
 
 use ext4_oracle_manifest::volume::{self, Ext4Volume};
 use ext4_server::{BlockDevice, ErrorNumber, Server};
-use file_system_contract::directory::rights;
-use file_system_contract::{block, file_system};
+use moho_abi::file_system::directory::rights;
+use moho_abi::{block, file_system};
 
 /// The bound `ext4_server_program` sets (`PENDING_CHECKPOINT_BYTES_MAXIMUM`), so checkpoints come
 /// as often as on target.
@@ -397,7 +397,7 @@ fn operations(c: &mut Client) {
             if bytes == 0 {
                 break;
             }
-            cursor += file_system_contract::directory_entry::iter(&c.window[..bytes as usize])
+            cursor += moho_abi::file_system::directory_entry::iter(&c.window[..bytes as usize])
                 .count() as u64;
         }
     }

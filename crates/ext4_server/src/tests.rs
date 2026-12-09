@@ -2,10 +2,10 @@ use alloc::collections::BTreeMap;
 use alloc::vec;
 use alloc::vec::Vec;
 
-use file_system_contract::directory::{self, rights};
-use file_system_contract::{
-    block, directory_entry, error, extended_attribute, file_system, verb, volume_statistics,
-};
+use moho_abi::file_system::directory::rights;
+use moho_abi::file_system::{directory_entry, extended_attribute, verb, volume_statistics};
+use moho_abi::service_error::Code;
+use moho_abi::{block, file_system};
 
 use crate::server::{MAXIMUM_LISTING_CACHE_BYTES, MAXIMUM_OPEN_HANDLES};
 use crate::{
@@ -157,7 +157,7 @@ impl Volume for Fake {
     ) -> Result<Option<(NodeId, NodeKind)>, ErrorNumber> {
         let parent = self.get(d)?;
         if parent.kind != NodeKind::Directory {
-            return Err(directory::ENOTDIR);
+            return Err(Code::NotADirectory);
         }
         Ok(parent
             .children
@@ -389,7 +389,7 @@ impl Client {
 }
 
 pub(crate) fn error_word(e: ErrorNumber) -> i64 {
-    error::word(e)
+    e.word()
 }
 
 #[test]
@@ -420,9 +420,12 @@ fn every_mutating_verb_is_refused_read_only() {
         // On the root, on a handle that does not exist, and with a name: always EROFS.
         assert_eq!(
             c.named(operation, file_system::ROOT, b"docs", 0).0,
-            error_word(directory::EROFS)
+            error_word(Code::ReadOnlyFilesystem)
         );
-        assert_eq!(c.call(operation, 999, 0, 0).0, error_word(directory::EROFS));
+        assert_eq!(
+            c.call(operation, 999, 0, 0).0,
+            error_word(Code::ReadOnlyFilesystem)
+        );
     }
 }
 
@@ -433,7 +436,7 @@ fn a_volume_without_symbolic_links_refuses_one_as_read_only() {
     let root = fake.root();
     assert_eq!(
         fake.create_symbolic_link(root, b"link", b"target"),
-        Err(directory::EROFS)
+        Err(Code::ReadOnlyFilesystem)
     );
 }
 
@@ -446,7 +449,7 @@ fn unknown_codes_are_invalid() {
     ] {
         assert_eq!(
             c.call(operation, file_system::ROOT, 0, 0).0,
-            error_word(directory::EINVAL)
+            error_word(Code::InvalidInput)
         );
     }
 }
@@ -494,7 +497,7 @@ fn open_refuses_what_is_not_a_regular_file() {
     let root = file_system::ROOT;
     assert_eq!(
         c.named(file_system::Operation::OPEN, root, b"docs", 0).0,
-        error_word(directory::EISDIR)
+        error_word(Code::IsADirectory)
     );
     assert_eq!(
         c.named(file_system::Operation::OPEN, root, b"link", 0).0,
@@ -516,7 +519,7 @@ fn open_refuses_what_is_not_a_regular_file() {
     );
     assert_eq!(
         c.named(file_system::Operation::OPEN, root, b"pipe/x", 0).0,
-        error_word(directory::ENOTDIR)
+        error_word(Code::NotADirectory)
     );
     assert_eq!(
         c.named(file_system::Operation::OPEN, root, b"missing", 0).0,
@@ -524,16 +527,16 @@ fn open_refuses_what_is_not_a_regular_file() {
     );
     assert_eq!(
         c.named(file_system::Operation::OPEN, root, b"../docs", 0).0,
-        error_word(directory::EINVAL)
+        error_word(Code::InvalidInput)
     );
     assert_eq!(
         c.named(file_system::Operation::OPEN, root, b"", 0).0,
-        error_word(directory::EINVAL)
+        error_word(Code::InvalidInput)
     );
     let store = extended_attribute::STORE_DIRECTORY.as_bytes();
     assert_eq!(
         c.named(file_system::Operation::OPEN, root, store, 0).0,
-        error_word(directory::EINVAL)
+        error_word(Code::InvalidInput)
     );
 }
 
@@ -546,14 +549,14 @@ fn a_path_cannot_ask_for_a_write_right_the_root_lacks() {
         b"docs/a.txt",
         rights::WRITE,
     );
-    assert_eq!(asked.0, error_word(directory::EPERM));
+    assert_eq!(asked.0, error_word(Code::PermissionDenied));
     let asked = c.named(
         file_system::Operation::OPENDIR,
         file_system::ROOT,
         b"docs",
         rights::ALL,
     );
-    assert_eq!(asked.0, error_word(directory::EPERM));
+    assert_eq!(asked.0, error_word(Code::PermissionDenied));
 }
 
 #[test]
@@ -607,7 +610,7 @@ fn a_directory_handle_carries_no_more_than_it_was_narrowed_to() {
     assert_eq!(
         c.call(file_system::Operation::READDIR, blind as u64, 0, 0)
             .0,
-        error_word(directory::EPERM)
+        error_word(Code::PermissionDenied)
     );
     assert_eq!(
         c.named(
@@ -627,7 +630,7 @@ fn a_directory_handle_carries_no_more_than_it_was_narrowed_to() {
             rights::READ,
         )
         .0;
-    assert_eq!(widen, error_word(directory::EPERM));
+    assert_eq!(widen, error_word(Code::PermissionDenied));
     let (file, _) = c.named(
         file_system::Operation::OPEN,
         docs as u64,
@@ -636,20 +639,20 @@ fn a_directory_handle_carries_no_more_than_it_was_narrowed_to() {
     );
     assert_eq!(
         c.call(file_system::Operation::NARROW, file as u64, 0, 0).0,
-        error_word(directory::ENOTDIR)
+        error_word(Code::NotADirectory)
     );
     assert_eq!(
         c.call(file_system::Operation::READ, docs as u64, 4, 0).0,
-        error_word(directory::EISDIR)
+        error_word(Code::IsADirectory)
     );
     assert_eq!(
         c.call(file_system::Operation::CLOSE, file_system::ROOT, 0, 0)
             .0,
-        error_word(directory::EINVAL)
+        error_word(Code::InvalidInput)
     );
     assert_eq!(
         c.open_directory(file_system::ROOT, b"old"),
-        error_word(directory::ENOTDIR)
+        error_word(Code::NotADirectory)
     );
     assert_eq!(
         c.open_directory(file_system::ROOT, b"link"),
@@ -683,9 +686,9 @@ fn extended_attributes_are_listed_sorted_and_read() {
     let missing = c
         .named(file_system::Operation::GETXATTR, h as u64, b"user.none", 0)
         .0;
-    assert_eq!(missing, error_word(extended_attribute::ENOATTR));
+    assert_eq!(missing, error_word(Code::AttributeNotFound));
     let empty = c.call(file_system::Operation::GETXATTR, h as u64, 0, 0).0;
-    assert_eq!(empty, error_word(extended_attribute::ERANGE));
+    assert_eq!(empty, error_word(Code::InvalidAttributeName));
     // A directory handle without READ cannot read attributes.
     let blind = c
         .call(
@@ -735,7 +738,7 @@ fn volume_statistics_and_modification_times() {
     assert_eq!(time(&mut c, b"link"), 0);
     assert_eq!(time(&mut c, b"old"), error_word(VALUE_TOO_LARGE));
     assert_eq!(time(&mut c, b"missing"), error_word(NO_SUCH_ENTRY));
-    assert_eq!(time(&mut c, b"docs/a.txt"), error_word(directory::EINVAL));
+    assert_eq!(time(&mut c, b"docs/a.txt"), error_word(Code::InvalidInput));
 }
 
 #[test]
@@ -815,7 +818,7 @@ fn sectors_of_512_bytes_span_blocks() {
     assert_eq!(out[..], device_bytes(7, 2)[..]);
     assert_eq!(sectors.read(31, 2, &mut out), Err(INPUT_OUTPUT_ERROR));
     assert_eq!(sectors.read(0, 3, &mut out), Err(INPUT_OUTPUT_ERROR));
-    assert_eq!(sectors.write(0, 1, &out), Err(directory::EROFS));
+    assert_eq!(sectors.write(0, 1, &out), Err(Code::ReadOnlyFilesystem));
 }
 
 #[test]
@@ -1052,26 +1055,6 @@ fn the_default_multi_block_requests_refuse_a_partial_block() {
 }
 
 #[test]
-fn an_error_number_outside_the_contract_range_answers_input_output_error() {
-    for (raised, answered) in [
-        (NO_SUCH_ENTRY, NO_SUCH_ENTRY),
-        (error::MAXIMUM_ERRNO, error::MAXIMUM_ERRNO),
-        (0, INPUT_OUTPUT_ERROR),
-        (-1, INPUT_OUTPUT_ERROR),
-        (error::MAXIMUM_ERRNO + 1, INPUT_OUTPUT_ERROR),
-        (ErrorNumber::MAX, INPUT_OUTPUT_ERROR),
-    ] {
-        let mut fake = Fake::new();
-        fake.status_error = Some(raised);
-        let mut c = Client::with(fake);
-        assert_eq!(
-            c.call(file_system::Operation::FSTAT, file_system::ROOT, 0, 0),
-            (error_word(answered), 0)
-        );
-    }
-}
-
-#[test]
 fn a_file_handle_without_the_read_right_cannot_be_read() {
     let mut c = Client::new();
     c.server
@@ -1281,7 +1264,7 @@ fn an_attribute_value_is_bounded_by_the_contract_and_by_the_window() {
     for name in [&b"user.past_limit"[..], b"user.far_past_limit"] {
         assert_eq!(
             c.named(file_system::Operation::GETXATTR, h, name, 0).0,
-            error_word(extended_attribute::E2BIG)
+            error_word(Code::ValueTooLarge)
         );
     }
     // The value is written into the window, so a window of exactly its length holds it and one
@@ -1295,7 +1278,7 @@ fn an_attribute_value_is_bounded_by_the_contract_and_by_the_window() {
     assert_eq!(window, [4; 10]);
     let mut window = *b"user.ten\0";
     let r = server.handle(0, 0, w0, 0, &mut window).0;
-    assert_eq!(r, error_word(extended_attribute::E2BIG));
+    assert_eq!(r, error_word(Code::ValueTooLarge));
 }
 
 #[test]
@@ -1323,6 +1306,6 @@ fn attribute_names_are_listed_up_to_the_contract_limit() {
         n
     };
     assert!(listed(limit) > 0);
-    assert_eq!(listed(limit + 1), error_word(extended_attribute::ERANGE));
-    assert_eq!(listed(limit + 2), error_word(extended_attribute::ERANGE));
+    assert_eq!(listed(limit + 1), error_word(Code::InvalidAttributeName));
+    assert_eq!(listed(limit + 2), error_word(Code::InvalidAttributeName));
 }

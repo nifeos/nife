@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build from a scratch copy of the pinned `file_system_contract`, for the sweeps that change one of
+# Build from a scratch copy of the pinned `moho_abi`, for the sweeps that change one of
 # its constants (bench/blk-transfer-sweep.sh and bench/transfer-size-sweep.sh).
 #
 #     . bench/patched-file-system-contract.sh     # from the repository's root
@@ -22,7 +22,7 @@
 #
 # Name: provisional, minted 2026-12-03 (UTC) by lane/stale-sweeps, for the file and its functions.
 
-CONTRACT_URL=https://github.com/partsfoundry/file_system_contract
+CONTRACT_URL=https://github.com/nifeos/moho_abi
 
 contract_changed_files() {
     git ls-files -- .cargo/config.toml Cargo.lock '*/Cargo.lock' ':!vendor'
@@ -44,11 +44,11 @@ patch_file_system_contract() {
     pinned=$(cargo metadata --locked --format-version 1 | python3 -c '
 import json, os, sys
 for package in json.load(sys.stdin)["packages"]:
-    if package["name"] == "file_system_contract" and sys.argv[1] in (package["source"] or ""):
+    if package["name"] == "moho_abi" and sys.argv[1] in (package["source"] or ""):
         print(os.path.dirname(package["manifest_path"]))
 ' "$CONTRACT_URL")
     if [ ! -d "$pinned/src" ]; then
-        echo "$1: file_system_contract is not a dependency on $CONTRACT_URL; nothing to patch" >&2
+        echo "$1: moho_abi is not a dependency on $CONTRACT_URL; nothing to patch" >&2
         exit 1
     fi
 
@@ -56,10 +56,10 @@ for package in json.load(sys.stdin)["packages"]:
     trap 'exit 129' HUP
     trap 'exit 130' INT
     trap 'exit 143' TERM
-    CONTRACT=$(mktemp -d -t file-system-contract)
+    CONTRACT=$(mktemp -d -t moho-abi)
     cp -R "$pinned/" "$CONTRACT"
     chmod -R u+w "$CONTRACT"
-    printf '\n[patch."%s"]\nfile_system_contract = { path = "%s" }\n' "$CONTRACT_URL" "$CONTRACT" >>.cargo/config.toml
+    printf '\n[patch."%s"]\nmoho_abi = { path = "%s" }\n' "$CONTRACT_URL" "$CONTRACT" >>.cargo/config.toml
 
     for lock in $(contract_changed_files | grep 'Cargo\.lock$'); do
         cargo metadata --format-version 1 --manifest-path "$(dirname "$lock")/Cargo.toml" >/dev/null 2>"$CONTRACT/refresh.log" || {
@@ -75,7 +75,7 @@ for package in json.load(sys.stdin)["packages"]:
 set_contract_constant() {
     sed -i '' "s|^pub const $3: usize = .*;|pub const $3: usize = $4;|" "$CONTRACT/$2"
     grep -q "^pub const $3: usize = $4;" "$CONTRACT/$2" || {
-        echo "$1: could not set $3 to $4 in file_system_contract's $2" >&2
+        echo "$1: could not set $3 to $4 in moho_abi's $2" >&2
         exit 1
     }
 }

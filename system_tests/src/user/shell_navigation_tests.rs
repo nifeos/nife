@@ -1,5 +1,5 @@
-use file_system_contract::directory;
 use file_system_fixture::{navigation as nb, tree};
+use moho_abi::file_system::directory;
 
 use super::*;
 use crate::sched;
@@ -52,7 +52,7 @@ pub(super) const ALWAYS: u64 = nb::PWD_IS_ROOT
 /// Wire a `fs_subtree_caretaker` holding a capability to `root` and run the shell's navigation
 /// script inside it. `run` keeps the names it creates distinct across runs sharing one image.
 ///
-/// The run index and the rights ride in one word packed by `file_system_contract::start_conventions::grant::specification`, the same
+/// The run index and the rights ride in one word packed by `caretaker_start_conventions::grant::specification`, the same
 /// packing the caretaker's own grant uses: the shell is **told** what its capability carries
 /// because nothing on this wire reports what a handle holds, and `OPENDIR` refuses a request
 /// wider than the parent rather than narrowing it (nifeos/record:notes/shell-navigation.md).
@@ -70,7 +70,7 @@ pub(super) fn navigate(root: &'static str, run: u64) -> Option<u64> {
             name: root,
             rights: directory::rights::ALL,
             role: ROLE_NAVIGATE,
-            arg: file_system_contract::start_conventions::grant::specification(
+            arg: caretaker_start_conventions::grant::specification(
                 run as usize,
                 directory::rights::ALL,
             ),
