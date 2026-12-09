@@ -19,8 +19,8 @@ pub const PAGE_BYTES: static_elf::PageBytes = static_elf::PageBytes::new(PAGE).u
 /// frame of somebody else's it reads (the image request of DECISIONS §219 (how the shell names an
 /// installed program to the spawner)). 128 MiB, 32,768 pages, from 4 GiB: above every band of the
 /// map's first 2 GiB, so it reaches no window a program is promised there (the argv page among
-/// them), and wide enough for the views of an image at the progenitor's build ceiling (ruled
-/// 2026-12-09 UTC, §336 fork 8 decision 1).
+/// them), and wide enough for the views of an image at the progenitor's build ceiling (the
+/// image-bound ruling of 2026-12-09 UTC).
 ///
 /// [`map_scratch`] wraps around it, since destroying a child's region revokes the builder's
 /// mappings of it (milestone 604 (provisional), DECISIONS §13 (frame revocation)). The progenitor

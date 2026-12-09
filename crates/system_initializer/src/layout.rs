@@ -70,8 +70,7 @@ pub(super) const SH_BUDGET_PAGES: u64 = spawn_protocol::SHELL_BUDGET_PAGES;
 /// reaching the loader's scratch window, which must never come out of a child's region, and the
 /// building of `job_undertaker`. The scratch window's tables cost at most
 /// `process_builder::SCRATCH_TABLE_PAGES` and the one table above them, and the assertion below
-/// keeps twice that spoken for. 192 since the window moved above 4 GiB at 128 MiB (ruled 2026-12-09
-/// UTC, §336 fork 8 decision 1), which doubled its tables.
+/// keeps twice that spoken for.
 /// See `nifeos/record:notes/system-initializer/budgets.md`.
 ///
 /// Name: ratified 2026-10-18 (calef: "Progenitors numbers are ratified."), replacing `INIT_OWN_PAGES`.
