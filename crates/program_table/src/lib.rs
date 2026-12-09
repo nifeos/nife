@@ -25,7 +25,7 @@ mod program;
 mod tests;
 
 pub use budgets::{
-    DIRECTORY_JOB_REGION_PAGES, INSTALLER_PACKAGE_PAGES, JOB_POOL_PAGES, JOB_REGION_PAGES,
+    DIRECTORY_JOB_REGION_PAGES, JOB_POOL_PAGES, JOB_REGION_PAGES, PACKAGE_MANAGER_PACKAGE_PAGES,
     STD_REGION_PAGES, image_region_pages, job_region_pages, named_std_region_pages,
 };
 pub use delegated_identity::delegated_identity;

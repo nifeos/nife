@@ -72,7 +72,7 @@ fn an_installer_region_holds_one_more_package() {
     assert!(jig.installer);
     assert_eq!(
         named_std_region_pages(&jig),
-        STD_REGION_PAGES + 2 * INSTALLER_PACKAGE_PAGES
+        STD_REGION_PAGES + 2 * PACKAGE_MANAGER_PACKAGE_PAGES
     );
     let plain = Manifest {
         installer: false,

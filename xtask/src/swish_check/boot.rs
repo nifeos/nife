@@ -82,7 +82,7 @@ pub(super) fn swish_check_leg(arch: &str) -> bool {
                 false,
                 Some(Keystrokes::Device),
             ))
-        && (one_boot || large_image_boot(arch))
+        && (one_boot || large_image_boots(arch))
         && (one_boot
             || USB_HUB_CHAINS
                 .iter()
@@ -96,19 +96,19 @@ pub(super) fn swish_check_leg(arch: &str) -> bool {
 /// other boot keeps the runners' 256 MiB.
 ///
 /// Name: provisional, minted 2026-12-09 (UTC) by lane/spawn-image-ceiling.
-fn large_image_boot(arch: &str) -> bool {
+fn large_image_boots(arch: &str) -> bool {
     LARGE_IMAGE_BOOT.store(true, std::sync::atomic::Ordering::Relaxed);
     let passed = swish_check_boot(arch, SWISH_CHECK_LARGE_IMAGE_BOOT, false, None);
     LARGE_IMAGE_BOOT.store(false, std::sync::atomic::Ordering::Relaxed);
     passed
 }
 
-/// **Whether the boot being started is [`large_image_boot`]'s**, which [`swish_check_runner`]
+/// **Whether the boot being started is [`large_image_boots`]'s**, which [`swish_check_runner`]
 /// gives [`LARGE_IMAGE_BOOT_MEMORY`]. A flag beside the boot rather than a parameter of every
 /// boot, because one boot of a leg takes it.
 static LARGE_IMAGE_BOOT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// The guest memory [`large_image_boot`] asks the runner for, in QEMU's spelling.
+/// The guest memory [`large_image_boots`] asks the runner for, in QEMU's spelling.
 const LARGE_IMAGE_BOOT_MEMORY: &str = "1G";
 
 /// **Whether `script` types a `jig install`**, the only line that writes the installed-programs

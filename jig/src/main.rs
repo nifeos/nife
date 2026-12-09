@@ -107,7 +107,7 @@ moho_abi::carry_interfaces!(&[
 
 /// **Where the staging run is mapped**: one package, read here and handed on a page at a time. A
 /// window of this program's own, so a pair page (`moho_abi::layout`'s rule 7), clear of everything
-/// a loader maps into a `std` program. Four MiB, `program_table::INSTALLER_PACKAGE_PAGES` pages.
+/// a loader maps into a `std` program. Four MiB, `program_table::PACKAGE_MANAGER_PACKAGE_PAGES` pages.
 const STAGING_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0400_0000).start();
 
 /// **Where the names' pages are mapped while they are written** (milestone 1122 (every name travels
@@ -474,7 +474,7 @@ impl Staged {
         }
         // This jig's own limit, not the progenitor's: the run below holds the whole package. It
         // lifts when a package manager hashes while it streams (provisional).
-        if pages > program_table::INSTALLER_PACKAGE_PAGES {
+        if pages > program_table::PACKAGE_MANAGER_PACKAGE_PAGES {
             return Err("that package is larger than this jig takes (4 MiB)");
         }
         let run = rt::retype_page_frame_run(std_runtime_contract::MEMORY_REGION_SLOT, pages);
@@ -1205,11 +1205,12 @@ fn install_indexed(entry: &Entry<'_>, flags: &Flags<'_>) -> ExitCode {
     let Some(first) = sources.repositories().next() else {
         return refuse("this image names no index address");
     };
-    let mut staged =
-        match Staged::new(program_table::INSTALLER_PACKAGE_PAGES * spawn_protocol::IMAGE_PAGE) {
-            Ok(s) => s,
-            Err(why) => return refuse(why),
-        };
+    let mut staged = match Staged::new(
+        program_table::PACKAGE_MANAGER_PACKAGE_PAGES * spawn_protocol::IMAGE_PAGE,
+    ) {
+        Ok(s) => s,
+        Err(why) => return refuse(why),
+    };
     let listed = Index::sources(entry, &first.repository, None).filter_map(|s| match s {
         Source::Listed(at) => Some(at),
         Source::Repository(_) => None,

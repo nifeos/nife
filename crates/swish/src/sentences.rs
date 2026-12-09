@@ -280,7 +280,7 @@ pub fn write_vouch(
 ///
 /// Name: provisional, minted 2026-12-09 (UTC) by lane/spawn-image-ceiling.
 #[must_use]
-pub const fn spawn_not_built(answer: u64) -> bool {
+pub const fn was_not_spawned(answer: u64) -> bool {
     answer == spawn_protocol::SPAWN_FAILED
         || answer == spawn_protocol::SPAWN_NOT_IN_IMAGE
         || answer == spawn_protocol::SPAWN_TOO_LARGE
@@ -317,7 +317,7 @@ pub const USER_USAGE: &[u8] = b"  user suspend <name> | user resume <name>\n";
 
 /// Report what `program`, spawned, did, in terms of the grant it was given.
 pub fn write_outcome(program: Program, e: &Endowment, answer: u64, out: &mut dyn FnMut(&[u8])) {
-    if spawn_not_built(answer) {
+    if was_not_spawned(answer) {
         out(spawn_failure_sentence(answer));
         return;
     }

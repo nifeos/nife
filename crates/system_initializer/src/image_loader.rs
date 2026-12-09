@@ -39,7 +39,7 @@ struct PageBuffer([u8; PAGE as usize]);
 struct KeptNote {
     at: usize,
     offset: u64,
-    length: u64,
+    length_bytes: u64,
     alignment: u64,
 }
 
@@ -63,7 +63,7 @@ impl Placed {
     };
 
     /// The child address of the byte at file offset `offset`, which the segment holds.
-    fn address_of(&self, offset: u64) -> u64 {
+    fn virtual_address_of(&self, offset: u64) -> u64 {
         self.virtual_address + (offset - self.offset)
     }
 }
@@ -103,7 +103,7 @@ static LOADER: LoaderCell = LoaderCell(UnsafeCell::new(LoaderBuffers {
     kept: [KeptNote {
         at: 0,
         offset: 0,
-        length: 0,
+        length_bytes: 0,
         alignment: 0,
     }; NOTE_SEGMENTS],
     kept_count: 0,
@@ -169,7 +169,7 @@ impl Notes for LaidImage {
         let mut search = static_elf::NoteSearch::new(owner, kind);
         let mut found = None;
         for kept in &buffers.kept[..buffers.kept_count] {
-            let bytes = &buffers.notes[kept.at..kept.at + kept.length as usize];
+            let bytes = &buffers.notes[kept.at..kept.at + kept.length_bytes as usize];
             if let Some(descriptor) = search.segment(bytes, kept.alignment).map_err(|_| ())? {
                 found = Some(descriptor);
             }
@@ -362,7 +362,7 @@ impl Laying {
                 buffers.kept[buffers.kept_count] = KeptNote {
                     at,
                     offset: note.offset(),
-                    length: note.file_size_bytes(),
+                    length_bytes: note.file_size_bytes(),
                     alignment: note.alignment(),
                 };
                 buffers.kept_count += 1;
@@ -443,7 +443,7 @@ impl Laying {
                 regions.0,
                 regions.1,
                 address_space,
-                segment.address_of(at),
+                segment.virtual_address_of(at),
                 segment.mode,
                 |page| {
                     page[..bytes].copy_from_slice(source);
@@ -494,7 +494,7 @@ impl Laying {
                 regions.0,
                 regions.1,
                 address_space,
-                segment.address_of(low) & !(PAGE - 1),
+                segment.virtual_address_of(low) & !(PAGE - 1),
                 segment.mode,
                 |page| {
                     // Congruent: the byte at file offset `low` sits at the same place in its child
@@ -570,7 +570,10 @@ fn whole_page_segment(segments: &[Placed], at: u64, bytes: usize) -> Option<Plac
 fn keep_notes(notes: &mut [u8; NOTES_BYTES], kept: &[KeptNote], at: u64, copy: &[u8]) {
     let end = at + copy.len() as u64;
     for note in kept {
-        let (low, high) = (note.offset.max(at), (note.offset + note.length).min(end));
+        let (low, high) = (
+            note.offset.max(at),
+            (note.offset + note.length_bytes).min(end),
+        );
         if low >= high {
             continue;
         }

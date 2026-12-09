@@ -25,10 +25,10 @@ pub const STD_REGION_PAGES: u64 = 256 + 128;
 /// hashes while it streams needs no buffer of the whole package and the limit is lifted.
 ///
 /// Name: provisional, minted 2026-12-09 (UTC) by lane/spawn-image-ceiling.
-pub const INSTALLER_PACKAGE_PAGES: u64 = 1024;
+pub const PACKAGE_MANAGER_PACKAGE_PAGES: u64 = 1024;
 
 /// **The region a named `std` program is built in**, in pages: [`STD_REGION_PAGES`], plus two
-/// packages' worth ([`INSTALLER_PACKAGE_PAGES`]) for a program that declares
+/// packages' worth ([`PACKAGE_MANAGER_PACKAGE_PAGES`]) for a program that declares
 /// [`Manifest::installer`] (milestone 809 (the package client becomes a program)).
 ///
 /// A package manager reads a whole package into one run of its own pages before it sends it a page
@@ -40,7 +40,7 @@ pub const INSTALLER_PACKAGE_PAGES: u64 = 1024;
 pub const fn named_std_region_pages(m: &Manifest) -> u64 {
     STD_REGION_PAGES
         + if m.installer {
-            2 * INSTALLER_PACKAGE_PAGES
+            2 * PACKAGE_MANAGER_PACKAGE_PAGES
         } else {
             0
         }

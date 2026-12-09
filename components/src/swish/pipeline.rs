@@ -886,7 +886,7 @@ impl FileIn {
 fn drain_into(f: &mut FileOut) {
     for _ in 0..MAXIMUM_OUTPUT_CHUNKS {
         let (w0, w1, w2) = receive(RESULT);
-        if swish::spawn_not_built(w0) {
+        if swish::was_not_spawned(w0) {
             failed();
             print(swish::spawn_failure_sentence(w0));
             return;

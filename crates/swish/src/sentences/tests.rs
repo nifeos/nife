@@ -106,7 +106,7 @@ fn a_program_missing_from_the_image_is_not_reported_as_out_of_memory() {
 /// program's answer.
 #[test]
 fn too_large_and_no_memory_are_spawns_not_built() {
-    let prog = Program::LeastAuthorityDemo;
+    let program = Program::LeastAuthorityDemo;
     for (answer, said) in [
         (
             spawn_protocol::SPAWN_TOO_LARGE,
@@ -117,14 +117,14 @@ fn too_large_and_no_memory_are_spawns_not_built() {
             "  could not spawn (the region this shell held for it is too small)\n",
         ),
     ] {
-        assert!(spawn_not_built(answer));
+        assert!(was_not_spawned(answer));
         assert_eq!(
-            shown(|o| write_outcome(prog, &endowment(prog), answer, o)),
+            shown(|o| write_outcome(program, &endowment(program), answer, o)),
             said
         );
     }
-    assert!(!spawn_not_built(spawn_protocol::SPAWN_UNVOUCHED));
-    assert!(!spawn_not_built(49));
+    assert!(!was_not_spawned(spawn_protocol::SPAWN_UNVOUCHED));
+    assert!(!was_not_spawned(49));
 }
 
 #[test]

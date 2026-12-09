@@ -421,7 +421,7 @@ fn image_answer(e: Endowment, answer: u64, w1: u64, w2: u64) {
     } else if answer == spawn_protocol::SPAWN_INTERFACE_UNDECLARED {
         refused();
         swish::write_interface_undeclared(w1, &mut print);
-    } else if answer >= spawn_protocol::SPAWN_REFUSED_BY_MANIFEST || swish::spawn_not_built(answer)
+    } else if answer >= spawn_protocol::SPAWN_REFUSED_BY_MANIFEST || swish::was_not_spawned(answer)
     {
         // Every such word is answered before any row's own sentence, so the stand-in row
         // (`program_table::IMAGE_ROW`) is never read.
@@ -1351,7 +1351,7 @@ pub(super) fn drain_text_with(read: &mut dyn FnMut() -> Option<(u64, u64, u64)>)
         // Checked before decoding: the progenitor's sentinel is `u64::MAX`, whose top byte is an opcode this
         // contract does not define, so it would otherwise read as a malformed message rather than as
         // the one thing it is.
-        if swish::spawn_not_built(w0) {
+        if swish::was_not_spawned(w0) {
             // Past the sentence's own indent: this function printed one before the first read.
             print(&swish::spawn_failure_sentence(w0)[2..]);
             return;
