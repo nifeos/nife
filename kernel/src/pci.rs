@@ -1561,13 +1561,10 @@ const JH7110_MARKER: &str = "  jh7110 pcie:";
 /// which a `VisionFive` 2 has its VL805. They become hosts 0 and 1 in that order, and one that
 /// stays off leaves the other where it is, as host 0.
 ///
-/// For each, runs `jh7110_pci_express::bring_up` through `drivers::jh7110_pci_express`, configures
-/// the root port to forward bus 1, and only then records the port's windows in
-/// `memory::pci_host_regions`, so every walk here sees a host that answers. A link that never
-/// trained still records the root port, with one bus, so no walk reads bus 1. Prints each step, the
-/// clock and reset reports and the [`survey_host`] list; nifeos/record:notes/jh7110-pci-express-bench.md
-/// reads them. A no-op on every machine whose tree names no such port, which is every machine CI
-/// boots.
+/// Each port is brought up, configured to forward bus 1, and only then recorded in
+/// `memory::pci_host_regions`, so every walk sees a host that answers; a link that never trained
+/// records one bus. Every step prints, for nifeos/record:notes/jh7110-pci-express-bench.md. A no-op
+/// where the tree names no such port, which is every machine CI boots.
 ///
 /// # BUGS
 ///
