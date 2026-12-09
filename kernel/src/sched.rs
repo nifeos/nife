@@ -129,7 +129,7 @@ use current::*;
 use departure::*;
 pub use departure::{argument_fault, exit, exit_thread, fault, yield_now};
 use ipc_outcome::*;
-pub use ipc_outcome::{take_ipc_aborted, take_ipc_refused};
+pub use ipc_outcome::{take_ipc_aborted, take_ipc_refused, take_ipc_table_full};
 use preemption::*;
 pub use preemption::{on_tick, preempt_if_needed, sample_tick};
 #[cfg(feature = "system_tests")]

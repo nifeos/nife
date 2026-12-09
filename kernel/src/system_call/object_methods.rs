@@ -11,8 +11,9 @@ use super::*;
 /// **A Reply method other than `REPLY`**: `REPLY_CAPABILITY` answers with `a0`, `a1` and the
 /// capability in our slot `carried` (§255 (each socket is its own capability)). `GRANT` on it is
 /// checked under the hold that files it, and a refused source consumes nothing, so this Reply can
-/// still answer. Returns 0, or 1 when the answer went but the copy did not reach the caller (a full
-/// table, or a caller no longer waiting), so the server can undo what it minted.
+/// still answer. A caller whose table has no room is `TableFull`, and consumes nothing either
+/// (architect ruling, 2026-12-10 UTC, option B). Returns 0, or 1 when the caller was no longer
+/// waiting, so nothing reached it and the server can undo what it minted.
 ///
 /// Out of line, handed the system call's own registers, and looking the Reply up again, so the arm in
 /// [`invoke`] is a jump; plain `REPLY` stays inline. Any other method the interface defines is

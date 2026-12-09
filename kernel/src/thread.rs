@@ -443,6 +443,13 @@ pub struct Thread {
     /// layer's common case is the one branch it already had.
     pub ipc_refused: bool, // [T]
 
+    /// **Whether the last aborted `RECEIVE_CAPABILITY` was refused because this thread's capability
+    /// table had no room** for what the sender carried (architect ruling, 2026-12-10 UTC, option B).
+    /// Set beside `handshake.abort()`, and read-and-cleared by the system call layer only after
+    /// `take_ipc_aborted` said `true`, as `ipc_refused` is. The sender stays queued, untouched.
+    /// Name: provisional (lane ipc-full-table-refuses, 2026-12-10 UTC).
+    pub ipc_table_full: bool, // [T]
+
     /// **The intrusive queue link** (milestone 14 phases A.2/A.3; nifeos/record:notes/intrusive-queues.md).
     /// When this thread is on a run queue, a migration inbox, or an endpoint wait queue, the
     /// link holds the next thread in it, and the queue alone reads or writes it. One link, so a
@@ -793,6 +800,7 @@ impl Thread {
             capability_delivered: false,
             receiving_capability: false,
             ipc_refused: false,
+            ipc_table_full: false,
             being_reaped: false,
             link: intrusive_queue::Link::new(),
             own_token: None,
@@ -849,6 +857,7 @@ impl Thread {
                 capability_delivered: false,
                 receiving_capability: false,
                 ipc_refused: false,
+                ipc_table_full: false,
                 being_reaped: false,
                 link: intrusive_queue::Link::new(),
                 own_token: None,
@@ -974,6 +983,7 @@ impl Thread {
                 capability_delivered: false,
                 receiving_capability: false,
                 ipc_refused: false,
+                ipc_table_full: false,
                 being_reaped: false,
                 link: intrusive_queue::Link::new(),
                 own_token: None,
@@ -1022,6 +1032,7 @@ impl Thread {
             capability_delivered: false,
             receiving_capability: false,
             ipc_refused: false,
+            ipc_table_full: false,
             being_reaped: false,
             link: intrusive_queue::Link::new(),
             own_token: None,

@@ -6,16 +6,16 @@ call the Reply names, so a stale Reply completes a later call to another server.
 Expected to fail: `an answered call accepts a second answer`.
 
 diff --git a/kernel/src/sched/rendezvous.rs b/kernel/src/sched/rendezvous.rs
-index 2b7f1ebfbc..d7d4613b63 100644
+index 82f758f7e6..abe12f1d4f 100644
 --- a/kernel/src/sched/rendezvous.rs
 +++ b/kernel/src/sched/rendezvous.rs
-@@ -830,7 +830,8 @@ pub fn ipc_call_badged(ep: RendezvousId, msg: [u64; 2], badge: u64) -> [u64; 3]
- /// Name: provisional (milestone 371 (a reply capability that names a call)'s lane, 2026-12-03 UTC).
+@@ -940,7 +940,8 @@ fn accept_answer(wait_on: Option<Wait>, call: &mut CallId, presented: CallId) ->
+ /// Name: provisional (lane ipc-full-table-refuses, 2026-12-10 UTC).
  #[inline(always)]
- fn accept_answer(wait_on: Option<Wait>, call: &mut CallId, presented: CallId) -> bool {
--    if *call != presented || !matches!(wait_on, Some(Wait::Rendezvous(_, WaitRole::Reply))) {
-+    let _ = presented;
-+    if !matches!(wait_on, Some(Wait::Rendezvous(_, WaitRole::Reply))) {
-         return false;
-     }
-     call.advance();
+ fn awaits_answer(wait_on: Option<Wait>, call: CallId, presented: CallId) -> bool {
+-    call == presented && matches!(wait_on, Some(Wait::Rendezvous(_, WaitRole::Reply)))
++    let _ = (call, presented);
++    matches!(wait_on, Some(Wait::Rendezvous(_, WaitRole::Reply)))
+ }
+ 
+ /// **Reply: consume the running thread's `Reply` in `slot` and deliver two words to its caller**

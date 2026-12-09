@@ -1,5 +1,5 @@
-//! **How a blocking IPC learned it failed**: resolving a rendezvous name, and the aborted and
-//! refused flags the system call layer reads and clears after the primitive returns.
+//! **How a blocking IPC learned it failed**: resolving a rendezvous name, and the aborted,
+//! refused and table-full flags the system call layer reads and clears after the primitive returns.
 //!
 //! Name: provisional (lane maintainer/split-parents-to-zero, 2026-10-13 UTC).
 
@@ -54,6 +54,43 @@ pub(super) fn set_ipc_refused(sched: &mut IpcTables, tid: ThreadId) {
         t.handshake.abort();
         t.ipc_refused = true;
     }
+}
+
+/// **Refuse thread `tid`'s `RECEIVE_CAPABILITY`, because its capability table has no room for
+/// what the sender carries** (architect ruling, 2026-12-10 UTC, option B): an abort, read back
+/// through [`take_ipc_table_full`], so the receive answers `TableFull` and the sender stays queued.
+/// A parked receiver is the caller's to wake. `#[cold]` for [`set_ipc_aborted`]'s reason.
+///
+/// The caller holds `IPC_TABLES`.
+///
+/// Name: provisional (lane ipc-full-table-refuses, 2026-12-10 UTC).
+#[cold]
+#[inline(never)]
+pub(super) fn set_ipc_table_full(sched: &mut IpcTables, tid: ThreadId) {
+    if let Some(t) = sched.threads.get_mut(tid) {
+        t.handshake.abort();
+        t.ipc_table_full = true;
+    }
+}
+
+/// **Read and clear whether the current thread's aborted receive was refused for a full table**
+/// ([`set_ipc_table_full`]). Called by the system call layer only after [`take_ipc_aborted`]
+/// returned `true`, as [`take_ipc_refused`] is.
+///
+/// Name: provisional (lane ipc-full-table-refuses, 2026-12-10 UTC).
+#[cold]
+#[inline(never)]
+pub fn take_ipc_table_full() -> bool {
+    let mut guard = IPC_TABLES.lock();
+    let Some(sched) = guard.as_mut() else {
+        return false;
+    };
+    let tid = current_thread_id();
+    sched
+        .threads
+        .get_mut(tid)
+        .map(|t| core::mem::take(&mut t.ipc_table_full))
+        .unwrap_or(false)
 }
 
 /// **Read and clear why the current thread's aborted send was aborted**: `true` when the rendezvous

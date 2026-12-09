@@ -39,30 +39,16 @@ the same lines, moved out of `kernel/src/sched.rs` into `kernel/src/sched/rendez
 the same and only the path and line numbers differ.
 
 diff --git a/kernel/src/sched/rendezvous.rs b/kernel/src/sched/rendezvous.rs
-index c59bccd96..e25735c9b 100644
+index 82f758f7e6..c9b98c38cf 100644
 --- a/kernel/src/sched/rendezvous.rs
 +++ b/kernel/src/sched/rendezvous.rs
-@@ -485,20 +485,9 @@ pub(super) fn ipc_send_cap_from(
-                 hold_token(me);
-                 let receiver = hold_token(receiver);
-                 let (r, capabilities) = sched.threads.get_mut_with_capabilities(receiver).unwrap();
--                if r.receiving_capability {
--                    let slot = deliver_capability(capabilities, capability);
--                    // Word 3 carries the sender's badge (milestone 599 (a frame per filesystem client channel)): the same store that used to
--                    // write a zero here, so RECEIVE_CAPABILITY surfaces it at no extra instruction on this path.
--                    r.mailbox = [data, slot, 0, badge, 0];
--                    // A capability was installed, so RECEIVE_CAPABILITY's x1 is a real slot (milestone 634 (a plain SEND
--                    // received by RECEIVE_CAP never hands the receiver a sender-chosen slot)).
--                    r.capability_delivered = true;
--                } else {
--                    // A plain RECEIVE takes no capability (§246 (a plain `RECEIVE` never takes a
--                    // capability), PROVISIONAL number): the data word arrives, the copy is dropped,
--                    // and the sender keeps its own.
--                    r.mailbox = [data, 0, 0, badge, 0];
--                }
-+                let slot = deliver_capability(capabilities, capability);
-+                r.mailbox = [data, slot, 0, badge, 0];
-+                r.capability_delivered = true;
-                 r.handshake.serve(); // delivered: this wake passes the boot-8 gate
-                 trace::record(trace::Event::Served, receiver, 3);
-                 wake(sched, receiver);
+@@ -515,7 +515,8 @@ pub(super) fn inter_process_communication_send_capability_from(
+                     let receiver = hold_token(receiver);
+                     let (r, capabilities) =
+                         sched.threads.get_mut_with_capabilities(receiver).unwrap();
+-                    if r.receiving_capability {
++                    let _ = r.receiving_capability;
++                    if true {
+                         let slot = deliver_capability(capabilities, capability);
+                         if slot == NO_CAPABILITY {
+                             refuse_full_receiver(sched, receiver);
