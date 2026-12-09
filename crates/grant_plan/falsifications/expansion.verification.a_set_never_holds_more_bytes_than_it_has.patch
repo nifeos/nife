@@ -11,8 +11,8 @@ diff --git a/crates/grant_plan/src/expansion.rs b/crates/grant_plan/src/expansio
  
      /// Whether `len` more bytes of name fit beside what is held.
      fn has_room_for(&self, len: usize) -> bool {
--        self.n < MAXIMUM_NAMES && self.name_bytes() + len <= MAXIMUM_NAME_SET_BYTES
-+        self.n < MAXIMUM_NAMES && self.name_bytes() + len <= MAXIMUM_NAME_SET_BYTES + MAXIMUM_NAME_BYTES
+-        self.n < MAXIMUM_NAMES && self.total_name_size_bytes() + len <= MAXIMUM_NAME_SET_BYTES
++        self.n < MAXIMUM_NAMES && self.total_name_size_bytes() + len <= MAXIMUM_NAME_SET_BYTES + MAXIMUM_NAME_BYTES
      }
  
      /// Add a name. A [`NameSetError`] cause if the set is full, by count or by bytes, or the name

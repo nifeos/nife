@@ -34,7 +34,7 @@ impl PageSize {
     ];
 
     /// How many bytes one leaf of this size maps.
-    pub const fn bytes(self) -> u64 {
+    pub const fn size_bytes(self) -> u64 {
         PAGE_SIZE << (9 * self.levels_above_bottom())
     }
 
@@ -71,7 +71,7 @@ impl PageSize {
             remaining: u64,
             size: PageSize,
         ) -> bool {
-            let bytes = size.bytes();
+            let bytes = size.size_bytes();
             (virtual_address | physical_address) & (bytes - 1) == 0 && remaining >= bytes
         }
         let allowed = largest.levels_above_bottom();

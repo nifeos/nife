@@ -127,7 +127,7 @@ impl Stats {
 ///
 /// const BASE: u64 = 0x4000_0000;
 /// const TOTAL: usize = 64;                      // 64 frames of address space
-/// let mut bitmap = [0u8; PageFrameAllocator::bitmap_bytes(TOTAL)];
+/// let mut bitmap = [0u8; PageFrameAllocator::bitmap_size_bytes(TOTAL)];
 /// let mut allocator = PageFrameAllocator::new(BASE, TOTAL, &mut bitmap);
 ///
 /// // Nothing is free until someone says so: an allocator starts owning nothing.
@@ -159,25 +159,25 @@ pub struct PageFrameAllocator<'a> {
 impl<'a> PageFrameAllocator<'a> {
     /// Bytes of bitmap needed to track `frames` frames.
     #[must_use]
-    pub const fn bitmap_bytes(frames: usize) -> usize {
+    pub const fn bitmap_size_bytes(frames: usize) -> usize {
         frames.div_ceil(8)
     }
 
-    /// How many **whole** frames fit in `span_bytes`, truncating a partial frame at the end. For
+    /// How many **whole** frames fit in `span_size_bytes`, truncating a partial frame at the end. For
     /// the frames a span must reach, partial ones included, use
     /// [`page_frames_covering`](Self::page_frames_covering).
     #[must_use]
-    pub const fn page_frames_in(span_bytes: u64) -> usize {
-        (span_bytes / FRAME_BYTES) as usize
+    pub const fn page_frames_in(span_size_bytes: u64) -> usize {
+        (span_size_bytes / FRAME_BYTES) as usize
     }
 
-    /// How many frames `span_bytes` touch, rounding a partial frame at the end up: the count a
+    /// How many frames `span_size_bytes` touch, rounding a partial frame at the end up: the count a
     /// bitmap must track to reach the end of the span.
     ///
     /// Name: ratified 2026-11-20 (UTC).
     #[must_use]
-    pub const fn page_frames_covering(span_bytes: u64) -> usize {
-        span_bytes.div_ceil(FRAME_BYTES) as usize
+    pub const fn page_frames_covering(span_size_bytes: u64) -> usize {
+        span_size_bytes.div_ceil(FRAME_BYTES) as usize
     }
 
     /// Create an allocator covering `total` frames starting at `base`, with **every
@@ -195,7 +195,7 @@ impl<'a> PageFrameAllocator<'a> {
             "base must be frame-aligned"
         );
         assert!(
-            bitmap.len() >= Self::bitmap_bytes(total),
+            bitmap.len() >= Self::bitmap_size_bytes(total),
             "bitmap too small: {} bytes for {} frames",
             bitmap.len(),
             total
@@ -537,14 +537,14 @@ mod verification {
         assert!(physical_address - f.physical_address() < FRAME_BYTES);
     }
 
-    /// **The bitmap is always big enough.** `bitmap_bytes(n)` gives enough bytes to hold one bit per
+    /// **The bitmap is always big enough.** `bitmap_size_bytes(n)` gives enough bytes to hold one bit per
     /// frame, for every frame count. An undersized bitmap would index out of bounds in `get`/`set`.
     /// Falsification: replayable `crates/page_frames/falsifications/verification.bitmap_bytes_covers_every_frame.patch`
     #[kani::proof]
     fn bitmap_bytes_covers_every_frame() {
         let frames: usize = kani::any();
         kani::assume(frames <= 1 << 40); // a real RAM frame count; keeps the `* 8` below in range
-        assert!(PageFrameAllocator::bitmap_bytes(frames) * 8 >= frames);
+        assert!(PageFrameAllocator::bitmap_size_bytes(frames) * 8 >= frames);
     }
 
     /// **`PageFrame` address and bitmap index are inverses.** A frame at `base + i * FRAME_BYTES`, for any

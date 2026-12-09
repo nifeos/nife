@@ -202,7 +202,7 @@ impl PageFormat for Aarch64 {
         match size {
             PageSize::FourKibibytes => Some(Self::leaf_entry(physical_address, flags)),
             PageSize::TwoMebibytes | PageSize::OneGibibyte => Some(
-                (physical_address & ADDR_MASK & !(size.bytes() - 1))
+                (physical_address & ADDR_MASK & !(size.size_bytes() - 1))
                     | Self::attributes(flags)
                     | VALID,
             ),

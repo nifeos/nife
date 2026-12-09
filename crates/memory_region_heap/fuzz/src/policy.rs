@@ -37,31 +37,31 @@ const MINIMUM_GROW_PAGES: u64 = 8;
 /// it will still pay for. It stands in for the kernel's `memory_region::MAP` method.
 pub(crate) struct PageSource {
     arena: *mut u8,
-    arena_bytes: usize,
+    arena_size_bytes: usize,
     /// Pages the region still pays for; `None` means it never refuses for want of budget.
     budget_pages: Option<u64>,
     /// Bytes of the arena mapped so far, from its base. The heap maps only at the top of what it
     /// has, so this is always one contiguous run.
-    mapped_bytes: usize,
+    mapped_size_bytes: usize,
 }
 
 impl PageSource {
-    /// A region over `[arena, arena + arena_bytes)`, every page unmapped.
+    /// A region over `[arena, arena + arena_size_bytes)`, every page unmapped.
     ///
     /// # Safety
-    /// `arena` is page-aligned and valid for reads and writes of `arena_bytes`, owned by the caller
+    /// `arena` is page-aligned and valid for reads and writes of `arena_size_bytes`, owned by the caller
     /// for as long as this source and any heap fed from it live.
     pub(crate) unsafe fn new(
         arena: *mut u8,
-        arena_bytes: usize,
+        arena_size_bytes: usize,
         budget_pages: Option<u64>,
     ) -> Self {
-        poison(arena, arena_bytes);
+        poison(arena, arena_size_bytes);
         PageSource {
             arena,
-            arena_bytes,
+            arena_size_bytes,
             budget_pages,
-            mapped_bytes: 0,
+            mapped_size_bytes: 0,
         }
     }
 
@@ -71,13 +71,13 @@ impl PageSource {
     }
 
     /// The arena's size in bytes.
-    pub(crate) fn arena_bytes(&self) -> usize {
-        self.arena_bytes
+    pub(crate) fn arena_size_bytes(&self) -> usize {
+        self.arena_size_bytes
     }
 
     /// Bytes mapped so far.
-    pub(crate) fn mapped_bytes(&self) -> usize {
-        self.mapped_bytes
+    pub(crate) fn mapped_size_bytes(&self) -> usize {
+        self.mapped_size_bytes
     }
 
     /// The pages the region still pays for; `None` is unlimited.
@@ -96,13 +96,13 @@ impl PageSource {
     /// top of what it holds, or past the arena it was given is a defect in the policy, so those
     /// stop the run.
     pub(crate) fn map(&mut self, _memory_region_slot: u64, virtual_address: u64) -> i64 {
-        let expected = self.base() + self.mapped_bytes as u64;
+        let expected = self.base() + self.mapped_size_bytes as u64;
         assert_eq!(
             virtual_address, expected,
             "the heap mapped a page other than the next one at its top"
         );
         assert!(
-            self.mapped_bytes + PAGE as usize <= self.arena_bytes,
+            self.mapped_size_bytes + PAGE as usize <= self.arena_size_bytes,
             "the heap mapped a page past its maximum"
         );
         match self.budget_pages {
@@ -111,15 +111,15 @@ impl PageSource {
             None => {}
         }
         // SAFETY: the page is inside the arena (asserted above), which `new`'s caller owns.
-        unpoison(unsafe { self.arena.add(self.mapped_bytes) }, PAGE as usize);
-        self.mapped_bytes += PAGE as usize;
+        unpoison(unsafe { self.arena.add(self.mapped_size_bytes) }, PAGE as usize);
+        self.mapped_size_bytes += PAGE as usize;
         0
     }
 }
 
 impl Drop for PageSource {
     fn drop(&mut self) {
-        unpoison(self.arena, self.arena_bytes);
+        unpoison(self.arena, self.arena_size_bytes);
     }
 }
 
@@ -195,8 +195,8 @@ impl Heap {
         rest == 0 || self.grow(source, rest)
     }
 
-    /// `MemoryRegionHeap::committed_bytes`.
-    pub(crate) fn committed_bytes(&self) -> u64 {
+    /// `MemoryRegionHeap::committed_size_bytes`.
+    pub(crate) fn committed_size_bytes(&self) -> u64 {
         self.committed
     }
 

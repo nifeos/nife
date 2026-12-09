@@ -47,18 +47,18 @@ pub(crate) fn run_succeeded(got_pages: u64, need_pages: u64) -> bool {
 
 /// The bytes a fresh run at the top must add for `layout` to fit: its chunk (the size and the
 /// allocator's one-word tag, on its `chunk_unit` grid, which is `talc::base::CHUNK_UNIT`), any
-/// alignment past that grid, and the allocator's bins on the first run (`first_run_bytes`, zero
-/// after it), less what is already free at the top (`free_top_bytes`), which the run merges with.
+/// alignment past that grid, and the allocator's bins on the first run (`first_run_length_bytes`, zero
+/// after it), less what is already free at the top (`free_top_length_bytes`), which the run merges with.
 /// Exact, not generous, because a cap set at a power of two must still hold an allocation of that
 /// size.
 ///
 /// The chunk arithmetic restates talc's `required_chunk_size`; were talc to round otherwise, a
 /// short grow is followed by another, which doubles, until the cap refuses.
-pub(crate) fn required_bytes(
+pub(crate) fn required_size_bytes(
     layout: Layout,
     chunk_unit: usize,
-    first_run_bytes: usize,
-    free_top_bytes: usize,
+    first_run_length_bytes: usize,
+    free_top_length_bytes: usize,
 ) -> u64 {
     let chunk = (layout.size() + core::mem::size_of::<usize>()).next_multiple_of(chunk_unit);
     let over_aligned = if layout.align() > chunk_unit {
@@ -66,5 +66,5 @@ pub(crate) fn required_bytes(
     } else {
         0
     };
-    (chunk + over_aligned + first_run_bytes).saturating_sub(free_top_bytes) as u64
+    (chunk + over_aligned + first_run_length_bytes).saturating_sub(free_top_length_bytes) as u64
 }

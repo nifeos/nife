@@ -1,9 +1,9 @@
 Falsifies `allocation_cache::verification::a_request_lands_in_a_class_that_holds_it`.
 
-The defect: `class_bytes` answers one byte short of the class's grid step, so a block of the
+The defect: `class_size_bytes` answers one byte short of the class's grid step, so a block of the
 largest request in each class is smaller than the request.
 
-Expected to fail: the harness's claim that `class_bytes(c) >= size`; Kani reports the assertion
+Expected to fail: the harness's claim that `class_size_bytes(c) >= size`; Kani reports the assertion
 reachable at `size = 16`.
 
 diff --git a/crates/allocation_cache/src/lib.rs b/crates/allocation_cache/src/lib.rs
@@ -13,7 +13,7 @@ index 5558eb4ef..b81dce135 100644
 @@ -147,7 +147,7 @@ pub const fn class(size: usize, align: usize) -> Option<Class> {
  
  /// The effective size of a class's blocks.
- pub const fn class_bytes(class: Class) -> usize {
+ pub const fn class_size_bytes(class: Class) -> usize {
 -    (class.index() + 1) * GRID_BYTES
 +    (class.index() + 1) * GRID_BYTES - 1
  }

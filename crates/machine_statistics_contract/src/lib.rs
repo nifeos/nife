@@ -205,10 +205,10 @@ pub mod word {
 ///
 /// Name: ratified 2026-11-19 (UTC). Spelled out.
 #[must_use]
-pub fn build_header(frame_bytes: u64, tick_hertz: u64) -> [u64; word::LINE_WORDS] {
+pub fn build_header(frame_size_bytes: u64, tick_hertz: u64) -> [u64; word::LINE_WORDS] {
     let mut line = [0u64; word::LINE_WORDS];
     line[word::header::MAGIC] = u64::from_le_bytes(MAGIC);
-    line[word::header::FRAME_BYTES] = frame_bytes;
+    line[word::header::FRAME_BYTES] = frame_size_bytes;
     line[word::header::TICK_HERTZ] = tick_hertz;
     line
 }
@@ -275,7 +275,7 @@ pub struct Cpu {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Snapshot {
     /// Bytes per frame.
-    pub frame_bytes: u64,
+    pub frame_size_bytes: u64,
     /// Ticks per second.
     pub tick_hertz: u64,
     /// Frames the allocator tracks.
@@ -347,7 +347,7 @@ impl Snapshot {
             };
         }
         Ok(Snapshot {
-            frame_bytes: words[word::header::FRAME_BYTES],
+            frame_size_bytes: words[word::header::FRAME_BYTES],
             tick_hertz: words[word::header::TICK_HERTZ],
             total_frames: words[word::header::TOTAL_FRAMES],
             free_frames: words[word::header::FREE_FRAMES],
@@ -406,7 +406,7 @@ impl Snapshot {
     /// Name: ratified 2026-11-19 (UTC). Units spelled out.
     #[must_use]
     pub fn total_bytes(&self) -> u64 {
-        self.total_frames.saturating_mul(self.frame_bytes)
+        self.total_frames.saturating_mul(self.frame_size_bytes)
     }
 
     /// Bytes free.
@@ -414,7 +414,7 @@ impl Snapshot {
     /// Name: ratified 2026-11-19 (UTC). Units spelled out.
     #[must_use]
     pub fn free_bytes(&self) -> u64 {
-        self.free_frames.saturating_mul(self.frame_bytes)
+        self.free_frames.saturating_mul(self.frame_size_bytes)
     }
 
     /// The sum of one counter over the online cpus, saturating: a page the reader accepted can hold
@@ -541,7 +541,7 @@ mod verification {
             }
             Ok(s) => {
                 assert!(admitted);
-                assert_eq!(s.frame_bytes, words[word::header::FRAME_BYTES]);
+                assert_eq!(s.frame_size_bytes, words[word::header::FRAME_BYTES]);
                 assert_eq!(s.tick_hertz, words[word::header::TICK_HERTZ]);
                 assert_eq!(s.total_frames, words[word::header::TOTAL_FRAMES]);
                 assert_eq!(s.free_frames, words[word::header::FREE_FRAMES]);
@@ -570,8 +570,8 @@ mod verification {
         let _ = (s.busy_ticks(), s.idle_ticks(), s.context_switches());
         let _ = (s.interrupts(), s.runnable(), s.online_cpus());
         let (total, free) = (s.total_bytes(), s.free_bytes());
-        assert_eq!(total, s.total_frames.saturating_mul(s.frame_bytes));
-        assert_eq!(free, s.free_frames.saturating_mul(s.frame_bytes));
+        assert_eq!(total, s.total_frames.saturating_mul(s.frame_size_bytes));
+        assert_eq!(free, s.free_frames.saturating_mul(s.frame_size_bytes));
     }
 
     /// **A built header followed by zeroes reads back as an empty page**: the frame size and tick
@@ -580,11 +580,11 @@ mod verification {
     #[kani::proof]
     #[kani::unwind(10)]
     fn a_built_header_reads_back_as_an_empty_page() {
-        let (frame_bytes, tick_hertz): (u64, u64) = (kani::any(), kani::any());
+        let (frame_size_bytes, tick_hertz): (u64, u64) = (kani::any(), kani::any());
         let mut words = [0u64; PAGE_WORDS];
-        words[..word::LINE_WORDS].copy_from_slice(&build_header(frame_bytes, tick_hertz));
+        words[..word::LINE_WORDS].copy_from_slice(&build_header(frame_size_bytes, tick_hertz));
         let s = Snapshot::from_words(&words).unwrap();
-        assert_eq!(s.frame_bytes, frame_bytes);
+        assert_eq!(s.frame_size_bytes, frame_size_bytes);
         assert_eq!(s.tick_hertz, tick_hertz);
         assert_eq!(s.online_cpus(), 0);
         assert_eq!(s.total_frames, 0);
@@ -651,7 +651,7 @@ mod tests {
     #[test]
     fn the_header_carries_what_a_reader_needs_to_print_units() {
         let s = Snapshot::from_words(&prepared()).unwrap();
-        assert_eq!((s.frame_bytes, s.tick_hertz), (4096, 100));
+        assert_eq!((s.frame_size_bytes, s.tick_hertz), (4096, 100));
     }
 
     #[test]
@@ -778,7 +778,7 @@ mod tests {
         }
         // SAFETY: the same buffer, still live.
         let s = unsafe { Snapshot::read(page) }.expect("a prepared frame");
-        assert_eq!((s.frame_bytes, s.tick_hertz), (4096, 100));
+        assert_eq!((s.frame_size_bytes, s.tick_hertz), (4096, 100));
         assert_eq!(s.online_cpus(), 1);
         assert_eq!((s.busy_ticks(), s.runnable()), (9, 3));
     }
