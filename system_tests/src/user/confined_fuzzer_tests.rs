@@ -31,6 +31,11 @@
 //!   `GO`. Seen in 3 of 1000 windows with `IPC_TABLES` as a ticket lock, all three in one batch of
 //!   eight, and in none of 1000 windows before it. The cause is not yet found; nifeos/nife#4608
 //!   holds it.
+//! - The `tick_sampler` feature does not build together with `kernel/lock_wait`: `lock_wait`
+//!   turns on `job_mix`, whose `kernel_main` does not have the return type the system-test build
+//!   expects (`kernel/src/boot.rs`). The sampler times contended acquisitions only when
+//!   `lock_wait` is off, so the two never need to meet, but a build asking for both fails rather
+//!   than taking one.
 
 //! Name: provisional, as are the fixture's and the protocol crate's.
 
@@ -1060,9 +1065,14 @@ impl Conductor {
         );
         #[cfg(feature = "tick_sampler")]
         let mut sampled = Sampled::start();
+        #[cfg(feature = "tick_sampler")]
+        crate::testing::tick_sampler::note_step(self.seed, self.step as u64, x as u64);
         loop {
             #[cfg(feature = "tick_sampler")]
-            sampled.iteration(self, x);
+            {
+                sampled.iteration(self, x);
+                crate::testing::tick_sampler::note_iteration();
+            }
             for y in 0..FUZZERS {
                 if completed(self, y) {
                     self.collect(y);

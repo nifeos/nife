@@ -681,6 +681,8 @@ fn check_test_ceiling() {
     if let Some(name) = current_test_name() {
         println!("  test: {name}");
     }
+    #[cfg(feature = "tick_sampler")]
+    tick_sampler::print_at_ceiling();
     crate::sched::dump_threads();
     note_repeat_failure("above");
     semihosting::exit(semihosting::EXIT_FAILURE);
@@ -1479,5 +1481,82 @@ pub mod tick_sampler {
     pub fn at(cpu: usize, tick: u64) -> Option<u64> {
         let word = SAMPLES[cpu][(tick as usize) % RING].load(Ordering::Relaxed);
         (word >> 32 == tick & 0xffff_ffff).then_some(word & 0xffff_ffff)
+    }
+
+    /// The step a test driver last published: its seed, its step number, the stepped thread's
+    /// index, the counter when the step began, and the settle loop's iterations since then.
+    static STEP: [AtomicU64; 5] = [const { AtomicU64::new(0) }; 5];
+
+    /// Publish the start of a step, for the print at the test ceiling, which runs in the tick and
+    /// so cannot take the driver's own lock.
+    ///
+    /// Name: provisional (lane/confined-fuzz-rendezvous-lost-reply, 2026-12-09 UTC).
+    pub fn note_step(seed: u64, step: u64, stepped: u64) {
+        STEP[0].store(seed, Ordering::Relaxed);
+        STEP[1].store(step, Ordering::Relaxed);
+        STEP[2].store(stepped, Ordering::Relaxed);
+        STEP[3].store(crate::arch::timer::now(), Ordering::Relaxed);
+        STEP[4].store(0, Ordering::Relaxed);
+    }
+
+    /// Count one pass of the published step's settle loop.
+    ///
+    /// Name: provisional (lane/confined-fuzz-rendezvous-lost-reply, 2026-12-09 UTC).
+    pub fn note_iteration() {
+        STEP[4].fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// What the sampler holds, printed when a test runs past its ceiling: the step last
+    /// published, each core's contended lock waits since boot, and each core's last [`RING`]
+    /// ticks as runs of the thread found there (`.` for the core's idle thread, `?` for a tick
+    /// the ring lost). Runs in the tick on the boot core, so it takes no lock.
+    pub(crate) fn print_at_ceiling() {
+        let f = crate::arch::timer::frequency().max(1);
+        let began = STEP[3].load(Ordering::Relaxed);
+        crate::println!(
+            "tick-sampler: at the ceiling: seed {} step {} stepped {}, the step began {} ms ago, {} settle iterations since",
+            STEP[0].load(Ordering::Relaxed),
+            STEP[1].load(Ordering::Relaxed),
+            STEP[2].load(Ordering::Relaxed),
+            crate::arch::timer::now().wrapping_sub(began) * 1000 / f,
+            STEP[4].load(Ordering::Relaxed),
+        );
+        for cpu in crate::smp::online_cpus() {
+            let (n, sum, longest) = take_contended(cpu);
+            crate::println!(
+                "tick-sampler: core {cpu} contended locks since boot: {n} acquisitions, {} us waited, longest {} us",
+                sum * 1_000_000 / f,
+                longest * 1_000_000 / f,
+            );
+            let idle = crate::cpu::of(cpu).idle.load(Ordering::Relaxed) & 0xffff_ffff;
+            let end = ticks_on(cpu);
+            let first = end.saturating_sub(RING as u64 - 1).max(1);
+            crate::print!("tick-sampler: core {cpu} ticks {first}..{end}:");
+            let mut run: Option<(Option<u64>, u64)> = None;
+            for t in first..=end {
+                let here = at(cpu, t);
+                match run {
+                    Some((held, n)) if held == here => run = Some((held, n + 1)),
+                    _ => {
+                        if let Some(r) = run {
+                            print_run(r, idle);
+                        }
+                        run = Some((here, 1));
+                    }
+                }
+            }
+            if let Some(r) = run {
+                print_run(r, idle);
+            }
+            crate::println!();
+        }
+    }
+
+    fn print_run((held, n): (Option<u64>, u64), idle: u64) {
+        match held {
+            None => crate::print!(" ?x{n}"),
+            Some(tid) if tid == idle => crate::print!(" .x{n}"),
+            Some(tid) => crate::print!(" {tid:#x}x{n}"),
+        }
     }
 }
