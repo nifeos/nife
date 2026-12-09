@@ -42,11 +42,11 @@ fn a_function_left_without_an_msi_vector_is_not_brought_up() {
         crate::testing::skip!("INTx is this machine's route (a PLIC, or a GIC with no ITS)");
     }
     assert!(is_host_bridge_present(), "no ECAM window on this machine");
-    let with_a_pin = walk(&mut Ecam, 0, ecam_buses())
+    let with_a_pin = walk(&mut Ecam::first(), 0, ecam_buses())
         .map(|function| function.bus_device_function())
         .find(|&function| {
             matches!(
-                pci_configuration_space::interrupt_pin(function, &mut Ecam),
+                pci_configuration_space::interrupt_pin(function, &mut Ecam::first()),
                 Ok(Some(_))
             )
         });
@@ -54,12 +54,12 @@ fn a_function_left_without_an_msi_vector_is_not_brought_up() {
     // old swizzle from a refusal; that is a failure, not a skip.
     let bus_device_function = with_a_pin.expect("no function on this machine declares an INTx pin");
     assert_eq!(
-        bind_function_interrupt(bus_device_function, &[const { None }; 6], false, None),
+        bind_function_interrupt(0, bus_device_function, &[const { None }; 6], false, None),
         None,
         "a function with no MSI vector was bound to an interrupt this kernel cannot route"
     );
     assert_eq!(
-        bind_function_interrupt(bus_device_function, &[const { None }; 6], true, None),
+        bind_function_interrupt(0, bus_device_function, &[const { None }; 6], true, None),
         None,
         "a function with no MSI vector was bound to an interrupt this kernel cannot route"
     );
@@ -184,7 +184,7 @@ fn acpi_mcfg_wires_a_real_ecam_window_that_finds_the_host_bridge() {
 
     let mut found_host_bridge = false;
     let mut count = 0usize;
-    for function in walk(&mut Ecam, 0, ecam_buses()) {
+    for function in walk(&mut Ecam::first(), 0, ecam_buses()) {
         let bus_device_function = function.bus_device_function();
         let (vendor, device) = (function.vendor_id(), function.device_id());
         count += 1;
@@ -236,7 +236,7 @@ fn a_controller_behind_a_bridge_is_found_on_the_bus_behind_it() {
     // `pci-bridge` for its alias tests.
     let (mut secondaries, mut bridges) = ([0u8; 8], 0usize);
     let mut controller_on = None;
-    for f in walk(&mut Ecam, 0, ecam_buses()) {
+    for f in walk(&mut Ecam::first(), 0, ecam_buses()) {
         if let Some(behind) = f.bridge()
             && behind.secondary() != 0
             && bridges < secondaries.len()
@@ -277,4 +277,28 @@ fn a_controller_behind_a_bridge_is_found_on_the_bus_behind_it() {
          ({secondaries:?}); before milestone 320 this read as None, because the walk never \
          left bus 0"
     );
+}
+
+/// The VL805 is told apart from every other controller by its two ids, and only it is held to 36
+/// address bits: Linux's `dma_mask_bits = 36` for 1106:3483. A controller this code does not know
+/// keeps 64, so the bound cannot refuse a part nobody asked it to.
+#[test_case]
+fn only_the_vl805_is_held_to_thirty_six_dma_bits() {
+    assert!(is_via_vl805(0x1106, 0x3483));
+    assert!(!is_via_vl805(0x1106, 0x3432), "another VIA part");
+    assert!(!is_via_vl805(0x8086, 0x3483), "another vendor's 3483");
+    assert_eq!(dma_address_bits((0x1106, 0x3483)), 36);
+    assert_eq!(dma_address_bits((0x1b36, 0x000d)), 64, "QEMU's xHCI");
+}
+
+/// Host numbers past the table answer "no host" and never index it, and the hosts counted are the
+/// ones present from zero without a gap.
+#[test_case]
+fn a_host_past_the_table_is_absent_and_the_count_has_no_gap() {
+    assert!(!is_host_present(MAXIMUM_PCI_HOSTS));
+    assert!(!is_host_present(usize::MAX));
+    let count = host_count();
+    assert!(count <= MAXIMUM_PCI_HOSTS);
+    assert!((0..count).all(is_host_present));
+    assert!((count..MAXIMUM_PCI_HOSTS).all(|host| !is_host_present(host)));
 }

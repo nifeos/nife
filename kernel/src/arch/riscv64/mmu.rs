@@ -619,20 +619,27 @@ where
     m.map_range(va_start, virt_to_phys(va_start), pages, flags)
 }
 
-/// `map_everything`'s step 6f: the JH7110 M.2 root port's windows, when the tree names the port.
+/// `map_everything`'s step 6f: each JH7110 root port's windows (the M.2 slot's port 1 and the
+/// VL805's port 0), for every port the tree names.
 fn map_jh7110_pci_express<A, P>(m: &mut Mapper<A, P, Format>) -> Result<(), MapError>
 where
     A: FnMut() -> Option<u64>,
     P: Fn(u64) -> *mut PageTable,
 {
-    let Some(p) = memory::jh7110_pci_express() else {
-        return Ok(());
-    };
-    for (start, size) in crate::drivers::jh7110_pci_express::regions(&p.port) {
-        direct_map_device_window(m, start, size)?;
+    for number in memory::JH7110_PORT_ORDER {
+        let Some(p) = memory::jh7110_pci_express_port(number) else {
+            continue;
+        };
+        for (start, size) in crate::drivers::jh7110_pci_express::regions(&p.port) {
+            // A window the port does not use is `(0, 0)`.
+            if size != 0 {
+                direct_map_device_window(m, start, size)?;
+            }
+        }
+        let bar = p.port.memory_32_bit;
+        direct_map_device_window(m, bar.physical_address, PCI_BAR_MAPPED.min(bar.size_bytes))?;
     }
-    let bar = p.port.memory_32_bit;
-    direct_map_device_window(m, bar.physical_address, PCI_BAR_MAPPED.min(bar.size_bytes))
+    Ok(())
 }
 
 /// A device window given as its physical base and size, mapped as [`direct_map`] maps a device.

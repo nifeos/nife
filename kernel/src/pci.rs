@@ -11,6 +11,26 @@
 //!
 //! # BUGS
 //!
+//! - Two hosts (a `VisionFive` 2: the M.2 slot's port 1 as host 0, the VL805's port 0 as host 1)
+//!   are brought up and enumerated, but no board has run the second one. Unverified: the platform
+//!   interrupt controller sources 56 (port 0) and 57 (port 1), taken from mainline's `jh7110.dtsi`
+//!   (`jh7110_intx_source`); that a root-complex INTx line is unmasked and delivered once the PLDA
+//!   bridge's own interrupt enable is set (nothing in `crates/jh7110_pci_express` sets it); and that
+//!   a requester id (bus, device, function with no host part) names the function to an IOMMU, which a
+//!   machine with two hosts that both number a function 01:00.0 does not guarantee. No JH7110 has an
+//!   IOMMU, so only the last matters to a later board.
+//! - The VL805's TRB overfetch (Linux's `XHCI_TRB_OVERFETCH`, which doubles each ring segment's
+//!   allocation) is not handled: the xHCI driver's rings are as Linux's are without that quirk. A
+//!   probe that only reads port status does not reach it; a transfer ring that ends on a page
+//!   boundary would.
+//! - The VL805 on a board loads its firmware from an EEPROM or from the Pi's own VideoCore; no
+//!   upstream Linux loads it either (`xhci-pci.c` has no firmware path for 1106:3483, and
+//!   `reset-raspberrypi.c` only asks a Raspberry Pi 4's VideoCore to). On a `VisionFive` 2 the
+//!   board's own SPI flash holds what the controller needs; nife does nothing about it.
+//! - The controller runs with no IOMMU only in a `usb_host_probe` build (see
+//!   `extensible_host_controller_interface::bring_up`). The per-board bench-proof constant and the
+//!   owner's opt-in the ruling of 2026-12-09 asks for are not built.
+//!
 //! - INTx is routed right only on bus 0: `intx_intid` swizzles by the function's own device number
 //!   and does not compose each bridge's rotation (PCI-to-PCI Bridge Architecture Specification
 //!   1.2, section 9). No run meets it, since both `virt` boards are flat and `x86_64` routes by
@@ -19,7 +39,7 @@
 //!   each repeated search for a function already brought up, the function decodes at the
 //!   address the all-ones write leaves until sizing puts the BAR back.
 
-use core::sync::atomic::{AtomicU16, AtomicU64, Ordering};
+use core::sync::atomic::{AtomicU16, AtomicU32, AtomicU64, Ordering};
 
 use page_tables::PAGE_SIZE;
 use pci_configuration_space::{
@@ -27,33 +47,43 @@ use pci_configuration_space::{
 };
 
 use crate::arch::mmu::{self, PCI_BAR_MAPPED, PCI_ECAM_BUSES};
+use crate::memory::MAXIMUM_PCI_HOSTS;
 use crate::pci_messages::{program_msi, program_msix};
 
 /// One bus of ECAM configuration space: 32 devices of 8 functions of 4 KiB.
 const BUS_BYTES: u64 = 0x10_0000;
 
-/// How many buses of configuration space this kernel has mapped, and may therefore read. Zero
-/// means no survey has run and [`ecam_buses`] answers the architecture's compiled-in default.
-/// A runtime value because a controller behind a root port needs the bus behind that port mapped,
-/// and nothing compiled in knows which bus that is (nifeos/record:notes/pcie.md, "More than one bus").
-static ECAM_BUSES: AtomicU16 = AtomicU16::new(0);
+/// How many buses of configuration space this kernel has mapped on each host, and may therefore
+/// read. Zero means no survey has run and [`ecam_buses`] answers the architecture's compiled-in
+/// default. A runtime value because a controller behind a root port needs the bus behind that port
+/// mapped, and nothing compiled in knows which bus that is (nifeos/record:notes/pcie.md, "More than
+/// one bus").
+static ECAM_BUSES: [AtomicU16; MAXIMUM_PCI_HOSTS] =
+    [const { AtomicU16::new(0) }; MAXIMUM_PCI_HOSTS];
 
-/// The ECAM window's physical base, cached from `memory::pci_regions` by
-/// [`is_host_bridge_present`]. Zero means "not cached yet, or no bridge", and cannot collide with a
-/// real value: no machine puts config space at physical zero (that is RAM or a vector table
-/// everywhere this runs).
-static ECAM_BASE: AtomicU64 = AtomicU64::new(0);
+/// Each host's ECAM window physical base, cached from `memory::pci_host_regions` by
+/// [`is_host_present`]. Zero means "not cached yet, or no bridge", and cannot collide with a real
+/// value: no machine puts config space at physical zero (that is RAM or a vector table everywhere
+/// this runs).
+static ECAM_BASE: [AtomicU64; MAXIMUM_PCI_HOSTS] = [const { AtomicU64::new(0) }; MAXIMUM_PCI_HOSTS];
 
-/// The shared bump cursor for kernel-assigned BARs, starting at the discovered 32-bit memory
-/// window's base. One cursor that only advances, because every function the kernel places (the
-/// virtio devices, and on riscv the IOMMU) draws from it and two cursors would hand out one address
-/// twice. Enumeration runs on the boot hart alone; the atomics are not for contention.
-static BAR_NEXT: AtomicU64 = AtomicU64::new(0);
+/// Each host's bump cursor for kernel-assigned BARs, starting at that host's discovered 32-bit
+/// memory window's base. One cursor per host that only advances, because every function the kernel
+/// places on a host (the virtio devices, and on riscv the IOMMU) draws from it and two cursors
+/// would hand out one address twice. Two hosts never share one: each decodes only its own window.
+/// Enumeration runs on the boot hart alone; the atomics are not for contention.
+static BAR_NEXT: [AtomicU64; MAXIMUM_PCI_HOSTS] = [const { AtomicU64::new(0) }; MAXIMUM_PCI_HOSTS];
 
-/// One past the last byte a BAR may occupy: the discovered window base plus the mapped slice
-/// (`mmu::map_everything` maps the same `PCI_BAR_MAPPED`-capped slice, so this limit is exactly
-/// what is addressable).
-static BAR_LIMIT: AtomicU64 = AtomicU64::new(0);
+/// One past the last byte a BAR may occupy on each host: the discovered window base plus the mapped
+/// slice (`mmu::map_everything` maps the same `PCI_BAR_MAPPED`-capped slice, so this limit is
+/// exactly what is addressable).
+static BAR_LIMIT: [AtomicU64; MAXIMUM_PCI_HOSTS] = [const { AtomicU64::new(0) }; MAXIMUM_PCI_HOSTS];
+
+/// The one interrupt source every INTx pin of a host reaches, or zero for a host whose pins swizzle
+/// onto the machine's own interrupt-map ([`intx_intid`]). The JH7110's root complex gathers its four
+/// pins into one line of the platform interrupt controller, so no swizzle applies there.
+static INTX_SOURCE: [AtomicU32; MAXIMUM_PCI_HOSTS] =
+    [const { AtomicU32::new(0) }; MAXIMUM_PCI_HOSTS];
 
 /// virtio's PCI vendor id (Red Hat, 0x1af4), from virtio 1.2, section 4.1.2.
 const VIRTUAL_IO_VENDOR: u16 = 0x1af4;
@@ -135,7 +165,15 @@ pub(crate) struct MsiTarget {
 /// Name: provisional (milestone 320 (every PCI bus the machine has)), with [`ecam_size_bytes`]. calef
 /// names public items.
 pub(crate) fn ecam_buses() -> u16 {
-    match ECAM_BUSES.load(Ordering::Relaxed) {
+    ecam_buses_of(0)
+}
+
+/// **How many buses of host `host`'s configuration space are mapped**, [`ecam_buses`] for the host
+/// numbered. The architecture's compiled-in default until that host's survey has run.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/163-port0-vl805-two-host-pcie.
+pub(crate) fn ecam_buses_of(host: usize) -> u16 {
+    match ECAM_BUSES[host].load(Ordering::Relaxed) {
         0 => PCI_ECAM_BUSES,
         n => n,
     }
@@ -150,7 +188,15 @@ pub(crate) fn ecam_buses() -> u16 {
 /// [`ecam_buses`], [`survey`] and `NIFE_PCIE_ROOT_PORT` in `helpers/qemu-runner-x86_64.sh`. calef
 /// names public items.
 pub fn ecam_size_bytes() -> u64 {
-    u64::from(ecam_buses()) * BUS_BYTES
+    ecam_size_bytes_of(0)
+}
+
+/// [`ecam_size_bytes`] for host `host`: what `map_everything` must cover of that host's ECAM window.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/163-port0-vl805-two-host-pcie.
+#[cfg_attr(not(target_arch = "riscv64"), allow(dead_code))] // only the JH7110 has a second host
+pub fn ecam_size_bytes_of(host: usize) -> u64 {
+    u64::from(ecam_buses_of(host)) * BUS_BYTES
 }
 
 /// Print every function on every bus the machine has, and record how many buses that is.
@@ -166,17 +212,27 @@ pub fn ecam_size_bytes() -> u64 {
 /// Name: provisional (milestone 320 (every PCI bus the machine has)), with [`ecam_size_bytes`]. calef
 /// names public items.
 #[cfg_attr(target_arch = "aarch64", allow(dead_code))]
+#[cfg_attr(target_arch = "riscv64", allow(dead_code))]
 pub(crate) fn survey() -> usize {
-    if !is_host_bridge_present() {
+    survey_host(0)
+}
+
+/// [`survey`] of host `host`: its functions printed, and its bus count recorded for
+/// [`ecam_buses_of`].
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/163-port0-vl805-two-host-pcie.
+#[cfg_attr(target_arch = "aarch64", allow(dead_code))]
+pub(crate) fn survey_host(host: usize) -> usize {
+    if !is_host_present(host) {
         return 0;
     }
     // The whole window the machine described, which is what is readable right now and is never
     // what stays mapped. `pci_configuration_space::walk` clamps this to 256 itself.
-    let described =
-        crate::memory::pci_regions().map_or(0, |((_, size), _)| (size / BUS_BYTES).min(256) as u16);
+    let described = crate::memory::pci_host_regions(host)
+        .map_or(0, |((_, size), _)| (size / BUS_BYTES).min(256) as u16);
 
     let (mut functions, mut highest) = (0usize, 0u8);
-    for f in walk(&mut Ecam, 0, described) {
+    for f in walk(&mut Ecam::on(host), 0, described) {
         functions += 1;
         let at = f.bus_device_function();
         highest = highest.max(at.bus());
@@ -212,12 +268,12 @@ pub(crate) fn survey() -> usize {
     // subtree firmware left room in is a subtree a hotplugged device appears in, and because a
     // bridge whose secondary bus is empty still decodes it.
     let buses = u16::from(highest) + 1;
-    ECAM_BUSES.store(buses.min(described.max(1)), Ordering::Relaxed);
+    ECAM_BUSES[host].store(buses.min(described.max(1)), Ordering::Relaxed);
     crate::println!(
         "                {functions} function(s) over {} bus(es) of the {described} described; \
          mapping {} KiB of config space",
         buses,
-        ecam_size_bytes() / 1024,
+        ecam_size_bytes_of(host) / 1024,
     );
     functions
 }
@@ -225,33 +281,57 @@ pub(crate) fn survey() -> usize {
 /// True when `memory::pci_regions()` named a host bridge, caching its windows on first call.
 /// Every public entry point checks this before touching config space, so a machine with nothing
 /// recorded (the JH7110's tree, an x86 machine with no MCFG) reports nobody home with no MMIO
-/// access. Single-hart boot-path code (see `BAR_NEXT`); the store order (cursor and limit before
-/// the base that stands for "present") is documentation, not synchronization.
+/// access. Host 0 only; [`is_host_present`] answers for any host.
 pub(crate) fn is_host_bridge_present() -> bool {
-    if ECAM_BASE.load(Ordering::Relaxed) != 0 {
+    is_host_present(0)
+}
+
+/// **True when `memory::pci_host_regions(host)` named a host bridge**, caching its windows on first
+/// call. Single-hart boot-path code (see `BAR_NEXT`); the store order (cursor and limit before the
+/// base that stands for "present") is documentation, not synchronization.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/163-port0-vl805-two-host-pcie.
+pub(crate) fn is_host_present(host: usize) -> bool {
+    if host >= MAXIMUM_PCI_HOSTS {
+        return false;
+    }
+    if ECAM_BASE[host].load(Ordering::Relaxed) != 0 {
         return true;
     }
-    let Some(((ecam, _), (bar, bar_size))) = crate::memory::pci_regions() else {
+    let Some(((ecam, _), (bar, bar_size))) = crate::memory::pci_host_regions(host) else {
         return false;
     };
-    BAR_NEXT.store(bar, Ordering::Relaxed);
-    BAR_LIMIT.store(bar + PCI_BAR_MAPPED.min(bar_size), Ordering::Relaxed);
-    ECAM_BASE.store(ecam, Ordering::Relaxed);
+    BAR_NEXT[host].store(bar, Ordering::Relaxed);
+    BAR_LIMIT[host].store(bar + PCI_BAR_MAPPED.min(bar_size), Ordering::Relaxed);
+    ECAM_BASE[host].store(ecam, Ordering::Relaxed);
     true
+}
+
+/// **How many hosts this machine has recorded**, counted from host 0 without a gap.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/163-port0-vl805-two-host-pcie.
+pub(crate) fn host_count() -> usize {
+    (0..MAXIMUM_PCI_HOSTS)
+        .take_while(|&host| is_host_present(host))
+        .count()
 }
 
 /// Size the memory BARs of `bus_device_function` with [`pci_configuration_space::read_bars`],
 /// saying which BARs it refused and why. A refused BAR is absent from the result, so a driver that
 /// needs it finds no BAR there.
-fn read_bars(bus_device_function: BusDeviceFunction) -> [Option<Bar>; 6] {
-    memory_bars(bus_device_function, &mut Ecam, &mut |index, reason| {
-        crate::println!(
-            "  pci: {:02x}:{:02x}.{} BAR{index} refused ({reason:?}); leaving it out",
-            bus_device_function.bus(),
-            bus_device_function.device(),
-            bus_device_function.function(),
-        );
-    })
+fn read_bars(host: usize, bus_device_function: BusDeviceFunction) -> [Option<Bar>; 6] {
+    memory_bars(
+        bus_device_function,
+        &mut Ecam::on(host),
+        &mut |index, reason| {
+            crate::println!(
+                "  pci: {:02x}:{:02x}.{} BAR{index} refused ({reason:?}); leaving it out",
+                bus_device_function.bus(),
+                bus_device_function.device(),
+                bus_device_function.function(),
+            );
+        },
+    )
 }
 
 /// **The memory BARs of a function**, by slot, with each refused slot and its reason passed to
@@ -340,13 +420,14 @@ fn say_msix_refused(
 /// somewhere this kernel cannot honour, is moved. Nonzero alone is not evidence of mapped: see
 /// nifeos/record:notes/pcie.md, "Placing BARs, and routing interrupts".
 fn place_bars(
+    host: usize,
     bus_device_function: BusDeviceFunction,
     bars: &[Option<Bar>; 6],
 ) -> Option<[Option<PlacedBar>; 6]> {
     // The window `mmu::map_everything` mapped. `BAR_LIMIT` is the same `PCI_BAR_MAPPED` clamp that
     // call computed, so it agrees even where the tree describes a larger window.
-    let mapped_lo = crate::memory::pci_regions().map(|(_, (base, _))| base);
-    let mapped_hi = BAR_LIMIT.load(Ordering::Relaxed);
+    let mapped_lo = crate::memory::pci_host_regions(host).map(|(_, (base, _))| base);
+    let mapped_hi = BAR_LIMIT[host].load(Ordering::Relaxed);
 
     let mut placed_bars = [None; 6];
     for (i, bar) in bars.iter().enumerate() {
@@ -374,17 +455,17 @@ fn place_bars(
         // A BAR's address must be aligned to its size (the writable-bits mask encodes that).
         let align = size_bytes.max(0x10);
         let base = loop {
-            let cur = BAR_NEXT.load(Ordering::Relaxed);
+            let cur = BAR_NEXT[host].load(Ordering::Relaxed);
             let placed = cur
                 .checked_next_multiple_of(align)
                 .and_then(|base| Some((base, base.checked_add(size_bytes)?)));
             let Some((base, end)) =
-                placed.filter(|&(_, end)| end <= BAR_LIMIT.load(Ordering::Relaxed))
+                placed.filter(|&(_, end)| end <= BAR_LIMIT[host].load(Ordering::Relaxed))
             else {
                 crate::println!("  pci: BAR window exhausted; cannot place BAR{i}");
                 return None;
             };
-            if BAR_NEXT
+            if BAR_NEXT[host]
                 .compare_exchange(cur, end, Ordering::Relaxed, Ordering::Relaxed)
                 .is_ok()
             {
@@ -392,13 +473,14 @@ fn place_bars(
             }
         };
         let off = BAR0_OFFSET + i as u32 * 4;
-        cfg_write32(
+        cfg_write32_on(
+            host,
             bus_device_function,
             off,
             base as u32 | if bar.is_64_bit() { 0b100 } else { 0 },
         );
         if bar.is_64_bit() {
-            cfg_write32(bus_device_function, off + 4, (base >> 32) as u32);
+            cfg_write32_on(host, bus_device_function, off + 4, (base >> 32) as u32);
         }
         placed_bars[i] = Some(PlacedBar {
             base_physical_address: base,
@@ -478,8 +560,15 @@ fn adopt(bus_device_function: BusDeviceFunction, index: usize, bar: &PlacedBar) 
 /// Callers sit behind [`is_host_bridge_present`], which is what makes the cached base nonzero and
 /// the window below it device-mapped.
 pub(crate) fn cfg_read32(bus_device_function: BusDeviceFunction, off: u32) -> u32 {
+    cfg_read32_on(0, bus_device_function, off)
+}
+
+/// [`cfg_read32`] on host `host`, whose [`is_host_present`] the caller has established.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/163-port0-vl805-two-host-pcie.
+pub(crate) fn cfg_read32_on(host: usize, bus_device_function: BusDeviceFunction, off: u32) -> u32 {
     let va = mmu::phys_to_virt(
-        ECAM_BASE.load(Ordering::Relaxed)
+        ECAM_BASE[host].load(Ordering::Relaxed)
             + u64::from(bus_device_function.ecam_offset())
             + u64::from(off & !3),
     );
@@ -502,12 +591,12 @@ pub(crate) fn bridge_bus_range(bus: u8, dev: u8, func: u8) -> Option<(u8, u8)> {
     if cfg_read32(bus_device_function, VENDOR_ID_OFFSET) & 0xffff == 0xffff {
         return None;
     }
-    if pci_configuration_space::header_type(bus_device_function, &mut Ecam)
+    if pci_configuration_space::header_type(bus_device_function, &mut Ecam::first())
         != pci_configuration_space::HEADER_TYPE_BRIDGE
     {
         return None;
     }
-    let b = pci_configuration_space::bridge_buses(bus_device_function, &mut Ecam);
+    let b = pci_configuration_space::bridge_buses(bus_device_function, &mut Ecam::first());
     Some((b.secondary(), b.subordinate()))
 }
 
@@ -558,8 +647,20 @@ pub(crate) fn print_dma_path(rid: u32) {
 }
 
 pub(crate) fn cfg_write32(bus_device_function: BusDeviceFunction, off: u32, v: u32) {
+    cfg_write32_on(0, bus_device_function, off, v);
+}
+
+/// [`cfg_write32`] on host `host`, whose [`is_host_present`] the caller has established.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/163-port0-vl805-two-host-pcie.
+pub(crate) fn cfg_write32_on(
+    host: usize,
+    bus_device_function: BusDeviceFunction,
+    off: u32,
+    v: u32,
+) {
     let va = mmu::phys_to_virt(
-        ECAM_BASE.load(Ordering::Relaxed)
+        ECAM_BASE[host].load(Ordering::Relaxed)
             + u64::from(bus_device_function.ecam_offset())
             + u64::from(off & !3),
     );
@@ -567,19 +668,37 @@ pub(crate) fn cfg_write32(bus_device_function: BusDeviceFunction, off: u32, v: u
     unsafe { core::ptr::write_volatile(va as *mut u32, v) }
 }
 
-/// **The mapped ECAM window as `pci_configuration_space` reads it**, through [`cfg_read32`] and
-/// [`cfg_write32`]. Callers sit behind [`is_host_bridge_present`], as those two require.
+/// **One host's mapped ECAM window as `pci_configuration_space` reads it**, through [`cfg_read32_on`]
+/// and [`cfg_write32_on`]. Callers sit behind [`is_host_present`] for the host they name, as those
+/// two require. Bus numbers are the host's own: two hosts each have a bus 0, and a function is named
+/// by its host and its `BusDeviceFunction` together.
 ///
 /// Name: provisional. Considered: `EcamWindow`; the type holds no window, only the way in.
-pub(crate) struct Ecam;
+pub(crate) struct Ecam {
+    host: usize,
+}
+
+impl Ecam {
+    /// Host 0, the only host every machine but a JH7110 has.
+    pub(crate) const fn first() -> Self {
+        Self { host: 0 }
+    }
+
+    /// Host `host`.
+    ///
+    /// Name: provisional, minted 2026-12-09 (UTC) by milestone/163-port0-vl805-two-host-pcie.
+    pub(crate) const fn on(host: usize) -> Self {
+        Self { host }
+    }
+}
 
 impl ConfigurationAccess for Ecam {
     fn read32(&mut self, function: BusDeviceFunction, register: Register<u32>) -> u32 {
-        cfg_read32(function, register.offset())
+        cfg_read32_on(self.host, function, register.offset())
     }
 
     fn write32(&mut self, function: BusDeviceFunction, register: Register<u32>, value: u32) {
-        cfg_write32(function, register.offset(), value);
+        cfg_write32_on(self.host, function, register.offset(), value);
     }
 }
 
@@ -669,7 +788,7 @@ pub(crate) fn find_block_device_n(n: usize) -> Option<PciVirtualIoDevice> {
     if !is_host_bridge_present() {
         return None;
     }
-    let found = walk(&mut Ecam, 0, ecam_buses())
+    let found = walk(&mut Ecam::first(), 0, ecam_buses())
         .filter(|f| f.vendor_id() == VIRTUAL_IO_VENDOR && f.device_id() == VIRTUAL_IO_BLOCK_MODERN)
         .nth(n)?;
     bring_up(found.bus_device_function(), VIRTUAL_IO_TYPE_BLOCK)
@@ -701,7 +820,7 @@ pub(crate) fn find_net_device_n(n: usize) -> Option<PciVirtualIoDevice> {
     if !is_host_bridge_present() {
         return None;
     }
-    let found = walk(&mut Ecam, 0, ecam_buses())
+    let found = walk(&mut Ecam::first(), 0, ecam_buses())
         .filter(|f| {
             f.vendor_id() == VIRTUAL_IO_VENDOR && f.device_id() == VIRTUAL_IO_NETWORK_MODERN
         })
@@ -755,7 +874,7 @@ pub fn count_block_devices() -> usize {
     if !is_host_bridge_present() {
         return 0;
     }
-    walk(&mut Ecam, 0, ecam_buses())
+    walk(&mut Ecam::first(), 0, ecam_buses())
         .filter(|f| f.vendor_id() == VIRTUAL_IO_VENDOR && f.device_id() == VIRTUAL_IO_BLOCK_MODERN)
         .count()
 }
@@ -773,9 +892,9 @@ pub(crate) fn bar_census() -> (usize, usize) {
         return (0, 0);
     }
     let lo = crate::memory::pci_regions().map_or(0, |(_, (base, _))| base);
-    let hi = BAR_LIMIT.load(Ordering::Relaxed);
+    let hi = BAR_LIMIT[0].load(Ordering::Relaxed);
     let (mut functions, mut stranded) = (0usize, 0usize);
-    for function in walk(&mut Ecam, 0, ecam_buses()) {
+    for function in walk(&mut Ecam::first(), 0, ecam_buses()) {
         let bus_device_function = function.bus_device_function();
         functions += 1;
         // The raw BAR registers, not `pci_configuration_space::read_bars`, which sizes them by writing all-ones.
@@ -809,7 +928,7 @@ fn find_virtual_io_bdf(
         return None;
     }
     let mut found: Option<BusDeviceFunction> = None;
-    for function in walk(&mut Ecam, 0, ecam_buses()) {
+    for function in walk(&mut Ecam::first(), 0, ecam_buses()) {
         let (bus_device_function, device) = (function.bus_device_function(), function.device_id());
         if function.vendor_id() == VIRTUAL_IO_VENDOR {
             if device == modern {
@@ -841,13 +960,13 @@ fn bring_up(
     bus_device_function: BusDeviceFunction,
     device_type: u32,
 ) -> Option<PciVirtualIoDevice> {
-    let bars = place_bars(bus_device_function, &read_bars(bus_device_function))?;
+    let bars = place_bars(0, bus_device_function, &read_bars(0, bus_device_function))?;
 
     // The first capability of each type, as virtio 1.2 section 4.1.4 has a driver prefer it. The
     // walk is the contract's, so the mediated transport and a direct grant's window read one list
     // the same way.
     let (structures, notify_mult) =
-        driver_process_contract::virtual_io::structures(bus_device_function, &mut Ecam)?;
+        driver_process_contract::virtual_io::structures(bus_device_function, &mut Ecam::first())?;
     let resolve = |s: &driver_process_contract::virtual_io::Structure| -> Option<u64> {
         let bar = bars.get(s.bar as usize)?.as_ref()?;
         (s.offset.checked_add(s.length)? <= bar.size_bytes)
@@ -866,9 +985,10 @@ fn bring_up(
         .and_then(|s| Some((resolve(s)?, s.length)));
     // Where its MSI-X structures are decides what a driver may be mapped, so a function that does not
     // say is refused before this kernel enables it.
-    let withheld = driver_process_contract::virtual_io::withheld(bus_device_function, &mut Ecam)
-        .map_err(|reason| say_msix_refused(bus_device_function, reason))
-        .ok()?;
+    let withheld =
+        driver_process_contract::virtual_io::withheld(bus_device_function, &mut Ecam::first())
+            .map_err(|reason| say_msix_refused(bus_device_function, reason))
+            .ok()?;
     let direct = PciVirtualIoDirect {
         structures,
         bar_bases: core::array::from_fn(|n| {
@@ -889,7 +1009,8 @@ fn bring_up(
     );
 
     // A function refused an interrupt stops decoding and mastering, as it was found.
-    let Some((intid, msix_vector)) = function_interrupt(bus_device_function, &bars, false) else {
+    let Some((intid, msix_vector)) = function_interrupt(0, bus_device_function, &bars, false)
+    else {
         cfg_write32(bus_device_function, COMMAND_OFFSET, u32::from(cmd));
         return None;
     };
@@ -919,11 +1040,13 @@ fn bring_up(
 /// `msix_vector` is [`VIRTUAL_IO_MSIX_NO_VECTOR`] whenever the answer was not MSI-X. `None` when no
 /// route exists. See nifeos/record:notes/pcie.md, "Placing BARs, and routing interrupts".
 fn function_interrupt(
+    host: usize,
     bus_device_function: BusDeviceFunction,
     bars: &[Option<PlacedBar>; 6],
     msi_fallback: bool,
 ) -> Option<(u32, u16)> {
     bind_function_interrupt(
+        host,
         bus_device_function,
         bars,
         msi_fallback,
@@ -957,6 +1080,7 @@ fn is_intx_routed() -> bool {
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by lane/msi-band-spent-refuses-the-function.
 fn bind_function_interrupt(
+    host: usize,
     bus_device_function: BusDeviceFunction,
     bars: &[Option<PlacedBar>; 6],
     msi_fallback: bool,
@@ -969,14 +1093,17 @@ fn bind_function_interrupt(
             // brought up, rather than sharing a line.
             if msi_fallback
                 && matches!(
-                    pci_configuration_space::msix_capability(bus_device_function, &mut Ecam),
+                    pci_configuration_space::msix_capability(
+                        bus_device_function,
+                        &mut Ecam::on(host)
+                    ),
                     Ok(None)
                 )
-                && program_msi(bus_device_function, target)
+                && program_msi(host, bus_device_function, target)
             {
                 return Some((intid, VIRTUAL_IO_MSIX_NO_VECTOR));
             }
-            match program_msix(bus_device_function, bars, target) {
+            match program_msix(host, bus_device_function, bars, target) {
                 Some(vector) => Some((intid, vector)),
                 None => {
                     crate::println!(
@@ -1003,7 +1130,10 @@ fn bind_function_interrupt(
         #[cfg(target_arch = "x86_64")]
         None => None,
         #[cfg(not(target_arch = "x86_64"))]
-        None => Some((intx_intid(bus_device_function)?, VIRTUAL_IO_MSIX_NO_VECTOR)),
+        None => Some((
+            intx_intid(host, bus_device_function)?,
+            VIRTUAL_IO_MSIX_NO_VECTOR,
+        )),
     }
 }
 
@@ -1013,9 +1143,10 @@ fn bind_function_interrupt(
 /// page could.
 #[cfg(all(test, target_arch = "x86_64"))]
 pub(crate) fn msix_table_entry(bus_device_function: BusDeviceFunction) -> Option<u64> {
-    let capability = pci_configuration_space::msix_capability(bus_device_function, &mut Ecam)
-        .ok()
-        .flatten()?;
+    let capability =
+        pci_configuration_space::msix_capability(bus_device_function, &mut Ecam::first())
+            .ok()
+            .flatten()?;
     let at = BAR0_OFFSET + u32::from(capability.table_bar()) * 4;
     let low = cfg_read32(bus_device_function, at);
     // Bits 2:1 = 10 is a 64-bit memory BAR, whose upper half is the next register.
@@ -1035,10 +1166,11 @@ pub(crate) fn msix_table_entry(bus_device_function: BusDeviceFunction) -> Option
 ///
 /// Not on x86_64, where no INTx route is known ([`bind_function_interrupt`]).
 #[cfg(not(target_arch = "x86_64"))]
-fn intx_intid(bus_device_function: BusDeviceFunction) -> Option<u32> {
+fn intx_intid(host: usize, bus_device_function: BusDeviceFunction) -> Option<u32> {
     // The host test `pci_host_bridge_windows` holds the swizzle against the machine's own
     // interrupt-map.
-    let pin = match pci_configuration_space::interrupt_pin(bus_device_function, &mut Ecam) {
+    let pin = match pci_configuration_space::interrupt_pin(bus_device_function, &mut Ecam::on(host))
+    {
         Ok(Some(pin)) => pin,
         Ok(None) => {
             crate::println!(
@@ -1055,6 +1187,11 @@ fn intx_intid(bus_device_function: BusDeviceFunction) -> Option<u32> {
             return None;
         }
     };
+    // A host that gathers its four pins into one line has no swizzle to apply.
+    let fixed = INTX_SOURCE[host].load(Ordering::Relaxed);
+    if fixed != 0 {
+        return Some(fixed);
+    }
     Some(machine_discovery::pci_host_bridge::intx_interrupt_number(
         mmu::PCI_INTERRUPT_NUMBER_BASE,
         bus_device_function,
@@ -1070,10 +1207,10 @@ fn intx_intid(bus_device_function: BusDeviceFunction) -> Option<u32> {
 #[cfg(all(feature = "system_tests", not(target_arch = "x86_64")))]
 pub(crate) fn disk_and_e1000e_interrupt_lines() -> Option<(u32, u32)> {
     let disk = find_virtual_io_bdf(VIRTUAL_IO_BLOCK_MODERN, None, "virtio-blk")?;
-    let network = walk(&mut Ecam, 0, ecam_buses())
+    let network = walk(&mut Ecam::first(), 0, ecam_buses())
         .find(|f| ::e1000e_ethernet::is_supported_device(f.vendor_id(), f.device_id()))?
         .bus_device_function();
-    Some((intx_intid(disk)?, intx_intid(network)?))
+    Some((intx_intid(0, disk)?, intx_intid(0, network)?))
 }
 
 /// Every function on the bus carrying the NVMe class code, in bus-walk order. One walk for the
@@ -1083,7 +1220,7 @@ fn each_non_volatile_memory_express_controller(found: &mut dyn FnMut(BusDeviceFu
     if !is_host_bridge_present() {
         return;
     }
-    for function in walk(&mut Ecam, 0, ecam_buses()) {
+    for function in walk(&mut Ecam::first(), 0, ecam_buses()) {
         if function.class() == CLASS_NON_VOLATILE_MEMORY_EXPRESS {
             found(function.bus_device_function());
         }
@@ -1136,7 +1273,7 @@ pub(crate) fn find_nvme_device() -> Option<PciNvmeDevice> {
     });
     let bus_device_function = found?;
 
-    let bars = place_bars(bus_device_function, &read_bars(bus_device_function))?;
+    let bars = place_bars(0, bus_device_function, &read_bars(0, bus_device_function))?;
     let bar0 = bars[0].as_ref().map(|b| b.base_physical_address)?;
 
     let cmd = cfg_read32(bus_device_function, COMMAND_OFFSET) as u16;
@@ -1169,25 +1306,67 @@ pub(crate) struct PciXhciDevice {
     /// The MSI-X table and pending-bit array, as byte ranges into BAR0, `(0, 0)` where one is
     /// absent or lives in another BAR. Withheld from the driver's mapping.
     pub withheld: [(u64, u64); 2],
+    /// The PCI vendor and device ids, which say which part this is ([`is_via_vl805`]).
+    ///
+    /// Name: provisional, minted 2026-12-09 (UTC) by milestone/163-port0-vl805-two-host-pcie.
+    pub vendor_and_device: (u16, u16),
 }
 
-/// Find the first xHCI controller on the bus and bring its transport up, the
+/// VIA Labs' PCI vendor id, 0x1106 (the PCI SIG's vendor list; Linux's `PCI_VENDOR_ID_VIA`).
+const VIA_VENDOR: u16 = 0x1106;
+
+/// The VL805's PCI device id, 0x3483 (Linux's `PCI_DEVICE_ID_VIA_VL805`, `xhci-pci.c`). The
+/// controller behind port 0 of a `VisionFive` 2.
+const VIA_VL805_DEVICE: u16 = 0x3483;
+
+/// **Is this function VIA's VL805 xHCI controller?** Linux's `xhci_pci_quirks` keys its VL805 and
+/// VIA workarounds on these two ids.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/163-port0-vl805-two-host-pcie.
+#[must_use]
+pub(crate) const fn is_via_vl805(vendor: u16, device: u16) -> bool {
+    vendor == VIA_VENDOR && device == VIA_VL805_DEVICE
+}
+
+/// **How many address bits a DMA master's descriptors and buffers can reach**, 64 unless the part
+/// is known to reach fewer. The VL805 reaches 36: Linux sets `dma_mask_bits = 36` for it in
+/// `xhci_pci_quirks` and notes the controller cannot address above that (`xhci-pci.c`, v6.12).
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/163-port0-vl805-two-host-pcie.
+#[must_use]
+pub(crate) const fn dma_address_bits(vendor_and_device: (u16, u16)) -> u32 {
+    if is_via_vl805(vendor_and_device.0, vendor_and_device.1) {
+        36
+    } else {
+        64
+    }
+}
+
+/// Find the first xHCI controller on any host and bring its transport up, the
 /// [`find_nvme_device`] shape plus an interrupt: size and place the BARs, enable memory decoding and
 /// bus mastering, resolve how its interrupt arrives. `None` if no function carries the xHCI class
 /// code, or one does and has no BAR0, an MSI-X capability naming a BAR that does not exist, or no
-/// interrupt this machine can route.
+/// interrupt this machine can route. Hosts are searched in order, so a machine with a controller
+/// behind each (a `VisionFive` 2 has only the one, behind port 0) gives the first host's.
 ///
 /// Bus-Master before confinement, as [`find_nvme_device`] does and for its reason: on a machine
 /// with an IOMMU the controller cannot reach a byte until `iommu::confine` maps its region.
 pub(crate) fn find_xhci_device() -> Option<PciXhciDevice> {
-    if !is_host_bridge_present() {
-        return None;
-    }
-    let bus_device_function = walk(&mut Ecam, 0, ecam_buses())
-        .find(|f| f.class() == CLASS_EXTENSIBLE_HOST_CONTROLLER_INTERFACE)?
-        .bus_device_function();
+    let (host, function) = (0..host_count()).find_map(|host| {
+        walk(&mut Ecam::on(host), 0, ecam_buses_of(host))
+            .find(|f| f.class() == CLASS_EXTENSIBLE_HOST_CONTROLLER_INTERFACE)
+            .map(|f| (host, f))
+    })?;
+    let (bus_device_function, vendor_and_device) = (
+        function.bus_device_function(),
+        (function.vendor_id(), function.device_id()),
+    );
 
-    let bars = place_bars(bus_device_function, &read_bars(bus_device_function))?;
+    let bars = place_bars(
+        host,
+        bus_device_function,
+        &read_bars(host, bus_device_function),
+    )?;
     let bar = bars[0].as_ref()?;
     let (bar0, bar_size_bytes) = (bar.base_physical_address, bar.size_bytes);
 
@@ -1197,7 +1376,7 @@ pub(crate) fn find_xhci_device() -> Option<PciXhciDevice> {
     // its function is refused, before this kernel enables it.
     let mut withheld = [(0, 0); 2];
     if let Some(capability) =
-        pci_configuration_space::msix_capability(bus_device_function, &mut Ecam)
+        pci_configuration_space::msix_capability(bus_device_function, &mut Ecam::on(host))
             .map_err(|reason| say_msix_refused(bus_device_function, reason))
             .ok()?
     {
@@ -1219,8 +1398,9 @@ pub(crate) fn find_xhci_device() -> Option<PciXhciDevice> {
         }
     }
 
-    let cmd = cfg_read32(bus_device_function, COMMAND_OFFSET) as u16;
-    cfg_write32(
+    let cmd = cfg_read32_on(host, bus_device_function, COMMAND_OFFSET) as u16;
+    cfg_write32_on(
+        host,
         bus_device_function,
         COMMAND_OFFSET,
         (cmd | pci_configuration_space::COMMAND_MEMORY_SPACE_ENABLE
@@ -1228,8 +1408,8 @@ pub(crate) fn find_xhci_device() -> Option<PciXhciDevice> {
     );
 
     // A function refused an interrupt stops decoding and mastering, as it was found.
-    let Some((intid, _)) = function_interrupt(bus_device_function, &bars, true) else {
-        cfg_write32(bus_device_function, COMMAND_OFFSET, u32::from(cmd));
+    let Some((intid, _)) = function_interrupt(host, bus_device_function, &bars, true) else {
+        cfg_write32_on(host, bus_device_function, COMMAND_OFFSET, u32::from(cmd));
         return None;
     };
 
@@ -1239,6 +1419,7 @@ pub(crate) fn find_xhci_device() -> Option<PciXhciDevice> {
         rid: u32::from(bus_device_function.requester_id()),
         intid,
         withheld,
+        vendor_and_device,
     })
 }
 
@@ -1278,11 +1459,11 @@ pub(crate) fn find_e1000e_device() -> Option<PciE1000eDevice> {
     if !is_host_bridge_present() {
         return None;
     }
-    let (bus_device_function, device) = walk(&mut Ecam, 0, ecam_buses())
+    let (bus_device_function, device) = walk(&mut Ecam::first(), 0, ecam_buses())
         .find(|f| ::e1000e_ethernet::is_supported_device(f.vendor_id(), f.device_id()))
         .map(|f| (f.bus_device_function(), f.device_id()))?;
 
-    let bars = place_bars(bus_device_function, &read_bars(bus_device_function))?;
+    let bars = place_bars(0, bus_device_function, &read_bars(0, bus_device_function))?;
     let bar0 = bars[0].as_ref().map(|b| b.base_physical_address)?;
 
     let cmd = cfg_read32(bus_device_function, COMMAND_OFFSET) as u16;
@@ -1334,7 +1515,7 @@ fn route_e1000e(bus_device_function: BusDeviceFunction) -> Option<u32> {
         bus_device_function.requester_id(),
     ));
     let (intid, target) = (*route)?;
-    program_msi(bus_device_function, target).then_some(intid)
+    program_msi(0, bus_device_function, target).then_some(intid)
 }
 
 /// **Route the `e1000e`'s interrupt by plain MSI for the interrupt probe**, and tell the probe what
@@ -1359,10 +1540,11 @@ fn route_e1000e_for_the_probe(bus_device_function: BusDeviceFunction) {
             at = (head >> 8) & 0xfc;
         }
     }
-    let message_signaled = pci_configuration_space::msi_capability(bus_device_function, &mut Ecam)
-        .map(|capability| capability.is_64_bit());
+    let message_signaled =
+        pci_configuration_space::msi_capability(bus_device_function, &mut Ecam::first())
+            .map(|capability| capability.is_64_bit());
     let message_signaled_extended =
-        pci_configuration_space::msix_capability(bus_device_function, &mut Ecam)
+        pci_configuration_space::msix_capability(bus_device_function, &mut Ecam::first())
             .ok()
             .flatten()
             .map(|capability| capability.table_entries());
@@ -1370,7 +1552,7 @@ fn route_e1000e_for_the_probe(bus_device_function: BusDeviceFunction) {
         let (intid, target) = crate::arch::interrupt_controller::alloc_msi_vector(u32::from(
             bus_device_function.requester_id(),
         ))?;
-        program_msi(bus_device_function, target).then_some(intid)
+        program_msi(0, bus_device_function, target).then_some(intid)
     });
     crate::e1000e_interrupt_probe::routed(
         &crate::e1000e_interrupt_probe::Offered {
@@ -1394,30 +1576,63 @@ const IOMMU_DEVICE: u16 = 0x0014;
 #[cfg(target_arch = "riscv64")]
 const JH7110_MARKER: &str = "  jh7110 pcie:";
 
-/// **Bring up the JH7110's M.2 root port, if the tree names one, and hand it to this module**
-/// (milestone 163 (the JH7110's PCIe root complex)).
+/// **Bring up the JH7110's root ports, each the tree names, and hand them to this module**
+/// (milestone 163 (the JH7110's PCIe root complex)): the M.2 slot's port 1, then port 0, behind
+/// which a `VisionFive` 2 has its VL805. They become hosts 0 and 1 in that order, and one that
+/// stays off leaves the other where it is, as host 0.
 ///
-/// Runs `jh7110_pci_express::bring_up` through `drivers::jh7110_pci_express`, configures the root
-/// port to forward bus 1, and only then records the port's windows in `memory::pci_regions`, so
-/// every walk here sees a host that answers. A link that never trained still records the root port,
-/// with one bus, so no walk reads bus 1. Prints each step, the clock and reset reports and the
-/// [`survey`] list; nifeos/record:notes/jh7110-pci-express-bench.md reads them. A no-op on every machine whose
-/// tree names no such port, which is every machine CI boots.
+/// For each, runs `jh7110_pci_express::bring_up` through `drivers::jh7110_pci_express`, configures
+/// the root port to forward bus 1, and only then records the port's windows in
+/// `memory::pci_host_regions`, so every walk here sees a host that answers. A link that never
+/// trained still records the root port, with one bus, so no walk reads bus 1. Prints each step, the
+/// clock and reset reports and the [`survey_host`] list; nifeos/record:notes/jh7110-pci-express-bench.md
+/// reads them. A no-op on every machine whose tree names no such port, which is every machine CI
+/// boots.
 #[cfg(target_arch = "riscv64")]
 pub(crate) fn bring_up_jh7110_root_port() {
+    let mut tree_printed = false;
+    for number in crate::memory::JH7110_PORT_ORDER {
+        bring_up_jh7110_port(number, &mut tree_printed);
+    }
+}
+
+/// **The platform interrupt controller source a JH7110 root port's INTx pins reach**: 56 for port 0
+/// and 57 for port 1, the `interrupts` of mainline's `pcie0` and `pcie1` nodes in `jh7110.dtsi`
+/// (Linux v6.12). Mainline's `pcie_intc` child gathers all four pins into that one line. The
+/// firmware's own tree is printed beside it at boot ([`print_jh7110_tree_nodes`]) and no board has
+/// confirmed either number.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/163-port0-vl805-two-host-pcie.
+#[cfg(target_arch = "riscv64")]
+const fn jh7110_intx_source(number: jh7110_pci_express::PortNumber) -> u32 {
+    match number {
+        jh7110_pci_express::PortNumber::Zero => 56,
+        jh7110_pci_express::PortNumber::One => 57,
+    }
+}
+
+/// [`bring_up_jh7110_root_port`] for the one port `number`; `tree_printed` is whether the tree's
+/// `pcie` nodes have been printed yet, which the first port with anything to say does.
+#[cfg(target_arch = "riscv64")]
+fn bring_up_jh7110_port(number: jh7110_pci_express::PortNumber, tree_printed: &mut bool) {
     use crate::drivers::jh7110_pci_express::{CONFIGURATION_BUSES, Controller};
-    if let Some(why) = crate::memory::jh7110_pci_express_absent() {
-        print_jh7110_tree_nodes();
-        crate::println!("{JH7110_MARKER} port One stays off: {why}");
+    let mut print_tree_once = || {
+        if !core::mem::replace(tree_printed, true) {
+            print_jh7110_tree_nodes();
+        }
+    };
+    if let Some(why) = crate::memory::jh7110_pci_express_absent(number) {
+        print_tree_once();
+        crate::println!("{JH7110_MARKER} port {number:?} stays off: {why}");
         return;
     }
     let (Some(found), Some(top_group)) = (
-        crate::memory::jh7110_pci_express(),
+        crate::memory::jh7110_pci_express_port(number),
         crate::memory::jh7110_clock_and_reset(),
     ) else {
         return;
     };
-    print_jh7110_tree_nodes();
+    print_tree_once();
     let port = found.port;
     let windows = jh7110_windows(&found, top_group);
     crate::println!(
@@ -1433,7 +1648,7 @@ pub(crate) fn bring_up_jh7110_root_port() {
     let mut wait = |milliseconds: u32| {
         spin_milliseconds(milliseconds);
     };
-    // SAFETY: `memory::jh7110_pci_express` recorded this port only from its own tree node on a
+    // SAFETY: `memory::jh7110_pci_express_port` recorded this port only from its own tree node on a
     // JH7110 (the STG window is recorded too), and `mmu::map_everything` mapped every page of
     // `regions(&port)` device-typed, and both clock-and-reset windows whole.
     let mut controller = unsafe { Controller::new(windows, &mut wait) };
@@ -1442,7 +1657,9 @@ pub(crate) fn bring_up_jh7110_root_port() {
     let brought_up = match brought_up {
         Ok(b) => b,
         Err(failure) => {
-            crate::println!("{JH7110_MARKER} bring-up stopped: {failure:?}; the port stays off");
+            crate::println!(
+                "{JH7110_MARKER} port {number:?} bring-up stopped: {failure:?}; the port stays off"
+            );
             return;
         }
     };
@@ -1465,7 +1682,7 @@ pub(crate) fn bring_up_jh7110_root_port() {
     } else {
         1
     };
-    crate::memory::record_pci_regions(
+    let Some(host) = crate::memory::record_pci_host(
         (
             port.configuration.physical_address,
             (u64::from(buses) * BUS_BYTES).min(windows.configuration.bytes),
@@ -1474,9 +1691,19 @@ pub(crate) fn bring_up_jh7110_root_port() {
             port.memory_32_bit.physical_address,
             port.memory_32_bit.size_bytes,
         ),
+    ) else {
+        crate::println!(
+            "{JH7110_MARKER} port {number:?}: no host slot left; the port stays unread"
+        );
+        return;
+    };
+    INTX_SOURCE[host].store(jh7110_intx_source(number), Ordering::Relaxed);
+    crate::println!(
+        "{JH7110_MARKER} port {number:?} is host {host}, INTx on source {}; the walk over {buses} \
+         bus(es):",
+        jh7110_intx_source(number),
     );
-    crate::println!("{JH7110_MARKER} the walk over {buses} bus(es):");
-    survey();
+    survey_host(host);
 }
 
 /// The pages `bring_up_jh7110_root_port` hands its driver: each of `regions`' windows in the direct
@@ -1499,12 +1726,13 @@ fn jh7110_windows(
         physical_layer,
         gpio,
         configuration,
+        system_controller,
     ] = regions(&found.port);
     Windows {
         bridge: page(bridge),
         system_top_group_controller: page(top_group_controller),
         physical_layer: page(physical_layer),
-        system_controller: Page::UNMAPPED,
+        system_controller: page(system_controller),
         general_purpose_input_output: page(gpio),
         system_clock_and_reset: found.sys,
         system_top_group_clock_and_reset,
@@ -1667,14 +1895,14 @@ pub(crate) fn initialize_iommu() {
     if !is_host_bridge_present() {
         return;
     }
-    let Some(bus_device_function) = walk(&mut Ecam, 0, ecam_buses())
+    let Some(bus_device_function) = walk(&mut Ecam::first(), 0, ecam_buses())
         .find(|f| f.vendor_id() == IOMMU_VENDOR && f.device_id() == IOMMU_DEVICE)
         .map(|f| f.bus_device_function())
     else {
         return;
     };
 
-    let Some(bars) = place_bars(bus_device_function, &read_bars(bus_device_function)) else {
+    let Some(bars) = place_bars(0, bus_device_function, &read_bars(0, bus_device_function)) else {
         crate::println!("  pci: could not place the IOMMU's BAR; leaving the IOMMU off");
         return;
     };

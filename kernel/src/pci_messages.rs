@@ -8,25 +8,35 @@ use pci_configuration_space::BusDeviceFunction;
 use crate::arch::mmu;
 #[cfg(target_arch = "riscv64")]
 use crate::pci::is_host_bridge_present;
-use crate::pci::{Ecam, MsiTarget, PlacedBar, cfg_read32, cfg_write32};
+#[cfg_attr(not(target_arch = "riscv64"), allow(unused_imports))]
+use crate::pci::{
+    Ecam, MsiTarget, PlacedBar, cfg_read32, cfg_read32_on, cfg_write32, cfg_write32_on,
+};
 
 /// Point this function's one MSI vector at `target` and enable it. `false`, having touched
 /// nothing, when the function has no MSI capability.
 ///
 /// Address and data first, enable last, so no half-written message is ever live; one vector
 /// (Multiple Message Enable left 0), because one is what every driver here asks for.
-pub(crate) fn program_msi(bus_device_function: BusDeviceFunction, target: MsiTarget) -> bool {
-    let Some(capability) = pci_configuration_space::msi_capability(bus_device_function, &mut Ecam)
+pub(crate) fn program_msi(
+    host: usize,
+    bus_device_function: BusDeviceFunction,
+    target: MsiTarget,
+) -> bool {
+    let Some(capability) =
+        pci_configuration_space::msi_capability(bus_device_function, &mut Ecam::on(host))
     else {
         return false;
     };
-    cfg_write32(
+    cfg_write32_on(
+        host,
         bus_device_function,
         capability.message_address_low().offset(),
         target.message_address as u32,
     );
     if capability.is_64_bit() {
-        cfg_write32(
+        cfg_write32_on(
+            host,
             bus_device_function,
             capability.message_address_low().offset() + 4,
             (target.message_address >> 32) as u32,
@@ -34,18 +44,21 @@ pub(crate) fn program_msi(bus_device_function: BusDeviceFunction, target: MsiTar
     }
     // The data register is 16 bits, and the dword holding it has the (64-bit) layout's reserved
     // half or the next register above it; a read-modify-write keeps whichever it is.
-    let old = cfg_read32(
+    let old = cfg_read32_on(
+        host,
         bus_device_function,
         capability.message_data_register().offset(),
     );
-    cfg_write32(
+    cfg_write32_on(
+        host,
         bus_device_function,
         capability.message_data_register().offset(),
         (old & 0xffff_0000) | (target.data & 0xffff),
     );
-    let head = cfg_read32(bus_device_function, capability.capability_offset());
+    let head = cfg_read32_on(host, bus_device_function, capability.capability_offset());
     let control = ((head >> 16) as u16 & !(0x7 << 4)) | pci_configuration_space::MSI_ENABLE;
-    cfg_write32(
+    cfg_write32_on(
+        host,
         bus_device_function,
         capability.capability_offset(),
         (head & 0xffff) | (control as u32) << 16,
@@ -72,13 +85,14 @@ pub(crate) fn silence_messages(requester_id: u32) {
     ) else {
         return;
     };
-    let message = pci_configuration_space::msi_capability(bus_device_function, &mut Ecam)
+    let message = pci_configuration_space::msi_capability(bus_device_function, &mut Ecam::first())
         .map(|c| (c.capability_offset(), pci_configuration_space::MSI_ENABLE));
     // A capability that is refused was never enabled by `program_msix`.
-    let extended = pci_configuration_space::msix_capability(bus_device_function, &mut Ecam)
-        .ok()
-        .flatten()
-        .map(|c| (c.capability_offset(), pci_configuration_space::MSIX_ENABLE));
+    let extended =
+        pci_configuration_space::msix_capability(bus_device_function, &mut Ecam::first())
+            .ok()
+            .flatten()
+            .map(|c| (c.capability_offset(), pci_configuration_space::MSIX_ENABLE));
     for (offset, enable) in [message, extended].into_iter().flatten() {
         let head = cfg_read32(bus_device_function, offset);
         cfg_write32(
@@ -98,12 +112,15 @@ pub(crate) fn silence_messages(requester_id: u32) {
 /// Function Mask cleared explicitly because some parts set it at reset. See nifeos/record:notes/pcie.md,
 /// "Placing BARs, and routing interrupts".
 pub(crate) fn program_msix(
+    host: usize,
     bus_device_function: BusDeviceFunction,
     bars: &[Option<PlacedBar>; 6],
     target: MsiTarget,
 ) -> Option<u16> {
-    let capability = match pci_configuration_space::msix_capability(bus_device_function, &mut Ecam)
-    {
+    let capability = match pci_configuration_space::msix_capability(
+        bus_device_function,
+        &mut Ecam::on(host),
+    ) {
         Ok(Some(capability)) => capability,
         Ok(None) => {
             crate::println!(
@@ -166,10 +183,11 @@ pub(crate) fn program_msix(
     // Message Control is the upper half of the capability's first dword, so it is written back
     // with the (read-only) id and next-pointer bytes underneath it, which is what a 32-bit config
     // write to a capability header means.
-    let head = cfg_read32(bus_device_function, capability.capability_offset());
+    let head = cfg_read32_on(host, bus_device_function, capability.capability_offset());
     let control = ((head >> 16) as u16 | pci_configuration_space::MSIX_ENABLE)
         & !pci_configuration_space::MSIX_FUNCTION_MASK;
-    cfg_write32(
+    cfg_write32_on(
+        host,
         bus_device_function,
         capability.capability_offset(),
         (head & 0xffff) | ((control as u32) << 16),
@@ -193,11 +211,14 @@ mod tests {
     fn a_silenced_function_sends_no_messages() {
         let found = is_host_bridge_present()
             .then(|| {
-                pci_configuration_space::walk(&mut Ecam, 0, ecam_buses()).find_map(|function| {
-                    let function = function.bus_device_function();
-                    let capability = pci_configuration_space::msix_capability(function, &mut Ecam);
-                    Some((function, capability.ok().flatten()?.capability_offset()))
-                })
+                pci_configuration_space::walk(&mut Ecam::first(), 0, ecam_buses()).find_map(
+                    |function| {
+                        let function = function.bus_device_function();
+                        let capability =
+                            pci_configuration_space::msix_capability(function, &mut Ecam::first());
+                        Some((function, capability.ok().flatten()?.capability_offset()))
+                    },
+                )
             })
             .flatten();
         let Some((bus_device_function, offset)) = found else {
