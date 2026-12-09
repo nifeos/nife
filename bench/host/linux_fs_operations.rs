@@ -60,8 +60,8 @@ const O_CREAT: i32 = 0o100;
 const O_EXCL: i32 = 0o200;
 const O_TRUNC: i32 = 0o1000;
 const O_DIRECT: i32 = if cfg!(target_arch = "x86_64") { 0o40000 } else { 0o200000 };
-const MS_SYNCHRONOUS: u64 = 16;
-const MS_REMOUNT: u64 = 32;
+const MOUNT_SYNCHRONOUS: u64 = 16;
+const MOUNT_REMOUNT: u64 = 32;
 const RB_POWER_OFF: i32 = 0x4321fedc_u32 as i32;
 
 const FILES: u64 = 256;
@@ -366,7 +366,7 @@ fn main() {
             core::ptr::null(),
             c"/mnt".as_ptr() as *const u8,
             core::ptr::null(),
-            MS_REMOUNT | MS_SYNCHRONOUS,
+            MOUNT_REMOUNT | MOUNT_SYNCHRONOUS,
             core::ptr::null(),
         );
         assert!(r == 0, "remount sync failed, errno {}", errno());

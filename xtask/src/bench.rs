@@ -258,7 +258,7 @@ fn bench_riscv64(real: bool, check: bool, save: bool, features: &str) -> bool {
     // `cargo_profiled`, so the kernel is built in the profile `bench` chose, and booted from that
     // profile's directory (nifeos/nife#4122: a plain `cargo build` here booted a dev kernel under
     // every flag).
-    // `--smp` is the filesystem comparison (milestone 1133): wall-clock TCG, two harts, the disks.
+    // `--smp` is the filesystem comparison (milestone 1133 (filesystem operations on one ext4 volume, through nife and through Linux)): wall-clock TCG, two harts, the disks.
     let smp = std::env::args().any(|a| a == "--smp");
     if smp && (!real || check || save) {
         eprintln!(
