@@ -319,6 +319,12 @@ fn bind_is_once_per_side_and_a_destroyed_binding_frees_the_thread() {
 /// runs again, so its binding can never deliver, and `BIND` already answers `Gone` for a `Dead`
 /// target (nifeos/nife#4682). The corpse stays in the table throughout, which is what the old
 /// check, "the bound name still resolves", refused on.
+///
+/// Falsification: run red on aarch64 against the old `notification_bind` (the binding check
+/// "the bound name still resolves" restored, everything else as merged). It failed at "a corpse is
+/// no target": the old call answered `WrongState` for the dead driver, because the notification
+/// still named it, before it reached the target check. Green with the fix on all three
+/// architectures.
 #[test_case]
 fn a_dead_unreaped_binding_frees_the_notification_for_a_replacement() {
     static STOP: AtomicU64 = AtomicU64::new(0);
