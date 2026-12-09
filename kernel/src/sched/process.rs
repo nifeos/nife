@@ -175,7 +175,12 @@ pub(super) fn join(
         // pass per slot. A capability lands at the same number, at the generation the process's
         // slot has reached.
         for _ in 0..crate::capability_object::CAPABILITY_TABLE_SLOTS {
-            let Some((key, capability)) = own.lock().iter().next() else {
+            let Some((key, capability)) = own
+                .lock()
+                .iter()
+                .next()
+                .map(|(key, capability)| (key, *capability))
+            else {
                 break;
             };
             {

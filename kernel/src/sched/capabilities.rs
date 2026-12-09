@@ -331,7 +331,7 @@ pub fn current_capability(
     #[cfg(feature = "lock_wait")]
     crate::lock_wait::leave_current_capability();
     match table {
-        Some(table) => table.get(capability_table::Key::from_bits(slot)),
+        Some(table) => table.get(capability_table::Key::from_bits(slot)).copied(),
         None => Err(crate::capability_object::Error::NoSuchSlot),
     }
 }
@@ -520,6 +520,7 @@ pub(crate) fn grant_derived(
     let mut table = current_capabilities().ok_or(moho_abi::Error::NoSuchSlot)?;
     let src = table
         .get(capability_table::Key::from_bits(slot))
+        .copied()
         .map_err(|_| moho_abi::Error::NoSuchSlot)?;
     let copy = derive(src)?;
     table
