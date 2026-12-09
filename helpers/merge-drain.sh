@@ -235,9 +235,16 @@ unblocked_drafts() {
 				bnum=$(nife_blocker_number "$b")
 				bshown="#$bnum"
 				[ "$brepo" = "$REPO" ] || bshown="$brepo#$bnum"
-				bjson=$(gh pr view "$bnum" --repo "$brepo" --json state,mergedAt 2>/dev/null ||
-					gh issue view "$bnum" --repo "$brepo" --json state 2>/dev/null)
-				bstate=$(printf '%s' "$bjson" | jq -r '.state // "OPEN"' 2>/dev/null)
+				# A pull request closed without merging stays CLOSED, the anomaly a person reads. A
+				# closed issue is a resolved blocker (the work it named is done or withdrawn on
+				# purpose), so it reads RESOLVED, which blocked-by-resolution.jq counts as released.
+				if bjson=$(gh pr view "$bnum" --repo "$brepo" --json state,mergedAt 2>/dev/null); then
+					bstate=$(printf '%s' "$bjson" | jq -r '.state // "OPEN"' 2>/dev/null)
+				else
+					bjson=$(gh issue view "$bnum" --repo "$brepo" --json state 2>/dev/null)
+					bstate=$(printf '%s' "$bjson" | jq -r '.state // "OPEN"' 2>/dev/null)
+					[ "$bstate" != "CLOSED" ] || bstate="RESOLVED"
+				fi
 				[ -n "$bstate" ] || bstate="OPEN"
 				blockers_json=$(printf '%s' "$blockers_json" |
 					jq -c --arg n "$bshown" --arg s "$bstate" '. + [{number: $n, state: $s}]')
@@ -248,6 +255,9 @@ unblocked_drafts() {
 					;;
 				CLOSED)
 					closed_line="${closed_line}$bshown "
+					;;
+				RESOLVED)
+					merged_line="${merged_line}$bshown closed; "
 					;;
 				esac
 			done
