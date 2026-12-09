@@ -115,7 +115,7 @@ pub(super) fn words_grant(
     };
     // **A directory in the mounted tree is named through the mount** (milestone 834 (ioping on nife and Linux)): the
     // progenitor builds the caretaker against the tree `spawn_protocol::in_mounted_tree` says.
-    let mut routed = [0u8; file_system_contract::start_conventions::grant::MAXIMUM_NAME_BYTES];
+    let mut routed = [0u8; caretaker_start_conventions::grant::MAXIMUM_NAME_BYTES];
     let dir = match g.side {
         grant_navigation::GrantSide::Own => dir,
         grant_navigation::GrantSide::Mounted => {
@@ -136,7 +136,7 @@ pub(super) fn words_grant(
         caretaker: (
             0,
             0,
-            file_system_contract::start_conventions::grant::specification(0, grant.rights()),
+            caretaker_start_conventions::grant::specification(0, grant.rights()),
         ),
         child: (0, 0, 0),
     };
@@ -149,7 +149,7 @@ pub(super) fn words_grant(
 }
 
 /// **Write a grant's directory and, when `with_names`, its names onto a fresh page**, through grant
-/// window `stage`, as `file_system_contract::start_conventions::grant::write_page` lays it out: what the progenitor
+/// window `stage`, as `caretaker_start_conventions::grant::write_page` lays it out: what the progenitor
 /// copies into the caretaker. `Err(Some(sentence))` is a page the encoding refuses, which the
 /// planner's own bounds make unexpected, and `Err(None)` the budget. Out of line, so the set it
 /// encodes stays off its callers' frames.
@@ -162,8 +162,7 @@ fn grant_page(
 ) -> Result<Argv, Option<&'static [u8]>> {
     let va = SET_VA + stage as u64 * spawn_protocol::IMAGE_PAGE;
     let page = fresh_page(va).ok_or(None)?;
-    let mut list =
-        [(&b""[..], false); file_system_contract::start_conventions::nameset::MAXIMUM_NAMES];
+    let mut list = [(&b""[..], false); caretaker_start_conventions::nameset::MAXIMUM_NAMES];
     let mut n = 0;
     if with_names {
         for (name, is_dir) in g.names.iter() {
@@ -171,13 +170,13 @@ fn grant_page(
             n += 1;
         }
     }
-    let mut set = [0u8; file_system_contract::start_conventions::nameset::MAXIMUM_BYTES];
+    let mut set = [0u8; caretaker_start_conventions::nameset::MAXIMUM_BYTES];
     // SAFETY: `va` is one page this shell just mapped read/write, fresh, and nothing else reaches
     // it until the frame is sent; the borrow ends before this function returns.
     let out = unsafe { &mut *(va as *mut [u8; spawn_protocol::IMAGE_PAGE as usize]) };
-    let written = file_system_contract::start_conventions::nameset::encode(&list[..n], &mut set)
-        .and_then(|len| {
-            file_system_contract::start_conventions::grant::write_page(dir, true, &set[..len], out)
+    let written =
+        caretaker_start_conventions::nameset::encode(&list[..n], &mut set).and_then(|len| {
+            caretaker_start_conventions::grant::write_page(dir, true, &set[..len], out)
         });
     match written {
         Some(()) => Ok(page),
@@ -191,7 +190,7 @@ fn grant_page(
 }
 
 /// **Write `name` alone onto a fresh page**, through grant window 0, as
-/// `file_system_contract::start_conventions::grant::write_page` lays it out: a vouch's name (milestone 1122 (every
+/// `caretaker_start_conventions::grant::write_page` lays it out: a vouch's name (milestone 1122 (every
 /// name travels on a page)). Window 0 is free, since no line is being started while a vouch is
 /// asked. `None` when the budget cannot pay for the page or the name is longer than a page
 /// carries, which [`vouched_name`](grant_plan::vouched_name) has already ruled out.
@@ -200,7 +199,7 @@ fn name_page(name: &[u8]) -> Option<Argv> {
     // SAFETY: `SET_VA` is one page this shell just mapped read/write, fresh, and nothing else
     // reaches it until the frame is sent; the borrow ends before this function returns.
     let out = unsafe { &mut *(SET_VA as *mut [u8; spawn_protocol::IMAGE_PAGE as usize]) };
-    match file_system_contract::start_conventions::grant::write_page(name, false, &[], out) {
+    match caretaker_start_conventions::grant::write_page(name, false, &[], out) {
         Some(()) => Some(page),
         None => {
             release_argv(page, true);
@@ -648,10 +647,10 @@ fn carve_image_grants(
 /// The first page of a file whose manifest note is being read, and the note segment it points at.
 /// Statics rather than locals because two pages on the stack would take
 /// the frame past the guard page `script/stack-frame-check` holds every frame to.
-static mut NOTE_HEAD: [u8; file_system_contract::PAGE_BYTES] =
-    [0; file_system_contract::PAGE_BYTES];
-static mut NOTE_SEGMENT: [u8; file_system_contract::PAGE_BYTES] =
-    [0; file_system_contract::PAGE_BYTES];
+static mut NOTE_HEAD: [u8; moho_abi::file_system::PAGE_BYTES] =
+    [0; moho_abi::file_system::PAGE_BYTES];
+static mut NOTE_SEGMENT: [u8; moho_abi::file_system::PAGE_BYTES] =
+    [0; moho_abi::file_system::PAGE_BYTES];
 
 /// **The manifest the open file `handle` carries in its own bytes** (milestone 597 (a program
 /// carries its manifest in an ELF note)), read the way the progenitor reads its copy: `PT_NOTE`
@@ -757,7 +756,7 @@ pub(super) fn open_for_bytes(nav: &mut Nav, path: &[u8]) -> Option<(Tree, u64, u
     let opened = nav.name_call_in(t, file_system::Operation::OPEN, w.handle, name, 0);
     nav.unwind(&w);
     if opened < 0 {
-        say(Say::Failed(-opened as i32));
+        say(Say::Failed(opened));
         return None;
     }
     let handle = opened as u64;
@@ -931,7 +930,7 @@ pub(super) fn refuse(spec: ParsedInvocation, refusal: Error) {
 }
 
 /// One process's three `START` argument words, written by this shell and forwarded by the
-/// progenitor without being read. `file_system_contract::start_conventions::grant`'s layout: two words of name, both
+/// progenitor without being read. `caretaker_start_conventions::grant`'s layout: two words of name, both
 /// zero since every name travels on the grant page, and a spec carrying either a rights mask (a
 /// caretaker's) or an option mask (a program's).
 type StartWords = (u64, u64, u64);
@@ -955,7 +954,7 @@ pub(super) struct DirWords {
 /// (a capability shell: designation is authorization) phase 3).
 ///
 /// `Ok` is `(the caretaker's START words, the program's, the directory)`: the
-/// `file_system_contract::directory` rights (`REMOVE`, or `REMOVE_TREE` with `-r`), then `flags`.
+/// `moho_abi::file_system::directory` rights (`REMOVE`, or `REMOVE_TREE` with `-r`), then `flags`.
 /// The operand always rides a set of that one name (milestone 1122), which `fs_nameset_caretaker`
 /// serves and [`spawn_dir_grant`] writes on the grant page, and the program is told
 /// `grant::WHOLE_NAMESPACE`. Nothing between here and the process decodes the words. The namespace
@@ -996,21 +995,21 @@ pub(super) fn dir_grant(g: &GrantDir, flags: u64) -> Result<(DirWords, &[u8]), &
     // What `-r` buys, stated as the difference between two capabilities rather than as a branch in
     // the program: REMOVE alone cannot even look at what is under the directory.
     let rights = if g.subtree {
-        file_system_contract::directory::rights::REMOVE_TREE
+        moho_abi::file_system::directory::rights::REMOVE_TREE
     } else {
-        file_system_contract::directory::rights::REMOVE
+        moho_abi::file_system::directory::rights::REMOVE
     };
     // `fs_nameset_caretaker::_start(name_lo, name_hi, spec)`, the rights alone.
     let caretaker = (
         0,
         0,
-        file_system_contract::start_conventions::grant::specification(0, rights),
+        caretaker_start_conventions::grant::specification(0, rights),
     );
     // `rm::_start(spec, name_lo, name_hi)`, whose spec carries the options where a caretaker's
     // carries rights: both are "what this process was started with".
     let child = (
-        file_system_contract::start_conventions::grant::specification(
-            file_system_contract::start_conventions::grant::WHOLE_NAMESPACE,
+        caretaker_start_conventions::grant::specification(
+            caretaker_start_conventions::grant::WHOLE_NAMESPACE,
             flags,
         ),
         0,

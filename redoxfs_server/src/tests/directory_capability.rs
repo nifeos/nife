@@ -1,3 +1,5 @@
+use moho_abi::service_error::Code;
+
 use super::*;
 
 // --- The directory capability (milestone 47) ---
@@ -12,7 +14,7 @@ fn names(srv: &mut Server<DiskMemory>, handle: u32) -> Vec<(String, bool)> {
 /// up once to fill the memo, changes the namespace, and checks that neither answer is stale.
 #[test]
 fn a_memoized_listing_follows_every_namespace_change() {
-    let root = file_system_contract::file_system::ROOT as u32;
+    let root = moho_abi::file_system::ROOT as u32;
     let mut srv = server_with(&[("a", b"alpha")]);
     assert_eq!(names(&mut srv, root), [("a".into(), false)]);
 
@@ -206,7 +208,7 @@ fn opendir_takes_a_path_and_narrows_to_the_request() {
 #[test]
 fn the_parent_rights_sentinel_asks_for_whatever_the_parent_holds() {
     let mut srv = server_with_tree();
-    let root = file_system_contract::file_system::ROOT as u32;
+    let root = moho_abi::file_system::ROOT as u32;
     let errno = |r: Result<u32>| r.err().map(|e| e.errno);
     let held = |srv: &mut Server<DiskMemory>, h: u32| {
         // What a handle carries, read by what it can do: the rights are not reported on the wire.
@@ -309,10 +311,10 @@ fn the_parent_rights_sentinel_asks_for_whatever_the_parent_holds() {
 #[test]
 fn narrowing_the_root_grants_exactly_the_requested_rights() {
     let mut srv = server_with_tree();
-    let root = file_system_contract::file_system::ROOT as u32;
+    let root = moho_abi::file_system::ROOT as u32;
     let errno = |r: Result<u32>| r.err().map(|e| e.errno);
 
-    let held = file_system_contract::directory::Rights::root(directory::rights::ALL);
+    let held = moho_abi::file_system::directory::Rights::root(directory::rights::ALL);
     let expected = held.attenuate(directory::rights::REMOVE);
     assert_eq!(expected.bits(), directory::rights::REMOVE);
 
@@ -373,7 +375,7 @@ fn narrowing_the_root_grants_exactly_the_requested_rights() {
 fn a_badge_with_no_window_is_refused() {
     let mut srv = server_with_tree();
     let outside = srv.open_file(&named("motd")).unwrap();
-    let windows = file_system_contract::file_system::CLIENT_WINDOWS as u64;
+    let windows = moho_abi::file_system::CLIENT_WINDOWS as u64;
     for badge in [windows, windows + 1, u64::MAX] {
         assert_eq!(
             srv.admit(badge, outside as u64).err().map(|e| e.errno),
@@ -409,10 +411,10 @@ fn a_sync_only_badge_answers_sync_and_refuses_everything_else() {
     let file = srv.open_file(&named("motd")).unwrap() as u64;
     srv.bind_sync_only(0, 3).unwrap();
     assert!(srv.is_sync_only(3));
-    let mut window = vec![0u8; file_system_contract::file_system::MAXIMUM_TRANSFER_BYTES];
+    let mut window = vec![0u8; moho_abi::file_system::MAXIMUM_TRANSFER_BYTES];
     window[..4].copy_from_slice(b"motd");
     let mut edges = Flushes(0);
-    use file_system_contract::file_system;
+    use moho_abi::file_system;
     for code in (0..=u8::from(file_system::Operation::BIND_SYNC)).map(file_system::Operation::from)
     {
         if code == file_system::Operation::SYNC {
@@ -426,7 +428,11 @@ fn a_sync_only_badge_answers_sync_and_refuses_everything_else() {
                 &mut window,
                 &mut edges,
             );
-            assert_eq!(r0, -(EPERM as i64), "opcode {code:?} on handle {handle}");
+            assert_eq!(
+                r0,
+                Code::PermissionDenied.word(),
+                "opcode {code:?} on handle {handle}"
+            );
         }
     }
     assert_eq!(edges.0, 0, "a refused verb reached the device");
@@ -471,9 +477,7 @@ fn a_bound_badge_reaches_its_grant_and_what_it_minted() {
     let outside = srv.open_file(&named("motd")).unwrap();
     srv.bind(0, grant, 3).unwrap();
 
-    let root = srv
-        .admit(3, file_system_contract::file_system::ROOT)
-        .unwrap();
+    let root = srv.admit(3, moho_abi::file_system::ROOT).unwrap();
     assert_eq!(root, grant, "a bound badge's ROOT is its grant");
     let f = srv
         .open_file_path(root, &named("deeper/leaf"), directory::rights::READ)
@@ -517,7 +521,7 @@ fn a_bound_badge_reaches_its_grant_and_what_it_minted() {
 
     srv.unbind(0, 3).unwrap();
     assert_eq!(
-        errno(srv.admit(3, file_system_contract::file_system::ROOT)),
+        errno(srv.admit(3, moho_abi::file_system::ROOT)),
         Some(EBADF),
         "revoked"
     );
@@ -637,9 +641,7 @@ fn a_grant_root_cannot_be_closed_while_bound() {
     );
     let other = srv.open_file(&named("motd")).unwrap();
     assert_ne!(other, grant, "the grant's slot was reused");
-    let root = srv
-        .admit(3, file_system_contract::file_system::ROOT)
-        .unwrap();
+    let root = srv.admit(3, moho_abi::file_system::ROOT).unwrap();
     let mut buf = [0u8; 16];
     assert_ne!(
         srv.read(root, 0, &mut buf).map(|n| buf[..n].to_vec()).ok(),
@@ -658,7 +660,7 @@ fn a_grant_root_cannot_be_closed_while_bound() {
 /// not read a link as a file it can open.
 #[test]
 fn a_listing_names_every_kind() {
-    use file_system_contract::directory_entry::{self, Kind};
+    use moho_abi::file_system::directory_entry::{self, Kind};
 
     let disk = DiskMemory::new(16 * 1024 * 1024);
     let mut fs = FileSystem::create(disk, None, 0, 0).expect("create");
@@ -675,7 +677,7 @@ fn a_listing_names_every_kind() {
     })
     .expect("populate");
     let mut srv = Server::open(fs.disk).expect("open");
-    let mut page = [0u8; file_system_contract::PAGE_BYTES];
+    let mut page = [0u8; moho_abi::file_system::PAGE_BYTES];
     let n = srv.read_dir(0, 0, &mut page).expect("list");
     let got: Vec<_> = directory_entry::iter(&page[..n])
         .map(|entry| (entry.name, entry.kind))
@@ -733,7 +735,7 @@ fn a_symbolic_link_is_never_followed_or_opened() {
 /// the image does at each step and never as it did.
 #[test]
 fn a_name_found_without_a_listing_follows_changes() {
-    let root = file_system_contract::file_system::ROOT as u32;
+    let root = moho_abi::file_system::ROOT as u32;
     let mut srv = server_with(&[("a", b"alpha")]);
     let h = srv.open_file_at(root, &named("a")).unwrap();
     srv.close(h).unwrap();
@@ -764,7 +766,7 @@ fn a_name_found_without_a_listing_follows_changes() {
 /// directory is not a file and a file is not a directory.
 #[test]
 fn a_memoized_listing_answers_lookups_as_the_engine_does() {
-    let root = file_system_contract::file_system::ROOT as u32;
+    let root = moho_abi::file_system::ROOT as u32;
     let mut srv = server_with(&[("a", b"alpha")]);
     let d = srv
         .make_dir(root, &named("d"), directory::rights::ALL)
@@ -834,7 +836,7 @@ fn a_child_directory_handle_names_only_what_is_in_it() {
     let mut srv = server_with_tree();
     let sub = srv
         .open_dir(
-            file_system_contract::file_system::ROOT as u32,
+            moho_abi::file_system::ROOT as u32,
             &named("sub"),
             directory::rights::ALL,
         )
@@ -880,11 +882,7 @@ fn a_child_directory_cannot_carry_a_right_the_parent_lacked() {
     let narrow =
         directory::rights::DESCEND | directory::rights::READ | directory::rights::ENUMERATE;
     let sub = srv
-        .open_dir(
-            file_system_contract::file_system::ROOT as u32,
-            &named("sub"),
-            narrow,
-        )
+        .open_dir(moho_abi::file_system::ROOT as u32, &named("sub"), narrow)
         .unwrap();
 
     assert_eq!(
@@ -993,14 +991,14 @@ fn each_rung_of_the_ladder_gates_exactly_its_own_verb() {
         // when it should fail.
         let without = srv
             .open_dir(
-                file_system_contract::file_system::ROOT as u32,
+                moho_abi::file_system::ROOT as u32,
                 &named("sub"),
                 directory::rights::ALL & !withheld,
             )
             .unwrap();
         let with = srv
             .open_dir(
-                file_system_contract::file_system::ROOT as u32,
+                moho_abi::file_system::ROOT as u32,
                 &named("sub"),
                 needed | directory::rights::READ,
             )
@@ -1046,7 +1044,7 @@ fn unlink_takes_the_name_and_leaves_the_object_for_whoever_holds_it() {
     let mut srv = server_with_tree();
     let sub = srv
         .open_dir(
-            file_system_contract::file_system::ROOT as u32,
+            moho_abi::file_system::ROOT as u32,
             &named("sub"),
             directory::rights::ALL,
         )
@@ -1113,7 +1111,7 @@ fn rmdir_removes_an_empty_directory_and_refuses_one_with_a_name_in_it() {
     let mut srv = server_with_tree();
     let sub = srv
         .open_dir(
-            file_system_contract::file_system::ROOT as u32,
+            moho_abi::file_system::ROOT as u32,
             &named("sub"),
             directory::rights::ALL,
         )
@@ -1170,7 +1168,7 @@ fn rmdir_refuses_a_file_a_missing_name_a_path_and_a_capability_without_remove() 
     let mut srv = server_with_tree();
     let sub = srv
         .open_dir(
-            file_system_contract::file_system::ROOT as u32,
+            moho_abi::file_system::ROOT as u32,
             &named("sub"),
             directory::rights::ALL,
         )
@@ -1197,7 +1195,7 @@ fn rmdir_refuses_a_file_a_missing_name_a_path_and_a_capability_without_remove() 
 
     let ro = srv
         .open_dir(
-            file_system_contract::file_system::ROOT as u32,
+            moho_abi::file_system::ROOT as u32,
             &named("sub"),
             directory::rights::ALL & !directory::rights::REMOVE,
         )
@@ -1226,7 +1224,7 @@ fn rmdir_refuses_a_file_a_missing_name_a_path_and_a_capability_without_remove() 
 #[test]
 fn a_recursive_removal_is_a_loop_of_individually_safe_steps() {
     let mut srv = server_with_tree();
-    let root = file_system_contract::file_system::ROOT as u32;
+    let root = moho_abi::file_system::ROOT as u32;
 
     assert_eq!(
         srv.rmdir(root, &named("sub")).err().map(|e| e.errno),
@@ -1276,7 +1274,7 @@ fn unlink_refuses_a_directory_a_missing_name_and_a_path() {
     let mut srv = server_with_tree();
     let sub = srv
         .open_dir(
-            file_system_contract::file_system::ROOT as u32,
+            moho_abi::file_system::ROOT as u32,
             &named("sub"),
             directory::rights::ALL,
         )
@@ -1305,7 +1303,7 @@ fn unlink_refuses_a_directory_a_missing_name_and_a_path() {
     // must answer the same word.
     let ro = srv
         .open_dir(
-            file_system_contract::file_system::ROOT as u32,
+            moho_abi::file_system::ROOT as u32,
             &named("sub"),
             directory::rights::ALL & !directory::rights::REMOVE,
         )
@@ -1331,7 +1329,7 @@ fn a_file_handle_carries_the_direction_of_the_directory_it_came_from() {
 
     let ro = srv
         .open_dir(
-            file_system_contract::file_system::ROOT as u32,
+            moho_abi::file_system::ROOT as u32,
             &named("sub"),
             directory::rights::DESCEND | directory::rights::READ,
         )
@@ -1352,7 +1350,7 @@ fn a_file_handle_carries_the_direction_of_the_directory_it_came_from() {
 
     let wo = srv
         .open_dir(
-            file_system_contract::file_system::ROOT as u32,
+            moho_abi::file_system::ROOT as u32,
             &named("sub"),
             directory::rights::DESCEND | directory::rights::WRITE,
         )
@@ -1375,7 +1373,7 @@ fn a_listing_holds_exactly_the_names_in_that_directory() {
     let mut srv = server_with_tree();
     let sub = srv
         .open_dir(
-            file_system_contract::file_system::ROOT as u32,
+            moho_abi::file_system::ROOT as u32,
             &named("sub"),
             directory::rights::ALL,
         )
@@ -1391,12 +1389,8 @@ fn a_listing_holds_exactly_the_names_in_that_directory() {
 
     // The root's own listing has the sibling in it, which is what makes the assertion above a
     // statement about the capability rather than about an empty directory.
-    let mut root = list(
-        &mut srv,
-        file_system_contract::file_system::ROOT as u32,
-        256,
-    )
-    .expect("enumerate the root");
+    let mut root =
+        list(&mut srv, moho_abi::file_system::ROOT as u32, 256).expect("enumerate the root");
     root.sort();
     assert!(root.iter().any(|(n, d)| n == "other" && *d));
 }
@@ -1407,7 +1401,7 @@ fn a_listing_holds_exactly_the_names_in_that_directory() {
 #[test]
 fn a_listing_larger_than_the_buffer_is_paged_without_tearing_a_name() {
     let mut srv = server_with_tree();
-    let root = file_system_contract::file_system::ROOT as u32;
+    let root = moho_abi::file_system::ROOT as u32;
     for i in 0..12 {
         srv.create_file_at(root, &named(&format!("entry-{i:02}-with-a-longish-name")))
             .unwrap();
@@ -1432,11 +1426,7 @@ fn mkdir_returns_a_capability_no_wider_than_the_one_that_made_it() {
         | directory::rights::WRITE
         | directory::rights::ENUMERATE;
     let sub = srv
-        .open_dir(
-            file_system_contract::file_system::ROOT as u32,
-            &named("sub"),
-            held,
-        )
+        .open_dir(moho_abi::file_system::ROOT as u32, &named("sub"), held)
         .unwrap();
 
     let made = srv.make_dir(sub, &named("logs"), held).expect("mkdir");
@@ -1473,7 +1463,7 @@ fn a_write_grant_without_create_can_write_and_cannot_make_a_name() {
     let mut srv = server_with_tree();
     let logs = srv
         .open_dir(
-            file_system_contract::file_system::ROOT as u32,
+            moho_abi::file_system::ROOT as u32,
             &named("sub"),
             directory::rights::DESCEND | directory::rights::READ | directory::rights::WRITE,
         )
@@ -1497,7 +1487,7 @@ fn a_write_grant_without_create_can_write_and_cannot_make_a_name() {
 #[test]
 fn a_directory_handle_and_a_file_handle_refuse_each_others_verbs() {
     let mut srv = server_with_tree();
-    let root = file_system_contract::file_system::ROOT as u32;
+    let root = moho_abi::file_system::ROOT as u32;
     let sub = srv
         .open_dir(root, &named("sub"), directory::rights::ALL)
         .unwrap();

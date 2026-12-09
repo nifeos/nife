@@ -36,6 +36,10 @@ moho_abi::carry_interfaces!(&[
         version: domain_name_resolution_contract::VERSION
     },
     moho_abi::interfaces_note::DeclaredInterface {
+        id: moho_abi::file_system::INTERFACE_ID,
+        version: moho_abi::file_system::VERSION
+    },
+    moho_abi::interfaces_note::DeclaredInterface {
         id: moho_abi::grant::INTERFACE_ID,
         version: moho_abi::grant::VERSION
     },

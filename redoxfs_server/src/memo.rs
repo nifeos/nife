@@ -55,7 +55,7 @@ pub struct Child {
     /// a file so that no walk steps through one and no open lands on one (ruling D).
     pub kind: NodeKind,
     /// What a listing says the node is.
-    pub listed: file_system_contract::directory_entry::Kind,
+    pub listed: moho_abi::file_system::directory_entry::Kind,
 }
 
 /// The names found in one directory: name to its node and what it is.
