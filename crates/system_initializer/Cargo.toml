@@ -114,6 +114,11 @@ domain_name_resolution_contract = { version = "0.1.0", path = "../domain_name_re
 # duplicating them, so this is the one crate both `login.rs` and this file ultimately share.
 credential_contract = { version = "0.1.0", path = "../credential_contract" }
 
+# The current-CPU page, for one pair: its interface id and version, which `served_interfaces`
+# provides, so the progenitor judges a program that declares it. Pure logic; it brings only
+# `moho_abi`, which is already here.
+current_cpu_contract = { version = "0.2.0", path = "../current_cpu_contract" }
+
 [features]
 # Arms the first filesystem server the supervision tree starts to die at its second write, so
 # `script/swish-check --file-service-restart` sees the tree rebuild it (milestone 811 (the boot
