@@ -1,9 +1,11 @@
 # The VL805 behind the JH7110's port 0
 
+*Name: provisional, minted 2026-12-09 (UTC) by milestone/163-port0-vl805-two-host-pcie.*
+
 Milestone 163 (the JH7110's PCIe root complex), item "Port 0 and the VL805". The kernel carries
 two PCIe hosts (`kernel/src/pci.rs`): the M.2 slot's port 1 is host 0, and port 0, behind which a
 VisionFive 2 has VIA's VL805 xHCI controller (1106:3483), is host 1. Both ports number their buses
-from 0, so a function is named by its host and its bus, device and function together.
+from 0, so a function's name is its host plus its bus, device and function.
 
 ## What Linux does for the VL805
 
