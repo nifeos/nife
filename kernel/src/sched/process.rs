@@ -304,16 +304,13 @@ pub(super) fn report_if_ended(sched: &mut IpcTables, tid: ThreadId) {
 }
 
 /// **The killed-thread conversion's half**: a killed member that has just become `Finished` at its
-/// own preemption reports its process's end if it is supervised. Caller holds `IPC_TABLES`; `tid`
-/// is the current thread, so its token is the one the switch is holding.
+/// own preemption reports its process's end if it is supervised, as [`report_if_ended`] decides. A
+/// member killed by its own region's reclaim while its process lives has no end to report, and
+/// stays silent like its blocked twin: an unended process's `ended_by` is no event
+/// `moho_abi::fault` defines. Caller holds `IPC_TABLES`; `tid` is the current thread, so its token
+/// is the one the switch is holding.
 pub(super) fn on_killed(sched: &mut IpcTables, tid: ThreadId) {
-    if sched
-        .threads
-        .get(tid)
-        .is_some_and(|t| t.process.is_some() && t.fault_ep.is_some())
-    {
-        report_if_supervised(sched, tid);
-    }
+    report_if_ended(sched, tid);
 }
 
 /// **The calling member departs**, by `exit` (`whole`), a fault (`whole`), or `exit_thread`.
