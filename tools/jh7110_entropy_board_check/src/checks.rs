@@ -279,6 +279,15 @@ fn untranslatable<T>(found: &Result<T, device_tree_blob::Error>) -> bool {
 }
 
 /// Runs every check on the block the device tree at `device_tree` describes, from hart `hart`.
+///
+/// # BUGS
+///
+/// - The console falls back silently. When the tree has no `serial@10000000` node, or that node
+///   holds no `reg` or more than one entry, the payload keeps writing to the address it was built
+///   with, 0x1000_0000, and the record says nothing about it. A tree that moved the UART elsewhere
+///   gives a run with no output rather than a refusal. Only a node the tree cannot translate is
+///   refused (`refused reason=uart_untranslatable`). The lookup is by node name, not by
+///   `compatible` or `/chosen`'s `stdout-path`.
 pub(crate) fn run(hart: u64, device_tree: u64) {
     // SAFETY: `booti` hands the payload the device tree's physical address in `a1`, and the hart
     // runs with paging off, so the pointer is the blob. `from_pointer` checks its magic before trusting
