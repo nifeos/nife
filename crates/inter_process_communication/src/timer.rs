@@ -9,7 +9,9 @@
 //! # Examples
 //!
 //! ```
-//! use inter_process_communication::timer::{ArmVerdict, Timer, earliest, lowered, next_due, NEVER};
+//! use inter_process_communication::timer::{
+//!     ArmVerdict, ExpiryPass, ExpiryStep, Timer, earliest, lowered, NEVER,
+//! };
 //!
 //! // Two timers, each signaling a different (notification, bits) target.
 //! let mut a: Timer<(u64, u64)> = Timer::new();
@@ -28,15 +30,20 @@
 //! assert_eq!(c.arm(90, (8, 1), 100), ArmVerdict::DueNow((8, 1)));
 //! assert!(!c.is_armed());
 //!
-//! // The tick at 130 is due (130 >= 120). The walk fires b and only b, then recomputes the cache.
+//! // The tick at 130 is due (130 >= 120). One pass fires b and only b, resuming past each timer it
+//! // fired, and ends with the cache recomputed: a's 150 is the earliest deadline left.
 //! let mut fired = Vec::new();
-//! while let Some(t) = next_due([&mut a, &mut b].into_iter(), 130) {
-//!     fired.push(t);
-//! }
+//! let mut pass = ExpiryPass::new(130);
+//! cached = loop {
+//!     let timers = [&mut a, &mut b].into_iter().enumerate().skip(pass.resume_at());
+//!     match pass.step(timers) {
+//!         ExpiryStep::Fired(t) => fired.push(t),
+//!         ExpiryStep::Finished(e) => break e.unwrap_or(NEVER),
+//!     }
+//! };
 //! assert_eq!(fired, vec![(7, 0b10)]);
-//! assert_eq!(earliest([&a, &b].into_iter()), Some(150));
-//! cached = earliest([&a, &b].into_iter()).unwrap_or(NEVER);
 //! assert_eq!(cached, 150);
+//! assert_eq!(earliest([&a, &b].into_iter()), Some(150));
 //!
 //! // Re-arming replaces the old deadline: the old one can never fire.
 //! a.arm(500, (7, 0b01), 130);
@@ -157,26 +164,84 @@ pub fn is_due(cached: u64, now: u64) -> bool {
     now >= cached
 }
 
-/// One step of the expiry walk: fire the first due timer and return its target, or `None` when
-/// none is due. The kernel calls it in a loop and signals each target between calls, so no buffer
-/// bounds how many fire in one tick.
+/// **One expiry pass**: every due timer fired and the cache recomputed, reading each timer once.
 ///
-/// Name: ratified 2026-11-21 (UTC).
-pub fn next_due<'a, T: Copy + 'a>(
-    timers: impl Iterator<Item = &'a mut Timer<T>>,
+/// The kernel cannot signal while it holds an iterator over its timer table, so a pass runs in
+/// steps. [`ExpiryPass::step`] walks from [`ExpiryPass::resume_at`], fires the first due timer it
+/// meets and returns its target; the kernel signals it, then steps again from just past it. The
+/// last step returns the earliest deadline still armed, folded in as the pass went, so no second
+/// walk recomputes the cache.
+///
+/// The bound: over a whole pass, each timer is read once and fired at most once, so `n` timers cost
+/// `n` reads and at most `n` signals, however many are due. A walk that restarts from the first
+/// timer after each firing reads `n(n+1)/2` when all `n` are due.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/timer-expiry-linear.
+#[derive(Debug, Clone, Copy)]
+pub struct ExpiryPass {
     now: u64,
-) -> Option<T> {
-    for t in timers {
-        if let Some(target) = t.expire(now) {
-            return Some(target);
+    resume_at: usize,
+    earliest: Option<u64>,
+}
+
+/// What one [`ExpiryPass::step`] did.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/timer-expiry-linear, with its variants.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExpiryStep<T> {
+    /// A due timer fired and is disarmed: the caller signals `T`, then steps again.
+    Fired(T),
+    /// No due timer is left. The pass is over, and this is the earliest deadline still armed, or
+    /// `None` when nothing is, which a kernel stores as [`NEVER`].
+    Finished(Option<u64>),
+}
+
+impl ExpiryPass {
+    /// A pass at `now` that has read nothing yet.
+    ///
+    /// Name: provisional, minted 2026-12-09 (UTC) by lane/timer-expiry-linear.
+    pub const fn new(now: u64) -> Self {
+        ExpiryPass {
+            now,
+            resume_at: 0,
+            earliest: None,
         }
     }
-    None
+
+    /// The position the next step starts from: 0 at first, then one past the timer the last step
+    /// fired. The caller's iterator for [`ExpiryPass::step`] starts here.
+    ///
+    /// Name: provisional, minted 2026-12-09 (UTC) by lane/timer-expiry-linear.
+    pub fn resume_at(&self) -> usize {
+        self.resume_at
+    }
+
+    /// **One step**: walk `timers`, each with its position, in ascending order from
+    /// [`ExpiryPass::resume_at`], and fire the first due one. A timer that is not due has its
+    /// deadline folded into the pass's earliest, so it is never read again in this pass.
+    ///
+    /// Name: provisional, minted 2026-12-09 (UTC) by lane/timer-expiry-linear.
+    pub fn step<'a, T: Copy + 'a>(
+        &mut self,
+        timers: impl Iterator<Item = (usize, &'a mut Timer<T>)>,
+    ) -> ExpiryStep<T> {
+        for (position, t) in timers {
+            debug_assert!(position >= self.resume_at, "a step started before resume_at");
+            if let Some(target) = t.expire(self.now) {
+                self.resume_at = position + 1;
+                return ExpiryStep::Fired(target);
+            }
+            if let Some(d) = t.deadline() {
+                self.earliest = Some(self.earliest.map_or(d, |e| e.min(d)));
+            }
+        }
+        ExpiryStep::Finished(self.earliest)
+    }
 }
 
 /// **The cache, recomputed exactly**: the earliest pending deadline, or `None` when nothing is
-/// armed, which a kernel stores as [`NEVER`]. Run after a walk, which is the only time the cache is
-/// raised.
+/// armed, which a kernel stores as [`NEVER`]. An [`ExpiryPass`] computes the same value as it
+/// fires; this is the same answer for a caller that holds the timers as one set.
 ///
 /// Name: ratified 2026-11-21 (UTC).
 pub fn earliest<'a, T: Copy + 'a>(timers: impl Iterator<Item = &'a Timer<T>>) -> Option<u64> {
@@ -208,6 +273,25 @@ mod verification {
         ts.iter().all(|t| t.deadline().is_none_or(|d| cached <= d))
     }
 
+    /// A whole expiry pass over `ts` at `now`, stepped as the kernel steps it: each step's iterator
+    /// starts at `resume_at`. Calls `on_fire` with each target, and returns the earliest deadline
+    /// the pass reported and how many timers it read.
+    fn run_pass(ts: &mut T3, now: u64, mut on_fire: impl FnMut(u8)) -> (Option<u64>, usize) {
+        let mut pass = ExpiryPass::new(now);
+        let mut reads = 0;
+        loop {
+            let timers = ts
+                .iter_mut()
+                .enumerate()
+                .skip(pass.resume_at())
+                .inspect(|_| reads += 1);
+            match pass.step(timers) {
+                ExpiryStep::Fired(target) => on_fire(target),
+                ExpiryStep::Finished(earliest) => return (earliest, reads),
+            }
+        }
+    }
+
     /// **The cache is never later than an armed deadline**, across every operation the kernel
     /// performs on it: arm (and lower), cancel (and leave it), or walk (and recompute), starting
     /// from any sound cache, which includes a stale-low one a cancel left behind.
@@ -233,8 +317,7 @@ mod verification {
             }
             _ => {
                 if is_due(cached, now) {
-                    while next_due(ts.iter_mut(), now).is_some() {}
-                    cached = earliest(ts.iter()).unwrap_or(NEVER);
+                    cached = run_pass(&mut ts, now, |_| {}).0.unwrap_or(NEVER);
                 }
             }
         }
@@ -242,8 +325,9 @@ mod verification {
     }
 
     /// **A walk fires exactly the due timers, each once, and leaves none due.** A timer whose
-    /// deadline is at or before `now` fires; one after it is untouched, deadline and all. And a
-    /// tick the cache calls not due really has nothing due, so skipping the walk skips nothing.
+    /// deadline is at or before `now` fires; one after it is untouched, deadline and all. The pass
+    /// ends with the exact earliest deadline left. And a tick the cache calls not due really has
+    /// nothing due, so skipping the walk skips nothing.
     /// Falsification: replayable `crates/inter_process_communication/falsifications/timer.verification.a_walk_fires_exactly_the_due_timers.patch`
     #[kani::proof]
     #[kani::unwind(5)]
@@ -253,14 +337,12 @@ mod verification {
         let now: u64 = kani::any();
         let cached = earliest(ts.iter()).unwrap_or(NEVER);
         let mut fired = [false; 3];
-        let mut steps = 0;
-        while let Some(target) = next_due(ts.iter_mut(), now) {
+        let (left, _) = run_pass(&mut ts, now, |target| {
             let k = target as usize;
             assert!(!fired[k], "a timer fired twice in one walk");
             fired[k] = true;
-            steps += 1;
-            assert!(steps <= 3);
-        }
+        });
+        assert_eq!(left, earliest(ts.iter()));
         for k in 0..3 {
             let due = before[k].deadline().is_some_and(|d| d <= now);
             assert_eq!(fired[k], due);
@@ -272,6 +354,19 @@ mod verification {
         if !is_due(cached, now) {
             assert!(!fired.iter().any(|&f| f));
         }
+    }
+
+    /// **An expiry pass reads each timer once**, however many are due: the bound that keeps the
+    /// kernel's tick linear in the timer count. A walk that restarts from the first timer after
+    /// each firing reads up to six times here and fails this.
+    /// Falsification: replayable `crates/inter_process_communication/falsifications/timer.verification.an_expiry_pass_reads_each_timer_once.patch`
+    #[kani::proof]
+    #[kani::unwind(5)]
+    fn an_expiry_pass_reads_each_timer_once() {
+        let mut ts = any_timers();
+        let now: u64 = kani::any();
+        let (_, reads) = run_pass(&mut ts, now, |_| {});
+        assert_eq!(reads, 3, "a pass reads each timer once");
     }
 
     /// **A canceled or re-armed timer never fires its old deadline.** Arm for `d1` with target
@@ -331,8 +426,11 @@ mod tests {
         cached = lowered(cached, 80);
         assert_eq!(cached, 50, "a cancel does not raise the cache");
         assert!(is_due(cached, 60));
-        assert_eq!(next_due([&mut a].into_iter(), 60), None);
-        cached = earliest([&a].into_iter()).unwrap_or(NEVER);
+        let mut pass = ExpiryPass::new(60);
+        let ExpiryStep::Finished(left) = pass.step([&mut a].into_iter().enumerate()) else {
+            panic!("nothing is due at 60");
+        };
+        cached = left.unwrap_or(NEVER);
         assert_eq!(cached, 80);
         assert!(!is_due(cached, 60));
     }
@@ -343,12 +441,64 @@ mod tests {
         ts[0].arm(10, 0u8, 0);
         ts[1].arm(30, 1, 0);
         ts[2].arm(20, 2, 0);
-        let mut fired = Vec::new();
-        while let Some(t) = next_due(ts.iter_mut(), 25) {
-            fired.push(t);
-        }
+        let (fired, left, reads) = run_pass(&mut ts, 25);
         assert_eq!(fired, vec![0, 2]);
-        assert_eq!(earliest(ts.iter()), Some(30));
+        assert_eq!(left, Some(30));
+        assert_eq!(left, earliest(ts.iter()));
+        assert_eq!(reads, 3);
+    }
+
+    /// A whole pass over `ts` at `now`, stepped as the kernel steps it: each step starts at
+    /// `resume_at`. The targets fired, the earliest deadline the pass reported, and how many timers
+    /// it read.
+    fn run_pass<T: Copy>(ts: &mut [Timer<T>], now: u64) -> (Vec<T>, Option<u64>, usize) {
+        let mut pass = ExpiryPass::new(now);
+        let (mut fired, mut reads) = (Vec::new(), 0);
+        loop {
+            let timers = ts
+                .iter_mut()
+                .enumerate()
+                .skip(pass.resume_at())
+                .inspect(|_| reads += 1);
+            match pass.step(timers) {
+                ExpiryStep::Fired(t) => fired.push(t),
+                ExpiryStep::Finished(left) => return (fired, left, reads),
+            }
+        }
+    }
+
+    /// **The trigger of the quadratic walk**: every timer the kernel can hold, armed to one
+    /// deadline. The pass fires them all in order and reads each timer once, 1,024 reads. A walk
+    /// that restarts from the first timer after each firing, then walks again for the cache, reads
+    /// 526,848.
+    #[test]
+    fn a_thousand_timers_at_one_deadline_cost_one_read_each() {
+        const TIMERS: usize = 1024;
+        let mut ts: Vec<Timer<u16>> = (0..TIMERS).map(|_| Timer::new()).collect();
+        for (i, t) in ts.iter_mut().enumerate() {
+            assert_eq!(t.arm(100, i as u16, 0), ArmVerdict::Pending);
+        }
+        let (fired, left, reads) = run_pass(&mut ts, 100);
+        assert_eq!(fired, (0..TIMERS as u16).collect::<Vec<_>>());
+        assert_eq!(left, None);
+        assert_eq!(reads, TIMERS);
+    }
+
+    /// The same bound with the due timers spread among ones that are not: the earliest left is the
+    /// smallest pending deadline, and each timer is still read once.
+    #[test]
+    fn a_pass_folds_the_earliest_left_into_its_one_walk() {
+        let mut ts: Vec<Timer<u16>> = (0..64).map(|_| Timer::new()).collect();
+        for (i, t) in ts.iter_mut().enumerate() {
+            if i % 3 != 2 {
+                t.arm(if i % 3 == 0 { 50 } else { 200 + i as u64 }, i as u16, 0);
+            }
+        }
+        let (fired, left, reads) = run_pass(&mut ts, 50);
+        assert_eq!(fired, (0..64).step_by(3).collect::<Vec<_>>());
+        assert_eq!(left, Some(201));
+        assert_eq!(left, earliest(ts.iter()));
+        assert_eq!(reads, 64);
     }
 
     /// The pending-ness accessor follows the slot: armed after a future arm, not after a cancel or
