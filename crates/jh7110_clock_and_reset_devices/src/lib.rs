@@ -27,14 +27,13 @@ struct ReadmeExample;
 
 use jh7110_clock_and_reset::{
     ALWAYS_ON, AlwaysOn, CLOCK_ENABLE, ClockId, ClockWord, Domain, ENTROPY_BRING_UP,
-    GMAC0_BRING_UP, GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX, Gmac0BringUp,
-    Gmac0Step, InterIntegratedCircuitClockWords, MAXIMUM_SD_CARD_DIVIDER,
-    POWER_MANAGEMENT_CHIP_BUS_BRING_UP, Plan, ResetBit, SD_IO_BRING_UP, SYSTEM,
-    SYSTEM_CLOCK_ADVANCED_EXTENSIBLE_INTERFACE_CONFIGURATION_0,
+    GMAC0_BRING_UP, Gmac0BringUp, Gmac0Step, InterIntegratedCircuitClockWords,
+    MAXIMUM_SD_CARD_DIVIDER, POWER_MANAGEMENT_CHIP_BUS_BRING_UP, Plan, ResetBit, SD_IO_BRING_UP,
+    SYSTEM, SYSTEM_CLOCK_ADVANCED_EXTENSIBLE_INTERFACE_CONFIGURATION_0,
     SYSTEM_CLOCK_ADVANCED_PERIPHERAL_BUS_FUNCTION, SYSTEM_CLOCK_BUS_ROOT,
     SYSTEM_CLOCK_SD_IO_SD_CARD,
     SYSTEM_CLOCK_SYSTEM_TOP_GROUP_ADVANCED_EXTENSIBLE_INTERFACE_ADVANCED_HIGH_PERFORMANCE_BUS,
-    SYSTEM_TOP_GROUP, Step, System, SystemTopGroup,
+    SYSTEM_TOP_GROUP, Step, System, SystemTopGroup, TransmitParent,
     advanced_extensible_interface_configuration_0_hertz, is_deasserted, sd_card_divider_for,
 };
 use jh7110_clock_and_reset_contract::{self as wire, Status, Summary};
@@ -64,10 +63,10 @@ pub const USED_WINDOW_BYTES: u64 = 0x1000;
 
 /// The byte past a domain's last clock or reset word.
 const fn domain_end<D>(domain: &Domain<D>) -> u64 {
-    let clocks = 4 * domain.clocks() as u64;
-    let reset_words = 4 * domain.resets().div_ceil(32) as u64;
-    let assert_end = domain.reset_assert() as u64 + reset_words;
-    let status_end = domain.reset_status() as u64 + reset_words;
+    let clocks = 4 * domain.clock_count() as u64;
+    let reset_words = 4 * domain.reset_count().div_ceil(32) as u64;
+    let assert_end = domain.reset_assert_offset() as u64 + reset_words;
+    let status_end = domain.reset_status_offset() as u64 + reset_words;
     let resets = if assert_end > status_end {
         assert_end
     } else {
@@ -215,9 +214,8 @@ pub const DEVICES: [Device; 5] = [
     Device {
         base_physical_address: 0x1603_0000,
         parts: &[Part::FirstEthernetPort(
-            GMAC0_BRING_UP.with_transmit_parent(
-                GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX,
-            ),
+            GMAC0_BRING_UP
+                .with_transmit_parent(TransmitParent::ReducedMediaIndependentInterfaceRtx),
         )],
         rated_clock: None,
     },

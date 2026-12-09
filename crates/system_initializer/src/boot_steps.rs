@@ -452,7 +452,10 @@ fn start_virtual_io_entropy(
     ut: u64,
     ent_program: &static_elf::Elf<'static>,
 ) -> Option<u64> {
-    let [rng, rng_interrupt, rng_dma] = g.devices.entropy?;
+    let (rng, rng_interrupt, rng_dma) = match g.devices.entropy? {
+        DeviceGrant::Mediated([rng, rng_interrupt, rng_dma]) => (rng, rng_interrupt, rng_dma),
+        DeviceGrant::Direct(device) => return start_direct_entropy(g, ut, ent_program, &device),
+    };
     if map_page_frame(rng_dma, RNG_DMA_PEEK_VA, true, ut) {
         // SAFETY: just mapped read/write, one page, ours alone until entropy is built and holds
         // its own copy of the same frame;
@@ -514,6 +517,63 @@ fn start_virtual_io_entropy(
         capability_delete(rng_interrupt);
         capability_delete(rng);
         capability_delete(rng_dma);
+        None
+    }
+}
+
+/// Build `entropy` on a virtio-rng function granted direct: its registers, its DMA run and its
+/// device handoff record mapped and listed on its startup page, the interrupt in slot 1 and the
+/// readiness endpoint in the two slots after, as the kernel's own start of the service lays them
+/// out. The function is reset first so it is quiet and nothing earlier can reach it. `Some(request)`
+/// exactly when the service answered `READY`. The grant's capabilities are released on every path.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/1203-runners-virtio-pci.
+#[inline(never)]
+fn start_direct_entropy(
+    g: &Endowed,
+    ut: u64,
+    ent_program: &static_elf::Elf<'static>,
+    device: &DirectGrant,
+) -> Option<u64> {
+    if device.reset(g.grants.own_space).is_err() {
+        DeviceGrant::Direct(*device).drop();
+        return None;
+    }
+    let request = must(retype_into_kernel_object_from(
+        ut,
+        moho_abi::object_type::RENDEZVOUS,
+    ));
+    let ready = must(retype_into_kernel_object_from(
+        ut,
+        moho_abi::object_type::RENDEZVOUS,
+    ));
+    let entropy = must(build_child(
+        ut,
+        ut,
+        ent_program,
+        &ChildEndowment {
+            capabilities: &[
+                (request, moho_abi::rights::READ),
+                (device.interrupt, moho_abi::rights::READ),
+                (ready, moho_abi::rights::WRITE),
+                (ready, moho_abi::rights::WRITE),
+            ],
+            maps: &device.maps(),
+            windows: &device.windows(),
+            stack_pages: CHILD_STACK_PAGES,
+            ..ChildEndowment::new(Retention::Nothing)
+        },
+    ));
+    // The role in the device handoff record is the mode, and the record the physical base.
+    must_ok(start_child(entropy, 0, 0, 0));
+    DeviceGrant::Direct(*device).drop();
+    // `READY` comes after the service's first bufferful from the device.
+    let (verdict, _, _) = receive(ready);
+    capability_delete(ready);
+    if verdict == moho_abi::entropy::READY {
+        Some(request)
+    } else {
+        capability_delete(request);
         None
     }
 }

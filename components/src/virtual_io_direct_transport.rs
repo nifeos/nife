@@ -201,16 +201,20 @@ fn store<T: Copy>(offset: u64, value: T) {
 }
 
 /// **Where the window holds the device configuration word the mmio vocabulary names `offset`**,
-/// for a device configuration at `device` in a window of `window_bytes`. `None` when the device
+/// for a device configuration at `device` in a window of `window_size_bytes`. `None` when the device
 /// has no configuration, the offset is not a whole word's, or the word lies past the window. The
 /// handoff carries no length, so a word past the structure and inside the window is answered from
 /// the window: a driver reads a field only once the feature that puts it there is negotiated.
 ///
 /// Name: provisional, minted 2026-12-03 (UTC) by milestone/1202-block-server-direct.
-fn device_configuration_word(device: Option<u16>, offset: u64, window_bytes: u64) -> Option<u64> {
+fn device_configuration_word(
+    device: Option<u16>,
+    offset: u64,
+    window_size_bytes: u64,
+) -> Option<u64> {
     let field = offset.checked_sub(DEVICE_CONFIGURATION_REGISTER)?;
     let word = u64::from(device?).checked_add(field)?;
-    (field.is_multiple_of(4) && word.checked_add(4)? <= window_bytes).then_some(word)
+    (field.is_multiple_of(4) && word.checked_add(4)? <= window_size_bytes).then_some(word)
 }
 
 /// **Answer a read in the mmio vocabulary**, from the common configuration, the ISR byte or the

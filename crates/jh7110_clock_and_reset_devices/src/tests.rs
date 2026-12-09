@@ -44,7 +44,12 @@ struct Any;
 
 fn domain(w: WindowName) -> Option<Domain<Any>> {
     fn any_domain<D>(d: &Domain<D>) -> Domain<Any> {
-        Domain::new(d.reset_assert(), d.reset_status(), d.resets(), d.clocks())
+        Domain::new(
+            d.reset_assert_offset(),
+            d.reset_status_offset(),
+            d.reset_count(),
+            d.clock_count(),
+        )
     }
     match w {
         WindowName::SystemTopGroup => Some(any_domain(&SYSTEM_TOP_GROUP)),
@@ -70,7 +75,7 @@ impl Fake {
             WindowName::AlwaysOn,
         ] {
             let d = domain(w).unwrap();
-            for id in (0..d.resets()).step_by(32) {
+            for id in (0..d.reset_count()).step_by(32) {
                 f.words[slot(w)]
                     [(d.reset_bit(ResetId::new(id)).unwrap().assert_offset / 4) as usize] = !0;
             }
@@ -108,12 +113,14 @@ impl Windows for Fake {
         }
         // A status word reads as the complement of its assert word, less the stuck bits.
         if let Some(d) = domain(window) {
-            let words = 4 * d.resets().div_ceil(32) as u64;
-            if (u64::from(d.reset_status())..u64::from(d.reset_status()) + words).contains(&offset)
+            let words = 4 * d.reset_count().div_ceil(32) as u64;
+            if (u64::from(d.reset_status_offset())..u64::from(d.reset_status_offset()) + words)
+                .contains(&offset)
             {
                 let assert = self.word(
                     window,
-                    offset - u64::from(d.reset_status()) + u64::from(d.reset_assert()),
+                    offset - u64::from(d.reset_status_offset())
+                        + u64::from(d.reset_assert_offset()),
                 );
                 return !assert & !self.stuck[slot(window)];
             }
@@ -216,11 +223,11 @@ fn no_reset_is_released_before_every_clock_is_enabled() {
         let writes = f.writes();
         let first_reset = writes.iter().position(|&(w, o, _)| {
             let r = domain(w).unwrap();
-            o >= u64::from(r.reset_assert()) && o < u64::from(r.reset_assert()) + 16
+            o >= u64::from(r.reset_assert_offset()) && o < u64::from(r.reset_assert_offset()) + 16
         });
         let last_clock = writes
             .iter()
-            .rposition(|&(w, o, _)| o < 4 * u64::from(domain(w).unwrap().clocks()));
+            .rposition(|&(w, o, _)| o < 4 * u64::from(domain(w).unwrap().clock_count()));
         if let (Some(reset), Some(clock)) = (first_reset, last_clock) {
             assert!(clock < reset, "{d:?}: a reset before a clock");
         }
@@ -283,7 +290,7 @@ fn one_device_never_touches_another_devices_bits() {
         let mine: Vec<(WindowName, u32)> = (0..).map_while(|i| d.clock(i)).collect();
         for (w, o, v) in f.writes() {
             let domain = domain(w).unwrap();
-            if o < 4 * u64::from(domain.clocks()) {
+            if o < 4 * u64::from(domain.clock_count()) {
                 assert!(
                     mine.contains(&(w, (o / 4) as u32)),
                     "{d:?} wrote clock word {o:#x}"

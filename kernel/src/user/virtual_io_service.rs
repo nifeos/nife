@@ -133,6 +133,7 @@ pub fn start_write_abandoner(
 /// Start the virtio-net driver against the mmio NIC. It does a DHCP round trip over QEMU
 /// user-mode networking and reports the offered address. `None` if no NIC is attached. The DMA
 /// confinement polices both queues through the one `VirtualIo` capability.
+#[cfg(not(target_arch = "aarch64"))]
 pub fn start_net(image: &'static [u8]) -> Option<RendezvousId> {
     let dev = crate::virtual_io::find_net_device()?;
     wire(
@@ -184,6 +185,7 @@ pub(super) const NET_SERVER_STACK_PAGES: u64 = 8;
 /// Start the net server, the `net_stack` binary, which runs smoltcp over the confined NIC and does
 /// DHCP; see [`wire_net_server`]. Returns the endpoint it reports its acquired address on and what
 /// ends it, or `None` if no NIC is attached.
+#[cfg(not(target_arch = "aarch64"))]
 pub fn start_net_server(image: &'static [u8]) -> Option<(RendezvousId, Holding)> {
     let (report, _stack, holding) = wire_net_server_mmio(image, NO_PORTS)?;
     Some((report, holding))
@@ -213,6 +215,20 @@ pub const fn network_server_block(grant: u64) -> NetworkServerBlock {
 /// [`wire_net_server`] for the mmio NIC. `None` when there is none.
 ///
 /// Name: provisional, minted 2026-12-03 (UTC) by milestone/1202-device-hand-off.
+#[cfg(target_arch = "aarch64")]
+fn wire_net_server_mmio(
+    image: &'static [u8],
+    block: NetworkServerBlock,
+) -> Option<(RendezvousId, RendezvousId, Holding)> {
+    // The runner has no virtio-mmio NIC (milestone 1203): the NIC the tests that were written
+    // against it use is the PCIe one the host forwards a port into, the second on the bus.
+    let d = crate::pci::find_net_device_n(1)?;
+    let transport = crate::virtual_io::Transport::pci(&d);
+    wire_net_server(image, transport, d.intid, Some(&d), block)
+}
+
+/// [`wire_net_server`] for the mmio NIC. `None` when there is none.
+#[cfg(not(target_arch = "aarch64"))]
 fn wire_net_server_mmio(
     image: &'static [u8],
     block: NetworkServerBlock,
@@ -805,7 +821,24 @@ fn spawn_std_net_client(
     (report, tid)
 }
 
+/// [`wire`] against the enumerated PCIe disk, at `role`, on the mediated transport: the `VirtualIo`
+/// capability the driver holds is the shadow-ring validator in front of a function the SMMU confines
+/// as well. Where the runner has no virtio-mmio disk (milestone 1203 (the aarch64 and riscv64
+/// runners move virtio to PCI behind their IOMMU)) the mediated transport's tests drive it here.
+#[cfg(target_arch = "aarch64")]
+fn start_role(image: &'static [u8], role: u64) -> Option<(RendezvousId, crate::thread::ThreadId)> {
+    let d = crate::pci::find_block_device()?;
+    wire(
+        image,
+        crate::virtual_io::Transport::pci(&d),
+        d.intid,
+        role,
+        Some(d.rid),
+    )
+}
+
 /// [`wire`] against the enumerated mmio disk, at `role`.
+#[cfg(not(target_arch = "aarch64"))]
 fn start_role(image: &'static [u8], role: u64) -> Option<(RendezvousId, crate::thread::ThreadId)> {
     let dev = crate::virtual_io::find_block_device()?;
     wire(
@@ -926,46 +959,62 @@ const ROLE_VIRTUAL_IO_ATTACK: u64 = 8;
 /// holds a real `VirtualIo` capability and its own DMA region, and points a descriptor at the
 /// kernel image. Returns the endpoint on which it reports whether the kernel refused it.
 pub fn start_attacker(image: &'static [u8]) -> Option<RendezvousId> {
-    let dev = crate::virtual_io::find_block_device()?;
-    let dma = crate::memory::alloc_zeroed()
-        .expect("no DMA frame")
-        .physical_address();
-    let vid = crate::virtual_io::register(
-        crate::virtual_io::Transport::Mmio {
-            mmio_phys: dev.mmio_phys,
-        },
-        dma,
-        FRAME_BYTES,
-        None,
-    )?;
-    let report = crate::sched::create_rendezvous();
-
-    crate::sched::spawn(move || {
-        // The driver's death gives the slot back (§16, amendment of 2026-10-27).
-        crate::virtual_io::bind_to_current_thread(vid);
-        run(
+    // On the PCIe disk, on the mediated transport, where the runner has no mmio one (milestone 1203
+    // (the aarch64 and riscv64 runners move virtio to PCI behind their IOMMU)).
+    #[cfg(target_arch = "aarch64")]
+    {
+        let d = crate::pci::find_block_device()?;
+        spawn_attacker_on(
             image,
-            Spawn {
-                arg0: ROLE_VIRTUAL_IO_ATTACK,
-                arg1: dma,
-                arg2: 0,
-                grants: &[
-                    rendezvous_capability(report, Rights::WRITE),
-                    interrupt_capability(dev.intid), // slot 1 (unused by the attacker)
-                    virtual_io_capability(vid),      // slot 2
-                ],
-                maps: &[Mapping {
-                    va: DMA_VA,
-                    phys: dma,
-                    flags: Flags::user_data(),
-                }],
-                windows: &[],
-            },
+            ROLE_VIRTUAL_IO_ATTACK,
+            crate::virtual_io::Transport::pci(&d),
+            d.intid,
+            Some(d.rid),
         )
-    })
-    .expect("could not spawn the virtio attacker");
+    }
+    #[cfg(not(target_arch = "aarch64"))]
+    {
+        let dev = crate::virtual_io::find_block_device()?;
+        let dma = crate::memory::alloc_zeroed()
+            .expect("no DMA frame")
+            .physical_address();
+        let vid = crate::virtual_io::register(
+            crate::virtual_io::Transport::Mmio {
+                mmio_phys: dev.mmio_phys,
+            },
+            dma,
+            FRAME_BYTES,
+            None,
+        )?;
+        let report = crate::sched::create_rendezvous();
 
-    Some(report)
+        crate::sched::spawn(move || {
+            // The driver's death gives the slot back (§16, amendment of 2026-10-27).
+            crate::virtual_io::bind_to_current_thread(vid);
+            run(
+                image,
+                Spawn {
+                    arg0: ROLE_VIRTUAL_IO_ATTACK,
+                    arg1: dma,
+                    arg2: 0,
+                    grants: &[
+                        rendezvous_capability(report, Rights::WRITE),
+                        interrupt_capability(dev.intid), // slot 1 (unused by the attacker)
+                        virtual_io_capability(vid),      // slot 2
+                    ],
+                    maps: &[Mapping {
+                        va: DMA_VA,
+                        phys: dma,
+                        flags: Flags::user_data(),
+                    }],
+                    windows: &[],
+                },
+            )
+        })
+        .expect("could not spawn the virtio attacker");
+
+        Some(report)
+    }
 }
 
 /// **Spawn a driver that tries to escape a direct grant** of the PCIe disk: it rings a descriptor
@@ -1058,33 +1107,97 @@ const ROLE_VIRTUAL_IO_ATTACK_INDIRECT: u64 = 13;
 /// strips the feature and refuses the flag, so the attacker reports `1` (refused). Returns the
 /// report endpoint.
 pub fn start_attacker_indirect(image: &'static [u8]) -> Option<RendezvousId> {
-    let dev = crate::virtual_io::find_block_device()?;
+    // On the PCIe disk, on the mediated transport, where the runner has no mmio one (milestone 1203
+    // (the aarch64 and riscv64 runners move virtio to PCI behind their IOMMU)).
+    #[cfg(target_arch = "aarch64")]
+    {
+        let d = crate::pci::find_block_device()?;
+        spawn_attacker_on(
+            image,
+            ROLE_VIRTUAL_IO_ATTACK_INDIRECT,
+            crate::virtual_io::Transport::pci(&d),
+            d.intid,
+            Some(d.rid),
+        )
+    }
+    #[cfg(not(target_arch = "aarch64"))]
+    {
+        let dev = crate::virtual_io::find_block_device()?;
+        let dma = crate::memory::alloc_zeroed()
+            .expect("no DMA frame")
+            .physical_address();
+        let vid = crate::virtual_io::register(
+            crate::virtual_io::Transport::Mmio {
+                mmio_phys: dev.mmio_phys,
+            },
+            dma,
+            FRAME_BYTES,
+            None,
+        )?;
+        let report = crate::sched::create_rendezvous();
+
+        crate::sched::spawn(move || {
+            // The driver's death gives the slot back (§16, amendment of 2026-10-27).
+            crate::virtual_io::bind_to_current_thread(vid);
+            run(
+                image,
+                Spawn {
+                    arg0: ROLE_VIRTUAL_IO_ATTACK_INDIRECT,
+                    arg1: dma,
+                    arg2: 0,
+                    grants: &[
+                        rendezvous_capability(report, Rights::WRITE),
+                        interrupt_capability(dev.intid), // slot 1 (unused; keeps virtio at slot 2)
+                        virtual_io_capability(vid),      // slot 2
+                    ],
+                    maps: &[Mapping {
+                        va: DMA_VA,
+                        phys: dma,
+                        flags: Flags::user_data(),
+                    }],
+                    windows: &[],
+                },
+            )
+        })
+        .expect("could not spawn the indirect virtio attacker");
+
+        Some(report)
+    }
+}
+
+/// A driver that attacks the transport it holds, on `transport`: [`start_attacker`]'s body for a
+/// function whose requester id the IOMMU keys on.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/1203-runners-virtio-pci.
+#[cfg(target_arch = "aarch64")]
+fn spawn_attacker_on(
+    image: &'static [u8],
+    role: u64,
+    transport: crate::virtual_io::Transport,
+    intid: u32,
+    rid: Option<u32>,
+) -> Option<RendezvousId> {
     let dma = crate::memory::alloc_zeroed()
         .expect("no DMA frame")
         .physical_address();
-    let vid = crate::virtual_io::register(
-        crate::virtual_io::Transport::Mmio {
-            mmio_phys: dev.mmio_phys,
-        },
-        dma,
-        FRAME_BYTES,
-        None,
-    )?;
+    let Some(vid) = crate::virtual_io::register(transport, dma, FRAME_BYTES, rid) else {
+        crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
+        return None;
+    };
     let report = crate::sched::create_rendezvous();
-
     crate::sched::spawn(move || {
         // The driver's death gives the slot back (§16, amendment of 2026-10-27).
         crate::virtual_io::bind_to_current_thread(vid);
         run(
             image,
             Spawn {
-                arg0: ROLE_VIRTUAL_IO_ATTACK_INDIRECT,
+                arg0: role,
                 arg1: dma,
                 arg2: 0,
                 grants: &[
                     rendezvous_capability(report, Rights::WRITE),
-                    interrupt_capability(dev.intid), // slot 1 (unused; keeps virtio at slot 2)
-                    virtual_io_capability(vid),      // slot 2
+                    interrupt_capability(intid), // slot 1 (unused by the attacker)
+                    virtual_io_capability(vid),  // slot 2
                 ],
                 maps: &[Mapping {
                     va: DMA_VA,
@@ -1095,7 +1208,6 @@ pub fn start_attacker_indirect(image: &'static [u8]) -> Option<RendezvousId> {
             },
         )
     })
-    .expect("could not spawn the indirect virtio attacker");
-
+    .expect("could not spawn the virtio attacker");
     Some(report)
 }

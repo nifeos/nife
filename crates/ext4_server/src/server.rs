@@ -269,8 +269,10 @@ impl<V: Volume> Server<V> {
     /// **Answer one request, and commit before the reply anything it changed**: [`Server::handle`],
     /// then [`Volume::sync`] when the request left work uncommitted. A reply never acknowledges a
     /// change the journal does not hold, so a server that dies, or a machine that loses power,
-    /// after a reply loses nothing that reply acknowledged. RedoxFS gives the same guarantee by
-    /// committing each transaction.
+    /// after a reply loses nothing that reply acknowledged. That is more than the file-system
+    /// contract promises, which is durability at `SYNC` alone. RedoxFS also commits each
+    /// transaction, but its commit issues no flush, so its reply survives a server death and not a
+    /// power cut.
     ///
     /// When the commit is refused, the reply is the volume's error in place of the verb's answer,
     /// since the change may not survive, and the work stays uncommitted under its deadline, as
@@ -721,7 +723,8 @@ impl<V: Volume> Server<V> {
             }) => listing,
             _ => {
                 let fresh = listing_of(self.volume.list(node)?);
-                if self.cached_listing_bytes() + listing_bytes(&fresh) > MAXIMUM_LISTING_CACHE_BYTES
+                if self.cached_listing_size_bytes() + listing_size_bytes(&fresh)
+                    > MAXIMUM_LISTING_CACHE_BYTES
                 {
                     self.forget_listings();
                 }
@@ -804,7 +807,7 @@ impl<V: Volume> Server<V> {
             return Err(BAD_HANDLE);
         }
         let s = self.volume.statistics();
-        volume_statistics::encode(s.block_bytes, s.total_blocks, s.free_blocks, out)
+        volume_statistics::encode(s.block_size_bytes, s.total_blocks, s.free_blocks, out)
             .map(|n| n as i64)
             .ok_or(INPUT_OUTPUT_ERROR)
     }
@@ -825,15 +828,15 @@ impl<V: Volume> Server<V> {
         Ok(seconds)
     }
 
-    /// The bytes every handle's cached listing holds, as [`listing_bytes`] counts them.
-    pub(crate) fn cached_listing_bytes(&self) -> usize {
+    /// The bytes every handle's cached listing holds, as [`listing_size_bytes`] counts them.
+    pub(crate) fn cached_listing_size_bytes(&self) -> usize {
         self.handles
             .values()
             .map(|open| match open {
                 Open::Directory {
                     listing: Some(listing),
                     ..
-                } => listing_bytes(listing),
+                } => listing_size_bytes(listing),
                 _ => 0,
             })
             .sum()
@@ -1154,7 +1157,7 @@ fn listing_of(entries: Vec<crate::DirectoryEntry>) -> Vec<(Vec<u8>, directory_en
 }
 
 /// The heap a listing holds: each entry's slot and its name's bytes.
-fn listing_bytes(listing: &[(Vec<u8>, directory_entry::Kind)]) -> usize {
+fn listing_size_bytes(listing: &[(Vec<u8>, directory_entry::Kind)]) -> usize {
     listing
         .iter()
         .map(|(name, _)| core::mem::size_of::<(Vec<u8>, directory_entry::Kind)>() + name.capacity())

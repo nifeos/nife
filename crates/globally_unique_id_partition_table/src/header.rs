@@ -96,8 +96,8 @@ pub struct Header {
     ///
     /// Name: ratified 2026-11-20 (#3864).
     #[doc(alias = "SizeOfPartitionEntry")]
-    pub entry_bytes: u32,
-    /// CRC-32 over `entry_count * entry_bytes` bytes of the entry array.
+    pub entry_size_bytes: u32,
+    /// CRC-32 over `entry_count * entry_size_bytes` bytes of the entry array.
     #[doc(alias = "PartitionEntryArrayCRC32")]
     pub entry_array_crc: u32,
 }
@@ -108,7 +108,7 @@ impl Header {
     ///
     /// `block` is one block, 512 to 4096 bytes and a power of two; its length is the block size.
     /// Refuses a bad block size, a wrong signature, a revision other than [`REVISION`], a declared
-    /// header size outside `92 ..= block_bytes` (the spec's bound), a non-zero reserved word at
+    /// header size outside `92 ..= block_size_bytes` (the spec's bound), a non-zero reserved word at
     /// offset 20 or non-zero byte after the header (UEFI 2.10 section 5.3.2 requires both zero; the
     /// strictest check here), and a header CRC that does not match over `header_size` bytes with
     /// the CRC field taken as zero. A size over 92 is accepted, as the spec asks of a reader that
@@ -185,7 +185,7 @@ impl Header {
             ),
             entry_array_logical_block_address: le64(block, at::ENTRY_ARRAY_LOGICAL_BLOCK_ADDRESS),
             entry_count: le32(block, at::ENTRY_COUNT),
-            entry_bytes: le32(block, at::ENTRY_BYTES),
+            entry_size_bytes: le32(block, at::ENTRY_BYTES),
             entry_array_crc: le32(block, at::ENTRY_ARRAY_CRC),
         }
     }
@@ -248,18 +248,18 @@ impl Header {
             self.entry_array_logical_block_address,
         );
         put32(block, at::ENTRY_COUNT, self.entry_count);
-        put32(block, at::ENTRY_BYTES, self.entry_bytes);
+        put32(block, at::ENTRY_BYTES, self.entry_size_bytes);
         put32(block, at::ENTRY_ARRAY_CRC, self.entry_array_crc);
     }
 
-    /// The number of bytes of entry array this header describes: `entry_count * entry_bytes`, the
+    /// The number of bytes of entry array this header describes: `entry_count * entry_size_bytes`, the
     /// exact span the array CRC covers.
     ///
     /// `None` on overflow, which a hostile header can cause with two `u32`s (`0xFFFFFFFF` each
     /// multiplies out past `usize` on a 32-bit target). Returning an `Option` rather than
     /// saturating keeps the caller from silently CRC-ing a shorter buffer than the header claimed.
-    pub(crate) fn entry_array_bytes(&self) -> Option<usize> {
-        usize::try_from(self.entry_count as u64 * self.entry_bytes as u64).ok()
+    pub(crate) fn entry_array_size_bytes(&self) -> Option<usize> {
+        usize::try_from(self.entry_count as u64 * self.entry_size_bytes as u64).ok()
     }
 }
 

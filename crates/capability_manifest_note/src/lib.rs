@@ -647,7 +647,7 @@ impl Note {
 ///
 /// Name: provisional. A length carries its unit (`design/naming.md`, units), and `descriptor`
 /// says which length, beside the whole note's.
-pub const fn zoned_descriptor_bytes(zones: &[&str]) -> usize {
+pub const fn zoned_descriptor_size_bytes(zones: &[&str]) -> usize {
     let mut len = DESCRIPTOR_BYTES + 1;
     let mut i = 0;
     while i < zones.len() {
@@ -657,7 +657,7 @@ pub const fn zoned_descriptor_bytes(zones: &[&str]) -> usize {
     len
 }
 
-/// `m` and the zones it asks for, as a version 2 descriptor. `LEN` is [`zoned_descriptor_bytes`] of
+/// `m` and the zones it asks for, as a version 2 descriptor. `LEN` is [`zoned_descriptor_size_bytes`] of
 /// `zones`, named by the caller's type, as [`encode_verbs`] does:
 ///
 /// ```
@@ -674,7 +674,7 @@ pub const fn zoned_descriptor_bytes(zones: &[&str]) -> usize {
 /// # };
 /// const ZONES: &[&str] = &["", "example.net"];
 /// const M: moho_abi::grant::Manifest = OUTPUT_ONLY;
-/// const D: [u8; capability_manifest_note::zoned_descriptor_bytes(ZONES)] = capability_manifest_note::encode_zoned(&M, ZONES);
+/// const D: [u8; capability_manifest_note::zoned_descriptor_size_bytes(ZONES)] = capability_manifest_note::encode_zoned(&M, ZONES);
 /// assert_eq!(capability_manifest_note::decode(&D), Ok(M));
 /// let zones = capability_manifest_note::zones(&D).unwrap();
 /// assert_eq!(zones.iter().collect::<Vec<_>>(), [b"".as_slice(), b"example.net"]);
@@ -690,8 +690,8 @@ pub const fn encode_zoned<const LEN: usize>(m: &Manifest, zones: &[&str]) -> [u8
         "a version 2 manifest asks for one to eight zones; none is version 1"
     );
     assert!(
-        LEN == zoned_descriptor_bytes(zones),
-        "LEN must be zoned_descriptor_bytes(zones)"
+        LEN == zoned_descriptor_size_bytes(zones),
+        "LEN must be zoned_descriptor_size_bytes(zones)"
     );
     let mut out = [0u8; LEN];
     let fixed = encode(m);
@@ -835,7 +835,8 @@ pub fn zones(d: &[u8]) -> Result<Zones<'_>, Error> {
         SERVICED_VERSION => {
             let count = d[DESCRIPTOR_BYTES] as usize;
             Ok(Zones {
-                records: &d[DESCRIPTOR_BYTES + 1..DESCRIPTOR_BYTES + 1 + zones_bytes(d, count)],
+                records: &d
+                    [DESCRIPTOR_BYTES + 1..DESCRIPTOR_BYTES + 1 + zones_size_bytes(d, count)],
             })
         }
         _ => Ok(Zones { records: &[] }),
@@ -844,7 +845,7 @@ pub fn zones(d: &[u8]) -> Result<Zones<'_>, Error> {
 
 /// How many bytes the first `count` zones of a version 3 descriptor occupy, its count byte
 /// apart: what [`zones`] and [`asks_service`] both walk.
-fn zones_bytes(d: &[u8], count: usize) -> usize {
+fn zones_size_bytes(d: &[u8], count: usize) -> usize {
     let mut at = 0usize;
     for _ in 0..count {
         at += 1 + d[DESCRIPTOR_BYTES + 1 + at] as usize;
@@ -924,7 +925,7 @@ impl<'a> Iterator for ZonesIter<'a> {
 }
 
 /// **A whole version 2 manifest note**, padded after its descriptor to the note's 4-byte
-/// alignment. `N` is [`zoned_note_bytes`] of the zones. What [`carry!`]'s `zones =` form places.
+/// alignment. `N` is [`zoned_note_size_bytes`] of the zones. What [`carry!`]'s `zones =` form places.
 ///
 /// Name: provisional, minted 2026-10-19 (UTC) by milestone/892-installed-programs-hold-the-network-and-zones.
 #[repr(C, align(4))]
@@ -934,8 +935,8 @@ pub struct ZonedNote<const N: usize>(pub [u8; N]);
 /// zero bytes that round it up to four.
 ///
 /// Name: provisional. A length carries its unit (`design/naming.md`, units).
-pub const fn zoned_note_bytes(zones: &[&str]) -> usize {
-    (HEADER_BYTES + NAME_FIELD_BYTES + zoned_descriptor_bytes(zones)).next_multiple_of(4)
+pub const fn zoned_note_size_bytes(zones: &[&str]) -> usize {
+    (HEADER_BYTES + NAME_FIELD_BYTES + zoned_descriptor_size_bytes(zones)).next_multiple_of(4)
 }
 
 impl<const N: usize> ZonedNote<N> {
@@ -944,8 +945,8 @@ impl<const N: usize> ZonedNote<N> {
     /// Name: provisional, minted 2026-10-19 (UTC) by milestone/892-installed-programs-hold-the-network-and-zones.
     pub const fn of<const LEN: usize>(m: &Manifest, zones: &[&str]) -> Self {
         assert!(
-            N == zoned_note_bytes(zones),
-            "N must be zoned_note_bytes(zones)"
+            N == zoned_note_size_bytes(zones),
+            "N must be zoned_note_size_bytes(zones)"
         );
         let mut out = [0u8; N];
         let d: [u8; LEN] = encode_zoned(m, zones);
@@ -955,7 +956,7 @@ impl<const N: usize> ZonedNote<N> {
 }
 
 /// **A whole version 3 manifest note**, padded after its descriptor to the note's 4-byte
-/// alignment. `N` is [`serviced_note_bytes`] of the zones. What [`carry!`]'s `service =` form
+/// alignment. `N` is [`serviced_note_size_bytes`] of the zones. What [`carry!`]'s `service =` form
 /// places, with or without `zones =`.
 ///
 /// Name: provisional, minted 2026-10-28 (UTC) by milestone/911-scripted-installs-approval-file.
@@ -967,7 +968,7 @@ pub struct ServicedNote<const N: usize>(pub [u8; N]);
 ///
 /// Name: provisional. A length carries its unit (`design/naming.md`, units), and `descriptor`
 /// says which length, beside the whole note's.
-pub const fn serviced_descriptor_bytes(zones: &[&str]) -> usize {
+pub const fn serviced_descriptor_size_bytes(zones: &[&str]) -> usize {
     let mut len = DESCRIPTOR_BYTES + 1 + 1;
     let mut i = 0;
     while i < zones.len() {
@@ -981,12 +982,12 @@ pub const fn serviced_descriptor_bytes(zones: &[&str]) -> usize {
 /// zero bytes that round it up to four.
 ///
 /// Name: provisional. A length carries its unit (`design/naming.md`, units).
-pub const fn serviced_note_bytes(zones: &[&str]) -> usize {
-    (HEADER_BYTES + NAME_FIELD_BYTES + serviced_descriptor_bytes(zones)).next_multiple_of(4)
+pub const fn serviced_note_size_bytes(zones: &[&str]) -> usize {
+    (HEADER_BYTES + NAME_FIELD_BYTES + serviced_descriptor_size_bytes(zones)).next_multiple_of(4)
 }
 
 /// `m`, the zones it asks for (none allowed here, which only version 3 can say), and whether it
-/// asks to run as a service, as a version 3 descriptor. `LEN` is [`serviced_descriptor_bytes`] of `zones`.
+/// asks to run as a service, as a version 3 descriptor. `LEN` is [`serviced_descriptor_size_bytes`] of `zones`.
 /// It panics, a compile error in a constant, on what [`decode`] refuses: more than
 /// [`MAXIMUM_ZONES`] zones, zones not sorted ascending each once, or a zone the resolver would
 /// not spell.
@@ -1002,8 +1003,8 @@ pub const fn encode_serviced<const LEN: usize>(
         "a version 3 manifest asks for at most eight zones"
     );
     assert!(
-        LEN == serviced_descriptor_bytes(zones),
-        "LEN must be serviced_descriptor_bytes(zones)"
+        LEN == serviced_descriptor_size_bytes(zones),
+        "LEN must be serviced_descriptor_size_bytes(zones)"
     );
     let mut out = [0u8; LEN];
     // The first 56 bytes are the manifest, as version 1 spells it; `encode` wrote them into
@@ -1030,8 +1031,8 @@ impl<const N: usize> ServicedNote<N> {
     /// Name: provisional, minted 2026-10-28 (UTC) by milestone/911-scripted-installs-approval-file.
     pub const fn of<const LEN: usize>(m: &Manifest, zones: &[&str], service: bool) -> Self {
         assert!(
-            N == serviced_note_bytes(zones),
-            "N must be serviced_note_bytes(zones)"
+            N == serviced_note_size_bytes(zones),
+            "N must be serviced_note_size_bytes(zones)"
         );
         let mut out = [0u8; N];
         let d: [u8; LEN] = encode_serviced(m, zones, service);
@@ -1066,14 +1067,16 @@ macro_rules! carry {
     ($manifest:expr, zones = $zones:expr) => {
         #[used]
         #[unsafe(link_section = ".note.nife.manifest")] // wire literal
-        static MANIFEST_NOTE: $crate::ZonedNote<{ $crate::zoned_note_bytes($zones) }> =
-            $crate::ZonedNote::of::<{ $crate::zoned_descriptor_bytes($zones) }>(&$manifest, $zones);
+        static MANIFEST_NOTE: $crate::ZonedNote<{ $crate::zoned_note_size_bytes($zones) }> =
+            $crate::ZonedNote::of::<{ $crate::zoned_descriptor_size_bytes($zones) }>(
+                &$manifest, $zones,
+            );
     };
     ($manifest:expr, service = true) => {
         #[used]
         #[unsafe(link_section = ".note.nife.manifest")] // wire literal
-        static MANIFEST_NOTE: $crate::ServicedNote<{ $crate::serviced_note_bytes(&[]) }> =
-            $crate::ServicedNote::of::<{ $crate::serviced_descriptor_bytes(&[]) }>(
+        static MANIFEST_NOTE: $crate::ServicedNote<{ $crate::serviced_note_size_bytes(&[]) }> =
+            $crate::ServicedNote::of::<{ $crate::serviced_descriptor_size_bytes(&[]) }>(
                 &$manifest,
                 &[],
                 true,
@@ -1082,8 +1085,8 @@ macro_rules! carry {
     ($manifest:expr, zones = $zones:expr, service = true) => {
         #[used]
         #[unsafe(link_section = ".note.nife.manifest")] // wire literal
-        static MANIFEST_NOTE: $crate::ServicedNote<{ $crate::serviced_note_bytes($zones) }> =
-            $crate::ServicedNote::of::<{ $crate::serviced_descriptor_bytes($zones) }>(
+        static MANIFEST_NOTE: $crate::ServicedNote<{ $crate::serviced_note_size_bytes($zones) }> =
+            $crate::ServicedNote::of::<{ $crate::serviced_descriptor_size_bytes($zones) }>(
                 &$manifest, $zones, true,
             );
     };
@@ -1224,12 +1227,12 @@ pub const VERB_RECORD_BYTES: usize = moho_abi::grant::MAXIMUM_VERB_BYTES + 4;
 ///
 /// Name: provisional. A length carries its unit (`design/naming.md`, units), and `descriptor`
 /// says which length, beside the whole note's.
-pub const fn verbs_descriptor_bytes(count: usize) -> usize {
+pub const fn verbs_descriptor_size_bytes(count: usize) -> usize {
     8 + count * VERB_RECORD_BYTES
 }
 
 /// The bytes of a verb table. A `const fn`, so a program's table is computed by the compiler;
-/// `LEN` is [`verbs_descriptor_bytes`] of the table's length, named by the caller's type:
+/// `LEN` is [`verbs_descriptor_size_bytes`] of the table's length, named by the caller's type:
 ///
 /// ```
 /// use moho_abi::grant::{ManifestAuthorities, Verb, VerbGrant};
@@ -1237,7 +1240,7 @@ pub const fn verbs_descriptor_bytes(count: usize) -> usize {
 ///     VerbGrant { verb: Verb::new(b"fetch"), authorities: ManifestAuthorities::NETWORK },
 ///     VerbGrant { verb: Verb::new(b"list"), authorities: ManifestAuthorities::NONE },
 /// ];
-/// const BYTES: [u8; capability_manifest_note::verbs_descriptor_bytes(TABLE.len())] = capability_manifest_note::encode_verbs(TABLE);
+/// const BYTES: [u8; capability_manifest_note::verbs_descriptor_size_bytes(TABLE.len())] = capability_manifest_note::encode_verbs(TABLE);
 /// assert_eq!(capability_manifest_note::decode_verbs(&BYTES).unwrap().len(), TABLE.len());
 /// ```
 ///
@@ -1251,8 +1254,8 @@ pub const fn encode_verbs<const LEN: usize>(verbs: &[moho_abi::grant::VerbGrant]
         "a verb table holds at most 256 verbs"
     );
     assert!(
-        LEN == verbs_descriptor_bytes(verbs.len()),
-        "LEN must be verbs_descriptor_bytes(table.len())"
+        LEN == verbs_descriptor_size_bytes(verbs.len()),
+        "LEN must be verbs_descriptor_size_bytes(table.len())"
     );
     let mut out = [0u8; LEN];
     let version = VERBS_VERSION.to_le_bytes();
@@ -1415,7 +1418,7 @@ impl ExactSizeIterator for VerbsIter<'_> {}
 
 /// **A [`VERBS`] descriptor, decoded**, or why not. One table has one encoding, as [`decode`]
 /// enforces for a manifest: an unknown version, a count past [`MAXIMUM_VERBS`], a length that is
-/// not [`verbs_descriptor_bytes`] of the count, an empty word, a zero inside a word or a nonzero byte after it,
+/// not [`verbs_descriptor_size_bytes`] of the count, an empty word, a zero inside a word or a nonzero byte after it,
 /// a grant bit that names no authority, a nonzero pad, or records out of order or repeated, all
 /// refuse.
 pub fn decode_verbs(d: &[u8]) -> Result<Verbs<'_>, Error> {
@@ -1428,7 +1431,7 @@ pub fn decode_verbs(d: &[u8]) -> Result<Verbs<'_>, Error> {
     if count > MAXIMUM_VERBS {
         return Err(Error::BadField(4));
     }
-    if d.len() != verbs_descriptor_bytes(count) {
+    if d.len() != verbs_descriptor_size_bytes(count) {
         return Err(Error::WrongLength);
     }
     let mut previous: Option<&[u8]> = None;
@@ -1507,7 +1510,8 @@ mod verb_tests {
             authorities: ManifestAuthorities::INSTALLER,
         },
     ];
-    const PACKAGES_BYTES: [u8; verbs_descriptor_bytes(PACKAGES.len())] = encode_verbs(PACKAGES);
+    const PACKAGES_BYTES: [u8; verbs_descriptor_size_bytes(PACKAGES.len())] =
+        encode_verbs(PACKAGES);
 
     /// **A program's verb table round-trips, and so does an empty one**. What a distribution writes
     /// is what the decoder reads back, entry for entry, and the length is exactly the count's.
@@ -1531,7 +1535,7 @@ mod verb_tests {
             assert_eq!(walk.len(), left);
         }
         assert_eq!(walk.next(), None);
-        let empty: [u8; verbs_descriptor_bytes(0)] = encode_verbs(&[]);
+        let empty: [u8; verbs_descriptor_size_bytes(0)] = encode_verbs(&[]);
         assert!(decode_verbs(&empty).unwrap().is_empty());
     }
 
@@ -1541,7 +1545,7 @@ mod verb_tests {
     fn a_table_the_size_of_gits_round_trips() {
         let words: std::vec::Vec<std::string::String> =
             (0..175).map(|i| std::format!("verb{i:03}")).collect();
-        let mut d = std::vec![0u8; verbs_descriptor_bytes(words.len())];
+        let mut d = std::vec![0u8; verbs_descriptor_size_bytes(words.len())];
         d[..4].copy_from_slice(&VERBS_VERSION.to_le_bytes());
         d[4..8].copy_from_slice(&(words.len() as u32).to_le_bytes());
         for (i, w) in words.iter().enumerate() {
@@ -1645,8 +1649,8 @@ mod verb_tests {
     /// an eight-byte head. The layout is a wire format between the build and the loader.
     #[test]
     fn a_verb_record_is_twenty_bytes() {
-        assert_eq!(verbs_descriptor_bytes(0), 8);
-        assert_eq!(verbs_descriptor_bytes(1), 8 + 16 + 2 + 2);
+        assert_eq!(verbs_descriptor_size_bytes(0), 8);
+        assert_eq!(verbs_descriptor_size_bytes(1), 8 + 16 + 2 + 2);
     }
 
     /// **The full 256 verbs encode and decode**, the cap itself rather than one under it. The
@@ -1674,7 +1678,7 @@ mod verb_tests {
                 authorities: ManifestAuthorities::CATALOG,
             })
             .collect();
-        let bytes: [u8; verbs_descriptor_bytes(N)] = encode_verbs(&table);
+        let bytes: [u8; verbs_descriptor_size_bytes(N)] = encode_verbs(&table);
         let v = decode_verbs(&bytes).unwrap();
         assert_eq!(v.len(), N);
         assert!(!v.is_empty());
@@ -1716,7 +1720,7 @@ mod verb_tests {
                 authorities: ManifestAuthorities::CATALOG,
             },
         ];
-        let _: [u8; verbs_descriptor_bytes(2)] = encode_verbs(&unsorted);
+        let _: [u8; verbs_descriptor_size_bytes(2)] = encode_verbs(&unsorted);
     }
 }
 

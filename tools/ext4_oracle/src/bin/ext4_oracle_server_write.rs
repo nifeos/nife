@@ -35,11 +35,11 @@ use ext4_server::{BlockDevice, ErrorNumber, Server};
 use file_system_contract::directory::{self, rights};
 use file_system_contract::{block, extended_attribute, file_system};
 
-/// The image file as a block device of `logical_block_bytes`-byte sectors.
+/// The image file as a block device of `logical_block_size_bytes`-byte sectors.
 struct FileBlocks {
     file: File,
     size: u64,
-    logical_block_bytes: u32,
+    logical_block_size_bytes: u32,
     flushes: u64,
 }
 
@@ -87,8 +87,8 @@ impl BlockDevice for FileBlocks {
         Ok(self.flushes)
     }
 
-    fn logical_block_bytes(&mut self) -> Result<u32, ErrorNumber> {
-        Ok(self.logical_block_bytes)
+    fn logical_block_size_bytes(&mut self) -> Result<u32, ErrorNumber> {
+        Ok(self.logical_block_size_bytes)
     }
 }
 
@@ -395,7 +395,7 @@ fn main() {
         eprintln!("usage: ext4_oracle_server_write <image> <sector-size> < operations");
         std::process::exit(64);
     }
-    let logical_block_bytes: u32 = args[2]
+    let logical_block_size_bytes: u32 = args[2]
         .parse()
         .expect("the sector size is a number of bytes");
     let file = OpenOptions::new()
@@ -407,7 +407,7 @@ fn main() {
     let blocks = FileBlocks {
         file,
         size,
-        logical_block_bytes,
+        logical_block_size_bytes,
         flushes: 0,
     };
     let volume = match volume::mount_writable(blocks) {

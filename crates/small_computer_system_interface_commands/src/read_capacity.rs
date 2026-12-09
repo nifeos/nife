@@ -15,7 +15,7 @@ use crate::reply::{big_endian_u32, big_endian_u64, require};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Capacity {
     last_logical_block_address: u64,
-    logical_block_length_bytes: u32,
+    logical_block_size_bytes: u32,
 }
 
 /// The reply to `READ CAPACITY (10)`: a capacity, or the sign that only `READ CAPACITY (16)` can
@@ -65,7 +65,7 @@ impl ReadCapacity10Data {
         }
         Ok(Self::Capacity(Capacity {
             last_logical_block_address: u64::from(last),
-            logical_block_length_bytes: length,
+            logical_block_size_bytes: length,
         }))
     }
 }
@@ -101,7 +101,7 @@ impl Capacity {
         }
         Ok(Self {
             last_logical_block_address: last,
-            logical_block_length_bytes: length,
+            logical_block_size_bytes: length,
         })
     }
 
@@ -126,8 +126,9 @@ impl Capacity {
     ///
     /// Name: provisional.
     #[doc(alias = "LOGICAL_BLOCK_LENGTH_IN_BYTES")]
+    #[doc(alias = "LOGICAL BLOCK LENGTH IN BYTES")]
     #[must_use]
-    pub const fn logical_block_length_bytes(&self) -> u32 {
-        self.logical_block_length_bytes
+    pub const fn logical_block_size_bytes(&self) -> u32 {
+        self.logical_block_size_bytes
     }
 }

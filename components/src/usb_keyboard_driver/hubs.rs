@@ -22,19 +22,19 @@ impl Host {
             return Err((BringUpStep::NoRoomForDevice, 0));
         }
         let speed = device.context.speed;
-        self.transfer(d, SetupPacket::set_configuration(hub.configuration))?;
+        self.transfer(d, SetupPacket::set_configuration(hub.configuration()))?;
         let n = self.transfer(d, get_hub_descriptor(MAXIMUM_HUB_DESCRIPTOR_BYTES))?;
         // SAFETY: as in `configure`.
         let hub_descriptor = HubDescriptor::parse(&unsafe { control_buffer().as_slice() }[..n])
             .map_err(|r| (BringUpStep::HubFailed, hub_code(r)))?;
 
-        let endpoint = context::endpoint_index(hub.endpoint);
+        let endpoint = context::endpoint_index(hub.endpoint());
         // Alternate setting 0 runs a hub with a translator per port as one with a single
         // translator, so the slot never says it has several.
         let slot_context = SlotContext {
             entries: endpoint,
             hub: Some(context::Hub {
-                ports: hub_descriptor.ports,
+                ports: hub_descriptor.ports(),
                 multiple_transaction_translators: false,
                 think_time: TransactionTranslatorThinkTime::from_bit_times(
                     hub_descriptor.transaction_translator_think_time_bit_times(),
@@ -54,10 +54,10 @@ impl Host {
             endpoint.get() + 1,
             context::endpoint(
                 context::EndpointType::InterruptIn,
-                hub.maximum_packet_bytes,
-                extensible_host_controller_interface::interrupt_interval(speed, hub.interval),
+                hub.maximum_packet_size_bytes(),
+                extensible_host_controller_interface::interrupt_interval(speed, hub.interval()),
                 status.dequeue_pointer(),
-                hub_descriptor.status_change_bytes() as u16,
+                hub_descriptor.status_change_bitmap_size_bytes() as u16,
             ),
         );
         self.command(TransferRequestBlock::configure_endpoint(
@@ -69,7 +69,7 @@ impl Host {
             device.role = Role::Hub(HubState {
                 descriptor: hub_descriptor,
                 endpoint,
-                address: hub.endpoint,
+                address: hub.endpoint(),
                 status,
             });
         }
@@ -101,7 +101,8 @@ impl Host {
         else {
             return;
         };
-        let Some(count) = TransferByteCount::new(hub.descriptor.status_change_bytes() as u32)
+        let Some(count) =
+            TransferByteCount::new(hub.descriptor.status_change_bitmap_size_bytes() as u32)
         else {
             return;
         };
@@ -148,7 +149,7 @@ impl Host {
                 Some(Device {
                     role: Role::Hub(state),
                     ..
-                }) => state.descriptor.ports,
+                }) => state.descriptor.ports(),
                 _ => 0,
             };
             let Some(port) = NonZeroU8::new(next as u8).filter(|_| next <= u16::from(ports)) else {
@@ -361,7 +362,7 @@ impl Host {
         let mut bitmap = [0u8; 32];
         let got = hub
             .descriptor
-            .status_change_bytes()
+            .status_change_bitmap_size_bytes()
             .saturating_sub(residual as usize)
             .min(bitmap.len());
         for (i, b) in bitmap.iter_mut().enumerate().take(got) {

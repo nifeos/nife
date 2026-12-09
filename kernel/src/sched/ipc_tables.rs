@@ -265,8 +265,44 @@ pub(super) const MAXIMUM_KERNEL_EP_CHUNKS: usize =
 /// Ranked above the allocators, because the reaper (`finish_switch`) drops a dead `Thread` while
 /// holding it and that drop frees through the kernel MMU lock. Nothing under it allocates, so §9
 /// (locking)'s no-allocation-in-interrupt rule holds. See nifeos/record:notes/ipc-tables-lock-inventory.md.
-pub(super) static IPC_TABLES: InterruptSafeMutualExclusionLock<Option<IpcTables>> =
-    InterruptSafeMutualExclusionLock::new(rank::IPC_TABLES, None);
+///
+/// A ticket lock (`sync::InterruptSafeTicketLock`): every core's `schedule` takes it with interrupts
+/// masked, and a test-and-set lock let a core that released and retook it in a loop keep another
+/// core's `schedule` waiting for up to 170 ms. A waiter now waits for at most the cores that asked
+/// before it (`inter_process_communication_tables_wait_tests` in the system tests).
+pub(super) static IPC_TABLES: crate::sync::InterruptSafeTicketLock<Option<IpcTables>> =
+    crate::sync::InterruptSafeTicketLock::new_ticketed(rank::IPC_TABLES, None);
+
+/// [`IPC_TABLES`], held.
+///
+/// Name: provisional, minted 2026-12-08 (UTC) by lane/ipc-tables-ticket-lock.
+pub(super) type InterProcessCommunicationTablesGuard<'a> =
+    crate::sync::InterruptSafeTicketGuard<'a, Option<IpcTables>>;
+
+/// **Take [`IPC_TABLES`], run `f` holding it, and return how many counter ticks the lock took to get
+/// and what `queued` and `f` returned.** A system-test seam: the wait test
+/// (`inter_process_communication_tables_wait_tests`) contends the lock from every core through it.
+///
+/// `queued` runs once this core holds its place in line (after the ticket lock draws its ticket),
+/// and the wait counts from there, so it is the lock's alone: neither an interrupt handler nor the
+/// host descheduling this core before it joined the line adds to it. Interrupts are masked for the
+/// whole call. `queued` and `f` run with interrupts masked, and `f` with the lock held, so neither
+/// may take a lock of rank `IPC_TABLES` or above.
+///
+/// Name: provisional, minted 2026-12-08 (UTC) by lane/ipc-tables-ticket-lock.
+#[cfg(feature = "system_tests")]
+pub fn with_inter_process_communication_tables_held<Q, R>(
+    queued: impl FnOnce() -> Q,
+    f: impl FnOnce() -> R,
+) -> (u64, Q, R) {
+    let mut joined = None;
+    let guard = IPC_TABLES.lock_queued(|| joined = Some((crate::arch::timer::now(), queued())));
+    let (start, queued) = joined.expect("lock_queued calls queued before it returns");
+    let waited = crate::arch::timer::now().saturating_sub(start);
+    let result = f();
+    drop(guard);
+    (waited, queued, result)
+}
 
 /// The scheduler before anything is in it, as an installed scheduler, in `.rodata`. [`initialize`]
 /// copies its bytes into [`IPC_TABLES`] with `ptr::copy_nonoverlapping`, so an unoptimised build

@@ -431,7 +431,7 @@ fn grant_file_service(
 /// The second virtio disk, registered and handed over unmounted: its transport, its interrupt and
 /// its DMA run (the rings page, then the transfer pages) staged as block device instance 1, and a
 /// fresh client-window pool at slot 6. The run's physical base is also written into its first page, as
-/// [`boot_virtual_io_rng_device`]'s is, for the progenitor to relay as the driver's `arg1`.
+/// `boot_virtual_io_rng_device`'s is, for the progenitor to relay as the driver's `arg1`.
 ///
 /// The device is bound to no thread, so it outlives a driver that dies and its restart is
 /// endowed with the same one. `None`, leaving nothing granted, when the transport refuses it.
@@ -828,7 +828,74 @@ fn grant_mounted_file_service(tid: crate::thread::ThreadId) -> (u64, Option<u64>
 /// The trio carries `GRANT` so the progenitor can delegate it to the entropy service it builds; a
 /// boot with no virtio-rng has no record for it on the boot information page, and the progenitor
 /// builds the service on the page's seed-instruction fact instead. See
-/// [`boot_virtual_io_rng_device`] and nifeos/record:notes/progenitor-boot.md.
+/// `boot_virtual_io_rng_device` and nifeos/record:notes/progenitor-boot.md.
+///
+/// On aarch64 the source is the PCI function behind the SMMU, granted direct
+/// ([`grant_pci_entropy_source`]); the one virtio-mmio entropy device the runner keeps is reported
+/// unconfined and no driver is started for it (milestone 1203 (the aarch64 and riscv64 runners
+/// move virtio to PCI behind their IOMMU)).
+#[cfg(target_arch = "aarch64")]
+fn grant_entropy_source(information: &mut BootInformation) -> Option<VirtualIoBootGrant> {
+    report_unconfined_entropy_device();
+    grant_pci_entropy_source(information);
+    None
+}
+
+/// Say that the virtio-mmio entropy device is there and has no driver. No IOMMU fronts the mmio
+/// bus, so nothing could confine a driver's DMA, and since milestone 1203 (the aarch64 and riscv64
+/// runners move virtio to PCI behind their IOMMU) no starter takes a device on that bus.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/1203-runners-virtio-pci.
+#[cfg(target_arch = "aarch64")]
+fn report_unconfined_entropy_device() {
+    if let Some(d) = crate::virtual_io::find_entropy_device() {
+        crate::println!(
+            "  entropy   : a virtio-mmio device at {:#x}, unconfined (no IOMMU fronts that bus); \
+             no driver is started for it",
+            d.mmio_phys
+        );
+    }
+}
+
+/// Stage the virtio-rng function behind the SMMU, granted direct, as entropy instance 0. A function
+/// with no vector of its own is not granted, since its driver would share an interrupt line (milestone 1065
+/// (MSI replaces the interrupt lines on aarch64 and riscv64)); a refused carve or an IOMMU that
+/// will not confine it stages nothing either, and the boot then has no entropy source.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/1203-runners-virtio-pci.
+#[cfg(target_arch = "aarch64")]
+fn grant_pci_entropy_source(information: &mut BootInformation) {
+    let Some(d) = crate::pci::find_rng_device() else {
+        return;
+    };
+    if d.msix_vector == crate::pci::VIRTUAL_IO_MSIX_NO_VECTOR {
+        crate::println!(
+            "  entropy   : the virtio-rng function has no vector of its own; not granted"
+        );
+        return;
+    }
+    match virtual_io_grant::choose_for_hand_over(&d) {
+        Ok((window, registers)) => {
+            if let Err(DirectRefusal::Carve) = stage_direct(
+                information,
+                &DirectStage {
+                    device: (Kind::VIRTUAL_IO_ENTROPY, 0),
+                    name: "entropy",
+                    function: (&d, d.intid, Some(d.rid)),
+                    grant: (&window, registers),
+                    pages: super::entropy_service::DMA_PAGE_FRAMES as usize,
+                },
+                ::driver_process_contract::device_hand_off::EntropyRole::Interrupt,
+            ) {
+                // `stage_direct` has printed why.
+            }
+        }
+        Err(why) => crate::println!("  entropy   : REFUSED, no direct grant ({why:?})"),
+    }
+}
+
+/// [`grant_entropy_source`] where the bus is virtio-mmio.
+#[cfg(not(target_arch = "aarch64"))]
 fn grant_entropy_source(information: &mut BootInformation) -> Option<VirtualIoBootGrant> {
     let virtual_io_rng = boot_virtual_io_rng_device();
     if let Some(g) = &virtual_io_rng {
