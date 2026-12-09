@@ -277,6 +277,13 @@ impl<V: Volume> Server<V> {
     /// since the change may not survive, and the work stays uncommitted under its deadline, as
     /// [`Server::commit_if_due`] leaves it. A request that changed nothing commits nothing.
     ///
+    /// # BUGS
+    ///
+    /// - A refused commit answers the request with an error, yet its change stays in the running
+    ///   transaction, and a later commit (on the deadline, or with the next change) may still make
+    ///   it durable: a client told that a request failed can find it applied. The contract leaves
+    ///   this open; nifeos/nife#4634 holds the question of what a reply promises.
+    ///
     /// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-cut-over.
     pub fn handle_and_commit(
         &mut self,
