@@ -6,6 +6,8 @@
 //! Name: provisional 2026-10-11 (UTC), milestone 844's lane. calef deferred every module name
 //! in §273 to a name-ratification pass.
 
+use moho_abi::service_error::Code;
+
 use super::*;
 
 /// **The shell's position inside the one directory capability it holds**, and the capabilities it
@@ -23,7 +25,7 @@ pub(super) struct Nav {
     /// **The rights the root capability carries**, as this shell was told at spawn.
     ///
     /// It is told rather than asking, and that is a gap in the contract rather than a shortcut:
-    /// `file_system_contract` has no verb that reports what a handle carries. It matters because `OPENDIR`
+    /// `moho_abi::file_system` has no verb that reports what a handle carries. It matters because `OPENDIR`
     /// refuses (`EPERM`) when the intersection is smaller than the request, so a shell that asked
     /// for `directory::rights::ALL` from a narrower capability could not `cd` at all. See nifeos/record:notes/shell-navigation.md.
     pub(super) rights: u64,
@@ -263,7 +265,7 @@ impl Nav {
         );
         if r < 0 {
             self.unwind(w);
-            return Err(Say::Failed(-r as i32));
+            return Err(Say::Failed(r));
         }
         w.tmp[w.n] = r as u64;
         w.n += 1;
@@ -468,7 +470,7 @@ impl Nav {
         self.act(token, |nav, t, handle, name| {
             let r = nav.name_call_in(t, file_system::Operation::MKDIR, handle, name, t.rights);
             if r < 0 {
-                Say::Failed(-r as i32)
+                Say::Failed(r)
             } else {
                 nav.close_in(t, r as u64);
                 Say::Nothing
@@ -525,16 +527,11 @@ impl Nav {
             if r >= 0 {
                 nav.close_in(t, r as u64);
             } else {
-                let errno = -r as i32;
                 // `CREATE` is create, not create-or-open (DECISIONS §27): an existing name answers
-                // `EEXIST`, which is exactly the outcome this half of `touch` wants for a name that
-                // is already there. Not in `file_system_contract::directory`'s named list, for
-                // `components/src/rm.rs::ENOENT`'s reason: this contract answers it from one rung only,
-                // so there is nothing else in this program that would collide with a local name for
-                // it.
-                const EEXIST: i32 = 17;
-                if errno != EEXIST {
-                    return Say::Failed(errno);
+                // `AlreadyExists`, which is exactly the outcome this half of `touch` wants for a
+                // name that is already there.
+                if r != Code::AlreadyExists.word() {
+                    return Say::Failed(r);
                 }
             }
 
@@ -555,7 +552,7 @@ impl Nav {
                 ),
             };
             if r < 0 {
-                return Say::Failed(-r as i32);
+                return Say::Failed(r);
             }
             Say::Nothing
         })
@@ -661,7 +658,7 @@ impl Nav {
             )
             .0 as i64;
             if n < 0 {
-                return Say::Failed(-n as i32);
+                return Say::Failed(n);
             }
             if n == 0 {
                 break;

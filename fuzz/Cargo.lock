@@ -94,6 +94,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "caretaker_start_conventions"
+version = "0.1.0"
+dependencies = [
+ "moho_abi",
+]
+
+[[package]]
 name = "cc"
 version = "1.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -230,15 +237,11 @@ version = "0.1.0-pre.1"
 source = "git+https://github.com/partsfoundry/ethernet_link_state?rev=d608c86cd4e83bc9c24069e0b15bbb4b4295e133#d608c86cd4e83bc9c24069e0b15bbb4b4295e133"
 
 [[package]]
-name = "file_system_contract"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/file_system_contract?rev=bbb23be27de64a8a7ecb616dc969b6c1cd6969f7#bbb23be27de64a8a7ecb616dc969b6c1cd6969f7"
-
-[[package]]
 name = "file_system_fixture"
 version = "0.1.0"
 dependencies = [
- "file_system_contract",
+ "caretaker_start_conventions",
+ "moho_abi",
 ]
 
 [[package]]
@@ -256,7 +259,6 @@ dependencies = [
  "device_tree_blob",
  "device_tree_patch",
  "domain_name_resolution_contract",
- "file_system_contract",
  "globally_unique_id_partition_table",
  "grant_plan",
  "http_response",
@@ -356,8 +358,8 @@ source = "git+https://github.com/partsfoundry/jh7110_clock_and_reset?rev=bef6a0c
 
 [[package]]
 name = "jh7110_entropy"
-version = "0.3.0-pre.3"
-source = "git+https://github.com/partsfoundry/jh7110_entropy?rev=f0cd1be03a8dc8d885e2d453de9d57b8160fb998#f0cd1be03a8dc8d885e2d453de9d57b8160fb998"
+version = "0.3.0-pre.4"
+source = "git+https://github.com/partsfoundry/jh7110_entropy?rev=d7ec947cdb0634fbf09bb00be4f3af71eed19246#d7ec947cdb0634fbf09bb00be4f3af71eed19246"
 
 [[package]]
 name = "jh7110_pci_express"
@@ -477,7 +479,7 @@ dependencies = [
 [[package]]
 name = "moho_abi"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/nifeos/moho_abi?rev=b710d5977191dd44a6f802eb9312369351e875c6#b710d5977191dd44a6f802eb9312369351e875c6"
+source = "git+https://github.com/nifeos/moho_abi?rev=2db6ef61f3af520cd5a6e49667a38032898a9652#2db6ef61f3af520cd5a6e49667a38032898a9652"
 
 [[package]]
 name = "nifefs"
@@ -609,7 +611,7 @@ name = "redoxfs_server"
 version = "0.1.0"
 dependencies = [
  "capability_manifest_note",
- "file_system_contract",
+ "caretaker_start_conventions",
  "file_system_fixture",
  "globally_unique_id_partition_table",
  "memory_region_heap",
@@ -691,9 +693,9 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 [[package]]
 name = "subtree_scope"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/subtree_scope?rev=02115e84d1ebfee1bf3aa36cc428c78503d38b6c#02115e84d1ebfee1bf3aa36cc428c78503d38b6c"
+source = "git+https://github.com/nifeos/subtree_scope?rev=21cfd7da82635f635bf546ae2849ef998366f00e#21cfd7da82635f635bf546ae2849ef998366f00e"
 dependencies = [
- "file_system_contract",
+ "moho_abi",
 ]
 
 [[package]]

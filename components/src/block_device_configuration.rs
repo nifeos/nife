@@ -5,7 +5,8 @@
 //!
 //! Name: provisional, minted 2026-11-28 (UTC) by lane/190-logical-block-size.
 
-use file_system_contract::block;
+use moho_abi::block;
+use moho_abi::service_error::Code;
 
 use crate::block_driver_roles::*;
 
@@ -75,7 +76,7 @@ pub(crate) fn logical_block_size_bytes(reported: Option<u32>) -> i64 {
         {
             i64::from(bytes)
         }
-        Some(_) => file_system_contract::error::word(22), // EINVAL
+        Some(_) => Code::InvalidInput.word(), // EINVAL
     }
 }
 

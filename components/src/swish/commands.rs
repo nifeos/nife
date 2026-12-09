@@ -3,6 +3,8 @@
 //!
 //! Name: provisional (lane maintainer/split-parents-to-zero, 2026-10-13 UTC).
 
+use moho_abi::service_error::Code;
+
 use super::*;
 
 /// **Run one line if it is a navigation builtin**, calling `each` for every entry a listing
@@ -287,7 +289,7 @@ pub(super) fn user(nav: &mut Nav, verb: grant_plan::UserVerb<'_>) {
         h = nav.name_call_in(t, file_system::Operation::OPEN, file_system::ROOT, file, 0);
     }
     if h < 0 {
-        return say(Say::Failed(-h as i32));
+        return say(Say::Failed(h));
     }
     let h = h as u64;
     let truncated = call(
@@ -307,9 +309,11 @@ pub(super) fn user(nav: &mut Nav, verb: grant_plan::UserVerb<'_>) {
     .0 as i64;
     nav.close_in(t, h);
     if truncated < 0 || wrote != n as i64 {
-        return say(Say::Failed(
-            if truncated < 0 { -truncated } else { 5 } as i32
-        ));
+        return say(Say::Failed(if truncated < 0 {
+            truncated
+        } else {
+            Code::InputOutputError.word()
+        }));
     }
     print(if suspend {
         b"  suspended "
