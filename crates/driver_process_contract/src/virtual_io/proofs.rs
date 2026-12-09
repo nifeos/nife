@@ -51,10 +51,10 @@ fn the_window_never_maps_a_withheld_page() {
         end: kani::any(),
     };
     kani::assume(withheld.start < withheld.end);
-    let bar_bytes: [u64; 6] = kani::any();
-    if let Ok(window) = register_window(&structures, &bar_bytes, &[withheld]) {
+    let bar_size_bytes: [u64; 6] = kani::any();
+    if let Ok(window) = register_window(&structures, &bar_size_bytes, &[withheld]) {
         for p in window.pages() {
-            assert!(p.offset + PAGE_BYTES <= bar_bytes[usize::from(p.bar)]);
+            assert!(p.offset + PAGE_BYTES <= bar_size_bytes[usize::from(p.bar)]);
             assert!(
                 !(p.bar == withheld.bar
                     && withheld.start < p.offset + PAGE_BYTES

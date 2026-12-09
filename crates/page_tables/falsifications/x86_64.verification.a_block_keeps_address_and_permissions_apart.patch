@@ -19,7 +19,7 @@ index b10f0b4b8..436e79c45 100644
          match size {
              PageSize::FourKibibytes => Some(Self::leaf_entry(physical_address, flags)),
              PageSize::TwoMebibytes | PageSize::OneGibibyte => Some(
--                (physical_address & ADDR_MASK & !(size.bytes() - 1))
+-                (physical_address & ADDR_MASK & !(size.size_bytes() - 1))
 +                (physical_address & ADDR_MASK)
                      | P
                      | PS

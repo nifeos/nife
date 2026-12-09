@@ -21,7 +21,7 @@ pub(super) fn refill_and_take(cache: &mut Cache, c: Class) -> *mut u8 {
     {
         let mut g = lock();
         let inner = g.inner();
-        // SAFETY: each block is the heap's, `class_bytes(c)` long, on the grid, and handed out
+        // SAFETY: each block is the heap's, `class_size_bytes(c)` long, on the grid, and handed out
         // to nobody else.
         unsafe { cache.refill(c, || heap_alloc(inner, class_layout(c))) };
     }

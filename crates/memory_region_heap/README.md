@@ -65,7 +65,7 @@ let small = Layout::from_size_align(100, 8).unwrap();
 // SAFETY: the layout has a nonzero size.
 let p = unsafe { heap.alloc(small) };
 assert!(!p.is_null());
-assert_eq!(heap.committed_bytes(), 8 * 4096); // the first grow maps the minimum step
+assert_eq!(heap.committed_size_bytes(), 8 * 4096); // the first grow maps the minimum step
 
 let too_big = Layout::from_size_align(17 * 4096, 8).unwrap();
 // SAFETY: the layout has a nonzero size.

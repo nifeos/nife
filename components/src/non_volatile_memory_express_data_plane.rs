@@ -358,7 +358,7 @@ fn serve(mut plane: Plane) -> ! {
             // The namespace's formatted LBA size, from IDENTIFY through the handoff.
             block::Operation::GET_LOGICAL_BLOCK_BYTES => plane
                 .handoff
-                .logical_block_bytes()
+                .logical_block_size_bytes()
                 .map_or(file_system_contract::error::word(22), i64::from), // EINVAL: cannot say
             block::Operation::FLUSH => {
                 let cid = plane.next_cid();

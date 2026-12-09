@@ -75,7 +75,7 @@ Encode a manifest at compile time and read it back:
 
 ```rust
 use capability_manifest_note::{
-    DESCRIPTOR_BYTES, Error, asks_service, decode, encode, encode_zoned, zoned_descriptor_bytes,
+    DESCRIPTOR_BYTES, Error, asks_service, decode, encode, encode_zoned, zoned_descriptor_size_bytes,
     zones,
 };
 use moho_abi::grant::{
@@ -124,7 +124,7 @@ assert_eq!(decode(&later), Err(Error::UnknownVersion));
 
 // The same ask with two resolver zones: the root and one domain, sorted.
 const ZONES: &[&str] = &["", "example.net"];
-const ZONED: [u8; zoned_descriptor_bytes(ZONES)] = encode_zoned(&ASKS, ZONES);
+const ZONED: [u8; zoned_descriptor_size_bytes(ZONES)] = encode_zoned(&ASKS, ZONES);
 assert_eq!(decode(&ZONED), Ok(ASKS));
 let asked: Vec<&[u8]> = zones(&ZONED).unwrap().iter().collect();
 assert_eq!(asked, [b"".as_slice(), b"example.net"]);

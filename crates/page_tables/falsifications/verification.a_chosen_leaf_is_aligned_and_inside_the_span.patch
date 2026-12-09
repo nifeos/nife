@@ -18,7 +18,7 @@ index cf9e4a78a..412431440 100644
 @@ -72,7 +72,7 @@ impl PageSize {
              size: PageSize,
          ) -> bool {
-             let bytes = size.bytes();
+             let bytes = size.size_bytes();
 -            (virtual_address | physical_address) & (bytes - 1) == 0 && remaining >= bytes
 +            (virtual_address | physical_address) & (bytes - 1) == 0
          }

@@ -211,14 +211,14 @@ pub unsafe fn bring_up<D>(
                 report.had_select_parent = true;
             }
             Step::DeassertReset(id) => {
-                let Some(bit) = domain.reset_bit_physical_address(location, id) else {
+                let Some(bit) = domain.reset_bit_physical_addresses(location, id) else {
                     report.rejected += 1;
                     continue;
                 };
                 let assert = phys_to_virt(bit.assert_physical_address) as *mut u32;
                 let status = phys_to_virt(bit.status_physical_address) as *const u32;
                 // SAFETY: the window is device-mapped per this function's contract, and
-                // `reset_bit_physical_address` returned `Some`, so both words are whole inside it.
+                // `reset_bit_physical_addresses` returned `Some`, so both words are whole inside it.
                 let before = unsafe { core::ptr::read_volatile(assert) };
                 // SAFETY: as above. A read-modify-write, and it must be one: this word holds up
                 // to 32 resets and clobbering it would release or hold every other line in the

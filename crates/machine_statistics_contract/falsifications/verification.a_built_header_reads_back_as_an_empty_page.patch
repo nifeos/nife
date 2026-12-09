@@ -12,9 +12,9 @@ diff --git a/crates/machine_statistics_contract/src/lib.rs b/crates/machine_stat
 @@ -209,7 +209,7 @@
      let mut line = [0u64; word::LINE_WORDS];
      line[word::header::MAGIC] = u64::from_le_bytes(MAGIC);
-     line[word::header::FRAME_BYTES] = frame_bytes;
+     line[word::header::FRAME_BYTES] = frame_size_bytes;
 -    line[word::header::TICK_HERTZ] = tick_hertz;
-+    line[word::header::TICK_HERTZ] = frame_bytes;
++    line[word::header::TICK_HERTZ] = frame_size_bytes;
      line
  }
  

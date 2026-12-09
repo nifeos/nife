@@ -134,7 +134,7 @@ fn device_claims(each: &mut dyn FnMut(Claim)) {
         each(Claim {
             what: "pci ecam",
             lo: ecam,
-            hi: ecam + crate::pci::ecam_bytes().min(ecam_size),
+            hi: ecam + crate::pci::ecam_size_bytes().min(ecam_size),
             flags: Flags::device(),
             guarded: false,
         });

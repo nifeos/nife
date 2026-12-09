@@ -35,7 +35,7 @@ pub struct SegmentPlacement {
     /// `p_paddr`, where the segment ships.
     pub physical_address: u64,
     /// `p_memsz`, the bytes it occupies in memory.
-    pub memory_bytes: u64,
+    pub memory_size_bytes: u64,
 }
 
 impl From<Segment<'_>> for SegmentPlacement {
@@ -43,7 +43,7 @@ impl From<Segment<'_>> for SegmentPlacement {
         Self {
             virtual_address: segment.virtual_address(),
             physical_address: segment.physical_address(),
-            memory_bytes: segment.memory_bytes(),
+            memory_size_bytes: segment.memory_bytes(),
         }
     }
 }
@@ -69,7 +69,7 @@ pub fn physical_span(
         last = last.max(
             segment
                 .physical_address
-                .saturating_add(segment.memory_bytes),
+                .saturating_add(segment.memory_size_bytes),
         );
     }
     if !any {
@@ -93,7 +93,7 @@ pub fn physical_span(
 /// (`EntryNotExecutable`); a return value rather than a panic for [`physical_span`]'s reason.
 pub fn physical_entry(entry: u64, segments: impl Iterator<Item = SegmentPlacement>) -> Option<u64> {
     segments
-        .filter(|s| entry >= s.virtual_address && entry - s.virtual_address < s.memory_bytes)
+        .filter(|s| entry >= s.virtual_address && entry - s.virtual_address < s.memory_size_bytes)
         .map(|s| s.physical_address + (entry - s.virtual_address))
         .next()
 }
@@ -233,7 +233,7 @@ mod tests {
         SegmentPlacement {
             virtual_address: paddr + 0xffff_ffff_8000_0000,
             physical_address: paddr,
-            memory_bytes: memsz,
+            memory_size_bytes: memsz,
         }
     }
 
@@ -243,7 +243,7 @@ mod tests {
         let text = SegmentPlacement {
             virtual_address: 0xffff_0000_4008_0000,
             physical_address: 0x4008_0000,
-            memory_bytes: 0x2_0000,
+            memory_size_bytes: 0x2_0000,
         };
         assert_eq!(
             physical_entry(0xffff_0000_4008_0040, [text].into_iter()),
@@ -253,7 +253,7 @@ mod tests {
         let boot = SegmentPlacement {
             virtual_address: 0x200_0000,
             physical_address: 0x200_0000,
-            memory_bytes: 0x1000,
+            memory_size_bytes: 0x1000,
         };
         assert_eq!(
             physical_entry(0x200_0010, [boot].into_iter()),
@@ -270,12 +270,12 @@ mod tests {
         let first = SegmentPlacement {
             virtual_address: 0xffff_0000_4008_0000,
             physical_address: 0x4008_0000,
-            memory_bytes: 0x1000,
+            memory_size_bytes: 0x1000,
         };
         let second = SegmentPlacement {
             virtual_address: 0xffff_0000_4008_1000,
             physical_address: 0x5000_0000,
-            memory_bytes: 0x1000,
+            memory_size_bytes: 0x1000,
         };
         assert_eq!(
             physical_entry(0xffff_0000_4008_1000, [first, second].into_iter()),
@@ -321,7 +321,7 @@ mod tests {
         let trampoline = SegmentPlacement {
             virtual_address: 0x8000,
             physical_address: 0x16_6000,
-            memory_bytes: 0xe0,
+            memory_size_bytes: 0xe0,
         };
         assert_eq!(
             physical_span([seg(0x10_0000, 0x14), trampoline].into_iter(), 4096),
