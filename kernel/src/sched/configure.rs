@@ -81,8 +81,9 @@ pub fn grant_cycle_counter_to_current() {
 /// current-CPU page, or zero if the space has none.
 ///
 /// `thread_pointer` comes from `CONFIGURE`'s sixth argument register, zero for none. Refused with
-/// `BadPointer` before anything is bound if it is neither zero nor a user address. The space, the
-/// entry and the pointer are set in one critical section, so a racing `START` sees all or none.
+/// `BadPointer` before anything is bound if it is neither zero nor a user address, or if `entry`
+/// or `user_sp` lies outside the user half ([`is_user_entry`]). The space, the entry and the
+/// pointer are set in one critical section, so a racing `START` sees all or none.
 ///
 /// Name: provisional (milestone 812 (`std::thread::spawn` runs real threads in one address space)'s
 /// lane, 2026-10-10 UTC).
@@ -93,7 +94,7 @@ pub fn configure_thread_control_block_with_thread_pointer(
     aspace_name: u64,
     thread_pointer: u64,
 ) -> Result<u64, moho_abi::Error> {
-    if !is_thread_pointer(thread_pointer) {
+    if !is_thread_pointer(thread_pointer) || !is_user_entry(entry, user_sp) {
         return Err(moho_abi::Error::BadPointer);
     }
     {
@@ -134,7 +135,8 @@ pub fn configure_thread_control_block_with_thread_pointer(
 /// process `pid` and set its entry, stack and thread pointer, so it runs in the process's space
 /// with the process's capability table. Returns the thread's current-CPU page address.
 ///
-/// `Gone` for a process that has ended; `TableFull` when the process has no thread page left;
+/// `BadPointer` for a thread pointer, entry or stack pointer the embryo rule above refuses, before
+/// anything changes. `Gone` for a process that has ended; `TableFull` when the process has no thread page left;
 /// `WrongState` for a thread that is not an unconfigured embryo; `SlotOccupied` for one that
 /// carries a slot the process's table already holds (`process::join`). Nothing changes on a
 /// refusal.
@@ -147,7 +149,7 @@ pub fn configure_thread_control_block_joining(
     pid: super::ProcessId,
     thread_pointer: u64,
 ) -> Result<u64, moho_abi::Error> {
-    if !is_thread_pointer(thread_pointer) {
+    if !is_thread_pointer(thread_pointer) || !is_user_entry(entry, user_sp) {
         return Err(moho_abi::Error::BadPointer);
     }
     // The thread page first, because the registry's lock ranks above `IPC_TABLES`.
@@ -184,8 +186,29 @@ pub fn configure_thread_control_block_joining(
 /// because `x86_64`'s `wrmsr` to `IA32_FS_BASE` raises `#GP` in the kernel on a non-canonical
 /// value. The same rule on every architecture (§19 (architectural parity is a tenet)).
 fn is_thread_pointer(value: u64) -> bool {
+    value == 0 || is_user_address(value)
+}
+
+/// Whether `entry` and `user_sp` both lie in the user half, each architecture by its own split
+/// (`crate::arch::mmu::Format`'s, so aarch64 bit 48, `x86_64` bit 47, riscv64 Sv39 bit 38).
+///
+/// Not mapping or alignment: an entry or a stack nobody mapped faults the program that chose it, in
+/// user mode. The half matters because `x86_64`'s `iretq` to a non-canonical RIP raises `#GP` in
+/// ring 0, after the exit `swapgs` has loaded the user's GS base, which took the whole kernel down
+/// with a double fault (`arch::x86_64` trap.s, `isr_restore`, has the exit-side check that stands
+/// behind this one). The same rule on every architecture (§19 (architectural parity is a tenet)),
+/// which is also the strict reading of "a user address" on the two where the return would only
+/// fault the program.
+///
+/// Name: provisional (lane/x86-noncanonical-user-rip, 2026-12-08 UTC).
+fn is_user_entry(entry: u64, user_sp: u64) -> bool {
+    is_user_address(entry) && is_user_address(user_sp)
+}
+
+/// Whether `value` lies in the low (user) half of this architecture's address space.
+fn is_user_address(value: u64) -> bool {
     use page_tables::PageFormat;
-    value == 0 || crate::arch::mmu::Format::is_in_half(page_tables::Half::Low, value)
+    crate::arch::mmu::Format::is_in_half(page_tables::Half::Low, value)
 }
 
 /// **The calling thread's thread pointer**, for the first entry to user mode: riscv64's

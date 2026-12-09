@@ -464,3 +464,66 @@ fn a_span_that_is_not_whole_pages_is_refused() {
         Err(MapError::Misaligned)
     );
 }
+
+/// **`Ia32e` never maps the top page of the user half, as a page or inside a block**, and the
+/// page below it maps. A ring-3 instruction in that page could end at the canonical edge, and a
+/// return to the address after it would fault in ring 0 (`PageFormat::LOW_HALF_MAPPING_END`).
+/// aarch64 keeps no such page and maps its last one, so the refusal is `Ia32e`'s alone.
+///
+/// Falsification: replayable `crates/page_tables/falsifications/blocks.the_top_user_page_is_never_mapped_on_ia32e.patch`
+#[test]
+fn the_top_user_page_is_never_mapped_on_ia32e() {
+    let top = (1u64 << 47) - PAGE_SIZE;
+    let pool = Pool::new(16);
+    let mut m = pool.mapper::<Ia32e>(Half::Low);
+    assert_eq!(
+        m.map(top, PA, Flags::user_data()),
+        Err(MapError::ReservedPage),
+        "the top page of the x86_64 user half was mapped",
+    );
+    assert_eq!(
+        m.map_block(
+            (1 << 47) - TWO_MEBIBYTES,
+            PA,
+            PageSize::TwoMebibytes,
+            Flags::user_data()
+        ),
+        Err(MapError::ReservedPage),
+        "a block reaching the top page of the x86_64 user half was mapped",
+    );
+    assert_eq!(
+        m.map_block(
+            (1 << 47) - ONE_GIBIBYTE,
+            PA,
+            PageSize::OneGibibyte,
+            Flags::user_data()
+        ),
+        Err(MapError::ReservedPage),
+    );
+    assert_eq!(
+        m.map(top - PAGE_SIZE, PA, Flags::user_data()),
+        Ok(()),
+        "the page below the top one is an ordinary user page",
+    );
+    drop(m);
+
+    let pool = Pool::new(16);
+    let mut m = pool.mapper::<Aarch64>(Half::Low);
+    assert_eq!(m.map((1 << 48) - PAGE_SIZE, PA, Flags::user_data()), Ok(()),);
+    drop(m);
+
+    // A block that ends exactly at the end of the mappable half is inside it, so the bound is
+    // exclusive of the end and not of the block's last byte.
+    let pool = Pool::new(16);
+    let mut m = pool.mapper::<Aarch64>(Half::Low);
+    assert_eq!(
+        m.map_block(
+            (1 << 48) - TWO_MEBIBYTES,
+            PA,
+            PageSize::TwoMebibytes,
+            Flags::user_data()
+        ),
+        Ok(()),
+        "a block ending exactly at the top of the aarch64 user half is an ordinary user block",
+    );
+}

@@ -15,10 +15,9 @@ socket (`left: 1007`, bit 4 clear). The hunk is portable code, so one patch serv
 riscv64 and x86_64 were not replayed by hand.
 
 diff --git a/components/src/socket_server.rs b/components/src/socket_server.rs
-index 5e2b1b9d6..7faffc0d5 100644
 --- a/components/src/socket_server.rs
 +++ b/components/src/socket_server.rs
-@@ -138,7 +138,12 @@ pub(crate) fn server(mut dev: Nic, grant_word: u64) -> ! {
+@@ -185,7 +185,12 @@
  
          // **The front door makes sockets and does nothing else** (§255 (each socket is its own
          // capability)). A badge outside the socket range is a front door, whoever badged it.
@@ -26,13 +25,13 @@ index 5e2b1b9d6..7faffc0d5 100644
 +        if !names_a_socket(badge)
 +            && matches!(
 +                operation,
-+                OPERATION_OPEN_UDP | OPERATION_OPEN_TCP | OPERATION_LISTEN | OPERATION_BIND_UDP
++                Operation::OPEN_UDP | Operation::OPEN_TCP | Operation::LISTEN | Operation::BIND_UDP
 +            )
 +        {
              let opened = match operation {
-                 OPERATION_OPEN_UDP => open_udp(&mut sockets, &mut table, &mut ports),
-                 OPERATION_OPEN_TCP => open_tcp(&mut sockets, &mut table, &mut ports),
-@@ -157,7 +162,10 @@ pub(crate) fn server(mut dev: Nic, grant_word: u64) -> ! {
+                 Operation::OPEN_UDP => open_udp(&mut sockets, &mut table, &mut ports),
+                 Operation::OPEN_TCP => open_tcp(&mut sockets, &mut table, &mut ports),
+@@ -204,7 +209,10 @@
  
          // A socket's capability. A badge the table does not hold is a closed socket's, or one
          // nobody minted: it reaches nothing.
