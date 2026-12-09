@@ -673,8 +673,8 @@ version = "0.2.0"
 
 [[package]]
 name = "static_elf"
-version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/static_elf?rev=ae5b40a72c8ed3c2fda305136c9499ab22ca4f60#ae5b40a72c8ed3c2fda305136c9499ab22ca4f60"
+version = "0.1.0-pre.2"
+source = "git+https://github.com/partsfoundry/static_elf?rev=8f9ee56827134899d40a5e548af5b80c3c785d87#8f9ee56827134899d40a5e548af5b80c3c785d87"
 
 [[package]]
 name = "subtle"
