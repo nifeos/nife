@@ -7,11 +7,11 @@ the ceiling refuses then leaves a pinned region that owes an unpin nobody will m
 Expected to fail: the harness's `assert!(run.unmoved_since(before), "a refusal moved something")`,
 on a carve refused at a ceiling from an unpinned region.
 
-diff --git a/crates/memory_regions/src/table.rs b/crates/memory_regions/src/table.rs
-index dfe4470fa..af7effa92 100644
---- a/crates/memory_regions/src/table.rs
-+++ b/crates/memory_regions/src/table.rs
-@@ -654,11 +654,12 @@ impl<const N: usize> RegionTable<N> {
+diff --git a/crates/memory_regions/src/table/region_table.rs b/crates/memory_regions/src/table/region_table.rs
+index cb761d51e0..25185162a3 100644
+--- a/crates/memory_regions/src/table/region_table.rs
++++ b/crates/memory_regions/src/table/region_table.rs
+@@ -351,11 +351,12 @@ impl<const N: usize> RegionTable<N> {
      /// `kind` is recorded for [`spent`](Self::spent) and counted against every subtree the region
      /// is in.
      pub fn retype_object_page(&mut self, key: RegionKey, kind: ObjectKind) -> Option<u64> {

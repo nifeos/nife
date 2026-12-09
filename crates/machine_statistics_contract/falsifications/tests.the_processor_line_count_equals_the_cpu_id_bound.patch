@@ -9,10 +9,9 @@ itself run. The page then has a line count its writer and readers could disagree
 Expected to fail: the test's `assert_eq!(PROCESSOR_LINES, current_cpu_contract::CPU_ID_BOUND)`.
 
 diff --git a/crates/machine_statistics_contract/src/lib.rs b/crates/machine_statistics_contract/src/lib.rs
-index d70573b6e..d0065acdf 100644
 --- a/crates/machine_statistics_contract/src/lib.rs
 +++ b/crates/machine_statistics_contract/src/lib.rs
-@@ -52,12 +52,7 @@ use core::sync::atomic::{AtomicU64, Ordering};
+@@ -57,12 +57,7 @@
  /// layout, because the bound moves only together with the version a reader checks.
  ///
  /// Name: ratified 2026-11-19 (UTC). A name says what the thing is, and a count says what it counts.

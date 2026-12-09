@@ -177,7 +177,7 @@ impl BlockDevice for FileBlocks {
         Ok(self.flushes)
     }
 
-    fn logical_block_bytes(&mut self) -> Result<u32, ErrorNumber> {
+    fn logical_block_size_bytes(&mut self) -> Result<u32, ErrorNumber> {
         Ok(SECTOR_BYTES)
     }
 }

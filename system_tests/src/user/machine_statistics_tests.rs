@@ -114,12 +114,12 @@ fn a_budget_without_enumerate_is_refused_and_an_unknown_record_is_refused_first(
 fn the_machine_statistics_page_is_published_and_its_counters_move() {
     let phys = crate::machine_statistics::page_phys();
     assert_ne!(phys, 0, "sched::initialize did not publish the page");
-    let va = crate::arch::mmu::phys_to_virt(phys);
+    let va = crate::arch::mmu::phys_to_virt(phys) as usize as *const _;
     // SAFETY: the frame `publish` allocated and never frees, reached through the direct map.
     let before = unsafe { machine_statistics_contract::Snapshot::read(va) }
         .expect("the page carries its magic");
     assert!(before.total_frames > 0 && before.free_frames <= before.total_frames);
-    assert_eq!(before.frame_bytes, page_frames::FRAME_BYTES);
+    assert_eq!(before.frame_size_bytes, page_frames::FRAME_BYTES);
     assert!(before.online_cpus() >= 1, "no core has ticked since boot");
 
     // Free frames track the allocator: after an allocation the page agrees with the allocator's own
@@ -176,7 +176,8 @@ fn the_pages_switch_count_is_each_cpus_exact_count_as_of_its_last_tick() {
 
     use machine_statistics_contract::PROCESSOR_LINES;
 
-    let va = crate::arch::mmu::phys_to_virt(crate::machine_statistics::page_phys());
+    let va =
+        crate::arch::mmu::phys_to_virt(crate::machine_statistics::page_phys()) as usize as *const _;
     // SAFETY: the frame `publish` allocated and never frees, reached through the direct map.
     let read = || unsafe { machine_statistics_contract::Snapshot::read(va) }.unwrap();
     let count = |c: usize| crate::cpu::of(c).switches.load(Ordering::Relaxed);

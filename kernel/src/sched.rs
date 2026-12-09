@@ -14,7 +14,7 @@ use intrusive_queue::Unqueued;
 use thread_wake_handshake::{SwitchOutVerdict, WakeVerdict};
 
 use crate::cpu;
-use crate::sync::{InterruptSafeMutualExclusionLock, rank};
+use crate::sync::rank;
 use crate::thread::{
     CallId, CapabilityTableLock, Context, QuotaToken, State, Thread, ThreadId, Wait, WaitRole,
     switch_to,

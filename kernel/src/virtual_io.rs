@@ -128,7 +128,27 @@ fn find_by_device_id(device_id: u32) -> Option<VirtualIoMmioDevice> {
     None
 }
 
+/// The `n`-th (0-based, in slot order) virtio device of type `device_id`.
+#[cfg(feature = "system_tests")] // only `find_test_entropy_device` asks for the n-th
+fn find_nth_by_device_id(device_id: u32, n: usize) -> Option<VirtualIoMmioDevice> {
+    let mut seen = 0;
+    for slot in 0..mmu::virtual_io_slots() {
+        if slot_device_id(slot) != Some(device_id) {
+            continue;
+        }
+        if seen == n {
+            return Some(VirtualIoMmioDevice {
+                mmio_phys: VIRTUAL_IO_MMIO_BASE + slot * SLOT_STRIDE,
+                intid: VIRTUAL_IO_INTERRUPT_NUMBER_BASE + slot as u32,
+            });
+        }
+        seen += 1;
+    }
+    None
+}
+
 /// Scan the bus for the first virtio block device. `None` if there is no disk attached.
+#[cfg_attr(target_arch = "aarch64", allow(dead_code))] // aarch64's runner has no mmio disk, so its callers are the other architectures' (milestone 1203)
 pub(crate) fn find_block_device() -> Option<VirtualIoMmioDevice> {
     find_by_device_id(DEVICE_ID_BLOCK)
 }
@@ -157,6 +177,19 @@ pub(crate) fn find_net_device() -> Option<VirtualIoMmioDevice> {
 #[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))] // entropy_service is the caller, and the m56 tests drive it
 pub(crate) fn find_entropy_device() -> Option<VirtualIoMmioDevice> {
     find_by_device_id(DEVICE_ID_ENTROPY)
+}
+
+/// **The virtio-mmio entropy device a test may drive**: the second in slot order where there is
+/// one, else the first. The runners keep one mmio entropy device that no driver takes (milestone
+/// 1203 (the aarch64 and riscv64 runners move virtio to PCI behind their IOMMU)), and the test
+/// legs attach a second for the one test that drives the mediated transport
+/// (`NIFE_RNG_MMIO_TEST`). Where there is no second the first answers, which is riscv64's only one
+/// until that runner moves too.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/1203-runners-virtio-pci.
+#[cfg(feature = "system_tests")]
+pub(crate) fn find_test_entropy_device() -> Option<VirtualIoMmioDevice> {
+    find_nth_by_device_id(DEVICE_ID_ENTROPY, 1).or_else(find_entropy_device)
 }
 
 /// One block device, resolved on whichever bus it is on (provisional name): what
@@ -851,6 +884,20 @@ const RESET_POLLS: u32 = 100_000;
 #[cfg(test)]
 pub(crate) fn live_count() -> usize {
     DEVICES.lock().table.len()
+}
+
+/// Whether a transport is registered for the virtio-mmio slot at `mmio_phys`: whether anything
+/// started a driver on it. Test support, for the one mmio device the aarch64 and riscv64 runners
+/// keep (milestone 1203 (the aarch64 and riscv64 runners move virtio to PCI behind their IOMMU)).
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/1203-runners-virtio-pci.
+#[cfg(feature = "system_tests")]
+pub(crate) fn mmio_device_is_registered(mmio_phys: u64) -> bool {
+    DEVICES
+        .lock()
+        .table
+        .iter()
+        .any(|(_, d)| matches!(d.transport, Transport::Mmio { mmio_phys: p } if p == mmio_phys))
 }
 
 fn reg_read(mmio_phys: u64, off: u64) -> u32 {

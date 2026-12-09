@@ -1,6 +1,6 @@
 # radon, 2026-10-21: milestone 225's twenty-five reboot draws
 
-The files in this directory that milestone 225 (run the soak on radon, argon and xenon) added. The
+The files in this directory that milestone 225 (run the soak on radon and xenon) added. The
 rows they produced are E26 to E50 in `notes/multicore-defect-curve.md`, and the run table is
 `notes/soak/radon-2026-10-21.md`.
 

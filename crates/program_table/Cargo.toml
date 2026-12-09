@@ -28,5 +28,5 @@ capability_manifest_note = { version = "0.1.0", path = "../capability_manifest_n
 file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "bbb23be27de64a8a7ecb616dc969b6c1cd6969f7" }
 # The planner's glob fixtures are checked against its matcher, at the revision the planner pins.
 file_system_fixture = { version = "0.1.0", path = "../file_system_fixture" }
-byte_glob = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/byte_glob", rev = "50817b4dd4b83873a462490ffd9f2f917dfac215" }
+byte_glob = { version = "0.1.0-pre.3", git = "https://github.com/partsfoundry/byte_glob", rev = "5e580786338eaab536f8c1aadaef17df7dcff3cc" }
 primitive_benchmark_contract = { version = "0.1.0", path = "../primitive_benchmark_contract" }

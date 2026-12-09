@@ -38,7 +38,7 @@ index a7b5ebb10..59d4ca750 100644
 +            if let Err(e) = self.map_block(virtual_address + done, physical_address + done, size, flags) {
 +                failed.get_or_insert(e);
 +            }
-             done += size.bytes();
+             done += size.size_bytes();
          }
 -        Ok(())
 +        failed.map_or(Ok(()), Err)

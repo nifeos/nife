@@ -65,7 +65,7 @@ pub(crate) fn read_block_size() -> u32 {
 /// that does not know: a writer then refuses to write rather than trust it.
 ///
 /// Name: provisional, minted 2026-11-28 (UTC) by lane/190-logical-block-size.
-pub(crate) fn logical_block_bytes(reported: Option<u32>) -> i64 {
+pub(crate) fn logical_block_size_bytes(reported: Option<u32>) -> i64 {
     match reported {
         None => block::LOGICAL_BLOCK_BYTES as i64,
         Some(bytes)

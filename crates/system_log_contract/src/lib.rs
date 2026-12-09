@@ -661,7 +661,7 @@ pub mod console {
     #[derive(Clone, Copy)]
     struct Line {
         bytes: [u8; LINE_MAXIMUM],
-        used_bytes: usize,
+        used_length_bytes: usize,
     }
 
     impl Default for Inserter {
@@ -679,7 +679,7 @@ pub mod console {
                 partial_lost: false,
                 lines: [Line {
                     bytes: [0; LINE_MAXIMUM],
-                    used_bytes: 0,
+                    used_length_bytes: 0,
                 }; Sender::COUNT],
                 queue: [0; QUEUE_MAXIMUM],
                 qlen: 0,
@@ -734,34 +734,37 @@ pub mod console {
                 }
                 let line = &mut self.lines[sender as usize];
                 if b != b'\n' {
-                    line.bytes[line.used_bytes] = b;
-                    line.used_bytes += 1;
+                    line.bytes[line.used_length_bytes] = b;
+                    line.used_length_bytes += 1;
                 }
                 // A cut leaves room for the line end, so it gets a line of its own rather than
                 // running into the next.
-                if b == b'\n' || line.used_bytes == LINE_MAXIMUM - LINE_END.len() {
-                    line.bytes[line.used_bytes..line.used_bytes + LINE_END.len()]
+                if b == b'\n' || line.used_length_bytes == LINE_MAXIMUM - LINE_END.len() {
+                    line.bytes[line.used_length_bytes..line.used_length_bytes + LINE_END.len()]
                         .copy_from_slice(LINE_END);
-                    line.used_bytes += LINE_END.len();
+                    line.used_length_bytes += LINE_END.len();
                     self.finish_line(sender, &mut out);
                 }
             }
         }
 
         fn finish_line(&mut self, sender: Sender, out: &mut impl FnMut(&[u8])) {
-            let Line { bytes, used_bytes } = self.lines[sender as usize];
-            self.lines[sender as usize].used_bytes = 0;
-            let line = &bytes[..used_bytes];
+            let Line {
+                bytes,
+                used_length_bytes,
+            } = self.lines[sender as usize];
+            self.lines[sender as usize].used_length_bytes = 0;
+            let line = &bytes[..used_length_bytes];
             // The queue is empty at a line start: `wrote` empties it as it reaches one.
             if self.at_line_start() {
                 out(line);
                 return;
             }
-            if self.qlen + used_bytes > QUEUE_MAXIMUM {
+            if self.qlen + used_length_bytes > QUEUE_MAXIMUM {
                 self.flush(&mut *out);
             }
-            self.queue[self.qlen..self.qlen + used_bytes].copy_from_slice(line);
-            self.qlen += used_bytes;
+            self.queue[self.qlen..self.qlen + used_length_bytes].copy_from_slice(line);
+            self.qlen += used_length_bytes;
         }
 
         /// Write the queue now. Mid-line, the queued lines go on a line of their own and the

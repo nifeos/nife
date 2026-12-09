@@ -195,14 +195,14 @@ fn sync(target: u64) -> [u64; 4] {
 }
 
 /// **How many pages a flat table takes and how many entries they hold**, for an ITS that wants
-/// `entry_bytes` per entry and `2^id_bits` ids, held to `maximum_pages` pages. Never zero pages,
+/// `entry_size_bytes` per entry and `2^id_bits` ids, held to `maximum_pages` pages. Never zero pages,
 /// and never more ids than exist.
-fn flat_table(entry_bytes: u64, id_bits: u32, maximum_pages: u64) -> (u64, u64) {
+fn flat_table(entry_size_bytes: u64, id_bits: u32, maximum_pages: u64) -> (u64, u64) {
     let ids = 1u64 << id_bits.min(32);
-    let pages = (ids * entry_bytes)
+    let pages = (ids * entry_size_bytes)
         .div_ceil(FRAME_BYTES)
         .clamp(1, maximum_pages);
-    (pages, (pages * FRAME_BYTES / entry_bytes).min(ids))
+    (pages, (pages * FRAME_BYTES / entry_size_bytes).min(ids))
 }
 
 /// The ITS as brought up.
@@ -418,11 +418,13 @@ pub(crate) unsafe fn initialize(base: u64) -> Result<(), &'static str> {
         let offset = GITS_TABLE_BASE + n * 8;
         let asked = its.read(offset);
         let kind = (asked >> GITS_TABLE_TYPE_SHIFT) & 0b111;
-        let entry_bytes = ((asked >> GITS_TABLE_ENTRY_SIZE_SHIFT) & 0x1f) + 1;
+        let entry_size_bytes = ((asked >> GITS_TABLE_ENTRY_SIZE_SHIFT) & 0x1f) + 1;
         let (pages, entries) = match kind {
-            GITS_TABLE_TYPE_DEVICES => flat_table(entry_bytes, device_id_bits, DEVICE_TABLE_PAGES),
+            GITS_TABLE_TYPE_DEVICES => {
+                flat_table(entry_size_bytes, device_id_bits, DEVICE_TABLE_PAGES)
+            }
             // One collection is all this driver maps; a page holds hundreds.
-            GITS_TABLE_TYPE_COLLECTIONS => (1, FRAME_BYTES / entry_bytes),
+            GITS_TABLE_TYPE_COLLECTIONS => (1, FRAME_BYTES / entry_size_bytes),
             _ => continue,
         };
         let table = frames(pages as usize, 1, "no frames for an ITS table")?;
@@ -647,18 +649,18 @@ mod proofs {
     /// Falsification: replayable `kernel/falsifications/drivers.interrupt_translation_service.proofs.a_flat_table_fits_its_pages_and_its_ceiling.patch`
     #[kani::proof]
     fn a_flat_table_fits_its_pages_and_its_ceiling() {
-        let entry_bytes: u64 = kani::any();
+        let entry_size_bytes: u64 = kani::any();
         let id_bits: u32 = kani::any();
         let ceiling: u64 = kani::any();
         // `GITS_BASER.Entry_Size` is five bits plus one, `Devbits` five bits plus one.
-        kani::assume((1..=32).contains(&entry_bytes));
+        kani::assume((1..=32).contains(&entry_size_bytes));
         kani::assume((1..=32).contains(&id_bits));
         kani::assume((1..=DEVICE_TABLE_PAGES).contains(&ceiling));
 
-        let (pages, entries) = flat_table(entry_bytes, id_bits, ceiling);
+        let (pages, entries) = flat_table(entry_size_bytes, id_bits, ceiling);
         assert!((1..=ceiling).contains(&pages));
         assert!(entries <= 1 << id_bits);
-        assert!(entries * entry_bytes <= pages * FRAME_BYTES);
+        assert!(entries * entry_size_bytes <= pages * FRAME_BYTES);
         assert!(entries >= 1);
     }
 }
