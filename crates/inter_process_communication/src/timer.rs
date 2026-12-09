@@ -226,7 +226,10 @@ impl ExpiryPass {
         timers: impl Iterator<Item = (usize, &'a mut Timer<T>)>,
     ) -> ExpiryStep<T> {
         for (position, t) in timers {
-            debug_assert!(position >= self.resume_at, "a step started before resume_at");
+            debug_assert!(
+                position >= self.resume_at,
+                "a step started before resume_at"
+            );
             if let Some(target) = t.expire(self.now) {
                 self.resume_at = position + 1;
                 return ExpiryStep::Fired(target);

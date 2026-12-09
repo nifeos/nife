@@ -7,7 +7,8 @@
 use super::*;
 
 /// The most timers that can exist at once, whole machine: the notification registry's bound, since
-/// a timer is per waiter. The expiry walk is O(this) at worst, and runs only on a due tick.
+/// a timer is per waiter. The expiry walk reads at most this many timer pages, and runs only on a
+/// due tick.
 pub(crate) const MAXIMUM_TIMERS: usize = 1024;
 
 /// A timer's name: a generational name over the timer registry, what an `Object::Timer`
@@ -110,37 +111,40 @@ pub fn timer_cancel(id: TimerId) -> Result<bool, moho_abi::Error> {
         .cancel())
 }
 
-/// The expiry walk: fire every due timer, then recompute the cache exactly, through
+/// The expiry walk: fire every due timer, then store the exact earliest deadline left, through
 /// [`signal_locked`] with load-aware placement.
 ///
-/// Rescans rather than lists, so no buffer bounds how many fire in one tick; O(timers) per firing,
-/// paid only on a due tick. `#[cold]` and out of line, so its bytes stay out of `on_tick`'s.
+/// **The per-tick bound**: one [`ExpiryPass`](inter_process_communication::timer::ExpiryPass) reads
+/// each timer page once and signals each due timer once, so a due tick costs at most
+/// [`MAXIMUM_TIMERS`] page reads and as many signals, linear however many are due. Each step
+/// resumes the table walk one slot past the timer it fired, since signaling needs the table
+/// released. Nothing inside the walk inserts or removes a timer (the caller holds `IPC_TABLES`, and
+/// `signal_locked` touches no timer), so the slot order the steps share is stable. Paid only on a
+/// due tick. `#[cold]` and out of line, so its bytes stay out of `on_tick`'s.
 ///
 /// Runs from the tick, in interrupt context on the interrupt stack; takes `IPC_TABLES`. Legal for
 /// [`signal_notification_from_interrupt`]'s reason.
 #[cold]
 #[inline(never)]
 pub(super) fn expire_timers() {
-    use inter_process_communication::timer::{earliest, next_due};
+    use inter_process_communication::timer::{ExpiryPass, ExpiryStep};
     let mut poke: u64 = 0; // one bit per core a wake placed a thread on
     {
         let mut guard = IPC_TABLES.lock();
         let Some(sched) = guard.as_mut() else { return };
-        let now = crate::arch::timer::now();
-        loop {
-            let fired = next_due(
-                sched
-                    .timer_table
-                    .values()
+        let mut pass = ExpiryPass::new(crate::arch::timer::now());
+        let left = loop {
+            let timers = sched
+                .timer_table
+                .iter_from_slot_index(pass.resume_at())
+                .map(|(slot, _, entry)| {
+                    let page = crate::arch::mmu::phys_to_virt(entry.address()) as *mut TimerPage;
                     // SAFETY: each value is a live timer page, as `timer_of` argues.
-                    .map(|entry| unsafe {
-                        &mut (*(crate::arch::mmu::phys_to_virt(entry.address()) as *mut TimerPage))
-                            .state
-                    }),
-                now,
-            );
-            let Some((notification, bits)) = fired else {
-                break;
+                    (slot, unsafe { &mut (*page).state })
+                });
+            let (notification, bits) = match pass.step(timers) {
+                ExpiryStep::Fired(target) => target,
+                ExpiryStep::Finished(left) => break left,
             };
             // A notification destroyed while the timer was armed: nobody left to tell, dropped
             // as `signal_notification_from_interrupt` drops a stale name.
@@ -149,15 +153,9 @@ pub(super) fn expire_timers() {
             {
                 poke |= 1 << cpu;
             }
-        }
-        let cached = earliest(sched.timer_table.values().map(|entry| {
-            // SAFETY: as above.
-            unsafe {
-                &(*(crate::arch::mmu::phys_to_virt(entry.address()) as *const TimerPage)).state
-            }
-        }));
+        };
         EARLIEST_DEADLINE.store(
-            cached.unwrap_or(inter_process_communication::timer::NEVER),
+            left.unwrap_or(inter_process_communication::timer::NEVER),
             Ordering::Relaxed,
         );
     }
