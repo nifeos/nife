@@ -101,6 +101,7 @@ members = [
     "crates/thread_wake_handshake",
     "crates/test_and_set_lock",
     "crates/ticket_lock",
+    "crates/mapping_log_listing",
     "crates/coremark",
     "crates/video_terminal",
     "crates/swish",

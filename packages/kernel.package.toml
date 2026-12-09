@@ -24,6 +24,8 @@ crates = [
     "firmware_configuration",
     "jh7110_watchdog",
     "ticket_lock",
+    # A loom model of the kernel's LIST against a space's teardown; it links nothing and nothing links it.
+    "mapping_log_listing",
 ]
 # `test_and_set_lock` is the kernel's lock; `host_reordering_litmus` (host-tools) runs it in a bare-metal
 # guest to measure it, so two packages link it and it is an interface.

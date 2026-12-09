@@ -74,4 +74,4 @@ cd "$(dirname "$0")/.."
 echo "==> loom: the hand-rolled atomic protocols, every interleaving"
 RUSTFLAGS="--cfg loom -D warnings" cargo test --release \
     -p work_steal_slot -p thread_wake_handshake -p memory_corruption_canary_gate \
-    -p memory_regions -p test_and_set_lock -p ticket_lock --lib "$@"
+    -p memory_regions -p test_and_set_lock -p ticket_lock -p mapping_log_listing --lib "$@"
