@@ -63,7 +63,7 @@ impl Program<'_> {
         }
         let mut s = Supervised {
             label: self.label,
-            image_bytes: self.image.len() as u64,
+            image_size_bytes: self.image.len() as u64,
             instance_pages: self.instance_pages,
             budget_pages: self.budget_pages,
             stack_pages: self.stack_pages,

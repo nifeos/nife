@@ -652,13 +652,17 @@ pub const ASK_DIRECTORY: u64 = 5;
 /// the kind ([`ASK_NETWORK`] and its neighbors) with a directory's rights above it (`1` reads,
 /// `3` reads and writes, the bit spelling `installed_programs::DirectoryRights` keeps), and the
 /// length in bytes of a zone's or a directory's name. The name follows in
-/// [`stored_messages`]`(name_bytes)` messages laid out as [`stored_words`] lays the stored
+/// [`stored_messages`]`(name_length_bytes)` messages laid out as [`stored_words`] lays the stored
 /// records, so it travels whole at any length (milestone 1122 (every name travels on a page)).
 ///
 /// Name: provisional, minted 2026-10-28 (UTC) by milestone/911-scripted-installs-approval-file.
 #[must_use]
-pub const fn refused_ask_words(kind: u64, rights: u64, name_bytes: usize) -> (u64, u64, u64) {
-    (kind | (rights << 8), name_bytes as u64, 0)
+pub const fn refused_ask_words(
+    kind: u64,
+    rights: u64,
+    name_length_bytes: usize,
+) -> (u64, u64, u64) {
+    (kind | (rights << 8), name_length_bytes as u64, 0)
 }
 
 /// [`refused_ask_words`] read back: the kind, the directory rights, and the length of the name
@@ -668,13 +672,13 @@ pub const fn refused_ask_words(kind: u64, rights: u64, name_bytes: usize) -> (u6
 /// Name: provisional, minted 2026-10-28 (UTC) by milestone/911-scripted-installs-approval-file.
 #[must_use]
 pub fn refused_ask_from_words(
-    (word, name_bytes, rest): (u64, u64, u64),
+    (word, name_length_bytes, rest): (u64, u64, u64),
 ) -> Option<(u64, u64, u64)> {
     let kind = word & 0xff;
     if !matches!(kind, ASK_NETWORK..=ASK_DIRECTORY) || rest != 0 {
         return None;
     }
-    Some((kind, word >> 8, name_bytes))
+    Some((kind, word >> 8, name_length_bytes))
 }
 
 /// **How many messages carry `len` bytes of stored records** ([`Activation::Approve`]'s reply):

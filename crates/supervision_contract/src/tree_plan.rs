@@ -195,7 +195,7 @@ pub struct Supervised {
     /// with each death (§148 as amended 2026-10-04). Nonzero, and unique in the plan.
     pub label: u64,
     /// Its image's length in bytes.
-    pub image_bytes: u64,
+    pub image_size_bytes: u64,
     /// Pages in each instance's region: its segments, stack, tables, thread, and its heap when it
     /// holds [`Source::OwnRegion`].
     pub instance_pages: u64,
@@ -314,7 +314,7 @@ impl Supervised {
         const { assert!(RESET_AT + 1 == SUPERVISED_WORDS) };
         out[..5].copy_from_slice(&[
             self.label,
-            self.image_bytes,
+            self.image_size_bytes,
             self.instance_pages,
             self.budget_pages,
             self.stack_pages,
@@ -354,7 +354,7 @@ impl Supervised {
     fn decode(words: &[u64]) -> Option<Self> {
         let mut s = Self {
             label: words[0],
-            image_bytes: words[1],
+            image_size_bytes: words[1],
             instance_pages: words[2],
             budget_pages: words[3],
             stack_pages: words[4],
@@ -421,7 +421,7 @@ impl Supervised {
 /// let mut plan = TreePlan::new(9000, 5000);
 /// let mut program = Supervised {
 ///     label: 0x1abe_0a01,
-///     image_bytes: 300,
+///     image_size_bytes: 300,
 ///     instance_pages: 48,
 ///     budget_pages: 384,
 ///     stack_pages: 4,
@@ -449,9 +449,9 @@ impl Supervised {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TreePlan {
     /// `spawner`'s image length in bytes.
-    pub spawn_server_bytes: u64,
+    pub spawn_server_size_bytes: u64,
     /// `sub_server_supervisor`'s image length in bytes.
-    pub sub_server_supervisor_bytes: u64,
+    pub sub_server_supervisor_size_bytes: u64,
     supervised: [Supervised; SUPERVISED_MAXIMUM],
     count: usize,
 }
@@ -461,13 +461,13 @@ impl TreePlan {
     ///
     /// Name: provisional, minted 2026-11-28 (UTC) by lane/811-supervision-on-boot.
     #[must_use]
-    pub const fn new(spawn_server_bytes: u64, sub_server_supervisor_bytes: u64) -> Self {
+    pub const fn new(spawn_server_size_bytes: u64, sub_server_supervisor_size_bytes: u64) -> Self {
         Self {
-            spawn_server_bytes,
-            sub_server_supervisor_bytes,
+            spawn_server_size_bytes,
+            sub_server_supervisor_size_bytes,
             supervised: [Supervised {
                 label: 0,
-                image_bytes: 0,
+                image_size_bytes: 0,
                 instance_pages: 0,
                 budget_pages: 0,
                 stack_pages: 0,
@@ -568,9 +568,12 @@ impl TreePlan {
     }
 
     fn image_byte_counts(&self) -> impl Iterator<Item = u64> + '_ {
-        [self.spawn_server_bytes, self.sub_server_supervisor_bytes]
-            .into_iter()
-            .chain(self.supervised().iter().map(|s| s.image_bytes))
+        [
+            self.spawn_server_size_bytes,
+            self.sub_server_supervisor_size_bytes,
+        ]
+        .into_iter()
+        .chain(self.supervised().iter().map(|s| s.image_size_bytes))
     }
 
     /// Write the plan as [`PLAN_WORDS`] little-endian words.
@@ -579,8 +582,8 @@ impl TreePlan {
     pub fn encode(&self, out: &mut [u8; PLAN_BYTES]) {
         let mut words = [0u64; PLAN_WORDS];
         words[0] = self.count as u64;
-        words[1] = self.spawn_server_bytes;
-        words[2] = self.sub_server_supervisor_bytes;
+        words[1] = self.spawn_server_size_bytes;
+        words[2] = self.sub_server_supervisor_size_bytes;
         for (s, chunk) in self
             .supervised()
             .iter()
@@ -651,7 +654,7 @@ mod tests {
     fn every_field(label: u64) -> Supervised {
         let mut program = Supervised {
             label,
-            image_bytes: 3 * PAGE_BYTES + 5,
+            image_size_bytes: 3 * PAGE_BYTES + 5,
             instance_pages: 48 + label,
             budget_pages: 384 + label,
             stack_pages: 4 + label,
@@ -829,7 +832,7 @@ mod tests {
     fn the_images_fill_the_span_exactly() {
         let fits = Supervised {
             label: 1,
-            image_bytes: IMAGES_SPAN_MAXIMUM - 2 * PAGE_BYTES,
+            image_size_bytes: IMAGES_SPAN_MAXIMUM - 2 * PAGE_BYTES,
             stack_pages: 1,
             ..Supervised::default()
         };
@@ -843,7 +846,7 @@ mod tests {
         plan.encode(&mut page);
         assert_eq!(TreePlan::decode(&page), Some(plan));
         let past = Supervised {
-            image_bytes: fits.image_bytes + 1,
+            image_size_bytes: fits.image_size_bytes + 1,
             ..fits
         };
         assert!(!TreePlan::new(PAGE_BYTES, PAGE_BYTES).supervise(past));
@@ -926,7 +929,7 @@ mod tests {
         let mut plan = TreePlan::new(PAGE_BYTES, PAGE_BYTES);
         let mut never_passed = Supervised {
             label: 2,
-            image_bytes: PAGE_BYTES,
+            image_size_bytes: PAGE_BYTES,
             stack_pages: 1,
             passed: 1,
             grant_count: 1,
@@ -970,7 +973,7 @@ mod tests {
         grants[1] = grant(Source::Passed(0));
         let spend_only = Supervised {
             label: 1,
-            image_bytes: PAGE_BYTES,
+            image_size_bytes: PAGE_BYTES,
             stack_pages: 1,
             passed: 1,
             passed_rights: [1; PASSED_MAXIMUM],
@@ -1005,7 +1008,7 @@ mod tests {
         let mut plan = TreePlan::new(PAGE_BYTES, PAGE_BYTES);
         let huge = Supervised {
             label: 1,
-            image_bytes: IMAGES_SPAN_MAXIMUM,
+            image_size_bytes: IMAGES_SPAN_MAXIMUM,
             stack_pages: 1,
             ..Supervised::default()
         };

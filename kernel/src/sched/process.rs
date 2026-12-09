@@ -382,17 +382,14 @@ fn release(process: &mut ProcessPage) -> Option<u64> {
 
 /// Free a finished thread that no core stands on: its stack, its thread page, and its space or its
 /// share of its process's. Takes the held `guard` and releases it before any `Drop`.
-pub(super) fn reap_corpse(
-    guard: crate::sync::InterruptSafeGuard<'_, Option<IpcTables>>,
-    prev: ThreadId,
-) {
+pub(super) fn reap_corpse(guard: super::InterProcessCommunicationTablesGuard<'_>, prev: ThreadId) {
     reap_corpse_around(guard, prev, || ());
 }
 
 /// [`reap_corpse`], calling `between` after `prev` has left its process and `IPC_TABLES` has been
 /// released, and before `prev` leaves the thread table: where a test stages another core's work.
 fn reap_corpse_around(
-    mut guard: crate::sync::InterruptSafeGuard<'_, Option<IpcTables>>,
+    mut guard: super::InterProcessCommunicationTablesGuard<'_>,
     prev: ThreadId,
     between: impl FnOnce(),
 ) {

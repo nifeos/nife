@@ -78,21 +78,21 @@ fn a_grow_at_the_maximum_is_a_refusal() {
 fn the_bytes_a_grow_asks_for_never_overflow() {
     let size: usize = kani::any();
     let align: usize = kani::any();
-    let first_run_bytes: usize = kani::any();
-    let free_top_bytes: usize = kani::any();
-    kani::assume(first_run_bytes <= PAGE_BYTES as usize);
+    let first_run_length_bytes: usize = kani::any();
+    let free_top_length_bytes: usize = kani::any();
+    kani::assume(first_run_length_bytes <= PAGE_BYTES as usize);
     let Ok(layout) = Layout::from_size_align(size, align) else {
         return; // not a layout the allocator can be given
     };
 
-    let asked = required_bytes(
+    let asked = required_size_bytes(
         layout,
         talc::base::CHUNK_UNIT,
-        first_run_bytes,
-        free_top_bytes,
+        first_run_length_bytes,
+        free_top_length_bytes,
     );
     assert!(
-        asked as u128 + free_top_bytes as u128
+        asked as u128 + free_top_length_bytes as u128
             >= layout.size() as u128 + core::mem::size_of::<usize>() as u128,
         "the run plus the free top must hold the size and its tag"
     );

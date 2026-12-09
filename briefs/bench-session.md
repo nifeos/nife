@@ -1,4 +1,4 @@
-Run a bench session on a real board (radon, xenon or argon) from a lane, safely, while calef is at
+Run a bench session on a real board (radon, xenon or krypton) from a lane, safely, while calef is at
 the bench. You are a developer lane. The maintainer relays everything between you and calef. Do the
 work; stop only where this brief says stop.
 
@@ -10,7 +10,7 @@ things a lane would otherwise have to guess, with the guesses turned into answer
 
 ## Ready to run: take the top entry for the board calef names
 
-calef cannot schedule bench time ahead. He says "radon is ready" (or xenon, or argon) whenever he
+calef cannot schedule bench time ahead. He says "radon is ready" (or xenon, or krypton) whenever he
 happens to be at the desk. **A lane told "X is ready" takes the top entry below for that board with
 no further briefing**, claims its milestone, and follows this brief and the linked procedure.
 Whoever finishes an entry moves it off this list in the same pull request.
@@ -20,7 +20,7 @@ Whoever finishes an entry moves it off this list in the same pull request.
 | 1 | radon | 101, the L4 calibration: one bench boot reads `ipc_rtt_el0` in cycles (calef, 2026-10-24 UTC: radon's direct read closes 101). Step A of [`notes/packages/jig-on-radon.md`](https://github.com/nifeos/record/blob/main/notes/packages/jig-on-radon.md) (801's riscv64 leg as today's image refuses it) fits the same visit. 53's network throughput (14.3 Mbit/s) is ready for re-measurement: one boot of `NIFE_NETWORK_BENCH_PEER="$P:9494" script/board-image --tftp --extra-features network_bench` with the note's 100 MiB `nc` peer, read for `transfer` and `receive` (expect 40 to 140 Mbit/s and 230 to 800 us inside a call; [`notes/designware-ethernet/the-receive-rate.md`](https://github.com/nifeos/record/blob/main/notes/designware-ethernet/the-receive-rate.md), "The bench step for the drain"). 225 also needs xenon and argon. 805 and 890's radon half are done (`bench/radon-2026-10-21/README-890.md`), and calef retired 134's E3 on 2026-10-20 | `script/board-image --tftp --bench --extra-features cycle_counter_grant`, read for `bench-probe: ipc_rtt_el0_cycles` ([`notes/benchmarks/kernel-bench-harness.md`](https://github.com/nifeos/record/blob/main/notes/benchmarks/kernel-bench-harness.md)) | one power cycle of radon's outlet per boot |
 | 2 | xenon | the evening calef ruled on 2026-10-24 (UTC): 494's I219 bench boot, 260's network boot, a fresh install (515), then 801's `jig` leg; ioping and the soak follow if it goes on | [`notes/xenon-bench-2026-10-18.md`](https://github.com/nifeos/record/blob/main/notes/xenon-bench-2026-10-18.md), each step naming what it records and closes | a long cable from xenon to the house router (step 3 needs the router), a monitor and USB keyboard, the serial chain, the `NIFE` stick, and someone at the build Mac for step 2's commit |
 | 3 | xenon | 261, after rank 2's evening (its Data Wipe erases the install rank 2 makes); the NVMe driver leaves the kernel, and then the soak on xenon (fatal risks 6, then 5) | [`notes/risk-6-bench-evening.md`](https://github.com/nifeos/record/blob/main/notes/risk-6-bench-evening.md) (pull request #1275); if that has not landed, [`design/roadmap/0261-el0-nvme-on-xenon.md`](https://github.com/nifeos/record/blob/main/design/roadmap/0261-el0-nvme-on-xenon.md). The first thing the boot reads is xenon's DMAR table, which decides whether the earlier x86 confinement results stand | about 30 minutes at xenon: the one-time firmware **Data Wipe** of the internal NVMe (261's "What calef has to do"), which cannot be undone; a monitor and a USB keyboard (xenon halts at POST without one); the FAT32 stick, staged by the lane with `cargo xtask disk-throughput --stage-only`, copying `target/esp-disk-throughput/EFI/BOOT/BOOTX64.EFI` and **not** `target/esp`; a phone for photos of the screen; optionally a Linux live stick for the `fio` comparison |
-| 4 | argon | awaiting the board (2026-10-06: the seller shipped a TK1, which is going back; [`notes/bench-runbook.md`](https://github.com/nifeos/record/blob/main/notes/bench-runbook.md)). Then 127, first light, then 225's soak on argon | [`design/roadmap/0127-the-sel4-machine.md`](https://github.com/nifeos/record/blob/main/design/roadmap/0127-the-sel4-machine.md) and [`notes/bench-runbook.md`](https://github.com/nifeos/record/blob/main/notes/bench-runbook.md), "argon, and why it is last" | everything: argon has never booted nife, so cabling, media and power are all his |
+| 4 | krypton | first light, once the board arrives: nife has never booted on it, and the aarch64 kernel fits QEMU `virt` only, so the board memory map ([`design/roadmap/0803-argon-boots-the-aarch64-kernel.md`](https://github.com/nifeos/record/blob/main/design/roadmap/0803-argon-boots-the-aarch64-kernel.md)) comes first. Then 225's soak on krypton | [`notes/bench-runbook.md`](https://github.com/nifeos/record/blob/main/notes/bench-runbook.md) | everything: krypton has never booted nife, so cabling, media and power are all his |
 
 **The first step of each session is a watched reset, because a board that can reset itself turns
 every later boot from calef's hands into a command.**
@@ -36,11 +36,11 @@ every later boot from calef's hands into a command.**
   a warning waits for a keypress: say so rather than calling it a hang. While calef is at the
   machine, ask him to press Ctrl-P at POST and record whether Intel AMT/MEBx appears
   ([`design/roadmap/0653-xenon-may-carry-amt.md`](https://github.com/nifeos/record/blob/main/design/roadmap/0653-xenon-may-carry-amt.md)); AMT would be remote power.
-- argon, once the TX1 arrives (2026-10-06). First light comes first. The step after it is a PSCI system reset over `smc`, watched
+- krypton, once it arrives. First light comes first. The step after it is a PSCI system reset over `smc`, watched
   the same way.
 
 A radon soak (`--soak`, [notes/soak.md](https://github.com/nifeos/record/blob/main/notes/soak.md)) needs no lane first, so it is what to run when calef offers
-radon and nothing above is ready. It buys another draw of the placement lottery for milestone 225 (run the soak on radon, argon and xenon)'s
+radon and nothing above is ready. It buys another draw of the placement lottery for milestone 225 (run the soak on radon and xenon)'s
 curve, and with `--reboot` it resets itself between draws.
 
 ## The one rule: ask before you change hardware state, and never guess at hardware

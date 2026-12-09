@@ -147,7 +147,7 @@ fn a_second_initialize_changes_nothing() {
         Err(WiringRefusal::AlreadyWired)
     );
     assert_eq!(
-        heap.committed_bytes(),
+        heap.committed_size_bytes(),
         4 * PAGE_BYTES,
         "a repeated call does not reset it"
     );
@@ -212,7 +212,7 @@ fn an_allocation_past_the_maximum_is_null_not_a_hang() {
     }
     assert!(!held.is_empty());
     assert_eq!(
-        heap.committed_bytes(),
+        heap.committed_size_bytes(),
         16 * PAGE_BYTES,
         "it used the whole cap"
     );
@@ -238,7 +238,7 @@ fn growth_doubles_from_eight_pages() {
         if p.is_null() {
             break;
         }
-        let pages = heap.committed_bytes() / PAGE_BYTES;
+        let pages = heap.committed_size_bytes() / PAGE_BYTES;
         if sizes.last() != Some(&pages) {
             sizes.push(pages);
         }
@@ -263,7 +263,7 @@ fn a_power_of_two_maximum_holds_the_largest_allocation_that_fits() {
     // SAFETY: a nonzero size.
     let p = unsafe { heap.alloc(layout(largest, 8)) };
     assert!(!p.is_null(), "{largest} bytes fit in {maximum}");
-    assert_eq!(heap.committed_bytes(), maximum as u64);
+    assert_eq!(heap.committed_size_bytes(), maximum as u64);
 
     let arena = Arena::new(16);
     let heap = heap_with_plenty(&arena, 16);
@@ -342,11 +342,11 @@ fn a_refused_page_stops_growth_for_good() {
     );
     assert_eq!(heap.last_refusal(), Some(Refusal { code: BAD_POINTER }));
     assert!(!heap.last_refusal().unwrap().is_budget_spent());
-    assert_eq!(heap.committed_bytes(), 0);
+    assert_eq!(heap.committed_size_bytes(), 0);
     assert_eq!(
         heap.commit_all(),
         Err(Short {
-            uncommitted_bytes: 16 * PAGE_BYTES
+            uncommitted_size_bytes: 16 * PAGE_BYTES
         })
     );
 }
@@ -360,7 +360,7 @@ fn a_spent_budget_keeps_the_pages_it_paid_for() {
     // SAFETY: nonzero sizes.
     unsafe {
         assert!(!heap.alloc(layout(64, 8)).is_null());
-        assert_eq!(heap.committed_bytes(), 3 * PAGE_BYTES);
+        assert_eq!(heap.committed_size_bytes(), 3 * PAGE_BYTES);
         assert!(heap.last_refusal().unwrap().is_budget_spent());
         let asked = region.borrow().asked.len();
         assert!(heap.alloc(layout(5 * PAGE_BYTES as usize, 8)).is_null());
@@ -375,14 +375,14 @@ fn commit_all_maps_the_maximum_or_reports_the_shortfall() {
     let arena = Arena::new(16);
     let heap = heap_with_plenty(&arena, 16);
     assert_eq!(heap.commit_all(), Ok(()));
-    assert_eq!(heap.committed_bytes(), 16 * PAGE_BYTES);
+    assert_eq!(heap.committed_size_bytes(), 16 * PAGE_BYTES);
 
     let arena = Arena::new(16);
     let (heap, _) = heap_over(&arena, 16, 5, OUT_OF_MEMORY);
     assert_eq!(
         heap.commit_all(),
         Err(Short {
-            uncommitted_bytes: 11 * PAGE_BYTES
+            uncommitted_size_bytes: 11 * PAGE_BYTES
         })
     );
     // SAFETY: a nonzero size.
@@ -440,7 +440,7 @@ fn the_first_heap_fits_in_one_page() {
     let heap = heap_with_plenty(&arena, 1);
     // SAFETY: a nonzero size.
     assert!(!unsafe { heap.alloc(layout(1024, 8)) }.is_null());
-    assert_eq!(heap.committed_bytes(), PAGE_BYTES);
+    assert_eq!(heap.committed_size_bytes(), PAGE_BYTES);
 }
 
 /// For any sequence of grows against a source that refuses after some page, the committed
@@ -487,16 +487,16 @@ fn committed_stays_inside_the_maximum_whatever_the_source_refuses() {
 fn the_bytes_a_grow_asks_for_cover_the_chunk() {
     let unit = talc::base::CHUNK_UNIT;
     // 1 byte: chunk 32 (1 + 8 rounded up to the grid), nothing free at the top.
-    assert_eq!(required_bytes(layout(1, 1), unit, 0, 0), unit as u64);
+    assert_eq!(required_size_bytes(layout(1, 1), unit, 0, 0), unit as u64);
     // A request the free top already covers asks for nothing.
-    assert_eq!(required_bytes(layout(1, 1), unit, 0, 4 * unit), 0);
+    assert_eq!(required_size_bytes(layout(1, 1), unit, 0, 4 * unit), 0);
     // The first run adds talc's bookkeeping, and alignment past the grid adds its slack.
     assert_eq!(
-        required_bytes(layout(1, 1), unit, 1575, 0),
+        required_size_bytes(layout(1, 1), unit, 1575, 0),
         unit as u64 + 1575
     );
     assert_eq!(
-        required_bytes(layout(1, 256), unit, 0, 0),
+        required_size_bytes(layout(1, 256), unit, 0, 0),
         unit as u64 + 256
     );
 }

@@ -180,7 +180,7 @@ pub struct Segment {
     /// The window field, unscaled.
     pub window: u16,
     /// How many payload bytes the segment carries.
-    pub payload_bytes: u32,
+    pub payload_length_bytes: u32,
     /// The finish (FIN) flag: the peer has sent its last byte and closed its half.
     ///
     /// Name: provisional, minted 2026-11-29 (UTC) by lane/1181-e1000e-receives-by-interrupt.
@@ -221,7 +221,7 @@ pub fn tcp_segment(frame: &[u8]) -> Option<Segment> {
         acknowledgment: be32(tcp + 8)?,
         acknowledges: *frame.get(tcp + 13)? & 0x10 != 0,
         window: be16(tcp + 14)?,
-        payload_bytes: payload as u32,
+        payload_length_bytes: payload as u32,
         finishes: *frame.get(tcp + 13)? & 0x01 != 0,
     })
 }
@@ -389,7 +389,7 @@ impl Receiver {
     pub fn received(&mut self, now: u64, frame: &[u8]) {
         self.frames_this_poll += 1;
         let parsed = tcp_segment(frame);
-        let Some(segment) = parsed.filter(|s| s.payload_bytes != 0) else {
+        let Some(segment) = parsed.filter(|s| s.payload_length_bytes != 0) else {
             self.other_frames += 1;
             if let Some(into) = self.window_offset(now) {
                 self.idle.frames += 1;
@@ -418,7 +418,7 @@ impl Receiver {
         self.last_data_microseconds = Some(now);
         if let Some((sent, acknowledged, window)) = self.last_acknowledgment {
             let edge = acknowledged.wrapping_add(u32::from(window));
-            let end = segment.sequence.wrapping_add(segment.payload_bytes);
+            let end = segment.sequence.wrapping_add(segment.payload_length_bytes);
             self.room
                 .record((edge.wrapping_sub(end) as i32).max(0) as u64);
             if self.acknowledged_since_data {
@@ -631,7 +631,7 @@ mod tests {
                 acknowledgment: 0x1234_5678,
                 acknowledges: true,
                 window: 16384,
-                payload_bytes: 1460,
+                payload_length_bytes: 1460,
                 finishes: false,
             }
         );
