@@ -72,8 +72,9 @@ fn microseconds(ticks: u64) -> u64 {
 /// once the waiter holds its ticket, in the seam's `queued`; counted from before the call, it also
 /// held the takers that entered while a timer interrupt or the host held this core up on its way
 /// to the draw, up to twice the bound under TCG. A test-and-set lock lets a releasing core retake
-/// the lock before the waiter, and on a loaded KVM host overtakes then run to the thousands. On an idle host, and under TCG, a
-/// test-and-set lock often passes too, so the replay needs load (the falsification says how much).
+/// the lock before the waiter: at eight cores under KVM, a wait is then overtaken dozens of times.
+/// At two cores, and under TCG, a test-and-set lock can pass, so the falsification says how to
+/// replay it.
 /// The longest and median wait and the contending cores' acquisitions per millisecond are printed
 /// on an `ipc-tables-wait:` line.
 ///
