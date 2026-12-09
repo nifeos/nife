@@ -32,8 +32,14 @@ commit pins each crate at its newest tag:
 All three share `nife-initial-ramdisk.img`,
 `0f03ad93f6d35e076366b12576baa9afaf41b27b6b5d3677f73b4f2c566dbaef` (8819712 bytes).
 
-R4's served script is `r4-network-boot.cmd`. It is the script in `../radon-2026-12-03/README.md`
-with only the `bootargs` line changed to this build's digests. It edits the RAM copy of the tree,
+R4's served script is the script in `../radon-2026-12-03/README.md`, byte for byte, except its
+`bootargs` line, which carries this build's digests:
+
+```
+setenv bootargs nife.progenitor=sha256:4f5db8059dd53490e62230c737c7e5674dc14748063bb0b24b194a2a082ed907 nife.base=sha256:0e43b9638e380fe8b60a3adfc08322071e9720f1f0bc2c6540a57bb6918feb43
+```
+
+It edits the RAM copy of the tree,
 adding a mainline-shaped `pcie@9c0000000` node; nothing was flashed. It was wrapped as a legacy
 U-Boot script image the way `cargo xtask board-script` wraps one, which was checked by re-wrapping
 the stock script and getting the build's bytes back.
