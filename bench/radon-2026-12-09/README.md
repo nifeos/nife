@@ -1,6 +1,6 @@
-# radon, 2026-12-09 (UTC): the storage bench with an eMMC fitted, and the NVMe read bench
+# radon, 2026-12-09 (UTC): the storage bench with an eMMC fitted, the NVMe benches and the TRNG
 
-Four cold boots of radon (the VisionFive 2, JH7110), each served over the network from the TFTP
+Six cold boots of radon (the VisionFive 2, JH7110), each served over the network from the TFTP
 host. radon cannot reboot itself, so each boot is a power cycle. An eMMC module was fitted to the
 underside socket before the first boot. Each `rN-*.log` is that boot's console capture.
 
@@ -10,10 +10,12 @@ underside socket before the first boot. Each `rN-*.log` is that boot's console c
 | R2 | `storage_bench`, `NIFE_STORAGE_BENCH_WRITE=scratch` | yes | `r2-storage-bench-write.log` |
 | R3 | R1's image | no | `r3-storage-bench-no-card.log` |
 | R4 | `disk_read_bench`, with a PCI Express node added to the tree | no | `r4-disk-read-bench.log` |
+| R5 | `disk_read_bench_ordering` from nife#4662, with R4's tree edit | yes | `r5-disk-read-bench-ordering.log` |
+| R6 | `entropy_bring_up_bench` from nife#4661 | yes | `r6-entropy-bring-up-bench.log` |
 
 ## What was booted
 
-Every image was built from nife `main` at `845bda2f8f458a107dc1920c5c0df06a1ab8aad4` with
+R1 to R4 were built from nife `main` at `845bda2f8f458a107dc1920c5c0df06a1ab8aad4` with
 `script/board-image --tftp --server <the TFTP host's LAN address> --extra-features <feature>`. That
 commit pins each crate at its newest tag:
 
@@ -29,7 +31,7 @@ commit pins each crate at its newest tag:
 | R2 | `ea84cb8956f37e05d4437e70d763413169ff2832cc3ffb956e50941964c92f4e` (3924240) | `c047d9c4b275b44637232717196d1f9833369be3456c859f2fd456a3e3d7e773` |
 | R4 | `3d61b152d833269b287ececc8ca1220a6c56dacee03e94dfd585c095bde70ec4` (3862608) | `a3664f395d2b11e3b8f646d5536bde64816ee005a79c34a699e195b02110be90` |
 
-All three share `nife-initial-ramdisk.img`,
+R1 to R4 share `nife-initial-ramdisk.img`,
 `0f03ad93f6d35e076366b12576baa9afaf41b27b6b5d3677f73b4f2c566dbaef` (8819712 bytes).
 
 R4's served script is the script in `../radon-2026-12-03/README.md`, byte for byte, except its
@@ -44,7 +46,19 @@ adding a mainline-shaped `pcie@9c0000000` node; nothing was flashed. It was wrap
 U-Boot script image the way `cargo xtask board-script` wraps one, which was checked by re-wrapping
 the stock script and getting the build's bytes back.
 
-R1 and R2 booted through the card's own `boot.scr`. With no card in R3 and R4 there is no
+R5 and R6 were built from pull request heads, each branched from `main` at `6d2db1c16c`, the
+commit before `845bda2f8f`:
+
+| run | head | crate pins it covers | `nife-vf2.img` SHA-256 | served script SHA-256 |
+|---|---|---|---|---|
+| R5 | nife#4662 `630449d2f3323b11e9625acc83af15f0d2925744` | non_volatile_memory_express `680f433d8c62`, pci_configuration_space `50485b72c843` | `652552b0591759763fcce111e38ecf7e6c76912fa3f41fb15b0c8198954ce2d7` | `a20175dd64c7e37353490ca4c4d2505d1957d78536295d86f0ec9f1fc2c97c0b` |
+| R6 | nife#4661 `f61f2490429f0fbb5665c927a1ecb7ab8fc8ea10` | jh7110_clock_and_reset `bef6a0ccd738`, jh7110_entropy `f0cd1be03a8d` | `5673f97e19186a9b7016d8daff799c14c2d25836b2ccfc480424ee62170d64e2` | `f7ecd42356fa262eb927bbe7e7a217f8f8967676ae61497c6cee796b099db1df` |
+
+Their ramdisks are `f758b2a8e6b4012ae30f1e32258ebfbf4857d4180ee99454f0b4da377b04a636` (R5) and
+`cea5009ce2a749728c05f9c581f021013bc1f14062d6fba1467ccd32c2f7a81d` (R6). R5's script is R4's with
+its own `bootargs`; R6's is the build's own, unedited. Each head had passed CI before it booted.
+
+R1, R2, R5 and R6 booted through the card's own `boot.scr`. With no card in R3 and R4 there is no
 `boot.scr`, so the session stopped autoboot at the U-Boot prompt over the serial console and typed
 `setenv autoload no`, `dhcp`, `setenv serverip <the TFTP host>`,
 `tftpboot 0x84000000 nife-network-boot.scr.uimg` and `source 0x84000000`. Each byte sent is
@@ -118,11 +132,31 @@ tried.
 
 The landing digest matches the one in `../radon-2026-12-04/4434-README.md`.
 
+### The NVMe ordering bench (R5)
+
+The tree edit, link, walk, size and landing lines match R4's, landing digest included. The measured
+driver is `sha256 799c242b2f63c948..`, not R4's: nife#4662 adds the per-completion audit to the
+driver program, and the crate pin is the same. The verdict:
+
+```
+disk-read-bench: verdict ORDERING-CLEAN: 50000 read commands in 3125 reads, every completion matched its command (command id, SQHD, SQID, phase tag, status, no stale field); submission ring 3125 laps, completion ring 3125 laps of 16 entries; EL0 driver, nothing written; DMA unconfined
+```
+
+### The TRNG bring-up (R6)
+
+The bench found the TRNG's clocks 15 and 16 gated (`0x00000000`) and reset 3 asserted (assert word
+`0x007ffffe`, status `0x00000001`), and held it there. `bring_up` then answered
+`BringUp { steps_taken: 3, was_already_up: false }`: both clocks read `0x80000000` and reset 3
+released (`0x007ffff6`, status `0x00000009`). jh7110_entropy then read 32 bytes, and the verdict is
+`PASS: bring_up answered BringUp from a held reset, and jh7110_entropy read 32 bytes`. The image
+leaves the shared crypto reset asserted on purpose, so nothing else was booted from it.
+
 ## What these boots do not prove
 
 - One boot of each. A rare failure is still possible.
-- R4 is not the ordering run. nife's rings hold 16 entries, so 256 reads go round each ring about
-  16 times; the long run on a weakly ordered host needs its own build.
+- R4 alone is not the ordering evidence; R5 is. R5 is one run of 50000 commands; it does not rule
+  out a reordering rarer than that.
+- R6 reads 32 bytes and judges nothing about their quality.
 - The eMMC was exercised only by identification, an 8-block read and the injected timeout. The
   storage bench's read-only probe does not reach it while its sector 0 looks like an MBR with an
   impossible partition, and the busy step runs on the microSD slot only.
