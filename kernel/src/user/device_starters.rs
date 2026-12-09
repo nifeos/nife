@@ -102,6 +102,7 @@ pub(super) struct VirtualIoBootGrant {
 /// The MMIO transport only, not PCIe. It does `entropy_service::start`'s kernel-side setup and then
 /// hands the three capabilities back, because on this boot the progenitor builds the entropy
 /// service. See nifeos/record:notes/progenitor-boot.md.
+#[cfg(not(target_arch = "aarch64"))] // aarch64 grants its entropy source direct, over PCIe (milestone 1203 (the aarch64 and riscv64 runners move virtio to PCI behind their IOMMU))
 pub(super) fn boot_virtual_io_rng_device() -> Option<VirtualIoBootGrant> {
     boot_virtual_io_mmio_device(crate::virtual_io::find_entropy_device()?)
 }
@@ -240,7 +241,7 @@ pub(super) fn boot_designware_network()
     }
 }
 
-/// The shared body of [`boot_virtual_io_rng_device`] and [`boot_virtual_io_net_device`]: a zeroed DMA frame
+/// The shared body of `boot_virtual_io_rng_device` and [`boot_virtual_io_net_device`]: a zeroed DMA frame
 /// with its own physical base written at
 /// [`DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET`], the interrupt routed but not
 /// enabled, and the transport registered with the kernel, confined to that one frame.

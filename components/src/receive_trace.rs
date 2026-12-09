@@ -61,7 +61,7 @@ impl Trace {
             return;
         }
         if !self.streaming {
-            if !tcp_segment(frame).is_some_and(|s| s.payload_bytes > 0) {
+            if !tcp_segment(frame).is_some_and(|s| s.payload_length_bytes > 0) {
                 return;
             }
             self.streaming = true;

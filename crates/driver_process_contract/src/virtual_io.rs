@@ -327,7 +327,7 @@ pub enum WindowRefusal {
 ///
 /// Every page any of the four structures touches is mapped once, and nothing else of the BARs. A
 /// page that also holds a `withheld` byte is never mapped, and the function is refused instead, as
-/// it is when a page runs past its BAR, whose size `bar_bytes` gives by index (zero for a BAR the
+/// it is when a page runs past its BAR, whose size `bar_size_bytes` gives by index (zero for a BAR the
 /// function does not have).
 /// The pages are sorted by BAR and offset, so a structure that spans two pages finds them next to
 /// each other in the window.
@@ -348,8 +348,8 @@ pub enum WindowRefusal {
 ///     notify: s(0x3000, 0x4),
 /// };
 /// let msix = [Withheld { bar: 1, start: 0, end: 0x20 }, Withheld { bar: 1, start: 0x800, end: 0x808 }];
-/// let bar_bytes = [0, 0x1000, 0, 0, 0x4000, 0];
-/// let window = register_window(&structures, &bar_bytes, &msix).unwrap();
+/// let bar_size_bytes = [0, 0x1000, 0, 0, 0x4000, 0];
+/// let window = register_window(&structures, &bar_size_bytes, &msix).unwrap();
 /// assert_eq!(window.pages().len(), 4);
 /// assert_eq!((window.common, window.interrupt_status, window.device, window.notify), (0, 0x1000, Some(0x2000), 0x3000));
 /// ```
@@ -357,7 +357,7 @@ pub enum WindowRefusal {
 /// Name: provisional, minted 2026-11-11 (UTC) by lane/1062-virtio-direct-contract.
 pub fn register_window(
     structures: &Structures,
-    bar_bytes: &[u64; 6],
+    bar_size_bytes: &[u64; 6],
     withheld: &[Withheld],
 ) -> Result<RegisterWindow, WindowRefusal> {
     let all = [
@@ -388,7 +388,7 @@ pub fn register_window(
         // a withheld page is refused too.
         for page in s.offset / PAGE_BYTES..=last / PAGE_BYTES {
             let (start, end) = (page * PAGE_BYTES, (page + 1) * PAGE_BYTES);
-            if bar_bytes
+            if bar_size_bytes
                 .get(usize::from(s.bar))
                 .is_none_or(|&size| end > size)
             {

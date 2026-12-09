@@ -14,7 +14,7 @@ fn is_bounded(set: &NameSet) -> bool {
     set.n <= MAXIMUM_NAMES
         && (set.n == 0 || set.ends[0] > 0)
         && ordered
-        && set.name_bytes() <= MAXIMUM_NAME_SET_BYTES
+        && set.total_name_size_bytes() <= MAXIMUM_NAME_SET_BYTES
 }
 
 /// Falsification: replayable `crates/grant_plan/falsifications/expansion.verification.a_set_never_holds_more_names_than_it_counts.patch`
@@ -90,7 +90,7 @@ fn push_one(mut set: NameSet, name: &[u8]) {
                 NameSetError::TooManyNames => assert!(counted),
                 NameSetError::TooManyBytes => {
                     assert!(valid && !held && !counted);
-                    assert!(before.name_bytes() + name.len() > MAXIMUM_NAME_SET_BYTES);
+                    assert!(before.total_name_size_bytes() + name.len() > MAXIMUM_NAME_SET_BYTES);
                 }
             }
             assert_eq!(set.n, before.n);
@@ -99,7 +99,7 @@ fn push_one(mut set: NameSet, name: &[u8]) {
                 assert_eq!(set.ends[k], before.ends[k]);
                 assert_eq!(set.is_directory[k], before.is_directory[k]);
             }
-            assert!(set.name_bytes() == before.name_bytes());
+            assert!(set.total_name_size_bytes() == before.total_name_size_bytes());
         }
     }
     assert!(is_bounded(&set));
@@ -140,7 +140,7 @@ fn long_names<const NAMES: usize>(lengths: [usize; NAMES]) -> NameSet {
 /// Pushes a name of the byte `b` that exactly fills the room `set` has left, or is one byte longer,
 /// each no longer than a grant can carry.
 fn push_to_fill(set: NameSet) {
-    let room = MAXIMUM_NAME_SET_BYTES - set.name_bytes();
+    let room = MAXIMUM_NAME_SET_BYTES - set.total_name_size_bytes();
     if room > MAXIMUM_NAME_BYTES {
         push_long(set, MAXIMUM_NAME_BYTES);
     } else if kani::any() {
@@ -154,14 +154,14 @@ fn push_to_fill(set: NameSet) {
 fn push_long(mut set: NameSet, length: usize) {
     let bytes = [b'b'; MAXIMUM_NAME_BYTES];
     let name = &bytes[..length];
-    let fits = set.name_bytes() + length <= MAXIMUM_NAME_SET_BYTES;
+    let fits = set.total_name_size_bytes() + length <= MAXIMUM_NAME_SET_BYTES;
     let held = set.n;
     let pushed = set.try_push(name, false).is_ok();
     assert_eq!(pushed, fits);
     assert_eq!(set.n, held + usize::from(pushed));
     assert!(is_bounded(&set));
     kani::cover!(
-        pushed && set.name_bytes() == MAXIMUM_NAME_SET_BYTES,
+        pushed && set.total_name_size_bytes() == MAXIMUM_NAME_SET_BYTES,
         "a set filled to the last byte"
     );
 }

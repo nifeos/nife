@@ -364,11 +364,9 @@ crates/allocation_cache/src/lib.rs::Cache
 
 
 
-crates/allocation_cache/src/lib.rs::cached_bytes
 
 crates/allocation_cache/src/lib.rs::class
 
-crates/allocation_cache/src/lib.rs::class_bytes
 
 crates/allocation_cache/src/lib.rs::count
 
@@ -2409,7 +2407,6 @@ crates/globally_unique_id_partition_table/src/span.rs
 
 crates/globally_unique_id_partition_table/src/span.rs::Span
 
-crates/globally_unique_id_partition_table/src/span.rs::buffer_bytes
 
 crates/globally_unique_id_partition_table/src/span.rs::covering
 
@@ -3972,40 +3969,55 @@ crates/memory_regions/src/destroy.rs::destroy_outcome
 crates/memory_regions/src/proofs.rs
 
 
-crates/memory_regions/src/table.rs::NO_PARENT
 
 
-crates/memory_regions/src/table.rs::base_page
-
-crates/memory_regions/src/table.rs::bounds
 
 
-crates/memory_regions/src/table.rs::has_children
 
 
-crates/memory_regions/src/table.rs::is_empty
-
-crates/memory_regions/src/table.rs::is_root
-
-crates/memory_regions/src/table.rs::new
-
-crates/memory_regions/src/table.rs::pages
 
 
-crates/memory_regions/src/table.rs::retype_object_page
 
-crates/memory_regions/src/table.rs::retype_page
 
-crates/memory_regions/src/table.rs::retype_run
 
-crates/memory_regions/src/table.rs::spent
 
-crates/memory_regions/src/table.rs::split
 
-crates/memory_regions/src/table.rs::unpin
 
-crates/memory_regions/src/table.rs::usage
 
+
+
+
+
+
+crates/memory_regions/src/table/claim.rs::base_page
+
+crates/memory_regions/src/table/claim.rs::is_root
+
+crates/memory_regions/src/table/claim.rs::pages
+
+crates/memory_regions/src/table/region.rs::NO_PARENT
+
+crates/memory_regions/src/table/region_table.rs::bounds
+
+crates/memory_regions/src/table/region_table.rs::has_children
+
+crates/memory_regions/src/table/region_table.rs::is_empty
+
+crates/memory_regions/src/table/region_table.rs::new
+
+crates/memory_regions/src/table/region_table.rs::retype_object_page
+
+crates/memory_regions/src/table/region_table.rs::retype_page
+
+crates/memory_regions/src/table/region_table.rs::retype_run
+
+crates/memory_regions/src/table/region_table.rs::spent
+
+crates/memory_regions/src/table/region_table.rs::split
+
+crates/memory_regions/src/table/region_table.rs::unpin
+
+crates/memory_regions/src/table/region_table.rs::usage
 
 crates/memory_regions/src/watermark.rs::coalesced_watermark
 
@@ -4319,7 +4331,6 @@ crates/page_frames/src/lib.rs::alloc
 
 crates/page_frames/src/lib.rs::alloc_contiguous
 
-crates/page_frames/src/lib.rs::bitmap_bytes
 
 crates/page_frames/src/lib.rs::containing
 
@@ -4441,7 +4452,6 @@ crates/page_tables/src/page_size.rs::PAGE_SIZE
 
 crates/page_tables/src/page_size.rs::PageSize
 
-crates/page_tables/src/page_size.rs::bytes
 
 crates/page_tables/src/page_size.rs::largest_fitting
 
@@ -5279,7 +5289,6 @@ crates/stick_maker/src/write.rs
 
 crates/stick_maker/src/write.rs::Written
 
-crates/stick_maker/src/write.rs::replaced_bytes
 
 crates/stick_maker/src/write.rs::write_one
 

@@ -88,7 +88,7 @@ pub fn bring_up() -> Result<Found, Absent> {
     let read = |off: u64| -> u32 {
         // SAFETY: BAR0 is inside the PCI window `mmu::map_everything` maps as device memory, and
         // every offset read here is a capability register or an extended capability the walk
-        // bounded by `bar_bytes`.
+        // bounded by `bar_size_bytes`.
         unsafe { core::ptr::read_volatile((regs_va + off) as *const u32) }
     };
     let capabilities = Capabilities::decode(
@@ -100,12 +100,12 @@ pub fn bring_up() -> Result<Found, Absent> {
         read(registers::RUNTIME_REGISTER_SPACE_OFFSET_REGISTER),
     );
     #[cfg(feature = "xhci_port_probe")]
-    crate::xhci_port_probe::before_handoff(regs_va, dev.bar_bytes);
-    take_from_firmware(regs_va, &capabilities, dev.bar_bytes);
+    crate::xhci_port_probe::before_handoff(regs_va, dev.bar_size_bytes);
+    take_from_firmware(regs_va, &capabilities, dev.bar_size_bytes);
 
     let registers = driver_process_contract::extensible_host_controller_interface::register_window(
         &capabilities,
-        dev.bar_bytes,
+        dev.bar_size_bytes,
         &dev.withheld,
     )
     .map_err(Absent::Window)?;
@@ -184,14 +184,14 @@ fn admitted_device() -> Result<
 /// `xhci_pci_takecontroller` does: the controller is reset by the driver next, and the firmware's
 /// SMI handler then fights a controller it no longer understands, which is a degraded machine rather
 /// than a dead one.
-fn take_from_firmware(regs_va: u64, capabilities: &Capabilities, bar_bytes: u64) {
+fn take_from_firmware(regs_va: u64, capabilities: &Capabilities, bar_size_bytes: u64) {
     let mut read = |off: u64| -> u32 {
-        // SAFETY: `find_extended` bounds `off + 4` by `bar_bytes`, inside the mapped BAR.
+        // SAFETY: `find_extended` bounds `off + 4` by `bar_size_bytes`, inside the mapped BAR.
         unsafe { core::ptr::read_volatile((regs_va + off) as *const u32) }
     };
     let at = match registers::find_extended(
         capabilities.extended(),
-        bar_bytes,
+        bar_size_bytes,
         extended_capabilities::LEGACY_SUPPORT_EXTENDED_CAPABILITY_ID,
         &mut read,
     ) {

@@ -292,7 +292,7 @@ where
         direct_map(
             m,
             ecam,
-            ecam + crate::pci::ecam_bytes().min(ecam_size),
+            ecam + crate::pci::ecam_size_bytes().min(ecam_size),
             Flags::device(),
         )?;
         direct_map(m, bar, bar + PCI_BAR_MAPPED.min(bar_size), Flags::device())?;

@@ -33,9 +33,9 @@ use ::driver_process_contract::designware_ethernet::{
     DATA_PLANE_VIRTUAL_ADDRESS, DIRECT_MEMORY_ACCESS_REGISTER_PAGE_VIRTUAL_ADDRESS, Handoff,
 };
 use contract::device::bring_up::Inputs;
-use contract::device::link::Link;
 use contract::device::network_interface_controller::StationMacAddress;
 use contract::device::{layout, registers};
+use ethernet_link_state::Up;
 
 use super::*;
 use crate::capability_object::{
@@ -120,7 +120,7 @@ pub(crate) struct Found {
     /// The controller's DMA page, physical: the one page of the window `net_stack` is mapped.
     pub dma_page: u64,
     /// The link, if one resolved. The controller is started only when one did.
-    pub link: Option<Link>,
+    pub link: Option<Up>,
     /// What the DMA gate (`unconfined_device`) decided: on this chip, always the owner's opt-in on
     /// a proven board, since no IOMMU fronts the GMAC.
     #[allow(dead_code)] // carried so no `Found` exists without passing the gate
@@ -198,7 +198,7 @@ fn admitted_port() -> Result<
 fn bring_up_port(
     e: &crate::memory::Jh7110Ethernet,
     r: &mut Report,
-) -> Result<(Handoff, Option<Link>), Error> {
+) -> Result<(Handoff, Option<Up>), Error> {
     if !e.port.reduced_gigabit_media_independent_interface {
         return Err(Error::NotRgmii);
     }

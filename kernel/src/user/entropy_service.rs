@@ -13,7 +13,7 @@ const DMA_VA: u64 = moho_abi::layout::PAIR_PAGES
 
 /// One page, and no more: the rings take 0x16e of it and the buffer 0x100, and a device gets the
 /// grant it needs and no more.
-const DMA_PAGE_FRAMES: u64 = 1;
+pub(super) const DMA_PAGE_FRAMES: u64 = 1;
 
 /// What `Spawn::arg0` means. Must match `components/src/entropy.rs`; the kernel's own spawn-argument
 /// convention with the one program it spawns (not a wire contract between two user programs, so
@@ -142,6 +142,11 @@ fn start(image: &'static [u8], bus: Bus) -> Option<Wiring> {
             unreachable!("the two early returns above handle these; see start()'s first lines")
         }
         Bus::Mmio => {
+            // The test legs' own mmio device, not the one the boot keeps and reports
+            // (`crate::virtual_io::find_test_entropy_device`).
+            #[cfg(feature = "system_tests")]
+            let d = crate::virtual_io::find_test_entropy_device()?;
+            #[cfg(not(feature = "system_tests"))]
             let d = crate::virtual_io::find_entropy_device()?;
             (
                 crate::virtual_io::Transport::Mmio {
@@ -526,4 +531,38 @@ impl Wiring {
         }
         got
     }
+}
+
+/// What the kernel did with the one virtio-mmio entropy device the aarch64 and riscv64 runners keep
+/// (milestone 1203 (the aarch64 and riscv64 runners move virtio to PCI behind their IOMMU)).
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/1203-runners-virtio-pci.
+#[cfg(feature = "system_tests")]
+#[derive(Debug, Clone, Copy)]
+pub struct KeptMmioDevice {
+    /// Its registers' physical address.
+    pub mmio_phys: u64,
+    /// Whether a transport is registered for it, which is what starting a driver on it does first.
+    pub registered: bool,
+    /// Whether its interrupt line is free: no driver bound a route to it.
+    pub line_free: bool,
+}
+
+/// The kept virtio-mmio entropy device, or `None` on a machine with none. Probes the line by
+/// binding a fresh rendezvous to it and taking the bind back.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/1203-runners-virtio-pci.
+#[cfg(feature = "system_tests")]
+pub fn kept_mmio_device() -> Option<KeptMmioDevice> {
+    let d = crate::virtual_io::find_entropy_device()?;
+    let probe = crate::sched::create_rendezvous();
+    let line_free = crate::sched::bind_interrupt(d.intid, probe).is_ok();
+    if line_free {
+        crate::sched::unbind_interrupt(d.intid, probe);
+    }
+    Some(KeptMmioDevice {
+        mmio_phys: d.mmio_phys,
+        registered: crate::virtual_io::mmio_device_is_registered(d.mmio_phys),
+        line_free,
+    })
 }

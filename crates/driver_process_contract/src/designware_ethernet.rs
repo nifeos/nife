@@ -10,7 +10,6 @@
 pub use ::designware_ethernet_quality_of_service as device;
 use designware_ethernet_quality_of_service::bring_up::{Account, AddressSource, Inputs};
 use designware_ethernet_quality_of_service::cache_coherence::{Observation, Payload, Verdict};
-use designware_ethernet_quality_of_service::link::{Link, LinkSpeed};
 use designware_ethernet_quality_of_service::motorcomm_physical_layer_device::{
     PadDriveStrength, Settings, SettingsSource,
 };
@@ -20,6 +19,7 @@ use designware_ethernet_quality_of_service::network_interface_controller::{
 use designware_ethernet_quality_of_service::{
     bring_up, management_data_io as mdio, network_interface_controller as controller,
 };
+use ethernet_link_state::{Duplex, MegabitsPerSecond, Up};
 use moho_abi::layout::{PAGE_BYTES, PAIR_PAGES};
 use startup_page_contract::WindowKind;
 
@@ -349,13 +349,13 @@ const fn source_from_code(c: u64) -> Option<SettingsSource> {
     })
 }
 
-const fn speed_from_code(c: u64) -> Option<LinkSpeed> {
-    Some(match c {
-        0 => LinkSpeed::TenMegabitsPerSecond,
-        1 => LinkSpeed::HundredMegabitsPerSecond,
-        2 => LinkSpeed::OneGigabitPerSecond,
+const fn speed_from_code(c: u64) -> Option<MegabitsPerSecond> {
+    Some(MegabitsPerSecond::new(match c {
+        0 => 10,
+        1 => 100,
+        2 => 1000,
         _ => return None,
-    })
+    }))
 }
 
 const fn station_word(a: [u8; 6]) -> u64 {
@@ -551,14 +551,16 @@ impl ControlReport {
         }
         if let Some(l) = a.link {
             w[0] |= HAS_LINK;
-            let speed = match l.speed {
-                LinkSpeed::TenMegabitsPerSecond => 0,
-                LinkSpeed::HundredMegabitsPerSecond => 1,
-                LinkSpeed::OneGigabitPerSecond => 2,
-                // As in `verdict_code`: a code `speed_from_code` refuses.
+            let speed = match l.speed().map(MegabitsPerSecond::get) {
+                Some(10) => 0,
+                Some(100) => 1,
+                Some(1000) => 2,
+                // As in `verdict_code`: a code `speed_from_code` refuses. The driver reports an
+                // up link with a known speed and duplex, so only a forged account reaches this.
                 _ => 0xff,
             };
-            w[7] = speed | u64::from(l.full_duplex) << 8;
+            let full_duplex = l.duplex() == Some(Duplex::Full);
+            w[7] = speed | u64::from(full_duplex) << 8;
         }
         w[8] = a.link_wait_milliseconds;
         w[9] = u64::from(self.system_controller.0) | u64::from(self.system_controller.1) << 32;
@@ -608,10 +610,12 @@ impl ControlReport {
             ));
         }
         if w[0] & HAS_LINK != 0 {
-            a.link = Some(Link::new(
-                speed_from_code(w[7] & 0xff)?,
-                (w[7] >> 8) & 1 != 0,
-            ));
+            let duplex = if (w[7] >> 8) & 1 != 0 {
+                Duplex::Full
+            } else {
+                Duplex::Half
+            };
+            a.link = Some(Up::new(Some(speed_from_code(w[7] & 0xff)?), Some(duplex)));
         }
         Some(ControlReport {
             account: a,
@@ -1080,7 +1084,7 @@ mod tests {
                         verdict,
                         Observation::new(0x3400_0080, 0x3000_0080, 0x0000_0441, Payload::Poison),
                     ));
-                    a.link = Some(Link::new(LinkSpeed::HundredMegabitsPerSecond, true));
+                    a.link = Some(up(100, true));
                     a.link_wait_milliseconds = 2900;
                 }),
                 system_controller: (0x0, 0x1),
@@ -1092,6 +1096,14 @@ mod tests {
     /// Every code each field can carry survives the report's words, so a mapping that drops one of
     /// them, or a bit that is always set, shows. The stage before used one source, one speed, one
     /// payload and always a full duplex.
+    fn up(megabits: u32, full_duplex: bool) -> Up {
+        let duplex = if full_duplex {
+            Duplex::Full
+        } else {
+            Duplex::Half
+        };
+        Up::new(Some(MegabitsPerSecond::new(megabits)), Some(duplex))
+    }
     #[test]
     fn every_source_speed_payload_and_duplex_survives_the_report() {
         let mut combinations = 0;
@@ -1100,11 +1112,7 @@ mod tests {
             SettingsSource::MainlineTree,
             SettingsSource::Fallback,
         ] {
-            for speed in [
-                LinkSpeed::TenMegabitsPerSecond,
-                LinkSpeed::HundredMegabitsPerSecond,
-                LinkSpeed::OneGigabitPerSecond,
-            ] {
+            for speed in [10, 100, 1000] {
                 for payload in [Payload::Matches, Payload::Poison, Payload::Other] {
                     for full_duplex in [false, true] {
                         for station_origin in [AddressSource::Tree, AddressSource::Registers] {
@@ -1123,7 +1131,7 @@ mod tests {
                                         Verdict::Coherent,
                                         Observation::new(u32::MAX, u32::MAX, u32::MAX, payload),
                                     ));
-                                    a.link = Some(Link::new(speed, full_duplex));
+                                    a.link = Some(up(speed, full_duplex));
                                     a.link_wait_milliseconds = 2900;
                                 }),
                                 system_controller: (u32::MAX, 0),
@@ -1147,7 +1155,7 @@ mod tests {
                 a.physical_layer_device = Some((1800, SettingsSource::Fallback));
                 a.station_mac_address = Some((station([2, 0, 0, 0, 0, 1]), AddressSource::Tree));
                 a.coherence = Some((Verdict::BusError, Observation::new(1, 2, 3, Payload::Other)));
-                a.link = Some(Link::new(LinkSpeed::TenMegabitsPerSecond, false));
+                a.link = Some(up(10, false));
             }),
             system_controller: (0, 0),
         };

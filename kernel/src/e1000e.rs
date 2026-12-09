@@ -451,6 +451,7 @@ fn wait_for_link(hw: &mut Bar<'_>, pch: bool, initialized_at: u64) -> bool {
 /// Name: provisional.
 fn wait_for_link_checking_it(hw: &mut Bar<'_>) -> bool {
     use ::e1000e_ethernet::platform_controller_hub::link::{self, LinkReport, LinkWatch};
+    use ::ethernet_link_state::Link;
     let limits = hw
         .dev
         .config_read32(PLATFORM_LATENCY_LIMITS_CONFIGURATION_OFFSET);
@@ -469,7 +470,7 @@ fn wait_for_link_checking_it(hw: &mut Bar<'_>) -> bool {
             & ::e1000e_ethernet::DEVICE_STATUS_LINK_UP
             != 0;
         let now = crate::arch::timer::now();
-        if up && !matches!(last, LinkReport::Up { .. }) {
+        if up && !matches!(last, LinkReport::Checked(Link::Up(_))) {
             watch.note_link_status_change();
         }
         if up || now >= next_check {

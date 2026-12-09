@@ -59,7 +59,7 @@ pub struct NodeStatus {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct VolumeStatistics {
     /// One block of the filesystem, in bytes.
-    pub block_bytes: u64,
+    pub block_size_bytes: u64,
     /// How many blocks the volume has.
     pub total_blocks: u64,
     /// How many of them are free.

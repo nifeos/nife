@@ -8,6 +8,13 @@
 //!
 //! Every page is a `PageFrame` capability the program maps itself, out of a budget it also holds;
 //! only the stack is wired at spawn. See nifeos/record:notes/block-devices.md.
+//!
+//! # BUGS
+//!
+//! - The roster is one page, 510 entries, and a machine with more block devices is refused, not
+//!   truncated: `start` prints `REFUSED` and starts nothing. Lifting the one-page limit itself is
+//!   pending fork 6 of the open bounds round (no record file yet); the layout and capacity stay as
+//!   they are.
 
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
@@ -72,47 +79,71 @@ pub struct Wiring {
     pub devices: usize,
 }
 
+/// More block devices than the one roster page can name.
+#[derive(Debug, PartialEq, Eq)]
+struct RosterOverflow {
+    /// How many entries the page holds.
+    capacity: usize,
+    /// How many devices the kernel found.
+    needed: usize,
+}
+
+/// Fill `out` from `counts`, one `(transport, how many)` pair per kind in roster order, and say how
+/// many entries it wrote. When the devices do not fit it writes nothing it cannot name and returns
+/// the overflow, so a drive is never left out of the roster without a word.
+///
+/// The capacity is `out.len()`, so a test can overflow a small array.
+fn fill_roster(
+    out: &mut [block_roster::Device],
+    counts: &[(Transport, usize)],
+) -> Result<usize, RosterOverflow> {
+    let needed: usize = counts.iter().map(|&(_, count)| count).sum();
+    if needed > out.len() {
+        return Err(RosterOverflow {
+            capacity: out.len(),
+            needed,
+        });
+    }
+    let mut n = 0;
+    for &(transport, count) in counts {
+        for i in 0..count {
+            out[n] = block_roster::Device::new(transport, i as u32);
+            n += 1;
+        }
+    }
+    Ok(n)
+}
+
 /// Every block device the kernel can see, in roster order, and how many there are.
 ///
 /// mmio first in slot order, then virtio-blk on PCIe, then NVMe controllers. Each `ordinal` is the
 /// number the matching finder counts by (`virtual_io::find_block_device_n`, the walk
 /// `pci::find_nvme_device` takes), so a listing and a wiring agree on which disk is which. NVMe
 /// comes last so that adding it moved no virtio entry. A device is listed whether or not a server
-/// has been wired for it.
-fn devices() -> (
-    [block_roster::Device; block_roster::entry_capacity(FRAME_BYTES as usize)],
-    usize,
-) {
-    let mut out = [block_roster::Device::new(Transport::VIRTUAL_IO_MEMORY_MAPPED_IO, 0);
-        block_roster::entry_capacity(FRAME_BYTES as usize)];
-    let mut n = 0;
-
-    for i in 0..crate::virtual_io::count_block_devices() {
-        if n == out.len() {
-            break;
-        }
-        out[n] = block_roster::Device::new(Transport::VIRTUAL_IO_MEMORY_MAPPED_IO, i as u32);
-        n += 1;
-    }
-    for i in 0..crate::pci::count_block_devices() {
-        if n == out.len() {
-            break;
-        }
-        out[n] = block_roster::Device::new(Transport::VIRTUAL_IO_PCI, i as u32);
-        n += 1;
-    }
-    for i in 0..crate::pci::count_non_volatile_memory_express_controllers() {
-        if n == out.len() {
-            break;
-        }
-        out[n] = block_roster::Device::new(Transport::NON_VOLATILE_MEMORY_EXPRESS, i as u32);
-        n += 1;
-    }
-    (out, n)
+/// has been wired for it. More devices than the page holds is an error and not a shorter list.
+fn devices(out: &mut [block_roster::Device]) -> Result<usize, RosterOverflow> {
+    fill_roster(
+        out,
+        &[
+            (
+                Transport::VIRTUAL_IO_MEMORY_MAPPED_IO,
+                crate::virtual_io::count_block_devices(),
+            ),
+            (Transport::VIRTUAL_IO_PCI, crate::pci::count_block_devices()),
+            (
+                Transport::NON_VOLATILE_MEMORY_EXPRESS,
+                crate::pci::count_non_volatile_memory_express_controllers(),
+            ),
+        ],
+    )
 }
 
-/// Allocate and fill the roster page. Returns its physical frame and how many devices it names.
-fn roster_page() -> (u64, usize) {
+/// Allocate and fill the roster page. Returns its physical frame and how many devices it names,
+/// or the overflow when the devices do not fit on one page.
+fn roster_page() -> Result<(u64, usize), RosterOverflow> {
+    let mut devs = [block_roster::Device::new(Transport::VIRTUAL_IO_MEMORY_MAPPED_IO, 0);
+        block_roster::entry_capacity(FRAME_BYTES as usize)];
+    let n = devices(&mut devs)?;
     let phys = crate::memory::alloc()
         .expect("no frame for the block-device roster")
         .physical_address();
@@ -121,9 +152,8 @@ fn roster_page() -> (u64, usize) {
         core::slice::from_raw_parts_mut(mmu::phys_to_virt(phys) as *mut u8, FRAME_BYTES as usize)
     };
     page.fill(0);
-    let (devs, n) = devices();
     block_roster::write(page, &devs[..n]).expect("the roster page sizes its own array");
-    (phys, n)
+    Ok((phys, n))
 }
 
 /// Wire and spawn the surveyor over the GPT-partitioned test disk.
@@ -133,7 +163,17 @@ fn roster_page() -> (u64, usize) {
 pub fn start(blk_image: &'static [u8], surveyor_image: &'static [u8]) -> Option<Wiring> {
     let dev = crate::virtual_io::find_block_device_n(GPT_DISK)?;
     let (blk_ep, ready, blk_shared) = fs_service::spawn_block_server(blk_image, dev)?;
-    let (roster_phys, devices) = roster_page();
+    let (roster_phys, devices) = match roster_page() {
+        Ok(roster) => roster,
+        Err(overflow) => {
+            crate::println!(
+                "  disk surveyor: REFUSED, {} block devices do not fit the roster page of {}",
+                overflow.needed,
+                overflow.capacity
+            );
+            return None;
+        }
+    };
     let report = crate::sched::create_rendezvous();
     let budget =
         crate::memory_region::create(MAP_BUDGET_PAGES).expect("no map budget for the surveyor");
@@ -204,7 +244,7 @@ pub fn start(blk_image: &'static [u8], surveyor_image: &'static [u8]) -> Option<
 /// It asks for a writable mapping (refused before a page table is written), maps the page
 /// read-only instead, announces the address, and writes (a fault). See nifeos/record:notes/block-devices.md.
 pub fn start_probe(surveyor_image: &'static [u8]) -> RendezvousId {
-    let (roster_phys, _) = roster_page();
+    let (roster_phys, _) = roster_page().expect("more block devices than the roster page holds");
     let report = crate::sched::create_rendezvous();
     let budget =
         crate::memory_region::create(MAP_BUDGET_PAGES).expect("no map budget for the probe");
@@ -256,7 +296,7 @@ pub struct HolderWiring {
 /// It gets no disk and no shared block page, as [`start_probe`] does not. See
 /// nifeos/record:notes/block-devices.md.
 pub fn start_holder(surveyor_image: &'static [u8]) -> HolderWiring {
-    let (roster_phys, _) = roster_page();
+    let (roster_phys, _) = roster_page().expect("more block devices than the roster page holds");
     let report = crate::sched::create_rendezvous();
     let resume = crate::sched::create_rendezvous();
     let budget =
@@ -560,5 +600,42 @@ impl Wiring {
                 FRAME_BYTES as usize,
             )
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// More devices than the array holds is reported with both numbers, never a shorter list.
+    #[test_case]
+    fn a_roster_that_overflows_is_reported_not_cut() {
+        let mut out = [block_roster::Device::new(Transport::VIRTUAL_IO_PCI, 0); 4];
+        let counts = [
+            (Transport::VIRTUAL_IO_MEMORY_MAPPED_IO, 3),
+            (Transport::NON_VOLATILE_MEMORY_EXPRESS, 2),
+        ];
+        assert_eq!(
+            fill_roster(&mut out, &counts),
+            Err(RosterOverflow {
+                capacity: 4,
+                needed: 5
+            })
+        );
+    }
+
+    /// Exactly full fits, in order: the first kind, then the next.
+    #[test_case]
+    fn a_roster_that_just_fits_is_filled_in_order() {
+        let mut out = [block_roster::Device::new(Transport::VIRTUAL_IO_PCI, 0); 3];
+        let counts = [
+            (Transport::VIRTUAL_IO_MEMORY_MAPPED_IO, 2),
+            (Transport::NON_VOLATILE_MEMORY_EXPRESS, 1),
+        ];
+        assert_eq!(fill_roster(&mut out, &counts), Ok(3));
+        assert_eq!(
+            out[2],
+            block_roster::Device::new(Transport::NON_VOLATILE_MEMORY_EXPRESS, 0)
+        );
     }
 }

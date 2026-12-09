@@ -439,10 +439,10 @@ pub(crate) fn bring_up_page_frames(ram: &[Region], forbidden: &[Region]) {
     // The allocator needs somewhere to put its bitmap, and there is no allocator. Carve it out of
     // the memory it is about to manage, at the first frame-aligned run that clears everything
     // spoken for (nothing past `__image_end` is promised to us), and reserve it from itself.
-    let bitmap_bytes = PageFrameAllocator::bitmap_bytes(total_frames);
-    let bitmap_start = place_bitmap(bitmap_bytes as u64, ram, forbidden);
+    let bitmap_size_bytes = PageFrameAllocator::bitmap_size_bytes(total_frames);
+    let bitmap_start = place_bitmap(bitmap_size_bytes as u64, ram, forbidden);
     BITMAP_START.store(bitmap_start as usize, core::sync::atomic::Ordering::Relaxed);
-    BITMAP_BYTES.store(bitmap_bytes, core::sync::atomic::Ordering::Relaxed);
+    BITMAP_BYTES.store(bitmap_size_bytes, core::sync::atomic::Ordering::Relaxed);
 
     // SAFETY: `place_bitmap` guarantees this range is inside a RAM region and overlaps
     // nothing that is already spoken for. Nothing else in the kernel touches it, and we
@@ -451,7 +451,7 @@ pub(crate) fn bring_up_page_frames(ram: &[Region], forbidden: &[Region]) {
     // `bitmap_start` is a physical address (it names frames). To *write* to it we need the
     // virtual name for the same bytes.
     let bitmap: &'static mut [u8] = unsafe {
-        core::slice::from_raw_parts_mut(phys_to_virt(bitmap_start) as *mut u8, bitmap_bytes)
+        core::slice::from_raw_parts_mut(phys_to_virt(bitmap_start) as *mut u8, bitmap_size_bytes)
     };
 
     // Everything starts USED. Memory is guilty until proven innocent: a frame is only
@@ -469,7 +469,7 @@ pub(crate) fn bring_up_page_frames(ram: &[Region], forbidden: &[Region]) {
     for r in forbidden {
         allocator.mark_used(r.start(), r.size_bytes());
     }
-    allocator.mark_used(bitmap_start, bitmap_bytes as u64);
+    allocator.mark_used(bitmap_start, bitmap_size_bytes as u64);
 
     *ALLOCATOR.lock() = Some(allocator);
 }

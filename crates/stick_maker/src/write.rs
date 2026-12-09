@@ -35,7 +35,9 @@ fn destination(root: &Path, relative: &str) -> PathBuf {
 }
 
 /// How many bytes the set's files already occupy on the volume at `root`, which a copy frees.
-pub fn replaced_bytes(root: &Path, files: &[File]) -> u64 {
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/bytes-quantity-words.
+pub fn replaced_size_bytes(root: &Path, files: &[File]) -> u64 {
     files
         .iter()
         .filter_map(|f| fs::metadata(destination(root, f.path)).ok())
@@ -141,7 +143,7 @@ mod tests {
         fs::create_dir_all(root.join("EFI/BOOT")).unwrap();
         fs::write(root.join("EFI/BOOT/BOOTX64.EFI"), b"old, and longer").unwrap();
         fs::write(root.join("holiday.jpg"), b"somebody's photo").unwrap();
-        assert_eq!(replaced_bytes(&root, &SET), 15);
+        assert_eq!(replaced_size_bytes(&root, &SET), 15);
 
         let written = write_set(&root, &SET, "note\n").unwrap();
         assert!(written[0].replaced);

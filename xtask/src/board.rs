@@ -38,7 +38,7 @@ fn board_console_tally(path: &std::path::Path) -> ExitCode {
 }
 
 /// **Read a finished soak capture into the defect curve's exposure row** (milestone 225 (run the
-/// soak on radon, argon and xenon), for milestone 201 (is multicore reliability converging)).
+/// soak on radon and xenon), for milestone 201 (is multicore reliability converging)).
 /// `serial_console::exposure` is the logic and has the tests. This parses `<log>` and the three
 /// columns no console line carries, and prints a row per boot that soaked.
 ///

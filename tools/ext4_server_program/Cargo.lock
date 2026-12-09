@@ -134,7 +134,7 @@ dependencies = [
 [[package]]
 name = "rsext4"
 version = "0.10.0-partsfoundry.1"
-source = "git+https://github.com/partsfoundry/rsext4?rev=801e3376ebb3371e01033839f72ee3542e930b32#801e3376ebb3371e01033839f72ee3542e930b32"
+source = "git+https://github.com/partsfoundry/rsext4?rev=cb390b1a20fa2b97e8278f264968291b574a6b09#cb390b1a20fa2b97e8278f264968291b574a6b09"
 dependencies = [
  "bitflags",
  "spinning_top",
@@ -172,7 +172,7 @@ dependencies = [
 [[package]]
 name = "subtree_scope"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/subtree_scope?rev=02115e84d1ebfee1bf3aa36cc428c78503d38b6c#02115e84d1ebfee1bf3aa36cc428c78503d38b6c"
+source = "git+https://github.com/nifeos/subtree_scope?rev=02115e84d1ebfee1bf3aa36cc428c78503d38b6c#02115e84d1ebfee1bf3aa36cc428c78503d38b6c"
 dependencies = [
  "file_system_contract",
 ]

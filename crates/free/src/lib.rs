@@ -110,7 +110,7 @@ pub fn write_report(
     out(b"              total        used        free\n");
     if let Some(s) = seen {
         let total = s.total_bytes() / 1024;
-        let free = s.free_bytes() / 1024;
+        let free = s.free_capacity_bytes() / 1024;
         row(b"Mem:  ", total, total.saturating_sub(free), free, out);
     }
     if let Ok(sh) = share {

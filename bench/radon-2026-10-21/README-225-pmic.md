@@ -1,6 +1,6 @@
 # radon, 2026-10-21 (UTC): milestone 225's PMIC-report draws
 
-The file milestone 225 (run the soak on radon, argon and xenon) added that evening. Its rows are
+The file milestone 225 (run the soak on radon and xenon) added that evening. Its rows are
 E51 to E86 in `notes/multicore-defect-curve/radon-rows.md`, and the run table is
 `notes/soak/radon-2026-10-21-pmic.md`.
 
