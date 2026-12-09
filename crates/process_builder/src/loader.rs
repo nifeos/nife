@@ -62,9 +62,9 @@ pub fn build_child(
 /// places the child's own process, plainly otherwise. On `Err` the TCB and the address space are
 /// deleted, since `CONFIGURE` consumes the address space only when it succeeds.
 fn configure(
-    build_ut: u64,
+    build_memory_region: u64,
     child: Child,
-    aspace: u64,
+    address_space: u64,
     entry: u64,
     endow: &ChildEndowment,
 ) -> Result<Child, ()> {
@@ -73,14 +73,19 @@ fn configure(
         .iter()
         .find(|&&(_, ours, _)| ours == CHILDS_OWN_PROCESS);
     let configured = match process {
-        None => configure_child(child.tcb, aspace, entry),
-        Some(&(slot, _, rights)) => {
-            configure_child_as_process(build_ut, child.tcb, aspace, entry, slot, rights)
-        }
+        None => configure_child(child.tcb, address_space, entry),
+        Some(&(slot, _, rights)) => configure_child_as_process(
+            build_memory_region,
+            child.tcb,
+            address_space,
+            entry,
+            slot,
+            rights,
+        ),
     };
     if configured.is_err() {
         capability_delete(child.tcb);
-        capability_delete(aspace);
+        capability_delete(address_space);
         return Err(());
     }
     Ok(child)
@@ -189,60 +194,68 @@ pub fn segment_mode(flags: u32) -> u64 {
 }
 
 /// Name: provisional, minted 2026-12-09 (UTC) by lane/spawn-image-ceiling.
-/// **Lay one page of a child that a caller builds page by page**: retype a page from `build_ut`,
-/// zero it, hand it to `fill` through this builder's scratch window, and map it into `aspace` at
-/// `va` with `mode`. What a loader that copies an image straight from its sender's pages into the
+/// **Lay one page of a child that a caller builds page by page**: retype a page from `build_memory_region`,
+/// zero it, hand it to `fill` through this builder's scratch window, and map it into `address_space` at
+/// `virtual_address` with `mode`. What a loader that copies an image straight from its sender's pages into the
 /// child uses (the image-bound ruling of 2026-12-09 UTC: one copy), with [`finish_child`] after
-/// the last segment page. `own_ut` pays for the scratch mapping, as in [`build_child`].
+/// the last segment page. `own_memory_region` pays for the scratch mapping, as in [`build_child`].
 ///
 /// # Errors
 ///
-/// `Err` when `build_ut` has no page left, the page will not map, or `fill` refuses; the page is
+/// `Err` when `build_memory_region` has no page left, the page will not map, or `fill` refuses; the page is
 /// then not in the child.
 pub fn fill_child_page(
-    own_ut: u64,
-    build_ut: u64,
-    aspace: u64,
-    va: u64,
+    own_memory_region: u64,
+    build_memory_region: u64,
+    address_space: u64,
+    virtual_address: u64,
     mode: u64,
     fill: impl FnOnce(&mut [u8]) -> Result<(), ()>,
 ) -> Result<(), ()> {
-    fill_and_map(own_ut, build_ut, aspace, va, mode, fill)
+    fill_and_map(
+        own_memory_region,
+        build_memory_region,
+        address_space,
+        virtual_address,
+        mode,
+        fill,
+    )
 }
 
 /// Name: provisional, minted 2026-12-09 (UTC) by lane/spawn-image-ceiling.
 /// **Finish a child whose segments a caller laid with [`fill_child_page`]**: everything
 /// [`build_child`] does after the segments (the stack, the startup page, the blobs, the maps, the
-/// TCB and its endowment) and then the `CONFIGURE` at `entry`. On success `aspace` is consumed, as
+/// TCB and its endowment) and then the `CONFIGURE` at `entry`. On success `address_space` is consumed, as
 /// [`configure_child`] consumes it; on `Err` it is deleted here, with everything else this call
-/// made, and the memory is the caller's, given back by destroying `build_ut`.
+/// made, and the memory is the caller's, given back by destroying `build_memory_region`.
 ///
 /// # Errors
 ///
 /// `Err` for a stack larger than `moho_abi::layout::MAXIMUM_STACK_PAGES` and every refusal
 /// [`build_child`] has after its segments.
 pub fn finish_child(
-    own_ut: u64,
-    build_ut: u64,
-    aspace: u64,
+    own_memory_region: u64,
+    build_memory_region: u64,
+    address_space: u64,
     entry: u64,
     endow: &ChildEndowment,
 ) -> Result<Child, ()> {
     if endow.stack_pages > moho_abi::layout::MAXIMUM_STACK_PAGES {
-        capability_delete(aspace);
+        capability_delete(address_space);
         return Err(());
     }
-    let Ok(tcb) = lay_out_rest(own_ut, build_ut, endow, aspace) else {
-        capability_delete(aspace);
+    let Ok(thread) = lay_out_rest(own_memory_region, build_memory_region, endow, address_space)
+    else {
+        capability_delete(address_space);
         return Err(());
     };
     configure(
-        build_ut,
+        build_memory_region,
         Child {
-            tcb,
+            tcb: thread,
             retention: endow.retention,
         },
-        aspace,
+        address_space,
         entry,
         endow,
     )
@@ -252,17 +265,17 @@ pub fn finish_child(
 /// endowment: [`lay_out_child`] after the segments. Returns the TCB's slot; on `Err` it holds
 /// nothing it made, and the address space is its caller's to delete.
 fn lay_out_rest(
-    own_ut: u64,
-    build_ut: u64,
+    own_memory_region: u64,
+    build_memory_region: u64,
     endow: &ChildEndowment,
-    aspace: u64,
+    address_space: u64,
 ) -> Result<u64, ()> {
     for k in 0..endow.stack_pages {
-        let stack_frame = retype_into_page_frame_from(build_ut)?;
-        let va = CHILD_STACK_VA - k * PAGE;
+        let stack_frame = retype_into_page_frame_from(build_memory_region)?;
+        let virtual_address = CHILD_STACK_VA - k * PAGE;
         if address_space_layout_into(
-            aspace,
-            va,
+            address_space,
+            virtual_address,
             stack_frame,
             moho_abi::address_space::MAP_READ_WRITE,
         ) != 0
@@ -277,15 +290,15 @@ fn lay_out_rest(
     // so the child reads where its windows sit and compiles no address in
     // (`startup_page_contract`). Every child gets one, empty or not, as the kernel's loader does.
     fill_and_map(
-        own_ut,
-        build_ut,
-        aspace,
+        own_memory_region,
+        build_memory_region,
+        address_space,
         startup_page_contract::PAGE_VIRTUAL_ADDRESS,
         moho_abi::address_space::MAP_READ_ONLY,
         |page| startup_page_contract::write(page, endow.windows).map_err(|_| ()),
     )?;
 
-    // The timebase page: the builder's own rate, written into a fresh page from `build_ut`, so
+    // The timebase page: the builder's own rate, written into a fresh page from `build_memory_region`, so
     // every child of this, the only userspace loader, inherits it. A builder that does not know
     // the rate writes a zeroed page and the child refuses (calef, 2026-09-21: only accurate
     // numbers). See `nifeos/record:notes/progenitor-and-loading.md`.
@@ -294,9 +307,9 @@ fn lay_out_rest(
         let page = user_mode_runtime::counter_hertz_checked()
             .and_then(|hertz| moho_abi::counter_frequency::build_page(hertz).ok());
         fill_and_map(
-            own_ut,
-            build_ut,
-            aspace,
+            own_memory_region,
+            build_memory_region,
+            address_space,
             moho_abi::counter_frequency::PAGE_VIRTUAL_ADDRESS,
             moho_abi::address_space::MAP_READ_ONLY,
             copy_in(page.as_ref().map(|bytes| (0usize, &bytes[..]))),
@@ -311,9 +324,9 @@ fn lay_out_rest(
         while off < bytes.len() {
             let n = core::cmp::min(PAGE as usize, bytes.len() - off);
             fill_and_map(
-                own_ut,
-                build_ut,
-                aspace,
+                own_memory_region,
+                build_memory_region,
+                address_space,
                 base + off as u64,
                 moho_abi::address_space::MAP_READ_ONLY,
                 copy_in(Some((0, &bytes[off..off + n]))),
@@ -322,19 +335,21 @@ fn lay_out_rest(
         }
     }
 
-    for &(va, our_slot, mode) in endow.maps {
-        if address_space_layout_into(aspace, va, our_slot, mode) != 0 {
+    for &(virtual_address, our_slot, mode) in endow.maps {
+        if address_space_layout_into(address_space, virtual_address, our_slot, mode) != 0 {
             return Err(());
         }
     }
 
-    let tcb =
-        retype_into_kernel_object_from(build_ut, moho_abi::object_type::THREAD_CONTROL_BLOCK)?;
-    if endow_child(tcb, endow, aspace).is_err() {
-        capability_delete(tcb);
+    let thread = retype_into_kernel_object_from(
+        build_memory_region,
+        moho_abi::object_type::THREAD_CONTROL_BLOCK,
+    )?;
+    if endow_child(thread, endow, address_space).is_err() {
+        capability_delete(thread);
         return Err(());
     }
-    Ok(tcb)
+    Ok(thread)
 }
 
 /// Insert the endowment's capabilities into the embryo `tcb`: [`ChildEndowment::capabilities`] first-free,
