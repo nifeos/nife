@@ -1568,15 +1568,14 @@ const JH7110_MARKER: &str = "  jh7110 pcie:";
 ///
 /// # BUGS
 ///
-/// - Port 0 as host 1 has run on no board. The interrupt sources 56 and 57 (`jh7110_intx_source`)
-///   are mainline's and unconfirmed, the bridge's own interrupt enable is never set, and a requester
-///   id has no host part.
+/// - Port 0 as host 1 has run on no board. Interrupt sources 56 and 57 (`jh7110_intx_source`) are
+///   mainline's and unconfirmed, the bridge's interrupt enable is never set, and a requester id has
+///   no host part.
 /// - The VL805's TRB overfetch (Linux's `XHCI_TRB_OVERFETCH`) is not handled, and Linux loads no
 ///   VL805 firmware either. Port 0's U-Boot node (PERST# pin 26) is a bench edit. All of it is in
 ///   `notes/vl805-behind-jh7110-port-zero.md`.
 /// - An xHCI controller with no IOMMU needs the owner's `nife.unconfined_dma=xhci` on the command
-///   line and a bench proof (`UNCONFINED_BENCH_PROVEN`, still false; a `usb_host_probe` build
-///   stands in until the bench run sets it).
+///   line and a bench proof (`UNCONFINED_BENCH_PROVEN`, still false; `usb_host_probe` stands in).
 #[cfg(target_arch = "riscv64")]
 pub(crate) fn bring_up_jh7110_root_port() {
     let mut tree_printed = false;

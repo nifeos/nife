@@ -204,20 +204,20 @@ pub(crate) fn record_loader_digests(cmdline: Option<&[u8]>) {
 }
 
 /// Whether the boot command line freed xHCI controllers to run unconfined
-/// (`measured_boot::unconfined_dma`), recorded once at boot beside the loader's digests.
+/// (`measured_boot::unrestricted_direct_memory_access`), recorded once at boot beside the loader's digests.
 static UNCONFINED_XHCI: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
 /// **Record whether the command line frees the xHCI class from confinement**, from the same line
 /// [`record_loader_digests`] reads and at the same moment. Not UTF-8 frees nothing.
 ///
 /// Name: provisional, minted 2026-12-09 (UTC) by milestone/163-port0-vl805-two-host-pcie.
-pub(crate) fn record_unconfined_dma(cmdline: Option<&[u8]>) {
+pub(crate) fn record_unrestricted_direct_memory_access(cmdline: Option<&[u8]>) {
     let freed = cmdline
         .and_then(|bytes| core::str::from_utf8(bytes).ok())
         .is_some_and(|line| {
-            measured_boot::unconfined_dma::lists(
+            measured_boot::unrestricted_direct_memory_access::lists(
                 line,
-                measured_boot::unconfined_dma::Class::ExtensibleHostControllerInterface,
+                measured_boot::unrestricted_direct_memory_access::Class::ExtensibleHostControllerInterface,
             )
         });
     UNCONFINED_XHCI.store(freed, core::sync::atomic::Ordering::Relaxed);

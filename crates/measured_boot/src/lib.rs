@@ -830,6 +830,238 @@ fn parse_hex(bytes: &[u8]) -> Option<Digest> {
     Some(out)
 }
 
+/// **The command-line word that frees named drivers to run with nothing confining their device's
+/// memory access**, `nife.unconfined_dma=xhci,gmac`: a comma-separated list of driver classes. A
+/// driver whose class is not on it refuses an unconfined device whatever else is true (the
+/// architect's ruling of 2026-12-09 (UTC) on §86 (whether an NVMe driver can leave the kernel),
+/// appendix "without an IOMMU"). Only the loader's owner writes a command line, so a line without
+/// the word frees nothing.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/163-port0-vl805-two-host-pcie. The word's
+/// spelling is provisional too.
+pub mod unrestricted_direct_memory_access {
+    /// The word's key without its `=`, for a diagnostic.
+        ///
+        /// Name: provisional, minted 2026-11-01 (UTC) by
+        /// milestone/695-the-kernel-trusts-two-digests-from-the-loader.
+        #[must_use]
+        pub fn key(self) -> &'static str {
+            let key = match self {
+                Word::Progenitor => PROGENITOR_KEY,
+                Word::Base => BASE_KEY,
+            };
+            &key[..key.len() - 1]
+        }
+    }
+
+    /// Why a command line does not carry the two digests. Every one halts the boot: the kernel has
+    /// no second source for either fact.
+    ///
+    /// Name: provisional, minted 2026-11-01 (UTC) by
+    /// milestone/695-the-kernel-trusts-two-digests-from-the-loader.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum Refusal {
+        /// No word with this key: a loader that does not write it, or a boot with no line at all.
+        Missing(Word),
+        /// The key appears twice. Refused rather than taking either, since two values for one fact
+        /// mean the line was assembled by two writers and only one of them is the loader.
+        Repeated(Word),
+        /// The value after the key is not a digest's text form.
+        Malformed(Word, DigestTextError),
+    }
+
+    /// Write both words into `out`, progenitor first, returning [`MAXIMUM_BYTES`], or **0 when
+    /// `out` is shorter**. Zero rather than a panic for `boot_slot::cmdline::encode`'s reason: the
+    /// caller may be a loader with no console left, and a line without the words is a boot the
+    /// kernel refuses by name.
+    ///
+    /// Name: provisional, minted 2026-11-01 (UTC) by
+    /// milestone/695-the-kernel-trusts-two-digests-from-the-loader.
+    #[must_use]
+    pub fn encode(digests: &LoaderDigests, out: &mut [u8]) -> usize {
+        if out.len() < MAXIMUM_BYTES {
+            return 0;
+        }
+        let mut n = 0;
+        for piece in [
+            PROGENITOR_KEY.as_bytes(),
+            &digest_text(&digests.progenitor),
+            b" ",
+            BASE_KEY.as_bytes(),
+            &digest_text(&digests.base),
+        ] {
+            out[n..n + piece.len()].copy_from_slice(piece);
+            n += piece.len();
+        }
+        n
+    }
+
+    /// Read both words out of a whole command line. Other words are ignored, in any order; each
+    /// key must appear exactly once and carry a digest in [`parse_digest`]'s grammar.
+    ///
+    /// Name: provisional, minted 2026-11-01 (UTC) by
+    /// milestone/695-the-kernel-trusts-two-digests-from-the-loader.
+    pub fn parse(cmdline: &str) -> Result<LoaderDigests, Refusal> {
+        Ok(LoaderDigests {
+            progenitor: one(cmdline, Word::Progenitor)?,
+            base: one(cmdline, Word::Base)?,
+        })
+    }
+
+    /// The one value of `word` on `cmdline`.
+    fn one(cmdline: &str, word: Word) -> Result<Digest, Refusal> {
+        let key = match word {
+            Word::Progenitor => PROGENITOR_KEY,
+            Word::Base => BASE_KEY,
+        };
+        let mut values = cmdline
+            .split_ascii_whitespace()
+            .filter_map(|w| w.strip_prefix(key));
+        let value = values.next().ok_or(Refusal::Missing(word))?;
+        if values.next().is_some() {
+            return Err(Refusal::Repeated(word));
+        }
+        parse_digest(value).map_err(|why| Refusal::Malformed(word, why))
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use std::format;
+        use std::string::String;
+
+        use super::super::{DigestTextError, sha256};
+        use super::*;
+
+        fn sample() -> LoaderDigests {
+            LoaderDigests {
+                progenitor: sha256(b"progenitor"),
+                base: sha256(b"program_measurements"),
+            }
+        }
+
+        fn words(d: &LoaderDigests) -> String {
+            let mut out = [0u8; MAXIMUM_BYTES];
+            let n = encode(d, &mut out);
+            assert_eq!(n, MAXIMUM_BYTES);
+            String::from(core::str::from_utf8(&out[..n]).unwrap())
+        }
+
+        /// **What a loader writes is what the kernel reads**, alone and among the other words every
+        /// loader writes, in either position.
+        #[test]
+        fn the_kernel_reads_back_what_a_loader_writes() {
+            let d = sample();
+            let w = words(&d);
+            assert_eq!(parse(&w), Ok(d));
+            let screen = "screen=0x80000000,800,600,3200,bgrx";
+            assert_eq!(parse(&format!("{screen} {w} boot-slot=0")), Ok(d));
+            assert_eq!(parse(&format!("{w} boot-medium=nvme")), Ok(d));
+            // Swapped, the two digests are read by key and not by position.
+            let (first, second) = w.split_once(' ').unwrap();
+            assert_eq!(parse(&format!("{second} {first}")), Ok(d));
+        }
+
+        /// The words are exactly the proposal's: the key, then the digest text.
+        #[test]
+        fn the_words_are_keyed_digest_text() {
+            let d = sample();
+            let w = words(&d);
+            let p = digest_text(&d.progenitor);
+            let b = digest_text(&d.base);
+            let want = format!(
+                "nife.progenitor={} nife.base={}",
+                core::str::from_utf8(&p).unwrap(),
+                core::str::from_utf8(&b).unwrap()
+            );
+            assert_eq!(w, want);
+        }
+
+        #[test]
+        fn a_short_buffer_writes_nothing() {
+            let mut out = [0u8; MAXIMUM_BYTES - 1];
+            assert_eq!(encode(&sample(), &mut out), 0);
+            assert!(out.iter().all(|&b| b == 0));
+        }
+
+        /// **Every way a line can lack a fact is a refusal that names it.**
+        #[test]
+        fn each_missing_repeated_or_malformed_word_is_refused_by_name() {
+            let d = sample();
+            let w = words(&d);
+            let (progenitor, base) = w.split_once(' ').unwrap();
+
+            assert_eq!(parse(""), Err(Refusal::Missing(Word::Progenitor)));
+            assert_eq!(parse(base), Err(Refusal::Missing(Word::Progenitor)));
+            assert_eq!(parse(progenitor), Err(Refusal::Missing(Word::Base)));
+            assert_eq!(
+                parse(&format!("{w} {base}")),
+                Err(Refusal::Repeated(Word::Base))
+            );
+            assert_eq!(
+                parse(&format!("{progenitor} {w}")),
+                Err(Refusal::Repeated(Word::Progenitor))
+            );
+            assert_eq!(
+                parse(&format!("{progenitor} nife.base=")),
+                Err(Refusal::Malformed(Word::Base, DigestTextError::Missing))
+            );
+            let bare = &base[BASE_KEY.len() + "sha256:".len()..];
+            assert_eq!(
+                parse(&format!("nife.progenitor={bare} {base}")),
+                Err(Refusal::Malformed(
+                    Word::Progenitor,
+                    DigestTextError::Unlabeled
+                ))
+            );
+            assert_eq!(
+                parse(&format!("{progenitor} nife.base=sha256:abc")),
+                Err(Refusal::Malformed(Word::Base, DigestTextError::NotHex))
+            );
+        }
+
+        /// A key that merely starts the same way is a different word, and a key is case-exact.
+        #[test]
+        fn only_the_exact_keys_count() {
+            let d = sample();
+            let w = words(&d);
+            let (progenitor, base) = w.split_once(' ').unwrap();
+            let lookalike = base.replacen("nife.base=", "nife.base_old=", 1);
+            assert_eq!(
+                parse(&format!("{progenitor} {lookalike}")),
+                Err(Refusal::Missing(Word::Base))
+            );
+            let shouting = base.replacen("nife.base=", "NIFE.BASE=", 1);
+            assert_eq!(
+                parse(&format!("{progenitor} {shouting}")),
+                Err(Refusal::Missing(Word::Base))
+            );
+            assert_eq!(Word::Progenitor.key(), "nife.progenitor");
+            assert_eq!(Word::Base.key(), "nife.base");
+        }
+    }
+}
+
+/// Parse 64 hex characters back into a digest: the part of [`parse_digest`] after the label.
+/// Private, so nothing outside this crate can read a digest without its label; strict, because a
+/// manifest we cannot parse must not silently become an empty trust root (see
+/// [`VerifyError::Unmeasured`]).
+fn parse_hex(bytes: &[u8]) -> Option<Digest> {
+    if bytes.len() != DIGEST_LEN * 2 {
+        return None;
+    }
+    let nibble = |c: u8| match c {
+        b'0'..=b'9' => Some(c - b'0'),
+        b'a'..=b'f' => Some(c - b'a' + 10),
+        b'A'..=b'F' => Some(c - b'A' + 10),
+        _ => None,
+    };
+    let mut out = [0u8; DIGEST_LEN];
+    for (i, slot) in out.iter_mut().enumerate() {
+        *slot = (nibble(bytes[i * 2])? << 4) | nibble(bytes[i * 2 + 1])?;
+    }
+    Some(out)
+}
+
 /// **The command-line word that frees named drivers to run with no IOMMU confining their device**,
 /// `nife.unconfined_dma=xhci,gmac`: a comma-separated list of driver classes, and a driver whose
 /// class is not on it refuses an unconfined device whatever else is true (the architect's ruling of
@@ -841,17 +1073,23 @@ fn parse_hex(bytes: &[u8]) -> Option<Digest> {
 /// spelling is provisional too.
 pub mod unconfined_dma {
     /// The word's key, `=` included.
+    ///
+    /// Name: provisional, minted 2026-12-09 (UTC) by milestone/163-port0-vl805-two-host-pcie.
     pub const KEY: &str = "nife.unconfined_dma=";
 
     /// A driver class the word can free. A name in the list that is not here frees nothing.
+    ///
+    /// Name: provisional, minted 2026-12-09 (UTC) by milestone/163-port0-vl805-two-host-pcie.
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     pub enum Class {
-        /// An xHCI USB host controller, `xhci` in the list.
+        /// An extensible host controller, `xhci` in the list.
         ExtensibleHostControllerInterface,
     }
 
     impl Class {
         /// The class's name in the list.
+        ///
+        /// Name: provisional, minted 2026-12-09 (UTC) by milestone/163-port0-vl805-two-host-pcie.
         #[must_use]
         pub const fn name(self) -> &'static str {
             match self {
@@ -864,9 +1102,11 @@ pub mod unconfined_dma {
     /// holds the class's name as a whole entry. A second occurrence of the key frees nothing, as
     /// `loader_digests` refuses a repeated word: two writers made the line and only one may be the
     /// owner. A prefix or a superstring of a name (`xhc`, `xhci2`) is not the name.
+    ///
+    /// Name: provisional, minted 2026-12-09 (UTC) by milestone/163-port0-vl805-two-host-pcie.
     #[must_use]
-    pub fn lists(cmdline: &str, class: Class) -> bool {
-        let mut values = cmdline
+    pub fn lists(command_line: &str, class: Class) -> bool {
+        let mut values = command_line
             .split_ascii_whitespace()
             .filter_map(|word| word.strip_prefix(KEY));
         let (Some(list), None) = (values.next(), values.next()) else {
@@ -879,16 +1119,16 @@ pub mod unconfined_dma {
     mod tests {
         use super::{Class, lists};
 
-        const XHCI: Class = Class::ExtensibleHostControllerInterface;
+        const CLASS: Class = Class::ExtensibleHostControllerInterface;
 
         #[test]
         fn a_listed_class_is_freed_wherever_it_stands_in_the_line_and_the_list() {
-            assert!(lists("nife.unconfined_dma=xhci", XHCI));
+            assert!(lists("nife.unconfined_dma=xhci", CLASS));
             assert!(lists(
                 "console=ttyS0 nife.unconfined_dma=gmac,xhci nife.base=aa",
-                XHCI
+                CLASS
             ));
-            assert!(lists("nife.unconfined_dma=xhci,gmac", XHCI));
+            assert!(lists("nife.unconfined_dma=xhci,gmac", CLASS));
         }
 
         #[test]
@@ -903,7 +1143,7 @@ pub mod unconfined_dma {
                 "nife.unconfined_dma=XHCI",
                 "xnife.unconfined_dma=xhci",
             ] {
-                assert!(!lists(line, XHCI), "{line:?}");
+                assert!(!lists(line, CLASS), "{line:?}");
             }
         }
 
@@ -911,11 +1151,11 @@ pub mod unconfined_dma {
         fn a_repeated_word_frees_nothing() {
             assert!(!lists(
                 "nife.unconfined_dma=xhci nife.unconfined_dma=xhci",
-                XHCI
+                CLASS
             ));
             assert!(!lists(
                 "nife.unconfined_dma=gmac nife.unconfined_dma=xhci",
-                XHCI
+                CLASS
             ));
         }
     }

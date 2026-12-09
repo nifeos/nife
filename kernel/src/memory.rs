@@ -94,7 +94,7 @@ fn initialize_from_device_tree() {
     // The loader's two digests, from `/chosen/bootargs`, read while the tree is the boot map's.
     let boot_arguments = dtb.boot_arguments().expect("cannot read /chosen");
     crate::trust::record_loader_digests(boot_arguments);
-    crate::trust::record_unconfined_dma(boot_arguments);
+    crate::trust::record_unrestricted_direct_memory_access(boot_arguments);
     if let Some(image) = dtb.initial_ramdisk().expect("cannot read /chosen") {
         INITIAL_RAMDISK_START.store(
             image.start() as usize,
