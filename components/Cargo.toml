@@ -793,10 +793,10 @@ file_system_fixture = { version = "0.1.0", path = "../crates/file_system_fixture
 non_volatile_memory_express = { version = "0.1.0-pre.8", git = "https://github.com/partsfoundry/non_volatile_memory_express", rev = "680f433d8c6216fb44cb932f7e31355d6a2e1927" }
 # The `e1000e` NIC's ring logic (milestone 494 (a driver for the network card a PC actually has)):
 # `net_stack`'s e1000e_transport.rs is the volatile shell of tail writes and window copies over it.
-e1000e_ethernet = { version = "0.1.0-pre.7", git = "https://github.com/partsfoundry/e1000e_ethernet", rev = "485b65f0da90c7fbceeb92bd588d83823e4dce12" }
+e1000e_ethernet = { version = "0.1.0-pre.8", git = "https://github.com/partsfoundry/e1000e_ethernet", rev = "51ff723f37ac6225fcbb7433299f5d8aebe5da06" }
 # radon's Ethernet port's ring logic (milestone 53 (the board's own peripherals: network and storage
 # on real silicon)): `net_stack`'s designware_ethernet_transport.rs is the volatile shell over it.
-designware_ethernet_quality_of_service = { version = "0.1.0-pre.5", git = "https://github.com/partsfoundry/designware_ethernet_quality_of_service", rev = "70cbb868ff04f946a48e94cc252a3c6d9023516a" }
+designware_ethernet_quality_of_service = { version = "0.1.0-pre.6", git = "https://github.com/partsfoundry/designware_ethernet_quality_of_service", rev = "c0b224945ace3812518d0f10d2170e83bf336e53" }
 # The bus address the device crates (`e1000e`, `designware_ethernet_quality_of_service`) ask a DMA region for: one
 # type, so a processor or physical address cannot stand in for it.
 memory_address_kinds = { version = "0.1.0", git = "https://github.com/partsfoundry/memory_address_kinds", rev = "15bc377ed2e6abf1d6ecefaaddfb3003a3a23f90" }

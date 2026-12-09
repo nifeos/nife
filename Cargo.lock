@@ -379,9 +379,10 @@ dependencies = [
 
 [[package]]
 name = "designware_ethernet_quality_of_service"
-version = "0.1.0-pre.5"
-source = "git+https://github.com/partsfoundry/designware_ethernet_quality_of_service?rev=70cbb868ff04f946a48e94cc252a3c6d9023516a#70cbb868ff04f946a48e94cc252a3c6d9023516a"
+version = "0.1.0-pre.6"
+source = "git+https://github.com/partsfoundry/designware_ethernet_quality_of_service?rev=c0b224945ace3812518d0f10d2170e83bf336e53#c0b224945ace3812518d0f10d2170e83bf336e53"
 dependencies = [
+ "ethernet_link_state",
  "memory_address_kinds",
 ]
 
@@ -466,6 +467,7 @@ dependencies = [
  "designware_ethernet_quality_of_service",
  "designware_inter_integrated_circuit",
  "driver_process_contract",
+ "ethernet_link_state",
  "extensible_host_controller_interface",
  "file_system_contract",
  "memory_address_kinds",
@@ -477,9 +479,10 @@ dependencies = [
 
 [[package]]
 name = "e1000e_ethernet"
-version = "0.1.0-pre.7"
-source = "git+https://github.com/partsfoundry/e1000e_ethernet?rev=485b65f0da90c7fbceeb92bd588d83823e4dce12#485b65f0da90c7fbceeb92bd588d83823e4dce12"
+version = "0.1.0-pre.8"
+source = "git+https://github.com/partsfoundry/e1000e_ethernet?rev=51ff723f37ac6225fcbb7433299f5d8aebe5da06#51ff723f37ac6225fcbb7433299f5d8aebe5da06"
 dependencies = [
+ "ethernet_link_state",
  "memory_address_kinds",
 ]
 
@@ -488,6 +491,11 @@ name = "equivalent"
 version = "1.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "877a4ace8713b0bcf2a4e7eec82529c029f1d0619886d18145fea96c3ffe5c0f"
+
+[[package]]
+name = "ethernet_link_state"
+version = "0.1.0-pre.1"
+source = "git+https://github.com/partsfoundry/ethernet_link_state?rev=d608c86cd4e83bc9c24069e0b15bbb4b4295e133#d608c86cd4e83bc9c24069e0b15bbb4b4295e133"
 
 [[package]]
 name = "ext4_server"
@@ -845,6 +853,7 @@ dependencies = [
  "direct_memory_access_validator",
  "driver_process_contract",
  "e1000e_ethernet",
+ "ethernet_link_state",
  "extensible_host_controller_interface",
  "file_system_contract",
  "file_system_fixture",
