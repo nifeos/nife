@@ -97,12 +97,12 @@ fn exchange() -> Result<usize, &'static [u8]> {
     if !map_page_frame(frame, PAGE_FRAME_VA, true, MEMORY_REGION) {
         return Err(b"mapping the shared page");
     }
-    let (REPLY_OK, _, Some(socket)) = call_receiving(STACK, OPERATION_OPEN_TCP, 0) else {
+    let (REPLY_OK, _, Some(socket)) = call_receiving(STACK, request(Operation::OPEN_TCP), 0) else {
         return Err(b"opening a socket");
     };
     let result = converse(socket, frame);
     // Closed before the answer is judged, so a failed exchange still gives the socket back.
-    let _ = call(socket, OPERATION_CLOSE, 0);
+    let _ = call(socket, request(Operation::CLOSE), 0);
     capability_delete(socket);
     result
 }
@@ -114,7 +114,7 @@ fn converse(socket: u64, frame: u64) -> Result<usize, &'static [u8]> {
         socket,
         frame,
         rights::READ | rights::WRITE,
-        OPERATION_ATTACH_SHARED_PAGE,
+        request(Operation::ATTACH_SHARED_PAGE),
     ) < 0
     {
         return Err(b"handing the stack the shared page");
@@ -123,16 +123,16 @@ fn converse(socket: u64, frame: u64) -> Result<usize, &'static [u8]> {
         WINDOW.write_volatile::<u8>(DESTINATION_IPV4_ADDRESS_OFFSET_BYTES + i as u64, b);
     }
     WINDOW.write_volatile::<u16>(DESTINATION_PORT_OFFSET_BYTES, ECHO_PEER_PORT);
-    if call(socket, OPERATION_CONNECT, 0).0 != CONNECT_ESTABLISHED {
+    if call(socket, request(Operation::CONNECT), 0).0 != u64::from(ConnectOutcome::ESTABLISHED) {
         return Err(b"connecting");
     }
     for (i, &b) in MSG.iter().enumerate() {
         WINDOW.write_volatile::<u8>(PAYLOAD_OFFSET_BYTES + i as u64, b);
     }
-    if call(socket, OPERATION_SEND, MSG.len() as u64).0 != MSG.len() as u64 {
+    if call(socket, request(Operation::SEND), MSG.len() as u64).0 != MSG.len() as u64 {
         return Err(b"sending");
     }
-    let (n, _) = call(socket, OPERATION_RECEIVE, 0);
+    let (n, _) = call(socket, request(Operation::RECEIVE), 0);
     if n == REPLY_ERROR || n == 0 {
         return Err(b"receiving");
     }

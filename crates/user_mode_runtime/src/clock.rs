@@ -313,7 +313,7 @@ fn read_cycle_counter() -> u64 {
 ///   an unmapped read rather than answering `None`. Only a space with no thread in it lacks the
 ///   page, and a fault is the one failure a caller cannot handle.
 pub fn current_cpu() -> Option<usize> {
-    own_current_cpu_page().cpu()
+    own_current_cpu_page().cpu().ok()
 }
 
 /// This thread's first current-CPU page, which [`current_cpu`] and [`tick_hertz`] read.
@@ -321,7 +321,11 @@ fn own_current_cpu_page() -> current_cpu_contract::CurrentCpuPage {
     // SAFETY: the kernel maps a page it owns, read-only, at `current_cpu_contract::PAGE_VIRTUAL_ADDRESS` into
     // every address space that a TCB binds, before that thread's first instruction runs. See
     // `current_cpu`'s BUGS section for the one shape that has no page.
-    unsafe { current_cpu_contract::CurrentCpuPage::new(current_cpu_contract::PAGE_VIRTUAL_ADDRESS) }
+    unsafe {
+        current_cpu_contract::CurrentCpuPage::new(
+            current_cpu_contract::PAGE_VIRTUAL_ADDRESS as *const _,
+        )
+    }
 }
 
 /// **The scheduler tick's rate in Hz**, the resolution of every timed wait, from this thread's
@@ -333,7 +337,7 @@ fn own_current_cpu_page() -> current_cpu_contract::CurrentCpuPage {
 /// Name: ratified 2026-11-20 (UTC); first minted, minted 2026-10-21 (UTC) by milestone 53 (the board's own peripherals)'s
 /// receive-rate lane.
 pub fn tick_hertz() -> Option<core::num::NonZeroU64> {
-    own_current_cpu_page().tick_hertz()
+    own_current_cpu_page().tick_hertz().ok()
 }
 
 /// **Monotonic nanoseconds since boot**, from [`counter_ticks`] and [`counter_hertz`].
