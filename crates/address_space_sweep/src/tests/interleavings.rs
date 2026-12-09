@@ -84,7 +84,7 @@ fn sweep(registry: &Mutex<Registry>) -> Vec<u64> {
     dropped
 }
 
-/// **The sweep never drops a space that a bind gave a runnable thread** (nifeos/record#521's
+/// **The sweep never drops a space that a bind gave a thread that can run** (nifeos/record#521's
 /// model 5). One thread sweeps the region; the other binds an unbound space rooted in it to a new
 /// thread, which would then run on that root. Whichever wins, the other sees its result: a bound
 /// space stays, or the bind finds no space.
@@ -114,7 +114,7 @@ fn a_sweep_racing_a_bind_never_drops_the_bound_space() {
         if bound {
             assert!(
                 !dropped.contains(&0x1000),
-                "the sweep dropped a space a runnable thread was given"
+                "the sweep dropped a space a thread that can run was given"
             );
             assert!(registry.lock().unwrap().contains_key(key));
             BIND_WON.mark();

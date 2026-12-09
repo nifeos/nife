@@ -3,14 +3,13 @@
 //! for which entry goes ([`sweep_takes`]) and the step that finds the next one and removes it
 //! ([`take_next`]), so the host tests count its work and loom checks it against a concurrent bind.
 //!
-//! The model, in one screen. The registry is a [`generational_table::Table`] behind one lock. Each
-//! entry is a space and, if something holds it, its holder. A sweep must drop each space it takes
-//! with the lock released, because the drop takes other locks, so it gives the lock back between
-//! victims. Two rules follow.
+//! The registry is a [`generational_table::Table`] behind one lock, each entry a space and its
+//! holder if any. A sweep drops each victim with the lock released, since the drop takes other
+//! locks, so it gives the lock back between victims. Two rules follow.
 //!
 //! - **Choose and remove in one borrow.** A bind that gives an unbound space to a new thread takes
 //!   the same lock. A sweep that chose its victim under one hold and removed it under a second
-//!   would remove a space that a bind had given to a runnable thread between the two, and drop its
+//!   would remove a space that a bind had given to a new thread between the two, and drop its
 //!   root page table while that thread is about to run on it. [`take_next`] takes `&mut` the
 //!   table, so the choice and the removal are one critical section by construction.
 //! - **Resume after the victim's slot.** Rescanning from slot 0 after every victim costs O(S²)
@@ -21,16 +20,14 @@
 //! use address_space_sweep::{Holding, sweep_takes, take_next};
 //! use generational_table::Table;
 //!
-//! // (root page, holding): two spaces in the span, one a runnable thread holds.
+//! // (root page, holding): three spaces in the span, one held by a thread that can run.
 //! let mut registry: Table<(u64, Holding), 4> = Table::new();
 //! registry.insert((0x1000, Holding::Unbound)).unwrap();
 //! registry.insert((0x2000, Holding::CanRun)).unwrap();
 //! registry.insert((0x3000, Holding::Corpse)).unwrap();
-//!
 //! let span = 0x1000..0x4000;
 //! let mut cursor = 0;
-//! let mut dropped = Vec::new();
-//! // Each pass is one hold of the registry's lock; the drop happens after it.
+//! let mut dropped = Vec::new(); // each pass is one hold of the lock; the drop follows it
 //! while let Some((slot, (root, _))) = take_next(&mut registry, cursor, |&(root, holding)| {
 //!     sweep_takes(holding, span.contains(&root))
 //! }) {
@@ -38,11 +35,10 @@
 //!     dropped.push(root);
 //! }
 //! assert_eq!(dropped, [0x1000, 0x3000]);
-//! assert_eq!(registry.len(), 1, "the runnable thread's space stays");
+//! assert_eq!(registry.len(), 1, "the space a thread can run in stays");
 //! ```
 //!
-//! Name: provisional, minted 2026-12-09 (UTC) by lane/region-sweep-bind-race, for the sweep that
-//! the kernel's `reap_address_spaces_in_region` runs.
+//! Name: provisional, minted 2026-12-09 (UTC) by lane/region-sweep-bind-race.
 
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
@@ -72,7 +68,7 @@ pub enum Holding {
 ///
 /// An unbound space or a corpse's space goes when its root is in the span. A space whose holder
 /// is gone goes wherever its root lives, because its holder was removed with the region. A space
-/// a runnable holder holds never goes.
+/// a holder that can run holds never goes.
 ///
 /// Name: provisional, minted 2026-12-09 (UTC) by lane/region-sweep-bind-race.
 #[must_use]

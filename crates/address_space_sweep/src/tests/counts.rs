@@ -26,7 +26,7 @@ fn sweep<const N: usize>(
 }
 
 #[test]
-fn the_rule_takes_only_what_no_runnable_holder_holds() {
+fn a_space_goes_only_when_no_holder_can_run_in_it() {
     for in_span in [false, true] {
         assert_eq!(sweep_takes(Holding::Unbound, in_span), in_span);
         assert_eq!(sweep_takes(Holding::Corpse, in_span), in_span);
