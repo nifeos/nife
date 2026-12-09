@@ -1,0 +1,27 @@
+Falsifies `system_tests::user::process_tests::a_member_killed_by_its_region_in_a_live_process_reports_nothing`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect: a supervised member that its region's reclaim kills at its own preemption reports its
+process's `ended_by` whether or not the process has ended, so a live process's member sends event 0.
+
+Expected to fail: "a member removed from a live process reported a death its process never had".
+
+diff --git a/kernel/src/sched/process.rs b/kernel/src/sched/process.rs
+--- a/kernel/src/sched/process.rs
++++ b/kernel/src/sched/process.rs
+@@ -344,7 +344,13 @@
+ /// `moho_abi::fault` defines. Caller holds `IPC_TABLES`; `tid` is the current thread, so its token
+ /// is the one the switch is holding.
+ pub(super) fn on_killed(sched: &mut IpcTables, tid: ThreadId) {
+-    report_if_ended(sched, tid);
++    if sched
++        .threads
++        .get(tid)
++        .is_some_and(|t| t.process.is_some() && t.fault_ep.is_some())
++    {
++        report_if_supervised(sched, tid);
++    }
+ }
+ 
+ /// **The calling member departs**, by `exit` (`whole`), a fault (`whole`), or `exit_thread`.

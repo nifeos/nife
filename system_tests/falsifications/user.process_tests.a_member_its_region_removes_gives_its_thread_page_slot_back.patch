@@ -1,0 +1,21 @@
+Falsifies `system_tests::user::process_tests::a_member_its_region_removes_gives_its_thread_page_slot_back`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect: the removal phase of a region's reclaim takes a member out of its process without
+returning its thread page slot, so the space loses one slot for each member removed that way.
+
+Expected to fail: "a removed member's thread page slot was lost".
+
+diff --git a/kernel/src/sched/region_reaping.rs b/kernel/src/sched/region_reaping.rs
+--- a/kernel/src/sched/region_reaping.rs
++++ b/kernel/src/sched/region_reaping.rs
+@@ -278,7 +278,7 @@
+         // would make them unreachable.
+         strand_callers_of(sched, tid);
+         // Its thread page slot goes back through its process, which may live on.
+-        process::hold_thread_page(sched, tid);
++        let _ = process::hold_thread_page; // the slot is never given back
+         let _ = process::leave(sched, tid); // its process's space falls to the registry sweep
+         sched.threads.remove(tid);
+     }
