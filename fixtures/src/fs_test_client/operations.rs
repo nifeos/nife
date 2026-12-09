@@ -9,9 +9,9 @@
 //! Name: provisional (lane `lane/1133-ext4-operations-bench`, 2026-12-09 UTC), for the module and
 //! the file.
 
-use moho_abi::file_system::directory::rights;
-use moho_abi::file_system;
 use file_system_fixture::operations as op;
+use moho_abi::file_system;
+use moho_abi::file_system::directory::rights;
 use user_mode_runtime::{call, counter_ticks, exit, require, send};
 
 use crate::channel::{FILE, REPORT, STAGE_WRITE, WINDOW, fail, put_page, put_page_at};
