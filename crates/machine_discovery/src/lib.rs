@@ -55,7 +55,7 @@ pub mod riscv64;
 pub mod screen_read_back;
 // The screen a loader left running, as a device tree's `simple-framebuffer` node says it
 // (milestone 157 (real display output on the board)): the framebuffer token's device-tree spelling.
-pub mod simple_framebuffer;
+pub mod simple_frame_buffer;
 // The third architecture's boot handoff (milestone 161). Not an ISA record like the two beside it:
 // x86 answers "what CPU is this" from CPUID and needs no parser for that, but it has no device
 // tree, so where RAM is and where the ACPI tables are arrive in the boot protocol's own structure.

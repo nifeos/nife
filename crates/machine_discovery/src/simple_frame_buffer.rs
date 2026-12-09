@@ -11,7 +11,9 @@
 //!
 //! Name: provisional. Considered: a function in `framebuffer` (that module is the token's, and
 //! grows a device-tree dependency this crate's other readers keep in their own modules); `uboot_framebuffer`
-//! (the binding is not U-Boot's, and any loader may write the node).
+//! (the binding is not U-Boot's, and any loader may write the node); `simple_framebuffer`, the
+//! binding's own spelling (the template's abbreviations gate, whose baseline only shrinks, does not
+//! take `framebuffer` as one word, so this spells it `frame_buffer`).
 
 //! # BUGS
 //!
@@ -101,9 +103,10 @@ fn cell(value: Option<&[u8]>) -> Option<u32> {
 /// was refused".
 ///
 /// Name: provisional, minted 2026-12-09 (UTC) by lane/157-uboot-framebuffer-handoff.
-pub fn discover(dtb: &DeviceTreeBlob<'_>) -> Result<Option<Found>, Refusal> {
+pub fn discover(device_tree: &DeviceTreeBlob<'_>) -> Result<Option<Found>, Refusal> {
     let property = |name: &[u8]| {
-        dtb.node_property_compatible(COMPATIBLE, name)
+        device_tree
+            .node_property_compatible(COMPATIBLE, name)
             .map_err(|_| Refusal::Tree)
     };
     // Reading `compatible` back is the presence test: the lookups below answer `None` for an
@@ -119,17 +122,17 @@ pub fn discover(dtb: &DeviceTreeBlob<'_>) -> Result<Option<Found>, Refusal> {
     }
     // Two slots, so a `reg` of two pairs is seen as two and refused rather than truncated.
     let mut register = [Region::new(0, 0); 2];
-    let count = dtb
+    let count = device_tree
         .node_register_regions_compatible(COMPATIBLE, &mut register)
         .map_err(|_| Refusal::Register)?;
     if count != 1 {
         return Err(Refusal::Register);
     }
-    let reg = register[0];
+    let range = register[0];
 
     let geometry = |name: &[u8]| cell(property(name).ok().flatten()).ok_or(Refusal::Geometry);
     let screen = Framebuffer {
-        base: reg.start(),
+        base: range.start(),
         width: geometry(b"width")?,
         height: geometry(b"height")?,
         stride: geometry(b"stride")?,
@@ -138,12 +141,12 @@ pub fn discover(dtb: &DeviceTreeBlob<'_>) -> Result<Option<Found>, Refusal> {
             .ok_or(Refusal::Format)?,
     };
     let span = screen.span().ok_or(Refusal::Geometry)? as u64;
-    if reg.size_bytes() < span {
+    if range.size_bytes() < span {
         return Err(Refusal::TooSmall);
     }
     Ok(Some(Found {
         screen,
-        reserved: (reg.start(), reg.size_bytes()),
+        reserved: (range.start(), range.size_bytes()),
     }))
 }
 

@@ -148,7 +148,7 @@ pub fn attach() -> Result<(Framebuffer, u32, u32), Why> {
 /// than what it takes.
 #[cfg(not(target_arch = "x86_64"))]
 pub fn attach_handed_over() -> Option<Result<(Framebuffer, u32, u32), Why>> {
-    use machine_discovery::simple_framebuffer::Refusal;
+    use machine_discovery::simple_frame_buffer::Refusal;
 
     if crate::console::peek_screen().is_some() {
         return None;

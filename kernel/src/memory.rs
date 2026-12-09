@@ -120,7 +120,7 @@ fn initialize_from_device_tree() {
     // The screen the loader left running (milestone 157 (real display output on the board)): its pixels are in RAM, and a frame handed
     // out there would be scanned out as picture. The node is read here, while the tree is
     // reachable, and kept for `screen::attach_handed_over` to use once the fine map is on.
-    let handed_over = machine_discovery::simple_framebuffer::discover(&dtb);
+    let handed_over = machine_discovery::simple_frame_buffer::discover(&dtb);
     if let Ok(Some(found)) = handed_over {
         claim(Region::new(found.reserved.0, found.reserved.1));
     }
@@ -987,8 +987,8 @@ pub(crate) fn framebuffer_aperture() -> Option<(u64, u64)> {
 /// (milestone 157). Name: provisional.
 #[cfg(not(target_arch = "x86_64"))]
 pub(crate) fn handed_over_screen() -> Result<
-    Option<machine_discovery::simple_framebuffer::Found>,
-    machine_discovery::simple_framebuffer::Refusal,
+    Option<machine_discovery::simple_frame_buffer::Found>,
+    machine_discovery::simple_frame_buffer::Refusal,
 > {
     *HANDED_OVER_SCREEN.lock()
 }
@@ -1328,8 +1328,8 @@ static FRAMEBUFFER: InterruptSafeMutualExclusionLock<Option<(u64, u64, u64)>> =
 /// there and unusable.
 static HANDED_OVER_SCREEN: InterruptSafeMutualExclusionLock<
     Result<
-        Option<machine_discovery::simple_framebuffer::Found>,
-        machine_discovery::simple_framebuffer::Refusal,
+        Option<machine_discovery::simple_frame_buffer::Found>,
+        machine_discovery::simple_frame_buffer::Refusal,
     >,
 > = InterruptSafeMutualExclusionLock::new(rank::RAM, Ok(None));
 

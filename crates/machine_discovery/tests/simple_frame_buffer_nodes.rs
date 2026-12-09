@@ -4,7 +4,7 @@
 
 use device_tree_blob::DeviceTreeBlob;
 use machine_discovery::framebuffer::{Framebuffer, PixelOrder};
-use machine_discovery::simple_framebuffer::{Found, Refusal, discover};
+use machine_discovery::simple_frame_buffer::{Found, Refusal, discover};
 
 fn read(blob: &'static [u8]) -> Result<Option<Found>, Refusal> {
     discover(&DeviceTreeBlob::from_bytes(blob).expect("fixture tree"))
