@@ -247,15 +247,15 @@ fn record_devices(dtb: &device_tree_blob::DeviceTreeBlob<'_>) {
 
     // The PCIe host bridge, by the generic-ECAM binding: `reg` is the config window and the 32-bit
     // non-prefetchable `ranges` entry the BAR window
-    // (`machine_discovery::pci_host_bridge::memory_window_32_bit`). It must come from the tree:
+    // (`machine_discovery::pci_host_bridge::memory_window_32_bit_of`). It must come from the tree:
     // QEMU's BAR window is DRAM on the JH7110, which has no such node.
     {
         let mut ecam = [Region::new(0, 0); 1];
         if let Ok(n) = dtb.node_register_regions_compatible(b"pci-host-ecam-generic", &mut ecam)
             && n >= 1
-            && let Ok(Some(ranges)) =
-                dtb.node_property_compatible(b"pci-host-ecam-generic", b"ranges")
-            && let Some(mem32) = machine_discovery::pci_host_bridge::memory_window_32_bit(ranges)
+            && let Some(bridge) = machine_discovery::pci_host_bridge::find_generic_host_bridge(dtb)
+            && let Ok(Some(mem32)) =
+                machine_discovery::pci_host_bridge::memory_window_32_bit_of(&bridge)
         {
             *PCI_REGIONS.lock() = Some(((ecam[0].start(), ecam[0].size_bytes()), mem32));
         }
