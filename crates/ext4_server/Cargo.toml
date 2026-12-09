@@ -17,4 +17,4 @@ workspace = true
 # The wire this server answers.
 file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "bbb23be27de64a8a7ecb616dc969b6c1cd6969f7" }
 # The one shared path walk: a step is one name, and a walk never widens or follows a link.
-subtree_scope = { version = "0.1.0", git = "https://github.com/partsfoundry/subtree_scope", rev = "02115e84d1ebfee1bf3aa36cc428c78503d38b6c" }
+subtree_scope = { version = "0.1.0", git = "https://github.com/nifeos/subtree_scope", rev = "02115e84d1ebfee1bf3aa36cc428c78503d38b6c" }

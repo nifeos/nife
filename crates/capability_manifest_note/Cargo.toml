@@ -5,7 +5,6 @@ edition = "2024"
 rust-version = "1.88"
 description = "The ELF note a program carries to ask for authority, its compile-time encoder and its strict decoder"
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/partsfoundry/capability_manifest_note"
 readme = "README.md"
 keywords = ["no-std", "elf", "manifest", "capability", "kani"]
 categories = ["no-std", "no-std::no-alloc", "parsing"]
