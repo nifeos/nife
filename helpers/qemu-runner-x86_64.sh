@@ -67,6 +67,10 @@ shift
 # nifeos/record:design/roadmap/0161-x86-64-kernel-port.md item 5.
 SMP="${NIFE_SMP:-2}"
 
+# Guest memory: 256 MiB unless NIFE_MEMORY names another QEMU size. `script/swish-check` gives one
+# boot 1 GiB, the one that runs an image above 4 MiB (the image-bound ruling of 2026-12-09 UTC).
+MEMORY="${NIFE_MEMORY:-256M}"
+
 # **`NIFE_TCG_THREAD=multi` gives this port parallel cores instead of interleaved ones** (milestone
 # 321). **Provisional name.** Empty by default, which changes nothing: QEMU keeps choosing, and on
 # this host it chooses round-robin.
@@ -500,7 +504,7 @@ qemu-system-x86_64 \
     $TCG_THREAD \
     -cpu "$CPU" \
     -smp "$SMP" \
-    -m 256M \
+    -m "$MEMORY" \
     -display none \
     -serial stdio \
     $NO_REBOOT \

@@ -82,6 +82,7 @@ pub(super) fn swish_check_leg(arch: &str) -> bool {
                 false,
                 Some(Keystrokes::Device),
             ))
+        && (one_boot || large_image_boot(arch))
         && (one_boot
             || USB_HUB_CHAINS
                 .iter()
@@ -89,6 +90,26 @@ pub(super) fn swish_check_leg(arch: &str) -> bool {
         && (one_boot || lease_boots(arch))
         && crate::disk_check::installed_table_after_run(arch, installed)
 }
+
+/// **The one boot with 1 GiB of memory** (the image-bound ruling of 2026-12-09 UTC): it types
+/// [`SWISH_CHECK_LARGE_IMAGE_BOOT`] against the disk the first boot left, building nothing. Every
+/// other boot keeps the runners' 256 MiB.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/spawn-image-ceiling.
+fn large_image_boot(arch: &str) -> bool {
+    LARGE_IMAGE_BOOT.store(true, std::sync::atomic::Ordering::Relaxed);
+    let passed = swish_check_boot(arch, SWISH_CHECK_LARGE_IMAGE_BOOT, false, None);
+    LARGE_IMAGE_BOOT.store(false, std::sync::atomic::Ordering::Relaxed);
+    passed
+}
+
+/// **Whether the boot being started is [`large_image_boot`]'s**, which [`swish_check_runner`]
+/// gives [`LARGE_IMAGE_BOOT_MEMORY`]. A flag beside the boot rather than a parameter of every
+/// boot, because one boot of a leg takes it.
+static LARGE_IMAGE_BOOT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The guest memory [`large_image_boot`] asks the runner for, in QEMU's spelling.
+const LARGE_IMAGE_BOOT_MEMORY: &str = "1G";
 
 /// **Whether `script` types a `jig install`**, the only line that writes the installed-programs
 /// table [`crate::disk_check::installed_table_after_run`] reads back.
@@ -920,6 +941,9 @@ pub(super) fn swish_check_runner(
         cmd.env("NIFE_FILE_DISK_PCI", "1");
     }
     cmd.env("NIFE_DISK", disk_path());
+    if LARGE_IMAGE_BOOT.load(std::sync::atomic::Ordering::Relaxed) {
+        cmd.env("NIFE_MEMORY", LARGE_IMAGE_BOOT_MEMORY);
+    }
     // **The first boot ends with `reboot`** (milestone 805, [`reboot_phase`]), so the x86_64 runners
     // must let a reset reset: they pass `-no-reboot` otherwise, so a triple fault exits rather than
     // loops. The phase is bounded and reads every line, so a loop costs a timeout here.

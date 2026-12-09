@@ -651,6 +651,10 @@ fi
 # itself via PSCI CPU_ON (see smp.rs).
 SMP="${NIFE_SMP:-4}"
 
+# Guest memory: 256 MiB unless NIFE_MEMORY names another QEMU size. `script/swish-check` gives one
+# boot 1 GiB, the one that runs an image above 4 MiB (the image-bound ruling of 2026-12-09 UTC).
+MEMORY="${NIFE_MEMORY:-256M}"
+
 # 256 MiB, explicit where this file used to take QEMU's 128 MiB default. Raised 2026-08-15 with
 # the 24 KiB thread stacks (kernel/src/thread.rs): their bigger kmem carve (kmem.rs) takes one
 # more megabyte from the general pool, and the aarch64 suite at 128 MiB had no megabyte to give.
@@ -687,7 +691,7 @@ exec qemu-system-aarch64 \
     -machine "$MACHINE" \
     -cpu "$CPU" \
     -smp "$SMP" \
-    -m 256M \
+    -m "$MEMORY" \
     -display none \
     -serial stdio \
     -semihosting \
