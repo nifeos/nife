@@ -10,9 +10,11 @@ diff --git a/crates/allocation_cache/src/lib.rs b/crates/allocation_cache/src/li
 index 5558eb4ef..b81dce135 100644
 --- a/crates/allocation_cache/src/lib.rs
 +++ b/crates/allocation_cache/src/lib.rs
-@@ -147,7 +147,7 @@ pub const fn class(size: usize, align: usize) -> Option<Class> {
+@@ -151,9 +151,9 @@ pub const fn class(size: usize, align: usize) -> Option<Class> {
  
  /// The effective size of a class's blocks.
+ ///
+ /// Name: provisional, minted 2026-12-09 (UTC) by lane/bytes-quantity-words.
  pub const fn class_size_bytes(class: Class) -> usize {
 -    (class.index() + 1) * GRID_BYTES
 +    (class.index() + 1) * GRID_BYTES - 1
