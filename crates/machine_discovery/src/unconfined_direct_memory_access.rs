@@ -47,7 +47,7 @@ pub const OPT_IN_KEY: &[u8] = b"nife.unconfined=";
 pub enum Driver {
     /// The server of the xHCI Universal Serial Bus (USB) host controller.
     UsbHost,
-    /// The JH7110's Synopsys DesignWare Ethernet media access controller (MAC), which StarFive
+    /// The JH7110's Synopsys `DesignWare` Ethernet media access controller (MAC), which `StarFive`
     /// calls the gigabit MAC (GMAC).
     DesignwareEthernet,
     /// An Intel e1000e network interface controller (NIC).
@@ -108,7 +108,7 @@ impl Driver {
 /// Name: provisional, minted 2026-12-09 (UTC) by lane/dma-drivers-refused-without-iommu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Board {
-    /// StarFive's VisionFive 2, revision 1.3B: a JH7110 with no IOMMU.
+    /// `StarFive`'s `VisionFive` 2, revision 1.3B: a JH7110 with no IOMMU.
     VisionFive2,
 }
 
