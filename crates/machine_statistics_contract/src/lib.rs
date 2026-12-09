@@ -411,9 +411,9 @@ impl Snapshot {
 
     /// Bytes free.
     ///
-    /// Name: ratified 2026-11-19 (UTC). Units spelled out.
+    /// Name: provisional, minted 2026-12-09 (UTC) by lane/bytes-quantity-words. Free space is room, so capacity.
     #[must_use]
-    pub fn free_bytes(&self) -> u64 {
+    pub fn free_capacity_bytes(&self) -> u64 {
         self.free_frames.saturating_mul(self.frame_size_bytes)
     }
 
@@ -569,7 +569,7 @@ mod verification {
         let s = Snapshot::from_words(&words).unwrap();
         let _ = (s.busy_ticks(), s.idle_ticks(), s.context_switches());
         let _ = (s.interrupts(), s.runnable(), s.online_cpus());
-        let (total, free) = (s.total_bytes(), s.free_bytes());
+        let (total, free) = (s.total_bytes(), s.free_capacity_bytes());
         assert_eq!(total, s.total_frames.saturating_mul(s.frame_size_bytes));
         assert_eq!(free, s.free_frames.saturating_mul(s.frame_size_bytes));
     }
@@ -719,7 +719,7 @@ mod tests {
         }
         let s = Snapshot::from_words(&w).unwrap();
         assert_eq!(s.total_bytes(), 11 * 4096);
-        assert_eq!(s.free_bytes(), 5 * 4096);
+        assert_eq!(s.free_capacity_bytes(), 5 * 4096);
         assert_eq!(s.online_cpus(), 2);
         assert_eq!(s.busy_ticks(), 11 + 101);
         assert_eq!(s.idle_ticks(), 12 + 102);
@@ -743,7 +743,7 @@ mod tests {
         let s = Snapshot::from_words(&w).unwrap();
         assert_eq!(s.online_cpus(), PROCESSOR_LINES);
         assert_eq!(s.total_bytes(), u64::MAX);
-        assert_eq!(s.free_bytes(), u64::MAX);
+        assert_eq!(s.free_capacity_bytes(), u64::MAX);
         assert_eq!(s.busy_ticks(), u64::MAX);
         assert_eq!(s.idle_ticks(), u64::MAX);
         assert_eq!(s.context_switches(), u64::MAX);
