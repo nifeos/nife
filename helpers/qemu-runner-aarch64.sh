@@ -427,7 +427,7 @@ printf 'nife-tftp!' > "$TFTPDIR/nife"
 # connect INTO the guest. Everything this project had proved over the network was the guest as a
 # client; this is the other direction.
 #
-# Only on the boot NIC (the e1000e, `net2`), and only when NIFE_HOSTFWD_PORT names a port. Both restrictions are
+# Only on the second virtio-net (`net0`), and only when NIFE_HOSTFWD_PORT names a port. Both restrictions are
 # deliberate. This is the one QEMU flag here that **binds a port on the developer's machine**, so it
 # does not belong on a plain `cargo xtask run` or on the benchmark boot, both of which share this
 # runner; and the port is chosen by xtask (a free one, asked of the OS) rather than fixed here,
@@ -444,13 +444,15 @@ fi
 # a board's own NIC takes, so the lease gate runs that route here. Name: provisional.
 NET=""
 if [ -n "$NIFE_NET" ] && [ -z "$NIFE_NET_E1000E_ONLY" ]; then
-    # **One virtio-net, a PCI function behind the SMMU** (milestone 1203): the mmio NIC that was
-    # `net0`, and the boot stack's, is gone. With no virtio-net on the mmio bus the kernel builds
-    # the boot's stack on the `e1000e` below, the route `q35` takes, and the progenitor's mmio
-    # `net_stack` grant has nothing to start. The PCI NIC stays `net1` and the e1000e `net2`, so a
-    # lease boot's `NIFE_NET_HOLD=net2` keeps its name; `$HOSTFWD` moves to `net2`, the boot NIC's
-    # network, which is where the inbound gate's connection has to land.
-    NET="-netdev user,id=net1,$GUESTFWD,tftp=$TFTPDIR -device virtio-net-pci,netdev=net1,disable-legacy=on,iommu_platform=on"
+    # **Two virtio-net functions, PCI, behind the SMMU** (milestone 1203): the mmio NIC that was
+    # `net0`, and the boot stack's, is gone. With no virtio-net on the mmio bus the kernel builds the
+    # boot's stack on the `e1000e` below, the route `q35` takes, and the progenitor's mmio
+    # `net_stack` grant has nothing to start. The tests keep their two networks: `net1`, the first
+    # virtio-net on the bus (0x19.0, `pci::find_net_device`), which no `hostfwd` reaches, and `net0`,
+    # the second (0x1a.0, `pci::find_net_device_n(1)`), which `$HOSTFWD` forwards a host port into
+    # for the inbound gate. The e1000e stays `net2`, so a lease boot's `NIFE_NET_HOLD=net2` keeps
+    # its name.
+    NET="-netdev user,id=net1,$GUESTFWD,tftp=$TFTPDIR -device virtio-net-pci,netdev=net1,disable-legacy=on,iommu_platform=on,addr=0x19.0 -netdev user,id=net0,$GUESTFWD,tftp=$TFTPDIR$HOSTFWD -device virtio-net-pci,netdev=net0,disable-legacy=on,iommu_platform=on,addr=0x1a.0"
 fi
 
 # **An `e1000e` NIC beside the two virtio ones** (milestone 494 (a driver for the network card a PC
@@ -466,7 +468,7 @@ fi
 # (milestone 1065 (MSI replaces the interrupt lines on aarch64 and riscv64)) reads the two lines back
 # and fails if they differ.
 if [ -n "$NIFE_NET" ]; then
-    NET="$NET -netdev user,id=net2,$GUESTFWD,tftp=$TFTPDIR$HOSTFWD -device e1000e,netdev=net2,mac=52:54:00:e1:00:0e,romfile=,addr=0x14.0"
+    NET="$NET -netdev user,id=net2,$GUESTFWD,tftp=$TFTPDIR -device e1000e,netdev=net2,mac=52:54:00:e1:00:0e,romfile=,addr=0x14.0"
 fi
 
 # **The boot NIC's frames held** under NIFE_NET_HOLD, the id of its `-netdev` (milestone 1180): a

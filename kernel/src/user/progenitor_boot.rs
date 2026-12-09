@@ -869,7 +869,9 @@ fn grant_pci_entropy_source(information: &mut BootInformation) {
         return;
     };
     if d.msix_vector == crate::pci::VIRTUAL_IO_MSIX_NO_VECTOR {
-        crate::println!("  entropy   : the virtio-rng function has no vector of its own; not granted");
+        crate::println!(
+            "  entropy   : the virtio-rng function has no vector of its own; not granted"
+        );
         return;
     }
     match virtual_io_grant::choose_for_hand_over(&d) {
