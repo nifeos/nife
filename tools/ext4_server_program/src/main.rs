@@ -42,6 +42,10 @@
 //!   between commits, so a reader of the partition while it is mounted finds a journal to replay.
 //! - Every build carries the crash injector, which only the starter (never a client) can arm. A
 //!   build feature, as `file_service_restart_probe` is, would keep it out of shipped images.
+//! - No check makes a commit fail, so no boot arms the commit timer or receives its wake-up: the
+//!   bind is proven by every boot that starts the server, and the timer's decisions only by
+//!   `ext4_server`'s host tests. A probe that refuses one commit, as the crash injector tears a
+//!   write, would prove the retry at its deadline.
 //!
 //! Name: provisional, minted 2026-12-01 (UTC) by lane/190-ext4-server-qemu. calef names programs.
 
