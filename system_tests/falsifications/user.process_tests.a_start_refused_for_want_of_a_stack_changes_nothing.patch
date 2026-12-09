@@ -10,9 +10,7 @@ Expected to fail: "a refused START took the supervision rendezvous out of the fa
 diff --git a/kernel/src/sched/thread_control_block.rs b/kernel/src/sched/thread_control_block.rs
 --- a/kernel/src/sched/thread_control_block.rs
 +++ b/kernel/src/sched/thread_control_block.rs
-@@ -238,12 +238,6 @@
-     if t.space.is_none() || t.entry.0 == 0 {
-         return Err(moho_abi::Error::WrongState); // configure it first
+@@ -240,8 +240,2 @@
      }
 -    // The last refusal, before the first change: a refused `START` keeps the fault capability in
 -    // its slot and the embryo unsupervised, so the same call can be retried.
@@ -21,15 +19,9 @@ diff --git a/kernel/src/sched/thread_control_block.rs b/kernel/src/sched/thread_
 -    };
 -
      // The spawn-slot convention (§26 (the fault endpoint)): a `Rendezvous` capability in the
-     // reserved fault slot makes this thread supervised, fixed here for life. The slot is consumed,
-     // so the child cannot forge fault messages, and its badge, the child's label (§148 (a
-@@ -263,6 +257,9 @@
-     drop(table);
- 
+@@ -265,2 +259,5 @@
      t.start_args = args; // the child's four start words
 +    let Some(stack) = stack else {
 +        return Err(moho_abi::Error::SystemTableFull); // no kernel stack to be had
 +    };
      t.arm_for_start(stack);
-     t.handshake.state = State::Ready;
-     // Placement, decided once under the lock (§28 (SMP placement)): asking `target != cpu::id()`
