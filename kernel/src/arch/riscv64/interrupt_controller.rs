@@ -1108,28 +1108,67 @@ mod tests {
         crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
         forget_no_functions();
 
-        assert!(
+        judge_forgeries(
+            &Forgeries {
+                own,
+                data_forged_victim,
+                data_forged_own,
+                page_forged_victim,
+                fault,
+            },
+            forger.intid,
+            victim,
+        );
+    }
+
+    /// What a confined function's three messages raised: its own message, the victim's identity
+    /// written as data to its own window page, and a message to the victim's window page.
+    ///
+    /// Name: provisional, minted 2026-12-09 (UTC) by milestone/1068-riscv-msi-page-table-forged.
+    struct Forgeries {
+        own: bool,
+        data_forged_victim: bool,
+        data_forged_own: bool,
+        page_forged_victim: bool,
+        fault: Option<crate::iommu::Fault>,
+    }
+
+    /// Judges the three messages once the machine is put back, so a failed assertion leaves no
+    /// identity aimed at the test's hart.
+    ///
+    /// Name: provisional, minted 2026-12-09 (UTC) by milestone/1068-riscv-msi-page-table-forged.
+    fn judge_forgeries(seen: &Forgeries, forger: u32, victim: u32) {
+        let Forgeries {
             own,
+            data_forged_victim,
+            data_forged_own,
+            page_forged_victim,
+            fault,
+        } = seen;
+        assert!(
+            *own,
             "the disk's own message did not raise its own identity {}: the request sends no \
              message, and the refusals below would prove nothing",
-            forger.intid,
+            forger,
         );
         assert!(
-            !data_forged_victim,
+            !*data_forged_victim,
             "the disk raised identity {victim}, granted to another requester, by writing it as \
              data to its own window page: the MSI page table does not confine it"
         );
         assert!(
-            data_forged_own,
+            *data_forged_own,
             "the disk's message carrying another identity as data did not raise its own identity \
              {}",
-            forger.intid,
+            forger,
         );
         assert!(
-            !page_forged_victim,
+            !*page_forged_victim,
             "the disk raised identity {victim} by writing to that identity's window page"
         );
-        let fault = fault.expect("the IOMMU recorded no fault for the message to another's page");
+        let fault = fault
+            .as_ref()
+            .expect("the IOMMU recorded no fault for the message to another's page");
         assert_eq!(
             fault.code, FAULT_MSI_ENTRY_NOT_VALID,
             "the message to another's page faulted for another reason"

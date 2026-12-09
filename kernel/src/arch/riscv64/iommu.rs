@@ -631,16 +631,18 @@ pub(crate) fn for_each_reserved_region(
 /// Push one 16-byte command, `dword0` and `dword1`, and poll the head until the IOMMU consumes it.
 fn cmd_push(s: &mut Iommu, dword0: u64, dword1: u64) {
     let entries = 1u32 << CQ_LOG2;
-    let idx = (s.cq_tail % entries) as u64;
-    let slot = phys_to_virt(s.cq + idx * CMD_BYTES) as *mut u64;
-    // SAFETY: the command queue frame is kernel-owned; idx is masked to the queue.
+    let slot = phys_to_virt(s.cq + u64::from(s.cq_tail) * CMD_BYTES) as *mut u64;
+    // SAFETY: the command queue frame is kernel-owned, and the tail is an index below `entries`.
     unsafe {
         core::ptr::write_volatile(slot, dword0);
         core::ptr::write_volatile(slot.add(1), dword1);
     }
     // The IOMMU reads the command from memory: publish the words before moving the tail.
     crate::arch::direct_memory_access_write_barrier();
-    s.cq_tail = (s.cq_tail + 1) % (2 * entries);
+    // `cqt` and `cqh` are indexes into the queue, below `entries` (IOMMU specification 1.0.1,
+    // "Command-queue tail"); the bits above are read-only zero, so a tail counted to twice the
+    // queue would read back truncated and the wait below would never end.
+    s.cq_tail = (s.cq_tail + 1) % entries;
     w32(s.base, CQT, s.cq_tail);
 
     let mut spins = 0u32;
@@ -1349,5 +1351,23 @@ mod proofs {
             non_leaf_entry_leaf(entry) == leaf,
             "reading the entry back gives the leaf it was written with"
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// **The command queue goes round more than once**: more commands than the queue holds are
+    /// each consumed, so the tail wraps where the IOMMU's does.
+    ///
+    /// Name: provisional, minted 2026-12-09 (UTC) by milestone/1068-riscv-msi-page-table-forged.
+    #[test_case]
+    fn the_command_queue_goes_round_more_than_once() {
+        let mut g = super::IOMMU.lock();
+        let Some(s) = g.as_mut() else {
+            crate::testing::skip!("no IOMMU on this machine");
+        };
+        for _ in 0..2 * (1u32 << super::CQ_LOG2) + 1 {
+            super::cmd_push(s, super::CMD_IOFENCE_C, 0);
+        }
     }
 }
