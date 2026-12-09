@@ -43,7 +43,7 @@ impl From<Segment<'_>> for SegmentPlacement {
         Self {
             virtual_address: segment.virtual_address(),
             physical_address: segment.physical_address(),
-            memory_size_bytes: segment.memory_bytes(),
+            memory_size_bytes: segment.memory_size_bytes(),
         }
     }
 }
@@ -133,7 +133,7 @@ pub const fn refusal(error: static_elf::Error) -> &'static str {
         SegmentOutOfBounds { .. } => "an embedded kernel segment runs past the end of the file",
         SegmentOffsetOverflow { .. } => "an embedded kernel segment's file offset overflows",
         MemorySmallerThanFile { .. } => "an embedded kernel segment has more bytes than memory",
-        EmptySegment { .. } => "an embedded kernel segment occupies no memory",
+        MemorySizeZero { .. } => "an embedded kernel segment occupies no memory",
         WritableAndExecutable { .. } => {
             "the embedded kernel ships a writable-executable segment (see kernel/link-x86_64.ld)"
         }
@@ -151,7 +151,7 @@ pub const fn refusal(error: static_elf::Error) -> &'static str {
         TooManyProgramHeaders { .. } => {
             "the embedded kernel has more program headers than we will read"
         }
-        BadAlignment { .. } | Truncated { .. } | Duplicate { .. } => {
+        BadNoteSegmentAlignment { .. } | NoteOutOfBounds { .. } | DuplicateNote { .. } => {
             "the embedded kernel has a malformed note segment"
         }
         _ => UNNAMED_REFUSAL,
@@ -412,7 +412,7 @@ mod tests {
             spoil(&|v| put(v, 32, 4096)),
             // TooManyProgramHeaders: more than the crate will read.
             spoil(&|v| v[56..58].copy_from_slice(&65u16.to_le_bytes())),
-            // MemorySmallerThanFile, EmptySegment: p_memsz under p_filesz, then both zero.
+            // MemorySmallerThanFile, MemorySizeZero: p_memsz under p_filesz, then both zero.
             spoil(&|v| put(v, P + 40, 0x10)),
             spoil(&|v| {
                 put(v, P + 32, 0);
@@ -518,7 +518,7 @@ mod tests {
         let segments: Vec<_> = elf.segments().collect();
         assert_eq!(segments.len(), 1);
         assert_eq!(segments[0].physical_address(), 0x10_2000);
-        assert_eq!(segments[0].memory_bytes(), 0x20);
+        assert_eq!(segments[0].memory_size_bytes(), 0x20);
         assert_eq!(
             physical_span(elf.segments().map(SegmentPlacement::from), 4096),
             Some((0x10_2000, 0x10_3000))
