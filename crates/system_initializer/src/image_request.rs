@@ -815,18 +815,24 @@ type Refusal = (u64, u64, u64);
 /// The reply for bytes refused by their own notes: [`spawn_protocol::SPAWN_REFUSED_BY_MANIFEST`].
 const REFUSED_BY_MANIFEST: Refusal = (spawn_protocol::SPAWN_REFUSED_BY_MANIFEST, 0, 0);
 
-/// **Whether the running kernel serves the system call interface the bytes were built against**
-/// (milestone 956 (the linked interfaces carry checkable versions), decision 1128 step 9).
-/// `kernel_version` is the kernel's version pair from start word 3, not this crate's
-/// [`moho_abi::VERSION`], so a progenitor built against another copy of `moho_abi` still judges by
-/// the kernel it runs on. The bytes pass when their declared breaking part equals the kernel's and
-/// their additions part is no larger; anything else is refused with
-/// [`spawn_protocol::interface_not_served`], which carries both versions to the shell. A note that
-/// does not decode is refused as a manifest is, since it names no version. The interface never
-/// dual-serves. Bytes that declare no `moho_abi` version, with no note or with a note that has no
-/// entry for it, are refused with [`spawn_protocol::interface_undeclared`] (ruled 2026-12-01 UTC):
-/// nothing says which system calls they were built against.
-fn serves_declared_abi(elf: &static_elf::Elf<'_>, kernel_version: u32) -> Result<(), Refusal> {
+/// **Whether this system serves every interface the bytes were built against** (milestone 956 (the
+/// linked interfaces carry checkable versions), decision 1128 step 9; every declared interface
+/// ruled 2026-12-09 UTC). Each entry of the bytes' `INTERFACES` note is judged, in ascending id
+/// order, against [`served_interfaces::served`]: the system call interface (`moho_abi`) against
+/// `kernel_version`, the kernel's version pair from start word 3, so a progenitor built against
+/// another copy of `moho_abi` still judges by the kernel it runs on; every other interface against
+/// the version this build serves. An entry passes when its breaking part equals the served one and
+/// its additions part is no larger. The first entry that fails refuses the bytes:
+/// [`spawn_protocol::interface_unknown`] when the system serves no version of the interface, and
+/// [`spawn_protocol::interface_not_served`], naming the interface and both versions, when it serves
+/// another. A note that does not decode is refused as a manifest is, since it names no version. No
+/// interface dual-serves. Bytes that declare no `moho_abi` version, with no note or with a note
+/// that has no entry for it, are refused with [`spawn_protocol::interface_undeclared`] (ruled
+/// 2026-12-01 UTC): nothing says which system calls they were built against.
+fn serves_declared_interfaces(
+    elf: &static_elf::Elf<'_>,
+    kernel_version: u32,
+) -> Result<(), Refusal> {
     let undeclared = spawn_protocol::interface_undeclared(kernel_version);
     let interfaces = match elf.note(
         capability_manifest_note::OWNER,
@@ -841,9 +847,15 @@ fn serves_declared_abi(elf: &static_elf::Elf<'_>, kernel_version: u32) -> Result
     if interfaces.version_of(moho_abi::INTERFACE_ID).is_none() {
         return Err(undeclared);
     }
-    interfaces
-        .check_served(moho_abi::INTERFACE_ID, kernel_version)
-        .map_err(|r| spawn_protocol::interface_not_served(r.declared, r.served))
+    for entry in &interfaces {
+        let Some((id, served)) = served_interfaces::served(entry.id, kernel_version) else {
+            return Err(spawn_protocol::interface_unknown(entry.id, entry.version));
+        };
+        interfaces
+            .check_served(entry.id, served)
+            .map_err(|r| spawn_protocol::interface_not_served(id, r.declared, r.served))?;
+    }
+    Ok(())
 }
 
 /// **The manifest a file's bytes are endowed with, or the reply that refuses them.** Their note is
@@ -852,7 +864,7 @@ fn serves_declared_abi(elf: &static_elf::Elf<'_>, kernel_version: u32) -> Result
 /// endow a program with a manifest it did not declare. `program_table::image_manifest` then applies
 /// the vouch (the shell's `caps` calls the same function to preview it), and the request's own
 /// words must fit what results. `kernel_version` is the kernel's version pair, which the bytes'
-/// `INTERFACES` note is judged against (`serves_declared_abi`).
+/// `INTERFACES` note is judged against (`serves_declared_interfaces`).
 pub(super) fn endowed_image(
     elf: &static_elf::Elf<'_>,
     vouch: program_table::Vouch,
@@ -869,7 +881,7 @@ pub(super) fn endowed_image(
         Ok(Some(d)) => Some(capability_manifest_note::decode(d).map_err(|_| REFUSED_BY_MANIFEST)?),
         Err(_) => return Err(REFUSED_BY_MANIFEST),
     };
-    serves_declared_abi(elf, kernel_version)?;
+    serves_declared_interfaces(elf, kernel_version)?;
     // Installed bytes carrying a verb table are refused: endowing from the manifest alone would
     // hand every line every verb's grants. The image's own `jig` narrows by `grant_plan`'s table.
     if !matches!(
@@ -893,7 +905,7 @@ pub(super) fn endowed_image(
 mod tests {
     use moho_abi::interfaces_note::{DeclaredInterface, InterfacesNote, note_bytes};
 
-    use super::serves_declared_abi;
+    use super::serves_declared_interfaces;
     extern crate std;
     use std::vec;
     use std::vec::Vec;
@@ -958,7 +970,7 @@ mod tests {
     /// The reply a kernel at `kernel_version` refuses the bytes with, if it does.
     fn refusal(bytes: &[u8], kernel_version: u32) -> Result<(), super::Refusal> {
         let elf = static_elf::Elf::parse(bytes).expect("the fixture parses");
-        serves_declared_abi(&elf, kernel_version)
+        serves_declared_interfaces(&elf, kernel_version)
     }
 
     fn judged(bytes: &[u8]) -> bool {
@@ -1006,6 +1018,7 @@ mod tests {
         assert_eq!(
             refusal(&image(&declaring(program)), moho_abi::VERSION),
             Err(program_table::spawn_protocol::interface_not_served(
+                1,
                 program,
                 moho_abi::VERSION
             ))
@@ -1054,5 +1067,115 @@ mod tests {
             refusal(&image(&note), moho_abi::VERSION),
             Err(super::REFUSED_BY_MANIFEST)
         );
+    }
+
+    /// The note a program carries that is built against the served `moho_abi` and declares
+    /// machine statistics (interface 4) at `version`, as `top` does.
+    fn declaring_statistics(version: u32) -> Vec<u8> {
+        let list = [
+            DeclaredInterface {
+                id: moho_abi::INTERFACE_ID,
+                version: moho_abi::VERSION,
+            },
+            DeclaredInterface {
+                id: machine_statistics_contract::INTERFACE_ID,
+                version,
+            },
+        ];
+        InterfacesNote::<{ note_bytes(2) }>::of(&list)
+            .as_bytes()
+            .to_vec()
+    }
+
+    /// The version word of machine statistics this system serves.
+    const STATISTICS: u32 = machine_statistics_contract::VERSION;
+
+    #[test]
+    fn a_program_built_against_the_served_statistics_starts() {
+        assert_eq!(
+            refusal(&image(&declaring_statistics(STATISTICS)), moho_abi::VERSION),
+            Ok(())
+        );
+    }
+
+    /// A program built against another breaking part of interface 4 is refused at start, and the
+    /// refusal names the interface and both versions rather than letting it misread the page.
+    #[test]
+    fn a_foreign_breaking_part_of_statistics_is_refused_naming_the_interface() {
+        let foreign = STATISTICS.wrapping_add(1 << 16);
+        assert_eq!(
+            refusal(&image(&declaring_statistics(foreign)), moho_abi::VERSION),
+            Err(program_table::spawn_protocol::interface_not_served(
+                4, foreign, STATISTICS
+            ))
+        );
+    }
+
+    /// A program built one additions level below the served one starts: the system still answers
+    /// every request that level knows.
+    #[test]
+    fn an_older_additions_level_of_statistics_starts() {
+        let served = super::served_interfaces::SERVED
+            .iter()
+            .find(|row| row.id == machine_statistics_contract::INTERFACE_ID)
+            .expect("statistics is served")
+            .version;
+        assert_eq!(served, STATISTICS);
+        let additions = STATISTICS & 0xFFFF;
+        assert!(additions > 0, "a level below the served one exists");
+        let older = STATISTICS - 1;
+        assert_eq!(
+            refusal(&image(&declaring_statistics(older)), moho_abi::VERSION),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn a_newer_additions_level_of_statistics_is_refused() {
+        let newer = STATISTICS + 1;
+        assert_eq!(
+            refusal(&image(&declaring_statistics(newer)), moho_abi::VERSION),
+            Err(program_table::spawn_protocol::interface_not_served(
+                4, newer, STATISTICS
+            ))
+        );
+    }
+
+    /// An interface the system serves no version of is refused, with its whole id, even though
+    /// every interface it does serve matches.
+    #[test]
+    fn an_interface_the_system_does_not_serve_is_refused() {
+        for id in [2, 3, 1_000, u64::MAX] {
+            let list = [
+                DeclaredInterface {
+                    id: moho_abi::INTERFACE_ID,
+                    version: moho_abi::VERSION,
+                },
+                DeclaredInterface { id, version: 7 },
+            ];
+            let note = InterfacesNote::<{ note_bytes(2) }>::of(&list)
+                .as_bytes()
+                .to_vec();
+            assert_eq!(
+                refusal(&image(&note), moho_abi::VERSION),
+                Err(program_table::spawn_protocol::interface_unknown(id, 7)),
+                "{id}"
+            );
+        }
+    }
+
+    /// Every interface the table serves, declared at the version served, starts: the table holds
+    /// no row the walk would refuse.
+    #[test]
+    fn a_program_declaring_every_served_interface_starts() {
+        let mut list = vec![DeclaredInterface {
+            id: moho_abi::INTERFACE_ID,
+            version: moho_abi::VERSION,
+        }];
+        list.extend_from_slice(&super::served_interfaces::SERVED);
+        let note = InterfacesNote::<{ note_bytes(24) }>::of(&list)
+            .as_bytes()
+            .to_vec();
+        assert_eq!(refusal(&image(&note), moho_abi::VERSION), Ok(()));
     }
 }

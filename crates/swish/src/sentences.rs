@@ -178,20 +178,37 @@ pub fn image_refusal_sentence(r: program_table::ImageRefusal) -> &'static [u8] {
 pub const REFUSED_BY_MANIFEST_SENTENCE: &[u8] =
     b"  refused: the progenitor read those bytes' own manifest, and it does not allow this line\n";
 
-/// **What the prompt says when the progenitor refuses bytes built for an interface this kernel
-/// does not serve** ([`spawn_protocol::SPAWN_INTERFACE_NOT_SERVED`], ruled 2026-11-30 UTC).
-/// `declared` and `served` are the reply's words 1 and 2, the bytes' `moho_abi` version and the
-/// kernel's, each printed as its breaking and additions parts. It names both, because the person's
-/// fix is a rebuild against the kernel's version, and the manifest sentence sent them to the wrong
-/// note.
+/// **What the prompt says when the progenitor refuses bytes built for a version of an interface
+/// this system does not serve** ([`spawn_protocol::SPAWN_INTERFACE_NOT_SERVED`], ruled 2026-11-30
+/// UTC, every interface 2026-12-09 UTC). `declared` and `served` are the reply's words 1 and 2:
+/// word 1 holds the interface's id above the bytes' version, and word 2 the system's version. It
+/// names the interface and both versions, each as its breaking and additions parts, because the
+/// person's fix is a rebuild against the system's version of that interface, and the manifest
+/// sentence sent them to the wrong note. Interface 1 is the system calls, which the kernel serves.
 ///
 /// Name: provisional, minted 2026-11-30 (UTC) by lane/spawn-interface-refusal.
 pub fn write_interface_not_served(declared: u64, served: u64, out: &mut dyn FnMut(&[u8])) {
     out(b"  refused: built for interface ");
+    write_num(declared >> 32, out);
+    out(b" at ");
     write_version(declared, out);
-    out(b", this kernel serves ");
+    out(b", this system serves ");
     write_version(served, out);
     out(b"\n");
+}
+
+/// **What the prompt says when the progenitor refuses bytes that declare an interface this system
+/// does not serve at all** ([`spawn_protocol::SPAWN_INTERFACE_UNKNOWN`], ruled 2026-12-09 UTC).
+/// `interface` and `declared` are the reply's words 1 and 2, the interface's id and the bytes'
+/// version of it.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/loader-checks-every-interface.
+pub fn write_interface_unknown(interface: u64, declared: u64, out: &mut dyn FnMut(&[u8])) {
+    out(b"  refused: built for interface ");
+    write_num(interface, out);
+    out(b" at ");
+    write_version(declared, out);
+    out(b", which this system does not serve\n");
 }
 
 /// **What the prompt says when the progenitor refuses bytes that declare no interface**
