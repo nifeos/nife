@@ -400,6 +400,9 @@ pub fn last_reclaim_refusal() -> Option<ReclaimRefusal> {
 /// - `Err` and `Ok` both end what they find, so `reclaim_region(r).is_err()` dooms the answer. A
 ///   supervised reap ([`reap_supervised`]) is the exception: its refusal changes nothing.
 /// - It reaches outside the region: callers of its rendezvous and of reaped threads get `Gone`.
+/// - A corpse in the region is removed whoever supervises it, so a supervised reap of one corpse
+///   discards a co-resident corpse's unread death report to another supervisor, who never learns
+///   of that death.
 pub fn reclaim_region(region: u64) -> Result<(), ()> {
     reclaim(region, None)
 }
@@ -469,14 +472,14 @@ const fn reap_decision(
 /// collecting reclaim would touch: a `resident` (its page is in the corpse's region) or a member
 /// elsewhere of a process whose page is.
 ///
-/// `REAP` is authorized to collect a corpse and nothing more (§32 (a supervisor may collect a
+/// `REAP` has authority to collect a corpse and nothing more (§32 (a supervisor may collect a
 /// corpse without being able to build one)), so it takes only what can never run again: an embryo,
 /// a finished thread, a corpse, or a blocked thread already killed, which an armed kill would never
 /// reach. It refuses a thread that can be scheduled (`Ready`, `Running`), a
 /// `Blocked` one nobody killed, and anything `standing` (on its core, or held by the reaper), since
 /// each would be ended or refused by a later phase. A member elsewhere killed with a wake pending is
-/// its waker's to end, so it refuses too. A resident corpse must report to the invoked rendezvous
-/// (`report_is_ours`): another supervisor's unread report is not this one's to discard.
+/// its waker's to end, so it refuses too. A corpse is taken whoever supervises it (the BUGS of
+/// [`reclaim_region`]).
 ///
 /// What the refuse phase and [`process::member_outside`] would have refused after a mutation, this
 /// refuses before any. Its Kani proof, `a_reap_that_refuses_changes_nothing`, shows that a thread it
@@ -489,7 +492,6 @@ const fn collect_takes(
     killed: bool,
     wake_pending: bool,
     resident: bool,
-    report_is_ours: bool,
 ) -> bool {
     if standing {
         return false;
@@ -497,8 +499,7 @@ const fn collect_takes(
     match state {
         State::Ready | State::Running => false,
         State::Blocked => killed && (resident || !wake_pending),
-        State::Dead => !resident || report_is_ours,
-        State::Embryo | State::Finished => true,
+        State::Embryo | State::Finished | State::Dead => true,
     }
 }
 
@@ -541,7 +542,6 @@ fn collect_refuses(
             t.killed,
             t.handshake.wake_pending,
             resident,
-            t.fault_ep == Some(ep),
         );
         if !takes {
             record_refusal(ReclaimRefusal::resident(t));

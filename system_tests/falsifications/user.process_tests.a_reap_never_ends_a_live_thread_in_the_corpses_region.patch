@@ -11,12 +11,12 @@ Expected to fail: "a refused REAP ended the live thread in the corpse's region".
 diff --git a/kernel/src/sched/region_reaping.rs b/kernel/src/sched/region_reaping.rs
 --- a/kernel/src/sched/region_reaping.rs
 +++ b/kernel/src/sched/region_reaping.rs
-@@ -494,7 +494,7 @@ const fn collect_takes(
+@@ -497,7 +497,7 @@ const fn collect_takes(
          return false;
      }
      match state {
 -        State::Ready | State::Running => false,
 +        State::Ready | State::Running => resident,
          State::Blocked => killed && (resident || !wake_pending),
-         State::Dead => !resident || report_is_ours,
-         State::Embryo | State::Finished => true,
+         State::Embryo | State::Finished | State::Dead => true,
+     }

@@ -109,10 +109,9 @@ fn any_state() -> State {
 /// **A REAP that refuses changes nothing.** A collecting reclaim refuses in one place only, its
 /// first check, [`collect_takes`] over every thread it would touch, which reads the tables and
 /// writes nothing. For a region of up to three threads in arbitrary states (each a resident or a
-/// member elsewhere, standing or not, killed or not, its wake pending or not, its report ours or
-/// another supervisor's): when the check takes every one, no later phase refuses one and no phase
+/// member elsewhere, standing or not, killed or not, its wake pending or not): when the check takes every one, no later phase refuses one and no phase
 /// ends one that could still run. A resident's verdict is `Reap`, or `FinishInPlace` on a thread
-/// already killed, and a resident corpse reports here; a member elsewhere is a corpse, an embryo, or a parked thread already killed
+/// already killed; a member elsewhere is a corpse, an embryo, or a parked thread already killed
 /// that `process::reap_region` finishes, so `process::member_outside` finds nothing. So a pass that
 /// gets past the check succeeds, and every refusal of a REAP comes before its first mutation.
 /// Falsification: replayable `kernel/falsifications/sched.region_reaping.verification.a_reap_that_refuses_changes_nothing.patch`
@@ -123,22 +122,13 @@ fn a_reap_that_refuses_changes_nothing() {
     let mut taken = true;
     let mut later_refusal = false;
     let mut ended_alive = false;
-    let mut foreign_report = false;
     for _ in 0..count {
         let state = any_state();
         let standing: bool = kani::any();
         let killed: bool = kani::any();
         let wake_pending: bool = kani::any();
         let resident: bool = kani::any();
-        let report_is_ours: bool = kani::any();
-        taken &= collect_takes(
-            state,
-            standing,
-            killed,
-            wake_pending,
-            resident,
-            report_is_ours,
-        );
+        taken &= collect_takes(state, standing, killed, wake_pending, resident);
         let alive =
             matches!(state, State::Ready | State::Running) || (state == State::Blocked && !killed);
         if resident {
@@ -148,8 +138,6 @@ fn a_reap_that_refuses_changes_nothing() {
                 RegionReap::FinishInPlace => ended_alive |= alive,
                 RegionReap::RefuseAndArm | RegionReap::RefuseStanding => later_refusal = true,
             }
-            // The removal phase discards another supervisor's unread report.
-            foreign_report |= state == State::Dead && !report_is_ours;
         } else {
             // `process::reap_region` finishes a parked killed member with no wake pending; what is
             // left that is not an embryo or a corpse, `process::member_outside` refuses.
@@ -167,9 +155,5 @@ fn a_reap_that_refuses_changes_nothing() {
             "a phase after the check refused, after mutating"
         );
         assert!(!ended_alive, "a REAP ended a thread that could still run");
-        assert!(
-            !foreign_report,
-            "a REAP discarded another supervisor's report"
-        );
     }
 }

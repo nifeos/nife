@@ -12,7 +12,7 @@ Expected to fail: "a refused REAP ended the running member".
 diff --git a/kernel/src/sched/region_reaping.rs b/kernel/src/sched/region_reaping.rs
 --- a/kernel/src/sched/region_reaping.rs
 +++ b/kernel/src/sched/region_reaping.rs
-@@ -531,7 +531,7 @@ fn collect_refuses(
+@@ -533,7 +533,7 @@ fn collect_refuses(
              .process
              .and_then(|pid| sched.processes.get(process_entry(pid)))
              .is_some_and(|entry| (base..end).contains(&entry.address()));
