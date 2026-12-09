@@ -287,7 +287,7 @@ mod tests {
     #[allow(clippy::assertions_on_constants)]
     fn the_heap_and_the_stack_are_the_address_space_maps() {
         assert_eq!(HEAP_BASE, moho_abi::layout::HEAP.start());
-        assert_eq!(HEAP_MAXIMUM, moho_abi::layout::HEAP.bytes());
+        assert_eq!(HEAP_MAXIMUM, moho_abi::layout::HEAP.size_bytes());
         assert!(STACK_PAGES <= moho_abi::layout::MAXIMUM_STACK_PAGES);
         assert_eq!(moho_abi::layout::MAXIMUM_STACK_PAGES, 4079);
     }

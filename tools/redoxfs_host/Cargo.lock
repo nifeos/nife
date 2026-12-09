@@ -298,8 +298,8 @@ dependencies = [
 
 [[package]]
 name = "moho_abi"
-version = "0.1.0-pre.1"
-source = "git+https://github.com/nifeos/moho_abi?rev=b710d5977191dd44a6f802eb9312369351e875c6#b710d5977191dd44a6f802eb9312369351e875c6"
+version = "0.1.0-pre.2"
+source = "git+https://github.com/nifeos/moho_abi?rev=9f2e7a7dbf55252fbe0f9b1959175d3a332b1a19#9f2e7a7dbf55252fbe0f9b1959175d3a332b1a19"
 
 [[package]]
 name = "moho_partition_types"
