@@ -2,8 +2,8 @@
 //! (`machine_discovery::unconfined_direct_memory_access`).
 
 use machine_discovery::unconfined_direct_memory_access::{
-    Board, Driver, Refusal, Verdict, bench_proven, board_from_root_compatible, decide, line,
-    owner_opted_in,
+    Board, Driver, Refusal, Verdict, board_from_root_compatible, decide, is_bench_proven, line,
+    owner_has_opted_in,
 };
 
 /// The proofs the kernel holds today: the GMAC on the VisionFive 2.
@@ -14,8 +14,8 @@ const PROOFS: &[(Board, Driver)] = &[(Board::VisionFive2, Driver::DesignwareEthe
 fn a_command_line_without_the_word_opts_in_no_driver() {
     let line = b"nife.progenitor=ab nife.base=cd screen-hold";
     for d in Driver::ALL {
-        assert!(!owner_opted_in(line, d), "{d:?}");
-        assert!(!owner_opted_in(b"", d), "{d:?}");
+        assert!(!owner_has_opted_in(line, d), "{d:?}");
+        assert!(!owner_has_opted_in(b"", d), "{d:?}");
     }
 }
 
@@ -23,13 +23,13 @@ fn a_command_line_without_the_word_opts_in_no_driver() {
 #[test]
 fn the_word_opts_in_exactly_the_drivers_it_names() {
     let line = b"nife.base=cd nife.unconfined=designware_ethernet,e1000e\tquiet";
-    assert!(owner_opted_in(line, Driver::DesignwareEthernet));
-    assert!(owner_opted_in(line, Driver::E1000e));
-    assert!(!owner_opted_in(line, Driver::UsbHost));
-    assert!(!owner_opted_in(line, Driver::NonVolatileMemoryExpress));
+    assert!(owner_has_opted_in(line, Driver::DesignwareEthernet));
+    assert!(owner_has_opted_in(line, Driver::E1000e));
+    assert!(!owner_has_opted_in(line, Driver::UsbHost));
+    assert!(!owner_has_opted_in(line, Driver::NonVolatileMemoryExpress));
     let two = b"nife.unconfined=usb_host nife.unconfined=non_volatile_memory_express";
-    assert!(owner_opted_in(two, Driver::UsbHost));
-    assert!(owner_opted_in(two, Driver::NonVolatileMemoryExpress));
+    assert!(owner_has_opted_in(two, Driver::UsbHost));
+    assert!(owner_has_opted_in(two, Driver::NonVolatileMemoryExpress));
 }
 
 /// Only a whole entry matches: a prefix, a suffix, a key with no `nife.` and an empty value all
@@ -47,7 +47,7 @@ fn only_a_whole_entry_after_the_whole_key_opts_in() {
         b"nife.unconfined=E1000E",
     ] {
         assert!(
-            !owner_opted_in(line, Driver::E1000e),
+            !owner_has_opted_in(line, Driver::E1000e),
             "{}",
             String::from_utf8_lossy(line)
         );
@@ -78,7 +78,7 @@ fn the_board_comes_from_the_root_compatible() {
 /// A proof names one driver on one board; no board carries none.
 #[test]
 fn a_proof_covers_only_its_own_driver_and_board() {
-    assert!(bench_proven(
+    assert!(is_bench_proven(
         PROOFS,
         Some(Board::VisionFive2),
         Driver::DesignwareEthernet
@@ -88,10 +88,13 @@ fn a_proof_covers_only_its_own_driver_and_board() {
         Driver::E1000e,
         Driver::NonVolatileMemoryExpress,
     ] {
-        assert!(!bench_proven(PROOFS, Some(Board::VisionFive2), d), "{d:?}");
+        assert!(
+            !is_bench_proven(PROOFS, Some(Board::VisionFive2), d),
+            "{d:?}"
+        );
     }
     for d in Driver::ALL {
-        assert!(!bench_proven(PROOFS, None, d), "{d:?}");
+        assert!(!is_bench_proven(PROOFS, None, d), "{d:?}");
     }
 }
 

@@ -1,15 +1,16 @@
-//! **Whether a user-space DMA driver may run on a machine whose IOMMU does not confine its
-//! device**, and the line the boot prints when it may not, or when it does.
+//! **Whether a user-space direct memory access (DMA) driver may run on a machine whose IOMMU does
+//! not confine its device**, and the line the boot prints when it may not, or when it does.
 //!
-//! A device that can master the bus reaches every byte of memory unless an IOMMU stands in front
-//! of it, so a driver process that programs such a device is as trusted as the kernel. nife
-//! refuses that by default (§86 (whether an NVMe driver can leave the kernel), as ruled 2026-12-09 UTC). The driver runs unconfined only when
-//! both of two things hold:
+//! A device that can master the bus, a Non-Volatile Memory Express (NVMe) disk as much as a
+//! network controller, reaches every byte of memory unless an IOMMU stands in front of it, so a
+//! driver process that programs such a device is as trusted as the kernel. nife refuses that by
+//! default (§86 (whether an NVMe driver can leave the kernel), as ruled 2026-12-09 UTC). The
+//! driver runs unconfined only when both of two things hold:
 //!
 //! - a bench proof: someone ran this driver on this board, without an IOMMU, and recorded the run;
-//!   the kernel holds the table of such proofs ([`bench_proven`] reads it);
+//!   the kernel holds the table of such proofs ([`is_bench_proven`] reads it);
 //! - the owner's word: the machine's owner put [`OPT_IN_KEY`] on the kernel command line naming
-//!   the driver ([`owner_opted_in`]). The distribution and the card writer never write it.
+//!   the driver ([`owner_has_opted_in`]). The distribution and the card writer never write it.
 //!
 //! This module is the decision and its text. It reads no hardware; the kernel's gate gathers the
 //! three facts (whether the IOMMU confines the device, the board, the command line) and asks
@@ -21,7 +22,7 @@
 //!   On a board that boots from a removable card that is anyone holding the card; the word stops a
 //!   distribution or an installer from opting in on the owner's behalf, not an attacker at the
 //!   desk.
-//! - x86 has no board identity here (the kernel reads no DMI), so no x86 machine can carry a bench
+//! - x86 has no board identity here (the kernel reads no firmware Desktop Management Interface (DMI) table), so no x86 machine can carry a bench
 //!   proof, and every DMA driver on an x86 machine with no IOMMU is refused.
 //!
 //! Name: provisional, minted 2026-12-09 (UTC) by lane/dma-drivers-refused-without-iommu.
@@ -44,11 +45,12 @@ pub const OPT_IN_KEY: &[u8] = b"nife.unconfined=";
 /// Name: provisional, minted 2026-12-09 (UTC) by lane/dma-drivers-refused-without-iommu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Driver {
-    /// The xHCI USB host controller's server.
+    /// The server of the xHCI Universal Serial Bus (USB) host controller.
     UsbHost,
-    /// The JH7110's Synopsys DesignWare Ethernet MAC (the GMAC).
+    /// The JH7110's Synopsys DesignWare Ethernet media access controller (MAC), which StarFive
+    /// calls the gigabit MAC (GMAC).
     DesignwareEthernet,
-    /// An Intel e1000e NIC.
+    /// An Intel e1000e network interface controller (NIC).
     E1000e,
     /// An NVMe controller.
     NonVolatileMemoryExpress,
@@ -136,7 +138,7 @@ pub fn board_from_root_compatible(compatible: &[u8]) -> Option<Board> {
 /// matches, so `e1000e_extra` does not opt in `e1000e`.
 ///
 /// Name: provisional, minted 2026-12-09 (UTC) by lane/dma-drivers-refused-without-iommu.
-pub fn owner_opted_in(command_line: &[u8], driver: Driver) -> bool {
+pub fn owner_has_opted_in(command_line: &[u8], driver: Driver) -> bool {
     command_line
         .split(|b| b.is_ascii_whitespace())
         .filter_map(|word| word.strip_prefix(OPT_IN_KEY))
@@ -147,7 +149,7 @@ pub fn owner_opted_in(command_line: &[u8], driver: Driver) -> bool {
 /// **Whether `proofs` holds a bench run of `driver` on `board`.** No board, no proof.
 ///
 /// Name: provisional, minted 2026-12-09 (UTC) by lane/dma-drivers-refused-without-iommu.
-pub fn bench_proven(proofs: &[(Board, Driver)], board: Option<Board>, driver: Driver) -> bool {
+pub fn is_bench_proven(proofs: &[(Board, Driver)], board: Option<Board>, driver: Driver) -> bool {
     board.is_some_and(|board| proofs.contains(&(board, driver)))
 }
 
@@ -181,8 +183,8 @@ pub enum Refusal {
 /// word hold; a confined one always runs.
 ///
 /// Name: provisional, minted 2026-12-09 (UTC) by lane/dma-drivers-refused-without-iommu.
-pub const fn decide(confined_by_iommu: bool, bench_proven: bool, owner_opted_in: bool) -> Verdict {
-    if confined_by_iommu {
+pub const fn decide(confined: bool, bench_proven: bool, owner_opted_in: bool) -> Verdict {
+    if confined {
         Verdict::Confined
     } else if !owner_opted_in {
         Verdict::Refused(Refusal::NoOwnerOptIn)

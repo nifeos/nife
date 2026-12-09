@@ -1,30 +1,13 @@
-//! **The gate every user-space DMA driver's starter passes before it touches its device** (§86 (whether an NVMe driver can leave the kernel), as
-//! ruled 2026-12-09 UTC): with no IOMMU confining the device, the driver runs only when a bench
-//! run proves it on this board and the owner named it on the kernel command line.
+//! **The gate every user-space direct memory access (DMA) driver's starter passes before it
+//! touches its device** (§86 (whether an NVMe driver can leave the kernel), as ruled 2026-12-09
+//! UTC): with no IOMMU confining the device, the driver runs only when a bench run proves it on
+//! this board and the owner named it on the kernel command line.
 //!
-//! [`admit`] gathers the three facts and asks
-//! `machine_discovery::unconfined_direct_memory_access::decide`, prints the boot line when the
-//! device is not confined, and hands back an [`Admission`] the starter's bring-up carries. The
-//! xHCI, NVMe, e1000e and GMAC bring-ups each return a `Found` with a required `admission` field,
-//! and [`Admission`] has no public constructor, so none of them can be built without passing here.
-//!
-//! The gate computes confinement itself, from the device's requester id ([`admit`]'s `rid`):
-//! a starter cannot report its own device confined. A platform device with no requester id (the
-//! GMAC) passes `None`, which no IOMMU confines.
-//!
-//! The board and the owner's words are recorded once at boot, by the front end that reads the
-//! command line ([`record`]), beside `trust::record_loader_digests`.
-//!
-//! # BUGS
-//!
-//! - The `Found` field is the only thing that makes a fifth driver pass here. A new DMA driver
-//!   whose bring-up returns no `Found`, or whose `Found` has no `admission` field, skips the gate,
-//!   and no lint notices.
-//! - The SD/MMC host's server (`designware_mobile_storage_service`) holds a register page that can
-//!   point the controller's internal DMA, on a SoC with no IOMMU, and does not pass here. The
-//!   ruling named four drivers; whether it is a fifth is open.
-//! - virtio-mmio devices do not pass here: the kernel mediates their rings through the shadow-ring
-//!   validator, and no user-space driver programs their DMA addresses.
+//! [`admit`] asks `machine_discovery::unconfined_direct_memory_access::decide`, prints the boot
+//! line when the device is not confined, and hands back an [`Admission`], which has no public
+//! constructor and which each starter's `Found` requires. It computes confinement from the
+//! requester id itself, so a starter cannot call its own device confined. [`record`] keeps the
+//! board and the owner's words at boot, beside `trust::record_loader_digests`.
 //!
 //! Name: provisional, minted 2026-12-09 (UTC) by lane/dma-drivers-refused-without-iommu.
 //! Considered `dma_gate` (the abbreviation `naming.md` spells out) and `iommu_or_owner` (names the
@@ -80,7 +63,7 @@ pub(crate) fn record(command_line: Option<&[u8]>, root_compatible: Option<&[u8]>
     let line = command_line.unwrap_or(b"");
     let opted = Driver::ALL
         .iter()
-        .filter(|&&d| rule::owner_opted_in(line, d))
+        .filter(|&&d| rule::owner_has_opted_in(line, d))
         .fold(0, |bits, &d| bits | bit(d));
     OPTED_IN.store(opted, Ordering::Relaxed);
 }
@@ -134,9 +117,18 @@ fn facts(driver: Driver, rid: Option<u32>) -> Facts {
 /// device no IOMMU fronts. Prints the boot line when the device is not confined, refused or not,
 /// and returns the [`Admission`] the starter's `Found` carries, or why not. Takes the IOMMU's
 /// scope lookup and no lock of its own; not for interrupt context (it prints).
+///
+/// # BUGS
+///
+/// - Only the `Found` field makes a driver pass here; a new DMA driver whose bring-up returns no
+///   `Found` with an `admission` skips the gate, and no lint notices.
+/// - The SD/MMC host's server (`designware_mobile_storage_service`) can point its controller's
+///   internal DMA, on a SoC with no IOMMU, and does not pass here. The ruling named four drivers.
+/// - virtio-mmio devices do not pass here: the kernel mediates their rings through the shadow-ring
+///   validator, and no user-space driver programs their DMA addresses.
 pub(crate) fn admit(driver: Driver, rid: Option<u32>) -> Result<Admission, Refusal> {
     let f = facts(driver, rid);
-    let proven = rule::bench_proven(f.proofs, f.board, driver);
+    let proven = rule::is_bench_proven(f.proofs, f.board, driver);
     let verdict = rule::decide(f.confined_by_iommu, proven, f.owner_opted_in);
     if let Some(line) = rule::line(driver, verdict) {
         crate::println!("  {line}");
