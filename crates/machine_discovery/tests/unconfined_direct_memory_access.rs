@@ -109,7 +109,7 @@ fn a_proof_covers_only_its_own_driver_and_board() {
 
 /// A virtio-mmio device needs no proof, on any machine or none; every other driver needs its own.
 #[test]
-fn only_virtio_mmio_runs_on_the_owners_word_without_a_proof() {
+fn only_virtual_io_mmio_runs_on_the_owners_word_without_a_proof() {
     for d in Driver::ALL {
         let needs = d != Driver::VirtualIoMmio;
         assert_eq!(d.needs_bench_proof(), needs, "{d:?}");
