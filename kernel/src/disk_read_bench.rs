@@ -22,6 +22,9 @@
 //! - The client is in the kernel, so the figure leaves out a client process's cost.
 //! - Sequential only, from block 0, one pass, no warm-up and no repeats.
 
+// The ordering run replaces the timed phase, which leaves the timing helpers unused in that build.
+#![cfg_attr(feature = "disk_read_bench_ordering", allow(dead_code))]
+
 use driver_process_contract::non_volatile_memory_express::{BringUpError, DISK_TREE_WINDOW};
 use file_system_contract::block;
 
@@ -75,6 +78,12 @@ enum Verdict {
         confined: bool,
         scope: crate::iommu::Scope,
     },
+    /// The long ordering run (`disk_read_bench_ordering`): every completion matched its command.
+    #[cfg(feature = "disk_read_bench_ordering")]
+    OrderingClean {
+        clean: crate::disk_read_bench_ordering::Clean,
+        confined: bool,
+    },
     Skipped(&'static str),
     Failed(&'static str),
 }
@@ -92,6 +101,19 @@ impl core::fmt::Display for Verdict {
                 "READ-AT-RATE: read {rate} B/s over {reads} reads of {} B, EL0 driver, \
                  nothing written; DMA {}: {scope}",
                 BLOCKS_PER_READ * BLOCK_SIZE as u64,
+                if *confined { "confined" } else { "unconfined" },
+            ),
+            #[cfg(feature = "disk_read_bench_ordering")]
+            Verdict::OrderingClean { clean, confined } => write!(
+                f,
+                "ORDERING-CLEAN: {} read commands in {} reads, every completion matched its command \
+                 (command id, SQHD, SQID, phase tag, status, no stale field); submission ring {} \
+                 laps, completion ring {} laps of {} entries; EL0 driver, nothing written; DMA {}",
+                clean.commands,
+                clean.reads,
+                clean.submission_laps,
+                clean.completion_laps,
+                driver_process_contract::non_volatile_memory_express::IO_QUEUE_ENTRIES,
                 if *confined { "confined" } else { "unconfined" },
             ),
             Verdict::Skipped(why) => write!(f, "SKIPPED: {why}. Not a pass."),
@@ -134,8 +156,19 @@ fn measure() -> Verdict {
     if let Err(verdict) = check_landing(&disk) {
         return verdict;
     }
+    #[cfg(feature = "disk_read_bench_ordering")]
+    return match crate::disk_read_bench_ordering::run(&disk, total) {
+        Ok(clean) => Verdict::OrderingClean { clean, confined },
+        Err(why) => Verdict::Failed(why),
+    };
+    #[cfg(not(feature = "disk_read_bench_ordering"))]
+    timed(&disk, total, confined)
+}
+
+#[cfg(not(feature = "disk_read_bench_ordering"))]
+fn timed(disk: &Wiring, total: u64, confined: bool) -> Verdict {
     let reads = TIMED_READS.min(total / BLOCKS_PER_READ);
-    match timed_reads(&disk, reads) {
+    match timed_reads(disk, reads) {
         Ok(ticks) => Verdict::ReadAtRate {
             rate: rate(reads * BLOCKS_PER_READ * BLOCK_SIZE as u64, ticks),
             reads,

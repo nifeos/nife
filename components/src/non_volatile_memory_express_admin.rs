@@ -64,10 +64,11 @@ fn mapped(window: &StartupWindow) -> MappedWindow {
     unsafe { MappedWindow::new(window.virtual_address(), window.length_bytes()) }
 }
 
-/// Sixteen entries per ring: one page holds 64 (submission) or 256 (completion), but the data
-/// plane completes each command before submitting the next, so depth buys nothing and a small
-/// ring keeps the wrap (where the phase discipline earns its keep) inside every test run.
-const ENTRIES: u16 = 16;
+/// Entries per ring: one page holds 64 (submission) or 256 (completion), but the data plane
+/// completes each command before submitting the next, so depth buys nothing and a small ring keeps
+/// the wrap (where the phase discipline earns its keep) inside every test run. The contract crate
+/// owns the number, so the ordering bench reads the same one.
+const ENTRIES: u16 = driver_process_contract::non_volatile_memory_express::IO_QUEUE_ENTRIES;
 
 /// BAR0's register page and doorbell page, device-typed.
 // SAFETY: the spawner (`kernel/src/user/non_volatile_memory_express_service.rs`'s `start_admin`)
