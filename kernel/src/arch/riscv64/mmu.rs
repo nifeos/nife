@@ -526,27 +526,7 @@ where
     // 6d. The JH7110's Ethernet ports the tree names, the AON clock-and-reset window and the AON
     //     syscon page, and the SYS syscon page where `gmac1` is described (the PMIC route's 6c'
     //     has mapped it already when it is there).
-    if let Some(e) = memory::jh7110_ethernet() {
-        for port in e.ports.iter().flatten() {
-            direct_map(
-                m,
-                port.registers_physical_address,
-                port.registers_physical_address + port.registers_size_bytes,
-                Flags::device(),
-            )?;
-        }
-        if e.ports[1].is_some() && memory::jh7110_pmic_bus().is_none() {
-            let syscon = machine_discovery::jh7110::designware_ethernet::SYSTEM_CONTROLLER_BASE_PHYSICAL_ADDRESS;
-            direct_map(m, syscon, syscon + 0x1000, Flags::device())?;
-        }
-        direct_map_device_window(m, e.aon.base_physical_address(), e.aon.size_bytes())?;
-        direct_map(
-            m,
-            e.syscon.base_physical_address,
-            e.syscon.base_physical_address + e.syscon.size_bytes,
-            Flags::device(),
-        )?;
-    }
+    map_jh7110_ethernet(m)?;
 
     // 6e. The JH7110's watchdog, the registers the driver touches, in a soak that arms it.
     #[cfg(soak_watchdog)]
@@ -625,6 +605,37 @@ where
     }
     let pages = (va_end - va_start).div_ceil(PAGE_SIZE);
     m.map_range(va_start, virt_to_phys(va_start), pages, flags)
+}
+
+/// `map_everything`'s step 6d: the JH7110 Ethernet ports' registers and the syscon pages their
+/// interface selects live in, when the tree names a port.
+fn map_jh7110_ethernet<A, P>(m: &mut Mapper<A, P, Format>) -> Result<(), MapError>
+where
+    A: FnMut() -> Option<u64>,
+    P: Fn(u64) -> *mut PageTable,
+{
+    if let Some(e) = memory::jh7110_ethernet() {
+        for port in e.ports.iter().flatten() {
+            direct_map(
+                m,
+                port.registers_physical_address,
+                port.registers_physical_address + port.registers_size_bytes,
+                Flags::device(),
+            )?;
+        }
+        if e.ports[1].is_some() && memory::jh7110_pmic_bus().is_none() {
+            let syscon = machine_discovery::jh7110::designware_ethernet::SYSTEM_CONTROLLER_BASE_PHYSICAL_ADDRESS;
+            direct_map(m, syscon, syscon + 0x1000, Flags::device())?;
+        }
+        direct_map_device_window(m, e.aon.base_physical_address(), e.aon.size_bytes())?;
+        direct_map(
+            m,
+            e.syscon.base_physical_address,
+            e.syscon.base_physical_address + e.syscon.size_bytes,
+            Flags::device(),
+        )?;
+    }
+    Ok(())
 }
 
 /// `map_everything`'s step 6f: the JH7110 M.2 root port's windows, when the tree names the port.
