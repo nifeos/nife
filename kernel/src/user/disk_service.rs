@@ -121,17 +121,9 @@ fn fill_roster(
 /// `pci::find_nvme_device` takes), so a listing and a wiring agree on which disk is which. NVMe
 /// comes last so that adding it moved no virtio entry. A device is listed whether or not a server
 /// has been wired for it. More devices than the page holds is an error and not a shorter list.
-fn devices() -> Result<
-    (
-        [block_roster::Device; block_roster::entry_capacity(FRAME_BYTES as usize)],
-        usize,
-    ),
-    RosterOverflow,
-> {
-    let mut out = [block_roster::Device::new(Transport::VIRTUAL_IO_MEMORY_MAPPED_IO, 0);
-        block_roster::entry_capacity(FRAME_BYTES as usize)];
-    let n = fill_roster(
-        &mut out,
+fn devices(out: &mut [block_roster::Device]) -> Result<usize, RosterOverflow> {
+    fill_roster(
+        out,
         &[
             (
                 Transport::VIRTUAL_IO_MEMORY_MAPPED_IO,
@@ -143,14 +135,15 @@ fn devices() -> Result<
                 crate::pci::count_non_volatile_memory_express_controllers(),
             ),
         ],
-    )?;
-    Ok((out, n))
+    )
 }
 
 /// Allocate and fill the roster page. Returns its physical frame and how many devices it names,
 /// or the overflow when the devices do not fit on one page.
 fn roster_page() -> Result<(u64, usize), RosterOverflow> {
-    let (devs, n) = devices()?;
+    let mut devs = [block_roster::Device::new(Transport::VIRTUAL_IO_MEMORY_MAPPED_IO, 0);
+        block_roster::entry_capacity(FRAME_BYTES as usize)];
+    let n = devices(&mut devs)?;
     let phys = crate::memory::alloc()
         .expect("no frame for the block-device roster")
         .physical_address();
