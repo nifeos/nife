@@ -14,8 +14,7 @@
 //! # Capability contract (the slots `redoxfs_server` takes, wired by `spawn_fs_server`)
 //! - **slot 0**: an untyped budget, the heap's.
 //! - **slot 1**: the block-service endpoint, `WRITE`.
-//! - **slot 2**: the file-service endpoint, `READ`. A request's badge names its client's window and
-//!   its `subtree_scope` binding.
+//! - **slot 2**: the file-service endpoint, `READ`; a badge names a window and its subtree binding.
 //! - **slot 3**: the readiness endpoint, `WRITE`. The program sends [`caretaker_start_conventions::READY`]
 //!   once the volume is mounted, or [`MOUNT_REFUSED`] and exits; and, after a test's stop,
 //!   [`UNMOUNTED`] or [`UNMOUNT_FAILED`].
