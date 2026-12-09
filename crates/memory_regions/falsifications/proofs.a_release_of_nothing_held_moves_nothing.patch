@@ -8,11 +8,11 @@ child still holds, and an ancestor reports fewer live objects than it has.
 Expected to fail: the harness's `assert!(!released, "a release of nothing held was taken")`, on a
 release from the root.
 
-diff --git a/crates/memory_regions/src/table.rs b/crates/memory_regions/src/table.rs
-index 10e92b9ae..98b072db4 100644
---- a/crates/memory_regions/src/table.rs
-+++ b/crates/memory_regions/src/table.rs
-@@ -551,10 +551,7 @@ impl<const N: usize> RegionTable<N> {
+diff --git a/crates/memory_regions/src/table/region_table.rs b/crates/memory_regions/src/table/region_table.rs
+index cb761d51e0..6ee74a3f87 100644
+--- a/crates/memory_regions/src/table/region_table.rs
++++ b/crates/memory_regions/src/table/region_table.rs
+@@ -260,10 +260,7 @@ impl<const N: usize> RegionTable<N> {
              return true;
          };
          let held = &mut r.held[kind as usize];

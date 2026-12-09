@@ -71,8 +71,7 @@ impl FileAttr {
             // under (`caretaker_start_conventions::file_grant`). Reported as what it is rather than as
             // `NotADirectory`, which would read as a statement about the file.
             Mtime::Refused(r0)
-                if fsproto::Code::from_word(r0 as i64)
-                    == Some(fsproto::Decoded::Code(fsproto::Code::NotADirectory)) =>
+                if matches!(reply(r0), Err(ref e) if e.kind() == io::ErrorKind::NotADirectory) =>
             {
                 Err(io::const_error!(
                     io::ErrorKind::Unsupported,

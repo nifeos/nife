@@ -61,7 +61,7 @@
 #![allow(missing_docs)]
 #![no_main]
 
-use socket_contract::{OPERATION_CLOSE, OPERATION_OPEN_TCP};
+use socket_contract::{Operation, request};
 use user_mode_runtime::{call, call_receiving, exit, is_granted, send, survey};
 
 /// The output slot: the sink contract.
@@ -159,9 +159,13 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
     // (§255 (each socket is its own capability)), which is the probe's doing and not the spawner's.
     let mut line = [0u8; 96];
     let n = census(&mut line);
-    let (r0, _, socket) = call_receiving(moho_abi::grant::NETWORK_SLOT, OPERATION_OPEN_TCP, 0);
+    let (r0, _, socket) = call_receiving(
+        moho_abi::grant::NETWORK_SLOT,
+        request(Operation::OPEN_TCP),
+        0,
+    );
     if let Some(socket) = socket {
-        let _ = call(socket, OPERATION_CLOSE, 0);
+        let _ = call(socket, request(Operation::CLOSE), 0);
     }
     say(match r0 as i64 {
         r if r == no_slot => b"network: refused (no capability at slot 10)\n",

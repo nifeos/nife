@@ -38,6 +38,7 @@ mod ext4_workload;
 mod extended_attributes;
 mod file_attacker;
 mod name_set_attributes;
+mod operations;
 mod proof;
 mod role;
 mod shared_frame;

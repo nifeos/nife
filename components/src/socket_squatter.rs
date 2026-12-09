@@ -81,7 +81,7 @@ pub fn run() -> ! {
         STACK,
         frame,
         rights::READ | rights::WRITE,
-        OPERATION_ATTACH_SHARED_PAGE,
+        request(Operation::ATTACH_SHARED_PAGE),
     );
 
     // 2. Every operation that names a socket, on the front door. `RECEIVE` after `CLOSE`: on an
@@ -90,12 +90,12 @@ pub fn run() -> ! {
     //    into a report that never came.
     let mut refused = 0u64;
     let operations = [
-        OPERATION_SEND_TO,
-        OPERATION_SEND,
-        OPERATION_CONNECT,
-        OPERATION_ACCEPT,
-        OPERATION_CLOSE,
-        OPERATION_RECEIVE,
+        request(Operation::SEND_TO),
+        request(Operation::SEND),
+        request(Operation::CONNECT),
+        request(Operation::ACCEPT),
+        request(Operation::CLOSE),
+        request(Operation::RECEIVE),
     ];
     for (bit, &operation) in operations.iter().enumerate() {
         if call(STACK, operation, 0).0 == REPLY_ERROR {
@@ -113,7 +113,7 @@ pub fn run() -> ! {
     //    both kernel receives must fail at once; a permissive kernel blocks here instead, which
     //    the test reads as the squatter never arming.
     let mut recv_refused = 0u64;
-    if let (REPLY_OK, _, Some(own)) = call_receiving(STACK, OPERATION_OPEN_UDP, 0) {
+    if let (REPLY_OK, _, Some(own)) = call_receiving(STACK, request(Operation::OPEN_UDP), 0) {
         if (receive(own).0 as i64) < 0 {
             recv_refused |= 1 << 0;
         }
@@ -123,11 +123,11 @@ pub fn run() -> ! {
         if badge(own, SOCKET_BADGE_BIT | 2) < 0 {
             refused |= 1 << 7;
         }
-        let _ = call(own, OPERATION_CLOSE, 0);
-        if call(own, OPERATION_RECEIVE, 0).0 == REPLY_ERROR {
+        let _ = call(own, request(Operation::CLOSE), 0);
+        if call(own, request(Operation::RECEIVE), 0).0 == REPLY_ERROR {
             refused |= 1 << 8;
         }
-        match call_receiving(own, OPERATION_OPEN_UDP, 0) {
+        match call_receiving(own, request(Operation::OPEN_UDP), 0) {
             (REPLY_ERROR, _, None) => refused |= 1 << 9,
             (_, _, Some(opened)) => capability_delete(opened),
             _ => {}

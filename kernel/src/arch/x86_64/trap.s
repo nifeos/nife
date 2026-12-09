@@ -289,6 +289,27 @@ isr_restore:
     # through `gs` the way `PerCpu` is.
     test byte ptr [rsp + 18*8], 3   # cs, whose low two bits are the ring we are returning to
     jz 3f
+
+    # NEVER `iretq` TO A RIP OUTSIDE THE USER HALF. `iretq` to ring 3 with a non-canonical RIP
+    # raises `#GP` in RING 0, on this stack, after the `swapgs` below has loaded the user's GS base;
+    # the frame's CS is then the kernel's, so `isr_common` does not swap back, and the first `gs`
+    # read in the handler takes the user's value as this core's `PerCpu` (a double fault, on Intel
+    # silicon; QEMU's TCG instead completes the return and faults in ring 3, which hides it). So the
+    # RIP is checked here, while `gs` is still the kernel's and nothing is popped, and a frame that
+    # fails is the thread's fault: `x86_refuse_user_return` records a `#GP` against it and kills it,
+    # as if ring 3 had faulted, and never comes back. The user half and not merely canonical, which
+    # is the stricter of the two and the one a ring-3 RIP must meet anyway.
+    #
+    # Every return to ring 3 passes here: a trap's, a `system_call`'s (whose RIP is the `rcx` the
+    # instruction saved, non-canonical for a `syscall` in the top two bytes of the user half) and
+    # the first entry's (`user_return`, whose RIP is the entry `CONFIGURE` took). Nothing returns
+    # with `sysretq`. The one other `iretq` that can reach ring 3 is `isr_paranoid`'s, whose RIP
+    # is the one the CPU pushed when the NMI arrived; `page_tables`' `Ia32e` keeps the top page of
+    # the user half unmappable, so no ring-3 instruction ends at the edge and that RIP is canonical.
+    mov rax, [rsp + 17*8]           # rip
+    shr rax, {USER_HALF_SPLIT_SHIFT}
+    jnz isr_refuse_user_return
+
     lea rax, [rsp + 176]            # this thread's kernel-stack top
     mov gs:[{SYSTEM_CALL_KERNEL_RSP_OFF}], rax
     mov rcx, gs:[{TSS_RSP0_PTR_OFF}]
@@ -420,6 +441,21 @@ x86_system_call_entry:
     .cfi_endproc
 .size x86_system_call_entry, . - x86_system_call_entry
 .section ".text", "ax"
+
+# The refusal `isr_restore` branches to, outside the pinned hot section because it runs at most
+# once per thread. `rsp` is the frame, 16-byte aligned (the frame is 11 x 16 bytes at the top of the
+# thread's kernel stack), so `call` leaves the 8-mod-16 the ABI expects; `gs` is still the kernel's
+# and interrupts are off, as on any trap entry. `x86_refuse_user_return` kills the thread and
+# switches away for good, so the `ud2` is never reached.
+.type isr_refuse_user_return, @function
+isr_refuse_user_return:
+    .cfi_startproc
+    .cfi_undefined rip
+    mov rdi, rsp
+    call x86_refuse_user_return
+    ud2
+    .cfi_endproc
+.size isr_refuse_user_return, . - isr_refuse_user_return
 
 # RUN THE HANDLER ON THIS CPU'S INTERRUPT STACK (milestone 124, brought to this architecture by
 # milestone 161's roadmap item 4).

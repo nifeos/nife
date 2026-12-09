@@ -5,9 +5,11 @@
 //!
 //! **Each reply follows its commit** ([`Server::handle_and_commit`]): a request that changed the
 //! volume has its journal transaction committed before the program replies, so a server that dies
-//! or a machine that loses power after a reply loses nothing that reply acknowledged, the guarantee
-//! RedoxFS gives by committing each write. A refused commit is answered as the volume's error and
-//! retried before each later receive once [`Server::commit_deadline`] has passed.
+//! or a machine that loses power after a reply loses nothing that reply acknowledged. The
+//! file-system contract promises less, durability at `SYNC` alone. RedoxFS commits each write
+//! without a flush, so its reply survives a server death and not a power cut. A refused commit is
+//! answered as the volume's error and retried before each later receive once
+//! [`Server::commit_deadline`] has passed.
 //!
 //! # Capability contract (the slots `redoxfs_server` takes, wired by `spawn_fs_server`)
 //! - **slot 0**: an untyped budget, the heap's.
@@ -20,6 +22,7 @@
 //! - **slot 4** (optional): the clock page's `PageFrame`, `READ`, which the spawner maps read-only
 //!   at [`CLOCK_VIRTUAL_ADDRESS`]. Without it, or before the clock is set, the first change
 //!   carries [`rsext4_volume::FIXED_SECONDS`] and each later one a second more.
+//! - **slot 5** (optional): [`WAKE_UP`], a notification bound to this program's thread, `WRITE`.
 //! - **[`BLK_PAGE`]** and **[`FILE_PAGE`]**: the block channel and client windows, mapped as there.
 //!
 //! **The first START argument may enable a test's stop** ([`STOP_ON_SEND`]) **or arm the crash
@@ -27,10 +30,9 @@
 //!
 //! # BUGS
 //!
-//! - A commit for every mutating request costs write speed: each one writes the journal's
-//!   descriptor, the changed metadata blocks and a commit block, and flushes, where grouped
-//!   commits would write a busy block once per interval. A timer would allow grouping only if an
-//!   acknowledged write still survives a server restart.
+//! - A commit and its flushes for every mutating request cost write speed. §331 (when the ext4
+//!   server commits its journal) sets the end state, a commit about every 5 seconds, and lists
+//!   what must be true before the program stops committing per reply.
 //! - Each block is one `CALL`: a 64 KiB write is sixteen round trips to the block server.
 //! - A volume never unmounted, every one but a test's, keeps its journal's recovery flag set
 //!   between commits, so a reader of the partition while it is mounted finds a journal to replay.
@@ -47,11 +49,12 @@ extern crate alloc;
 use alloc::sync::Arc;
 use core::sync::atomic::{AtomicU64, Ordering};
 
-use ext4_server::{BlockDevice, ErrorNumber, INPUT_OUTPUT_ERROR, Server};
+use ext4_server::{BlockDevice, CommitTimer, ErrorNumber, INPUT_OUTPUT_ERROR, Server, TimerChange};
 use moho_abi::service_error::{Code, Decoded};
 use moho_abi::{block, file_system};
 use user_mode_runtime::{
-    Received, call, exit, monotonic_nanoseconds, receive_capability_message, send,
+    Received, call, counter_hertz, counter_ticks, exit, monotonic_nanoseconds,
+    receive_capability_message, send, timer_arm, timer_cancel,
 };
 
 // **This server enforces subtree grants itself**: `ext4_server` checks every walk through
@@ -66,6 +69,11 @@ const BLK: u64 = 1;
 const FILE: u64 = 2;
 const READY: u64 = 3;
 const CLOCK: u64 = 4;
+/// The notification the spawner bound to this program's thread
+/// (`tree_plan::Source::BoundNotification`). The program arms a timer on it at each commit
+/// deadline, so the deadline ends the receive on [`FILE`]. An idle server arms nothing, and a
+/// server the kernel spawns itself is granted no such slot and retries before each receive.
+const WAKE_UP: u64 = 5;
 
 /// Where the spawner maps the clock page, read-only: where `redoxfs_server` and `date` read it.
 const CLOCK_VIRTUAL_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES.page(0x00c0_0000).start();
@@ -251,7 +259,7 @@ impl BlockDevice for IpcBlocks {
         Self::result(Self::call(block::Operation::FLUSH, 0))
     }
 
-    fn logical_block_bytes(&mut self) -> Result<u32, ErrorNumber> {
+    fn logical_block_size_bytes(&mut self) -> Result<u32, ErrorNumber> {
         let bytes = Self::result(Self::call(block::Operation::GET_LOGICAL_BLOCK_BYTES, 0))?;
         u32::try_from(bytes).map_err(|_| INPUT_OUTPUT_ERROR)
     }
@@ -330,6 +338,50 @@ fn window_base(badge: u64) -> u64 {
     FILE_PAGE + window * file_system::MAXIMUM_TRANSFER_BYTES as u64
 }
 
+/// **The commit wake-up: a timer retyped from [`MEMORY_REGION`], and the notification in
+/// [`WAKE_UP`] it signals**, or `None` when the spawner bound no notification. Every slot through
+/// [`WAKE_UP`] must hold a capability first, so the timer lands past them all and no optional slot
+/// reads as granted ([`user_mode_runtime::retype_sleeper`]'s reason). A region too small for the
+/// timer traps: the spawner that binds the notification sizes the region for both.
+fn commit_wake_up() -> Option<(u64, u64)> {
+    if !(0..=WAKE_UP).all(user_mode_runtime::is_granted) {
+        return None;
+    }
+    let timer =
+        user_mode_runtime::retype_into_kernel_object(MEMORY_REGION, moho_abi::object_type::TIMER);
+    user_mode_runtime::require(timer >= 0);
+    Some((timer as u64, WAKE_UP))
+}
+
+/// The counter's ticks at monotonic nanosecond `deadline`, never earlier: the nanoseconds are read
+/// before the ticks, and the remainder rounds up.
+fn ticks_at(deadline: u64) -> u64 {
+    const NANOSECONDS_PER_SECOND: u64 = 1_000_000_000;
+    let left = deadline.saturating_sub(monotonic_nanoseconds());
+    counter_ticks().saturating_add(moho_abi::timer::counter_ticks_for(
+        left / NANOSECONDS_PER_SECOND,
+        (left % NANOSECONDS_PER_SECOND) as u32,
+        counter_hertz(),
+    ))
+}
+
+/// Hold the wake-up's timer to the server's commit deadline: arm it when one starts or moves,
+/// cancel it when the work is committed.
+fn follow_deadline(wake_up: (u64, u64), commit_timer: &mut CommitTimer, deadline: Option<u64>) {
+    let (timer, notification) = wake_up;
+    match commit_timer.follow(deadline) {
+        TimerChange::Keep => {}
+        TimerChange::Arm(deadline) => {
+            if timer_arm(timer, ticks_at(deadline), notification, 1) < 0 {
+                commit_timer.disarmed();
+            }
+        }
+        TimerChange::Cancel => {
+            timer_cancel(timer);
+        }
+    }
+}
+
 user_mode_runtime::program_entry!(start);
 
 fn start(first_argument: u64, crash_after_blocks: u64, crash_tear_bytes: u64) -> ! {
@@ -360,12 +412,23 @@ fn start(first_argument: u64, crash_after_blocks: u64, crash_tear_bytes: u64) ->
     };
     volume.set_pending_checkpoint_bytes_maximum(PENDING_CHECKPOINT_BYTES_MAXIMUM);
     let mut server = Server::new(volume);
+    let wake_up = commit_wake_up();
+    let mut commit_timer = CommitTimer::new();
     send(READY, caretaker_start_conventions::READY, 0, 0);
     loop {
-        // Only a refused commit leaves work uncommitted: retry it once its deadline has passed.
+        // Only a refused commit leaves work uncommitted: retry it once its deadline has passed,
+        // and hold the timer to whatever deadline is left.
         let _ = server.commit_if_due(monotonic_nanoseconds());
-        let Received::Message(request) = receive_capability_message(FILE) else {
-            continue;
+        if let Some(wake_up) = wake_up {
+            follow_deadline(wake_up, &mut commit_timer, server.commit_deadline());
+        }
+        let request = match receive_capability_message(FILE) {
+            Received::Message(request) => request,
+            // The timer fired: it holds no deadline until it is armed again.
+            Received::Notification(_) => {
+                commit_timer.disarmed();
+                continue;
+            }
         };
         // A delegation is deleted here, and a plain `SEND` has nobody to answer.
         let Some(reply) = request.delivered.into_reply() else {

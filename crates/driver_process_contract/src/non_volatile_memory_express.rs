@@ -463,7 +463,7 @@ impl Handoff {
     /// `parse_identify_namespace` admits produces.
     ///
     /// Name: provisional, minted 2026-11-28 (UTC) by lane/190-logical-block-size.
-    pub fn logical_block_bytes(&self) -> Option<u32> {
+    pub fn logical_block_size_bytes(&self) -> Option<u32> {
         self.blocks_per_transfer
             .is_power_of_two()
             .then(|| 4096 / u32::from(self.blocks_per_transfer))
@@ -955,14 +955,14 @@ mod tests {
             (8, Some(512)),
         ] {
             assert_eq!(
-                with_count(count).logical_block_bytes(),
+                with_count(count).logical_block_size_bytes(),
                 bytes,
                 "{count} per block"
             );
         }
         for count in [0, 3, 5, 6, 7, 16] {
             assert_eq!(
-                with_count(count).logical_block_bytes(),
+                with_count(count).logical_block_size_bytes(),
                 None,
                 "{count} per block"
             );

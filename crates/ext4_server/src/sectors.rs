@@ -57,7 +57,7 @@ pub trait BlockDevice {
     /// from a block server that does not know.
     ///
     /// Name: provisional, minted 2026-11-28 (UTC) by lane/190-logical-block-size.
-    fn logical_block_bytes(&mut self) -> Result<u32, ErrorNumber> {
+    fn logical_block_size_bytes(&mut self) -> Result<u32, ErrorNumber> {
         Err(Code::InvalidInput)
     }
 }
@@ -68,20 +68,20 @@ pub trait BlockDevice {
 /// Name: provisional, minted 2026-11-26 (UTC) by milestone/190-ext4-server-read-only.
 pub struct Sectors<D> {
     device: D,
-    sector_bytes: u32,
+    sector_size_bytes: u32,
     writable: bool,
     cached: Option<(u64, [u8; BLOCK])>,
 }
 
 impl<D: BlockDevice> Sectors<D> {
-    /// Read `device` as sectors of `sector_bytes`, or `None` unless that is a power of two from
+    /// Read `device` as sectors of `sector_size_bytes`, or `None` unless that is a power of two from
     /// 512 to one block.
     ///
     /// Name: provisional, minted 2026-11-26 (UTC) by milestone/190-ext4-server-read-only.
-    pub fn new(device: D, sector_bytes: u32) -> Option<Self> {
-        valid_sector_bytes(sector_bytes).then_some(Sectors {
+    pub fn new(device: D, sector_size_bytes: u32) -> Option<Self> {
+        valid_sector_bytes(sector_size_bytes).then_some(Sectors {
             device,
-            sector_bytes,
+            sector_size_bytes,
             writable: true,
             cached: None,
         })
@@ -95,7 +95,7 @@ impl<D: BlockDevice> Sectors<D> {
     ///
     /// Name: provisional, minted 2026-11-28 (UTC) by lane/190-logical-block-size.
     pub fn mount(mut device: D) -> Result<Self, ErrorNumber> {
-        let (sector_bytes, writable) = match device.logical_block_bytes() {
+        let (sector_size_bytes, writable) = match device.logical_block_size_bytes() {
             Ok(bytes) if valid_sector_bytes(bytes) => (bytes, true),
             Ok(_) => return Err(INPUT_OUTPUT_ERROR),
             Err(Code::InvalidInput) => (SECTOR_BYTES, false),
@@ -103,7 +103,7 @@ impl<D: BlockDevice> Sectors<D> {
         };
         Ok(Sectors {
             device,
-            sector_bytes,
+            sector_size_bytes,
             writable,
             cached: None,
         })
@@ -120,15 +120,15 @@ impl<D: BlockDevice> Sectors<D> {
     /// The sector size this reads in.
     ///
     /// Name: provisional, minted 2026-11-26 (UTC) by milestone/190-ext4-server-read-only.
-    pub fn sector_bytes(&self) -> u32 {
-        self.sector_bytes
+    pub fn sector_size_bytes(&self) -> u32 {
+        self.sector_size_bytes
     }
 
     /// How many whole sectors the device holds.
     ///
     /// Name: provisional, minted 2026-11-26 (UTC) by milestone/190-ext4-server-read-only.
     pub fn sectors(&self) -> u64 {
-        self.device.size_bytes() / u64::from(self.sector_bytes)
+        self.device.size_bytes() / u64::from(self.sector_size_bytes)
     }
 
     /// Read `count` sectors from `first` into the start of `out`. `EIO` when `out` is too short
@@ -136,7 +136,7 @@ impl<D: BlockDevice> Sectors<D> {
     ///
     /// Name: provisional, minted 2026-11-26 (UTC) by milestone/190-ext4-server-read-only.
     pub fn read(&mut self, first: u64, count: u32, out: &mut [u8]) -> Result<(), ErrorNumber> {
-        let sector = u64::from(self.sector_bytes);
+        let sector = u64::from(self.sector_size_bytes);
         let length = u64::from(count) * sector;
         let start = first.checked_mul(sector).ok_or(INPUT_OUTPUT_ERROR)?;
         let end = start.checked_add(length).ok_or(INPUT_OUTPUT_ERROR)?;
@@ -169,7 +169,7 @@ impl<D: BlockDevice> Sectors<D> {
         if !self.writable {
             return Err(Code::ReadOnlyFilesystem);
         }
-        let sector = u64::from(self.sector_bytes);
+        let sector = u64::from(self.sector_size_bytes);
         let length = u64::from(count) * sector;
         let start = first.checked_mul(sector).ok_or(INPUT_OUTPUT_ERROR)?;
         let end = start.checked_add(length).ok_or(INPUT_OUTPUT_ERROR)?;

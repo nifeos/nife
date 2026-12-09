@@ -33,7 +33,7 @@ path = "src/lib.rs"
 # Default features off: the reader needs no `std` integration from the crate, and the defaults
 # would add nothing the oracle reads.
 [dependencies]
-rsext4 = { version = "0.10.0-partsfoundry.1", git = "https://github.com/partsfoundry/rsext4", rev = "801e3376ebb3371e01033839f72ee3542e930b32", default-features = false }
+rsext4 = { version = "0.10.0-partsfoundry.1", git = "https://github.com/partsfoundry/rsext4", rev = "cb390b1a20fa2b97e8278f264968291b574a6b09", default-features = false }
 # The crash injector's damage model, the one RedoxFS's crash test uses, for the crash sweeps
 # (`ext4_oracle_crash`). `no_std` and dependency-free, so it brings no filesystem along.
 write_log_damage = { path = "../../crates/write_log_damage" }
@@ -45,4 +45,4 @@ ext4_server = { path = "../../crates/ext4_server" }
 # its own, `no_std`, so the on-target server program links the adapter this oracle judges.
 rsext4_volume = { path = "../../crates/rsext4_volume" }
 # The wire the server path speaks, at the revision `ext4_server` is built against.
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "2db6ef61f3af520cd5a6e49667a38032898a9652" }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "f0523008c7e54920e8bb14a992cb6ee8019effbb" }

@@ -74,16 +74,17 @@ fn roster_message_names_every_disk(w: &disk_service::Wiring) {
         },
         u64::from(NON_VOLATILE_MEMORY_EXPRESS_ATTACHED),
     );
-    // The two shapes the same five fixtures take. On the virt boards they are five mmio slots
-    // and one PCI function (milestone 215 (a PCI function's interrupt reaches nothing on x86_64
-    // so no userspace driver can run there), its nifefs disk); on `q35` there is no virtio-mmio bus
-    // at all, so since milestone 420 (x86_64 has one fixture of five and no NIC, GPU, keyboard
-    // or RNG) all five are PCI functions, in the same ordinal order. Either way the kernel's own
-    // read of the same frame, below, must agree with the program's count.
-    if cfg!(target_arch = "x86_64") {
+    // The two shapes the same five fixtures take. On riscv64 they are still five mmio slots and
+    // one PCI function; on `q35` there is no virtio-mmio bus at all, so since milestone 420 (x86_64
+    // has one fixture of five and no NIC, GPU, keyboard or RNG) all five are PCI functions, in the
+    // same ordinal order, and since milestone 1203 (the aarch64 and riscv64 runners move virtio to
+    // PCI behind their IOMMU) so they are on aarch64, whose one remaining mmio device is an entropy
+    // source. Either way the kernel's own read of the same frame, below, must agree with the
+    // program's count.
+    if cfg!(any(target_arch = "x86_64", target_arch = "aarch64")) {
         assert_eq!(
             mmio, 0,
-            "q35 has no virtio-mmio bus, yet the roster names {mmio} mmio disks"
+            "this machine has no virtio-mmio block device, yet the roster names {mmio} mmio disks"
         );
     } else {
         assert!(
@@ -103,7 +104,7 @@ fn roster_message_names_every_disk(w: &disk_service::Wiring) {
     // rather than by trusting the number the program sent back.
     let here = Roster::read(w.roster()).expect("the kernel wrote a roster it cannot read");
     assert_eq!(here.len(), w.devices);
-    if X86_FIXTURES_REQUIRED {
+    if PCI_FIXTURES_REQUIRED {
         for (i, d) in here.devices().take(5).enumerate() {
             assert_eq!(
                 (d.transport(), d.ordinal() as usize),
@@ -156,7 +157,7 @@ fn the_disk_surveyor_reads_a_table_gptfdisk_wrote() {
         // "skipping" and returns is counted as passed),
         // nifeos/record:design/roadmap/0214-print-and-return-skips.md).
         skip_unless_required!(
-            X86_FIXTURES_REQUIRED,
+            PCI_FIXTURES_REQUIRED,
             "no GPT disk attached (this boot did not build the GPT image)"
         );
     };
@@ -164,7 +165,7 @@ fn the_disk_surveyor_reads_a_table_gptfdisk_wrote() {
     // (milestone 420 (x86_64 has one fixture of five and no NIC, GPU, keyboard or RNG)). The runner
     // attaches the crash, GPT and blank disks softly (`[ -f img ]`) and the assertions below hold
     // for any count, so this names them: a lost fixture slides every ordinal above it down.
-    if X86_FIXTURES_REQUIRED {
+    if PCI_FIXTURES_REQUIRED {
         assert_eq!(
             w.devices,
             5 + usize::from(NON_VOLATILE_MEMORY_EXPRESS_ATTACHED),
@@ -188,7 +189,7 @@ fn the_disk_surveyor_reads_a_table_gptfdisk_wrote() {
         "the runner's IOMMU confines the GPT disk, yet its block server was granted mediated",
     );
     assert!(
-        !X86_FIXTURES_REQUIRED || direct == Some(crate::iommu::is_active()),
+        !PCI_FIXTURES_REQUIRED || direct == Some(crate::iommu::is_active()),
         "every x86_64 disk is a PCI function, and its grant must be direct exactly when an IOMMU \
          is active",
     );
@@ -327,22 +328,16 @@ const R_NO_FS: u64 = 0x_4E_4F_46_53_00;
 
 /// The entropy service's request rendezvous, wiring the service if this is the first test to ask.
 ///
-/// The bus this machine has, because this test is not about the bus (`entropy_tests` runs the
-/// same service over both): the virt boards offer virtio-mmio with nothing in the way, and `q35`
-/// has no virtio-mmio bus at all, so it asks for the PCIe transport there (milestone 420's
-/// `virtio-rng-pci`).
+/// Over PCIe on every machine, because this test is not about the bus: the runners' virtio-rng is
+/// a PCIe function behind the IOMMU (milestone 420's `virtio-rng-pci`, and since milestone 1203
+/// (the aarch64 and riscv64 runners move virtio to PCI behind their IOMMU) the `virt` boards').
 ///
 /// Returns `None` if the bus asked for has no virtio-rng device (milestone 145 (a test that needs
 /// hardware the boot doesn't have can say so): correct on a bare board boot with no
 /// `NIFE_RNG`-equivalent).
 pub(super) fn entropy_rendezvous() -> Option<crate::sched::RendezvousId> {
     let image = program("entropy").expect("no entropy program in the initial ramdisk");
-    let bus = if cfg!(target_arch = "x86_64") {
-        entropy_service::Bus::Pci
-    } else {
-        entropy_service::Bus::Mmio
-    };
-    let w = entropy_service::ensure(image, bus)?;
+    let w = entropy_service::ensure(image, entropy_service::Bus::Pci)?;
     if let Some(report) = w.wait_for_ready() {
         assert_eq!(
             report[0],
@@ -376,7 +371,7 @@ fn the_write_half_needs_a_disk_and_an_entropy_rendezvous_and_holds_nothing_else(
         // No fifth mmio block device: this boot did not build the blank image. A fact about the
         // machine, not a failure (milestone 145: reported as skipped rather than a silent "ok").
         skip_unless_required!(
-            X86_FIXTURES_REQUIRED,
+            PCI_FIXTURES_REQUIRED,
             "no blank-disk fixture attached (this boot did not build one)"
         );
     };
@@ -387,7 +382,7 @@ fn the_write_half_needs_a_disk_and_an_entropy_rendezvous_and_holds_nothing_else(
     }
     let Some(entropy) = entropy_rendezvous() else {
         skip_unless_required!(
-            X86_RNG_ATTACHED,
+            PCI_RNG_ATTACHED,
             "no virtio-rng device on the bus this fixture asks for (NIFE_RNG not set?)"
         );
     };
@@ -541,7 +536,7 @@ fn a_transfer_past_the_disks_capacity_is_refused_and_the_block_server_keeps_serv
 
     let Some(disk) = disk_service::blank_disk(fs_service::blk_server_image()) else {
         skip_unless_required!(
-            X86_FIXTURES_REQUIRED,
+            PCI_FIXTURES_REQUIRED,
             "no blank-disk fixture attached (this boot did not build one)"
         );
     };

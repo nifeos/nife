@@ -136,7 +136,7 @@ fn slot_of(
 ) -> Option<crate::capability_object::Capability> {
     sched::with_capability_table(tid, |table| {
         let key = crate::capability_object::occupied_key(table, slot as u64)?;
-        table.get(key).ok()
+        table.get(key).ok().copied()
     })
     .expect("login's thread is gone")
 }

@@ -370,12 +370,15 @@ fn report_image_answer(e: Endowment, m: &moho_abi::grant::Manifest, read_ok: boo
         let (answer, w1, w2) = receive(RESULT);
         // The progenitor words an image can be answered with sit at the top of `u64`
         // (`SPAWN_REFUSED_BY_MANIFEST` is the lowest of the four `outcome` says; `SPAWN_NO_DISPLAY`,
-        // below it, answers only a `graphical_terminal` launch, and the two interface refusals,
-        // lower still, carry versions in the other words); anything else is the program's own
+        // below it, answers only a `graphical_terminal` launch, and the three interface refusals,
+        // lower still, carry an interface and versions in the other words); anything else is the program's own
         // answer, which no row renders for an image.
         if answer == spawn_protocol::SPAWN_INTERFACE_NOT_SERVED {
             refused();
             swish::write_interface_not_served(w1, w2, &mut print);
+        } else if answer == spawn_protocol::SPAWN_INTERFACE_UNKNOWN {
+            refused();
+            swish::write_interface_unknown(w1, w2, &mut print);
         } else if answer == spawn_protocol::SPAWN_INTERFACE_UNDECLARED {
             refused();
             swish::write_interface_undeclared(w1, &mut print);
@@ -1294,11 +1297,18 @@ pub(super) fn drain_text_with(read: &mut dyn FnMut() -> Option<(u64, u64, u64)>)
             print(swish::REFUSED_BY_MANIFEST_SENTENCE);
             return;
         }
-        // **Built for an interface this kernel does not serve** (ruled 2026-11-30 UTC), an image
-        // request's too, with the two versions in the other words.
+        // **Built for a version of an interface this system does not serve** (ruled 2026-11-30
+        // UTC), an image request's too, with the interface and the two versions in the other words.
         if w0 == spawn_protocol::SPAWN_INTERFACE_NOT_SERVED {
             refused();
             swish::write_interface_not_served(w1, w2, &mut print);
+            return;
+        }
+        // **Built for an interface this system does not serve at all** (ruled 2026-12-09 UTC),
+        // with the interface and the bytes' version of it in the other words.
+        if w0 == spawn_protocol::SPAWN_INTERFACE_UNKNOWN {
+            refused();
+            swish::write_interface_unknown(w1, w2, &mut print);
             return;
         }
         // **Declares no interface** (ruled 2026-12-01 UTC), with the kernel's version in word 1.

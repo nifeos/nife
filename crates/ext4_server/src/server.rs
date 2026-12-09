@@ -49,6 +49,22 @@ const READ_ONLY_ROOT_RIGHTS: u64 = rights::ENUMERATE | rights::READ | rights::DE
 /// Name: provisional, minted 2026-11-26 (UTC) by milestone/190-ext4-server-read-only.
 pub const MAXIMUM_OPEN_HANDLES: usize = 256;
 
+/// **The most bytes the cached `READDIR` listings may hold together**, across every handle: 1 MiB,
+/// an eighth of the server program's heap. Each directory handle caches its own listing, so
+/// without a bound a client that opens every handle on one large directory and reads each would
+/// hold [`MAXIMUM_OPEN_HANDLES`] copies of it and exhaust the heap, ending the server for every
+/// client. A listing that would pass the bound drops every other one first: a listing is rebuilt
+/// the same from the volume while no name changes, so a dropped one costs a re-read and nothing
+/// else. Provisional, restrictive first.
+///
+/// # BUGS
+///
+/// - One directory whose listing alone passes the bound is still cached whole and can exhaust the
+///   heap. Bounding it means `READDIR` reads a window of the directory per reply.
+///
+/// Name: provisional, minted 2026-12-08 (UTC) by lane/ext4-listing-cache-budget.
+pub const MAXIMUM_LISTING_CACHE_BYTES: usize = 1024 * 1024;
+
 /// **How old uncommitted work may grow before the server commits it**: 5 seconds, Linux ext4's
 /// `commit=` default, counted from the first change after a commit. A power cut loses at most
 /// this much acknowledged work. A named constant rather than a mount option until a caller needs
@@ -251,8 +267,10 @@ impl<V: Volume> Server<V> {
     /// **Answer one request, and commit before the reply anything it changed**: [`Server::handle`],
     /// then [`Volume::sync`] when the request left work uncommitted. A reply never acknowledges a
     /// change the journal does not hold, so a server that dies, or a machine that loses power,
-    /// after a reply loses nothing that reply acknowledged. RedoxFS gives the same guarantee by
-    /// committing each transaction.
+    /// after a reply loses nothing that reply acknowledged. That is more than the file-system
+    /// contract promises, which is durability at `SYNC` alone. RedoxFS also commits each
+    /// transaction, but its commit issues no flush, so its reply survives a server death and not a
+    /// power cut.
     ///
     /// When the commit is refused, the reply is the volume's error in place of the verb's answer,
     /// since the change may not survive, and the work stays uncommitted under its deadline, as
@@ -456,6 +474,12 @@ impl<V: Volume> Server<V> {
 
     /// `UNBIND`: take `badge`'s grant back, asked for by `caller`. Closes every handle the badge
     /// minted and the grant's root, and leaves the badge revoked, so it reaches nothing after.
+    ///
+    /// # BUGS
+    ///
+    /// - A handle the badge minted that another badge is now bound to stays open, since `CLOSE`
+    ///   refuses a grant's root. It counts against [`MAXIMUM_OPEN_HANDLES`] until the other badge
+    ///   is unbound too.
     fn unbind(&mut self, caller: u64, badge: u64) -> Result<i64, ErrorNumber> {
         let held = self.bindings.unbind(caller, badge).map_err(Refusal::code)?;
         let minted: Vec<u64> = self
@@ -693,6 +717,11 @@ impl<V: Volume> Server<V> {
             }) => listing,
             _ => {
                 let fresh = listing_of(self.volume.list(node)?);
+                if self.cached_listing_size_bytes() + listing_size_bytes(&fresh)
+                    > MAXIMUM_LISTING_CACHE_BYTES
+                {
+                    self.forget_listings();
+                }
                 if let Some(Open::Directory { listing, .. }) = self.handles.get_mut(&handle) {
                     *listing = Some(fresh);
                 }
@@ -772,7 +801,7 @@ impl<V: Volume> Server<V> {
             return Err(BAD_HANDLE);
         }
         let s = self.volume.statistics();
-        volume_statistics::encode(s.block_bytes, s.total_blocks, s.free_blocks, out)
+        volume_statistics::encode(s.block_size_bytes, s.total_blocks, s.free_blocks, out)
             .map(|n| n as i64)
             .ok_or(INPUT_OUTPUT_ERROR)
     }
@@ -791,6 +820,20 @@ impl<V: Volume> Server<V> {
             return Err(VALUE_TOO_LARGE);
         }
         Ok(seconds)
+    }
+
+    /// The bytes every handle's cached listing holds, as [`listing_size_bytes`] counts them.
+    pub(crate) fn cached_listing_size_bytes(&self) -> usize {
+        self.handles
+            .values()
+            .map(|open| match open {
+                Open::Directory {
+                    listing: Some(listing),
+                    ..
+                } => listing_size_bytes(listing),
+                _ => 0,
+            })
+            .sum()
     }
 
     /// Drop every directory listing, after a change to any name.
@@ -1105,6 +1148,14 @@ fn listing_of(entries: Vec<crate::DirectoryEntry>) -> Vec<(Vec<u8>, directory_en
         listing.truncate(bad);
     }
     listing
+}
+
+/// The heap a listing holds: each entry's slot and its name's bytes.
+fn listing_size_bytes(listing: &[(Vec<u8>, directory_entry::Kind)]) -> usize {
+    listing
+        .iter()
+        .map(|(name, _)| core::mem::size_of::<(Vec<u8>, directory_entry::Kind)>() + name.capacity())
+        .sum()
 }
 
 /// What a listing says a node is.

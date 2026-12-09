@@ -221,13 +221,13 @@ impl NameSet {
     /// The bytes of name the set holds, all its names together.
     ///
     /// Name: ratified 2026-11-20 (UTC).
-    pub fn name_bytes(&self) -> usize {
+    pub fn total_name_size_bytes(&self) -> usize {
         self.start(self.n)
     }
 
     /// Whether `len` more bytes of name fit beside what is held.
     fn has_room_for(&self, len: usize) -> bool {
-        self.n < MAXIMUM_NAMES && self.name_bytes() + len <= MAXIMUM_NAME_SET_BYTES
+        self.n < MAXIMUM_NAMES && self.total_name_size_bytes() + len <= MAXIMUM_NAME_SET_BYTES
     }
 
     /// Add a name. A [`NameSetError`] cause if the set is full, by count or by bytes, or the name
@@ -265,7 +265,7 @@ impl NameSet {
     /// [`NameSet::has_room_for`].
     fn insert(&mut self, at: usize, name: &[u8], is_directory: bool) {
         let from = self.start(at);
-        let used = self.name_bytes();
+        let used = self.total_name_size_bytes();
         let len = name.len();
         self.bytes.copy_within(from..used, from + len);
         self.bytes[from..from + len].copy_from_slice(name);
@@ -1273,7 +1273,7 @@ mod tests {
         let mut set = NameSet::empty();
         assert!(set.try_push(&a, false).is_ok());
         assert!(set.try_push(&b, true).is_ok());
-        assert_eq!(set.name_bytes(), 2 * MAXIMUM_NAME_BYTES);
+        assert_eq!(set.total_name_size_bytes(), 2 * MAXIMUM_NAME_BYTES);
         const ROOM: usize = MAXIMUM_NAME_SET_BYTES - 2 * MAXIMUM_NAME_BYTES;
         let fits = [b'c'; ROOM];
         let over = [b'c'; ROOM + 1];
@@ -1286,7 +1286,7 @@ mod tests {
             set.try_push(&fits, false).is_ok(),
             "and the rest fits exactly"
         );
-        assert_eq!(set.name_bytes(), MAXIMUM_NAME_SET_BYTES);
+        assert_eq!(set.total_name_size_bytes(), MAXIMUM_NAME_SET_BYTES);
         let got: [(&[u8], bool); 3] = [(&a, false), (&b, true), (&fits, false)];
         assert!(set.iter().eq(got.iter().copied()), "{set:?}");
         let listing: [(&[u8], bool); 3] = [(&a, false), (&b, false), (&over, false)];

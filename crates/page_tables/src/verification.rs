@@ -3,7 +3,7 @@ use super::*;
 /// The three leaf sizes, spelled as literals rather than through [`PageSize::bytes`]: a harness
 /// that measured the choice with the same function that made it would be satisfied by any
 /// `bytes` at all, which is the trap milestone 211 and milestone 307 each found once.
-fn literal_bytes(size: PageSize) -> u64 {
+fn literal_size_bytes(size: PageSize) -> u64 {
     match size {
         PageSize::FourKibibytes => 0x1000,
         PageSize::TwoMebibytes => 0x20_0000,
@@ -36,9 +36,9 @@ fn a_chosen_leaf_is_aligned_and_inside_the_span() {
     let largest = any_size();
 
     let size = PageSize::largest_fitting(virtual_address, physical_address, remaining, largest);
-    let bytes = literal_bytes(size);
+    let bytes = literal_size_bytes(size);
     assert_eq!(
-        size.bytes(),
+        size.size_bytes(),
         bytes,
         "PageSize::bytes disagrees with the architecture"
     );
@@ -68,7 +68,7 @@ fn the_chosen_leaf_is_the_largest_that_fits() {
     let remaining: u64 = kani::any();
     let largest = any_size();
     let candidate = any_size();
-    let want = literal_bytes(candidate);
+    let want = literal_size_bytes(candidate);
     kani::assume(candidate <= largest);
     kani::assume(
         virtual_address.is_multiple_of(want)
@@ -78,7 +78,7 @@ fn the_chosen_leaf_is_the_largest_that_fits() {
 
     let size = PageSize::largest_fitting(virtual_address, physical_address, remaining, largest);
     assert!(
-        literal_bytes(size) >= want,
+        literal_size_bytes(size) >= want,
         "a fitting larger leaf was passed over"
     );
 }

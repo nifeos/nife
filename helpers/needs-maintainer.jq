@@ -71,9 +71,8 @@
 #                 head it adopted. That draft carries the cause until its head moves, it is made
 #                 ready, or it closes (after which the closed shape applies to the branch).
 #             `parked` (`nm_parked_label`) on the last pull request exempts all three, as it
-#             exempts `stale-draft`: a branch kept on purpose, such as argon's waiting for a board
-#             (#1738, #1732). Deleting the branch, landing it, or opening a pull request for it
-#             takes the label off. The 2026-10-06 survey that prompted this is in #1787.
+#             exempts `stale-draft`: a branch kept on purpose, such as one waiting for a board.
+#             Deleting the branch, landing it, or opening a pull request for it takes the label off. The 2026-10-06 survey that prompted this is in #1787.
 #   missing-check  armed, ready, and a required status check of the `main` ruleset has no check run
 #             at all at the head, although every pull-request workflow run there has finished and the
 #             drain has already rerun the owning workflow once (helpers/missing-check.jq decides that

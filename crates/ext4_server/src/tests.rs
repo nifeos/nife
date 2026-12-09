@@ -7,7 +7,7 @@ use moho_abi::file_system::{directory_entry, extended_attribute, verb, volume_st
 use moho_abi::service_error::Code;
 use moho_abi::{block, file_system};
 
-use crate::server::MAXIMUM_OPEN_HANDLES;
+use crate::server::{MAXIMUM_LISTING_CACHE_BYTES, MAXIMUM_OPEN_HANDLES};
 use crate::{
     BAD_HANDLE, BlockDevice, DirectoryEntry, ErrorNumber, INPUT_OUTPUT_ERROR, NO_SUCH_DEVICE,
     NO_SUCH_ENTRY, NodeId, NodeKind, NodeStatus, Removed, Sectors, Server, TOO_MANY_OPEN_HANDLES,
@@ -224,7 +224,7 @@ impl Volume for Fake {
 
     fn statistics(&mut self) -> VolumeStatistics {
         VolumeStatistics {
-            block_bytes: 4096,
+            block_size_bytes: 4096,
             total_blocks: 1000,
             free_blocks: 250,
         }
@@ -876,7 +876,7 @@ fn sectors_read_from_any_offset_within_a_block() {
         reads: 0,
     };
     let mut sectors = Sectors::new(device, 512).unwrap();
-    assert_eq!(sectors.sector_bytes(), 512);
+    assert_eq!(sectors.sector_size_bytes(), 512);
     let mut out = [0u8; 4096 * 3];
     // From the very first sector, from inside a block, across two block boundaries, and none.
     for (first, count) in [(0, 1), (0, 8), (1, 3), (3, 10), (6, 20), (31, 1)] {
@@ -895,7 +895,7 @@ fn sectors_read_from_any_offset_within_a_block() {
         4096,
     )
     .unwrap();
-    assert_eq!(sectors.sector_bytes(), 4096);
+    assert_eq!(sectors.sector_size_bytes(), 4096);
     assert_eq!(sectors.sectors(), 1);
 }
 
@@ -936,6 +936,122 @@ fn a_directory_is_listed_once_and_continued_from_the_cursor() {
     assert_eq!(names(&mut c, 1), [b"b.txt".to_vec()]);
     assert_eq!(names(&mut c, 2), Vec::<Vec<u8>>::new());
     assert_eq!(c.server.volume().lists, 1);
+}
+
+/// **Every handle open on one large directory and read does not hold a copy each.** Before the
+/// bound, 255 handles on a directory of 2048 names cached 255 listings, about 24 MiB against the
+/// server program's 8 MiB heap: one client could end the server for every other. The cached bytes
+/// now stay under [`MAXIMUM_LISTING_CACHE_BYTES`], and a handle whose listing was dropped still
+/// reads the same names from where its cursor stands.
+#[test]
+fn listings_cached_across_handles_stay_under_the_bound() {
+    let mut fake = Fake::new();
+    let mut names: Vec<Vec<u8>> = (0..2048u32)
+        .map(|i| alloc::format!("entry-{i:010}").into_bytes())
+        .collect();
+    for name in &names {
+        fake.insert(3, name, NodeKind::RegularFile)
+            .expect("a name in docs");
+    }
+    names.extend([b"a.txt".to_vec(), b"b.txt".to_vec()]);
+    names.sort();
+    let mut c = Client::with(fake);
+    let handles: Vec<u64> = (1..MAXIMUM_OPEN_HANDLES)
+        .map(|_| c.open_directory(file_system::ROOT, b"docs") as u64)
+        .collect();
+    let first_names = |c: &mut Client, handle: u64, cursor: u64| -> Vec<Vec<u8>> {
+        let n = c.call(file_system::Operation::READDIR, handle, 0, cursor).0;
+        assert!(n > 0, "READDIR answered {n}");
+        directory_entry::iter(&c.window[..n as usize])
+            .map(|entry| entry.name.to_vec())
+            .collect()
+    };
+    for &handle in &handles {
+        first_names(&mut c, handle, 0);
+        assert!(
+            c.server.cached_listing_size_bytes() <= MAXIMUM_LISTING_CACHE_BYTES,
+            "{} bytes of listings cached after handle {handle}",
+            c.server.cached_listing_size_bytes(),
+        );
+    }
+    // The first handle's listing was dropped along the way; continuing it re-reads the volume and
+    // answers the names that follow its cursor.
+    let lists = c.server.volume().lists;
+    let page = first_names(&mut c, handles[0], 1000);
+    assert_eq!(
+        c.server.volume().lists,
+        lists + 1,
+        "the first listing was dropped"
+    );
+    assert_eq!(page[0], names[1000]);
+    assert_eq!(&page[..], &names[1000..1000 + page.len()]);
+}
+
+/// The bytes one read of `docs` caches when the directory holds `fake`'s names.
+fn one_listing_bytes(fake: Fake) -> usize {
+    let mut c = Client::with(fake);
+    let docs = c.open_directory(file_system::ROOT, b"docs") as u64;
+    assert!(c.call(file_system::Operation::READDIR, docs, 0, 0).0 > 0);
+    c.server.cached_listing_size_bytes()
+}
+
+/// Two handles on `docs`, each read once and then continued: how many times the volume listed it.
+fn lists_for_two_handles(fake: Fake) -> usize {
+    let mut c = Client::with(fake);
+    let a = c.open_directory(file_system::ROOT, b"docs") as u64;
+    let b = c.open_directory(file_system::ROOT, b"docs") as u64;
+    for (handle, cursor) in [(a, 0), (b, 0), (a, 1), (b, 1)] {
+        assert!(c.call(file_system::Operation::READDIR, handle, 0, cursor).0 > 0);
+    }
+    c.server.volume().lists
+}
+
+/// **Listings that fit the bound together are all kept**: two handles on a directory of 2048
+/// names each list it once, however often they continue.
+#[test]
+fn listings_that_fit_the_bound_together_are_kept() {
+    let mut fake = Fake::new();
+    for i in 0..2048u32 {
+        fake.insert(
+            3,
+            alloc::format!("entry-{i:010}").as_bytes(),
+            NodeKind::RegularFile,
+        )
+        .expect("a name in docs");
+    }
+    assert_eq!(lists_for_two_handles(fake), 2);
+}
+
+/// **A listing that brings the cache to exactly the bound is kept**, since the bound is the most
+/// the cache may hold, not the first size it refuses.
+#[test]
+fn listings_that_reach_the_bound_exactly_are_kept() {
+    let half = MAXIMUM_LISTING_CACHE_BYTES / 2;
+    let slot = core::mem::size_of::<(Vec<u8>, directory_entry::Kind)>();
+    let mut names = Vec::new();
+    let mut deficit = half - one_listing_bytes(Fake::new());
+    while deficit > 0 {
+        // Each name costs its slot and its bytes; leave a remainder a nonempty name can fill.
+        let length = if deficit - slot <= 255 {
+            deficit - slot
+        } else {
+            (deficit - slot - (slot + 1)).min(255)
+        };
+        let mut name = alloc::format!("fill-{:06}-", names.len()).into_bytes();
+        name.resize(length, b'x');
+        names.push(name);
+        deficit -= slot + length;
+    }
+    let filled = || {
+        let mut fake = Fake::new();
+        for name in &names {
+            fake.insert(3, name, NodeKind::RegularFile)
+                .expect("a name in docs");
+        }
+        fake
+    };
+    assert_eq!(one_listing_bytes(filled()), half);
+    assert_eq!(lists_for_two_handles(filled()), 2);
 }
 
 #[test]

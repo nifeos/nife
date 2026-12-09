@@ -15,6 +15,7 @@ use crate::directory_attacker::dir_attacker;
 use crate::ext4_workload::ext4_workload;
 use crate::file_attacker::attacker;
 use crate::name_set_attributes::set_attrs;
+use crate::operations::operations;
 use crate::proof::proof;
 use crate::shared_frame::{share_attacker, share_victim};
 use crate::throughput::throughput;
@@ -63,6 +64,11 @@ const ROLE_SHARE_VICTIM: u64 = 13;
 const ROLE_SHARE_ATTACKER: u64 = 14;
 /// Milestone 190 (ext4, read and write): run the script on an ext4 volume Linux formatted.
 const ROLE_EXT4_WORKLOAD: u64 = crate::ext4_workload::ROLE;
+/// Milestone 1133 (filesystem operations on one ext4 volume, through nife and through Linux),
+/// provisional: create, stat, list, rename, unlink and a durable write, the six phases
+/// `file_system_fixture::operations` names. The `--real --smp` bench boot spawns it after
+/// [`ROLE_THROUGHPUT`], on the same service.
+const ROLE_OPERATIONS: u64 = fixture::operations::ROLE;
 
 user_mode_runtime::program_entry!(start);
 
@@ -75,6 +81,7 @@ fn start(role: u64, a1: u64, _a2: u64) -> ! {
         ROLE_DIR_ATTACKER => dir_attacker(a1),
         ROLE_SET_ATTRS => set_attrs(),
         ROLE_THROUGHPUT => throughput(),
+        ROLE_OPERATIONS => operations(),
         ROLE_TWO_DIR => two_dir(),
         ROLE_SHARE_VICTIM => share_victim(a1),
         ROLE_SHARE_ATTACKER => share_attacker(),

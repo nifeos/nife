@@ -66,7 +66,7 @@ fn wired() -> Option<Wired> {
     if !DONE.load(Ordering::Acquire) {
         let result = (|| {
             let rng = program("entropy").expect("no entropy program in the initial ramdisk");
-            let e = entropy_service::ensure(rng, entropy_service::Bus::Mmio)?;
+            let e = entropy_service::ensure(rng, entropy_service::Bus::Pci)?;
             if let Some(r) = e.wait_for_ready() {
                 assert_eq!(
                     r[0],

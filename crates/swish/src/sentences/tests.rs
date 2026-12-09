@@ -178,13 +178,23 @@ fn help_names_every_verb_the_parser_accepts() {
     }
 }
 
-/// An interface refusal names the bytes' version and the kernel's as breaking.additions, so a
-/// person reads which side is older instead of being sent to the manifest.
+/// An interface refusal names the interface, the bytes' version and the system's as
+/// breaking.additions, so a person reads which interface and which side is older instead of being
+/// sent to the manifest.
 #[test]
-fn an_interface_refusal_names_both_versions() {
+fn an_interface_refusal_names_the_interface_and_both_versions() {
     assert_eq!(
-        shown(|o| write_interface_not_served(0x0001_0000, 0x0002_0001, o)),
-        "  refused: built for interface 1.0, this kernel serves 2.1\n"
+        shown(|o| write_interface_not_served(0x4_0001_0000, 0x0002_0001, o)),
+        "  refused: built for interface 4 at 1.0, this system serves 2.1\n"
+    );
+}
+
+/// An interface the system does not serve at all is named with the bytes' version of it.
+#[test]
+fn an_unknown_interface_names_the_interface_and_the_declared_version() {
+    assert_eq!(
+        shown(|o| write_interface_unknown(27, 0x0001_0002, o)),
+        "  refused: built for interface 27 at 1.2, which this system does not serve\n"
     );
 }
 

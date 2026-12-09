@@ -4,13 +4,13 @@ version = 4
 
 [[package]]
 name = "device_tree_blob"
-version = "0.1.0-pre.2"
-source = "git+https://github.com/partsfoundry/device_tree_blob?rev=f6b5b857e0138b2ed405145beac58b5ec8fb8f07#f6b5b857e0138b2ed405145beac58b5ec8fb8f07"
+version = "0.1.0-pre.4"
+source = "git+https://github.com/partsfoundry/device_tree_blob?rev=40d36eb956fe44ae2815610e4867515ba7c5dcac#40d36eb956fe44ae2815610e4867515ba7c5dcac"
 
 [[package]]
 name = "jh7110_clock_and_reset"
-version = "0.1.0-pre.3"
-source = "git+https://github.com/partsfoundry/jh7110_clock_and_reset?rev=627cf092745faad32a21ab662efc77219c36ef88#627cf092745faad32a21ab662efc77219c36ef88"
+version = "0.1.0-pre.5"
+source = "git+https://github.com/partsfoundry/jh7110_clock_and_reset?rev=bef6a0ccd73830b502937358f24b814dd5444a3b#bef6a0ccd73830b502937358f24b814dd5444a3b"
 
 [[package]]
 name = "jh7110_entropy"

@@ -43,8 +43,8 @@ mod fsproto {
     pub(super) use crate::sys::pal::nife::moho_abi::file_system::{
         PAGE_BYTES, directory, directory_entry, extended_attribute, verb, volume_statistics,
     };
-    pub(super) use crate::sys::pal::nife::moho_abi::service_error::{Code, Decoded};
 }
+use crate::sys::pal::nife::moho_abi::service_error;
 use crate::sys::pal::nife::rt;
 use crate::sys::time::{SystemTime, UNIX_EPOCH};
 use crate::sys::{unsupported, unsupported_err};
@@ -106,6 +106,7 @@ mod path_operations;
 mod path_request;
 mod reachable;
 mod read_dir;
+mod reply_word;
 mod walk;
 
 pub use dir::*;
@@ -118,4 +119,5 @@ pub use path_operations::*;
 pub use path_request::*;
 pub use reachable::*;
 pub use read_dir::*;
+use reply_word::{ReplyWord, classify};
 pub use walk::*;

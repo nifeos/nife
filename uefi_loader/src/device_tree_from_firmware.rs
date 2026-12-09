@@ -39,7 +39,7 @@ fn reason(error: Error) -> &'static str {
         ErrorKind::BadMagic { .. } => "the firmware's device tree has the wrong magic",
         ErrorKind::TooLarge { .. } => "the firmware's device tree claims more than 2 MiB",
         ErrorKind::UnsupportedVersion { .. } => {
-            "the firmware's device tree is a version too new to read"
+            "the firmware's device tree has a version this loader cannot read"
         }
         ErrorKind::Truncated => "the firmware's device tree is truncated",
         _ => "the firmware's device tree is malformed",
@@ -84,7 +84,7 @@ mod tests {
         let refused = unsafe { bytes(tree.as_ptr()) };
         assert_eq!(
             refused,
-            Err("the firmware's device tree is a version too new to read")
+            Err("the firmware's device tree has a version this loader cannot read")
         );
     }
 

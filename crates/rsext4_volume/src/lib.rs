@@ -223,7 +223,7 @@ impl<B: BlockDevice> BlockIo for Device<B> {
         Ok(())
     }
     fn geometry(&self) -> DeviceGeometry {
-        DeviceGeometry::new(self.sectors.sector_bytes(), self.sectors.sectors())
+        DeviceGeometry::new(self.sectors.sector_size_bytes(), self.sectors.sectors())
     }
     fn capabilities(&self) -> DeviceCapabilities {
         DeviceCapabilities {
@@ -509,7 +509,7 @@ impl<B: BlockDevice> Volume for Ext4Volume<B> {
     fn statistics(&mut self) -> VolumeStatistics {
         let s = self.file_system.statfs();
         VolumeStatistics {
-            block_bytes: s.block_size,
+            block_size_bytes: s.block_size,
             total_blocks: s.total_blocks,
             free_blocks: s.free_blocks,
         }
@@ -686,15 +686,15 @@ mod tests {
     #[derive(Clone)]
     struct Memory {
         bytes: Rc<RefCell<Vec<u8>>>,
-        /// What `logical_block_bytes` answers; `None` for a device that cannot say.
-        sector_bytes: Option<u32>,
+        /// What `logical_block_size_bytes` answers; `None` for a device that cannot say.
+        sector_size_bytes: Option<u32>,
     }
 
     impl Memory {
-        fn new(blocks: usize, sector_bytes: Option<u32>) -> Self {
+        fn new(blocks: usize, sector_size_bytes: Option<u32>) -> Self {
             Self {
                 bytes: Rc::new(RefCell::new(vec![0; blocks * BLOCK_BYTES])),
-                sector_bytes,
+                sector_size_bytes,
             }
         }
     }
@@ -720,8 +720,8 @@ mod tests {
         fn flush(&mut self) -> Result<u64, ErrorNumber> {
             Ok(1)
         }
-        fn logical_block_bytes(&mut self) -> Result<u32, ErrorNumber> {
-            self.sector_bytes.ok_or(Code::InvalidInput)
+        fn logical_block_size_bytes(&mut self) -> Result<u32, ErrorNumber> {
+            self.sector_size_bytes.ok_or(Code::InvalidInput)
         }
     }
 

@@ -114,6 +114,68 @@ pub(super) fn fs_throughput() {
     }
 }
 
+/// File system operations through the confined FS server, milestone 1133 (filesystem operations on
+/// one ext4 volume, through nife and through Linux): create, stat, list, rename, unlink and a
+/// durable write, six rows in per-operation ticks and a probe of operations per second.
+/// `bench/host/linux_fs_operations.rs` runs the same phases on Linux. `--real --smp` only.
+///
+/// The first comparison is `bench/ext4-operations-2026-12-09/`, on all three architectures.
+///
+/// # BUGS
+/// - Warm only: every phase works on a directory the run just made, so the server's caches hold it.
+///   A cold list, after a remount, is a different number and is not measured.
+/// - **nife is far behind Linux's default mount on every operation that changes the volume, and
+///   16 to 34 times behind Linux's `O_DIRECT` on the data rows** (x86_64 under KVM: create 8.2 ms
+///   against 38 microseconds, rename 4.7 ms against 25 microseconds, unlink 5.6 ms against 14
+///   microseconds, a 64 KiB write 11.6 ms against 0.44 ms). Against a Linux mount made synchronous
+///   the metadata rows are within one to three times, so most of the gap is that each operation is
+///   durable before the reply. The cause is not measured. The likely one is that `ext4_server` writes
+///   each changed block through to the block server and flushes per operation, where its crate
+///   documentation promises a deferred commit. A count of block requests and flushes per operation
+///   would settle it, and a fix would follow.
+pub(super) fn fs_operations() {
+    if crate::smp::online_count() <= 1 {
+        return;
+    }
+    let (Some(blk_image), Some(file_server), Some(fs_test_client)) = (
+        crate::trust::require_program("block_driver"),
+        crate::trust::require_program(crate::user::fs_service::FILE_SERVER),
+        crate::trust::require_program("fs_test_client"),
+    ) else {
+        return;
+    };
+    // Reuses the service `fs_read` wired, so `readiness` is `None`.
+    let Some((readiness, report)) = crate::user::fs_service::start(
+        blk_image,
+        file_server,
+        fs_test_client,
+        file_system_fixture::operations::ROLE,
+    ) else {
+        return; // no file disk on this run
+    };
+    if let Some((blk_ready, ready)) = readiness {
+        if let Some(blk_ready) = blk_ready {
+            let _ = sched::ipc_receive(blk_ready);
+        }
+        let _ = sched::ipc_receive(ready);
+    }
+    let hertz = crate::arch::timer::frequency();
+    for _ in 0..file_system_fixture::operations::PHASES {
+        let [ticks, operations, tag, ..] = sched::ipc_receive(report);
+        let Some(name) = file_system_fixture::operations::name(tag) else {
+            // A client that failed reports `[reply, 0xBADD_<stage><errno>, 0]`.
+            println!("bench-probe: fs_operations failed {ticks:#x} {operations:#x} {tag}");
+            return;
+        };
+        println!("bench: {name} {ticks} {operations}");
+        // Operations per second: `operations * hertz / ticks`; zero ticks is a broken run.
+        let per_second = operations
+            .checked_mul(hertz)
+            .and_then(|v| v.checked_div(ticks));
+        println!("bench-probe: {name}_per_s {}", per_second.unwrap_or(0));
+    }
+}
+
 /// A directory walk through a confined grant: `std_exerciser` walks, with `std::fs`, the tree of
 /// milestone 121 (`ripgrep` on nife: enumeration as a capability) behind a caretaker.
 ///

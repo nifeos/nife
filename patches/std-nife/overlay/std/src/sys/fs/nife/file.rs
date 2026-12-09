@@ -95,9 +95,9 @@ impl File {
     }
 
     pub fn fsync(&self) -> io::Result<()> {
-        // Nothing is buffered on this side, and the server commits a RedoxFS transaction per write
-        // (that is what makes a mid-write kill recoverable), so a successful write is already
-        // durable and there is nothing left for a sync verb to do.
+        // Nothing is buffered on this side, so nothing is left here to write. This sends no `SYNC`,
+        // so it promises less than POSIX: the file-system contract makes a write durable only at
+        // `SYNC`, and a power cut may take an acknowledged write this call reported synced.
         Ok(())
     }
 

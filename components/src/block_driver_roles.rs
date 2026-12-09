@@ -1401,10 +1401,10 @@ fn post_receive(direct_memory_access_physical_address: u64) {
     .unwrap_or_else(|| report_code(0xE7));
 }
 
-/// Transmit the frame already built at `NET_TRANSMIT_BUFFER_OFFSET_BYTES + NET_HEADER_BYTES`, of `frame_bytes` bytes: zero
+/// Transmit the frame already built at `NET_TRANSMIT_BUFFER_OFFSET_BYTES + NET_HEADER_BYTES`, of `frame_length_bytes` bytes: zero
 /// the virtio header in front of it, post one device-readable descriptor, and ring queue 1.
 /// Reports `0xE8` when the kernel refuses it.
-fn send_frame(direct_memory_access_physical_address: u64, frame_bytes: u64) {
+fn send_frame(direct_memory_access_physical_address: u64, frame_length_bytes: u64) {
     for i in 0..NET_HEADER_BYTES {
         direct_memory_access_write::<u8>(NET_TRANSMIT_BUFFER_OFFSET_BYTES + i, 0);
     }
@@ -1413,7 +1413,7 @@ fn send_frame(direct_memory_access_physical_address: u64, frame_bytes: u64) {
         &[Descriptor {
             physical_address: direct_memory_access_physical_address
                 + NET_TRANSMIT_BUFFER_OFFSET_BYTES,
-            length_bytes: (NET_HEADER_BYTES + frame_bytes) as u32,
+            length_bytes: (NET_HEADER_BYTES + frame_length_bytes) as u32,
             flags: 0, // device READS the buffer (transmit)
         }],
     )
@@ -1512,12 +1512,12 @@ fn parse_dhcp_offer(used_slot: u16) -> Option<u32> {
     let element =
         NET_RECEIVE_USED_RING_OFFSET_BYTES + 4 + (used_slot as u64 % QUEUE_ENTRIES as u64) * 8;
     let written = direct_memory_access_read::<u32>(element + 4) as u64;
-    let frame_bytes = written
+    let frame_length_bytes = written
         .min(NET_RECEIVE_BUFFER_BYTES)
         .saturating_sub(NET_HEADER_BYTES);
     let frame = NET_RECEIVE_BUFFER_OFFSET_BYTES + NET_HEADER_BYTES;
     parse_offer_in_frame(Frame {
-        length_bytes: frame_bytes,
+        length_bytes: frame_length_bytes,
         byte: |at| direct_memory_access_read::<u8>(frame + at),
     })
 }
@@ -1624,8 +1624,8 @@ pub fn run_net(direct_memory_access_physical_address: u64) -> ! {
 
     post_receive(direct_memory_access_physical_address);
 
-    let frame_bytes = build_dhcp_discover();
-    send_frame(direct_memory_access_physical_address, frame_bytes);
+    let frame_length_bytes = build_dhcp_discover();
+    send_frame(direct_memory_access_physical_address, frame_length_bytes);
 
     let mut receive_used: u16 = 0;
     for _ in 0..8 {
@@ -1690,7 +1690,8 @@ pub fn run_block_server(direct_memory_access_physical_address: u64) -> ! {
     // so a request past the end is refused here rather than completed by the device as an error.
     let capacity_sectors = capacity_sectors();
     // The logical block size, read once: the device's `blk_size`, or 512 when it reports none.
-    let logical_block_bytes = logical_block_bytes(negotiated.block_size.then(read_block_size));
+    let logical_block_size_bytes =
+        logical_block_size_bytes(negotiated.block_size.then(read_block_size));
     // The device is up: signal readiness, so a hang here (bring-up) is distinct from a hang in the
     // first read completion. SEND rendezvous, so this also paces the test past bring-up.
     send(
@@ -1742,7 +1743,7 @@ pub fn run_block_server(direct_memory_access_physical_address: u64) -> ! {
                 }
             }
             block::Operation::GET_SIZE_BYTES => disk_size_bytes(capacity_sectors),
-            block::Operation::GET_LOGICAL_BLOCK_BYTES => logical_block_bytes,
+            block::Operation::GET_LOGICAL_BLOCK_BYTES => logical_block_size_bytes,
             // The one verb that can refuse for a reason outside this program. A device that never
             // offered the feature gets Unsupported rather than a zero, because a zero here is a lie
             // about somebody's data; see `moho_abi::block::Operation::FLUSH`.

@@ -652,13 +652,17 @@ pub const ASK_DIRECTORY: u64 = 5;
 /// the kind ([`ASK_NETWORK`] and its neighbors) with a directory's rights above it (`1` reads,
 /// `3` reads and writes, the bit spelling `installed_programs::DirectoryRights` keeps), and the
 /// length in bytes of a zone's or a directory's name. The name follows in
-/// [`stored_messages`]`(name_bytes)` messages laid out as [`stored_words`] lays the stored
+/// [`stored_messages`]`(name_length_bytes)` messages laid out as [`stored_words`] lays the stored
 /// records, so it travels whole at any length (milestone 1122 (every name travels on a page)).
 ///
 /// Name: provisional, minted 2026-10-28 (UTC) by milestone/911-scripted-installs-approval-file.
 #[must_use]
-pub const fn refused_ask_words(kind: u64, rights: u64, name_bytes: usize) -> (u64, u64, u64) {
-    (kind | (rights << 8), name_bytes as u64, 0)
+pub const fn refused_ask_words(
+    kind: u64,
+    rights: u64,
+    name_length_bytes: usize,
+) -> (u64, u64, u64) {
+    (kind | (rights << 8), name_length_bytes as u64, 0)
 }
 
 /// [`refused_ask_words`] read back: the kind, the directory rights, and the length of the name
@@ -668,13 +672,13 @@ pub const fn refused_ask_words(kind: u64, rights: u64, name_bytes: usize) -> (u6
 /// Name: provisional, minted 2026-10-28 (UTC) by milestone/911-scripted-installs-approval-file.
 #[must_use]
 pub fn refused_ask_from_words(
-    (word, name_bytes, rest): (u64, u64, u64),
+    (word, name_length_bytes, rest): (u64, u64, u64),
 ) -> Option<(u64, u64, u64)> {
     let kind = word & 0xff;
     if !matches!(kind, ASK_NETWORK..=ASK_DIRECTORY) || rest != 0 {
         return None;
     }
-    Some((kind, word >> 8, name_bytes))
+    Some((kind, word >> 8, name_length_bytes))
 }
 
 /// **How many messages carry `len` bytes of stored records** ([`Activation::Approve`]'s reply):
@@ -1169,25 +1173,57 @@ pub const SPAWN_NO_DISPLAY: u64 = u64::MAX - 4;
 /// Name: provisional, minted 2026-10-18 (UTC) by lane/image-needs-jig.
 pub const SPAWN_NOT_IN_IMAGE: u64 = u64::MAX - 5;
 
-/// **The progenitor's refusal of bytes built for a binary interface this kernel does not serve**
-/// (ruled 2026-11-30 UTC). The bytes' `INTERFACES` note declares a `moho_abi` version the running
-/// kernel's version word does not serve: another breaking part, or a larger additions part.
-/// Distinct from [`SPAWN_REFUSED_BY_MANIFEST`] because the bytes' manifest allows the line; what
-/// refuses them is their age. Word 1 is the version the bytes declared and word 2 the kernel's
-/// ([`interface_not_served`]), so the shell names both. Nothing is built. Six below `u64::MAX`,
-/// for [`JOB_FAULTED`]'s reason.
+/// **The progenitor's refusal of bytes built for a version of an interface this system does not
+/// serve** (ruled 2026-11-30 UTC for the system calls, widened 2026-12-09 UTC to every interface
+/// the kernel or the progenitor provides at start). The bytes' `INTERFACES` note declares such an
+/// interface at a version the system's own version of it does not serve: another breaking part, or
+/// a larger additions part. The system call interface (`moho_abi`, id 1) is judged by the running
+/// kernel's version word, and every other by the progenitor's table of what it provides. A
+/// service's interface is not judged here; it is judged at connect. Distinct from
+/// [`SPAWN_REFUSED_BY_MANIFEST`] because the bytes' manifest allows the line; what refuses them is
+/// their age. Word 1 carries the interface's id and the version the bytes declared, and word 2 the
+/// version served ([`interface_not_served`]), so the shell names all three. Nothing is built. Six
+/// below `u64::MAX`, for [`JOB_FAULTED`]'s reason.
 ///
 /// Name: provisional, minted 2026-11-30 (UTC) by lane/spawn-interface-refusal.
 pub const SPAWN_INTERFACE_NOT_SERVED: u64 = u64::MAX - 6;
 
-/// **The three words of [`SPAWN_INTERFACE_NOT_SERVED`]**: the word, then the `moho_abi` version
-/// word the bytes declared (`declared`) and the kernel's (`served`), each breaking part in bits 31
-/// to 16 and additions part in bits 15 to 0.
+/// **The three words of [`SPAWN_INTERFACE_NOT_SERVED`]**: the word; then the interface's id in bits
+/// 63 to 32 with the version the bytes declared (`declared`) in bits 31 to 0; then the version
+/// served (`served`). Each version holds its breaking part in bits 31 to 16 and its additions part
+/// in bits 15 to 0. `interface` is a `u32` because every interface a system serves has an id below
+/// 2^32 (the progenitor's table checks its own at compile time), and only a served interface can be
+/// refused for its version. A reader that takes the low 32 bits of word 1 as the version reads the
+/// version correctly.
 ///
-/// Name: provisional, minted 2026-11-30 (UTC) by lane/spawn-interface-refusal.
+/// Name: provisional, minted 2026-11-30 (UTC) by lane/spawn-interface-refusal; the `interface`
+/// argument provisional, added 2026-12-09 (UTC) by lane/loader-checks-every-interface.
 #[must_use]
-pub const fn interface_not_served(declared: u32, served: u32) -> (u64, u64, u64) {
-    (SPAWN_INTERFACE_NOT_SERVED, declared as u64, served as u64)
+pub const fn interface_not_served(interface: u32, declared: u32, served: u32) -> (u64, u64, u64) {
+    (
+        SPAWN_INTERFACE_NOT_SERVED,
+        (interface as u64) << 32 | declared as u64,
+        served as u64,
+    )
+}
+
+/// **The progenitor's refusal of bytes that declare an interface this system does not serve at
+/// all** (ruled 2026-12-09 UTC). The bytes' `INTERFACES` note names an interface id the record has
+/// retired, so no build serves any version of it. Distinct from [`SPAWN_INTERFACE_NOT_SERVED`], which names a version the system serves:
+/// here there is none. Word 1 is the interface's id and word 2 the version the bytes declared
+/// ([`interface_unknown`]). Nothing is built. Nine below `u64::MAX`, for [`JOB_FAULTED`]'s reason.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/loader-checks-every-interface.
+pub const SPAWN_INTERFACE_UNKNOWN: u64 = u64::MAX - 9;
+
+/// **The three words of [`SPAWN_INTERFACE_UNKNOWN`]**: the word, then the interface's id
+/// (`interface`, all 64 bits, since the bytes may name any id), then the version the bytes declared
+/// (`declared`, breaking part in bits 31 to 16 and additions part in bits 15 to 0).
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/loader-checks-every-interface.
+#[must_use]
+pub const fn interface_unknown(interface: u64, declared: u32) -> (u64, u64, u64) {
+    (SPAWN_INTERFACE_UNKNOWN, interface, declared as u64)
 }
 
 /// **The progenitor's refusal of bytes that declare no binary interface** (ruled 2026-12-01 UTC).
@@ -1248,13 +1284,28 @@ mod tests {
     }
 
     /// The interface refusal puts the declared version before the served one: the shell prints
-    /// word 1 as the bytes' version and word 2 as the kernel's, so swapped words would name them
-    /// backwards. A breaking part of 0xFFFF checks the version word is widened, not sign-extended.
+    /// word 1 as the bytes' version and word 2 as the system's, so swapped words would name them
+    /// backwards. The interface's id rides above the declared version in word 1. A breaking part of
+    /// 0xFFFF checks each version word is widened, not sign-extended.
     #[test]
     fn an_interface_refusal_is_declared_then_served() {
         assert_eq!(
-            interface_not_served(0xFFFF_0003, 0x0002_0001),
-            (SPAWN_INTERFACE_NOT_SERVED, 0xFFFF_0003, 0x0002_0001)
+            interface_not_served(4, 0xFFFF_0003, 0x0002_0001),
+            (SPAWN_INTERFACE_NOT_SERVED, 0x4_FFFF_0003, 0x0002_0001)
+        );
+        assert_eq!(
+            interface_not_served(u32::MAX, 0, 0xFFFF_FFFF).1,
+            0xFFFF_FFFF_0000_0000
+        );
+    }
+
+    /// The unknown-interface refusal carries the whole id, which the bytes chose, then their
+    /// version, widened rather than sign-extended.
+    #[test]
+    fn an_unknown_interface_refusal_is_id_then_declared() {
+        assert_eq!(
+            interface_unknown(u64::MAX, 0xFFFF_0001),
+            (SPAWN_INTERFACE_UNKNOWN, u64::MAX, 0xFFFF_0001)
         );
     }
 
@@ -1689,9 +1740,10 @@ mod tests {
             SPAWN_INTERFACE_NOT_SERVED,
             SPAWN_INTERFACE_UNDECLARED,
             SPAWN_DISPLAY_BUSY,
+            SPAWN_INTERFACE_UNKNOWN,
         ];
         for (i, a) in all.iter().enumerate() {
-            assert!(*a > u64::MAX - 9, "{a:#x}");
+            assert!(*a > u64::MAX - 10, "{a:#x}");
             for b in &all[i + 1..] {
                 assert_ne!(a, b);
             }

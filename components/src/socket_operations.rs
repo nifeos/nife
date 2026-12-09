@@ -158,8 +158,8 @@ pub(crate) fn tcp_connect(
         st == tcp::State::Established || st == tcp::State::Closed
     });
     match sockets.get_mut::<tcp::Socket>(handle).state() {
-        tcp::State::Established => CONNECT_ESTABLISHED,
-        _ => CONNECT_REFUSED,
+        tcp::State::Established => ConnectOutcome::ESTABLISHED.into(),
+        _ => ConnectOutcome::REFUSED.into(),
     }
 }
 
@@ -197,11 +197,11 @@ pub(crate) fn tcp_listen(
     // Not truncated to 16 bits: a request for 65536 is a request for a port no grant can name, and
     // silently turning it into port 0 would answer a question nobody asked.
     if port_word > u16::MAX as u64 {
-        return Err(PORT_CLAIM_DENIED);
+        return Err(PortClaim::DENIED.into());
     }
     let port = port_word as u16;
     if !listen_grant_allows(grant, port) {
-        return Err(PORT_CLAIM_DENIED);
+        return Err(PortClaim::DENIED.into());
     }
     if table
         .socks
@@ -209,12 +209,12 @@ pub(crate) fn tcp_listen(
         .flatten()
         .any(|s| s.kind == Kind::Listener && s.local_port == port)
     {
-        return Err(PORT_CLAIM_IN_USE);
+        return Err(PortClaim::IN_USE.into());
     }
     let entry = table.free().ok_or(REPLY_ERROR)?;
     let handle = arm_listener(sockets, port).ok_or(REPLY_ERROR)?;
     table.install(entry, handle, Kind::Listener, port);
-    Ok((entry, PORT_CLAIM_GRANTED))
+    Ok((entry, PortClaim::GRANTED.into()))
 }
 
 /// **`ACCEPT`: block until a peer connects, then hand the connection over as its own socket.**
@@ -294,11 +294,11 @@ pub(crate) fn tcp_accept(
 
 /// **`BIND_UDP`: claim a fixed UDP port, if this stack was granted it** (milestone 55's mDNS stack
 /// half). `tcp_listen`'s refusals, verbatim, because they are properties of claiming an exclusive
-/// port and not of TCP: outside the grant is a refusal of *authority* (`PORT_CLAIM_DENIED`), and a port
-/// some live socket already holds is a collision (`PORT_CLAIM_IN_USE`, and the check spans *all*
+/// port and not of TCP: outside the grant is a refusal of *authority* (`PortClaim::DENIED`), and a port
+/// some live socket already holds is a collision (`PortClaim::IN_USE`, and the check spans *all*
 /// sockets, so a fixed bind cannot silently shadow an ephemeral port a live socket was allocated).
 /// Unlike a listener the socket carries bytes, so its holder attaches a frame to it exactly as to
-/// one `OPERATION_OPEN_UDP` made.
+/// one `Operation::OPEN_UDP` made.
 pub(crate) fn udp_bind(
     sockets: &mut SocketSet,
     table: &mut Table,
@@ -307,14 +307,14 @@ pub(crate) fn udp_bind(
 ) -> Result<(usize, u64), u64> {
     // Not truncated to 16 bits, for tcp_listen's reason.
     if port_word > u16::MAX as u64 {
-        return Err(PORT_CLAIM_DENIED);
+        return Err(PortClaim::DENIED.into());
     }
     let port = port_word as u16;
     if !udp_bind_grant_allows(grant, port) {
-        return Err(PORT_CLAIM_DENIED);
+        return Err(PortClaim::DENIED.into());
     }
     if table.port_held(port) {
-        return Err(PORT_CLAIM_IN_USE);
+        return Err(PortClaim::IN_USE.into());
     }
     let entry = table.free().ok_or(REPLY_ERROR)?;
     let handle = sockets.add(udp_socket());
@@ -325,7 +325,7 @@ pub(crate) fn udp_bind(
         return Err(REPLY_ERROR);
     }
     table.install(entry, handle, Kind::Udp, port);
-    Ok((entry, PORT_CLAIM_GRANTED))
+    Ok((entry, PortClaim::GRANTED.into()))
 }
 
 pub(crate) fn tcp_send(

@@ -9,8 +9,8 @@
 use super::*;
 
 /// One request on the FS service. Returns the reply's first word as a count/handle, or an
-/// `io::Error`. The wire convention is `moho_abi::service_error`'s: non-negative is a result, negative is a
-/// [`fsproto::Code`] word ([`fsproto::Code::from_word`]).
+/// `io::Error`. Non-negative is a result; negative is a refusal in either of the two conventions
+/// [`classify`] reads, a negated errno number or one of the services' codes.
 pub(super) fn request(w0: u64, w1: u64) -> io::Result<u64> {
     let (r0, _) = rt::call(FS, w0, w1);
     reply(r0)
@@ -31,39 +31,68 @@ pub(super) fn packed_destination(handle: u64, length_bytes: u64) -> u64 {
 /// an `io::Error` later. [`FileAttr`] needs that, because `Metadata` is a value std hands back
 /// whole and `modified()` is where a refused `GET_MODIFICATION_TIME_UNIX_SECONDS` has to surface, not `metadata()`.
 pub(super) fn reply(r0: u64) -> io::Result<u64> {
-    match fsproto::Code::from_word(r0 as i64) {
-        None => Ok(r0),
+    match classify(r0) {
+        ReplyWord::Result(n) => Ok(n),
         // The kernel refusing the invoke (a revoked or missing endpoint) is the same answer a
         // program with no directory capability gets: the platform cannot do this.
-        Some(_) if no_capability(r0) => Err(unsupported_err()),
-        Some(decoded) => Err(from_decoded(decoded)),
+        _ if no_capability(r0) => Err(unsupported_err()),
+        ReplyWord::Errno(errno) => Err(from_errno(errno)),
+        ReplyWord::Service(word) => Err(from_service_word(word)),
+        ReplyWord::ProtocolViolation => Err(failure()),
     }
 }
 
-/// The server's answer into an `io::ErrorKind`, by meaning. A word that decodes to no code of the
-/// table is a failure this PAL cannot name.
-pub(super) fn from_decoded(decoded: fsproto::Decoded) -> io::Error {
-    match decoded {
-        fsproto::Decoded::Code(code) => from_code(code),
-        _ => io::const_error!(io::ErrorKind::Other, "the FS server reported a failure"),
-    }
+/// One of the services' codes into an `io::ErrorKind`, through the errno number of the same
+/// meaning, so both conventions read through the one table in [`from_errno`]. A code this PAL does
+/// not name, or one added after it was built, is a failure it cannot name.
+fn from_service_word(word: i64) -> io::Error {
+    use service_error::{Code, Decoded};
+    let Some(Decoded::Code(code)) = Code::from_word(word) else {
+        return failure();
+    };
+    let errno = match code {
+        Code::PermissionDenied => 1,
+        Code::NotFound => 2,
+        Code::BadHandle => 9,
+        Code::AlreadyExists => 17,
+        Code::NotADirectory => 20,
+        Code::IsADirectory => 21,
+        Code::InvalidInput => 22,
+        Code::StorageFull => 28,
+        Code::ReadOnlyFilesystem => 30,
+        Code::DirectoryNotEmpty => ENOTEMPTY,
+        Code::FilesystemLoop => 62,
+        _ => return failure(),
+    };
+    from_errno(errno)
 }
 
-/// A code of the services' table into an `io::ErrorKind`, by meaning.
-fn from_code(code: fsproto::Code) -> io::Error {
-    match code {
-        // `PermissionDenied` (milestone 47): the capability lacks the right the verb needs, as when a
+/// The errno number a server answers for a directory that still names something (BSD's 66, which
+/// `moho_abi` does not carry as a number).
+const ENOTEMPTY: i32 = 66;
+
+/// A refusal this PAL cannot name.
+fn failure() -> io::Error {
+    io::const_error!(io::ErrorKind::Other, "the FS server reported a failure")
+}
+
+/// The server's errno into an `io::ErrorKind`, by meaning. There is no errno anywhere else in this
+/// PAL: the FS service is the one place nife speaks one, because the component behind it
+/// (RedoxFS) does, and §27 maps it at the server boundary and nowhere deeper.
+pub(super) fn from_errno(errno: i32) -> io::Error {
+    match errno {
+        // `EPERM` (milestone 47): the capability lacks the right the verb needs, as when a
         // directory capability lacks `ENUMERATE` or a descent asks for more than the parent holds.
         // It is about *you*, not the name. Unlike `count_names`' refusals, where no capability
         // designates the name and no permission was consulted, here the server judged authority, so
         // `PermissionDenied` is honest. `ReadOnlyFilesystem` is its sibling for the mutating
         // rights.
-        fsproto::Code::PermissionDenied => io::const_error!(
+        1 => io::const_error!(
             io::ErrorKind::PermissionDenied,
             "this directory capability does not carry the right that verb needs"
         ),
-        fsproto::Code::NotFound => io::const_error!(io::ErrorKind::NotFound, "no such name in the granted directory"),
-        fsproto::Code::BadHandle => io::const_error!(
+        2 => io::const_error!(io::ErrorKind::NotFound, "no such name in the granted directory"),
+        9 => io::const_error!(
             io::ErrorKind::InvalidInput,
             "the FS server does not honor that handle"
         ),
@@ -71,27 +100,27 @@ fn from_code(code: fsproto::Code) -> io::Error {
         // verbs it belongs to distinguish cases the read/write half never had to. Mapping them all
         // to `Other` would have made `remove_dir` on a full directory indistinguishable from a disk
         // error, which is exactly what a caller loops on.
-        fsproto::Code::AlreadyExists => io::const_error!(io::ErrorKind::AlreadyExists, "that name is already taken"),
-        fsproto::Code::NotADirectory => io::const_error!(io::ErrorKind::NotADirectory, "that name is not a directory"),
-        fsproto::Code::IsADirectory => io::const_error!(io::ErrorKind::IsADirectory, "that name is a directory"),
-        fsproto::Code::InvalidInput => io::const_error!(io::ErrorKind::InvalidInput, "the FS server refused the request"),
-        fsproto::Code::StorageFull => io::const_error!(io::ErrorKind::StorageFull, "the filesystem is full"),
-        // `ReadOnlyFilesystem` here is a **capability** answer, not a mode bit: the directory capability this
-        // process holds does not carry the right this verb needs (§47's ladder). With `PermissionDenied`, it
-        // is one of the two codes in this map that mean "you", rather than "that name".
-        fsproto::Code::ReadOnlyFilesystem => io::const_error!(
+        17 => io::const_error!(io::ErrorKind::AlreadyExists, "that name is already taken"),
+        20 => io::const_error!(io::ErrorKind::NotADirectory, "that name is not a directory"),
+        21 => io::const_error!(io::ErrorKind::IsADirectory, "that name is a directory"),
+        22 => io::const_error!(io::ErrorKind::InvalidInput, "the FS server refused the request"),
+        28 => io::const_error!(io::ErrorKind::StorageFull, "the filesystem is full"),
+        // `EROFS` here is a **capability** answer, not a mode bit: the directory capability this
+        // process holds does not carry the right this verb needs (§47's ladder). With `EPERM`, it
+        // is one of the two errnos in this map that mean "you", rather than "that name".
+        30 => io::const_error!(
             io::ErrorKind::ReadOnlyFilesystem,
             "this directory capability does not carry the right that verb needs"
         ),
-        fsproto::Code::DirectoryNotEmpty => {
+        ENOTEMPTY => {
             io::const_error!(io::ErrorKind::DirectoryNotEmpty, "that directory is not empty")
         }
-        // `FilesystemLoop`: the server never follows a symbolic link, so an open that lands on one, or goes
+        // `ELOOP`: the server never follows a symbolic link, so an open that lands on one, or goes
         // through one, stops here. It is what `OpenOptions::nofollow` reports.
-        fsproto::Code::FilesystemLoop => io::const_error!(
+        62 => io::const_error!(
             io::ErrorKind::FilesystemLoop,
             "that name is, or is reached through, a symbolic link"
         ),
-        _ => io::const_error!(io::ErrorKind::Other, "the FS server reported a failure"),
+        _ => failure(),
     }
 }

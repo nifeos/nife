@@ -64,7 +64,7 @@ fn now_milliseconds() -> u64 {
 }
 
 /// Step 1: the controller as the firmware left it.
-pub(crate) fn before_handoff(regs_va: u64, bar_bytes: u64) {
+pub(crate) fn before_handoff(regs_va: u64, bar_size_bytes: u64) {
     let capabilities = capabilities_of(regs_va);
     REGS_VA.store(regs_va, Ordering::Relaxed);
     let op = capabilities.operational();
@@ -81,7 +81,7 @@ pub(crate) fn before_handoff(regs_va: u64, bar_bytes: u64) {
     let mut found = 0;
     let mut non_default = 0;
     for _ in 0..64 {
-        if at == 0 || at + 16 > bar_bytes {
+        if at == 0 || at + 16 > bar_size_bytes {
             break;
         }
         let head = read(regs_va, at);
@@ -103,7 +103,7 @@ pub(crate) fn before_handoff(regs_va: u64, bar_bytes: u64) {
                     );
                     found += 1;
                 }
-                non_default += speed_ids(regs_va, at, bar_bytes, &p);
+                non_default += speed_ids(regs_va, at, bar_size_bytes, &p);
             }
             _ => {}
         }
@@ -147,7 +147,7 @@ fn scratchpads(regs_va: u64, capabilities: &Capabilities) {
 
 /// Check 8: one Supported Protocol capability at `at`, and each of its Protocol Speed ID
 /// dwords decoded. How many ids differ from the default id of the same value.
-fn speed_ids(regs_va: u64, at: u64, bar_bytes: u64, p: &SupportedProtocol) -> u32 {
+fn speed_ids(regs_va: u64, at: u64, bar_size_bytes: u64, p: &SupportedProtocol) -> u32 {
     let last = (u16::from(p.first_port_number().map_or(0, PortNumber::get))
         + u16::from(p.port_count()))
     .saturating_sub(1);
@@ -162,7 +162,7 @@ fn speed_ids(regs_va: u64, at: u64, bar_bytes: u64, p: &SupportedProtocol) -> u3
     let mut non_default = 0;
     for i in 0..u64::from(p.speed_id_count()) {
         let off = at + 0x10 + 4 * i;
-        if off + 4 > bar_bytes {
+        if off + 4 > bar_size_bytes {
             break;
         }
         let dword = read(regs_va, off);

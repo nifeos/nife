@@ -5,7 +5,6 @@ edition = "2024"
 rust-version = "1.88"
 description = "The ELF note a program carries to ask for authority, its compile-time encoder and its strict decoder"
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/partsfoundry/capability_manifest_note"
 readme = "README.md"
 keywords = ["no-std", "elf", "manifest", "capability", "kani"]
 categories = ["no-std", "no-std::no-alloc", "parsing"]
@@ -32,7 +31,7 @@ doc_markdown = "warn"
 [dependencies]
 # The type a note carries. The note is `moho_abi::grant::Manifest` in bytes, so the vocabulary is the one
 # the shell already binds lines against and the loader already endows from.
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "2db6ef61f3af520cd5a6e49667a38032898a9652" }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "f0523008c7e54920e8bb14a992cb6ee8019effbb" }
 # The zone limits and spelling, which are the resolver's: a manifest asks for what a badge can carry.
 domain_name_resolution_contract = { version = "0.1.0", path = "../domain_name_resolution_contract" }
 

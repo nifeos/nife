@@ -48,13 +48,13 @@ const ENTROPY_SLOT: u64 = std_runtime_contract::ENTROPY_SLOT;
 ///
 /// `x86_64` takes `RDSEED` (milestone 162's instruction backend) because its runner attaches no
 /// virtio-rng at all (`helpers/qemu-runner-x86_64.sh`: "no NIC, no GPU, no RNG") and the suite's
-/// `-cpu max` implements the instruction. The other two keep the virtio-mmio device their legs have
+/// `-cpu max` implements the instruction. The other two use the virtio-rng PCIe function their legs have
 /// always attached. Milestone 184 made this a per-architecture constant; before it, `x86_64` never
 /// reached this function because it had no std program to spawn.
 #[cfg(target_arch = "x86_64")]
 const STD_ENTROPY_BUS: entropy_service::Bus = entropy_service::Bus::Instruction;
 #[cfg(not(target_arch = "x86_64"))]
-const STD_ENTROPY_BUS: entropy_service::Bus = entropy_service::Bus::Mmio;
+const STD_ENTROPY_BUS: entropy_service::Bus = entropy_service::Bus::Pci;
 
 /// The heap high-water for the demo's Vec/String/HashMap workout plus std's own runtime
 /// allocations and the heap's page tables is well under 1 MiB; 256 pages is comfortable, and

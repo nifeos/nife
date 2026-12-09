@@ -10,7 +10,7 @@ high bound.
 diff --git a/crates/socket_contract/src/lib.rs b/crates/socket_contract/src/lib.rs
 --- a/crates/socket_contract/src/lib.rs
 +++ b/crates/socket_contract/src/lib.rs
-@@ -279,7 +279,7 @@
+@@ -579,7 +579,7 @@
  pub const fn udp_bind_grant_allows(grant: u64, port: u16) -> bool {
      let lo = ((grant >> 32) & 0xffff) as u16;
      let hi = ((grant >> 48) & 0xffff) as u16;

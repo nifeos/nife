@@ -137,7 +137,7 @@ pub(crate) fn choose(d: &PciVirtualIoDevice) -> Result<RegisterWindow, Mediated>
         high & ACCESS_PLATFORM_HIGH != 0,
         contract::register_window(
             &d.direct.structures,
-            &d.direct.bar_bytes,
+            &d.direct.bar_size_bytes,
             &d.direct.withheld,
         ),
         record_slot,

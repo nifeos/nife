@@ -82,6 +82,7 @@ impl Sv39 {
 impl PageFormat for Sv39 {
     const LEVELS: usize = 3;
     const SPLIT_SHIFT: u32 = 38;
+    const LOW_HALF_MAPPING_END: u64 = 1 << Self::SPLIT_SHIFT;
 
     fn is_present(entry: u64) -> bool {
         entry & V != 0
@@ -131,7 +132,7 @@ impl PageFormat for Sv39 {
     /// misaligned-superpage page fault, so the address is masked to the block's alignment.
     fn block_entry(physical_address: u64, flags: Flags, size: PageSize) -> Option<u64> {
         Some(Self::leaf_entry(
-            physical_address & !(size.bytes() - 1),
+            physical_address & !(size.size_bytes() - 1),
             flags,
         ))
     }
@@ -213,6 +214,7 @@ impl Sv39Mae {
 impl PageFormat for Sv39Mae {
     const LEVELS: usize = Sv39::LEVELS;
     const SPLIT_SHIFT: u32 = Sv39::SPLIT_SHIFT;
+    const LOW_HALF_MAPPING_END: u64 = Sv39::LOW_HALF_MAPPING_END;
 
     fn is_present(entry: u64) -> bool {
         Sv39::is_present(entry)
