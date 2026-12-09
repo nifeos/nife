@@ -270,8 +270,10 @@ impl<V: Volume> Server<V> {
     /// **Answer one request, and commit before the reply anything it changed**: [`Server::handle`],
     /// then [`Volume::sync`] when the request left work uncommitted. A reply never acknowledges a
     /// change the journal does not hold, so a server that dies, or a machine that loses power,
-    /// after a reply loses nothing that reply acknowledged. RedoxFS gives the same guarantee by
-    /// committing each transaction.
+    /// after a reply loses nothing that reply acknowledged. That is more than the file-system
+    /// contract promises, which is durability at `SYNC` alone. RedoxFS also commits each
+    /// transaction, but its commit issues no flush, so its reply survives a server death and not a
+    /// power cut.
     ///
     /// When the commit is refused, the reply is the volume's error in place of the verb's answer,
     /// since the change may not survive, and the work stays uncommitted under its deadline, as

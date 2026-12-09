@@ -5,9 +5,11 @@
 //!
 //! **Each reply follows its commit** ([`Server::handle_and_commit`]): a request that changed the
 //! volume has its journal transaction committed before the program replies, so a server that dies
-//! or a machine that loses power after a reply loses nothing that reply acknowledged, the guarantee
-//! RedoxFS gives by committing each write. A refused commit is answered as the volume's error and
-//! retried before each later receive once [`Server::commit_deadline`] has passed.
+//! or a machine that loses power after a reply loses nothing that reply acknowledged. The
+//! file-system contract promises less, durability at `SYNC` alone. RedoxFS commits each write
+//! without a flush, so its reply survives a server death and not a power cut. A refused commit is
+//! answered as the volume's error and retried before each later receive once
+//! [`Server::commit_deadline`] has passed.
 //!
 //! # Capability contract (the slots `redoxfs_server` takes, wired by `spawn_fs_server`)
 //! - **slot 0**: an untyped budget, the heap's.
@@ -27,8 +29,9 @@
 //!
 //! # BUGS
 //!
-//! - A commit for every mutating request costs write speed (two flushes each), where grouped
-//!   commits would write a busy block once per interval; open in nifeos/nife#4634.
+//! - A commit and its flushes for every mutating request cost write speed. §331 (when the ext4
+//!   server commits its journal) sets the end state, a commit about every 5 seconds, and lists
+//!   what must be true before the program stops committing per reply.
 //! - `rsext4` writes its journal one block at a time, so each journal block is one `CALL`: about
 //!   eight for a create, where the contiguous run could be one. Other runs of whole blocks, such
 //!   as a 64 KiB file transfer, are one `CALL` per `block::MAXIMUM_TRANSFER_BYTES`.
