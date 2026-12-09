@@ -10,15 +10,13 @@
 //! lean on that. Before each read it overwrites dwords 0 to 2 of every completion entry with all
 //! ones (the phase tag stays), so a field the controller did not write this lap shows.
 //!
-//! Read-only on the disk: the only commands are `READ`s, and the audit requires that opcode in
-//! every submission slot.
+//! Read-only on the disk: the audit requires the `READ` opcode in every submission slot.
 //!
 //! # BUGS
 //! - It writes the completion ring through the cached direct map and reads it after the device's
 //!   write. Where PCIe DMA is not cache coherent, a failure could be the cache and not the driver.
 //! - The audit starts from the newest command the first read leaves in the rings, so it checks that
 //!   later commands follow on, not the absolute position the pair started at.
-//!
 //! Name: provisional, minted 2026-12-09 (UTC) by lane/nvme-ordering-bench.
 
 use driver_process_contract::non_volatile_memory_express::{
