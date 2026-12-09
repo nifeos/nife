@@ -101,7 +101,8 @@ impl Host {
         else {
             return;
         };
-        let Some(count) = TransferByteCount::new(hub.descriptor.status_change_bitmap_size_bytes() as u32)
+        let Some(count) =
+            TransferByteCount::new(hub.descriptor.status_change_bitmap_size_bytes() as u32)
         else {
             return;
         };

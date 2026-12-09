@@ -255,7 +255,10 @@ impl Host {
             context::endpoint(
                 context::EndpointType::InterruptIn,
                 keyboard.maximum_packet_size_bytes(),
-                extensible_host_controller_interface::interrupt_interval(speed, keyboard.interval()),
+                extensible_host_controller_interface::interrupt_interval(
+                    speed,
+                    keyboard.interval(),
+                ),
                 self.interrupt.dequeue_pointer(),
                 REPORT_BYTES as u16,
             ),

@@ -338,7 +338,9 @@ fn exchange(host: &mut Host, d: usize, path: Path, found: &Found) {
 }
 
 fn read_report_descriptor(host: &mut Host, d: usize, path: Path, found: HumanInterfaceDevice) {
-    let length = found.report_descriptor_length_bytes().min(PAGE_BYTES as u16);
+    let length = found
+        .report_descriptor_length_bytes()
+        .min(PAGE_BYTES as u16);
     let moved = match control(host, d, get_report_descriptor(found.interface(), length)) {
         Ok(moved) => moved,
         Err(f) => {
