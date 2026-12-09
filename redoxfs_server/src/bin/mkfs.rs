@@ -168,7 +168,7 @@ fn start(role: u64, _a1: u64, _a2: u64) -> ! {
                 REPORT,
                 R_FAILED,
                 1,
-                (redoxfs_server::error_number::to_wire(e.errno).word() as u64),
+                redoxfs_server::error_number::to_wire(e.errno).word() as u64,
             );
             user_mode_runtime::exit()
         }
@@ -186,7 +186,7 @@ fn start(role: u64, _a1: u64, _a2: u64) -> ! {
                 REPORT,
                 R_FAILED,
                 2,
-                (redoxfs_server::error_number::to_wire(e.errno).word() as u64),
+                redoxfs_server::error_number::to_wire(e.errno).word() as u64,
             );
             user_mode_runtime::exit()
         }
@@ -207,7 +207,7 @@ fn start(role: u64, _a1: u64, _a2: u64) -> ! {
                 REPORT,
                 R_FAILED,
                 4,
-                (redoxfs_server::error_number::to_wire(e.errno).word() as u64),
+                redoxfs_server::error_number::to_wire(e.errno).word() as u64,
             );
             user_mode_runtime::exit()
         }
