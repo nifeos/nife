@@ -291,7 +291,7 @@ pub(crate) fn describe_refusal(why: crate::extensible_host_controller_interface:
             "  usb       : REFUSED. No contiguous run of {pages} pages for the controller's DMA region"
         ),
         Absent::Unconfined => crate::println!(
-            "  usb       : REFUSED. No IOMMU confines the USB controller (or its DMA region is out of its reach), so no driver may hold it; only a usb_host_probe bench build runs one unconfined; keystrokes come over the UART only"
+            "  usb       : REFUSED. No IOMMU confines the USB controller (or its DMA region is out of its reach), so no driver may hold it; an unconfined one needs the owner's nife.unconfined_dma=xhci and a bench-proven board; keystrokes come over the UART only"
         ),
         Absent::InterruptLineHeld(held) => crate::println!(
             "  usb       : REFUSED. Interrupt {} already has a driver (rendezvous {:#x} keeps it); keystrokes come over the UART only",

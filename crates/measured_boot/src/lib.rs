@@ -830,6 +830,97 @@ fn parse_hex(bytes: &[u8]) -> Option<Digest> {
     Some(out)
 }
 
+/// **The command-line word that frees named drivers to run with no IOMMU confining their device**,
+/// `nife.unconfined_dma=xhci,gmac`: a comma-separated list of driver classes, and a driver whose
+/// class is not on it refuses an unconfined device whatever else is true (the architect's ruling of
+/// 2026-12-09 (UTC) on §86 (whether an NVMe driver can leave the kernel), appendix "without an
+/// IOMMU"). Only the loader's owner writes a command line, so a distribution or card writer that
+/// never writes this word frees nothing.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/163-port0-vl805-two-host-pcie. The word's
+/// spelling is provisional too.
+pub mod unconfined_dma {
+    /// The word's key, `=` included.
+    pub const KEY: &str = "nife.unconfined_dma=";
+
+    /// A driver class the word can free. A name in the list that is not here frees nothing.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum Class {
+        /// An xHCI USB host controller, `xhci` in the list.
+        ExtensibleHostControllerInterface,
+    }
+
+    impl Class {
+        /// The class's name in the list.
+        #[must_use]
+        pub const fn name(self) -> &'static str {
+            match self {
+                Class::ExtensibleHostControllerInterface => "xhci",
+            }
+        }
+    }
+
+    /// **Does the command line free `class`?** True when the key appears exactly once and its list
+    /// holds the class's name as a whole entry. A second occurrence of the key frees nothing, as
+    /// `loader_digests` refuses a repeated word: two writers made the line and only one may be the
+    /// owner. A prefix or a superstring of a name (`xhc`, `xhci2`) is not the name.
+    #[must_use]
+    pub fn lists(cmdline: &str, class: Class) -> bool {
+        let mut values = cmdline
+            .split_ascii_whitespace()
+            .filter_map(|word| word.strip_prefix(KEY));
+        let (Some(list), None) = (values.next(), values.next()) else {
+            return false;
+        };
+        list.split(',').any(|entry| entry == class.name())
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::{Class, lists};
+
+        const XHCI: Class = Class::ExtensibleHostControllerInterface;
+
+        #[test]
+        fn a_listed_class_is_freed_wherever_it_stands_in_the_line_and_the_list() {
+            assert!(lists("nife.unconfined_dma=xhci", XHCI));
+            assert!(lists(
+                "console=ttyS0 nife.unconfined_dma=gmac,xhci nife.base=aa",
+                XHCI
+            ));
+            assert!(lists("nife.unconfined_dma=xhci,gmac", XHCI));
+        }
+
+        #[test]
+        fn nothing_is_freed_without_the_word_or_for_a_name_that_only_looks_like_the_class() {
+            for line in [
+                "",
+                "nife.base=aa",
+                "nife.unconfined_dma=",
+                "nife.unconfined_dma=gmac",
+                "nife.unconfined_dma=xhc",
+                "nife.unconfined_dma=xhci2",
+                "nife.unconfined_dma=XHCI",
+                "xnife.unconfined_dma=xhci",
+            ] {
+                assert!(!lists(line, XHCI), "{line:?}");
+            }
+        }
+
+        #[test]
+        fn a_repeated_word_frees_nothing() {
+            assert!(!lists(
+                "nife.unconfined_dma=xhci nife.unconfined_dma=xhci",
+                XHCI
+            ));
+            assert!(!lists(
+                "nife.unconfined_dma=gmac nife.unconfined_dma=xhci",
+                XHCI
+            ));
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::string::ToString;

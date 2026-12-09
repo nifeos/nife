@@ -72,16 +72,23 @@ pub(crate) struct Found {
 /// `xhci_pci_takecontroller` (`sys/dev/pci/xhci_pci.c`) waits five.
 const FIRMWARE_SPIN_BOUND: u32 = 1_000_000;
 
-/// **May the controller run with no IOMMU confining it?** Only in a build made for a bench run of
-/// the USB host probe (`usb_host_probe`), which is the owner's opt-in at build time. Every other
-/// build refuses, as the ruling of 2026-12-09 (UTC) has it for any userspace DMA driver on a machine
-/// without an IOMMU (§86 (whether an NVMe driver can leave the kernel), appendix "without an IOMMU"). The per-board bench-proof constant that
-/// ruling also asks for waits for the first bench run, and the opt-in's final form (a build feature
-/// here, a kernel command-line word as a candidate) is open to the step that builds it.
+/// Whether a board's unconfined xHCI has been proven on the bench, which the ruling of 2026-12-09
+/// (UTC) on §86 (whether an NVMe driver can leave the kernel) requires beside the owner's command
+/// line word. False: no board has been run. One constant stands for the boards this kernel serves
+/// until a second board has a different answer.
 ///
 /// Name: provisional, minted 2026-12-09 (UTC) by milestone/163-port0-vl805-two-host-pcie.
-const fn is_unconfined_run_allowed() -> bool {
-    cfg!(feature = "usb_host_probe")
+const UNCONFINED_BENCH_PROVEN: bool = false;
+
+/// **May the controller run with no IOMMU confining it?** Only when the owner's command line lists
+/// `xhci` in `nife.unconfined_dma=` (`measured_boot::unconfined_dma`) and the board's bench proof
+/// exists. A `usb_host_probe` build stands in for the proof, since the probe is the bench run that
+/// earns it; no other build can pass until [`UNCONFINED_BENCH_PROVEN`] is set from that run's log.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/163-port0-vl805-two-host-pcie.
+fn is_unconfined_run_allowed() -> bool {
+    (UNCONFINED_BENCH_PROVEN || cfg!(feature = "usb_host_probe"))
+        && crate::trust::is_xhci_unconfined_by_owner()
 }
 
 /// **Find, take, window and confine the machine's xHCI controller.**

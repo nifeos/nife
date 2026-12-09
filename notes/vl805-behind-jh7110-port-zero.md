@@ -30,5 +30,11 @@ Read in Linux v6.12, `drivers/usb/host/xhci-pci.c` and `xhci-mem.c`:
 - INTx for a JH7110 root port is one line of the platform interrupt controller per port with no
   swizzle: mainline's `jh7110.dtsi` gives sources 56 (port 0) and 57 (port 1). No board has
   confirmed either number (`jh7110_intx_source`).
-- With no IOMMU, nife runs this controller only in a `usb_host_probe` build and logs it as
-  unconfined. The opt-in is a build feature for now.
+- With no IOMMU, nife refuses the controller unless two things hold. The U-Boot `bootargs` line
+  carries `nife.unconfined_dma=xhci` (a kernel command-line word that lists the driver classes the
+  owner frees; the spelling is provisional), and the board has a bench proof. The proof is the
+  constant `UNCONFINED_BENCH_PROVEN`, false until a bench run of this controller earns it. Until
+  then only a `usb_host_probe` build, the instrument that makes that run, passes the proof check.
+  Append the word to the line that already names `nife.progenitor=` and `nife.base=`, for example
+  `setenv bootargs "${bootargs} nife.unconfined_dma=xhci"`. The kernel logs the controller as
+  unconfined when it runs.

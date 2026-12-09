@@ -925,6 +925,7 @@ pub(crate) fn bring_up_memory(info: &BootInfo) -> usize {
     // And the loader's two digests (`measured_boot::loader_digests`), which the progenitor and its
     // measurement table are held to before the kernel enters userspace.
     crate::trust::record_loader_digests(cmdline(info).map(str::as_bytes));
+    crate::trust::record_unconfined_dma(cmdline(info).map(str::as_bytes));
 
     crate::memory::bring_up_page_frames(&ram[..count], &forbidden[..forbidden_count]);
     count
