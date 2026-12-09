@@ -649,6 +649,11 @@ pub(crate) fn attach_test_leg_devices() {
     // that reads it is spawned, and the only thread xtask ever starts (the transcript reader
     // in swish_check_leg) copies pipe bytes into a String and never touches the environment.
     unsafe { std::env::set_var("NIFE_RNG", "1") };
+    // And a second virtio-mmio rng on the aarch64 leg, for the one test that drives the mediated
+    // transport over a real device (`entropy_tests`); the first is the one the boot keeps and
+    // leaves alone (milestone 1203). Name provisional.
+    // SAFETY: as above.
+    unsafe { std::env::set_var("NIFE_RNG_MMIO_TEST", "1") };
     // And an NVMe controller (milestone 53's storage half), on the same terms: a test-leg device
     // only (the benchmark boot shares the runner and must not grow devices its instrument never
     // measured), on both ISA legs because parity is the gate (§19), and the NVMe test ASSERTS the
@@ -663,6 +668,13 @@ pub(crate) fn attach_test_leg_devices() {
 
 /// **The aarch64 leg**: its images, then both test images, on the physical core under `--hvf`.
 fn aarch64_suite(hvf: bool, filtered: bool) -> bool {
+    // The runner attaches every fixture as a PCI function, so a missing one fails by name in the
+    // system suite's roster test (milestone 1203). Name provisional.
+    // SAFETY: `set_var` became unsafe in edition 2024 because it races other threads. xtask is
+    // single-threaded here: this runs on the main thread before the child that reads it is
+    // spawned, and the only thread xtask ever starts (the transcript reader in swish_check_leg)
+    // copies pipe bytes into a String and never touches the environment.
+    unsafe { std::env::set_var("NIFE_PCI_FIXTURES_REQUIRED", "1") };
     eprintln!();
     // The version rides in the banner (milestone 414 (a red post-run check does not say which
     // emulator produced it)): a red line under this heading is interpreted by which emulator
@@ -689,10 +701,10 @@ fn aarch64_suite(hvf: bool, filtered: bool) -> bool {
     } else if filtered {
         filtered_leg("aarch64", TARGET)
     } else {
-        // GICv3 first, so the fixtures it may write are remade before the GICv2 suite reads
-        // them, and the post-run image checks see the GICv2 suite's writes. A caller who chose a
-        // GIC with `NIFE_GIC` gets that machine below and not this extra boot.
-        if std::env::var_os("NIFE_GIC").is_none() && !aarch64_on_gicv3_passes() {
+        // The GICv2 leg first, which attaches no disk and writes none, so the GICv3 legs below
+        // are the last to write the fixtures and the post-run image checks see their writes. A
+        // caller who chose a GIC with `NIFE_GIC` gets that machine below and not this extra boot.
+        if std::env::var_os("NIFE_GIC").is_none() && !aarch64_on_gicv2_passes() {
             return false;
         }
         // The environment `cargo()` sets, since this child is spawned by the recorder.
@@ -711,51 +723,69 @@ fn aarch64_suite(hvf: bool, filtered: bool) -> bool {
     }
 }
 
-/// **The kernel's own tests and the interrupt system tests again, on a GICv3 with an ITS** (nifeos/record:design/roadmap/1068,
-/// step 4). The TCG default is a GICv2 for the reasons `helpers/qemu-runner-aarch64.sh` gives,
-/// so without this boot nothing in the suite drives a GICv3, its redistributors or the ITS that
-/// turns a PCI function's message into an LPI, and the ITS tests would only ever skip. Of
-/// the system image, the tests whose names hold `interrupt`: the PCI disk's and the NIC's userspace
-/// drivers are woken by messages among them (nifeos/record:design/roadmap/1065, step 2), where the
-/// GICv2 machine routes INTx or nothing. The whole system image is 220 s for tests that do not touch
-/// the GIC; these take one, and the two relinks a filter costs.
-/// Returns the verdict; the fixtures are remade afterwards so the GICv2 suite starts clean.
-/// Skipped under `--test`; a caller wanting one test here sets `NIFE_GIC=3` for the run, as a
-/// falsification record's `Environment:` line does.
+/// **The kernel's own tests and the kept virtio-mmio device's check, on a GICv2 with no virtio
+/// function** (nifeos/record:design/roadmap/1203, the maintainer's provisional ruling of 2026-12-09
+/// UTC). A GICv2 machine has no ITS, so a PCI function would share one of four INTx lines and the
+/// kernel refuses a second driver on a line (nifeos/record:design/roadmap/1065). Every other boot
+/// of the suite is therefore a GICv3 with an ITS, and this one keeps the GICv2 driver tested: the
+/// kernel image whole, and of the system image the test that holds the one virtio-mmio entropy
+/// source reported unconfined with no driver started. No disk, NIC, display, keyboard or NVMe
+/// controller is attached, so nothing here writes a fixture. Skipped under `--test`; a caller
+/// wanting a test here sets `NIFE_GIC=2` and the devices it needs for the run.
 ///
-/// Name: provisional, minted 2026-12-01 (UTC) by milestone/1068-gicv3-its.
-fn aarch64_on_gicv3_passes() -> bool {
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/1203-runners-virtio-pci.
+fn aarch64_on_gicv2_passes() -> bool {
     eprintln!();
-    eprintln!(
-        "--- kernel and system tests, aarch64 on a GICv3 with an ITS in place of the GICv2 ---"
-    );
-    // SAFETY: `set_var` became unsafe in edition 2024 because it races other threads. xtask
-    // is single-threaded here: this runs on the main thread before the child that reads it
-    // is spawned, and the only thread xtask ever starts (the transcript reader in
-    // swish_check_leg) copies pipe bytes into a String and never touches the environment.
-    unsafe { std::env::set_var("NIFE_GIC", "3") };
+    eprintln!("--- kernel and system tests, aarch64 on a GICv2 with no virtio function ---");
     runner_env();
-    let gicv3 = (!image_selected("kernel")
+    let devices = [
+        "NIFE_DISK",
+        "NIFE_NET",
+        "NIFE_GPU",
+        "NIFE_KEYBOARD",
+        "NIFE_NVME",
+        "NIFE_RNG_MMIO_TEST",
+    ];
+    let saved: Vec<_> = devices
+        .iter()
+        .map(|name| (*name, std::env::var_os(name)))
+        .collect();
+    // SAFETY: `set_var`/`remove_var` became unsafe in edition 2024 because they race other
+    // threads. xtask is single-threaded here: this runs on the main thread before the child that
+    // reads them is spawned, and the only thread xtask ever starts (the transcript reader in
+    // swish_check_leg) copies pipe bytes into a String and never touches the environment.
+    unsafe {
+        std::env::set_var("NIFE_GIC", "2");
+        for name in devices {
+            std::env::remove_var(name);
+        }
+    }
+    let passed = (!image_selected("kernel")
         || time_record::cargo_test(
             &time_record::leg("aarch64"),
             "kernel",
             &["test", "-p", "kernel", "--target", TARGET],
         ))
-        && (!image_selected("system") || (remake_test_disks() && aarch64_interrupt_system_tests()));
-    // Removed whether or not it passed, so every later boot gets the GICv2 machine.
-    //
-    // SAFETY: as above. Single-threaded, on the main thread, and the child that read it
-    // has already exited.
-    unsafe { std::env::remove_var("NIFE_GIC") };
-    gicv3 && remake_test_disks()
+        && (!image_selected("system") || aarch64_kept_mmio_system_tests());
+    // SAFETY: as above, and the child that read them has already exited.
+    unsafe {
+        std::env::remove_var("NIFE_GIC");
+        for (name, value) in saved {
+            match value {
+                Some(value) => std::env::set_var(name, value),
+                None => std::env::remove_var(name),
+            }
+        }
+    }
+    passed
 }
 
-/// The system image, filtered to the tests [`aarch64_on_gicv3_passes`] wants of it.
+/// The system image, filtered to the tests [`aarch64_on_gicv2_passes`] wants of it.
 ///
-/// Name: provisional, minted 2026-12-04 (UTC) by milestone/1065-aarch64-its-msi.
-fn aarch64_interrupt_system_tests() -> bool {
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/1203-runners-virtio-pci.
+fn aarch64_kept_mmio_system_tests() -> bool {
     // SAFETY: as in the caller. Single-threaded, on the main thread, before the child is spawned.
-    unsafe { std::env::set_var("NIFE_TEST_FILTER", "interrupt") };
+    unsafe { std::env::set_var("NIFE_TEST_FILTER", "kept_virtio_mmio") };
     let passed = time_record::cargo_test(
         &time_record::leg("aarch64"),
         "system_tests",

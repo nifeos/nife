@@ -59,7 +59,7 @@ pub use boot_sequence::boot;
 use children::*;
 use client_windows::*;
 use clock_tree::*;
-use devices::{Devices, Endowed};
+use devices::{DeviceGrant, DirectGrant, Devices, Endowed};
 pub use endowment::{BootEndowment, MountedTreeGrant};
 use fault::*;
 use file_service_tree::*;

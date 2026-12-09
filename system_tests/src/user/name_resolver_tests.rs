@@ -70,7 +70,7 @@ fn image(name: &str) -> &'static [u8] {
 pub(super) fn entropy() -> Option<RendezvousId> {
     let image = image("entropy");
     for bus in [
-        entropy_service::Bus::Mmio,
+        entropy_service::Bus::Pci,
         entropy_service::Bus::Instruction,
     ] {
         if let Some(w) = entropy_service::ensure(image, bus) {

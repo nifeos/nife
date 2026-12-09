@@ -41,6 +41,30 @@ pub(crate) const X86_RNG_ATTACHED: bool =
     cfg!(target_arch = "x86_64") && !env!("NIFE_RNG_ATTACHED").is_empty();
 pub(crate) const X86_NIC_ATTACHED: bool =
     cfg!(target_arch = "x86_64") && !env!("NIFE_NIC_ATTACHED").is_empty();
+/// True where every block fixture is a PCI function and the runner owes all of them: the PVH
+/// x86_64 leg and, since milestone 1203 (the aarch64 and riscv64 runners move virtio to PCI behind
+/// their IOMMU), the aarch64 leg. The roster then has no mmio block device, and a missing fixture
+/// fails by name where it would have skipped.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/1203-runners-virtio-pci.
+pub(crate) const PCI_FIXTURES_REQUIRED: bool = X86_FIXTURES_REQUIRED
+    || (cfg!(target_arch = "aarch64") && !env!("NIFE_PCI_FIXTURES_REQUIRED").is_empty());
+
+/// **Whether the runner was told to attach a virtio-rng PCIe function**, on every architecture:
+/// `cargo xtask test` exports `NIFE_RNG` on every leg that attaches one, so there its absence is a
+/// runner that lost the `-device` line (milestone 1203 (the aarch64 and riscv64 runners move virtio
+/// to PCI behind their IOMMU)). The aarch64 GICv2 leg attaches none and runs no test that needs it.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/1203-runners-virtio-pci.
+pub(crate) const PCI_RNG_ATTACHED: bool = !env!("NIFE_RNG_ATTACHED").is_empty();
+/// **Whether the aarch64 runner was told to keep its one virtio-mmio device** (riscv64's follows
+/// when that runner moves), the entropy source (milestone 1203 (the aarch64 and riscv64 runners move virtio to PCI behind their
+/// IOMMU)). `cargo xtask test` exports `NIFE_RNG` on every leg, so there its absence is a runner
+/// that lost the `-device` line, and a bare `cargo test` leaves the skip.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/1203-runners-virtio-pci.
+pub(crate) const MMIO_RNG_KEPT: bool =
+    cfg!(target_arch = "aarch64") && !env!("NIFE_RNG_ATTACHED").is_empty();
 /// True only on the PVH leg, whose runner attaches all five block fixtures (the OVMF leg attaches
 /// one and unsets the variable, so its smaller set is not graded against five).
 pub(crate) const X86_FIXTURES_REQUIRED: bool =

@@ -55,10 +55,11 @@ const RESOLVER_LINE: &str = "name resolver up; asks 10.0.2.3, the lease's name s
 /// enough for a job that did not wait to have answered.
 const HELD_SECONDS: u64 = 5;
 
-/// **Every lease boot `arch` has**: virtio-net and the `e1000e` on aarch64 and riscv64, the
-/// `e1000e` on `x86_64`. True when every one passed.
+/// **Every lease boot `arch` has**: virtio-net and the `e1000e` on riscv64, the `e1000e` on
+/// aarch64 and `x86_64`, whose virtio-net is a PCI function the boot stack does not start on
+/// (milestone 1203). True when every one passed.
 pub(super) fn lease_boots(arch: &str) -> bool {
-    let nics: &[BootNic] = if arch == "x86_64" {
+    let nics: &[BootNic] = if arch == "x86_64" || arch == "aarch64" {
         &[BootNic::E1000e]
     } else {
         &[BootNic::VirtualIoNet, BootNic::E1000e]

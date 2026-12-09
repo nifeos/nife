@@ -75,7 +75,13 @@ fi
 # hardware before driving it, panicking with both sides named if they disagree. Before 227 a
 # GICv3 booted, printed `interrupts ON` and took no interrupts at all (`nifeos/record:notes/interrupts.md`).
 #
-# **Why TCG stays at 2.** Every recorded TCG measurement (the icount tripwire's baselines, the
+# **Why TCG stays at 2 for a boot with no virtio function** (and is 3 for one with any, milestone
+# 1203 (the aarch64 and riscv64 runners move virtio to PCI behind their IOMMU), the maintainer's
+# provisional ruling 2026-12-09 UTC). A GICv2 machine has no ITS, so every PCI function would share
+# one of four INTx lines and the kernel refuses a second driver on a line
+# (milestone 1065 (MSI replaces the interrupt lines on aarch64 and riscv64)). A boot that attaches
+# a disk, a NIC, a display, a keyboard or the PCI entropy source therefore defaults to 3, and the
+# GICv2 leg that remains is the boot with none of them. Every recorded TCG measurement (the icount tripwire's baselines, the
 # fastpath footprint, the benchmark history) was taken on a GICv2, and argon (the Jetson TX1) is a
 # GIC-400, so the default keeps the machine those numbers describe and the silicon this kernel
 # ships on next. HVF has no such choice, since QEMU refuses it a GICv2; so under HVF the default
@@ -88,6 +94,9 @@ fi
 # (nifeos/record:design/roadmap/1068, step 4) and its tests skip without one. The kernel drives
 # no GICv2m frame.
 if [ "$NIFE_ACCEL" = "hvf" ]; then
+    GIC="${NIFE_GIC:-3}"
+elif [ -n "$NIFE_DISK" ] || [ -n "$NIFE_NET" ] || [ -n "$NIFE_GPU" ] || [ -n "$NIFE_KEYBOARD" ] \
+    || [ -n "$NIFE_RNG" ] || [ -n "$NIFE_NVME" ]; then
     GIC="${NIFE_GIC:-3}"
 else
     GIC="${NIFE_GIC:-2}"
@@ -264,115 +273,74 @@ if [ -n "$NIFE_DISK" ] && [ ! -f "$NIFE_DISK" ]; then
     exit 1
 fi
 if [ -n "$NIFE_DISK" ]; then
-    # force-legacy=false selects MODERN virtio-mmio (version 2), whose split register interface
-    # (separate physical addresses for the descriptor table and the two rings) is the current
-    # design and the one worth learning. Without it QEMU gives legacy (version 1), a different
-    # and older queue layout.
+    # **Every disk is a virtio-blk-pci function behind the SMMU** (milestone 1203 (the aarch64 and
+    # riscv64 runners move virtio to PCI behind their IOMMU)). `iommu_platform=on` is what puts a
+    # function BEHIND the SMMU (milestone 16b): the device then emits IOVAs the SMMU translates
+    # through the domain the kernel built, and offers VIRTIO_F_ACCESS_PLATFORM so the driver knows it.
+    # Without it QEMU's virtio device bypasses the SMMU silently and the confinement tests, which
+    # assert the hardware faults an out-of-region DMA, would fail loudly rather than pass on a
+    # fiction. `disable-legacy=on` makes each function modern.
     #
-    # Both transports are attached WRITABLE (milestone 32: the write-capable block path), which
-    # is why there are two image files rather than one attached twice: QEMU's image locking
-    # refuses to open one file for two devices once either can write. mkdisk writes the sibling
-    # alongside the main image with identical contents; missing sibling = stale build, fail loud
-    # (the readonly-era silent-degradation lesson, see the NIFE_DISK check above).
+    # **The ordinals are the addresses.** `find_block_device_n` counts modern virtio-pci functions
+    # in bus:device.function order, and the kernel asks for the boot disk at 0, the file disk at 1,
+    # then the crash, GPT, blank and ext4 disks at 2, 3, 4 and 5. So each is pinned at an address
+    # that ascends in that order, as `q35`'s runner gets by command-line order. The boot disk sits
+    # at 0x10.0, requester id 128, past the first leaf of the SMMU's two-level stream table (ids 0
+    # to 63), so the confinement test proves a stream the kernel reaches through a second leaf:
+    # milestone 1066 (the IOMMU device tables on aarch64 and riscv64 grow past 64 devices). The test
+    # asserts the id, so moving the disk below 64 fails it rather than quietly proving less. The
+    # file disk's slot 0x12 is on line 2, which is neither the display's (0x11, line 1) nor the
+    # keyboard's (0x13, line 3); the e1000e takes 0x14. The rest follow: 0x15 to 0x18.
     #
-    # iommu_platform=on is what puts the PCI disk BEHIND the SMMU (milestone 16b): the device then
-    # emits IOVAs the SMMU translates through the domain the kernel built, and offers
-    # VIRTIO_F_ACCESS_PLATFORM so the driver knows it. WITHOUT this flag QEMU's virtio device
-    # bypasses the SMMU silently, and the confinement test (which asserts the hardware faults an
-    # out-of-region DMA) fails loudly rather than passing on a fiction. The mmio disk (hd0) has no
-    # IOMMU in front of it on this machine, so it takes no such flag.
-    #
-    # addr=0x10.0 puts the PCI disk at requester id 128, past the first leaf of the SMMU's two-level
-    # stream table (ids 0 to 63), so the confinement test proves a stream the kernel reaches through
-    # a second leaf: milestone 1066 (the IOMMU device tables on aarch64 and riscv64 grow past 64
-    # devices). The test asserts the id, so moving the disk back below 64 fails it rather than
-    # quietly proving less.
+    # The boot disk is the `-pci.img` sibling of NIFE_DISK; mkdisk writes both, and the image NIFE_DISK
+    # names itself is attached nowhere here (the second mmio copy it served is gone). A missing
+    # sibling is a stale build and fails loud (the readonly-era silent-degradation lesson).
     PCI_DISK="${NIFE_DISK%.img}-pci.img"
     if [ ! -f "$PCI_DISK" ]; then
         echo "qemu-runner-aarch64: $PCI_DISK does not exist (run mkdisk first; it writes both images)" >&2
         exit 1
     fi
-    # The file disk, an ext4 volume (milestone 1131 (ext4 becomes the launch store, and Linux reads
-    # the image)), the SECOND mmio block device. It is placed on the command line BEFORE the nifefs
-    # disk on purpose: QEMU's `virt` assigns virtio-mmio devices to slots in REVERSE command-line
-    # order (the last -device gets the lowest-address slot), and the kernel finds block devices by
-    # ascending slot. So the nifefs disk must be the LAST mmio device to keep slot 0
-    # (find_block_device -> nifefs, the phase-1 driver tests), which leaves the file disk at slot 1
-    # (find_block_device_n(1), the file server's block server). Getting this backwards silently
-    # hands the phase-1 tests the wrong disk; that is exactly the bug this ordering fixes. Soft:
-    # present only when the test flow built it (cargo xtask test), absent for a plain interactive
-    # boot, which just skips the file server's tests. Created host-side by `ext4_from_tree`
-    # (crates/rsext4_volume); the server only ever opens it.
+    BLK_PCI="disable-legacy=on,iommu_platform=on"
+    DISK="-drive file=$PCI_DISK,if=none,format=raw,id=hd1 -device virtio-blk-pci,drive=hd1,$BLK_PCI,addr=0x10.0"
+    # The file disk, an ext4 volume (milestone 1131), the second block device. Soft: present only
+    # when the test flow built it (cargo xtask test), absent for a plain interactive boot, which
+    # just skips the file server's tests.
     FILE_DISK="${NIFE_DISK%.img}-file.img"
-    FILE_MMIO=""
     if [ -f "$FILE_DISK" ]; then
-        FILE_MMIO="-drive file=$FILE_DISK,if=none,format=raw,id=hd2 -device virtio-blk-device,drive=hd2"
+        DISK="$DISK -drive file=$FILE_DISK,if=none,format=raw,id=hd2 -device virtio-blk-pci,drive=hd2,$BLK_PCI,addr=0x12.0"
     fi
-    # NIFE_FILE_DISK_PCI=1 makes it a PCI function behind the IOMMU instead, so the kernel grants it
-    # direct (milestone 1202 (direct transports for the other four virtio drivers)). No other mmio
-    # disk is attached, and 0xe.0 sorts before the PCI disk's 0x10.0, so it is still the second
-    # block device, and slot 14's line, line 2, is neither the display's nor the keyboard's
-    # (see their slots).
-    # Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
-    if [ -n "$NIFE_FILE_DISK_PCI" ] && [ -f "$FILE_DISK" ]; then
-        FILE_MMIO="-drive file=$FILE_DISK,if=none,format=raw,id=hd2 -device virtio-blk-pci,drive=hd2,disable-legacy=on,iommu_platform=on,addr=0xe.0"
-    fi
-    # The crash test's OWN RedoxFS image (milestone 37), the THIRD mmio block device, at slot 2. It
-    # goes FIRST on the command line because the slot assignment is reverse of the command-line
-    # order, so the three land at nifefs=0, file=1, crash=2, which is what
-    # `find_block_device_n` counts. A dedicated disk is the point: the crash test deliberately leaves
-    # a filesystem half-written, and doing that to the shared image would couple every other FS
-    # test's result to whether this one ran first (DECISIONS §27's order-coupled gate). Soft, like
-    # the others: present only when the test flow built it.
+    # The crash test's own RedoxFS image (milestone 37): the test deliberately leaves a filesystem
+    # half-written, and doing that to the shared image would couple every other FS test's result to
+    # whether this one ran first (DECISIONS §27's order-coupled gate). Soft, like the others.
     CRASH_DISK="${NIFE_DISK%.img}-redoxfs-crash.img"
-    CRASH_MMIO=""
     if [ -f "$CRASH_DISK" ]; then
-        CRASH_MMIO="-drive file=$CRASH_DISK,if=none,format=raw,id=hd3 -device virtio-blk-device,drive=hd3"
+        DISK="$DISK -drive file=$CRASH_DISK,if=none,format=raw,id=hd3 -device virtio-blk-pci,drive=hd3,$BLK_PCI,addr=0x15.0"
     fi
-    # The GPT-partitioned image (milestone 57), the FOURTH mmio block device, at slot 3. It goes
-    # FIRST on the command line because the slot assignment is the reverse of command-line order, so
-    # the four land at nifefs=0, file=1, crash=2, gpt=3, which is what `find_block_device_n`
-    # counts and what `disk_service::GPT_DISK` asks for. This one carries no filesystem at all: the
-    # bytes are the `sgdisk` fixture from
-    # crates/globally_unique_id_partition_table/tests/fixtures, so the guest reads a
-    # partition table written by gptfdisk rather than by us. Soft, like the others: present only
-    # when the test flow built it (cargo xtask test).
+    # The GPT-partitioned image (milestone 57), which `disk_service::GPT_DISK` asks for. It carries
+    # no filesystem: the bytes are the `sgdisk` fixture from
+    # crates/globally_unique_id_partition_table/tests/fixtures, so the guest reads a partition
+    # table written by gptfdisk rather than by us. Soft.
     GPT_DISK_IMG="${NIFE_DISK%.img}-gpt.img"
-    GPT_MMIO=""
     if [ -f "$GPT_DISK_IMG" ]; then
-        GPT_MMIO="-drive file=$GPT_DISK_IMG,if=none,format=raw,id=hd4 -device virtio-blk-device,drive=hd4"
+        DISK="$DISK -drive file=$GPT_DISK_IMG,if=none,format=raw,id=hd4 -device virtio-blk-pci,drive=hd4,$BLK_PCI,addr=0x16.0"
     fi
-    # The blank image (milestone 57's write half), the FIFTH mmio block device, at slot 4. It goes
-    # FIRST on the command line for the same reason as the others: slot assignment is the reverse of
-    # command-line order, so the five land at nifefs=0, file=1, crash=2, gpt=3, blank=4, which
-    # is what `find_block_device_n` counts and what `disk_service::BLANK_DISK` asks for. This one
-    # arrives as 64 MiB of ZEROS: the guest writes the partition table and then the filesystem
-    # inside it, and the post-run host check reads both back. Its own disk, regenerated every run,
-    # because a test that partitions a disk must not touch an image another test reads. Soft, like
-    # the others: present only when the test flow built it.
+    # The blank image (milestone 57's write half), 64 MiB of zeros: the guest writes the partition
+    # table and then the filesystem inside it, and the post-run host check reads both back. Its own
+    # disk, regenerated every run. Soft.
     BLANK_DISK_IMG="${NIFE_DISK%.img}-blank.img"
-    BLANK_MMIO=""
     if [ -f "$BLANK_DISK_IMG" ]; then
-        BLANK_MMIO="-drive file=$BLANK_DISK_IMG,if=none,format=raw,id=hd5 -device virtio-blk-device,drive=hd5"
+        DISK="$DISK -drive file=$BLANK_DISK_IMG,if=none,format=raw,id=hd5 -device virtio-blk-pci,drive=hd5,$BLK_PCI,addr=0x17.0"
     fi
-    # The ext4 disk (milestone 190 (ext4, read and write)), the SIXTH mmio block device, at slot 5,
-    # FIRST on the command line for the reversal reason above. Unlike the five fixtures it is not
-    # derived from NIFE_DISK: it is attached only when NIFE_EXT4_DISK names it, which only the
-    # ext4 leg (`tools/ext4_oracle/qemu_round_trip.py`) sets, since Linux's `mkfs.ext4` made it and
-    # Linux's tools judge it after the run. A named file that is missing is an error. Name
-    # provisional, minted 2026-12-01 (UTC) by lane/190-ext4-server-qemu.
-    EXT4_MMIO=""
+    # The ext4 disk (milestone 190), attached only when NIFE_EXT4_DISK names it, which only the ext4
+    # leg (`tools/ext4_oracle/qemu_round_trip.py`) sets, since Linux's `mkfs.ext4` made it and
+    # Linux's tools judge it after the run. A named file that is missing is an error.
     if [ -n "$NIFE_EXT4_DISK" ]; then
         if [ ! -f "$NIFE_EXT4_DISK" ]; then
             echo "qemu-runner-aarch64: NIFE_EXT4_DISK=$NIFE_EXT4_DISK does not exist" >&2
             exit 1
         fi
-        EXT4_MMIO="-drive file=$NIFE_EXT4_DISK,if=none,format=raw,id=hd6 -device virtio-blk-device,drive=hd6"
+        DISK="$DISK -drive file=$NIFE_EXT4_DISK,if=none,format=raw,id=hd6 -device virtio-blk-pci,drive=hd6,$BLK_PCI,addr=0x18.0"
     fi
-    if [ -n "$NIFE_FILE_DISK_PCI" ]; then
-        CRASH_MMIO="" GPT_MMIO="" BLANK_MMIO="" EXT4_MMIO=""
-    fi
-    DISK="$EXT4_MMIO $BLANK_MMIO $GPT_MMIO $CRASH_MMIO $FILE_MMIO -drive file=$NIFE_DISK,if=none,format=raw,id=hd0 -device virtio-blk-device,drive=hd0 -drive file=$PCI_DISK,if=none,format=raw,id=hd1 -device virtio-blk-pci,drive=hd1,disable-legacy=on,iommu_platform=on,addr=0x10.0"
 fi
 
 # **Modern virtio-mmio is a property of the BUS, not of the disks, so the switch that selects it
@@ -394,7 +362,7 @@ fi
 # that matches nothing instantiated, and a warning on every device-free boot is noise nobody would
 # read twice.
 MMIO_MODERN=""
-if [ -n "$NIFE_DISK" ] || [ -n "$NIFE_RNG" ] || [ -n "$NIFE_NET" ]; then
+if [ -n "$NIFE_RNG" ]; then
     MMIO_MODERN="-global virtio-mmio.force-legacy=false"
 fi
 
@@ -459,7 +427,7 @@ printf 'nife-tftp!' > "$TFTPDIR/nife"
 # connect INTO the guest. Everything this project had proved over the network was the guest as a
 # client; this is the other direction.
 #
-# Only on the mmio NIC, and only when NIFE_HOSTFWD_PORT names a port. Both restrictions are
+# Only on the boot NIC (the e1000e, `net2`), and only when NIFE_HOSTFWD_PORT names a port. Both restrictions are
 # deliberate. This is the one QEMU flag here that **binds a port on the developer's machine**, so it
 # does not belong on a plain `cargo xtask run` or on the benchmark boot, both of which share this
 # runner; and the port is chosen by xtask (a free one, asked of the OS) rather than fixed here,
@@ -476,7 +444,13 @@ fi
 # a board's own NIC takes, so the lease gate runs that route here. Name: provisional.
 NET=""
 if [ -n "$NIFE_NET" ] && [ -z "$NIFE_NET_E1000E_ONLY" ]; then
-    NET="-netdev user,id=net0,$GUESTFWD,tftp=$TFTPDIR$HOSTFWD -device virtio-net-device,netdev=net0 -netdev user,id=net1,$GUESTFWD,tftp=$TFTPDIR -device virtio-net-pci,netdev=net1,disable-legacy=on,iommu_platform=on"
+    # **One virtio-net, a PCI function behind the SMMU** (milestone 1203): the mmio NIC that was
+    # `net0`, and the boot stack's, is gone. With no virtio-net on the mmio bus the kernel builds
+    # the boot's stack on the `e1000e` below, the route `q35` takes, and the progenitor's mmio
+    # `net_stack` grant has nothing to start. The PCI NIC stays `net1` and the e1000e `net2`, so a
+    # lease boot's `NIFE_NET_HOLD=net2` keeps its name; `$HOSTFWD` moves to `net2`, the boot NIC's
+    # network, which is where the inbound gate's connection has to land.
+    NET="-netdev user,id=net1,$GUESTFWD,tftp=$TFTPDIR -device virtio-net-pci,netdev=net1,disable-legacy=on,iommu_platform=on"
 fi
 
 # **An `e1000e` NIC beside the two virtio ones** (milestone 494 (a driver for the network card a PC
@@ -492,7 +466,7 @@ fi
 # (milestone 1065 (MSI replaces the interrupt lines on aarch64 and riscv64)) reads the two lines back
 # and fails if they differ.
 if [ -n "$NIFE_NET" ]; then
-    NET="$NET -netdev user,id=net2,$GUESTFWD,tftp=$TFTPDIR -device e1000e,netdev=net2,mac=52:54:00:e1:00:0e,romfile=,addr=0x14.0"
+    NET="$NET -netdev user,id=net2,$GUESTFWD,tftp=$TFTPDIR$HOSTFWD -device e1000e,netdev=net2,mac=52:54:00:e1:00:0e,romfile=,addr=0x14.0"
 fi
 
 # **The boot NIC's frames held** under NIFE_NET_HOLD, the id of its `-netdev` (milestone 1180): a
@@ -522,7 +496,7 @@ fi
 #
 # **Slot 0x11, so line 1**: a root-bus function's INTx is `(slot + pin - 1) % 4`, and a device
 # granted direct holds its line alone. Of the placed functions, line 0 is the PCI disk's and the
-# e1000e's, line 2 the file disk's under NIFE_FILE_DISK_PCI, and line 3 the keyboard's. The
+# e1000e's, line 2 the file disk's, and line 3 the keyboard's. The
 # functions QEMU places itself (virtio-net-pci, virtio-rng-pci and, when attached, the NVMe drive)
 # take slots 1 to 3 in that order, so they share lines 1 to 3 with the display, the file disk and
 # the keyboard. That is harmless: in swish-check their drivers poll on a shared line or bind none.
@@ -599,7 +573,20 @@ fi
 # present on each bus rather than skipping.
 RNG=""
 if [ -n "$NIFE_RNG" ]; then
-    RNG="-device virtio-rng-device -device virtio-rng-pci,disable-legacy=on,iommu_platform=on"
+    # The one virtio-mmio device that stays (milestone 1203): no IOMMU fronts it, so the boot reports
+    # it unconfined and starts no driver for it, and a test asserts both. It is the entropy source
+    # because it is not a block device, so the disk ordinals do not move. The PCI source is the one
+    # the boot's entropy comes from, and it needs the ITS (GICv3), so a GICv2 boot carries the mmio
+    # source alone.
+    #
+    # NIFE_RNG_MMIO_TEST adds a second mmio source, which the one test that drives the mediated
+    # transport over a real device takes (`entropy_tests`). It goes FIRST on the command line, since
+    # QEMU's `virt` gives virtio-mmio slots in reverse command-line order and the kernel reports the
+    # lowest slot: the kept device is the last one here.
+    RNG="${NIFE_RNG_MMIO_TEST:+-device virtio-rng-device} -device virtio-rng-device"
+    if [ "$GIC" = "3" ]; then
+        RNG="$RNG -device virtio-rng-pci,disable-legacy=on,iommu_platform=on"
+    fi
 fi
 
 # Attach an NVMe controller when NIFE_NVME names an image (milestone 53's storage half): the

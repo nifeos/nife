@@ -764,14 +764,14 @@ fn build_leg(arch: &str, fresh: bool) -> bool {
 
 /// Whether this boot's filesystem disk is a PCI function behind the IOMMU, which the kernel grants
 /// direct (milestone 1202 (direct transports for the other four virtio drivers)). Always on
-/// x86_64, which has no other virtio disk. On the other two the first boot's is a virtio-mmio
-/// transport, which is mediated, so a whole run boots both; the block-driver restart probe has one
-/// boot and is about the direct one.
+/// x86_64 and aarch64, whose every disk is one (milestone 1203). On riscv64 the first boot's is a
+/// virtio-mmio transport, which is mediated, so a whole run boots both; the block-driver restart
+/// probe has one boot and is about the direct one.
 ///
 /// Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
 fn disk_is_direct(arch: &str, fresh: bool) -> bool {
     probe() != Probe::DirectCarveRefused
-        && (arch == "x86_64" || !fresh || probe() == Probe::BlockDriverRestart)
+        && (arch == "x86_64" || arch == "aarch64" || !fresh || probe() == Probe::BlockDriverRestart)
 }
 
 /// What the kernel prints when it grants the filesystem disk direct.
@@ -895,7 +895,7 @@ pub(super) fn swish_check_runner(
     if x86 {
         cmd.env("NIFE_UEFI_FILE_DISK", "1");
     }
-    if !x86 && disk_is_direct(arch, fresh) {
+    if arch == "riscv64" && disk_is_direct(arch, fresh) {
         cmd.env("NIFE_FILE_DISK_PCI", "1");
     }
     cmd.env("NIFE_DISK", disk_path());
@@ -926,8 +926,8 @@ pub(super) fn swish_check_runner(
     }
     // A NIC (milestone 590 (the booted system starts its network stack)) on the two legs whose runner can attach one: the
     // progenitor builds `net_stack` from it, and `network_echo_client` reaches the runners' echo
-    // peer through that. The runner attaches an mmio NIC and a PCIe one behind the IOMMU; the
-    // kernel grants the progenitor the mmio one. The keyboard boot is meant to go without, but
+    // peer through that. The riscv64 runner attaches an mmio NIC and a PCIe one behind the IOMMU, and the
+    // kernel grants the progenitor the mmio one; the aarch64 and `x86_64` boots go on the `e1000e`. The keyboard boot is meant to go without, but
     // this guard removes nothing: `host::cargo` sets `NIFE_NET=1` in this process and `cmd`
     // inherits it (nifeos/record:notes/capability-peak-trace.md, nifeos/record:notes/swish-check-boot.md).
     if !x86 && graphics != Some(Keystrokes::Device) {

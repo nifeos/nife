@@ -4,7 +4,7 @@ use super::*;
 
 /// Wire the entropy service, the credential service and the provisioner that seals the store.
 /// Returns the wiring, the provisioner's report and the service's readiness report, or a memoized
-/// `None` when no mmio virtio-rng device is attached (milestone 145 (a test that needs hardware the
+/// `None` when no PCIe virtio-rng device is attached (milestone 145 (a test that needs hardware the
 /// boot doesn't have can say so)), so a bare board boot probes once.
 ///
 /// Once per boot, because the seal is irreversible: a second provisioner would `CALL` an endpoint
@@ -25,7 +25,7 @@ pub(super) fn provisioned() -> Option<(cs::Wiring, [u64; 3], [u64; 3])> {
 
     if !DONE.load(Ordering::Acquire) {
         let rng = program("entropy").expect("no entropy program in the initial ramdisk");
-        let Some(e) = entropy_service::ensure(rng, entropy_service::Bus::Mmio) else {
+        let Some(e) = entropy_service::ensure(rng, entropy_service::Bus::Pci) else {
             DONE.store(true, Ordering::Release);
             return None;
         };
@@ -86,7 +86,7 @@ pub(super) fn provisioned() -> Option<(cs::Wiring, [u64; 3], [u64; 3])> {
 #[test_case]
 fn provisioning_fills_the_store_and_the_seal_closes_it() {
     let Some((_, report, ready)) = provisioned() else {
-        crate::testing::skip!("no virtio-rng device on the mmio bus (NIFE_RNG not set?)");
+        crate::testing::skip!("no virtio-rng device on the pcie bus (NIFE_RNG not set?)");
     };
     assert_eq!(report[0], cs::RPT_DONE, "the provisioner did not report");
     let codes = report[1];
@@ -154,7 +154,7 @@ fn provisioning_fills_the_store_and_the_seal_closes_it() {
 #[test_case]
 fn a_client_gets_a_correct_yes_or_no_and_nothing_else() {
     let Some((w, _, _)) = provisioned() else {
-        crate::testing::skip!("no virtio-rng device on the mmio bus (NIFE_RNG not set?)");
+        crate::testing::skip!("no virtio-rng device on the pcie bus (NIFE_RNG not set?)");
     };
     let cli = program("credentialer_test_client")
         .expect("no credentialer_test_client program in the initial ramdisk");
@@ -200,7 +200,7 @@ fn a_client_gets_a_correct_yes_or_no_and_nothing_else() {
 #[test_case]
 fn the_same_endowment_cannot_write_the_store() {
     let Some((w, _, _)) = provisioned() else {
-        crate::testing::skip!("no virtio-rng device on the mmio bus (NIFE_RNG not set?)");
+        crate::testing::skip!("no virtio-rng device on the pcie bus (NIFE_RNG not set?)");
     };
     let cli = program("credentialer_test_client")
         .expect("no credentialer_test_client program in the initial ramdisk");

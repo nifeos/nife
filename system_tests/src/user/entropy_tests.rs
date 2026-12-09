@@ -65,18 +65,35 @@ fn assert_unpredictable(words: &[u64; WORDS], what: &str) {
     }
 }
 
-/// **The headline, over virtio-mmio.** A client that holds one endpoint and no device gets
-/// bytes off a real random-number generator, 512 of them, across a refill, all different.
+/// **The one virtio-mmio device each runner keeps is unconfined, and no driver is started for
+/// it** (milestone 1203 (the aarch64 and riscv64 runners move virtio to PCI behind their IOMMU)).
+/// No IOMMU fronts the mmio bus, so nothing could confine a driver's DMA: the boot reports the
+/// device and leaves it alone. Asserted by what the kernel holds for it: no transport is registered
+/// for its slot and its interrupt line has no route, the two things starting a driver does first.
 ///
 /// Falsification: unfalsified. Nobody has yet broken the code it guards to watch this test go
 /// red.
 #[test_case]
-fn a_client_obtains_unpredictable_bytes_from_a_virtual_io_rng_over_mmio() {
-    let Some(w) = start(Bus::Mmio) else {
-        crate::testing::skip!("no virtio-rng device on the mmio bus (NIFE_RNG not set?)");
+fn the_kept_virtio_mmio_device_is_unconfined_and_has_no_driver() {
+    if !cfg!(target_arch = "aarch64") {
+        crate::testing::skip!("this runner still drives its virtio-mmio devices (milestone 1203)");
+    }
+    let Some(d) = entropy_service::kept_mmio_device() else {
+        skip_unless_required!(
+            MMIO_RNG_KEPT,
+            "no virtio-mmio device on this bus (NIFE_RNG not set?)"
+        );
     };
-    let words = draw(&w);
-    assert_unpredictable(&words, "mmio");
+    assert!(
+        !d.registered,
+        "a transport is registered for the kept virtio-mmio device at {:#x}: a driver was started \
+         on a device no IOMMU confines",
+        d.mmio_phys
+    );
+    assert!(
+        d.line_free,
+        "the kept virtio-mmio device's interrupt line is held: something bound a route to it",
+    );
 }
 
 /// **The same service, the same binary, over PCIe** (DECISIONS §18 (the PCIe transport: one driver,
@@ -90,7 +107,7 @@ fn a_client_obtains_unpredictable_bytes_from_a_virtual_io_rng_over_mmio() {
 fn a_client_obtains_unpredictable_bytes_from_a_virtual_io_rng_over_pcie() {
     let Some(w) = start(Bus::Pci) else {
         skip_unless_required!(
-            X86_RNG_ATTACHED,
+            PCI_RNG_ATTACHED,
             "no virtio-rng device on the pcie bus (NIFE_RNG not set?)"
         );
     };
@@ -177,7 +194,7 @@ fn two_entropy_services_on_two_devices_do_not_produce_the_same_bytes() {
     };
     let Some(pci) = start(Bus::Pci) else {
         skip_unless_required!(
-            X86_RNG_ATTACHED,
+            PCI_RNG_ATTACHED,
             "no virtio-rng device on the pcie bus (NIFE_RNG not set?)"
         );
     };
@@ -199,8 +216,11 @@ fn two_entropy_services_on_two_devices_do_not_produce_the_same_bytes() {
 /// draw afterwards proves.
 #[test_case]
 fn a_reply_never_delivers_more_bytes_than_it_says() {
-    let Some(w) = start(Bus::Mmio) else {
-        crate::testing::skip!("no virtio-rng device on the mmio bus (NIFE_RNG not set?)");
+    let Some(w) = start(Bus::Pci) else {
+        skip_unless_required!(
+            PCI_RNG_ATTACHED,
+            "no virtio-rng device on the pcie bus (NIFE_RNG not set?)"
+        );
     };
 
     let mut buf = [0xAAu8; 8];
@@ -269,8 +289,11 @@ fn a_reply_never_delivers_more_bytes_than_it_says() {
 /// crossed an internal refill boundary without repeating itself.
 #[test_case]
 fn a_fill_gathers_across_round_trips() {
-    let Some(w) = start(Bus::Mmio) else {
-        crate::testing::skip!("no virtio-rng device on the mmio bus (NIFE_RNG not set?)");
+    let Some(w) = start(Bus::Pci) else {
+        skip_unless_required!(
+            PCI_RNG_ATTACHED,
+            "no virtio-rng device on the pcie bus (NIFE_RNG not set?)"
+        );
     };
 
     let mut a = [0u8; 32];
