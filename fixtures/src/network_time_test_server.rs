@@ -103,7 +103,7 @@ const PAGE_FRAME_VA: u64 = moho_abi::layout::PAIR_PAGES
     .page(0x0000_0000_00A0_0000)
     .start();
 
-// SAFETY: the `OPERATION_ATTACH_SHARED_PAGE` arm below maps one page read/write at PAGE_FRAME_VA, and it is
+// SAFETY: the `Operation::ATTACH_SHARED_PAGE` arm below maps one page read/write at PAGE_FRAME_VA, and it is
 // the first request the client makes, before any access through `SHARED_FRAME` (milestone 139 (drive the unsafe count down)).
 static SHARED_FRAME: Frame = unsafe { Frame::new(PAGE_FRAME_VA) };
 
@@ -123,13 +123,14 @@ fn server(variant: u64, claimed_nanoseconds: u64) -> ! {
 
     loop {
         let req = receive_request(STACK);
-        let (w0, w1) = (req.w0, req.w1);
+        let w1 = req.w1;
+        let decoded = Operation::decode(req.w0, req.w1);
         // net_stack's own split (milestone 706 (a `CALL` server can tell a Reply from a
         // delegation)): ATTACH takes a delegation, every other operation a Reply.
         let to = match req.delivered {
             // A SEND_CAPABILITY: the client's shared frame, which we map for ourselves and then drop the
             // capability for, because the mapping outlives it. No reply; nobody is waiting.
-            Delivered::Delegation(frame) if w0 == OPERATION_ATTACH_SHARED_PAGE => {
+            Delivered::Delegation(frame) if decoded == Ok(Operation::ATTACH_SHARED_PAGE) => {
                 map_page_frame(frame, PAGE_FRAME_VA, true, MEMORY_REGION);
                 capability_delete(frame);
                 continue;
@@ -139,8 +140,12 @@ fn server(variant: u64, claimed_nanoseconds: u64) -> ! {
         let Some(to) = to else {
             continue;
         };
-        match w0 {
-            OPERATION_OPEN_UDP | OPERATION_OPEN_TCP => {
+        let Ok(operation) = decoded else {
+            reply(to, REPLY_ERROR, 0);
+            continue;
+        };
+        match operation {
+            Operation::OPEN_UDP | Operation::OPEN_TCP => {
                 // The opened socket's capability, as `net_stack` hands one over.
                 let socket = badge(MINT, SOCKET_BADGE_BIT | 1);
                 if socket < 0 {
@@ -152,7 +157,7 @@ fn server(variant: u64, claimed_nanoseconds: u64) -> ! {
                 }
                 capability_delete(socket as u64);
             }
-            OPERATION_SEND_TO => {
+            Operation::SEND_TO => {
                 // The length the client declared, which is how the real server learns it too.
                 let mut wire = [0u8; network_time_protocol::PACKET_BYTES];
                 let n = SHARED_FRAME.payload_read(
@@ -175,12 +180,12 @@ fn server(variant: u64, claimed_nanoseconds: u64) -> ! {
                     );
                 }
             }
-            OPERATION_RECEIVE => {
+            Operation::RECEIVE => {
                 SHARED_FRAME.payload_write(&pending[..pending_len]);
                 SHARED_FRAME.set_header_length(pending_len as u16);
                 reply(to, pending_len as u64, 0);
             }
-            OPERATION_CLOSE => {
+            Operation::CLOSE => {
                 reply(to, REPLY_OK, 0);
             }
             _ => {

@@ -42,9 +42,9 @@ doc_markdown = "warn"
 # `unstable` builds the reboot object, so every program built on this crate may name it
 # (decision 1128 step 10).
 moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "b710d5977191dd44a6f802eb9312369351e875c6", features = ["unstable"] }
-current_cpu_contract = { version = "0.1.0", path = "../current_cpu_contract" }
+current_cpu_contract = { version = "0.2.0", path = "../current_cpu_contract" }
 # The socket contract's frame layout: `socket_frame::Frame` reads and writes the shared frame
 # through it. Dependency-free and no_std,
 # like the protocol crates above. The type lives here rather than in socket_contract because a
 # contract crate never links the runtime: the dependency runs from this crate to that one.
-socket_contract = { version = "0.1.0", path = "../socket_contract" }
+socket_contract = { version = "0.2.0", path = "../socket_contract" }

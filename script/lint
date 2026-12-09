@@ -4293,10 +4293,17 @@ python3 helpers/record_root.py --check
 echo "==> the region claim protocol has one decision path"
 # lint-scope: code
 python3 - <<'REGIONCLAIM'
+import os
 import re
 import sys
 
 TABLE = "crates/memory_regions/src/table.rs"
+# The table is split along its seams (§282), so its parent is an index and the code lives in the
+# children of `table/`. The surface is the parent and every child except the ones that are not
+# surface: the host tests, the loom model and the Kani-only module build under `cfg(test)`,
+# `cfg(loom)` and `cfg(kani)`, and are allowed the private internals.
+TABLE_DIR = "crates/memory_regions/src/table"
+NOT_SURFACE = {"tests.rs", "interleavings.rs", "verification.rs"}
 KERNEL = "kernel/src/memory_region.rs"
 
 # (owner, name, receiver). Owner is the `impl` a method sits in, `-` for a free item; receiver is
@@ -4396,7 +4403,21 @@ FREE_SITES = {
 
 
 def public_surface(path):
-    """Every item this module exports, as (owner, name, receiver).
+    """Every item the table module exports, as (owner, name, receiver), read from the parent index
+    and from every child file beside it in `table/` that is not a test, loom or Kani module.
+
+    A `pub use` of one of those children is the index naming a child's item, which the child's own
+    `pub` declares and this reads there, so it is not a second item.
+    """
+    children = sorted(f for f in os.listdir(TABLE_DIR) if f.endswith(".rs") and f not in NOT_SURFACE)
+    found = _file_surface(path, {f[:-3] for f in children})
+    for child in children:
+        found |= _file_surface(os.path.join(TABLE_DIR, child), set())
+    return found
+
+
+def _file_surface(path, child_modules):
+    """One file's items, as (owner, name, receiver).
 
     Read lexically rather than with rustdoc's JSON because this has to run in `script/lint`, which
     is seconds and needs no nightly rustdoc; the file is 400 lines of ordinary formatted Rust and
@@ -4416,6 +4437,8 @@ def public_surface(path):
         r"^[ \t]*pub (?:const )?(fn|const|struct|enum|type|mod|use)\s+(\w+)([^{;]*)", text, re.M
     ):
         kind, name, rest = m.group(1), m.group(2), m.group(3)
+        if kind == "use" and name in child_modules:
+            continue
         owner = "-"
         for start, who in owners:
             if start < m.start():

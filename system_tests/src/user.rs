@@ -725,6 +725,12 @@ mod unmap_tests;
 #[cfg(test)]
 mod running_space_tests;
 
+/// **A thread enters user mode only inside the user half**: `CONFIGURE` refuses an entry or stack
+/// pointer outside it on all three architectures, and on `x86_64` `isr_restore` refuses a return to
+/// ring 3 at a RIP outside it and the top page of the user half is never mapped.
+#[cfg(test)]
+mod user_half_entry_tests;
+
 /// **`ThreadControlBlock::SUSPEND` and `RESUME` from the system call boundary** (DECISIONS §300 (the
 /// paused state, a TCB verb, silent)): a user thread stops, resumes with its registers, obeys only a
 /// TCB capability with `WRITE`, and dies with its region while stopped. Cross-ISA, one hand-written

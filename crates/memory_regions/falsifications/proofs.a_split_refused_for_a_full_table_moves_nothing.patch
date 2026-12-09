@@ -7,11 +7,11 @@ region that does not exist.
 
 Expected to fail: the harness's `assert!(run.unmoved_since(before), "a refusal moved something")`.
 
-diff --git a/crates/memory_regions/src/table.rs b/crates/memory_regions/src/table.rs
-index 560f293..ba07505 100644
---- a/crates/memory_regions/src/table.rs
-+++ b/crates/memory_regions/src/table.rs
-@@ -456,6 +456,12 @@ impl<const N: usize> RegionTable<N> {
+diff --git a/crates/memory_regions/src/table/region_table.rs b/crates/memory_regions/src/table/region_table.rs
+index cb761d51e0..d3d96ac27b 100644
+--- a/crates/memory_regions/src/table/region_table.rs
++++ b/crates/memory_regions/src/table/region_table.rs
+@@ -147,6 +147,12 @@ impl<const N: usize> RegionTable<N> {
          if !self.can_charge(parent, Counted::Region) {
              return None;
          }
@@ -24,7 +24,7 @@ index 560f293..ba07505 100644
          let child = self
              .table
              .insert_with_key(|_| Region {
-@@ -472,14 +478,6 @@ impl<const N: usize> RegionTable<N> {
+@@ -163,14 +169,6 @@ impl<const N: usize> RegionTable<N> {
                  live: Ceilings::ZERO,
              })
              .ok()?;

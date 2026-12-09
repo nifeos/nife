@@ -1,25 +1,30 @@
 Falsifies `kernel::system_call::proofs::every_page_between_the_checked_ends_is_itself_a_user_page`.
 
 The defect is the widening the harness's doc names as the thing that would break it silently: the
-low half stops being a contiguous prefix of the address space. `Half::Low` here also admits the
-band at `top == 2`, as a second user island. Both ends of a run can then sit in user bands while
-the pages between them (band 1) are not user pages, and the map loop, which checks only the two
-ends, walks straight through them. The patch is in `crates/page_tables`, the code the harness's guard
-model calls, so the harness is untouched.
+user addresses stop being a contiguous prefix of the address space. The gate,
+`is_user_page_virtual_address`, also admits the band at `top == 2` (the address shifted right by
+`SPLIT_SHIFT`), as a second user island. The widening is in the gate itself, not in the half test
+alone, because the gate's own `LOW_HALF_MAPPING_END` bound would refuse an island beyond the low
+half by itself. Both ends of a run can then sit in user bands while the pages between them (band 1)
+are not user pages, and the map loop, which checks only the two ends, walks straight through them.
+The patch is in `crates/page_tables`, the code the harness's guard model calls, so the harness is
+untouched.
 
 Expected to fail: the harness's last assertion, `is_user_page_virtual_address(page_va)` ("every page the map loop touches is an
 aligned user-half page"), at the middle page `k` the solver picks.
 
 diff --git a/crates/page_tables/src/page_format.rs b/crates/page_tables/src/page_format.rs
-index 0e136dc39..ca8d4a566 100644
 --- a/crates/page_tables/src/page_format.rs
 +++ b/crates/page_tables/src/page_format.rs
-@@ -114,7 +114,7 @@ pub trait PageFormat {
-     fn is_in_half(half: Half, virtual_address: u64) -> bool {
-         let top = virtual_address >> Self::SPLIT_SHIFT;
-         match half {
--            Half::Low => top == 0,
-+            Half::Low => top == 0 || top == 2,
-             Half::High => top == (u64::MAX >> Self::SPLIT_SHIFT),
-         }
-     }
+@@ -46,9 +46,9 @@ pub enum Half {
+ /// assert_eq!(PAGE_SIZE, 4096);
+ /// ```
+ pub fn is_user_page_virtual_address<F: PageFormat>(virtual_address: u64) -> bool {
+-    F::is_in_half(Half::Low, virtual_address)
++    (F::is_in_half(Half::Low, virtual_address) && virtual_address < F::LOW_HALF_MAPPING_END
++        || virtual_address >> F::SPLIT_SHIFT == 2)
+         && virtual_address.is_multiple_of(PAGE_SIZE)
+-        && virtual_address < F::LOW_HALF_MAPPING_END
+ }
+ 
+ /// **The seam between the shared walk and a hardware page-table format.**

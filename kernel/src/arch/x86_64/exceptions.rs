@@ -325,6 +325,15 @@ fn count_device_vector_arrival(vector: u64) {
 /// **How many user-mode faults were taken.**
 pub static USER_FAULTS: AtomicUsize = AtomicUsize::new(0);
 
+/// **How many returns to ring 3 `isr_restore` refused** because the frame's RIP lay outside the
+/// user half (trap.s says why such an `iretq` would fault in ring 0). Each one killed its thread
+/// through [`x86_refuse_user_return`]. Read by the system test that drives one; it rises only here,
+/// which is what tells the check apart from QEMU's TCG, which would fault the thread in ring 3
+/// anyway.
+///
+/// Name: provisional (lane/x86-noncanonical-user-rip, 2026-12-08 UTC).
+pub static REFUSED_USER_RETURNS: AtomicUsize = AtomicUsize::new(0);
+
 /// **How many breakpoints were taken.** `int3`, vector 3, which is what [`self_test`] uses to prove
 /// the trap path round-trips.
 pub(crate) static BRK_COUNT: AtomicUsize = AtomicUsize::new(0);
@@ -603,7 +612,9 @@ unsafe extern "C" {
 ///
 /// # BUGS
 /// The return is `iretq`, not `sysretq`, which faults in ring 0 on the user's stack for a
-/// non-canonical `rcx` (CVE-2012-0217). See nifeos/record:notes/x86-port/traps.md.
+/// non-canonical `rcx` (CVE-2012-0217). See nifeos/record:notes/x86-port/traps.md. `iretq` to a
+/// non-canonical RIP faults in ring 0 as well, so `isr_restore` (trap.s) refuses that return and
+/// kills the thread through [`x86_refuse_user_return`] before it can.
 ///
 /// # Safety
 /// Called only from `x86_system_call_entry`, which has just constructed a complete [`TrapFrame`] at the
@@ -966,6 +977,27 @@ fn user_fault(frame: &TrapFrame, vector: u64) -> ! {
     // is `exit`'s unsupervised path (Finished, reaped by the next thread). See DECISIONS §26 and
     // sched::depart. `frame.rip` is the faulting pc, `address` the faulting address.
     crate::sched::fault(frame.rip, address);
+}
+
+/// **`isr_restore` refused to return to ring 3**: the frame's RIP lies outside the user half, so
+/// its `iretq` would raise `#GP` in ring 0 holding the user's GS base (trap.s). Record the return as
+/// the general-protection fault ring 3 would have taken there, vector 13 with error code 0, and kill
+/// the thread through [`user_fault`], which never returns.
+///
+/// Name: provisional (lane/x86-noncanonical-user-rip, 2026-12-08 UTC).
+///
+/// # Safety
+/// Called only from `isr_refuse_user_return` in trap.s, with the complete [`TrapFrame`] `isr_restore`
+/// was about to load, at the top of the current thread's kernel stack, with the kernel's GS base and
+/// interrupts off. Nothing else may call it.
+#[unsafe(no_mangle)]
+pub(crate) unsafe extern "C" fn x86_refuse_user_return(frame: *mut TrapFrame) -> ! {
+    // SAFETY: `isr_restore` passes the frame it was restoring, which lies directly at its `rsp`.
+    let frame = unsafe { &mut *frame };
+    REFUSED_USER_RETURNS.fetch_add(1, Ordering::Relaxed);
+    frame.vector = 13;
+    frame.error_code = 0;
+    user_fault(frame, 13)
 }
 
 /// Print what the hardware walked for a user page fault, level by level, beside the thread's own
