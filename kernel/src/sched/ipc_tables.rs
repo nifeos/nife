@@ -280,24 +280,28 @@ pub(super) type InterProcessCommunicationTablesGuard<'a> =
     crate::sync::InterruptSafeTicketGuard<'a, Option<IpcTables>>;
 
 /// **Take [`IPC_TABLES`], run `f` holding it, and return how many counter ticks the lock took to get
-/// and what `f` returned.** A system-test seam: the wait test
+/// and what `queued` and `f` returned.** A system-test seam: the wait test
 /// (`inter_process_communication_tables_wait_tests`) contends the lock from every core through it.
 ///
-/// Interrupts are masked before the first counter read, so the wait is the lock's alone and no
-/// interrupt handler's. `f` runs with the lock held and interrupts masked, so it must take no lock
-/// of rank `IPC_TABLES` or above.
+/// `queued` runs once this core holds its place in line (after the ticket lock draws its ticket),
+/// and the wait counts from there, so it is the lock's alone: neither an interrupt handler nor the
+/// host descheduling this core before it joined the line adds to it. Interrupts are masked for the
+/// whole call. `queued` and `f` run with interrupts masked, and `f` with the lock held, so neither
+/// may take a lock of rank `IPC_TABLES` or above.
 ///
 /// Name: provisional, minted 2026-12-08 (UTC) by lane/ipc-tables-ticket-lock.
 #[cfg(feature = "system_tests")]
-pub fn with_inter_process_communication_tables_held<R>(f: impl FnOnce() -> R) -> (u64, R) {
-    let was_enabled = crate::arch::interrupts::disable();
-    let start = crate::arch::timer::now();
-    let guard = IPC_TABLES.lock();
+pub fn with_inter_process_communication_tables_held<Q, R>(
+    queued: impl FnOnce() -> Q,
+    f: impl FnOnce() -> R,
+) -> (u64, Q, R) {
+    let mut joined = None;
+    let guard = IPC_TABLES.lock_queued(|| joined = Some((crate::arch::timer::now(), queued())));
+    let (start, queued) = joined.expect("lock_queued calls queued before it returns");
     let waited = crate::arch::timer::now().saturating_sub(start);
     let result = f();
     drop(guard);
-    crate::arch::interrupts::restore(was_enabled);
-    (waited, result)
+    (waited, queued, result)
 }
 
 /// The scheduler before anything is in it, as an installed scheduler, in `.rodata`. [`initialize`]

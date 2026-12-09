@@ -208,6 +208,14 @@ pub trait RawSpinLock<T> {
     #[cfg_attr(not(feature = "lock_wait"), allow(dead_code))] // `lock_wait`'s timing is the one caller
     fn try_lock(&self) -> Option<Self::Guard<'_>>;
 
+    /// Spin until held, calling `queued` once this taker holds its place in line: after a
+    /// [`TicketLock`] draws its ticket, and before a [`SpinLock`]'s first attempt, since a
+    /// test-and-set lock keeps no line. For a test that counts the takers who entered ahead of it.
+    ///
+    /// Name: provisional, minted 2026-12-09 (UTC) by lane/ipc-tables-ticket-lock.
+    #[cfg(feature = "system_tests")]
+    fn lock_queued(&self, queued: impl FnOnce()) -> Self::Guard<'_>;
+
     /// Release the lock, whoever holds it.
     ///
     /// # Safety
@@ -232,6 +240,12 @@ impl<T> RawSpinLock<T> for SpinLock<T> {
         SpinLock::try_lock(self)
     }
 
+    #[cfg(feature = "system_tests")]
+    fn lock_queued(&self, queued: impl FnOnce()) -> Self::Guard<'_> {
+        queued();
+        SpinLock::lock(self)
+    }
+
     unsafe fn force_unlock(&self) {
         // SAFETY: the trait method's contract is the crate method's, forwarded unweakened.
         unsafe { SpinLock::force_unlock(self) }
@@ -252,6 +266,11 @@ impl<T> RawSpinLock<T> for TicketLock<T> {
     #[inline(always)]
     fn try_lock(&self) -> Option<Self::Guard<'_>> {
         TicketLock::try_lock(self)
+    }
+
+    #[cfg(feature = "system_tests")]
+    fn lock_queued(&self, queued: impl FnOnce()) -> Self::Guard<'_> {
+        TicketLock::lock_queued(self, queued)
     }
 
     unsafe fn force_unlock(&self) {
@@ -339,16 +358,7 @@ impl<T, L: RawSpinLock<T>> InterruptSafeMutualExclusionLock<T, L> {
     /// `lock` is one call in the gate's -O0 build.
     #[inline(always)]
     fn lock_masked(&self, interrupts_were_enabled: bool) -> InterruptSafeGuard<'_, T, L> {
-        // Interrupts are off until the guard's `drop`, so nothing else touches this held-rank.
-        let held_rank = &crate::cpu::current().held_rank;
-        let held = held_rank.load(Ordering::Relaxed);
-
-        // The check stays inline and its failure does not: see `lock_order_violation`.
-        if self.rank >= held {
-            lock_order_violation(self.rank, held);
-        }
-
-        held_rank.store(self.rank, Ordering::Relaxed);
+        let held = self.enter_rank();
 
         // `try_lock` is the compare-and-swap `lock` opens with, so only a contended acquisition
         // pays for the timing.
@@ -369,6 +379,41 @@ impl<T, L: RawSpinLock<T>> InterruptSafeMutualExclusionLock<T, L> {
             guard: ManuallyDrop::new(guard),
             interrupts_were_enabled,
             previous_rank: held,
+        }
+    }
+
+    /// Check this lock's rank against the one this core holds, take it as the held rank, and
+    /// return the one it replaces for the guard to restore. Interrupts must be masked; panics on a
+    /// lock-order violation.
+    #[inline(always)]
+    fn enter_rank(&self) -> u32 {
+        // Interrupts are off until the guard's `drop`, so nothing else touches this held-rank.
+        let held_rank = &crate::cpu::current().held_rank;
+        let held = held_rank.load(Ordering::Relaxed);
+
+        // The check stays inline and its failure does not: see `lock_order_violation`.
+        if self.rank >= held {
+            lock_order_violation(self.rank, held);
+        }
+
+        held_rank.store(self.rank, Ordering::Relaxed);
+        held
+    }
+
+    /// [`lock`](Self::lock), calling `queued` with interrupts masked once this core holds its
+    /// place in line ([`RawSpinLock::lock_queued`]). For a system test that counts the takers who
+    /// entered ahead of it; it skips `lock_wait`'s timing.
+    ///
+    /// Name: provisional, minted 2026-12-09 (UTC) by lane/ipc-tables-ticket-lock.
+    #[cfg(feature = "system_tests")]
+    pub(crate) fn lock_queued(&self, queued: impl FnOnce()) -> InterruptSafeGuard<'_, T, L> {
+        let interrupts_were_enabled = interrupts::disable();
+        let previous_rank = self.enter_rank();
+        let guard = self.inner.lock_queued(queued);
+        InterruptSafeGuard {
+            guard: ManuallyDrop::new(guard),
+            interrupts_were_enabled,
+            previous_rank,
         }
     }
 

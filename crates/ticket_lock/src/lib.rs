@@ -185,6 +185,23 @@ impl<T: ?Sized> TicketLock<T> {
         self.wait_for(ticket)
     }
 
+    /// **Take the lock as [`lock`](Self::lock) does, calling `queued` once this taker holds its
+    /// place in line**: after it draws its ticket and before it waits. Every taker `queued` sees
+    /// enter before this one drew before it.
+    ///
+    /// For a caller that measures its own wait from the moment it joined the queue, such as a test
+    /// that counts how many takers entered ahead of it. Counted from before the call instead, the
+    /// count also holds every taker that entered while this one was interrupted or descheduled on
+    /// its way to the draw, which the lock's order does not cover.
+    ///
+    /// Name: provisional, minted 2026-12-09 (UTC) by lane/ipc-tables-ticket-lock.
+    #[inline(always)]
+    pub fn lock_queued(&self, queued: impl FnOnce()) -> TicketLockGuard<'_, T> {
+        let ticket = self.draw();
+        queued();
+        self.wait_for(ticket)
+    }
+
     /// **Take the lock only if nobody holds it or waits for it.** [`None`] means another taker held
     /// a ticket at some moment during the call.
     ///
@@ -492,6 +509,40 @@ mod tests {
                 w.join().unwrap();
             }
             assert_eq!(*lock.lock(), [1, 2, 3]);
+        });
+    }
+
+    #[test]
+    fn lock_queued_calls_queued_once_after_the_draw_and_before_the_wait() {
+        bounded("lock_queued calls queued in line", || {
+            let lock = Arc::new(TicketLock::new(0u32));
+            let held = lock.lock();
+            let (sender, receiver) = mpsc::channel();
+            let mine = Arc::clone(&lock);
+            let waiter = thread::spawn(move || {
+                let mut calls = 0;
+                let mut guard = mine.lock_queued(|| {
+                    calls += 1;
+                    // Drawn: the held lock's ticket 0 and this one, 1. Not yet served.
+                    sender
+                        .send((
+                            mine.next.load(Ordering::Relaxed),
+                            mine.serving.load(Ordering::Relaxed),
+                        ))
+                        .unwrap();
+                });
+                *guard += 1;
+                calls
+            });
+            assert_eq!(
+                receiver.recv().unwrap(),
+                (2, 0),
+                "queued ran before the draw, or after the wait"
+            );
+            assert_eq!(*held, 0, "the waiter entered while the lock was held");
+            drop(held);
+            assert_eq!(waiter.join().unwrap(), 1, "queued ran other than once");
+            assert_eq!(*lock.lock(), 1);
         });
     }
 }

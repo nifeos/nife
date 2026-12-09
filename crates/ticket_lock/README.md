@@ -11,8 +11,9 @@ poison: a panic while holding drops the guard, which releases the lock and leave
 panic left it. It does not mask interrupts; code that takes the lock from an interrupt handler wraps
 it in a type that does. Its guard is `Send` when `T` is, which the standard library's is not.
 
-`TicketLock::new` is `const`, so a static can hold one. `lock` waits its turn, `try_lock` takes the
-lock only when nobody holds or waits for it, and the standard library's `get_mut`, `into_inner`,
+`TicketLock::new` is `const`, so a static can hold one. `lock` waits its turn, `lock_queued` does
+the same and calls a closure once the taker holds its place in line, `try_lock` takes the lock only
+when nobody holds or waits for it, and the standard library's `get_mut`, `into_inner`,
 `Default`, `From<T>` and `Debug` behave as they do on `std::sync::Mutex`. A debug print goes through
 `try_lock` and prints `<locked>` rather than spin. `T` may be unsized.
 

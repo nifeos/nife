@@ -16,7 +16,7 @@ const SAMPLES: usize = 4096;
 /// Each timed acquisition's wait, in counter ticks.
 static WAITS: [AtomicU64; SAMPLES] = [const { AtomicU64::new(0) }; SAMPLES];
 /// Each timed acquisition's overtakes: how many times another core took the lock between the
-/// measuring core reading [`ACQUISITIONS`] and holding the lock itself.
+/// measuring core joining the line and holding the lock itself.
 static OVERTAKES: [AtomicU64; SAMPLES] = [const { AtomicU64::new(0) }; SAMPLES];
 /// Every contending core's acquisitions, counted inside the lock.
 static ACQUISITIONS: AtomicU64 = AtomicU64::new(0);
@@ -68,11 +68,11 @@ fn microseconds(ticks: u64) -> u64 {
 /// counts, each time, how often the others took it while this core waited.
 ///
 /// A ticket lock lets each other core in at most once ahead of a waiter (it may already hold a
-/// ticket), so a waiter's overtakes stay at or below the number of contending cores; the
-/// measurement adds the few acquisitions between reading the count and drawing the ticket. The
-/// test allows one sample in a hundred over that bound, for a virtual CPU the host deschedules in
-/// that window. A test-and-set lock lets a releasing core retake the lock before the waiter, and
-/// on a loaded KVM host overtakes then run to the thousands. On an idle host, and under TCG, a
+/// ticket), so no wait is overtaken more times than there are contending cores. The count starts
+/// once the waiter holds its ticket, in the seam's `queued`; counted from before the call, it also
+/// held the takers that entered while a timer interrupt or the host held this core up on its way
+/// to the draw, up to twice the bound under TCG. A test-and-set lock lets a releasing core retake
+/// the lock before the waiter, and on a loaded KVM host overtakes then run to the thousands. On an idle host, and under TCG, a
 /// test-and-set lock often passes too, so the replay needs load (the falsification says how much).
 /// The longest and median wait and the contending cores' acquisitions per millisecond are printed
 /// on an `ipc-tables-wait:` line.
@@ -97,10 +97,13 @@ fn a_waiter_for_the_tables_lock_is_overtaken_at_most_once_per_core() {
         sched::spawn_on(core, move || {
             STARTED.fetch_add(1, Ordering::SeqCst);
             while !STOP.load(Ordering::Relaxed) {
-                sched::with_inter_process_communication_tables_held(|| {
-                    ACQUISITIONS.fetch_add(1, Ordering::Relaxed);
-                    crate::arch::timer::spin_for(hold);
-                });
+                sched::with_inter_process_communication_tables_held(
+                    || (),
+                    || {
+                        ACQUISITIONS.fetch_add(1, Ordering::Relaxed);
+                        crate::arch::timer::spin_for(hold);
+                    },
+                );
             }
             FINISHED.fetch_add(1, Ordering::SeqCst);
         })
@@ -114,10 +117,10 @@ fn a_waiter_for_the_tables_lock_is_overtaken_at_most_once_per_core() {
     let started_at = crate::arch::timer::now();
     let acquired_before = ACQUISITIONS.load(Ordering::Relaxed);
     for (wait, overtakes) in WAITS.iter().zip(&OVERTAKES) {
-        let before = ACQUISITIONS.load(Ordering::Relaxed);
-        let (waited, after) = sched::with_inter_process_communication_tables_held(|| {
-            ACQUISITIONS.load(Ordering::Relaxed)
-        });
+        let (waited, before, after) = sched::with_inter_process_communication_tables_held(
+            || ACQUISITIONS.load(Ordering::Relaxed),
+            || ACQUISITIONS.load(Ordering::Relaxed),
+        );
         wait.store(waited, Ordering::Relaxed);
         overtakes.store(after - before, Ordering::Relaxed);
     }
@@ -133,7 +136,7 @@ fn a_waiter_for_the_tables_lock_is_overtaken_at_most_once_per_core() {
     let longest = order_statistic(&WAITS, SAMPLES - 1);
     let median = order_statistic(&WAITS, SAMPLES / 2);
     let most_overtakes = order_statistic(&OVERTAKES, SAMPLES - 1);
-    let bound = u64::from(others) + 1;
+    let bound = u64::from(others);
     let over_bound = OVERTAKES
         .iter()
         .filter(|o| o.load(Ordering::Relaxed) > bound)
@@ -148,7 +151,7 @@ fn a_waiter_for_the_tables_lock_is_overtaken_at_most_once_per_core() {
         contended.saturating_mul(crate::arch::timer::frequency() / 1000) / elapsed.max(1),
     );
     assert!(
-        over_bound <= SAMPLES / 100,
+        over_bound == 0,
         "{over_bound} of {SAMPLES} waits for IPC_TABLES were overtaken more than {bound} times \
          ({others} other cores contending; the most was {most_overtakes}); a ticket lock allows \
          each other core in once"

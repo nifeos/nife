@@ -6,7 +6,7 @@ The defect is `IPC_TABLES` on a test-and-set lock, the lock it had before the ti
 that releases it and retakes it at once usually wins against a core already waiting, so a waiter is
 overtaken many times by one core.
 
-Expected to fail: the final `assert!`, with far more than one sample in a hundred over the bound.
+Expected to fail: the final `assert!`, with waits overtaken more times than there are other cores.
 Confirmed red on 2026-12-08 (UTC) on x86_64 under KVM, eight cores per guest, twelve guests at
 once: 24 of 24 guests red, the most overtakes in one wait between 63 and 2,996. Alone on the host
 it is red in 2 of 9 guests at two to eight cores, and under TCG at two cores it passed, so the
@@ -32,4 +32,4 @@ diff --git a/kernel/src/sched/ipc_tables.rs b/kernel/src/sched/ipc_tables.rs
 +    crate::sync::InterruptSafeGuard<'a, Option<IpcTables>>;
  
  /// **Take [`IPC_TABLES`], run `f` holding it, and return how many counter ticks the lock took to get
- /// and what `f` returned.** A system-test seam: the wait test
+ /// and what `queued` and `f` returned.** A system-test seam: the wait test
