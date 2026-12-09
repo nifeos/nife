@@ -10,18 +10,23 @@
 //! Each word is an `AtomicU64` the writer updates in place, one writer per word, with relaxed
 //! stores and no sequence counter. A reader loads the words one at a time, so **the words are not
 //! consistent with each other**: a sum of busy and idle ticks may mix two instants. [`Snapshot`] is
-//! one copy of the page taken once, and it carries that same limit. The
-//! design is deliberate. A reader that needs only each word's own value never waits for the
+//! one copy of the page taken once, and it carries that same limit. The design is deliberate. A reader that needs only each word's own value never waits for the
 //! writer, and the page needs no lock a read-only mapping could not take.
 //!
 //! # Layout
 //!
 //! The page is [`PAGE_WORDS`] words of eight bytes: a header line of [`word::LINE_WORDS`] words, then
-//! one such line per possible cpu. The header holds the magic at word 0, the frame size at 1, the tick rate
-//! at 2, the total and free frame counts at 3 and 4, and the version at 5. Words 6 and 7 of the
-//! header and words 6 and 7 of every cpu line are reserved and read zero. A later writer may assign
-//! one under the same [`VERSION`] only if a reader that does not know it is still right to read
-//! zero there; any other change bumps [`VERSION`] and re-mints [`MAGIC`]'s digit in one change.
+//! one such line per possible cpu. The header holds the magic at word 0, the frame size at 1, the
+//! tick rate at 2, and the total and free frame counts at 3 and 4. Words 5 to 7 of the header and
+//! words 6 and 7 of every cpu line are growth slots: the writer writes them zero and a reader
+//! ignores them. Defining one, like any change a reader can see, raises [`VERSION`]'s breaking part
+//! and re-mints [`MAGIC`]'s digit in one change. The page carries no version word: a reader's check
+//! is the magic, whose digit is the breaking part.
+//!
+//! The kernel writes the counters while readers read, so the page has no safe reader over its
+//! bytes: [`Snapshot::read`] and [`atomic_word`] take a pointer to the page's [`PAGE_WORDS`] atomic
+//! words, never an integer address, and [`Snapshot::read_mapped`] reads the page where a parent maps
+//! it.
 //!
 //! # BUGS
 //!
@@ -64,13 +69,19 @@ const _: () = assert!(
 /// Name: ratified 2026-11-19 (UTC).
 pub const MAGIC: [u8; 8] = *b"MACHSTA1";
 
-/// The page layout's version, written into the header line at [`word::header::VERSION`] and checked by
-/// every reader before it trusts any other word. A break bumps this and re-mints [`MAGIC`]'s digit
-/// in the same change; a shared page serves one generation, so one word carries it whole. The
-/// line count ([`PROCESSOR_LINES`]) is part of what the version names.
+/// This interface's version, 1.0: the breaking part in bits 31 to 16, the additions part in bits 15
+/// to 0, held at zero, so any change a peer can see raises the breaking part. It covers every
+/// number a second party compiles in: [`MAGIC`], [`PROCESSOR_LINES`], [`PAGE_WORDS`],
+/// [`PAGE_CONTENT_BYTES`], [`PAGE_VIRTUAL_ADDRESS`], [`word::LINE_WORDS`], every index in
+/// [`word::header`] and offset in [`word::line`], and the growth slots, which read zero. `VERSION`
+/// rides on no page, only in the pair a program declares. The magic's last digit is the breaking
+/// part, and a reader's check is the magic itself: a break raises both in one change.
 ///
 /// Name: ratified 2026-11-19 (UTC).
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 1 << 16;
+
+// The magic's digit is the breaking part.
+const _: () = assert!((MAGIC[7] - b'0') as u32 == VERSION >> 16);
 
 /// This interface's identity in a program's `INTERFACES` note: 4, naming the machine statistics
 /// page. The number is the crate's to keep across a rename and no other interface ever reuses it. A
@@ -152,15 +163,10 @@ pub mod word {
         ///
         /// Name: ratified 2026-11-19 (UTC).
         pub const TOTAL_FRAMES: usize = 3;
-        /// Frames free right now.
+        /// Frames free right now. Words 5 to 7 after it are growth slots.
         ///
         /// Name: ratified 2026-11-19 (UTC).
         pub const FREE_FRAMES: usize = 4;
-        /// The page layout's version, [`VERSION`](super::super::VERSION) as a word. A reader that
-        /// finds the magic but not its version refuses the page.
-        ///
-        /// Name: ratified 2026-11-19 (UTC).
-        pub const VERSION: usize = 5;
     }
 
     /// **Offsets into one cpu's line**, added to [`cpu`]`(id)`.
@@ -194,15 +200,14 @@ pub mod word {
     }
 }
 
-/// Build a fresh page's header: the magic, the version, the frame size and the tick rate. The
-/// writer puts this into a zeroed frame once, before any counter moves.
+/// Build a fresh page's header: the magic, the frame size and the tick rate, with the growth slots
+/// zero. The writer puts this into a zeroed frame once, before any counter moves.
 ///
 /// Name: ratified 2026-11-19 (UTC). Spelled out.
 #[must_use]
 pub fn build_header(frame_bytes: u64, tick_hertz: u64) -> [u64; word::LINE_WORDS] {
     let mut line = [0u64; word::LINE_WORDS];
     line[word::header::MAGIC] = u64::from_le_bytes(MAGIC);
-    line[word::header::VERSION] = u64::from(VERSION);
     line[word::header::FRAME_BYTES] = frame_bytes;
     line[word::header::TICK_HERTZ] = tick_hertz;
     line
@@ -218,12 +223,21 @@ pub fn build_header(frame_bytes: u64, tick_hertz: u64) -> [u64; word::LINE_WORDS
 ///
 /// # Safety
 ///
-/// `virtual_address` must name a mapped, 8-byte-aligned buffer of at least [`PAGE_CONTENT_BYTES`] bytes that stays
-/// mapped for `'a`, and `index` must be under [`PAGE_WORDS`].
+/// `page` must point at a mapped, 8-byte-aligned page of [`PAGE_WORDS`] words that stays mapped for
+/// `'a`, and `index` must be under [`PAGE_WORDS`].
 ///
 /// Name: ratified 2026-11-19 (UTC). Renamed from `counter`, which read as a count when it returns the atomic word itself; no alias.
+/// The parameter `page` is provisional, the spelling `current_cpu_contract::publish` has.
 #[inline]
-pub unsafe fn atomic_word<'a>(virtual_address: u64, index: usize) -> &'a AtomicU64 {
+pub unsafe fn atomic_word<'a>(page: *const [AtomicU64; PAGE_WORDS], index: usize) -> &'a AtomicU64 {
+    debug_assert!(index < PAGE_WORDS, "the index is inside the page");
+    // SAFETY: the caller's contract: in bounds, aligned, mapped for `'a`. The offset keeps the
+    // pointer's provenance over the whole page.
+    unsafe { &*page.cast::<AtomicU64>().add(index) }
+}
+
+/// The page where a parent maps it, as the pointer [`Snapshot::read`] and [`atomic_word`] take.
+const fn mapped_page() -> *const [AtomicU64; PAGE_WORDS] {
     // The address is a `u64` and must become a pointer: refuse a target whose pointer is narrower.
     const {
         assert!(
@@ -231,9 +245,7 @@ pub unsafe fn atomic_word<'a>(virtual_address: u64, index: usize) -> &'a AtomicU
             "the page address must fit a pointer"
         );
     };
-    let word_virtual_address = (virtual_address + (index as u64) * 8) as usize;
-    // SAFETY: the caller's contract: in bounds, aligned, mapped for `'a`.
-    unsafe { AtomicU64::from_ptr(word_virtual_address as *mut u64) }
+    PAGE_VIRTUAL_ADDRESS as usize as *const [AtomicU64; PAGE_WORDS]
 }
 
 /// One cpu's line, as a reader sees it.
@@ -275,19 +287,19 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
-    /// Read a page from its words, or `None` if the magic or the version is missing: a frame nobody
-    /// prepared reads as zeroes, and zero free memory is a plausible, wrong answer.
+    /// Read a page from its words, or refuse it when the magic is missing: a frame nobody prepared
+    /// reads as zeroes, and zero free memory is a plausible, wrong answer. A magic that differs only
+    /// in its version digit is a refusal of its own. The growth slots are ignored.
     ///
     /// # Examples
     ///
     /// A reader over a page a kernel filled, here built on the host from words:
     ///
     /// ```
-    /// use machine_statistics_contract::{Snapshot, VERSION, PAGE_WORDS, word};
+    /// use machine_statistics_contract::{PAGE_WORDS, ReadError, Snapshot, word};
     ///
     /// let mut words = [0u64; PAGE_WORDS];
     /// words[word::header::MAGIC] = u64::from_le_bytes(*b"MACHSTA1");
-    /// words[word::header::VERSION] = u64::from(VERSION);
     /// words[word::header::FRAME_BYTES] = 4096;
     /// words[word::header::TICK_HERTZ] = 100;
     /// words[word::header::TOTAL_FRAMES] = 32768;
@@ -302,19 +314,25 @@ impl Snapshot {
     /// assert_eq!(s.busy_ticks(), 25);
     ///
     /// // A frame nobody prepared has no answer, rather than an answer of zero.
-    /// assert!(Snapshot::from_words(&[0u64; PAGE_WORDS]).is_none());
+    /// assert_eq!(Snapshot::from_words(&[0u64; PAGE_WORDS]), Err(ReadError::Unknown));
     /// ```
     ///
     /// Name: ratified 2026-11-19 (UTC). Reads a page from its words.
-    #[must_use]
-    pub fn from_words(words: &[u64; PAGE_WORDS]) -> Option<Snapshot> {
-        if words[word::header::MAGIC] != u64::from_le_bytes(MAGIC) {
-            return None;
-        }
-        // The version check beside the magic, before any counter word is trusted: a page written
-        // by another generation reads as no page at all rather than as words in the wrong places.
-        if words[word::header::VERSION] != u64::from(VERSION) {
-            return None;
+    ///
+    /// # Errors
+    ///
+    /// [`ReadError::Unknown`] for a page whose first word is not a machine statistics magic, and
+    /// [`ReadError::OtherVersion`] for one whose magic ends in another version digit.
+    pub fn from_words(words: &[u64; PAGE_WORDS]) -> Result<Snapshot, ReadError> {
+        // The magic check before any counter word is trusted: a page written by another generation
+        // reads as no page at all rather than as words in the wrong places.
+        let magic = words[word::header::MAGIC].to_le_bytes();
+        if magic != MAGIC {
+            // The first seven bytes name this page; only the version digit differs.
+            if magic[..7] == MAGIC[..7] {
+                return Err(ReadError::OtherVersion { digit: magic[7] });
+            }
+            return Err(ReadError::Unknown);
         }
         let mut cpus = [Cpu::default(); PROCESSOR_LINES];
         for (id, c) in cpus.iter_mut().enumerate() {
@@ -328,7 +346,7 @@ impl Snapshot {
                 runnable: at(word::line::RUNNABLE),
             };
         }
-        Some(Snapshot {
+        Ok(Snapshot {
             frame_bytes: words[word::header::FRAME_BYTES],
             tick_hertz: words[word::header::TICK_HERTZ],
             total_frames: words[word::header::TOTAL_FRAMES],
@@ -337,7 +355,9 @@ impl Snapshot {
         })
     }
 
-    /// Read the page mapped at `virtual_address`.
+    /// Read the page at `page`, a pointer to its [`PAGE_WORDS`] atomic words. A program reads the
+    /// page its parent mapped with [`Snapshot::read_mapped`]; this form is for a writer's own view
+    /// of the frame, such as a kernel's direct map.
     ///
     /// Every load is [`Ordering::Relaxed`]. The mapping is read-only, and the standard library
     /// guarantees only a relaxed load of at most eight bytes for atomic access to read-only memory;
@@ -346,18 +366,39 @@ impl Snapshot {
     ///
     /// # Safety
     ///
-    /// `virtual_address` must be a mapped, 8-byte-aligned buffer of at least [`PAGE_CONTENT_BYTES`] bytes that stays
-    /// mapped for the call. A parent maps exactly such a page, read-only, at [`PAGE_VIRTUAL_ADDRESS`].
+    /// `page` must point at a mapped, 8-byte-aligned page of [`PAGE_WORDS`] words that stays mapped
+    /// for the call. A read-only mapping is enough: the reader only loads.
     ///
-    /// Name: ratified 2026-11-19 (UTC). Reads the mapped page.
-    #[must_use]
-    pub unsafe fn read(virtual_address: u64) -> Option<Snapshot> {
+    /// # Errors
+    ///
+    /// As [`Snapshot::from_words`].
+    ///
+    /// Name: ratified 2026-11-19 (UTC). Reads the mapped page. The parameter `page` is
+    /// provisional, the spelling `current_cpu_contract::CurrentCpuPage::new` has.
+    pub unsafe fn read(page: *const [AtomicU64; PAGE_WORDS]) -> Result<Snapshot, ReadError> {
         let mut words = [0u64; PAGE_WORDS];
         for (i, w) in words.iter_mut().enumerate() {
             // SAFETY: the caller's contract, and `i < PAGE_WORDS`.
-            *w = unsafe { atomic_word(virtual_address, i) }.load(Ordering::Relaxed);
+            *w = unsafe { atomic_word(page, i) }.load(Ordering::Relaxed);
         }
         Snapshot::from_words(&words)
+    }
+
+    /// Read the page where a parent maps it, at [`PAGE_VIRTUAL_ADDRESS`].
+    ///
+    /// # Safety
+    ///
+    /// The page must be mapped, at least read-only, at [`PAGE_VIRTUAL_ADDRESS`] for the call. A
+    /// parent maps it there together with the grant, so a program that holds the grant may read it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Snapshot::from_words`].
+    ///
+    /// Name: provisional. The address is the contract's, so the reader takes no argument.
+    pub unsafe fn read_mapped() -> Result<Snapshot, ReadError> {
+        // SAFETY: the caller's contract names the page at the address `mapped_page` gives.
+        unsafe { Snapshot::read(mapped_page()) }
     }
 
     /// Bytes the allocator tracks.
@@ -436,6 +477,41 @@ impl Snapshot {
     }
 }
 
+/// Why a [`Snapshot`] reader gave no answer. Each refusal points at a different cause, so a reader
+/// can tell a frame nobody prepared from a writer of another layout.
+///
+/// Name: provisional, the form `current_cpu_contract::ReadError` has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum ReadError {
+    /// The page does not start with [`MAGIC`] or with a machine statistics magic of another
+    /// version: a frame nobody prepared, or a page of another kind.
+    Unknown,
+    /// The page starts with a machine statistics magic whose version digit is `digit`, not the
+    /// digit of this build's [`VERSION`]: a page from a writer of another layout, which this build
+    /// cannot read.
+    #[non_exhaustive]
+    OtherVersion {
+        /// The digit the page's magic ends with.
+        digit: u8,
+    },
+}
+
+impl core::fmt::Display for ReadError {
+    fn fmt(&self, output: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            ReadError::Unknown => output.write_str("the page is not a machine statistics page"),
+            ReadError::OtherVersion { digit } => write!(
+                output,
+                "the page is a machine statistics page of version digit {}, not {}",
+                *digit as char, MAGIC[7] as char
+            ),
+        }
+    }
+}
+
+impl core::error::Error for ReadError {}
+
 #[cfg(kani)]
 mod verification {
     use super::*;
@@ -445,20 +521,25 @@ mod verification {
         kani::any()
     }
 
-    /// **The reader admits a page exactly when its magic and version words match, and copies
-    /// every field from its word.** Over every page: `None` exactly when the magic word or the
-    /// version word differs, and otherwise each header field and each cpu field equals its word,
-    /// with `online` the nonzero test of the first word of the line.
+    /// **The reader admits a page exactly when its magic word matches, and copies every field from
+    /// its word.** Over every page: a refusal exactly when the magic word differs, `OtherVersion`
+    /// exactly when only its last byte does, and otherwise each header field and each cpu field
+    /// equals its word, with `online` the nonzero test of the first word of the line.
     /// Falsification: replayable `crates/machine_statistics_contract/falsifications/verification.the_reader_admits_exactly_the_pages_it_names.patch`
     #[kani::proof]
     #[kani::unwind(10)]
     fn the_reader_admits_exactly_the_pages_it_names() {
         let words = any_words();
-        let admitted = words[word::header::MAGIC] == u64::from_le_bytes(MAGIC)
-            && words[word::header::VERSION] == u64::from(VERSION);
+        let magic = words[word::header::MAGIC];
+        let admitted = magic == u64::from_le_bytes(MAGIC);
+        let same_name = magic << 8 == u64::from_le_bytes(MAGIC) << 8;
         match Snapshot::from_words(&words) {
-            None => assert!(!admitted),
-            Some(s) => {
+            Err(ReadError::Unknown) => assert!(!same_name),
+            Err(ReadError::OtherVersion { digit }) => {
+                assert!(same_name && !admitted);
+                assert_eq!(digit, (magic >> 56) as u8);
+            }
+            Ok(s) => {
                 assert!(admitted);
                 assert_eq!(s.frame_bytes, words[word::header::FRAME_BYTES]);
                 assert_eq!(s.tick_hertz, words[word::header::TICK_HERTZ]);
@@ -485,7 +566,6 @@ mod verification {
     fn every_reading_is_total_over_an_admitted_page() {
         let mut words = any_words();
         words[word::header::MAGIC] = u64::from_le_bytes(MAGIC);
-        words[word::header::VERSION] = u64::from(VERSION);
         let s = Snapshot::from_words(&words).unwrap();
         let _ = (s.busy_ticks(), s.idle_ticks(), s.context_switches());
         let _ = (s.interrupts(), s.runnable(), s.online_cpus());
@@ -517,6 +597,24 @@ mod verification {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// **Each refusal prints its cause and is an error.**
+    #[test]
+    fn each_refusal_prints_its_cause_and_is_an_error() {
+        extern crate std;
+        use std::string::ToString;
+
+        fn is_an_error(_: &dyn core::error::Error) {}
+        assert_eq!(
+            ReadError::Unknown.to_string(),
+            "the page is not a machine statistics page"
+        );
+        assert_eq!(
+            ReadError::OtherVersion { digit: b'2' }.to_string(),
+            "the page is a machine statistics page of version digit 2, not 1"
+        );
+        is_an_error(&ReadError::Unknown);
+    }
 
     fn prepared() -> [u64; PAGE_WORDS] {
         let mut w = [0u64; PAGE_WORDS];
@@ -560,21 +658,41 @@ mod tests {
     fn a_page_without_the_magic_has_no_answer() {
         let mut w = prepared();
         w[word::header::MAGIC] ^= 1;
-        assert!(Snapshot::from_words(&w).is_none());
+        assert_eq!(Snapshot::from_words(&w), Err(ReadError::Unknown));
     }
 
-    /// **A page of another generation reads as no page at all** (the interface-version check): the
-    /// magic alone no longer admits a page; the reader checks the version word beside it, so a
-    /// reader built against one layout cannot print another layout's words in its own places.
+    /// **A page of another generation reads as no page at all**, and says so: a magic that differs
+    /// only in its version digit is refused as `OtherVersion`, so a reader built against one layout
+    /// cannot print another layout's words in its own places.
     #[test]
     fn a_page_of_another_version_has_no_answer() {
         let mut w = prepared();
-        w[word::header::VERSION] = u64::from(VERSION) + 1;
-        assert!(Snapshot::from_words(&w).is_none());
-        // A page that predates the word (all zeroes there) is refused too, not read as version 0.
-        let mut old = prepared();
-        old[word::header::VERSION] = 0;
-        assert!(Snapshot::from_words(&old).is_none());
+        w[word::header::MAGIC] = u64::from_le_bytes(*b"MACHSTA2");
+        assert_eq!(
+            Snapshot::from_words(&w),
+            Err(ReadError::OtherVersion { digit: b'2' })
+        );
+    }
+
+    /// **The header's growth slots are ignored**: the writer writes them zero, and a reader that
+    /// finds them set still reads the page. The page of the first layout, which kept its version in
+    /// word 5, is refused by its magic, not by that word.
+    #[test]
+    fn the_growth_slots_are_ignored() {
+        let mut w = prepared();
+        for slot in &mut w[word::header::FREE_FRAMES + 1..word::LINE_WORDS] {
+            assert_eq!(*slot, 0, "the writer writes a growth slot zero");
+            *slot = u64::MAX;
+        }
+        assert_eq!(Snapshot::from_words(&w), Snapshot::from_words(&prepared()));
+    }
+
+    /// **The magic's digit is the version's breaking part.**
+    #[test]
+    fn the_identity_is_pinned() {
+        assert_eq!(MAGIC, *b"MACHSTA1");
+        assert_eq!(VERSION, 0x0001_0000);
+        assert_eq!(INTERFACE_ID, 4);
     }
 
     /// **Every accessor sums only the online cpus, and each answers its own word.** Two online
@@ -643,10 +761,11 @@ mod tests {
     #[test]
     fn read_returns_what_the_writer_stored_through_atomic_word() {
         let mut frame = Frame([0; PAGE_WORDS]);
-        let frame_virtual_address = frame.0.as_mut_ptr() as u64;
+        // Through `&raw mut`, so the stores below have write provenance over the whole buffer.
+        let page: *const [AtomicU64; PAGE_WORDS] = (&raw mut frame.0).cast_const().cast();
         for (i, word) in build_header(4096, 100).iter().enumerate() {
             // SAFETY: `frame` is aligned, `PAGE_WORDS` long and lives past every use below.
-            unsafe { atomic_word(frame_virtual_address, i) }.store(*word, Ordering::Relaxed);
+            unsafe { atomic_word(page, i) }.store(*word, Ordering::Relaxed);
         }
         let line = word::cpu(2);
         for (offset, value) in [
@@ -655,11 +774,10 @@ mod tests {
             (word::line::RUNNABLE, 3),
         ] {
             // SAFETY: as above; `line + offset < PAGE_WORDS`.
-            unsafe { atomic_word(frame_virtual_address, line + offset) }
-                .store(value, Ordering::Relaxed);
+            unsafe { atomic_word(page, line + offset) }.store(value, Ordering::Relaxed);
         }
         // SAFETY: the same buffer, still live.
-        let s = unsafe { Snapshot::read(frame_virtual_address) }.expect("a prepared frame");
+        let s = unsafe { Snapshot::read(page) }.expect("a prepared frame");
         assert_eq!((s.frame_bytes, s.tick_hertz), (4096, 100));
         assert_eq!(s.online_cpus(), 1);
         assert_eq!((s.busy_ticks(), s.runnable()), (9, 3));
@@ -667,9 +785,10 @@ mod tests {
 
     /// A frame nobody prepared reads as no page through the `unsafe` reader.
     #[test]
-    fn read_of_an_unprepared_frame_is_none() {
-        let mut frame = Frame([0; PAGE_WORDS]);
+    fn read_of_an_unprepared_frame_is_refused() {
+        let frame = Frame([0; PAGE_WORDS]);
         // SAFETY: an aligned, live frame of `PAGE_WORDS` words.
-        assert!(unsafe { Snapshot::read(frame.0.as_mut_ptr() as u64) }.is_none());
+        let read = unsafe { Snapshot::read((&raw const frame.0).cast()) };
+        assert_eq!(read, Err(ReadError::Unknown));
     }
 }
