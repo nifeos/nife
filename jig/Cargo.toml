@@ -22,15 +22,15 @@ publish = false
 # **Only the public contracts** (milestone 809's "other package managers can emerge": a second
 # manager on these crates can do what `jig` can). The request wire and the manifest
 # (`grant_plan`'s `spawn_protocol`), the package format and the catalog's lookup rule
-# (`package_archive`), how a name travels on that wire (`file_system_contract::grant`), the plain
+# (`package_archive`), how a name travels on that wire (`caretaker_start_conventions::grant`), the plain
 # HTTP reader the progenitor used to run (`http_response`, which left the progenitor's graph in the
 # same change), where the package source answers (`socket_fixture`), the `std` layout's
 # pages (`std_runtime_contract`), and the system calls a `std` program has no binding for
 # (`user_mode_runtime`, `moho_abi`).
 [dependencies]
 moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "2db6ef61f3af520cd5a6e49667a38032898a9652" }
+caretaker_start_conventions = { version = "0.1.0", path = "../crates/caretaker_start_conventions" }
 domain_name_resolution_contract = { path = "../crates/domain_name_resolution_contract" }
-file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "bbb23be27de64a8a7ecb616dc969b6c1cd6969f7" }
 program_table = { path = "../crates/program_table" }
 http_response = { path = "../crates/http_response" }
 capability_manifest_note = { path = "../crates/capability_manifest_note" }

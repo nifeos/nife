@@ -16,6 +16,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "caretaker_start_conventions"
+version = "0.1.0"
+dependencies = [
+ "moho_abi",
+]
+
+[[package]]
 name = "crossbeam-deque"
 version = "0.8.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -74,15 +81,11 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
 
 [[package]]
-name = "file_system_contract"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/file_system_contract?rev=bbb23be27de64a8a7ecb616dc969b6c1cd6969f7#bbb23be27de64a8a7ecb616dc969b6c1cd6969f7"
-
-[[package]]
 name = "file_system_fixture"
 version = "0.1.0"
 dependencies = [
- "file_system_contract",
+ "caretaker_start_conventions",
+ "moho_abi",
 ]
 
 [[package]]
@@ -102,6 +105,7 @@ source = "git+https://github.com/nifeos/moho_abi?rev=2db6ef61f3af520cd5a6e49667a
 name = "program_table"
 version = "0.1.0"
 dependencies = [
+ "caretaker_start_conventions",
  "grant_plan",
  "moho_abi",
 ]
@@ -141,7 +145,6 @@ dependencies = [
  "capability_manifest_note",
  "domain_name_resolution_contract",
  "domain_name_resolution_fixture",
- "file_system_contract",
  "file_system_fixture",
  "moho_abi",
  "program_table",

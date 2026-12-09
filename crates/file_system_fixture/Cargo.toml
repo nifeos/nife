@@ -13,7 +13,7 @@ publish = false     # this crate is test data and never publishes
 # The filesystem test fixture: the names and contents of the files the test image ships, the
 # witnesses' verdict words, and the shapes of the walk and throughput benchmarks. It is test data
 # rather than wire contract, and nothing that boots depends on it. The protocol words (`READY`,
-# `DESCENT_REFUSED`, and the `rm` status convention) are in `file_system_contract`.
+# `DESCENT_REFUSED`, and the `rm` status convention) are in `moho_abi::file_system`.
 #
 # Name: provisional (proposed by block 886); calef names crates.
 
@@ -32,4 +32,5 @@ manual_let_else = "warn"
 doc_markdown = "warn"
 
 [dependencies]
-file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "bbb23be27de64a8a7ecb616dc969b6c1cd6969f7" }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "2db6ef61f3af520cd5a6e49667a38032898a9652" }
+caretaker_start_conventions = { version = "0.1.0", path = "../caretaker_start_conventions" }

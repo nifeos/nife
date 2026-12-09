@@ -86,7 +86,7 @@ pub(super) fn apropos(nav: &mut Nav, term: &[u8]) -> Say {
         t.rights,
     );
     if store < 0 {
-        return Say::Failed(-store as i32);
+        return Say::Failed(store);
     }
     let store = store as u64;
 
@@ -102,7 +102,7 @@ pub(super) fn apropos(nav: &mut Nav, term: &[u8]) -> Say {
     );
     if handle < 0 {
         nav.close_in(t, store);
-        return Say::Failed(-handle as i32);
+        return Say::Failed(handle);
     }
     let got = call(
         dir,
@@ -118,7 +118,7 @@ pub(super) fn apropos(nav: &mut Nav, term: &[u8]) -> Say {
     nav.close_in(t, handle as u64);
     if got < 0 {
         nav.close_in(t, store);
-        return Say::Failed(-got as i32);
+        return Say::Failed(got);
     }
     let got = (got as usize).min(MANIFEST_MAXIMUM);
     get_page(got, &mut names);
@@ -127,12 +127,12 @@ pub(super) fn apropos(nav: &mut Nav, term: &[u8]) -> Say {
     // static for the whole run. It is taken once, here, and passed down by reference.
     let ranked = unsafe { &mut *core::ptr::addr_of_mut!(RANKED) };
     *ranked = index::Ranked::new();
-    let mut trouble = 0i32;
+    let mut trouble = 0i64;
     let mut unreadable = false;
     index::bundles(&names[..got], |bundle| {
         let at = nav.name_call_in(t, file_system::Operation::OPENDIR, store, bundle, t.rights);
         if at < 0 {
-            trouble = -at as i32;
+            trouble = at;
             return;
         }
         let shard = nav.name_call_in(
@@ -143,7 +143,7 @@ pub(super) fn apropos(nav: &mut Nav, term: &[u8]) -> Say {
             0,
         );
         if shard < 0 {
-            trouble = -shard as i32;
+            trouble = shard;
         } else {
             let mut src = Shard {
                 dir,

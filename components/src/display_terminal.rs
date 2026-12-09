@@ -75,7 +75,7 @@ const SURFACE_VA: u64 = moho_abi::layout::PAIR_PAGES
     .page(0x0000_0000_0060_0000)
     .start();
 /// The page an application writes the bytes of an `Operation::WRITE` into. The terminal contract's
-/// "control by message, bulk by shared page" split (DECISIONS §10 (process model: capability-based, microkernel. Untyped memory deferred.)), the same one `file_system_contract` makes.
+/// "control by message, bulk by shared page" split (DECISIONS §10 (process model: capability-based, microkernel. Untyped memory deferred.)), the same one `moho_abi::file_system` makes.
 const OUT_VA: u64 = moho_abi::layout::PAIR_PAGES
     .page(0x0000_0000_0a00_0000)
     .start();

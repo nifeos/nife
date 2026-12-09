@@ -37,6 +37,7 @@ workspace = true
 # into a std program the same way it does the clock page, so no party has its own copy of the layout
 # or the validated domains.
 moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "2db6ef61f3af520cd5a6e49667a38032898a9652", features = ["unstable"] }
+caretaker_start_conventions = { version = "0.1.0", path = "../crates/caretaker_start_conventions" }
 address_space_id = { version = "0.1.0", path = "../crates/address_space_id" }
 # The corruption canary's arm/check/disarm serialization (2026-08-15), lifted out of `sched.rs`
 # after its hand-written two-flag protocol raced: the kernel calls the loom-searched gate rather
@@ -125,7 +126,6 @@ primitive_benchmark_contract = { version = "0.1.0", path = "../crates/primitive_
 system_log_contract = { version = "0.1.0", path = "../crates/system_log_contract" }
 nifefs = { version = "0.1.0", path = "../crates/nifefs" }
 direct_memory_access_validator = { version = "0.1.0", path = "../crates/direct_memory_access_validator" }
-file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "bbb23be27de64a8a7ecb616dc969b6c1cd6969f7" }
 # Optional, and only for the `bench` feature's filesystem benchmark (see the feature below):
 # the throughput and walk shapes are test data since milestone 886 (the filesystem test fixture
 # moves to its own crate), and nothing that boots links them.
@@ -136,7 +136,7 @@ graphics_contract = { version = "0.1.0", path = "../crates/graphics_contract" }
 # for its register names only: the self-test hand-over reads the status bit that says a 256-bit
 # result is ready, and `entropy_service` maps the window those registers live in. Finding the TRNG
 # in the device tree is `machine_discovery`'s.
-jh7110_entropy = { version = "0.3.0-pre.3", git = "https://github.com/partsfoundry/jh7110_entropy", rev = "f0cd1be03a8dc8d885e2d453de9d57b8160fb998" }
+jh7110_entropy = { version = "0.3.0-pre.4", git = "https://github.com/partsfoundry/jh7110_entropy", rev = "d7ec947cdb0634fbf09bb00be4f3af71eed19246" }
 
 # The JH7110's clock and reset generator (milestone 220), for `drivers::jh7110_clock_and_reset` and for
 # `memory::initialize`'s discovery of the controller's window. Pure logic; the volatile half is the
