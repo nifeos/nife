@@ -206,13 +206,13 @@ pub mod throughput {
 /// same phases (`bench/host/linux_fs_operations.rs`) all read these numbers, so the comparison is of
 /// one workload. The phases, in the order they run:
 ///
-/// 1. `create`: [`FILES`] empty files in one new directory, each created and closed.
+/// 1. `create`: [`FILES`](operations::FILES) empty files in one new directory, each created and closed.
 /// 2. `stat`: each file opened, its size read and closed (three requests, as a `stat(2)` through a
 ///    capability is on nife; Linux does the same three calls, and the one-call `stat(2)` too).
-/// 3. `list`: the directory listed through to its end, [`LISTINGS`] times.
+/// 3. `list`: the directory listed through to its end, [`LISTINGS`](operations::LISTINGS) times.
 /// 4. `rename`: each file renamed within the directory.
 /// 5. `unlink`: each renamed file removed.
-/// 6. `fsync`: [`SYNCS`] times, a [`SYNC_BYTES`] write at a new offset, then the volume flushed.
+/// 6. `fsync`: [`SYNCS`](operations::SYNCS) times, a [`SYNC_BYTES`] write at a new offset, then the volume flushed.
 ///    The write and the flush are timed together, so a server that applies each write at once and
 ///    a kernel that defers it are compared on the cost of a durable write.
 ///

@@ -68,16 +68,9 @@ fn count_records(bytes: u64) -> u64 {
     records
 }
 
-/// The role: six phases, each reported once, in the order `file_system_fixture::operations` lists.
-pub(crate) fn operations() -> ! {
-    let directory = named(
-        file_system::Operation::MKDIR,
-        file_system::ROOT,
-        op::DIRECTORY_NAME.as_bytes(),
-        rights::PARENT_RIGHTS,
-    );
+/// The `create` phase.
+fn create_phase(directory: u64) {
     let mut buffer = [0u8; 5];
-
     // --- create: each file made and its handle closed. ---
     let start = counter_ticks();
     for index in 0..op::FILES {
@@ -90,7 +83,11 @@ pub(crate) fn operations() -> ! {
         request(file_system::Operation::CLOSE, made, 0, 0, STAGE_NAMED);
     }
     report(start, op::FILES, op::CREATE);
+}
 
+/// The `stat` phase.
+fn status_phase(directory: u64) {
+    let mut buffer = [0u8; 5];
     // --- stat: open, read the size, close. ---
     let start = counter_ticks();
     for index in 0..op::FILES {
@@ -104,7 +101,10 @@ pub(crate) fn operations() -> ! {
         request(file_system::Operation::CLOSE, opened, 0, 0, STAGE_NAMED);
     }
     report(start, op::FILES, op::STATUS);
+}
 
+/// The `list` phase.
+fn list_phase(directory: u64) {
     // --- list: the directory read to its end, one `READDIR` after another. ---
     let start = counter_ticks();
     for _ in 0..op::LISTINGS {
@@ -125,7 +125,11 @@ pub(crate) fn operations() -> ! {
         require(cursor >= op::FILES);
     }
     report(start, op::LISTINGS, op::LIST);
+}
 
+/// The `rename` phase.
+fn rename_phase(directory: u64) {
+    let mut buffer = [0u8; 5];
     // --- rename: each file to a name of the same length in the same directory. ---
     let mut after = [0u8; 5];
     let start = counter_ticks();
@@ -144,7 +148,11 @@ pub(crate) fn operations() -> ! {
         );
     }
     report(start, op::FILES, op::RENAME);
+}
 
+/// The `unlink` phase.
+fn remove_phase(directory: u64) {
+    let mut buffer = [0u8; 5];
     // --- unlink: each renamed file removed. ---
     let start = counter_ticks();
     for index in 0..op::FILES {
@@ -156,7 +164,10 @@ pub(crate) fn operations() -> ! {
         );
     }
     report(start, op::FILES, op::REMOVE);
+}
 
+/// The `fsync` phase.
+fn durable_write_phase(directory: u64) {
     // --- fsync: a write at a new offset, then the volume flushed, timed together. The file and one
     // untimed write and flush come first, so the first timed pair is not the file's creation. ---
     let durable = named(
@@ -201,6 +212,21 @@ pub(crate) fn operations() -> ! {
         write_and_flush(index * op::SYNC_BYTES);
     }
     report(start, op::SYNCS, op::DURABLE_WRITE);
+}
 
+/// The role: six phases, each reported once, in the order `file_system_fixture::operations` lists.
+pub(crate) fn operations() -> ! {
+    let directory = named(
+        file_system::Operation::MKDIR,
+        file_system::ROOT,
+        op::DIRECTORY_NAME.as_bytes(),
+        rights::PARENT_RIGHTS,
+    );
+    create_phase(directory);
+    status_phase(directory);
+    list_phase(directory);
+    rename_phase(directory);
+    remove_phase(directory);
+    durable_write_phase(directory);
     exit();
 }
