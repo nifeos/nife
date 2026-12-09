@@ -10,11 +10,13 @@ diff --git a/crates/globally_unique_id_partition_table/src/table.rs b/crates/glo
 index 81de8b293..2722ae90f 100644
 --- a/crates/globally_unique_id_partition_table/src/table.rs
 +++ b/crates/globally_unique_id_partition_table/src/table.rs
-@@ -536,7 +536,7 @@ pub(crate) fn check_entry_array<'a>(
+@@ -536,9 +536,7 @@ pub(crate) fn check_entry_array<'a>(
      header: &Header,
      supplied: &'a [u8],
  ) -> Result<&'a [u8], Error> {
--    if header.entry_size_bytes < entry::ENTRY_BYTES_U32 || !header.entry_size_bytes.is_multiple_of(8) {
+-    if header.entry_size_bytes < entry::ENTRY_BYTES_U32
+-        || !header.entry_size_bytes.is_multiple_of(8)
+-    {
 +    if !header.entry_size_bytes.is_multiple_of(8) {
          return Err(Error::EntryBytes(header.entry_size_bytes));
      }
