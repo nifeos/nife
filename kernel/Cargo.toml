@@ -156,7 +156,7 @@ designware_inter_integrated_circuit = { version = "0.1.0", path = "../crates/des
 # The JH7110's SD/MMC controller (milestone 53 (the board's own peripherals: network and storage on
 # real silicon)): the whole driver as pure logic behind one `Registers` trait, which
 # `kernel/src/designware_mobile_storage.rs` implements over a mapped device window.
-designware_mobile_storage = { version = "0.1.0-pre.7", git = "https://github.com/partsfoundry/designware_mobile_storage", rev = "6d49d7b3f573ef7f036de20c60e9a69a75dfe327" }
+designware_mobile_storage = { version = "0.1.0-pre.8", git = "https://github.com/partsfoundry/designware_mobile_storage", rev = "f3cf970a9ca91fefb106b0cb8901552ca9e7112d" }
 # Sector 0 of a card: the MBR's partition entries and the scratch range before the first partition
 # (`kernel/src/storage_bench_steps.rs`). It left `designware_mobile_storage` for a crate of its own.
 master_boot_record = { version = "0.1.0", path = "../crates/master_boot_record" }
@@ -165,7 +165,9 @@ pci_configuration_space = { version = "0.1.0-pre.2", git = "https://github.com/p
 # The `e1000e` NIC family's register map, descriptors and ring logic (milestone 494 (a driver for the
 # network card a PC actually has)): the kernel resets the device and programs the rings' bases from
 # it. The `Handoff` it gives `net_stack` is `driver_process_contract`'s. Same split as `pci` above.
-e1000e_ethernet = { version = "0.1.0-pre.7", git = "https://github.com/partsfoundry/e1000e_ethernet", rev = "485b65f0da90c7fbceeb92bd588d83823e4dce12" }
+e1000e_ethernet = { version = "0.1.0-pre.8", git = "https://github.com/partsfoundry/e1000e_ethernet", rev = "51ff723f37ac6225fcbb7433299f5d8aebe5da06" }
+# The link every Ethernet driver reports (`Link`, `Up`): the kernel reads the e1000e's and the designware port's in it.
+ethernet_link_state = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/ethernet_link_state", rev = "d608c86cd4e83bc9c24069e0b15bbb4b4295e133" }
 # The bus address the device crates (`e1000e`, `designware_ethernet_quality_of_service`) ask a DMA region for: one
 # type, so a processor or physical address cannot stand in for it.
 memory_address_kinds = { version = "0.1.0", git = "https://github.com/partsfoundry/memory_address_kinds", rev = "15bc377ed2e6abf1d6ecefaaddfb3003a3a23f90" }
@@ -173,7 +175,7 @@ memory_address_kinds = { version = "0.1.0", git = "https://github.com/partsfound
 # driver is mapped and the handoff it is spawned with. The kernel's extensible_host_controller_interface
 # module is its volatile half, the same split as `pci` above. The window, the
 # handoff and the driver's bring-up report are `driver_process_contract`'s.
-extensible_host_controller_interface = { version = "0.1.0-pre.7", git = "https://github.com/partsfoundry/extensible_host_controller_interface", rev = "d58cca3788faca3da0d9cfc86e0aa3c376690c7d" }
+extensible_host_controller_interface = { version = "0.1.0-pre.8", git = "https://github.com/partsfoundry/extensible_host_controller_interface", rev = "9a5245d55d7f575256b02f0576fd745a77e89a62" }
 static_elf = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/static_elf", rev = "8f9ee56827134899d40a5e548af5b80c3c785d87" }
 page_frames = { version = "0.1.0", path = "../crates/page_frames" }
 intrusive_queue = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/intrusive_queue", rev = "6a844ebe36803bd2d1a7d6d705574e9ecee4a9db" }
@@ -207,7 +209,7 @@ memory_regions = { version = "0.1.0", path = "../crates/memory_regions" }
 # *grants* a net server its listen ports, so it packs the grant with the same `listen_grant` the
 # server checks against rather than open-coding the layout of a word two programs must agree on.
 socket_contract = { version = "0.2.0", path = "../crates/socket_contract" }
-generational_table = "0.2.0"
+generational_table = "0.2.1"
 # The lock under `InterruptSafeMutualExclusionLock`: an Acquire compare-exchange and a Release store, written in
 # the
 # tree so loom can check them, the fourth retrofit of work_steal_slot's move. Its `unsafe` and what
