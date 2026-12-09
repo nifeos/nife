@@ -9,6 +9,7 @@ mod boot;
 mod gauge;
 mod launch;
 mod lease;
+mod probe_verdict;
 mod run;
 mod script;
 mod transcript;
@@ -22,6 +23,7 @@ use boot::*;
 use gauge::*;
 use launch::*;
 use lease::*;
+use probe_verdict::*;
 use run::*;
 /// The verb `main.rs` dispatches to, from [`run`].
 pub(crate) use run::{probe_program_feature, swish_check};
