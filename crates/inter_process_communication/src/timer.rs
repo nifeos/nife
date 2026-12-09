@@ -9,9 +9,7 @@
 //! # Examples
 //!
 //! ```
-//! use inter_process_communication::timer::{
-//!     ArmVerdict, ExpiryPass, ExpiryStep, Timer, earliest, lowered, NEVER,
-//! };
+//! use inter_process_communication::timer::{ArmVerdict, ExpiryPass, ExpiryStep, Timer, lowered, NEVER};
 //!
 //! // Two timers, each signaling a different (notification, bits) target.
 //! let mut a: Timer<(u64, u64)> = Timer::new();
@@ -30,20 +28,12 @@
 //! assert_eq!(c.arm(90, (8, 1), 100), ArmVerdict::DueNow((8, 1)));
 //! assert!(!c.is_armed());
 //!
-//! // The tick at 130 is due (130 >= 120). One pass fires b and only b, resuming past each timer it
-//! // fired, and ends with the cache recomputed: a's 150 is the earliest deadline left.
-//! let mut fired = Vec::new();
+//! // The tick at 130 is due (130 >= 120). One pass fires b and only b, and recomputes the cache:
+//! // a's 150 is the earliest deadline left. `ExpiryPass` shows the loop a kernel runs.
 //! let mut pass = ExpiryPass::new(130);
-//! cached = loop {
-//!     let timers = [&mut a, &mut b].into_iter().enumerate().skip(pass.resume_at());
-//!     match pass.step(timers) {
-//!         ExpiryStep::Fired(t) => fired.push(t),
-//!         ExpiryStep::Finished(e) => break e.unwrap_or(NEVER),
-//!     }
-//! };
-//! assert_eq!(fired, vec![(7, 0b10)]);
-//! assert_eq!(cached, 150);
-//! assert_eq!(earliest([&a, &b].into_iter()), Some(150));
+//! assert_eq!(pass.step([&mut a, &mut b].into_iter().enumerate()), ExpiryStep::Fired((7, 0b10)));
+//! let rest = [&mut a, &mut b].into_iter().enumerate().skip(pass.resume_at());
+//! assert_eq!(pass.step(rest), ExpiryStep::Finished(Some(150)));
 //!
 //! // Re-arming replaces the old deadline: the old one can never fire.
 //! a.arm(500, (7, 0b01), 130);
@@ -175,6 +165,25 @@ pub fn is_due(cached: u64, now: u64) -> bool {
 /// The bound: over a whole pass, each timer is read once and fired at most once, so `n` timers cost
 /// `n` reads and at most `n` signals, however many are due. A walk that restarts from the first
 /// timer after each firing reads `n(n+1)/2` when all `n` are due.
+///
+/// ```
+/// use inter_process_communication::timer::{ExpiryPass, ExpiryStep, NEVER, Timer};
+///
+/// let mut timers = [Timer::new(), Timer::new(), Timer::new()];
+/// timers[0].arm(10, 'a', 0);
+/// timers[1].arm(90, 'b', 0);
+/// timers[2].arm(10, 'c', 0);
+/// let (mut pass, mut fired) = (ExpiryPass::new(10), Vec::new());
+/// let cached = loop {
+///     // Each step starts where the last one stopped; signal between steps, not inside one.
+///     let rest = timers.iter_mut().enumerate().skip(pass.resume_at());
+///     match pass.step(rest) {
+///         ExpiryStep::Fired(target) => fired.push(target),
+///         ExpiryStep::Finished(earliest) => break earliest.unwrap_or(NEVER),
+///     }
+/// };
+/// assert_eq!((fired, cached), (vec!['a', 'c'], 90));
+/// ```
 ///
 /// Name: provisional, minted 2026-12-09 (UTC) by lane/timer-expiry-linear.
 #[derive(Debug, Clone, Copy)]
