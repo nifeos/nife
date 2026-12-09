@@ -104,6 +104,19 @@ pub const IO_COMPLETION_QUEUE_PAGE: u64 = 1;
 ///
 /// Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace.
 pub const FIRST_TRANSFER_PAGE: u64 = 2;
+/// **Entries in each of the I/O pair's two rings.** The admin process creates the pair with this
+/// many, and the ordering bench (`kernel/src/disk_read_bench_ordering.rs`) reads the rings back
+/// with the same number, so it is one constant and not two agreeing literals. Sixteen keeps the
+/// wrap, where the phase discipline earns its keep, inside every run.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/nvme-ordering-bench.
+pub const IO_QUEUE_ENTRIES: u16 = 16;
+/// **The I/O pair's queue identifier**, which every completion on it carries as `SQID`. The admin
+/// process creates the pair under it, the data plane rings its doorbells by it, and the ordering
+/// bench checks each completion against it.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/nvme-ordering-bench.
+pub const IO_QUEUE_IDENTIFIER: u16 = 1;
 
 /// The admin process's register window on its startup page: [`REGISTER_PAGES`] pages of BAR0,
 /// device memory.
