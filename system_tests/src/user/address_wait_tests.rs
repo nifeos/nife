@@ -356,8 +356,8 @@ fn a_word_in_device_memory_is_refused_and_left_alone() {
         // SAFETY: a frame allocated for this test alone, through the direct map.
         unsafe {
             (*(mmu::phys_to_virt(frame) as *const core::sync::atomic::AtomicU32))
-                .store(1, core::sync::atomic::Ordering::Relaxed)
-        };
+                .store(1, core::sync::atomic::Ordering::Relaxed);
+        }
     }
     space
         .map_physical(DATA_VA, data, Flags::user_data(), none)
