@@ -162,7 +162,8 @@ fn grant_page(own_ut: u64, region: u64, name: &[u8]) -> Option<u64> {
 /// This process's own scratch: page tables for [`build_child`]'s own temporary mappings (never a
 /// child's), spent only by [`mint`]'s `build_child` calls. `supervision_contract::fill_and_map`'s
 /// scratch cursor wraps inside `SCRATCH_WINDOW`, so the most it can cost is `SCRATCH_TABLE_PAGES`
-/// (32); a whole aarch64 suite run measured one page, so 128 is margin, not a tight count. See
+/// (64) and the one table above them; a whole aarch64 suite run measured one page, so 128 is
+/// margin, not a tight count. See
 /// nifeos/record:notes/login/budgets-and-reclamation.md, "Four budgets, each with its own parent".
 const OWN_UT_PAGES: u64 = 128;
 

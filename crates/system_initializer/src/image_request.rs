@@ -13,7 +13,7 @@ use super::*;
 /// Where the progenitor maps the file service's client-window pool to read and write the
 /// installed-programs table. Mapped once, on first use, with page tables from its own budget.
 /// Clear of every other window this process maps (`PROGENITOR_SHELL_OUTPUT_VIRTUAL_ADDRESS`, the
-/// peek pages below it, and `process_builder::SCRATCH_WINDOW` at `0x1000_0000`).
+/// peek pages below it, and `process_builder::SCRATCH_WINDOW` above 4 GiB).
 pub(super) const ACTIVATION_FS_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0f40_0000).start();
 
 /// **Where the progenitor maps the second mounted tree's client-window pool**, to zero a window

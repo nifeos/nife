@@ -69,12 +69,14 @@ pub(super) const SH_BUDGET_PAGES: u64 = spawn_protocol::SHELL_BUDGET_PAGES;
 /// **What the progenitor keeps for itself after the boot servers are up**: the page tables
 /// reaching the loader's scratch window, which must never come out of a child's region, and the
 /// building of `job_undertaker`. The scratch window's tables cost at most
-/// `process_builder::SCRATCH_TABLE_PAGES`, and the assertion below keeps that half spoken for.
+/// `process_builder::SCRATCH_TABLE_PAGES` and the one table above them, and the assertion below
+/// keeps twice that spoken for. 192 since the window moved above 4 GiB at 128 MiB (ruled 2026-12-09
+/// UTC, §336 fork 8 decision 1), which doubled its tables.
 /// See `nifeos/record:notes/system-initializer/budgets.md`.
 ///
 /// Name: ratified 2026-10-18 (calef: "Progenitors numbers are ratified."), replacing `INIT_OWN_PAGES`.
-pub const PROGENITOR_RESERVED_PAGES: u64 = 128;
-const _: () = assert!(PROGENITOR_RESERVED_PAGES >= 2 * process_builder::SCRATCH_TABLE_PAGES);
+pub const PROGENITOR_RESERVED_PAGES: u64 = 192;
+const _: () = assert!(PROGENITOR_RESERVED_PAGES >= 2 * (process_builder::SCRATCH_TABLE_PAGES + 1));
 
 /// **One job's region**: everything a spawned program is made of, so a single reclaim frees all of
 /// it. Spent per live job, not per job ever run. Counted from the largest debug image the prompt
@@ -149,7 +151,7 @@ const _: () = assert!(
 
 /// Where the progenitor maps the shell's output frame in **its own** address space, to print the one line it
 /// ever prints (the dropped-authority negative control). Well clear of the progenitor's segments, its stack,
-/// and the loader's scratch window at `0x1000_0000`.
+/// and the loader's scratch window above 4 GiB.
 ///
 /// Name: ratified 2026-10-18 (calef: "Progenitors numbers are ratified."), replacing `INIT_OUT_VA`.
 pub(super) const PROGENITOR_SHELL_OUTPUT_VIRTUAL_ADDRESS: u64 =
