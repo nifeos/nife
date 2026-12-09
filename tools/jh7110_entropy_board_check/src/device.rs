@@ -84,7 +84,7 @@ impl Trng {
                 line.assert_physical_address
             };
             // SAFETY: `ResetLine::entropy` took both addresses from
-            // `reset_bit_physical_address`, which answers only for words wholly inside the STG
+            // `reset_bit_physical_addresses`, which answers only for words wholly inside the STG
             // window, reached physically with paging off.
             unsafe { core::ptr::read_volatile(address as *const u32) }
         }
@@ -158,7 +158,7 @@ impl ResetLine {
             .iter()
             .find_map(|step| match *step {
                 Step::DeassertReset(reset) => SYSTEM_TOP_GROUP
-                    .reset_bit_physical_address(&location, reset)
+                    .reset_bit_physical_addresses(&location, reset)
                     .map(|line| ResetLine {
                         id: reset.index(),
                         assert_physical_address: line.assert_physical_address,
