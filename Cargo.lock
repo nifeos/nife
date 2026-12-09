@@ -2021,6 +2021,7 @@ dependencies = [
  "graphics_contract",
  "initial_ramdisk_writer",
  "installed_programs",
+ "machine_discovery",
  "measured_boot",
  "moho_abi",
  "moho_partition_types",
