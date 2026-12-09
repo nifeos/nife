@@ -125,7 +125,7 @@ pub enum Source {
     /// a timer it arms on this notification ends its `RECEIVE` (`moho_abi::notification`). A
     /// thread holds no capability to itself and so cannot bind one of its own, and the spawner
     /// keeps none of it (option A of `nifeos/record:notes/timer.md`, a provisional maintainer
-    /// ruling of 2026-12-10 UTC). Every build makes a fresh one, and a program has at most one.
+    /// ruling of 2026-12-09 UTC). Every build makes a fresh one, and a program has at most one.
     ///
     /// Name: provisional, minted 2026-12-09 (UTC) by lane/ext4-commit-wakeup-notification.
     BoundNotification,
