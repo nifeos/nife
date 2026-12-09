@@ -2,7 +2,7 @@
 //! (notes/globally-unique-id-partition-table.md, "Writing a table on the target").
 //!
 //! The destructive half of the pair, and its endowment is the point: a block-service endpoint for
-//! one disk (`file_system_contract::block`), the authority to destroy that disk and no other, and an
+//! one disk (`moho_abi::block`), the authority to destroy that disk and no other, and an
 //! entropy endpoint (`moho_abi::entropy`), which reaches random bytes and not the device. Both are
 //! required: a GPT's unique ids must be random, so without entropy it writes nothing rather than
 //! fall back to a counter. `a0` is [`ROLE_PARTITION`] (draw four GUIDs, lay out a table, write
@@ -27,15 +27,14 @@
 #![allow(missing_docs)]
 #![no_main]
 
-use file_system_contract::block;
-use file_system_contract::block::LOGICAL_BLOCK_BYTES;
 use globally_unique_id_partition_table::entry::{Entry, NAME_UNITS};
 use globally_unique_id_partition_table::guid::types;
 use globally_unique_id_partition_table::span::Span;
 use globally_unique_id_partition_table::{
     ENTRY_ARRAY_BYTES, PRIMARY_HEADER_LOGICAL_BLOCK_ADDRESS, PartitionTable,
 };
-use moho_abi::blank_disk as blank;
+use moho_abi::block::LOGICAL_BLOCK_BYTES;
+use moho_abi::{blank_disk as blank, block};
 use user_mode_runtime::{call, send};
 use uuid::Uuid;
 
@@ -128,8 +127,8 @@ moho_abi::carry_interfaces!(&[
         version: moho_abi::entropy::VERSION
     },
     moho_abi::interfaces_note::DeclaredInterface {
-        id: file_system_contract::block::INTERFACE_ID,
-        version: file_system_contract::block::VERSION
+        id: moho_abi::block::INTERFACE_ID,
+        version: moho_abi::block::VERSION
     },
     moho_abi::interfaces_note::DeclaredInterface {
         id: moho_abi::blank_disk::INTERFACE_ID,

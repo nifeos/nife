@@ -7,7 +7,7 @@
 //! # Capability contract
 //!
 //! The data plane holds, the complete list: `data_plane_slots::REQUEST`, the request endpoint
-//! (`file_system_contract::block`, as the virtio block server speaks); `READY`, a readiness endpoint;
+//! (`moho_abi::block`, as the virtio block server speaks); `READY`, a readiness endpoint;
 //! `CONTROL`, the admin process's control endpoint, badged as this server's, which it calls for
 //! its queue pair ([`QUEUE_PAIR`]); and two windows its spawner maps and names on the startup page,
 //! named by no capability it holds: the data-plane run ([`RUN`]: the two I/O rings and one window of
@@ -37,7 +37,8 @@ use driver_process_contract::non_volatile_memory_express::{
     SUBMISSION_RING_FULL, client_window, data_plane_slots, newest_command_status, next_command_id,
     refusal_word, take_completion,
 };
-use file_system_contract::block;
+use moho_abi::block;
+use moho_abi::service_error::Code;
 use non_volatile_memory_express::{Command, CommandId, Completion, Direction, Doorbell, Namespace};
 use startup_page_contract::StartupWindow;
 use user_mode_runtime::mapped_window::{MappedWindow, PAGE_BYTES};
@@ -92,7 +93,7 @@ fn mapped(window: &StartupWindow) -> MappedWindow {
 
 /// The bring-up step words this server reports on its readiness endpoint, in the `0xDEAD_..`
 /// shape `moho_abi::entropy::bring_up_failure` established, so a boot transcript reads the same way
-/// across services. A report of [`file_system_contract::start_conventions::READY`] means a command went to
+/// across services. A report of [`caretaker_start_conventions::READY`] means a command went to
 /// the controller and came back.
 const STEP_NO_QUEUE_PAIR: u64 = 0xDEAD_0001;
 const STEP_FIRST_READ: u64 = 0xDEAD_0002;
@@ -111,7 +112,7 @@ struct Plane {
     cid: CommandId,
     /// How many device flushes have completed, answered back on every successful `block::Operation::FLUSH`.
     /// A strictly increasing count is what makes that verb's success falsifiable; see the
-    /// contract's own argument at `file_system_contract::block::Operation::FLUSH`.
+    /// contract's own argument at `moho_abi::block::Operation::FLUSH`.
     flushes: i64,
 }
 
@@ -298,7 +299,7 @@ pub(crate) fn run(physical: u64) -> ! {
     // that asks is answered. It is also the only end-to-end check here, since `CSTS` is unmapped.
     let first = plane.transfer(0, 0, 0, false);
     let report = if first.is_ok() {
-        file_system_contract::start_conventions::READY
+        caretaker_start_conventions::READY
     } else {
         STEP_FIRST_READ
     };
@@ -315,7 +316,7 @@ pub(crate) fn run(physical: u64) -> ! {
     serve(plane)
 }
 
-/// The serve loop: one endpoint, one wait point, forever. `file_system_contract::block`, the same
+/// The serve loop: one endpoint, one wait point, forever. `moho_abi::block`, the same
 /// four verbs the virtio block server answers, so the FS server and the disk tools cannot tell
 /// which kind of disk is underneath.
 ///
@@ -338,17 +339,17 @@ fn serve(mut plane: Plane) -> ! {
         // packing allows a larger number to be spelled, and a clamped transfer would move fewer
         // blocks than asked without saying so.
         let Some(count) = block::request_block_count(w0) else {
-            reply(reply_to, file_system_contract::error::word(22) as u64, 0); // EINVAL
+            reply(reply_to, Code::InvalidInput.word() as u64, 0);
             continue;
         };
         let Some(window) = client_window(req.badge) else {
-            reply(reply_to, file_system_contract::error::word(22) as u64, 0); // EINVAL
+            reply(reply_to, Code::InvalidInput.word() as u64, 0);
             continue;
         };
         let op = block::operation(w0);
         if (op == block::Operation::WRITE || op == block::Operation::FLUSH) && !can_write(req.badge)
         {
-            reply(reply_to, file_system_contract::error::word(30) as u64, 0); // EROFS
+            reply(reply_to, Code::ReadOnlyFilesystem.word() as u64, 0);
             continue;
         }
         let r0: i64 = match op {
@@ -359,7 +360,7 @@ fn serve(mut plane: Plane) -> ! {
             block::Operation::GET_LOGICAL_BLOCK_BYTES => plane
                 .handoff
                 .logical_block_size_bytes()
-                .map_or(file_system_contract::error::word(22), i64::from), // EINVAL: cannot say
+                .map_or(Code::InvalidInput.word(), i64::from), // cannot say
             block::Operation::FLUSH => {
                 let cid = plane.next_cid();
                 match plane.transact(Command::flush(cid, NSID)) {
@@ -373,7 +374,7 @@ fn serve(mut plane: Plane) -> ! {
                     Err(status) => refusal_word(status),
                 }
             }
-            _ => file_system_contract::error::word(22), // EINVAL: an opcode this server has no verb for
+            _ => Code::UnknownOperation.word(), // an opcode this server has no verb for
         };
         reply(reply_to, r0 as u64, 0);
     }

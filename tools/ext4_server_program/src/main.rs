@@ -15,7 +15,7 @@
 //! - **slot 0**: an untyped budget, the heap's.
 //! - **slot 1**: the block-service endpoint, `WRITE`.
 //! - **slot 2**: the file-service endpoint, `READ`; a badge names a window and its subtree binding.
-//! - **slot 3**: the readiness endpoint, `WRITE`. The program sends [`file_system_contract::start_conventions::READY`]
+//! - **slot 3**: the readiness endpoint, `WRITE`. The program sends [`caretaker_start_conventions::READY`]
 //!   once the volume is mounted, or [`MOUNT_REFUSED`] and exits; and, after a test's stop,
 //!   [`UNMOUNTED`] or [`UNMOUNT_FAILED`].
 //! - **slot 4** (optional): the clock page's `PageFrame`, `READ`, which the spawner maps read-only
@@ -49,7 +49,8 @@ use alloc::sync::Arc;
 use core::sync::atomic::{AtomicU64, Ordering};
 
 use ext4_server::{BlockDevice, CommitTimer, ErrorNumber, INPUT_OUTPUT_ERROR, Server, TimerChange};
-use file_system_contract::{block, file_system};
+use moho_abi::service_error::{Code, Decoded};
+use moho_abi::{block, file_system};
 use user_mode_runtime::{
     Received, call, counter_hertz, counter_ticks, exit, monotonic_nanoseconds,
     receive_capability_message, send, timer_arm, timer_cancel,
@@ -200,7 +201,10 @@ impl IpcBlocks {
     /// The block service's answer as a result: a negative word is its errno.
     fn result(word: i64) -> Result<u64, ErrorNumber> {
         if word < 0 {
-            Err(ErrorNumber::try_from(-word).unwrap_or(INPUT_OUTPUT_ERROR))
+            Err(match Code::from_word(word) {
+                Some(Decoded::Code(code)) => code,
+                _ => INPUT_OUTPUT_ERROR,
+            })
         } else {
             Ok(word as u64)
         }
@@ -409,7 +413,7 @@ fn start(first_argument: u64, crash_after_blocks: u64, crash_tear_bytes: u64) ->
     let mut server = Server::new(volume);
     let wake_up = commit_wake_up();
     let mut commit_timer = CommitTimer::new();
-    send(READY, file_system_contract::start_conventions::READY, 0, 0);
+    send(READY, caretaker_start_conventions::READY, 0, 0);
     loop {
         // Only a refused commit leaves work uncommitted: retry it once its deadline has passed,
         // and hold the timer to whatever deadline is left.
