@@ -127,7 +127,7 @@ pub enum Source {
     /// keeps none of it (option A of `nifeos/record:notes/timer.md`, a provisional maintainer
     /// ruling of 2026-12-10 UTC). Every build makes a fresh one, and a program has at most one.
     ///
-    /// Name: provisional, minted 2026-12-10 (UTC) by lane/ext4-commit-wakeup-notification.
+    /// Name: provisional, minted 2026-12-09 (UTC) by lane/ext4-commit-wakeup-notification.
     BoundNotification,
 }
 
