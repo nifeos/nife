@@ -132,7 +132,7 @@ pub(crate) struct MsiTarget {
 /// Returns the compiled-in `PCI_ECAM_BUSES` until [`survey`] has run, and what the survey found
 /// afterwards. On both `virt` boards no survey runs and this is 1.
 ///
-/// Name: provisional (milestone 320 (every PCI bus the machine has)), with [`ecam_bytes`]. calef
+/// Name: provisional (milestone 320 (every PCI bus the machine has)), with [`ecam_size_bytes`]. calef
 /// names public items.
 pub(crate) fn ecam_buses() -> u16 {
     match ECAM_BUSES.load(Ordering::Relaxed) {
@@ -149,7 +149,7 @@ pub(crate) fn ecam_buses() -> u16 {
 /// Name: provisional (milestone 320 (every PCI bus the machine has)), every name listed here: this,
 /// [`ecam_buses`], [`survey`] and `NIFE_PCIE_ROOT_PORT` in `helpers/qemu-runner-x86_64.sh`. calef
 /// names public items.
-pub fn ecam_bytes() -> u64 {
+pub fn ecam_size_bytes() -> u64 {
     u64::from(ecam_buses()) * BUS_BYTES
 }
 
@@ -163,7 +163,7 @@ pub fn ecam_bytes() -> u64 {
 /// range it records is contiguous from 0, not the set found (nifeos/record:notes/pcie.md, "More than one bus",
 /// and its `BUGS`).
 ///
-/// Name: provisional (milestone 320 (every PCI bus the machine has)), with [`ecam_bytes`]. calef
+/// Name: provisional (milestone 320 (every PCI bus the machine has)), with [`ecam_size_bytes`]. calef
 /// names public items.
 #[cfg_attr(target_arch = "aarch64", allow(dead_code))]
 pub(crate) fn survey() -> usize {
@@ -217,7 +217,7 @@ pub(crate) fn survey() -> usize {
         "                {functions} function(s) over {} bus(es) of the {described} described; \
          mapping {} KiB of config space",
         buses,
-        ecam_bytes() / 1024,
+        ecam_size_bytes() / 1024,
     );
     functions
 }
@@ -642,7 +642,7 @@ pub(crate) struct PciVirtualIoDirect {
     /// Each BAR's physical base, zero for one the function does not have.
     pub bar_bases: [u64; 6],
     /// Each BAR's size in bytes, zero for one the function does not have.
-    pub bar_bytes: [u64; 6],
+    pub bar_size_bytes: [u64; 6],
     /// The MSI-X table and pending-bit array, as byte ranges of their BARs.
     pub withheld: [driver_process_contract::virtual_io::Withheld; 2],
 }
@@ -874,7 +874,7 @@ fn bring_up(
         bar_bases: core::array::from_fn(|n| {
             bars[n].as_ref().map_or(0, |b| b.base_physical_address)
         }),
-        bar_bytes: core::array::from_fn(|n| bars[n].as_ref().map_or(0, |b| b.size_bytes)),
+        bar_size_bytes: core::array::from_fn(|n| bars[n].as_ref().map_or(0, |b| b.size_bytes)),
         withheld,
     };
 
@@ -1161,7 +1161,7 @@ pub(crate) struct PciXhciDevice {
     /// The register file's physical base (BAR0).
     pub bar0: u64,
     /// BAR0's size in bytes.
-    pub bar_bytes: u64,
+    pub bar_size_bytes: u64,
     /// The PCIe requester id the IOMMU confines DMA by.
     pub rid: u32,
     /// The interrupt a driver binds and waits on, as [`PciVirtualIoDevice::intid`].
@@ -1189,7 +1189,7 @@ pub(crate) fn find_xhci_device() -> Option<PciXhciDevice> {
 
     let bars = place_bars(bus_device_function, &read_bars(bus_device_function))?;
     let bar = bars[0].as_ref()?;
-    let (bar0, bar_bytes) = (bar.base_physical_address, bar.size_bytes);
+    let (bar0, bar_size_bytes) = (bar.base_physical_address, bar.size_bytes);
 
     // The MSI-X table's and pending-bit array's byte ranges in BAR0, whether or not this machine
     // uses MSI-X: a driver that could write the table could enable and aim it, whatever this
@@ -1235,7 +1235,7 @@ pub(crate) fn find_xhci_device() -> Option<PciXhciDevice> {
 
     Some(PciXhciDevice {
         bar0,
-        bar_bytes,
+        bar_size_bytes,
         rid: u32::from(bus_device_function.requester_id()),
         intid,
         withheld,

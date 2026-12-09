@@ -1078,6 +1078,12 @@ mod every_core_tick_budget_tests;
 #[cfg(test)]
 mod slow_switch_tests;
 
+/// **A core waiting for `IPC_TABLES` is overtaken at most once by each other core**
+/// (`sync::InterruptSafeTicketLock`), and the longest and median wait under contention from every
+/// core. Cross-ISA: one portable body over every architecture (DECISIONS §19).
+#[cfg(test)]
+mod inter_process_communication_tables_wait_tests;
+
 /// **A holding's release waits for its threads' cores, not for the clock** (`user::holding`). A core
 /// stopped for longer than two seconds while its thread dies is not a leak.
 ///

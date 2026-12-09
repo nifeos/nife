@@ -268,7 +268,7 @@ where
         if !F::is_in_half(self.half, virtual_address) {
             return Err(MapError::WrongHalf);
         }
-        let bytes = size.bytes();
+        let bytes = size.size_bytes();
         // A low-half address is below `1 << SPLIT_SHIFT`, so the sum cannot wrap.
         if self.half == Half::Low && virtual_address + bytes > F::LOW_HALF_MAPPING_END {
             return Err(MapError::ReservedPage);
@@ -342,7 +342,7 @@ where
                 largest,
             );
             self.map_block(virtual_address + done, physical_address + done, size, flags)?;
-            done += size.bytes();
+            done += size.size_bytes();
         }
         Ok(())
     }

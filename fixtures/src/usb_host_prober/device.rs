@@ -372,11 +372,11 @@ fn boot_protocol(host: &mut Host, d: usize, path: Path, what: &str, interface: u
     line!("exchange {path} {what} set_idle {:?}", set.map(|_| ()));
 }
 
-fn interrupt_in(address: u8, packet_bytes: u16, interval: u8) -> Endpoint {
+fn interrupt_in(address: u8, packet_size_bytes: u16, interval: u8) -> Endpoint {
     Endpoint {
         address,
         kind: EndpointType::InterruptIn,
-        packet_bytes,
+        packet_size_bytes,
         interval,
     }
 }
@@ -390,7 +390,7 @@ fn window(
     endpoint: Endpoint,
     mut show: impl FnMut(&[u8]),
 ) {
-    let length = usize::from(endpoint.packet_bytes.min(MAXIMUM_REPORT_BYTES));
+    let length = usize::from(endpoint.packet_size_bytes.min(MAXIMUM_REPORT_BYTES));
     let mut pipe = match host.open(d, [endpoint]) {
         Ok([pipe]) => pipe,
         Err(f) => {
@@ -434,10 +434,10 @@ fn inquire(host: &mut Host, d: usize, path: Path, storage: MassStorage) {
             return;
         }
     }
-    let bulk = |address, kind, packet_bytes| Endpoint {
+    let bulk = |address, kind, packet_size_bytes| Endpoint {
         address,
         kind,
-        packet_bytes,
+        packet_size_bytes,
         interval: 0,
     };
     let opened = host.open(

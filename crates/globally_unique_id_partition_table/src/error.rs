@@ -16,7 +16,7 @@ pub enum Error {
     Signature,
     /// A revision other than [`header::REVISION`](crate::header::REVISION). Refused rather than guessed at.
     Revision(u32),
-    /// `HeaderSize` outside `92 ..= block_bytes`.
+    /// `HeaderSize` outside `92 ..= block_size_bytes`.
     HeaderSize(u32),
     /// The reserved `u32` at offset 20 is not zero.
     ReservedNotZero,

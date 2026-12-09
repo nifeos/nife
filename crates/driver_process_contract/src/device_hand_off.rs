@@ -208,10 +208,10 @@ mod sealed {
         /// Every role the program runs, each once; a block's fields here mean nothing.
         const ROLES: &'static [Self];
         /// The length of the role's block: 0 for a role without arguments.
-        fn block_bytes(self) -> usize;
-        /// Write the role's block over `block`, which is [`Self::block_bytes`] long.
+        fn block_size_bytes(self) -> usize;
+        /// Write the role's block over `block`, which is [`Self::block_size_bytes`] long.
         fn write_block(self, block: &mut [u8]);
-        /// The same role with the block `block` holds, which is [`Self::block_bytes`] long.
+        /// The same role with the block `block` holds, which is [`Self::block_size_bytes`] long.
         fn with_block(self, block: &[u8]) -> Self;
     }
 }
@@ -257,11 +257,11 @@ pub fn write<R: DirectRole>(role: R, hand_off: &HandOff, page: &mut [u8]) {
         *bytes = word.to_le_bytes();
     }
     assert!(
-        role.block_bytes() <= MAXIMUM_BLOCK_BYTES,
+        role.block_size_bytes() <= MAXIMUM_BLOCK_BYTES,
         "a role's block is longer than MAXIMUM_BLOCK_BYTES"
     );
     let block = &mut page[BLOCK_OFFSET_BYTES..];
-    role.write_block(&mut block[..role.block_bytes()]);
+    role.write_block(&mut block[..role.block_size_bytes()]);
 }
 
 /// **Read the record on `page`, the whole page**, for a driver that runs `R`'s roles: the role with
@@ -290,7 +290,7 @@ pub fn read<R: DirectRole>(page: &[u8]) -> Result<(R, HandOff), Refusal> {
     };
     let hand_off = hand_off_words(page)?;
     let (block, rest) = block
-        .split_at_checked(known.block_bytes())
+        .split_at_checked(known.block_size_bytes())
         .ok_or(Refusal::TooShort)?;
     if rest.iter().any(|&byte| byte != 0) {
         return Err(Refusal::BytesPastTheBlock);
@@ -362,7 +362,7 @@ impl DirectRole for NetworkServerRole {
 impl sealed::RoleBlock for NetworkServerRole {
     const ROLES: &'static [Self] = &[NetworkServerRole::Serve(NetworkServerBlock::ZERO)];
 
-    fn block_bytes(self) -> usize {
+    fn block_size_bytes(self) -> usize {
         match self {
             NetworkServerRole::Serve(_) => NetworkServerBlock::BYTES,
         }
@@ -444,7 +444,7 @@ impl sealed::RoleBlock for BlockDriverRole {
         BlockDriverRole::NetworkRoundTrip,
     ];
 
-    fn block_bytes(self) -> usize {
+    fn block_size_bytes(self) -> usize {
         0
     }
 
@@ -480,7 +480,7 @@ impl DirectRole for EntropyRole {
 impl sealed::RoleBlock for EntropyRole {
     const ROLES: &'static [Self] = &[EntropyRole::Interrupt, EntropyRole::Polled];
 
-    fn block_bytes(self) -> usize {
+    fn block_size_bytes(self) -> usize {
         0
     }
 
@@ -521,7 +521,7 @@ impl sealed::RoleBlock for DisplayRole {
         DisplayRole::BackingEscape(BackingEscapeBlock::ZERO),
     ];
 
-    fn block_bytes(self) -> usize {
+    fn block_size_bytes(self) -> usize {
         match self {
             DisplayRole::Serve => 0,
             DisplayRole::BackingEscape(_) => BackingEscapeBlock::BYTES,
@@ -570,7 +570,7 @@ impl DirectRole for KeyboardRole {
 impl sealed::RoleBlock for KeyboardRole {
     const ROLES: &'static [Self] = &[KeyboardRole::Ring, KeyboardRole::Direct];
 
-    fn block_bytes(self) -> usize {
+    fn block_size_bytes(self) -> usize {
         0
     }
 
@@ -861,7 +861,7 @@ mod tests {
     #[test]
     fn the_shortest_page_holds_the_longest_block() {
         fn longest<R: DirectRole>() -> usize {
-            R::ROLES.iter().map(|r| r.block_bytes()).max().unwrap()
+            R::ROLES.iter().map(|r| r.block_size_bytes()).max().unwrap()
         }
         let longest = [
             longest::<NetworkServerRole>(),

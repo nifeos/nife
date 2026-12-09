@@ -19,7 +19,7 @@ index 25d13c00a..9fe1003e8 100644
      /// misaligned-superpage page fault, so the address is masked to the block's alignment.
      fn block_entry(physical_address: u64, flags: Flags, size: PageSize) -> Option<u64> {
 -        Some(Self::leaf_entry(
--            physical_address & !(size.bytes() - 1),
+-            physical_address & !(size.size_bytes() - 1),
 -            flags,
 -        ))
 +        Some(Self::leaf_entry(physical_address, flags))

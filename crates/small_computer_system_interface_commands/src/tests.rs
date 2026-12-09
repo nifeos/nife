@@ -199,7 +199,7 @@ fn read_capacity_10_reads_a_sixteen_gigabyte_stick() {
     };
     assert_eq!(capacity.last_logical_block_address(), 30_310_399);
     assert_eq!(capacity.logical_block_count(), 30_310_400);
-    assert_eq!(capacity.logical_block_length_bytes(), 512);
+    assert_eq!(capacity.logical_block_size_bytes(), 512);
 }
 
 #[test]
@@ -245,7 +245,7 @@ fn read_capacity_16_reads_its_first_twelve_bytes() {
     let capacity = Capacity::from_read_capacity_16(&reply).unwrap();
     assert_eq!(capacity.last_logical_block_address(), 0x0000_0001_D1C0_BEAF);
     assert_eq!(capacity.logical_block_count(), 0x0000_0001_D1C0_BEB0);
-    assert_eq!(capacity.logical_block_length_bytes(), 4096);
+    assert_eq!(capacity.logical_block_size_bytes(), 4096);
     assert_eq!(Capacity::from_read_capacity_16(&reply[..12]), Ok(capacity));
 }
 

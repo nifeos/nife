@@ -33,7 +33,7 @@ pub unsafe fn dealloc(ptr: *mut u8, layout: Layout) {
         return;
     };
     if let Some((cache, c)) = cache_for(layout) {
-        // SAFETY: `p` came from `alloc(layout)`, so it is `class_bytes(c)` grid-aligned bytes
+        // SAFETY: `p` came from `alloc(layout)`, so it is `class_size_bytes(c)` grid-aligned bytes
         // of the heap's (a cached block is fungible within its class), and it is ours now.
         if let Err(p) = unsafe { cache.push(c, p) } {
             {
