@@ -73,6 +73,9 @@ the maintainers.
 - At X4's first boot the GRUB countdown ran out on the default entry, which has no serial console.
   The operator rebooted and picked the serial entry. Keys the session sent to select it arrived after
   the kernel had started and show in the log as `^[[B` at the initramfs; nothing read them.
+- The CDC ACM adapter in X2b and X2c is radon's console adapter (a CH343), borrowed with its UART
+  leads left on radon's header. After X4 it went back on the bench host's USB, so radon's console is
+  restored; the operator confirmed both. That is why X4 has no `stty` row.
 
 ## What each run shows
 
