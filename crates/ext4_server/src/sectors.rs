@@ -44,7 +44,7 @@ pub trait BlockDevice {
     }
 
     /// Read the whole blocks from block `first` into `out`, whose length is a whole number of
-    /// blocks; `EIO` when it is not. The default reads them one [`BlockDevice::read_block`] at a
+    /// blocks, and at least one; `EIO` when it is not. The default reads them one [`BlockDevice::read_block`] at a
     /// time. A device that moves several blocks in one request overrides it: [`Sectors`] calls it
     /// for every run of two or more whole blocks, so a 64 KiB file read is one request, not
     /// sixteen.
@@ -52,7 +52,7 @@ pub trait BlockDevice {
     /// Name: provisional, minted 2026-12-09 (UTC) by lane/ext4-server-operation-cost.
     fn read_blocks(&mut self, first: u64, out: &mut [u8]) -> Result<(), ErrorNumber> {
         let (chunks, rest) = out.as_chunks_mut::<BLOCK>();
-        if !rest.is_empty() {
+        if chunks.is_empty() || !rest.is_empty() {
             return Err(INPUT_OUTPUT_ERROR);
         }
         for (index, chunk) in (first..).zip(chunks) {
@@ -61,15 +61,15 @@ pub trait BlockDevice {
         Ok(())
     }
 
-    /// Write the whole blocks of `data`, whose length is a whole number of blocks, from block
-    /// `first`; `EIO` when it is not. The default writes them one [`BlockDevice::write_block`] at
+    /// Write the whole blocks of `data`, whose length is a whole number of blocks, and at least
+    /// one, from block `first`; `EIO` when it is not. The default writes them one [`BlockDevice::write_block`] at
     /// a time, in order, and stops at the first that fails. An override may write them in any
     /// order: nothing is durable before [`BlockDevice::flush`].
     ///
     /// Name: provisional, minted 2026-12-09 (UTC) by lane/ext4-server-operation-cost.
     fn write_blocks(&mut self, first: u64, data: &[u8]) -> Result<(), ErrorNumber> {
         let (chunks, rest) = data.as_chunks::<BLOCK>();
-        if !rest.is_empty() {
+        if chunks.is_empty() || !rest.is_empty() {
             return Err(INPUT_OUTPUT_ERROR);
         }
         for (index, chunk) in (first..).zip(chunks) {
