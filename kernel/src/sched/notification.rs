@@ -22,8 +22,8 @@ pub type NotificationId = u64;
 /// a signal and a receive each find the other side without a search.
 pub(super) struct NotificationPage {
     pub(super) state: inter_process_communication::notification::Notification<Thread>,
-    /// Set once by `BIND` and never cleared. A generational name, so a dead thread leaves it stale
-    /// and every reader treats a miss as unbound.
+    /// Set by `BIND`, and replaced by a later `BIND` only once its thread has ended. A generational
+    /// name, so a reaped thread leaves it stale and every reader treats a miss as unbound.
     pub(super) bound: Option<ThreadId>,
 }
 
@@ -284,26 +284,53 @@ pub fn notification_poll(id: NotificationId) -> Result<u64, moho_abi::Error> {
     Ok(page.state.try_wait())
 }
 
+/// Can the thread behind `tid` never run again? `true` for a name that no longer resolves and for
+/// a `Finished` or `Dead` thread still in the table, reaped or not. A binding to such a thread can
+/// never deliver, so `BIND` counts it as no binding on either side.
+///
+/// The caller holds `IPC_TABLES`.
+fn has_ended(sched: &IpcTables, tid: ThreadId) -> bool {
+    sched
+        .threads
+        .get(tid)
+        .is_none_or(|t| matches!(t.handshake.state, State::Finished | State::Dead))
+}
+
 /// `Notification::BIND`: bind notification `id` to thread `tid`, once each (§101).
 ///
-/// `Gone` if the notification is stale or the thread is gone or dead; `WrongState` if either side
-/// is bound to something that still exists. A word already waiting is delivered at once if the
-/// thread is receiving, or a server blocked forever in `RECEIVE` would never see it.
+/// `Gone` if the notification is stale or the thread has ended; `WrongState` if either side is
+/// bound to something that still exists and can still take a delivery. A thread that has ended,
+/// whether reaped or still a corpse waiting for its supervisor, holds no binding: the same test
+/// that answers `Gone` for the target frees a notification whose bound thread has ended, so a
+/// supervisor may bind a replacement before it reaps the old thread. The move clears the corpse's
+/// own `bound_notification`. A word already waiting is delivered at once if the thread is
+/// receiving, or a server blocked forever in `RECEIVE` would never see it.
+///
+/// Takes `IPC_TABLES`. See nifeos/record:notes/notification-objects.md ("Binding, and a word
+/// already waiting").
 pub fn notification_bind(id: NotificationId, tid: ThreadId) -> Result<(), moho_abi::Error> {
     let mut guard = IPC_TABLES.lock();
     let sched = guard.as_mut().expect("no scheduler");
     let page = notification_of(sched, id).ok_or(moho_abi::Error::Gone)?;
-    if page.bound.is_some_and(|b| sched.threads.get(b).is_some()) {
+    if page.bound.is_some_and(|b| !has_ended(sched, b)) {
         return Err(moho_abi::Error::WrongState);
     }
-    let t = sched.threads.get(tid).ok_or(moho_abi::Error::Gone)?;
-    if matches!(t.handshake.state, State::Finished | State::Dead) {
+    if has_ended(sched, tid) {
         return Err(moho_abi::Error::Gone);
     }
+    let t = sched
+        .threads
+        .get(tid)
+        .expect("has_ended answered a miss as ended");
     if t.bound_notification
         .is_some_and(|n| notification_of(sched, n).is_some())
     {
         return Err(moho_abi::Error::WrongState);
+    }
+    // A corpse still in the table keeps naming this notification until the move; clear it, so no
+    // reader of a thread's binding finds two threads claiming one notification.
+    if let Some(corpse) = page.bound.and_then(|b| sched.threads.get_mut(b)) {
+        corpse.bound_notification = None;
     }
     page.bound = Some(tid);
     sched

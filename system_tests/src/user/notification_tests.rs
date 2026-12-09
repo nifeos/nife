@@ -313,6 +313,79 @@ fn bind_is_once_per_side_and_a_destroyed_binding_frees_the_thread() {
     reclaim(second_region);
 }
 
+/// **A binding to a thread that has died frees the notification before the corpse is reaped.** A
+/// supervisor that binds a notification to a driver, sees it fault, and binds the same
+/// notification to the replacement before reaping the corpse must succeed: a `Dead` thread never
+/// runs again, so its binding can never deliver, and `BIND` already answers `Gone` for a `Dead`
+/// target (nifeos/nife#4682). The corpse stays in the table throughout, which is what the old
+/// check, "the bound name still resolves", refused on.
+#[test_case]
+fn a_dead_unreaped_binding_frees_the_notification_for_a_replacement() {
+    static STOP: AtomicU64 = AtomicU64::new(0);
+    let r = region();
+    let n = sched::create_notification_from(r).expect("notification");
+    let fault = sched::create_rendezvous_from(r).expect("fault rendezvous");
+    let child_region = crate::memory_region::create(16).expect("no region for the child");
+    let driver = super::supervised_child::build(
+        child_region,
+        super::supervised_child::FAULT_STUB,
+        &[],
+        Some(super::supervised_child::supervision_endpoint(fault)),
+    )
+    .expect("could not build the driver");
+    // Bound as an embryo, because the stub faults on its first load.
+    assert_eq!(sched::notification_bind(n, driver), Ok(()));
+    sched::start_thread_control_block(driver, [0; 4]).expect("start the driver");
+    assert!(
+        wait_for(|| sched::corpse_fault_msg(driver).is_some()),
+        "the driver never died"
+    );
+    assert!(
+        sched::is_thread_present(driver),
+        "the corpse was reaped before its supervisor asked, so this test proves nothing"
+    );
+    assert_eq!(
+        sched::notification_bind(n, driver),
+        Err(Error::Gone),
+        "a corpse is no target"
+    );
+
+    let replacement = sched::spawn(|| {
+        while STOP.load(Ordering::SeqCst) == 0 {
+            sched::yield_now();
+        }
+    })
+    .expect("spawn the replacement");
+    assert_eq!(
+        sched::notification_bind(n, replacement),
+        Ok(()),
+        "a binding to an unreaped corpse must not refuse the replacement"
+    );
+    let other = sched::spawn(|| {
+        while STOP.load(Ordering::SeqCst) == 0 {
+            sched::yield_now();
+        }
+    })
+    .expect("spawn a third thread");
+    assert_eq!(
+        sched::notification_bind(n, other),
+        Err(Error::WrongState),
+        "the replacement's binding is live and must still hold"
+    );
+
+    assert_eq!(
+        sched::ipc_receive(fault)[1],
+        driver,
+        "a stranger's death arrived"
+    );
+    assert!(
+        wait_for(|| sched::reclaim_region(child_region).is_ok()),
+        "the corpse's region could not be reclaimed"
+    );
+    STOP.store(1, Ordering::SeqCst);
+    reclaim(r);
+}
+
 /// **The rights are §101's, enforced at the system call layer**: `WRITE` signals and binds, `READ`
 /// waits and polls, and neither does the other's job. Driven through `system_call::invoke` so the
 /// boundary is what is proved, not the helper behind it. `RETYPE_OBJECT` mints the object, and the
