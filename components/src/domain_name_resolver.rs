@@ -373,7 +373,7 @@ fn transaction_id() -> Result<u16, Fail> {
 }
 
 fn over_udp(state: &mut State, server: &Server, query: &Query) -> Result<Resolved, Fail> {
-    let socket = open(server, socket::OPERATION_OPEN_UDP)?;
+    let socket = open(server, socket::request(socket::Operation::OPEN_UDP))?;
     let result = exchange_udp(state, server, socket, query);
     close(socket);
     result
@@ -392,7 +392,7 @@ fn open(server: &Server, operation: u64) -> Result<u64, Fail> {
         socket,
         frame,
         rights::READ | rights::WRITE,
-        socket::OPERATION_ATTACH_SHARED_PAGE,
+        socket::request(socket::Operation::ATTACH_SHARED_PAGE),
     ) < 0
     {
         close(socket);
@@ -403,7 +403,7 @@ fn open(server: &Server, operation: u64) -> Result<u64, Fail> {
 
 /// End `socket` and drop our capability to it.
 fn close(socket: u64) {
-    let _ = call(socket, socket::OPERATION_CLOSE, 0);
+    let _ = call(socket, socket::request(socket::Operation::CLOSE), 0);
     capability_delete(socket);
 }
 
@@ -421,11 +421,17 @@ fn exchange_udp(
     for _ in 0..ATTEMPTS {
         set_destination(server);
         write_payload(&state.request[..n]);
-        if call(socket, socket::OPERATION_SEND_TO, n as u64).0 != socket::REPLY_OK {
+        if call(
+            socket,
+            socket::request(socket::Operation::SEND_TO),
+            n as u64,
+        )
+        .0 != socket::REPLY_OK
+        {
             return Err(Fail::Status(network(network_step::SEND)));
         }
         for _ in 0..DATAGRAMS_PER_ATTEMPT {
-            let (got, _) = call(socket, socket::OPERATION_RECEIVE, 0);
+            let (got, _) = call(socket, socket::request(socket::Operation::RECEIVE), 0);
             if got == socket::REPLY_ERROR || got == 0 || got > socket::MAXIMUM_PAYLOAD_BYTES as u64
             {
                 break; // nothing came: the next attempt
@@ -458,7 +464,7 @@ fn exchange_udp(
 }
 
 fn over_tcp(state: &mut State, server: &Server, query: &Query) -> Result<Resolved, Fail> {
-    let socket = open(server, socket::OPERATION_OPEN_TCP)?;
+    let socket = open(server, socket::request(socket::Operation::OPEN_TCP))?;
     let result = exchange_tcp(state, server, socket, query);
     close(socket);
     result
@@ -471,19 +477,21 @@ fn exchange_tcp(
     query: &Query,
 ) -> Result<Resolved, Fail> {
     set_destination(server);
-    if call(socket, socket::OPERATION_CONNECT, 0).0 != socket::CONNECT_ESTABLISHED {
+    if call(socket, socket::request(socket::Operation::CONNECT), 0).0
+        != u64::from(socket::ConnectOutcome::ESTABLISHED)
+    {
         return Err(Fail::Status(network(network_step::CONNECT)));
     }
     let n = query
         .request_tcp(&mut state.request)
         .map_err(|e| Fail::Rejected(ReplyError::Malformed(e)))?;
     write_payload(&state.request[..n]);
-    if call(socket, socket::OPERATION_SEND, n as u64).0 != n as u64 {
+    if call(socket, socket::request(socket::Operation::SEND), n as u64).0 != n as u64 {
         return Err(Fail::Status(network(network_step::SEND)));
     }
     let mut framed = TcpReply::new(&mut state.reply);
     loop {
-        let (got, _) = call(socket, socket::OPERATION_RECEIVE, 0);
+        let (got, _) = call(socket, socket::request(socket::Operation::RECEIVE), 0);
         if got == 0 || got > socket::MAXIMUM_PAYLOAD_BYTES as u64 {
             // The server closed, or the stack gave up, before the reply was whole.
             return Err(Fail::Status(Outcome::of(status::NO_ANSWER)));

@@ -128,7 +128,11 @@ fn client(server_ip: u64, server_port: u64) -> ! {
 
     // Our one socket, a capability the stack hands back (§255 (each socket is its own
     // capability)), and then our page attached to it.
-    let (REPLY_OK, _, Some(socket)) = call_receiving(STACK, OPERATION_OPEN_UDP, 0) else {
+    let (REPLY_OK, _, Some(socket)) = call_receiving(
+        STACK,
+        socket_contract::request(socket_contract::Operation::OPEN_UDP),
+        0,
+    ) else {
         done(RPT_NET_ERROR, 2, 0);
     };
     attach_page_frame(socket);
@@ -157,7 +161,7 @@ fn client(server_ip: u64, server_port: u64) -> ! {
         sent += 1;
         if call(
             socket,
-            OPERATION_SEND_TO,
+            socket_contract::request(socket_contract::Operation::SEND_TO),
             network_time_protocol::PACKET_BYTES as u64,
         )
         .0 != REPLY_OK
@@ -165,7 +169,11 @@ fn client(server_ip: u64, server_port: u64) -> ! {
             done(RPT_NET_ERROR, 3, sent as u64);
         }
 
-        let (n, _) = call(socket, OPERATION_RECEIVE, 0);
+        let (n, _) = call(
+            socket,
+            socket_contract::request(socket_contract::Operation::RECEIVE),
+            0,
+        );
         if n == REPLY_ERROR || n == 0 {
             poll_gap();
             continue;
@@ -186,7 +194,11 @@ fn client(server_ip: u64, server_port: u64) -> ! {
                 let corrected = local.now() as i128 + sample.offset.nanoseconds();
                 let proposed = corrected.clamp(0, u64::MAX as i128) as u64;
                 let (status, _wall_after) = call(PROPOSE, request(Operation::PROPOSE), proposed);
-                let _ = call(socket, OPERATION_CLOSE, 0);
+                let _ = call(
+                    socket,
+                    socket_contract::request(socket_contract::Operation::CLOSE),
+                    0,
+                );
                 done(RPT_SYNCED, status, proposed);
             }
             Err(reject) => {
@@ -200,7 +212,11 @@ fn client(server_ip: u64, server_port: u64) -> ! {
         }
     }
 
-    let _ = call(socket, OPERATION_CLOSE, 0);
+    let _ = call(
+        socket,
+        socket_contract::request(socket_contract::Operation::CLOSE),
+        0,
+    );
     if last_reject != 0 {
         done(RPT_REJECTED, last_reject, sent as u64);
     }
@@ -349,7 +365,7 @@ fn attach_page_frame(socket: u64) {
         socket,
         frame,
         rights::READ | rights::WRITE,
-        OPERATION_ATTACH_SHARED_PAGE,
+        socket_contract::request(socket_contract::Operation::ATTACH_SHARED_PAGE),
     ) < 0
     {
         done(RPT_NET_ERROR, 1, 0);

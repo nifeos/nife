@@ -259,7 +259,9 @@ fn a_granted_client_resolves_inside_its_zone_and_nothing_outside_it() {
     // against. Which server to ask is the spawner's decision either way.
     let [_lease, nameserver, ..] = crate::sched::ipc_receive(w.report);
     assert_eq!(
-        socket_contract::lease::word_to_ipv4(nameserver),
+        socket_contract::lease::Ipv4::decode(nameserver)
+            .ok()
+            .map(|address| address.octets()),
         Some([10, 0, 2, 3]),
         "the lease did not name slirp's name server, so a spawner would have nothing to hand on",
     );
