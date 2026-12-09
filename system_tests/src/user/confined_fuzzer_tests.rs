@@ -25,6 +25,10 @@
 //!   fuzzer has reported and parked back on `GO`: the conductor sees the report only after the
 //!   budget ran out. The fuzz host files this as signature `1fc0510a81e1`; the cause is not yet
 //!   found, and nifeos/nife#4608 (find and fix the parked-fuzzer cause) works it.
+//! - `step_and_settle` checks its budget after the yield without looking again for a completed
+//!   step, so a step that completes during the last yield before the budget runs out is still
+//!   reported as an expiry. This narrows the window of the entry above but does not explain why a
+//!   step runs that long.
 //! - Under KVM with eight guests in parallel, one seed of a sweep can keep running for about 30 s
 //!   while the conductor goes on serving, so the sweep overruns its time capability, which is
 //!   checked only between seeds, and the 90 s test ceiling fires with all three fuzzers parked on
