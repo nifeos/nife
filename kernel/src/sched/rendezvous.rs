@@ -424,7 +424,7 @@ pub(super) fn hand_over_label(receiver: &crate::thread::Thread, label: u64) {
 }
 
 /// **Refuse a parked `RECEIVE_CAPABILITY` whose table has no room for what a sender carries**
-/// (architect ruling, 2026-12-10 UTC, option B): the receiver wakes to `TableFull`
+/// (architect ruling, 2026-12-09 UTC, option B): the receiver wakes to `TableFull`
 /// ([`set_receive_table_full`]) and the sender, which met it in `send`, tries the next receiver or
 /// queues as an ordinary sender, so a later receive that has made room collects it. Nothing is
 /// dropped: neither the `CALL`'s Reply nor the delegated capability left the sender.
@@ -433,7 +433,7 @@ pub(super) fn hand_over_label(receiver: &crate::thread::Thread, label: u64) {
 ///
 /// The caller holds `IPC_TABLES`; `send` has already popped `receiver` and its token is home.
 ///
-/// Name: provisional, minted 2026-12-10 (UTC) by lane ipc-full-table-refuses.
+/// Name: provisional, minted 2026-12-09 (UTC) by lane ipc-full-table-refuses.
 #[cold]
 #[inline(never)]
 fn refuse_full_receiver(sched: &mut IpcTables, receiver: ThreadId) {
@@ -567,7 +567,7 @@ pub(super) fn inter_process_communication_send_capability_from(
 
 /// **File a capability an IPC is delivering in the receiving thread's table**, or [`NO_CAPABILITY`] if the
 /// table is full, in which case every caller refuses the delivery and the capability stays with its
-/// sender (architect ruling, 2026-12-10 UTC, option B). Caller holds `IPC_TABLES`; this takes the
+/// sender (architect ruling, 2026-12-09 UTC, option B). Caller holds `IPC_TABLES`; this takes the
 /// table's own lock beneath it (rank 60 then 57, `sync::rank::CAPABILITY_TABLE`).
 ///
 /// **Out of line, one copy for the three delivering paths** (`inter_process_communication_send_capability`, `ipc_call`'s hand-off
@@ -593,7 +593,7 @@ pub(super) fn deliver_capability(
 /// `receiver`'s table, before the receive collects it. Returns the slot, [`NO_CAPABILITY`] when that
 /// sender carries none or no sender would be collected, and `Err` when the table is full, with
 /// nothing changed: the sender stays queued and keeps its capability (architect ruling,
-/// 2026-12-10 UTC, option B). The insert is the check, so a sibling thread sharing the table
+/// 2026-12-09 UTC, option B). The insert is the check, so a sibling thread sharing the table
 /// cannot fill it between a check and the filing.
 ///
 /// [`Rendezvous::next_sender`] names exactly the sender the next `receive` collects (its Kani
@@ -601,7 +601,7 @@ pub(super) fn deliver_capability(
 ///
 /// Caller holds `IPC_TABLES`; takes `receiver`'s table lock beneath it.
 ///
-/// Name: provisional, minted 2026-12-10 (UTC) by lane ipc-full-table-refuses.
+/// Name: provisional, minted 2026-12-09 (UTC) by lane ipc-full-table-refuses.
 #[inline(always)]
 pub(super) fn file_next_senders_capability(
     sched: &mut IpcTables,
@@ -646,7 +646,7 @@ pub(super) fn file_next_senders_capability(
 ///
 /// Caller holds `IPC_TABLES`; `rendezvous.receive` has already popped `sender`.
 ///
-/// Name: provisional, minted 2026-12-10 (UTC) by lane ipc-full-table-refuses.
+/// Name: provisional, minted 2026-12-09 (UTC) by lane ipc-full-table-refuses.
 #[inline(always)]
 pub(super) fn collected_sender_delivery(
     sched: &mut IpcTables,
@@ -691,7 +691,7 @@ pub(super) fn collected_sender_delivery(
 /// A capability-carrying send and this share the ordinary sender/receiver queues, so either side
 /// may arrive first, exactly as with the plain path.
 ///
-/// **A full table refuses the delivery, not the sender** (ruled 2026-12-10 UTC, option B). When
+/// **A full table refuses the delivery, not the sender** (ruled 2026-12-09 UTC, option B). When
 /// the next sender's Reply or delegated capability has no room here, this returns a placeholder
 /// with `take_ipc_aborted` and `take_receive_table_full` set (`TableFull` to user mode) and the sender
 /// stays queued, untouched. Sends that carry no capability need no slot and are delivered as ever.
@@ -729,7 +729,7 @@ pub fn inter_process_communication_receive_capability(ep: RendezvousId) -> [u64;
             Some(bound_delivery(word))
         } else {
             // What the sender this receive would collect carries is filed first, and the insert
-            // is the check (architect ruling, 2026-12-10 UTC, option B): a full table refuses this
+            // is the check (architect ruling, 2026-12-09 UTC, option B): a full table refuses this
             // receive with `TableFull` and the sender stays queued, untouched.
             let Ok(slot) = file_next_senders_capability(sched, rendezvous, current) else {
                 hold_token(token);
@@ -947,7 +947,7 @@ fn accept_answer(wait_on: Option<Wait>, call: &mut CallId, presented: CallId) ->
 /// `presented` carries**: [`accept_answer`]'s test, without ending the call. For a reply that
 /// must file a capability before it may consume anything ([`ipc_reply_capability`]).
 ///
-/// Name: provisional, minted 2026-12-10 (UTC) by lane ipc-full-table-refuses.
+/// Name: provisional, minted 2026-12-09 (UTC) by lane ipc-full-table-refuses.
 #[inline(always)]
 fn awaits_answer(wait_on: Option<Wait>, call: CallId, presented: CallId) -> bool {
     call == presented && matches!(wait_on, Some(Wait::Rendezvous(_, WaitRole::Reply)))
@@ -1027,7 +1027,7 @@ pub fn answer_without_reply(caller: ThreadId, call: CallId, msg: [u64; 2]) {
 /// [`Delegation`]), the copy is filed, and only then is the `Reply` taken. The copy keeps its
 /// rights, so a server narrows first. `Err` consumed nothing, so the server may retry:
 /// `TableFull` when the caller's table has no room for the copy, and the caller is still waiting
-/// (architect ruling, 2026-12-10 UTC, option B); `NoSuchSlot`, `WrongObject` or `NotPermitted` for
+/// (architect ruling, 2026-12-09 UTC, option B); `NoSuchSlot`, `WrongObject` or `NotPermitted` for
 /// the slots. `Ok(true)`: the copy is in the caller's table and the caller is answered.
 /// `Ok(false)`: the caller was not awaiting this answer, and the `Reply` is consumed. Out of line,
 /// off the `REPLY` round trip.

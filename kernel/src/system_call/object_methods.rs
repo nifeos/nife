@@ -12,7 +12,7 @@ use super::*;
 /// capability in our slot `carried` (§255 (each socket is its own capability)). `GRANT` on it is
 /// checked under the hold that files it, and a refused source consumes nothing, so this Reply can
 /// still answer. A caller whose table has no room is `TableFull`, and consumes nothing either
-/// (architect ruling, 2026-12-10 UTC, option B). Returns 0, or 1 when the caller was no longer
+/// (architect ruling, 2026-12-09 UTC, option B). Returns 0, or 1 when the caller was no longer
 /// waiting, so nothing reached it and the server can undo what it minted.
 ///
 /// Out of line, handed the system call's own registers, and looking the Reply up again, so the arm in

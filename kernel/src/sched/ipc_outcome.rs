@@ -57,13 +57,13 @@ pub(super) fn set_ipc_refused(sched: &mut IpcTables, tid: ThreadId) {
 }
 
 /// **Refuse thread `tid`'s `RECEIVE_CAPABILITY`, because its capability table has no room for
-/// what the sender carries** (architect ruling, 2026-12-10 UTC, option B): an abort, read back
+/// what the sender carries** (architect ruling, 2026-12-09 UTC, option B): an abort, read back
 /// through [`take_receive_table_full`], so the receive answers `TableFull` and the sender stays queued.
 /// A parked receiver is the caller's to wake. `#[cold]` for [`set_ipc_aborted`]'s reason.
 ///
 /// The caller holds `IPC_TABLES`.
 ///
-/// Name: provisional, minted 2026-12-10 (UTC) by lane ipc-full-table-refuses.
+/// Name: provisional, minted 2026-12-09 (UTC) by lane ipc-full-table-refuses.
 #[cold]
 #[inline(never)]
 pub(super) fn set_receive_table_full(sched: &mut IpcTables, tid: ThreadId) {
@@ -77,7 +77,7 @@ pub(super) fn set_receive_table_full(sched: &mut IpcTables, tid: ThreadId) {
 /// ([`set_receive_table_full`]). Called by the system call layer only after [`take_ipc_aborted`]
 /// returned `true`, as [`take_ipc_refused`] is.
 ///
-/// Name: provisional, minted 2026-12-10 (UTC) by lane ipc-full-table-refuses.
+/// Name: provisional, minted 2026-12-09 (UTC) by lane ipc-full-table-refuses.
 #[cold]
 #[inline(never)]
 pub fn take_receive_table_full() -> bool {

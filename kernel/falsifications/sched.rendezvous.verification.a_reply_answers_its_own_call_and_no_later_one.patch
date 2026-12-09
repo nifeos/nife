@@ -10,7 +10,7 @@ index 82f758f7e6..abe12f1d4f 100644
 --- a/kernel/src/sched/rendezvous.rs
 +++ b/kernel/src/sched/rendezvous.rs
 @@ -940,7 +940,8 @@ fn accept_answer(wait_on: Option<Wait>, call: &mut CallId, presented: CallId) ->
- /// Name: provisional, minted 2026-12-10 (UTC) by lane ipc-full-table-refuses.
+ /// Name: provisional, minted 2026-12-09 (UTC) by lane ipc-full-table-refuses.
  #[inline(always)]
  fn awaits_answer(wait_on: Option<Wait>, call: CallId, presented: CallId) -> bool {
 -    call == presented && matches!(wait_on, Some(Wait::Rendezvous(_, WaitRole::Reply)))

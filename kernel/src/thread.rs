@@ -444,10 +444,10 @@ pub struct Thread {
     pub ipc_refused: bool, // [T]
 
     /// **Whether the last aborted `RECEIVE_CAPABILITY` was refused because this thread's capability
-    /// table had no room** for what the sender carried (architect ruling, 2026-12-10 UTC, option B).
+    /// table had no room** for what the sender carried (architect ruling, 2026-12-09 UTC, option B).
     /// Set beside `handshake.abort()`, and read-and-cleared by the system call layer only after
     /// `take_ipc_aborted` said `true`, as `ipc_refused` is. The sender stays queued, untouched.
-    /// Name: provisional, minted 2026-12-10 (UTC) by lane ipc-full-table-refuses.
+    /// Name: provisional, minted 2026-12-09 (UTC) by lane ipc-full-table-refuses.
     pub receive_table_full: bool, // [T]
 
     /// **The intrusive queue link** (milestone 14 phases A.2/A.3; nifeos/record:notes/intrusive-queues.md).

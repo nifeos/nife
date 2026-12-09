@@ -942,7 +942,7 @@ fn fill_own_table(
 }
 
 /// **A `CALL` whose Reply has no room in the server's table is refused at the server, and the
-/// caller waits** (architect ruling, 2026-12-10 UTC, option B), whichever side parks first.
+/// caller waits** (architect ruling, 2026-12-09 UTC, option B), whichever side parks first.
 ///
 /// The server's `RECEIVE_CAPABILITY` answers `TableFull` and the caller stays queued, untouched;
 /// once the server frees a slot, its next receive collects the same call and answers it.
@@ -1024,7 +1024,7 @@ fn a_call_into_a_full_server_table_is_refused_and_the_caller_waits() {
 }
 
 /// **A delegation with no room in the receiver's table is refused at the receiver and stays with
-/// its sender, while a send that carries nothing still arrives** (architect ruling, 2026-12-10 UTC,
+/// its sender, while a send that carries nothing still arrives** (architect ruling, 2026-12-09 UTC,
 /// option B), whichever side parks first.
 #[test_case]
 fn a_delegation_into_a_full_table_is_refused_and_a_plain_send_still_arrives() {
@@ -1112,7 +1112,7 @@ fn a_delegation_into_a_full_table_is_refused_and_a_plain_send_still_arrives() {
 }
 
 /// **An answer whose capability has no room in the caller's table is refused and consumes
-/// nothing** (architect ruling, 2026-12-10 UTC, option B): `REPLY_CAPABILITY` answers `TableFull`,
+/// nothing** (architect ruling, 2026-12-09 UTC, option B): `REPLY_CAPABILITY` answers `TableFull`,
 /// and the server still holds both its `Reply` and the capability, so it can answer another way.
 #[test_case]
 fn a_reply_carrying_a_capability_into_a_full_caller_table_consumes_nothing() {

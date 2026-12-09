@@ -122,10 +122,10 @@ pub(super) fn rendezvous_receive_capability(
 
 /// **Which error an aborted `RECEIVE_CAPABILITY` answers.** `TableFull` when the receiver's capability
 /// table had no room for what the next sender carries, which stays queued for a later receive
-/// (architect ruling, 2026-12-10 UTC, option B); `Gone` when the endpoint was stale or revoked.
+/// (architect ruling, 2026-12-09 UTC, option B); `Gone` when the endpoint was stale or revoked.
 /// `#[cold]`, off the receive fastpath.
 ///
-/// Name: provisional, minted 2026-12-10 (UTC) by lane ipc-full-table-refuses.
+/// Name: provisional, minted 2026-12-09 (UTC) by lane ipc-full-table-refuses.
 #[cold]
 #[inline(never)]
 fn received_capability_abort_error() -> Error {
