@@ -117,11 +117,19 @@ pub(super) fn bound_receiver(
 }
 
 /// Deliver `word` to the bound thread `tid` parked receiving on `ep`: unlink it from the receiver
-/// queue (a drain and repush), fill its mailbox with [`bound_delivery`], and record the delivery.
-/// The caller wakes it.
+/// queue, fill its mailbox with [`bound_delivery`], and record the delivery. The caller wakes it.
 ///
 /// The caller holds `IPC_TABLES`, and got `(tid, ep)` from [`bound_receiver`] in the same
-/// hold.
+/// hold. Runs in interrupt context when a timer expiry or an interrupt source signals.
+///
+/// # BUGS
+///
+/// The unlink walks the receiver queue from its head to `tid`, because
+/// `inter_process_communication::Rendezvous::remove_receiver` removes from a singly linked
+/// `intrusive_queue::Queue`, which finds a node's predecessor only by walking. The cost is linear
+/// in the receivers queued ahead of the bound thread, up to [`MAXIMUM_THREADS`] (1,024), all under
+/// `IPC_TABLES` and with interrupts masked on the interrupt path (nifeos/nife#4680). A server's
+/// endpoint usually holds one receiver, itself, so the walk is one step there.
 pub(super) fn deliver_bound(sched: &mut IpcTables, tid: ThreadId, ep: RendezvousId, word: u64) {
     let ptr = thread_control_block_ptr(sched, tid);
     // `ptr` is only compared by the remove; the token it hands back goes home to the thread.
