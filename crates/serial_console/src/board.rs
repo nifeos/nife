@@ -433,6 +433,10 @@ mod tests {
     fn a_board_is_found_by_the_name_this_project_calls_it() {
         assert_eq!(profile("radon"), Some(&RADON));
         assert_eq!(profile("xenon"), Some(&XENON));
-        assert_eq!(profile("krypton"), None, "krypton is deferred, not profiled");
+        assert_eq!(
+            profile("krypton"),
+            None,
+            "krypton is deferred, not profiled"
+        );
     }
 }
