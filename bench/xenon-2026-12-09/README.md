@@ -35,7 +35,7 @@ X4's stick holds SystemRescue 13.03 (`systemrescue-13.03-amd64.iso`, SHA-256
 `b71b98ba6b92145524cb1a72206b9888a59861ad6fb05d127faf618ca0136891`). The SHA-256 matches the
 project's published checksum, and its detached signature verifies against the project's key
 `62989046EB5C7E985ECDF5DD3B0FEA9BE13CA3C9`, fetched over HTTPS from the project's site and certified
-by nothing else. The ISO's files were copied to a FAT32 volume labelled `RESCUE1303` and checked file
+by nothing else. The ISO's files were copied to a FAT32 volume labeled `RESCUE1303` and checked file
 by file against the ISO; the copy also left a macOS `._100-defaults.yaml` beside the real one, which
 SystemRescue reports as a configuration error and ignores. GRUB mirrors its menu to `ttyS0`, and the
 entry "Boot SystemRescue with serial console (ttyS0,115200n8)" puts the shell there.
