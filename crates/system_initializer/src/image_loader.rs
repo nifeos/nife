@@ -11,6 +11,15 @@
 //! every loadable segment must be congruent (its file offset and address agree modulo a page), so
 //! each child page draws from exactly one file page and is filled once.
 //!
+//! # BUGS
+//!
+//! - Note segments past [`NOTES_BYTES`] in all are not kept, and the image's notes then read as
+//!   malformed, so a program whose notes are well formed but large is refused as a bad image rather
+//!   than as one too large.
+//! - Every failure to fill or map a child page answers `SPAWN_NO_MEMORY`, including a page-table
+//!   failure that is not the held region running out, so the shell can say "too small" of a
+//!   region that was large enough.
+//!
 //! Name: provisional, minted 2026-12-09 (UTC) by lane/spawn-image-ceiling.
 
 use core::cell::UnsafeCell;
