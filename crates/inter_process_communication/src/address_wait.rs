@@ -36,15 +36,7 @@
 //!
 //! # BUGS
 //!
-//! - A wake that finds fewer than `count` waiters walks its whole bucket, and so does one whose
-//!   last waiter is at the back, so its cost is bounded by the bucket's length, not by the number
-//!   woken. The bucket is a fixed hash of the key, so a program can park many of its own threads
-//!   on words that share one bucket and then wake a word in it: each such wake walks every one of
-//!   them, at most `MAXIMUM_THREADS` in the kernel, under whatever lock the caller holds over this
-//!   table (the kernel's is `IPC_TABLES`, so the walk delays every core's IPC). A secret per-boot
-//!   hash would not help, since the waiters and the wake can all be the one program's. The fix is
-//!   FreeBSD umtx's: a lock per bucket, so a long chain delays only its own callers, and the
-//!   compare-and-park argument redone for it under a loom model.
+//! - A wake that misses walks its whole bucket (`nifeos/record:notes/address-wait.md`, BUGS).
 //!
 //! Name: ratified 2026-11-21 (UTC). The module and `AddressWaitTable` say what the queues are for, a wait on an
 //! address, and not the Linux word for it. `AddressWaitTable` names the thing (a plural noun named

@@ -112,12 +112,9 @@ fn user_word(
 ///
 /// # BUGS
 ///
-/// A wait now holds `IPC_TABLES` while it waits for `SPACES`, so a long `revoke_region` scan on
-/// another core lengthens every `IPC_TABLES` holder's wait behind this one. The bound is the
-/// revocation's, not this caller's, but it is paid on the scheduler's lock. Two ways out, both
-/// larger than this fix: a user access that takes its own fault (FreeBSD's `fueword32`, OpenBSD's
-/// `copyin32`), which needs a fault-fixup table on every architecture, or an address wait table
-/// with its own lock beneath `SPACES`, so the compare runs outside `IPC_TABLES`.
+/// A wait holds `IPC_TABLES` while it waits for `SPACES`, so a long `revoke_region` on another
+/// core lengthens the scheduler lock's hold. A user access that takes its own fault (FreeBSD's
+/// `fueword32`) or a table locked beneath `SPACES` would end that (the note's BUGS).
 ///
 /// Name: provisional, minted 2026-11-21 (UTC) by lane futex-spelled-out. Spelled out from the Linux word.
 #[doc(alias = "futex")]
