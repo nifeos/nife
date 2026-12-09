@@ -1,0 +1,27 @@
+/dts-v1/;
+
+/*
+ * The same screen under /chosen with a one-cell-wide root, Linux's placement and a 32-bit machine's cells; x8b8g8r8 and no status.
+ */
+
+/ {
+	#address-cells = <1>;
+	#size-cells = <1>;
+	compatible = "starfive,visionfive-2-v1.3b";
+
+	memory@40000000 {
+		device_type = "memory";
+		reg = <0x40000000 0x40000000>;
+	};
+
+	chosen {
+		framebuffer@3e000000 {
+			compatible = "simple-framebuffer";
+			reg = <0x3e000000 0x7e9000>;
+			width = <1920>;
+			height = <1080>;
+			stride = <7680>;
+			format = "x8b8g8r8";
+		};
+	};
+};

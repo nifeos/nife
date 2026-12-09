@@ -1,0 +1,25 @@
+/dts-v1/;
+
+/*
+ * A reg of two pairs, which names no single framebuffer.
+ */
+
+/ {
+	#address-cells = <2>;
+	#size-cells = <2>;
+	compatible = "starfive,visionfive-2-v1.3b";
+
+	memory@40000000 {
+		device_type = "memory";
+		reg = <0x0 0x40000000 0x1 0x0>;
+	};
+
+	framebuffer@fe000000 {
+		compatible = "simple-framebuffer";
+		reg = <0x0 0xfe000000 0x0 0x7e9000 0x0 0xff000000 0x0 0x1000>;
+		width = <1920>;
+		height = <1080>;
+		stride = <7680>;
+		format = "a8r8g8b8";
+	};
+};
