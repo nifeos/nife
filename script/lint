@@ -322,6 +322,11 @@ echo "==> the rustup retry (a dropped CDN connection retries; a real error does 
 # exercises, so this is the only place its classifier and its bound are ever seen to work.
 helpers/rustup-retry-selftest.sh >/dev/null
 
+echo "==> apt-install writes a mirror source when the image has no Ubuntu source"
+# lint-scope: code
+# A stub apt-get and a scratch apt directory: run 48369081293 had no source the helper recognised.
+helpers/apt-install-selftest.sh >/dev/null
+
 echo "==> the continuous fuzz supervisor installs the pinned toolchain once, before any slot"
 # lint-scope: code
 # A stub rustup, no network, no KVM. Four slots that each downloaded a newer pin at once collided on
