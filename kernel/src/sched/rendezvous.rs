@@ -691,18 +691,15 @@ pub(super) fn collected_sender_delivery(
 /// A capability-carrying send and this share the ordinary sender/receiver queues, so either side
 /// may arrive first, exactly as with the plain path.
 ///
-/// **A full table refuses the delivery, not the sender** (architect ruling, 2026-12-10 UTC, option
-/// B). When what the next sender carries, a `CALL`'s Reply or a delegated capability, has no room
-/// in this thread's table, the receive returns a placeholder with `take_ipc_aborted` and
-/// `take_ipc_table_full` set, which the system call layer answers `TableFull`, and that sender
-/// stays queued, untouched, for a receive that has made room. Signals, bound notifications and
-/// sends that carry no capability need no slot and are delivered as ever.
+/// **A full table refuses the delivery, not the sender** (ruled 2026-12-10 UTC, option B). When
+/// the next sender's Reply or delegated capability has no room here, this returns a placeholder
+/// with `take_ipc_aborted` and `take_ipc_table_full` set (`TableFull` to user mode) and the sender
+/// stays queued, untouched. Sends that carry no capability need no slot and are delivered as ever.
 ///
 /// # BUGS
-/// - The kernel's own callers (the keyboard service, the IPC bench, the stack-depth probe) do not
-///   read `take_ipc_aborted`, so a refusal reaches them as the placeholder words. None of them
-///   fills its table today; one that did would read the placeholder and receive again, refused
-///   each time until it frees a slot.
+/// - The kernel's own callers (keyboard service, IPC bench, stack-depth probe) do not read
+///   `take_ipc_aborted`; a refusal reaches them as placeholder words. None fills its table today.
+///
 // In the pinned hot section: milestone 796 (pin the hot trap path's placement).
 /// Name: provisional, minted 2026-10-27 (UTC) by lane capability-sweep-3. Spelled out from
 /// `inter_process_communication_receive_capability` under the capability ruling of 2026-10-06 (UTC).
