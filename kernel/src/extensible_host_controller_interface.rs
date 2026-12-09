@@ -35,9 +35,14 @@ pub(crate) enum Absent {
     TooManyScratchpads(u16),
     /// No contiguous run of memory this size.
     NoMemory(u64),
-    /// The IOMMU does not confine this controller, so a process holding its register file could
-    /// aim it at any physical address.
+    /// The IOMMU refused to attach this controller, so its DMA stays blocked.
     Unconfined,
+    /// No IOMMU confines this controller, and the DMA gate (`unconfined_device`) refused to let a
+    /// driver at it, having printed why: a process holding its register file could aim it at any
+    /// physical address.
+    ///
+    /// Name: provisional, minted 2026-12-09 (UTC) by lane/dma-drivers-refused-without-iommu.
+    NotAdmitted(machine_discovery::unconfined_direct_memory_access::Refusal),
     /// The controller's interrupt line already has a driver, and a second is refused (milestone
     /// 1065 step 1). The controller stays confined and quiet, and its DMA region stays with it.
     ///
@@ -64,6 +69,10 @@ pub(crate) struct Found {
     ///
     /// Name: provisional, minted 2026-12-03 (UTC) by milestone/1065-aia-bugs.
     pub requester_id: u32,
+    /// What the DMA gate (`unconfined_device`) decided: whether the IOMMU confines the controller,
+    /// or its owner opted in to running it unconfined.
+    #[allow(dead_code)] // carried so no `Found` exists without passing the gate
+    pub admission: crate::unconfined_device::Admission,
 }
 
 /// How many polls of the legacy semaphore before the firmware is declared to have kept the
@@ -74,7 +83,7 @@ const FIRMWARE_SPIN_BOUND: u32 = 1_000_000;
 
 /// **Find, take, window and confine the machine's xHCI controller.**
 pub fn bring_up() -> Result<Found, Absent> {
-    let dev = crate::pci::find_xhci_device().ok_or(Absent::NoController)?;
+    let (dev, admission) = admitted_device()?;
     let regs_va = mmu::phys_to_virt(dev.bar0);
     let read = |off: u64| -> u32 {
         // SAFETY: BAR0 is inside the PCI window `mmu::map_everything` maps as device memory, and
@@ -107,26 +116,23 @@ pub fn bring_up() -> Result<Found, Absent> {
         capabilities.scratchpads(),
     );
 
-    // Confinement is checked before anything is allocated for it, because the answer does not
-    // depend on the region: whether the IOMMU unit this kernel runs owns this requester id.
-    let scope = crate::iommu::scope_of(dev.rid);
-    if !crate::iommu::is_active() || !scope.is_confining() {
-        return Err(Absent::Unconfined);
-    }
     // Zeroed, and that is load-bearing: every ring's cycle discipline starts from zeroed TRBs,
     // and the scratchpads are the controller's own memory, which must hold nothing of anyone's.
     let dma = crate::memory::alloc_contiguous_zeroed(pages as usize)
         .ok_or(Absent::NoMemory(pages))?
         .physical_address();
-    if crate::iommu::confine(
-        dev.rid,
-        &[page_tables::domain::DirectMemoryAccessRegion {
-            base: dma,
-            size: pages * page_frames::FRAME_BYTES,
-            writable: true,
-        }],
-    )
-    .is_err()
+    // An admission the IOMMU does not confine is the owner's opt-in on a proven board, and there
+    // is no unit to attach to.
+    if admission.confined_by_iommu()
+        && crate::iommu::confine(
+            dev.rid,
+            &[page_tables::domain::DirectMemoryAccessRegion {
+                base: dma,
+                size: pages * page_frames::FRAME_BYTES,
+                writable: true,
+            }],
+        )
+        .is_err()
     {
         for page in 0..pages {
             crate::memory::free(page_frames::PageFrame::from_physical_address(
@@ -145,7 +151,28 @@ pub fn bring_up() -> Result<Found, Absent> {
         },
         intid: dev.intid,
         requester_id: dev.rid,
+        admission,
     })
+}
+
+/// **Find the controller and pass the DMA gate**, before the kernel touches it: [`bring_up`]'s
+/// first step, and the one its tests run. The gate decides confinement before anything is
+/// allocated, because the answer does not depend on the region: whether the IOMMU unit this
+/// kernel runs owns this requester id. Prints the gate's line when no IOMMU confines it.
+fn admitted_device() -> Result<
+    (
+        crate::pci::PciXhciDevice,
+        crate::unconfined_device::Admission,
+    ),
+    Absent,
+> {
+    let dev = crate::pci::find_xhci_device().ok_or(Absent::NoController)?;
+    let admission = crate::unconfined_device::admit(
+        machine_discovery::unconfined_direct_memory_access::Driver::UsbHost,
+        Some(dev.rid),
+    )
+    .map_err(Absent::NotAdmitted)?;
+    Ok((dev, admission))
 }
 
 /// **The USB Legacy Support handshake** (xHCI 1.2 section 4.22.1): set the OS-owned semaphore,
@@ -207,5 +234,37 @@ fn take_from_firmware(regs_va: u64, capabilities: &Capabilities, bar_size_bytes:
             (ctl & !registers::LEGACY_SYSTEM_MANAGEMENT_INTERRUPT_ENABLES)
                 | registers::LEGACY_SYSTEM_MANAGEMENT_INTERRUPT_EVENTS,
         );
+    }
+}
+
+#[cfg(test)]
+mod admission_tests {
+    use machine_discovery::unconfined_direct_memory_access::{Driver, Verdict};
+
+    use super::*;
+
+    /// **The USB host's starter passes the DMA gate before it touches the controller**: refused
+    /// without the owner's word, refused with it on a board with no proof, admitted unconfined
+    /// with both. Runs only the gate step, so the controller a later test brings up is untouched.
+    /// Observes the gate's forced facts, which no system call reaches.
+    #[test_case]
+    fn the_usb_host_controller_is_refused_without_both_and_admitted_with_both() {
+        if crate::pci::find_xhci_device().is_none() {
+            crate::testing::skip!("no xHCI controller on the bus, so there is no starter to gate");
+        }
+        for (forced, want) in crate::unconfined_device::three_cases(Driver::UsbHost) {
+            let _held = crate::unconfined_device::ForcedFacts::hold(forced);
+            let got = admitted_device();
+            assert_eq!(
+                crate::unconfined_device::last_decision(),
+                Some((Driver::UsbHost, want))
+            );
+            match want {
+                Verdict::Refused(why) => {
+                    assert!(matches!(got, Err(Absent::NotAdmitted(w)) if w == why));
+                }
+                _ => assert!(got.is_ok_and(|(_, a)| !a.confined_by_iommu())),
+            }
+        }
     }
 }
