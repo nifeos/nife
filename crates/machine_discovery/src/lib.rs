@@ -50,6 +50,9 @@ pub mod jh7110;
 pub mod pci_host_bridge;
 pub mod plic;
 pub mod riscv64;
+// A node's `reg` translated to the processor's physical address space: what every caller that
+// maps or programs a device reads, so each one does not repeat the translation.
+pub mod root_register_regions;
 // How much of the screen the token describes keeps what is written to it: a question put to the
 // machine, with no architecture in it, so it sits beside the token it checks.
 pub mod screen_read_back;

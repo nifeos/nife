@@ -26,6 +26,8 @@ use designware_ethernet_quality_of_service::motorcomm_physical_layer_device::{
 use designware_ethernet_quality_of_service::network_interface_controller::BusConfiguration;
 use device_tree_blob::{DeviceTreeBlob, Error, Region};
 
+use crate::root_register_regions;
+
 /// Mainline's compatible for both ports.
 ///
 /// Name: provisional, minted 2026-11-19 (UTC) by lane jh7110-glue-leaves-designware-crates,
@@ -401,10 +403,12 @@ impl SystemController {
 pub fn discover(tree: &DeviceTreeBlob<'_>) -> Result<Option<Discovered>, Error> {
     for compatible in COMPATIBLES {
         let mut regions = [Region::new(0, 0); 1];
-        if tree.node_register_regions_compatible(compatible, &mut regions)? == 0 {
+        let Some((node, 1..)) =
+            root_register_regions::of_compatible(tree, compatible, &mut regions)?
+        else {
             continue;
-        }
-        let prop = |name: &[u8]| tree.node_property_compatible(compatible, name);
+        };
+        let prop = |name: &[u8]| Ok::<_, Error>(node.property(name));
         let physical_layer_device = match prop(b"phy-handle")?.and_then(first_cell) {
             Some(handle) => {
                 mainline_physical_layer_device(|name| tree.pointer_handle_property(handle, name))?
@@ -437,11 +441,17 @@ pub fn discover(tree: &DeviceTreeBlob<'_>) -> Result<Option<Discovered>, Error> 
 /// `designware_ethernet::jh7110::discover_aon_syscon`. calef has not ruled on it.
 pub fn discover_aon_syscon(tree: &DeviceTreeBlob<'_>) -> Result<SystemController, Error> {
     let mut regions = [Region::new(0, 0); 1];
-    if tree
-        .node_register_regions_compatible(COMPATIBLE_ALWAYS_ON_SYSTEM_CONTROLLER, &mut regions)?
-        == 1
-        || tree.node_register_regions(ALWAYS_ON_SYSTEM_CONTROLLER_NODE, &mut regions)? == 1
-    {
+    if matches!(
+        root_register_regions::of_compatible(
+            tree,
+            COMPATIBLE_ALWAYS_ON_SYSTEM_CONTROLLER,
+            &mut regions
+        )?,
+        Some((_, 1))
+    ) || matches!(
+        root_register_regions::of_named(tree, ALWAYS_ON_SYSTEM_CONTROLLER_NODE, &mut regions)?,
+        Some((_, 1))
+    ) {
         return Ok(SystemController {
             base_physical_address: regions[0].start(),
             size_bytes: regions[0].size_bytes(),

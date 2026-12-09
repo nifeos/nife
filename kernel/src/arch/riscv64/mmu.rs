@@ -560,8 +560,11 @@ where
     // 8. The virtio-mmio window, only where the device tree names the bus: elsewhere that address
     //    may be RAM already mapped in step 1 (nifeos/record:notes/visionfive2.md).
     let named = crate::device_tree().is_ok_and(|dt| {
-        let mut slot = [device_tree_blob::Region::new(0, 0); 1];
-        matches!(dt.node_register_regions_compatible(b"virtio,mmio", &mut slot), Ok(n) if n >= 1)
+        // Whether a transport has a register block, not where: the window mapped is the constant
+        // above, so no bus address is read here and none needs translating.
+        let mut slot = [device_tree_blob::BusRegion::default(); 1];
+        dt.find_compatible(b"virtio,mmio")
+            .is_some_and(|transport| matches!(transport.register_regions(&mut slot), Ok(1..)))
     });
     if named {
         direct_map(

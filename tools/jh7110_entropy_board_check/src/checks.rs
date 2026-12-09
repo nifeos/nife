@@ -7,7 +7,7 @@
 //!
 //! Name: provisional.
 
-use device_tree_blob::{DeviceTreeBlob, Region};
+use device_tree_blob::{BusRegion, DeviceTreeBlob, ErrorKind, Node, Region};
 use jh7110_entropy::registers::{
     AUTOMATIC_RESEED_AGE_REGISTER, AUTOMATIC_RESEED_REQUESTS_REGISTER,
     BUILD_CONFIGURATION_REGISTER, FEATURES_REGISTER, INTERRUPT_ENABLE_REGISTER,
@@ -261,8 +261,22 @@ fn distribution(kind: &str, samples: &mut [u32], timeouts: u32, polls_median: u3
     ));
 }
 
-/// A region that holds nothing, the starting value of each lookup buffer.
-const EMPTY_REGION: Region = Region::new(0, 0);
+/// Where the processor finds `node`'s one register block: its `reg` translated through every
+/// `ranges` above it. `Ok(None)` for a node with no `reg` or with more than one entry.
+fn register_window(node: &Node<'_>) -> Result<Option<Region>, device_tree_blob::Error> {
+    let mut regions = [BusRegion::default(); 1];
+    match node.register_regions(&mut regions) {
+        Ok(1) => node.translate_to_root(regions[0]).map(Some),
+        Ok(_) => Ok(None),
+        Err(error) if error.kind() == ErrorKind::BufferTooSmall => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+/// Whether a lookup was refused because the node sits behind a bus the tree does not translate.
+fn untranslatable<T>(found: &Result<T, device_tree_blob::Error>) -> bool {
+    matches!(found, Err(error) if error.kind() == ErrorKind::Untranslatable)
+}
 
 /// Runs every check on the block the device tree at `device_tree` describes, from hart `hart`.
 pub(crate) fn run(hart: u64, device_tree: u64) {
@@ -273,13 +287,22 @@ pub(crate) fn run(hart: u64, device_tree: u64) {
     let mut hertz_from_tree = 0;
     let mut hertz = 4_000_000;
     if let Some(tree) = &tree {
-        let mut regions = [EMPTY_REGION; 1];
-        if let Ok(1) = tree.node_register_regions(b"serial@10000000", &mut regions) {
+        let uart = tree
+            .nodes()
+            .find(|node| node.name() == b"serial@10000000")
+            .map_or(Ok(None), |node| register_window(&node));
+        if untranslatable(&uart) {
+            // Still on the console the payload was built with, the only place this can be said.
+            record(format_args!("refused reason=uart_untranslatable"));
+            record(format_args!("end complete=0"));
+            return;
+        }
+        if let Ok(Some(window)) = uart {
             let shift = match tree.node_property(b"serial@10000000", b"reg-shift") {
                 Ok(Some(&[a, b, c, d])) => u32::from_be_bytes([a, b, c, d]),
                 _ => 0,
             };
-            configure(regions[0].start(), shift);
+            configure(window.start(), shift);
         }
         match tree.node_property(b"cpus", b"timebase-frequency") {
             Ok(Some(&[a, b, c, d])) => {
@@ -302,13 +325,17 @@ pub(crate) fn run(hart: u64, device_tree: u64) {
     let mut found = None;
     if let Some(tree) = &tree {
         for compatible in COMPATIBLES {
-            let mut regions = [EMPTY_REGION; 1];
-            if let Ok(1) = tree.node_register_regions_compatible(compatible, &mut regions) {
-                let status = tree
-                    .node_property_compatible(compatible, b"status")
-                    .ok()
-                    .flatten();
-                found = Some((regions[0], compatible, is_status_okay(status)));
+            let Some(node) = tree.find_compatible(compatible) else {
+                continue;
+            };
+            let window = register_window(&node);
+            if untranslatable(&window) {
+                record(format_args!("refused reason=trng_untranslatable"));
+                record(format_args!("end complete=0"));
+                return;
+            }
+            if let Ok(Some(window)) = window {
+                found = Some((window, compatible, is_status_okay(node.property(b"status"))));
                 break;
             }
         }
