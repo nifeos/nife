@@ -1571,8 +1571,9 @@ const JH7110_MARKER: &str = "  jh7110 pcie:";
 /// - Port 0 as host 1 has run on no board. The interrupt sources 56 and 57 (`jh7110_intx_source`)
 ///   are mainline's and unconfirmed, the bridge's own interrupt enable is never set, and a requester
 ///   id has no host part.
-/// - The VL805's TRB overfetch (Linux's `XHCI_TRB_OVERFETCH`) is not handled. Linux loads no VL805
-///   firmware either (`xhci-pci.c` has no such path for 1106:3483).
+/// - The VL805's TRB overfetch (Linux's `XHCI_TRB_OVERFETCH`) is not handled, and Linux loads no
+///   VL805 firmware either. Port 0's U-Boot node (PERST# pin 26) is a bench edit. All of it is in
+///   `notes/vl805-behind-jh7110-port-zero.md`.
 /// - An xHCI controller with no IOMMU runs only in a `usb_host_probe` build, which is a stand-in for
 ///   the owner opt-in and per-board bench-proof constant the 2026-12-09 ruling asks for.
 #[cfg(target_arch = "riscv64")]
