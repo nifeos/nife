@@ -523,14 +523,22 @@ where
         )?;
     }
 
-    // 6d. The JH7110's first Ethernet port, its AON clock-and-reset window and AON syscon page.
+    // 6d. The JH7110's Ethernet ports the tree names, the AON clock-and-reset window and the AON
+    //     syscon page, and the SYS syscon page where `gmac1` is described (the PMIC route's 6c'
+    //     has mapped it already when it is there).
     if let Some(e) = memory::jh7110_ethernet() {
-        direct_map(
-            m,
-            e.port.registers_physical_address,
-            e.port.registers_physical_address + e.port.registers_size_bytes,
-            Flags::device(),
-        )?;
+        for port in e.ports.iter().flatten() {
+            direct_map(
+                m,
+                port.registers_physical_address,
+                port.registers_physical_address + port.registers_size_bytes,
+                Flags::device(),
+            )?;
+        }
+        if e.ports[1].is_some() && memory::jh7110_pmic_bus().is_none() {
+            let syscon = machine_discovery::jh7110::designware_ethernet::SYSTEM_CONTROLLER_BASE_PHYSICAL_ADDRESS;
+            direct_map(m, syscon, syscon + 0x1000, Flags::device())?;
+        }
         direct_map_device_window(m, e.aon.base_physical_address(), e.aon.size_bytes())?;
         direct_map(
             m,

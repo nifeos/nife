@@ -360,16 +360,26 @@ fn record_jh7110_pci_express(dtb: &device_tree_blob::DeviceTreeBlob<'_>) {
 #[inline(never)]
 #[cfg(not(target_arch = "x86_64"))] // the device-tree front end
 fn record_jh7110_ethernet(dtb: &device_tree_blob::DeviceTreeBlob<'_>) {
-    let Ok(Some(port)) = machine_discovery::jh7110::designware_ethernet::discover(dtb) else {
+    let mut ports = [None; 2];
+    for (slot, port) in ports
+        .iter_mut()
+        .zip(&machine_discovery::jh7110::designware_ethernet::PORTS)
+    {
+        if let Ok(found) = machine_discovery::jh7110::designware_ethernet::discover_port(dtb, port)
+        {
+            *slot = found;
+        }
+    }
+    if ports.iter().all(Option::is_none) {
         return;
-    };
+    }
     if let (Ok(aon), Ok(sys), Ok(syscon)) = (
         machine_discovery::jh7110::clock_and_reset::discover_aon(dtb),
         machine_discovery::jh7110::clock_and_reset::discover_sys(dtb),
         machine_discovery::jh7110::designware_ethernet::discover_aon_syscon(dtb),
     ) {
         *JH7110_ETHERNET.lock() = Some(Jh7110Ethernet {
-            port,
+            ports,
             aon,
             sys,
             syscon,
@@ -821,14 +831,34 @@ pub(crate) fn jh7110_watchdog() -> Option<(
 /// outside the controller that its bring-up writes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Jh7110Ethernet {
-    /// The controller, its PHY's settings, its station address if the tree has one.
-    pub port: machine_discovery::jh7110::designware_ethernet::Discovered,
+    /// The tree's ports in `PORTS` order (`gmac0`, then `gmac1`): each controller, its PHY's
+    /// settings and its station address if the tree has one, or `None` for a port the tree does
+    /// not name. At least one is `Some`.
+    pub ports: [Option<machine_discovery::jh7110::designware_ethernet::Discovered>; 2],
     /// The AON clock-and-reset window: `gmac0`'s bus clocks, transmit clock and resets.
     pub aon: jh7110_clock_and_reset::WindowLocation<jh7110_clock_and_reset::AlwaysOn>,
-    /// The SYS clock-and-reset window: `gmac0`'s transmit and PTP clocks.
+    /// The SYS clock-and-reset window: the transmit and PTP clocks of `gmac0`, and all of
+    /// `gmac1`'s.
     pub sys: jh7110_clock_and_reset::WindowLocation<jh7110_clock_and_reset::System>,
-    /// The AON syscon: `gmac0`'s interface select.
+    /// The AON syscon: `gmac0`'s interface select. `gmac1`'s is in the SYS syscon, which no
+    /// discovery names (both trees put it at one address).
     pub syscon: machine_discovery::jh7110::designware_ethernet::SystemController,
+}
+
+impl Jh7110Ethernet {
+    /// The physical base of the syscon page holding `port`'s interface select.
+    pub(crate) fn interface_select_page(
+        &self,
+        port: &machine_discovery::jh7110::designware_ethernet::Port,
+    ) -> u64 {
+        use machine_discovery::jh7110::designware_ethernet::InterfaceSelectController as Which;
+        match port.interface_select_controller {
+            Which::AlwaysOn => self.syscon.base_physical_address,
+            Which::System => {
+                machine_discovery::jh7110::designware_ethernet::SYSTEM_CONTROLLER_BASE_PHYSICAL_ADDRESS
+            }
+        }
+    }
 }
 
 /// What [`jh7110_pci_express()`] answers: the root port as the tree describes it, and the SYS
