@@ -15,7 +15,7 @@ use super::*;
 /// what it listed. Fetching per `next()` would hold the lock across user code, or reacquire it with
 /// the directory moved under its cursor. The cost: a huge directory is a `Vec` of every name, and
 /// an entry removed before the caller reaches it opens as `NotFound`, the ordinary readdir caveat
-/// (`file_system_contract::file_system::READDIR` records the same one for its cursor).
+/// (`moho_abi::file_system::READDIR` records the same one for its cursor).
 pub struct ReadDir {
     /// The path the caller passed, so `DirEntry::path()` can rebuild what they would expect.
     pub(super) root: PathBuf,

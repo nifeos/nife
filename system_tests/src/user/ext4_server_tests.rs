@@ -43,7 +43,7 @@ macro_rules! skip_without_the_ext4_leg {
 /// rows run.
 #[test_case]
 fn ext4_server_writes_a_drive_linux_formatted() {
-    use file_system_contract::start_conventions::READY;
+    use caretaker_start_conventions::READY;
     use file_system_fixture::SUCCESS;
     use file_system_fixture::ext4_leg::{STOP_ON_SEND, UNMOUNTED};
     skip_without_the_ext4_leg!();
@@ -108,7 +108,7 @@ fn ext4_server_formatter_needs_a_disk_and_an_entropy_rendezvous() {
     };
     if let Some(ready) = disk.blk_ready {
         let [word, ..] = crate::sched::ipc_receive(ready);
-        assert_eq!(word, file_system_contract::start_conventions::READY);
+        assert_eq!(word, caretaker_start_conventions::READY);
     }
     let report = disk_service::start_partitioner(
         super::disk_tests::partitioner_image(),

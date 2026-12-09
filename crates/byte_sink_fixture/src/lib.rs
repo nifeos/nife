@@ -29,7 +29,7 @@ pub const SINK_NAME: &str = "sinkout";
 
 /// A sink reports this once its destination is open and before it takes a byte, so a hang in
 /// opening the file is distinguishable from a hang in the serve path. Same discipline as
-/// `file_system_contract::start_conventions::READY`.
+/// `caretaker_start_conventions::READY`.
 ///
 /// Name: provisional, minted 2026-11-21 (UTC) by lane lane/byte-sink-contract-in-tree-work.
 pub const READY: u64 = 0x5142_0000_0000_0001;

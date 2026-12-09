@@ -8,9 +8,11 @@
 //! Name: provisional (lane maintainer/files-over-1500, 2026-10-12 UTC), for the module and the
 //! file.
 
-use file_system_contract::{directory, extended_attribute, file_system};
 use file_system_fixture as fixture;
 use fixture::attributes;
+use moho_abi::file_system;
+use moho_abi::file_system::{directory, extended_attribute};
+use moho_abi::service_error::{Code, Decoded};
 use user_mode_runtime::call;
 
 use crate::channel::{
@@ -94,7 +96,7 @@ pub(crate) fn attr_witness(scratch: u64, kind: u32) -> u64 {
     // 1. Set an attribute of `kind` and read it back: its bytes AND its type code. Given a kind
     //    other than `RAW`, the kind is the half that catches a layer which stored the value and
     //    threw the type away. A store that keeps no kinds refuses one with `EINVAL`
-    //    (`file_system_contract::extended_attribute`), so its caller passes `RAW`.
+    //    (`moho_abi::file_system::extended_attribute`), so its caller passes `RAW`.
     if xattr_set(scratch, attributes::NAME, kind, attributes::VALUE) >= 0 {
         let r = xattr_get(scratch, attributes::NAME);
         if r >= 0
@@ -143,15 +145,15 @@ pub(crate) fn attr_witness(scratch: u64, kind: u32) -> u64 {
         ),
     )
     .0 as i64;
-    if file_system_contract::error::code(r) == Some(extended_attribute::E2BIG) {
+    if Code::from_word(r) == Some(Decoded::Code(Code::ValueTooLarge)) {
         v |= attributes::OVERSIZE_REFUSED;
     }
 
     // 4. Removing it takes it away, and reading it afterwards is ENOATTR. Without this the round
     //    trip above is equally true of a store that never forgets anything.
     if xattr_remove(scratch, attributes::NAME) >= 0
-        && file_system_contract::error::code(xattr_get(scratch, attributes::NAME))
-            == Some(extended_attribute::ENOATTR)
+        && Code::from_word(xattr_get(scratch, attributes::NAME))
+            == Some(Decoded::Code(Code::AttributeNotFound))
     {
         v |= attributes::GONE_AFTER_REMOVE;
     }
@@ -246,8 +248,8 @@ fn a_full_enumeration_does_not_name_the_store() -> u64 {
         }
         get_page(n as usize, &mut buf);
         let mut seen = 0u64;
-        for file_system_contract::directory_entry::Entry { name, .. } in
-            file_system_contract::directory_entry::iter(&buf[..(n as usize).min(buf.len())])
+        for moho_abi::file_system::directory_entry::Entry { name, .. } in
+            moho_abi::file_system::directory_entry::iter(&buf[..(n as usize).min(buf.len())])
         {
             if name == extended_attribute::STORE_DIRECTORY.as_bytes() {
                 clean = false;
