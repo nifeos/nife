@@ -342,7 +342,11 @@ mod tests {
         let mut threads: Vec<Counted> = (0..=BEHIND)
             .map(|i| Counted {
                 link: Link::new(),
-                key: if i == 0 { woken } else { key(1, 0x4000 + 4 * i as u64) },
+                key: if i == 0 {
+                    woken
+                } else {
+                    key(1, 0x4000 + 4 * i as u64)
+                },
             })
             .collect();
         let base = threads.as_mut_ptr();
