@@ -216,8 +216,7 @@ pub mod throughput {
 ///    The write and the flush are timed together, so a server that applies each write at once and
 ///    a kernel that defers it are compared on the cost of a durable write.
 ///
-/// Name: provisional (lane `lane/1133-ext4-operations-bench`, 2026-12-09 UTC), for the module and
-/// every constant in it.
+/// Name: provisional (lane `lane/1133-ext4-operations-bench`, 2026-12-09 UTC), for the module.
 pub mod operations {
     /// Files in the directory the phases work over.
     ///
