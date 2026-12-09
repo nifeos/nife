@@ -12,6 +12,7 @@ use ::non_volatile_memory_express::{
     Capabilities, CommandId, Completion, CompletionQueue, Doorbell, ImpossibleHeadError,
     SubmissionQueue,
 };
+use moho_abi::service_error::Code;
 use startup_page_contract::WindowKind;
 
 // ---------------------------------------------------------------------------------------------
@@ -81,7 +82,7 @@ pub const BOOT_SLOT_WORD_OFFSET: u64 = 4096 - 16;
 /// Pages in one client's transfer window: one request's worth of filesystem blocks.
 ///
 /// Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace.
-pub const TRANSFER_PAGES: u64 = file_system_contract::block::TRANSFER_BLOCKS as u64;
+pub const TRANSFER_PAGES: u64 = moho_abi::block::TRANSFER_BLOCKS as u64;
 /// Pages of the run mapped into the data plane, from [`ADMINISTRATION_PAGES`] on: the I/O submission ring, the I/O
 /// completion ring, then one [`TRANSFER_PAGES`] window per client.
 ///
@@ -155,7 +156,7 @@ pub mod administration_slots {
 ///
 /// Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace.
 pub mod data_plane_slots {
-    /// `READ`: the request endpoint the data plane serves `file_system_contract::block` on.
+    /// `READ`: the request endpoint the data plane serves `moho_abi::block` on.
     ///
     /// Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace.
     pub const REQUEST: u64 = 0;
@@ -320,7 +321,7 @@ impl AdministrationReport {
 }
 
 /// **How many transfer windows the EL0 server keeps, one per client.** Each window is
-/// `file_system_contract::block::TRANSFER_BLOCKS` pages of the DMA region, and the server stages a
+/// `moho_abi::block::TRANSFER_BLOCKS` pages of the DMA region, and the server stages a
 /// request in window `badge`, the badge on the endpoint capability the client called (one frame
 /// per client channel), so two clients staging at once cannot overwrite each other.
 ///
@@ -694,7 +695,7 @@ const _: () = assert!(SUBMISSION_RING_FULL > 0x7FFF);
 /// Name: provisional, minted 2026-12-02 (UTC) by lane maintainer/nvme-full-submission-ring-bugs.
 #[must_use]
 pub fn refusal_word(_status: u16) -> i64 {
-    file_system_contract::error::word(5) // EIO
+    Code::InputOutputError.word() // EIO
 }
 
 #[cfg(kani)]
@@ -923,7 +924,7 @@ mod tests {
     #[test]
     fn every_refusal_is_answered_as_an_input_output_error() {
         for status in [SUBMISSION_RING_FULL, 1, 0x7FFF, u16::MAX] {
-            assert_eq!(refusal_word(status), file_system_contract::error::word(5));
+            assert_eq!(refusal_word(status), Code::InputOutputError.word());
         }
     }
 

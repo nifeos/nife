@@ -11,7 +11,7 @@
 //! - Sequential only, one pass, no warm-up and no repeats.
 
 use driver_process_contract::non_volatile_memory_express::BringUpError;
-use file_system_contract::block;
+use moho_abi::block;
 
 use crate::non_volatile_memory_express::{Absent, BLOCK_SIZE};
 use crate::user::non_volatile_memory_express_service::{self as service, Wiring};
@@ -189,7 +189,7 @@ fn bring_up(image: &'static [u8]) -> Result<Wiring, Verdict> {
     #[cfg(target_arch = "x86_64")]
     crate::arch::iommu::print_context(disk.rid);
     if let Some(report) = disk.wait_for_ready()
-        && report[0] != file_system_contract::start_conventions::READY
+        && report[0] != caretaker_start_conventions::READY
     {
         println!(
             "disk-throughput: the server did not come up: step word {:#x}, first-read status {:#x}",

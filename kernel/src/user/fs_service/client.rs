@@ -55,7 +55,7 @@ pub(crate) fn spawn_fs_client(
             flags: Flags::user_data(),
         }; FILE_PAGES + CLIENT_EXTRA_STACK];
         // The whole channel: the throughput benchmark comes through here, and a client may not ask
-        // for more than it mapped (`file_system_contract::file_system::TRANSFER_PAGES`).
+        // for more than it mapped (`moho_abi::file_system::TRANSFER_PAGES`).
         let n = map_channel(&mut maps, FILE_VA_CLIENT, file_shared, FILE_PAGES);
         for (k, m) in maps[n..n + extra_stack].iter_mut().enumerate() {
             m.va = USER_STACK_VA - (k as u64 + 1) * FRAME_BYTES;
@@ -73,7 +73,7 @@ pub(crate) fn spawn_fs_client(
             Spawn {
                 arg0: role,
                 arg1: arg,
-                // `rm` is started as a grant is (`file_system_contract::start_conventions::grant`); others pass zero.
+                // `rm` is started as a grant is (`caretaker_start_conventions::grant`); others pass zero.
                 arg2,
                 grants: &grants[..if verdict.is_some() { 3 } else { 2 }],
                 maps: &maps[..n + extra_stack],
@@ -132,13 +132,13 @@ pub fn wait_for_service(readiness: Readiness) {
     if let Some(blk_ready) = blk_ready {
         assert_eq!(
             crate::sched::ipc_receive(blk_ready)[0],
-            file_system_contract::start_conventions::READY,
+            caretaker_start_conventions::READY,
             "the block server did not bring the RedoxFS device up",
         );
     }
     assert_eq!(
         crate::sched::ipc_receive(fs_ready)[0],
-        file_system_contract::start_conventions::READY,
+        caretaker_start_conventions::READY,
         "the FS server did not open the RedoxFS image",
     );
 }
@@ -154,7 +154,7 @@ pub fn wait_for_service(readiness: Readiness) {
 pub(super) fn wait_for_caretaker(caretaker_ready: RendezvousId) {
     assert_eq!(
         crate::sched::ipc_receive(caretaker_ready)[0],
-        file_system_contract::start_conventions::READY,
+        caretaker_start_conventions::READY,
         "the caretaker could not open what it was granted, so there is nothing to attenuate",
     );
 }

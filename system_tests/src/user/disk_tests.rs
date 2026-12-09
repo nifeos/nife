@@ -1,6 +1,7 @@
 use core::sync::atomic::Ordering;
 
 use moho_abi::block_roster::{self, Roster, Transport};
+use moho_abi::service_error::Code;
 
 use super::*;
 use crate::arch::exceptions::USER_FAULTS;
@@ -177,7 +178,7 @@ fn the_disk_surveyor_reads_a_table_gptfdisk_wrote() {
     }
     // Past device bring-up, so a hang below is a hang in a read rather than in the driver.
     let [ready, ..] = crate::sched::ipc_receive(w.ready);
-    assert_eq!(ready, file_system_contract::start_conventions::READY);
+    assert_eq!(ready, caretaker_start_conventions::READY);
 
     // The default (milestone 1202 (direct transports for the other four virtio drivers)): a PCI
     // disk the runner's IOMMU confines is served on a direct grant. `None` where the disk is
@@ -377,7 +378,7 @@ fn the_write_half_needs_a_disk_and_an_entropy_rendezvous_and_holds_nothing_else(
     if let Some(ready) = disk.blk_ready {
         // Past device bring-up, so a hang below is a hang in a write rather than in the driver.
         let [word, ..] = crate::sched::ipc_receive(ready);
-        assert_eq!(word, file_system_contract::start_conventions::READY);
+        assert_eq!(word, caretaker_start_conventions::READY);
     }
     let Some(entropy) = entropy_rendezvous() else {
         skip_unless_required!(
@@ -496,12 +497,11 @@ pub(super) fn mkfs_phase(
         "mkfs failed at step {blocks} with errno {first}",
     );
     let want_blocks = (blank::DATA.1 - blank::DATA.0 + 1) * blank::LOGICAL_BLOCK_BYTES
-        / file_system_contract::block::BLOCK_BYTES as u64;
+        / moho_abi::block::BLOCK_BYTES as u64;
     assert_eq!(blocks, want_blocks, "the filesystem covers the partition");
     assert_eq!(
         first,
-        blank::DATA.0 * blank::LOGICAL_BLOCK_BYTES
-            / file_system_contract::block::BLOCK_BYTES as u64,
+        blank::DATA.0 * blank::LOGICAL_BLOCK_BYTES / moho_abi::block::BLOCK_BYTES as u64,
         "and starts at the partition's first block",
     );
 
@@ -532,7 +532,7 @@ pub(super) fn mkfs_phase(
 /// `transfer_first_sector` would turn this test red, but that run has not been made.
 #[test_case]
 fn a_transfer_past_the_disks_capacity_is_refused_and_the_block_server_keeps_serving() {
-    use file_system_contract::{block, error};
+    use moho_abi::block;
 
     let Some(disk) = disk_service::blank_disk(fs_service::blk_server_image()) else {
         skip_unless_required!(
@@ -543,7 +543,7 @@ fn a_transfer_past_the_disks_capacity_is_refused_and_the_block_server_keeps_serv
     if let Some(ready) = disk.blk_ready {
         // Past device bring-up, so a hang below is a hang in a request rather than in the driver.
         let [word, ..] = crate::sched::ipc_receive(ready);
-        assert_eq!(word, file_system_contract::start_conventions::READY);
+        assert_eq!(word, caretaker_start_conventions::READY);
     }
     let call = |operation, index| {
         crate::sched::ipc_call(
@@ -571,8 +571,8 @@ fn a_transfer_past_the_disks_capacity_is_refused_and_the_block_server_keeps_serv
         ] {
             assert_eq!(
                 call(operation, index),
-                error::word(22),
-                "a {verb} of {what} must answer EINVAL"
+                Code::InvalidInput.word(),
+                "a {verb} of {what} must answer InvalidInput"
             );
         }
     }
