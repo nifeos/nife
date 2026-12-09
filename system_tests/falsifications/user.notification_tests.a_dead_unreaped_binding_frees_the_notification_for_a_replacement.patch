@@ -1,0 +1,24 @@
+Falsifies `system_tests::user::notification_tests::a_dead_unreaped_binding_frees_the_notification_for_a_replacement`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect: `Notification::BIND` counts a binding as live while the bound thread's name still
+resolves, so a dead supervised thread that is not yet reaped keeps its notification and a
+supervisor cannot bind the replacement (nifeos/nife#4682, the code before the fix).
+
+Expected to fail: "a corpse is no target", with `BIND` answering `WrongState` for the dead driver
+because the notification still names it (run on aarch64, 2026-12-09 UTC).
+
+diff --git a/kernel/src/sched/notification.rs b/kernel/src/sched/notification.rs
+index 5d9b6e6a24..d7b3027380 100644
+--- a/kernel/src/sched/notification.rs
++++ b/kernel/src/sched/notification.rs
+@@ -320,7 +320,7 @@ pub fn notification_bind(id: NotificationId, tid: ThreadId) -> Result<(), moho_a
+     let mut guard = IPC_TABLES.lock();
+     let sched = guard.as_mut().expect("no scheduler");
+     let page = notification_of(sched, id).ok_or(moho_abi::Error::Gone)?;
+-    if page.bound.is_some_and(|b| !has_ended(sched, b)) {
++    if page.bound.is_some_and(|b| sched.threads.get(b).is_some()) {
+         return Err(moho_abi::Error::WrongState);
+     }
+     if has_ended(sched, tid) {
