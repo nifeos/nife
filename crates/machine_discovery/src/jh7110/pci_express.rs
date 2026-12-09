@@ -55,12 +55,13 @@ fn cell(bytes: &[u8], index: usize) -> Option<u32> {
     ))
 }
 
-/// The 64-bit prefetchable memory range in a PCI host bridge's `ranges`, when its bus and processor
-/// addresses agree; `None` when the node has no such entry.
+/// The 64-bit prefetchable memory range in a PCI host bridge's `ranges`, when its PCI address and
+/// its processor physical address agree; `None` when the node has no such entry.
 ///
 /// # Errors
 ///
-/// Propagates the first refusal [`Node::pci_host_bridge_ranges`] gives.
+/// Propagates the first refusal [`Node::pci_host_bridge_ranges`] gives, and
+/// `ErrorKind::Untranslatable` for a candidate entry no bus above the bridge maps.
 ///
 /// Name: provisional, minted 2026-11-19 (UTC) by lane lane/163-jh7110-pcie-kernel-wiring, beside
 /// [`crate::pci_host_bridge::memory_window_32_bit_of`].
@@ -73,12 +74,12 @@ pub fn prefetch_window(node: &Node<'_>) -> Result<Option<Window>, Error> {
         let high = range.pci_bus_address_high_cell();
         if high.space() == PciAddressSpace::Memory64Bit
             && high.is_prefetchable()
-            && range.pci_bus_address() == range.parent_bus_address()
             && range.size_bytes() != 0
+            && let Some(window) = crate::pci_host_bridge::identity_window(node, &range)?
         {
             return Ok(Some(Window {
-                physical_address: range.parent_bus_address(),
-                size_bytes: range.size_bytes(),
+                physical_address: window.start(),
+                size_bytes: window.size_bytes(),
             }));
         }
     }
@@ -86,8 +87,8 @@ pub fn prefetch_window(node: &Node<'_>) -> Result<Option<Window>, Error> {
 }
 
 impl RootPort {
-    /// **Port `number`, from the node named for it**: `regions` is its decoded `reg`, and `node`
-    /// is the node.
+    /// **Port `number`, from the node named for it**: `regions` is its decoded `reg`, already
+    /// translated to processor physical addresses, and `node` is the node.
     ///
     /// `None` when the `compatible` is not [`COMPATIBLE`], when `linux,pci-domain` names the other
     /// port, when `reg-names` does not name both `apb` and `cfg`, or when `ranges` is absent or
@@ -173,11 +174,9 @@ pub fn discover(tree: &DeviceTreeBlob<'_>, number: PortNumber) -> Result<Option<
         PortNumber::One => 1,
     }];
     let mut regions = [Region::new(0, 0); 2];
-    let found = tree.node_register_regions(name, &mut regions)?;
-    if found == 0 {
-        return Ok(None);
-    }
-    let Some(node) = tree.nodes().find(|node| node.name() == name) else {
+    let Some((node, found @ 1..)) =
+        crate::root_register_regions::of_named(tree, name, &mut regions)?
+    else {
         return Ok(None);
     };
     RootPort::from_node(number, &regions[..found], &node)

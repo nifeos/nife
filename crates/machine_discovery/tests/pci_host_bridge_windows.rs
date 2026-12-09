@@ -15,6 +15,7 @@ use device_tree_blob::{DeviceTreeBlob, Region};
 use machine_discovery::pci_host_bridge::{
     find_generic_host_bridge, intx_interrupt_number, memory_window_32_bit_of,
 };
+use machine_discovery::root_register_regions;
 use pci_configuration_space::{BusDeviceFunction, InterruptPin};
 
 const QEMU_RISCV64_VIRT: &[u8] =
@@ -31,9 +32,10 @@ fn discovery_finds_the_riscv64_windows_the_constants_named() {
     let dtb = DeviceTreeBlob::from_bytes(QEMU_RISCV64_VIRT).unwrap();
     let mut regs = [Region::new(0, 0); 2];
     assert_eq!(
-        dtb.node_register_regions_compatible(b"pci-host-ecam-generic", &mut regs)
-            .unwrap(),
-        1
+        root_register_regions::of_compatible(&dtb, b"pci-host-ecam-generic", &mut regs)
+            .unwrap()
+            .map(|(_, found)| found),
+        Some(1)
     );
     assert_eq!(
         regs[0],
@@ -61,9 +63,10 @@ fn the_jh7110_has_no_generic_ecam_bridge_and_discovery_says_none() {
     let dtb = DeviceTreeBlob::from_bytes(JH7110).unwrap();
     let mut regs = [Region::new(0, 0); 2];
     assert_eq!(
-        dtb.node_register_regions_compatible(b"pci-host-ecam-generic", &mut regs)
-            .unwrap(),
-        0,
+        root_register_regions::of_compatible(&dtb, b"pci-host-ecam-generic", &mut regs)
+            .unwrap()
+            .map(|(_, found)| found),
+        None,
         "no node claims the generic-ECAM binding"
     );
     assert!(
@@ -121,9 +124,10 @@ fn discovery_finds_the_aarch64_windows_the_constants_named() {
     let dtb = DeviceTreeBlob::from_bytes(QEMU_AARCH64_VIRT).unwrap();
     let mut regs = [Region::new(0, 0); 2];
     assert_eq!(
-        dtb.node_register_regions_compatible(b"pci-host-ecam-generic", &mut regs)
-            .unwrap(),
-        1
+        root_register_regions::of_compatible(&dtb, b"pci-host-ecam-generic", &mut regs)
+            .unwrap()
+            .map(|(_, found)| found),
+        Some(1)
     );
     assert_eq!(
         regs[0],
