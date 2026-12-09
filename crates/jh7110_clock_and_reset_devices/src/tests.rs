@@ -215,6 +215,49 @@ fn the_ethernet_port_comes_up_as_the_ruling_example_says() {
     assert!(ClockWord::from_bits(transmit).is_enabled());
 }
 
+/// **The second port draws on the SYS window alone**, selects its transmit parent while the
+/// transmit clock is gated, and releases exactly SYS resets 66 and 67 (bits 2 and 3 of the third
+/// reset word): the words that are `gmac1`'s and no other device's.
+#[test]
+fn the_second_ethernet_port_comes_up_in_the_system_window_alone() {
+    let second = Device::at(0x1604_0000).unwrap();
+    let mut f = Fake::new();
+    let counts = second.bring_up(&mut f, 4);
+    assert_eq!(
+        counts,
+        Counts {
+            clocks_in_plan: 5,
+            clocks_running: 5,
+            resets_in_plan: 2,
+            resets_released: 2,
+            already_up: false,
+            refused: 0,
+        }
+    );
+    use WindowName::System;
+    let reset = SYSTEM.reset_bit(ResetId::new(66)).unwrap();
+    assert_eq!(reset.mask, 1 << 2, "reset 66 is bit 2 of its word");
+    let writes = f.writes();
+    assert!(writes.iter().all(|&(w, _, _)| w == System));
+    let offsets: Vec<u64> = writes.iter().map(|&(_, o, _)| o).collect();
+    let r = u64::from(reset.assert_offset);
+    assert_eq!(
+        offsets,
+        [107 * 4, 102 * 4, 105 * 4, 98 * 4, 97 * 4, 105 * 4, r, r]
+    );
+    // The parent is input 1 (`gmac1_rmii_rtx`), chosen with the clock still gated.
+    let transmit: Vec<u32> = writes
+        .iter()
+        .filter(|&&(_, o, _)| o == 105 * 4)
+        .map(|&(_, _, v)| v)
+        .collect();
+    assert!(!ClockWord::from_bits(transmit[0]).is_enabled());
+    assert_eq!((transmit[0] & CLOCK_MULTIPLEXER_MASK) >> 24, 1);
+    assert!(ClockWord::from_bits(transmit[1]).is_enabled());
+    // A reset line reads 1 while asserted; both of this port's are clear.
+    assert_eq!(f.word(System, r) & 0b1100, 0);
+}
+
 #[test]
 fn no_reset_is_released_before_every_clock_is_enabled() {
     for d in &DEVICES {
