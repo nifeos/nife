@@ -305,11 +305,23 @@ pub(crate) fn ext4_crash_disk_is_whole_after_run() -> bool {
 /// What `jig` installed is the guest's claim; this is the volume's, read by another
 /// implementation from the image the boots left.
 ///
+/// `installed` says whether the boots typed the script's installs. A fresh file disk has no
+/// installed-programs table ([`crate::disk::seed_installed`] installs nothing), so a run that
+/// typed none, such as a one-boot probe, has no table to read: it still requires the volume
+/// clean, and reads nothing back.
+///
 /// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-cut-over.
-pub(crate) fn installed_table_after_run(arch: &str) -> bool {
+pub(crate) fn installed_table_after_run(arch: &str, installed: bool) -> bool {
     let Some(img) = file_disk_check_copy() else {
         return false;
     };
+    if !installed {
+        eprintln!(
+            "file disk check ({arch}): the boots typed no install, so the volume holds no \
+             installed-programs table to read back"
+        );
+        return true;
+    }
     let read = |name: &str| {
         let request = format!("cat /{}/{name}", installed_programs::DIRECTORY);
         capture("debugfs", &["-R", &request, &img]).unwrap_or_default()

@@ -56,6 +56,10 @@ pub(super) fn swish_check_leg(arch: &str) -> bool {
         Probe::LingeringSession | Probe::GraphicalSessionReset
     )
     .then_some(Keystrokes::Serial);
+    // **Whether the boots leave an installed-programs table to read back.** A fresh file disk has
+    // none, and only a typed `jig install` writes one. Every boot after the first types the full
+    // scripts; a one-boot probe types only `first`, and the panic probe types nothing at all.
+    let installed = !one_boot || (probe() != Probe::Panic && types_an_install(first));
     swish_check_boot(arch, first, true, first_graphics)
         && (one_boot
             || swish_check_boot(
@@ -77,7 +81,17 @@ pub(super) fn swish_check_leg(arch: &str) -> bool {
                 .iter()
                 .all(|&hubs| usb_keyboard_boot(arch, hubs)))
         && (one_boot || lease_boots(arch))
-        && crate::disk_check::installed_table_after_run(arch)
+        && crate::disk_check::installed_table_after_run(arch, installed)
+}
+
+/// **Whether `script` types a `jig install`**, the only line that writes the installed-programs
+/// table [`crate::disk_check::installed_table_after_run`] reads back.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/file-service-restart-probe-readback.
+fn types_an_install(script: &[Line]) -> bool {
+    script
+        .iter()
+        .any(|line| line.typed.starts_with("jig install "))
 }
 
 /// The last `chars` characters of `transcript`, which is what a failed boot prints: the end is
