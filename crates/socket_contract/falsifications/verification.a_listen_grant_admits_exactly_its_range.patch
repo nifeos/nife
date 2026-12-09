@@ -9,7 +9,7 @@ Expected to fail: the harness's `assert_eq!` on `listen_grant_allows`, with a lo
 diff --git a/crates/socket_contract/src/lib.rs b/crates/socket_contract/src/lib.rs
 --- a/crates/socket_contract/src/lib.rs
 +++ b/crates/socket_contract/src/lib.rs
-@@ -517,7 +517,7 @@
+@@ -529,7 +529,7 @@
  pub const fn listen_grant_allows(grant: u64, port: u16) -> bool {
      let lo = (grant & 0xffff) as u16;
      let hi = ((grant >> 16) & 0xffff) as u16;

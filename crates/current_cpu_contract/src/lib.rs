@@ -146,7 +146,8 @@ const MAGIC_OFFSET_BYTES: usize = 0;
 pub const CPU_OFFSET_BYTES: u64 = MAGIC_OFFSET_BYTES as u64 + 8;
 
 const CPU_OFFSET: usize = CPU_OFFSET_BYTES as usize;
-const MAGIC_WORD_INDEX: usize = MAGIC_OFFSET_BYTES / 8;
+const MAGIC_WORD_INDEX: usize = 0;
+const _: () = assert!(MAGIC_WORD_INDEX * 8 == MAGIC_OFFSET_BYTES);
 const CPU_WORD_INDEX: usize = CPU_OFFSET / 8;
 const ALLOWANCE_OFFSET_BYTES: usize = CPU_OFFSET + 8;
 const TICK_HERTZ_OFFSET_BYTES: usize = ALLOWANCE_OFFSET_BYTES + 8;
@@ -433,6 +434,32 @@ impl core::error::Error for ReadError {}
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// **Each refusal prints its cause and is an error.**
+    #[test]
+    fn each_refusal_prints_its_cause_and_is_an_error() {
+        extern crate std;
+        use std::string::ToString;
+
+        fn is_an_error(_: &dyn core::error::Error) {}
+        assert_eq!(
+            ReadError::Unknown.to_string(),
+            "the page is not a current-CPU page"
+        );
+        assert_eq!(
+            ReadError::OtherVersion { digit: b'2' }.to_string(),
+            "the page is a current-CPU page of version digit 2, not 1"
+        );
+        assert_eq!(
+            ReadError::Unset.to_string(),
+            "the kernel has not written the word"
+        );
+        assert_eq!(
+            ReadError::OutOfRange { value: 9 }.to_string(),
+            "the page holds 9, which this build cannot use"
+        );
+        is_an_error(&ReadError::Unknown);
+    }
 
     /// `build_page`'s bytes at the alignment `publish` and `new` require; a bare
     /// `[u8; PAGE_CONTENT_BYTES]` is 1-aligned, and Miri reports the unaligned `&AtomicU64`.

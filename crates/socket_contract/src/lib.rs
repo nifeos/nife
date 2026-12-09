@@ -305,7 +305,9 @@ impl core::error::Error for DecodeError {}
 ///
 /// Name: ratified 2026-11-20 (UTC).
 pub const fn peer_word(octets: [u8; 4], port: u16) -> u64 {
-    (u32::from_be_bytes(octets) as u64) << 16 | port as u64
+    // `+` and not `|`: the fields do not overlap, so the two agree, and a sum has no equivalent
+    // mutant.
+    ((u32::from_be_bytes(octets) as u64) << 16) + port as u64
 }
 
 /// **The peer an [`Operation::ACCEPT`] reply names**, read from its second word by
@@ -516,7 +518,7 @@ pub const fn listen_grant(start: u16, end: u16) -> u64 {
     if start == 0 || end < start {
         return NO_PORT_GRANT;
     }
-    (start as u64) | ((end as u64) << 16)
+    (start as u64) + ((end as u64) << 16)
 }
 
 /// May a holder of a stack carrying `grant` listen on `port`? The whole authority check, in one
@@ -566,7 +568,7 @@ pub const fn udp_bind_grant(start: u16, end: u16) -> u64 {
     if start == 0 || end < start {
         return NO_PORT_GRANT;
     }
-    ((start as u64) << 32) | ((end as u64) << 48)
+    ((start as u64) << 32) + ((end as u64) << 48)
 }
 
 /// May a holder of a stack carrying `grant` bind a UDP socket to the fixed `port`? [`listen_grant_allows`]
@@ -727,6 +729,45 @@ pub mod lease {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// **Each refusal prints its cause and is an error**, an operation widens to its byte and its
+    /// word, and the version is 1.0.
+    #[test]
+    fn each_refusal_prints_its_cause_and_is_an_error() {
+        use std::string::ToString;
+
+        fn is_an_error(_: &dyn core::error::Error) {}
+        let unknown = DecodeError::UnknownOperation {
+            operation: Operation::from(200u8),
+        };
+        assert_eq!(
+            unknown.to_string(),
+            "the request's opcode 200 is not defined"
+        );
+        assert_eq!(
+            DecodeError::ReservedBitsSet { word: 1 }.to_string(),
+            "the request sets a reserved bit in word 1"
+        );
+        assert_eq!(PeerError::Absent.to_string(), "the reply names no peer");
+        assert_eq!(
+            PeerError::ReservedBitsSet.to_string(),
+            "the peer word sets a bit above bit 47"
+        );
+        assert_eq!(
+            lease::DecodeError::Unset.to_string(),
+            "the lease word names no address"
+        );
+        assert_eq!(
+            lease::DecodeError::ReservedBitsSet.to_string(),
+            "the lease word sets a bit above bit 31"
+        );
+        is_an_error(&unknown);
+        is_an_error(&PeerError::Absent);
+        is_an_error(&lease::DecodeError::Unset);
+        assert_eq!(u8::from(Operation::CONNECT), 6);
+        assert_eq!(u64::from(Operation::CONNECT), 6);
+        assert_eq!(VERSION, 0x0001_0000);
+    }
 
     #[test]
     fn a_peer_word_round_trips_and_refuses_what_no_stack_writes() {
