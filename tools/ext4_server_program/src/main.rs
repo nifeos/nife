@@ -27,14 +27,11 @@
 //!
 //! # BUGS
 //!
-//! - A commit for every mutating request costs write speed: each one writes the journal's
-//!   descriptor, the changed metadata blocks and a commit block, and flushes, where grouped
-//!   commits would write a busy block once per interval. A timer would allow grouping only if an
-//!   acknowledged write still survives a server restart.
+//! - A commit for every mutating request costs write speed (two flushes each), where grouped
+//!   commits would write a busy block once per interval; open in nifeos/nife#4634.
 //! - `rsext4` writes its journal one block at a time, so each journal block is one `CALL`: about
-//!   eight for a create, where the contiguous run could be one. A run of whole blocks it writes or
-//!   reads at once, such as a 64 KiB file transfer, is one `CALL` per
-//!   `block::MAXIMUM_TRANSFER_BYTES`.
+//!   eight for a create, where the contiguous run could be one. Other runs of whole blocks, such
+//!   as a 64 KiB file transfer, are one `CALL` per `block::MAXIMUM_TRANSFER_BYTES`.
 //! - A volume never unmounted, every one but a test's, keeps its journal's recovery flag set
 //!   between commits, so a reader of the partition while it is mounted finds a journal to replay.
 //! - Every build carries the crash injector, which only the starter (never a client) can arm. A
@@ -130,7 +127,7 @@ mod inject {
     /// passes [`tear_now`].
     ///
     /// Name: provisional, minted 2026-12-09 (UTC) by lane/ext4-server-operation-cost.
-    pub fn armed() -> bool {
+    pub fn is_armed() -> bool {
         ARMED.load(Ordering::Relaxed) != 0
     }
 
@@ -263,7 +260,7 @@ impl BlockDevice for IpcBlocks {
     /// One `CALL` per `block::MAXIMUM_TRANSFER_BYTES` of `out`, where one per block cost a 64 KiB
     /// read sixteen round trips.
     fn read_blocks(&mut self, first: u64, out: &mut [u8]) -> Result<(), ErrorNumber> {
-        if out.len() % block::BLOCK_BYTES != 0 {
+        if !out.len().is_multiple_of(block::BLOCK_BYTES) {
             return Err(INPUT_OUTPUT_ERROR);
         }
         let mut index = first;
@@ -287,10 +284,10 @@ impl BlockDevice for IpcBlocks {
     /// One `CALL` per `block::MAXIMUM_TRANSFER_BYTES` of `data`, except in the `WRITE` the crash
     /// injector dies in, whose blocks go one at a time so it counts and tears them as before.
     fn write_blocks(&mut self, first: u64, data: &[u8]) -> Result<(), ErrorNumber> {
-        if data.len() % block::BLOCK_BYTES != 0 {
+        if !data.len().is_multiple_of(block::BLOCK_BYTES) {
             return Err(INPUT_OUTPUT_ERROR);
         }
-        if inject::armed() {
+        if inject::is_armed() {
             for (index, chunk) in (first..).zip(data.chunks_exact(block::BLOCK_BYTES)) {
                 let chunk: &[u8; block::BLOCK_BYTES] =
                     chunk.try_into().map_err(|_| INPUT_OUTPUT_ERROR)?;

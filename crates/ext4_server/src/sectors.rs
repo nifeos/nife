@@ -51,11 +51,11 @@ pub trait BlockDevice {
     ///
     /// Name: provisional, minted 2026-12-09 (UTC) by lane/ext4-server-operation-cost.
     fn read_blocks(&mut self, first: u64, out: &mut [u8]) -> Result<(), ErrorNumber> {
-        if out.len() % BLOCK != 0 {
+        let (chunks, rest) = out.as_chunks_mut::<BLOCK>();
+        if !rest.is_empty() {
             return Err(INPUT_OUTPUT_ERROR);
         }
-        for (index, chunk) in (first..).zip(out.chunks_exact_mut(BLOCK)) {
-            let chunk: &mut [u8; BLOCK] = chunk.try_into().map_err(|_| INPUT_OUTPUT_ERROR)?;
+        for (index, chunk) in (first..).zip(chunks) {
             self.read_block(index, chunk)?;
         }
         Ok(())
@@ -68,11 +68,11 @@ pub trait BlockDevice {
     ///
     /// Name: provisional, minted 2026-12-09 (UTC) by lane/ext4-server-operation-cost.
     fn write_blocks(&mut self, first: u64, data: &[u8]) -> Result<(), ErrorNumber> {
-        if data.len() % BLOCK != 0 {
+        let (chunks, rest) = data.as_chunks::<BLOCK>();
+        if !rest.is_empty() {
             return Err(INPUT_OUTPUT_ERROR);
         }
-        for (index, chunk) in (first..).zip(data.chunks_exact(BLOCK)) {
-            let chunk: &[u8; BLOCK] = chunk.try_into().map_err(|_| INPUT_OUTPUT_ERROR)?;
+        for (index, chunk) in (first..).zip(chunks) {
             self.write_block(index, chunk)?;
         }
         Ok(())

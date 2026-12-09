@@ -915,7 +915,7 @@ impl Disk {
 
     fn range(&self, first: u64, length: usize) -> Result<core::ops::Range<usize>, ErrorNumber> {
         let start = first as usize * block::BLOCK_BYTES;
-        if length % block::BLOCK_BYTES != 0 || start + length > self.bytes.len() {
+        if !length.is_multiple_of(block::BLOCK_BYTES) || start + length > self.bytes.len() {
             return Err(INPUT_OUTPUT_ERROR);
         }
         Ok(start..start + length)
