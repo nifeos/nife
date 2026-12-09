@@ -5,9 +5,11 @@
 //!
 //! **Each reply follows its commit** ([`Server::handle_and_commit`]): a request that changed the
 //! volume has its journal transaction committed before the program replies, so a server that dies
-//! or a machine that loses power after a reply loses nothing that reply acknowledged, the guarantee
-//! RedoxFS gives by committing each write. A refused commit is answered as the volume's error and
-//! retried before each later receive once [`Server::commit_deadline`] has passed.
+//! or a machine that loses power after a reply loses nothing that reply acknowledged. The
+//! file-system contract promises less, durability at `SYNC` alone. RedoxFS commits each write
+//! without a flush, so its reply survives a server death and not a power cut. A refused commit is
+//! answered as the volume's error and retried before each later receive once
+//! [`Server::commit_deadline`] has passed.
 //!
 //! # Capability contract (the slots `redoxfs_server` takes, wired by `spawn_fs_server`)
 //! - **slot 0**: an untyped budget, the heap's.
@@ -27,10 +29,9 @@
 //!
 //! # BUGS
 //!
-//! - A commit for every mutating request costs write speed: each one writes the journal's
-//!   descriptor, the changed metadata blocks and a commit block, and flushes, where grouped
-//!   commits would write a busy block once per interval. A timer would allow grouping only if an
-//!   acknowledged write still survives a server restart.
+//! - A commit and its flushes for every mutating request cost write speed. §331 (when the ext4
+//!   server commits its journal) sets the end state, a commit about every 5 seconds, and lists
+//!   what must be true before the program stops committing per reply.
 //! - Each block is one `CALL`: a 64 KiB write is sixteen round trips to the block server.
 //! - A volume never unmounted, every one but a test's, keeps its journal's recovery flag set
 //!   between commits, so a reader of the partition while it is mounted finds a journal to replay.
