@@ -224,6 +224,8 @@ pub(super) fn space_name_of(pid: ProcessId) -> Option<(u64, u16)> {
 /// **A region's removal phase takes `tid`'s thread page slot** into its process's
 /// [`ProcessPage::thread_pages_to_give_back`], before `tid` leaves the process and the thread
 /// table. A thread with no slot, or no process, has nothing to hold. Caller holds `IPC_TABLES`.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane fix/process-lifecycle-refusals.
 pub(super) fn hold_thread_page(sched: &mut IpcTables, tid: ThreadId) {
     let Some(t) = sched.threads.get_mut(tid) else {
         return;
