@@ -20,6 +20,11 @@ path = "src/main.rs"
 test = true
 bench = false
 
+[features]
+# The kernel's tick sampler, which the confined fuzzer prints at a budget expiry. An instrument, off
+# by default. Name provisional.
+tick_sampler = ["kernel/tick_sampler"]
+
 [dependencies]
 # The kernel, as a library, with the feature that makes its boot a test boot and hands over to the
 # suite here (kernel/src/boot.rs, `run_test_suite`).

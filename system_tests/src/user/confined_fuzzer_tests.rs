@@ -1052,7 +1052,11 @@ impl Conductor {
             (crate::testing::WAIT_ON_EVERY_CORE_SECONDS * crate::arch::timer::TICK_HERTZ) as u32,
             crate::testing::WAIT_ON_EVERY_CORE_BACKSTOP_SECONDS,
         );
+        #[cfg(feature = "tick_sampler")]
+        let mut sampled = Sampled::start();
         loop {
+            #[cfg(feature = "tick_sampler")]
+            sampled.iteration(self, x);
             for y in 0..FUZZERS {
                 if completed(self, y) {
                     self.collect(y);
@@ -1082,6 +1086,8 @@ impl Conductor {
             }
             sched::yield_now();
             if budget.is_expired() {
+                #[cfg(feature = "tick_sampler")]
+                sampled.print(self, x);
                 let call = read_call(self, x);
                 escape!(
                     self,
@@ -1782,4 +1788,149 @@ fn a_confined_fuzzer_reaches_nothing_it_was_not_granted() {
         "    confined fuzzer: {ran} seeds, {milliseconds} ms ({} seeds/s)",
         (ran * 1000).checked_div(milliseconds).unwrap_or(0)
     );
+}
+
+/// What one step's settle loop saw, for the tick sampler's print at a budget expiry.
+#[cfg(feature = "tick_sampler")]
+struct Sampled {
+    conductor: u64,
+    start_counter: u64,
+    start_ticks: [u64; crate::cpu::MAXIMUM_CPUS],
+    start_contended: [(u64, u64, u64); crate::cpu::MAXIMUM_CPUS],
+    iterations: u64,
+    last_counter: u64,
+    /// The longest gap between two iterations, in counter units, and the iteration it ended.
+    longest_gap: u64,
+    longest_gap_at: u64,
+    longest_gap_ended_milliseconds: u64,
+    /// When this loop first saw the stepped fuzzer's report count move, and first saw it parked on
+    /// its GO with the step completed (milliseconds after the step began).
+    first_reported_milliseconds: Option<u64>,
+    first_completed_milliseconds: Option<u64>,
+    first_reported_iteration: u64,
+}
+
+#[cfg(feature = "tick_sampler")]
+impl Sampled {
+    fn start() -> Self {
+        let now = crate::arch::timer::now();
+        Self {
+            conductor: sched::current(),
+            start_counter: now,
+            start_ticks: core::array::from_fn(crate::testing::tick_sampler::ticks_on),
+            start_contended: core::array::from_fn(crate::testing::tick_sampler::take_contended),
+            iterations: 0,
+            last_counter: now,
+            longest_gap: 0,
+            longest_gap_at: 0,
+            longest_gap_ended_milliseconds: 0,
+            first_reported_milliseconds: None,
+            first_completed_milliseconds: None,
+            first_reported_iteration: 0,
+        }
+    }
+
+    fn milliseconds(&self, counter: u64) -> u64 {
+        counter.wrapping_sub(self.start_counter) * 1000 / crate::arch::timer::frequency()
+    }
+
+    fn iteration(&mut self, c: &Conductor, x: usize) {
+        let now = crate::arch::timer::now();
+        let gap = now.wrapping_sub(self.last_counter);
+        if gap > self.longest_gap {
+            self.longest_gap = gap;
+            self.longest_gap_at = self.iterations;
+            self.longest_gap_ended_milliseconds = self.milliseconds(now);
+        }
+        self.last_counter = now;
+        self.iterations += 1;
+        if self.first_reported_milliseconds.is_none() && report_word(c, x, report::STEPS) > c.fuzzers[x].steps
+        {
+            self.first_reported_milliseconds = Some(self.milliseconds(now));
+            self.first_reported_iteration = self.iterations;
+        }
+        if self.first_completed_milliseconds.is_none() && completed(c, x) {
+            self.first_completed_milliseconds = Some(self.milliseconds(now));
+        }
+    }
+
+    fn label(&self, c: &Conductor, cpu: usize, tid: u64) -> u8 {
+        if tid == self.conductor & 0xffff_ffff {
+            return b'C';
+        }
+        for (y, l) in [b'A', b'B', b'W'].into_iter().enumerate() {
+            if tid == c.fuzzers[y].tid & 0xffff_ffff {
+                return l;
+            }
+        }
+        if tid == crate::cpu::of(cpu).idle.load(core::sync::atomic::Ordering::Relaxed) & 0xffff_ffff
+        {
+            return b'.';
+        }
+        b'o'
+    }
+
+    fn print(&self, c: &Conductor, x: usize) {
+        let now = crate::arch::timer::now();
+        crate::println!(
+            "tick-sampler: fuzzer {x} stepped; {} iterations over {} ms; longest gap {} ms ending at iteration {} ({} ms); report moved at {:?} ms (iteration {}), completed seen at {:?} ms; completed now {}; conductor tid {}, fuzzer tids {} {} {}",
+            self.iterations,
+            self.milliseconds(now),
+            self.longest_gap * 1000 / crate::arch::timer::frequency(),
+            self.longest_gap_at,
+            self.longest_gap_ended_milliseconds,
+            self.first_reported_milliseconds,
+            self.first_reported_iteration,
+            self.first_completed_milliseconds,
+            completed(c, x),
+            self.conductor,
+            c.fuzzers[0].tid,
+            c.fuzzers[1].tid,
+            c.fuzzers[2].tid,
+        );
+        for cpu in crate::smp::online_cpus() {
+            let (n, sum, longest) = crate::testing::tick_sampler::take_contended(cpu);
+            let f = crate::arch::timer::frequency();
+            crate::println!(
+                "tick-sampler: core {cpu} contended locks this step: {} acquisitions, {} us waited, longest {} us",
+                n - self.start_contended[cpu].0,
+                (sum - self.start_contended[cpu].1) * 1_000_000 / f,
+                longest * 1_000_000 / f,
+            );
+            let end = crate::testing::tick_sampler::ticks_on(cpu);
+            crate::print!("tick-sampler: core {cpu} ticks {}..{end}:", self.start_ticks[cpu]);
+            let mut run: Option<(u8, u64, u64)> = None;
+            let mut t = self.start_ticks[cpu] + 1;
+            while t <= end {
+                let (l, other) = match crate::testing::tick_sampler::at(cpu, t) {
+                    Some(tid) => (self.label(c, cpu, tid), tid),
+                    None => (b'?', 0),
+                };
+                match run {
+                    Some((rl, ro, n)) if rl == l && (l != b'o' || ro == other) => {
+                        run = Some((rl, ro, n + 1));
+                    }
+                    _ => {
+                        if let Some(r) = run {
+                            Self::print_run(r);
+                        }
+                        run = Some((l, other, 1));
+                    }
+                }
+                t += 1;
+            }
+            if let Some(r) = run {
+                Self::print_run(r);
+            }
+            crate::println!();
+        }
+    }
+
+    fn print_run((l, other, n): (u8, u64, u64)) {
+        if l == b'o' {
+            crate::print!(" o{other}x{n}");
+        } else {
+            crate::print!(" {}x{n}", l as char);
+        }
+    }
 }

@@ -248,7 +248,17 @@ impl<T> InterruptSafeMutualExclusionLock<T> {
                 guard
             }
         };
-        #[cfg(not(feature = "lock_wait"))]
+        #[cfg(all(feature = "tick_sampler", not(feature = "lock_wait")))]
+        let guard = match self.inner.try_lock() {
+            Some(guard) => guard,
+            None => {
+                let t0 = crate::arch::timer::now();
+                let guard = self.inner.lock();
+                crate::testing::tick_sampler::contended(crate::arch::timer::now() - t0);
+                guard
+            }
+        };
+        #[cfg(not(any(feature = "lock_wait", feature = "tick_sampler")))]
         let guard = self.inner.lock();
 
         InterruptSafeGuard {

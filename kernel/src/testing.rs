@@ -622,6 +622,8 @@ fn any_cpu_running_real_work() -> bool {
 /// watches, so any dump happens once. The boot core is `arch::boot_cpu_id()` (0 on aarch64, but on
 /// RISC-V whichever hart QEMU booted), which is also the one hart that ticks in a single-hart test.
 pub(crate) fn watchdog_tick() {
+    #[cfg(feature = "tick_sampler")]
+    tick_sampler::sample();
     if crate::cpu::id() != crate::arch::boot_cpu_id() {
         return;
     }
@@ -1404,5 +1406,77 @@ impl RegionRun {
                 self.base,
             );
         }
+    }
+}
+
+/// **Which thread each core was running at each of its ticks**, for reading a budget expiry: an
+/// instrument, built only with the `tick_sampler` feature and never by a gate. Every core's tick
+/// records `(tick, running thread)` in that core's ring of [`RING`](tick_sampler::RING) entries,
+/// so a driver whose budget ran out can say who held each core while it waited.
+///
+/// Name: provisional (lane/confined-fuzz-rendezvous-lost-reply, 2026-12-09 UTC).
+#[cfg(feature = "tick_sampler")]
+pub mod tick_sampler {
+    use core::sync::atomic::{AtomicU64, Ordering};
+
+    use crate::cpu::MAXIMUM_CPUS;
+
+    /// Entries per core: twenty seconds at 100 Hz, longer than the drivers' backstop-free budgets.
+    ///
+    /// Name: provisional (lane/confined-fuzz-rendezvous-lost-reply, 2026-12-09 UTC).
+    pub const RING: usize = 2048;
+
+    static SAMPLES: [[AtomicU64; RING]; MAXIMUM_CPUS] =
+        [const { [const { AtomicU64::new(0) }; RING] }; MAXIMUM_CPUS];
+
+    /// Record this core's running thread against its tick count. Called from the tick, on every
+    /// core, after the architecture counted the tick.
+    pub(crate) fn sample() {
+        let c = crate::cpu::id();
+        let tick = crate::arch::timer::ticks_on(c);
+        let tid = crate::cpu::current().current.load(Ordering::Relaxed);
+        SAMPLES[c][(tick as usize) % RING].store((tick << 32) | (tid & 0xffff_ffff), Ordering::Relaxed);
+    }
+
+    /// Each core's contended lock acquisitions, their summed wait and the longest wait, in
+    /// counter units, since boot. Any lock, any rank.
+    static CONTENDED: [[AtomicU64; 3]; MAXIMUM_CPUS] =
+        [const { [const { AtomicU64::new(0) }; 3] }; MAXIMUM_CPUS];
+
+    /// Count one contended acquisition on this core that waited `counter` units.
+    pub(crate) fn contended(counter: u64) {
+        let c = &CONTENDED[crate::cpu::id()];
+        c[0].fetch_add(1, Ordering::Relaxed);
+        c[1].fetch_add(counter, Ordering::Relaxed);
+        c[2].fetch_max(counter, Ordering::Relaxed);
+    }
+
+    /// Core `cpu`'s contended acquisitions, summed wait and longest wait (counter units), and
+    /// clear the longest so the next reading covers only what follows.
+    ///
+    /// Name: provisional (lane/confined-fuzz-rendezvous-lost-reply, 2026-12-09 UTC).
+    pub fn take_contended(cpu: usize) -> (u64, u64, u64) {
+        let c = &CONTENDED[cpu];
+        (
+            c[0].load(Ordering::Relaxed),
+            c[1].load(Ordering::Relaxed),
+            c[2].swap(0, Ordering::Relaxed),
+        )
+    }
+
+    /// Core `cpu`'s ticks since its timer was armed.
+    ///
+    /// Name: provisional (lane/confined-fuzz-rendezvous-lost-reply, 2026-12-09 UTC).
+    pub fn ticks_on(cpu: usize) -> u64 {
+        crate::arch::timer::ticks_on(cpu)
+    }
+
+    /// The thread core `cpu` ran at its tick `tick`, or `None` if the ring no longer holds it.
+    /// Thread ids are kept to their low 32 bits.
+    ///
+    /// Name: provisional (lane/confined-fuzz-rendezvous-lost-reply, 2026-12-09 UTC).
+    pub fn at(cpu: usize, tick: u64) -> Option<u64> {
+        let word = SAMPLES[cpu][(tick as usize) % RING].load(Ordering::Relaxed);
+        (word >> 32 == tick & 0xffff_ffff).then_some(word & 0xffff_ffff)
     }
 }
