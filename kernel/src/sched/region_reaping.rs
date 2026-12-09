@@ -274,9 +274,10 @@ pub(super) fn reap_region_objects(base: u64, end: u64) -> Result<(), ()> {
                 hold_token(token);
             }
         }
-        // Free the callers named by reply capabilities this thread collected; freeing the TCB
-        // would make them unreachable.
-        strand_callers_of(sched, tid);
+        // Free the callers named by reply capabilities this thread collected, unless another
+        // member of its process may still answer them; freeing the TCB would make them
+        // unreachable.
+        strand_callers_left_by(sched, tid);
         let _ = process::leave(sched, tid); // its process's space falls to the registry sweep
         sched.threads.remove(tid);
     }
