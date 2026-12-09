@@ -1,8 +1,8 @@
 //! The long ordering run, behind the `disk_read_bench_ordering` feature (name provisional): 50 000
 //! read commands through the I/O pair, and an audit of every completion.
 //!
-//! It is `disk_read_bench`'s boot with the timed phase replaced. Milestone 1058 (the NVMe crate's
-//! outside review) waits for a run "on a weakly ordered host" long enough to wrap both rings
+//! It is `disk_read_bench`'s boot with the timed phase replaced. Milestone 1058 (the outside review's findings land before its first release)
+//! waits for a run "on a weakly ordered host" long enough to wrap both rings
 //! thousands of times, and a 16-entry ring wraps once per 16 commands. [`run`] issues [`COMMANDS`]
 //! reads through the disk tree's window, 16 commands each (one wrap of each ring per read), and
 //! after every read compares the rings with what the server submitted.

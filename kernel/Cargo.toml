@@ -359,8 +359,8 @@ disk_throughput = []
 # `script/board-image --extra-features disk_read_bench` builds it for the board. See
 # kernel/src/disk_read_bench.rs and nifeos/record:notes/jh7110-pci-express-bench.md. Name provisional.
 disk_read_bench = []
-# **The long ordering run of milestone 1058 (the NVMe crate's outside review)**: the
-# `disk_read_bench` boot, but in place of the timed phase it issues 50 000 read commands and checks
+# **The long ordering run of milestone 1058 (the outside review's findings land before its first
+# release)**: the `disk_read_bench` boot, but in place of the timed phase it issues 50 000 read commands and checks
 # every completion against the command submitted (command identifier, `SQHD`, `SQID`, phase tag,
 # status, and no field left stale from the lap before). Read-only, as `disk_read_bench` is.
 # `script/board-image --tftp --extra-features disk_read_bench_ordering` builds it for the board.
