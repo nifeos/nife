@@ -157,8 +157,8 @@ dependencies = [
 
 [[package]]
 name = "capability_table"
-version = "0.1.0-pre.2"
-source = "git+https://github.com/partsfoundry/capability_table?rev=c7417e5b040378040e46a7ac2ec9af9a43e7b1a2#c7417e5b040378040e46a7ac2ec9af9a43e7b1a2"
+version = "0.1.0-pre.3"
+source = "git+https://github.com/partsfoundry/capability_table?rev=2046879e5986f5107c05bdbdca49b2dbe377d9d4#2046879e5986f5107c05bdbdca49b2dbe377d9d4"
 
 [[package]]
 name = "capability_witness_contract"
