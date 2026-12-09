@@ -5,7 +5,7 @@
 //! array. So the real `sgdisk` and Disk Utility disks in
 //! `crates/globally_unique_id_partition_table/tests/fixtures/*.head` seed it directly. The
 //! crate's Kani harnesses and mutation tests explore one field at a time; this reaches tables whose
-//! `entry_bytes`, `entry_count`, `entry_array_logical_block_address`, `first_usable_logical_block_address` and `alternate_logical_block_address` are
+//! `entry_size_bytes`, `entry_count`, `entry_array_logical_block_address`, `first_usable_logical_block_address` and `alternate_logical_block_address` are
 //! hostile together and survive the CRC (nifeos/record:notes/fuzzing/targets.md).
 
 #![no_main]
@@ -37,7 +37,7 @@ fuzz_target!(|data: &[u8]| {
     // rechecks. This is the target that holds it to that.
     let _ = table.header();
     let _ = table.disk_guid();
-    let _ = table.block_bytes();
+    let _ = table.block_size_bytes();
     let _ = table.block_count();
     let _ = table.first_usable_logical_block_address();
     let _ = table.last_usable_logical_block_address();

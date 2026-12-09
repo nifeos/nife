@@ -1,14 +1,7 @@
 # toolchain: nightly-2026-12-08
 # qemu: 11.1.2
-# date: 2026-11-29
-# why: decision 1128 step 10 (nifeos/moho_abi@c4032173d): an undefined system call number now faults the caller, so null_system_call no longer traps number 0xFFFF, which the kernel refused before reading any slot; it deletes an empty slot instead, the cheapest defined call, a no-op that answers 0 after one slot read. The same save records step 10's cost on every trap from EL0, the inline argument check and the zeroed refusal words, inside the 10% tripwire: ctx_switch +8.1%, map_el0 +6.2%, ipc_rtt_el0 +5.7%, sink_throughput +4.6%, spawn_el0 +1.4%. The kernel-thread rows moved under 0.1%.
-# why: 2026-12-02: restamped from nightly-2026-11-29 to nightly-2026-12-02 by `cargo xtask bench --restamp`, rows unchanged; compiler term on one machine, largest: spawn_el0 -0.024% (bounds 0.5% per row, 2% cumulative); cumulative since the last --save: spawn_el0 -0.024%
-# why: 2026-12-03: restamped from nightly-2026-12-02 to nightly-2026-12-03 by `cargo xtask bench --restamp`, rows unchanged; compiler term on one machine, largest: none (bounds 0.5% per row, 2% cumulative); cumulative since the last --save: spawn_el0 -0.024%
-# why: 2026-12-04: restamped from nightly-2026-12-03 to nightly-2026-12-04 by `cargo xtask bench --restamp`, rows unchanged; compiler term on one machine, largest: none (bounds 0.5% per row, 2% cumulative); cumulative since the last --save: spawn_el0 -0.024%
-# why: 2026-12-05: restamped from nightly-2026-12-04 to nightly-2026-12-05 by `cargo xtask bench --restamp`, rows unchanged; compiler term on one machine, largest: map_el0 -0.372%, spawn_reap -0.162%, spawn_el0 -0.122% (bounds 0.5% per row, 2% cumulative); cumulative since the last --save: map_el0 -0.372%, spawn_reap -0.162%, spawn_el0 -0.146%
-# why: 2026-12-06: restamped from nightly-2026-12-05 to nightly-2026-12-06 by `cargo xtask bench --restamp`, rows unchanged; compiler term on one machine, largest: spawn_reap +0.013%, spawn_el0 +0.010%, map_el0 +0.002% (bounds 0.5% per row, 2% cumulative); cumulative since the last --save: map_el0 -0.370%, spawn_reap -0.150%, spawn_el0 -0.136%
-# why: 2026-12-07: restamped from nightly-2026-12-06 to nightly-2026-12-07 by `cargo xtask bench --restamp`, rows unchanged; compiler term on one machine, largest: spawn_reap -0.013%, spawn_el0 -0.010% (bounds 0.5% per row, 2% cumulative); cumulative since the last --save: map_el0 -0.370%, spawn_reap -0.162%, spawn_el0 -0.146%
-# why: 2026-12-08: restamped from nightly-2026-12-07 to nightly-2026-12-08 by `cargo xtask bench --restamp`, rows unchanged; compiler term on one machine, largest: map_el0 +0.374%, spawn_reap +0.150%, spawn_el0 +0.114% (bounds 0.5% per row, 2% cumulative); cumulative since the last --save: spawn_el0 -0.032%, spawn_reap -0.012%, map_el0 +0.002%
+# date: 2026-12-09
+# why: nife#4584: IPC_TABLES moves from the test-and-set lock to a ticket lock. Measured on this tree against the same tree with IPC_TABLES on the test-and-set lock, the ticket lock costs call_reply +4.0%, broker_rtt +4.0%, yield_switch +4.1%, ipc_rtt +4.7%, relay_rtt +4.7%, ipc_rtt_el0 +3.1%, sink_throughput +2.9%, ctx_switch +2.7%, the spawn rows +0.3%, and nothing on null_system_call, map_el0 or coremark. It is inherent to a fair lock: this build has no LSE atomics, so the uncontended take is an exclusive-pair add on next, then a load-acquire of serving, about 9 instructions where test-and-set needs 5, and the release adds one to the guard's own ticket and store-releases it, 2 where test-and-set stores once; about 5 more guest instructions per take and release. The release measured here still loaded serving first; dropping that load later moved ipc_rtt_el0 and sink_throughput down under 0.2% and the kernel-thread rows not at all. The rest of each row's move, call_reply 78875 to 83875 (+6.3%) and broker_rtt 157688 to 167688, is drift already on main, which the test-and-set tree measures.
 # bench/baseline-aarch64.txt: deterministic icount tick counts (cargo xtask bench --save).
 # Recorded against the QEMU pinned in .qemu-version. icount counts guest instructions, so the
 # emulator version is part of what these numbers mean: script/qemu-check fails when the QEMU on
@@ -21,17 +14,17 @@
              # Updating this file is a statement that a performance change is intended and
              # understood; do it in the commit that causes the change. Checked by --check, a coarse
              # 10% tripwire (icount counts drift across builds; see nifeos/record:notes/benchmarks.md).
-yield_switch 71500 2000
-ipc_rtt 75563 1000
-relay_rtt 151063 1000
-call_reply 78875 1000
-broker_rtt 157688 1000
-spawn_reap 62845 64
-map_new 7345 64
+yield_switch 76500 2000
+ipc_rtt 80188 1000
+relay_rtt 160313 1000
+call_reply 87250 1000
+broker_rtt 174438 1000
+spawn_reap 64277 64
+map_new 7358 64
 coremark 1451164 256
-null_system_call 230000 20000
-ctx_switch 268125 5000
-ipc_rtt_el0 1016134 5000
-sink_throughput 415934 80000
-map_el0 41497 500
-spawn_el0 315850 100
+null_system_call 243750 20000
+ctx_switch 280625 5000
+ipc_rtt_el0 1069184 5000
+sink_throughput 422969 80000
+map_el0 42122 500
+spawn_el0 323756 100

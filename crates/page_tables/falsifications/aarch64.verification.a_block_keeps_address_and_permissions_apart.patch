@@ -16,7 +16,7 @@ index 63f476ed4..3593917b4 100644
 +++ b/crates/page_tables/src/aarch64.rs
 @@ -201,6 +201,7 @@ impl PageFormat for Aarch64 {
              PageSize::TwoMebibytes | PageSize::OneGibibyte => Some(
-                 (physical_address & ADDR_MASK & !(size.bytes() - 1))
+                 (physical_address & ADDR_MASK & !(size.size_bytes() - 1))
                      | Self::attributes(flags)
 +                    | TABLE_OR_PAGE
                      | VALID,

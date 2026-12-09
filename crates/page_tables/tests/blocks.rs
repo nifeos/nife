@@ -120,7 +120,12 @@ fn a_block_translates_with_its_offset<F: PageFormat>() {
                 ONE_GIBIBYTE
             };
         m.map_block(virtual_address, PA, size, flags).unwrap();
-        for off in [0, PAGE_SIZE, size.bytes() / 2 + 0x123, size.bytes() - 1] {
+        for off in [
+            0,
+            PAGE_SIZE,
+            size.size_bytes() / 2 + 0x123,
+            size.size_bytes() - 1,
+        ] {
             assert_eq!(
                 m.translate(virtual_address + off),
                 Some((PA + off, flags)),
@@ -128,7 +133,7 @@ fn a_block_translates_with_its_offset<F: PageFormat>() {
             );
         }
         assert_eq!(
-            m.translate(virtual_address + size.bytes()),
+            m.translate(virtual_address + size.size_bytes()),
             None,
             "{size:?} overran"
         );

@@ -177,7 +177,7 @@ pub(crate) struct Pipe {
 pub(crate) struct Endpoint {
     pub(crate) address: u8,
     pub(crate) kind: context::EndpointType,
-    pub(crate) packet_bytes: u16,
+    pub(crate) packet_size_bytes: u16,
     pub(crate) interval: u8,
 }
 
@@ -608,10 +608,10 @@ impl Host {
                 pipe.dci.get() + 1,
                 context::endpoint(
                     e.kind,
-                    e.packet_bytes,
+                    e.packet_size_bytes,
                     interval,
                     pipe.ring.dequeue_pointer(),
-                    e.packet_bytes,
+                    e.packet_size_bytes,
                 ),
             );
             pipe

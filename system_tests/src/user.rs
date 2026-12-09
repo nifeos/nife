@@ -31,16 +31,38 @@ use crate::memory;
 /// Name: provisional, minted 2026-11-16 (UTC) by milestone/1088-static-elf-outside-review-fixes.
 const FRAME_PAGE_BYTES: static_elf::PageBytes = static_elf::PageBytes::new(FRAME_BYTES).unwrap();
 
-/// **Whether the x86_64 runner was told to attach a device** (milestone 420 (x86_64 has one fixture
+/// **Whether the x86_64 runner was told to attach a NIC** (milestone 420 (x86_64 has one fixture
 /// of five and no NIC, GPU, keyboard or RNG)), baked in by `build.rs` because the guest cannot read
-/// the host's environment. `cargo xtask test` exports `NIFE_RNG` and `NIFE_NET` on every x86_64 leg,
-/// so a device missing there is a runner that lost a `-device` line. A bare `cargo test` exports
-/// neither, and the skip stays the honest answer. Other architectures have their own devices and
+/// the host's environment. `cargo xtask test` exports `NIFE_NET` on every x86_64 leg,
+/// so a NIC missing there is a runner that lost a `-device` line. A bare `cargo test` exports
+/// it, and the skip stays the honest answer. Other architectures have their own devices and
 /// their own skips, so these are false off x86_64.
-pub(crate) const X86_RNG_ATTACHED: bool =
-    cfg!(target_arch = "x86_64") && !env!("NIFE_RNG_ATTACHED").is_empty();
 pub(crate) const X86_NIC_ATTACHED: bool =
     cfg!(target_arch = "x86_64") && !env!("NIFE_NIC_ATTACHED").is_empty();
+/// True where every block fixture is a PCI function and the runner owes all of them: the PVH
+/// x86_64 leg and, since milestone 1203 (the aarch64 and riscv64 runners move virtio to PCI behind
+/// their IOMMU), the aarch64 leg. The roster then has no mmio block device, and a missing fixture
+/// fails by name where it would have skipped.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/1203-runners-virtio-pci.
+pub(crate) const PCI_FIXTURES_REQUIRED: bool = X86_FIXTURES_REQUIRED
+    || (cfg!(target_arch = "aarch64") && !env!("NIFE_PCI_FIXTURES_REQUIRED").is_empty());
+
+/// **Whether the runner was told to attach a virtio-rng PCIe function**, on every architecture:
+/// `cargo xtask test` exports `NIFE_RNG` on every leg that attaches one, so there its absence is a
+/// runner that lost the `-device` line (milestone 1203 (the aarch64 and riscv64 runners move virtio
+/// to PCI behind their IOMMU)). The aarch64 GICv2 leg attaches none and runs no test that needs it.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/1203-runners-virtio-pci.
+pub(crate) const PCI_RNG_ATTACHED: bool = !env!("NIFE_RNG_ATTACHED").is_empty();
+/// **Whether the aarch64 runner was told to keep its one virtio-mmio device** (riscv64's follows
+/// when that runner moves), the entropy source (milestone 1203 (the aarch64 and riscv64 runners move virtio to PCI behind their
+/// IOMMU)). `cargo xtask test` exports `NIFE_RNG` on every leg, so there its absence is a runner
+/// that lost the `-device` line, and a bare `cargo test` leaves the skip.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/1203-runners-virtio-pci.
+pub(crate) const MMIO_RNG_KEPT: bool =
+    cfg!(target_arch = "aarch64") && !env!("NIFE_RNG_ATTACHED").is_empty();
 /// True only on the PVH leg, whose runner attaches all five block fixtures (the OVMF leg attaches
 /// one and unsets the variable, so its smaller set is not graded against five).
 pub(crate) const X86_FIXTURES_REQUIRED: bool =
@@ -1055,6 +1077,12 @@ mod every_core_tick_budget_tests;
 /// Cross-ISA: one portable body over every architecture's tick (DECISIONS §19).
 #[cfg(test)]
 mod slow_switch_tests;
+
+/// **A core waiting for `IPC_TABLES` is overtaken at most once by each other core**
+/// (`sync::InterruptSafeTicketLock`), and the longest and median wait under contention from every
+/// core. Cross-ISA: one portable body over every architecture (DECISIONS §19).
+#[cfg(test)]
+mod inter_process_communication_tables_wait_tests;
 
 /// **A holding's release waits for its threads' cores, not for the clock** (`user::holding`). A core
 /// stopped for longer than two seconds while its thread dies is not a leak.

@@ -224,7 +224,7 @@ impl Volume for Fake {
 
     fn statistics(&mut self) -> VolumeStatistics {
         VolumeStatistics {
-            block_bytes: 4096,
+            block_size_bytes: 4096,
             total_blocks: 1000,
             free_blocks: 250,
         }
@@ -873,7 +873,7 @@ fn sectors_read_from_any_offset_within_a_block() {
         reads: 0,
     };
     let mut sectors = Sectors::new(device, 512).unwrap();
-    assert_eq!(sectors.sector_bytes(), 512);
+    assert_eq!(sectors.sector_size_bytes(), 512);
     let mut out = [0u8; 4096 * 3];
     // From the very first sector, from inside a block, across two block boundaries, and none.
     for (first, count) in [(0, 1), (0, 8), (1, 3), (3, 10), (6, 20), (31, 1)] {
@@ -892,7 +892,7 @@ fn sectors_read_from_any_offset_within_a_block() {
         4096,
     )
     .unwrap();
-    assert_eq!(sectors.sector_bytes(), 4096);
+    assert_eq!(sectors.sector_size_bytes(), 4096);
     assert_eq!(sectors.sectors(), 1);
 }
 
@@ -1137,9 +1137,9 @@ fn listings_cached_across_handles_stay_under_the_bound() {
     for &handle in &handles {
         first_names(&mut c, handle, 0);
         assert!(
-            c.server.cached_listing_bytes() <= MAXIMUM_LISTING_CACHE_BYTES,
+            c.server.cached_listing_size_bytes() <= MAXIMUM_LISTING_CACHE_BYTES,
             "{} bytes of listings cached after handle {handle}",
-            c.server.cached_listing_bytes(),
+            c.server.cached_listing_size_bytes(),
         );
     }
     // The first handle's listing was dropped along the way; continuing it re-reads the volume and
@@ -1160,7 +1160,7 @@ fn one_listing_bytes(fake: Fake) -> usize {
     let mut c = Client::with(fake);
     let docs = c.open_directory(file_system::ROOT, b"docs") as u64;
     assert!(c.call(file_system::Operation::READDIR, docs, 0, 0).0 > 0);
-    c.server.cached_listing_bytes()
+    c.server.cached_listing_size_bytes()
 }
 
 /// Two handles on `docs`, each read once and then continued: how many times the volume listed it.

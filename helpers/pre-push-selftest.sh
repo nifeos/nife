@@ -162,7 +162,9 @@ echo "pre-push selftest: the fleet half runs beside the text checks, is joined a
 
 
 # HUP, INT and TERM each refuse the push with their own status, end both halves and leave no file.
-# The launcher gives the hook the default INT, which a background job of this shell would ignore.
+# The launcher gives the hook the default INT, which a background job of this shell would ignore,
+# and the default HUP, which a caller run under nohup would hand down as ignored: an ignored signal
+# stays ignored through exec and cannot be trapped, so the hook would survive the HUP it must refuse.
 # The bounds below are not a speed test: a hook that ignores the signal waits out its halves, which
 # sleep 300 s, so any bound well under that tells a live hook from a dead one. 120 s is generous
 # enough that a host at a load average of 64 does not turn it red (a hook that did end takes
@@ -184,6 +186,7 @@ for want in HUP:129 INT:130 TERM:143; do
 	mkdir "$tmp/tmp"
 	(cd "$repo" && PATH="$tmp/bin:$PATH" TMPDIR="$tmp/tmp" exec python3 -c 'import os, signal, sys
 signal.signal(signal.SIGINT, signal.SIG_DFL)
+signal.signal(signal.SIGHUP, signal.SIG_DFL)
 os.execvp("sh", ["sh", ".githooks/pre-push", "origin", sys.argv[1]])' "file://$tmp/remote") \
 		<"$tmp/refs" >"$tmp/out" 2>&1 &
 	pid=$!

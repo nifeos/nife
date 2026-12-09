@@ -579,7 +579,7 @@ fn sectors_write_whole_and_partial_blocks() {
         Memory {
             blocks: vec![[0u8; block::BLOCK_BYTES]; 3],
             flushes: 0,
-            logical_block_bytes: Ok(512),
+            logical_block_size_bytes: Ok(512),
             reads: 0,
         },
         512,
@@ -607,7 +607,7 @@ fn a_sector_write_reads_a_block_only_when_it_keeps_part_of_it() {
         Memory {
             blocks: vec![[9u8; block::BLOCK_BYTES]; 3],
             flushes: 0,
-            logical_block_bytes: Ok(512),
+            logical_block_size_bytes: Ok(512),
             reads: 0,
         },
         512,
@@ -659,10 +659,10 @@ fn a_device_with_only_the_read_half_refuses_writes_and_flushes() {
 #[test]
 fn a_device_with_only_the_read_half_cannot_say_its_logical_block_size() {
     let mut device = ReadHalfOnlyBlocks;
-    assert_eq!(device.logical_block_bytes(), Err(directory::EINVAL));
+    assert_eq!(device.logical_block_size_bytes(), Err(directory::EINVAL));
     // So a mount reads it as 512-byte sectors and never writes it.
     let sectors = Sectors::mount(ReadHalfOnlyBlocks).unwrap();
-    assert_eq!(sectors.sector_bytes(), crate::SECTOR_BYTES);
+    assert_eq!(sectors.sector_size_bytes(), crate::SECTOR_BYTES);
     assert!(!sectors.is_writable());
 }
 
@@ -685,7 +685,7 @@ struct Memory {
     blocks: Vec<[u8; block::BLOCK_BYTES]>,
     flushes: u64,
     /// What `block::Operation::GET_LOGICAL_BLOCK_BYTES` answers.
-    logical_block_bytes: Result<u32, ErrorNumber>,
+    logical_block_size_bytes: Result<u32, ErrorNumber>,
     reads: u64,
 }
 
@@ -721,16 +721,16 @@ impl BlockDevice for Memory {
         Ok(self.flushes)
     }
 
-    fn logical_block_bytes(&mut self) -> Result<u32, ErrorNumber> {
-        self.logical_block_bytes
+    fn logical_block_size_bytes(&mut self) -> Result<u32, ErrorNumber> {
+        self.logical_block_size_bytes
     }
 }
 
-fn memory(logical_block_bytes: Result<u32, ErrorNumber>) -> Memory {
+fn memory(logical_block_size_bytes: Result<u32, ErrorNumber>) -> Memory {
     Memory {
         blocks: vec![[0u8; block::BLOCK_BYTES]; 2],
         flushes: 0,
-        logical_block_bytes,
+        logical_block_size_bytes,
         reads: 0,
     }
 }
@@ -739,7 +739,7 @@ fn memory(logical_block_bytes: Result<u32, ErrorNumber>) -> Memory {
 fn a_mount_reads_in_the_logical_block_size_the_device_answers() {
     for bytes in [512, 4096] {
         let mut sectors = Sectors::mount(memory(Ok(bytes))).unwrap();
-        assert_eq!(sectors.sector_bytes(), bytes);
+        assert_eq!(sectors.sector_size_bytes(), bytes);
         assert!(sectors.is_writable());
         let data = vec![7u8; bytes as usize];
         assert_eq!(sectors.write(1, 1, &data), Ok(()));
@@ -750,7 +750,7 @@ fn a_mount_reads_in_the_logical_block_size_the_device_answers() {
 #[test]
 fn a_device_that_cannot_say_its_logical_block_size_is_read_but_never_written() {
     let mut sectors = Sectors::mount(memory(Err(directory::EINVAL))).unwrap();
-    assert_eq!(sectors.sector_bytes(), crate::SECTOR_BYTES);
+    assert_eq!(sectors.sector_size_bytes(), crate::SECTOR_BYTES);
     assert!(!sectors.is_writable());
     let mut out = [0u8; 512];
     assert_eq!(sectors.read(0, 1, &mut out), Ok(()));
@@ -814,7 +814,7 @@ impl Volume for ReadHalfOnly {
 
     fn statistics(&mut self) -> VolumeStatistics {
         VolumeStatistics {
-            block_bytes: 4096,
+            block_size_bytes: 4096,
             total_blocks: 1,
             free_blocks: 0,
         }

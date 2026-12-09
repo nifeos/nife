@@ -10,5 +10,4 @@ domain_name_resolution_contract
 globally_unique_id_partition_table
 machine_statistics_contract
 socket_contract
-user_mode_runtime
 memory_region_heap
