@@ -1,31 +1,23 @@
 //! The long ordering run, behind the `disk_read_bench_ordering` feature (name provisional): 50 000
 //! read commands through the I/O pair, and an audit of every completion.
 //!
-//! It is `disk_read_bench`'s boot with the timed phase replaced. Milestone 1058 (the outside review's findings land before its first release)
-//! waits for a run "on a weakly ordered host" long enough to wrap both rings
-//! thousands of times, and a 16-entry ring wraps once per 16 commands. [`run`] issues [`COMMANDS`]
-//! reads through the disk tree's window, 16 commands each (one wrap of each ring per read), and
-//! after every read compares the rings with what the server submitted.
+//! It is `disk_read_bench`'s boot with the timed phase replaced. Milestone 1058 (the outside
+//! review's findings land before its first release) waits for a run on a weakly ordered host that
+//! wraps both 16-entry rings thousands of times. [`run`] issues [`COMMANDS`] reads through the disk
+//! tree's window, 16 commands each, and after every read checks the last 16 commands against the
+//! rings, read back through the direct map: opcode `READ`, command identifier in both rings, `SQHD`,
+//! `SQID`, phase tag and status. The EL0 server checks some of these itself; this audit does not
+//! lean on that. Before each read it overwrites dwords 0 to 2 of every completion entry with all
+//! ones (the phase tag stays), so a field the controller did not write this lap shows.
 //!
-//! **The audit is outside the server.** The EL0 server already refuses a completion whose command
-//! identifier, queue identifier or head is wrong, and answers `EIO`. This module does not rely on
-//! that: it reads the two rings back through the direct map and checks each of the last 16
-//! commands itself. A value that is the same every lap (`SQHD` of a slot is always the slot plus
-//! one) cannot show a stale field by itself, so before each read it overwrites dwords 0 to 2 of
-//! every completion entry with all ones, leaving the phase tag (dword 3) alone. An entry that
-//! still holds them afterwards was never written by the controller on this lap, however fresh its
-//! phase tag looked.
+//! Read-only on the disk: the only commands are `READ`s, and the audit requires that opcode in
+//! every submission slot.
 //!
-//! **Read-only on the disk**: the only commands are the server's `READ`s, and the submission ring
-//! audit requires opcode `READ` in every slot. The only memory written is the completion ring's
-//! dwords 0 to 2, while no command is in flight.
-//!
-//! BUGS
-//! - It writes the completion ring through the kernel's cached direct map and reads it back after
-//!   the device's write. On a host whose PCIe DMA is not cache coherent, a failure here could be
-//!   the cache and not the driver; `disk_read_bench`'s landing check has the same exposure.
-//! - The audit starts from the newest command the first read leaves in the rings, so it checks
-//!   that every later command follows on, not the absolute position the pair started at.
+//! # BUGS
+//! - It writes the completion ring through the cached direct map and reads it after the device's
+//!   write. Where PCIe DMA is not cache coherent, a failure could be the cache and not the driver.
+//! - The audit starts from the newest command the first read leaves in the rings, so it checks that
+//!   later commands follow on, not the absolute position the pair started at.
 //!
 //! Name: provisional, minted 2026-12-09 (UTC) by lane/nvme-ordering-bench.
 
@@ -125,6 +117,8 @@ impl Rings {
                 }
             }
         }
+        // PAIR: none; the controller reads these words after the tail doorbell, which the EL0
+        // server rings behind the blocking IPC call this thread makes next, and the call orders them.
         core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
     }
 
@@ -256,6 +250,9 @@ pub(crate) fn run(disk: &Wiring, total_blocks: u64) -> Result<Clean, &'static st
             );
             return Err("the server refused a read, or renewed its pair (EIO)");
         }
+        // PAIR: none; the server's reply to the blocking IPC call above orders its ring reads and
+        // the controller's DMA writes before this thread's loads, and this fence only keeps the
+        // compiler from hoisting them.
         core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
         let wraps = (newest.slot as u64 + COMMANDS_PER_READ) / ENTRIES as u64;
         newest = Newest {

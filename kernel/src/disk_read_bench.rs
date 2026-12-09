@@ -22,9 +22,6 @@
 //! - The client is in the kernel, so the figure leaves out a client process's cost.
 //! - Sequential only, from block 0, one pass, no warm-up and no repeats.
 
-// The ordering run replaces the timed phase, which leaves the timing helpers unused in that build.
-#![cfg_attr(feature = "disk_read_bench_ordering", allow(dead_code))]
-
 use driver_process_contract::non_volatile_memory_express::{BringUpError, DISK_TREE_WINDOW};
 use file_system_contract::block;
 
@@ -38,6 +35,7 @@ const BLOCKS_PER_READ: u64 = block::TRANSFER_BLOCKS as u64;
 /// How many requests the timed phase makes: 16 MiB at [`BLOCKS_PER_READ`], or as much of the
 /// namespace as there is. Long enough that the phase takes milliseconds on silicon, short enough
 /// that TCG finishes it in seconds.
+#[cfg_attr(feature = "disk_read_bench_ordering", allow(dead_code))] // the ordering run replaces the timed phase
 const TIMED_READS: u64 = 256;
 
 /// The two fill bytes the landing check stages before each of its two reads.
@@ -72,6 +70,8 @@ pub fn run() -> ! {
 /// The verdict line's text, decided in one place.
 enum Verdict {
     /// Every read came back, the landing check agreed, and the rate is this many bytes per second.
+    #[cfg_attr(feature = "disk_read_bench_ordering", allow(dead_code))]
+    // the ordering run replaces the timed phase
     ReadAtRate {
         rate: u64,
         reads: u64,
@@ -334,6 +334,7 @@ fn check_landing(disk: &Wiring) -> Result<(), Verdict> {
 }
 
 /// Time `reads` sequential window-sized reads from block 0.
+#[cfg_attr(feature = "disk_read_bench_ordering", allow(dead_code))] // the ordering run replaces the timed phase
 fn timed_reads(disk: &Wiring, reads: u64) -> Result<u64, Verdict> {
     let start = arch::timer::now();
     for i in 0..reads {
@@ -362,16 +363,19 @@ fn timed_reads(disk: &Wiring, reads: u64) -> Result<u64, Verdict> {
     Ok(ticks)
 }
 
+#[cfg_attr(feature = "disk_read_bench_ordering", allow(dead_code))] // the ordering run replaces the timed phase
 fn microseconds(ticks: u64) -> u64 {
     ticks.saturating_mul(1_000_000) / arch::timer::frequency()
 }
 
+#[cfg_attr(feature = "disk_read_bench_ordering", allow(dead_code))] // the ordering run replaces the timed phase
 fn nanoseconds(ticks: u64) -> u64 {
     // u128 because a 2.7 GHz counter over a minute already overflows `ticks * 1e9` in a u64.
     ((ticks as u128 * 1_000_000_000) / arch::timer::frequency() as u128) as u64
 }
 
 /// Bytes per second over `ticks`, or zero for a span too short to measure.
+#[cfg_attr(feature = "disk_read_bench_ordering", allow(dead_code))] // the ordering run replaces the timed phase
 fn rate(bytes: u64, ticks: u64) -> u64 {
     if ticks == 0 {
         return 0;
