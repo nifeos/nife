@@ -1,7 +1,7 @@
 
-[uart.py: opened /dev/cu.usbmodem5C7B0104661 at 2026-12-09T20:10:11 UTC]
+[uart.py: opened /dev/cu.usbmodem<serial withheld> at 2026-12-09T20:10:11 UTC]
 
-[uart.py: opened /dev/cu.usbmodem5C7B0104661 at 2026-12-09T20:18:09 UTC]
+[uart.py: opened /dev/cu.usbmodem<serial withheld> at 2026-12-09T20:18:09 UTC]
 
 U-Boot SPL 2021.10 (Feb 12 2023 - 18:15:33 +0800)
 DDR version: dc2e84f0.
