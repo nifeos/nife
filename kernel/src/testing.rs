@@ -1435,7 +1435,8 @@ pub mod tick_sampler {
         let c = crate::cpu::id();
         let tick = crate::arch::timer::ticks_on(c);
         let tid = crate::cpu::current().current.load(Ordering::Relaxed);
-        SAMPLES[c][(tick as usize) % RING].store((tick << 32) | (tid & 0xffff_ffff), Ordering::Relaxed);
+        SAMPLES[c][(tick as usize) % RING]
+            .store((tick << 32) | (tid & 0xffff_ffff), Ordering::Relaxed);
     }
 
     /// Each core's contended lock acquisitions, their summed wait and the longest wait, in

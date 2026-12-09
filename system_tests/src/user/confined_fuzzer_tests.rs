@@ -1844,7 +1844,8 @@ impl Sampled {
         }
         self.last_counter = now;
         self.iterations += 1;
-        if self.first_reported_milliseconds.is_none() && report_word(c, x, report::STEPS) > c.fuzzers[x].steps
+        if self.first_reported_milliseconds.is_none()
+            && report_word(c, x, report::STEPS) > c.fuzzers[x].steps
         {
             self.first_reported_milliseconds = Some(self.milliseconds(now));
             self.first_reported_iteration = self.iterations;
@@ -1863,7 +1864,11 @@ impl Sampled {
                 return l;
             }
         }
-        if tid == crate::cpu::of(cpu).idle.load(core::sync::atomic::Ordering::Relaxed) & 0xffff_ffff
+        if tid
+            == crate::cpu::of(cpu)
+                .idle
+                .load(core::sync::atomic::Ordering::Relaxed)
+                & 0xffff_ffff
         {
             return b'.';
         }
@@ -1898,7 +1903,10 @@ impl Sampled {
                 longest * 1_000_000 / f,
             );
             let end = crate::testing::tick_sampler::ticks_on(cpu);
-            crate::print!("tick-sampler: core {cpu} ticks {}..{end}:", self.start_ticks[cpu]);
+            crate::print!(
+                "tick-sampler: core {cpu} ticks {}..{end}:",
+                self.start_ticks[cpu]
+            );
             let mut run: Option<(u8, u64, u64)> = None;
             let mut t = self.start_ticks[cpu] + 1;
             while t <= end {
