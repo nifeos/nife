@@ -1,5 +1,5 @@
 //! **`ext4_formatter`: make an ext4 filesystem in the Moho data partition**, on the target, with two
-//! capabilities and no more: a block-service endpoint for one disk (`file_system_contract::block`),
+//! capabilities and no more: a block-service endpoint for one disk (`moho_abi::block`),
 //! the power to destroy that disk, and an entropy endpoint (`moho_abi::entropy`), the power to
 //! obtain random bytes. It is `mkfs` (`redoxfs_server/src/bin/mkfs.rs`) for the ext4 store, with the
 //! same capability table, roles and report words, so `disk_service::start_maker` spawns either and
@@ -46,10 +46,10 @@
 extern crate alloc;
 
 use ext4_server::{BlockDevice, ErrorNumber, INPUT_OUTPUT_ERROR, Volume};
-use file_system_contract::block;
-use file_system_contract::block::LOGICAL_BLOCK_BYTES;
 use globally_unique_id_partition_table::PartitionTable;
-use moho_abi::blank_disk as blank;
+use moho_abi::block::LOGICAL_BLOCK_BYTES;
+use moho_abi::service_error::{Code, Decoded};
+use moho_abi::{blank_disk as blank, block};
 use user_mode_runtime::{call, send};
 
 /// Capability table slots, by convention with `kernel/src/user/disk_service.rs`, `mkfs`'s.
@@ -92,8 +92,8 @@ const R_NO_ENTROPY: u64 = 0x_4E_4F_52_4E_47;
 const R_NO_DISK: u64 = 0x_4E_4F_44_53_4B;
 /// The disk answered, but it carries no Moho data partition to format.
 const R_NO_PARTITION: u64 = 0x_4E_4F_50_54_4E;
-/// The partition is there and a step failed. The second word is the step, the third its error
-/// number as FreeBSD numbers it (`ext4_server::ErrorNumber`).
+/// The partition is there and a step failed. The second word is the step, the third its
+/// error code's reply word (`ext4_server::ErrorNumber`, a `moho_abi::service_error::Code`).
 const R_FAILED: u64 = 0x_4D_4B_45_52_52;
 
 // [`ROLE_CHECK`]'s verdicts.
@@ -179,9 +179,9 @@ fn start(role: u64, _a1: u64, _a2: u64) -> ! {
     user_mode_runtime::exit()
 }
 
-/// Report `R_FAILED` for `step` with `errno`, and exit.
+/// Report `R_FAILED` for `step` with the code's reply word, and exit.
 fn fail(step: u64, errno: ErrorNumber) -> ! {
-    send(REPORT, R_FAILED, step, errno as u64);
+    send(REPORT, R_FAILED, step, errno.word() as u64);
     user_mode_runtime::exit()
 }
 
@@ -267,16 +267,19 @@ fn data_partition() -> Option<(u64, u64)> {
 }
 
 /// One block `CALL`: the opcode and a block index, with the bulk in [`BLK_PAGE`]. Negative is an
-/// errno, and "there is no endpoint in that slot" is one of them.
+/// error code, and "there is no endpoint in that slot" is one of them.
 fn blk_call(operation: block::Operation, index: u64) -> i64 {
     let request = block::request(operation, 1).expect("one block is in range");
     call(BLK, request, index).0 as i64
 }
 
-/// The block service's answer as a result: a negative word is its errno.
+/// The block service's answer as a result: a negative word is its error code.
 fn result(word: i64) -> Result<u64, ErrorNumber> {
     if word < 0 {
-        Err(ErrorNumber::try_from(-word).unwrap_or(INPUT_OUTPUT_ERROR))
+        Err(match Code::from_word(word) {
+            Some(Decoded::Code(code)) => code,
+            _ => INPUT_OUTPUT_ERROR,
+        })
     } else {
         Ok(word as u64)
     }

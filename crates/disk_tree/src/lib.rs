@@ -1,10 +1,10 @@
 //! **The disk tree: a read-only view of a whole disk as one file, served without a cache**
 //! (milestone 834 (ioping on nife and Linux)). The pure half of `components/src/disk_tree.rs`.
 //!
-//! A `file_system_contract::file_system` namespace of exactly two names: [`DIRECTORY`] under the root, and
+//! A `moho_abi::file_system` namespace of exactly two names: [`DIRECTORY`] under the root, and
 //! [`FILE`] in it, whose bytes are the disk's bytes from block 0 and whose size is the disk's. Every
 //! [`file_system::Operation::READ`] this answers becomes exactly one device read ([`Answer::Read`]), with no buffer to
-//! answer from, and no mutating verb is answered (each is [`directory::EROFS`]). The shell mounts it as
+//! answer from, and no mutating verb is answered (each is [`Code::ReadOnlyFilesystem`]). The shell mounts it as
 //! its second tree. See `nifeos/record:notes/block-devices.md`, "The disk tree: a whole disk as one file, with no
 //! cache".
 
@@ -18,9 +18,9 @@
 
 #![no_std]
 
-use file_system_contract::{
-    block, directory, directory_entry, error, extended_attribute, file_system, verb,
-};
+use moho_abi::file_system::{directory, directory_entry, verb};
+use moho_abi::service_error::Code;
+use moho_abi::{block, file_system};
 
 /// The one directory under the root: the controller, as Linux's `nvme0`.
 ///
@@ -44,11 +44,6 @@ pub const ROOT_RIGHTS: u64 =
 ///
 /// Name: provisional, minted 2026-10-18 (UTC) by lane/ioping-direct-io.
 pub const HANDLES: usize = 32;
-
-const ENOENT: i32 = 2;
-const EBADF: i32 = 9;
-const EMFILE: i32 = 24;
-const EOPNOTSUPP: i32 = 45;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Node {
@@ -103,8 +98,8 @@ pub enum Answer {
     Read(Read),
 }
 
-fn err(errno: i32) -> Answer {
-    Answer::Reply(error::word(errno), 0)
+fn err(code: Code) -> Answer {
+    Answer::Reply(code.word(), 0)
 }
 
 /// The namespace and its handle table.
@@ -136,7 +131,7 @@ impl Tree {
                 self.handles[h] = Some(entry);
                 Answer::Reply(h as i64, 0)
             }
-            None => err(EMFILE),
+            None => err(Code::TooManyOpenFiles),
         }
     }
 
@@ -148,10 +143,10 @@ impl Tree {
     pub fn handle(&mut self, w0: u64, w1: u64, page: &mut [u8]) -> Answer {
         let code = file_system::operation(w0);
         let Some(v) = verb::of(code) else {
-            return err(directory::EINVAL);
+            return err(Code::InvalidInput);
         };
         let Some((node, rights)) = self.get(file_system::request_handle(w0)) else {
-            return err(EBADF);
+            return err(Code::BadHandle);
         };
         // A copy, because a listing is written into the page the name arrived in.
         let mut name = [0u8; 256];
@@ -161,7 +156,7 @@ impl Tree {
             && code != file_system::Operation::WRITE
         {
             if n > name.len() || n > page.len() {
-                return err(directory::EINVAL);
+                return err(Code::InvalidInput);
             }
             name[..n].copy_from_slice(&page[..n]);
         }
@@ -177,7 +172,7 @@ impl Tree {
             file_system::Operation::CLOSE
                 if file_system::request_handle(w0) == file_system::ROOT =>
             {
-                err(directory::EINVAL)
+                err(Code::InvalidInput)
             }
             file_system::Operation::CLOSE => {
                 self.handles[file_system::request_handle(w0) as usize] = None;
@@ -187,11 +182,11 @@ impl Tree {
             // Nothing here was ever written, so there is nothing to make durable.
             file_system::Operation::SYNC => Answer::Reply(0, 0),
             file_system::Operation::LISTXATTR => Answer::Reply(0, 0),
-            file_system::Operation::GETXATTR => err(extended_attribute::ENOATTR),
-            _ if v.mutates() => err(directory::EROFS),
+            file_system::Operation::GETXATTR => err(Code::AttributeNotFound),
+            _ if v.mutates() => err(Code::ReadOnlyFilesystem),
             // GET_MODIFICATION_TIME_UNIX_SECONDS, GET_VOLUME_STATISTICS and the binding verbs: a disk has no modification time or free
             // count this server could truthfully give, and it enforces no bound subtree.
-            _ => err(EOPNOTSUPP),
+            _ => err(Code::Unsupported),
         }
     }
 
@@ -202,7 +197,7 @@ impl Tree {
         rights: directory::Rights,
         name: &[u8],
         step: u64,
-    ) -> Result<(Node, directory::Rights, &[u8]), i32> {
+    ) -> Result<(Node, directory::Rights, &[u8]), Code> {
         let mut parts = name.split(|&b| b == b'/');
         let mut last = parts.next().unwrap_or_default();
         let (mut node, mut rights) = (node, rights);
@@ -211,7 +206,7 @@ impl Tree {
             last = next;
         }
         if last.is_empty() || last == b"." || last == b".." {
-            return Err(directory::EINVAL);
+            return Err(Code::InvalidInput);
         }
         Ok((node, rights, last))
     }
@@ -227,7 +222,7 @@ impl Tree {
             .and_then(|(node, rights, last)| descend(node, rights, last, asked));
         match found {
             Ok(entry) => self.install(entry),
-            Err(errno) => err(errno),
+            Err(code) => err(code),
         }
     }
 
@@ -240,26 +235,26 @@ impl Tree {
     ) -> Answer {
         let (parent, rights, last) = match Self::walk(node, rights, name, step) {
             Ok(found) => found,
-            Err(errno) => return err(errno),
+            Err(code) => return err(code),
         };
         // The contract asks for `READ` or `WRITE`; no handle here carries `WRITE`
         // ([`ROOT_RIGHTS`]), so `READ` is the whole test, and every file handle can read.
         if !rights.allows(directory::rights::READ) {
-            return err(ENOENT);
+            return err(Code::NotFound);
         }
         match parent.child(last) {
-            None => err(ENOENT),
+            None => err(Code::NotFound),
             Some(Node::Namespace) => match self.install((Node::Namespace, rights)) {
                 Answer::Reply(h, _) if h >= 0 => Answer::Reply(h, self.size),
                 refused => refused,
             },
-            Some(_) => err(directory::EISDIR),
+            Some(_) => err(Code::IsADirectory),
         }
     }
 
     fn read(&self, node: Node, asked: usize, offset: u64) -> Answer {
         if node != Node::Namespace {
-            return err(directory::EISDIR);
+            return err(Code::IsADirectory);
         }
         if offset >= self.size || asked == 0 {
             return Answer::Reply(0, 0);
@@ -286,20 +281,20 @@ fn descend(
     rights: directory::Rights,
     name: &[u8],
     asked: u64,
-) -> Result<(Node, directory::Rights), i32> {
+) -> Result<(Node, directory::Rights), Code> {
     if name.is_empty() || name == b"." || name == b".." {
-        return Err(directory::EINVAL);
+        return Err(Code::InvalidInput);
     }
     if !rights.allows(directory::rights::DESCEND) {
-        return Err(ENOENT);
+        return Err(Code::NotFound);
     }
     match node.child(name) {
-        None => Err(ENOENT),
-        Some(Node::Namespace) => Err(directory::ENOTDIR),
+        None => Err(Code::NotFound),
+        Some(Node::Namespace) => Err(Code::NotADirectory),
         Some(child) => {
             let narrowed = rights.attenuate(asked);
             if narrowed.bits() != asked {
-                return Err(directory::EPERM);
+                return Err(Code::PermissionDenied);
             }
             Ok((child, narrowed))
         }
@@ -308,10 +303,10 @@ fn descend(
 
 fn list(node: Node, rights: directory::Rights, cursor: u64, page: &mut [u8]) -> Answer {
     if node == Node::Namespace {
-        return err(directory::ENOTDIR);
+        return err(Code::NotADirectory);
     }
     if !rights.allows(directory::rights::ENUMERATE) {
-        return err(directory::EPERM);
+        return err(Code::PermissionDenied);
     }
     let mut at = 0;
     for &(name, is_dir) in node.entries().iter().skip(cursor as usize) {

@@ -389,7 +389,7 @@ pub const DURABLE_WINDOW_SLOT: u64 = 8;
 /// progenitor hands jobs behind a directory grant the others, and the kernel harness claims this
 /// one for `login`. One window, so one durable session at a time reads the store
 /// ([`durable::sessions_held`] is bounded by it too). Provisional.
-pub const DURABLE_WINDOW: u64 = file_system_contract::file_system::CLIENT_WINDOWS as u64 - 1;
+pub const DURABLE_WINDOW: u64 = moho_abi::file_system::CLIENT_WINDOWS as u64 - 1;
 
 /// **How `login` starts a `user_timetable_keeper`** (milestone 152, S1 of 2026-09-26), in this crate for
 /// the reason the two constants above are: `components/src/login.rs` and
@@ -761,7 +761,7 @@ mod tests {
     fn the_durable_window_is_the_last_and_the_budgets_are_the_documented_sums() {
         assert_eq!(
             DURABLE_WINDOW as usize + 1,
-            file_system_contract::file_system::CLIENT_WINDOWS
+            moho_abi::file_system::CLIENT_WINDOWS
         );
         assert_eq!(durable::USER_TIMETABLE_KEEPER_REGION_PAGES, 320);
         assert_eq!(durable::BUDGET_PAGES, 64 + 320 + 460);

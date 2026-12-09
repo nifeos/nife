@@ -66,9 +66,9 @@ impl FileAttr {
                     },
                 )
             }
-            // `ENOTDIR` is the one refusal that is about the grant's *shape*: a per-file caretaker
+            // `NotADirectory` is the one refusal that is about the grant's *shape*: a per-file caretaker
             // answers it for all three mtime verbs because it has no directory to resolve a name
-            // under (`file_system_contract::grant::POLICY`). Reported as what it is rather than as
+            // under (`caretaker_start_conventions::file_grant`). Reported as what it is rather than as
             // `NotADirectory`, which would read as a statement about the file.
             Mtime::Refused(r0)
                 if matches!(reply(r0), Err(ref e) if e.kind() == io::ErrorKind::NotADirectory) =>

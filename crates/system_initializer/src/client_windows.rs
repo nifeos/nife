@@ -16,7 +16,7 @@ use super::*;
 /// would hand the client every other client's channel, the bug the pool exists to fix. What a
 /// client maps is a slice, made here, mapped with `MAP_INTO`, and deleted by the caller as soon as
 /// the build is done. One page, not the window's sixteen, because a client of this contract maps
-/// one page (`file_system_contract::file_system::TRANSFER_PAGES` says a client maps what it uses).
+/// one page (`moho_abi::file_system::TRANSFER_PAGES` says a client maps what it uses).
 pub(super) fn window_page(pool: u64, w: u64) -> Option<u64> {
     let first = w * fs_operation::TRANSFER_PAGES as u64;
     let slot = slice_page_frame(pool, first, 1);
@@ -73,40 +73,40 @@ pub(super) const fn mounted_job_windows() -> Windows {
 /// **A directory grant's page as the shell sent it, copied out of the shell's frame**: the granted
 /// directory's name and the name set, read once from this copy, so a shell that rewrites its page
 /// after sending it changes nothing the progenitor decided. `None` is a page whose name does not
-/// decode (`file_system_contract::start_conventions::grant::page_name`), which refuses the grant.
+/// decode (`caretaker_start_conventions::grant::page_name`), which refuses the grant.
 ///
 /// Name: provisional.
 pub(super) struct ShellGrant {
-    page: [u8; file_system_contract::start_conventions::grant::PAGE_USED_BYTES],
+    page: [u8; caretaker_start_conventions::grant::PAGE_USED_BYTES],
 }
 
 impl ShellGrant {
     /// Copy the page mapped read-only at `theirs` (`receive_args`) and check its name decodes.
     pub(super) fn read(theirs: u64) -> Option<Self> {
-        let mut page = [0u8; file_system_contract::start_conventions::grant::PAGE_USED_BYTES];
+        let mut page = [0u8; caretaker_start_conventions::grant::PAGE_USED_BYTES];
         // SAFETY: `theirs` is one page mapped read-only by `receive_args`, and `PAGE_USED_BYTES`
         // is less than a page.
         unsafe {
             core::ptr::copy_nonoverlapping(theirs as *const u8, page.as_mut_ptr(), page.len());
         }
-        file_system_contract::start_conventions::grant::page_name(&page)?;
+        caretaker_start_conventions::grant::page_name(&page)?;
         Some(Self { page })
     }
 
     /// The granted directory, empty for the root of the shell's namespace.
     pub(super) fn name(&self) -> &[u8] {
         // `read` refused a page whose name does not decode.
-        file_system_contract::start_conventions::grant::page_name(&self.page).unwrap_or(&[])
+        caretaker_start_conventions::grant::page_name(&self.page).unwrap_or(&[])
     }
 
-    /// The name set, `file_system_contract::start_conventions::nameset`'s encoding; one 0 byte for none.
+    /// The name set, `caretaker_start_conventions::nameset`'s encoding; one 0 byte for none.
     pub(super) fn set(&self) -> &[u8] {
-        file_system_contract::start_conventions::grant::page_name_set(&self.page)
+        caretaker_start_conventions::grant::page_name_set(&self.page)
     }
 
     /// Whether the grant is a set of names rather than the whole directory.
     pub(super) fn is_set(&self) -> bool {
-        file_system_contract::start_conventions::nameset::count(self.set()) != 0
+        caretaker_start_conventions::nameset::count(self.set()) != 0
     }
 }
 
@@ -191,7 +191,7 @@ pub(super) fn bind_directory(
     (own_ut, mapped): (u64, &mut bool),
     (care_words, page): ((u64, u64, u64), &ShellGrant),
 ) -> Option<Fs> {
-    use file_system_contract::start_conventions::grant as gr;
+    use caretaker_start_conventions::grant as gr;
     if !gr::words_carry_no_name(care_words.0, care_words.1, care_words.2) {
         return None;
     }

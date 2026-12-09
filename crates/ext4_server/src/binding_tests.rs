@@ -4,12 +4,13 @@
 //!
 //! Name: provisional, minted 2026-12-08 (UTC) by milestone/1131-ext4-becomes-the-launch-store.
 
-use file_system_contract::directory::{self, rights};
-use file_system_contract::file_system;
+use moho_abi::file_system;
+use moho_abi::file_system::directory::rights;
+use moho_abi::service_error::Code;
 
 use crate::server::MAXIMUM_OPEN_HANDLES_PER_BOUND_BADGE;
 use crate::tests::{Client, Fake, error_word};
-use crate::{BAD_HANDLE, TOO_MANY_OPEN_HANDLES};
+use crate::{BAD_HANDLE, NO_SUCH_ENTRY, TOO_MANY_OPEN_HANDLES};
 
 /// Badge 0, the unbadged caller, opens `docs` and binds badge `badge` to it.
 fn bound_to_docs(badge: u64) -> (Client, u64) {
@@ -34,7 +35,10 @@ fn a_bound_badge_sees_its_grant_as_root() {
     assert!(h > 0, "OPEN answered {h}");
     assert_eq!(size, 11);
     // The volume's root is out of reach: `docs` holds no `docs`.
-    assert_eq!(c.open_directory(file_system::ROOT, b"docs"), error_word(2));
+    assert_eq!(
+        c.open_directory(file_system::ROOT, b"docs"),
+        error_word(NO_SUCH_ENTRY)
+    );
 }
 
 #[test]
@@ -78,7 +82,7 @@ fn a_bound_badge_reaches_only_the_handles_it_minted() {
 fn a_bound_badge_cannot_bind_close_its_root_or_rename_outside() {
     let (mut c, docs) = bound_to_docs(2);
     c.badge = 2;
-    let refused = error_word(directory::EPERM);
+    let refused = error_word(Code::PermissionDenied);
     assert_eq!(
         c.call(file_system::Operation::BIND, file_system::ROOT, 0, 3)
             .0,
@@ -92,7 +96,7 @@ fn a_bound_badge_cannot_bind_close_its_root_or_rename_outside() {
     assert_eq!(
         c.call(file_system::Operation::CLOSE, file_system::ROOT, 0, 0)
             .0,
-        error_word(directory::EINVAL)
+        error_word(Code::InvalidInput)
     );
     // The destination handle is admitted too: badge 0's handle on `docs` is not badge 2's.
     c.window[..5].copy_from_slice(b"a.txt");
@@ -110,7 +114,7 @@ fn badge_zero_cannot_close_a_grant_root() {
     let (mut c, docs) = bound_to_docs(2);
     assert_eq!(
         c.call(file_system::Operation::CLOSE, docs, 0, 0).0,
-        error_word(directory::EINVAL)
+        error_word(Code::InvalidInput)
     );
 }
 
@@ -143,7 +147,7 @@ fn unbind_revokes_and_closes_what_the_badge_held() {
     // The binding verbs' handle is not admitted, so a revoked binder is refused as a binder.
     assert_eq!(
         c.call(file_system::Operation::BIND_SYNC, 0, 0, 3).0,
-        error_word(directory::EPERM)
+        error_word(Code::PermissionDenied)
     );
     c.badge = 0;
     assert_eq!(
@@ -164,11 +168,11 @@ fn a_sync_only_badge_syncs_and_does_nothing_else() {
     assert_eq!(c.server.volume().syncs, 1);
     assert_eq!(
         c.open_directory(file_system::ROOT, b"docs"),
-        error_word(directory::EPERM)
+        error_word(Code::PermissionDenied)
     );
     assert_eq!(
         c.call(file_system::Operation::BIND_SYNC, 0, 0, 5).0,
-        error_word(directory::EPERM)
+        error_word(Code::PermissionDenied)
     );
     // `UNBIND` takes it back like any grant.
     c.badge = 0;
@@ -187,7 +191,7 @@ fn a_sync_only_badge_over_a_read_only_volume_is_refused() {
     c.badge = 4;
     assert_eq!(
         c.call(file_system::Operation::SYNC, 0, 0, 0).0,
-        error_word(directory::EROFS)
+        error_word(Code::ReadOnlyFilesystem)
     );
     assert_eq!(c.server.volume().syncs, 0);
 }
@@ -205,9 +209,9 @@ fn binding_refuses_a_file_badge_zero_and_a_badge_past_the_windows() {
         .0 as u64;
     assert_eq!(
         c.call(file_system::Operation::BIND, file, 0, 2).0,
-        error_word(directory::ENOTDIR)
+        error_word(Code::NotADirectory)
     );
-    let refused = error_word(directory::EPERM);
+    let refused = error_word(Code::PermissionDenied);
     assert_eq!(
         c.call(file_system::Operation::BIND, file_system::ROOT, 0, 0)
             .0,
