@@ -37,29 +37,3 @@ index 2938df6f57..2f523f0d8d 100644
          (caller, call, capability)
      };
      // `deliver_answer`'s guard, for its reason: only a thread parked awaiting this answer is
-diff --git a/system_tests/falsifications/user.process_tests.one_of_two_threads_holding_one_reply_answers_and_the_other_has_no_such_slot.patch b/system_tests/falsifications/user.process_tests.one_of_two_threads_holding_one_reply_answers_and_the_other_has_no_such_slot.patch
-index 7fa99fa61a..e897ac20ed 100644
---- a/system_tests/falsifications/user.process_tests.one_of_two_threads_holding_one_reply_answers_and_the_other_has_no_such_slot.patch
-+++ b/system_tests/falsifications/user.process_tests.one_of_two_threads_holding_one_reply_answers_and_the_other_has_no_such_slot.patch
-@@ -13,10 +13,10 @@ two, and the yields only widen the window between them: without them a host whos
- can run both members one after the other in every round, and the defect goes unseen.
- 
- diff --git a/kernel/src/sched/rendezvous.rs b/kernel/src/sched/rendezvous.rs
--index 8654d4b3d5..526b6bb708 100644
-+index 2938df6f57..0d5631acf5 100644
- --- a/kernel/src/sched/rendezvous.rs
- +++ b/kernel/src/sched/rendezvous.rs
--@@ -854,17 +854,21 @@ fn accept_answer(wait_on: Option<Wait>, call: &mut CallId, presented: CallId) ->
-+@@ -970,17 +970,21 @@ fn awaits_answer(wait_on: Option<Wait>, call: CallId, presented: CallId) -> bool
-  // In the pinned hot section: milestone 796 (pin the hot trap path's placement).
-  #[cfg_attr(target_os = "none", unsafe(link_section = ".text.hot.sched.ipc_reply"))]
-  pub fn ipc_reply(slot: u64, msg: [u64; 2]) -> Result<(), moho_abi::Error> {
-@@ -25,7 +25,7 @@ index 8654d4b3d5..526b6bb708 100644
- -    // The table's lock is released at the end of this statement.
-      let taken = current_capabilities()
- -        .and_then(|mut table| table.remove(capability_table::Key::from_bits(slot)).ok())
--+        .and_then(|table| table.get(capability_table::Key::from_bits(slot)).ok())
-++        .and_then(|table| table.get(capability_table::Key::from_bits(slot)).ok().copied())
-          .ok_or(moho_abi::Error::NoSuchSlot)?;
-      let crate::capability_object::Object::Reply(caller, call) = *taken.object() else {
-          debug_assert!(false, "the slot was not seen to hold a Reply");
