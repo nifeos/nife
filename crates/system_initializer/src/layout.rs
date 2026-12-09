@@ -61,10 +61,22 @@ pub const GRANT_MACHINE_PAGE: bool = true;
 pub(super) const CHILD_JOB_PAGE_FRAME_VA: u64 =
     moho_abi::layout::PAIR_PAGES.page(0x0030_0000).start();
 
-/// Pages of untyped split off our own budget and handed the shell, which endows the programs it
-/// spawns (`run --mem N`) from it. A session budget, not a renewable one. The number is
-/// [`spawn_protocol::SHELL_BUDGET_PAGES`], which the shell reads too.
-pub(super) const SH_BUDGET_PAGES: u64 = spawn_protocol::SHELL_BUDGET_PAGES;
+/// **The pages of untyped split off our own budget and handed the shell**, which builds every
+/// program it runs from them: the caller pays (the image-bound ruling of 2026-12-09 UTC). Half of
+/// what `free` pages are left when the shell is built (maintainer provisional), so the machine's
+/// memory decides how large a program the shell can run, and never less than
+/// [`spawn_protocol::SHELL_BUDGET_PAGES`], which a boot that cannot give stops at. A session
+/// budget, not a renewable one; the shell reads its size back from the region.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/spawn-image-ceiling.
+pub(super) const fn shell_budget_pages(free: u64) -> u64 {
+    let half = free / 2;
+    if half > spawn_protocol::SHELL_BUDGET_PAGES {
+        half
+    } else {
+        spawn_protocol::SHELL_BUDGET_PAGES
+    }
+}
 
 /// **What the progenitor keeps for itself after the boot servers are up**: the page tables
 /// reaching the loader's scratch window, which must never come out of a child's region, and the

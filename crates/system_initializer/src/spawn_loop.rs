@@ -544,22 +544,6 @@ impl Service<'_> {
         if req.interruptible {
             // An image is never interruptible, so only the sentinel word can be due here.
             self.spawn_interruptible(req, elf, job.failure.0);
-        } else if req.wiring.held && req.wiring.image {
-            // A held job is built from a program row. An image's region is carved from the image
-            // pool, so the two never meet (milestone 933's BUGS). The honest shell never sends both;
-            // refuse, and give back what the request cost: the shell's region and the image pool's
-            // carves.
-            for region in [
-                req.delegated.held.map(|(region, _)| region),
-                staging,
-                image_region,
-            ]
-            .into_iter()
-            .flatten()
-            {
-                reclaim(region);
-            }
-            send(self.c.result_ep, spawn_protocol::SPAWN_FAILED, 0, 0);
         } else {
             self.spawn_job(req, &job, elf, image_region, staging);
         }
@@ -657,7 +641,10 @@ impl Service<'_> {
         // The child's region first, then the staging region, so staging is the pool's top carve
         // when it is destroyed and its pages go back: a region returns its pages to its parent only
         // when it is the most recent carve (`memory_regions`' `return_to_parent`).
+        // A held image's region is the shell's (the image-bound ruling of 2026-12-09 UTC: the caller
+        // pays), so only an unheld one is carved here.
         let image_region = if wiring.image
+            && !wiring.held
             && !interruptible
             && !req.graphical()
             && (!wiring.directory_grant || wiring.program_arguments)
@@ -1035,10 +1022,10 @@ impl Service<'_> {
 
     /// **A job's region, and whether the request asked for what a held job cannot have.** A held
     /// job is built from the shell's region (milestone 933 (every job is built the way a supervised
-    /// job is)), which the progenitor neither carves nor reclaims once the job runs. An installer
-    /// holder's region comes from the image pool, and a quiet job's output goes to a sink this boot
-    /// may not have; the honest shell asks for neither, and the build refuses either, with the
-    /// shell's region given back.
+    /// job is)), which the progenitor neither carves nor reclaims once the job runs; an image and an
+    /// installer holder are held too, the caller paying for both (ruled 2026-12-09 UTC). A quiet
+    /// job's output goes to a sink this boot may not have; the honest shell does not ask for one
+    /// then, and the build refuses it, with the shell's region given back.
     fn job_region(
         &mut self,
         req: &Request,
@@ -1048,9 +1035,7 @@ impl Service<'_> {
     ) -> (Option<u64>, bool) {
         let held_region = req.delegated.held.map(|(region, _)| region);
         let misfit = req.wiring.held
-            && (held_region.is_none()
-                || wants_installer
-                || (req.wiring.screen && self.c.term_sink.is_none()));
+            && (held_region.is_none() || (req.wiring.screen && self.c.term_sink.is_none()));
         let region = match (held_region, req.wiring.held) {
             (Some(held), _) => Some(held),
             (None, true) => None,

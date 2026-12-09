@@ -131,7 +131,12 @@ pub fn boot(
 
     // 4. The shell, holding its own untyped budget so `run --mem N` grants from memory that is the
     // shell's. Its slots, the filesystem's and the clock's among them, are [`build_shell`]'s.
-    let sh_budget = must(memory_region_split(ut, SH_BUDGET_PAGES));
+    let free = user_mode_runtime::memory_region_usage(ut, moho_abi::usage::SIZE_PAGES)
+        - user_mode_runtime::memory_region_usage(ut, moho_abi::usage::COMMITTED);
+    let sh_budget = must(memory_region_split(
+        ut,
+        shell_budget_pages(free.max(0) as u64),
+    ));
     let w = Wiring {
         g,
         ut,

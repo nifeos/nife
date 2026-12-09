@@ -50,7 +50,7 @@ pub(super) fn capabilities(nav: &mut Nav, tail: &[u8]) {
         });
     swish::write_capabilities(
         tail,
-        SH_BUDGET_PAGES,
+        shell_budget_pages(),
         holdings,
         clock,
         config,

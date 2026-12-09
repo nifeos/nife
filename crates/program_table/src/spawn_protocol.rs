@@ -736,15 +736,15 @@ pub fn stored_words(records: &[u8], at: usize) -> (u64, u64, u64) {
 /// Name: ratified 2026-10-27 (#2797).
 pub const IMAGE_MAXIMUM_PAGES: u64 = 1024;
 
-/// **The budget the progenitor hands the boot shell**, in pages, which both read: the progenitor
-/// splits it, and the shell prints it in `caps` because there is no call that says how much is
-/// left.
+/// **The least budget the progenitor hands the boot shell**, in pages. The budget itself is half
+/// the memory free when the shell is built (the image-bound ruling of 2026-12-09 UTC, maintainer
+/// provisional), since the shell pays for every program it runs, an image's staging frames and its
+/// child's region among them; the shell reads the size back from the region for `caps`.
 ///
 /// 128 pages for `--mem` grants, pipes and the shell's own windows, plus one image's staging frames
-/// ([`IMAGE_MAXIMUM_PAGES`]), since the shell reads a file run by its path into frames split from
-/// this budget before it sends them, plus the regions of the jobs it holds
-/// ([`crate::JOB_POOL_PAGES`], milestone 933 (every job is built the way a supervised job is)):
-/// the same mix the progenitor's pool holds, now the shell's to split.
+/// ([`IMAGE_MAXIMUM_PAGES`]), plus the regions of the jobs it holds ([`crate::JOB_POOL_PAGES`],
+/// milestone 933 (every job is built the way a supervised job is)). A boot that cannot give this
+/// much stops.
 ///
 /// Name: provisional.
 pub const SHELL_BUDGET_PAGES: u64 = 128 + IMAGE_MAXIMUM_PAGES + crate::JOB_POOL_PAGES;
@@ -1751,7 +1751,7 @@ mod tests {
         assert_eq!(SPAWN_OK, 0);
     }
 
-    /// The shell's budget is its own 128 pages and one image's staging frames.
+    /// The shell's least budget is its own 128 pages, one image's staging frames and its jobs.
     #[test]
     fn the_shell_budget_is_its_windows_and_one_staged_image() {
         assert_eq!(
