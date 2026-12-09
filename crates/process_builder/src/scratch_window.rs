@@ -39,9 +39,7 @@ const SCRATCH_WINDOW_BYTES: u64 = 128 << 20;
 
 // Above everything `moho_abi::layout` assigns in a program's first 2 GiB, and apart from the
 // windows it reserves elsewhere.
-const _: () = assert!(
-    SCRATCH_BAND.start() >= moho_abi::layout::CODE_MODEL_CEILING_VIRTUAL_ADDRESS
-);
+const _: () = assert!(SCRATCH_BAND.start() >= moho_abi::layout::CODE_MODEL_CEILING_VIRTUAL_ADDRESS);
 const _: () = moho_abi::layout::assert_disjoint(&[
     moho_abi::layout::RESERVED_WINDOWS[0],
     moho_abi::layout::RESERVED_WINDOWS[1],
