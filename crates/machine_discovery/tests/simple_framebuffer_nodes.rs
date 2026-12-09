@@ -75,7 +75,9 @@ fn a_present_node_that_cannot_be_painted_is_refused_by_reason() {
         Err(Refusal::Geometry)
     );
     assert_eq!(
-        read(include_bytes!("fixtures/simple-framebuffer-two-regions.dtb")),
+        read(include_bytes!(
+            "fixtures/simple-framebuffer-two-regions.dtb"
+        )),
         Err(Refusal::Register)
     );
 }
