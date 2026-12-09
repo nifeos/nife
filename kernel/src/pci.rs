@@ -687,6 +687,28 @@ pub(crate) fn find_net_device() -> Option<PciVirtualIoDevice> {
     bring_up(bus_device_function, VIRTUAL_IO_TYPE_NETWORK)
 }
 
+/// Find the `n`-th (0-based) modern virtio-net function on the bus and bring it up, in
+/// bus:device.function order. `None` if the bus has no such function.
+///
+/// The aarch64 runner attaches two (milestone 1203 (the aarch64 and riscv64 runners move virtio to
+/// PCI behind their IOMMU)): the first, which [`find_net_device`] answers, and a second whose
+/// slirp network the host forwards a port into, the NIC the inbound tests need.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/1203-runners-virtio-pci.
+#[cfg(target_arch = "aarch64")]
+#[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))] // virtual_io_service is the caller, and the tests drive it
+pub(crate) fn find_net_device_n(n: usize) -> Option<PciVirtualIoDevice> {
+    if !is_host_bridge_present() {
+        return None;
+    }
+    let found = walk(&mut Ecam, 0, ecam_buses())
+        .filter(|f| {
+            f.vendor_id() == VIRTUAL_IO_VENDOR && f.device_id() == VIRTUAL_IO_NETWORK_MODERN
+        })
+        .nth(n)?;
+    bring_up(found.bus_device_function(), VIRTUAL_IO_TYPE_NETWORK)
+}
+
 /// Find the first modern virtio-gpu function on the bus and bring it up (milestone 29, the display
 /// ladder's first rung). `None` if there is no PCI GPU.
 ///
