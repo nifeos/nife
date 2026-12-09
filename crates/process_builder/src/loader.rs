@@ -55,18 +55,30 @@ pub fn build_child(
     endow: &ChildEndowment,
 ) -> Result<Child, ()> {
     let (child, aspace) = build_child_space(own_ut, build_ut, elf, endow)?;
+    configure(build_ut, child, aspace, elf.entry(), endow)
+}
+
+/// The `CONFIGURE` that ends [`build_child`] and [`finish_child`]: as a process when the endowment
+/// places the child's own process, plainly otherwise. On `Err` the TCB and the address space are
+/// deleted, since `CONFIGURE` consumes the address space only when it succeeds.
+fn configure(
+    build_ut: u64,
+    child: Child,
+    aspace: u64,
+    entry: u64,
+    endow: &ChildEndowment,
+) -> Result<Child, ()> {
     let process = endow
         .placed
         .iter()
         .find(|&&(_, ours, _)| ours == CHILDS_OWN_PROCESS);
     let configured = match process {
-        None => configure_child(child.tcb, aspace, elf.entry()),
+        None => configure_child(child.tcb, aspace, entry),
         Some(&(slot, _, rights)) => {
-            configure_child_as_process(build_ut, child.tcb, aspace, elf.entry(), slot, rights)
+            configure_child_as_process(build_ut, child.tcb, aspace, entry, slot, rights)
         }
     };
     if configured.is_err() {
-        // `CONFIGURE` consumes the address space only when it succeeds, so both are still ours.
         capability_delete(child.tcb);
         capability_delete(aspace);
         return Err(());
@@ -123,9 +135,9 @@ pub fn build_child_space(
     }
 }
 
-/// [`build_child_space`] after the address space exists: the segments, the stack, the blobs, the
-/// maps, then the TCB and its endowment. Returns the TCB's slot. On `Err` it holds nothing it made;
-/// the address space is its caller's to delete.
+/// [`build_child_space`] after the address space exists: the segments, then [`lay_out_rest`].
+/// Returns the TCB's slot. On `Err` it holds nothing it made; the address space is its caller's to
+/// delete.
 fn lay_out_child(
     own_ut: u64,
     build_ut: u64,
@@ -160,7 +172,82 @@ fn lay_out_child(
             va += PAGE;
         }
     }
+    lay_out_rest(own_ut, build_ut, endow, aspace)
+}
 
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/spawn-image-ceiling.
+/// **The mapping mode a loadable segment's pages get from its `p_flags`**: code for an executable
+/// segment, read/write for a writable one, read-only otherwise. W^X, as [`build_child`] lays them.
+pub fn segment_mode(flags: u32) -> u64 {
+    if flags & static_elf::EXECUTABLE != 0 {
+        moho_abi::address_space::MAP_CODE
+    } else if flags & static_elf::WRITABLE != 0 {
+        moho_abi::address_space::MAP_READ_WRITE
+    } else {
+        moho_abi::address_space::MAP_READ_ONLY
+    }
+}
+
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/spawn-image-ceiling.
+/// **Lay one page of a child that a caller builds page by page**: retype a page from `build_ut`,
+/// zero it, hand it to `fill` through this builder's scratch window, and map it into `aspace` at
+/// `va` with `mode`. What a loader that copies an image straight from its sender's pages into the
+/// child uses (the image-bound ruling of 2026-12-09 UTC: one copy), with [`finish_child`] after
+/// the last segment page. `own_ut` pays for the scratch mapping, as in [`build_child`].
+///
+/// # Errors
+///
+/// `Err` when `build_ut` has no page left, the page will not map, or `fill` refuses; the page is
+/// then not in the child.
+pub fn fill_child_page(
+    own_ut: u64,
+    build_ut: u64,
+    aspace: u64,
+    va: u64,
+    mode: u64,
+    fill: impl FnOnce(&mut [u8]) -> Result<(), ()>,
+) -> Result<(), ()> {
+    fill_and_map(own_ut, build_ut, aspace, va, mode, fill)
+}
+
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/spawn-image-ceiling.
+/// **Finish a child whose segments a caller laid with [`fill_child_page`]**: everything
+/// [`build_child`] does after the segments (the stack, the startup page, the blobs, the maps, the
+/// TCB and its endowment) and then the `CONFIGURE` at `entry`. On success `aspace` is consumed, as
+/// [`configure_child`] consumes it; on `Err` it is deleted here, with everything else this call
+/// made, and the memory is the caller's, given back by destroying `build_ut`.
+///
+/// # Errors
+///
+/// `Err` for a stack larger than `moho_abi::layout::MAXIMUM_STACK_PAGES` and every refusal
+/// [`build_child`] has after its segments.
+pub fn finish_child(
+    own_ut: u64,
+    build_ut: u64,
+    aspace: u64,
+    entry: u64,
+    endow: &ChildEndowment,
+) -> Result<Child, ()> {
+    if endow.stack_pages > moho_abi::layout::MAXIMUM_STACK_PAGES {
+        capability_delete(aspace);
+        return Err(());
+    }
+    let Ok(tcb) = lay_out_rest(own_ut, build_ut, endow, aspace) else {
+        capability_delete(aspace);
+        return Err(());
+    };
+    configure(build_ut, Child { tcb, retention: endow.retention }, aspace, entry, endow)
+}
+
+/// The stack, the startup page, the timebase page, the blobs, the maps, then the TCB and its
+/// endowment: [`lay_out_child`] after the segments. Returns the TCB's slot; on `Err` it holds
+/// nothing it made, and the address space is its caller's to delete.
+fn lay_out_rest(
+    own_ut: u64,
+    build_ut: u64,
+    endow: &ChildEndowment,
+    aspace: u64,
+) -> Result<u64, ()> {
     for k in 0..endow.stack_pages {
         let stack_frame = retype_into_page_frame_from(build_ut)?;
         let va = CHILD_STACK_VA - k * PAGE;
