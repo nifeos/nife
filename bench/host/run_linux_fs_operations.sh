@@ -10,13 +10,15 @@
 # byte-for-byte copy of it.
 #
 # **The guest matches nife's own QEMU line** for the architecture: the machine, the CPU model, the
-# memory, the hart count and a virtio-blk disk on a raw image file. The accelerator is whatever
+# memory, the hart count (aarch64 four, x86_64 and riscv64 two) and a virtio-blk disk on a raw image
+# file. One difference stays: nife's x86_64 runner puts its virtio devices behind an emulated IOMMU,
+# and the Linux guest has none. The accelerator is whatever
 # `ACCEL` says (default `tcg`, plain TCG on the wall clock); set it to `kvm` where the host runs the
 # guest's own instruction set. A comparison is fair only when `ACCEL` is the accelerator the nife
 # run used.
 #
-# **The kernel** is Alpine's `virt` netboot kernel (aarch64, x86_64), which builds in neither
-# ext4 nor virtio-blk; the script lifts those modules out of `modloop-virt` and the guest loads
+# **The kernel** is Alpine's `virt` netboot kernel (aarch64, x86_64) and Debian's stable riscv64
+# kernel (Alpine has none), neither of which builds in ext4 or virtio-blk; the script lifts those modules out of `modloop-virt` and the guest loads
 # them (`module_order.py`). Environment: WORK (scratch, default `target/fsops-linux`), CACHE
 # (downloads, default `$HOME/.cache/nife-fsops`), KERNEL and MODLOOP to override the download.
 # Needs: rustup targets `<arch>-unknown-linux-musl`, qemu-system-<arch>, curl, unsquashfs, cpio, gzip,
@@ -44,7 +46,7 @@ aarch64)
     # nife's TCG runner: gic-version=2, cortex-a72, 256M, 4 harts, virtio-blk-device (mmio).
     CPU=${CPU:-cortex-a72}
     MACHINE="virt,gic-version=2"
-    DEVICE="-device virtio-blk-device,drive=hd0"
+    DEVICE="-device virtio-blk-device,drive=hd0 -global virtio-mmio.force-legacy=false"
     [ "$ACCEL" = tcg ] || { MACHINE="virt,accel=$ACCEL,gic-version=3"; CPU=host; }
     SMP=${SMP:-4}
     ;;
@@ -55,8 +57,8 @@ x86_64)
     MODULES="virtio_pci virtio_blk crc32c_generic ext4"
     CPU=${CPU:-max}
     MACHINE="q35,accel=$ACCEL"
-    DEVICE="-device virtio-blk-pci,drive=hd0"
-    SMP=${SMP:-1}
+    DEVICE="-device virtio-blk-pci,drive=hd0,disable-legacy=on"
+    SMP=${SMP:-2}
     ;;
 riscv64)
     TARGET=riscv64gc-unknown-linux-musl
@@ -65,28 +67,44 @@ riscv64)
     MODULES="virtio_mmio virtio_blk crc32c_generic ext4"
     CPU=${CPU:-rv64}
     MACHINE="virt"
-    DEVICE="-device virtio-blk-device,drive=hd0"
-    SMP=${SMP:-4}
+    DEVICE="-device virtio-blk-device,drive=hd0 -global virtio-mmio.force-legacy=false -bios default"
+    SMP=${SMP:-2}
     ;;
 *) echo "unknown architecture $ARCH" >&2; exit 2 ;;
 esac
 
-KERNEL=${KERNEL:-$CACHE/$ARCH/vmlinuz-virt}
-MODLOOP=${MODLOOP:-$CACHE/$ARCH/modloop-virt}
-BASE=https://dl-cdn.alpinelinux.org/alpine/$ALPINE/releases/$ARCH/netboot
-for f in "$KERNEL" "$MODLOOP"; do
-    [ -f "$f" ] || curl -sSL -o "$f" "$BASE/$(basename "$f")"
-done
+rm -rf "$WORK/$ARCH/squash" "$WORK/$ARCH/iroot" && mkdir -p "$WORK/$ARCH/iroot/mods"
+if [ "$ARCH" = riscv64 ]; then
+    # Alpine has no riscv64 netboot kernel, so Debian's stable kernel stands in: its `linux-image`
+    # package holds the kernel as an `Image` and its modules as `.ko.xz`, without the dependency
+    # index, which `depmod` writes here.
+    DEB=${DEB:-$CACHE/riscv64/linux-image.deb}
+    [ -f "$DEB" ] || curl -sSL -o "$DEB" "${DEBIAN_KERNEL_URL:-https://deb.debian.org/debian/pool/main/l/linux/linux-image-6.12.117+deb13-riscv64_6.12.117-1_riscv64.deb}"
+    rm -rf "$WORK/$ARCH/deb" && mkdir -p "$WORK/$ARCH/deb"
+    dpkg-deb -x "$DEB" "$WORK/$ARCH/deb"
+    ln -sfn usr/lib "$WORK/$ARCH/deb/lib"
+    VERSION=$(ls "$WORK/$ARCH/deb/usr/lib/modules")
+    /usr/sbin/depmod -b "$WORK/$ARCH/deb" "$VERSION"
+    KERNEL=${KERNEL:-$(ls "$WORK/$ARCH"/deb/boot/vmlinux-*)}
+    MODDIR="$WORK/$ARCH/deb/usr/lib/modules/$VERSION/"
+else
+    KERNEL=${KERNEL:-$CACHE/$ARCH/vmlinuz-virt}
+    MODLOOP=${MODLOOP:-$CACHE/$ARCH/modloop-virt}
+    BASE=https://dl-cdn.alpinelinux.org/alpine/$ALPINE/releases/$ARCH/netboot
+    for f in "$KERNEL" "$MODLOOP"; do
+        [ -f "$f" ] || curl -sSL -o "$f" "$BASE/$(basename "$f")"
+    done
+    unsquashfs -q -d "$WORK/$ARCH/squash" -f "$MODLOOP" >/dev/null
+    MODDIR=$(dirname "$(ls "$WORK/$ARCH"/squash/modules/*/modules.dep)")/
+fi
 
 # The modules, decompressed, with the order they load in.
-rm -rf "$WORK/$ARCH/squash" "$WORK/$ARCH/iroot" && mkdir -p "$WORK/$ARCH/iroot/mods"
-unsquashfs -q -d "$WORK/$ARCH/squash" -f "$MODLOOP" >/dev/null
-MODDIR=$(dirname "$(ls "$WORK/$ARCH"/squash/modules/*/modules.dep)")/
 # shellcheck disable=SC2086
 python3 -I "$HERE/module_order.py" "${MODDIR%/}" $MODULES | while read -r path; do
-    out=$(basename "$path"); out=${out%.gz}; out=${out%.zst}
+    out=$(basename "$path"); out=${out%.gz}; out=${out%.zst}; out=${out%.xz}
     case "$path" in
     *.gz) gzip -dc "${MODDIR}${path}" > "$WORK/$ARCH/iroot/mods/$out" ;;
+    *.xz) xz -dc "${MODDIR}${path}" > "$WORK/$ARCH/iroot/mods/$out" ;;
     *.zst) zstd -dc "${MODDIR}${path}" > "$WORK/$ARCH/iroot/mods/$out" ;;
     *) cp "${MODDIR}${path}" "$WORK/$ARCH/iroot/mods/$out" ;;
     esac

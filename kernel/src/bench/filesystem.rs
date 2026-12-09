@@ -119,9 +119,20 @@ pub(super) fn fs_throughput() {
 /// durable write, six rows in per-operation ticks and a probe of operations per second.
 /// `bench/host/linux_fs_operations.rs` runs the same phases on Linux. `--real --smp` only.
 ///
+/// The first comparison is `bench/ext4-operations-2026-12-09/`, on all three architectures.
+///
 /// # BUGS
-/// Warm only: every phase works on a directory the run just made, so the server's caches hold it.
-/// A cold list, after a remount, is a different number and is not measured.
+/// - Warm only: every phase works on a directory the run just made, so the server's caches hold it.
+///   A cold list, after a remount, is a different number and is not measured.
+/// - **nife is far behind Linux's default mount on every operation that changes the volume, and
+///   16 to 34 times behind Linux's `O_DIRECT` on the data rows** (x86_64 under KVM: create 8.2 ms
+///   against 38 microseconds, rename 4.7 ms against 25 microseconds, unlink 5.6 ms against 14
+///   microseconds, a 64 KiB write 11.6 ms against 0.44 ms). Against a Linux mount made synchronous
+///   the metadata rows are within one to three times, so most of the gap is that each operation is
+///   durable before the reply. The cause is not measured. The likely one is that `ext4_server` writes
+///   each changed block through to the block server and flushes per operation, where its crate
+///   documentation promises a deferred commit. A count of block requests and flushes per operation
+///   would settle it, and a fix would follow.
 pub(super) fn fs_operations() {
     if crate::smp::online_count() <= 1 {
         return;

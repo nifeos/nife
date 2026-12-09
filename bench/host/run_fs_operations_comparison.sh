@@ -19,7 +19,7 @@
 # the two systems compare under emulation and say little about silicon. nife's own runners fix the
 # machine, CPU, memory and hart count; `run_linux_fs_operations.sh` copies them.
 #
-# Raw logs stay on the machine that ran them (`OUT`, default `$HOME/.cache/nife-fsops/results/<arch>`),
+# `REUSE_NIFE=1` skips step 1 and 2 when `OUT` already holds them. Raw logs stay on the machine that ran them (`OUT`, default `$HOME/.cache/nife-fsops/results/<arch>`),
 # not in the tree. Heavy: it builds nife's kernel and userspace for the architecture and boots QEMU
 # `2 * runs` times, so run it under `systemd-run --user --scope -p MemoryMax=...` and one at a time.
 set -e
@@ -41,7 +41,8 @@ esac
 
 PRISTINE="$OUT/volume.pristine"
 run=1
-while [ "$run" -le "$RUNS" ]; do
+# `REUSE_NIFE=1` keeps the nife logs and image a previous run left in OUT and repeats only Linux's.
+while [ -z "$REUSE_NIFE" ] && [ "$run" -le "$RUNS" ]; do
     if [ "$run" -eq 1 ]; then
         export NIFE_FILE_DISK_COPY="$PRISTINE"
         unset NIFE_KEEP_FILE_DISK
