@@ -158,6 +158,8 @@ pub struct PageFrameAllocator<'a> {
 
 impl<'a> PageFrameAllocator<'a> {
     /// Bytes of bitmap needed to track `frames` frames.
+    ///
+    /// Name: provisional, minted 2026-12-09 (UTC) by lane/bytes-quantity-words.
     #[must_use]
     pub const fn bitmap_size_bytes(frames: usize) -> usize {
         frames.div_ceil(8)

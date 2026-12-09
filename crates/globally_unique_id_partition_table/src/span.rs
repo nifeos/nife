@@ -68,6 +68,8 @@ impl Span {
 
     /// How many bytes the buffer must hold: `blocks * transfer_size_bytes`. `None` on overflow, and on a
     /// 32-bit host when the answer does not fit a `usize`.
+    ///
+    /// Name: provisional, minted 2026-12-09 (UTC) by lane/bytes-quantity-words.
     pub const fn buffer_size_bytes(&self, transfer_size_bytes: u64) -> Option<usize> {
         match self.blocks.checked_mul(transfer_size_bytes) {
             Some(n) if n <= usize::MAX as u64 => Some(n as usize),

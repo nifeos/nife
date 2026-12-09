@@ -34,6 +34,8 @@ impl PageSize {
     ];
 
     /// How many bytes one leaf of this size maps.
+    ///
+    /// Name: provisional, minted 2026-12-09 (UTC) by lane/bytes-quantity-words.
     pub const fn size_bytes(self) -> u64 {
         PAGE_SIZE << (9 * self.levels_above_bottom())
     }

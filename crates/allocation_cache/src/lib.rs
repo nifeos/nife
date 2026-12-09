@@ -151,6 +151,8 @@ pub const fn class(size: usize, align: usize) -> Option<Class> {
 }
 
 /// The effective size of a class's blocks.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/bytes-quantity-words.
 pub const fn class_size_bytes(class: Class) -> usize {
     (class.index() + 1) * GRID_BYTES
 }
@@ -255,6 +257,8 @@ impl Cache {
     }
 
     /// The bytes the cache is keeping out of the heap.
+    ///
+    /// Name: provisional, minted 2026-12-09 (UTC) by lane/bytes-quantity-words.
     pub fn cached_size_bytes(&self) -> usize {
         (0..CLASSES)
             .map(|c| {

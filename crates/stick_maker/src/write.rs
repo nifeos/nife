@@ -35,6 +35,8 @@ fn destination(root: &Path, relative: &str) -> PathBuf {
 }
 
 /// How many bytes the set's files already occupy on the volume at `root`, which a copy frees.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/bytes-quantity-words.
 pub fn replaced_size_bytes(root: &Path, files: &[File]) -> u64 {
     files
         .iter()
