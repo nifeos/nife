@@ -38,6 +38,7 @@ version = "0.0.0"
 dependencies = [
  "ext4_server",
  "file_system_contract",
+ "file_system_fixture",
  "rsext4",
  "rsext4_volume",
  "write_log_damage",
@@ -66,6 +67,13 @@ dependencies = [
 name = "file_system_contract"
 version = "0.1.0"
 source = "git+https://github.com/partsfoundry/file_system_contract?rev=bbb23be27de64a8a7ecb616dc969b6c1cd6969f7#bbb23be27de64a8a7ecb616dc969b6c1cd6969f7"
+
+[[package]]
+name = "file_system_fixture"
+version = "0.1.0"
+dependencies = [
+ "file_system_contract",
+]
 
 [[package]]
 name = "find-msvc-tools"
