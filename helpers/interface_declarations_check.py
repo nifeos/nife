@@ -48,7 +48,9 @@ The check fails when:
    not build (`rg`, the C programs) links the note `cargo xtask foreign-note` writes instead.
 4. A list misses an interface the program links, or names one it does not.
 5. An entry's version is not read from the same module as its id, or names a constant that module
-   does not export as a public `u32` version.
+   does not export as a public `u32` version. An entry is a `DeclaredInterface` literal, or
+   `DeclaredInterface::with_minimum(id, built, minimum)`, whose `built` is the version read here;
+   `with_minimum` itself refuses a minimum outside the build's generation when it compiles.
 6. The progenitor's table of the interfaces it and the kernel provide at start (`SERVED`, in
    `SERVED_TABLE`) is not exactly `PROVIDED`, names an interface that is not a live row of the
    table the tree builds, or reads an entry's version from another module; or its `RETIRED` list
@@ -149,6 +151,11 @@ CARRY = re.compile(r'carry_interfaces!\s*\(\s*&\[(.*?)\]\s*\)', re.S)
 DECLARED = re.compile(
     r'DeclaredInterface\s*\{\s*id\s*:\s*(' + PATH + r')::INTERFACE_ID\s*,'
     r'\s*version\s*:\s*(' + PATH + r')::([A-Z][A-Z0-9_]*)\s*,?\s*\}')
+# The form that lowers a program's minimum: the id and the version it was built against, then the
+# minimum, which `with_minimum` itself refuses at compile time outside the build's generation.
+DECLARED_MINIMUM = re.compile(
+    r'DeclaredInterface::with_minimum\s*\(\s*(' + PATH + r')::INTERFACE_ID\s*,'
+    r'\s*(' + PATH + r')::([A-Z][A-Z0-9_]*)\s*,(?:[^()]|\([^()]*\))*\)')
 ROW = re.compile(r'^\|\s*(\d+)\s*\|\s*(retired,\s*)?`(' + PATH + r')`\s*\|', re.M)
 
 
@@ -216,7 +223,9 @@ def declarations(source):
     lists = CARRY.findall(strip_comments(source))
     if len(lists) != 1:
         return None if not lists else 'many'
-    return DECLARED.findall(lists[0])
+    return [m.groups() for m in sorted(
+        [*DECLARED.finditer(lists[0]), *DECLARED_MINIMUM.finditer(lists[0])],
+        key=lambda m: m.start())]
 
 
 def problems(program, source, needed, versions):
@@ -604,6 +613,10 @@ def selftest():
         return (f'interfaces_note::DeclaredInterface {{ id: {path}::INTERFACE_ID, '
                 f'version: {vpath or path}::{vconst} }},')
 
+    def minimum(path, vpath=None, lowest='(1 << 16) | 2'):
+        return (f'interfaces_note::DeclaredInterface::with_minimum({path}::INTERFACE_ID, '
+                f'{vpath or path}::VERSION, {lowest}),')
+
     def carry(*entries):
         return 'interfaces_note::carry_interfaces!(&[\n' + '\n'.join(entries) + '\n]);\n'
 
@@ -625,6 +638,13 @@ def selftest():
         ('a module interface passes', carry(entry('fsc::fs')), {'fsc::fs'}, []),
         ('a module version from its sibling fails', carry(entry('fsc::fs', 'fsc::blk')),
          {'fsc::fs'}, ['reads its version from fsc::blk']),
+        ('a lowered minimum passes', carry(entry('moho_abi'), minimum('clock')),
+         {'moho_abi', 'clock'}, []),
+        ('a lowered minimum still declares its interface', carry(minimum('clock')),
+         {'moho_abi', 'clock'}, ['links moho_abi but does not declare it']),
+        ('a lowered minimum built against another module fails',
+         carry(entry('moho_abi'), minimum('clock', 'moho_abi')),
+         {'moho_abi', 'clock'}, ['reads its version from moho_abi']),
     ]
     for what, source, needed, expect in cases:
         got = problems('p', source, needed, versions)
