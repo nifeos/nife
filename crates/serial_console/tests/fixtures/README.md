@@ -62,7 +62,7 @@ unedited:
   spawn lottery and the settled arrangement.
 - **`qemu-2026-10-05-aarch64-soak-test.log`** is `script/soak-test --for 25s --log <file>` on
   patagonia, aarch64 `virt` with four cores, captured by the lane for milestone 225 (run the soak
-  on radon, argon and xenon) because argon is
+  on radon, krypton and xenon) because argon is
   aarch64 and no aarch64 soak capture existed. It is what `exposure`'s tests read, and the reason
   that reader splits boots at the banner: on aarch64 the `smp: 4 core(s) online` line comes
   twenty lines *before* `nife machine:`, so a split at the machine line loses the core count.
