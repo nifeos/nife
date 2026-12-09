@@ -175,7 +175,9 @@ pub(super) fn memory_region_split(
 
 /// `MemoryRegion::DESTROY`: reclaim this region and every object retyped from it, and return the
 /// memory (§16 (object revocation)). `WrongState` while a live thread occupies it or while it
-/// has children. Every capability to a reclaimed object is stale on its next use.
+/// has children. A `RETYPE` of the region still in flight, between its carve and its grant, counts
+/// as a use and also answers `WrongState`. Every capability to a reclaimed object is stale on its
+/// next use.
 #[inline(never)]
 pub(super) fn memory_region_destroy(region: u64) -> Result<i64, Error> {
     sched::reclaim_region(region).map_err(|_| Error::WrongState)?;
