@@ -1,0 +1,23 @@
+Falsifies `system_tests::user::user_half_entry_tests::the_top_page_of_the_user_half_is_never_mapped`.
+
+Architecture: x86_64
+
+The defect: `Ia32e` maps the whole low half, as the other formats do. A program may then place
+code in the last page below the canonical edge, where a `syscall` in the last two bytes, or an NMI
+after the last instruction, hands the kernel a non-canonical return address. `isr_restore` refuses
+the ordinary return; the NMI's return on its own stack has nothing behind this page.
+
+Expected to fail: "MAP_INTO mapped the top page of the x86_64 user half", which gets `Ok(0)`.
+
+diff --git a/crates/page_tables/src/x86_64.rs b/crates/page_tables/src/x86_64.rs
+--- a/crates/page_tables/src/x86_64.rs
++++ b/crates/page_tables/src/x86_64.rs
+@@ -159,7 +159,7 @@
+ 
+     /// One page short of the half: the top page of the user half is never mapped, so no ring-3
+     /// instruction can end at the canonical edge ([`PageFormat::LOW_HALF_MAPPING_END`] says why).
+-    const LOW_HALF_MAPPING_END: u64 = (1 << Self::SPLIT_SHIFT) - crate::PAGE_SIZE;
++    const LOW_HALF_MAPPING_END: u64 = 1 << Self::SPLIT_SHIFT;
+ 
+     fn is_present(entry: u64) -> bool {
+         entry & P != 0

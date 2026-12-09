@@ -1,0 +1,25 @@
+Falsifies `system_tests::user::user_half_entry_tests::configure_refuses_an_entry_or_stack_outside_the_user_half`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect: `CONFIGURE` checks only the thread pointer and takes any entry and stack pointer, by
+both ways in. A builder then sets a thread to enter user mode at an address outside the user half.
+On `x86_64` the first such entry was a whole-kernel double fault on KVM; on the other two it faults
+only the thread, and the refusal is still the parity rule (§19 (architectural parity is a tenet)).
+
+Expected to fail: "CONFIGURE through an address space took the entry", for the first address past
+the user half, which gets the thread's current-CPU page instead of `BadPointer`.
+
+diff --git a/kernel/src/sched/configure.rs b/kernel/src/sched/configure.rs
+--- a/kernel/src/sched/configure.rs
++++ b/kernel/src/sched/configure.rs
+@@ -202,7 +202,8 @@
+ ///
+ /// Name: provisional (lane/x86-noncanonical-user-rip, 2026-12-08 UTC).
+ fn is_user_entry(entry: u64, user_sp: u64) -> bool {
+-    is_user_address(entry) && is_user_address(user_sp)
++    let _ = (entry, user_sp);
++    true
+ }
+ 
+ /// Whether `value` lies in the low (user) half of this architecture's address space.

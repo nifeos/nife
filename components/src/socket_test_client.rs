@@ -185,7 +185,7 @@ const DNS_ATTEMPTS: u32 = 3;
 /// is the window in which `socket_squatter` tries every way it has to reach this socket.
 fn udp_tftp_held() -> ! {
     attach_page_frame();
-    if open(OPERATION_OPEN_UDP, SOCKET, 0) != REPLY_OK {
+    if open(request(Operation::OPEN_UDP), SOCKET, 0) != REPLY_OK {
         done(0xE040);
     }
     send(REPORT, READY, 0, 0);
@@ -203,7 +203,7 @@ fn udp_tftp_held() -> ! {
 /// own survival probe is a `CLOSE`. If so, this probe cannot tell a closed copy from an open one,
 /// and the hand-off test's "reaches nothing" rests on the probe alone. Not yet checked by a lane.
 fn socket_give() -> ! {
-    let (word, _, socket) = call_receiving(STACK, OPERATION_OPEN_UDP, 0);
+    let (word, _, socket) = call_receiving(STACK, request(Operation::OPEN_UDP), 0);
     let Some(socket) = socket.filter(|_| word == REPLY_OK) else {
         done(0xE0B0);
     };
@@ -213,7 +213,7 @@ fn socket_give() -> ! {
     }
     send(REPORT, READY, 0, 0);
     let _ = receive(GO);
-    let (stale, _) = call(socket, OPERATION_SEND_TO, 0);
+    let (stale, _) = call(socket, request(Operation::SEND_TO), 0);
     done(if stale == REPLY_ERROR { OK } else { 0xE0B2 });
 }
 
@@ -222,7 +222,7 @@ fn socket_give() -> ! {
 /// once), and the socket must be undisturbed by the refused attempt: a `CLOSE` of it must still
 /// answer `REPLY_OK`. Reports `OK`, or a stage code.
 fn socket_badge_forge() -> ! {
-    let (word, _, socket) = call_receiving(STACK, OPERATION_OPEN_UDP, 0);
+    let (word, _, socket) = call_receiving(STACK, request(Operation::OPEN_UDP), 0);
     let Some(socket) = socket.filter(|_| word == REPLY_OK) else {
         done(0xE0D0);
     };
@@ -236,7 +236,7 @@ fn socket_badge_forge() -> ! {
     // socket is the stack still serving the capability the refused forgery named, with its entry
     // free to hand back. (A zero-length `SENDTO` is refused on an open socket too, so it cannot
     // probe liveness; the hand-off test only ever read its `REPLY_ERROR` half.)
-    let (closed, _) = call(socket, OPERATION_CLOSE, 0);
+    let (closed, _) = call(socket, request(Operation::CLOSE), 0);
     done(if closed == REPLY_OK { OK } else { 0xE0D2 });
 }
 
@@ -277,11 +277,11 @@ static FRAME: AtomicU64 = AtomicU64::new(NO_SOCKET);
 /// without its capability reads as `REPLY_ERROR`, because a socket this client cannot name is no use.
 fn open(operation: u64, which: usize, arg: u64) -> u64 {
     let (word, _, socket) = call_receiving(STACK, operation, arg);
-    // `REPLY_OK` and `PORT_CLAIM_GRANTED` are both 0: every success here carries a capability.
+    // `REPLY_OK` and `PortClaim::GRANTED` are both 0: every success here carries a capability.
     let Some(socket) = socket else {
         return if word == REPLY_OK { REPLY_ERROR } else { word };
     };
-    keep(which, socket, operation != OPERATION_LISTEN);
+    keep(which, socket, operation != request(Operation::LISTEN));
     word
 }
 
@@ -291,7 +291,7 @@ static ACCEPTED_PEER: AtomicU64 = AtomicU64::new(0);
 
 /// `ACCEPT` on the listener in `listener`, keeping the connection it hands back in `connection`.
 fn accept(listener: usize, connection: usize) -> u64 {
-    let (word, peer, socket) = call_receiving(held(listener), OPERATION_ACCEPT, 0);
+    let (word, peer, socket) = call_receiving(held(listener), request(Operation::ACCEPT), 0);
     ACCEPTED_PEER.store(peer, Ordering::Relaxed);
     let Some(socket) = socket else {
         return REPLY_ERROR;
@@ -311,7 +311,7 @@ fn keep(which: usize, socket: u64, carries_bytes: bool) {
             socket,
             frame,
             rights::READ | rights::WRITE,
-            OPERATION_ATTACH_SHARED_PAGE,
+            request(Operation::ATTACH_SHARED_PAGE),
         ) < 0
     {
         done(0xE003);
@@ -330,7 +330,7 @@ fn on(which: usize, operation: u64, arg: u64) -> (u64, u64) {
 
 /// `CLOSE` the socket kept as `which`, and drop our capability to it.
 fn close(which: usize) -> (u64, u64) {
-    let answer = on(which, OPERATION_CLOSE, 0);
+    let answer = on(which, request(Operation::CLOSE), 0);
     capability_delete(held(which));
     SOCKETS[which].store(NO_SOCKET, Ordering::Relaxed);
     answer
@@ -393,7 +393,7 @@ fn against_the_name_server() -> u64 {
 /// One query on socket 0 over TCP: whether the reply's verdict is `expect`, or the stage that
 /// stopped the exchange.
 fn ask_over_tcp(query: &Query, expect: &Expect) -> Result<bool, u64> {
-    if open(OPERATION_OPEN_TCP, SOCKET, 0) != REPLY_OK {
+    if open(request(Operation::OPEN_TCP), SOCKET, 0) != REPLY_OK {
         return Err(0x1);
     }
     let verdict = exchange_over_tcp(query, expect);
@@ -408,13 +408,13 @@ static mut TCP_REPLY_BUFFER: [u8; 2 + domain_name_stub_resolver::MAXIMUM_TCP_MES
 
 fn exchange_over_tcp(query: &Query, expect: &Expect) -> Result<bool, u64> {
     SHARED_FRAME.set_destination(NAME_SERVER_IP, domain_name_stub_resolver::PORT);
-    if on(SOCKET, OPERATION_CONNECT, 0).0 != CONNECT_ESTABLISHED {
+    if on(SOCKET, request(Operation::CONNECT), 0).0 != u64::from(ConnectOutcome::ESTABLISHED) {
         return Err(0x2);
     }
     let mut request = [0u8; 2 + domain_name_stub_resolver::MAXIMUM_UDP_MESSAGE_BYTES];
     let n = query.request_tcp(&mut request).map_err(|_| 0x3u64)?;
     SHARED_FRAME.payload_write(&request[..n]);
-    if on(SOCKET, OPERATION_SEND, n as u64).0 != n as u64 {
+    if on(SOCKET, socket_contract::request(Operation::SEND), n as u64).0 != n as u64 {
         return Err(0x4);
     }
     // SAFETY: one thread, and this function is the only code that names `TCP_REPLY_BUFFER`; it
@@ -423,7 +423,7 @@ fn exchange_over_tcp(query: &Query, expect: &Expect) -> Result<bool, u64> {
     let mut reply = TcpReply::new(buf);
     let mut chunk = [0u8; MAXIMUM_PAYLOAD_BYTES];
     loop {
-        let (got, _) = on(SOCKET, OPERATION_RECEIVE, 0);
+        let (got, _) = on(SOCKET, socket_contract::request(Operation::RECEIVE), 0);
         if got == 0 || got > MAXIMUM_PAYLOAD_BYTES as u64 {
             return Err(0x5); // the peer went away (or the stack failed) before the reply was whole
         }
@@ -453,18 +453,18 @@ fn exchange_over_tcp(query: &Query, expect: &Expect) -> Result<bool, u64> {
 /// is one a connection can be made to, which is what resolving it was for.
 fn echo_at(address: [u8; 4]) -> u64 {
     const MSG: &[u8] = b"nife-by-name";
-    if open(OPERATION_OPEN_TCP, SOCKET, 0) != REPLY_OK {
+    if open(request(Operation::OPEN_TCP), SOCKET, 0) != REPLY_OK {
         return 0xE1F1;
     }
     SHARED_FRAME.set_destination(address, ECHO_PORT);
     let mut code = OK;
-    if on(SOCKET, OPERATION_CONNECT, 0).0 != CONNECT_ESTABLISHED {
+    if on(SOCKET, request(Operation::CONNECT), 0).0 != u64::from(ConnectOutcome::ESTABLISHED) {
         code = 0xE1F2;
     } else {
         SHARED_FRAME.payload_write(MSG);
-        if on(SOCKET, OPERATION_SEND, MSG.len() as u64).0 != MSG.len() as u64 {
+        if on(SOCKET, request(Operation::SEND), MSG.len() as u64).0 != MSG.len() as u64 {
             code = 0xE1F3;
-        } else if on(SOCKET, OPERATION_RECEIVE, 0).0 != MSG.len() as u64 {
+        } else if on(SOCKET, request(Operation::RECEIVE), 0).0 != MSG.len() as u64 {
             code = 0xE1F4;
         } else {
             let mut echoed = [0u8; MSG.len()];
@@ -486,7 +486,7 @@ fn echo_at(address: [u8; 4]) -> u64 {
 /// or that `Query::accept` finds malformed, or one for `example.com` with no address in it, still
 /// fails: that would be a defect here, not in the network.
 fn against_the_host_resolver() -> u64 {
-    if open(OPERATION_OPEN_UDP, SOCKET, 0) != REPLY_OK {
+    if open(request(Operation::OPEN_UDP), SOCKET, 0) != REPLY_OK {
         return 0xE010;
     }
     let code = ask_the_host_resolver();
@@ -506,10 +506,16 @@ fn ask_the_host_resolver() -> u64 {
     for _ in 0..DNS_ATTEMPTS {
         SHARED_FRAME.payload_write(&request[..n]);
         SHARED_FRAME.set_destination(DNS_IP, DNS_PORT);
-        if on(SOCKET, OPERATION_SEND_TO, n as u64).0 != REPLY_OK {
+        if on(
+            SOCKET,
+            socket_contract::request(Operation::SEND_TO),
+            n as u64,
+        )
+        .0 != REPLY_OK
+        {
             return 0xE011;
         }
-        let (rlen, _) = on(SOCKET, OPERATION_RECEIVE, 0);
+        let (rlen, _) = on(SOCKET, socket_contract::request(Operation::RECEIVE), 0);
         if rlen == REPLY_ERROR || rlen == 0 || rlen > MAXIMUM_PAYLOAD_BYTES as u64 {
             continue;
         }
@@ -535,7 +541,7 @@ fn ask_the_host_resolver() -> u64 {
 /// the fixture's bytes exactly. See nifeos/record:notes/net/the-test-clients.md.
 fn udp_tftp() -> ! {
     attach_page_frame();
-    if open(OPERATION_OPEN_UDP, SOCKET, 0) != REPLY_OK {
+    if open(request(Operation::OPEN_UDP), SOCKET, 0) != REPLY_OK {
         done(0xE040);
     }
     tftp_on_socket()
@@ -560,13 +566,13 @@ fn tftp_on_socket() -> ! {
     SHARED_FRAME.payload_write(&rrq[..at]);
 
     SHARED_FRAME.set_destination(GW_IP, TFTP_PORT);
-    if on(SOCKET, OPERATION_SEND_TO, at as u64).0 != REPLY_OK {
+    if on(SOCKET, request(Operation::SEND_TO), at as u64).0 != REPLY_OK {
         done(0xE041);
     }
 
     // DATA: { u16 opcode = 3 }{ u16 block = 1 } body. The fixture is one short block, so the whole
     // file arrives in this first packet and no ACK/continuation is needed.
-    let (rlen, _) = on(SOCKET, OPERATION_RECEIVE, 0);
+    let (rlen, _) = on(SOCKET, request(Operation::RECEIVE), 0);
     if rlen == REPLY_ERROR || rlen < 4 + TFTP_BODY.len() as u64 {
         done(0xE042);
     }
@@ -605,7 +611,7 @@ fn tftp_on_socket() -> ! {
     let ack = [0x00u8, 0x04, 0x00, 0x01];
     SHARED_FRAME.payload_write(&ack);
     SHARED_FRAME.set_destination(src_ip, src_port);
-    let _ = on(SOCKET, OPERATION_SEND_TO, ack.len() as u64);
+    let _ = on(SOCKET, request(Operation::SEND_TO), ack.len() as u64);
 
     let _ = close(SOCKET);
     done(OK);
@@ -615,23 +621,23 @@ fn tcp_echo() -> ! {
     const MSG: &[u8] = b"nife-net!";
 
     attach_page_frame();
-    if open(OPERATION_OPEN_TCP, SOCKET, 0) != REPLY_OK {
+    if open(request(Operation::OPEN_TCP), SOCKET, 0) != REPLY_OK {
         done(0xE020);
     }
 
     SHARED_FRAME.set_destination(ECHO_IP, ECHO_PORT);
-    let (outcome, _) = on(SOCKET, OPERATION_CONNECT, 0);
-    if outcome != CONNECT_ESTABLISHED {
+    let (outcome, _) = on(SOCKET, request(Operation::CONNECT), 0);
+    if outcome != u64::from(ConnectOutcome::ESTABLISHED) {
         done(0xE021); // handshake did not complete (refused/reset)
     }
 
     SHARED_FRAME.payload_write(MSG);
-    let (sent, _) = on(SOCKET, OPERATION_SEND, MSG.len() as u64);
+    let (sent, _) = on(SOCKET, request(Operation::SEND), MSG.len() as u64);
     if sent != MSG.len() as u64 {
         done(0xE022);
     }
 
-    let (rlen, _) = on(SOCKET, OPERATION_RECEIVE, 0);
+    let (rlen, _) = on(SOCKET, request(Operation::RECEIVE), 0);
     if rlen != MSG.len() as u64 {
         done(0xE023); // the echo did not come back whole
     }
@@ -654,19 +660,19 @@ fn tcp_reopen() -> ! {
     SHARED_FRAME.set_destination(ECHO_IP, ECHO_PORT);
 
     // The first connection.
-    if open(OPERATION_OPEN_TCP, SOCKET, 0) != REPLY_OK {
+    if open(request(Operation::OPEN_TCP), SOCKET, 0) != REPLY_OK {
         done(0xE030);
     }
-    if on(SOCKET, OPERATION_CONNECT, 0).0 != CONNECT_ESTABLISHED {
+    if on(SOCKET, request(Operation::CONNECT), 0).0 != u64::from(ConnectOutcome::ESTABLISHED) {
         done(0xE031);
     }
     let _ = close(SOCKET);
 
     // A second socket, in the entry the first left, and connect again.
-    if open(OPERATION_OPEN_TCP, SOCKET, 0) != REPLY_OK {
+    if open(request(Operation::OPEN_TCP), SOCKET, 0) != REPLY_OK {
         done(0xE032);
     }
-    if on(SOCKET, OPERATION_CONNECT, 0).0 != CONNECT_ESTABLISHED {
+    if on(SOCKET, request(Operation::CONNECT), 0).0 != u64::from(ConnectOutcome::ESTABLISHED) {
         done(0xE033);
     }
     let _ = close(SOCKET);
@@ -685,26 +691,26 @@ fn tcp_reopen() -> ! {
 fn tcp_accept_inbound() -> ! {
     // A port outside the grant is refused as a matter of AUTHORITY, which is a different answer from
     // "somebody has it" and calls for a different response from a client.
-    match open(OPERATION_LISTEN, LISTENER, DENIED_PORT) {
-        PORT_CLAIM_DENIED => {}
-        PORT_CLAIM_GRANTED => done(0xE050), // bound a port nothing granted: the whole point, lost
-        PORT_CLAIM_IN_USE => done(0xE051),
+    match PortClaim::from(open(request(Operation::LISTEN), LISTENER, DENIED_PORT)) {
+        PortClaim::DENIED => {}
+        PortClaim::GRANTED => done(0xE050), // bound a port nothing granted: the whole point, lost
+        PortClaim::IN_USE => done(0xE051),
         _ => done(0xE052),
     }
 
     // The granted one binds, and this listener is the one the rest of the exchange accepts on.
-    match open(OPERATION_LISTEN, LISTENER, LISTEN_PORT) {
-        PORT_CLAIM_GRANTED => {}
-        PORT_CLAIM_DENIED => done(0xE053), // the spawn service granted the wrong range
-        PORT_CLAIM_IN_USE => done(0xE054),
+    match PortClaim::from(open(request(Operation::LISTEN), LISTENER, LISTEN_PORT)) {
+        PortClaim::GRANTED => {}
+        PortClaim::DENIED => done(0xE053), // the spawn service granted the wrong range
+        PortClaim::IN_USE => done(0xE054),
         _ => done(0xE055),
     }
 
     // And it is exclusive, which is the property that makes a port grantable rather than merely a
     // number. Asking again must collide.
-    match open(OPERATION_LISTEN, CONNECTION, LISTEN_PORT) {
-        PORT_CLAIM_IN_USE => {}
-        PORT_CLAIM_GRANTED => done(0xE056), // two listeners on one port
+    match PortClaim::from(open(request(Operation::LISTEN), CONNECTION, LISTEN_PORT)) {
+        PortClaim::IN_USE => {}
+        PortClaim::GRANTED => done(0xE056), // two listeners on one port
         _ => done(0xE057),
     }
 
@@ -730,7 +736,7 @@ fn tcp_accept_inbound() -> ! {
 ///
 /// Name: provisional, the riscv-cpu-net-flake lane, 2026-10-13 (UTC).
 fn tcp_accept_unheard() -> ! {
-    if open(OPERATION_LISTEN, LISTENER, LISTEN_PORT) != PORT_CLAIM_GRANTED {
+    if open(request(Operation::LISTEN), LISTENER, LISTEN_PORT) != u64::from(PortClaim::GRANTED) {
         done(0xE0C0);
     }
     if accept(LISTENER, CONNECTION) == REPLY_OK {
@@ -758,13 +764,13 @@ fn serve_one_inbound(base: u64) {
     }
 
     // The host's connection came through slirp, so the stack must have named a peer.
-    if word_peer(ACCEPTED_PEER.load(Ordering::Relaxed))
-        .is_none_or(|(ip, port)| ip == [0; 4] || port == 0)
+    if !Peer::decode(ACCEPTED_PEER.load(Ordering::Relaxed))
+        .is_ok_and(|peer| peer.octets() != [0; 4] && peer.port() != 0)
     {
         done(base + 5);
     }
 
-    let (rlen, _) = on(CONNECTION, OPERATION_RECEIVE, 0);
+    let (rlen, _) = on(CONNECTION, request(Operation::RECEIVE), 0);
     if rlen != INBOUND_MESSAGE.len() as u64 {
         done(base + 1);
     }
@@ -775,7 +781,11 @@ fn serve_one_inbound(base: u64) {
     }
 
     SHARED_FRAME.payload_write(OUTBOUND_MESSAGE);
-    let (sent, _) = on(CONNECTION, OPERATION_SEND, OUTBOUND_MESSAGE.len() as u64);
+    let (sent, _) = on(
+        CONNECTION,
+        request(Operation::SEND),
+        OUTBOUND_MESSAGE.len() as u64,
+    );
     if sent != OUTBOUND_MESSAGE.len() as u64 {
         done(base + 3);
     }
@@ -787,26 +797,38 @@ fn serve_one_inbound(base: u64) {
 
 /// **The UDP bind grant's refusals** (milestone 55 (Time Machine: SMB3 with Apple's extensions, and
 /// mDNS)), inside the accept test's spawn (see [`tcp_accept_inbound`]). A port outside the grant is
-/// `PORT_CLAIM_DENIED`, the capability answer that no retry helps; a granted port binds, and asking for
+/// `PortClaim::DENIED`, the capability answer that no retry helps; a granted port binds, and asking for
 /// it again collides. The spawn word also carries the TCP listen grant, so this exercises the
 /// composed word. Nothing proves multicast (nifeos/record:notes/net/the-test-clients.md).
 fn udp_bind_half() {
-    match open(OPERATION_BIND_UDP, LISTENER, UDP_DENIED_PORT) {
-        PORT_CLAIM_DENIED => {}
-        PORT_CLAIM_GRANTED => done(0xE080), // bound a port nothing granted: the whole point, lost
+    match PortClaim::from(open(
+        request(Operation::BIND_UDP),
+        LISTENER,
+        UDP_DENIED_PORT,
+    )) {
+        PortClaim::DENIED => {}
+        PortClaim::GRANTED => done(0xE080), // bound a port nothing granted: the whole point, lost
         _ => done(0xE081),
     }
 
-    match open(OPERATION_BIND_UDP, CONNECTION, UDP_GRANTED_PORT) {
-        PORT_CLAIM_GRANTED => {}
-        PORT_CLAIM_DENIED => done(0xE082), // the spawn granted the wrong range
+    match PortClaim::from(open(
+        request(Operation::BIND_UDP),
+        CONNECTION,
+        UDP_GRANTED_PORT,
+    )) {
+        PortClaim::GRANTED => {}
+        PortClaim::DENIED => done(0xE082), // the spawn granted the wrong range
         _ => done(0xE083),
     }
 
     // Exclusive, the property that makes a fixed port grantable rather than merely a number.
-    match open(OPERATION_BIND_UDP, LISTENER, UDP_GRANTED_PORT) {
-        PORT_CLAIM_IN_USE => {}
-        PORT_CLAIM_GRANTED => done(0xE084), // two sockets on one fixed port
+    match PortClaim::from(open(
+        request(Operation::BIND_UDP),
+        LISTENER,
+        UDP_GRANTED_PORT,
+    )) {
+        PortClaim::IN_USE => {}
+        PortClaim::GRANTED => done(0xE084), // two sockets on one fixed port
         _ => done(0xE085),
     }
 
@@ -864,7 +886,7 @@ fn http_package(len: u64) -> ! {
 
 /// One fetch on socket 0: `OK`, [`DIGEST_REFUSED`], or the stage code that stopped it.
 fn fetch_and_verify(stem: &str, tampered: bool, expected: &measured_boot::Digest) -> u64 {
-    if open(OPERATION_OPEN_TCP, SOCKET, 0) != REPLY_OK {
+    if open(request(Operation::OPEN_TCP), SOCKET, 0) != REPLY_OK {
         return 0xE092;
     }
     let code = exchange(stem, tampered, expected);
@@ -874,7 +896,7 @@ fn fetch_and_verify(stem: &str, tampered: bool, expected: &measured_boot::Digest
 
 fn exchange(stem: &str, tampered: bool, expected: &measured_boot::Digest) -> u64 {
     SHARED_FRAME.set_destination(PACKAGE_IP, PACKAGE_PORT);
-    if on(SOCKET, OPERATION_CONNECT, 0).0 != CONNECT_ESTABLISHED {
+    if on(SOCKET, request(Operation::CONNECT), 0).0 != u64::from(ConnectOutcome::ESTABLISHED) {
         return 0xE093;
     }
 
@@ -891,7 +913,7 @@ fn exchange(stem: &str, tampered: bool, expected: &measured_boot::Digest) -> u64
         return 0xE094;
     };
     SHARED_FRAME.payload_write(&request[..n]);
-    if on(SOCKET, OPERATION_SEND, n as u64).0 != n as u64 {
+    if on(SOCKET, socket_contract::request(Operation::SEND), n as u64).0 != n as u64 {
         return 0xE095;
     }
 
@@ -899,7 +921,7 @@ fn exchange(stem: &str, tampered: bool, expected: &measured_boot::Digest) -> u64
     let mut hash = measured_boot::Sha256::new();
     let mut chunk = [0u8; MAXIMUM_PAYLOAD_BYTES];
     while !response.is_complete() {
-        let (got, _) = on(SOCKET, OPERATION_RECEIVE, 0);
+        let (got, _) = on(SOCKET, socket_contract::request(Operation::RECEIVE), 0);
         if got == 0 || got > MAXIMUM_PAYLOAD_BYTES as u64 {
             return 0xE096; // the peer went away (or the stack failed) before the body was whole
         }
@@ -946,11 +968,11 @@ fn tcp_drain(peer: u64) -> ! {
     let ip = ((peer >> 16) as u32).to_be_bytes();
     let port = peer as u16;
     attach_page_frame();
-    if open(OPERATION_OPEN_TCP, SOCKET, 0) != REPLY_OK {
+    if open(request(Operation::OPEN_TCP), SOCKET, 0) != REPLY_OK {
         done(0xE0A0);
     }
     SHARED_FRAME.set_destination(ip, port);
-    if on(SOCKET, OPERATION_CONNECT, 0).0 != CONNECT_ESTABLISHED {
+    if on(SOCKET, request(Operation::CONNECT), 0).0 != u64::from(ConnectOutcome::ESTABLISHED) {
         done(0xE0A1); // nobody listening at the peer, or no route to it
     }
     let mut bytes: u64 = 0;
@@ -961,7 +983,7 @@ fn tcp_drain(peer: u64) -> ! {
     let mut last = first;
     loop {
         let asked = counter_ticks();
-        let (got, _) = on(SOCKET, OPERATION_RECEIVE, 0);
+        let (got, _) = on(SOCKET, request(Operation::RECEIVE), 0);
         if got == 0 || got > MAXIMUM_PAYLOAD_BYTES as u64 {
             break;
         }

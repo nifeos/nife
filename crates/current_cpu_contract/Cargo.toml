@@ -1,6 +1,6 @@
 [package]
 name = "current_cpu_contract"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.88"
 description = "The current-CPU page: where a thread is running, its core allowance and the scheduler tick, read from a read-only page with no system call"

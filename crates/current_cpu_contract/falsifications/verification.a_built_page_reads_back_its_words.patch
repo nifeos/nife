@@ -4,14 +4,13 @@ The defect: the writer stores the tick big-endian while the reader decodes littl
 byte-order slip a writer makes when it copies a network-order habit. Every tick that is not a
 byte-palindrome reads back as another number.
 
-Expected to fail: the harness's `assert_eq!(page.tick_hertz(), tick)`, on any tick whose bytes
+Expected to fail: the harness's `assert_eq!(page.tick_hertz().ok(), tick)`, on any tick whose bytes
 differ from their reversal.
 
 diff --git a/crates/current_cpu_contract/src/lib.rs b/crates/current_cpu_contract/src/lib.rs
-index 5fbeb834b..b95d4ddb2 100644
 --- a/crates/current_cpu_contract/src/lib.rs
 +++ b/crates/current_cpu_contract/src/lib.rs
-@@ -202,7 +202,7 @@ pub fn build_page_with(
+@@ -225,7 +225,7 @@
      page[ALLOWANCE_OFFSET_BYTES..ALLOWANCE_OFFSET_BYTES + 8]
          .copy_from_slice(&allowance.map_or(0, NonZeroU64::get).to_le_bytes());
      page[TICK_HERTZ_OFFSET_BYTES..TICK_HERTZ_OFFSET_BYTES + 8]
