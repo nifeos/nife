@@ -735,6 +735,31 @@ fn memory(logical_block_size_bytes: Result<u32, ErrorNumber>) -> Memory {
     }
 }
 
+/// **The default multi-block requests take whole blocks, and at least one.** A length that is not
+/// a whole number of blocks, or no length, is `EIO` and moves nothing; whole blocks go one by one.
+#[test]
+fn the_default_block_runs_refuse_a_ragged_or_empty_request_and_move_whole_blocks() {
+    let mut device = memory(Ok(4096));
+    let two = [[7u8; block::BLOCK_BYTES], [9u8; block::BLOCK_BYTES]].concat();
+    for bad in [0, 1, block::BLOCK_BYTES + 1] {
+        assert_eq!(device.write_blocks(0, &two[..bad]), Err(INPUT_OUTPUT_ERROR));
+        assert_eq!(
+            device.read_blocks(0, &mut [0u8; 2 * block::BLOCK_BYTES][..bad]),
+            Err(INPUT_OUTPUT_ERROR)
+        );
+    }
+    assert_eq!(device.reads, 0);
+    assert_eq!(device.blocks[0], [0u8; block::BLOCK_BYTES]);
+    device.write_blocks(0, &two).unwrap();
+    assert_eq!(
+        device.blocks,
+        [[7u8; block::BLOCK_BYTES], [9u8; block::BLOCK_BYTES]]
+    );
+    let mut out = [0u8; 2 * block::BLOCK_BYTES];
+    device.read_blocks(0, &mut out).unwrap();
+    assert_eq!(out[..], two[..]);
+}
+
 #[test]
 fn a_mount_reads_in_the_logical_block_size_the_device_answers() {
     for bytes in [512, 4096] {

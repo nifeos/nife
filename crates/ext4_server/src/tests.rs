@@ -952,6 +952,9 @@ impl BlockDevice for Disk {
     }
 
     fn read_blocks(&mut self, first: u64, out: &mut [u8]) -> Result<(), ErrorNumber> {
+        // A request for no blocks never advances `Sectors`' loop; failing here turns a wrong run
+        // test into a failed test, not a hang.
+        assert!(!out.is_empty(), "a block request for no blocks");
         let range = self.range(first, out.len())?;
         self.requests
             .push((false, first, out.len() / block::BLOCK_BYTES));
@@ -960,6 +963,7 @@ impl BlockDevice for Disk {
     }
 
     fn write_blocks(&mut self, first: u64, data: &[u8]) -> Result<(), ErrorNumber> {
+        assert!(!data.is_empty(), "a block request for no blocks");
         let range = self.range(first, data.len())?;
         self.requests
             .push((true, first, data.len() / block::BLOCK_BYTES));
