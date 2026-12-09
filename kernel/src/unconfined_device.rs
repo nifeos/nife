@@ -1,7 +1,8 @@
 //! **The gate every user-space direct memory access (DMA) driver's starter passes before it
 //! touches its device** (§86 (whether an NVMe driver can leave the kernel), as ruled 2026-12-09
 //! UTC): with no IOMMU confining the device, the driver runs only when a bench run proves it on
-//! this board and the owner named it on the kernel command line.
+//! this board and the owner named it on the kernel command line. A virtio-mmio device needs the
+//! owner's word alone (§23 (multi-queue DMA confinement)); `virtual_io::register` asks for it.
 //!
 //! [`admit`] asks `machine_discovery::unconfined_direct_memory_access::decide`, prints the boot
 //! line when the device is not confined, and hands back an [`Admission`], which has no public
@@ -13,7 +14,7 @@
 //! Considered `dma_gate` (the abbreviation `naming.md` spells out) and `iommu_or_owner` (names the
 //! two ways through, not the thing gated).
 
-use core::sync::atomic::{AtomicU8, Ordering};
+use core::sync::atomic::{AtomicU8, AtomicU32, Ordering};
 
 use machine_discovery::unconfined_direct_memory_access::{
     self as rule, Board, Driver, Refusal, Verdict,
@@ -24,16 +25,26 @@ use machine_discovery::unconfined_direct_memory_access::{
 ///
 /// - The GMAC on the VisionFive 2: a radon network-bench boot ended `LEASED-AND-MEASURED` on
 ///   2026-11-17 UTC (`designware_ethernet_service::PROVEN_ON_SILICON`).
+/// - The SD/MMC host on the VisionFive 2: a radon `storage_bench` boot read and wrote the card
+///   through its server on 2026-10-22 UTC, `READ-OK 10960 KiB/s, WRITE-VERIFIED sectors
+///   2040..2048 (were zero), restored, EL0 block server served`
+///   (`bench/radon-2026-10-22/53-storage-write.log`,
+///   `designware_mobile_storage_service::PROVEN_ON_SILICON`).
 ///
-/// No USB, NVMe or e1000e run has been made on a board with no IOMMU, and x86 has no board
-/// identity, so those three have no entry.
-pub(crate) const BENCH_PROVEN_WITHOUT_AN_IOMMU: &[(Board, Driver)] =
-    &[(Board::VisionFive2, Driver::DesignwareEthernet)];
+/// No USB, NVMe or e1000e run has been recorded on a board with no IOMMU, and x86 has no board
+/// identity, so those three have no entry. virtio-mmio needs none.
+pub(crate) const BENCH_PROVEN_WITHOUT_AN_IOMMU: &[(Board, Driver)] = &[
+    (Board::VisionFive2, Driver::DesignwareEthernet),
+    (Board::VisionFive2, Driver::DesignwareMobileStorage),
+];
 
 /// The board, as [`board_code`] spells it; 0 for none, and until [`record`] runs.
 static BOARD: AtomicU8 = AtomicU8::new(0);
 /// One bit per [`Driver::ALL`] index the owner named on the command line.
 static OPTED_IN: AtomicU8 = AtomicU8::new(0);
+/// One bit per driver and verdict whose boot line [`admit`] has printed, so a driver started many
+/// times (every virtio-mmio device registers through it) says so once.
+static PRINTED: AtomicU32 = AtomicU32::new(0);
 
 const fn board_code(board: Option<Board>) -> u8 {
     match board {
@@ -47,6 +58,17 @@ const fn board_of(code: u8) -> Option<Board> {
         1 => Some(Board::VisionFive2),
         _ => None,
     }
+}
+
+/// [`PRINTED`]'s bit for `driver`'s line under `verdict`: three per driver.
+fn printed_bit(driver: Driver, verdict: Verdict) -> u32 {
+    let i = Driver::ALL.iter().position(|&d| d == driver).unwrap_or(0);
+    let v = match verdict {
+        Verdict::Confined => 0,
+        Verdict::UnconfinedByOwner => 1,
+        Verdict::Refused(_) => 2,
+    };
+    1 << (i * 3 + v)
 }
 
 fn bit(driver: Driver) -> u8 {
@@ -122,16 +144,17 @@ fn facts(driver: Driver, rid: Option<u32>) -> Facts {
 ///
 /// - Only the `Found` field makes a driver pass here; a new DMA driver whose bring-up returns no
 ///   `Found` with an `admission` skips the gate, and no lint notices.
-/// - The SD/MMC host's server (`designware_mobile_storage_service`) can point its controller's
-///   internal DMA, on a chip with no IOMMU, and does not pass here. The ruling named four drivers.
-/// - virtio-mmio devices do not pass here: the kernel mediates their rings through the shadow-ring
-///   validator, and no user-space driver programs their DMA addresses.
+/// - A virtio-mmio device is admitted or refused at `virtual_io::register`, which keeps no
+///   [`Admission`]; a new path that drives one without registering it skips the gate.
 pub(crate) fn admit(driver: Driver, rid: Option<u32>) -> Result<Admission, Refusal> {
     let f = facts(driver, rid);
-    let proven = rule::is_bench_proven(f.proofs, f.board, driver);
+    let proven = rule::bench_proof_holds(f.proofs, f.board, driver);
     let verdict = rule::decide(f.confined_by_iommu, proven, f.owner_opted_in);
     if let Some(line) = rule::line(driver, verdict) {
-        crate::println!("  {line}");
+        let once = printed_bit(driver, verdict);
+        if PRINTED.fetch_or(once, Ordering::Relaxed) & once == 0 {
+            crate::println!("  {line}");
+        }
     }
     #[cfg(test)]
     {
@@ -191,7 +214,8 @@ pub(crate) fn last_decision() -> Option<(Driver, Verdict)> {
 
 /// The three cases every starter's test runs, in order: no IOMMU and no owner's word; the word and
 /// no proof for this board; the word and a proof. Each starter's test runs its own bring-up's gate
-/// step under each and asserts the result.
+/// step under each and asserts the result. The second admits a virtio-mmio device, which needs no
+/// proof.
 #[cfg(test)]
 pub(crate) fn three_cases(driver: Driver) -> [(Forced, Verdict); 3] {
     // A proof table naming this driver, so the third case runs for drivers the kernel holds no
@@ -203,6 +227,9 @@ pub(crate) fn three_cases(driver: Driver) -> [(Forced, Verdict); 3] {
             Driver::E1000e => &[(Board::VisionFive2, Driver::E1000e)],
             Driver::NonVolatileMemoryExpress => {
                 &[(Board::VisionFive2, Driver::NonVolatileMemoryExpress)]
+            }
+            Driver::DesignwareMobileStorage | Driver::VirtualIoMmio => {
+                BENCH_PROVEN_WITHOUT_AN_IOMMU
             }
         }
     }
@@ -219,7 +246,11 @@ pub(crate) fn three_cases(driver: Driver) -> [(Forced, Verdict); 3] {
         ),
         (
             unconfined(None, true, proofs(driver)),
-            Verdict::Refused(Refusal::NoBenchProof),
+            if driver.needs_bench_proof() {
+                Verdict::Refused(Refusal::NoBenchProof)
+            } else {
+                Verdict::UnconfinedByOwner
+            },
         ),
         (
             unconfined(Some(Board::VisionFive2), true, proofs(driver)),
@@ -233,8 +264,9 @@ mod tests {
     use super::*;
 
     /// **The gate decides on the facts it was given and logs what it decided**, for every driver:
-    /// refused without the owner's word, refused with it on a board with no proof, admitted
-    /// unconfined with both. Observes the gate's recorded decision, which no system call shows.
+    /// refused without the owner's word, refused with it on a board with no proof (a virtio-mmio
+    /// device, which needs none, is admitted there), admitted unconfined with both. Observes the
+    /// gate's recorded decision, which no system call shows.
     #[test_case]
     fn every_driver_is_refused_without_both_and_admitted_with_both() {
         for driver in Driver::ALL {
@@ -250,10 +282,11 @@ mod tests {
         }
     }
 
-    /// **The kernel's own proof table admits the GMAC on the VisionFive 2 and nothing else**: with
-    /// the owner's word for every driver on that board, only the GMAC runs.
+    /// **The kernel's own proof table admits the GMAC and the SD/MMC host on the VisionFive 2, and
+    /// virtio-mmio needs none**: with the owner's word for every driver on that board, only those
+    /// three run.
     #[test_case]
-    fn the_kernels_proofs_admit_only_the_gmac_on_the_visionfive_2() {
+    fn the_kernels_proofs_admit_only_the_gmac_and_the_sd_mmc_host_on_the_visionfive_2() {
         for driver in Driver::ALL {
             let _held = ForcedFacts::hold(Forced {
                 confined_by_iommu: false,
@@ -262,7 +295,13 @@ mod tests {
                 proofs: BENCH_PROVEN_WITHOUT_AN_IOMMU,
             });
             let admitted = admit(driver, None).is_ok();
-            assert_eq!(admitted, driver == Driver::DesignwareEthernet, "{driver:?}");
+            let want = matches!(
+                driver,
+                Driver::DesignwareEthernet
+                    | Driver::DesignwareMobileStorage
+                    | Driver::VirtualIoMmio
+            );
+            assert_eq!(admitted, want, "{driver:?}");
         }
     }
 

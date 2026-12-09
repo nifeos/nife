@@ -53,6 +53,10 @@ pub(crate) struct Wiring {
     pub ready: RendezvousId,
     /// The transfer region, [`block::TRANSFER_BLOCKS`] pages.
     pub transfer_phys: u64,
+    /// What the DMA gate (`unconfined_device`) decided: on this chip, always the owner's opt-in on
+    /// a proven board, since no IOMMU fronts the SD/MMC host.
+    #[allow(dead_code)] // carried so no `Wiring` exists without passing the gate
+    pub admission: crate::unconfined_device::Admission,
 }
 
 /// Why nothing was started.
@@ -66,6 +70,19 @@ pub(crate) enum NotStarted {
     NoMemory,
     /// The window or the slot cannot be packed into the spawn words.
     BadHandoff,
+    /// No IOMMU confines the host's DMA and the owner did not opt in, or no bench run proves the
+    /// server on this board (§86 (whether an NVMe driver can leave the kernel)).
+    NotAdmitted(machine_discovery::unconfined_direct_memory_access::Refusal),
+}
+
+/// The gate step of [`start`]: the SD/MMC host's DMA has no IOMMU in front of it, so the server
+/// runs only on the owner's word and a bench proof for this board.
+fn admitted() -> Result<crate::unconfined_device::Admission, NotStarted> {
+    crate::unconfined_device::admit(
+        machine_discovery::unconfined_direct_memory_access::Driver::DesignwareMobileStorage,
+        None,
+    )
+    .map_err(NotStarted::NotAdmitted)
 }
 
 /// Start a block server on `slot`, serving `window`.
@@ -88,6 +105,7 @@ pub(crate) fn start(
     if Handoff::unpack(words) != Some(handoff) {
         return Err(NotStarted::BadHandoff);
     }
+    let admission = admitted()?;
     let brought = super::jh7110_clock_and_reset_service::bring_up(slot.registers_physical_address)
         .ok_or(NotStarted::NoClockServer)?;
     if !brought.is_up() {
@@ -160,6 +178,7 @@ pub(crate) fn start(
         request,
         ready,
         transfer_phys,
+        admission,
     })
 }
 
@@ -175,6 +194,24 @@ mod tests {
         for (k, m) in maps.iter().enumerate() {
             assert_eq!(m.va, USER_STACK_VA - (k as u64 + 1) * FRAME_BYTES);
             assert_eq!(m.phys, k as u64 + 1);
+        }
+    }
+
+    /// **The server's gate step refuses without the owner's word and a proof, and admits with
+    /// both**, before any clock is touched.
+    #[test_case]
+    fn the_server_starts_only_past_the_dma_gate() {
+        use machine_discovery::unconfined_direct_memory_access::{Driver, Verdict};
+        let driver = Driver::DesignwareMobileStorage;
+        for (forced, want) in crate::unconfined_device::three_cases(driver) {
+            let _held = crate::unconfined_device::ForcedFacts::hold(forced);
+            let got = admitted();
+            match want {
+                Verdict::Refused(why) => {
+                    assert!(matches!(got, Err(NotStarted::NotAdmitted(w)) if w == why));
+                }
+                _ => assert!(got.is_ok_and(|a| !a.confined_by_iommu())),
+            }
         }
     }
 }

@@ -19,6 +19,10 @@
 //!   never does, so an eMMC's busy durations are not measured.
 //! - The busy step measures the polled FIFO path only, from the driver's own polls, so each figure
 //!   is late by up to one poll; `review::BusySample` says what the method cannot separate.
+//! - The EL0 block server step is refused, and the boot says so on a `disk: REFUSED` line, unless
+//!   the kernel command line carries `nife.unconfined=designware_mobile_storage` (§86 (whether an
+//!   NVMe driver can leave the kernel)). No boot script `script/board-image` writes carries it,
+//!   since that word is the owner's alone; the owner adds it to `bootargs` at the U-Boot prompt.
 
 use designware_mobile_storage::host_controller::{
     HostController, Identity, RegisterWindowAndClock,

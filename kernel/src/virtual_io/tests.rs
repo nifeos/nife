@@ -966,3 +966,30 @@ fn the_register_map_is_the_one_in_the_virtual_io_specification() {
     assert_eq!(PCI_QUEUE_DRIVER, 0x28);
     assert_eq!(PCI_QUEUE_DEVICE, 0x30);
 }
+
+/// **A virtio-mmio device is not registered without the owner's word** (§23 (multi-queue DMA
+/// confinement)): `register` returns `None` before it touches the device or allocates its shadow
+/// ring, and the gate records the refusal. The address is never read, so any value serves.
+#[test_case]
+fn a_virtual_io_mmio_device_is_refused_without_the_owners_word() {
+    use machine_discovery::unconfined_direct_memory_access::{Driver, Refusal, Verdict};
+    let driver = Driver::VirtualIoMmio;
+    let [(no_word, want), ..] = crate::unconfined_device::three_cases(driver);
+    assert_eq!(want, Verdict::Refused(Refusal::NoOwnerOptIn));
+    let _held = crate::unconfined_device::ForcedFacts::hold(no_word);
+    let before = live_count();
+    let got = register(
+        Transport::Mmio {
+            mmio_phys: 0xdead_0000,
+        },
+        0,
+        0,
+        None,
+    );
+    assert_eq!(got, None);
+    assert_eq!(live_count(), before);
+    assert_eq!(
+        crate::unconfined_device::last_decision(),
+        Some((driver, want))
+    );
+}

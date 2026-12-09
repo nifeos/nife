@@ -12,6 +12,10 @@
 //! - the owner's word: the machine's owner put [`OPT_IN_KEY`] on the kernel command line naming
 //!   the driver ([`owner_has_opted_in`]). The distribution and the card writer never write it.
 //!
+//! A virtio-mmio device needs the owner's word alone (§23 (multi-queue DMA confinement), as ruled
+//! 2026-11-10 UTC): it exists only on an emulator, so there is no board to prove it on, and the
+//! kernel mediates its rings ([`Driver::needs_bench_proof`]).
+//!
 //! This module is the decision and its text. It reads no hardware; the kernel's gate gathers the
 //! three facts (whether the IOMMU confines the device, the board, the command line) and asks
 //! [`decide`].
@@ -24,6 +28,10 @@
 //!   desk.
 //! - x86 has no board identity here (the kernel reads no firmware Desktop Management Interface (DMI) table), so no x86 machine can carry a bench
 //!   proof, and every DMA driver on an x86 machine with no IOMMU is refused.
+//! - nife's own U-Boot boot scripts (`xtask`'s card writer) set `bootargs` to the loader's two
+//!   digests alone, so on a VisionFive 2 booted by one of them the owner's word never reaches the
+//!   kernel. The owner can opt in today only by typing the boot at the U-Boot prompt, and the
+//!   bench boots of the GMAC and the SD/MMC host carry no word.
 //!
 //! Name: provisional, minted 2026-12-09 (UTC) by lane/dma-drivers-refused-without-iommu.
 //! Considered `dma_admission` (the abbreviation `naming.md` spells out) and `unconfined_device`
@@ -54,18 +62,37 @@ pub enum Driver {
     E1000e,
     /// An NVMe controller.
     NonVolatileMemoryExpress,
+    /// The JH7110's Synopsys `DesignWare` SD/MMC host, whose internal DMA controller the server
+    /// can point anywhere.
+    DesignwareMobileStorage,
+    /// Any driver of a virtio device on the virtio-mmio bus, which no IOMMU fronts. The kernel
+    /// mediates its rings through the shadow-ring validator, which §86 does not count as
+    /// confinement.
+    VirtualIoMmio,
 }
 
 impl Driver {
     /// Every driver the gate knows.
     ///
     /// Name: provisional, minted 2026-12-09 (UTC) by lane/dma-drivers-refused-without-iommu.
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 6] = [
         Self::UsbHost,
         Self::DesignwareEthernet,
         Self::E1000e,
         Self::NonVolatileMemoryExpress,
+        Self::DesignwareMobileStorage,
+        Self::VirtualIoMmio,
     ];
+
+    /// **Whether the owner's word lets this driver run only on a board a bench run proves it on.**
+    /// True for every driver but [`Driver::VirtualIoMmio`], which §23 (multi-queue DMA
+    /// confinement) runs on the owner's word alone: virtio-mmio exists only on an emulator, which
+    /// is no board.
+    ///
+    /// Name: provisional, minted 2026-12-09 (UTC) by lane/dma-drivers-refused-without-iommu.
+    pub const fn needs_bench_proof(self) -> bool {
+        !matches!(self, Self::VirtualIoMmio)
+    }
 
     /// How the owner names this driver after [`OPT_IN_KEY`].
     ///
@@ -76,6 +103,8 @@ impl Driver {
             Self::DesignwareEthernet => "designware_ethernet",
             Self::E1000e => "e1000e",
             Self::NonVolatileMemoryExpress => "non_volatile_memory_express",
+            Self::DesignwareMobileStorage => "designware_mobile_storage",
+            Self::VirtualIoMmio => "virtual_io_mmio",
         }
     }
 
@@ -86,7 +115,8 @@ impl Driver {
         match self {
             Self::UsbHost => "usb",
             Self::DesignwareEthernet | Self::E1000e => "network",
-            Self::NonVolatileMemoryExpress => "disk",
+            Self::NonVolatileMemoryExpress | Self::DesignwareMobileStorage => "disk",
+            Self::VirtualIoMmio => "virtio",
         }
     }
 
@@ -99,6 +129,8 @@ impl Driver {
             Self::DesignwareEthernet => "the GMAC",
             Self::E1000e => "the e1000e",
             Self::NonVolatileMemoryExpress => "the NVMe controller",
+            Self::DesignwareMobileStorage => "the SD/MMC host",
+            Self::VirtualIoMmio => "the virtio-mmio device",
         }
     }
 }
@@ -151,6 +183,15 @@ pub fn owner_has_opted_in(command_line: &[u8], driver: Driver) -> bool {
 /// Name: provisional, minted 2026-12-09 (UTC) by lane/dma-drivers-refused-without-iommu.
 pub fn is_bench_proven(proofs: &[(Board, Driver)], board: Option<Board>, driver: Driver) -> bool {
     board.is_some_and(|board| proofs.contains(&(board, driver)))
+}
+
+/// **Whether the proof half of the rule holds for `driver`**: [`decide`]'s `bench_proven`. A
+/// driver that [needs no proof](Driver::needs_bench_proof) holds it on every machine; every other
+/// driver holds it only where [`is_bench_proven`] does.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/dma-drivers-refused-without-iommu.
+pub fn bench_proof_holds(proofs: &[(Board, Driver)], board: Option<Board>, driver: Driver) -> bool {
+    !driver.needs_bench_proof() || is_bench_proven(proofs, board, driver)
 }
 
 /// What the gate decided for one device.
