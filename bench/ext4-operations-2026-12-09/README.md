@@ -48,7 +48,7 @@ Constants are in `crates/file_system_fixture` (`operations`, `throughput`) and r
 | `fs_ops_unlink` | remove a file | 256 |
 | `fs_ops_fsync` | a 4 KiB write at a new offset, then flush the volume, timed together | 16 |
 
-The data rows are milestone 38's four phases at the 64 KiB transfer the contract now allows, 1 MiB
+The data rows are milestone 38 (filesystem throughput, and the comparison)'s four phases at the 64 KiB transfer the contract now allows, 1 MiB
 a phase, with eight untimed warm-up transfers before each read phase. `fs_record_read` is left out
 because it is a RedoxFS record geometry that ext4 has no analogue of (nife's `BUGS` on
 `fs_throughput`).
