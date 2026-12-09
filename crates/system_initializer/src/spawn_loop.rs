@@ -643,12 +643,11 @@ impl Service<'_> {
         // when it is the most recent carve (`memory_regions`' `return_to_parent`).
         // A held image's region is the shell's (the image-bound ruling of 2026-12-09 UTC: the caller
         // pays), so only an unheld one is carved here.
-        let image_region = if wiring.image
-            && !wiring.held
+        let buildable = wiring.image
             && !interruptible
             && !req.graphical()
-            && (!wiring.directory_grant || wiring.program_arguments)
-        {
+            && (!wiring.directory_grant || wiring.program_arguments);
+        let image_region = if buildable && !wiring.held {
             spawn.split(
                 images_ut,
                 program_table::image_region_pages(
@@ -671,7 +670,8 @@ impl Service<'_> {
                 spawn_protocol::image_len(w0),
                 own_ut,
                 images_ut,
-                image_region.is_some(),
+                // A held image is built in the shell's region, but staged here all the same.
+                image_region.is_some() || (buildable && wiring.held),
             )
         });
         (image_region, staging)

@@ -129,14 +129,6 @@ pub fn boot(
     let endowment = g.with_file_endpoint(tree.file_endpoint.unwrap_or(g.fs_ep));
     let g = &endowment;
 
-    // 4. The shell, holding its own untyped budget so `run --mem N` grants from memory that is the
-    // shell's. Its slots, the filesystem's and the clock's among them, are [`build_shell`]'s.
-    let free = user_mode_runtime::memory_region_usage(ut, moho_abi::usage::SIZE_PAGES)
-        - user_mode_runtime::memory_region_usage(ut, moho_abi::usage::COMMITTED);
-    let sh_budget = must(memory_region_split(
-        ut,
-        shell_budget_pages(free.max(0) as u64),
-    ));
     let w = Wiring {
         g,
         ut,
@@ -145,6 +137,19 @@ pub fn boot(
         early: tree.early,
         kernel_version,
     };
+    let term_sink = start_sink_adapter(&w, p.sink_elf.as_ref());
+    let login = start_login_stack(&w, &p.login, table, devices.entropy.client);
+
+    // 4. The shell, holding its own untyped budget so `run --mem N` grants from memory that is the
+    // shell's. Its slots, the filesystem's and the clock's among them, are [`build_shell`]'s. Built
+    // after every other boot server, so the budget is sized from what they left; the pools the
+    // giveaway keeps come off first ([`shell_budget_pages`]).
+    let free = user_mode_runtime::memory_region_usage(ut, moho_abi::usage::SIZE_PAGES)
+        - user_mode_runtime::memory_region_usage(ut, moho_abi::usage::COMMITTED);
+    let sh_budget = must(memory_region_split(
+        ut,
+        shell_budget_pages(free.max(0) as u64),
+    ));
     // Meaningless without a first tree, whose page the second shares.
     let mounted_tree = mounted_tree.or(tree.disk_tree).filter(|_| w.with_fs);
     let (shell, sh_clock_slot) = build_shell(&w, &sh_elf, chan, sh_budget);
@@ -161,8 +166,6 @@ pub fn boot(
         page: g.fs_page,
     });
 
-    let term_sink = start_sink_adapter(&w, p.sink_elf.as_ref());
-    let login = start_login_stack(&w, &p.login, table, devices.entropy.client);
     let (kept, window) = give_away_budget(&w, shell.tcb, login.run_unvouched);
     print_self_test(&window, &self_test);
     tree.refusals.announce(&window);

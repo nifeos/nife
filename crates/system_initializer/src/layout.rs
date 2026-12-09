@@ -62,15 +62,17 @@ pub(super) const CHILD_JOB_PAGE_FRAME_VA: u64 =
     moho_abi::layout::PAIR_PAGES.page(0x0030_0000).start();
 
 /// **The pages of untyped split off our own budget and handed the shell**, which builds every
-/// program it runs from them: the caller pays (the image-bound ruling of 2026-12-09 UTC). Half of
-/// what `free` pages are left when the shell is built (maintainer provisional), so the machine's
-/// memory decides how large a program the shell can run, and never less than
+/// program it runs from them: the caller pays (the image-bound ruling of 2026-12-09 UTC). `free`
+/// is what the construction budget has left once every other boot server is built; the pools
+/// `give_away_budget` keeps ([`KEPT_POOL_PAGES`]) come off
+/// it, and the shell gets half the rest (maintainer provisional), so the machine's memory decides
+/// how large a program the shell can run. Never less than
 /// [`spawn_protocol::SHELL_BUDGET_PAGES`], which a boot that cannot give stops at. A session
 /// budget, not a renewable one; the shell reads its size back from the region.
 ///
 /// Name: provisional, minted 2026-12-09 (UTC) by lane/spawn-image-ceiling.
 pub(super) const fn shell_budget_pages(free: u64) -> u64 {
-    let half = free / 2;
+    let half = free.saturating_sub(KEPT_POOL_PAGES) / 2;
     if half > spawn_protocol::SHELL_BUDGET_PAGES {
         half
     } else {
@@ -151,6 +153,14 @@ pub const IMAGE_POOL_PAGES: u64 = program_table::image_region_pages(
 ///
 /// Name: provisional, minted 2026-12-09 (UTC) by lane/spawn-image-ceiling.
 pub const TABLE_GENERATIONS_PAGES: u64 = 2 * installed_programs::GENERATION_MAXIMUM_PAGES as u64;
+
+/// **The pools the progenitor splits off its construction budget after the shell's**, at the
+/// giveaway: its own reserve, the job pool, the image pool and the table reserve.
+/// [`shell_budget_pages`] leaves them out of what it halves.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/spawn-image-ceiling.
+pub(super) const KEPT_POOL_PAGES: u64 =
+    PROGENITOR_RESERVED_PAGES + JOBS_BUDGET_PAGES + IMAGE_POOL_PAGES + TABLE_GENERATIONS_PAGES;
 
 /// **Everything both pools can have built at once, and an image request's views, fit in half the
 /// loader's scratch window**: a job's pages stay mapped there until its region is destroyed. The
