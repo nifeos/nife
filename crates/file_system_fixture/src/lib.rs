@@ -212,7 +212,7 @@ pub mod throughput {
 /// 3. `list`: the directory listed through to its end, [`LISTINGS`](operations::LISTINGS) times.
 /// 4. `rename`: each file renamed within the directory.
 /// 5. `unlink`: each renamed file removed.
-/// 6. `fsync`: [`SYNCS`](operations::SYNCS) times, a [`SYNC_BYTES`] write at a new offset, then the volume flushed.
+/// 6. `fsync`: [`SYNCS`](operations::SYNCS) times, a [`SYNC_BYTES`](operations::SYNC_BYTES) write at a new offset, then the volume flushed.
 ///    The write and the flush are timed together, so a server that applies each write at once and
 ///    a kernel that defers it are compared on the cost of a durable write.
 ///
