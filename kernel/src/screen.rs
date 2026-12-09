@@ -1,7 +1,8 @@
 //! A screen on aarch64 and riscv64 under QEMU, whose firmware never lights one: a
 //! [`ramfb`] over static pixels, handed to `console::attach_screen` as the
 //! same [`Framebuffer`] `x86_64` produces. A real board's display is milestone 157 (real display
-//! output on the board).
+//! output on the board): [`attach_handed_over`] takes the `simple-framebuffer` node a loader left
+//! in the device tree, in RAM it owns, and hands it to the console the same way.
 //!
 //! *Module name provisional (AGENTS.md: an architect names modules).*
 //!
@@ -30,6 +31,11 @@
 //!   VisionFive 2, where `ramfb` cannot exist.
 //! - The geometry is fixed at compile time: 800x600, the smallest that mostly holds the boot tour.
 //! - Nothing here runs on `x86_64`, which has its own discovery and a real aperture.
+//! - [`attach_handed_over`] has host tests only for the node's parse (`machine_discovery`) and the
+//!   boot script's lines (`xtask`); the kernel half was run once by hand, not under a gate: QEMU's
+//!   riscv64 `virt` with `-dtb` carrying a `simple-framebuffer` node over RAM at `0xbe000000`,
+//!   then the monitor's `pmemsave` of that range, which held the boot tour's glyphs. Repeating it
+//!   as a gate means decoding a `pmemsave` the way `screen-boot` decodes a `screendump`.
 
 use core::cell::SyncUnsafeCell;
 

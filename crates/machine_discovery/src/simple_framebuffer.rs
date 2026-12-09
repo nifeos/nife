@@ -13,6 +13,17 @@
 //! grows a device-tree dependency this crate's other readers keep in their own modules); `uboot_framebuffer`
 //! (the binding is not U-Boot's, and any loader may write the node).
 
+//! # BUGS
+//!
+//! - Only the first node whose `compatible` lists `simple-framebuffer` is read, so a disabled node
+//!   ahead of an enabled one hides it. U-Boot writes one node; a second loader stage that wrote two
+//!   would need a walk over `DeviceTreeBlob::nodes`.
+//! - Nothing here knows whether the display controller's DMA reads the CPU's caches. The kernel
+//!   paints through its cacheable direct map; on a controller that does not snoop, the picture
+//!   needs a cache flush after each paint (riscv64's `Zicbom` has one) or an uncached mapping.
+//!   The DC8200's behavior on the JH7110 is unmeasured, which is what the bench recipe in
+//!   `nifeos/nife`'s milestone 157 pull request asks the operator to look at.
+
 use device_tree_blob::{DeviceTreeBlob, Region};
 
 use crate::framebuffer::{Framebuffer, PixelOrder};
