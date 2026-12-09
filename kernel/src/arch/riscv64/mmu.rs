@@ -553,6 +553,19 @@ where
     //     until the port forwards, so step 9 maps nothing for it.
     map_jh7110_pci_express(m)?;
 
+    // 6g. The JH7110 TRNG's first page, in the boot that reads it from the kernel; every other
+    //     build leaves the TRNG to the entropy service's own mapping.
+    #[cfg(feature = "entropy_bring_up_bench")]
+    if let Some(trng) = crate::user::entropy_service::jh7110_trng_device() {
+        let bytes = crate::entropy_bring_up_bench::TRNG_MAPPED_BYTES.min(trng.registers_size_bytes);
+        direct_map(
+            m,
+            trng.registers_physical_address,
+            trng.registers_physical_address + bytes,
+            Flags::device(),
+        )?;
+    }
+
     // 7. QEMU's `sifive_test` finisher, which `arch::semihosting::exit` writes. Boards have none.
     #[cfg(not(feature = "board"))]
     direct_map(m, 0x10_0000, 0x10_1000, Flags::device())?;

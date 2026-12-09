@@ -137,6 +137,12 @@ mod network_bench;
 mod storage_bench;
 #[cfg(all(feature = "storage_bench", not(target_arch = "riscv64")))]
 compile_error!("storage_bench probes the JH7110's SD/MMC controller and builds only for riscv64");
+// Milestone 1231 (`jh7110_clock_and_reset` carries out a bring-up plan)'s board run on radon: the `jh7110_clock_and_reset` crate's walk brings the TRNG
+// up from a held reset, and `jh7110_entropy` reads it. See kernel/src/entropy_bring_up_bench.rs.
+#[cfg(all(feature = "entropy_bring_up_bench", target_arch = "riscv64"))]
+mod entropy_bring_up_bench;
+#[cfg(all(feature = "entropy_bring_up_bench", not(target_arch = "riscv64")))]
+compile_error!("entropy_bring_up_bench brings up the JH7110's TRNG and builds only for riscv64");
 // The bench's hardware-free steps (the read-only probe and the scratch write test), generic over the
 // register window. Built on every architecture in the unit-test image so a fake card tests them; in
 // any other build only the riscv64 `storage_bench` boot has a caller. See kernel/src/storage_bench_steps.rs.
