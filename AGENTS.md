@@ -194,8 +194,7 @@ one buys is in [design/tenets/codebase-rules.md](https://github.com/nifeos/recor
    squander it.
 5. Architectural parity is a gate, not an aspiration: DECISIONS §19 (architectural parity is a
    tenet). The targets are aarch64, riscv64, and x86_64. riscv64 (radon) and x86_64 (xenon) boot
-   on bare metal; aarch64 has run only under HVF on an Apple Silicon Mac until krypton, an Orange Pi 5 Plus,
-   boots it. A kernel capability ships on every supported architecture, proven by the same suite, or
+   on bare metal; aarch64 has run only under HVF on an Apple Silicon Mac until krypton boots it. A kernel capability ships on every supported architecture, proven by the same suite, or
    a scope note records the gap and the plan. If a feature works on one ISA and silently not
    another, that is the bug.
 6. Taking a dependency is a decision, not a convenience (§46 (thin primitives or whole
