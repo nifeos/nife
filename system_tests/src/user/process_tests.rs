@@ -1305,13 +1305,14 @@ fn destroying_a_process_walks_the_thread_table_once_for_all_its_members() {
     // The waiter never touches its stack, so every member can be given the same one.
     let members: [(u64, u64); PARKED_MEMBERS] =
         core::array::from_fn(|_| join(region, process, 0, STACK_VA));
+    // Members share their process's capability table, so one insert gives every one the space.
+    sched::thread_control_block_insert_capability(
+        members[0].0,
+        crate::capability_object::address_space_capability(space, Rights::READ),
+        Some(0),
+    )
+    .expect("insert the address space");
     for &(waiter, _) in &members {
-        sched::thread_control_block_insert_capability(
-            waiter,
-            crate::capability_object::address_space_capability(space, Rights::READ),
-            Some(0),
-        )
-        .expect("insert the address space");
         sched::start_thread_control_block(waiter, [0, VA, PRIVATE | WIDTH_32_BITS, 0])
             .expect("start");
     }
