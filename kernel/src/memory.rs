@@ -847,6 +847,7 @@ pub(crate) struct Jh7110Ethernet {
 
 impl Jh7110Ethernet {
     /// The physical base of the syscon page holding `port`'s interface select.
+    #[cfg_attr(not(target_arch = "riscv64"), allow(dead_code))] // no JH7110 anywhere but a JH7110
     pub(crate) fn interface_select_page(
         &self,
         port: &machine_discovery::jh7110::designware_ethernet::Port,

@@ -196,9 +196,12 @@ pub(crate) const PORT_1_SYSTEM_CONTROLLER_SHIFT: u32 = 2;
 /// Name: provisional, minted 2026-12-09 (UTC) by lane 940-radon-second-ethernet-port. calef has
 /// not named it.
 #[doc(alias = "SYS_SYSCON_36")]
-pub const GMAC1_INTERFACE_SELECT_REGISTER: u64 = 0x90;
+pub const PORT_1_INTERFACE_SELECT_REGISTER: u64 = 0x90;
 /// The base of the system syscon that holds `gmac1`'s interface select: `sys_syscon@13030000`, the
 /// same controller the clock and reset crate calls its system controller.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane 940-radon-second-ethernet-port. calef has
+/// not named it.
 pub const SYSTEM_CONTROLLER_BASE_PHYSICAL_ADDRESS: u64 = 0x1303_0000;
 
 /// Which syscon holds a port's interface select.
@@ -236,6 +239,9 @@ pub struct Port {
 
 impl Port {
     /// **The syscon word with this port's interface select set to RGMII**, every other field kept.
+    ///
+    /// Name: provisional, minted 2026-12-09 (UTC) by lane 940-radon-second-ethernet-port. calef has
+    /// not named it.
     #[must_use]
     pub const fn select_reduced_gigabit_media_independent_interface(&self, word: u32) -> u32 {
         (word & !(SYSTEM_CONTROLLER_FIELD << self.interface_select_shift))
@@ -243,6 +249,9 @@ impl Port {
     }
 
     /// The interface select a syscon word holds for this port.
+    ///
+    /// Name: provisional, minted 2026-12-09 (UTC) by lane 940-radon-second-ethernet-port. calef has
+    /// not named it.
     #[must_use]
     pub const fn interface_select(&self, word: u32) -> u32 {
         (word >> self.interface_select_shift) & SYSTEM_CONTROLLER_FIELD
@@ -267,7 +276,7 @@ pub const PORTS: [Port; 2] = [
         index: 1,
         registers_physical_address: GMAC1_REGISTERS_PHYSICAL_ADDRESS,
         interface_select_controller: InterfaceSelectController::System,
-        interface_select_register: GMAC1_INTERFACE_SELECT_REGISTER,
+        interface_select_register: PORT_1_INTERFACE_SELECT_REGISTER,
         interface_select_shift: PORT_1_SYSTEM_CONTROLLER_SHIFT,
         fallback_settings: PORT_1_FALLBACK_SETTINGS,
     },
@@ -500,15 +509,15 @@ impl SystemController {
 /// because both ports share a compatible and the lookups by compatible alone answer the first.
 fn port_node<'t>(
     tree: &DeviceTreeBlob<'t>,
-    address: u64,
+    physical_address: u64,
     compatible: &[u8],
 ) -> Option<device_tree_blob::Node<'t>> {
     tree.nodes().find(|node| {
         let unit = node.name().split(|&b| b == b'@').nth(1).unwrap_or(b"");
-        let unit_address = core::str::from_utf8(unit)
+        let unit_physical_address = core::str::from_utf8(unit)
             .ok()
             .and_then(|u| u64::from_str_radix(u, 16).ok());
-        unit_address == Some(address)
+        unit_physical_address == Some(physical_address)
             && node
                 .property(b"compatible")
                 .is_some_and(|v| v.split(|&b| b == 0).any(|entry| entry == compatible))

@@ -102,6 +102,9 @@ const TREE_NAMES_STATION: u64 = 1 << 48;
 /// page alignment leaves free.
 const PORT_BIT: u64 = 1 << 5;
 /// How many ports the spawn words can name.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane 940-radon-second-ethernet-port. calef has
+/// not named it.
 pub const CONTROL_PORTS: u8 = 2;
 
 /// **What the kernel hands the control process at spawn**, in its three argument words: the
