@@ -129,6 +129,7 @@ fn find_by_device_id(device_id: u32) -> Option<VirtualIoMmioDevice> {
 }
 
 /// The `n`-th (0-based, in slot order) virtio device of type `device_id`.
+#[cfg(feature = "system_tests")] // only `find_test_entropy_device` asks for the n-th
 fn find_nth_by_device_id(device_id: u32, n: usize) -> Option<VirtualIoMmioDevice> {
     let mut seen = 0;
     for slot in 0..mmu::virtual_io_slots() {
@@ -147,6 +148,7 @@ fn find_nth_by_device_id(device_id: u32, n: usize) -> Option<VirtualIoMmioDevice
 }
 
 /// Scan the bus for the first virtio block device. `None` if there is no disk attached.
+#[cfg_attr(target_arch = "aarch64", allow(dead_code))] // aarch64's runner has no mmio disk, so its callers are the other architectures' (milestone 1203)
 pub(crate) fn find_block_device() -> Option<VirtualIoMmioDevice> {
     find_by_device_id(DEVICE_ID_BLOCK)
 }
