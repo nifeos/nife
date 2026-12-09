@@ -35,6 +35,7 @@ use jh7110_entropy::{
     generation_outcome,
 };
 use moho_abi::entropy as proto;
+use moho_abi::served_versions::ServedVersions;
 use tock_registers::{Mmio64, Read, Write};
 use user_mode_runtime::{receive_request, reply, send};
 
@@ -288,6 +289,10 @@ fn serve(mut pool: Pool, refuse: bool) -> ! {
             continue;
         };
         let (count, word) = match proto::Request::decode(w0) {
+            // The version query is answered even by a condemned device, as in `entropy.rs`.
+            Ok(asked) if asked.operation == proto::Operation::VERSION_QUERY => {
+                (ServedVersions::current_only(proto::VERSION).word(), 0)
+            }
             // `refuse` is a device this driver condemned at bring-up (see `_start`). It is
             // answered exactly the way a dry device is, because `NO_ENTROPY` already means the one
             // thing a client has to know: it is not getting randomness here.

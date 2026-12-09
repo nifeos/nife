@@ -37,6 +37,7 @@ use jh7110_clock_and_reset::{
     advanced_extensible_interface_configuration_0_hertz, is_deasserted, sd_card_divider_for,
 };
 use jh7110_clock_and_reset_contract::{self as wire, Status, Summary};
+use moho_abi::served_versions::ServedVersions;
 
 /// **Which window a word lives in**: one of the three clock and reset domains a device draws on,
 /// or the SYS syscon, whose PLL words a rate needs.
@@ -529,10 +530,9 @@ pub fn answer(
         return (Status::UnknownDevice, 0);
     };
     let operation = wire::operation(w0);
-    // `VERSION_QUERY` is not served until its reply exists (the contract crate's BUGS).
     if !matches!(
         operation,
-        wire::BRING_UP | wire::READ_CLOCK | wire::READ_RESET | wire::SET_RATE
+        wire::VERSION_QUERY | wire::BRING_UP | wire::READ_CLOCK | wire::READ_RESET | wire::SET_RATE
     ) {
         return (Status::UnknownOperation, 0);
     }
@@ -542,6 +542,10 @@ pub fn answer(
     let index = wire::index(w0);
     let out_of_range = (Status::IndexOutOfRange, 0);
     match operation {
+        wire::VERSION_QUERY => (
+            Status::Done,
+            ServedVersions::current_only(wire::VERSION).word(),
+        ),
         wire::BRING_UP => {
             let c = device.bring_up(windows, poll_limit);
             let summary = Summary {

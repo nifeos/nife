@@ -412,7 +412,8 @@ fn grant_answered(service: RendezvousId, badge: u32, zone: &[u8]) -> Result<(), 
 
 /// **A spawner that `CALL`s a grant's last piece learns whether the grant took, and why not**: the
 /// resolver accepts a good zone, refuses a zone that is not a host name as `BadZone`, and refuses a
-/// forget for a badge that holds nothing as `NoSuchGrant`.
+/// forget for a badge that holds nothing as `NoSuchGrant`. The version query, operation 0, is
+/// answered on the same unbadged capability with the versions the resolver serves.
 ///
 /// No network and no entropy service: a grant asks neither, so one endpoint nobody serves stands
 /// in for both, and the test runs on every machine.
@@ -429,6 +430,14 @@ fn a_refused_grant_is_answered_with_its_reason() {
     held.add_region(region);
     let service = start_resolver(nobody, nobody, &mut held);
 
+    let served = moho_abi::served_versions::ServedVersions::current_only(
+        domain_name_resolution_contract::VERSION,
+    );
+    assert_eq!(
+        crate::sched::ipc_call(service, [0, 0])[..2],
+        [Outcome::of(status::OK).word(), served.word()],
+        "the version query was not answered with the versions the resolver serves",
+    );
     assert_eq!(
         grant_answered(service, GOOD, b"a.long.example.test"),
         Ok(()),

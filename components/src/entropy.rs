@@ -32,6 +32,7 @@
 use components::virtual_io_direct_transport::{self as direct, EitherGrant};
 use driver_process_contract::device_hand_off::EntropyRole;
 use moho_abi::entropy as proto;
+use moho_abi::served_versions::ServedVersions;
 use user_mode_runtime::mapped_window::{MappedWindow, PAGE_BYTES};
 use user_mode_runtime::virtual_io::virtual_io_ring_barrier;
 use user_mode_runtime::{
@@ -498,6 +499,11 @@ fn serve(mut pool: Pool, refuse: bool) -> ! {
             continue;
         };
         let (count, word) = match proto::Request::decode(w0) {
+            // The version query is answered even by a condemned device: which versions this
+            // service serves does not depend on the device.
+            Ok(asked) if asked.operation == proto::Operation::VERSION_QUERY => {
+                (ServedVersions::current_only(proto::VERSION).word(), 0)
+            }
             // `refuse` is a device this service condemned at bring-up for answering with zeros. It
             // is answered the way a dry device is: `NO_ENTROPY` already means the one thing a
             // client has to know, which is that it is not getting randomness here.
@@ -635,6 +641,9 @@ fn serve_instruction() -> ! {
             continue;
         };
         let (count, word) = match proto::Request::decode(w0) {
+            Ok(asked) if asked.operation == proto::Operation::VERSION_QUERY => {
+                (ServedVersions::current_only(proto::VERSION).word(), 0)
+            }
             Ok(asked) if !refuse => match instr::draw() {
                 // The draw is eight bytes; the reply carries only the count asked for, and zeros
                 // above it.

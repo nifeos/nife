@@ -36,6 +36,7 @@ use domain_name_resolution_contract::{
 };
 use domain_name_stub_resolver::{Answer, Name, Query, ReplyError, TcpReply};
 use moho_abi::rights;
+use moho_abi::served_versions::ServedVersions;
 use socket_contract as socket;
 use user_mode_runtime::mapped_window::{MappedWindow, PAGE_BYTES};
 use user_mode_runtime::{
@@ -181,6 +182,14 @@ fn start(server: u64, port_and_transport: u64, _unused: u64) -> ! {
 
 fn serve(state: &mut State, server: &Server, refusal: Option<u8>) {
     let r = receive_request(SERVICE);
+    if r.w0 == protocol::request(protocol::OPERATION_VERSION_QUERY) {
+        // Every caller may ask, the spawner included, so this comes before the control path.
+        if let Some(to) = r.delivered.into_reply() {
+            let served = ServedVersions::current_only(protocol::VERSION);
+            let _ = reply(to, Outcome::of(status::OK).word(), served.word());
+        }
+        return;
+    }
     if r.badge == 0 {
         // The spawner's unbadged capability, and nothing else, can say this. A control `CALL` is
         // answered with what the message did (`Control::reply`: accepted, or refused and why); a
