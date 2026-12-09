@@ -28,6 +28,10 @@ fn start() -> Option<non_volatile_memory_express_service::Wiring> {
             "an NVMe controller at requester id {rid:#06x} is on the bus and the IOMMU refused it: \
              {why}. Not a skip: see nifeos/record:notes/risk-6-bench-evening.md"
         ),
+        Err(crate::non_volatile_memory_express::Absent::NotAdmitted { rid, why }) => panic!(
+            "an NVMe controller at requester id {rid:#06x} is on the bus, no IOMMU confines it and \
+             the DMA gate refused it: {why:?}. Every test machine has an IOMMU"
+        ),
         Err(crate::non_volatile_memory_express::Absent::Refused { rid, why }) => panic!(
             "an NVMe controller at requester id {rid:#06x} is on the bus and this driver refused              it: {why:?}. Not a skip: see nifeos/record:notes/risk-6-bench-evening.md"
         ),

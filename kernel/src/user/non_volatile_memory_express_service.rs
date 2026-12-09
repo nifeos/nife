@@ -356,6 +356,10 @@ fn transfer_phys_of(dma: u64) -> u64 {
 /// Find and confine the controller, start its admin process, then the data plane it serves.
 fn start(image: &'static [u8]) -> Result<Wiring, Absent> {
     let found = crate::non_volatile_memory_express::find_and_confine()?;
+    #[cfg(feature = "system_tests")]
+    {
+        *RUNNING.admission.lock() = Some(found.admission);
+    }
     let rid = found.rid;
     let scope = crate::iommu::scope_of(rid);
     let admin = start_admin(image, &found)?;
@@ -382,7 +386,7 @@ fn start(image: &'static [u8]) -> Result<Wiring, Absent> {
         ready: Some(ready),
         request,
         transfer_phys: transfer_phys_of(found.dma),
-        confined_by_iommu: scope.is_confining(),
+        confined_by_iommu: found.admission.confined_by_iommu(),
         scope,
         rid,
         blocks_per: admin.blocks_per,
@@ -398,6 +402,10 @@ struct Running {
     control: core::sync::atomic::AtomicU64,
     bar0: core::sync::atomic::AtomicU64,
     dma: core::sync::atomic::AtomicU64,
+    /// What the DMA gate decided when [`start`] found the controller.
+    admission: crate::sync::InterruptSafeMutualExclusionLock<
+        Option<crate::unconfined_device::Admission>,
+    >,
 }
 
 #[cfg(feature = "system_tests")]
@@ -406,6 +414,7 @@ static RUNNING: Running = Running {
     control: core::sync::atomic::AtomicU64::new(0),
     bar0: core::sync::atomic::AtomicU64::new(0),
     dma: core::sync::atomic::AtomicU64::new(0),
+    admission: crate::sync::InterruptSafeMutualExclusionLock::new(crate::sync::rank::RAM, None),
 };
 
 /// **Kill the running data plane and start another on the same request endpoint**, as a
@@ -440,6 +449,7 @@ pub fn restart_data_plane(image: &'static [u8], wiring: &Wiring) -> Option<[u64;
         bar0: RUNNING.bar0.load(Ordering::Relaxed),
         rid: wiring.rid,
         dma: RUNNING.dma.load(Ordering::Relaxed),
+        admission: (*RUNNING.admission.lock())?,
     };
     let ready = crate::sched::create_rendezvous();
     let thread = spawn_data_plane(

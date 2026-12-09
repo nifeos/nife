@@ -93,6 +93,11 @@ fn initialize_from_device_tree() {
     claim(Region::new(dtb_phys, dtb.total_size_bytes() as u64));
     // The loader's two digests, from `/chosen/bootargs`, read while the tree is the boot map's.
     crate::trust::record_loader_digests(dtb.boot_arguments().expect("cannot read /chosen"));
+    // And the board and the owner's words the DMA gate reads (`unconfined_device`).
+    crate::unconfined_device::record(
+        dtb.boot_arguments().expect("cannot read /chosen"),
+        dtb.root().property(b"compatible"),
+    );
     if let Some(image) = dtb.initial_ramdisk().expect("cannot read /chosen") {
         INITIAL_RAMDISK_START.store(
             image.start() as usize,

@@ -698,7 +698,7 @@ fn grant_non_volatile_memory_express_disk(
     crate::println!(
         "  nvme disk   : rid {:#x}, confined by the IOMMU: {} ({scope:?}); the progenitor serves it",
         found.rid,
-        scope.is_confining(),
+        found.admission.confined_by_iommu(),
     );
     write_run_word(
         found.dma,

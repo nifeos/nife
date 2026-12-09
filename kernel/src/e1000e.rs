@@ -95,6 +95,11 @@ pub enum Error {
     ///
     /// Name: provisional.
     Unconfined(crate::iommu::AttachError),
+    /// No IOMMU confines the controller, and the DMA gate (`unconfined_device`) refused to let a
+    /// driver at it: the owner did not opt in, or no bench run proves this driver on this board.
+    ///
+    /// Name: provisional, minted 2026-12-09 (UTC) by lane/dma-drivers-refused-without-iommu.
+    NotAdmitted(machine_discovery::unconfined_direct_memory_access::Refusal),
 }
 
 /// Why there is no NIC to hand out.
@@ -131,6 +136,9 @@ pub struct Found {
     /// The interrupt number its receive interrupt arrives on, unmasked, where the kernel routed
     /// one (`pci::route_e1000e`); `None` leaves every cause masked.
     pub interrupt: Option<u32>,
+    /// What the DMA gate (`unconfined_device`) decided: whether the IOMMU confines the controller,
+    /// or its owner opted in to running it unconfined.
+    pub admission: crate::unconfined_device::Admission,
 }
 
 /// The region's physical base, once allocated: zero until the first bring-up.
@@ -251,7 +259,7 @@ fn read_frame_counts(c: &Controller) -> FrameCounts {
 /// A second call resets the device under the process that held the first, so the service that
 /// calls this refuses while that process lives (`e1000e_service`'s `BUGS`).
 pub fn bring_up() -> Result<Found, Absent> {
-    let dev = crate::pci::find_e1000e_device().ok_or(Absent::NoController)?;
+    let (dev, admission) = admitted_device()?;
     let refused = |why| Absent::Refused { rid: dev.rid, why };
     let region = region_for(dev.rid).map_err(|e| refused(Error::Unconfined(e)))?;
     let c = Controller(mmu::phys_to_virt(dev.bar0));
@@ -368,7 +376,53 @@ pub fn bring_up() -> Result<Found, Absent> {
         link_up,
         physical_layer_device_id,
         interrupt: dev.interrupt,
+        admission,
     })
+}
+
+/// **Find the controller and pass the DMA gate**, before anything touches it: [`bring_up`]'s first
+/// step, and the one its tests run. Prints the gate's line when no IOMMU confines the controller.
+fn admitted_device()
+-> Result<(crate::pci::PciE1000eDevice, crate::unconfined_device::Admission), Absent> {
+    let dev = crate::pci::find_e1000e_device().ok_or(Absent::NoController)?;
+    let admission = crate::unconfined_device::admit(
+        machine_discovery::unconfined_direct_memory_access::Driver::E1000e,
+        Some(dev.rid),
+    )
+    .map_err(|why| Absent::Refused {
+        rid: dev.rid,
+        why: Error::NotAdmitted(why),
+    })?;
+    Ok((dev, admission))
+}
+
+#[cfg(test)]
+mod admission_tests {
+    use super::*;
+    use machine_discovery::unconfined_direct_memory_access::{Driver, Verdict};
+
+    /// **The e1000e's bring-up passes the DMA gate before it touches the controller**: refused
+    /// without the owner's word, refused with it on a board with no proof, admitted unconfined
+    /// with both. Runs only the gate step, which allocates and writes nothing, so the NIC a later
+    /// test brings up is untouched. Observes the gate's forced facts, which no system call reaches.
+    #[test_case]
+    fn the_e1000e_is_refused_without_both_and_admitted_with_both() {
+        if crate::pci::find_e1000e_device().is_none() {
+            crate::testing::skip!("no e1000e on the bus, so there is no starter to gate");
+        }
+        for (forced, want) in crate::unconfined_device::three_cases(Driver::E1000e) {
+            let _held = crate::unconfined_device::ForcedFacts::hold(forced);
+            let got = admitted_device();
+            assert_eq!(crate::unconfined_device::last_decision(), Some((Driver::E1000e, want)));
+            match want {
+                Verdict::Refused(why) => assert!(matches!(
+                    got,
+                    Err(Absent::Refused { why: Error::NotAdmitted(w), .. }) if w == why
+                )),
+                _ => assert!(got.is_ok_and(|(_, a)| !a.confined_by_iommu())),
+            }
+        }
+    }
 }
 
 /// **Set up the receiver, disabled**: clear the statistics counters, publish `bar0` for
