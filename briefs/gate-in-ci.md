@@ -150,7 +150,7 @@ your behalf. Your draft might instead be parked on another pull request: stacked
 sharing a file another lane is mid-edit on, or waiting on a decision only that other pull request
 settles. That is not a `WAITING` line, and CI is not what will unblock it.
 
-Say so where a machine can act on it instead: add `Blocked-by: #N[, #M ...]` (`#N` is a nife pull request; a blocker in another repository is written `owner/repo#N` or as its full GitHub URL, and is checked there) to this draft's own
+Say so where a machine can act on it instead: add `Blocked-by: #N[, owner/repo#M ...]` to this draft's own
 body before ending the turn. `helpers/merge-drain.sh` labels the draft `unblocked` and comments once
 every listed pull request has merged or closed. [`notes/blocked-by-drafts.md`](https://github.com/nifeos/record/blob/main/notes/blocked-by-drafts.md) has the mechanism;
 [`notes/merge-queue.md`](https://github.com/nifeos/record/blob/main/notes/merge-queue.md)'s `Blocked-by:` section has why a plain "held" label was refused, and what

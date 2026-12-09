@@ -180,7 +180,7 @@ failure, a rebase, or calef's ask. Mechanical lanes (rebases, recording rulings,
 launch on Sonnet (Agent `model: "sonnet"`), per §202 (mechanical work goes to a cheaper model).
 
 **A lane parked waiting on another pull request, not on CI or on calef, says so where a machine can
-act on it.** Add `Blocked-by: #N[, #M ...]` (`#N` is a nife pull request; a blocker in another repository is written `owner/repo#N` or as its full GitHub URL, and is checked there) to the draft's own body before ending the turn (a
+act on it.** Add `Blocked-by: #N[, owner/repo#M ...]` to the draft's own body before ending the turn (a
 stacked branch, a shared file, a decision only that other pull request settles). Without it, the
 pause lives only in prose, and prose is not a mechanism. Draft #1289 was paused on 2026-09-25
 waiting on #1288, #1288 merged an hour later, and nobody resumed #1289 for two days because nothing
