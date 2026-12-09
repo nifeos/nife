@@ -13,7 +13,7 @@
 //!
 //! - Only [`RADON`] has been checked against a machine (`nifeos/record:notes/board-console/limitations.md`).
 //! - [`XENON`]'s empty prologue rests on one capture; a firmware failure there names nothing.
-//! - argon has no profile until it prints something on a wire.
+//! - krypton has no profile until it prints something on a wire.
 //! - Nothing gates a profile against its board beyond review and a capture per asserted rung.
 //! - The default is [`RADON`]; QEMU's `boot-check`, `soak-test` and `job-mix` name [`EMULATOR`].
 //! - A [`Rung`] compares by depth alone, so rung 2 of one profile equals rung 2 of another. A
@@ -433,6 +433,10 @@ mod tests {
     fn a_board_is_found_by_the_name_this_project_calls_it() {
         assert_eq!(profile("radon"), Some(&RADON));
         assert_eq!(profile("xenon"), Some(&XENON));
-        assert_eq!(profile("argon"), None, "argon is deferred, not profiled");
+        assert_eq!(
+            profile("krypton"),
+            None,
+            "krypton is deferred, not profiled"
+        );
     }
 }

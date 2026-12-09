@@ -76,9 +76,7 @@ fi
 # GICv3 booted, printed `interrupts ON` and took no interrupts at all (`nifeos/record:notes/interrupts.md`).
 #
 # **Why TCG stays at 2.** Every recorded TCG measurement (the icount tripwire's baselines, the
-# fastpath footprint, the benchmark history) was taken on a GICv2, and argon (the Jetson TX1) is a
-# GIC-400, so the default keeps the machine those numbers describe and the silicon this kernel
-# ships on next. HVF has no such choice, since QEMU refuses it a GICv2; so under HVF the default
+# fastpath footprint, the benchmark history) was taken on a GICv2, so the default keeps the machine those numbers describe. HVF has no such choice, since QEMU refuses it a GICv2; so under HVF the default
 # is 3, and asking for 2 there reaches the probe below and its explanation.
 #
 # The machine differs in one other way worth knowing: `gic-version=3` gives QEMU's `virt` an ITS
