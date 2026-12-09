@@ -92,7 +92,7 @@ redoxfs = { path = "../vendor/redoxfs", default-features = false, features = ["s
 file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "bbb23be27de64a8a7ecb616dc969b6c1cd6969f7" }
 system_log = { path = "../crates/system_log" }
 system_log_contract = { path = "../crates/system_log_contract" }
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "b710d5977191dd44a6f802eb9312369351e875c6" }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "af9a1045522c2176e3b5f17cc8cc50c18985a21f" }
 compositor = { path = "../crates/compositor" }
 
 # **Overflow checks and debug assertions ON in an optimised build**, which is not cargo-fuzz's

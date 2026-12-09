@@ -14,5 +14,5 @@ workspace = true
 
 [dependencies]
 globally_unique_id_partition_table = { version = "0.1.0", path = "../globally_unique_id_partition_table" }
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "b710d5977191dd44a6f802eb9312369351e875c6" }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "af9a1045522c2176e3b5f17cc8cc50c18985a21f" }
 uuid = { version = "1.28.0", default-features = false }
