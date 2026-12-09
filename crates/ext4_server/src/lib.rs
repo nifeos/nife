@@ -26,12 +26,12 @@
 //! - A node with more than `extended_attribute::MAXIMUM_ATTRIBUTES` attributes, or more names
 //!   than one page holds, answers `LISTXATTR` with `ERANGE`, and a value longer than
 //!   `extended_attribute::MAXIMUM_VALUE_BYTES` answers `GETXATTR` with `E2BIG`. ext4 allows both.
-//! - Through [`Server::handle`], a power cut loses up to [`COMMIT_INTERVAL_NANOSECONDS`] of
-//!   acknowledged writes that no `SYNC` covered, as on Linux: the server commits that long after
-//!   the first uncommitted change, and the deadline is the serving loop's to wait on.
-//!   `tools/ext4_server_program` calls [`Server::handle_and_commit`] instead, which commits every
-//!   change before its reply: a journal commit and two device flushes for each create, rename or
-//!   unlink.
+//! - A power cut loses up to [`COMMIT_INTERVAL_NANOSECONDS`] of acknowledged writes that no
+//!   `SYNC` covered, as on Linux: the server commits that long after the first uncommitted change.
+//!   The deadline is the serving loop's to wait on, with a timer held to it by [`CommitTimer`].
+//! - No boot check refuses a commit, so no boot arms `tools/ext4_server_program`'s commit timer:
+//!   its wake-up is proven only by [`CommitTimer`]'s host tests. A probe that refuses one commit,
+//!   as the program's crash injector tears a write, would prove the retry at its deadline.
 //! - A commit the volume makes on its own (a full journal) leaves the server's deadline running,
 //!   so the deadline then commits once more, with less or nothing to carry.
 //! - `SETXATTR` of a kind other than `RAW` answers `EINVAL`: an ext4 attribute keeps no kind.
@@ -44,6 +44,7 @@
 
 extern crate alloc;
 
+mod commit_timer;
 mod error_number;
 mod sectors;
 mod server;
@@ -58,6 +59,7 @@ mod tests;
 #[cfg(test)]
 mod write_tests;
 
+pub use commit_timer::{CommitTimer, TimerChange};
 pub use error_number::{
     ALREADY_EXISTS, BAD_HANDLE, ErrorNumber, FILE_TOO_LARGE, INPUT_OUTPUT_ERROR, NO_SUCH_DEVICE,
     NO_SUCH_ENTRY, TOO_MANY_OPEN_HANDLES, TOO_MANY_SYMBOLIC_LINKS, VALUE_TOO_LARGE,
