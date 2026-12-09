@@ -52,6 +52,8 @@ use generational_table::Table;
 /// **What holds a space, as the sweep sees it** (name provisional): the registry's own record
 /// for an unbound space, and the scheduler's answer for a bound one, read under one hold of the
 /// scheduler's table.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/region-sweep-bind-race.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Holding {
     /// Nothing holds the space: it was built and never bound.
@@ -71,6 +73,8 @@ pub enum Holding {
 /// An unbound space or a corpse's space goes when its root is in the span. A space whose holder
 /// is gone goes wherever its root lives, because its holder was removed with the region. A space
 /// a runnable holder holds never goes.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/region-sweep-bind-race.
 #[must_use]
 pub const fn sweep_takes(holding: Holding, root_in_span: bool) -> bool {
     match holding {
@@ -91,6 +95,8 @@ pub const fn sweep_takes(holding: Holding, root_in_span: bool) -> bool {
 /// cursor after the cursor passed it is not taken by this sweep.
 ///
 /// `takes` runs once for each live entry from `from` up to and including the victim.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/region-sweep-bind-race.
 pub fn take_next<T, const N: usize>(
     table: &mut Table<T, N>,
     from: usize,
@@ -103,8 +109,5 @@ pub fn take_next<T, const N: usize>(
     table.remove(key).map(|entry| (slot, entry))
 }
 
-#[cfg(all(test, loom))]
-mod interleavings;
-
-#[cfg(all(test, not(loom)))]
+#[cfg(test)]
 mod tests;

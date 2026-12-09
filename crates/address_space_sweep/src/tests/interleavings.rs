@@ -12,7 +12,7 @@
 use loom::sync::{Arc, Mutex};
 use loom::thread;
 
-use super::*;
+use crate::*;
 
 /// Reachability across every execution loom runs, so a harness whose interesting branch is never
 /// reached fails instead of passing vacuously. A real atomic on purpose: a loom one would reset

@@ -31,10 +31,13 @@
 # free), and `crates/test_and_set_lock` (the lock under the kernel's `InterruptSafeMutualExclusionLock`, whose Acquire
 # compare-exchange and Release store supply most of the kernel's happens-before edges; its models
 # contend two and three threads), and `crates/ticket_lock` (the ticket lock under `IPC_TABLES`; its
-# models also check that takers enter in ticket order). The note carries the survey and each model's honest limits.
+# models also check that takers enter in ticket order), and `crates/address_space_sweep` (the region
+# sweep's step, which chooses and removes a space in one critical section; lock-based, it races a
+# sweep against a bind and carries its own falsification witness, the two-step sweep it replaced).
+# The note carries the survey and each model's honest limits.
 #
-# **`crates/memory_regions` carries the falsification witness**, which is the one harness in this script
-# that asserts a protocol is BROKEN: `the_pre_fix_protocol_double_frees_and_this_model_finds_it`
+# **`crates/memory_regions` carries the first falsification witness**, a harness that asserts a
+# protocol is BROKEN: `the_pre_fix_protocol_double_frees_and_this_model_finds_it`
 # reconstructs `untyped::destroy` as it stood before pull request #316 and passes only when loom
 # finds the double free in it. A model that cannot fail proves nothing, and this tree's standard is
 # that an assertion nobody has watched fail is not a gate (milestone 62); that harness is what keeps
