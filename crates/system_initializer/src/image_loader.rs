@@ -315,10 +315,14 @@ pub(super) fn load_image(
     Ok(Loaded { digest, laid })
 }
 
+/// **A refusal while laying**: the three-word answer, and the address space to delete when one was
+/// made.
+type Refusal = ((u64, u64, u64), Option<u64>);
+
 /// **The walk's state**: the address space and entry while every page has gone in, or the refusal
 /// and the address space to delete once one has not.
 struct Laying {
-    state: Result<(u64, u64), ((u64, u64, u64), Option<u64>)>,
+    state: Result<(u64, u64), Refusal>,
 }
 
 impl Laying {
