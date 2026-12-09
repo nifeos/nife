@@ -13,5 +13,5 @@ workspace = true
 [dependencies]
 # The window `report_child` finds on its startup page: where `report_child_builder` maps one page
 # for it, and what the page says about it.
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "b710d5977191dd44a6f802eb9312369351e875c6" }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "2db6ef61f3af520cd5a6e49667a38032898a9652" }
 startup_page_contract = { version = "0.1.0", path = "../startup_page_contract" }

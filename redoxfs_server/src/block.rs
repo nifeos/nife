@@ -18,7 +18,7 @@ pub const BLOCK: usize = 4096;
 pub const CACHE_SLOTS: usize = 256;
 
 /// The wire-to-store assertions, here because this is the one place in the tree that sees both
-/// `file_system_contract` and the store. `const` rather than tests, so they fire in the EL0 build
+/// `moho_abi::file_system` and the store. `const` rather than tests, so they fire in the EL0 build
 /// too, where no test harness runs. See nifeos/record:notes/fs-server/caches-and-io.md.
 const _: () = {
     // `BLOCK` is the transfer unit for a store whose block size is `BLOCK_SIZE`; if they disagree,
@@ -39,8 +39,8 @@ const _: () = {
     // The file channel is a whole number of blocks (milestone 138 (close the read gap) step 3): a
     // channel ending part way through a block would make the last chunk of every full-channel
     // request partial, the repeat-write bug's shape.
-    assert!(file_system_contract::file_system::MAXIMUM_TRANSFER_BYTES.is_multiple_of(BLOCK));
-    assert!(file_system_contract::file_system::MAXIMUM_TRANSFER_BYTES >= BLOCK);
+    assert!(moho_abi::file_system::MAXIMUM_TRANSFER_BYTES.is_multiple_of(BLOCK));
+    assert!(moho_abi::file_system::MAXIMUM_TRANSFER_BYTES >= BLOCK);
 };
 
 /// A block-granular transport: read or write one whole filesystem block, or report the disk size.

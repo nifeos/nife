@@ -34,7 +34,7 @@ pub(super) struct CopiedFile {
 /// Every file [`std_generate_modules`] copies, in the order it copies them.
 ///
 /// Name: provisional, minted 2026-11-11 (UTC) by lane/farm-sources-from-cargo-metadata.
-pub(super) const COPIED_FILES: [CopiedFile; 8] = [
+pub(super) const COPIED_FILES: [CopiedFile; 7] = [
     CopiedFile {
         package: "moho_abi",
         file: "src/lib.rs",
@@ -61,14 +61,6 @@ pub(super) const COPIED_FILES: [CopiedFile; 8] = [
         package: "socket_contract",
         file: "src/lib.rs",
         destination: "sys/pal/nife/netproto.rs",
-    },
-    // The FS-service wire protocol (DECISIONS §27 (the filesystem service)), so `std::fs`'s PAL
-    // (milestone 27 (Rust `std` on the native ABI), phase two) cannot drift from the server it
-    // opens files through.
-    CopiedFile {
-        package: "file_system_contract",
-        file: "src/lib.rs",
-        destination: "sys/pal/nife/fsproto.rs",
     },
     // The std runtime contract (milestone 595 (provisional)): the eight fixed slots and the three
     // shared pages, which `rt` re-exports. The progenitor places a std child's capabilities by

@@ -86,7 +86,7 @@ pub(crate) fn proof() -> ! {
     // other with `EINVAL`, as ruled on 2026-12-01 for milestone 1131 (ext4 becomes the launch
     // store, and Linux reads the image). A kind kept is to be proved on a RedoxFS disk its test
     // attaches, which that milestone lists as outstanding.
-    let attrs = attr_witness(scratch, file_system_contract::extended_attribute::RAW);
+    let attrs = attr_witness(scratch, moho_abi::file_system::extended_attribute::RAW);
 
     // Report the motd head, the success sentinel, and the attribute witness's bitmap; the kernel
     // asserts all three, and the third against an exact expected set.
