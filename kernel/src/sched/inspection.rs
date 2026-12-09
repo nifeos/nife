@@ -170,6 +170,23 @@ pub fn with_capability_table<R>(
     Some(read(&t))
 }
 
+/// **Overwrite an embryo's entry address**, after `CONFIGURE` and before `START`, so a test can make
+/// a thread whose first return to user mode names an address `CONFIGURE` would refuse (test
+/// support for the exit-side check in `x86_64`'s `isr_restore`; nothing in a running system can
+/// reach it). `None`, and nothing changes, for a thread that is not an embryo.
+///
+/// Name: provisional (lane/x86-noncanonical-user-rip, 2026-12-08 UTC).
+#[cfg(feature = "system_tests")]
+pub fn overwrite_embryo_entry(tid: ThreadId, entry: u64) -> Option<()> {
+    let mut guard = IPC_TABLES.lock();
+    let t = guard.as_mut()?.threads.get_mut(tid)?;
+    if t.handshake.state != State::Embryo {
+        return None;
+    }
+    t.entry.0 = entry;
+    Some(())
+}
+
 /// The root of `tid`'s address space, `None` for a kernel thread or a name that does not resolve
 /// (test support, milestone 779 (fuzz the surface a confined process can reach), provisional
 /// name). No system call hands out a root; the confined fuzzer's page oracle walks mappings from it.

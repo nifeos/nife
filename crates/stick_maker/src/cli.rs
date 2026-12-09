@@ -187,7 +187,7 @@ pub fn run(
         volume
             .mount
             .as_deref()
-            .map_or(0, |root| write::replaced_bytes(root, files))
+            .map_or(0, |root| write::replaced_size_bytes(root, files))
     };
     let root = match disk::plan(chosen, needed, replaced) {
         Plan::Copy { volume } => confirm_copy(options, chosen, volume, needed, console)?,

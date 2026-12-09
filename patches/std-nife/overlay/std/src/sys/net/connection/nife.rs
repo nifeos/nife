@@ -4,17 +4,17 @@
 //! A program given the network holds a `Stack` endpoint and an untyped budget (`pal/nife/rt.rs`).
 //! Opening a socket is a `CALL` on that endpoint, answered with **the socket's own capability**
 //! (§255 (each socket is its own capability)). The PAL hands it a shared `PageFrame` minted from
-//! the untyped (`SEND_CAPABILITY`, `OPERATION_ATTACH_SHARED_PAGE`), and every later operation is one
+//! the untyped (`SEND_CAPABILITY`, `Operation::ATTACH_SHARED_PAGE`), and every later operation is one
 //! blocking `CALL` on the socket with the payload in the frame; bytes never cross a message. Socket
 //! ids are local registry indices, and each open socket costs one of the process's 64 slots. See
 //! notes/std/net.md.
 
 //! ## `TcpListener` is a held authority
 //!
-//! `bind` is `OPERATION_LISTEN` and `accept` is `OPERATION_ACCEPT`. `net_stack` is spawned with a
+//! `bind` is `Operation::LISTEN` and `accept` is `Operation::ACCEPT`. `net_stack` is spawned with a
 //! **listen grant** (`netproto::listen_grant`, default `NO_PORT_GRANT`), an inclusive port range,
-//! and refuses `LISTEN` outside it: `PORT_CLAIM_DENIED` is `PermissionDenied` (ask whoever spawned you
-//! for the port; do not retry), and `PORT_CLAIM_IN_USE` is `AddrInUse` (pick another port). A listener
+//! and refuses `LISTEN` outside it: `PortClaim::DENIED` is `PermissionDenied` (ask whoever spawned you
+//! for the port; do not retry), and `PortClaim::IN_USE` is `AddrInUse` (pick another port). A listener
 //! holds no frame; `accept` gets the connection as a second capability under a second id
 //! (notes/net/the-inbound-half.md). The listener re-arms inside `ACCEPT`, so connections are served
 //! one after another, and a second peer arriving while this program is busy gets a RST.
@@ -281,7 +281,7 @@ fn ensure_page(id: u64) -> io::Result<u64> {
 }
 
 /// File `socket` as id `id`'s open socket and, if it carries bytes, hand it a copy of the id's page
-/// (`SEND_CAPABILITY`, `OPERATION_ATTACH_SHARED_PAGE`), narrowed to read/write. On failure the socket is
+/// (`SEND_CAPABILITY`, `Operation::ATTACH_SHARED_PAGE`), narrowed to read/write. On failure the socket is
 /// closed and the id released.
 fn take_socket(id: u64, socket: u64, carries_bytes: bool) -> io::Result<()> {
     lock().slots()[id as usize].socket = socket;
@@ -296,7 +296,7 @@ fn take_socket(id: u64, socket: u64, carries_bytes: bool) -> io::Result<()> {
                 socket,
                 frame,
                 moho_abi::rights::READ | moho_abi::rights::WRITE,
-                OPERATION_ATTACH_SHARED_PAGE,
+                request(Operation::ATTACH_SHARED_PAGE),
             ))[0] as i64
         };
         if sent < 0 { Err(io::Error::UNSUPPORTED_PLATFORM) } else { Ok(()) }
@@ -313,7 +313,7 @@ fn open(is_tcp: bool) -> io::Result<u64> {
     let id = alloc_id().ok_or_else(|| {
         io::const_error!(io::ErrorKind::Other, "too many open sockets (contract limit)")
     })?;
-    let operation = if is_tcp { OPERATION_OPEN_TCP } else { OPERATION_OPEN_UDP };
+    let operation = request(if is_tcp { Operation::OPEN_TCP } else { Operation::OPEN_UDP });
     let (r0, _, socket) = rt::call_receiving(STACK, operation, 0);
     if is_system_call_err(r0) {
         free_id(id);
@@ -331,7 +331,7 @@ fn open(is_tcp: bool) -> io::Result<u64> {
 /// (keeping its page). Every copy of the capability reaches nothing after the `CLOSE`.
 fn abandon(id: u64) {
     let socket = socket_of(id);
-    let _ = rt::call(socket, OPERATION_CLOSE, 0);
+    let _ = rt::call(socket, request(Operation::CLOSE), 0);
     rt::capability_delete(socket);
     free_id(id);
 }
@@ -368,14 +368,14 @@ impl TcpStream {
         let (ip, port) = v4(addr)?;
         let id = open(true)?;
         set_dst(id, ip, port);
-        let (r0, _) = rt::call(socket_of(id), OPERATION_CONNECT, 0);
+        let (r0, _) = rt::call(socket_of(id), request(Operation::CONNECT), 0);
         if is_system_call_err(r0) {
             abandon(id);
             return Err(io::Error::UNSUPPORTED_PLATFORM);
         }
-        match r0 {
-            CONNECT_ESTABLISHED => Ok(TcpStream { id, peer: *addr }),
-            CONNECT_REFUSED => {
+        match ConnectOutcome::from(r0) {
+            ConnectOutcome::ESTABLISHED => Ok(TcpStream { id, peer: *addr }),
+            ConnectOutcome::REFUSED => {
                 abandon(id);
                 Err(io::const_error!(io::ErrorKind::ConnectionRefused, "connection refused"))
             }
@@ -434,7 +434,7 @@ impl TcpStream {
             }
         }
 
-        let (r0, _) = rt::call(socket_of(self.id), OPERATION_RECEIVE, 0);
+        let (r0, _) = rt::call(socket_of(self.id), request(Operation::RECEIVE), 0);
         if is_system_call_err(r0) {
             return Err(io::Error::UNSUPPORTED_PLATFORM);
         }
@@ -492,7 +492,7 @@ impl TcpStream {
         }
         let chunk = buf.len().min(MAXIMUM_PAYLOAD_BYTES);
         write_payload(self.id, &buf[..chunk]);
-        let (r0, _) = rt::call(socket_of(self.id), OPERATION_SEND, chunk as u64);
+        let (r0, _) = rt::call(socket_of(self.id), request(Operation::SEND), chunk as u64);
         if is_system_call_err(r0) {
             return Err(io::Error::UNSUPPORTED_PLATFORM);
         }
@@ -526,7 +526,7 @@ impl TcpStream {
     }
 
     pub fn shutdown(&self, _: Shutdown) -> io::Result<()> {
-        // Teardown happens once, on Drop (`OPERATION_CLOSE`); a half-shutdown verb is not in the contract.
+        // Teardown happens once, on Drop (`Operation::CLOSE`); a half-shutdown verb is not in the contract.
         Ok(())
     }
 
@@ -625,7 +625,7 @@ impl TcpListener {
         }))
     }
 
-    /// `OPERATION_LISTEN` on a freshly claimed socket id.
+    /// `Operation::LISTEN` on a freshly claimed socket id.
     ///
     /// **The bound address is ignored and the port is not**, which is the honest reading of what
     /// this stack can do: `net_stack` holds exactly one interface with one DHCP-assigned address,
@@ -640,17 +640,17 @@ impl TcpListener {
         let id = alloc_id().ok_or_else(|| {
             io::const_error!(io::ErrorKind::Other, "too many open sockets (contract limit)")
         })?;
-        let (r0, _, socket) = rt::call_receiving(STACK, OPERATION_LISTEN, port as u64);
+        let (r0, _, socket) = rt::call_receiving(STACK, request(Operation::LISTEN), port as u64);
         if is_system_call_err(r0) {
             free_id(id);
             return Err(io::Error::UNSUPPORTED_PLATFORM);
         }
-        match (r0, socket) {
-            (PORT_CLAIM_GRANTED, Some(socket)) => {
+        match (PortClaim::from(r0), socket) {
+            (PortClaim::GRANTED, Some(socket)) => {
                 take_socket(id, socket, false)?;
                 Ok(TcpListener { id, port })
             }
-            (PORT_CLAIM_DENIED, _) => {
+            (PortClaim::DENIED, _) => {
                 free_id(id);
                 // The capability answer. Not `AddrInUse` and not a retry: this stack was never
                 // granted this port, and no other port will help unless it was granted too.
@@ -659,7 +659,7 @@ impl TcpListener {
                     "this program's net server was not granted that listening port"
                 ))
             }
-            (PORT_CLAIM_IN_USE, _) => {
+            (PortClaim::IN_USE, _) => {
                 free_id(id);
                 Err(io::const_error!(
                     io::ErrorKind::AddrInUse,
@@ -690,18 +690,18 @@ impl TcpListener {
         )))
     }
 
-    /// **`OPERATION_ACCEPT`: block until a peer connects, and take the connection at a second socket id.**
+    /// **`Operation::ACCEPT`: block until a peer connects, and take the connection at a second socket id.**
     ///
     /// A listener and a connection are two objects: net_stack answers `ACCEPT` with the
     /// connection's own capability, and `accept` files it under a *new* id with that id's page,
     /// which the listener never had. The listener re-arms inside the same call, so accepting in a
-    /// loop works. **The peer address** is the reply's second word, unpacked by `word_peer`, and
+    /// loop works. **The peer address** is the reply's second word, read by `Peer::decode`, and
     /// is also what `peer_addr()` on the returned stream reports.
     pub fn accept(&self) -> io::Result<(TcpStream, SocketAddr)> {
         let conn = alloc_id().ok_or_else(|| {
             io::const_error!(io::ErrorKind::Other, "too many open sockets (contract limit)")
         })?;
-        let (r0, peer_word_reply, socket) = rt::call_receiving(socket_of(self.id), OPERATION_ACCEPT, 0);
+        let (r0, peer_word_reply, socket) = rt::call_receiving(socket_of(self.id), request(Operation::ACCEPT), 0);
         if is_system_call_err(r0) {
             free_id(conn);
             return Err(io::Error::UNSUPPORTED_PLATFORM);
@@ -719,7 +719,8 @@ impl TcpListener {
         take_socket(conn, socket, true)?;
         // The reply's second word names the peer; a word that names none (a stack that fills no
         // peer) leaves the unspecified address.
-        let (ip, port) = word_peer(peer_word_reply).unwrap_or(([0; 4], 0));
+        let (ip, port) =
+            Peer::decode(peer_word_reply).map_or(([0; 4], 0), |peer| (peer.octets(), peer.port()));
         let peer = SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::from(ip), port));
         Ok((TcpStream { id: conn, peer }, peer))
     }
@@ -767,7 +768,7 @@ impl TcpListener {
 
 impl Drop for TcpListener {
     fn drop(&mut self) {
-        // `OPERATION_CLOSE` on the listener id: `net_stack` drops the parked smoltcp socket and the port
+        // `Operation::CLOSE` on the listener id: `net_stack` drops the parked smoltcp socket and the port
         // becomes bindable again. The grant is untouched, because the grant was never the
         // listener's to hold.
         abandon(self.id);
@@ -855,7 +856,7 @@ impl UdpSocket {
             let mut g = lock();
             g.slots()[self.id as usize].last_dst = Some((ip, port));
         }
-        let (r0, _) = rt::call(socket_of(self.id), OPERATION_SEND_TO, buf.len() as u64);
+        let (r0, _) = rt::call(socket_of(self.id), request(Operation::SEND_TO), buf.len() as u64);
         if is_system_call_err(r0) {
             return Err(io::Error::UNSUPPORTED_PLATFORM);
         }
@@ -879,7 +880,7 @@ impl UdpSocket {
     }
 
     pub fn recv(&self, buf: &mut [u8]) -> io::Result<usize> {
-        let (r0, _) = rt::call(socket_of(self.id), OPERATION_RECEIVE, 0);
+        let (r0, _) = rt::call(socket_of(self.id), request(Operation::RECEIVE), 0);
         if is_system_call_err(r0) {
             return Err(io::Error::UNSUPPORTED_PLATFORM);
         }

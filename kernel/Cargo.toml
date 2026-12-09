@@ -55,7 +55,7 @@ address_space_id = { version = "0.1.0", path = "../crates/address_space_id" }
 # warning is expected; any other `unused_dependencies` warning from the kernel is a real finding.
 # Do not add an `allow` for it either, because that would hide a second, real one.
 memory_corruption_canary_gate = { version = "0.1.0", path = "../crates/memory_corruption_canary_gate" }
-capability_table = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/capability_table", rev = "c7417e5b040378040e46a7ac2ec9af9a43e7b1a2" }
+capability_table = { version = "0.1.0-pre.3", git = "https://github.com/partsfoundry/capability_table", rev = "2046879e5986f5107c05bdbdca49b2dbe377d9d4" }
 # The timer re-arm's arithmetic (milestone 360 (`crates/timetable`'s proved `next_after` is not what
 # the timer calls), §178 (where the timer re-arm seam goes)). The aarch64 and riscv64 `rearm` call
 # the Kani-proved `next_after` rather than keeping a copy, so the proof binds the code that runs.
@@ -101,7 +101,7 @@ compositor = { version = "0.1.0", path = "../crates/compositor" }
 # `smp::online_cpus`/`nth_online` add only the live mask; the non-contiguous {1,2,3} shape the QEMU
 # suite cannot boot is host-proven in this crate instead.
 cpu_set = { version = "0.1.0", path = "../crates/cpu_set" }
-current_cpu_contract = { version = "0.1.0", path = "../crates/current_cpu_contract" }
+current_cpu_contract = { version = "0.2.0", path = "../crates/current_cpu_contract" }
 # Where each device-driver process finds its windows, and the spawn words each one receives: the
 # process layout around the device crates (`e1000e`, `designware_ethernet_quality_of_service`,
 # `designware_mobile_storage`, `extensible_host_controller_interface`,
@@ -142,7 +142,7 @@ jh7110_entropy = { version = "0.3.0-pre.3", git = "https://github.com/partsfound
 # `memory::initialize`'s discovery of the controller's window. Pure logic; the volatile half is the
 # kernel driver. On radon the TRNG's register file read as all zeros on 2026-09-04 because
 # nothing had ungated its clocks, which is the whole reason this is a dependency.
-jh7110_clock_and_reset = { version = "0.1.0-pre.3", git = "https://github.com/partsfoundry/jh7110_clock_and_reset", rev = "627cf092745faad32a21ab662efc77219c36ef88" }
+jh7110_clock_and_reset = { version = "0.1.0-pre.5", git = "https://github.com/partsfoundry/jh7110_clock_and_reset", rev = "bef6a0ccd73830b502937358f24b814dd5444a3b" }
 # The JH7110's PCI Express root complex (milestone 163 (the JH7110's PCIe root complex)), for
 # `drivers::jh7110_pci_express`: the bring-up sequence and the root port's bus and window words.
 # Pure logic; the volatile half is the kernel driver.
@@ -156,16 +156,18 @@ designware_inter_integrated_circuit = { version = "0.1.0", path = "../crates/des
 # The JH7110's SD/MMC controller (milestone 53 (the board's own peripherals: network and storage on
 # real silicon)): the whole driver as pure logic behind one `Registers` trait, which
 # `kernel/src/designware_mobile_storage.rs` implements over a mapped device window.
-designware_mobile_storage = { version = "0.1.0-pre.7", git = "https://github.com/partsfoundry/designware_mobile_storage", rev = "6d49d7b3f573ef7f036de20c60e9a69a75dfe327" }
+designware_mobile_storage = { version = "0.1.0-pre.8", git = "https://github.com/partsfoundry/designware_mobile_storage", rev = "f3cf970a9ca91fefb106b0cb8901552ca9e7112d" }
 # Sector 0 of a card: the MBR's partition entries and the scratch range before the first partition
 # (`kernel/src/storage_bench_steps.rs`). It left `designware_mobile_storage` for a crate of its own.
 master_boot_record = { version = "0.1.0", path = "../crates/master_boot_record" }
-device_tree_blob = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/device_tree_blob", rev = "f6b5b857e0138b2ed405145beac58b5ec8fb8f07" }
-pci_configuration_space = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/pci_configuration_space", rev = "a83bde2b6acff9fe4be83a5e369c2a2c5ce96900" }
+device_tree_blob = { version = "0.1.0-pre.4", git = "https://github.com/partsfoundry/device_tree_blob", rev = "40d36eb956fe44ae2815610e4867515ba7c5dcac" }
+pci_configuration_space = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/pci_configuration_space", rev = "50485b72c84376250084f55a5c497b2bc95e1c17" }
 # The `e1000e` NIC family's register map, descriptors and ring logic (milestone 494 (a driver for the
 # network card a PC actually has)): the kernel resets the device and programs the rings' bases from
 # it. The `Handoff` it gives `net_stack` is `driver_process_contract`'s. Same split as `pci` above.
-e1000e_ethernet = { version = "0.1.0-pre.7", git = "https://github.com/partsfoundry/e1000e_ethernet", rev = "485b65f0da90c7fbceeb92bd588d83823e4dce12" }
+e1000e_ethernet = { version = "0.1.0-pre.8", git = "https://github.com/partsfoundry/e1000e_ethernet", rev = "51ff723f37ac6225fcbb7433299f5d8aebe5da06" }
+# The link every Ethernet driver reports (`Link`, `Up`): the kernel reads the e1000e's and the designware port's in it.
+ethernet_link_state = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/ethernet_link_state", rev = "d608c86cd4e83bc9c24069e0b15bbb4b4295e133" }
 # The bus address the device crates (`e1000e`, `designware_ethernet_quality_of_service`) ask a DMA region for: one
 # type, so a processor or physical address cannot stand in for it.
 memory_address_kinds = { version = "0.1.0", git = "https://github.com/partsfoundry/memory_address_kinds", rev = "15bc377ed2e6abf1d6ecefaaddfb3003a3a23f90" }
@@ -173,8 +175,8 @@ memory_address_kinds = { version = "0.1.0", git = "https://github.com/partsfound
 # driver is mapped and the handoff it is spawned with. The kernel's extensible_host_controller_interface
 # module is its volatile half, the same split as `pci` above. The window, the
 # handoff and the driver's bring-up report are `driver_process_contract`'s.
-extensible_host_controller_interface = { version = "0.1.0-pre.7", git = "https://github.com/partsfoundry/extensible_host_controller_interface", rev = "d58cca3788faca3da0d9cfc86e0aa3c376690c7d" }
-static_elf = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/static_elf", rev = "ae5b40a72c8ed3c2fda305136c9499ab22ca4f60" }
+extensible_host_controller_interface = { version = "0.1.0-pre.8", git = "https://github.com/partsfoundry/extensible_host_controller_interface", rev = "9a5245d55d7f575256b02f0576fd745a77e89a62" }
+static_elf = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/static_elf", rev = "8f9ee56827134899d40a5e548af5b80c3c785d87" }
 page_frames = { version = "0.1.0", path = "../crates/page_frames" }
 intrusive_queue = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/intrusive_queue", rev = "6a844ebe36803bd2d1a7d6d705574e9ecee4a9db" }
 inter_process_communication = { version = "0.1.0", path = "../crates/inter_process_communication" }
@@ -206,13 +208,17 @@ memory_regions = { version = "0.1.0", path = "../crates/memory_regions" }
 # The socket contract (milestone 30, and 107's inbound half). The kernel's spawn service is what
 # *grants* a net server its listen ports, so it packs the grant with the same `listen_grant` the
 # server checks against rather than open-coding the layout of a word two programs must agree on.
-socket_contract = { version = "0.1.0", path = "../crates/socket_contract" }
-generational_table = "0.2.0"
+socket_contract = { version = "0.2.0", path = "../crates/socket_contract" }
+generational_table = "0.2.1"
 # The lock under `InterruptSafeMutualExclusionLock`: an Acquire compare-exchange and a Release store, written in
 # the
 # tree so loom can check them, the fourth retrofit of work_steal_slot's move. Its `unsafe` and what
 # checks it: nifeos/record:notes/kernel-dependency-unsafe.md. See nifeos/record:notes/interleaving.md.
 test_and_set_lock = { version = "0.1.0", path = "../crates/test_and_set_lock" }
+# The lock under `IPC_TABLES` (`InterruptSafeTicketLock`): a ticket lock, so every core's `schedule`
+# waits only for the cores that asked before it. Written in the tree so loom can check its exclusion
+# and its order, as for `test_and_set_lock`. See kernel/src/sync.rs.
+ticket_lock = { version = "0.1.0", path = "../crates/ticket_lock" }
 # The work-steal handshake (milestone 80): the one lock-free cross-core protocol in the scheduler,
 # lifted out of `cpu.rs` so a model checker can reach it. The kernel calls the checked type rather
 # than keeping a second copy of the compare-exchange, the same move `memory_regions`,
@@ -522,6 +528,12 @@ cycle_counter_grant = []
 # were built and measured, and each reshuffled up to 11 KB of code ahead of the sled, drowning the
 # shift it was meant to control. nifeos/record:notes/footprint-perturbation.md has the procedure.
 fastpath_pad = []
+# **The bench boot runs the filesystem rows alone** (milestone 1133 (filesystem operations on one
+# ext4 volume, through nife and through Linux)): `fs_read`, `fs_throughput` and `fs_operations`,
+# then `bench: done`, with none of the primitive rows before them. Those rows need no disk and
+# several of them assume one hart; the filesystem rows need the file disk and more than one. Used
+# with `--real --smp` through `--extra-features`. Name provisional.
+filesystem_rows_only = ["bench"]
 # Milestone 134's per-IPC kernel stack depth (kernel/src/ipc_stack_depth.rs): paints a thread's own
 # kernel stack before each IPC operation and scans it after, so the deepest byte one SEND, RECEIVE,
 # CALL, RECEIVE_CAPABILITY or REPLY reaches is a measurement rather than E1's estimate. `script/test` builds it

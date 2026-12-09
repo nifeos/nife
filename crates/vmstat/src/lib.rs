@@ -35,7 +35,7 @@ pub fn write_report(
     out(b"    r       free      total     in     cs busy  id\n");
     for (v, width) in [
         (s.runnable(), 5),
-        (s.free_bytes() / 1024, 11),
+        (s.free_capacity_bytes() / 1024, 11),
         (s.total_bytes() / 1024, 11),
         (s.interrupts() / seconds, 7),
         (s.context_switches() / seconds, 7),

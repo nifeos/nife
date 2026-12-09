@@ -528,7 +528,8 @@ fn page_of(space: u64, va: u64) -> (u64, current_cpu_contract::CurrentCpuPage) {
     let (phys, _) = crate::arch::mmu::translate_at(root, va).expect("no current-CPU page mapped");
     // SAFETY: a frame the space maps read-only for its thread, read here through the direct map;
     // the kernel is its only writer.
-    let page = unsafe { current_cpu_contract::CurrentCpuPage::new(mmu::phys_to_virt(phys)) };
+    let page =
+        unsafe { current_cpu_contract::CurrentCpuPage::new(mmu::phys_to_virt(phys) as *const _) };
     (phys, page)
 }
 
@@ -571,7 +572,7 @@ fn each_member_of_a_process_has_its_own_current_cpu_page() {
     );
     assert_ne!(a_phys, b_phys, "two members read one current-CPU page");
     assert!(
-        wait_for(5, || a_view.cpu().is_some() && b_view.cpu().is_some()),
+        wait_for(5, || a_view.cpu().is_ok() && b_view.cpu().is_ok()),
         "a running member's page was never published",
     );
     for (who, view) in [("first", a_view), ("second", b_view)] {
@@ -582,7 +583,7 @@ fn each_member_of_a_process_has_its_own_current_cpu_page() {
         );
         assert_eq!(
             view.allowance().map(|n| n.get()),
-            Some(online.count_ones() as usize),
+            Ok(online.count_ones() as usize),
             "the {who} member's allowance is not the online count",
         );
     }

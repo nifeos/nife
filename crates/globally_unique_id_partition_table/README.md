@@ -30,7 +30,7 @@ protective master boot record (MBR).
   are bytes in the order written. `guid::from_disk` and `guid::to_disk` are the only functions that
   see on-disk bytes, so a `Uuid` here is always in the order of Request for Comments 9562.
 - `last_logical_block_address` is inclusive. A one-block partition has `first_logical_block_address == last_logical_block_address`.
-- `entry_count * entry_bytes` from a hostile header is computed without overflow and returns an
+- `entry_count * entry_size_bytes` from a hostile header is computed without overflow and returns an
   error, never a shortened CRC.
 - `span::Span::covering` turns a byte range into whole transfers.
 - `guid::types` names the well-known type GUIDs. A system's own private types belong to that system

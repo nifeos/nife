@@ -144,7 +144,7 @@ impl AddressSpace {
     /// Idempotent: `new` reaches it for the spaces the kernel builds, and
     /// `sched::configure_thread_control_block` for the ones userspace hands over. Every failure is
     /// silent and leaves the space without a page, so a missing frame cannot stop a program
-    /// starting; the reader (`current_cpu_contract::CurrentCpuPage`) answers `None`.
+    /// starting; the reader (`current_cpu_contract::CurrentCpuPage`) refuses it as unset.
     pub fn attach_current_cpu_page(&mut self) {
         if self.current_cpu_page.is_some() {
             return;
@@ -203,7 +203,7 @@ impl AddressSpace {
             // freed only by `Drop`, so the direct-map view is live and wide enough here (the store stays inside the first `PAGE_CONTENT_BYTES`). The
             // caller is the one core switching this thread in, and a thread is on one core, so
             // this is the only writer for as long as the store takes.
-            unsafe { current_cpu_contract::publish(kernel_va, cpu) };
+            unsafe { current_cpu_contract::publish(kernel_va as *mut _, cpu) };
         }
     }
 

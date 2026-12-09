@@ -115,7 +115,7 @@ fn zone_walk_never_panics(count: u8, lengths: &[u8]) {
 // The version bytes are copied by index for the same reason as in `zone_walk_never_panics`.
 #[allow(clippy::manual_memcpy, clippy::needless_range_loop)]
 fn a_decoded_verb_table_finds_each_verb() {
-    let mut d = [0u8; verbs_descriptor_bytes(2)];
+    let mut d = [0u8; verbs_descriptor_size_bytes(2)];
     let version = VERBS_VERSION.to_le_bytes();
     for i in 0..4 {
         d[i] = version[i];
@@ -137,7 +137,7 @@ fn a_decoded_verb_table_finds_each_verb() {
     finds_each_verb(&d);
     let mut one = d;
     one[4] = 1;
-    finds_each_verb(&one[..verbs_descriptor_bytes(1)]);
+    finds_each_verb(&one[..verbs_descriptor_size_bytes(1)]);
 }
 
 /// One table of `a_decoded_verb_table_finds_each_verb`: if `decode_verbs` accepts `d`, the search

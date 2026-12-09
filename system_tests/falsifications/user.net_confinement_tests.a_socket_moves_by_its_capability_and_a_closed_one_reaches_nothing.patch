@@ -14,18 +14,17 @@ still reached a socket: ...")`. Confirmed red on 2026-10-07 (UTC) at
 code, so one patch serves every leg; riscv64 and x86_64 were not replayed by hand.
 
 diff --git a/components/src/socket_server.rs b/components/src/socket_server.rs
-index 5e2b1b9d6..f459f11e2 100644
 --- a/components/src/socket_server.rs
 +++ b/components/src/socket_server.rs
-@@ -180,10 +180,7 @@ pub(crate) fn server(mut dev: Nic, grant_word: u64) -> ! {
+@@ -233,10 +233,7 @@
                  entry,
                  arg as usize,
              ),
--            OPERATION_CLOSE => {
+-            Operation::CLOSE => {
 -                table.close(&mut iface, &mut dev, &mut sockets, entry);
 -                REPLY_OK
 -            }
-+            OPERATION_CLOSE => REPLY_OK,
-             OPERATION_ACCEPT => {
++            Operation::CLOSE => REPLY_OK,
+             Operation::ACCEPT => {
                  match tcp_accept(&mut iface, &mut dev, &mut sockets, &mut table, entry) {
                      Ok((connection, peer)) => {

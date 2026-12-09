@@ -341,8 +341,9 @@ fn receive_within(ep: u64, seconds: u64, d: Option<&Deadline>) -> Option<(u64, u
 fn free_frames() -> u64 {
     use machine_statistics_contract::word::header::FREE_FRAMES;
     use machine_statistics_contract::{PAGE_VIRTUAL_ADDRESS, atomic_word};
+    let page = PAGE_VIRTUAL_ADDRESS as usize as *const _;
     // SAFETY: the progenitor mapped the machine statistics page read-only at `PAGE_VIRTUAL_ADDRESS`.
-    unsafe { atomic_word(PAGE_VIRTUAL_ADDRESS, FREE_FRAMES) }.load(Ordering::Relaxed)
+    unsafe { atomic_word(page, FREE_FRAMES) }.load(Ordering::Relaxed)
 }
 
 /// **One capability a child is given**, in the order its slots number them.

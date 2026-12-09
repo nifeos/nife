@@ -712,14 +712,14 @@ pub mod members {
 
     /// The layout check: aligned, past the header block, in table order, no overlap, inside the
     /// partition. Arithmetic is checked, so an offset near `u64::MAX` is a break and not a wrap.
-    fn check_layout(members: &[Member], partition_bytes: u64) -> Result<(), Refusal> {
+    fn check_layout(members: &[Member], partition_size_bytes: u64) -> Result<(), Refusal> {
         let mut floor = SLOT_IMAGE_OFFSET;
         for m in members {
             if m.offset % SLOT_IMAGE_OFFSET != 0 || m.offset < floor || m.length == 0 {
                 return Err(Refusal::LayoutBreak);
             }
             let end = m.offset.checked_add(m.length).ok_or(Refusal::LayoutBreak)?;
-            if end > partition_bytes {
+            if end > partition_size_bytes {
                 return Err(Refusal::LayoutBreak);
             }
             floor = end;
@@ -735,13 +735,13 @@ pub mod members {
         /// This is the only writer: the updater writes version 2 and nothing else.
         ///
         /// Name: provisional, minted 2026-11-01 (UTC) by lane/976-part-4a-the-version-2-slot-header.
-        pub fn encode(&self, out: &mut [u8], partition_bytes: u64) -> Result<(), Refusal> {
+        pub fn encode(&self, out: &mut [u8], partition_size_bytes: u64) -> Result<(), Refusal> {
             if out.len() < BLOCK {
                 return Err(Refusal::Truncated);
             }
             let tags = self.members.map(|m| m.tag.bytes());
             check_tags(&tags)?;
-            check_layout(&self.members, partition_bytes)?;
+            check_layout(&self.members, partition_size_bytes)?;
             out[..BLOCK].fill(0);
             out[0..8].copy_from_slice(&SLOT_MAGIC);
             out[8..12].copy_from_slice(&MEMBERS_VERSION.to_le_bytes());
@@ -788,13 +788,13 @@ pub mod members {
     /// ```
     ///
     /// Name: provisional, minted 2026-11-01 (UTC) by lane/976-part-4a-the-version-2-slot-header.
-    pub fn parse(bytes: &[u8], partition_bytes: u64) -> Result<ParsedHeader, Refusal> {
+    pub fn parse(bytes: &[u8], partition_size_bytes: u64) -> Result<ParsedHeader, Refusal> {
         if bytes.len() < 12 || bytes[0..8] != SLOT_MAGIC {
             return Err(Refusal::NoHeader);
         }
         match read_u32(bytes, 8) {
             SLOT_VERSION => parse_one(bytes),
-            MEMBERS_VERSION => parse_two(bytes, partition_bytes),
+            MEMBERS_VERSION => parse_two(bytes, partition_size_bytes),
             _ => Err(Refusal::UnknownVersion),
         }
     }
@@ -809,7 +809,7 @@ pub mod members {
         }
     }
 
-    fn parse_two(bytes: &[u8], partition_bytes: u64) -> Result<ParsedHeader, Refusal> {
+    fn parse_two(bytes: &[u8], partition_size_bytes: u64) -> Result<ParsedHeader, Refusal> {
         if bytes.len() < BLOCK {
             return Err(Refusal::Truncated);
         }
@@ -840,7 +840,7 @@ pub mod members {
             m.length = read_u64(bytes, at + 16);
             m.digest.copy_from_slice(&bytes[at + 24..at + 56]);
         }
-        check_layout(&members, partition_bytes)?;
+        check_layout(&members, partition_size_bytes)?;
         Ok(ParsedHeader::Two(MemberHeader { members }))
     }
 

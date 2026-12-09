@@ -12,20 +12,17 @@ on aarch64 with `script/test --arch aarch64 --no-host --test
 the_disk_surveyor_reads_a_table_gptfdisk_wrote`.
 
 diff --git a/kernel/src/user/disk_service.rs b/kernel/src/user/disk_service.rs
-index 4b19c36ea..2ff83f91f 100644
+index a7d5fab20b..51880d37c5 100644
 --- a/kernel/src/user/disk_service.rs
 +++ b/kernel/src/user/disk_service.rs
-@@ -101,13 +101,6 @@ fn devices() -> (
-         out[n] = block_roster::Device::new(Transport::VIRTUAL_IO_PCI, i as u32);
-         n += 1;
-     }
--    for i in 0..crate::pci::count_non_volatile_memory_express_controllers() {
--        if n == out.len() {
--            break;
--        }
--        out[n] = block_roster::Device::new(Transport::NON_VOLATILE_MEMORY_EXPRESS, i as u32);
--        n += 1;
--    }
-     (out, n)
+@@ -130,10 +130,6 @@ fn devices(out: &mut [block_roster::Device]) -> Result<usize, RosterOverflow> {
+                 crate::virtual_io::count_block_devices(),
+             ),
+             (Transport::VIRTUAL_IO_PCI, crate::pci::count_block_devices()),
+-            (
+-                Transport::NON_VOLATILE_MEMORY_EXPRESS,
+-                crate::pci::count_non_volatile_memory_express_controllers(),
+-            ),
+         ],
+     )
  }
- 

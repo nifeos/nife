@@ -76,8 +76,8 @@ dependencies = [
 
 [[package]]
 name = "byte_glob"
-version = "0.1.0-pre.2"
-source = "git+https://github.com/partsfoundry/byte_glob?rev=50817b4dd4b83873a462490ffd9f2f917dfac215#50817b4dd4b83873a462490ffd9f2f917dfac215"
+version = "0.1.0-pre.3"
+source = "git+https://github.com/partsfoundry/byte_glob?rev=5e580786338eaab536f8c1aadaef17df7dcff3cc#5e580786338eaab536f8c1aadaef17df7dcff3cc"
 
 [[package]]
 name = "byteorder"
@@ -149,23 +149,24 @@ dependencies = [
 
 [[package]]
 name = "current_cpu_contract"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "moho_abi",
 ]
 
 [[package]]
 name = "designware_ethernet_quality_of_service"
-version = "0.1.0-pre.4"
-source = "git+https://github.com/partsfoundry/designware_ethernet_quality_of_service?rev=d45568e396538ec19e9010999312536eb26dcce2#d45568e396538ec19e9010999312536eb26dcce2"
+version = "0.1.0-pre.6"
+source = "git+https://github.com/partsfoundry/designware_ethernet_quality_of_service?rev=c0b224945ace3812518d0f10d2170e83bf336e53#c0b224945ace3812518d0f10d2170e83bf336e53"
 dependencies = [
+ "ethernet_link_state",
  "memory_address_kinds",
 ]
 
 [[package]]
 name = "device_tree_blob"
-version = "0.1.0-pre.2"
-source = "git+https://github.com/partsfoundry/device_tree_blob?rev=f6b5b857e0138b2ed405145beac58b5ec8fb8f07#f6b5b857e0138b2ed405145beac58b5ec8fb8f07"
+version = "0.1.0-pre.4"
+source = "git+https://github.com/partsfoundry/device_tree_blob?rev=40d36eb956fe44ae2815610e4867515ba7c5dcac#40d36eb956fe44ae2815610e4867515ba7c5dcac"
 
 [[package]]
 name = "device_tree_patch"
@@ -222,6 +223,11 @@ dependencies = [
  "env_filter",
  "log",
 ]
+
+[[package]]
+name = "ethernet_link_state"
+version = "0.1.0-pre.1"
+source = "git+https://github.com/partsfoundry/ethernet_link_state?rev=d608c86cd4e83bc9c24069e0b15bbb4b4295e133#d608c86cd4e83bc9c24069e0b15bbb4b4295e133"
 
 [[package]]
 name = "file_system_contract"
@@ -345,8 +351,8 @@ dependencies = [
 
 [[package]]
 name = "jh7110_clock_and_reset"
-version = "0.1.0-pre.3"
-source = "git+https://github.com/partsfoundry/jh7110_clock_and_reset?rev=627cf092745faad32a21ab662efc77219c36ef88#627cf092745faad32a21ab662efc77219c36ef88"
+version = "0.1.0-pre.5"
+source = "git+https://github.com/partsfoundry/jh7110_clock_and_reset?rev=bef6a0ccd73830b502937358f24b814dd5444a3b#bef6a0ccd73830b502937358f24b814dd5444a3b"
 
 [[package]]
 name = "jh7110_entropy"
@@ -506,8 +512,8 @@ checksum = "487f2ccd1e17ce8c1bfab3a65c89525af41cfad4c8659021a1e9a2aacd73b89b"
 
 [[package]]
 name = "pci_configuration_space"
-version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/pci_configuration_space?rev=a83bde2b6acff9fe4be83a5e369c2a2c5ce96900#a83bde2b6acff9fe4be83a5e369c2a2c5ce96900"
+version = "0.1.0-pre.2"
+source = "git+https://github.com/partsfoundry/pci_configuration_space?rev=50485b72c84376250084f55a5c497b2bc95e1c17#50485b72c84376250084f55a5c497b2bc95e1c17"
 
 [[package]]
 name = "plain"
@@ -669,12 +675,12 @@ checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
 
 [[package]]
 name = "socket_contract"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "static_elf"
-version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/static_elf?rev=ae5b40a72c8ed3c2fda305136c9499ab22ca4f60#ae5b40a72c8ed3c2fda305136c9499ab22ca4f60"
+version = "0.1.0-pre.2"
+source = "git+https://github.com/partsfoundry/static_elf?rev=8f9ee56827134899d40a5e548af5b80c3c785d87#8f9ee56827134899d40a5e548af5b80c3c785d87"
 
 [[package]]
 name = "subtle"
@@ -685,7 +691,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 [[package]]
 name = "subtree_scope"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/subtree_scope?rev=02115e84d1ebfee1bf3aa36cc428c78503d38b6c#02115e84d1ebfee1bf3aa36cc428c78503d38b6c"
+source = "git+https://github.com/nifeos/subtree_scope?rev=02115e84d1ebfee1bf3aa36cc428c78503d38b6c#02115e84d1ebfee1bf3aa36cc428c78503d38b6c"
 dependencies = [
  "file_system_contract",
 ]

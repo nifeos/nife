@@ -499,7 +499,10 @@ fn the_widest_set_fills_the_name_set_bytes() {
             "name {i} fits the set's bytes"
         );
     }
-    assert_eq!(set.name_bytes(), expansion::MAXIMUM_NAME_SET_BYTES);
+    assert_eq!(
+        set.total_name_size_bytes(),
+        expansion::MAXIMUM_NAME_SET_BYTES
+    );
 }
 
 /// **The planner lets a program that hears words have its whole line**: a flag-shaped
