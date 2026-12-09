@@ -397,8 +397,8 @@ source = "git+https://github.com/partsfoundry/designware_mobile_storage?rev=f3cf
 
 [[package]]
 name = "device_tree_blob"
-version = "0.1.0-pre.4"
-source = "git+https://github.com/partsfoundry/device_tree_blob?rev=40d36eb956fe44ae2815610e4867515ba7c5dcac#40d36eb956fe44ae2815610e4867515ba7c5dcac"
+version = "0.1.0-pre.5"
+source = "git+https://github.com/partsfoundry/device_tree_blob?rev=57245c30b67d5911a899a5ebdedaacb7b6224205#57245c30b67d5911a899a5ebdedaacb7b6224205"
 
 [[package]]
 name = "device_tree_patch"
