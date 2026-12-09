@@ -94,7 +94,7 @@ fn a_headers_fields_survive_the_round_trip() {
         disk_guid: Uuid::from_bytes(kani::any()),
         entry_array_logical_block_address: kani::any(),
         entry_count: kani::any(),
-        entry_bytes: kani::any(),
+        entry_size_bytes: kani::any(),
         entry_array_crc: kani::any(),
     };
     let mut block = [0u8; MINIMUM_BLOCK_BYTES];
@@ -340,17 +340,17 @@ fn the_header_crc_in_pieces_is_the_crc_of_the_whole() {
 /// Falsification: replayable `crates/globally_unique_id_partition_table/falsifications/verification.a_span_always_contains_what_was_asked_for.patch`
 #[kani::proof]
 fn a_span_always_contains_what_was_asked_for() {
-    for transfer_bytes in [1, 3, 512, 4096] {
-        a_span_contains_what_was_asked_for_at(transfer_bytes);
+    for transfer_size_bytes in [1, 3, 512, 4096] {
+        a_span_contains_what_was_asked_for_at(transfer_size_bytes);
     }
 }
 
-fn a_span_contains_what_was_asked_for_at(transfer_bytes: u64) {
+fn a_span_contains_what_was_asked_for_at(transfer_size_bytes: u64) {
     let byte_offset: u64 = kani::any();
     let len: u64 = kani::any();
     let wanted_end = u128::from(byte_offset) + u128::from(len);
-    let t = u128::from(transfer_bytes);
-    match span::Span::covering(byte_offset, len, transfer_bytes) {
+    let t = u128::from(transfer_size_bytes);
+    match span::Span::covering(byte_offset, len, transfer_size_bytes) {
         Some(s) => {
             let start = u128::from(s.first_block) * t;
             let end = start + u128::from(s.blocks) * t;
@@ -420,7 +420,7 @@ fn the_entry_array_check_is_total() {
     if let Ok(entries) = table::check_entry_array(&header, &array) {
         assert_eq!(entries.len(), entry::ENTRY_BYTES);
         assert_eq!(header.entry_count, 1);
-        assert_eq!(header.entry_bytes, entry::ENTRY_BYTES_U32);
+        assert_eq!(header.entry_size_bytes, entry::ENTRY_BYTES_U32);
     }
 }
 
@@ -467,7 +467,7 @@ fn the_table_checks_are_total_on_one_entry() {
     let fields: [u8; header::HEADER_BYTES as usize] = kani::any();
     let mut header = Header::decode_fields(&fields);
     header.entry_count = 1;
-    header.entry_bytes = entry::ENTRY_BYTES_U32;
+    header.entry_size_bytes = entry::ENTRY_BYTES_U32;
     let array: [u8; entry::ENTRY_BYTES] = kani::any();
     if let Ok(table) = PartitionTable::checked(header, &array, MINIMUM_BLOCK_BYTES) {
         assert!(

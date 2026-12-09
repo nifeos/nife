@@ -66,7 +66,7 @@ fn clock() -> (clock_service::Wiring, Holding) {
 /// names no device. `ensure` wires the service once per boot; whichever test asks first pays.
 fn entropy() -> Option<crate::sched::RendezvousId> {
     let image = program("entropy").expect("no entropy program in the initial ramdisk");
-    let w = entropy_service::ensure(image, entropy_service::Bus::Mmio)?;
+    let w = entropy_service::ensure(image, entropy_service::Bus::Pci)?;
     if let Some(report) = w.wait_for_ready() {
         assert_eq!(
             report[0],
@@ -81,7 +81,7 @@ fn entropy() -> Option<crate::sched::RendezvousId> {
 /// Whether this machine has no source of unguessable bytes for the client's nonce, which the client
 /// refuses the network without (`without_entropy_the_client_refuses_rather_than_guessing`), as in
 /// `disk_tests`, `credential_tests` and `entropy_tests`. x86_64's runner attaches no virtio-rng
-/// (nifeos/record:notes/x86-port.md); both QEMU `virt` boards have one on mmio.
+/// (nifeos/record:notes/x86-port.md); both QEMU `virt` boards have one on PCIe.
 ///
 /// It goes through [`entropy`], never `ensure` directly: the first `ensure` caller gets the
 /// service's `ready` endpoint, which the service sends on, blocking, so a discarded `Wiring` parks
@@ -172,7 +172,7 @@ fn an_ntp_exchange_reaches_the_clock_as_a_proposal() {
         crate::testing::skip!(clock_service::NO_RTC);
     }
     if machine_has_no_entropy() {
-        crate::testing::skip!("no virtio-rng device on the mmio bus (NIFE_RNG not set?)");
+        crate::testing::skip!("no virtio-rng device on the pcie bus (NIFE_RNG not set?)");
     }
     let (clock, clock_held) = clock();
     let before = clock.page().read();
@@ -255,7 +255,7 @@ fn a_reply_that_fails_validation_never_becomes_a_proposal() {
         crate::testing::skip!(clock_service::NO_RTC);
     }
     if machine_has_no_entropy() {
-        crate::testing::skip!("no virtio-rng device on the mmio bus (NIFE_RNG not set?)");
+        crate::testing::skip!("no virtio-rng device on the pcie bus (NIFE_RNG not set?)");
     }
     let (clock, clock_held) = clock();
     let before = clock.page().read();
@@ -316,7 +316,7 @@ fn a_proposal_outside_the_policy_is_refused_by_the_service() {
         crate::testing::skip!(clock_service::NO_RTC);
     }
     if machine_has_no_entropy() {
-        crate::testing::skip!("no virtio-rng device on the mmio bus (NIFE_RNG not set?)");
+        crate::testing::skip!("no virtio-rng device on the pcie bus (NIFE_RNG not set?)");
     }
     let (clock, clock_held) = clock();
     let before = clock.page().read();
@@ -436,7 +436,7 @@ fn the_nonce_on_the_wire_is_random_and_is_not_the_clock() {
         crate::testing::skip!(clock_service::NO_RTC);
     }
     if machine_has_no_entropy() {
-        crate::testing::skip!("no virtio-rng device on the mmio bus (NIFE_RNG not set?)");
+        crate::testing::skip!("no virtio-rng device on the pcie bus (NIFE_RNG not set?)");
     }
     let (clock, clock_held) = clock();
     let claimed = clock.wall_nanoseconds() + NANOSECONDS_PER_SECOND / 2;

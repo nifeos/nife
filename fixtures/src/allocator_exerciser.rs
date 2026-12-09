@@ -96,17 +96,17 @@ fn start(_x0: u64, _x1: u64, _x2: u64) -> ! {
     drop(v);
     drop(s);
     drop(m);
-    let committed_before = HEAP.committed_bytes();
+    let committed_before = HEAP.committed_size_bytes();
     let big: Vec<u8> = alloc::vec![0xA5; 128 * 1024];
     assert_eq!(big.len(), 128 * 1024);
     assert_eq!(
-        HEAP.committed_bytes(),
+        HEAP.committed_size_bytes(),
         committed_before,
         "reuse must not grow the heap"
     );
     drop(big);
 
-    send(REPORT, MAGIC, HEAP.committed_bytes(), 0);
+    send(REPORT, MAGIC, HEAP.committed_size_bytes(), 0);
     exit();
 }
 

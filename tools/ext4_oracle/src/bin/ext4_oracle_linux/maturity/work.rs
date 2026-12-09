@@ -302,7 +302,7 @@ fn enospc(fill: Option<Fill>) -> Vec<Vec<Op>> {
 }
 
 /// The bytes the workload asks to write, for write amplification.
-pub(crate) fn user_bytes(groups: &[Vec<Op>]) -> u64 {
+pub(crate) fn total_user_bytes(groups: &[Vec<Op>]) -> u64 {
     groups
         .iter()
         .flatten()

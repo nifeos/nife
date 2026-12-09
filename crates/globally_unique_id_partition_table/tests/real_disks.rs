@@ -45,7 +45,7 @@ fn sgdisk_writes_a_table_we_accept_whole() {
     let (header, array) = primary(SGDISK_HEAD);
     let table = PartitionTable::parse(header, array).expect("sgdisk writes a valid GPT");
 
-    assert_eq!(table.block_bytes(), BLOCK);
+    assert_eq!(table.block_size_bytes(), BLOCK);
     assert_eq!(table.block_count(), BLOCKS);
     assert_eq!(
         table.disk_guid(),

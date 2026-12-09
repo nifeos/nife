@@ -71,45 +71,6 @@ const NET_CLIENT_OK: u64 = 1;
 #[cfg(target_arch = "aarch64")]
 const NET_CLIENT_NO_ANSWER: u64 = 2;
 
-/// **A userspace driver completes a DHCP round trip over virtio-net.** Milestone 30, end to
-/// end, and the proof the multi-queue confinement carries a real NIC.
-///
-/// The kernel enumerates the NIC and hands a driver at EL0 a confined `VirtualIo` capability, a DMA
-/// page, and an interrupt. The driver brings up BOTH virtqueues (receive = 0, transmit = 1),
-/// posts a receive buffer, transmits a hand-built DHCP DISCOVER, and waits for QEMU user-mode
-/// networking's OFFER. It reports the offered address, which must land in slirp's 10.0.2.0/24.
-/// Because a valid OFFER for our transaction is the only path to that report, a match proves the
-/// DISCOVER left (TX) and the OFFER returned (RX), across both queues and both directions of the
-/// confinement, with no TCP/IP stack in the loop.
-// RISC-V twin:
-// `riscv64_virtual_io_tests::a_userspace_driver_completes_a_dhcp_round_trip_over_virtual_io_net`. Gated here
-// rather than run twice: that module drives the same property on the other instruction set through
-// the same `block_driver` and `net_stack` binaries, and a second copy would double the suite's
-// slowest tests to prove nothing.
-#[cfg(target_arch = "aarch64")]
-/// Falsification: unfalsified. Nobody has yet broken the code it guards to watch this test go
-/// red.
-#[test_case]
-fn a_userspace_driver_completes_a_dhcp_round_trip_over_virtual_io_net() {
-    let Some(report) = virtual_io_service::start_net(blk_image()) else {
-        // No NIC on this run (a bare boot). The test runners always attach one, so this
-        // branch is not the parity gate. See helpers/qemu-runner-*.sh (NIFE_NET).
-        crate::testing::skip!("no virtio-net device attached");
-    };
-
-    let yiaddr = sched::ipc_receive(report)[0] as u32;
-    assert_eq!(
-        yiaddr & 0xffff_ff00,
-        0x0A00_0200,
-        "the DHCP OFFER's yiaddr {yiaddr:#010x} is not in QEMU slirp's 10.0.2.0/24: the round \
-         trip did not complete correctly",
-    );
-    // No fresh routed interrupt is asserted, unlike the disk read test: the net driver's completion
-    // is the used ring advancing, not one interrupt per operation (nifeos/record:notes/dma.md), and the suite
-    // shares one NIC across many drivers, so a prior operator's leftover completion can be consumed
-    // as a stale wakeup. The OFFER round trip is the proof the interrupt path carried it.
-}
-
 /// The same DHCP round trip over the PCIe transport, behind the IOMMU (milestone 30, §20): the
 /// NIC is confined in hardware to its DMA region, and the driver binary is byte-identical to the
 /// mmio one. Proves the multi-queue confinement and the net driver work over the bus real
@@ -143,41 +104,6 @@ fn a_userspace_driver_completes_a_dhcp_round_trip_over_virtual_io_net_pci() {
     );
 }
 
-/// **The net server: smoltcp running DHCP over the confined NIC** (milestone 30, piece 3). The
-/// integration proof and the thesis headline for networking: a real, reused TCP/IP stack
-/// (smoltcp, not hand-built) runs entirely at EL0, brings the NIC up through the `VirtualIo`
-/// capability, and completes a DHCP handshake against QEMU user-mode networking. The kernel
-/// knows nothing about DHCP; it owns only the DMA confinement. The server reports the acquired
-/// address, which must land in slirp's 10.0.2.0/24, so only a real DHCP round trip driven by
-/// smoltcp over the confined NIC can produce it.
-// RISC-V twin: `riscv64_virtual_io_tests::the_net_server_acquires_a_dhcp_lease_over_smoltcp`. Gated here
-// rather than run twice: that module drives the same property on the other instruction set through
-// the same `block_driver` and `net_stack` binaries, and a second copy would double the suite's
-// slowest tests to prove nothing.
-#[cfg(target_arch = "aarch64")]
-#[test_case]
-fn the_net_server_acquires_a_dhcp_lease_over_smoltcp() {
-    let Some((report, net)) = virtual_io_service::start_net_server(net_stack_image()) else {
-        crate::testing::skip!("no virtio-net device attached");
-    };
-    let [addr, nameserver, ..] = sched::ipc_receive(report);
-    let addr = addr as u32;
-    assert_eq!(
-        addr & 0xffff_ff00,
-        0x0A00_0200,
-        "smoltcp's DHCP lease {addr:#010x} is not in QEMU slirp's 10.0.2.0/24",
-    );
-    // slirp's DHCP names 10.0.2.3 as the DNS server, and the lease report carries it in its second
-    // word (`socket_contract::lease`, provisional) for a resolver's spawner (§248 (the name
-    // resolver is its own confined program)).
-    assert_eq!(
-        socket_contract::lease::word_to_ipv4(nameserver),
-        Some([10, 0, 2, 3]),
-        "the lease report did not carry slirp's DNS server (word {nameserver:#x})",
-    );
-    net.release_or_fail("a net test's net_stack");
-}
-
 /// The net server over the PCIe transport, behind the IOMMU (milestone 30, §20): smoltcp drives
 /// a NIC confined in hardware and still gets its lease.
 // RISC-V twin: `riscv64_virtual_io_tests::the_net_server_acquires_a_dhcp_lease_over_smoltcp_pci`. Gated
@@ -190,11 +116,22 @@ fn the_net_server_acquires_a_dhcp_lease_over_smoltcp_pci() {
     let Some((report, net)) = virtual_io_service::start_net_server_pci(net_stack_image()) else {
         crate::testing::skip!("no virtio-net-pci device attached");
     };
-    let addr = sched::ipc_receive(report)[0] as u32;
+    let [addr, nameserver, ..] = sched::ipc_receive(report);
+    let addr = addr as u32;
     assert_eq!(
         addr & 0xffff_ff00,
         0x0A00_0200,
         "smoltcp's DHCP lease {addr:#010x} over PCIe is not in QEMU slirp's 10.0.2.0/24",
+    );
+    // slirp's DHCP names 10.0.2.3 as the DNS server, and the lease report carries it in its second
+    // word (`socket_contract::lease`, provisional) for a resolver's spawner (§248 (the name
+    // resolver is its own confined program)).
+    assert_eq!(
+        socket_contract::lease::Ipv4::decode(nameserver)
+            .ok()
+            .map(|address| address.octets()),
+        Some([10, 0, 2, 3]),
+        "the lease report did not carry slirp's DNS server (word {nameserver:#x})",
     );
     // Milestone 1202 (direct transports for the other four virtio drivers): a NIC the runner's
     // IOMMU confines is granted direct, its port grant in the device handoff record.
@@ -202,40 +139,6 @@ fn the_net_server_acquires_a_dhcp_lease_over_smoltcp_pci() {
         virtual_io_service::pci_network_was_granted_direct() == Some(true)
             || !crate::iommu::is_active(),
         "the runner's IOMMU confines the PCI NIC, yet the default granted it mediated",
-    );
-    net.release_or_fail("a net test's net_stack");
-}
-
-/// **The socket contract, UDP end to end** (milestone 30 (the network stack as a confined
-/// component), piece 3 phase B; DECISIONS §25 (socket identity)). A client process holds a `Stack`
-/// rendezvous and its own untyped, mints a shared frame, delegates it, opens a UDP socket by id,
-/// sends a datagram, and reads the reply back through the same frame. No ambient network: it acts
-/// only through its granted capability, and the bytes cross in the frame, never in a message. The
-/// whole path, client to `net_stack` to smoltcp to the confined NIC, over the mmio transport.
-///
-/// The peer is slirp's own TFTP server (10.0.2.2:69), served inside libslirp, so the exchange is
-/// deterministic and never leaves the emulator. 10.0.2.3:53 is not a local resolver: libslirp NATs
-/// it to the host's nameserver, which fails about 2.5% of queries (measured), so it cannot gate.
-// RISC-V twin:
-// `riscv64_virtual_io_tests::a_client_completes_a_udp_round_trip_through_the_socket_contract`. Gated here
-// rather than run twice: that module drives the same property on the other instruction set through
-// the same `block_driver` and `net_stack` binaries, and a second copy would double the suite's
-// slowest tests to prove nothing.
-#[cfg(target_arch = "aarch64")]
-#[test_case]
-fn a_client_completes_a_udp_round_trip_through_the_socket_contract() {
-    let Some((report, net)) = virtual_io_service::start_net_stack(
-        net_stack_image(),
-        NET_TEST_UDP_TFTP,
-        false,
-        virtual_io_service::NO_PORTS,
-    ) else {
-        crate::testing::skip!("no virtio-net device attached");
-    };
-    let verdict = sched::ipc_receive(report)[0];
-    assert_eq!(
-        verdict, NET_CLIENT_OK,
-        "the UDP round trip against slirp's TFTP server failed (client code {verdict:#x})",
     );
     net.release_or_fail("a net test's net_stack");
 }
@@ -334,7 +237,7 @@ fn a_name_resolves_through_the_stack_and_a_real_one_when_the_host_answers() {
         false,
         virtual_io_service::NO_PORTS,
     ) else {
-        crate::testing::skip!("no virtio-net device attached");
+        crate::testing::skip!("no second virtio-net-pci device attached");
     };
     let [gating, real, ..] = sched::ipc_receive(report);
     assert_eq!(
@@ -357,34 +260,6 @@ fn a_name_resolves_through_the_stack_and_a_real_one_when_the_host_answers() {
         "a DNS response came back from the host's resolver but was not a valid answer to our \
          query (client code {real:#x}): a defect here, not a network problem",
     );
-}
-
-/// **The socket contract, TCP end to end** (milestone 30, piece 3 phase B). A client opens a TCP
-/// socket by id, connects to slirp's guestfwd echo peer (10.0.2.9:7777, piped to `/bin/cat`),
-/// sends a payload, receives the echo, and closes. The full round trip, handshake through
-/// bidirectional data to teardown, deterministic and zero-host-setup (nothing outlives QEMU),
-/// through the client, `net_stack`, smoltcp, and the confined NIC.
-// RISC-V twin: `riscv64_virtual_io_tests::a_client_echoes_over_tcp_through_the_socket_contract`. Gated
-// here rather than run twice: that module drives the same property on the other instruction set
-// through the same `block_driver` and `net_stack` binaries, and a second copy would double the
-// suite's slowest tests to prove nothing.
-#[cfg(target_arch = "aarch64")]
-#[test_case]
-fn a_client_echoes_over_tcp_through_the_socket_contract() {
-    let Some((report, net)) = virtual_io_service::start_net_stack(
-        net_stack_image(),
-        NET_TEST_TCP_ECHO,
-        false,
-        virtual_io_service::NO_PORTS,
-    ) else {
-        crate::testing::skip!("no virtio-net device attached");
-    };
-    let verdict = sched::ipc_receive(report)[0];
-    assert_eq!(
-        verdict, NET_CLIENT_OK,
-        "the TCP echo round trip through the socket contract failed (client code {verdict:#x})",
-    );
-    net.release_or_fail("a net test's net_stack");
 }
 
 /// **A package fetched over plain HTTP is accepted only by the digest the image vouches for**
@@ -410,7 +285,7 @@ fn a_package_fetched_over_http_is_accepted_only_by_the_image_digest() {
         catalogue.len() as u64,
         catalogue,
     ) else {
-        crate::testing::skip!("no virtio-net device attached");
+        crate::testing::skip!("no second virtio-net-pci device attached");
     };
     let [genuine, tampered, ..] = sched::ipc_receive(report);
     assert_eq!(
@@ -468,7 +343,7 @@ fn a_reopened_socket_id_connects_again_over_tcp() {
         false,
         virtual_io_service::NO_PORTS,
     ) else {
-        crate::testing::skip!("no virtio-net device attached");
+        crate::testing::skip!("no second virtio-net-pci device attached");
     };
     let verdict = sched::ipc_receive(report)[0];
     assert_eq!(
@@ -505,7 +380,7 @@ fn a_host_process_connects_to_the_guest_and_is_answered() {
                 | socket_contract::udp_bind_grant(NET_UDP_GRANT_BOTTOM, NET_UDP_GRANT_TOP),
         ),
     ) else {
-        crate::testing::skip!("no virtio-net device attached");
+        crate::testing::skip!("no second virtio-net-pci device attached");
     };
     // E2 (milestone 134, nifeos/record:design/roadmap/0134-the-measurements-that-decide.md): the thread census on
     // the customer path. Every process this topology needs is spawned by now, and each is a
@@ -574,7 +449,7 @@ fn std_net_runs_over_the_socket_contract() {
         std_exerciser_image(),
         virtual_io_service::NO_PORTS,
     ) else {
-        crate::testing::skip!("no virtio-net device attached");
+        crate::testing::skip!("no second virtio-net-pci device attached");
     };
 
     assert_std_transcript_from(report, writer, STD_NET_EXPECTED, "std net", false);
@@ -605,7 +480,7 @@ fn a_std_program_serves_a_granted_listening_port() {
             NET_LISTEN_PORT,
         )),
     ) else {
-        crate::testing::skip!("no virtio-net device attached");
+        crate::testing::skip!("no second virtio-net-pci device attached");
     };
 
     assert_std_transcript_from(report, writer, STD_LISTEN_EXPECTED, "std listen", true);

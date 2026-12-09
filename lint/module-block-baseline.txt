@@ -364,11 +364,9 @@ crates/allocation_cache/src/lib.rs::Cache
 
 
 
-crates/allocation_cache/src/lib.rs::cached_bytes
 
 crates/allocation_cache/src/lib.rs::class
 
-crates/allocation_cache/src/lib.rs::class_bytes
 
 crates/allocation_cache/src/lib.rs::count
 
@@ -2409,7 +2407,6 @@ crates/globally_unique_id_partition_table/src/span.rs
 
 crates/globally_unique_id_partition_table/src/span.rs::Span
 
-crates/globally_unique_id_partition_table/src/span.rs::buffer_bytes
 
 crates/globally_unique_id_partition_table/src/span.rs::covering
 
@@ -4334,7 +4331,6 @@ crates/page_frames/src/lib.rs::alloc
 
 crates/page_frames/src/lib.rs::alloc_contiguous
 
-crates/page_frames/src/lib.rs::bitmap_bytes
 
 crates/page_frames/src/lib.rs::containing
 
@@ -4456,7 +4452,6 @@ crates/page_tables/src/page_size.rs::PAGE_SIZE
 
 crates/page_tables/src/page_size.rs::PageSize
 
-crates/page_tables/src/page_size.rs::bytes
 
 crates/page_tables/src/page_size.rs::largest_fitting
 
@@ -5038,9 +5033,6 @@ crates/soak_page/src/lib.rs::rounds
 
 crates/soak_page/src/lib.rs::wakes
 
-crates/socket_contract/src/lib.rs::CONNECT_ESTABLISHED
-
-crates/socket_contract/src/lib.rs::CONNECT_REFUSED
 
 
 
@@ -5055,24 +5047,16 @@ crates/socket_contract/src/lib.rs::CONNECT_REFUSED
 
 
 
-crates/socket_contract/src/lib.rs::OPERATION_ACCEPT
 
 
-crates/socket_contract/src/lib.rs::OPERATION_BIND_UDP
 
-crates/socket_contract/src/lib.rs::OPERATION_CLOSE
 
-crates/socket_contract/src/lib.rs::OPERATION_CONNECT
 
-crates/socket_contract/src/lib.rs::OPERATION_LISTEN
 
-crates/socket_contract/src/lib.rs::OPERATION_OPEN_TCP
 
-crates/socket_contract/src/lib.rs::OPERATION_OPEN_UDP
 
-crates/socket_contract/src/lib.rs::OPERATION_RECEIVE
 
-crates/socket_contract/src/lib.rs::OPERATION_SEND
+
 
 
 
@@ -5305,7 +5289,6 @@ crates/stick_maker/src/write.rs
 
 crates/stick_maker/src/write.rs::Written
 
-crates/stick_maker/src/write.rs::replaced_bytes
 
 crates/stick_maker/src/write.rs::write_one
 

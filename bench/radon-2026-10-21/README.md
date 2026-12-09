@@ -9,7 +9,7 @@ with `briefs/bench-session.md` step 6's `tr`; the raw captures are not committed
 | `890-card-fallback.log` | 1 | none fetched: `nothing came over the network, falling back to the card` |
 | `890-boot-to-prompt.log` | 2 and 3 | `main` at `cda4ceb55`, `script/board-image --tftp`, SEALED |
 | `storage-bench-read.log` | 4 | pull request #2486's head `54c8e773b`, `script/board-image --tftp --extra-features storage_bench`, SEALED |
-| `README-225.md` | 5 on | milestone 225 (run the soak on radon, argon and xenon)'s reboot draws |
+| `README-225.md` | 5 on | milestone 225 (run the soak on radon and xenon)'s reboot draws |
 
 Before the first boot the same tree's QEMU rehearsal, `script/soak-test --arch riscv64 --for 45s`,
 was clean: 760,115 round trips in 40 s, 4,206 crossings, `refused=0 mismatch=0 stalled=0`.

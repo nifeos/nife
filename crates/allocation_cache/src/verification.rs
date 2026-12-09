@@ -20,7 +20,7 @@ fn a_request_lands_in_a_class_that_holds_it() {
         Some(c) => {
             assert!(c.index() < CLASSES);
             assert!(align <= GRID_BYTES && size <= MAXIMUM_CLASS_BYTES);
-            let bytes = class_bytes(c);
+            let bytes = class_size_bytes(c);
             assert!(bytes >= size);
             assert!(bytes > size.saturating_sub(1) && bytes < size.max(1) + GRID_BYTES);
             assert!(bytes.is_multiple_of(GRID_BYTES));
@@ -67,17 +67,17 @@ fn a_pop_returns_the_block_last_pushed() {
     // SAFETY: inside `arena`, one largest class past its start.
     let second = NonNull::new(unsafe { base.add(MAXIMUM_CLASS_BYTES) }).unwrap();
     let mut cache = Cache::new();
-    // SAFETY: each block is `class_bytes(c)` writable, grid-aligned bytes of `arena`, disjoint.
+    // SAFETY: each block is `class_size_bytes(c)` writable, grid-aligned bytes of `arena`, disjoint.
     assert!(unsafe { cache.push(c, first) }.is_ok());
     // SAFETY: as above.
     assert!(unsafe { cache.push(c, second) }.is_ok());
     assert!(cache.count(c) == 2);
-    assert!(cache.cached_bytes() == 2 * class_bytes(c));
+    assert!(cache.cached_size_bytes() == 2 * class_size_bytes(c));
     assert!(cache.pop(c) == Some(second));
     assert!(cache.count(c) == 1);
     assert!(cache.pop(c) == Some(first));
     assert!(cache.pop(c).is_none());
-    assert!(cache.cached_bytes() == 0);
+    assert!(cache.cached_size_bytes() == 0);
 }
 
 /// **A class never holds more than [`BLOCKS_PER_CLASS`] blocks**: after that many pushes the next
@@ -104,7 +104,7 @@ fn a_class_never_holds_more_than_its_bound() {
     // SAFETY: refused before the block is touched.
     assert!(unsafe { cache.push(c, extra) } == Err(extra));
     assert!(cache.count(c) == BLOCKS_PER_CLASS);
-    assert!(cache.cached_bytes() == BLOCKS_PER_CLASS * GRID_BYTES);
+    assert!(cache.cached_size_bytes() == BLOCKS_PER_CLASS * GRID_BYTES);
     // The arena owns the blocks the cache holds, so the cache is not dropped with them in it.
     core::mem::forget(cache);
 }
@@ -123,10 +123,10 @@ fn a_push_to_one_class_leaves_the_others_alone() {
     let mut arena = [0u128; CLASSES];
     let block = NonNull::new(arena.as_mut_ptr().cast::<u8>()).unwrap();
     let mut cache = Cache::new();
-    // SAFETY: `arena` is 256 writable, grid-aligned bytes, at least `class_bytes(pushed)`.
+    // SAFETY: `arena` is 256 writable, grid-aligned bytes, at least `class_size_bytes(pushed)`.
     assert!(unsafe { cache.push(pushed, block) }.is_ok());
     assert!(cache.count(pushed) == 1);
     assert!(cache.count(other) == usize::from(other == pushed));
-    assert!(cache.cached_bytes() == class_bytes(pushed));
+    assert!(cache.cached_size_bytes() == class_size_bytes(pushed));
     assert!(cache.pop(pushed) == Some(block));
 }

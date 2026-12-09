@@ -1,6 +1,6 @@
 [package]
 name = "socket_contract"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.88"
 description = "The socket contract: the operations, reply words, port grants and shared-frame layout a network stack and its clients agree on, each socket being its own capability"

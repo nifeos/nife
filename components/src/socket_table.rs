@@ -158,7 +158,7 @@ impl Table {
         capability_delete(minted);
     }
 
-    /// `OPERATION_ATTACH_SHARED_PAGE`: map `frame` writable at the window of the socket `badge`
+    /// `Operation::ATTACH_SHARED_PAGE`: map `frame` writable at the window of the socket `badge`
     /// names, paid for from `net_stack`'s untyped, and drop the capability (the mapping outlives
     /// it). A badge that names no open socket, or names a listener, which carries no bytes, gets
     /// nothing, and the frame is dropped. A second attach replaces the first page.
@@ -237,7 +237,7 @@ impl Table {
     }
 }
 
-/// `OPERATION_OPEN_UDP`: a UDP socket on an ephemeral port, in a free entry.
+/// `Operation::OPEN_UDP`: a UDP socket on an ephemeral port, in a free entry.
 pub(crate) fn open_udp(
     sockets: &mut SocketSet,
     table: &mut Table,
@@ -253,7 +253,7 @@ pub(crate) fn open_udp(
     Ok((entry, REPLY_OK))
 }
 
-/// `OPERATION_OPEN_TCP`: an unconnected TCP socket with an ephemeral port, in a free entry.
+/// `Operation::OPEN_TCP`: an unconnected TCP socket with an ephemeral port, in a free entry.
 pub(crate) fn open_tcp(
     sockets: &mut SocketSet,
     table: &mut Table,

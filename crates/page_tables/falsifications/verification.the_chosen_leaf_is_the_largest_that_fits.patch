@@ -7,7 +7,7 @@ so does every translation. What is lost is the saving, silently, which is exactl
 failure a completeness property exists to catch: a direct map in 2 MiB leaves where
 the machine offered 1 GiB ones.
 
-Expected to fail: `assert!(literal_bytes(size) >= want, ...)` with `candidate` and
+Expected to fail: `assert!(literal_size_bytes(size) >= want, ...)` with `candidate` and
 `largest` both `OneGibibyte` and a 1 GiB-aligned span of at least 1 GiB.
 
 diff --git a/crates/page_tables/src/page_size.rs b/crates/page_tables/src/page_size.rs

@@ -85,7 +85,7 @@ fn read_capacity_10_parse_is_total_and_sends_the_sentinel_to_read_capacity_16() 
             assert!(block != 0 && last != u32::MAX);
             assert!(capacity.last_logical_block_address() == u64::from(last));
             assert!(capacity.logical_block_count() == u64::from(last) + 1);
-            assert!(capacity.logical_block_length_bytes() == block);
+            assert!(capacity.logical_block_size_bytes() == block);
         }
     }
 }
@@ -124,7 +124,7 @@ fn read_capacity_16_parse_is_total_and_its_block_count_never_overflows() {
             assert!(block != 0 && last != u64::MAX);
             assert!(capacity.last_logical_block_address() == last);
             assert!(capacity.logical_block_count() == last + 1);
-            assert!(capacity.logical_block_length_bytes() == block);
+            assert!(capacity.logical_block_size_bytes() == block);
         }
     }
 }

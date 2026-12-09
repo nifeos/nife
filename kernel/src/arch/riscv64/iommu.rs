@@ -116,9 +116,9 @@ struct Iommu {
     /// its leaf exists.
     ddt: u64, // [I]
     /// The device context size: 64 bytes with `MSI_FLAT`, else 32, decided once at init.
-    dc_bytes: u64, // [I]
+    dc_size_bytes: u64, // [I]
     /// `CAPS.MSI_FLAT`: whether this unit offers the flat MSI page table, for the machine
-    /// description. A capability, kept apart from the layout [`Self::dc_bytes`] it implies.
+    /// description. A capability, kept apart from the layout [`Self::dc_size_bytes`] it implies.
     msi_flat: bool, // [I]
     cq: u64,   // [I]
     cq_tail: u32, // [I]
@@ -182,31 +182,31 @@ struct DirectoryPosition {
     offset: u64,
 }
 
-/// How many requester ids the two-level directory holds with `dc_bytes`-long contexts: 512 leaves
+/// How many requester ids the two-level directory holds with `dc_size_bytes`-long contexts: 512 leaves
 /// of one frame each, so 32768 extended (64-byte) contexts or 65536 base (32-byte) ones.
 ///
 /// Name: provisional.
-const fn directory_limit(dc_bytes: u64) -> u64 {
-    ROOT_ENTRIES as u64 * (page_frames::FRAME_BYTES / dc_bytes)
+const fn directory_limit(dc_size_bytes: u64) -> u64 {
+    ROOT_ENTRIES as u64 * (page_frames::FRAME_BYTES / dc_size_bytes)
 }
 
-/// **Where device `rid`'s context sits** in the two-level directory of `dc_bytes`-long contexts,
+/// **Where device `rid`'s context sits** in the two-level directory of `dc_size_bytes`-long contexts,
 /// or `None` past it. This is the only thing between a requester id and a raw write, so it is a
 /// function of its own, and a refusal is a value and never a panic: a requester id comes from the
 /// bus. `no_device_can_reach_another_devices_context` proves it.
 ///
-/// The split is the spec's: a leaf frame holds `FRAME_BYTES / dc_bytes` contexts, so `DDI[0]` is 6
+/// The split is the spec's: a leaf frame holds `FRAME_BYTES / dc_size_bytes` contexts, so `DDI[0]` is 6
 /// bits extended or 7 base, and `DDI[1]` is the next 9.
 ///
 /// Name: provisional.
-fn directory_position(rid: u32, dc_bytes: u64) -> Option<DirectoryPosition> {
-    if rid as u64 >= directory_limit(dc_bytes) {
+fn directory_position(rid: u32, dc_size_bytes: u64) -> Option<DirectoryPosition> {
+    if rid as u64 >= directory_limit(dc_size_bytes) {
         return None;
     }
-    let per_leaf = page_frames::FRAME_BYTES / dc_bytes;
+    let per_leaf = page_frames::FRAME_BYTES / dc_size_bytes;
     Some(DirectoryPosition {
         leaf: (rid as u64 / per_leaf) as usize,
-        offset: (rid as u64 % per_leaf) * dc_bytes,
+        offset: (rid as u64 % per_leaf) * dc_size_bytes,
     })
 }
 
@@ -282,7 +282,7 @@ pub fn initialize(base: u64) {
     );
     // MSI_FLAT widens the device context to 64 bytes. Silicon without MSI may report 32.
     let msi_flat = caps & CAP_MSI_FLAT != 0;
-    let dc_bytes = if msi_flat { 64 } else { 32 };
+    let dc_size_bytes = if msi_flat { 64 } else { 32 };
 
     // Little-endian, wire-signaled interrupts off (we poll both queues).
     w32(base, FCTL, 0);
@@ -312,7 +312,7 @@ pub fn initialize(base: u64) {
     *g = Some(Iommu {
         base,
         ddt,
-        dc_bytes,
+        dc_size_bytes,
         msi_flat,
         cq,
         cq_tail: 0,
@@ -334,7 +334,7 @@ pub(crate) fn print_summary() {
             "  iommu            : riscv-iommu at {:#018x}, two-level device directory of {} ids, \
              default-deny, translating, MSI page table {} (mode off)",
             s.base,
-            directory_limit(s.dc_bytes),
+            directory_limit(s.dc_size_bytes),
             if s.msi_flat { "offered" } else { "absent" },
         ),
         None => crate::println!(
@@ -444,22 +444,23 @@ fn leaf_at(s: &mut Iommu, index: usize) -> Option<u64> {
 pub fn attach(rid: u32, root: u64, pscid: u16) -> Result<(), AttachError> {
     let mut g = IOMMU.lock();
     let s = g.as_mut().expect("IOMMU attach before initialize");
-    let position = directory_position(rid, s.dc_bytes).ok_or(AttachError::BeyondDeviceTable {
-        requester_id: rid,
-        limit: directory_limit(s.dc_bytes) as u32,
-    })?;
+    let position =
+        directory_position(rid, s.dc_size_bytes).ok_or(AttachError::BeyondDeviceTable {
+            requester_id: rid,
+            limit: directory_limit(s.dc_size_bytes) as u32,
+        })?;
     let leaf = leaf_at(s, position.leaf).ok_or(AttachError::NoFrameForTable)?;
     let words = device_context(root, pscid);
 
     // The valid bit last, after a barrier, so the IOMMU never sees a valid entry with a stale root.
     let dc = phys_to_virt(leaf + position.offset) as *mut u64;
     // SAFETY: the leaf is a kernel-owned frame; `directory_position` bounds the offset so the whole
-    // `dc_bytes`-long entry lies inside it.
+    // `dc_size_bytes`-long entry lies inside it.
     unsafe {
         core::ptr::write_volatile(dc.add(1), words[1]); // iohgatp: Bare
         core::ptr::write_volatile(dc.add(2), words[2]); // ta
         core::ptr::write_volatile(dc.add(3), words[3]); // fsc = iosatp
-        if s.dc_bytes == 64 {
+        if s.dc_size_bytes == 64 {
             for (i, &w) in words.iter().enumerate().skip(4) {
                 core::ptr::write_volatile(dc.add(i), w); // msiptp, mask, pattern, reserved
             }
@@ -587,11 +588,11 @@ mod proofs {
         let a: u32 = kani::any();
         let b: u32 = kani::any();
         let extended: bool = kani::any();
-        let dc_bytes: u64 = if extended { 64 } else { 32 };
+        let dc_size_bytes: u64 = if extended { 64 } else { 32 };
 
         let (pa, pb) = (
-            directory_position(a, dc_bytes),
-            directory_position(b, dc_bytes),
+            directory_position(a, dc_size_bytes),
+            directory_position(b, dc_size_bytes),
         );
         // Stated as the spec's device_id widths for a two-level directory, not as the function's
         // own expression: 15 bits extended, 16 base.
@@ -625,7 +626,7 @@ mod proofs {
             "every admitted device's leaf has an entry in the root frame"
         );
         assert!(
-            pa.offset + dc_bytes <= page_frames::FRAME_BYTES,
+            pa.offset + dc_size_bytes <= page_frames::FRAME_BYTES,
             "every context the bound admits lies inside its leaf's single frame"
         );
         assert!(
@@ -635,8 +636,8 @@ mod proofs {
         assert!(
             a == b
                 || pa.leaf != pb.leaf
-                || pa.offset + dc_bytes <= pb.offset
-                || pb.offset + dc_bytes <= pa.offset,
+                || pa.offset + dc_size_bytes <= pb.offset
+                || pb.offset + dc_size_bytes <= pa.offset,
             "two different devices never share a byte of the directory"
         );
     }

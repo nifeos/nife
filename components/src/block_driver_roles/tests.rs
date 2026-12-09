@@ -79,13 +79,13 @@ fn disk_size_bytes_saturates_rather_than_turn_negative() {
 /// none, and `EINVAL` for a size the contract cannot carry, so a writer never trusts one.
 #[test]
 fn logical_block_bytes_answers_blk_size_or_512() {
-    assert_eq!(logical_block_bytes(None), 512);
+    assert_eq!(logical_block_size_bytes(None), 512);
     for bytes in [512, 1024, 2048, 4096] {
-        assert_eq!(logical_block_bytes(Some(bytes)), i64::from(bytes));
+        assert_eq!(logical_block_size_bytes(Some(bytes)), i64::from(bytes));
     }
     for bytes in [0, 256, 768, 8192] {
         assert_eq!(
-            logical_block_bytes(Some(bytes)),
+            logical_block_size_bytes(Some(bytes)),
             file_system_contract::error::word(22)
         );
     }
@@ -610,16 +610,16 @@ fn the_ring_layout_fits_and_aligns_as_a_split_virtqueue_requires() {
     );
     // No part overlaps the next, and the whole block ends where the layout says.
     assert!(
-        DESCRIPTOR_TABLE_OFFSET_BYTES + split_virtqueue::descriptor_table_bytes(n)
+        DESCRIPTOR_TABLE_OFFSET_BYTES + split_virtqueue::descriptor_table_size_bytes(n)
             <= AVAILABLE_RING_OFFSET_BYTES
     );
     assert!(
-        AVAILABLE_RING_OFFSET_BYTES + split_virtqueue::available_ring_bytes(n)
+        AVAILABLE_RING_OFFSET_BYTES + split_virtqueue::available_ring_size_bytes(n)
             <= USED_RING_OFFSET_BYTES
     );
     assert_eq!(
         RINGS_END_OFFSET_BYTES,
-        USED_RING_OFFSET_BYTES + split_virtqueue::used_ring_bytes(n)
+        USED_RING_OFFSET_BYTES + split_virtqueue::used_ring_size_bytes(n)
     );
     assert!(RINGS_END_OFFSET_BYTES <= RING_BLOCK_BYTES);
     assert_eq!(QUEUE_ENTRIES as usize, QUEUE_ENTRIES.into());
