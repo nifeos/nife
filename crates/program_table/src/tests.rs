@@ -63,15 +63,16 @@ fn an_image_region_is_its_pages_plus_its_runtimes() {
     assert_eq!(image_region_pages(0, StartupContract::Native, 0), 0);
 }
 
-/// **A package manager's region carries one package more**: a named `std` program's region is
-/// `STD_REGION_PAGES`, and one declaring the installer adds the largest image it may read.
+/// **A package manager's region carries two packages more**: a named `std` program's region is
+/// `STD_REGION_PAGES`, and one declaring the installer adds the largest package it reads and the
+/// progenitor's copy of it, which it pays for.
 #[test]
 fn an_installer_region_holds_one_more_package() {
     let jig = Program::Jig.manifest();
     assert!(jig.installer);
     assert_eq!(
         named_std_region_pages(&jig),
-        STD_REGION_PAGES + spawn_protocol::IMAGE_MAXIMUM_PAGES
+        STD_REGION_PAGES + 2 * INSTALLER_PACKAGE_PAGES
     );
     let plain = Manifest {
         installer: false,

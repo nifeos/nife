@@ -101,6 +101,32 @@ fn a_program_missing_from_the_image_is_not_reported_as_out_of_memory() {
     );
 }
 
+/// **An image too large to build, and one the held region could not hold, read as refusals of
+/// their own** (the image-bound ruling of 2026-12-09 UTC) through every drain, rather than as a
+/// program's answer.
+#[test]
+fn too_large_and_no_memory_are_spawns_not_built() {
+    let prog = Program::LeastAuthorityDemo;
+    for (answer, said) in [
+        (
+            spawn_protocol::SPAWN_TOO_LARGE,
+            "  could not spawn (that program is larger than this system builds)\n",
+        ),
+        (
+            spawn_protocol::SPAWN_NO_MEMORY,
+            "  could not spawn (the region this shell held for it is too small)\n",
+        ),
+    ] {
+        assert!(spawn_not_built(answer));
+        assert_eq!(
+            shown(|o| write_outcome(prog, &endowment(prog), answer, o)),
+            said
+        );
+    }
+    assert!(!spawn_not_built(spawn_protocol::SPAWN_UNVOUCHED));
+    assert!(!spawn_not_built(49));
+}
+
 #[test]
 fn the_two_programs_that_answer_with_a_number_report_it_in_their_own_terms() {
     let mut e = endowment(Program::LeastAuthorityDemo);

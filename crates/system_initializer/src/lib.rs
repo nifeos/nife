@@ -41,6 +41,7 @@ mod endowment;
 mod fault;
 mod file_service_tree;
 mod generation_pages;
+mod image_loader;
 mod image_request;
 mod layout;
 mod measurement;
@@ -66,10 +67,11 @@ use fault::*;
 use file_service_tree::*;
 use file_system_contract::{directory, file_system as fs_operation};
 use generation_pages::*;
+use image_loader::*;
 use image_request::*;
 use layout::*;
 pub use layout::{
-    CHILD_STACK_PAGES, GRANT_MACHINE_PAGE, IMAGE_POOL_PAGES, JOBS_BUDGET_PAGES,
+    CHILD_STACK_PAGES, GRANT_MACHINE_PAGE, IMAGE_BUILD_CEILING_PAGES, JOBS_BUDGET_PAGES,
     PROGENITOR_RESERVED_PAGES, SHELL_STACK_PAGES, TABLE_GENERATIONS_PAGES,
 };
 use measurement::*;

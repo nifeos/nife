@@ -84,12 +84,16 @@ pub(super) const fn shell_budget_pages(free: u64) -> u64 {
 /// reaching the loader's scratch window, which must never come out of a child's region, and the
 /// building of `job_undertaker`. The scratch window's tables cost at most
 /// `process_builder::SCRATCH_TABLE_PAGES` and the one table above them, and the assertion below
-/// keeps twice that spoken for.
+/// keeps twice that spoken for, and the tables of the window an activation's bytes are copied
+/// into besides.
 /// See `nifeos/record:notes/system-initializer/budgets.md`.
 ///
 /// Name: ratified 2026-10-18 (calef: "Progenitors numbers are ratified."), replacing `INIT_OWN_PAGES`.
 pub const PROGENITOR_RESERVED_PAGES: u64 = 192;
-const _: () = assert!(PROGENITOR_RESERVED_PAGES >= 2 * (process_builder::SCRATCH_TABLE_PAGES + 1));
+const _: () = assert!(
+    PROGENITOR_RESERVED_PAGES
+        >= 2 * (process_builder::SCRATCH_TABLE_PAGES + 1) + STAGING_TABLE_PAGES
+);
 
 /// **One job's region**: everything a spawned program is made of, so a single reclaim frees all of
 /// it. Spent per live job, not per job ever run. Counted from the largest debug image the prompt
@@ -130,19 +134,16 @@ pub(super) const GRANT_PAGE_VA: u64 = moho_abi::layout::PAIR_PAGES
 /// that gate. See `nifeos/record:notes/system-initializer/budgets.md`.
 pub const JOBS_BUDGET_PAGES: u64 = program_table::JOB_POOL_PAGES;
 
-/// **The image pool** (a provisional name), apart from [`JOBS_BUDGET_PAGES`], where an image run by
-/// path or installed is staged and built: the largest image twice (the child's pages, and the copy
-/// §219 (how the shell names an installed program to the spawner) has us hash) and a `std` heap.
+/// **The largest image the progenitor builds, in pages** (64 MiB; the image-bound ruling of
+/// 2026-12-09 UTC). The progenitor's own build ceiling, kept out of every contract, so a caller
+/// learns it only as [`spawn_protocol::SPAWN_TOO_LARGE`] and a later build may raise it. What an
+/// image costs is its caller's: its frames, and the child's pages in the region the caller
+/// delegates. The ceiling bounds only what the progenitor itself holds for one, a scratch-window
+/// view of each frame while the image is laid.
 ///
-/// # BUGS
-///
-/// - The image is held three times while a child is built (`nifeos/record:notes/system-initializer/budgets.md`).
-/// - Reserved at boot, not borrowed, whether or not an image ever runs.
-pub const IMAGE_POOL_PAGES: u64 = program_table::image_region_pages(
-    spawn_protocol::IMAGE_MAXIMUM_PAGES,
-    moho_abi::grant::StartupContract::Std,
-    JOB_REGION_PAGES,
-) + spawn_protocol::IMAGE_MAXIMUM_PAGES;
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/spawn-image-ceiling; its value is
+/// maintainer provisional.
+pub const IMAGE_BUILD_CEILING_PAGES: u64 = 16_384;
 
 /// **The installed-programs table's two generations, in the progenitor's fixed reserve** (a
 /// provisional name): the live one an image is vouched against and its grants read from, and the
@@ -155,19 +156,19 @@ pub const IMAGE_POOL_PAGES: u64 = program_table::image_region_pages(
 pub const TABLE_GENERATIONS_PAGES: u64 = 2 * installed_programs::GENERATION_MAXIMUM_PAGES as u64;
 
 /// **The pools the progenitor splits off its construction budget after the shell's**, at the
-/// giveaway: its own reserve, the job pool, the image pool and the table reserve.
+/// giveaway: its own reserve, the job pool and the table reserve.
 /// [`shell_budget_pages`] leaves them out of what it halves.
 ///
 /// Name: provisional, minted 2026-12-09 (UTC) by lane/spawn-image-ceiling.
 pub(super) const KEPT_POOL_PAGES: u64 =
-    PROGENITOR_RESERVED_PAGES + JOBS_BUDGET_PAGES + IMAGE_POOL_PAGES + TABLE_GENERATIONS_PAGES;
+    PROGENITOR_RESERVED_PAGES + JOBS_BUDGET_PAGES + TABLE_GENERATIONS_PAGES;
 
-/// **Everything both pools can have built at once, and an image request's views, fit in half the
-/// loader's scratch window**: a job's pages stay mapped there until its region is destroyed. The
-/// other half is the boot servers', unmeasured; see `nifeos/record:notes/system-initializer/budgets.md`.
+/// **The job pool built at once and the largest image's views fit in three quarters of the
+/// loader's scratch window**: an image's frames stay mapped there while it is laid, one view each,
+/// and a job's pages while it is built. The last quarter is the boot servers', unmeasured; see
+/// `nifeos/record:notes/system-initializer/budgets.md`.
 const _: () = assert!(
-    JOBS_BUDGET_PAGES + IMAGE_POOL_PAGES + spawn_protocol::IMAGE_MAXIMUM_PAGES
-        <= process_builder::SCRATCH_WINDOW_PAGES / 2
+    JOBS_BUDGET_PAGES + IMAGE_BUILD_CEILING_PAGES <= process_builder::SCRATCH_WINDOW_PAGES * 3 / 4
 );
 
 /// Where the progenitor maps the shell's output frame in **its own** address space, to print the one line it

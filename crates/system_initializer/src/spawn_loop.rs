@@ -55,8 +55,6 @@ pub(super) struct Channels {
     pub(super) own_ut: u64,
     /// The job pool. One region per job, split off here and returned here when the job is reaped.
     pub(super) jobs_ut: u64,
-    /// The image pool, [`IMAGE_POOL_PAGES`]: a file run by its path, and a package's staging.
-    pub(super) images_ut: u64,
     /// The installed-programs table's two generations, [`TABLE_GENERATIONS_PAGES`].
     pub(super) table_generations: u64,
     /// READ on the wall clock, endowed to a child whose manifest declares one (DECISIONS §43).
@@ -316,12 +314,13 @@ impl Delegated {
 }
 
 /// What a request resolved to before anything is built: the one manifest, the word a refusal
-/// answers with, the image's parsed bytes when it is one, and the verb read from its argv.
+/// answers with, whether an image was endowed, and the verb read from its argv.
 struct Resolved {
     manifest: Option<moho_abi::grant::Manifest>,
     /// The reply a job that is not built answers with: a sentinel and the two words it carries.
     failure: (u64, u64, u64),
-    image_elf: Option<static_elf::Elf<'static>>,
+    /// **The image was laid and endowed**, so the job is built from it.
+    image_endowed: bool,
     /// The digest of an image the live generation vouched for, which its zone grants are keyed on
     /// (milestone 892).
     image_digest: Option<measured_boot::Digest>,
@@ -461,7 +460,6 @@ impl Service<'_> {
         let Channels {
             result_ep,
             own_ut,
-            images_ut,
             table_generations,
             fs,
             ..
@@ -476,7 +474,7 @@ impl Service<'_> {
                 spawn_protocol::installer_approval(badge),
                 (w0, w1, w2),
                 &mut self.spawn,
-                (own_ut, (images_ut, table_generations), fs, self.c.catalogue),
+                (own_ut, table_generations, fs, self.c.catalogue),
                 &mut self.fs_mapped,
             );
             return;
@@ -497,7 +495,6 @@ impl Service<'_> {
                 &mut self.spawn,
                 &Activating {
                     own_ut,
-                    images_ut,
                     table_generations,
                     fs,
                     catalog: self.c.catalogue,
@@ -526,26 +523,37 @@ impl Service<'_> {
     /// job or a normal one. The delegated capabilities are [`serve`](Service::serve)'s to release
     /// afterwards, so a path here may return at any point.
     fn answer(&mut self, req: &Request) {
-        let (image_region, staging) = self.carve_image(req);
+        let loaded = self.lay_image(req);
 
         if req.graphical() {
             self.launch_graphical_terminal(req);
             return;
         }
 
-        let job = self.resolve(req, staging);
+        let job = self.resolve(req, loaded.as_ref());
         let progs = self.progs;
-        let elf = if req.wiring.image {
-            job.image_elf.as_ref()
+        let program = if req.wiring.image {
+            match &loaded {
+                Some(Ok(Loaded {
+                    laid: Ok(image), ..
+                })) if job.image_endowed => Some(Buildable::Laid(image)),
+                _ => None,
+            }
         } else {
-            req.prog.and_then(|p| progs[p.id() as usize].as_ref())
+            req.prog
+                .and_then(|p| progs[p.id() as usize].as_ref())
+                .map(Buildable::Parsed)
         };
 
         if req.interruptible {
             // An image is never interruptible, so only the sentinel word can be due here.
+            let elf = match program {
+                Some(Buildable::Parsed(elf)) => Some(elf),
+                _ => None,
+            };
             self.spawn_interruptible(req, elf, job.failure.0);
         } else {
-            self.spawn_job(req, &job, elf, image_region, staging);
+            self.spawn_job(req, &job, program);
         }
     }
 
@@ -622,59 +630,35 @@ impl Service<'_> {
         }
     }
 
-    /// Carve an image request's child region and staging region from the image pool, and copy its
-    /// frames into the staging region. The child's region is a `std` one when the argv bit is set,
-    /// sized as the image (`program_table::image_region_pages`); see
-    /// `nifeos/record:notes/system-initializer/the-spawn-service.md`, "Images". A `graphical_terminal` request is
-    /// never an image, so nothing is carved for one and its frames' views are only given up.
-    fn carve_image(&mut self, req: &Request) -> (Option<u64>, Option<u64>) {
-        let Channels {
-            own_ut, images_ut, ..
-        } = self.c;
+    /// **Lay an image request's segments into the region the shell holds for it** ([`load_image`]:
+    /// one copy, hashed as it is made, the caller paying for the child's pages; the image-bound
+    /// ruling of 2026-12-09 UTC). `None` for a request whose frames are not laid: one that is not
+    /// an image, a `graphical_terminal` launch, an interruptible or malformed one, and an image the
+    /// shell did not hold a region for, which nothing here pays for. Its views are only given up.
+    fn lay_image(&mut self, req: &Request) -> Option<Result<Loaded, (u64, u64, u64)>> {
+        let frames = req.frames.as_ref()?;
         let Request {
             w0,
             wiring,
             interruptible,
             ..
         } = *req;
-        let spawn = &mut self.spawn;
-        // The child's region first, then the staging region, so staging is the pool's top carve
-        // when it is destroyed and its pages go back: a region returns its pages to its parent only
-        // when it is the most recent carve (`memory_regions`' `return_to_parent`).
-        // A held image's region is the shell's (the image-bound ruling of 2026-12-09 UTC: the caller
-        // pays), so only an unheld one is carved here.
         let buildable = wiring.image
             && !interruptible
             && !req.graphical()
             && (!wiring.directory_grant || wiring.program_arguments);
-        let image_region = if buildable && !wiring.held {
-            spawn.split(
-                images_ut,
-                program_table::image_region_pages(
-                    spawn_protocol::image_pages(spawn_protocol::image_len(w0)),
-                    if wiring.program_arguments {
-                        moho_abi::grant::StartupContract::Std
-                    } else {
-                        moho_abi::grant::StartupContract::Native
-                    },
-                    JOB_REGION_PAGES,
-                ),
-            )
-        } else {
-            None
-        };
-        let staging = req.frames.as_ref().and_then(|f| {
-            stage_frames(
-                spawn,
-                f,
+        match (buildable, req.delegated.held) {
+            (true, Some((region, _))) => Some(load_image(
+                frames,
                 spawn_protocol::image_len(w0),
-                own_ut,
-                images_ut,
-                // A held image is built in the shell's region, but staged here all the same.
-                image_region.is_some() || (buildable && wiring.held),
-            )
-        });
-        (image_region, staging)
+                self.c.own_ut,
+                region,
+            )),
+            _ => {
+                give_up_views(frames);
+                None
+            }
+        }
     }
 
     /// Answer a `graphical_terminal` request: refuse a malformed one or a boot with no display, and
@@ -745,10 +729,13 @@ impl Service<'_> {
     /// own note, an unvouched one only for a caller that presented the run-unvouched capability and
     /// then with `program_table::UNVOUCHED_MANIFEST` (§219 D); a program with a verb table is narrowed
     /// by the line's verb. See `nifeos/record:notes/system-initializer/the-spawn-service.md`, "Images".
-    fn resolve(&mut self, req: &Request, staging: Option<u64>) -> Resolved {
+    fn resolve(
+        &mut self,
+        req: &Request,
+        loaded: Option<&Result<Loaded, (u64, u64, u64)>>,
+    ) -> Resolved {
         let (fs, budgets) = (self.c.fs, (self.c.own_ut, self.c.table_generations));
         let Request {
-            w0,
             arg,
             mem_pages,
             wiring,
@@ -761,36 +748,39 @@ impl Service<'_> {
         let mut refused = None;
         let mut image_manifest = None;
         let mut image_digest = None;
-        let image_elf = staging.and_then(|_| {
-            let bytes = staged_image(spawn_protocol::image_len(w0));
-            let (vouch, digest) = vouched(bytes, fs, budgets, &mut self.fs_mapped);
-            unvouched = vouch == program_table::Vouch::Unvouched;
-            image_digest = (!unvouched).then_some(digest);
-            let elf = if !unvouched || presented {
-                static_elf::Elf::parse(bytes).ok()
-            } else {
-                None
-            };
-            let elf = elf?;
-            let kernel_version = self.c.kernel_version;
-            match endowed_image(
-                &elf,
-                vouch,
-                arg,
-                mem_pages,
-                wiring.program_arguments,
-                kernel_version,
-            ) {
-                Ok(m) => {
-                    image_manifest = Some(m);
-                    Some(elf)
-                }
-                Err(words) => {
-                    refused = Some(words);
-                    None
+        let mut image_endowed = false;
+        match loaded {
+            None => {}
+            // Nothing was hashed: the image is larger than this progenitor builds, or its frames
+            // did not all arrive.
+            Some(Err(words)) => refused = Some(*words),
+            Some(Ok(Loaded { digest, laid })) => {
+                let vouch = vouched(digest, fs, budgets, &mut self.fs_mapped);
+                unvouched = vouch == program_table::Vouch::Unvouched;
+                image_digest = (!unvouched).then_some(*digest);
+                // An unvouched image no caller presented the proof for is answered as unvouched,
+                // whatever else is wrong with it.
+                if !unvouched || presented {
+                    let endowed = laid.as_ref().map_err(|words| *words).and_then(|image| {
+                        endowed_image(
+                            image,
+                            vouch,
+                            arg,
+                            mem_pages,
+                            wiring.program_arguments,
+                            self.c.kernel_version,
+                        )
+                    });
+                    match endowed {
+                        Ok(m) => {
+                            image_manifest = Some(m);
+                            image_endowed = true;
+                        }
+                        Err(words) => refused = Some(words),
+                    }
                 }
             }
-        });
+        }
         // SAFETY: `receive_args` mapped the shell's frame read-only at `theirs`, one page, and it
         // stays mapped until the shell reclaims its frame after this request's answer.
         let args_page = args_seen.map(|theirs| unsafe {
@@ -834,7 +824,7 @@ impl Service<'_> {
         Resolved {
             manifest,
             failure,
-            image_elf,
+            image_endowed,
             image_digest,
             verb,
             verb_len,
@@ -906,14 +896,7 @@ impl Service<'_> {
     /// the `std` layout, then the tidy-up and the answer. A grant the job should hold and could not
     /// be given refuses the spawn. See `nifeos/record:notes/system-initializer/the-spawn-service.md`, "A normal job's
     /// region and grants".
-    fn spawn_job(
-        &mut self,
-        req: &Request,
-        job: &Resolved,
-        elf: Option<&static_elf::Elf>,
-        image_region: Option<u64>,
-        staging: Option<u64>,
-    ) {
+    fn spawn_job(&mut self, req: &Request, job: &Resolved, program: Option<Buildable>) {
         let own_ut = self.c.own_ut;
         let manifest = job.manifest;
         let wants = Wants::of(manifest);
@@ -922,8 +905,7 @@ impl Service<'_> {
         let std_layout =
             manifest.is_some_and(|m| m.startup == moho_abi::grant::StartupContract::Std);
         let wants_installer = manifest.is_some_and(|m| m.installer);
-        let (region, held_misfit) =
-            self.job_region(req, manifest, image_region, (std_layout, wants_installer));
+        let (region, held_misfit) = self.job_region(req, manifest, (std_layout, wants_installer));
         // The index store (milestone 801 (packages over the internet), ruling I2) takes the `std`
         // layout's one directory slot, so only a line that named none, on the owner's console.
         let store = manifest
@@ -949,7 +931,7 @@ impl Service<'_> {
         // screen-narrowed job is reaped by the shell (milestone 892's BUGS).
         let eligible = std_layout && wants.network && req.delegated.screen.is_none();
         let (resolvers, resolver_failed) = if eligible {
-            self.resolvers_for(req, job, elf, dir.label)
+            self.resolvers_for(req, job, program, dir.label)
         } else {
             (NO_RESOLVERS, false)
         };
@@ -976,7 +958,7 @@ impl Service<'_> {
             _ => None,
         };
         let fault = req.delegated.screen.or(labeled);
-        let elf = elf.filter(|_| {
+        let program = program.filter(|_| {
             !dir.dir_failed
                 && !dir.sync_failed
                 && !args_failed
@@ -989,17 +971,11 @@ impl Service<'_> {
         });
         let built = build_job(
             own_ut,
-            (elf, region),
+            (program, region),
             (std_layout, std_parts.as_ref()),
             &native,
             (fault, req.wiring.held),
         );
-        // `build_child` copied every segment out of staging, and destroying it now returns its
-        // pages, since it is the pool's top carve.
-        if let Some(st) = staging {
-            process_builder::memory_region_destroy(st);
-            capability_delete(st);
-        }
         let tcb = built
             .as_ref()
             .map(|child| child.tcb)
@@ -1030,7 +1006,6 @@ impl Service<'_> {
         &mut self,
         req: &Request,
         manifest: Option<moho_abi::grant::Manifest>,
-        image_region: Option<u64>,
         (std_layout, wants_installer): (bool, bool),
     ) -> (Option<u64>, bool) {
         let held_region = req.delegated.held.map(|(region, _)| region);
@@ -1039,9 +1014,7 @@ impl Service<'_> {
         let region = match (held_region, req.wiring.held) {
             (Some(held), _) => Some(held),
             (None, true) => None,
-            (None, false) => {
-                self.split_job_region(req, manifest, image_region, (std_layout, wants_installer))
-            }
+            (None, false) => self.split_job_region(req, manifest, (std_layout, wants_installer)),
         };
         (region, misfit)
     }
@@ -1070,26 +1043,21 @@ impl Service<'_> {
         badged(supervisor, label).ok()
     }
 
-    /// Split a normal job's region: the image's own, carved before its frames, or one from the
-    /// job pool (the image pool for an installer holder) sized by its layout.
+    /// Split a normal job's region from the job pool, sized by its layout (an installer holder's
+    /// with room for the packages it stages, `program_table::named_std_region_pages`). An image
+    /// gets none: its region is the shell's, held ([`Service::lay_image`]).
     fn split_job_region(
         &mut self,
         req: &Request,
         manifest: Option<moho_abi::grant::Manifest>,
-        image_region: Option<u64>,
-        (std_layout, wants_installer): (bool, bool),
+        (std_layout, _wants_installer): (bool, bool),
     ) -> Option<u64> {
-        let Channels {
-            jobs_ut, images_ut, ..
-        } = self.c;
+        let jobs_ut = self.c.jobs_ut;
         if req.wiring.image {
-            // Split before the frames were taken; see `image_region` above.
-            image_region
+            None
         } else if let (true, Some(m)) = (std_layout, manifest) {
-            self.spawn.split(
-                if wants_installer { images_ut } else { jobs_ut },
-                program_table::named_std_region_pages(&m),
-            )
+            self.spawn
+                .split(jobs_ut, program_table::named_std_region_pages(&m))
         } else {
             self.spawn.split(
                 jobs_ut,
@@ -1622,7 +1590,7 @@ impl Service<'_> {
         &mut self,
         req: &Request,
         job: &Resolved,
-        elf: Option<&static_elf::Elf>,
+        program: Option<Buildable>,
         label: u64,
     ) -> (Resolvers, bool) {
         let mut out = NO_RESOLVERS;
@@ -1631,10 +1599,10 @@ impl Service<'_> {
             out[0] = copy;
             return (out, failed);
         }
-        let (Some(digest), Some(elf)) = (job.image_digest, elf) else {
+        let (Some(digest), Some(program)) = (job.image_digest, program) else {
             return (out, false);
         };
-        let Ok(Some(note)) = elf.note(
+        let Ok(Some(note)) = program.note(
             capability_manifest_note::OWNER,
             capability_manifest_note::MANIFEST,
         ) else {
@@ -1926,7 +1894,7 @@ fn start_job(built: Option<supervision_contract::Child>, req: &Request, std_layo
 /// it out of `deaths`'s domain; see `nifeos/record:notes/system-initializer.md`'s BUGS.
 fn build_job(
     own_ut: u64,
-    (elf, region): (Option<&static_elf::Elf>, Option<u64>),
+    (program, region): (Option<Buildable>, Option<u64>),
     (std_layout, std_parts): (bool, Option<&StdLayout>),
     native: &NativeEndowment,
     (fault, held): (Option<u64>, bool),
@@ -1944,12 +1912,11 @@ fn build_job(
     };
     let placed: &[(u64, u64, u64)] = &native.placed_buf[..native.placed_n];
     let maps: &[(u64, u64, u64)] = &native.map_buf[..native.map_n];
-    match (elf, region) {
-        (Some(e), Some(r)) if std_layout => std_parts.and_then(|l| {
-            build_child(
+    match (program, region) {
+        (Some(p), Some(r)) if std_layout => std_parts.and_then(|l| {
+            p.build(
                 own_ut,
                 r,
-                e,
                 &ChildEndowment {
                     capabilities: &l.capabilities,
                     placed: l.placed(),
@@ -1959,14 +1926,12 @@ fn build_job(
                     ..ChildEndowment::new(retention())
                 },
             )
-            .ok()
         }),
-        (Some(e), Some(r)) => {
+        (Some(p), Some(r)) => {
             // The fault slot is last, so a named slot the manifest picked cannot collide with it.
-            build_child(
+            p.build(
                 own_ut,
                 r,
-                e,
                 &ChildEndowment {
                     capabilities: &native.in_order[..native.n],
                     placed,
@@ -1976,7 +1941,6 @@ fn build_job(
                     ..ChildEndowment::new(retention())
                 },
             )
-            .ok()
         }
         _ => None,
     }

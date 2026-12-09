@@ -161,7 +161,6 @@ pub(super) struct Kept {
     pub(super) run_unvouched: u64,
     pub(super) own_ut: u64,
     pub(super) jobs_ut: u64,
-    pub(super) images_ut: u64,
     pub(super) table_generations: u64,
 }
 
@@ -1606,7 +1605,6 @@ pub(super) fn give_away_budget(
     // return of §16 (object revocation: reclaim the objects a process built).
     let own_ut = must(memory_region_split(ut, PROGENITOR_RESERVED_PAGES));
     let jobs_ut = must(memory_region_split(ut, JOBS_BUDGET_PAGES));
-    let images_ut = must(memory_region_split(ut, IMAGE_POOL_PAGES));
     let table_generations = must(memory_region_split(ut, TABLE_GENERATIONS_PAGES));
     // Given up with `UNMAP` before the shell starts: `PageFrame::REVOKE` would take it from the
     // shell too.
@@ -1628,7 +1626,6 @@ pub(super) fn give_away_budget(
         run_unvouched,
         own_ut,
         jobs_ut,
-        images_ut,
         table_generations,
     };
     (kept, window)

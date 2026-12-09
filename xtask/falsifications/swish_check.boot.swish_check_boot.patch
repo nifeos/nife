@@ -29,6 +29,8 @@ The defect is threaded through today's shape: `resolve` carries `unvouched` on `
 `spawn_job` passes it to `Wants::of`, and an unvouched image's domain request is believed exactly as
 the manifest's own. The hunk's context cites §92 (a caretaker is supervised by the client it
 serves), the supervision the region split serves.
+Re-cut 2026-12-09 (UTC) by lane/spawn-image-ceiling, when `spawn_job` took the laid image in
+place of its region and staging: the same hunks, against the new signature.
 
 diff --git a/crates/system_initializer/src/spawn_loop.rs b/crates/system_initializer/src/spawn_loop.rs
 index 529530461..32e5c0148 100644
@@ -62,8 +64,8 @@ index 529530461..32e5c0148 100644
          }
      }
  
-@@ -888,7 +890,7 @@ impl Service<'_> {
-     ) {
+@@ -899,7 +901,7 @@ impl Service<'_> {
+     fn spawn_job(&mut self, req: &Request, job: &Resolved, program: Option<Buildable>) {
          let own_ut = self.c.own_ut;
          let manifest = job.manifest;
 -        let wants = Wants::of(manifest);

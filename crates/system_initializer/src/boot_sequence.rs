@@ -354,7 +354,6 @@ fn spawn_channels(
         deaths: chan.deaths,
         own_ut: kept.own_ut,
         jobs_ut: kept.jobs_ut,
-        images_ut: kept.images_ut,
         table_generations: kept.table_generations,
         clock_page: w.g.clock_page,
         config_page: w.g.config_page,

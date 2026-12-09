@@ -4,7 +4,7 @@
 //!
 //! Name: provisional.
 
-use crate::{Manifest, StartupContract, spawn_protocol};
+use crate::{Manifest, StartupContract};
 
 /// **The region the progenitor builds a `std` program in, and then hands it as its heap**, in pages
 /// (milestone 595 (provisional)). The shell prints it in `caps` and the progenitor spends it, so it
@@ -19,20 +19,28 @@ use crate::{Manifest, StartupContract, spawn_protocol};
 /// Name: provisional.
 pub const STD_REGION_PAGES: u64 = 256 + 128;
 
-/// **The region a named `std` program is built in**, in pages: [`STD_REGION_PAGES`], plus one
-/// package's worth ([`spawn_protocol::IMAGE_MAXIMUM_PAGES`]) for a program that declares
+/// **The largest package a package manager reads, in pages** (4 MiB): the run it reads a package
+/// into is a buffer of this size. Its own limit, not the progenitor's: a package past it is refused
+/// by the package manager before anything is sent. Provisional, until a package manager that
+/// hashes while it streams needs no buffer of the whole package and the limit is lifted.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/spawn-image-ceiling.
+pub const INSTALLER_PACKAGE_PAGES: u64 = 1024;
+
+/// **The region a named `std` program is built in**, in pages: [`STD_REGION_PAGES`], plus two
+/// packages' worth ([`INSTALLER_PACKAGE_PAGES`]) for a program that declares
 /// [`Manifest::installer`] (milestone 809 (the package client becomes a program)).
 ///
 /// A package manager reads a whole package into one run of its own pages before it sends it a page
-/// at a time, so the run is its buffer and its frames. It comes from the progenitor's image pool,
-/// which is sized for a package's bytes. See `nifeos/record:notes/grant-expression/grant-plan-crate.md` ("The `std`
-/// region").
+/// at a time, so the run is its buffer and its frames; and it delegates the progenitor room for the
+/// progenitor's own copy, which the sender pays for (the image-bound ruling of 2026-12-09 UTC). See
+/// `nifeos/record:notes/grant-expression/grant-plan-crate.md` ("The `std` region").
 ///
 /// Name: provisional.
 pub const fn named_std_region_pages(m: &Manifest) -> u64 {
     STD_REGION_PAGES
         + if m.installer {
-            spawn_protocol::IMAGE_MAXIMUM_PAGES
+            2 * INSTALLER_PACKAGE_PAGES
         } else {
             0
         }

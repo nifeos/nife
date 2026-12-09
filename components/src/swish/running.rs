@@ -247,14 +247,23 @@ pub(super) const IMAGE_WINDOW: u64 = moho_abi::layout::PAIR_PAGES
     .start();
 
 /// **The window this shell writes an image's frames through**, above the name-set pages. At most
-/// [`spawn_protocol::IMAGE_MAXIMUM_PAGES`] pages, which is 4 MiB and so crosses 2 MiB page-table spans.
+/// [`IMAGE_WINDOW_PAGES`] pages, which is 64 MiB and so crosses 2 MiB page-table spans.
 /// A generation of the installed-programs table is read through its first pages while a line is
 /// planned, before anything is staged (`read_generation` in `capabilities.rs`).
 pub(super) const IMAGE_VA: u64 = SET_VA + line::MAXIMUM_STAGES as u64 * spawn_protocol::IMAGE_PAGE;
 
+/// **The most pages of a file this shell sends** (64 MiB): the width of the window it writes them
+/// through. This shell's own limit, which no contract publishes; the progenitor has a build ceiling
+/// of its own and answers `TooLarge` past it (the image-bound ruling of 2026-12-09 UTC).
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/spawn-image-ceiling.
+pub(super) const IMAGE_WINDOW_PAGES: u64 = 16_384;
+
 /// The first address past [`IMAGE_WINDOW`].
-pub(super) const IMAGE_WINDOW_END: u64 =
-    IMAGE_VA + spawn_protocol::IMAGE_MAXIMUM_PAGES * spawn_protocol::IMAGE_PAGE;
+pub(super) const IMAGE_WINDOW_END: u64 = IMAGE_VA + IMAGE_WINDOW_PAGES * spawn_protocol::IMAGE_PAGE;
+
+// The window stays in the pair band, clear of everything the progenitor maps here above it.
+const _: () = assert!(IMAGE_WINDOW_END <= moho_abi::layout::PAIR_PAGES.end());
 
 /// **The pages that pay for [`IMAGE_WINDOW`]'s page tables**, split off [`BUDGET`] once per shell
 /// and never given back. A staging region's pages go back to [`BUDGET`] on `DESTROY` only if it is
@@ -412,7 +421,8 @@ fn image_answer(e: Endowment, answer: u64, w1: u64, w2: u64) {
     } else if answer == spawn_protocol::SPAWN_INTERFACE_UNDECLARED {
         refused();
         swish::write_interface_undeclared(w1, &mut print);
-    } else if answer >= spawn_protocol::SPAWN_REFUSED_BY_MANIFEST {
+    } else if answer >= spawn_protocol::SPAWN_REFUSED_BY_MANIFEST || swish::spawn_not_built(answer)
+    {
         // Every such word is answered before any row's own sentence, so the stand-in row
         // (`program_table::IMAGE_ROW`) is never read.
         outcome(program_table::IMAGE_ROW, e, answer);
@@ -721,8 +731,8 @@ pub(super) fn out_of_budget() {
 /// **Open the file `path` names, for its bytes**, the way `<` would: walk the lead, open the last
 /// component. Returns the tree it is in (either, in a two-grant shell), the handle and the size, or
 /// prints why not and returns `None`. A file that
-/// is empty or larger than [`spawn_protocol::IMAGE_MAXIMUM_PAGES`] is refused here, before anything is
-/// sent, because both a §219 image and a package travel as that many frames at most.
+/// is empty or larger than [`IMAGE_WINDOW_PAGES`] is refused here, before anything is sent, because
+/// both a §219 image and a vouched file travel through that window.
 pub(super) fn open_for_bytes(nav: &mut Nav, path: &[u8]) -> Option<(Tree, u64, u64)> {
     let p = match nav.plan_name_path(path) {
         Ok(planned) => planned,
@@ -758,10 +768,10 @@ pub(super) fn open_for_bytes(nav: &mut Nav, path: &[u8]) -> Option<(Tree, u64, u
         0,
     )
     .0 as i64;
-    if size <= 0 || spawn_protocol::image_pages(size as u64) > spawn_protocol::IMAGE_MAXIMUM_PAGES {
+    if size <= 0 || spawn_protocol::image_pages(size as u64) > IMAGE_WINDOW_PAGES {
         nav.close_in(t, handle);
         refused();
-        print(b"  that file is empty, or larger than an image may be (4 MiB)\n");
+        print(b"  that file is empty, or larger than this shell sends (64 MiB)\n");
         return None;
     }
     Some((t, handle, size as u64))
@@ -869,6 +879,16 @@ pub(super) fn vouch(nav: &mut Nav, path: Option<&[u8]>) {
     send(SPAWN, w0, w1, w2);
     let read_ok = send_frames(t.slot, handle, pages, staging);
     nav.close_in(t, handle);
+    // The progenitor's copy is this shell's to pay for (the image-bound ruling of 2026-12-09 UTC):
+    // a region of as many pages follows the frames, or a plain message where none could be split,
+    // which the progenitor answers `NoMemory`.
+    let lent = memory_region_split(pages);
+    match lent {
+        Some(r) => delegate(r, rights::ALL),
+        None => {
+            send(SPAWN, 0, 0, 0);
+        }
+    }
     // The name follows on one `READ` frame, laid out as a caretaker's granted name is (milestone
     // 1122 (every name travels on a page)). The frames are already sent, so something goes in the
     // name's place whatever happens: a plain message where no page could be made, which the
@@ -882,6 +902,12 @@ pub(super) fn vouch(nav: &mut Nav, path: Option<&[u8]>) {
     // The progenitor has copied the name by the time it answers, so the page goes back now.
     if let Some(p) = page {
         release_argv(p, true);
+    }
+    // The progenitor gave its copy back before it answered; the lent region, then staging, go
+    // back to the budget in the order they were split.
+    if let Some(r) = lent {
+        user_mode_runtime::destroy_memory_region(r);
+        capability_delete(r);
     }
     user_mode_runtime::destroy_memory_region(staging);
     capability_delete(staging);
@@ -1325,7 +1351,7 @@ pub(super) fn drain_text_with(read: &mut dyn FnMut() -> Option<(u64, u64, u64)>)
         // Checked before decoding: the progenitor's sentinel is `u64::MAX`, whose top byte is an opcode this
         // contract does not define, so it would otherwise read as a malformed message rather than as
         // the one thing it is.
-        if w0 == spawn_protocol::SPAWN_FAILED || w0 == spawn_protocol::SPAWN_NOT_IN_IMAGE {
+        if swish::spawn_not_built(w0) {
             // Past the sentence's own indent: this function printed one before the first read.
             print(&swish::spawn_failure_sentence(w0)[2..]);
             return;
@@ -1590,7 +1616,7 @@ fn outcome(program: Program, e: Endowment, answer: u64) {
     // **The only failure a spawned child reports back today**, which is why the sweep's stop rule
     // is honest about its reach: there is no exit status on this path, so a child that ran and did
     // the wrong thing looks to a sweep exactly like one that succeeded. See nifeos/record:notes/glob-grant.md.
-    if answer == spawn_protocol::SPAWN_FAILED {
+    if answer == spawn_protocol::SPAWN_FAILED || answer == spawn_protocol::SPAWN_NO_MEMORY {
         failed();
     }
     // **A job the kernel killed** (milestone 235). `Failed` rather than `Refused`: this shell was
@@ -1603,6 +1629,7 @@ fn outcome(program: Program, e: Endowment, answer: u64) {
     if answer == spawn_protocol::SPAWN_UNVOUCHED
         || answer == spawn_protocol::SPAWN_REFUSED_BY_MANIFEST
         || answer == spawn_protocol::SPAWN_DISPLAY_BUSY
+        || answer == spawn_protocol::SPAWN_TOO_LARGE
     {
         refused();
     }

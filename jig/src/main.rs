@@ -107,7 +107,7 @@ moho_abi::carry_interfaces!(&[
 
 /// **Where the staging run is mapped**: one package, read here and handed on a page at a time. A
 /// window of this program's own, so a pair page (`moho_abi::layout`'s rule 7), clear of everything
-/// a loader maps into a `std` program. Four MiB, `spawn_protocol::IMAGE_MAXIMUM_PAGES` pages.
+/// a loader maps into a `std` program. Four MiB, `program_table::INSTALLER_PACKAGE_PAGES` pages.
 const STAGING_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0400_0000).start();
 
 /// **Where the names' pages are mapped while they are written** (milestone 1122 (every name travels
@@ -469,8 +469,13 @@ impl Staged {
     /// Retype a run for `len` bytes from this program's region and map it at [`STAGING_VA`].
     fn new(len: u64) -> Result<Staged, &'static str> {
         let pages = spawn_protocol::image_pages(len);
-        if pages == 0 || pages > spawn_protocol::IMAGE_MAXIMUM_PAGES {
-            return Err("that package is empty, or larger than a package may be (4 MiB)");
+        if pages == 0 {
+            return Err("that package is empty");
+        }
+        // This jig's own limit, not the progenitor's: the run below holds the whole package. It
+        // lifts when a package manager hashes while it streams (provisional).
+        if pages > program_table::INSTALLER_PACKAGE_PAGES {
+            return Err("that package is larger than this jig takes (4 MiB)");
         }
         let run = rt::retype_page_frame_run(std_runtime_contract::MEMORY_REGION_SLOT, pages);
         let Ok(run) = u64::try_from(run) else {
@@ -499,6 +504,28 @@ impl Staged {
     }
 }
 
+/// **Lend the progenitor a region of `pages` pages for its copy of a package**, split from this
+/// program's own (the image-bound ruling of 2026-12-09 UTC: the sender pays for the copy) and sent
+/// with every right after the frames, as `spawn_protocol`'s activation request says. A plain
+/// message goes in its place when no region could be split, which the progenitor answers
+/// `NoMemory`. Returns the region, which the caller destroys once the answer comes.
+fn lend_region(pages: u64) -> Option<u64> {
+    let region = u64::try_from(rt::split_memory_region(
+        std_runtime_contract::MEMORY_REGION_SLOT,
+        pages,
+    ))
+    .ok();
+    match region {
+        Some(r) => {
+            rt::send_capability(INSTALLER_SLOT, r, moho_abi::rights::ALL, 0);
+        }
+        None => {
+            rt::send(INSTALLER_SLOT, 0, 0, 0);
+        }
+    }
+    region
+}
+
 /// **The progenitor's answer to one activation request**: the status, the generation live
 /// afterwards, the member a refused install's program is (one more than its table-of-contents
 /// index, 0 otherwise), the package already holding that program's name for `NameTaken`, the
@@ -515,7 +542,9 @@ struct Reply {
 }
 
 /// **Send one activation request on the installer endpoint and read its answer**: the frames
-/// of `staged` for an install, the name's frame for a removal or a revoke ([`send_name`]),
+/// of `staged` for an install and then a region of this program's own for the progenitor's copy
+/// of them, which this program pays for and gets back once the answer comes ([`lend_region`]),
+/// the name's frame for a removal or a revoke ([`send_name`]),
 /// nothing for a rollback, and then `trailer`, the answered-by followers an install and a
 /// removal always send (milestone 911:
 /// how the answer was given, which the progenitor writes beside the record). An `Approve`'s
@@ -547,6 +576,7 @@ fn ask(
             }
         }
     }
+    let lent = staged.map(|st| lend_region(spawn_protocol::image_pages(st.len)));
     if let Some(name) = name {
         send_name(name);
     }
@@ -559,6 +589,11 @@ fn ask(
         }
     }
     let (r0, r1, r2) = rt::receive(INSTALLER_REPLY_SLOT);
+    // The progenitor gave its copy back before it answered; the region's pages come back here.
+    if let Some(Some(region)) = lent {
+        rt::destroy_memory_region(region);
+        rt::capability_delete(region);
+    }
     let status = S::from_word(r0);
     let mut holder = String::new();
     let mut ask = None;
@@ -1171,7 +1206,7 @@ fn install_indexed(entry: &Entry<'_>, flags: &Flags<'_>) -> ExitCode {
         return refuse("this image names no index address");
     };
     let mut staged =
-        match Staged::new(spawn_protocol::IMAGE_MAXIMUM_PAGES * spawn_protocol::IMAGE_PAGE) {
+        match Staged::new(program_table::INSTALLER_PACKAGE_PAGES * spawn_protocol::IMAGE_PAGE) {
             Ok(s) => s,
             Err(why) => return refuse(why),
         };
@@ -1266,7 +1301,7 @@ fn fill(
         })?;
     }
     if over {
-        return Err("larger than a package may be (4 MiB)".into());
+        return Err("larger than this jig takes (4 MiB)".into());
     }
     staged.len = filled as u64;
     Ok(())
@@ -1767,6 +1802,10 @@ fn answer_words(
             ),
             (None, None) => "refused: the approval on this endpoint is not stored".to_string(),
         },
+        (S::TooLarge, _) => "refused: that package is larger than the progenitor takes".to_string(),
+        (S::NoMemory, _) => {
+            "this jig could not lend the progenitor room for its copy of that package".to_string()
+        }
         (S::NotExecutable | S::Unknown, _) => {
             "the progenitor could not take that request".to_string()
         }
