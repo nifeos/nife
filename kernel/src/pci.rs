@@ -11,10 +11,6 @@
 //!
 //! # BUGS
 //!
-//! - Port 0 as host 1 has run on no board: the interrupt sources 56 and 57 (`jh7110_intx_source`)
-//!   are mainline's, the PLDA bridge's own interrupt enable is never set, and a requester id has no
-//!   host part. The VL805's TRB overfetch (Linux's `XHCI_TRB_OVERFETCH`) is not handled. Linux loads
-//!   no VL805 firmware either. An unconfined controller runs only in a `usb_host_probe` build.
 //! - INTx is routed right only on bus 0: `intx_intid` swizzles by the function's own device number
 //!   and does not compose each bridge's rotation (PCI-to-PCI Bridge Architecture Specification
 //!   1.2, section 9). No run meets it, since both `virt` boards are flat and `x86_64` routes by
@@ -1572,6 +1568,16 @@ const JH7110_MARKER: &str = "  jh7110 pcie:";
 /// clock and reset reports and the [`survey_host`] list; nifeos/record:notes/jh7110-pci-express-bench.md
 /// reads them. A no-op on every machine whose tree names no such port, which is every machine CI
 /// boots.
+///
+/// # BUGS
+///
+/// - Port 0 as host 1 has run on no board. The interrupt sources 56 and 57 (`jh7110_intx_source`)
+///   are mainline's and unconfirmed, the bridge's own interrupt enable is never set, and a requester
+///   id has no host part.
+/// - The VL805's TRB overfetch (Linux's `XHCI_TRB_OVERFETCH`) is not handled. Linux loads no VL805
+///   firmware either (`xhci-pci.c` has no such path for 1106:3483).
+/// - An xHCI controller with no IOMMU runs only in a `usb_host_probe` build, which is a stand-in for
+///   the owner opt-in and per-board bench-proof constant the 2026-12-09 ruling asks for.
 #[cfg(target_arch = "riscv64")]
 pub(crate) fn bring_up_jh7110_root_port() {
     let mut tree_printed = false;
