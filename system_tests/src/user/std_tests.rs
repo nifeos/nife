@@ -193,9 +193,14 @@ fn printable(bytes: &[u8]) -> &str {
 /// injector's). A second FS-server process mounts the disk, its readiness sentinel the consistency
 /// result, and a client reads the payload. Either payload passes; a mixture, a length nobody wrote
 /// or the pre-boot contents fail. See nifeos/record:notes/fs-server/crash-consistency.md.
+///
+/// `disk` says which filesystem: RedoxFS on its fixture disk, or `ext4_server_program` on the ext4
+/// leg's disk (`ext4_crash_tests`, the ext4 twin). `fs_server_image` must be that filesystem's
+/// server.
 pub(super) fn assert_a_kill_mid_transaction_recovers(
+    disk: fs_service::CrashDisk,
     blk_image: &'static [u8],
-    redoxfs_server_image: &'static [u8],
+    fs_server_image: &'static [u8],
     client_image: &'static [u8],
 ) {
     use file_system_contract::start_conventions::READY;
@@ -204,7 +209,7 @@ pub(super) fn assert_a_kill_mid_transaction_recovers(
     // and skipped its own `#[test_case]` if it is not. This `expect` is that guard restated where
     // it can fail loudly: a `None` here means the disk went away between the two calls, which is a
     // machine fault rather than an absent fixture, and it must not be reported as a skip.
-    let run = fs_service::start_crash(blk_image, redoxfs_server_image, client_image)
+    let run = fs_service::start_crash(disk, blk_image, fs_server_image, client_image)
         .expect("the crash disk was present a moment ago and the block server still refused it");
     assert_eq!(
         crate::sched::ipc_receive(run.blk_ready)[0],
@@ -232,7 +237,7 @@ pub(super) fn assert_a_kill_mid_transaction_recovers(
          test, and the recovery below would be measuring the wrong thing",
     );
 
-    let (ready, report) = fs_service::recover_crash(redoxfs_server_image, client_image);
+    let (ready, report) = fs_service::recover_crash(disk, fs_server_image, client_image);
     assert_eq!(
         crate::sched::ipc_receive(ready)[0],
         READY,

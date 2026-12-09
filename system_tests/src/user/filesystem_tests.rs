@@ -330,6 +330,7 @@ fn a_kill_mid_transaction_leaves_the_filesystem_consistent() {
         crate::testing::skip!("no crash disk attached");
     }
     assert_a_kill_mid_transaction_recovers(
+        fs_service::CrashDisk::RedoxFs,
         blk_image(),
         fs_service::redoxfs_server_image()
             .expect("no RedoxFS server program in the initial ramdisk"),
