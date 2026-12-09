@@ -1140,8 +1140,8 @@ dependencies = [
 
 [[package]]
 name = "pci_configuration_space"
-version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/pci_configuration_space?rev=a83bde2b6acff9fe4be83a5e369c2a2c5ce96900#a83bde2b6acff9fe4be83a5e369c2a2c5ce96900"
+version = "0.1.0-pre.2"
+source = "git+https://github.com/partsfoundry/pci_configuration_space?rev=50485b72c84376250084f55a5c497b2bc95e1c17#50485b72c84376250084f55a5c497b2bc95e1c17"
 
 [[package]]
 name = "periodic_deadline"

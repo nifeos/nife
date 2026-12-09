@@ -276,7 +276,19 @@ pub(crate) fn make_file_disk_of(mebibytes: &str) -> bool {
             return false;
         }
     }
-    doc_store().is_some() && ext4_from_tree(&img, mebibytes, &tree)
+    if !(doc_store().is_some() && ext4_from_tree(&img, mebibytes, &tree)) {
+        return false;
+    }
+    // **`NIFE_FILE_DISK_COPY=<path>` saves the image as built**, before any boot writes to it, so a
+    // comparison can hand the same bytes to another system (milestone 1133 (filesystem operations
+    // on one ext4 volume, through nife and through Linux)). Name: provisional.
+    if let Some(copy) = std::env::var_os("NIFE_FILE_DISK_COPY")
+        && let Err(e) = std::fs::copy(&img, &copy)
+    {
+        eprintln!("make_file_disk: cannot copy the image to {copy:?}: {e}");
+        return false;
+    }
+    true
 }
 
 /// Whether `NIFE_KEEP_FILE_DISK` asks to keep the file disk at `img`, and there is one to keep.
