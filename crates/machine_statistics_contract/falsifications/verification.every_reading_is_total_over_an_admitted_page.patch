@@ -14,8 +14,8 @@ diff --git a/crates/machine_statistics_contract/src/lib.rs b/crates/machine_stat
      /// Name: ratified 2026-11-19 (UTC). Units spelled out.
      #[must_use]
      pub fn total_bytes(&self) -> u64 {
--        self.total_frames.saturating_mul(self.frame_bytes)
-+        self.total_frames * self.frame_bytes
+-        self.total_frames.saturating_mul(self.frame_size_bytes)
++        self.total_frames * self.frame_size_bytes
      }
  
      /// Bytes free.

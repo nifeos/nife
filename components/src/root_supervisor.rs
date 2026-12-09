@@ -56,11 +56,11 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
         bail(1)
     };
     let offsets = plan.image_offsets();
-    let Some(spawner) = Elf::parse(image(offsets[0], plan.spawn_server_bytes)).ok() else {
+    let Some(spawner) = Elf::parse(image(offsets[0], plan.spawn_server_size_bytes)).ok() else {
         bail(2)
     };
     let Some(sub_server_supervisor) =
-        Elf::parse(image(offsets[1], plan.sub_server_supervisor_bytes)).ok()
+        Elf::parse(image(offsets[1], plan.sub_server_supervisor_size_bytes)).ok()
     else {
         bail(3)
     };
@@ -166,7 +166,7 @@ fn start_spawner(
     let Ok(budget) = process_builder::memory_region_split(ROOT_UT, program.budget_pages) else {
         bail(9)
     };
-    let bytes = image(plan.image_offsets()[2 + i], program.image_bytes);
+    let bytes = image(plan.image_offsets()[2 + i], program.image_size_bytes);
     let mut capabilities = [(0u64, 0u64); 5 + PASSED_MAXIMUM];
     capabilities[..5].copy_from_slice(&[
         (pair.req, moho_abi::rights::READ),

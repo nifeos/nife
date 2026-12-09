@@ -25,7 +25,7 @@ use page_frames::{FRAME_BYTES, PageFrameAllocator};
 
 const BASE: u64 = 0x4000_0000;
 const TOTAL: usize = 64; // 64 frames of address space
-let mut bitmap = [0u8; PageFrameAllocator::bitmap_bytes(TOTAL)];
+let mut bitmap = [0u8; PageFrameAllocator::bitmap_size_bytes(TOTAL)];
 let mut allocator = PageFrameAllocator::new(BASE, TOTAL, &mut bitmap);
 assert_eq!(allocator.stats().free_frames(), 0); // nothing is free until someone says so
 
@@ -46,7 +46,7 @@ assert_eq!(allocator.stats().free_frames(), TOTAL - 4);
 Nine Kani harnesses, each over an 8-frame bitmap with arbitrary contents unless it says otherwise:
 
 - `containing` rounds every address down to an aligned frame that holds it.
-- `bitmap_bytes` gives enough bytes for every frame count up to 2^40.
+- `bitmap_size_bytes` gives enough bytes for every frame count up to 2^40.
 - A frame's address and its bitmap index are inverses, for every aligned base and totals up to 2^20.
 - Two back-to-back allocations never return the same frame.
 - Every frame `alloc` returns lies on a frame boundary inside the allocator's span.

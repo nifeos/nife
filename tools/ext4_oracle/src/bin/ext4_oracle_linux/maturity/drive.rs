@@ -20,7 +20,7 @@ use rsext4::*;
 
 use super::super::guest::report;
 use super::work::{
-    BLOCK, FILL_BLOCKS, Fill, Op, State, block_bytes, decode, format_file, groups, user_bytes,
+    BLOCK, FILL_BLOCKS, Fill, Op, State, block_bytes, decode, format_file, groups, total_user_bytes,
 };
 
 const DEVICE: &str = "/dev/vda";
@@ -109,7 +109,7 @@ fn sync_all() {
 }
 
 /// The bytes written to `/dev/vda` since boot, from the block layer's counters.
-fn device_bytes() -> u64 {
+fn device_size_bytes() -> u64 {
     let stat = fs::read_to_string("/sys/block/vda/stat").unwrap();
     let sectors: u64 = stat.split_whitespace().nth(6).unwrap().parse().unwrap();
     sectors * 512
@@ -463,7 +463,7 @@ fn interleaved(groups: &[Vec<Op>]) -> Vec<Op> {
 /// The workload `workload` through `driver`, between a mount and an unmount. Reports `FILL` for
 /// `enospc`, then `STAT <seconds> <user bytes> <device bytes>` and `WORKLOAD`.
 fn work(driver: Driver, workload: &str) {
-    let written = device_bytes();
+    let written = device_size_bytes();
     let start = Instant::now();
     match driver {
         Driver::Linux => kernel_mount("").expect("mount"),
@@ -513,8 +513,8 @@ fn work(driver: Driver, workload: &str) {
     let seconds = start.elapsed().as_secs_f64();
     report(&format!(
         "STAT {seconds} {} {}",
-        user_bytes(&all),
-        device_bytes() - written
+        total_user_bytes(&all),
+        device_size_bytes() - written
     ));
     report("WORKLOAD");
 }
@@ -644,7 +644,7 @@ fn judge() {
 fn dense(driver: Driver) {
     const BLOCKS: u64 = (4608 << 20) / BLOCK;
     make();
-    let written = device_bytes();
+    let written = device_size_bytes();
     let start = Instant::now();
     let name = "g0-dense".to_string();
     let create = Op::Create { name: name.clone() };
@@ -684,7 +684,7 @@ fn dense(driver: Driver) {
         }
     }
     let write_seconds = start.elapsed().as_secs_f64();
-    let device = device_bytes() - written;
+    let device = device_size_bytes() - written;
     kernel_mount("").expect("mount to read back");
     let start = Instant::now();
     let f = read_file(&at(&name)).unwrap();

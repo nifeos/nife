@@ -57,11 +57,11 @@ fn start(index: u64, _a1: u64, _a2: u64) -> ! {
         process_builder::fail()
     };
     // SAFETY: root_supervisor copied the program's image in at IMAGES_VIRTUAL_ADDRESS, read-only,
-    // for our life, `image_bytes` long.
+    // for our life, `image_size_bytes` long.
     let image = unsafe {
         core::slice::from_raw_parts(
             IMAGES_VIRTUAL_ADDRESS as *const u8,
-            program.image_bytes as usize,
+            program.image_size_bytes as usize,
         )
     };
     let Ok(elf) = static_elf::Elf::parse(image) else {

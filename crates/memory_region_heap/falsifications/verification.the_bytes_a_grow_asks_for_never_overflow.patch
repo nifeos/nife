@@ -10,7 +10,7 @@ diff --git a/crates/memory_region_heap/src/growth.rs b/crates/memory_region_heap
 index 21337a449..f620f0b5a 100644
 --- a/crates/memory_region_heap/src/growth.rs
 +++ b/crates/memory_region_heap/src/growth.rs
-@@ -62,7 +62,7 @@ pub(crate) fn required_bytes(
+@@ -62,7 +62,7 @@ pub(crate) fn required_size_bytes(
  ) -> u64 {
      let chunk = (layout.size() + core::mem::size_of::<usize>()).next_multiple_of(chunk_unit);
      let over_aligned = if layout.align() > chunk_unit {

@@ -132,7 +132,7 @@ impl PageFormat for Sv39 {
     /// misaligned-superpage page fault, so the address is masked to the block's alignment.
     fn block_entry(physical_address: u64, flags: Flags, size: PageSize) -> Option<u64> {
         Some(Self::leaf_entry(
-            physical_address & !(size.bytes() - 1),
+            physical_address & !(size.size_bytes() - 1),
             flags,
         ))
     }

@@ -269,7 +269,7 @@ fn sweep<F: PageFormat>(
 /// failing run per level above the leaf, none for an Sv39 gigapage, which sits in the root.
 fn a_failed_map_block_leaves_nothing<F: PageFormat>(sizes: &[PageSize]) {
     for &size in sizes {
-        let virtual_address = 4 * ONE_GIBIBYTE - size.bytes();
+        let virtual_address = 4 * ONE_GIBIBYTE - size.size_bytes();
         let (failures, _) = sweep::<F>(&format!("map_block({size:?})"), |root, pool| {
             pool.mapper::<F>(root).map_block(
                 virtual_address,
