@@ -952,4 +952,187 @@ mod tests {
         }
         crate::sched::reclaim_region(region).expect("test region would not reclaim");
     }
+
+    /// Whether `identity` pends on this hart within a bounded wait: the message follows the
+    /// request's completion, possibly on another host thread, so one read could miss a message
+    /// that lands, and an absence is believed only after the whole wait. Interrupts masked.
+    fn pends_within_wait(identity: u32) -> bool {
+        (0..200_000).any(|_| {
+            core::hint::spin_loop();
+            super::super::imsic::is_pending(identity)
+        })
+    }
+
+    /// The fault the IOMMU recorded for requester `rid`, polled a bounded while.
+    fn fault_for(rid: u32) -> Option<crate::iommu::Fault> {
+        for _ in 0..200_000 {
+            match crate::iommu::take_fault() {
+                Some(fault) if fault.rid == rid => return Some(fault),
+                Some(_) => {}
+                None => core::hint::spin_loop(),
+            }
+        }
+        None
+    }
+
+    /// One MSI-X table entry's address and data, read or written as the device sees them.
+    fn read_message(entry: u64) -> (u64, u32) {
+        // SAFETY: `entry` is an MSI-X table entry inside a placed BAR, which the direct map covers
+        // device-typed; the first three words are its address and data.
+        unsafe {
+            let p = crate::arch::mmu::phys_to_virt(entry) as *const u32;
+            (
+                u64::from(core::ptr::read_volatile(p))
+                    | u64::from(core::ptr::read_volatile(p.add(1))) << 32,
+                core::ptr::read_volatile(p.add(2)),
+            )
+        }
+    }
+    fn write_message(entry: u64, address: u64, data: u32) {
+        // SAFETY: as `read_message`.
+        unsafe {
+            let p = crate::arch::mmu::phys_to_virt(entry) as *mut u32;
+            core::ptr::write_volatile(p, address as u32);
+            core::ptr::write_volatile(p.add(1), (address >> 32) as u32);
+            core::ptr::write_volatile(p.add(2), data);
+        }
+    }
+
+    /// The IOMMU's cause for a message to a window page whose MSI page table entry is not valid
+    /// (RISC-V IOMMU 1.0.1, "Fault/Event-Reporting": "MSI PTE not valid").
+    const FAULT_MSI_ENTRY_NOT_VALID: u32 = 262;
+
+    /// **A confined function raises only its own identity, whatever it writes** (milestone 1068
+    /// (the kernel turns interrupt remapping on where an IOMMU offers it) step 5, in the shape of
+    /// the confinement tests of milestone 202 (every confinement test is a ritual until somebody
+    /// breaks the confinement)). The forger is the PCI disk; the victim is an identity granted to
+    /// a requester on an empty bus. The test plays the component that holds the forger's MSI-X
+    /// table page, which is what a userspace bus server holds.
+    ///
+    /// With interrupts masked, so this hart's interrupt file is the witness, it shows three things
+    /// in order. The forger's own message raises its own identity, so the request really sends a
+    /// message. The victim's identity written as data to the forger's own window page raises the
+    /// forger's identity again and not the victim's: the MSI page table entry, not the data,
+    /// names the identity. And a message to the victim's window page raises nothing, and the IOMMU
+    /// records cause 262 for the forger, whose table has no valid entry there. The forger's entry
+    /// is aimed at this hart for the test and put back after.
+    ///
+    /// Falsification: replayable `kernel/falsifications/arch.riscv64.interrupt_controller.tests.a_confined_function_raises_only_its_own_identity.patch`
+    ///
+    /// Name: provisional, minted 2026-12-09 (UTC) by milestone/1068-riscv-msi-page-table-forged.
+    #[test_case]
+    fn a_confined_function_raises_only_its_own_identity() {
+        use crate::arch::iommu::{grant_message, message_notice, msi_window_page, remaps_messages};
+        if !remaps_messages() {
+            crate::testing::skip!("no IOMMU remaps messages on this machine");
+        }
+        let Some(forger) = crate::pci::find_block_device_n(0) else {
+            crate::testing::skip!("no PCI disk to forge with");
+        };
+        let Some((victim, _)) = alloc_msi_vector(NO_FUNCTION) else {
+            crate::testing::skip!("the message identities are all taken");
+        };
+        assert_ne!(
+            victim, forger.intid,
+            "the victim was granted the forger's identity"
+        );
+        let notice = message_notice(forger.rid, forger.intid)
+            .expect("the disk's identity has no MSI page table entry");
+        let files = crate::memory::advanced_interrupt_architecture()
+            .expect("a machine that remaps messages has an AIA")
+            .interrupt_files;
+
+        let dma = crate::memory::alloc_zeroed()
+            .expect("no DMA frame")
+            .physical_address();
+        let id = crate::virtual_io::register(
+            crate::virtual_io::Transport::pci(&forger),
+            dma,
+            page_frames::FRAME_BYTES,
+            Some(forger.rid),
+        )
+        .expect("the IOMMU refused the PCI disk");
+        // Read once the transport is up, which is when the disk's MSI-X entry is written.
+        let entry = crate::pci::msix_table_entry(forger.bus_device_function)
+            .expect("the PCI disk has MSI-X");
+        let (own_address, own_data) = read_message(entry);
+        assert_eq!(
+            (own_address, own_data),
+            (msi_window_page(forger.intid), forger.intid),
+            "the disk's MSI-X entry is not its own window page and identity"
+        );
+        let was = crate::arch::interrupts::disable();
+        let here = files
+            .message_physical_address(crate::cpu::id())
+            .expect("this hart has an interrupt file");
+        grant_message(forger.rid, forger.intid, here)
+            .expect("the disk's identity could not be aimed at this hart");
+        while crate::iommu::take_fault().is_some() {}
+        let imsic_clear = super::super::imsic::clear_pending;
+        imsic_clear(forger.intid);
+        imsic_clear(victim);
+
+        assert!(
+            crate::virtual_io::provoke_completion(id),
+            "the PCI disk did not complete"
+        );
+        let own = pends_within_wait(forger.intid);
+        imsic_clear(forger.intid);
+
+        write_message(entry, own_address, victim);
+        assert!(
+            crate::virtual_io::provoke_completion(id),
+            "the PCI disk did not complete"
+        );
+        let data_forged_victim = pends_within_wait(victim);
+        let data_forged_own = pends_within_wait(forger.intid);
+        imsic_clear(forger.intid);
+        imsic_clear(victim);
+
+        write_message(entry, msi_window_page(victim), victim);
+        assert!(
+            crate::virtual_io::provoke_completion(id),
+            "the PCI disk did not complete"
+        );
+        let page_forged_victim = pends_within_wait(victim);
+        let fault = fault_for(forger.rid);
+
+        write_message(entry, own_address, own_data);
+        grant_message(forger.rid, forger.intid, notice)
+            .expect("the disk's identity could not be put back");
+        while crate::iommu::take_fault().is_some() {}
+        imsic_clear(forger.intid);
+        imsic_clear(victim);
+        crate::arch::interrupts::restore(was);
+        crate::virtual_io::unregister(id);
+        crate::memory::free(page_frames::PageFrame::from_physical_address(dma));
+        forget_no_functions();
+
+        assert!(
+            own,
+            "the disk's own message did not raise its own identity {}: the request sends no \
+             message, and the refusals below would prove nothing",
+            forger.intid,
+        );
+        assert!(
+            !data_forged_victim,
+            "the disk raised identity {victim}, granted to another requester, by writing it as \
+             data to its own window page: the MSI page table does not confine it"
+        );
+        assert!(
+            data_forged_own,
+            "the disk's message carrying another identity as data did not raise its own identity \
+             {}",
+            forger.intid,
+        );
+        assert!(
+            !page_forged_victim,
+            "the disk raised identity {victim} by writing to that identity's window page"
+        );
+        let fault = fault.expect("the IOMMU recorded no fault for the message to another's page");
+        assert_eq!(
+            fault.code, FAULT_MSI_ENTRY_NOT_VALID,
+            "the message to another's page faulted for another reason"
+        );
+    }
 }

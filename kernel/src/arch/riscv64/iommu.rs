@@ -882,6 +882,34 @@ pub(crate) fn remaps_messages() -> bool {
         .is_some_and(|s| s.interrupt_file.is_some())
 }
 
+/// The interrupt file device `rid`'s entry for `identity` notifies, if the entry is valid, so a
+/// test that re-aims the entry can put it back.
+#[cfg(test)]
+pub(crate) fn message_notice(rid: u32, identity: u32) -> Option<u64> {
+    let mut g = IOMMU.lock();
+    let s = g.as_mut()?;
+    s.interrupt_file?;
+    if u64::from(identity) >= MSI_WINDOW_IDENTITIES {
+        return None;
+    }
+    let dc = context_of(s, rid).ok()?;
+    // SAFETY: as in `msi_table_of`.
+    let msiptp = unsafe { core::ptr::read_volatile(dc.add(4)) };
+    if msiptp >> 60 != MSIPTP_MODE_FLAT >> 60 {
+        return None;
+    }
+    let table = (msiptp & ((1 << 44) - 1)) << 12;
+    let at = phys_to_virt(table + u64::from(identity) * 16) as *const u64;
+    // SAFETY: as in `grant_message`.
+    let (word0, word1) = unsafe {
+        (
+            core::ptr::read_volatile(at),
+            core::ptr::read_volatile(at.add(1)),
+        )
+    };
+    (word0 & 1 == 1).then_some(((word1 >> 10) & ((1 << 44) - 1)) << 12)
+}
+
 /// **The shared identity second stage**: [`SECOND_STAGE_LEAVES`] 1 GiB leaves over Sv39x4's
 /// 41-bit input, built once. Every device's first stage gives the addresses it may reach, and this
 /// stage changes none of them; it exists so that a context may name an MSI page table.
