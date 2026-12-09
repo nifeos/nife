@@ -49,6 +49,10 @@ The check fails when:
 4. A list misses an interface the program links, or names one it does not.
 5. An entry's version is not read from the same module as its id, or names a constant that module
    does not export as a public `u32` version.
+6. The progenitor's table of served interfaces (`SERVED`, in `SERVED_TABLE`) misses a live row of
+   the table whose crate the tree builds, names an interface the table does not assign, or reads
+   an entry's version from another module. `moho_abi` itself has no entry there: the running
+   kernel's version word judges it.
 
 The table lives in `nifeos/record`, read at the commit basalt pins, so it moves apart from this
 tree. Retiring an interface takes one order that keeps every lint green: nife stops building the
@@ -85,6 +89,9 @@ CUT = ('process-tools', 'core-tools', 'disk-tools')
 # The one table of interface ids: a row is `| 6 | `crate` |`, `| 14 | `crate::module` |`, or
 # `| 3 | retired, `crate` |` for a number no interface takes again.
 TABLE = 'design/roadmap/0956-the-linked-interfaces-carry-checkable-versions.md'
+
+# The progenitor's table of the interfaces this system serves, which judges every program it starts.
+SERVED_TABLE = 'crates/system_initializer/src/served_interfaces.rs'
 
 # Linked crates that define a run-time format exchanged between separately released parts, still
 # owed an `INTERFACE_ID` and a version. A crate leaves this table in the change that gives it both.
@@ -294,6 +301,38 @@ def stale_rows(rows, built, folded=FOLDED):
         for path, crate in sorted(folded.items()) if crate not in built and path in live]
 
 
+def served_problems(source, rows, built, versions, folded=FOLDED):
+    """What is wrong with the progenitor's `SERVED` table, whose text is `source`: it holds one
+    entry for each live row of the table whose crate the tree builds, apart from `moho_abi`, and
+    each entry reads its version from its own module.
+
+    Name: provisional, minted 2026-12-09 (UTC) by lane/loader-checks-every-interface."""
+    entries = DECLARED.findall(strip_comments(source))
+    if not entries:
+        return [f'{SERVED_TABLE}: names no served interface this check can read']
+    out = []
+    named = [path for path, _, _ in entries]
+    for path in sorted({p for p in named if named.count(p) > 1}):
+        out.append(f'{SERVED_TABLE}: serves {path} more than once')
+    # A row that still names a folded crate is served as its module, which the tree builds.
+    want = {path for path in as_folded({path for _, path, retired in rows if not retired}, folded)
+            if crate_of(path) in built and path != 'moho_abi'}
+    for path in sorted(want - set(named)):
+        out.append(f'{SERVED_TABLE}: the table assigns {path} an id and the tree builds it, but '
+                   'the progenitor does not serve it, so it would refuse every program that '
+                   'declares it')
+    for path in sorted(set(named) - want):
+        out.append(f'{SERVED_TABLE}: serves {path}, which is not a live interface of the table '
+                   'that this tree builds' + (' (the kernel judges moho_abi)'
+                                              if path == 'moho_abi' else ''))
+    for path, vpath, vconst in entries:
+        if vpath != path:
+            out.append(f'{SERVED_TABLE}: the entry for {path} reads its version from {vpath}')
+        elif vconst not in versions.get(path, ()):
+            out.append(f'{SERVED_TABLE}: {path}::{vconst} is not a public u32 version of {path}')
+    return out
+
+
 def module_path(crate, src, file):
     """`crate` for `src/lib.rs`, `crate::a::b` for `src/a/b.rs` or `src/a/b/mod.rs`."""
     parts = os.path.relpath(file, src)[:-3].split(os.sep)
@@ -492,6 +531,8 @@ def tree_problems():
     rows = table_rows(open(record_root.path(TABLE), encoding='utf-8').read())
     out = id_problems(found, rows, set(tree.by_name))
     stale = stale_rows(rows, set(tree.by_name))
+    out += served_problems(open(SERVED_TABLE, encoding='utf-8').read(), rows, set(tree.by_name),
+                           versions)
 
     seeder = open(SEEDER, encoding='utf-8').read()
     programs = spawnable_programs(seeder)
@@ -664,6 +705,46 @@ def selftest():
                id_problems({**both, 'clock': '5'}, folded + [(30, 'clock', False)],
                            {'moho_abi', 'clock'}, mapped))
 
+    # The progenitor serves every live, built interface but moho_abi, each at its own version.
+    def served(*entries):
+        return 'const SERVED: [DeclaredInterface; 2] = [\n' + '\n'.join(
+            f'DeclaredInterface {{ id: {p}::INTERFACE_ID, version: {v or p}::{c} }},'
+            for p, v, c in entries) + '\n];\n'
+
+    full = served(('fsc::blk', None, 'VERSION'), ('fsc::fs', None, 'VERSION'))
+    assert served_problems(full, rows, built, versions) == []
+    for what, source, expect in [
+        ('a missing interface fails', served(('fsc::blk', None, 'VERSION')),
+         'the progenitor does not serve it'),
+        ('moho_abi fails', served(('moho_abi', None, 'VERSION'), ('fsc::blk', None, 'VERSION'),
+                                  ('fsc::fs', None, 'VERSION')), 'the kernel judges moho_abi'),
+        ('a retired interface fails', full.replace('];', 'DeclaredInterface { id: '
+                                                   'glob::INTERFACE_ID, version: '
+                                                   'glob::VERSION },\n];'), 'serves glob'),
+        ('a twice-served interface fails', full.replace('];', 'DeclaredInterface { id: '
+                                                        'fsc::fs::INTERFACE_ID, version: '
+                                                        'fsc::fs::VERSION },\n];'),
+         'serves fsc::fs more than once'),
+        ('a version from a sibling fails', served(('fsc::blk', None, 'VERSION'),
+                                                  ('fsc::fs', 'fsc::blk', 'VERSION')),
+         'reads its version from fsc::blk'),
+        ('an unknown constant fails', served(('fsc::blk', None, 'VERSION'),
+                                             ('fsc::fs', None, 'OLD_VERSION')),
+         'fsc::fs::OLD_VERSION is not a public u32 version'),
+        ('an unreadable table fails', 'const SERVED: [u8; 0] = [];', 'names no served interface'),
+    ]:
+        got = served_problems(source, rows, built, versions)
+        assert any(expect in g for g in got), f'{what}: {got}'
+    # A row the tree no longer builds is the record's to retire, not the progenitor's to serve.
+    assert served_problems(served(('fsc::blk', None, 'VERSION'), ('fsc::fs', None, 'VERSION')),
+                           rows + [(16, 'gone', False)], built, versions) == []
+    # A row that still names a folded crate is served as the module it folded into.
+    assert served_problems(served(('fsc::blk', None, 'VERSION'), ('fsc::fs', None, 'VERSION'),
+                                  ('moho_abi::clock', None, 'VERSION')),
+                           rows + [(8, 'clock_contract', False)], built,
+                           {**versions, 'moho_abi::clock': {'VERSION'}},
+                           {'moho_abi::clock': 'clock_contract'}) == []
+
     with_test_macro = ('#[cfg(test)]\nmacro_rules! m { () => {} }\n'
                        'pub const INTERFACE_ID: u64 = 1;\n'
                        '#[cfg(test)]\nmod tests { pub const INTERFACE_ID: u64 = 9; }\n')
@@ -692,7 +773,7 @@ def main():
     if found:
         return 1
     print('interface declarations: every interface id matches the table, every crate the first '
-          'cut links is classified, and every program run as bytes declares exactly the '
+          'cut links is classified, the progenitor serves every interface, and every program run as bytes declares exactly the '
           'interfaces it links')
     return 0
 
