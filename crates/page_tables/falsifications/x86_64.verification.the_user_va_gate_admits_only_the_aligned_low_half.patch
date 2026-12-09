@@ -20,12 +20,12 @@ patches are not copies.
 diff --git a/crates/page_tables/src/page_format.rs b/crates/page_tables/src/page_format.rs
 --- a/crates/page_tables/src/page_format.rs
 +++ b/crates/page_tables/src/page_format.rs
-@@ -40,7 +40,7 @@
+@@ -44,7 +44,7 @@
  /// assert_eq!(PAGE_SIZE, 4096);
  /// ```
  pub fn is_user_page_virtual_address<F: PageFormat>(virtual_address: u64) -> bool {
--    F::is_in_half(Half::Low, virtual_address) && virtual_address.is_multiple_of(PAGE_SIZE)
-+    F::is_in_half(Half::High, virtual_address) && virtual_address.is_multiple_of(PAGE_SIZE)
+-    F::is_in_half(Half::Low, virtual_address)
++    F::is_in_half(Half::High, virtual_address)
+         && virtual_address.is_multiple_of(PAGE_SIZE)
+         && virtual_address < F::LOW_HALF_MAPPING_END
  }
- 
- /// **The seam between the shared walk and a hardware page-table format.**
