@@ -128,7 +128,8 @@ pub fn timer_cancel(id: TimerId) -> Result<bool, moho_abi::Error> {
 #[inline(never)]
 pub(super) fn expire_timers() {
     use inter_process_communication::timer::{ExpiryPass, ExpiryStep};
-    let mut poke: u64 = 0; // one bit per core a wake placed a thread on
+    // The cores a wake placed a thread on, poked once each after the lock is released.
+    let mut poke = cpu_set::CpuSet::<{ cpu::CPU_SET_WORDS }>::new();
     {
         let mut guard = IPC_TABLES.lock();
         let Some(sched) = guard.as_mut() else { return };
@@ -151,7 +152,7 @@ pub(super) fn expire_timers() {
             if let Ok(Some(cpu)) =
                 signal_locked(sched, notification, bits, WakePlacement::LoadAware)
             {
-                poke |= 1 << cpu;
+                poke.insert(cpu);
             }
         };
         EARLIEST_DEADLINE.store(
@@ -159,10 +160,8 @@ pub(super) fn expire_timers() {
             Ordering::Relaxed,
         );
     }
-    for cpu in 0..cpu::MAXIMUM_CPUS {
-        if poke & (1 << cpu) != 0 {
-            crate::arch::interrupt_controller::send_reschedule(cpu);
-        }
+    for cpu in poke.iter() {
+        crate::arch::interrupt_controller::send_reschedule(cpu);
     }
 }
 
