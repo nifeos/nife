@@ -466,7 +466,7 @@ enum El0 {
 /// A read-only build serves the first partition and checks block 0, `EROFS` and `EINVAL`; a
 /// `write` build serves the scratch range and round-trips one block. See nifeos/record:notes/bench-boots.md.
 fn through_el0(slot: &Slot, r: &ReadOnlyProbeReport, write: bool) -> El0 {
-    use file_system_contract::block;
+    use moho_abi::block;
 
     use crate::user::designware_mobile_storage_service as service;
 
@@ -488,7 +488,7 @@ fn through_el0(slot: &Slot, r: &ReadOnlyProbeReport, write: bool) -> El0 {
         return El0::NotStarted;
     };
     let ready = crate::sched::ipc_receive(w.ready);
-    if ready[0] != file_system_contract::start_conventions::READY {
+    if ready[0] != caretaker_start_conventions::READY {
         return El0::NotReady(ready[0], ready[1], ready[2]);
     }
     let call = |operation, block| {
@@ -508,7 +508,7 @@ fn through_el0(slot: &Slot, r: &ReadOnlyProbeReport, write: bool) -> El0 {
     }
     let past = window.sectors / 8;
     let got = call(block::Operation::READ, past);
-    if got != file_system_contract::error::word(22) {
+    if got != moho_abi::service_error::Code::InvalidInput.word() {
         return El0::Wrong("READ past the window is EINVAL", got);
     }
     let got = call(block::Operation::READ, 0);
@@ -551,17 +551,17 @@ fn el0_window(
 
 /// A read-only build's checks: block 0 is the boot sector the kernel read, and a WRITE is refused.
 fn read_only_checks(
-    call: &impl Fn(file_system_contract::block::Operation, u64) -> i64,
+    call: &impl Fn(moho_abi::block::Operation, u64) -> i64,
     shared: &[u8],
     r: &ReadOnlyProbeReport,
 ) -> El0 {
-    use file_system_contract::block;
+    use moho_abi::block;
 
     if shared[510..512] != [0x55, 0xaa] || shared[82..90] != r.file_system_type {
         return El0::Wrong("block 0 is the boot sector the kernel read", 0);
     }
     let got = call(block::Operation::WRITE, 0);
-    if got != file_system_contract::error::word(30) {
+    if got != moho_abi::service_error::Code::ReadOnlyFilesystem.word() {
         return El0::Wrong("WRITE to a read-only window is EROFS", got);
     }
     El0::Served
@@ -570,11 +570,11 @@ fn read_only_checks(
 /// A write build's checks: overwrite the window's one block, read it back, restore the original
 /// and read that back, then flush.
 fn write_cycle_checks(
-    call: &impl Fn(file_system_contract::block::Operation, u64) -> i64,
+    call: &impl Fn(moho_abi::block::Operation, u64) -> i64,
     shared: &mut [u8],
     window: driver_process_contract::designware_mobile_storage::Window,
 ) -> El0 {
-    use file_system_contract::block;
+    use moho_abi::block;
 
     let mut original = [0u8; block::BLOCK_BYTES];
     original.copy_from_slice(shared);

@@ -35,14 +35,16 @@ Re-cut 2026-12-02 (UTC) by lane/pin-contract-release-review: the readiness word 
 context line moved to `file_system_contract::start_conventions::READY`, and the file shifted. The
 mutation is unchanged.
 
+Re-cut 2026-12-07 (UTC) by lane/1164-file-system-from-moho-abi: the contract folded into `moho_abi`, so the context lines name its readiness word and `Code`; the mutation is unchanged.
+
 diff --git a/components/src/fs_subtree_caretaker.rs b/components/src/fs_subtree_caretaker.rs
-index 81b116537..8b72dc480 100644
+index fbf958dc10..89be170365 100644
 --- a/components/src/fs_subtree_caretaker.rs
 +++ b/components/src/fs_subtree_caretaker.rs
-@@ -297,7 +297,7 @@ fn start(name_lo: u64, name_hi: u64, spec: u64) -> ! {
+@@ -299,7 +299,7 @@ fn start(name_lo: u64, name_hi: u64, spec: u64) -> ! {
      }
  
-     send(REPORT, file_system_contract::start_conventions::READY, 0, 0);
+     send(REPORT, caretaker_start_conventions::READY, 0, 0);
 -    serve(r0);
 +    serve(file_system::ROOT);
  }
