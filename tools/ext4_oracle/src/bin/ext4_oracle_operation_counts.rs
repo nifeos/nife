@@ -130,7 +130,7 @@ impl BlockDevice for CountedBlocks {
         Ok(counts().flushes)
     }
 
-    fn logical_block_bytes(&mut self) -> Result<u32, ErrorNumber> {
+    fn logical_block_size_bytes(&mut self) -> Result<u32, ErrorNumber> {
         Ok(block::BLOCK_BYTES as u32)
     }
 

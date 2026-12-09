@@ -947,7 +947,7 @@ impl BlockDevice for Disk {
         Ok(0)
     }
 
-    fn logical_block_bytes(&mut self) -> Result<u32, ErrorNumber> {
+    fn logical_block_size_bytes(&mut self) -> Result<u32, ErrorNumber> {
         Ok(512)
     }
 
