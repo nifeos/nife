@@ -764,7 +764,7 @@ fn build_leg(arch: &str, fresh: bool) -> bool {
 
 /// Whether this boot's filesystem disk is a PCI function behind the IOMMU, which the kernel grants
 /// direct (milestone 1202 (direct transports for the other four virtio drivers)). Always on
-/// x86_64 and aarch64, whose every disk is one (milestone 1203). On riscv64 the first boot's is a
+/// x86_64 and aarch64, whose every disk is one (milestone 1203 (the aarch64 and riscv64 runners move virtio to PCI behind their IOMMU)). On riscv64 the first boot's is a
 /// virtio-mmio transport, which is mediated, so a whole run boots both; the block-driver restart
 /// probe has one boot and is about the direct one.
 ///

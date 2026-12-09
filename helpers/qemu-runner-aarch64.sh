@@ -275,7 +275,7 @@ fi
 if [ -n "$NIFE_DISK" ]; then
     # **Every disk is a virtio-blk-pci function behind the SMMU** (milestone 1203 (the aarch64 and
     # riscv64 runners move virtio to PCI behind their IOMMU)). `iommu_platform=on` is what puts a
-    # function BEHIND the SMMU (milestone 16b): the device then emits IOVAs the SMMU translates
+    # function BEHIND the SMMU (milestone 16b (real hardware and IOMMU-backed driver isolation)): the device then emits IOVAs the SMMU translates
     # through the domain the kernel built, and offers VIRTIO_F_ACCESS_PLATFORM so the driver knows it.
     # Without it QEMU's virtio device bypasses the SMMU silently and the confinement tests, which
     # assert the hardware faults an out-of-region DMA, would fail loudly rather than pass on a
@@ -302,21 +302,21 @@ if [ -n "$NIFE_DISK" ]; then
     fi
     BLK_PCI="disable-legacy=on,iommu_platform=on"
     DISK="-drive file=$PCI_DISK,if=none,format=raw,id=hd1 -device virtio-blk-pci,drive=hd1,$BLK_PCI,addr=0x10.0"
-    # The file disk, an ext4 volume (milestone 1131), the second block device. Soft: present only
+    # The file disk, an ext4 volume (milestone 1131 (ext4 becomes the launch store, and Linux reads the image)), the second block device. Soft: present only
     # when the test flow built it (cargo xtask test), absent for a plain interactive boot, which
     # just skips the file server's tests.
     FILE_DISK="${NIFE_DISK%.img}-file.img"
     if [ -f "$FILE_DISK" ]; then
         DISK="$DISK -drive file=$FILE_DISK,if=none,format=raw,id=hd2 -device virtio-blk-pci,drive=hd2,$BLK_PCI,addr=0x12.0"
     fi
-    # The crash test's own RedoxFS image (milestone 37): the test deliberately leaves a filesystem
+    # The crash test's own RedoxFS image (milestone 37 (prove RedoxFS's crash consistency)): the test deliberately leaves a filesystem
     # half-written, and doing that to the shared image would couple every other FS test's result to
-    # whether this one ran first (DECISIONS §27's order-coupled gate). Soft, like the others.
+    # whether this one ran first (DECISIONS §27 (the filesystem service)'s order-coupled gate). Soft, like the others.
     CRASH_DISK="${NIFE_DISK%.img}-redoxfs-crash.img"
     if [ -f "$CRASH_DISK" ]; then
         DISK="$DISK -drive file=$CRASH_DISK,if=none,format=raw,id=hd3 -device virtio-blk-pci,drive=hd3,$BLK_PCI,addr=0x15.0"
     fi
-    # The GPT-partitioned image (milestone 57), which `disk_service::GPT_DISK` asks for. It carries
+    # The GPT-partitioned image (milestone 57 (partitioning and formatting a real drive and extended attributes)), which `disk_service::GPT_DISK` asks for. It carries
     # no filesystem: the bytes are the `sgdisk` fixture from
     # crates/globally_unique_id_partition_table/tests/fixtures, so the guest reads a partition
     # table written by gptfdisk rather than by us. Soft.
@@ -331,7 +331,7 @@ if [ -n "$NIFE_DISK" ]; then
     if [ -f "$BLANK_DISK_IMG" ]; then
         DISK="$DISK -drive file=$BLANK_DISK_IMG,if=none,format=raw,id=hd5 -device virtio-blk-pci,drive=hd5,$BLK_PCI,addr=0x17.0"
     fi
-    # The ext4 disk (milestone 190), attached only when NIFE_EXT4_DISK names it, which only the ext4
+    # The ext4 disk (milestone 190 (ext4, read and write)), attached only when NIFE_EXT4_DISK names it, which only the ext4
     # leg (`tools/ext4_oracle/qemu_round_trip.py`) sets, since Linux's `mkfs.ext4` made it and
     # Linux's tools judge it after the run. A named file that is missing is an error.
     if [ -n "$NIFE_EXT4_DISK" ]; then

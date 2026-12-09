@@ -651,7 +651,7 @@ pub(crate) fn attach_test_leg_devices() {
     unsafe { std::env::set_var("NIFE_RNG", "1") };
     // And a second virtio-mmio rng on the aarch64 leg, for the one test that drives the mediated
     // transport over a real device (`entropy_tests`); the first is the one the boot keeps and
-    // leaves alone (milestone 1203). Name provisional.
+    // leaves alone (milestone 1203 (the aarch64 and riscv64 runners move virtio to PCI behind their IOMMU)). Name provisional.
     // SAFETY: as above.
     unsafe { std::env::set_var("NIFE_RNG_MMIO_TEST", "1") };
     // And an NVMe controller (milestone 53's storage half), on the same terms: a test-leg device

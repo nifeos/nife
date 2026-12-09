@@ -190,7 +190,7 @@ else
     fail "pipeline took ${elapsed}s against a 30s bound; something is holding the pipe"
 fi
 
-echo "==> 7. a failure says who has the disk image open (a PCI disk, since milestone 1203)"
+echo "==> 7. a failure says who has the disk image open (a PCI disk, since milestone 1203 (the aarch64 and riscv64 runners move virtio to PCI behind their IOMMU))"
 mark="qbst7-$$"
 img="$TMP/held.img"
 dd if=/dev/zero of="$img" bs=1048576 count=4 2>/dev/null
