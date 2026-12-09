@@ -36,5 +36,7 @@ basalt-backup
 fuzz-host
 lab
 record
+subtree_scope
+user_mode_runtime
 nifeos.org
 user_mode_runtime
