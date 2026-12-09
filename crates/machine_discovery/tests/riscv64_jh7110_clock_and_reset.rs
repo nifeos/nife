@@ -8,8 +8,7 @@
 use jh7110_clock_and_reset::{
     ALWAYS_ON_WINDOW, COMPATIBLE_SYSTEM_CLOCK_AND_RESET_GENERATOR,
     COMPATIBLE_SYSTEM_TOP_GROUP_CLOCK_AND_RESET_GENERATOR, COMPATIBLE_VENDOR_CLOCK_GENERATOR,
-    ClockId, GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX, ResetId,
-    SYSTEM_TOP_GROUP_WINDOW, SYSTEM_WINDOW, Step, System,
+    ClockId, ResetId, SYSTEM_TOP_GROUP_WINDOW, SYSTEM_WINDOW, Step, System, TransmitParent,
 };
 use machine_discovery::jh7110::clock_and_reset::{
     COMPATIBLE_POWER_MANAGEMENT_CHIP_MAINLINE, COMPATIBLE_POWER_MANAGEMENT_CHIP_VENDOR, discover,
@@ -340,7 +339,7 @@ fn mainlines_v1_3b_tree_feeds_gmac0s_transmit_clock_from_its_rmii_clock() {
     assert_eq!(
         first_ethernet_port_transmit_parent(&tree(GMAC_MAINLINE)),
         Ok(Ok(Some(
-            GMAC0_TRANSMIT_PARENT_REDUCED_MEDIA_INDEPENDENT_INTERFACE_RTX
+            TransmitParent::ReducedMediaIndependentInterfaceRtx
         )))
     );
 }
