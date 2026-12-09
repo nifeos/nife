@@ -284,7 +284,8 @@ impl<V: Volume> Server<V> {
     /// - A refused commit answers the request with an error, yet its change stays in the running
     ///   transaction, and a later commit (on the deadline, or with the next change) may still make
     ///   it durable: a client told that a request failed can find it applied. The contract leaves
-    ///   this open; nifeos/nife#4634 holds the question of what a reply promises.
+    ///   this open; §331 (when the ext4
+    ///   server commits its journal) says what a reply promises once commits are delayed.
     ///
     /// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-cut-over.
     pub fn handle_and_commit(

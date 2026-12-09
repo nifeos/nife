@@ -126,7 +126,8 @@ pub(super) fn fs_throughput() {
 ///   is far behind Linux's default mount and within 0.7 to 1.3 times its synchronous one (x86_64
 ///   under KVM: create 4.9 ms, against 38 microseconds and 3.6 ms). `ext4_oracle_operation_counts`
 ///   counts a create at about eleven block calls: eight single-block journal writes, two flushes
-///   and a read. Whether a change must commit before its reply is open in nifeos/nife#4634.
+///   and a read. §331 (when the ext4
+///   server commits its journal) sets the end state: a commit about every 5 seconds.
 /// - **A 64 KiB write is 12 to 19 times Linux's `O_DIRECT`** (5.3 ms against 0.44 ms): it commits
 ///   too, its data in one call, then six journal calls and two flushes. A 64 KiB read is one call.
 /// - **One block call costs about 0.3 ms under KVM** whatever its size, a flush about 1.5 ms,
