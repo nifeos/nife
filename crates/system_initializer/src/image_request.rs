@@ -728,12 +728,12 @@ pub(super) fn staged_image(len: u64) -> &'static [u8] {
 pub(super) fn vouched(
     bytes: &[u8],
     fs: Option<Fs>,
-    (own_ut, images_ut): (u64, u64),
+    (own_ut, tables_ut): (u64, u64),
     fs_mapped: &mut bool,
 ) -> (program_table::Vouch, measured_boot::Digest) {
     use program_table::Vouch;
     let digest = measured_boot::sha256(bytes);
-    let vouch = with_live_table(fs, (own_ut, images_ut), fs_mapped, |table| {
+    let vouch = with_live_table(fs, (own_ut, tables_ut), fs_mapped, |table| {
         match installed_programs::lookup_digest(table, &digest) {
             // A grant that cannot be read grants nothing; the row still vouches.
             Ok(Some(_)) => Vouch::Vouched {
@@ -774,13 +774,13 @@ pub(super) fn granted_zones(
 /// **Read the live generation of the activation set and hand it to `f`**, or `None` on every way of
 /// failing to read it: no disk, no `activation` directory, a `current` that does not parse, a
 /// generation that is not text or holds more than `installed_programs::GENERATION_MAXIMUM_BYTES`.
-/// The table is read into as many pages as it holds, carved from the image pool (`images_ut`)
-/// and given back before this returns (milestone 1009 (a generation of the installed-programs
+/// The table is read into as many pages as it holds, carved from the table reserve (`tables_ut`,
+/// [`TABLE_GENERATIONS_PAGES`]) and given back before this returns (milestone 1009 (a generation of the installed-programs
 /// table grows past one page)).
 #[inline(never)]
 fn with_live_table<R>(
     fs: Option<Fs>,
-    (own_ut, images_ut): (u64, u64),
+    (own_ut, tables_ut): (u64, u64),
     fs_mapped: &mut bool,
     f: impl FnOnce(&str) -> R,
 ) -> Option<R> {
@@ -795,7 +795,7 @@ fn with_live_table<R>(
         return None;
     }
     let at = Carving {
-        pool: images_ut,
+        pool: tables_ut,
         window: LIVE_GENERATION_VIRTUAL_ADDRESS,
         own_untyped: own_ut,
     };

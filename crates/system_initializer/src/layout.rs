@@ -117,9 +117,7 @@ pub const JOBS_BUDGET_PAGES: u64 = program_table::JOB_POOL_PAGES;
 
 /// **The image pool** (a provisional name), apart from [`JOBS_BUDGET_PAGES`], where an image run by
 /// path or installed is staged and built: the largest image twice (the child's pages, and the copy
-/// §219 (how the shell names an installed program to the spawner) has us hash), a `std` heap, and
-/// two generations of the installed-programs table at their bound (the live one an image is
-/// vouched against, and the next one an install writes beside it; milestone 1009 (a generation of the installed-programs table grows past one page)).
+/// §219 (how the shell names an installed program to the spawner) has us hash) and a `std` heap.
 ///
 /// # BUGS
 ///
@@ -129,8 +127,17 @@ pub const IMAGE_POOL_PAGES: u64 = program_table::image_region_pages(
     spawn_protocol::IMAGE_MAXIMUM_PAGES,
     moho_abi::grant::StartupContract::Std,
     JOB_REGION_PAGES,
-) + spawn_protocol::IMAGE_MAXIMUM_PAGES
-    + 2 * installed_programs::GENERATION_MAXIMUM_PAGES as u64;
+) + spawn_protocol::IMAGE_MAXIMUM_PAGES;
+
+/// **The installed-programs table's two generations, in the progenitor's fixed reserve** (a
+/// provisional name): the live one an image is vouched against and its grants read from, and the
+/// next one an install writes beside it, each at its bound (milestone 1009 (a generation of the
+/// installed-programs table grows past one page)). Apart from every pool a caller pays for, so
+/// reading the table never depends on what a request brought (ruled 2026-12-09 UTC, maintainer
+/// provisional).
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/spawn-image-ceiling.
+pub const TABLE_GENERATIONS_PAGES: u64 = 2 * installed_programs::GENERATION_MAXIMUM_PAGES as u64;
 
 /// **Everything both pools can have built at once, and an image request's views, fit in half the
 /// loader's scratch window**: a job's pages stay mapped there until its region is destroyed. The
