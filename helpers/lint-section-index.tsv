@@ -10,6 +10,7 @@ section-list	1	-	-	1	-	code	the section list (script/lint's sections are a revie
 -	1	-	-	0	-	code	script/push believes origin's ref, not git's exit status
 -	1	-	-	0	-	code	script/push --requeue re-arms, and arming refuses a held pull request
 -	1	-	-	0	-	code	the rustup retry (a dropped CDN connection retries; a real error does not)
+-	1	-	-	0	-	code	apt-install writes a mirror source when the image has no Ubuntu source
 -	1	-	-	0	-	code	the continuous fuzz supervisor installs the pinned toolchain once, before any slot
 -	1	-	-	0	-	code	the fuzz host follows only a green, fast-forward main and installs no unit file
 -	0	host	-	0	host	code	clippy: host crates + xtask

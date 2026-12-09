@@ -21,7 +21,11 @@
 # out of time, or the install fails, rewrite the sources the same way, update and install once more;
 # apt keeps each package it fetched whole. The second mirror has no time limit. When no
 # Ubuntu host the sources name resolves at all, it skips the first update, whose retries would spend
-# minutes on DNS timeouts. It reads both source formats: deb822
+# minutes on DNS timeouts. When the image carries no Ubuntu archive source it recognizes at all (run
+# 48369081293 had none), it says so, lists the files it read, and writes a source for the second
+# mirror itself: the codename from `/etc/os-release`, `-updates` and `-security` suites, signed by
+# the image's `ubuntu-archive-keyring`, in the format the image uses. Without that, `apt-get update`
+# ran against no Ubuntu source and every package lookup failed. It reads both source formats: deb822
 # (`/etc/apt/sources.list.d/*.sources`, which Ubuntu 26.04 uses) and the classic one-line form
 # (`/etc/apt/sources.list`, `*.list`), and the mirror list a `mirror+file:` source names, which is
 # how the hosted image points at its archive (`/etc/apt/apt-mirrors.txt`). The rewrite changes only
@@ -33,6 +37,10 @@
 #
 # The workflows that install with apt on hosted runners call this; `git grep apt-install.sh .github`
 # lists them.
+#
+# Tests: helpers/apt-install-selftest.sh, run by script/lint, runs the source-writing logic against a
+# scratch directory. NIFE_APT_DIR and NIFE_OS_RELEASE (default /etc/apt and /etc/os-release) and
+# NIFE_APT_KEYRING exist for it.
 #
 # Name: provisional, minted by lane/ci-apt-mirror-fallback.
 
@@ -69,7 +77,10 @@ update() {
     return "$status"
 }
 
-sources="/etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources"
+apt_dir=${NIFE_APT_DIR:-/etc/apt}
+os_release=${NIFE_OS_RELEASE:-/etc/os-release}
+keyring=${NIFE_APT_KEYRING:-/usr/share/keyrings/ubuntu-archive-keyring.gpg}
+sources="$apt_dir/sources.list $apt_dir/sources.list.d/*.list $apt_dir/sources.list.d/*.sources"
 ubuntu_uri='https?://([a-z0-9-]+\.)*(archive|security)\.ubuntu\.com/ubuntu'
 
 # The files that hold an Ubuntu archive URI: the source files, and each mirror list a
@@ -89,17 +100,63 @@ ubuntu_resolves() {
     return 1
 }
 
+# Write a source for the second mirror when the image has none that names an Ubuntu archive. The
+# codename comes from the os-release file. The image's own format decides the file: deb822 when it
+# keeps any `*.sources` file, the one-line form otherwise.
+write_fallback_source() {
+    codename=$(sed -n 's/^VERSION_CODENAME=//p' "$os_release" 2>/dev/null | tr -d '"' | head -n 1)
+    if [ -z "$codename" ]; then
+        echo "apt-install: no VERSION_CODENAME in $os_release, so no source can be written for $mirror" >&2
+        return 1
+    fi
+    suites="$codename $codename-updates $codename-security"
+    components="main universe restricted multiverse"
+    $as_root mkdir -p "$apt_dir/sources.list.d"
+    # shellcheck disable=SC2086 # the glob matches several files on purpose.
+    if ls $apt_dir/sources.list.d/*.sources >/dev/null 2>&1; then
+        target="$apt_dir/sources.list.d/nife-ubuntu-fallback.sources"
+        {
+            echo "Types: deb"
+            echo "URIs: $mirror"
+            echo "Suites: $suites"
+            echo "Components: $components"
+            echo "Signed-By: $keyring"
+        } | $as_root tee "$target" >/dev/null
+    else
+        target="$apt_dir/sources.list.d/nife-ubuntu-fallback.list"
+        for suite in $suites; do
+            echo "deb [signed-by=$keyring] $mirror $suite $components"
+        done | $as_root tee "$target" >/dev/null
+    fi
+    echo "apt-install: wrote $target for $suites" >&2
+}
+
 switched=no
 switch_to_mirror() {
     echo "apt-install: $1; switching its sources to $mirror" >&2
+    rewritten=no
     for file in $(ubuntu_files); do
         # One expression serves every format: deb822's `URIs:` field, a one-line `deb` entry and a
         # mirror list's line each hold the URI as a single token.
         $as_root sed -Ei "s#$ubuntu_uri/?#$mirror#g" "$file"
         echo "apt-install: rewrote $file" >&2
+        rewritten=yes
     done
+    if [ "$rewritten" = no ]; then
+        no_ubuntu_source
+    fi
     switched=yes
     update
+}
+
+# Say plainly that no Ubuntu archive source was found, then write one for the second mirror.
+no_ubuntu_source() {
+    echo "apt-install: no Ubuntu archive source found, so nothing was rewritten; files read:" >&2
+    # shellcheck disable=SC2086 # $sources holds globs on purpose.
+    for file in $sources; do
+        [ -f "$file" ] && echo "apt-install:   $file" >&2
+    done
+    write_fallback_source
 }
 
 install_packages() {
@@ -113,7 +170,9 @@ download_packages() {
     $as_root timeout -k 10 "$download_seconds" apt-get $retries install -y --download-only "$@"
 }
 
-if ! ubuntu_resolves || ! update; then
+if [ -z "$(ubuntu_files)" ]; then
+    switch_to_mirror "the image has no Ubuntu archive source it recognizes"
+elif ! ubuntu_resolves || ! update; then
     switch_to_mirror "the runner's Ubuntu archive is unreachable"
 fi
 
