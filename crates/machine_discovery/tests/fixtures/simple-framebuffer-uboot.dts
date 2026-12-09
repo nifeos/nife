@@ -1,7 +1,7 @@
 /dts-v1/;
 
 /*
- * The node milestone 157's boot script writes on the VisionFive 2 (radon): root cells 2/2, U-Boot's
+ * The node the boot script of milestone 157 (real display output on the board) writes on the VisionFive 2 (radon): root cells 2/2, U-Boot's
  * fixed 1920x1080 at 32 bits, stride 7680, the base the U-Boot at VF2_v2.11.5 or later reports in bdinfo (0xfe000000, a
  * prediction until measured), a8r8g8b8 as the DC8200 driver's mode. The reg size is 4 * 3840 * 2160
  * rounded as video_reserve rounds it, larger than the stride * height span, which is the point.

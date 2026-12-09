@@ -117,7 +117,7 @@ fn initialize_from_device_tree() {
     for r in &resv_mem[..resv_mem_count] {
         claim(*r);
     }
-    // The screen the loader left running (milestone 157): its pixels are in RAM, and a frame handed
+    // The screen the loader left running (milestone 157 (real display output on the board)): its pixels are in RAM, and a frame handed
     // out there would be scanned out as picture. The node is read here, while the tree is
     // reachable, and kept for `screen::attach_handed_over` to use once the fine map is on.
     let handed_over = machine_discovery::simple_framebuffer::discover(&dtb);

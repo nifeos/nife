@@ -1,4 +1,4 @@
-//! The `simple-framebuffer` reader against device trees: the node milestone 157's boot script
+//! The `simple-framebuffer` reader against device trees: the node the boot script of milestone 157 (real display output on the board)
 //! writes, the two placements and cell widths a loader may use, and each way a present node is
 //! refused. The trees are `tests/fixtures/simple-framebuffer-*.dts`, compiled beside them.
 

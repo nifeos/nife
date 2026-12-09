@@ -29,9 +29,13 @@ use device_tree_blob::{DeviceTreeBlob, Region};
 use crate::framebuffer::{Framebuffer, PixelOrder};
 
 /// The `compatible` entry the node is found by.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/157-uboot-framebuffer-handoff.
 pub const COMPATIBLE: &[u8] = b"simple-framebuffer";
 
 /// What a `simple-framebuffer` node says: the screen, and the whole range the node reserves.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/157-uboot-framebuffer-handoff.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Found {
     /// The screen, in the form every painter takes.
@@ -44,6 +48,8 @@ pub struct Found {
 
 /// Why a node was present and still not usable. A node that is absent or says `status = "disabled"`
 /// is not a refusal: that is a machine with no handed-over screen, and [`discover`] answers `None`.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/157-uboot-framebuffer-handoff.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Refusal {
     /// The tree itself could not be walked.
@@ -93,6 +99,8 @@ fn cell(value: Option<&[u8]>) -> Option<u32> {
 /// A [`Refusal`] when a node is present and unusable. The kernel then keeps its UART-only console
 /// and says why on the boot line, which is the difference between "no screen" and "a screen that
 /// was refused".
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/157-uboot-framebuffer-handoff.
 pub fn discover(dtb: &DeviceTreeBlob<'_>) -> Result<Option<Found>, Refusal> {
     let property = |name: &[u8]| {
         dtb.node_property_compatible(COMPATIBLE, name)
