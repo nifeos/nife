@@ -273,7 +273,7 @@ impl Host {
                 match DeviceDescriptor::parse(&bytes[..n]) {
                     Ok(d) => (
                         CompletionCode::SUCCESS.get(),
-                        n as u64 | u64::from(d.vendor) << 16 | u64::from(d.product) << 32,
+                        n as u64 | u64::from(d.vendor()) << 16 | u64::from(d.product()) << 32,
                     ),
                     Err(_) => (CompletionCode::SUCCESS.get(), n as u64),
                 }

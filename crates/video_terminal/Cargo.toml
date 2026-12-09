@@ -27,4 +27,4 @@ glyph_atlas = { version = "0.1.0", path = "../glyph_atlas" }
 # the escape sequences this engine must understand are exactly the ones the line discipline already
 # emits (DECISIONS §21). Rather than assert that from a hand-written list of sequences that could
 # drift, the test runs the real `line_editor` and feeds its echo stream to this parser.
-line_editor = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/line_editor", rev = "5bbee66203cf80db825b9c087edf469f05fc27cc" }
+line_editor = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/line_editor", rev = "836fc289fb2d59ac640c1fe4fa482612d4b94e69" }
