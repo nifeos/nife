@@ -128,7 +128,10 @@ if [ -z "${GIT_SSH_COMMAND:-}${GIT_SSH:-}" ] && ! git config core.sshCommand >/d
     export GIT_SSH_COMMAND
 fi
 
-git push "$@" origin "HEAD:refs/heads/$branch"
+# Tells the hook git runs now that this script ran it just above, so its skip message says so.
+# Set only for this push: the run above must report a cache hit as one. A hook that was not run above
+# (--no-verify) is not run by git either.
+NIFE_PUSH_HOOK_RAN="${verify:+1}" git push "$@" origin "HEAD:refs/heads/$branch"
 status=$?
 
 if ! remote="$(git ls-remote --exit-code origin "refs/heads/$branch")"; then
