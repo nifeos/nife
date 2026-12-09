@@ -177,7 +177,7 @@ pub(crate) struct Pipe {
 pub(crate) struct Endpoint {
     pub(crate) address: u8,
     pub(crate) kind: context::EndpointType,
-    pub(crate) packet_bytes: u16,
+    pub(crate) packet_size_bytes: u16,
     pub(crate) interval: u8,
 }
 
@@ -608,10 +608,10 @@ impl Host {
                 pipe.dci.get() + 1,
                 context::endpoint(
                     e.kind,
-                    e.packet_bytes,
+                    e.packet_size_bytes,
                     interval,
                     pipe.ring.dequeue_pointer(),
-                    e.packet_bytes,
+                    e.packet_size_bytes,
                 ),
             );
             pipe
@@ -693,7 +693,7 @@ impl Host {
 
     fn input_context(&self, index: u8, words: [u32; 8]) {
         let at = direct_memory_access::INPUT_CONTEXT * PAGE_BYTES
-            + context::input_offset(index, self.capabilities.context_bytes());
+            + context::input_offset(index, self.capabilities.context_size_bytes());
         for (i, w) in words.iter().enumerate() {
             mapped(&DMA).write_volatile::<u32>(at + 4 * i as u64, *w);
         }

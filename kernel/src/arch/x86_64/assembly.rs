@@ -39,4 +39,5 @@ global_asm!(
         const core::mem::offset_of!(crate::cpu::PerCpu, x86_trap.system_call_kernel_rsp),
     SYSTEM_CALL_USER_RSP_OFF =
         const core::mem::offset_of!(crate::cpu::PerCpu, x86_trap.system_call_user_rsp),
+    USER_HALF_SPLIT_SHIFT = const <super::mmu::Format as page_tables::PageFormat>::SPLIT_SHIFT,
 );

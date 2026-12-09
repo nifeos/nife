@@ -89,11 +89,11 @@ pub struct Boot {
 
 /// The three columns a console line cannot supply, and the log's own path for the last column.
 ///
-/// The log cannot name the board (`nife machine: aarch64` is argon, HVF or QEMU), the kernel does
+/// The log cannot name the board (`nife machine: aarch64` is krypton, HVF or QEMU), the kernel does
 /// not print its commit, and the capture has no wall clock. A field left `None` prints as `?`.
 #[derive(Debug, Clone, Default)]
 pub struct Meta {
-    /// The board's name: `radon`, `argon`, `xenon`, or `hvf`.
+    /// The board's name: `radon`, `krypton`, `xenon`, or `hvf`.
     pub machine: Option<String>,
     /// The commit the image was built from.
     pub build: Option<String>,
@@ -116,9 +116,9 @@ pub struct Meta {
 ///            soak-test: t=5s beat=1 rounds=10 rate=2/s wakes=2000 wakerate=400/s refused=0 mismatch=0 stalled=0 crossings=900\n\
 ///            soak-test: t=7200s beat=1440 rounds=99 rate=2/s wakes=2880000 wakerate=400/s refused=0 mismatch=0 stalled=0 crossings=1234567\n";
 /// let boots = exposure::read(log);
-/// let meta = Meta { machine: Some("argon".into()), ..Meta::default() };
+/// let meta = Meta { machine: Some("krypton".into()), ..Meta::default() };
 /// assert!(boots[0].is_clean());
-/// assert!(boots[0].row(&meta).contains("| argon | aarch64 | 4 | ? | soak-test | 2.00 | 1,234,567 | 1,440 | clean |"));
+/// assert!(boots[0].row(&meta).contains("| krypton | aarch64 | 4 | ? | soak-test | 2.00 | 1,234,567 | 1,440 | clean |"));
 /// ```
 pub fn read(log: &str) -> Vec<Boot> {
     read_for(log, &board::EMULATOR)
@@ -127,7 +127,7 @@ pub fn read(log: &str) -> Vec<Boot> {
 /// [`read`], judging each boot's self-test against `board`'s profile, so a device that board has
 /// (`board::Profile::must_not_be_absent`) reported `absent` makes the boot not clean.
 ///
-/// [`read`] forbids no absence, which is right for a capture whose machine has no profile (argon,
+/// [`read`] forbids no absence, which is right for a capture whose machine has no profile (krypton,
 /// `hvf`, QEMU) and wrong for radon or xenon: pass the profile whenever the machine has one.
 ///
 /// Name: provisional, minted 2026-10-20 (UTC) by lane `milestone/225-radon-soak-draw`.
@@ -387,7 +387,7 @@ mod tests {
         );
     }
 
-    /// argon's architecture, from a QEMU capture: the smp line comes *before* the machine line on
+    /// krypton's architecture, from a QEMU capture: the smp line comes *before* the machine line on
     /// aarch64, so a reader that split boots at the machine line would lose the core count.
     #[test]
     fn an_aarch64_capture_keeps_the_smp_line_that_precedes_the_machine_line() {

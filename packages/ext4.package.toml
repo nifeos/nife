@@ -13,12 +13,15 @@
 # lists both, because ext4 serves every boot disk; `optional`, as `redoxfs` is, because the package
 # also carries host tools.
 #
-# Name: provisional, minted 2026-12-04 (UTC) by milestone/1131-ext4-becomes-the-launch-store.
-# calef names packages. The home is undecided.
+# Name: ratified 2026-12-08 (UTC). The package leaves as the repository `nifeos/ext4`, with the
+# test package `ext4-oracle` beside it. Its programs serve nife's file-service protocol, so it
+# stays in nifeos; `rsext4`, the ext4 implementation any system can use, is in partsfoundry. The
+# `home` line stays provisional until the repository exists
+# (§316 (a program package leaves as one repository, with the crates only it uses)).
 
 name = "ext4"
 kind = "optional"
-home = { status = "undecided", reason = "the ext4 server's package is not yet named; it leaves whole, with its adapter" }
+home = { repo = "ext4", status = "provisional" }
 crates = ["ext4_server", "ext4_server_program", "rsext4_volume"]
 programs = ["ext4_server_program", "ext4_formatter"]
 # The server enforces subtree grants itself, through `subtree_scope`, as `redoxfs_server` does:

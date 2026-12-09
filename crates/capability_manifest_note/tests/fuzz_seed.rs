@@ -13,8 +13,8 @@ use std::path::PathBuf;
 
 use capability_manifest_note::{
     Scope, SubtreeGrantsNote, asks_service, decode, decode_subtree_grants, decode_verbs, encode,
-    encode_serviced, encode_verbs, encode_zoned, serviced_descriptor_bytes, verbs_descriptor_bytes,
-    zoned_descriptor_bytes, zones,
+    encode_serviced, encode_verbs, encode_zoned, serviced_descriptor_size_bytes,
+    verbs_descriptor_size_bytes, zoned_descriptor_size_bytes, zones,
 };
 use moho_abi::grant::{
     DirectoryGrantDeclaration, FileGrantDeclaration, IndexStoreDeclaration, InputDeclaration,
@@ -110,15 +110,15 @@ fn seeds() -> Vec<(&'static str, Vec<u8>)> {
         ),
         (
             "manifest_v2_one_zone",
-            encode_zoned::<{ zoned_descriptor_bytes(ONE) }>(&m, ONE).to_vec(),
+            encode_zoned::<{ zoned_descriptor_size_bytes(ONE) }>(&m, ONE).to_vec(),
         ),
         (
             "manifest_v2_root_and_one",
-            encode_zoned::<{ zoned_descriptor_bytes(TWO) }>(&OUTPUT_ONLY, TWO).to_vec(),
+            encode_zoned::<{ zoned_descriptor_size_bytes(TWO) }>(&OUTPUT_ONLY, TWO).to_vec(),
         ),
         (
             "manifest_v2_eight_zones",
-            encode_zoned::<{ zoned_descriptor_bytes(EIGHT) }>(
+            encode_zoned::<{ zoned_descriptor_size_bytes(EIGHT) }>(
                 &STD_WORDS_CLOCK_CONFIGURATION,
                 EIGHT,
             )
@@ -126,19 +126,19 @@ fn seeds() -> Vec<(&'static str, Vec<u8>)> {
         ),
         (
             "manifest_v2_longest_zone",
-            encode_zoned::<{ zoned_descriptor_bytes(LONG) }>(&m, LONG).to_vec(),
+            encode_zoned::<{ zoned_descriptor_size_bytes(LONG) }>(&m, LONG).to_vec(),
         ),
         (
             "manifest_v3_no_zones_service",
-            encode_serviced::<{ serviced_descriptor_bytes(&[]) }>(&m, &[], true).to_vec(),
+            encode_serviced::<{ serviced_descriptor_size_bytes(&[]) }>(&m, &[], true).to_vec(),
         ),
         (
             "manifest_v3_no_zones_plain",
-            encode_serviced::<{ serviced_descriptor_bytes(&[]) }>(&m, &[], false).to_vec(),
+            encode_serviced::<{ serviced_descriptor_size_bytes(&[]) }>(&m, &[], false).to_vec(),
         ),
         (
             "manifest_v3_zones_service",
-            encode_serviced::<{ serviced_descriptor_bytes(TWO) }>(
+            encode_serviced::<{ serviced_descriptor_size_bytes(TWO) }>(
                 &STD_WORDS_CLOCK_CONFIGURATION,
                 TWO,
                 true,
@@ -147,20 +147,20 @@ fn seeds() -> Vec<(&'static str, Vec<u8>)> {
         ),
         (
             "manifest_v3_eight_zones",
-            encode_serviced::<{ serviced_descriptor_bytes(EIGHT) }>(&m, EIGHT, false).to_vec(),
+            encode_serviced::<{ serviced_descriptor_size_bytes(EIGHT) }>(&m, EIGHT, false).to_vec(),
         ),
         ("subtree_grants", subtree_descriptor()),
         (
             "verbs_three",
-            encode_verbs::<{ verbs_descriptor_bytes(3) }>(VERBS).to_vec(),
+            encode_verbs::<{ verbs_descriptor_size_bytes(3) }>(VERBS).to_vec(),
         ),
         (
             "verbs_one_longest_word",
-            encode_verbs::<{ verbs_descriptor_bytes(1) }>(ONE_VERB).to_vec(),
+            encode_verbs::<{ verbs_descriptor_size_bytes(1) }>(ONE_VERB).to_vec(),
         ),
         (
             "verbs_none",
-            encode_verbs::<{ verbs_descriptor_bytes(0) }>(&[]).to_vec(),
+            encode_verbs::<{ verbs_descriptor_size_bytes(0) }>(&[]).to_vec(),
         ),
     ]
 }

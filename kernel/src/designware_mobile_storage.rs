@@ -95,7 +95,7 @@ unsafe impl DirectMemoryAccessRegion for Region {
         self.phys
     }
 
-    fn bytes(&self) -> u32 {
+    fn size_bytes(&self) -> u32 {
         self.bytes
     }
 

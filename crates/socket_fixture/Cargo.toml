@@ -25,4 +25,4 @@ manual_let_else = "warn"
 doc_markdown = "warn"
 
 [dev-dependencies]
-socket_contract = { version = "0.1.0", path = "../socket_contract" }
+socket_contract = { version = "0.2.0", path = "../socket_contract" }

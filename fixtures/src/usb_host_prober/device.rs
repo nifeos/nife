@@ -128,7 +128,7 @@ pub(crate) fn visit(host: &mut Host, d: usize, at: SlotContext) -> Option<HubDes
 fn enumerate(host: &mut Host, d: usize, at: SlotContext) -> Option<DeviceDescriptor> {
     let path = path_of(&at);
     let mut plan = Enumeration::new(bus_speed(at.speed)?, PLACEHOLDER_ADDRESS).with_strings();
-    let packet = plan.transfer().maximum_packet_bytes;
+    let packet = plan.transfer().maximum_packet_size_bytes;
     match host.take_slot(d, at, packet) {
         Ok(slot) => line!("slot {path} {}", slot.get()),
         Err(f) => {
@@ -142,11 +142,11 @@ fn enumerate(host: &mut Host, d: usize, at: SlotContext) -> Option<DeviceDescrip
         let transfer = plan.transfer();
         if step == EnumerationStep::SetBusAddress {
             // The controller sends SET_ADDRESS itself.
-            match host.assign_address(d, transfer.maximum_packet_bytes) {
+            match host.assign_address(d, transfer.maximum_packet_size_bytes) {
                 Ok(address) => {
                     line!(
                         "address {path} {address} control-packet {}",
-                        transfer.maximum_packet_bytes
+                        transfer.maximum_packet_size_bytes
                     );
                     sleep_milliseconds(ADDRESS_RECOVERY_MILLISECONDS);
                     plan = plan.note_bus_address_assigned(BusAddress::new(address)?)?;
@@ -175,7 +175,7 @@ fn enumerate(host: &mut Host, d: usize, at: SlotContext) -> Option<DeviceDescrip
             Ok(EnumerationProgress::Continue(next)) => plan = next,
             Ok(EnumerationProgress::Enumerated(enumerated)) => {
                 line!("enumeration {path} ok {enumerated:?}");
-                return Some(enumerated.device_descriptor);
+                return Some(enumerated.device_descriptor());
             }
             Err(refusal) => {
                 line!("enumeration {path} refused {refusal:?}");
@@ -205,7 +205,7 @@ fn find_everything(
     device: DeviceDescriptor,
 ) -> Option<Found> {
     let mut first = None;
-    for index in 0..device.configurations.min(MAXIMUM_CONFIGURATIONS) {
+    for index in 0..device.configurations().min(MAXIMUM_CONFIGURATIONS) {
         let moved = match read_configuration(host, d, index) {
             Ok(moved) => moved,
             Err(f) => {
@@ -223,7 +223,7 @@ fn find_everything(
             continue;
         };
         let found = Found {
-            configuration_value: header.value,
+            configuration_value: header.value(),
             keyboard: tell(path, index, "find_boot_keyboard", find_boot_keyboard(bytes)),
             mouse: tell(path, index, "find_boot_mouse", find_boot_mouse(bytes)),
             storage: tell(path, index, "find_mass_storage", find_mass_storage(bytes)),
@@ -262,7 +262,7 @@ fn read_configuration(host: &mut Host, d: usize, index: u8) -> Result<usize, Fai
         d,
         SetupPacket::get_descriptor(CONFIGURATION, index, length),
     )?;
-    let total = ConfigurationHeader::parse(reply(moved)).map_or(length, |h| h.total_length);
+    let total = ConfigurationHeader::parse(reply(moved)).map_or(length, |h| h.total_length());
     control(
         host,
         d,
@@ -293,9 +293,9 @@ fn exchange(host: &mut Host, d: usize, path: Path, found: &Found) {
         read_report_descriptor(host, d, path, human_interface);
     }
     if let Some(k) = found.keyboard {
-        boot_protocol(host, d, path, "boot_keyboard", k.interface);
+        boot_protocol(host, d, path, "boot_keyboard", k.interface());
         let mut last = BootReport::RELEASED;
-        let endpoint = interrupt_in(k.endpoint, k.maximum_packet_bytes, k.interval);
+        let endpoint = interrupt_in(k.endpoint(), k.maximum_packet_size_bytes(), k.interval());
         window(
             host,
             d,
@@ -315,8 +315,8 @@ fn exchange(host: &mut Host, d: usize, path: Path, found: &Found) {
         );
     }
     if let Some(m) = found.mouse {
-        boot_protocol(host, d, path, "boot_mouse", m.interface);
-        let endpoint = interrupt_in(m.endpoint, m.maximum_packet_bytes, m.interval);
+        boot_protocol(host, d, path, "boot_mouse", m.interface());
+        let endpoint = interrupt_in(m.endpoint(), m.maximum_packet_size_bytes(), m.interval());
         window(
             host,
             d,
@@ -333,13 +333,15 @@ fn exchange(host: &mut Host, d: usize, path: Path, found: &Found) {
         inquire(host, d, path, storage);
     }
     if let Some(serial) = found.serial {
-        line_coding(host, d, path, serial.control_interface);
+        line_coding(host, d, path, serial.control_interface());
     }
 }
 
 fn read_report_descriptor(host: &mut Host, d: usize, path: Path, found: HumanInterfaceDevice) {
-    let length = found.report_descriptor_bytes.min(PAGE_BYTES as u16);
-    let moved = match control(host, d, get_report_descriptor(found.interface, length)) {
+    let length = found
+        .report_descriptor_length_bytes()
+        .min(PAGE_BYTES as u16);
+    let moved = match control(host, d, get_report_descriptor(found.interface(), length)) {
         Ok(moved) => moved,
         Err(f) => {
             line!("exchange {path} report-descriptor failed {f:?}");
@@ -347,7 +349,7 @@ fn read_report_descriptor(host: &mut Host, d: usize, path: Path, found: HumanInt
         }
     };
     let bytes = reply(moved);
-    dump(path, Dump::ReportDescriptor(found.interface), bytes);
+    dump(path, Dump::ReportDescriptor(found.interface()), bytes);
     let mut count = 0;
     for item in items(bytes) {
         match item {
@@ -372,11 +374,11 @@ fn boot_protocol(host: &mut Host, d: usize, path: Path, what: &str, interface: u
     line!("exchange {path} {what} set_idle {:?}", set.map(|_| ()));
 }
 
-fn interrupt_in(address: u8, packet_bytes: u16, interval: u8) -> Endpoint {
+fn interrupt_in(address: u8, packet_size_bytes: u16, interval: u8) -> Endpoint {
     Endpoint {
         address,
         kind: EndpointType::InterruptIn,
-        packet_bytes,
+        packet_size_bytes,
         interval,
     }
 }
@@ -390,7 +392,7 @@ fn window(
     endpoint: Endpoint,
     mut show: impl FnMut(&[u8]),
 ) {
-    let length = usize::from(endpoint.packet_bytes.min(MAXIMUM_REPORT_BYTES));
+    let length = usize::from(endpoint.packet_size_bytes.min(MAXIMUM_REPORT_BYTES));
     let mut pipe = match host.open(d, [endpoint]) {
         Ok([pipe]) => pipe,
         Err(f) => {
@@ -421,7 +423,7 @@ fn window(
 }
 
 fn inquire(host: &mut Host, d: usize, path: Path, storage: MassStorage) {
-    match control(host, d, get_maximum_logical_unit(storage.interface)) {
+    match control(host, d, get_maximum_logical_unit(storage.interface())) {
         Ok(moved) => line!(
             "exchange {path} mass_storage get_max_lun {:?}",
             highest_logical_unit(reply(moved))
@@ -434,24 +436,24 @@ fn inquire(host: &mut Host, d: usize, path: Path, storage: MassStorage) {
             return;
         }
     }
-    let bulk = |address, kind, packet_bytes| Endpoint {
+    let bulk = |address, kind, packet_size_bytes| Endpoint {
         address,
         kind,
-        packet_bytes,
+        packet_size_bytes,
         interval: 0,
     };
     let opened = host.open(
         d,
         [
             bulk(
-                storage.bulk_in_endpoint,
+                storage.bulk_in_endpoint(),
                 EndpointType::BulkIn,
-                storage.bulk_in_maximum_packet_bytes,
+                storage.bulk_in_maximum_packet_size_bytes(),
             ),
             bulk(
-                storage.bulk_out_endpoint,
+                storage.bulk_out_endpoint(),
                 EndpointType::BulkOut,
-                storage.bulk_out_maximum_packet_bytes,
+                storage.bulk_out_maximum_packet_size_bytes(),
             ),
         ],
     );
@@ -538,7 +540,7 @@ fn get_coding(host: &mut Host, d: usize, path: Path, interface: u8) -> Option<[u
 /// Read a hub's descriptor, tell the controller, and power its ports (USB 2.0 section 11.12).
 fn configure_hub(host: &mut Host, d: usize, path: Path, hub: Hub) -> Option<HubDescriptor> {
     let speed = host.devices[d]?.context.speed;
-    line!("hub {path} protocol {}", hub.protocol);
+    line!("hub {path} protocol {}", hub.protocol());
     if context::is_superspeed(speed) {
         let setup = SetupPacket {
             value: u16::from(SUPER_SPEED_HUB_DESCRIPTOR_TYPE) << 8,
@@ -573,14 +575,14 @@ fn configure_hub(host: &mut Host, d: usize, path: Path, hub: Hub) -> Option<HubD
     // The port bitmaps are in the dump, and whole would not fit the kernel's line.
     line!(
         "result {path} HubDescriptor ok ports {} power-good-milliseconds {} think-time-bit-times {}",
-        descriptor.ports,
+        descriptor.ports(),
         descriptor.power_on_to_power_good_milliseconds(),
         descriptor.transaction_translator_think_time_bit_times()
     );
     let told = host.set_hub(
         d,
         context::Hub {
-            ports: descriptor.ports,
+            ports: descriptor.ports(),
             // Alternate setting 0 runs a hub with a translator per port as one with a single one.
             multiple_transaction_translators: false,
             think_time: TransactionTranslatorThinkTime::from_bit_times(
