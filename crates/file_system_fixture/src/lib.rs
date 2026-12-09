@@ -266,7 +266,7 @@ pub mod operations {
     /// The `stat` phase's tag.
     ///
     /// Name: provisional, minted 2026-12-09 (UTC) by lane/1133-ext4-operations-bench.
-    pub const STAT: u64 = 2;
+    pub const STATUS: u64 = 2;
     /// The `list` phase's tag.
     ///
     /// Name: provisional, minted 2026-12-09 (UTC) by lane/1133-ext4-operations-bench.
@@ -278,11 +278,11 @@ pub mod operations {
     /// The `unlink` phase's tag.
     ///
     /// Name: provisional, minted 2026-12-09 (UTC) by lane/1133-ext4-operations-bench.
-    pub const UNLINK: u64 = 5;
+    pub const REMOVE: u64 = 5;
     /// The `fsync` phase's tag.
     ///
     /// Name: provisional, minted 2026-12-09 (UTC) by lane/1133-ext4-operations-bench.
-    pub const FSYNC: u64 = 6;
+    pub const DURABLE_WRITE: u64 = 6;
 
     /// The name of file number `index`: `f` and its four decimal digits. Written into `buffer`, whose
     /// length is the return value.
@@ -315,11 +315,11 @@ pub mod operations {
     pub const fn name(tag: u64) -> Option<&'static str> {
         match tag {
             CREATE => Some("fs_ops_create"),
-            STAT => Some("fs_ops_stat"),
+            STATUS => Some("fs_ops_stat"),
             LIST => Some("fs_ops_list"),
             RENAME => Some("fs_ops_rename"),
-            UNLINK => Some("fs_ops_unlink"),
-            FSYNC => Some("fs_ops_fsync"),
+            REMOVE => Some("fs_ops_unlink"),
+            DURABLE_WRITE => Some("fs_ops_fsync"),
             _ => None,
         }
     }
@@ -340,12 +340,12 @@ pub mod operations {
 
         #[test]
         fn every_phase_has_a_name() {
-            for tag in CREATE..=FSYNC {
+            for tag in CREATE..=DURABLE_WRITE {
                 assert!(name(tag).is_some());
             }
             assert_eq!(name(0), None);
-            assert_eq!(name(FSYNC + 1), None);
-            assert_eq!((FSYNC - CREATE + 1) as usize, PHASES);
+            assert_eq!(name(DURABLE_WRITE + 1), None);
+            assert_eq!((DURABLE_WRITE - CREATE + 1) as usize, PHASES);
         }
     }
 }

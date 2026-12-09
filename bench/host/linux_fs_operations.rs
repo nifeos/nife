@@ -74,6 +74,9 @@ const WARMUP: u64 = 8;
 const THROUGHPUT_SEED: u64 = 0x38F5_7042_1DEA;
 
 /// `open(2)` of a NUL-terminated byte path.
+///
+/// # Safety
+/// `path` points at a NUL-terminated string.
 unsafe fn sys_open(path: *const u8, flags: i32, mode: u32) -> i32 {
     unsafe { open(path.cast(), flags, mode) }
 }

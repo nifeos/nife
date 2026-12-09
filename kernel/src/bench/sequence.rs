@@ -9,14 +9,14 @@ use super::*;
 /// (milestone 1133 (filesystem operations on one ext4 volume, through nife and through Linux)),
 /// which is the instrument of the comparison with Linux and needs none of the primitives.
 pub fn run() -> ! {
-    #[cfg(feature = "filesystem_rows_only")]
-    return filesystem_rows();
-    #[cfg(not(feature = "filesystem_rows_only"))]
+    // A `const`, not a `cfg` on the other path, so every row stays compiled and referenced.
+    if cfg!(feature = "filesystem_rows_only") {
+        filesystem_rows();
+    }
     every_row()
 }
 
 /// The filesystem rows: `fs_read` wires the service the other two reuse.
-#[cfg(feature = "filesystem_rows_only")]
 fn filesystem_rows() -> ! {
     println!();
     println!("bench: cntfrq {}", crate::arch::timer::frequency());

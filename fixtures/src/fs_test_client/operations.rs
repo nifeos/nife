@@ -103,7 +103,7 @@ pub(crate) fn operations() -> ! {
         require(request(file_system::Operation::FSTAT, opened, 0, 0, STAGE_NAMED) == 0);
         request(file_system::Operation::CLOSE, opened, 0, 0, STAGE_NAMED);
     }
-    report(start, op::FILES, op::STAT);
+    report(start, op::FILES, op::STATUS);
 
     // --- list: the directory read to its end, one `READDIR` after another. ---
     let start = counter_ticks();
@@ -155,7 +155,7 @@ pub(crate) fn operations() -> ! {
             0,
         );
     }
-    report(start, op::FILES, op::UNLINK);
+    report(start, op::FILES, op::REMOVE);
 
     // --- fsync: a write at a new offset, then the volume flushed, timed together. The file and one
     // untimed write and flush come first, so the first timed pair is not the file's creation. ---
@@ -200,7 +200,7 @@ pub(crate) fn operations() -> ! {
     for index in 1..=op::SYNCS {
         write_and_flush(index * op::SYNC_BYTES);
     }
-    report(start, op::SYNCS, op::FSYNC);
+    report(start, op::SYNCS, op::DURABLE_WRITE);
 
     exit();
 }
