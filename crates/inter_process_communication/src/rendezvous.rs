@@ -455,6 +455,19 @@ impl<T: Node> Rendezvous<T> {
             None
         }
     }
+
+    /// **The sender a [`receive`](Self::receive) here would collect now**, without collecting it:
+    /// the head of the sender queue, or `None` when a pending signal comes first or no sender
+    /// waits. A receiver that must make room for what the sender carries looks first, and only
+    /// then receives, so a sender it cannot take stays queued where it was.
+    ///
+    /// Name: provisional (lane ipc-full-table-refuses, 2026-12-10 UTC).
+    pub fn next_sender(&self) -> Option<NonNull<T>> {
+        match &self.waiting {
+            Waiting::Senders(senders) if self.pending == 0 => senders.front(),
+            _ => None,
+        }
+    }
 }
 
 impl<T: Node> Default for Rendezvous<T> {
