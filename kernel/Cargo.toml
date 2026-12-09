@@ -522,6 +522,12 @@ cycle_counter_grant = []
 # were built and measured, and each reshuffled up to 11 KB of code ahead of the sled, drowning the
 # shift it was meant to control. nifeos/record:notes/footprint-perturbation.md has the procedure.
 fastpath_pad = []
+# **The bench boot runs the filesystem rows alone** (milestone 1133 (filesystem operations on one
+# ext4 volume, through nife and through Linux)): `fs_read`, `fs_throughput` and `fs_operations`,
+# then `bench: done`, with none of the primitive rows before them. Those rows need no disk and
+# several of them assume one hart; the filesystem rows need the file disk and more than one. Used
+# with `--real --smp` through `--extra-features`. Name provisional.
+filesystem_rows_only = ["bench"]
 # Milestone 134's per-IPC kernel stack depth (kernel/src/ipc_stack_depth.rs): paints a thread's own
 # kernel stack before each IPC operation and scans it after, so the deepest byte one SEND, RECEIVE,
 # CALL, RECEIVE_CAPABILITY or REPLY reaches is a measurement rather than E1's estimate. `script/test` builds it
