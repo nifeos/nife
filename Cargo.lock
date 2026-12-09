@@ -109,8 +109,8 @@ dependencies = [
 
 [[package]]
 name = "byte_glob"
-version = "0.1.0-pre.2"
-source = "git+https://github.com/partsfoundry/byte_glob?rev=50817b4dd4b83873a462490ffd9f2f917dfac215#50817b4dd4b83873a462490ffd9f2f917dfac215"
+version = "0.1.0-pre.3"
+source = "git+https://github.com/partsfoundry/byte_glob?rev=5e580786338eaab536f8c1aadaef17df7dcff3cc#5e580786338eaab536f8c1aadaef17df7dcff3cc"
 
 [[package]]
 name = "byte_sink_fixture"
@@ -379,8 +379,8 @@ dependencies = [
 
 [[package]]
 name = "designware_ethernet_quality_of_service"
-version = "0.1.0-pre.4"
-source = "git+https://github.com/partsfoundry/designware_ethernet_quality_of_service?rev=d45568e396538ec19e9010999312536eb26dcce2#d45568e396538ec19e9010999312536eb26dcce2"
+version = "0.1.0-pre.5"
+source = "git+https://github.com/partsfoundry/designware_ethernet_quality_of_service?rev=70cbb868ff04f946a48e94cc252a3c6d9023516a#70cbb868ff04f946a48e94cc252a3c6d9023516a"
 dependencies = [
  "memory_address_kinds",
 ]
@@ -499,8 +499,8 @@ dependencies = [
 
 [[package]]
 name = "extensible_host_controller_interface"
-version = "0.1.0-pre.7"
-source = "git+https://github.com/partsfoundry/extensible_host_controller_interface?rev=d58cca3788faca3da0d9cfc86e0aa3c376690c7d#d58cca3788faca3da0d9cfc86e0aa3c376690c7d"
+version = "0.1.0-pre.8"
+source = "git+https://github.com/partsfoundry/extensible_host_controller_interface?rev=9a5245d55d7f575256b02f0576fd745a77e89a62#9a5245d55d7f575256b02f0576fd745a77e89a62"
 
 [[package]]
 name = "file_allocation_table"
@@ -909,8 +909,8 @@ checksum = "3eaf3ede3fee6db1a4c2ee091bf8a8b4dccdc6d17f656fb07896ee72867612f2"
 
 [[package]]
 name = "line_editor"
-version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/line_editor?rev=5bbee66203cf80db825b9c087edf469f05fc27cc#5bbee66203cf80db825b9c087edf469f05fc27cc"
+version = "0.1.0-pre.2"
+source = "git+https://github.com/partsfoundry/line_editor?rev=836fc289fb2d59ac640c1fe4fa482612d4b94e69#836fc289fb2d59ac640c1fe4fa482612d4b94e69"
 
 [[package]]
 name = "line_editor_component"
@@ -1078,8 +1078,8 @@ version = "0.1.0"
 
 [[package]]
 name = "non_volatile_memory_express"
-version = "0.1.0-pre.7"
-source = "git+https://github.com/partsfoundry/non_volatile_memory_express?rev=278492ed7b2b43d4bbb44e4f2027ddd5934d5dec#278492ed7b2b43d4bbb44e4f2027ddd5934d5dec"
+version = "0.1.0-pre.8"
+source = "git+https://github.com/partsfoundry/non_volatile_memory_express?rev=680f433d8c6216fb44cb932f7e31355d6a2e1927#680f433d8c6216fb44cb932f7e31355d6a2e1927"
 
 [[package]]
 name = "nu-ansi-term"

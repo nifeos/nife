@@ -8,7 +8,7 @@ use super::*;
 impl Host {
     pub(super) fn input_context(&self, index: u8, words: [u32; 8]) {
         let at = direct_memory_access::INPUT_CONTEXT * PAGE_BYTES
-            + context::input_offset(index, self.capabilities.context_bytes());
+            + context::input_offset(index, self.capabilities.context_size_bytes());
         for (i, w) in words.iter().enumerate() {
             mapped(&DMA).write_volatile::<u32>(at + 4 * i as u64, *w);
         }
