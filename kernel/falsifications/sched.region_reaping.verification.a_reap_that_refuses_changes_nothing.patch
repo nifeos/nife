@@ -1,0 +1,23 @@
+Falsifies `kernel::sched::region_reaping::verification::a_reap_that_refuses_changes_nothing`.
+
+The defect: the check that runs before a supervised reap changes anything takes every `Blocked`
+thread, killed or not. It reads as harmless, since the finish phase ends a blocked resident in
+place anyway, and every test whose sharer spins rather than blocks still passes. But a resident
+that is only waiting on a message is a live thread, and the reap then ends it, on the authority of
+a read of the supervision rendezvous.
+
+Expected to fail: `assert!(!ended_alive, "a REAP ended a thread that could still run")`, on a
+resident `Blocked`, not killed and not standing, whose verdict is `FinishInPlace`.
+
+diff --git a/kernel/src/sched/region_reaping.rs b/kernel/src/sched/region_reaping.rs
+--- a/kernel/src/sched/region_reaping.rs
++++ b/kernel/src/sched/region_reaping.rs
+@@ -495,7 +495,7 @@ const fn collect_takes(
+     }
+     match state {
+         State::Ready | State::Running => false,
+-        State::Blocked => killed && (resident || !wake_pending),
++        State::Blocked => true,
+         State::Dead => !resident || report_is_ours,
+         State::Embryo | State::Finished => true,
+     }

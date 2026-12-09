@@ -2,20 +2,22 @@ Falsifies `system_tests::user::process_tests::a_reap_refused_by_a_member_elsewhe
 
 Architecture: aarch64, riscv64, x86_64
 
-The defect: a `REAP` refused because a member of the region's process still runs elsewhere has already
-removed the corpse and its unread message.
+The defect: the check that runs before a supervised reap changes anything looks only at the
+region's residents and not at the members elsewhere of its processes. The refusal then comes from
+the members-elsewhere check after the region's process has been ended, which kills the member
+that still runs.
 
-Expected to fail: "a refused REAP removed the corpse".
+Expected to fail: "a refused REAP ended the running member".
 
 diff --git a/kernel/src/sched/region_reaping.rs b/kernel/src/sched/region_reaping.rs
 --- a/kernel/src/sched/region_reaping.rs
 +++ b/kernel/src/sched/region_reaping.rs
-@@ -229,7 +229,7 @@ pub(super) fn reap_region_objects(base: u64, end: u64) -> Result<(), ()> {
-     }
-     // The last refusal comes before the first removal, so a refused `REAP` keeps its corpse and the
-     // corpse's unread message.
--    settle_members_outside(sched, base, end)?;
-+    let _ = settle_members_outside(sched, base, end);
-     // Removal phase: every resident is `Embryo`, `Finished` or `Dead`. Rescan, one at a time.
-     loop {
-         let doomed = sched
+@@ -531,7 +531,7 @@ fn collect_refuses(
+             .process
+             .and_then(|pid| sched.processes.get(process_entry(pid)))
+             .is_some_and(|entry| (base..end).contains(&entry.address()));
+-        if !resident && !member {
++        if !resident {
+             continue;
+         }
+         let takes = collect_takes(
