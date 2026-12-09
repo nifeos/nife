@@ -9,7 +9,7 @@ Expected to fail: the harness's `assert!(admitted)` in the arm that returned a p
 diff --git a/crates/machine_statistics_contract/src/lib.rs b/crates/machine_statistics_contract/src/lib.rs
 --- a/crates/machine_statistics_contract/src/lib.rs
 +++ b/crates/machine_statistics_contract/src/lib.rs
-@@ -328,7 +328,7 @@
+@@ -327,7 +327,7 @@
          // The magic check before any counter word is trusted: a page written by another generation
          // reads as no page at all rather than as words in the wrong places.
          let magic = words[word::header::MAGIC].to_le_bytes();

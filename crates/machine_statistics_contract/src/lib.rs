@@ -598,6 +598,24 @@ mod verification {
 mod tests {
     use super::*;
 
+    /// **Each refusal prints its cause and is an error.**
+    #[test]
+    fn each_refusal_prints_its_cause_and_is_an_error() {
+        extern crate std;
+        use std::string::ToString;
+
+        fn is_an_error(_: &dyn core::error::Error) {}
+        assert_eq!(
+            ReadError::Unknown.to_string(),
+            "the page is not a machine statistics page"
+        );
+        assert_eq!(
+            ReadError::OtherVersion { digit: b'2' }.to_string(),
+            "the page is a machine statistics page of version digit 2, not 1"
+        );
+        is_an_error(&ReadError::Unknown);
+    }
+
     fn prepared() -> [u64; PAGE_WORDS] {
         let mut w = [0u64; PAGE_WORDS];
         w[..word::LINE_WORDS].copy_from_slice(&build_header(4096, 100));

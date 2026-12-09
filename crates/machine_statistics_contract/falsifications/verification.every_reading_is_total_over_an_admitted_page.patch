@@ -10,7 +10,7 @@ total frames and frame size overflow when multiplied.
 diff --git a/crates/machine_statistics_contract/src/lib.rs b/crates/machine_statistics_contract/src/lib.rs
 --- a/crates/machine_statistics_contract/src/lib.rs
 +++ b/crates/machine_statistics_contract/src/lib.rs
-@@ -407,7 +407,7 @@
+@@ -406,7 +406,7 @@
      /// Name: ratified 2026-11-19 (UTC). Units spelled out.
      #[must_use]
      pub fn total_bytes(&self) -> u64 {
