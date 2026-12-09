@@ -1,21 +1,20 @@
 Falsifies `machine_statistics_contract::verification::the_reader_admits_exactly_the_pages_it_names`.
 
-The defect: the magic compare looks at the low 32 bits of the word only, so a page whose magic
-differs in its upper half is admitted. Every host test flips the lowest bit of the magic, which
-the shortened compare still catches, so the defect is invisible to them.
+The defect: the magic compare skips bytes 4 to 6, so a page whose magic differs only there is
+admitted. The host tests flip the lowest bit of the magic or change its version digit, which the
+shortened compare still catches, so the defect is invisible to them.
 
-Expected to fail: the harness's `assert!(admitted)` in the arm that returned a page, on a page whose upper magic bytes differ.
+Expected to fail: the harness's `assert!(admitted)` in the arm that returned a page, on a page whose magic differs only in bytes 4 to 6.
 
 diff --git a/crates/machine_statistics_contract/src/lib.rs b/crates/machine_statistics_contract/src/lib.rs
-index d70573b6e..e747443ce 100644
 --- a/crates/machine_statistics_contract/src/lib.rs
 +++ b/crates/machine_statistics_contract/src/lib.rs
-@@ -308,7 +308,7 @@ impl Snapshot {
-     /// Name: ratified 2026-11-19 (UTC). Reads a page from its words.
-     #[must_use]
-     pub fn from_words(words: &[u64; PAGE_WORDS]) -> Option<Snapshot> {
--        if words[word::header::MAGIC] != u64::from_le_bytes(MAGIC) {
-+        if words[word::header::MAGIC] as u32 != u64::from_le_bytes(MAGIC) as u32 {
-             return None;
-         }
-         // The version check beside the magic, before any counter word is trusted: a page written
+@@ -328,7 +328,7 @@
+         // The magic check before any counter word is trusted: a page written by another generation
+         // reads as no page at all rather than as words in the wrong places.
+         let magic = words[word::header::MAGIC].to_le_bytes();
+-        if magic != MAGIC {
++        if magic[..4] != MAGIC[..4] || magic[7] != MAGIC[7] {
+             // The first seven bytes name this page; only the version digit differs.
+             if magic[..7] == MAGIC[..7] {
+                 return Err(ReadError::OtherVersion { digit: magic[7] });

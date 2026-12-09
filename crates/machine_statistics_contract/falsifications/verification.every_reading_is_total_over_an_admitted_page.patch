@@ -8,10 +8,9 @@ Expected to fail: the multiplication overflow check in `total_bytes`, on any adm
 total frames and frame size overflow when multiplied.
 
 diff --git a/crates/machine_statistics_contract/src/lib.rs b/crates/machine_statistics_contract/src/lib.rs
-index d70573b6e..bd91aa769 100644
 --- a/crates/machine_statistics_contract/src/lib.rs
 +++ b/crates/machine_statistics_contract/src/lib.rs
-@@ -365,7 +365,7 @@ impl Snapshot {
+@@ -407,7 +407,7 @@
      /// Name: ratified 2026-11-19 (UTC). Units spelled out.
      #[must_use]
      pub fn total_bytes(&self) -> u64 {
