@@ -13,7 +13,8 @@
 //!
 //! - The roster is one page, 510 entries, and a machine with more block devices is refused, not
 //!   truncated: `start` prints `REFUSED` and starts nothing. Lifting the one-page limit itself is
-//!   pending §336 fork 6 (nifeos/record:design/decisions/); the layout and capacity stay as they are.
+//!   pending fork 6 of the open bounds round (no record file yet); the layout and capacity stay as
+//!   they are.
 
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
