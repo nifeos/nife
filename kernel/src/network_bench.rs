@@ -418,8 +418,13 @@ mod radon {
         match a.link {
             Some(l) => println!(
                 "network-bench: link      : {} Mbit/s {} duplex, {} ms after autonegotiation restarted",
-                l.speed.megabits_per_second(),
-                if l.full_duplex { "full" } else { "half" },
+                l.speed()
+                    .map_or(0, ::ethernet_link_state::MegabitsPerSecond::get),
+                match l.duplex() {
+                    Some(::ethernet_link_state::Duplex::Full) => "full",
+                    Some(_) => "half",
+                    None => "unknown",
+                },
                 a.link_wait_milliseconds
             ),
             None => println!(

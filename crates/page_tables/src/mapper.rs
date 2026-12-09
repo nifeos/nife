@@ -22,6 +22,10 @@ pub enum MapError {
     /// the user tables would silently do nothing: the hardware would never consult this table for
     /// that address. Catching it here turns a mystery into an error.
     WrongHalf,
+    /// **The leaf would reach the top of the low half that the format keeps unmapped**
+    /// ([`PageFormat::LOW_HALF_MAPPING_END`]): `Ia32e`'s last user page. Name: provisional
+    /// (lane/x86-noncanonical-user-rip, 2026-12-08 UTC).
+    ReservedPage,
     /// Nothing is mapped at this address, so there is nothing to unmap.
     NotMapped,
     /// **This page is part of a block**, so it cannot be unmapped on its own: `unmap` takes 4 KiB
@@ -54,6 +58,9 @@ impl core::fmt::Display for MapError {
             MapError::Misaligned => "an address or frame is not aligned as the mapping needs",
             MapError::AlreadyMapped => "something is already mapped here",
             MapError::WrongHalf => "the address belongs to the other half of the address space",
+            MapError::ReservedPage => {
+                "the address is in the top page of the low half, kept unmapped"
+            }
             MapError::NotMapped => "nothing is mapped at this address",
             MapError::InsideBlock => "the page is part of a block and cannot be unmapped alone",
             MapError::UnsupportedSize => "the format has no leaf of that size",
@@ -194,6 +201,9 @@ where
         if !F::is_in_half(self.half, virtual_address) {
             return Err(MapError::WrongHalf);
         }
+        if self.half == Half::Low && virtual_address >= F::LOW_HALF_MAPPING_END {
+            return Err(MapError::ReservedPage);
+        }
 
         if !virtual_address.is_multiple_of(PAGE_SIZE) || !physical_address.is_multiple_of(PAGE_SIZE)
         {
@@ -258,7 +268,11 @@ where
         if !F::is_in_half(self.half, virtual_address) {
             return Err(MapError::WrongHalf);
         }
-        let bytes = size.bytes();
+        let bytes = size.size_bytes();
+        // A low-half address is below `1 << SPLIT_SHIFT`, so the sum cannot wrap.
+        if self.half == Half::Low && virtual_address + bytes > F::LOW_HALF_MAPPING_END {
+            return Err(MapError::ReservedPage);
+        }
         if !virtual_address.is_multiple_of(bytes) || !physical_address.is_multiple_of(bytes) {
             return Err(MapError::Misaligned);
         }
@@ -328,7 +342,7 @@ where
                 largest,
             );
             self.map_block(virtual_address + done, physical_address + done, size, flags)?;
-            done += size.bytes();
+            done += size.size_bytes();
         }
         Ok(())
     }

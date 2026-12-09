@@ -21,6 +21,12 @@ use super::*;
 /// service on `RDSEED`, since `q35` has no mmio bus for a virtio-rng; the leg asserts the
 /// progenitor said so. See nifeos/record:notes/swish-check-boot.md.
 ///
+/// # BUGS
+///
+/// - Of the one-boot probes, only `--input-race` runs in a workflow (`script/ci-build`); the
+///   restart, keyboard-boot, panic and lost-reschedule probes run only by hand, so CI does not see
+///   them break.
+///
 /// Falsification: replayable `xtask/falsifications/swish_check.boot.swish_check_leg.patch`
 pub(super) fn swish_check_leg(arch: &str) -> bool {
     // **Where the graphical launch rides** (2026-10-03 UTC, calef's ruling folding the
@@ -56,6 +62,10 @@ pub(super) fn swish_check_leg(arch: &str) -> bool {
         Probe::LingeringSession | Probe::GraphicalSessionReset
     )
     .then_some(Keystrokes::Serial);
+    // **Whether the boots leave an installed-programs table to read back.** A fresh file disk has
+    // none, and only a typed `jig install` writes one. Every boot after the first types the full
+    // scripts; a one-boot probe types only `first`, and the panic probe types nothing at all.
+    let installed = !one_boot || (probe() != Probe::Panic && types_an_install(first));
     swish_check_boot(arch, first, true, first_graphics)
         && (one_boot
             || swish_check_boot(
@@ -77,7 +87,17 @@ pub(super) fn swish_check_leg(arch: &str) -> bool {
                 .iter()
                 .all(|&hubs| usb_keyboard_boot(arch, hubs)))
         && (one_boot || lease_boots(arch))
-        && crate::disk_check::installed_table_after_run(arch)
+        && crate::disk_check::installed_table_after_run(arch, installed)
+}
+
+/// **Whether `script` types a `jig install`**, the only line that writes the installed-programs
+/// table [`crate::disk_check::installed_table_after_run`] reads back.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/file-service-restart-probe-readback.
+fn types_an_install(script: &[Line]) -> bool {
+    script
+        .iter()
+        .any(|line| line.typed.starts_with("jig install "))
 }
 
 /// The last `chars` characters of `transcript`, which is what a failed boot prints: the end is
@@ -764,14 +784,14 @@ fn build_leg(arch: &str, fresh: bool) -> bool {
 
 /// Whether this boot's filesystem disk is a PCI function behind the IOMMU, which the kernel grants
 /// direct (milestone 1202 (direct transports for the other four virtio drivers)). Always on
-/// x86_64, which has no other virtio disk. On the other two the first boot's is a virtio-mmio
-/// transport, which is mediated, so a whole run boots both; the block-driver restart probe has one
-/// boot and is about the direct one.
+/// x86_64 and aarch64, whose every disk is one (milestone 1203 (the aarch64 and riscv64 runners move virtio to PCI behind their IOMMU)). On riscv64 the first boot's is a
+/// virtio-mmio transport, which is mediated, so a whole run boots both; the block-driver restart
+/// probe has one boot and is about the direct one.
 ///
 /// Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
 fn disk_is_direct(arch: &str, fresh: bool) -> bool {
     probe() != Probe::DirectCarveRefused
-        && (arch == "x86_64" || !fresh || probe() == Probe::BlockDriverRestart)
+        && (arch == "x86_64" || arch == "aarch64" || !fresh || probe() == Probe::BlockDriverRestart)
 }
 
 /// What the kernel prints when it grants the filesystem disk direct.
@@ -851,8 +871,9 @@ const SELF_TEST_DISK: &str = "self-test       : block_device ";
 
 /// **A failure line when the self-test's disk check did not pass, or passed on the wrong grant.**
 /// Its verdict only reports, and `script/boot-check` boots no disk, so this is where a disk 0
-/// driver that stopped reading is caught. On x86_64 disk 0 is a virtio-pci function and is granted
-/// direct; on the other two it is a virtio-mmio transport, which stays mediated (milestone 1202
+/// driver that stopped reading is caught. On x86_64 and aarch64 (since milestone 1203 (the aarch64 and
+/// riscv64 runners move virtio to PCI behind their IOMMU)) disk 0 is a virtio-pci function and is
+/// granted direct; on riscv64 it is a virtio-mmio transport, which stays mediated (milestone 1202
 /// (direct transports for the other four virtio drivers)). Under [`Probe::DirectCarveRefused`] its
 /// carve is refused, and it must pass on the mediated grant it falls back to.
 ///
@@ -863,7 +884,7 @@ fn self_test_disk_failure(raw: &str, arch: &str) -> Option<String> {
     };
     let passed = line.contains(&format!("{SELF_TEST_DISK}ok "));
     let direct = line.contains("(granted direct)");
-    let expected = arch == "x86_64" && probe() != Probe::DirectCarveRefused;
+    let expected = (arch == "x86_64" || arch == "aarch64") && probe() != Probe::DirectCarveRefused;
     (!passed || direct != expected).then(|| {
         format!("the self-test's disk 0 check did not pass on the grant expected: {line:?}")
     })
@@ -895,7 +916,7 @@ pub(super) fn swish_check_runner(
     if x86 {
         cmd.env("NIFE_UEFI_FILE_DISK", "1");
     }
-    if !x86 && disk_is_direct(arch, fresh) {
+    if arch == "riscv64" && disk_is_direct(arch, fresh) {
         cmd.env("NIFE_FILE_DISK_PCI", "1");
     }
     cmd.env("NIFE_DISK", disk_path());
@@ -926,8 +947,8 @@ pub(super) fn swish_check_runner(
     }
     // A NIC (milestone 590 (the booted system starts its network stack)) on the two legs whose runner can attach one: the
     // progenitor builds `net_stack` from it, and `network_echo_client` reaches the runners' echo
-    // peer through that. The runner attaches an mmio NIC and a PCIe one behind the IOMMU; the
-    // kernel grants the progenitor the mmio one. The keyboard boot is meant to go without, but
+    // peer through that. The riscv64 runner attaches an mmio NIC and a PCIe one behind the IOMMU, and the
+    // kernel grants the progenitor the mmio one; the aarch64 and `x86_64` boots go on the `e1000e`. The keyboard boot is meant to go without, but
     // this guard removes nothing: `host::cargo` sets `NIFE_NET=1` in this process and `cmd`
     // inherits it (nifeos/record:notes/capability-peak-trace.md, nifeos/record:notes/swish-check-boot.md).
     if !x86 && graphics != Some(Keystrokes::Device) {
@@ -1182,62 +1203,6 @@ fn boot_claim_failures((arch, x86): (&str, bool), now: &dyn Fn() -> String) -> V
         failed.push(complaint);
     }
     failed
-}
-
-/// **The panic probe's verdict**: the probe's message reached the UART, and the panic handler's
-/// with it, counting the flood lines before it.
-fn panic_probe_verdict(arch: &str, console: &Console, failed: &mut Vec<String>) {
-    if console.wait_after(0, "kernel log panic probe", 120) {
-        let raw_now = console.raw.lock().expect("transcript lock").clone();
-        let (whole, spliced) = flood_counts(&raw_now);
-        eprintln!(
-            "swish-check ({arch}): panic probe: the panic reached the UART with the log \
-             service attached; {whole} whole flood lines before it, {spliced} spliced"
-        );
-        if !raw_now.contains("[PANIC]") {
-            failed.push("the probe's message arrived without the panic handler's".into());
-        }
-    } else {
-        failed.push("the panic probe never reached the UART".to_string());
-    }
-}
-
-/// **The lost-reschedule probe's verdict**: the kernel said it lost a reschedule, and the stall
-/// report reached the UART within [`LOST_RESCHEDULE_REPORT_SECONDS`], naming a stranded thread and
-/// followed by a whole thread dump.
-fn lost_reschedule_verdict(arch: &str, console: &Console, failed: &mut Vec<String>) {
-    if !console.wait_after(
-        0,
-        "lost_reschedule_test: dropping",
-        SWISH_CHECK_BOOT_SECONDS,
-    ) {
-        failed.push(format!(
-            "no reschedule was lost within {SWISH_CHECK_BOOT_SECONDS}s: the probe's kernel never \
-             placed a thread on another core"
-        ));
-        return;
-    }
-    let lost = Instant::now();
-    if !console.wait_after(0, "STALL: core", LOST_RESCHEDULE_REPORT_SECONDS) {
-        failed.push(format!(
-            "no stall report within {LOST_RESCHEDULE_REPORT_SECONDS}s of the lost reschedule"
-        ));
-        return;
-    }
-    let reported = lost.elapsed();
-    if !console.wait_after(0, "  stranded: tid=", 30) {
-        failed.push("the stall report named no stranded thread".into());
-        return;
-    }
-    if !console.wait_after(0, "--- end thread dump ---", 30) {
-        failed.push("the stall report printed but its thread dump never finished".into());
-        return;
-    }
-    eprintln!(
-        "swish-check ({arch}): lost reschedule: the stall report printed {:.1}s after the first \
-         lost reschedule, and its thread dump finished",
-        reported.as_secs_f64()
-    );
 }
 
 /// **Type every line of `script` the leg does not skip**, each at a fresh prompt, and wait for its
@@ -1646,28 +1611,6 @@ pub(super) fn kernel_fault_failure(transcript: &str) -> Option<String> {
     ))
 }
 
-/// What the progenitor says when a supervised program is ready. Spelled here rather than imported,
-/// as [`JOB_DID_NOT_RUN`] is: a phrase is enough for a transcript.
-const SUPERVISED_READY: &str = "supervision: a supervised program is ready";
-
-/// **A restart probe's verdict**: a program reported ready after `crashing_line`, which only a
-/// rebuilt one does.
-/// That the read after it answered is the script's own check. The death report is not required:
-/// it races the kernel's own fault lines on the console and can arrive cut in pieces, while the
-/// rebuild cannot happen without it. A failure line when the ready report is missing.
-///
-/// Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
-fn restart_failure(transcript: &str, crashing_line: &str) -> Option<String> {
-    let Some(at) = transcript.find(crashing_line) else {
-        return Some(format!("the restart probe never ran {crashing_line:?}"));
-    };
-    (!transcript[at..].contains(SUPERVISED_READY)).then(|| {
-        format!(
-            "the program that died was not rebuilt: no {SUPERVISED_READY:?} after {crashing_line:?}"
-        )
-    })
-}
-
 /// **The capability-slot gauge** (milestone 231 (nothing counts how many capability slots a boot
 /// actually uses)), read from `raw_after_hand_over`, since [`GaugeFilter`] takes it out of the
 /// view the waits read. A failure line when the gauge is missing (a gauge that stopped printing
@@ -1780,31 +1723,6 @@ fn held_cycles_failure(filtered: &str) -> Option<String> {
              against {before} KiB before them. Something a held job cost was not given back: its \
              region (`held::collect`), or the pages a request carried (the argv and name-set pages \
              `release_argv` returns)."
-        )
-    })
-}
-
-/// **Milestone 342's flood verdict** (milestone 342 (the kernel and the `console` server drive one
-/// UART from two address spaces, and nothing arbitrates)): every kernel flood line on a line of its
-/// own, or, for the detached control, how many were not. `None` when no flood probe is running.
-fn flood_failure(arch: &str, raw: &Mutex<String>) -> Option<String> {
-    if !matches!(probe(), Probe::Flood | Probe::FloodDetached) {
-        return None;
-    }
-    let (whole, spliced) = flood_counts(&raw.lock().expect("transcript lock"));
-    eprintln!(
-        "swish-check ({arch}): flood: {whole} kernel lines whole, {spliced} spliced into \
-         other output{}",
-        if probe() == Probe::FloodDetached {
-            " (the detached control: the kernel printing for itself, as before milestone 342)"
-        } else {
-            ""
-        }
-    );
-    (probe() == Probe::Flood && (spliced > 0 || whole == 0)).then(|| {
-        format!(
-            "the flood spliced {spliced} kernel lines into other output ({whole} whole); with \
-             the log service attached it must splice none"
         )
     })
 }

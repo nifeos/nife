@@ -137,17 +137,17 @@ pub(crate) mod split_virtqueue {
     /// `VIRTQ_DESC_F_INDIRECT` (section 2.7.5): the buffer holds a table of descriptors.
     pub(crate) const DESCRIPTOR_FLAG_INDIRECT: u16 = 4;
     /// The descriptor table's size for `queue_size` entries (section 2.7.5, "Queue Size").
-    pub(crate) const fn descriptor_table_bytes(queue_size: u64) -> u64 {
+    pub(crate) const fn descriptor_table_size_bytes(queue_size: u64) -> u64 {
         DESCRIPTOR_BYTES * queue_size
     }
     /// The available ring's size (section 2.7.6): `le16 flags; le16 idx; le16 ring[N]; le16
     /// used_event`.
-    pub(crate) const fn available_ring_bytes(queue_size: u64) -> u64 {
+    pub(crate) const fn available_ring_size_bytes(queue_size: u64) -> u64 {
         6 + 2 * queue_size
     }
     /// The used ring's size (section 2.7.8): `le16 flags; le16 idx; { le32 id; le32 len } ring[N];
     /// le16 avail_event`.
-    pub(crate) const fn used_ring_bytes(queue_size: u64) -> u64 {
+    pub(crate) const fn used_ring_size_bytes(queue_size: u64) -> u64 {
         6 + 8 * queue_size
     }
     /// Where the available ring's `idx` sits (section 2.7.6): after the 2-byte `flags`.

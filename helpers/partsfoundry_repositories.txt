@@ -28,7 +28,6 @@ current_cpu_contract
 machine_statistics_contract
 page_frames
 pci_configuration_space
-user_mode_runtime
 # staying: in nifeos
 nife
 basalt
@@ -36,4 +35,7 @@ basalt-backup
 fuzz-host
 lab
 record
+subtree_scope
+user_mode_runtime
 nifeos.org
+user_mode_runtime

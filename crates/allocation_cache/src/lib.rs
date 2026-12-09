@@ -22,7 +22,7 @@
 //!
 //! The heap also has to see [`heap_layout`] on the path that never touches a cache. A block may be
 //! allocated before its owner has a cache and freed into one afterward, and the cache then treats
-//! it as [`class_bytes`] long; a heap that rounds or tags its own way would have given a smaller
+//! it as [`class_size_bytes`] long; a heap that rounds or tags its own way would have given a smaller
 //! block to the shorter request.
 //!
 //! An all-zero [`Cache`] is empty, so one may live in memory a runtime zeroes.
@@ -151,7 +151,9 @@ pub const fn class(size: usize, align: usize) -> Option<Class> {
 }
 
 /// The effective size of a class's blocks.
-pub const fn class_bytes(class: Class) -> usize {
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/bytes-quantity-words.
+pub const fn class_size_bytes(class: Class) -> usize {
     (class.index() + 1) * GRID_BYTES
 }
 
@@ -160,7 +162,7 @@ pub const fn class_bytes(class: Class) -> usize {
 /// Name: provisional, minted 2026-10-21 (UTC).
 pub const fn class_layout(class: Class) -> Layout {
     // SAFETY: a nonzero multiple of `GRID_BYTES`, a power of two, aligned to `GRID_BYTES`.
-    unsafe { Layout::from_size_align_unchecked(class_bytes(class), GRID_BYTES) }
+    unsafe { Layout::from_size_align_unchecked(class_size_bytes(class), GRID_BYTES) }
 }
 
 /// **The layout to give the heap for `layout`**, at both ends of an allocation: its class's when it
@@ -168,7 +170,7 @@ pub const fn class_layout(class: Class) -> Layout {
 /// least one byte, since a heap may refuse an empty layout.
 ///
 /// A block can be allocated before its owner has a cache and freed into one afterward, and the
-/// cache then treats it as [`class_bytes`] long. A heap that rounds sizes its own way, or tags
+/// cache then treats it as [`class_size_bytes`] long. A heap that rounds sizes its own way, or tags
 /// each block, would have given a 17-byte request fewer bytes than its class's 32, so the uncached
 /// path has to ask for the class's layout too.
 ///
@@ -217,7 +219,7 @@ impl core::fmt::Debug for Cache {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("Cache")
             .field("counts", &self.counts)
-            .field("cached_bytes", &self.cached_bytes())
+            .field("cached_size_bytes", &self.cached_size_bytes())
             .finish()
     }
 }
@@ -234,7 +236,7 @@ impl Default for Cache {
 impl Drop for Cache {
     fn drop(&mut self) {
         debug_assert!(
-            self.cached_bytes() == 0,
+            self.cached_size_bytes() == 0,
             "a Cache dropped while it holds blocks leaks them; call give_back_all first"
         );
     }
@@ -255,11 +257,13 @@ impl Cache {
     }
 
     /// The bytes the cache is keeping out of the heap.
-    pub fn cached_bytes(&self) -> usize {
+    ///
+    /// Name: provisional, minted 2026-12-09 (UTC) by lane/bytes-quantity-words.
+    pub fn cached_size_bytes(&self) -> usize {
         (0..CLASSES)
             .map(|c| {
                 let c = Class::at(c);
-                self.count(c) * class_bytes(c)
+                self.count(c) * class_size_bytes(c)
             })
             .sum()
     }
@@ -289,7 +293,7 @@ impl Cache {
     ///
     /// # Safety
     ///
-    /// `block` is [`class_bytes`]`(class)` bytes, writable, aligned to [`GRID_BYTES`], and from now
+    /// `block` is [`class_size_bytes`]`(class)` bytes, writable, aligned to [`GRID_BYTES`], and from now
     /// on used by nothing but this cache, until [`pop`](Self::pop) or a spill hands it back. A
     /// block the owner means to [`spill`](Self::spill) or [`give_back_all`](Self::give_back_all)
     /// into a heap also has to be one that heap accepts under [`class_layout`]`(class)`; the
@@ -389,18 +393,18 @@ mod tests {
                 let b = unsafe { NonNull::new_unchecked(base.add(off)) };
                 // SAFETY: as above; each slice is handed to the cache once.
                 assert!(unsafe { cache.push(c, b) }.is_ok());
-                off += class_bytes(c);
+                off += class_size_bytes(c);
             }
             let spare = NonNull::new(base).unwrap();
             // SAFETY: refused before the block is touched, so aliasing it is harmless.
             assert_eq!(unsafe { cache.push(c, spare) }, Err(spare));
         }
         assert_eq!(off, MAXIMUM_CACHED_BYTES);
-        assert_eq!(cache.cached_bytes(), MAXIMUM_CACHED_BYTES);
+        assert_eq!(cache.cached_size_bytes(), MAXIMUM_CACHED_BYTES);
         let mut n = 0;
         cache.give_back_all(|_, _| n += 1);
         assert_eq!(n, CLASSES * BLOCKS_PER_CLASS);
-        assert_eq!(cache.cached_bytes(), 0);
+        assert_eq!(cache.cached_size_bytes(), 0);
     }
 
     /// A request with no class reaches the heap exactly as asked, because the heap frees it under
@@ -428,7 +432,10 @@ mod tests {
     #[test]
     fn the_last_class_is_the_largest_size() {
         assert_eq!(class(MAXIMUM_CLASS_BYTES, 1), Some(Class::at(CLASSES - 1)));
-        assert_eq!(class_bytes(Class::at(CLASSES - 1)), MAXIMUM_CLASS_BYTES);
+        assert_eq!(
+            class_size_bytes(Class::at(CLASSES - 1)),
+            MAXIMUM_CLASS_BYTES
+        );
     }
 
     /// An alignment equal to the grid is inside [`class`], and the first refusal is one past it:
@@ -451,7 +458,7 @@ mod tests {
         // SAFETY: 16 writable, grid-aligned bytes nobody else uses while the cache holds them.
         assert!(unsafe { cache.push(Class::at(0), NonNull::from(&mut block).cast()) }.is_ok());
         let text = std::format!("{cache:?}");
-        assert!(text.contains("cached_bytes: 16"), "{text}");
+        assert!(text.contains("cached_size_bytes: 16"), "{text}");
         assert!(!text.contains("0x"), "{text}");
         cache.give_back_all(|_, _| {});
     }
@@ -490,7 +497,7 @@ mod tests {
     fn an_all_zero_cache_is_empty() {
         // SAFETY: `Cache` holds null raw pointers and byte counters, valid when all-zero.
         let zeroed: Cache = unsafe { core::mem::zeroed() };
-        assert_eq!(zeroed.cached_bytes(), 0);
+        assert_eq!(zeroed.cached_size_bytes(), 0);
         for index in 0..CLASSES {
             assert_eq!(zeroed.count(Class::at(index)), 0);
         }
@@ -597,10 +604,10 @@ mod tests {
                     }
                 };
                 assert!(seen.insert(p), "a block was handed out while live");
-                // SAFETY: a live block of `class_bytes(c)` bytes, which is what the cache will
+                // SAFETY: a live block of `class_size_bytes(c)` bytes, which is what the cache will
                 // hand it out as once it is freed; writing all of it would overwrite the heap's
                 // tag above a block that was short, which the heap's debug checks then catch.
-                unsafe { core::ptr::write_bytes(p.as_ptr(), 0xa5, class_bytes(c)) };
+                unsafe { core::ptr::write_bytes(p.as_ptr(), 0xa5, class_size_bytes(c)) };
                 live.push((p, l));
             } else {
                 let (p, l) = live.swap_remove((r >> 8) as usize % live.len());

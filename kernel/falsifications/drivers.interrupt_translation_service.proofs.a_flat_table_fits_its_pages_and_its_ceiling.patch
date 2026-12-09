@@ -12,6 +12,6 @@ diff --git a/kernel/src/drivers/interrupt_translation_service.rs b/kernel/src/dr
 +++ b/kernel/src/drivers/interrupt_translation_service.rs
 @@ -205,3 +205,3 @@
          .clamp(1, maximum_pages);
--    (pages, (pages * FRAME_BYTES / entry_bytes).min(ids))
-+    (pages, pages * FRAME_BYTES / entry_bytes)
+-    (pages, (pages * FRAME_BYTES / entry_size_bytes).min(ids))
++    (pages, pages * FRAME_BYTES / entry_size_bytes)
  }

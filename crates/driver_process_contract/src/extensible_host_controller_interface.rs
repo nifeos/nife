@@ -341,10 +341,10 @@ pub enum WindowRefusal {
 /// Name: provisional (lane maintainer/split-parents-to-zero, 2026-10-13 UTC).
 pub fn register_window(
     capabilities: &Capabilities,
-    bar_bytes: u64,
+    bar_size_bytes: u64,
     withheld: &[(u64, u64)],
 ) -> Result<u64, WindowRefusal> {
-    let pages = (bar_bytes / PAGE_BYTES).min(MAXIMUM_REGISTER_PAGES);
+    let pages = (bar_size_bytes / PAGE_BYTES).min(MAXIMUM_REGISTER_PAGES);
     let mut mask = 0u64;
     for page in 0..pages {
         let (start, end) = (page * PAGE_BYTES, (page + 1) * PAGE_BYTES);

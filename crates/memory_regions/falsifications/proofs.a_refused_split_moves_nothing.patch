@@ -7,11 +7,11 @@ refuses has already advanced the parent's watermark and raised its child count.
 Expected to fail: the harness's `assert!(run.unmoved_since(before), "a refusal moved something")`,
 on a split refused at the region ceiling.
 
-diff --git a/crates/memory_regions/src/table.rs b/crates/memory_regions/src/table.rs
-index dfe4470fa..0b4b415d2 100644
---- a/crates/memory_regions/src/table.rs
-+++ b/crates/memory_regions/src/table.rs
-@@ -450,6 +450,11 @@ impl<const N: usize> RegionTable<N> {
+diff --git a/crates/memory_regions/src/table/region_table.rs b/crates/memory_regions/src/table/region_table.rs
+index cb761d51e0..da42f69243 100644
+--- a/crates/memory_regions/src/table/region_table.rs
++++ b/crates/memory_regions/src/table/region_table.rs
+@@ -144,6 +144,11 @@ impl<const N: usize> RegionTable<N> {
          let new_watermark = split_new_watermark(r.pages, r.watermark, pages)?;
          let base_page = r.base_page + r.watermark;
          let ceilings = Ceilings::for_child_of(r);
@@ -23,7 +23,7 @@ index dfe4470fa..0b4b415d2 100644
          if !self.can_charge(parent, Counted::Region) {
              return None;
          }
-@@ -469,11 +474,6 @@ impl<const N: usize> RegionTable<N> {
+@@ -166,11 +171,6 @@ impl<const N: usize> RegionTable<N> {
          // The insert filled a free slot and left every live one alone, so the parent still
          // resolves and the ceiling check above still holds.
          self.count_one_more(parent, Counted::Region);

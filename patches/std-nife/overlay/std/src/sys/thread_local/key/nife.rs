@@ -182,8 +182,8 @@ pub fn allocation_cache() -> *mut Cache {
 /// This thread's allowance: how many cores its process may use (§269 fork 7).
 pub fn allowance() -> Option<NonZero<usize>> {
     // SAFETY: a block's page is the one the kernel maps read-only for this thread.
-    let page = unsafe { currentcpuproto::CurrentCpuPage::new((*block()).cpu_page) };
-    page.allowance()
+    let page = unsafe { currentcpuproto::CurrentCpuPage::new((*block()).cpu_page as *const _) };
+    page.allowance().ok()
 }
 
 /// This thread's sleep objects, made from the heap's region on first use.

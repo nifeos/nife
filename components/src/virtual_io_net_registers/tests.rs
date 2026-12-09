@@ -80,9 +80,9 @@ fn the_ring_offsets_are_aligned_and_inside_their_blocks() {
         assert_eq!(available, start + AVAILABLE_RING_OFFSET_BYTES);
         assert_eq!(used, start + USED_RING_OFFSET_BYTES);
         let n = u64::from(QUEUE_ENTRIES);
-        assert!(descriptor_table + split_virtqueue::descriptor_table_bytes(n) <= available);
-        assert!(available + split_virtqueue::available_ring_bytes(n) <= used);
-        assert!(used + split_virtqueue::used_ring_bytes(n) <= start + RING_BLOCK_BYTES);
+        assert!(descriptor_table + split_virtqueue::descriptor_table_size_bytes(n) <= available);
+        assert!(available + split_virtqueue::available_ring_size_bytes(n) <= used);
+        assert!(used + split_virtqueue::used_ring_size_bytes(n) <= start + RING_BLOCK_BYTES);
     }
 }
 

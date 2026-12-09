@@ -21,7 +21,7 @@ nifefs = { version = "0.1.0", path = "../nifefs" }
 # The console's kernel-line words (milestone 1180 (the boot takes its lease when it comes)): the
 # lease's lines reach the console as the kernel's do, above the shell's raw-mode prompt.
 system_log_contract = { version = "0.1.0", path = "../system_log_contract" }
-static_elf = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/static_elf", rev = "ae5b40a72c8ed3c2fda305136c9499ab22ca4f60" }
+static_elf = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/static_elf", rev = "8f9ee56827134899d40a5e548af5b80c3c785d87" }
 # The spawn protocol's wire form with the
 # program table it names: the protocol init decodes on the other side of the spawn channel. This
 # crate is that other side, and it plans no line, so it does not link the planner.
@@ -102,7 +102,7 @@ login_contract = { version = "0.1.0", path = "../login_contract" }
 # The socket contract (milestone 590 (the booted system starts its network stack)), for exactly one
 # word: the inbound authority this
 # crate hands the `net_stack` it builds (`NO_PORT_GRANT`). Pure logic, no dependencies of its own.
-socket_contract = { version = "0.1.0", path = "../socket_contract" }
+socket_contract = { version = "0.2.0", path = "../socket_contract" }
 # The name resolver's contract (milestone 892 (a std program at the prompt holds the network and a
 # resolver)): the start words this crate tells `domain_name_resolver`, and the grant and forget messages
 # it sends for each job that may resolve. Pure logic over `domain_name_stub_resolver`.
@@ -112,6 +112,11 @@ domain_name_resolution_contract = { version = "0.1.0", path = "../domain_name_re
 # non-dev dependencies of its own; `login_contract` itself re-exports the same functions rather than
 # duplicating them, so this is the one crate both `login.rs` and this file ultimately share.
 credential_contract = { version = "0.1.0", path = "../credential_contract" }
+
+# The current-CPU page, for one pair: its interface id and version, which `served_interfaces`
+# provides, so the progenitor judges a program that declares it. Pure logic; it brings only
+# `moho_abi`, which is already here.
+current_cpu_contract = { version = "0.2.0", path = "../current_cpu_contract" }
 
 [features]
 # Arms the first filesystem server the supervision tree starts to die at its second write, so

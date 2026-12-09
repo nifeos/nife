@@ -43,7 +43,7 @@ uuid = { version = "1.28.0", default-features = false }
 # The FAT32 `mkfs` the installer lays its EFI system partition down with (milestone 578 (an ACPI
 # discovery path for aarch64), item 7): `acpi-boot` writes the cloud boot disk with the same crate,
 # so the disk a person imports into a cloud is the installer's format, booted by EDK2 in the gate.
-file_allocation_table = "0.1.0"
+file_allocation_table = "0.2.0"
 # **The boot state `cargo xtask rollback-boot` stages an upgrade with** (rung 2b of milestone 198 (a package manager, and the trivial install that makes a second customer possible)).
 # The gate writes a slot's attribute bits through exactly the code the installer writes them with,
 # so what it exercises is the format rather than a host-side second spelling of it.
@@ -128,7 +128,7 @@ installed_programs = { version = "0.1.0", path = "../crates/installed_programs" 
 program_asks = { version = "0.1.0", path = "../crates/program_asks" }
 # The program-header reader spawn finds the notes with, so the strip is checked to keep every note
 # segment the way spawn will look for it (`inspect::notes_survive`).
-static_elf = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/static_elf", rev = "ae5b40a72c8ed3c2fda305136c9499ab22ca4f60" }
+static_elf = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/static_elf", rev = "8f9ee56827134899d40a5e548af5b80c3c785d87" }
 # Recipes and package declarations are TOML (calef, 2026-09-27; JSON refused for having no comments,
 # YAML too). A §46 (thin primitives or whole subsystems) dependency, taken rather than written: it is
 # host-only and never on the shipping graph, no target reads a recipe, it parses a format calef chose

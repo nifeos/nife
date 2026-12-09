@@ -18,34 +18,37 @@ The page is never ambient: a program holds it only by grant. A parent maps it re
 - The page is `PAGE_CONTENT_BYTES` (576) bytes: `PAGE_WORDS` (72) words of eight bytes. The first
   line is the header, and one line of `word::LINE_WORDS` (8) words follows for each of
   `PROCESSOR_LINES` (8) cpus.
-- The header holds `MAGIC` (the ASCII text `MACHSTA1`) at word 0, the frame size, the tick rate, the
-  total and free frame counts, and `VERSION` (1) at word 5. Words 6 and 7 of the header and of every
-  cpu line are reserved and read zero.
+- The header holds `MAGIC` (the ASCII text `MACHSTA1`) at word 0, then the frame size, the tick
+  rate, and the total and free frame counts. Words 5 to 7 of the header and words 6 and 7 of every
+  cpu line are growth slots: the writer writes them zero and a reader ignores them.
 - Header indices live in `word::header` and cpu-line offsets in `word::line`. A cpu word is
   `word::cpu(id) + word::line::OFFSET`.
-- A later writer may assign a reserved word under the same `VERSION` only if a reader that does not
-  know it is still right to read zero there. Any other change bumps `VERSION` and re-mints the
-  magic's digit in the same change.
+- `VERSION` is 1.0 (`1 << 16`): the breaking part in bits 31 to 16, the additions part in bits 15
+  to 0, held at zero. It rides on no page, only in the pair a program declares. Any change a reader
+  can see, a defined growth slot included, raises the breaking part and re-mints the magic's
+  digit, which a compile-time assertion holds equal to it.
 - `PROCESSOR_LINES` is part of the page's identity. A compile-time assertion keeps it equal to
   `current_cpu_contract::CPU_ID_BOUND`, so a change to that bound fails this crate's build until
   the version moves too.
 - Each word is an `AtomicU64` the writer updates in place, one writer per word, with relaxed stores
   and no sequence counter. A reader loads the words one at a time, so the words are not consistent
   with each other, and `Snapshot` carries that same limit.
-- `Snapshot::from_words` answers `None` for a frame without the magic or the version, so an
-  unprepared frame never reads as zero free memory. Every total saturates instead of overflowing.
-- `Snapshot::read` and `atomic_word` are `unsafe`: the caller promises that the address names a
-  mapped, 8-byte-aligned page that stays mapped. A reader on a read-only mapping loads with
+- `Snapshot::from_words` refuses a frame without the magic as `ReadError::Unknown`, and a magic of
+  another version digit as `ReadError::OtherVersion`, so an unprepared frame never reads as zero
+  free memory. Every total saturates instead of overflowing.
+- The kernel writes the page while readers read, so it has no safe reader over its bytes.
+  `Snapshot::read` and `atomic_word` are `unsafe` and take a pointer to the page's words, never an
+  integer address; `Snapshot::read_mapped` reads the page at `PAGE_VIRTUAL_ADDRESS`. The caller
+  promises that the page is mapped, 8-byte-aligned and stays mapped. A reader on a read-only mapping loads with
   `Ordering::Relaxed` only, because the standard library guarantees nothing else there.
 
 ## EXAMPLES
 
 ```rust
-use machine_statistics_contract::{PAGE_WORDS, Snapshot, VERSION, word};
+use machine_statistics_contract::{PAGE_WORDS, Snapshot, word};
 
 let mut words = [0u64; PAGE_WORDS];
 words[word::header::MAGIC] = u64::from_le_bytes(*b"MACHSTA1");
-words[word::header::VERSION] = u64::from(VERSION);
 words[word::header::FRAME_BYTES] = 4096;
 words[word::header::TICK_HERTZ] = 100;
 words[word::header::TOTAL_FRAMES] = 32768;
@@ -62,8 +65,8 @@ assert_eq!(snapshot.busy_ticks(), 25);
 ## What is proven
 
 Three Kani harnesses cover the crate. `the_reader_admits_exactly_the_pages_it_names` proves, over
-every page of 72 words, that `Snapshot::from_words` answers `None` exactly when the magic word or
-the version word differs, and otherwise copies every field from its word. `every_reading_is_total_over_an_admitted_page`
+every page of 72 words, that `Snapshot::from_words` refuses exactly when the magic word differs,
+as `OtherVersion` exactly when only its version digit does, and otherwise copies every field from its word. `every_reading_is_total_over_an_admitted_page`
 proves that no accessor panics on any admitted page and that the byte totals saturate.
 `a_built_header_reads_back_as_an_empty_page` proves that a header from `build_header` followed by
 zeroes reads back as an empty page. Each has a falsification patch in `falsifications/` that turns

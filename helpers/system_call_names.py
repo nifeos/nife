@@ -96,6 +96,7 @@ KEPT = {
     # The host benchmarks call the C library's `syscall` function, which Linux and macOS name.
     'bench/host/linux_all.rs': ({'syscall'}, _LINUX),
     'bench/host/linux_fs.rs': ({'syscall'}, _LINUX),
+    'bench/host/linux_fs_operations.rs': ({'syscall'}, _LINUX),
     'bench/host/null_system_call.rs': ({'syscall'}, _LINUX),
 }
 

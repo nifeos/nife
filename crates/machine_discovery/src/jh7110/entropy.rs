@@ -23,7 +23,7 @@ pub struct Discovered {
     /// Size of the register window in bytes (`reg`'s size cell). The binding's example claims
     /// `0x4000`; `jh7110_entropy::registers` uses only the low `0x68` of it.
     #[doc(alias = "reg")]
-    pub registers_bytes: u64,
+    pub registers_size_bytes: u64,
     /// The PLIC interrupt line, if the tree names one. `None` is not an error: a tree with `reg`
     /// but no `interrupts` still names a real device, one a poll-only driver can still use.
     #[doc(alias = "interrupts")]
@@ -66,7 +66,7 @@ pub fn discover(tree: &DeviceTreeBlob<'_>) -> Result<Option<Discovered>, Error> 
         let status = tree.node_property_compatible(compatible, b"status")?;
         return Ok(Some(Discovered {
             registers_physical_address: regions[0].start(),
-            registers_bytes: regions[0].size_bytes(),
+            registers_size_bytes: regions[0].size_bytes(),
             interrupt_line: interrupt,
             compatible,
             status_okay: jh7110_entropy::is_status_okay(status),
