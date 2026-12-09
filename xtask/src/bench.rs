@@ -258,8 +258,17 @@ fn bench_riscv64(real: bool, check: bool, save: bool, features: &str) -> bool {
     // `cargo_profiled`, so the kernel is built in the profile `bench` chose, and booted from that
     // profile's directory (nifeos/nife#4122: a plain `cargo build` here booted a dev kernel under
     // every flag).
+    // `--smp` is the filesystem comparison (milestone 1133): wall-clock TCG, two harts, the disks.
+    let smp = std::env::args().any(|a| a == "--smp");
+    if smp && (!real || check || save) {
+        eprintln!(
+            "bench: --smp on riscv64 is the wall-clock filesystem run; give --real, no --check/--save"
+        );
+        return false;
+    }
     if !has_initial_ramdisk_riscv64()
-        || (is_virtual_io_run() && !mkdisk())
+        || ((is_virtual_io_run() || smp) && !mkdisk())
+        || (smp && !make_file_disk())
         || !cargo_profiled(&[
             "build",
             "-p",
@@ -279,7 +288,7 @@ fn bench_riscv64(real: bool, check: bool, save: bool, features: &str) -> bool {
     // icount pins `rdtime` to the instruction stream; sleep=off never waits on the wall clock.
     // `--virtual-io --real` alone drops it (`is_virtual_io_wall_clock_run`); every other `--real`
     // here is still the icount run it always was.
-    let wall_clock = is_virtual_io_wall_clock_run(real);
+    let wall_clock = is_virtual_io_wall_clock_run(real) || smp;
     if !wall_clock {
         cmd.args(["-icount", "shift=0,sleep=off"]);
     }
@@ -288,15 +297,17 @@ fn bench_riscv64(real: bool, check: bool, save: bool, features: &str) -> bool {
     // a missing file as fatal. Removing it moves rows by at most 0.05%
     // (nifeos/record:notes/benchmarks/drift-since-the-2026-09-26-floors.md). `boot_check.rs` does the same.
     // `--virtual-io` keeps it: its rows read the PCIe disk.
-    if is_virtual_io_run() {
+    if is_virtual_io_run() || smp {
         cmd.env("NIFE_DISK", disk_path());
     } else {
         cmd.env_remove("NIFE_DISK");
     }
     // One hart: a parent waiting on a spawned child leaves its hart in `wfi`, and under `-icount`
     // that jumps virtual time to the next tick, quantizing the spawn primitives.
-    cmd.env("NIFE_SMP", "1");
-    if wall_clock {
+    cmd.env("NIFE_SMP", if smp { "2" } else { "1" });
+    if smp {
+        eprintln!("--- bench: riscv64, two harts, plain TCG on the wall clock (statistical) ---");
+    } else if wall_clock {
         eprintln!("--- bench: riscv64, single hart, plain TCG on the wall clock (statistical) ---");
     } else {
         eprintln!(
@@ -329,8 +340,19 @@ fn bench_riscv64(real: bool, check: bool, save: bool, features: &str) -> bool {
 /// nifeos/record:notes/benchmarks/x86-instruments.md.
 fn bench_x86(real: bool, check: bool, save: bool, features: &str) -> bool {
     // `--keyboard` needs `keyboard_driver`, and the plain x86_64 bench boot has no initial ramdisk.
-    // Built before the kernel, whose build measures the archive's programs.
-    if (keyboard() || is_virtual_io_run()) && (!has_initial_ramdisk_x86() || !mkdisk()) {
+    // Built before the kernel, whose build measures the archive's programs. `--smp` is the
+    // filesystem comparison (milestone 1133): the archive, the disks and a second core.
+    let smp = std::env::args().any(|a| a == "--smp");
+    if smp && (!real || check || save) {
+        eprintln!(
+            "bench: --smp on x86_64 is the wall-clock filesystem run; give --real, no --check/--save"
+        );
+        return false;
+    }
+    if (keyboard() || is_virtual_io_run() || smp) && (!has_initial_ramdisk_x86() || !mkdisk()) {
+        return false;
+    }
+    if smp && !make_file_disk() {
         return false;
     }
     // As in `bench_riscv64`: the profile `bench` chose, and its directory (nifeos/nife#4122).
@@ -362,8 +384,19 @@ fn bench_x86(real: bool, check: bool, save: bool, features: &str) -> bool {
     // on the other core runs, and unrelated edits swing rows by 40 to 90%
     // (nifeos/record:notes/benchmarks/x86-instruments.md; gating them is
     // nifeos/record:design/roadmap/0585-two-core-bench-is-a-different-instrument.md).
-    cmd.env("NIFE_SMP", "1");
-    if real {
+    cmd.env("NIFE_SMP", if smp { "2" } else { "1" });
+    // `NIFE_ACCEL=kvm` runs the guest on the host's own cores, for a host that is x86_64 itself;
+    // the runner has no accelerator knob, so the flag goes to QEMU.
+    let kvm = std::env::var("NIFE_ACCEL").is_ok_and(|a| a == "kvm");
+    if kvm {
+        cmd.args(["-accel", "kvm"]);
+    }
+    if smp {
+        eprintln!(
+            "--- bench: x86_64, two harts, {} on the wall clock (statistical) ---",
+            if kvm { "KVM" } else { "plain TCG" }
+        );
+    } else if real {
         eprintln!(
             "--- bench: x86_64, single hart, plain TCG (no KVM/HVF on this host; statistical) ---"
         );
@@ -374,10 +407,10 @@ fn bench_x86(real: bool, check: bool, save: bool, features: &str) -> bool {
         );
     }
 
-    if keyboard() || is_virtual_io_run() {
+    if keyboard() || is_virtual_io_run() || smp {
         cmd.env("NIFE_INITIAL_RAMDISK", x86_initial_ramdisk_path());
     }
-    if is_virtual_io_run() {
+    if is_virtual_io_run() || smp {
         cmd.env("NIFE_DISK", disk_path());
     }
     let monitor = attach_keyboard(&mut cmd, "x86_64");

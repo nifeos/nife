@@ -198,6 +198,8 @@ pub mod throughput {
     }
 }
 
+pub mod operations;
+
 /// The per-file attacker's verdict bits, which the test compares with an exact expected set.
 pub mod escape {
     /// It opened a file the grant does not designate. Never allowed.

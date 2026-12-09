@@ -5,11 +5,33 @@
 
 use super::*;
 
+/// Run the benchmarks and halt: every one, or with `filesystem_rows_only` the filesystem rows alone
+/// (milestone 1133 (filesystem operations on one ext4 volume, through nife and through Linux)),
+/// which is the instrument of the comparison with Linux and needs none of the primitives.
+pub fn run() -> ! {
+    #[cfg(feature = "filesystem_rows_only")]
+    return filesystem_rows();
+    #[cfg(not(feature = "filesystem_rows_only"))]
+    every_row()
+}
+
+/// The filesystem rows: `fs_read` wires the service the other two reuse.
+#[cfg(feature = "filesystem_rows_only")]
+fn filesystem_rows() -> ! {
+    println!();
+    println!("bench: cntfrq {}", crate::arch::timer::frequency());
+    fs_read();
+    fs_throughput();
+    fs_operations();
+    println!("bench: done");
+    crate::arch::halt(crate::arch::HaltReason::measurement_boot());
+}
+
 /// Run every benchmark and halt. Never returns, never semihosts (see the module doc).
 ///
 /// `ipc_stack_depth` runs first, so nothing earlier in the suite is on a stack it reads; it is off
 /// in every timing build, and the rows after it are not results with it on.
-pub fn run() -> ! {
+fn every_row() -> ! {
     println!();
     println!("bench: cntfrq {}", crate::arch::timer::frequency());
     // Which E3 image this is; nothing else on a card says. A probe, never a row.
@@ -56,6 +78,7 @@ pub fn run() -> ! {
     smp_throughput();
     fs_read();
     fs_throughput();
+    fs_operations();
     fs_walk();
     fs_walk_bound();
     rg_search();

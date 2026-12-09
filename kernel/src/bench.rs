@@ -6,6 +6,8 @@
 //! `bench: done` and halts. `xtask bench` watches for that marker and ends QEMU; nothing semihosts.
 //! See nifeos/record:notes/benchmarks.md for the two instruments and the numbers, and
 //! nifeos/record:notes/benchmarks/kernel-bench-harness.md for how each row is built.
+// With `filesystem_rows_only` the boot runs three rows, and the rest of this module is unused.
+#![cfg_attr(feature = "filesystem_rows_only", allow(dead_code, unused_imports))]
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use crate::capability_object::{Rights, rendezvous_capability};
