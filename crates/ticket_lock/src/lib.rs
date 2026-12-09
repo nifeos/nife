@@ -103,6 +103,8 @@ unsafe impl<T: ?Sized + Send> Sync for TicketLock<T> {}
 #[must_use = "dropping the guard releases the lock at once"]
 pub struct TicketLockGuard<'a, T: ?Sized> {
     lock: &'a TicketLock<T>,
+    /// The ticket this guard holds, which `serving` names until its drop serves the next one.
+    ticket: u32,
     _data: PhantomData<&'a mut T>,
 }
 
@@ -222,7 +224,7 @@ impl<T: ?Sized> TicketLock<T> {
             .is_ok()
             // `then`, not `then_some`: a guard built eagerly on the refused path would release a
             // lock it never held when dropped.
-            .then(|| self.guard())
+            .then(|| self.guard(serving))
     }
 
     /// Release the lock, whoever holds it, with the same Release store the guard's drop makes: the
@@ -237,7 +239,7 @@ impl<T: ?Sized> TicketLock<T> {
     ///
     /// Name: provisional, minted 2026-12-08 (UTC) by lane/ipc-tables-ticket-lock.
     pub unsafe fn force_unlock(&self) {
-        self.unlock(Ordering::Release);
+        self.serve_after(self.serving.load(Ordering::Relaxed), Ordering::Release);
     }
 
     /// The data, through exclusive access to the lock. No counter is read, because `&mut self`
@@ -261,30 +263,32 @@ impl<T: ?Sized> TicketLock<T> {
     /// Spin until the lock serves `ticket`, then hold it.
     #[inline(always)]
     fn wait_for(&self, ticket: u32) -> TicketLockGuard<'_, T> {
-        // Acquire pairs with the previous holder's Release store in `unlock`.
+        // Acquire pairs with the previous holder's Release store in `serve_after`.
         while self.serving.load(Ordering::Acquire) != ticket {
             pause();
         }
-        self.guard()
+        self.guard(ticket)
     }
 
     #[inline(always)]
-    fn guard(&self) -> TicketLockGuard<'_, T> {
+    fn guard(&self, ticket: u32) -> TicketLockGuard<'_, T> {
         TicketLockGuard {
             lock: self,
+            ticket,
             _data: PhantomData,
         }
     }
 
-    /// Serve the next ticket, with its ordering as a parameter only so the falsification model can
-    /// run this crate's own lock with it Relaxed. Every caller outside that model passes Release.
+    /// Serve the ticket after `ticket`, the holder's own, with its ordering as a parameter only so
+    /// the falsification model can run this crate's own lock with it Relaxed. Every caller outside
+    /// that model passes Release.
     ///
-    /// Only the holder writes `serving`, so a load and a store suffice where an atomic add would
-    /// also do: the load reads the holder's own ticket, which its `wait_for` already saw.
+    /// Only the holder writes `serving`, so a store suffices where an atomic add would also do. The
+    /// guard carries its ticket for this store rather than loading `serving` back: on aarch64 that
+    /// keeps the release to an add and a store-release, where the load made it three instructions.
     #[inline(always)]
-    fn unlock(&self, ordering: Ordering) {
-        let serving = self.serving.load(Ordering::Relaxed);
-        self.serving.store(serving.wrapping_add(1), ordering);
+    fn serve_after(&self, ticket: u32, ordering: Ordering) {
+        self.serving.store(ticket.wrapping_add(1), ordering);
     }
 }
 
@@ -329,7 +333,7 @@ impl<T: ?Sized> Drop for TicketLockGuard<'_, T> {
     #[inline(always)]
     fn drop(&mut self) {
         // Release: publish everything this holder wrote to the next holder's Acquire.
-        self.lock.unlock(Ordering::Release);
+        self.lock.serve_after(self.ticket, Ordering::Release);
     }
 }
 
@@ -694,9 +698,10 @@ mod interleavings {
                 let mut guard = lock.lock();
                 *guard = true;
                 // The release, with the ordering under test: the guard is forgotten and the
-                // crate's own `unlock` makes the store its drop would have made.
+                // crate's own `serve_after` makes the store its drop would have made.
+                let ticket = guard.ticket;
                 core::mem::forget(guard);
-                lock.unlock(unlock);
+                lock.serve_after(ticket, unlock);
             })
         };
         let (lock, payload) = &*shared;
