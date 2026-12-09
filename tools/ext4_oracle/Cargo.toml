@@ -46,3 +46,6 @@ ext4_server = { path = "../../crates/ext4_server" }
 rsext4_volume = { path = "../../crates/rsext4_volume" }
 # The wire the server path speaks, at the revision `ext4_server` is built against.
 file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "bbb23be27de64a8a7ecb616dc969b6c1cd6969f7" }
+# The operations and throughput benchmarks' shapes (names, counts, offsets), so
+# `ext4_oracle_operation_counts` replays `fs_test_client`'s workload and not a copy of it.
+file_system_fixture = { path = "../../crates/file_system_fixture" }
