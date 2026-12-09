@@ -50,6 +50,17 @@ const READ_ONLY_ROOT_RIGHTS: u64 = rights::ENUMERATE | rights::READ | rights::DE
 /// Name: provisional, minted 2026-11-26 (UTC) by milestone/190-ext4-server-read-only.
 pub const MAXIMUM_OPEN_HANDLES: usize = 256;
 
+/// **The low bits of a handle that pick its slot**: 8, one slot per handle [`MAXIMUM_OPEN_HANDLES`]
+/// allows. The 24 bits above carry the slot's generation, which moves on each time a handle in the
+/// slot closes, so a closed handle sent again names nothing rather than whatever file the slot
+/// holds now. Slot 0 is [`file_system::ROOT`]'s alone.
+const SLOT_BITS: u32 = 8;
+const _: () = assert!(MAXIMUM_OPEN_HANDLES == 1 << SLOT_BITS);
+
+/// The generations a slot runs through before it repeats one: 2^24, the 32-bit handle field less
+/// the slot bits.
+const GENERATIONS: u32 = 1 << (32 - SLOT_BITS);
+
 /// **The most bytes the cached `READDIR` listings may hold together**, across every handle: 1 MiB,
 /// an eighth of the server program's heap. Each directory handle caches its own listing, so
 /// without a bound a client that opens every handle on one large directory and reads each would
@@ -117,6 +128,8 @@ pub struct Server<V> {
     bindings: Bindings<{ file_system::CLIENT_WINDOWS }>,
     /// The bound badge that minted each handle. A handle an unbound badge minted has no entry.
     owners: BTreeMap<u64, u64>,
+    /// Each slot's generation: the next handle minted in the slot carries it. See [`SLOT_BITS`].
+    generations: [u32; MAXIMUM_OPEN_HANDLES],
 }
 
 impl<V: Volume> Server<V> {
@@ -145,6 +158,7 @@ impl<V: Volume> Server<V> {
             changed: false,
             bindings: Bindings::new(),
             owners: BTreeMap::new(),
+            generations: [0; MAXIMUM_OPEN_HANDLES],
         }
     }
 
@@ -556,16 +570,34 @@ impl<V: Volume> Server<V> {
         }
     }
 
-    /// Install `open` under the lowest free handle.
+    /// The handle the slot's current generation names.
+    fn slot_handle(&self, slot: usize) -> u64 {
+        u64::from(self.generations[slot]) << SLOT_BITS | slot as u64
+    }
+
+    /// Install `open` in the lowest free slot, under a handle that carries the slot's generation.
     fn mint(&mut self, open: Open) -> Result<u64, ErrorNumber> {
         if self.handles.len() >= MAXIMUM_OPEN_HANDLES {
             return Err(TOO_MANY_OPEN_HANDLES);
         }
-        let free = (1..=file_system::MAXIMUM_HANDLE)
+        let free = (1..MAXIMUM_OPEN_HANDLES)
+            .map(|slot| self.slot_handle(slot))
             .find(|h| !self.handles.contains_key(h))
             .ok_or(TOO_MANY_OPEN_HANDLES)?;
         self.handles.insert(free, open);
         Ok(free)
+    }
+
+    /// Move the slot of `handle`, just closed, to its next generation, so the handle names nothing
+    /// from now on. The generation wraps after 2^24 closes of one slot, and skips the one that would
+    /// make [`file_system::NEVER_MINTED_HANDLE`].
+    fn retire(&mut self, handle: u64) {
+        let slot = (handle & (MAXIMUM_OPEN_HANDLES as u64 - 1)) as usize;
+        let mut next = (self.generations[slot] + 1) % GENERATIONS;
+        if u64::from(next) << SLOT_BITS | slot as u64 == file_system::NEVER_MINTED_HANDLE {
+            next = 0;
+        }
+        self.generations[slot] = next;
     }
 
     /// Walk every component of `path` but the last from `start`, as `subtree_scope::walk` does,
@@ -681,6 +713,7 @@ impl<V: Volume> Server<V> {
         }
         let open = self.handles.remove(&handle).ok_or(BAD_HANDLE)?;
         self.owners.remove(&handle);
+        self.retire(handle);
         match open {
             Open::File { node, .. } if self.orphans.contains(&node) && !self.held(node) => {
                 self.orphans.remove(&node);

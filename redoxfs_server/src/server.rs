@@ -43,6 +43,9 @@ pub trait WallClock {
 ///   modified in January 1970. Once the clock is set, stamps continue from the larger of the wall
 ///   time and the last stamp, so a time never moves backward, but a file stamped before the clock was
 ///   set keeps its 1970 time. See nifeos/record:notes/touch.md.
+/// - A handle is its slot's index, and a closed slot is reused with no generation, so a client that
+///   sends a handle after closing it can reach whatever file the slot names now. `ext4_server`
+///   carries a generation in each handle and refuses a closed one.
 pub struct Server<D: Disk> {
     pub(crate) fs: FileSystem<D>,
     /// The open-handle table: `handles[h]` is what handle `h` names, or `None` for a freed slot. A

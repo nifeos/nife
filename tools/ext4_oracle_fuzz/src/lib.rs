@@ -167,15 +167,15 @@ pub fn serve(image: Image) -> Option<Served> {
     volume::mount(image).ok().map(Server::new)
 }
 
-/// A request word from fields as drawn: each field masked to its width, so any value is a word
-/// the kernel could deliver.
+/// A request word from fields as drawn: the handle masked to its 32 bits and the length held to
+/// the most a request carries, so any value is a word the kernel could deliver.
 ///
 /// Name: provisional, minted 2026-11-26 (UTC) by lane/ext4-fuzz-rotation.
 pub fn request(operation: file_system::Operation, handle: u64, len: u64) -> u64 {
     file_system::request(
         operation,
-        handle & file_system::MAXIMUM_HANDLE,
-        len & file_system::MAXIMUM_LENGTH_BYTES,
+        handle & u64::from(u32::MAX),
+        len.min(file_system::MAXIMUM_LENGTH_BYTES),
     )
     .expect("a request the contract packs")
 }
