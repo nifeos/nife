@@ -402,7 +402,8 @@ pub fn run(data: &[u8]) {
     let arena_pages = u64::from(reader.u16()) % MAXIMUM_ARENA_PAGES + 1;
     let budget_pages = budget(reader.u16());
     let arena_size_bytes = (arena_pages * PAGE) as usize;
-    let arena_layout = Layout::from_size_align(arena_size_bytes, PAGE as usize).expect("arena layout");
+    let arena_layout =
+        Layout::from_size_align(arena_size_bytes, PAGE as usize).expect("arena layout");
     // SAFETY: the layout is nonzero.
     let arena = unsafe { std::alloc::alloc(arena_layout) };
     assert!(!arena.is_null(), "the host refused the arena");

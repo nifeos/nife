@@ -111,7 +111,10 @@ impl PageSource {
             None => {}
         }
         // SAFETY: the page is inside the arena (asserted above), which `new`'s caller owns.
-        unpoison(unsafe { self.arena.add(self.mapped_size_bytes) }, PAGE as usize);
+        unpoison(
+            unsafe { self.arena.add(self.mapped_size_bytes) },
+            PAGE as usize,
+        );
         self.mapped_size_bytes += PAGE as usize;
         0
     }
