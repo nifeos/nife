@@ -125,11 +125,11 @@ pub(super) fn rendezvous_receive_capability(
 /// (architect ruling, 2026-12-10 UTC, option B); `Gone` when the endpoint was stale or revoked.
 /// `#[cold]`, off the receive fastpath.
 ///
-/// Name: provisional (lane ipc-full-table-refuses, 2026-12-10 UTC).
+/// Name: provisional, minted 2026-12-10 (UTC) by lane ipc-full-table-refuses.
 #[cold]
 #[inline(never)]
 fn received_capability_abort_error() -> Error {
-    if sched::take_ipc_table_full() {
+    if sched::take_receive_table_full() {
         Error::TableFull
     } else {
         Error::Gone

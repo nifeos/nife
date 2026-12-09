@@ -981,7 +981,7 @@ fn a_call_into_a_full_server_table_is_refused_and_the_caller_waits() {
             "a receive into a full table was not refused (server_first = {server_first})"
         );
         assert!(
-            super::take_ipc_table_full(),
+            super::take_receive_table_full(),
             "a receive into a full table was refused for another reason (server_first = {server_first})"
         );
         assert!(
@@ -1067,7 +1067,7 @@ fn a_delegation_into_a_full_table_is_refused_and_a_plain_send_still_arrives() {
 
         let _ = super::inter_process_communication_receive_capability(ep);
         assert!(
-            super::take_ipc_aborted() && super::take_ipc_table_full(),
+            super::take_ipc_aborted() && super::take_receive_table_full(),
             "a delegation into a full table was not refused TableFull (sender_first = {sender_first})"
         );
         assert!(

@@ -425,7 +425,7 @@ pub(super) fn hand_over_label(receiver: &crate::thread::Thread, label: u64) {
 
 /// **Refuse a parked `RECEIVE_CAPABILITY` whose table has no room for what a sender carries**
 /// (architect ruling, 2026-12-10 UTC, option B): the receiver wakes to `TableFull`
-/// ([`set_ipc_table_full`]) and the sender, which met it in `send`, tries the next receiver or
+/// ([`set_receive_table_full`]) and the sender, which met it in `send`, tries the next receiver or
 /// queues as an ordinary sender, so a later receive that has made room collects it. Nothing is
 /// dropped: neither the `CALL`'s Reply nor the delegated capability left the sender.
 ///
@@ -433,11 +433,11 @@ pub(super) fn hand_over_label(receiver: &crate::thread::Thread, label: u64) {
 ///
 /// The caller holds `IPC_TABLES`; `send` has already popped `receiver` and its token is home.
 ///
-/// Name: provisional (lane ipc-full-table-refuses, 2026-12-10 UTC).
+/// Name: provisional, minted 2026-12-10 (UTC) by lane ipc-full-table-refuses.
 #[cold]
 #[inline(never)]
 fn refuse_full_receiver(sched: &mut IpcTables, receiver: ThreadId) {
-    set_ipc_table_full(sched, receiver);
+    set_receive_table_full(sched, receiver);
     wake(sched, receiver);
 }
 
@@ -601,7 +601,7 @@ pub(super) fn deliver_capability(
 ///
 /// Caller holds `IPC_TABLES`; takes `receiver`'s table lock beneath it.
 ///
-/// Name: provisional (lane ipc-full-table-refuses, 2026-12-10 UTC).
+/// Name: provisional, minted 2026-12-10 (UTC) by lane ipc-full-table-refuses.
 #[inline(always)]
 pub(super) fn file_next_senders_capability(
     sched: &mut IpcTables,
@@ -646,7 +646,7 @@ pub(super) fn file_next_senders_capability(
 ///
 /// Caller holds `IPC_TABLES`; `rendezvous.receive` has already popped `sender`.
 ///
-/// Name: provisional (lane ipc-full-table-refuses, 2026-12-10 UTC).
+/// Name: provisional, minted 2026-12-10 (UTC) by lane ipc-full-table-refuses.
 #[inline(always)]
 pub(super) fn collected_sender_delivery(
     sched: &mut IpcTables,
@@ -693,7 +693,7 @@ pub(super) fn collected_sender_delivery(
 ///
 /// **A full table refuses the delivery, not the sender** (ruled 2026-12-10 UTC, option B). When
 /// the next sender's Reply or delegated capability has no room here, this returns a placeholder
-/// with `take_ipc_aborted` and `take_ipc_table_full` set (`TableFull` to user mode) and the sender
+/// with `take_ipc_aborted` and `take_receive_table_full` set (`TableFull` to user mode) and the sender
 /// stays queued, untouched. Sends that carry no capability need no slot and are delivered as ever.
 ///
 /// # BUGS
@@ -733,7 +733,7 @@ pub fn inter_process_communication_receive_capability(ep: RendezvousId) -> [u64;
             // receive with `TableFull` and the sender stays queued, untouched.
             let Ok(slot) = file_next_senders_capability(sched, rendezvous, current) else {
                 hold_token(token);
-                set_ipc_table_full(sched, current);
+                set_receive_table_full(sched, current);
                 return [0, 0, 0, 0, 0]; // refused: the system call layer answers TableFull
             };
             match rendezvous.receive(token) {
@@ -947,7 +947,7 @@ fn accept_answer(wait_on: Option<Wait>, call: &mut CallId, presented: CallId) ->
 /// `presented` carries**: [`accept_answer`]'s test, without ending the call. For a reply that
 /// must file a capability before it may consume anything ([`ipc_reply_capability`]).
 ///
-/// Name: provisional (lane ipc-full-table-refuses, 2026-12-10 UTC).
+/// Name: provisional, minted 2026-12-10 (UTC) by lane ipc-full-table-refuses.
 #[inline(always)]
 fn awaits_answer(wait_on: Option<Wait>, call: CallId, presented: CallId) -> bool {
     call == presented && matches!(wait_on, Some(Wait::Rendezvous(_, WaitRole::Reply)))

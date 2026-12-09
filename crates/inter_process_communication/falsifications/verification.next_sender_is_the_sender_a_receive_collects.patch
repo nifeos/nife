@@ -13,7 +13,7 @@ index 1b30f8ca76..e39b1c758a 100644
 --- a/crates/inter_process_communication/src/rendezvous.rs
 +++ b/crates/inter_process_communication/src/rendezvous.rs
 @@ -464,7 +464,7 @@ impl<T: Node> Rendezvous<T> {
-     /// Name: provisional (lane ipc-full-table-refuses, 2026-12-10 UTC).
+     /// Name: provisional, minted 2026-12-10 (UTC) by lane ipc-full-table-refuses.
      pub fn next_sender(&self) -> Option<NonNull<T>> {
          match &self.waiting {
 -            Waiting::Senders(senders) if self.pending == 0 => senders.front(),

@@ -461,7 +461,7 @@ impl<T: Node> Rendezvous<T> {
     /// waits. A receiver that must make room for what the sender carries looks first, and only
     /// then receives, so a sender it cannot take stays queued where it was.
     ///
-    /// Name: provisional (lane ipc-full-table-refuses, 2026-12-10 UTC).
+    /// Name: provisional, minted 2026-12-10 (UTC) by lane ipc-full-table-refuses.
     pub fn next_sender(&self) -> Option<NonNull<T>> {
         match &self.waiting {
             Waiting::Senders(senders) if self.pending == 0 => senders.front(),
