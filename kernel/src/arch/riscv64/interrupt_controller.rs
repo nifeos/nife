@@ -399,12 +399,27 @@ pub(crate) fn alloc_msi_vector(requester_id: u32) -> Option<(u32, crate::pci::Ms
         );
         return None;
     };
-    let target = crate::pci::MsiTarget {
-        message_address,
-        data: identity,
+    // Where the IOMMU remaps messages, the device gets its own MSI page table entry and sends to
+    // the identity's window page; the entry, not the device, names the hart and the identity
+    // (milestone 1068 (the kernel turns interrupt remapping on where an IOMMU offers it)).
+    // Elsewhere it sends straight to the file.
+    let target = match super::iommu::grant_message(requester_id, identity, message_address) {
+        Ok(Some(target)) => target,
+        Ok(None) => crate::pci::MsiTarget {
+            message_address,
+            data: identity,
+        },
+        Err(why) => {
+            drop(grants);
+            crate::println!("  msi: requester {requester_id:#06x} gets no vector: {why}");
+            return None;
+        }
     };
     if let Some(last) = grants[identity as usize] {
         crate::pci_messages::silence_messages(last.requester_id);
+        // The last owner's entry goes too, so a function that ignores its silenced MSI-X table
+        // still cannot raise the identity it lost.
+        super::iommu::revoke_message(last.requester_id, identity);
         crate::println!(
             "  msi: vector {identity} handed from {:#06x}, whose driver is gone, to {requester_id:#06x}",
             last.requester_id
@@ -709,22 +724,34 @@ mod tests {
         let files = crate::memory::advanced_interrupt_architecture()
             .expect("an AIA machine")
             .interrupt_files;
-        assert!(
-            (0..machine_discovery::advanced_interrupt_architecture::MAXIMUM_HARTS)
-                .any(|hart| files.message_physical_address(hart) == Some(target.message_address)),
-            "the message address {:#x} is no hart's interrupt file",
-            target.message_address,
-        );
+        if crate::arch::iommu::remaps_messages() {
+            assert_eq!(
+                target.message_address,
+                crate::arch::iommu::msi_window_page(identity),
+                "a remapped message is not sent to its identity's window page"
+            );
+        } else {
+            assert!(
+                (0..machine_discovery::advanced_interrupt_architecture::MAXIMUM_HARTS).any(
+                    |hart| files.message_physical_address(hart) == Some(target.message_address)
+                ),
+                "the message address {:#x} is no hart's interrupt file",
+                target.message_address,
+            );
+        }
         forget_no_functions();
     }
 
-    /// Past the 16 bits of a bus, device and function: the first requester id no function has.
-    const NO_FUNCTION: u32 = 1 << 16;
+    /// Bus 0x7f, on which the test machine has no function, and still inside the IOMMU's device
+    /// directory, which ends at 0x8000: where the IOMMU remaps messages, a vector is granted only to
+    /// a requester the directory can hold. The tests take at most 255 ids from here.
+    const NO_FUNCTION: u32 = 0x7f00;
 
-    /// Free every vector a test took for a requester no function has.
+    /// Free every vector a test took for a requester no function has, and its MSI page table entry.
     fn forget_no_functions() {
-        for grant in MSI_GRANTS.lock().iter_mut() {
-            if grant.is_some_and(|grant| grant.requester_id >= NO_FUNCTION) {
+        for (identity, grant) in MSI_GRANTS.lock().iter_mut().enumerate() {
+            if let Some(taken) = grant.filter(|grant| grant.requester_id >= NO_FUNCTION) {
+                crate::arch::iommu::revoke_message(taken.requester_id, identity as u32);
                 *grant = None;
             }
         }

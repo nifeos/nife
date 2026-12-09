@@ -5,18 +5,30 @@
 //! records blocked transactions. `initialize` installs an all-invalid directory (DECISIONS §20
 //! (IOMMU-backed DMA isolation)).
 //!
+//! Where the unit offers it, every context also names one identity Sv39x4 second stage that the
+//! whole machine shares, tagged with the device's own GSCID, so that the context may carry an MSI
+//! page table: the specification forbids `msiptp` on a context whose second stage is `Bare`. Each
+//! device's table is its own, and its entries are in MRIF mode: a message written to the page for
+//! identity `i` raises `i` on the hart the entry names, whatever data the device wrote, and a
+//! message to a page the device was not granted faults (cause 262). So a confined function raises
+//! only its own identities. Milestone 1068 (the kernel turns interrupt remapping on where an IOMMU
+//! offers it), ruled B on 2026-12-09 (UTC).
+//!
 //! See nifeos/record:notes/iommu.md and nifeos/record:notes/riscv-port/iommu.md.
 
 //! # BUGS
 //!
-//! - The MSI page table is offered and deliberately unused: [`attach`] writes `msiptp.MODE = Off`.
-//!   So under the AIA every domain maps every hart's whole interrupt file
-//!   ([`for_each_reserved_region`]), and a confined function can write any identity to any hart,
-//!   forging another device's interrupt. The MSI page table would narrow each function to its own
-//!   identities (journey step 8, milestone 1068 (the kernel turns interrupt remapping on where an
-//!   IOMMU offers it)).
+//! - A unit that offers no Sv39x4 second stage, or no MRIF-mode flat MSI page table, gets neither:
+//!   its contexts keep `iohgatp` and `msiptp` off, every domain maps every hart's whole interrupt
+//!   file ([`for_each_reserved_region`]), and a confined function can forge another device's
+//!   interrupt there. The boot's machine description says which a unit got.
+//! - The memory-resident interrupt file every MSI entry names is one, shared, and never read: the
+//!   kernel takes each message from the notice, and the pending bits only accumulate.
+//! - A device's MSI page table, once allocated, is never freed, as a leaf is not.
+//! - What the second stage costs a DMA walk is not measured: QEMU does not model walk time, and no
+//!   owned board has this IOMMU.
 //! - Untestable on owned silicon: no board ships the ratified IOMMU, so the base context format
-//!   has never run, and what `MODE = Off` does to an MSI-shaped write is a reading of the spec.
+//!   and the MSI page table have run only under QEMU's model.
 //! - The two-level directory holds requester ids 0 to 32767 in the extended format, buses 0 to
 //!   127. `attach` refuses a device on bus 128 or above with
 //!   [`AttachError::BeyondDeviceTable`]; the three-level mode would reach them.
@@ -42,7 +54,16 @@ const CQCSR: u64 = 0x48;
 const FQCSR: u64 = 0x4c;
 
 const CAP_SV39: u64 = 1 << 9;
+/// `CAPS.Sv39x4`: the unit walks an Sv39x4 second stage.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/1068-riscv-msi-page-table-forged.
+#[doc(alias = "Sv39x4")]
+const CAP_SV39X4: u64 = 1 << 17;
 const CAP_MSI_FLAT: u64 = 1 << 22;
+/// `CAPS.MSI_MRIF`: MSI page table entries may be in MRIF mode.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/1068-riscv-msi-page-table-forged.
+const CAP_MSI_MRIF: u64 = 1 << 23;
 
 // ddtp: mode in bits [3:0], busy at 4, PPN at [53:10].
 const DDTP_BUSY: u64 = 1 << 4;
@@ -82,6 +103,22 @@ const FQ_BYTES: u64 = 32;
 
 // Commands: opcode bits [6:0], function bits [9:7] of dword 0.
 const CMD_IOTINVAL_VMA: u64 = 1; // func 0
+/// `IOTINVAL.GVMA`: opcode 1, function 1, which drops second-stage and MSI translations.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/1068-riscv-msi-page-table-forged.
+const CMD_IOTINVAL_GVMA: u64 = 1 | 1 << 7;
+/// `IOTINVAL`'s `AV`: the `ADDR` field in the second doubleword is valid.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/1068-riscv-msi-page-table-forged.
+const CMD_IOTINVAL_ADDRESS_VALID: u64 = 1 << 10;
+/// `IOTINVAL`'s `GV`: the `GSCID` field is valid.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/1068-riscv-msi-page-table-forged.
+const CMD_IOTINVAL_GSCID_VALID: u64 = 1 << 33;
+/// `IOTINVAL`'s `GSCID`, bits `[59:44]`.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/1068-riscv-msi-page-table-forged.
+const CMD_IOTINVAL_GSCID_SHIFT: u32 = 44;
 const CMD_IOFENCE_C: u64 = 2; // func 0
 const CMD_IODIR_INVAL_DDT: u64 = 3; // func 0
 const CMD_DV: u64 = 1 << 33; // IODIR: the DID field is valid
@@ -93,6 +130,75 @@ const CMD_DID_SHIFT: u32 = 40;
 const DC_TC_V: u64 = 1 << 0;
 const FSC_MODE_SV39: u64 = 8 << 60;
 const TA_PSCID_SHIFT: u32 = 12;
+
+/// `iohgatp.MODE` = 8, Sv39x4, in `[63:60]`; `GSCID` in `[59:44]`, the root's PPN in `[43:0]`.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/1068-riscv-msi-page-table-forged.
+#[doc(alias = "Sv39x4")]
+const IOHGATP_MODE_SV39X4: u64 = 8 << 60;
+/// `iohgatp.GSCID`'s shift.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/1068-riscv-msi-page-table-forged.
+const IOHGATP_GSCID_SHIFT: u32 = 44;
+/// `msiptp.MODE` = 1, Flat, in `[63:60]`; the table's PPN in `[43:0]`.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/1068-riscv-msi-page-table-forged.
+const MSIPTP_MODE_FLAT: u64 = 1 << 60;
+
+/// **How many frames the second stage's root takes**: Sv39x4's root holds 2048 entries, 16 KiB,
+/// and must be 16 KiB aligned (RISC-V IOMMU 1.0.1, "Device-context fields"; a misaligned root is
+/// cause 259).
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/1068-riscv-msi-page-table-forged.
+const SECOND_STAGE_ROOT_FRAMES: usize = 4;
+/// **How many 1 GiB leaves the second stage's root holds**: 41 bits of guest physical address,
+/// Sv39x4's whole input.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/1068-riscv-msi-page-table-forged.
+const SECOND_STAGE_LEAVES: u64 = 2048;
+// The root is exactly the frames it is given.
+const _: () =
+    assert!(SECOND_STAGE_LEAVES * 8 == SECOND_STAGE_ROOT_FRAMES as u64 * page_frames::FRAME_BYTES);
+
+/// **A second-stage leaf's permission bits**: valid, readable, writable, user (a G-stage leaf must
+/// have `U` set, as for the hypervisor's G-stage), accessed and dirty, so no walk needs to set
+/// either. Not executable: no device fetches instructions here.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/1068-riscv-msi-page-table-forged.
+const SECOND_STAGE_LEAF_FLAGS: u64 = 1 | 1 << 1 | 1 << 2 | 1 << 4 | 1 << 6 | 1 << 7;
+
+/// **Where the MSI window starts**: page `i` of the window is identity `i`'s message page. Every
+/// device's domain maps the window at the same address (an identity map, like the rest of the
+/// domain), and `msi_addr_pattern` names it. The address is RAM and MMIO on no machine this IOMMU
+/// sits on, below Sv39's 2^38 and so inside Sv39x4's 41 bits; [`initialize`] checks it against
+/// the machine's RAM, PCI windows and interrupt files.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/1068-riscv-msi-page-table-forged.
+pub(crate) const MSI_WINDOW_BASE: u64 = 0x3f_fff0_0000;
+/// **How many identities the window holds**: the route table's bound, so the whole flat table is
+/// one frame of 16-byte entries.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/1068-riscv-msi-page-table-forged.
+const MSI_WINDOW_IDENTITIES: u64 = 256;
+// The prover compiles this file alone, on another architecture, so the bound is spelled here and
+// checked against the route table's where the route table exists.
+#[cfg(target_arch = "riscv64")]
+const _: () =
+    assert!(MSI_WINDOW_IDENTITIES == super::interrupt_controller::ROUTABLE_IDENTITIES as u64);
+/// **`msi_addr_mask`**: the page-number bits that pick the interrupt file, so the window's low
+/// eight page bits.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/1068-riscv-msi-page-table-forged.
+const MSI_ADDRESS_MASK: u64 = MSI_WINDOW_IDENTITIES - 1;
+const _: () = assert!(MSI_WINDOW_IDENTITIES.is_power_of_two());
+const _: () = assert!(MSI_WINDOW_IDENTITIES * 16 == page_frames::FRAME_BYTES);
+const _: () = assert!(MSI_WINDOW_BASE.is_multiple_of(MSI_WINDOW_IDENTITIES << 12));
+const _: () = assert!(MSI_WINDOW_BASE + (MSI_WINDOW_IDENTITIES << 12) <= 1 << 38);
+
+/// An MSI page table entry's `V`, bit 0, and `M` = 1 (MRIF mode) in `[2:1]`.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/1068-riscv-msi-page-table-forged.
+const MSI_ENTRY_VALID_MRIF: u64 = 1 | 1 << 1;
 
 /// One recorded fault, in portable terms. `code` is the specification's CAUSE (15 = store/AMO page
 /// fault, no mapping for that IOVA; 258 = invalid device-directory entry). Only tests read it.
@@ -120,6 +226,13 @@ struct Iommu {
     /// `CAPS.MSI_FLAT`: whether this unit offers the flat MSI page table, for the machine
     /// description. A capability, kept apart from the layout [`Self::dc_size_bytes`] it implies.
     msi_flat: bool, // [I]
+    /// The shared identity second stage's root, when this unit walks Sv39x4; `None` keeps every
+    /// context's `iohgatp` `Bare`.
+    second_stage: Option<u64>, // [I]
+    /// The shared memory-resident interrupt file every MSI entry names, when this unit and machine
+    /// remap messages: Sv39x4, the flat MSI page table in MRIF mode, and the AIA's interrupt files.
+    /// `None` keeps every context's `msiptp` off.
+    interrupt_file: Option<u64>, // [I]
     cq: u64,   // [I]
     cq_tail: u32, // [I]
     // Read by take_fault (the confinement test); no production fault handler yet.
@@ -226,21 +339,123 @@ fn non_leaf_entry_leaf(entry: u64) -> u64 {
     ((entry >> 10) & ((1 << 44) - 1)) << 12
 }
 
+/// **What a context names beyond its first stage**: the shared second stage, the device's GSCID,
+/// and its MSI page table where the unit remaps messages.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/1068-riscv-msi-page-table-forged.
+#[derive(Debug, Clone, Copy)]
+struct SecondStage {
+    /// The shared identity Sv39x4 root, 16 KiB aligned.
+    root: u64,
+    /// This device's guest soft-context id: its MSI translations are cached under it.
+    gscid: u16,
+    /// This device's flat MSI page table, one frame.
+    msi_table: Option<u64>,
+}
+
 /// A device context's words in directory order: `tc`, `iohgatp`, `ta`, `fsc`, then the extended
 /// format's four MSI words. The base (32-byte) format writes only the first four. Pure so that
 /// `the_iommu_is_handed_exactly_the_domain_the_kernel_built` can read each field
 /// back at the spec's bit positions.
-fn device_context(root: u64, pscid: u16) -> [u64; 8] {
+fn device_context(root: u64, pscid: u16, second: Option<SecondStage>) -> [u64; 8] {
+    let iohgatp = second.map_or(0, |second| second_stage_pointer(second.root, second.gscid));
+    let (msiptp, mask, pattern) = match second.and_then(|second| second.msi_table) {
+        Some(table) => (
+            MSIPTP_MODE_FLAT | (table >> 12),
+            MSI_ADDRESS_MASK,
+            MSI_WINDOW_BASE >> 12,
+        ),
+        None => (0, 0, 0),
+    };
     [
         DC_TC_V,                          // tc: valid, faults reported (DTF clear)
-        0,                                // iohgatp: Bare
+        iohgatp,                          // iohgatp: the shared second stage, or Bare
         (pscid as u64) << TA_PSCID_SHIFT, // ta
         FSC_MODE_SV39 | (root >> 12),     // fsc = iosatp
-        0,                                // msiptp: Off (nifeos/record:notes/riscv-port/iommu.md)
-        0,                                // msi_addr_mask
-        0,                                // msi_addr_pattern
+        msiptp,                           // msiptp: Flat, or Off
+        mask,                             // msi_addr_mask
+        pattern,                          // msi_addr_pattern
         0,                                // reserved
     ]
+}
+
+/// **`iohgatp` for the second stage at `root`, tagged `gscid`**: Sv39x4, the GSCID in `[59:44]`
+/// and the root's PPN in `[43:0]`.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/1068-riscv-msi-page-table-forged.
+fn second_stage_pointer(root: u64, gscid: u16) -> u64 {
+    IOHGATP_MODE_SV39X4 | (gscid as u64) << IOHGATP_GSCID_SHIFT | (root >> 12)
+}
+
+/// **The second stage's leaf at `index`**: identity, so guest physical address `index` GiB is
+/// physical address `index` GiB, with [`SECOND_STAGE_LEAF_FLAGS`]. A 1 GiB leaf's PPN is
+/// `index << 18`, in `[53:10]`.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/1068-riscv-msi-page-table-forged.
+fn second_stage_leaf(index: u64) -> u64 {
+    (index << 18) << 10 | SECOND_STAGE_LEAF_FLAGS
+}
+
+/// **The GSCID of device `rid`**: its requester id, which the extended directory bounds to 15 bits,
+/// so no two devices on this unit share one. Each device has its own MSI page table, and the
+/// IOMMU caches MSI translations under GSCID and guest physical address (RISC-V IOMMU 1.0.1,
+/// "Identifiers used to tag IOATC entries": "MSI page table | `GSCID`, `GPA`"); two devices
+/// sharing a GSCID would share each other's cached entries. See also the specification's `msiptp`
+/// note: without a valid GSCID there is nothing to associate an MSI page table's translations with.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/1068-riscv-msi-page-table-forged.
+#[doc(alias = "GSCID")]
+fn guest_soft_context_id(rid: u32) -> u16 {
+    rid as u16
+}
+
+/// **The page a device writes to raise `identity`**: page `identity` of the MSI window.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/1068-riscv-msi-page-table-forged.
+pub(crate) fn msi_window_page(identity: u32) -> u64 {
+    MSI_WINDOW_BASE + ((identity as u64) << 12)
+}
+
+/// **The MSI page table entry for `identity`, in MRIF mode**: a write to its page sets a pending
+/// bit in the memory-resident interrupt file at `interrupt_file` (512-byte aligned), then sends
+/// the notice, `identity` itself, to the interrupt file at `notice` (a hart's supervisor file,
+/// 4 KiB aligned). The notice is fixed here and not taken from the device, so a device that
+/// writes another identity's number still raises only `identity`.
+///
+/// First doubleword: `V`, `M` = 1, the MRIF's address bits `[55:9]` in `[53:7]`, `C` clear.
+/// Second: `NID[9:0]` in `[9:0]`, the notice page number in `[53:10]`, `NID[10]` in bit 60
+/// (RISC-V IOMMU 1.0.1, "MSI page table entry, MRIF mode").
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/1068-riscv-msi-page-table-forged.
+fn msi_entry(interrupt_file: u64, identity: u32, notice: u64) -> [u64; 2] {
+    let identity = identity as u64;
+    [
+        MSI_ENTRY_VALID_MRIF | (interrupt_file >> 9) << 7,
+        (identity & 0x3ff) | (notice >> 12) << 10 | ((identity >> 10) & 1) << 60,
+    ]
+}
+
+/// **`IOTINVAL` for everything cached under `gscid`**, or under `gscid` at `address` alone: the
+/// guidelines' form after a change to a context or to its MSI page table (RISC-V IOMMU 1.0.1,
+/// "Guidelines for invalidations"). `gvma` picks `IOTINVAL.GVMA` (second stage and MSI entries)
+/// over `IOTINVAL.VMA` (first stage under this GSCID). Returns both doublewords.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/1068-riscv-msi-page-table-forged.
+fn iotinval_gscid(gvma: bool, gscid: u16, address: Option<u64>) -> (u64, u64) {
+    let opcode = if gvma {
+        CMD_IOTINVAL_GVMA
+    } else {
+        CMD_IOTINVAL_VMA
+    };
+    let dword0 = opcode
+        | CMD_IOTINVAL_GSCID_VALID
+        | (gscid as u64) << CMD_IOTINVAL_GSCID_SHIFT
+        | if address.is_some() {
+            CMD_IOTINVAL_ADDRESS_VALID
+        } else {
+            0
+        };
+    (dword0, address.map_or(0, |address| (address >> 12) << 10))
 }
 
 /// `IODIR.INVAL_DDT` for exactly device `rid`: opcode 3, function 0, and DV set, so the IOMMU
@@ -283,6 +498,15 @@ pub fn initialize(base: u64) {
     // MSI_FLAT widens the device context to 64 bytes. Silicon without MSI may report 32.
     let msi_flat = caps & CAP_MSI_FLAT != 0;
     let dc_size_bytes = if msi_flat { 64 } else { 32 };
+    let second_stage = (caps & CAP_SV39X4 != 0).then(build_second_stage);
+    let remaps_messages = second_stage.is_some()
+        && msi_flat
+        && caps & CAP_MSI_MRIF != 0
+        && crate::memory::advanced_interrupt_architecture().is_some();
+    let interrupt_file = remaps_messages.then(|| {
+        assert_msi_window_is_free();
+        build_memory_resident_interrupt_file()
+    });
 
     // Little-endian, wire-signaled interrupts off (we poll both queues).
     w32(base, FCTL, 0);
@@ -314,6 +538,8 @@ pub fn initialize(base: u64) {
         ddt,
         dc_size_bytes,
         msi_flat,
+        second_stage,
+        interrupt_file,
         cq,
         cq_tail: 0,
         fq,
@@ -332,10 +558,19 @@ pub(crate) fn print_summary() {
     match IOMMU.lock().as_ref() {
         Some(s) => crate::println!(
             "  iommu            : riscv-iommu at {:#018x}, two-level device directory of {} ids, \
-             default-deny, translating, MSI page table {} (mode off)",
+             default-deny, translating, second stage {}, MSI page table {}",
             s.base,
             directory_limit(s.dc_size_bytes),
-            if s.msi_flat { "offered" } else { "absent" },
+            if s.second_stage.is_some() {
+                "Sv39x4 identity"
+            } else {
+                "bare"
+            },
+            match (s.interrupt_file.is_some(), s.msi_flat) {
+                (true, _) => "per device (MRIF)",
+                (false, true) => "offered and off",
+                (false, false) => "absent",
+            },
         ),
         None => crate::println!(
             "  iommu            : none (no riscv-iommu-pci function on this machine's bus)",
@@ -364,10 +599,12 @@ pub(crate) fn scope_of(_rid: u32) -> crate::iommu::Scope {
     }
 }
 
-/// Regions every domain must reach for requester `rid`, for [`crate::iommu::confine`]: the AIA's
-/// supervisor interrupt files, where the machine has them, so a confined function's MSI write
-/// reaches the IMSIC page `arch::interrupt_controller::alloc_msi_vector` named. With `msiptp` off
-/// an MSI is an ordinary write and translates through the domain like any other.
+/// Regions every domain must reach for requester `rid`, for [`crate::iommu::confine`]. Where the
+/// unit remaps messages, the MSI window, so a confined function's MSI write reaches the MSI page
+/// table check after its first stage: the window is not memory, and the device's own table says
+/// which of its pages the device may write. Elsewhere, the AIA's supervisor interrupt files, where
+/// the machine has them: with `msiptp` off an MSI is an ordinary write and translates through the
+/// domain like any other.
 ///
 /// A device-tree `reserved-memory` region with `iommu-addresses` would also belong here; this tree
 /// reads none.
@@ -375,7 +612,13 @@ pub(crate) fn for_each_reserved_region(
     _rid: u32,
     each: &mut dyn FnMut(page_tables::domain::DirectMemoryAccessRegion),
 ) {
-    if let Some(aia) = crate::memory::advanced_interrupt_architecture() {
+    if remaps_messages() {
+        each(page_tables::domain::DirectMemoryAccessRegion {
+            base: MSI_WINDOW_BASE,
+            size: MSI_WINDOW_IDENTITIES << 12,
+            writable: true,
+        });
+    } else if let Some(aia) = crate::memory::advanced_interrupt_architecture() {
         let files = aia.interrupt_files.region;
         each(page_tables::domain::DirectMemoryAccessRegion {
             base: files.start(),
@@ -450,14 +693,26 @@ pub fn attach(rid: u32, root: u64, pscid: u16) -> Result<(), AttachError> {
             limit: directory_limit(s.dc_size_bytes) as u32,
         })?;
     let leaf = leaf_at(s, position.leaf).ok_or(AttachError::NoFrameForTable)?;
-    let words = device_context(root, pscid);
+    let gscid = guest_soft_context_id(rid);
+    let second = match s.second_stage {
+        Some(second_stage) => Some(SecondStage {
+            root: second_stage,
+            gscid,
+            msi_table: match s.interrupt_file {
+                Some(_) => Some(msi_table_of(s, rid)?),
+                None => None,
+            },
+        }),
+        None => None,
+    };
+    let words = device_context(root, pscid, second);
 
     // The valid bit last, after a barrier, so the IOMMU never sees a valid entry with a stale root.
     let dc = phys_to_virt(leaf + position.offset) as *mut u64;
     // SAFETY: the leaf is a kernel-owned frame; `directory_position` bounds the offset so the whole
     // `dc_size_bytes`-long entry lies inside it.
     unsafe {
-        core::ptr::write_volatile(dc.add(1), words[1]); // iohgatp: Bare
+        core::ptr::write_volatile(dc.add(1), words[1]); // iohgatp
         core::ptr::write_volatile(dc.add(2), words[2]); // ta
         core::ptr::write_volatile(dc.add(3), words[3]); // fsc = iosatp
         if s.dc_size_bytes == 64 {
@@ -473,13 +728,230 @@ pub fn attach(rid: u32, root: u64, pscid: u16) -> Result<(), AttachError> {
     }
     crate::arch::direct_memory_access_write_barrier();
 
-    // IODIR drops the cached context and, with DV set, the non-leaf entries that locate it;
-    // IOTINVAL.VMA drops every translation, and IOFENCE.C orders both before any later
+    // IODIR drops the cached context and, with DV set, the non-leaf entries that locate it. With
+    // no second stage, IOTINVAL.VMA drops every translation. With one, the translations are tagged
+    // with this device's GSCID, and IOTINVAL.VMA and IOTINVAL.GVMA with GV set drop exactly its
+    // first-stage, second-stage and MSI entries. IOFENCE.C orders them all before any later
     // transaction.
     cmd_push(s, iodir_inval_ddt(rid), 0);
-    cmd_push(s, CMD_IOTINVAL_VMA, 0);
+    if s.second_stage.is_some() {
+        let (dword0, dword1) = iotinval_gscid(false, gscid, None);
+        cmd_push(s, dword0, dword1);
+        let (dword0, dword1) = iotinval_gscid(true, gscid, None);
+        cmd_push(s, dword0, dword1);
+    } else {
+        cmd_push(s, CMD_IOTINVAL_VMA, 0);
+    }
     cmd_push(s, CMD_IOFENCE_C, 0);
     Ok(())
+}
+
+/// **Device `rid`'s context in the directory**, through the direct map, allocating its leaf the
+/// first time.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/1068-riscv-msi-page-table-forged.
+fn context_of(s: &mut Iommu, rid: u32) -> Result<*mut u64, AttachError> {
+    let position =
+        directory_position(rid, s.dc_size_bytes).ok_or(AttachError::BeyondDeviceTable {
+            requester_id: rid,
+            limit: directory_limit(s.dc_size_bytes) as u32,
+        })?;
+    let leaf = leaf_at(s, position.leaf).ok_or(AttachError::NoFrameForTable)?;
+    Ok(phys_to_virt(leaf + position.offset) as *mut u64)
+}
+
+/// **Device `rid`'s MSI page table**, allocated the first time and recorded in its context's
+/// `msiptp`, so a message granted before the device is attached and one granted after land in the
+/// same table, and [`attach`] keeps it. Only on a unit that remaps messages, whose contexts are
+/// 64 bytes.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/1068-riscv-msi-page-table-forged.
+fn msi_table_of(s: &mut Iommu, rid: u32) -> Result<u64, AttachError> {
+    let dc = context_of(s, rid)?;
+    // SAFETY: `context_of` returns a context inside a kernel-owned leaf, 64 bytes long on a unit
+    // that remaps messages, so word 4 is `msiptp`.
+    let msiptp = unsafe { core::ptr::read_volatile(dc.add(4)) };
+    if msiptp >> 60 == MSIPTP_MODE_FLAT >> 60 {
+        return Ok((msiptp & ((1 << 44) - 1)) << 12);
+    }
+    let table = crate::memory::alloc_zeroed()
+        .ok_or(AttachError::NoFrameForTable)?
+        .physical_address();
+    // Every entry is invalid: publish them before the pointer. The context is not yet valid, or is
+    // rewritten whole by `attach` before the IOMMU reads it again.
+    crate::arch::direct_memory_access_write_barrier();
+    // SAFETY: as above.
+    unsafe { core::ptr::write_volatile(dc.add(4), MSIPTP_MODE_FLAT | (table >> 12)) };
+    Ok(table)
+}
+
+/// **Let device `rid` raise `identity` on the interrupt file at `file`**: write the entry in its
+/// MSI page table, invalidate what the IOMMU cached for that page under the device's GSCID, and
+/// return the message the device must send, data `identity` to page `identity` of the MSI window.
+/// `Ok(None)` where the unit does not remap messages, and the caller sends straight to `file`.
+///
+/// Takes the `IOMMU` lock, and may allocate the device's table under it.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/1068-riscv-msi-page-table-forged.
+pub(crate) fn grant_message(
+    rid: u32,
+    identity: u32,
+    file: u64,
+) -> Result<Option<crate::pci::MsiTarget>, &'static str> {
+    let mut g = IOMMU.lock();
+    let Some(s) = g.as_mut() else {
+        return Ok(None);
+    };
+    let Some(interrupt_file) = s.interrupt_file else {
+        return Ok(None);
+    };
+    if u64::from(identity) >= MSI_WINDOW_IDENTITIES {
+        return Err("the identity is past the MSI window");
+    }
+    let table = msi_table_of(s, rid).map_err(|why| match why {
+        AttachError::BeyondDeviceTable { .. } => "the requester is past the device directory",
+        _ => "no frame for the requester's MSI page table",
+    })?;
+    let entry = msi_entry(interrupt_file, identity, file);
+    let at = phys_to_virt(table + u64::from(identity) * 16) as *mut u64;
+    // SAFETY: the table is one kernel-owned frame of MSI_WINDOW_IDENTITIES 16-byte entries and
+    // `identity` is below that. The valid half last, after a barrier, so the IOMMU never reads a
+    // valid entry with a stale notice.
+    unsafe {
+        core::ptr::write_volatile(at.add(1), entry[1]);
+        crate::arch::direct_memory_access_write_barrier();
+        core::ptr::write_volatile(at, entry[0]);
+    }
+    crate::arch::direct_memory_access_write_barrier();
+    invalidate_message(s, rid, identity);
+    Ok(Some(crate::pci::MsiTarget {
+        message_address: msi_window_page(identity),
+        data: identity,
+    }))
+}
+
+/// **Take `identity` back from device `rid`**: invalidate its entry, so a message to that page
+/// faults (cause 262), and drop what the IOMMU cached for it. Nothing where the unit does not remap
+/// messages or the device has no table.
+///
+/// Takes the `IOMMU` lock.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/1068-riscv-msi-page-table-forged.
+pub(crate) fn revoke_message(rid: u32, identity: u32) {
+    let mut g = IOMMU.lock();
+    let Some(s) = g.as_mut() else {
+        return;
+    };
+    if s.interrupt_file.is_none() || u64::from(identity) >= MSI_WINDOW_IDENTITIES {
+        return;
+    }
+    let Ok(table) = msi_table_of(s, rid) else {
+        return;
+    };
+    let at = phys_to_virt(table + u64::from(identity) * 16) as *mut u64;
+    // SAFETY: as in `grant_message`. The valid half first.
+    unsafe {
+        core::ptr::write_volatile(at, 0);
+        crate::arch::direct_memory_access_write_barrier();
+        core::ptr::write_volatile(at.add(1), 0);
+    }
+    crate::arch::direct_memory_access_write_barrier();
+    invalidate_message(s, rid, identity);
+}
+
+/// `IOTINVAL.GVMA` for device `rid`'s window page for `identity`, then `IOFENCE.C`: the
+/// guidelines' sequence after an MSI page table entry changes.
+fn invalidate_message(s: &mut Iommu, rid: u32, identity: u32) {
+    let (dword0, dword1) = iotinval_gscid(
+        true,
+        guest_soft_context_id(rid),
+        Some(msi_window_page(identity)),
+    );
+    cmd_push(s, dword0, dword1);
+    cmd_push(s, CMD_IOFENCE_C, 0);
+}
+
+/// Whether this unit remaps messages: whether [`for_each_reserved_region`] maps the MSI window
+/// rather than the interrupt files, and [`grant_message`] writes entries.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/1068-riscv-msi-page-table-forged.
+pub(crate) fn remaps_messages() -> bool {
+    IOMMU
+        .lock()
+        .as_ref()
+        .is_some_and(|s| s.interrupt_file.is_some())
+}
+
+/// **The shared identity second stage**: [`SECOND_STAGE_LEAVES`] 1 GiB leaves over Sv39x4's
+/// 41-bit input, built once. Every device's first stage gives the addresses it may reach, and this
+/// stage changes none of them; it exists so that a context may name an MSI page table.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/1068-riscv-msi-page-table-forged.
+fn build_second_stage() -> u64 {
+    let root = crate::memory::alloc_contiguous_aligned_zeroed(
+        SECOND_STAGE_ROOT_FRAMES,
+        SECOND_STAGE_ROOT_FRAMES,
+    )
+    .expect("no 16 KiB-aligned frames for the IOMMU's second stage")
+    .physical_address();
+    let table = phys_to_virt(root) as *mut u64;
+    for index in 0..SECOND_STAGE_LEAVES {
+        // SAFETY: four fresh contiguous frames owned by this module, 2048 eight-byte entries.
+        unsafe { core::ptr::write_volatile(table.add(index as usize), second_stage_leaf(index)) };
+    }
+    crate::arch::direct_memory_access_write_barrier();
+    root
+}
+
+/// **The shared memory-resident interrupt file**: 512 bytes, 512-byte aligned (a frame is), with
+/// every enable bit set. A notice is sent only for an enabled identity (AIA 1.0, "Memory-resident
+/// interrupt files"; QEMU checks the enable bit before it sends), and the kernel decides which
+/// identities a device may raise in the MSI page table, not here.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/1068-riscv-msi-page-table-forged.
+fn build_memory_resident_interrupt_file() -> u64 {
+    let file = zeroed_page_frame("memory-resident interrupt file");
+    let words = phys_to_virt(file) as *mut u64;
+    // Thirty-two groups of 64 identities: eight bytes of pending bits, then eight of enable bits.
+    for group in 0..32 {
+        // SAFETY: a fresh frame owned by this module; 512 bytes are 64 words.
+        unsafe { core::ptr::write_volatile(words.add(group * 2 + 1), u64::MAX) };
+    }
+    crate::arch::direct_memory_access_write_barrier();
+    file
+}
+
+/// **Refuse to boot with the MSI window over anything real**: the machine's RAM, its PCI windows
+/// or its interrupt files. A device's write there would be taken for a message.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/1068-riscv-msi-page-table-forged.
+fn assert_msi_window_is_free() {
+    let window = MSI_WINDOW_BASE..MSI_WINDOW_BASE + (MSI_WINDOW_IDENTITIES << 12);
+    let overlaps =
+        |base: u64, size: u64| base < window.end && window.start < base.saturating_add(size);
+    for (base, size) in crate::memory::ram_regions() {
+        assert!(
+            !overlaps(base, size),
+            "the MSI window overlaps RAM at {base:#x}"
+        );
+    }
+    if let Some(((ecam, ecam_size), (mmio, mmio_size))) = crate::memory::pci_regions() {
+        assert!(
+            !overlaps(ecam, ecam_size),
+            "the MSI window overlaps the PCI configuration space"
+        );
+        assert!(
+            !overlaps(mmio, mmio_size),
+            "the MSI window overlaps the PCI memory window"
+        );
+    }
+    if let Some(aia) = crate::memory::advanced_interrupt_architecture() {
+        let files = aia.interrupt_files.region;
+        assert!(
+            !overlaps(files.start(), files.size_bytes()),
+            "the MSI window overlaps the interrupt files"
+        );
+    }
 }
 
 /// Pop one fault from the fault queue, or `None`. The confinement test drains it to prove the
@@ -530,15 +1002,28 @@ mod proofs {
     /// The IOMMU is handed exactly the domain the kernel built, and it is still translating.
     ///
     /// `iosatp.MODE` is Sv39 for every `root`, since MODE 0 is Bare; the PPN, PSCID and other words
-    /// are exact for a page-frame root below 2^56. See nifeos/record:notes/riscv-port/iommu.md.
+    /// are exact for a page-frame root below 2^56. With a second stage, `iohgatp` names exactly the
+    /// shared root under this device's GSCID, and `msiptp` exactly this device's table, with the
+    /// window's mask and pattern; without one, both stay off. See
+    /// nifeos/record:notes/riscv-port/iommu.md.
     ///
     /// Falsification: replayable `kernel/falsifications/arch.riscv64.iommu.proofs.the_iommu_is_handed_exactly_the_domain_the_kernel_built.patch`
     #[kani::proof]
     fn the_iommu_is_handed_exactly_the_domain_the_kernel_built() {
         let root: u64 = kani::any();
         let pscid: u16 = kani::any();
+        let second_root: u64 = kani::any();
+        let gscid: u16 = kani::any();
+        let msi_table: u64 = kani::any();
+        let has_second: bool = kani::any();
+        let has_table: bool = kani::any();
+        let second = has_second.then_some(SecondStage {
+            root: second_root,
+            gscid,
+            msi_table: has_table.then_some(msi_table),
+        });
 
-        let dc = device_context(root, pscid);
+        let dc = device_context(root, pscid, second);
         assert!(
             dc[3] >> 60 == 8,
             "iosatp.MODE is Sv39 for every root: no address bit can turn translation off"
@@ -565,14 +1050,181 @@ mod proofs {
             dc[0] == 1,
             "tc.V is set and nothing else: DTF clear, so faults are reported"
         );
+        assert!(dc[7] == 0, "the reserved word is zero");
+        if !has_second {
+            assert!(
+                dc[1] == 0,
+                "iohgatp is Bare: no second stage to translate through"
+            );
+            assert!(
+                dc[4..].iter().all(|&w| w == 0),
+                "the extended format's MSI words are zero, msiptp.MODE Off"
+            );
+            return;
+        }
+
+        // The second stage's root is 16 KiB aligned, and the table a frame, both in RAM.
+        kani::assume(second_root % (4 * page_frames::FRAME_BYTES) == 0);
+        kani::assume(second_root < 1 << PA_BITS);
+        kani::assume(msi_table % page_frames::FRAME_BYTES == 0);
+        kani::assume(msi_table < 1 << PA_BITS);
+        assert!(dc[1] >> 60 == 8, "iohgatp.MODE is Sv39x4");
         assert!(
-            dc[1] == 0,
-            "iohgatp is Bare: no second stage to translate through"
+            (dc[1] >> 44) & 0xffff == gscid as u64,
+            "iohgatp.GSCID is this device's own"
         );
         assert!(
-            dc[4..].iter().all(|&w| w == 0),
-            "the extended format's MSI words are zero, msiptp.MODE Off"
+            (dc[1] & ((1 << 44) - 1)) << 12 == second_root,
+            "iohgatp.PPN is the shared second stage's root entire"
         );
+        if !has_table {
+            assert!(
+                dc[4..].iter().all(|&w| w == 0),
+                "with no MSI page table, msiptp.MODE is Off and the window is unset"
+            );
+            return;
+        }
+        assert!(dc[4] >> 60 == 1, "msiptp.MODE is Flat");
+        assert!(
+            (dc[4] >> 44) & 0xffff == 0,
+            "msiptp's reserved bits [59:44] are zero: no address bit reached them"
+        );
+        assert!(
+            (dc[4] & ((1 << 44) - 1)) << 12 == msi_table,
+            "msiptp.PPN is this device's table entire"
+        );
+        assert!(
+            dc[5] == 0xff,
+            "msi_addr_mask picks exactly the window's 256 identities"
+        );
+        assert!(
+            dc[6] << 12 == 0x3f_fff0_0000,
+            "msi_addr_pattern is the window's page number"
+        );
+        assert!(
+            dc[5] & dc[6] == 0,
+            "the pattern has no bit the mask frees, so the window's first page is identity 0"
+        );
+    }
+
+    /// A device raises only the identity its MSI entry names, on the hart the kernel chose.
+    ///
+    /// The entry is valid and in MRIF mode, never basic-translate mode (which would forward the
+    /// device's own data as the identity); its notice id is the identity and its notice page the
+    /// hart's file, exact; its memory-resident interrupt file is exact; and no reserved bit or
+    /// `C` is set. See nifeos/record:notes/riscv-port/iommu.md.
+    ///
+    /// Falsification: replayable `kernel/falsifications/arch.riscv64.iommu.proofs.a_device_raises_only_the_identity_its_entry_names.patch`
+    #[kani::proof]
+    fn a_device_raises_only_the_identity_its_entry_names() {
+        let interrupt_file: u64 = kani::any();
+        let identity: u32 = kani::any();
+        let notice: u64 = kani::any();
+        // A frame in RAM, a hart's 4 KiB interrupt file, and an identity in the window.
+        kani::assume(interrupt_file % page_frames::FRAME_BYTES == 0);
+        kani::assume(interrupt_file < 1 << PA_BITS);
+        kani::assume(notice % page_frames::FRAME_BYTES == 0);
+        kani::assume(notice < 1 << PA_BITS);
+        kani::assume(u64::from(identity) < MSI_WINDOW_IDENTITIES);
+
+        let [word0, word1] = msi_entry(interrupt_file, identity, notice);
+        assert!(word0 & 1 == 1, "the entry is valid");
+        assert!(
+            (word0 >> 1) & 0b11 == 1,
+            "the entry is in MRIF mode, so the device's data never becomes the identity"
+        );
+        assert!(
+            ((word0 >> 7) & ((1 << 47) - 1)) << 9 == interrupt_file,
+            "the memory-resident interrupt file is the kernel's entire"
+        );
+        assert!(
+            word0 & !(1 | 0b11 << 1 | ((1u64 << 47) - 1) << 7) == 0,
+            "no reserved bit and no C is set in the first doubleword"
+        );
+        assert!(
+            (word1 & 0x3ff) | ((word1 >> 60) & 1) << 10 == u64::from(identity),
+            "the notice id is exactly the granted identity"
+        );
+        assert!(
+            ((word1 >> 10) & ((1 << 44) - 1)) << 12 == notice,
+            "the notice goes to exactly the hart's interrupt file"
+        );
+        assert!(
+            word1 & !(0x3ff | ((1u64 << 44) - 1) << 10 | 1 << 60) == 0,
+            "no reserved bit is set in the second doubleword"
+        );
+    }
+
+    /// The shared second stage is the identity over Sv39x4's whole input, so it changes no address
+    /// a device's own first stage grants, and grants nothing the first stage does not.
+    ///
+    /// Each of the 2048 leaves maps its own GiB to itself, readable and writable, user, accessed
+    /// and dirty, not executable, with no reserved bit set.
+    ///
+    /// Falsification: replayable `kernel/falsifications/arch.riscv64.iommu.proofs.the_second_stage_is_the_identity.patch`
+    #[kani::proof]
+    fn the_second_stage_is_the_identity() {
+        let index: u64 = kani::any();
+        kani::assume(index < SECOND_STAGE_LEAVES);
+        let leaf = second_stage_leaf(index);
+        assert!(
+            ((leaf >> 10) & ((1 << 44) - 1)) << 12 == index << 30,
+            "leaf i maps guest physical GiB i to physical GiB i"
+        );
+        assert!(
+            leaf & 0x3ff == 0b1101_0111,
+            "valid, readable, writable, user, accessed and dirty; not executable, not global"
+        );
+        assert!(leaf >> 54 == 0, "no reserved, PBMT or N bit is set");
+        assert!(
+            SECOND_STAGE_LEAVES << 30 == 1 << 41,
+            "the leaves cover Sv39x4's 41-bit input exactly"
+        );
+    }
+
+    /// The invalidations name exactly this device's GSCID, and the window page when given.
+    ///
+    /// `IOTINVAL.GVMA` and `IOTINVAL.VMA` with `GV` set, `PSCV` clear (illegal with `GVMA`), and
+    /// `AV` set exactly when an address is given, which lands in `ADDR[63:12]` at bits `[61:10]`.
+    ///
+    /// Falsification: replayable `kernel/falsifications/arch.riscv64.iommu.proofs.an_invalidation_names_exactly_this_device.patch`
+    #[kani::proof]
+    fn an_invalidation_names_exactly_this_device() {
+        let gvma: bool = kani::any();
+        let gscid: u16 = kani::any();
+        let address: u64 = kani::any();
+        let has_address: bool = kani::any();
+        kani::assume(address % page_frames::FRAME_BYTES == 0);
+        kani::assume(address < 1 << PA_BITS);
+
+        let (dword0, dword1) = iotinval_gscid(gvma, gscid, has_address.then_some(address));
+        assert!(dword0 & 0x7f == 1, "the opcode is IOTINVAL");
+        assert!(
+            (dword0 >> 7) & 0b111 == u64::from(gvma),
+            "the function is GVMA when asked, VMA otherwise"
+        );
+        assert!((dword0 >> 33) & 1 == 1, "GV is set");
+        assert!((dword0 >> 32) & 1 == 0, "PSCV is clear");
+        assert!(
+            (dword0 >> 44) & 0xffff == gscid as u64,
+            "GSCID is exactly this device's"
+        );
+        assert!(
+            (dword0 >> 10) & 1 == u64::from(has_address),
+            "AV is set exactly when an address is given"
+        );
+        assert!(
+            dword0 & !(0x7f | 0b111 << 7 | 1 << 10 | 1 << 33 | 0xffff << 44) == 0,
+            "no other field is set"
+        );
+        if has_address {
+            assert!(
+                (dword1 >> 10) << 12 == address,
+                "ADDR is the window page entire"
+            );
+        } else {
+            assert!(dword1 == 0, "no address is named");
+        }
     }
 
     /// No device can reach another device's context, or invalidate the wrong one, in either
