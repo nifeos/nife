@@ -9,8 +9,8 @@
 use super::*;
 
 /// One request on the FS service. Returns the reply's first word as a count/handle, or an
-/// `io::Error`. The wire convention is `file_system_contract`'s: non-negative is a result, negative is a
-/// negated errno ([`fsproto::error::code`]).
+/// `io::Error`. Non-negative is a result; negative is a refusal in either of the two conventions
+/// [`classify`] reads, a negated errno number or one of the services' codes.
 pub(super) fn request(w0: u64, w1: u64) -> io::Result<u64> {
     let (r0, _) = rt::call(FS, w0, w1);
     reply(r0)
@@ -31,13 +31,45 @@ pub(super) fn packed_destination(handle: u64, length_bytes: u64) -> u64 {
 /// an `io::Error` later. [`FileAttr`] needs that, because `Metadata` is a value std hands back
 /// whole and `modified()` is where a refused `GET_MODIFICATION_TIME_UNIX_SECONDS` has to surface, not `metadata()`.
 pub(super) fn reply(r0: u64) -> io::Result<u64> {
-    match fsproto::error::code(r0 as i64) {
-        None => Ok(r0),
+    match classify(r0) {
+        ReplyWord::Result(n) => Ok(n),
         // The kernel refusing the invoke (a revoked or missing endpoint) is the same answer a
         // program with no directory capability gets: the platform cannot do this.
-        Some(_) if no_capability(r0) => Err(unsupported_err()),
-        Some(errno) => Err(from_errno(errno)),
+        _ if no_capability(r0) => Err(unsupported_err()),
+        ReplyWord::Errno(errno) => Err(from_errno(errno)),
+        ReplyWord::Service(word) => Err(from_service_word(word)),
+        ReplyWord::ProtocolViolation => Err(failure()),
     }
+}
+
+/// One of the services' codes into an `io::ErrorKind`, through the errno number of the same
+/// meaning, so both conventions read through the one table in [`from_errno`]. A code this PAL does
+/// not name, or one added after it was built, is a failure it cannot name.
+fn from_service_word(word: i64) -> io::Error {
+    use service_error::{Code, Decoded};
+    let Some(Decoded::Code(code)) = Code::from_word(word) else {
+        return failure();
+    };
+    let errno = match code {
+        Code::PermissionDenied => 1,
+        Code::NotFound => 2,
+        Code::BadHandle => 9,
+        Code::AlreadyExists => 17,
+        Code::NotADirectory => 20,
+        Code::IsADirectory => 21,
+        Code::InvalidInput => 22,
+        Code::StorageFull => 28,
+        Code::ReadOnlyFilesystem => 30,
+        Code::DirectoryNotEmpty => fsproto::directory::ENOTEMPTY,
+        Code::FilesystemLoop => 62,
+        _ => return failure(),
+    };
+    from_errno(errno)
+}
+
+/// A refusal this PAL cannot name.
+fn failure() -> io::Error {
+    io::const_error!(io::ErrorKind::Other, "the FS server reported a failure")
 }
 
 /// The server's errno into an `io::ErrorKind`, by meaning. There is no errno anywhere else in this
@@ -85,6 +117,6 @@ pub(super) fn from_errno(errno: i32) -> io::Error {
             io::ErrorKind::FilesystemLoop,
             "that name is, or is reached through, a symbolic link"
         ),
-        _ => io::const_error!(io::ErrorKind::Other, "the FS server reported a failure"),
+        _ => failure(),
     }
 }
