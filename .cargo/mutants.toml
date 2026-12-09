@@ -85,6 +85,12 @@ exclude_globs = [
     # `machine_discovery`'s `src/x86_64/verification.rs`.
     "**/src/**/proofs.rs",
     "**/src/**/verification.rs",
+    # The loom models and host test modules below (`interleavings::`, `tests::`) are the same case
+    # once a split gives them a file of their own, as `memory_regions`' table split does. Every
+    # `interleavings.rs` and `tests.rs` under a `src/` sits behind `cfg(all(test, loom))` or
+    # `cfg(test)`.
+    "**/src/**/interleavings.rs",
+    "**/src/**/tests.rs",
 
     # Host tooling, not shipped code. xtask drives cargo and QEMU; its "tests" are the gates it
     # runs, so a mutant here is caught by CI going red, not by a unit suite. Mutating it would

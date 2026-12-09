@@ -680,8 +680,7 @@ fn page_frame_map_refuses_a_run_that_ends_past_the_user_half() {
     ))
     .expect("grant the run");
 
-    let last_user_page =
-        (1u64 << <mmu::Format as PageFormat>::SPLIT_SHIFT) - page_tables::PAGE_SIZE;
+    let last_user_page = <mmu::Format as PageFormat>::LOW_HALF_MAPPING_END - page_tables::PAGE_SIZE;
     assert_eq!(
         invoke(
             &mut trap,
@@ -692,7 +691,7 @@ fn page_frame_map_refuses_a_run_that_ends_past_the_user_half() {
             u64::MAX,
         ),
         Err(Error::BadPointer),
-        "a run whose last page is in the kernel half must be refused as a bad pointer",
+        "a run whose last page is past the mappable end of the user half must be refused as a bad pointer",
     );
 
     let _ = sched::delete_current_capability(frame_slot);

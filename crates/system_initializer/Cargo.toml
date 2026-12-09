@@ -103,7 +103,7 @@ login_contract = { version = "0.1.0", path = "../login_contract" }
 # The socket contract (milestone 590 (the booted system starts its network stack)), for exactly one
 # word: the inbound authority this
 # crate hands the `net_stack` it builds (`NO_PORT_GRANT`). Pure logic, no dependencies of its own.
-socket_contract = { version = "0.1.0", path = "../socket_contract" }
+socket_contract = { version = "0.2.0", path = "../socket_contract" }
 # The name resolver's contract (milestone 892 (a std program at the prompt holds the network and a
 # resolver)): the start words this crate tells `domain_name_resolver`, and the grant and forget messages
 # it sends for each job that may resolve. Pure logic over `domain_name_stub_resolver`.

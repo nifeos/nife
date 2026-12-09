@@ -10,16 +10,15 @@ non-canonical `FS` base and fault in the kernel.
 Expected to fail: "CONFIGURE took a kernel-half thread pointer", which gets `Ok(0)`.
 
 diff --git a/kernel/src/sched/configure.rs b/kernel/src/sched/configure.rs
-index 8aab50a1b..6c1548da8 100644
 --- a/kernel/src/sched/configure.rs
 +++ b/kernel/src/sched/configure.rs
-@@ -168,7 +168,8 @@ pub fn configure_thread_control_block_joining(
+@@ -186,7 +186,8 @@
+ /// because `x86_64`'s `wrmsr` to `IA32_FS_BASE` raises `#GP` in the kernel on a non-canonical
  /// value. The same rule on every architecture (§19 (architectural parity is a tenet)).
  fn is_thread_pointer(value: u64) -> bool {
-     use page_tables::PageFormat;
--    value == 0 || crate::arch::mmu::Format::is_in_half(page_tables::Half::Low, value)
+-    value == 0 || is_user_address(value)
 +    let _ = value;
 +    true
  }
  
- /// **The calling thread's thread pointer**, for the first entry to user mode: riscv64's
+ /// Whether `entry` and `user_sp` both lie in the user half, each architecture by its own split

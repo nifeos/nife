@@ -213,7 +213,8 @@ fn unmap_on_another_core_faults_a_reader_spinning_on_the_page() {
             .expect("a bound space has no current-cpu page");
     // SAFETY: the reader's own current-CPU frame, through the direct map; it lives as long as the
     // space, which outlives this test's reads (the space dies with the reader, after them).
-    let reader_cpu = || unsafe { current_cpu_contract::CurrentCpuPage::new(cpu_page) }.cpu();
+    let reader_cpu =
+        || unsafe { current_cpu_contract::CurrentCpuPage::new(cpu_page as *const _) }.cpu();
     // Placement is retried, not pinned: there is no affinity primitive (`cpu.rs` says why), and
     // under DECISIONS §28 (SMP placement: two random choices at spawn) idle stealing can co-locate
     // the two. The unmapper stands down when it shares the reader's core and the test retries; a
@@ -233,9 +234,10 @@ fn unmap_on_another_core_faults_a_reader_spinning_on_the_page() {
         }
         sched::spawn_on(target, move || {
             // SAFETY: as above.
-            let theirs = unsafe { current_cpu_contract::CurrentCpuPage::new(cpu_page) }.cpu();
+            let theirs =
+                unsafe { current_cpu_contract::CurrentCpuPage::new(cpu_page as *const _) }.cpu();
             let me = crate::cpu::id();
-            if theirs == Some(me) {
+            if theirs == Ok(me) {
                 UNMAP_RESULT.store(STOOD_DOWN, Ordering::Release);
                 return;
             }
