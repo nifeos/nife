@@ -39,7 +39,7 @@
 # appear only on silicon") names its decisive experiment as sustained multi-core stress with the
 # load-sensitive assertions live. This is that experiment's rehearsal: the same kernel feature, the
 # same workload and the same judgement as a bench run, on a machine that cannot show the defects.
-# The real runs happen on radon, argon and xenon; this is what proves the mechanism before anyone
+# The real runs happen on radon, krypton and xenon; this is what proves the mechanism before anyone
 # carries a board to a desk. See nifeos/record:notes/soak.md.
 #
 # What it boots is `--features soak_test`, where the boot tour does not end in `arch::halt()` but in a

@@ -277,9 +277,9 @@ dependencies = [
 
 [[package]]
 name = "ecdsa"
-version = "0.17.0"
+version = "0.17.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c0681a4fc24c767085329728d8dfba959af91228aa4610cca4f8ce317ba46ae0"
+checksum = "b31635845eb6b8be1cc614f7362b617641f5cac177e88da15cc759461c832d53"
 dependencies = [
  "der",
  "digest",
@@ -922,8 +922,8 @@ checksum = "3a0219bd7d979d58245a4f41f695e1ac9f8befdffadd7f61f1bae9e39abc6620"
 
 [[package]]
 name = "static_elf"
-version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/static_elf?rev=ae5b40a72c8ed3c2fda305136c9499ab22ca4f60#ae5b40a72c8ed3c2fda305136c9499ab22ca4f60"
+version = "0.1.0-pre.2"
+source = "git+https://github.com/partsfoundry/static_elf?rev=8f9ee56827134899d40a5e548af5b80c3c785d87#8f9ee56827134899d40a5e548af5b80c3c785d87"
 
 [[package]]
 name = "subtle"

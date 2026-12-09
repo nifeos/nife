@@ -109,8 +109,8 @@ dependencies = [
 
 [[package]]
 name = "byte_glob"
-version = "0.1.0-pre.2"
-source = "git+https://github.com/partsfoundry/byte_glob?rev=50817b4dd4b83873a462490ffd9f2f917dfac215#50817b4dd4b83873a462490ffd9f2f917dfac215"
+version = "0.1.0-pre.3"
+source = "git+https://github.com/partsfoundry/byte_glob?rev=5e580786338eaab536f8c1aadaef17df7dcff3cc#5e580786338eaab536f8c1aadaef17df7dcff3cc"
 
 [[package]]
 name = "byte_sink_fixture"
@@ -157,8 +157,8 @@ dependencies = [
 
 [[package]]
 name = "capability_table"
-version = "0.1.0-pre.2"
-source = "git+https://github.com/partsfoundry/capability_table?rev=c7417e5b040378040e46a7ac2ec9af9a43e7b1a2#c7417e5b040378040e46a7ac2ec9af9a43e7b1a2"
+version = "0.1.0-pre.3"
+source = "git+https://github.com/partsfoundry/capability_table?rev=2046879e5986f5107c05bdbdca49b2dbe377d9d4#2046879e5986f5107c05bdbdca49b2dbe377d9d4"
 
 [[package]]
 name = "capability_witness_contract"
@@ -379,9 +379,10 @@ dependencies = [
 
 [[package]]
 name = "designware_ethernet_quality_of_service"
-version = "0.1.0-pre.4"
-source = "git+https://github.com/partsfoundry/designware_ethernet_quality_of_service?rev=d45568e396538ec19e9010999312536eb26dcce2#d45568e396538ec19e9010999312536eb26dcce2"
+version = "0.1.0-pre.6"
+source = "git+https://github.com/partsfoundry/designware_ethernet_quality_of_service?rev=c0b224945ace3812518d0f10d2170e83bf336e53#c0b224945ace3812518d0f10d2170e83bf336e53"
 dependencies = [
+ "ethernet_link_state",
  "memory_address_kinds",
 ]
 
@@ -391,13 +392,13 @@ version = "0.1.0"
 
 [[package]]
 name = "designware_mobile_storage"
-version = "0.1.0-pre.7"
-source = "git+https://github.com/partsfoundry/designware_mobile_storage?rev=6d49d7b3f573ef7f036de20c60e9a69a75dfe327#6d49d7b3f573ef7f036de20c60e9a69a75dfe327"
+version = "0.1.0-pre.8"
+source = "git+https://github.com/partsfoundry/designware_mobile_storage?rev=f3cf970a9ca91fefb106b0cb8901552ca9e7112d#f3cf970a9ca91fefb106b0cb8901552ca9e7112d"
 
 [[package]]
 name = "device_tree_blob"
-version = "0.1.0-pre.2"
-source = "git+https://github.com/partsfoundry/device_tree_blob?rev=f6b5b857e0138b2ed405145beac58b5ec8fb8f07#f6b5b857e0138b2ed405145beac58b5ec8fb8f07"
+version = "0.1.0-pre.4"
+source = "git+https://github.com/partsfoundry/device_tree_blob?rev=40d36eb956fe44ae2815610e4867515ba7c5dcac#40d36eb956fe44ae2815610e4867515ba7c5dcac"
 
 [[package]]
 name = "device_tree_patch"
@@ -466,6 +467,7 @@ dependencies = [
  "designware_ethernet_quality_of_service",
  "designware_inter_integrated_circuit",
  "driver_process_contract",
+ "ethernet_link_state",
  "extensible_host_controller_interface",
  "file_system_contract",
  "memory_address_kinds",
@@ -477,9 +479,10 @@ dependencies = [
 
 [[package]]
 name = "e1000e_ethernet"
-version = "0.1.0-pre.7"
-source = "git+https://github.com/partsfoundry/e1000e_ethernet?rev=485b65f0da90c7fbceeb92bd588d83823e4dce12#485b65f0da90c7fbceeb92bd588d83823e4dce12"
+version = "0.1.0-pre.8"
+source = "git+https://github.com/partsfoundry/e1000e_ethernet?rev=51ff723f37ac6225fcbb7433299f5d8aebe5da06#51ff723f37ac6225fcbb7433299f5d8aebe5da06"
 dependencies = [
+ "ethernet_link_state",
  "memory_address_kinds",
 ]
 
@@ -488,6 +491,11 @@ name = "equivalent"
 version = "1.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "877a4ace8713b0bcf2a4e7eec82529c029f1d0619886d18145fea96c3ffe5c0f"
+
+[[package]]
+name = "ethernet_link_state"
+version = "0.1.0-pre.1"
+source = "git+https://github.com/partsfoundry/ethernet_link_state?rev=d608c86cd4e83bc9c24069e0b15bbb4b4295e133#d608c86cd4e83bc9c24069e0b15bbb4b4295e133"
 
 [[package]]
 name = "ext4_server"
@@ -499,14 +507,14 @@ dependencies = [
 
 [[package]]
 name = "extensible_host_controller_interface"
-version = "0.1.0-pre.7"
-source = "git+https://github.com/partsfoundry/extensible_host_controller_interface?rev=d58cca3788faca3da0d9cfc86e0aa3c376690c7d#d58cca3788faca3da0d9cfc86e0aa3c376690c7d"
+version = "0.1.0-pre.8"
+source = "git+https://github.com/partsfoundry/extensible_host_controller_interface?rev=9a5245d55d7f575256b02f0576fd745a77e89a62#9a5245d55d7f575256b02f0576fd745a77e89a62"
 
 [[package]]
 name = "file_allocation_table"
-version = "0.1.0"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b99810164dcf21895cef8cf797bb50075a8c24032ae77ef500ecf76640a9509d"
+checksum = "783bcd55af8cb11f4340a2d9e9e1408d838bede278092007e6cd4cddfb04b97b"
 
 [[package]]
 name = "file_system_contract"
@@ -599,9 +607,9 @@ dependencies = [
 
 [[package]]
 name = "generational_table"
-version = "0.2.0"
+version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "06d1a8ba75549ef3aaeee32ff6aec1e6ff0f9e9d6ad4d1cc1fa95ae866c95006"
+checksum = "576787d2ac72cb86a03f7f91228c7545ff3198237eda93db02f6c20b6be20af7"
 
 [[package]]
 name = "generator"
@@ -752,8 +760,8 @@ source = "git+https://github.com/partsfoundry/intrusive_queue?rev=6a844ebe36803b
 
 [[package]]
 name = "jh7110_clock_and_reset"
-version = "0.1.0-pre.4"
-source = "git+https://github.com/partsfoundry/jh7110_clock_and_reset?rev=c9f57ab18eeb7e7647992113f338c36a482dff94#c9f57ab18eeb7e7647992113f338c36a482dff94"
+version = "0.1.0-pre.5"
+source = "git+https://github.com/partsfoundry/jh7110_clock_and_reset?rev=bef6a0ccd73830b502937358f24b814dd5444a3b#bef6a0ccd73830b502937358f24b814dd5444a3b"
 
 [[package]]
 name = "jh7110_clock_and_reset_contract"
@@ -769,8 +777,8 @@ dependencies = [
 
 [[package]]
 name = "jh7110_entropy"
-version = "0.3.0-pre.3"
-source = "git+https://github.com/partsfoundry/jh7110_entropy?rev=f0cd1be03a8dc8d885e2d453de9d57b8160fb998#f0cd1be03a8dc8d885e2d453de9d57b8160fb998"
+version = "0.3.0-pre.4"
+source = "git+https://github.com/partsfoundry/jh7110_entropy?rev=d7ec947cdb0634fbf09bb00be4f3af71eed19246#d7ec947cdb0634fbf09bb00be4f3af71eed19246"
 
 [[package]]
 name = "jh7110_pci_express"
@@ -845,6 +853,7 @@ dependencies = [
  "direct_memory_access_validator",
  "driver_process_contract",
  "e1000e_ethernet",
+ "ethernet_link_state",
  "extensible_host_controller_interface",
  "file_system_contract",
  "file_system_fixture",
@@ -890,6 +899,7 @@ dependencies = [
  "test_and_set_lock",
  "test_times",
  "thread_wake_handshake",
+ "ticket_lock",
  "video_terminal",
  "work_steal_slot",
 ]
@@ -908,8 +918,8 @@ checksum = "3eaf3ede3fee6db1a4c2ee091bf8a8b4dccdc6d17f656fb07896ee72867612f2"
 
 [[package]]
 name = "line_editor"
-version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/line_editor?rev=5bbee66203cf80db825b9c087edf469f05fc27cc#5bbee66203cf80db825b9c087edf469f05fc27cc"
+version = "0.1.0-pre.2"
+source = "git+https://github.com/partsfoundry/line_editor?rev=836fc289fb2d59ac640c1fe4fa482612d4b94e69#836fc289fb2d59ac640c1fe4fa482612d4b94e69"
 
 [[package]]
 name = "line_editor_component"
@@ -1077,8 +1087,8 @@ version = "0.1.0"
 
 [[package]]
 name = "non_volatile_memory_express"
-version = "0.1.0-pre.7"
-source = "git+https://github.com/partsfoundry/non_volatile_memory_express?rev=278492ed7b2b43d4bbb44e4f2027ddd5934d5dec#278492ed7b2b43d4bbb44e4f2027ddd5934d5dec"
+version = "0.1.0-pre.8"
+source = "git+https://github.com/partsfoundry/non_volatile_memory_express?rev=680f433d8c6216fb44cb932f7e31355d6a2e1927#680f433d8c6216fb44cb932f7e31355d6a2e1927"
 
 [[package]]
 name = "nu-ansi-term"
@@ -1139,8 +1149,8 @@ dependencies = [
 
 [[package]]
 name = "pci_configuration_space"
-version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/pci_configuration_space?rev=a83bde2b6acff9fe4be83a5e369c2a2c5ce96900#a83bde2b6acff9fe4be83a5e369c2a2c5ce96900"
+version = "0.1.0-pre.2"
+source = "git+https://github.com/partsfoundry/pci_configuration_space?rev=50485b72c84376250084f55a5c497b2bc95e1c17#50485b72c84376250084f55a5c497b2bc95e1c17"
 
 [[package]]
 name = "periodic_deadline"
@@ -1459,8 +1469,8 @@ dependencies = [
 
 [[package]]
 name = "static_elf"
-version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/static_elf?rev=ae5b40a72c8ed3c2fda305136c9499ab22ca4f60#ae5b40a72c8ed3c2fda305136c9499ab22ca4f60"
+version = "0.1.0-pre.2"
+source = "git+https://github.com/partsfoundry/static_elf?rev=8f9ee56827134899d40a5e548af5b80c3c785d87#8f9ee56827134899d40a5e548af5b80c3c785d87"
 
 [[package]]
 name = "std_runtime_contract"
@@ -1486,7 +1496,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 [[package]]
 name = "subtree_scope"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/subtree_scope?rev=02115e84d1ebfee1bf3aa36cc428c78503d38b6c#02115e84d1ebfee1bf3aa36cc428c78503d38b6c"
+source = "git+https://github.com/nifeos/subtree_scope?rev=02115e84d1ebfee1bf3aa36cc428c78503d38b6c#02115e84d1ebfee1bf3aa36cc428c78503d38b6c"
 dependencies = [
  "file_system_contract",
 ]
@@ -1544,6 +1554,7 @@ dependencies = [
  "boot_slot",
  "capability_manifest_note",
  "credential_contract",
+ "current_cpu_contract",
  "domain_name_resolution_contract",
  "driver_process_contract",
  "file_system_contract",
@@ -1700,6 +1711,13 @@ dependencies = [
 
 [[package]]
 name = "thread_wake_handshake"
+version = "0.1.0"
+dependencies = [
+ "loom",
+]
+
+[[package]]
+name = "ticket_lock"
 version = "0.1.0"
 dependencies = [
  "loom",
@@ -1887,8 +1905,8 @@ checksum = "e6e4313cd5fcd3dad5cafa179702e2b244f760991f45397d14d4ebf38247da75"
 
 [[package]]
 name = "universal_serial_bus_host"
-version = "0.1.0-pre.2"
-source = "git+https://github.com/partsfoundry/universal_serial_bus_host?rev=f8c4194196a4acb2490a3cc8da0332c0b6829489#f8c4194196a4acb2490a3cc8da0332c0b6829489"
+version = "0.1.0-pre.3"
+source = "git+https://github.com/partsfoundry/universal_serial_bus_host?rev=80d6c11af9566a0ba899b166b34793e23f9eaaae#80d6c11af9566a0ba899b166b34793e23f9eaaae"
 
 [[package]]
 name = "uptime"

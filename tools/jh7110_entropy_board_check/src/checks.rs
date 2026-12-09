@@ -412,7 +412,7 @@ fn clock_plan(hertz: u64) -> bool {
             }
             Step::DeassertReset(reset) => {
                 let id = reset.index();
-                let Some(line) = SYSTEM_TOP_GROUP.reset_bit_physical_address(&location, reset)
+                let Some(line) = SYSTEM_TOP_GROUP.reset_bit_physical_addresses(&location, reset)
                 else {
                     record(format_args!("clock_step kind=deassert id={id} refused=1"));
                     ok = false;
@@ -420,7 +420,7 @@ fn clock_plan(hertz: u64) -> bool {
                 };
                 let assert = line.assert_physical_address as *mut u32;
                 let status = line.status_physical_address as *const u32;
-                // SAFETY: as above; `reset_bit_physical_address` found both words inside the window. The
+                // SAFETY: as above; `reset_bit_physical_addresses` found both words inside the window. The
                 // assert word holds 32 resets, so only this line's bit is cleared.
                 let (before, status_before) = unsafe {
                     let before = core::ptr::read_volatile(assert);

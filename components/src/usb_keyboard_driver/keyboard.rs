@@ -133,8 +133,8 @@ impl Host {
     fn type_changes(&mut self, out: u64, now: BootReport) {
         let mut typed = Typed::new(out);
         for change in changes(&self.last, &now) {
-            let pressed = change.action == KeyAction::Press;
-            let code = evdev_code(change.usage);
+            let pressed = change.action() == KeyAction::Press;
+            let code = evdev_code(change.usage());
             // A usage with no evdev code types nothing, but a press of it still ends a repeat.
             let bytes = code.and_then(|c| self.keys.event(EV_KEY, c, u32::from(pressed)));
             self.repeat

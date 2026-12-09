@@ -190,16 +190,16 @@ else
     fail "pipeline took ${elapsed}s against a 30s bound; something is holding the pipe"
 fi
 
-echo "==> 7. a failure says who has the disk image open"
+echo "==> 7. a failure says who has the disk image open (a PCI disk, since milestone 1203 (the aarch64 and riscv64 runners move virtio to PCI behind their IOMMU))"
 mark="qbst7-$$"
 img="$TMP/held.img"
 dd if=/dev/zero of="$img" bs=1048576 count=4 2>/dev/null
 "$BOUNDED" 25 "$QEMU" -M virt -nographic -name "$mark" \
-    -drive "if=none,file=$img,format=raw,id=d0" -device virtio-blk-device,drive=d0 >/dev/null 2>&1 &
+    -drive "if=none,file=$img,format=raw,id=d0" -device virtio-blk-pci,drive=d0 >/dev/null 2>&1 &
 holder=$!
 sleep 3
 diag="$("$BOUNDED" 10 "$QEMU" -M virt -nographic -name "$mark-second" \
-    -drive "if=none,file=$img,format=raw,id=d1" -device virtio-blk-device,drive=d1 2>&1 >/dev/null || true)"
+    -drive "if=none,file=$img,format=raw,id=d1" -device virtio-blk-pci,drive=d1 2>&1 >/dev/null || true)"
 if echo "$diag" | grep -q "is still open by another process"; then
     pass "the lock failure named the holder"
 else

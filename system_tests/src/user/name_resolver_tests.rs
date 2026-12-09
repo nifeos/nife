@@ -69,10 +69,7 @@ fn image(name: &str) -> &'static [u8] {
 /// (`ntp_tests`' `machine_has_no_entropy` has the story).
 pub(super) fn entropy() -> Option<RendezvousId> {
     let image = image("entropy");
-    for bus in [
-        entropy_service::Bus::Mmio,
-        entropy_service::Bus::Instruction,
-    ] {
+    for bus in [entropy_service::Bus::Pci, entropy_service::Bus::Instruction] {
         if let Some(w) = entropy_service::ensure(image, bus) {
             if let Some(report) = w.wait_for_ready() {
                 assert_eq!(
