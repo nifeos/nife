@@ -2,7 +2,7 @@
 #
 # Selftest for helpers/apt-install.sh, run by script/lint. A stub `apt-get` and a scratch apt
 # directory stand in for a runner image, so this needs no network and no root. It holds the case of
-# run 48369081293: an image with no Ubuntu archive source the helper recognises must get a source for
+# run 48369081293: an image with no Ubuntu archive source the helper recognizes must get a source for
 # the second mirror, not an `apt-get update` against nothing.
 
 set -eu
@@ -61,7 +61,7 @@ f="$work/oneline/apt/sources.list.d/nife-ubuntu-fallback.list"
 grep -qx 'deb \[signed-by=/k/ubuntu-archive-keyring.gpg\] http://mirrors.edge.kernel.org/ubuntu/ resolute-security main universe restricted multiverse' "$f" \
     || fail "oneline: wrong entry"
 
-# 3. an image with an Ubuntu source it recognises is rewritten, and nothing is added.
+# 3. an image with an Ubuntu source it recognizes is rewritten, and nothing is added.
 mkdir -p "$work/known/apt"
 echo 'deb http://azure.archive.ubuntu.com/ubuntu resolute main' > "$work/known/apt/sources.list"
 run known

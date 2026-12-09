@@ -21,7 +21,7 @@
 # out of time, or the install fails, rewrite the sources the same way, update and install once more;
 # apt keeps each package it fetched whole. The second mirror has no time limit. When no
 # Ubuntu host the sources name resolves at all, it skips the first update, whose retries would spend
-# minutes on DNS timeouts. When the image carries no Ubuntu archive source it recognises at all (run
+# minutes on DNS timeouts. When the image carries no Ubuntu archive source it recognizes at all (run
 # 48369081293 had none), it says so, lists the files it read, and writes a source for the second
 # mirror itself: the codename from `/etc/os-release`, `-updates` and `-security` suites, signed by
 # the image's `ubuntu-archive-keyring`, in the format the image uses. Without that, `apt-get update`
@@ -171,7 +171,7 @@ download_packages() {
 }
 
 if [ -z "$(ubuntu_files)" ]; then
-    switch_to_mirror "the image has no Ubuntu archive source it recognises"
+    switch_to_mirror "the image has no Ubuntu archive source it recognizes"
 elif ! ubuntu_resolves || ! update; then
     switch_to_mirror "the runner's Ubuntu archive is unreachable"
 fi
