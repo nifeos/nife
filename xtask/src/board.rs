@@ -713,7 +713,7 @@ fn board_loader_digests() -> Result<String, String> {
 }
 
 /// **Refuse words that opt a DMA driver in to running unconfined.** That word is the owner's alone
-/// (§86): the card writer, like the distribution, never writes it, so a card it makes boots with
+/// (§86 (whether an NVMe driver can leave the kernel)): the card writer, like the distribution, never writes it, so a card it makes boots with
 /// every unconfined driver refused until the owner adds the word by hand.
 fn refuse_the_owners_word(words: &str) -> Result<(), String> {
     let key = std::str::from_utf8(machine_discovery::unconfined_direct_memory_access::OPT_IN_KEY)

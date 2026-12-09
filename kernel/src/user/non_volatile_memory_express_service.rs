@@ -403,9 +403,8 @@ struct Running {
     bar0: core::sync::atomic::AtomicU64,
     dma: core::sync::atomic::AtomicU64,
     /// What the DMA gate decided when [`start`] found the controller.
-    admission: crate::sync::InterruptSafeMutualExclusionLock<
-        Option<crate::unconfined_device::Admission>,
-    >,
+    admission:
+        crate::sync::InterruptSafeMutualExclusionLock<Option<crate::unconfined_device::Admission>>,
 }
 
 #[cfg(feature = "system_tests")]

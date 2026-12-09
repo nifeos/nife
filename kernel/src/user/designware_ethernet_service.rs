@@ -17,7 +17,7 @@
 //!
 //! - The JH7110 has no IOMMU here, so both processes can aim the device's DMA anywhere, and the
 //!   DMA page holds the controller's reset bit: both run trusted, and only when the owner opts in
-//!   on a board with a bench proof (`unconfined_device`, §86).
+//!   on a board with a bench proof (`unconfined_device`, §86 (whether an NVMe driver can leave the kernel)).
 //! - One wiring at a time: a second bring-up resets the device under the first.
 //! - The kernel maps `net_stack`'s pages at its spawn, as `e1000e_service` does, rather than the
 //!   control process granting them as the NVMe admin process does.
@@ -178,8 +178,13 @@ fn bring_up() -> Result<Found, Absent> {
 /// **Find the port and pass the DMA gate**, before the clocks, the resets or the region:
 /// [`bring_up`]'s first step, and the one its tests run. A platform device has no requester id,
 /// and no IOMMU on this SoC fronts it. Prints the gate's line.
-fn admitted_port()
--> Result<(crate::memory::Jh7110Ethernet, crate::unconfined_device::Admission), Absent> {
+fn admitted_port() -> Result<
+    (
+        crate::memory::Jh7110Ethernet,
+        crate::unconfined_device::Admission,
+    ),
+    Absent,
+> {
     let e = crate::memory::jh7110_ethernet().ok_or(Absent::NoController)?;
     let admission = crate::unconfined_device::admit(
         machine_discovery::unconfined_direct_memory_access::Driver::DesignwareEthernet,
@@ -621,13 +626,18 @@ mod tests {
     fn the_gmac_is_refused_without_both_and_admitted_with_both() {
         use machine_discovery::unconfined_direct_memory_access::{Driver, Verdict};
         if crate::memory::jh7110_ethernet().is_none() {
-            crate::testing::skip!("no JH7110 Ethernet port in the tree, so there is no starter to gate");
+            crate::testing::skip!(
+                "no JH7110 Ethernet port in the tree, so there is no starter to gate"
+            );
         }
         let driver = Driver::DesignwareEthernet;
         for (forced, want) in crate::unconfined_device::three_cases(driver) {
             let _held = crate::unconfined_device::ForcedFacts::hold(forced);
             let got = admitted_port();
-            assert_eq!(crate::unconfined_device::last_decision(), Some((driver, want)));
+            assert_eq!(
+                crate::unconfined_device::last_decision(),
+                Some((driver, want))
+            );
             match want {
                 Verdict::Refused(why) => {
                     assert!(matches!(got, Err(Absent::NotAdmitted(w)) if w == why));

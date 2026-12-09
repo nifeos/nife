@@ -294,9 +294,9 @@ pub(crate) fn describe_refusal(why: crate::extensible_host_controller_interface:
             "  usb       : REFUSED. The IOMMU would not attach the USB controller, so no driver may hold it; keystrokes come over the UART only"
         ),
         // The DMA gate printed its own line, which names the owner's word.
-        Absent::NotAdmitted(_) => crate::println!(
-            "  usb       : keystrokes come over the UART only"
-        ),
+        Absent::NotAdmitted(_) => {
+            crate::println!("  usb       : keystrokes come over the UART only")
+        }
         Absent::InterruptLineHeld(held) => crate::println!(
             "  usb       : REFUSED. Interrupt {} already has a driver (rendezvous {:#x} keeps it); keystrokes come over the UART only",
             held.intid,

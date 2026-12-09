@@ -3,7 +3,7 @@
 //!
 //! A device that can master the bus reaches every byte of memory unless an IOMMU stands in front
 //! of it, so a driver process that programs such a device is as trusted as the kernel. nife
-//! refuses that by default (§86, as ruled 2026-12-09 UTC). The driver runs unconfined only when
+//! refuses that by default (§86 (whether an NVMe driver can leave the kernel), as ruled 2026-12-09 UTC). The driver runs unconfined only when
 //! both of two things hold:
 //!
 //! - a bench proof: someone ran this driver on this board, without an IOMMU, and recorded the run;
@@ -56,6 +56,8 @@ pub enum Driver {
 
 impl Driver {
     /// Every driver the gate knows.
+    ///
+    /// Name: provisional, minted 2026-12-09 (UTC) by lane/dma-drivers-refused-without-iommu.
     pub const ALL: [Self; 4] = [
         Self::UsbHost,
         Self::DesignwareEthernet,
@@ -64,6 +66,8 @@ impl Driver {
     ];
 
     /// How the owner names this driver after [`OPT_IN_KEY`].
+    ///
+    /// Name: provisional, minted 2026-12-09 (UTC) by lane/dma-drivers-refused-without-iommu.
     pub const fn word(self) -> &'static str {
         match self {
             Self::UsbHost => "usb_host",
@@ -74,6 +78,8 @@ impl Driver {
     }
 
     /// The boot log's subsystem column for this driver's line.
+    ///
+    /// Name: provisional, minted 2026-12-09 (UTC) by lane/dma-drivers-refused-without-iommu.
     pub const fn subsystem(self) -> &'static str {
         match self {
             Self::UsbHost => "usb",
@@ -83,6 +89,8 @@ impl Driver {
     }
 
     /// The device, as the boot log's sentence names it.
+    ///
+    /// Name: provisional, minted 2026-12-09 (UTC) by lane/dma-drivers-refused-without-iommu.
     pub const fn device(self) -> &'static str {
         match self {
             Self::UsbHost => "the USB host controller",
@@ -112,15 +120,22 @@ const BOARD_COMPATIBLES: [(&[u8], Board); 2] = [
 
 /// **Which board this is**, from the device tree root's `compatible`, a list of NUL-terminated
 /// strings. `None` for a board no entry names, which is every board no proof can name.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/dma-drivers-refused-without-iommu.
 pub fn board_from_root_compatible(compatible: &[u8]) -> Option<Board> {
-    compatible
-        .split(|&b| b == 0)
-        .find_map(|entry| BOARD_COMPATIBLES.iter().find(|(c, _)| *c == entry).map(|&(_, b)| b))
+    compatible.split(|&b| b == 0).find_map(|entry| {
+        BOARD_COMPATIBLES
+            .iter()
+            .find(|(c, _)| *c == entry)
+            .map(|&(_, b)| b)
+    })
 }
 
 /// **Whether the owner's command line names `driver`** after an [`OPT_IN_KEY`] word. Words are
 /// separated by ASCII whitespace; a value is a comma-separated list, and only a whole entry
 /// matches, so `e1000e_extra` does not opt in `e1000e`.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/dma-drivers-refused-without-iommu.
 pub fn owner_opted_in(command_line: &[u8], driver: Driver) -> bool {
     command_line
         .split(|b| b.is_ascii_whitespace())
@@ -130,6 +145,8 @@ pub fn owner_opted_in(command_line: &[u8], driver: Driver) -> bool {
 }
 
 /// **Whether `proofs` holds a bench run of `driver` on `board`.** No board, no proof.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/dma-drivers-refused-without-iommu.
 pub fn bench_proven(proofs: &[(Board, Driver)], board: Option<Board>, driver: Driver) -> bool {
     board.is_some_and(|board| proofs.contains(&(board, driver)))
 }
@@ -162,6 +179,8 @@ pub enum Refusal {
 
 /// **The decision.** An unconfined driver runs only when both the bench proof and the owner's
 /// word hold; a confined one always runs.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/dma-drivers-refused-without-iommu.
 pub const fn decide(confined_by_iommu: bool, bench_proven: bool, owner_opted_in: bool) -> Verdict {
     if confined_by_iommu {
         Verdict::Confined
@@ -176,6 +195,8 @@ pub const fn decide(confined_by_iommu: bool, bench_proven: bool, owner_opted_in:
 
 /// **The boot log's line for `verdict`**, or `None` for [`Verdict::Confined`], which the driver's
 /// own line already reports.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/dma-drivers-refused-without-iommu.
 pub const fn line(driver: Driver, verdict: Verdict) -> Option<Line> {
     match verdict {
         Verdict::Confined => None,
@@ -248,6 +269,9 @@ mod verification {
         if !confined {
             assert!(matches!(verdict, Verdict::Refused(_)) || (proven && opted));
         }
-        kani::cover!(verdict == Verdict::UnconfinedByOwner, "an unconfined run is reachable");
+        kani::cover!(
+            verdict == Verdict::UnconfinedByOwner,
+            "an unconfined run is reachable"
+        );
     }
 }

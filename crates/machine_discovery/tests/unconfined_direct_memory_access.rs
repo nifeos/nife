@@ -46,7 +46,11 @@ fn only_a_whole_entry_after_the_whole_key_opts_in() {
         b"nife.unconfined= e1000e",
         b"nife.unconfined=E1000E",
     ] {
-        assert!(!owner_opted_in(line, Driver::E1000e), "{}", String::from_utf8_lossy(line));
+        assert!(
+            !owner_opted_in(line, Driver::E1000e),
+            "{}",
+            String::from_utf8_lossy(line)
+        );
     }
 }
 
@@ -61,7 +65,10 @@ fn the_board_comes_from_the_root_compatible() {
         board_from_root_compatible(b"starfive,visionfive-2-v1.3b\0starfive,jh7110\0"),
         Some(Board::VisionFive2)
     );
-    assert_eq!(board_from_root_compatible(b"starfive,visionfive-2-v1.2a\0starfive,jh7110\0"), None);
+    assert_eq!(
+        board_from_root_compatible(b"starfive,visionfive-2-v1.2a\0starfive,jh7110\0"),
+        None
+    );
     assert_eq!(board_from_root_compatible(b"starfive,jh7110\0"), None);
     assert_eq!(board_from_root_compatible(b"riscv-virtio\0"), None);
     assert_eq!(board_from_root_compatible(b"linux,dummy-virt\0"), None);
@@ -71,8 +78,16 @@ fn the_board_comes_from_the_root_compatible() {
 /// A proof names one driver on one board; no board carries none.
 #[test]
 fn a_proof_covers_only_its_own_driver_and_board() {
-    assert!(bench_proven(PROOFS, Some(Board::VisionFive2), Driver::DesignwareEthernet));
-    for d in [Driver::UsbHost, Driver::E1000e, Driver::NonVolatileMemoryExpress] {
+    assert!(bench_proven(
+        PROOFS,
+        Some(Board::VisionFive2),
+        Driver::DesignwareEthernet
+    ));
+    for d in [
+        Driver::UsbHost,
+        Driver::E1000e,
+        Driver::NonVolatileMemoryExpress,
+    ] {
         assert!(!bench_proven(PROOFS, Some(Board::VisionFive2), d), "{d:?}");
     }
     for d in Driver::ALL {
@@ -85,10 +100,26 @@ fn a_proof_covers_only_its_own_driver_and_board() {
 #[test]
 fn every_driver_runs_unconfined_only_with_both_the_proof_and_the_word() {
     for d in Driver::ALL {
-        assert_eq!(decide(false, true, false), Verdict::Refused(Refusal::NoOwnerOptIn), "{d:?}");
-        assert_eq!(decide(false, false, false), Verdict::Refused(Refusal::NoOwnerOptIn), "{d:?}");
-        assert_eq!(decide(false, false, true), Verdict::Refused(Refusal::NoBenchProof), "{d:?}");
-        assert_eq!(decide(false, true, true), Verdict::UnconfinedByOwner, "{d:?}");
+        assert_eq!(
+            decide(false, true, false),
+            Verdict::Refused(Refusal::NoOwnerOptIn),
+            "{d:?}"
+        );
+        assert_eq!(
+            decide(false, false, false),
+            Verdict::Refused(Refusal::NoOwnerOptIn),
+            "{d:?}"
+        );
+        assert_eq!(
+            decide(false, false, true),
+            Verdict::Refused(Refusal::NoBenchProof),
+            "{d:?}"
+        );
+        assert_eq!(
+            decide(false, true, true),
+            Verdict::UnconfinedByOwner,
+            "{d:?}"
+        );
         for (p, o) in [(false, false), (false, true), (true, false), (true, true)] {
             assert_eq!(decide(true, p, o), Verdict::Confined, "{d:?}");
         }
@@ -99,7 +130,10 @@ fn every_driver_runs_unconfined_only_with_both_the_proof_and_the_word() {
 /// owner accepted; a confined device prints nothing here.
 #[test]
 fn each_line_names_the_device_and_what_the_owner_may_do() {
-    let refused = line(Driver::DesignwareEthernet, Verdict::Refused(Refusal::NoOwnerOptIn));
+    let refused = line(
+        Driver::DesignwareEthernet,
+        Verdict::Refused(Refusal::NoOwnerOptIn),
+    );
     assert_eq!(
         refused.map(|l| l.to_string()).as_deref(),
         Some(
@@ -108,9 +142,16 @@ fn each_line_names_the_device_and_what_the_owner_may_do() {
         )
     );
     let unproven = line(Driver::UsbHost, Verdict::Refused(Refusal::NoBenchProof)).unwrap();
-    assert!(unproven.to_string().starts_with("usb: REFUSED, no IOMMU confines the USB host"));
+    assert!(
+        unproven
+            .to_string()
+            .starts_with("usb: REFUSED, no IOMMU confines the USB host")
+    );
     let run = line(Driver::NonVolatileMemoryExpress, Verdict::UnconfinedByOwner).unwrap();
-    assert!(run.to_string().starts_with("disk: UNCONFINED, no IOMMU confines the NVMe controller"));
+    assert!(
+        run.to_string()
+            .starts_with("disk: UNCONFINED, no IOMMU confines the NVMe controller")
+    );
     for d in Driver::ALL {
         assert!(line(d, Verdict::Confined).is_none());
     }

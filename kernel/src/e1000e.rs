@@ -382,8 +382,13 @@ pub fn bring_up() -> Result<Found, Absent> {
 
 /// **Find the controller and pass the DMA gate**, before anything touches it: [`bring_up`]'s first
 /// step, and the one its tests run. Prints the gate's line when no IOMMU confines the controller.
-fn admitted_device()
--> Result<(crate::pci::PciE1000eDevice, crate::unconfined_device::Admission), Absent> {
+fn admitted_device() -> Result<
+    (
+        crate::pci::PciE1000eDevice,
+        crate::unconfined_device::Admission,
+    ),
+    Absent,
+> {
     let dev = crate::pci::find_e1000e_device().ok_or(Absent::NoController)?;
     let admission = crate::unconfined_device::admit(
         machine_discovery::unconfined_direct_memory_access::Driver::E1000e,
@@ -398,8 +403,9 @@ fn admitted_device()
 
 #[cfg(test)]
 mod admission_tests {
-    use super::*;
     use machine_discovery::unconfined_direct_memory_access::{Driver, Verdict};
+
+    use super::*;
 
     /// **The e1000e's bring-up passes the DMA gate before it touches the controller**: refused
     /// without the owner's word, refused with it on a board with no proof, admitted unconfined
@@ -413,7 +419,10 @@ mod admission_tests {
         for (forced, want) in crate::unconfined_device::three_cases(Driver::E1000e) {
             let _held = crate::unconfined_device::ForcedFacts::hold(forced);
             let got = admitted_device();
-            assert_eq!(crate::unconfined_device::last_decision(), Some((Driver::E1000e, want)));
+            assert_eq!(
+                crate::unconfined_device::last_decision(),
+                Some((Driver::E1000e, want))
+            );
             match want {
                 Verdict::Refused(why) => assert!(matches!(
                     got,

@@ -3,7 +3,7 @@ Falsifies `machine_discovery::unconfined_direct_memory_access::verification::an_
 The defect: `decide` drops the bench-proof check, so the owner's word alone admits a
 driver with no IOMMU confining its device.
 
-That is the state §86 refuses: a driver nobody has run on this board, programming a
+That is the state §86 (whether an NVMe driver can leave the kernel) refuses: a driver nobody has run on this board, programming a
 device that can reach every byte of memory, trusted because a command-line word said
 so. The word is meant to be the owner accepting a proven risk, not a way around the
 proof.

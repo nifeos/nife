@@ -53,7 +53,7 @@ pub mod riscv64;
 // How much of the screen the token describes keeps what is written to it: a question put to the
 // machine, with no architecture in it, so it sits beside the token it checks.
 pub mod screen_read_back;
-// Whether a DMA driver may run with no IOMMU confining its device (§86): the decision and its
+// Whether a DMA driver may run with no IOMMU confining its device (§86 (whether an NVMe driver can leave the kernel)): the decision and its
 // boot line, over facts the kernel gathers. It reads no hardware, so it is host logic.
 pub mod unconfined_direct_memory_access;
 // The third architecture's boot handoff (milestone 161). Not an ISA record like the two beside it:

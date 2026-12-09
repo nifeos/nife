@@ -1,4 +1,4 @@
-//! **The gate every user-space DMA driver's starter passes before it touches its device** (§86, as
+//! **The gate every user-space DMA driver's starter passes before it touches its device** (§86 (whether an NVMe driver can leave the kernel), as
 //! ruled 2026-12-09 UTC): with no IOMMU confining the device, the driver runs only when a bench
 //! run proves it on this board and the owner named it on the kernel command line.
 //!
@@ -225,8 +225,14 @@ pub(crate) fn three_cases(driver: Driver) -> [(Forced, Verdict); 3] {
             unconfined(Some(Board::VisionFive2), false, proofs(driver)),
             Verdict::Refused(Refusal::NoOwnerOptIn),
         ),
-        (unconfined(None, true, proofs(driver)), Verdict::Refused(Refusal::NoBenchProof)),
-        (unconfined(Some(Board::VisionFive2), true, proofs(driver)), Verdict::UnconfinedByOwner),
+        (
+            unconfined(None, true, proofs(driver)),
+            Verdict::Refused(Refusal::NoBenchProof),
+        ),
+        (
+            unconfined(Some(Board::VisionFive2), true, proofs(driver)),
+            Verdict::UnconfinedByOwner,
+        ),
     ]
 }
 
@@ -272,12 +278,18 @@ mod tests {
     /// exactly its drivers' bits, and the VisionFive 2's root string names the board.
     #[test_case]
     fn the_boot_record_holds_the_owners_words_and_the_board() {
-        let (board, opted) = (BOARD.load(Ordering::Relaxed), OPTED_IN.load(Ordering::Relaxed));
+        let (board, opted) = (
+            BOARD.load(Ordering::Relaxed),
+            OPTED_IN.load(Ordering::Relaxed),
+        );
         record(
             Some(b"nife.base=00 nife.unconfined=e1000e,usb_host"),
             Some(b"starfive,visionfive-v2\0starfive,jh7110\0"),
         );
-        assert_eq!(board_of(BOARD.load(Ordering::Relaxed)), Some(Board::VisionFive2));
+        assert_eq!(
+            board_of(BOARD.load(Ordering::Relaxed)),
+            Some(Board::VisionFive2)
+        );
         assert_eq!(
             OPTED_IN.load(Ordering::Relaxed),
             bit(Driver::E1000e) | bit(Driver::UsbHost)

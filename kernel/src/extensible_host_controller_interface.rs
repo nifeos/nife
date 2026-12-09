@@ -125,14 +125,14 @@ pub fn bring_up() -> Result<Found, Absent> {
     // is no unit to attach to.
     if admission.confined_by_iommu()
         && crate::iommu::confine(
-        dev.rid,
-        &[page_tables::domain::DirectMemoryAccessRegion {
-            base: dma,
-            size: pages * page_frames::FRAME_BYTES,
-            writable: true,
-        }],
-    )
-    .is_err()
+            dev.rid,
+            &[page_tables::domain::DirectMemoryAccessRegion {
+                base: dma,
+                size: pages * page_frames::FRAME_BYTES,
+                writable: true,
+            }],
+        )
+        .is_err()
     {
         for page in 0..pages {
             crate::memory::free(page_frames::PageFrame::from_physical_address(
@@ -159,8 +159,13 @@ pub fn bring_up() -> Result<Found, Absent> {
 /// first step, and the one its tests run. The gate decides confinement before anything is
 /// allocated, because the answer does not depend on the region: whether the IOMMU unit this
 /// kernel runs owns this requester id. Prints the gate's line when no IOMMU confines it.
-fn admitted_device()
--> Result<(crate::pci::PciXhciDevice, crate::unconfined_device::Admission), Absent> {
+fn admitted_device() -> Result<
+    (
+        crate::pci::PciXhciDevice,
+        crate::unconfined_device::Admission,
+    ),
+    Absent,
+> {
     let dev = crate::pci::find_xhci_device().ok_or(Absent::NoController)?;
     let admission = crate::unconfined_device::admit(
         machine_discovery::unconfined_direct_memory_access::Driver::UsbHost,
@@ -172,8 +177,9 @@ fn admitted_device()
 
 #[cfg(test)]
 mod admission_tests {
-    use super::*;
     use machine_discovery::unconfined_direct_memory_access::{Driver, Verdict};
+
+    use super::*;
 
     /// **The USB host's starter passes the DMA gate before it touches the controller**: refused
     /// without the owner's word, refused with it on a board with no proof, admitted unconfined
@@ -187,7 +193,10 @@ mod admission_tests {
         for (forced, want) in crate::unconfined_device::three_cases(Driver::UsbHost) {
             let _held = crate::unconfined_device::ForcedFacts::hold(forced);
             let got = admitted_device();
-            assert_eq!(crate::unconfined_device::last_decision(), Some((Driver::UsbHost, want)));
+            assert_eq!(
+                crate::unconfined_device::last_decision(),
+                Some((Driver::UsbHost, want))
+            );
             match want {
                 Verdict::Refused(why) => {
                     assert!(matches!(got, Err(Absent::NotAdmitted(w)) if w == why));
