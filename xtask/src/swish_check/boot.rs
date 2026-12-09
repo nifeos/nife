@@ -851,8 +851,9 @@ const SELF_TEST_DISK: &str = "self-test       : block_device ";
 
 /// **A failure line when the self-test's disk check did not pass, or passed on the wrong grant.**
 /// Its verdict only reports, and `script/boot-check` boots no disk, so this is where a disk 0
-/// driver that stopped reading is caught. On x86_64 disk 0 is a virtio-pci function and is granted
-/// direct; on the other two it is a virtio-mmio transport, which stays mediated (milestone 1202
+/// driver that stopped reading is caught. On x86_64 and aarch64 (since milestone 1203 (the aarch64 and
+/// riscv64 runners move virtio to PCI behind their IOMMU)) disk 0 is a virtio-pci function and is
+/// granted direct; on riscv64 it is a virtio-mmio transport, which stays mediated (milestone 1202
 /// (direct transports for the other four virtio drivers)). Under [`Probe::DirectCarveRefused`] its
 /// carve is refused, and it must pass on the mediated grant it falls back to.
 ///
@@ -863,7 +864,7 @@ fn self_test_disk_failure(raw: &str, arch: &str) -> Option<String> {
     };
     let passed = line.contains(&format!("{SELF_TEST_DISK}ok "));
     let direct = line.contains("(granted direct)");
-    let expected = arch == "x86_64" && probe() != Probe::DirectCarveRefused;
+    let expected = (arch == "x86_64" || arch == "aarch64") && probe() != Probe::DirectCarveRefused;
     (!passed || direct != expected).then(|| {
         format!("the self-test's disk 0 check did not pass on the grant expected: {line:?}")
     })
