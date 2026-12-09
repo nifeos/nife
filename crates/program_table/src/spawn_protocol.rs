@@ -1170,11 +1170,12 @@ pub const SPAWN_NO_DISPLAY: u64 = u64::MAX - 4;
 pub const SPAWN_NOT_IN_IMAGE: u64 = u64::MAX - 5;
 
 /// **The progenitor's refusal of bytes built for a version of an interface this system does not
-/// serve** (ruled 2026-11-30 UTC for the system calls, widened to every declared interface
-/// 2026-12-09 UTC). The bytes' `INTERFACES` note declares an interface at a version the system's
-/// own version of it does not serve: another breaking part, or a larger additions part. The system
-/// call interface (`moho_abi`, id 1) is judged by the running kernel's version word, and every other
-/// interface by the system's table of served interfaces. Distinct from
+/// serve** (ruled 2026-11-30 UTC for the system calls, widened 2026-12-09 UTC to every interface
+/// the kernel or the progenitor provides at start). The bytes' `INTERFACES` note declares such an
+/// interface at a version the system's own version of it does not serve: another breaking part, or
+/// a larger additions part. The system call interface (`moho_abi`, id 1) is judged by the running
+/// kernel's version word, and every other by the progenitor's table of what it provides. A
+/// service's interface is not judged here; it is judged at connect. Distinct from
 /// [`SPAWN_REFUSED_BY_MANIFEST`] because the bytes' manifest allows the line; what refuses them is
 /// their age. Word 1 carries the interface's id and the version the bytes declared, and word 2 the
 /// version served ([`interface_not_served`]), so the shell names all three. Nothing is built. Six
@@ -1203,9 +1204,8 @@ pub const fn interface_not_served(interface: u32, declared: u32, served: u32) ->
 }
 
 /// **The progenitor's refusal of bytes that declare an interface this system does not serve at
-/// all** (ruled 2026-12-09 UTC). The bytes' `INTERFACES` note names an interface id the system's
-/// table of served interfaces does not hold, so no version of it can answer the program's first
-/// request. Distinct from [`SPAWN_INTERFACE_NOT_SERVED`], which names a version the system serves:
+/// all** (ruled 2026-12-09 UTC). The bytes' `INTERFACES` note names an interface id the record has
+/// retired, so no build serves any version of it. Distinct from [`SPAWN_INTERFACE_NOT_SERVED`], which names a version the system serves:
 /// here there is none. Word 1 is the interface's id and word 2 the version the bytes declared
 /// ([`interface_unknown`]). Nothing is built. Nine below `u64::MAX`, for [`JOB_FAULTED`]'s reason.
 ///

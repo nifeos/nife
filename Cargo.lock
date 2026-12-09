@@ -1550,7 +1550,6 @@ dependencies = [
  "file_system_contract",
  "graphics_contract",
  "installed_programs",
- "jh7110_clock_and_reset_contract",
  "line_editor_component",
  "login_contract",
  "machine_statistics_contract",

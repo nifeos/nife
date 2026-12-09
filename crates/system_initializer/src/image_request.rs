@@ -815,20 +815,22 @@ type Refusal = (u64, u64, u64);
 /// The reply for bytes refused by their own notes: [`spawn_protocol::SPAWN_REFUSED_BY_MANIFEST`].
 const REFUSED_BY_MANIFEST: Refusal = (spawn_protocol::SPAWN_REFUSED_BY_MANIFEST, 0, 0);
 
-/// **Whether this system serves every interface the bytes were built against** (milestone 956 (the
-/// linked interfaces carry checkable versions), decision 1128 step 9; every declared interface
-/// ruled 2026-12-09 UTC). Each entry of the bytes' `INTERFACES` note is judged, in ascending id
-/// order, against [`served_interfaces::served`]: the system call interface (`moho_abi`) against
-/// `kernel_version`, the kernel's version pair from start word 3, so a progenitor built against
-/// another copy of `moho_abi` still judges by the kernel it runs on; every other interface against
-/// the version this build serves. An entry passes when its breaking part equals the served one and
-/// its additions part is no larger. The first entry that fails refuses the bytes:
-/// [`spawn_protocol::interface_unknown`] when the system serves no version of the interface, and
-/// [`spawn_protocol::interface_not_served`], naming the interface and both versions, when it serves
-/// another. A note that does not decode is refused as a manifest is, since it names no version. No
-/// interface dual-serves. Bytes that declare no `moho_abi` version, with no note or with a note
-/// that has no entry for it, are refused with [`spawn_protocol::interface_undeclared`] (ruled
-/// 2026-12-01 UTC): nothing says which system calls they were built against.
+/// **Whether the kernel and the progenitor provide every interface the bytes were built against**
+/// (milestone 956 (the linked interfaces carry checkable versions), decision 1128 step 9; ruled
+/// 2026-12-09 UTC). Each entry of the bytes' `INTERFACES` note is judged, in ascending id order, by
+/// [`served_interfaces::judge`]: the system call interface (`moho_abi`) against `kernel_version`,
+/// the kernel's version pair from start word 3, so a progenitor built against another copy of
+/// `moho_abi` still judges by the kernel it runs on; every other interface the kernel or the
+/// progenitor provides at start against the version this build provides. An entry passes when its
+/// breaking part equals the provided one and its additions part is no larger; a failing one is
+/// refused with [`spawn_protocol::interface_not_served`], naming the interface and both versions.
+/// An interface the record has retired is refused with [`spawn_protocol::interface_unknown`]. A
+/// service's interface, and an id this build does not know, pass here: they are judged when the
+/// program connects (milestone 1000 (the message contracts carry bind-time version checks)). A
+/// note that does not decode is refused as a manifest is, since it names no version. Bytes that
+/// declare no `moho_abi` version, with no note or with a note that has no entry for it, are refused
+/// with [`spawn_protocol::interface_undeclared`] (ruled 2026-12-01 UTC): nothing says which system
+/// calls they were built against.
 fn serves_declared_interfaces(
     elf: &static_elf::Elf<'_>,
     kernel_version: u32,
@@ -848,12 +850,15 @@ fn serves_declared_interfaces(
         return Err(undeclared);
     }
     for entry in &interfaces {
-        let Some((id, served)) = served_interfaces::served(entry.id, kernel_version) else {
-            return Err(spawn_protocol::interface_unknown(entry.id, entry.version));
-        };
-        interfaces
-            .check_served(entry.id, served)
-            .map_err(|r| spawn_protocol::interface_not_served(id, r.declared, r.served))?;
+        match served_interfaces::judge(entry.id, kernel_version) {
+            served_interfaces::Judged::Provided(id, served) => interfaces
+                .check_served(entry.id, served)
+                .map_err(|r| spawn_protocol::interface_not_served(id, r.declared, r.served))?,
+            served_interfaces::Judged::Retired => {
+                return Err(spawn_protocol::interface_unknown(entry.id, entry.version));
+            }
+            served_interfaces::Judged::AtConnect => {}
+        }
     }
     Ok(())
 }
@@ -1070,110 +1075,131 @@ mod tests {
     }
 
     /// The note a program carries that is built against the served `moho_abi` and declares
-    /// machine statistics (interface 4) at `version`, as `top` does.
-    fn declaring_statistics(version: u32) -> Vec<u8> {
+    /// interface `id` at `version`.
+    fn declaring_also(id: u64, version: u32) -> Vec<u8> {
         let list = [
             DeclaredInterface {
                 id: moho_abi::INTERFACE_ID,
                 version: moho_abi::VERSION,
             },
-            DeclaredInterface {
-                id: machine_statistics_contract::INTERFACE_ID,
-                version,
-            },
+            DeclaredInterface { id, version },
         ];
         InterfacesNote::<{ note_bytes(2) }>::of(&list)
             .as_bytes()
             .to_vec()
     }
 
-    /// The version word of machine statistics this system serves.
-    const STATISTICS: u32 = machine_statistics_contract::VERSION;
+    /// The startup page (interface 23), which the loader maps into every program: one the
+    /// progenitor provides, so it judges it at start.
+    const STARTUP: u64 = startup_page_contract::INTERFACE_ID;
+    const STARTUP_VERSION: u32 = startup_page_contract::VERSION;
 
     #[test]
-    fn a_program_built_against_the_served_statistics_starts() {
+    fn a_program_built_against_the_provided_startup_page_starts() {
         assert_eq!(
-            refusal(&image(&declaring_statistics(STATISTICS)), moho_abi::VERSION),
+            refusal(
+                &image(&declaring_also(STARTUP, STARTUP_VERSION)),
+                moho_abi::VERSION
+            ),
             Ok(())
         );
     }
 
-    /// A program built against another breaking part of interface 4 is refused at start, and the
-    /// refusal names the interface and both versions rather than letting it misread the page.
+    /// A program built against another breaking part of an interface the progenitor provides is
+    /// refused at start, and the refusal names the interface and both versions rather than
+    /// letting it misread the page.
     #[test]
-    fn a_foreign_breaking_part_of_statistics_is_refused_naming_the_interface() {
-        let foreign = STATISTICS.wrapping_add(1 << 16);
+    fn a_foreign_breaking_part_of_a_provided_interface_is_refused_naming_it() {
+        let foreign = STARTUP_VERSION.wrapping_add(1 << 16);
         assert_eq!(
-            refusal(&image(&declaring_statistics(foreign)), moho_abi::VERSION),
+            refusal(&image(&declaring_also(STARTUP, foreign)), moho_abi::VERSION),
             Err(program_table::spawn_protocol::interface_not_served(
-                4, foreign, STATISTICS
+                23,
+                foreign,
+                STARTUP_VERSION
             ))
         );
     }
 
-    /// A program built one additions level below the served one starts: the system still answers
-    /// every request that level knows.
+    /// A program built one additions level below the provided one starts: the page still holds
+    /// every field that level knows.
     #[test]
-    fn an_older_additions_level_of_statistics_starts() {
-        let served = super::served_interfaces::SERVED
-            .iter()
-            .find(|row| row.id == machine_statistics_contract::INTERFACE_ID)
-            .expect("statistics is served")
-            .version;
-        assert_eq!(served, STATISTICS);
-        let additions = STATISTICS & 0xFFFF;
-        assert!(additions > 0, "a level below the served one exists");
-        let older = STATISTICS - 1;
+    fn an_older_additions_level_of_a_provided_interface_starts() {
+        let mut older = STARTUP_VERSION & 0xFFFF_0000;
+        if STARTUP_VERSION & 0xFFFF > 0 {
+            older = STARTUP_VERSION - 1;
+        }
+        // At additions part 0 no older level exists, and the breaking part alone stands in.
         assert_eq!(
-            refusal(&image(&declaring_statistics(older)), moho_abi::VERSION),
+            refusal(&image(&declaring_also(STARTUP, older)), moho_abi::VERSION),
             Ok(())
         );
     }
 
     #[test]
-    fn a_newer_additions_level_of_statistics_is_refused() {
-        let newer = STATISTICS + 1;
+    fn a_newer_additions_level_of_a_provided_interface_is_refused() {
+        let newer = STARTUP_VERSION + 1;
         assert_eq!(
-            refusal(&image(&declaring_statistics(newer)), moho_abi::VERSION),
+            refusal(&image(&declaring_also(STARTUP, newer)), moho_abi::VERSION),
             Err(program_table::spawn_protocol::interface_not_served(
-                4, newer, STATISTICS
+                23,
+                newer,
+                STARTUP_VERSION
             ))
         );
     }
 
-    /// An interface the system serves no version of is refused, with its whole id, even though
-    /// every interface it does serve matches.
+    /// Machine statistics (interface 4) is spoken by a service, so a program built against
+    /// another breaking part of it starts: it is judged when the program connects, so a client
+    /// and the service each move to a new version when they choose (ruled 2026-12-09 UTC).
     #[test]
-    fn an_interface_the_system_does_not_serve_is_refused() {
-        for id in [2, 3, 1_000, u64::MAX] {
-            let list = [
-                DeclaredInterface {
-                    id: moho_abi::INTERFACE_ID,
-                    version: moho_abi::VERSION,
-                },
-                DeclaredInterface { id, version: 7 },
-            ];
-            let note = InterfacesNote::<{ note_bytes(2) }>::of(&list)
-                .as_bytes()
-                .to_vec();
+    fn a_foreign_breaking_part_of_a_service_interface_starts() {
+        let statistics = machine_statistics_contract::VERSION;
+        for version in [statistics.wrapping_add(1 << 16), statistics + 1, statistics] {
             assert_eq!(
-                refusal(&image(&note), moho_abi::VERSION),
+                refusal(
+                    &image(&declaring_also(
+                        machine_statistics_contract::INTERFACE_ID,
+                        version
+                    )),
+                    moho_abi::VERSION
+                ),
+                Ok(()),
+                "{version:#x}"
+            );
+        }
+    }
+
+    /// An id this build does not know may be a service interface newer than it, so it passes;
+    /// an id the record retired is refused, with its whole id.
+    #[test]
+    fn a_retired_interface_is_refused_and_an_unknown_one_passes() {
+        for id in [2, 3] {
+            assert_eq!(
+                refusal(&image(&declaring_also(id, 7)), moho_abi::VERSION),
                 Err(program_table::spawn_protocol::interface_unknown(id, 7)),
+                "{id}"
+            );
+        }
+        for id in [27, 1_000, u64::MAX] {
+            assert_eq!(
+                refusal(&image(&declaring_also(id, 7)), moho_abi::VERSION),
+                Ok(()),
                 "{id}"
             );
         }
     }
 
-    /// Every interface the table serves, declared at the version served, starts: the table holds
-    /// no row the walk would refuse.
+    /// Every interface the table provides, declared at the version provided, starts: the table
+    /// holds no row the walk would refuse.
     #[test]
-    fn a_program_declaring_every_served_interface_starts() {
+    fn a_program_declaring_every_provided_interface_starts() {
         let mut list = vec![DeclaredInterface {
             id: moho_abi::INTERFACE_ID,
             version: moho_abi::VERSION,
         }];
         list.extend_from_slice(&super::served_interfaces::SERVED);
-        let note = InterfacesNote::<{ note_bytes(24) }>::of(&list)
+        let note = InterfacesNote::<{ note_bytes(12) }>::of(&list)
             .as_bytes()
             .to_vec();
         assert_eq!(refusal(&image(&note), moho_abi::VERSION), Ok(()));

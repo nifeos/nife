@@ -49,10 +49,12 @@ The check fails when:
 4. A list misses an interface the program links, or names one it does not.
 5. An entry's version is not read from the same module as its id, or names a constant that module
    does not export as a public `u32` version.
-6. The progenitor's table of served interfaces (`SERVED`, in `SERVED_TABLE`) misses a live row of
-   the table whose crate the tree builds, names an interface the table does not assign, or reads
-   an entry's version from another module. `moho_abi` itself has no entry there: the running
-   kernel's version word judges it.
+6. The progenitor's table of the interfaces it and the kernel provide at start (`SERVED`, in
+   `SERVED_TABLE`) is not exactly `PROVIDED`, names an interface that is not a live row of the
+   table the tree builds, or reads an entry's version from another module; or its `RETIRED` list
+   is not exactly the table's retired numbers. `moho_abi` itself has no entry there: the running
+   kernel's version word judges it. A service's interface has none either: it is judged at
+   connect, not at load (ruled 2026-12-09 UTC).
 
 The table lives in `nifeos/record`, read at the commit basalt pins, so it moves apart from this
 tree. Retiring an interface takes one order that keeps every lint green: nife stops building the
@@ -90,8 +92,22 @@ CUT = ('process-tools', 'core-tools', 'disk-tools')
 # `| 3 | retired, `crate` |` for a number no interface takes again.
 TABLE = 'design/roadmap/0956-the-linked-interfaces-carry-checkable-versions.md'
 
-# The progenitor's table of the interfaces this system serves, which judges every program it starts.
+# The progenitor's table of the interfaces it and the kernel provide a program at start, which it
+# judges every program against.
 SERVED_TABLE = 'crates/system_initializer/src/served_interfaces.rs'
+
+# The interfaces a program meets before it connects to anything, and so the ones the progenitor
+# judges at load (ruled 2026-12-09 UTC): the entry registers and link layout, the pages the loader
+# maps, the grant slots its spawner fills, and the two notes the progenitor reads. Every other
+# interface is a service's, judged at connect. A new interface the progenitor or kernel provides
+# joins both this set and `SERVED`.
+PROVIDED = {
+    'capability_manifest_note', 'moho_abi::counter_frequency', 'current_cpu_contract',
+    'moho_abi::environment', 'moho_abi::grant', 'moho_abi::program_argument', 'user_mode_runtime',
+    'moho_abi::interfaces_note', 'base_digest_contract', 'startup_page_contract',
+    'boot_information_contract',
+}
+RETIRED_LIST = re.compile(r'\bconst RETIRED\s*:\s*\[u64;\s*\d+\]\s*=\s*\[([^\]]*)\]')
 
 # Linked crates that define a run-time format exchanged between separately released parts, still
 # owed an `INTERFACE_ID` and a version. A crate leaves this table in the change that gives it both.
@@ -301,35 +317,43 @@ def stale_rows(rows, built, folded=FOLDED):
         for path, crate in sorted(folded.items()) if crate not in built and path in live]
 
 
-def served_problems(source, rows, built, versions, folded=FOLDED):
+def served_problems(source, rows, built, versions, provided=PROVIDED, folded=FOLDED):
     """What is wrong with the progenitor's `SERVED` table, whose text is `source`: it holds one
-    entry for each live row of the table whose crate the tree builds, apart from `moho_abi`, and
-    each entry reads its version from its own module.
+    entry for each interface of `provided`, each a live row of the table the tree builds and each
+    reading its version from its own module; and its `RETIRED` list is the table's retired numbers.
 
     Name: provisional, minted 2026-12-09 (UTC) by lane/loader-checks-every-interface."""
-    entries = DECLARED.findall(strip_comments(source))
+    code = strip_comments(source)
+    entries = DECLARED.findall(code)
     if not entries:
-        return [f'{SERVED_TABLE}: names no served interface this check can read']
+        return [f'{SERVED_TABLE}: names no provided interface this check can read']
     out = []
     named = [path for path, _, _ in entries]
     for path in sorted({p for p in named if named.count(p) > 1}):
-        out.append(f'{SERVED_TABLE}: serves {path} more than once')
-    # A row that still names a folded crate is served as its module, which the tree builds.
-    want = {path for path in as_folded({path for _, path, retired in rows if not retired}, folded)
-            if crate_of(path) in built and path != 'moho_abi'}
-    for path in sorted(want - set(named)):
-        out.append(f'{SERVED_TABLE}: the table assigns {path} an id and the tree builds it, but '
-                   'the progenitor does not serve it, so it would refuse every program that '
-                   'declares it')
-    for path in sorted(set(named) - want):
+        out.append(f'{SERVED_TABLE}: provides {path} more than once')
+    # A row that still names a folded crate is provided as its module, which the tree builds.
+    live = {path for path in as_folded({path for _, path, retired in rows if not retired}, folded)
+            if crate_of(path) in built}
+    for path in sorted(provided - set(named)):
+        out.append(f'{SERVED_TABLE}: PROVIDED names {path}, which the progenitor or kernel '
+                   'provides at start, but SERVED has no entry for it')
+    for path in sorted(set(named) - provided):
+        why = (' (the kernel judges moho_abi)' if path == 'moho_abi' else
+               '; a service\'s interface is judged at connect, not at load')
+        out.append(f'{SERVED_TABLE}: serves {path}, which is not in PROVIDED{why}')
+    for path in sorted(set(named) - live):
         out.append(f'{SERVED_TABLE}: serves {path}, which is not a live interface of the table '
-                   'that this tree builds' + (' (the kernel judges moho_abi)'
-                                              if path == 'moho_abi' else ''))
+                   'that this tree builds')
     for path, vpath, vconst in entries:
         if vpath != path:
             out.append(f'{SERVED_TABLE}: the entry for {path} reads its version from {vpath}')
         elif vconst not in versions.get(path, ()):
             out.append(f'{SERVED_TABLE}: {path}::{vconst} is not a public u32 version of {path}')
+    lists = RETIRED_LIST.findall(code)
+    want = sorted(n for n, _, retired in rows if retired)
+    got = sorted(int(n) for n in re.findall(r'\d+', lists[0])) if len(lists) == 1 else None
+    if got != want:
+        out.append(f'{SERVED_TABLE}: RETIRED is {got}, but the table retires {want}')
     return out
 
 
@@ -705,44 +729,44 @@ def selftest():
                id_problems({**both, 'clock': '5'}, folded + [(30, 'clock', False)],
                            {'moho_abi', 'clock'}, mapped))
 
-    # The progenitor serves every live, built interface but moho_abi, each at its own version.
-    def served(*entries):
+    # The progenitor provides exactly PROVIDED, each live and built and at its own version, and
+    # lists the table's retired numbers.
+    def served(*entries, retired='3'):
         return 'const SERVED: [DeclaredInterface; 2] = [\n' + '\n'.join(
             f'DeclaredInterface {{ id: {p}::INTERFACE_ID, version: {v or p}::{c} }},'
-            for p, v, c in entries) + '\n];\n'
+            for p, v, c in entries) + f'\n];\nconst RETIRED: [u64; 1] = [{retired}];\n'
 
-    full = served(('fsc::blk', None, 'VERSION'), ('fsc::fs', None, 'VERSION'))
-    assert served_problems(full, rows, built, versions) == []
+    provided = {'fsc::blk'}
+    full = served(('fsc::blk', None, 'VERSION'))
+    assert served_problems(full, rows, built, versions, provided) == []
     for what, source, expect in [
-        ('a missing interface fails', served(('fsc::blk', None, 'VERSION')),
-         'the progenitor does not serve it'),
-        ('moho_abi fails', served(('moho_abi', None, 'VERSION'), ('fsc::blk', None, 'VERSION'),
-                                  ('fsc::fs', None, 'VERSION')), 'the kernel judges moho_abi'),
-        ('a retired interface fails', full.replace('];', 'DeclaredInterface { id: '
-                                                   'glob::INTERFACE_ID, version: '
-                                                   'glob::VERSION },\n];'), 'serves glob'),
-        ('a twice-served interface fails', full.replace('];', 'DeclaredInterface { id: '
-                                                        'fsc::fs::INTERFACE_ID, version: '
-                                                        'fsc::fs::VERSION },\n];'),
-         'serves fsc::fs more than once'),
-        ('a version from a sibling fails', served(('fsc::blk', None, 'VERSION'),
-                                                  ('fsc::fs', 'fsc::blk', 'VERSION')),
-         'reads its version from fsc::blk'),
-        ('an unknown constant fails', served(('fsc::blk', None, 'VERSION'),
-                                             ('fsc::fs', None, 'OLD_VERSION')),
-         'fsc::fs::OLD_VERSION is not a public u32 version'),
-        ('an unreadable table fails', 'const SERVED: [u8; 0] = [];', 'names no served interface'),
+        ('a missing interface fails', served(('moho_abi::x', None, 'VERSION')),
+         'SERVED has no entry for it'),
+        ('moho_abi fails', served(('moho_abi', None, 'VERSION'), ('fsc::blk', None, 'VERSION')),
+         'the kernel judges moho_abi'),
+        ('a service interface fails', served(('fsc::blk', None, 'VERSION'),
+                                             ('fsc::fs', None, 'VERSION')),
+         'judged at connect'),
+        ('a twice-provided interface fails', served(('fsc::blk', None, 'VERSION'),
+                                                    ('fsc::blk', None, 'VERSION')),
+         'provides fsc::blk more than once'),
+        ('a version from a sibling fails', served(('fsc::blk', 'fsc::fs', 'VERSION')),
+         'reads its version from fsc::fs'),
+        ('an unknown constant fails', served(('fsc::blk', None, 'OLD_VERSION')),
+         'fsc::blk::OLD_VERSION is not a public u32 version'),
+        ('a wrong retired list fails', served(('fsc::blk', None, 'VERSION'), retired='3, 4'),
+         'RETIRED is [3, 4], but the table retires [3]'),
+        ('an unreadable table fails', 'const SERVED: [u8; 0] = [];', 'names no provided interface'),
     ]:
-        got = served_problems(source, rows, built, versions)
+        got = served_problems(source, rows, built, versions, provided)
         assert any(expect in g for g in got), f'{what}: {got}'
-    # A row the tree no longer builds is the record's to retire, not the progenitor's to serve.
-    assert served_problems(served(('fsc::blk', None, 'VERSION'), ('fsc::fs', None, 'VERSION')),
-                           rows + [(16, 'gone', False)], built, versions) == []
-    # A row that still names a folded crate is served as the module it folded into.
-    assert served_problems(served(('fsc::blk', None, 'VERSION'), ('fsc::fs', None, 'VERSION'),
-                                  ('moho_abi::clock', None, 'VERSION')),
+    # A provided interface the tree no longer builds fails: it is not live here.
+    got = served_problems(full, rows, built - {'fsc'}, versions, provided)
+    assert any('not a live interface' in g for g in got), got
+    # A row that still names a folded crate is provided as the module it folded into.
+    assert served_problems(served(('moho_abi::clock', None, 'VERSION')),
                            rows + [(8, 'clock_contract', False)], built,
-                           {**versions, 'moho_abi::clock': {'VERSION'}},
+                           {'moho_abi::clock': {'VERSION'}}, {'moho_abi::clock'},
                            {'moho_abi::clock': 'clock_contract'}) == []
 
     with_test_macro = ('#[cfg(test)]\nmacro_rules! m { () => {} }\n'
@@ -773,7 +797,7 @@ def main():
     if found:
         return 1
     print('interface declarations: every interface id matches the table, every crate the first '
-          'cut links is classified, the progenitor serves every interface, and every program run as bytes declares exactly the '
+          'cut links is classified, the progenitor judges exactly the interfaces it provides, and every program run as bytes declares exactly the '
           'interfaces it links')
     return 0
 
