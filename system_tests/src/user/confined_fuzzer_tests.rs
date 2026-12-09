@@ -25,6 +25,12 @@
 //!   fuzzer has reported and parked back on `GO`: the conductor sees the report only after the
 //!   budget ran out. The fuzz host files this as signature `1fc0510a81e1`; the cause is not yet
 //!   found, and nifeos/nife#4608 (find and fix the parked-fuzzer cause) works it.
+//! - Under KVM with eight guests in parallel, one seed of a sweep can keep running for about 30 s
+//!   while the conductor goes on serving, so the sweep overruns its time capability, which is
+//!   checked only between seeds, and the 90 s test ceiling fires with all three fuzzers parked on
+//!   `GO`. Seen in 3 of 1000 windows with `IPC_TABLES` as a ticket lock, all three in one batch of
+//!   eight, and in none of 1000 windows before it. The cause is not yet found; nifeos/nife#4608
+//!   holds it.
 
 //! Name: provisional, as are the fixture's and the protocol crate's.
 
