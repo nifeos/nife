@@ -23,9 +23,9 @@ use super::*;
 ///
 /// # BUGS
 ///
-/// - A one-boot probe fails the installed-table read-back (`installed_table_after_run`) even when
-///   it proved what it probes, at least `--file-service-restart` on aarch64: its script installs
-///   nothing, so `activation/current` reads empty. No workflow runs these probes, so CI misses it.
+/// - Of the one-boot probes, only `--input-race` runs in a workflow (`script/ci-build`); the
+///   restart, keyboard-boot, panic and lost-reschedule probes run only by hand, so CI does not see
+///   them break.
 ///
 /// Falsification: replayable `xtask/falsifications/swish_check.boot.swish_check_leg.patch`
 pub(super) fn swish_check_leg(arch: &str) -> bool {
