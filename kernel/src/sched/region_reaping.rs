@@ -161,7 +161,7 @@ pub(super) fn next_slot_in<T, const N: usize>(
 /// refuses, before it changes anything, unless every thread it would touch is one
 /// [`collect_takes`] takes ([`collect_refuses`]). So a refused `REAP` leaves every object as it
 /// was, and a `REAP` never ends a thread that could still run.
-fn reap_region_objects(
+pub(super) fn reap_region_objects(
     base: u64,
     end: u64,
     collecting: Option<(RendezvousId, ThreadId)>,
