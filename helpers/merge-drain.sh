@@ -231,18 +231,23 @@ unblocked_drafts() {
 			merged_line=""
 			closed_line=""
 			for b in $blockers; do
-				bjson=$(gh pr view "$b" --repo "$REPO" --json state,mergedAt 2>/dev/null)
+				brepo=$(nife_blocker_repo "$b" "$REPO")
+				bnum=$(nife_blocker_number "$b")
+				bshown="#$bnum"
+				[ "$brepo" = "$REPO" ] || bshown="$brepo#$bnum"
+				bjson=$(gh pr view "$bnum" --repo "$brepo" --json state,mergedAt 2>/dev/null ||
+					gh issue view "$bnum" --repo "$brepo" --json state 2>/dev/null)
 				bstate=$(printf '%s' "$bjson" | jq -r '.state // "OPEN"' 2>/dev/null)
 				[ -n "$bstate" ] || bstate="OPEN"
 				blockers_json=$(printf '%s' "$blockers_json" |
-					jq -c --argjson n "$b" --arg s "$bstate" '. + [{number: $n, state: $s}]')
+					jq -c --arg n "$bshown" --arg s "$bstate" '. + [{number: $n, state: $s}]')
 				case "$bstate" in
 				MERGED)
 					mergedat=$(printf '%s' "$bjson" | jq -r '.mergedAt // "an unknown time"' 2>/dev/null)
-					merged_line="${merged_line}#$b merged at $mergedat; "
+					merged_line="${merged_line}$bshown merged at $mergedat; "
 					;;
 				CLOSED)
-					closed_line="${closed_line}#$b "
+					closed_line="${closed_line}$bshown "
 					;;
 				esac
 			done
@@ -885,7 +890,10 @@ needs_maintainer() {
 		body=$(printf '%s' "$resp" | jq -r --argjson n "$num" '.data.repository.pullRequests.nodes[] | select(.number == $n) | .body')
 		states='[]'
 		for b in $(nife_blocked_by "$body"); do
-			s=$(gh pr view "$b" --repo "$REPO" --json state -q .state 2>/dev/null) || s=""
+			brepo=$(nife_blocker_repo "$b" "$REPO")
+			bnum=$(nife_blocker_number "$b")
+			s=$(gh pr view "$bnum" --repo "$brepo" --json state -q .state 2>/dev/null ||
+				gh issue view "$bnum" --repo "$brepo" --json state -q .state 2>/dev/null) || s=""
 			# Unknown reads as OPEN: a pull request is then not called unarmed this pass, and the
 			# next pass asks again.
 			states=$(printf '%s' "$states" | jq -c --arg s "${s:-OPEN}" '. + [$s]')
