@@ -24,7 +24,12 @@ pub(super) fn serve_installer(
     approval: Option<u64>,
     (w0, w1, w2): (u64, u64, u64),
     spawn: &mut SpawnEndpoint,
-    (own_ut, (images_ut, tables_ut), fs, catalog): (u64, (u64, u64), Option<Fs>, &'static str),
+    (own_ut, (images_ut, table_generations), fs, catalog): (
+        u64,
+        (u64, u64),
+        Option<Fs>,
+        &'static str,
+    ),
     fs_mapped: &mut bool,
 ) {
     let Some((reply, manager)) = spawn.reply_for(label) else {
@@ -72,7 +77,7 @@ pub(super) fn serve_installer(
                         &Activating {
                             own_ut,
                             images_ut,
-                            tables_ut,
+                            table_generations,
                             fs,
                             catalog,
                             manager,
@@ -101,7 +106,7 @@ pub(super) fn serve_installer(
                 &Activating {
                     own_ut,
                     images_ut,
-                    tables_ut,
+                    table_generations,
                     fs,
                     catalog,
                     manager,
@@ -505,7 +510,7 @@ pub(super) struct Activating<'a> {
     /// [`IMAGE_POOL_PAGES`]: a package is staged where an image is.
     pub(super) images_ut: u64,
     /// [`TABLE_GENERATIONS_PAGES`]: the live generation and the next.
-    pub(super) tables_ut: u64,
+    pub(super) table_generations: u64,
     pub(super) fs: Option<Fs>,
     pub(super) catalog: &'static str,
     /// **Who is asking, as a row's manager column records it** (milestone 809 (the package client
@@ -624,7 +629,7 @@ pub(super) fn activate(
         // reserve and given back in the order they were carved (milestone 1009 (a generation of
         // the installed-programs table grows past one page)).
         let at = Carving {
-            pool: a.tables_ut,
+            pool: a.table_generations,
             window: LIVE_GENERATION_VIRTUAL_ADDRESS,
             own_untyped: a.own_ut,
         };

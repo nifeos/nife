@@ -58,7 +58,7 @@ pub(super) struct Channels {
     /// The image pool, [`IMAGE_POOL_PAGES`]: a file run by its path, and a package's staging.
     pub(super) images_ut: u64,
     /// The installed-programs table's two generations, [`TABLE_GENERATIONS_PAGES`].
-    pub(super) tables_ut: u64,
+    pub(super) table_generations: u64,
     /// READ on the wall clock, endowed to a child whose manifest declares one (DECISIONS §43).
     pub(super) clock_page: u64,
     /// READ on the inert-configuration page, endowed to a child whose manifest declares
@@ -462,7 +462,7 @@ impl Service<'_> {
             result_ep,
             own_ut,
             images_ut,
-            tables_ut,
+            table_generations,
             fs,
             ..
         } = self.c;
@@ -476,7 +476,7 @@ impl Service<'_> {
                 spawn_protocol::installer_approval(badge),
                 (w0, w1, w2),
                 &mut self.spawn,
-                (own_ut, (images_ut, tables_ut), fs, self.c.catalogue),
+                (own_ut, (images_ut, table_generations), fs, self.c.catalogue),
                 &mut self.fs_mapped,
             );
             return;
@@ -498,7 +498,7 @@ impl Service<'_> {
                 &Activating {
                     own_ut,
                     images_ut,
-                    tables_ut,
+                    table_generations,
                     fs,
                     catalog: self.c.catalogue,
                     manager: installed_programs::OWNER,
@@ -759,7 +759,7 @@ impl Service<'_> {
     /// then with `program_table::UNVOUCHED_MANIFEST` (§219 D); a program with a verb table is narrowed
     /// by the line's verb. See `nifeos/record:notes/system-initializer/the-spawn-service.md`, "Images".
     fn resolve(&mut self, req: &Request, staging: Option<u64>) -> Resolved {
-        let (fs, budgets) = (self.c.fs, (self.c.own_ut, self.c.tables_ut));
+        let (fs, budgets) = (self.c.fs, (self.c.own_ut, self.c.table_generations));
         let Request {
             w0,
             arg,
@@ -1658,7 +1658,7 @@ impl Service<'_> {
         let Ok(asked) = capability_manifest_note::zones(note) else {
             return (out, false);
         };
-        let (fs, budgets) = (self.c.fs, (self.c.own_ut, self.c.tables_ut));
+        let (fs, budgets) = (self.c.fs, (self.c.own_ut, self.c.table_generations));
         let (spawn, fs_mapped) = (&mut self.spawn, &mut self.fs_mapped);
         let (mut n, mut failed) = (0, false);
         granted_zones((fs, budgets, fs_mapped), &digest, asked, |zone| {
