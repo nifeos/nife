@@ -151,7 +151,7 @@ impl Host {
         }
         let b0 = control_buffer().read_volatile::<u8>(7);
         let Some(packet) =
-            bus_speed(speed).and_then(|bus| descriptor::control_maximum_packet_bytes(b0, bus))
+            bus_speed(speed).and_then(|bus| descriptor::control_maximum_packet_size_bytes(b0, bus))
         else {
             return Err((BringUpStep::BadControlPacket, b0.into()));
         };
@@ -193,7 +193,7 @@ impl Host {
         // SAFETY: as above.
         let header = ConfigurationHeader::parse(&unsafe { control_buffer().as_slice() }[..n])
             .map_err(|r| (BringUpStep::NotABootKeyboard, descriptor_code(r)))?;
-        let total = header.total_length.min(PAGE_BYTES as u16);
+        let total = header.total_length().min(PAGE_BYTES as u16);
         let n = self.transfer(
             d,
             SetupPacket::get_descriptor(descriptor::CONFIGURATION, 0, total),
@@ -228,11 +228,11 @@ impl Host {
             return Err((BringUpStep::NoRoomForDevice, 0));
         };
         let speed = device.context.speed;
-        self.transfer(d, SetupPacket::set_configuration(keyboard.configuration))?;
+        self.transfer(d, SetupPacket::set_configuration(keyboard.configuration()))?;
         // Both tolerated when stalled: some keyboards refuse SET_PROTOCOL and report boot anyway,
         // and SET_IDLE is optional for a boot device (HID 1.11 section 7.2.4).
-        let _ = self.transfer(d, set_boot_protocol(keyboard.interface));
-        let _ = self.transfer(d, set_idle_forever(keyboard.interface));
+        let _ = self.transfer(d, set_boot_protocol(keyboard.interface()));
+        let _ = self.transfer(d, set_idle_forever(keyboard.interface()));
 
         // Configure Endpoint: the interrupt IN endpoint, its ring, its interval.
         zero_page(direct_memory_access::INTERRUPT_RING);
@@ -242,7 +242,7 @@ impl Host {
         );
         #[cfg(feature = "xhci_port_probe")]
         self.probe_new_device();
-        let dci = context::endpoint_index(keyboard.endpoint);
+        let dci = context::endpoint_index(keyboard.endpoint());
         let slot_context = SlotContext {
             entries: dci,
             ..device.context
@@ -254,8 +254,8 @@ impl Host {
             dci.get() + 1,
             context::endpoint(
                 context::EndpointType::InterruptIn,
-                keyboard.maximum_packet_bytes,
-                extensible_host_controller_interface::interrupt_interval(speed, keyboard.interval),
+                keyboard.maximum_packet_size_bytes(),
+                extensible_host_controller_interface::interrupt_interval(speed, keyboard.interval()),
                 self.interrupt.dequeue_pointer(),
                 REPORT_BYTES as u16,
             ),
@@ -275,7 +275,7 @@ impl Host {
             device: d,
             slot: device.slot,
             dci,
-            interface: keyboard.interface,
+            interface: keyboard.interface(),
         };
         self.keyboard = Some(attached);
         for i in 0..direct_memory_access::REPORTS_QUEUED {
@@ -294,8 +294,8 @@ impl Host {
         self.lights = KeyboardLights::new();
         self.lights_halted = false;
         self.found = Some((
-            device_descriptor.vendor,
-            device_descriptor.product,
+            device_descriptor.vendor(),
+            device_descriptor.product(),
             speed.get(),
         ));
         Ok(())
