@@ -205,7 +205,7 @@ impl Run {
     /// the cap, or a budget that ran out.
     fn check_refusal(&self, layout: Layout) {
         let (_, maximum) = self.heap.base_and_maximum();
-        let room = maximum - self.heap.committed_bytes();
+        let room = maximum - self.heap.committed_size_bytes();
         let need = self.heap.shortfall(layout).div_ceil(PAGE) * PAGE;
         assert!(
             !self.heap.is_initialized() || room < need || self.source.budget_pages() == Some(0),
@@ -248,7 +248,7 @@ impl Run {
 
     /// The invariants every step keeps, as the fuzz workspace's README.md lists them.
     fn check(&mut self) {
-        let committed = self.heap.committed_bytes();
+        let committed = self.heap.committed_size_bytes();
         let (base, maximum) = self.heap.base_and_maximum();
         if let Some(expected) = self.expected {
             assert_eq!(
@@ -261,7 +261,7 @@ impl Run {
         assert!(committed <= maximum, "the heap committed past its cap");
         assert_eq!(
             committed,
-            self.source.mapped_bytes() as u64,
+            self.source.mapped_size_bytes() as u64,
             "committed bytes differ from the pages mapped"
         );
         if committed > 0 {
@@ -321,7 +321,7 @@ impl Run {
                 let slot = reader.byte();
                 let pages = u64::from(reader.u16());
                 let extra = u64::from(reader.u16()) % PAGE;
-                let arena = self.source.arena_bytes() as u64;
+                let arena = self.source.arena_size_bytes() as u64;
                 let maximum_bytes = (pages * PAGE + extra).min(arena);
                 let slot = if slot == u8::MAX {
                     u64::MAX
@@ -339,7 +339,7 @@ impl Run {
                 let (_, maximum) = self.heap.base_and_maximum();
                 if mapped {
                     assert_eq!(
-                        self.heap.committed_bytes(),
+                        self.heap.committed_size_bytes(),
                         maximum,
                         "commit_all reported success short of the cap"
                     );
@@ -401,16 +401,17 @@ pub fn run(data: &[u8]) {
     let mut reader = Reader { bytes: data };
     let arena_pages = u64::from(reader.u16()) % MAXIMUM_ARENA_PAGES + 1;
     let budget_pages = budget(reader.u16());
-    let arena_bytes = (arena_pages * PAGE) as usize;
-    let arena_layout = Layout::from_size_align(arena_bytes, PAGE as usize).expect("arena layout");
+    let arena_size_bytes = (arena_pages * PAGE) as usize;
+    let arena_layout =
+        Layout::from_size_align(arena_size_bytes, PAGE as usize).expect("arena layout");
     // SAFETY: the layout is nonzero.
     let arena = unsafe { std::alloc::alloc(arena_layout) };
     assert!(!arena.is_null(), "the host refused the arena");
 
     {
         let mut run = Run {
-            // SAFETY: the arena is page-aligned, `arena_bytes` long, and freed only after `run`.
-            source: unsafe { PageSource::new(arena, arena_bytes, budget_pages) },
+            // SAFETY: the arena is page-aligned, `arena_size_bytes` long, and freed only after `run`.
+            source: unsafe { PageSource::new(arena, arena_size_bytes, budget_pages) },
             heap: Heap::new(),
             blocks: Vec::new(),
             next_tag: 0,

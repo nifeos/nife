@@ -17,17 +17,22 @@ reads. A per-core cache built on the answer must stay correct when the thread ha
 
 - The page is `PAGE_CONTENT_BYTES` (32) bytes. `MAGIC`, the ASCII text `CURRCPU1`, comes first.
   Three little-endian `u64` words follow: the CPU, the allowance and the scheduler tick in hertz.
-  The allowance is how many cores the thread's process may use. `VERSION` (1) is the digit the
-  magic carries.
-- Each word reads as `None` when it is unknown. A frame without the magic reads `None`, and so do
-  an allowance and a tick of zero. The CPU word of a thread that never ran holds `UNSCHEDULED`,
-  which reads `None`. It is not zero, because zero is a valid CPU id.
-- `cpu()` also reads an id at or past `CPU_ID_BOUND` as unknown. Its answer always indexes an
+  The allowance is how many cores the thread's process may use. `VERSION` is `1 << 16`, version
+  1.0: its breaking part, in bits 31 to 16, is the digit the magic carries. It rides on no page,
+  only in the pair a program declares with `INTERFACE_ID` (10).
+- `CurrentCpuPage::new` and `publish` take a pointer to the page's `WORDS` atomic words, never an
+  integer address: the kernel writes the CPU word while the thread reads it.
+- Each reader returns a `Result` and refuses with a `ReadError` when its word holds no answer.
+  A frame without the magic is `Unknown`, and a magic that differs only in its version digit is
+  `OtherVersion`. An allowance and a tick of zero are `Unset`. The CPU word of a thread that never
+  ran holds `UNSCHEDULED`, which is `Unset` too. It is not zero, because zero is a valid CPU id.
+- `cpu()` refuses an id at or past `CPU_ID_BOUND` as `OutOfRange`. Its answer always indexes an
   array of `CPU_ID_BOUND` elements. The bound is part of the page's identity: a change to it
-  re-mints the magic and bumps the version.
+  re-mints the magic and raises the version.
 - `CurrentCpuPage` is deliberately neither `Send` nor `Sync`: the page is this thread's answer, and
   carrying it to another thread carries a wrong one.
-- Any change a reader can see, an added word included, bumps `VERSION` and re-mints the magic.
+- Any change a reader can see, an added word included, raises `VERSION`'s breaking part and
+  re-mints the magic.
 - The crate ships one source file, because a consumer may copy it into a standard library. Keep it
   to one file with fully qualified paths.
 
@@ -40,14 +45,14 @@ use current_cpu_contract::{CPU_ID_BOUND, CurrentCpuPage, build_page, publish};
 struct Aligned([u8; current_cpu_contract::PAGE_CONTENT_BYTES]);
 
 let mut bytes = Aligned(build_page());
-let page_virtual_address = bytes.0.as_mut_ptr() as u64;
+let frame = bytes.0.as_mut_ptr().cast();
 // SAFETY: `bytes` is a live, 8-aligned buffer of `PAGE_CONTENT_BYTES`, and this is its only writer.
-unsafe { publish(page_virtual_address, 3) };
+unsafe { publish(frame, 3) };
 // SAFETY: as above.
-let page = unsafe { CurrentCpuPage::new(page_virtual_address) };
+let page = unsafe { CurrentCpuPage::new(frame) };
 
 let mut per_core = [0u64; CPU_ID_BOUND]; // size by the bound, never by the cores seen so far
-if let Some(cpu) = page.cpu() {
+if let Ok(cpu) = page.cpu() {
     per_core[cpu] += 1;
 }
 assert_eq!(per_core[3], 1);
@@ -56,7 +61,7 @@ assert_eq!(per_core[3], 1);
 ## What is proven
 
 Two Kani harnesses cover the crate. `the_readers_answer_only_what_the_page_holds` covers every
-32-byte frame. Each reader answers `Some` exactly when the magic matches and its word is a real
+32-byte frame. Each reader answers `Ok` exactly when the magic matches and its word is a real
 answer. For the CPU that means neither `UNSCHEDULED` nor at or past `CPU_ID_BOUND`. For the
 allowance and the tick it means nonzero. `a_built_page_reads_back_its_words` proves that a page from
 `build_page_with` reads back its allowance and tick for every pair of values. It also reads the CPU

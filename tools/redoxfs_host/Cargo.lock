@@ -119,7 +119,7 @@ dependencies = [
 
 [[package]]
 name = "current_cpu_contract"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "moho_abi",
 ]
@@ -491,7 +491,7 @@ checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
 
 [[package]]
 name = "socket_contract"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "subtle"
@@ -502,7 +502,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 [[package]]
 name = "subtree_scope"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/subtree_scope?rev=02115e84d1ebfee1bf3aa36cc428c78503d38b6c#02115e84d1ebfee1bf3aa36cc428c78503d38b6c"
+source = "git+https://github.com/nifeos/subtree_scope?rev=02115e84d1ebfee1bf3aa36cc428c78503d38b6c#02115e84d1ebfee1bf3aa36cc428c78503d38b6c"
 dependencies = [
  "file_system_contract",
 ]

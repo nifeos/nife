@@ -407,15 +407,15 @@ fn free_contiguous_refuses_a_foreign_run() {
 
 #[test]
 fn bitmap_sizing() {
-    assert_eq!(PageFrameAllocator::bitmap_bytes(0), 0);
-    assert_eq!(PageFrameAllocator::bitmap_bytes(1), 1);
-    assert_eq!(PageFrameAllocator::bitmap_bytes(8), 1);
-    assert_eq!(PageFrameAllocator::bitmap_bytes(9), 2);
+    assert_eq!(PageFrameAllocator::bitmap_size_bytes(0), 0);
+    assert_eq!(PageFrameAllocator::bitmap_size_bytes(1), 1);
+    assert_eq!(PageFrameAllocator::bitmap_size_bytes(8), 1);
+    assert_eq!(PageFrameAllocator::bitmap_size_bytes(9), 2);
 
     // 128 MiB of RAM (a common size for a small virtual machine) is 32768 frames, so 4 KiB of bitmap.
     // One frame's worth of overhead to manage 128 MiB. That is the deal.
     assert_eq!(PageFrameAllocator::page_frames_in(0x800_0000), 32768);
-    assert_eq!(PageFrameAllocator::bitmap_bytes(32768), 4096);
+    assert_eq!(PageFrameAllocator::bitmap_size_bytes(32768), 4096);
 }
 
 /// Boundaries the other tests missed: `is_used` could return `Some(true)` unconditionally, `index_of` could

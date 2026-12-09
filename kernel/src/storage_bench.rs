@@ -743,7 +743,7 @@ fn through_idmac(
         slot,
         "IDMAC region at {:#x}, {} bytes",
         region.direct_memory_access_bus_address(),
-        region.bytes(),
+        region.size_bytes(),
     );
     let idmac = match InternalDirectMemoryAccess::new(region, id) {
         Ok(i) => i,

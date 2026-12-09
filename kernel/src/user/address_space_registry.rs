@@ -100,7 +100,7 @@ impl BoundSpace {
             // the space is dropped only after its thread can never be switched in again (this
             // type's own doc). The caller is the one core switching this thread in, so it is the
             // only writer for as long as the store takes.
-            unsafe { current_cpu_contract::publish(kernel_va, cpu) };
+            unsafe { current_cpu_contract::publish(kernel_va as *mut _, cpu) };
         }
     }
 }

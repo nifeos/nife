@@ -7,10 +7,11 @@ and the root's subtree reaches its ceiling on objects that are gone.
 Expected to fail: the harness's `assert!(counts.exact, "a count drifted from the subtree")`, on a
 release from the child or the grandchild.
 
-diff --git a/crates/memory_regions/src/table.rs b/crates/memory_regions/src/table.rs
---- a/crates/memory_regions/src/table.rs
-+++ b/crates/memory_regions/src/table.rs
-@@ -511,10 +511,7 @@
+diff --git a/crates/memory_regions/src/table/region_table.rs b/crates/memory_regions/src/table/region_table.rs
+index cb761d51e0..ed39b6dd72 100644
+--- a/crates/memory_regions/src/table/region_table.rs
++++ b/crates/memory_regions/src/table/region_table.rs
+@@ -234,10 +234,7 @@ impl<const N: usize> RegionTable<N> {
                  break;
              };
              r.live.0[k] = r.live.0[k].saturating_sub(1);

@@ -14,10 +14,10 @@ use super::*;
 #[derive(Clone, Copy)]
 pub struct PartitionTable<'a> {
     header: Header,
-    /// Exactly `entry_count * entry_bytes` bytes, the span the array CRC covers. Trimmed on the way
+    /// Exactly `entry_count * entry_size_bytes` bytes, the span the array CRC covers. Trimmed on the way
     /// in so nothing downstream has to remember to.
     entries: &'a [u8],
-    block_bytes: usize,
+    block_size_bytes: usize,
 }
 
 /// The header, the block size and how many entries are in use: the 16 KiB array stays out of a
@@ -26,7 +26,7 @@ impl core::fmt::Debug for PartitionTable<'_> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("PartitionTable")
             .field("header", &self.header)
-            .field("block_bytes", &self.block_bytes)
+            .field("block_size_bytes", &self.block_size_bytes)
             .field("used_entries", &self.partitions().count())
             .finish_non_exhaustive()
     }
@@ -73,7 +73,7 @@ impl<'a> PartitionTable<'a> {
     /// # Ok::<(), globally_unique_id_partition_table::Error>(())
     /// ```
     pub fn parse(header_block: &[u8], entry_array: &'a [u8]) -> Result<PartitionTable<'a>, Error> {
-        let block_bytes = header_block.len();
+        let block_size_bytes = header_block.len();
         let header = Header::decode(header_block)?;
 
         if header.my_logical_block_address != PRIMARY_HEADER_LOGICAL_BLOCK_ADDRESS {
@@ -82,7 +82,7 @@ impl<'a> PartitionTable<'a> {
             });
         }
 
-        Self::checked(header, entry_array, block_bytes)
+        Self::checked(header, entry_array, block_size_bytes)
     }
 
     /// Parse the backup GPT of a disk whose primary is damaged, as UEFI 2.10 section 5.3.2
@@ -104,7 +104,7 @@ impl<'a> PartitionTable<'a> {
         backup_entries: &'a [u8],
         block_count: u64,
     ) -> Result<PartitionTable<'a>, Error> {
-        let block_bytes = backup_block.len();
+        let block_size_bytes = backup_block.len();
         let backup = Header::decode(backup_block)?;
         let last = block_count
             .checked_sub(1)
@@ -118,7 +118,7 @@ impl<'a> PartitionTable<'a> {
             return Err(Error::Backup(BackupMismatch::AlternateLogicalBlockAddress));
         }
         check_entry_array(&backup, backup_entries)?;
-        let array_blocks = array_blocks(&backup, block_bytes)?;
+        let array_blocks = array_blocks(&backup, block_size_bytes)?;
         let array_end = backup
             .entry_array_logical_block_address
             .checked_add(array_blocks)
@@ -131,7 +131,7 @@ impl<'a> PartitionTable<'a> {
         Self::checked(
             primary_from_backup(backup, last),
             backup_entries,
-            block_bytes,
+            block_size_bytes,
         )
     }
 
@@ -139,10 +139,10 @@ impl<'a> PartitionTable<'a> {
     pub(crate) fn checked(
         header: Header,
         entry_array: &'a [u8],
-        block_bytes: usize,
+        block_size_bytes: usize,
     ) -> Result<PartitionTable<'a>, Error> {
         let entries = check_entry_array(&header, entry_array)?;
-        let array_blocks = array_blocks(&header, block_bytes)?;
+        let array_blocks = array_blocks(&header, block_size_bytes)?;
 
         // The disk's size, as the primary header understands it: the backup header is on the last
         // block, so there is one more block than its address.
@@ -178,12 +178,12 @@ impl<'a> PartitionTable<'a> {
             return Err(Error::TableOverlapsUsable);
         }
 
-        check_partitions(entries, header.entry_bytes as usize, &header)?;
+        check_partitions(entries, header.entry_size_bytes as usize, &header)?;
 
         Ok(PartitionTable {
             header,
             entries,
-            block_bytes,
+            block_size_bytes,
         })
     }
 
@@ -222,13 +222,13 @@ impl<'a> PartitionTable<'a> {
     /// ```
     pub fn create(
         disk_guid: Uuid,
-        block_bytes: usize,
+        block_size_bytes: usize,
         block_count: u64,
         partitions: &[Entry],
         entry_array: &'a mut [u8],
     ) -> Result<PartitionTable<'a>, Error> {
-        if !is_block_size_ok(block_bytes) {
-            return Err(Error::BlockSize(block_bytes));
+        if !is_block_size_ok(block_size_bytes) {
+            return Err(Error::BlockSize(block_size_bytes));
         }
         if entry_array.len() < entry::ENTRY_BYTES
             || !entry_array.len().is_multiple_of(entry::ENTRY_BYTES)
@@ -250,7 +250,7 @@ impl<'a> PartitionTable<'a> {
         }
 
         let array_bytes = entry_array.len() as u64;
-        let array_blocks = array_bytes.div_ceil(block_bytes as u64);
+        let array_blocks = array_bytes.div_ceil(block_size_bytes as u64);
         // LBA 0 is the protective MBR, LBA 1 the header, then the array; the backup is the array
         // again and then the header, at the very end. Everything between is usable.
         let first_usable = PRIMARY_HEADER_LOGICAL_BLOCK_ADDRESS + 1 + array_blocks;
@@ -279,7 +279,7 @@ impl<'a> PartitionTable<'a> {
             disk_guid,
             entry_array_logical_block_address: PRIMARY_HEADER_LOGICAL_BLOCK_ADDRESS + 1,
             entry_count,
-            entry_bytes: entry::ENTRY_BYTES_U32,
+            entry_size_bytes: entry::ENTRY_BYTES_U32,
             entry_array_crc: crc32(entry_array),
         };
 
@@ -288,7 +288,7 @@ impl<'a> PartitionTable<'a> {
         Ok(PartitionTable {
             header,
             entries: entry_array,
-            block_bytes,
+            block_size_bytes,
         })
     }
 
@@ -330,7 +330,7 @@ impl<'a> PartitionTable<'a> {
         if backup.entry_count != self.header.entry_count {
             return mismatch(BackupMismatch::EntryCount);
         }
-        if backup.entry_bytes != self.header.entry_bytes {
+        if backup.entry_size_bytes != self.header.entry_size_bytes {
             return mismatch(BackupMismatch::EntryBytes);
         }
         if backup.entry_array_crc != self.header.entry_array_crc {
@@ -380,8 +380,8 @@ impl<'a> PartitionTable<'a> {
     /// The logical block size, taken from the length of the header block.
     ///
     /// Name: ratified 2026-11-20 (#3864).
-    pub fn block_bytes(&self) -> usize {
-        self.block_bytes
+    pub fn block_size_bytes(&self) -> usize {
+        self.block_size_bytes
     }
 
     /// How many blocks the disk has, according to the header (`alternate_logical_block_address + 1`).
@@ -427,7 +427,7 @@ impl<'a> PartitionTable<'a> {
     /// How many blocks the entry array occupies. 32 for the usual 16 KiB array on a 512-byte disk,
     /// 4 on a 4K-native one.
     pub fn entry_array_blocks(&self) -> u64 {
-        (self.entries.len() as u64).div_ceil(self.block_bytes as u64)
+        (self.entries.len() as u64).div_ceil(self.block_size_bytes as u64)
     }
 
     /// How many entries the array holds, used or not.
@@ -435,7 +435,7 @@ impl<'a> PartitionTable<'a> {
         self.header.entry_count
     }
 
-    /// The entry array bytes, exactly `entry_count * entry_bytes` of them: what to write at
+    /// The entry array bytes, exactly `entry_count * entry_size_bytes` of them: what to write at
     /// [`PartitionTable::primary_entry_array_logical_block_address`] and again at
     /// [`PartitionTable::backup_entry_array_logical_block_address`]. Both copies are the same
     /// bytes, which is why there is one accessor.
@@ -448,7 +448,7 @@ impl<'a> PartitionTable<'a> {
     /// Name: ratified 2026-11-20 (#3864). `get` is the standard library's word for a checked lookup
     /// by index.
     pub fn get(&self, index: usize) -> Option<Entry> {
-        let start = index.checked_mul(self.header.entry_bytes as usize)?;
+        let start = index.checked_mul(self.header.entry_size_bytes as usize)?;
         let end = start.checked_add(entry::ENTRY_BYTES)?;
         let bytes: &[u8; entry::ENTRY_BYTES] = self.entries.get(start..end)?.try_into().ok()?;
         Some(Entry::decode(bytes))
@@ -536,14 +536,16 @@ pub(crate) fn check_entry_array<'a>(
     header: &Header,
     supplied: &'a [u8],
 ) -> Result<&'a [u8], Error> {
-    if header.entry_bytes < entry::ENTRY_BYTES_U32 || !header.entry_bytes.is_multiple_of(8) {
-        return Err(Error::EntryBytes(header.entry_bytes));
+    if header.entry_size_bytes < entry::ENTRY_BYTES_U32
+        || !header.entry_size_bytes.is_multiple_of(8)
+    {
+        return Err(Error::EntryBytes(header.entry_size_bytes));
     }
     if header.entry_count == 0 {
         return Err(Error::EntryCount(header.entry_count));
     }
     let need = header
-        .entry_array_bytes()
+        .entry_array_size_bytes()
         .ok_or(Error::EntryCount(header.entry_count))?;
     let entries = supplied.get(..need).ok_or(Error::EntryArrayLen {
         need,
@@ -561,11 +563,11 @@ pub(crate) fn check_entry_array<'a>(
 }
 
 /// How many blocks the entry array occupies, from a header and a block size.
-pub(crate) fn array_blocks(header: &Header, block_bytes: usize) -> Result<u64, Error> {
+pub(crate) fn array_blocks(header: &Header, block_size_bytes: usize) -> Result<u64, Error> {
     let bytes = header
-        .entry_array_bytes()
+        .entry_array_size_bytes()
         .ok_or(Error::EntryCount(header.entry_count))? as u64;
-    Ok(bytes.div_ceil(block_bytes as u64))
+    Ok(bytes.div_ceil(block_size_bytes as u64))
 }
 
 /// Every rule about where partitions may sit, applied to an entry array.
@@ -574,12 +576,12 @@ pub(crate) fn array_blocks(header: &Header, block_bytes: usize) -> Result<u64, E
 /// comparisons, which is nothing, and a sort would need a scratch buffer this crate does not have.
 pub(crate) fn check_partitions(
     entries: &[u8],
-    entry_bytes: usize,
+    entry_size_bytes: usize,
     header: &Header,
 ) -> Result<(), Error> {
-    let count = entries.len() / entry_bytes;
+    let count = entries.len() / entry_size_bytes;
     let at = |i: usize| -> Entry {
-        let start = i * entry_bytes;
+        let start = i * entry_size_bytes;
         Entry::decode(
             entries[start..start + entry::ENTRY_BYTES]
                 .try_into()

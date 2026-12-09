@@ -98,7 +98,7 @@ impl CappedHeap {
 
     /// The bytes the heap has committed, which only grows, so it is also the high-water mark.
     fn committed(&self) -> usize {
-        self.heap.committed_bytes() as usize
+        self.heap.committed_size_bytes() as usize
     }
 }
 

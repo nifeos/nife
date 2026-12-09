@@ -4,7 +4,7 @@
 //! Name: provisional (lane maintainer/split-parents-to-zero, 2026-10-13 UTC).
 
 use super::*;
-use super::heap_growth::{PAGE_BYTES, growth_pages, required_bytes, run_succeeded};
+use super::heap_growth::{PAGE_BYTES, growth_pages, required_size_bytes, run_succeeded};
 
 pub(super) type Talc = talc::base::Talc<talc::source::Manual, talc::base::binning::DefaultBinning>;
 
@@ -112,14 +112,14 @@ pub(super) fn grow(inner: &mut Inner, need: u64) -> bool {
 }
 
 /// What a fresh run must add for `layout` to fit, as `memory_region_heap`'s `shortfall` reckons it:
-/// talc's bins on the first run, and what is already free at the top, given to `required_bytes`.
+/// talc's bins on the first run, and what is already free at the top, given to `required_size_bytes`.
 fn shortfall(inner: &Inner, layout: Layout) -> u64 {
     let (first, free_top) = match inner.heap_end {
         // SAFETY: `end` is the heap end talc last returned, and the heap has not changed since.
         Some(end) => (0, end.addr().get() - unsafe { inner.heap.reserved(end) }.up_to.addr().get()),
         None => (talc::min_first_heap_size::<talc::base::binning::DefaultBinning>(), 0),
     };
-    required_bytes(layout, talc::base::CHUNK_UNIT, first, free_top)
+    required_size_bytes(layout, talc::base::CHUNK_UNIT, first, free_top)
 }
 
 /// A block from the heap itself, growing it as needed; `None` when the region is spent. `layout` is

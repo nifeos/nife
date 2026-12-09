@@ -19,4 +19,4 @@ index bd8b137ca6..8d332303da 100644
 -        }
          Ok(Self::Capacity(Capacity {
              last_logical_block_address: u64::from(last),
-             logical_block_length_bytes: length,
+             logical_block_size_bytes: length,

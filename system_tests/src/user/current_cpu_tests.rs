@@ -90,21 +90,21 @@ fn a_space_that_never_ran_has_no_answer_and_then_has_the_right_one() {
 
     // SAFETY: `va` is this space's own frame through the direct map, `PAGE_BYTES` wide, and this
     // is the only thread that can reach it: no thread has been bound to the space.
-    let page = unsafe { current_cpu_contract::CurrentCpuPage::new(va) };
+    let page = unsafe { current_cpu_contract::CurrentCpuPage::new(va as *const _) };
     assert_eq!(
         page.cpu(),
-        None,
+        Err(current_cpu_contract::ReadError::Unset),
         "a space whose thread has never been switched in reported a core",
     );
 
     // The write the context switch makes, made by hand, so the reader and the writer are proved
     // against each other on the machine rather than only on the host.
     space.publish_current_cpu(1);
-    assert_eq!(page.cpu(), Some(1), "the published core did not read back");
+    assert_eq!(page.cpu(), Ok(1), "the published core did not read back");
     space.publish_current_cpu(0);
     assert_eq!(
         page.cpu(),
-        Some(0),
+        Ok(0),
         "cpu 0 read back as unknown: the sentinel and a real core got confused",
     );
 }

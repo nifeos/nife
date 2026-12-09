@@ -21,7 +21,7 @@ const PART: Uuid = Uuid::from_fields(0xFEDC_BA98, 0x7654, 0x4321, &[9, 8, 7, 6, 
 /// line and then check any part of it. The three block buffers are the largest block GPT allows;
 /// [`build_on`] hands out a prefix of the size under test.
 struct Disk {
-    block_bytes: usize,
+    block_size_bytes: usize,
     master_boot_record_buffer: [u8; 4096],
     header_buf: [u8; 4096],
     backup_buf: [u8; 4096],
@@ -30,13 +30,13 @@ struct Disk {
 
 impl Disk {
     fn mbr(&self) -> &[u8] {
-        &self.master_boot_record_buffer[..self.block_bytes]
+        &self.master_boot_record_buffer[..self.block_size_bytes]
     }
     fn header(&self) -> &[u8] {
-        &self.header_buf[..self.block_bytes]
+        &self.header_buf[..self.block_size_bytes]
     }
     fn backup(&self) -> &[u8] {
-        &self.backup_buf[..self.block_bytes]
+        &self.backup_buf[..self.block_size_bytes]
     }
 }
 
@@ -44,19 +44,21 @@ fn build(partitions: &[Entry]) -> Result<Disk, Error> {
     build_on(BLOCK, BLOCKS, partitions)
 }
 
-fn build_on(block_bytes: usize, blocks: u64, partitions: &[Entry]) -> Result<Disk, Error> {
+fn build_on(block_size_bytes: usize, blocks: u64, partitions: &[Entry]) -> Result<Disk, Error> {
     let mut disk = Disk {
-        block_bytes,
+        block_size_bytes,
         master_boot_record_buffer: [0; 4096],
         header_buf: [0; 4096],
         backup_buf: [0; 4096],
         array: [0; ENTRY_ARRAY_BYTES],
     };
-    let table = PartitionTable::create(DISK, block_bytes, blocks, partitions, &mut disk.array)?;
-    table
-        .write_protective_master_boot_record(&mut disk.master_boot_record_buffer[..block_bytes])?;
-    table.write_primary_header(&mut disk.header_buf[..block_bytes])?;
-    table.write_backup_header(&mut disk.backup_buf[..block_bytes])?;
+    let table =
+        PartitionTable::create(DISK, block_size_bytes, blocks, partitions, &mut disk.array)?;
+    table.write_protective_master_boot_record(
+        &mut disk.master_boot_record_buffer[..block_size_bytes],
+    )?;
+    table.write_primary_header(&mut disk.header_buf[..block_size_bytes])?;
+    table.write_backup_header(&mut disk.backup_buf[..block_size_bytes])?;
     Ok(disk)
 }
 
@@ -104,7 +106,7 @@ fn a_4k_native_disk_works_and_the_geometry_moves() {
     let disk = build_on(4096, 8192, &[part]).unwrap();
     let table = PartitionTable::parse(disk.header(), &disk.array).unwrap();
 
-    assert_eq!(table.block_bytes(), 4096);
+    assert_eq!(table.block_size_bytes(), 4096);
     assert_eq!(table.entry_array_blocks(), 4, "16 KiB in 4 KiB blocks");
     assert_eq!(
         table.first_usable_logical_block_address(),
@@ -894,12 +896,12 @@ fn an_entry_whose_block_count_overflows_has_no_size() {
 /// symbolic CRC chains).
 #[test]
 fn parse_backup_returns_the_table_write_backup_header_described() {
-    for block_bytes in [512usize, 4096] {
+    for block_size_bytes in [512usize, 4096] {
         for blocks in [200u64, 4096, 131_072, 1 << 24] {
-            let disk = build_on(block_bytes, blocks, &[]).unwrap();
+            let disk = build_on(block_size_bytes, blocks, &[]).unwrap();
             let table = PartitionTable::parse(disk.header(), &disk.array).unwrap();
             let again = PartitionTable::parse_backup(disk.backup(), table.entry_array(), blocks)
-                .unwrap_or_else(|e| panic!("{block_bytes} byte blocks, {blocks} blocks: {e}"));
+                .unwrap_or_else(|e| panic!("{block_size_bytes} byte blocks, {blocks} blocks: {e}"));
             assert_eq!(again.header(), table.header());
             assert_eq!(
                 again.backup_entry_array_logical_block_address(),

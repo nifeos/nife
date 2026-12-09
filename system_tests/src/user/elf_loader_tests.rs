@@ -210,7 +210,7 @@ fn the_initial_ramdisk_holds_a_native_executable() {
     // vacuous, and we would never know.
     assert!(
         e.segments()
-            .any(|s| s.memory_bytes() as usize > s.data().len()),
+            .any(|s| s.memory_size_bytes() as usize > s.data().len()),
         "no segment has a .bss, so the zero-fill is untested",
     );
 }

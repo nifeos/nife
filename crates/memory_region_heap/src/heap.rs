@@ -12,7 +12,7 @@ use talc::base::Talc;
 use talc::base::binning::DefaultBinning;
 use talc::source::Manual;
 
-use crate::growth::{PAGE_BYTES, growth_pages, required_bytes, run_succeeded};
+use crate::growth::{PAGE_BYTES, growth_pages, required_size_bytes, run_succeeded};
 
 /// Why a page source did not map a page: the raw nonzero answer of the call that maps one. For
 /// [`MemoryRegionPages`] it is the kernel's return, one of [`moho_abi::Error`]'s codes.
@@ -111,7 +111,7 @@ struct Inner<S> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Short {
     /// Bytes of the cap, a whole number of pages, that the heap could not commit.
-    pub uncommitted_bytes: u64,
+    pub uncommitted_size_bytes: u64,
 }
 
 /// Why [`MemoryRegionHeap::initialize`] left the heap as it was.
@@ -303,7 +303,7 @@ impl<S: PageSource> MemoryRegionHeap<S> {
             return Ok(());
         }
         Err(Short {
-            uncommitted_bytes: inner.maximum.saturating_sub(inner.committed),
+            uncommitted_size_bytes: inner.maximum.saturating_sub(inner.committed),
         })
     }
 
@@ -311,7 +311,7 @@ impl<S: PageSource> MemoryRegionHeap<S> {
     /// that growth happened and stayed under [`maximum_bytes`](Self::maximum_bytes).
     ///
     /// Name: ratified 2026-11-14 (UTC) (block 1100 decision A).
-    pub fn committed_bytes(&self) -> u64 {
+    pub fn committed_size_bytes(&self) -> u64 {
         let mut g = self.lock();
         g.inner().committed
     }
@@ -418,7 +418,7 @@ fn shortfall<S>(inner: &Inner<S>, layout: Layout) -> u64 {
         ),
         None => (talc::min_first_heap_size::<DefaultBinning>(), 0),
     };
-    required_bytes(layout, talc::base::CHUNK_UNIT, first, free_top)
+    required_size_bytes(layout, talc::base::CHUNK_UNIT, first, free_top)
 }
 
 /// `layout` as `talc` is given it: at least one byte, because `talc` takes no empty layout and

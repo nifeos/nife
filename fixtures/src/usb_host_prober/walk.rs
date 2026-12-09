@@ -56,7 +56,7 @@ fn walk(host: &mut Host, n: PortNumber) {
     walks[0] = device::visit(host, 0, root).map(|hub| Walk { hub, next_port: 1 });
     while let Some(Walk { hub, next_port }) = walks[depth] {
         let here = host.devices[depth];
-        let Some(here) = here.filter(|_| next_port <= hub.ports) else {
+        let Some(here) = here.filter(|_| next_port <= hub.ports()) else {
             // Every port was looked at, or the hub stopped answering.
             walks[depth] = None;
             host.release(depth);

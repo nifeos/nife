@@ -36,7 +36,7 @@ pub(super) struct Devices {
     /// (`moho_abi::virtual_io::DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET`),
     /// which this process reads once and then gives the frame away. The interrupt arrives
     /// unenabled on riscv64, where only the kernel knows the boot hart.
-    pub(super) entropy: Option<[u64; 3]>,
+    pub(super) entropy: Option<DeviceGrant>,
     /// A virtio-net trio, [`entropy`](Self::entropy)'s shape exactly, delegated whole into the
     /// `net_stack` this process builds.
     pub(super) network: Option<[u64; 3]>,
@@ -147,7 +147,7 @@ impl Devices {
                 slot(Kind::CONSOLE_SERIAL_PORT, 0, Role::Registers)?,
                 slot(Kind::CONSOLE_SERIAL_PORT, 0, Role::Interrupt)?,
             ],
-            entropy: trio(Kind::VIRTUAL_IO_ENTROPY, 0),
+            entropy: DeviceGrant::from_page(page, Kind::VIRTUAL_IO_ENTROPY, 0),
             network: trio(Kind::VIRTUAL_IO_NETWORK, 0),
             gpu,
             keyboard: DeviceGrant::from_page(page, Kind::VIRTUAL_IO_KEYBOARD, 0),
