@@ -137,14 +137,14 @@ A deadline at or before `now` is not armed. `arm` answers `ArmVerdict::DueNow` a
 once. Otherwise a deadline that passed between the caller reading the clock and the kernel taking
 the lock would still fire, but a tick late.
 
-The walk is an `ExpiryPass`, run in steps. A step fires the first due timer from where the last
-step stopped, and the kernel signals it before stepping again from just past it. A timer that is
-not due folds its deadline into the pass as it is read, and the last step returns the exact
-earliest deadline left. So a pass reads each timer once and signals each due one once, linear in
-the timers however many are due, with no buffer of fired targets. A walk that restarted from the
-first timer after each firing read `n(n+1)/2` timers when all `n` were due: 526,848 timer page reads
-for the kernel's 1,024 timers on one tick, under the lock every core needs. It is the cursor shape
-the kernel's region sweeps use.
+The walk is an `ExpiryPass`, which the kernel takes in steps. A step fires the first due timer from
+where the last step stopped, and the kernel signals it before stepping again from just past it. A
+timer that is not due folds its deadline into the pass as the step reads it, and the last step
+returns the exact earliest deadline left. So a pass reads each timer once and signals each due one
+once, linear in the timers however many are due, with no buffer of fired targets. A walk that
+restarts from the first timer after each firing reads `n(n+1)/2` timers when all `n` are due:
+526,848 timer page reads for the kernel's 1,024 timers on one tick, under the lock every core
+needs. The pass takes the cursor shape of the kernel's region sweeps.
 
 ## The address wait queues
 
