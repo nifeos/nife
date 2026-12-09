@@ -29,14 +29,14 @@ publish = false
 # creation and inspection need no mounted filesystem, so no macFUSE requirement rides along.
 [dependencies]
 redoxfs = { path = "../../vendor/redoxfs", default-features = false, features = ["std"] }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "2db6ef61f3af520cd5a6e49667a38032898a9652" }
 
 # The attribute store's on-disk format, from the crate that defines it (milestone 57). The FS server
 # writes these blobs and this tool reads them, so what the two must agree on is a crate rather than a
 # second copy of the record layout in a comment (CLAUDE.md rule 7). A change to the record header is
-# then a compile error here instead of a recovery that quietly reads garbage. `file_system_contract` is `no_std`
+# then a compile error here instead of a recovery that quietly reads garbage. `moho_abi` is `no_std`
 # with no dependencies of its own, so it costs this build nothing; `redoxfs_server` already takes the same
 # path dependency across the same workspace boundary, which is what shows cargo permits it.
-file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "bbb23be27de64a8a7ecb616dc969b6c1cd6969f7" }
 
 # The partition table, from the crate that already parses it (milestone 110). A real disk has a GPT
 # where an image file has a filesystem, so finding the filesystem means reading the table first, and
@@ -44,7 +44,7 @@ file_system_contract = { version = "0.1.0", git = "https://github.com/partsfound
 # `disk_surveyor` use. That identity is the point: the host reads the partition by the same rules
 # the board wrote it by, rather than by a second implementation that could disagree about which
 # bytes are the partition. `no_std` with no dependencies of its own, so it costs this build nothing,
-# and it crosses the workspace boundary the same way `file_system_contract` already does.
+# and it crosses the workspace boundary the same way `moho_abi` already does.
 globally_unique_id_partition_table = { version = "0.1.0", path = "../../crates/globally_unique_id_partition_table" }
 moho_partition_types = { version = "0.1.0", path = "../../crates/moho_partition_types" }
 uuid = { version = "1.28.0", default-features = false }
@@ -72,7 +72,7 @@ libc = "0.2"
 [dev-dependencies]
 redoxfs_server = { path = "../../redoxfs_server" }
 # The data partition type the tests lay a device out with.
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "b710d5977191dd44a6f802eb9312369351e875c6" }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "2db6ef61f3af520cd5a6e49667a38032898a9652" }
 
 # cargo-machete (script/lint) reports `redox_syscall` unused here and is wrong: the crate's LIB name
 # is `syscall`, so every real use reads `use syscall::error::...` and a name-based scan cannot see

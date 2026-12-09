@@ -12,7 +12,7 @@ use super::*;
 #[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))]
 pub struct Grant {
     /// The one name the caretaker will answer for, at most
-    /// [`file_system_contract::start_conventions::grant::MAXIMUM_NAME_BYTES`].
+    /// [`caretaker_start_conventions::grant::MAXIMUM_NAME_BYTES`].
     pub name: &'static str,
     /// `grant::rights::READ`, or `READ | WRITE`.
     pub rights: u64,
@@ -55,7 +55,7 @@ pub fn start_granted(
 
     // The name rides on the caretaker's read-only grant page and the direction in its START words.
     let grant_phys = grant_page(name.as_bytes(), false, &[]);
-    let spec = file_system_contract::start_conventions::grant::specification(0, rights);
+    let spec = caretaker_start_conventions::grant::specification(0, rights);
 
     let caretaker = crate::sched::spawn(move || {
         run(
