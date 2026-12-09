@@ -345,8 +345,8 @@ dependencies = [
 
 [[package]]
 name = "jh7110_clock_and_reset"
-version = "0.1.0-pre.3"
-source = "git+https://github.com/partsfoundry/jh7110_clock_and_reset?rev=627cf092745faad32a21ab662efc77219c36ef88#627cf092745faad32a21ab662efc77219c36ef88"
+version = "0.1.0-pre.4"
+source = "git+https://github.com/partsfoundry/jh7110_clock_and_reset?rev=c9f57ab18eeb7e7647992113f338c36a482dff94#c9f57ab18eeb7e7647992113f338c36a482dff94"
 
 [[package]]
 name = "jh7110_entropy"
@@ -685,7 +685,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 [[package]]
 name = "subtree_scope"
 version = "0.1.0"
-source = "git+https://github.com/partsfoundry/subtree_scope?rev=02115e84d1ebfee1bf3aa36cc428c78503d38b6c#02115e84d1ebfee1bf3aa36cc428c78503d38b6c"
+source = "git+https://github.com/nifeos/subtree_scope?rev=02115e84d1ebfee1bf3aa36cc428c78503d38b6c#02115e84d1ebfee1bf3aa36cc428c78503d38b6c"
 dependencies = [
  "file_system_contract",
 ]

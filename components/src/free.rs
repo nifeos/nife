@@ -26,7 +26,7 @@
 use core::sync::atomic::{AtomicBool, Ordering};
 
 use free::{MachineRefusal, Share, ShareRefusal};
-use machine_statistics_contract::{PAGE_VIRTUAL_ADDRESS, Snapshot};
+use machine_statistics_contract::Snapshot;
 use user_mode_runtime::{exit, is_granted, memory_region_usage, send};
 
 const REPORT: u64 = 0;
@@ -95,7 +95,7 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
         // SAFETY: the capability at `MACHINE_SLOT` is granted only alongside a read-only mapping of
         // the same frame at `PAGE_VIRTUAL_ADDRESS` (`system_initializer`'s spawn service does both from one
         // declaration), and that mapping lives as long as this process.
-        unsafe { Snapshot::read(PAGE_VIRTUAL_ADDRESS) }.ok_or(MachineRefusal::Unrecognized)
+        unsafe { Snapshot::read_mapped() }.map_err(|_| MachineRefusal::Unrecognized)
     } else {
         Err(MachineRefusal::Withheld)
     };
