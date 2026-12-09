@@ -26,10 +26,12 @@
 //! - A node with more than `extended_attribute::MAXIMUM_ATTRIBUTES` attributes, or more names
 //!   than one page holds, answers `LISTXATTR` with `ERANGE`, and a value longer than
 //!   `extended_attribute::MAXIMUM_VALUE_BYTES` answers `GETXATTR` with `E2BIG`. ext4 allows both.
-//! - A power cut loses up to [`COMMIT_INTERVAL_NANOSECONDS`] of acknowledged writes that no
-//!   `SYNC` covered, as on Linux: the server commits that long after the first uncommitted change.
-//!   The deadline is the serving loop's to wait on. `tools/ext4_server_program` holds no timer: it
-//!   commits a due deadline only when the next request arrives.
+//! - Through [`Server::handle`], a power cut loses up to [`COMMIT_INTERVAL_NANOSECONDS`] of
+//!   acknowledged writes that no `SYNC` covered, as on Linux: the server commits that long after
+//!   the first uncommitted change, and the deadline is the serving loop's to wait on.
+//!   `tools/ext4_server_program` calls [`Server::handle_and_commit`] instead, which commits every
+//!   change before its reply: a journal commit and two device flushes for each create, rename or
+//!   unlink.
 //! - A commit the volume makes on its own (a full journal) leaves the server's deadline running,
 //!   so the deadline then commits once more, with less or nothing to carry.
 //! - `SETXATTR` of a kind other than `RAW` answers `EINVAL`: an ext4 attribute keeps no kind.

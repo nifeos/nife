@@ -19,6 +19,7 @@
 //! unmount or when its journal fills, and otherwise [`COMMIT_INTERVAL_NANOSECONDS`] after the
 //! first change since the last commit ([`Server::commit_deadline`]). While nothing is
 //! uncommitted there is no deadline, so an idle server wakes for nothing.
+//! [`Server::handle_and_commit`] instead commits every change before its reply.
 //!
 //! Name: provisional, minted 2026-11-26 (UTC) by milestone/190-ext4-server-read-only.
 
