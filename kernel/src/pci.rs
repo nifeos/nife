@@ -11,26 +11,10 @@
 //!
 //! # BUGS
 //!
-//! - Two hosts (a `VisionFive` 2: the M.2 slot's port 1 as host 0, the VL805's port 0 as host 1)
-//!   are brought up and enumerated, but no board has run the second one. Unverified: the platform
-//!   interrupt controller sources 56 (port 0) and 57 (port 1), taken from mainline's `jh7110.dtsi`
-//!   (`jh7110_intx_source`); that a root-complex INTx line is unmasked and delivered once the PLDA
-//!   bridge's own interrupt enable is set (nothing in `crates/jh7110_pci_express` sets it); and that
-//!   a requester id (bus, device, function with no host part) names the function to an IOMMU, which a
-//!   machine with two hosts that both number a function 01:00.0 does not guarantee. No JH7110 has an
-//!   IOMMU, so only the last matters to a later board.
-//! - The VL805's TRB overfetch (Linux's `XHCI_TRB_OVERFETCH`, which doubles each ring segment's
-//!   allocation) is not handled: the xHCI driver's rings are as Linux's are without that quirk. A
-//!   probe that only reads port status does not reach it; a transfer ring that ends on a page
-//!   boundary would.
-//! - The VL805 on a board loads its firmware from an EEPROM or from the Pi's own VideoCore; no
-//!   upstream Linux loads it either (`xhci-pci.c` has no firmware path for 1106:3483, and
-//!   `reset-raspberrypi.c` only asks a Raspberry Pi 4's VideoCore to). On a `VisionFive` 2 the
-//!   board's own SPI flash holds what the controller needs; nife does nothing about it.
-//! - The controller runs with no IOMMU only in a `usb_host_probe` build (see
-//!   `extensible_host_controller_interface::bring_up`). The per-board bench-proof constant and the
-//!   owner's opt-in the ruling of 2026-12-09 asks for are not built.
-//!
+//! - Port 0 as host 1 has run on no board: the interrupt sources 56 and 57 (`jh7110_intx_source`)
+//!   are mainline's, the PLDA bridge's own interrupt enable is never set, and a requester id has no
+//!   host part. The VL805's TRB overfetch (Linux's `XHCI_TRB_OVERFETCH`) is not handled. Linux loads
+//!   no VL805 firmware either. An unconfined controller runs only in a `usb_host_probe` build.
 //! - INTx is routed right only on bus 0: `intx_intid` swizzles by the function's own device number
 //!   and does not compose each bridge's rotation (PCI-to-PCI Bridge Architecture Specification
 //!   1.2, section 9). No run meets it, since both `virt` boards are flat and `x86_64` routes by
@@ -1334,7 +1318,7 @@ pub(crate) const fn is_via_vl805(vendor: u16, device: u16) -> bool {
 ///
 /// Name: provisional, minted 2026-12-09 (UTC) by milestone/163-port0-vl805-two-host-pcie.
 #[must_use]
-pub(crate) const fn dma_address_bits(vendor_and_device: (u16, u16)) -> u32 {
+pub(crate) const fn direct_memory_access_address_bits(vendor_and_device: (u16, u16)) -> u32 {
     if is_via_vl805(vendor_and_device.0, vendor_and_device.1) {
         36
     } else {

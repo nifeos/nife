@@ -75,12 +75,12 @@ const FIRMWARE_SPIN_BOUND: u32 = 1_000_000;
 /// **May the controller run with no IOMMU confining it?** Only in a build made for a bench run of
 /// the USB host probe (`usb_host_probe`), which is the owner's opt-in at build time. Every other
 /// build refuses, as the ruling of 2026-12-09 (UTC) has it for any userspace DMA driver on a machine
-/// without an IOMMU (§86 appendix, "without an IOMMU"). The per-board bench-proof constant that
+/// without an IOMMU (§86 (whether an NVMe driver can leave the kernel), appendix "without an IOMMU"). The per-board bench-proof constant that
 /// ruling also asks for waits for the first bench run, and the opt-in's final form (a build feature
 /// here, a kernel command-line word as a candidate) is open to the step that builds it.
 ///
 /// Name: provisional, minted 2026-12-09 (UTC) by milestone/163-port0-vl805-two-host-pcie.
-const fn unconfined_bench_run_allowed() -> bool {
+const fn is_unconfined_run_allowed() -> bool {
     cfg!(feature = "usb_host_probe")
 }
 
@@ -123,7 +123,7 @@ pub fn bring_up() -> Result<Found, Absent> {
     // depend on the region: whether the IOMMU unit this kernel runs owns this requester id.
     let scope = crate::iommu::scope_of(dev.rid);
     let confined = crate::iommu::is_active() && scope.is_confining();
-    if !confined && !unconfined_bench_run_allowed() {
+    if !confined && !is_unconfined_run_allowed() {
         return Err(Absent::Unconfined);
     }
     // Zeroed, and that is load-bearing: every ring's cycle discipline starts from zeroed TRBs,
@@ -131,7 +131,7 @@ pub fn bring_up() -> Result<Found, Absent> {
     let dma = crate::memory::alloc_contiguous_zeroed(pages as usize)
         .ok_or(Absent::NoMemory(pages))?
         .physical_address();
-    let reach_bits = crate::pci::dma_address_bits(dev.vendor_and_device);
+    let reach_bits = crate::pci::direct_memory_access_address_bits(dev.vendor_and_device);
     let region_end = dma + pages * page_frames::FRAME_BYTES;
     let out_of_reach = reach_bits < 64 && region_end > 1u64 << reach_bits;
     let refused = out_of_reach

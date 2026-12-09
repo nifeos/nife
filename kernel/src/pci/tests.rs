@@ -287,8 +287,12 @@ fn only_the_vl805_is_held_to_thirty_six_dma_bits() {
     assert!(is_via_vl805(0x1106, 0x3483));
     assert!(!is_via_vl805(0x1106, 0x3432), "another VIA part");
     assert!(!is_via_vl805(0x8086, 0x3483), "another vendor's 3483");
-    assert_eq!(dma_address_bits((0x1106, 0x3483)), 36);
-    assert_eq!(dma_address_bits((0x1b36, 0x000d)), 64, "QEMU's xHCI");
+    assert_eq!(direct_memory_access_address_bits((0x1106, 0x3483)), 36);
+    assert_eq!(
+        direct_memory_access_address_bits((0x1b36, 0x000d)),
+        64,
+        "QEMU's xHCI"
+    );
 }
 
 /// Host numbers past the table answer "no host" and never index it, and the hosts counted are the
