@@ -121,7 +121,7 @@ pub(crate) struct Found {
     pub dma_page: u64,
     /// The link, if one resolved. The controller is started only when one did.
     pub link: Option<Link>,
-    /// What the DMA gate (`unconfined_device`) decided: on this SoC, always the owner's opt-in on
+    /// What the DMA gate (`unconfined_device`) decided: on this chip, always the owner's opt-in on
     /// a proven board, since no IOMMU fronts the GMAC.
     #[allow(dead_code)] // carried so no `Found` exists without passing the gate
     pub admission: crate::unconfined_device::Admission,
@@ -177,7 +177,7 @@ fn bring_up() -> Result<Found, Absent> {
 
 /// **Find the port and pass the DMA gate**, before the clocks, the resets or the region:
 /// [`bring_up`]'s first step, and the one its tests run. A platform device has no requester id,
-/// and no IOMMU on this SoC fronts it. Prints the gate's line.
+/// and no IOMMU on this chip fronts it. Prints the gate's line.
 fn admitted_port() -> Result<
     (
         crate::memory::Jh7110Ethernet,

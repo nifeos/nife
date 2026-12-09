@@ -175,38 +175,6 @@ fn admitted_device() -> Result<
     Ok((dev, admission))
 }
 
-#[cfg(test)]
-mod admission_tests {
-    use machine_discovery::unconfined_direct_memory_access::{Driver, Verdict};
-
-    use super::*;
-
-    /// **The USB host's starter passes the DMA gate before it touches the controller**: refused
-    /// without the owner's word, refused with it on a board with no proof, admitted unconfined
-    /// with both. Runs only the gate step, so the controller a later test brings up is untouched.
-    /// Observes the gate's forced facts, which no system call reaches.
-    #[test_case]
-    fn the_usb_host_controller_is_refused_without_both_and_admitted_with_both() {
-        if crate::pci::find_xhci_device().is_none() {
-            crate::testing::skip!("no xHCI controller on the bus, so there is no starter to gate");
-        }
-        for (forced, want) in crate::unconfined_device::three_cases(Driver::UsbHost) {
-            let _held = crate::unconfined_device::ForcedFacts::hold(forced);
-            let got = admitted_device();
-            assert_eq!(
-                crate::unconfined_device::last_decision(),
-                Some((Driver::UsbHost, want))
-            );
-            match want {
-                Verdict::Refused(why) => {
-                    assert!(matches!(got, Err(Absent::NotAdmitted(w)) if w == why));
-                }
-                _ => assert!(got.is_ok_and(|(_, a)| !a.confined_by_iommu())),
-            }
-        }
-    }
-}
-
 /// **The USB Legacy Support handshake** (xHCI 1.2 section 4.22.1): set the OS-owned semaphore,
 /// wait for the BIOS to drop its own, then turn off every SMI the firmware asked the controller to
 /// raise. A PC's firmware drives the keyboard itself until this happens, through SMIs that stop the
@@ -266,5 +234,37 @@ fn take_from_firmware(regs_va: u64, capabilities: &Capabilities, bar_bytes: u64)
             (ctl & !registers::LEGACY_SYSTEM_MANAGEMENT_INTERRUPT_ENABLES)
                 | registers::LEGACY_SYSTEM_MANAGEMENT_INTERRUPT_EVENTS,
         );
+    }
+}
+
+#[cfg(test)]
+mod admission_tests {
+    use machine_discovery::unconfined_direct_memory_access::{Driver, Verdict};
+
+    use super::*;
+
+    /// **The USB host's starter passes the DMA gate before it touches the controller**: refused
+    /// without the owner's word, refused with it on a board with no proof, admitted unconfined
+    /// with both. Runs only the gate step, so the controller a later test brings up is untouched.
+    /// Observes the gate's forced facts, which no system call reaches.
+    #[test_case]
+    fn the_usb_host_controller_is_refused_without_both_and_admitted_with_both() {
+        if crate::pci::find_xhci_device().is_none() {
+            crate::testing::skip!("no xHCI controller on the bus, so there is no starter to gate");
+        }
+        for (forced, want) in crate::unconfined_device::three_cases(Driver::UsbHost) {
+            let _held = crate::unconfined_device::ForcedFacts::hold(forced);
+            let got = admitted_device();
+            assert_eq!(
+                crate::unconfined_device::last_decision(),
+                Some((Driver::UsbHost, want))
+            );
+            match want {
+                Verdict::Refused(why) => {
+                    assert!(matches!(got, Err(Absent::NotAdmitted(w)) if w == why));
+                }
+                _ => assert!(got.is_ok_and(|(_, a)| !a.confined_by_iommu())),
+            }
+        }
     }
 }

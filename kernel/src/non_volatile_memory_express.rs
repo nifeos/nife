@@ -161,6 +161,29 @@ fn admitted_device() -> Result<
     Ok((dev, admission))
 }
 
+/// Hand a retired controller's DMA run back.
+///
+/// The caller has had the admin process take the controller down
+/// ([`driver_process_contract::non_volatile_memory_express::RETIRE`]) and has outlived every
+/// process that mapped the run, because freeing under an enabled controller is use-after-free by
+/// hardware (nifeos/record:notes/dma.md). The IOMMU domain still names the run until the next
+/// [`find_and_confine`], reachable only by a controller that is off.
+///
+/// Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace.
+#[cfg(feature = "system_tests")]
+pub fn free_retired_run(dma: u64) {
+    free_run(dma);
+}
+
+/// Hand the [`DIRECT_MEMORY_ACCESS_PAGES`]-page run at `dma` back, page by page.
+fn free_run(dma: u64) {
+    for page in 0..DIRECT_MEMORY_ACCESS_PAGES {
+        crate::memory::free(page_frames::PageFrame::from_physical_address(
+            dma + page * page_frames::FRAME_BYTES,
+        ));
+    }
+}
+
 #[cfg(test)]
 mod admission_tests {
     use machine_discovery::unconfined_direct_memory_access::{Driver, Verdict};
@@ -192,28 +215,5 @@ mod admission_tests {
                 _ => assert!(got.is_ok_and(|(_, a)| !a.confined_by_iommu())),
             }
         }
-    }
-}
-
-/// Hand a retired controller's DMA run back.
-///
-/// The caller has had the admin process take the controller down
-/// ([`driver_process_contract::non_volatile_memory_express::RETIRE`]) and has outlived every
-/// process that mapped the run, because freeing under an enabled controller is use-after-free by
-/// hardware (nifeos/record:notes/dma.md). The IOMMU domain still names the run until the next
-/// [`find_and_confine`], reachable only by a controller that is off.
-///
-/// Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace.
-#[cfg(feature = "system_tests")]
-pub fn free_retired_run(dma: u64) {
-    free_run(dma);
-}
-
-/// Hand the [`DIRECT_MEMORY_ACCESS_PAGES`]-page run at `dma` back, page by page.
-fn free_run(dma: u64) {
-    for page in 0..DIRECT_MEMORY_ACCESS_PAGES {
-        crate::memory::free(page_frames::PageFrame::from_physical_address(
-            dma + page * page_frames::FRAME_BYTES,
-        ));
     }
 }

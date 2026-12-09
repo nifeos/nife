@@ -123,7 +123,7 @@ fn facts(driver: Driver, rid: Option<u32>) -> Facts {
 /// - Only the `Found` field makes a driver pass here; a new DMA driver whose bring-up returns no
 ///   `Found` with an `admission` skips the gate, and no lint notices.
 /// - The SD/MMC host's server (`designware_mobile_storage_service`) can point its controller's
-///   internal DMA, on a SoC with no IOMMU, and does not pass here. The ruling named four drivers.
+///   internal DMA, on a chip with no IOMMU, and does not pass here. The ruling named four drivers.
 /// - virtio-mmio devices do not pass here: the kernel mediates their rings through the shadow-ring
 ///   validator, and no user-space driver programs their DMA addresses.
 pub(crate) fn admit(driver: Driver, rid: Option<u32>) -> Result<Admission, Refusal> {

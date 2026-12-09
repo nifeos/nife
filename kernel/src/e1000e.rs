@@ -401,39 +401,6 @@ fn admitted_device() -> Result<
     Ok((dev, admission))
 }
 
-#[cfg(test)]
-mod admission_tests {
-    use machine_discovery::unconfined_direct_memory_access::{Driver, Verdict};
-
-    use super::*;
-
-    /// **The e1000e's bring-up passes the DMA gate before it touches the controller**: refused
-    /// without the owner's word, refused with it on a board with no proof, admitted unconfined
-    /// with both. Runs only the gate step, which allocates and writes nothing, so the NIC a later
-    /// test brings up is untouched. Observes the gate's forced facts, which no system call reaches.
-    #[test_case]
-    fn the_e1000e_is_refused_without_both_and_admitted_with_both() {
-        if crate::pci::find_e1000e_device().is_none() {
-            crate::testing::skip!("no e1000e on the bus, so there is no starter to gate");
-        }
-        for (forced, want) in crate::unconfined_device::three_cases(Driver::E1000e) {
-            let _held = crate::unconfined_device::ForcedFacts::hold(forced);
-            let got = admitted_device();
-            assert_eq!(
-                crate::unconfined_device::last_decision(),
-                Some((Driver::E1000e, want))
-            );
-            match want {
-                Verdict::Refused(why) => assert!(matches!(
-                    got,
-                    Err(Absent::Refused { why: Error::NotAdmitted(w), .. }) if w == why
-                )),
-                _ => assert!(got.is_ok_and(|(_, a)| !a.confined_by_iommu())),
-            }
-        }
-    }
-}
-
 /// **Set up the receiver, disabled**: clear the statistics counters, publish `bar0` for
 /// [`frame_counts`] and the bench's readers, then write `RCTL` without its enable bit, which the
 /// process's data plane sets once it has programmed the rings. The interrupt probe build also
@@ -778,5 +745,38 @@ fn wait_milliseconds(milliseconds: u64, mut done: impl FnMut() -> bool) -> bool 
             return done();
         }
         core::hint::spin_loop();
+    }
+}
+
+#[cfg(test)]
+mod admission_tests {
+    use machine_discovery::unconfined_direct_memory_access::{Driver, Verdict};
+
+    use super::*;
+
+    /// **The e1000e's bring-up passes the DMA gate before it touches the controller**: refused
+    /// without the owner's word, refused with it on a board with no proof, admitted unconfined
+    /// with both. Runs only the gate step, which allocates and writes nothing, so the NIC a later
+    /// test brings up is untouched. Observes the gate's forced facts, which no system call reaches.
+    #[test_case]
+    fn the_e1000e_is_refused_without_both_and_admitted_with_both() {
+        if crate::pci::find_e1000e_device().is_none() {
+            crate::testing::skip!("no e1000e on the bus, so there is no starter to gate");
+        }
+        for (forced, want) in crate::unconfined_device::three_cases(Driver::E1000e) {
+            let _held = crate::unconfined_device::ForcedFacts::hold(forced);
+            let got = admitted_device();
+            assert_eq!(
+                crate::unconfined_device::last_decision(),
+                Some((Driver::E1000e, want))
+            );
+            match want {
+                Verdict::Refused(why) => assert!(matches!(
+                    got,
+                    Err(Absent::Refused { why: Error::NotAdmitted(w), .. }) if w == why
+                )),
+                _ => assert!(got.is_ok_and(|(_, a)| !a.confined_by_iommu())),
+            }
+        }
     }
 }
