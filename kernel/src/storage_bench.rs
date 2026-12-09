@@ -488,8 +488,16 @@ fn through_el0(slot: &Slot, r: &ReadOnlyProbeReport, write: bool) -> El0 {
     let Some(window) = el0_window(&mbr, write) else {
         return El0::NoWindow;
     };
-    let Ok(w) = service::start(image, slot, window) else {
-        return El0::NotStarted;
+    let w = match service::start(image, slot, window) {
+        Ok(w) => w,
+        Err(service::NotStarted::NotAdmitted(why)) => {
+            say!(
+                slot,
+                "EL0 block server: the DMA gate refused it ({why:?}); the owner's word is nife.unconfined=designware_mobile_storage"
+            );
+            return El0::NotStarted;
+        }
+        Err(_) => return El0::NotStarted,
     };
     let ready = crate::sched::ipc_receive(w.ready);
     if ready[0] != file_system_contract::start_conventions::READY {
