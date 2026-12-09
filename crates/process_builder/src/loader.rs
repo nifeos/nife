@@ -236,7 +236,16 @@ pub fn finish_child(
         capability_delete(aspace);
         return Err(());
     };
-    configure(build_ut, Child { tcb, retention: endow.retention }, aspace, entry, endow)
+    configure(
+        build_ut,
+        Child {
+            tcb,
+            retention: endow.retention,
+        },
+        aspace,
+        entry,
+        endow,
+    )
 }
 
 /// The stack, the startup page, the timebase page, the blobs, the maps, then the TCB and its
