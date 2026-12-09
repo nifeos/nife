@@ -67,6 +67,7 @@ members = [
     "crates/pmap",
     "crates/ps",
     "crates/memory_regions",
+    "crates/address_space_sweep",
     "crates/c_seam",
     "crates/c_library_errno",
     "crates/c_program_fixture",

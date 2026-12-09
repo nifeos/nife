@@ -1,0 +1,23 @@
+[package]
+name = "address_space_sweep"
+version = "0.1.0"
+edition = "2024"
+publish = false     # the default; the allowlist lint holds the exception (crates/publish-allowlist.txt)
+license.workspace = true
+description = "The step of a kernel's address-space sweep on region reclaim: which entry goes, chosen and removed in one borrow, resumed from a slot cursor."
+keywords = ["no-std", "kernel", "address-space", "capability"]
+categories = ["no-std", "no-std::no-alloc", "os"]
+
+[lints]
+workspace = true
+
+[dependencies]
+# The registry the kernel sweeps is a generational table: its slot cursor is what makes a sweep that
+# gives the lock back between victims resumable, and its `remove` is take-once.
+generational_table = "0.2.1"
+
+# Loom, only under `--cfg loom`, which only `script/interleaving-check` sets. Cargo evaluates
+# `cfg(loom)` as false for every real target, so a normal build never resolves it. This is tokio's
+# own gating pattern, as in `memory_regions`.
+[target.'cfg(loom)'.dependencies]
+loom = "0.7"
