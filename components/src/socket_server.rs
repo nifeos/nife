@@ -158,13 +158,16 @@ pub(crate) fn server(mut dev: Nic, grant_word: u64) -> ! {
     let mut ports = ephemeral_port::Cursor::new();
     loop {
         let req = receive_request(STACK);
-        let (operation, arg, badge) = (req.w0, req.w1, req.badge);
+        let (arg, badge) = (req.w1, req.badge);
+        // The request's two words, read once: an unknown opcode or a set reserved bit is refused
+        // below, once the request has someone to answer.
+        let decoded = Operation::decode(req.w0, req.w1);
 
         // `ATTACH` is the one operation that takes a delegation, the socket's frame sent on that
         // socket's own capability; every other is a CALL, and a delegation sent with one is deleted
         // here rather than answered into (§245 (a `CALL` server tells a Reply from a delegation)).
         let to = match req.delivered {
-            Delivered::Delegation(frame) if operation == OPERATION_ATTACH_SHARED_PAGE => {
+            Delivered::Delegation(frame) if decoded == Ok(Operation::ATTACH_SHARED_PAGE) => {
                 table.attach(badge, frame);
                 continue;
             }
@@ -175,15 +178,19 @@ pub(crate) fn server(mut dev: Nic, grant_word: u64) -> ! {
         let Some(to) = to else {
             continue;
         };
+        let Ok(operation) = decoded else {
+            reply(to, REPLY_ERROR, 0);
+            continue;
+        };
 
         // **The front door makes sockets and does nothing else** (§255 (each socket is its own
         // capability)). A badge outside the socket range is a front door, whoever badged it.
         if !names_a_socket(badge) {
             let opened = match operation {
-                OPERATION_OPEN_UDP => open_udp(&mut sockets, &mut table, &mut ports),
-                OPERATION_OPEN_TCP => open_tcp(&mut sockets, &mut table, &mut ports),
-                OPERATION_LISTEN => tcp_listen(&mut sockets, &mut table, arg, grant_word),
-                OPERATION_BIND_UDP => udp_bind(&mut sockets, &mut table, arg, grant_word),
+                Operation::OPEN_UDP => open_udp(&mut sockets, &mut table, &mut ports),
+                Operation::OPEN_TCP => open_tcp(&mut sockets, &mut table, &mut ports),
+                Operation::LISTEN => tcp_listen(&mut sockets, &mut table, arg, grant_word),
+                Operation::BIND_UDP => udp_bind(&mut sockets, &mut table, arg, grant_word),
                 _ => Err(REPLY_ERROR),
             };
             match opened {
@@ -203,12 +210,12 @@ pub(crate) fn server(mut dev: Nic, grant_word: u64) -> ! {
         };
         // The trace covers one TCP connection, from its connect to its close.
         let tcp = table.socks[entry].is_some_and(|s| s.kind == Kind::Tcp);
-        if tcp && operation == OPERATION_CONNECT {
+        if tcp && operation == Operation::CONNECT {
             dev.trace.connecting();
         }
-        let closed_tcp = tcp && operation == OPERATION_CLOSE;
+        let closed_tcp = tcp && operation == Operation::CLOSE;
         let rep = match operation {
-            OPERATION_SEND_TO => udp_sendto(
+            Operation::SEND_TO => udp_sendto(
                 &mut iface,
                 &mut dev,
                 &mut sockets,
@@ -216,9 +223,9 @@ pub(crate) fn server(mut dev: Nic, grant_word: u64) -> ! {
                 entry,
                 arg as usize,
             ),
-            OPERATION_RECEIVE => sock_receive(&mut iface, &mut dev, &mut sockets, &table, entry),
-            OPERATION_CONNECT => tcp_connect(&mut iface, &mut dev, &mut sockets, &table, entry),
-            OPERATION_SEND => tcp_send(
+            Operation::RECEIVE => sock_receive(&mut iface, &mut dev, &mut sockets, &table, entry),
+            Operation::CONNECT => tcp_connect(&mut iface, &mut dev, &mut sockets, &table, entry),
+            Operation::SEND => tcp_send(
                 &mut iface,
                 &mut dev,
                 &mut sockets,
@@ -226,11 +233,11 @@ pub(crate) fn server(mut dev: Nic, grant_word: u64) -> ! {
                 entry,
                 arg as usize,
             ),
-            OPERATION_CLOSE => {
+            Operation::CLOSE => {
                 table.close(&mut iface, &mut dev, &mut sockets, entry);
                 REPLY_OK
             }
-            OPERATION_ACCEPT => {
+            Operation::ACCEPT => {
                 match tcp_accept(&mut iface, &mut dev, &mut sockets, &mut table, entry) {
                     Ok((connection, peer)) => {
                         table.hand_over(&mut sockets, to, connection, REPLY_OK, peer);
@@ -239,7 +246,8 @@ pub(crate) fn server(mut dev: Nic, grant_word: u64) -> ! {
                     Err(word) => word,
                 }
             }
-            // A CALL naming ATTACH carries no frame; anything else is not an operation.
+            // A CALL naming ATTACH carries no frame, and the front door's operations are not a
+            // socket's.
             _ => REPLY_ERROR,
         };
         reply(to, rep, 0);
