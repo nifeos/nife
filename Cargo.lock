@@ -391,8 +391,8 @@ version = "0.1.0"
 
 [[package]]
 name = "designware_mobile_storage"
-version = "0.1.0-pre.7"
-source = "git+https://github.com/partsfoundry/designware_mobile_storage?rev=6d49d7b3f573ef7f036de20c60e9a69a75dfe327#6d49d7b3f573ef7f036de20c60e9a69a75dfe327"
+version = "0.1.0-pre.8"
+source = "git+https://github.com/partsfoundry/designware_mobile_storage?rev=f3cf970a9ca91fefb106b0cb8901552ca9e7112d#f3cf970a9ca91fefb106b0cb8901552ca9e7112d"
 
 [[package]]
 name = "device_tree_blob"
@@ -504,9 +504,9 @@ source = "git+https://github.com/partsfoundry/extensible_host_controller_interfa
 
 [[package]]
 name = "file_allocation_table"
-version = "0.1.0"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b99810164dcf21895cef8cf797bb50075a8c24032ae77ef500ecf76640a9509d"
+checksum = "783bcd55af8cb11f4340a2d9e9e1408d838bede278092007e6cd4cddfb04b97b"
 
 [[package]]
 name = "file_system_contract"
@@ -1896,8 +1896,8 @@ checksum = "e6e4313cd5fcd3dad5cafa179702e2b244f760991f45397d14d4ebf38247da75"
 
 [[package]]
 name = "universal_serial_bus_host"
-version = "0.1.0-pre.2"
-source = "git+https://github.com/partsfoundry/universal_serial_bus_host?rev=f8c4194196a4acb2490a3cc8da0332c0b6829489#f8c4194196a4acb2490a3cc8da0332c0b6829489"
+version = "0.1.0-pre.3"
+source = "git+https://github.com/partsfoundry/universal_serial_bus_host?rev=80d6c11af9566a0ba899b166b34793e23f9eaaae#80d6c11af9566a0ba899b166b34793e23f9eaaae"
 
 [[package]]
 name = "uptime"
