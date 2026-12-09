@@ -28,7 +28,7 @@
 #
 # Prints one blocker per line, in the order written, read from the first line containing
 # "Blocked-by:" (case-insensitive on the key, matching a person's typing rather than a regex's idea
-# of capitalisation). Prints nothing if no such line exists.
+# of capitalization). Prints nothing if no such line exists.
 #
 # Three forms are read, and may be mixed on the one line:
 #   `#N`                       a bare number, a pull request in nife itself; printed as `N`.
