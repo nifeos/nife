@@ -31,7 +31,9 @@ use supervision_contract::tree_plan::{
     PLAN_VIRTUAL_ADDRESS, SUB_SERVER_PASSED_SLOT, Source, Supervised, TreePlan, WindowKind,
 };
 use supervision_contract::{ChildEndowment, REP_BUILT, REP_FAILED, REQ_BUILD, Retention};
-use user_mode_runtime::{badge, capability_delete, receive, send};
+use user_mode_runtime::{
+    badge, capability_delete, notification_bind, receive, retype_into_kernel_object, send,
+};
 
 /// The capabilities `root_supervisor` endowed us with, in order.
 const REQ: u64 = 0; // READ: build/reap requests arrive here
@@ -96,6 +98,12 @@ fn start(index: u64, _a1: u64, _a2: u64) -> ! {
 /// endpoint, started with the plan's first arguments when `attempt` is zero and its restart
 /// arguments otherwise; `false` on any refusal.
 ///
+/// A program with a [`Source::BoundNotification`] grant gets a fresh notification made in the
+/// instance's region and bound to its thread before the thread starts: `start_child` consumes the
+/// [`supervision_contract::Child`] and deletes our thread capability, so no binding can follow it.
+/// We delete our copy of the notification too, so a rebuild makes another and nothing of the old
+/// instance outlives its reap.
+///
 /// `label` is stamped on a badged copy of our supervision endpoint that goes in the child's fault
 /// slot, so the kernel hands it back with the child's death message, and the child, started with
 /// nothing but its arguments, can neither learn it nor lie about it (DECISIONS §148 (resolves by
@@ -131,14 +139,24 @@ fn build_labelled(
     let Ok(region) = process_builder::memory_region_split(BUDGET, program.instance_pages) else {
         return false;
     };
-    // Each badged grant is a copy minted for this instance, deleted once it is built or refused.
+    // Each badged grant is a copy minted for this instance, deleted once it is built or refused,
+    // and so is our copy of its bound notification.
     let mut badged = [None; GRANTS_MAXIMUM];
-    let built = build_in_region(
-        (elf, scratch),
-        program,
-        (attempt, fault, region),
-        &mut badged,
-    );
+    let built = match bound_notification(program, region) {
+        Ok(notification) => {
+            let built = build_in_region(
+                (elf, scratch),
+                program,
+                (attempt, fault, region, notification),
+                &mut badged,
+            );
+            if let Some(notification) = notification {
+                capability_delete(notification);
+            }
+            built
+        }
+        Err(()) => false,
+    };
     for slot in badged.into_iter().flatten() {
         capability_delete(slot);
     }
@@ -146,6 +164,26 @@ fn build_labelled(
         capability_delete(region);
     }
     built
+}
+
+/// A fresh notification in `region` for a program with a [`Source::BoundNotification`] grant, or
+/// `None` for any other program; `Err` when `region` cannot hold one.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/ext4-commit-wakeup-notification.
+fn bound_notification(program: &Supervised, region: u64) -> Result<Option<u64>, ()> {
+    if !program
+        .grants()
+        .iter()
+        .any(|g| g.source == Source::BoundNotification)
+    {
+        return Ok(None);
+    }
+    let made = retype_into_kernel_object(region, moho_abi::object_type::NOTIFICATION);
+    if made < 0 {
+        Err(())
+    } else {
+        Ok(Some(made as u64))
+    }
 }
 
 /// Reset the device a program with a [`Supervised::reset`] drives; `true` at once for any other
@@ -172,11 +210,13 @@ fn device_is_quiet(program: &Supervised) -> bool {
     .is_ok()
 }
 
-/// The build itself, in `region`, keeping in `badged` each badged copy it minted.
+/// The build itself, in `region`, keeping in `badged` each badged copy it minted, and binding
+/// `notification`, made in `region` for a [`Source::BoundNotification`] grant, to the instance's
+/// thread before it starts.
 fn build_in_region(
     (elf, scratch): (&static_elf::Elf, u64),
     program: &Supervised,
-    (attempt, fault, region): (u64, u64, u64),
+    (attempt, fault, region, notification): (u64, u64, u64, Option<u64>),
     badged: &mut [Option<u64>; GRANTS_MAXIMUM],
 ) -> bool {
     let mut capabilities = [(0u64, 0u64); GRANTS_MAXIMUM];
@@ -189,6 +229,10 @@ fn build_in_region(
             Source::Passed(n) => SUB_SERVER_PASSED_SLOT + u64::from(n),
             Source::Report => REPORT,
             Source::OwnRegion => region,
+            Source::BoundNotification => match notification {
+                Some(notification) => notification,
+                None => return false,
+            },
             // `TreePlan::decode` refuses a used grant of nothing.
             Source::Nothing => return false,
         };
@@ -242,6 +286,15 @@ fn build_in_region(
     ) else {
         return false;
     };
+    // `BIND` takes `WRITE` on the thread, which we hold until `start_child` consumes `child`: the
+    // binding is in place before the instance's first instruction, so its first receive can end
+    // on the notification.
+    if let Some(notification) = notification
+        && notification_bind(notification, child.tcb) != 0
+    {
+        process_builder::forget_thread_control_block(child.tcb);
+        return false;
+    }
     let [a0, a1, a2] = if attempt == 0 {
         program.first_arguments
     } else {
