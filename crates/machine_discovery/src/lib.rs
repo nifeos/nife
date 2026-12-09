@@ -62,3 +62,6 @@ pub mod screen_read_back;
 // Same reason the RISC-V half is a parser: what the firmware says is a format somebody has to read,
 // and a format read only inside a booting kernel is read by nothing that runs in milliseconds.
 pub mod x86_64;
+
+#[cfg(test)]
+mod test_tree;
