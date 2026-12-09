@@ -21,6 +21,12 @@ use super::*;
 /// service on `RDSEED`, since `q35` has no mmio bus for a virtio-rng; the leg asserts the
 /// progenitor said so. See nifeos/record:notes/swish-check-boot.md.
 ///
+/// # BUGS
+///
+/// - A one-boot probe fails the installed-table read-back (`installed_table_after_run`) even when
+///   it proved what it probes, at least `--file-service-restart` on aarch64: its script installs
+///   nothing, so `activation/current` reads empty. No workflow runs these probes, so CI misses it.
+///
 /// Falsification: replayable `xtask/falsifications/swish_check.boot.swish_check_leg.patch`
 pub(super) fn swish_check_leg(arch: &str) -> bool {
     // **Where the graphical launch rides** (2026-10-03 UTC, calef's ruling folding the
