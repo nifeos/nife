@@ -11,20 +11,15 @@
 //!
 //! # BUGS
 //!
-//! - At most [`MAXIMUM_REGISTER_REGIONS`] entries are read from one node, whatever `out` holds; a
-//!   node with more is `ErrorKind::BufferTooSmall`.
+//! - At most eight entries are read from one node, whatever `out` holds; a node with more is
+//!   `ErrorKind::BufferTooSmall`. The widest node any caller here reads, a JH7110 clock-and-reset
+//!   window, has fewer.
 //!
 //! Name: provisional (`root_register_regions` for the module, `of_node`, `of_compatible` and
-//! `of_named` for its lookups, `MAXIMUM_REGISTER_REGIONS` for the bound). Considered:
-//! `translated_registers`, which says how and not where the result lives.
+//! `of_named` for its lookups). Considered: `translated_registers`, which says how and not where
+//! the result lives.
 
 use device_tree_blob::{BusRegion, DeviceTreeBlob, Error, Node, Region};
-
-/// The most `reg` entries one lookup reads. The widest node any caller here reads, a JH7110
-/// clock-and-reset window, has fewer.
-///
-/// Name: provisional, see the module.
-pub const MAXIMUM_REGISTER_REGIONS: usize = 8;
 
 /// **`node`'s `reg`, translated to the root's address space**, written into `out`. The count read;
 /// zero for a node with no `reg`, and for the root.
@@ -37,8 +32,9 @@ pub const MAXIMUM_REGISTER_REGIONS: usize = 8;
 ///
 /// Name: provisional, see the module.
 pub fn of_node(node: &Node<'_>, out: &mut [Region]) -> Result<usize, Error> {
-    let mut bus = [BusRegion::default(); MAXIMUM_REGISTER_REGIONS];
-    let room = out.len().min(MAXIMUM_REGISTER_REGIONS);
+    // Eight, the bound the module's BUGS names.
+    let mut bus = [BusRegion::default(); 8];
+    let room = out.len().min(bus.len());
     let found = node.register_regions(&mut bus[..room])?;
     for (slot, region) in out.iter_mut().zip(&bus[..found]) {
         *slot = node.translate_to_root(*region)?;
