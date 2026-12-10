@@ -81,6 +81,7 @@ fn radons_tree_names_the_visionfive_2_and_its_drivers_pass_the_proof_check() {
     assert_eq!(root_string(b"compatible"), b"starfive,jh7110\0");
     let board = board_from_root_model(&root_string(b"model"));
     assert_eq!(board, Some(Board::VisionFive2));
+    assert_eq!(Board::VisionFive2.name(), "the VisionFive 2");
     for d in [Driver::DesignwareMobileStorage, Driver::DesignwareEthernet] {
         assert!(bench_proof_holds(PROOFS, board, d), "{d:?}");
     }
