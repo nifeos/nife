@@ -1,7 +1,7 @@
 //! **The screen a boot stage left running, as its device tree describes it**: a node whose
 //! `compatible` is `simple-framebuffer` (Linux's `simple-framebuffer` binding, Documentation/
 //! devicetree/bindings/display/simple-framebuffer.yaml). Milestone 157 (real display output on the
-//! board): U-Boot lights the HDMI port and leaves the pixels in RAM, and a node like this is how it
+//! board): U-Boot lights the High-Definition Multimedia Interface (HDMI) port and leaves the pixels in RAM, and a node like this is how it
 //! tells the next stage where.
 //!
 //! The command-line spelling of the same answer is [`crate::framebuffer`]; this is the device-tree
@@ -20,7 +20,7 @@
 //! - Only the first node whose `compatible` lists `simple-framebuffer` is read, so a disabled node
 //!   ahead of an enabled one hides it. U-Boot writes one node; a second loader stage that wrote two
 //!   would need a walk over `DeviceTreeBlob::nodes`.
-//! - Nothing here knows whether the display controller's DMA reads the CPU's caches. The kernel
+//! - Nothing here knows whether the display controller's direct memory access (DMA) reads the CPU's caches. The kernel
 //!   paints through its cacheable direct map; on a controller that does not snoop, the picture
 //!   needs a cache flush after each paint (riscv64's `Zicbom` has one) or an uncached mapping.
 //!   The DC8200's behavior on the JH7110 is unmeasured, which is what the bench recipe in
