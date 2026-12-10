@@ -434,7 +434,9 @@ impl<T: ?Sized, P: Parking, const SLOTS: usize> QueueLock<T, P, SLOTS> {
     }
 
     /// **Wait for the predecessor's release**: spin [`Parking::spin_limit`] steps, then, where
-    /// [`Parking::can_park`] allows, say so in the predecessor's node and park.
+    /// [`Parking::can_park`] allows, say so in the predecessor's node and park. Cold and out of
+    /// line, so an uncontended take carries none of the spin or the park in its instruction stream.
+    #[cold]
     #[inline(never)]
     fn wait_for(&self, slot: usize, predecessor: usize) {
         let node = self.node(predecessor);
@@ -459,6 +461,14 @@ impl<T: ?Sized, P: Parking, const SLOTS: usize> QueueLock<T, P, SLOTS> {
         }
     }
 
+    /// **Wake the waiter parked in `slot`**, out of line and cold for the reason
+    /// [`wait_for`](Self::wait_for) is: a release that finds nobody parked never reaches it.
+    #[cold]
+    #[inline(never)]
+    fn wake_parked(&self, slot: usize) {
+        self.parking.wake(slot);
+    }
+
     /// **Release `mine`, and wake whoever parked on it.** `handshake` is a parameter only so the
     /// falsification model can drop the releaser's fence.
     #[inline(always)]
@@ -472,7 +482,7 @@ impl<T: ?Sized, P: Parking, const SLOTS: usize> QueueLock<T, P, SLOTS> {
             fence(Ordering::SeqCst);
         }
         if let Some(parked) = parked_slot(node.parked.load(Ordering::Relaxed)) {
-            self.parking.wake(parked);
+            self.wake_parked(parked);
         }
         // The predecessor's node is free: its taker has moved on and nobody else joined with it.
         self.slots[guard_slot]

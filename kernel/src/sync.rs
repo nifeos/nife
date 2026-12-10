@@ -239,6 +239,23 @@ pub trait RawSpinLock<T> {
     /// Name: provisional, minted 2026-12-09 (UTC) by lane/ipc-tables-ticket-lock.
     #[cfg(feature = "system_tests")]
     unsafe fn lock_queued(&self, queued: impl FnOnce()) -> Self::Guard<'_>;
+
+    /// Release the lock `guard` holds, by dropping it. A lock whose release is too long to copy
+    /// into every caller overrides this with one out-of-line copy.
+    ///
+    /// # Safety
+    ///
+    /// As for [`ManuallyDrop::drop`]: `guard` is dropped here and never used again.
+    ///
+    /// Name: provisional.
+    #[inline(always)]
+    unsafe fn unlock<'a>(guard: &mut ManuallyDrop<Self::Guard<'a>>)
+    where
+        Self: 'a,
+    {
+        // SAFETY: forwarded from this function's contract.
+        unsafe { ManuallyDrop::drop(guard) }
+    }
 }
 
 /// **A spinlock that the panic path can break open.** A test-and-set lock can; a queue lock
@@ -302,7 +319,12 @@ impl<T> RawSpinLock<T> for KernelQueueLock<T> {
     where
         T: 'a;
 
-    #[inline(always)]
+    /// **One out-of-line copy, in `.text.hot`.** The take is a swap, two stores and a load, with
+    /// the wait out of line in `queue_lock`; copied into each of the dozen sites that take
+    /// `IPC_TABLES` on the IPC paths it put about 1.2 KB on the fastpath footprint, and one call
+    /// costs a branch and a return.
+    #[inline(never)]
+    #[unsafe(link_section = ".text.hot.sync.queue_lock_take")]
     unsafe fn lock(&self) -> Self::Guard<'_> {
         // SAFETY: the core's id is below `MAXIMUM_CPUS`, and by the trait's contract no other
         // taker uses it until this guard drops: interrupts are masked, so nothing else on this
@@ -320,6 +342,19 @@ impl<T> RawSpinLock<T> for KernelQueueLock<T> {
     unsafe fn lock_queued(&self, queued: impl FnOnce()) -> Self::Guard<'_> {
         // SAFETY: as in `lock`.
         unsafe { QueueLock::lock_queued(self, crate::cpu::id(), queued) }
+    }
+
+    /// **One out-of-line copy, in `.text.hot`**, for the reason [`lock`](Self::lock) is one: the
+    /// release, its fence and the parked check, copied into each site that drops an `IPC_TABLES`
+    /// guard, put about 1 KB more on the fastpath footprint.
+    #[inline(never)]
+    #[unsafe(link_section = ".text.hot.sync.queue_lock_release")]
+    unsafe fn unlock<'a>(guard: &mut ManuallyDrop<Self::Guard<'a>>)
+    where
+        Self: 'a,
+    {
+        // SAFETY: forwarded from this function's contract.
+        unsafe { ManuallyDrop::drop(guard) }
     }
 }
 
@@ -552,7 +587,7 @@ impl<'a, T, L: RawSpinLock<T> + 'a> Drop for InterruptSafeGuard<'a, T, L> {
         // where an interrupt can fire while we still hold the lock. Same deadlock.
         //
         // SAFETY: we drop the guard exactly once, here, and never touch it again.
-        unsafe { ManuallyDrop::drop(&mut self.guard) };
+        unsafe { L::unlock(&mut self.guard) };
 
         // The rank we found, not `NONE`: an inner lock's release must not report that we hold
         // nothing. Interrupts are still masked, so this core still owns its block.
