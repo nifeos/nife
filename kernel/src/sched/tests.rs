@@ -25,21 +25,10 @@ fn a_running_thread_cannot_be_granted_the_cycle_counter() {
     );
 }
 
-/// Wait for `cond`, yielding, bounded by the clock (two seconds) rather than by a yield count.
-/// Returns whether `cond` held, evaluating it once more after the deadline.
-///
-/// A yield count is not a duration once placement scatters work across cores
-/// (nifeos/record:notes/load-sensitive-assertions.md). Two seconds is far beyond an honest completion and well
-/// inside the harness's 90 s per-test ceiling, which stays the backstop for a genuine hang.
-pub(super) fn wait_for(mut cond: impl FnMut() -> bool) -> bool {
-    let deadline = crate::arch::timer::now() + 2 * crate::arch::timer::frequency();
-    while crate::arch::timer::now() < deadline {
-        if cond() {
-            return true;
-        }
-        crate::sched::yield_now();
-    }
-    cond()
+/// Wait for `cond`, yielding: [`crate::user::wait_for`], which gives up only once no other thread
+/// can still bring it about, after a two-second floor of ticks on every core.
+pub(super) fn wait_for(cond: impl FnMut() -> bool) -> bool {
+    crate::user::wait_for(cond)
 }
 
 /// Wait for `cond` **without yielding**, budgeted in `budget` timer ticks delivered to this core.
@@ -62,20 +51,9 @@ pub(super) fn within_ticks(budget: u64, mut cond: impl FnMut() -> bool) -> bool 
     }
 }
 
-/// Spin the scheduler until `cond`, bounded by wall-clock, returning whether it happened. Since
-/// DECISIONS §28, work a test spawns runs on *other* cores, so this core is often idle and a
-/// yield returns at once: a fixed count of yields elapses in almost no real time and times out
-/// before the parallel result lands. A ~2 s deadline gives the other cores real time while
-/// staying far under the 60 s hang watchdog, so a genuine lost wakeup still fails.
-pub(super) fn spin_until(mut cond: impl FnMut() -> bool) -> bool {
-    let deadline = crate::arch::timer::now() + 2 * crate::arch::timer::frequency();
-    while crate::arch::timer::now() < deadline {
-        if cond() {
-            return true;
-        }
-        super::yield_now();
-    }
-    cond()
+/// Spin the scheduler until `cond`: [`wait_for`] under the name these tests already call.
+pub(super) fn spin_until(cond: impl FnMut() -> bool) -> bool {
+    wait_for(cond)
 }
 
 // --- Raising an interrupt on purpose, on each ISA ---------------------------------------
@@ -1596,63 +1574,84 @@ fn a_resumed_sweep_removes_adjacent_victims_in_slot_order() {
     assert_eq!(table.iter().count(), 3, "a keeper was removed");
 }
 
-/// **Measurement, not a gate.** Time the rescan-from-zero sweep the kernel used before against the
-/// resumed sweep and `retain`, over a full 128-slot table with every entry a victim (the worst
-/// case, a region holding every object). Each variant runs in its own frame, because a table is
-/// kilobytes and the kernel stack is not deep (nifeos/record:notes/stack-high-water.md). The counts
-/// must agree; the times are printed for the pull request. The speed check is loose by design
-/// (nifeos/record:notes/load-sensitive-assertions.md).
+/// A resumed sweep examines each live entry once, where a rescan from slot 0 examines every kept
+/// entry again for each victim. The table holds 128 entries, keepers and victims alternating from
+/// slot 0, so the rescan examines 64 * 65 / 2 + 64 * 2 = 2,208 entries and the resumed sweep 128.
+/// The measure is the number of times the `doomed` predicate runs, which is deterministic, so no
+/// clock and no host load enters the assertion. The loops follow the region sweeps in
+/// `reap_region_objects` and `reap_region_notifications` around the kernel's own `next_slot_in`.
+/// Each variant runs in its own frame, because a table is kilobytes and the kernel stack is not
+/// deep (nifeos/record:notes/stack-high-water.md).
+///
+/// BUGS: it does not drive those two sweeps, so one that stopped advancing its own cursor would
+/// still pass here; a defect in `next_slot_in`, which both call, goes red.
+///
+/// Name: provisional (lane maintainer/resumed-sweep-count-not-ticks, 2026-12-10 UTC).
+///
+/// Falsification: replayable `kernel/falsifications/sched.tests.a_resumed_sweep_examines_each_entry_once.patch`
 #[test_case]
-fn a_resumed_sweep_is_not_slower_than_a_rescan() {
+fn a_resumed_sweep_examines_each_entry_once() {
+    use core::cell::Cell;
+
     use generational_table::Table;
     const SLOTS: usize = 128;
+    const VICTIMS: usize = SLOTS / 2;
     fn fill(t: &mut Table<u64, SLOTS>) {
         for i in 0..SLOTS as u64 {
             t.insert(i).unwrap();
         }
     }
+    // Odd values are victims, so a keeper sits in the slot before every victim.
+    fn doomed(examined: &Cell<usize>) -> impl Fn(&u64) -> bool + '_ {
+        move |&v| {
+            examined.set(examined.get() + 1);
+            v % 2 == 1
+        }
+    }
+    /// Returns (victims removed, entries examined).
     #[inline(never)]
-    fn rescan() -> (usize, u64) {
+    fn rescan() -> (usize, usize) {
         let mut t: Table<u64, SLOTS> = Table::new();
         fill(&mut t);
-        let start = crate::arch::timer::now();
+        let examined = Cell::new(0);
         let mut n = 0;
-        while let Some(key) = t.iter().find(|&(_, &v)| v < SLOTS as u64).map(|(k, _)| k) {
+        while let Some((_, key)) = super::next_slot_in(&t, 0, doomed(&examined)) {
             t.remove(key);
             n += 1;
         }
-        (n, crate::arch::timer::now() - start)
+        (n, examined.get())
     }
+    /// Returns (victims removed, entries examined).
     #[inline(never)]
-    fn resumed() -> (usize, u64) {
+    fn resumed() -> (usize, usize) {
         let mut t: Table<u64, SLOTS> = Table::new();
         fill(&mut t);
-        let start = crate::arch::timer::now();
+        let examined = Cell::new(0);
         let (mut n, mut cursor) = (0, 0);
-        while let Some((slot, key)) = super::next_slot_in(&t, cursor, |&v| v < SLOTS as u64) {
+        while let Some((slot, key)) = super::next_slot_in(&t, cursor, doomed(&examined)) {
             cursor = slot + 1;
             t.remove(key);
             n += 1;
         }
-        (n, crate::arch::timer::now() - start)
+        (n, examined.get())
     }
-    #[inline(never)]
-    fn retained() -> (usize, u64) {
-        let mut t: Table<u64, SLOTS> = Table::new();
-        fill(&mut t);
-        let start = crate::arch::timer::now();
-        t.retain(|_, &mut v| v >= SLOTS as u64);
-        (t.iter().count(), crate::arch::timer::now() - start)
-    }
-    let (rescanned, rescan_ticks) = rescan();
-    let (resumed_count, resumed_ticks) = resumed();
-    let (left, retain_ticks) = retained();
+    let (rescanned, rescan_examined) = rescan();
+    let (resumed_count, resumed_examined) = resumed();
     crate::println!(
-        "region sweep over {SLOTS} entries, timer ticks: rescan {rescan_ticks}, resumed {resumed_ticks}, retain {retain_ticks}"
+        "region sweep over {SLOTS} entries, entries examined: rescan {rescan_examined}, resumed {resumed_examined}"
     );
-    assert_eq!((rescanned, resumed_count, left), (SLOTS, SLOTS, 0));
-    assert!(
-        resumed_ticks <= rescan_ticks,
-        "the resumed sweep was slower than the rescan"
+    assert_eq!(
+        (rescanned, resumed_count),
+        (VICTIMS, VICTIMS),
+        "a sweep removed the wrong number of victims"
+    );
+    assert_eq!(
+        rescan_examined,
+        VICTIMS * (VICTIMS + 1) / 2 + 2 * VICTIMS,
+        "the rescan baseline examined an unexpected number of entries"
+    );
+    assert_eq!(
+        resumed_examined, SLOTS,
+        "the resumed sweep examined an entry more than once: it rescanned instead of resuming"
     );
 }

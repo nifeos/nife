@@ -21,6 +21,7 @@ use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use moho_abi::{Error, address_space, page_frame};
 
+use super::wait_for;
 use crate::arch::exceptions::TrapFrame;
 use crate::arch::mmu;
 use crate::capability_object::{
@@ -390,18 +391,6 @@ fn one_physical_page_is_never_writable_here_and_executable_there() {
         sched::reclaim_region(space_region).is_ok(),
         "the space region did not come back",
     );
-}
-
-/// Spin, yielding, until `cond` holds or two seconds pass.
-fn wait_for(mut cond: impl FnMut() -> bool) -> bool {
-    let deadline = crate::arch::timer::now() + 2 * crate::arch::timer::frequency();
-    while crate::arch::timer::now() < deadline {
-        if cond() {
-            return true;
-        }
-        sched::yield_now();
-    }
-    cond()
 }
 
 /// A system call answer as one word for an atomic: 0 for success, else the error's negative value.

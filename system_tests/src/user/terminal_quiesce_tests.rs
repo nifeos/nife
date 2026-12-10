@@ -11,8 +11,9 @@
 //! survives a resume, and the resumed read repaints nothing. The replacement's half needs the
 //! handoff page count first (`nifeos/record:design/roadmap/0659-a-region-retypes-a-frame-run.md`).
 
+use moho_abi::service_error::Code;
+use moho_abi::terminal as proto;
 use raw_mode_service as svc;
-use terminal_contract as proto;
 
 use super::*;
 use crate::sched;
@@ -76,7 +77,7 @@ fn a_terminal_with_no_control_endpoint_refuses_to_quiesce() {
     let r = quiesce_as_supervisor(w.term);
     assert_eq!(
         r[0],
-        proto::BAD_REQUEST,
+        Code::BadState.word() as u64,
         "an unsupervised terminal honored OPERATION_QUIESCE"
     );
     bytes_call(w.term, b"ok\r");
@@ -137,7 +138,7 @@ fn a_quiesce_from_anyone_but_the_supervisor_is_refused_and_the_terminal_serves_o
     );
     assert_eq!(
         q[0],
-        proto::BAD_REQUEST,
+        Code::PermissionDenied.word() as u64,
         "an unbadged holder quiesced a supervised terminal (reply {:#x}): any client could stop \
          the boot console until a CTL_RESUME nobody sends",
         q[0],
@@ -168,7 +169,7 @@ fn a_quiesce_from_anyone_but_the_supervisor_is_refused_and_the_terminal_serves_o
     );
     assert_eq!(
         typed[0],
-        proto::BAD_REQUEST,
+        Code::PermissionDenied.word() as u64,
         "the supervisor's badged copy was served OPERATION_BYTES"
     );
 

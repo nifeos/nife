@@ -50,7 +50,7 @@
 #![allow(missing_docs)]
 #![no_main]
 
-use terminal_contract as proto;
+use moho_abi::terminal as proto;
 use user_mode_runtime::{
     Message, Received, call, counter_hertz, counter_ticks, receive_message, send, timer_arm,
     timer_cancel,

@@ -13,6 +13,7 @@ use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use moho_abi::Error;
 
+use super::wait_for;
 use crate::arch::exceptions::TrapFrame;
 use crate::capability_object::{Rights, page_frame_run_capability, page_frame_run_len};
 use crate::sched;
@@ -61,7 +62,7 @@ fn spent(region: u64) -> u64 {
 fn listed(root: u64, va: u64) -> bool {
     let mut cursor = 0;
     loop {
-        let crate::revoke::Listing::Entry(next, at) = crate::revoke::list_mapping(root, cursor)
+        let crate::revoke::Listing::Entry(next, at, _) = crate::revoke::list_mapping(root, cursor)
         else {
             return false;
         };
@@ -70,17 +71,6 @@ fn listed(root: u64, va: u64) -> bool {
         }
         cursor = next;
     }
-}
-
-fn wait_for(mut cond: impl FnMut() -> bool) -> bool {
-    let deadline = crate::arch::timer::now() + 2 * crate::arch::timer::frequency();
-    while crate::arch::timer::now() < deadline {
-        if cond() {
-            return true;
-        }
-        sched::yield_now();
-    }
-    cond()
 }
 
 /// What the mapper saw, one round at a time.
