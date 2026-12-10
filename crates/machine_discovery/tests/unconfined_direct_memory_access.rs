@@ -74,7 +74,7 @@ fn root_string(property: &[u8]) -> Vec<u8> {
 }
 
 /// **radon's own tree names the VisionFive 2, and both of its DMA drivers pass the proof check.**
-/// That tree's root `compatible` is the bare SoC string, so only the `model` can have named it;
+/// That tree's root `compatible` is the bare chip string, so only the `model` can have named it;
 /// the kernel read the `compatible` instead and refused both drivers on the real board.
 #[test]
 fn radons_tree_names_the_visionfive_2_and_its_drivers_pass_the_proof_check() {
