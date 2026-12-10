@@ -24,6 +24,7 @@ counter_frequency_contract 16 0 0 7
 cpu_set 19 0 0 1
 credential_contract 74 2 0 20
 credentialer 131 0 1 16
+current_cpu_contract 37 0 0 2
 designware_ethernet 642 64 14 16
 designware_mobile_storage 661 49 4 17
 device_tree_blob 389 1 29 25
@@ -81,6 +82,7 @@ screen_console 263 5 0 4
 sealed_pair 63 0 0 6
 slabtop 18 0 0 0
 soak_page 22 0 0 0
+socket_contract 80 2 0 2
 std_runtime_contract 4 0 0 0
 stick_maker 226 2 4 17
 subtree_scope 57 1 0 4
