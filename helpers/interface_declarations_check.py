@@ -120,7 +120,6 @@ OWED = {}
 # gives the module its `INTERFACE_ID`: while an entry's module carries one, the check fails.
 PENDING = {
     'moho_abi::audio_output',
-    'moho_abi::universal_serial_bus_transfer',
 }
 
 # Interfaces folded into a module of `moho_abi` by ruling 03b (2026-12-01 UTC) of milestone 1129
