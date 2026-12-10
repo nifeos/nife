@@ -8,8 +8,8 @@
 //! (DECISIONS §19 (architectural parity is a tenet)). See
 //! nifeos/record:notes/confinement-claims/the-eighth-pass-tests.md.
 
-use file_system_contract::directory;
 use file_system_fixture::{directory_escape as esc, navigation as nb, tree};
+use moho_abi::file_system::directory;
 
 use super::dir_capability_tests::{assert_verdict, attack_a_subtree};
 use super::shell_navigation_tests::{ALWAYS, navigate};

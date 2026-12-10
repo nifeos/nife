@@ -7,9 +7,10 @@
 //! Name: provisional (lane maintainer/files-over-1500, 2026-10-12 UTC), for the module and the
 //! file.
 
-use file_system_contract::{directory, extended_attribute, file_system};
 use file_system_fixture as fixture;
 use fixture::{directory_escape as esc, tree};
+use moho_abi::file_system;
+use moho_abi::file_system::{directory, extended_attribute};
 use user_mode_runtime::{call, exit, send};
 
 use crate::channel::{
@@ -255,8 +256,8 @@ fn probe_enumeration() -> u64 {
         // buffer with a length the server chose would be a panic this program cannot report.
         let n = (n as usize).min(buf.len());
         get_page(n, &mut buf);
-        for file_system_contract::directory_entry::Entry { name, .. } in
-            file_system_contract::directory_entry::iter(&buf[..n])
+        for moho_abi::file_system::directory_entry::Entry { name, .. } in
+            moho_abi::file_system::directory_entry::iter(&buf[..n])
         {
             for stranger in [
                 fixture::MOTD_NAME,

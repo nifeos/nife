@@ -64,4 +64,29 @@ unrelated paragraph
 Blocked-by: #2" \
 	"1"
 
-echo "blocked-by parsing: one number, several (comma or space separated), none, case-insensitivity, first-line-only"
+check "cross-repository reference is not nife's number" \
+	"Blocked-by: partsfoundry/static_elf#16" \
+	"partsfoundry/static_elf#16"
+
+check "bare, cross-repository and URL forms mixed, in order" \
+	"Blocked-by: #5, nifeos/basalt#7 https://github.com/partsfoundry/static_elf/pull/16, https://github.com/nifeos/nife/issues/9" \
+	"5 nifeos/basalt#7 partsfoundry/static_elf#16 nifeos/nife#9"
+
+check "URL alone" \
+	"Blocked-by: https://github.com/partsfoundry/dwms/pull/73" \
+	"partsfoundry/dwms#73"
+
+check "repository name with dot, dash and underscore" \
+	"Blocked-by: nifeos/nifeos.org#3, partsfoundry/crate-workflows#1" \
+	"nifeos/nifeos.org#3 partsfoundry/crate-workflows#1"
+
+checkrepo() {
+	got=$(nife_blocker_repo "$1" nifeos/nife)
+	[ "$got" = "$2" ] || { echo "$me: repo of $1: expected [$2], got [$got]" >&2; exit 1; }
+	got=$(nife_blocker_number "$1")
+	[ "$got" = "$3" ] || { echo "$me: number of $1: expected [$3], got [$got]" >&2; exit 1; }
+}
+checkrepo 1352 nifeos/nife 1352
+checkrepo partsfoundry/static_elf#16 partsfoundry/static_elf 16
+
+echo "blocked-by parsing: bare, cross-repository and URL forms, one number, several (comma or space separated), none, case-insensitivity, first-line-only"

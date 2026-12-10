@@ -36,7 +36,8 @@ workspace = true
 # variables into DECISIONS §111 (inert configuration is a read-only page)) and maps it read-only
 # into a std program the same way it does the clock page, so no party has its own copy of the layout
 # or the validated domains.
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "b710d5977191dd44a6f802eb9312369351e875c6", features = ["unstable"] }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "2db6ef61f3af520cd5a6e49667a38032898a9652", features = ["unstable"] }
+caretaker_start_conventions = { version = "0.1.0", path = "../crates/caretaker_start_conventions" }
 address_space_id = { version = "0.1.0", path = "../crates/address_space_id" }
 # The corruption canary's arm/check/disarm serialization (2026-08-15), lifted out of `sched.rs`
 # after its hand-written two-flag protocol raced: the kernel calls the loom-searched gate rather
@@ -125,7 +126,6 @@ primitive_benchmark_contract = { version = "0.1.0", path = "../crates/primitive_
 system_log_contract = { version = "0.1.0", path = "../crates/system_log_contract" }
 nifefs = { version = "0.1.0", path = "../crates/nifefs" }
 direct_memory_access_validator = { version = "0.1.0", path = "../crates/direct_memory_access_validator" }
-file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "bbb23be27de64a8a7ecb616dc969b6c1cd6969f7" }
 # Optional, and only for the `bench` feature's filesystem benchmark (see the feature below):
 # the throughput and walk shapes are test data since milestone 886 (the filesystem test fixture
 # moves to its own crate), and nothing that boots links them.
@@ -205,6 +205,9 @@ installed_programs = { version = "0.1.0", path = "../crates/installed_programs",
 screen_console = { version = "0.1.0", path = "../crates/screen_console" }
 page_tables = { version = "0.1.0", path = "../crates/page_tables" }
 memory_regions = { version = "0.1.0", path = "../crates/memory_regions" }
+# The region sweep's step (`user::reap_address_spaces_in_region`): which space goes, chosen and removed in
+# one borrow of the registry, so loom checks it against a concurrent bind and a host test counts it.
+address_space_sweep = { version = "0.1.0", path = "../crates/address_space_sweep" }
 # The socket contract (milestone 30, and 107's inbound half). The kernel's spawn service is what
 # *grants* a net server its listen ports, so it packs the grant with the same `listen_grant` the
 # server checks against rather than open-coding the layout of a word two programs must agree on.
@@ -359,6 +362,13 @@ disk_throughput = []
 # `script/board-image --extra-features disk_read_bench` builds it for the board. See
 # kernel/src/disk_read_bench.rs and nifeos/record:notes/jh7110-pci-express-bench.md. Name provisional.
 disk_read_bench = []
+# **The long ordering run of milestone 1058 (the outside review's findings land before its first
+# release)**: the `disk_read_bench` boot, but in place of the timed phase it issues 50 000 read commands and checks
+# every completion against the command submitted (command identifier, `SQHD`, `SQID`, phase tag,
+# status, and no field left stale from the lap before). Read-only, as `disk_read_bench` is.
+# `script/board-image --tftp --extra-features disk_read_bench_ordering` builds it for the board.
+# See kernel/src/disk_read_bench_ordering.rs. Name provisional.
+disk_read_bench_ordering = ["disk_read_bench"]
 # **Milestone 494 (a driver for the network card a PC actually has)'s bench boot**: after the tour,
 # bring up the `e1000e` NIC, print which IOMMU unit owns it, take a DHCP lease, drain a TCP stream
 # from the peer named at build time (`NIFE_NETWORK_BENCH_PEER=a.b.c.d:port`) and halt with one
