@@ -70,7 +70,7 @@ pub enum Driver {
     /// confinement.
     VirtualIoMmio,
     /// The JH7110's pulse-width-modulation audio converter (PWMDAC), fed by the chip's Synopsys
-    /// `DesignWare` AXI DMA engine, which the driver points at its ring.
+    /// `DesignWare` DMA engine, which the driver points at its ring.
     ///
     /// Name: provisional, minted 2026-12-10 (UTC) by milestone/1172-pwmdac-audio-out. Considered
     /// `DesignwareAxiDirectMemoryAccess` (names the engine, which other drivers will share, not
