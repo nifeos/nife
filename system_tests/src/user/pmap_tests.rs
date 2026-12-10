@@ -264,7 +264,7 @@ fn an_empty_slot_holds_no_capability_at_all() {
 /// The space is ended here the way its thread's reaper ends it since §249 (a running address space
 /// stays nameable): `take_user_address_space` takes it out of the registry, and it drops. A
 /// capability minted before that still decodes to the same `name`; the system call handler's
-/// `user_address_space_root` lookup is what actually notices the space is gone, and the documented
+/// `with_user_address_space` lookup is what actually notices the space is gone, and the documented
 /// answer is `DONE`, symmetric to `sched::survey_supervised`'s "before the scheduler exists there
 /// is no domain to report."
 #[test_case]

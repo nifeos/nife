@@ -8,6 +8,8 @@
 use device_tree_blob::{DeviceTreeBlob, Error, Region};
 use jh7110_entropy::COMPATIBLES;
 
+use crate::root_register_regions;
+
 /// **Where the tree puts the TRNG**: its register window, its interrupt line if the tree gives
 /// one, which spelling matched, and what `status` says. [`discover`] fills it in, reading every
 /// property from the one node whose `compatible` matched.
@@ -57,13 +59,15 @@ pub struct Discovered {
 pub fn discover(tree: &DeviceTreeBlob<'_>) -> Result<Option<Discovered>, Error> {
     for compatible in COMPATIBLES {
         let mut regions = [Region::new(0, 0); 1];
-        if tree.node_register_regions_compatible(compatible, &mut regions)? == 0 {
+        let Some((node, 1..)) =
+            root_register_regions::of_compatible(tree, compatible, &mut regions)?
+        else {
             continue;
-        }
-        let interrupt = tree
-            .node_property_compatible(compatible, b"interrupts")?
+        };
+        let interrupt = node
+            .property(b"interrupts")
             .and_then(jh7110_entropy::interrupt_line);
-        let status = tree.node_property_compatible(compatible, b"status")?;
+        let status = node.property(b"status");
         return Ok(Some(Discovered {
             registers_physical_address: regions[0].start(),
             registers_size_bytes: regions[0].size_bytes(),

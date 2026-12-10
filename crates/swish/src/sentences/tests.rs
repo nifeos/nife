@@ -22,6 +22,14 @@ fn a_vouch_answer_says_what_is_live() {
         shown(|o| write_vouch(S::StoreFailed, 2, o)),
         "  could not write the installed programs; generation 2 is live\n"
     );
+    assert_eq!(
+        shown(|o| write_vouch(S::TooLarge, 2, o)),
+        "  refused: that file is larger than this system takes; generation 2 is live\n"
+    );
+    assert_eq!(
+        shown(|o| write_vouch(S::NoMemory, 0, o)),
+        "  this shell could not lend the progenitor room for its copy; nothing is installed\n"
+    );
 }
 
 #[test]
@@ -99,6 +107,32 @@ fn a_program_missing_from_the_image_is_not_reported_as_out_of_memory() {
         spawn_failure_sentence(spawn_protocol::SPAWN_FAILED),
         b"  could not spawn (the progenitor is out of memory)\n"
     );
+}
+
+/// **An image too large to build, and one the held region could not hold, read as refusals of
+/// their own** (the image-bound ruling of 2026-12-09 UTC) through every drain, rather than as a
+/// program's answer.
+#[test]
+fn too_large_and_no_memory_are_spawns_not_built() {
+    let program = Program::LeastAuthorityDemo;
+    for (answer, said) in [
+        (
+            spawn_protocol::SPAWN_TOO_LARGE,
+            "  could not spawn (that program is larger than this system builds)\n",
+        ),
+        (
+            spawn_protocol::SPAWN_NO_MEMORY,
+            "  could not spawn (the region this shell held for it is too small)\n",
+        ),
+    ] {
+        assert!(was_not_spawned(answer));
+        assert_eq!(
+            shown(|o| write_outcome(program, &endowment(program), answer, o)),
+            said
+        );
+    }
+    assert!(!was_not_spawned(spawn_protocol::SPAWN_UNVOUCHED));
+    assert!(!was_not_spawned(49));
 }
 
 #[test]

@@ -1,0 +1,23 @@
+Falsifies `kernel::sched::tests::a_resumed_sweep_examines_each_entry_once`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect: `next_slot_in` ignores its `from` argument and walks from slot 0, so every region
+sweep that resumes at the slot after a victim rescans the whole table instead, and the sweep is
+quadratic in the table again.
+
+Expected to fail: "the resumed sweep examined an entry more than once".
+
+diff --git a/kernel/src/sched/region_reaping.rs b/kernel/src/sched/region_reaping.rs
+index c590d4c5e7..532e91c99a 100644
+--- a/kernel/src/sched/region_reaping.rs
++++ b/kernel/src/sched/region_reaping.rs
+@@ -138,7 +138,7 @@ pub(super) fn next_slot_in<T, const N: usize>(
+     doomed: impl Fn(&T) -> bool,
+ ) -> Option<(usize, generational_table::Key<T>)> {
+     table
+-        .iter_from_slot_index(from)
++        .iter_from_slot_index(from & 0)
+         .find(|&(_, _, entry)| doomed(entry))
+         .map(|(slot, key, _)| (slot, key))
+ }

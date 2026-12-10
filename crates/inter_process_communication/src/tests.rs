@@ -355,6 +355,71 @@ fn a_queued_receiver_can_be_removed_from_the_middle() {
     );
 }
 
+/// **A receiver the caller knows is queued leaves without a walk.** The kernel unlinks a thread
+/// bound to a notification from the receiver queue it parked on, under the global IPC lock and,
+/// on the interrupt path, with interrupts masked, so the unlink must not cost a walk past every
+/// receiver queued ahead of it. `remove_receiver_unchecked` of the last of 1,000 receivers
+/// reaches no more links than of the last of 2, where the checked `remove_receiver` reaches one
+/// per receiver ahead. The survivors keep their order and the tag returns to `Nobody` after the
+/// last.
+#[test]
+fn a_known_receiver_leaves_without_a_walk() {
+    use test_node::LINKS_REACHED;
+
+    /// Queue `count` receivers, then take the last off with `remove`, counting the links the
+    /// removal reaches. Returns that count and the rendezvous with the survivors.
+    fn reached(
+        nodes: &mut [Owned],
+        remove: impl FnOnce(&mut Rendezvous<N>, NonNull<N>) -> Option<Unqueued<N>>,
+    ) -> (usize, Rendezvous<N>) {
+        let mut e: Rendezvous<N> = Rendezvous::new();
+        let last = NonNull::from(&mut **nodes.last_mut().unwrap());
+        for n in nodes.iter_mut() {
+            assert_eq!(e.receive(token(n)), ReceiveVerdict::Blocked);
+        }
+        LINKS_REACHED.set(0);
+        let found = remove(&mut e, last);
+        let links = LINKS_REACHED.get();
+        assert!(
+            found.is_some_and(|t| t == last),
+            "the last receiver was queued"
+        );
+        (links, e)
+    }
+    // SAFETY: `reached` queued the victim on this rendezvous's receiver queue, and nothing took
+    // it off before the call.
+    let unchecked = |e: &mut Rendezvous<N>, v| unsafe { e.remove_receiver_unchecked(v) };
+
+    let mut two: Vec<Owned> = (0..2).map(|_| node()).collect();
+    let (short, e) = reached(&mut two, unchecked);
+    assert_eq!(e.debug_counts(), counts(0, 1, 0));
+    let mut many: Vec<Owned> = (0..1000).map(|_| node()).collect();
+    let (long, mut e) = reached(&mut many, unchecked);
+    assert_eq!(
+        short, long,
+        "the unchecked removal reached more links behind a longer queue"
+    );
+    assert!(long <= 8, "the unchecked removal reached {long} links");
+    assert_eq!(e.debug_counts(), counts(0, 999, 0));
+    // The survivors leave in the order they came.
+    for n in &mut many[..999] {
+        let p = NonNull::from(&mut **n);
+        // SAFETY: `n` is still queued here: only the last receiver has left.
+        assert!(unsafe { e.remove_receiver_unchecked(p) }.is_some_and(|t| t == p));
+    }
+    assert!(
+        e.is_idle(),
+        "the tag did not return to Nobody after the last receiver"
+    );
+
+    let mut checked: Vec<Owned> = (0..1000).map(|_| node()).collect();
+    let (walked, _e) = reached(&mut checked, |e, v| e.remove_receiver(v));
+    assert!(
+        walked >= 999,
+        "the checked removal reached only {walked} links"
+    );
+}
+
 /// Removing the *only* queued receiver leaves the rendezvous idle rather than a queue with a
 /// stale tail, the same drained-to-empty check `remove_sender` carries. A lone blocked server
 /// is the common shape of the thread milestone 133 ends.
@@ -431,4 +496,52 @@ fn a_tag_naming_an_empty_queue_breaks_the_invariant() {
     assert!(!e.one_queue_invariant_holds());
     e.waiting = rendezvous::Waiting::Receivers(Queue::new());
     assert!(!e.one_queue_invariant_holds());
+}
+
+/// **`next_sender` names the sender the next `receive` collects, and collects nothing itself.**
+/// It is `None` with nobody queued, the head of the queue (not the newest) while senders wait, and
+/// `None` while a counted signal comes first, because that receive drains the signal instead.
+#[test]
+fn next_sender_names_what_the_next_receive_collects() {
+    let (mut a, mut b, mut r) = (node(), node(), node());
+    let (first_sender, second_sender) = (NonNull::from(&mut *a), NonNull::from(&mut *b));
+    let (first_token, second_token, receiver_token) = (token(&mut a), token(&mut b), token(&mut r));
+    let mut rendezvous: Rendezvous<N> = Rendezvous::new();
+
+    assert!(
+        rendezvous.next_sender().is_none(),
+        "an empty rendezvous has no next sender"
+    );
+    assert_eq!(rendezvous.send(first_token), SendVerdict::Blocked);
+    assert_eq!(rendezvous.send(second_token), SendVerdict::Blocked);
+    assert!(
+        rendezvous.next_sender() == Some(first_sender),
+        "the head of the queue, not the newest"
+    );
+    assert!(
+        rendezvous.next_sender() == Some(first_sender),
+        "looking collects nothing"
+    );
+
+    assert!(rendezvous.signal().is_none()); // counted: no receiver waits
+    assert!(
+        rendezvous.next_sender().is_none(),
+        "a pending signal comes before every sender"
+    );
+    let ReceiveVerdict::Signal(receiver_token) = rendezvous.receive(receiver_token) else {
+        panic!("the pending signal was not drained first")
+    };
+
+    assert!(rendezvous.next_sender() == Some(first_sender));
+    let ReceiveVerdict::FromSender(first, receiver_token) = rendezvous.receive(receiver_token)
+    else {
+        panic!("no sender collected")
+    };
+    assert!(first == first_sender);
+    assert!(rendezvous.next_sender() == Some(second_sender));
+    let ReceiveVerdict::FromSender(second, _) = rendezvous.receive(receiver_token) else {
+        panic!("no sender collected")
+    };
+    assert!(second == second_sender);
+    assert!(rendezvous.next_sender().is_none());
 }

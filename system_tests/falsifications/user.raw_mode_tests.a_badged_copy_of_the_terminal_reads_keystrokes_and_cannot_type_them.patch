@@ -3,8 +3,8 @@ Falsifies `system_tests::user::raw_mode_tests::a_badged_copy_of_the_terminal_rea
 Architecture: aarch64, riscv64, x86_64
 
 Every leg: the change is in a userspace component, `components/src/line_editor.rs`,
-built for every ISA from one source; the table it reads is `terminal_contract::admits`, which
-nife takes from `partsfoundry/terminal_contract` by rev.
+built for every ISA from one source; the table it reads is `moho_abi::terminal::admits`, which
+nife takes from `moho_abi`.
 
 The defect this restores is the one milestone 709 closes: the boot line discipline served every
 request the same whatever the badge on the capability that sent it, so a `graphical_terminal`
@@ -13,7 +13,7 @@ reads with `OPERATION_READLINE`. The patch lets the raw-only badge past the serv
 allowlist whole (`badge == proto::RAW_ONLY_BADGE ||` ahead of `proto::admits`), which is that
 guard removed for this badge.
 
-Expected to fail: `assert_eq!(r[0], BAD_REQUEST, "a badged holder's OPERATION_BYTES was served (r0 = 0):
+Expected to fail: `assert_eq!(r[0], Code::PermissionDenied.word() as u64, "a badged holder's OPERATION_BYTES was served (r0 = 0):
 it can type a line the boot shell reads")`, the first assertion in the test. Under the patch the
 discipline answers `0` and queues `ls`.
 
@@ -25,15 +25,14 @@ badges and operations (`proto::Badge::RAW_ONLY`, `proto::Operation::QUIESCE`), s
 them so. The mutation is unchanged.
 
 diff --git a/components/src/line_editor.rs b/components/src/line_editor.rs
-index 188e925bd..d09ffde39 100644
 --- a/components/src/line_editor.rs
 +++ b/components/src/line_editor.rs
-@@ -160,7 +160,7 @@ fn start(mode: u64, control: u64, start: u64) -> ! {
-             reply(slot, proto::BAD_REQUEST, 0);
-             continue;
+@@ -165,7 +165,7 @@
+                 continue;
+             }
          };
 -        if !proto::admits(proto::Badge::from(badge), operation) {
 +        if !(proto::Badge::from(badge) == proto::Badge::RAW_ONLY || proto::admits(proto::Badge::from(badge), operation)) {
-             reply(slot, proto::BAD_REQUEST, 0);
+             reply(slot, refuse(Code::PermissionDenied), 0);
              continue;
          }

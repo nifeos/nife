@@ -13,7 +13,7 @@ use super::*;
 /// does is park in `RECEIVE` on the shell's spawn channel for the life of the boot.
 ///
 /// `initial_ramdisk_len` is the archive length the kernel passed at entry; `fs_rights` is the
-/// `file_system_contract::directory` rights the file-service endpoint carries, and 0 means this
+/// `moho_abi::file_system::directory` rights the file-service endpoint carries, and 0 means this
 /// boot attached no disk (so `fs_ep` and `fs_page` are empty). `uart_shape` is the console UART's
 /// register shape as the kernel passed it (`moho_abi::uart`), handed on to the console and input
 /// drivers. `mounted_tree`, when `Some` and its slots hold something, is the shell's second mounted
@@ -129,9 +129,6 @@ pub fn boot(
     let endowment = g.with_file_endpoint(tree.file_endpoint.unwrap_or(g.fs_ep));
     let g = &endowment;
 
-    // 4. The shell, holding its own untyped budget so `run --mem N` grants from memory that is the
-    // shell's. Its slots, the filesystem's and the clock's among them, are [`build_shell`]'s.
-    let sh_budget = must(memory_region_split(ut, SH_BUDGET_PAGES));
     let w = Wiring {
         g,
         ut,
@@ -140,6 +137,12 @@ pub fn boot(
         early: tree.early,
         kernel_version,
     };
+    let term_sink = start_sink_adapter(&w, p.sink_elf.as_ref());
+    let login = start_login_stack(&w, &p.login, table, devices.entropy.client);
+
+    // 4. The shell, holding its own untyped budget so `run --mem N` grants from memory that is the
+    // shell's. Its slots, the filesystem's and the clock's among them, are [`build_shell`]'s.
+    let sh_budget = split_shell_budget(ut);
     // Meaningless without a first tree, whose page the second shares.
     let mounted_tree = mounted_tree.or(tree.disk_tree).filter(|_| w.with_fs);
     let (shell, sh_clock_slot) = build_shell(&w, &sh_elf, chan, sh_budget);
@@ -156,8 +159,6 @@ pub fn boot(
         page: g.fs_page,
     });
 
-    let term_sink = start_sink_adapter(&w, p.sink_elf.as_ref());
-    let login = start_login_stack(&w, &p.login, table, devices.entropy.client);
     let (kept, window) = give_away_budget(&w, shell.tcb, login.run_unvouched);
     print_self_test(&window, &self_test);
     tree.refusals.announce(&window);
@@ -194,6 +195,19 @@ pub fn boot(
         },
         p.fs_scoped,
     )
+}
+
+/// **The shell's own region**, split from `ut`, the progenitor's untyped region. Called after every
+/// other boot server is built, so the budget is sized from what they left; the pools the giveaway
+/// keeps come off first ([`shell_budget_pages`]). Returns the new region's slot, and traps when the
+/// split is refused, as every boot step does.
+fn split_shell_budget(ut: u64) -> u64 {
+    let free = user_mode_runtime::memory_region_usage(ut, moho_abi::usage::SIZE_PAGES)
+        - user_mode_runtime::memory_region_usage(ut, moho_abi::usage::COMMITTED);
+    must(memory_region_split(
+        ut,
+        shell_budget_pages(free.max(0) as u64),
+    ))
 }
 
 /// Say what the boot decided, before the prompt: the measurement, how directory grants are
@@ -346,7 +360,7 @@ fn spawn_channels(
         deaths: chan.deaths,
         own_ut: kept.own_ut,
         jobs_ut: kept.jobs_ut,
-        images_ut: kept.images_ut,
+        table_generations: kept.table_generations,
         clock_page: w.g.clock_page,
         config_page: w.g.config_page,
         // The terminal's sink, if this initial ramdisk carried an adapter to serve it. This is

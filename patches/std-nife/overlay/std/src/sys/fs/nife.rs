@@ -1,5 +1,5 @@
 //! `std::fs` for nife (milestone 27 phase two): `File` bound to the FS-service contract
-//! (DECISIONS §27, `crates/file_system_contract`). See notes/std/fs.md and notes/std/fs-descent.md.
+//! (DECISIONS §27, `moho_abi::file_system`). See notes/std/fs.md and notes/std/fs-descent.md.
 //!
 //! There is no global namespace. A std program holds a **directory capability** (the FS-service
 //! endpoint, slot 4 of the std slot convention in `pal/nife/rt.rs`), and `File::open("foo")` means
@@ -36,7 +36,14 @@ use crate::fs::TryLockError;
 use crate::io::{self, BorrowedCursor, IoSlice, IoSliceMut, SeekFrom};
 use crate::path::{Component, Path, PathBuf};
 use crate::sync::atomic::{AtomicU8, AtomicU64, Ordering};
-use crate::sys::pal::nife::fsproto::{self, file_system as proto};
+use crate::sys::pal::nife::moho_abi::file_system as proto;
+/// The protocol's names, as this PAL reads them: the file protocol and its submodules, and the
+/// services' error table. `moho_abi` carries all of them; this module only keeps the paths short.
+mod fsproto {
+    pub(super) use crate::sys::pal::nife::moho_abi::file_system::{
+        PAGE_BYTES, directory, directory_entry, extended_attribute, verb, volume_statistics,
+    };
+}
 use crate::sys::pal::nife::moho_abi::service_error;
 use crate::sys::pal::nife::rt;
 use crate::sys::time::{SystemTime, UNIX_EPOCH};

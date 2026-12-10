@@ -423,27 +423,30 @@ pub(super) fn hand_over_label(receiver: &crate::thread::Thread, label: u64) {
     }
 }
 
-/// **The `x4` a receive returns for a `CALL` whose Reply landed at `slot`** (milestone 706 (a
-/// `CALL` server can tell a Reply from a delegation), DECISIONS §245 (a `CALL` server tells a Reply
-/// from a delegation)): `moho_abi::rendezvous::REPLY_DELIVERED` when the Reply was installed, `0` when
-/// the receiver's table was full and there is no Reply to name. Written only on the two paths a
-/// `CALL` reaches a receiver (`ipc_call_badged`'s rendezvous and `inter_process_communication_receive_capability`'s collect of a
-/// parked caller), so a `SEND_CAPABILITY` delegation, which reaches the same `x1`, never carries it.
-#[inline(always)]
-pub(super) fn reply_tag(slot: u64) -> u64 {
-    if slot == NO_CAPABILITY {
-        0
-    } else {
-        moho_abi::rendezvous::REPLY_DELIVERED
-    }
+/// **Refuse a parked `RECEIVE_CAPABILITY` whose table has no room for what a sender carries**
+/// (architect ruling, 2026-12-09 UTC, option B): the receiver wakes to `TableFull`
+/// ([`set_receive_table_full`]) and the sender, which met it in `send`, tries the next receiver or
+/// queues as an ordinary sender, so a later receive that has made room collects it. Nothing is
+/// dropped: neither the `CALL`'s Reply nor the delegated capability left the sender.
+///
+/// `#[cold]`: a server receiving into a full table is a fault in the server, never the round trip.
+///
+/// The caller holds `IPC_TABLES`; `send` has already popped `receiver` and its token is home.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane ipc-full-table-refuses.
+#[cold]
+#[inline(never)]
+fn refuse_full_receiver(sched: &mut IpcTables, receiver: ThreadId) {
+    set_receive_table_full(sched, receiver);
+    wake(sched, receiver);
 }
 
 /// **Send a `capability` the caller minted, plus one `data` word and `badge`, to `ep`.**
 ///
 /// A receiver parked in `RECEIVE_CAPABILITY` gets the capability filed in its table and the slot in its
 /// mailbox, and is woken; a plain `RECEIVE` gets the data word and no capability. Otherwise the
-/// word and the capability are parked for a later receiver. A full receiver table drops the
-/// capability and reports `NO_CAPABILITY`. A copy of a held capability goes through [`inter_process_communication_delegate_capability`]
+/// word and the capability are parked for a later receiver. A receiver whose table has no room is
+/// refused with `TableFull` and the capability stays with the sender ([`refuse_full_receiver`]). A copy of a held capability goes through [`inter_process_communication_delegate_capability`]
 /// ([`Delegation`]); only system tests call this, hence the `allow`.
 ///
 /// Name: provisional, minted 2026-10-27 (UTC) by lane capability-sweep-3. Spelled out from
@@ -502,46 +505,56 @@ pub(super) fn inter_process_communication_send_capability_from(
             set_ipc_aborted(sched, current);
             return Ok(()); // stale rendezvous: aborted, system call layer errors
         };
-        // As in ipc_send.
-        match rendezvous.send(take_token(sched, current)) {
-            inter_process_communication::SendVerdict::Rendezvous(receiver, me) => {
-                hold_token(me);
-                let receiver = hold_token(receiver);
-                let (r, capabilities) = sched.threads.get_mut_with_capabilities(receiver).unwrap();
-                if r.receiving_capability {
-                    let slot = deliver_capability(capabilities, capability);
-                    // Word 3 carries the sender's badge (milestone 599 (a frame per filesystem client channel)): the same store that used to
-                    // write a zero here, so RECEIVE_CAPABILITY surfaces it at no extra instruction on this path.
-                    r.mailbox = [data, slot, 0, badge, 0];
-                    // A capability was installed, so RECEIVE_CAPABILITY's x1 is a real slot (milestone 634 (a plain SEND
-                    // received by RECEIVE_CAP never hands the receiver a sender-chosen slot)).
-                    r.capability_delivered = true;
-                } else {
-                    // A plain RECEIVE takes no capability (§246 (a plain `RECEIVE` never takes a
-                    // capability), PROVISIONAL number): the data word arrives, the copy is dropped,
-                    // and the sender keeps its own.
-                    r.mailbox = [data, 0, 0, badge, 0];
+        // As in ipc_send. A receiver whose table cannot take the capability is refused and the
+        // next one tried, until one takes it or this sender queues (`refuse_full_receiver`).
+        let mut token = take_token(sched, current);
+        loop {
+            match rendezvous.send(token) {
+                inter_process_communication::SendVerdict::Rendezvous(receiver, me) => {
+                    hold_token(me);
+                    let receiver = hold_token(receiver);
+                    let (r, capabilities) =
+                        sched.threads.get_mut_with_capabilities(receiver).unwrap();
+                    if r.receiving_capability {
+                        let slot = deliver_capability(capabilities, capability);
+                        if slot == NO_CAPABILITY {
+                            refuse_full_receiver(sched, receiver);
+                            token = take_token(sched, current);
+                            continue;
+                        }
+                        // Word 3 carries the sender's badge (milestone 599 (a frame per filesystem client channel)): the same store that used to
+                        // write a zero here, so RECEIVE_CAPABILITY surfaces it at no extra instruction on this path.
+                        r.mailbox = [data, slot, 0, badge, 0];
+                        // A capability was installed, so RECEIVE_CAPABILITY's x1 is a real slot (milestone 634 (a plain SEND
+                        // received by RECEIVE_CAP never hands the receiver a sender-chosen slot)).
+                        r.capability_delivered = true;
+                    } else {
+                        // A plain RECEIVE takes no capability (§246 (a plain `RECEIVE` never takes a
+                        // capability), PROVISIONAL number): the data word arrives, the copy is dropped,
+                        // and the sender keeps its own.
+                        r.mailbox = [data, 0, 0, badge, 0];
+                    }
+                    r.handshake.serve(); // delivered: this wake passes the boot-8 gate
+                    trace::record(trace::Event::Served, receiver, 3);
+                    wake(sched, receiver);
+                    break false;
                 }
-                r.handshake.serve(); // delivered: this wake passes the boot-8 gate
-                trace::record(trace::Event::Served, receiver, 3);
-                wake(sched, receiver);
-                false
-            }
-            inter_process_communication::SendVerdict::Blocked => {
-                // `send` queued `current`; we park the data word and the capability to hand over.
-                // Word 3 is the badge, read back by the eventual RECEIVE_CAPABILITY (milestone 599).
-                let me = sched.threads.get_mut(current).unwrap();
-                me.mailbox = [data, 0, 0, badge, 0];
-                me.outgoing_capability = Some(capability);
-                me.handshake.park(Wait::Rendezvous(ep, WaitRole::Sender)); // only a collecting receiver may wake us
-                trace::record(trace::Event::BlockSelf, current, ep as u8);
-                true
-            }
-            // As in `ipc_send`. The capability stays with the sender: it was never moved.
-            inter_process_communication::SendVerdict::Refused(me) => {
-                hold_token(me);
-                set_ipc_refused(sched, current);
-                false
+                inter_process_communication::SendVerdict::Blocked => {
+                    // `send` queued `current`; we park the data word and the capability to hand over.
+                    // Word 3 is the badge, read back by the eventual RECEIVE_CAPABILITY (milestone 599).
+                    let me = sched.threads.get_mut(current).unwrap();
+                    me.mailbox = [data, 0, 0, badge, 0];
+                    me.outgoing_capability = Some(capability);
+                    me.handshake.park(Wait::Rendezvous(ep, WaitRole::Sender)); // only a collecting receiver may wake us
+                    trace::record(trace::Event::BlockSelf, current, ep as u8);
+                    break true;
+                }
+                // As in `ipc_send`. The capability stays with the sender: it was never moved.
+                inter_process_communication::SendVerdict::Refused(me) => {
+                    hold_token(me);
+                    set_ipc_refused(sched, current);
+                    break false;
+                }
             }
         }
     };
@@ -553,7 +566,8 @@ pub(super) fn inter_process_communication_send_capability_from(
 }
 
 /// **File a capability an IPC is delivering in the receiving thread's table**, or [`NO_CAPABILITY`] if the
-/// table is full (the receiver still gets the data words). Caller holds `IPC_TABLES`; this takes the
+/// table is full, in which case every caller refuses the delivery and the capability stays with its
+/// sender (architect ruling, 2026-12-09 UTC, option B). Caller holds `IPC_TABLES`; this takes the
 /// table's own lock beneath it (rank 60 then 57, `sync::rank::CAPABILITY_TABLE`).
 ///
 /// **Out of line, one copy for the three delivering paths** (`inter_process_communication_send_capability`, `ipc_call`'s hand-off
@@ -575,6 +589,99 @@ pub(super) fn deliver_capability(
         .map_or(NO_CAPABILITY, capability_table::Key::bits)
 }
 
+/// **File the capability the sender a receive on `rendezvous` would collect carries**, in
+/// `receiver`'s table, before the receive collects it. Returns the slot, [`NO_CAPABILITY`] when that
+/// sender carries none or no sender would be collected, and `Err` when the table is full, with
+/// nothing changed: the sender stays queued and keeps its capability (architect ruling,
+/// 2026-12-09 UTC, option B). The insert is the check, so a sibling thread sharing the table
+/// cannot fill it between a check and the filing.
+///
+/// [`Rendezvous::next_sender`] names exactly the sender the next `receive` collects (its Kani
+/// proof), so the copy filed here belongs to the sender the caller then collects.
+///
+/// Caller holds `IPC_TABLES`; takes `receiver`'s table lock beneath it.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane ipc-full-table-refuses.
+#[inline(always)]
+pub(super) fn file_next_senders_capability(
+    sched: &mut IpcTables,
+    rendezvous: &Rendezvous,
+    receiver: ThreadId,
+) -> Result<u64, ()> {
+    let Some(head) = rendezvous.next_sender() else {
+        return Ok(NO_CAPABILITY);
+    };
+    // SAFETY: a queued thread is live while its token is queued (`Threads::mint_token`'s first
+    // obligation), `IPC_TABLES` (held by the caller) serializes access to every `Thread`, and
+    // only the id is read, through a pointer no other live reference aliases mutably.
+    let sender = unsafe { (*head.as_ptr()).id };
+    let Some(capability) = sched
+        .threads
+        .get(sender)
+        .and_then(|s| s.outgoing_capability)
+    else {
+        return Ok(NO_CAPABILITY);
+    };
+    let table = sched
+        .threads
+        .capabilities(receiver)
+        .expect("running thread");
+    match deliver_capability(table, capability) {
+        NO_CAPABILITY => Err(()),
+        slot => Ok(slot),
+    }
+}
+
+/// **Finish a receive that collected `sender`**, whose capability (if it carried one) is already
+/// filed at `slot` by [`file_next_senders_capability`]. Returns the five words as
+/// `RECEIVE_CAPABILITY` returns them: `x0` word 0, `x1` the slot, `x2` word 1 (0 for a
+/// `SEND_CAPABILITY`), `x3` the sender's badge (milestone 599), and `x4`
+/// `moho_abi::rendezvous::REPLY_DELIVERED` exactly when `x1` is this caller's Reply (milestone
+/// 706), else 0.
+///
+/// A caller's staged capability is the one-shot Reply the kernel minted for its `CALL` (§12), and
+/// it stays blocked awaiting its answer. A `SEND_CAPABILITY` sender's send is complete, so it is
+/// woken, unless it is a corpse, which waits on nothing now and is never woken (as in
+/// [`collected_without_serving`]).
+///
+/// Caller holds `IPC_TABLES`; `rendezvous.receive` has already popped `sender`.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane ipc-full-table-refuses.
+#[inline(always)]
+pub(super) fn collected_sender_delivery(
+    sched: &mut IpcTables,
+    sender: ThreadId,
+    slot: u64,
+) -> [u64; 5] {
+    let s = sched.threads.get_mut(sender).unwrap();
+    let msg = s.mailbox;
+    let capability = s.outgoing_capability.take();
+    debug_assert_eq!(
+        capability.is_some(),
+        slot != NO_CAPABILITY,
+        "a collected sender's capability was not the one filed for it"
+    );
+    let is_reply = matches!(capability, Some(c) if matches!(*c.object(), crate::capability_object::Object::Reply(..)));
+    if is_reply {
+        return [
+            msg[0],
+            slot,
+            msg[1],
+            msg[3],
+            moho_abi::rendezvous::REPLY_DELIVERED,
+        ];
+    }
+    if s.handshake.state == State::Dead {
+        s.handshake.wait_on = None;
+    } else {
+        // Collected: the sender's rendezvous is complete (the boot-8 gate).
+        s.handshake.serve();
+        trace::record(trace::Event::Served, sender, 4);
+        wake(sched, sender);
+    }
+    [msg[0], slot, msg[1], msg[3], 0]
+}
+
 /// **Receive a data word and, if one was sent, a capability.** The mirror of [`inter_process_communication_send_capability`], and
 /// the receiver's half of delegation. Returns `[data, received_slot, w1, badge]`, where
 /// `received_slot` is where an incoming capability landed in *our* capability table, or [`NO_CAPABILITY`]
@@ -583,6 +690,16 @@ pub(super) fn deliver_capability(
 ///
 /// A capability-carrying send and this share the ordinary sender/receiver queues, so either side
 /// may arrive first, exactly as with the plain path.
+///
+/// **A full table refuses the delivery, not the sender** (ruled 2026-12-09 UTC, option B). When
+/// the next sender's Reply or delegated capability has no room here, this returns a placeholder
+/// with `take_ipc_aborted` and `take_receive_table_full` set (`TableFull` to user mode) and the sender
+/// stays queued, untouched. Sends that carry no capability need no slot and are delivered as ever.
+///
+/// # BUGS
+/// - The kernel's own callers (keyboard service, IPC bench, stack-depth probe) do not read
+///   `take_ipc_aborted`; a refusal reaches them as placeholder words. None fills its table today.
+///
 // In the pinned hot section: milestone 796 (pin the hot trap path's placement).
 /// Name: provisional, minted 2026-10-27 (UTC) by lane capability-sweep-3. Spelled out from
 /// `inter_process_communication_receive_capability` under the capability ruling of 2026-10-06 (UTC).
@@ -611,6 +728,14 @@ pub fn inter_process_communication_receive_capability(ep: RendezvousId) -> [u64;
             hold_token(token);
             Some(bound_delivery(word))
         } else {
+            // What the sender this receive would collect carries is filed first, and the insert
+            // is the check (architect ruling, 2026-12-09 UTC, option B): a full table refuses this
+            // receive with `TableFull` and the sender stays queued, untouched.
+            let Ok(slot) = file_next_senders_capability(sched, rendezvous, current) else {
+                hold_token(token);
+                set_receive_table_full(sched, current);
+                return [0, 0, 0, 0, 0]; // refused: the system call layer answers TableFull
+            };
             match rendezvous.receive(token) {
                 // An interrupt signal is not a delegation; it carries no capability and no badge.
                 inter_process_communication::ReceiveVerdict::Signal(me) => {
@@ -620,44 +745,7 @@ pub fn inter_process_communication_receive_capability(ep: RendezvousId) -> [u64;
                 inter_process_communication::ReceiveVerdict::FromSender(sender, me) => {
                     hold_token(me);
                     let sender = hold_token(sender);
-                    let msg = sched.threads.get(sender).unwrap().mailbox;
-                    let capability = sched
-                        .threads
-                        .get_mut(sender)
-                        .unwrap()
-                        .outgoing_capability
-                        .take();
-                    // A caller's outgoing cap is the one-shot Reply the kernel minted for its CALL (§12); a
-                    // SEND_CAPABILITY sender's is the capability it chose to delegate. The difference is liveness:
-                    // a caller stays blocked awaiting its reply, so it must NOT be woken here; a SEND_CAPABILITY
-                    // sender's rendezvous is complete the moment we take the cap.
-                    let is_reply = matches!(capability, Some(c) if matches!(*c.object(), crate::capability_object::Object::Reply(..)));
-                    let slot = match capability {
-                        Some(c) => {
-                            deliver_capability(sched.threads.capabilities(current).unwrap(), c)
-                        }
-                        None => NO_CAPABILITY,
-                    };
-                    if !is_reply {
-                        let s = sched.threads.get_mut(sender).unwrap();
-                        if s.handshake.state == State::Dead {
-                            // A corpse waits on nothing now and is never woken, as in
-                            // [`collected_without_serving`]; only a plain `RECEIVE` is documented
-                            // to deliver its label.
-                            s.handshake.wait_on = None;
-                        } else {
-                            // Collected: the sender's rendezvous is complete (the boot-8 gate).
-                            s.handshake.serve();
-                            trace::record(trace::Event::Served, sender, 4);
-                            wake(sched, sender);
-                        }
-                    }
-                    // x0 = word0, x1 = the delivered slot, x2 = word1 (a CALL's second word; 0 for a plain
-                    // SEND_CAPABILITY, whose sender parked mailbox[1] = 0), x3 = the sender's badge (msg[3],
-                    // milestone 599), x4 = REPLY_DELIVERED iff x1 is this caller's Reply (milestone
-                    // 706), else 0. Never BOUND: that is the arm above.
-                    let tag = if is_reply { reply_tag(slot) } else { 0 };
-                    Some([msg[0], slot, msg[1], msg[3], tag])
+                    Some(collected_sender_delivery(sched, sender, slot))
                 }
                 inter_process_communication::ReceiveVerdict::Blocked => {
                     let me = sched.threads.get_mut(current).unwrap();
@@ -718,8 +806,7 @@ pub fn inter_process_communication_receive_capability(ep: RendezvousId) -> [u64;
 /// nifeos/record:notes/scheduler/rendezvous.md.
 ///
 /// # BUGS
-/// - A live server that never replies, or had no room for the Reply, blocks its caller forever:
-///   a `CALL` has no deadline. One that can no longer answer frees it ([`strand_reply_caller`]).
+/// - A live server that never replies blocks its caller forever: a `CALL` has no deadline. One that can no longer answer frees it ([`strand_reply_caller`]).
 // Inlined so the unbadged fastpath (`ipc_call_reply`, the shape real services run and the one
 // `script/icount` measures) gains no call frame: this forwards to `ipc_call_badged` with badge 0,
 // which writes the same mailbox word 3 it always did.
@@ -761,46 +848,65 @@ pub fn ipc_call_badged(ep: RendezvousId, msg: [u64; 2], badge: u64) -> [u64; 3] 
         // As in ipc_send; a caller queued here is Blocked until its Reply arrives. A caller that
         // meets a server is blocked too, but on nothing, so its token goes home to its TCB, where
         // the reply's wake finds it.
-        match rendezvous.send(take_token(sched, current)) {
-            inter_process_communication::SendVerdict::Rendezvous(receiver, me) => {
-                hold_token(me);
-                let receiver = hold_token(receiver);
-                // A server is parked in RECEIVE_CAPABILITY: hand it the reply cap and the two words now.
-                let (r, capabilities) = sched.threads.get_mut_with_capabilities(receiver).unwrap();
-                if !r.receiving_capability {
-                    // A plain RECEIVE cannot hold the Reply, so this CALL is answered `Gone`
-                    // (§246, PROVISIONAL number). Out of line: no server in the tree does this.
-                    call_meets_plain_receive(sched, receiver, current, msg, badge);
+        // A server whose table cannot take the Reply is refused and the next one tried, until one
+        // takes it or this caller queues as a sender (`refuse_full_receiver`).
+        let mut token = take_token(sched, current);
+        loop {
+            match rendezvous.send(token) {
+                inter_process_communication::SendVerdict::Rendezvous(receiver, me) => {
+                    hold_token(me);
+                    let receiver = hold_token(receiver);
+                    // A server is parked in RECEIVE_CAPABILITY: hand it the reply cap and the two words now.
+                    let (r, capabilities) =
+                        sched.threads.get_mut_with_capabilities(receiver).unwrap();
+                    if !r.receiving_capability {
+                        // A plain RECEIVE cannot hold the Reply, so this CALL is answered `Gone`
+                        // (§246, PROVISIONAL number). Out of line: no server in the tree does this.
+                        call_meets_plain_receive(sched, receiver, current, msg, badge);
+                        return [0, 0, 0];
+                    }
+                    let slot = deliver_capability(capabilities, reply);
+                    if slot == NO_CAPABILITY {
+                        refuse_full_receiver(sched, receiver);
+                        token = take_token(sched, current);
+                        continue;
+                    }
+                    // Word 3 is the caller's badge (milestone 599): the same store as before with a
+                    // value instead of a zero, so the server's RECEIVE_CAPABILITY surfaces which client called.
+                    // Word 4 says x1 is a Reply (milestone 706), which only this path and the collect
+                    // in `inter_process_communication_receive_capability` may say; a SEND_CAPABILITY's delivery leaves it 0.
+                    r.mailbox = [
+                        msg[0],
+                        slot,
+                        msg[1],
+                        badge,
+                        moho_abi::rendezvous::REPLY_DELIVERED,
+                    ];
+                    // A Reply capability was installed, so RECEIVE_CAPABILITY's x1 is a real slot (milestone 634).
+                    r.capability_delivered = true;
+                    r.handshake.serve(); // delivered: this wake passes the boot-8 gate
+                    trace::record(trace::Event::Served, receiver, 5);
+                    wake(sched, receiver);
+                    break;
+                }
+                inter_process_communication::SendVerdict::Blocked => {
+                    // No server yet; `send` queued us as a sender. Park the words and ride the reply cap
+                    // in `outgoing_capability` so the eventual RECEIVE_CAPABILITY hands it over and, seeing a Reply, leaves
+                    // us blocked (see inter_process_communication_receive_capability).
+                    // Park the words with the badge at word 3 (milestone 599), where the eventual
+                    // RECEIVE_CAPABILITY reads it back out of this caller's mailbox.
+                    let me = sched.threads.get_mut(current).unwrap();
+                    me.mailbox = [msg[0], msg[1], 0, badge, 0];
+                    me.outgoing_capability = Some(reply);
+                    break;
+                }
+                // The rendezvous carries an interrupt (§101 ruling B). Return before parking: a caller
+                // whose request was refused has no reply coming, and would otherwise wait for ever.
+                inter_process_communication::SendVerdict::Refused(me) => {
+                    hold_token(me);
+                    set_ipc_refused(sched, current);
                     return [0, 0, 0];
                 }
-                let slot = deliver_capability(capabilities, reply);
-                // Word 3 is the caller's badge (milestone 599): the same store as before with a
-                // value instead of a zero, so the server's RECEIVE_CAPABILITY surfaces which client called.
-                // Word 4 says x1 is a Reply (milestone 706), which only this path and the collect
-                // in `inter_process_communication_receive_capability` may say; a SEND_CAPABILITY's delivery leaves it 0.
-                r.mailbox = [msg[0], slot, msg[1], badge, reply_tag(slot)];
-                // A Reply capability was installed, so RECEIVE_CAPABILITY's x1 is a real slot (milestone 634).
-                r.capability_delivered = true;
-                r.handshake.serve(); // delivered: this wake passes the boot-8 gate
-                trace::record(trace::Event::Served, receiver, 5);
-                wake(sched, receiver);
-            }
-            inter_process_communication::SendVerdict::Blocked => {
-                // No server yet; `send` queued us as a sender. Park the words and ride the reply cap
-                // in `outgoing_capability` so the eventual RECEIVE_CAPABILITY hands it over and, seeing a Reply, leaves
-                // us blocked (see inter_process_communication_receive_capability).
-                // Park the words with the badge at word 3 (milestone 599), where the eventual
-                // RECEIVE_CAPABILITY reads it back out of this caller's mailbox.
-                let me = sched.threads.get_mut(current).unwrap();
-                me.mailbox = [msg[0], msg[1], 0, badge, 0];
-                me.outgoing_capability = Some(reply);
-            }
-            // The rendezvous carries an interrupt (§101 ruling B). Return before parking: a caller
-            // whose request was refused has no reply coming, and would otherwise wait for ever.
-            inter_process_communication::SendVerdict::Refused(me) => {
-                hold_token(me);
-                set_ipc_refused(sched, current);
-                return [0, 0, 0];
             }
         }
         // Either way we block until the reply arrives. We are NOT queued as a receiver; the Reply
@@ -830,11 +936,21 @@ pub fn ipc_call_badged(ep: RendezvousId, msg: [u64; 2], badge: u64) -> [u64; 3] 
 /// Name: provisional (milestone 371 (a reply capability that names a call)'s lane, 2026-12-03 UTC).
 #[inline(always)]
 fn accept_answer(wait_on: Option<Wait>, call: &mut CallId, presented: CallId) -> bool {
-    if *call != presented || !matches!(wait_on, Some(Wait::Rendezvous(_, WaitRole::Reply))) {
+    if !awaits_answer(wait_on, *call, presented) {
         return false;
     }
     call.advance();
     true
+}
+
+/// **Whether a thread waiting as `wait_on` in `call` awaits the answer a `Reply` naming
+/// `presented` carries**: [`accept_answer`]'s test, without ending the call. For a reply that
+/// must file a capability before it may consume anything ([`ipc_reply_capability`]).
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane ipc-full-table-refuses.
+#[inline(always)]
+fn awaits_answer(wait_on: Option<Wait>, call: CallId, presented: CallId) -> bool {
+    call == presented && matches!(wait_on, Some(Wait::Rendezvous(_, WaitRole::Reply)))
 }
 
 /// **Reply: consume the running thread's `Reply` in `slot` and deliver two words to its caller**
@@ -908,11 +1024,17 @@ pub fn answer_without_reply(caller: ThreadId, call: CallId, msg: [u64; 2]) {
 /// (each socket is its own capability)).
 ///
 /// One hold of `IPC_TABLES`, as [`ipc_reply`]: the source is read and checked (`GRANT`,
-/// [`Delegation`]), the `Reply` is taken, and the copy is filed. The copy keeps its rights, so a
-/// server narrows first. `Err` consumed nothing: the caller is still waiting and the `Reply` still
-/// held, or the slot held none. `Ok(true)`: the copy is in the caller's table. `Ok(false)`: the
-/// caller was not awaiting this answer, or its full table got the words and `NO_CAPABILITY`. Out of
-/// line, off the `REPLY` round trip.
+/// [`Delegation`]), the copy is filed, and only then is the `Reply` taken. The copy keeps its
+/// rights, so a server narrows first. `Err` consumed nothing, so the server may retry:
+/// `TableFull` when the caller's table has no room for the copy, and the caller is still waiting
+/// (architect ruling, 2026-12-09 UTC, option B); `NoSuchSlot`, `WrongObject` or `NotPermitted` for
+/// the slots. `Ok(true)`: the copy is in the caller's table and the caller is answered.
+/// `Ok(false)`: the caller was not awaiting this answer, and the `Reply` is consumed. Out of line,
+/// off the `REPLY` round trip.
+///
+/// `IPC_TABLES` stays held from the read of the source to the filing of the copy, and every
+/// revocation sweep takes it for its whole pass, so none falls between them although the
+/// table locks are taken one at a time ([`Delegation`]'s rule).
 ///
 /// Takes `IPC_TABLES`, and capability-table locks beneath it, one at a time.
 #[inline(never)]
@@ -923,10 +1045,10 @@ pub(crate) fn ipc_reply_capability(
 ) -> Result<bool, moho_abi::Error> {
     let mut guard = IPC_TABLES.lock();
     let sched = guard.as_mut().expect("no scheduler");
+    let reply = capability_table::Key::from_bits(slot);
     let (caller, call, capability) = {
         // Dropped before the caller's table is taken, which a caller in this process shares.
-        let mut table = current_capabilities().ok_or(moho_abi::Error::NoSuchSlot)?;
-        let reply = capability_table::Key::from_bits(slot);
+        let table = current_capabilities().ok_or(moho_abi::Error::NoSuchSlot)?;
         let held = table.get(reply).map_err(|_| moho_abi::Error::NoSuchSlot)?;
         let crate::capability_object::Object::Reply(caller, call) = *held.object() else {
             return Err(moho_abi::Error::WrongObject);
@@ -939,27 +1061,54 @@ pub(crate) fn ipc_reply_capability(
             rights: src.rights(),
         }
         .derive(&table)?;
-        table
-            .remove(reply)
-            .map_err(|_| moho_abi::Error::NoSuchSlot)?;
         (caller, call, capability)
     };
-    let delivered;
-    {
-        let Some((t, theirs)) = sched.threads.get_mut_with_capabilities(caller) else {
-            return Ok(false);
-        };
-        // `deliver_answer`'s guard, for its reason: only a thread parked awaiting this answer is touched.
-        if !accept_answer(t.handshake.wait_on, &mut t.call, call) {
-            return Ok(false);
-        }
-        delivered = deliver_capability(theirs, capability);
-        t.mailbox = [msg[0], msg[1], delivered, 0, 0];
-        t.handshake.serve();
+    // `deliver_answer`'s guard, for its reason: only a thread parked awaiting this answer is
+    // touched. One that is not gets nothing, and the `Reply` is consumed all the same.
+    let awaiting = sched
+        .threads
+        .get(caller)
+        .is_some_and(|t| awaits_answer(t.handshake.wait_on, t.call, call));
+    if !awaiting {
+        take_reply(reply)?;
+        return Ok(false);
     }
+    // The insert is the check: a full table refuses here, before anything is consumed.
+    let theirs = sched
+        .threads
+        .capabilities(caller)
+        .expect("a waiting caller");
+    let filed = theirs
+        .lock()
+        .insert(capability)
+        .map_err(|_| moho_abi::Error::TableFull)?;
+    if let Err(e) = take_reply(reply) {
+        // A sibling thread consumed the `Reply` while no table lock was held: its answer
+        // stands, and the copy filed for this one goes.
+        let _ = theirs.lock().remove(filed);
+        return Err(e);
+    }
+    let t = sched.threads.get_mut(caller).expect("a waiting caller");
+    let accepted = accept_answer(t.handshake.wait_on, &mut t.call, call);
+    debug_assert!(accepted, "a caller stopped awaiting under IPC_TABLES");
+    t.mailbox = [msg[0], msg[1], filed.bits(), 0, 0];
+    t.handshake.serve();
     trace::record(trace::Event::Served, caller, 6);
     wake(sched, caller);
-    Ok(delivered != NO_CAPABILITY)
+    Ok(true)
+}
+
+/// **Remove the running thread's `Reply` at `reply`**, for [`ipc_reply_capability`] once nothing
+/// can refuse the answer any more. `NoSuchSlot` when the slot no longer holds it: a sibling
+/// thread sharing the table consumed or deleted it. A key names one capability for as long as it
+/// names any, so a removal that succeeds took this `Reply`.
+///
+/// Takes the running thread's table lock.
+fn take_reply(reply: capability_table::Key) -> Result<(), moho_abi::Error> {
+    current_capabilities()
+        .and_then(|mut table| table.remove(reply).ok())
+        .map(|_| ())
+        .ok_or(moho_abi::Error::NoSuchSlot)
 }
 
 /// **Delete every unconsumed `Reply` capability naming `caller`**, in every capability table and
@@ -1010,24 +1159,63 @@ pub(super) fn strand_reply_caller(sched: &mut IpcTables, caller: ThreadId) -> bo
     true
 }
 
-/// **Free every caller `tid` holds a reply capability for**: the server-side trigger, for a thread
-/// that can no longer answer anybody. Reached from [`depart`], the forcible-teardown conversion at
-/// the top of [`schedule`], and [`reap_region_objects`]'s removal phase.
+/// **Free the callers nobody is left to answer once `tid` goes**: [`strand_callers_of`], unless
+/// `tid` is a member of a process another member may still answer from.
 ///
-/// Reads the table once into an array of [`crate::capability_object::CAPABILITY_TABLE_SLOTS`] victims in this
-/// `#[inline(never)]` frame, then acts. See nifeos/record:notes/scheduler/rendezvous.md.
+/// A member's `Reply` capabilities are in the table it shares with the rest of its process, and
+/// any member may answer through them, so one member's departure leaves them to the others
+/// (`exit_thread`, a kill aimed at one thread, a member swept with its region). The callers are
+/// freed once no member can answer: by [`process::end`], or by the departure of the last member
+/// that runs. A thread with a table of its own frees its callers when it goes. Reached
+/// from [`depart`], the forcible-teardown conversion at the top of [`schedule`], the parked branch
+/// of [`process::reap_corpses`] and [`reap_region_objects`]'s removal phase.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/ipc-callers-on-thread-exit. Considered
+/// `strand_callers_of_departing`, which reads as though every departure strands.
+///
+/// Runs with `IPC_TABLES` held and takes capability-table locks beneath it.
+#[cold]
+#[inline(never)]
+pub(super) fn strand_callers_left_by(sched: &mut IpcTables, tid: ThreadId) {
+    if !process::another_member_answers(sched, tid) {
+        strand_callers_of(sched, tid);
+    }
+}
+
+/// **Free every caller `tid`'s table holds a reply capability for**: the server-side trigger, for
+/// a table nobody can answer from any more. [`strand_callers_left_by`] decides when that is for a
+/// departing thread.
 ///
 /// Runs with `IPC_TABLES` held and takes capability-table locks beneath it.
 #[cold]
 #[inline(never)]
 pub(super) fn strand_callers_of(sched: &mut IpcTables, tid: ThreadId) {
+    let Some(table) = sched.threads.capabilities(tid).map(core::ptr::from_ref) else {
+        return;
+    };
+    // SAFETY: the table in a live thread's page or in its process's page. Neither page is freed
+    // while `IPC_TABLES` is held, and stranding frees no page: it deletes capabilities and wakes
+    // threads.
+    strand_callers_in(sched, unsafe { &*table });
+}
+
+/// **Free every caller `table` holds a reply capability for**, the body of [`strand_callers_of`]
+/// and the strand [`process::end`] makes over a process's shared table.
+///
+/// Reads the table once into an array of [`crate::capability_object::CAPABILITY_TABLE_SLOTS`]
+/// victims in this `#[inline(never)]` frame, then acts. A caller already freed, or already
+/// answered, is no longer parked in the call its `Reply` names, so freeing a table twice wakes
+/// nobody twice. See nifeos/record:notes/scheduler/rendezvous.md.
+///
+/// Runs with `IPC_TABLES` held and takes capability-table locks beneath it. `table` must not be
+/// freed while this runs.
+#[cold]
+#[inline(never)]
+pub(super) fn strand_callers_in(sched: &mut IpcTables, table: &CapabilityTableLock) {
     let mut victims = [0 as ThreadId; crate::capability_object::CAPABILITY_TABLE_SLOTS];
     let mut found = 0;
     {
-        let Some(capabilities) = sched.threads.capabilities(tid) else {
-            return;
-        };
-        let t = capabilities.lock();
+        let t = table.lock();
         // Overwhelmingly the common case on the `depart` path is a thread holding no reply
         // capability at all; an empty table is the case worth not paying for at all.
         if t.is_empty() {

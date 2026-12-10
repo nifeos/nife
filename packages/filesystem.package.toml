@@ -7,6 +7,9 @@
 name = "filesystem"
 kind = "base"
 home = { repo = "filesystem", status = "provisional" }
+# The start words a starter hands each caretaker (milestone 1164 (`file_system_contract`: the release review's findings)).
 # The disk tree (milestone 834 (ioping on nife and Linux)) serves the fs contract over a whole disk, read-only and uncached.
 crates = ["disk_tree"]
+# An interface, because every program that starts a caretaker, and the planner, link it.
+interfaces = ["caretaker_start_conventions"]
 programs = ["disk_tree", "fs_file_caretaker", "fs_nameset_caretaker", "fs_subtree_caretaker"]

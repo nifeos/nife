@@ -117,7 +117,7 @@ pub(super) fn pipeline(nav: &mut Nav, l: Line<'_>) {
 /// Mint the pipes, open the files, spawn the stages, feed the head if the shell is the producer, and
 /// deliver what comes out of the tail. Everything above this decided; this moves capabilities.
 ///
-/// The shell itself backs a `>` and a `<`, because `file_system_contract`'s one shared page cannot
+/// The shell itself backs a `>` and a `<`, because `moho_abi::file_system`'s one shared page cannot
 /// serve two clients (§55 (the file behind a `>` is the shell itself)); a redirected child still
 /// holds only a rendezvous with `WRITE`. See notes/pipes.md and nifeos/record:notes/pipes/the-shell-side.md.
 #[allow(clippy::too_many_arguments)] // one parameter per operator, and there are four of them now
@@ -657,7 +657,7 @@ fn open_at(
             for h in tmp.iter().take(n) {
                 nav.close_in(t, *h);
             }
-            return Err(Say::Failed(-r as i32));
+            return Err(Say::Failed(r));
         }
         tmp[n] = r as u64;
         n += 1;
@@ -720,7 +720,7 @@ fn open_sink(nav: &mut Nav, g: grant_plan::FileGrant, mode: line::Mode) -> Resul
         nav.close_in(t, *h);
     }
     if handle < 0 {
-        return Err(Say::Failed(-handle as i32));
+        return Err(Say::Failed(handle));
     }
     Ok(FileOut {
         dir,
@@ -751,7 +751,7 @@ pub(super) fn open_source(nav: &mut Nav, g: grant_plan::FileGrant) -> Result<Fil
         nav.close_in(t, *h);
     }
     if handle < 0 {
-        return Err(Say::Failed(-handle as i32));
+        return Err(Say::Failed(handle));
     }
     Ok(FileIn {
         dir: t.slot,
@@ -772,7 +772,7 @@ struct FileOut {
     buf: [u8; FILE_CHUNK],
     n: usize,
     /// The errno of the first refused write, or 0, reported once at the end.
-    failed: i32,
+    failed: i64,
     /// A write the server answered with a smaller count. Not an errno: the request did not fail.
     short: bool,
 }
@@ -794,7 +794,7 @@ impl FileOut {
         // A lost byte, either way, and a `>` that said nothing about it would be certifying a file
         // it did not write.
         if r < 0 {
-            self.failed = -r as i32;
+            self.failed = r;
         } else if r != self.n as i64 {
             self.short = true;
         }
@@ -858,7 +858,7 @@ impl FileIn {
             .0 as i64;
             if got <= 0 {
                 if got < 0 {
-                    say(Say::Failed(-got as i32));
+                    say(Say::Failed(got));
                 }
                 break;
             }
@@ -886,7 +886,7 @@ impl FileIn {
 fn drain_into(f: &mut FileOut) {
     for _ in 0..MAXIMUM_OUTPUT_CHUNKS {
         let (w0, w1, w2) = receive(RESULT);
-        if w0 == spawn_protocol::SPAWN_FAILED || w0 == spawn_protocol::SPAWN_NOT_IN_IMAGE {
+        if swish::was_not_spawned(w0) {
             failed();
             print(swish::spawn_failure_sentence(w0));
             return;

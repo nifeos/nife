@@ -794,7 +794,7 @@ impl TerminalWiring {
             for (k, &b) in chunk.iter().enumerate() {
                 w1 |= (b as u64) << (8 * k);
             }
-            let w0 = terminal_contract::request(terminal_contract::Operation::BYTES, chunk.len())
+            let w0 = moho_abi::terminal::request(moho_abi::terminal::Operation::BYTES, chunk.len())
                 .expect("a count the operation takes");
             assert_eq!(
                 crate::sched::ipc_call(self.term, [w0, w1])[0],

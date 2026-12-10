@@ -319,6 +319,34 @@ impl<T: Node> Rendezvous<T> {
         found
     }
 
+    /// Take `victim`, a receiver the caller knows is queued here, off the receiver queue in
+    /// constant time, and hand back its token. The unchecked twin of
+    /// [`remove_receiver`](Self::remove_receiver), for a caller that recorded where the thread
+    /// waits, as the kernel does for a receiver bound to a notification: it neither compares nor
+    /// walks, because `intrusive_queue`'s `Queue::remove_unchecked` unlinks from the victim's own
+    /// two pointers. `None` means no receiver waits here at all, which the contract rules out.
+    ///
+    /// # Safety
+    ///
+    /// `victim` is on this rendezvous's receiver queue now: it parked here in a receive, and
+    /// nothing has taken it off since. A node on the sender queue, on another rendezvous or on no
+    /// queue breaks the queues it touches, and their later use is undefined behavior.
+    ///
+    /// Name: provisional, minted 2026-12-10 (UTC) by notification-unbind-constant-time, after
+    /// `Queue::remove_unchecked` and the standard library's `_unchecked` suffix. Considered:
+    /// `unlink_receiver`, which hides that the check moved to the caller.
+    pub unsafe fn remove_receiver_unchecked(&mut self, victim: NonNull<T>) -> Option<Unqueued<T>> {
+        let Waiting::Receivers(receivers) = &mut self.waiting else {
+            return None;
+        };
+        // SAFETY: `victim` is on this receiver queue, the caller's promise.
+        let found = unsafe { receivers.remove_unchecked(victim) };
+        if receivers.is_empty() {
+            self.waiting = Waiting::Nobody;
+        }
+        Some(found)
+    }
+
     /// Pop the first receiver, if receivers wait here, and return the tag to `Nobody` after the
     /// last.
     fn take_receiver(&mut self) -> Option<Unqueued<T>> {
@@ -453,6 +481,19 @@ impl<T: Node> Rendezvous<T> {
         } else {
             self.pending = self.pending.saturating_add(1);
             None
+        }
+    }
+
+    /// **The sender a [`receive`](Self::receive) here would collect now**, without collecting it:
+    /// the head of the sender queue, or `None` when a pending signal comes first or no sender
+    /// waits. A receiver that must make room for what the sender carries looks first, and only
+    /// then receives, so a sender it cannot take stays queued where it was.
+    ///
+    /// Name: provisional, minted 2026-12-09 (UTC) by lane ipc-full-table-refuses.
+    pub fn next_sender(&self) -> Option<NonNull<T>> {
+        match &self.waiting {
+            Waiting::Senders(senders) if self.pending == 0 => senders.front(),
+            _ => None,
         }
     }
 }

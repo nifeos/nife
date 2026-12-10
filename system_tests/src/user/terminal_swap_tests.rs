@@ -18,7 +18,7 @@
 use core::sync::atomic::{AtomicBool, Ordering};
 
 use line_editor_component::supervisor as s;
-use terminal_contract as proto;
+use moho_abi::terminal as proto;
 
 use super::*;
 use crate::capability_object::{
