@@ -141,15 +141,8 @@ pub fn boot(
     let login = start_login_stack(&w, &p.login, table, devices.entropy.client);
 
     // 4. The shell, holding its own untyped budget so `run --mem N` grants from memory that is the
-    // shell's. Its slots, the filesystem's and the clock's among them, are [`build_shell`]'s. Built
-    // after every other boot server, so the budget is sized from what they left; the pools the
-    // giveaway keeps come off first ([`shell_budget_pages`]).
-    let free = user_mode_runtime::memory_region_usage(ut, moho_abi::usage::SIZE_PAGES)
-        - user_mode_runtime::memory_region_usage(ut, moho_abi::usage::COMMITTED);
-    let sh_budget = must(memory_region_split(
-        ut,
-        shell_budget_pages(free.max(0) as u64),
-    ));
+    // shell's. Its slots, the filesystem's and the clock's among them, are [`build_shell`]'s.
+    let sh_budget = split_shell_budget(ut);
     // Meaningless without a first tree, whose page the second shares.
     let mounted_tree = mounted_tree.or(tree.disk_tree).filter(|_| w.with_fs);
     let (shell, sh_clock_slot) = build_shell(&w, &sh_elf, chan, sh_budget);
@@ -202,6 +195,19 @@ pub fn boot(
         },
         p.fs_scoped,
     )
+}
+
+/// **The shell's own region**, split from `ut`, the progenitor's untyped region. Called after every
+/// other boot server is built, so the budget is sized from what they left; the pools the giveaway
+/// keeps come off first ([`shell_budget_pages`]). Returns the new region's slot, and traps when the
+/// split is refused, as every boot step does.
+fn split_shell_budget(ut: u64) -> u64 {
+    let free = user_mode_runtime::memory_region_usage(ut, moho_abi::usage::SIZE_PAGES)
+        - user_mode_runtime::memory_region_usage(ut, moho_abi::usage::COMMITTED);
+    must(memory_region_split(
+        ut,
+        shell_budget_pages(free.max(0) as u64),
+    ))
 }
 
 /// Say what the boot decided, before the prompt: the measurement, how directory grants are
