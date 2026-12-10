@@ -20,7 +20,7 @@ use crate::drivers::{gic, gicv3, interrupt_translation_service};
 static VERSION: AtomicU8 = AtomicU8::new(0);
 
 /// Whether each core's CPU interface is up ([`initialize_this_cpu`] has run on it), so that a
-/// reschedule interrupt sent to it is signalled to the core.
+/// reschedule interrupt sent to it is signaled to the core.
 static INTERFACE_UP: [AtomicBool; crate::cpu::MAXIMUM_CPUS] =
     [const { AtomicBool::new(false) }; crate::cpu::MAXIMUM_CPUS];
 

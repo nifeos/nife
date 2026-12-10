@@ -13,15 +13,11 @@
 //!   (`REGIONS`' `RegionTable`, `ASIDS`), and every lock outside the kernel. Each crate letters its
 //!   own structs in its own repository.
 //! - Every lock but `IPC_TABLES` is not fair (`test_and_set_lock`): a waiter, interrupts masked,
-//!   can lose every round to a core that retakes it, and nothing bounds the wait. `IPC_TABLES`,
-//!   for which `schedule` waited up to 170 ms in the seeded system call driver under KVM, is an
-//!   [`InterruptSafeQueueLock`] and serves its waiters in the order they arrived. A waiter whose
-//!   virtual CPU is descheduled still holds up every waiter behind it (`queue_lock`'s BUGS); a
-//!   waiter that parks instead of spinning gives its processor back to the hypervisor meanwhile.
-//! - [`KernelParking`]'s spin bound is Linux's figure, not one measured here: nothing records the
-//!   longest hold of `IPC_TABLES`, only the total wait (`lock_wait`).
-//! - On `x86_64` a waiter parks only under KVM with `KVM_FEATURE_PV_UNHALT`, which no gate in the
-//!   tree runs (`arch::lock_parking`'s BUGS).
+//!   can lose every round to a core that retakes it. `IPC_TABLES` is an [`InterruptSafeQueueLock`],
+//!   served in arrival order; a waiter whose virtual CPU is descheduled still holds up those behind
+//!   it (`queue_lock`'s BUGS), and one that parks gives its processor back meanwhile.
+//! - [`KernelParking`]'s spin bound is Linux's, not measured here (`lock_wait` keeps no longest hold).
+//! - `x86_64` parks only under KVM's `KVM_FEATURE_PV_UNHALT`, which no gate runs (`arch::lock_parking`).
 
 use core::marker::PhantomData;
 use core::mem::ManuallyDrop;

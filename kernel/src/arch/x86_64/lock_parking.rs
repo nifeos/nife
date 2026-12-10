@@ -7,18 +7,14 @@
 //! after the `KVMKVMKVM` signature at leaf `0x40000000`; Linux `Documentation/virt/kvm/x86/cpuid.rst`)
 //! may halt a virtual CPU with interrupts masked and wake it with the `KVM_HC_KICK_CPU` hypercall
 //! (number 5, the target's APIC id in `RCX`, flags 0 in `RBX`; `Documentation/virt/kvm/x86/
-//! hypercalls.rst`, section 5). That is Linux's paravirtual spinlock wait (`kvm_wait` and
-//! `kvm_kick_cpu`). Everywhere else the waiter spins, as it did under the ticket lock.
-//!
-//! The hypercall instruction is `VMCALL` on Intel and `VMMCALL` on AMD and Hygon (the same
-//! document's opening). KVM also accepts the other one, by trapping its undefined-opcode fault, but
-//! that costs a second exit.
+//! hypercalls.rst`, section 5), as Linux's `kvm_wait` and `kvm_kick_cpu` do. Elsewhere it spins.
+//! The hypercall is `VMCALL` on Intel and `VMMCALL` on AMD and Hygon (`hypercalls.rst`'s opening);
+//! KVM traps the other one too, at the cost of a second exit.
 //!
 //! # BUGS
 //!
-//! - The park path runs only under KVM with the feature offered. TCG, which the system tests use,
-//!   never offers it, so no gate in the tree halts a waiter here; the x86_64 measurement under KVM
-//!   is its one exercise.
+//! - TCG, which the system tests use, never offers the feature, so no gate halts a waiter here;
+//!   milestone 1249's measurement under KVM is its one exercise.
 //! - Detection reads the boot CPU only, like every gate in `isa` (its BUGS).
 //!
 //! Name: provisional. `lock_parking` says what the module does for which caller; considered
