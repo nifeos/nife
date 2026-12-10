@@ -78,10 +78,10 @@ fn initialize_from_device_tree() {
     record_interrupt_controllers(&dtb);
     record_devices(&dtb);
 
-    // Everything already spoken for, which must never be allocated: the image, the tree and the
-    // initial ramdisk (3; nobody else protects the ramdisk), then the legacy reservation block and
+    // Everything already spoken for, which must never be allocated: the image, the tree, the
+    // initial ramdisk and the handed-over screen (4; nobody else protects the ramdisk), then the legacy reservation block and
     // /reserved-memory (up to MAXIMUM_REGIONS each).
-    let mut forbidden = [Region::new(0, 0); 2 * MAXIMUM_REGIONS + 3];
+    let mut forbidden = [Region::new(0, 0); 2 * MAXIMUM_REGIONS + 4];
     let mut n = 0;
 
     let mut claim = |r: Region| {
@@ -124,8 +124,14 @@ fn initialize_from_device_tree() {
     for r in &resv_mem[..resv_mem_count] {
         claim(*r);
     }
-    let forbidden = &forbidden[..n];
-
+    // The screen the loader left running (milestone 157 (real display output on the board)): its pixels are in RAM, and a frame handed
+    // out there would be scanned out as picture. The node is read here, while the tree is
+    // reachable, and kept for `screen::attach_handed_over` to use once the fine map is on.
+    let handed_over = machine_discovery::simple_frame_buffer::discover(&dtb);
+    if let Ok(Some(found)) = handed_over {
+        claim(Region::new(found.reserved.0, found.reserved.1));
+    }
+    *HANDED_OVER_SCREEN.lock() = handed_over;
     let forbidden = &forbidden[..n];
 
     bring_up_page_frames(ram, forbidden);
@@ -1121,6 +1127,16 @@ pub(crate) fn framebuffer_aperture() -> Option<(u64, u64)> {
         .map(|(base, _, aperture)| (base, aperture))
 }
 
+/// **The screen the loader handed over in the device tree**, as [`initialize`] read it
+/// (milestone 157). Name: provisional.
+#[cfg(not(target_arch = "x86_64"))]
+pub(crate) fn handed_over_screen() -> Result<
+    Option<machine_discovery::simple_frame_buffer::Found>,
+    machine_discovery::simple_frame_buffer::Refusal,
+> {
+    *HANDED_OVER_SCREEN.lock()
+}
+
 /// **Record the screen's aperture**, from the boot command line (`machine_discovery::framebuffer`):
 /// `mapped` bytes of it to map, of the `aperture` bytes the device decodes.
 ///
@@ -1451,6 +1467,16 @@ static AMD_VI_REGIONS: InterruptSafeMutualExclusionLock<
 /// The screen the boot handoff described (milestone 243). See [`framebuffer`].
 static FRAMEBUFFER: InterruptSafeMutualExclusionLock<Option<(u64, u64, u64)>> =
     InterruptSafeMutualExclusionLock::new(rank::RAM, None);
+
+/// What the device tree's `simple-framebuffer` node said (milestone 157): `Ok(None)` until
+/// `initialize` has run and on a machine whose loader left no screen, a refusal when a node was
+/// there and unusable.
+static HANDED_OVER_SCREEN: InterruptSafeMutualExclusionLock<
+    Result<
+        Option<machine_discovery::simple_frame_buffer::Found>,
+        machine_discovery::simple_frame_buffer::Refusal,
+    >,
+> = InterruptSafeMutualExclusionLock::new(rank::RAM, Ok(None));
 
 /// The RTC's register block and binding kind (milestone 51 (wall-clock time, the `date` command,
 /// and an NTP service)). `None` until `initialize` has run, and on a machine whose device tree

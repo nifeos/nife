@@ -56,6 +56,9 @@ pub mod root_register_regions;
 // How much of the screen the token describes keeps what is written to it: a question put to the
 // machine, with no architecture in it, so it sits beside the token it checks.
 pub mod screen_read_back;
+// The screen a loader left running, as a device tree's `simple-framebuffer` node says it
+// (milestone 157 (real display output on the board)): the framebuffer token's device-tree spelling.
+pub mod simple_frame_buffer;
 // Whether a DMA driver may run with no IOMMU confining its device (§86 (whether an NVMe driver can leave the kernel)): the decision and its
 // boot line, over facts the kernel gathers. It reads no hardware, so it is host logic.
 pub mod unconfined_direct_memory_access;

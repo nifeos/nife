@@ -671,6 +671,59 @@ fn stage_words(board: &'static serial_console::board::Profile) -> String {
 // `StarFive #` prompt (vf2-2026-09-01-manual-boot.log). See nifeos/record:notes/visionfive2.md.
 // ===========================================================================================
 
+// ===========================================================================================
+// The screen U-Boot left running (milestone 157 (real display output on the board)). U-Boot at
+// VF2_v2.11.5 or later drives the HDMI port at a fixed 1920x1080 and 32 bits and keeps the pixels
+// in RAM, but its StarFive fork never writes a `simple-framebuffer` node for the next stage. The
+// boot script writes it, so the kernel needs no display code and no board table.
+// ===========================================================================================
+
+/// The environment variable that turns the node on and says where the pixels are: the `FB base`
+/// line `bdinfo` prints on a U-Boot built with video. **Opt-in on purpose.** On the flash U-Boot
+/// that predates video (no HDMI is driven) the script would otherwise promise the kernel a screen
+/// that does not exist. Name: provisional.
+pub(crate) const BOARD_FRAMEBUFFER_BASE_VARIABLE: &str = "nife_fb_base";
+
+/// The mode U-Boot's DC8200 driver forces (`drivers/video/starfive/starfive_display.c`): pixels
+/// across, pixels down, and bytes per row (four per pixel, no padding). A forced mode, not a
+/// negotiated one, so it is a constant here rather than something the script reads back.
+const BOARD_FRAMEBUFFER_MODE: (u32, u32, u32) = (1920, 1080, 7680);
+
+/// The `reg` size: the bytes of the mode, 1920 x 1080 x 4. The kernel keeps its frame allocator off
+/// exactly this range, and refuses a node whose `reg` is smaller than `stride * height`. U-Boot's
+/// own reservation is larger (`video_reserve` sets aside 4 x 3840 x 2160); the unused tail is
+/// ordinary RAM to the kernel, and nothing scans it out.
+const BOARD_FRAMEBUFFER_BYTES: u32 = BOARD_FRAMEBUFFER_MODE.2 * BOARD_FRAMEBUFFER_MODE.1;
+
+/// **The U-Boot lines that add the node**, run on the copy `fdt move` made and made active, only
+/// when [`BOARD_FRAMEBUFFER_BASE_VARIABLE`] is set. `a8r8g8b8` is the DC8200 driver's 32-bit
+/// format (bytes B, G, R, alpha in memory), which the kernel reads as its `bgrx` order.
+///
+/// The kernel's `memory::initialize` excludes the node's `reg` from the frame allocator, so no
+/// `fdt rsvmem` line is needed and none is written.
+///
+/// Not yet run on silicon: `fdt mknode` and `fdt set` with a cell list are U-Boot's documented
+/// commands, but no bench transcript shows them working on this board.
+fn board_framebuffer_lines() -> String {
+    let (width, height, stride) = BOARD_FRAMEBUFFER_MODE;
+    let variable = BOARD_FRAMEBUFFER_BASE_VARIABLE;
+    format!(
+        "\
+if test x${{{variable}}} != x; then
+fdt mknode / framebuffer
+fdt set /framebuffer compatible simple-framebuffer
+fdt set /framebuffer reg <0x0 ${{{variable}}} 0x0 {BOARD_FRAMEBUFFER_BYTES:#x}>
+fdt set /framebuffer width <{width}>
+fdt set /framebuffer height <{height}>
+fdt set /framebuffer stride <{stride}>
+fdt set /framebuffer format a8r8g8b8
+fdt set /framebuffer status okay
+echo nife: simple-framebuffer node added at ${{{variable}}}
+fi
+"
+    )
+}
+
 /// The script the board runs, verbatim: the manual sequence of nifeos/record:notes/visionfive2.md, every line
 /// proven on silicon, with three edits. The load device comes from the variables `boot_a_script`
 /// sets before sourcing it (`devtype`, `devnum`, `distro_bootpart`), and the archive's length is
@@ -684,6 +737,7 @@ fn stage_words(board: &'static serial_console::board::Profile) -> String {
 /// arithmetic. No `#` comment lines: U-Boot's parser is a cut-down hush, so the script uses only
 /// verbs the bench transcript shows working.
 pub(crate) fn board_boot_script(words: &str) -> String {
+    let screen = board_framebuffer_lines();
     format!(
         "\
 echo nife: boot.scr is driving this boot, milestone 218
@@ -693,7 +747,7 @@ setenv nife_archive_size ${{filesize}}
 setenv bootargs {words}
 fdt addr ${{fdtcontroladdr}}
 fdt move ${{fdtcontroladdr}} 0x86000000
-booti ${{kernel_addr_r}} 0x90000000:${{nife_archive_size}} 0x86000000
+{screen}booti ${{kernel_addr_r}} 0x90000000:${{nife_archive_size}} 0x86000000
 "
     )
 }
@@ -847,6 +901,7 @@ const BOARD_SERVED_SCRIPT_ADDR: &str = "0x84000000";
 /// because U-Boot's hush has not been watched running it. See nifeos/record:notes/visionfive2/network-boot.md.
 pub(crate) fn board_network_boot_script(server: &str, words: &str) -> String {
     let archive = BOARD_ARCHIVE_ADDR;
+    let screen = board_framebuffer_lines();
     let served = BOARD_SERVED_SCRIPT;
     let served_addr = BOARD_SERVED_SCRIPT_ADDR;
     format!(
@@ -890,7 +945,7 @@ if test x${{nife_source}} != xnone; then
 setenv bootargs {words}
 fdt addr ${{fdtcontroladdr}}
 fdt move ${{fdtcontroladdr}} 0x86000000
-booti ${{kernel_addr_r}} {archive}:${{nife_archive_size}} 0x86000000
+{screen}booti ${{kernel_addr_r}} {archive}:${{nife_archive_size}} 0x86000000
 fi
 echo nife: still at the prompt, so nothing loaded or booti refused what did
 "
@@ -903,6 +958,7 @@ echo nife: still at the prompt, so nothing loaded or booti refused what did
 /// two places. When a transfer fails it returns, and the card's script carries on with the card.
 pub(crate) fn board_served_boot_script(words: &str) -> String {
     let archive = BOARD_ARCHIVE_ADDR;
+    let screen = board_framebuffer_lines();
     format!(
         "\
 echo nife: the served boot script is driving this boot, milestone 257
@@ -922,7 +978,7 @@ echo nife: payload came from net
 setenv bootargs {words}
 fdt addr ${{fdtcontroladdr}}
 fdt move ${{fdtcontroladdr}} 0x86000000
-booti ${{kernel_addr_r}} {archive}:${{nife_archive_size}} 0x86000000
+{screen}booti ${{kernel_addr_r}} {archive}:${{nife_archive_size}} 0x86000000
 fi
 echo nife: the network did not deliver the kernel and its archive
 "
@@ -1294,7 +1350,9 @@ mod tests {
     /// also pins the two addresses whose arithmetic nifeos/record:notes/visionfive2.md carries.
     #[test]
     fn the_board_script_stays_inside_the_proven_vocabulary() {
-        let script = board_boot_script(WORDS);
+        // The guarded screen lines have a vocabulary of their own, held by
+        // `the_screen_lines_are_guarded_and_sit_between_the_tree_copy_and_booti`.
+        let script = board_boot_script(WORDS).replace(&board_framebuffer_lines(), "");
         let script = script.as_str();
         assert!(script.ends_with('\n'), "every line is terminated");
         assert!(
@@ -1388,6 +1446,9 @@ utun6: flags=8051<UP,POINTOPOINT,RUNNING,MULTICAST> mtu 1280
     }
 
     fn assert_dull(script: &str) {
+        // Minus the screen lines, which `...between_the_tree_copy_and_booti` holds to their own
+        // vocabulary: they are the one place a cell list's angle brackets appear.
+        let script = &script.replace(&board_framebuffer_lines(), "");
         assert!(script.ends_with('\n'), "every line is terminated");
         assert!(!script.contains('#'), "no comments");
         for forbidden in ['(', ')', '`', '\'', '&', '|', '<', '>'] {
@@ -1483,7 +1544,13 @@ utun6: flags=8051<UP,POINTOPOINT,RUNNING,MULTICAST> mtu 1280
         let card_only = board_boot_script(WORDS);
         assert!(!card_only.contains("tftpboot"));
         assert!(!card_only.contains("dhcp"));
-        assert!(!card_only.contains("if "));
+        // The one `if` it may have is the screen lines' own opt-in guard, which branches on an
+        // environment variable and reads nothing from anywhere.
+        assert!(
+            !card_only
+                .replace(&board_framebuffer_lines(), "")
+                .contains("if ")
+        );
         assert!(!card_script_fetches_the_archive(&card_only));
     }
 
@@ -1545,8 +1612,11 @@ utun6: flags=8051<UP,POINTOPOINT,RUNNING,MULTICAST> mtu 1280
         ));
         std::fs::create_dir_all(&dir).expect("temp dir");
         let served_path = dir.join("served.cmd");
-        std::fs::write(&served_path, board_served_boot_script(SERVED_WORDS))
-            .expect("write the served script");
+        std::fs::write(
+            &served_path,
+            shell_safe(&board_served_boot_script(SERVED_WORDS)),
+        )
+        .expect("write the served script");
         let preamble = format!(
             "\
 kernel_addr_r=0x40200000
@@ -1573,7 +1643,8 @@ booti() {{ echo CALL booti $*; echo WITH $bootargs; exit 0; }}
         );
         let path = dir.join("boot.cmd");
         let script = board_network_boot_script("10.1.2.3", WORDS);
-        std::fs::write(&path, format!("{preamble}{script}")).expect("write the script");
+        std::fs::write(&path, format!("{preamble}{}", shell_safe(&script)))
+            .expect("write the script");
         let out = Command::new("/bin/sh")
             .arg(&path)
             .output()
@@ -1581,6 +1652,108 @@ booti() {{ echo CALL booti $*; echo WITH $bootargs; exit 0; }}
         let _ = std::fs::remove_dir_all(&dir);
         assert!(out.status.success(), "the script itself must not fail");
         String::from_utf8(out.stdout).expect("utf-8 output")
+    }
+
+    /// A U-Boot script's cell lists (`<0x0 ...>`) quoted so `sh` reads them as words, which is how
+    /// U-Boot's hush reads them (it has no redirection). Applied to the generated text, never to
+    /// the text the board runs.
+    fn shell_safe(script: &str) -> String {
+        script.replace('<', "\"<").replace('>', ">\"")
+    }
+
+    /// **The screen lines are opt-in, and sit after the tree is copied and before it is used.**
+    /// U-Boot's `fdt` commands act on the active tree, which `fdt move` makes the copy at
+    /// `0x86000000`; a node added before it would be added to a tree `booti` never reads. They
+    /// are guarded by `nife_fb_base`, so a flash U-Boot with no video never promises the kernel a
+    /// screen. Their own vocabulary: `fdt` and `echo`, with angle brackets only in `fdt set`
+    /// cell lists.
+    #[test]
+    fn the_screen_lines_are_guarded_and_sit_between_the_tree_copy_and_booti() {
+        let lines = board_framebuffer_lines();
+        let mut rows = lines.lines();
+        assert_eq!(
+            rows.next(),
+            Some("if test x${nife_fb_base} != x; then"),
+            "opt-in: a U-Boot with no video must not get a node"
+        );
+        assert_eq!(lines.lines().last(), Some("fi"));
+        for row in lines.lines().skip(1).take_while(|row| *row != "fi") {
+            let verb = row.split_whitespace().next().unwrap();
+            assert!(matches!(verb, "fdt" | "echo"), "{row}");
+            if row.contains('<') {
+                assert!(row.starts_with("fdt set /framebuffer "), "{row}");
+                assert!(row.ends_with('>'), "{row}");
+            }
+        }
+        // The reg is the bytes of 1920x1080x4: what the kernel's allocator is kept off, and no
+        // fewer than `stride * height`, which the kernel refuses to paint under.
+        assert!(
+            lines.contains("reg <0x0 ${nife_fb_base} 0x0 0x7e9000>"),
+            "{lines}"
+        );
+        assert!(lines.contains("stride <7680>") && lines.contains("height <1080>"));
+
+        for script in [
+            board_boot_script(WORDS),
+            board_network_boot_script("10.1.2.3", WORDS),
+            board_served_boot_script(WORDS),
+        ] {
+            let moved = script
+                .find("fdt move ${fdtcontroladdr} 0x86000000")
+                .unwrap();
+            let screen = script
+                .find(&lines)
+                .expect("every script carries the screen lines");
+            let booti = script.find("booti").unwrap();
+            assert!(moved < screen && screen < booti);
+        }
+    }
+
+    /// The card script under `sh`: with `nife_fb_base` unset no `fdt` line past the copy runs, and
+    /// with it set the node's `reg` carries the value and every line runs before `booti`.
+    #[test]
+    fn the_node_is_added_only_when_the_base_is_set() {
+        let run = |setting: &str| {
+            let dir = std::env::temp_dir().join(format!(
+                "nife-screen-lines-{}-{}",
+                std::process::id(),
+                setting.len()
+            ));
+            std::fs::create_dir_all(&dir).expect("temp dir");
+            let path = dir.join("boot.cmd");
+            let preamble = format!(
+                "\
+kernel_addr_r=0x40200000
+fdtcontroladdr=0x4fe00000
+devtype=mmc
+devnum=1
+distro_bootpart=1
+{setting}
+setenv() {{ name=$1; shift; eval \"$name=\\\"\\$*\\\"\"; }}
+load() {{ filesize=1234; }}
+fdt() {{ echo CALL fdt $*; }}
+booti() {{ echo CALL booti; exit 0; }}
+"
+            );
+            std::fs::write(
+                &path,
+                format!("{preamble}{}", shell_safe(&board_boot_script(WORDS))),
+            )
+            .expect("write the script");
+            let out = Command::new("/bin/sh").arg(&path).output().expect("sh");
+            let _ = std::fs::remove_dir_all(&dir);
+            assert!(out.status.success());
+            String::from_utf8(out.stdout).expect("utf-8")
+        };
+        let unset = run("");
+        assert!(!unset.contains("framebuffer"), "{unset}");
+        let set = run("nife_fb_base=0xfe000000");
+        assert!(
+            set.contains("CALL fdt set /framebuffer reg <0x0 0xfe000000 0x0 0x7e9000>"),
+            "{set}"
+        );
+        assert!(set.find("fdt mknode / framebuffer").unwrap() < set.find("CALL booti").unwrap());
+        assert_eq!(set.matches("CALL fdt set /framebuffer").count(), 7, "{set}");
     }
 
     /// Two words of another build, standing for the served archive's, so a run can say whose

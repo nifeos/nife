@@ -1,0 +1,25 @@
+/dts-v1/;
+
+/*
+ * A 16-bit format, which this kernel does not paint.
+ */
+
+/ {
+	#address-cells = <2>;
+	#size-cells = <2>;
+	compatible = "starfive,visionfive-2-v1.3b";
+
+	memory@40000000 {
+		device_type = "memory";
+		reg = <0x0 0x40000000 0x1 0x0>;
+	};
+
+	framebuffer@fe000000 {
+		compatible = "simple-framebuffer";
+		reg = <0x0 0xfe000000 0x0 0x7e9000>;
+		width = <1920>;
+		height = <1080>;
+		stride = <3840>;
+		format = "r5g6b5";
+	};
+};

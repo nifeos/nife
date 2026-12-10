@@ -316,6 +316,16 @@ fn bring_up_machine(boot_info_pointer: usize) {
     // next instruction is fetched through the MMU. See arch/aarch64/mmu.rs.
     arch::mmu::initialize();
 
+    // The screen a loader left running, now that the direct map reaches the top of RAM where it
+    // sits. Only when the console has none already; says its own line, or why not.
+    #[cfg(not(target_arch = "x86_64"))]
+    if let Some(screen) = screen::attach_handed_over() {
+        screen::print_summary_from(
+            &screen,
+            "simple-framebuffer in the device tree, loader's memory",
+        );
+    }
+
     // Not one line earlier: the interrupt stacks' guard pages are holes in the map
     // `mmu::initialize` just installed, and the coarse boot map has none. See
     // kernel/src/interrupt_stack.rs.

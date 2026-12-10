@@ -331,7 +331,8 @@ pub(super) fn boot_config_page() -> u64 {
 /// The order is the handover: the programs are found, [`crate::console::yield_screen`] stops the
 /// kernel painting, and only then is the driver spawned, so there are never two painters. A refusal
 /// after the yield leaves the screen blank and the boot on the UART. `None` on aarch64 and riscv64
-/// until milestone 157 (real display output on the board) tells the console about a screen. See
+/// unless the device tree carried a `simple-framebuffer` node (milestone 157 (real display output
+/// on the board), `screen::attach_handed_over`); the QEMU ramfb is kernel memory and stays kernel's. See
 /// nifeos/record:notes/progenitor-boot.md. **Name provisional.**
 pub(super) fn boot_screen_terminal() -> Option<display_service::TerminalWiring> {
     let driver = program("framebuffer_driver")?;

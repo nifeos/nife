@@ -1,7 +1,8 @@
 //! A screen on aarch64 and riscv64 under QEMU, whose firmware never lights one: a
 //! [`ramfb`] over static pixels, handed to `console::attach_screen` as the
 //! same [`Framebuffer`] `x86_64` produces. A real board's display is milestone 157 (real display
-//! output on the board).
+//! output on the board): [`attach_handed_over`] takes the `simple-framebuffer` node a loader left
+//! in the device tree, in RAM it owns, and hands it to the console the same way.
 //!
 //! *Module name provisional (AGENTS.md: an architect names modules).*
 //!
@@ -30,6 +31,11 @@
 //!   VisionFive 2, where `ramfb` cannot exist.
 //! - The geometry is fixed at compile time: 800x600, the smallest that mostly holds the boot tour.
 //! - Nothing here runs on `x86_64`, which has its own discovery and a real aperture.
+//! - [`attach_handed_over`] has host tests only for the node's parse (`machine_discovery`) and the
+//!   boot script's lines (`xtask`); the kernel half was run once by hand, not under a gate: QEMU's
+//!   riscv64 `virt` with `-dtb` carrying a `simple-framebuffer` node over RAM at `0xbe000000`,
+//!   then the monitor's `pmemsave` of that range, which held the boot tour's glyphs. Repeating it
+//!   as a gate means decoding a `pmemsave` the way `screen-boot` decodes a `screendump`.
 
 use core::cell::SyncUnsafeCell;
 
@@ -138,6 +144,58 @@ pub fn attach() -> Result<(Framebuffer, u32, u32), Why> {
         .ok_or("the screen is too small for one character cell")
 }
 
+/// **Take the screen the loader left running**, from the device tree's `simple-framebuffer` node
+/// (milestone 157 (real display output on the board)). `None` when there is nothing to say: the
+/// console already has a screen, or the tree has no node. The line it prints is its answer.
+///
+/// Runs after `arch::mmu::initialize`, because on the VisionFive 2 the pixels sit near the top of
+/// RAM and the boot map reaches only the first 3 GiB; the direct map reaches all of RAM. The node
+/// itself was read earlier, while the tree was reachable (`memory::handed_over_screen`).
+/// The screen must lie wholly in RAM: that is what the direct map and the frame allocator's
+/// exclusion both rest on, and a device aperture elsewhere is not mapped here.
+///
+/// Name: provisional. Considered: `attach_from_device_tree`, which says where it reads from rather
+/// than what it takes.
+#[cfg(not(target_arch = "x86_64"))]
+pub fn attach_handed_over() -> Option<Result<(Framebuffer, u32, u32), Why>> {
+    use machine_discovery::simple_frame_buffer::Refusal;
+
+    if crate::console::peek_screen().is_some() {
+        return None;
+    }
+    let found = match crate::memory::handed_over_screen() {
+        Ok(Some(found)) => found,
+        Ok(None) => return None,
+        Err(why) => {
+            return Some(Err(match why {
+                Refusal::Tree => "the simple-framebuffer node could not be read",
+                Refusal::Register => "the simple-framebuffer node's reg is not one range",
+                Refusal::Geometry => "the simple-framebuffer node's geometry is unusable",
+                Refusal::Format => "the simple-framebuffer node's format is not a 32-bit order",
+                Refusal::TooSmall => "the simple-framebuffer node's reg is smaller than its pixels",
+            }));
+        }
+    };
+    let screen = found.screen;
+    let span = screen.span()? as u64;
+    let end = screen.base.saturating_add(span);
+    if !crate::memory::ram_regions()
+        .any(|(start, size)| start <= screen.base && end <= start + size)
+    {
+        return Some(Err(
+            "the simple-framebuffer is not in RAM, so it is not mapped",
+        ));
+    }
+    // SAFETY: the node is the loader's own statement of where its scanout buffer is, trusted as the
+    // boot chain is (the same trust `screen=` carries). It lies wholly in RAM (checked above), which
+    // the direct map reaches for the life of the kernel, and `memory::initialize` kept the frame
+    // allocator off its whole `reg`, so nothing else in the kernel writes there.
+    let attached = unsafe {
+        crate::console::attach_screen(screen, crate::arch::mmu::phys_to_virt(screen.base))
+    };
+    Some(attached.ok_or("the screen is too small for one character cell"))
+}
+
 /// Whether a framebuffer is this kernel's own memory rather than a device's aperture. A safety
 /// property: `user::boot_screen_terminal` maps a screen's range into a userspace driver, right for
 /// an aperture and a hole for `.bss`. Answered by range, not a flag, so it holds for a framebuffer
@@ -162,9 +220,16 @@ pub(crate) fn is_kernel_memory(screen: &Framebuffer) -> bool {
 /// apart on a wire that both boots otherwise fill identically.
 #[cfg_attr(target_arch = "x86_64", allow(dead_code))]
 pub(crate) fn print_summary(screen: &Result<(Framebuffer, u32, u32), Why>) {
+    print_summary_from(screen, "ramfb, this kernel's own memory");
+}
+
+/// [`print_summary`] with the screen's provenance named, for the two ways a non-x86 screen
+/// arrives: the QEMU ramfb the kernel made, and the node a loader wrote.
+#[cfg_attr(target_arch = "x86_64", allow(dead_code))]
+pub(crate) fn print_summary_from(screen: &Result<(Framebuffer, u32, u32), Why>, source: &str) {
     match screen {
         Ok((found, cols, rows)) => crate::println!(
-            "  screen      : {}x{} {} at {:#x}, {cols}x{rows} cells (ramfb, this kernel's own memory)",
+            "  screen      : {}x{} {} at {:#x}, {cols}x{rows} cells ({source})",
             found.width,
             found.height,
             found.order.token(),
