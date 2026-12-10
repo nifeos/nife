@@ -114,7 +114,7 @@ uuid = { version = "1.28.0", default-features = false }
 # `device_tree_blob::Region` too, in the record `machine_discovery::gic` hands back. Ours, in this
 # workspace, no dependencies of its own; not a §46 (thin primitives or whole subsystems) decision,
 # and not a new edge in the graph either, since `machine_discovery` above already depends on it.
-device_tree_blob = { version = "0.1.0-pre.6", git = "https://github.com/partsfoundry/device_tree_blob", rev = "cc5dc7c09bc3bfac1d1a66586bbe60164bc5acd2" }
+device_tree_blob = { version = "0.1.0-pre.7", git = "https://github.com/partsfoundry/device_tree_blob", rev = "98af5228802c106fb0907c02814116287363001f" }
 
 # **The grammar of the two digests this loader hands the kernel** (`measured_boot::loader_digests`,
 # milestone 695 (the kernel trusts two digests handed to it by the loader)): `handoff::cmdline`
