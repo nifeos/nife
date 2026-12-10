@@ -13,6 +13,7 @@ use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use moho_abi::Error;
 
+use super::wait_for;
 use crate::arch::exceptions::TrapFrame;
 use crate::capability_object::Object;
 use crate::system_call::invoke;
@@ -20,17 +21,6 @@ use crate::{delegation_pause, sched};
 
 /// The run `RETYPE` asks for: more than one page, so the carve is a run and not a single page.
 const PAGES: u64 = 4;
-
-fn wait_for(mut cond: impl FnMut() -> bool) -> bool {
-    let deadline = crate::arch::timer::now() + 2 * crate::arch::timer::frequency();
-    while crate::arch::timer::now() < deadline {
-        if cond() {
-            return true;
-        }
-        sched::yield_now();
-    }
-    cond()
-}
 
 /// `invoke` through the real dispatcher, the way a program's `svc`/`ecall` reaches it.
 fn call(slot: u64, method: u64, a0: u64, a1: u64, a2: u64) -> Result<i64, Error> {

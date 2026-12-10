@@ -1,6 +1,6 @@
 //! What a supervisor routes to a `line_editor` it can replace (milestone 23 (a
 //! capability-routed component OS with live replacement)): the capability half of the terminal
-//! contract, beside the wire half in `terminal_contract`.
+//! contract, beside the wire half in `moho_abi::terminal`.
 //!
 //! It holds two declarations, one per output sink: the console's two-endpoint inter-process
 //! communication (IPC) protocol, older than §12 (call/reply IPC: a one-shot reply capability),
@@ -119,7 +119,7 @@ pub const DISPLAY: Requirements = Requirements {
 /// kernel's own test: one list both builders and the supervisor read (AGENTS.md rule 7).
 /// The supervisor holds every object a `line_editor` is built from, with `GRANT`, and the terminal
 /// endpoint with `WRITE` too, so it can send `Operation::QUIESCE` through the copy it badges
-/// `terminal_contract::Badge::SUPERVISOR`.
+/// `moho_abi::terminal::Badge::SUPERVISOR`.
 ///
 /// Start arguments: the output sink's mode (`MODE_CONSOLE` = 0 or `MODE_DISPLAY` = 1), the
 /// lengths of the images copied to [`ELF_VA`](supervisor::ELF_VA) and

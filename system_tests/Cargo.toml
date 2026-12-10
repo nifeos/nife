@@ -58,7 +58,7 @@ package_archive = { version = "0.1.0", path = "../crates/package_archive" }
 # runner's, by the same predicate the boot uses to tell them apart.
 e1000e_ethernet = { version = "0.1.0-pre.8", git = "https://github.com/partsfoundry/e1000e_ethernet", rev = "51ff723f37ac6225fcbb7433299f5d8aebe5da06" }
 coremark = { version = "0.1.0", path = "../crates/coremark" }
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "2db6ef61f3af520cd5a6e49667a38032898a9652" }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "f0523008c7e54920e8bb14a992cb6ee8019effbb" }
 caretaker_start_conventions = { version = "0.1.0", path = "../crates/caretaker_start_conventions" }
 byte_sink_fixture = { version = "0.1.0", path = "../crates/byte_sink_fixture" }
 # The system log's wire contracts (milestone 613 (a system log service: the in-memory half)): the
@@ -92,7 +92,6 @@ graphics_contract = { version = "0.1.0", path = "../crates/graphics_contract" }
 # 2026-11-12 (UTC) under §46 (thin primitives or whole subsystems)).
 jiff = { version = "1.0.0", default-features = false }
 line_editor_component = { version = "0.1.0", path = "../crates/line_editor_component" }
-terminal_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/terminal_contract", rev = "a3927446cdde74ed442537ee2524379da3a22db6" }
 login_contract = { version = "0.1.0", path = "../crates/login_contract" }
 machine_discovery = { version = "0.1.0", path = "../crates/machine_discovery" }
 measured_boot = { version = "0.1.0", path = "../crates/measured_boot" }

@@ -1,0 +1,20 @@
+Falsifies
+`usb_transfer_service::verification::a_stall_cancels_exactly_the_others_on_its_endpoint`.
+
+The defect: `oldest_in_flight_on` no longer compares the slot's endpoint, so a stall on one
+endpoint cancels every slot in flight on every endpoint.
+
+Expected to fail: the harness's `assert_eq!((cancelled, count), (expected, expected_count))`, on
+slots in flight on both endpoints.
+
+diff --git a/components/src/usb_transfer_service.rs b/components/src/usb_transfer_service.rs
+--- a/components/src/usb_transfer_service.rs
++++ b/components/src/usb_transfer_service.rs
+@@ -384,7 +384,6 @@ impl TransferService {
+         let mut oldest: Option<(u64, u8)> = None;
+         for (index, state) in self.state.iter().enumerate() {
+             if let SlotState::InFlight { sequence, .. } = *state
+-                && declarations[index].endpoint() == endpoint
+                 && oldest.is_none_or(|(first, _)| sequence < first)
+             {
+                 oldest = Some((sequence, index as u8));

@@ -4,7 +4,7 @@ Architecture: aarch64
 
 The patch serves `OPERATION_QUIESCE` again on the unbadged copy the shell, `login`, the input
 driver and the spawner hold, by admitting it in `line_editor`'s serve loop beside
-`terminal_contract::admits`. A supervised `line_editor` then honors a stranger's quiesce: it hands
+`moho_abi::terminal::admits`. A supervised `line_editor` then honors a stranger's quiesce: it hands
 the parked reader back `FLAG_RETRY`, answers `QUIESCED` and stops on its control endpoint, where
 only the supervisor speaks.
 
@@ -19,15 +19,14 @@ badges and operations (`proto::Badge::RAW_ONLY`, `proto::Operation::QUIESCE`), s
 them so. The mutation is unchanged.
 
 diff --git a/components/src/line_editor.rs b/components/src/line_editor.rs
-index 188e925bd..5ec4052ae 100644
 --- a/components/src/line_editor.rs
 +++ b/components/src/line_editor.rs
-@@ -160,7 +160,7 @@ fn start(mode: u64, control: u64, start: u64) -> ! {
-             reply(slot, proto::BAD_REQUEST, 0);
-             continue;
+@@ -165,7 +165,7 @@
+                 continue;
+             }
          };
 -        if !proto::admits(proto::Badge::from(badge), operation) {
 +        if !(proto::admits(proto::Badge::from(badge), operation) || (badge == 0 && operation == proto::Operation::QUIESCE)) {
-             reply(slot, proto::BAD_REQUEST, 0);
+             reply(slot, refuse(Code::PermissionDenied), 0);
              continue;
          }

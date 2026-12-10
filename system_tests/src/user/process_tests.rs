@@ -26,7 +26,7 @@ use crate::system_call::invoke;
 const CODE_VA: u64 = moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS;
 pub(super) const STACK_VA: u64 = moho_abi::layout::STACK_TOP_PAGE_VIRTUAL_ADDRESS;
 /// A second stack, two pages below the first so a guard page sits between them.
-const STACK_B_VA: u64 = STACK_VA - 2 * page_frames::FRAME_BYTES;
+pub(super) const STACK_B_VA: u64 = STACK_VA - 2 * page_frames::FRAME_BYTES;
 /// The shared page: the address wait word at `+0`, the waiter's return count at `+8` and results at
 /// `+16` (as `address_wait_tests` lays them out), the waker's `WAKE` result at `+24`.
 const VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0060_0000).start();
@@ -154,15 +154,11 @@ pub(super) fn call(slot: u64, method: u64, a0: u64, a1: u64, a2: u64) -> Result<
     invoke(&mut frame, slot, method, a0, a1, a2)
 }
 
-pub(super) fn wait_for(seconds: u64, mut cond: impl FnMut() -> bool) -> bool {
-    let deadline = crate::arch::timer::now() + seconds * crate::arch::timer::frequency();
-    while crate::arch::timer::now() < deadline {
-        if cond() {
-            return true;
-        }
-        sched::yield_now();
-    }
-    cond()
+/// Yield until `cond`, or until nothing else can still bring it about once every core has taken
+/// `seconds` of ticks: [`crate::testing::wait_on_progress`]. `seconds` is a floor, not the wait's
+/// length; a failure ends at the backstop when other work is still runnable.
+pub(super) fn wait_for(seconds: u64, cond: impl FnMut() -> bool) -> bool {
+    crate::testing::wait_on_progress(seconds, cond).is_ok()
 }
 
 fn word(page: u64, offset: u64) -> u64 {
@@ -245,7 +241,7 @@ pub(super) fn join(region: u64, process_slot: u64, index: u64, stack: u64) -> (u
 }
 
 /// [`join`], handing back `CONFIGURE`'s answer: the thread's current-CPU page, or the refusal.
-fn try_join(
+pub(super) fn try_join(
     region: u64,
     process_slot: u64,
     index: u64,
@@ -515,12 +511,12 @@ fn a_finished_members_staged_delegation_does_not_reach_its_supervisor() {
 
 /// **The thread that ends itself**: `SYSTEM_CALL_EXIT_THREAD(0)`.
 #[cfg(target_arch = "aarch64")]
-const THREAD_EXITER: &[u32] = &[0xD280_0000, 0xD280_0088, 0xD400_0001, 0x1400_0000];
+pub(super) const THREAD_EXITER: &[u32] = &[0xD280_0000, 0xD280_0088, 0xD400_0001, 0x1400_0000];
 #[cfg(target_arch = "riscv64")]
-const THREAD_EXITER: &[u32] = &[0x0000_0513, 0x0040_0893, 0x0000_0073, 0x0000_006F];
+pub(super) const THREAD_EXITER: &[u32] = &[0x0000_0513, 0x0040_0893, 0x0000_0073, 0x0000_006F];
 /// `xor edi, edi; mov eax, 4; system call; jmp .`, then a `nop`.
 #[cfg(target_arch = "x86_64")]
-const THREAD_EXITER: &[u32] = &[0x04B8_FF31, 0x0F00_0000, 0x90FE_EB05];
+pub(super) const THREAD_EXITER: &[u32] = &[0x04B8_FF31, 0x0F00_0000, 0x90FE_EB05];
 
 /// The bytes of the current-CPU page `space` maps at `va`, through its own tables.
 fn page_of(space: u64, va: u64) -> (u64, current_cpu_contract::CurrentCpuPage) {
@@ -796,7 +792,7 @@ fn a_destroyed_region_ends_the_process_in_it_and_its_members() {
 }
 
 /// Give `tid`, an embryo that has joined its process, `supervisor` as its supervision rendezvous.
-fn supervise(tid: u64, supervisor: sched::RendezvousId) {
+pub(super) fn supervise(tid: u64, supervisor: sched::RendezvousId) {
     sched::thread_control_block_insert_capability(
         tid,
         crate::capability_object::rendezvous_capability(supervisor, Rights::READ),

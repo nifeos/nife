@@ -1024,7 +1024,7 @@ impl Service<'_> {
     fn console_input(&self, req: &Request, wants: &Wants, std_layout: bool) -> (Option<u64>, bool) {
         let quiet = req.delegated.screen.is_some() || (req.wiring.held && req.wiring.screen);
         let wants_stdin = std_layout && wants.console_input && !quiet;
-        let badge = u64::from(terminal_contract::Badge::STDIN);
+        let badge = u64::from(moho_abi::terminal::Badge::STDIN);
         let stdin = wants_stdin
             .then(|| badged(self.c.boot_terminal, badge).ok())
             .flatten();

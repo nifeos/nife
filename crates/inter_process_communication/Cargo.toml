@@ -6,7 +6,7 @@ publish = false     # the default; the allowlist lint holds the exception (crate
 license.workspace = true
 
 [dependencies]
-intrusive_queue = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/intrusive_queue", rev = "6a844ebe36803bd2d1a7d6d705574e9ecee4a9db" }
+intrusive_queue = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/intrusive_queue", rev = "cee2b5935d74fafbf10c62e7b9e8adb2c89570bd" }
 
 [lints]
 workspace = true
