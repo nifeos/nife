@@ -73,6 +73,13 @@ const fn board_code(board: Option<Board>) -> u8 {
     }
 }
 
+/// **The name of the board [`record`] identified**, or "none"; for a refusal line that says what
+/// the gate saw. Only the `storage_bench` boot prints it.
+#[cfg(feature = "storage_bench")]
+pub(crate) fn recorded_board_name() -> &'static str {
+    board_of(BOARD.load(Ordering::Relaxed)).map_or("none", Board::name)
+}
+
 const fn board_of(code: u8) -> Option<Board> {
     match code {
         1 => Some(Board::VisionFive2),
@@ -97,10 +104,10 @@ fn bit(driver: Driver) -> u8 {
 }
 
 /// **Record the board and the owner's words**, once at boot, from the command line and the device
-/// tree root's `compatible`; `None` for either when the machine has none (x86 has no tree). Takes
+/// tree root's `model`; `None` for either when the machine has none (x86 has no tree). Takes
 /// no lock.
-pub(crate) fn record(command_line: Option<&[u8]>, root_compatible: Option<&[u8]>) {
-    let board = root_compatible.and_then(rule::board_from_root_compatible);
+pub(crate) fn record(command_line: Option<&[u8]>, root_model: Option<&[u8]>) {
+    let board = root_model.and_then(rule::board_from_root_model);
     BOARD.store(board_code(board), Ordering::Relaxed);
     let line = command_line.unwrap_or(b"");
     let opted = Driver::ALL
@@ -408,7 +415,7 @@ mod tests {
         );
         record(
             Some(b"nife.base=00 nife.unconfined=e1000e,usb_host"),
-            Some(b"starfive,visionfive-v2\0starfive,jh7110\0"),
+            Some(b"StarFive VisionFive V2\0"),
         );
         assert_eq!(
             board_of(BOARD.load(Ordering::Relaxed)),
