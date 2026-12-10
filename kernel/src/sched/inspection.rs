@@ -468,6 +468,34 @@ pub fn runnable_non_idle_count(&exclude: &ThreadId) -> usize {
         .count()
 }
 
+/// **Can any thread but `exclude` and the idle threads still move without an outside event?** True
+/// when one is `Ready`, `Running` or `Finished` (on its way to its reap); false when every other
+/// thread is `Embryo`, `Blocked` or `Dead`, which only a wake, a start or a revocation can change
+/// (test support for [`crate::testing::wait_on_progress`]).
+///
+/// Takes `IPC_TABLES`.
+///
+/// Name: provisional (lane/wait-for-progress, 2026-12-10 UTC).
+#[cfg(any(test, feature = "system_tests"))]
+#[cfg_attr(not(feature = "system_tests"), allow(dead_code))]
+pub fn other_work_can_progress(&exclude: &ThreadId) -> bool {
+    let mut guard = IPC_TABLES.lock();
+    let Some(sched) = guard.as_mut() else {
+        return false;
+    };
+    let mut idles = [u64::MAX; crate::cpu::MAXIMUM_CPUS];
+    for (slot, c) in idles.iter_mut().zip(crate::smp::online_cpus()) {
+        *slot = crate::cpu::of(c).idle.load(Ordering::Relaxed);
+    }
+    sched.threads.iter_mut().any(|t| {
+        matches!(
+            t.handshake.state,
+            State::Ready | State::Running | State::Finished
+        ) && t.id != exclude
+            && !idles.contains(&t.id)
+    })
+}
+
 /// Feed every live thread's stack into the high-water accounting. Long-lived service threads are
 /// never reaped, so their stacks are seen only here, not in `KernelStack`'s `Drop`. A thread
 /// running elsewhere is scanned as a snapshot, so a racing deepening is at worst under-reported

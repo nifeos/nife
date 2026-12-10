@@ -25,21 +25,10 @@ fn a_running_thread_cannot_be_granted_the_cycle_counter() {
     );
 }
 
-/// Wait for `cond`, yielding, bounded by the clock (two seconds) rather than by a yield count.
-/// Returns whether `cond` held, evaluating it once more after the deadline.
-///
-/// A yield count is not a duration once placement scatters work across cores
-/// (nifeos/record:notes/load-sensitive-assertions.md). Two seconds is far beyond an honest completion and well
-/// inside the harness's 90 s per-test ceiling, which stays the backstop for a genuine hang.
-pub(super) fn wait_for(mut cond: impl FnMut() -> bool) -> bool {
-    let deadline = crate::arch::timer::now() + 2 * crate::arch::timer::frequency();
-    while crate::arch::timer::now() < deadline {
-        if cond() {
-            return true;
-        }
-        crate::sched::yield_now();
-    }
-    cond()
+/// Wait for `cond`, yielding: [`crate::user::wait_for`], which gives up only once no other thread
+/// can still bring it about, after a two-second floor of ticks on every core.
+pub(super) fn wait_for(cond: impl FnMut() -> bool) -> bool {
+    crate::user::wait_for(cond)
 }
 
 /// Wait for `cond` **without yielding**, budgeted in `budget` timer ticks delivered to this core.
@@ -62,20 +51,9 @@ pub(super) fn within_ticks(budget: u64, mut cond: impl FnMut() -> bool) -> bool 
     }
 }
 
-/// Spin the scheduler until `cond`, bounded by wall-clock, returning whether it happened. Since
-/// DECISIONS §28, work a test spawns runs on *other* cores, so this core is often idle and a
-/// yield returns at once: a fixed count of yields elapses in almost no real time and times out
-/// before the parallel result lands. A ~2 s deadline gives the other cores real time while
-/// staying far under the 60 s hang watchdog, so a genuine lost wakeup still fails.
-pub(super) fn spin_until(mut cond: impl FnMut() -> bool) -> bool {
-    let deadline = crate::arch::timer::now() + 2 * crate::arch::timer::frequency();
-    while crate::arch::timer::now() < deadline {
-        if cond() {
-            return true;
-        }
-        super::yield_now();
-    }
-    cond()
+/// Spin the scheduler until `cond`: [`wait_for`] under the name these tests already call.
+pub(super) fn spin_until(cond: impl FnMut() -> bool) -> bool {
+    wait_for(cond)
 }
 
 // --- Raising an interrupt on purpose, on each ISA ---------------------------------------

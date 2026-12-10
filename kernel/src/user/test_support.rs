@@ -5,20 +5,15 @@
 
 #[cfg(any(test, feature = "system_tests"))]
 #[cfg_attr(not(feature = "system_tests"), allow(dead_code))] // the system tests call it; a unit-test boot on some ISAs does not
-/// Spin the scheduler until `done()`, or give up after about 2 s of wall clock. Returns whether it
+/// Yield until `done()`, or until nothing else can still bring it about. Returns whether it
 /// happened.
 ///
-/// Time-based, not a yield count (§28 (SMP placement)): on an idle core a yield returns at once, so a
-/// count elapses in no real time. Two seconds lets other cores finish and stays far under the 60 s
-/// hang watchdog. Here rather than in `user::tests`, which not every target compiles. See
-/// nifeos/record:notes/hvf-leg.md.
-pub fn wait_for(mut done: impl FnMut() -> bool) -> bool {
-    let deadline = crate::arch::timer::now() + 2 * crate::arch::timer::frequency();
-    while crate::arch::timer::now() < deadline {
-        if done() {
-            return true;
-        }
-        crate::sched::yield_now();
-    }
-    done()
+/// [`crate::testing::wait_on_progress`] with a two-second floor: two seconds of ticks on every
+/// core pass before the wait can give up, and past them it gives up only once no other thread is
+/// `Ready`, `Running` or `Finished`, or at the 20 s backstop. A counter deadline alone failed on
+/// runnable work under an oversubscribed host, where the counter follows the host's clock
+/// (nifeos/record:notes/load-sensitive-assertions.md). Here rather than in `user::tests`, which
+/// not every target compiles.
+pub fn wait_for(done: impl FnMut() -> bool) -> bool {
+    crate::testing::wait_on_progress(2, done).is_ok()
 }
