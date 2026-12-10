@@ -264,7 +264,7 @@ impl<T, P, const SLOTS: usize> QueueLock<T, P, SLOTS> {
     ///
     /// `const` off the loom path so a kernel static can hold one, under Kani too, where a kernel
     /// static is still built by it. Loom's atomics and cells have no const constructor, so loom
-    /// takes [`built_one_by_one`](Self::built_one_by_one) instead.
+    /// takes `built_one_by_one` instead.
     ///
     /// Name: provisional.
     #[cfg(not(loom))]
