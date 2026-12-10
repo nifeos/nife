@@ -460,17 +460,19 @@ fn reap_closed(region: u64, subtree: bool) -> Result<(), ()> {
     // IPC_TABLES beneath it).
     reap_region_objects(base, base + size)?;
     crate::user::reap_address_spaces_in_region(base, base + size);
-    while subtree {
-        match crate::memory_region::remove_deepest_descendant(region) {
-            Some(memory_regions::DescendantRemoval::Removed) => {}
-            Some(memory_regions::DescendantRemoval::NoneLeft) => break,
-            Some(memory_regions::DescendantRemoval::Held) => {
-                record_refusal(ReclaimRefusal::DescendantHeld);
-                return Err(());
-            }
-            None => {
-                record_refusal(ReclaimRefusal::NoRegion);
-                return Err(());
+    if subtree {
+        loop {
+            match crate::memory_region::remove_deepest_descendant(region) {
+                Some(memory_regions::DescendantRemoval::Removed) => {}
+                Some(memory_regions::DescendantRemoval::NoneLeft) => break,
+                Some(memory_regions::DescendantRemoval::Held) => {
+                    record_refusal(ReclaimRefusal::DescendantHeld);
+                    return Err(());
+                }
+                None => {
+                    record_refusal(ReclaimRefusal::NoRegion);
+                    return Err(());
+                }
             }
         }
     }
