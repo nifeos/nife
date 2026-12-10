@@ -203,6 +203,14 @@ pub(crate) mod power_management_chip_route_service;
 #[cfg_attr(not(feature = "storage_bench"), allow(dead_code))]
 pub mod designware_mobile_storage_service;
 
+/// **radon's audio-out driver's wiring** (milestone 1172 (audio on radon: a tone out of the 3.5 mm
+/// jack, then I2S)): the kernel ungates the PWMDAC and its DMA engine through the clock and reset
+/// server and hands a process both register pages, a DMA region and a transfer region. Built on
+/// every architecture and reached only from riscv64's `audio_bench` boot, for the clock and reset
+/// server's reason.
+#[cfg_attr(not(feature = "audio_bench"), allow(dead_code))]
+pub(crate) mod jh7110_audio_output_service;
+
 /// **The NVMe disk's wiring** (milestone 261; DECISIONS §86 (whether an NVMe driver can leave the
 /// kernel)).
 ///
