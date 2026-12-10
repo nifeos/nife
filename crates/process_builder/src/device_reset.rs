@@ -186,8 +186,8 @@ fn zero_the_rings(device: &DirectDevice) -> bool {
             // SAFETY: mapped read-write at RINGS for this call, one page, and the device, which is
             // reset, writes none of it.
             unsafe {
-                core::ptr::write_bytes(RINGS.start().get() as *mut u8, 0, PAGE_BYTES as usize)
-            };
+                core::ptr::write_bytes(RINGS.start().get() as *mut u8, 0, PAGE_BYTES as usize);
+            }
             true
         },
     );
