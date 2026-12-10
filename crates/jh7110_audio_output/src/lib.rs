@@ -12,8 +12,7 @@
 //! - [`ring`]: the ring's sizes, adjusted to the contract's rules and the engine's limits, and the
 //!   accounting of what a client wrote, what played and what played as silence.
 //!
-//! The driver program walks these. It is not in the tree yet: it needs `moho_abi` at the commit
-//! that added interface 28, and nife's pin is older. Neither QEMU machine nife boots models a
+//! A driver walks these and stores what they compute. Neither QEMU machine nife boots models a
 //! PWMDAC or this DMA engine, so the host tests here are the whole of the coverage until a board
 //! run.
 //!
