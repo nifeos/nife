@@ -303,9 +303,11 @@ fn address_space_address_wait(
 /// the value is provisional too (nifeos/nife#4686, ruling A-ii).
 pub const LIST_ENTRY_BUDGET: usize = 512;
 
-/// `moho_abi::address_space::UNMAPPED_GAP` (nifeos/moho_abi@8458b07b3b), the kind `LIST` answers
-/// when its budget runs out before a page. Held here until nife's moho_abi pin reaches that commit
-/// (nifeos/nife#4712), which replaces it with the crate's own.
+/// `moho_abi::address_space::UNMAPPED_GAP` (`nifeos/moho_abi@8458b07b3b`), the kind `LIST`
+/// answers when its budget runs out before a page. Held here until nife's `moho_abi` pin reaches
+/// that commit (nifeos/nife#4712), which replaces it with the crate's own.
+///
+/// Name: provisional, minted 2026-12-10 (UTC) by milestone/1248-list-cursor-is-a-user-address.
 pub const UNMAPPED_GAP: u64 = 3;
 
 /// `AddressSpace::LIST`: the first page the space `name` maps at or above `cursor`, a user virtual

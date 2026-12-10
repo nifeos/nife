@@ -1,0 +1,25 @@
+Falsifies `system_tests::user::pmap_tests::a_spent_budget_answers_a_gap_and_where_to_resume`.
+
+Architecture: aarch64, riscv64, x86_64
+
+Every leg: the hunk is portable kernel code, in the `LIST` system call.
+
+The defect: `AddressSpace::LIST` walks without a budget, so one call reads every empty entry
+between the cursor and the next page, however many there are. That is the unbounded call
+nifeos/nife#4686 (ruled A-ii, 2026-12-10 UTC) replaced with a fixed budget and an `UNMAPPED_GAP`
+answer.
+
+Expected to fail: the first call from the table's start answers the page rather than the gap.
+
+diff --git a/kernel/src/system_call/address_space.rs b/kernel/src/system_call/address_space.rs
+--- a/kernel/src/system_call/address_space.rs
++++ b/kernel/src/system_call/address_space.rs
+@@ -338,7 +338,7 @@
+         let Some(space) = space else {
+             return done(frame);
+         };
+-        match crate::revoke::next_mapped_page(space.root(), cursor, LIST_ENTRY_BUDGET) {
++        match crate::revoke::next_mapped_page(space.root(), cursor, usize::MAX) {
+             None | Some(Ok(page_tables::NextMapped::End)) => done(frame),
+             Some(Ok(page_tables::NextMapped::Page {
+                 virtual_address,

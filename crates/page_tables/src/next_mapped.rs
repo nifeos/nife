@@ -58,32 +58,34 @@ pub(crate) fn next_mapped_in<F: PageFormat>(
     }
     const { assert!(F::LEVELS <= MAXIMUM_LEVELS) };
     let budget = budget.max(F::LEVELS);
-    // The table read at each level on the way down to `address`; `tables[0]` is the root.
+    // The table read at each level on the way down to `virtual_address`; `tables[0]` is the root.
     let mut tables = [0u64; MAXIMUM_LEVELS];
     tables[0] = root;
     let mut level = 0;
-    let mut address = cursor;
+    let mut virtual_address = cursor;
     let mut examined = 0;
     loop {
-        if address >= F::LOW_HALF_MAPPING_END {
+        if virtual_address >= F::LOW_HALF_MAPPING_END {
             return Ok(NextMapped::End);
         }
         if examined == budget {
-            return Ok(NextMapped::Gap { resume: address });
+            return Ok(NextMapped::Gap {
+                resume: virtual_address,
+            });
         }
-        let entry = read(tables[level], F::index(address, level));
+        let entry = read(tables[level], F::index(virtual_address, level));
         examined += 1;
         if !F::is_present(entry) {
             // Nothing below this entry: step over the whole span it covers, and climb out of every
             // table whose last entry that was, so the next read is the entry after it.
             let span = PAGE_SIZE << (9 * (F::LEVELS - 1 - level));
-            address = (address & !(span - 1)) + span;
-            while level > 0 && F::index(address, level) == 0 {
+            virtual_address = (virtual_address & !(span - 1)) + span;
+            while level > 0 && F::index(virtual_address, level) == 0 {
                 level -= 1;
             }
         } else if level == F::LEVELS - 1 || F::is_block(entry) {
             return Ok(NextMapped::Page {
-                virtual_address: address,
+                virtual_address,
                 flags: F::leaf_flags(entry),
             });
         } else {
@@ -126,8 +128,7 @@ where
     /// # };
     /// # let root = fresh();
     /// # let to_ptr = (|physical_address: u64| physical_address as *mut PageTable) as fn(u64) -> *mut PageTable;
-    /// # // SAFETY: `root` is a fresh, zeroed, 4 KiB-aligned table, and these "physical" addresses ARE
-    /// # // host addresses, so the identity cast is the transform.
+    /// # // SAFETY: a fresh, zeroed, aligned table; host addresses stand for physical ones.
     /// # let mut m: Mapper<_, fn(u64) -> *mut PageTable, Aarch64> =
     /// #     unsafe { Mapper::new(root, Half::Low, || Some(fresh()), to_ptr) };
     /// m.map(0x40_0000, 0x4000_0000, Flags::user_code()).unwrap();
@@ -204,7 +205,7 @@ mod verification {
         let root: u64 = kani::any();
         let cursor = any_cursor::<Aarch64>();
         let budget: usize = kani::any();
-        kani::assume(budget >= Aarch64::LEVELS && budget <= 7);
+        kani::assume((Aarch64::LEVELS..=7).contains(&budget));
         let mut reads = 0usize;
         let _ = next_mapped_in::<Aarch64>(root, cursor, budget, |table, index| {
             reads += 1;
@@ -268,6 +269,7 @@ mod tests {
             p as u64
         }
 
+        #[allow(clippy::type_complexity)] // the allocator is an opaque closure borrowing `self`.
         fn mapper<F: PageFormat>(
             &self,
         ) -> Mapper<impl FnMut() -> Option<u64> + '_, fn(u64) -> *mut PageTable, F> {
@@ -328,8 +330,13 @@ mod tests {
             (F::LOW_HALF_MAPPING_END - 2 * PAGE_SIZE, Flags::user_data()),
         ];
         // Mapped out of order, so an answer in rising order comes from the walk.
-        for &(va, flags) in wanted.iter().rev() {
-            m.map(va, 0x8000_0000 + va % 0x1000_0000, flags).unwrap();
+        for &(virtual_address, flags) in wanted.iter().rev() {
+            m.map(
+                virtual_address,
+                0x8000_0000 + virtual_address % 0x1000_0000,
+                flags,
+            )
+            .unwrap();
         }
         for budget in [F::LEVELS, 7, 512] {
             assert_eq!(listing(&m, budget).0, wanted, "budget {budget}");
@@ -414,10 +421,10 @@ mod tests {
             panic!("an empty table of 512 slots fitted in one call of 512 reads");
         };
         assert_eq!(resume, 0x20_0000 + 509 * PAGE_SIZE);
-        for va in (0x20_0000..resume).step_by(PAGE_SIZE as usize) {
+        for virtual_address in (0x20_0000..resume).step_by(PAGE_SIZE as usize) {
             assert!(
-                m.translate(va).is_none(),
-                "{va:#x} is mapped below the resume"
+                m.translate(virtual_address).is_none(),
+                "{virtual_address:#x} is mapped below the resume"
             );
         }
         assert_eq!(

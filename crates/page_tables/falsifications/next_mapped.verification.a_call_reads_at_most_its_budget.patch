@@ -14,11 +14,11 @@ diff --git a/crates/page_tables/src/next_mapped.rs b/crates/page_tables/src/next
 --- a/crates/page_tables/src/next_mapped.rs
 +++ b/crates/page_tables/src/next_mapped.rs
 @@ -68,7 +68,7 @@
-         if address >= F::LOW_HALF_MAPPING_END {
+         if virtual_address >= F::LOW_HALF_MAPPING_END {
              return Ok(NextMapped::End);
          }
 -        if examined == budget {
 +        if examined > budget {
-             return Ok(NextMapped::Gap { resume: address });
-         }
-         let entry = read(tables[level], F::index(address, level));
+             return Ok(NextMapped::Gap {
+                 resume: virtual_address,
+             });

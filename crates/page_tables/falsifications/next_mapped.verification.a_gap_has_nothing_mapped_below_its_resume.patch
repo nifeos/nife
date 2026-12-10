@@ -12,12 +12,12 @@ Replayed red on 2026-12-10 (UTC) by milestone/1248-list-cursor-is-a-user-address
 diff --git a/crates/page_tables/src/next_mapped.rs b/crates/page_tables/src/next_mapped.rs
 --- a/crates/page_tables/src/next_mapped.rs
 +++ b/crates/page_tables/src/next_mapped.rs
-@@ -77,7 +77,7 @@
+@@ -79,7 +79,7 @@
              // Nothing below this entry: step over the whole span it covers, and climb out of every
              // table whose last entry that was, so the next read is the entry after it.
              let span = PAGE_SIZE << (9 * (F::LEVELS - 1 - level));
--            address = (address & !(span - 1)) + span;
-+            address = (address & !(span - 1)) + 2 * span;
-             while level > 0 && F::index(address, level) == 0 {
+-            virtual_address = (virtual_address & !(span - 1)) + span;
++            virtual_address = (virtual_address & !(span - 1)) + 2 * span;
+             while level > 0 && F::index(virtual_address, level) == 0 {
                  level -= 1;
              }

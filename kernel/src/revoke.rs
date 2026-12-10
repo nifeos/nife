@@ -602,6 +602,8 @@ pub fn next_mapped_page(
 /// map from a page the log records.
 ///
 /// Takes `SPACES`.
+///
+/// Name: provisional, minted 2026-12-10 (UTC) by milestone/1248-list-cursor-is-a-user-address.
 #[cfg(any(test, feature = "system_tests"))]
 pub fn records_mapping_at(root: u64, va: u64) -> bool {
     let mut spaces = SPACES.lock();
@@ -618,6 +620,8 @@ pub fn records_mapping_at(root: u64, va: u64) -> bool {
 /// tell a space with mappings on record from an empty one, and from a root the registry forgot.
 ///
 /// Takes `SPACES`.
+///
+/// Name: provisional, minted 2026-12-10 (UTC) by milestone/1248-list-cursor-is-a-user-address.
 #[cfg(any(test, feature = "system_tests"))]
 pub fn has_mapping_records(root: u64) -> Option<bool> {
     let mut spaces = SPACES.lock();
@@ -633,6 +637,8 @@ pub fn has_mapping_records(root: u64) -> Option<bool> {
 /// **Call `each` with every page `root`'s tables map, in rising address order**, through
 /// [`next_mapped_page`] a budget at a time, as `LIST` would. For tests. Nothing when no live space
 /// has `root`.
+///
+/// Name: provisional, minted 2026-12-10 (UTC) by milestone/1248-list-cursor-is-a-user-address.
 #[cfg(any(test, feature = "system_tests"))]
 pub fn for_each_mapped_page(root: u64, mut each: impl FnMut(u64)) {
     let mut cursor = 0;

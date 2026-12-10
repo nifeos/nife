@@ -303,10 +303,13 @@ fn a_capability_outliving_its_space_reads_as_empty() {
     tidy(&[viewer, builder, f], &[space_region, frame_region]);
 }
 
-/// **Neighbouring pages of one kind list as one range, in rising address order**, through the real
+/// **Neighboring pages of one kind list as one range, in rising address order**, through the real
 /// dispatcher: two read-only pages side by side are one row, and a code page after them is the next.
+///
+/// Falsification: unfalsified. No replay patch exists yet. The merge it checks is pmap's own, and
+/// pmap's host test `neighbors_of_one_kind_are_one_row` fails when `collect` stops widening a row.
 #[test_case]
-fn neighbours_of_one_kind_list_as_one_range() {
+fn neighbors_of_one_kind_list_as_one_range() {
     let (name, space_region) = arena_space();
     let builder = hold_builder(name);
     let viewer = hold_viewer(name);
@@ -361,6 +364,8 @@ fn neighbours_of_one_kind_list_as_one_range() {
 /// (nifeos/nife#4686, ruling A-ii). One page at the top of its last-level table, and a cursor at
 /// that table's start: the call reads the descent and then the empty slots until the budget is
 /// spent, answers the gap with the cursor in argument 1, and the call at the resume finds the page.
+///
+/// Falsification: replayable `system_tests/falsifications/user.pmap_tests.a_spent_budget_answers_a_gap_and_where_to_resume.patch`
 #[test_case]
 fn a_spent_budget_answers_a_gap_and_where_to_resume() {
     use page_tables::PageFormat;
