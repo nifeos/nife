@@ -116,6 +116,7 @@ fn any_state() -> State {
 /// gets past the check succeeds, and every refusal of a REAP comes before its first mutation.
 /// Falsification: replayable `kernel/falsifications/sched.region_reaping.verification.a_reap_that_refuses_changes_nothing.patch`
 #[kani::proof]
+#[kani::unwind(4)]
 fn a_reap_that_refuses_changes_nothing() {
     let count: usize = kani::any();
     kani::assume(count <= 3);
