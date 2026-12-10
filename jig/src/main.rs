@@ -84,12 +84,8 @@ moho_abi::carry_interfaces!(&[
         version: domain_name_resolution_contract::VERSION
     },
     moho_abi::interfaces_note::DeclaredInterface {
-        id: file_system_contract::block::INTERFACE_ID,
-        version: file_system_contract::block::VERSION
-    },
-    moho_abi::interfaces_note::DeclaredInterface {
-        id: file_system_contract::file_system::INTERFACE_ID,
-        version: file_system_contract::file_system::VERSION
+        id: moho_abi::file_system::INTERFACE_ID,
+        version: moho_abi::file_system::VERSION
     },
     moho_abi::interfaces_note::DeclaredInterface {
         id: moho_abi::grant::INTERFACE_ID,
@@ -195,7 +191,7 @@ fn parse_flags<'a>(words: &'a [&'a str]) -> Option<Flags<'a>> {
 }
 
 /// **One follower of a request on the installer endpoint**: three words in one message, or a name
-/// on one `READ` frame laid out by `file_system_contract::start_conventions::grant::write_page` ([`send_name`]).
+/// on one `READ` frame laid out by `caretaker_start_conventions::grant::write_page` ([`send_name`]).
 ///
 /// Name: provisional.
 #[derive(Clone)]
@@ -213,12 +209,11 @@ const CONSOLE_TRAILER: [Follower; 1] = [Follower::Words(spawn_protocol::ANSWERED
 /// §307 (how long a name may be) rule 5 holds an installed package's name to, so nothing is
 /// installed that `jig remove` cannot name.
 fn carries(name: &str) -> bool {
-    !name.is_empty()
-        && name.len() <= file_system_contract::start_conventions::grant::MAXIMUM_NAME_BYTES
+    !name.is_empty() && name.len() <= caretaker_start_conventions::grant::MAXIMUM_NAME_BYTES
 }
 
 /// **Send `name` on the installer endpoint as one `READ` frame**, laid out by
-/// `file_system_contract::start_conventions::grant::write_page` as a caretaker's granted name is (milestone 1122).
+/// `caretaker_start_conventions::grant::write_page` as a caretaker's granted name is (milestone 1122).
 /// The frame is retyped from this program's region, written at the next page of [`NAME_VA`]'s
 /// window, and sent narrowed to `READ`. When no frame can be made, the window is used up, or the
 /// name does not fit the page, a plain message goes in its place, which the progenitor reads as a
@@ -247,11 +242,10 @@ fn send_name(name: &str) {
         let out = unsafe {
             std::slice::from_raw_parts_mut(
                 address as *mut u8,
-                file_system_contract::start_conventions::grant::PAGE_USED_BYTES,
+                caretaker_start_conventions::grant::PAGE_USED_BYTES,
             )
         };
-        file_system_contract::start_conventions::grant::write_page(name.as_bytes(), false, &[], out)
-            .is_some()
+        caretaker_start_conventions::grant::write_page(name.as_bytes(), false, &[], out).is_some()
     });
     match written {
         Some(run) => {

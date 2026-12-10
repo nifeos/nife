@@ -191,8 +191,8 @@ pub(super) fn file_digest(t: Tree, handle: u64, size: u64) -> Option<measured_bo
 /// would take the caller's frame over the 4 KiB guard page `script/stack-frame-check` holds every
 /// frame to. Provisional;
 /// the file it holds (`.jig-versions`) was ratified 2026-10-07, and this static's name was not.
-static mut VERSION_SET: [u8; file_system_contract::PAGE_BYTES] =
-    [0; file_system_contract::PAGE_BYTES];
+static mut VERSION_SET: [u8; moho_abi::file_system::PAGE_BYTES] =
+    [0; moho_abi::file_system::PAGE_BYTES];
 
 /// **The nearest version set at or above where this shell stands** (milestone 614 (two installed
 /// versions of one program, each runnable, and a caller granted the one it needs), ruling 4):
@@ -257,7 +257,7 @@ pub(super) fn with_live_table<R>(nav: &Nav, f: impl FnOnce(&str, u32) -> Option<
         file_system::Operation::OPENDIR,
         file_system::ROOT,
         installed_programs::DIRECTORY.as_bytes(),
-        file_system_contract::directory::rights::READ,
+        moho_abi::file_system::directory::rights::READ,
     );
     if act < 0 {
         return None;

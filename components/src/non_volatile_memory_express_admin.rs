@@ -54,7 +54,7 @@ use user_mode_runtime::{exit, receive_request, reply, send};
 use crate::{IO_QID, MEMORY_PAGE_SIZE, NSID, SPIN_BOUND, barrier};
 
 /// One filesystem block, the unit IDENTIFY's geometry is checked against.
-const BLOCK_SIZE: u64 = file_system_contract::block::BLOCK_BYTES as u64;
+const BLOCK_SIZE: u64 = moho_abi::block::BLOCK_BYTES as u64;
 
 /// A window from the startup page, as a bounds-checked [`MappedWindow`] of the length its static
 /// declares.
@@ -64,10 +64,11 @@ fn mapped(window: &StartupWindow) -> MappedWindow {
     unsafe { MappedWindow::new(window.virtual_address(), window.length_bytes()) }
 }
 
-/// Sixteen entries per ring: one page holds 64 (submission) or 256 (completion), but the data
-/// plane completes each command before submitting the next, so depth buys nothing and a small
-/// ring keeps the wrap (where the phase discipline earns its keep) inside every test run.
-const ENTRIES: u16 = 16;
+/// Entries per ring: one page holds 64 (submission) or 256 (completion), but the data plane
+/// completes each command before submitting the next, so depth buys nothing and a small ring keeps
+/// the wrap (where the phase discipline earns its keep) inside every test run. The contract crate
+/// owns the number, so the ordering bench reads the same one.
+const ENTRIES: u16 = driver_process_contract::non_volatile_memory_express::IO_QUEUE_ENTRIES;
 
 /// BAR0's register page and doorbell page, device-typed.
 // SAFETY: the spawner (`kernel/src/user/non_volatile_memory_express_service.rs`'s `start_admin`)
