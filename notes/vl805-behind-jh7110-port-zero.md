@@ -32,9 +32,9 @@ Read in Linux v6.12, `drivers/usb/host/xhci-pci.c` and `xhci-mem.c`:
   confirmed either number (`jh7110_intx_source`).
 - With no IOMMU, nife refuses the controller unless the owner's word holds and a bench proof
   exists (`unconfined_device`). The proof table has no `usb_host` entry for the VisionFive 2, so
-  only a bench build runs the controller: `script/board-image` with `--extra-features
-  bench_driver_under_test` and `NIFE_BENCH_DRIVER_UNDER_TEST=usb_host`, which counts the driver as
-  proven for that image and prints the bench build marker at boot. That run earns the entry. The
-  owner's word is `nife.unconfined=usb_host` on the U-Boot `bootargs` line, beside
+  only a bench build runs the controller. Build it with `script/board-image --extra-features
+  bench_driver_under_test` and `NIFE_BENCH_DRIVER_UNDER_TEST=usb_host`. That image counts the
+  driver as proven and prints the bench build marker at boot, and its run earns the entry.
+  The owner's word is `nife.unconfined=usb_host` on the U-Boot `bootargs` line, beside
   `nife.progenitor=` and `nife.base=`, for example
   `setenv bootargs "${bootargs} nife.unconfined=usb_host"`.
