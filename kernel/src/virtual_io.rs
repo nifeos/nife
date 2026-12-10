@@ -687,12 +687,23 @@ static OWNED: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize:
 /// the table; the shadow ring stays as defence in depth (nifeos/record:notes/dma.md). Returns `None`, with the
 /// device unregistered and still blocked, when the IOMMU refuses to attach it
 /// ([`crate::iommu::confine`] prints why), and `None` when no frame is free for the shadow ring.
+///
+/// A virtio-mmio device has no IOMMU in front of it, so it is registered only when the owner opted
+/// in (§23 (multi-queue DMA confinement), `unconfined_device`); `None` otherwise, and the gate's
+/// line says why.
 pub(crate) fn register(
     transport: Transport,
     direct_memory_access_base: u64,
     direct_memory_access_size: u64,
     rid: Option<u32>,
 ) -> Option<u64> {
+    if let Transport::Mmio { .. } = transport {
+        crate::unconfined_device::admit(
+            machine_discovery::unconfined_direct_memory_access::Driver::VirtualIoMmio,
+            None,
+        )
+        .ok()?;
+    }
     // Zeroed so a stale word can never look like a valid descriptor before the first copy.
     let shadow_base = crate::memory::alloc_zeroed()?.physical_address();
 

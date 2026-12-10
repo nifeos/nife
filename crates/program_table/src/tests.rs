@@ -314,7 +314,7 @@ fn a_widening_option_must_be_declared() {
 /// contract, so the pin lives here, in a crate that links both.
 #[test]
 fn word_rights_are_the_file_system_contracts() {
-    use file_system_contract::directory;
+    use moho_abi::file_system::directory;
     let read = directory::rights::ENUMERATE | directory::rights::READ | directory::rights::DESCEND;
     assert_eq!(moho_abi::grant::WordGrant::ReadOnly.rights(), read);
     assert_eq!(
@@ -333,7 +333,7 @@ fn word_rights_are_the_file_system_contracts() {
 /// that could write, or a writing one that could not create, fails here.
 #[test]
 fn the_index_store_opens_with_a_word_grants_rights() {
-    use file_system_contract::directory;
+    use moho_abi::file_system::directory;
     let read = directory::rights::ENUMERATE | directory::rights::READ | directory::rights::DESCEND;
     assert_eq!(
         moho_abi::grant::IndexStoreDeclaration::Forbidden.rights(),

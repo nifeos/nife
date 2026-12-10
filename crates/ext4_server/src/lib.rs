@@ -1,5 +1,5 @@
 //! **An ext4 server's contract side**: one confined server holding one block-device capability,
-//! answering the file-service contract (`file_system_contract::file_system`) over an ext4 volume.
+//! answering the file-service contract (`moho_abi::file_system`) over an ext4 volume.
 //! Milestone 190 (ext4, read and write).
 //!
 //! The crate does no input or output of its own and holds no ext4 code. [`Server`] decodes each request, checks the

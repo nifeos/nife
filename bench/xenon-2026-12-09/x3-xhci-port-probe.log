@@ -1,0 +1,487 @@
+  screen      : 2160 rows, using 2116: writes past byte 0x1f00000 do not read back
+
+nife on x86_64 (long mode, ring 0, 4-level paging)
+  cpu 0 booted: high-half kernel, .bss, and the 16550 console are up.
+  running at  : 0xffffffff82045e60  (high half: the long-mode jump landed)
+  boot info   : 0x00000000b9fb4000  (PVH hvm_start_info, not a device tree)
+  screen      : 3840x2116 bgrx at 0xd0000000, 137x66 cells (boot cmdline)
+  pat         : 0x0007040600070106 on core 0 (was 0x0007040600070406); entry 1 is write-combining
+  cr4.smep    : set on core 0; ring 0 faults on a fetch from a ring-3 page
+  memory      : 38 regions from the PVH handoff, rsdp 0xcae09000
+                0x000000000000..0x000000008000  ram
+                0x000000008000..0x000000009000  reserved
+                0x000000009000..0x000000058000  ram
+                0x000000058000..0x000000059000  reserved
+                0x000000059000..0x00000009e000  ram
+                0x00000009e000..0x0000000a0000  reserved
+                0x000000100000..0x000002000000  ram
+                0x000002000000..0x000002397000  reserved
+                0x000002397000..0x0000acfc0000  ram
+                0x0000acfc0000..0x0000ad000000  ram
+                0x0000ad000000..0x0000b7830000  ram
+                0x0000b7830000..0x0000b82c5000  reserved
+                0x0000b82c5000..0x0000b9efd000  ram
+                0x0000b9efd000..0x0000b9efe000  acpi-nvs
+                0x0000b9efe000..0x0000b9eff000  reserved
+                0x0000b9eff000..0x0000b9fb0000  ram
+                0x0000b9fb0000..0x0000b9fb3000  ram
+                0x0000b9fb3000..0x0000b9fb4000  ram
+                0x0000b9fb4000..0x0000b9fbf000  reserved
+                0x0000b9fbf000..0x0000c8940000  ram
+                0x0000c8940000..0x0000c8c89000  ram
+                0x0000c8c89000..0x0000c97c4000  ram
+                0x0000c97c4000..0x0000cadfb000  reserved
+                0x0000cadfb000..0x0000cae41000  acpi
+                0x0000cae41000..0x0000cb775000  acpi-nvs
+                0x0000cb775000..0x0000cbd18000  reserved
+                0x0000cbd18000..0x0000cbdff000  reserved
+                0x0000cbdff000..0x0000cbe00000  ram
+                0x000100000000..0x000140000000  ram
+                0x000140000000..0x000141122000  ram
+                0x000141122000..0x00042e000000  ram
+                0x0000000a0000..0x000000100000  reserved
+                0x0000cbe00000..0x0000d0000000  reserved
+                0x0000f0000000..0x0000f8000000  reserved
+                0x0000fe000000..0x0000fe011000  reserved
+                0x0000fec00000..0x0000fec01000  reserved
+                0x0000fee00000..0x0000fee01000  reserved
+                0x0000ff000000..0x000100000000  reserved
+                usable ram: 16622752 KiB
+  acpi        : rsdp at 0xcae09000 (revision 2), root table 0xcae090b8 (xsdt)
+                0x00cae34210  FACP (268 bytes)
+                0x00cae34320  APIC (132 bytes)
+                0x00cae343a8  FPDT (68 bytes)
+                0x00cae343f0  FIDT (172 bytes)
+                0x00cae344a0  MCFG (60 bytes)
+                0x00cae344e0  HPET (56 bytes)
+                0x00cae34518  SSDT (12662 bytes)
+                0x00cae37690  SSDT (9637 bytes)
+                0x00cae39c38  HPET (56 bytes)
+                0x00cae39c70  SSDT (3557 bytes)
+                0x00cae3aa58  SSDT (2996 bytes)
+                0x00cae3b610  UEFI (66 bytes)
+                0x00cae3b658  SSDT (3806 bytes)
+                0x00cae3c538  LPIT (148 bytes)
+                0x00cae3c5d0  SSDT (321 bytes)
+                0x00cae3c718  SSDT (671 bytes)
+                0x00cae3c9b8  SSDT (12290 bytes)
+                0x00cae3f9c0  SSDT (1293 bytes)
+                0x00cae3fed0  DBGP (52 bytes)
+                0x00cae3ff08  DBG2 (84 bytes)
+                0x00cae3ff60  MSDM (85 bytes)
+                0x00cae3ffb8  SLIC (374 bytes)
+                0x00cae40130  TPM2 (52 bytes)
+                0x00cae40168  ASF! (160 bytes)
+                0x00cae40208  BGRT (56 bytes)
+                0x00cae40240  DMAR (204 bytes)
+                local apic 0xfee00000, 4 cpu(s) enabled, 0 disabled, 8259s present (must be masked)
+                io apic 2 at 0xfec00000, gsi base 0
+                isa interrupt 0 -> gsi 2 (active high, edge)
+                isa interrupt 9 -> gsi 9 (active high, level)
+                pcie ecam 0xf0000000, buses 0..=127 (q35's default is 0xb0000000)
+                vt-d drhd at 0xfed90000, named devices only
+                vt-d drhd at 0xfed91000, all (the catch-all)
+                vt-d rmrr 0xcac4e000..=0xcac6dfff (128 KiB), identity-mapped for the device(s) it names
+                vt-d rmrr 0xcd800000..=0xcfffffff (40960 KiB), identity-mapped for the device(s) it names
+                no IVRS: no AMD-Vi unit described
+                fadt reset register: Io 0xb2 (8 bits) <- 0x73
+  pci         : ecam at 0xf0000000 (buses 0..=127), decode was already on
+                bar window 0xd2000000..0xd2200000, from the firmware map and TOLUD, agreeing
+                00:00.0 8086:591f class 060000
+                00:02.0 8086:5912 class 030000
+                00:14.0 8086:a2af class 0c0330
+                00:14.2 8086:a2b1 class 118000
+                00:15.0 8086:a2e0 class 118000
+                00:16.0 8086:a2ba class 078000
+                00:16.3 8086:a2bd class 070002
+                00:17.0 8086:a282 class 010601
+                00:1b.0 8086:a2e7 class 060400 bridge to buses 01..=01
+                00:1c.0 8086:a297 class 060400 bridge to buses 02..=02
+                00:1f.0 8086:a2c6 class 060100
+                00:1f.2 8086:a2a1 class 058000
+                00:1f.3 8086:a2f0 class 040300
+                00:1f.4 8086:a2a3 class 0c0500
+                00:1f.6 8086:15e3 class 020000
+                01:00.0 1344:5411 class 010802
+                02:00.0 8086:24fd class 028000
+                17 function(s) over 3 bus(es) of the 128 described; mapping 3072 KiB of config space
+                17 function(s) on the bus, 0 with a BAR this kernel can neither use nor adopt
+  frames      : allocator up over 15 ram region(s)
+  smp: 4 core(s) in the madt
+  apic        : local apic 0xfee00000 up, id 0, version 0x15, 8259s masked
+  clocks      : tsc 2713 MHz (PIT calibration, best of 2 windows, worst 2714 MHz), apic timer 1 MHz (measured against the PIT)
+  cpu         : x86_64, vendor GenuineIntel, cpuid leaves 0..0x16 and 0x80000000..0x80000008, bare metal
+              : Intel(R) Core(TM) i5-7500T CPU @ 2.70GHz
+  features    : nx system_call invariant-tsc rdseed
+  vt-d        : drhd 0xfed90000 up (1 of 2, named devices only), translation enabled (gsts.tes confirmed), 1 rmrr device(s) identity-mapped
+  vt-d        : drhd 0xfed90000 remaps interrupts (gsts.ires confirmed), compatibility format blocked
+  vt-d        : drhd 0xfed91000 up (2 of 2, the catch-all), translation enabled (gsts.tes confirmed), 1 rmrr device(s) identity-mapped
+  vt-d        : drhd 0xfed91000 remaps interrupts (gsts.ires confirmed), compatibility format blocked
+  io apic     : id 2 at 0xfec00000 up, version 0x20, 120 redirection entries, gsi base 0
+  device interrupt : pit interrupt 0 -> gsi 2 on vector 0x32: 21 interrupts in ~0.2s at 100 Hz
+  smp: init-sipi-sipi via the local apic, trampoline at 0x8000
+  pat         : 0x0007040600070106 on core 2 (was 0x0007040600070406); entry 1 is write-combining
+  cr4.smep    : set on core 2; ring 0 faults on a fetch from a ring-3 page
+  pat         : 0x0007040600070106 on core 4 (was 0x0007040600070406); entry 1 is write-combining
+  cr4.smep    : set on core 4; ring 0 faults on a fetch from a ring-3 page
+  pat         : 0x0007040600070106 on core 6 (was 0x0007040600070406); entry 1 is write-combining
+  cr4.smep    : set on core 6; ring 0 faults on a fetch from a ring-3 page
+  smp: 4 core(s) online
+  cycles      : IA32_PERF_FIXED_CTR1 (unhalted core cycles), 48 bits, perfmon v4
+
+nife
+  cpu         : x86_64, vendor GenuineIntel, cpuid leaves 0..0x16 and 0x80000000..0x80000008, bare metal
+              : Intel(R) Core(TM) i5-7500T CPU @ 2.70GHz
+  features    : nx system_call invariant-tsc rdseed
+  stack top        : 0xffffffff8226e000
+  firmware handoff: 0x00000000b9fb4000  (PVH hvm_start_info)
+  processors       : 4 online of 4 described, boot cpu hwid 0x0
+  memory           : 17119 MiB total, 16199 MiB free (941592 KiB in use)
+  console          : 16550 at i/o port 0x03f8, interrupt line 4
+                  : and a screen, 32501760 bytes of framebuffer at physical 0x00000000d0000000
+  interrupts       : local apic 0x00000000fee00000 (id 0), io apic 0x00000000fec00000 (120 entries)
+  timer            : 100 Hz tick, counter at 2713 MHz, interrupts ON
+  initial ramdisk  : 11096064 bytes at 0x00000000b7830000, a nifefs archive of 136 program(s)
+  pcie             : ecam 0x00000000f0000000..0xf8000000, bar window 0xd2000000..0xd2200000
+  iommu            : VT-d drhd at 0x00000000fed90000, root table default-deny, translating, interrupt remapping offered (on), dmar INTR_REMAP set
+  iommu            : VT-d drhd at 0x00000000fed91000, root table default-deny, translating, interrupt remapping offered (on), dmar INTR_REMAP set
+  mmu              : fine W^X 4-level map installed (cr3 0x186000), image 0xffffffff80000000
+                  : direct map placed at boot, one of 128 starts (rdrand and the time-stamp counter)
+                  : 396 KiB of page tables (ram in 1 GiB blocks), no identity map, guard pages are holes
+  scheduler        : 5 thread(s), round robin, preemptive
+nife machine: x86_64, 4 processor(s), 17119 MiB, 100 Hz
+  self-test       : exceptions ok      a breakpoint was caught and stepped over (1)
+  self-test       : mapping    ok      0xffffe8046e000000 -> 0x212000, read back 0xc0ffee, unmapped
+  self-test       : frames     ok      one frame out and back at 0x212000; used 235400 -> Some(235401) -> Some(235400)
+  self-test       : timer      ok      the 2713MHz counter advanced 54275490 and 2 tick(s) arrived in ~20ms
+  self-test       : scheduler  ok      thread 5 ran and carried its captured state (0x268026802680268)
+  self-test       : preemption ok      5 never-yield threads on 4 core(s): 0 starved, 62 preemptions
+  self-test       : device_interrupt ok      21 interrupts from a device line in ~0.2s at bring-up
+nife: the capability core runs on x86_64.
+
+nife: handing the system to the userspace progenitor.
+  uart interrupt   : 4 (machine description)
+xhci-probe: firmware's  USBCMD=0x00000000 USBSTS=0x00000011 HCSPARAMS1=0x1a000840 HCCPARAMS1=0x200077c1 (PPC=0)
+xhci-probe: scratchpads HCSPARAMS2=0x14200054 Max Scratchpad Buffers=34 (Hi=1 Lo=2); the DMA region is 52 pages, 18 of them the driver's
+  capability slots: 9 of 64 at peak
+xhci-probe: protocol    USB 2.00 name "USB ": ports 1..=16, PSIC=3
+xhci-probe: psi         USB 2.00 PSI 0 = 0x000c0021: PSIV=1 PSIE=2 PSIM=12 (12000000 b/s) PLT=0 PFD=0 LP=0; the default id
+xhci-probe: psi         USB 2.00 PSI 1 = 0x05dc0012: PSIV=2 PSIE=1 PSIM=1500 (1500000 b/s) PLT=0 PFD=0 LP=0; the default id
+xhci-probe: psi         USB 2.00 PSI 2 = 0x01e00023: PSIV=3 PSIE=2 PSIM=480 (480000000 b/s) PLT=0 PFD=0 LP=0; the default id
+xhci-probe: protocol    USB 3.00 name "USB ": ports 17..=26, PSIC=3
+xhci-probe: psi         USB 3.00 PSI 0 = 0x04e00121: PSIV=1 PSIE=2 PSIM=1248 (1248000000 b/s) PLT=0 PFD=1 LP=0; NOT one of default ids 1 to 5
+xhci-probe: psi         USB 3.00 PSI 1 = 0x09c00122: PSIV=2 PSIE=2 PSIM=2496 (2496000000 b/s) PLT=0 PFD=1 LP=0; NOT one of default ids 1 to 5
+xhci-probe: psi         USB 3.00 PSI 2 = 0x13800123: PSIV=3 PSIE=2 PSIM=4992 (4992000000 b/s) PLT=0 PFD=1 LP=0; NOT one of default ids 1 to 5
+xhci-probe: firmware's  USBLEGSUP=0x00002201 USBLEGCTLSTS=0xc0000000
+xhci-probe: speed ids   this controller defines 3 speed ids that are not default ids 1 to 5 as xHCI 1.2 Table 7-13 gives them
+xhci-probe: firmware's  USBSTS=0x00000011 IMAN=0x00000000 ERDP=0xcb90e5f0
+xhci-probe: firmware's  port  1 PORTSC=0x000006e1 CCS=1 PED=0 PP=1 PLS=7 speed=1 CSC=0 PRC=0 PLC=0
+xhci-probe: firmware's  port  2 PORTSC=0x000006e1 CCS=1 PED=0 PP=1 PLS=7 speed=1 CSC=0 PRC=0 PLC=0
+xhci-probe: firmware's  port  3 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: firmware's  port  4 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: firmware's  port  5 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: firmware's  port  6 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: firmware's  port  7 PORTSC=0x000202a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=1 PRC=0 PLC=0
+xhci-probe: firmware's  port  8 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: firmware's  port  9 PORTSC=0x000006e1 CCS=1 PED=0 PP=1 PLS=7 speed=1 CSC=0 PRC=0 PLC=0
+xhci-probe: firmware's  port 10 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: firmware's  port 11 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: firmware's  port 12 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: firmware's  port 13 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: firmware's  port 14 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: firmware's  port 15 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: firmware's  port 16 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: firmware's  port 17 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: firmware's  port 18 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: firmware's  port 19 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: firmware's  port 20 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: firmware's  port 21 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: firmware's  port 22 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: firmware's  port 23 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: firmware's  port 24 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: firmware's  port 25 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: firmware's  port 26 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: firmware's  3 of 26 connected
+xhci-probe: scratchpads 34 of 34 array entries name the pages after the driver's; slot array entry 0=0x33b000; once running USBSTS=0x00000000 HCH=0
+xhci-probe: event ring  lap 1: ERDP written 0x335008 (EHB=1), read back 0x335000 (EHB=0)
+xhci-probe: event ring  lap 2: ERDP written 0x335008 (EHB=1), read back 0x335000 (EHB=0)
+xhci-probe: command ring 511 of 511 No Op commands completed Success; 2 laps; 2 completions at entry 0 after a lap; link TRB dword 3=0x00001802 (type 6, TC=1); stopped by code 0: PASS
+xhci-probe: debounce    every port settled after 100 ms: 0 bounces in 4 samples
+xhci-probe: connect     port 1 (USB 2.00) at the boot scan: PORTSC=0x000206e1 CCS=1 PED=0 speed id 1 (full speed)
+xhci-probe: connect     port 1 (USB 2.00) at its reset: PORTSC=0x00000e03 CCS=1 PED=1 speed id 3 (high speed)
+xhci-probe: ep0 stall   the device ANSWERED bRequest=0x06 wValue=0x0600 with 10 bytes
+xhci-probe: ep0 stall   request bmRequestType=0x80 bRequest=0xff wValue=0x0000 completed Stall Error (6)
+xhci-probe: ep0 stall   Reset Endpoint slot 1 endpoint 1: Success (1)
+xhci-probe: ep0 stall   Set TR Dequeue Pointer 0x33c8c1: Success (1)
+xhci-probe: ep0 stall   device descriptor read again: Success (1), 18 bytes, 0781:556c
+xhci-probe: connect     port 2 (USB 2.00) at the boot scan: PORTSC=0x000206e1 CCS=1 PED=0 speed id 1 (full speed)
+xhci-probe: connect     port 2 (USB 2.00) at its reset: PORTSC=0x00000603 CCS=1 PED=1 speed id 1 (full speed)
+xhci-probe: ep0 stall   request bmRequestType=0x80 bRequest=0x06 wValue=0x0600 completed Stall Error (6)
+xhci-probe: ep0 stall   Reset Endpoint slot 2 endpoint 1: Success (1)
+xhci-probe: ep0 stall   Set TR Dequeue Pointer 0x33c891: Success (1)
+xhci-probe: ep0 stall   device descriptor read again: Success (1), 18 bytes, 1a86:55d3
+xhci-probe: connect     port 9 (USB 2.00) at the boot scan: PORTSC=0x000206e1 CCS=1 PED=0 speed id 1 (full speed)
+xhci-probe: connect     port 9 (USB 2.00) at its reset: PORTSC=0x00000603 CCS=1 PED=1 speed id 1 (full speed)
+xhci-probe: ep0 stall   request bmRequestType=0x80 bRequest=0x06 wValue=0x0600 completed Stall Error (6)
+xhci-probe: ep0 stall   Reset Endpoint slot 3 endpoint 1: Success (1)
+xhci-probe: ep0 stall   Set TR Dequeue Pointer 0x33c891: Success (1)
+xhci-probe: ep0 stall   device descriptor read again: Success (1), 18 bytes, 8087:0a2b
+  usb       : no keyboard yet (3 of 26 ports in use; port 9: the device is not a keyboard that speaks the boot protocol (4)); one plugged in later is found
+xhci-probe: at report   USBSTS=0x00000018 IMAN=0x00000002 ERDP=0x00335280
+xhci-probe: at report   port  1 PORTSC=0x00000e03 CCS=1 PED=1 PP=1 PLS=0 speed=3 CSC=0 PRC=0 PLC=0
+xhci-probe: at report   port  2 PORTSC=0x00000603 CCS=1 PED=1 PP=1 PLS=0 speed=1 CSC=0 PRC=0 PLC=0
+xhci-probe: at report   port  3 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: at report   port  4 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: at report   port  5 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: at report   port  6 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: at report   port  7 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: at report   port  8 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: at report   port  9 PORTSC=0x00000603 CCS=1 PED=1 PP=1 PLS=0 speed=1 CSC=0 PRC=0 PLC=0
+xhci-probe: at report   port 10 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: at report   port 11 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: at report   port 12 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: at report   port 13 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: at report   port 14 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: at report   port 15 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: at report   port 16 PORTSC=0x000002a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: at report   port 17 PORTSC=0x000802a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: at report   port 18 PORTSC=0x000802a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: at report   port 19 PORTSC=0x000802a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: at report   port 20 PORTSC=0x000802a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: at report   port 21 PORTSC=0x000802a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: at report   port 22 PORTSC=0x000802a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: at report   port 23 PORTSC=0x000802a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: at report   port 24 PORTSC=0x000802a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: at report   port 25 PORTSC=0x000802a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: at report   port 26 PORTSC=0x000802a0 CCS=0 PED=0 PP=1 PLS=5 speed=0 CSC=0 PRC=0 PLC=0
+xhci-probe: at report   3 of 26 connected
+xhci-probe: +1ms        USBSTS=0x00000018 IMAN=0x00000002 ERDP=0x00335280
+xhci-probe: +1ms        3 of 26 connected
+xhci-probe: +10ms       USBSTS=0x00000018 IMAN=0x00000002 ERDP=0x00335280
+xhci-probe: +10ms       3 of 26 connected
+xhci-probe: +50ms       USBSTS=0x00000018 IMAN=0x00000002 ERDP=0x00335280
+xhci-probe: +50ms       3 of 26 connected
+xhci-probe: +100ms      USBSTS=0x00000018 IMAN=0x00000002 ERDP=0x00335280
+xhci-probe: +100ms      3 of 26 connected
+xhci-probe: +250ms      USBSTS=0x00000018 IMAN=0x00000002 ERDP=0x00335280
+xhci-probe: +250ms      3 of 26 connected
+xhci-probe: +500ms      USBSTS=0x00000018 IMAN=0x00000002 ERDP=0x00335280
+xhci-probe: +500ms      3 of 26 connected
+xhci-probe: +1000ms     USBSTS=0x00000018 IMAN=0x00000002 ERDP=0x00335280
+xhci-probe: +1000ms     3 of 26 connected
+xhci-probe: +2000ms     USBSTS=0x00000018 IMAN=0x00000002 ERDP=0x00335280
+xhci-probe: +2000ms     3 of 26 connected
+xhci-probe: +5000ms     USBSTS=0x00000018 IMAN=0x00000002 ERDP=0x00335280
+xhci-probe: +5000ms     3 of 26 connected
+  screen    : handed to a userspace terminal; the kernel writes the UART alone
+  capability slots: 10 of 64 at peak
+  screen    : 3840x2116 pixels of it at scale 2 served by framebuffer_driver, a 137x40 terminal on it
+  e1000e: pass 1 of 3: initialize_physical_layer_device_workarounds
+  e1000e: ManagementEngineUltraLowPowerExit { cleared: true }
+  e1000e: PhysicalLayerDeviceReached { at: Directly, id: 0x015400a0 }
+  e1000e: pass 2 of 3: global_reset
+  capability slots: 12 of 64 at peak
+  e1000e: LocalAreaNetworkConnectedDeviceConfigured { pairs: 22 }
+  e1000e: pass 3 of 3: initialize_hardware
+  e1000e: the three passes returned
+  e1000e: LatencyToleranceReported { encoded: 0x0000, high_water_mark_kibibytes: 0 }
+  e1000e: LatencyToleranceReported { encoded: 0x0000, high_water_mark_kibibytes: 0 }
+  e1000e: LatencyToleranceReported { encoded: 0x0000, high_water_mark_kibibytes: 0 }
+  e1000e: LatencyToleranceReported { encoded: 0x0000, high_water_mark_kibibytes: 0 }
+  e1000e: LatencyToleranceReported { encoded: 0x0000, high_water_mark_kibibytes: 0 }
+  e1000e: LatencyToleranceReported { encoded: 0x0000, high_water_mark_kibibytes: 0 }
+  e1000e: LatencyToleranceReported { encoded: 0x0000, high_water_mark_kibibytes: 0 }
+  e1000e: LatencyToleranceReported { encoded: 0x0000, high_water_mark_kibibytes: 0 }
+  e1000e: LatencyToleranceReported { encoded: 0x0000, high_water_mark_kibibytes: 0 }
+  e1000e: LatencyToleranceReported { encoded: 0x0000, high_water_mark_kibibytes: 0 }
+  e1000e: link check: Checked(Down)
+  network     : NONE. The e1000e (I219-LM5 (SPT)) has no link, so the kernel started no stack on it
+  capability slots: 18 of 64 at peak
+  progenitor stack: 21736 of 57344 bytes at peak, 35608 spare
+  capability slots: 20 of 64 at peak
+  capability slots: 24 of 64 at peak
+
+  user thread 16 killed: vector 14 (page fault)
+    rip 0x0000000060000032   ad
+dr
+   0xufsefrff tffhrfefa82d 25156 16k0i l l edu:se rve crstpor  0x140 0(00pa00ge0 07ffaufleft)f
+90
+      e rrirp 0 x0x0000000000000050
+6
+0000032   addr 0xffffffff82255160   user rsp 0x000000007ffeff90   err 0x00000005
+    cr3 root 0x45e2000
+      walk ends: OtherHalf
+  the kernel is fine.
+
+  user thread 8589934608 killed: vector 14 (page fault)
+    ri p  0 x c00r03 0r00o0ot0 6000x04500e32020  0
+ 
+addr 0x0000000000a50000   user rsp 0x000000007ffeff 9 0     cer3r r ro0ox0t0 000x04602047
+0
+0 0 
+ 
+ cr3 root 0x4627000
+      level 0: table 0x4627000   ( al l  oclaetveedl) 0 :[0 t]a =bl e0x 00x0040620070000004 (62aall02o7ca
+t
+e  d)   [  0]l ev=e 0l x100: 0t00ab0l0e00 40x624a6202a700
+0 (allocated) [0] = 0x0000000004635007
+      level 2: table 0x4635000 (allocated) [5] = 0x0000000000000000
+      walk ends: NotPresent
+  the kernel i s   f  i nel.ev
+el
+ 2  : utsearbl eth r0xe4ad6 3512080804 (9a01ll9o04ca tkiedl)le d[5:] v e= ct0xo0r 010040 (00p0ag00e0 0fa0u00l0t
+)
+
+    rip 0x0000000060000032   addr 0x0000000000a50000   user rsp 0x000000007ffeff90   err 0x00000004
+    cr3 root 0x4627000
+      level 0: table 0x462  7 00 0ri p(a 0lxlo00c0at00e0d)0 06[00]00 =0 0302x0 0  00a0dd00r 0004x06020a000207
+00
+0 0  a 50  00l0ev e  l u1se: rt rasblpe 0 x00x400602a00000007 (fafellfof9ca0 t ed )er r[0 0]x =0 0000x00000004
+0
+00004635007
+      level 2: table 0x4635000 (allocated) [5] = 0x0000000000000000
+      walk ends: NotPresent
+  the kernel is fine.
+
+  user thread 17179869200 killed: vector 14 (page fault)
+    rip 0x0000000060000032    a  d dr   0lxev0e00l0 20:00 t0a00bale5 0000x40 6 35 u0s00e r (arslplo c0ax0t0ed0)00 [0500]7 =f fe0xf0f90000 0  0e00rr00 00x0000000000
+004
+    cr3 root 0x4627000
+      level 0: table 0x4627000 (allocated) [0] = 0x000000000462a027
+      level 1: table 0x462a000 (allocated) [0] = 0x000  0 00 c00r03 46r3oo50t0 07
+x4
+6  27 0  0 0
+l
+evel 2: table 0x4635000 (allocated) [5] = 0x0000000000000000
+      walk ends: NotPresent
+  the kernel is fine.
+  progenitor stack: 33448 of 57344 bytes at peak, 23896 spare
+progenitor: construction budget dropped; retype answers NoSuchSlot
+nife self-test subject: thread 16, which the userspace check kills on purpose
+  self-test       : userspace  ok      a program at user level read 0xffffffff82255160: killed, and the kernel survived
+  self-test       : budget     ok      a process mapped 23 pages of a 24-page region; free frames 4128080 -> 4128080
+nife self-test subject: thread 8589934608, which the supervised check kills on purpose
+  self-test       : supervised ok      thread 0x200000010 read 0xa50000; its supervisor received event 1 tid 0x200000010 pc 0x60000032 (in its code) addr 0xa50000, and reaped it
+nife self-test subject: thread 12884901904, which the teardown check kills on purpose
+nife self-test subject: thread 17179869200, which the teardown check kills on purpose
+  self-test       : teardown   ok      two rounds of a supervised child spawned, faulted and reaped: the first cost 0 frame(s), the second 0
+  self-test       : block_device absent  no virtio block device on this machine, over MMIO or PCIe
+  self-test       : clock      absent  no JH7110 on this architecture
+  self-test       : true_random_number_generator absent  no JH7110 on this architecture
+  self-test       : entropy    ok      the CPU's seed instruction served 32+32 bytes to a client, first b29bc876.., the two draws differ: true
+nife self-test: v1 12 of 15 passed, 3 absent: block_device clock true_random_number_generator
+progenitor: every program measured against the archive table
+progenitor: entropy service up; built on the CPU's seed instruction
+progenitor: the boot information page names the CPU's seed instruction, RDSEED
+supervision: root_supervisor dropped its construction budget; retype answers NoSuchSlot
+nife capability shell
+supervision: the clock service is ready
+nife capability shell. naming a resource in a command IS granting it.
+commands: help, echo <text>, caps [command], time <command>, xargs <command>,
+          cd, pwd, ls, mkdir, touch, apropos <word>, rm, wc, mdr, <prog> [--mem N] [arg]
+          and the operators  >  >>  <  |
+          'quote a whole word'   and   ;  &&  ||   with  echo $?  for the status
+$ 
+xhci-probe: connect     port 20 (USB 3.00) at a connect change: PORTSC=0x00001203 CCS=1 PED=1 speed id 4 (SuperSpeed)
+xhci-probe: connect     port 20's moment: USB 2 port 1 also has a device
+xhci-probe: connect     port 20's moment: USB 2 port 2 also has a device
+xhci-probe: connect     port 20's moment: USB 2 port 9 also has a device
+xhci-probe: debounce    port 20 settled after 100 ms: 0 bounces in 4 samples
+xhci-probe: ep0 stall   the device ANSWERED bRequest=0x06 wValue=0x0600 with 10 bytes
+xhci-probe: ep0 stall   request bmRequestType=0x80 bRequest=0xff wValue=0x0000 completed Stall Error (6)
+xhci-probe: ep0 stall   Reset Endpoint slot 4 endpoint 1: Success (1)
+xhci-probe: ep0 stall   Set TR Dequeue Pointer 0x33c8c1: Success (1)
+xhci-probe: ep0 stall   device descriptor read again: Success (1), 18 bytes, 05dc:a838
+$ 
+xhci-probe: connect     port 5 (USB 2.00) at a connect change: PORTSC=0x00000ae1 CCS=1 PED=0 speed id 2 (low speed)
+xhci-probe: debounce    port 5 settled after 100 ms: 0 bounces in 4 samples
+xhci-probe: connect     port 5 (USB 2.00) at its reset: PORTSC=0x00000a03 CCS=1 PED=1 speed id 2 (low speed)
+xhci-probe: ep0 stall   request bmRequestType=0x80 bRequest=0x06 wValue=0x0600 completed Stall Error (6)
+xhci-probe: ep0 stall   Reset Endpoint slot 5 endpoint 1: Success (1)
+xhci-probe: ep0 stall   Set TR Dequeue Pointer 0x33c891: Success (1)
+xhci-probe: ep0 stall   device descriptor read again: Success (1), 18 bytes, c0f4:08f5
+$ 
+xhci-probe: connect     port 19 (USB 3.00) at a connect change: PORTSC=0x00001203 CCS=1 PED=1 speed id 4 (SuperSpeed)
+xhci-probe: connect     port 19's moment: USB 2 port 1 also has a device
+xhci-probe: connect     port 19's moment: USB 2 port 2 also has a device
+xhci-probe: connect     port 19's moment: USB 2 port 9 also has a device
+xhci-probe: debounce    port 19 settled after 100 ms: 0 bounces in 4 samples
+xhci-probe: ep0 stall   the device ANSWERED bRequest=0x06 wValue=0x0600 with 10 bytes
+xhci-probe: ep0 stall   request bmRequestType=0x80 bRequest=0xff wValue=0x0000 completed Stall Error (6)
+xhci-probe: ep0 stall   Reset Endpoint slot 6 endpoint 1: Success (1)
+xhci-probe: ep0 stall   Set TR Dequeue Pointer 0x33c8c1: Success (1)
+xhci-probe: ep0 stall   device descriptor read again: Success (1), 18 bytes, 05dc:a838
+$ 
+xhci-probe: connect     port 4 (USB 2.00) at a connect change: PORTSC=0x00000ae1 CCS=1 PED=0 speed id 2 (low speed)
+xhci-probe: debounce    port 4 settled after 100 ms: 0 bounces in 4 samples
+xhci-probe: connect     port 4 (USB 2.00) at its reset: PORTSC=0x00000a03 CCS=1 PED=1 speed id 2 (low speed)
+xhci-probe: ep0 stall   request bmRequestType=0x80 bRequest=0x06 wValue=0x0600 completed Stall Error (6)
+xhci-probe: ep0 stall   Reset Endpoint slot 7 endpoint 1: Success (1)
+xhci-probe: ep0 stall   Set TR Dequeue Pointer 0x33c891: Success (1)
+xhci-probe: ep0 stall   device descriptor read again: Success (1), 18 bytes, c0f4:08f5
+$ 
+xhci-probe: connect     port 21 (USB 3.00) at a connect change: PORTSC=0x00001203 CCS=1 PED=1 speed id 4 (SuperSpeed)
+xhci-probe: connect     port 21's moment: USB 2 port 1 also has a device
+xhci-probe: connect     port 21's moment: USB 2 port 2 also has a device
+xhci-probe: connect     port 21's moment: USB 2 port 9 also has a device
+xhci-probe: debounce    port 21 settled after 100 ms: 0 bounces in 4 samples
+xhci-probe: ep0 stall   the device ANSWERED bRequest=0x06 wValue=0x0600 with 10 bytes
+xhci-probe: ep0 stall   request bmRequestType=0x80 bRequest=0xff wValue=0x0000 completed Stall Error (6)
+xhci-probe: ep0 stall   Reset Endpoint slot 8 endpoint 1: Success (1)
+xhci-probe: ep0 stall   Set TR Dequeue Pointer 0x33c8c1: Success (1)
+xhci-probe: ep0 stall   device descriptor read again: Success (1), 18 bytes, 05dc:a838
+$ 
+xhci-probe: connect     port 7 (USB 2.00) at a connect change: PORTSC=0x00000ae1 CCS=1 PED=0 speed id 2 (low speed)
+xhci-probe: debounce    port 7 settled after 100 ms: 0 bounces in 4 samples
+xhci-probe: connect     port 7 (USB 2.00) at its reset: PORTSC=0x00000a03 CCS=1 PED=1 speed id 2 (low speed)
+xhci-probe: ep0 stall   request bmRequestType=0x80 bRequest=0x06 wValue=0x0600 completed Stall Error (6)
+xhci-probe: ep0 stall   Reset Endpoint slot 9 endpoint 1: Success (1)
+xhci-probe: ep0 stall   Set TR Dequeue Pointer 0x33c891: Success (1)
+xhci-probe: ep0 stall   device descriptor read again: Success (1), 18 bytes, c0f4:08f5
+$ 
+xhci-probe: connect     port 22 (USB 3.00) at a connect change: PORTSC=0x00001203 CCS=1 PED=1 speed id 4 (SuperSpeed)
+xhci-probe: connect     port 22's moment: USB 2 port 1 also has a device
+xhci-probe: connect     port 22's moment: USB 2 port 2 also has a device
+xhci-probe: connect     port 22's moment: USB 2 port 9 also has a device
+xhci-probe: debounce    port 22 settled after 100 ms: 0 bounces in 4 samples
+xhci-probe: ep0 stall   the device ANSWERED bRequest=0x06 wValue=0x0600 with 10 bytes
+xhci-probe: ep0 stall   request bmRequestType=0x80 bRequest=0xff wValue=0x0000 completed Stall Error (6)
+xhci-probe: ep0 stall   Reset Endpoint slot 1 endpoint 1: Success (1)
+xhci-probe: ep0 stall   Set TR Dequeue Pointer 0x33c8c1: Success (1)
+xhci-probe: ep0 stall   device descriptor read again: Success (1), 18 bytes, 05dc:a838
+$ 
+xhci-probe: connect     port 3 (USB 2.00) at a connect change: PORTSC=0x00000ae1 CCS=1 PED=0 speed id 2 (low speed)
+xhci-probe: debounce    port 3 settled after 100 ms: 0 bounces in 4 samples
+xhci-probe: connect     port 3 (USB 2.00) at its reset: PORTSC=0x00000a03 CCS=1 PED=1 speed id 2 (low speed)
+xhci-probe: ep0 stall   request bmRequestType=0x80 bRequest=0x06 wValue=0x0600 completed Stall Error (6)
+xhci-probe: ep0 stall   Reset Endpoint slot 2 endpoint 1: Success (1)
+xhci-probe: ep0 stall   Set TR Dequeue Pointer 0x33c891: Success (1)
+xhci-probe: ep0 stall   device descriptor read again: Success (1), 18 bytes, c0f4:08f5
+$ 
+xhci-probe: connect     port 1 (USB 2.00) at a connect change: PORTSC=0x000006e1 CCS=1 PED=0 speed id 1 (full speed)
+$ 
+xhci-probe: connect     port 17 (USB 3.00) at a connect change: PORTSC=0x00001203 CCS=1 PED=1 speed id 4 (SuperSpeed)
+xhci-probe: connect     port 17's moment: USB 2 port 2 also has a device
+xhci-probe: connect     port 17's moment: USB 2 port 3 also has a device
+xhci-probe: connect     port 17's moment: USB 2 port 9 also has a device
+$ 
+xhci-probe: connect     port 1 (USB 2.00) at a connect change: PORTSC=0x000006e1 CCS=1 PED=0 speed id 1 (full speed)
+$ 
+xhci-probe: connect     port 19 (USB 3.00) at a connect change: PORTSC=0x00001203 CCS=1 PED=1 speed id 4 (SuperSpeed)
+xhci-probe: connect     port 19's moment: USB 2 port 1 also has a device
+xhci-probe: connect     port 19's moment: USB 2 port 2 also has a device
+xhci-probe: connect     port 19's moment: USB 2 port 9 also has a device
+xhci-probe: debounce    port 19 settled after 100 ms: 0 bounces in 4 samples
+xhci-probe: ep0 stall   the device ANSWERED bRequest=0x06 wValue=0x0600 with 10 bytes
+xhci-probe: ep0 stall   request bmRequestType=0x80 bRequest=0xff wValue=0x0000 completed Stall Error (6)
+xhci-probe: ep0 stall   Reset Endpoint slot 3 endpoint 1: Success (1)
+xhci-probe: ep0 stall   Set TR Dequeue Pointer 0x33c8c1: Success (1)
+xhci-probe: ep0 stall   device descriptor read again: Success (1), 18 bytes, 05dc:a838
+$ 
+xhci-probe: connect     port 4 (USB 2.00) at a connect change: PORTSC=0x00000ae1 CCS=1 PED=0 speed id 2 (low speed)
+xhci-probe: debounce    port 4 settled after 100 ms: 0 bounces in 4 samples
+xhci-probe: connect     port 4 (USB 2.00) at its reset: PORTSC=0x00000a03 CCS=1 PED=1 speed id 2 (low speed)
+xhci-probe: ep0 stall   request bmRequestType=0x80 bRequest=0x06 wValue=0x0600 completed Stall Error (6)
+xhci-probe: ep0 stall   Reset Endpoint slot 4 endpoint 1: Success (1)
+xhci-probe: ep0 stall   Set TR Dequeue Pointer 0x33c891: Success (1)
+xhci-probe: ep0 stall   device descriptor read again: Success (1), 18 bytes, c0f4:08f5

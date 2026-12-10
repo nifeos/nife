@@ -15,7 +15,8 @@
 //! (threads in one address space)) is a data race safe single-threaded host code cannot stage, so
 //! these tests do not fire it. The type closes it: the resolve reads the server's copy.
 
-use file_system_contract::file_system;
+use moho_abi::file_system;
+use moho_abi::service_error::Code;
 
 use super::*;
 
@@ -39,7 +40,7 @@ const REFUSED: &[&[u8]] = &[
     b"a/../b",
     b"a\\b",
     b"a:b",
-    file_system_contract::extended_attribute::STORE_DIRECTORY.as_bytes(),
+    moho_abi::file_system::extended_attribute::STORE_DIRECTORY.as_bytes(),
     &[0xff, 0xfe],
 ];
 
@@ -75,7 +76,7 @@ fn open_refuses_every_refused_name_and_opens_a_legal_one() {
         );
         assert_eq!(
             r0,
-            -(EINVAL as i64),
+            Code::InvalidInput.word(),
             "OPEN acted on the refused name {name:?} instead of refusing it",
         );
     }
@@ -103,13 +104,13 @@ fn opendir_refuses_every_refused_name_and_descends_a_legal_one() {
             0,
             file_system::request(file_system::Operation::OPENDIR, file_system::ROOT, len)
                 .expect("a request the contract packs"),
-            file_system_contract::directory::rights::ALL,
+            moho_abi::file_system::directory::rights::ALL,
             &mut window,
             &mut NoEdges,
         );
         assert_eq!(
             r0,
-            -(EINVAL as i64),
+            Code::InvalidInput.word(),
             "OPENDIR acted on the refused name {name:?}",
         );
     }
@@ -118,7 +119,7 @@ fn opendir_refuses_every_refused_name_and_descends_a_legal_one() {
         0,
         file_system::request(file_system::Operation::OPENDIR, file_system::ROOT, len)
             .expect("a request the contract packs"),
-        file_system_contract::directory::rights::ALL,
+        moho_abi::file_system::directory::rights::ALL,
         &mut window,
         &mut NoEdges,
     );
@@ -150,7 +151,7 @@ fn create_and_mkdir_refuse_every_refused_name_and_change_nothing() {
             );
             assert_eq!(
                 r0,
-                -(EINVAL as i64),
+                Code::InvalidInput.word(),
                 "verb {code:?} acted on the refused name {name:?}",
             );
         }
@@ -207,7 +208,7 @@ fn unlink_and_rmdir_refuse_every_refused_name_and_remove_nothing() {
             );
             assert_eq!(
                 r0,
-                -(EINVAL as i64),
+                Code::InvalidInput.word(),
                 "verb {code:?} acted on the refused name {name:?}",
             );
         }
@@ -243,7 +244,7 @@ fn the_mtime_verbs_refuse_every_refused_name() {
             );
             assert_eq!(
                 r0,
-                -(EINVAL as i64),
+                Code::InvalidInput.word(),
                 "verb {code:?} acted on the refused name {name:?}",
             );
         }
@@ -299,13 +300,13 @@ fn rename_refuses_a_refused_name_in_either_operand_and_changes_nothing() {
         // A refused source, a legal destination.
         assert_eq!(
             rename(&mut srv, &mut window, bad, b"dst-ok"),
-            -(EINVAL as i64),
+            Code::InvalidInput.word(),
             "RENAME acted on the refused source {bad:?}",
         );
         // A legal source, a refused destination.
         assert_eq!(
             rename(&mut srv, &mut window, b"motd", bad),
-            -(EINVAL as i64),
+            Code::InvalidInput.word(),
             "RENAME acted on the refused destination {bad:?}",
         );
     }
@@ -324,7 +325,7 @@ fn rename_refuses_a_refused_name_in_either_operand_and_changes_nothing() {
 
 /// RENAME between directories refuses the store name in either operand, from the handle `sub`.
 fn rename_refuses_the_store_name(srv: &mut Server<DiskMemory>, window: &mut [u8], sub: u32) {
-    use file_system_contract::extended_attribute::STORE_DIRECTORY;
+    use moho_abi::file_system::extended_attribute::STORE_DIRECTORY;
 
     let sub_rename = |srv: &mut Server<DiskMemory>, window: &mut [u8], src: &[u8], dst: &[u8]| {
         window[..src.len()].copy_from_slice(src);
@@ -343,12 +344,12 @@ fn rename_refuses_the_store_name(srv: &mut Server<DiskMemory>, window: &mut [u8]
     };
     assert_eq!(
         sub_rename(srv, window, b"inner", STORE_DIRECTORY.as_bytes()),
-        -(EINVAL as i64),
+        Code::InvalidInput.word(),
         "RENAME took the store name as a destination from a subdirectory",
     );
     assert_eq!(
         sub_rename(srv, window, STORE_DIRECTORY.as_bytes(), b"anywhere"),
-        -(EINVAL as i64),
+        Code::InvalidInput.word(),
         "RENAME took the store name as a source from a subdirectory",
     );
 }
@@ -360,8 +361,8 @@ fn rename_refuses_the_store_name(srv: &mut Server<DiskMemory>, window: &mut [u8]
 /// subdirectory behind the server's back to show a listing hides it there too.
 #[test]
 fn the_store_name_is_refused_at_every_depth_and_listed_nowhere() {
-    use file_system_contract::directory::rights;
-    use file_system_contract::extended_attribute::STORE_DIRECTORY;
+    use moho_abi::file_system::directory::rights;
+    use moho_abi::file_system::extended_attribute::STORE_DIRECTORY;
 
     let mut srv = server_with_tree();
     let root = file_system::ROOT as u32;
@@ -390,7 +391,7 @@ fn the_store_name_is_refused_at_every_depth_and_listed_nowhere() {
         );
         assert_eq!(
             r0,
-            -(EINVAL as i64),
+            Code::InvalidInput.word(),
             "verb {code:?} took the store name in a subdirectory"
         );
     }
@@ -416,7 +417,7 @@ fn the_store_name_is_refused_at_every_depth_and_listed_nowhere() {
             );
             assert_eq!(
                 r0,
-                -(EINVAL as i64),
+                Code::InvalidInput.word(),
                 "verb {code:?} walked the path {path:?}"
             );
         }

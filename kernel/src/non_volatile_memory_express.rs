@@ -17,7 +17,7 @@ use driver_process_contract::non_volatile_memory_express::{
 
 /// One transfer unit: a filesystem block, the same unit the blk-IPC protocol moves, so the EL0
 /// block server serves the FS server without a translation layer.
-pub const BLOCK_SIZE: usize = file_system_contract::block::BLOCK_BYTES;
+pub const BLOCK_SIZE: usize = moho_abi::block::BLOCK_BYTES;
 
 /// The EL0 server's client windows (milestone 834 (ioping on nife and Linux)), named here for the
 /// NVMe system tests.
@@ -47,6 +47,9 @@ pub struct Found {
     /// The physical base of the zeroed [`DIRECT_MEMORY_ACCESS_PAGES`]-page run the controller is
     /// confined to.
     pub dma: u64,
+    /// What the DMA gate (`unconfined_device`) decided: whether the IOMMU confines the controller,
+    /// or its owner opted in to running it unconfined.
+    pub admission: crate::unconfined_device::Admission,
 }
 
 /// Why there is no NVMe server: none on the bus, one the IOMMU refused, or one the admin process
@@ -72,18 +75,30 @@ pub enum Absent {
         /// Why the IOMMU refused.
         why: crate::iommu::AttachError,
     },
+    /// A controller is there, no IOMMU confines it, and the DMA gate (`unconfined_device`) refused
+    /// to let a driver at it: the owner did not opt in, or no bench run proves this driver on this
+    /// board. Nothing was allocated.
+    ///
+    /// Name: provisional, minted 2026-12-09 (UTC) by lane/dma-drivers-refused-without-iommu.
+    NotAdmitted {
+        /// The controller's PCIe requester id.
+        rid: u32,
+        /// Why the gate refused.
+        why: machine_discovery::unconfined_direct_memory_access::Refusal,
+    },
 }
 
 /// Find the machine's NVMe controller, allocate its DMA run, and confine it.
 ///
 /// Returns [`Absent::NoController`] with none on the bus, and [`Absent::Unconfined`], with the run
 /// freed, when the IOMMU refuses the controller. The controller is confined to its run
-/// before this returns, and so before any process holds BAR0; with no IOMMU nothing bounds it, and
-/// nife trusts the driver (§86's ruling).
+/// before this returns, and so before any process holds BAR0. With no IOMMU confining it, the DMA
+/// gate (`unconfined_device`) decides first and [`Absent::NotAdmitted`] says it refused; a
+/// controller it admits runs trusted, on its owner's word and a bench proof (§86).
 ///
 /// Name: provisional, minted 2026-11-10 (UTC) by lane/1062-nvme-admin-plane-in-userspace.
 pub fn find_and_confine() -> Result<Found, Absent> {
-    let dev = crate::pci::find_nvme_device().ok_or(Absent::NoController)?;
+    let (dev, admission) = admitted_device()?;
     // Zeroing is load-bearing for the completion rings: the phase discipline starts from
     // all-zero entries.
     let dma = crate::memory::alloc_contiguous_zeroed(DIRECT_MEMORY_ACCESS_PAGES as usize)
@@ -123,7 +138,27 @@ pub fn find_and_confine() -> Result<Found, Absent> {
         bar0: dev.bar0,
         rid: dev.rid,
         dma,
+        admission,
     })
+}
+
+/// **Find the controller and pass the DMA gate**, before anything is allocated for it:
+/// [`find_and_confine`]'s first step, and the one its tests run. Prints the gate's line when no
+/// IOMMU confines the controller.
+fn admitted_device() -> Result<
+    (
+        crate::pci::PciNvmeDevice,
+        crate::unconfined_device::Admission,
+    ),
+    Absent,
+> {
+    let dev = crate::pci::find_nvme_device().ok_or(Absent::NoController)?;
+    let admission = crate::unconfined_device::admit(
+        machine_discovery::unconfined_direct_memory_access::Driver::NonVolatileMemoryExpress,
+        Some(dev.rid),
+    )
+    .map_err(|why| Absent::NotAdmitted { rid: dev.rid, why })?;
+    Ok((dev, admission))
 }
 
 /// Hand a retired controller's DMA run back.
@@ -146,5 +181,39 @@ fn free_run(dma: u64) {
         crate::memory::free(page_frames::PageFrame::from_physical_address(
             dma + page * page_frames::FRAME_BYTES,
         ));
+    }
+}
+
+#[cfg(test)]
+mod admission_tests {
+    use machine_discovery::unconfined_direct_memory_access::{Driver, Verdict};
+
+    use super::*;
+
+    /// **The NVMe starter passes the DMA gate before it allocates anything**: refused without the
+    /// owner's word, refused with it on a board with no proof, admitted unconfined with both.
+    /// Runs only the gate step, so the controller a later test wires is untouched. Observes the
+    /// gate's forced facts, which no system call reaches.
+    #[test_case]
+    fn the_nvme_controller_is_refused_without_both_and_admitted_with_both() {
+        if crate::pci::find_nvme_device().is_none() {
+            crate::testing::skip!("no NVMe controller on the bus, so there is no starter to gate");
+        }
+        let driver = Driver::NonVolatileMemoryExpress;
+        for (forced, want) in crate::unconfined_device::three_cases(driver) {
+            let _held = crate::unconfined_device::ForcedFacts::hold(forced);
+            let got = admitted_device();
+            assert_eq!(
+                crate::unconfined_device::last_decision(),
+                Some((driver, want))
+            );
+            match want {
+                Verdict::Refused(why) => assert!(matches!(
+                    got,
+                    Err(Absent::NotAdmitted { why: w, .. }) if w == why
+                )),
+                _ => assert!(got.is_ok_and(|(_, a)| !a.confined_by_iommu())),
+            }
+        }
     }
 }
