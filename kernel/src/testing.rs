@@ -1506,6 +1506,106 @@ pub mod tick_sampler {
         STEP[4].fetch_add(1, Ordering::Relaxed);
     }
 
+    /// Buckets of the settle-time histogram: bucket `b` holds steps under `2^b` microseconds and
+    /// at least `2^(b-1)`.
+    const SETTLE_BUCKETS: usize = 40;
+    static SETTLED: [AtomicU64; SETTLE_BUCKETS] = [const { AtomicU64::new(0) }; SETTLE_BUCKETS];
+    /// The slowest step: its counter units, seed and step.
+    static SLOWEST: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
+    /// The first [`LONG`] steps over 100 ms: counter units, seed, step, and the counter when it
+    /// settled, so a long step can be placed against the host's own record of that moment.
+    const LONG: usize = 16;
+    static LONG_STEPS: [[AtomicU64; 4]; LONG] = [const { [const { AtomicU64::new(0) }; 4] }; LONG];
+    static LONG_SEEN: AtomicU64 = AtomicU64::new(0);
+
+    fn microseconds(counter: u64) -> u64 {
+        counter * 1_000_000 / crate::arch::timer::frequency().max(1)
+    }
+
+    /// The step published by [`note_step`] has settled: count how long it took, from its start to
+    /// now. A test driver calls this once per step, from one thread.
+    ///
+    /// Name: provisional (lane/confined-fuzz-rendezvous-lost-reply, 2026-12-10 UTC).
+    pub fn note_settled() {
+        let now = crate::arch::timer::now();
+        let took = now.wrapping_sub(STEP[3].load(Ordering::Relaxed));
+        let (seed, step) = (
+            STEP[0].load(Ordering::Relaxed),
+            STEP[1].load(Ordering::Relaxed),
+        );
+        let bucket = (u64::BITS - microseconds(took).leading_zeros()) as usize;
+        SETTLED[bucket.min(SETTLE_BUCKETS - 1)].fetch_add(1, Ordering::Relaxed);
+        if microseconds(took) >= 100_000 {
+            let i = LONG_SEEN.fetch_add(1, Ordering::Relaxed) as usize;
+            if let Some(slot) = LONG_STEPS.get(i) {
+                for (word, value) in slot.iter().zip([took, seed, step, now]) {
+                    word.store(value, Ordering::Relaxed);
+                }
+            }
+        }
+        if took > SLOWEST[0].load(Ordering::Relaxed) {
+            for (word, value) in SLOWEST.iter().zip([took, seed, step]) {
+                word.store(value, Ordering::Relaxed);
+            }
+        }
+    }
+
+    /// Print how long the steps took to settle: the buckets holding the median and the 90th and
+    /// 99th percentiles, the slowest step, the histogram, the steps over 100 ms with the guest
+    /// time each settled, and each core's contended lock waits since boot.
+    ///
+    /// Name: provisional (lane/confined-fuzz-rendezvous-lost-reply, 2026-12-10 UTC).
+    pub fn print_settle_times() {
+        let counts: [u64; SETTLE_BUCKETS] =
+            core::array::from_fn(|b| SETTLED[b].load(Ordering::Relaxed));
+        let total: u64 = counts.iter().sum();
+        let under = |percent: u64| {
+            let mut seen = 0;
+            for (b, n) in counts.iter().enumerate() {
+                seen += n;
+                if seen * 100 >= total * percent {
+                    return 1u64 << b;
+                }
+            }
+            0
+        };
+        crate::println!(
+            "tick-sampler: steps settled: {total}; median under {} us, 90th percentile under {} us, 99th under {} us, slowest {} us (seed {} step {})",
+            under(50),
+            under(90),
+            under(99),
+            microseconds(SLOWEST[0].load(Ordering::Relaxed)),
+            SLOWEST[1].load(Ordering::Relaxed),
+            SLOWEST[2].load(Ordering::Relaxed),
+        );
+        crate::print!("tick-sampler: step histogram (under microseconds:count):");
+        for (b, n) in counts.iter().enumerate() {
+            if *n > 0 {
+                crate::print!(" {}:{n}", 1u64 << b);
+            }
+        }
+        crate::println!();
+        let long = LONG_SEEN.load(Ordering::Relaxed);
+        crate::print!("tick-sampler: steps over 100 ms: {long}");
+        for slot in LONG_STEPS.iter().take(long as usize) {
+            let [took, seed, step, at] = core::array::from_fn(|w| slot[w].load(Ordering::Relaxed));
+            crate::print!(
+                "; {} us (seed {seed} step {step}) ending {} ms after boot",
+                microseconds(took),
+                microseconds(at) / 1000
+            );
+        }
+        crate::println!();
+        for cpu in crate::smp::online_cpus() {
+            let (n, sum, longest) = take_contended(cpu);
+            crate::println!(
+                "tick-sampler: core {cpu} contended locks since boot: {n} acquisitions, {} us waited, longest {} us",
+                microseconds(sum),
+                microseconds(longest),
+            );
+        }
+    }
+
     /// What the sampler holds, printed when a test runs past its ceiling: the step last
     /// published, each core's contended lock waits since boot, and each core's last [`RING`]
     /// ticks as runs of the thread found there (`.` for the core's idle thread, `?` for a tick

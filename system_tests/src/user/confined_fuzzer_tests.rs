@@ -1099,6 +1099,8 @@ impl Conductor {
                 // collect pass at the top of this loop and this check, and returning then would
                 // judge its completed step's effects (a SPLIT child, a delegation spent) against
                 // its *next* call.
+                #[cfg(feature = "tick_sampler")]
+                crate::testing::tick_sampler::note_settled();
                 return;
             }
             if !parked_on_go(self, x) {
@@ -1808,6 +1810,8 @@ fn a_confined_fuzzer_reaches_nothing_it_was_not_granted() {
         "    confined fuzzer: {ran} seeds, {milliseconds} ms ({} seeds/s)",
         (ran * 1000).checked_div(milliseconds).unwrap_or(0)
     );
+    #[cfg(feature = "tick_sampler")]
+    crate::testing::tick_sampler::print_settle_times();
 }
 
 /// What one step's settle loop saw, for the tick sampler's print at a budget expiry.
