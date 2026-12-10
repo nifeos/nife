@@ -320,6 +320,10 @@ virtual_io_doorbell = ["bench"]
 # does: built any other way, this kernel takes nothing for a record and prints none. See
 # kernel/src/xhci_port_probe.rs. Name provisional.
 xhci_port_probe = []
+# The tick sampler (lane/confined-fuzz-rendezvous-lost-reply): every core's tick records which
+# thread it was running, so a test driver whose budget ran out can print who held each core. An
+# instrument, off by default and never built by a gate. See kernel/src/testing.rs. Name provisional.
+tick_sampler = ["system_tests"]
 # The USB host probe (milestone 1209 (the USB host crate runs on silicon)): the boot starts
 # `usb_host_prober` in place of `usb_keyboard_driver`, prints what it finds as `usb-probe:` lines,
 # and goes on with no USB keyboard. `xhci_port_probe` comes with it for the controller's protocol
