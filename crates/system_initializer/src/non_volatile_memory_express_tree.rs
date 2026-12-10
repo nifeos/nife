@@ -28,7 +28,7 @@ use driver_process_contract::non_volatile_memory_express::{
     DATA_PLANE_PAGES, FIRST_TRANSFER_PAGE, REGISTER_PAGES, TRANSFER_PAGES, administration_slots,
     data_plane_slots,
 };
-use file_system_contract::file_system::{CLIENT_WINDOWS, TRANSFER_PAGES as CLIENT_WINDOW_PAGES};
+use moho_abi::file_system::{CLIENT_WINDOWS, TRANSFER_PAGES as CLIENT_WINDOW_PAGES};
 use process_builder::supervision_tree::Program as Supervised;
 use supervision_contract::tree_plan::{Grant, Map, Source};
 
@@ -36,9 +36,14 @@ use super::*;
 
 /// Where the admin process maps BAR0's two pages, and then its window of the run. Any addresses
 /// would do, since both are listed on its startup page; these are the kernel's.
-const REGISTERS_VIRTUAL_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES.page(0x0098_0000).start();
-const ADMINISTRATION_QUEUES_VIRTUAL_ADDRESS: u64 =
-    moho_abi::layout::PAIR_PAGES.page(0x009c_0000).start();
+const REGISTERS_VIRTUAL_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x0098_0000))
+    .start()
+    .get();
+const ADMINISTRATION_QUEUES_VIRTUAL_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x009c_0000))
+    .start()
+    .get();
 const _: () = assert!(
     REGISTERS_VIRTUAL_ADDRESS + REGISTER_PAGES * process_builder::PAGE
         <= ADMINISTRATION_QUEUES_VIRTUAL_ADDRESS
@@ -48,8 +53,14 @@ const _: () = assert!(REGISTER_PAGES == 2);
 
 /// Where the data plane maps its pages of the run, and then the doorbell page; listed on its
 /// startup page too.
-const DATA_PLANE_VIRTUAL_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES.page(0x0098_0000).start();
-const DOORBELL_VIRTUAL_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES.page(0x009c_0000).start();
+const DATA_PLANE_VIRTUAL_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x0098_0000))
+    .start()
+    .get();
+const DOORBELL_VIRTUAL_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x009c_0000))
+    .start()
+    .get();
 const _: () = assert!(
     DATA_PLANE_VIRTUAL_ADDRESS + DATA_PLANE_PAGES * process_builder::PAGE
         <= DOORBELL_VIRTUAL_ADDRESS
@@ -239,14 +250,12 @@ pub(super) fn start_tree(
 
 /// What one report from the tree means while it brings the disk up: a program ready, or the
 /// service refused. The admin process says ready in its own words, and the clock service in its
-/// own word; the others say [`file_system_contract::start_conventions::READY`]. Anything this boot cannot read
+/// own word; the others say [`caretaker_start_conventions::READY`]. Anything this boot cannot read
 /// refuses the service, since the data plane and the disk tree each say a refusal in words of
 /// their own and may not exit after.
 fn verdict(w0: u64, [w1, w2]: [u64; 2]) -> Option<bool> {
     match w0 {
-        file_system_contract::start_conventions::READY | driver_process_contract::clock::READY => {
-            Some(true)
-        }
+        caretaker_start_conventions::READY | driver_process_contract::clock::READY => Some(true),
         supervision_contract::REPORT_CONSTRUCTION_AUTHORITY_DROPPED
         | supervision_contract::REPORT_SERVER_RAN
         | supervision_contract::REPORT_SUP_SAW_DEATH => None,

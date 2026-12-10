@@ -15,10 +15,17 @@ pub(super) const RESULT: u64 = 2; // RECEIVE a spawned program's answer
 
 pub(super) const BUDGET: u64 = 3; // our own untyped; SPLIT a grant off it for `--mem`
 
-/// The budget the progenitor granted us at boot, [`spawn_protocol::SHELL_BUDGET_PAGES`], which it reads
-/// too. We cannot query how much remains (there is no such system call), so `caps` prints the initial
-/// grant.
-pub(super) const SH_BUDGET_PAGES: u64 = spawn_protocol::SHELL_BUDGET_PAGES;
+/// **The budget the progenitor granted us at boot**, in pages: half the memory free when this shell
+/// was built, and never less than [`spawn_protocol::SHELL_BUDGET_PAGES`]. `caps` prints the
+/// initial grant, read back from the region.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/spawn-image-ceiling.
+pub(super) fn shell_budget_pages() -> u64 {
+    match user_mode_runtime::memory_region_usage(BUDGET, moho_abi::usage::SIZE_PAGES) {
+        pages if pages > 0 => pages as u64,
+        _ => spawn_protocol::SHELL_BUDGET_PAGES,
+    }
+}
 
 /// **The slot holding the clock page**, or [`NO_CLOCK`] when this wiring granted none. Told to us in
 /// `x2` at [`_start`](crate::entry::_start) rather than fixed, because the clock is granted after the filesystem pair and a
@@ -118,8 +125,11 @@ pub(super) const PAGE: u64 = 4096;
 /// `SH_CLOCK_VA`, which must match. Nothing here reads through it by address; it is named so that
 /// [`JOBFRAME_WINDOWS`] can be proven clear of it.
 pub(super) const SH_CLOCK_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00d0_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00d0_0000,
+    ))
+    .start()
+    .get();
 
 // Every fixed window this shell maps, and the job frames' range, are disjoint. A window added to
 // the shell belongs in this list.
@@ -127,9 +137,12 @@ const _: () = {
     let fixed: [(u64, u64); 6] = [
         (OUT_VA, PAGE),
         (LINE_VA, PAGE),
-        (FS_VA, file_system_contract::PAGE_BYTES as u64),
+        (FS_VA, moho_abi::file_system::PAGE_BYTES as u64),
         (SH_CLOCK_VA, PAGE),
-        (moho_abi::grant::SHELL_CONFIGURATION_VIRTUAL_ADDRESS, PAGE),
+        (
+            moho_abi::grant::SHELL_CONFIGURATION_VIRTUAL_ADDRESS.get(),
+            PAGE,
+        ),
         // The argv and name-set pages, and the image window above them (DECISIONS §219 option D).
         (IMAGE_WINDOW, IMAGE_WINDOW_END - IMAGE_WINDOW),
     ];
@@ -142,10 +155,14 @@ const _: () = {
         );
         i += 1;
     }
-    assert!(
-        moho_abi::layout::PAIR_PAGES.contains_range(JOBFRAME_WINDOWS.start, JOBFRAME_WINDOWS.end)
-    );
-    assert!(moho_abi::layout::PAIR_PAGES.contains_range(IMAGE_WINDOW, IMAGE_WINDOW_END));
+    assert!(moho_abi::layout::PAIR_PAGES.contains_range(
+        memory_address_kinds::VirtualCpuAddress::new(JOBFRAME_WINDOWS.start),
+        memory_address_kinds::VirtualCpuAddress::new(JOBFRAME_WINDOWS.end)
+    ));
+    assert!(moho_abi::layout::PAIR_PAGES.contains_range(
+        memory_address_kinds::VirtualCpuAddress::new(IMAGE_WINDOW),
+        memory_address_kinds::VirtualCpuAddress::new(IMAGE_WINDOW_END)
+    ));
 };
 
 /// Delegate the capability in `slot` to the progenitor over the spawn rendezvous, narrowed to WRITE|GRANT (the progenitor

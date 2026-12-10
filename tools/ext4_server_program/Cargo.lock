@@ -23,8 +23,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "current_cpu_contract"
-version = "0.2.0"
+name = "caretaker_start_conventions"
+version = "0.1.0"
 dependencies = [
  "moho_abi",
 ]
@@ -45,7 +45,7 @@ source = "git+https://github.com/partsfoundry/domain_name_stub_resolver?rev=cea5
 name = "ext4_server"
 version = "0.0.0"
 dependencies = [
- "file_system_contract",
+ "moho_abi",
  "subtree_scope",
 ]
 
@@ -54,20 +54,16 @@ name = "ext4_server_program"
 version = "0.0.0"
 dependencies = [
  "capability_manifest_note",
+ "caretaker_start_conventions",
  "ext4_server",
- "file_system_contract",
  "globally_unique_id_partition_table",
+ "memory_address_kinds",
  "memory_region_heap",
  "moho_abi",
  "rsext4_volume",
  "subtree_scope",
  "user_mode_runtime",
 ]
-
-[[package]]
-name = "file_system_contract"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/file_system_contract?rev=bbb23be27de64a8a7ecb616dc969b6c1cd6969f7#bbb23be27de64a8a7ecb616dc969b6c1cd6969f7"
 
 [[package]]
 name = "globally_unique_id_partition_table"
@@ -100,6 +96,11 @@ name = "master_boot_record"
 version = "0.1.0"
 
 [[package]]
+name = "memory_address_kinds"
+version = "0.1.0-pre.1"
+source = "git+https://github.com/partsfoundry/memory_address_kinds?rev=708ac40ed8bbff77d27d8727938f4d90e5e0404d#708ac40ed8bbff77d27d8727938f4d90e5e0404d"
+
+[[package]]
 name = "memory_region_heap"
 version = "0.1.0"
 dependencies = [
@@ -110,8 +111,11 @@ dependencies = [
 
 [[package]]
 name = "moho_abi"
-version = "0.1.0-pre.1"
-source = "git+https://github.com/nifeos/moho_abi?rev=af9a1045522c2176e3b5f17cc8cc50c18985a21f#af9a1045522c2176e3b5f17cc8cc50c18985a21f"
+version = "0.1.0-pre.2"
+source = "git+https://github.com/nifeos/moho_abi?rev=a2b2696016a8c7db8cef9f1029db5288bc4a18fd#a2b2696016a8c7db8cef9f1029db5288bc4a18fd"
+dependencies = [
+ "memory_address_kinds",
+]
 
 [[package]]
 name = "proc-macro2"
@@ -146,7 +150,7 @@ name = "rsext4_volume"
 version = "0.0.0"
 dependencies = [
  "ext4_server",
- "file_system_contract",
+ "moho_abi",
  "rsext4",
 ]
 
@@ -155,10 +159,6 @@ name = "scopeguard"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
-
-[[package]]
-name = "socket_contract"
-version = "0.2.0"
 
 [[package]]
 name = "spinning_top"
@@ -172,9 +172,9 @@ dependencies = [
 [[package]]
 name = "subtree_scope"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/subtree_scope?rev=02115e84d1ebfee1bf3aa36cc428c78503d38b6c#02115e84d1ebfee1bf3aa36cc428c78503d38b6c"
+source = "git+https://github.com/nifeos/subtree_scope?rev=a6cde41e18c85f0f47d342b8d7be88ccedf7efb0#a6cde41e18c85f0f47d342b8d7be88ccedf7efb0"
 dependencies = [
- "file_system_contract",
+ "moho_abi",
 ]
 
 [[package]]
@@ -226,9 +226,8 @@ checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 name = "user_mode_runtime"
 version = "0.1.0"
 dependencies = [
- "current_cpu_contract",
+ "memory_address_kinds",
  "moho_abi",
- "socket_contract",
 ]
 
 [[package]]

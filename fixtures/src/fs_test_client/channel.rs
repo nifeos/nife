@@ -9,7 +9,7 @@
 //! Name: provisional (lane maintainer/files-over-1500, 2026-10-12 UTC), for the module and the
 //! file.
 
-use file_system_contract::file_system;
+use moho_abi::file_system;
 use user_mode_runtime::mapped_window::MappedWindow;
 use user_mode_runtime::{call, exit, require, send};
 
@@ -20,14 +20,17 @@ pub(crate) const FILE: u64 = 0;
 pub(crate) const REPORT: u64 = 1;
 /// The base of the client's mapping of the channel it shares with the FS server.
 ///
-/// **It is `file_system_contract::file_system::MAXIMUM_TRANSFER_BYTES` bytes wide, not one page** (milestone 138
+/// **It is `moho_abi::file_system::MAXIMUM_TRANSFER_BYTES` bytes wide, not one page** (milestone 138
 /// (close the read gap: a 4 KiB request must stop moving 128 KiB) step 3), and the kernel's wiring
 /// maps every page of it here (`kernel/src/user/fs_service/channel.rs`, `map_channel`). A client
 /// may not ask for more than it mapped, and this one maps all of it, which is what lets the
 /// throughput role measure the contract's own ceiling rather than a page.
 const FILE_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_0060_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0060_0000,
+    ))
+    .start()
+    .get();
 
 // SAFETY: the kernel's wiring maps every page of the file_system::MAXIMUM_TRANSFER_BYTES-byte channel at FILE_VA
 // before this program runs (milestone 139 round 2; see `user_mode_runtime::mapped_window`, which is what
@@ -85,7 +88,7 @@ pub(crate) const STAGE_WRITE: u64 = 3;
 /// compared against `SUCCESS`.
 ///
 /// `w0` is the raw reply word, `w1` is `0xBADD_0000 | stage << 12 | errno`. The errno is recovered
-/// with `file_system_contract::error::code`'s rule (a negative reply is a negated errno). Note the known
+/// with `moho_abi::service_error::Code`'s rule (a negative reply is a negated errno). Note the known
 /// reply-space overlap (nifeos/record:notes/std/fs.md): the kernel's own `invoke` errors are -1..-8, so a small value
 /// here is ambiguous between "the server returned this errno" and "the IPC itself failed". The raw
 /// word travels in `w0` precisely so that ambiguity is visible rather than hidden.

@@ -87,8 +87,11 @@ const I_READY: u64 = 1;
 /// Where the kernel maps a mediated grant's DMA page. Must match
 /// `kernel/src/user/entropy_service.rs`. A direct grant's region is where its startup page says.
 const DMA_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_0090_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0090_0000,
+    ))
+    .start()
+    .get();
 
 /// The DMA page, bounds-checked (milestone 139 (drive the unsafe count down); see `user_mode_runtime::mapped_window`).
 fn window() -> MappedWindow {

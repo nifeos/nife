@@ -109,8 +109,11 @@ const READY: u64 = 1;
 /// `keyboard_driver.rs` share, so the two backends cannot collide if a wiring ever needs both
 /// mapped in different processes at once.
 const TRNG_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_0094_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0094_0000,
+    ))
+    .start()
+    .get();
 
 /// How many times to poll one generation attempt before giving up on it. **Not a measured bound**:
 /// see the module doc. Large enough that a real device answering in microseconds never hits it in

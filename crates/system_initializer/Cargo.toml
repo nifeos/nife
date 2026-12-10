@@ -9,7 +9,10 @@ license.workspace = true
 workspace = true
 
 [dependencies]
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "af9a1045522c2176e3b5f17cc8cc50c18985a21f" }
+moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "a2b2696016a8c7db8cef9f1029db5288bc4a18fd" }
+# The processor-address type `moho_abi::layout` takes and returns.
+memory_address_kinds = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/memory_address_kinds", rev = "708ac40ed8bbff77d27d8727938f4d90e5e0404d" }
+caretaker_start_conventions = { version = "0.1.0", path = "../caretaker_start_conventions" }
 # The boot self-test's shared terms (milestone 1063 (the boot self-test's spawning checks run from
 # userspace)): the kernel half's page and the slots, addresses and messages of `boot_self_test`,
 # which this crate builds before the shell.
@@ -21,7 +24,7 @@ nifefs = { version = "0.1.0", path = "../nifefs" }
 # The console's kernel-line words (milestone 1180 (the boot takes its lease when it comes)): the
 # lease's lines reach the console as the kernel's do, above the shell's raw-mode prompt.
 system_log_contract = { version = "0.1.0", path = "../system_log_contract" }
-static_elf = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/static_elf", rev = "8f9ee56827134899d40a5e548af5b80c3c785d87" }
+static_elf = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/static_elf", rev = "f71cf3405824b9a0a0942b8b34ca79a1c5f6a432" }
 # The spawn protocol's wire form with the
 # program table it names: the protocol init decodes on the other side of the spawn channel. This
 # crate is that other side, and it plans no line, so it does not link the planner.
@@ -33,8 +36,7 @@ capability_manifest_note = { version = "0.1.0", path = "../capability_manifest_n
 # The filesystem contract, for exactly one word: the readiness sentinel a `fs_subtree_caretaker`
 # answers a directory grant's descent with (milestone 31 phase 3). An in-tree protocol crate rather
 # than a constant copied here, which is rule 7: what two binaries agree on is a crate. It brings
-# nothing with it (file_system_contract has no non-dev dependencies of its own).
-file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "bbb23be27de64a8a7ecb616dc969b6c1cd6969f7" }
+# nothing with it (moho_abi::file_system has no non-dev dependencies of its own).
 # The NVMe driver's two roles, its slots, its windows' kinds and pages, and its admin process's
 # report (milestone 811 (the boot services leave the kernel), step 3): the progenitor builds both
 # processes in its supervision tree, as the kernel built them before; and the clock service's
@@ -46,7 +48,6 @@ driver_process_contract = { version = "0.1.0", path = "../driver_process_contrac
 # Ours, pure logic, bringing only `globally_unique_id_partition_table`.
 boot_slot = { version = "0.1.0", path = "../boot_slot" }
 # The terminal contract's framing, for the one sentence init prints (`proto::Operation::WRITE`).
-terminal_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/terminal_contract", rev = "a3927446cdde74ed442537ee2524379da3a22db6" }
 # The slot order `terminal_supervisor` is endowed in, which init builds it with.
 line_editor_component = { version = "0.1.0", path = "../line_editor_component" }
 # The hash and the manifest format the kernel measures init with (milestone 104). This crate is the
@@ -100,10 +101,6 @@ video_terminal = { version = "0.1.0", path = "../video_terminal" }
 # Rule 7 (what two binaries agree on is a crate) leaves nowhere else to put them. Pure logic, and it
 # brings only `credential_contract`, which this crate already depends on directly.
 login_contract = { version = "0.1.0", path = "../login_contract" }
-# The socket contract (milestone 590 (the booted system starts its network stack)), for exactly one
-# word: the inbound authority this
-# crate hands the `net_stack` it builds (`NO_PORT_GRANT`). Pure logic, no dependencies of its own.
-socket_contract = { version = "0.2.0", path = "../socket_contract" }
 # The name resolver's contract (milestone 892 (a std program at the prompt holds the network and a
 # resolver)): the start words this crate tells `domain_name_resolver`, and the grant and forget messages
 # it sends for each job that may resolve. Pure logic over `domain_name_stub_resolver`.
@@ -113,11 +110,6 @@ domain_name_resolution_contract = { version = "0.1.0", path = "../domain_name_re
 # non-dev dependencies of its own; `login_contract` itself re-exports the same functions rather than
 # duplicating them, so this is the one crate both `login.rs` and this file ultimately share.
 credential_contract = { version = "0.1.0", path = "../credential_contract" }
-
-# The current-CPU page, for one pair: its interface id and version, which `served_interfaces`
-# provides, so the progenitor judges a program that declares it. Pure logic; it brings only
-# `moho_abi`, which is already here.
-current_cpu_contract = { version = "0.2.0", path = "../current_cpu_contract" }
 
 [features]
 # Arms the first filesystem server the supervision tree starts to die at its second write, so

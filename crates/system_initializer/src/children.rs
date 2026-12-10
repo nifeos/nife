@@ -15,7 +15,7 @@ use super::*;
 ///
 /// `fs_subtree_caretaker` for a directory, or `fs_nameset_caretaker` when `set` names any names
 /// (`spawn_protocol::NAMESET_BIT`). Either way the caretaker reads the directory `name` and the set
-/// on a grant page written here from the job's `region` (`file_system_contract::start_conventions::grant::write_page`),
+/// on a grant page written here from the job's `region` (`caretaker_start_conventions::grant::write_page`),
 /// and its `START` words carry only the rights: `care_words` that still carry a name are refused
 /// before anything is built. A set only narrows the directory it names, so it is taken for any
 /// program: a program that hears words is granted the names its words designated, and `rm` the
@@ -33,7 +33,7 @@ pub(super) fn build_grant(
     (name, set): (&[u8], &[u8]),
     manifest: Option<moho_abi::grant::Manifest>,
 ) -> Option<u64> {
-    use file_system_contract::start_conventions::grant as gr;
+    use caretaker_start_conventions::grant as gr;
     if !gr::words_carry_no_name(care_words.0, care_words.1, care_words.2) {
         return None;
     }
@@ -44,7 +44,7 @@ pub(super) fn build_grant(
         _ => gr::specification_rights(care_words.2),
     };
     let words = (0, 0, gr::specification(0, rights));
-    let caretaker = if file_system_contract::start_conventions::nameset::count(set) != 0 {
+    let caretaker = if caretaker_start_conventions::nameset::count(set) != 0 {
         care.nameset.as_ref()
     } else {
         care.subtree.as_ref()
@@ -56,7 +56,7 @@ pub(super) fn build_grant(
 }
 
 /// **Write a caretaker's grant page on a page from the child's `region`**: the directory `name`
-/// and the name `set`, `file_system_contract::start_conventions::grant::write_page`'s layout. `None` when the region
+/// and the name `set`, `caretaker_start_conventions::grant::write_page`'s layout. `None` when the region
 /// cannot pay for the page or the two do not fit, which the shell's own bounds make unexpected.
 fn grant_page(own_ut: u64, region: u64, name: &[u8], set: &[u8]) -> Option<u64> {
     let page = retype_page_frame(region).ok()?;
@@ -69,7 +69,7 @@ fn grant_page(own_ut: u64, region: u64, name: &[u8], set: &[u8]) -> Option<u64> 
     let out = unsafe {
         core::slice::from_raw_parts_mut(ours as *mut u8, spawn_protocol::IMAGE_PAGE as usize)
     };
-    let written = file_system_contract::start_conventions::grant::write_page(name, true, set, out);
+    let written = caretaker_start_conventions::grant::write_page(name, true, set, out);
     // Written, and the child's from here: give our window onto it up (milestone 95 (an unmap
     // primitive), §249 (a running address space stays nameable)).
     process_builder::give_up_own_page(ours);
@@ -137,7 +137,7 @@ pub(super) fn build_caretaker(
     // The one bounded wait: the caretaker answers `READY` or `DESCENT_REFUSED`, never nothing.
     let (verdict, _, _) = receive(ready);
     capability_delete(ready);
-    if verdict == file_system_contract::start_conventions::READY {
+    if verdict == caretaker_start_conventions::READY {
         Some(narrow_ep)
     } else {
         // A refused descent; the caretaker has already exited.
@@ -177,7 +177,7 @@ const RECLAIM_ATTEMPTS: usize = 64;
 /// loop whenever DHCP answers (milestone 1180 (the boot takes its DHCP lease when it comes)), and a
 /// client's `CALL` before then waits in the stack's queue. The endowment is
 /// `kernel::user::virtual_io_service::wire_net_server`'s, slot for slot, with
-/// `socket_contract::NO_PORT_GRANT`. The caller deletes the trio and `report`; this deletes
+/// `moho_abi::socket::NO_PORT_GRANT`. The caller deletes the trio and `report`; this deletes
 /// everything else it made but the endpoint. Failures trap: one means the boot's arithmetic is
 /// wrong.
 pub(super) fn build_net_stack(
@@ -221,12 +221,12 @@ pub(super) fn build_net_stack(
             // its own address space, so `CLOSE` can take a socket's page back.
             placed: &[
                 (
-                    socket_contract::stack_slots::MINTING_ENDPOINT_SLOT,
+                    moho_abi::socket::stack_slots::MINTING_ENDPOINT_SLOT,
                     stack,
                     moho_abi::rights::WRITE | moho_abi::rights::GRANT,
                 ),
                 (
-                    socket_contract::stack_slots::OWN_ADDRESS_SPACE_SLOT,
+                    moho_abi::socket::stack_slots::OWN_ADDRESS_SPACE_SLOT,
                     supervision_contract::CHILDS_OWN_SPACE,
                     moho_abi::rights::WRITE,
                 ),
@@ -240,7 +240,7 @@ pub(super) fn build_net_stack(
         child,
         NET_STACK_ROLE_SERVER,
         direct_memory_access_phys,
-        socket_contract::NO_PORT_GRANT,
+        moho_abi::socket::NO_PORT_GRANT,
     ));
     capability_delete(budget);
     stack
@@ -273,7 +273,7 @@ pub(super) struct IdleResolver {
 }
 
 impl IdleResolver {
-    /// **Start it asking `name_server`**, the lease's, in `socket_contract::lease`'s encoding, on
+    /// **Start it asking `name_server`**, the lease's, in `moho_abi::socket::lease`'s encoding, on
     /// port 53 over UDP (TCP when a reply is truncated). Returns its unbadged endpoint, which this
     /// process keeps: each resolving job's badged copy is minted from it, and the grant and the
     /// forget are sent through it. `None` when the lease named no name server, and then the child
@@ -286,7 +286,7 @@ impl IdleResolver {
     pub(super) fn start(self, name_server: u64) -> Option<u64> {
         use domain_name_resolution_contract::endowment;
         let Ok(server) =
-            socket_contract::lease::Ipv4::decode(name_server).map(|address| address.octets())
+            moho_abi::socket::lease::Ipv4::decode(name_server).map(|address| address.octets())
         else {
             process_builder::forget_thread_control_block(self.child.tcb);
             capability_delete(self.service);
@@ -520,8 +520,11 @@ pub(super) struct SessionDiscipline {
 /// Where `keyboard_driver` finds its DMA page. Must match `components/src/keyboard_driver.rs`'s
 /// `DMA_VA`, the same kernel-and-spawner convention [`RNG_DMA_VA`] is.
 const KBD_DMA_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_0090_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0090_0000,
+    ))
+    .start()
+    .get();
 
 /// `keyboard_driver.rs`'s own `MODE_DIRECT`: a fixed `CALL` to the terminal endpoint instead of a
 /// compositor's ring and doorbell (milestone 177 (wire the graphical terminal stack into the real
@@ -532,11 +535,17 @@ const KBD_MODE_DIRECT: u64 = 1;
 /// `components/src/graphical_terminal.rs`'s own constants; the same band the boot's shell writes into, so a
 /// reader of the wiring meets one convention per role rather than one per program.
 const SCREEN_OUT_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00a0_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00a0_0000,
+    ))
+    .start()
+    .get();
 const SCREEN_IN_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00a1_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00a1_0000,
+    ))
+    .start()
+    .get();
 
 /// **One `graphical_terminal` session's region, in pages**: everything the session is made of, so
 /// the session job's one reap ends the drivers with it. Measured on aarch64 and riscv64 under
@@ -1203,7 +1212,7 @@ pub(super) fn announce_tree_report(console: u64, kind: u64, w1: u64) {
             b"supervision: root_supervisor did NOT drop its construction budget; it can still build",
             None,
         ),
-        (file_system_contract::start_conventions::READY, _) => (b"supervision: a supervised program is ready", None),
+        (caretaker_start_conventions::READY, _) => (b"supervision: a supervised program is ready", None),
         (driver_process_contract::clock::READY, _) => {
             (b"supervision: the clock service is ready", None)
         }

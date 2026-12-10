@@ -1,0 +1,21 @@
+Falsifies `usb_transfer_service::verification::a_slot_in_flight_is_never_submitted_again`.
+
+The defect: `admit` no longer checks that the slot is idle, so a request names a slot already in
+flight and the controller is handed the same data range twice while the first transfer still
+owns it.
+
+Expected to fail: the harness's `assert!(!first[usize::from(submission.slot)])`, on two request
+entries that name the same slot.
+
+diff --git a/components/src/usb_transfer_service.rs b/components/src/usb_transfer_service.rs
+--- a/components/src/usb_transfer_service.rs
++++ b/components/src/usb_transfer_service.rs
+@@ -419,7 +419,7 @@ fn admit(
+ ) -> Option<(u8, SlotDeclaration, u32)> {
+     let request = TransferRequest::decode(bytes).ok()?;
+     let slot = request.slot();
+-    if slot >= count || state[usize::from(slot)] != SlotState::Idle {
++    if slot >= count {
+         return None;
+     }
+     let declaration = declarations[usize::from(slot)];

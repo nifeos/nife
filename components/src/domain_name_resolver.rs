@@ -35,9 +35,8 @@ use domain_name_resolution_contract::{
     MAXIMUM_NAME_FIELD_BYTES, NAME_OFFSET_BYTES, Outcome, endowment, network_step, status,
 };
 use domain_name_stub_resolver::{Answer, Name, Query, ReplyError, TcpReply};
-use moho_abi::rights;
 use moho_abi::served_versions::ServedVersions;
-use socket_contract as socket;
+use moho_abi::{rights, socket};
 use user_mode_runtime::mapped_window::{MappedWindow, PAGE_BYTES};
 use user_mode_runtime::{
     Delivered, call, call_receiving, capability_delete, map_page_frame, receive_request, reply,
@@ -59,17 +58,26 @@ const OWN_SPACE: u64 = protocol::endowment::OWN_SPACE_SLOT;
 
 /// Where the socket page is mapped. A private pair page: nobody else knows this address.
 const SOCKET_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00A0_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00A0_0000,
+    ))
+    .start()
+    .get();
 /// Where client window 0 is mapped; window `i` is `i` pages above it. Each badge's page has its
 /// own window, and a name is copied out of it before it is parsed.
 const CLIENT_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00B0_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00B0_0000,
+    ))
+    .start()
+    .get();
 /// The last window, checked against the map at compile time like the first.
 const _: u64 = moho_abi::layout::PAIR_PAGES
-    .page(CLIENT_VA + (protocol::MAXIMUM_GRANTS as u64 - 1) * PAGE_BYTES)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        CLIENT_VA + (protocol::MAXIMUM_GRANTS as u64 - 1) * PAGE_BYTES,
+    ))
+    .start()
+    .get();
 
 // SAFETY: `socket_page` maps one page read/write at SOCKET_VA before any accessor runs, and every
 // accessor is reached only after it succeeded (`refusal` is `None`).
@@ -372,7 +380,7 @@ fn transaction_id() -> Result<u16, Fail> {
             .expect("GET is a defined operation"),
         0,
     );
-    let n = moho_abi::entropy::delivered_bytes(r0).ok_or(no_entropy)?;
+    let n = moho_abi::entropy::delivered_length_bytes(r0).ok_or(no_entropy)?;
     if n < 2 {
         return Err(Fail::Status(Outcome::of(status::NO_ENTROPY)));
     }
@@ -446,7 +454,7 @@ fn exchange_udp(
                 break; // nothing came: the next attempt
             }
             // A UDP RECEIVE reply carries the datagram's source in the destination fields
-            // (socket_contract's layout). Anything not from the server is not an answer.
+            // (`moho_abi::socket`'s layout). Anything not from the server is not an answer.
             if source() != (server.ip, server.port) {
                 continue;
             }

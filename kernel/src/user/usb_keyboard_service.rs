@@ -25,13 +25,19 @@ use crate::sched::RendezvousId;
 /// Where the driver's register pages are mapped, page `n` of BAR0 at `REGS_VA + n * 4096`. The
 /// driver reads it from the startup page.
 const REGS_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_0100_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0100_0000,
+    ))
+    .start()
+    .get();
 
 /// Where the driver's DMA work pages are mapped. The driver reads it from the startup page.
 const DMA_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_0200_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0200_0000,
+    ))
+    .start()
+    .get();
 
 /// Stack pages beyond the one every loaded program gets. The deepest call chain brings up a hub
 /// found by another hub's status change, and in a debug build its frames add up to 13.7 KiB
@@ -291,8 +297,12 @@ pub(crate) fn describe_refusal(why: crate::extensible_host_controller_interface:
             "  usb       : REFUSED. No contiguous run of {pages} pages for the controller's DMA region"
         ),
         Absent::Unconfined => crate::println!(
-            "  usb       : REFUSED. The IOMMU does not confine the USB controller, so no driver may hold it; keystrokes come over the UART only"
+            "  usb       : REFUSED. The IOMMU would not attach the USB controller, so no driver may hold it; keystrokes come over the UART only"
         ),
+        // The DMA gate printed its own line, which names the owner's word.
+        Absent::NotAdmitted(_) => {
+            crate::println!("  usb       : keystrokes come over the UART only");
+        }
         Absent::InterruptLineHeld(held) => crate::println!(
             "  usb       : REFUSED. Interrupt {} already has a driver (rendezvous {:#x} keeps it); keystrokes come over the UART only",
             held.intid,

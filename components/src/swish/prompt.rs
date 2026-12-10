@@ -5,6 +5,8 @@
 //! Name: provisional 2026-10-11 (UTC), milestone 844's lane. calef deferred every module name
 //! in §273 to a name-ratification pass.
 
+use moho_abi::service_error::Code;
+
 use super::*;
 
 // ---- `apropos`: searching the documentation store (milestone 40 phase 2) ----
@@ -84,7 +86,7 @@ pub(super) fn apropos(nav: &mut Nav, term: &[u8]) -> Say {
         t.rights,
     );
     if store < 0 {
-        return Say::Failed(-store as i32);
+        return Say::Failed(store);
     }
     let store = store as u64;
 
@@ -100,7 +102,7 @@ pub(super) fn apropos(nav: &mut Nav, term: &[u8]) -> Say {
     );
     if handle < 0 {
         nav.close_in(t, store);
-        return Say::Failed(-handle as i32);
+        return Say::Failed(handle);
     }
     let got = call(
         dir,
@@ -116,7 +118,7 @@ pub(super) fn apropos(nav: &mut Nav, term: &[u8]) -> Say {
     nav.close_in(t, handle as u64);
     if got < 0 {
         nav.close_in(t, store);
-        return Say::Failed(-got as i32);
+        return Say::Failed(got);
     }
     let got = (got as usize).min(MANIFEST_MAXIMUM);
     get_page(got, &mut names);
@@ -125,12 +127,12 @@ pub(super) fn apropos(nav: &mut Nav, term: &[u8]) -> Say {
     // static for the whole run. It is taken once, here, and passed down by reference.
     let ranked = unsafe { &mut *core::ptr::addr_of_mut!(RANKED) };
     *ranked = index::Ranked::new();
-    let mut trouble = 0i32;
+    let mut trouble = 0i64;
     let mut unreadable = false;
     index::bundles(&names[..got], |bundle| {
         let at = nav.name_call_in(t, file_system::Operation::OPENDIR, store, bundle, t.rights);
         if at < 0 {
-            trouble = -at as i32;
+            trouble = at;
             return;
         }
         let shard = nav.name_call_in(
@@ -141,7 +143,7 @@ pub(super) fn apropos(nav: &mut Nav, term: &[u8]) -> Say {
             0,
         );
         if shard < 0 {
-            trouble = -shard as i32;
+            trouble = shard;
         } else {
             let mut src = Shard {
                 dir,
@@ -302,11 +304,11 @@ pub(super) fn edit_line(nav: &mut Nav, prompt: &[u8], out: &mut [u8]) -> (usize,
             // The terminal is being replaced and handed this read back (ReplyFlags::RETRY, milestone 23
             // (a capability-routed component OS with live replacement)). The line lives in this
             // process, so nothing was lost and nothing needs painting: ask again. A replacement
-            // that starts outside raw mode answers the next read `BAD_REQUEST`, handled below.
+            // that starts outside raw mode answers the next read `BadState`, handled below.
             if proto::is_retry(n, packed) {
                 continue;
             }
-            if n == proto::BAD_REQUEST {
+            if n == Code::BadState.word() as u64 {
                 // Something this shell ran left raw mode (a program that holds the terminal turns
                 // it off when it exits). Take it back, and paint the line again on a fresh row.
                 if !set_raw(true) {

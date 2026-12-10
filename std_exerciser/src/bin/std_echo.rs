@@ -1,7 +1,7 @@
 //! **`std_echo`: a `std` program that prints the words it was run with, and nothing else**
 //! (milestone 205 (how a foreign program is told what to do)). It is the smallest `std` program
-//! whose manifest note says it hears words; `std_exerciser` is too big to travel as an image (256
-//! KiB, `spawn_protocol::IMAGE_MAXIMUM_PAGES`). `script/swish-check` runs it unvouched by path, so its
+//! whose manifest note says it hears words; `std_exerciser` is larger than it needs to be for this
+//! (256 KiB). `script/swish-check` runs it unvouched by path, so its
 //! one line, `words [...]` in `{:?}` form, proves the shell sent the argv, the progenitor built the
 //! `std` layout for an image, and `std::env::args_os()` read the page. See nifeos/record:notes/std/the-proof.md.
 //!
@@ -34,6 +34,10 @@ moho_abi::carry_interfaces!(&[
     moho_abi::interfaces_note::DeclaredInterface {
         id: domain_name_resolution_contract::INTERFACE_ID,
         version: domain_name_resolution_contract::VERSION
+    },
+    moho_abi::interfaces_note::DeclaredInterface {
+        id: moho_abi::file_system::INTERFACE_ID,
+        version: moho_abi::file_system::VERSION
     },
     moho_abi::interfaces_note::DeclaredInterface {
         id: moho_abi::grant::INTERFACE_ID,

@@ -17,6 +17,7 @@ use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use moho_abi::Error;
 
+use super::wait_for;
 use crate::arch::exceptions::TrapFrame;
 use crate::capability_object::{
     Object, Rights, memory_region_capability_rights as region_capability_rights,
@@ -29,17 +30,6 @@ use crate::system_call::invoke;
 fn call(slot: u64, method: u64, a0: u64, a1: u64, a2: u64) -> Result<i64, Error> {
     let mut frame = TrapFrame::for_user_entry(0, 0, [0; 4]);
     invoke(&mut frame, slot, method, a0, a1, a2)
-}
-
-fn wait_for(mut done: impl FnMut() -> bool) -> bool {
-    let deadline = crate::arch::timer::now() + 2 * crate::arch::timer::frequency();
-    while crate::arch::timer::now() < deadline {
-        if done() {
-            return true;
-        }
-        sched::yield_now();
-    }
-    done()
 }
 
 /// Stage both hand-offs on `ep_a` and `ep_b`, run `between` (the revoke, or nothing for the

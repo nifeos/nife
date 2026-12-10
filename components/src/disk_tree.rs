@@ -17,29 +17,33 @@
 #![no_main]
 
 use disk_tree::{Answer, Tree};
-use file_system_contract::{block, error, file_system};
+use moho_abi::service_error::Code;
+use moho_abi::{block, file_system};
 use user_mode_runtime::{call, receive_request, reply, send};
 
 /// Slot 0: the NVMe server's request endpoint, `WRITE`, badged
 /// `driver_process_contract::non_volatile_memory_express::DISK_TREE_WINDOW`, so this server stages in a window of its own
 /// beside the filesystem server and the NVMe server refuses it a write.
 const BLK: u64 = 0;
-/// Slot 1: the request endpoint, `READ`. Clients `CALL` it with `file_system_contract::file_system`.
+/// Slot 1: the request endpoint, `READ`. Clients `CALL` it with `moho_abi::file_system`.
 const CLIENTS: u64 = 1;
-/// Slot 2: a report endpoint, `WRITE`: [`file_system_contract::start_conventions::READY`] and the disk's size once a
+/// Slot 2: a report endpoint, `WRITE`: [`caretaker_start_conventions::READY`] and the disk's size once a
 /// `GET_SIZE_BYTES` has come back.
 const REPORT: u64 = 2;
 
 /// The NVMe window, the block channel's address on every program that speaks `blk`. Read-only
 /// here; the controller writes it by DMA.
-const BLK_PAGE: u64 = moho_abi::layout::SERVICE_WINDOWS.page(0x5000_0000).start();
+const BLK_PAGE: u64 = moho_abi::layout::SERVICE_WINDOWS
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x5000_0000))
+    .start()
+    .get();
 /// The client windows, directly above the block channel, as `redoxfs_server` lays them out:
 /// `file_system::CLIENT_WINDOWS` windows of `file_system::MAXIMUM_TRANSFER_BYTES` bytes in one run, window `badge` per
 /// request (milestone 599 (a frame per filesystem client channel)'s pattern).
 const FILE_PAGE: u64 = BLK_PAGE + block::MAXIMUM_TRANSFER_BYTES as u64;
 
-const EIO: i32 = 5;
-const EINVAL: i32 = 22;
+const EIO: Code = Code::InputOutputError;
+const EINVAL: Code = Code::InvalidInput;
 
 user_mode_runtime::program_entry!(start);
 
@@ -55,12 +59,7 @@ fn start(_: u64, _: u64, _: u64) -> ! {
         send(REPORT, 0xDEAD_0001, size as u64, 0);
         user_mode_runtime::exit();
     }
-    send(
-        REPORT,
-        file_system_contract::start_conventions::READY,
-        size as u64,
-        0,
-    );
+    send(REPORT, caretaker_start_conventions::READY, size as u64, 0);
 
     let mut tree = Tree::new(size as u64);
     loop {
@@ -69,7 +68,7 @@ fn start(_: u64, _: u64, _: u64) -> ! {
             continue;
         };
         if req.badge as usize >= file_system::CLIENT_WINDOWS {
-            reply(to, error::word(EINVAL) as u64, 0);
+            reply(to, EINVAL.word() as u64, 0);
             continue;
         }
         // SAFETY: the wiring maps `file_system::CLIENT_WINDOWS` windows of `file_system::MAXIMUM_TRANSFER_BYTES` bytes at
@@ -88,7 +87,7 @@ fn start(_: u64, _: u64, _: u64) -> ! {
                     .expect("a tree read asks for 1 to TRANSFER_BLOCKS blocks");
                 let got = call(BLK, first_word, read.block).0 as i64;
                 if got < 0 {
-                    (error::word(EIO), 0)
+                    (EIO.word(), 0)
                 } else {
                     // SAFETY: the NVMe window is `block::MAXIMUM_TRANSFER_BYTES` bytes at BLK_PAGE and
                     // `skip + len` never passes `read.blocks` blocks (`crates/disk_tree`'s tests).

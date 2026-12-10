@@ -31,4 +31,4 @@ doc_markdown = "warn"
 [dependencies]
 jh7110_clock_and_reset = { version = "0.1.0-pre.5", git = "https://github.com/partsfoundry/jh7110_clock_and_reset", rev = "bef6a0ccd73830b502937358f24b814dd5444a3b" }
 jh7110_clock_and_reset_contract = { version = "0.1.0", path = "../jh7110_clock_and_reset_contract" }
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "af9a1045522c2176e3b5f17cc8cc50c18985a21f" }
+moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "a2b2696016a8c7db8cef9f1029db5288bc4a18fd" }

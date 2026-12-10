@@ -14,7 +14,7 @@ use super::*;
 ///
 /// A server since milestone 606 (a directory walk costs what it does on Linux), ruling A, resolves
 /// a relative path in one `OPEN` or `OPENDIR` with exactly the rights the hop-by-hop walk would get
-/// (`file_system_contract::file_system::OPEN` has the rule); an older one answers `EINVAL` to any name with a
+/// (`moho_abi::file_system::OPEN` has the rule); an older one answers `EINVAL` to any name with a
 /// `/`. So the PAL sends the path and on `EINVAL` walks it instead. If the walk succeeds, the
 /// `EINVAL` was the server's age and every later request walks without asking; an `EINVAL` the
 /// walk repeats was the name's, and says nothing about the server.
@@ -58,7 +58,7 @@ pub(super) fn joined(path: &Path) -> Option<String> {
 
 /// The [`dir`] rights an `OPEN` needs on the directory holding the name.
 ///
-/// `file_system_contract::verb::TABLE` records `OPEN` as the contract's one "any of" row (`READ` *or* `WRITE`
+/// `moho_abi::file_system::verb::TABLE` records `OPEN` as the contract's one "any of" row (`READ` *or* `WRITE`
 /// will do), so this is the one place a caller has to say which, and it says it from the options it
 /// was handed. Asking for both when the caller only reads would refuse a read through a read-only
 /// grant, which is the over-asking trap one level down from the one [`descend`] describes.
@@ -76,7 +76,7 @@ pub(super) fn open_rights(opts: &OpenOptions) -> u64 {
 }
 
 /// `OPEN` the last name in `path`. Returns the server's handle and the size its reply carried (0
-/// when it carried none; `file_system_contract::file_system::OPEN` says why 0 means "not given").
+/// when it carried none; `moho_abi::file_system::OPEN` says why 0 means "not given").
 ///
 /// Since ruling A of milestone 606 (a directory walk costs what it does on Linux) a multi-name
 /// path is one `OPEN` with the rights each step asks for in the second word, and a server that
@@ -107,7 +107,7 @@ pub(super) fn open_handle(path: &Path, opts: &OpenOptions) -> io::Result<(u64, u
 /// One `OPEN`, keeping both reply words: the handle, and the size ruling B put in the second.
 pub(super) fn open_reply(w0: u64, want: u64) -> io::Result<(u64, u64)> {
     let (r0, r1) = rt::call(FS, w0, want);
-    Ok((reply(r0)?, r1))
+    Ok((reply(r0).and_then(minted)?, r1))
 }
 
 /// Create the last name in `path` and return the handle. [`open_handle`]'s twin: the wire shape is
@@ -131,5 +131,5 @@ pub(super) fn create_handle(path: &Path, opts: &OpenOptions) -> io::Result<u64> 
         fsproto::directory::rights::CREATE | open_rights(opts),
     )?;
     p.put(name.as_bytes());
-    request(packed(proto::Operation::CREATE, at.0, name.len() as u64), 0)
+    request(packed(proto::Operation::CREATE, at.0, name.len() as u64), 0).and_then(minted)
 }

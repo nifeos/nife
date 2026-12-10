@@ -22,7 +22,7 @@ fn fill_entropy(request: u64, out: &mut [u8]) -> bool {
                 .expect("GET is a defined operation"),
             0,
         );
-        let Some(n) = moho_abi::entropy::delivered_bytes(r0) else {
+        let Some(n) = moho_abi::entropy::delivered_length_bytes(r0) else {
             return false;
         };
         if n < want {
@@ -161,7 +161,7 @@ pub(super) struct Kept {
     pub(super) run_unvouched: u64,
     pub(super) own_ut: u64,
     pub(super) jobs_ut: u64,
-    pub(super) images_ut: u64,
+    pub(super) table_generations: u64,
 }
 
 /// Borrow the archive the kernel mapped, give back the loader's scratch pages, check the
@@ -1078,7 +1078,7 @@ pub(super) fn build_shell(
     // Mapped for `capabilities` to read; its capability goes at a named slot after the build, because the
     // list's slots move with what the boot granted.
     sh_maps[n_maps] = (
-        moho_abi::grant::SHELL_CONFIGURATION_VIRTUAL_ADDRESS,
+        moho_abi::grant::SHELL_CONFIGURATION_VIRTUAL_ADDRESS.get(),
         g.config_page,
         moho_abi::address_space::MAP_READ_ONLY,
     );
@@ -1605,7 +1605,7 @@ pub(super) fn give_away_budget(
     // return of §16 (object revocation: reclaim the objects a process built).
     let own_ut = must(memory_region_split(ut, PROGENITOR_RESERVED_PAGES));
     let jobs_ut = must(memory_region_split(ut, JOBS_BUDGET_PAGES));
-    let images_ut = must(memory_region_split(ut, IMAGE_POOL_PAGES));
+    let table_generations = must(memory_region_split(ut, TABLE_GENERATIONS_PAGES));
     // Given up with `UNMAP` before the shell starts: `PageFrame::REVOKE` would take it from the
     // shell too.
     let Some(window) = OutputWindow::map(w.term, ut) else {
@@ -1626,7 +1626,7 @@ pub(super) fn give_away_budget(
         run_unvouched,
         own_ut,
         jobs_ut,
-        images_ut,
+        table_generations,
     };
     (kept, window)
 }

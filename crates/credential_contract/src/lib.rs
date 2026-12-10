@@ -20,12 +20,12 @@
 
 #![cfg_attr(not(test), no_std)]
 
-/// The shared-page size, in bytes. One host page, the same unit `file_system_contract` moves, and far more
+/// The shared-page size, in bytes. One host page, the same unit `moho_abi::file_system` moves, and far more
 /// than the [`MAXIMUM_IDENTITY`] + [`MAXIMUM_SECRET`] a request can fill.
 pub const PAGE: usize = 4096;
 
 /// Where a request packs its opcode: bits 63:56 of the first `CALL` word, the same position
-/// `file_system_contract`, `moho_abi::entropy` and `terminal_contract` use, so the contracts read alike.
+/// `moho_abi::file_system`, `moho_abi::entropy` and `moho_abi::terminal` use, so the contracts read alike.
 pub const OPERATION_SHIFT: u32 = 56;
 
 /// The longest identity, in bytes. An identity here is **an opaque byte string and nothing more**:
@@ -213,7 +213,7 @@ pub fn wipe(page: &mut [u8]) {
 /// Read a reply's first word. `Some(code)` when the credential service answered; `None` when the
 /// word did not come from it at all. Every reply code is a small positive, and every kernel failure
 /// from a `CALL` is a small negative (`moho_abi::Error`, -1 to -8), which reads as an enormous `u64`,
-/// so "no credential service" never reads as an answer (`moho_abi::entropy::delivered_bytes`'s shape).
+/// so "no credential service" never reads as an answer (`moho_abi::entropy::delivered_length_bytes`'s shape).
 pub const fn code(r0: u64) -> Option<u64> {
     if r0 >= OK && r0 <= MAXIMUM_CODE {
         Some(r0)

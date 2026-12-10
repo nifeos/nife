@@ -10,8 +10,11 @@ use super::*;
 /// It is `fs_service`'s `FILE_VA_CLIENT`, the address every FS client in this system maps its half
 /// of the contract at, which is why [`OUT_VA`] moved out of the way rather than this.
 pub(super) const FS_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_0060_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0060_0000,
+    ))
+    .start()
+    .get();
 
 // SAFETY: the navigating wiring maps one page read/write at FS_VA before this shell runs, when it
 // has an FS_VA at all (milestone 139 round 2; see `user_mode_runtime::mapped_window`, which is what
@@ -19,7 +22,7 @@ pub(super) const FS_VA: u64 = moho_abi::layout::PAIR_PAGES
 // touches no memory; every caller of `put_page`/`get_page` already runs behind a `dir.is_some()`
 // check, which is only true in that wiring, matching the comment this replaces.
 pub(super) const FS_WINDOW: MappedWindow =
-    unsafe { MappedWindow::new(FS_VA, file_system_contract::PAGE_BYTES as u64) };
+    unsafe { MappedWindow::new(FS_VA, moho_abi::file_system::PAGE_BYTES as u64) };
 
 /// The directory capability's slot in the navigating wiring (`fs_service::start_granted_dir` grants
 /// it at 0). A shell that was granted none has no such slot at all, which is why [`Nav::dir`] is an
@@ -53,7 +56,7 @@ pub(super) fn echo(nav: &mut Nav, text: &[u8], out: &mut dyn FnMut(&[u8])) -> Sa
 pub(super) fn put_page(bytes: &[u8]) {
     for (i, &b) in bytes
         .iter()
-        .take(file_system_contract::PAGE_BYTES)
+        .take(moho_abi::file_system::PAGE_BYTES)
         .enumerate()
     {
         FS_WINDOW.write_volatile::<u8>(i as u64, b);

@@ -46,21 +46,6 @@ const NET_CLIENT_OK: u64 = 1;
 /// not because of a defect here. Only the non-gating real-DNS half of the name test can report it.
 const NET_CLIENT_NO_ANSWER: u64 = 2;
 
-/// Spin the scheduler until `done()`, or give up after a wall-clock deadline. A second copy of
-/// the `tests` module's helper, one of the small duplications this module carries; time-based
-/// for the same reason (DECISIONS §28: a fixed yield count elapses in no real time on an idle
-/// core).
-fn wait_for(mut done: impl FnMut() -> bool) -> bool {
-    let deadline = crate::arch::timer::now() + 2 * crate::arch::timer::frequency();
-    while crate::arch::timer::now() < deadline {
-        if done() {
-            return true;
-        }
-        sched::yield_now();
-    }
-    done()
-}
-
 /// A faulting riscv user thread dies, and the kernel does not: the promise of DECISIONS §10
 /// (process model: capability-based, microkernel), "a driver bug is a crashed process".
 ///
@@ -133,13 +118,13 @@ fn the_page_tables_say_u_mode_cannot_read_the_kernels_memory() {
 
         // And it says yes to the process's own text, or the check is a rubber stamp.
         assert!(
-            mmu::user_can_read(moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS),
+            mmu::user_can_read(moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS.get()),
             "U-mode cannot read its own .text, so the check refuses everything and proves nothing",
         );
 
         // Not an unmapped address in its own half: the stack band's guard page, which the
         // address-space map promises no loader ever maps.
-        assert!(!mmu::user_can_read(moho_abi::layout::STACK.start()));
+        assert!(!mmu::user_can_read(moho_abi::layout::STACK.start().get()));
     });
     drop(space);
 }
@@ -248,10 +233,8 @@ fn std_fs_reads_a_file_through_a_granted_directory_capability() {
 /// verdict carries it, which is what the parity gate wants (§19: the same suite, both ISAs).
 #[test_case]
 fn a_read_only_per_file_grant_survives_an_attacker() {
-    let Some(verdict) = attack_a_grant(
-        file_system_contract::start_conventions::grant::rights::READ,
-        false,
-    ) else {
+    let Some(verdict) = attack_a_grant(caretaker_start_conventions::grant::rights::READ, false)
+    else {
         crate::testing::skip!("no RedoxFS disk attached");
     };
     assert_eq!(
@@ -266,8 +249,8 @@ fn a_read_only_per_file_grant_survives_an_attacker() {
 fn a_writable_per_file_grant_writes_that_file_and_still_only_that_file() {
     use file_system_fixture::escape;
     let Some(verdict) = attack_a_grant(
-        file_system_contract::start_conventions::grant::rights::READ
-            | file_system_contract::start_conventions::grant::rights::WRITE,
+        caretaker_start_conventions::grant::rights::READ
+            | caretaker_start_conventions::grant::rights::WRITE,
         true,
     ) else {
         crate::testing::skip!("no RedoxFS disk attached");
@@ -414,10 +397,10 @@ fn the_net_server_acquires_a_dhcp_lease_over_smoltcp() {
         "smoltcp's DHCP lease {addr:#010x} is not in QEMU slirp's 10.0.2.0/24",
     );
     // slirp's DHCP names 10.0.2.3 as the DNS server, and the lease report carries it in its second
-    // word (`socket_contract::lease`, provisional) for a resolver's spawner (§248 (the name
+    // word (`moho_abi::socket::lease`, provisional) for a resolver's spawner (§248 (the name
     // resolver is its own confined program)).
     assert_eq!(
-        socket_contract::lease::Ipv4::decode(nameserver)
+        moho_abi::socket::lease::Ipv4::decode(nameserver)
             .ok()
             .map(|address| address.octets()),
         Some([10, 0, 2, 3]),
@@ -603,7 +586,7 @@ fn an_accept_nobody_answers_ends_at_the_stacks_bound() {
         net_stack_image(),
         NET_TEST_TCP_ACCEPT_UNHEARD,
         true,
-        virtual_io_service::network_server_block(socket_contract::listen_grant(
+        virtual_io_service::network_server_block(moho_abi::socket::listen_grant(
             NET_LISTEN_PORT,
             NET_LISTEN_PORT,
         )),
@@ -673,8 +656,8 @@ fn a_host_process_connects_to_the_guest_and_is_answered() {
         NET_TEST_TCP_ACCEPT,
         false,
         virtual_io_service::network_server_block(
-            socket_contract::listen_grant(NET_LISTEN_PORT, NET_LISTEN_PORT)
-                | socket_contract::udp_bind_grant(NET_UDP_GRANT_BOTTOM, NET_UDP_GRANT_TOP),
+            moho_abi::socket::listen_grant(NET_LISTEN_PORT, NET_LISTEN_PORT)
+                | moho_abi::socket::udp_bind_grant(NET_UDP_GRANT_BOTTOM, NET_UDP_GRANT_TOP),
         ),
     ) else {
         crate::testing::skip!("no virtio-net device attached");
@@ -752,7 +735,7 @@ fn a_std_program_serves_a_granted_listening_port() {
     let Some((report, writer, net)) = virtual_io_service::start_net_std(
         net_stack_image(),
         std_exerciser_image(),
-        virtual_io_service::network_server_block(socket_contract::listen_grant(
+        virtual_io_service::network_server_block(moho_abi::socket::listen_grant(
             NET_LISTEN_PORT,
             NET_LISTEN_PORT,
         )),

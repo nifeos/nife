@@ -16,8 +16,9 @@ use std::sync::OnceLock;
 
 use ext4_oracle_manifest::volume::{self, Ext4Volume};
 use ext4_server::{BlockDevice, ErrorNumber, Server};
-use file_system_contract::{block, error, file_system};
 use libfuzzer_sys::arbitrary::{Result, Unstructured};
+use moho_abi::service_error::{Code, Decoded};
+use moho_abi::{block, file_system};
 
 /// The block the block capability serves, and the unit a template is stored in.
 ///
@@ -167,29 +168,31 @@ pub fn serve(image: Image) -> Option<Served> {
     volume::mount(image).ok().map(Server::new)
 }
 
-/// A request word from fields as drawn: each field masked to its width, so any value is a word
-/// the kernel could deliver.
+/// A request word from fields as drawn: the handle masked to its 32 bits and the length held to
+/// the most a request carries, so any value is a word the kernel could deliver.
 ///
 /// Name: provisional, minted 2026-11-26 (UTC) by lane/ext4-fuzz-rotation.
 pub fn request(operation: file_system::Operation, handle: u64, len: u64) -> u64 {
     file_system::request(
         operation,
-        handle & file_system::MAXIMUM_HANDLE,
+        // `NEVER_MINTED_HANDLE` is the handle field's all-ones value, so the mask keeps its bits.
+        handle & file_system::NEVER_MINTED_HANDLE,
         len & file_system::MAXIMUM_LENGTH_BYTES,
     )
     .expect("a request the contract packs")
 }
 
 /// **A reply's first word as a result**, checking the rule every reply keeps: a negative word is
-/// an error word whose code is in `1..=MAXIMUM_ERRNO`.
+/// an error word of the services' range.
 ///
 /// Name: provisional, minted 2026-11-26 (UTC) by lane/ext4-fuzz-rotation.
 pub fn result(r0: i64) -> core::result::Result<u64, ErrorNumber> {
     if r0 >= 0 {
         return Ok(r0 as u64);
     }
-    match error::code(r0) {
-        Some(code) => Err(code),
+    match Code::from_word(r0) {
+        Some(Decoded::Code(code)) => Err(code),
+        Some(_) => Err(ext4_server::INPUT_OUTPUT_ERROR),
         None => panic!("a reply word {r0} that is neither a value nor an error word"),
     }
 }

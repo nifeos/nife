@@ -30,25 +30,34 @@ use crate::sync::{InterruptSafeMutualExclusionLock, rank};
 
 /// Where a direct driver's register window starts. The driver reads it from the startup page.
 const REGISTERS_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_0100_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0100_0000,
+    ))
+    .start()
+    .get();
 
 /// Where a direct driver's DMA region starts. The driver reads it from the startup page.
 const DMA_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_0200_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0200_0000,
+    ))
+    .start()
+    .get();
 
 /// Where a direct driver's device handoff record sits, one read-only page past the largest DMA
 /// region a starter grants (the GPU's). The driver reads it from the startup page.
 const HAND_OFF_VIRTUAL_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_0300_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0300_0000,
+    ))
+    .start()
+    .get();
 
 /// The most DMA pages a direct grant carries, so the mappings fit a fixed array: the block server's
 /// rings page and its transfer pages.
 ///
 /// Name: provisional, minted 2026-11-11 (UTC) by lane/1062-virtio-direct-starter.
-pub(crate) const MAXIMUM_DATA_PLANE_PAGES: usize = 1 + file_system_contract::block::TRANSFER_BLOCKS;
+pub(crate) const MAXIMUM_DATA_PLANE_PAGES: usize = 1 + moho_abi::block::TRANSFER_BLOCKS;
 
 /// `VIRTIO_F_ACCESS_PLATFORM`, feature bit 33: bit 1 of the device's second feature word.
 const ACCESS_PLATFORM_HIGH: u32 = 1 << 1;

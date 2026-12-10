@@ -2,7 +2,7 @@
 //! (notes/globally-unique-id-partition-table.md, "Writing a table on the target").
 //!
 //! The destructive half of the pair, and its endowment is the point: a block-service endpoint for
-//! one disk (`file_system_contract::block`), the authority to destroy that disk and no other, and an
+//! one disk (`moho_abi::block`), the authority to destroy that disk and no other, and an
 //! entropy endpoint (`moho_abi::entropy`), which reaches random bytes and not the device. Both are
 //! required: a GPT's unique ids must be random, so without entropy it writes nothing rather than
 //! fall back to a counter. `a0` is [`ROLE_PARTITION`] (draw four GUIDs, lay out a table, write
@@ -27,15 +27,14 @@
 #![allow(missing_docs)]
 #![no_main]
 
-use file_system_contract::block;
-use file_system_contract::block::LOGICAL_BLOCK_BYTES;
 use globally_unique_id_partition_table::entry::{Entry, NAME_UNITS};
 use globally_unique_id_partition_table::guid::types;
 use globally_unique_id_partition_table::span::Span;
 use globally_unique_id_partition_table::{
     ENTRY_ARRAY_BYTES, PRIMARY_HEADER_LOGICAL_BLOCK_ADDRESS, PartitionTable,
 };
-use moho_abi::blank_disk as blank;
+use moho_abi::block::LOGICAL_BLOCK_BYTES;
+use moho_abi::{blank_disk as blank, block};
 use user_mode_runtime::{call, send};
 use uuid::Uuid;
 
@@ -59,7 +58,10 @@ const BLK_PAGE_FRAME: u64 = 4;
 
 /// Where this program puts the page it shares with the block server. **Its choice**: it holds the
 /// frame and maps it (milestone 108), so nothing on the kernel side names this address.
-const BLK_PAGE: u64 = moho_abi::layout::SERVICE_WINDOWS.page(0x5000_0000).start();
+const BLK_PAGE: u64 = moho_abi::layout::SERVICE_WINDOWS
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x5000_0000))
+    .start()
+    .get();
 
 /// The transfer unit of the block service: one filesystem block per request.
 const TRANSFER: u64 = block::BLOCK_BYTES as u64;
@@ -120,28 +122,28 @@ moho_abi::carry_interfaces!(&[
         version: moho_abi::counter_frequency::VERSION
     },
     moho_abi::interfaces_note::DeclaredInterface {
-        id: current_cpu_contract::INTERFACE_ID,
-        version: current_cpu_contract::VERSION
+        id: moho_abi::current_cpu::INTERFACE_ID,
+        version: moho_abi::current_cpu::VERSION
     },
     moho_abi::interfaces_note::DeclaredInterface {
         id: moho_abi::entropy::INTERFACE_ID,
         version: moho_abi::entropy::VERSION
     },
     moho_abi::interfaces_note::DeclaredInterface {
-        id: file_system_contract::block::INTERFACE_ID,
-        version: file_system_contract::block::VERSION
+        id: moho_abi::block::INTERFACE_ID,
+        version: moho_abi::block::VERSION
     },
     moho_abi::interfaces_note::DeclaredInterface {
         id: moho_abi::blank_disk::INTERFACE_ID,
         version: moho_abi::blank_disk::VERSION
     },
     moho_abi::interfaces_note::DeclaredInterface {
-        id: socket_contract::INTERFACE_ID,
-        version: socket_contract::VERSION
+        id: moho_abi::socket::INTERFACE_ID,
+        version: moho_abi::socket::VERSION
     },
     moho_abi::interfaces_note::DeclaredInterface {
-        id: user_mode_runtime::INTERFACE_ID,
-        version: user_mode_runtime::VERSION
+        id: moho_abi::program_start::INTERFACE_ID,
+        version: moho_abi::program_start::VERSION
     },
     moho_abi::interfaces_note::DeclaredInterface {
         id: moho_abi::interfaces_note::INTERFACE_ID,

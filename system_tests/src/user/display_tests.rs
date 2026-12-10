@@ -120,12 +120,9 @@ fn a_confined_userspace_driver_puts_a_known_pattern_in_a_framebuffer() {
     // Wait for the one-shot client's reap, which also proves a finished client is not leaked. Its
     // ~20 frames come back asynchronously at reap and would land in the next test's exact
     // free-frame count. The driver never exits, so the target is one thread above the baseline.
-    // Clock-based, not a yield count: on an idle core a yield returns instantly (DECISIONS §28 (SMP
+    // `wait_for`, not a yield count: on an idle core a yield returns instantly (DECISIONS §28 (SMP
     // placement)).
-    let deadline = crate::arch::timer::now() + 2 * crate::arch::timer::frequency();
-    while crate::arch::timer::now() < deadline && sched::thread_count() > threads_before + 1 {
-        sched::yield_now();
-    }
+    wait_for(|| sched::thread_count() <= threads_before + 1);
     assert!(
         sched::thread_count() <= threads_before + 1,
         "the painting client reported its verdict but was never reaped (threads {} > {})",

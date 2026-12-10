@@ -35,7 +35,8 @@ manual_let_else = "warn"
 doc_markdown = "warn"
 
 [dependencies]
-# The page's line count must equal the CPU id bound; a compile-time assertion holds the two together.
-current_cpu_contract = { version = "0.2.0", path = "../current_cpu_contract" }
-# Where the page goes: `PAGE_VIRTUAL_ADDRESS` is a pair page on the address-space map.
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "af9a1045522c2176e3b5f17cc8cc50c18985a21f" }
+# Where the page goes (`PAGE_VIRTUAL_ADDRESS` is a pair page on the address-space map), and the CPU
+# id bound its line count must equal, which a compile-time assertion holds to `moho_abi::current_cpu`.
+moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "a2b2696016a8c7db8cef9f1029db5288bc4a18fd" }
+# The processor-address type `moho_abi::layout` takes and returns.
+memory_address_kinds = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/memory_address_kinds", rev = "708ac40ed8bbff77d27d8727938f4d90e5e0404d" }

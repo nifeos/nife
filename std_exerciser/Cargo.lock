@@ -16,6 +16,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "caretaker_start_conventions"
+version = "0.1.0"
+dependencies = [
+ "moho_abi",
+]
+
+[[package]]
 name = "crossbeam-deque"
 version = "0.8.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -39,13 +46,6 @@ name = "crossbeam-utils"
 version = "0.8.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a31eee39dddec8330830986fcd7625edb5a24ec90ea038215273bbc3adb08ac6"
-
-[[package]]
-name = "current_cpu_contract"
-version = "0.2.0"
-dependencies = [
- "moho_abi",
-]
 
 [[package]]
 name = "domain_name_resolution_contract"
@@ -74,15 +74,11 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
 
 [[package]]
-name = "file_system_contract"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/file_system_contract?rev=bbb23be27de64a8a7ecb616dc969b6c1cd6969f7#bbb23be27de64a8a7ecb616dc969b6c1cd6969f7"
-
-[[package]]
 name = "file_system_fixture"
 version = "0.1.0"
 dependencies = [
- "file_system_contract",
+ "caretaker_start_conventions",
+ "moho_abi",
 ]
 
 [[package]]
@@ -94,14 +90,23 @@ dependencies = [
 ]
 
 [[package]]
-name = "moho_abi"
+name = "memory_address_kinds"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/nifeos/moho_abi?rev=af9a1045522c2176e3b5f17cc8cc50c18985a21f#af9a1045522c2176e3b5f17cc8cc50c18985a21f"
+source = "git+https://github.com/partsfoundry/memory_address_kinds?rev=708ac40ed8bbff77d27d8727938f4d90e5e0404d#708ac40ed8bbff77d27d8727938f4d90e5e0404d"
+
+[[package]]
+name = "moho_abi"
+version = "0.1.0-pre.2"
+source = "git+https://github.com/nifeos/moho_abi?rev=a2b2696016a8c7db8cef9f1029db5288bc4a18fd#a2b2696016a8c7db8cef9f1029db5288bc4a18fd"
+dependencies = [
+ "memory_address_kinds",
+]
 
 [[package]]
 name = "program_table"
 version = "0.1.0"
 dependencies = [
+ "caretaker_start_conventions",
  "grant_plan",
  "moho_abi",
 ]
@@ -127,10 +132,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "socket_contract"
-version = "0.2.0"
-
-[[package]]
 name = "socket_fixture"
 version = "0.1.0"
 
@@ -141,7 +142,6 @@ dependencies = [
  "capability_manifest_note",
  "domain_name_resolution_contract",
  "domain_name_resolution_fixture",
- "file_system_contract",
  "file_system_fixture",
  "moho_abi",
  "program_table",
@@ -155,9 +155,8 @@ dependencies = [
 name = "user_mode_runtime"
 version = "0.1.0"
 dependencies = [
- "current_cpu_contract",
+ "memory_address_kinds",
  "moho_abi",
- "socket_contract",
 ]
 
 [[package]]

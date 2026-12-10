@@ -19,21 +19,11 @@ use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use moho_abi::Error;
 
+use super::wait_for;
 use crate::arch::exceptions::TrapFrame;
 use crate::capability_object::{Object, Rights, page_frame_run_capability, page_frame_run_len};
 use crate::system_call::invoke;
 use crate::{delegation_pause, sched};
-
-fn wait_for(mut cond: impl FnMut() -> bool) -> bool {
-    let deadline = crate::arch::timer::now() + 2 * crate::arch::timer::frequency();
-    while crate::arch::timer::now() < deadline {
-        if cond() {
-            return true;
-        }
-        sched::yield_now();
-    }
-    cond()
-}
 
 /// `invoke` through the real dispatcher, the way a program's `svc`/`ecall` reaches it.
 fn call(slot: u64, method: u64, a0: u64, a1: u64, a2: u64) -> Result<i64, Error> {
@@ -223,10 +213,7 @@ fn a_revoke_inside_a_capability_insert_leaves_the_embryo_no_copy() {
         ANSWER.load(Ordering::SeqCst),
     );
 
-    let deadline = crate::arch::timer::now() + crate::arch::timer::frequency();
-    while sched::reclaim_region(embryo_region).is_err() && crate::arch::timer::now() < deadline {
-        sched::yield_now();
-    }
+    let _ = wait_for(|| sched::reclaim_region(embryo_region).is_ok());
     crate::memory_region::destroy(frames);
 }
 

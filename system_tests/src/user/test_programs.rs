@@ -178,7 +178,7 @@ pub(super) fn spawn_progenitor_shaped(
     for i in 0..initial_ramdisk_pages {
         space
             .map_physical(
-                INITIAL_RAMDISK_VIRTUAL_ADDRESS + i * FRAME_BYTES,
+                INITIAL_RAMDISK_VIRTUAL_ADDRESS.get() + i * FRAME_BYTES,
                 initial_ramdisk_start + i * FRAME_BYTES,
                 Flags::user_read_only_data(),
                 crate::revoke::PageMapSource::NoCapability,

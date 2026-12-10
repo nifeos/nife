@@ -17,7 +17,10 @@ use startup_page_contract::WindowKind;
 /// Where the starter maps the I2C controller's register page, device-typed.
 ///
 /// Name: provisional.
-pub const CONTROLLER_VIRTUAL_ADDRESS: u64 = PAIR_PAGES.page(0x0061_0000).start();
+pub const CONTROLLER_VIRTUAL_ADDRESS: u64 = PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x0061_0000))
+    .start()
+    .get();
 
 /// [`CONTROLLER_VIRTUAL_ADDRESS`]'s entry on the startup page.
 ///

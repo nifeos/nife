@@ -9,4 +9,4 @@ license.workspace = true
 workspace = true
 
 [dependencies]
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "af9a1045522c2176e3b5f17cc8cc50c18985a21f" }
+moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "a2b2696016a8c7db8cef9f1029db5288bc4a18fd" }

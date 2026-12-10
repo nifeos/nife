@@ -12,8 +12,8 @@
 //! 1. *Read only.* Every verb the contract marks as mutating answers `EROFS`, and an unknown code
 //!    answers `EINVAL`. The binding verbs change no byte of the volume, so they answer as
 //!    `subtree_scope` rules, for the session's badge `0`, which no binding can scope.
-//! 2. *Handles.* A minted handle is in `1..=MAXIMUM_HANDLE`, is not one already held, and no more
-//!    than 256 are held at once. `CLOSE` of `ROOT` or of a grant's root answers `EINVAL`, and of
+//! 2. *Handles.* A minted handle is in `1..NEVER_MINTED_HANDLE`, is not one already held or one
+//!    closed earlier in the session, and no more than 256 are held at once. `CLOSE` of `ROOT` or of a grant's root answers `EINVAL`, and of
 //!    any other held handle succeeds. A request on a handle that is neither `ROOT` nor held
 //!    succeeds at nothing, except `UNBIND` and `BIND_SYNC`, which name a badge and no handle. An
 //!    `UNBIND` that succeeds closes the grant's root. The model of what is held and which badge is
@@ -32,17 +32,19 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ext4_oracle_fuzz::{image, is_relative_path_of_names, request, result, serve};
-use file_system_contract::directory::{self, rights};
-use file_system_contract::{extended_attribute, file_system, verb};
 use libfuzzer_sys::arbitrary::{Result, Unstructured};
 use libfuzzer_sys::fuzz_target;
+use moho_abi::file_system;
+use moho_abi::file_system::directory::rights;
+use moho_abi::file_system::{extended_attribute, verb};
+use moho_abi::service_error::Code;
 
 /// Requests per session. Long enough to open, descend, read, close and reuse a slot.
 const MAXIMUM_REQUESTS: usize = 48;
 /// The most handles a server holds at once (`ext4_server`'s own bound).
 const MAXIMUM_OPEN_HANDLES: usize = 256;
 /// The page a listing, an attribute or the statistics reply fills at most.
-const PAGE: usize = file_system_contract::block::BLOCK_BYTES;
+const PAGE: usize = moho_abi::block::BLOCK_BYTES;
 
 /// **Path components the corpus holds**, and the ones a walk must refuse.
 const COMPONENTS: &[&[u8]] = &[
@@ -185,16 +187,17 @@ struct Drawn {
     len: u64,
 }
 
-fn draw(u: &mut Unstructured, held: &BTreeSet<u64>) -> Result<Drawn> {
+fn draw(u: &mut Unstructured, held: &BTreeSet<u64>, closed: &BTreeSet<u64>) -> Result<Drawn> {
     let drawn = u.choose_index(DEFINED_CODES.len() + OTHER_CODES.len())?;
     let code = match DEFINED_CODES.get(drawn) {
         Some(code) => *code,
         None => OTHER_CODES[drawn - DEFINED_CODES.len()].into(),
     };
-    let handle = match u.int_in_range(0..=5)? {
+    let handle = match u.int_in_range(0..=6)? {
         0 | 1 => file_system::ROOT,
         2..=4 if !held.is_empty() => *held.iter().nth(u.choose_index(held.len())?).unwrap(),
-        _ => u.int_in_range(0..=file_system::MAXIMUM_HANDLE)?,
+        5 if !closed.is_empty() => *closed.iter().nth(u.choose_index(closed.len())?).unwrap(),
+        _ => u.int_in_range(0..=file_system::NEVER_MINTED_HANDLE)?,
     };
     let mut name: Vec<u8> = match code {
         file_system::Operation::GETXATTR => u.choose(ATTRIBUTES)?.to_vec(),
@@ -250,7 +253,7 @@ fn refused_as_it_must_be(
         Some(v) if v.mutates() => {
             assert_eq!(
                 answer,
-                Err(directory::EROFS),
+                Err(Code::ReadOnlyFilesystem),
                 "mutating verb {code:?} answered {r0}"
             );
             return true;
@@ -259,7 +262,7 @@ fn refused_as_it_must_be(
         None => {
             assert_eq!(
                 answer,
-                Err(directory::EINVAL),
+                Err(Code::InvalidInput),
                 "unknown code {code:?} answered {r0}"
             );
             return true;
@@ -271,7 +274,7 @@ fn refused_as_it_must_be(
     if code == file_system::Operation::CLOSE && handle == file_system::ROOT {
         assert_eq!(
             answer,
-            Err(directory::EINVAL),
+            Err(Code::InvalidInput),
             "CLOSE of ROOT answered {r0}"
         );
         return true;
@@ -279,7 +282,7 @@ fn refused_as_it_must_be(
     if code == file_system::Operation::CLOSE && roots.values().any(|&root| root == handle) {
         assert_eq!(
             answer,
-            Err(directory::EINVAL),
+            Err(Code::InvalidInput),
             "CLOSE of grant root {handle} answered {r0}"
         );
         return true;
@@ -301,7 +304,7 @@ fn refused_as_it_must_be(
     false
 }
 
-type Reply = core::result::Result<u64, i32>;
+type Reply = core::result::Result<u64, ext4_server::ErrorNumber>;
 
 fn session(u: &mut Unstructured) -> Result<()> {
     let image = image(u)?;
@@ -310,6 +313,7 @@ fn session(u: &mut Unstructured) -> Result<()> {
     };
     let mut window = vec![0u8; file_system::MAXIMUM_TRANSFER_BYTES];
     let mut held: BTreeSet<u64> = BTreeSet::new();
+    let mut closed: BTreeSet<u64> = BTreeSet::new();
     let mut roots: BTreeMap<u64, u64> = BTreeMap::new();
 
     for _ in 0..u.int_in_range(1..=MAXIMUM_REQUESTS)? {
@@ -319,7 +323,7 @@ fn session(u: &mut Unstructured) -> Result<()> {
             name,
             w1,
             len,
-        } = draw(u, &held)?;
+        } = draw(u, &held, &closed)?;
         window[..name.len()].copy_from_slice(&name);
         let w0 = request(code, handle, len);
         let (r0, _) = server.handle(0, 0, w0, w1, &mut window);
@@ -345,8 +349,12 @@ fn session(u: &mut Unstructured) -> Result<()> {
             | file_system::Operation::OPENDIR
             | file_system::Operation::NARROW => {
                 assert!(
-                    (1..=file_system::MAXIMUM_HANDLE).contains(&value),
+                    (1..file_system::NEVER_MINTED_HANDLE).contains(&value),
                     "minted handle {value} is out of range"
+                );
+                assert!(
+                    !closed.contains(&value),
+                    "minted handle {value} was closed earlier"
                 );
                 assert!(held.insert(value), "minted handle {value} is already held");
                 assert!(
@@ -357,6 +365,7 @@ fn session(u: &mut Unstructured) -> Result<()> {
             }
             file_system::Operation::CLOSE => {
                 held.remove(&handle);
+                closed.insert(handle);
             }
             file_system::Operation::BIND => {
                 assert!(
@@ -367,6 +376,7 @@ fn session(u: &mut Unstructured) -> Result<()> {
             file_system::Operation::UNBIND => {
                 if let Some(root) = roots.remove(&w1) {
                     held.remove(&root);
+                    closed.insert(root);
                 }
             }
             // Rules 4 and 5: bounds, and a stable read.

@@ -32,7 +32,7 @@ libfuzzer-sys = "0.4"
 # server tools/ext4_oracle judges against `debugfs`, and its `rsext4` is the one pinned there.
 ext4_oracle = { path = "../ext4_oracle" }
 ext4_server = { path = "../../crates/ext4_server" }
-file_system_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/file_system_contract", rev = "bbb23be27de64a8a7ecb616dc969b6c1cd6969f7" }
+moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "a2b2696016a8c7db8cef9f1029db5288bc4a18fd" }
 # `rsext4`'s own fuzz target bodies, as functions (`rsext4_fuzz::targets`). Pinned at the commit
 # tools/ext4_oracle pins `rsext4` at, so the two resolve to one `rsext4` and a finding here is a
 # finding in the commit the oracle measures. Bump the two together.

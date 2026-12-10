@@ -22,6 +22,23 @@ pub(super) fn packed(operation: proto::Operation, handle: u64, length_bytes: u64
     proto::request(operation, handle, length_bytes).expect("a handle and length the wire carries")
 }
 
+/// **A handle the server minted**, from a reply that hands one back. `ROOT` is never minted, nor
+/// [`proto::NEVER_MINTED_HANDLE`], and a handle wider than the 32-bit field would not pack into the
+/// next request; a server answering any of them has broken the contract, so this PAL refuses it
+/// rather than send it back.
+///
+/// # BUGS
+///
+/// - The contract takes and returns a handle as a `u64` although its field is 32 bits, so this
+///   check and the builder's refusal stand where a `u32` would make a wide handle unrepresentable.
+pub(super) fn minted(handle: u64) -> io::Result<u64> {
+    if handle == proto::ROOT || handle >= proto::NEVER_MINTED_HANDLE {
+        Err(failure())
+    } else {
+        Ok(handle)
+    }
+}
+
 /// A rename's second word, its destination, refused for what [`packed`] refuses.
 pub(super) fn packed_destination(handle: u64, length_bytes: u64) -> u64 {
     proto::rename_destination(handle, length_bytes).expect("a handle and length the wire carries")
@@ -60,12 +77,16 @@ fn from_service_word(word: i64) -> io::Error {
         Code::InvalidInput => 22,
         Code::StorageFull => 28,
         Code::ReadOnlyFilesystem => 30,
-        Code::DirectoryNotEmpty => fsproto::directory::ENOTEMPTY,
+        Code::DirectoryNotEmpty => ENOTEMPTY,
         Code::FilesystemLoop => 62,
         _ => return failure(),
     };
     from_errno(errno)
 }
+
+/// The errno number a server answers for a directory that still names something (BSD's 66, which
+/// `moho_abi` does not carry as a number).
+const ENOTEMPTY: i32 = 66;
 
 /// A refusal this PAL cannot name.
 fn failure() -> io::Error {
@@ -108,7 +129,7 @@ pub(super) fn from_errno(errno: i32) -> io::Error {
             io::ErrorKind::ReadOnlyFilesystem,
             "this directory capability does not carry the right that verb needs"
         ),
-        fsproto::directory::ENOTEMPTY => {
+        ENOTEMPTY => {
             io::const_error!(io::ErrorKind::DirectoryNotEmpty, "that directory is not empty")
         }
         // `ELOOP`: the server never follows a symbolic link, so an open that lands on one, or goes

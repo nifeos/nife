@@ -598,7 +598,7 @@ fn a_serviced_descriptor_walks_its_zones_to_its_last_byte() {
 fn the_interfaces_note_shares_the_manifest_notes_header() {
     let list = [moho_abi::interfaces_note::DeclaredInterface { id: 1, version: 1 }];
     let note = moho_abi::interfaces_note::InterfacesNote::<
-        { moho_abi::interfaces_note::note_bytes(1) },
+        { moho_abi::interfaces_note::note_size_bytes(1) },
     >::of(&list);
     let interfaces = note.as_bytes();
     let manifest = SubtreeGrantsNote::of(Scope::SubtreeScope);
@@ -612,7 +612,7 @@ fn the_interfaces_note_shares_the_manifest_notes_header() {
     assert_eq!(&interfaces[HEADER_BYTES..HEADER_BYTES + OWNER.len()], OWNER);
     assert_eq!(
         interfaces.len() - header,
-        moho_abi::interfaces_note::descriptor_bytes(1)
+        moho_abi::interfaces_note::descriptor_size_bytes(1)
     );
 }
 

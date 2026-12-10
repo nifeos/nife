@@ -80,7 +80,7 @@ architectures.
 `current_cpu` is a plain load from a per-thread page. A thread observing itself reads a page, and a
 thread observing another asks with a survey selector. The consumer is a memory allocator keeping a
 per-CPU cache, which asks once per allocation, and a crossing into the kernel at that rate cannot be
-amortized away. `current_cpu_contract` carries the layout, the ordering argument and why this is
+amortized away. `moho_abi::current_cpu` carries the layout, the ordering argument and why this is
 not a register on any of the three targets.
 
 The answer can be stale before it is used, because the kernel may migrate the thread the instruction
@@ -88,7 +88,7 @@ after the load. A per-CPU cache built on it must be correct when the answer is t
 and merely faster when it is not. Linux solves this with `rseq`'s restartable sequences, which this
 kernel does not have. The value is a CPU id, not an index into anything counted. The VisionFive 2's
 online set is `{1, 2, 3}`, so a per-CPU array sized by a core count misses a core. Size it by
-`current_cpu_contract::CPU_ID_BOUND`.
+`moho_abi::current_cpu::CPU_ID_BOUND`.
 
 Every address space that runs a thread gets the page, mapped when a thread is bound to it. The
 space with no page is one with no thread in it, which has nothing to ask.

@@ -150,7 +150,7 @@ pub(super) fn boot_e1000e_network() -> Option<e1000e_service::Wiring> {
                 if w.confined_by_iommu {
                     "by the IOMMU"
                 } else {
-                    "by its own arithmetic alone (no IOMMU owns it)"
+                    "by nothing (no IOMMU owns it; its owner opted in)"
                 },
             );
             Some(w)
@@ -173,6 +173,11 @@ pub(super) fn boot_e1000e_network() -> Option<e1000e_service::Wiring> {
             );
             None
         }
+        // The DMA gate printed its own line, which names the owner's word.
+        Err(NotAtBoot::Absent(Absent::Refused {
+            why: crate::e1000e::Error::NotAdmitted(_),
+            ..
+        })) => None,
         Err(NotAtBoot::Absent(why)) => {
             crate::println!("  network     : REFUSED. The e1000e could not be brought up: {why:?}");
             None
@@ -211,12 +216,12 @@ pub(super) fn boot_designware_network()
         return None;
     }
     let image = program("net_stack")?;
-    match designware_ethernet_service::start_net_server(image, socket_contract::NO_PORT_GRANT) {
+    match designware_ethernet_service::start_net_server(image, moho_abi::socket::NO_PORT_GRANT) {
         Ok(w) => {
             crate::println!(
                 "  network     : the JH7110's Ethernet port, link up; its control process brought it \
-                 up and the kernel started net_stack on it, both confined by their own arithmetic \
-                 alone (no IOMMU on this SoC)"
+                 up and the kernel started net_stack on it, both unconfined (no IOMMU on this SoC; \
+                 its owner opted in)"
             );
             Some((w.stack, w.report))
         }
@@ -227,6 +232,8 @@ pub(super) fn boot_designware_network()
             );
             None
         }
+        // The DMA gate printed its own line, which names the owner's word.
+        Err(NotStarted::Absent(designware_ethernet_service::Absent::NotAdmitted(_))) => None,
         Err(why) => {
             crate::println!("  network     : REFUSED. The JH7110's Ethernet port: {why:?}");
             None

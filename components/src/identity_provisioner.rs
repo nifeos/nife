@@ -21,7 +21,8 @@
 #![allow(missing_docs)]
 #![no_main]
 
-use file_system_contract::file_system;
+use moho_abi::file_system;
+use moho_abi::service_error::Code;
 use user_mode_runtime::call;
 use user_mode_runtime::mapped_window::MappedWindow;
 
@@ -38,28 +39,37 @@ const REPORT: u64 = 2;
 /// the `0x...00eN_0000` family `credentialer.rs` and `login.rs` already use, one past `login.rs`'s
 /// highest (`CRED_VA`, `0xe3_0000`).
 const REQ_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00e4_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00e4_0000,
+    ))
+    .start()
+    .get();
 // SAFETY: the wiring maps one page read/write at REQ_VA before this process runs (milestone 139
 // round 6).
 const REQ_WINDOW: MappedWindow =
     unsafe { MappedWindow::new(REQ_VA, credential_contract::PAGE as u64) };
 /// The page shared with the credential service. Must match `components/src/credentialer.rs`'s `PROV_VA`.
 const PROV_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00e0_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00e0_0000,
+    ))
+    .start()
+    .get();
 // SAFETY: the wiring maps one page read/write at PROV_VA before this process runs, the same
 // physical frame `credentialer.rs` maps at its own PROV_VA.
 const PROV_WINDOW: MappedWindow =
     unsafe { MappedWindow::new(PROV_VA, credential_contract::PAGE as u64) };
 /// The page shared with the file service, for the one `MKDIR` request this process ever sends.
 const FS_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00e5_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00e5_0000,
+    ))
+    .start()
+    .get();
 // SAFETY: the wiring maps one page read/write at FS_VA before this process runs, shared with the
 // file service and with nothing else.
 const FS_WINDOW: MappedWindow =
-    unsafe { MappedWindow::new(FS_VA, file_system_contract::PAGE_BYTES as u64) };
+    unsafe { MappedWindow::new(FS_VA, moho_abi::file_system::PAGE_BYTES as u64) };
 
 /// **Success**: the subtree exists (freshly made or already there) and the credential was stored.
 pub const RPT_OK: u64 = 1;
@@ -75,10 +85,8 @@ pub const RPT_SUBTREE_FAILED: u64 = 3;
 /// reached at all. This is the accepted partial-failure state; see this program's module docs.
 pub const RPT_CRED_FAILED: u64 = 4;
 
-/// `EEXIST`: the standard value (matching `redoxfs`/`system_call`'s own, which `redoxfs_server` returns and
-/// nothing in `file_system_contract` re-exports under a name). The one `MKDIR` failure this process does not
-/// treat as a refusal.
-const EEXIST: i32 = 17;
+/// `AlreadyExists`: the one `MKDIR` failure this process does not treat as a refusal.
+const EEXIST: i64 = Code::AlreadyExists.word();
 
 user_mode_runtime::program_entry!(start);
 
@@ -103,7 +111,7 @@ fn start(id_len: u64, secret_len: u64, _a2: u64) -> ! {
         && errno != EEXIST
     {
         wipe_req();
-        report(RPT_SUBTREE_FAILED, errno as i64 as u64);
+        report(RPT_SUBTREE_FAILED, errno as u64);
     }
 
     // SAFETY: forwarded from PROV_WINDOW's own contract.
@@ -136,10 +144,10 @@ fn start(id_len: u64, secret_len: u64, _a2: u64) -> ! {
 }
 
 /// `MKDIR` the identity's home subtree under [`FS_EP`]'s root, asking for full rights on it
-/// ([`file_system_contract::directory::rights::ALL`]), the same rights `login.rs` requests when it descends into the fixed
+/// ([`moho_abi::file_system::directory::rights::ALL`]), the same rights `login.rs` requests when it descends into the fixed
 /// fixture subtree today. `None` on success (the handle this process minted is closed immediately;
-/// it has no further use for it), `Some(errno)` otherwise.
-fn mkdir_home(identity: &[u8]) -> Option<i32> {
+/// it has no further use for it), `Some(word)` otherwise.
+fn mkdir_home(identity: &[u8]) -> Option<i64> {
     // SAFETY: forwarded from FS_WINDOW's own contract.
     let page = unsafe { FS_WINDOW.as_mut_slice() };
     let n = identity.len().min(page.len());
@@ -152,10 +160,10 @@ fn mkdir_home(identity: &[u8]) -> Option<i32> {
             identity.len() as u64,
         )
         .expect("a request the contract packs"),
-        file_system_contract::directory::rights::ALL,
+        moho_abi::file_system::directory::rights::ALL,
     );
-    match file_system_contract::error::code(r0 as i64) {
-        Some(errno) => Some(errno),
+    match Code::from_word(r0 as i64) {
+        Some(_) => Some(r0 as i64),
         None => {
             // Best-effort: a failed close leaks a handle-table slot in the file service and
             // corrupts nothing a caller of this tool could observe.

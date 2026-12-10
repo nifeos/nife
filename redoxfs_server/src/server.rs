@@ -43,11 +43,14 @@ pub trait WallClock {
 ///   modified in January 1970. Once the clock is set, stamps continue from the larger of the wall
 ///   time and the last stamp, so a time never moves backward, but a file stamped before the clock was
 ///   set keeps its 1970 time. See nifeos/record:notes/touch.md.
+/// - A handle is its slot's index, and a closed slot is reused with no generation, so a client that
+///   sends a handle after closing it can reach whatever file the slot names now. `ext4_server`
+///   carries a generation in each handle and refuses a closed one.
 pub struct Server<D: Disk> {
     pub(crate) fs: FileSystem<D>,
     /// The open-handle table: `handles[h]` is what handle `h` names, or `None` for a freed slot. A
     /// capability the server issues and checks, never trusts. Slot 0 is the bound directory
-    /// ([`file_system_contract::file_system::ROOT`]), installed by [`Server::open`] and never closeable, so
+    /// ([`moho_abi::file_system::ROOT`]), installed by [`Server::open`] and never closeable, so
     /// every name resolves under a handle.
     handles: Vec<Option<Entry>>,
     /// The counter every stamp falls back to while no wall clock reads as set: it advances by one
@@ -67,7 +70,7 @@ pub struct Server<D: Disk> {
     /// 0 for a handle no bound badge minted (milestone 606, ruling D).
     owners: Vec<u64>,
     /// Which badges are scoped to a subtree grant (ruling D, `subtree_scope`).
-    bindings: subtree_scope::Bindings<{ file_system_contract::file_system::CLIENT_WINDOWS }>,
+    bindings: subtree_scope::Bindings<{ moho_abi::file_system::CLIENT_WINDOWS }>,
 }
 
 impl<D: Disk> Server<D> {
@@ -133,16 +136,16 @@ impl<D: Disk> Server<D> {
     }
 
     /// Resolve `name` under the **bound directory** and return a handle for it: the shorthand for
-    /// [`Server::open_file_at`] with [`file_system_contract::file_system::ROOT`], which is what every caller that predates
+    /// [`Server::open_file_at`] with [`moho_abi::file_system::ROOT`], which is what every caller that predates
     /// directory handles means.
     pub fn open_file(&mut self, name: &NameCopy) -> Result<u32> {
-        self.open_file_at(file_system_contract::file_system::ROOT as u32, name)
+        self.open_file_at(moho_abi::file_system::ROOT as u32, name)
     }
 
     /// Resolve `name` under the directory `handle` names and return a file handle for it.
     ///
     /// `name` is a single component, never a path. `EINVAL` for anything that is not one component,
-    /// [`directory::EISDIR`] for a directory ([`Server::open_dir`] is that verb), and `ENOENT` if there is
+    /// [`moho_abi::service_error::Code::IsADirectory`] for a directory ([`Server::open_dir`] is that verb), and `ENOENT` if there is
     /// no such entry or the directory carries neither [`directory::rights::READ`] nor [`directory::rights::WRITE`]: a holder
     /// that may not reach a name must not learn it is there. The file handle inherits the
     /// directory's read and write bits and cannot widen them (milestone 47 (navigation and naming)).
@@ -223,7 +226,7 @@ impl<D: Disk> Server<D> {
     /// Make a child directory and hand back a capability to it: `mkdir` as descend-with-creation,
     /// sharing [`Server::open_dir`]'s rights arithmetic exactly.
     ///
-    /// Needs [`directory::rights::CREATE`] (else [`directory::EROFS`]) and [`directory::rights::DESCEND`] (else `EPERM`) on the
+    /// Needs [`directory::rights::CREATE`] (else [`moho_abi::service_error::Code::ReadOnlyFilesystem`]) and [`directory::rights::DESCEND`] (else `EPERM`) on the
     /// parent: a directory you could not walk into would mint a capability from a withheld right.
     /// `EEXIST` if the name is already there, and nothing is modified.
     pub fn make_dir(&mut self, handle: u32, name: &NameCopy, requested: u64) -> Result<u32> {
@@ -250,8 +253,8 @@ impl<D: Disk> Server<D> {
         Ok(self.install(Entry::Dir(node.ptr(), granted)))
     }
 
-    /// Enumerate the directory `handle` names into `out` as [`file_system_contract::directory_entry`] records
-    /// from index `cursor` on, returning the bytes used (0 past the end). [`directory::EPERM`] without
+    /// Enumerate the directory `handle` names into `out` as [`moho_abi::file_system::directory_entry`] records
+    /// from index `cursor` on, returning the bytes used (0 past the end). [`moho_abi::service_error::Code::PermissionDenied`] without
     /// [`directory::rights::ENUMERATE`], never an empty listing (DECISIONS §42). Sorted by name so a cursor means
     /// the same thing across calls, and memoized until the next namespace change.
     ///
@@ -310,7 +313,7 @@ impl<D: Disk> Server<D> {
     /// Write `data` to `handle` at `offset`, returning the count, and advance the logical clock so
     /// the node's mtime moves forward.
     ///
-    /// [`directory::EROFS`] without [`directory::rights::WRITE`]. `EFBIG` when `offset + data.len()` overflows or passes
+    /// [`moho_abi::service_error::Code::ReadOnlyFilesystem`] without [`directory::rights::WRITE`]. `EFBIG` when `offset + data.len()` overflows or passes
     /// [`MAXIMUM_FILE_END`], checked before the engine, which adds the two unchecked (found by the
     /// `redoxfs_server_session` fuzz target; nifeos/record:notes/fs-server/the-core.md).
     pub fn write(&mut self, handle: u32, offset: u64, data: &[u8]) -> Result<usize> {
@@ -342,11 +345,11 @@ impl<D: Disk> Server<D> {
     /// one (§27 (the filesystem service: a capability-shaped contract)). `check_component` rejects
     /// a path rather than walking one.
     pub fn create_file(&mut self, name: &NameCopy) -> Result<u32> {
-        self.create_file_at(file_system_contract::file_system::ROOT as u32, name)
+        self.create_file_at(moho_abi::file_system::ROOT as u32, name)
     }
 
     /// [`Server::create_file`], under the directory `handle` names. Needs [`directory::rights::CREATE`] on it;
-    /// without it the answer is [`directory::EROFS`], because through this capability that directory takes
+    /// without it the answer is [`moho_abi::service_error::Code::ReadOnlyFilesystem`], because through this capability that directory takes
     /// no new names.
     pub fn create_file_at(&mut self, handle: u32, name: &NameCopy) -> Result<u32> {
         let name = name.component()?;
@@ -376,7 +379,7 @@ impl<D: Disk> Server<D> {
 
     /// Set the size of the file a handle names to exactly `size` bytes (milestone 31 phase 2).
     /// Shrinking discards the tail and growing extends with zeroes, POSIX `ftruncate`, so a shorter
-    /// write can replace a file's contents (§27). [`directory::EROFS`] without [`directory::rights::WRITE`], `EFBIG`
+    /// write can replace a file's contents (§27). [`moho_abi::service_error::Code::ReadOnlyFilesystem`] without [`directory::rights::WRITE`], `EFBIG`
     /// past [`MAXIMUM_FILE_END`].
     ///
     /// # BUGS
@@ -401,8 +404,8 @@ impl<D: Disk> Server<D> {
     /// (milestone 47): `mv`'s verb, concurrency-atomic and crash-atomic (DECISIONS §42).
     ///
     /// Needs [`directory::rights::REMOVE`] on the source and [`directory::rights::CREATE`] on the destination, each refused
-    /// with [`directory::EROFS`] before anything is resolved. `EINVAL` for a directory moved between
-    /// directories ([`file_system_contract::file_system::Operation::RENAME`]) or a name that is not one component.
+    /// with [`moho_abi::service_error::Code::ReadOnlyFilesystem`] before anything is resolved. `EINVAL` for a directory moved between
+    /// directories ([`moho_abi::file_system::Operation::RENAME`]) or a name that is not one component.
     /// `EISDIR` or `ENOTDIR` for replacing a destination of the other kind, a check the engine does
     /// not make; `ENOTEMPTY` from the engine. See nifeos/record:notes/fs-server/the-core.md.
     pub fn rename(
@@ -459,9 +462,9 @@ impl<D: Disk> Server<D> {
 
     /// Remove `name` from the directory `handle` names: `rm`'s verb, an unlink and not a revoke.
     ///
-    /// Needs [`directory::rights::REMOVE`], refused with [`directory::EROFS`] before the name is resolved. `ENOENT` if
-    /// there is no such entry, `EINVAL` if it is not one component, [`directory::EISDIR`] for a directory
-    /// ([`file_system_contract::file_system::Operation::UNLINK`]). A file still open survives until its last
+    /// Needs [`directory::rights::REMOVE`], refused with [`moho_abi::service_error::Code::ReadOnlyFilesystem`] before the name is resolved. `ENOENT` if
+    /// there is no such entry, `EINVAL` if it is not one component, [`moho_abi::service_error::Code::IsADirectory`] for a directory
+    /// ([`moho_abi::file_system::Operation::UNLINK`]). A file still open survives until its last
     /// [`Server::close`] (milestone 47; nifeos/record:notes/fs-server/the-core.md).
     ///
     /// # BUGS
@@ -486,7 +489,7 @@ impl<D: Disk> Server<D> {
 
     /// Remove the empty directory `name` from the directory `handle` names: `rmdir(2)`, and
     /// empty-only is the safety property (milestone 47's `rm -r`, which recurses in userspace).
-    /// Needs [`directory::rights::REMOVE`], refused with [`directory::EROFS`] before the name is resolved. `ENOTEMPTY`,
+    /// Needs [`directory::rights::REMOVE`], refused with [`moho_abi::service_error::Code::ReadOnlyFilesystem`] before the name is resolved. `ENOTEMPTY`,
     /// `ENOTDIR` for a file, `EINVAL` if not one component, `ENOENT` if there is no such name.
     ///
     /// # BUGS
@@ -517,7 +520,7 @@ impl<D: Disk> Server<D> {
     // handle's rights are attenuated to `directory::rights::READ | directory::rights::WRITE`, so `directory::rights::SET_MODIFICATION_TIME_AT` could never be
     // checked against one.
 
-    /// **The modification time of `name`, in Unix seconds** (`file_system_contract::file_system::Operation::GET_MODIFICATION_TIME_UNIX_SECONDS`).
+    /// **The modification time of `name`, in Unix seconds** (`moho_abi::file_system::Operation::GET_MODIFICATION_TIME_UNIX_SECONDS`).
     /// The seconds are the server's stamp (the wall clock once it reads as set, the counter before
     /// that; see the `BUGS` of [`Server`]), or the value `touch -t` stored.
     ///
@@ -535,14 +538,14 @@ impl<D: Disk> Server<D> {
         Ok(node.data().mtime().0)
     }
 
-    /// Set `name`'s modification time to now (`file_system_contract::file_system::Operation::SET_MODIFICATION_TIME`, bare `touch`).
+    /// Set `name`'s modification time to now (`moho_abi::file_system::Operation::SET_MODIFICATION_TIME`, bare `touch`).
     ///
     /// "Now" is [`Server::stamp`]: the wall clock as seconds and nanoseconds once the clock page
     /// reads as set, and strictly later than every earlier stamp, so a touch after a write never
     /// lands earlier than the write, even across a clock step backward. Two touches in sequence
-    /// observe increasing times. Needs [`directory::rights::WRITE`], refused with [`directory::EROFS`]
+    /// observe increasing times. Needs [`directory::rights::WRITE`], refused with [`moho_abi::service_error::Code::ReadOnlyFilesystem`]
     /// before the name is resolved, and no more, because the server observed the value (DECISIONS
-    /// §112). See `file_system_contract::file_system::Operation::SET_MODIFICATION_TIME` and nifeos/record:notes/touch.md's `BUGS`.
+    /// §112). See `moho_abi::file_system::Operation::SET_MODIFICATION_TIME` and nifeos/record:notes/touch.md's `BUGS`.
     pub fn set_mtime_now(&mut self, handle: u32, name: &NameCopy) -> Result<()> {
         let name = name.component()?;
         let (parent, rights) = self.dir_at(handle)?;
@@ -558,11 +561,11 @@ impl<D: Disk> Server<D> {
     }
 
     /// Set `name`'s modification time to a caller-supplied Unix-seconds value
-    /// (`file_system_contract::file_system::Operation::SET_MODIFICATION_TIME_AT_UNIX_SECONDS`, `touch -t`): the ability to lie about history.
+    /// (`moho_abi::file_system::Operation::SET_MODIFICATION_TIME_AT_UNIX_SECONDS`, `touch -t`): the ability to lie about history.
     ///
     /// Needs [`directory::rights::WRITE`] and [`directory::rights::SET_MODIFICATION_TIME_AT`] (DECISIONS §112 (`touch`'s two behaviors need two
     /// rights: write covers "now", a separate right covers "arbitrary")), refused with
-    /// [`directory::EROFS`] before the name is resolved. Any `seconds` is accepted.
+    /// [`moho_abi::service_error::Code::ReadOnlyFilesystem`] before the name is resolved. Any `seconds` is accepted.
     pub fn set_mtime_at(&mut self, handle: u32, name: &NameCopy, seconds: u64) -> Result<()> {
         let name = name.component()?;
         let (parent, rights) = self.dir_at(handle)?;
@@ -579,8 +582,8 @@ impl<D: Disk> Server<D> {
     // --- Extended attributes (milestone 57, DECISIONS §34's 2026-07-31 amendment) ---
     //
     // A layer the engine knows nothing of: a store in the image keyed on the node's `TreePtr` id
-    // (`file_system_contract::extended_attribute::store`), which nothing can bypass because every path to these
-    // bytes goes through `file_system_contract`. See nifeos/record:notes/xattr.md.
+    // (`moho_abi::file_system::extended_attribute::store`), which nothing can bypass because every path to these
+    // bytes goes through `moho_abi::file_system`. See nifeos/record:notes/xattr.md.
 
     /// Read one extended attribute of the node `handle` names, returning its type code and the
     /// number of bytes written into `out`.
@@ -607,10 +610,10 @@ impl<D: Disk> Server<D> {
     }
 
     /// Set one extended attribute on the node `handle` names; creating and replacing are one
-    /// operation ([`file_system_contract::file_system::Operation::SETXATTR`]).
+    /// operation ([`moho_abi::file_system::Operation::SETXATTR`]).
     ///
-    /// [`directory::EROFS`] without [`directory::rights::WRITE`]. The three ceilings answer [`extended_attribute::ERANGE`],
-    /// [`extended_attribute::E2BIG`] and [`extended_attribute::ENOSPC`], so a caller can tell which it hit. Crash-atomic with
+    /// [`moho_abi::service_error::Code::ReadOnlyFilesystem`] without [`directory::rights::WRITE`]. The three ceilings answer [`moho_abi::service_error::Code::InvalidAttributeName`],
+    /// [`moho_abi::service_error::Code::ValueTooLarge`] and [`moho_abi::service_error::Code::StorageFull`], so a caller can tell which it hit. Crash-atomic with
     /// the file's bytes: the read, rewrite and store write are one transaction (DECISIONS §34).
     pub fn set_xattr(&mut self, handle: u32, name: &[u8], kind: u32, value: &[u8]) -> Result<()> {
         // Checked before anything is allocated or opened, so a client cannot make the server size a
@@ -653,7 +656,7 @@ impl<D: Disk> Server<D> {
     }
 
     /// **Remove one extended attribute from the node `handle` names.** Needs [`directory::rights::WRITE`],
-    /// refused with [`directory::EROFS`]. `ENODATA` if it was not set, rather than a quiet success: the
+    /// refused with [`moho_abi::service_error::Code::ReadOnlyFilesystem`]. `ENODATA` if it was not set, rather than a quiet success: the
     /// caller asked about one specific thing.
     pub fn remove_xattr(&mut self, handle: u32, name: &[u8]) -> Result<()> {
         if !extended_attribute::is_valid_name(name) {
@@ -693,7 +696,7 @@ impl<D: Disk> Server<D> {
     /// fuzz target, 2026-10-04 UTC). Closing a file handle also frees a node unlinked while it was
     /// open. See nifeos/record:notes/fs-server/the-core.md.
     pub fn close(&mut self, handle: u32) -> Result<()> {
-        if handle as u64 == file_system_contract::file_system::ROOT || self.is_grant_root(handle) {
+        if handle as u64 == moho_abi::file_system::ROOT || self.is_grant_root(handle) {
             return Err(Error::new(EINVAL));
         }
         let entry = self.entry(handle)?;
@@ -714,7 +717,7 @@ impl<D: Disk> Server<D> {
         Ok(())
     }
 
-    /// How much room the image has ([`file_system_contract::file_system::Operation::GET_VOLUME_STATISTICS`], milestone 54 (a network file service a Mac can actually mount)), as
+    /// How much room the image has ([`moho_abi::file_system::Operation::GET_VOLUME_STATISTICS`], milestone 54 (a network file service a Mac can actually mount)), as
     /// `(block_size, total_blocks, free_blocks)`.
     ///
     /// The handle is validated and not used: holding any minted handle entitles a caller to ask, so
@@ -736,10 +739,10 @@ impl<D: Disk> Server<D> {
     /// May this handle ask for the storage to be made durable? (milestone 55). `Ok(())` when it
     /// may; the caller then does the IO.
     ///
-    /// The permission half of `file_system_contract::file_system::Operation::SYNC`, and it performs no flush: RedoxFS's
-    /// `Disk` has no sync method, so the flush is a `file_system_contract::block::Operation::FLUSH` in the binary.
-    /// Takes a handle of either kind and needs [`directory::rights::WRITE`], refused with [`directory::EROFS`];
-    /// `file_system_contract::file_system::Operation::SYNC` has the rights argument.
+    /// The permission half of `moho_abi::file_system::Operation::SYNC`, and it performs no flush: RedoxFS's
+    /// `Disk` has no sync method, so the flush is a `moho_abi::block::Operation::FLUSH` in the binary.
+    /// Takes a handle of either kind and needs [`directory::rights::WRITE`], refused with [`moho_abi::service_error::Code::ReadOnlyFilesystem`];
+    /// `moho_abi::file_system::Operation::SYNC` has the rights argument.
     ///
     /// Name: provisional, minted by milestone 55's durability lane on 2026-08-18.
     pub fn sync_permitted(&self, handle: u32) -> Result<()> {
@@ -783,7 +786,7 @@ impl<D: Disk> Server<D> {
 
     /// Whether some badge's grant is rooted at `handle` (see [`Server::close`]).
     fn is_grant_root(&self, handle: u32) -> bool {
-        (1..file_system_contract::file_system::CLIENT_WINDOWS as u64).any(|b| {
+        (1..moho_abi::file_system::CLIENT_WINDOWS as u64).any(|b| {
             self.bindings.binding(b)
                 == subtree_scope::Binding::Bound {
                     root: handle as u64,
@@ -849,7 +852,7 @@ impl<D: Disk> Server<D> {
             let _ = self.close(h);
         }
         // Handle 0 is never closed, even when a badge was bound to it.
-        if let Some(root) = held.filter(|&r| r != file_system_contract::file_system::ROOT) {
+        if let Some(root) = held.filter(|&r| r != moho_abi::file_system::ROOT) {
             let _ = self.close(root as u32);
         }
         Ok(())
@@ -865,7 +868,7 @@ impl<D: Disk> Server<D> {
             .ok_or(Error::new(EBADF))
     }
 
-    /// The directory a handle names and the rights it carries. [`directory::ENOTDIR`] for a file handle,
+    /// The directory a handle names and the rights it carries. [`moho_abi::service_error::Code::NotADirectory`] for a file handle,
     /// which is a fact about the handle rather than a refusal of the request.
     fn dir_at(&self, handle: u32) -> Result<(TreePtr<Node>, Rights)> {
         match self.entry(handle)? {
@@ -877,7 +880,7 @@ impl<D: Disk> Server<D> {
     /// The file a handle names, once its rights carry `needed`. `refusal` is the errno to answer
     /// when they do not, which differs by direction on purpose: a read through a write-only handle
     /// is `EBADF` (POSIX's answer, a fact about the handle) and a write through a read-only one is
-    /// [`directory::EROFS`] (`fs_file_caretaker`'s answer, a fact about the capability).
+    /// [`moho_abi::service_error::Code::ReadOnlyFilesystem`] (`fs_file_caretaker`'s answer, a fact about the capability).
     fn file_at(&self, handle: u32, needed: u64, refusal: i32) -> Result<TreePtr<Node>> {
         match self.entry(handle)? {
             Entry::File(ptr, rights) if rights.allows(needed) => Ok(ptr),

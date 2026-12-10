@@ -167,10 +167,8 @@ fn a_read_only_per_file_grant_survives_an_attacker() {
     if fs_service::fs_server_image().is_none() {
         crate::testing::skip!(fs_service::NO_FS_SERVER);
     }
-    let Some(verdict) = attack_a_grant(
-        file_system_contract::start_conventions::grant::rights::READ,
-        false,
-    ) else {
+    let Some(verdict) = attack_a_grant(caretaker_start_conventions::grant::rights::READ, false)
+    else {
         crate::testing::skip!("no RedoxFS disk attached");
     };
     assert_eq!(
@@ -196,10 +194,8 @@ fn a_read_only_per_file_grant_reads_its_files_attributes_and_writes_none() {
         crate::testing::skip!(fs_service::NO_FS_SERVER);
     }
     use file_system_fixture::escape;
-    let Some(verdict) = attack_a_grant(
-        file_system_contract::start_conventions::grant::rights::READ,
-        false,
-    ) else {
+    let Some(verdict) = attack_a_grant(caretaker_start_conventions::grant::rights::READ, false)
+    else {
         crate::testing::skip!("no RedoxFS disk attached");
     };
     assert_eq!(
@@ -231,8 +227,8 @@ fn a_writable_per_file_grant_writes_that_file_and_still_only_that_file() {
     }
     use file_system_fixture::escape;
     let Some(verdict) = attack_a_grant(
-        file_system_contract::start_conventions::grant::rights::READ
-            | file_system_contract::start_conventions::grant::rights::WRITE,
+        caretaker_start_conventions::grant::rights::READ
+            | caretaker_start_conventions::grant::rights::WRITE,
         true,
     ) else {
         crate::testing::skip!("no RedoxFS disk attached");
@@ -343,7 +339,7 @@ fn a_kill_mid_transaction_leaves_the_filesystem_consistent() {
 /// It runs after both FS clients, so the poison in the server's stack pages has been overwritten
 /// to the depth RedoxFS reached across a mount, reads, writes, a create and two truncates. It
 /// prints the number and fails if less than a quarter of the grant is left. An overflow kills the
-/// server mid-request and leaves its client blocked, which only the per-test wall-clock ceiling
+/// server mid-request and leaves its client blocked, which only the per-test ceiling
 /// notices. See nifeos/record:notes/fs-server.md and nifeos/record:notes/fs-server/stack-sizing.md.
 // RISC-V twin: `riscv64_virtual_io_tests::the_redoxfs_servers_stack_still_has_headroom`; gated to aarch64, see the module doc.
 #[cfg(target_arch = "aarch64")]

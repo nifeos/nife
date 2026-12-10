@@ -16,8 +16,8 @@
 //! # BUGS
 //!
 //! - The JH7110 has no IOMMU here, so both processes can aim the device's DMA anywhere, and the
-//!   DMA page holds the controller's reset bit: both run trusted (§86 (whether an NVMe driver can
-//!   leave the kernel)).
+//!   DMA page holds the controller's reset bit: both run trusted, and only when the owner opts in
+//!   on a board with a bench proof (`unconfined_device`, §86 (whether an NVMe driver can leave the kernel)).
 //! - One wiring at a time: a second bring-up resets the device under the first.
 //! - The kernel maps `net_stack`'s pages at its spawn, as `e1000e_service` does, rather than the
 //!   control process granting them as the NVMe admin process does.
@@ -104,6 +104,12 @@ pub(crate) enum Absent {
     NoController,
     /// It does, and bring-up refused it. A failure, never a skip.
     Refused(Error),
+    /// It does, and the DMA gate (`unconfined_device`) refused to let a driver at it, having
+    /// printed why: no IOMMU confines the GMAC, and the owner did not opt in or no bench run
+    /// proves this driver on this board. Nothing was touched.
+    ///
+    /// Name: provisional, minted 2026-12-09 (UTC) by lane/dma-drivers-refused-without-iommu.
+    NotAdmitted(machine_discovery::unconfined_direct_memory_access::Refusal),
 }
 
 /// A port brought up, programmed, and ready for a data plane.
@@ -115,6 +121,10 @@ pub(crate) struct Found {
     pub dma_page: u64,
     /// The link, if one resolved. The controller is started only when one did.
     pub link: Option<Up>,
+    /// What the DMA gate (`unconfined_device`) decided: on this chip, always the owner's opt-in on
+    /// a proven board, since no IOMMU fronts the GMAC.
+    #[allow(dead_code)] // carried so no `Found` exists without passing the gate
+    pub admission: crate::unconfined_device::Admission,
 }
 
 /// The region's physical base, once allocated: zero until the first bring-up.
@@ -145,7 +155,7 @@ pub(crate) fn last_report() -> Option<Report> {
 /// process. A second call resets the controller under whatever process held the first, so
 /// [`start_net_server`] refuses while that process lives.
 fn bring_up() -> Result<Found, Absent> {
-    let e = crate::memory::jh7110_ethernet().ok_or(Absent::NoController)?;
+    let (e, admission) = admitted_port()?;
     let mut report = Report {
         base: e.port.registers_physical_address,
         compatible: e.port.compatible,
@@ -161,7 +171,27 @@ fn bring_up() -> Result<Found, Absent> {
         dma_page: e.port.registers_physical_address
             + u64::from(registers::DIRECT_MEMORY_ACCESS_REGISTER_PAGE_OFFSET_BYTES),
         link,
+        admission,
     })
+}
+
+/// **Find the port and pass the DMA gate**, before the clocks, the resets or the region:
+/// [`bring_up`]'s first step, and the one its tests run. A platform device has no requester id,
+/// and no IOMMU on this chip fronts it. Prints the gate's line.
+fn admitted_port() -> Result<
+    (
+        crate::memory::Jh7110Ethernet,
+        crate::unconfined_device::Admission,
+    ),
+    Absent,
+> {
+    let e = crate::memory::jh7110_ethernet().ok_or(Absent::NoController)?;
+    let admission = crate::unconfined_device::admit(
+        machine_discovery::unconfined_direct_memory_access::Driver::DesignwareEthernet,
+        None,
+    )
+    .map_err(Absent::NotAdmitted)?;
+    Ok((e, admission))
 }
 
 /// The kernel's part of the bring-up, then the control process's; see this module's header.
@@ -430,7 +460,7 @@ pub(crate) fn start_drain(
     peer: u64,
 ) -> Result<(RendezvousId, Wiring), NotStarted> {
     const TEST_TCP_DRAIN: u64 = 7;
-    let mut w = start_net_server(image, socket_contract::NO_PORT_GRANT)?;
+    let mut w = start_net_server(image, moho_abi::socket::NO_PORT_GRANT)?;
     let cli = super::virtual_io_service::spawn_stack_client(
         image,
         TEST_TCP_DRAIN,
@@ -515,7 +545,7 @@ fn spawn_server(image: &'static [u8], listen_grant: u64, found: Found) -> Wiring
         // What each socket is minted from (§255 (each socket is its own capability)); slot 8, the
         // server's own address space, `run_with_own_space` adds once the space exists.
         at(
-            socket_contract::stack_slots::MINTING_ENDPOINT_SLOT,
+            moho_abi::socket::stack_slots::MINTING_ENDPOINT_SLOT,
             rendezvous_capability(stack, Rights::WRITE.union(Rights::GRANT)),
         );
         run_with_own_space(
@@ -546,7 +576,7 @@ fn spawn_server(image: &'static [u8], listen_grant: u64, found: Found) -> Wiring
                     },
                 ],
             },
-            socket_contract::stack_slots::OWN_ADDRESS_SPACE_SLOT,
+            moho_abi::socket::stack_slots::OWN_ADDRESS_SPACE_SLOT,
         )
     })
     .expect("could not spawn net_stack over the JH7110 Ethernet port");
@@ -578,11 +608,42 @@ mod tests {
     fn with_no_port_the_starter_refuses_before_spawning_anything() {
         assert!(crate::memory::jh7110_ethernet().is_none());
         assert!(matches!(
-            start_net_server(&[], socket_contract::NO_PORT_GRANT),
+            start_net_server(&[], moho_abi::socket::NO_PORT_GRANT),
             Err(NotStarted::Absent(Absent::NoController))
         ));
         assert!(last_report().is_none());
         assert_eq!(CONTROL.load(Ordering::Acquire), u64::MAX);
         assert_eq!(SERVER.load(Ordering::Acquire), u64::MAX);
+    }
+
+    /// **The GMAC's starter passes the DMA gate before it touches the port**: refused without the
+    /// owner's word, refused with it on a board with no proof, admitted unconfined with both.
+    /// Only a JH7110 has the port, so under QEMU this skips and the gate's own test
+    /// (`unconfined_device`) carries the three cases for this driver; a radon boot shows the
+    /// first and third (see `nifeos/record:notes/designware-ethernet.md`). Observes the gate's forced
+    /// facts, which no system call reaches.
+    #[test_case]
+    fn the_gmac_is_refused_without_both_and_admitted_with_both() {
+        use machine_discovery::unconfined_direct_memory_access::{Driver, Verdict};
+        if crate::memory::jh7110_ethernet().is_none() {
+            crate::testing::skip!(
+                "no JH7110 Ethernet port in the tree, so there is no starter to gate"
+            );
+        }
+        let driver = Driver::DesignwareEthernet;
+        for (forced, want) in crate::unconfined_device::three_cases(driver) {
+            let _held = crate::unconfined_device::ForcedFacts::hold(forced);
+            let got = admitted_port();
+            assert_eq!(
+                crate::unconfined_device::last_decision(),
+                Some((driver, want))
+            );
+            match want {
+                Verdict::Refused(why) => {
+                    assert!(matches!(got, Err(Absent::NotAdmitted(w)) if w == why));
+                }
+                _ => assert!(got.is_ok_and(|(_, a)| !a.confined_by_iommu())),
+            }
+        }
     }
 }

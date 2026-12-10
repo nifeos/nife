@@ -41,7 +41,7 @@ capability_manifest_note::carry_subtree_grants!(capability_manifest_note::Scope:
 
 extern crate alloc;
 
-use file_system_contract::{block, file_system};
+use moho_abi::{block, file_system};
 use redoxfs::Disk;
 use redoxfs_server::{CachedDisk, ServeEdges, Server};
 use syscall::error::{EIO, Error, Result};
@@ -56,7 +56,10 @@ const READY: u64 = 3;
 /// The clock page's capability, when this boot granted one (a server spawned by a test may not).
 const CLOCK: u64 = 4;
 /// Where the kernel maps the clock page, read-only: the address `date` reads it at.
-const CLOCK_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x00c0_0000).start();
+const CLOCK_VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x00c0_0000))
+    .start()
+    .get();
 
 /// The wall clock, read from the clock page: its reading is the page's offset plus the monotonic
 /// counter, and `None` until the page says the clock is set.
@@ -81,7 +84,10 @@ impl redoxfs_server::WallClock for ClockPageClock {
 /// and [`FILE_PAGE`] is `file_system::MAXIMUM_TRANSFER_BYTES` bytes wide rather than one page (step 3);
 /// [`FILE_PAGE`] sits above [`BLK_PAGE`] by exactly `block::MAXIMUM_TRANSFER_BYTES` so growing either
 /// region stays inside the 8 MiB nothing else this process maps comes within.
-const BLK_PAGE: u64 = moho_abi::layout::SERVICE_WINDOWS.page(0x5000_0000).start();
+const BLK_PAGE: u64 = moho_abi::layout::SERVICE_WINDOWS
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x5000_0000))
+    .start()
+    .get();
 const FILE_PAGE: u64 = BLK_PAGE + block::MAXIMUM_TRANSFER_BYTES as u64;
 
 /// One filesystem block, in bytes: the unit [`BLK_PAGE`] is carved into. The transfer unit for
@@ -165,7 +171,7 @@ struct IpcDisk;
 
 impl IpcDisk {
     /// One blk `CALL` for `count` contiguous blocks starting at `block` (milestone 138 step 4):
-    /// opcode and count pack into the first word ([`file_system_contract::block::request`]), the starting block index
+    /// opcode and count pack into the first word ([`moho_abi::block::request`]), the starting block index
     /// is the second. Returns the reply's first word as a signed result (negative is an error, per
     /// the wire convention). The bulk rides in [`BLK_PAGE`], `count * BLOCK` bytes of it.
     fn blk_n(operation: block::Operation, block: u64, count: usize) -> i64 {
@@ -328,14 +334,14 @@ impl Disk for IpcDisk {
 }
 
 impl IpcDisk {
-    /// Make the device durable (milestone 55 (time Machine: SMB3 with Apple's extensions, and mDNS)): one `file_system_contract::block::Operation::FLUSH`, and the block
+    /// Make the device durable (milestone 55 (time Machine: SMB3 with Apple's extensions, and mDNS)): one `moho_abi::block::Operation::FLUSH`, and the block
     /// server's answer handed back untouched.
     ///
     /// Not part of `Disk`, which has no sync method; the engine's transactions commit before this
     /// server replies, so the flush is a fact about the device. A negative errno is returned
     /// unmapped, the one place a block-protocol errno reaches a file-service client: `EOPNOTSUPP`
     /// (no flush) and `EIO` (a refused one) are different facts. See
-    /// `file_system_contract::file_system::Operation::SYNC`.
+    /// `moho_abi::file_system::Operation::SYNC`.
     fn sync() -> i64 {
         Self::blk(block::Operation::FLUSH, 0)
     }
@@ -452,7 +458,7 @@ fn start(crash_at_write: u64, crash_after_blocks: u64, crash_tear_bytes: u64) ->
     }
     // The image is open: signal readiness (so the test can tell an open-path hang from a serve-path
     // one), then serve forever.
-    send(READY, file_system_contract::start_conventions::READY, 0, 0);
+    send(READY, caretaker_start_conventions::READY, 0, 0);
     serve(&mut server);
 }
 

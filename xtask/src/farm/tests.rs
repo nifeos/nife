@@ -180,7 +180,7 @@ pub const GET: u64 = 1;
 
 /// A crate root split into module files generates the text it did as one file: milestone 845 (the
 /// filesystem-protocol crate root is split along its seams) relies on this to split
-/// `file_system_contract` without changing what std builds.
+/// the filesystem protocol without changing what std builds.
 #[test]
 fn an_out_of_line_module_is_inlined_as_it_was_written_inline() {
     let split = "/// Docs.\npub mod fs;\n\nmod private;\npub const PAGE: usize = 4096;";
@@ -194,15 +194,39 @@ fn an_out_of_line_module_is_inlined_as_it_was_written_inline() {
     assert!(inline_modules("pub mod gone;", |_| None).is_err());
 }
 
-/// A module std has no use for is copied empty, whatever is around it, and no other line changes.
+/// A module file that names `pub mod` modules of its own gets them inlined too, from the directory
+/// named for it, to any depth.
 #[test]
-fn a_module_left_out_is_copied_empty() {
+fn a_module_inside_a_module_file_is_inlined_from_its_directory() {
+    let root = "pub mod outer;";
+    let outer = "/// Docs.\npub mod inner;\npub const A: u8 = 1;";
+    let inner = "pub const B: u8 = 2;";
+    let got = inline_modules(root, |path| match path {
+        "outer" => Some(outer.to_string()),
+        "outer/inner" => Some(inner.to_string()),
+        _ => None,
+    })
+    .unwrap();
     assert_eq!(
-        empty_modules_left_out("/// Docs.\npub mod start_conventions;\npub mod error;"),
-        "/// Docs.\npub mod start_conventions {}\npub mod error;"
+        got,
+        "pub mod outer {\n    /// Docs.\n    pub mod inner {\n        pub const B: u8 = 2;\n    }\n    pub const A: u8 = 1;\n}"
     );
-    let unchanged = "    pub mod start_conventions;\npub mod start_conventions_two;";
-    assert_eq!(empty_modules_left_out(unchanged), unchanged);
+    assert!(inline_modules(root, |p| (p == "outer").then(|| outer.to_string())).is_err());
+}
+
+/// A module file's inner doc attribute, which may include a file the copy leaves behind, is
+/// dropped when the module is inlined; its other inner attributes and its code stay.
+#[test]
+fn a_module_files_inner_doc_attribute_is_dropped() {
+    let root = "pub mod usb;";
+    let usb =
+        "#![doc = include_str!(\"../docs/usb.md\")]\n#![allow(dead_code)]\npub const A: u8 = 1;\n";
+    let got = inline_modules(root, |p| (p == "usb").then(|| usb.to_string())).unwrap();
+    assert_eq!(
+        got,
+        "pub mod usb {\n    #![allow(dead_code)]\n    pub const A: u8 = 1;\n}"
+    );
+    assert_eq!(references_left_behind(&got), Vec::<String>::new());
 }
 
 /// A copied crate that has left the tree resolves to Cargo's checkout of its pin, read from the
@@ -337,6 +361,34 @@ fn a_root_path_moves_under_the_copy() {
         ),
         "crate::sys::m::Error (crate::sys::m::rights) $crate::x my_crate::y pub(crate) crate::sys::m::z"
     );
+}
+
+/// A path rooted at another crate moves under the module copied in its place, and a path already
+/// under something, or a name that only ends in the crate's, does not.
+#[test]
+fn a_crate_path_moves_under_its_copy() {
+    assert_eq!(
+        crate_paths_under(
+            "use kinds::A; f(x: kinds::A) a::kinds::B $crate::kinds::C my_kinds::D",
+            "kinds::",
+            "crate::sys::kinds::"
+        ),
+        "use crate::sys::kinds::A; f(x: crate::sys::kinds::A) a::kinds::B $crate::kinds::C my_kinds::D"
+    );
+}
+
+/// A name spelled `name@version` picks that version of a crate the graph holds twice, and the
+/// map is keyed by the spelling given.
+#[test]
+fn a_version_picks_one_of_two_packages() {
+    let two = r#"{"packages": [
+        {"name": "kinds", "version": "0.1.0", "manifest_path": "/a/kinds/Cargo.toml"},
+        {"name": "kinds", "version": "0.1.0-pre.1", "manifest_path": "/b/kinds/Cargo.toml"}]}"#;
+    let directories =
+        package_directories(two, &["kinds@0.1.0-pre.1"]).expect("one version is named");
+    assert_eq!(directories["kinds@0.1.0-pre.1"], Path::new("/b/kinds"));
+    let missing = package_directories(two, &["kinds@0.2.0"]).unwrap_err();
+    assert!(missing.contains("kinds@0.2.0"), "{missing}");
 }
 
 /// A private or nested `mod x;` and an ungated `include!` are refused; the same under a gate std

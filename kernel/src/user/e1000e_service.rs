@@ -158,7 +158,7 @@ pub(crate) fn start_for_boot(image: &'static [u8]) -> Result<Wiring, NotAtBoot> 
     {
         return Err(NotAtBoot::Unproven { device: dev.device });
     }
-    start_net_server(image, socket_contract::NO_PORT_GRANT).map_err(NotAtBoot::Absent)
+    start_net_server(image, moho_abi::socket::NO_PORT_GRANT).map_err(NotAtBoot::Absent)
 }
 
 /// Whether the booted system may bring up an I219 on its own, gated on silicon, not on review.
@@ -279,7 +279,7 @@ fn server_maps(
 
 fn spawn_server(image: &'static [u8], listen_grant: u64, found: crate::e1000e::Found) -> Wiring {
     use core::sync::atomic::Ordering;
-    let confined_by_iommu = crate::iommu::scope_of(found.rid).is_confining();
+    let confined_by_iommu = found.admission.confined_by_iommu();
     let [arg0, arg1] = found.handoff.pack();
 
     // The endpoints, the notification and the timer out of one region, so reclaiming it wakes a
@@ -342,7 +342,7 @@ fn spawn_server(image: &'static [u8], listen_grant: u64, found: crate::e1000e::F
         // What each socket is minted from (§255 (each socket is its own capability)); slot 8, the
         // server's own address space, `run_with_own_space` adds once the space exists.
         at(
-            socket_contract::stack_slots::MINTING_ENDPOINT_SLOT,
+            moho_abi::socket::stack_slots::MINTING_ENDPOINT_SLOT,
             rendezvous_capability(stack, Rights::WRITE.union(Rights::GRANT)),
         );
         run_with_own_space(
@@ -361,7 +361,7 @@ fn spawn_server(image: &'static [u8], listen_grant: u64, found: crate::e1000e::F
                 maps: &maps[..maps_held],
                 windows: &SERVER_WINDOWS[..windows_held],
             },
-            socket_contract::stack_slots::OWN_ADDRESS_SPACE_SLOT,
+            moho_abi::socket::stack_slots::OWN_ADDRESS_SPACE_SLOT,
         )
     })
     .expect("could not spawn net_stack over the e1000e NIC");
@@ -414,7 +414,7 @@ pub fn start_package_fetch(
         cli_arg,
         arg1,
         Some(catalogue),
-        socket_contract::NO_PORT_GRANT,
+        moho_abi::socket::NO_PORT_GRANT,
     )
 }
 
@@ -432,7 +432,7 @@ pub(crate) fn start_drain(
         TEST_TCP_DRAIN,
         peer,
         None,
-        socket_contract::NO_PORT_GRANT,
+        moho_abi::socket::NO_PORT_GRANT,
     )
 }
 

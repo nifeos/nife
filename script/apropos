@@ -12,7 +12,7 @@
 #     searching for: socket
 #
 #           6  components/src/net_stack.rs                       program net_stack
-#           9  crates/socket_contract/src/lib.rs                 crate socket_contract
+#           9  crates/socket_fixture/src/lib.rs                  crate socket_fixture
 #         ...
 #       16 of 19 pages, strongest first
 #

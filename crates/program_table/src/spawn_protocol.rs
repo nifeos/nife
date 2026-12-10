@@ -59,7 +59,7 @@ const SCREEN_BIT: u64 = 1 << 37;
 ///
 /// The one bit here that announces data as well as a capability: two `SEND`s ([`GRANT_WORDS`]),
 /// then, after the argv's frame, one `READ` frame holding the grant page
-/// (`file_system_contract::start_conventions::grant::write_page`): the granted directory's name and the name set,
+/// (`caretaker_start_conventions::grant::write_page`): the granted directory's name and the name set,
 /// empty unless [`NAMESET_BIT`] is set. Milestone 1122 (every name travels on a page): the words
 /// carry rights and options alone. The shell's file-service endpoint carries no `GRANT`, so
 /// it cannot delegate what a caretaker needs; it says what the grant is, and the progenitor builds
@@ -98,10 +98,14 @@ const IMAGE_BIT: u64 = 1 << 39;
 /// are versioned)). Word 1 is an [`Activation`] verb, the rest of word 2 is zero, and the
 /// progenitor answers with one message on the result endpoint, [`activation_reply`]'s two words.
 ///
-/// What follows depends on the verb: an install's or a vouch's frames as [`IMAGE_BIT`]'s, with word
-/// 0 the file's length; for a vouch, then the name as one `READ` frame; for a remove or a revoke,
+/// What follows depends on the verb: an install's, a vouch's or an approval's frames as
+/// [`IMAGE_BIT`]'s, with word 0 the file's length, and after them **the region the progenitor
+/// stages its copy in**, one `SEND_CAPABILITY` of a memory region with every right and room for
+/// [`image_pages`] pages (the image-bound ruling of 2026-12-09 UTC: the sender pays for the
+/// copy, which the progenitor gives back before it answers); for a vouch, then the name as one
+/// `READ` frame; for a remove or a revoke,
 /// that name frame alone; for a rollback, nothing. A name's frame is laid out by
-/// `file_system_contract::start_conventions::grant::write_page`, the page a caretaker's own name travels on, so it
+/// `caretaker_start_conventions::grant::write_page`, the page a caretaker's own name travels on, so it
 /// carries any name up to `grant::MAXIMUM_NAME_BYTES` (milestone 1122 (every name travels on a
 /// page)). `nifeos/record:notes/grant-expression/spawn-protocol.md` says why.
 ///
@@ -245,7 +249,7 @@ pub const MOUNTED_TREE_NAME: &[u8] = b"disk";
 
 /// **The rights the second mounted tree's root carries**: list, walk, read. The disk tree answers
 /// nothing that writes, so a shell that asked for more could not `cd` there (`OPENDIR` refuses a
-/// request it cannot meet in full). `file_system_contract::directory`'s `ENUMERATE | READ | DESCEND`,
+/// request it cannot meet in full). `moho_abi::file_system::directory`'s `ENUMERATE | READ | DESCEND`,
 /// spelled as a number because this crate does not link the contract; a host test pins the two.
 ///
 /// Name: provisional, minted 2026-10-18 (UTC) by lane/ioping-direct-io.
@@ -271,7 +275,7 @@ pub fn in_mounted_tree(name: &[u8]) -> Option<&[u8]> {
 /// **The directory grant is a set of names** (milestone 205 (how a foreign program is told what
 /// to do), §170 clauses 2 to 5). Meaningful with [`Wiring::directory_grant`]: the progenitor builds
 /// `fs_nameset_caretaker` rather than `fs_subtree_caretaker` for the grant, and the grant page's
-/// set, `file_system_contract::start_conventions::nameset`'s encoding, is not empty. A page whose set disagrees with
+/// set, `caretaker_start_conventions::nameset`'s encoding, is not empty. A page whose set disagrees with
 /// this bit is refused. A program that hears words gets exactly the names its words designated and
 /// no sibling, and `rm` gets its one operand; nothing sends it for `rm *.txt` yet.
 ///
@@ -402,7 +406,7 @@ pub enum ActivationStatus {
     /// failure is described in `nifeos/record:notes/packages.md`: never a `current` naming a generation that
     /// was not written whole.
     StoreFailed = 5,
-    /// A verb this progenitor does not know, or a package larger than [`IMAGE_MAXIMUM_PAGES`].
+    /// A verb this progenitor does not know.
     Unknown = 6,
     // 7, 8 and 9 were `NoSuchPackage`, `NoNetwork` and `FetchFailed`, the progenitor's fetch's
     // answers, retired with it by milestone 809. A fetch's failures are `jig`'s to say now.
@@ -454,6 +458,17 @@ pub enum ActivationStatus {
     /// [`Activation::Revoke`], or it was never approved. Nothing is read and nothing is written;
     /// the holder may do nothing under it until `jig approve` stores the name again. Provisional.
     Revoked = 17,
+    /// **The bytes are larger than this progenitor stages** (the image-bound ruling of 2026-12-09
+    /// UTC): a build ceiling of its own, which no contract publishes, so a caller learns it only
+    /// from this answer. Nothing was read past the frames and nothing was written.
+    ///
+    /// Name: provisional, minted 2026-12-09 (UTC) by lane/spawn-image-ceiling.
+    TooLarge = 18,
+    /// **The region the sender delegated could not hold the progenitor's copy**, or none came
+    /// (the image-bound ruling of 2026-12-09 UTC: the sender pays for it). Nothing was written.
+    ///
+    /// Name: provisional, minted 2026-12-09 (UTC) by lane/spawn-image-ceiling.
+    NoMemory = 19,
 }
 
 impl ActivationStatus {
@@ -475,6 +490,8 @@ impl ActivationStatus {
             15 => Self::NotYours,
             16 => Self::NotApproved,
             17 => Self::Revoked,
+            18 => Self::TooLarge,
+            19 => Self::NoMemory,
             _ => Self::Unknown,
         }
     }
@@ -541,7 +558,7 @@ pub const fn answered_console() -> (u64, u64, u64) {
 /// The approval's three trailer messages: the kind, then the file's digest the records bind to,
 /// thirty-two raw bytes over two messages. The approval's name, the file's own `approval` key,
 /// follows them as one `READ` frame laid out as a removal's name is
-/// (`file_system_contract::start_conventions::grant::write_page`), which the sender writes, since this crate does
+/// (`caretaker_start_conventions::grant::write_page`), which the sender writes, since this crate does
 /// not link the contract.
 ///
 /// Name: provisional, minted 2026-10-28 (UTC) by milestone/911-scripted-installs-approval-file.
@@ -725,29 +742,19 @@ pub fn stored_words(records: &[u8], at: usize) -> (u64, u64, u64) {
     (word(0), word(1), word(2))
 }
 
-/// **The largest image `IMAGE_BIT` may carry, in pages** (4 MiB). A ceiling both sides read, so the
-/// shell refuses a larger file before it sends anything and the progenitor never stages more than
-/// its image pool holds. `ripgrep` 14.1.1's image spans about 670 (`nifeos/record:notes/ripgrep-on-nife.md`).
+/// **The least budget the progenitor hands the boot shell**, in pages. The budget itself is half
+/// the memory free when the shell is built (the image-bound ruling of 2026-12-09 UTC, maintainer
+/// provisional), since the shell pays for every program it runs, an image's staging frames and its
+/// child's region among them; the shell reads the size back from the region for `caps`.
 ///
-/// Reserved, not spent: `IMAGE_MAXIMUM_PAGES * 3 + program_table::STD_REGION_PAGES` pages, about 13.5
-/// MiB, are set aside at boot for the shell's staging frames, the progenitor's copy, the child's
-/// pages and a `std` heap (`IMAGE_POOL_PAGES` in `crates/system_initializer`). Provisional.
-///
-/// Name: ratified 2026-10-27 (#2797).
-pub const IMAGE_MAXIMUM_PAGES: u64 = 1024;
-
-/// **The budget the progenitor hands the boot shell**, in pages, which both read: the progenitor
-/// splits it, and the shell prints it in `caps` because there is no call that says how much is
-/// left.
-///
-/// 128 pages for `--mem` grants, pipes and the shell's own windows, plus one image's staging frames
-/// ([`IMAGE_MAXIMUM_PAGES`]), since the shell reads a file run by its path into frames split from
-/// this budget before it sends them, plus the regions of the jobs it holds
-/// ([`crate::JOB_POOL_PAGES`], milestone 933 (every job is built the way a supervised job is)):
-/// the same mix the progenitor's pool holds, now the shell's to split.
+/// 128 pages for `--mem` grants, pipes and the shell's own windows, plus 1,024 pages (4 MiB) for the
+/// frames of a program it runs, plus the regions of the jobs it holds ([`crate::JOB_POOL_PAGES`],
+/// milestone 933 (every job is built the way a supervised job is)). No image ceiling is in it: a
+/// larger image is the shell's to pay for out of the rest of its budget. A boot that cannot give
+/// this much stops.
 ///
 /// Name: provisional.
-pub const SHELL_BUDGET_PAGES: u64 = 128 + IMAGE_MAXIMUM_PAGES + crate::JOB_POOL_PAGES;
+pub const SHELL_BUDGET_PAGES: u64 = 128 + 1024 + crate::JOB_POOL_PAGES;
 
 /// The page size an image is carried in. A frame is one page on every architecture this tree
 /// builds for.
@@ -755,13 +762,13 @@ pub const IMAGE_PAGE: u64 = 4096;
 
 /// **The two messages after a [`Wiring::directory_grant`] request**, in order, three words each:
 ///
-/// 1. **the caretaker's `START` words**: the `file_system_contract::directory` rights the subtree
+/// 1. **the caretaker's `START` words**: the `moho_abi::file_system::directory` rights the subtree
 ///    capability carries, with both name words zero, since the directory is on the grant page
 ///    ([`DIRECTORY_GRANT_BIT`]);
 /// 2. **the confined program's `START` words**, passed to the program verbatim: for `rm`, the
 ///    options that were typed, its name words zero too.
 ///
-/// Opaque here: they are `file_system_contract::start_conventions::grant`'s layout, which this crate does not link.
+/// Opaque here: they are `caretaker_start_conventions::grant`'s layout, which this crate does not link.
 /// Two messages because the two processes start with different words; six do not fit in three.
 pub const GRANT_WORDS: usize = 2;
 
@@ -1246,6 +1253,25 @@ pub const SPAWN_INTERFACE_UNDECLARED: u64 = u64::MAX - 7;
 /// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
 pub const SPAWN_DISPLAY_BUSY: u64 = u64::MAX - 8;
 
+/// **The progenitor's refusal of an image larger than it builds** (the image-bound ruling of
+/// 2026-12-09 UTC). The image's file spans more pages than the progenitor's build ceiling, or its
+/// loadable segments reach past the address band a program's image may fill. The ceiling is the
+/// progenitor's own and is not part of this contract, so the word names no size. Nothing is built.
+/// Distinct from [`SPAWN_FAILED`]: nothing ran out, and the same bytes are refused on every boot.
+/// Ten below `u64::MAX`, for [`JOB_FAULTED`]'s reason.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/spawn-image-ceiling.
+pub const SPAWN_TOO_LARGE: u64 = u64::MAX - 10;
+
+/// **The progenitor's refusal of an image its caller's region cannot hold** (the image-bound ruling
+/// of 2026-12-09 UTC: the caller pays). The region the caller delegated for the child ran out while
+/// the image's pages were laid in it, so the child was not built and its pages go back when the
+/// caller destroys the region. Distinct from [`SPAWN_TOO_LARGE`]: a larger region, or a boot with
+/// more memory, runs the same bytes. Eleven below `u64::MAX`, for [`JOB_FAULTED`]'s reason.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/spawn-image-ceiling.
+pub const SPAWN_NO_MEMORY: u64 = u64::MAX - 11;
+
 /// **The three words of [`SPAWN_INTERFACE_UNDECLARED`]**: the word, then the kernel's `moho_abi`
 /// version word (`served`, breaking part in bits 31 to 16 and additions part in bits 15 to 0),
 /// then zero.
@@ -1269,7 +1295,7 @@ mod tests {
 
     #[test]
     fn the_mounted_trees_rights_are_list_walk_and_read() {
-        use file_system_contract::directory;
+        use moho_abi::file_system::directory;
         assert_eq!(
             MOUNTED_TREE_RIGHTS,
             directory::rights::ENUMERATE | directory::rights::READ | directory::rights::DESCEND
@@ -1363,7 +1389,18 @@ mod tests {
             ActivationStatus::NotApproved
         );
         assert_eq!(ActivationStatus::from_word(17), ActivationStatus::Revoked);
-        assert_eq!(ActivationStatus::from_word(18), ActivationStatus::Unknown);
+        assert_eq!(ActivationStatus::from_word(20), ActivationStatus::Unknown);
+    }
+
+    /// **The image-bound ruling's two refusals read back** (2026-12-09 UTC), in place of the
+    /// `Unknown` a package over the old contract ceiling was answered.
+    #[test]
+    fn too_large_and_no_memory_read_back() {
+        assert_eq!(ActivationStatus::from_word(18), ActivationStatus::TooLarge);
+        assert_eq!(ActivationStatus::from_word(19), ActivationStatus::NoMemory);
+        for status in [ActivationStatus::TooLarge, ActivationStatus::NoMemory] {
+            assert_eq!(ActivationStatus::from_word(status as u64), status);
+        }
     }
 
     /// **A delegated badge carries its job and its approval, and neither can be read as the
@@ -1741,9 +1778,11 @@ mod tests {
             SPAWN_INTERFACE_UNDECLARED,
             SPAWN_DISPLAY_BUSY,
             SPAWN_INTERFACE_UNKNOWN,
+            SPAWN_TOO_LARGE,
+            SPAWN_NO_MEMORY,
         ];
         for (i, a) in all.iter().enumerate() {
-            assert!(*a > u64::MAX - 10, "{a:#x}");
+            assert!(*a > u64::MAX - 12, "{a:#x}");
             for b in &all[i + 1..] {
                 assert_ne!(a, b);
             }
@@ -1751,12 +1790,9 @@ mod tests {
         assert_eq!(SPAWN_OK, 0);
     }
 
-    /// The shell's budget is its own 128 pages and one image's staging frames.
+    /// The shell's least budget is its own 128 pages, 4 MiB of an image's frames and its jobs.
     #[test]
     fn the_shell_budget_is_its_windows_and_one_staged_image() {
-        assert_eq!(
-            SHELL_BUDGET_PAGES,
-            128 + IMAGE_MAXIMUM_PAGES + crate::JOB_POOL_PAGES
-        );
+        assert_eq!(SHELL_BUDGET_PAGES, 128 + 1024 + crate::JOB_POOL_PAGES);
     }
 }

@@ -13,6 +13,7 @@
 //!   an I219's advertised speed (`NIFE_NETWORK_BENCH_SPEED`, [`crate::e1000e::ADVERTISED_SPEEDS`]).
 
 use ::e1000e_ethernet::platform_controller_hub::sequence::AdvertisedSpeeds;
+use moho_abi::socket::NO_PORT_GRANT;
 
 use crate::user::e1000e_service::{self as service, Absent};
 use crate::{arch, println};
@@ -63,7 +64,7 @@ fn measure() -> &'static str {
     }
     let started = match peer {
         Some(word) => service::start_drain(image, word).map(|(cli, w)| (Some(cli), w)),
-        None => service::start_net_server(image, socket_contract::NO_PORT_GRANT).map(|w| (None, w)),
+        None => service::start_net_server(image, NO_PORT_GRANT).map(|w| (None, w)),
     };
     let (client, w) = match started {
         Ok(v) => v,
@@ -278,13 +279,17 @@ mod radon {
         let started = match peer {
             Some(word) => service::start_drain(image, word).map(|(cli, w)| (Some(cli), w)),
             None => {
-                service::start_net_server(image, socket_contract::NO_PORT_GRANT).map(|w| (None, w))
+                service::start_net_server(image, moho_abi::socket::NO_PORT_GRANT).map(|w| (None, w))
             }
         };
         let (client, w) = match started {
             Ok(v) => v,
             Err(NotStarted::Absent(Absent::NoController)) => {
                 return "FAILED: the tree names no JH7110 Ethernet port";
+            }
+            Err(NotStarted::Absent(Absent::NotAdmitted(why))) => {
+                println!("network-bench: nic       : the DMA gate refused the port: {why:?}");
+                return "FAILED: no IOMMU confines the port and the DMA gate refused it (line above)";
             }
             Err(NotStarted::Absent(Absent::Refused(why))) => {
                 print(last_report().as_ref());

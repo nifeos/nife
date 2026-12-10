@@ -32,7 +32,10 @@ pub const PAGE: u64 = 4096;
 /// Where the shared grant is mapped, in **both** address spaces at the same virtual address. Same
 /// number on both sides on purpose, so `c_seam_wild`'s target address is one the checker can name
 /// without translating anything.
-pub const GRANT_VA: u64 = moho_abi::layout::SERVICE_WINDOWS.page(0x5000_0000).start();
+pub const GRANT_VA: u64 = moho_abi::layout::SERVICE_WINDOWS
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x5000_0000))
+    .start()
+    .get();
 
 /// The read-only witness: the page immediately after the grant. Mapped read-only into the C
 /// component (which is what makes an off-by-one a permission fault) and read/write into the checker.
@@ -149,7 +152,7 @@ pub const ATTEMPTS: u64 = 4;
 /// **The attempt selectors are dense and start at zero, because the C indexes an array with them.**
 /// Asserted at compile time rather than in a test: every operand is a `const`, so a runtime check
 /// would only re-verify what the compiler already knows, and a build failure names the problem at
-/// the edit instead of at the next test run. Same idiom as `file_system_contract`'s verdict/byte-count
+/// the edit instead of at the next test run. Same idiom as `moho_abi::file_system`'s verdict/byte-count
 /// assertion (`nifeos/record:notes/rm.md`).
 const _: () = assert!(ATTEMPT_OVERRUN == 0);
 const _: () = assert!(ATTEMPT_WILD < ATTEMPTS && ATTEMPT_HONEST < ATTEMPTS);

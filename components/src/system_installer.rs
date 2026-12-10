@@ -1,6 +1,6 @@
 //! **`system_installer`**: what a booted stick runs to put this system on the machine's own disk.
 //! It is the most destructive program in the tree, so what stands between a stranger and a wiped
-//! disk is its authority, not its judgement: one disk as a `file_system_contract::block` endpoint,
+//! disk is its authority, not its judgement: one disk as a `moho_abi::block` endpoint,
 //! with no path to type, and an entropy endpoint so GPT ids are drawn (no entropy, no write). It is
 //! spawned only after a person answers a question naming the disk, asked by
 //! `kernel/src/user/install_service.rs`, because a confirmation it printed itself could be skipped.
@@ -35,13 +35,13 @@ use boot_slot::install::{
 };
 use boot_slot::{SlotHeader, State};
 use file_allocation_table as fat;
-use file_system_contract::block;
-use file_system_contract::block::LOGICAL_BLOCK_BYTES;
 use globally_unique_id_partition_table::entry::Entry;
 use globally_unique_id_partition_table::guid::types;
 use globally_unique_id_partition_table::{
     ENTRY_ARRAY_BYTES, PRIMARY_HEADER_LOGICAL_BLOCK_ADDRESS, PartitionTable,
 };
+use moho_abi::block;
+use moho_abi::block::LOGICAL_BLOCK_BYTES;
 use user_mode_runtime::{call, send};
 use uuid::Uuid;
 
@@ -61,12 +61,18 @@ const BLK_PAGE_FRAME: u64 = install::WINDOW_SLOT;
 /// Where this program puts the page it shares with the block server. Its own choice
 /// (milestone 108 (the drivers move onto frame capabilities)), so nothing on the kernel side
 /// names this address.
-const BLK_PAGE: u64 = moho_abi::layout::SERVICE_WINDOWS.page(0x5000_0000).start();
+const BLK_PAGE: u64 = moho_abi::layout::SERVICE_WINDOWS
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x5000_0000))
+    .start()
+    .get();
 
 /// **Where the kernel maps the boot file, read-only.** This one *is* named on the kernel side
 /// (`kernel/src/user/install_service.rs`'s `BOOT_FILE_VA`) and the two must agree; the bytes are a
 /// run of physical frames the kernel owns, so this program cannot map them itself.
-const BOOT_FILE_VA: u64 = moho_abi::layout::RUNTIME_WINDOWS.page(0x1000_0000).start();
+const BOOT_FILE_VA: u64 = moho_abi::layout::RUNTIME_WINDOWS
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x1000_0000))
+    .start()
+    .get();
 
 // [`ROLE_SURVEY`] and [`ROLE_CONFIRM`] get no entropy endpoint. The only table a confirm can write
 // is the one it read, and it changes only the attribute bits `boot_slot` owns.

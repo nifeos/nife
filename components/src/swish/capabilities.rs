@@ -45,12 +45,12 @@ pub(super) fn capabilities(nav: &mut Nav, tail: &[u8]) {
         .load(core::sync::atomic::Ordering::Relaxed)
         .then(|| unsafe {
             moho_abi::environment::ConfigurationPage::new(
-                moho_abi::grant::SHELL_CONFIGURATION_VIRTUAL_ADDRESS as *const _,
+                moho_abi::grant::SHELL_CONFIGURATION_VIRTUAL_ADDRESS.get() as *const _,
             )
         });
     swish::write_capabilities(
         tail,
-        SH_BUDGET_PAGES,
+        shell_budget_pages(),
         holdings,
         clock,
         config,
@@ -191,8 +191,8 @@ pub(super) fn file_digest(t: Tree, handle: u64, size: u64) -> Option<measured_bo
 /// would take the caller's frame over the 4 KiB guard page `script/stack-frame-check` holds every
 /// frame to. Provisional;
 /// the file it holds (`.jig-versions`) was ratified 2026-10-07, and this static's name was not.
-static mut VERSION_SET: [u8; file_system_contract::PAGE_BYTES] =
-    [0; file_system_contract::PAGE_BYTES];
+static mut VERSION_SET: [u8; moho_abi::file_system::PAGE_BYTES] =
+    [0; moho_abi::file_system::PAGE_BYTES];
 
 /// **The nearest version set at or above where this shell stands** (milestone 614 (two installed
 /// versions of one program, each runnable, and a caller granted the one it needs), ruling 4):
@@ -257,7 +257,7 @@ pub(super) fn with_live_table<R>(nav: &Nav, f: impl FnOnce(&str, u32) -> Option<
         file_system::Operation::OPENDIR,
         file_system::ROOT,
         installed_programs::DIRECTORY.as_bytes(),
-        file_system_contract::directory::rights::READ,
+        moho_abi::file_system::directory::rights::READ,
     );
     if act < 0 {
         return None;
@@ -316,9 +316,8 @@ pub(super) fn bare(nav: &Nav, word: &[u8]) -> swish::bare::Bare {
 
 // A generation is read through the image window's staging pages: every read is made while a
 // line is planned, before anything of it is staged, and gives its pages back before it returns.
-const _: () = assert!(
-    installed_programs::GENERATION_MAXIMUM_PAGES as u64 <= spawn_protocol::IMAGE_MAXIMUM_PAGES
-);
+const _: () =
+    assert!(installed_programs::GENERATION_MAXIMUM_PAGES as u64 <= running::IMAGE_WINDOW_PAGES);
 
 /// **Read the open generation `handle` whole and hand it to `f`** (milestone 1009 (a generation of
 /// the installed-programs table grows past one page)): `FSTAT` for its size, as many pages as that

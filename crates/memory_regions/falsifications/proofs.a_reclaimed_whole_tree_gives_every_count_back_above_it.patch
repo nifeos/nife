@@ -1,0 +1,22 @@
+Falsifies `memory_regions::proofs::a_reclaimed_whole_tree_gives_every_count_back_above_it`.
+
+The defect: the claim gives back one region, the claimed one, and not the descendants a subtree
+reclaim removed before it. It reads as complete, because a `DESTROY` claims only a childless
+region, whose region count is zero.
+
+Expected to fail: the harness's `assert!(run.counts().exact, "a count outlived its subtree")`,
+after any subtree reclaim that removed the grandchild.
+
+diff --git a/crates/memory_regions/src/table/region_table.rs b/crates/memory_regions/src/table/region_table.rs
+--- a/crates/memory_regions/src/table/region_table.rs
++++ b/crates/memory_regions/src/table/region_table.rs
+@@ -677,8 +677,7 @@ impl<const N: usize> RegionTable<N> {
+         // [`remove_deepest_descendant`](Self::remove_deepest_descendant) took: none, unless a
+         // subtree reclaim emptied it.
+         let mut gone = r.live;
+-        let regions = &mut gone.0[Counted::Region.index()];
+-        *regions = regions.saturating_add(1);
++        gone.0[Counted::Region.index()] = 1;
+         let mut at = r.parent;
+         for _ in 0..N {
+             let Some(a) = self.table.get_mut(at) else {

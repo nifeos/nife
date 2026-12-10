@@ -39,8 +39,11 @@ use user_mode_runtime::{map_memory_region_page, send};
 const MEMORY_REGION: u64 = 0;
 const REPORT: u64 = 1;
 const BASE_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00c0_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00c0_0000,
+    ))
+    .start()
+    .get();
 
 user_mode_runtime::program_entry!(start);
 

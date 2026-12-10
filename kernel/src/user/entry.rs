@@ -138,6 +138,8 @@ pub fn spawn_elf_child_builder(
 ) -> holding::Holding {
     let (initial_ramdisk_start, initial_ramdisk_len) =
         memory::initial_ramdisk_region().expect("no initial ramdisk to hand the builder");
+    // Before anything maps it: a larger archive would run over the next runtime window.
+    require_initial_ramdisk_fits(initial_ramdisk_len);
     let initial_ramdisk_pages = initial_ramdisk_len.div_ceil(FRAME_BYTES);
 
     // Measured before the thread exists, so the check decides whether one is created at all
@@ -206,7 +208,7 @@ pub fn spawn_elf_child_builder(
         for i in 0..initial_ramdisk_pages {
             space
                 .map_physical(
-                    INITIAL_RAMDISK_VIRTUAL_ADDRESS + i * FRAME_BYTES,
+                    INITIAL_RAMDISK_VIRTUAL_ADDRESS.get() + i * FRAME_BYTES,
                     initial_ramdisk_start + i * FRAME_BYTES,
                     Flags::user_read_only_data(),
                     crate::revoke::PageMapSource::NoCapability,

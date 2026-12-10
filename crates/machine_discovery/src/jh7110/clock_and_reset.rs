@@ -17,6 +17,8 @@ use jh7110_clock_and_reset::{
     TransmitParent, WindowLocation,
 };
 
+use crate::root_register_regions;
+
 /// The steps [`PowerManagementChipBus`] holds: the published trees name one gate and one reset.
 const MAXIMUM_BUS_STEPS: usize = 4;
 
@@ -70,13 +72,14 @@ fn discover_window<D>(
 ) -> Result<WindowLocation<D>, Error> {
     for spelling in window.spellings() {
         let mut regions = [Region::new(0, 0); MAXIMUM_REGISTER_ENTRIES];
-        let n = tree.node_register_regions_compatible(spelling.compatible, &mut regions)?;
-        if n == 0 {
+        let Some((node, n @ 1..)) =
+            root_register_regions::of_compatible(tree, spelling.compatible, &mut regions)?
+        else {
             continue;
-        }
+        };
         let names = match spelling.window {
             None => None,
-            Some(_) => tree.node_property_compatible(spelling.compatible, b"reg-names")?,
+            Some(_) => node.property(b"reg-names"),
         };
         let mut entries = [PhysicalRegion {
             base_physical_address: 0,

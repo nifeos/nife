@@ -2,10 +2,10 @@ use alloc::collections::BTreeMap;
 use alloc::vec;
 use alloc::vec::Vec;
 
-use file_system_contract::directory::{self, rights};
-use file_system_contract::{
-    block, directory_entry, error, extended_attribute, file_system, verb, volume_statistics,
-};
+use moho_abi::file_system::directory::rights;
+use moho_abi::file_system::{directory_entry, extended_attribute, verb, volume_statistics};
+use moho_abi::service_error::Code;
+use moho_abi::{block, file_system};
 
 use crate::server::{MAXIMUM_LISTING_CACHE_BYTES, MAXIMUM_OPEN_HANDLES};
 use crate::{
@@ -157,7 +157,7 @@ impl Volume for Fake {
     ) -> Result<Option<(NodeId, NodeKind)>, ErrorNumber> {
         let parent = self.get(d)?;
         if parent.kind != NodeKind::Directory {
-            return Err(directory::ENOTDIR);
+            return Err(Code::NotADirectory);
         }
         Ok(parent
             .children
@@ -389,7 +389,7 @@ impl Client {
 }
 
 pub(crate) fn error_word(e: ErrorNumber) -> i64 {
-    error::word(e)
+    e.word()
 }
 
 #[test]
@@ -420,9 +420,12 @@ fn every_mutating_verb_is_refused_read_only() {
         // On the root, on a handle that does not exist, and with a name: always EROFS.
         assert_eq!(
             c.named(operation, file_system::ROOT, b"docs", 0).0,
-            error_word(directory::EROFS)
+            error_word(Code::ReadOnlyFilesystem)
         );
-        assert_eq!(c.call(operation, 999, 0, 0).0, error_word(directory::EROFS));
+        assert_eq!(
+            c.call(operation, 999, 0, 0).0,
+            error_word(Code::ReadOnlyFilesystem)
+        );
     }
 }
 
@@ -433,7 +436,7 @@ fn a_volume_without_symbolic_links_refuses_one_as_read_only() {
     let root = fake.root();
     assert_eq!(
         fake.create_symbolic_link(root, b"link", b"target"),
-        Err(directory::EROFS)
+        Err(Code::ReadOnlyFilesystem)
     );
 }
 
@@ -446,9 +449,60 @@ fn unknown_codes_are_invalid() {
     ] {
         assert_eq!(
             c.call(operation, file_system::ROOT, 0, 0).0,
-            error_word(directory::EINVAL)
+            error_word(Code::InvalidInput)
         );
     }
+}
+
+/// **A closed handle sent again after its slot is reused names nothing**: the slot's generation
+/// moved on at the close, so the old handle is a bad handle rather than the newer file the slot now
+/// holds.
+#[test]
+fn a_closed_handle_is_refused_after_its_slot_is_reused() {
+    let mut c = Client::new();
+    let open = |c: &mut Client, path: &[u8]| {
+        c.named(
+            file_system::Operation::OPEN,
+            file_system::ROOT,
+            path,
+            rights::READ,
+        )
+        .0 as u64
+    };
+    let old = open(&mut c, b"docs/a.txt");
+    assert_eq!(c.call(file_system::Operation::CLOSE, old, 0, 0).0, 0);
+    let new = open(&mut c, b"docs/b.txt");
+    assert_ne!(new, old, "the reopened slot carries a new generation");
+    assert_eq!(new & 0xff, old & 0xff, "the slot is reused");
+    for operation in [
+        file_system::Operation::FSTAT,
+        file_system::Operation::READ,
+        file_system::Operation::CLOSE,
+    ] {
+        assert_eq!(
+            c.call(operation, old, 0, 0).0,
+            error_word(BAD_HANDLE),
+            "{operation:?} on the closed handle"
+        );
+    }
+    assert!(c.call(file_system::Operation::FSTAT, new, 0, 0).0 >= 0);
+    assert!(new != file_system::NEVER_MINTED_HANDLE);
+}
+
+/// **No handle is the never-minted value**, and a request naming it is a bad handle.
+#[test]
+fn the_never_minted_handle_names_nothing() {
+    let mut c = Client::new();
+    assert_eq!(
+        c.call(
+            file_system::Operation::FSTAT,
+            file_system::NEVER_MINTED_HANDLE,
+            0,
+            0
+        )
+        .0,
+        error_word(BAD_HANDLE)
+    );
 }
 
 #[test]
@@ -494,7 +548,7 @@ fn open_refuses_what_is_not_a_regular_file() {
     let root = file_system::ROOT;
     assert_eq!(
         c.named(file_system::Operation::OPEN, root, b"docs", 0).0,
-        error_word(directory::EISDIR)
+        error_word(Code::IsADirectory)
     );
     assert_eq!(
         c.named(file_system::Operation::OPEN, root, b"link", 0).0,
@@ -516,7 +570,7 @@ fn open_refuses_what_is_not_a_regular_file() {
     );
     assert_eq!(
         c.named(file_system::Operation::OPEN, root, b"pipe/x", 0).0,
-        error_word(directory::ENOTDIR)
+        error_word(Code::NotADirectory)
     );
     assert_eq!(
         c.named(file_system::Operation::OPEN, root, b"missing", 0).0,
@@ -524,16 +578,16 @@ fn open_refuses_what_is_not_a_regular_file() {
     );
     assert_eq!(
         c.named(file_system::Operation::OPEN, root, b"../docs", 0).0,
-        error_word(directory::EINVAL)
+        error_word(Code::InvalidInput)
     );
     assert_eq!(
         c.named(file_system::Operation::OPEN, root, b"", 0).0,
-        error_word(directory::EINVAL)
+        error_word(Code::InvalidInput)
     );
     let store = extended_attribute::STORE_DIRECTORY.as_bytes();
     assert_eq!(
         c.named(file_system::Operation::OPEN, root, store, 0).0,
-        error_word(directory::EINVAL)
+        error_word(Code::InvalidInput)
     );
 }
 
@@ -546,14 +600,14 @@ fn a_path_cannot_ask_for_a_write_right_the_root_lacks() {
         b"docs/a.txt",
         rights::WRITE,
     );
-    assert_eq!(asked.0, error_word(directory::EPERM));
+    assert_eq!(asked.0, error_word(Code::PermissionDenied));
     let asked = c.named(
         file_system::Operation::OPENDIR,
         file_system::ROOT,
         b"docs",
         rights::ALL,
     );
-    assert_eq!(asked.0, error_word(directory::EPERM));
+    assert_eq!(asked.0, error_word(Code::PermissionDenied));
 }
 
 #[test]
@@ -607,7 +661,7 @@ fn a_directory_handle_carries_no_more_than_it_was_narrowed_to() {
     assert_eq!(
         c.call(file_system::Operation::READDIR, blind as u64, 0, 0)
             .0,
-        error_word(directory::EPERM)
+        error_word(Code::PermissionDenied)
     );
     assert_eq!(
         c.named(
@@ -627,7 +681,7 @@ fn a_directory_handle_carries_no_more_than_it_was_narrowed_to() {
             rights::READ,
         )
         .0;
-    assert_eq!(widen, error_word(directory::EPERM));
+    assert_eq!(widen, error_word(Code::PermissionDenied));
     let (file, _) = c.named(
         file_system::Operation::OPEN,
         docs as u64,
@@ -636,20 +690,20 @@ fn a_directory_handle_carries_no_more_than_it_was_narrowed_to() {
     );
     assert_eq!(
         c.call(file_system::Operation::NARROW, file as u64, 0, 0).0,
-        error_word(directory::ENOTDIR)
+        error_word(Code::NotADirectory)
     );
     assert_eq!(
         c.call(file_system::Operation::READ, docs as u64, 4, 0).0,
-        error_word(directory::EISDIR)
+        error_word(Code::IsADirectory)
     );
     assert_eq!(
         c.call(file_system::Operation::CLOSE, file_system::ROOT, 0, 0)
             .0,
-        error_word(directory::EINVAL)
+        error_word(Code::InvalidInput)
     );
     assert_eq!(
         c.open_directory(file_system::ROOT, b"old"),
-        error_word(directory::ENOTDIR)
+        error_word(Code::NotADirectory)
     );
     assert_eq!(
         c.open_directory(file_system::ROOT, b"link"),
@@ -683,9 +737,9 @@ fn extended_attributes_are_listed_sorted_and_read() {
     let missing = c
         .named(file_system::Operation::GETXATTR, h as u64, b"user.none", 0)
         .0;
-    assert_eq!(missing, error_word(extended_attribute::ENOATTR));
+    assert_eq!(missing, error_word(Code::AttributeNotFound));
     let empty = c.call(file_system::Operation::GETXATTR, h as u64, 0, 0).0;
-    assert_eq!(empty, error_word(extended_attribute::ERANGE));
+    assert_eq!(empty, error_word(Code::InvalidAttributeName));
     // A directory handle without READ cannot read attributes.
     let blind = c
         .call(
@@ -716,7 +770,7 @@ fn volume_statistics_and_modification_times() {
     assert_eq!(n as usize, volume_statistics::RECORD_BYTES);
     assert_eq!(
         volume_statistics::decode(&c.window).map(|s| (
-            s.block_bytes,
+            s.block_size_bytes,
             s.total_blocks,
             s.free_blocks
         )),
@@ -735,7 +789,7 @@ fn volume_statistics_and_modification_times() {
     assert_eq!(time(&mut c, b"link"), 0);
     assert_eq!(time(&mut c, b"old"), error_word(VALUE_TOO_LARGE));
     assert_eq!(time(&mut c, b"missing"), error_word(NO_SUCH_ENTRY));
-    assert_eq!(time(&mut c, b"docs/a.txt"), error_word(directory::EINVAL));
+    assert_eq!(time(&mut c, b"docs/a.txt"), error_word(Code::InvalidInput));
 }
 
 #[test]
@@ -815,7 +869,7 @@ fn sectors_of_512_bytes_span_blocks() {
     assert_eq!(out[..], device_bytes(7, 2)[..]);
     assert_eq!(sectors.read(31, 2, &mut out), Err(INPUT_OUTPUT_ERROR));
     assert_eq!(sectors.read(0, 3, &mut out), Err(INPUT_OUTPUT_ERROR));
-    assert_eq!(sectors.write(0, 1, &out), Err(directory::EROFS));
+    assert_eq!(sectors.write(0, 1, &out), Err(Code::ReadOnlyFilesystem));
 }
 
 #[test]
@@ -896,24 +950,159 @@ fn sectors_read_from_any_offset_within_a_block() {
     assert_eq!(sectors.sectors(), 1);
 }
 
-#[test]
-fn an_error_number_outside_the_contract_range_answers_input_output_error() {
-    for (raised, answered) in [
-        (NO_SUCH_ENTRY, NO_SUCH_ENTRY),
-        (error::MAXIMUM_ERRNO, error::MAXIMUM_ERRNO),
-        (0, INPUT_OUTPUT_ERROR),
-        (-1, INPUT_OUTPUT_ERROR),
-        (error::MAXIMUM_ERRNO + 1, INPUT_OUTPUT_ERROR),
-        (ErrorNumber::MAX, INPUT_OUTPUT_ERROR),
-    ] {
-        let mut fake = Fake::new();
-        fake.status_error = Some(raised);
-        let mut c = Client::with(fake);
-        assert_eq!(
-            c.call(file_system::Operation::FSTAT, file_system::ROOT, 0, 0),
-            (error_word(answered), 0)
-        );
+/// A writable device in memory that logs each request it gets: `(write, first block, blocks)`.
+/// It moves several blocks in one request, as the confined server's block channel does.
+struct Disk {
+    bytes: Vec<u8>,
+    requests: Vec<(bool, u64, usize)>,
+}
+
+impl Disk {
+    fn new(blocks: u64) -> Self {
+        Disk {
+            bytes: (0..blocks * block::BLOCK_BYTES as u64)
+                .map(device_byte)
+                .collect(),
+            requests: Vec::new(),
+        }
     }
+
+    fn range(&self, first: u64, length: usize) -> Result<core::ops::Range<usize>, ErrorNumber> {
+        let start = first as usize * block::BLOCK_BYTES;
+        if !length.is_multiple_of(block::BLOCK_BYTES) || start + length > self.bytes.len() {
+            return Err(INPUT_OUTPUT_ERROR);
+        }
+        Ok(start..start + length)
+    }
+}
+
+impl BlockDevice for Disk {
+    fn read_block(
+        &mut self,
+        index: u64,
+        out: &mut [u8; block::BLOCK_BYTES],
+    ) -> Result<(), ErrorNumber> {
+        self.read_blocks(index, out)
+    }
+
+    fn size_bytes(&self) -> u64 {
+        self.bytes.len() as u64
+    }
+
+    fn write_block(
+        &mut self,
+        index: u64,
+        data: &[u8; block::BLOCK_BYTES],
+    ) -> Result<(), ErrorNumber> {
+        self.write_blocks(index, data)
+    }
+
+    fn flush(&mut self) -> Result<u64, ErrorNumber> {
+        Ok(0)
+    }
+
+    fn logical_block_size_bytes(&mut self) -> Result<u32, ErrorNumber> {
+        Ok(512)
+    }
+
+    fn read_blocks(&mut self, first: u64, out: &mut [u8]) -> Result<(), ErrorNumber> {
+        // A request for no blocks never advances `Sectors`' loop; failing here turns a wrong run
+        // test into a failed test, not a hang.
+        assert!(!out.is_empty(), "a block request for no blocks");
+        let range = self.range(first, out.len())?;
+        self.requests
+            .push((false, first, out.len() / block::BLOCK_BYTES));
+        out.copy_from_slice(&self.bytes[range]);
+        Ok(())
+    }
+
+    fn write_blocks(&mut self, first: u64, data: &[u8]) -> Result<(), ErrorNumber> {
+        assert!(!data.is_empty(), "a block request for no blocks");
+        let range = self.range(first, data.len())?;
+        self.requests
+            .push((true, first, data.len() / block::BLOCK_BYTES));
+        self.bytes[range].copy_from_slice(data);
+        Ok(())
+    }
+}
+
+impl Sectors<Disk> {
+    fn requests(&self) -> &[(bool, u64, usize)] {
+        &self.device().requests
+    }
+}
+
+/// **A run of whole blocks is one device request.** A read from inside block 0 to inside block 3
+/// takes block 0 and block 3 alone, through the kept block, and blocks 1 and 2 in one request; a
+/// lone whole block is still one block's request.
+#[test]
+fn sectors_read_a_run_of_whole_blocks_in_one_request() {
+    let mut sectors = Sectors::mount(Disk::new(4)).unwrap();
+    let mut out = vec![0u8; 4 * block::BLOCK_BYTES];
+    sectors.read(3, 27, &mut out).unwrap();
+    assert_eq!(out[..27 * 512], device_bytes(3, 27)[..]);
+    assert_eq!(
+        sectors.requests(),
+        [(false, 0, 1), (false, 1, 2), (false, 3, 1)]
+    );
+    sectors.read(8, 8, &mut out).unwrap();
+    assert_eq!(out[..4096], device_bytes(8, 8)[..]);
+    assert_eq!(sectors.requests()[3..], [(false, 1, 1)]);
+}
+
+/// **A write of whole blocks is one device request, and the kept block follows it.** The last
+/// block written is kept, so reading it back asks the device nothing; a block before it is read
+/// from the device, which holds what was written.
+#[test]
+fn sectors_write_a_run_of_whole_blocks_in_one_request() {
+    let mut sectors = Sectors::mount(Disk::new(4)).unwrap();
+    let data: Vec<u8> = (0..3 * block::BLOCK_BYTES)
+        .map(|i| (i % 253) as u8)
+        .collect();
+    // Sectors 8 to 31: blocks 1, 2 and 3, whole.
+    sectors.write(8, 24, &data).unwrap();
+    assert_eq!(sectors.requests(), [(true, 1, 3)]);
+    let mut out = vec![0u8; block::BLOCK_BYTES];
+    sectors.read(24, 8, &mut out).unwrap();
+    assert_eq!(out[..], data[2 * block::BLOCK_BYTES..]);
+    assert_eq!(sectors.requests().len(), 1);
+    sectors.read(8, 8, &mut out).unwrap();
+    assert_eq!(out[..], data[..block::BLOCK_BYTES]);
+    assert_eq!(sectors.requests()[1..], [(false, 1, 1)]);
+    // A write that starts inside block 0 and ends inside block 3 reads both ends first.
+    sectors.write(4, 24, &data).unwrap();
+    assert_eq!(
+        sectors.requests()[2..],
+        [
+            (false, 0, 1),
+            (true, 0, 1),
+            (true, 1, 2),
+            (false, 3, 1),
+            (true, 3, 1)
+        ]
+    );
+    let mut whole = vec![0u8; 4 * block::BLOCK_BYTES];
+    sectors.read(0, 32, &mut whole).unwrap();
+    assert_eq!(whole[2048..2048 + 24 * 512], data[..24 * 512]);
+    assert_eq!(whole[..2048], device_bytes(0, 4)[..]);
+}
+
+/// **The one-block defaults refuse a length that is not whole blocks**, rather than drop its tail.
+#[test]
+fn the_default_multi_block_requests_refuse_a_partial_block() {
+    let mut device = Device {
+        blocks: 2,
+        reads: 0,
+    };
+    let mut out = vec![0u8; block::BLOCK_BYTES + 512];
+    assert_eq!(device.read_blocks(0, &mut out), Err(INPUT_OUTPUT_ERROR));
+    assert_eq!(device.reads, 0);
+    out.truncate(2 * block::BLOCK_BYTES - 512);
+    out.resize(2 * block::BLOCK_BYTES, 0);
+    device.read_blocks(0, &mut out).unwrap();
+    assert_eq!(out[..], device_bytes(0, 16)[..]);
+    assert_eq!(device.reads, 2);
+    assert_eq!(device.write_blocks(0, &out[..512]), Err(INPUT_OUTPUT_ERROR));
 }
 
 #[test]
@@ -1126,7 +1315,7 @@ fn an_attribute_value_is_bounded_by_the_contract_and_by_the_window() {
     for name in [&b"user.past_limit"[..], b"user.far_past_limit"] {
         assert_eq!(
             c.named(file_system::Operation::GETXATTR, h, name, 0).0,
-            error_word(extended_attribute::E2BIG)
+            error_word(Code::ValueTooLarge)
         );
     }
     // The value is written into the window, so a window of exactly its length holds it and one
@@ -1140,7 +1329,7 @@ fn an_attribute_value_is_bounded_by_the_contract_and_by_the_window() {
     assert_eq!(window, [4; 10]);
     let mut window = *b"user.ten\0";
     let r = server.handle(0, 0, w0, 0, &mut window).0;
-    assert_eq!(r, error_word(extended_attribute::E2BIG));
+    assert_eq!(r, error_word(Code::ValueTooLarge));
 }
 
 #[test]
@@ -1168,6 +1357,6 @@ fn attribute_names_are_listed_up_to_the_contract_limit() {
         n
     };
     assert!(listed(limit) > 0);
-    assert_eq!(listed(limit + 1), error_word(extended_attribute::ERANGE));
-    assert_eq!(listed(limit + 2), error_word(extended_attribute::ERANGE));
+    assert_eq!(listed(limit + 1), error_word(Code::InvalidAttributeName));
+    assert_eq!(listed(limit + 2), error_word(Code::InvalidAttributeName));
 }

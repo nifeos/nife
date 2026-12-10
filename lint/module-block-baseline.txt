@@ -5073,13 +5073,10 @@ crates/soak_page/src/lib.rs::wakes
 
 
 
-crates/socket_contract/src/lib.rs::listen_grant
-
-crates/socket_contract/src/lib.rs::names_a_socket
 
 
 
-crates/socket_contract/src/lib.rs::udp_bind_grant
+
 
 
 
@@ -5507,7 +5504,6 @@ crates/system_initializer/src/endowment.rs::MountedTreeGrant
 
 crates/system_initializer/src/layout.rs::CHILD_STACK_PAGES
 
-crates/system_initializer/src/layout.rs::IMAGE_POOL_PAGES
 
 crates/system_initializer/src/layout.rs::JOBS_BUDGET_PAGES
 
@@ -7353,7 +7349,6 @@ kernel/src/revoke.rs
 
 kernel/src/revoke.rs::MappingHold
 
-kernel/src/revoke.rs::list_mapping
 
 kernel/src/revoke.rs::log_pages_for
 

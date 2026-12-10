@@ -1,7 +1,7 @@
 //! `mkfs`: `mkfs` on the target (milestone 57's write half, notes/nifefs.md).
 //!
 //! Creates a filesystem with two capabilities and no more: a block-service endpoint for one disk
-//! (`file_system_contract::block`), the power to destroy that disk, and an entropy endpoint
+//! (`moho_abi::block`), the power to destroy that disk, and an entropy endpoint
 //! (`moho_abi::entropy`), the power to obtain random bytes. Neither suffices alone: a filesystem
 //! carries a unique id, and the vendored RedoxFS has no `no_std` randomness, so the engine takes
 //! the uuid as an argument (`vendor/README.md` divergence 4,
@@ -43,10 +43,9 @@
 
 extern crate alloc;
 
-use file_system_contract::block;
-use file_system_contract::block::LOGICAL_BLOCK_BYTES;
 use globally_unique_id_partition_table::PartitionTable;
-use moho_abi::blank_disk as blank;
+use moho_abi::block::LOGICAL_BLOCK_BYTES;
+use moho_abi::{blank_disk as blank, block};
 use redoxfs::{BLOCK_SIZE, Disk, FileSystem};
 use redoxfs_server::{NameCopy, Server};
 use syscall::error::{EIO, Error, Result};
@@ -67,7 +66,10 @@ const BLK_PAGE_FRAME: u64 = 4;
 /// Where this program puts the page it shares with the block server. **Its choice**: it holds the
 /// frame and maps it (milestone 108). Clear of the heap, which runs from
 /// `memory_region_heap::DEFAULT_BASE_VIRTUAL_ADDRESS` (1 GiB) for [`HEAP_MAXIMUM`].
-const BLK_PAGE: u64 = moho_abi::layout::SERVICE_WINDOWS.page(0x5000_0000).start();
+const BLK_PAGE: u64 = moho_abi::layout::SERVICE_WINDOWS
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x5000_0000))
+    .start()
+    .get();
 
 /// One filesystem block / one shared page, in bytes. RedoxFS's `BLOCK_SIZE` and the blk wire's
 /// transfer unit are the same number, which is what lets a `Disk` block be a blk block.
@@ -169,7 +171,7 @@ fn start(role: u64, _a1: u64, _a2: u64) -> ! {
                 REPORT,
                 R_FAILED,
                 1,
-                redoxfs_server::error_number::to_wire(e.errno) as u64,
+                redoxfs_server::error_number::to_wire(e.errno).word() as u64,
             );
             user_mode_runtime::exit()
         }
@@ -187,15 +189,13 @@ fn start(role: u64, _a1: u64, _a2: u64) -> ! {
                 REPORT,
                 R_FAILED,
                 2,
-                redoxfs_server::error_number::to_wire(e.errno) as u64,
+                redoxfs_server::error_number::to_wire(e.errno).word() as u64,
             );
             user_mode_runtime::exit()
         }
     };
     let made = NameCopy::copy_in(blank::MADE_NAME.as_bytes())
-        .and_then(|name| {
-            server.create_file_at(file_system_contract::file_system::ROOT as u32, &name)
-        })
+        .and_then(|name| server.create_file_at(moho_abi::file_system::ROOT as u32, &name))
         .and_then(|h| server.write(h, 0, blank::MADE_BODY).map(|n| (h, n)));
     match made {
         Ok((h, n)) if n == blank::MADE_BODY.len() => {
@@ -210,7 +210,7 @@ fn start(role: u64, _a1: u64, _a2: u64) -> ! {
                 REPORT,
                 R_FAILED,
                 4,
-                redoxfs_server::error_number::to_wire(e.errno) as u64,
+                redoxfs_server::error_number::to_wire(e.errno).word() as u64,
             );
             user_mode_runtime::exit()
         }
@@ -256,7 +256,7 @@ fn check(first_block: u64, blocks: u64) -> ! {
     };
     let mut buf = [0u8; 128];
     let read = NameCopy::copy_in(blank::MADE_NAME.as_bytes())
-        .and_then(|name| server.open_file_at(file_system_contract::file_system::ROOT as u32, &name))
+        .and_then(|name| server.open_file_at(moho_abi::file_system::ROOT as u32, &name))
         .and_then(|h| server.read(h, 0, &mut buf[..blank::MADE_BODY.len()]));
     match read {
         Ok(n) if n == blank::MADE_BODY.len() && buf[..n] == *blank::MADE_BODY => {

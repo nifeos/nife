@@ -37,8 +37,7 @@ use domain_name_resolution_contract::{
 use domain_name_resolution_fixture::{
     CASES, ECHO_FAILED, ECHO_OK, ECHO_SKIPPED, ECHO_UNRESOLVED, WITH_NETWORK,
 };
-use moho_abi::rights;
-use socket_contract as socket;
+use moho_abi::{rights, socket};
 use user_mode_runtime::mapped_window::{MappedWindow, PAGE_BYTES};
 use user_mode_runtime::{
     call, call_receiving, capability_delete, exit, map_page_frame, retype_into_page_frame, send,
@@ -51,11 +50,17 @@ const MEMORY_REGION: u64 = 2;
 const STACK: u64 = 3;
 
 const RESOLVER_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00A0_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00A0_0000,
+    ))
+    .start()
+    .get();
 const SOCKET_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00A1_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00A1_0000,
+    ))
+    .start()
+    .get();
 
 // SAFETY: `attach` maps each page read/write at its address before the first access through it, and
 // the program stops before any access when a map fails.

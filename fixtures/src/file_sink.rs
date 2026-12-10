@@ -49,7 +49,7 @@
 #![no_main]
 
 use byte_sink_fixture as fixture;
-use file_system_contract::file_system;
+use moho_abi::file_system;
 use user_mode_runtime::mapped_window::MappedWindow;
 use user_mode_runtime::{call, exit, receive, send};
 
@@ -64,10 +64,13 @@ const REPORT: u64 = 2;
 
 /// The page shared with the FS server. Matches `fs_service`'s `FILE_VA_CLIENT`.
 const PAGE_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_0060_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0060_0000,
+    ))
+    .start()
+    .get();
 /// Its size, the FS contract's transfer unit.
-const PAGE: usize = file_system_contract::PAGE_BYTES;
+const PAGE: usize = moho_abi::file_system::PAGE_BYTES;
 
 // SAFETY: the wiring maps one page read/write at PAGE_VA before this program runs (milestone 139
 // round 2; see `user_mode_runtime::mapped_window`, which is what collapsed the hand-rolled read_volatile/

@@ -49,17 +49,29 @@ const INPUT: u64 = 5;
 /// two page-table windows (`compositor_service`'s own `MAP_BUDGET_PAGES` comment has the
 /// arithmetic).
 const SCREEN_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_0080_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0080_0000,
+    ))
+    .start()
+    .get();
 const WLIST_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_0c00_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0c00_0000,
+    ))
+    .start()
+    .get();
 const RING_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_0c01_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0c01_0000,
+    ))
+    .start()
+    .get();
 const CLIENT_BASE: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_0e00_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0e00_0000,
+    ))
+    .start()
+    .get();
 const CLIENT_STRIDE: u64 = 0x0000_0000_0010_0000;
 
 /// Bring-up failures, reported in a `0xDEAD_...` word so a failure names its step instead of hanging.
@@ -171,7 +183,7 @@ fn flush(damage: Rect) {
 /// over the shared doorbell.
 ///
 /// `FOCUS_NEXT` moves focus, which is the compositor's decision and nobody else's. Every other byte
-/// goes to the focused client as `terminal_contract::Operation::BYTES`, the terminal contract's driver half
+/// goes to the focused client as `moho_abi::terminal::Operation::BYTES`, the terminal contract's driver half
 /// verbatim, so a terminal is a client of this compositor without either contract changing.
 fn drain_input(focusable: usize, focus: &mut u32) {
     let mut head = rd32(RING_VA + ring::HEAD);
@@ -212,7 +224,7 @@ fn drain_input(focusable: usize, focus: &mut u32) {
             // client answers, and the answer is the flow control that keeps a fast source from
             // outrunning a slow client. It also means a focused client that stops answering stalls
             // this loop, which is the honest cost of one wait point (see the module note).
-            let w0 = terminal_contract::request(terminal_contract::Operation::BYTES, 1)
+            let w0 = moho_abi::terminal::request(moho_abi::terminal::Operation::BYTES, 1)
                 .expect("a count the operation takes");
             let _ = call(INPUT + *focus as u64, w0, byte as u64);
         }

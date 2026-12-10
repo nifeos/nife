@@ -15,7 +15,8 @@ scope, so its provenance is this paragraph.
 **What counts**: in a Rust file under `components/src/`, a call `PAIR_PAGES.page(0x`,
 `RUNTIME_WINDOWS.page(0x` or `SERVICE_WINDOWS.page(0x` (the bands of `moho_abi::layout`) outside a
 `//` comment, with any whitespace between the parenthesis and the
-literal. Each such call places a window at a number the component compiled in.
+literal. The literal may be wrapped in the address type the band takes,
+`memory_address_kinds::VirtualCpuAddress::new(0x` or `VirtualCpuAddress::new(0x`. Each such call places a window at a number the component compiled in.
 
 **The ratchet.** A count over `CEILING` fails: a change added a literal window address. A count
 under it fails too, naming the new count, so the change that converts a component lowers `CEILING`
@@ -43,7 +44,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCOPE = os.path.join('components', 'src')
 # Whitespace, newlines included, may sit around the `.` and inside the parenthesis: rustfmt breaks
 # a long chain before `.page(`.
-CALL = re.compile(r'\b(?:PAIR_PAGES|RUNTIME_WINDOWS|SERVICE_WINDOWS)\s*\.page\(\s*0x')
+CALL = re.compile(
+    r'\b(?:PAIR_PAGES|RUNTIME_WINDOWS|SERVICE_WINDOWS)\s*\.page\(\s*'
+    r'(?:(?:memory_address_kinds\s*::\s*)?VirtualCpuAddress\s*::\s*new\(\s*)?0x'
+)
 
 
 def hits(text):
@@ -81,6 +85,9 @@ def selftest():
         ('let a = RUNTIME_WINDOWS // .page(0x1)\n    .page(BASE);', 0),
         ('let a = RUNTIME_WINDOWS.page( 0x1000_0000);', 1),
         ('const B: Window = SERVICE_WINDOWS.page(0x10);', 1),
+        ('let a = PAIR_PAGES.page(memory_address_kinds::VirtualCpuAddress::new(0x10));', 1),
+        ('let a = PAIR_PAGES\n    .page(VirtualCpuAddress::new(\n        0x10,\n    ));', 1),
+        ('let a = PAIR_PAGES.page(VirtualCpuAddress::new(BASE));', 0),
         ('// PAIR_PAGES.page(0x0098_0000) in a comment', 0),
         ('let x = PAIR_PAGES.page(BASE);', 0),
         ('let y = MY_PAIR_PAGES.page(0x10);', 0),
