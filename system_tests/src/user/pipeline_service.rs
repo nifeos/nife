@@ -12,11 +12,17 @@ const ROLE_PIPELINE: u64 = 3;
 
 /// The VAs the shell hardcodes for its terminal pages. Must match components/src/swish.rs.
 const OUT_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00c0_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00c0_0000,
+    ))
+    .start()
+    .get();
 const LINE_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00b0_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00b0_0000,
+    ))
+    .start()
+    .get();
 
 /// The budget the shell mints its pipes out of, and the region of the job it holds (milestone 933 (every job is built the way a supervised job is)).
 /// Each pipeline and each job splits a region off this and gives it back, so one number covers a
@@ -113,8 +119,11 @@ const ROLE_TIMING: u64 = 5;
 /// `SH_CLOCK_VA` and `crates/system_initializer`'s. **Not** `date`'s `CLOCK_VA`: that is where a
 /// *child* maps one, and the shell already has the terminal's output frame at that address.
 const SH_CLOCK_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00d0_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00d0_0000,
+    ))
+    .start()
+    .get();
 
 /// **The same shell, one capability wider**: a directory at slot 4 and the page it shares with
 /// the FS server (milestone 50's `>` and `<`).
@@ -136,8 +145,11 @@ const ROLE_REDIRECT: u64 = 4;
 /// Where an FS client maps the page it shares with the FS server (`fs_service`'s
 /// `FILE_VA_CLIENT`, and `components/src/swish.rs`'s `FS_VA`).
 const FS_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_0060_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0060_0000,
+    ))
+    .start()
+    .get();
 
 fn start_with(
     role: u64,
@@ -334,8 +346,8 @@ pub fn transcript(w: &Wiring, sentinel: &[u8], out: &mut [u8]) -> usize {
         else {
             panic!("the shell sent the terminal something that was not a CALL");
         };
-        let n = terminal_contract::len(w0);
-        if terminal_contract::operation(w0) == terminal_contract::Operation::WRITE {
+        let n = moho_abi::terminal::len(w0);
+        if moho_abi::terminal::operation(w0) == moho_abi::terminal::Operation::WRITE {
             let mut buf = TRANSCRIPT.lock();
             let at = WRITTEN.load(Ordering::SeqCst);
             let n = n.min(buf.len().saturating_sub(at));

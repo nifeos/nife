@@ -2,8 +2,9 @@
 //! (`machine_discovery::unconfined_direct_memory_access`).
 
 use machine_discovery::unconfined_direct_memory_access::{
-    Board, Driver, Refusal, Verdict, bench_proof_holds, board_from_root_compatible, decide,
-    is_bench_proven, line, owner_has_opted_in,
+    BENCH_BUILD_MARKER, Board, Driver, Refusal, Verdict, bench_proof_holds,
+    board_from_root_compatible, carries_bench_build_marker, decide, driver_named, is_bench_proven,
+    is_bench_proven_or_under_test, line, owner_has_opted_in,
 };
 
 /// The proofs the kernel holds today: the GMAC and the SD/MMC host on the VisionFive 2.
@@ -211,52 +212,70 @@ fn each_line_names_the_device_and_what_the_owner_may_do() {
     }
 }
 
-/// The whole table for an image that may be a bench probe: proof, word and probe marker, on a
-/// device nothing confines. Only the probe marker changes an answer, and only where the proof is
-/// the one thing missing; the owner's word is never waived, and an IOMMU's confinement is never
-/// reported as unproven.
+/// Every driver's word names that driver, and nothing else names one: not a prefix, not a longer
+/// word, not the empty word.
 #[test]
-fn a_probe_image_waives_only_the_proof_and_says_so() {
-    use machine_discovery::unconfined_direct_memory_access::decide_in_probe_image as decide_probe;
-    for proven in [false, true] {
-        for word in [false, true] {
-            for probe in [false, true] {
-                let want = match (proven, word, probe) {
-                    (false, true, true) => Verdict::UnconfinedUnproven,
-                    _ => decide(false, proven, word),
-                };
-                assert_eq!(decide_probe(false, proven, word, probe), want);
-            }
-        }
+fn every_word_names_its_driver_and_no_other_word_names_one() {
+    for d in Driver::ALL {
+        assert_eq!(driver_named(d.word().as_bytes()), Some(d), "{d:?}");
     }
-    assert_eq!(
-        decide_probe(false, false, false, true),
-        Verdict::Refused(Refusal::NoOwnerOptIn)
-    );
-    assert_eq!(
-        decide_probe(false, false, true, false),
-        Verdict::Refused(Refusal::NoBenchProof)
-    );
-    assert_eq!(
-        decide_probe(false, true, true, true),
-        Verdict::UnconfinedByOwner
-    );
-    for (p, o, probe) in [
-        (false, true, true),
-        (false, false, true),
-        (true, true, true),
+    for word in [
+        &b""[..],
+        b"usb",
+        b"usb_host_",
+        b"e1000",
+        b"E1000E",
+        b"usb_host,e1000e",
     ] {
-        assert_eq!(decide_probe(true, p, o, probe), Verdict::Confined);
+        assert_eq!(driver_named(word), None, "{word:?}");
     }
 }
 
+/// A bench build's driver under test counts as proven on a board a proof can name, and nowhere
+/// else; every other driver keeps the table's answer, and a build with no driver under test is
+/// the table alone.
 #[test]
-fn an_unproven_run_is_logged_as_unproven() {
-    let text = line(Driver::UsbHost, Verdict::UnconfinedUnproven)
-        .unwrap()
-        .to_string();
-    assert!(
-        text.contains("UNPROVEN") && text.contains("UNCONFINED"),
-        "{text}"
-    );
+fn the_driver_under_test_is_proven_only_on_a_known_board() {
+    let board = Some(Board::VisionFive2);
+    assert!(is_bench_proven_or_under_test(
+        PROOFS,
+        Some(Driver::UsbHost),
+        board,
+        Driver::UsbHost
+    ));
+    assert!(!is_bench_proven_or_under_test(
+        PROOFS,
+        Some(Driver::UsbHost),
+        None,
+        Driver::UsbHost
+    ));
+    assert!(!is_bench_proven_or_under_test(
+        PROOFS,
+        Some(Driver::UsbHost),
+        board,
+        Driver::E1000e
+    ));
+    for d in Driver::ALL {
+        for b in [None, board] {
+            assert_eq!(
+                is_bench_proven_or_under_test(PROOFS, None, b, d),
+                bench_proof_holds(PROOFS, b, d),
+                "{d:?} {b:?}"
+            );
+        }
+    }
+}
+
+/// The release check finds the marker wherever it sits in an image, and an image without it
+/// passes, including one holding a prefix of it.
+#[test]
+fn the_release_check_finds_the_bench_build_marker() {
+    let mut image = vec![0u8; 64];
+    assert!(!carries_bench_build_marker(&image));
+    image.extend_from_slice(&BENCH_BUILD_MARKER.as_bytes()[..BENCH_BUILD_MARKER.len() - 1]);
+    assert!(!carries_bench_build_marker(&image));
+    image.extend_from_slice(BENCH_BUILD_MARKER.as_bytes());
+    image.extend_from_slice(b"usb_host\0");
+    assert!(carries_bench_build_marker(&image));
+    assert!(!carries_bench_build_marker(b""));
 }

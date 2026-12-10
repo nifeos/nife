@@ -17,6 +17,8 @@ use crate::sched;
 // The methods, one child module per object family, for §282 (when a file is split, the parent
 // becomes an index).
 mod address_space;
+#[cfg(feature = "system_tests")]
+pub use address_space::LIST_ENTRY_BUDGET;
 mod arguments;
 mod memory_region;
 mod object_methods;

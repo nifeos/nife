@@ -6,7 +6,7 @@
 //! compositor, and that mapping is its power to type (DECISIONS §33 (the compositor's authority is
 //! memory, not messages)): the doorbell it rings is content-free, and focus is the compositor's
 //! decision. In [`MODE_DIRECT`], for a boot with one terminal, it holds one fixed `CALL` capability
-//! to `line_editor` and sends the UART driver's [`terminal_contract::Operation::BYTES`] framing:
+//! to `line_editor` and sends the UART driver's [`moho_abi::terminal::Operation::BYTES`] framing:
 //! narrower authority, not looser. See notes/line-discipline.md and nifeos/record:notes/glyphs.md.
 
 //! Reuse: write, under §46 (thin primitives or whole subsystems). Ruled by calef on 2026-10-24
@@ -39,7 +39,7 @@
 
 use components::virtual_io_direct_transport::{self as direct, EitherGrant};
 use driver_process_contract::device_hand_off::{DirectRole, KeyboardRole};
-use terminal_contract as proto;
+use moho_abi::terminal as proto;
 use user_mode_runtime::mapped_window::{MappedWindow, PAGE_BYTES};
 use user_mode_runtime::virtual_io::virtual_io_ring_barrier;
 use user_mode_runtime::{call, interrupt_acknowledge, interrupt_wait, send};
@@ -70,12 +70,18 @@ const MODE_DIRECT: u64 = KeyboardRole::Direct as u64;
 /// Where the kernel maps a mediated grant's DMA page, and the compositor's input ring. A direct
 /// grant's region is where its startup page says.
 const DMA_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_0090_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0090_0000,
+    ))
+    .start()
+    .get();
 /// The input ring, mapped in [`MODE_RING`] only and shared with the compositor and nobody else.
 const RING_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_0082_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0082_0000,
+    ))
+    .start()
+    .get();
 
 /// The DMA page, bounds-checked (milestone 139 (drive the unsafe count down)).
 fn dma() -> MappedWindow {

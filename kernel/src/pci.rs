@@ -1574,7 +1574,7 @@ const JH7110_MARKER: &str = "  jh7110 pcie:";
 ///   VL805 firmware either. Port 0's U-Boot node (PERST# pin 26) is a bench edit. All of it is in
 ///   `notes/vl805-behind-jh7110-port-zero.md`.
 /// - An xHCI controller with no IOMMU needs the owner's word, and a proof entry (none yet) or a
-///   `usb_host_probe` image, which logs it UNPROVEN.
+///   bench build with `NIFE_BENCH_DRIVER_UNDER_TEST=usb_host`.
 #[cfg(target_arch = "riscv64")]
 pub(crate) fn bring_up_jh7110_root_port() {
     let mut tree_printed = false;

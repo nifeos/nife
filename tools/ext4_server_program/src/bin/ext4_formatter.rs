@@ -64,7 +64,10 @@ const REPORT: u64 = 3;
 const BLK_PAGE_FRAME: u64 = 4;
 
 /// Where this program maps the page it shares with the block server, where `mkfs` maps it.
-const BLK_PAGE: u64 = moho_abi::layout::SERVICE_WINDOWS.page(0x5000_0000).start();
+const BLK_PAGE: u64 = moho_abi::layout::SERVICE_WINDOWS
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x5000_0000))
+    .start()
+    .get();
 
 /// One block of the block capability, in bytes, and one filesystem block of the format.
 const BLOCK: usize = block::BLOCK_BYTES;

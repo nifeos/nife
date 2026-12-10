@@ -565,8 +565,11 @@ where
     // 8. The virtio-mmio window, only where the device tree names the bus: elsewhere that address
     //    may be RAM already mapped in step 1 (nifeos/record:notes/visionfive2.md).
     let named = crate::device_tree().is_ok_and(|dt| {
-        let mut slot = [device_tree_blob::Region::new(0, 0); 1];
-        matches!(dt.node_register_regions_compatible(b"virtio,mmio", &mut slot), Ok(n) if n >= 1)
+        // Whether a transport has a register block, not where: the window mapped is the constant
+        // above, so no bus address is read here and none needs translating.
+        let mut slot = [device_tree_blob::BusRegion::default(); 1];
+        dt.find_compatible(b"virtio,mmio")
+            .is_some_and(|transport| matches!(transport.register_regions(&mut slot), Ok(1..)))
     });
     if named {
         direct_map(
@@ -930,6 +933,22 @@ pub fn translate_at(root: u64, va: u64) -> Option<(u64, Flags)> {
     // SAFETY: `root` is a page table; the direct map makes `phys_to_ptr` valid; no allocation.
     let mapper = unsafe { Mapper::<_, _, Format>::new(root, Half::Low, || None, phys_to_ptr) };
     mapper.translate(va)
+}
+
+/// **The first page mapped at or above `cursor` in the user tables at `root`, reading at most
+/// `budget` entries**, for `moho_abi::address_space::LIST`. Reads the tables in memory and touches
+/// no register. The caller holds the lock that keeps `root`'s tables alive (`revoke`'s `SPACES`).
+/// See `page_tables::Mapper::next_mapped`.
+///
+/// Name: provisional, minted 2026-12-10 (UTC) by milestone/1248-list-cursor-is-a-user-address.
+pub(crate) fn next_mapped_at(
+    root: u64,
+    cursor: u64,
+    budget: usize,
+) -> Result<page_tables::NextMapped, page_tables::MapError> {
+    // SAFETY: `root` is a live user root; the direct map makes `phys_to_ptr` valid; no allocation.
+    let mapper = unsafe { Mapper::<_, _, Format>::new(root, Half::Low, || None, phys_to_ptr) };
+    mapper.next_mapped(cursor, budget)
 }
 
 /// A run of user pages mapped into the current space, invalidated once when it drops, for

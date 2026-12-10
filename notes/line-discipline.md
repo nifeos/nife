@@ -200,7 +200,7 @@ Its limits, which `components/src/graphical_terminal.rs` lists as BUGS:
 - A session runs no program. Its lines are echoed and nothing else.
 - Arm 1 has no line editing. The only edits are `^C` and retyping.
 - Arm 1 can switch the boot discipline's mode under the shell. Slot 2 on that arm is the boot
-  discipline's endpoint badged `terminal_contract::RAW_ONLY_BADGE`, under milestone 709 (a
+  discipline's endpoint badged `moho_abi::terminal::Badge::RAW_ONLY`, under milestone 709 (a
   graphical terminal session on the no-keyboard arm holds only the raw half of the boot discipline).
   So a session can neither type nor take a line the boot shell reads, and cannot print to the UART.
   Flipping the mode while the shell is between reads abandons what the shell had half typed and

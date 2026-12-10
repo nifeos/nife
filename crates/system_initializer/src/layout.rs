@@ -9,8 +9,10 @@ use super::*;
 
 /// Where the kernel maps the initial ramdisk archive, read-only. Must match
 /// `kernel::user::INITIAL_RAMDISK_VIRTUAL_ADDRESS`.
-pub(super) const INITIAL_RAMDISK_VIRTUAL_ADDRESS: u64 =
-    moho_abi::layout::RUNTIME_WINDOWS.page(0x2000_0000).start();
+pub(super) const INITIAL_RAMDISK_VIRTUAL_ADDRESS: u64 = moho_abi::layout::RUNTIME_WINDOWS
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x2000_0000))
+    .start()
+    .get();
 
 /// Stack pages every child the progenitor builds gets, mapped down from
 /// `supervision_contract::CHILD_STACK_VA`; measured, with four pages of headroom.
@@ -36,12 +38,18 @@ pub const SHELL_STACK_PAGES: u64 = 28;
 
 /// Where a child that declares a clock maps it, read-only. Must match `components/src/date.rs`'s
 /// `CLOCK_VA` and `kernel/src/user/clock_service.rs`.
-pub(super) const CHILD_CLOCK_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x00c0_0000).start();
+pub(super) const CHILD_CLOCK_VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x00c0_0000))
+    .start()
+    .get();
 
 /// Where a child that declares the inert-configuration page maps it, read-only (DECISIONS §111
 /// (inert configuration is a validated page)). Must match `components/src/printenv.rs`'s
 /// `CONFIG_VA`. `std_service.rs`'s `CONFIG_PAGE_STD` is another wiring's, and need not agree.
-pub(super) const CHILD_CONFIG_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x00e0_0000).start();
+pub(super) const CHILD_CONFIG_VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x00e0_0000))
+    .start()
+    .get();
 
 /// **Whether the boot prompt's session is handed the machine statistics page**: the owner's
 /// switch for DECISIONS §225 (`free` sees the machine and your share) part 2, which grants the page
@@ -58,23 +66,44 @@ pub const GRANT_MACHINE_PAGE: bool = true;
 /// Where a supervised (interruptible) child maps its shared job frame (DECISIONS §24
 /// (interrupting the foreground process)). Must match `interrupt_heeder.rs` and
 /// `interrupt_ignorer.rs`'s `JOB_PAGE_FRAME_VA`.
-pub(super) const CHILD_JOB_PAGE_FRAME_VA: u64 =
-    moho_abi::layout::PAIR_PAGES.page(0x0030_0000).start();
+pub(super) const CHILD_JOB_PAGE_FRAME_VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x0030_0000))
+    .start()
+    .get();
 
-/// Pages of untyped split off our own budget and handed the shell, which endows the programs it
-/// spawns (`run --mem N`) from it. A session budget, not a renewable one. The number is
-/// [`spawn_protocol::SHELL_BUDGET_PAGES`], which the shell reads too.
-pub(super) const SH_BUDGET_PAGES: u64 = spawn_protocol::SHELL_BUDGET_PAGES;
+/// **The pages of untyped split off our own budget and handed the shell**, which builds every
+/// program it runs from them: the caller pays (the image-bound ruling of 2026-12-09 UTC). `free`
+/// is what the construction budget has left once every other boot server is built; the pools
+/// `give_away_budget` keeps ([`KEPT_POOL_PAGES`]) come off
+/// it, and the shell gets half the rest (maintainer provisional), so the machine's memory decides
+/// how large a program the shell can run. Never less than
+/// [`spawn_protocol::SHELL_BUDGET_PAGES`], which a boot that cannot give stops at. A session
+/// budget, not a renewable one; the shell reads its size back from the region.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/spawn-image-ceiling.
+pub(super) const fn shell_budget_pages(free: u64) -> u64 {
+    let half = free.saturating_sub(KEPT_POOL_PAGES) / 2;
+    if half > spawn_protocol::SHELL_BUDGET_PAGES {
+        half
+    } else {
+        spawn_protocol::SHELL_BUDGET_PAGES
+    }
+}
 
 /// **What the progenitor keeps for itself after the boot servers are up**: the page tables
 /// reaching the loader's scratch window, which must never come out of a child's region, and the
 /// building of `job_undertaker`. The scratch window's tables cost at most
-/// `process_builder::SCRATCH_TABLE_PAGES`, and the assertion below keeps that half spoken for.
+/// `process_builder::SCRATCH_TABLE_PAGES` and the one table above them, and the assertion below
+/// keeps twice that spoken for, and the tables of the window an activation's bytes are copied
+/// into besides.
 /// See `nifeos/record:notes/system-initializer/budgets.md`.
 ///
 /// Name: ratified 2026-10-18 (calef: "Progenitors numbers are ratified."), replacing `INIT_OWN_PAGES`.
-pub const PROGENITOR_RESERVED_PAGES: u64 = 128;
-const _: () = assert!(PROGENITOR_RESERVED_PAGES >= 2 * process_builder::SCRATCH_TABLE_PAGES);
+pub const PROGENITOR_RESERVED_PAGES: u64 = 192;
+const _: () = assert!(
+    PROGENITOR_RESERVED_PAGES
+        >= 2 * (process_builder::SCRATCH_TABLE_PAGES + 1) + STAGING_TABLE_PAGES
+);
 
 /// **One job's region**: everything a spawned program is made of, so a single reclaim frees all of
 /// it. Spent per live job, not per job ever run. Counted from the largest debug image the prompt
@@ -101,13 +130,19 @@ pub(super) const CARETAKER_STACK_PAGES: u64 = 4;
 ///
 /// One address for both, because a request travels caretaker-to-server and program-to-caretaker
 /// through the same frame.
-pub(super) const FS_CLIENT_PAGE_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0060_0000).start();
+pub(super) const FS_CLIENT_PAGE_VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x0060_0000))
+    .start()
+    .get();
 
 /// **Where a caretaker reads its grant page, read-only**: the granted directory's name and, for
 /// `fs_nameset_caretaker`, the name set (`caretaker_start_conventions::grant::write_page`).
 pub(super) const GRANT_PAGE_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(caretaker_start_conventions::grant::PAGE_VIRTUAL_ADDRESS)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        caretaker_start_conventions::grant::PAGE_VIRTUAL_ADDRESS,
+    ))
+    .start()
+    .get();
 
 /// **The job pool**: six live native jobs and one `std` program's region
 /// ([`program_table::STD_REGION_PAGES`]). Small on purpose: `script/swish-check` runs more jobs
@@ -115,44 +150,61 @@ pub(super) const GRANT_PAGE_VA: u64 = moho_abi::layout::PAIR_PAGES
 /// that gate. See `nifeos/record:notes/system-initializer/budgets.md`.
 pub const JOBS_BUDGET_PAGES: u64 = program_table::JOB_POOL_PAGES;
 
-/// **The image pool** (a provisional name), apart from [`JOBS_BUDGET_PAGES`], where an image run by
-/// path or installed is staged and built: the largest image twice (the child's pages, and the copy
-/// §219 (how the shell names an installed program to the spawner) has us hash), a `std` heap, and
-/// two generations of the installed-programs table at their bound (the live one an image is
-/// vouched against, and the next one an install writes beside it; milestone 1009 (a generation of the installed-programs table grows past one page)).
+/// **The largest image the progenitor builds, in pages** (64 MiB; the image-bound ruling of
+/// 2026-12-09 UTC). The progenitor's own build ceiling, kept out of every contract, so a caller
+/// learns it only as [`spawn_protocol::SPAWN_TOO_LARGE`] and a later build may raise it. What an
+/// image costs is its caller's: its frames, and the child's pages in the region the caller
+/// delegates. The ceiling bounds only what the progenitor itself holds for one, a scratch-window
+/// view of each frame while the image is laid.
 ///
-/// # BUGS
-///
-/// - The image is held three times while a child is built (`nifeos/record:notes/system-initializer/budgets.md`).
-/// - Reserved at boot, not borrowed, whether or not an image ever runs.
-pub const IMAGE_POOL_PAGES: u64 = program_table::image_region_pages(
-    spawn_protocol::IMAGE_MAXIMUM_PAGES,
-    moho_abi::grant::StartupContract::Std,
-    JOB_REGION_PAGES,
-) + spawn_protocol::IMAGE_MAXIMUM_PAGES
-    + 2 * installed_programs::GENERATION_MAXIMUM_PAGES as u64;
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/spawn-image-ceiling; its value is
+/// maintainer provisional.
+pub const IMAGE_BUILD_CEILING_PAGES: u64 = 16_384;
 
-/// **Everything both pools can have built at once, and an image request's views, fit in half the
-/// loader's scratch window**: a job's pages stay mapped there until its region is destroyed. The
-/// other half is the boot servers', unmeasured; see `nifeos/record:notes/system-initializer/budgets.md`.
+/// **The installed-programs table's two generations, in the progenitor's fixed reserve** (a
+/// provisional name): the live one an image is vouched against and its grants read from, and the
+/// next one an install writes beside it, each at its bound (milestone 1009 (a generation of the
+/// installed-programs table grows past one page)). Apart from every pool a caller pays for, so
+/// reading the table never depends on what a request brought (ruled 2026-12-09 UTC, maintainer
+/// provisional).
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/spawn-image-ceiling.
+pub const TABLE_GENERATIONS_PAGES: u64 = 2 * installed_programs::GENERATION_MAXIMUM_PAGES as u64;
+
+/// **The pools the progenitor splits off its construction budget after the shell's**, at the
+/// giveaway: its own reserve, the job pool and the table reserve.
+/// [`shell_budget_pages`] leaves them out of what it halves.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/spawn-image-ceiling.
+pub(super) const KEPT_POOL_PAGES: u64 =
+    PROGENITOR_RESERVED_PAGES + JOBS_BUDGET_PAGES + TABLE_GENERATIONS_PAGES;
+
+/// **The job pool built at once and the largest image's views fit in three quarters of the
+/// loader's scratch window**: an image's frames stay mapped there while it is laid, one view each,
+/// and a job's pages while it is built. The last quarter is the boot servers', unmeasured; see
+/// `nifeos/record:notes/system-initializer/budgets.md`.
 const _: () = assert!(
-    JOBS_BUDGET_PAGES + IMAGE_POOL_PAGES + spawn_protocol::IMAGE_MAXIMUM_PAGES
-        <= process_builder::SCRATCH_WINDOW_PAGES / 2
+    JOBS_BUDGET_PAGES + IMAGE_BUILD_CEILING_PAGES <= process_builder::SCRATCH_WINDOW_PAGES * 3 / 4
 );
 
 /// Where the progenitor maps the shell's output frame in **its own** address space, to print the one line it
 /// ever prints (the dropped-authority negative control). Well clear of the progenitor's segments, its stack,
-/// and the loader's scratch window at `0x1000_0000`.
+/// and the loader's scratch window above 4 GiB.
 ///
 /// Name: ratified 2026-10-18 (calef: "Progenitors numbers are ratified."), replacing `INIT_OUT_VA`.
-pub(super) const PROGENITOR_SHELL_OUTPUT_VIRTUAL_ADDRESS: u64 =
-    moho_abi::layout::PAIR_PAGES.page(0x0f00_0000).start();
+pub(super) const PROGENITOR_SHELL_OUTPUT_VIRTUAL_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x0f00_0000))
+    .start()
+    .get();
 
 /// Where the progenitor briefly maps the virtio-rng DMA page, in **its own** address space, to read
 /// [`DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET`] back out before handing the
 /// same frame on to entropy. Given up with `UNMAP` the moment the offset is read (§249 (a running
 /// address space stays nameable)).
-pub(super) const RNG_DMA_PEEK_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0f10_0000).start();
+pub(super) const RNG_DMA_PEEK_VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x0f10_0000))
+    .start()
+    .get();
 
 /// The DMA region's own physical base, written inside the page itself at its last eight bytes
 /// (`moho_abi::virtual_io::DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET`, which carries the
@@ -162,8 +214,11 @@ pub(super) const DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET: 
 
 /// Where entropy maps its own DMA page. Must match `components/src/entropy.rs`'s `DMA_VA`.
 pub(super) const RNG_DMA_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_0090_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0090_0000,
+    ))
+    .start()
+    .get();
 
 /// `components/src/entropy.rs`'s `MODE_VIRTUAL_IO`: a spawner's understanding with the one program it
 /// spawns, not a contract between two user programs, so rule 7 does not make it a crate.
@@ -179,13 +234,19 @@ pub(super) const RNG_MODE_INSTRUCTION: u64 = 1;
 /// Where this process briefly maps the network card's DMA page to read
 /// [`DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET`] back out,
 /// [`RNG_DMA_PEEK_VA`]'s twin: given up with `UNMAP` once the offset is read.
-pub(super) const NET_DMA_PEEK_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0f30_0000).start();
+pub(super) const NET_DMA_PEEK_VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x0f30_0000))
+    .start()
+    .get();
 
 /// Where `net_stack` maps its DMA page. Must match `components/src/virtual_io_net_transport.rs`'s `DMA_VA`, the
 /// same kernel-and-spawner convention [`RNG_DMA_VA`] is.
 pub(super) const NET_DMA_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_0090_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0090_0000,
+    ))
+    .start()
+    .get();
 
 /// `net_stack`'s heap budget, in pages: matches
 /// `kernel::user::virtual_io_service::NET_SERVER_BUDGET_PAGES`, which carries the measurement. A
@@ -227,10 +288,16 @@ pub(super) const LINE_EDITOR_MODE_CONSOLE: u64 = 0;
 pub(super) const LINE_EDITOR_MODE_DISPLAY: u64 = 1;
 
 // The VAs each program hardcodes; they must match console.rs / input.rs / line_editor.rs / swish.rs.
-pub(super) const CON_SHARED_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0060_0000).start(); // console reads text here; line_editor writes it
+pub(super) const CON_SHARED_VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x0060_0000))
+    .start()
+    .get(); // console reads text here; line_editor writes it
 /// Where the console maps the page `display_terminal` reads an `Operation::WRITE`'s bytes from, when a
 /// screen was wired beside the UART. Must match `components/src/console.rs`'s `SCREEN_OUT_VA`.
-pub(super) const CON_SCREEN_OUT_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0068_0000).start();
+pub(super) const CON_SCREEN_OUT_VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x0068_0000))
+    .start()
+    .get();
 /// `console.rs`'s own `MODE_SCREEN`: [`LINE_EDITOR_MODE_CONSOLE`]'s reasoning, one program over.
 /// `0`, what every other boot passes, is the UART alone.
 pub(super) const CONSOLE_MODE_SCREEN: u64 = 1;
@@ -238,28 +305,52 @@ pub(super) const CONSOLE_MODE_SCREEN: u64 = 1;
 /// `components/src/system_log.rs`'s `MODE_KERNEL`.
 pub(super) const LOG_MODE_KERNEL: u64 = 1;
 /// Where `system_log` finds the kernel's ring, read-only. Must match its `RING_VA`.
-pub(super) const LOG_RING_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0070_0000).start();
+pub(super) const LOG_RING_VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x0070_0000))
+    .start()
+    .get();
 /// Where `system_log` finds the kernel ring's cursor page. Must match its `CURSOR_VA`.
-pub(super) const LOG_CURSOR_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0080_0000).start();
+pub(super) const LOG_CURSOR_VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x0080_0000))
+    .start()
+    .get();
 
 // The two UART mappings are aarch64/riscv64 only: x86 holds COM1 as a port range, which has no page
 // to map (milestone 299), so on that architecture these VAs name nothing and the console/input
 // drivers hold the port capability instead.
 #[cfg_attr(target_arch = "x86_64", allow(dead_code))]
-pub(super) const CON_UART_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0070_0000).start(); // console's UART mapping
+pub(super) const CON_UART_VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x0070_0000))
+    .start()
+    .get(); // console's UART mapping
 // line_editor's own pages (the shell's text in, completed lines out) are declared with it now, in
 // `line_editor_component`, and `terminal_supervisor` maps them.
 #[cfg_attr(target_arch = "x86_64", allow(dead_code))]
-pub(super) const IN_UART_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x00a0_0000).start(); // input driver's UART mapping
-pub(super) const SH_OUT_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x00c0_0000).start(); // the shell's view of the TERM_OUT frame (swish.rs OUT_VA)
-pub(super) const LINE_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x00b0_0000).start(); // the shell's view of the TERM_IN frame
-pub(super) const SH_FS_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0060_0000).start(); // the shell's half of the FS contract (swish.rs FS_VA)
+pub(super) const IN_UART_VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x00a0_0000))
+    .start()
+    .get(); // input driver's UART mapping
+pub(super) const SH_OUT_VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x00c0_0000))
+    .start()
+    .get(); // the shell's view of the TERM_OUT frame (swish.rs OUT_VA)
+pub(super) const LINE_VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x00b0_0000))
+    .start()
+    .get(); // the shell's view of the TERM_IN frame
+pub(super) const SH_FS_VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x0060_0000))
+    .start()
+    .get(); // the shell's half of the FS contract (swish.rs FS_VA)
 
 /// Where the **shell** maps its own read-only clock (milestone 86). Must match swish.rs's
 /// `SH_CLOCK_VA`. A different address from [`CHILD_CLOCK_VA`], because that is where a *child* maps
 /// its clock and the shell already maps the terminal's output frame there; two address spaces may
 /// agree on an address, one may not.
-pub(super) const SH_CLOCK_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x00d0_0000).start();
+pub(super) const SH_CLOCK_VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x00d0_0000))
+    .start()
+    .get();
 
 // -------------------------------------------------------------------------------------------
 // The login stack of milestone 49 (users and attribution): credentialer, identity_provisioner,
@@ -269,38 +360,59 @@ pub(super) const SH_CLOCK_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x00d0_000
 /// Where `credentialer` maps its own provision page. Must match `components/src/credentialer.rs`'s own
 /// `PROV_VA`.
 pub(super) const CRED_SVC_PROV_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00e0_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00e0_0000,
+    ))
+    .start()
+    .get();
 /// Where `credentialer` maps its own verify page. Must match the same file's `VERIFY_VA`.
 pub(super) const CRED_SVC_VERIFY_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00e1_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00e1_0000,
+    ))
+    .start()
+    .get();
 /// Where `login` maps its relay of the verify page (the same physical frame as
 /// [`CRED_SVC_VERIFY_VA`], mapped into a different address space). Must match `components/src/login.rs`'s
 /// own `CRED_VA`.
 pub(super) const LOGIN_CRED_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00e3_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00e3_0000,
+    ))
+    .start()
+    .get();
 /// Where `identity_provisioner` maps the identity/secret this boot stages for it. Must match
 /// `components/src/identity_provisioner.rs`'s own `REQ_VA`.
 pub(super) const IDP_REQ_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00e4_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00e4_0000,
+    ))
+    .start()
+    .get();
 /// Where `identity_provisioner` maps `credentialer`'s provision page (the same physical frame as
 /// [`CRED_SVC_PROV_VA`]). Must match the same file's own `PROV_VA`.
 pub(super) const IDP_PROV_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00e0_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00e0_0000,
+    ))
+    .start()
+    .get();
 /// Where `identity_provisioner` maps the file service's shared page. Must match the same file's own
 /// `FS_VA`.
 pub(super) const IDP_FS_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00e5_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00e5_0000,
+    ))
+    .start()
+    .get();
 /// Where this process briefly maps the page it stages `identity_provisioner`'s request into, in its
 /// own address space, before delegating the same physical frame on. Distinct from every VA above
 /// (those are addresses inside a *child's* address space); in the same scratch family as
 /// [`RNG_DMA_PEEK_VA`] and [`PROGENITOR_SHELL_OUTPUT_VIRTUAL_ADDRESS`].
-pub(super) const PROVISION_SCRATCH_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0f20_0000).start();
+pub(super) const PROVISION_SCRATCH_VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x0f20_0000))
+    .start()
+    .get();
 
 /// `credentialer`'s own construction budget, in pages: matches
 /// `kernel::user::credential_service::CRED_BUDGET_PAGES` (6 MiB, sized from `credentialer::Cost::DEFAULT`'s

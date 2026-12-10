@@ -87,6 +87,12 @@ the gap. The queue's own Kani harness proves it keeps the survivors in FIFO orde
 tail back when the last node leaves. The cost is a walk to the victim, on a teardown path. The
 victim is compared by pointer and dereferenced only when the queue holds it.
 
+A third caller knows where its thread waits. A notification's bound receiver is, by
+`bound_receiver`'s test, still linked on the receiver queue it parked on, so its delivery calls
+`remove_receiver_unchecked`, which unlinks it in constant time through `Queue::remove_unchecked`
+without comparing or walking. The delivery runs under the IPC lock and, from a timer, with
+interrupts masked, where a walk past every receiver queued ahead would cost the most.
+
 They are two methods rather than one taking a queue. A single method would make the caller name
 the queue, which means trusting the victim's recorded `WaitRole`. The kernel records a `CALL`
 caller that met no server as a `Reply`, and that caller is on the sender queue, so the role is a

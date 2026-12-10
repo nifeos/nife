@@ -93,8 +93,11 @@ static HOLDS_RUN_UNVOUCHED: core::sync::atomic::AtomicBool =
 /// run-unvouched list** ([`listed`]). Below [`CRED_VA`] and the per-channel window above it, which
 /// is the only thing in this space that grows.
 const LIST_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00e2_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00e2_0000,
+    ))
+    .start()
+    .get();
 
 /// Whether [`LIST_VA`] holds the file page. Mapped once, at [`_start`], from [`OWN_UT_PAGES`]'
 /// region, before any session exists, so its page tables sit at the bottom of that watermark and
@@ -103,14 +106,20 @@ static LIST_MAPPED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicB
 
 /// The page shared with the credential service, for the relayed `VERIFY`.
 const CRED_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00e3_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00e3_0000,
+    ))
+    .start()
+    .get();
 /// The base of the scratch VA range [`connect`] takes one fresh page from per channel it mints: a
 /// VA is never reused, since `page_frame::MAP` refuses an already-mapped one and the page held a
 /// secret. Numbered in the same family as `credentialer.rs`'s request pages, in another process.
 const CONNECT_VA_BASE: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00e4_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00e4_0000,
+    ))
+    .start()
+    .get();
 /// One channel's whole cost: two `RETYPE_OBJECT`s (request, result), one `RETYPE` (the staging page),
 /// and the page tables `page_frame::MAP` needs for that page's own mapping. Three pages minimum,
 /// with margin over a tight count for the same reason [`CARETAKER_REGION_PAGES`] is (a region too
@@ -128,8 +137,11 @@ const CHANNEL_UT_PAGES: u64 = 32;
 /// `components/src/fs_subtree_caretaker.rs`'s `PAGE_VA` (the same address every caretaker in this tree
 /// uses, since the caretaker itself hardcodes it and this process copies its ELF, not its address).
 const CARETAKER_FS_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_0060_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0060_0000,
+    ))
+    .start()
+    .get();
 
 /// Where a built caretaker reads its grant page, read-only: the directory it narrows to
 /// (`caretaker_start_conventions::grant::write_page`).
@@ -161,7 +173,8 @@ fn grant_page(own_ut: u64, region: u64, name: &[u8]) -> Option<u64> {
 /// This process's own scratch: page tables for [`build_child`]'s own temporary mappings (never a
 /// child's), spent only by [`mint`]'s `build_child` calls. `supervision_contract::fill_and_map`'s
 /// scratch cursor wraps inside `SCRATCH_WINDOW`, so the most it can cost is `SCRATCH_TABLE_PAGES`
-/// (32); a whole aarch64 suite run measured one page, so 128 is margin, not a tight count. See
+/// (64) and the one table above them; a whole aarch64 suite run measured one page, so 128 is
+/// margin, not a tight count. See
 /// nifeos/record:notes/login/budgets-and-reclamation.md, "Four budgets, each with its own parent".
 const OWN_UT_PAGES: u64 = 128;
 

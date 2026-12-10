@@ -172,10 +172,10 @@ type can validate its length, so the obligation stays a sentence rather than an 
 
 ### The socket frame
 
-`socket_frame::Frame` reads `socket_contract`'s layout from one mapped page. Each address space maps
+`socket_frame::Frame` reads `moho_abi::socket`'s layout from one mapped page. Each address space maps
 its own copy wherever its image leaves room; the two sides share the layout, never the address. So
 the type is constructed with its base. It lives here rather than beside the offsets in
-`socket_contract` because it is built on `MappedWindow`, and a contract crate never links the
+`moho_abi::socket` because it is built on `MappedWindow`, and a contract crate never links the
 runtime: the dependency runs from this crate to that one.
 
 ## Clients of services

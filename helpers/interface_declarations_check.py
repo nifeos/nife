@@ -102,8 +102,8 @@ SERVED_TABLE = 'crates/system_initializer/src/served_interfaces.rs'
 # interface is a service's, judged at connect. A new interface the progenitor or kernel provides
 # joins both this set and `SERVED`.
 PROVIDED = {
-    'capability_manifest_note', 'moho_abi::counter_frequency', 'current_cpu_contract',
-    'moho_abi::environment', 'moho_abi::grant', 'moho_abi::program_argument', 'user_mode_runtime',
+    'capability_manifest_note', 'moho_abi::counter_frequency', 'moho_abi::current_cpu',
+    'moho_abi::environment', 'moho_abi::grant', 'moho_abi::program_argument', 'moho_abi::program_start',
     'moho_abi::interfaces_note', 'base_digest_contract', 'startup_page_contract',
     'boot_information_contract',
 }
@@ -112,6 +112,13 @@ RETIRED_LIST = re.compile(r'\bconst RETIRED\s*:\s*\[u64;\s*\d+\]\s*=\s*\[([^\]]*
 # Linked crates that define a run-time format exchanged between separately released parts, still
 # owed an `INTERFACE_ID` and a version. A crate leaves this table in the change that gives it both.
 OWED = {}
+
+# Rows the record carries before the `moho_abi` this tree pins has the module (provisional name,
+# minted 2026-12-10 UTC by lane pending-interface-rows). A crate's id needs its row first, so the
+# record adds the row and nife's pin follows; until the pin bump brings the module, the row names
+# a module this tree cannot carry yet. An entry leaves in the pull request that bumps the pin and
+# gives the module its `INTERFACE_ID`: while an entry's module carries one, the check fails.
+PENDING: set[str] = set()
 
 # Interfaces folded into a module of `moho_abi` by ruling 03b (2026-12-01 UTC) of milestone 1129
 # (the combine review: each crate's interface against the best in its space), each mapped to the
@@ -122,16 +129,10 @@ OWED = {}
 # crate at the revision the module was folded from. An entry leaves once nife no longer builds the
 # crate and the row names the module.
 FOLDED = {
-    # Folded by the ruling of 2026-12-07 (UTC) on milestone 1164 (`file_system_contract`: the release review's findings): both ids lived in one crate.
-    'moho_abi::block': 'file_system_contract::block',
-    'moho_abi::file_system': 'file_system_contract::file_system',
-    'moho_abi::byte_sink': 'byte_sink_contract',
-    'moho_abi::counter_frequency': 'counter_frequency_contract',
-    'moho_abi::entropy': 'entropy_contract',
-    'moho_abi::grant': 'grant_contract',
     'moho_abi::interfaces_note': 'interfaces_note',
-    # moho_abi holds the terminal module; the nife crate leaves with its own move.
-    'moho_abi::terminal': 'terminal_contract',
+    'moho_abi::current_cpu': 'current_cpu_contract',
+    'moho_abi::socket': 'socket_contract',
+    'moho_abi::program_start': 'user_mode_runtime',
 }
 
 # Linked crates that define no run-time format another released part reads: a Rust API only.
@@ -139,6 +140,8 @@ NOT_A_FORMAT = {
     'caretaker_start_conventions':
         'the words a starter hands a caretaker; the file protocol it serves is moho_abi::file_system\'s',
     'calendar': 'arithmetic on seconds and dates, with no peer',
+    'memory_address_kinds':
+        'distinct types for a CPU\'s, a device\'s and a physical address; no bytes cross a boundary',
     'domain_name_stub_resolver': 'RFC 1035, a format nife does not own, exchanged with name servers',
     'byte_glob': 'a pattern matcher on two byte strings, with no peer',
     'grant_plan': 'the shell\'s command-line planner; the format it plans to is moho_abi::grant\'s',
@@ -147,6 +150,8 @@ NOT_A_FORMAT = {
         'UEFI\'s on-disk table, whose revision the header carries; nife does not own the format',
     'master_boot_record':
         'the IBM PC\'s sector 0, a format nife does not own; read and written only through the disk',
+    'user_mode_runtime':
+        'the runtime a program starts in; the entry layout it implements is moho_abi::program_start\'s',
 }
 
 PATH = r'[a-z_][a-z0-9_]*(?:::[a-z_][a-z0-9_]*)*'
@@ -272,7 +277,7 @@ def crate_of(path):
     return path.split('::', 1)[0]
 
 
-def id_problems(found, rows, built, folded=FOLDED):
+def id_problems(found, rows, built, folded=FOLDED, pending=PENDING):
     """`found` maps each interface path in the tree to its `INTERFACE_ID` text; `rows` is the
     table; `built` is the crates the tree builds. Every number names one interface, once, and the
     tree and the table agree on every crate the tree builds."""
@@ -304,7 +309,12 @@ def id_problems(found, rows, built, folded=FOLDED):
     for text, paths in sorted(owners.items()):
         if len(paths) > 1 and not (len(paths) == 2 and other.get(paths[0]) == paths[1]):
             out.append(f'INTERFACE_ID {text} is declared by {", ".join(paths)}')
+    for path in sorted(pending & set(found)):
+        out.append(f'PENDING names {path}, which now carries an INTERFACE_ID; remove the entry '
+                   'from helpers/interface_declarations_check.py')
     for path, n in sorted(assigned.items()):
+        if path in pending:
+            continue
         if path not in found and other.get(path) not in found and crate_of(path) in built:
             out.append(f'the table assigns {n} to {path}, which carries no INTERFACE_ID')
     return out
@@ -700,6 +710,10 @@ def selftest():
           'the table assigns 15')
     fires('a table row the tree lacks fails', {'moho_abi': '1', 'fsc::blk': '14'}, rows,
           'carries no INTERFACE_ID')
+    pend = {'fsc::fs'}
+    assert id_problems({'moho_abi': '1', 'fsc::blk': '14'}, rows, built, pending=pend) == []
+    assert any('PENDING names fsc::fs, which now carries an INTERFACE_ID' in g
+               for g in id_problems(agree, rows, built, pending=pend)), 'a pending module with its id'
     fires('a number the table assigns twice fails', agree, rows + [(15, 'clock', False)],
           'assigns 15 more than once')
     # Retiring an interface lands in two repositories, nife first. Between the two, the record

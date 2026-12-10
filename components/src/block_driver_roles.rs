@@ -69,8 +69,11 @@ pub const SECTORS_PER_BLOCK: u64 = (block::BLOCK_BYTES as u64) / SECTOR_BYTES;
 // The device REGISTERS are NOT mapped: we drive the device through a `VirtualIo` capability (slot 2),
 // so we cannot point it outside this DMA region. See kernel/src/virtual_io.rs.
 const DIRECT_MEMORY_ACCESS_BASE_VIRTUAL_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_0090_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0090_0000,
+    ))
+    .start()
+    .get();
 
 /// Capability slots the kernel handed us, by convention.
 const REPORT: u64 = 0; // SEND: report the result back to the kernel

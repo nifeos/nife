@@ -177,7 +177,7 @@ const RECLAIM_ATTEMPTS: usize = 64;
 /// loop whenever DHCP answers (milestone 1180 (the boot takes its DHCP lease when it comes)), and a
 /// client's `CALL` before then waits in the stack's queue. The endowment is
 /// `kernel::user::virtual_io_service::wire_net_server`'s, slot for slot, with
-/// `socket_contract::NO_PORT_GRANT`. The caller deletes the trio and `report`; this deletes
+/// `moho_abi::socket::NO_PORT_GRANT`. The caller deletes the trio and `report`; this deletes
 /// everything else it made but the endpoint. Failures trap: one means the boot's arithmetic is
 /// wrong.
 pub(super) fn build_net_stack(
@@ -221,12 +221,12 @@ pub(super) fn build_net_stack(
             // its own address space, so `CLOSE` can take a socket's page back.
             placed: &[
                 (
-                    socket_contract::stack_slots::MINTING_ENDPOINT_SLOT,
+                    moho_abi::socket::stack_slots::MINTING_ENDPOINT_SLOT,
                     stack,
                     moho_abi::rights::WRITE | moho_abi::rights::GRANT,
                 ),
                 (
-                    socket_contract::stack_slots::OWN_ADDRESS_SPACE_SLOT,
+                    moho_abi::socket::stack_slots::OWN_ADDRESS_SPACE_SLOT,
                     supervision_contract::CHILDS_OWN_SPACE,
                     moho_abi::rights::WRITE,
                 ),
@@ -240,7 +240,7 @@ pub(super) fn build_net_stack(
         child,
         NET_STACK_ROLE_SERVER,
         direct_memory_access_phys,
-        socket_contract::NO_PORT_GRANT,
+        moho_abi::socket::NO_PORT_GRANT,
     ));
     capability_delete(budget);
     stack
@@ -273,7 +273,7 @@ pub(super) struct IdleResolver {
 }
 
 impl IdleResolver {
-    /// **Start it asking `name_server`**, the lease's, in `socket_contract::lease`'s encoding, on
+    /// **Start it asking `name_server`**, the lease's, in `moho_abi::socket::lease`'s encoding, on
     /// port 53 over UDP (TCP when a reply is truncated). Returns its unbadged endpoint, which this
     /// process keeps: each resolving job's badged copy is minted from it, and the grant and the
     /// forget are sent through it. `None` when the lease named no name server, and then the child
@@ -286,7 +286,7 @@ impl IdleResolver {
     pub(super) fn start(self, name_server: u64) -> Option<u64> {
         use domain_name_resolution_contract::endowment;
         let Ok(server) =
-            socket_contract::lease::Ipv4::decode(name_server).map(|address| address.octets())
+            moho_abi::socket::lease::Ipv4::decode(name_server).map(|address| address.octets())
         else {
             process_builder::forget_thread_control_block(self.child.tcb);
             capability_delete(self.service);
@@ -520,8 +520,11 @@ pub(super) struct SessionDiscipline {
 /// Where `keyboard_driver` finds its DMA page. Must match `components/src/keyboard_driver.rs`'s
 /// `DMA_VA`, the same kernel-and-spawner convention [`RNG_DMA_VA`] is.
 const KBD_DMA_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_0090_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0090_0000,
+    ))
+    .start()
+    .get();
 
 /// `keyboard_driver.rs`'s own `MODE_DIRECT`: a fixed `CALL` to the terminal endpoint instead of a
 /// compositor's ring and doorbell (milestone 177 (wire the graphical terminal stack into the real
@@ -532,11 +535,17 @@ const KBD_MODE_DIRECT: u64 = 1;
 /// `components/src/graphical_terminal.rs`'s own constants; the same band the boot's shell writes into, so a
 /// reader of the wiring meets one convention per role rather than one per program.
 const SCREEN_OUT_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00a0_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00a0_0000,
+    ))
+    .start()
+    .get();
 const SCREEN_IN_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00a1_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00a1_0000,
+    ))
+    .start()
+    .get();
 
 /// **One `graphical_terminal` session's region, in pages**: everything the session is made of, so
 /// the session job's one reap ends the drivers with it. Measured on aarch64 and riscv64 under

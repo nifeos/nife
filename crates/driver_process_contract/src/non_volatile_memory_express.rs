@@ -116,7 +116,7 @@ pub const IO_QUEUE_ENTRIES: u16 = 16;
 /// bench checks each completion against it.
 ///
 /// Name: provisional, minted 2026-12-09 (UTC) by lane/nvme-ordering-bench.
-pub const IO_QUEUE_IDENTIFIER: u16 = 1;
+pub const IO_QUEUE_ID: u16 = 1;
 
 /// The admin process's register window on its startup page: [`REGISTER_PAGES`] pages of BAR0,
 /// device memory.

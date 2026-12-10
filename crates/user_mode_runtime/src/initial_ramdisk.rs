@@ -44,7 +44,7 @@ pub unsafe fn bytes(length: u64) -> &'static [u8] {
     // SAFETY: forwarded from this function's own contract, verbatim.
     unsafe {
         core::slice::from_raw_parts(
-            INITIAL_RAMDISK_VIRTUAL_ADDRESS as *const u8,
+            INITIAL_RAMDISK_VIRTUAL_ADDRESS.get() as *const u8,
             length as usize,
         )
     }

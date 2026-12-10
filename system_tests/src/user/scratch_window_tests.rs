@@ -30,16 +30,16 @@ use crate::sched;
 /// over. Must cover `EXTRA_STACK_PAGES + CHILD_PAGES` in the fixture.
 const BUDGET_PAGES: u64 = 760;
 
-/// **The exerciser's own table budget, and the negative control.** 48 pages covers the scratch
-/// window's 32 last-level tables and the one or two above them; the old cursor would have needed
-/// 53 for this run.
-const OWN_TABLE_PAGES: u64 = 48;
+/// **The exerciser's own table budget, and the negative control.** 80 pages covers the scratch
+/// window's 64 last-level tables and the one or two above them; the old cursor would have needed
+/// 105 for this run.
+const OWN_TABLE_PAGES: u64 = 80;
 
 /// The builds the exerciser is written to make.
-const BUILDS: u64 = 40;
+const BUILDS: u64 = 80;
 
-/// How long to wait for the report, run by name: 5 s measured on aarch64 alone, so twelve times
-/// that. In the whole suite it took 104 s (see this module's BUGS), which is why it does not run
+/// How long to wait for the report, run by name: 5 s measured on aarch64 alone for half as many
+/// builds, so six times twice that. In the whole suite it took 104 s (see this module's BUGS), which is why it does not run
 /// there.
 const WAIT_SECONDS: u64 = 60;
 
@@ -48,8 +48,8 @@ const OPT_IN: &str = "opt-in: 104 s in CI's whole aarch64 suite, and past x86_64
                       because every region reap scans every live mapping log per page; run it \
                       with `script/test --test scratch_window` (milestone 604)";
 
-/// **A builder with a 48-page table budget builds 40 `ripgrep`-sized children in a row**, three
-/// more than a climbing cursor manages on that budget, and 1.6 laps of its scratch window.
+/// **A builder with an 80-page table budget builds 80 `ripgrep`-sized children in a row**, more
+/// than a climbing cursor manages on that budget, and 1.6 laps of its scratch window.
 #[test_case]
 fn a_builder_reuses_scratch_its_reaped_children_gave_back() {
     if !crate::testing::run_was_filtered() {

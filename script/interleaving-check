@@ -33,7 +33,9 @@
 # contend two and three threads), and `crates/ticket_lock` (the ticket lock under `IPC_TABLES`; its
 # models also check that takers enter in ticket order), and `crates/address_space_sweep` (the region
 # sweep's step, which chooses and removes a space in one critical section; lock-based, it races a
-# sweep against a bind and carries its own falsification witness, the two-step sweep it replaced).
+# sweep against a bind and carries its own falsification witness, the two-step sweep it replaced),
+# and `crates/mapping_log_listing` (`AddressSpace::LIST` against a space's teardown and a table cut;
+# its witness is a listing that walks the tables after the lock drops, and loom finds the freed read).
 # The note carries the survey and each model's honest limits.
 #
 # **`crates/memory_regions` carries the first falsification witness**, a harness that asserts a
@@ -77,4 +79,5 @@ cd "$(dirname "$0")/.."
 echo "==> loom: the hand-rolled atomic protocols, every interleaving"
 RUSTFLAGS="--cfg loom -D warnings" cargo test --release \
     -p work_steal_slot -p thread_wake_handshake -p memory_corruption_canary_gate \
-    -p memory_regions -p test_and_set_lock -p ticket_lock -p address_space_sweep --lib "$@"
+    -p memory_regions -p test_and_set_lock -p ticket_lock -p address_space_sweep \
+    -p mapping_log_listing --lib "$@"

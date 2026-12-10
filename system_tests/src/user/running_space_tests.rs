@@ -31,10 +31,13 @@ use crate::system_call::invoke;
 
 /// Where a hand-built program's code and stack go: the map's image base and top stack page, as
 /// `supervision_tests` gives for its own.
-pub(super) const CODE_VA: u64 = moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS;
-pub(super) const STACK_VA: u64 = moho_abi::layout::STACK_TOP_PAGE_VIRTUAL_ADDRESS;
+pub(super) const CODE_VA: u64 = moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS.get();
+pub(super) const STACK_VA: u64 = moho_abi::layout::STACK_TOP_PAGE_VIRTUAL_ADDRESS.get();
 /// The page the reader spins on, aligned and clear of everything else a test maps.
-const VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0060_0000).start();
+const VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x0060_0000))
+    .start()
+    .get();
 
 /// **A thread that reads a page in a loop**, and counts in it so the kernel can see it running:
 /// load the word at `VA` (its first argument), add one, store it back, branch to the load. It never
@@ -64,15 +67,11 @@ fn call(slot: u64, method: u64, a0: u64, a1: u64, a2: u64) -> Result<i64, Error>
     invoke(&mut frame, slot, method, a0, a1, a2)
 }
 
-pub(super) fn wait_for(seconds: u64, mut cond: impl FnMut() -> bool) -> bool {
-    let deadline = crate::arch::timer::now() + seconds * crate::arch::timer::frequency();
-    while crate::arch::timer::now() < deadline {
-        if cond() {
-            return true;
-        }
-        sched::yield_now();
-    }
-    cond()
+/// Yield until `cond`, or until nothing else can still bring it about once every core has taken
+/// `seconds` of ticks: [`crate::testing::wait_on_progress`]. `seconds` is a floor, not the wait's
+/// length; a failure ends at the backstop when other work is still runnable.
+pub(super) fn wait_for(seconds: u64, cond: impl FnMut() -> bool) -> bool {
+    crate::testing::wait_on_progress(seconds, cond).is_ok()
 }
 
 /// Write `stub` into a fresh frame from `region` and map it at [`CODE_VA`] in `name`, then a stack
@@ -129,7 +128,7 @@ fn start_reader(region: u64) -> (u64, u64, u64, u64, u64) {
             STACK_VA + page_frames::FRAME_BYTES,
             given,
         ),
-        Ok(current_cpu_contract::PAGE_VIRTUAL_ADDRESS as i64),
+        Ok(moho_abi::current_cpu::PAGE_VIRTUAL_ADDRESS.get() as i64),
         "premise: CONFIGURE refused the reader's space, or did not answer its current-CPU page",
     );
     assert!(
@@ -214,7 +213,7 @@ fn unmap_on_another_core_faults_a_reader_spinning_on_the_page() {
     // SAFETY: the reader's own current-CPU frame, through the direct map; it lives as long as the
     // space, which outlives this test's reads (the space dies with the reader, after them).
     let reader_cpu =
-        || unsafe { current_cpu_contract::CurrentCpuPage::new(cpu_page as *const _) }.cpu();
+        || unsafe { moho_abi::current_cpu::CurrentCpuPage::new(cpu_page as *const _) }.cpu();
     // Placement is retried, not pinned: there is no affinity primitive (`cpu.rs` says why), and
     // under DECISIONS §28 (SMP placement: two random choices at spawn) idle stealing can co-locate
     // the two. The unmapper stands down when it shares the reader's core and the test retries; a
@@ -235,7 +234,7 @@ fn unmap_on_another_core_faults_a_reader_spinning_on_the_page() {
         sched::spawn_on(target, move || {
             // SAFETY: as above.
             let theirs =
-                unsafe { current_cpu_contract::CurrentCpuPage::new(cpu_page as *const _) }.cpu();
+                unsafe { moho_abi::current_cpu::CurrentCpuPage::new(cpu_page as *const _) }.cpu();
             let me = crate::cpu::id();
             if theirs == Ok(me) {
                 UNMAP_RESULT.store(STOOD_DOWN, Ordering::Release);
@@ -344,7 +343,7 @@ fn a_second_bind_of_a_bound_space_is_refused() {
 
     assert_eq!(
         configure(tcbs[0], first),
-        Ok(current_cpu_contract::PAGE_VIRTUAL_ADDRESS as i64),
+        Ok(moho_abi::current_cpu::PAGE_VIRTUAL_ADDRESS.get() as i64),
         "premise: the first bind"
     );
     assert_eq!(
@@ -470,10 +469,7 @@ fn a_corpse_does_not_keep_a_space_rooted_in_a_destroyed_region() {
     );
     let root = user_address_space_root(name).expect("premise: a corpse's space is still named");
     assert!(
-        !matches!(
-            crate::revoke::list_mapping(root, 0),
-            crate::revoke::Listing::Done
-        ),
+        crate::revoke::has_mapping_records(root) == Some(true),
         "premise: the corpse's space has mappings on record",
     );
 
@@ -484,10 +480,7 @@ fn a_corpse_does_not_keep_a_space_rooted_in_a_destroyed_region() {
         "a corpse kept a space whose root came from a region that has just been destroyed",
     );
     assert!(
-        matches!(
-            crate::revoke::list_mapping(root, 0),
-            crate::revoke::Listing::Done
-        ),
+        crate::revoke::has_mapping_records(root).is_none(),
         "the revocation registry still names a root, and log pages, its region gave back",
     );
 

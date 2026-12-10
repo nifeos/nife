@@ -38,16 +38,25 @@ pub(crate) const BENCH_PROVEN_WITHOUT_AN_IOMMU: &[(Board, Driver)] = &[
     (Board::VisionFive2, Driver::DesignwareMobileStorage),
 ];
 
-/// **The drivers this image is a bench probe for**, by build feature. A probe image admits such a
-/// driver with the owner's word and no proof entry, and logs it as unproven; that run is how the
-/// driver earns its entry in [`BENCH_PROVEN_WITHOUT_AN_IOMMU`] (ruled 2026-12-10 UTC). An ordinary
-/// image names none.
+/// **The driver this build counts as bench-proven before its run**, `None` in every build but a
+/// bench build (§86's first bench run of a driver, ruled 2026-12-10 UTC). The kernel feature
+/// `bench_driver_under_test` turns it on, and the build variable `NIFE_BENCH_DRIVER_UNDER_TEST`
+/// names the driver by its [`Driver::word`]; a word that names no driver fails the build. It
+/// counts on any board a proof can name, and the owner's word is still needed. [`record`] prints
+/// `rule::BENCH_BUILD_MARKER` and the word at boot, and every release image builder refuses a
+/// kernel that carries it (`xtask`'s `refuse_a_bench_build`).
 ///
-/// Name: provisional, minted 2026-12-10 (UTC) by milestone/163-port0-vl805-two-host-pcie.
-const BENCH_PROBE_FOR: &[Driver] = &[
-    #[cfg(feature = "usb_host_probe")]
-    Driver::UsbHost,
-];
+/// Name: provisional, minted 2026-12-10 (UTC) by lane/bench-driver-under-test, for the constant,
+/// the feature and the build variable. Considered `UNPROVEN_DRIVER` (the ruling makes it proven in
+/// this build, not unproven) and `PROBE_DRIVER` (a probe build is another feature's word).
+#[cfg(feature = "bench_driver_under_test")]
+const DRIVER_UNDER_TEST: Option<Driver> =
+    match rule::driver_named(env!("NIFE_BENCH_DRIVER_UNDER_TEST").as_bytes()) {
+        Some(driver) => Some(driver),
+        None => panic!("NIFE_BENCH_DRIVER_UNDER_TEST names no driver; use one Driver::word"),
+    };
+#[cfg(not(feature = "bench_driver_under_test"))]
+const DRIVER_UNDER_TEST: Option<Driver> = None;
 
 /// The board, as [`board_code`] spells it; 0 for none, and until [`record`] runs.
 static BOARD: AtomicU8 = AtomicU8::new(0);
@@ -71,16 +80,15 @@ const fn board_of(code: u8) -> Option<Board> {
     }
 }
 
-/// [`PRINTED`]'s bit for `driver`'s line under `verdict`: four per driver.
+/// [`PRINTED`]'s bit for `driver`'s line under `verdict`: three per driver.
 fn printed_bit(driver: Driver, verdict: Verdict) -> u32 {
     let i = Driver::ALL.iter().position(|&d| d == driver).unwrap_or(0);
     let v = match verdict {
         Verdict::Confined => 0,
         Verdict::UnconfinedByOwner => 1,
-        Verdict::UnconfinedUnproven => 2,
-        Verdict::Refused(_) => 3,
+        Verdict::Refused(_) => 2,
     };
-    1 << (i * 4 + v)
+    1 << (i * 3 + v)
 }
 
 fn bit(driver: Driver) -> u8 {
@@ -100,6 +108,16 @@ pub(crate) fn record(command_line: Option<&[u8]>, root_compatible: Option<&[u8]>
         .filter(|&&d| rule::owner_has_opted_in(line, d))
         .fold(0, |bits, &d| bits | bit(d));
     OPTED_IN.store(opted, Ordering::Relaxed);
+    // Compiled only into a bench build, so no other kernel holds the marker's bytes, which the
+    // release image builders search for.
+    #[cfg(feature = "bench_driver_under_test")]
+    if let Some(driver) = DRIVER_UNDER_TEST {
+        crate::println!(
+            "  unconfined: bench build, {}{} counts as bench-proven; no release carries this kernel",
+            rule::BENCH_BUILD_MARKER,
+            driver.word()
+        );
+    }
 }
 
 /// **Proof that the gate let a driver at its device**, and how. Only [`admit`] makes one.
@@ -125,7 +143,7 @@ struct Facts {
     board: Option<Board>,
     owner_opted_in: bool,
     proofs: &'static [(Board, Driver)],
-    probe_images: &'static [Driver],
+    under_test: Option<Driver>,
 }
 
 fn facts(driver: Driver, rid: Option<u32>) -> Facts {
@@ -136,7 +154,7 @@ fn facts(driver: Driver, rid: Option<u32>) -> Facts {
             board: forced.board,
             owner_opted_in: forced.owner_opted_in,
             proofs: forced.proofs,
-            probe_images: forced.probe_images,
+            under_test: forced.under_test,
         };
     }
     Facts {
@@ -146,7 +164,7 @@ fn facts(driver: Driver, rid: Option<u32>) -> Facts {
         board: board_of(BOARD.load(Ordering::Relaxed)),
         owner_opted_in: OPTED_IN.load(Ordering::Relaxed) & bit(driver) != 0,
         proofs: BENCH_PROVEN_WITHOUT_AN_IOMMU,
-        probe_images: BENCH_PROBE_FOR,
+        under_test: DRIVER_UNDER_TEST,
     }
 }
 
@@ -163,13 +181,8 @@ fn facts(driver: Driver, rid: Option<u32>) -> Facts {
 ///   [`Admission`]; a new path that drives one without registering it skips the gate.
 pub(crate) fn admit(driver: Driver, rid: Option<u32>) -> Result<Admission, Refusal> {
     let f = facts(driver, rid);
-    let proven = rule::bench_proof_holds(f.proofs, f.board, driver);
-    let verdict = rule::decide_in_probe_image(
-        f.confined_by_iommu,
-        proven,
-        f.owner_opted_in,
-        f.probe_images.contains(&driver),
-    );
+    let proven = rule::is_bench_proven_or_under_test(f.proofs, f.under_test, f.board, driver);
+    let verdict = rule::decide(f.confined_by_iommu, proven, f.owner_opted_in);
     if let Some(line) = rule::line(driver, verdict) {
         let once = printed_bit(driver, verdict);
         if PRINTED.fetch_or(once, Ordering::Relaxed) & once == 0 {
@@ -195,7 +208,8 @@ pub(crate) struct Forced {
     pub(crate) board: Option<Board>,
     pub(crate) owner_opted_in: bool,
     pub(crate) proofs: &'static [(Board, Driver)],
-    pub(crate) probe_images: &'static [Driver],
+    /// A bench build's driver under test; `None` as in every other build.
+    pub(crate) under_test: Option<Driver>,
 }
 
 #[cfg(test)]
@@ -259,7 +273,7 @@ pub(crate) fn three_cases(driver: Driver) -> [(Forced, Verdict); 3] {
         board,
         owner_opted_in,
         proofs,
-        probe_images: &[],
+        under_test: None,
     };
     [
         (
@@ -315,7 +329,7 @@ mod tests {
                 board: Some(Board::VisionFive2),
                 owner_opted_in: true,
                 proofs: BENCH_PROVEN_WITHOUT_AN_IOMMU,
-                probe_images: &[],
+                under_test: None,
             });
             let admitted = admit(driver, None).is_ok();
             let want = matches!(
@@ -326,6 +340,62 @@ mod tests {
             );
             assert_eq!(admitted, want, "{driver:?}");
         }
+    }
+
+    /// **A bench build's driver under test runs only on the owner's word and a known board**, for
+    /// every driver that needs a proof, with the kernel's own table and the driver named under
+    /// test: refused without the owner's word; refused with it on a board no proof can name;
+    /// admitted unconfined with both. A different driver under test proves nothing for this one.
+    /// Observes the gate's recorded decision, which no system call shows.
+    #[test_case]
+    fn the_driver_under_test_runs_only_with_the_owners_word_on_a_known_board() {
+        for driver in Driver::ALL.into_iter().filter(|d| d.needs_bench_proof()) {
+            let forced = |board, owner_opted_in, under_test| Forced {
+                confined_by_iommu: false,
+                board,
+                owner_opted_in,
+                proofs: &[],
+                under_test,
+            };
+            let board = Some(Board::VisionFive2);
+            let other = Driver::ALL
+                .into_iter()
+                .find(|&d| d != driver)
+                .unwrap_or(driver);
+            for (facts, want) in [
+                (
+                    forced(board, false, Some(driver)),
+                    Verdict::Refused(Refusal::NoOwnerOptIn),
+                ),
+                (
+                    forced(None, true, Some(driver)),
+                    Verdict::Refused(Refusal::NoBenchProof),
+                ),
+                (
+                    forced(board, true, Some(driver)),
+                    Verdict::UnconfinedByOwner,
+                ),
+                (
+                    forced(board, true, Some(other)),
+                    Verdict::Refused(Refusal::NoBenchProof),
+                ),
+            ] {
+                let _held = ForcedFacts::hold(facts);
+                let got = admit(driver, None);
+                assert_eq!(last_decision(), Some((driver, want)), "{driver:?}");
+                match want {
+                    Verdict::Refused(why) => assert_eq!(got, Err(why), "{driver:?}"),
+                    _ => assert!(got.is_ok_and(|a| !a.confined_by_iommu()), "{driver:?}"),
+                }
+            }
+        }
+    }
+
+    /// **This build names no driver under test**: the kernel the tests boot is not a bench build,
+    /// so its gate is the table alone.
+    #[test_case]
+    fn the_test_kernel_names_no_driver_under_test() {
+        assert_eq!(DRIVER_UNDER_TEST, None);
     }
 
     /// **The recorded words and board come back as the gate reads them**: the owner's list sets
@@ -350,37 +420,5 @@ mod tests {
         );
         BOARD.store(board, Ordering::Relaxed);
         OPTED_IN.store(opted, Ordering::Relaxed);
-    }
-
-    /// **A probe image admits only the driver it is a probe for, only with the owner's word, and
-    /// logs it unproven**: a driver with no proof entry on a board with none runs under the
-    /// marker, and a driver beside it does not.
-    #[test_case]
-    fn a_probe_image_admits_its_driver_unproven_with_the_owners_word_alone() {
-        for (word, want) in [
-            (true, Ok(Verdict::UnconfinedUnproven)),
-            (false, Err(Refusal::NoOwnerOptIn)),
-        ] {
-            let _held = ForcedFacts::hold(Forced {
-                confined_by_iommu: false,
-                board: Some(Board::VisionFive2),
-                owner_opted_in: word,
-                proofs: &[],
-                probe_images: &[Driver::UsbHost],
-            });
-            assert_eq!(
-                admit(Driver::UsbHost, None).map(|a| a.verdict),
-                want,
-                "{word}"
-            );
-            assert_eq!(
-                admit(Driver::E1000e, None).err(),
-                Some(if word {
-                    Refusal::NoBenchProof
-                } else {
-                    Refusal::NoOwnerOptIn
-                })
-            );
-        }
     }
 }

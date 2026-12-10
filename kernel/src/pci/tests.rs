@@ -82,9 +82,13 @@ fn the_discovered_pci_windows_are_the_machines_own_and_match_the_old_constants()
 
     let dt = crate::device_tree().expect("device tree is unreadable");
     let mut regs = [device_tree_blob::Region::new(0, 0); 1];
-    let n = dt
-        .node_register_regions_compatible(b"pci-host-ecam-generic", &mut regs)
-        .expect("the bridge's reg parses");
+    let (_, n) = machine_discovery::root_register_regions::of_compatible(
+        &dt,
+        b"pci-host-ecam-generic",
+        &mut regs,
+    )
+    .expect("the bridge's reg parses and translates")
+    .expect("the tree has the bridge");
     assert_eq!(n, 1, "one host bridge, one register window");
     assert_eq!(
         (regs[0].start(), regs[0].size_bytes()),

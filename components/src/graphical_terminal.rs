@@ -31,7 +31,8 @@
 #![allow(missing_docs)]
 #![no_main]
 
-use terminal_contract as proto;
+use moho_abi::service_error::Code;
+use moho_abi::terminal as proto;
 use user_mode_runtime::mapped_window::MappedWindow;
 use user_mode_runtime::{call, exit, send};
 
@@ -39,7 +40,7 @@ use user_mode_runtime::{call, exit, send};
 /// answers.
 const REPORT: u64 = 0;
 /// **The screen's write endpoint** (slot 1): arm 0's line discipline, arm 1's `display_terminal`.
-/// On either arm the contract is `Operation::WRITE` over one page, `terminal_contract`'s
+/// On either arm the contract is `Operation::WRITE` over one page, `moho_abi::terminal`'s
 /// control-by-message, bulk-by-shared-page split.
 const WRITE: u64 = 1;
 /// **The keystroke endpoint** (slot 2): arm 0's line discipline again (it serves both classes on
@@ -51,13 +52,19 @@ const KEYS: u64 = 2;
 /// on arm 0 it is the page the discipline reads (`line_editor`'s `APP_OUT`), on arm 1 the page
 /// `display_terminal` reads (its `OUT_VA`). Must match the spawn wiring; the address is ours.
 const OUT_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00a0_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00a0_0000,
+    ))
+    .start()
+    .get();
 /// The page the discipline delivers completed lines into, read-only. Arm 0 only; arm 1's reads
 /// are register-only and no second page is mapped.
 const IN_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00a1_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00a1_0000,
+    ))
+    .start()
+    .get();
 
 // SAFETY: the wiring maps OUT_VA read/write before this program runs, on either arm; nothing
 // below writes it before a flush-sized batch is composed and never past one page.
@@ -195,7 +202,7 @@ fn raw_arm() -> ! {
             proto::request(proto::Operation::READ_RAW, 0).expect("a count the operation takes"),
             0,
         );
-        if got == proto::BAD_REQUEST {
+        if got == Code::BadState.word() as u64 {
             // Somebody left the discipline cooked between our reads. Take raw mode back and ask
             // again, the same recovery the shell's own edit loop performs.
             call(
@@ -230,7 +237,7 @@ fn raw_arm() -> ! {
         echo.flush();
     }
     // Put the boot discipline back the way the prompt found it. A session the kernel killed
-    // skips this, and the shell's `BAD_REQUEST` recovery covers it from its side.
+    // skips this, and the shell's `BadState` recovery covers it from its side.
     call(
         KEYS,
         proto::request(proto::Operation::RAW_MODE, 0).expect("a count the operation takes"),
