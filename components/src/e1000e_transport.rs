@@ -31,13 +31,13 @@
 
 use alloc::vec::Vec;
 
-use device_crates_memory_address_kinds::VirtualDeviceAddress;
 use driver_process_contract::e1000e::Handoff;
 use e1000e_ethernet::platform_controller_hub::sequence::BringUpObservation;
 use e1000e_ethernet::{
     DataPlane, DirectMemoryAccessRegion, Hardware, MAXIMUM_FRAME_BYTES, RECEIVE_QUEUE_PAGE,
     StartError, TAIL_IN_PAGE, TRANSMIT_QUEUE_PAGE, Tails, layout,
 };
+use memory_address_kinds::VirtualDeviceAddress;
 use startup_page_contract::StartupWindow;
 use user_mode_runtime::mapped_window::{MappedWindow, PAGE_BYTES, doorbell_barrier};
 
