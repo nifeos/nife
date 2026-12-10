@@ -13,12 +13,13 @@ diff --git a/kernel/src/sched/process.rs b/kernel/src/sched/process.rs
 index 68aa9f979..662e26f44 100644
 --- a/kernel/src/sched/process.rs
 +++ b/kernel/src/sched/process.rs
-@@ -413,11 +413,7 @@ pub(super) fn reap_corpses(pid: ProcessId) {
+@@ -505,12 +505,7 @@ pub(super) fn reap_corpses(pid: ProcessId) {
              .iter_mut()
              .find(|t| stranded(t) && !t.handshake.on_cpu && !t.handshake.wake_pending)
              .map(|t| t.id);
 -        if let Some(tid) = parked {
 -            finish_blocked_resident(sched, tid);
+-            strand_callers_left_by(sched, tid);
 -            report_if_supervised(sched, tid);
 -            continue;
 -        }
