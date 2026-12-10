@@ -15,15 +15,15 @@ use core::sync::atomic::{
 
 // The per-test budget table lives in `crates/test_times` (`DEFAULT_BUDGET_SECONDS`, `SLOW_TESTS`),
 // because `xtask`'s host watchdog reads the same numbers (rule 7).
-use test_times::budget_seconds_for;
+use test_times::{BACKSTOP_FACTOR, Limit, budget_seconds_for, limit_passed};
 
 use crate::arch::semihosting;
 use crate::{print, println};
 
-// The hang watchdog: a no-progress heartbeat for a lost wakeup and a per-test wall-clock ceiling
-// for a livelock, both off the boot core's timer interrupt. nifeos/record:notes/kernel-test-harness.md has what
-// each
-// can and cannot see.
+// The hang watchdog: a no-progress heartbeat for a lost wakeup and a per-test ceiling for a
+// livelock, both off the boot core's timer interrupt. The ceiling counts ticks delivered to the
+// boot core, with a wall-clock backstop (`test_times::limit_passed`).
+// nifeos/record:notes/kernel-test-harness.md has what each can and cannot see.
 /// **Which tests this binary runs**: a substring of the full test path, or empty for the whole
 /// suite. Baked in by `kernel/build.rs` from `NIFE_TEST_FILTER`, which `cargo xtask test --test`
 /// sets; a compile-time constant because that is the one channel identical on all three
@@ -175,13 +175,17 @@ static WATCH_LAST_HB: AtomicU64 = AtomicU64::new(0);
 static WATCH_STALL_TICKS: AtomicU64 = AtomicU64::new(0);
 
 /// When the running test started, in `arch::timer::now()` counter units, or 0 for "no test is
-/// running" (during boot, and between tests), which disables the ceiling.
+/// running" (during boot, and between tests), which disables the ceiling. Stored last, with
+/// `Release`, so the tick that sees it armed also sees the fields below.
 static TEST_START: AtomicU64 = AtomicU64::new(0);
 
-/// The running test's wall-clock budget in counter units, and its name, for the failure report. The
-/// name is a `&'static str` split into pointer and length so the tick path never takes a lock; it is
-/// only reassembled on the failure path.
-static TEST_BUDGET: AtomicU64 = AtomicU64::new(0);
+/// The boot core's tick count when the running test started: the ceiling counts ticks from here.
+static TEST_START_TICK: AtomicU64 = AtomicU64::new(0);
+
+/// The running test's budget in seconds of ticks, and its name, for the failure report. The name is
+/// a `&'static str` split into pointer and length so the tick path never takes a lock; it is only
+/// reassembled on the failure path.
+static TEST_BUDGET_SECONDS: AtomicU64 = AtomicU64::new(0);
 static TEST_NAME_PTR: AtomicPtr<u8> = AtomicPtr::new(core::ptr::null_mut());
 static TEST_NAME_LEN: AtomicUsize = AtomicUsize::new(0);
 
@@ -649,33 +653,54 @@ pub(crate) fn watchdog_tick() {
     }
 }
 
-/// **Has the running test exceeded its wall-clock budget?** (mechanism 2; see the module note.) Fails
-/// the run with the test's name, how long it actually ran, and its budget, so a future livelock reads
-/// as "this test exceeded its budget while making progress" and not as an anonymous timeout.
+/// **Has the running test passed its tick budget or its wall-clock backstop?** (mechanism 2; see
+/// the module note.) Runs on the boot core's tick, so its own count is the one the budget is in.
+///
+/// The budget counts ticks delivered to the boot core, not the guest clock: under the emulator the
+/// counter follows the host's clock, and a loaded host that deschedules the guest skips its tick
+/// deadlines, so the guest that ran less is charged less. A test then fails for what the guest did,
+/// not for the host's load. The backstop, [`BACKSTOP_FACTOR`] times the budget on the guest clock,
+/// still ends a test whose ticks stopped arriving. Each report names the limit that tripped, with
+/// the test's name, its ticks and its guest time.
 fn check_test_ceiling() {
-    let start = TEST_START.load(Ordering::Relaxed);
+    let start = TEST_START.load(Ordering::Acquire);
     if start == 0 {
         return; // no test running: boot, or between tests
     }
-    let budget = TEST_BUDGET.load(Ordering::Relaxed);
+    let budget = TEST_BUDGET_SECONDS.load(Ordering::Relaxed);
+    let ticks = crate::arch::timer::ticks_on(crate::arch::boot_cpu_id())
+        .wrapping_sub(TEST_START_TICK.load(Ordering::Relaxed));
     let elapsed = crate::arch::timer::now().wrapping_sub(start);
-    if budget == 0 || elapsed <= budget {
+    let hertz = crate::arch::timer::frequency().max(1);
+    let tick_hertz = crate::arch::timer::TICK_HERTZ;
+    let Some(limit) = limit_passed(budget, ticks, tick_hertz, elapsed, hertz) else {
         return;
-    }
+    };
 
-    // Over budget. Disarm first, so anything that prints or wakes from here (the dump) cannot
+    // Over a limit. Disarm first, so anything that prints or wakes from here (the dump) cannot
     // re-enter this path and report twice.
     TEST_START.store(0, Ordering::Relaxed);
 
-    let hertz = crate::arch::timer::frequency().max(1);
     println!();
-    println!(
-        "WATCHDOG: test exceeded its {} s budget (ran {} s) WHILE MAKING PROGRESS: a livelock, not a \
-         lost wakeup. The no-progress heartbeat cannot see this, which is why the per-test ceiling \
-         exists. If this test is honestly this slow, give it an entry in test_times::SLOW_TESTS.",
-        budget / hertz,
-        elapsed / hertz,
-    );
+    match limit {
+        Limit::Ticks => println!(
+            "WATCHDOG: test passed its tick budget: {ticks} ticks delivered to the boot core, against \
+             {budget} s at {tick_hertz} Hz ({} s on the guest clock), WHILE MAKING PROGRESS: a \
+             livelock or a test this slow, not a lost wakeup and not a loaded host, since a \
+             descheduled guest misses ticks rather than being charged for them. The no-progress \
+             heartbeat cannot see this, which is why the per-test ceiling exists. If this test is \
+             honestly this slow, give it an entry in test_times::SLOW_TESTS.",
+            elapsed / hertz,
+        ),
+        Limit::Backstop => println!(
+            "WATCHDOG: test passed its wall-clock backstop: {} s on the guest clock, {BACKSTOP_FACTOR} \
+             times its {budget} s budget, with only {ticks} of the budget's {} ticks delivered to the \
+             boot core. The guest got too little of the host to tick, or the boot core held its \
+             tick off; this says nothing yet about the test.",
+            elapsed / hertz,
+            budget.saturating_mul(tick_hertz),
+        ),
+    }
     if let Some(name) = current_test_name() {
         println!("  test: {name}");
     }
@@ -991,19 +1016,20 @@ impl<T: Fn()> Testable for T {
         print!("test {name} ... ");
         HEARTBEAT.fetch_add(1, Ordering::Relaxed); // tell the watchdog this test started
 
-        // Arm the per-test wall-clock ceiling (mechanism 2). The name goes first and the start time
-        // last, because a non-zero start is what arms the check: this way the watchdog never sees a
-        // live budget with a stale name.
+        // Arm the per-test ceiling (mechanism 2). The name, budget and starting tick go first and
+        // the start time last, with `Release`, because a non-zero start is what arms the check:
+        // this way the watchdog never sees a live budget with a stale name or tick.
         TEST_NAME_PTR.store(name.as_ptr() as *mut u8, Ordering::Relaxed);
         TEST_NAME_LEN.store(name.len(), Ordering::Relaxed);
-        TEST_BUDGET.store(
-            budget_seconds_for(name) * crate::arch::timer::frequency(),
+        TEST_BUDGET_SECONDS.store(budget_seconds_for(name), Ordering::Relaxed);
+        TEST_START_TICK.store(
+            crate::arch::timer::ticks_on(crate::arch::boot_cpu_id()),
             Ordering::Relaxed,
         );
         let start = crate::arch::timer::now();
         // `now()` could legitimately be 0 on the very first tick of a fresh counter, and 0 is the
         // disarmed sentinel, so nudge it. One counter unit of slack is nothing against a 90 s budget.
-        TEST_START.store(if start == 0 { 1 } else { start }, Ordering::Relaxed);
+        TEST_START.store(if start == 0 { 1 } else { start }, Ordering::Release);
 
         // Cleared HERE rather than before the name is printed, so a test whose own name contains
         // "skip" does not accuse itself. See note_printed.
@@ -1135,11 +1161,13 @@ fn report_test_times(tests: &[&dyn Testable], filter: &str) {
 /// per-test ceiling can catch it.
 ///
 /// ```text
-/// helpers/qemu-bounded.sh 200 cargo test -p kernel \
+/// helpers/qemu-bounded.sh 450 cargo test -p kernel \
 ///     --features watchdog_probe --target aarch64-unknown-none-softfloat
 /// ```
 ///
-/// Expected: the run fails after the 90 s default budget, naming this test.
+/// Expected: the run fails once the boot core has taken the 90 s default budget's 9,000 ticks,
+/// with `WATCHDOG: test passed its tick budget` and this test's name. On a host too loaded to
+/// deliver them, the wall-clock backstop ends it instead, and its line says so.
 #[cfg(all(any(test, feature = "system_tests"), feature = "watchdog_probe"))]
 #[test_case]
 fn a_livelock_that_keeps_doing_ipc_trips_the_per_test_ceiling() {

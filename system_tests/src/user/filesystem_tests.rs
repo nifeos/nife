@@ -339,7 +339,7 @@ fn a_kill_mid_transaction_leaves_the_filesystem_consistent() {
 /// It runs after both FS clients, so the poison in the server's stack pages has been overwritten
 /// to the depth RedoxFS reached across a mount, reads, writes, a create and two truncates. It
 /// prints the number and fails if less than a quarter of the grant is left. An overflow kills the
-/// server mid-request and leaves its client blocked, which only the per-test wall-clock ceiling
+/// server mid-request and leaves its client blocked, which only the per-test ceiling
 /// notices. See nifeos/record:notes/fs-server.md and nifeos/record:notes/fs-server/stack-sizing.md.
 // RISC-V twin: `riscv64_virtual_io_tests::the_redoxfs_servers_stack_still_has_headroom`; gated to aarch64, see the module doc.
 #[cfg(target_arch = "aarch64")]
