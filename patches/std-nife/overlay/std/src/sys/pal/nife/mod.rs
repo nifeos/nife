@@ -20,11 +20,12 @@
 // attribute for the same reason.
 #[unstable(feature = "nife_platform", issue = "none")]
 pub(crate) mod moho_abi;
-// The net_stack socket-contract wire format (opcodes, frame offsets), generated verbatim from
-// `crates/socket_contract` by `cargo xtask std-src` so the numbers cannot drift from the server.
-// The net PAL (`sys/net`) is a client of it.
+// The processor-address type `moho_abi` takes and returns (`VirtualCpuAddress`), generated verbatim
+// from the `memory_address_kinds` that `moho_abi` pins, by the same xtask step. The copy of
+// `moho_abi` names it here. Unstable for the reason `moho_abi` is.
 #[unstable(feature = "nife_platform", issue = "none")]
-pub(crate) mod netproto;
+#[allow(dead_code)]
+pub(crate) mod memory_address_kinds;
 // The name resolver's client wire (milestone 384 (in a capability system the resolver is a grant)),
 // generated verbatim from `crates/domain_name_resolution_contract/src/wire.rs` by the same xtask step.
 // `sys/net`'s `lookup_host` is a client of it; the grant words belong to the spawner, hence the allow.
@@ -37,13 +38,6 @@ pub(crate) mod resolveproto;
 #[allow(dead_code)]
 pub(crate) mod runtimeproto;
 pub(crate) mod rt;
-// The current-CPU page (milestone 812 (`std::thread::spawn` runs real threads in one address
-// space)): a thread's allowance is read from its page, whose layout is `current_cpu_contract`'s,
-// generated here like every contract above and pointed at `moho_abi` for the one constant it takes
-// from the user address-space layout.
-#[allow(dead_code)]
-#[unstable(feature = "nife_platform", issue = "none")]
-pub(crate) mod currentcpuproto;
 
 use crate::io;
 

@@ -214,6 +214,21 @@ fn a_module_inside_a_module_file_is_inlined_from_its_directory() {
     assert!(inline_modules(root, |p| (p == "outer").then(|| outer.to_string())).is_err());
 }
 
+/// A module file's inner doc attribute, which may include a file the copy leaves behind, is
+/// dropped when the module is inlined; its other inner attributes and its code stay.
+#[test]
+fn a_module_files_inner_doc_attribute_is_dropped() {
+    let root = "pub mod usb;";
+    let usb =
+        "#![doc = include_str!(\"../docs/usb.md\")]\n#![allow(dead_code)]\npub const A: u8 = 1;\n";
+    let got = inline_modules(root, |p| (p == "usb").then(|| usb.to_string())).unwrap();
+    assert_eq!(
+        got,
+        "pub mod usb {\n    #![allow(dead_code)]\n    pub const A: u8 = 1;\n}"
+    );
+    assert_eq!(references_left_behind(&got), Vec::<String>::new());
+}
+
 /// A copied crate that has left the tree resolves to Cargo's checkout of its pin, read from the
 /// package's `manifest_path`, and is stamped under a name that does not say where that checkout
 /// is. A crate still in the tree resolves to `crates/<name>` and keeps its tree-relative name, so
@@ -346,6 +361,34 @@ fn a_root_path_moves_under_the_copy() {
         ),
         "crate::sys::m::Error (crate::sys::m::rights) $crate::x my_crate::y pub(crate) crate::sys::m::z"
     );
+}
+
+/// A path rooted at another crate moves under the module copied in its place, and a path already
+/// under something, or a name that only ends in the crate's, does not.
+#[test]
+fn a_crate_path_moves_under_its_copy() {
+    assert_eq!(
+        crate_paths_under(
+            "use kinds::A; f(x: kinds::A) a::kinds::B $crate::kinds::C my_kinds::D",
+            "kinds::",
+            "crate::sys::kinds::"
+        ),
+        "use crate::sys::kinds::A; f(x: crate::sys::kinds::A) a::kinds::B $crate::kinds::C my_kinds::D"
+    );
+}
+
+/// A name spelled `name@version` picks that version of a crate the graph holds twice, and the
+/// map is keyed by the spelling given.
+#[test]
+fn a_version_picks_one_of_two_packages() {
+    let two = r#"{"packages": [
+        {"name": "kinds", "version": "0.1.0", "manifest_path": "/a/kinds/Cargo.toml"},
+        {"name": "kinds", "version": "0.1.0-pre.1", "manifest_path": "/b/kinds/Cargo.toml"}]}"#;
+    let directories =
+        package_directories(two, &["kinds@0.1.0-pre.1"]).expect("one version is named");
+    assert_eq!(directories["kinds@0.1.0-pre.1"], Path::new("/b/kinds"));
+    let missing = package_directories(two, &["kinds@0.2.0"]).unwrap_err();
+    assert!(missing.contains("kinds@0.2.0"), "{missing}");
 }
 
 /// A private or nested `mod x;` and an ungated `include!` are refused; the same under a gate std

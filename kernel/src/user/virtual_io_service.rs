@@ -14,8 +14,11 @@ use crate::user::holding::Holding;
 /// driver holds no device registers: it drives the device through a `VirtualIo` capability, so it
 /// cannot point the device outside this DMA region.
 const DMA_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_0090_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0090_0000,
+    ))
+    .start()
+    .get();
 
 const ROLE_VIRTUAL_IO_BLK: u64 = BlockDriverRole::Read as u64;
 /// The write-path roles (milestone 32 (a real filesystem) phase 1); must match `block_driver.rs`.
@@ -200,10 +203,10 @@ pub fn start_net_server_pci(image: &'static [u8]) -> Option<(RendezvousId, Holdi
 /// The block of a net server that may open no port.
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-device-hand-off.
-pub const NO_PORTS: NetworkServerBlock = network_server_block(socket_contract::NO_PORT_GRANT);
+pub const NO_PORTS: NetworkServerBlock = network_server_block(moho_abi::socket::NO_PORT_GRANT);
 
-/// The block of a net server that may open the ports `grant` packs (`socket_contract::listen_grant`,
-/// `socket_contract::udp_bind_grant`).
+/// The block of a net server that may open the ports `grant` packs (`moho_abi::socket::listen_grant`,
+/// `moho_abi::socket::udp_bind_grant`).
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-device-hand-off.
 pub const fn network_server_block(grant: u64) -> NetworkServerBlock {
@@ -418,7 +421,7 @@ fn spawn_net_server(
                 maps: &maps[..map_count],
                 windows: &windows[..window_count],
             },
-            socket_contract::stack_slots::OWN_ADDRESS_SPACE_SLOT,
+            moho_abi::socket::stack_slots::OWN_ADDRESS_SPACE_SLOT,
         )
     })
     .expect("could not spawn the net server")
@@ -590,8 +593,11 @@ pub fn start_net_stack(
 /// catalogue (`package_archive::CATALOG`), handed over as the progenitor's `ChildEndowment::blobs`
 /// does for `login`.
 const NET_CLIENT_CATALOGUE_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00C0_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00C0_0000,
+    ))
+    .start()
+    .get();
 
 /// Spawn the net server and a client that fetches a package over plain HTTP from the runners'
 /// package peer, checks it against `catalogue` (mapped into the client read-only), then fetches the
@@ -739,7 +745,7 @@ const STD_NET_STACK_PAGES: u64 = 32;
 /// The client gets the std slots (heap untyped at 0, stdout at 1) plus the `Stack` endpoint's
 /// `WRITE` at 2 and a budget for per-socket shared frames at 3; without 2 and 3 the same binary runs
 /// its offline transcript. `block` decides whether `std::net::TcpListener::bind` may succeed:
-/// `socket_contract::NO_PORT_GRANT` answers `PermissionDenied` for every port.
+/// `moho_abi::socket::NO_PORT_GRANT` answers `PermissionDenied` for every port.
 ///
 /// Returns the program's stdout endpoint, its thread (so a test can tell a dead program from a busy
 /// one) and what ends the service, or `None` if no NIC is attached or the IOMMU refuses it. See

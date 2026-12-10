@@ -5,7 +5,7 @@
 //! `system_initializer`'s session, and `terminal_supervisor`), so the four agree through one list
 //! (AGENTS.md rule 7), and the page budgets a supervisor sets aside for it. Under a supervisor the
 //! handoff run arrives with `Control::HANDOFF` on [`CONTROL`] and is mapped at [`HANDOFF_ADDRESS`]. A
-//! quiesce is refused unless it comes through a copy badged `terminal_contract::Badge::SUPERVISOR`.
+//! quiesce is refused unless it comes through a copy badged `moho_abi::terminal::Badge::SUPERVISOR`.
 //! The swap and the measured budgets are in notes/video-terminal/handoff-and-component.md.
 //!
 //! Name: provisional (the lane for milestone 23, 2026-10-19 UTC), for this module and every item
@@ -57,8 +57,11 @@ pub const MAP_BUDGET_PAGES: u64 = 8;
 ///
 /// Name: provisional, minted 2026-10-19 (UTC) by the lane for milestone 23.
 pub const HANDOFF_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_0b00_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0b00_0000,
+    ))
+    .start()
+    .get();
 
 /// **Pages one instance is built out of.** Its image, its stack, its page tables and its
 /// revocation log. The image is most of it, because blank cells are not zero bytes and the grid

@@ -22,7 +22,7 @@ fn fill_entropy(request: u64, out: &mut [u8]) -> bool {
                 .expect("GET is a defined operation"),
             0,
         );
-        let Some(n) = moho_abi::entropy::delivered_bytes(r0) else {
+        let Some(n) = moho_abi::entropy::delivered_length_bytes(r0) else {
             return false;
         };
         if n < want {
@@ -1078,7 +1078,7 @@ pub(super) fn build_shell(
     // Mapped for `capabilities` to read; its capability goes at a named slot after the build, because the
     // list's slots move with what the boot granted.
     sh_maps[n_maps] = (
-        moho_abi::grant::SHELL_CONFIGURATION_VIRTUAL_ADDRESS,
+        moho_abi::grant::SHELL_CONFIGURATION_VIRTUAL_ADDRESS.get(),
         g.config_page,
         moho_abi::address_space::MAP_READ_ONLY,
     );

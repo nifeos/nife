@@ -58,6 +58,12 @@ pub struct Region {
     /// from `pinned`, which the reclaim clears wholesale once it has reaped the objects. Name:
     /// provisional.
     pub(super) runs_in_flight: u32,
+    /// **A reclaim of this region has begun**: [`close`](RegionTable::close) set it, and nothing
+    /// clears it, since the region leaves the table at its claim. While it is set no object
+    /// creation and no split lands in this region or in any region below it, because each walks
+    /// its ancestors in the same borrow that carves the page. Frame runs are not refused: the
+    /// claim kills every name before the revoke. Name: provisional.
+    pub(super) closing: bool,
     /// The region this one was split out of, or [`NO_PARENT`].
     pub(super) parent: RegionKey,
     /// **How many live children were split off this region.** A count rather than a bool, so a

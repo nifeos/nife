@@ -33,7 +33,7 @@ pub struct AddressSpace {
     /// `None` if it has none: slot 0 of the space's thread pages (milestone 812), for a thread that
     /// is a process of its own or a process's first member.
     ///
-    /// `crates/current_cpu_contract` holds the layout and calef's ruling of 2026-09-21 (a thread
+    /// `moho_abi::current_cpu` holds the layout and calef's ruling of 2026-09-21 (a thread
     /// observing itself is a per-thread page). The frame comes from the global frame allocator, not
     /// `backing`'s region, so `Drop` frees it by hand. The address is worked out once at attach, to
     /// keep an overflow check off the context switch (nifeos/record:notes/overflow-checks.md).
@@ -41,12 +41,12 @@ pub struct AddressSpace {
 
     /// **The other threads' current-CPU pages** (milestone 812 (`std::thread::spawn` runs real
     /// threads in one address space), §269 (how threads share a process) fork 6): slot `k`, for `k`
-    /// from 1, is mapped read-only at `current_cpu_contract::thread_page_virtual_address(k)`. Slot 0 is
+    /// from 1, is mapped read-only at `moho_abi::current_cpu::thread_page_virtual_address(k)`. Slot 0 is
     /// [`Self::current_cpu_page`]. A slot's frame is kept once made and reused by the next thread to
     /// take the slot, and freed with the space. Physical addresses, valid where
     /// [`Self::thread_pages_made`] has the bit: an `Option<(PageFrame, u64)>` per slot was 384 bytes
     /// in every `AddressSpace`, which pushed `load`'s frame past the 4 KiB guard page on riscv64.
-    pub(crate) thread_pages: [u64; current_cpu_contract::THREAD_PAGE_SLOTS],
+    pub(crate) thread_pages: [u64; moho_abi::current_cpu::THREAD_PAGE_SLOTS],
 
     /// Which slots (bit `k`) have a frame in [`Self::thread_pages`].
     pub(crate) thread_pages_made: u16,
@@ -127,7 +127,7 @@ impl AddressSpace {
             asid,
             backing: Backing::Owned(region),
             current_cpu_page: None,
-            thread_pages: [0; current_cpu_contract::THREAD_PAGE_SLOTS],
+            thread_pages: [0; moho_abi::current_cpu::THREAD_PAGE_SLOTS],
             thread_pages_made: 0,
             thread_pages_in_use: 0,
         };
@@ -144,7 +144,7 @@ impl AddressSpace {
     /// Idempotent: `new` reaches it for the spaces the kernel builds, and
     /// `sched::configure_thread_control_block` for the ones userspace hands over. Every failure is
     /// silent and leaves the space without a page, so a missing frame cannot stop a program
-    /// starting; the reader (`current_cpu_contract::CurrentCpuPage`) refuses it as unset.
+    /// starting; the reader (`moho_abi::current_cpu::CurrentCpuPage`) refuses it as unset.
     pub fn attach_current_cpu_page(&mut self) {
         if self.current_cpu_page.is_some() {
             return;
@@ -156,7 +156,7 @@ impl AddressSpace {
         // Zeroed, because the whole frame is mapped into the process; stamped, so a prepared page
         // tells itself from a stray frame and "never run" is not CPU 0. The allowance is the online
         // core count until something grants fewer (§269 fork 7).
-        let bytes = current_cpu_contract::build_page_with(
+        let bytes = moho_abi::current_cpu::build_page_with(
             core::num::NonZeroU64::new(u64::from(crate::smp::online_harts_mask().count_ones())),
             core::num::NonZeroU64::new(crate::arch::timer::TICK_HERTZ),
         );
@@ -173,7 +173,7 @@ impl AddressSpace {
         // process a view, rather than writing into memory the process supplied.
         if self
             .map_physical(
-                current_cpu_contract::PAGE_VIRTUAL_ADDRESS,
+                moho_abi::current_cpu::PAGE_VIRTUAL_ADDRESS.get(),
                 frame.physical_address(),
                 Flags::user_read_only_data(),
                 crate::revoke::PageMapSource::NoCapability,
@@ -190,7 +190,7 @@ impl AddressSpace {
     /// switch, on the core doing the switching, which is the core the thread will execute on.
     ///
     /// One relaxed store: writer and reader are the same hardware thread, and two successive
-    /// writers are ordered by the scheduler's own release/acquire handoff (`current_cpu_contract`
+    /// writers are ordered by the scheduler's own release/acquire handoff (`moho_abi::current_cpu`
     /// has the argument). The context switch
     /// reads [`BoundSpace::publish_current_cpu`] instead (§249 (a running address space stays
     /// nameable)); this form is the tests' way to make the same write by hand.
@@ -203,7 +203,7 @@ impl AddressSpace {
             // freed only by `Drop`, so the direct-map view is live and wide enough here (the store stays inside the first `PAGE_CONTENT_BYTES`). The
             // caller is the one core switching this thread in, and a thread is on one core, so
             // this is the only writer for as long as the store takes.
-            unsafe { current_cpu_contract::publish(kernel_va as *mut _, cpu) };
+            unsafe { moho_abi::current_cpu::publish(kernel_va as *mut _, cpu) };
         }
     }
 
@@ -367,7 +367,9 @@ impl Drop for AddressSpace {
         // Only a region this space owns: a lent one is its capability holder's (`Backing`).
         // A lent one counted against its region when its root was retyped, and gives that back.
         match self.backing {
-            Backing::Owned(region) => crate::memory_region::destroy(region),
+            Backing::Owned(region) => {
+                crate::memory_region::destroy(region);
+            }
             Backing::Lent(region) => crate::memory_region::release_object(
                 region,
                 crate::memory_region::ObjectKind::AddressSpace,

@@ -60,7 +60,10 @@ pub const INTERFACE_ID: u64 = 23;
 ///
 /// Name: provisional, minted 2026-11-10 (UTC) by lane/startup-page-spawners, after
 /// `moho_abi::counter_frequency::PAGE_VIRTUAL_ADDRESS`.
-pub const PAGE_VIRTUAL_ADDRESS: u64 = moho_abi::layout::RUNTIME_WINDOWS.page(0x1800_0000).start();
+pub const PAGE_VIRTUAL_ADDRESS: u64 = moho_abi::layout::RUNTIME_WINDOWS
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x1800_0000))
+    .start()
+    .get();
 
 /// The page's size in bytes: one frame.
 ///

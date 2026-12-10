@@ -32,7 +32,7 @@ pub fn map_page_frame(
     unsafe {
         trap_call(typed::page_frame::map(
             frame_slot,
-            virtual_address,
+            memory_address_kinds::VirtualCpuAddress::new(virtual_address),
             if writable {
                 moho_abi::address_space::MAP_READ_WRITE
             } else {
@@ -187,7 +187,7 @@ pub fn map_memory_region_page(memory_region_slot: u64, virtual_address: u64) -> 
     unsafe {
         trap_call(typed::memory_region::map(
             memory_region_slot,
-            virtual_address,
+            memory_address_kinds::VirtualCpuAddress::new(virtual_address),
             moho_abi::address_space::MAP_READ_WRITE,
         ))[0] as i64
     }
@@ -230,7 +230,7 @@ pub fn address_space_layout_into(
     unsafe {
         trap_call(typed::address_space::map_into(
             virtual_address_space_slot,
-            virtual_address,
+            memory_address_kinds::VirtualCpuAddress::new(virtual_address),
             mode,
             frame_slot,
         ))[0] as i64
@@ -254,7 +254,7 @@ pub fn address_space_remove_page(virtual_address_space_slot: u64, virtual_addres
     unsafe {
         trap_call(typed::address_space::unmap(
             virtual_address_space_slot,
-            virtual_address,
+            memory_address_kinds::VirtualCpuAddress::new(virtual_address),
         ))[0] as i64
     }
 }
@@ -308,10 +308,10 @@ pub fn thread_control_block_configure(
     unsafe {
         trap_call(typed::thread_control_block::configure(
             thread_control_block_slot,
-            entry,
-            user_stack_pointer,
+            memory_address_kinds::VirtualCpuAddress::new(entry),
+            memory_address_kinds::VirtualCpuAddress::new(user_stack_pointer),
             virtual_address_space_slot,
-            0,
+            memory_address_kinds::VirtualCpuAddress::new(0),
         ))[0] as i64
     }
 }

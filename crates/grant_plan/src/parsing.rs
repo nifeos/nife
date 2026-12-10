@@ -200,7 +200,7 @@ pub fn write_argument_page(
 pub fn check_words(line: &[u8]) -> Result<(), Error> {
     let mut used = 0usize;
     for w in program_words(line) {
-        used += moho_abi::program_argument::record_bytes(w?.len());
+        used += moho_abi::program_argument::record_size_bytes(w?.len());
         if used > moho_abi::program_argument::MAXIMUM_RECORDS_BYTES {
             return Err(Error::ArgumentsTooLong);
         }

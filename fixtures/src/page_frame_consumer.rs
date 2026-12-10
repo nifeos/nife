@@ -26,11 +26,17 @@ const CHANNEL: u64 = 0; // RECEIVE_CAPABILITY the frame here
 const MEMORY_REGION: u64 = 1; // page tables for our own mappings come from here
 const REPORT: u64 = 2; // report the verdict here
 const PAGE_FRAME_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00A0_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00A0_0000,
+    ))
+    .start()
+    .get();
 const RW_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00B0_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00B0_0000,
+    ))
+    .start()
+    .get();
 
 user_mode_runtime::program_entry!(start);
 

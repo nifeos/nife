@@ -67,7 +67,7 @@ fn array(bytes: &[u8]) -> String {
 fn source() -> String {
     let manifest = capability_manifest_note::Note::of(&program_table::UNVOUCHED_STD_MANIFEST);
     let interfaces = moho_abi::interfaces_note::InterfacesNote::<
-        { moho_abi::interfaces_note::note_bytes(1) },
+        { moho_abi::interfaces_note::note_size_bytes(1) },
     >::of(&DECLARED);
     let interfaces = interfaces.as_bytes();
     format!(

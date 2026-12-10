@@ -520,14 +520,10 @@ fn restarting_a_direct_driver_takes_no_new_vector_or_remapping_entry() {
 /// line and skipped. Name: provisional, minted 2026-12-01 (UTC) by
 /// milestone/1062-direct-notify-measurement.
 pub(super) fn the_driver_gives_its_line_back(line: u32) {
-    let deadline = crate::arch::timer::now() + 2 * crate::arch::timer::frequency();
-    while sched::interrupt_route(line).is_some() {
-        assert!(
-            crate::arch::timer::now() < deadline,
-            "the driver reported and then kept interrupt {line} for two seconds",
-        );
-        sched::yield_now();
-    }
+    assert!(
+        wait_for(|| sched::interrupt_route(line).is_none()),
+        "the driver reported and then kept interrupt {line}",
+    );
 }
 
 /// **A userspace driver writes a block and reads it back.** Milestone 32 phase 1: the write

@@ -99,7 +99,6 @@ def rows(crate, paths, read):
 # rename the family rule already settles. `program_argument_contract` is absent from the
 # content-length set: its `PAGE_BYTES` is a real page size and keeps the name.
 PRE_RULED = {
-    "current_cpu_contract": {"PAGE_BYTES": "PAGE_CONTENT_BYTES", "PAGE_VA": "PAGE_VIRTUAL_ADDRESS"},
     "environment_contract": {"PAGE_BYTES": "PAGE_CONTENT_BYTES"},
 }
 
@@ -168,9 +167,9 @@ def selftest():
         ("a feature has a row and no block", got[("std", "feature")] == ("Cargo.toml", "no block")),
         ("paths are relative to the crate", got[("a", "module")][0] == "src/a.rs"),
         ("a family name in a page crate reads as pre-ruled, and a real page size does not",
-         [r[3] for r in pre_ruled("current_cpu_contract",
-                                  [("PAGE_VA", "item", "src/lib.rs", "provisional.")])]
-         == ["provisional. Pre-ruled: rename to `PAGE_VIRTUAL_ADDRESS`."]
+         [r[3] for r in pre_ruled("environment_contract",
+                                  [("PAGE_BYTES", "item", "src/lib.rs", "provisional.")])]
+         == ["provisional. Pre-ruled: rename to `PAGE_CONTENT_BYTES`."]
          and pre_ruled("program_argument_contract",
                        [("PAGE_BYTES", "item", "src/lib.rs", "no block")])[0][3] == "no block"),
         ("a name that is no crate has no table", table(base, "nothing") is None),
