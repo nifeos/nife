@@ -80,6 +80,7 @@ pub fn insert_lifetime<'a>(&'a mut self) -> bool { true }
 pub fn ready(&self) -> bool { true }
 pub fn class(&self) -> bool { true }
 pub fn count(&self) -> u8 { 0 }
+pub fn wait_on_thread<F>(x: u8, done: impl FnMut() -> bool, f: &dyn Fn() -> bool, g: fn(u8) -> bool) -> Outcome where F: Fn(u8) -> bool { 0 }
 pub fn wrapped(&self) -> Option<bool> { None }
 pub fn path() -> bool::Output { 0 }
 pub const fn valid(flags: u8) -> bool where u8: Copy { true }

@@ -114,7 +114,8 @@ impl Drop for At {
 /// asks for `fsproto::directory::rights::PARENT_RIGHTS` (§98), the parent's rights whatever they are.
 pub(super) fn descend(p: &mut Page, parent: &At, name: &str, want: u64) -> io::Result<At> {
     p.put(name.as_bytes());
-    let handle = request(packed(proto::Operation::OPENDIR, parent.0, name.len() as u64), want)?;
+    let handle =
+        request(packed(proto::Operation::OPENDIR, parent.0, name.len() as u64), want).and_then(minted)?;
     Ok(At(handle))
 }
 

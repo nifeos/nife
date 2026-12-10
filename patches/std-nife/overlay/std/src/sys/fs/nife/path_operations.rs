@@ -40,7 +40,7 @@ pub(super) fn stat_under(at: u64, path: &Path) -> io::Result<FileAttr> {
     let mut p = page();
     let (at, name) = walk(&mut p, at, path, fsproto::directory::rights::READ)?;
     p.put(name.as_bytes());
-    let (size, dir) = match request(packed(proto::Operation::OPEN, at.0, name.len() as u64), 0) {
+    let (size, dir) = match request(packed(proto::Operation::OPEN, at.0, name.len() as u64), 0).and_then(minted) {
         Ok(handle) => {
             let size = request(packed(proto::Operation::FSTAT, handle, 0), 0);
             // Closed before `size?` can return, so an `FSTAT` failure does not leak the handle.
@@ -340,7 +340,7 @@ impl DirBuilder {
         // The second word asks for rights on the child. `create_dir` needs nothing from the handle
         // it gets back, because it closes it, so it asks for none. A caller that kept the handle
         // would send `fsproto::directory::rights::PARENT_RIGHTS` (§98) rather than guess a mask.
-        let handle = request(packed(proto::Operation::MKDIR, at.0, name.len() as u64), 0)?;
+        let handle = request(packed(proto::Operation::MKDIR, at.0, name.len() as u64), 0).and_then(minted)?;
         let _ = request(packed(proto::Operation::CLOSE, handle, 0), 0);
         Ok(())
     }

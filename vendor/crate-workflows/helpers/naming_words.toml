@@ -38,9 +38,12 @@ msr = "model_specific_register"
 msrs = "model_specific_registers"
 ipc = "inter_process_communication"
 dtb = "device_tree_blob"
-asid = "address_space_identifier"
-asids = "address_space_identifiers"
-gpt = "globally_unique_identifier_partition_table"
+asid = "address_space_id"
+asids = "address_space_ids"
+gpt = "globally_unique_id_partition_table"
+identifier = "id"
+identifiers = "ids"
+identification = "id"
 nvme = "non_volatile_memory_express"
 pcie = "pci_express"
 dma = "direct_memory_access"
@@ -72,6 +75,14 @@ sdio = "sd_io"
 # not `option` abbreviated.
 [spelled_out_before]
 opt = ["in", "out"]
+
+# Words refused everywhere but in the name of a test or a proof harness (`#[test]`,
+# `#[kani::proof]`), a sentence that only its own file reads: the id rule spells `id` in every name
+# the crate defines, and leaves these sentences alone.
+[spelled_out_not_in_tests]
+identifier = true
+identifiers = true
+identification = true
 
 # Unit symbols. A name spells its unit: an uppercase constant erases the case an SI symbol depends
 # on (`MHZ` is `mHz` too, and `_MS` could be megasiemens), and the micro sign has no ASCII form.
@@ -261,6 +272,13 @@ endings = ["re", "res"]
 [address_qualifiers]
 words = ["virtual", "physical", "bus", "mac", "ip", "ipv4", "ipv6", "i2c", "email", "socket", "network",
          "ethernet", "peer", "relative", "block", "logical"]
+
+# The views of an address: which side of a translation sees it. A view may stand between `virtual`
+# or `physical` and `address`, so a type that names one kind of address per view keeps the kind in
+# its name (`VirtualCpuAddress`, `VirtualDeviceAddress`, `PhysicalMemoryAddress`). Any other word
+# there still fails: a physical frame address is a `FRAME_PHYSICAL_ADDRESS`.
+[address_views]
+words = ["cpu", "device", "memory"]
 
 # The words that, straight after `address`, make a compound that is not an address: an address
 # space is a space, and an address wait or wake is a synchronization queue keyed by an address.

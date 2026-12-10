@@ -401,7 +401,7 @@ fn a_spent_budget_answers_a_gap_and_where_to_resume() {
     let resume = TABLE + (budget - (levels - 1)) * page_frames::FRAME_BYTES;
     assert_eq!(
         list(viewer, TABLE),
-        (resume as i64, TABLE, crate::system_call::UNMAPPED_GAP),
+        (resume as i64, TABLE, moho_abi::address_space::UNMAPPED_GAP),
         "a call that spent its budget on empty slots did not answer the gap"
     );
     assert_eq!(

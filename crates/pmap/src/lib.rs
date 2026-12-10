@@ -21,6 +21,8 @@
 
 #![cfg_attr(not(test), no_std)]
 
+use moho_abi::address_space::UNMAPPED_GAP;
+
 /// The widest address space a listing can produce in one call: the kernel's whole thread table's
 /// worth of page-table overhead plus content pages, rounded generously.
 ///
@@ -33,14 +35,6 @@
 ///
 /// Name: ratified 2026-10-27 (#2797).
 pub const MAXIMUM_ROWS: usize = 256;
-
-/// `moho_abi::address_space::UNMAPPED_GAP` (`nifeos/moho_abi@8458b07b3b`): the kind `LIST`
-/// answers when it read its budget of page-table entries before a page, so nothing is mapped from
-/// the cursor up to the address it hands back. Held here until nife's `moho_abi` pin reaches that
-/// commit (nifeos/nife#4712), which replaces it with the crate's own.
-///
-/// Name: provisional, minted 2026-12-10 (UTC) by milestone/1248-list-cursor-is-a-user-address.
-pub const UNMAPPED_GAP: u64 = 3;
 
 /// One line of the listing: a run of pages mapped one way, and how they may be used.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
