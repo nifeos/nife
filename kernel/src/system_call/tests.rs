@@ -432,7 +432,7 @@ fn a_refused_call_carries_nothing_but_its_code() {
 fn unmap_answers_0_when_only_one_half_finds_something() {
     let listed = |root: u64, va: u64| {
         let mut cursor = 0;
-        while let crate::revoke::Listing::Entry(next, at) =
+        while let crate::revoke::Listing::Entry(next, at, _) =
             crate::revoke::list_mapping(root, cursor)
         {
             if at == va {

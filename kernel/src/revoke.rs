@@ -581,8 +581,10 @@ impl MappingHold {
 /// Name: provisional (the lane for milestone 779 (fuzz the surface a confined process can
 /// reach), 2026-10-06 UTC); calef names public types.
 pub enum Listing {
-    /// One mapping: the cursor to resume with, and its `va`.
-    Entry(u64, u64),
+    /// One mapping record: the cursor to resume with, its `va`, and the leaf's flags as the space's
+    /// tables held them while `SPACES` was held, or `None` when `va` no longer translates (a
+    /// revoke or an `UNMAP` took the leaf and left the record).
+    Entry(u64, u64, Option<page_tables::Flags>),
     /// The listing is exhausted, or the space is gone (a race with teardown, or a stale cursor
     /// from a caller that kept one past the space's life): nothing to report. Not a refusal;
     /// the system call layer already checked the capability before calling here.
@@ -598,8 +600,11 @@ pub enum Listing {
 /// before anything follows it. A slot reused between calls can show the wrong mapping
 /// (`crates/pmap`'s `BUGS`). See nifeos/record:notes/mapping-log.md.
 ///
-/// Takes `SPACES` across the lookup, the membership check and the walk, so the space
-/// cannot die between the check and the follow.
+/// Takes `SPACES` across the lookup, the membership check, the walk and the translation of the
+/// entry's `va`. The space's tables stay live only while `SPACES` is held: `AddressSpace::drop`
+/// forgets the root under it before the region that holds them goes back, and [`revoke_region`]
+/// cuts a table out under it before that table's region goes back. So a caller never walks the
+/// tables itself, after this returns.
 pub fn list_mapping(root: u64, cursor: u64) -> Listing {
     let mut spaces = SPACES.lock();
     let Some(space) = spaces.live_mut().find(|s| s.root == root) else {
@@ -630,7 +635,8 @@ pub fn list_mapping(root: u64, cursor: u64) -> Listing {
                 // `page_phys` is never 0, so `page_phys | index` resumes correctly even when
                 // `index` has walked off the end of this page: the next call falls through to
                 // `Listing::Done`.
-                return Listing::Entry(page_phys | index as u64, entry.va);
+                let leaf = mmu::translate_at(root, entry.va).map(|(_, flags)| flags);
+                return Listing::Entry(page_phys | index as u64, entry.va, leaf);
             }
         }
         index = 0;
@@ -1380,7 +1386,7 @@ mod tests {
         let mut space = AddressSpace::new(8).expect("no space");
         let count = |root| {
             let (mut cursor, mut listed) = (0, 0u64);
-            while let Listing::Entry(next, _) = list_mapping(root, cursor) {
+            while let Listing::Entry(next, _, _) = list_mapping(root, cursor) {
                 listed += 1;
                 cursor = next;
                 assert!(
