@@ -1,4 +1,4 @@
-Falsifies `system_tests::user::process_tests::a_member_its_region_removes_gives_its_thread_page_slot_back`.
+Falsifies `system_tests::user::member_supervision_tests::a_member_its_region_removes_gives_its_thread_page_slot_back`.
 
 Architecture: aarch64, riscv64, x86_64
 

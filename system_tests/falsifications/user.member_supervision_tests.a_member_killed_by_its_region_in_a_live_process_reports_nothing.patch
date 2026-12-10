@@ -1,4 +1,4 @@
-Falsifies `system_tests::user::process_tests::a_member_killed_by_its_region_in_a_live_process_reports_nothing`.
+Falsifies `system_tests::user::member_supervision_tests::a_member_killed_by_its_region_in_a_live_process_reports_nothing`.
 
 Architecture: aarch64, riscv64, x86_64
 
