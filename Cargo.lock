@@ -898,6 +898,7 @@ dependencies = [
  "periodic_deadline",
  "primitive_benchmark_contract",
  "program_table",
+ "queue_lock",
  "screen_console",
  "self_test_contract",
  "soak_page",
@@ -910,7 +911,6 @@ dependencies = [
  "test_and_set_lock",
  "test_times",
  "thread_wake_handshake",
- "ticket_lock",
  "video_terminal",
  "work_steal_slot",
 ]

@@ -9,7 +9,7 @@
 //!
 //! Name: ratified 2026-10-27 (#2797). `interrupts` already names the masking module, so this one names the controller.
 
-use core::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering};
 
 use machine_discovery::gic::Gic;
 
@@ -18,6 +18,16 @@ use crate::drivers::{gic, gicv3, interrupt_translation_service};
 
 /// Which GIC this machine has: 0 before [`initialize`], then 2 or 3.
 static VERSION: AtomicU8 = AtomicU8::new(0);
+
+/// Whether each core's CPU interface is up ([`initialize_this_cpu`] has run on it), so that a
+/// reschedule interrupt sent to it is signalled to the core.
+static INTERFACE_UP: [AtomicBool; crate::cpu::MAXIMUM_CPUS] =
+    [const { AtomicBool::new(false) }; crate::cpu::MAXIMUM_CPUS];
+
+/// The priority every interrupt this kernel takes is given or above: the GICv3 driver's
+/// `ENABLED_PRIORITY`, the GICv2 driver's timer priority, and `0x00` for a GICv2 SGI, which keeps
+/// its reset value. A running priority above it (numerically) means no interrupt is active.
+const HIGHEST_RUNNING_PRIORITY_IN_A_HANDLER: u8 = gicv3::ENABLED_PRIORITY;
 
 /// The GICv3 driver keeps one redistributor per slot, and the slot is the logical core id, so the
 /// kernel's core count must fit its table. Rung one of the ladder: a mismatch is a build failure.
@@ -304,6 +314,31 @@ pub(crate) fn initialize_this_cpu() {
     } else {
         gic::initialize_this_cpu();
     }
+    INTERFACE_UP[crate::cpu::id()].store(true, Ordering::Release);
+}
+
+/// **Whether a reschedule interrupt sent to this core now would end its `wfi`**, with interrupts
+/// masked: for a lock waiter deciding whether to park (`lock_parking`).
+///
+/// A pending interrupt ends a `wfi` whatever `PSTATE.I` says (Arm DDI 0487 M.d, D1.7.2.1), but
+/// the GIC signals one to the core only when its priority is higher than the running priority
+/// (Arm IHI 0069H.b, section 4.8.5, for a GICv3; IHI 0048B, section 3.3.1, for a GICv2). Inside an
+/// interrupt handler, before its end-of-interrupt, the running priority is that interrupt's, and a
+/// reschedule SGI of equal priority would stay pending and never wake the core. So this answers
+/// true only when the core's CPU interface is up and it serves no interrupt: a running priority
+/// numerically above every priority the kernel gives. That is the idle priority, which reads `0xff`
+/// with 8 priority bits and less with fewer, but always above `0x80`.
+pub(crate) fn reschedule_reaches_this_core() -> bool {
+    let cpu = crate::cpu::id();
+    if !INTERFACE_UP[cpu].load(Ordering::Acquire) {
+        return false;
+    }
+    let running = if is_v3() {
+        gic_cpu_interface::running_priority()
+    } else {
+        gic::running_priority()
+    };
+    running > HIGHEST_RUNNING_PRIORITY_IN_A_HANDLER
 }
 
 /// Send a reschedule inter-processor interrupt to `target_cpu`. On aarch64 this is a software-

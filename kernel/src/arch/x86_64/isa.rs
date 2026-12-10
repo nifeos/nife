@@ -131,6 +131,9 @@ pub fn initialize(boot_info_pointer: usize) {
     }
 
     *ISA.lock() = Some(cpu);
+
+    // Before a second CPU starts, so every waiter reads the answer this writes.
+    super::lock_parking::initialize();
 }
 
 /// What [`initialize`] found. Panics if read before it.
