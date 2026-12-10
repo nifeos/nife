@@ -1457,6 +1457,19 @@ fn build_kernel(arch: &str, out: &Path) -> Option<PathBuf> {
     }
     let built = workspace_root().join(format!("target/{triple}/{}/kernel", crate::profile_dir()));
     let kernel = out.join("kernel");
+    // The distribution never carries a bench build, in either profile; a release one is checked
+    // again by `strip_kernel`.
+    let bytes = match std::fs::read(&built) {
+        Ok(bytes) => bytes,
+        Err(e) => {
+            eprintln!("base-image ({arch}): cannot read {}: {e}", built.display());
+            return None;
+        }
+    };
+    if let Err(why) = crate::uefi::refuse_a_bench_build(&bytes) {
+        eprintln!("base-image ({arch}): {}: {why}", built.display());
+        return None;
+    }
     if crate::RELEASE.load(std::sync::atomic::Ordering::Relaxed) {
         crate::uefi::strip_kernel(&built, &kernel)?;
         return Some(kernel);
@@ -1464,7 +1477,7 @@ fn build_kernel(arch: &str, out: &Path) -> Option<PathBuf> {
     // Written as new bytes rather than `fs::copy`, which keeps the source's modification time on
     // some hosts: `swish-check --composed` refuses a kernel older than the archive beside it, and
     // a kernel the compose did not relink would otherwise carry its old link time.
-    if let Err(e) = std::fs::read(&built).and_then(|bytes| std::fs::write(&kernel, bytes)) {
+    if let Err(e) = std::fs::write(&kernel, bytes) {
         eprintln!(
             "base-image ({arch}): could not copy {} to {}: {e}",
             built.display(),
