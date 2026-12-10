@@ -22,9 +22,7 @@ rsext4
 universal_serial_bus_host
 capability_manifest_note
 jh7110_clock_and_reset
-socket_contract
 static_elf
-current_cpu_contract
 machine_statistics_contract
 page_frames
 pci_configuration_space
