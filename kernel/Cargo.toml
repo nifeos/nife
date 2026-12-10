@@ -170,6 +170,10 @@ ethernet_link_state = { version = "0.1.0-pre.1", git = "https://github.com/parts
 # The bus address the device crates (`e1000e`, `designware_ethernet_quality_of_service`) ask a DMA region for: one
 # type, so a processor or physical address cannot stand in for it. It is the release those crates pin, older
 # than the one `moho_abi` pins, so it comes in under its own name until they move to the newer one.
+# BUGS: two releases of memory_address_kinds in one graph, so the device crates' address types and
+# moho_abi's are distinct types. The name `device_crates_memory_address_kinds` is provisional. It
+# leaves when partsfoundry/e1000e and partsfoundry/designware_ethernet_quality_of_service release
+# against 0.1.0-pre.1 or later and nife's pins of them move.
 device_crates_memory_address_kinds = { package = "memory_address_kinds", version = "0.1.0", git = "https://github.com/partsfoundry/memory_address_kinds", rev = "15bc377ed2e6abf1d6ecefaaddfb3003a3a23f90" }
 # The processor-address type `moho_abi::layout` takes and returns.
 memory_address_kinds = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/memory_address_kinds", rev = "708ac40ed8bbff77d27d8727938f4d90e5e0404d" }
