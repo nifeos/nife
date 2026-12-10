@@ -81,6 +81,8 @@ pub fn boot_progenitor(archive: &'static [u8]) -> Result<crate::thread::ThreadId
     );
 
     let (ramdisk_start, ramdisk_len) = memory::initial_ramdisk_region().expect("no archive");
+    // Before anything maps it: a larger archive would run over the next runtime window.
+    require_initial_ramdisk_fits(ramdisk_len);
     let ramdisk_pages = ramdisk_len.div_ceil(FRAME_BYTES);
     let elf = measured_progenitor(archive)?;
 
@@ -698,7 +700,7 @@ fn grant_non_volatile_memory_express_disk(
     crate::println!(
         "  nvme disk   : rid {:#x}, confined by the IOMMU: {} ({scope:?}); the progenitor serves it",
         found.rid,
-        scope.is_confining(),
+        found.admission.confined_by_iommu(),
     );
     write_run_word(
         found.dma,

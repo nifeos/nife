@@ -325,7 +325,7 @@ pub fn schedule() {
     crate::arch::interrupts::restore(was_enabled);
 }
 
-/// **Convert a killed current thread into a corpse, and free the callers it can no longer answer.**
+/// **Convert a killed current thread into a corpse, and free the callers nobody can answer now.**
 ///
 /// The body of [`schedule`]'s check, out of line because it is a teardown no IPC reaches. A killed
 /// thread never reaches `depart`, so this is the one place its callers are freed before its
@@ -349,7 +349,7 @@ pub(super) fn finish_killed_current(sched: &mut IpcTables, current: ThreadId) {
     if let Some(t) = sched.threads.get_mut(current) {
         t.handshake.state = State::Finished;
     }
-    strand_callers_of(sched, current);
+    strand_callers_left_by(sched, current);
     process::on_killed(sched, current); // a supervised member reports its process's end
 }
 

@@ -45,15 +45,76 @@ pub fn is_current_space(space: u64) -> bool {
         .is_some_and(|s| s.name() == space)
 }
 
+/// Which access the kernel makes to a user word: [`address_wait`]'s compare reads it, and
+/// [`clear_word`] stores zero in it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum WordAccess {
+    Read,
+    Write,
+}
+
+/// **The installed space's 32-bit word at `va`, through the direct map, for as long as `hold`
+/// lives**, or `None` when the kernel must not touch it: `va` is not mapped, not user-accessible,
+/// not writable when `access` is a write, mapped as device memory (`Flags::is_device`, which
+/// write-combining implies), or names a frame the frame allocator does not hold as allocated RAM.
+///
+/// The walk and every access through the returned reference run under `hold`, which is `SPACES`
+/// (`rank::MAPPINGS`), the lock every change to a user mapping takes: `MAP_INTO` and `UNMAP`
+/// record and remove leaves under it, and `revoke::revoke_region` unmaps a region's pages and cuts
+/// the page tables it paid for under it, before `memory_region::destroy` hands the frames back.
+/// So while `hold` lives, no table this walk reads can be cut, and a frame the walk finds mapped
+/// has not been unmapped, so it has not been freed and reused. The reference borrows `hold`, so it
+/// cannot outlive the lock.
+///
+/// A device mapping is refused because the direct map does not reach every device (an aarch64
+/// device page outside it is a data abort at EL1, which is fatal), and where it does, a load
+/// would be a device read the program never made. The frame check is what the `SAFETY` argument
+/// below rests on: every allocated RAM frame is in the direct map.
+///
+/// `va` is 4-aligned, which the callers check, so the word lies inside one page.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/address-wait-locked-access.
+fn user_word(
+    _hold: &crate::revoke::MappingHold,
+    va: u64,
+    access: WordAccess,
+) -> Option<&core::sync::atomic::AtomicU32> {
+    debug_assert!(va.is_multiple_of(4), "a user word at a misaligned address");
+    let (phys, flags) = crate::arch::mmu::translate_user(va)?;
+    if !flags.is_user_accessible()
+        || flags.is_device()
+        || (access == WordAccess::Write && !flags.is_writable())
+        || crate::memory::frame_is_allocated(phys) != Some(true)
+    {
+        return None;
+    }
+    // SAFETY: `phys` is an allocated RAM frame (checked above), so the direct map covers it, and
+    // `va` is 4-aligned, so the word is aligned and inside the page. The frame stays mapped, so
+    // stays allocated to this space's owner, until `SPACES` is released, and the returned
+    // reference borrows the hold that keeps it so. An atomic, because user threads access the
+    // word concurrently.
+    Some(unsafe {
+        &*(crate::arch::mmu::phys_to_virt(phys) as *const core::sync::atomic::AtomicU32)
+    })
+}
+
 /// `AddressSpace::WAIT`, the kernel half (§269 fork 2): park the calling thread on the 32-bit word
 /// at `va` in its own space `space`, unless the word no longer holds `expected`. `Ok(0)` after a
-/// wake, `Ok(1)` if the word differed, `BadPointer` if `va` is not mapped readable to user mode,
-/// `Gone` if the wait ended without a wake. The system call layer has checked the flags, the alignment
-/// and that `space` is the caller's.
+/// wake, `Ok(1)` if the word differed, `BadPointer` if `va` is not mapped readable to user mode as
+/// RAM ([`user_word`]). The system call layer has checked the flags, the alignment and that
+/// `space` is the caller's. A thread whose region is destroyed while it is parked never returns.
 ///
 /// Reads the word and parks under one hold of `IPC_TABLES`, which `WAKE` also takes, so a
 /// waker's store is either seen here or finds this thread parked (nifeos/record:notes/address-wait.md). The load is
-/// `Acquire`, pairing with the waker's store.
+/// `Acquire`, pairing with the waker's store. The walk and the load run under `SPACES` as well,
+/// taken beneath `IPC_TABLES` and released before the park, so no revocation can free the frame
+/// between them.
+///
+/// # BUGS
+///
+/// A wait holds `IPC_TABLES` while it waits for `SPACES`, so a long `revoke_region` on another
+/// core lengthens the scheduler lock's hold. A user access that takes its own fault (FreeBSD's
+/// `fueword32`) or a table locked beneath `SPACES` would end that (the note's BUGS).
 ///
 /// Name: provisional, minted 2026-11-21 (UTC) by lane futex-spelled-out. Spelled out from the Linux word.
 #[doc(alias = "futex")]
@@ -65,22 +126,12 @@ pub fn address_wait(space: u64, va: u64, expected: u32) -> Result<u64, moho_abi:
     {
         let mut guard = IPC_TABLES.lock();
         let sched = guard.as_mut().expect("no scheduler");
-        let Some((phys, flags)) = crate::arch::mmu::translate_user(va) else {
-            return Err(moho_abi::Error::BadPointer);
+        let word = {
+            let hold = crate::revoke::hold();
+            user_word(&hold, va, WordAccess::Read).map(|w| w.load(Ordering::Acquire))
         };
-        if !flags.is_user_accessible() {
+        let Some(word) = word else {
             return Err(moho_abi::Error::BadPointer);
-        }
-        // SAFETY: `phys` is the frame this space mapped at `va`, user-accessible, and every RAM
-        // frame is in the direct map, so the load reads RAM; `va` is 4-aligned, so the word is
-        // aligned and inside the page. An atomic load, because user threads write the word
-        // concurrently. Whether the frame can be revoked between the walk and the load has not been
-        // argued (the walk is not under the space's own lock), and it is recorded in
-        // nifeos/record:notes/address-wait.md's BUGS: the worst case is reading one stale word of a frame being freed,
-        // which makes this compare wrong and nothing else, since nothing read is returned.
-        let word = unsafe {
-            (*(crate::arch::mmu::phys_to_virt(phys) as *const core::sync::atomic::AtomicU32))
-                .load(Ordering::Acquire)
         };
         if word != expected {
             return Ok(1);
@@ -89,7 +140,7 @@ pub fn address_wait(space: u64, va: u64, expected: u32) -> Result<u64, moho_abi:
         let token = take_token(sched, current);
         sched.address_waits.park(key, token);
         let t = sched.threads.get_mut(current).expect("running thread");
-        t.handshake.park(Wait::Address(key)); // only a WAKE (or an abort) may wake us
+        t.handshake.park(Wait::Address(key)); // only a WAKE may wake us
         trace::record(trace::Event::BlockSelf, current, 12);
     }
     schedule(); // blocks; a WAKE serves us and makes us Ready
@@ -99,9 +150,13 @@ pub fn address_wait(space: u64, va: u64, expected: u32) -> Result<u64, moho_abi:
         .threads
         .get_mut(current_thread_id())
         .expect("running thread");
-    if t.handshake.take_aborted() {
-        return Err(moho_abi::Error::Gone);
-    }
+    // Nothing aborts an address wait: a waiter whose region is destroyed is unlinked and finished
+    // (`finish_blocked_resident`) and never runs again. The flag is still taken, because every
+    // park's caller takes it (`thread_wake_handshake`'s BUGS), and a stale one left by another
+    // path reads as a wake, which every caller of an address wait already treats as possibly
+    // spurious.
+    let aborted = t.handshake.take_aborted();
+    debug_assert!(!aborted, "an address wait waiter was aborted");
     Ok(0)
 }
 
@@ -139,10 +194,28 @@ pub fn address_wake(space: u64, va: u64, count: u64) -> u64 {
     n
 }
 
+/// **Store zero in the installed space's 32-bit word at `va`**, and say whether it was stored:
+/// the exit word's store, apart from its wake so a test can ask it of a mapping of its own. A
+/// word [`user_word`] refuses for writing is left alone. `va` is 4-aligned.
+///
+/// The walk and the store run under `SPACES` and nothing else, so a revocation of the frame
+/// either finished before (the word is no longer mapped, and nothing is stored) or waits until
+/// after. The store is `Release`, so a joiner that wakes and reads zero also sees every write
+/// this thread made before it.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/address-wait-locked-access.
+pub fn clear_word(va: u64) -> bool {
+    let hold = crate::revoke::hold();
+    user_word(&hold, va, WordAccess::Write)
+        .map(|w| w.store(0, Ordering::Release))
+        .is_some()
+}
+
 /// `SYSTEM_CALL_EXIT_THREAD`'s word: store zero in the calling thread's 32-bit word at `va` and wake every
 /// address wait waiter on it, so a joiner may free the thread's stack. Called before the thread departs,
 /// which runs on the kernel stack, so the user stack is not touched again. A word that is zero,
-/// misaligned, outside the user half or not mapped writable is skipped: nothing stops an exit.
+/// misaligned, outside the user half, not mapped writable or not RAM ([`clear_word`]) is skipped:
+/// nothing stops an exit.
 pub(super) fn clear_and_wake(va: u64) {
     if va == 0
         || !va.is_multiple_of(4)
@@ -162,20 +235,9 @@ pub(super) fn clear_and_wake(va: u64) {
             .map(|s| s.name())
     };
     let Some(space) = space else { return };
-    let Some((phys, flags)) = crate::arch::mmu::translate_user(va) else {
-        return;
-    };
-    if !flags.is_user_accessible() || !flags.is_writable() {
-        return;
+    if clear_word(va) {
+        address_wake(space, va, u64::MAX);
     }
-    // SAFETY: the frame this thread's own space maps writable at `va`, which is 4-aligned, through
-    // the direct map. The store is `Release`, so a joiner that wakes and reads zero also sees every
-    // write this thread made before it.
-    unsafe {
-        (*(crate::arch::mmu::phys_to_virt(phys) as *const core::sync::atomic::AtomicU32))
-            .store(0, Ordering::Release);
-    }
-    address_wake(space, va, u64::MAX);
 }
 
 /// How many threads are linked on the address wait table at all: for the tests, which must see a TCB
