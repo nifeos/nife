@@ -1,6 +1,8 @@
 //! `testing::EveryCoreTickBudget` and `testing::wait_on_every_core`, the seeded fuzz drivers' wait:
 //! a core that runs nothing holds the wait open, a machine that runs and still does not finish ends
-//! it, and the backstop bounds it. See nifeos/record:notes/kernel-test-harness.md.
+//! it, and the backstop bounds it. `testing::ThreadTickBudget` and `testing::wait_on_thread`, the
+//! confined fuzzer's wait on one fuzzer, the same for one thread's running time. See
+//! nifeos/record:notes/kernel-test-harness.md.
 //!
 //! A host that stops running one vCPU looks, from inside the guest, like a core that takes no ticks
 //! while the counter runs on. A core spinning with its interrupts masked gives the guest the same
@@ -8,24 +10,25 @@
 //!
 //! Name: provisional, minted 2026-10-31 (UTC) by lane/fuzz-deadlines-count-guest-progress.
 
-use core::sync::atomic::{AtomicU32, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use crate::sched;
 use crate::testing::{
-    BUDGET_EXPIRED_MARKER, EveryCoreTickBudget, capture_console, dump_threads_for_budget_expired,
-    wait_on_every_core,
+    BUDGET_EXPIRED_MARKER, EveryCoreTickBudget, ThreadTickBudget, capture_console,
+    dump_threads_for_budget_expired, wait_on_every_core, wait_on_thread,
 };
 
 /// What the stand-in core has done: 1 once its interrupts are masked, 2 once it has unmasked them.
 static STAGE: AtomicU32 = AtomicU32::new(0);
 
 /// Mask interrupts on a core other than this one for `seconds` of the counter, then unmask them
-/// and set [`STAGE`] to 2. Returns once they are masked. `None` on a one-core machine.
-fn stop_another_core_for(seconds: u64) -> Option<()> {
+/// and set [`STAGE`] to 2. Returns the stand-in's id once they are masked. `None` on a one-core
+/// machine.
+fn stop_another_core_for(seconds: u64) -> Option<crate::thread::ThreadId> {
     let here = crate::cpu::id();
     let target = crate::smp::online_cpus().find(|&c| c != here)?;
     STAGE.store(0, Ordering::SeqCst);
-    sched::spawn_on(target, move || {
+    let tid = sched::spawn_on(target, move || {
         let was_enabled = crate::arch::interrupts::disable();
         STAGE.store(1, Ordering::SeqCst);
         crate::arch::timer::spin_for(seconds * crate::arch::timer::frequency());
@@ -37,7 +40,7 @@ fn stop_another_core_for(seconds: u64) -> Option<()> {
         wait_on_every_core(|| STAGE.load(Ordering::SeqCst) >= 1).is_ok(),
         "the stand-in never masked its interrupts on core {target}"
     );
-    Some(())
+    Some(tid)
 }
 
 /// **A wait on every core outlasts a core that takes no ticks.** Another core masks its interrupts
@@ -186,5 +189,62 @@ fn a_budget_expiry_message_is_followed_by_a_thread_dump() {
                 "a message that is not a budget expiry got a dump: {text}"
             );
         },
+    );
+}
+
+/// Set to stop [`a_wait_on_a_thread_gives_up_on_a_thread_that_runs_and_never_finishes`]'s spinner.
+static STOP_SPINNING: AtomicBool = AtomicBool::new(false);
+
+/// **A wait on a thread gives up on a thread that runs and never finishes.** The thread spins,
+/// yielding, and never sets what the wait looks for, as a fuzzer that runs and never parks back on
+/// its conductor channel would. It is charged its ticks, so the budget runs out on them, not on
+/// the backstop: a runaway is still reported after two seconds of its own running.
+///
+/// Name: provisional (lane/confined-fuzz-rendezvous-lost-reply, 2026-12-10 UTC).
+///
+/// Falsification: replayable `system_tests/falsifications/user.every_core_tick_budget_tests.a_wait_on_a_thread_gives_up_on_a_thread_that_runs_and_never_finishes.patch`
+#[test_case]
+fn a_wait_on_a_thread_gives_up_on_a_thread_that_runs_and_never_finishes() {
+    STOP_SPINNING.store(false, Ordering::SeqCst);
+    let spinner = sched::spawn(|| {
+        while !STOP_SPINNING.load(Ordering::SeqCst) {
+            sched::yield_now();
+        }
+    })
+    .expect("spawn failed");
+    let outcome = wait_on_thread(spinner, || false);
+    STOP_SPINNING.store(true, Ordering::SeqCst);
+    let Err(budget) = outcome else {
+        panic!("a wait on a property that is never true succeeded");
+    };
+    assert!(
+        !budget.is_past_backstop(),
+        "the thread was running, so its ticks should have ended the wait: {budget}"
+    );
+}
+
+/// **A wait on a thread outlasts every core's ticks while that thread takes none.** The thread
+/// spins with its core's interrupts masked, so it is charged nothing, as a fuzzer the host does
+/// not run is charged nothing. The budget holds open while this core takes its ticks, and ends
+/// only on its one-second backstop with the thread still masked.
+///
+/// Name: provisional (lane/confined-fuzz-rendezvous-lost-reply, 2026-12-10 UTC).
+#[test_case]
+fn a_wait_on_a_thread_that_takes_no_ticks_ends_only_on_the_backstop() {
+    let Some(stand_in) = stop_another_core_for(2) else {
+        crate::testing::skip!("one core online: no other core to stop");
+    };
+    let mut budget =
+        ThreadTickBudget::new(stand_in, (2 * crate::arch::timer::TICK_HERTZ) as u32, 1);
+    while !budget.is_expired() {
+        sched::yield_now();
+    }
+    assert!(
+        budget.is_past_backstop() && STAGE.load(Ordering::SeqCst) == 1,
+        "the budget should have ended on its backstop with the thread still masked: {budget}"
+    );
+    assert!(
+        wait_on_every_core(|| STAGE.load(Ordering::SeqCst) == 2).is_ok(),
+        "the stand-in core never unmasked its interrupts"
     );
 }

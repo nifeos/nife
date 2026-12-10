@@ -858,6 +858,82 @@ impl core::fmt::Display for EveryCoreTickBudget {
     }
 }
 
+/// **A budget in timer ticks charged to one thread, for a wait on that thread's work.**
+///
+/// It runs out once the thread has been charged `ticks` since it began, so a thread that runs and
+/// never finishes is reported, and a thread the host or the guest does not run holds it open. A
+/// host that stops the guest's virtual processors for seconds stops this count with them, where
+/// the counts of [`EveryCoreTickBudget`] can go on. A thread that waits blocked, and so takes no
+/// ticks, holds it open until `backstop_seconds` of the counter pass. Its `Display` is the thread's
+/// ticks followed by an [`EveryCoreTickBudget`]'s, so the fuzz host folds the measured part as
+/// before. See nifeos/record:notes/kernel-test-harness.md.
+///
+/// Name: provisional (lane/confined-fuzz-rendezvous-lost-reply, 2026-12-10 UTC).
+///
+/// # EXAMPLES
+///
+/// ```ignore
+/// // Two seconds of the fuzzer running, and at most twenty seconds of the counter.
+/// let mut budget = ThreadTickBudget::new(fuzzer, 200, 20);
+/// while !done() {
+///     assert!(!budget.is_expired(), "the fuzzer never parked: {budget}");
+///     crate::sched::yield_now();
+/// }
+/// ```
+#[cfg(any(test, feature = "system_tests"))]
+pub struct ThreadTickBudget {
+    thread: crate::thread::ThreadId,
+    start: u64,
+    taken: u64,
+    cores: EveryCoreTickBudget,
+}
+
+#[cfg(any(test, feature = "system_tests"))]
+impl ThreadTickBudget {
+    /// Start a budget of `ticks` charged to `thread`, bounded by `backstop_seconds` of the counter.
+    /// The caller keeps `thread` alive for the budget's life ([`crate::sched::cpu_ticks_of`]).
+    ///
+    /// Name: provisional (lane/confined-fuzz-rendezvous-lost-reply, 2026-12-10 UTC).
+    pub fn new(thread: crate::thread::ThreadId, ticks: u32, backstop_seconds: u64) -> Self {
+        Self {
+            thread,
+            start: crate::sched::cpu_ticks_of(thread),
+            taken: 0,
+            cores: EveryCoreTickBudget::new(ticks, backstop_seconds),
+        }
+    }
+
+    /// Has the thread been charged its ticks, or has the backstop passed? Each call samples once
+    /// and keeps the sample, every core's ticks included, for the message printed after a `true`.
+    ///
+    /// Name: provisional (lane/confined-fuzz-rendezvous-lost-reply, 2026-12-10 UTC).
+    pub fn is_expired(&mut self) -> bool {
+        // Sampled for the message and the backstop; every core's ticks do not decide.
+        let _ = self.cores.is_expired();
+        self.taken = crate::sched::cpu_ticks_of(self.thread).saturating_sub(self.start);
+        self.taken >= u64::from(self.cores.ticks) || self.cores.is_past_backstop()
+    }
+
+    /// Did the last [`is_expired`](Self::is_expired) sample find the backstop passed?
+    ///
+    /// Name: provisional (lane/confined-fuzz-rendezvous-lost-reply, 2026-12-10 UTC).
+    pub fn is_past_backstop(&self) -> bool {
+        self.cores.is_past_backstop()
+    }
+}
+
+/// The last sample: the thread's ticks, then the counter's milliseconds and every core's ticks.
+#[cfg(any(test, feature = "system_tests"))]
+impl core::fmt::Display for ThreadTickBudget {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(
+            f,
+            "the thread ran {} of {} ticks; {}",
+            self.taken, self.cores.ticks, self.cores
+        )
+    }
+}
+
 /// Yield until `done()`, or until an [`EveryCoreTickBudget`] of two seconds' ticks on every online
 /// core, bounded by twenty seconds of the counter, runs out. `Err` carries the budget, whose
 /// `Display` is the observation it decided on. The seeded fuzz drivers and
@@ -878,6 +954,34 @@ pub fn wait_on_every_core(mut done: impl FnMut() -> bool) -> Result<(), EveryCor
         }
         if budget.is_expired() {
             // One more look, as `wait_for` takes: the property may have landed during the sample.
+            return if done() { Ok(()) } else { Err(budget) };
+        }
+        crate::sched::yield_now();
+    }
+}
+
+/// Yield until `done()`, or until a [`ThreadTickBudget`] of two seconds' ticks charged to `thread`,
+/// bounded by twenty seconds of the counter, runs out: [`wait_on_every_core`] for a wait on what
+/// one thread does, which a host pause does not end. The caller keeps `thread` alive.
+///
+/// Name: provisional (lane/confined-fuzz-rendezvous-lost-reply, 2026-12-10 UTC).
+#[cfg(any(test, feature = "system_tests"))]
+#[cfg_attr(not(feature = "system_tests"), allow(dead_code))] // the system tests call it
+pub fn wait_on_thread(
+    thread: crate::thread::ThreadId,
+    mut done: impl FnMut() -> bool,
+) -> Result<(), ThreadTickBudget> {
+    let mut budget = ThreadTickBudget::new(
+        thread,
+        (WAIT_ON_EVERY_CORE_SECONDS * crate::arch::timer::TICK_HERTZ) as u32,
+        WAIT_ON_EVERY_CORE_BACKSTOP_SECONDS,
+    );
+    loop {
+        if done() {
+            return Ok(());
+        }
+        if budget.is_expired() {
+            // One more look, as `wait_on_every_core` takes.
             return if done() { Ok(()) } else { Err(budget) };
         }
         crate::sched::yield_now();

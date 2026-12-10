@@ -21,16 +21,14 @@
 //! - A stale capability whose object no longer resolves is not judged; every fill still is.
 //! - A delegation taken by an already-parked receiver is judged at the next quiet point, one step
 //!   late.
-//! - Under KVM with other guests running, a step can run out its budget although the stepped
-//!   fuzzer has reported and parked back on `GO`: the conductor sees the report only after the
-//!   budget ran out. The fuzz host files this as signature `1fc0510a81e1`. In 4,209 windows of
-//!   16 guests beside a full `script/test`, steps of 1 to 14 s came in host-wide pauses that hit
-//!   guests of both lock builds in the same second, mostly as other guests started or exited;
-//!   the budget counts guest ticks, which go on accruing across such a pause. nifeos/nife#4608
-//!   holds the question of what the budget should measure.
-//! - The same pauses can end the setup check that each fuzzer parks on its conductor channel
-//!   (`never parked on its conductor channel`), with every fuzzer parked by the time of the dump:
-//!   once in each lock build in those 4,209 windows, after 2.6 s and 8.6 s.
+//! - The host can stop the guest for seconds: in 4,209 windows of 16 guests beside a full
+//!   `script/test`, steps of 1 to 14 s came in host-wide pauses that hit guests of both
+//!   `IPC_TABLES` lock builds in the same second, mostly as other guests started or exited. Every
+//!   core's ticks went on accruing across such a pause, so a budget of them ran out on a fuzzer
+//!   that had not run (signature `1fc0510a81e1`, and once per build the setup wait `never parked
+//!   on its conductor channel`). Both waits now count the waited-on fuzzer's own ticks, which a
+//!   pause stops. A fuzzer blocked for good, as on a lost reply, takes none, and is reported only
+//!   at the 20 s backstop.
 //! - `step_and_settle` checks its budget after the yield without looking again for a completed
 //!   step, so a step that completes during the last yield before the budget runs out is still
 //!   reported as an expiry. This narrows the window of the entry above but does not explain why a
@@ -60,7 +58,7 @@ use crate::capability_object::{
     rendezvous_capability_badged,
 };
 use crate::sched::{self, RendezvousId, current_capability, delete_current_capability};
-use crate::testing::{BUDGET_EXPIRED_MARKER, EveryCoreTickBudget, wait_on_every_core};
+use crate::testing::{BUDGET_EXPIRED_MARKER, ThreadTickBudget, wait_on_every_core, wait_on_thread};
 use crate::thread::{CallId, State, ThreadId, Wait, WaitRole};
 
 /// [`wait_on_every_core`] for a site whose message has nothing to add to it. A fuzzer may run on
@@ -1069,7 +1067,10 @@ impl Conductor {
     /// finding, named by the report page.
     fn step_and_settle(&mut self, x: usize) {
         self.go_send(x, proto::GO_STEP);
-        let mut budget = EveryCoreTickBudget::new(
+        // The stepped fuzzer's own running time, so a host that stops the guest for seconds does
+        // not end the step (the module's `BUGS`); a fuzzer blocked for good ends on the backstop.
+        let mut budget = ThreadTickBudget::new(
+            self.fuzzers[x].tid,
             (crate::testing::WAIT_ON_EVERY_CORE_SECONDS * crate::arch::timer::TICK_HERTZ) as u32,
             crate::testing::WAIT_ON_EVERY_CORE_BACKSTOP_SECONDS,
         );
@@ -1435,7 +1436,7 @@ fn park_and_take_baselines(c: &mut Conductor) {
     // Everyone parks on its conductor channel before the first step; the baseline (image,
     // stack, report) is what the page oracle admits forever after.
     for x in 0..FUZZERS {
-        if let Err(budget) = wait_on_every_core(|| parked_on_go(c, x)) {
+        if let Err(budget) = wait_on_thread(c.fuzzers[x].tid, || parked_on_go(c, x)) {
             panic!(
                 "{BUDGET_EXPIRED_MARKER} seed {:#x}: fuzzer {x} never parked on its conductor channel: {budget}",
                 c.seed

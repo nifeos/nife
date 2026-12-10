@@ -105,6 +105,19 @@ pub fn current_cpu_ticks() -> u64 {
         .map_or(0, |c| c.load(Ordering::Relaxed))
 }
 
+/// The ticks charged to thread `tid` so far, for a test that waits on another thread's running
+/// time. The counter belongs to `tid`'s slot, so the caller keeps `tid` alive while it reads: a
+/// reaped slot reads as its next occupant's count.
+///
+/// Name: provisional (lane/confined-fuzz-rendezvous-lost-reply, 2026-12-10 UTC).
+#[cfg(any(test, feature = "system_tests"))]
+#[cfg_attr(not(feature = "system_tests"), allow(dead_code))] // the system tests call it
+pub fn cpu_ticks_of(tid: ThreadId) -> u64 {
+    CPU_TICKS
+        .get(slot_of(tid))
+        .map_or(0, |c| c.load(Ordering::Relaxed))
+}
+
 /// The top of the current thread's kernel stack, where its `TrapFrame` belongs; `None` for the boot
 /// thread, which runs on the stack `boot.s` set up.
 ///
