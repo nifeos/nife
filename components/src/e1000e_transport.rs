@@ -31,7 +31,7 @@
 
 use alloc::vec::Vec;
 
-use device_crates_memory_address_kinds::VirtualDeviceAddress;
+use memory_address_kinds::VirtualDeviceAddress;
 use driver_process_contract::e1000e::Handoff;
 use e1000e_ethernet::platform_controller_hub::sequence::BringUpObservation;
 use e1000e_ethernet::{

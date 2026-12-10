@@ -34,7 +34,7 @@ use designware_ethernet_quality_of_service::bring_up::{self, Account, Port};
 use designware_ethernet_quality_of_service::{
     DirectMemoryAccessRegion, Hardware, Tails, layout, registers,
 };
-use device_crates_memory_address_kinds::VirtualDeviceAddress;
+use memory_address_kinds::VirtualDeviceAddress;
 use driver_process_contract::designware_ethernet::{
     ACCOUNT_RECORDS, ALWAYS_ON_SYSTEM_CONTROLLER_KIND, BringUpRefusal, CONTROL_REGISTER_KIND,
     CONTROL_REGISTER_PAGES, CONTROL_REPORT_SLOT, ControlRecord, ControlReport, DATA_PLANE_KIND,

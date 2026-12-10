@@ -21,7 +21,7 @@
 
 use core::sync::atomic::{AtomicU64, Ordering};
 
-use device_crates_memory_address_kinds::VirtualDeviceAddress;
+use memory_address_kinds::VirtualDeviceAddress;
 use e1000e_ethernet::{layout, registers};
 
 use crate::arch::mmu;
