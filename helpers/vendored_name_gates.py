@@ -867,6 +867,9 @@ PROTOCOL_KEPT = {"network_time_protocol": "the NTPv4 standard's own name"}
 # conventions, and script/lint names it to explain the rule; the CI log baseline records branch
 # names as they were on their dates.
 PROSE_EXEMPT = ('vendor/', 'design/', 'script/lint', 'notes/project-metrics/ci-log-baseline.csv')
+# A bench transcript (`bench/**/*.log`) is what a machine sent down a serial line, such as a Linux
+# boot naming its own background programs; there is no author to correct, the reason _typos.toml excludes it.
+BENCH_TRANSCRIPT = ('bench/', '.log')
 
 
 def program_names(root):
@@ -902,7 +905,9 @@ def name_problems(names, words=WORDS):
 def prose_files():
     files = git('ls-files', '-z') or ''
     return [f for f in files.split('\0')
-            if f and not f.startswith(PROSE_EXEMPT) and os.path.isfile(f) and not os.path.islink(f)]
+            if f and not f.startswith(PROSE_EXEMPT)
+            and not (f.startswith(BENCH_TRANSCRIPT[0]) and f.endswith(BENCH_TRANSCRIPT[1]))
+            and os.path.isfile(f) and not os.path.islink(f)]
 
 
 def service_selftest():

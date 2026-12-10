@@ -366,6 +366,17 @@ if [ -n "$NIFE_RNG" ]; then
     MMIO_MODERN="-global virtio-mmio.force-legacy=false"
 fi
 
+# **The owner's word for virtio-mmio** (§23 (multi-queue DMA confinement)): no IOMMU fronts the
+# virtio-mmio bus, so the kernel registers a device on it only when the kernel command line names
+# `virtual_io_mmio` in `nife.unconfined=` (`unconfined_device`). This runner stands in for the
+# machine's owner, and opts in whenever it attaches an mmio device. `KERNEL_WORDS` is what
+# `-append` carries: the loader's digests and this word.
+OWNER_WORDS=""
+if [ -n "$MMIO_MODERN" ]; then
+    OWNER_WORDS="nife.unconfined=virtual_io_mmio"
+fi
+KERNEL_WORDS="$LOADER_DIGESTS${LOADER_DIGESTS:+${OWNER_WORDS:+ }}$OWNER_WORDS"
+
 # Attach a virtio-net NIC on QEMU user-mode (slirp) networking when NIFE_NET is set (milestone
 # 30). slirp NATs the guest with a built-in DHCP server (10.0.2.0/24, gateway 10.0.2.2) and DNS
 # resolver (10.0.2.3), and needs no host setup, so the net tests run with zero privilege. Two NICs
@@ -675,7 +686,7 @@ if [ -n "$NIFE_SPLIT_TREE" ]; then
     STUB="$IMG.stub"
     # shellcheck disable=SC2086  # $INITIAL_RAMDISK is deliberately word-split or empty
     qemu-system-aarch64 -machine "$MACHINE,dumpdtb=$TREE" -cpu "$CPU" -smp "$SMP" -display none \
-        -kernel "$IMG" $INITIAL_RAMDISK ${LOADER_DIGESTS:+-append "$LOADER_DIGESTS"} "$@" >&2
+        -kernel "$IMG" $INITIAL_RAMDISK ${KERNEL_WORDS:+-append "$KERNEL_WORDS"} "$@" >&2
     # ldr x0, 1f; ldr x4, 2f; br x4; nop; 1: .quad 0xbffff000; 2: .quad 0x40080000
     {
         printf '\200\000\000\130\244\000\000\130\200\000\037\326\037\040\003\325'
@@ -697,7 +708,7 @@ exec qemu-system-aarch64 \
     -semihosting \
     -kernel "$IMG" \
     $INITIAL_RAMDISK \
-    ${LOADER_DIGESTS:+-append "$LOADER_DIGESTS"} \
+    ${KERNEL_WORDS:+-append "$KERNEL_WORDS"} \
     $MMIO_MODERN \
     $DISK \
     $NET \

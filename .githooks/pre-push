@@ -162,7 +162,13 @@ fi
 # land on the run below: they are never a skip and never a refused push.
 lint_key="$("$root/helpers/pre-push-lint-cache.sh" key 2>/dev/null)" || lint_key=
 if [ -n "$lint_key" ] && "$root/helpers/pre-push-lint-cache.sh" check "$lint_key" >/dev/null 2>&1; then
-    echo "pre-push: script/lint --no-cargo skipped; this machine's marker says the same checks passed on this tree already (helpers/pre-push-lint-cache.sh)."
+    if [ -n "${NIFE_PUSH_HOOK_RAN:-}" ]; then
+        # script/push sets this on the `git push` it runs after running this hook itself, so this
+        # second run is the one that must not read as "nothing checked the tree".
+        echo "pre-push: script/lint --no-cargo not repeated; script/push's own hook run just above already cleared it for this exact tree (it ran lint or found the marker; its output is above)."
+    else
+        echo "pre-push: script/lint --no-cargo skipped; a cached pass for this exact key was found (helpers/pre-push-lint-cache.sh marker, written by an earlier passing script/lint or hook run on this machine; its first line is the UTC stamp)."
+    fi
 else
     out="$(mktemp "${TMPDIR:-/tmp}/nife-pre-push.XXXXXX")"
     "$root/script/lint" --no-cargo >"$out" 2>&1 &

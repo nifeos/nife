@@ -286,6 +286,10 @@ mod radon {
             Err(NotStarted::Absent(Absent::NoController)) => {
                 return "FAILED: the tree names no JH7110 Ethernet port";
             }
+            Err(NotStarted::Absent(Absent::NotAdmitted(why))) => {
+                println!("network-bench: nic       : the DMA gate refused the port: {why:?}");
+                return "FAILED: no IOMMU confines the port and the DMA gate refused it (line above)";
+            }
             Err(NotStarted::Absent(Absent::Refused(why))) => {
                 print(last_report().as_ref());
                 println!("network-bench: nic       : refused at bring-up: {why:?}");

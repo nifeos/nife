@@ -807,6 +807,7 @@ fn refusal_text(refusal: &initial_ramdisk_writer::Error, label: &str, what: &str
             .map(|misfit| format!("{label}: {misfit}"))
             .collect::<Vec<_>>()
             .join("\n"),
+        Error::ArchiveLargerThanItsWindow { .. } => format!("{label}: {refusal}"),
         Error::Pack { .. } => format!("{label}: could not build {what}: {refusal}"),
     }
 }
