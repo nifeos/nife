@@ -51,16 +51,11 @@ fn budget(region: u64) -> Granted {
     crate::capability_object::memory_region_lending_capability(region)
 }
 
-/// Bounded by wall clock, `ntp_tests`' discipline: a lost wakeup fails loudly instead of hanging.
-fn wait_for(mut cond: impl FnMut() -> bool) -> bool {
-    let deadline = crate::arch::timer::now() + 15 * crate::arch::timer::frequency();
-    while crate::arch::timer::now() < deadline {
-        if cond() {
-            return true;
-        }
-        crate::sched::yield_now();
-    }
-    cond()
+/// Yield until `cond`: [`crate::testing::wait_on_progress`] with a 15-second floor, so a lost
+/// wakeup fails with a sentence instead of the watchdog, and a stack still runnable on a loaded
+/// host is waited for.
+fn wait_for(cond: impl FnMut() -> bool) -> bool {
+    crate::testing::wait_on_progress(15, cond).is_ok()
 }
 
 fn net_stack_image() -> &'static [u8] {

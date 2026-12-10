@@ -45,18 +45,11 @@ const RESOLVER_STACK_PAGES: u64 = 8;
 /// The larger of the two, which sizes the one array `stack_pages` fills.
 const STACK_PAGES_MAXIMUM: usize = RESOLVER_STACK_PAGES as usize;
 
-/// Bounded by wall clock, as `ntp_tests`' is, so a client that never reports fails with a sentence
-/// rather than the 60 s watchdog. Twenty seconds, because one case is a TCP connection to a host
-/// process slirp starts, and the slowest leg is riscv64 under TCG.
-fn wait_for(mut cond: impl FnMut() -> bool) -> bool {
-    let deadline = crate::arch::timer::now() + 20 * crate::arch::timer::frequency();
-    while crate::arch::timer::now() < deadline {
-        if cond() {
-            return true;
-        }
-        crate::sched::yield_now();
-    }
-    cond()
+/// Yield until `cond`: [`crate::testing::wait_on_progress`] with a 20-second floor, so a client
+/// that never reports fails with a sentence rather than the watchdog. Twenty, because one case is
+/// a TCP connection to a host process slirp starts, and the slowest leg is riscv64 under TCG.
+fn wait_for(cond: impl FnMut() -> bool) -> bool {
+    crate::testing::wait_on_progress(20, cond).is_ok()
 }
 
 fn image(name: &str) -> &'static [u8] {

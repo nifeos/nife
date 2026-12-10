@@ -28,6 +28,7 @@ pub mod usb_control_transfer;
 pub mod usb_host_probe;
 pub mod usb_key_repeat;
 pub mod usb_keyboard_lights;
+pub mod usb_transfer_service;
 pub mod virtual_io_direct_transport;
 pub mod virtual_io_net_registers;
 

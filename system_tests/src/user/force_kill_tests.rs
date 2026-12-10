@@ -68,20 +68,11 @@ fn destroy_force_kills_a_runaway_and_reclaims_its_region() {
     }
 
     // The first pass arms the kill and refuses; the runaway becomes a corpse at its next
-    // preemption; the retry reclaims. Time-bounded, because the runaway may be on another core that
-    // only its own tick converts (§28.3 / §16 (object revocation)): a yield loop here would end
-    // inside one 10 ms tick, and one second spans ~100 ticks while still failing a real bug.
-    let deadline = crate::arch::timer::now() + crate::arch::timer::frequency();
-    let mut reclaimed = false;
-    while crate::arch::timer::now() < deadline {
-        if sched::reclaim_region(region).is_ok() {
-            reclaimed = true;
-            break;
-        }
-        sched::yield_now();
-    }
+    // preemption; the retry reclaims. The runaway may be on another core that only its own tick
+    // converts (§28.3 / §16 (object revocation)), so the wait is `wait_for`'s, which every core's
+    // ticks bound and which runs on while the runaway can still be scheduled.
     assert!(
-        reclaimed,
+        wait_for(|| sched::reclaim_region(region).is_ok()),
         "DESTROY never tore down a runaway: the killed flag did not convert it to a corpse",
     );
 
@@ -213,18 +204,11 @@ fn child_blocked_on(
 }
 
 /// Run the owner's retry loop against `region` for up to two seconds, exactly as
-/// `user::holding::Holding` runs it, and say whether it ever reclaimed. Time-bounded rather than
-/// spin-count-bounded for DECISIONS §28's reason: the resident may be on another core, and only
-/// that core's own tick moves it.
-fn is_reclaimed_within_two_seconds(region: u64) -> bool {
-    let deadline = crate::arch::timer::now() + 2 * crate::arch::timer::frequency();
-    while crate::arch::timer::now() < deadline {
-        if sched::reclaim_region(region).is_ok() {
-            return true;
-        }
-        sched::yield_now();
-    }
-    false
+/// `user::holding::Holding` runs it, and say whether it ever reclaimed. Bounded by `wait_for`, not
+/// a spin count, for DECISIONS §28's reason: the resident may be on another core, and only that
+/// core's own tick moves it.
+fn is_reclaimed(region: u64) -> bool {
+    wait_for(|| sched::reclaim_region(region).is_ok())
 }
 
 /// `DESTROY` reclaims a region whose resident is `Blocked` in `RECEIVE`, not just one that spins.
@@ -293,17 +277,8 @@ fn destroy_reclaims_a_region_whose_resident_is_blocked_in_receive() {
 
     // As `user::holding::Holding` runs it: the first pass sweeps the rendezvous (waking the child)
     // and arms the kill; a later pass finds the corpse and reclaims.
-    let deadline = crate::arch::timer::now() + 2 * crate::arch::timer::frequency();
-    let mut reclaimed = false;
-    while crate::arch::timer::now() < deadline {
-        if sched::reclaim_region(region).is_ok() {
-            reclaimed = true;
-            break;
-        }
-        sched::yield_now();
-    }
     assert!(
-        reclaimed,
+        wait_for(|| sched::reclaim_region(region).is_ok()),
         "a region holding a resident blocked in RECEIVE never reclaimed: the rendezvous sweep no longer \
          runs before the refusal, so the armed kill can never be spent and the memory is gone for \
          the life of the boot",
@@ -343,7 +318,7 @@ fn destroy_reclaims_a_region_whose_resident_blocks_on_a_rendezvous_it_does_not_o
     );
 
     assert!(
-        is_reclaimed_within_two_seconds(region),
+        is_reclaimed(region),
         "a region whose resident is blocked on a rendezvous it does not own never reclaimed: the \
          arm can never be spent on a thread that never runs again, so that memory is gone for the \
          life of the boot",
@@ -405,7 +380,7 @@ fn tearing_down_a_reply_parked_caller_sweeps_the_reply_capability() {
     );
 
     assert!(
-        is_reclaimed_within_two_seconds(region),
+        is_reclaimed(region),
         "a region whose resident is reply-parked never reclaimed",
     );
 

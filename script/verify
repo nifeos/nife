@@ -526,7 +526,7 @@ driver_process_contract::extensible_host_controller_interface	19	the xHCI driver
 driver_process_contract::non_volatile_memory_express	1	the NVMe spawn handoff round-trips, and keeps its doorbells in the one mapped page
 driver_process_contract::virtual_io	344	a direct virtio window maps no MSI-X page and nothing past its BAR, and its spawn hand-off round-trips
 kernel	10	the run arithmetic in the system call dispatch of the kernel itself, the SMMU entries that say which frames a device may reach, and which supervisor may reap or survey a thread
-components	152	the EL0 components: a bounded append that a configuration page this system did not write feeds, and the pure logic of the block driver (block_driver_roles in the library): the directory lookup is total and matches whole names, the IP checksum, and the bounded waits
+components	880	the EL0 components: a bounded append that a configuration page this system did not write feeds, and the pure logic of the block driver (block_driver_roles in the library): the directory lookup is total and matches whole names, the IP checksum, and the bounded waits; and the checks the USB transfer service makes on what a class driver writes (usb_transfer_service in the library)
 machine_discovery	412	the firmware tables and boot handoffs: ACPI, PVH, the screen token, the RISC-V ISA string
 TABLE
 )"

@@ -79,6 +79,12 @@ rayon = "1.11"
 # than wraps into a quiet wrong answer. Where a hot path wants a wrap, it says so at the site with
 # `wrapping_*` and a reason.
 # This profile also builds the `std` under the program (`-Zbuild-std`), so the checks cover it.
+# `user_mode_runtime` is linked for the `link.ld` its build script puts on the linker search path, and
+# no source line names it, so cargo's `unused_dependencies` lint reports it. Removing it would break
+# the link, so the lint is allowed here for that one reason.
+[lints.cargo]
+unused_dependencies = "allow"
+
 [profile.release]
 overflow-checks = true
 opt-level = "s"

@@ -278,6 +278,8 @@ pub(super) fn reap_region_objects(base: u64, end: u64) -> Result<(), ()> {
         // member of its process may still answer them; freeing the TCB would make them
         // unreachable.
         strand_callers_left_by(sched, tid);
+        // Its thread page slot goes back through its process, which may live on.
+        process::hold_thread_page(sched, tid);
         let _ = process::leave(sched, tid); // its process's space falls to the registry sweep
         sched.threads.remove(tid);
     }
@@ -578,33 +580,58 @@ fn process_key(t: &Thread) -> (bool, u64) {
 /// the walk meets each one's first thread.
 ///
 /// Stateless, because the walk's only state is its cursor: the label is recomputed from the table
-/// on each call. A process is counted at its first domain thread (no earlier domain thread shares
-/// its key). That costs at most the square of the domain, bounded by `MAXIMUM_THREADS`, and
-/// leaks neither a `ProcessId` nor an address (§313 (`ENUMERATE` on a domain covers which of its threads share a process)).
+/// on each call, in one walk ([`process_ordinal`]), and leaks neither a `ProcessId` nor an address
+/// (§313 (`ENUMERATE` on a domain covers which of its threads share a process)).
 ///
 /// Called under `IPC_TABLES` with `of` in the domain.
 fn survey_process(threads: &Threads, ep: RendezvousId, of: &Thread) -> u64 {
-    let target = process_key(of);
+    let domain = threads
+        .iter_from(0)
+        .filter(|(_, t)| survey_includes(t.fault_ep, ep))
+        .map(|(_, t)| process_key(t));
+    process_ordinal(domain, process_key(of)).0
+}
+
+/// The ordinal, from 1, of `target` among the distinct keys of `domain` in the order each first
+/// appears, and how many keys it read to find it. `(0, n)` when `target` is not there.
+///
+/// One pass: a process key is remembered in a bitmap over process-table slots, one bit each, so a
+/// later thread of a process already counted costs one bit test rather than a rescan. The slot is a
+/// process id's low word, which `generational_table` packs as in [`super::thread_table::slot_of`].
+/// Exact because a thread's `process` names a live process, and two live processes never share a
+/// slot. A thread of no process is its own key and always new. 128 bytes of stack.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/reap-refuses-before-reclaiming.
+fn process_ordinal(domain: impl Iterator<Item = (bool, u64)>, target: (bool, u64)) -> (u64, usize) {
+    let mut counted = [0u64; process::MAXIMUM_PROCESSES.div_ceil(64)];
     let mut ordinal = 0u64;
-    for (slot, t) in threads.iter_from(0) {
-        if !survey_includes(t.fault_ep, ep) {
-            continue;
-        }
-        let key = process_key(t);
-        let seen_before = threads
-            .iter_from(0)
-            .take_while(|&(earlier, _)| earlier < slot)
-            .any(|(_, e)| survey_includes(e.fault_ep, ep) && process_key(e) == key);
-        if seen_before {
-            continue;
-        }
-        ordinal += 1;
-        if key == target {
-            return ordinal;
+    let mut read = 0usize;
+    for key in domain {
+        read += 1;
+        let new = match key {
+            (true, pid) => {
+                let slot = (pid & 0xffff_ffff) as usize;
+                match counted.get_mut(slot / 64) {
+                    Some(word) => {
+                        let bit = 1u64 << (slot % 64);
+                        let new = *word & bit == 0;
+                        *word |= bit;
+                        new
+                    }
+                    // No table mints a slot past its size; counted as new rather than lost.
+                    None => true,
+                }
+            }
+            (false, _) => true,
+        };
+        if new {
+            ordinal += 1;
+            if key == target {
+                return (ordinal, read);
+            }
         }
     }
-    // Unreachable: `of` is in the domain, so its own key is met. 0 is "no label".
-    0
+    (0, read)
 }
 
 /// The placement a survey reports, as a `moho_abi::survey::record::PLACEMENT` word.
@@ -643,7 +670,7 @@ mod tests {
     //! split pages, slot reuse and an idle rendezvous; and the supervision decisions a reap and a
     //! survey make.
 
-    use super::{Reap, reap_decision, survey_includes};
+    use super::{Reap, process_ordinal, reap_decision, survey_includes};
 
     /// The four cases of the reap gate, spelled out as the readable companion to the symbolic
     /// proofs in `verification`: my corpse, my live child, another supervisor's child, an
@@ -673,6 +700,34 @@ mod tests {
 
     /// Object revocation reclaims a region holding an unstarted TCB, the smallest proof of the
     /// mechanism: the TCB's slot is freed, its name dies, and the region's frames return.
+    /// One survey of a full domain reads each thread once (#4688): the last label of a domain of
+    /// `MAXIMUM_THREADS` threads in half as many processes, each process's two threads far apart,
+    /// costs one read per thread. The quadratic label it replaced rescanned every earlier thread for
+    /// each, about half a million reads here. Ordinals and the not-found case are checked too.
+    #[test_case]
+    fn a_survey_label_reads_each_thread_once() {
+        let n = crate::sched::MAXIMUM_THREADS;
+        let half = (n / 2) as u64;
+        // Threads 0..half are processes 0..half; threads half..n are the same processes again.
+        let domain = || (0..n as u64).map(|i| (true, (7 << 32) | (i % half)));
+        assert_eq!(
+            process_ordinal(domain(), (true, (7 << 32) | (half - 1))),
+            (half, half as usize)
+        );
+        assert_eq!(process_ordinal(domain(), (true, (7 << 32) | 3)), (4, 4));
+        // A thread of no process is its own label, never merged with a process of the same word.
+        let mixed = [(true, 5), (false, 5), (true, 5), (false, 6)];
+        assert_eq!(process_ordinal(mixed.into_iter(), (false, 6)), (3, 4));
+        // A label after the repeats: every repeat costs one read, so `n + 1` in all.
+        let then_one_more = domain().chain(core::iter::once((false, 99)));
+        assert_eq!(
+            process_ordinal(then_one_more, (false, 99)),
+            (half + 1, n + 1)
+        );
+        // Absent: the whole domain, once.
+        assert_eq!(process_ordinal(domain(), (true, (7 << 32) | half)), (0, n));
+    }
+
     #[test_case]
     fn reclaim_frees_an_embryo_thread_control_blocks_region() {
         let region = crate::memory_region::create(2).expect("a fresh 2-page region");

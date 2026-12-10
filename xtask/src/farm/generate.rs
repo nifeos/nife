@@ -189,13 +189,11 @@ pub(super) fn copied_body(src: &Path, text: &str) -> Result<String, String> {
     let modules = out_of_line_modules(src, &body);
     let dir = src.parent().unwrap_or(Path::new("."));
     let body = inline_modules(&body, |path| {
-        let text = if !path.contains('/') {
+        if !path.contains('/') {
             let (_, found) = modules.iter().find(|(n, _)| n == path)?;
-            std::fs::read_to_string(found).ok()?
-        } else {
-            std::fs::read_to_string(dir.join(format!("{path}.rs"))).ok()?
-        };
-        Some(without_included_module_documents(&text))
+            return std::fs::read_to_string(found).ok();
+        }
+        std::fs::read_to_string(dir.join(format!("{path}.rs"))).ok()
     })?;
     let left_behind = references_left_behind(&body);
     if !left_behind.is_empty() {
@@ -206,23 +204,6 @@ pub(super) fn copied_body(src: &Path, text: &str) -> Result<String, String> {
         ));
     }
     Ok(body)
-}
-
-/// `text`, a module file, without its `#![doc = include_str!(...)]` lines. A module may take its
-/// documentation from a file beside the crate, which the copy leaves behind; the documentation is
-/// for the crate's readers, and std's copy has none, so the line goes rather than the file coming.
-///
-/// Name: provisional.
-pub(super) fn without_included_module_documents(text: &str) -> String {
-    let kept: Vec<&str> = text
-        .lines()
-        .filter(|l| !l.trim_start().starts_with("#![doc = include_str!("))
-        .collect();
-    let mut out = kept.join("\n");
-    if text.ends_with('\n') {
-        out.push('\n');
-    }
-    out
 }
 
 /// The modules a crate root names out of line, as a column-0 `pub mod x;`, each with the `x.rs`
@@ -283,6 +264,7 @@ fn inline_modules_under(
         let Some(text) = read(&path) else {
             return Err(format!("cannot read the file of `pub mod {name};`"));
         };
+        let text = without_inner_doc_attributes(&text);
         let text = inline_modules_under(&text, &path, read)?;
         out.push(format!("pub mod {name} {{"));
         for l in text.trim_end().lines() {
@@ -295,6 +277,19 @@ fn inline_modules_under(
         out.push("}".to_string());
     }
     Ok(out.join("\n"))
+}
+
+/// `text`, a module file, without its column-0 inner doc attributes (`#![doc = ...]`). A module
+/// file may take its documentation from a file beside the crate, as
+/// `#![doc = include_str!("../docs/x.md")]`, which the copy leaves behind; std's copy is never
+/// documented, so the copy drops the attribute, as it drops the crate root's inner attributes in
+/// [`copied_body`]. Every other inner attribute stays, since it may change how the module builds.
+fn without_inner_doc_attributes(text: &str) -> String {
+    let mut out: Vec<&str> = text.lines().filter(|l| !l.starts_with("#![doc")).collect();
+    if text.ends_with('\n') {
+        out.push("");
+    }
+    out.join("\n")
 }
 
 /// The lines of `body`, a copied file after [`inline_modules`], that name a source file the copy
