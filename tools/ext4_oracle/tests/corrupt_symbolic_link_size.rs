@@ -15,8 +15,8 @@ use std::process::Command;
 
 use ext4_oracle_manifest::volume;
 use ext4_server::{BlockDevice, ErrorNumber, NodeKind, Server, Volume};
-use file_system_contract::directory::rights;
-use file_system_contract::{block, error, file_system};
+use moho_abi::file_system::directory::rights;
+use moho_abi::{block, file_system};
 
 /// An image held in memory.
 struct Memory(Vec<u8>);
@@ -125,7 +125,7 @@ fn a_link_sized_one_block_or_more_reads_as_an_error() {
             )
             .expect("a request the contract packs");
             let (r0, _) = server.handle(0, 0, w0, rights::READ, &mut window);
-            assert_eq!(r0, error::word(ext4_server::TOO_MANY_SYMBOLIC_LINKS));
+            assert_eq!(r0, ext4_server::TOO_MANY_SYMBOLIC_LINKS.word());
         }
     }
 }

@@ -42,7 +42,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 EXPECTED = os.path.join(HERE, 'expected.txt')
 SERVER_EXPECTED = os.path.join(HERE, 'server-expected.txt')
 # The attribute store's reserved name, which the server never lists
-# (`file_system_contract::extended_attribute::STORE_DIRECTORY`).
+# (`moho_abi::file_system::extended_attribute::STORE_DIRECTORY`).
 STORE_DIRECTORY = '.extended-attributes'
 
 

@@ -1,6 +1,6 @@
-use file_system_contract::directory;
 use file_system_fixture::{VERDICT, globbing, tree};
 use moho_abi::byte_sink::end_of_stream;
+use moho_abi::file_system::directory;
 use moho_abi::grant::rm_report as rr;
 
 use super::*;
@@ -13,7 +13,7 @@ const ROLE_GLOB: u64 = 2;
 /// [`rm_program_tests`] bounds it and for the same reason.
 const MAXIMUM_MESSAGES: usize = 64;
 
-/// The set `gl-*.txt` matches in the fixture, which `file_system_contract`'s host test pins against the
+/// The set `gl-*.txt` matches in the fixture, which `moho_abi::file_system`'s host test pins against the
 /// matcher. Stated literally here because building a grant is the one thing the kernel can do
 /// without an enumeration, and proved to *be* the expansion over there.
 const MATCHED: [(&[u8], bool); 2] = [
@@ -63,7 +63,7 @@ fn shell_expanded() -> Option<u64> {
             role: ROLE_GLOB,
             // The shell is told what its capability carries, for nifeos/record:notes/shell-navigation.md's
             // reason: nothing on this wire reports what a handle holds.
-            arg: file_system_contract::start_conventions::grant::specification(
+            arg: caretaker_start_conventions::grant::specification(
                 0,
                 directory::rights::ENUMERATE | directory::rights::DESCEND | directory::rights::READ,
             ),
@@ -104,7 +104,7 @@ fn assert_shell_agreed(v: u64) {
 /// Run `rm` once behind a `fs_nameset_caretaker` holding [`MATCHED`] inside `globset`, started with
 /// `flags` and the two name words `name_lo` and `name_hi`.
 ///
-/// Every wiring sends zero name words ([`file_system_contract::start_conventions::grant::WHOLE_NAMESPACE`]): the
+/// Every wiring sends zero name words ([`caretaker_start_conventions::grant::WHOLE_NAMESPACE`]): the
 /// operand is the set, and `rm` learns it by enumerating the capability it was handed.
 fn run_rm(name_lo: u64, name_hi: u64, flags: u64) -> (u64, u64) {
     let (report, verdict, held) = fs_service::start_granted_set(
@@ -121,7 +121,7 @@ fn run_rm(name_lo: u64, name_hi: u64, flags: u64) -> (u64, u64) {
             // under its names. Listing the set needs no right; the caretaker answers it from the
             // grant.
             rights: directory::rights::REMOVE,
-            role: file_system_contract::start_conventions::grant::specification(0, flags),
+            role: caretaker_start_conventions::grant::specification(0, flags),
             arg: name_lo,
             arg2: name_hi,
             stack_pages: 6,
@@ -156,13 +156,13 @@ fn run_rm(name_lo: u64, name_hi: u64, flags: u64) -> (u64, u64) {
 
 /// **`rm` refuses START words that still carry a name**, restrictive first: its operands are the
 /// set it was granted, and a wiring that also wrote a name in the words is wrong, so it is
-/// `EINVAL` and nothing is removed. That a set capability cannot name a stranger is
+/// [`Code::InvalidInput`](moho_abi::service_error::Code::InvalidInput) and nothing is removed. That a set capability cannot name a stranger is
 /// `a_name_set_capability_reads_its_attributes_and_still_names_only_its_set`'s witness.
 fn a_name_in_the_start_words_is_refused() {
     let (status, removed) = run_rm(u64::from_le_bytes(*b"gl-three"), 0, 0);
     assert_eq!(
         status,
-        rr::status(22), // EINVAL
+        rr::status(-moho_abi::service_error::Code::InvalidInput.word() as i32),
         "rm must refuse name words rather than read a second operand from them",
     );
     assert_eq!(removed, 0);

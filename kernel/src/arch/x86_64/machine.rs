@@ -925,7 +925,8 @@ pub(crate) fn bring_up_memory(info: &BootInfo) -> usize {
     // And the loader's two digests (`measured_boot::loader_digests`), which the progenitor and its
     // measurement table are held to before the kernel enters userspace.
     crate::trust::record_loader_digests(cmdline(info).map(str::as_bytes));
-    crate::trust::record_unrestricted_direct_memory_access(cmdline(info).map(str::as_bytes));
+    // And the owner's words the DMA gate reads (`unconfined_device`); x86 names no board.
+    crate::unconfined_device::record(cmdline(info).map(str::as_bytes), None);
 
     crate::memory::bring_up_page_frames(&ram[..count], &forbidden[..forbidden_count]);
     count

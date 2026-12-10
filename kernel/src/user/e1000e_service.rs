@@ -279,7 +279,7 @@ fn server_maps(
 
 fn spawn_server(image: &'static [u8], listen_grant: u64, found: crate::e1000e::Found) -> Wiring {
     use core::sync::atomic::Ordering;
-    let confined_by_iommu = crate::iommu::scope_of(found.rid).is_confining();
+    let confined_by_iommu = found.admission.confined_by_iommu();
     let [arg0, arg1] = found.handoff.pack();
 
     // The endpoints, the notification and the timer out of one region, so reclaiming it wakes a
