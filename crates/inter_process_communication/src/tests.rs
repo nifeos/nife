@@ -499,3 +499,51 @@ fn a_tag_naming_an_empty_queue_breaks_the_invariant() {
     e.waiting = rendezvous::Waiting::Receivers(Queue::new());
     assert!(!e.one_queue_invariant_holds());
 }
+
+/// **`next_sender` names the sender the next `receive` collects, and collects nothing itself.**
+/// It is `None` with nobody queued, the head of the queue (not the newest) while senders wait, and
+/// `None` while a counted signal comes first, because that receive drains the signal instead.
+#[test]
+fn next_sender_names_what_the_next_receive_collects() {
+    let (mut a, mut b, mut r) = (node(), node(), node());
+    let (first_sender, second_sender) = (NonNull::from(&mut *a), NonNull::from(&mut *b));
+    let (first_token, second_token, receiver_token) = (token(&mut a), token(&mut b), token(&mut r));
+    let mut rendezvous: Rendezvous<N> = Rendezvous::new();
+
+    assert!(
+        rendezvous.next_sender().is_none(),
+        "an empty rendezvous has no next sender"
+    );
+    assert_eq!(rendezvous.send(first_token), SendVerdict::Blocked);
+    assert_eq!(rendezvous.send(second_token), SendVerdict::Blocked);
+    assert!(
+        rendezvous.next_sender() == Some(first_sender),
+        "the head of the queue, not the newest"
+    );
+    assert!(
+        rendezvous.next_sender() == Some(first_sender),
+        "looking collects nothing"
+    );
+
+    assert!(rendezvous.signal().is_none()); // counted: no receiver waits
+    assert!(
+        rendezvous.next_sender().is_none(),
+        "a pending signal comes before every sender"
+    );
+    let ReceiveVerdict::Signal(receiver_token) = rendezvous.receive(receiver_token) else {
+        panic!("the pending signal was not drained first")
+    };
+
+    assert!(rendezvous.next_sender() == Some(first_sender));
+    let ReceiveVerdict::FromSender(first, receiver_token) = rendezvous.receive(receiver_token)
+    else {
+        panic!("no sender collected")
+    };
+    assert!(first == first_sender);
+    assert!(rendezvous.next_sender() == Some(second_sender));
+    let ReceiveVerdict::FromSender(second, _) = rendezvous.receive(receiver_token) else {
+        panic!("no sender collected")
+    };
+    assert!(second == second_sender);
+    assert!(rendezvous.next_sender().is_none());
+}
