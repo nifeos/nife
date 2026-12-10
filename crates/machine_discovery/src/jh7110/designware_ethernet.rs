@@ -169,7 +169,122 @@ pub const fn gmac0_interface_select(word: u32) -> u32 {
     (word >> PORT_0_SYSTEM_CONTROLLER_SHIFT) & SYSTEM_CONTROLLER_FIELD
 }
 
-/// What the tree says about the first port.
+/// **The board's `gmac1` physical layer device settings when a tree states neither spelling**: the
+/// values both of radon's trees give `gmac1` (the vendor's `rx_delay_sel = <2>`, `tx_delay_sel =
+/// <0>`, the mainline's 300 ps and 0 ps), with the drive codes `gmac0` uses. The transmit clock
+/// is inverted at 10 and 100 Mbit/s as the vendor's tree has it, and not at 1000 Mbit/s, where the
+/// two trees agree. At 10 Mbit/s mainline's tree inverts nothing, so the two disagree there, and
+/// which is right has not been measured on the board.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane 940-radon-second-ethernet-port. calef has
+/// not named it.
+pub const PORT_1_FALLBACK_SETTINGS: Settings = Settings::new(
+    0x2,
+    false,
+    0x0,
+    PadDriveStrength::Code(6),
+    PadDriveStrength::Code(3),
+    [true, true, false],
+    SettingsSource::Fallback,
+);
+
+/// The shift of `gmac1`'s interface select in its syscon word: mainline's `starfive,syscon =
+/// <&sys_syscon 0x90 0x2>` third cell (the vendor's `GMAC5_1_SEL_I_SHIFT`).
+pub(crate) const PORT_1_SYSTEM_CONTROLLER_SHIFT: u32 = 2;
+/// The byte offset of `gmac1`'s interface select in the system (not always-on) syscon:
+/// mainline's `<&sys_syscon 0x90 0x2>` second cell. Read from mainline's tree source; the vendor
+/// U-Boot's value has not been read.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane 940-radon-second-ethernet-port. calef has
+/// not named it.
+#[doc(alias = "SYS_SYSCON_36")]
+pub const PORT_1_INTERFACE_SELECT_REGISTER: u64 = 0x90;
+/// The base of the system syscon that holds `gmac1`'s interface select: `sys_syscon@13030000`, the
+/// same controller the clock and reset crate calls its system controller.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane 940-radon-second-ethernet-port. calef has
+/// not named it.
+pub const SYSTEM_CONTROLLER_BASE_PHYSICAL_ADDRESS: u64 = 0x1303_0000;
+
+/// Which syscon holds a port's interface select.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane 940-radon-second-ethernet-port. calef has
+/// not named it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InterfaceSelectController {
+    /// The always-on syscon (`0x1701_0000`), which holds `gmac0`'s select.
+    AlwaysOn,
+    /// The system syscon (`0x1303_0000`), which holds `gmac1`'s select.
+    System,
+}
+
+/// **One Ethernet port's JH7110 facts**: where its registers are, where its interface select
+/// lives, and the settings its physical layer device keeps when a tree states none.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane 940-radon-second-ethernet-port. calef has
+/// not named it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Port {
+    /// The port's number: 0 for `gmac0`, 1 for `gmac1`.
+    pub index: u8,
+    /// The physical address of the port's registers.
+    pub registers_physical_address: u64,
+    /// The syscon holding the port's interface select.
+    pub interface_select_controller: InterfaceSelectController,
+    /// The byte offset of the interface select's word in that syscon.
+    pub interface_select_register: u64,
+    /// The field's shift in that word.
+    pub interface_select_shift: u32,
+    /// The physical layer device settings used when a tree states none.
+    pub fallback_settings: Settings,
+}
+
+impl Port {
+    /// **The syscon word with this port's interface select set to RGMII**, every other field kept.
+    ///
+    /// Name: provisional, minted 2026-12-09 (UTC) by lane 940-radon-second-ethernet-port. calef has
+    /// not named it.
+    #[must_use]
+    pub const fn select_reduced_gigabit_media_independent_interface(&self, word: u32) -> u32 {
+        (word & !(SYSTEM_CONTROLLER_FIELD << self.interface_select_shift))
+            | REDUCED_GIGABIT_MEDIA_INDEPENDENT_INTERFACE_SELECT << self.interface_select_shift
+    }
+
+    /// The interface select a syscon word holds for this port.
+    ///
+    /// Name: provisional, minted 2026-12-09 (UTC) by lane 940-radon-second-ethernet-port. calef has
+    /// not named it.
+    #[must_use]
+    pub const fn interface_select(&self, word: u32) -> u32 {
+        (word >> self.interface_select_shift) & SYSTEM_CONTROLLER_FIELD
+    }
+}
+
+/// **The JH7110's two Ethernet ports**, `gmac0` then `gmac1`, in the order the boot policy tries
+/// them.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane 940-radon-second-ethernet-port. calef has
+/// not named it.
+pub const PORTS: [Port; 2] = [
+    Port {
+        index: 0,
+        registers_physical_address: GMAC0_REGISTERS_PHYSICAL_ADDRESS,
+        interface_select_controller: InterfaceSelectController::AlwaysOn,
+        interface_select_register: GMAC0_INTERFACE_SELECT_REGISTER,
+        interface_select_shift: PORT_0_SYSTEM_CONTROLLER_SHIFT,
+        fallback_settings: PORT_0_FALLBACK_SETTINGS,
+    },
+    Port {
+        index: 1,
+        registers_physical_address: GMAC1_REGISTERS_PHYSICAL_ADDRESS,
+        interface_select_controller: InterfaceSelectController::System,
+        interface_select_register: PORT_1_INTERFACE_SELECT_REGISTER,
+        interface_select_shift: PORT_1_SYSTEM_CONTROLLER_SHIFT,
+        fallback_settings: PORT_1_FALLBACK_SETTINGS,
+    },
+];
+
+/// What the tree says about a port.
 ///
 /// Name: provisional, minted 2026-11-19 (UTC) by lane jh7110-glue-leaves-designware-crates,
 /// as the driver crate spelled it. calef has not named it.
@@ -208,14 +323,14 @@ pub struct Discovered {
 /// other: OpenBSD's `1950`.
 const DEFAULT_DELAY_PICOSECONDS: u32 = 1950;
 
-/// `gmac0`'s physical layer device in the vendor tree: `gmac0`'s child, found by node name because the vendor tree
-/// gives it no `phy-handle`. `gmac0` precedes `gmac1` in that tree, and `gmac1`'s physical layer device is
-/// `ethernet-phy@1`, so the first `ethernet-phy@0` is `gmac0`'s.
+/// The prefix of a physical layer device's node name in the vendor tree: the node is the port
+/// node's child, found by this prefix because the vendor tree gives it no `phy-handle`.
+/// `gmac0`'s is `ethernet-phy@0` and `gmac1`'s is `ethernet-phy@1`.
 ///
 /// Name: provisional, minted 2026-11-19 (UTC) by lane jh7110-glue-leaves-designware-crates,
 /// as the driver crate spelled it. calef has not named it.
 #[doc(alias = "phy")]
-pub const VENDOR_PHYSICAL_LAYER_DEVICE_NODE: &[u8] = b"ethernet-phy@0";
+pub const VENDOR_PHYSICAL_LAYER_DEVICE_NODE: &[u8] = b"ethernet-phy@";
 
 /// The first cell of a property, big-endian, as every device-tree cell is: `interrupts`'s first
 /// interrupt, `phy-handle`'s phandle, a `reg`'s first word.
@@ -271,7 +386,7 @@ impl Discovered {
 
 /// **The physical layer device as mainline describes it**, in physical units: `property(name)` is the property `name`
 /// of the node the port's `phy-handle` names. Gives the MDIO address (its `reg`, else 0) and the
-/// settings; a node with neither internal delay keeps [`PORT_0_FALLBACK_SETTINGS`].
+/// settings; a node with neither internal delay keeps `fallback`.
 ///
 /// # Errors
 ///
@@ -281,6 +396,7 @@ impl Discovered {
 /// as the driver crate spelled it. calef has not named it.
 #[doc(alias = "phy")]
 pub fn mainline_physical_layer_device<'t, E>(
+    fallback: Settings,
     mut property: impl FnMut(&[u8]) -> Result<Option<&'t [u8]>, E>,
 ) -> Result<(u8, Settings), E> {
     let mut number = |name: &[u8]| property(name).map(|v| v.and_then(first_cell));
@@ -290,7 +406,7 @@ pub fn mainline_physical_layer_device<'t, E>(
         number(b"tx-internal-delay-ps")?,
     );
     if receive.is_none() && transmit.is_none() {
-        return Ok((bus_address, PORT_0_FALLBACK_SETTINGS));
+        return Ok((bus_address, fallback));
     }
     let receive_clock = number(b"motorcomm,rx-clk-drv-microamp")?.unwrap_or(0);
     let receive_data = number(b"motorcomm,rx-data-drv-microamp")?.unwrap_or(0);
@@ -317,8 +433,8 @@ pub fn mainline_physical_layer_device<'t, E>(
 }
 
 /// **The physical layer device as the vendor tree describes it**, in register values: `property(name)` is the
-/// property `name` of the node [`VENDOR_PHYSICAL_LAYER_DEVICE_NODE`]. Any property it lacks keeps
-/// [`PORT_0_FALLBACK_SETTINGS`]'s value, and a node without `rx_delay_sel` is the fallback whole.
+/// property `name` of the port's `ethernet-phy@` child. Any property it lacks keeps `fallback`'s
+/// value, and a node without `rx_delay_sel` is the fallback whole.
 ///
 /// # Errors
 ///
@@ -328,13 +444,14 @@ pub fn mainline_physical_layer_device<'t, E>(
 /// as the driver crate spelled it. calef has not named it.
 #[doc(alias = "phy")]
 pub fn vendor_physical_layer_device<'t, E>(
+    fallback: Settings,
     mut property: impl FnMut(&[u8]) -> Result<Option<&'t [u8]>, E>,
 ) -> Result<(u8, Settings), E> {
     let mut number = |name: &[u8]| property(name).map(|v| v.and_then(first_cell));
     let Some(receive) = number(b"rx_delay_sel")? else {
-        return Ok((0, PORT_0_FALLBACK_SETTINGS));
+        return Ok((0, fallback));
     };
-    let f = PORT_0_FALLBACK_SETTINGS;
+    let f = fallback;
     let flag = |v: Option<u32>, d: bool| v.map_or(d, |x| x != 0);
     Ok((
         number(b"reg")?.map_or(0, |r| (r & 0x1f) as u8),
@@ -390,9 +507,26 @@ impl SystemController {
     }
 }
 
-/// **Find the first port in `tree`**: mainline's spelling first, then the vendor's, the order the
-/// TRNG's discovery uses and for its reason. `Ok(None)` when neither names a node. The PHY is read
-/// through `phy-handle` when the port has one (mainline), else from the vendor's PHY node.
+/// The node of the port at `address` whose `compatible` lists `compatible`: found by unit address,
+/// because both ports share a compatible and the lookups by compatible alone answer the first.
+fn port_node<'t>(
+    tree: &DeviceTreeBlob<'t>,
+    physical_address: u64,
+    compatible: &[u8],
+) -> Option<device_tree_blob::Node<'t>> {
+    tree.nodes().find(|node| {
+        let unit = node.name().split(|&b| b == b'@').nth(1).unwrap_or(b"");
+        let unit_physical_address = core::str::from_utf8(unit)
+            .ok()
+            .and_then(|u| u64::from_str_radix(u, 16).ok());
+        unit_physical_address == Some(physical_address)
+            && node
+                .property(b"compatible")
+                .is_some_and(|v| v.split(|&b| b == 0).any(|entry| entry == compatible))
+    })
+}
+
+/// **Find the first port in `tree`**: [`discover_port`] for `gmac0`.
 ///
 /// # Errors
 ///
@@ -401,25 +535,50 @@ impl SystemController {
 /// Name: recorded (milestone 53), which wrote it as `designware_ethernet::jh7110::discover`.
 /// calef has not ruled on it.
 pub fn discover(tree: &DeviceTreeBlob<'_>) -> Result<Option<Discovered>, Error> {
+    discover_port(tree, &PORTS[0])
+}
+
+/// **Find `port` in `tree`**: mainline's spelling first, then the vendor's, the order the
+/// TRNG's discovery uses and for its reason. `Ok(None)` when neither names a node at the port's
+/// address. The PHY is read through `phy-handle` when the port has one (mainline), else from the
+/// port's own `ethernet-phy@` child (the vendor's), so `gmac1` reads `gmac1`'s and never
+/// `gmac0`'s.
+///
+/// # Errors
+///
+/// Propagates [`Error`] if the blob is malformed.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane 940-radon-second-ethernet-port. calef has
+/// not named it.
+pub fn discover_port(tree: &DeviceTreeBlob<'_>, port: &Port) -> Result<Option<Discovered>, Error> {
     for compatible in COMPATIBLES {
-        let mut regions = [Region::new(0, 0); 1];
-        let Some((node, 1..)) =
-            root_register_regions::of_compatible(tree, compatible, &mut regions)?
-        else {
+        let Some(node) = port_node(tree, port.registers_physical_address, compatible) else {
             continue;
         };
+        // By the node's own name, which carries its unit address: a lookup by compatible answers
+        // only the first node, and both ports share one.
+        let mut regions = [Region::new(0, 0); 1];
+        if root_register_regions::of_node(&node, &mut regions)? == 0 {
+            continue;
+        }
+        let region = regions[0];
         let prop = |name: &[u8]| Ok::<_, Error>(node.property(name));
         let physical_layer_device = match prop(b"phy-handle")?.and_then(first_cell) {
-            Some(handle) => {
-                mainline_physical_layer_device(|name| tree.pointer_handle_property(handle, name))?
-            }
-            None => vendor_physical_layer_device(|name| {
-                tree.node_property(VENDOR_PHYSICAL_LAYER_DEVICE_NODE, name)
+            Some(handle) => mainline_physical_layer_device(port.fallback_settings, |name| {
+                tree.pointer_handle_property(handle, name)
             })?,
+            None => {
+                let child = node
+                    .children()
+                    .find(|c| c.name().starts_with(VENDOR_PHYSICAL_LAYER_DEVICE_NODE));
+                vendor_physical_layer_device(port.fallback_settings, |name| {
+                    Ok(child.and_then(|c| c.property(name)))
+                })?
+            }
         };
         return Discovered::from_node(
-            regions[0].start(),
-            regions[0].size_bytes(),
+            region.start(),
+            region.size_bytes(),
             compatible,
             prop,
             physical_layer_device,
@@ -578,7 +737,8 @@ mod tests {
             (b"motorcomm,tx-clk-100-inverted", b""),
             (b"motorcomm,tx-clk-1000-inverted", b""),
         ];
-        let (bus_address, s) = mainline_physical_layer_device(node(table)).unwrap();
+        let (bus_address, s) =
+            mainline_physical_layer_device(PORT_0_FALLBACK_SETTINGS, node(table)).unwrap();
         assert_eq!(bus_address, 3, "the address is five bits");
         assert_eq!(
             s,
@@ -590,7 +750,8 @@ mod tests {
     #[test]
     fn a_mainline_physical_layer_device_with_one_delay_takes_the_default_for_the_other() {
         let table: &[(&[u8], &[u8])] = &[(b"rx-internal-delay-ps", &1500u32.to_be_bytes())];
-        let (bus_address, s) = mainline_physical_layer_device(node(table)).unwrap();
+        let (bus_address, s) =
+            mainline_physical_layer_device(PORT_0_FALLBACK_SETTINGS, node(table)).unwrap();
         assert_eq!(bus_address, 0);
         assert_eq!(
             s,
@@ -598,12 +759,14 @@ mod tests {
         );
         let table: &[(&[u8], &[u8])] = &[(b"tx-internal-delay-ps", &1500u32.to_be_bytes())];
         assert_eq!(
-            mainline_physical_layer_device(node(table)).unwrap().1,
+            mainline_physical_layer_device(PORT_0_FALLBACK_SETTINGS, node(table))
+                .unwrap()
+                .1,
             Settings::from_mainline(DEFAULT_DELAY_PICOSECONDS, 1500, 0, 0, None)
         );
         let table: &[(&[u8], &[u8])] = &[(b"reg", ONE)];
         assert_eq!(
-            mainline_physical_layer_device(node(table)).unwrap(),
+            mainline_physical_layer_device(PORT_0_FALLBACK_SETTINGS, node(table)).unwrap(),
             (1, PORT_0_FALLBACK_SETTINGS)
         );
     }
@@ -621,7 +784,8 @@ mod tests {
             (b"tx_inverted_100", ZERO),
         ];
         let f = PORT_0_FALLBACK_SETTINGS;
-        let (bus_address, s) = vendor_physical_layer_device(node(table)).unwrap();
+        let (bus_address, s) =
+            vendor_physical_layer_device(PORT_0_FALLBACK_SETTINGS, node(table)).unwrap();
         assert_eq!(bus_address, 3);
         assert_eq!(
             (s.receive_delay, s.transmit_delay),
@@ -639,7 +803,8 @@ mod tests {
         );
         assert_eq!(s.source, SettingsSource::VendorTree);
         let table: &[(&[u8], &[u8])] = &[(b"rx_delay_sel", ZERO), (b"rxc_dly_en", ZERO)];
-        let (bus_address, s) = vendor_physical_layer_device(node(table)).unwrap();
+        let (bus_address, s) =
+            vendor_physical_layer_device(PORT_0_FALLBACK_SETTINGS, node(table)).unwrap();
         assert_eq!(bus_address, 0);
         assert!(!s.receive_fixed_delay);
         assert_eq!(
@@ -647,14 +812,23 @@ mod tests {
             (f.transmit_delay, f.receive_clock_drive)
         );
         let table: &[(&[u8], &[u8])] = &[(b"reg", ONE)];
-        assert_eq!(vendor_physical_layer_device(node(table)).unwrap(), (0, f));
+        assert_eq!(
+            vendor_physical_layer_device(PORT_0_FALLBACK_SETTINGS, node(table)).unwrap(),
+            (0, f)
+        );
     }
 
     #[test]
     fn a_reader_error_reaches_the_caller() {
         let failing = |_: &[u8]| -> Result<Option<&'static [u8]>, u8> { Err(9) };
-        assert_eq!(mainline_physical_layer_device(failing), Err(9));
-        assert_eq!(vendor_physical_layer_device(failing), Err(9));
+        assert_eq!(
+            mainline_physical_layer_device(PORT_0_FALLBACK_SETTINGS, failing),
+            Err(9)
+        );
+        assert_eq!(
+            vendor_physical_layer_device(PORT_0_FALLBACK_SETTINGS, failing),
+            Err(9)
+        );
         let physical_layer_device = (0, PORT_0_FALLBACK_SETTINGS);
         assert_eq!(
             Discovered::from_node(0, 0, COMPATIBLE_MAINLINE, failing, physical_layer_device),
@@ -722,5 +896,55 @@ mod tests {
         );
         assert!(!mainline.transmit_clock_inverted[0]);
         assert!(fallback.transmit_clock_inverted[0]);
+    }
+
+    /// **Each port's select changes only its own three bits**, in the word of its own syscon, and
+    /// the two fields share no bit when they are ever read from one word.
+    #[test]
+    fn each_ports_interface_select_touches_only_its_own_three_bits() {
+        for port in PORTS {
+            let field = SYSTEM_CONTROLLER_FIELD << port.interface_select_shift;
+            for word in [0, u32::MAX, 0xa5a5_5a5a] {
+                let set = port.select_reduced_gigabit_media_independent_interface(word);
+                assert_eq!(set & !field, word & !field);
+                assert_eq!(
+                    port.interface_select(set),
+                    REDUCED_GIGABIT_MEDIA_INDEPENDENT_INTERFACE_SELECT
+                );
+            }
+        }
+        // gmac1 is bits 2 to 4 of its word and gmac0 bits 18 to 20 of another.
+        assert_eq!(
+            PORTS[1].select_reduced_gigabit_media_independent_interface(0),
+            0b00100
+        );
+        assert_eq!(
+            PORTS[0].select_reduced_gigabit_media_independent_interface(0),
+            1 << 18
+        );
+        assert_eq!(
+            PORTS[0].select_reduced_gigabit_media_independent_interface(0),
+            select_reduced_gigabit_media_independent_interface(0)
+        );
+    }
+
+    /// **The read-back returns the whole field, not a constant**: a value other than RGMII's in
+    /// each port's own bits reads as itself, and an empty field reads as zero.
+    #[test]
+    fn each_ports_interface_select_reads_back_its_own_field() {
+        for port in PORTS {
+            assert_eq!(port.interface_select(0), 0);
+            for value in [0, 2, 6, SYSTEM_CONTROLLER_FIELD] {
+                assert_eq!(
+                    port.interface_select(value << port.interface_select_shift),
+                    value
+                );
+            }
+            // Bits outside the field do not leak into the value.
+            assert_eq!(
+                port.interface_select(!(SYSTEM_CONTROLLER_FIELD << port.interface_select_shift)),
+                0
+            );
+        }
     }
 }

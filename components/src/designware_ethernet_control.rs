@@ -1,6 +1,7 @@
 //! **The JH7110 Ethernet port's control process** (milestone 1062 (the device control planes leave
-//! the kernel), step 3): the GMAC's bring-up, out of the kernel. It selects RGMII in the always-on
-//! syscon, then runs `designware_ethernet_quality_of_service::bring_up` over the controller's first two register
+//! the kernel), step 3): the GMAC's bring-up, out of the kernel, for the port its spawn words name
+//! (`gmac0` or `gmac1`). It selects RGMII in the syscon that holds that port's select (the
+//! always-on one for `gmac0`, the system one for `gmac1`), then runs `designware_ethernet_quality_of_service::bring_up` over the controller's first two register
 //! pages and the DMA region: the YT8531 PHY, the controller reset, the coherence probe, both
 //! rings, the link and the start. It reports what it saw to its spawner and exits; the spawner
 //! then starts `net_stack` over the data-plane pages. The clocks and resets are already up, through
@@ -10,7 +11,7 @@
 //!
 //! Held, the complete list: the report endpoint at [`CONTROL_REPORT_SLOT`], `WRITE` only; and three
 //! windows its spawner maps and lists on the startup page and no capability names, so it cannot
-//! delegate them: the controller's first two register pages and the always-on syscon page, both
+//! delegate them: the controller's first two register pages and its port's syscon page, both
 //! device-typed, and the DMA region. Denied: the controller's pages past `0x2000`, an `Interrupt`,
 //! and everything else.
 //!
@@ -18,7 +19,7 @@
 //!
 //! - The JH7110 has no IOMMU, so the rings it programs can aim the device's DMA anywhere: this
 //!   process runs trusted, as §86 (whether an NVMe driver can leave the kernel) says for NVMe.
-//! - The syscon page holds other blocks' words beside `gmac0`'s, and a fault here could write them.
+//! - The syscon page holds other blocks' words beside the port's, and a fault here could write them.
 //! - Waiting for a link is a bounded spin, up to `bring_up::LINK_WAIT_MILLISECONDS`.
 //!
 //! Name: provisional.
@@ -161,14 +162,16 @@ fn now_microseconds() -> u64 {
     user_mode_runtime::monotonic_nanoseconds() / 1000
 }
 
-/// Select RGMII for `gmac0`: a read-modify-write of its three bits, the word's other bits kept.
-fn select_interface() -> (u32, u32) {
+/// Select RGMII for `port`: a read-modify-write of its three bits in the syscon page the spawner
+/// mapped (the always-on syscon's for `gmac0`, the system syscon's for `gmac1`), the word's other
+/// bits kept.
+fn select_interface(port: &jh7110::Port) -> (u32, u32) {
     let syscon = mapped(&SYSTEM_CONTROLLER);
-    let offset = jh7110::GMAC0_INTERFACE_SELECT_REGISTER;
+    let offset = port.interface_select_register;
     let before = syscon.read_volatile::<u32>(offset);
     syscon.write_volatile::<u32>(
         offset,
-        jh7110::select_reduced_gigabit_media_independent_interface(before),
+        port.select_reduced_gigabit_media_independent_interface(before),
     );
     (before, syscon.read_volatile::<u32>(offset))
 }
@@ -192,15 +195,18 @@ user_mode_runtime::program_entry!(start);
 
 fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
     // A spawn this process cannot read is no spawner's: say nothing and touch nothing.
-    let Some((region_physical_address, inputs)) =
+    let Some((region_physical_address, inputs, port)) =
         control_inputs([arg0, arg1, arg2], jh7110::BUS_CONFIGURATION)
     else {
+        user_mode_runtime::exit()
+    };
+    let Some(port) = jh7110::PORTS.get(usize::from(port)) else {
         user_mode_runtime::exit()
     };
     let mut controller = Controller {
         region_bus_address: VirtualDeviceAddress::new(region_physical_address),
     };
-    let system_controller = select_interface();
+    let system_controller = select_interface(port);
     let mut account = Account::default();
     let outcome = bring_up::bring_up_with_motorcomm_yt8531(&mut controller, &inputs, &mut account)
         .map(|up| up.link.is_some())
