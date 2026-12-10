@@ -553,6 +553,12 @@ mod force_kill_tests;
 #[cfg(test)]
 mod memory_grant_reclaim_tests;
 
+/// **Whether `MemoryRegion::DESTROY_SUBTREE` gives back a budget its holder split from**: a split
+/// two levels deep comes back whole, a caller without `WRITE` closes nothing, and a running process
+/// below the root refuses once. Cross-ISA for `memory_grant_reclaim_tests`' reason.
+#[cfg(test)]
+mod destroy_subtree_tests;
+
 /// **Whether a region subtree's ceilings hold through the real `RETYPE_OBJECT` and `SPLIT`**: a
 /// region filled to every ceiling with pages to spare, a sibling that still builds, and every
 /// count back after the reclaim. Cross-ISA for `memory_grant_reclaim_tests`' reason.

@@ -436,9 +436,6 @@ pub fn reclaim_region(region: u64) -> Result<(), ()> {
 /// - As [`reclaim_region`]'s, over the whole subtree.
 ///
 /// Name: provisional.
-// Its caller is `MemoryRegion::DESTROY_SUBTREE`'s dispatch, which waits for the moho_abi pin
-// to reach the method (nifeos/moho_abi#61); until then the system tests are its only callers.
-#[cfg_attr(not(feature = "system_tests"), allow(dead_code))]
 pub fn reclaim_subtree(region: u64) -> Result<(), ()> {
     if !crate::memory_region::close(region) {
         record_refusal(ReclaimRefusal::NoRegion);

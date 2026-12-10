@@ -699,13 +699,14 @@ fn the_method_table_defines_exactly_the_interfaces_methods() {
         .filter(|&m| arguments::method_definition(m).is_some())
         .count();
     assert_eq!(
-        defined, 45,
-        "the table does not hold exactly the 45 methods moho_abi defines"
+        defined, 46,
+        "the table does not hold exactly the 46 methods moho_abi defines"
     );
     for method in [
         moho_abi::rendezvous::SEND,
         moho_abi::rendezvous::SURVEY,
         moho_abi::memory_region::USAGE,
+        moho_abi::memory_region::DESTROY_SUBTREE,
         moho_abi::address_space::UNMAP,
         moho_abi::reboot::REBOOT,
     ] {
