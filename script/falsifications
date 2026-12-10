@@ -292,6 +292,24 @@
 #   is the obvious fix and is deliberately NOT taken: a skip is the invisible direction this file
 #   argues against everywhere else, and it would need a per-record statement of the host it wants,
 #   which is a format change and so calef's.
+#
+#   **Eleven records are `replayable` and need an aarch64 host** (found 2026-12-10, UTC, on an
+#   x86_64 host: `--sweep kernel` answered each with `Please specify the fully-qualified name of a
+#   harness`, no verdict). Kani compiles for the host, so `cargo kani -p kernel --harness <name>`
+#   matches none of them anywhere but aarch64: the six `arch.riscv64.iommu.proofs.*` records
+#   and the three `arch.aarch64.iommu.proofs.*` ones sit in modules `arch/mod.rs` compiles only under
+#   `cfg(all(kani, target_arch = "aarch64"))` or `cfg(target_arch = "aarch64")`, and the two
+#   `drivers.interrupt_translation_service.proofs.*` ones are in a driver `drivers/mod.rs` declares
+#   `cfg(target_arch = "aarch64")`. The names are right and the records replay on the weekly
+#   sweep's arm64 runners. `KANI_NEEDS_AARCH64_HOST` names the eleven; on any other host, a table
+#   entry whose Kani run ends in `Failed to match the following harness` is reported as `HOSTLESS`
+#   and counted apart in the sweep's last line, never as red and never as a failure. A name that
+#   fails the same way off the table is still an ERROR, and on an aarch64 host the table is not
+#   read. The cost is that nothing off an aarch64 host proves these eleven red: the evidence is
+#   the weekly arm64 sweep alone. Widening the module `cfg`s so an x86_64 host compiles them (the
+#   riscv64 file would build under `not(target_arch = "riscv64")`; the aarch64 files and the ITS
+#   driver need the GIC and `arch::aarch64` types) is the real fix and wants a kernel change and a
+#   ruling on how far the prover's host modules stretch.
 # - **`kernel/src/arch/` is barely covered here**, and the line above this one used to say it carried
 #   no harnesses at all, which stopped being true when milestone 255 proved
 #   `arch/aarch64/iommu.rs` in place. It is now six harnesses across three architectures' files
@@ -346,6 +364,7 @@ cd "$ROOT"
 exec python3 - "$ROOT" "$@" <<'PY'
 import json
 import os
+import platform
 import re
 import signal
 import subprocess
@@ -773,6 +792,26 @@ def kernel_tests(pkgs=None):
 # Packages whose harnesses use `#[kani::stub]`, which Kani refuses without `-Z stubbing`.
 # `script/verify` passes the same flag for the same package.
 PACKAGES_THAT_STUB = {"domain_name_resolution_contract", "globally_unique_id_partition_table"}
+
+
+# Kernel records whose harness only an aarch64 host compiles (see the BUGS entry beside "The sweep
+# replays a harness only on a host whose architecture compiles it"). Keyed `package::qualified`.
+# Consulted only when Kani answers "Failed to match" on a host that is not aarch64.
+#
+# Name: provisional, minted 2026-12-10 (UTC) by lane/falsification-sweep-harness-names.
+KANI_NEEDS_AARCH64_HOST = frozenset("kernel::" + name for name in (
+    "arch::aarch64::iommu::proofs::no_stream_can_reach_another_streams_tables",
+    "arch::aarch64::iommu::proofs::the_level_one_table_names_exactly_the_leaf",
+    "arch::aarch64::iommu::proofs::the_smmu_is_handed_exactly_the_tables_the_kernel_built",
+    "arch::riscv64::iommu::proofs::a_device_raises_only_the_identity_its_entry_names",
+    "arch::riscv64::iommu::proofs::an_invalidation_names_exactly_this_device",
+    "arch::riscv64::iommu::proofs::no_device_can_reach_another_devices_context",
+    "arch::riscv64::iommu::proofs::the_iommu_is_handed_exactly_the_domain_the_kernel_built",
+    "arch::riscv64::iommu::proofs::the_root_entry_names_exactly_the_leaf",
+    "arch::riscv64::iommu::proofs::the_second_stage_is_the_identity",
+    "drivers::interrupt_translation_service::proofs::a_flat_table_fits_its_pages_and_its_ceiling",
+    "drivers::interrupt_translation_service::proofs::every_command_names_exactly_what_it_was_given",
+))
 
 
 class Harness:
@@ -2081,6 +2120,11 @@ def replay_kani(h, tree=None):
     if hung:
         return timed_out(LIMIT_KANI, "`cargo kani` and its CBMC")
     hit = re.search(r"(\d+) successfully verified harnesses, (\d+) failures, (\d+) total", out)
+    if (not hit and "Failed to match the following harness" in out
+            and "%s::%s" % (h.package, h.qualified) in KANI_NEEDS_AARCH64_HOST
+            and platform.machine().lower() not in ("aarch64", "arm64")):
+        return "hostless", ("this host (%s) does not compile the harness; only an aarch64 host does"
+                            % platform.machine())
     if not hit:
         last = out.strip().splitlines()
         return "error", ("could not read Kani's summary; ran with exit %d%s"
@@ -2348,6 +2392,9 @@ def replay_one(h, tree):
         if verdict == "red":
             lines.append("    red      %s" % with_time(detail))
             outcome = "red"
+        elif verdict == "hostless":
+            lines.append("    HOSTLESS %s" % with_time(detail))
+            outcome = "hostless"
         elif verdict == "survivor":
             lines.append("    SURVIVOR it stayed green with its own falsification applied %s" % took)
             if detail:
@@ -2481,7 +2528,7 @@ def sweep(hs, only=None, empty_is_clean=False, attested=False):
         print("0 swept: --sweep selected no replayable record, so it examined nothing. That is a")
         print("broken selection and not a clean sweep (see the docstring of sweep()).")
         return 4
-    tally = {k: [] for k in ("red", "survivor", "broken", "hung", "unreverted")}
+    tally = {k: [] for k in ("red", "survivor", "broken", "hung", "unreverted", "hostless")}
     sweep_began = time.monotonic()
     jobs = min(sweep_jobs(), len(todo))
     if jobs > 1 and any(h.kind not in PARALLEL_KINDS for h in todo):
@@ -2507,6 +2554,10 @@ def sweep(hs, only=None, empty_is_clean=False, attested=False):
     # checked against what it took.
     print("%d swept, %d survivors, %d stale or broken, %d without a verdict (%.0f s)"
           % (len(todo), len(survivors), len(broken), len(hung), time.monotonic() - sweep_began))
+    if tally["hostless"]:
+        print("%d known, not replayed on this host (KANI_NEEDS_AARCH64_HOST; BUGS):" % len(tally["hostless"]))
+        for h in tally["hostless"]:
+            print("  hostless  %s::%s" % (h.package, h.name))
     for h in survivors:
         print("  survivor  %s::%s" % (h.package, h.name))
     for h in broken:
