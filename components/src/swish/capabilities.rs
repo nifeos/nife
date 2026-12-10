@@ -50,7 +50,7 @@ pub(super) fn capabilities(nav: &mut Nav, tail: &[u8]) {
         });
     swish::write_capabilities(
         tail,
-        SH_BUDGET_PAGES,
+        shell_budget_pages(),
         holdings,
         clock,
         config,
@@ -316,9 +316,8 @@ pub(super) fn bare(nav: &Nav, word: &[u8]) -> swish::bare::Bare {
 
 // A generation is read through the image window's staging pages: every read is made while a
 // line is planned, before anything of it is staged, and gives its pages back before it returns.
-const _: () = assert!(
-    installed_programs::GENERATION_MAXIMUM_PAGES as u64 <= spawn_protocol::IMAGE_MAXIMUM_PAGES
-);
+const _: () =
+    assert!(installed_programs::GENERATION_MAXIMUM_PAGES as u64 <= running::IMAGE_WINDOW_PAGES);
 
 /// **Read the open generation `handle` whole and hand it to `f`** (milestone 1009 (a generation of
 /// the installed-programs table grows past one page)): `FSTAT` for its size, as many pages as that

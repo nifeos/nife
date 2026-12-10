@@ -9,6 +9,21 @@
 
 use super::*;
 
+/// **What the boot with 1 GiB of memory types** (the image-bound ruling of 2026-12-09 UTC): an
+/// image above the 4 MiB the spawn contract published, run from the prompt.
+/// `crate::disk::INSTALLED_STD_ECHO_HUGE` is `std_echo` padded to 1,536 pages, so the shell staged
+/// it through its window across four 2 MiB page-table spans and the progenitor viewed and hashed
+/// every page. Every other boot runs with 256 MiB; this one has more because the ruling sets the
+/// shell's budget to half the memory free at boot, and a test that runs near that budget would
+/// say more about the memory than about the bound.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/spawn-image-ceiling.
+pub(in crate::swish_check) const SWISH_CHECK_LARGE_IMAGE_BOOT: &[Line] = &[line(
+    1,
+    "installed/std-echo-huge big",
+    &["words [\"installed/std-echo-huge\", \"big\"]"],
+)];
+
 /// The `std`-program rows of [`SWISH_CHECK_SCRIPT`], in table order.
 pub(super) const LINES: &[Line] = &[
     // **An installed `std` program run by path hears its words** (milestone 205 (how a foreign
@@ -33,13 +48,21 @@ pub(super) const LINES: &[Line] = &[
     ),
     // **An image the size of `rg` runs from the prompt** (milestone 595 (the shell runs a `std`
     // program)). `crate::disk::INSTALLED_STD_ECHO_LARGE` is `std_echo` padded to 768 pages, twelve
-    // times the cap this path had, so the shell staged it across two 2 MiB page-table spans, the
-    // progenitor copied and hashed all of it in its image pool, and built it in a region sized from
-    // its length. Before, the shell refused it as "larger than an image may be".
+    // times the cap this path had, so the shell staged it across two 2 MiB page-table spans, and
+    // the progenitor hashed all of it and laid its segments, once, in the region the shell held.
     line(
         1,
         "installed/std-echo-large big",
         &["words [\"installed/std-echo-large\", \"big\"]"],
+    ),
+    // **The caller pays, and a child larger than it paid for is refused** (the image-bound ruling
+    // of 2026-12-09 UTC). `crate::disk::INSTALLED_STD_ECHO_WIDE` asks 32 MiB more `.bss` than its
+    // file holds, and the shell holds a region sized from the file, so the progenitor runs out of
+    // that region zeroing it, says so, and gives the region back. No job ran.
+    line(
+        0,
+        "installed/std-echo-wide x",
+        &["could not spawn (the region this shell held for it is too small)"],
     ),
     // **A foreign program's words designate what it may read, and nothing else** (milestone 205's
     // designation half, §170 (how a foreign program is told what to do) clauses 2 to 5). In a

@@ -56,7 +56,23 @@ static ONLINE: AtomicUsize = AtomicUsize::new(0);
 /// sets its own as it comes online. RISC-V uses it as the hart mask for SBI RFENCE TLB shootdown
 /// (aarch64's `tlbi ..., is` broadcasts in hardware and needs no mask). Kept here, portable, because
 /// which cores are online is a scheduler fact, not an arch one.
+///
+/// # BUGS
+/// One `usize` word, so it holds ids below 64 and no more, where the ruled processor ceiling is
+/// 1,024 dense ids. The assertion below makes raising [`cpu::MAXIMUM_CPUS`] past 64 fail to build
+/// here, rather than shift past the word: a panic in a debug build, the wrong core in a release
+/// one. Lifting it means a wide atomic set (`cpu_set::CpuSet` holds the arithmetic, not the
+/// atomicity) and moving every reader of the mask to it: [`online_harts_mask`] and its callers
+/// `online_cpus` and `nth_online` here, `sched/placement.rs`'s placement assertion,
+/// `sched/inspection.rs`'s parked-core dump, `stack.rs`'s secondary stack check,
+/// `arch/x86_64/ist.rs`'s interrupt stack table test, the TLB shootdown targets in
+/// `arch/x86_64/mmu/shootdown.rs` and `arch/riscv64/mmu.rs`, the instruction cache push in
+/// `arch/riscv64/primitives.rs`, `bench/spawn_map.rs`'s probe line, the population counts in
+/// `user/address_space.rs` and `user/address_space_registry.rs`, this file's own tests, and
+/// `cpu_set::cpus_in` and `cpu_set::nth_in`, which take the word. RISC-V's SBI remote fence takes
+/// its hart mask as a base and one word, so a wider set is sent a word at a time.
 static ONLINE_MASK: AtomicUsize = AtomicUsize::new(0);
+const _: () = assert!(cpu::MAXIMUM_CPUS <= usize::BITS as usize);
 
 /// How many cores are online: the boot core plus the secondaries that came up. Used to spread work
 /// (SMP step 3c) without baking in a core count.
