@@ -19,6 +19,7 @@
 //! unmount or when its journal fills, and otherwise [`COMMIT_INTERVAL_NANOSECONDS`] after the
 //! first change since the last commit ([`Server::commit_deadline`]). While nothing is
 //! uncommitted there is no deadline, so an idle server wakes for nothing.
+//! [`Server::handle_and_commit`] instead commits every change before its reply.
 //!
 //! Name: provisional, minted 2026-11-26 (UTC) by milestone/190-ext4-server-read-only.
 
@@ -275,6 +276,14 @@ impl<V: Volume> Server<V> {
     /// When the commit is refused, the reply is the volume's error in place of the verb's answer,
     /// since the change may not survive, and the work stays uncommitted under its deadline, as
     /// [`Server::commit_if_due`] leaves it. A request that changed nothing commits nothing.
+    ///
+    /// # BUGS
+    ///
+    /// - A refused commit answers the request with an error, yet its change stays in the running
+    ///   transaction, and a later commit (on the deadline, or with the next change) may still make
+    ///   it durable: a client told that a request failed can find it applied. The contract leaves
+    ///   this open; §331 (when the ext4
+    ///   server commits its journal) says what a reply promises once commits are delayed.
     ///
     /// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-cut-over.
     pub fn handle_and_commit(

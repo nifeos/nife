@@ -7,6 +7,14 @@ name = "address_space_id"
 version = "0.1.0"
 
 [[package]]
+name = "address_space_sweep"
+version = "0.1.0"
+dependencies = [
+ "generational_table",
+ "loom",
+]
+
+[[package]]
 name = "aho-corasick"
 version = "1.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -839,6 +847,7 @@ name = "kernel"
 version = "0.1.0"
 dependencies = [
  "address_space_id",
+ "address_space_sweep",
  "base_digest_contract",
  "boot_information_contract",
  "boot_ladder",
