@@ -1246,3 +1246,44 @@ fn scope_kind(kind: NodeKind) -> subtree_scope::NodeKind {
         NodeKind::SymbolicLink => subtree_scope::NodeKind::Symlink,
     }
 }
+
+#[cfg(test)]
+mod handle_tests {
+    use super::*;
+    use crate::tests::Fake;
+
+    /// **A close moves its slot to the next generation**, and the handle the slot names carries
+    /// that generation above the slot bits.
+    #[test]
+    fn a_close_moves_the_slot_to_its_next_generation() {
+        let mut server = Server::new(Fake::new());
+        server.generations[7] = 5;
+        let old = server.slot_handle(7);
+        assert_eq!(old, 5 << SLOT_BITS | 7);
+        server.retire(old);
+        assert_eq!(server.generations[7], 6);
+        assert_eq!(server.slot_handle(7), 6 << SLOT_BITS | 7);
+        assert_eq!(server.generations[8], 0, "no other slot moves");
+    }
+
+    /// **The generation that would make the never-minted handle is skipped**: slot 255 at the last
+    /// generation but one closes to generation 0, and every other slot takes that generation.
+    #[test]
+    fn the_never_minted_handle_is_skipped_at_the_last_generation() {
+        let mut server = Server::new(Fake::new());
+        let last_slot = MAXIMUM_OPEN_HANDLES - 1;
+        server.generations[last_slot] = GENERATIONS - 2;
+        let handle = server.slot_handle(last_slot);
+        server.retire(handle);
+        assert_eq!(server.generations[last_slot], 0);
+        assert_ne!(
+            server.slot_handle(last_slot),
+            file_system::NEVER_MINTED_HANDLE
+        );
+
+        server.generations[3] = GENERATIONS - 1;
+        let handle = server.slot_handle(3);
+        server.retire(handle);
+        assert_eq!(server.generations[3], 0, "the generation wraps");
+    }
+}
