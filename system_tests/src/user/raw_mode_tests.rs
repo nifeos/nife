@@ -44,8 +44,8 @@ fn read(phys: u64, len: usize) -> [u8; 8] {
     out
 }
 
-/// A request's first word, packed by hand so a test may send a count the operation refuses (a
-/// holder that is refused by its badge must be refused before its count is looked at).
+/// A request's first word, packed by hand so a test may send a count the operation refuses (the
+/// terminal refuses that before it reads the badge).
 fn request_word(operation: moho_abi::terminal::Operation, count: usize) -> u64 {
     (u64::from(operation) << moho_abi::OPERATION_SHIFT) | count as u64
 }
@@ -511,14 +511,17 @@ fn a_badged_copy_of_the_terminal_reads_keystrokes_and_cannot_type_them() {
     // Everything else off the raw half. Operation::READ_LINE last among the reads: the queue is empty, so
     // a served one would park this thread rather than fail, and the asserts above would already
     // have gone red first.
-    for (operation, what) in [
-        (proto::Operation::PRINT, "OPERATION_PRINT"),
-        (proto::Operation::WRITE, "OPERATION_WRITE"),
-        (proto::Operation::INTERRUPT_COUNT, "OPERATION_INTRCOUNT"),
-        (proto::Operation::QUIESCE, "OPERATION_QUIESCE"),
-        (proto::Operation::READ_LINE, "OPERATION_READLINE"),
+    // Each operation carries a count it takes: the terminal refuses a count outside an operation's
+    // range before it reads the badge, so a count the operation does not take would be answered
+    // `InvalidInput` and never reach the badge's allowlist.
+    for (operation, count, what) in [
+        (proto::Operation::PRINT, 1, "OPERATION_PRINT"),
+        (proto::Operation::WRITE, 1, "OPERATION_WRITE"),
+        (proto::Operation::INTERRUPT_COUNT, 0, "OPERATION_INTRCOUNT"),
+        (proto::Operation::QUIESCE, 0, "OPERATION_QUIESCE"),
+        (proto::Operation::READ_LINE, 1, "OPERATION_READLINE"),
     ] {
-        let r = badged(operation, 1, pack(b"x"));
+        let r = badged(operation, count, pack(b"x"));
         assert_eq!(
             r[0],
             Code::PermissionDenied.word() as u64,
