@@ -33,8 +33,8 @@
 //!   two threads can meet.
 //! - **A holder that dies holds the driver.** Nothing tells the driver its holder is gone, so no
 //!   other caller can open it until the driver restarts.
-//! - **The engine's error bits are not read.** A transfer the engine refuses stops the link pointer,
-//!   and the client sees its position stop moving.
+//! - **The engine's error bits are not read.** A transfer the engine refuses stops the link
+//!   pointer, and the client sees its position stop moving.
 //! - Nothing here has run on a board; the crate's BUGS list what only the board can answer.
 //!
 //! Name: provisional. After the crate it walks, `jh7110_audio_output`.

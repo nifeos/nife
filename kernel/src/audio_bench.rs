@@ -2,19 +2,12 @@
 //! (audio on radon: a tone out of the 3.5 mm jack, then I2S) asks for.
 //!
 //! [`run`] replaces the hand-over. It routes the converter's two outputs to the jack's pads,
-//! starts the EL0 driver `jh7110_audio_output` through
-//! `user::jh7110_audio_output_service`, and plays through interface 28 as its one client: one
-//! second of silence, four seconds of a 1 kHz tone on the left channel only, four on the right
-//! only, and one on both. Then it stops the driver, prints the position, closes it, prints a
-//! `verdict` line and halts. A person at the jack hears whether each half came out of the side it
-//! names; the boot cannot.
-//!
-//! The tone is a triangle wave at a quarter of full scale: no floating point in the kernel, and
-//! quiet enough for headphones.
-//!
-//! The driver's DMA is not confined (the JH7110 has no IOMMU), so the boot needs the owner's word,
-//! `nife.unconfined=pulse_width_modulation_audio`, and a bench build that names the driver
-//! (`bench_driver_under_test`, `NIFE_BENCH_DRIVER_UNDER_TEST=pulse_width_modulation_audio`).
+//! starts the EL0 driver `jh7110_audio_output` and plays [`PROGRAM`] through interface 28 as its
+//! one client, then stops and closes the driver, prints a `verdict` line and halts. A person at the
+//! jack hears whether each segment came out of the side it names; the boot cannot. The driver's DMA
+//! is not confined, so the boot needs the owner's word
+//! `nife.unconfined=pulse_width_modulation_audio` and a `bench_driver_under_test` build naming the
+//! same driver.
 //!
 //! # BUGS
 //!
@@ -43,7 +36,8 @@ const WANTED_RATE_HERTZ: u32 = 48_000;
 /// The tone's frequency.
 const TONE_HERTZ: u64 = 1_000;
 
-/// The tone's peak, a quarter of full scale.
+/// The tone's peak, a quarter of full scale: quiet enough for headphones. The tone is a triangle
+/// wave, since the kernel has no floating point.
 const TONE_PEAK: i32 = 8_192;
 
 /// One segment of the program: how long, and which sides carry the tone.
@@ -142,7 +136,8 @@ fn play() -> &'static str {
         Ok(w) => w,
         Err(service::NotStarted::NotAdmitted(why)) => {
             println!(
-                "audio-bench: the DMA gate refused the driver ({why:?}); the owner's word is nife.unconfined=pulse_width_modulation_audio"
+                "audio-bench: the DMA gate refused the driver ({why:?}); the owner's word is {}",
+                "nife.unconfined=pulse_width_modulation_audio"
             );
             return "FAILED: the DMA gate refused the driver";
         }
@@ -179,11 +174,14 @@ fn play() -> &'static str {
     };
     let rate = opened.format().rate_hertz();
     println!(
-        "audio-bench: opened at {rate} Hz, {} channels, ring {} frames, block {} frames, divider {}",
+        "audio-bench: opened at {rate} Hz, {} channels, ring {} frames, block {} frames, {}",
         opened.format().channels(),
         opened.ring_frames(),
         opened.block_frames(),
-        converter::nearest_divider(w.core_clock_hertz, u64::from(WANTED_RATE_HERTZ))
+        format_args!(
+            "divider {}",
+            converter::nearest_divider(w.core_clock_hertz, u64::from(WANTED_RATE_HERTZ))
+        )
     );
     let start = bare(Operation::START);
     if audio::acknowledged(start.0, start.1).is_err() {
