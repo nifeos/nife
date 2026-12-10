@@ -118,7 +118,7 @@ fn listed(name_slot: u64) -> [Option<u64>; 4] {
         if next == 0 {
             return out;
         }
-        if fr.arg(2) != crate::system_call::UNMAPPED_GAP {
+        if fr.arg(2) != moho_abi::address_space::UNMAPPED_GAP {
             assert!(
                 n < out.len(),
                 "the listing outgrew this test's buffer, so it is not the space"

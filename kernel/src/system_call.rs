@@ -18,7 +18,7 @@ use crate::sched;
 // becomes an index).
 mod address_space;
 #[cfg(feature = "system_tests")]
-pub use address_space::{LIST_ENTRY_BUDGET, UNMAPPED_GAP};
+pub use address_space::LIST_ENTRY_BUDGET;
 mod arguments;
 mod memory_region;
 mod object_methods;
