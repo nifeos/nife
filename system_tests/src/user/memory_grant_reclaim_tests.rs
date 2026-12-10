@@ -14,6 +14,7 @@
 
 use moho_abi::Error;
 
+use super::wait_for;
 use crate::arch::exceptions::TrapFrame;
 use crate::capability_object::{memory_region_capability, memory_region_lending_capability};
 use crate::sched;
@@ -163,18 +164,9 @@ fn a_memory_grant_holding_a_running_process_is_refused_once_then_reclaimed() {
         "the shell's budget got the grant back although DESTROY refused it",
     );
 
-    // A second for the kill to land on another core's tick, as `force_kill_tests` allows.
-    let deadline = crate::arch::timer::now() + crate::arch::timer::frequency();
-    let mut reclaimed = false;
-    while crate::arch::timer::now() < deadline {
-        if call(shell_slot, moho_abi::memory_region::DESTROY, 0) == Ok(0) {
-            reclaimed = true;
-            break;
-        }
-        sched::yield_now();
-    }
+    // The kill lands on another core's tick, so the retry waits as `force_kill_tests` does.
     assert!(
-        reclaimed,
+        wait_for(|| call(shell_slot, moho_abi::memory_region::DESTROY, 0) == Ok(0)),
         "a retried DESTROY never reclaimed the grant once its process was killed",
     );
     assert_eq!(

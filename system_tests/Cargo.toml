@@ -92,7 +92,6 @@ graphics_contract = { version = "0.1.0", path = "../crates/graphics_contract" }
 # 2026-11-12 (UTC) under §46 (thin primitives or whole subsystems)).
 jiff = { version = "1.0.0", default-features = false }
 line_editor_component = { version = "0.1.0", path = "../crates/line_editor_component" }
-terminal_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/terminal_contract", rev = "a3927446cdde74ed442537ee2524379da3a22db6" }
 login_contract = { version = "0.1.0", path = "../crates/login_contract" }
 machine_discovery = { version = "0.1.0", path = "../crates/machine_discovery" }
 measured_boot = { version = "0.1.0", path = "../crates/measured_boot" }

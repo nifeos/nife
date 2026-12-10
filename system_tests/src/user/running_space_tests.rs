@@ -64,15 +64,11 @@ fn call(slot: u64, method: u64, a0: u64, a1: u64, a2: u64) -> Result<i64, Error>
     invoke(&mut frame, slot, method, a0, a1, a2)
 }
 
-pub(super) fn wait_for(seconds: u64, mut cond: impl FnMut() -> bool) -> bool {
-    let deadline = crate::arch::timer::now() + seconds * crate::arch::timer::frequency();
-    while crate::arch::timer::now() < deadline {
-        if cond() {
-            return true;
-        }
-        sched::yield_now();
-    }
-    cond()
+/// Yield until `cond`, or until nothing else can still bring it about once every core has taken
+/// `seconds` of ticks: [`crate::testing::wait_on_progress`]. `seconds` is a floor, not the wait's
+/// length; a failure ends at the backstop when other work is still runnable.
+pub(super) fn wait_for(seconds: u64, cond: impl FnMut() -> bool) -> bool {
+    crate::testing::wait_on_progress(seconds, cond).is_ok()
 }
 
 /// Write `stub` into a fresh frame from `region` and map it at [`CODE_VA`] in `name`, then a stack

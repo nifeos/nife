@@ -116,16 +116,18 @@ pub fn parse(line: &str) -> Result<Line<'_>, Malformed> {
     Ok(Line { milliseconds, path })
 }
 
-/// **The default per-test wall-clock budget, in seconds.** Deliberately tight: almost every test in
+/// **The default per-test budget, in seconds of timer ticks.** Deliberately tight: almost every test in
 /// this suite is milliseconds, and a handful of the userspace ones are a few seconds. 90 s is far
 /// above anything honest while still being a real net, so a two-second unit test that starts
 /// spinning fails in a minute and a half rather than never.
 ///
 /// Here rather than in `kernel/src/testing.rs` (2026-10-11 (UTC), lane
 /// `lane/a-hung-test-fails-with-its-name`) because two programs now read it under rule 7: the
-/// kernel's per-test ceiling enforces it in guest time, and `xtask`'s host watchdog
-/// (`time_record::bound_for`) enforces it plus a grace in host time, for the guest that can no
-/// longer enforce anything. One table, so a test that declares a longer budget gets it from both.
+/// kernel's per-test ceiling counts it in timer ticks every online core has taken (see
+/// [`limit_passed`]), and `xtask`'s host watchdog (`time_record::bound_for`) enforces the
+/// wall-clock backstop ([`backstop_seconds_for`]) plus a grace in host time, for the guest that can
+/// no longer enforce anything. One table, so a test that declares a longer budget gets it from
+/// both.
 pub const DEFAULT_BUDGET_SECONDS: u64 = 90;
 
 /// **The known-slow tests, each declaring its own cost.** A test whose honest runtime exceeds
@@ -155,6 +157,93 @@ pub fn budget_seconds_for(path: &str) -> u64 {
         }
     }
     seconds
+}
+
+/// **How many times its budget a test may run on the guest clock before the backstop ends it.**
+///
+/// The budget counts the timer ticks every online core has taken, so it stretches when a loaded
+/// host deschedules the emulator: a missed tick deadline is skipped, not delivered late, and the
+/// guest that ran less is charged less. The backstop is what still ends a test whose ticks stopped
+/// arriving at all. Four times the 90 s default is 6 minutes, against 64 s measured for the slowest
+/// honest test on a host at load 100 on 80 cores (riscv64
+/// `kernel::smp::tests::a_migrated_kernel_thread_reads_its_own_name`, 9 s on a quiet host).
+///
+/// Name: provisional, minted 2026-12-10 (UTC) by lane/test-watchdog-counts-progress.
+pub const BACKSTOP_FACTOR: u64 = 4;
+
+/// The wall-clock backstop for a test, in seconds: [`BACKSTOP_FACTOR`] times its
+/// [`budget_seconds_for`].
+///
+/// # EXAMPLES
+///
+/// ```
+/// use test_times::{BACKSTOP_FACTOR, DEFAULT_BUDGET_SECONDS, backstop_seconds_for};
+///
+/// assert_eq!(
+///     backstop_seconds_for("kernel::memory::tests::frames_are_zeroed"),
+///     DEFAULT_BUDGET_SECONDS * BACKSTOP_FACTOR,
+/// );
+/// ```
+///
+/// Name: provisional, minted 2026-12-10 (UTC) by lane/test-watchdog-counts-progress.
+#[must_use]
+pub fn backstop_seconds_for(path: &str) -> u64 {
+    budget_seconds_for(path).saturating_mul(BACKSTOP_FACTOR)
+}
+
+/// **Which of a running test's two limits it has passed.**
+///
+/// Name: provisional, minted 2026-12-10 (UTC) by lane/test-watchdog-counts-progress.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Limit {
+    /// Every online core took more ticks than the budget allows: the guest itself ran the budget
+    /// out while its heartbeat still saw progress. A livelock, or a test honestly this slow.
+    Ticks,
+    /// The guest clock passed the backstop before the ticks ran out: a core got too little of the
+    /// host to tick, or held its tick off. Not evidence about the test.
+    Backstop,
+}
+
+/// **Has a running test passed a limit, and which?** The kernel's per-test ceiling calls this from
+/// the boot core's tick, so the arithmetic is here, where a host test can drive it.
+///
+/// `ticks` is the fewest ticks any online core has taken since the test started, at `tick_hertz`;
+/// `elapsed` is the guest counter since then, at `counter_hertz`. The tick budget is checked first,
+/// so a test past both reports [`Limit::Ticks`], the limit that says more about it. A zero
+/// `budget_seconds` disables both.
+///
+/// # EXAMPLES
+///
+/// ```
+/// use test_times::{Limit, limit_passed};
+///
+/// // A spin on a guest whose cores all tick at 100 Hz trips the tick budget at 90 s.
+/// assert_eq!(limit_passed(90, 9_001, 100, 91, 1), Some(Limit::Ticks));
+/// // A loaded host delivered a third of the ticks in 120 s of guest clock: still running.
+/// assert_eq!(limit_passed(90, 4_000, 100, 120, 1), None);
+/// // No ticks at all for six minutes and a second: the backstop.
+/// assert_eq!(limit_passed(90, 0, 100, 361, 1), Some(Limit::Backstop));
+/// ```
+///
+/// Name: provisional, minted 2026-12-10 (UTC) by lane/test-watchdog-counts-progress.
+#[must_use]
+pub fn limit_passed(
+    budget_seconds: u64,
+    ticks: u64,
+    tick_hertz: u64,
+    elapsed: u64,
+    counter_hertz: u64,
+) -> Option<Limit> {
+    if budget_seconds == 0 {
+        return None;
+    }
+    if ticks > budget_seconds.saturating_mul(tick_hertz) {
+        return Some(Limit::Ticks);
+    }
+    let backstop = budget_seconds
+        .saturating_mul(BACKSTOP_FACTOR)
+        .saturating_mul(counter_hertz);
+    (elapsed > backstop).then_some(Limit::Backstop)
 }
 
 /// Counter ticks to whole milliseconds, rounding down.
@@ -247,6 +336,84 @@ mod tests {
                 seconds
             );
         }
+    }
+
+    /// **The falsification: a real hang still ends, and a loaded host no longer fails a test.**
+    /// The figures are the riscv64 measurement behind the change: 64 s of guest clock for a test
+    /// that takes 9 s on a quiet host.
+    #[test]
+    fn a_hang_trips_a_limit_and_a_slow_host_does_not() {
+        const TICK_HERTZ: u64 = 100;
+        const COUNTER_HERTZ: u64 = 10_000_000; // riscv64 QEMU's timebase
+        let budget = DEFAULT_BUDGET_SECONDS;
+        let at = |seconds: u64| seconds * COUNTER_HERTZ;
+
+        // A livelock on a quiet host: every tick arrives, so the budget ends it on time.
+        assert_eq!(
+            limit_passed(
+                budget,
+                budget * TICK_HERTZ,
+                TICK_HERTZ,
+                at(budget),
+                COUNTER_HERTZ
+            ),
+            None
+        );
+        assert_eq!(
+            limit_passed(
+                budget,
+                budget * TICK_HERTZ + 1,
+                TICK_HERTZ,
+                at(budget),
+                COUNTER_HERTZ
+            ),
+            Some(Limit::Ticks)
+        );
+
+        // The loaded host: 64 s of guest clock at a fifth of the tick rate. Under the old
+        // wall-clock ceiling a little more load failed this; now only the guest's own ticks count.
+        assert_eq!(
+            limit_passed(
+                budget,
+                64 * TICK_HERTZ / 5,
+                TICK_HERTZ,
+                at(64),
+                COUNTER_HERTZ
+            ),
+            None
+        );
+        assert_eq!(
+            limit_passed(
+                budget,
+                budget * TICK_HERTZ / 2,
+                TICK_HERTZ,
+                at(budget * 2),
+                COUNTER_HERTZ
+            ),
+            None
+        );
+
+        // A core whose tick stopped arriving: the backstop, and not a moment before it.
+        let backstop = backstop_seconds_for("kernel::a::b");
+        assert_eq!(backstop, budget * BACKSTOP_FACTOR);
+        assert_eq!(
+            limit_passed(budget, 3, TICK_HERTZ, at(backstop), COUNTER_HERTZ),
+            None
+        );
+        assert_eq!(
+            limit_passed(budget, 3, TICK_HERTZ, at(backstop) + 1, COUNTER_HERTZ),
+            Some(Limit::Backstop)
+        );
+
+        // Past both, the tick budget is the one reported; a zero budget disables both.
+        assert_eq!(
+            limit_passed(budget, u64::MAX, TICK_HERTZ, u64::MAX, COUNTER_HERTZ),
+            Some(Limit::Ticks)
+        );
+        assert_eq!(
+            limit_passed(0, u64::MAX, TICK_HERTZ, u64::MAX, COUNTER_HERTZ),
+            None
+        );
     }
 
     #[test]

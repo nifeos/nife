@@ -271,7 +271,6 @@ dependencies = [
  "system_initializer",
  "system_log",
  "system_log_contract",
- "terminal_contract",
  "timetable",
  "timetable_store",
  "tock-registers",
@@ -593,7 +592,6 @@ dependencies = [
  "static_elf",
  "supervision_contract",
  "system_initializer",
- "terminal_contract",
  "timetable",
  "timetable_store",
  "universal_serial_bus_host",
@@ -694,7 +692,6 @@ version = "0.1.0"
 dependencies = [
  "capability_plan",
  "moho_abi",
- "terminal_contract",
 ]
 
 [[package]]
@@ -766,7 +763,7 @@ dependencies = [
 [[package]]
 name = "intrusive_queue"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/intrusive_queue?rev=6a844ebe36803bd2d1a7d6d705574e9ecee4a9db#6a844ebe36803bd2d1a7d6d705574e9ecee4a9db"
+source = "git+https://github.com/partsfoundry/intrusive_queue?rev=cee2b5935d74fafbf10c62e7b9e8adb2c89570bd#cee2b5935d74fafbf10c62e7b9e8adb2c89570bd"
 
 [[package]]
 name = "jh7110_clock_and_reset"
@@ -906,7 +903,6 @@ dependencies = [
  "static_elf",
  "std_runtime_contract",
  "system_log_contract",
- "terminal_contract",
  "test_and_set_lock",
  "test_times",
  "thread_wake_handshake",
@@ -1495,7 +1491,6 @@ name = "std_runtime_contract"
 version = "0.1.0"
 dependencies = [
  "moho_abi",
- "terminal_contract",
 ]
 
 [[package]]
@@ -1595,7 +1590,6 @@ dependencies = [
  "std_runtime_contract",
  "supervision_contract",
  "system_log_contract",
- "terminal_contract",
  "user_mode_runtime",
  "video_terminal",
 ]
@@ -1666,7 +1660,6 @@ dependencies = [
  "static_elf",
  "std_runtime_contract",
  "system_log_contract",
- "terminal_contract",
  "test_and_set_lock",
  "timetable",
  "timetable_store",
@@ -1680,11 +1673,6 @@ dependencies = [
  "allocator-api2",
  "lock_api",
 ]
-
-[[package]]
-name = "terminal_contract"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/terminal_contract?rev=a3927446cdde74ed442537ee2524379da3a22db6#a3927446cdde74ed442537ee2524379da3a22db6"
 
 [[package]]
 name = "test_and_set_lock"
