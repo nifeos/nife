@@ -14,7 +14,7 @@
 # block server's clamp and `IpcDisk`'s batching all derive from it, so setting it to 1 reproduces
 # the contract exactly as it stood before step 4. The crate is a git dependency, so this script
 # sets the constant in a scratch copy of the pinned crate and builds from that copy
-# (bench/patched-file-system-contract.sh), which it undoes on any exit, including a signal.
+# (bench/patched-moho-abi.sh), which it undoes on any exit, including a signal.
 #
 # The benchmark holds BYTES MOVED constant (`fixture::throughput::TOTAL`, 1 MiB) rather than the
 # transfer count, exactly as the file-channel sweep does; the file channel's own transfer size
@@ -57,8 +57,8 @@ set -eu
 
 cd "$(dirname "$0")/.."
 
-. bench/patched-file-system-contract.sh
-patch_file_system_contract blk-transfer-sweep
+. bench/patched-moho-abi.sh
+patch_moho_abi blk-transfer-sweep
 
 ROUNDS=${1:-5}
 [ $# -gt 0 ] && shift || true
