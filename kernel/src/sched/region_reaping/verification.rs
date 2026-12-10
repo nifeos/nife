@@ -158,3 +158,33 @@ fn a_reap_that_refuses_changes_nothing() {
         assert!(!ended_alive, "a REAP ended a thread that could still run");
     }
 }
+
+/// **A refused REAP leaves the region open.** A supervised reap closes the corpse's region, a mark
+/// that nothing clears, so it must close only on the path that can no longer refuse.
+/// [`check_then_close`] orders the thread table's read ([`collect_refuses`]) before the region's
+/// own checks and close (`memory_region::close_if_idle`, which marks nothing when it refuses). For
+/// every answer of the read and of the region's checks: when the reap refuses, the region was not
+/// closed and the read was the only thing that ran besides a refusing close; when it goes on, the
+/// region is closed.
+/// Falsification: replayable `kernel/falsifications/sched.region_reaping.verification.a_refused_reap_leaves_the_region_open.patch`
+#[kani::proof]
+fn a_refused_reap_leaves_the_region_open() {
+    let threads_refuse: bool = kani::any();
+    let region_idle: bool = kani::any();
+    let mut closed = false;
+    let proceeds = check_then_close(
+        || threads_refuse,
+        || {
+            // `close_if_idle`: the mark only when the region's checks pass.
+            if region_idle {
+                closed = true;
+            }
+            region_idle
+        },
+    );
+    if proceeds {
+        assert!(closed, "a reap went on with its region open");
+    } else {
+        assert!(!closed, "a refused REAP closed its region");
+    }
+}

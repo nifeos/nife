@@ -1,0 +1,23 @@
+Falsifies `kernel::sched::region_reaping::verification::a_refused_reap_leaves_the_region_open`.
+
+The defect: a supervised reap closes the region first and reads the thread table after, the order
+every other reclaim uses since decision 0321. It reads as harmless, because the close is what keeps
+a retype out of the region between the scan and the claim. But the mark is never cleared, so a
+REAP refused for a thread that can still run leaves that program in a region where it can never
+build anything again.
+
+Expected to fail: `assert!(!closed, "a refused REAP closed its region")`, on a read that refuses
+and a region whose checks pass.
+
+diff --git a/kernel/src/sched/region_reaping.rs b/kernel/src/sched/region_reaping.rs
+--- a/kernel/src/sched/region_reaping.rs
++++ b/kernel/src/sched/region_reaping.rs
+@@ -678,7 +678,7 @@
+ ///
+ /// Name: provisional, minted 2026-12-10 (UTC) by lane/reap-refuses-before-reclaiming.
+ fn check_then_close(refuses: impl FnOnce() -> bool, close: impl FnOnce() -> bool) -> bool {
+-    !refuses() && close()
++    close() && !refuses()
+ }
+ 
+ /// **Is this thread inside the domain that rendezvous supervises?**
