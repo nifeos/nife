@@ -160,7 +160,7 @@ pub(super) fn next_slot_in<T, const N: usize>(
 /// `collecting` is `Some((ep, tid))` for a supervised reap of `tid` through `ep`, of a `region`
 /// still open. The pass then refuses, before it changes anything, unless every thread it would
 /// touch is one [`collect_takes`] takes ([`collect_refuses`]) and the region has no child and no
-/// run in flight; only then does it close the region ([`check_then_close`]). So a refused `REAP`
+/// run in flight; only then does it close the region ([`closes_after_checks`]). So a refused `REAP`
 /// leaves the region open and every object in it as it was, and a `REAP` never ends a thread that
 /// could still run. Without `collecting`, the caller has closed `region` already.
 pub(super) fn reap_region_objects(
@@ -178,7 +178,7 @@ pub(super) fn reap_region_objects(
         // Lock order: `IPC_TABLES` (rank 60) is held, and the close takes `REGIONS` (rank 58)
         // beneath it, which `sync::rank` allows: a lock is taken strictly below every rank held.
         // Both holds span the checks and the close, so nothing is built in the region between them.
-        let proceeds = check_then_close(
+        let proceeds = closes_after_checks(
             || collect_refuses(sched, base, end, ep, tid),
             || match crate::memory_region::close_if_idle(region) {
                 Ok(()) => true,
@@ -677,7 +677,7 @@ fn collect_refuses(
 /// `a_refused_reap_leaves_the_region_open`.
 ///
 /// Name: provisional, minted 2026-12-10 (UTC) by lane/reap-refuses-before-reclaiming.
-fn check_then_close(refuses: impl FnOnce() -> bool, close: impl FnOnce() -> bool) -> bool {
+fn closes_after_checks(refuses: impl FnOnce() -> bool, close: impl FnOnce() -> bool) -> bool {
     !refuses() && close()
 }
 

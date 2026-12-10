@@ -15,7 +15,7 @@ diff --git a/kernel/src/sched/region_reaping.rs b/kernel/src/sched/region_reapin
 @@ -678,7 +678,7 @@
  ///
  /// Name: provisional, minted 2026-12-10 (UTC) by lane/reap-refuses-before-reclaiming.
- fn check_then_close(refuses: impl FnOnce() -> bool, close: impl FnOnce() -> bool) -> bool {
+ fn closes_after_checks(refuses: impl FnOnce() -> bool, close: impl FnOnce() -> bool) -> bool {
 -    !refuses() && close()
 +    close() && !refuses()
  }
