@@ -323,7 +323,15 @@ def header_name(m):
     return func_at.get(int(m.group(1), 16), name) if MARKER.match(name) else name
 
 
-start, last, calls = {}, {}, collections.defaultdict(set)
+# **One name, several functions.** rustc emits compiler-generated glue (a `drop_glue` shim) as a
+# local symbol in every codegen unit that uses it, so one name heads several blocks at different
+# addresses. Each copy is its own function: a copy after the first is keyed `<name>@<address>`, and
+# a call is resolved by its target address to the copy it reaches. Keyed by name alone, the copies
+# merged into one span from the first copy's start to the last one's end, which on 2026-12-10 put
+# 283 KB of unrelated text into a 7 KB closure.
+CALLADDR = re.compile(r"\s(?:0x)?([0-9a-f]+)\s+<")
+start, last, raw_calls = {}, {}, collections.defaultdict(set)
+at_addr = {}
 cur = None
 for line in open(dis_path, encoding="utf8", errors="replace"):
     line = line.rstrip("\n")
@@ -332,8 +340,12 @@ for line in open(dis_path, encoding="utf8", errors="replace"):
         name = header_name(m)
         if name.startswith(".L"):
             continue          # a local label inside the current function, not a new one
+        addr = int(m.group(1), 16)
+        if name in start and start[name] != addr:
+            name = f"{name}@{addr:x}"
         cur = name
-        start.setdefault(cur, int(m.group(1), 16))
+        start.setdefault(cur, addr)
+        at_addr.setdefault(addr, cur)
         continue
     if cur is None:
         continue
@@ -343,8 +355,16 @@ for line in open(dis_path, encoding="utf8", errors="replace"):
     c = CALL.search(line)
     if c:
         t = fn_name(c.group(2))
-        if not t.startswith(".L") and t != cur:
-            calls[cur].add(t)
+        if not t.startswith(".L"):
+            ta = CALLADDR.search(line[c.start():])
+            raw_calls[cur].add((t, int(ta.group(1), 16) if ta else None))
+
+calls = collections.defaultdict(set)
+for caller, targets in raw_calls.items():
+    for t, ta in targets:
+        t = at_addr.get(ta, t) if t in start and start[t] != ta else t
+        if t != caller:
+            calls[caller].add(t)
 
 # The last instruction's address plus its width. 4 on aarch64; riscv64 mixes 2- and 4-byte
 # instructions, so 4 is the conservative choice, which is the right direction for an upper bound.
@@ -442,9 +462,11 @@ COLD = re.compile(
     r"panic|expect_failed|unwrap_failed|slice_index|9panicking|4core3fmt|assert"
     r"|6revoke|7destroy|drop_in_place|delete_frame_caps|unmap|KernelStack|12AddressSpace"
     + "".join(
-        # Length-prefixed, because both Rust manglings write `<len><ident>` and a bare name would
-        # match any symbol containing it as a substring.
-        r"|\d+" + re.escape(f) + r"\b"
+        # Prefixed with its own length, because both Rust manglings write `<len><ident>`: a bare
+        # name would match any symbol containing it as a substring, and the length (not a `\b`)
+        # is what ends the identifier, since v0 writes a generic method's next element (`B1t_`, a
+        # back-reference) straight after it with no boundary between.
+        r"|(?<!\d)" + str(len(f)) + re.escape(f)
         for f in sorted(os.environ.get("COLD_FNS", "").split())
     )
 )
