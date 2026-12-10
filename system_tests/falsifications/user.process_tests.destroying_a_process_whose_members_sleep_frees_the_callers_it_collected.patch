@@ -10,14 +10,14 @@ Expected to fail: "a caller the destroyed process collected was never freed".
 diff --git a/kernel/src/sched/process.rs b/kernel/src/sched/process.rs
 --- a/kernel/src/sched/process.rs
 +++ b/kernel/src/sched/process.rs
-@@ -269,7 +269,9 @@
+@@ -249,7 +249,9 @@ pub(super) fn end(sched: &mut IpcTables, pid: ProcessId, except: ThreadId, how:
+         end_members(sched, except, false, |_, t| t.process == Some(pid));
+         // SAFETY: the table in this process's page, which stays retyped while its name resolves,
+         // and its name is not removed under this hold of `IPC_TABLES`.
+-        strand_callers_in(sched, unsafe { &*table_at(phys) });
++        if false {
++            strand_callers_in(sched, unsafe { &*table_at(phys) });
++        }
      }
-     // SAFETY: the table in this process's page, which stays retyped while its name resolves, and
-     // its name is not removed under this hold of `IPC_TABLES`.
--    strand_callers_in(sched, unsafe { &*table_at(phys) });
-+    if false {
-+        strand_callers_in(sched, unsafe { &*table_at(phys) });
-+    }
-     for t in sched.threads.iter_mut() {
-         if t.process == Some(pid) && t.id != except && is_running(t) {
-             t.killed = true;
+ }
+ 

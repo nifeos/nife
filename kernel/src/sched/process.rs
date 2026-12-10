@@ -230,13 +230,14 @@ fn is_running(t: &Thread) -> bool {
 
 /// **End `pid`, and every member but `except`.** Records how it ended, so a supervised member ended
 /// here reports that. A blocked member is finished in place; a ready or running one is marked
-/// killed and dies at its next preemption, the §16 (object revocation) amendment's mechanism. A
-/// member that is itself the caller (`except`) departs on its own. Every caller whose `CALL` the
-/// process collected and has not answered is freed with `Gone` here, once the blocked members are
-/// finished: no member answers after its process has ended, and a process whose members were all
-/// blocked has nobody left whose departure would free them. A killed member that collects another
-/// call before it dies frees that one at its own departure ([`strand_callers_left_by`]). Caller
-/// holds `IPC_TABLES`.
+/// killed and dies at its next preemption, the §16 (object revocation) amendment's mechanism; and
+/// one still switching out into a block is marked killed and finished once its switch-out is done
+/// (`switch::finish_switch`). A member that is itself the caller (`except`) departs on its own.
+/// Every caller whose `CALL` the process collected and has not answered is freed with `Gone` here,
+/// once the blocked members are finished: no member answers after its process has ended, and a
+/// process whose members were all blocked has nobody left whose departure would free them. A killed
+/// member that collects another call before it dies frees that one at its own departure
+/// ([`strand_callers_left_by`]). Caller holds `IPC_TABLES`.
 pub(super) fn end(sched: &mut IpcTables, pid: ProcessId, except: ThreadId, how: [u64; 3]) {
     let Some(phys) = sched.processes.get(process_entry(pid)).map(|e| e.address()) else {
         return;
@@ -244,37 +245,119 @@ pub(super) fn end(sched: &mut IpcTables, pid: ProcessId, except: ThreadId, how: 
     let Some(process) = process_of(sched, pid) else {
         return;
     };
+    if mark_ended(process, how) {
+        end_members(sched, except, false, |_, t| t.process == Some(pid));
+        // SAFETY: the table in this process's page, which stays retyped while its name resolves,
+        // and its name is not removed under this hold of `IPC_TABLES`.
+        strand_callers_in(sched, unsafe { &*table_at(phys) });
+    }
+}
+
+/// Mark `process` ended by `how`, unless it already has. Returns whether it was live.
+fn mark_ended(process: &mut ProcessPage, how: [u64; 3]) -> bool {
     if process.ended {
-        return;
+        return false;
     }
     process.ended = true;
     process.ended_by = how;
-    // Blocked members first, one at a time: finishing one needs the whole of `sched`. A finished
-    // member is no longer `Blocked`, so the search moves on.
+    true
+}
+
+/// What one pass of [`end_members`] does to a thread.
+enum MemberEnd {
+    /// Blocked and off its core: unlinked and finished where it waits, and its end reported.
+    Finish,
+    /// Can still run, or is switching out: killed, to die at its next preemption or switch-out.
+    Kill,
+    /// An embryo, taken out of its process.
+    Detach,
+}
+
+/// **End every thread `ends` names but `except`, in one pass of the thread table.** For each
+/// member of an ended process: finished in place if parked, killed if it can still run or is still
+/// switching out (it then finishes itself, `switch::finish_switch`). With
+/// `detach_embryos`, an embryo is detached as well; otherwise it stays, and `refuses_start` keeps
+/// it from running. Caller holds `IPC_TABLES`.
+///
+/// One pass: the walk resumes at the slot after each thread it acts on ([`members_from`]), and
+/// what it does to one thread moves no other to a lower slot and makes none a member.
+fn end_members(
+    sched: &mut IpcTables,
+    except: ThreadId,
+    detach_embryos: bool,
+    ends: impl Fn(&ProcessTable, &Thread) -> bool,
+) {
+    let mut cursor = 0;
     loop {
-        let blocked = sched
-            .threads
-            .iter_mut()
-            .find(|t| {
-                t.process == Some(pid)
-                    && t.id != except
-                    && t.handshake.state == State::Blocked
-                    && !t.handshake.on_cpu
-                    && !t.being_reaped
-            })
-            .map(|t| t.id);
-        let Some(tid) = blocked else { break };
-        finish_blocked_resident(sched, tid);
-        report_if_supervised(sched, tid);
-    }
-    // SAFETY: the table in this process's page, which stays retyped while its name resolves, and
-    // its name is not removed under this hold of `IPC_TABLES`.
-    strand_callers_in(sched, unsafe { &*table_at(phys) });
-    for t in sched.threads.iter_mut() {
-        if t.process == Some(pid) && t.id != except && is_running(t) {
-            t.killed = true;
+        let processes = &sched.processes;
+        let next = members_from(&sched.threads, cursor, |t| {
+            if t.id == except || !ends(processes, t) {
+                None
+            } else if t.handshake.state == State::Blocked
+                && !t.handshake.on_cpu
+                && !t.handshake.wake_pending
+                && !t.being_reaped
+            {
+                Some(MemberEnd::Finish)
+            } else if is_running(t) {
+                Some(MemberEnd::Kill)
+            } else if detach_embryos && t.handshake.state == State::Embryo {
+                Some(MemberEnd::Detach)
+            } else {
+                None
+            }
+        });
+        let Some((slot, tid, action)) = next else {
+            break;
+        };
+        cursor = slot + 1;
+        match action {
+            MemberEnd::Finish => {
+                finish_blocked_resident(sched, tid);
+                report_if_supervised(sched, tid);
+            }
+            MemberEnd::Kill => {
+                if let Some(t) = sched.threads.get_mut(tid) {
+                    t.killed = true;
+                }
+            }
+            MemberEnd::Detach => {
+                let _ = detach(sched, tid);
+            }
         }
     }
+}
+
+/// The first thread at slot `from` or later for which `pick` says what to do, as its slot, its
+/// name and that answer: the resumable walk process teardown makes ([`end_members`],
+/// [`reap_corpses`]), as `region_reaping::next_slot_in` is for the other tables. A caller that
+/// resumes at the slot after the one returned walks the table once.
+fn members_from<A>(
+    threads: &super::thread_table::Threads,
+    from: usize,
+    pick: impl Fn(&Thread) -> Option<A>,
+) -> Option<(usize, ThreadId, A)> {
+    threads.iter_from(from).find_map(|(slot, t)| {
+        #[cfg(feature = "system_tests")]
+        TEARDOWN_VISITS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        pick(t).map(|action| (slot, t.id, action))
+    })
+}
+
+/// **Thread-table entries process teardown has looked at**, counted by [`members_from`], for a test
+/// that holds one teardown to one walk of the table.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/process-teardown-no-straggler.
+#[cfg(feature = "system_tests")]
+static TEARDOWN_VISITS: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+
+/// **How many thread-table entries process teardown has looked at since the last call**, and start
+/// counting again from zero. For a test.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/process-teardown-no-straggler.
+#[cfg(feature = "system_tests")]
+pub fn take_teardown_visits() -> usize {
+    TEARDOWN_VISITS.swap(0, core::sync::atomic::Ordering::Relaxed)
 }
 
 /// **May a member other than `tid` still answer a call collected in `tid`'s table?** Only when
@@ -477,50 +560,59 @@ fn reap_corpse_around(
 /// frees it instead: it runs after the departing member's reap and after `DESTROY`. Without it a
 /// `std` program whose idle workers sleep on an address wait at `exit` keeps its space until its region is
 /// destroyed. A supervised member is `Dead`, not `Finished`, and waits for its supervisor's `REAP`.
+///
+/// It waits for nothing. A member still switching out when the end came is killed, and finishes
+/// itself once its switch-out is done (`switch::finish_switch`), as FreeBSD's and OpenBSD's
+/// `exit1` leave a thread to check the exit flag at the point where it parks. One walk of the
+/// thread table ([`members_from`]): a member the walk has passed cannot become a corpse it should
+/// have taken, since an ended process gains no member and a member that dies after the walk
+/// reaps itself at its own switch-out.
+///
+/// # BUGS
+/// - Each member killed while it could still run sweeps its process once more, at its own
+///   switch-out, so a process ended with `k` members on their cores costs `k + 1` walks of the
+///   thread table in all, each under a hold of `IPC_TABLES` of its own. A list of each process's
+///   members, walked instead of the table, would make each sweep cost its members alone.
 pub(super) fn reap_corpses(pid: ProcessId) {
-    // A killed member that was mid-way into blocking when the end came is still on another core for
-    // a moment, finishing its switch-out. It is waited for, a bounded spin with the lock released
-    // (this runs inside a reaper, where yielding would re-enter the scheduler), and then finished
-    // where it stopped.
-    let mut grace = 10_000u32;
+    let mut cursor = 0;
     loop {
         let mut guard = IPC_TABLES.lock();
         let Some(sched) = guard.as_mut() else {
             return;
         };
-        let member = |t: &Thread| t.process == Some(pid) && !t.being_reaped;
-        let stranded = |t: &Thread| member(t) && t.killed && t.handshake.state == State::Blocked;
-        let corpse = sched
-            .threads
-            .iter_mut()
-            .find(|t| member(t) && t.handshake.state == State::Finished && !t.handshake.on_cpu)
-            .map(|t| t.id);
-        if let Some(tid) = corpse {
-            reap_corpse(guard, tid);
-            continue;
+        // A live process has no corpse to reap, and one with no member left has nothing.
+        if !process_of(sched, pid).is_some_and(|p| p.ended && p.members > 0) {
+            return;
         }
-        let parked = sched
-            .threads
-            .iter_mut()
-            .find(|t| stranded(t) && !t.handshake.on_cpu && !t.handshake.wake_pending)
-            .map(|t| t.id);
-        if let Some(tid) = parked {
+        // `true` for a corpse; `false` for a member killed on its way into a block and parked
+        // since (finished first, then reaped).
+        let next = members_from(&sched.threads, cursor, |t| {
+            let off_core = t.process == Some(pid) && !t.being_reaped && !t.handshake.on_cpu;
+            if !off_core {
+                None
+            } else if t.handshake.state == State::Finished {
+                Some(true)
+            } else if t.killed && t.handshake.state == State::Blocked && !t.handshake.wake_pending {
+                Some(false)
+            } else {
+                None
+            }
+        });
+        let Some((slot, tid, corpse)) = next else {
+            return;
+        };
+        cursor = slot + 1;
+        if !corpse {
             finish_blocked_resident(sched, tid);
             strand_callers_left_by(sched, tid);
             report_if_supervised(sched, tid);
-            continue;
         }
-        let switching = sched
+        if sched
             .threads
-            .iter_mut()
-            .any(|t| stranded(t) && t.handshake.on_cpu);
-        drop(guard);
-        if !switching || grace == 0 {
-            return;
-        }
-        grace -= 1;
-        for _ in 0..64 {
-            core::hint::spin_loop();
+            .get(tid)
+            .is_some_and(|t| t.handshake.state == State::Finished)
+        {
+            reap_corpse(guard, tid);
         }
     }
 }
@@ -573,58 +665,22 @@ pub fn destroy(pid: ProcessId) -> Result<(), moho_abi::Error> {
 /// ([`forget_empty`] does the forgetting, once this region's own threads are gone). Caller holds
 /// `IPC_TABLES`.
 pub(super) fn reap_region(sched: &mut IpcTables, base: u64, end_: u64) {
-    let doomed = |phys: u64| base <= phys && phys < end_;
-    // End each one still live. `end` marks it ended, so each is found once.
-    loop {
-        let live = sched.processes.iter().find_map(|(pid, entry)| {
-            let phys = entry.address();
-            (doomed(phys) && process_of(sched, pid.to_bits()).is_some_and(|p| !p.ended))
-                .then_some(pid.to_bits())
-        });
-        let Some(pid) = live else { break };
-        end(
-            sched,
-            pid,
-            crate::cpu::NO_TID,
-            [moho_abi::fault::EVENT_EXIT, 0, 0],
-        );
-    }
-    // A member elsewhere whose process ended while it was on its way into a block is left parked and
-    // killed, with nothing to wake it: finished here, as [`reap_corpses`] does. A pending wake is
-    // left to its waker, whose thread then spends the kill. Residents are the caller's finish phase.
-    loop {
-        let processes = &sched.processes;
-        let stranded = sched
-            .threads
-            .iter_mut()
-            .find(|t| {
-                t.killed
-                    && t.handshake.state == State::Blocked
-                    && !t.handshake.on_cpu
-                    && !t.handshake.wake_pending
-                    && !t.being_reaped
-                    && elsewhere(processes, t, base, end_)
-            })
-            .map(|t| t.id);
-        let Some(tid) = stranded else { break };
-        finish_blocked_resident(sched, tid);
-        report_if_supervised(sched, tid);
-    }
-    // Detach each embryo of a doomed process. `detach` clears its `process`, so each is found once.
-    loop {
-        let processes = &sched.processes;
-        let embryo = sched
-            .threads
-            .iter_mut()
-            .find(|t| {
-                t.handshake.state == State::Embryo && member_of_doomed(processes, t, base, end_)
-            })
-            .map(|t| t.id);
-        let Some(tid) = embryo else { break };
-        if !detach(sched, tid) {
-            break;
+    // End each one still live, in one pass of the registry. Its members are ended below.
+    for (pid, entry) in sched.processes.iter() {
+        if (base..end_).contains(&entry.address())
+            && let Some(process) = process_of(sched, pid.to_bits())
+        {
+            let _ = mark_ended(process, [moho_abi::fault::EVENT_EXIT, 0, 0]);
         }
     }
+    // Then every member of every one of them, in one pass of the thread table: a parked member is
+    // finished where it waits (one elsewhere whose process ended while it was on its way into a
+    // block included: nothing is left to wake it), one that can still run is killed, and an embryo
+    // is detached (its own table and no space again, so it can neither start into a page that is
+    // gone nor reach it). A pending wake is left to its waker, whose thread then spends the kill.
+    end_members(sched, crate::cpu::NO_TID, true, |processes, t| {
+        member_of_doomed(processes, t, base, end_)
+    });
 }
 
 /// The process registry, [`IpcTables::processes`].
@@ -805,6 +861,21 @@ pub fn strand_member(pid: ProcessId, tid: ThreadId) {
     }
     if let Some(t) = sched.threads.get_mut(tid) {
         t.killed = true;
+    }
+}
+
+/// **Stage a member still switching out into a block when its process ended**: [`strand_member`],
+/// with `tid`'s `on_cpu` set again, as it is from the moment `schedule` lets the lock go until the
+/// next thread's `finish_switch`. `tid` must be parked; [`super::finish_switch_out_now`] ends the
+/// staged switch-out.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/process-teardown-no-straggler.
+#[cfg(feature = "system_tests")]
+pub fn strand_member_mid_switch(pid: ProcessId, tid: ThreadId) {
+    strand_member(pid, tid);
+    let mut guard = IPC_TABLES.lock();
+    if let Some(t) = guard.as_mut().and_then(|sched| sched.threads.get_mut(tid)) {
+        t.handshake.on_cpu = true;
     }
 }
 
