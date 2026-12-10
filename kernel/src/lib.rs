@@ -128,6 +128,9 @@ mod disk_throughput;
 // from the network and so never mounts the drive. See kernel/src/disk_read_bench.rs.
 #[cfg(feature = "disk_read_bench")]
 mod disk_read_bench;
+// Milestone 1058 (the outside review's findings land before its first release)'s long ordering run: `disk_read_bench`'s audit of every completion on 50 000 reads.
+#[cfg(feature = "disk_read_bench_ordering")]
+mod disk_read_bench_ordering;
 #[cfg(feature = "network_bench")]
 mod network_bench;
 // Milestone 53 (the board's own peripherals: network and storage on real silicon)'s storage bench
@@ -185,6 +188,9 @@ mod retype_fault;
 #[cfg(feature = "system_tests")]
 mod delegation_pause;
 mod trust;
+// Whether a DMA driver may run with no IOMMU confining its device (§86): the one gate the xHCI,
+// NVMe, e1000e and GMAC starters pass. See the module's own header.
+mod unconfined_device;
 mod user;
 mod virtual_io;
 

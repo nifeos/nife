@@ -1,7 +1,8 @@
-# toolchain: nightly-2026-12-08
+# toolchain: nightly-2026-12-09
 # qemu: 11.1.2
 # date: 2026-12-09
 # why: nife#4584: IPC_TABLES moves from the test-and-set lock to a ticket lock. Measured on this tree against the same tree with IPC_TABLES on the test-and-set lock, the ticket lock costs call_reply +0.7%, broker_rtt +0.7%, ipc_rtt +0.9%, relay_rtt +0.9%, yield_switch +0.6%, ipc_rtt_el0 +0.5%, sink_throughput +0.5%, ctx_switch +0.2%, and under 0.2% elsewhere: the draw is one amoadd.w and the release an add and a fenced store (the release measured here still loaded serving first). The rest of each row's move, call_reply 13150 to 14420 (+9.7%) and broker_rtt 26290 to 28830, is drift already on main, which the test-and-set tree measures.
+# why: 2026-12-09: restamped from nightly-2026-12-08 to nightly-2026-12-09 by `cargo xtask bench --restamp`, rows unchanged; compiler term on one machine, largest: map_el0 -0.014%, sink_throughput +0.001% (bounds 0.5% per row, 2% cumulative); cumulative since the last --save: map_el0 -0.014%, sink_throughput +0.001%
 # bench/baseline-riscv64.txt: deterministic icount tick counts (cargo xtask bench --save).
 # Recorded against the QEMU pinned in .qemu-version. icount counts guest instructions, so the
 # emulator version is part of what these numbers mean: script/qemu-check fails when the QEMU on

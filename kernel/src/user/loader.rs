@@ -277,6 +277,46 @@ pub fn initial_ramdisk() -> Option<&'static [u8]> {
     })
 }
 
+/// **Whether an initial ramdisk of `bytes` fits its window** on the address-space map, which holds
+/// [`INITIAL_RAMDISK_MAXIMUM_BYTES`] up to the next runtime window. The decision of
+/// [`require_initial_ramdisk_fits`] without the halt, so a test can ask it.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/initial-ramdisk-bound.
+pub(crate) fn initial_ramdisk_fits(bytes: u64) -> bool {
+    bytes <= INITIAL_RAMDISK_MAXIMUM_BYTES
+}
+
+/// **Halt unless the initial ramdisk fits its window**, as `moho_abi` says a kernel does. Called with
+/// the archive's length before anything maps it into a process, because the pages past [`INITIAL_RAMDISK_MAXIMUM_BYTES`] would land on the next runtime window.
+/// One line names the size and the bound, and the boot thread leaves the scheduler the way a
+/// measurement refusal does (`crate::trust::require`). `initial_ramdisk_writer` refuses such an
+/// archive at build time; this holds an archive from anywhere else to the same bound.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/initial-ramdisk-bound.
+// Called by `boot_progenitor` and `spawn_elf_child_builder`; a configuration that reaches neither
+// (a `bench`, `soak_test`, `job_mix`, `disk_throughput` or `network_bench` boot) leaves it unused.
+#[cfg_attr(
+    any(
+        feature = "bench",
+        feature = "soak_test",
+        feature = "job_mix",
+        feature = "disk_throughput",
+        feature = "network_bench"
+    ),
+    allow(dead_code)
+)]
+pub(crate) fn require_initial_ramdisk_fits(bytes: u64) {
+    if initial_ramdisk_fits(bytes) {
+        return;
+    }
+    crate::println!();
+    crate::println!(
+        "  INITIAL RAMDISK REFUSED: the archive is {bytes} bytes, larger than the \
+         {INITIAL_RAMDISK_MAXIMUM_BYTES} bytes its window holds; halting rather than mapping it"
+    );
+    crate::sched::exit();
+}
+
 /// The bytes of the program named `name` inside the initial ramdisk archive (milestone 19f (run a
 /// real workload)). The initial ramdisk is a nifefs image carrying the progenitor plus the programs
 /// it loads. The milestone tour and the kernel-side service demos ask for whichever program they
@@ -290,6 +330,9 @@ pub fn program(name: &str) -> Option<&'static [u8]> {
     nifefs::Fs::parse(initial_ramdisk()?).ok()?.read(name)
 }
 
+/// The largest initial ramdisk the address-space map holds, which [`require_initial_ramdisk_fits`]
+/// holds the archive to. `moho_abi`'s, so the writer and the kernel read one number.
+use moho_abi::layout::INITIAL_RAMDISK_MAXIMUM_BYTES;
 /// Where the kernel maps the initial ramdisk read-only into the progenitor's address space
 /// (milestone 19d): the progenitor reads the ELF to parse it here. A runtime window on the
 /// address-space map (milestone 206 (a program image has under 896 KiB)): the kernel places it for
@@ -297,3 +340,23 @@ pub fn program(name: &str) -> Option<&'static [u8]> {
 #[cfg_attr(not(any(test, feature = "system_tests")), allow(unused_imports))]
 // becomes the boot path at 19d.2; test-driven until then
 pub use moho_abi::layout::INITIAL_RAMDISK_VIRTUAL_ADDRESS;
+
+#[cfg(test)]
+mod tests {
+    //! The initial ramdisk's bound, decided without the halt.
+
+    use super::*;
+
+    /// The window holds exactly [`INITIAL_RAMDISK_MAXIMUM_BYTES`]: the bound fits, a byte more does
+    /// not, and the archive this run was handed fits.
+    #[test_case]
+    fn the_initial_ramdisk_window_holds_exactly_its_maximum() {
+        assert!(initial_ramdisk_fits(0));
+        assert!(initial_ramdisk_fits(INITIAL_RAMDISK_MAXIMUM_BYTES));
+        assert!(!initial_ramdisk_fits(INITIAL_RAMDISK_MAXIMUM_BYTES + 1));
+        assert!(!initial_ramdisk_fits(u64::MAX));
+        if let Some((_, length)) = memory::initial_ramdisk_region() {
+            assert!(initial_ramdisk_fits(length));
+        }
+    }
+}

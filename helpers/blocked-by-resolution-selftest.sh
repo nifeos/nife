@@ -58,10 +58,29 @@ check "mixed merged and closed unmerged" \
 	'{"has_label": false, "blockers": [{"number": 1, "state": "MERGED"}, {"number": 2, "state": "CLOSED"}]}' \
 	'{"status":"closed-unmerged","numbers":[2]}'
 
+# A closed issue is a resolved blocker: it releases the draft, and a merged pull request beside it
+# changes nothing.
+check "one blocker, a closed issue" \
+	'{"has_label": false, "blockers": [{"number": "partsfoundry/static_elf#16", "state": "RESOLVED"}]}' \
+	'{"status":"unblocked","numbers":["partsfoundry/static_elf#16"]}'
+
+check "closed issue beside a merged pull request" \
+	'{"has_label": false, "blockers": [{"number": 7, "state": "MERGED"}, {"number": "o/r#3", "state": "RESOLVED"}]}' \
+	'{"status":"unblocked","numbers":[7,"o/r#3"]}'
+
+check "closed issue beside an open blocker" \
+	'{"has_label": false, "blockers": [{"number": 7, "state": "OPEN"}, {"number": "o/r#3", "state": "RESOLVED"}]}' \
+	'{"status":"waiting"}'
+
+# A closed-unmerged pull request is still reported when a closed issue sits beside it.
+check "closed issue beside a pull request closed unmerged" \
+	'{"has_label": false, "blockers": [{"number": "o/r#3", "state": "RESOLVED"}, {"number": 9, "state": "CLOSED"}]}' \
+	'{"status":"closed-unmerged","numbers":[9]}'
+
 # Already labelled: short-circuits regardless of blocker states, so a draft is never relabelled or
 # commented on twice once the label has done its job.
 check "already labelled" \
 	'{"has_label": true, "blockers": [{"number": 1, "state": "MERGED"}]}' \
 	'{"status":"already-labelled"}'
 
-echo "blocked-by resolution: unblocked (one and several), waiting, closed unmerged, mixed, already labelled"
+echo "blocked-by resolution: unblocked (one and several), waiting, closed unmerged, mixed, closed issue resolved, already labelled"

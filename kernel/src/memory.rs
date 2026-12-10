@@ -93,6 +93,11 @@ fn initialize_from_device_tree() {
     claim(Region::new(dtb_phys, dtb.total_size_bytes() as u64));
     // The loader's two digests, from `/chosen/bootargs`, read while the tree is the boot map's.
     crate::trust::record_loader_digests(dtb.boot_arguments().expect("cannot read /chosen"));
+    // And the board and the owner's words the DMA gate reads (`unconfined_device`).
+    crate::unconfined_device::record(
+        dtb.boot_arguments().expect("cannot read /chosen"),
+        dtb.root().property(b"compatible"),
+    );
     if let Some(image) = dtb.initial_ramdisk().expect("cannot read /chosen") {
         INITIAL_RAMDISK_START.store(
             image.start() as usize,
@@ -558,8 +563,10 @@ pub(crate) fn alloc_contiguous(count: usize) -> Option<PageFrame> {
 /// table a device takes by a register field that drops the low address bits: the GICv3
 /// redistributor's LPI pending table is one, 64 KiB aligned.
 ///
+/// The RISC-V IOMMU's second-stage root is another, 16 KiB aligned.
+///
 /// Name: provisional, minted 2026-12-01 (UTC) by milestone/1068-gicv3-its.
-#[cfg(target_arch = "aarch64")]
+#[cfg(any(target_arch = "aarch64", target_arch = "riscv64"))]
 pub(crate) fn alloc_contiguous_aligned_zeroed(
     count: usize,
     align_frames: usize,
