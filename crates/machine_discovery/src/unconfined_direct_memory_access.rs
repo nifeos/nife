@@ -204,6 +204,10 @@ pub enum Verdict {
     /// No IOMMU confines the device, a bench run proves the driver on this board, and the owner
     /// opted in: the driver runs, trusted, and the boot says so.
     UnconfinedByOwner,
+    /// No IOMMU confines the device and the owner opted in, but no bench run proves the driver on
+    /// this board, and this image is a bench probe for the driver: it runs, trusted, and the boot
+    /// says it is unproven. That run is how a driver earns its first proof entry.
+    UnconfinedUnproven,
     /// No IOMMU confines the device, and the driver does not run.
     Refused(Refusal),
 }
@@ -233,6 +237,25 @@ pub const fn decide(confined: bool, bench_proven: bool, owner_opted_in: bool) ->
         Verdict::Refused(Refusal::NoBenchProof)
     } else {
         Verdict::UnconfinedByOwner
+    }
+}
+
+/// **The decision in an image that may be a bench probe for the driver** (ruled 2026-12-10 UTC):
+/// `is_probe_image` says the build marks itself a probe for this driver. A probe image runs the
+/// driver without a bench proof, still only with the owner's word and never when an IOMMU
+/// confines it, and the verdict says it is unproven. Every other case is [`decide`]'s.
+///
+/// Name: provisional, minted 2026-12-10 (UTC) by milestone/163-port0-vl805-two-host-pcie.
+pub const fn decide_in_probe_image(
+    confined: bool,
+    bench_proven: bool,
+    owner_opted_in: bool,
+    is_probe_image: bool,
+) -> Verdict {
+    if !confined && owner_opted_in && !bench_proven && is_probe_image {
+        Verdict::UnconfinedUnproven
+    } else {
+        decide(confined, bench_proven, owner_opted_in)
     }
 }
 
@@ -273,6 +296,14 @@ impl fmt::Display for Line {
                 f,
                 "{}: REFUSED, no IOMMU confines {} and no bench run proves it on this board, \
                  so the owner's opt-in is not enough",
+                d.subsystem(),
+                d.device(),
+            ),
+            Verdict::UnconfinedUnproven => write!(
+                f,
+                "{}: UNCONFINED and UNPROVEN, no IOMMU confines {} and no bench run proves it on \
+                 this board; it runs because the owner opted in and this image is a bench probe \
+                 for it, and its DMA can reach all of memory",
                 d.subsystem(),
                 d.device(),
             ),

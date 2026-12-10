@@ -38,6 +38,17 @@ pub(crate) const BENCH_PROVEN_WITHOUT_AN_IOMMU: &[(Board, Driver)] = &[
     (Board::VisionFive2, Driver::DesignwareMobileStorage),
 ];
 
+/// **The drivers this image is a bench probe for**, by build feature. A probe image admits such a
+/// driver with the owner's word and no proof entry, and logs it as unproven; that run is how the
+/// driver earns its entry in [`BENCH_PROVEN_WITHOUT_AN_IOMMU`] (ruled 2026-12-10 UTC). An ordinary
+/// image names none.
+///
+/// Name: provisional, minted 2026-12-10 (UTC) by milestone/163-port0-vl805-two-host-pcie.
+const BENCH_PROBE_FOR: &[Driver] = &[
+    #[cfg(feature = "usb_host_probe")]
+    Driver::UsbHost,
+];
+
 /// The board, as [`board_code`] spells it; 0 for none, and until [`record`] runs.
 static BOARD: AtomicU8 = AtomicU8::new(0);
 /// One bit per [`Driver::ALL`] index the owner named on the command line.
@@ -60,15 +71,16 @@ const fn board_of(code: u8) -> Option<Board> {
     }
 }
 
-/// [`PRINTED`]'s bit for `driver`'s line under `verdict`: three per driver.
+/// [`PRINTED`]'s bit for `driver`'s line under `verdict`: four per driver.
 fn printed_bit(driver: Driver, verdict: Verdict) -> u32 {
     let i = Driver::ALL.iter().position(|&d| d == driver).unwrap_or(0);
     let v = match verdict {
         Verdict::Confined => 0,
         Verdict::UnconfinedByOwner => 1,
-        Verdict::Refused(_) => 2,
+        Verdict::UnconfinedUnproven => 2,
+        Verdict::Refused(_) => 3,
     };
-    1 << (i * 3 + v)
+    1 << (i * 4 + v)
 }
 
 fn bit(driver: Driver) -> u8 {
@@ -113,6 +125,7 @@ struct Facts {
     board: Option<Board>,
     owner_opted_in: bool,
     proofs: &'static [(Board, Driver)],
+    probe_images: &'static [Driver],
 }
 
 fn facts(driver: Driver, rid: Option<u32>) -> Facts {
@@ -123,6 +136,7 @@ fn facts(driver: Driver, rid: Option<u32>) -> Facts {
             board: forced.board,
             owner_opted_in: forced.owner_opted_in,
             proofs: forced.proofs,
+            probe_images: forced.probe_images,
         };
     }
     Facts {
@@ -132,6 +146,7 @@ fn facts(driver: Driver, rid: Option<u32>) -> Facts {
         board: board_of(BOARD.load(Ordering::Relaxed)),
         owner_opted_in: OPTED_IN.load(Ordering::Relaxed) & bit(driver) != 0,
         proofs: BENCH_PROVEN_WITHOUT_AN_IOMMU,
+        probe_images: BENCH_PROBE_FOR,
     }
 }
 
@@ -149,7 +164,12 @@ fn facts(driver: Driver, rid: Option<u32>) -> Facts {
 pub(crate) fn admit(driver: Driver, rid: Option<u32>) -> Result<Admission, Refusal> {
     let f = facts(driver, rid);
     let proven = rule::bench_proof_holds(f.proofs, f.board, driver);
-    let verdict = rule::decide(f.confined_by_iommu, proven, f.owner_opted_in);
+    let verdict = rule::decide_in_probe_image(
+        f.confined_by_iommu,
+        proven,
+        f.owner_opted_in,
+        f.probe_images.contains(&driver),
+    );
     if let Some(line) = rule::line(driver, verdict) {
         let once = printed_bit(driver, verdict);
         if PRINTED.fetch_or(once, Ordering::Relaxed) & once == 0 {
@@ -175,6 +195,7 @@ pub(crate) struct Forced {
     pub(crate) board: Option<Board>,
     pub(crate) owner_opted_in: bool,
     pub(crate) proofs: &'static [(Board, Driver)],
+    pub(crate) probe_images: &'static [Driver],
 }
 
 #[cfg(test)]
@@ -238,6 +259,7 @@ pub(crate) fn three_cases(driver: Driver) -> [(Forced, Verdict); 3] {
         board,
         owner_opted_in,
         proofs,
+        probe_images: &[],
     };
     [
         (
@@ -293,6 +315,7 @@ mod tests {
                 board: Some(Board::VisionFive2),
                 owner_opted_in: true,
                 proofs: BENCH_PROVEN_WITHOUT_AN_IOMMU,
+                probe_images: &[],
             });
             let admitted = admit(driver, None).is_ok();
             let want = matches!(
@@ -327,5 +350,37 @@ mod tests {
         );
         BOARD.store(board, Ordering::Relaxed);
         OPTED_IN.store(opted, Ordering::Relaxed);
+    }
+
+    /// **A probe image admits only the driver it is a probe for, only with the owner's word, and
+    /// logs it unproven**: a driver with no proof entry on a board with none runs under the
+    /// marker, and its neighbour does not.
+    #[test_case]
+    fn a_probe_image_admits_its_driver_unproven_with_the_owners_word_alone() {
+        for (word, want) in [
+            (true, Ok(Verdict::UnconfinedUnproven)),
+            (false, Err(Refusal::NoOwnerOptIn)),
+        ] {
+            let _held = ForcedFacts::hold(Forced {
+                confined_by_iommu: false,
+                board: Some(Board::VisionFive2),
+                owner_opted_in: word,
+                proofs: &[],
+                probe_images: &[Driver::UsbHost],
+            });
+            assert_eq!(
+                admit(Driver::UsbHost, None).map(|a| a.verdict),
+                want,
+                "{word}"
+            );
+            assert_eq!(
+                admit(Driver::E1000e, None).err(),
+                Some(if word {
+                    Refusal::NoBenchProof
+                } else {
+                    Refusal::NoOwnerOptIn
+                })
+            );
+        }
     }
 }

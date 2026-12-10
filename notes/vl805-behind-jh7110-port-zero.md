@@ -30,9 +30,9 @@ Read in Linux v6.12, `drivers/usb/host/xhci-pci.c` and `xhci-mem.c`:
 - INTx for a JH7110 root port is one line of the platform interrupt controller per port with no
   swizzle: mainline's `jh7110.dtsi` gives sources 56 (port 0) and 57 (port 1). No board has
   confirmed either number (`jh7110_intx_source`).
-- With no IOMMU, nife refuses the controller unless the owner's word and a bench proof both hold
-  (`unconfined_device`). The proof table has no `usb_host` entry for the VisionFive 2, so nife
-  refuses the controller today, and a bench run of it has to get past the gate first. The owner's
-  word is the `nife.unconfined=usb_host` entry on the U-Boot `bootargs` line, beside
-  `nife.progenitor=` and `nife.base=`, for example
-  `setenv bootargs "${bootargs} nife.unconfined=usb_host"`.
+- With no IOMMU, nife refuses the controller unless the owner's word holds and either a bench
+  proof exists or the image is a bench probe for the driver (`unconfined_device`). The proof table
+  has no `usb_host` entry for the VisionFive 2, so only a `usb_host_probe` build runs the
+  controller, and it logs the run as UNPROVEN. That run is how the entry is earned. The owner's
+  word is `nife.unconfined=usb_host` on the U-Boot `bootargs` line, beside `nife.progenitor=` and
+  `nife.base=`, for example `setenv bootargs "${bootargs} nife.unconfined=usb_host"`.

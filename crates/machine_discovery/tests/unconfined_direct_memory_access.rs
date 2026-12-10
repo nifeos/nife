@@ -210,3 +210,53 @@ fn each_line_names_the_device_and_what_the_owner_may_do() {
         assert!(line(d, Verdict::Confined).is_none());
     }
 }
+
+/// The whole table for an image that may be a bench probe: proof, word and probe marker, on a
+/// device nothing confines. Only the probe marker changes an answer, and only where the proof is
+/// the one thing missing; the owner's word is never waived, and an IOMMU's confinement is never
+/// reported as unproven.
+#[test]
+fn a_probe_image_waives_only_the_proof_and_says_so() {
+    use machine_discovery::unconfined_direct_memory_access::decide_in_probe_image as decide_probe;
+    for proven in [false, true] {
+        for word in [false, true] {
+            for probe in [false, true] {
+                let want = match (proven, word, probe) {
+                    (false, true, true) => Verdict::UnconfinedUnproven,
+                    _ => decide(false, proven, word),
+                };
+                assert_eq!(decide_probe(false, proven, word, probe), want);
+            }
+        }
+    }
+    assert_eq!(
+        decide_probe(false, false, false, true),
+        Verdict::Refused(Refusal::NoOwnerOptIn)
+    );
+    assert_eq!(
+        decide_probe(false, false, true, false),
+        Verdict::Refused(Refusal::NoBenchProof)
+    );
+    assert_eq!(
+        decide_probe(false, true, true, true),
+        Verdict::UnconfinedByOwner
+    );
+    for (p, o, probe) in [
+        (false, true, true),
+        (false, false, true),
+        (true, true, true),
+    ] {
+        assert_eq!(decide_probe(true, p, o, probe), Verdict::Confined);
+    }
+}
+
+#[test]
+fn an_unproven_run_is_logged_as_unproven() {
+    let text = line(Driver::UsbHost, Verdict::UnconfinedUnproven)
+        .unwrap()
+        .to_string();
+    assert!(
+        text.contains("UNPROVEN") && text.contains("UNCONFINED"),
+        "{text}"
+    );
+}

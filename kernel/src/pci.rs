@@ -1574,8 +1574,9 @@ const JH7110_MARKER: &str = "  jh7110 pcie:";
 /// - The VL805's TRB overfetch (Linux's `XHCI_TRB_OVERFETCH`) is not handled, and Linux loads no
 ///   VL805 firmware either. Port 0's U-Boot node (PERST# pin 26) is a bench edit. All of it is in
 ///   `notes/vl805-behind-jh7110-port-zero.md`.
-/// - An xHCI controller with no IOMMU needs the owner's word and a bench proof of the USB host on
-///   this board (`unconfined_device::BENCH_PROVEN_WITHOUT_AN_IOMMU`), which has no entry yet.
+/// - An xHCI controller with no IOMMU needs the owner's word, and either a proof entry (none yet,
+///   `unconfined_device::BENCH_PROVEN_WITHOUT_AN_IOMMU`) or a `usb_host_probe` image, which logs
+///   it UNPROVEN.
 #[cfg(target_arch = "riscv64")]
 pub(crate) fn bring_up_jh7110_root_port() {
     let mut tree_printed = false;
