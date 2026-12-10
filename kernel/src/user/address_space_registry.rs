@@ -238,6 +238,7 @@ pub fn user_address_space_map(
 /// drops: the space can die and its root page go to another space, so a caller that acts on the
 /// root resolves it under [`with_user_address_space`] instead, as `moho_abi::address_space::LIST`
 /// does.
+#[cfg(any(test, feature = "system_tests"))]
 pub fn user_address_space_root(name: u64) -> Option<u64> {
     USER_SPACES
         .lock()
