@@ -351,8 +351,7 @@ use moho_abi::layout::INITIAL_RAMDISK_MAXIMUM_BYTES;
 /// a program that did not choose the address.
 #[cfg_attr(not(any(test, feature = "system_tests")), allow(unused_imports))]
 // becomes the boot path at 19d.2; test-driven until then
-pub const INITIAL_RAMDISK_VIRTUAL_ADDRESS: u64 =
-    moho_abi::layout::INITIAL_RAMDISK_VIRTUAL_ADDRESS.get();
+pub use moho_abi::layout::INITIAL_RAMDISK_VIRTUAL_ADDRESS;
 
 #[cfg(test)]
 mod tests {

@@ -23,7 +23,7 @@ use super::*;
 ///
 /// Name: provisional, minted 2026-11-11 (UTC) by lane/farm-sources-from-cargo-metadata.
 pub(super) struct CopiedFile {
-    /// The package's name, as `cargo metadata` lists it.
+    /// The package's name, as `cargo metadata` lists it, or `name@version` to pick one version.
     pub(super) package: &'static str,
     /// The file, relative to the package's directory.
     pub(super) file: &'static str,
@@ -34,11 +34,19 @@ pub(super) struct CopiedFile {
 /// Every file [`std_generate_modules`] copies, in the order it copies them.
 ///
 /// Name: provisional, minted 2026-11-11 (UTC) by lane/farm-sources-from-cargo-metadata.
-pub(super) const COPIED_FILES: [CopiedFile; 5] = [
+pub(super) const COPIED_FILES: [CopiedFile; 6] = [
     CopiedFile {
         package: "moho_abi",
         file: "src/lib.rs",
         destination: "sys/pal/nife/moho_abi.rs",
+    },
+    // The processor-address type `moho_abi` takes and returns (`VirtualCpuAddress`), copied
+    // beside it because std cannot depend on a crate. The version picks the release `moho_abi`
+    // pins out of the two in the graph; the device crates pin an older one.
+    CopiedFile {
+        package: "memory_address_kinds@0.1.0-pre.1",
+        file: "src/lib.rs",
+        destination: "sys/pal/nife/memory_address_kinds.rs",
     },
     // Each thread's cache in front of the heap (milestone 561 (a per-CPU allocator is what the
     // current-CPU page was for)), a sibling of it, so the two stay one grid.
@@ -103,8 +111,12 @@ pub(super) fn copied_package_directories() -> &'static Result<BTreeMap<String, P
 /// Each package of `names`, mapped to its directory (the parent of its `manifest_path`) in
 /// `metadata`, the JSON `cargo metadata --format-version 1` prints.
 ///
+/// A name may carry a version as Cargo spells a package id, `name@version`, to pick one of two
+/// versions of a crate in the graph; the map is keyed by the name as given.
+///
 /// A name with no package fails, and so does a name that two packages with different manifests
-/// share (two versions of one crate in the graph), since the farm would not know which to copy.
+/// share (two versions of one crate in the graph, and no version given), since the farm would not
+/// know which to copy.
 pub(super) fn package_directories(
     metadata: &str,
     names: &[&str],
@@ -115,19 +127,29 @@ pub(super) fn package_directories(
     };
     let mut found: BTreeMap<String, PathBuf> = BTreeMap::new();
     for package in packages {
-        let (Some(Json::String(name)), Some(Json::String(manifest))) =
+        let (Some(Json::String(package_name)), Some(Json::String(manifest))) =
             (package.field("name"), package.field("manifest_path"))
         else {
             continue;
         };
-        if !names.contains(&name.as_str()) {
+        let version = match package.field("version") {
+            Some(Json::String(version)) => Some(version.as_str()),
+            _ => None,
+        };
+        let Some(name) = names.iter().find(|wanted| match wanted.split_once('@') {
+            Some((wanted_name, wanted_version)) => {
+                wanted_name == package_name && Some(wanted_version) == version
+            }
+            None => **wanted == package_name.as_str(),
+        }) else {
             continue;
-        }
+        };
+        let name = name.to_string();
         let directory = Path::new(manifest)
             .parent()
             .ok_or_else(|| format!("{name}: manifest path {manifest} has no directory"))?
             .to_path_buf();
-        if let Some(earlier) = found.get(name)
+        if let Some(earlier) = found.get(&name)
             && *earlier != directory
         {
             return Err(format!(
@@ -136,7 +158,7 @@ pub(super) fn package_directories(
                 directory.display()
             ));
         }
-        found.insert(name.clone(), directory);
+        found.insert(name, directory);
     }
     if let Some(missing) = names.iter().find(|n| !found.contains_key(**n)) {
         return Err(format!(

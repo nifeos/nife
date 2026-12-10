@@ -49,6 +49,7 @@ use crate::sys::pal::nife::moho_abi::socket::*;
 use crate::sys::pal::nife::moho_abi::system_call as typed;
 use crate::sys::pal::nife::{moho_abi, rt};
 use crate::sys::unsupported;
+use crate::sys::pal::nife::memory_address_kinds::VirtualCpuAddress;
 use crate::time::Duration;
 
 /// The slots the loader owes a networked std program (see `pal/nife/rt.rs`).
@@ -272,7 +273,7 @@ fn ensure_page(id: u64) -> io::Result<u64> {
 
     // Map it writable at this socket's VA; its page table comes from the same untyped.
     // SAFETY: plain system call; the frame was just minted and is ours to map.
-    let map = typed::page_frame::map(frame, va, moho_abi::address_space::MAP_READ_WRITE, NET_MEMORY_REGION);
+    let map = typed::page_frame::map(frame, VirtualCpuAddress::new(va), moho_abi::address_space::MAP_READ_WRITE, NET_MEMORY_REGION);
     if unsafe { rt::trap_call(map)[0] as i64 } < 0 {
         return Err(io::const_error!(io::ErrorKind::Other, "mapping the socket frame failed"));
     }
@@ -1087,7 +1088,7 @@ fn ensure_resolver_page(_held: &ResolverGuard, i: usize) -> io::Result<()> {
         }
         frame = minted as u64;
         // SAFETY: plain system call; the frame was just minted and is ours to map.
-        let map = typed::page_frame::map(frame, rt::RESOLVER_PAGE, moho_abi::address_space::MAP_READ_WRITE, NET_MEMORY_REGION);
+        let map = typed::page_frame::map(frame, VirtualCpuAddress::new(rt::RESOLVER_PAGE), moho_abi::address_space::MAP_READ_WRITE, NET_MEMORY_REGION);
         if unsafe { rt::trap_call(map)[0] as i64 } < 0 {
             return Err(io::const_error!(io::ErrorKind::Other, "mapping the resolver page failed"));
         }

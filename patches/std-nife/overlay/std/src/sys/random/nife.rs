@@ -48,7 +48,7 @@ fn ask(n: usize) -> Option<(usize, u64)> {
     let request = proto::request(proto::Operation::GET, n)
         .expect("the caller asks for one to `MAXIMUM_BYTES` bytes");
     let (r0, r1) = rt::call(ENTROPY, request, 0);
-    match proto::delivered_bytes(r0) {
+    match proto::delivered_length_bytes(r0) {
         Some(count) => {
             GRANTED.store(1, Ordering::Relaxed);
             Some((count, r1))

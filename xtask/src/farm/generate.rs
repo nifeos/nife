@@ -99,8 +99,14 @@ pub(super) fn std_generate_modules() -> bool {
         let body = body.replace("moho_abi::layout::", "super::moho_abi::layout::");
         // The one copied crate whose modules name its own root: inside std the root is std's, and
         // the copy is `sys::moho_abi`.
+        // `moho_abi` names the processor-address type by its crate, `memory_address_kinds`, which
+        // inside std is the sibling module copied beside it.
         let body = if copied.package == "moho_abi" {
-            root_paths_under(&body, "crate::sys::moho_abi::")
+            crate_paths_under(
+                &root_paths_under(&body, "crate::sys::moho_abi::"),
+                "memory_address_kinds::",
+                "crate::sys::pal::nife::memory_address_kinds::",
+            )
         } else {
             body
         };
@@ -126,6 +132,26 @@ pub(super) fn root_paths_under(body: &str, root: &str) -> String {
             !before.ends_with(|c: char| c == '$' || c == '_' || c.is_alphanumeric());
         out.push_str(if is_a_path_root { root } else { "crate::" });
         rest = &found["crate::".len()..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// `body` with each path that starts at the crate `name` (`name` ends in `::`) starting at `root`
+/// instead. A path already under another (`a::name::`, `$crate::name::`) and a name that only ends
+/// in `name` stay as they are.
+///
+/// Name: provisional.
+pub(super) fn crate_paths_under(body: &str, name: &str, root: &str) -> String {
+    let mut out = String::with_capacity(body.len());
+    let mut rest = body;
+    while let Some(at) = rest.find(name) {
+        let (before, found) = rest.split_at(at);
+        out.push_str(before);
+        let is_a_path_root =
+            !before.ends_with(|c: char| c == ':' || c == '$' || c == '_' || c.is_alphanumeric());
+        out.push_str(if is_a_path_root { root } else { name });
+        rest = &found[name.len()..];
     }
     out.push_str(rest);
     out
@@ -163,11 +189,13 @@ pub(super) fn copied_body(src: &Path, text: &str) -> Result<String, String> {
     let modules = out_of_line_modules(src, &body);
     let dir = src.parent().unwrap_or(Path::new("."));
     let body = inline_modules(&body, |path| {
-        if !path.contains('/') {
+        let text = if !path.contains('/') {
             let (_, found) = modules.iter().find(|(n, _)| n == path)?;
-            return std::fs::read_to_string(found).ok();
-        }
-        std::fs::read_to_string(dir.join(format!("{path}.rs"))).ok()
+            std::fs::read_to_string(found).ok()?
+        } else {
+            std::fs::read_to_string(dir.join(format!("{path}.rs"))).ok()?
+        };
+        Some(without_included_module_documents(&text))
     })?;
     let left_behind = references_left_behind(&body);
     if !left_behind.is_empty() {
@@ -178,6 +206,23 @@ pub(super) fn copied_body(src: &Path, text: &str) -> Result<String, String> {
         ));
     }
     Ok(body)
+}
+
+/// `text`, a module file, without its `#![doc = include_str!(...)]` lines. A module may take its
+/// documentation from a file beside the crate, which the copy leaves behind; the documentation is
+/// for the crate's readers, and std's copy has none, so the line goes rather than the file coming.
+///
+/// Name: provisional.
+pub(super) fn without_included_module_documents(text: &str) -> String {
+    let kept: Vec<&str> = text
+        .lines()
+        .filter(|l| !l.trim_start().starts_with("#![doc = include_str!("))
+        .collect();
+    let mut out = kept.join("\n");
+    if text.ends_with('\n') {
+        out.push('\n');
+    }
+    out
 }
 
 /// The modules a crate root names out of line, as a column-0 `pub mod x;`, each with the `x.rs`

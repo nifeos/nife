@@ -20,6 +20,12 @@
 // attribute for the same reason.
 #[unstable(feature = "nife_platform", issue = "none")]
 pub(crate) mod moho_abi;
+// The processor-address type `moho_abi` takes and returns (`VirtualCpuAddress`), generated verbatim
+// from the `memory_address_kinds` that `moho_abi` pins, by the same xtask step. The copy of
+// `moho_abi` names it here. Unstable for the reason `moho_abi` is.
+#[unstable(feature = "nife_platform", issue = "none")]
+#[allow(dead_code)]
+pub(crate) mod memory_address_kinds;
 // The name resolver's client wire (milestone 384 (in a capability system the resolver is a grant)),
 // generated verbatim from `crates/domain_name_resolution_contract/src/wire.rs` by the same xtask step.
 // `sys/net`'s `lookup_host` is a client of it; the grant words belong to the spawner, hence the allow.

@@ -24,8 +24,7 @@
 
 /// Where the kernel maps the initial ramdisk archive before any program's `_start` runs: the
 /// address-space map's constant, which the kernel's own mapping uses too, so the two cannot differ.
-pub const INITIAL_RAMDISK_VIRTUAL_ADDRESS: u64 =
-    moho_abi::layout::INITIAL_RAMDISK_VIRTUAL_ADDRESS.get();
+pub use moho_abi::layout::INITIAL_RAMDISK_VIRTUAL_ADDRESS;
 
 /// The initial ramdisk archive bytes this process was handed at spawn. `length` is the value `_start`
 /// received in its second argument register (`x1`/`a1`/`rsi`), which the kernel set to the
@@ -45,7 +44,7 @@ pub unsafe fn bytes(length: u64) -> &'static [u8] {
     // SAFETY: forwarded from this function's own contract, verbatim.
     unsafe {
         core::slice::from_raw_parts(
-            INITIAL_RAMDISK_VIRTUAL_ADDRESS as *const u8,
+            INITIAL_RAMDISK_VIRTUAL_ADDRESS.get() as *const u8,
             length as usize,
         )
     }
