@@ -3,8 +3,8 @@
 A queue spinlock for `no_std` code whose waiters park. It is the MCS (Mellor-Crummey and Scott)
 lock of 1991 with the lock word of Linux's queued spinlock: one word holds a held bit and the slot
 of the last taker in line. A take that finds the word zero (free, nobody in line) takes the lock
-with one compare-and-swap, and an uncontended release is one compare-and-swap back; neither touches
-a node. Any other taker joins the line by writing its slot into the word, and waits its turn: the
+with one compare-and-swap, and a release clears the held bit with one read-modify-write that cannot
+fail, reading in the same step whether anyone is in line; neither touches a node. Any other taker joins the line by writing its slot into the word, and waits its turn: the
 taker at the front waits for the held bit to clear, and every taker behind it waits on its own
 node, on its own cache line, for the one ahead to hand it the front. Takers in line enter in the
 order they joined.
