@@ -1,7 +1,7 @@
 #![cfg_attr(not(test), no_std)]
 //! **Sound out of a `StarFive` JH7110's headphone jack, as pure logic** (milestone 1172 (audio on
 //! radon: a tone out of the 3.5 mm jack, then I2S)): what a driver serving interface 28
-//! (`moho_abi::audio_output`, §337 (the audio-out contract)) computes before it stores anything.
+//! (`moho_abi::audio_output`, the audio-out contract the design record proposes) computes before it stores anything.
 //!
 //! - [`converter`]: the pulse-width-modulation digital-to-analog converter (PWMDAC) that drives the
 //!   jack: its two registers, its control word, the rate its clocks give, and the pin routing that

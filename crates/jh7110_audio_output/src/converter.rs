@@ -326,7 +326,8 @@ mod tests {
         assert_eq!(core, 12_375_000);
         assert_eq!(nearest_divider(core, 48_000), 1);
         assert_eq!(sample_rate_hertz(core, 1), 48_340);
-        // Within milestone 1172's 1 percent bound of 48 kHz.
+        // Within the 1 percent bound of 48 kHz that milestone 1172 (audio on radon: a tone out of
+        // the 3.5 mm jack, then I2S) sets.
         assert!(sample_rate_hertz(core, 1).abs_diff(48_000) * 100 < 48_000);
     }
 

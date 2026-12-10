@@ -282,8 +282,8 @@ pub enum ChainError {
 /// **The looping chain**: `blocks` descriptors at `descriptors`, descriptor `i` moving block `i`
 /// of the ring at `ring` to the converter's sample port and linking to descriptor `i + 1`, the
 /// last linking to the first. Every address it hands the engine lies in the DMA region it was
-/// built for, which is how the driver keeps the §86 promise that a driver's DMA stays in its own
-/// region.
+/// built for. That is how the driver keeps the promise of §86 (whether an NVMe driver can leave
+/// the kernel) that a driver's DMA stays in its own region.
 ///
 /// Name: provisional.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

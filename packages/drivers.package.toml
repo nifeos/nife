@@ -10,6 +10,9 @@ home = { repo = "drivers", status = "provisional" }
 crates = [
     # The JH7110 clock and reset server's device table; only that server links it.
     "jh7110_clock_and_reset_devices",
+    # The JH7110 PWMDAC audio driver's pure logic (milestone 1172 (audio on radon: a tone out of the
+    # 3.5 mm jack, then I2S)); only that driver will link it.
+    "jh7110_audio_output",
     # SCSI command blocks and reply parsers for the USB mass storage driver (milestone 859 (USB
     # mass storage), step 2); no other program links it yet.
     "small_computer_system_interface_commands",
