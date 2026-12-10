@@ -130,6 +130,7 @@ exclude_globs = [
     "kernel/src/disk_throughput.rs",
     "kernel/src/disk_read_bench.rs",
     "kernel/src/entropy_bring_up_bench.rs",
+    "kernel/src/disk_read_bench_ordering.rs",
     "kernel/src/network_bench.rs",
     "kernel/src/job_mix.rs",
     "kernel/src/lock_wait.rs",

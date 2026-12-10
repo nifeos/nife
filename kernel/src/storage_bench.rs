@@ -19,6 +19,10 @@
 //!   never does, so an eMMC's busy durations are not measured.
 //! - The busy step measures the polled FIFO path only, from the driver's own polls, so each figure
 //!   is late by up to one poll; `review::BusySample` says what the method cannot separate.
+//! - The EL0 block server step is refused, and the boot says so on a `disk: REFUSED` line, unless
+//!   the kernel command line carries `nife.unconfined=designware_mobile_storage` (§86 (whether an
+//!   NVMe driver can leave the kernel)). No boot script `script/board-image` writes carries it,
+//!   since that word is the owner's alone; the owner adds it to `bootargs` at the U-Boot prompt.
 
 use designware_mobile_storage::host_controller::{
     HostController, Identity, RegisterWindowAndClock,
@@ -484,8 +488,16 @@ fn through_el0(slot: &Slot, r: &ReadOnlyProbeReport, write: bool) -> El0 {
     let Some(window) = el0_window(&mbr, write) else {
         return El0::NoWindow;
     };
-    let Ok(w) = service::start(image, slot, window) else {
-        return El0::NotStarted;
+    let w = match service::start(image, slot, window) {
+        Ok(w) => w,
+        Err(service::NotStarted::NotAdmitted(why)) => {
+            say!(
+                slot,
+                "EL0 block server: the DMA gate refused it ({why:?}); the owner's word is nife.unconfined=designware_mobile_storage"
+            );
+            return El0::NotStarted;
+        }
+        Err(_) => return El0::NotStarted,
     };
     let ready = crate::sched::ipc_receive(w.ready);
     if ready[0] != caretaker_start_conventions::READY {
