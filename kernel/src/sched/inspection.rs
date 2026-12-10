@@ -767,7 +767,7 @@ pub struct ThreadDeathDisposition {
 /// `Finished` with no `fault_ep` took the unsupervised path; `Dead` waiting as `Sender` parked and
 /// was taken off again; `Dead` with no wait handed its message to a waiting receiver
 /// ([`deliver_death`]), or its rendezvous went with the message unread; `Ready`, `Running` or `Blocked` never departed.
-#[cfg(feature = "system_tests")]
+#[cfg(any(test, feature = "system_tests"))]
 pub fn thread_death_disposition(tid: ThreadId) -> Option<ThreadDeathDisposition> {
     let mut guard = IPC_TABLES.lock();
     let sched = guard.as_mut()?;
