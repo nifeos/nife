@@ -717,15 +717,16 @@ mod tests {
     /// One waiter behind a holder that releases only once the waiter is in the wait. Returns how
     /// many times the waiter parked.
     fn parks_behind_a_holder(spin_limit: u32, can_park: bool) -> u32 {
-        let lock: &'static QueueLock<u32, CountingParking, 2> = Box::leak(Box::new(QueueLock::new(
-            0,
-            CountingParking {
-                spin_limit,
-                can_park,
-                waiting: std::sync::atomic::AtomicBool::new(false),
-                parks: AtomicU32::new(0),
-            },
-        )));
+        let lock: &'static QueueLock<u32, CountingParking, 2> =
+            Box::leak(Box::new(QueueLock::new(
+                0,
+                CountingParking {
+                    spin_limit,
+                    can_park,
+                    waiting: std::sync::atomic::AtomicBool::new(false),
+                    parks: AtomicU32::new(0),
+                },
+            )));
         // SAFETY: this thread uses slot 0 and the waiter slot 1, each one guard at a time.
         let held = unsafe { lock.lock(0) };
         // SAFETY: as above.
@@ -743,8 +744,16 @@ mod tests {
     #[test]
     fn a_waiter_parks_only_past_the_bound_and_only_where_parking_is_allowed() {
         bounded("parks only past the bound", || {
-            assert_eq!(parks_behind_a_holder(u32::MAX, true), 0, "parked inside the bound");
-            assert_eq!(parks_behind_a_holder(0, false), 0, "parked where parking is refused");
+            assert_eq!(
+                parks_behind_a_holder(u32::MAX, true),
+                0,
+                "parked inside the bound"
+            );
+            assert_eq!(
+                parks_behind_a_holder(0, false),
+                0,
+                "parked where parking is refused"
+            );
         });
     }
 
