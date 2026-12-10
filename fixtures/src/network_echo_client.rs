@@ -33,7 +33,7 @@
 #![no_main]
 
 use moho_abi::rights;
-use socket_contract::*;
+use moho_abi::socket::*;
 use socket_fixture::{ECHO_PEER_ADDRESS, ECHO_PEER_PORT};
 use user_mode_runtime::mapped_window::{MappedWindow, PAGE_BYTES};
 use user_mode_runtime::{

@@ -52,7 +52,7 @@
 pub const MEMORY_REGION_SLOT: u64 = 0;
 /// The endpoint `stdout` and `stderr` both send on, in `moho_abi::byte_sink`'s framing.
 pub const STDOUT_SLOT: u64 = 1;
-/// The network stack's client endpoint, which `std::net` speaks `socket_contract` over. The name
+/// The network stack's client endpoint, which `std::net` speaks `moho_abi::socket` over. The name
 /// means the stack, not a call stack.
 pub const STACK_SLOT: u64 = 2;
 /// The untyped budget `std::net` mints each socket's shared frame from.

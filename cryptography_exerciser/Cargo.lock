@@ -240,13 +240,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "current_cpu_contract"
-version = "0.2.0"
-dependencies = [
- "moho_abi",
-]
-
-[[package]]
 name = "curve25519-dalek"
 version = "5.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -875,10 +868,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "socket_contract"
-version = "0.2.0"
-
-[[package]]
 name = "spki"
 version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -954,9 +943,7 @@ checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
 name = "user_mode_runtime"
 version = "0.1.0"
 dependencies = [
- "current_cpu_contract",
  "moho_abi",
- "socket_contract",
 ]
 
 [[package]]

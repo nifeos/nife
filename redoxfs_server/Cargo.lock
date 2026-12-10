@@ -125,13 +125,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "current_cpu_contract"
-version = "0.2.0"
-dependencies = [
- "moho_abi",
-]
-
-[[package]]
 name = "digest"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -478,10 +471,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
 
 [[package]]
-name = "socket_contract"
-version = "0.2.0"
-
-[[package]]
 name = "subtle"
 version = "2.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -540,9 +529,7 @@ checksum = "e6e4313cd5fcd3dad5cafa179702e2b244f760991f45397d14d4ebf38247da75"
 name = "user_mode_runtime"
 version = "0.1.0"
 dependencies = [
- "current_cpu_contract",
  "moho_abi",
- "socket_contract",
 ]
 
 [[package]]

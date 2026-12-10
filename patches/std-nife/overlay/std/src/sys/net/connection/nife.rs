@@ -1,5 +1,5 @@
 //! `std::net` for nife (milestone 27 phase two): `TcpStream`, `TcpListener` and outbound
-//! `UdpSocket` bound to the net_stack socket contract (DECISIONS §25, `crates/socket_contract`).
+//! `UdpSocket` bound to the net_stack socket contract (DECISIONS §25, `moho_abi::socket`).
 //!
 //! A program given the network holds a `Stack` endpoint and an untyped budget (`pal/nife/rt.rs`).
 //! Opening a socket is a `CALL` on that endpoint, answered with **the socket's own capability**
@@ -12,7 +12,7 @@
 //! ## `TcpListener` is a held authority
 //!
 //! `bind` is `Operation::LISTEN` and `accept` is `Operation::ACCEPT`. `net_stack` is spawned with a
-//! **listen grant** (`netproto::listen_grant`, default `NO_PORT_GRANT`), an inclusive port range,
+//! **listen grant** (`moho_abi::socket::listen_grant`, default `NO_PORT_GRANT`), an inclusive port range,
 //! and refuses `LISTEN` outside it: `PortClaim::DENIED` is `PermissionDenied` (ask whoever spawned you
 //! for the port; do not retry), and `PortClaim::IN_USE` is `AddrInUse` (pick another port). A listener
 //! holds no frame; `accept` gets the connection as a second capability under a second id
@@ -45,7 +45,7 @@ use crate::fmt;
 use crate::io::{self, BorrowedCursor, IoSlice, IoSliceMut};
 use crate::net::{Ipv4Addr, Ipv6Addr, Shutdown, SocketAddr, SocketAddrV4, ToSocketAddrs};
 use crate::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
-use crate::sys::pal::nife::netproto::*;
+use crate::sys::pal::nife::moho_abi::socket::*;
 use crate::sys::pal::nife::moho_abi::system_call as typed;
 use crate::sys::pal::nife::{moho_abi, rt};
 use crate::sys::unsupported;
@@ -215,7 +215,7 @@ fn set_dst(id: u64, ip: Ipv4Addr, port: u16) {
     for (i, b) in ip.octets().iter().enumerate() {
         fw8(base + DESTINATION_IPV4_ADDRESS_OFFSET_BYTES + i as u64, *b);
     }
-    // Port, little-endian, matching the frame header (netproto).
+    // Port, little-endian, matching the frame header (`moho_abi::socket`).
     fw8(base + DESTINATION_PORT_OFFSET_BYTES, port as u8);
     fw8(base + DESTINATION_PORT_OFFSET_BYTES + 1, (port >> 8) as u8);
 }

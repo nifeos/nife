@@ -290,19 +290,19 @@ fn read_cycle_counter() -> u64 {
 
 /// **Which CPU this thread is running on**, or `None` if this process has no page to read it from
 /// or has somehow not been switched in yet. A plain load, no system call: a thread observing itself
-/// reads a page the kernel keeps current; `current_cpu_contract` carries the layout and the
+/// reads a page the kernel keeps current; `moho_abi::current_cpu` carries the layout and the
 /// ordering argument.
 ///
 /// The answer can be stale before it is used, since the kernel may migrate the thread right after
 /// the load, so a per-CPU cache built on it must stay correct on the previous core's answer. The
 /// value is a CPU id, not an index: size a per-CPU array by
-/// [`current_cpu_contract::CPU_ID_BOUND`]. See `docs/time.md`.
+/// [`moho_abi::current_cpu::CPU_ID_BOUND`]. See `docs/time.md`.
 ///
 /// # EXAMPLES
 ///
 /// ```no_run
 /// # use user_mode_runtime::current_cpu;
-/// let mut per_cpu = [0u64; current_cpu_contract::CPU_ID_BOUND];
+/// let mut per_cpu = [0u64; moho_abi::current_cpu::CPU_ID_BOUND];
 /// if let Some(cpu) = current_cpu() {
 ///     per_cpu[cpu] += 1;
 /// }
@@ -317,13 +317,13 @@ pub fn current_cpu() -> Option<usize> {
 }
 
 /// This thread's first current-CPU page, which [`current_cpu`] and [`tick_hertz`] read.
-fn own_current_cpu_page() -> current_cpu_contract::CurrentCpuPage {
-    // SAFETY: the kernel maps a page it owns, read-only, at `current_cpu_contract::PAGE_VIRTUAL_ADDRESS` into
+fn own_current_cpu_page() -> moho_abi::current_cpu::CurrentCpuPage {
+    // SAFETY: the kernel maps a page it owns, read-only, at `moho_abi::current_cpu::PAGE_VIRTUAL_ADDRESS` into
     // every address space that a TCB binds, before that thread's first instruction runs. See
     // `current_cpu`'s BUGS section for the one shape that has no page.
     unsafe {
-        current_cpu_contract::CurrentCpuPage::new(
-            current_cpu_contract::PAGE_VIRTUAL_ADDRESS as *const _,
+        moho_abi::current_cpu::CurrentCpuPage::new(
+            moho_abi::current_cpu::PAGE_VIRTUAL_ADDRESS as *const _,
         )
     }
 }
@@ -332,7 +332,7 @@ fn own_current_cpu_page() -> current_cpu_contract::CurrentCpuPage {
 /// current-CPU page, or `None` if the page carries none. A [`timer_arm`](crate::timer_arm)
 /// deadline fires at the first tick at or after it, so a program that must not lose a tick to a
 /// sleep reads this rather than assuming the kernel's rate
-/// (`current_cpu_contract::CurrentCpuPage::tick_hertz`).
+/// (`moho_abi::current_cpu::CurrentCpuPage::tick_hertz`).
 ///
 /// Name: ratified 2026-11-20 (UTC); first minted, minted 2026-10-21 (UTC) by milestone 53 (the board's own peripherals)'s
 /// receive-rate lane.

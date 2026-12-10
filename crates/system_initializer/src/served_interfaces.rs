@@ -46,8 +46,8 @@ pub(super) const SERVED: [DeclaredInterface; 11] = [
         version: moho_abi::counter_frequency::VERSION,
     },
     DeclaredInterface {
-        id: current_cpu_contract::INTERFACE_ID,
-        version: current_cpu_contract::VERSION,
+        id: moho_abi::current_cpu::INTERFACE_ID,
+        version: moho_abi::current_cpu::VERSION,
     },
     DeclaredInterface {
         id: moho_abi::environment::INTERFACE_ID,
@@ -62,8 +62,8 @@ pub(super) const SERVED: [DeclaredInterface; 11] = [
         version: moho_abi::program_argument::VERSION,
     },
     DeclaredInterface {
-        id: user_mode_runtime::INTERFACE_ID,
-        version: user_mode_runtime::VERSION,
+        id: moho_abi::program_start::INTERFACE_ID,
+        version: moho_abi::program_start::VERSION,
     },
     DeclaredInterface {
         id: moho_abi::interfaces_note::INTERFACE_ID,

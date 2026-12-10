@@ -34,7 +34,7 @@ pub(super) struct CopiedFile {
 /// Every file [`std_generate_modules`] copies, in the order it copies them.
 ///
 /// Name: provisional, minted 2026-11-11 (UTC) by lane/farm-sources-from-cargo-metadata.
-pub(super) const COPIED_FILES: [CopiedFile; 7] = [
+pub(super) const COPIED_FILES: [CopiedFile; 5] = [
     CopiedFile {
         package: "moho_abi",
         file: "src/lib.rs",
@@ -55,13 +55,6 @@ pub(super) const COPIED_FILES: [CopiedFile; 7] = [
         file: "src/growth.rs",
         destination: "sys/alloc/nife/heap_growth.rs",
     },
-    // The net_stack socket-contract wire format, so the net PAL cannot drift from the server it
-    // talks to.
-    CopiedFile {
-        package: "socket_contract",
-        file: "src/lib.rs",
-        destination: "sys/pal/nife/netproto.rs",
-    },
     // The std runtime contract (milestone 595 (provisional)): the eight fixed slots and the three
     // shared pages, which `rt` re-exports. The progenitor places a std child's capabilities by
     // these numbers, so a drift here would be a program reading its heap budget out of the slot
@@ -79,15 +72,6 @@ pub(super) const COPIED_FILES: [CopiedFile; 7] = [
         package: "domain_name_resolution_contract",
         file: "src/wire.rs",
         destination: "sys/pal/nife/resolveproto.rs",
-    },
-    // The current-CPU page (milestone 812 (`std::thread::spawn` runs real threads in one address
-    // space)): a thread's allowance, which is `available_parallelism`'s answer, at the layout the
-    // kernel builds it with. It names one constant of `moho_abi::layout`, which the `moho_abi`
-    // copy above carries, and [`std_generate_modules`] points the name at it.
-    CopiedFile {
-        package: "current_cpu_contract",
-        file: "src/lib.rs",
-        destination: "sys/pal/nife/currentcpuproto.rs",
     },
 ];
 

@@ -217,7 +217,6 @@ dependencies = [
  "compositor",
  "credential_contract",
  "credentialer",
- "current_cpu_contract",
  "designware_ethernet_quality_of_service",
  "designware_inter_integrated_circuit",
  "designware_mobile_storage",
@@ -262,7 +261,6 @@ dependencies = [
  "self_test_contract",
  "slabtop",
  "smoltcp",
- "socket_contract",
  "socket_fixture",
  "startup_page_contract",
  "static_elf",
@@ -351,13 +349,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "38d28fb6aa7dd680b3ffd1a3e64e115c177bdba63c0ae7f9cd48129ff05c4fa0"
 dependencies = [
  "cmov",
-]
-
-[[package]]
-name = "current_cpu_contract"
-version = "0.2.0"
-dependencies = [
- "moho_abi",
 ]
 
 [[package]]
@@ -565,7 +556,6 @@ dependencies = [
  "confined_system_call_fuzzer_contract",
  "coremark",
  "credential_contract",
- "current_cpu_contract",
  "domain_name_resolution_contract",
  "domain_name_resolution_fixture",
  "driver_process_contract",
@@ -586,7 +576,6 @@ dependencies = [
  "process_builder",
  "program_table",
  "soak_page",
- "socket_contract",
  "socket_fixture",
  "startup_page_contract",
  "static_elf",
@@ -855,7 +844,6 @@ dependencies = [
  "coremark",
  "cpu_set",
  "credential_contract",
- "current_cpu_contract",
  "designware_inter_integrated_circuit",
  "designware_mobile_storage",
  "device_tree_blob",
@@ -898,7 +886,6 @@ dependencies = [
  "screen_console",
  "self_test_contract",
  "soak_page",
- "socket_contract",
  "startup_page_contract",
  "static_elf",
  "std_runtime_contract",
@@ -991,7 +978,6 @@ dependencies = [
 name = "machine_statistics_contract"
 version = "0.1.0"
 dependencies = [
- "current_cpu_contract",
  "moho_abi",
 ]
 
@@ -1466,14 +1452,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "socket_contract"
-version = "0.2.0"
-
-[[package]]
 name = "socket_fixture"
 version = "0.1.0"
 dependencies = [
- "socket_contract",
+ "moho_abi",
 ]
 
 [[package]]
@@ -1575,7 +1557,6 @@ dependencies = [
  "capability_manifest_note",
  "caretaker_start_conventions",
  "credential_contract",
- "current_cpu_contract",
  "domain_name_resolution_contract",
  "driver_process_contract",
  "graphics_contract",
@@ -1592,7 +1573,6 @@ dependencies = [
  "program_asks",
  "program_table",
  "self_test_contract",
- "socket_contract",
  "startup_page_contract",
  "static_elf",
  "std_runtime_contract",
@@ -1634,7 +1614,6 @@ dependencies = [
  "confined_system_call_fuzzer_contract",
  "coremark",
  "credential_contract",
- "current_cpu_contract",
  "domain_name_resolution_contract",
  "domain_name_resolution_fixture",
  "domain_name_stub_resolver",
@@ -1662,7 +1641,6 @@ dependencies = [
  "process_builder",
  "program_table",
  "ps",
- "socket_contract",
  "socket_fixture",
  "startup_page_contract",
  "static_elf",
@@ -1932,9 +1910,7 @@ dependencies = [
 name = "user_mode_runtime"
 version = "0.1.0"
 dependencies = [
- "current_cpu_contract",
  "moho_abi",
- "socket_contract",
 ]
 
 [[package]]

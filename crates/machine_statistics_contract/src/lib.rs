@@ -50,7 +50,7 @@ use core::sync::atomic::{AtomicU64, Ordering};
 /// This page's layout depends on it (see [`PAGE_WORDS`]), so it is this crate's own constant and part
 /// of the page's identity, frozen with [`MAGIC`], [`VERSION`] and [`INTERFACE_ID`].
 ///
-/// It must equal `current_cpu_contract::CPU_ID_BOUND`, and a compile-time assertion below holds the
+/// It must equal `moho_abi::current_cpu::CPU_ID_BOUND`, and a compile-time assertion below holds the
 /// two together. The rule: a change to that bound fails this crate's build until this page's
 /// [`MAGIC`] digit and [`VERSION`] move in the same change, and only then does this constant
 /// follow. A kernel and a reader that agree on the identity values therefore cannot disagree on the
@@ -60,7 +60,7 @@ use core::sync::atomic::{AtomicU64, Ordering};
 pub const PROCESSOR_LINES: usize = 8;
 
 const _: () = assert!(
-    PROCESSOR_LINES == current_cpu_contract::CPU_ID_BOUND,
+    PROCESSOR_LINES == moho_abi::current_cpu::CPU_ID_BOUND,
     "the processor-line count moved with the CPU id bound: bump VERSION and re-mint MAGIC first"
 );
 
@@ -227,7 +227,7 @@ pub fn build_header(frame_size_bytes: u64, tick_hertz: u64) -> [u64; word::LINE_
 /// `'a`, and `index` must be under [`PAGE_WORDS`].
 ///
 /// Name: ratified 2026-11-19 (UTC). Renamed from `counter`, which read as a count when it returns the atomic word itself; no alias.
-/// The parameter `page` is provisional, the spelling `current_cpu_contract::publish` has.
+/// The parameter `page` is provisional, the spelling `moho_abi::current_cpu::publish` has.
 #[inline]
 pub unsafe fn atomic_word<'a>(page: *const [AtomicU64; PAGE_WORDS], index: usize) -> &'a AtomicU64 {
     debug_assert!(index < PAGE_WORDS, "the index is inside the page");
@@ -374,7 +374,7 @@ impl Snapshot {
     /// As [`Snapshot::from_words`].
     ///
     /// Name: ratified 2026-11-19 (UTC). Reads the mapped page. The parameter `page` is
-    /// provisional, the spelling `current_cpu_contract::CurrentCpuPage::new` has.
+    /// provisional, the spelling `moho_abi::current_cpu::CurrentCpuPage::new` has.
     pub unsafe fn read(page: *const [AtomicU64; PAGE_WORDS]) -> Result<Snapshot, ReadError> {
         let mut words = [0u64; PAGE_WORDS];
         for (i, w) in words.iter_mut().enumerate() {
@@ -480,7 +480,7 @@ impl Snapshot {
 /// Why a [`Snapshot`] reader gave no answer. Each refusal points at a different cause, so a reader
 /// can tell a frame nobody prepared from a writer of another layout.
 ///
-/// Name: provisional, the form `current_cpu_contract::ReadError` has.
+/// Name: provisional, the form `moho_abi::current_cpu::ReadError` has.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum ReadError {
@@ -625,7 +625,7 @@ mod tests {
     /// Falsification: replayable `crates/machine_statistics_contract/falsifications/tests.the_processor_line_count_equals_the_cpu_id_bound.patch`
     #[test]
     fn the_processor_line_count_equals_the_cpu_id_bound() {
-        assert_eq!(PROCESSOR_LINES, current_cpu_contract::CPU_ID_BOUND);
+        assert_eq!(PROCESSOR_LINES, moho_abi::current_cpu::CPU_ID_BOUND);
     }
 
     #[test]

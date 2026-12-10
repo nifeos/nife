@@ -94,9 +94,8 @@ pub(super) fn std_generate_modules() -> bool {
         if let Some(parent) = dst.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
-        // The one generated file that names another workspace crate (`current_cpu_contract` takes
-        // its page's address from the layout): inside std, `moho_abi` is a sibling module, not a
-        // crate.
+        // A copied file that names `moho_abi::layout` (`std_runtime_contract`'s tests do) reads it
+        // inside std as a sibling module, not a crate.
         let body = body.replace("moho_abi::layout::", "super::moho_abi::layout::");
         // The one copied crate whose modules name its own root: inside std the root is std's, and
         // the copy is `sys::moho_abi`.

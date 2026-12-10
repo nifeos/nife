@@ -3,7 +3,7 @@
 //!
 //! The kernel confines the NIC's DMA and knows nothing about TCP, UDP or DHCP. `net_stack` brings
 //! the NIC up, runs DHCP to completion and reports the lease, then serves the socket contract
-//! (DECISIONS §25 (socket identity), `crates/socket_contract`) on its `Stack` endpoint: a socket is
+//! (DECISIONS §25 (socket identity), `moho_abi::socket`) on its `Stack` endpoint: a socket is
 //! a capability it mints and names by its badge (§255 (each socket is its own capability)), a
 //! connection's bytes cross in a frame the client delegates, and every operation is one message.
 //! One thread: it blocks on `Stack` between requests, drives the network inside one, and accepts
@@ -85,7 +85,7 @@ mod socket_test_client;
 #[path = "socket_squatter.rs"]
 mod socket_squatter;
 use network_stack::ephemeral_port;
-use socket_contract::*;
+use moho_abi::socket::*;
 
 #[path = "nic_device.rs"]
 mod nic_device;
