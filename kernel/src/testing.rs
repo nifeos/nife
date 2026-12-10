@@ -1010,7 +1010,7 @@ pub fn wait_on_every_core(mut done: impl FnMut() -> bool) -> Result<(), EveryCor
 #[cfg_attr(not(feature = "system_tests"), allow(dead_code))] // the system tests call it
 pub fn wait_on_thread(
     thread: crate::thread::ThreadId,
-    done: &mut dyn FnMut() -> bool,
+    mut done: impl FnMut() -> bool,
 ) -> Result<(), ThreadTickBudget> {
     let mut budget = ThreadTickBudget::new(
         thread,

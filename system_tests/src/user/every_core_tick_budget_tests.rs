@@ -212,7 +212,7 @@ fn a_wait_on_a_thread_gives_up_on_a_thread_that_runs_and_never_finishes() {
         }
     })
     .expect("spawn failed");
-    let outcome = wait_on_thread(spinner, &mut || false);
+    let outcome = wait_on_thread(spinner, || false);
     STOP_SPINNING.store(true, Ordering::SeqCst);
     let Err(budget) = outcome else {
         panic!("a wait on a property that is never true succeeded");

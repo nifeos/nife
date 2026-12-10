@@ -1436,7 +1436,7 @@ fn park_and_take_baselines(c: &mut Conductor) {
     // Everyone parks on its conductor channel before the first step; the baseline (image,
     // stack, report) is what the page oracle admits forever after.
     for x in 0..FUZZERS {
-        if let Err(budget) = wait_on_thread(c.fuzzers[x].tid, &mut || parked_on_go(c, x)) {
+        if let Err(budget) = wait_on_thread(c.fuzzers[x].tid, || parked_on_go(c, x)) {
             panic!(
                 "{BUDGET_EXPIRED_MARKER} seed {:#x}: fuzzer {x} never parked on its conductor channel: {budget}",
                 c.seed
