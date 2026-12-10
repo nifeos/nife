@@ -9,6 +9,7 @@ abi	shared	retired
 activation_set	shared	retired
 address_space_id	kernel	kernel
 address_space_layout	shared	retired
+address_space_sweep	kernel	kernel
 allocation_cache	userspace	std
 approval_file	userspace	jig
 argument_protocol	shared	retired

@@ -56,6 +56,7 @@ impl<const N: usize> RegionTable<N> {
                 watermark,
                 retyped_to,
                 pinned,
+                runs_in_flight: 0,
                 parent,
                 children,
                 spent: Spent::default(),

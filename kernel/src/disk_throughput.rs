@@ -166,6 +166,13 @@ fn bring_up(image: &'static [u8]) -> Result<Wiring, Verdict> {
                 "the namespace's lba size gives no blocks_per in 1..=8",
             ));
         }
+        Err(Absent::NotAdmitted { rid, why }) => {
+            print_scope(rid, crate::iommu::scope_of(rid));
+            println!("disk-throughput: controller {rid:#06x} not admitted with no IOMMU: {why:?}");
+            return Err(Verdict::Failed(
+                "the controller is present, no IOMMU confines it and the DMA gate refused it",
+            ));
+        }
         Err(Absent::Unconfined { rid, why }) => {
             print_scope(rid, crate::iommu::scope_of(rid));
             println!("disk-throughput: controller {rid:#06x} unconfined: {why}");

@@ -108,7 +108,7 @@ pub(super) fn rendezvous_receive_capability(
     }
     let msg = sched::inter_process_communication_receive_capability(ep);
     if sched::take_ipc_aborted() {
-        return Err(Error::Gone); // endpoint revoked; the message is a placeholder
+        return Err(received_capability_abort_error()); // the message is a placeholder
     }
     // x1 the slot the capability landed in or `NO_CAPABILITY`, x2 the second word, x3 the sender's
     // badge. x4 is `BOUND`, `REPLY_DELIVERED` (§245 (a `CALL` server tells a Reply from a
@@ -118,6 +118,22 @@ pub(super) fn rendezvous_receive_capability(
     frame.set_arg(3, msg[3]);
     frame.set_arg(4, msg[4]);
     Ok(msg[0] as i64)
+}
+
+/// **Which error an aborted `RECEIVE_CAPABILITY` answers.** `TableFull` when the receiver's capability
+/// table had no room for what the next sender carries, which stays queued for a later receive
+/// (architect ruling, 2026-12-09 UTC, option B); `Gone` when the endpoint was stale or revoked.
+/// `#[cold]`, off the receive fastpath.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane ipc-full-table-refuses.
+#[cold]
+#[inline(never)]
+fn received_capability_abort_error() -> Error {
+    if sched::take_receive_table_full() {
+        Error::TableFull
+    } else {
+        Error::Gone
+    }
 }
 
 /// `Rendezvous::CALL`: send two words and block until replied. The kernel mints a one-shot Reply

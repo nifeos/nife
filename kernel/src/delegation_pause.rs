@@ -4,9 +4,9 @@
 //!
 //! [`here`] sits in `SEND_CAPABILITY`, `ThreadControlBlock::CAPABILITY_INSERT`, `PageFrame::SLICE`,
 //! `PageFrame::MAP`, `AddressSpace::MAP_INTO` and `MemoryRegion::MAP`, just before the critical
-//! section that reads the source capability and files the copy, and in the three `REVOKE` arms
-//! (`PageFrame`, `DeviceFrame`, `PortRange`) between the rights check and the sweep. Nothing is
-//! held at the seam. Only
+//! section that reads the source capability and files the copy, in the three `REVOKE` arms
+//! (`PageFrame`, `DeviceFrame`, `PortRange`) between the rights check and the sweep, and in
+//! `MemoryRegion::RETYPE` between the carve and the grant. Nothing is held at the seam. Only
 //! the test kernel has it: the module and every call are under `cfg(feature = "system_tests")`. See
 //! nifeos/record:notes/test-kernel-seams.md, which has the protocol.
 
