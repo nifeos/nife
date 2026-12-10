@@ -23,8 +23,14 @@
 //!   late.
 //! - Under KVM with other guests running, a step can run out its budget although the stepped
 //!   fuzzer has reported and parked back on `GO`: the conductor sees the report only after the
-//!   budget ran out. The fuzz host files this as signature `1fc0510a81e1`; the cause is not yet
-//!   found, and nifeos/nife#4608 (find and fix the parked-fuzzer cause) works it.
+//!   budget ran out. The fuzz host files this as signature `1fc0510a81e1`. In 4,209 windows of
+//!   16 guests beside a full `script/test`, steps of 1 to 14 s came in host-wide pauses that hit
+//!   guests of both lock builds in the same second, mostly as other guests started or exited;
+//!   the budget counts guest ticks, which go on accruing across such a pause. nifeos/nife#4608
+//!   holds the question of what the budget should measure.
+//! - The same pauses can end the setup check that each fuzzer parks on its conductor channel
+//!   (`never parked on its conductor channel`), with every fuzzer parked by the time of the dump:
+//!   once in each lock build in those 4,209 windows, after 2.6 s and 8.6 s.
 //! - `step_and_settle` checks its budget after the yield without looking again for a completed
 //!   step, so a step that completes during the last yield before the budget runs out is still
 //!   reported as an expiry. This narrows the window of the entry above but does not explain why a
