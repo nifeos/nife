@@ -653,29 +653,99 @@ mod tests {
 
     #[test]
     fn the_standard_methods_read_and_move_the_data() {
-        let mut lock = QueueLock::<u32, SpinOnly, 1>::new(3, SpinOnly);
-        *lock.get_mut() += 1;
-        // SAFETY: one thread, slot 0, one guard at a time.
-        assert_eq!(*unsafe { lock.lock(0) }, 4);
-        assert_eq!(lock.into_inner(), 4);
-        let fresh = QueueLock::<u32, SpinOnly, 1>::default();
-        // SAFETY: as above.
-        assert_eq!(*unsafe { fresh.lock(0) }, 0);
-        assert_eq!(
-            format!("{:?}", QueueLock::<u32, SpinOnly, 1>::default()),
-            "QueueLock { .. }"
-        );
+        bounded("the standard methods", || {
+            let mut lock = QueueLock::<u32, SpinOnly, 1>::new(3, SpinOnly);
+            *lock.get_mut() += 1;
+            // SAFETY: one thread, slot 0, one guard at a time.
+            assert_eq!(*unsafe { lock.lock(0) }, 4);
+            assert_eq!(lock.into_inner(), 4);
+            let fresh = QueueLock::<u32, SpinOnly, 1>::default();
+            // SAFETY: as above.
+            let guard = unsafe { fresh.lock(0) };
+            assert_eq!(*guard, 0);
+            assert_eq!(format!("{guard} {guard:?}"), "0 0");
+            assert_eq!(format!("{fresh:?}"), "QueueLock { .. }");
+        });
     }
 
     #[test]
     fn a_lock_around_a_slice_hands_out_the_slice() {
-        let lock: &QueueLock<[u32], SpinOnly, 1> = &QueueLock::new([1, 2, 3], SpinOnly);
-        // SAFETY: one thread, slot 0, one guard at a time.
-        (unsafe { lock.lock(0) })[1] = 5;
+        bounded("a lock around a slice", || {
+            let lock: &QueueLock<[u32], SpinOnly, 1> = &QueueLock::new([1, 2, 3], SpinOnly);
+            // SAFETY: one thread, slot 0, one guard at a time.
+            (unsafe { lock.lock(0) })[1] = 5;
+            // SAFETY: as above.
+            let guard = unsafe { lock.lock(0) };
+            assert_eq!(&*guard, &[1, 5, 3]);
+            assert_eq!(format!("{guard:?}"), "[1, 5, 3]");
+        });
+    }
+
+    /// **`SpinOnly` spins and never parks**: the bound is never reached, and parking is refused if
+    /// it were.
+    #[test]
+    fn spin_only_never_reaches_its_bound_and_refuses_to_park() {
+        assert_eq!(SpinOnly.spin_limit(), u32::MAX);
+        assert!(!SpinOnly.can_park());
+    }
+
+    /// Counts parks and says when a waiter has entered the wait. Its park yields, so a waiter that
+    /// parks here keeps rechecking the lock and never needs a wake.
+    struct CountingParking {
+        spin_limit: u32,
+        can_park: bool,
+        waiting: std::sync::atomic::AtomicBool,
+        parks: AtomicU32,
+    }
+
+    impl Parking for CountingParking {
+        fn spin_limit(&self) -> u32 {
+            // `wait_for` reads the bound first, so this marks a waiter that has entered the wait.
+            self.waiting.store(true, Ordering::Release);
+            self.spin_limit
+        }
+        fn can_park(&self) -> bool {
+            self.can_park
+        }
+        fn park(&self) {
+            self.parks.fetch_add(1, Ordering::Relaxed);
+            thread::yield_now();
+        }
+        fn wake(&self, _slot: usize) {}
+    }
+
+    /// One waiter behind a holder that releases only once the waiter is in the wait. Returns how
+    /// many times the waiter parked.
+    fn parks_behind_a_holder(spin_limit: u32, can_park: bool) -> u32 {
+        let lock: &'static QueueLock<u32, CountingParking, 2> = Box::leak(Box::new(QueueLock::new(
+            0,
+            CountingParking {
+                spin_limit,
+                can_park,
+                waiting: std::sync::atomic::AtomicBool::new(false),
+                parks: AtomicU32::new(0),
+            },
+        )));
+        // SAFETY: this thread uses slot 0 and the waiter slot 1, each one guard at a time.
+        let held = unsafe { lock.lock(0) };
         // SAFETY: as above.
-        let guard = unsafe { lock.lock(0) };
-        assert_eq!(&*guard, &[1, 5, 3]);
-        assert_eq!(format!("{guard:?}"), "[1, 5, 3]");
+        let waiter = thread::spawn(move || *unsafe { lock.lock(1) } += 1);
+        while !lock.parking.waiting.load(Ordering::Acquire) {
+            thread::yield_now();
+        }
+        drop(held);
+        waiter.join().unwrap();
+        lock.parking.parks.load(Ordering::Relaxed)
+    }
+
+    /// **A waiter spins before it parks, and parks only where it may**: with the bound out of
+    /// reach it never parks, and with parking refused it never parks even past a bound of 0.
+    #[test]
+    fn a_waiter_parks_only_past_the_bound_and_only_where_parking_is_allowed() {
+        bounded("parks only past the bound", || {
+            assert_eq!(parks_behind_a_holder(u32::MAX, true), 0, "parked inside the bound");
+            assert_eq!(parks_behind_a_holder(0, false), 0, "parked where parking is refused");
+        });
     }
 
     /// **One slot retaking the lock walks the nodes**: each release hands the slot the node it

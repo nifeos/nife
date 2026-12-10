@@ -88,6 +88,10 @@ Loom is a dependency only under `--cfg loom`, so no ordinary build resolves or c
   one) must answer false from `can_park` then, and the waiter spins.
 - The three-taker model is bounded at one preemption, for the reason `test_and_set_lock` gives: at
   two, loom stops at its branch limit on spin-wait loops.
+- The host tests catch a release that skips its fence only when the lost wake-up happens in that
+  run, so the mutation gate can see that mutant survive. The loom model
+  `a_release_without_its_fence_loses_a_wake_up` shows the loss every time, and it, not the host
+  tests, is the fence's checker.
 - The crate's Kani harness builds its lock with the non-`const` twin the loom build uses, because
   Kani 0.68 stops with an internal error on the constant arrays the `const` one builds at run time.
 
