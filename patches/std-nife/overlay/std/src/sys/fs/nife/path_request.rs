@@ -107,7 +107,7 @@ pub(super) fn open_handle(path: &Path, opts: &OpenOptions) -> io::Result<(u64, u
 /// One `OPEN`, keeping both reply words: the handle, and the size ruling B put in the second.
 pub(super) fn open_reply(w0: u64, want: u64) -> io::Result<(u64, u64)> {
     let (r0, r1) = rt::call(FS, w0, want);
-    Ok((reply(r0)?, r1))
+    Ok((reply(r0).and_then(minted)?, r1))
 }
 
 /// Create the last name in `path` and return the handle. [`open_handle`]'s twin: the wire shape is
@@ -131,5 +131,5 @@ pub(super) fn create_handle(path: &Path, opts: &OpenOptions) -> io::Result<u64> 
         fsproto::directory::rights::CREATE | open_rights(opts),
     )?;
     p.put(name.as_bytes());
-    request(packed(proto::Operation::CREATE, at.0, name.len() as u64), 0)
+    request(packed(proto::Operation::CREATE, at.0, name.len() as u64), 0).and_then(minted)
 }

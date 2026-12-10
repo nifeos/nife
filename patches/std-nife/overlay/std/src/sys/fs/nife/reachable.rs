@@ -16,8 +16,8 @@ pub(super) static REACHABLE: AtomicU8 = AtomicU8::new(0);
 /// True if this process holds a directory capability.
 ///
 /// The probe must not touch the shared page: a program granted no directory has no page mapped,
-/// and writing a name into it would fault. So it is `FSTAT` on a handle number the server's table
-/// can never contain. An empty slot draws one of the kernel's small negatives (`NoSuchSlot` = -1,
+/// and writing a name into it would fault. So it is `FSTAT` on [`proto::NEVER_MINTED_HANDLE`], the
+/// one handle no server mints. An empty slot draws one of the kernel's small negatives (`NoSuchSlot` = -1,
 /// `WrongObject` = -2, `NotPermitted` = -3); a real server answers `-EBADF` (-9), a *reply*.
 ///
 /// `pub(crate)` for `sys/paths/nife.rs`, which needs the same fact for the same reason: naming a
