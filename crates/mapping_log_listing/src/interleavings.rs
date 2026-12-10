@@ -72,8 +72,8 @@ enum Listed {
     ReadFreedTable,
 }
 
-/// `LIST` as `kernel/src/revoke.rs` now has it: find the space and its record, and translate, all
-/// under one hold of the registry.
+/// `LIST` as `kernel/src/revoke.rs` has it (`next_mapped_page`): find the space, and walk its
+/// tables, all under one hold of the registry.
 fn list_under_the_lock(registry: &Mutex<Registry>, pages: &Pages) -> Listed {
     let registry = registry.lock().unwrap();
     let Some(space) = registry.space.as_ref() else {

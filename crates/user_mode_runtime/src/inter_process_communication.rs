@@ -67,8 +67,10 @@ pub fn survey_record(slot: u64, cursor: u64, record: u64) -> (i64, u64, u64) {
 
 /// **Read one entry of what this address space has mapped** (`address_space::LIST`, what a
 /// process-map tool lists). Returns `(next_cursor, virtual_address, kind)`: start at `cursor = 0`, feed
-/// each `next_cursor` back, and stop when [`moho_abi::survey::DONE`] comes back. [`survey`]'s twin,
-/// same three-word-out-of-one-`invoke` shape, one object type over.
+/// each `next_cursor` back, and stop when [`moho_abi::survey::DONE`] comes back. The cursor is a user
+/// address, the pages come in rising order, and an answer whose kind is the unmapped-gap kind names
+/// no page, only where to resume. [`survey`]'s twin, same three-word-out-of-one-`invoke` shape, one
+/// object type over.
 ///
 /// A negative first word is an [`moho_abi::Error`], and the one that matters is `NotPermitted`: this
 /// capability does not carry `ENUMERATE`, so the holder may map into the space but not list it.

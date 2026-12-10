@@ -470,10 +470,7 @@ fn a_corpse_does_not_keep_a_space_rooted_in_a_destroyed_region() {
     );
     let root = user_address_space_root(name).expect("premise: a corpse's space is still named");
     assert!(
-        !matches!(
-            crate::revoke::list_mapping(root, 0),
-            crate::revoke::Listing::Done
-        ),
+        crate::revoke::has_mapping_records(root) == Some(true),
         "premise: the corpse's space has mappings on record",
     );
 
@@ -484,10 +481,7 @@ fn a_corpse_does_not_keep_a_space_rooted_in_a_destroyed_region() {
         "a corpse kept a space whose root came from a region that has just been destroyed",
     );
     assert!(
-        matches!(
-            crate::revoke::list_mapping(root, 0),
-            crate::revoke::Listing::Done
-        ),
+        crate::revoke::has_mapping_records(root).is_none(),
         "the revocation registry still names a root, and log pages, its region gave back",
     );
 

@@ -2,8 +2,8 @@
 //! that loom searches under every interleaving. Run with `script/interleaving-check`.
 //!
 //! The kernel keeps one mapping log per address space under the `SPACES` lock
-//! (`kernel/src/revoke.rs`). `LIST` finds the next mapping record there and reads the space's page
-//! tables to learn the record's permissions. Two paths give those tables back while `LIST` may be
+//! (`kernel/src/revoke.rs`). `LIST` finds the space's log there, to know the space still lives,
+//! and walks the space's page tables for the next mapped page. Two paths give those tables back while `LIST` may be
 //! running on another core:
 //!
 //! - dropping the space, which forgets its log under `SPACES` and then destroys the region its
@@ -21,7 +21,9 @@
 //!
 //! - This is a model, not the kernel's code: it reconstructs the order of lock, lookup, read and
 //!   free, and loom checks that order. Nothing makes `kernel/src/revoke.rs` follow it except review
-//!   and the comment on `list_mapping`.
+//!   and the comment on `next_mapped_page`.
+//! - The model's space holds one mapping and walks two tables; the kernel's walk reads up to a
+//!   budget of entries across every level, all under the same one hold.
 //! - Loom models the locks' mutual exclusion; it says nothing about whether
 //!   `InterruptSafeMutualExclusionLock` delivers it (`nifeos/record:notes/interleaving.md`).
 //!

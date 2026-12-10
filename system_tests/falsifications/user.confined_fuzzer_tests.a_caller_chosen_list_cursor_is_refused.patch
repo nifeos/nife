@@ -2,71 +2,39 @@ Falsifies `system_tests::user::confined_fuzzer_tests::a_caller_chosen_list_curso
 
 Architecture: aarch64, riscv64, x86_64
 
-Every leg: the hunk is portable kernel code, in the revocation log.
+Every leg: the hunk is portable kernel code, in the `LIST` system call.
 
-The defect this milestone's confined fuzzer found live (2026-10-06 UTC, seed 0x14): `AddressSpace::
-LIST` passed its caller-supplied cursor straight into the revocation log's walk, and a cursor is
-only ever `page_phys | index` for a page in this space's own chain. A confined process naming any
-kernel-mapped page had it walked as a log page: a kernel data abort at best (what the fuzzer's
-random cursor produced, `FAR_EL1 0xffff1e1d3b968008`), and at worst the page's contents returned as
-mapping records, a kernel-memory read through a system call register. The fix (the chain-membership
-walk inside `revoke::list_mapping`'s one `SPACES` hold, refusing with `InvalidArgument` before
-anything follows the word) is what this patch removes.
+The defect: `AddressSpace::LIST` takes any word as its cursor and answers one that is not a user
+page address as the end of the listing, rather than refusing it. Since nifeos/nife#4686 (ruled A,
+2026-12-10 UTC) the cursor is a user virtual address, and a misaligned one, one in the kernel half or
+one past the user half is `InvalidArgument`. This patch drops the check in `address_space_list` and
+answers the walk's own refusal as `DONE`, so a caller that walks off the user half, or passes a
+stale word from before the change, is told the space ends there.
 
-Expected to fail: the direct assertion ("a LIST cursor this space never minted was followed rather
-than refused"); without the membership walk the kernel takes a data abort on the named page
-instead, which is the original finding's own shape. Replayed red on aarch64 on 2026-10-06 (UTC) by
-the lane for milestone 779 (fuzz the surface a confined process can reach).
+Expected to fail: the direct assertion ("LIST took the cursor 0x1001, which is not a user page
+address"), on every architecture.
 
-**Re-cut 2026-10-07 (UTC) by the lane for milestone 139 (drive the unsafe count down)**, when the
-log's walk moved behind `revoke::chain`, whose private cursor only the chain itself can set. The
-defect cannot be written outside that module any more, which is the point of the move, so this
-patch adds the one thing the fix took away, a walk that starts wherever its caller says
-(`LogChain::pages_from`), and has `list_mapping` follow the cursor with it. The build warns that
-`Listing::ForeignCursor` is never constructed; it does not fail. Replayed red on aarch64 the same day: the kernel took the data abort on the named page
-(`exceptions.rs:772`), the original finding's shape.
-
-diff --git a/kernel/src/revoke.rs b/kernel/src/revoke.rs
---- a/kernel/src/revoke.rs
-+++ b/kernel/src/revoke.rs
-@@ -179,6 +179,14 @@
-         pub(super) fn pages_mut(&mut self) -> Pages<'_> {
-             Pages {
-                 next: self.head,
-+                _chain: core::marker::PhantomData,
-+            }
-+        }
-+
-+        /// A walk that starts wherever the caller says, chain or not.
-+        pub(super) fn pages_from(&mut self, phys: u64) -> Pages<'_> {
-+            Pages {
-+                next: phys,
-                 _chain: core::marker::PhantomData,
-             }
-         }
-@@ -602,19 +610,12 @@
-     };
- 
-     const PAGE_MASK: u64 = !(page_frames::FRAME_BYTES - 1);
--    let mut chain = space.log.pages_mut().peekable();
--    let mut index = 0usize;
--    if cursor != 0 {
--        // The caller's word: find its page on this space's chain, walking from the head. The
--        // listing resumes from the page the check stopped on, so every page it follows is this
--        // chain's own.
--        let want = cursor & PAGE_MASK;
--        while chain.next_if(|(phys, _)| *phys != want).is_some() {}
--        if chain.peek().is_none() {
--            return Listing::ForeignCursor;
--        }
--        index = (cursor & !PAGE_MASK) as usize;
+diff --git a/kernel/src/system_call/address_space.rs b/kernel/src/system_call/address_space.rs
+--- a/kernel/src/system_call/address_space.rs
++++ b/kernel/src/system_call/address_space.rs
+@@ -323,9 +323,7 @@
+ fn address_space_list(frame: &mut TrapFrame, name: u64, cursor: u64) -> Result<i64, Error> {
+     type Format = crate::arch::mmu::Format;
+     let end = <Format as page_tables::PageFormat>::LOW_HALF_MAPPING_END;
+-    if cursor != end && !page_tables::is_user_page_virtual_address::<Format>(cursor) {
+-        return Err(Error::InvalidArgument);
 -    }
-+    let mut index = (cursor & !PAGE_MASK) as usize;
-+    let chain = if cursor == 0 {
-+        space.log.pages_mut()
-+    } else {
-+        space.log.pages_from(cursor & PAGE_MASK)
-+    };
- 
-     for (page_phys, page) in chain {
-         while index < page.used as usize {
++    let _ = end;
+     let done = |frame: &mut TrapFrame| {
+         frame.set_arg(1, 0);
+         frame.set_arg(2, 0);
+@@ -358,8 +356,7 @@
+                 frame.set_arg(2, UNMAPPED_GAP);
+                 Ok(resume as i64)
+             }
+-            // The cursor passed the check above, so the walk refuses nothing it is handed.
+-            Some(Err(_)) => Err(Error::InvalidArgument),
++            Some(Err(_)) => done(frame),
+         }
+     })
+ }

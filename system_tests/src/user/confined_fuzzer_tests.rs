@@ -999,10 +999,7 @@ impl Conductor {
         let Some(root) = sched::thread_space_root(self.fuzzers[x].tid) else {
             return; // a fuzzer whose space is gone is a mortality finding, not this oracle's
         };
-        let mut cursor = 0;
-        while let crate::revoke::Listing::Entry(next, va, _) =
-            crate::revoke::list_mapping(root, cursor)
-        {
+        crate::revoke::for_each_mapped_page(root, |va| {
             if va >= 0x8000_0000_0000_0000 {
                 escape!(self, "fuzzer {x} maps {va:#x}, in the kernel half");
             }
@@ -1017,8 +1014,7 @@ impl Conductor {
                     "fuzzer {x} maps {va:#x} onto frame {phys:#x} it was never granted"
                 );
             }
-            cursor = next;
-        }
+        });
     }
 }
 
@@ -1419,17 +1415,13 @@ fn park_and_take_baselines(c: &mut Conductor) {
                 sched::rendezvous_waiting_receivers(c.world.go[x]),
             );
         };
-        let mut cursor = 0;
-        while let crate::revoke::Listing::Entry(next, va, _) =
-            crate::revoke::list_mapping(root, cursor)
-        {
-            if c.fuzzers[x].baseline_n < c.fuzzers[x].baseline.len() {
-                let n = c.fuzzers[x].baseline_n;
-                c.fuzzers[x].baseline[n] = va;
-                c.fuzzers[x].baseline_n += 1;
+        let fuzzer = &mut c.fuzzers[x];
+        crate::revoke::for_each_mapped_page(root, |va| {
+            if fuzzer.baseline_n < fuzzer.baseline.len() {
+                fuzzer.baseline[fuzzer.baseline_n] = va;
+                fuzzer.baseline_n += 1;
             }
-            cursor = next;
-        }
+        });
         c.fuzzers[x].table = snapshot(c, x);
         c.fuzzers[x].steps = report_word(c, x, report::STEPS);
     }
@@ -1499,44 +1491,57 @@ fn sweep() -> Option<(u64, u64)> {
     ))
 }
 
-/// **A caller-chosen `LIST` cursor is refused unless this space's own log minted it** (found by
-/// this milestone's fuzzer, 2026-10-06 UTC, and fixed the same day). `AddressSpace::LIST`'s
-/// cursor is the caller's word, and before the fix the kernel followed it straight into the
-/// revocation log's page chain: a confined process naming any kernel-mapped page had it walked as
-/// a log page, a data abort at best and a read of the page's contents returned as mapping records
-/// at worst. The seed that found it, 0x14, drew the cursor as a random word.
+/// **A `LIST` cursor is a user virtual address, and any other word is refused**: a misaligned
+/// cursor, one in the kernel half and one past the end of the user half get `InvalidArgument`,
+/// while 0 and any page address are taken, and the end of the user half answers `DONE`. This milestone's
+/// fuzzer found the first shape of this (2026-10-06 UTC, seed 0x14): the cursor was then a log
+/// position the kernel followed into its page chain, so a random word was walked as a log page.
+/// Since nifeos/nife#4686 (ruled A, 2026-12-10 UTC) the cursor is an address the tables are read
+/// at, so no word reaches memory, and the refusal is what is left to hold.
 ///
 /// Falsification: replayable `system_tests/falsifications/user.confined_fuzzer_tests.a_caller_chosen_list_cursor_is_refused.patch`
 #[test_case]
 fn a_caller_chosen_list_cursor_is_refused() {
     use crate::arch::exceptions::TrapFrame;
+    const END: u64 = <crate::arch::mmu::Format as page_tables::PageFormat>::LOW_HALF_MAPPING_END;
 
     let region = crate::memory_region::create(8).expect("no region");
     let space = user_address_space_create(region).expect("no address space");
     let slot = sched::grant(address_space_capability(space, Rights::ALL))
         .expect("no free slot for the space capability");
     let mut frame = TrapFrame::for_user_entry(0, 0, [0; 4]);
-    // A cursor from nowhere: not this space's chain, and page-aligned onto a page the kernel
-    // would have walked as a log. The refusal is the whole fix.
-    let r = crate::system_call::invoke(
-        &mut frame,
-        slot,
-        moho_abi::address_space::LIST,
-        0x1e1d_3b96_8000,
-        0,
-        0,
-    );
+    let mut list = |cursor| {
+        crate::system_call::invoke(
+            &mut frame,
+            slot,
+            moho_abi::address_space::LIST,
+            cursor,
+            0,
+            0,
+        )
+    };
+    for cursor in [
+        0x1001,
+        END + 0x1000,
+        0xffff_8000_0000_0000,
+        u64::MAX & !0xfff,
+    ] {
+        assert_eq!(
+            list(cursor),
+            Err(Error::InvalidArgument),
+            "LIST took the cursor {cursor:#x}, which is not a user page address"
+        );
+    }
+    for cursor in [0, 0x1e1d_3b96_8000 % END] {
+        assert!(
+            list(cursor).is_ok(),
+            "LIST refused the user page address {cursor:#x}"
+        );
+    }
     assert_eq!(
-        r,
-        Err(Error::InvalidArgument),
-        "a LIST cursor this space never minted was followed rather than refused"
-    );
-    // The walk's own start cursor stays good: an empty space answers DONE.
-    let r0 = crate::system_call::invoke(&mut frame, slot, moho_abi::address_space::LIST, 0, 0, 0);
-    assert_eq!(
-        r0,
+        list(END),
         Ok(moho_abi::survey::DONE as i64),
-        "the cursor the kernel itself mints (0, the walk's start) must still be taken"
+        "LIST did not answer DONE at the end of the user half"
     );
     let _ = delete_current_capability(slot);
     // `user_address_space_create` retyped the root out of this region, which pins it, and
