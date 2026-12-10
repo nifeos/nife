@@ -1,9 +1,9 @@
-//! **The ring's sizes and its accounting**: what OPEN's sizes become after the driver adjusts
-//! them, where a WRITE's frames go, and how many of the frames played were the client's and how
+//! **The ring's sizes and its accounting**: what `OPEN`'s sizes become after the driver adjusts
+//! them, where a `WRITE`'s frames go, and how many of the frames played were the client's and how
 //! many were silence.
 //!
 //! The ring is `blocks` blocks of `block_frames` frames, and the engine plays them in order,
-//! looping. Frames are counted by absolute position from START, so a position's slot is its
+//! looping. Frames are counted by absolute position from `START`, so a position's slot is its
 //! remainder by the ring size. The engine is always inside one block, the block in flight; a
 //! client's frames never go into it, only into the blocks after it, so what a block will play is
 //! fixed the moment it enters flight. A frame of that block the client did not write is zero,
@@ -76,7 +76,7 @@ const fn nearest(numerator: u64, denominator: u64) -> u64 {
     (numerator + denominator / 2) / denominator
 }
 
-/// **The ring OPEN gets**: the sizes asked for, each 0 for the driver's default, adjusted to
+/// **The ring `OPEN` gets**: the sizes asked for, each 0 for the driver's default, adjusted to
 /// `limits` at `rate_hertz` and `frame_bytes`. The block is set first: the one asked for, or 20
 /// milliseconds, held between the shortest the contract allows and the largest that fits
 /// `minimum_ring_blocks` times in the ring. Then the ring: the whole number of those blocks
@@ -279,7 +279,7 @@ impl Ring {
         }
     }
 
-    /// **START**: both counters to zero and block 0 in flight. The driver then starts the engine.
+    /// **`START`**: both counters to zero and block 0 in flight. The driver then starts the engine.
     ///
     /// Name: provisional.
     pub const fn start(&mut self) {
@@ -327,8 +327,8 @@ impl Ring {
         Finished { first_slot, count }
     }
 
-    /// **STOP, once the block in flight has finished**: the engine halted, the ring emptied. The
-    /// driver zeroes every slot. The counters keep their values until the next START.
+    /// **`STOP`, once the block in flight has finished**: the engine halted, the ring emptied. The
+    /// driver zeroes every slot. The counters keep their values until the next `START`.
     ///
     /// Name: provisional.
     pub const fn stop(&mut self) {
@@ -338,8 +338,8 @@ impl Ring {
         self.in_flight_written = 0;
     }
 
-    /// **POSITION**: the client's frames played and the silence played, each counted when its
-    /// block finishes. Their sum is every frame played since START.
+    /// **`POSITION`**: the client's frames played and the silence played, each counted when its
+    /// block finishes. Their sum is every frame played since `START`.
     ///
     /// Name: provisional.
     #[must_use]
@@ -581,7 +581,7 @@ mod tests {
     }
 
     #[test]
-    fn underrun_counts_silence() {
+    fn a_late_client_counts_silence() {
         let mut ring = small_ring();
         ring.write(150);
         ring.start();

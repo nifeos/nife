@@ -4,7 +4,7 @@
 //! It has two registers: a sample port and a control word. Each stereo frame is one 32-bit store
 //! to the port, and the converter turns each sample into a pulse width over a period of
 //! [`PERIOD_CLOCKS`] core clocks, divided again by the control word's divider. It raises no
-//! interrupt; the DMA engine feeds it through handshake [`DMA_HANDSHAKE`]. The register meanings come
+//! interrupt; the DMA engine feeds it through handshake [`DIRECT_MEMORY_ACCESS_HANDSHAKE`]. The register meanings come
 //! from Linux's `sound/soc/starfive/jh7110_pwmdac.c`, read for facts only; the clock, reset and
 //! pin-mux facts come from the JH7110 technical reference manual, cited by table.
 //!
@@ -113,7 +113,7 @@ pub const PERIOD_CLOCKS: u64 = 256;
 /// `dmas` property.
 ///
 /// Name: provisional.
-pub const DMA_HANDSHAKE: u32 = 22;
+pub const DIRECT_MEMORY_ACCESS_HANDSHAKE: u32 = 22;
 
 /// **The control word that runs the converter at `divider`**: enabled, 8-bit width, the pulse
 /// centered, the divider, the top bit inverted, no shift. `None` for a divider of 0 or past
@@ -167,7 +167,7 @@ pub const fn nearest_divider(core_hertz: u64, wanted_hertz: u64) -> u32 {
     best
 }
 
-/// **The core clock's rate**, from PLL2's rate and the two dividers between it and the
+/// **The core clock's rate**, from the rate of phase-locked loop (PLL) 2 and the two dividers between it and the
 /// converter: `clk_audio_root` (system clock word `0x40`, the manual's table 2-66, divider 2 to 8)
 /// and `clk_u0_pwmdac_core` (word `0x278`, table 2-208, divider 12 to 256). Each divider is the
 /// word's bits 23:0. `None` for a divider of 0.
@@ -216,7 +216,7 @@ pub const RIGHT_OUTPUT_SIGNAL: u32 = 29;
 /// The system pin mux's base, `0x1304_0000`, the `System IOMUX` row of the manual's memory map.
 ///
 /// Name: provisional.
-pub const PIN_MUX_BASE_PHYSICAL_ADDRESS: u64 = 0x1304_0000;
+pub const PIN_MULTIPLEXER_BASE_PHYSICAL_ADDRESS: u64 = 0x1304_0000;
 
 /// The first output-enable word, `FMUX 0`: each word holds four pads, one byte each, a six-bit
 /// enable-signal index in the low bits of its byte. The manual's table 2-587 (`FMUX 8`, offset
@@ -297,7 +297,7 @@ pub const fn pin_routing() -> [FieldStore; 4] {
 mod tests {
     use super::*;
 
-    /// PLL2's rate under Linux's only preset, 1188 MHz.
+    /// PLL2's rate under Linux's only preset, 1,188 megahertz.
     const PHASE_LOCKED_LOOP_2_HERTZ: u64 = 1_188_000_000;
 
     #[test]
@@ -321,7 +321,7 @@ mod tests {
 
     #[test]
     fn the_recorded_clocks_give_48_340_hertz() {
-        // PLL2 at 1188 MHz, divided by 8 and 12, is 12.375 MHz; over 256 that is 48,339.84 Hz.
+        // PLL2 at 1,188 megahertz, divided by 8 and 12, is 12.375 MHz; over 256 that is 48,339.84 Hz.
         let core = core_clock_hertz(PHASE_LOCKED_LOOP_2_HERTZ, 8, 12).unwrap();
         assert_eq!(core, 12_375_000);
         assert_eq!(nearest_divider(core, 48_000), 1);

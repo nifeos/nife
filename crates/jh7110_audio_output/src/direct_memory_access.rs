@@ -1,8 +1,8 @@
-//! **The part of the AXI DMA engine the driver uses**: one channel walking a looping chain of
+//! **The part of the DMA engine the driver uses**: one channel walking a looping chain of
 //! descriptors, one per block of the ring, each moving the block's frames to the converter's
 //! sample port one 32-bit frame at a time, paced by the converter's handshake.
 //!
-//! The engine is a Synopsys `DesignWare` AXI DMA controller (`snps,axi-dma-1.01a` in Linux's
+//! The engine is a Synopsys `DesignWare AXI DMA` controller (`snps,axi-dma-1.01a` in Linux's
 //! `jh7110.dtsi`, which binds `starfive,jh7110-axi-dma`), at `0x1605_0000`. The manual names it
 //! (`DW_DMAC`) and gives its clocks and resets but not its registers. The offsets, fields and
 //! descriptor layout here follow Zephyr's `drivers/dma/dma_dw_axi.c` (Apache-2.0, commit
@@ -180,7 +180,8 @@ const CONFIGURATION_MEMORY_TO_PERIPHERAL: u64 = 1 << 32;
 #[must_use]
 pub const fn playback_configuration() -> u64 {
     CONFIGURATION_LINKED_LIST
-        | (converter::DMA_HANDSHAKE as u64) << CONFIGURATION_DESTINATION_HANDSHAKE_SHIFT
+        | (converter::DIRECT_MEMORY_ACCESS_HANDSHAKE as u64)
+            << CONFIGURATION_DESTINATION_HANDSHAKE_SHIFT
         | CONFIGURATION_MEMORY_TO_PERIPHERAL
 }
 
@@ -224,7 +225,7 @@ pub const DESCRIPTOR_BYTES: u64 = 64;
 /// descriptor valid again.
 ///
 /// Name: provisional.
-pub const DESCRIPTOR_CONTROL_OFFSET: u64 = 32;
+pub const DESCRIPTOR_CONTROL_OFFSET_BYTES: u64 = 32;
 
 /// **One descriptor, as eight little-endian 64-bit words**: source, destination, items minus one,
 /// next descriptor, control, and three words the engine writes back. Zephyr's `struct dma_lli`.
@@ -274,7 +275,7 @@ pub enum ChainError {
     /// A block of no frames, or more than [`MAXIMUM_BLOCK_ITEMS`].
     BlockSize,
     /// The descriptors are not 64-byte aligned, or the ring not 4-byte aligned.
-    Misaligned,
+    NotAligned,
     /// The descriptors or the ring leave the DMA region, or the two overlap.
     OutsideRegion,
 }
@@ -282,8 +283,7 @@ pub enum ChainError {
 /// **The looping chain**: `blocks` descriptors at `descriptors`, descriptor `i` moving block `i`
 /// of the ring at `ring` to the converter's sample port and linking to descriptor `i + 1`, the
 /// last linking to the first. Every address it hands the engine lies in the DMA region it was
-/// built for. That is how the driver keeps the promise of §86 (whether an NVMe driver can leave
-/// the kernel) that a driver's DMA stays in its own region.
+/// built for. That is how the driver keeps its DMA inside its own region.
 ///
 /// Name: provisional.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -319,7 +319,7 @@ impl LoopingChain {
             return Err(ChainError::BlockSize);
         }
         if !descriptors.is_multiple_of(DESCRIPTOR_BYTES) || !ring.is_multiple_of(4) {
-            return Err(ChainError::Misaligned);
+            return Err(ChainError::NotAligned);
         }
         let descriptor_bytes = u64::from(blocks) * DESCRIPTOR_BYTES;
         let ring_bytes = u64::from(blocks) * u64::from(block_frames) * 4;
@@ -358,7 +358,7 @@ impl LoopingChain {
     ///
     /// Name: provisional.
     #[must_use]
-    pub const fn descriptor_address(&self, index: u32) -> u64 {
+    pub const fn descriptor_physical_address(&self, index: u32) -> u64 {
         self.descriptors + (index % self.blocks) as u64 * DESCRIPTOR_BYTES
     }
 
@@ -366,7 +366,7 @@ impl LoopingChain {
     ///
     /// Name: provisional.
     #[must_use]
-    pub const fn block_address(&self, index: u32) -> u64 {
+    pub const fn block_physical_address(&self, index: u32) -> u64 {
         self.ring + (index % self.blocks) as u64 * self.block_frames as u64 * 4
     }
 
@@ -376,10 +376,10 @@ impl LoopingChain {
     #[must_use]
     pub const fn descriptor(&self, index: u32) -> Descriptor {
         Descriptor {
-            source: self.block_address(index),
+            source: self.block_physical_address(index),
             destination: converter::BASE_PHYSICAL_ADDRESS + converter::SAMPLE_PORT as u64,
             items: self.block_frames,
-            next: self.descriptor_address(index + 1),
+            next: self.descriptor_physical_address(index + 1),
             control: PLAYBACK_CONTROL,
         }
     }
@@ -393,11 +393,11 @@ impl LoopingChain {
     /// Name: provisional.
     #[must_use]
     pub const fn block_at(&self, link_pointer: u64) -> Option<u32> {
-        let address = link_pointer & !(DESCRIPTOR_BYTES - 1);
-        if address < self.descriptors {
+        let physical_address = link_pointer & !(DESCRIPTOR_BYTES - 1);
+        if physical_address < self.descriptors {
             return None;
         }
-        let index = (address - self.descriptors) / DESCRIPTOR_BYTES;
+        let index = (physical_address - self.descriptors) / DESCRIPTOR_BYTES;
         if index < self.blocks as u64 {
             Some(index as u32)
         } else {
@@ -406,7 +406,7 @@ impl LoopingChain {
     }
 
     /// The stores that start the engine at block 0, in order: the engine on, the channel's
-    /// configuration, its link pointer, the block and error interrupts recorded and signalled,
+    /// configuration, its link pointer, the block and error interrupts recorded and signaled,
     /// then the channel enabled. Each is a byte offset from [`BASE_PHYSICAL_ADDRESS`] and a 64-bit
     /// value. The descriptors must already be in memory.
     ///
@@ -420,7 +420,10 @@ impl LoopingChain {
                 CONFIGURATION_ENABLE | CONFIGURATION_INTERRUPT_ENABLE,
             ),
             (channel_configuration(CHANNEL), playback_configuration()),
-            (channel_link_pointer(CHANNEL), self.descriptor_address(0)),
+            (
+                channel_link_pointer(CHANNEL),
+                self.descriptor_physical_address(0),
+            ),
             (channel_interrupt_status_enable(CHANNEL), interrupts),
             (channel_interrupt_signal_enable(CHANNEL), interrupts),
             (CHANNEL_ENABLE, channel_enable(CHANNEL)),
@@ -428,7 +431,7 @@ impl LoopingChain {
     }
 
     /// The store that halts the channel. The driver makes it at a block's interrupt, so the block
-    /// that interrupt reported has finished, as the contract's STOP asks.
+    /// that interrupt reported has finished, as the contract's `STOP` asks.
     ///
     /// Name: provisional.
     #[must_use]
@@ -442,11 +445,11 @@ mod tests {
     use super::*;
 
     const REGION: u64 = 0x8000_0000;
-    const REGION_SIZE: u64 = 0x2_0000;
+    const REGION_BYTES: u64 = 0x2_0000;
 
     fn chain() -> LoopingChain {
         // The contract's example geometry: eight blocks of 960 frames.
-        LoopingChain::new(REGION, REGION_SIZE, REGION, REGION + 0x1000, 960, 8).unwrap()
+        LoopingChain::new(REGION, REGION_BYTES, REGION, REGION + 0x1000, 960, 8).unwrap()
     }
 
     #[test]
@@ -503,9 +506,12 @@ mod tests {
         assert_eq!(last.source, REGION + 0x1000 + 7 * 960 * 4);
         assert_eq!(last.next, REGION);
         for index in 0..8 {
-            assert_eq!(chain.block_at(chain.descriptor_address(index)), Some(index));
             assert_eq!(
-                chain.block_at(chain.descriptor_address(index) | 0x3f),
+                chain.block_at(chain.descriptor_physical_address(index)),
+                Some(index)
+            );
+            assert_eq!(
+                chain.block_at(chain.descriptor_physical_address(index) | 0x3f),
                 Some(index)
             );
         }
@@ -518,19 +524,19 @@ mod tests {
     }
 
     #[test]
-    fn every_engine_address_stays_in_the_region() {
+    fn every_engine_physical_address_stays_in_the_region() {
         let chain = chain();
         for index in 0..8 {
             let descriptor = chain.descriptor(index);
             assert!(direct_memory_access_validator::is_in_region(
                 REGION,
-                REGION_SIZE,
+                REGION_BYTES,
                 descriptor.source,
                 960 * 4
             ));
             assert!(direct_memory_access_validator::is_in_region(
                 REGION,
-                REGION_SIZE,
+                REGION_BYTES,
                 descriptor.next,
                 DESCRIPTOR_BYTES
             ));
@@ -540,7 +546,7 @@ mod tests {
     #[test]
     fn bad_chains_are_refused() {
         let new = |descriptors, ring, frames, blocks| {
-            LoopingChain::new(REGION, REGION_SIZE, descriptors, ring, frames, blocks)
+            LoopingChain::new(REGION, REGION_BYTES, descriptors, ring, frames, blocks)
         };
         assert_eq!(
             new(REGION, REGION + 0x1000, 960, 1),
@@ -556,11 +562,11 @@ mod tests {
         );
         assert_eq!(
             new(REGION + 8, REGION + 0x1000, 960, 2),
-            Err(ChainError::Misaligned)
+            Err(ChainError::NotAligned)
         );
         assert_eq!(
             new(REGION, REGION + 0x1002, 960, 2),
-            Err(ChainError::Misaligned)
+            Err(ChainError::NotAligned)
         );
         // Overlapping: the ring starts inside the descriptors.
         assert_eq!(
@@ -569,7 +575,7 @@ mod tests {
         );
         // The ring runs past the region's end.
         assert_eq!(
-            new(REGION, REGION + REGION_SIZE - 4, 960, 2),
+            new(REGION, REGION + REGION_BYTES - 4, 960, 2),
             Err(ChainError::OutsideRegion)
         );
         // Before the region.
