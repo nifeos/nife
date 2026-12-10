@@ -233,13 +233,12 @@ pub fn user_address_space_map(
 
 /// The root table of a space the registry names, bound or not.
 ///
-/// Built for tests (so a walker can ask what a space really maps) and now also
-/// `moho_abi::address_space::LIST`'s way in (milestone 126 (the `procps` package)'s `pmap`, DECISIONS §114 (`pmap` gets its listing)): the system call handler
-/// resolves the capability's `name` to a root here before consulting `revoke::list_mapping` and
-/// `arch::mmu::translate_at`. `None` once the space is gone: its thread was reaped or its region
-/// destroyed (§249). A `LIST` against a capability that outlived its space reads as "nothing to
-/// report," the same as an empty space, because the capability itself was never refused and the
-/// kernel has nothing left to say about where it used to point.
+/// For tests, so a walker can ask what a space really maps. `None` once the space is gone: its
+/// thread was reaped or its region destroyed (§249). The root is only a number once the lock
+/// drops: the space can die and its root page go to another space, so a caller that acts on the
+/// root resolves it under [`with_user_address_space`] instead, as `moho_abi::address_space::LIST`
+/// does.
+#[cfg(any(test, feature = "system_tests"))]
 pub fn user_address_space_root(name: u64) -> Option<u64> {
     USER_SPACES
         .lock()
