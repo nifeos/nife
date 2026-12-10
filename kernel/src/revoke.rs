@@ -575,73 +575,85 @@ impl MappingHold {
     }
 }
 
-/// What one [`list_mapping`] call found: one entry to show, the end of the listing, or a cursor
-/// this space's own log never minted, which the system call layer refuses rather than walks.
+/// **The first page `root`'s space maps at or above `cursor`, reading at most `budget` page-table
+/// entries**, for `moho_abi::address_space::LIST` (nifeos/record:design/decisions/0114-aspace-enumerate.md):
+/// `arch::mmu::next_mapped_at`, run while this space's log is found under `SPACES`. `None` when
+/// no live space has `root` (a teardown raced the call), which the system call layer answers as
+/// `DONE`. See nifeos/record:notes/mapping-log.md.
 ///
-/// Name: provisional (the lane for milestone 779 (fuzz the surface a confined process can
-/// reach), 2026-10-06 UTC); calef names public types.
-pub enum Listing {
-    /// One mapping record: the cursor to resume with, its `va`, and the leaf's flags as the space's
-    /// tables held them while `SPACES` was held, or `None` when `va` no longer translates (a
-    /// revoke or an `UNMAP` took the leaf and left the record).
-    Entry(u64, u64, Option<page_tables::Flags>),
-    /// The listing is exhausted, or the space is gone (a race with teardown, or a stale cursor
-    /// from a caller that kept one past the space's life): nothing to report. Not a refusal;
-    /// the system call layer already checked the capability before calling here.
-    Done,
-    /// The cursor names a log page this space's chain never held. The system call layer refuses it
-    /// rather than walking it.
-    ForeignCursor,
+/// Takes `SPACES` across the lookup and the walk. The space's tables stay live only while `SPACES`
+/// is held: `AddressSpace::drop` forgets the root under it before the region that holds them goes
+/// back, and [`revoke_region`] cuts a table out under it before that table's region goes back. So a
+/// caller never walks the tables itself, after this returns (`crates/mapping_log_listing` models
+/// the rule).
+///
+/// Name: provisional, minted 2026-12-10 (UTC) by milestone/1248-list-cursor-is-a-user-address.
+pub fn next_mapped_page(
+    root: u64,
+    cursor: u64,
+    budget: usize,
+) -> Option<Result<page_tables::NextMapped, page_tables::MapError>> {
+    let mut spaces = SPACES.lock();
+    spaces.live_mut().find(|s| s.root == root)?;
+    Some(mmu::next_mapped_at(root, cursor, budget))
 }
 
-/// One entry of what `root` has mapped, resuming from `cursor`, for `moho_abi::address_space::LIST`
-/// (nifeos/record:design/decisions/0114-aspace-enumerate.md). Start at 0 and feed each returned cursor back. A
-/// cursor is a log page's address OR'd with an index, checked for membership in this space's chain
-/// before anything follows it. A slot reused between calls can show the wrong mapping
-/// (`crates/pmap`'s `BUGS`). See nifeos/record:notes/mapping-log.md.
+/// **Does `root`'s log hold a mapping record for `va`?** For tests, which tell a page the tables
+/// map from a page the log records.
 ///
-/// Takes `SPACES` across the lookup, the membership check, the walk and the translation of the
-/// entry's `va`. The space's tables stay live only while `SPACES` is held: `AddressSpace::drop`
-/// forgets the root under it before the region that holds them goes back, and [`revoke_region`]
-/// cuts a table out under it before that table's region goes back. So a caller never walks the
-/// tables itself, after this returns.
-pub fn list_mapping(root: u64, cursor: u64) -> Listing {
+/// Takes `SPACES`.
+///
+/// Name: provisional, minted 2026-12-10 (UTC) by milestone/1248-list-cursor-is-a-user-address.
+#[cfg(any(test, feature = "system_tests"))]
+pub fn records_mapping_at(root: u64, va: u64) -> bool {
     let mut spaces = SPACES.lock();
     let Some(space) = spaces.live_mut().find(|s| s.root == root) else {
-        return Listing::Done;
+        return false;
     };
+    space
+        .log
+        .pages_mut()
+        .any(|(_, page)| page.used_mut().iter().any(|e| e.is_mapping() && e.va == va))
+}
 
-    const PAGE_MASK: u64 = !(page_frames::FRAME_BYTES - 1);
-    let mut chain = space.log.pages_mut().peekable();
-    let mut index = 0usize;
-    if cursor != 0 {
-        // The caller's word: find its page on this space's chain, walking from the head. The
-        // listing resumes from the page the check stopped on, so every page it follows is this
-        // chain's own.
-        let want = cursor & PAGE_MASK;
-        while chain.next_if(|(phys, _)| *phys != want).is_some() {}
-        if chain.peek().is_none() {
-            return Listing::ForeignCursor;
-        }
-        index = (cursor & !PAGE_MASK) as usize;
-    }
+/// **Does `root`'s log hold any record?** `None` when no live space has `root`. For tests, which
+/// tell a space with mappings on record from an empty one, and from a root the registry forgot.
+///
+/// Takes `SPACES`.
+///
+/// Name: provisional, minted 2026-12-10 (UTC) by milestone/1248-list-cursor-is-a-user-address.
+#[cfg(feature = "system_tests")]
+pub fn has_mapping_records(root: u64) -> Option<bool> {
+    let mut spaces = SPACES.lock();
+    let space = spaces.live_mut().find(|s| s.root == root)?;
+    Some(
+        space
+            .log
+            .pages_mut()
+            .any(|(_, page)| page.used_mut().iter().any(|e| e.is_mapping())),
+    )
+}
 
-    for (page_phys, page) in chain {
-        while index < page.used as usize {
-            let entry = page.entries[index];
-            index += 1;
-            // A table record is not something the space maps, so `LIST` never shows one.
-            if entry.is_mapping() {
-                // `page_phys` is never 0, so `page_phys | index` resumes correctly even when
-                // `index` has walked off the end of this page: the next call falls through to
-                // `Listing::Done`.
-                let leaf = mmu::translate_at(root, entry.va).map(|(_, flags)| flags);
-                return Listing::Entry(page_phys | index as u64, entry.va, leaf);
+/// **Call `each` with every page `root`'s tables map, in rising address order**, through
+/// [`next_mapped_page`] a budget at a time, as `LIST` would. For tests. Nothing when no live space
+/// has `root`.
+///
+/// Name: provisional, minted 2026-12-10 (UTC) by milestone/1248-list-cursor-is-a-user-address.
+#[cfg(feature = "system_tests")]
+pub fn for_each_mapped_page(root: u64, mut each: impl FnMut(u64)) {
+    let mut cursor = 0;
+    loop {
+        match next_mapped_page(root, cursor, 512) {
+            Some(Ok(page_tables::NextMapped::Page {
+                virtual_address, ..
+            })) => {
+                each(virtual_address);
+                cursor = virtual_address + page_tables::PAGE_SIZE;
             }
+            Some(Ok(page_tables::NextMapped::Gap { resume })) => cursor = resume,
+            _ => return,
         }
-        index = 0;
     }
-    Listing::Done
 }
 
 /// **Hand `paid` each page table `root`'s space built for an address in `vas`**: the table page of
@@ -1376,25 +1388,30 @@ mod tests {
         crate::memory_region::destroy(payer);
     }
 
-    /// `list_mapping` walks a full log page and the one after it: a space with more mappings than
-    /// one log page holds lists every one exactly once. Only the head of a chain is ever partly
-    /// filled, so the pages behind it are full, and a walk that read one slot past a page's used
-    /// count would index past the end of a full one.
+    /// **A listing shows every page, however many records the log holds**: a space with more
+    /// mappings than one log page holds lists every one exactly once, in rising address order. The
+    /// listing reads the tables, so a record past the first log page is no different from one on
+    /// it, and this holds the walk to that.
     #[test_case]
     fn a_listing_crosses_a_full_log_page() {
         const MAPPINGS: u64 = LOG_ENTRIES as u64 + 30;
         let mut space = AddressSpace::new(8).expect("no space");
         let count = |root| {
             let (mut cursor, mut listed) = (0, 0u64);
-            while let Listing::Entry(next, _, _) = list_mapping(root, cursor) {
-                listed += 1;
-                cursor = next;
-                assert!(
-                    listed <= MAPPINGS + LOG_ENTRIES as u64,
-                    "the listing did not end"
-                );
+            loop {
+                match next_mapped_page(root, cursor, 512).expect("the space is live") {
+                    Ok(page_tables::NextMapped::Page {
+                        virtual_address, ..
+                    }) => {
+                        assert!(virtual_address >= cursor, "the listing went back");
+                        listed += 1;
+                        cursor = virtual_address + page_frames::FRAME_BYTES;
+                    }
+                    Ok(page_tables::NextMapped::Gap { resume }) => cursor = resume,
+                    Ok(page_tables::NextMapped::End) => return listed,
+                    Err(e) => panic!("the listing refused its own cursor {cursor:#x}: {e}"),
+                }
             }
-            listed
         };
         // A new space already maps its current-CPU page; the aliases are counted past it.
         let before = count(space.root());

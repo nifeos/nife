@@ -176,6 +176,7 @@ fn a_viewer_sees_every_mapping_and_can_touch_none_of_it() {
     assert!(
         l.rows().contains(&pmap::Row {
             va: CODE_VA,
+            end: CODE_VA + page_frames::FRAME_BYTES,
             kind: moho_abi::address_space::MAP_CODE
         }),
         "{:?}",
@@ -184,6 +185,7 @@ fn a_viewer_sees_every_mapping_and_can_touch_none_of_it() {
     assert!(
         l.rows().contains(&pmap::Row {
             va: RW_VA,
+            end: RW_VA + page_frames::FRAME_BYTES,
             kind: moho_abi::address_space::MAP_READ_WRITE
         }),
         "{:?}",
@@ -192,6 +194,7 @@ fn a_viewer_sees_every_mapping_and_can_touch_none_of_it() {
     assert!(
         l.rows().contains(&pmap::Row {
             va: RO_VA,
+            end: RO_VA + page_frames::FRAME_BYTES,
             kind: moho_abi::address_space::MAP_READ_ONLY
         }),
         "{:?}",
@@ -307,4 +310,109 @@ fn a_capability_outliving_its_space_reads_as_empty() {
     assert_eq!(list(viewer, 0), (moho_abi::survey::DONE as i64, 0, 0));
 
     tidy(&[viewer, builder, f], &[space_region, frame_region]);
+}
+
+/// **Neighboring pages of one kind list as one range, in rising address order**, through the real
+/// dispatcher: two read-only pages side by side are one row, and a code page after them is the next.
+///
+/// Falsification: unfalsified. No replay patch exists yet. The merge it checks is pmap's own, and
+/// pmap's host test `neighbors_of_one_kind_are_one_row` fails when `collect` stops widening a row.
+#[test_case]
+fn neighbors_of_one_kind_list_as_one_range() {
+    let (name, space_region) = arena_space();
+    let builder = hold_builder(name);
+    let viewer = hold_viewer(name);
+    const BASE: u64 = moho_abi::layout::PAIR_PAGES
+        .page(memory_address_kinds::VirtualCpuAddress::new(0x0040_0000))
+        .start()
+        .get();
+    const PAGE: u64 = page_frames::FRAME_BYTES;
+
+    let mut slots = [builder, viewer, 0, 0, 0];
+    let mut regions = [space_region, 0, 0, 0];
+    for (i, (va, kind)) in [
+        (BASE + 2 * PAGE, moho_abi::address_space::MAP_CODE),
+        (BASE, moho_abi::address_space::MAP_READ_ONLY),
+        (BASE + PAGE, moho_abi::address_space::MAP_READ_ONLY),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let (frame, region) = page_frame(Rights::READ);
+        (slots[2 + i], regions[1 + i]) = (frame, region);
+        assert_eq!(map_into(builder, va, frame, kind), Ok(0));
+    }
+
+    let mut rows = [pmap::Row::default(); TEST_ROWS];
+    let l = walk(viewer, &mut rows);
+    let ours: [pmap::Row; 2] = [
+        pmap::Row {
+            va: BASE,
+            end: BASE + 2 * PAGE,
+            kind: moho_abi::address_space::MAP_READ_ONLY,
+        },
+        pmap::Row {
+            va: BASE + 2 * PAGE,
+            end: BASE + 3 * PAGE,
+            kind: moho_abi::address_space::MAP_CODE,
+        },
+    ];
+    let at = l.rows().iter().position(|r| *r == ours[0]);
+    assert!(
+        at.is_some_and(|i| l.rows().get(i + 1) == Some(&ours[1])),
+        "the two read-only pages are not one range followed by the code page: {:?}",
+        l.rows()
+    );
+    assert!(
+        l.rows().windows(2).all(|w| w[0].end <= w[1].va),
+        "the rows are not in rising address order: {:?}",
+        l.rows()
+    );
+
+    tidy(&slots, &regions);
+}
+
+/// **A call that reads its budget before a page answers `UNMAPPED_GAP` and where to resume**
+/// (nifeos/nife#4686, ruling A-ii). One page at the top of its last-level table, and a cursor at
+/// that table's start: the call reads the descent and then the empty slots until the budget is
+/// spent, answers the gap with the cursor in argument 1, and the call at the resume finds the page.
+///
+/// Falsification: replayable `system_tests/falsifications/user.pmap_tests.a_spent_budget_answers_a_gap_and_where_to_resume.patch`
+#[test_case]
+fn a_spent_budget_answers_a_gap_and_where_to_resume() {
+    use page_tables::PageFormat;
+    let (name, space_region) = arena_space();
+    let builder = hold_builder(name);
+    let viewer = hold_viewer(name);
+    const TABLE: u64 = moho_abi::layout::PAIR_PAGES
+        .page(memory_address_kinds::VirtualCpuAddress::new(0x0040_0000))
+        .start()
+        .get();
+    const TOP: u64 = TABLE + 511 * page_frames::FRAME_BYTES;
+    let (frame, frame_region) = page_frame(Rights::READ);
+    assert_eq!(
+        map_into(builder, TOP, frame, moho_abi::address_space::MAP_READ_ONLY),
+        Ok(0)
+    );
+
+    // The descent reads one entry a level above the last, then the budget's rest are empty slots.
+    let levels = <crate::arch::mmu::Format as PageFormat>::LEVELS as u64;
+    let budget = crate::system_call::LIST_ENTRY_BUDGET as u64;
+    let resume = TABLE + (budget - (levels - 1)) * page_frames::FRAME_BYTES;
+    assert_eq!(
+        list(viewer, TABLE),
+        (resume as i64, TABLE, crate::system_call::UNMAPPED_GAP),
+        "a call that spent its budget on empty slots did not answer the gap"
+    );
+    assert_eq!(
+        list(viewer, resume),
+        (
+            (TOP + page_frames::FRAME_BYTES) as i64,
+            TOP,
+            moho_abi::address_space::MAP_READ_ONLY
+        ),
+        "the call at the resume did not find the page"
+    );
+
+    tidy(&[builder, viewer, frame], &[space_region, frame_region]);
 }

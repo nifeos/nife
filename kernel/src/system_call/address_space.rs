@@ -296,50 +296,72 @@ fn address_space_address_wait(
     }
 }
 
-/// `AddressSpace::LIST`: one entry of what the space `name` has mapped, from `cursor` (0 to
-/// start). Writes the entry's `va` and kind to argument registers 1 and 2 and returns the next
-/// cursor, or `survey::DONE`; a foreign cursor is `InvalidArgument`.
+/// **How many page-table entries one `LIST` call reads at most**, the descent included: one
+/// table's worth. The contract keeps the number unpublished, so it can move with a measurement.
+///
+/// Name: provisional, minted 2026-12-10 (UTC) by milestone/1248-list-cursor-is-a-user-address;
+/// the value is provisional too (nifeos/nife#4686, ruling A-ii).
+pub const LIST_ENTRY_BUDGET: usize = 512;
+
+/// `moho_abi::address_space::UNMAPPED_GAP` (`nifeos/moho_abi@8458b07b3b`), the kind `LIST`
+/// answers when its budget runs out before a page. Held here until nife's `moho_abi` pin reaches
+/// that commit (nifeos/nife#4712), which replaces it with the crate's own.
+///
+/// Name: provisional, minted 2026-12-10 (UTC) by milestone/1248-list-cursor-is-a-user-address.
+pub const UNMAPPED_GAP: u64 = 3;
+
+/// `AddressSpace::LIST`: the first page the space `name` maps at or above `cursor`, a user virtual
+/// address (0 to start). Writes the page's address and kind to argument registers 1 and 2 and
+/// returns the address after it; or, when [`LIST_ENTRY_BUDGET`] entries run out first, writes
+/// `cursor` and `UNMAPPED_GAP` and returns where to resume; or returns `survey::DONE` when nothing
+/// is mapped at or above `cursor`. A misaligned cursor, or one past the end of the user half, is
+/// `InvalidArgument`, and a dead space answers `DONE`.
 ///
 /// Holds `ADDRESS_SPACES` (61) for the whole call, so the root `name` resolves to stays this
-/// space's root, and `list_mapping` takes `SPACES` (`rank::MAPPINGS`) beneath it for each step.
-/// The kind comes from `list_mapping`, which reads the space's tables under `SPACES`: read here,
-/// after `SPACES` drops, they could already be freed (a teardown, or a region reclaim's cut).
+/// space's root, and `revoke::next_mapped_page` takes `SPACES` (`rank::MAPPINGS`) beneath it for
+/// the walk. The kind comes from the leaf the walk read under `SPACES`: read here, after `SPACES`
+/// drops, the tables could already be freed (a teardown, or a region reclaim's cut).
 #[inline(never)]
 fn address_space_list(frame: &mut TrapFrame, name: u64, cursor: u64) -> Result<i64, Error> {
+    type Format = crate::arch::mmu::Format;
+    let end = <Format as page_tables::PageFormat>::LOW_HALF_MAPPING_END;
+    if cursor != end && !page_tables::is_user_page_virtual_address::<Format>(cursor) {
+        return Err(Error::InvalidArgument);
+    }
+    let done = |frame: &mut TrapFrame| {
+        frame.set_arg(1, 0);
+        frame.set_arg(2, 0);
+        Ok(moho_abi::survey::DONE as i64)
+    };
     crate::user::with_user_address_space(name, |space| {
         // A dead space lists as empty, not refused: the capability is real and never widened.
         let Some(space) = space else {
-            frame.set_arg(1, 0);
-            frame.set_arg(2, 0);
-            return Ok(moho_abi::survey::DONE as i64);
+            return done(frame);
         };
-        let root = space.root();
-        // `list_mapping` checks the caller's cursor under the hold that walks the chain. An entry
-        // whose `va` no longer translates (a revoke raced it) is skipped; the log is finite.
-        let mut cursor = cursor;
-        loop {
-            match crate::revoke::list_mapping(root, cursor) {
-                crate::revoke::Listing::Done => {
-                    frame.set_arg(1, 0);
-                    frame.set_arg(2, 0);
-                    return Ok(moho_abi::survey::DONE as i64);
-                }
-                // Only the caller's own word can be foreign.
-                crate::revoke::Listing::ForeignCursor => return Err(Error::InvalidArgument),
-                crate::revoke::Listing::Entry(next, va, Some(flags)) => {
-                    let kind = if flags.is_user_executable() {
-                        moho_abi::address_space::MAP_CODE
-                    } else if flags.is_writable() {
-                        moho_abi::address_space::MAP_READ_WRITE
-                    } else {
-                        moho_abi::address_space::MAP_READ_ONLY
-                    };
-                    frame.set_arg(1, va);
-                    frame.set_arg(2, kind);
-                    return Ok(next as i64);
-                }
-                crate::revoke::Listing::Entry(next, _, None) => cursor = next,
+        match crate::revoke::next_mapped_page(space.root(), cursor, LIST_ENTRY_BUDGET) {
+            None | Some(Ok(page_tables::NextMapped::End)) => done(frame),
+            Some(Ok(page_tables::NextMapped::Page {
+                virtual_address,
+                flags,
+            })) => {
+                let kind = if flags.is_user_executable() {
+                    moho_abi::address_space::MAP_CODE
+                } else if flags.is_writable() {
+                    moho_abi::address_space::MAP_READ_WRITE
+                } else {
+                    moho_abi::address_space::MAP_READ_ONLY
+                };
+                frame.set_arg(1, virtual_address);
+                frame.set_arg(2, kind);
+                Ok((virtual_address + page_tables::PAGE_SIZE) as i64)
             }
+            Some(Ok(page_tables::NextMapped::Gap { resume })) => {
+                frame.set_arg(1, cursor);
+                frame.set_arg(2, UNMAPPED_GAP);
+                Ok(resume as i64)
+            }
+            // The cursor passed the check above, so the walk refuses nothing it is handed.
+            Some(Err(_)) => Err(Error::InvalidArgument),
         }
     })
 }

@@ -7349,7 +7349,6 @@ kernel/src/revoke.rs
 
 kernel/src/revoke.rs::MappingHold
 
-kernel/src/revoke.rs::list_mapping
 
 kernel/src/revoke.rs::log_pages_for
 
