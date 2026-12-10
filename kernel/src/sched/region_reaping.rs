@@ -278,6 +278,8 @@ pub(super) fn reap_region_objects(base: u64, end: u64) -> Result<(), ()> {
         // member of its process may still answer them; freeing the TCB would make them
         // unreachable.
         strand_callers_left_by(sched, tid);
+        // Its thread page slot goes back through its process, which may live on.
+        process::hold_thread_page(sched, tid);
         let _ = process::leave(sched, tid); // its process's space falls to the registry sweep
         sched.threads.remove(tid);
     }

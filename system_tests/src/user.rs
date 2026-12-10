@@ -782,6 +782,12 @@ mod address_wait_tests;
 #[cfg(test)]
 mod process_tests;
 
+/// **What a supervised member of a process leaves when it does not run to its own end**: a
+/// refused `START`, a kill by its region's reclaim and a removal by it each leave the process, its
+/// supervisor and its space as the contract states. Cross-ISA (DECISIONS §19).
+#[cfg(test)]
+mod member_supervision_tests;
+
 /// **A process's threads share one label in a survey** (milestone 942 (`ps` and `top` show which
 /// process each thread belongs to), §313 (`ENUMERATE` on a domain covers which of its threads share a process)): five threads of one process and one of another, read
 /// through `ps`'s own walk. Needs the scheduler's thread-to-process link and the per-thread

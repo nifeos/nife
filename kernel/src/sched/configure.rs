@@ -153,7 +153,13 @@ pub fn configure_thread_control_block_joining(
         return Err(moho_abi::Error::BadPointer);
     }
     // The thread page first, because the registry's lock ranks above `IPC_TABLES`.
-    let space = super::process::space_name_of(pid).ok_or(moho_abi::Error::Gone)?;
+    let (space, removed) = super::process::space_name_of(pid).ok_or(moho_abi::Error::Gone)?;
+    // Slots of members a region's removal phase took, given back before one is taken.
+    for slot in 0..u16::BITS as u8 {
+        if removed & 1 << slot != 0 {
+            crate::user::give_back_thread_page(space, slot);
+        }
+    }
     let (slot, page, kernel_va) =
         crate::user::take_thread_page(space).ok_or(moho_abi::Error::TableFull)?;
     let joined = (|| {
