@@ -915,3 +915,264 @@ fn the_kernels_rendezvous_supply_grows_past_one_chunk() {
         );
     }
 }
+
+/// Fill the running thread's own capability table with copies of `ep`'s capability, and return the
+/// slots filled, so a test can free one or all of them.
+fn fill_own_table(
+    ep: super::RendezvousId,
+) -> (
+    [u64; crate::capability_object::CAPABILITY_TABLE_SLOTS],
+    usize,
+) {
+    let mut slots = [0; crate::capability_object::CAPABILITY_TABLE_SLOTS];
+    let mut filled = 0;
+    while filled < slots.len() {
+        let Ok(slot) = super::grant(crate::capability_object::rendezvous_capability(
+            ep,
+            crate::capability_object::INTERFACE_RIGHTS,
+        )) else {
+            break;
+        };
+        slots[filled] = slot;
+        filled += 1;
+    }
+    let (used, capacity) = super::current_capability_slots();
+    assert_eq!(used, capacity, "the table did not fill");
+    (slots, filled)
+}
+
+/// **A `CALL` whose Reply has no room in the server's table is refused at the server, and the
+/// caller waits** (architect ruling, 2026-12-09 UTC, option B), whichever side parks first.
+///
+/// The server's `RECEIVE_CAPABILITY` answers `TableFull` and the caller stays queued, untouched;
+/// once the server frees a slot, its next receive collects the same call and answers it.
+#[test_case]
+fn a_call_into_a_full_server_table_is_refused_and_the_caller_waits() {
+    static ANSWER: AtomicU64 = AtomicU64::new(0);
+    static SERVER_FIRST: AtomicBool = AtomicBool::new(false);
+    let region = crate::memory_region::create(1).expect("no region for the test rendezvous");
+    let ep = super::create_rendezvous_from(region).expect("no rendezvous");
+
+    for server_first in [true, false] {
+        ANSWER.store(0, Ordering::SeqCst);
+        SERVER_FIRST.store(server_first, Ordering::SeqCst);
+        let (slots, filled) = fill_own_table(ep);
+
+        let client = super::spawn(move || {
+            if SERVER_FIRST.load(Ordering::SeqCst) {
+                assert!(
+                    wait_for(|| crate::sched::rendezvous_waiting_receivers(ep) == 1),
+                    "the server never parked"
+                );
+            }
+            ANSWER.store(super::ipc_call(ep, [7, 0])[0], Ordering::SeqCst);
+        })
+        .expect("spawn the client");
+        if !server_first {
+            assert!(
+                wait_for(|| crate::sched::rendezvous_waiting_senders(ep) == 1),
+                "the caller never queued"
+            );
+        }
+
+        let _ = super::inter_process_communication_receive_capability(ep);
+        assert!(
+            super::take_ipc_aborted(),
+            "a receive into a full table was not refused (server_first = {server_first})"
+        );
+        assert!(
+            super::take_receive_table_full(),
+            "a receive into a full table was refused for another reason (server_first = {server_first})"
+        );
+        assert!(
+            wait_for(|| crate::sched::rendezvous_waiting_senders(ep) == 1),
+            "the refused caller is not queued for a later receive (server_first = {server_first})"
+        );
+        assert_eq!(
+            ANSWER.load(Ordering::SeqCst),
+            0,
+            "the refused caller returned"
+        );
+
+        super::delete_current_capability(slots[0]).expect("free a slot");
+        let request = super::inter_process_communication_receive_capability(ep);
+        assert!(
+            !super::take_ipc_aborted(),
+            "a receive with room was refused"
+        );
+        assert_eq!(request[0], 7, "the collected call is not the refused one");
+        assert_eq!(
+            request[4],
+            moho_abi::rendezvous::REPLY_DELIVERED,
+            "the collected call carried no Reply"
+        );
+        super::ipc_reply(request[1], [8, 0]).expect("answer the call");
+        assert!(
+            wait_for(|| !crate::sched::is_thread_present(client)),
+            "the caller never finished"
+        );
+        assert_eq!(
+            ANSWER.load(Ordering::SeqCst),
+            8,
+            "the caller got another answer"
+        );
+        for &slot in &slots[1..filled] {
+            super::delete_current_capability(slot).expect("drop the filler");
+        }
+    }
+    crate::sched::reclaim_region(region).expect("test region would not reclaim");
+}
+
+/// **A delegation with no room in the receiver's table is refused at the receiver and stays with
+/// its sender, while a send that carries nothing still arrives** (architect ruling, 2026-12-09 UTC,
+/// option B), whichever side parks first.
+#[test_case]
+fn a_delegation_into_a_full_table_is_refused_and_a_plain_send_still_arrives() {
+    static SENT: AtomicBool = AtomicBool::new(false);
+    static SENDER_FIRST: AtomicBool = AtomicBool::new(false);
+    let region = crate::memory_region::create(2).expect("no region for the test rendezvous");
+    let ep = super::create_rendezvous_from(region).expect("no rendezvous");
+    let plain = super::create_rendezvous_from(region).expect("no second rendezvous");
+
+    for sender_first in [false, true] {
+        SENT.store(false, Ordering::SeqCst);
+        SENDER_FIRST.store(sender_first, Ordering::SeqCst);
+        let (slots, filled) = fill_own_table(ep);
+
+        let sender = super::spawn(move || {
+            if !SENDER_FIRST.load(Ordering::SeqCst) {
+                assert!(
+                    wait_for(|| crate::sched::rendezvous_waiting_receivers(ep) == 1),
+                    "the receiver never parked"
+                );
+            }
+            super::inter_process_communication_send_capability(
+                ep,
+                5,
+                crate::capability_object::rendezvous_capability(
+                    ep,
+                    crate::capability_object::INTERFACE_RIGHTS,
+                ),
+                0,
+            );
+            SENT.store(true, Ordering::SeqCst);
+        })
+        .expect("spawn the sender");
+        if sender_first {
+            assert!(
+                wait_for(|| crate::sched::rendezvous_waiting_senders(ep) == 1),
+                "the sender never queued"
+            );
+        }
+
+        let _ = super::inter_process_communication_receive_capability(ep);
+        assert!(
+            super::take_ipc_aborted() && super::take_receive_table_full(),
+            "a delegation into a full table was not refused TableFull (sender_first = {sender_first})"
+        );
+        assert!(
+            wait_for(|| crate::sched::rendezvous_waiting_senders(ep) == 1),
+            "the refused sender is not queued for a later receive (sender_first = {sender_first})"
+        );
+        assert!(!SENT.load(Ordering::SeqCst), "the refused sender returned");
+
+        // A send that carries nothing needs no slot, so the full table takes it.
+        let plain_sender = super::spawn(move || super::ipc_send(plain, [6, 0, 0]))
+            .expect("spawn the plain sender");
+        let words = super::inter_process_communication_receive_capability(plain);
+        assert!(
+            !super::take_ipc_aborted(),
+            "a send that carries nothing was refused by a full table"
+        );
+        assert_eq!(
+            (words[0], words[1]),
+            (6, moho_abi::rendezvous::NO_CAPABILITY),
+            "the plain send did not arrive as sent"
+        );
+
+        super::delete_current_capability(slots[0]).expect("free a slot");
+        let delivered = super::inter_process_communication_receive_capability(ep);
+        assert!(
+            !super::take_ipc_aborted(),
+            "a receive with room was refused"
+        );
+        assert_eq!(delivered[0], 5, "the collected send is not the refused one");
+        super::current_capability(delivered[1]).expect("the delegation was not filed");
+        super::delete_current_capability(delivered[1]).expect("drop the delegation");
+        assert!(
+            wait_for(|| !crate::sched::is_thread_present(sender)
+                && !crate::sched::is_thread_present(plain_sender)),
+            "the senders never finished"
+        );
+        for &slot in &slots[1..filled] {
+            super::delete_current_capability(slot).expect("drop the filler");
+        }
+    }
+    crate::sched::reclaim_region(region).expect("test region would not reclaim");
+}
+
+/// **An answer whose capability has no room in the caller's table is refused and consumes
+/// nothing** (architect ruling, 2026-12-09 UTC, option B): `REPLY_CAPABILITY` answers `TableFull`,
+/// and the server still holds both its `Reply` and the capability, so it can answer another way.
+#[test_case]
+fn a_reply_carrying_a_capability_into_a_full_caller_table_consumes_nothing() {
+    static ANSWER: AtomicU64 = AtomicU64::new(0);
+    static CARRIED: AtomicU64 = AtomicU64::new(0);
+    ANSWER.store(0, Ordering::SeqCst);
+    CARRIED.store(0, Ordering::SeqCst);
+    let region = crate::memory_region::create(1).expect("no region for the test rendezvous");
+    let ep = super::create_rendezvous_from(region).expect("no rendezvous");
+    let delegable = super::grant(crate::capability_object::rendezvous_capability(
+        ep,
+        crate::capability_object::INTERFACE_RIGHTS,
+    ))
+    .expect("grant the capability the answer carries");
+
+    let client = super::spawn(move || {
+        let (slots, filled) = fill_own_table(ep);
+        let answer = super::ipc_call(ep, [1, 0]);
+        ANSWER.store(answer[0], Ordering::SeqCst);
+        CARRIED.store(answer[2], Ordering::SeqCst);
+        for &slot in &slots[..filled] {
+            super::delete_current_capability(slot).expect("drop the filler");
+        }
+    })
+    .expect("spawn the client");
+
+    let reply = super::inter_process_communication_receive_capability(ep)[1];
+    assert_eq!(
+        super::ipc_reply_capability(reply, [2, 0], delegable),
+        Err(moho_abi::Error::TableFull),
+        "an answer whose capability had no room was not refused"
+    );
+    let crate::capability_object::Object::Reply(..) = *super::current_capability(reply)
+        .expect("the refused answer consumed the Reply")
+        .object()
+    else {
+        panic!("the Reply's slot holds something else");
+    };
+    super::current_capability(delegable).expect("the refused answer took the capability");
+    assert_eq!(
+        reply_parked_callers(ep),
+        1,
+        "the refused answer released the caller"
+    );
+
+    super::ipc_reply(reply, [3, 0]).expect("answer without the capability");
+    assert!(
+        wait_for(|| !crate::sched::is_thread_present(client)),
+        "the caller never finished"
+    );
+    assert_eq!(
+        ANSWER.load(Ordering::SeqCst),
+        3,
+        "the refused answer reached the caller"
+    );
+    assert_eq!(
+        CARRIED.load(Ordering::SeqCst),
+        moho_abi::rendezvous::NO_CAPABILITY,
+        "a capability reached the caller"
+    );
+    super::delete_current_capability(delegable).expect("drop the capability");
+    crate::sched::reclaim_region(region).expect("test region would not reclaim");
+}

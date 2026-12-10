@@ -337,22 +337,30 @@ pub struct Discovered {
 ///
 /// # Errors
 ///
-/// Propagates [`device_tree_blob::Error`] if the blob is malformed.
+/// Propagates [`device_tree_blob::Error`] if the blob is malformed, and
+/// [`device_tree_blob::ErrorKind::Untranslatable`] if the node's window sits behind a bus the tree
+/// does not translate to a physical address.
 ///
 /// Name: provisional, minted 2026-10-20 (UTC) by milestone/593-radon-watchdog.
 pub fn discover(
     tree: &device_tree_blob::DeviceTreeBlob<'_>,
 ) -> Result<Option<Discovered>, device_tree_blob::Error> {
     for compatible in [COMPATIBLE_MAINLINE, COMPATIBLE_VENDOR] {
-        let mut reg = [device_tree_blob::Region::new(0, 0); 1];
-        if tree.node_register_regions_compatible(compatible, &mut reg)? == 0 {
+        let Some(node) = tree.find_compatible(compatible) else {
+            continue;
+        };
+        let mut reg = [device_tree_blob::BusRegion::default(); 1];
+        if node.register_regions(&mut reg)? == 0 {
             continue;
         }
+        // The window is written to, so its base is the physical address after every `ranges`
+        // above the node, and a node no `ranges` places is refused, not armed at its bus address.
+        let window = node.translate_to_root(reg[0])?;
         let mut properties = DeviceProperties::new();
-        if let Some(clocks) = tree.node_property_compatible(compatible, b"clocks")? {
+        if let Some(clocks) = node.property(b"clocks") {
             properties = properties.with_clocks(clocks);
         }
-        if let Some(resets) = tree.node_property_compatible(compatible, b"resets")? {
+        if let Some(resets) = node.property(b"resets") {
             properties = properties.with_resets(resets);
         }
         let clocks_and_resets = match ClocksAndResets::from_specifiers(DeviceSpecifiers::new(
@@ -366,8 +374,8 @@ pub fn discover(
             Err(_) => continue,
         };
         return Ok(Some(Discovered {
-            base: reg[0].start(),
-            size: reg[0].size_bytes(),
+            base: window.start(),
+            size: window.size_bytes(),
             compatible,
             clocks_and_resets,
         }));

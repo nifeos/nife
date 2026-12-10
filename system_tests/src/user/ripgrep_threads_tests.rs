@@ -145,7 +145,7 @@ impl Line {
 
 /// One threaded run and its verdict: the lines, and `1 + workers` threads started.
 fn threaded_run(line: &str, workers: usize, before_counting: impl FnOnce()) {
-    use file_system_contract::directory;
+    use moho_abi::file_system::directory;
     let mut got = [0u8; 8192];
     let Some((len, started, spent)) = run_rg_as_process(
         directory::rights::ENUMERATE | directory::rights::READ | directory::rights::DESCEND,

@@ -15,7 +15,7 @@
 //! - **slot 0**: an untyped budget, the heap's.
 //! - **slot 1**: the block-service endpoint, `WRITE`.
 //! - **slot 2**: the file-service endpoint, `READ`; a badge names a window and its subtree binding.
-//! - **slot 3**: the readiness endpoint, `WRITE`. The program sends [`file_system_contract::start_conventions::READY`]
+//! - **slot 3**: the readiness endpoint, `WRITE`. The program sends [`caretaker_start_conventions::READY`]
 //!   once the volume is mounted, or [`MOUNT_REFUSED`] and exits; and, after a test's stop,
 //!   [`UNMOUNTED`] or [`UNMOUNT_FAILED`].
 //! - **slot 4** (optional): the clock page's `PageFrame`, `READ`, which the spawner maps read-only
@@ -32,7 +32,7 @@
 //! - A commit and its flushes for every mutating request cost write speed. §331 (when the ext4
 //!   server commits its journal) sets the end state, a commit about every 5 seconds, and lists
 //!   what must be true before the program stops committing per reply.
-//! - Each block is one `CALL`: a 64 KiB write is sixteen round trips to the block server.
+//! - `rsext4` writes its journal a block at a time: eight `CALL`s a create, where one would do.
 //! - A volume never unmounted, every one but a test's, keeps its journal's recovery flag set
 //!   between commits, so a reader of the partition while it is mounted finds a journal to replay.
 //! - Every build carries the crash injector, which only the starter (never a client) can arm. A
@@ -49,7 +49,8 @@ use alloc::sync::Arc;
 use core::sync::atomic::{AtomicU64, Ordering};
 
 use ext4_server::{BlockDevice, CommitTimer, ErrorNumber, INPUT_OUTPUT_ERROR, Server, TimerChange};
-use file_system_contract::{block, file_system};
+use moho_abi::service_error::{Code, Decoded};
+use moho_abi::{block, file_system};
 use user_mode_runtime::{
     Received, call, counter_hertz, counter_ticks, exit, monotonic_nanoseconds,
     receive_capability_message, send, timer_arm, timer_cancel,
@@ -130,6 +131,14 @@ mod inject {
         }
     }
 
+    /// Whether this `WRITE` is the one to die in, so its block writes go one at a time and each
+    /// passes [`tear_now`].
+    ///
+    /// Name: provisional, minted 2026-12-09 (UTC) by lane/ext4-server-operation-cost.
+    pub fn is_armed() -> bool {
+        ARMED.load(Ordering::Relaxed) != 0
+    }
+
     /// Before each block write: `Some(n)` when this is the one to tear at `n` bytes and die on.
     ///
     /// Name: provisional, minted 2026-12-08 (UTC) by lane/1131-ext4-cut-over.
@@ -193,14 +202,23 @@ struct IpcBlocks {
 impl IpcBlocks {
     /// One block-service `CALL` for one block; the reply's first word, negative for an errno.
     fn call(operation: block::Operation, index: u64) -> i64 {
-        let request = block::request(operation, 1).expect("a block count the contract packs");
+        Self::call_blocks(operation, index, 1)
+    }
+
+    /// One block-service `CALL` for `blocks` blocks from `index`, at most
+    /// `block::TRANSFER_BLOCKS`; the reply's first word, negative for an errno.
+    fn call_blocks(operation: block::Operation, index: u64, blocks: usize) -> i64 {
+        let request = block::request(operation, blocks).expect("a block count the contract packs");
         call(BLK, request, index).0 as i64
     }
 
     /// The block service's answer as a result: a negative word is its errno.
     fn result(word: i64) -> Result<u64, ErrorNumber> {
         if word < 0 {
-            Err(ErrorNumber::try_from(-word).unwrap_or(INPUT_OUTPUT_ERROR))
+            Err(match Code::from_word(word) {
+                Some(Decoded::Code(code)) => code,
+                _ => INPUT_OUTPUT_ERROR,
+            })
         } else {
             Ok(word as u64)
         }
@@ -248,6 +266,58 @@ impl BlockDevice for IpcBlocks {
         // SAFETY: as in `read_block`; the block server reads the block from the channel's start.
         unsafe { core::ptr::copy_nonoverlapping(data.as_ptr(), BLK_PAGE as *mut u8, data.len()) };
         Self::result(Self::call(block::Operation::WRITE, index)).map(|_| ())
+    }
+
+    /// One `CALL` per `block::MAXIMUM_TRANSFER_BYTES` of `out`, where one per block cost a 64 KiB
+    /// read sixteen round trips.
+    fn read_blocks(&mut self, first: u64, out: &mut [u8]) -> Result<(), ErrorNumber> {
+        if !out.len().is_multiple_of(block::BLOCK_BYTES) {
+            return Err(INPUT_OUTPUT_ERROR);
+        }
+        let mut index = first;
+        for chunk in out.chunks_mut(block::MAXIMUM_TRANSFER_BYTES) {
+            let blocks = chunk.len() / block::BLOCK_BYTES;
+            Self::result(Self::call_blocks(block::Operation::READ, index, blocks))?;
+            // SAFETY: the kernel maps `block::MAXIMUM_TRANSFER_BYTES` writable bytes at BLK_PAGE,
+            // no fewer than `chunk.len()`, and the completed read landed at its start.
+            unsafe {
+                core::ptr::copy_nonoverlapping(
+                    BLK_PAGE as *const u8,
+                    chunk.as_mut_ptr(),
+                    chunk.len(),
+                )
+            };
+            index += blocks as u64;
+        }
+        Ok(())
+    }
+
+    /// One `CALL` per `block::MAXIMUM_TRANSFER_BYTES` of `data`, except in the `WRITE` the crash
+    /// injector dies in, whose blocks go one at a time so it counts and tears them as before.
+    fn write_blocks(&mut self, first: u64, data: &[u8]) -> Result<(), ErrorNumber> {
+        if !data.len().is_multiple_of(block::BLOCK_BYTES) {
+            return Err(INPUT_OUTPUT_ERROR);
+        }
+        if inject::is_armed() {
+            for (index, chunk) in (first..).zip(data.chunks_exact(block::BLOCK_BYTES)) {
+                let chunk: &[u8; block::BLOCK_BYTES] =
+                    chunk.try_into().map_err(|_| INPUT_OUTPUT_ERROR)?;
+                self.write_block(index, chunk)?;
+            }
+            return Ok(());
+        }
+        let mut index = first;
+        for chunk in data.chunks(block::MAXIMUM_TRANSFER_BYTES) {
+            let blocks = chunk.len() / block::BLOCK_BYTES;
+            // SAFETY: as in `read_blocks`; the block server reads the blocks from the channel's
+            // start.
+            unsafe {
+                core::ptr::copy_nonoverlapping(chunk.as_ptr(), BLK_PAGE as *mut u8, chunk.len())
+            };
+            Self::result(Self::call_blocks(block::Operation::WRITE, index, blocks))?;
+            index += blocks as u64;
+        }
+        Ok(())
     }
 
     fn flush(&mut self) -> Result<u64, ErrorNumber> {
@@ -409,7 +479,7 @@ fn start(first_argument: u64, crash_after_blocks: u64, crash_tear_bytes: u64) ->
     let mut server = Server::new(volume);
     let wake_up = commit_wake_up();
     let mut commit_timer = CommitTimer::new();
-    send(READY, file_system_contract::start_conventions::READY, 0, 0);
+    send(READY, caretaker_start_conventions::READY, 0, 0);
     loop {
         // Only a refused commit leaves work uncommitted: retry it once its deadline has passed,
         // and hold the timer to whatever deadline is left.

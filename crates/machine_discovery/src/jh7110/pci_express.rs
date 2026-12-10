@@ -24,7 +24,7 @@
 //! Name: provisional, minted 2026-11-19 (UTC) by lane lane/163-jh7110-pcie-kernel-wiring, after
 //! the crate it serves. calef has not named it.
 
-use device_tree_blob::{DeviceTreeBlob, Error, Region};
+use device_tree_blob::{DeviceTreeBlob, Error, Node, PciAddressSpace, Region};
 use jh7110_pci_express::{Port, PortNumber, Window};
 
 /// Mainline's `compatible`.
@@ -55,65 +55,70 @@ fn cell(bytes: &[u8], index: usize) -> Option<u32> {
     ))
 }
 
-/// The 64-bit prefetchable memory range in a PCI `ranges` property (three address cells for the
-/// bus, two for the processor, two for the size), when its bus and processor addresses agree.
+/// The 64-bit prefetchable memory range in a PCI host bridge's `ranges`, when its PCI address and
+/// its processor physical address agree; `None` when the node has no such entry.
+///
+/// # Errors
+///
+/// Propagates the first refusal [`Node::pci_host_bridge_ranges`] gives, and
+/// `ErrorKind::Untranslatable` for a candidate entry no bus above the bridge maps.
 ///
 /// Name: provisional, minted 2026-11-19 (UTC) by lane lane/163-jh7110-pcie-kernel-wiring, beside
-/// [`crate::pci_host_bridge::memory_window_32_bit`].
-#[must_use]
-pub fn prefetch_window(ranges: &[u8]) -> Option<Window> {
-    const ENTRY: usize = 7 * 4;
-    if !ranges.len().is_multiple_of(ENTRY) {
-        return None;
-    }
-    ranges.as_chunks::<ENTRY>().0.iter().find_map(|entry| {
-        let word = |i| cell(entry, i).map(u64::from);
-        let high = word(0)?;
-        let space = (high >> 24) & 0b11;
-        if space != 0b11 || high & (1 << 30) == 0 {
-            return None;
+/// [`crate::pci_host_bridge::memory_window_32_bit_of`].
+pub fn prefetch_window(node: &Node<'_>) -> Result<Option<Window>, Error> {
+    let Some(ranges) = node.pci_host_bridge_ranges()? else {
+        return Ok(None);
+    };
+    for range in ranges {
+        let range = range?;
+        let high = range.pci_bus_address_high_cell();
+        if high.space() == PciAddressSpace::Memory64Bit
+            && high.is_prefetchable()
+            && range.size_bytes() != 0
+            && let Some(window) = crate::pci_host_bridge::identity_window(node, &range)?
+        {
+            return Ok(Some(Window {
+                physical_address: window.start(),
+                size_bytes: window.size_bytes(),
+            }));
         }
-        let bus = (word(1)? << 32) | word(2)?;
-        let processor = (word(3)? << 32) | word(4)?;
-        let size_bytes = (word(5)? << 32) | word(6)?;
-        (bus == processor && size_bytes != 0).then_some(Window {
-            physical_address: processor,
-            size_bytes,
-        })
-    })
+    }
+    Ok(None)
 }
 
 impl RootPort {
-    /// **Port `number`, from the node named for it**: `regions` is its decoded `reg`, and
-    /// `property(name)` is the node's property `name`.
+    /// **Port `number`, from the node named for it**: `regions` is its decoded `reg`, already
+    /// translated to processor physical addresses, and `node` is the node.
     ///
     /// `None` when the `compatible` is not [`COMPATIBLE`], when `linux,pci-domain` names the other
-    /// port, when `reg-names` does not name both `apb` and `cfg`, or when `ranges` holds no 32-bit
-    /// memory range. Without those the bring-up has nowhere to write, and a guess at a window is how
+    /// port, when `reg-names` does not name both `apb` and `cfg`, or when `ranges` is absent or
+    /// holds no 32-bit memory range. Without those the bring-up has nowhere to write, and a guess at a window is how
     /// a write lands on the wrong device. The `perst-gpios` pin is its second cell, the specifier's
     /// pin number; an absent property leaves the pin `None`.
     ///
     /// # Errors
     ///
-    /// Propagates the first error `property` returns.
+    /// Propagates the refusal [`Node::pci_host_bridge_ranges`] gives for a node whose `compatible`,
+    /// domain and register names say it is the port but whose `ranges` is not a PCI host bridge's.
     ///
     /// Name: provisional, minted 2026-11-19 (UTC) by lane lane/163-jh7110-pcie-kernel-wiring.
-    pub fn from_node<'t, E>(
+    pub fn from_node(
         number: PortNumber,
         regions: &[Region],
-        mut property: impl FnMut(&[u8]) -> Result<Option<&'t [u8]>, E>,
-    ) -> Result<Option<RootPort>, E> {
-        let Some(compatible) = property(b"compatible")? else {
+        node: &Node<'_>,
+    ) -> Result<Option<RootPort>, Error> {
+        let property = |name: &[u8]| node.property(name);
+        let Some(compatible) = property(b"compatible") else {
             return Ok(None);
         };
         if !compatible.split(|&b| b == 0).any(|s| s == COMPATIBLE) {
             return Ok(None);
         }
-        let domain = property(b"linux,pci-domain")?.and_then(|v| cell(v, 0));
+        let domain = property(b"linux,pci-domain").and_then(|v| cell(v, 0));
         if domain.is_some_and(|d| PortNumber::from_domain(d) != Some(number)) {
             return Ok(None);
         }
-        let names = property(b"reg-names")?.unwrap_or_default();
+        let names = property(b"reg-names").unwrap_or_default();
         let named = |wanted: &[u8]| {
             names
                 .split(|&b| b == 0)
@@ -127,15 +132,14 @@ impl RootPort {
         let (Some(bridge), Some(configuration)) = (named(b"apb"), named(b"cfg")) else {
             return Ok(None);
         };
-        let ranges = property(b"ranges")?.unwrap_or_default();
         let Some((memory_physical_address, memory_size)) =
-            crate::pci_host_bridge::memory_window_32_bit(ranges)
+            crate::pci_host_bridge::memory_window_32_bit_of(node)?
         else {
             return Ok(None);
         };
         let status_okay =
-            property(b"status")?.is_none_or(|v| matches!(v, b"okay\0" | b"okay" | b"ok\0" | b"ok"));
-        let reset_pin = property(b"perst-gpios")?.and_then(|v| cell(v, 1));
+            property(b"status").is_none_or(|v| matches!(v, b"okay\0" | b"okay" | b"ok\0" | b"ok"));
+        let reset_pin = property(b"perst-gpios").and_then(|v| cell(v, 1));
         Ok(Some(RootPort {
             port: Port {
                 number,
@@ -145,7 +149,7 @@ impl RootPort {
                     physical_address: memory_physical_address,
                     size_bytes: memory_size,
                 },
-                prefetch_memory: prefetch_window(ranges),
+                prefetch_memory: prefetch_window(node)?,
                 reset_pin,
             },
             status_okay,
@@ -170,11 +174,12 @@ pub fn discover(tree: &DeviceTreeBlob<'_>, number: PortNumber) -> Result<Option<
         PortNumber::One => 1,
     }];
     let mut regions = [Region::new(0, 0); 2];
-    let found = tree.node_register_regions(name, &mut regions)?;
-    if found == 0 {
+    let Some((node, found @ 1..)) =
+        crate::root_register_regions::of_named(tree, name, &mut regions)?
+    else {
         return Ok(None);
-    }
-    RootPort::from_node(number, &regions[..found], |p| tree.node_property(name, p))
+    };
+    RootPort::from_node(number, &regions[..found], &node)
 }
 
 #[cfg(test)]
@@ -184,15 +189,23 @@ mod tests {
     use std::vec::Vec;
 
     use super::*;
+    use crate::test_tree::{cells, tree_with_node};
 
-    fn node<'t>(
-        table: &'t [(&'static [u8], &'t [u8])],
-    ) -> impl FnMut(&[u8]) -> Result<Option<&'t [u8]>, ()> + 't {
-        move |name| Ok(table.iter().find(|(n, _)| *n == name).map(|(_, v)| *v))
-    }
-
-    fn cells(words: &[u32]) -> Vec<u8> {
-        words.iter().flat_map(|w| w.to_be_bytes()).collect()
+    /// `RootPort::from_node` over a node holding `properties` plus the three a PCI host bridge
+    /// states (`device_type`, `#address-cells`, `#size-cells`), as `jh7110.dtsi` gives each port.
+    fn read(regions: &[Region], properties: &[(&[u8], &[u8])]) -> Result<Option<RootPort>, Error> {
+        let three = cells(&[3]);
+        let two = cells(&[2]);
+        let mut all: Vec<(&[u8], &[u8])> = vec![
+            (b"device_type", b"pci\0"),
+            (b"#address-cells", &three),
+            (b"#size-cells", &two),
+        ];
+        all.extend_from_slice(properties);
+        let blob = tree_with_node(b"pcie@9c0000000", &all);
+        let tree = DeviceTreeBlob::from_bytes(&blob).unwrap();
+        let node = tree.find_node(b"/pcie@9c0000000").unwrap();
+        RootPort::from_node(PortNumber::One, regions, &node)
     }
 
     /// Mainline's `pcie1`, as `jh7110.dtsi` and `jh7110-common.dtsi` give it: `cfg` first, and
@@ -231,17 +244,19 @@ mod tests {
     #[test]
     fn mainline_port_one_reads_as_the_crate_s_own_description_of_it() {
         let (regions, ranges, domain, reset_specifier, names) = mainline_port_1();
-        let table: &[(&[u8], &[u8])] = &[
-            (b"compatible", b"starfive,jh7110-pcie\0"),
-            (b"reg-names", &names),
-            (b"ranges", &ranges),
-            (b"linux,pci-domain", &domain),
-            (b"perst-gpios", &reset_specifier),
-            (b"status", b"okay\0"),
-        ];
-        let found = RootPort::from_node(PortNumber::One, &regions, node(table))
-            .unwrap()
-            .unwrap();
+        let found = read(
+            &regions,
+            &[
+                (b"compatible", b"starfive,jh7110-pcie\0"),
+                (b"reg-names", &names),
+                (b"ranges", &ranges),
+                (b"linux,pci-domain", &domain),
+                (b"perst-gpios", &reset_specifier),
+                (b"status", b"okay\0"),
+            ],
+        )
+        .unwrap()
+        .unwrap();
         assert!(found.status_okay);
         assert_eq!(found.port, PortNumber::One.mainline());
     }
@@ -250,14 +265,16 @@ mod tests {
     fn register_names_order_the_windows() {
         let (mut regions, ranges, _, _, _) = mainline_port_1();
         regions.reverse();
-        let table: &[(&[u8], &[u8])] = &[
-            (b"compatible", b"starfive,jh7110-pcie\0"),
-            (b"reg-names", b"apb\0cfg\0"),
-            (b"ranges", &ranges),
-        ];
-        let found = RootPort::from_node(PortNumber::One, &regions, node(table))
-            .unwrap()
-            .unwrap();
+        let found = read(
+            &regions,
+            &[
+                (b"compatible", b"starfive,jh7110-pcie\0"),
+                (b"reg-names", b"apb\0cfg\0"),
+                (b"ranges", &ranges),
+            ],
+        )
+        .unwrap()
+        .unwrap();
         assert_eq!(found.port.bridge.physical_address, 0x2c00_0000);
         assert_eq!(found.port.configuration.physical_address, 0x9_c000_0000);
         assert_eq!(found.port.reset_pin, None);
@@ -286,108 +303,72 @@ mod tests {
                 (b"reg-names", &names),
             ],
         ];
-        for table in cases {
-            assert_eq!(
-                RootPort::from_node(PortNumber::One, &regions, node(table)).unwrap(),
-                None
-            );
+        for properties in cases {
+            assert_eq!(read(&regions, properties).unwrap(), None);
         }
-        let failing = |_: &[u8]| -> Result<Option<&'static [u8]>, u8> { Err(7) };
-        assert_eq!(
-            RootPort::from_node(PortNumber::One, &regions, failing),
-            Err(7)
+    }
+
+    #[test]
+    fn a_ranges_that_is_not_a_whole_number_of_entries_is_refused() {
+        let (regions, ranges, _, _, names) = mainline_port_1();
+        let result = read(
+            &regions,
+            &[
+                (b"compatible", b"starfive,jh7110-pcie\0"),
+                (b"reg-names", &names),
+                (b"ranges", &ranges[..27]),
+            ],
         );
+        assert!(result.is_err());
     }
 
     #[test]
     fn a_disabled_node_still_reads_but_says_so() {
         let (regions, ranges, _, _, names) = mainline_port_1();
-        let table: &[(&[u8], &[u8])] = &[
-            (b"compatible", b"starfive,jh7110-pcie\0"),
-            (b"reg-names", &names),
-            (b"ranges", &ranges),
-            (b"status", b"disabled\0"),
-        ];
-        let found = RootPort::from_node(PortNumber::One, &regions, node(table))
-            .unwrap()
-            .unwrap();
+        let found = read(
+            &regions,
+            &[
+                (b"compatible", b"starfive,jh7110-pcie\0"),
+                (b"reg-names", &names),
+                (b"ranges", &ranges),
+                (b"status", b"disabled\0"),
+            ],
+        )
+        .unwrap()
+        .unwrap();
         assert!(!found.status_okay);
+    }
+
+    /// `prefetch_window` over a bridge whose `ranges` is `ranges`.
+    fn prefetch(ranges: &[u8]) -> Result<Option<Window>, Error> {
+        let blob = crate::test_tree::bridge_with_ranges(ranges);
+        let tree = DeviceTreeBlob::from_bytes(&blob).unwrap();
+        prefetch_window(&tree.find_node(b"/pci@0").unwrap())
     }
 
     #[test]
     fn prefetch_window_skips_ranges_that_are_not_64_bit_prefetch_memory() {
-        assert_eq!(prefetch_window(&[]), None);
-        assert_eq!(prefetch_window(&[0; 27]), None);
-        let not_prefetch = cells(&[0x8300_0000, 9, 0, 9, 0, 0, 0x1000]);
-        assert_eq!(prefetch_window(&not_prefetch), None);
+        assert!(prefetch(&[]).is_err());
+        assert!(prefetch(&[0; 27]).is_err());
+        let not_prefetch = cells(&[0x8300_0000, 0, 0, 0, 0, 0, 0x1000]);
+        assert_eq!(prefetch(&not_prefetch), Ok(None));
         let translated = cells(&[0xc300_0000, 0, 0, 9, 0, 0, 0x1000]);
-        assert_eq!(prefetch_window(&translated), None);
-    }
-
-    /// A flattened device tree with one node under the root, for the tests that need a tree QEMU
-    /// will not emit: the root declares two address and two size cells, as `jh7110.dtsi` does.
-    /// Written out by hand because the crate has no tree writer.
-    fn tree_with_node(name: &[u8], properties: &[(&[u8], &[u8])]) -> Vec<u8> {
-        let mut strings = Vec::new();
-        let mut structure = Vec::new();
-        let push = |v: &mut Vec<u8>, w: u32| v.extend_from_slice(&w.to_be_bytes());
-        let pad = |v: &mut Vec<u8>| v.resize(v.len().next_multiple_of(4), 0);
-        let mut property = |st: &mut Vec<u8>, key: &[u8], value: &[u8]| {
-            let offset = u32::try_from(strings.len()).unwrap();
-            strings.extend_from_slice(key);
-            strings.push(0);
-            push(st, 3);
-            push(st, u32::try_from(value.len()).unwrap());
-            push(st, offset);
-            st.extend_from_slice(value);
-            pad(st);
-        };
-        push(&mut structure, 1);
-        push(&mut structure, 0);
-        property(&mut structure, b"#address-cells", &cells(&[2]));
-        property(&mut structure, b"#size-cells", &cells(&[2]));
-        push(&mut structure, 1);
-        structure.extend_from_slice(name);
-        structure.push(0);
-        pad(&mut structure);
-        for (key, value) in properties {
-            property(&mut structure, key, value);
-        }
-        for token in [2, 2, 9] {
-            push(&mut structure, token);
-        }
-        let structure_offset = 40 + 16;
-        let strings_offset = structure_offset + structure.len();
-        let total = strings_offset + strings.len();
-        let mut out = Vec::new();
-        for word in [
-            0xd00d_feed,
-            total,
-            structure_offset,
-            strings_offset,
-            40,
-            17,
-            16,
-            0,
-            strings.len(),
-            structure.len(),
-        ] {
-            push(&mut out, u32::try_from(word).unwrap());
-        }
-        out.extend_from_slice(&[0; 16]);
-        out.extend_from_slice(&structure);
-        out.extend_from_slice(&strings);
-        out
+        assert_eq!(prefetch(&translated), Ok(None));
     }
 
     #[test]
     fn discover_finds_mainline_port_one_under_its_own_name_and_not_port_zero() {
         let (_, ranges, domain, reset_specifier, names) = mainline_port_1();
         let reg = cells(&[9, 0xc000_0000, 0, 0x100_0000, 0, 0x2c00_0000, 0, 0x10_0000]);
+        let three = cells(&[3]);
+        let two = cells(&[2]);
         let blob = tree_with_node(
             NODE_NAMES[1],
             &[
                 (b"compatible", b"starfive,jh7110-pcie\0"),
+                (b"device_type", b"pci\0"),
+                (b"#address-cells", &three),
+                (b"#size-cells", &two),
                 (b"reg", &reg),
                 (b"reg-names", &names),
                 (b"ranges", &ranges),
@@ -405,13 +386,16 @@ mod tests {
     #[test]
     fn a_node_complete_but_for_its_compatible_reads_as_none() {
         let (regions, ranges, _, _, names) = mainline_port_1();
-        let table: &[(&[u8], &[u8])] = &[
-            (b"compatible", b"vendor,other\0"),
-            (b"reg-names", &names),
-            (b"ranges", &ranges),
-        ];
         assert_eq!(
-            RootPort::from_node(PortNumber::One, &regions, node(table)).unwrap(),
+            read(
+                &regions,
+                &[
+                    (b"compatible", b"vendor,other\0"),
+                    (b"reg-names", &names),
+                    (b"ranges", &ranges),
+                ],
+            )
+            .unwrap(),
             None
         );
     }
@@ -420,11 +404,11 @@ mod tests {
     fn a_prefetch_window_of_four_gibibytes_or_more_keeps_its_size_s_high_word() {
         let large = cells(&[0xc300_0000, 9, 0, 9, 0, 1, 0]);
         assert_eq!(
-            prefetch_window(&large),
-            Some(Window {
+            prefetch(&large),
+            Ok(Some(Window {
                 physical_address: 0x9_0000_0000,
                 size_bytes: 0x1_0000_0000,
-            })
+            }))
         );
     }
 

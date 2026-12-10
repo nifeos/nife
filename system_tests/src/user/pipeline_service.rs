@@ -334,8 +334,8 @@ pub fn transcript(w: &Wiring, sentinel: &[u8], out: &mut [u8]) -> usize {
         else {
             panic!("the shell sent the terminal something that was not a CALL");
         };
-        let n = terminal_contract::len(w0);
-        if terminal_contract::operation(w0) == terminal_contract::Operation::WRITE {
+        let n = moho_abi::terminal::len(w0);
+        if moho_abi::terminal::operation(w0) == moho_abi::terminal::Operation::WRITE {
             let mut buf = TRANSCRIPT.lock();
             let at = WRITTEN.load(Ordering::SeqCst);
             let n = n.min(buf.len().saturating_sub(at));

@@ -9,6 +9,8 @@
 //! §7). What's left here is the part that can only happen on the real machine: the **bootstrap**.
 
 use device_tree_blob::Region;
+#[cfg(not(target_arch = "x86_64"))] // the device-tree front end
+use machine_discovery::root_register_regions;
 use page_frames::{FRAME_BYTES, PageFrame, PageFrameAllocator, Stats};
 
 use crate::arch::mmu::{phys_to_virt, virt_to_phys};
@@ -93,6 +95,11 @@ fn initialize_from_device_tree() {
     claim(Region::new(dtb_phys, dtb.total_size_bytes() as u64));
     // The loader's two digests, from `/chosen/bootargs`, read while the tree is the boot map's.
     crate::trust::record_loader_digests(dtb.boot_arguments().expect("cannot read /chosen"));
+    // And the board and the owner's words the DMA gate reads (`unconfined_device`).
+    crate::unconfined_device::record(
+        dtb.boot_arguments().expect("cannot read /chosen"),
+        dtb.root().property(b"compatible"),
+    );
     if let Some(image) = dtb.initial_ramdisk().expect("cannot read /chosen") {
         INITIAL_RAMDISK_START.store(
             image.start() as usize,
@@ -151,10 +158,21 @@ fn record_interrupt_controllers(dtb: &device_tree_blob::DeviceTreeBlob<'_>) {
         let mut plic = [Region::new(0, 0); 1];
         // One compatible list, shared with the context map, so the two lookups cannot disagree
         // about what a PLIC is (`machine_discovery::plic::COMPATIBLES` names each string's machine).
-        let found = machine_discovery::plic::COMPATIBLES
-            .iter()
-            .any(|compat| matches!(dtb.node_register_regions_compatible(compat, &mut plic), Ok(n) if n >= 1))
-            || matches!(dtb.node_register_regions(b"plic", &mut plic), Ok(n) if n >= 1);
+        let found = machine_discovery::plic::COMPATIBLES.iter().any(|compat| {
+            matches!(
+                refuse_untranslatable(
+                    "PLIC",
+                    root_register_regions::of_compatible(dtb, compat, &mut plic)
+                ),
+                Ok(Some((_, 1..)))
+            )
+        }) || matches!(
+            refuse_untranslatable(
+                "PLIC",
+                root_register_regions::of_named(dtb, b"plic", &mut plic)
+            ),
+            Ok(Some((_, 1..)))
+        );
         if found {
             *PLIC_REGION.lock() = Some((plic[0].start(), plic[0].size_bytes()));
         }
@@ -169,6 +187,30 @@ fn record_interrupt_controllers(dtb: &device_tree_blob::DeviceTreeBlob<'_>) {
         Ok(found) => *ADVANCED_INTERRUPT_ARCHITECTURE.lock() = found,
         Err(refusal) => panic!("cannot read the device tree's AIA: {refusal:?}"),
     }
+}
+
+/// **Refuse the boot on a device the tree places behind a bus it does not translate.** A device's
+/// `reg` is an address on its own bus, and the kernel maps the processor's physical one; a node
+/// behind a bus with no `ranges`, or a register no window holds, has no physical address the
+/// tree states. Passing over it would boot without a device the tree described, and mapping the
+/// bus address would map whatever the processor finds there, so the boot stops and names it.
+/// Every other answer passes through unchanged for the caller to read as it did.
+#[cfg(not(target_arch = "x86_64"))] // the device-tree front end
+fn refuse_untranslatable<T>(
+    device: &str,
+    found: Result<T, device_tree_blob::Error>,
+) -> Result<T, device_tree_blob::Error> {
+    if let Err(error) = &found
+        && error.kind() == device_tree_blob::ErrorKind::Untranslatable
+    {
+        panic!(
+            "the device tree places the {device} behind a bus it does not translate to a physical \
+             address (refused at byte {:#x} of the tree); refusing to map a bus address as a \
+             physical one",
+            error.offset()
+        );
+    }
+    found
 }
 
 /// Record where the tree puts the devices the kernel drives or maps later: the JH7110's
@@ -192,9 +234,10 @@ fn record_devices(dtb: &device_tree_blob::DeviceTreeBlob<'_>) {
     // it.
     {
         let mut smmu = [Region::new(0, 0); 1];
-        if let Ok(n) = dtb.node_register_regions(b"smmuv3", &mut smmu)
-            && n >= 1
-        {
+        if let Ok(Some((_, 1..))) = refuse_untranslatable(
+            "SMMUv3",
+            root_register_regions::of_named(dtb, b"smmuv3", &mut smmu),
+        ) {
             *SMMU_REGION.lock() = Some((smmu[0].start(), smmu[0].size_bytes()));
         }
     }
@@ -205,9 +248,10 @@ fn record_devices(dtb: &device_tree_blob::DeviceTreeBlob<'_>) {
     #[cfg(target_arch = "aarch64")]
     {
         let mut its = [Region::new(0, 0); 1];
-        if let Ok(n) = dtb.node_register_regions_compatible(b"arm,gic-v3-its", &mut its)
-            && n >= 1
-        {
+        if let Ok(Some((_, 1..))) = refuse_untranslatable(
+            "GICv3 ITS",
+            root_register_regions::of_compatible(dtb, b"arm,gic-v3-its", &mut its),
+        ) {
             *INTERRUPT_TRANSLATION_SERVICE_REGION.lock() =
                 Some((its[0].start(), its[0].size_bytes()));
         }
@@ -227,9 +271,10 @@ fn record_devices(dtb: &device_tree_blob::DeviceTreeBlob<'_>) {
                 driver_process_contract::clock::real_time_clock::GOLDFISH,
             ),
         ] {
-            if let Ok(n) = dtb.node_register_regions_compatible(compat, &mut rtc)
-                && n >= 1
-            {
+            if let Ok(Some((_, 1..))) = refuse_untranslatable(
+                "real-time clock",
+                root_register_regions::of_compatible(dtb, compat, &mut rtc),
+            ) {
                 *RTC_REGION.lock() = Some((rtc[0].start(), rtc[0].size_bytes(), kind));
                 break;
             }
@@ -247,16 +292,19 @@ fn record_devices(dtb: &device_tree_blob::DeviceTreeBlob<'_>) {
 
     // The PCIe host bridge, by the generic-ECAM binding: `reg` is the config window and the 32-bit
     // non-prefetchable `ranges` entry the BAR window
-    // (`machine_discovery::pci_host_bridge::memory_window_32_bit`). It must come from the tree:
-    // QEMU's BAR window is DRAM on the JH7110, which has no such node.
+    // (`machine_discovery::pci_host_bridge::memory_window_32_bit_of`). It must come from the tree:
+    // QEMU's BAR window is DRAM on the JH7110, which has no such node. Both windows are
+    // translated to processor addresses, and a bridge behind a bus the tree does not translate
+    // stops the boot rather than being mapped at its bus address.
     {
         let mut ecam = [Region::new(0, 0); 1];
-        if let Ok(n) = dtb.node_register_regions_compatible(b"pci-host-ecam-generic", &mut ecam)
-            && n >= 1
-            && let Ok(Some(ranges)) =
-                dtb.node_property_compatible(b"pci-host-ecam-generic", b"ranges")
-            && let Some(mem32) = machine_discovery::pci_host_bridge::memory_window_32_bit(ranges)
-        {
+        if let Ok(Some((bridge, 1..))) = refuse_untranslatable(
+            "the PCI host bridge's configuration window",
+            root_register_regions::of_compatible(dtb, b"pci-host-ecam-generic", &mut ecam),
+        ) && let Ok(Some(mem32)) = refuse_untranslatable(
+            "the PCI host bridge's 32-bit memory window",
+            machine_discovery::pci_host_bridge::memory_window_32_bit_of(&bridge),
+        ) {
             *PCI_REGIONS.lock() = Some(((ecam[0].start(), ecam[0].size_bytes()), mem32));
         }
     }
@@ -558,8 +606,10 @@ pub(crate) fn alloc_contiguous(count: usize) -> Option<PageFrame> {
 /// table a device takes by a register field that drops the low address bits: the GICv3
 /// redistributor's LPI pending table is one, 64 KiB aligned.
 ///
+/// The RISC-V IOMMU's second-stage root is another, 16 KiB aligned.
+///
 /// Name: provisional, minted 2026-12-01 (UTC) by milestone/1068-gicv3-its.
-#[cfg(target_arch = "aarch64")]
+#[cfg(any(target_arch = "aarch64", target_arch = "riscv64"))]
 pub(crate) fn alloc_contiguous_aligned_zeroed(
     count: usize,
     align_frames: usize,

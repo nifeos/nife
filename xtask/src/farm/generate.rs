@@ -113,30 +113,6 @@ pub(super) fn std_generate_modules() -> bool {
     true
 }
 
-/// The modules a copied crate root names that std has no use for: each is copied empty, so its file
-/// is not read. `start_conventions` is `file_system_contract`'s caretaker start conventions, whose
-/// modules are nested out of line and name their own crate, neither of which a copy can carry.
-const MODULES_LEFT_OUT: [&str; 1] = ["start_conventions"];
-
-/// `body` with each column-0 `pub mod x;` of [`MODULES_LEFT_OUT`] made an empty inline module, so
-/// the doc comment above it still has an item. The names are provisional.
-pub(super) fn empty_modules_left_out(body: &str) -> String {
-    MODULES_LEFT_OUT
-        .iter()
-        .fold(body.to_string(), |body, name| {
-            body.lines()
-                .map(|line| {
-                    if line == format!("pub mod {name};") {
-                        format!("pub mod {name} {{}}")
-                    } else {
-                        line.to_string()
-                    }
-                })
-                .collect::<Vec<_>>()
-                .join("\n")
-        })
-}
-
 /// `body` with each `crate::` path starting at `root` instead. A macro's `$crate::` and a name that
 /// only ends in `crate` stay as they are.
 ///
@@ -166,7 +142,7 @@ const MACRO_EXPORT_REPLACEMENT: &str = "#[allow(unused_macros)]";
 /// One copied file's text as std takes it, before the doc-example strip: `text`, read from `src`,
 /// without its crate-level inner attributes and its trailing `#[cfg(test)]` module, with a column-0
 /// `#[macro_export]` made private ([`MACRO_EXPORT_REPLACEMENT`]) and each
-/// column-0 `pub mod x;` inlined, or emptied when it is one of [`MODULES_LEFT_OUT`]. Refuses a file
+/// column-0 `pub mod x;` inlined. Refuses a file
 /// whose `pub mod` file cannot be read, and one that still names a source file the copy leaves behind
 /// ([`references_left_behind`]).
 pub(super) fn copied_body(src: &Path, text: &str) -> Result<String, String> {
@@ -185,11 +161,14 @@ pub(super) fn copied_body(src: &Path, text: &str) -> Result<String, String> {
     if let Some(idx) = body.find("\n#[cfg(test)]\nmod tests") {
         body.truncate(idx);
     }
-    let body = empty_modules_left_out(&body);
     let modules = out_of_line_modules(src, &body);
-    let body = inline_modules(&body, |name| {
-        let (_, path) = modules.iter().find(|(n, _)| n == name)?;
-        std::fs::read_to_string(path).ok()
+    let dir = src.parent().unwrap_or(Path::new("."));
+    let body = inline_modules(&body, |path| {
+        if !path.contains('/') {
+            let (_, found) = modules.iter().find(|(n, _)| n == path)?;
+            return std::fs::read_to_string(found).ok();
+        }
+        std::fs::read_to_string(dir.join(format!("{path}.rs"))).ok()
     })?;
     let left_behind = references_left_behind(&body);
     if !left_behind.is_empty() {
@@ -221,11 +200,25 @@ pub(super) fn out_of_line_modules(root_file: &Path, text: &str) -> Vec<(String, 
 /// one file std builds (milestone 845, §274). An empty line stays empty, so nothing gains
 /// trailing whitespace. A module file may end with `#[cfg(test)] mod tests;`: it is copied with
 /// the rest, and std never builds with `cfg(test)`, so the file it names is never looked for.
-/// An out-of-line module inside a module file is not followed, so it fails the std build loudly
-/// rather than being skipped.
+/// A `pub mod x;` inside a module file is followed into the directory named for that module, to
+/// any depth; a plain `mod x;` there is not, so it fails the std build loudly rather than being
+/// skipped.
 pub(super) fn inline_modules(
     body: &str,
     read: impl Fn(&str) -> Option<String>,
+) -> Result<String, String> {
+    inline_modules_under(body, "", &read)
+}
+
+/// [`inline_modules`] for a body whose own file is `prefix` (empty for the crate root, otherwise
+/// the path of a module without its `.rs`, as `file_system`): a module file may name column-0
+/// `pub mod x;` modules of its own, whose files live in a directory named for it (`file_system/x.rs`),
+/// and these are inlined the same way, to any depth. `read` is given the path of the module's file
+/// without its `.rs`.
+fn inline_modules_under(
+    body: &str,
+    prefix: &str,
+    read: &impl Fn(&str) -> Option<String>,
 ) -> Result<String, String> {
     let names = out_of_line_modules(Path::new("lib.rs"), body);
     let mut out: Vec<String> = Vec::new();
@@ -238,9 +231,15 @@ pub(super) fn inline_modules(
             out.push(line.to_string());
             continue;
         };
-        let Some(text) = read(name) else {
+        let path = if prefix.is_empty() {
+            name.to_string()
+        } else {
+            format!("{prefix}/{name}")
+        };
+        let Some(text) = read(&path) else {
             return Err(format!("cannot read the file of `pub mod {name};`"));
         };
+        let text = inline_modules_under(&text, &path, read)?;
         out.push(format!("pub mod {name} {{"));
         for l in text.trim_end().lines() {
             out.push(if l.is_empty() {

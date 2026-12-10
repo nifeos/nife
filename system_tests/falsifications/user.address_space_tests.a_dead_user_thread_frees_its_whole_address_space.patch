@@ -1,0 +1,29 @@
+Falsifies `system_tests::user::address_space_tests::a_dead_user_thread_frees_its_whole_address_space`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect is `AddressSpace`'s `Drop` forgetting the current-CPU page: it takes the page out of the
+space and never frees it, so each address space that dies keeps one frame for good. Every space
+gets the page when it is made, so each of the test's four subjects leaks one.
+
+Expected to fail: `assert!(after <= before, "four user address spaces came and went and {} frames
+did not come back")`, with 4 frames.
+Confirmed red on 2026-12-10 (UTC) on all three architectures with `script/test --arch <arch>
+--no-host --test a_dead_user_thread_frees`: "four user address spaces came and went and 4 frames
+did not come back" on x86_64, aarch64 and riscv64 (1 of 1 each).
+
+diff --git a/kernel/src/user/address_space.rs b/kernel/src/user/address_space.rs
+index 714b767caa..570d8f2b35 100644
+--- a/kernel/src/user/address_space.rs
++++ b/kernel/src/user/address_space.rs
+@@ -376,9 +376,7 @@ impl Drop for AddressSpace {
+ 
+         // The current-CPU and thread pages did not come from the region, so they are freed by
+         // hand, now that the root is no longer live.
+-        if let Some((frame, _)) = self.current_cpu_page.take() {
+-            crate::memory::free(frame);
+-        }
++        let _ = self.current_cpu_page.take();
+         for (k, &addr) in self.thread_pages.iter().enumerate() {
+             if self.thread_pages_made & (1 << k) != 0 {
+                 crate::memory::free(PageFrame::from_physical_address(addr));

@@ -24,7 +24,7 @@ pub(super) fn serve_installer(
     approval: Option<u64>,
     (w0, w1, w2): (u64, u64, u64),
     spawn: &mut SpawnEndpoint,
-    (own_ut, images_ut, fs, catalog): (u64, u64, Option<Fs>, &'static str),
+    (own_ut, table_generations, fs, catalog): (u64, u64, Option<Fs>, &'static str),
     fs_mapped: &mut bool,
 ) {
     let Some((reply, manager)) = spawn.reply_for(label) else {
@@ -71,7 +71,7 @@ pub(super) fn serve_installer(
                         spawn,
                         &Activating {
                             own_ut,
-                            images_ut,
+                            table_generations,
                             fs,
                             catalog,
                             manager,
@@ -99,7 +99,7 @@ pub(super) fn serve_installer(
                 spawn,
                 &Activating {
                     own_ut,
-                    images_ut,
+                    table_generations,
                     fs,
                     catalog,
                     manager,
@@ -187,6 +187,7 @@ fn drain(spawn: &mut SpawnEndpoint, verb: Option<Option<Activation>>, w0: u64) {
     match verb {
         Some(Some(Activation::Install | Activation::Vouch)) => {
             take_frames(spawn, w0, 0);
+            drop_region(spawn);
             drain_trailer(spawn);
         }
         Some(Some(Activation::Remove)) => {
@@ -195,6 +196,7 @@ fn drain(spawn: &mut SpawnEndpoint, verb: Option<Option<Activation>>, w0: u64) {
         }
         Some(Some(Activation::Approve)) => {
             take_frames(spawn, w0, 0);
+            drop_region(spawn);
         }
         Some(Some(Activation::Revoke)) => {
             drop_name(spawn);
@@ -215,6 +217,21 @@ fn drain_trailer(spawn: &mut SpawnEndpoint) {
     }
 }
 
+/// **The region a sender delegated for the progenitor's copy**, taken off the endpoint after the
+/// frames ([`spawn_protocol::activation_request`]'s followers), or `None` for a plain message in
+/// its place.
+fn receive_region(spawn: &mut SpawnEndpoint) -> Option<u64> {
+    opt_capability(spawn.receive_capability().1)
+}
+
+/// The sender's region taken off the endpoint and its copy deleted unused, for a request refused
+/// before it is staged ([`drain`]).
+fn drop_region(spawn: &mut SpawnEndpoint) {
+    if let Some(region) = receive_region(spawn) {
+        capability_delete(region);
+    }
+}
+
 /// A name's frame taken off the endpoint and deleted unread, for a request refused before its
 /// name matters ([`drain`]).
 fn drop_name(spawn: &mut SpawnEndpoint) {
@@ -224,7 +241,7 @@ fn drop_name(spawn: &mut SpawnEndpoint) {
 }
 
 /// **Take a name's frame off the endpoint and copy the name into `out`** (milestone 1122 (every
-/// name travels on a page)): one `READ` frame laid out by `file_system_contract::start_conventions::grant::write_page`,
+/// name travels on a page)): one `READ` frame laid out by `caretaker_start_conventions::grant::write_page`,
 /// as a caretaker's granted name is. Returns the name's length. A plain message in the frame's
 /// place, a frame that will not map, a page that does not parse, or a name longer than `out` all
 /// read as the empty name, which nothing holds, so the verb refuses it as a name it does not know.
@@ -243,7 +260,7 @@ fn receive_name(spawn: &mut SpawnEndpoint, own_ut: u64, out: &mut [u8]) -> usize
     let page = unsafe {
         core::slice::from_raw_parts(theirs as *const u8, spawn_protocol::IMAGE_PAGE as usize)
     };
-    match file_system_contract::start_conventions::grant::page_name(page) {
+    match caretaker_start_conventions::grant::page_name(page) {
         Some(name) if name.len() <= out.len() => {
             out[..name.len()].copy_from_slice(name);
             name.len()
@@ -342,8 +359,7 @@ pub(super) struct Answer {
 /// **The longest name an [`Ask`] carries**: a zone's, the longest of the two names an ask may
 /// hold, so a directory's fits too (milestone 1122 (every name travels on a page)).
 const ASK_NAME_BYTES: usize = capability_manifest_note::MAXIMUM_ZONE_BYTES;
-const _: () =
-    assert!(ASK_NAME_BYTES >= file_system_contract::start_conventions::grant::MAXIMUM_NAME_BYTES);
+const _: () = assert!(ASK_NAME_BYTES >= caretaker_start_conventions::grant::MAXIMUM_NAME_BYTES);
 
 /// **The ask an owner's `--approved` install's check refused** (milestone 911): its kind
 /// (`spawn_protocol::ASK_NETWORK` and its neighbors, zero for none), a directory's rights, and a
@@ -500,8 +516,8 @@ pub(super) fn copy_text(own_ut: u64, region: u64, catalog: &str) -> Option<u64> 
 /// What [`activate`] needs from the spawn service, named so the call site says it.
 pub(super) struct Activating<'a> {
     pub(super) own_ut: u64,
-    /// [`IMAGE_POOL_PAGES`]: a package is staged where an image is.
-    pub(super) images_ut: u64,
+    /// [`TABLE_GENERATIONS_PAGES`]: the live generation and the next.
+    pub(super) table_generations: u64,
     pub(super) fs: Option<Fs>,
     pub(super) catalog: &'static str,
     /// **Who is asking, as a row's manager column records it** (milestone 809 (the package client
@@ -542,13 +558,16 @@ pub(super) fn activate(
     // The request's own trailing messages come off the endpoint first, whatever happens next, so a
     // refusal never leaves words behind that the next request would read as its own. The frames
     // are copied only once the name after them is read too ([`take_frames`]).
+    // The region the sender delegated for this process's copy follows the frames (the image-bound
+    // ruling of 2026-12-09 UTC: the sender pays for it).
     let frames = match verb {
         Some(Activation::Install | Activation::Vouch | Activation::Approve) => {
-            Some(take_frames(spawn, w0, a.own_ut))
+            let frames = take_frames(spawn, w0, a.own_ut);
+            Some((frames, receive_region(spawn)))
         }
         _ => None,
     };
-    let mut named = [0u8; file_system_contract::start_conventions::grant::MAXIMUM_NAME_BYTES];
+    let mut named = [0u8; caretaker_start_conventions::grant::MAXIMUM_NAME_BYTES];
     // A vouch's name follows its frames, which `take_frames` has just taken; a revoke's names
     // the approval to drop (milestone 911 (scripted installs grant only what the owner's
     // approval file allows)). Each is its own frame (milestone 1122 (every name travels on a
@@ -594,8 +613,10 @@ pub(super) fn activate(
         } else {
             installed_programs::Answered::Console
         };
-    let staging = frames
-        .and_then(|f| stage_frames(spawn, &f, w0, a.own_ut, a.images_ut, true).map(|st| (st, w0)));
+    let staging = match &frames {
+        Some((f, region)) => stage_frames(f, w0, a.own_ut, *region).map(|st| (st, w0)),
+        None => Err(S::Unknown),
+    };
     let named = &named[..named_len];
     // Where the delegated check names the package it refused is `edit`'s cell, read into the
     // Answer when the verb decides (milestone 911).
@@ -616,11 +637,11 @@ pub(super) fn activate(
             return Answer::from((S::StoreFailed, 0));
         }
         let act_h = act as u64;
-        // The live generation's pages and the next one's, both carved from the image pool after
-        // the staged package and given back before it, in the order they were carved (milestone
-        // 1009 (a generation of the installed-programs table grows past one page)).
+        // The live generation's pages and the next one's, both carved from the progenitor's table
+        // reserve and given back in the order they were carved (milestone 1009 (a generation of
+        // the installed-programs table grows past one page)).
         let at = Carving {
-            pool: a.images_ut,
+            pool: a.table_generations,
             window: LIVE_GENERATION_VIRTUAL_ADDRESS,
             own_untyped: a.own_ut,
         };
@@ -647,10 +668,14 @@ pub(super) fn activate(
         answer
     })();
 
-    // The staged package goes back to the image pool, whose most recent carve it is.
-    if let Some((st, _)) = staging {
+    // The staged copy goes back to the sender's region, whose most recent carve it is, before the
+    // answer lets the sender spend it again; then this process's copy of that region goes.
+    if let Ok((st, _)) = staging {
         process_builder::memory_region_destroy(st);
         capability_delete(st);
+    }
+    if let Some((_, Some(region))) = frames {
+        capability_delete(region);
     }
     outcome
 }
@@ -667,7 +692,7 @@ fn edit(
     verb: spawn_protocol::Activation,
     live: u32,
     table: &str,
-    staging: Option<(u64, u64)>,
+    staging: Result<(u64, u64), spawn_protocol::ActivationStatus>,
     catalog: &str,
     manager: &str,
     named: &[u8],
@@ -738,7 +763,7 @@ struct EditContext<'a> {
     /// reply's third follower and the name after it; [`Ask::NONE`] when the refusal names no ask.
     ask: &'a core::cell::Cell<Ask>,
     /// **Where the next generation is written**, or the one a rollback returns to is read: the
-    /// image pool, at [`NEXT_GENERATION_VIRTUAL_ADDRESS`] (milestone 1009 (a generation of the installed-programs table grows past one page)).
+    /// table reserve, at [`NEXT_GENERATION_VIRTUAL_ADDRESS`] (milestone 1009 (a generation of the installed-programs table grows past one page)).
     next: Carving,
 }
 
@@ -907,7 +932,7 @@ fn remove(cx: &EditContext, named: &[u8]) -> (spawn_protocol::ActivationStatus, 
 /// the name that followed it, marked `installed_programs::OWNER`.
 fn vouch(
     cx: &EditContext,
-    staging: Option<(u64, u64)>,
+    staging: Result<(u64, u64), spawn_protocol::ActivationStatus>,
     named: &[u8],
 ) -> (spawn_protocol::ActivationStatus, u32) {
     use spawn_protocol::ActivationStatus as S;
@@ -917,8 +942,9 @@ fn vouch(
     let live = cx.live;
     let table = cx.table;
     let manager = cx.manager;
-    let Some((_, len)) = staging else {
-        return (S::Unknown, live);
+    let (_, len) = match staging {
+        Ok(staged) => staged,
+        Err(status) => return (status, live),
     };
     let bytes = staged_image(len);
     let Ok(program) = core::str::from_utf8(named) else {
@@ -1034,7 +1060,7 @@ fn approval_gate(
 /// (milestone 919 (a package carries several programs)).
 fn install(
     cx: &EditContext,
-    staging: Option<(u64, u64)>,
+    staging: Result<(u64, u64), spawn_protocol::ActivationStatus>,
     catalog: &str,
     store: Option<&mut [u8; PAGE_BYTES]>,
 ) -> Answer {
@@ -1046,8 +1072,9 @@ fn install(
     let live = cx.live;
     let table = cx.table;
     let manager = cx.manager;
-    let Some((_, len)) = staging else {
-        return Answer::from((S::Unknown, live));
+    let (_, len) = match staging {
+        Ok(staged) => staged,
+        Err(status) => return Answer::from((status, live)),
     };
     let bytes = staged_image(len);
     // Whoever fetched it checked it was the package asked for. What decides here is whether the
@@ -1138,7 +1165,7 @@ fn install(
 /// changed.
 fn store_approval(
     cx: &EditContext,
-    staging: Option<(u64, u64)>,
+    staging: Result<(u64, u64), spawn_protocol::ActivationStatus>,
     _named: &[u8],
     store: Option<&mut [u8; PAGE_BYTES]>,
 ) -> Answer {
@@ -1146,8 +1173,9 @@ fn store_approval(
     let EditContext {
         files, act, live, ..
     } = *cx;
-    let Some((_, len)) = staging else {
-        return Answer::from((S::Unknown, live));
+    let (_, len) = match staging {
+        Ok(staged) => staged,
+        Err(status) => return Answer::from((status, live)),
     };
     let bytes = staged_image(len);
     let Ok(text) = core::str::from_utf8(bytes) else {

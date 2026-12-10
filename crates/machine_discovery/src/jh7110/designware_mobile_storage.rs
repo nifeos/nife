@@ -27,6 +27,8 @@
 
 use device_tree_blob::{DeviceTreeBlob, Error, Region};
 
+use crate::root_register_regions;
+
 /// Mainline's `compatible`.
 ///
 /// Name: provisional, minted 2026-11-19 (UTC) by lane jh7110-glue-leaves-designware-crates,
@@ -215,10 +217,10 @@ pub fn discover(tree: &DeviceTreeBlob<'_>, index: u8) -> Result<Option<Slot>, Er
     };
     for name in names {
         let mut regions = [Region::new(0, 0); 1];
-        if tree.node_register_regions(name, &mut regions)? == 0 {
+        let Some((node, 1..)) = root_register_regions::of_named(tree, name, &mut regions)? else {
             continue;
-        }
-        let prop = |p: &[u8]| tree.node_property(name, p);
+        };
+        let prop = |p: &[u8]| Ok::<_, Error>(node.property(p));
         if let Some(slot) =
             Slot::from_node(index, regions[0].start(), regions[0].size_bytes(), prop)?
         {

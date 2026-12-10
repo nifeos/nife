@@ -64,7 +64,7 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
     // filesystem (the progenitor refuses the spawn when there is one it could not bind), so there
     // is nothing to sync. Otherwise the reply is the device's flush count, or a negative errno.
     let synced = if is_granted(SYNC_SLOT) {
-        use file_system_contract::file_system;
+        use moho_abi::file_system;
         call(
             SYNC_SLOT,
             file_system::request(file_system::Operation::SYNC, file_system::ROOT, 0)

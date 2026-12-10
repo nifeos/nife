@@ -231,6 +231,17 @@ pub(super) fn read_sireg() -> u64 {
     v
 }
 
+/// **Clear bits of the interrupt-file register [`write_siselect`] chose**: `csrc sireg` (CSR
+/// `0x151`), one read-modify-write, so a bit another device sets meanwhile is kept. Tests only.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/1068-riscv-msi-page-table-forged.
+#[cfg(test)]
+#[inline(always)]
+pub(super) fn clear_sireg_bits(bits: u64) {
+    // SAFETY: clears bits of an interrupt-file register. No memory effect.
+    unsafe { asm!("csrc 0x151, {}", in(reg) bits, options(nomem, nostack, preserves_flags)) };
+}
+
 /// **Supervisor Top External Interrupt** (`stopei`, RISC-V Advanced Interrupt Architecture,
 /// "Top external interrupt CSR").
 /// `csrrw stopei, zero` (CSR `0x15c`): read the highest-priority identity pending and enabled

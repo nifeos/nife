@@ -24,11 +24,11 @@ pub struct SetGrant<'a> {
     /// names are the names *in* it that the grant designates.
     pub dir: &'static str,
     /// The set, as `(name, is_dir)`: what the shell's expansion produced. At most
-    /// `file_system_contract::start_conventions::nameset::MAXIMUM_NAMES` of them, and an over-long set is a panic here
+    /// `caretaker_start_conventions::nameset::MAXIMUM_NAMES` of them, and an over-long set is a panic here
     /// because the shell refuses it at the prompt (`grant_plan::Error::TooManyNames`), so one
     /// arriving means the wiring built a grant no command line could have expressed.
     pub names: &'a [(&'a [u8], bool)],
-    /// The [`file_system_contract::directory`] rights the caretaker asks for on its descent.
+    /// The [`moho_abi::file_system::directory`] rights the caretaker asks for on its descent.
     pub rights: u64,
     /// The confined program's three `START` words. `rm` is started with a grant's spec and two
     /// name words rather than a role and a number; see [`DirGrant`].
@@ -79,7 +79,7 @@ pub fn start_granted_set(
     // writer refuses rather than truncating, and a truncated set would be a capability nobody
     // planned.
     let set_phys = grant_page(dir.as_bytes(), true, names);
-    let spec = file_system_contract::start_conventions::grant::specification(0, rights);
+    let spec = caretaker_start_conventions::grant::specification(0, rights);
 
     let caretaker = crate::sched::spawn(move || {
         let mut maps = [Mapping {
