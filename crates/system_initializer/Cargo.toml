@@ -46,7 +46,6 @@ driver_process_contract = { version = "0.1.0", path = "../driver_process_contrac
 # Ours, pure logic, bringing only `globally_unique_id_partition_table`.
 boot_slot = { version = "0.1.0", path = "../boot_slot" }
 # The terminal contract's framing, for the one sentence init prints (`proto::Operation::WRITE`).
-terminal_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/terminal_contract", rev = "a3927446cdde74ed442537ee2524379da3a22db6" }
 # The slot order `terminal_supervisor` is endowed in, which init builds it with.
 line_editor_component = { version = "0.1.0", path = "../line_editor_component" }
 # The hash and the manifest format the kernel measures init with (milestone 104). This crate is the

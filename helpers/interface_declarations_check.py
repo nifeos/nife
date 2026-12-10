@@ -140,7 +140,6 @@ FOLDED = {
     'moho_abi::entropy': 'entropy_contract',
     'moho_abi::grant': 'grant_contract',
     'moho_abi::interfaces_note': 'interfaces_note',
-    # moho_abi holds the terminal module; the nife crate leaves with its own move.
     'moho_abi::terminal': 'terminal_contract',
 }
 

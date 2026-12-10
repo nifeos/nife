@@ -42,9 +42,9 @@ positions rather than a `capability_plan` declaration because two of them are no
 budget and two frame runs, which `capability_plan::Direction` has no word for. A declaration for
 this program is milestone 597 (a program carries its manifest in an ELF note)'s to write.
 
-A supervisor starts the terminal with a control endpoint in `CONTROL` and `terminal_contract`'s
+A supervisor starts the terminal with a control endpoint in `CONTROL` and `moho_abi::terminal`'s
 start bits in its third argument. A quiesce is `OPERATION_QUIESCE` on the endpoint it serves,
-through a copy badged `terminal_contract::SUPERVISOR_BADGE` (refused on any other), answered
+through a copy badged `moho_abi::terminal::Badge::SUPERVISOR` (refused on any other), answered
 `QUIESCED`, after which it reads only `CONTROL`. Unlike `line_editor`'s, its handoff run
 is not mapped at build. It comes from the machine's swap reserve
 (`line_editor_component::supervisor::SWAP_RESERVE_PAGES`), which exists only while a swap holds
