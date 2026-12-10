@@ -9,6 +9,7 @@ abi	shared	retired
 activation_set	shared	retired
 address_space_id	kernel	kernel
 address_space_layout	shared	retired
+address_space_sweep	kernel	kernel
 allocation_cache	userspace	std
 approval_file	userspace	jig
 argument_protocol	shared	retired
@@ -134,6 +135,7 @@ machine_statistics_contract	shared	components,fixtures,kernel
 machine_statistics_protocol	shared	retired
 manifest_note	userspace	retired
 manual	userspace	retired
+mapping_log_listing	host	-
 master_boot_record	shared	components,fixtures,kernel,redoxfs_server,uefi_loader
 mdns_config	userspace	retired
 mdns_proto	userspace	retired

@@ -1,0 +1,21 @@
+Falsifies `inter_process_communication::timer::verification::an_expiry_pass_reads_each_timer_once`.
+
+The defect: a step that fires a timer resumes the next step at that timer rather than just past it.
+Every timer still fires once, since a fired timer is disarmed, and the cache comes out right, so
+only the read count shows it: each step reads the timer the last one fired again.
+
+Expected to fail: `assert_eq!(reads, 3, "a pass reads each timer once")` whenever a timer is due.
+
+diff --git a/crates/inter_process_communication/src/timer.rs b/crates/inter_process_communication/src/timer.rs
+index 9719bb2dab..c1c7ee2399 100644
+--- a/crates/inter_process_communication/src/timer.rs
++++ b/crates/inter_process_communication/src/timer.rs
+@@ -231,7 +231,7 @@ impl ExpiryPass {
+                 "a step started before resume_at"
+             );
+             if let Some(target) = t.expire(self.now) {
+-                self.resume_at = position + 1;
++                self.resume_at = position;
+                 return ExpiryStep::Fired(target);
+             }
+             if let Some(d) = t.deadline() {

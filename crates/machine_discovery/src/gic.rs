@@ -25,6 +25,8 @@
 
 use device_tree_blob::{DeviceTreeBlob, Error, Region};
 
+use crate::root_register_regions;
+
 /// The binding a GICv3 states. GICv4 parts state it too (a GICv4 is a GICv3 with virtual LPIs).
 pub const GICV3_COMPATIBLE: &[&[u8]] = &[b"arm,gic-v3"];
 
@@ -93,21 +95,19 @@ pub fn discover<'a>(dtb: &DeviceTreeBlob<'a>) -> Result<Option<Gic>, Refusal<'a>
     let mut regs = [Region::new(0, 0); 4];
 
     for compat in GICV3_COMPATIBLE {
-        let n = dtb
-            .node_register_regions_compatible(compat, &mut regs)
-            .map_err(Refusal::Unreadable)?;
-        if n == 0 {
+        let Some((node, n @ 1..)) = root_register_regions::of_compatible(dtb, compat, &mut regs)
+            .map_err(Refusal::Unreadable)?
+        else {
             continue;
-        }
+        };
         if n < 2 {
             return Err(Refusal::TooFewRegions {
                 version: 3,
                 found: n,
             });
         }
-        let regions = dtb
-            .node_property_compatible(compat, b"#redistributor-regions")
-            .map_err(Refusal::Unreadable)?
+        let regions = node
+            .property(b"#redistributor-regions")
             .and_then(|v| v.get(..4))
             .map_or(1, |b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]));
         if regions != 1 {
@@ -120,12 +120,11 @@ pub fn discover<'a>(dtb: &DeviceTreeBlob<'a>) -> Result<Option<Gic>, Refusal<'a>
     }
 
     for compat in GICV2_COMPATIBLE {
-        let n = dtb
-            .node_register_regions_compatible(compat, &mut regs)
-            .map_err(Refusal::Unreadable)?;
-        if n == 0 {
+        let Some((_, n @ 1..)) = root_register_regions::of_compatible(dtb, compat, &mut regs)
+            .map_err(Refusal::Unreadable)?
+        else {
             continue;
-        }
+        };
         if n < 2 {
             return Err(Refusal::TooFewRegions {
                 version: 2,

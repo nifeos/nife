@@ -8,7 +8,7 @@
 //! Name: provisional. Considered: keeping both in the kernel's `pci` module; they read the device
 //! tree, which this crate reads, and the host tests that hold them to the fixture trees live here.
 
-use device_tree_blob::{DeviceTreeBlob, Error, Node, PciAddressSpace};
+use device_tree_blob::{BusRegion, DeviceTreeBlob, Error, Node, PciAddressSpace, PciRange, Region};
 use pci_configuration_space::{BusDeviceFunction, InterruptPin};
 
 /// **The first node whose `compatible` names the generic ECAM host bridge**
@@ -33,18 +33,20 @@ pub fn find_generic_host_bridge<'a>(tree: &DeviceTreeBlob<'a>) -> Option<Node<'a
 ///
 /// `device_tree_blob` decodes the property ([`Node::pci_host_bridge_ranges`]); this chooses among
 /// its entries. The first 32-bit memory entry that is not prefetchable, has a nonzero size and
-/// whose PCI address equals its parent bus address is the window a caller assigns BAR registers
-/// from. A prefetchable 32-bit entry is not taken. An entry whose two addresses differ is skipped,
-/// not translated: a caller that writes one number into both a BAR and its page tables needs an
-/// identity window, and both QEMU `virt` boards state identity windows. Where the bridge's parent
-/// is the processor's own bus, as on those boards and the JH7110, the parent bus address is the
-/// processor's physical address.
+/// whose PCI address equals the processor's physical address for it is the window a caller assigns
+/// BAR registers from. The processor's address is the entry's parent bus address translated
+/// through every `ranges` above the bridge ([`Node::translate_to_root`]). A prefetchable 32-bit
+/// entry is not taken. An entry whose PCI and processor addresses differ is skipped: a caller that
+/// writes one number into both a BAR and its page tables needs an identity window, and both QEMU
+/// `virt` boards state identity windows.
 ///
 /// # Errors
 ///
 /// Propagates the first refusal [`Node::pci_host_bridge_ranges`] gives: a node that is not a PCI
 /// bridge, a `ranges` that is empty, ragged or too wide, or an entry that does not decode. A
-/// refusal before the chosen entry is reached is an error, not a skip.
+/// candidate entry the tree does not translate to a processor address is
+/// [`ErrorKind::Untranslatable`](device_tree_blob::ErrorKind::Untranslatable). A refusal before
+/// the chosen entry is reached is an error, not a skip.
 ///
 /// Name: provisional. Considered: `pci_memory_window`; the 32-bit qualifier says which of a
 /// bridge's windows it is, and a caller needing the 64-bit one gets a sibling.
@@ -58,13 +60,33 @@ pub fn memory_window_32_bit_of(node: &Node<'_>) -> Result<Option<(u64, u64)>, Er
         if high.space() != PciAddressSpace::Memory32Bit
             || high.is_prefetchable()
             || range.size_bytes() == 0
-            || range.pci_bus_address() != range.parent_bus_address()
         {
             continue;
         }
-        return Ok(Some((range.parent_bus_address(), range.size_bytes())));
+        if let Some(window) = identity_window(node, &range)? {
+            return Ok(Some((window.start(), window.size_bytes())));
+        }
     }
     Ok(None)
+}
+
+/// `range`'s window in the processor's physical address space, when that address is also the
+/// range's PCI address; `None` when the two differ.
+///
+/// The parent bus address is translated through the bridge's ancestors rather than compared as
+/// it stands, because on a board whose host bridge sits behind a bus with a non-identity `ranges`
+/// the parent bus address is not the address the processor uses.
+///
+/// # Errors
+///
+/// [`ErrorKind::Untranslatable`](device_tree_blob::ErrorKind::Untranslatable) when a bus above the
+/// bridge does not map the window, and the other refusals of [`Node::translate_to_root`].
+pub(crate) fn identity_window(node: &Node<'_>, range: &PciRange) -> Result<Option<Region>, Error> {
+    let window = node.translate_to_root(BusRegion::new(
+        range.parent_bus_address(),
+        range.size_bytes(),
+    ))?;
+    Ok((window.start() == range.pci_bus_address()).then_some(window))
 }
 
 /// **The interrupt line `pin` of `function` reaches**, on a host bridge that rotates the four pins

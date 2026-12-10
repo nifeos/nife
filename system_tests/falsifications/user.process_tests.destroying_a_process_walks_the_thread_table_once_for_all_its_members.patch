@@ -1,0 +1,24 @@
+Falsifies `system_tests::user::process_tests::destroying_a_process_walks_the_thread_table_once_for_all_its_members`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect, nifeos/nife#4700: ending a process starts its search of the thread table again at the first
+slot after each member it ends, so one teardown costs the number of members times the size of the table,
+all of it under the scheduler lock.
+
+Expected to fail: "tearing down".
+
+diff --git a/kernel/src/sched/process.rs b/kernel/src/sched/process.rs
+index 46ccb05761..06233ec1e9 100644
+--- a/kernel/src/sched/process.rs
++++ b/kernel/src/sched/process.rs
+@@ -299,7 +299,8 @@ fn end_members(
+         let Some((slot, tid, action)) = next else {
+             break;
+         };
+-        cursor = slot + 1;
++        let _ = slot;
++        cursor = 0;
+         match action {
+             MemberEnd::Finish => {
+                 finish_blocked_resident(sched, tid);

@@ -7,6 +7,14 @@ name = "address_space_id"
 version = "0.1.0"
 
 [[package]]
+name = "address_space_sweep"
+version = "0.1.0"
+dependencies = [
+ "generational_table",
+ "loom",
+]
+
+[[package]]
 name = "aho-corasick"
 version = "1.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -404,8 +412,8 @@ source = "git+https://github.com/partsfoundry/designware_mobile_storage?rev=f3cf
 
 [[package]]
 name = "device_tree_blob"
-version = "0.1.0-pre.4"
-source = "git+https://github.com/partsfoundry/device_tree_blob?rev=40d36eb956fe44ae2815610e4867515ba7c5dcac#40d36eb956fe44ae2815610e4867515ba7c5dcac"
+version = "0.1.0-pre.7"
+source = "git+https://github.com/partsfoundry/device_tree_blob?rev=98af5228802c106fb0907c02814116287363001f#98af5228802c106fb0907c02814116287363001f"
 
 [[package]]
 name = "device_tree_patch"
@@ -839,6 +847,7 @@ name = "kernel"
 version = "0.1.0"
 dependencies = [
  "address_space_id",
+ "address_space_sweep",
  "base_digest_contract",
  "boot_information_contract",
  "boot_ladder",
@@ -995,6 +1004,13 @@ name = "managed"
 version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0ca88d725a0a943b096803bd34e73a4437208b6077654cc4ecb2947a5f91618d"
+
+[[package]]
+name = "mapping_log_listing"
+version = "0.1.0"
+dependencies = [
+ "loom",
+]
 
 [[package]]
 name = "master_boot_record"
@@ -1472,7 +1488,7 @@ dependencies = [
 [[package]]
 name = "static_elf"
 version = "0.1.0-pre.2"
-source = "git+https://github.com/partsfoundry/static_elf?rev=8f9ee56827134899d40a5e548af5b80c3c785d87#8f9ee56827134899d40a5e548af5b80c3c785d87"
+source = "git+https://github.com/partsfoundry/static_elf?rev=f71cf3405824b9a0a0942b8b34ca79a1c5f6a432#f71cf3405824b9a0a0942b8b34ca79a1c5f6a432"
 
 [[package]]
 name = "std_runtime_contract"
@@ -2040,6 +2056,7 @@ dependencies = [
  "graphics_contract",
  "initial_ramdisk_writer",
  "installed_programs",
+ "machine_discovery",
  "measured_boot",
  "moho_abi",
  "moho_partition_types",

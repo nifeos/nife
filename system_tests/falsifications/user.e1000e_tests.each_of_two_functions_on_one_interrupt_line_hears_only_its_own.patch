@@ -5,28 +5,33 @@ Environment: NIFE_GIC=3 NIFE_AIA=1
 
 The defect: neighboring vectors are crossed. The kernel routes each function's vector to its own
 driver, and the function's messages arrive at the vector beside it: on aarch64 the ITS translates the
-event to the neighboring LPI, and on riscv64 the message carries the neighboring identity. The disk's
+event to the neighboring LPI, and on riscv64 the function is granted the neighboring identity (in
+its MSI page table entry where the IOMMU remaps messages, in its message data where it does not). The disk's
 driver waits on a vector its device no longer raises; whether the neighbor is the e1000e's depends on
 what earlier tests were given, and the disk's driver is deaf either way.
 
 Expected to fail: "20 seconds and no report from the disk's driver".
 
 diff --git a/kernel/src/arch/riscv64/interrupt_controller.rs b/kernel/src/arch/riscv64/interrupt_controller.rs
-index 13a9e5a23a..17b3475f36 100644
+index 081ff05..dc0ff18 100644
 --- a/kernel/src/arch/riscv64/interrupt_controller.rs
 +++ b/kernel/src/arch/riscv64/interrupt_controller.rs
-@@ -399,9 +399,10 @@ pub(crate) fn alloc_msi_vector(requester_id: u32) -> Option<(u32, crate::pci::Ms
-         );
-         return None;
-     };
+@@ -403,11 +403,13 @@ pub(crate) fn alloc_msi_vector(requester_id: u32) -> Option<(u32, crate::pci::Ms
+     // the identity's window page; the entry, not the device, names the hart and the identity
+     // (milestone 1068 (the kernel turns interrupt remapping on where an IOMMU offers it)).
+     // Elsewhere it sends straight to the file.
+-    let target = match super::iommu::grant_message(requester_id, identity, message_address) {
 +    let first = highest_wired_source() + 1;
-     let target = crate::pci::MsiTarget {
-         message_address,
--        data: identity,
-+        data: first + ((identity - first) ^ 1),
-     };
-     if let Some(last) = grants[identity as usize] {
-         crate::pci_messages::silence_messages(last.requester_id);
++    let crossed = first + ((identity - first) ^ 1);
++    let target = match super::iommu::grant_message(requester_id, crossed, message_address) {
+         Ok(Some(target)) => target,
+         Ok(None) => crate::pci::MsiTarget {
+             message_address,
+-            data: identity,
++            data: crossed,
+         },
+         Err(why) => {
+             drop(grants);
 diff --git a/kernel/src/drivers/interrupt_translation_service.rs b/kernel/src/drivers/interrupt_translation_service.rs
 index 629cf1fa0d..29e9b82f2e 100644
 --- a/kernel/src/drivers/interrupt_translation_service.rs

@@ -82,9 +82,19 @@ pub(crate) type Why = &'static str;
 pub fn attach() -> Result<(Framebuffer, u32, u32), Why> {
     let dtb = crate::device_tree().map_err(|_| "no device tree to find a fw_cfg in")?;
     let mut node = [device_tree_blob::Region::new(0, 0); 1];
-    let found = matches!(dtb.node_register_regions_compatible(b"qemu,fw-cfg-mmio", &mut node), Ok(n) if n >= 1);
-    if !found {
-        return Err("no qemu,fw-cfg-mmio node: this machine has no ramfb to ask for");
+    match machine_discovery::root_register_regions::of_compatible(
+        &dtb,
+        b"qemu,fw-cfg-mmio",
+        &mut node,
+    ) {
+        Ok(Some((_, 1..))) => {}
+        Err(error) if error.kind() == device_tree_blob::ErrorKind::Untranslatable => {
+            return Err(
+                "the qemu,fw-cfg-mmio node sits behind a bus the tree does not translate to a \
+                 physical address; refusing to map its bus address",
+            );
+        }
+        _ => return Err("no qemu,fw-cfg-mmio node: this machine has no ramfb to ask for"),
     }
 
     let pixels = PIXELS.get();

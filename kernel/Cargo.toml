@@ -160,7 +160,7 @@ designware_mobile_storage = { version = "0.1.0-pre.8", git = "https://github.com
 # Sector 0 of a card: the MBR's partition entries and the scratch range before the first partition
 # (`kernel/src/storage_bench_steps.rs`). It left `designware_mobile_storage` for a crate of its own.
 master_boot_record = { version = "0.1.0", path = "../crates/master_boot_record" }
-device_tree_blob = { version = "0.1.0-pre.4", git = "https://github.com/partsfoundry/device_tree_blob", rev = "40d36eb956fe44ae2815610e4867515ba7c5dcac" }
+device_tree_blob = { version = "0.1.0-pre.7", git = "https://github.com/partsfoundry/device_tree_blob", rev = "98af5228802c106fb0907c02814116287363001f" }
 pci_configuration_space = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/pci_configuration_space", rev = "50485b72c84376250084f55a5c497b2bc95e1c17" }
 # The `e1000e` NIC family's register map, descriptors and ring logic (milestone 494 (a driver for the
 # network card a PC actually has)): the kernel resets the device and programs the rings' bases from
@@ -176,7 +176,7 @@ memory_address_kinds = { version = "0.1.0", git = "https://github.com/partsfound
 # module is its volatile half, the same split as `pci` above. The window, the
 # handoff and the driver's bring-up report are `driver_process_contract`'s.
 extensible_host_controller_interface = { version = "0.1.0-pre.8", git = "https://github.com/partsfoundry/extensible_host_controller_interface", rev = "9a5245d55d7f575256b02f0576fd745a77e89a62" }
-static_elf = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/static_elf", rev = "8f9ee56827134899d40a5e548af5b80c3c785d87" }
+static_elf = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/static_elf", rev = "f71cf3405824b9a0a0942b8b34ca79a1c5f6a432" }
 page_frames = { version = "0.1.0", path = "../crates/page_frames" }
 intrusive_queue = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/intrusive_queue", rev = "6a844ebe36803bd2d1a7d6d705574e9ecee4a9db" }
 inter_process_communication = { version = "0.1.0", path = "../crates/inter_process_communication" }
@@ -205,6 +205,9 @@ installed_programs = { version = "0.1.0", path = "../crates/installed_programs",
 screen_console = { version = "0.1.0", path = "../crates/screen_console" }
 page_tables = { version = "0.1.0", path = "../crates/page_tables" }
 memory_regions = { version = "0.1.0", path = "../crates/memory_regions" }
+# The region sweep's step (`user::reap_address_spaces_in_region`): which space goes, chosen and removed in
+# one borrow of the registry, so loom checks it against a concurrent bind and a host test counts it.
+address_space_sweep = { version = "0.1.0", path = "../crates/address_space_sweep" }
 # The socket contract (milestone 30, and 107's inbound half). The kernel's spawn service is what
 # *grants* a net server its listen ports, so it packs the grant with the same `listen_grant` the
 # server checks against rather than open-coding the layout of a word two programs must agree on.
@@ -359,6 +362,13 @@ disk_throughput = []
 # `script/board-image --extra-features disk_read_bench` builds it for the board. See
 # kernel/src/disk_read_bench.rs and nifeos/record:notes/jh7110-pci-express-bench.md. Name provisional.
 disk_read_bench = []
+# **The long ordering run of milestone 1058 (the outside review's findings land before its first
+# release)**: the `disk_read_bench` boot, but in place of the timed phase it issues 50 000 read commands and checks
+# every completion against the command submitted (command identifier, `SQHD`, `SQID`, phase tag,
+# status, and no field left stale from the lap before). Read-only, as `disk_read_bench` is.
+# `script/board-image --tftp --extra-features disk_read_bench_ordering` builds it for the board.
+# See kernel/src/disk_read_bench_ordering.rs. Name provisional.
+disk_read_bench_ordering = ["disk_read_bench"]
 # **Milestone 494 (a driver for the network card a PC actually has)'s bench boot**: after the tour,
 # bring up the `e1000e` NIC, print which IOMMU unit owns it, take a DHCP lease, drain a TCP stream
 # from the peer named at build time (`NIFE_NETWORK_BENCH_PEER=a.b.c.d:port`) and halt with one
@@ -379,6 +389,13 @@ e1000e_interrupt_probe = ["network_bench"]
 # card's first partition and restores what it found there. Off by default and in no gate. See
 # kernel/src/storage_bench.rs and nifeos/record:notes/designware-mobile-storage.md. Name provisional.
 storage_bench = []
+# **Milestone 1231 (`jh7110_clock_and_reset` carries out a bring-up plan)'s board run**, riscv64
+# only: after the tour, hold the TRNG's reset line asserted, bring the TRNG up with the crate's
+# `bring_up` walk of `ENTROPY_BRING_UP`, read 32 bytes with `jh7110_entropy`, print one
+# `entropy-bring-up-bench: verdict` line and halt. **It asserts a shared reset**, which nothing
+# else in the tree does; kernel/src/entropy_bring_up_bench.rs says why that is safe in a boot
+# that halts. Off by default and in no gate. Name provisional.
+entropy_bring_up_bench = []
 # Milestone 53 (the board's own peripherals)'s multi-block read diagnosis: after the storage bench,
 # read the same blocks at three card clocks, four lengths and two FIFO depths, print how full the
 # FIFO got on each, then cold-reset the board so a netbooted bench can fetch its next image.

@@ -10,19 +10,15 @@ holds the process's space until its region is destroyed.
 Expected to fail: "a member stranded killed on an address wait was never finished".
 
 diff --git a/kernel/src/sched/process.rs b/kernel/src/sched/process.rs
-index 68aa9f979..662e26f44 100644
+index 46ccb05761..a62d00512b 100644
 --- a/kernel/src/sched/process.rs
 +++ b/kernel/src/sched/process.rs
-@@ -413,11 +413,7 @@ pub(super) fn reap_corpses(pid: ProcessId) {
-             .iter_mut()
-             .find(|t| stranded(t) && !t.handshake.on_cpu && !t.handshake.wake_pending)
-             .map(|t| t.id);
--        if let Some(tid) = parked {
--            finish_blocked_resident(sched, tid);
--            report_if_supervised(sched, tid);
--            continue;
--        }
-+        let _ = parked;
-         let switching = sched
-             .threads
-             .iter_mut()
+@@ -555,7 +555,7 @@ pub(super) fn reap_corpses(pid: ProcessId) {
+             } else if t.handshake.state == State::Finished {
+                 Some(true)
+             } else if t.killed && t.handshake.state == State::Blocked && !t.handshake.wake_pending {
+-                Some(false)
++                None
+             } else {
+                 None
+             }

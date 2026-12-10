@@ -77,6 +77,48 @@ fn a_pinned_region_refuses_and_stays_alive() {
     assert!(t.claim_for_destroy(r).is_some());
 }
 
+/// A run in flight refuses the claim until its last holder ends it, and an end on a region
+/// with none in flight takes no other caller's hold.
+#[test]
+fn a_run_in_flight_refuses_until_its_last_holder_ends_it() {
+    let mut t = RegionTable::<4>::new();
+    let r = t.insert_root(0x100, 8).unwrap();
+    t.end_run_in_flight(r); // none in flight: must not wrap
+    assert!(!t.has_runs_in_flight(r));
+    assert_eq!(t.retype_run_in_flight(r, 2), Some(0x100));
+    assert_eq!(t.retype_run_in_flight(r, 1), Some(0x102));
+    assert!(t.has_runs_in_flight(r));
+    assert_eq!(
+        t.usage(r),
+        Some((3, 8)),
+        "a held run is carved like any other"
+    );
+    assert!(t.claim_for_destroy(r).is_none(), "two runs in flight");
+    assert_eq!(t.bounds(r), Some((0x100, 8)), "a refusal must not remove");
+    t.end_run_in_flight(r);
+    assert!(t.has_runs_in_flight(r));
+    assert!(t.claim_for_destroy(r).is_none(), "one run still in flight");
+    t.end_run_in_flight(r);
+    assert!(!t.has_runs_in_flight(r));
+    assert!(t.claim_for_destroy(r).is_some());
+    assert!(!t.has_runs_in_flight(r), "a dead name holds nothing");
+    t.end_run_in_flight(r); // a dead name: a no-op
+}
+
+/// A refused carve takes no hold, so its caller owes no end; and the unpin that a reclaim
+/// makes after reaping objects leaves a run in flight held.
+#[test]
+fn a_refused_carve_holds_nothing_and_an_unpin_keeps_the_hold() {
+    let mut t = RegionTable::<4>::new();
+    let r = t.insert_root(0, 2).unwrap();
+    assert_eq!(t.retype_run_in_flight(r, 3), None);
+    assert_eq!(t.retype_run_in_flight(r, 0), None);
+    assert!(!t.has_runs_in_flight(r), "a refused carve must not hold");
+    assert_eq!(t.retype_run_in_flight(r, 1), Some(0));
+    t.unpin(r);
+    assert!(t.claim_for_destroy(r).is_none(), "the unpin is not the end");
+}
+
 #[test]
 fn a_parent_refuses_until_its_last_child_returns() {
     let mut t = RegionTable::<4>::new();
