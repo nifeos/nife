@@ -44,6 +44,41 @@ pub trait BlockDevice {
         Err(Code::ReadOnlyFilesystem)
     }
 
+    /// Read the whole blocks from block `first` into `out`, whose length is a whole number of
+    /// blocks, and at least one; `EIO` when it is not. The default reads them one [`BlockDevice::read_block`] at a
+    /// time. A device that moves several blocks in one request overrides it: [`Sectors`] calls it
+    /// for every run of two or more whole blocks, so a 64 KiB file read is one request, not
+    /// sixteen.
+    ///
+    /// Name: provisional, minted 2026-12-09 (UTC) by lane/ext4-server-operation-cost.
+    fn read_blocks(&mut self, first: u64, out: &mut [u8]) -> Result<(), ErrorNumber> {
+        let (chunks, rest) = out.as_chunks_mut::<BLOCK>();
+        if chunks.is_empty() || !rest.is_empty() {
+            return Err(INPUT_OUTPUT_ERROR);
+        }
+        for (index, chunk) in (first..).zip(chunks) {
+            self.read_block(index, chunk)?;
+        }
+        Ok(())
+    }
+
+    /// Write the whole blocks of `data`, whose length is a whole number of blocks, and at least
+    /// one, from block `first`; `EIO` when it is not. The default writes them one [`BlockDevice::write_block`] at
+    /// a time, in order, and stops at the first that fails. An override may write them in any
+    /// order: nothing is durable before [`BlockDevice::flush`].
+    ///
+    /// Name: provisional, minted 2026-12-09 (UTC) by lane/ext4-server-operation-cost.
+    fn write_blocks(&mut self, first: u64, data: &[u8]) -> Result<(), ErrorNumber> {
+        let (chunks, rest) = data.as_chunks::<BLOCK>();
+        if chunks.is_empty() || !rest.is_empty() {
+            return Err(INPUT_OUTPUT_ERROR);
+        }
+        for (index, chunk) in (first..).zip(chunks) {
+            self.write_block(index, chunk)?;
+        }
+        Ok(())
+    }
+
     /// Make every block written so far durable, as `block::Operation::FLUSH` does, and return the device's
     /// count of completed flushes.
     ///
@@ -143,16 +178,29 @@ impl<D: BlockDevice> Sectors<D> {
         if (out.len() as u64) < length || end > self.sectors() * sector {
             return Err(INPUT_OUTPUT_ERROR);
         }
-        // One pass per block the range touches, so the loop is bounded by the range itself.
+        // Each pass takes one block the range touches in part, or one run of whole blocks, so the
+        // loop is bounded by the range itself. A run of two or more whole blocks is one device
+        // request; a lone block goes through the kept one.
         let block = BLOCK as u64;
         let mut filled = 0;
-        for index in start / block..end.div_ceil(block) {
+        let mut index = start / block;
+        while index < end.div_ceil(block) {
+            let run = whole_run(index, start, end);
+            if run >= 2 {
+                let bytes = (run * block) as usize;
+                self.device
+                    .read_blocks(index, &mut out[filled..filled + bytes])?;
+                filled += bytes;
+                index += run;
+                continue;
+            }
             let base = index * block;
             let from = (start.max(base) - base) as usize;
             let to = (end.min(base + block) - base) as usize;
             let data = self.block(index)?;
             out[filled..filled + to - from].copy_from_slice(&data[from..to]);
             filled += to - from;
+            index += 1;
         }
         Ok(())
     }
@@ -178,7 +226,24 @@ impl<D: BlockDevice> Sectors<D> {
         }
         let block = BLOCK as u64;
         let mut taken = 0;
-        for index in start / block..end.div_ceil(block) {
+        let mut index = start / block;
+        while index < end.div_ceil(block) {
+            let run = whole_run(index, start, end);
+            if run >= 2 {
+                let bytes = (run * block) as usize;
+                let last = index + run - 1;
+                if matches!(self.cached, Some((at, _)) if (index..=last).contains(&at)) {
+                    self.cached = None;
+                }
+                self.device
+                    .write_blocks(index, &data[taken..taken + bytes])?;
+                let mut kept = [0u8; BLOCK];
+                kept.copy_from_slice(&data[taken + bytes - BLOCK..taken + bytes]);
+                self.cached = Some((last, kept));
+                taken += bytes;
+                index += run;
+                continue;
+            }
             let base = index * block;
             let from = (start.max(base) - base) as usize;
             let to = (end.min(base + block) - base) as usize;
@@ -194,6 +259,7 @@ impl<D: BlockDevice> Sectors<D> {
             }
             self.device.write_block(index, &whole)?;
             self.cached = Some((index, whole));
+            index += 1;
         }
         Ok(())
     }
@@ -225,6 +291,17 @@ impl<D: BlockDevice> Sectors<D> {
             None => Err(INPUT_OUTPUT_ERROR),
         }
     }
+}
+
+/// How many whole blocks the byte range `start..end` covers from block `index` on: 0 when block
+/// `index` is covered only in part.
+fn whole_run(index: u64, start: u64, end: u64) -> u64 {
+    let block = BLOCK as u64;
+    let base = index * block;
+    if base < start {
+        return 0;
+    }
+    (end / block).saturating_sub(index)
 }
 
 /// Whether `bytes` is a sector size [`Sectors`] reads in: a power of two from 512 to one block.
