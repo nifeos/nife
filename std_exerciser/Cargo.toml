@@ -31,7 +31,7 @@ publish = false
 [dependencies]
 # `moho_abi` must be the main lock's commit, the one `std`'s copy is built from. It also carries the
 # `INTERFACES` note each program declares, with `carry_interfaces!`.
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "2db6ef61f3af520cd5a6e49667a38032898a9652" }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "06d8a1e5f2ecf1532c58fda5193c6072971d844d" }
 
 # Delivers `link.ld` (the image layout every program links with), through its build script. Linked
 # for that and nothing else, so no source line names it.

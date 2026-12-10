@@ -49,7 +49,7 @@ ext4_server = { path = "../../crates/ext4_server" }
 rsext4_volume = { path = "../../crates/rsext4_volume" }
 # The wire, at the revision `ext4_server` is built against.
 # The user address-space map: the block and file channels are service windows on it.
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "2db6ef61f3af520cd5a6e49667a38032898a9652" }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "06d8a1e5f2ecf1532c58fda5193c6072971d844d" }
 caretaker_start_conventions = { version = "0.1.0", path = "../../crates/caretaker_start_conventions" }
 # The scope crate `ext4_server` enforces subtree grants with, named directly because the program
 # carries the note that says so, and the note it carries (`carry_subtree_grants!`): the progenitor
