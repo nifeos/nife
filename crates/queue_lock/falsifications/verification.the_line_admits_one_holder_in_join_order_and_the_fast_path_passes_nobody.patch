@@ -1,0 +1,25 @@
+Falsifies `queue_lock::verification::the_line_admits_one_holder_in_join_order_and_the_fast_path_passes_nobody`.
+
+The defect: the fast path sets the held bit whenever it is clear, looking at the bit alone and not
+at the tail. It reads as the same test, since a free lock is one whose held bit is clear, but a
+taker arriving between a release and the head's take then enters ahead of everyone in line, as
+the pending bit of Linux's queued spinlock lets one taker do.
+
+Expected to fail: the harness's `assert!(earliest.is_none(), "a fast-path take passed a waiter in
+line")`, after a release that leaves a slot at the front of the line.
+
+diff --git a/crates/queue_lock/src/lib.rs b/crates/queue_lock/src/lib.rs
+index 8cc28a645d..5ddf9adcfb 100644
+--- a/crates/queue_lock/src/lib.rs
++++ b/crates/queue_lock/src/lib.rs
+@@ -443,9 +443,7 @@ impl<T: ?Sized, P: Parking, const SLOTS: usize> QueueLock<T, P, SLOTS> {
+     /// with the Release of the last release, so this holder sees everything the last one wrote.
+     #[inline(always)]
+     fn take_if_free(&self) -> bool {
+-        self.word
+-            .compare_exchange(0, HELD, Ordering::Acquire, Ordering::Relaxed)
+-            .is_ok()
++        self.word.fetch_or(HELD, Ordering::Acquire) & HELD == 0
+     }
+ 
+     /// **Take the lock through the line**: join, wait to be the head, wait for the holder to

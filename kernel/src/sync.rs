@@ -319,10 +319,10 @@ impl<T> RawSpinLock<T> for KernelQueueLock<T> {
     where
         T: 'a;
 
-    /// **One out-of-line copy, in `.text.hot`.** The take is a swap, two stores and a load, with
-    /// the wait out of line in `queue_lock`; copied into each of the dozen sites that take
-    /// `IPC_TABLES` on the IPC paths it put about 1.2 KB on the fastpath footprint, and one call
-    /// costs a branch and a return.
+    /// **One out-of-line copy, in `.text.hot`.** The uncontended take is one compare-and-swap,
+    /// with the line and the wait out of line in `queue_lock`; copied into each of the dozen sites
+    /// that take `IPC_TABLES` on the IPC paths it put about 1.2 KB on the fastpath footprint, and
+    /// one call costs a branch and a return.
     #[inline(never)]
     #[cfg_attr(
         target_os = "none",
@@ -348,8 +348,8 @@ impl<T> RawSpinLock<T> for KernelQueueLock<T> {
     }
 
     /// **One out-of-line copy, in `.text.hot`**, for the reason [`lock`](Self::lock) is one: the
-    /// release, its fence and the parked check, copied into each site that drops an `IPC_TABLES`
-    /// guard, put about 1 KB more on the fastpath footprint.
+    /// release, a compare-and-swap with the hand-over to the line out of line, copied into each
+    /// site that drops an `IPC_TABLES` guard, would put its call and its branch at every one.
     #[inline(never)]
     #[cfg_attr(
         target_os = "none",
@@ -418,10 +418,11 @@ pub struct InterruptSafeMutualExclusionLock<T, L = SpinLock<T>> {
 /// park**: a [`QueueLock`] underneath, made with [`InterruptSafeMutualExclusionLock::new_queued`].
 ///
 /// For a lock that every core takes in a loop with interrupts masked, where a test-and-set lock let
-/// one core wait 170 ms while another released and retook it (`IPC_TABLES`). seL4's kernel lock is
-/// the same CLH queue lock, spinning only. A waiter here spins for a bound and then parks, so a
-/// guest's waiting virtual CPUs leave their processors to the hypervisor rather than spin on them
-/// ([`KernelParking`]).
+/// one core wait 170 ms while another released and retook it (`IPC_TABLES`). It is an MCS queue lock
+/// with the lock word of Linux's queued spinlock, less its pending bit: a take that finds the lock
+/// free and nobody in line is one compare-and-swap, and any other joins the line, which a later
+/// taker can never pass. A waiter spins for a bound and then parks, so a guest's waiting virtual
+/// CPUs leave their processors to the hypervisor rather than spin on them ([`KernelParking`]).
 ///
 /// Name: provisional.
 pub type InterruptSafeQueueLock<T> = InterruptSafeMutualExclusionLock<T, KernelQueueLock<T>>;

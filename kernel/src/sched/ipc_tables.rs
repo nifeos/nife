@@ -284,7 +284,7 @@ pub(super) type InterProcessCommunicationTablesGuard<'a> =
 /// and what `queued` and `f` returned.** A system-test seam: the wait test
 /// (`inter_process_communication_tables_wait_tests`) contends the lock from every core through it.
 ///
-/// `queued` runs once this core holds its place in line (after it joins the queue lock's line),
+/// `queued` runs once this core holds its place (it took the free lock, or joined the line),
 /// and the wait counts from there, so it is the lock's alone: neither an interrupt handler nor the
 /// host descheduling this core before it joined the line adds to it. Interrupts are masked for the
 /// whole call. `queued` and `f` run with interrupts masked, and `f` with the lock held, so neither

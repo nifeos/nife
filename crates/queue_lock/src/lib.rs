@@ -1,25 +1,42 @@
-//! **A queue spinlock whose waiters park**: each taker joins a line with one swap and waits on the
-//! taker ahead of it, first spinning for a bounded number of steps, then parking until that taker's
-//! release wakes it. Waiters enter in the order they joined. The kernel's `InterruptSafeQueueLock`
-//! (`kernel/src/sync.rs`) wraps it for `IPC_TABLES` and supplies the park and the wake; this crate
-//! is the exclusion, the order, the happens-before edge and the wake-up handshake, written so loom
-//! can check all four (the `interleavings` module; the README says what loom does not check).
+//! **A queue spinlock whose waiters park**: a taker that finds the lock free and nobody in line takes
+//! it with one compare-and-swap; any other taker joins a line, waits its turn, first spinning for a
+//! bounded number of steps and then parking until the taker ahead wakes it, and enters in the order
+//! it joined. The kernel's `InterruptSafeQueueLock` (`kernel/src/sync.rs`) wraps it for
+//! `IPC_TABLES` and supplies the park and the wake; this crate is the exclusion, the order, the
+//! happens-before edge and the wake-up handshakes, written so loom can check all four (the
+//! `interleavings` module; the README says what loom does not check).
 //!
-//! It is the CLH (Craig, Landin and Hagersten) lock of 1993, in the form seL4's kernel lock uses
-//! (`src/smp/lock.c`, `clh_lock_acquire`): one node per slot plus one, each taker spins on its
-//! predecessor's node, and a release writes its own node and then takes the predecessor's node for
-//! its next turn. A release is one store, a take is one swap, and every waiter spins on a different
-//! cache line, where a ticket lock (`crates/ticket_lock`) has every waiter spin on one counter.
+//! # The lock word and the line
+//!
+//! It is the MCS (Mellor-Crummey and Scott, 1991) lock with the lock word Linux's queued spinlock
+//! uses (`kernel/locking/qspinlock.c`): one word holds a held bit and the slot of the last taker in
+//! line (the tail), so a lock with nobody in line and nobody holding it is the word zero.
+//!
+//! - **The fast path.** A taker compare-and-swaps the word from zero to held. That succeeds only
+//!   when nobody holds the lock and nobody is in line, so a taker that skips the line never passes
+//!   anyone waiting in it. An uncontended release compare-and-swaps held back to zero. Neither
+//!   touches a node, and the slot is not read.
+//! - **The line.** Any other taker writes its slot into the tail and links its node behind the
+//!   previous tail's. The taker at the front of the line (the head) waits for the held bit to
+//!   clear, sets it, and hands the front of the line to the taker linked behind it; every other
+//!   taker waits on its own node for that hand-over. So the head spins on the lock word and every
+//!   taker behind it on its own cache line.
+//!
+//! Linux's word also has a pending bit, which lets one taker wait on the word without a node and
+//! enter ahead of the line. This lock has none: a taker that finds anyone in line joins behind
+//! them, which is what bounds a waiter's wait by the takers that joined before it.
 //!
 //! # Parking
 //!
 //! A waiter that has spun [`Parking::spin_limit`] steps asks [`Parking::can_park`], and if allowed
-//! writes its slot into its predecessor's node and calls [`Parking::park`], which returns when woken
-//! or spuriously. A release that finds a slot written in its node calls [`Parking::wake`] on it.
-//! Each side does a store, a sequentially consistent fence and a load (Dekker's handshake): the
-//! waiter writes `parked` and reads `locked`, the releaser writes `locked` and reads `parked`, and
-//! the fences forbid both reads missing both writes, so no waiter parks after the release that
-//! should wake it has looked (checked in `interleavings`, with a falsification).
+//! says where it waits and calls [`Parking::park`], which returns when woken or spuriously. A taker
+//! behind the head writes its node's `parked` flag, and the hand-over that finds it set wakes it. The
+//! head writes its slot into the lock's `head_parked` word, and a release that finds the line
+//! non-empty reads that word and wakes the slot it names. Each side does a store, a sequentially
+//! consistent fence and a load (Dekker's handshake): the waiter writes where it parks and reads what
+//! it waits for, the waker writes what the waiter waits for and reads where it parks, and the fences
+//! forbid both reads missing both writes, so no waiter parks after the store that should wake it has
+//! been read past (checked in `interleavings`, with a falsification).
 //!
 //! # What it is, and what it is not
 //!
@@ -35,8 +52,8 @@
 //!   waiter descheduled while spinning is still in line.
 //! - Loom models C11, not aarch64, riscv64 or `x86_64` (`nifeos/record:notes/interleaving.md`).
 //!
-//! Name: provisional. `queue_lock`: the literature's name for the family CLH belongs to, where
-//! `clh_lock` would be initials; no crate on crates.io has it. Considered `parking_queue_lock`,
+//! Name: provisional. `queue_lock`: the literature's name for the family MCS belongs to, where
+//! `mcs_lock` would be initials; no crate on crates.io has it. Considered `parking_queue_lock`,
 //! longer for no gain. `QueueLock` and `QueueLockGuard` follow `crates/ticket_lock`.
 
 #![cfg_attr(not(test), no_std)]
@@ -83,14 +100,14 @@ pub trait Parking {
     fn park(&self);
 
     /// Wake the waiter in `slot`, which [`park`](Self::park) may or may not be in. A wake to a
-    /// waiter that is not parked, or that has already entered, must be harmless: a release can
-    /// read a slot from its node late, after that waiter has moved on.
+    /// waiter that is not parked, or that has already entered, must be harmless: a waker can read
+    /// where a waiter parked late, after that waiter has moved on.
     ///
     /// Name: provisional.
     fn wake(&self, slot: usize);
 }
 
-/// **Never park**: spin until the predecessor releases, as a plain CLH lock does.
+/// **Never park**: spin until the taker ahead hands over, as a plain MCS lock does.
 ///
 /// Name: provisional.
 #[derive(Clone, Copy, Debug, Default)]
@@ -107,61 +124,72 @@ impl Parking for SpinOnly {
     fn wake(&self, _slot: usize) {}
 }
 
-/// The value of a node's `parked` word when no waiter has parked on it. A parked waiter writes
-/// `slot + 1`, so every value but this one names a slot: [`parked_word`] and [`parked_slot`].
+/// The lock word's held bit: set while a taker holds the lock.
+const HELD: usize = 1;
+
+/// The value of a slot word (a node's `next`, the lock's `head_parked`) that names no slot. A slot
+/// word holds `slot + 1`, so every value but this one names a slot: [`slot_word`] and
+/// [`word_slot`].
 const NOBODY: usize = 0;
 
-/// The word a waiter in `slot` writes into its predecessor's node to say it parked.
+/// The word that names `slot`.
 #[inline(always)]
-const fn parked_word(slot: usize) -> usize {
+const fn slot_word(slot: usize) -> usize {
     slot + 1
 }
 
-/// The slot a node's `parked` word names, or `None` for [`NOBODY`].
+/// The slot a word names, or `None` for [`NOBODY`].
 #[inline(always)]
-const fn parked_slot(word: usize) -> Option<usize> {
+const fn word_slot(word: usize) -> Option<usize> {
     word.checked_sub(1)
 }
 
-/// **One place in the line.** A taker sets `locked` and joins with it; its successor waits for
-/// `locked` to clear. Each node sits on its own cache line, so a waiter's spin touches only its
-/// predecessor's line.
+/// The lock word's tail with `slot` last in line: the slot word above the held bit. A slot is an
+/// index into an array of nodes of 64 bytes each, so it is below `usize::MAX / 64` and the shift
+/// cannot overflow.
+#[inline(always)]
+const fn tail_word(slot: usize) -> usize {
+    slot_word(slot) << 1
+}
+
+/// The slot last in line in a lock word, or `None` when nobody is in line.
+#[inline(always)]
+const fn tail_slot(word: usize) -> Option<usize> {
+    word_slot(word >> 1)
+}
+
+/// **A slot's place in the line.** Each node sits on its own cache line, so a waiter's spin touches
+/// only its own line.
 #[cfg_attr(not(loom), repr(align(64)))]
 struct Node {
-    /// Set by the taker that joins with this node, cleared by its release.
-    locked: AtomicBool,
-    /// [`NOBODY`], or the [`parked_word`] of the waiter parked on this node. Written by that
-    /// waiter, read by this node's releaser, and cleared by the next taker to join with this node
-    /// before it joins.
-    parked: AtomicUsize,
+    /// [`NOBODY`], or the [`slot_word`] of the taker that joined behind this one. Written by that
+    /// taker once it has joined, read by this one when it hands over the front of the line.
+    next: AtomicUsize,
+    /// Set by the taker ahead when it hands this one the front of the line.
+    head: AtomicBool,
+    /// Set by this slot's taker when it parks waiting for `head`; read by the taker ahead after
+    /// it sets `head`.
+    parked: AtomicBool,
 }
 
 impl Node {
     #[cfg(not(loom))]
     const fn new() -> Self {
         Self {
-            locked: AtomicBool::new(false),
-            parked: AtomicUsize::new(NOBODY),
+            next: AtomicUsize::new(NOBODY),
+            head: AtomicBool::new(false),
+            parked: AtomicBool::new(false),
         }
     }
 
     #[cfg(loom)]
     fn new() -> Self {
         Self {
-            locked: AtomicBool::new(false),
-            parked: AtomicUsize::new(NOBODY),
+            next: AtomicUsize::new(NOBODY),
+            head: AtomicBool::new(false),
+            parked: AtomicBool::new(false),
         }
     }
-}
-
-/// **A slot's own word**: the node it joins with next. Only that slot's taker reads or writes it,
-/// so Relaxed suffices; it is atomic only so a slot's taker on one processor and the next on
-/// another need no `unsafe`. On its own cache line for the same reason as [`Node`].
-#[cfg_attr(not(loom), repr(align(64)))]
-struct Slot {
-    /// The node index, stored exclusive-or the slot's own index, so a zeroed word means the slot's
-    /// own node and the `const` constructor needs no per-slot value.
-    next_node: AtomicUsize,
 }
 
 /// A queue spinlock holding a `T`, for takers in `SLOTS` slots, whose waiters spin and then park
@@ -185,13 +213,14 @@ struct Slot {
 ///
 /// Name: provisional.
 pub struct QueueLock<T: ?Sized, P, const SLOTS: usize> {
-    /// The index of the node the last taker joined with.
-    tail: AtomicUsize,
-    /// Nodes `0..SLOTS`; each slot starts owning the node of its own index.
+    /// [`HELD`] while a taker holds the lock, or-ed with the [`tail_word`] of the last taker in
+    /// line. Zero when the lock is free and nobody is in line.
+    word: AtomicUsize,
+    /// [`NOBODY`], or the [`slot_word`] of the head of the line, parked waiting for the held bit to
+    /// clear. Written by that head, read by a release that finds the line non-empty.
+    head_parked: AtomicUsize,
+    /// Node `slot` for each slot.
     nodes: [Node; SLOTS],
-    /// Node `SLOTS`, unlocked, the line's tail before any taker joins.
-    spare: Node,
-    slots: [Slot; SLOTS],
     parking: P,
     data: UnsafeCell<T>,
 }
@@ -202,8 +231,8 @@ pub struct QueueLock<T: ?Sized, P, const SLOTS: usize> {
 // (`interleavings` below): no two guards' accesses go unordered.
 unsafe impl<T: ?Sized + Send, P: Sync, const SLOTS: usize> Sync for QueueLock<T, P, SLOTS> {}
 
-/// The lock, held. Dropping it releases the holder's node with a Release store and wakes the
-/// successor if it parked.
+/// The lock, held. Dropping it clears the held bit with a Release, and wakes the head of the line
+/// if it parked.
 ///
 /// The `PhantomData` makes the guard `Sync` only when `T` is, and `Send` only when `T` is.
 ///
@@ -211,12 +240,16 @@ unsafe impl<T: ?Sized + Send, P: Sync, const SLOTS: usize> Sync for QueueLock<T,
 #[must_use = "dropping the guard releases the lock at once"]
 pub struct QueueLockGuard<'a, T: ?Sized, P: Parking, const SLOTS: usize> {
     lock: &'a QueueLock<T, P, SLOTS>,
-    slot: usize,
-    /// The node this guard joined with, which its successor waits on.
-    mine: usize,
-    /// The node of the taker before, now released; the slot joins with it next time.
-    predecessor: usize,
     _data: PhantomData<&'a mut T>,
+}
+
+/// How a take entered: for the loom models and the host tests, which check the order of the line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Entry {
+    /// The compare-and-swap from zero: nobody held the lock and nobody was in line.
+    Fast,
+    /// Through the line, behind the taker in the slot given, or at its front.
+    Queued { behind: Option<usize> },
 }
 
 /// The pointer a guard reads through. Under loom the cell records the access, so a read that no
@@ -250,8 +283,8 @@ fn pause() {
     loom::thread::yield_now();
 }
 
-/// Which of the two fences of the wake-up handshake a release makes. Every caller outside the
-/// falsification model passes [`Handshake::Fenced`].
+/// Which of the two fences of the head's wake-up handshake a release makes. Every caller outside
+/// the falsification model passes [`Handshake::Fenced`].
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Handshake {
     Fenced,
@@ -270,14 +303,9 @@ impl<T, P, const SLOTS: usize> QueueLock<T, P, SLOTS> {
     #[cfg(not(loom))]
     pub const fn new(value: T, parking: P) -> Self {
         Self {
-            tail: AtomicUsize::new(SLOTS),
+            word: AtomicUsize::new(0),
+            head_parked: AtomicUsize::new(NOBODY),
             nodes: [const { Node::new() }; SLOTS],
-            spare: Node::new(),
-            slots: [const {
-                Slot {
-                    next_node: AtomicUsize::new(0),
-                }
-            }; SLOTS],
             parking,
             data: UnsafeCell::new(value),
         }
@@ -298,12 +326,9 @@ impl<T, P, const SLOTS: usize> QueueLock<T, P, SLOTS> {
     #[cfg(any(loom, kani))]
     fn built_one_by_one(value: T, parking: P) -> Self {
         Self {
-            tail: AtomicUsize::new(SLOTS),
+            word: AtomicUsize::new(0),
+            head_parked: AtomicUsize::new(NOBODY),
             nodes: core::array::from_fn(|_| Node::new()),
-            spare: Node::new(),
-            slots: core::array::from_fn(|_| Slot {
-                next_node: AtomicUsize::new(0),
-            }),
             parking,
             data: UnsafeCell::new(value),
         }
@@ -318,25 +343,27 @@ impl<T, P, const SLOTS: usize> QueueLock<T, P, SLOTS> {
 }
 
 impl<T: ?Sized, P: Parking, const SLOTS: usize> QueueLock<T, P, SLOTS> {
-    /// **Take the lock for `slot`**: join the line, wait for the taker ahead, and return holding
-    /// the lock. Takers enter in the order their joins reached the line.
+    /// **Take the lock for `slot`**: at once if it is free and nobody is in line, otherwise by
+    /// joining the line and waiting. Takers in line enter in the order they joined, and a taker
+    /// that finds anyone in line joins behind them.
     ///
     /// # Safety
     ///
-    /// `slot` is below `SLOTS` (else this panics), and no other taker uses `slot` from the start
-    /// of this call until the returned guard is dropped; that drop happens before `slot`'s next
-    /// `lock`. Two takers in one slot share a node, and the line it builds can admit both.
+    /// `slot` is below `SLOTS` (else this panics when it joins the line), and no other taker uses
+    /// `slot` from the start of this call until the returned guard is dropped; that drop happens
+    /// before `slot`'s next `lock`. Two takers in one slot share a node, and the line they build
+    /// can admit both.
     ///
     /// Name: provisional.
     #[inline(always)]
     pub unsafe fn lock(&self, slot: usize) -> QueueLockGuard<'_, T, P, SLOTS> {
         // SAFETY: forwarded unweakened.
-        unsafe { self.lock_with(slot, || {}, || {}) }
+        unsafe { self.lock_with(slot, || {}, || {}) }.0
     }
 
     /// **Take the lock as [`lock`](Self::lock) does, calling `queued` once this taker holds its
-    /// place in line**: after it joins and before it waits. Every taker `queued` sees enter before
-    /// this one joined before it.
+    /// place**: after its compare-and-swap takes the lock, or after it joins the line and before
+    /// it waits. Every taker `queued` sees enter before this one took its place before it.
     ///
     /// For a caller that measures its own wait from the moment it joined, such as a test that
     /// counts how many takers entered ahead of it.
@@ -353,12 +380,12 @@ impl<T: ?Sized, P: Parking, const SLOTS: usize> QueueLock<T, P, SLOTS> {
         queued: impl FnOnce(),
     ) -> QueueLockGuard<'_, T, P, SLOTS> {
         // SAFETY: forwarded unweakened.
-        unsafe { self.lock_with(slot, queued, || {}) }
+        unsafe { self.lock_with(slot, queued, || {}) }.0
     }
 
-    /// **Take the lock as [`lock`](Self::lock) does, calling `waiting` only if the taker ahead
-    /// still holds the lock when this one first looks**, before it waits. A caller that times
-    /// contended takes starts its clock there.
+    /// **Take the lock as [`lock`](Self::lock) does, calling `waiting` only if the lock is held or
+    /// has takers in line when this one first looks**, before it joins the line. A caller that
+    /// times contended takes starts its clock there.
     ///
     /// # Safety
     ///
@@ -372,7 +399,7 @@ impl<T: ?Sized, P: Parking, const SLOTS: usize> QueueLock<T, P, SLOTS> {
         waiting: impl FnOnce(),
     ) -> QueueLockGuard<'_, T, P, SLOTS> {
         // SAFETY: forwarded unweakened.
-        unsafe { self.lock_with(slot, || {}, waiting) }
+        unsafe { self.lock_with(slot, || {}, waiting) }.0
     }
 
     /// The data, through exclusive access to the lock. Not available under `--cfg loom`, whose
@@ -384,13 +411,8 @@ impl<T: ?Sized, P: Parking, const SLOTS: usize> QueueLock<T, P, SLOTS> {
         self.data.get_mut()
     }
 
-    /// Node `index`: one of the slots' nodes, or the spare.
-    #[inline(always)]
-    fn node(&self, index: usize) -> &Node {
-        self.nodes.get(index).unwrap_or(&self.spare)
-    }
-
-    /// Join the line, then wait. The three public takes differ only in their two calls.
+    /// Take the lock, by the fast path or the line. The three public takes differ only in their
+    /// two calls; the [`Entry`] is for the tests.
     ///
     /// # Safety
     ///
@@ -401,93 +423,257 @@ impl<T: ?Sized, P: Parking, const SLOTS: usize> QueueLock<T, P, SLOTS> {
         slot: usize,
         queued: impl FnOnce(),
         waiting: impl FnOnce(),
-    ) -> QueueLockGuard<'_, T, P, SLOTS> {
-        let (mine, predecessor) = self.join(slot);
-        queued();
-        if self.node(predecessor).locked.load(Ordering::Acquire) {
-            waiting();
-            self.wait_for(slot, predecessor);
-        }
-        QueueLockGuard {
+    ) -> (QueueLockGuard<'_, T, P, SLOTS>, Entry) {
+        let entry = if self.take_if_free() {
+            queued();
+            Entry::Fast
+        } else {
+            Entry::Queued {
+                behind: self.take_in_line(slot, queued, waiting),
+            }
+        };
+        let guard = QueueLockGuard {
             lock: self,
-            slot,
-            mine,
-            predecessor,
             _data: PhantomData,
-        }
+        };
+        (guard, entry)
     }
 
-    /// **Join the line**: mark this slot's next node locked and swap it in as the tail. Returns
-    /// that node and the one it replaced, whose taker is this one's predecessor.
+    /// **The fast path**: the lock word from zero (free, nobody in line) to held. Acquire pairs
+    /// with the Release of the last release, so this holder sees everything the last one wrote.
     #[inline(always)]
-    fn join(&self, slot: usize) -> (usize, usize) {
-        let mine = self.slots[slot].next_node.load(Ordering::Relaxed) ^ slot;
-        let node = self.node(mine);
-        // Clear the word a waiter on this node's last use left, before any successor can see the
-        // node: the swap below publishes both stores.
-        node.parked.store(NOBODY, Ordering::Relaxed);
-        node.locked.store(true, Ordering::Relaxed);
-        // Release publishes the two stores above to the successor that swaps after this one;
-        // Acquire pairs with the predecessor's swap, so this taker sees its node marked locked.
-        let predecessor = self.tail.swap(mine, Ordering::AcqRel);
-        (mine, predecessor)
+    fn take_if_free(&self) -> bool {
+        self.word
+            .compare_exchange(0, HELD, Ordering::Acquire, Ordering::Relaxed)
+            .is_ok()
     }
 
-    /// **Wait for the predecessor's release**: spin [`Parking::spin_limit`] steps, then, where
-    /// [`Parking::can_park`] allows, say so in the predecessor's node and park. Cold and out of
-    /// line, so an uncontended take carries none of the spin or the park in its instruction stream.
+    /// **Take the lock through the line**: join, wait to be the head, wait for the holder to
+    /// release, take the lock and hand the front of the line on. Returns the slot this taker
+    /// joined behind, if any. Cold and out of line, so an uncontended take carries none of it in
+    /// its instruction stream.
     #[cold]
     #[inline(never)]
-    fn wait_for(&self, slot: usize, predecessor: usize) {
-        let node = self.node(predecessor);
+    fn take_in_line(
+        &self,
+        slot: usize,
+        queued: impl FnOnce(),
+        waiting: impl FnOnce(),
+    ) -> Option<usize> {
+        waiting();
+        let behind = tail_slot(self.join(slot));
+        queued();
+        if let Some(ahead) = behind {
+            self.link(slot, ahead);
+            self.wait_to_be_head(slot);
+        }
+        let word = self.wait_for_release(slot);
+        if !self.take_as_head(slot, word) {
+            let next = loop {
+                if let Some(next) = self.successor(slot) {
+                    break next;
+                }
+                pause();
+            };
+            self.hand_over(next);
+        }
+        behind
+    }
+
+    /// **Join the line**: reset this slot's node, then make it the tail, keeping the held bit.
+    /// Returns the lock word it replaced, whose tail, if any, is the taker this one joined behind.
+    #[inline(always)]
+    fn join(&self, slot: usize) -> usize {
+        let node = &self.nodes[slot];
+        // Reset what this node's last turn left, before any other taker can see the node: the
+        // Release of the exchange below publishes the three stores.
+        node.next.store(NOBODY, Ordering::Relaxed);
+        node.head.store(false, Ordering::Relaxed);
+        node.parked.store(false, Ordering::Relaxed);
+        let mut seen = self.word.load(Ordering::Relaxed);
+        loop {
+            // Release publishes the reset to the taker that joins behind this one; Acquire pairs
+            // with the join of the taker ahead, so its node's reset is seen before `link` writes
+            // into it.
+            match self.word.compare_exchange_weak(
+                seen,
+                (seen & HELD) | tail_word(slot),
+                Ordering::AcqRel,
+                Ordering::Relaxed,
+            ) {
+                Ok(replaced) => return replaced,
+                Err(now) => seen = now,
+            }
+        }
+    }
+
+    /// **Link behind `ahead`**, so its hand-over can find this taker. Release publishes this
+    /// slot's reset node to the taker ahead, which reads `next` with Acquire.
+    #[inline(always)]
+    fn link(&self, slot: usize, ahead: usize) {
+        self.nodes[ahead]
+            .next
+            .store(slot_word(slot), Ordering::Release);
+    }
+
+    /// Whether the taker ahead has handed `slot` the front of the line.
+    #[inline(always)]
+    fn is_head(&self, slot: usize) -> bool {
+        self.nodes[slot].head.load(Ordering::Acquire)
+    }
+
+    /// **Wait for the taker ahead to hand over the front of the line**: spin
+    /// [`Parking::spin_limit`] steps, then, where [`Parking::can_park`] allows, set this node's
+    /// `parked` and park.
+    #[inline(always)]
+    fn wait_to_be_head(&self, slot: usize) {
+        let node = &self.nodes[slot];
         let limit = self.parking.spin_limit();
         let mut spins = 0u32;
-        // Acquire pairs with the predecessor's Release store in `release`.
-        while node.locked.load(Ordering::Acquire) {
+        while !self.is_head(slot) {
             if spins < limit || !self.parking.can_park() {
                 spins = spins.saturating_add(1);
                 pause();
                 continue;
             }
-            // The waiter's half of the handshake: write `parked`, fence, read `locked`. With the
-            // releaser's half, at least one of the two reads sees the other side's write.
-            node.parked.store(parked_word(slot), Ordering::Relaxed);
-            // PAIR: `release`'s fence(SeqCst), between its `locked` store and its `parked` load.
+            // The waiter's half of the handshake: write `parked`, fence, read `head`. With the
+            // hand-over's half, at least one of the two reads sees the other side's write.
+            node.parked.store(true, Ordering::Relaxed);
+            // PAIR: `hand_over`'s fence(SeqCst), between its `head` store and its `parked` load.
             fence(Ordering::SeqCst);
-            if !node.locked.load(Ordering::Acquire) {
+            if self.is_head(slot) {
                 break;
             }
             self.parking.park();
         }
     }
 
-    /// **Wake the waiter parked in `slot`**, out of line and cold for the reason
-    /// [`wait_for`](Self::wait_for) is: a release that finds nobody parked never reaches it.
-    #[cold]
-    #[inline(never)]
-    fn wake_parked(&self, slot: usize) {
-        self.parking.wake(slot);
+    /// The lock word if the holder has released, or `None` while the held bit is set. Acquire
+    /// pairs with the release's Release, so the head sees everything the holder wrote.
+    #[inline(always)]
+    fn released(&self) -> Option<usize> {
+        let word = self.word.load(Ordering::Acquire);
+        (word & HELD == 0).then_some(word)
     }
 
-    /// **Release `mine`, and wake whoever parked on it.** `handshake` is a parameter only so the
-    /// falsification model can drop the releaser's fence.
+    /// **As the head, wait for the holder to release**: spin [`Parking::spin_limit`] steps, then,
+    /// where [`Parking::can_park`] allows, write this slot into `head_parked` and park. Returns the
+    /// lock word seen with the held bit clear.
     #[inline(always)]
-    fn release(&self, guard_slot: usize, mine: usize, predecessor: usize, handshake: Handshake) {
-        let node = self.node(mine);
-        // Release: publish everything this holder wrote to the successor's Acquire.
-        node.locked.store(false, Ordering::Release);
-        // The releaser's half of the handshake: write `locked` (above), fence, read `parked`.
+    fn wait_for_release(&self, slot: usize) -> usize {
+        let limit = self.parking.spin_limit();
+        let mut spins = 0u32;
+        let mut parked = false;
+        let word = loop {
+            if let Some(word) = self.released() {
+                break word;
+            }
+            if spins < limit || !self.parking.can_park() {
+                spins = spins.saturating_add(1);
+                pause();
+                continue;
+            }
+            // The head's half of the handshake: write `head_parked`, fence, read the held bit.
+            parked = true;
+            self.head_parked.store(slot_word(slot), Ordering::Relaxed);
+            // PAIR: `release_to_line`'s fence(SeqCst), between its clearing of the held bit and its
+            // `head_parked` load.
+            fence(Ordering::SeqCst);
+            if let Some(word) = self.released() {
+                break word;
+            }
+            self.parking.park();
+        };
+        if parked {
+            // So a later release does not wake this slot for nothing. The next head's own write
+            // comes after this one: this head's `hand_over` orders the two.
+            self.head_parked.store(NOBODY, Ordering::Relaxed);
+        }
+        word
+    }
+
+    /// **As the head, take the released lock.** If this taker is still the tail, nobody joined
+    /// behind it: the word goes from its tail alone to held, and this returns `true`. Otherwise
+    /// it sets the held bit, keeping the tail, and returns `false`: the line behind must be handed
+    /// on. Acquire for the reason [`released`](Self::released) has it. Nobody else sets the held bit
+    /// meanwhile: the fast path needs a zero word, and the tail is not zero while this taker is in
+    /// line.
+    ///
+    /// The exchange that empties the line is also a Release, so the clearing of `head_parked` in
+    /// [`wait_for_release`](Self::wait_for_release) happens before the next head's write there:
+    /// that head joins after this exchange, and every write to the lock word is a
+    /// read-modify-write, so its join's Acquire reads the end of this exchange's release sequence.
+    /// With Acquire alone the clearing could land after that head's write and erase it, and the
+    /// release that should wake it would find nobody (the loom model
+    /// `a_retake_never_passes_a_waiter_already_in_line` found that execution). The hand-over orders
+    /// the same two writes on the other path.
+    #[inline(always)]
+    fn take_as_head(&self, slot: usize, word: usize) -> bool {
+        if word == tail_word(slot)
+            && self
+                .word
+                .compare_exchange(word, HELD, Ordering::AcqRel, Ordering::Relaxed)
+                .is_ok()
+        {
+            return true;
+        }
+        self.word.fetch_or(HELD, Ordering::Acquire);
+        false
+    }
+
+    /// The taker linked behind `slot`, once it has linked. Acquire pairs with its `link`.
+    #[inline(always)]
+    fn successor(&self, slot: usize) -> Option<usize> {
+        word_slot(self.nodes[slot].next.load(Ordering::Acquire))
+    }
+
+    /// **Hand the front of the line to `next`, and wake it if it parked.**
+    #[inline(always)]
+    fn hand_over(&self, next: usize) {
+        let node = &self.nodes[next];
+        node.head.store(true, Ordering::Release);
+        // The hand-over's half of the handshake: write `head` (above), fence, read `parked`.
+        // PAIR: `wait_to_be_head`'s fence(SeqCst), between its `parked` store and its `head` load.
+        fence(Ordering::SeqCst);
+        if node.parked.load(Ordering::Relaxed) {
+            self.parking.wake(next);
+        }
+    }
+
+    /// **Release the lock.** With nobody in line, the word goes from held to zero and nobody needs
+    /// waking: a taker that joins after this exchange reads the cleared bit when it looks. With
+    /// anyone in line, [`release_to_line`](Self::release_to_line).
+    #[inline(always)]
+    fn release(&self, handshake: Handshake) {
+        // Release: publish everything this holder wrote to the next holder's Acquire.
+        if self
+            .word
+            .compare_exchange(HELD, 0, Ordering::Release, Ordering::Relaxed)
+            .is_err()
+        {
+            self.release_to_line(handshake);
+        }
+    }
+
+    /// **Release the lock to the head of the line, and wake it if it parked.** Out of line and
+    /// cold for the reason [`take_in_line`](Self::take_in_line) is. `handshake` is a parameter only
+    /// so the falsification model can drop the fence.
+    #[cold]
+    #[inline(never)]
+    fn release_to_line(&self, handshake: Handshake) {
+        // Release, as in `release`. Takers joining change the tail meanwhile, so this is a
+        // read-modify-write, not a store.
+        self.word.fetch_and(!HELD, Ordering::Release);
+        // The releaser's half of the handshake: clear the held bit (above), fence, read
+        // `head_parked`.
         if handshake == Handshake::Fenced {
-            // PAIR: `wait_for`'s fence(SeqCst), between its `parked` store and its `locked` load.
+            // PAIR: `wait_for_release`'s fence(SeqCst), between its `head_parked` store and its
+            // load of the lock word.
             fence(Ordering::SeqCst);
         }
-        if let Some(parked) = parked_slot(node.parked.load(Ordering::Relaxed)) {
-            self.wake_parked(parked);
+        if let Some(head) = word_slot(self.head_parked.load(Ordering::Relaxed)) {
+            self.parking.wake(head);
         }
-        // The predecessor's node is free: its taker has moved on and nobody else joined with it.
-        self.slots[guard_slot]
-            .next_node
-            .store(predecessor ^ guard_slot, Ordering::Relaxed);
     }
 }
 
@@ -523,8 +709,7 @@ impl<T: ?Sized + core::fmt::Display, P: Parking, const SLOTS: usize> core::fmt::
 impl<T: ?Sized, P: Parking, const SLOTS: usize> Drop for QueueLockGuard<'_, T, P, SLOTS> {
     #[inline(always)]
     fn drop(&mut self) {
-        self.lock
-            .release(self.slot, self.mine, self.predecessor, Handshake::Fenced);
+        self.lock.release(Handshake::Fenced);
     }
 }
 
@@ -532,9 +717,9 @@ impl<T: ?Sized, P: Parking, const SLOTS: usize> Deref for QueueLockGuard<'_, T, 
     type Target = T;
     #[inline(always)]
     fn deref(&self) -> &T {
-        // SAFETY: this guard exists only after its taker saw its predecessor's node unlocked, and
-        // its own node stays locked until this guard's drop, so the successor cannot enter before
-        // the Release store there; `&self` ties the borrow to the guard. Checked by the loom models
+        // SAFETY: this guard exists only after its taker set the held bit from clear, and the bit
+        // stays set until this guard's drop clears it with a Release, so no other taker enters
+        // before that; `&self` ties the borrow to the guard. Checked by the loom models
         // (`interleavings` below), not assumed.
         unsafe { &*read(&self.lock.data) }
     }
@@ -651,10 +836,15 @@ mod tests {
     }
 
     #[test]
-    fn the_parked_word_names_every_slot_and_nobody_is_none() {
-        assert_eq!(parked_slot(NOBODY), None);
-        for slot in [0, 1, 7, usize::MAX - 1] {
-            assert_eq!(parked_slot(parked_word(slot)), Some(slot));
+    fn the_slot_and_tail_words_name_every_slot_and_nobody_is_none() {
+        assert_eq!(word_slot(NOBODY), None);
+        assert_eq!(tail_slot(0), None);
+        assert_eq!(tail_slot(HELD), None);
+        for slot in [0, 1, 7, usize::MAX / 64] {
+            assert_eq!(word_slot(slot_word(slot)), Some(slot));
+            assert_eq!(tail_word(slot) & HELD, 0, "a tail sets the held bit");
+            assert_eq!(tail_slot(tail_word(slot)), Some(slot));
+            assert_eq!(tail_slot(tail_word(slot) | HELD), Some(slot));
         }
     }
 
@@ -701,14 +891,14 @@ mod tests {
     struct CountingParking {
         spin_limit: u32,
         can_park: bool,
-        waiting: std::sync::atomic::AtomicBool,
+        waits: AtomicU32,
         parks: AtomicU32,
     }
 
     impl Parking for CountingParking {
         fn spin_limit(&self) -> u32 {
-            // `wait_for` reads the bound first, so this marks a waiter that has entered the wait.
-            self.waiting.store(true, Ordering::Release);
+            // Each wait reads the bound first, so this counts waits entered.
+            self.waits.fetch_add(1, Ordering::Release);
             self.spin_limit
         }
         fn can_park(&self) -> bool {
@@ -721,33 +911,44 @@ mod tests {
         fn wake(&self, _slot: usize) {}
     }
 
-    /// One waiter behind a holder that releases only once the waiter is in the wait. Returns how
-    /// many times the waiter parked.
+    /// Two waiters behind a holder: slot 1 at the front of the line, waiting for the release, and
+    /// slot 2 behind it, waiting for the hand-over. The holder releases only once both are in their
+    /// waits. Returns how many times the waiters parked.
     fn parks_behind_a_holder(spin_limit: u32, can_park: bool) -> u32 {
-        let lock: &'static QueueLock<u32, CountingParking, 2> =
+        let lock: &'static QueueLock<u32, CountingParking, 3> =
             Box::leak(Box::new(QueueLock::new(
                 0,
                 CountingParking {
                     spin_limit,
                     can_park,
-                    waiting: std::sync::atomic::AtomicBool::new(false),
+                    waits: AtomicU32::new(0),
                     parks: AtomicU32::new(0),
                 },
             )));
-        // SAFETY: this thread uses slot 0 and the waiter slot 1, each one guard at a time.
+        let entered = |waits| {
+            while lock.parking.waits.load(Ordering::Acquire) < waits {
+                thread::yield_now();
+            }
+        };
+        // SAFETY: this thread uses slot 0 and the waiters slots 1 and 2, each one guard at a time.
         let held = unsafe { lock.lock(0) };
         // SAFETY: as above.
-        let waiter = thread::spawn(move || *unsafe { lock.lock(1) } += 1);
-        while !lock.parking.waiting.load(Ordering::Acquire) {
-            thread::yield_now();
-        }
+        let front = thread::spawn(move || *unsafe { lock.lock(1) } += 1);
+        entered(1);
+        // SAFETY: as above.
+        let behind = thread::spawn(move || *unsafe { lock.lock(2) } += 1);
+        entered(2);
         drop(held);
-        waiter.join().unwrap();
+        front.join().unwrap();
+        behind.join().unwrap();
+        // SAFETY: as above.
+        assert_eq!(*unsafe { lock.lock(0) }, 2);
         lock.parking.parks.load(Ordering::Relaxed)
     }
 
-    /// **A waiter spins before it parks, and parks only where it may**: with the bound out of
-    /// reach it never parks, and with parking refused it never parks even past a bound of 0.
+    /// **A waiter spins before it parks, and parks only where it may**, at the front of the line
+    /// and behind it: with the bound out of reach neither parks, and with parking refused neither
+    /// parks even past a bound of 0.
     #[test]
     fn a_waiter_parks_only_past_the_bound_and_only_where_parking_is_allowed() {
         bounded("parks only past the bound", || {
@@ -764,44 +965,97 @@ mod tests {
         });
     }
 
-    /// **One slot retaking the lock walks the nodes**: each release hands the slot the node it
-    /// waited on, and the line still admits it every time, with every write kept.
+    /// **An uncontended take is the fast path and leaves no trace**: the word is held while the
+    /// guard lives and zero after, and no node is touched.
     #[test]
-    fn one_slot_retaking_the_lock_moves_through_the_nodes() {
-        bounded("one slot retakes", || {
+    fn an_uncontended_take_is_the_fast_path_and_leaves_the_word_clear() {
+        bounded("uncontended takes", || {
             let lock = QueueLock::<u32, SpinOnly, 2>::new(0, SpinOnly);
-            let mut joined_with = Vec::new();
-            for _ in 0..4 {
-                // SAFETY: one thread, slot 1, one guard at a time.
-                let mut guard = unsafe { lock.lock(1) };
-                joined_with.push(guard.mine);
+            for slot in [1, 0, 0, 1] {
+                // SAFETY: one thread, one guard at a time.
+                let (mut guard, entry) = unsafe { lock.lock_with(slot, || {}, || {}) };
+                assert_eq!(entry, Entry::Fast);
+                assert_eq!(lock.word.load(Ordering::Relaxed), HELD);
                 *guard += 1;
+                drop(guard);
+                assert_eq!(lock.word.load(Ordering::Relaxed), 0);
             }
-            // Slot 1 starts with node 1 and the spare (2) is the tail; after each release it owns
-            // the node it waited on.
-            assert_eq!(joined_with, [1, 2, 1, 2]);
-            // SAFETY: as above, slot 0 now.
+            for node in &lock.nodes {
+                assert_eq!(node.next.load(Ordering::Relaxed), NOBODY);
+                assert!(!node.head.load(Ordering::Relaxed));
+            }
+            // SAFETY: as above.
             assert_eq!(*unsafe { lock.lock(0) }, 4);
         });
     }
 
-    /// **Two slots alternating trade nodes and never lose one**: after any run, the slots' next
-    /// nodes and the tail are three different nodes.
-    #[test]
-    fn alternating_slots_keep_every_node_owned_once() {
-        bounded("alternating slots", || {
-            let lock = QueueLock::<u32, SpinOnly, 2>::new(0, SpinOnly);
-            for slot in [0, 1, 1, 0, 1, 0, 0, 1] {
-                // SAFETY: one thread, one guard at a time.
-                drop(unsafe { lock.lock(slot) });
-                let mut owned = [
-                    lock.slots[0].next_node.load(Ordering::Relaxed),
-                    lock.slots[1].next_node.load(Ordering::Relaxed) ^ 1,
-                    lock.tail.load(Ordering::Relaxed),
-                ];
-                owned.sort_unstable();
-                assert_eq!(owned, [0, 1, 2], "a node was lost or owned twice");
+    /// Parks every waiter at once and holds it parked until the test opens the gate; a wake does
+    /// nothing. So a waiter stays in line, parked, for as long as the test needs.
+    struct GatedParking {
+        parked: std::sync::atomic::AtomicBool,
+        gate: std::sync::atomic::AtomicBool,
+    }
+
+    impl Parking for GatedParking {
+        fn spin_limit(&self) -> u32 {
+            0
+        }
+        fn can_park(&self) -> bool {
+            true
+        }
+        fn park(&self) {
+            self.parked.store(true, Ordering::Release);
+            while !self.gate.load(Ordering::Acquire) {
+                thread::yield_now();
             }
+        }
+        fn wake(&self, _slot: usize) {}
+    }
+
+    /// **A newcomer never passes a waiter in line, even when the lock is free.** Slot 1 waits at
+    /// the front of the line, parked; the holder releases and at once takes again from slot 0,
+    /// finding the lock free but the line not empty. It must join behind slot 1, and enter after
+    /// it.
+    #[test]
+    fn a_taker_finding_the_lock_free_joins_behind_a_waiter_in_line() {
+        bounded("a newcomer behind a parked head", || {
+            let lock: &'static QueueLock<Vec<usize>, GatedParking, 2> =
+                Box::leak(Box::new(QueueLock::new(
+                    Vec::new(),
+                    GatedParking {
+                        parked: std::sync::atomic::AtomicBool::new(false),
+                        gate: std::sync::atomic::AtomicBool::new(false),
+                    },
+                )));
+            // SAFETY: this thread and the retaker use slot 0, one guard at a time; the waiter
+            // slot 1.
+            let held = unsafe { lock.lock(0) };
+            // SAFETY: as above.
+            let waiter = thread::spawn(move || unsafe { lock.lock(1) }.push(1));
+            while !lock.parking.parked.load(Ordering::Acquire) {
+                thread::yield_now();
+            }
+            drop(held);
+            assert_eq!(
+                lock.word.load(Ordering::Relaxed),
+                tail_word(1),
+                "the release cleared the line, or left the lock held"
+            );
+            let retaker = thread::spawn(move || {
+                // SAFETY: slot 0, whose guard above is dropped.
+                let (mut guard, entry) = unsafe { lock.lock_with(0, || {}, || {}) };
+                guard.push(0);
+                entry
+            });
+            while tail_slot(lock.word.load(Ordering::Relaxed)) != Some(0) {
+                thread::yield_now();
+            }
+            lock.parking.gate.store(true, Ordering::Release);
+            waiter.join().unwrap();
+            assert_eq!(retaker.join().unwrap(), Entry::Queued { behind: Some(1) });
+            // SAFETY: both threads have joined, so slot 0 is free.
+            let entered = unsafe { lock.lock(0) };
+            assert_eq!(*entered, [1, 0], "the newcomer passed the waiter");
         });
     }
 
@@ -845,8 +1099,10 @@ mod tests {
                 let mut guard = unsafe {
                     mine.lock_queued(1, || {
                         calls += 1;
-                        // Joined: the tail is slot 1's node. Not yet entered: slot 0 still holds.
-                        sender.send(mine.tail.load(Ordering::Relaxed)).unwrap();
+                        // Joined: the tail is slot 1. Not yet entered: slot 0 still holds.
+                        sender
+                            .send(tail_slot(mine.word.load(Ordering::Relaxed)))
+                            .unwrap();
                     })
                 };
                 *guard += 1;
@@ -854,7 +1110,7 @@ mod tests {
             });
             assert_eq!(
                 receiver.recv().unwrap(),
-                1,
+                Some(1),
                 "queued ran before the join, or after the wait"
             );
             assert_eq!(*held, 0, "the waiter entered while the lock was held");
@@ -886,7 +1142,7 @@ mod tests {
                         unsafe { mine.lock(slot) }.push(slot);
                     });
                     // The next waiter starts only once this one has joined.
-                    while lock.tail.load(Ordering::Relaxed) != slot {
+                    while tail_slot(lock.word.load(Ordering::Relaxed)) != Some(slot) {
                         thread::yield_now();
                     }
                     handle
@@ -950,8 +1206,9 @@ mod interleavings {
     //!
     //! The data inside the lock is a loom cell read and written only through the guard, so an
     //! execution in which two guards' accesses go unordered fails the run: that is exclusion and
-    //! the happens-before edge in one property. Each taker also appends its slot and the node it
-    //! joined after, and the list must come out in join order. Parking is loom's own thread
+    //! the happens-before edge in one property. Each taker also appends its slot and how it
+    //! entered (by the fast path, or through the line behind whom), and a taker that joined behind
+    //! another must enter straight after it, with no fast-path taker between. Parking is loom's own thread
     //! park: a waiter that parks after the release that should have woken it stays parked, and loom
     //! reports the deadlock, so a lost wake-up fails the run.
     //!
@@ -1038,24 +1295,30 @@ mod interleavings {
         })
     }
 
-    /// The body of a contention model: `takers` threads, in slots `0..takers`, each join the line,
-    /// wait, and append `(slot, predecessor)` inside the lock. The list must then be one chain:
-    /// each entry's predecessor is the node of the entry before it, starting from the spare. That
-    /// is join order, since the swap that returned each predecessor is the join. `seen[i]` marks
-    /// that some taker found `i` entries already there.
+    /// Marks, across every execution of a model, that a take went by the fast path and that one
+    /// joined the line behind another taker.
+    struct Paths {
+        fast: &'static Reached,
+        behind: &'static Reached,
+    }
+
+    /// The body of a contention model: `takers` threads, in slots `0..takers`, each take the lock
+    /// and append `(slot, entry)` inside it. The list must then keep the line's order: a taker that
+    /// joined behind slot `s` entered straight after `s`, with no taker (by the fast path or any
+    /// other) between them. `seen[i]` marks that some taker found `i` entries already there.
     fn contend(
         takers: usize,
         seen: &'static [Reached],
+        paths: &'static Paths,
         parked: &'static Reached,
         woken: &'static Reached,
     ) -> impl Fn() + Sync + Send + 'static {
-        fn take(lock: &Lock<Vec<(usize, usize, usize)>>, slot: usize) -> usize {
+        fn take(lock: &Lock<Vec<(usize, Entry)>>, slot: usize) -> usize {
             lock.parking.register(slot);
             // SAFETY: each thread of the model uses its own slot, once.
-            let mut guard = unsafe { lock.lock(slot) };
+            let (mut guard, entry) = unsafe { lock.lock_with(slot, || {}, || {}) };
             let found = guard.len();
-            let entry = (slot, guard.mine, guard.predecessor);
-            guard.push(entry);
+            guard.push((slot, entry));
             found
         }
 
@@ -1073,13 +1336,23 @@ mod interleavings {
             // SAFETY: every taker has joined, so slot 0 is free.
             let entered = unsafe { lock.lock(0) }.clone();
             assert_eq!(entered.len(), takers, "an update was lost");
-            let mut expected_predecessor = 3; // the spare, node `SLOTS`
-            for (slot, mine, predecessor) in entered {
-                assert_eq!(
-                    predecessor, expected_predecessor,
-                    "slot {slot} entered out of the order the takers joined"
-                );
-                expected_predecessor = mine;
+            let mut before = None;
+            for (slot, entry) in entered {
+                match entry {
+                    Entry::Fast => paths.fast.mark(),
+                    Entry::Queued {
+                        behind: Some(ahead),
+                    } => {
+                        paths.behind.mark();
+                        assert_eq!(
+                            before,
+                            Some(ahead),
+                            "slot {slot} entered other than straight after the taker it joined behind"
+                        );
+                    }
+                    Entry::Queued { behind: None } => {}
+                }
+                before = Some(slot);
             }
         }
     }
@@ -1089,29 +1362,46 @@ mod interleavings {
     #[test]
     fn two_takers_are_exclusive_ordered_and_never_lose_a_wake_up() {
         static SEEN: [Reached; 2] = [Reached::new(), Reached::new()];
+        static FAST: Reached = Reached::new();
+        static BEHIND: Reached = Reached::new();
+        static PATHS: Paths = Paths {
+            fast: &FAST,
+            behind: &BEHIND,
+        };
         static PARKED: Reached = Reached::new();
         static WOKEN: Reached = Reached::new();
-        loom::model(contend(2, &SEEN, &PARKED, &WOKEN));
+        loom::model(contend(2, &SEEN, &PATHS, &PARKED, &WOKEN));
+        FAST.assert("a take by the fast path");
         SEEN[0].assert("a taker that went first");
         SEEN[1].assert("a taker that went second, after the first's release");
         PARKED.assert("a waiter that parked");
         WOKEN.assert("a release that woke a parked waiter");
     }
 
-    /// **The three-taker model's preemption bound**, as `crates/ticket_lock`'s: at two, loom stops
-    /// at its branch limit on spin-wait loops rather than on a fault in the lock.
-    const PREEMPTIONS: usize = 1;
+    /// **The preemption bound of the three-taker and retake models**: four, the fewest at which
+    /// the retake model finds the lost wake-up of an Acquire-only line-emptying exchange (see
+    /// [`QueueLock::take_as_head`]). Both models finish in seconds at four; unbounded, the retake
+    /// model ran for over ten minutes without finishing.
+    const PREEMPTIONS: usize = 4;
 
     /// **Three takers never hold the lock at once**, each sees every earlier holder's write, they
     /// enter in the order they joined, and no parked waiter is left parked.
     #[test]
     fn three_takers_are_exclusive_ordered_and_never_lose_a_wake_up() {
         static SEEN: [Reached; 3] = [Reached::new(), Reached::new(), Reached::new()];
+        static FAST: Reached = Reached::new();
+        static BEHIND: Reached = Reached::new();
+        static PATHS: Paths = Paths {
+            fast: &FAST,
+            behind: &BEHIND,
+        };
         static PARKED: Reached = Reached::new();
         static WOKEN: Reached = Reached::new();
         let mut model = loom::model::Builder::new();
         model.preemption_bound = Some(PREEMPTIONS);
-        model.check(contend(3, &SEEN, &PARKED, &WOKEN));
+        model.check(contend(3, &SEEN, &PATHS, &PARKED, &WOKEN));
+        FAST.assert("a take by the fast path");
+        BEHIND.assert("a taker that joined behind another and was handed the front of the line");
         SEEN[0].assert("a taker that went first");
         SEEN[1].assert("a taker that went second");
         SEEN[2].assert("a taker that went third, after two releases");
@@ -1119,38 +1409,63 @@ mod interleavings {
         WOKEN.assert("a release that woke a parked waiter");
     }
 
-    /// **One slot that retakes the lock reuses a node a waiter parked on**: slot 0 takes twice, so
-    /// its second take joins with the node slot 1 waited on, and the release of the first take may
-    /// read that node's `parked` word late. Nobody is left parked and nobody enters twice.
+    /// **A retake never passes a waiter already in line.** Slot 0 takes twice while slot 1 takes
+    /// once, so slot 0's second fast-path attempt races slot 1's join. Slot 1 raises `JOINED` once
+    /// it holds its place (`lock_queued`), and slot 0 reads it before its second take: if it was
+    /// raised, slot 1 must enter before that take. Nobody is left parked and nobody enters twice.
     #[test]
-    fn a_reused_node_wakes_nobody_wrongly_and_loses_no_wake_up() {
+    fn a_retake_never_passes_a_waiter_already_in_line() {
         static PARKED: Reached = Reached::new();
         static WOKEN: Reached = Reached::new();
-        loom::model(|| {
-            let lock = Arc::new(Lock::new(0u32, parking(&PARKED, &WOKEN)));
+        static FOUND_IN_LINE: Reached = Reached::new();
+        static WENT_FIRST: Reached = Reached::new();
+        let mut model = loom::model::Builder::new();
+        model.preemption_bound = Some(PREEMPTIONS);
+        model.check(|| {
+            let shared = Arc::new((
+                Lock::new(Vec::new(), parking(&PARKED, &WOKEN)),
+                loom::sync::atomic::AtomicBool::new(false),
+            ));
             let other = {
-                let lock = Arc::clone(&lock);
+                let shared = Arc::clone(&shared);
                 thread::spawn(move || {
+                    let (lock, joined) = &*shared;
                     lock.parking.register(1);
                     // SAFETY: slot 1 on this thread alone, one guard at a time.
-                    *unsafe { lock.lock(1) } += 1;
+                    unsafe { lock.lock_queued(1, || joined.store(true, Ordering::SeqCst)) }.push(1);
                 })
             };
             let twice = {
-                let lock = Arc::clone(&lock);
+                let shared = Arc::clone(&shared);
                 thread::spawn(move || {
+                    let (lock, joined) = &*shared;
                     lock.parking.register(0);
-                    for _ in 0..2 {
-                        // SAFETY: slot 0 on this thread alone, one guard at a time.
-                        *unsafe { lock.lock(0) } += 1;
-                    }
+                    // SAFETY: slot 0 on this thread alone, one guard at a time.
+                    unsafe { lock.lock(0) }.push(0);
+                    let in_line = joined.load(Ordering::SeqCst);
+                    // SAFETY: as above.
+                    unsafe { lock.lock(0) }.push(0);
+                    in_line
                 })
             };
             other.join().unwrap();
-            twice.join().unwrap();
-            // SAFETY: as above.
-            assert_eq!(*unsafe { lock.lock(0) }, 3);
+            let in_line = twice.join().unwrap();
+            // SAFETY: both takers have joined, so slot 0 is free.
+            let entered = unsafe { shared.0.lock(0) }.clone();
+            assert_eq!(entered.len(), 3, "an update was lost");
+            if in_line {
+                FOUND_IN_LINE.mark();
+                assert_ne!(
+                    entered,
+                    [0, 0, 1],
+                    "the retake passed slot 1, already in line"
+                );
+            } else if entered == [0, 0, 1] {
+                WENT_FIRST.mark();
+            }
         });
+        FOUND_IN_LINE.assert("a retake that found slot 1 already in line");
+        WENT_FIRST.assert("a retake that went before slot 1 joined");
         PARKED.assert("a waiter that parked");
         WOKEN.assert("a release that woke a parked waiter");
     }
@@ -1196,9 +1511,9 @@ mod interleavings {
         });
     }
 
-    /// The two-taker model with the releaser's fence removed: slot 1 holds, slot 0 waits and
-    /// parks, and slot 1's release drops the fence between its `locked` store and its `parked`
-    /// load.
+    /// The two-taker model with the releaser's fence removed: slot 1 holds, slot 0 waits at the
+    /// front of the line and parks, and slot 1's release drops the fence between its clearing of
+    /// the held bit and its `head_parked` load.
     fn release_without_the_fence() {
         static PARKED: Reached = Reached::new();
         static WOKEN: Reached = Reached::new();
@@ -1210,9 +1525,8 @@ mod interleavings {
                 // SAFETY: slot 1 on this thread alone.
                 let mut guard = unsafe { lock.lock(1) };
                 *guard += 1;
-                let (slot, mine, predecessor) = (guard.slot, guard.mine, guard.predecessor);
                 core::mem::forget(guard);
-                lock.release(slot, mine, predecessor, Handshake::ReleaseWithoutFence);
+                lock.release(Handshake::ReleaseWithoutFence);
             })
         };
         let waiter = {
@@ -1227,9 +1541,9 @@ mod interleavings {
         waiter.join().unwrap();
     }
 
-    /// **The falsification.** Without the releaser's fence, C11 lets the release read `parked`
-    /// before the waiter's write reaches it while the waiter reads `locked` before the release's
-    /// write reaches it, so the waiter parks and nobody wakes it. Loom must find that execution and
+    /// **The falsification.** Without the releaser's fence, C11 lets the release read
+    /// `head_parked` before the waiter's write reaches it while the waiter reads the lock word
+    /// before the release's write reaches it, so the waiter parks and nobody wakes it. Loom must find that execution and
     /// report the deadlock.
     ///
     /// If this test ever stops panicking, either loom has stopped modeling store buffering across
@@ -1244,148 +1558,188 @@ mod interleavings {
 // --- The Kani proofs -------------------------------------------------------------------------
 #[cfg(kani)]
 mod verification {
-    //! **The handoff, step by step.** Up to three slots each move through idle, joined (the swap
-    //! made), and holding (the predecessor's node seen released), in any order Kani chooses, on
-    //! the crate's own `join` and `release`. Sequential: the interleavings and the memory model
-    //! are loom's; this is the node bookkeeping, which loom checks only for the runs it plays.
+    //! **The line, step by step.** Up to three slots each move through every step of a take and a
+    //! release, in any order Kani chooses, on the crate's own steps: the fast path, the join, the
+    //! link, the hand-over seen, the release seen, the take as head, the hand-over and the release.
+    //! Each step is one atomic action, so every interleaving of them at that grain is one of the
+    //! orders Kani chooses. Sequential: the memory model is loom's; this is the bookkeeping of the
+    //! word and the nodes, which loom checks only for the runs it plays.
     //!
-    //! After every step: at most one slot holds; the holder is the earliest joiner still in line;
-    //! and every node is accounted for exactly once, as a slot's next node, a joined slot's own
-    //! node, or the tail's predecessor chain.
+    //! After every step: at most one slot holds, and the held bit is set exactly when one does;
+    //! the tail names the last slot to join that is still in line; and at most one slot is at the
+    //! front. At every entry: a fast-path take finds nobody in line, and a take through the line
+    //! is the earliest joiner still in line.
 
     use super::*;
 
     const SLOTS: usize = 3;
-    const STEPS: usize = 9;
+    const STEPS: usize = 14;
 
     #[derive(Clone, Copy, PartialEq)]
     enum State {
         Idle,
-        Joined {
-            mine: usize,
-            predecessor: usize,
+        /// The fast path failed; the join comes next.
+        Joining,
+        /// Joined behind `ahead`, not yet linked.
+        Unlinked {
+            ahead: usize,
             ticket: u32,
         },
-        Holding {
-            mine: usize,
-            predecessor: usize,
+        /// Linked, waiting for the hand-over.
+        Waiting {
             ticket: u32,
         },
+        /// At the front, waiting for the release.
+        Head {
+            ticket: u32,
+        },
+        /// Holding, with the front of the line still to hand on.
+        HandingOver,
+        Holding,
     }
 
-    /// **The line admits one holder, the earliest to join, and every node has one owner**, after
-    /// any sequence of joins and releases by three slots (the module comment says how).
+    impl State {
+        /// The ticket of a slot in line, if it is.
+        fn in_line(self) -> Option<u32> {
+            match self {
+                State::Unlinked { ticket, .. }
+                | State::Waiting { ticket }
+                | State::Head { ticket } => Some(ticket),
+                _ => None,
+            }
+        }
+    }
+
+    /// **The line admits one holder at a time, in join order, and a fast-path take never passes a
+    /// waiter**, after any sequence of steps by three slots (the module comment says how).
     ///
-    /// Falsification: replayable `crates/queue_lock/falsifications/verification.the_line_admits_one_holder_in_join_order_and_loses_no_node.patch`
+    /// Falsification: replayable `crates/queue_lock/falsifications/verification.the_line_admits_one_holder_in_join_order_and_the_fast_path_passes_nobody.patch`
     #[kani::proof]
-    #[kani::unwind(10)]
-    fn the_line_admits_one_holder_in_join_order_and_loses_no_node() {
+    #[kani::unwind(15)]
+    fn the_line_admits_one_holder_in_join_order_and_the_fast_path_passes_nobody() {
         let lock = QueueLock::<(), SpinOnly, SLOTS>::built_one_by_one((), SpinOnly);
         let mut state = [State::Idle; SLOTS];
         let mut next_ticket = 0u32;
         for _ in 0..STEPS {
             let slot: usize = kani::any();
             kani::assume(slot < SLOTS);
-            state[slot] = match state[slot] {
+            let before = state;
+            let earliest = before.iter().filter_map(|s| s.in_line()).min();
+            state[slot] = match before[slot] {
                 State::Idle => {
-                    let (mine, predecessor) = lock.join(slot);
-                    next_ticket += 1;
-                    State::Joined {
-                        mine,
-                        predecessor,
-                        ticket: next_ticket,
+                    if lock.take_if_free() {
+                        assert!(
+                            earliest.is_none(),
+                            "a fast-path take passed a waiter in line"
+                        );
+                        kani::cover!(next_ticket > 0, "a fast-path take after the line emptied");
+                        State::Holding
+                    } else {
+                        State::Joining
                     }
                 }
-                State::Joined {
-                    mine,
-                    predecessor,
-                    ticket,
-                } => {
-                    if lock.node(predecessor).locked.load(Ordering::Acquire) {
-                        state[slot]
+                State::Joining => {
+                    next_ticket += 1;
+                    let ticket = next_ticket;
+                    match tail_slot(lock.join(slot)) {
+                        Some(ahead) => State::Unlinked { ahead, ticket },
+                        None => State::Head { ticket },
+                    }
+                }
+                State::Unlinked { ahead, ticket } => {
+                    lock.link(slot, ahead);
+                    State::Waiting { ticket }
+                }
+                State::Waiting { ticket } => {
+                    if lock.is_head(slot) {
+                        assert_eq!(
+                            Some(ticket),
+                            earliest,
+                            "a later joiner was handed the front"
+                        );
+                        State::Head { ticket }
                     } else {
-                        State::Holding {
-                            mine,
-                            predecessor,
-                            ticket,
+                        State::Waiting { ticket }
+                    }
+                }
+                State::Head { ticket } => match lock.released() {
+                    Some(word) => {
+                        assert_eq!(Some(ticket), earliest, "a later joiner took the lock");
+                        if lock.take_as_head(slot, word) {
+                            State::Holding
+                        } else {
+                            State::HandingOver
                         }
                     }
-                }
-                State::Holding {
-                    mine, predecessor, ..
-                } => {
-                    lock.release(slot, mine, predecessor, Handshake::Fenced);
+                    None => State::Head { ticket },
+                },
+                State::HandingOver => match lock.successor(slot) {
+                    Some(next) => {
+                        kani::cover!(true, "a hand-over");
+                        lock.hand_over(next);
+                        State::Holding
+                    }
+                    None => State::HandingOver,
+                },
+                State::Holding => {
+                    lock.release(Handshake::Fenced);
                     State::Idle
                 }
             };
 
-            // One holder, and it holds the earliest ticket in line.
-            let mut holders = 0;
-            let mut earliest = u32::MAX;
-            let mut holder_ticket = 0;
-            for s in state {
-                match s {
-                    State::Holding { ticket, .. } => {
-                        holders += 1;
-                        holder_ticket = ticket;
-                        earliest = earliest.min(ticket);
-                    }
-                    State::Joined { ticket, .. } => earliest = earliest.min(ticket),
-                    State::Idle => {}
-                }
-            }
+            // One holder at most, and the held bit says whether there is one.
+            let holders = state
+                .iter()
+                .filter(|s| matches!(s, State::HandingOver | State::Holding))
+                .count();
             assert!(holders <= 1, "two slots hold the lock");
-            if holders == 1 {
-                assert_eq!(holder_ticket, earliest, "a later joiner holds the lock");
-            }
+            let word = lock.word.load(Ordering::Relaxed);
+            assert_eq!(
+                word & HELD != 0,
+                holders == 1,
+                "the held bit disagrees with the holders"
+            );
 
-            // Every node is either some idle slot's next node or some joined or holding slot's own
-            // node, or the oldest in-line slot's predecessor; never two of these.
-            let mut uses = [0u8; SLOTS + 1];
-            let mut oldest: Option<(u32, usize)> = None;
+            // The tail is the last slot to join that is still in line, or nobody.
+            let mut last: Option<(u32, usize)> = None;
             for (s, slot_state) in state.iter().enumerate() {
-                match *slot_state {
-                    State::Idle => {
-                        uses[lock.slots[s].next_node.load(Ordering::Relaxed) ^ s] += 1;
-                    }
-                    State::Joined {
-                        mine,
-                        predecessor,
-                        ticket,
-                    }
-                    | State::Holding {
-                        mine,
-                        predecessor,
-                        ticket,
-                    } => {
-                        uses[mine] += 1;
-                        if oldest.is_none_or(|(t, _)| ticket < t) {
-                            oldest = Some((ticket, predecessor));
-                        }
-                    }
+                if let Some(ticket) = slot_state.in_line()
+                    && last.is_none_or(|(t, _)| ticket > t)
+                {
+                    last = Some((ticket, s));
                 }
             }
-            match oldest {
-                Some((_, predecessor)) => uses[predecessor] += 1,
-                // Nobody in line: the tail is the free node.
-                None => uses[lock.tail.load(Ordering::Relaxed)] += 1,
-            }
-            for count in uses {
-                assert_eq!(count, 1, "a node was lost or used twice");
-            }
+            assert_eq!(
+                tail_slot(word),
+                last.map(|(_, s)| s),
+                "the tail is not the last in line"
+            );
+
+            // One slot at the front at most.
+            let heads = state
+                .iter()
+                .filter(|s| matches!(s, State::Head { .. }))
+                .count();
+            assert!(heads <= 1, "two slots at the front of the line");
         }
     }
 
-    /// **The parked word names exactly the slot that wrote it**, and never collides with
-    /// `NOBODY`, for every slot a lock can have.
+    /// **The slot and tail words name exactly the slot that wrote them**: never `NOBODY`, never
+    /// the held bit, for every slot a lock can have (an index into an array of 64-byte nodes).
     ///
-    /// Falsification: replayable `crates/queue_lock/falsifications/verification.the_parked_word_round_trips_every_slot.patch`
+    /// Falsification: replayable `crates/queue_lock/falsifications/verification.the_slot_and_tail_words_round_trip_every_slot.patch`
     #[kani::proof]
-    fn the_parked_word_round_trips_every_slot() {
+    fn the_slot_and_tail_words_round_trip_every_slot() {
         let slot: usize = kani::any();
-        kani::assume(slot < usize::MAX);
-        assert_ne!(parked_word(slot), NOBODY);
-        assert_eq!(parked_slot(parked_word(slot)), Some(slot));
-        assert_eq!(parked_slot(NOBODY), None);
+        kani::assume(slot <= usize::MAX / 64);
+        assert_ne!(slot_word(slot), NOBODY);
+        assert_eq!(word_slot(slot_word(slot)), Some(slot));
+        assert_eq!(word_slot(NOBODY), None);
+        assert_ne!(tail_word(slot), 0);
+        assert_eq!(tail_word(slot) & HELD, 0);
+        assert_eq!(tail_slot(tail_word(slot)), Some(slot));
+        assert_eq!(tail_slot(tail_word(slot) | HELD), Some(slot));
+        assert_eq!(tail_slot(0), None);
+        assert_eq!(tail_slot(HELD), None);
     }
 }
