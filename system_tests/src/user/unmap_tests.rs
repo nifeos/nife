@@ -29,7 +29,10 @@ use crate::system_call::invoke;
 const SPACE_PAGES: u64 = 24;
 
 /// Two neighbouring pages in the low half, aligned and far from anything else a test maps.
-const VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0060_0000).start();
+const VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x0060_0000))
+    .start()
+    .get();
 const NEXT: u64 = VA + page_tables::PAGE_SIZE;
 
 /// A fresh space backed by its own region. Returns its name, its root, and the region.

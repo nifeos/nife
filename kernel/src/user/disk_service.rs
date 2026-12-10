@@ -37,7 +37,10 @@ const BLANK_DISK: usize = 4;
 
 /// Where the surveyor maps the roster in its own address space. The program chooses it; the
 /// kernel names it only so the probe's test can assert its fault landed exactly here.
-pub const ROSTER_VA: u64 = moho_abi::layout::SERVICE_WINDOWS.page(0x5001_0000).start();
+pub const ROSTER_VA: u64 = moho_abi::layout::SERVICE_WINDOWS
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x5001_0000))
+    .start()
+    .get();
 
 /// The budget, in pages, every program on this path draws its page tables from.
 ///
@@ -435,7 +438,7 @@ pub fn blank_disk(blk_image: &'static [u8]) -> Option<BlankDisk> {
 ///
 /// `entropy` is the experiment: `Some(ep)` lets the program draw a GPT's unique ids, and `None`
 /// leaves slot 2 empty, so its first `CALL` there is a kernel error that
-/// `moho_abi::entropy::delivered_bytes` reports as "no entropy". Nothing else differs.
+/// `moho_abi::entropy::delivered_length_bytes` reports as "no entropy". Nothing else differs.
 pub fn start_partitioner(
     image: &'static [u8],
     disk: &BlankDisk,

@@ -12,6 +12,7 @@
 
 use moho_abi::Error;
 
+use super::wait_for;
 use crate::arch::exceptions::TrapFrame;
 use crate::capability_object::{Object, memory_region_capability};
 use crate::memory_region::{Counted, ObjectKind};
@@ -192,14 +193,10 @@ fn a_region_filled_to_its_subtree_ceilings_leaves_its_siblings_able_to_build() {
         sched::reclaim_region(name).expect("a one-page region split from the filled one");
     }
     sched::reclaim_region(filled).expect("the filled region");
-    let deadline = crate::arch::timer::now() + crate::arch::timer::frequency();
-    while sched::reclaim_region(sibling).is_err() {
-        assert!(
-            crate::arch::timer::now() < deadline,
-            "the sibling's child was never reclaimed"
-        );
-        sched::yield_now();
-    }
+    assert!(
+        wait_for(|| sched::reclaim_region(sibling).is_ok()),
+        "the sibling's child was never reclaimed"
+    );
     for counted in [
         Counted::Object(ObjectKind::Rendezvous),
         Counted::Object(ObjectKind::AddressSpace),

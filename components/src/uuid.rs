@@ -19,7 +19,7 @@
 
 //! # Without the entropy grant
 //!
-//! It prints nothing and says why on its second stream: `moho_abi::entropy::delivered_bytes` reports the
+//! It prints nothing and says why on its second stream: `moho_abi::entropy::delivered_length_bytes` reports the
 //! empty slot as `None`, and `uuid > id.txt` must leave the file empty, because a predictable
 //! identifier is wrong and looks right. No counter fallback, as in `disk_partitioner` and the
 //! partition table.
@@ -65,7 +65,7 @@ const DIAG_SLOT: u64 = moho_abi::grant::DIAGNOSTICS_SLOT;
 
 /// Slot 9: the entropy service, `WRITE`. Its *presence* is what the draw finds out about, and it
 /// finds out by asking rather than by probing: a `CALL` on an empty slot answers
-/// `moho_abi::Error::NoSuchSlot`, which `moho_abi::entropy::delivered_bytes` separates from every real count.
+/// `moho_abi::Error::NoSuchSlot`, which `moho_abi::entropy::delivered_length_bytes` separates from every real count.
 const ENTROPY_SLOT: u64 = moho_abi::grant::ENTROPY_SLOT;
 
 // **The interfaces it links, and the version of each** (milestone 956 (the linked interfaces carry
@@ -89,8 +89,8 @@ moho_abi::carry_interfaces!(&[
         version: moho_abi::counter_frequency::VERSION
     },
     moho_abi::interfaces_note::DeclaredInterface {
-        id: current_cpu_contract::INTERFACE_ID,
-        version: current_cpu_contract::VERSION
+        id: moho_abi::current_cpu::INTERFACE_ID,
+        version: moho_abi::current_cpu::VERSION
     },
     moho_abi::interfaces_note::DeclaredInterface {
         id: moho_abi::entropy::INTERFACE_ID,
@@ -101,12 +101,12 @@ moho_abi::carry_interfaces!(&[
         version: moho_abi::grant::VERSION
     },
     moho_abi::interfaces_note::DeclaredInterface {
-        id: socket_contract::INTERFACE_ID,
-        version: socket_contract::VERSION
+        id: moho_abi::socket::INTERFACE_ID,
+        version: moho_abi::socket::VERSION
     },
     moho_abi::interfaces_note::DeclaredInterface {
-        id: user_mode_runtime::INTERFACE_ID,
-        version: user_mode_runtime::VERSION
+        id: moho_abi::program_start::INTERFACE_ID,
+        version: moho_abi::program_start::VERSION
     },
     moho_abi::interfaces_note::DeclaredInterface {
         id: moho_abi::interfaces_note::INTERFACE_ID,

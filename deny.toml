@@ -247,6 +247,12 @@ skip = [
     # and the image holds it once milestone 1131 (ext4 becomes the launch store, and Linux reads the
     # image) boots the program. No other graph holds both.
     { crate = "lock_api@0.4.14", reason = "talc's, beside rsext4's lock_api 0.5 in ext4_server_program; goes away when talc or spinning_top moves" },
+    # moho_abi pins memory_address_kinds 0.1.0-pre.1, and the partsfoundry e1000e and
+    # designware_ethernet_quality_of_service releases nife pins take the older 0.1.0. The kernel and
+    # components reach both, so their graphs hold two copies. Neither pin is this tree's to move:
+    # the BUGS note beside `device_crates_memory_address_kinds` in components/Cargo.toml says so,
+    # and the skip goes when those crates release against 0.1.0-pre.1 or later.
+    { crate = "memory_address_kinds@0.1.0", reason = "the device crates' release, beside moho_abi's 0.1.0-pre.1; goes when e1000e and designware_ethernet_quality_of_service move" },
 ]
 
 [sources]

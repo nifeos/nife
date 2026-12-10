@@ -8,11 +8,17 @@ use crate::sched::RendezvousId;
 
 /// Where the driver maps its DMA page and the input ring. Must match `components/src/keyboard_driver.rs`.
 const DMA_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_0090_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0090_0000,
+    ))
+    .start()
+    .get();
 const RING_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_0082_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0082_0000,
+    ))
+    .start()
+    .get();
 
 /// One page: a keyboard's event queue is eight eight-byte records, and a device gets the grant it
 /// needs and no more.

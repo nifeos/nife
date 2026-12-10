@@ -20,8 +20,8 @@ macro, the panic handler macro and typed windows over memory the kernel handed t
   `WindowInteger` types, and a misaligned address panics instead of causing undefined behavior.
 - The opt-in modules `initial_ramdisk`, `virtual_io`, `entropy`, `socket_frame` and `child_stub` each
   hold one invariant several programs had copied.
-- `link.ld` is the link script for the entry registers and link layout (interface 20, `VERSION`
-  1). `build.rs` copies it into `OUT_DIR` and adds that directory to the linker search path, so a
+- `link.ld` is the link script for the entry registers and link layout (interface 20,
+  `moho_abi::program_start` version 1). `build.rs` copies it into `OUT_DIR` and adds that directory to the linker search path, so a
   program links with `-C link-arg=-Tlink.ld` and no path.
 
 A wrong argument panics or meets a refusal from the kernel. No safe function reads or writes memory

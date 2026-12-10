@@ -53,29 +53,53 @@ user_mode_runtime::program_entry!(start);
 const HEADS: boot_ladder::Heads<'static> = boot_ladder::Heads::new("nife");
 
 const KERNEL_HALF_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(contract::KERNEL_HALF_VIRTUAL_ADDRESS)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        contract::KERNEL_HALF_VIRTUAL_ADDRESS,
+    ))
+    .start()
+    .get();
 const TRANSCRIPT_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(contract::TRANSCRIPT_VIRTUAL_ADDRESS)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        contract::TRANSCRIPT_VIRTUAL_ADDRESS,
+    ))
+    .start()
+    .get();
 const IMAGES_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(contract::IMAGES_VIRTUAL_ADDRESS)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        contract::IMAGES_VIRTUAL_ADDRESS,
+    ))
+    .start()
+    .get();
 const DISK_DMA_PEEK_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(contract::DIRECT_MEMORY_ACCESS_PEEK_VIRTUAL_ADDRESS)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        contract::DIRECT_MEMORY_ACCESS_PEEK_VIRTUAL_ADDRESS,
+    ))
+    .start()
+    .get();
 const BLOCK_DRIVER_DMA_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(contract::BLOCK_DRIVER_DIRECT_MEMORY_ACCESS_VIRTUAL_ADDRESS)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        contract::BLOCK_DRIVER_DIRECT_MEMORY_ACCESS_VIRTUAL_ADDRESS,
+    ))
+    .start()
+    .get();
 const BLOCK_DRIVER_REGISTERS_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(contract::BLOCK_DRIVER_REGISTERS_VIRTUAL_ADDRESS)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        contract::BLOCK_DRIVER_REGISTERS_VIRTUAL_ADDRESS,
+    ))
+    .start()
+    .get();
 const BLOCK_DRIVER_HAND_OFF_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(contract::BLOCK_DRIVER_HAND_OFF_VIRTUAL_ADDRESS)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        contract::BLOCK_DRIVER_HAND_OFF_VIRTUAL_ADDRESS,
+    ))
+    .start()
+    .get();
 const UNMAPPED_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES
-    .page(contract::ABSENT_PAGE_VIRTUAL_ADDRESS)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        contract::ABSENT_PAGE_VIRTUAL_ADDRESS,
+    ))
+    .start()
+    .get();
 
 /// `kernel_test_subject`'s role that reads its second argument and dies:
 /// `fixtures/src/kernel_test_subject.rs`'s `READ_KERNEL`.

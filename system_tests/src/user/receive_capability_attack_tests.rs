@@ -11,19 +11,9 @@
 
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
+use super::wait_for;
 use crate::capability_object::{Rights, rendezvous_capability};
 use crate::sched;
-
-fn wait_for(mut cond: impl FnMut() -> bool) -> bool {
-    let deadline = crate::arch::timer::now() + 2 * crate::arch::timer::frequency();
-    while crate::arch::timer::now() < deadline {
-        if cond() {
-            return true;
-        }
-        sched::yield_now();
-    }
-    cond()
-}
 
 /// A sentinel the attacker's second word carries. It is not `NO_CAPABILITY`, so a receiver that returned
 /// it in `x1` would be returning a sender-chosen number.

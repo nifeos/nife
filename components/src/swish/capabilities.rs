@@ -45,7 +45,7 @@ pub(super) fn capabilities(nav: &mut Nav, tail: &[u8]) {
         .load(core::sync::atomic::Ordering::Relaxed)
         .then(|| unsafe {
             moho_abi::environment::ConfigurationPage::new(
-                moho_abi::grant::SHELL_CONFIGURATION_VIRTUAL_ADDRESS as *const _,
+                moho_abi::grant::SHELL_CONFIGURATION_VIRTUAL_ADDRESS.get() as *const _,
             )
         });
     swish::write_capabilities(

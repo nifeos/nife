@@ -719,7 +719,7 @@ fn volume_statistics_and_modification_times() {
     assert_eq!(n as usize, volume_statistics::RECORD_BYTES);
     assert_eq!(
         volume_statistics::decode(&c.window).map(|s| (
-            s.block_bytes,
+            s.block_size_bytes,
             s.total_blocks,
             s.free_blocks
         )),

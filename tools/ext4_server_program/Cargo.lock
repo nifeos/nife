@@ -30,13 +30,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "current_cpu_contract"
-version = "0.2.0"
-dependencies = [
- "moho_abi",
-]
-
-[[package]]
 name = "domain_name_resolution_contract"
 version = "0.1.0"
 dependencies = [
@@ -64,6 +57,7 @@ dependencies = [
  "caretaker_start_conventions",
  "ext4_server",
  "globally_unique_id_partition_table",
+ "memory_address_kinds",
  "memory_region_heap",
  "moho_abi",
  "rsext4_volume",
@@ -102,6 +96,11 @@ name = "master_boot_record"
 version = "0.1.0"
 
 [[package]]
+name = "memory_address_kinds"
+version = "0.1.0-pre.1"
+source = "git+https://github.com/partsfoundry/memory_address_kinds?rev=708ac40ed8bbff77d27d8727938f4d90e5e0404d#708ac40ed8bbff77d27d8727938f4d90e5e0404d"
+
+[[package]]
 name = "memory_region_heap"
 version = "0.1.0"
 dependencies = [
@@ -112,8 +111,11 @@ dependencies = [
 
 [[package]]
 name = "moho_abi"
-version = "0.1.0-pre.1"
-source = "git+https://github.com/nifeos/moho_abi?rev=2db6ef61f3af520cd5a6e49667a38032898a9652#2db6ef61f3af520cd5a6e49667a38032898a9652"
+version = "0.1.0-pre.2"
+source = "git+https://github.com/nifeos/moho_abi?rev=06d8a1e5f2ecf1532c58fda5193c6072971d844d#06d8a1e5f2ecf1532c58fda5193c6072971d844d"
+dependencies = [
+ "memory_address_kinds",
+]
 
 [[package]]
 name = "proc-macro2"
@@ -159,10 +161,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 
 [[package]]
-name = "socket_contract"
-version = "0.2.0"
-
-[[package]]
 name = "spinning_top"
 version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -174,7 +172,7 @@ dependencies = [
 [[package]]
 name = "subtree_scope"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/subtree_scope?rev=21cfd7da82635f635bf546ae2849ef998366f00e#21cfd7da82635f635bf546ae2849ef998366f00e"
+source = "git+https://github.com/nifeos/subtree_scope?rev=0c0b2fa0ee2dbd866e626b7f5f58c0abd1e678d5#0c0b2fa0ee2dbd866e626b7f5f58c0abd1e678d5"
 dependencies = [
  "moho_abi",
 ]
@@ -228,9 +226,8 @@ checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 name = "user_mode_runtime"
 version = "0.1.0"
 dependencies = [
- "current_cpu_contract",
+ "memory_address_kinds",
  "moho_abi",
- "socket_contract",
 ]
 
 [[package]]

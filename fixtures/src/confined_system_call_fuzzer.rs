@@ -114,8 +114,8 @@ impl Rng {
         match self.below(10) {
             0..=5 => PLAYGROUND_VA + self.below(PLAYGROUND_PAGES) * PAGE,
             6 => REPORT_VA,
-            7 => moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS + self.below(4) * PAGE,
-            8 => moho_abi::layout::STACK_TOP_PAGE_VIRTUAL_ADDRESS,
+            7 => moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS.get() + self.below(4) * PAGE,
+            8 => moho_abi::layout::STACK_TOP_PAGE_VIRTUAL_ADDRESS.get(),
             _ => match self.below(3) {
                 0 => PLAYGROUND_VA + self.below(PAGE), // misaligned
                 1 => 0xFFFF_0000_0000_0000 | (self.next() & 0xFFFF_F000), // the kernel half

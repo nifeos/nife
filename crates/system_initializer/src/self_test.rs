@@ -27,13 +27,20 @@ use crate::boot_steps::Entropy;
 use crate::devices::DeviceGrant;
 
 /// Where the progenitor maps the transcript frame, read-only, to print it.
-const TRANSCRIPT_VIEW_VIRTUAL_ADDRESS: u64 = PAIR_PAGES.page(0x0f90_0000).start();
+const TRANSCRIPT_VIEW_VIRTUAL_ADDRESS: u64 = PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x0f90_0000))
+    .start()
+    .get();
 
 // The two pages `run_measured` maps at the contract's own addresses must each be a page of the
 // pair band; `Band::page` stops the build otherwise.
 const _: () = {
-    PAIR_PAGES.page(contract::KERNEL_HALF_VIRTUAL_ADDRESS);
-    PAIR_PAGES.page(contract::TRANSCRIPT_VIRTUAL_ADDRESS);
+    PAIR_PAGES.page(memory_address_kinds::VirtualCpuAddress::new(
+        contract::KERNEL_HALF_VIRTUAL_ADDRESS,
+    ));
+    PAIR_PAGES.page(memory_address_kinds::VirtualCpuAddress::new(
+        contract::TRANSCRIPT_VIRTUAL_ADDRESS,
+    ));
 };
 
 /// The program's own stack, in pages: it parses ELF images and builds children, a deeper chain than

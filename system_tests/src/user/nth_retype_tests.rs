@@ -107,7 +107,7 @@ fn scratch_tables(
     let root = sched::thread_space_root(tid).expect("login's thread is gone");
     crate::revoke::tables_built_within(
         root,
-        SCRATCH_WINDOW.start()..SCRATCH_WINDOW.end(),
+        SCRATCH_WINDOW.start().get()..SCRATCH_WINDOW.end().get(),
         |page| {
             let payer = spans
                 .iter()

@@ -303,7 +303,10 @@ fn programs_fit_the_address_space_map(files: &[(&str, &[u8])]) -> Result<(), Err
         let Some((lo, hi)) = image_span(bytes) else {
             continue;
         };
-        if let Err(placement) = moho_abi::layout::check_image(lo, hi) {
+        if let Err(placement) = moho_abi::layout::check_image(
+            memory_address_kinds::VirtualCpuAddress::new(lo),
+            memory_address_kinds::VirtualCpuAddress::new(hi),
+        ) {
             misfits.push(Misfit {
                 name: String::from(*name),
                 placement,
@@ -397,7 +400,7 @@ mod tests {
         vec![
             (
                 "progenitor",
-                elf_at(moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS),
+                elf_at(moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS.get()),
             ),
             ("jig", b"jig".to_vec()),
             ("mdr", b"mdr".to_vec()),
@@ -490,13 +493,13 @@ mod tests {
     /// `mkfs` was, is named.
     #[test]
     fn an_archive_program_outside_the_image_band_is_named() {
-        let good = elf_at(moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS);
+        let good = elf_at(moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS.get());
         let mkfs_as_it_was = elf_at(0x20_0000);
         assert_eq!(
             image_span(&good),
             Some((
-                moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS,
-                moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS + 0x2000
+                moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS.get(),
+                moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS.get() + 0x2000
             ))
         );
         assert!(
@@ -534,7 +537,11 @@ mod tests {
         else {
             panic!("programs at 0x200000 fit the band");
         };
-        let placement = moho_abi::layout::check_image(0x20_0000, 0x20_2000).unwrap_err();
+        let placement = moho_abi::layout::check_image(
+            memory_address_kinds::VirtualCpuAddress::new(0x20_0000),
+            memory_address_kinds::VirtualCpuAddress::new(0x20_2000),
+        )
+        .unwrap_err();
         let line = |name: &str| format!("`{name}` does not fit the address-space map: {placement}");
         assert_eq!(
             refusal.to_string(),

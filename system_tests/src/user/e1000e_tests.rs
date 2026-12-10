@@ -42,7 +42,7 @@ fn image() -> &'static [u8] {
 fn net_stack_gets_a_dhcp_lease_over_the_e1000e_nic_behind_the_iommu() {
     let w = wired_or_skip!(e1000e_service::start_net_server(
         image(),
-        socket_contract::NO_PORT_GRANT
+        moho_abi::socket::NO_PORT_GRANT
     ));
     assert!(
         w.confined_by_iommu,
@@ -111,7 +111,7 @@ fn the_e1000e_lease_arrives_on_its_interrupt_where_one_is_routed() {
     let routes = true;
     let w = wired_or_skip!(e1000e_service::start_net_server(
         image(),
-        socket_contract::NO_PORT_GRANT
+        moho_abi::socket::NO_PORT_GRANT
     ));
     assert_eq!(
         w.interrupt.is_some(),
@@ -361,7 +361,7 @@ fn two_functions_on_one_interrupt_line_are_each_routed_their_own_message() {
     let before = message_counts();
     let wiring = wired_or_skip!(e1000e_service::start_net_server(
         image(),
-        socket_contract::NO_PORT_GRANT
+        moho_abi::socket::NO_PORT_GRANT
     ));
     assert!(
         wiring.interrupt.is_some(),
@@ -407,7 +407,7 @@ fn each_of_two_functions_on_one_interrupt_line_hears_only_its_own() {
     until_disk_reports(disk_report);
     // Not a skip, as the first test's is: both functions are on the bus, and a skip here would leave
     // the disk's driver parked on its report, holding the disk for the tests after this one.
-    let wiring = e1000e_service::start_net_server(image(), socket_contract::NO_PORT_GRANT)
+    let wiring = e1000e_service::start_net_server(image(), moho_abi::socket::NO_PORT_GRANT)
         .unwrap_or_else(|why| panic!("no e1000e server beside the disk's driver: {why:?}"));
     let mut two = TwoFunctions::of(lines, disk_report, wiring, &before);
     two.take_lease();
@@ -459,7 +459,7 @@ fn a_client_echoes_over_tcp_through_the_e1000e_nic() {
     let (report, w) = wired_or_skip!(e1000e_service::start_net_stack(
         image(),
         NET_TEST_TCP_ECHO,
-        socket_contract::NO_PORT_GRANT,
+        moho_abi::socket::NO_PORT_GRANT,
     ));
     let verdict = crate::sched::ipc_receive(report)[0];
     assert_eq!(
@@ -480,7 +480,7 @@ fn a_client_completes_a_udp_round_trip_through_the_e1000e_nic() {
     let (report, w) = wired_or_skip!(e1000e_service::start_net_stack(
         image(),
         NET_TEST_UDP_TFTP,
-        socket_contract::NO_PORT_GRANT,
+        moho_abi::socket::NO_PORT_GRANT,
     ));
     let verdict = crate::sched::ipc_receive(report)[0];
     assert_eq!(

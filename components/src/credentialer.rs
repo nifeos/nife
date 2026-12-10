@@ -51,15 +51,21 @@ const READY: u64 = 4;
 /// The provisioner's page. Plaintext secrets cross it; nothing but the provisioner maps it, and it
 /// is a frame of its own, never the verify page's.
 const PROV_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00e0_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00e0_0000,
+    ))
+    .start()
+    .get();
 // SAFETY: the wiring maps one page read/write at PROV_VA before this program runs (milestone 139
 // round 6).
 const PROV_WINDOW: MappedWindow = unsafe { MappedWindow::new(PROV_VA, proto::PAGE as u64) };
 /// A client's page. Must match `fixtures/src/credentialer_test_client.rs`.
 const VERIFY_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00e1_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00e1_0000,
+    ))
+    .start()
+    .get();
 // SAFETY: as PROV_WINDOW's.
 const VERIFY_WINDOW: MappedWindow = unsafe { MappedWindow::new(VERIFY_VA, proto::PAGE as u64) };
 
@@ -266,7 +272,7 @@ fn fill(out: &mut [u8]) -> bool {
         );
         // `delivered` is what makes "no entropy capability" distinguishable from "no entropy"
         // without a probe: a count is 0..=8 and every kernel error is a huge u64.
-        let Some(n) = moho_abi::entropy::delivered_bytes(r0) else {
+        let Some(n) = moho_abi::entropy::delivered_length_bytes(r0) else {
             return false;
         };
         if n < want {
