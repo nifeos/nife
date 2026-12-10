@@ -126,12 +126,9 @@ fn frame(segment: &Segment, n: u64, rate: u64) -> u32 {
     converter::stereo_word(sample(segment.left), sample(segment.right))
 }
 
-/// Everything [`run`] does before its verdict; the verdict line's text after `verdict `.
-fn play() -> &'static str {
-    let Some(image) = crate::trust::require_program("jh7110_audio_output") else {
-        return "SKIPPED: the archive has no jh7110_audio_output";
-    };
-    route_pins();
+/// Start the driver and wait for its readiness signal, printing what it reports; on a refusal,
+/// the verdict to print.
+fn started(image: &'static [u8]) -> Result<service::Wiring, &'static str> {
     let w = match service::start(image) {
         Ok(w) => w,
         Err(service::NotStarted::NotAdmitted(why)) => {
@@ -139,11 +136,11 @@ fn play() -> &'static str {
                 "audio-bench: the DMA gate refused the driver ({why:?}); the owner's word is {}",
                 "nife.unconfined=pulse_width_modulation_audio"
             );
-            return "FAILED: the DMA gate refused the driver";
+            return Err("FAILED: the DMA gate refused the driver");
         }
         Err(why) => {
             println!("audio-bench: the driver did not start: {why:?}");
-            return "FAILED: the driver did not start";
+            return Err("FAILED: the driver did not start");
         }
     };
     println!(
@@ -156,8 +153,21 @@ fn play() -> &'static str {
             "audio-bench: the driver stopped at step {:#x} ({:#x}, {:#x})",
             ready[0], ready[1], ready[2]
         );
-        return "FAILED: the driver did not come up";
+        return Err("FAILED: the driver did not come up");
     }
+    Ok(w)
+}
+
+/// Everything [`run`] does before its verdict; the verdict line's text after `verdict `.
+fn play() -> &'static str {
+    let Some(image) = crate::trust::require_program("jh7110_audio_output") else {
+        return "SKIPPED: the archive has no jh7110_audio_output";
+    };
+    route_pins();
+    let w = match started(image) {
+        Ok(w) => w,
+        Err(verdict) => return verdict,
+    };
     let call = |words: (u64, u64)| {
         let [r0, r1, _] = crate::sched::ipc_call(w.request, [words.0, words.1]);
         (r0, r1)

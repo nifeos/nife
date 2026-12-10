@@ -128,6 +128,69 @@ pub(crate) fn core_clock_hertz() -> Option<u64> {
     None
 }
 
+/// The driver's mappings: one page per window of registers, then the DMA region's pages and the
+/// transfer region's, each run physically contiguous.
+const MAPS: usize = 2 + DIRECT_MEMORY_ACCESS_REGION_PAGES + TRANSFER_PAGES;
+
+/// The driver's four windows, in the order its startup page lists them.
+const WINDOWS: [startup_page_contract::Window; 4] = [
+    startup_page_contract::Window {
+        kind: contract::CONVERTER_KIND,
+        virtual_address: CONVERTER_VIRTUAL_ADDRESS,
+        pages: 1,
+    },
+    startup_page_contract::Window {
+        kind: contract::DIRECT_MEMORY_ACCESS_REGISTER_KIND,
+        virtual_address: DIRECT_MEMORY_ACCESS_REGISTER_VIRTUAL_ADDRESS,
+        pages: 1,
+    },
+    startup_page_contract::Window {
+        kind: contract::DIRECT_MEMORY_ACCESS_REGION_KIND,
+        virtual_address: DIRECT_MEMORY_ACCESS_REGION_VIRTUAL_ADDRESS,
+        pages: DIRECT_MEMORY_ACCESS_REGION_PAGES as u32,
+    },
+    startup_page_contract::Window {
+        kind: contract::TRANSFER_KIND,
+        virtual_address: TRANSFER_VIRTUAL_ADDRESS,
+        pages: TRANSFER_PAGES as u32,
+    },
+];
+
+/// Every page the driver maps, given where the two regions were allocated.
+fn mappings(region_phys: u64, transfer_phys: u64) -> [Mapping; MAPS] {
+    let mut maps = [Mapping {
+        va: 0,
+        phys: 0,
+        flags: Flags::user_data(),
+    }; MAPS];
+    maps[0] = Mapping {
+        va: CONVERTER_VIRTUAL_ADDRESS,
+        phys: converter::BASE_PHYSICAL_ADDRESS,
+        flags: Flags::user_device(),
+    };
+    // The engine's common registers and its first channel's, every register the driver
+    // touches.
+    maps[1] = Mapping {
+        va: DIRECT_MEMORY_ACCESS_REGISTER_VIRTUAL_ADDRESS,
+        phys: direct_memory_access::BASE_PHYSICAL_ADDRESS,
+        flags: Flags::user_device(),
+    };
+    let (region, transfer) = maps[2..].split_at_mut(DIRECT_MEMORY_ACCESS_REGION_PAGES);
+    super::fs_service::map_channel(
+        region,
+        DIRECT_MEMORY_ACCESS_REGION_VIRTUAL_ADDRESS,
+        region_phys,
+        DIRECT_MEMORY_ACCESS_REGION_PAGES,
+    );
+    super::fs_service::map_channel(
+        transfer,
+        TRANSFER_VIRTUAL_ADDRESS,
+        transfer_phys,
+        TRANSFER_PAGES,
+    );
+    maps
+}
+
 /// Start the driver.
 ///
 /// # Errors
@@ -178,37 +241,7 @@ pub(crate) fn start(image: &'static [u8]) -> Result<Wiring, NotStarted> {
     let poll = crate::sched::create_timer_from(ep_region).map_err(|_| NotStarted::NoMemory)?;
 
     let tid = crate::sched::spawn(move || {
-        const MAPS: usize = 2 + DIRECT_MEMORY_ACCESS_REGION_PAGES + TRANSFER_PAGES;
-        let mut maps = [Mapping {
-            va: 0,
-            phys: 0,
-            flags: Flags::user_data(),
-        }; MAPS];
-        maps[0] = Mapping {
-            va: CONVERTER_VIRTUAL_ADDRESS,
-            phys: converter::BASE_PHYSICAL_ADDRESS,
-            flags: Flags::user_device(),
-        };
-        // The engine's common registers and its first channel's, every register the driver
-        // touches.
-        maps[1] = Mapping {
-            va: DIRECT_MEMORY_ACCESS_REGISTER_VIRTUAL_ADDRESS,
-            phys: direct_memory_access::BASE_PHYSICAL_ADDRESS,
-            flags: Flags::user_device(),
-        };
-        let (region, transfer) = maps[2..].split_at_mut(DIRECT_MEMORY_ACCESS_REGION_PAGES);
-        super::fs_service::map_channel(
-            region,
-            DIRECT_MEMORY_ACCESS_REGION_VIRTUAL_ADDRESS,
-            region_phys,
-            DIRECT_MEMORY_ACCESS_REGION_PAGES,
-        );
-        super::fs_service::map_channel(
-            transfer,
-            TRANSFER_VIRTUAL_ADDRESS,
-            transfer_phys,
-            TRANSFER_PAGES,
-        );
+        let maps = mappings(region_phys, transfer_phys);
         // Slots 2 and 3 at their names before `run` grants in order, so the request and readiness
         // endpoints land in 0 and 1.
         let at = |slot, capability| {
@@ -231,28 +264,7 @@ pub(crate) fn start(image: &'static [u8]) -> Result<Wiring, NotStarted> {
                     rendezvous_capability(ready, Rights::WRITE),  // slot 1: signal readiness once
                 ],
                 maps: &maps,
-                windows: &[
-                    startup_page_contract::Window {
-                        kind: contract::CONVERTER_KIND,
-                        virtual_address: CONVERTER_VIRTUAL_ADDRESS,
-                        pages: 1,
-                    },
-                    startup_page_contract::Window {
-                        kind: contract::DIRECT_MEMORY_ACCESS_REGISTER_KIND,
-                        virtual_address: DIRECT_MEMORY_ACCESS_REGISTER_VIRTUAL_ADDRESS,
-                        pages: 1,
-                    },
-                    startup_page_contract::Window {
-                        kind: contract::DIRECT_MEMORY_ACCESS_REGION_KIND,
-                        virtual_address: DIRECT_MEMORY_ACCESS_REGION_VIRTUAL_ADDRESS,
-                        pages: DIRECT_MEMORY_ACCESS_REGION_PAGES as u32,
-                    },
-                    startup_page_contract::Window {
-                        kind: contract::TRANSFER_KIND,
-                        virtual_address: TRANSFER_VIRTUAL_ADDRESS,
-                        pages: TRANSFER_PAGES as u32,
-                    },
-                ],
+                windows: &WINDOWS,
             },
         )
     })
