@@ -322,6 +322,11 @@ echo "==> the rustup retry (a dropped CDN connection retries; a real error does 
 # exercises, so this is the only place its classifier and its bound are ever seen to work.
 helpers/rustup-retry-selftest.sh >/dev/null
 
+echo "==> apt-install writes a mirror source when the image has no Ubuntu source"
+# lint-scope: code
+# A stub apt-get and a scratch apt directory: run 48369081293 had no source the helper recognized.
+helpers/apt-install-selftest.sh >/dev/null
+
 echo "==> the continuous fuzz supervisor installs the pinned toolchain once, before any slot"
 # lint-scope: code
 # A stub rustup, no network, no KVM. Four slots that each downloaded a newer pin at once collided on
@@ -4355,6 +4360,15 @@ PINNED = {
     ("RegionTable", "retype_run", "&mut self"),
     ("RegionTable", "retype_object_page", "&mut self"),
     ("RegionTable", "unpin", "&mut self"),
+    # The hold a frame retype takes from its carve to its grant. `retype_run_in_flight` carves and
+    # holds in one borrow and `end_run_in_flight` only lowers the hold, so neither answers anything
+    # about reclaimability. `has_runs_in_flight` is an observer, and a stale answer is safe in both
+    # directions, as `has_children` is: `true` makes `reclaim_region` refuse before any teardown,
+    # and after `false` nothing is freed without a claim, which reads the hold again in its own
+    # borrow and refuses.
+    ("RegionTable", "retype_run_in_flight", "&mut self"),
+    ("RegionTable", "end_run_in_flight", "&mut self"),
+    ("RegionTable", "has_runs_in_flight", "&self"),
     # Subtree ceilings (nifeos/record:notes/memory-regions.md, "Subtree ceilings"). `insert_root_with_ceilings`
     # is `insert_root` with the ceilings a root's subtree lives under; `release_object` lowers a
     # live count and never touches a pin, a child count or a watermark. The two observers report

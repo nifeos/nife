@@ -18,6 +18,7 @@
 //! Name: provisional, minted 2026-10-19 (UTC) by the lane for milestone 23.
 
 use line_editor_component::supervisor as s;
+use moho_abi::service_error::Code;
 use video_terminal::component as display;
 use video_terminal::handoff::HANDOFF_BYTES;
 use video_terminal::script::{COLS, ROWS};
@@ -383,7 +384,7 @@ fn a_supervised_display_terminal_refuses_a_quiesce_from_anyone_but_its_superviso
     let w = wiring(sink, sink_page, surface);
     both(&w, expect, b"before ");
 
-    use terminal_contract::{self as proto, BAD_REQUEST};
+    use moho_abi::terminal as proto;
     let quiesce = [
         proto::request(proto::Operation::QUIESCE, 0).expect("a count the operation takes"),
         0,
@@ -399,7 +400,8 @@ fn a_supervised_display_terminal_refuses_a_quiesce_from_anyone_but_its_superviso
             b => sched::ipc_call_badged(sink, quiesce, b),
         };
         assert_eq!(
-            q[0], BAD_REQUEST,
+            q[0],
+            Code::PermissionDenied.word() as u64,
             "{what} quiesced a supervised display_terminal (reply {:#x}): any application could \
              freeze the screen until a CTL_RESUME nobody sends",
             q[0],
@@ -416,7 +418,8 @@ fn a_supervised_display_terminal_refuses_a_quiesce_from_anyone_but_its_superviso
         u64::from(proto::Badge::SUPERVISOR),
     );
     assert_eq!(
-        printed[0], BAD_REQUEST,
+        printed[0],
+        Code::PermissionDenied.word() as u64,
         "the supervisor's badged copy was served OPERATION_WRITE"
     );
 

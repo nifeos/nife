@@ -1000,7 +1000,7 @@ impl Conductor {
             return; // a fuzzer whose space is gone is a mortality finding, not this oracle's
         };
         let mut cursor = 0;
-        while let crate::revoke::Listing::Entry(next, va) =
+        while let crate::revoke::Listing::Entry(next, va, _) =
             crate::revoke::list_mapping(root, cursor)
         {
             if va >= 0x8000_0000_0000_0000 {
@@ -1420,7 +1420,7 @@ fn park_and_take_baselines(c: &mut Conductor) {
             );
         };
         let mut cursor = 0;
-        while let crate::revoke::Listing::Entry(next, va) =
+        while let crate::revoke::Listing::Entry(next, va, _) =
             crate::revoke::list_mapping(root, cursor)
         {
             if c.fuzzers[x].baseline_n < c.fuzzers[x].baseline.len() {

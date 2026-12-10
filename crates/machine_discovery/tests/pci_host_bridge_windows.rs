@@ -2,7 +2,7 @@
 //!
 //! The kernel's PCIe windows come from the tree at boot (`memory::initialize` reads the
 //! `pci-host-ecam-generic` node's `reg` and `ranges`; the parse is
-//! `machine_discovery::pci_host_bridge::memory_window_32_bit`); the tests here run the same reads over the fixture trees and pin the
+//! `machine_discovery::pci_host_bridge::memory_window_32_bit_of`); the tests here run the same reads over the fixture trees and pin the
 //! answers, so a QEMU layout change fails on the host before the kernel maps the wrong window
 //! on the machine. What is still a hardcode under witness: `PCI_INTERRUPT_NUMBER_BASE` in
 //! kernel/src/arch/{aarch64,riscv64}/mmu.rs and the swizzle in `pci_host_bridge::intx_interrupt_number`;
@@ -12,7 +12,10 @@
 //! module keeps its own tests over inlined cells.
 
 use device_tree_blob::{DeviceTreeBlob, Region};
-use machine_discovery::pci_host_bridge::{intx_interrupt_number, memory_window_32_bit};
+use machine_discovery::pci_host_bridge::{
+    find_generic_host_bridge, intx_interrupt_number, memory_window_32_bit_of,
+};
+use machine_discovery::root_register_regions;
 use pci_configuration_space::{BusDeviceFunction, InterruptPin};
 
 const QEMU_RISCV64_VIRT: &[u8] =
@@ -29,9 +32,10 @@ fn discovery_finds_the_riscv64_windows_the_constants_named() {
     let dtb = DeviceTreeBlob::from_bytes(QEMU_RISCV64_VIRT).unwrap();
     let mut regs = [Region::new(0, 0); 2];
     assert_eq!(
-        dtb.node_register_regions_compatible(b"pci-host-ecam-generic", &mut regs)
-            .unwrap(),
-        1
+        root_register_regions::of_compatible(&dtb, b"pci-host-ecam-generic", &mut regs)
+            .unwrap()
+            .map(|(_, found)| found),
+        Some(1)
     );
     assert_eq!(
         regs[0],
@@ -40,13 +44,10 @@ fn discovery_finds_the_riscv64_windows_the_constants_named() {
             0x1000_0000, // 256 buses x 1 MB; the kernel maps bus 0's megabyte
         )
     );
-    let ranges = dtb
-        .node_property_compatible(b"pci-host-ecam-generic", b"ranges")
-        .unwrap()
-        .expect("the bridge states its ranges");
+    let bridge = find_generic_host_bridge(&dtb).expect("the tree has the bridge");
     assert_eq!(
-        memory_window_32_bit(ranges),
-        Some((0x4000_0000, 0x4000_0000)), // base was PCI_BAR_BASE in arch/riscv64/mmu.rs
+        memory_window_32_bit_of(&bridge),
+        Ok(Some((0x4000_0000, 0x4000_0000))), // base was PCI_BAR_BASE in arch/riscv64/mmu.rs
     );
 }
 
@@ -62,16 +63,15 @@ fn the_jh7110_has_no_generic_ecam_bridge_and_discovery_says_none() {
     let dtb = DeviceTreeBlob::from_bytes(JH7110).unwrap();
     let mut regs = [Region::new(0, 0); 2];
     assert_eq!(
-        dtb.node_register_regions_compatible(b"pci-host-ecam-generic", &mut regs)
-            .unwrap(),
-        0,
+        root_register_regions::of_compatible(&dtb, b"pci-host-ecam-generic", &mut regs)
+            .unwrap()
+            .map(|(_, found)| found),
+        None,
         "no node claims the generic-ECAM binding"
     );
-    assert_eq!(
-        dtb.node_property_compatible(b"pci-host-ecam-generic", b"ranges")
-            .unwrap(),
-        None,
-        "and no ranges either: both reads memory::initialize performs come back empty"
+    assert!(
+        find_generic_host_bridge(&dtb).is_none(),
+        "and no bridge node to read ranges from: both reads memory::initialize performs come back empty"
     );
 }
 
@@ -124,9 +124,10 @@ fn discovery_finds_the_aarch64_windows_the_constants_named() {
     let dtb = DeviceTreeBlob::from_bytes(QEMU_AARCH64_VIRT).unwrap();
     let mut regs = [Region::new(0, 0); 2];
     assert_eq!(
-        dtb.node_register_regions_compatible(b"pci-host-ecam-generic", &mut regs)
-            .unwrap(),
-        1
+        root_register_regions::of_compatible(&dtb, b"pci-host-ecam-generic", &mut regs)
+            .unwrap()
+            .map(|(_, found)| found),
+        Some(1)
     );
     assert_eq!(
         regs[0],
@@ -135,13 +136,10 @@ fn discovery_finds_the_aarch64_windows_the_constants_named() {
             0x1000_0000,
         )
     );
-    let ranges = dtb
-        .node_property_compatible(b"pci-host-ecam-generic", b"ranges")
-        .unwrap()
-        .expect("the bridge states its ranges");
+    let bridge = find_generic_host_bridge(&dtb).expect("the tree has the bridge");
     assert_eq!(
-        memory_window_32_bit(ranges),
-        Some((0x1000_0000, 0x2eff_0000)), // base was PCI_BAR_BASE in arch/aarch64/mmu.rs
+        memory_window_32_bit_of(&bridge),
+        Ok(Some((0x1000_0000, 0x2eff_0000))), // base was PCI_BAR_BASE in arch/aarch64/mmu.rs
     );
 }
 

@@ -39,6 +39,7 @@
 use device_tree_blob::{DeviceTreeBlob, Error, Node, Region};
 
 use crate::plic::SUPERVISOR_EXTERNAL_INTERRUPT;
+use crate::root_register_regions;
 
 /// The most harts whose interrupt file this module records, indexed by hart id; matches
 /// [`crate::riscv64::MAXIMUM_HARTS`].
@@ -357,7 +358,7 @@ fn read_platform_controller(
     };
     let mut region = [Region::new(0, 0); 2];
     let sources = node.property(b"riscv,num-sources").and_then(cell);
-    let found = device_tree.node_register_regions(node.name(), &mut region)?;
+    let found = root_register_regions::of_node(&node, &mut region)?;
     let (1, Some(sources)) = (found, sources) else {
         return Err(Refusal::Incomplete);
     };
@@ -413,7 +414,7 @@ pub fn discover(
     };
 
     let mut regions = [Region::new(0, 0); 2];
-    let found = device_tree.node_register_regions(files_node.name(), &mut regions)?;
+    let found = root_register_regions::of_node(&files_node, &mut regions)?;
     if found > 1 {
         return Err(Refusal::SeveralGroups);
     }

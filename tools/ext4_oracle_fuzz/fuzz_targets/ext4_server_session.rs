@@ -32,17 +32,19 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ext4_oracle_fuzz::{image, is_relative_path_of_names, request, result, serve};
-use file_system_contract::directory::{self, rights};
-use file_system_contract::{extended_attribute, file_system, verb};
 use libfuzzer_sys::arbitrary::{Result, Unstructured};
 use libfuzzer_sys::fuzz_target;
+use moho_abi::file_system;
+use moho_abi::file_system::directory::rights;
+use moho_abi::file_system::{extended_attribute, verb};
+use moho_abi::service_error::Code;
 
 /// Requests per session. Long enough to open, descend, read, close and reuse a slot.
 const MAXIMUM_REQUESTS: usize = 48;
 /// The most handles a server holds at once (`ext4_server`'s own bound).
 const MAXIMUM_OPEN_HANDLES: usize = 256;
 /// The page a listing, an attribute or the statistics reply fills at most.
-const PAGE: usize = file_system_contract::block::BLOCK_BYTES;
+const PAGE: usize = moho_abi::block::BLOCK_BYTES;
 
 /// **Path components the corpus holds**, and the ones a walk must refuse.
 const COMPONENTS: &[&[u8]] = &[
@@ -251,7 +253,7 @@ fn refused_as_it_must_be(
         Some(v) if v.mutates() => {
             assert_eq!(
                 answer,
-                Err(directory::EROFS),
+                Err(Code::ReadOnlyFilesystem),
                 "mutating verb {code:?} answered {r0}"
             );
             return true;
@@ -260,7 +262,7 @@ fn refused_as_it_must_be(
         None => {
             assert_eq!(
                 answer,
-                Err(directory::EINVAL),
+                Err(Code::InvalidInput),
                 "unknown code {code:?} answered {r0}"
             );
             return true;
@@ -272,7 +274,7 @@ fn refused_as_it_must_be(
     if code == file_system::Operation::CLOSE && handle == file_system::ROOT {
         assert_eq!(
             answer,
-            Err(directory::EINVAL),
+            Err(Code::InvalidInput),
             "CLOSE of ROOT answered {r0}"
         );
         return true;
@@ -280,7 +282,7 @@ fn refused_as_it_must_be(
     if code == file_system::Operation::CLOSE && roots.values().any(|&root| root == handle) {
         assert_eq!(
             answer,
-            Err(directory::EINVAL),
+            Err(Code::InvalidInput),
             "CLOSE of grant root {handle} answered {r0}"
         );
         return true;
@@ -302,7 +304,7 @@ fn refused_as_it_must_be(
     false
 }
 
-type Reply = core::result::Result<u64, i32>;
+type Reply = core::result::Result<u64, ext4_server::ErrorNumber>;
 
 fn session(u: &mut Unstructured) -> Result<()> {
     let image = image(u)?;

@@ -9,9 +9,9 @@
 //! Name: provisional (lane `lane/1133-ext4-operations-bench`, 2026-12-09 UTC), for the module and
 //! the file.
 
-use file_system_contract::directory::rights;
-use file_system_contract::file_system;
 use file_system_fixture::operations as op;
+use moho_abi::file_system;
+use moho_abi::file_system::directory::rights;
 use user_mode_runtime::{call, counter_ticks, exit, require, send};
 
 use crate::channel::{FILE, REPORT, STAGE_WRITE, WINDOW, fail, put_page, put_page_at};
@@ -56,7 +56,7 @@ fn report(start: u64, operations: u64, tag: u64) {
 }
 
 /// How many `READDIR` records the first `bytes` of the window hold: a kind byte, a length byte, then
-/// that many bytes of name (`file_system_contract::file_system::directory_entry`).
+/// that many bytes of name (`moho_abi::file_system::directory_entry`).
 fn count_records(bytes: u64) -> u64 {
     let mut at = 0u64;
     let mut records = 0u64;

@@ -207,6 +207,15 @@ mod tests {
     ///
     /// Both on this core with `spawn_on`, because on two cores they would have two register files
     /// and pass with no kernel help. This thread sits between them, so the scrub arm runs too.
+    ///
+    /// The wait for the two threads is bounded by their progress, not by a clock alone. Two seconds
+    /// of ticks on every core ([`crate::testing::EveryCoreTickBudget`]) end it only if no thread is
+    /// left that can finish (`Ready` or `Running`: the threads only yield). While one is, the wait
+    /// runs on to the 20 s backstop. Under TCG on an oversubscribed host the counter follows the
+    /// host's clock, and a two-second deadline on it failed while both threads were runnable and had
+    /// not yet had their turns.
+    ///
+    /// Falsification: replayable `kernel/falsifications/fp.tests.two_threads_doing_vector_work_do_not_see_each_others_registers.patch`
     #[test_case]
     fn two_threads_doing_vector_work_do_not_see_each_others_registers() {
         /// Threads that finished their turns without finding a foreign value.
@@ -220,28 +229,56 @@ mod tests {
         CLOBBERED.store(0, Ordering::Relaxed);
 
         let here = crate::cpu::id();
-        for seed in [0x1234_5678_9abc_def0_u64, 0x0fed_cba9_8765_4321_u64] {
-            crate::sched::spawn_on(here, move || {
-                load_pattern(seed);
-                for _ in 0..TURNS {
-                    crate::sched::yield_now();
-                    if !peek_registers().has_pattern(seed) {
-                        CLOBBERED.fetch_add(1, Ordering::Release);
-                        return;
+        let mut workers = [None; 2];
+        for (worker, seed) in workers
+            .iter_mut()
+            .zip([0x1234_5678_9abc_def0_u64, 0x0fed_cba9_8765_4321_u64])
+        {
+            *worker = Some(
+                crate::sched::spawn_on(here, move || {
+                    load_pattern(seed);
+                    for _ in 0..TURNS {
+                        crate::sched::yield_now();
+                        if !peek_registers().has_pattern(seed) {
+                            CLOBBERED.fetch_add(1, Ordering::Release);
+                            return;
+                        }
                     }
-                }
-                INTACT.fetch_add(1, Ordering::Release);
-            })
-            .expect("could not spawn a vector-arithmetic thread");
+                    INTACT.fetch_add(1, Ordering::Release);
+                })
+                .expect("could not spawn a vector-arithmetic thread"),
+            );
         }
 
         let finished = || INTACT.load(Ordering::Acquire) + CLOBBERED.load(Ordering::Acquire) == 2;
-        let deadline = crate::arch::timer::now() + 2 * crate::arch::timer::frequency();
-        while crate::arch::timer::now() < deadline && !finished() {
+        let mut budget = crate::testing::EveryCoreTickBudget::new(
+            (crate::testing::WAIT_ON_EVERY_CORE_SECONDS * crate::arch::timer::TICK_HERTZ) as u32,
+            crate::testing::WAIT_ON_EVERY_CORE_BACKSTOP_SECONDS,
+        );
+        // Whether a worker can still finish: one is `Ready` or `Running`. A worker that has counted
+        // itself is `Finished` or gone, and is not one of them.
+        let one_can_finish = || {
+            workers.iter().flatten().any(|&tid| {
+                crate::sched::thread_death_disposition(tid).is_some_and(|d| {
+                    matches!(
+                        d.state,
+                        crate::thread::State::Ready | crate::thread::State::Running
+                    )
+                })
+            })
+        };
+        while !finished() {
+            if budget.is_expired() && (budget.is_past_backstop() || !one_can_finish()) {
+                break;
+            }
             crate::sched::yield_now();
         }
 
-        assert!(finished(), "the vector-arithmetic threads never finished");
+        assert!(
+            finished(),
+            "the vector-arithmetic threads never finished (one could still: {}); {budget}",
+            one_can_finish(),
+        );
         assert_eq!(
             CLOBBERED.load(Ordering::Acquire),
             0,

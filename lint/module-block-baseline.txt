@@ -5507,7 +5507,6 @@ crates/system_initializer/src/endowment.rs::MountedTreeGrant
 
 crates/system_initializer/src/layout.rs::CHILD_STACK_PAGES
 
-crates/system_initializer/src/layout.rs::IMAGE_POOL_PAGES
 
 crates/system_initializer/src/layout.rs::JOBS_BUDGET_PAGES
 

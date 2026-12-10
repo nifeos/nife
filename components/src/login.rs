@@ -132,9 +132,8 @@ const CARETAKER_FS_VA: u64 = moho_abi::layout::PAIR_PAGES
     .start();
 
 /// Where a built caretaker reads its grant page, read-only: the directory it narrows to
-/// (`file_system_contract::start_conventions::grant::write_page`).
-const CARETAKER_GRANT_VA: u64 =
-    file_system_contract::start_conventions::grant::PAGE_VIRTUAL_ADDRESS;
+/// (`caretaker_start_conventions::grant::write_page`).
+const CARETAKER_GRANT_VA: u64 = caretaker_start_conventions::grant::PAGE_VIRTUAL_ADDRESS;
 
 /// **Write a caretaker's grant page naming directory `name`**, on a page retyped from `region`, so
 /// it goes when the caretaker's region does. `None` when the region cannot pay for the page, the
@@ -147,10 +146,10 @@ fn grant_page(own_ut: u64, region: u64, name: &[u8]) -> Option<u64> {
         let out = unsafe {
             core::slice::from_raw_parts_mut(
                 va as *mut u8,
-                file_system_contract::start_conventions::grant::PAGE_USED_BYTES,
+                caretaker_start_conventions::grant::PAGE_USED_BYTES,
             )
         };
-        file_system_contract::start_conventions::grant::write_page(name, true, &[], out)
+        caretaker_start_conventions::grant::write_page(name, true, &[], out)
     });
     if written.is_none() {
         capability_delete(page);
@@ -162,7 +161,8 @@ fn grant_page(own_ut: u64, region: u64, name: &[u8]) -> Option<u64> {
 /// This process's own scratch: page tables for [`build_child`]'s own temporary mappings (never a
 /// child's), spent only by [`mint`]'s `build_child` calls. `supervision_contract::fill_and_map`'s
 /// scratch cursor wraps inside `SCRATCH_WINDOW`, so the most it can cost is `SCRATCH_TABLE_PAGES`
-/// (32); a whole aarch64 suite run measured one page, so 128 is margin, not a tight count. See
+/// (64) and the one table above them; a whole aarch64 suite run measured one page, so 128 is
+/// margin, not a tight count. See
 /// nifeos/record:notes/login/budgets-and-reclamation.md, "Four budgets, each with its own parent".
 const OWN_UT_PAGES: u64 = 128;
 
@@ -835,7 +835,7 @@ fn rederive(
         let c = &mut skips[reason as usize];
         *c = c.saturating_add(1);
     };
-    use file_system_contract::file_system;
+    use moho_abi::file_system;
     let mut manifest = [0u8; login_contract::PAGE];
     let Some(n) = read_file(
         file_system::ROOT,
@@ -1224,10 +1224,10 @@ fn store_caretaker(
         capability_delete(grant);
         return None;
     };
-    let spec = file_system_contract::start_conventions::grant::specification(
+    let spec = caretaker_start_conventions::grant::specification(
         0,
-        file_system_contract::directory::rights::READ
-            | file_system_contract::directory::rights::DESCEND,
+        moho_abi::file_system::directory::rights::READ
+            | moho_abi::file_system::directory::rights::DESCEND,
     );
     let started = build_child(
         own_ut,
@@ -1259,7 +1259,7 @@ fn store_caretaker(
     capability_delete(grant);
     let verdict = if started { receive(ready).0 } else { 0 };
     capability_delete(ready);
-    if verdict != file_system_contract::start_conventions::READY {
+    if verdict != caretaker_start_conventions::READY {
         capability_delete(narrow_ep);
         return None;
     }
@@ -1371,9 +1371,9 @@ fn mint(own_ut: u64, care: Option<&static_elf::Elf>, identity: &[u8]) -> Option<
         return None;
     };
 
-    let spec = file_system_contract::start_conventions::grant::specification(
+    let spec = caretaker_start_conventions::grant::specification(
         0,
-        file_system_contract::directory::rights::ALL,
+        moho_abi::file_system::directory::rights::ALL,
     );
 
     // Its whole authority: the file service to attenuate, the endpoint it will serve, one place to
@@ -1428,11 +1428,11 @@ fn mint(own_ut: u64, care: Option<&static_elf::Elf>, identity: &[u8]) -> Option<
     // The one bounded wait: the caretaker's descent against the file service, exactly the
     // handshake `crates/system_initializer::build_caretaker` performs. An identity with no
     // provisioned subtree is answered here with no special case: the caretaker's `OPENDIR` comes
-    // back `ENOENT`, it reports [`file_system_contract::start_conventions::DESCENT_REFUSED`], and the caller folds that
+    // back `ENOENT`, it reports [`caretaker_start_conventions::DESCENT_REFUSED`], and the caller folds that
     // into `DENIED`, like a wrong password (nifeos/record:notes/login.md says why that fold is meant).
     let (verdict, _, _) = receive(ready);
     capability_delete(ready);
-    if verdict != file_system_contract::start_conventions::READY {
+    if verdict != caretaker_start_conventions::READY {
         capability_delete(narrow_ep);
         // The caretaker's `OPENDIR` was refused, so it has already exited and nothing runs in
         // `region`: case (a) or a plain corpse in nifeos/record:notes/hung-component.md's taxonomy, never (c), so
@@ -1500,12 +1500,8 @@ fn is_suspended(identity: &[u8]) -> bool {
 fn on_list(file: &str, identity: &[u8]) -> bool {
     let mut list = [0u8; login_contract::PAGE];
     // A short read lists by what arrived, which can only be fewer names.
-    read_file(
-        file_system_contract::file_system::ROOT,
-        file.as_bytes(),
-        &mut list,
-    )
-    .is_some_and(|n| login_contract::lists(&list[..n], identity))
+    read_file(moho_abi::file_system::ROOT, file.as_bytes(), &mut list)
+        .is_some_and(|n| login_contract::lists(&list[..n], identity))
 }
 
 /// **Read `name` under directory handle `at` into `out`**, through the file page at [`LIST_VA`]:
@@ -1513,7 +1509,7 @@ fn on_list(file: &str, identity: &[u8]) -> bool {
 /// way this program reads a file, for the owner's lists, the durable-session manifest and an
 /// identity's stored schedule alike.
 fn read_file(at: u64, name: &[u8], out: &mut [u8]) -> Option<usize> {
-    use file_system_contract::file_system;
+    use moho_abi::file_system;
     let page = file_page()?;
     page[..name.len()].copy_from_slice(name);
     let opened = call(
@@ -1559,7 +1555,7 @@ fn read_file(at: u64, name: &[u8], out: &mut [u8]) -> Option<usize> {
 /// **Replace `name` at the file service's root with `bytes`**, creating it if absent. `true` when
 /// every byte landed.
 fn write_root_file(name: &[u8], bytes: &[u8]) -> bool {
-    use file_system_contract::file_system;
+    use moho_abi::file_system;
     let Some(page) = file_page() else {
         return false;
     };
@@ -1623,7 +1619,8 @@ fn write_root_file(name: &[u8], bytes: &[u8]) -> bool {
 /// schedule store)) into `out`: the byte count, or `None` when there is none. Descends by name, as
 /// [`rederive`] and the file service's other clients do, and never enumerates.
 fn read_stored_schedule(identity: &[u8], out: &mut [u8]) -> Option<usize> {
-    use file_system_contract::{directory, file_system};
+    use moho_abi::file_system;
+    use moho_abi::file_system::directory;
     let page = file_page()?;
     page[..identity.len()].copy_from_slice(identity);
     let d = call(
@@ -1660,7 +1657,7 @@ fn read_stored_schedule(identity: &[u8], out: &mut [u8]) -> Option<usize> {
 fn record_in_manifest(identity: &[u8], present: bool) {
     let name = timetable_store::MANIFEST_FILE_NAME.as_bytes();
     let mut now = [0u8; login_contract::PAGE];
-    let had = read_file(file_system_contract::file_system::ROOT, name, &mut now).unwrap_or(0);
+    let had = read_file(moho_abi::file_system::ROOT, name, &mut now).unwrap_or(0);
     let mut next = [0u8; login_contract::PAGE];
     let n = if present {
         login_contract::with_listed(&now[..had], identity, &mut next)

@@ -5,7 +5,7 @@
 //! `system_initializer`'s session, and `terminal_supervisor`), so the four agree through one list
 //! (AGENTS.md rule 7), and the page budgets a supervisor sets aside for it. Under a supervisor the
 //! handoff run arrives with `Control::HANDOFF` on [`CONTROL`] and is mapped at [`HANDOFF_ADDRESS`]. A
-//! quiesce is refused unless it comes through a copy badged `terminal_contract::Badge::SUPERVISOR`.
+//! quiesce is refused unless it comes through a copy badged `moho_abi::terminal::Badge::SUPERVISOR`.
 //! The swap and the measured budgets are in notes/video-terminal/handoff-and-component.md.
 //!
 //! Name: provisional (the lane for milestone 23, 2026-10-19 UTC), for this module and every item

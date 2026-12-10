@@ -248,7 +248,8 @@ pub fn object_page(object: &Object) -> Option<u64> {
 /// nothing. A speculative queue position is taken straight back under the same hold.
 #[cfg(feature = "system_tests")]
 pub enum ConductorMove {
-    /// Nothing parked either way: nothing happened, nothing was left behind.
+    /// Nothing parked either way, or the queued sender carries a capability the caller's full
+    /// table cannot take (it stays queued): nothing happened, nothing was left behind.
     None,
     /// A parked receiver took `[word, 0, 0]`.
     Sent,
@@ -291,39 +292,17 @@ pub fn conductor_move(ep: RendezvousId, word: u64) -> ConductorMove {
             let token = rendezvous
                 .remove_sender(me)
                 .expect("the send above queued this thread under this same hold");
+            // As `inter_process_communication_receive_capability` files it: a full table leaves
+            // the sender queued, and the conductor reports that nothing happened.
+            let Ok(slot) = file_next_senders_capability(sched, rendezvous, current) else {
+                hold_token(token);
+                return ConductorMove::None;
+            };
             match rendezvous.receive(token) {
                 inter_process_communication::ReceiveVerdict::FromSender(sender, token) => {
                     hold_token(token);
                     let sender = hold_token(sender);
-                    let msg = sched.threads.get(sender).unwrap().mailbox;
-                    let capability = sched
-                        .threads
-                        .get_mut(sender)
-                        .unwrap()
-                        .outgoing_capability
-                        .take();
-                    let is_reply = matches!(capability, Some(c) if matches!(*c.object(), crate::capability_object::Object::Reply(..)));
-                    let slot = match capability {
-                        Some(c) => {
-                            deliver_capability(sched.threads.capabilities(current).unwrap(), c)
-                        }
-                        None => NO_CAPABILITY,
-                    };
-                    if !is_reply {
-                        let s = sched.threads.get_mut(sender).unwrap();
-                        if s.handshake.state == State::Dead {
-                            // A corpse waits on nothing now and is never woken, as in
-                            // `inter_process_communication_receive_capability`.
-                            s.handshake.wait_on = None;
-                        } else {
-                            // Collected: the sender's rendezvous is complete (the boot-8 gate).
-                            s.handshake.serve();
-                            trace::record(trace::Event::Served, sender, 4);
-                            wake(sched, sender);
-                        }
-                    }
-                    let tag = if is_reply { reply_tag(slot) } else { 0 };
-                    ConductorMove::Took([msg[0], slot, msg[1], msg[3], tag])
+                    ConductorMove::Took(collected_sender_delivery(sched, sender, slot))
                 }
                 // A pending interrupt signal, as `inter_process_communication_receive_capability` would report it.
                 inter_process_communication::ReceiveVerdict::Signal(token) => {
@@ -760,7 +739,7 @@ pub struct ThreadDeathDisposition {
 /// `Finished` with no `fault_ep` took the unsupervised path; `Dead` waiting as `Sender` parked and
 /// was taken off again; `Dead` with no wait handed its message to a waiting receiver
 /// ([`deliver_death`]), or its rendezvous went with the message unread; `Ready`, `Running` or `Blocked` never departed.
-#[cfg(feature = "system_tests")]
+#[cfg(any(test, feature = "system_tests"))]
 pub fn thread_death_disposition(tid: ThreadId) -> Option<ThreadDeathDisposition> {
     let mut guard = IPC_TABLES.lock();
     let sched = guard.as_mut()?;

@@ -21,6 +21,12 @@ use super::*;
 /// service on `RDSEED`, since `q35` has no mmio bus for a virtio-rng; the leg asserts the
 /// progenitor said so. See nifeos/record:notes/swish-check-boot.md.
 ///
+/// # BUGS
+///
+/// - Of the one-boot probes, only `--input-race` runs in a workflow (`script/ci-build`); the
+///   restart, keyboard-boot, panic and lost-reschedule probes run only by hand, so CI does not see
+///   them break.
+///
 /// Falsification: replayable `xtask/falsifications/swish_check.boot.swish_check_leg.patch`
 pub(super) fn swish_check_leg(arch: &str) -> bool {
     // **Where the graphical launch rides** (2026-10-03 UTC, calef's ruling folding the
@@ -56,6 +62,10 @@ pub(super) fn swish_check_leg(arch: &str) -> bool {
         Probe::LingeringSession | Probe::GraphicalSessionReset
     )
     .then_some(Keystrokes::Serial);
+    // **Whether the boots leave an installed-programs table to read back.** A fresh file disk has
+    // none, and only a typed `jig install` writes one. Every boot after the first types the full
+    // scripts; a one-boot probe types only `first`, and the panic probe types nothing at all.
+    let installed = !one_boot || (probe() != Probe::Panic && types_an_install(first));
     swish_check_boot(arch, first, true, first_graphics)
         && (one_boot
             || swish_check_boot(
@@ -72,12 +82,43 @@ pub(super) fn swish_check_leg(arch: &str) -> bool {
                 false,
                 Some(Keystrokes::Device),
             ))
+        && (one_boot || large_image_boots(arch))
         && (one_boot
             || USB_HUB_CHAINS
                 .iter()
                 .all(|&hubs| usb_keyboard_boot(arch, hubs)))
         && (one_boot || lease_boots(arch))
-        && crate::disk_check::installed_table_after_run(arch)
+        && crate::disk_check::installed_table_after_run(arch, installed)
+}
+
+/// **The one boot with 1 GiB of memory** (the image-bound ruling of 2026-12-09 UTC): it types
+/// [`SWISH_CHECK_LARGE_IMAGE_BOOT`] against the disk the first boot left, building nothing. Every
+/// other boot keeps the runners' 256 MiB.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/spawn-image-ceiling.
+fn large_image_boots(arch: &str) -> bool {
+    LARGE_IMAGE_BOOT.store(true, std::sync::atomic::Ordering::Relaxed);
+    let passed = swish_check_boot(arch, SWISH_CHECK_LARGE_IMAGE_BOOT, false, None);
+    LARGE_IMAGE_BOOT.store(false, std::sync::atomic::Ordering::Relaxed);
+    passed
+}
+
+/// **Whether the boot being started is [`large_image_boots`]'s**, which [`swish_check_runner`]
+/// gives [`LARGE_IMAGE_BOOT_MEMORY`]. A flag beside the boot rather than a parameter of every
+/// boot, because one boot of a leg takes it.
+static LARGE_IMAGE_BOOT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The guest memory [`large_image_boots`] asks the runner for, in QEMU's spelling.
+const LARGE_IMAGE_BOOT_MEMORY: &str = "1G";
+
+/// **Whether `script` types a `jig install`**, the only line that writes the installed-programs
+/// table [`crate::disk_check::installed_table_after_run`] reads back.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/file-service-restart-probe-readback.
+fn types_an_install(script: &[Line]) -> bool {
+    script
+        .iter()
+        .any(|line| line.typed.starts_with("jig install "))
 }
 
 /// The last `chars` characters of `transcript`, which is what a failed boot prints: the end is
@@ -900,6 +941,9 @@ pub(super) fn swish_check_runner(
         cmd.env("NIFE_FILE_DISK_PCI", "1");
     }
     cmd.env("NIFE_DISK", disk_path());
+    if LARGE_IMAGE_BOOT.load(std::sync::atomic::Ordering::Relaxed) {
+        cmd.env("NIFE_MEMORY", LARGE_IMAGE_BOOT_MEMORY);
+    }
     // **The first boot ends with `reboot`** (milestone 805, [`reboot_phase`]), so the x86_64 runners
     // must let a reset reset: they pass `-no-reboot` otherwise, so a triple fault exits rather than
     // loops. The phase is bounded and reads every line, so a loop costs a timeout here.
@@ -1183,62 +1227,6 @@ fn boot_claim_failures((arch, x86): (&str, bool), now: &dyn Fn() -> String) -> V
         failed.push(complaint);
     }
     failed
-}
-
-/// **The panic probe's verdict**: the probe's message reached the UART, and the panic handler's
-/// with it, counting the flood lines before it.
-fn panic_probe_verdict(arch: &str, console: &Console, failed: &mut Vec<String>) {
-    if console.wait_after(0, "kernel log panic probe", 120) {
-        let raw_now = console.raw.lock().expect("transcript lock").clone();
-        let (whole, spliced) = flood_counts(&raw_now);
-        eprintln!(
-            "swish-check ({arch}): panic probe: the panic reached the UART with the log \
-             service attached; {whole} whole flood lines before it, {spliced} spliced"
-        );
-        if !raw_now.contains("[PANIC]") {
-            failed.push("the probe's message arrived without the panic handler's".into());
-        }
-    } else {
-        failed.push("the panic probe never reached the UART".to_string());
-    }
-}
-
-/// **The lost-reschedule probe's verdict**: the kernel said it lost a reschedule, and the stall
-/// report reached the UART within [`LOST_RESCHEDULE_REPORT_SECONDS`], naming a stranded thread and
-/// followed by a whole thread dump.
-fn lost_reschedule_verdict(arch: &str, console: &Console, failed: &mut Vec<String>) {
-    if !console.wait_after(
-        0,
-        "lost_reschedule_test: dropping",
-        SWISH_CHECK_BOOT_SECONDS,
-    ) {
-        failed.push(format!(
-            "no reschedule was lost within {SWISH_CHECK_BOOT_SECONDS}s: the probe's kernel never \
-             placed a thread on another core"
-        ));
-        return;
-    }
-    let lost = Instant::now();
-    if !console.wait_after(0, "STALL: core", LOST_RESCHEDULE_REPORT_SECONDS) {
-        failed.push(format!(
-            "no stall report within {LOST_RESCHEDULE_REPORT_SECONDS}s of the lost reschedule"
-        ));
-        return;
-    }
-    let reported = lost.elapsed();
-    if !console.wait_after(0, "  stranded: tid=", 30) {
-        failed.push("the stall report named no stranded thread".into());
-        return;
-    }
-    if !console.wait_after(0, "--- end thread dump ---", 30) {
-        failed.push("the stall report printed but its thread dump never finished".into());
-        return;
-    }
-    eprintln!(
-        "swish-check ({arch}): lost reschedule: the stall report printed {:.1}s after the first \
-         lost reschedule, and its thread dump finished",
-        reported.as_secs_f64()
-    );
 }
 
 /// **Type every line of `script` the leg does not skip**, each at a fresh prompt, and wait for its
@@ -1647,28 +1635,6 @@ pub(super) fn kernel_fault_failure(transcript: &str) -> Option<String> {
     ))
 }
 
-/// What the progenitor says when a supervised program is ready. Spelled here rather than imported,
-/// as [`JOB_DID_NOT_RUN`] is: a phrase is enough for a transcript.
-const SUPERVISED_READY: &str = "supervision: a supervised program is ready";
-
-/// **A restart probe's verdict**: a program reported ready after `crashing_line`, which only a
-/// rebuilt one does.
-/// That the read after it answered is the script's own check. The death report is not required:
-/// it races the kernel's own fault lines on the console and can arrive cut in pieces, while the
-/// rebuild cannot happen without it. A failure line when the ready report is missing.
-///
-/// Name: provisional, minted 2026-12-04 (UTC) by lane/file-service-disk-direct.
-fn restart_failure(transcript: &str, crashing_line: &str) -> Option<String> {
-    let Some(at) = transcript.find(crashing_line) else {
-        return Some(format!("the restart probe never ran {crashing_line:?}"));
-    };
-    (!transcript[at..].contains(SUPERVISED_READY)).then(|| {
-        format!(
-            "the program that died was not rebuilt: no {SUPERVISED_READY:?} after {crashing_line:?}"
-        )
-    })
-}
-
 /// **The capability-slot gauge** (milestone 231 (nothing counts how many capability slots a boot
 /// actually uses)), read from `raw_after_hand_over`, since [`GaugeFilter`] takes it out of the
 /// view the waits read. A failure line when the gauge is missing (a gauge that stopped printing
@@ -1781,31 +1747,6 @@ fn held_cycles_failure(filtered: &str) -> Option<String> {
              against {before} KiB before them. Something a held job cost was not given back: its \
              region (`held::collect`), or the pages a request carried (the argv and name-set pages \
              `release_argv` returns)."
-        )
-    })
-}
-
-/// **Milestone 342's flood verdict** (milestone 342 (the kernel and the `console` server drive one
-/// UART from two address spaces, and nothing arbitrates)): every kernel flood line on a line of its
-/// own, or, for the detached control, how many were not. `None` when no flood probe is running.
-fn flood_failure(arch: &str, raw: &Mutex<String>) -> Option<String> {
-    if !matches!(probe(), Probe::Flood | Probe::FloodDetached) {
-        return None;
-    }
-    let (whole, spliced) = flood_counts(&raw.lock().expect("transcript lock"));
-    eprintln!(
-        "swish-check ({arch}): flood: {whole} kernel lines whole, {spliced} spliced into \
-         other output{}",
-        if probe() == Probe::FloodDetached {
-            " (the detached control: the kernel printing for itself, as before milestone 342)"
-        } else {
-            ""
-        }
-    );
-    (probe() == Probe::Flood && (spliced > 0 || whole == 0)).then(|| {
-        format!(
-            "the flood spliced {spliced} kernel lines into other output ({whole} whole); with \
-             the log service attached it must splice none"
         )
     })
 }

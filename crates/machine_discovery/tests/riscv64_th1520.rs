@@ -9,6 +9,7 @@
 use device_tree_blob::{DeviceTreeBlob, Region};
 use machine_discovery::plic::{COMPATIBLES, PlicContexts};
 use machine_discovery::riscv64::*;
+use machine_discovery::root_register_regions;
 
 const TH1520: &[u8] = include_bytes!("fixtures/th1520.dtb");
 
@@ -35,16 +36,20 @@ fn the_th1520_plic_is_found_and_its_s_contexts_are_2h_plus_1() {
 }
 
 /// **The register block the kernel maps is found through the same list**, 40 bits up. The kernel's
-/// `memory::initialize` walks [`COMPATIBLES`] with this call; the address is the reason
+/// `memory::initialize` walks [`COMPATIBLES`] with this call, which translates the `reg` through the
+/// `soc` bus's `ranges`; the address is the reason
 /// milestone 89 (Scaleway EM-RV1) needs a device window, because `KERNEL_VA_BASE + pa` cannot name
 /// it under Sv39.
 #[test]
 fn the_th1520_plic_register_block_is_found_40_bits_up() {
     let dt = tree(TH1520);
     let mut plic = [Region::new(0, 0); 1];
-    let found = COMPATIBLES
-        .iter()
-        .any(|c| matches!(dt.node_register_regions_compatible(c, &mut plic), Ok(n) if n >= 1));
+    let found = COMPATIBLES.iter().any(|c| {
+        matches!(
+            root_register_regions::of_compatible(&dt, c, &mut plic),
+            Ok(Some((_, 1..)))
+        )
+    });
     assert!(
         found,
         "no compatible in the shared list names the TH1520's PLIC"

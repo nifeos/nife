@@ -518,7 +518,7 @@ pub fn composite(screen: &mut [u32], sources: &[&[u32]], n: usize, damage: Rect)
 /// The IPC the compositor serves, and the shared-memory layouts that carry everything the IPC
 /// deliberately does not.
 ///
-/// Request words are packed the way `graphics_contract` and `terminal_contract` pack theirs (opcode in bits
+/// Request words are packed the way `graphics_contract` and `moho_abi::terminal` pack theirs (opcode in bits
 /// 63:56), and the helpers are re-exported rather than redefined so all three contracts read alike.
 pub mod proto {
     pub use graphics_contract::{operand, operation, req};
@@ -549,7 +549,7 @@ pub mod proto {
     // as a limit and the served-copy path as what would fix it.
 
     /// The reply to a word whose opcode the compositor does not implement. Negative-is-an-error, the
-    /// convention `file_system_contract` set and `graphics_contract` follows.
+    /// convention `moho_abi::file_system` set and `graphics_contract` follows.
     pub const EBADOP: i64 = -22;
 
     /// **A client's control page**: the per-client channel that carries everything the shared
@@ -629,7 +629,7 @@ pub mod proto {
     ///
     /// Keystrokes arrive here rather than in message words because the doorbell is shared, so a
     /// keystroke in a message would be forgeable. The compositor forwards them to the focused
-    /// client as `terminal_contract::Operation::BYTES`, the terminal contract's driver half
+    /// client as `moho_abi::terminal::Operation::BYTES`, the terminal contract's driver half
     /// verbatim (`nifeos/record:notes/terminal-contract.md`), so a terminal needs no change to be a client.
     pub mod ring {
         /// u32, compositor: bytes consumed.

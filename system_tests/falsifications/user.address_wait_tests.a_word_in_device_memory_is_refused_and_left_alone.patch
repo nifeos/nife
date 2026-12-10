@@ -1,0 +1,22 @@
+Falsifies `system_tests::user::address_wait_tests::a_word_in_device_memory_is_refused_and_left_alone`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect: the address wait's user word access admits a page mapped as device memory, so `WAIT`
+loads from it and the exit word's store writes to it through the direct map, a device access the
+program never made, and on aarch64 a fatal data abort for a device the direct map does not cover.
+
+Expected to fail: "a wait on a device-typed word was not refused", with the wait returning `Ok(1)`
+from the word the test set.
+
+diff --git a/kernel/src/sched/address_wait.rs b/kernel/src/sched/address_wait.rs
+--- a/kernel/src/sched/address_wait.rs
++++ b/kernel/src/sched/address_wait.rs
+@@ -82,7 +82,6 @@
+     debug_assert!(va.is_multiple_of(4), "a user word at a misaligned address");
+     let (phys, flags) = crate::arch::mmu::translate_user(va)?;
+     if !flags.is_user_accessible()
+-        || flags.is_device()
+         || (access == WordAccess::Write && !flags.is_writable())
+         || crate::memory::frame_is_allocated(phys) != Some(true)
+     {

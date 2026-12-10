@@ -3,7 +3,7 @@
 Test data for a filesystem stack, kept in one place so the programs that touch it agree. It holds
 the names and contents of the files a test image ships, the verdict words of the witnesses that
 probe the stack from inside a guest, and the shapes of the walk and throughput benchmarks.
-`no_std`. Its one dependency is `file_system_contract`, the protocols it targets. The stack's QEMU
+`no_std`. Its one dependency is `moho_abi::file_system`, the protocols it targets. The stack's QEMU
 tests are its first user: the host build that writes the image, the in-guest client that reads and
 writes it and the test that asserts the client's report all read the same constants.
 
@@ -11,12 +11,12 @@ It is not a wire contract, and the kernel and the initial program do not depend 
 programs compile it in. The partitioner and the filesystem maker, which ship in the disk tools,
 write its test disk layout and names. The filesystem server asserts its record size and its crash
 cut, and the shell links the witness words. Each use is a test hook or a test layout. The protocol words (`READY`,
-`DESCENT_REFUSED`, the `rm` status convention) are in `file_system_contract`.
+`DESCENT_REFUSED`, the `rm` status convention) are in `moho_abi::file_system`.
 
 ## EXAMPLES
 
 ```rust
-use file_system_contract::start_conventions::grant;
+use caretaker_start_conventions::grant;
 use file_system_fixture::{MOTD, MOTD_NAME, escape};
 
 // The host build writes this file into the image, and the test expects these bytes back.
@@ -29,7 +29,7 @@ assert_eq!(escape::SECOND_FILE.count_ones(), 1);
 ## What is proven
 
 Nothing is machine-checked: there are no Kani harnesses. The crate's tests check every name against
-`file_system_contract::start_conventions::grant::fits` and the witnesses' bits for overlap. The tests that check the
+`caretaker_start_conventions::grant::fits` and the witnesses' bits for overlap. The tests that check the
 staged glob names against a glob matcher live with the matcher.
 
 ## What it holds
@@ -46,9 +46,9 @@ staged glob names against a glob matcher live with the matcher.
 - A harness: `image::for_each` visits every directory and file the test image holds, parents
   first, so a harness can stage the image through any filesystem. `image::verify` reads a
   staged image back through a small `Reader` trait and names the first entry that differs.
-- Benchmarks: `throughput` fixes the transfer unit (`file_system_contract::file_system::MAXIMUM_TRANSFER_BYTES`),
+- Benchmarks: `throughput` fixes the transfer unit (`moho_abi::file_system::MAXIMUM_TRANSFER_BYTES`),
   the bytes per phase and the phase tags, and `walk` fixes the tree a walk measures.
-- Names ride in grants, so every file and directory name here fits `file_system_contract::start_conventions::grant::fits`;
+- Names ride in grants, so every file and directory name here fits `caretaker_start_conventions::grant::fits`;
   the crate's tests check that against the contract, and check the witnesses' bits for overlap.
 
 The doc comments say what each item is and what reads it. The reasons behind the values are in

@@ -14,14 +14,14 @@
 //! # Capability contract (the slots `redoxfs_server` takes, wired by `spawn_fs_server`)
 //! - **slot 0**: an untyped budget, the heap's.
 //! - **slot 1**: the block-service endpoint, `WRITE`.
-//! - **slot 2**: the file-service endpoint, `READ`. A request's badge names its client's window and
-//!   its `subtree_scope` binding.
-//! - **slot 3**: the readiness endpoint, `WRITE`. The program sends [`file_system_contract::start_conventions::READY`]
+//! - **slot 2**: the file-service endpoint, `READ`; a badge names a window and its subtree binding.
+//! - **slot 3**: the readiness endpoint, `WRITE`. The program sends [`caretaker_start_conventions::READY`]
 //!   once the volume is mounted, or [`MOUNT_REFUSED`] and exits; and, after a test's stop,
 //!   [`UNMOUNTED`] or [`UNMOUNT_FAILED`].
 //! - **slot 4** (optional): the clock page's `PageFrame`, `READ`, which the spawner maps read-only
 //!   at [`CLOCK_VIRTUAL_ADDRESS`]. Without it, or before the clock is set, the first change
 //!   carries [`rsext4_volume::FIXED_SECONDS`] and each later one a second more.
+//! - **slot 5** (optional): [`WAKE_UP`], a notification bound to this program's thread, `WRITE`.
 //! - **[`BLK_PAGE`]** and **[`FILE_PAGE`]**: the block channel and client windows, mapped as there.
 //!
 //! **The first START argument may enable a test's stop** ([`STOP_ON_SEND`]) **or arm the crash
@@ -32,7 +32,7 @@
 //! - A commit and its flushes for every mutating request cost write speed. §331 (when the ext4
 //!   server commits its journal) sets the end state, a commit about every 5 seconds, and lists
 //!   what must be true before the program stops committing per reply.
-//! - Each block is one `CALL`: a 64 KiB write is sixteen round trips to the block server.
+//! - `rsext4` writes its journal a block at a time: eight `CALL`s a create, where one would do.
 //! - A volume never unmounted, every one but a test's, keeps its journal's recovery flag set
 //!   between commits, so a reader of the partition while it is mounted finds a journal to replay.
 //! - Every build carries the crash injector, which only the starter (never a client) can arm. A
@@ -48,10 +48,12 @@ extern crate alloc;
 use alloc::sync::Arc;
 use core::sync::atomic::{AtomicU64, Ordering};
 
-use ext4_server::{BlockDevice, ErrorNumber, INPUT_OUTPUT_ERROR, Server};
-use file_system_contract::{block, file_system};
+use ext4_server::{BlockDevice, CommitTimer, ErrorNumber, INPUT_OUTPUT_ERROR, Server, TimerChange};
+use moho_abi::service_error::{Code, Decoded};
+use moho_abi::{block, file_system};
 use user_mode_runtime::{
-    Received, call, exit, monotonic_nanoseconds, receive_capability_message, send,
+    Received, call, counter_hertz, counter_ticks, exit, monotonic_nanoseconds,
+    receive_capability_message, send, timer_arm, timer_cancel,
 };
 
 // **This server enforces subtree grants itself**: `ext4_server` checks every walk through
@@ -66,6 +68,11 @@ const BLK: u64 = 1;
 const FILE: u64 = 2;
 const READY: u64 = 3;
 const CLOCK: u64 = 4;
+/// The notification the spawner bound to this program's thread
+/// (`tree_plan::Source::BoundNotification`). The program arms a timer on it at each commit
+/// deadline, so the deadline ends the receive on [`FILE`]. An idle server arms nothing, and a
+/// server the kernel spawns itself is granted no such slot and retries before each receive.
+const WAKE_UP: u64 = 5;
 
 /// Where the spawner maps the clock page, read-only: where `redoxfs_server` and `date` read it.
 const CLOCK_VIRTUAL_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES.page(0x00c0_0000).start();
@@ -122,6 +129,14 @@ mod inject {
         if at != 0 && WRITES_SEEN.fetch_add(1, Ordering::Relaxed) + 1 == at {
             ARMED.store(1, Ordering::Relaxed);
         }
+    }
+
+    /// Whether this `WRITE` is the one to die in, so its block writes go one at a time and each
+    /// passes [`tear_now`].
+    ///
+    /// Name: provisional, minted 2026-12-09 (UTC) by lane/ext4-server-operation-cost.
+    pub fn is_armed() -> bool {
+        ARMED.load(Ordering::Relaxed) != 0
     }
 
     /// Before each block write: `Some(n)` when this is the one to tear at `n` bytes and die on.
@@ -187,14 +202,23 @@ struct IpcBlocks {
 impl IpcBlocks {
     /// One block-service `CALL` for one block; the reply's first word, negative for an errno.
     fn call(operation: block::Operation, index: u64) -> i64 {
-        let request = block::request(operation, 1).expect("a block count the contract packs");
+        Self::call_blocks(operation, index, 1)
+    }
+
+    /// One block-service `CALL` for `blocks` blocks from `index`, at most
+    /// `block::TRANSFER_BLOCKS`; the reply's first word, negative for an errno.
+    fn call_blocks(operation: block::Operation, index: u64, blocks: usize) -> i64 {
+        let request = block::request(operation, blocks).expect("a block count the contract packs");
         call(BLK, request, index).0 as i64
     }
 
     /// The block service's answer as a result: a negative word is its errno.
     fn result(word: i64) -> Result<u64, ErrorNumber> {
         if word < 0 {
-            Err(ErrorNumber::try_from(-word).unwrap_or(INPUT_OUTPUT_ERROR))
+            Err(match Code::from_word(word) {
+                Some(Decoded::Code(code)) => code,
+                _ => INPUT_OUTPUT_ERROR,
+            })
         } else {
             Ok(word as u64)
         }
@@ -242,6 +266,58 @@ impl BlockDevice for IpcBlocks {
         // SAFETY: as in `read_block`; the block server reads the block from the channel's start.
         unsafe { core::ptr::copy_nonoverlapping(data.as_ptr(), BLK_PAGE as *mut u8, data.len()) };
         Self::result(Self::call(block::Operation::WRITE, index)).map(|_| ())
+    }
+
+    /// One `CALL` per `block::MAXIMUM_TRANSFER_BYTES` of `out`, where one per block cost a 64 KiB
+    /// read sixteen round trips.
+    fn read_blocks(&mut self, first: u64, out: &mut [u8]) -> Result<(), ErrorNumber> {
+        if !out.len().is_multiple_of(block::BLOCK_BYTES) {
+            return Err(INPUT_OUTPUT_ERROR);
+        }
+        let mut index = first;
+        for chunk in out.chunks_mut(block::MAXIMUM_TRANSFER_BYTES) {
+            let blocks = chunk.len() / block::BLOCK_BYTES;
+            Self::result(Self::call_blocks(block::Operation::READ, index, blocks))?;
+            // SAFETY: the kernel maps `block::MAXIMUM_TRANSFER_BYTES` writable bytes at BLK_PAGE,
+            // no fewer than `chunk.len()`, and the completed read landed at its start.
+            unsafe {
+                core::ptr::copy_nonoverlapping(
+                    BLK_PAGE as *const u8,
+                    chunk.as_mut_ptr(),
+                    chunk.len(),
+                )
+            };
+            index += blocks as u64;
+        }
+        Ok(())
+    }
+
+    /// One `CALL` per `block::MAXIMUM_TRANSFER_BYTES` of `data`, except in the `WRITE` the crash
+    /// injector dies in, whose blocks go one at a time so it counts and tears them as before.
+    fn write_blocks(&mut self, first: u64, data: &[u8]) -> Result<(), ErrorNumber> {
+        if !data.len().is_multiple_of(block::BLOCK_BYTES) {
+            return Err(INPUT_OUTPUT_ERROR);
+        }
+        if inject::is_armed() {
+            for (index, chunk) in (first..).zip(data.chunks_exact(block::BLOCK_BYTES)) {
+                let chunk: &[u8; block::BLOCK_BYTES] =
+                    chunk.try_into().map_err(|_| INPUT_OUTPUT_ERROR)?;
+                self.write_block(index, chunk)?;
+            }
+            return Ok(());
+        }
+        let mut index = first;
+        for chunk in data.chunks(block::MAXIMUM_TRANSFER_BYTES) {
+            let blocks = chunk.len() / block::BLOCK_BYTES;
+            // SAFETY: as in `read_blocks`; the block server reads the blocks from the channel's
+            // start.
+            unsafe {
+                core::ptr::copy_nonoverlapping(chunk.as_ptr(), BLK_PAGE as *mut u8, chunk.len())
+            };
+            Self::result(Self::call_blocks(block::Operation::WRITE, index, blocks))?;
+            index += blocks as u64;
+        }
+        Ok(())
     }
 
     fn flush(&mut self) -> Result<u64, ErrorNumber> {
@@ -327,6 +403,50 @@ fn window_base(badge: u64) -> u64 {
     FILE_PAGE + window * file_system::MAXIMUM_TRANSFER_BYTES as u64
 }
 
+/// **The commit wake-up: a timer retyped from [`MEMORY_REGION`], and the notification in
+/// [`WAKE_UP`] it signals**, or `None` when the spawner bound no notification. Every slot through
+/// [`WAKE_UP`] must hold a capability first, so the timer lands past them all and no optional slot
+/// reads as granted ([`user_mode_runtime::retype_sleeper`]'s reason). A region too small for the
+/// timer traps: the spawner that binds the notification sizes the region for both.
+fn commit_wake_up() -> Option<(u64, u64)> {
+    if !(0..=WAKE_UP).all(user_mode_runtime::is_granted) {
+        return None;
+    }
+    let timer =
+        user_mode_runtime::retype_into_kernel_object(MEMORY_REGION, moho_abi::object_type::TIMER);
+    user_mode_runtime::require(timer >= 0);
+    Some((timer as u64, WAKE_UP))
+}
+
+/// The counter's ticks at monotonic nanosecond `deadline`, never earlier: the nanoseconds are read
+/// before the ticks, and the remainder rounds up.
+fn ticks_at(deadline: u64) -> u64 {
+    const NANOSECONDS_PER_SECOND: u64 = 1_000_000_000;
+    let left = deadline.saturating_sub(monotonic_nanoseconds());
+    counter_ticks().saturating_add(moho_abi::timer::counter_ticks_for(
+        left / NANOSECONDS_PER_SECOND,
+        (left % NANOSECONDS_PER_SECOND) as u32,
+        counter_hertz(),
+    ))
+}
+
+/// Hold the wake-up's timer to the server's commit deadline: arm it when one starts or moves,
+/// cancel it when the work is committed.
+fn follow_deadline(wake_up: (u64, u64), commit_timer: &mut CommitTimer, deadline: Option<u64>) {
+    let (timer, notification) = wake_up;
+    match commit_timer.follow(deadline) {
+        TimerChange::Keep => {}
+        TimerChange::Arm(deadline) => {
+            if timer_arm(timer, ticks_at(deadline), notification, 1) < 0 {
+                commit_timer.disarmed();
+            }
+        }
+        TimerChange::Cancel => {
+            timer_cancel(timer);
+        }
+    }
+}
+
 user_mode_runtime::program_entry!(start);
 
 fn start(first_argument: u64, crash_after_blocks: u64, crash_tear_bytes: u64) -> ! {
@@ -357,12 +477,23 @@ fn start(first_argument: u64, crash_after_blocks: u64, crash_tear_bytes: u64) ->
     };
     volume.set_pending_checkpoint_bytes_maximum(PENDING_CHECKPOINT_BYTES_MAXIMUM);
     let mut server = Server::new(volume);
-    send(READY, file_system_contract::start_conventions::READY, 0, 0);
+    let wake_up = commit_wake_up();
+    let mut commit_timer = CommitTimer::new();
+    send(READY, caretaker_start_conventions::READY, 0, 0);
     loop {
-        // Only a refused commit leaves work uncommitted: retry it once its deadline has passed.
+        // Only a refused commit leaves work uncommitted: retry it once its deadline has passed,
+        // and hold the timer to whatever deadline is left.
         let _ = server.commit_if_due(monotonic_nanoseconds());
-        let Received::Message(request) = receive_capability_message(FILE) else {
-            continue;
+        if let Some(wake_up) = wake_up {
+            follow_deadline(wake_up, &mut commit_timer, server.commit_deadline());
+        }
+        let request = match receive_capability_message(FILE) {
+            Received::Message(request) => request,
+            // The timer fired: it holds no deadline until it is armed again.
+            Received::Notification(_) => {
+                commit_timer.disarmed();
+                continue;
+            }
         };
         // A delegation is deleted here, and a plain `SEND` has nobody to answer.
         let Some(reply) = request.delivered.into_reply() else {

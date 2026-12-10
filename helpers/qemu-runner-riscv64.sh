@@ -23,6 +23,10 @@ shift
 # NS16550 console is on the `virt` machine at 0x1000_0000; `-serial stdio` wires it to this terminal.
 SMP="${NIFE_SMP:-4}"
 
+# Guest memory: 256 MiB unless NIFE_MEMORY names another QEMU size. `script/swish-check` gives one
+# boot 1 GiB, the one that runs an image above 4 MiB (the image-bound ruling of 2026-12-09 UTC).
+MEMORY="${NIFE_MEMORY:-256M}"
+
 # The userspace program rides in as an initial ramdisk, exactly as on aarch64: QEMU loads the file
 # into RAM and writes its address into /chosen/linux,initrd-start in the device tree, where
 # memory::initialize reads it. Set NIFE_INITIAL_RAMDISK to a riscv64 user ELF (or a nifefs archive) to
@@ -177,6 +181,17 @@ MMIO_MODERN=""
 if [ -n "$NIFE_DISK" ] || [ -n "$NIFE_RNG" ] || [ -n "$NIFE_NET" ]; then
     MMIO_MODERN="-global virtio-mmio.force-legacy=false"
 fi
+
+# **The owner's word for virtio-mmio** (§23 (multi-queue DMA confinement)): no IOMMU fronts the
+# virtio-mmio bus, so the kernel registers a device on it only when the kernel command line names
+# `virtual_io_mmio` in `nife.unconfined=` (`unconfined_device`). This runner stands in for the
+# machine's owner, and opts in whenever it attaches an mmio device. `KERNEL_WORDS` is what
+# `-append` carries: the loader's digests and this word.
+OWNER_WORDS=""
+if [ -n "$MMIO_MODERN" ]; then
+    OWNER_WORDS="nife.unconfined=virtual_io_mmio"
+fi
+KERNEL_WORDS="$LOADER_DIGESTS${LOADER_DIGESTS:+${OWNER_WORDS:+ }}$OWNER_WORDS"
 
 # A virtio-net NIC on QEMU user-mode (slirp) networking when NIFE_NET is set (milestone 30), the
 # twin of the aarch64 runner's block. slirp NATs the guest with a built-in DHCP server (10.0.2.0/24)
@@ -381,7 +396,13 @@ fi
 # SMMU that is always on the machine; the kernel enumerates it, places its BAR, and brings it up
 # (pci::initialize_iommu). Idle when no PCI disk is attached. Placed on the command line before the disk
 # so it fronts the bus the virtio-blk-pci device joins.
-IOMMU="-device riscv-iommu-pci"
+#
+# `g-stage=on` offers the Sv39x4 second stage and `intremap=on` the MSI page table, which the kernel
+# uses together to give each device only its own interrupt identities (milestone 1068 (the kernel
+# turns interrupt remapping on where an IOMMU offers it)). Both are QEMU's defaults today; they are
+# spelled out so a change of default cannot quietly turn the remapping off and leave the
+# forged-interrupt test skipping.
+IOMMU="-device riscv-iommu-pci,intremap=on,g-stage=on"
 
 # The CPU model (milestone 59). `rv64` is QEMU's MAXIMALIST riscv64 model: it turns on essentially
 # every ratified extension QEMU implements, so a kernel that only ever ran here has never been told
@@ -418,14 +439,14 @@ exec qemu-system-riscv64 \
     -machine "$MACHINE" \
     -cpu "$CPU" \
     -smp "$SMP" \
-    -m 256M \
+    -m "$MEMORY" \
     -bios default \
     -display none \
     -serial stdio \
     -kernel "$ELF" \
     $IOMMU \
     $INITIAL_RAMDISK \
-    ${LOADER_DIGESTS:+-append "$LOADER_DIGESTS"} \
+    ${KERNEL_WORDS:+-append "$KERNEL_WORDS"} \
     $MMIO_MODERN \
     $DISK \
     $NET \

@@ -7,6 +7,14 @@ name = "address_space_id"
 version = "0.1.0"
 
 [[package]]
+name = "address_space_sweep"
+version = "0.1.0"
+dependencies = [
+ "generational_table",
+ "loom",
+]
+
+[[package]]
 name = "aho-corasick"
 version = "1.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -169,6 +177,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "caretaker_start_conventions"
+version = "0.1.0"
+dependencies = [
+ "moho_abi",
+]
+
+[[package]]
 name = "cc"
 version = "1.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -198,6 +213,7 @@ dependencies = [
  "boot_slot",
  "capability_manifest_note",
  "capability_plan",
+ "caretaker_start_conventions",
  "compositor",
  "credential_contract",
  "credentialer",
@@ -213,7 +229,6 @@ dependencies = [
  "e1000e_ethernet",
  "extensible_host_controller_interface",
  "file_allocation_table",
- "file_system_contract",
  "file_system_fixture",
  "free",
  "globally_unique_id_partition_table",
@@ -256,7 +271,6 @@ dependencies = [
  "system_initializer",
  "system_log",
  "system_log_contract",
- "terminal_contract",
  "timetable",
  "timetable_store",
  "tock-registers",
@@ -397,8 +411,8 @@ source = "git+https://github.com/partsfoundry/designware_mobile_storage?rev=f3cf
 
 [[package]]
 name = "device_tree_blob"
-version = "0.1.0-pre.4"
-source = "git+https://github.com/partsfoundry/device_tree_blob?rev=40d36eb956fe44ae2815610e4867515ba7c5dcac#40d36eb956fe44ae2815610e4867515ba7c5dcac"
+version = "0.1.0-pre.7"
+source = "git+https://github.com/partsfoundry/device_tree_blob?rev=98af5228802c106fb0907c02814116287363001f#98af5228802c106fb0907c02814116287363001f"
 
 [[package]]
 name = "device_tree_patch"
@@ -429,7 +443,7 @@ dependencies = [
 name = "disk_tree"
 version = "0.1.0"
 dependencies = [
- "file_system_contract",
+ "moho_abi",
 ]
 
 [[package]]
@@ -469,7 +483,6 @@ dependencies = [
  "driver_process_contract",
  "ethernet_link_state",
  "extensible_host_controller_interface",
- "file_system_contract",
  "memory_address_kinds",
  "moho_abi",
  "non_volatile_memory_express",
@@ -501,7 +514,7 @@ source = "git+https://github.com/partsfoundry/ethernet_link_state?rev=d608c86cd4
 name = "ext4_server"
 version = "0.0.0"
 dependencies = [
- "file_system_contract",
+ "moho_abi",
  "subtree_scope",
 ]
 
@@ -517,15 +530,11 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "783bcd55af8cb11f4340a2d9e9e1408d838bede278092007e6cd4cddfb04b97b"
 
 [[package]]
-name = "file_system_contract"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/file_system_contract?rev=bbb23be27de64a8a7ecb616dc969b6c1cd6969f7#bbb23be27de64a8a7ecb616dc969b6c1cd6969f7"
-
-[[package]]
 name = "file_system_fixture"
 version = "0.1.0"
 dependencies = [
- "file_system_contract",
+ "caretaker_start_conventions",
+ "moho_abi",
 ]
 
 [[package]]
@@ -550,6 +559,7 @@ dependencies = [
  "capability_manifest_note",
  "capability_plan",
  "capability_witness_contract",
+ "caretaker_start_conventions",
  "components",
  "compositor",
  "confined_system_call_fuzzer_contract",
@@ -560,7 +570,6 @@ dependencies = [
  "domain_name_resolution_fixture",
  "driver_process_contract",
  "extensible_host_controller_interface",
- "file_system_contract",
  "file_system_fixture",
  "grant_plan",
  "graphics_contract",
@@ -583,7 +592,6 @@ dependencies = [
  "static_elf",
  "supervision_contract",
  "system_initializer",
- "terminal_contract",
  "timetable",
  "timetable_store",
  "universal_serial_bus_host",
@@ -607,9 +615,9 @@ dependencies = [
 
 [[package]]
 name = "generational_table"
-version = "0.2.0"
+version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "06d1a8ba75549ef3aaeee32ff6aec1e6ff0f9e9d6ad4d1cc1fa95ae866c95006"
+checksum = "576787d2ac72cb86a03f7f91228c7545ff3198237eda93db02f6c20b6be20af7"
 
 [[package]]
 name = "generator"
@@ -684,7 +692,6 @@ version = "0.1.0"
 dependencies = [
  "capability_plan",
  "moho_abi",
- "terminal_contract",
 ]
 
 [[package]]
@@ -756,7 +763,7 @@ dependencies = [
 [[package]]
 name = "intrusive_queue"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/intrusive_queue?rev=6a844ebe36803bd2d1a7d6d705574e9ecee4a9db#6a844ebe36803bd2d1a7d6d705574e9ecee4a9db"
+source = "git+https://github.com/partsfoundry/intrusive_queue?rev=cee2b5935d74fafbf10c62e7b9e8adb2c89570bd#cee2b5935d74fafbf10c62e7b9e8adb2c89570bd"
 
 [[package]]
 name = "jh7110_clock_and_reset"
@@ -777,8 +784,8 @@ dependencies = [
 
 [[package]]
 name = "jh7110_entropy"
-version = "0.3.0-pre.3"
-source = "git+https://github.com/partsfoundry/jh7110_entropy?rev=f0cd1be03a8dc8d885e2d453de9d57b8160fb998#f0cd1be03a8dc8d885e2d453de9d57b8160fb998"
+version = "0.3.0-pre.4"
+source = "git+https://github.com/partsfoundry/jh7110_entropy?rev=d7ec947cdb0634fbf09bb00be4f3af71eed19246#d7ec947cdb0634fbf09bb00be4f3af71eed19246"
 
 [[package]]
 name = "jh7110_pci_express"
@@ -837,11 +844,13 @@ name = "kernel"
 version = "0.1.0"
 dependencies = [
  "address_space_id",
+ "address_space_sweep",
  "base_digest_contract",
  "boot_information_contract",
  "boot_ladder",
  "boot_slot",
  "capability_table",
+ "caretaker_start_conventions",
  "compositor",
  "coremark",
  "cpu_set",
@@ -855,7 +864,6 @@ dependencies = [
  "e1000e_ethernet",
  "ethernet_link_state",
  "extensible_host_controller_interface",
- "file_system_contract",
  "file_system_fixture",
  "firmware_configuration",
  "generational_table",
@@ -895,7 +903,6 @@ dependencies = [
  "static_elf",
  "std_runtime_contract",
  "system_log_contract",
- "terminal_contract",
  "test_and_set_lock",
  "test_times",
  "thread_wake_handshake",
@@ -952,7 +959,7 @@ name = "login_contract"
 version = "0.1.0"
 dependencies = [
  "credential_contract",
- "file_system_contract",
+ "moho_abi",
 ]
 
 [[package]]
@@ -993,6 +1000,13 @@ name = "managed"
 version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0ca88d725a0a943b096803bd34e73a4437208b6077654cc4ecb2947a5f91618d"
+
+[[package]]
+name = "mapping_log_listing"
+version = "0.1.0"
+dependencies = [
+ "loom",
+]
 
 [[package]]
 name = "master_boot_record"
@@ -1062,7 +1076,7 @@ dependencies = [
 [[package]]
 name = "moho_abi"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/nifeos/moho_abi?rev=b710d5977191dd44a6f802eb9312369351e875c6#b710d5977191dd44a6f802eb9312369351e875c6"
+source = "git+https://github.com/nifeos/moho_abi?rev=2db6ef61f3af520cd5a6e49667a38032898a9652#2db6ef61f3af520cd5a6e49667a38032898a9652"
 
 [[package]]
 name = "moho_partition_types"
@@ -1239,7 +1253,7 @@ version = "0.1.0"
 dependencies = [
  "byte_glob",
  "capability_manifest_note",
- "file_system_contract",
+ "caretaker_start_conventions",
  "file_system_fixture",
  "grant_plan",
  "moho_abi",
@@ -1470,14 +1484,13 @@ dependencies = [
 [[package]]
 name = "static_elf"
 version = "0.1.0-pre.2"
-source = "git+https://github.com/partsfoundry/static_elf?rev=8f9ee56827134899d40a5e548af5b80c3c785d87#8f9ee56827134899d40a5e548af5b80c3c785d87"
+source = "git+https://github.com/partsfoundry/static_elf?rev=f71cf3405824b9a0a0942b8b34ca79a1c5f6a432#f71cf3405824b9a0a0942b8b34ca79a1c5f6a432"
 
 [[package]]
 name = "std_runtime_contract"
 version = "0.1.0"
 dependencies = [
  "moho_abi",
- "terminal_contract",
 ]
 
 [[package]]
@@ -1496,9 +1509,9 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 [[package]]
 name = "subtree_scope"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/subtree_scope?rev=02115e84d1ebfee1bf3aa36cc428c78503d38b6c#02115e84d1ebfee1bf3aa36cc428c78503d38b6c"
+source = "git+https://github.com/nifeos/subtree_scope?rev=21cfd7da82635f635bf546ae2849ef998366f00e#21cfd7da82635f635bf546ae2849ef998366f00e"
 dependencies = [
- "file_system_contract",
+ "moho_abi",
 ]
 
 [[package]]
@@ -1515,7 +1528,6 @@ version = "0.1.0"
 dependencies = [
  "byte_glob",
  "documentation",
- "file_system_contract",
  "grant_plan",
  "installed_programs",
  "moho_abi",
@@ -1553,11 +1565,11 @@ dependencies = [
  "boot_information_contract",
  "boot_slot",
  "capability_manifest_note",
+ "caretaker_start_conventions",
  "credential_contract",
  "current_cpu_contract",
  "domain_name_resolution_contract",
  "driver_process_contract",
- "file_system_contract",
  "graphics_contract",
  "installed_programs",
  "line_editor_component",
@@ -1578,7 +1590,6 @@ dependencies = [
  "std_runtime_contract",
  "supervision_contract",
  "system_log_contract",
- "terminal_contract",
  "user_mode_runtime",
  "video_terminal",
 ]
@@ -1610,6 +1621,7 @@ dependencies = [
  "byte_sink_fixture",
  "c_program_fixture",
  "capability_witness_contract",
+ "caretaker_start_conventions",
  "compositor",
  "confined_system_call_fuzzer_contract",
  "coremark",
@@ -1620,7 +1632,6 @@ dependencies = [
  "domain_name_stub_resolver",
  "driver_process_contract",
  "e1000e_ethernet",
- "file_system_contract",
  "file_system_fixture",
  "grant_plan",
  "graphics_contract",
@@ -1649,7 +1660,6 @@ dependencies = [
  "static_elf",
  "std_runtime_contract",
  "system_log_contract",
- "terminal_contract",
  "test_and_set_lock",
  "timetable",
  "timetable_store",
@@ -1663,11 +1673,6 @@ dependencies = [
  "allocator-api2",
  "lock_api",
 ]
-
-[[package]]
-name = "terminal_contract"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/terminal_contract?rev=a3927446cdde74ed442537ee2524379da3a22db6#a3927446cdde74ed442537ee2524379da3a22db6"
 
 [[package]]
 name = "test_and_set_lock"
@@ -2039,6 +2044,7 @@ dependencies = [
  "graphics_contract",
  "initial_ramdisk_writer",
  "installed_programs",
+ "machine_discovery",
  "measured_boot",
  "moho_abi",
  "moho_partition_types",

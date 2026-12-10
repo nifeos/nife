@@ -42,12 +42,16 @@ pub(super) const FILE_SERVER: &str = "ext4_server_program";
 pub(super) const BLOCK_CHANNEL_VIRTUAL_ADDRESS: u64 =
     moho_abi::layout::SERVICE_WINDOWS.page(0x5000_0000).start();
 pub(super) const FILE_CHANNEL_VIRTUAL_ADDRESS: u64 =
-    BLOCK_CHANNEL_VIRTUAL_ADDRESS + file_system_contract::block::MAXIMUM_TRANSFER_BYTES as u64;
+    BLOCK_CHANNEL_VIRTUAL_ADDRESS + moho_abi::block::MAXIMUM_TRANSFER_BYTES as u64;
 const FILE_SYSTEM_CLOCK_VIRTUAL_ADDRESS: u64 =
     moho_abi::layout::PAIR_PAGES.page(0x00c0_0000).start();
 
 /// The file server's heap, which it retypes from its own region. Must match its `HEAP_MAXIMUM`.
 const FILE_SYSTEM_HEAP_PAGES: u64 = 4 * 1024 * 1024 / process_builder::PAGE;
+
+/// The file server's commit wake-up: the notification its spawner binds to its thread and the
+/// timer it retypes from its own region, a page each.
+const FILE_SYSTEM_WAKE_UP_PAGES: u64 = 2;
 
 /// The file server's stack: 97 pages, what the kernel gives the server it starts itself.
 const FILE_SYSTEM_STACK_PAGES: u64 = 97;
@@ -109,8 +113,9 @@ pub(super) const DIRECT_HAND_OFF_VIRTUAL_ADDRESS: u64 =
     moho_abi::layout::PAIR_PAGES.page(0x0300_0000).start();
 
 /// What each file server is lent, in its slot order (its heap, the block channel, file
-/// requests, readiness, the clock), and what it maps.
-const FILE_SYSTEM_GRANTS: [Grant; 5] = [
+/// requests, readiness, the clock, the notification bound to its thread that its commit timer
+/// signals), and what it maps.
+const FILE_SYSTEM_GRANTS: [Grant; 6] = [
     Grant {
         source: Source::OwnRegion,
         rights: moho_abi::rights::SPEND_ONLY,
@@ -120,6 +125,12 @@ const FILE_SYSTEM_GRANTS: [Grant; 5] = [
     passed(1, moho_abi::rights::READ),
     report(),
     passed(4, moho_abi::rights::READ),
+    // `Timer::ARM` takes `WRITE` on the notification it signals.
+    Grant {
+        source: Source::BoundNotification,
+        rights: moho_abi::rights::WRITE,
+        badge: 0,
+    },
 ];
 const FILE_SYSTEM_MAPS: [Map; 3] = [
     Map {
@@ -280,11 +291,7 @@ pub(super) fn start_tree(
     let block_endpoint = rendezvous();
     let file_endpoint = rendezvous();
     let run = disk.run();
-    let data = must(page_slice(
-        run,
-        1,
-        file_system_contract::block::TRANSFER_BLOCKS as u64,
-    ));
+    let data = must(page_slice(run, 1, moho_abi::block::TRANSFER_BLOCKS as u64));
 
     let driver = BlockDriver::new(disk, block_endpoint, memory);
     let server_passed = [
@@ -464,6 +471,7 @@ pub(super) fn file_system_program<'a>(
     let pages = must(segment_pages(server).ok_or(()))
         + FILE_SYSTEM_STACK_PAGES
         + FILE_SYSTEM_HEAP_PAGES
+        + FILE_SYSTEM_WAKE_UP_PAGES
         + INSTANCE_OVERHEAD_PAGES;
     Supervised {
         label: FILE_SYSTEM_LABEL,
@@ -557,9 +565,7 @@ fn await_ready(
     early: &mut [Option<(u64, u64, u64)>; EARLY_MAXIMUM],
 ) -> bool {
     await_reports(spawn_endpoint, console, ready, early, |w0, _| match w0 {
-        file_system_contract::start_conventions::READY | driver_process_contract::clock::READY => {
-            Some(true)
-        }
+        caretaker_start_conventions::READY | driver_process_contract::clock::READY => Some(true),
         supervision_contract::REPORT_FAILED | supervision_contract::REPORT_SUP_GAVE_UP => {
             Some(false)
         }

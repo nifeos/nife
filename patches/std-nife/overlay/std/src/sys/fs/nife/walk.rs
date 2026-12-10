@@ -126,7 +126,7 @@ pub(super) fn descend(p: &mut Page, parent: &At, name: &str, want: u64) -> io::R
 /// interface). [`open_handle`] and [`dir_at`] send a path of several names in one request first and
 /// walk only when the server may predate that or the path outgrows its page ([`PATHS`]). Every hop
 /// asks for `DESCEND | needs`, where `needs` is what the *final* verb requires on the directory it
-/// lands in (`file_system_contract::verb::TABLE`; [`open_rights`] resolves `OPEN`'s "READ or
+/// lands in (`moho_abi::file_system::verb::TABLE`; [`open_rights`] resolves `OPEN`'s "READ or
 /// WRITE"). That is not a widening: a child's rights are its parent's intersected with the request,
 /// so the walk asks for exactly the most the grant could give at that depth. **At most two handles
 /// are open at once**, because the assignment in the loop drops, and so closes, the previous hop.

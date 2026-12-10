@@ -708,7 +708,22 @@ fn board_loader_digests() -> Result<String, String> {
         .map_err(|e| format!("cannot read {path}: {e}; script/board-image copies it there"))?;
     measured_boot::loader_digests::parse(&words)
         .map_err(|why| format!("{path} is not the kernel's two words: {why:?}"))?;
+    refuse_the_owners_word(&words).map_err(|why| format!("{path}: {why}"))?;
     Ok(words.trim().to_string())
+}
+
+/// **Refuse words that opt a DMA driver in to running unconfined.** That word is the owner's alone
+/// (§86 (whether an NVMe driver can leave the kernel)): the card writer, like the distribution, never writes it, so a card it makes boots with
+/// every unconfined driver refused until the owner adds the word by hand.
+fn refuse_the_owners_word(words: &str) -> Result<(), String> {
+    let key = std::str::from_utf8(machine_discovery::unconfined_direct_memory_access::OPT_IN_KEY)
+        .expect("the key is ASCII");
+    match words.split_ascii_whitespace().find(|w| w.starts_with(key)) {
+        Some(w) => Err(format!(
+            "`{w}` opts a DMA driver in to running with no IOMMU, which only the owner may write"
+        )),
+        None => Ok(()),
+    }
 }
 
 /// The name in the image header. `iminfo` prints it and nothing else reads it.
@@ -1204,6 +1219,22 @@ mod tests {
                 "{value}"
             );
             assert!(script.find(line).unwrap() < script.find("booti").unwrap());
+        }
+    }
+
+    /// **No script the card writer makes carries the owner's DMA opt-in**: the words it is handed
+    /// are refused if they do, and none of the three templates adds it.
+    #[test]
+    fn no_script_carries_the_owners_dma_opt_in() {
+        assert!(refuse_the_owners_word(WORDS).is_ok());
+        let with = format!("{WORDS} nife.unconfined=designware_ethernet");
+        assert!(refuse_the_owners_word(&with).is_err());
+        for script in [
+            board_boot_script(WORDS),
+            board_network_boot_script("10.1.2.3", WORDS),
+            board_served_boot_script(WORDS),
+        ] {
+            assert!(!script.contains("nife.unconfined"), "{script}");
         }
     }
 

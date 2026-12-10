@@ -197,3 +197,6 @@ architecure = "architecure"
 # literature, spelled by their authors, and both appear inside or beside quoted material.
 CertiKOS = "CertiKOS"
 SeKVM = "SeKVM"
+# SanDisk's Cruzer, a USB flash drive product line: its USB product string and SCSI model, which the
+# xenon bench READMEs name as a device under test. The checker reads it as "Cruiser".
+Cruzer = "Cruzer"
