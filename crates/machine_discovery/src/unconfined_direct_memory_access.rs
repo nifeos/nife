@@ -145,8 +145,8 @@ pub enum Board {
 }
 
 /// The root `model` strings that name each [`Board`]. Only a string read off a board a bench run
-/// was made on is here: radon's U-Boot passes "StarFive VisionFive V2" (dumped 2026-08-21 UTC),
-/// and that tree's root `compatible` is the bare SoC string `starfive,jh7110`, which every JH7110
+/// was made on is here: radon's U-Boot passes `StarFive VisionFive V2` (dumped 2026-08-21 UTC),
+/// and that tree's root `compatible` is the bare chip string `starfive,jh7110`, which every JH7110
 /// board carries and which therefore names no board (ruled 2026-12-10 UTC). The revision is not
 /// in that tree, so whether a 1.2A reports the same model is not known; the vendor and mainline
 /// `compatible` strings that carry a revision were transcribed from source, never read off a
@@ -155,7 +155,7 @@ const BOARD_MODELS: [(&[u8], Board); 1] = [(b"StarFive VisionFive V2", Board::Vi
 
 /// **Which board this is**, from the device tree root's `model`, one NUL-terminated string. `None`
 /// for a board no entry names, which is every board no proof can name. The root `compatible` is
-/// not read: a SoC string names a chip, and a proof names a board.
+/// not read: a chip string names a chip, and a proof names a board.
 ///
 /// Name: provisional, minted 2026-12-10 (UTC) by lane/visionfive2-identify-by-model, replacing
 /// `board_from_root_compatible`. Considered keeping that name (it would no longer say what is read).
