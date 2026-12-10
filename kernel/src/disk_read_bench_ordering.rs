@@ -20,8 +20,8 @@
 //! Name: provisional, minted 2026-12-09 (UTC) by lane/nvme-ordering-bench.
 
 use driver_process_contract::non_volatile_memory_express::{
-    DISK_TREE_WINDOW, FIRST_TRANSFER_PAGE, IO_COMPLETION_QUEUE_PAGE, IO_QUEUE_ENTRIES,
-    IO_QUEUE_ID, IO_SUBMISSION_QUEUE_PAGE,
+    DISK_TREE_WINDOW, FIRST_TRANSFER_PAGE, IO_COMPLETION_QUEUE_PAGE, IO_QUEUE_ENTRIES, IO_QUEUE_ID,
+    IO_SUBMISSION_QUEUE_PAGE,
 };
 use file_system_contract::block;
 
@@ -177,11 +177,7 @@ fn audit(rings: &Rings, newest: &Newest, command: u64) -> Result<(), Mismatch> {
                 ((slot + 1) % ENTRIES) as u32,
                 got.head.into(),
             ),
-            (
-                "completion SQID",
-                IO_QUEUE_ID.into(),
-                got.queue.into(),
-            ),
+            ("completion SQID", IO_QUEUE_ID.into(), got.queue.into()),
             ("completion status", 0, got.status.into()),
             (
                 "completion phase tag",
