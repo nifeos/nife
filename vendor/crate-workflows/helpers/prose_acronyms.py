@@ -38,7 +38,9 @@ then the other files in path order). All files named in one run are one crate.
 
 The initials of the words must spell the token, in order. Small words (of, the, and, for, to, in, on,
 or, a, an, with, by) do not count, a hyphenated word counts as two (`Non-Volatile Memory Express`
-is `NVMe`), a word that is itself an acronym gives all its letters (`PCI Express` is `PCIe`), and a CamelCase word gives each capital (`OpenID Connect` is `OIDC`), and
+is `NVMe`), a word that is itself an acronym gives all its letters (`PCI Express` is `PCIe`) except one
+joined by a hyphen to the word before it, which adds no letter (`Alternative Routing-ID
+Interpretation` is `ARI`; `Routing ID` without the hyphen gives both letters), and a CamelCase word gives each capital (`OpenID Connect` is `OIDC`), and
 the words may be a prefix of the token (`File System Information (FSInfo)`). A line break inside
 the words is fine. Expanding a token later in the file does not excuse an earlier bare use.
 
@@ -64,7 +66,8 @@ import exemptions_file  # noqa: E402
 
 TOKEN = re.compile(r'\b[A-Z]{2,}[A-Za-z0-9]*\b')
 STOP = {'of', 'the', 'and', 'for', 'to', 'in', 'on', 'or', 'a', 'an', 'with', 'by'}
-WORD = re.compile(r"[A-Za-z][A-Za-z0-9']*")
+# A word after a hyphen keeps the hyphen, so `initials` can tell `Routing-ID` from `Routing ID`.
+WORD = re.compile(r"(?:(?<=[A-Za-z])-)?[A-Za-z][A-Za-z0-9']*")
 HEX = re.compile(r'^[0-9A-F]+$')
 
 
@@ -83,6 +86,11 @@ def initials(words, keep_small=False):
     """The letters the words give. The small words in STOP give none, unless `keep_small`."""
     out = ''
     for w in words:
+        tail = w.startswith('-')
+        w = w.lstrip('-')
+        if tail and w.isupper() and len(w) >= 2:
+            # An acronym after a hyphen qualifies the word before it (`Routing-ID` gives R).
+            continue
         if w.lower() in STOP and not keep_small:
             continue
         if w.isupper() and len(w) >= 2:
@@ -218,7 +226,7 @@ def load_allow():
 
 
 
-ALLOW = {'API', 'CPU'}
+ALLOW = {'API', 'CPU', 'ID'}
 
 
 def selftest():
@@ -246,6 +254,10 @@ def selftest():
         ('The RFC and the POS.\n', ['RFC', 'POS']),
         ('Federal Bureau of Investigation (FBI) still skips the small word.\n', []),
         ('OpenID Connect (OIDC) and PCI Express (PCIe) and Non-Volatile Memory Express (NVMe).\n', ['PCI']),
+        ('Alternative Routing-ID Interpretation (ARI) and PCI Express (PCIe). The ARI again.\n', ['PCI']),
+        ('ARI (Alternative Routing-ID Interpretation) first. The ARI again.\n', []),
+        ('Alternative Routing ID Interpretation (ARI) has no hyphen. Alternative Routing-ID Interpretation (ARX) is wrong.\n', ['ARI', 'ARX']),
+        ('Alternative Routing-ID Interpretation (ABC) is wrong.\n', ['ABC']),
     ]
     failed = 0
     for src, want in cases:
