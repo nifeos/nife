@@ -207,6 +207,11 @@ paths = ["notes/packages/package-archive.md"]
 
 [[home]]
 status = "undecided"
+reason = "about the kernel's PCI bring-up alone; it leaves with the kernel"
+paths = ["notes/vl805-behind-jh7110-port-zero.md"]
+
+[[home]]
+status = "undecided"
 reason = "about crates/page_tables alone; it leaves with that crate (§315)"
 paths = ["notes/paging.md", "notes/verification/paging-blocks.md"]
 

@@ -553,6 +553,12 @@ mod force_kill_tests;
 #[cfg(test)]
 mod memory_grant_reclaim_tests;
 
+/// **Whether `MemoryRegion::DESTROY_SUBTREE` gives back a budget its holder split from**: a split
+/// two levels deep comes back whole, a caller without `WRITE` closes nothing, and a running process
+/// below the root refuses once. Cross-ISA for `memory_grant_reclaim_tests`' reason.
+#[cfg(test)]
+mod destroy_subtree_tests;
+
 /// **Whether a region subtree's ceilings hold through the real `RETYPE_OBJECT` and `SPLIT`**: a
 /// region filled to every ceiling with pages to spare, a sibling that still builds, and every
 /// count back after the reclaim. Cross-ISA for `memory_grant_reclaim_tests`' reason.
@@ -782,6 +788,12 @@ mod address_wait_tests;
 #[cfg(test)]
 mod process_tests;
 
+/// **What a supervised member of a process leaves when it does not run to its own end**: a
+/// refused `START`, a kill by its region's reclaim and a removal by it each leave the process, its
+/// supervisor and its space as the contract states. Cross-ISA (DECISIONS §19).
+#[cfg(test)]
+mod member_supervision_tests;
+
 /// **A process's threads share one label in a survey** (milestone 942 (`ps` and `top` show which
 /// process each thread belongs to), §313 (`ENUMERATE` on a domain covers which of its threads share a process)): five threads of one process and one of another, read
 /// through `ps`'s own walk. Needs the scheduler's thread-to-process link and the per-thread
@@ -899,7 +911,7 @@ mod riscv64_virtual_io_tests;
 /// One module for both ISAs (DECISIONS §19). It wires the **real shell binary**, reading a script
 /// instead of a keyboard, with the interactive endowment (a terminal, a spawn channel, a result
 /// channel and a budget), and the kernel plays the other ends. The test serves
-/// `terminal_contract::Operation::WRITE` and collects every byte the shell prints, so assertions
+/// `moho_abi::terminal::Operation::WRITE` and collects every byte the shell prints, so assertions
 /// are against what a person would see. A second thread serves `program_table::spawn_protocol` as the
 /// progenitor does, building each stage with the delegated sink and source: the same protocol, not
 /// the same code (notes/pipes.md's BUGS).

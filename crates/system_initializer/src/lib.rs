@@ -17,10 +17,11 @@
 //! - A refused `console` or `line_editor`, or an absent core component, traps silently.
 //! - Measurement is checked once, at load; nothing re-measures a running process.
 //! - Pages return LIFO: a reclaimed job region below a live one is a hole until that job ends.
-//! - A `graphical_terminal` session crowds the job pool, `^C` cannot end it, and it may strand pages.
+//! - A `graphical_terminal` session crowds the job pool, and `^C` cannot end it.
 //! - A kernel that grants no slot 28 leaves every scratch window mapped.
 //! - Exhausting the capability table inside `build_child` halts in silence.
-//! - A screen-narrowed child is outside `deaths`'s domain, so a concurrent `ps` does not show it.
+//! - A screen-narrowed child or a `graphical_terminal` session is outside `deaths`'s domain, so a
+//!   concurrent `ps` does not show it.
 //! - Native slot 1 is the source or the `--mem` budget, safe only while no manifest has both.
 //! - No boot shows a base digest refusal's UART line: the kernel halts first; host tests cover it.
 //! - `refusal_console` copies `console`'s polled transmit per architecture rather than sharing it.
@@ -74,8 +75,8 @@ pub use layout::{
     PROGENITOR_RESERVED_PAGES, SHELL_STACK_PAGES, TABLE_GENERATIONS_PAGES,
 };
 use measurement::*;
-use moho_abi::file_system as fs_operation;
 use moho_abi::file_system::directory;
+use moho_abi::{file_system as fs_operation, terminal as proto};
 use process_builder::{
     build_child, forget_thread_control_block, hand_to_requester, retype_into_kernel_object_from,
     retype_into_page_frame_from as retype_page_frame, start_child,
@@ -87,7 +88,6 @@ use spawn_loop::*;
 use std_layout::{NO_RESOLVERS, Resolvers, StdGrants, StdLayout};
 // The tree's only loader, named here rather than qualified at every call.
 use supervision_contract::{ChildEndowment, Retention};
-use terminal_contract as proto;
 use user_mode_runtime::{
     Message, address_space_layout_into, call, capability_delete, is_granted, map_page_frame,
     receive, receive_capability_message, receive_message, retype_into_kernel_object,

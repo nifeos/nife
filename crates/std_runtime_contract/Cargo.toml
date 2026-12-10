@@ -22,5 +22,6 @@ workspace = true
 # crate to name, so the numbers are restated and the test that pins them to the map never travels.
 [dev-dependencies]
 # The terminal's opcode encoding, which `STDIN_READ_REQUEST` restates for the PAL.
-terminal_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/terminal_contract", rev = "a3927446cdde74ed442537ee2524379da3a22db6" }
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "2db6ef61f3af520cd5a6e49667a38032898a9652" }
+moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "a2b2696016a8c7db8cef9f1029db5288bc4a18fd" }
+# The processor-address type `moho_abi::layout` takes and returns.
+memory_address_kinds = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/memory_address_kinds", rev = "708ac40ed8bbff77d27d8727938f4d90e5e0404d" }

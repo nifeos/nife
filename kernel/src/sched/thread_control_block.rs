@@ -192,9 +192,30 @@ pub fn take_delivered_death(tid: ThreadId) -> Option<[u64; 5]> {
 /// power of two choices.
 pub fn start_thread_control_block(tid: ThreadId, args: [u64; 4]) -> Result<(), moho_abi::Error> {
     // Built before `IPC_TABLES` is taken: it maps pages and allocates frames, which other cores'
-    // IPC would wait behind (nifeos/record:notes/job-mix/null-system-call-under-load.md). Declared before the guard,
-    // so a refusal releases the lock first; a missing stack is still reported after the checks.
-    let stack = crate::thread::KernelStack::new();
+    // IPC would wait behind (nifeos/record:notes/job-mix/null-system-call-under-load.md).
+    start_with_stack(tid, args, crate::thread::KernelStack::new())
+}
+
+/// [`start_thread_control_block`] as if no kernel stack were to be had, for a test: the refusal
+/// that exhausting the kernel's stack budget would stage, without exhausting it.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane fix/process-lifecycle-refusals.
+#[cfg(feature = "system_tests")]
+pub fn start_thread_control_block_without_stack(
+    tid: ThreadId,
+    args: [u64; 4],
+) -> Result<(), moho_abi::Error> {
+    start_with_stack(tid, args, None)
+}
+
+/// [`start_thread_control_block`] with `stack` already built, or `None` if none was to be had. A
+/// parameter drops after the guard, so a refusal releases the lock before the stack goes; a missing
+/// stack is reported after the other refusals and before anything changes.
+fn start_with_stack(
+    tid: ThreadId,
+    args: [u64; 4],
+    stack: Option<crate::thread::KernelStack>,
+) -> Result<(), moho_abi::Error> {
     let mut guard = IPC_TABLES.lock();
     let sched = guard.as_mut().ok_or(moho_abi::Error::NoSuchSlot)?;
     // A member of a process that has ended may not start: `Gone`.
@@ -217,6 +238,11 @@ pub fn start_thread_control_block(tid: ThreadId, args: [u64; 4]) -> Result<(), m
     if t.space.is_none() || t.entry.0 == 0 {
         return Err(moho_abi::Error::WrongState); // configure it first
     }
+    // The last refusal, before the first change: a refused `START` keeps the fault capability in
+    // its slot and the embryo unsupervised, so the same call can be retried.
+    let Some(stack) = stack else {
+        return Err(moho_abi::Error::SystemTableFull); // no kernel stack to be had
+    };
 
     // The spawn-slot convention (§26 (the fault endpoint)): a `Rendezvous` capability in the
     // reserved fault slot makes this thread supervised, fixed here for life. The slot is consumed,
@@ -237,9 +263,6 @@ pub fn start_thread_control_block(tid: ThreadId, args: [u64; 4]) -> Result<(), m
     drop(table);
 
     t.start_args = args; // the child's four start words
-    let Some(stack) = stack else {
-        return Err(moho_abi::Error::SystemTableFull); // no kernel stack to be had
-    };
     t.arm_for_start(stack);
     t.handshake.state = State::Ready;
     // Placement, decided once under the lock (§28 (SMP placement)): asking `target != cpu::id()`

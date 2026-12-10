@@ -45,18 +45,11 @@ const RESOLVER_STACK_PAGES: u64 = 8;
 /// The larger of the two, which sizes the one array `stack_pages` fills.
 const STACK_PAGES_MAXIMUM: usize = RESOLVER_STACK_PAGES as usize;
 
-/// Bounded by wall clock, as `ntp_tests`' is, so a client that never reports fails with a sentence
-/// rather than the 60 s watchdog. Twenty seconds, because one case is a TCP connection to a host
-/// process slirp starts, and the slowest leg is riscv64 under TCG.
-fn wait_for(mut cond: impl FnMut() -> bool) -> bool {
-    let deadline = crate::arch::timer::now() + 20 * crate::arch::timer::frequency();
-    while crate::arch::timer::now() < deadline {
-        if cond() {
-            return true;
-        }
-        crate::sched::yield_now();
-    }
-    cond()
+/// Yield until `cond`: [`crate::testing::wait_on_progress`] with a 20-second floor, so a client
+/// that never reports fails with a sentence rather than the watchdog. Twenty, because one case is
+/// a TCP connection to a host process slirp starts, and the slowest leg is riscv64 under TCG.
+fn wait_for(cond: impl FnMut() -> bool) -> bool {
+    crate::testing::wait_on_progress(20, cond).is_ok()
 }
 
 fn image(name: &str) -> &'static [u8] {
@@ -248,7 +241,7 @@ fn a_granted_client_resolves_inside_its_zone_and_nothing_outside_it() {
     };
     let mut w = wired_or_skip!(e1000e_service::start_net_server(
         image("net_stack"),
-        socket_contract::NO_PORT_GRANT,
+        moho_abi::socket::NO_PORT_GRANT,
     ));
     // The lease, drained so `net_stack` enters its serve loop. Its second word is the name server
     // DHCP named (slirp's 10.0.2.3, which forwards to the host's resolver); the resolver here is
@@ -256,7 +249,7 @@ fn a_granted_client_resolves_inside_its_zone_and_nothing_outside_it() {
     // against. Which server to ask is the spawner's decision either way.
     let [_lease, nameserver, ..] = crate::sched::ipc_receive(w.report);
     assert_eq!(
-        socket_contract::lease::Ipv4::decode(nameserver)
+        moho_abi::socket::lease::Ipv4::decode(nameserver)
             .ok()
             .map(|address| address.octets()),
         Some([10, 0, 2, 3]),
@@ -341,7 +334,7 @@ fn a_forgotten_badge_is_denied_and_its_window_serves_the_next_client() {
     };
     let mut w = wired_or_skip!(e1000e_service::start_net_server(
         image("net_stack"),
-        socket_contract::NO_PORT_GRANT,
+        moho_abi::socket::NO_PORT_GRANT,
     ));
     let _ = crate::sched::ipc_receive(w.report);
     let service = start_resolver(w.stack, entropy, &mut w.held);
@@ -412,7 +405,8 @@ fn grant_answered(service: RendezvousId, badge: u32, zone: &[u8]) -> Result<(), 
 
 /// **A spawner that `CALL`s a grant's last piece learns whether the grant took, and why not**: the
 /// resolver accepts a good zone, refuses a zone that is not a host name as `BadZone`, and refuses a
-/// forget for a badge that holds nothing as `NoSuchGrant`.
+/// forget for a badge that holds nothing as `NoSuchGrant`. The version query, operation 0, is
+/// answered on the same unbadged capability with the versions the resolver serves.
 ///
 /// No network and no entropy service: a grant asks neither, so one endpoint nobody serves stands
 /// in for both, and the test runs on every machine.
@@ -429,6 +423,14 @@ fn a_refused_grant_is_answered_with_its_reason() {
     held.add_region(region);
     let service = start_resolver(nobody, nobody, &mut held);
 
+    let served = moho_abi::served_versions::ServedVersions::current_only(
+        domain_name_resolution_contract::VERSION,
+    );
+    assert_eq!(
+        crate::sched::ipc_call(service, [0, 0])[..2],
+        [Outcome::of(status::OK).word(), served.word()],
+        "the version query was not answered with the versions the resolver serves",
+    );
     assert_eq!(
         grant_answered(service, GOOD, b"a.long.example.test"),
         Ok(()),
@@ -544,7 +546,7 @@ fn a_std_program_resolves_its_granted_zone_and_nothing_without_a_grant() {
     };
     let mut w = wired_or_skip!(e1000e_service::start_net_server(
         image("net_stack"),
-        socket_contract::NO_PORT_GRANT,
+        moho_abi::socket::NO_PORT_GRANT,
     ));
     let _ = crate::sched::ipc_receive(w.report);
     let service = start_resolver(w.stack, entropy, &mut w.held);
@@ -585,7 +587,7 @@ fn a_std_program_asks_each_badge_in_order_until_one_holds_the_name() {
     };
     let mut w = wired_or_skip!(e1000e_service::start_net_server(
         image("net_stack"),
-        socket_contract::NO_PORT_GRANT,
+        moho_abi::socket::NO_PORT_GRANT,
     ));
     let _ = crate::sched::ipc_receive(w.report);
     let service = start_resolver(w.stack, entropy, &mut w.held);

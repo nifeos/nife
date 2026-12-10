@@ -143,8 +143,8 @@ fn inquiry_reads_each_field_from_its_offset() {
     assert_eq!(parsed.version(), Version::PRIMARY_COMMANDS_4);
     assert_eq!(parsed.response_data_format(), 2);
     assert_eq!(parsed.additional_length_bytes(), 31);
-    assert_eq!(parsed.vendor_identification(), b"Generic ");
-    assert_eq!(parsed.product_identification(), b"Flash Disk      ");
+    assert_eq!(parsed.vendor_id(), b"Generic ");
+    assert_eq!(parsed.product_id(), b"Flash Disk      ");
     assert_eq!(parsed.product_revision_level(), b"8.07");
 }
 

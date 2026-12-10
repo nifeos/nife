@@ -146,8 +146,8 @@ pub struct StandardInquiryData {
     version: Version,
     response_data_format: u8,
     additional_length_bytes: u8,
-    vendor_identification: [u8; 8],
-    product_identification: [u8; 16],
+    vendor_id: [u8; 8],
+    product_id: [u8; 16],
     product_revision_level: [u8; 4],
 }
 
@@ -172,10 +172,10 @@ impl StandardInquiryData {
     /// Name: provisional.
     pub fn parse(bytes: &[u8]) -> Result<Self, ParseError> {
         require(bytes, Self::LENGTH_BYTES)?;
-        let mut vendor_identification = [0u8; 8];
-        vendor_identification.copy_from_slice(&bytes[8..16]);
-        let mut product_identification = [0u8; 16];
-        product_identification.copy_from_slice(&bytes[16..32]);
+        let mut vendor_id = [0u8; 8];
+        vendor_id.copy_from_slice(&bytes[8..16]);
+        let mut product_id = [0u8; 16];
+        product_id.copy_from_slice(&bytes[16..32]);
         let mut product_revision_level = [0u8; 4];
         product_revision_level.copy_from_slice(&bytes[32..36]);
         Ok(Self {
@@ -185,8 +185,8 @@ impl StandardInquiryData {
             version: Version(bytes[2]),
             response_data_format: bytes[3] & 0x0F,
             additional_length_bytes: bytes[4],
-            vendor_identification,
-            product_identification,
+            vendor_id,
+            product_id,
             product_revision_level,
         })
     }
@@ -249,8 +249,8 @@ impl StandardInquiryData {
     /// Name: provisional.
     #[doc(alias = "T10_VENDOR_IDENTIFICATION")]
     #[must_use]
-    pub const fn vendor_identification(&self) -> &[u8; 8] {
-        &self.vendor_identification
+    pub const fn vendor_id(&self) -> &[u8; 8] {
+        &self.vendor_id
     }
 
     /// The `PRODUCT IDENTIFICATION`, bytes 16 to 31, space padded.
@@ -258,8 +258,8 @@ impl StandardInquiryData {
     /// Name: provisional.
     #[doc(alias = "PRODUCT_IDENTIFICATION")]
     #[must_use]
-    pub const fn product_identification(&self) -> &[u8; 16] {
-        &self.product_identification
+    pub const fn product_id(&self) -> &[u8; 16] {
+        &self.product_id
     }
 
     /// The `PRODUCT REVISION LEVEL`, bytes 32 to 35, space padded.

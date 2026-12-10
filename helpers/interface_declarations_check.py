@@ -48,7 +48,9 @@ The check fails when:
    not build (`rg`, the C programs) links the note `cargo xtask foreign-note` writes instead.
 4. A list misses an interface the program links, or names one it does not.
 5. An entry's version is not read from the same module as its id, or names a constant that module
-   does not export as a public `u32` version.
+   does not export as a public `u32` version. An entry is a `DeclaredInterface` literal, or
+   `DeclaredInterface::with_minimum(id, built, minimum)`, whose `built` is the version read here;
+   `with_minimum` itself refuses a minimum outside the build's generation when it compiles.
 6. The progenitor's table of the interfaces it and the kernel provide at start (`SERVED`, in
    `SERVED_TABLE`) is not exactly `PROVIDED`, names an interface that is not a live row of the
    table the tree builds, or reads an entry's version from another module; or its `RETIRED` list
@@ -102,8 +104,8 @@ SERVED_TABLE = 'crates/system_initializer/src/served_interfaces.rs'
 # interface is a service's, judged at connect. A new interface the progenitor or kernel provides
 # joins both this set and `SERVED`.
 PROVIDED = {
-    'capability_manifest_note', 'moho_abi::counter_frequency', 'current_cpu_contract',
-    'moho_abi::environment', 'moho_abi::grant', 'moho_abi::program_argument', 'user_mode_runtime',
+    'capability_manifest_note', 'moho_abi::counter_frequency', 'moho_abi::current_cpu',
+    'moho_abi::environment', 'moho_abi::grant', 'moho_abi::program_argument', 'moho_abi::program_start',
     'moho_abi::interfaces_note', 'base_digest_contract', 'startup_page_contract',
     'boot_information_contract',
 }
@@ -118,10 +120,7 @@ OWED = {}
 # record adds the row and nife's pin follows; until the pin bump brings the module, the row names
 # a module this tree cannot carry yet. An entry leaves in the pull request that bumps the pin and
 # gives the module its `INTERFACE_ID`: while an entry's module carries one, the check fails.
-PENDING = {
-    'moho_abi::audio_output',
-    'moho_abi::universal_serial_bus_transfer',
-}
+PENDING: set[str] = set()
 
 # Interfaces folded into a module of `moho_abi` by ruling 03b (2026-12-01 UTC) of milestone 1129
 # (the combine review: each crate's interface against the best in its space), each mapped to the
@@ -132,16 +131,10 @@ PENDING = {
 # crate at the revision the module was folded from. An entry leaves once nife no longer builds the
 # crate and the row names the module.
 FOLDED = {
-    # Folded by the ruling of 2026-12-07 (UTC) on milestone 1164 (`file_system_contract`: the release review's findings): both ids lived in one crate.
-    'moho_abi::block': 'file_system_contract::block',
-    'moho_abi::file_system': 'file_system_contract::file_system',
-    'moho_abi::byte_sink': 'byte_sink_contract',
-    'moho_abi::counter_frequency': 'counter_frequency_contract',
-    'moho_abi::entropy': 'entropy_contract',
-    'moho_abi::grant': 'grant_contract',
     'moho_abi::interfaces_note': 'interfaces_note',
-    # moho_abi holds the terminal module; the nife crate leaves with its own move.
-    'moho_abi::terminal': 'terminal_contract',
+    'moho_abi::current_cpu': 'current_cpu_contract',
+    'moho_abi::socket': 'socket_contract',
+    'moho_abi::program_start': 'user_mode_runtime',
 }
 
 # Linked crates that define no run-time format another released part reads: a Rust API only.
@@ -149,6 +142,8 @@ NOT_A_FORMAT = {
     'caretaker_start_conventions':
         'the words a starter hands a caretaker; the file protocol it serves is moho_abi::file_system\'s',
     'calendar': 'arithmetic on seconds and dates, with no peer',
+    'memory_address_kinds':
+        'distinct types for a CPU\'s, a device\'s and a physical address; no bytes cross a boundary',
     'domain_name_stub_resolver': 'RFC 1035, a format nife does not own, exchanged with name servers',
     'byte_glob': 'a pattern matcher on two byte strings, with no peer',
     'grant_plan': 'the shell\'s command-line planner; the format it plans to is moho_abi::grant\'s',
@@ -157,6 +152,8 @@ NOT_A_FORMAT = {
         'UEFI\'s on-disk table, whose revision the header carries; nife does not own the format',
     'master_boot_record':
         'the IBM PC\'s sector 0, a format nife does not own; read and written only through the disk',
+    'user_mode_runtime':
+        'the runtime a program starts in; the entry layout it implements is moho_abi::program_start\'s',
 }
 
 PATH = r'[a-z_][a-z0-9_]*(?:::[a-z_][a-z0-9_]*)*'
@@ -166,6 +163,11 @@ CARRY = re.compile(r'carry_interfaces!\s*\(\s*&\[(.*?)\]\s*\)', re.S)
 DECLARED = re.compile(
     r'DeclaredInterface\s*\{\s*id\s*:\s*(' + PATH + r')::INTERFACE_ID\s*,'
     r'\s*version\s*:\s*(' + PATH + r')::([A-Z][A-Z0-9_]*)\s*,?\s*\}')
+# The form that lowers a program's minimum: the id and the version it was built against, then the
+# minimum, which `with_minimum` itself refuses at compile time outside the build's generation.
+DECLARED_MINIMUM = re.compile(
+    r'DeclaredInterface::with_minimum\s*\(\s*(' + PATH + r')::INTERFACE_ID\s*,'
+    r'\s*(' + PATH + r')::([A-Z][A-Z0-9_]*)\s*,(?:[^()]|\([^()]*\))*\)')
 ROW = re.compile(r'^\|\s*(\d+)\s*\|\s*(retired,\s*)?`(' + PATH + r')`\s*\|', re.M)
 
 
@@ -233,7 +235,9 @@ def declarations(source):
     lists = CARRY.findall(strip_comments(source))
     if len(lists) != 1:
         return None if not lists else 'many'
-    return DECLARED.findall(lists[0])
+    return [m.groups() for m in sorted(
+        [*DECLARED.finditer(lists[0]), *DECLARED_MINIMUM.finditer(lists[0])],
+        key=lambda m: m.start())]
 
 
 def problems(program, source, needed, versions):
@@ -626,6 +630,10 @@ def selftest():
         return (f'interfaces_note::DeclaredInterface {{ id: {path}::INTERFACE_ID, '
                 f'version: {vpath or path}::{vconst} }},')
 
+    def minimum(path, vpath=None, lowest='(1 << 16) | 2'):
+        return (f'interfaces_note::DeclaredInterface::with_minimum({path}::INTERFACE_ID, '
+                f'{vpath or path}::VERSION, {lowest}),')
+
     def carry(*entries):
         return 'interfaces_note::carry_interfaces!(&[\n' + '\n'.join(entries) + '\n]);\n'
 
@@ -647,6 +655,13 @@ def selftest():
         ('a module interface passes', carry(entry('fsc::fs')), {'fsc::fs'}, []),
         ('a module version from its sibling fails', carry(entry('fsc::fs', 'fsc::blk')),
          {'fsc::fs'}, ['reads its version from fsc::blk']),
+        ('a lowered minimum passes', carry(entry('moho_abi'), minimum('clock')),
+         {'moho_abi', 'clock'}, []),
+        ('a lowered minimum still declares its interface', carry(minimum('clock')),
+         {'moho_abi', 'clock'}, ['links moho_abi but does not declare it']),
+        ('a lowered minimum built against another module fails',
+         carry(entry('moho_abi'), minimum('clock', 'moho_abi')),
+         {'moho_abi', 'clock'}, ['reads its version from moho_abi']),
     ]
     for what, source, needed, expect in cases:
         got = problems('p', source, needed, versions)

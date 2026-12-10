@@ -29,7 +29,12 @@ use startup_page_contract::WindowKind;
 ///
 /// Name: provisional, minted 2026-10-25 (UTC) by lane crates-stand-alone-cuts. It was the
 /// driver crate's `DATA_PLANE_VA`, renamed to spell out the address as `nifeos/record:design/naming.md` asks.
-pub const DATA_PLANE_VIRTUAL_ADDRESS: u64 = PAIR_PAGES.page(0x0000_0000_0090_0000).start();
+pub const DATA_PLANE_VIRTUAL_ADDRESS: u64 = PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0090_0000,
+    ))
+    .start()
+    .get();
 /// The controller's DMA (direct memory access) register page
 /// (`designware_ethernet_quality_of_service::registers::DIRECT_MEMORY_ACCESS_REGISTER_PAGE_OFFSET_BYTES`),
 /// device memory.
@@ -39,8 +44,12 @@ pub const DATA_PLANE_VIRTUAL_ADDRESS: u64 = PAIR_PAGES.page(0x0000_0000_0090_000
 /// lane added `REGISTER` to match the crate's `DIRECT_MEMORY_ACCESS_REGISTER_PAGE_OFFSET_BYTES`, replacing
 /// `DIRECT_MEMORY_ACCESS_PAGE_VIRTUAL_ADDRESS`.
 #[doc(alias = "dma_page")]
-pub const DIRECT_MEMORY_ACCESS_REGISTER_PAGE_VIRTUAL_ADDRESS: u64 =
-    PAIR_PAGES.page(0x0000_0000_009c_0000).start();
+pub const DIRECT_MEMORY_ACCESS_REGISTER_PAGE_VIRTUAL_ADDRESS: u64 = PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_009c_0000,
+    ))
+    .start()
+    .get();
 
 /// [`DATA_PLANE_VIRTUAL_ADDRESS`]'s entry on the startup page.
 ///
@@ -56,17 +65,28 @@ pub const DIRECT_MEMORY_ACCESS_REGISTER_PAGE_KIND: WindowKind = WindowKind(7);
 /// below `0x2000`).
 ///
 /// Name: provisional.
-pub const CONTROL_REGISTER_VIRTUAL_ADDRESS: u64 = PAIR_PAGES.page(0x0000_0000_0098_0000).start();
+pub const CONTROL_REGISTER_VIRTUAL_ADDRESS: u64 = PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0098_0000,
+    ))
+    .start()
+    .get();
 /// How many pages [`CONTROL_REGISTER_VIRTUAL_ADDRESS`] maps.
 ///
 /// Name: provisional.
 pub const CONTROL_REGISTER_PAGES: u64 = 2;
-/// Where the control process finds the always-on syscon's page, device-typed: the word that selects
-/// the port's interface is there.
+/// Where the control process finds the syscon page that holds its port's interface select,
+/// device-typed: the always-on syscon's for `gmac0`, the system syscon's for `gmac1`. The kernel
+/// maps the one the port's select lives in, and the spawn words say which port it is. The name
+/// says the first and not the second; a rename waits for the names round.
 ///
 /// Name: provisional.
-pub const ALWAYS_ON_SYSTEM_CONTROLLER_VIRTUAL_ADDRESS: u64 =
-    PAIR_PAGES.page(0x0000_0000_009a_0000).start();
+pub const ALWAYS_ON_SYSTEM_CONTROLLER_VIRTUAL_ADDRESS: u64 = PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_009a_0000,
+    ))
+    .start()
+    .get();
 
 const _: () = assert!(
     DATA_PLANE_VIRTUAL_ADDRESS
@@ -95,38 +115,57 @@ pub const CONTROL_REPORT_SLOT: u64 = 0;
 
 /// `arg2`'s bit saying the tree names a station in its low 48 bits.
 const TREE_NAMES_STATION: u64 = 1 << 48;
+/// `arg1`'s bit that says which port the control process brings up: clear for `gmac0`, set for
+/// `gmac1`. It lies between the MDIO address (bits 0 to 4) and the page, in bits the region's
+/// page alignment leaves free.
+const PORT_BIT: u64 = 1 << 5;
+/// How many ports the spawn words can name.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane 940-radon-second-ethernet-port. calef has
+/// not named it.
+pub const CONTROL_PORTS: u8 = 2;
 
 /// **What the kernel hands the control process at spawn**, in its three argument words: the
 /// settings word, the region base with the PHY's MDIO address in its low bits, and the tree's
-/// station address. `None` when the settings do not fit their word: a value
-/// wider than its field there, or a variant the word has no code for.
+/// station address. `port` is 0 for `gmac0` and 1 for `gmac1`. `None` when the settings do not fit
+/// their word (a value wider than its field there, or a variant the word has no code for) or the
+/// port is not one of [`CONTROL_PORTS`].
 ///
 /// Name: provisional.
-pub fn control_spawn_words(region_physical_address: u64, inputs: &Inputs) -> Option<[u64; 3]> {
+pub fn control_spawn_words(
+    region_physical_address: u64,
+    inputs: &Inputs,
+    port: u8,
+) -> Option<[u64; 3]> {
+    if port >= CONTROL_PORTS {
+        return None;
+    }
     let station = match inputs.station_mac_address {
         Some(a) => station_word(a.octets()) | TREE_NAMES_STATION,
         None => 0,
     };
     Some([
         settings_word(inputs.physical_layer_device)?,
-        region_physical_address | u64::from(inputs.physical_layer_device_bus_address & 0x1f),
+        region_physical_address
+            | u64::from(inputs.physical_layer_device_bus_address & 0x1f)
+            | if port == 1 { PORT_BIT } else { 0 },
         station,
     ])
 }
 
 /// The inverse of [`control_spawn_words`], refusing settings no word carries, a zero base and any
-/// bit no field owns. The words carry no bus configuration: it is the board's, the same for every
+/// bit no field owns, and returns the port as the third element. The words carry no bus configuration: it is the board's, the same for every
 /// spawn, so the control process passes the one its board's discovery module holds.
 ///
 /// Name: provisional.
 pub fn control_inputs(
     words: [u64; 3],
     bus_configuration: BusConfiguration,
-) -> Option<(u64, Inputs)> {
+) -> Option<(u64, Inputs, u8)> {
     let [settings, base, station] = words;
     let physical_layer_device = settings_from_word(settings)?;
     let region_physical_address = base & !(PAGE_BYTES - 1);
-    if region_physical_address == 0 || base & (PAGE_BYTES - 1) > 0x1f {
+    if region_physical_address == 0 || base & (PAGE_BYTES - 1) > (PORT_BIT | 0x1f) {
         return None;
     }
     let tree_station = match station {
@@ -142,7 +181,11 @@ pub fn control_inputs(
         physical_layer_device,
     );
     inputs.station_mac_address = tree_station;
-    Some((region_physical_address, inputs))
+    Some((
+        region_physical_address,
+        inputs,
+        u8::from(base & PORT_BIT != 0),
+    ))
 }
 
 /// **The control process's report, one message at a time.** It sends [`ACCOUNT_RECORDS`] parts
@@ -818,6 +861,22 @@ mod tests {
         );
     }
 
+    /// **The port rides in one bit of the base word**: `gmac1`'s words differ from `gmac0`'s in
+    /// that bit alone, both come back as they went, and a port the words cannot name is refused
+    /// when packing.
+    #[test]
+    fn the_control_spawn_words_carry_the_port() {
+        let mut i = inputs(None);
+        i.physical_layer_device_bus_address = 3;
+        let zero = control_spawn_words(REGION, &i, 0).unwrap();
+        let one = control_spawn_words(REGION, &i, 1).unwrap();
+        assert_eq!([zero[0], zero[2]], [one[0], one[2]]);
+        assert_eq!(zero[1] ^ one[1], 0x20);
+        assert_eq!(control_inputs(zero, BUS), Some((REGION, i, 0)));
+        assert_eq!(control_inputs(one, BUS), Some((REGION, i, 1)));
+        assert_eq!(control_spawn_words(REGION, &i, CONTROL_PORTS), None);
+    }
+
     /// The control process's spawn words survive their packing with and without a tree station,
     /// and a word with a bit no field owns is refused.
     #[test]
@@ -826,9 +885,9 @@ mod tests {
             let mut i = inputs(station);
             i.physical_layer_device_bus_address = 7;
             let [a0, a1, a2] =
-                control_spawn_words(REGION, &i).expect("these settings fit their word");
-            assert_eq!(control_inputs([a0, a1, a2], BUS), Some((REGION, i)));
-            assert_eq!(control_inputs([a0, a1 | 0x20, a2], BUS), None);
+                control_spawn_words(REGION, &i, 0).expect("these settings fit their word");
+            assert_eq!(control_inputs([a0, a1, a2], BUS), Some((REGION, i, 0)));
+            assert_eq!(control_inputs([a0, a1 | 0x40, a2], BUS), None);
             assert_eq!(control_inputs([a0, a1 & 0x1f, a2], BUS), None);
             assert_eq!(control_inputs([a0, a1, a2 | 1 << 50], BUS), None);
         }
@@ -1189,10 +1248,18 @@ mod tests {
     fn the_control_spawn_words_carry_the_largest_five_bit_device_number() {
         let mut i = inputs(None);
         i.physical_layer_device_bus_address = 0x1f;
-        let words = control_spawn_words(REGION, &i).expect("fits");
-        assert_eq!(control_inputs(words, BUS), Some((REGION, i)));
+        let words = control_spawn_words(REGION, &i, 0).expect("fits");
+        assert_eq!(control_inputs(words, BUS), Some((REGION, i, 0)));
+        // With the port bit also set the low bits are 0x3f, the largest the words may carry.
+        let on_port_1 = control_spawn_words(REGION, &i, 1).expect("fits");
+        assert_eq!(on_port_1[1] & 0xfff, 0x3f);
+        assert_eq!(control_inputs(on_port_1, BUS), Some((REGION, i, 1)));
+        // The next value is the port bit, so no sixth address bit exists; the one past that is
+        // a bit no field owns.
+        let (_, carried, port) = control_inputs([words[0], words[1] + 1, words[2]], BUS).unwrap();
+        assert_eq!((carried.physical_layer_device_bus_address, port), (0, 1));
         assert_eq!(
-            control_inputs([words[0], words[1] + 1, words[2]], BUS),
+            control_inputs([words[0], words[1] + 0x21, words[2]], BUS),
             None
         );
     }

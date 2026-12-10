@@ -28,8 +28,8 @@ struct ReadmeExample;
 use jh7110_clock_and_reset::{
     ALWAYS_ON, AlwaysOn, CLOCK_ENABLE, ClockId, ClockWord, Domain, ENTROPY_BRING_UP,
     GMAC0_BRING_UP, Gmac0BringUp, Gmac0Step, InterIntegratedCircuitClockWords,
-    MAXIMUM_SD_CARD_DIVIDER, POWER_MANAGEMENT_CHIP_BUS_BRING_UP, Plan, ResetBit, SD_IO_BRING_UP,
-    SYSTEM, SYSTEM_CLOCK_ADVANCED_EXTENSIBLE_INTERFACE_CONFIGURATION_0,
+    MAXIMUM_SD_CARD_DIVIDER, POWER_MANAGEMENT_CHIP_BUS_BRING_UP, Plan, ResetBit, ResetId,
+    SD_IO_BRING_UP, SYSTEM, SYSTEM_CLOCK_ADVANCED_EXTENSIBLE_INTERFACE_CONFIGURATION_0,
     SYSTEM_CLOCK_ADVANCED_PERIPHERAL_BUS_FUNCTION, SYSTEM_CLOCK_BUS_ROOT,
     SYSTEM_CLOCK_SD_IO_SD_CARD,
     SYSTEM_CLOCK_SYSTEM_TOP_GROUP_ADVANCED_EXTENSIBLE_INTERFACE_ADVANCED_HIGH_PERFORMANCE_BUS,
@@ -37,6 +37,7 @@ use jh7110_clock_and_reset::{
     advanced_extensible_interface_configuration_0_hertz, is_deasserted, sd_card_divider_for,
 };
 use jh7110_clock_and_reset_contract::{self as wire, Status, Summary};
+use moho_abi::served_versions::ServedVersions;
 
 /// **Which window a word lives in**: one of the three clock and reset domains a device draws on,
 /// or the SYS syscon, whose PLL words a rate needs.
@@ -201,11 +202,40 @@ pub struct Device {
     pub rated_clock: Option<ClockId<System>>,
 }
 
-/// **Every device a server serves.** The TRNG and the first GMAC port, both SD/MMC controllers, and
+/// **What the second gigabit Ethernet controller needs**, wholly in the SYS domain. Identifiers
+/// are mainline's `starfive,jh7110-crg.h` (`JH7110_SYSCLK_GMAC1_*`, `JH7110_SYSRST_GMAC1_*`), and
+/// the order mirrors [`GMAC0_BRING_UP`]'s:
+///
+/// 1. The gigabit transmit gate (107) and the precision-time-protocol clock (102). The gigabit
+///    transmit source (100) is a plain divider with no gate, so no step enables it.
+/// 2. The transmit clock's parent, input 1 (`gmac1_rmii_rtx`, 101), while the clock is still
+///    gated. The VisionFive 2 v1.3B tree assigns it for `gmac1` as for `gmac0`.
+/// 3. The bus clocks (98 and 97) and the transmit clock (105). Its inverted twin (106) is an
+///    inverter and has no gate.
+/// 4. The two resets (66 and 67), released once every clock runs.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane 940-radon-second-ethernet-port. calef has not
+/// named it. It belongs in `jh7110_clock_and_reset` beside `GMAC0_BRING_UP`, and moves there once
+/// that crate has a release to pin.
+pub const SECOND_ETHERNET_PORT_BRING_UP: Plan<'static, System> = Plan::new(&[
+    Step::EnableClock(ClockId::new(107)),
+    Step::EnableClock(ClockId::new(102)),
+    Step::SelectParent {
+        clock: ClockId::new(105),
+        parent: 1,
+    },
+    Step::EnableClock(ClockId::new(98)),
+    Step::EnableClock(ClockId::new(97)),
+    Step::EnableClock(ClockId::new(105)),
+    Step::DeassertReset(ResetId::new(66)),
+    Step::DeassertReset(ResetId::new(67)),
+]);
+
+/// **Every device a server serves.** The TRNG and both GMAC ports, both SD/MMC controllers, and
 /// I2C5, the bus to the PMIC. The bases are the published trees' `reg`, which both agree on.
 ///
 /// Name: provisional.
-pub const DEVICES: [Device; 5] = [
+pub const DEVICES: [Device; 6] = [
     Device {
         base_physical_address: 0x1600_c000,
         parts: &[Part::SystemTopGroup(ENTROPY_BRING_UP)],
@@ -217,6 +247,11 @@ pub const DEVICES: [Device; 5] = [
             GMAC0_BRING_UP
                 .with_transmit_parent(TransmitParent::ReducedMediaIndependentInterfaceRtx),
         )],
+        rated_clock: None,
+    },
+    Device {
+        base_physical_address: 0x1604_0000,
+        parts: &[Part::System(SECOND_ETHERNET_PORT_BRING_UP)],
         rated_clock: None,
     },
     Device {
@@ -529,10 +564,9 @@ pub fn answer(
         return (Status::UnknownDevice, 0);
     };
     let operation = wire::operation(w0);
-    // `VERSION_QUERY` is not served until its reply exists (the contract crate's BUGS).
     if !matches!(
         operation,
-        wire::BRING_UP | wire::READ_CLOCK | wire::READ_RESET | wire::SET_RATE
+        wire::VERSION_QUERY | wire::BRING_UP | wire::READ_CLOCK | wire::READ_RESET | wire::SET_RATE
     ) {
         return (Status::UnknownOperation, 0);
     }
@@ -542,6 +576,10 @@ pub fn answer(
     let index = wire::index(w0);
     let out_of_range = (Status::IndexOutOfRange, 0);
     match operation {
+        wire::VERSION_QUERY => (
+            Status::Done,
+            ServedVersions::current_only(wire::VERSION).word(),
+        ),
         wire::BRING_UP => {
             let c = device.bring_up(windows, poll_limit);
             let summary = Summary {

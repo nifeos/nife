@@ -32,7 +32,7 @@ pub fn map_page_frame(
     unsafe {
         trap_call(typed::page_frame::map(
             frame_slot,
-            virtual_address,
+            memory_address_kinds::VirtualCpuAddress::new(virtual_address),
             if writable {
                 moho_abi::address_space::MAP_READ_WRITE
             } else {
@@ -158,6 +158,20 @@ pub fn destroy_memory_region(memory_region_slot: u64) -> i64 {
     unsafe { trap_call(typed::memory_region::destroy(memory_region_slot))[0] as i64 }
 }
 
+/// `DESTROY_SUBTREE` the region in `memory_region_slot`: reclaim it, every region split from it at
+/// any depth and every object retyped from any of them (decision 0321 (reclaiming a whole region
+/// subtree)). `0` on success; a negative `moho_abi::Error`: `WrongState` while a resident anywhere
+/// in the subtree has not yet ended, or a run in it is in flight, and the call is then safe to
+/// repeat until it answers `0`; `NotPermitted` without `WRITE`. The first call closes the subtree,
+/// refused or not, so nothing new is built in it.
+///
+/// Name: provisional, minted 2026-12-10 (UTC) by lane/memory-region-destroy-subtree.
+pub fn destroy_memory_region_subtree(memory_region_slot: u64) -> i64 {
+    // SAFETY: `svc`/`ecall`. The kernel validates `WRITE` and refuses, leaving the subtree closed,
+    // while anything in it still runs.
+    unsafe { trap_call(typed::memory_region::destroy_subtree(memory_region_slot))[0] as i64 }
+}
+
 /// `USAGE`: how many pages of the region in `memory_region_slot` are spent on `record`, one of
 /// [`moho_abi::usage`]'s selectors. The page count, or a negative `moho_abi::Error` (`NotPermitted` without
 /// `ENUMERATE`). An unknown record faults the caller (`moho_abi::fault::EVENT_ARGUMENT`).
@@ -187,7 +201,7 @@ pub fn map_memory_region_page(memory_region_slot: u64, virtual_address: u64) -> 
     unsafe {
         trap_call(typed::memory_region::map(
             memory_region_slot,
-            virtual_address,
+            memory_address_kinds::VirtualCpuAddress::new(virtual_address),
             moho_abi::address_space::MAP_READ_WRITE,
         ))[0] as i64
     }
@@ -230,7 +244,7 @@ pub fn address_space_layout_into(
     unsafe {
         trap_call(typed::address_space::map_into(
             virtual_address_space_slot,
-            virtual_address,
+            memory_address_kinds::VirtualCpuAddress::new(virtual_address),
             mode,
             frame_slot,
         ))[0] as i64
@@ -254,7 +268,7 @@ pub fn address_space_remove_page(virtual_address_space_slot: u64, virtual_addres
     unsafe {
         trap_call(typed::address_space::unmap(
             virtual_address_space_slot,
-            virtual_address,
+            memory_address_kinds::VirtualCpuAddress::new(virtual_address),
         ))[0] as i64
     }
 }
@@ -308,10 +322,10 @@ pub fn thread_control_block_configure(
     unsafe {
         trap_call(typed::thread_control_block::configure(
             thread_control_block_slot,
-            entry,
-            user_stack_pointer,
+            memory_address_kinds::VirtualCpuAddress::new(entry),
+            memory_address_kinds::VirtualCpuAddress::new(user_stack_pointer),
             virtual_address_space_slot,
-            0,
+            memory_address_kinds::VirtualCpuAddress::new(0),
         ))[0] as i64
     }
 }

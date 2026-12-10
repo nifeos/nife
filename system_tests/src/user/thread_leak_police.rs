@@ -2,24 +2,18 @@ use crate::sched;
 
 #[test_case]
 fn the_suite_left_no_runnable_thread_spinning() {
-    // Quiesce on the CLOCK, not on a yield count. A Finished thread is reaped when its OWN core
-    // switches away from it, and DECISIONS §28 scatters threads across cores, so yields on this
-    // core do not make a remote core reap: two hundred cheap yields can all complete before
-    // another core's next timer tick. Give every core a couple of ticks to get there, then judge.
-    // What stays runnable after that is still a genuine leak (a thread that never blocks and
-    // never exits), so this tolerates cross-core lag without masking the thing it guards.
-    let deadline = crate::arch::timer::now() + 2 * crate::arch::timer::frequency();
-    while crate::arch::timer::now() < deadline {
+    // Quiesce on every core's ticks, not on a yield count or this core's clock. A Finished thread
+    // is reaped when its OWN core switches away from it, and DECISIONS §28 (SMP placement) scatters
+    // threads across cores, so yields on this core do not make a remote core reap, and on a loaded
+    // host a core can take few ticks in two seconds of counter. Give every core two seconds of its
+    // own ticks, then judge. What stays runnable after that is still a genuine leak (a thread that
+    // never blocks and never exits), so this tolerates cross-core lag without masking what it
+    // guards.
+    let _ = crate::testing::wait_on_every_core(|| {
         // Scoped so nothing from `current()` is held across the yield.
-        if {
-            let me = sched::current();
-            sched::runnable_non_idle_count(&me)
-        } == 0
-        {
-            break;
-        }
-        sched::yield_now();
-    }
+        let me = sched::current();
+        sched::runnable_non_idle_count(&me) == 0
+    });
     let me = sched::current();
     let leaked = sched::runnable_non_idle_count(&me);
     if leaked != 0 {

@@ -13,6 +13,7 @@
 //!   an I219's advertised speed (`NIFE_NETWORK_BENCH_SPEED`, [`crate::e1000e::ADVERTISED_SPEEDS`]).
 
 use ::e1000e_ethernet::platform_controller_hub::sequence::AdvertisedSpeeds;
+use moho_abi::socket::NO_PORT_GRANT;
 
 use crate::user::e1000e_service::{self as service, Absent};
 use crate::{arch, println};
@@ -63,7 +64,7 @@ fn measure() -> &'static str {
     }
     let started = match peer {
         Some(word) => service::start_drain(image, word).map(|(cli, w)| (Some(cli), w)),
-        None => service::start_net_server(image, socket_contract::NO_PORT_GRANT).map(|w| (None, w)),
+        None => service::start_net_server(image, NO_PORT_GRANT).map(|w| (None, w)),
     };
     let (client, w) = match started {
         Ok(v) => v,
@@ -271,14 +272,14 @@ mod radon {
 
     use crate::println;
     use crate::user::designware_ethernet_service::{
-        self as service, Absent, NotStarted, Report, last_report,
+        self as service, Absent, NotStarted, Report, last_report, reports,
     };
 
     pub(super) fn measure(image: &'static [u8], peer: Option<u64>) -> &'static str {
         let started = match peer {
             Some(word) => service::start_drain(image, word).map(|(cli, w)| (Some(cli), w)),
             None => {
-                service::start_net_server(image, socket_contract::NO_PORT_GRANT).map(|w| (None, w))
+                service::start_net_server(image, moho_abi::socket::NO_PORT_GRANT).map(|w| (None, w))
             }
         };
         let (client, w) = match started {
@@ -291,18 +292,18 @@ mod radon {
                 return "FAILED: no IOMMU confines the port and the DMA gate refused it (line above)";
             }
             Err(NotStarted::Absent(Absent::Refused(why))) => {
-                print(last_report().as_ref());
+                print_all();
                 println!("network-bench: nic       : refused at bring-up: {why:?}");
                 return "FAILED: the port is described and bring-up refused it";
             }
             Err(NotStarted::NoLink) => {
-                print(last_report().as_ref());
-                return "FAILED: no link (the port came up; check the cable and the port it is in)";
+                print_all();
+                return "FAILED: no link on either port (check the cable and which jack it is in)";
             }
             Err(NotStarted::Busy) => return "FAILED: a server already holds the port",
         };
         let report = last_report();
-        print(report.as_ref());
+        print_all();
         let coherent = matches!(
             report
                 .and_then(|r| r.control)
@@ -346,6 +347,18 @@ mod radon {
         }
     }
 
+    /// Every port tried, in the order the boot tried them: a port skipped for want of a link
+    /// prints its account too, so the operator sees which jack the boot gave up on.
+    fn print_all() {
+        let all = reports();
+        if all.iter().all(Option::is_none) {
+            print(None);
+        }
+        for r in all.iter().flatten() {
+            print(Some(r));
+        }
+    }
+
     /// Every line of the bring-up's own account, in the order it happened.
     fn print(r: Option<&Report>) {
         let Some(r) = r else {
@@ -353,7 +366,8 @@ mod radon {
             return;
         };
         println!(
-            "network-bench: nic       : JH7110 port at {:#x} ({}), clock and syscon windows {}",
+            "network-bench: nic       : JH7110 gmac{} at {:#x} ({}), clock and syscon windows {}",
+            r.port,
             r.base,
             core::str::from_utf8(r.compatible).unwrap_or("?"),
             if r.windows_from_tree {
@@ -380,12 +394,14 @@ mod radon {
             return;
         };
         let a = control.account;
+        let select = &jh7110::PORTS[usize::from(r.port)];
         println!(
-            "network-bench: syscon    : {:#010x} -> {:#010x} (gmac0 interface {} before, {} after; 1 is RGMII)",
+            "network-bench: syscon    : {:#010x} -> {:#010x} (gmac{} interface {} before, {} after; 1 is RGMII)",
             control.system_controller.0,
             control.system_controller.1,
-            jh7110::gmac0_interface_select(control.system_controller.0),
-            jh7110::gmac0_interface_select(control.system_controller.1),
+            r.port,
+            select.interface_select(control.system_controller.0),
+            select.interface_select(control.system_controller.1),
         );
         println!(
             "network-bench: mac core  : version {:#010x}, {}-bit DMA",

@@ -523,22 +523,10 @@ where
         )?;
     }
 
-    // 6d. The JH7110's first Ethernet port, its AON clock-and-reset window and AON syscon page.
-    if let Some(e) = memory::jh7110_ethernet() {
-        direct_map(
-            m,
-            e.port.registers_physical_address,
-            e.port.registers_physical_address + e.port.registers_size_bytes,
-            Flags::device(),
-        )?;
-        direct_map_device_window(m, e.aon.base_physical_address(), e.aon.size_bytes())?;
-        direct_map(
-            m,
-            e.syscon.base_physical_address,
-            e.syscon.base_physical_address + e.syscon.size_bytes,
-            Flags::device(),
-        )?;
-    }
+    // 6d. The JH7110's Ethernet ports the tree names, the AON clock-and-reset window and the AON
+    //     syscon page, and the SYS syscon page where `gmac1` is described (the PMIC route's 6c'
+    //     has mapped it already when it is there).
+    map_jh7110_ethernet(m)?;
 
     // 6e. The JH7110's watchdog, the registers the driver touches, in a soak that arms it.
     #[cfg(soak_watchdog)]
@@ -627,6 +615,37 @@ where
     m.map_range(va_start, virt_to_phys(va_start), pages, flags)
 }
 
+/// `map_everything`'s step 6d: the JH7110 Ethernet ports' registers and the syscon pages their
+/// interface selects live in, when the tree names a port.
+fn map_jh7110_ethernet<A, P>(m: &mut Mapper<A, P, Format>) -> Result<(), MapError>
+where
+    A: FnMut() -> Option<u64>,
+    P: Fn(u64) -> *mut PageTable,
+{
+    if let Some(e) = memory::jh7110_ethernet() {
+        for port in e.ports.iter().flatten() {
+            direct_map(
+                m,
+                port.registers_physical_address,
+                port.registers_physical_address + port.registers_size_bytes,
+                Flags::device(),
+            )?;
+        }
+        if e.ports[1].is_some() && memory::jh7110_pmic_bus().is_none() {
+            let syscon = machine_discovery::jh7110::designware_ethernet::SYSTEM_CONTROLLER_BASE_PHYSICAL_ADDRESS;
+            direct_map(m, syscon, syscon + 0x1000, Flags::device())?;
+        }
+        direct_map_device_window(m, e.aon.base_physical_address(), e.aon.size_bytes())?;
+        direct_map(
+            m,
+            e.syscon.base_physical_address,
+            e.syscon.base_physical_address + e.syscon.size_bytes,
+            Flags::device(),
+        )?;
+    }
+    Ok(())
+}
+
 /// `map_everything`'s step 6g: the JH7110 TRNG's first page, device-typed, when the tree names the
 /// TRNG. Only the `entropy_bring_up_bench` boot reads it from the kernel.
 #[cfg(feature = "entropy_bring_up_bench")]
@@ -647,20 +666,27 @@ where
     )
 }
 
-/// `map_everything`'s step 6f: the JH7110 M.2 root port's windows, when the tree names the port.
+/// `map_everything`'s step 6f: each JH7110 root port's windows (the M.2 slot's port 1 and the
+/// VL805's port 0), for every port the tree names.
 fn map_jh7110_pci_express<A, P>(m: &mut Mapper<A, P, Format>) -> Result<(), MapError>
 where
     A: FnMut() -> Option<u64>,
     P: Fn(u64) -> *mut PageTable,
 {
-    let Some(p) = memory::jh7110_pci_express() else {
-        return Ok(());
-    };
-    for (start, size) in crate::drivers::jh7110_pci_express::regions(&p.port) {
-        direct_map_device_window(m, start, size)?;
+    for number in memory::JH7110_PORT_ORDER {
+        let Some(p) = memory::jh7110_pci_express_port(number) else {
+            continue;
+        };
+        for (start, size) in crate::drivers::jh7110_pci_express::regions(&p.port) {
+            // A window the port does not use is `(0, 0)`.
+            if size != 0 {
+                direct_map_device_window(m, start, size)?;
+            }
+        }
+        let bar = p.port.memory_32_bit;
+        direct_map_device_window(m, bar.physical_address, PCI_BAR_MAPPED.min(bar.size_bytes))?;
     }
-    let bar = p.port.memory_32_bit;
-    direct_map_device_window(m, bar.physical_address, PCI_BAR_MAPPED.min(bar.size_bytes))
+    Ok(())
 }
 
 /// A device window given as its physical base and size, mapped as [`direct_map`] maps a device.
@@ -926,6 +952,22 @@ pub fn translate_at(root: u64, va: u64) -> Option<(u64, Flags)> {
     // SAFETY: `root` is a page table; the direct map makes `phys_to_ptr` valid; no allocation.
     let mapper = unsafe { Mapper::<_, _, Format>::new(root, Half::Low, || None, phys_to_ptr) };
     mapper.translate(va)
+}
+
+/// **The first page mapped at or above `cursor` in the user tables at `root`, reading at most
+/// `budget` entries**, for `moho_abi::address_space::LIST`. Reads the tables in memory and touches
+/// no register. The caller holds the lock that keeps `root`'s tables alive (`revoke`'s `SPACES`).
+/// See `page_tables::Mapper::next_mapped`.
+///
+/// Name: provisional, minted 2026-12-10 (UTC) by milestone/1248-list-cursor-is-a-user-address.
+pub(crate) fn next_mapped_at(
+    root: u64,
+    cursor: u64,
+    budget: usize,
+) -> Result<page_tables::NextMapped, page_tables::MapError> {
+    // SAFETY: `root` is a live user root; the direct map makes `phys_to_ptr` valid; no allocation.
+    let mapper = unsafe { Mapper::<_, _, Format>::new(root, Half::Low, || None, phys_to_ptr) };
+    mapper.next_mapped(cursor, budget)
 }
 
 /// A run of user pages mapped into the current space, invalidated once when it drops, for

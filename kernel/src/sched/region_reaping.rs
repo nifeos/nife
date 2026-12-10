@@ -157,11 +157,14 @@ pub(super) fn next_slot_in<T, const N: usize>(
 ///
 /// Takes `IPC_TABLES`, so it must run outside any teardown `Drop`.
 ///
-/// `collecting` is `Some((ep, tid))` for a supervised reap of `tid` through `ep`: the pass then
-/// refuses, before it changes anything, unless every thread it would touch is one
-/// [`collect_takes`] takes ([`collect_refuses`]). So a refused `REAP` leaves every object as it
-/// was, and a `REAP` never ends a thread that could still run.
+/// `collecting` is `Some((ep, tid))` for a supervised reap of `tid` through `ep`, of a `region`
+/// still open. The pass then refuses, before it changes anything, unless every thread it would
+/// touch is one [`collect_takes`] takes ([`collect_refuses`]) and the region has no child and no
+/// run in flight; only then does it close the region ([`check_then_close`]). So a refused `REAP`
+/// leaves the region open and every object in it as it was, and a `REAP` never ends a thread that
+/// could still run. Without `collecting`, the caller has closed `region` already.
 pub(super) fn reap_region_objects(
+    region: u64,
     base: u64,
     end: u64,
     collecting: Option<(RendezvousId, ThreadId)>,
@@ -171,10 +174,31 @@ pub(super) fn reap_region_objects(
         record_refusal(ReclaimRefusal::NoScheduler);
         return Err(());
     };
-    if let Some((ep, tid)) = collecting
-        && collect_refuses(sched, base, end, ep, tid)
-    {
-        return Err(());
+    if let Some((ep, tid)) = collecting {
+        // Lock order: `IPC_TABLES` (rank 60) is held, and the close takes `REGIONS` (rank 58)
+        // beneath it, which `sync::rank` allows: a lock is taken strictly below every rank held.
+        // Both holds span the checks and the close, so nothing is built in the region between them.
+        let proceeds = check_then_close(
+            || collect_refuses(sched, base, end, ep, tid),
+            || match crate::memory_region::close_if_idle(region) {
+                Ok(()) => true,
+                Err(refusal) => {
+                    record_refusal(match refusal {
+                        crate::memory_region::CloseRefusal::NoRegion => ReclaimRefusal::NoRegion,
+                        crate::memory_region::CloseRefusal::HasChildren => {
+                            ReclaimRefusal::HasChildren
+                        }
+                        crate::memory_region::CloseRefusal::RunInFlight => {
+                            ReclaimRefusal::RunInFlight
+                        }
+                    });
+                    false
+                }
+            },
+        );
+        if !proceeds {
+            return Err(());
+        }
     }
     // A TCB sits at the start of its page, so the thread pointer translated back is its page.
     let page_of = |t: &Thread| crate::arch::mmu::virt_to_phys(t as *const Thread as u64);
@@ -292,6 +316,8 @@ pub(super) fn reap_region_objects(
         // member of its process may still answer them; freeing the TCB would make them
         // unreachable.
         strand_callers_left_by(sched, tid);
+        // Its thread page slot goes back through its process, which may live on.
+        process::hold_thread_page(sched, tid);
         let _ = process::leave(sched, tid); // its process's space falls to the registry sweep
         sched.threads.remove(tid);
     }
@@ -351,6 +377,9 @@ pub enum ReclaimRefusal {
     RunInFlight,
     /// The region name is stale: it was destroyed already, or never existed.
     NoRegion,
+    /// A region below the one a subtree reclaim was asked for holds a run in flight, or still
+    /// counts a child whose own reclaim another caller has not finished. Name: provisional.
+    DescendantHeld,
     /// No scheduler yet.
     NoScheduler,
     /// A thread in the region, or a member of a process in it, can still run or is still standing on
@@ -394,10 +423,16 @@ pub fn last_reclaim_refusal() -> Option<ReclaimRefusal> {
     *LAST_REFUSAL.lock()
 }
 
-/// Reclaim an untyped region and every object retyped from it (§16 (object revocation)): tear down
-/// the objects in `region`, reap the address spaces it ends, unpin it and return its memory. `Err`
-/// if it has children, a `RETYPE`'s run is in flight, its name is stale or a resident refuses
-/// (`last_reclaim_refusal` says which).
+/// Reclaim an untyped region and every object retyped from it (§16 (object revocation)): mark it
+/// closing, tear down the objects in `region`, reap the address spaces it ends, unpin it and return
+/// its memory. `Err` if it has children, a `RETYPE`'s run is in flight, its name is stale or a
+/// resident refuses (`last_reclaim_refusal` says which).
+///
+/// The mark comes first (decision 0321), so no object creation or split lands in the region
+/// between the reap's scan and the claim: without it a holder of the region's capability on
+/// another core could retype an object in after the scan, and the unpin would clear that live
+/// object's pin. A refusal for children marks nothing; any later refusal leaves the region closed,
+/// so a retry finds nothing new built in it.
 ///
 /// Takes `IPC_TABLES`, then the address-space registry's lock; never inside a `Drop`.
 ///
@@ -409,18 +444,65 @@ pub fn last_reclaim_refusal() -> Option<ReclaimRefusal> {
 ///   discards a co-resident corpse's unread death report to another supervisor, who never learns
 ///   of that death.
 pub fn reclaim_region(region: u64) -> Result<(), ()> {
-    reclaim(region, None)
+    // Refuse for children before any teardown or mark, so that refusal leaves the region as it was.
+    match crate::memory_region::close_childless(region) {
+        None => {
+            record_refusal(ReclaimRefusal::NoRegion);
+            return Err(());
+        }
+        Some(false) => {
+            record_refusal(ReclaimRefusal::HasChildren);
+            return Err(());
+        }
+        Some(true) => {}
+    }
+    reap_closed(region, false, None)
 }
 
-/// [`reclaim_region`], or with `collecting` the reclaim behind a supervised reap
-/// ([`reap_region_objects`] says what that changes).
-fn reclaim(region: u64, collecting: Option<(RendezvousId, ThreadId)>) -> Result<(), ()> {
-    // Refuse before any teardown, so a refused reclaim leaves the region as it was.
-    if crate::memory_region::has_children(region) {
-        record_refusal(ReclaimRefusal::HasChildren);
+/// **Reclaim a region and everything below it** (decision 0321, `MemoryRegion::DESTROY_SUBTREE`):
+/// every region split from it at any depth, every object retyped from any of them and every
+/// mapping of their pages, and the region's whole run goes back as [`reclaim_region`] returns it.
+/// `Err` when a resident anywhere in the subtree refuses, a run of the region or of one below it is
+/// in flight, a region below it still counts a child that another caller is reclaiming, or the
+/// name is stale (`last_reclaim_refusal` says which); the subtree then stays closed, and a retry
+/// finds nothing new built in it.
+///
+/// A subtree is one physical span, since every child's run lies inside its parent's, so one pass
+/// of the reap and one revoke cover it with no tree walk. The regions below are then removed one
+/// per hold of the region lock, deepest first, and the root's claim gives back what the whole
+/// subtree counted in one ancestor walk.
+///
+/// Takes `IPC_TABLES`, then the address-space registry's lock; never inside a `Drop`.
+///
+/// # BUGS
+/// - As [`reclaim_region`]'s, over the whole subtree.
+///
+/// Name: provisional.
+pub fn reclaim_subtree(region: u64) -> Result<(), ()> {
+    if !crate::memory_region::close(region) {
+        record_refusal(ReclaimRefusal::NoRegion);
         return Err(());
     }
-    if crate::memory_region::has_runs_in_flight(region) {
+    reap_closed(region, true, None)
+}
+
+/// The reclaim behind a supervised reap of `tid` through `ep`: [`reclaim_region`], except that
+/// every check comes before the close, so a refusal leaves the region open and every object in it
+/// as it was. [`reap_region_objects`] makes the checks and the close in one hold.
+fn reclaim_collecting(region: u64, ep: RendezvousId, tid: ThreadId) -> Result<(), ()> {
+    reap_closed(region, false, Some((ep, tid)))
+}
+
+/// The rest of a reclaim once `region` is closed: reap its span, remove the regions below it when
+/// `subtree` asks for them, unpin it and claim it. With `collecting`, the region is still open
+/// here, and [`reap_region_objects`] closes it once its checks pass.
+fn reap_closed(
+    region: u64,
+    subtree: bool,
+    collecting: Option<(RendezvousId, ThreadId)>,
+) -> Result<(), ()> {
+    // A supervised reap checks for a run in flight in the hold that closes the region.
+    if collecting.is_none() && crate::memory_region::has_runs_in_flight(region) {
         record_refusal(ReclaimRefusal::RunInFlight);
         return Err(());
     }
@@ -430,11 +512,38 @@ fn reclaim(region: u64, collecting: Option<(RendezvousId, ThreadId)>) -> Result<
     };
     // Threads first (IPC_TABLES), then the address spaces (the registry's lock, which takes
     // IPC_TABLES beneath it).
-    reap_region_objects(base, base + size, collecting)?;
+    reap_region_objects(region, base, base + size, collecting)?;
     crate::user::reap_address_spaces_in_region(base, base + size);
+    if subtree {
+        loop {
+            match crate::memory_region::remove_deepest_descendant(region) {
+                Some(memory_regions::DescendantRemoval::Removed) => {}
+                Some(memory_regions::DescendantRemoval::NoneLeft) => break,
+                Some(memory_regions::DescendantRemoval::Held) => {
+                    record_refusal(ReclaimRefusal::DescendantHeld);
+                    return Err(());
+                }
+                None => {
+                    record_refusal(ReclaimRefusal::NoRegion);
+                    return Err(());
+                }
+            }
+        }
+    }
     crate::memory_region::unpin(region);
-    crate::memory_region::destroy(region);
-    Ok(())
+    if crate::memory_region::destroy(region) {
+        return Ok(());
+    }
+    // The closed region refused no frame run, and another caller may have claimed it or still be
+    // returning a child of it.
+    record_refusal(if crate::memory_region::has_runs_in_flight(region) {
+        ReclaimRefusal::RunInFlight
+    } else if crate::memory_region::has_children(region) {
+        ReclaimRefusal::HasChildren
+    } else {
+        ReclaimRefusal::NoRegion
+    });
+    Err(())
 }
 
 /// **May this supervision rendezvous collect this thread's corpse?** A supervisor may collect a
@@ -560,6 +669,18 @@ fn collect_refuses(
     false
 }
 
+/// **A supervised reap's checks, then its close**: `true` when the reap goes on. `refuses` is the
+/// read of the thread table ([`collect_refuses`]); `close` makes the region's own checks (no child,
+/// no run in flight) and closes it only when they pass, in one hold of `REGIONS`. The close comes
+/// last, so a refused reap leaves the region open: a mark that nothing clears would stop a program
+/// still running in the region from building anything there again. Kani proves the order,
+/// `a_refused_reap_leaves_the_region_open`.
+///
+/// Name: provisional, minted 2026-12-10 (UTC) by lane/reap-refuses-before-reclaiming.
+fn check_then_close(refuses: impl FnOnce() -> bool, close: impl FnOnce() -> bool) -> bool {
+    !refuses() && close()
+}
+
 /// **Is this thread inside the domain that rendezvous supervises?**
 ///
 /// The scoping decision of a process view, which [`survey_supervised`] applies to each thread it
@@ -613,7 +734,7 @@ pub fn reap_supervised(ep: RendezvousId, tid: ThreadId) -> Result<(), moho_abi::
     };
     // A restart policy reads `WrongState` as "not yet". The lock was dropped above, so the reclaim
     // makes the decision again under its own hold before it touches anything.
-    reclaim(region, Some((ep, tid))).map_err(|_| moho_abi::Error::WrongState)
+    reclaim_collecting(region, ep, tid).map_err(|_| moho_abi::Error::WrongState)
 }
 
 /// Read one entry of the domain a supervision rendezvous supervises (`rendezvous::SURVEY`).
@@ -966,5 +1087,71 @@ mod tests {
         crate::sched::reclaim_region(region)
             .expect("reclaim a region with only an idle rendezvous");
         run.assert_returned("the idle rendezvous's region must give back every frame it held");
+    }
+
+    /// Decision 0321: a subtree reclaim takes every region below its root, with their objects, and
+    /// gives the whole run back to the allocator once, where `reclaim_region` refuses the parent.
+    #[test_case]
+    fn reclaim_subtree_takes_every_region_below_and_returns_the_run_once() {
+        let root = crate::memory_region::create(16).expect("root region");
+        let run = crate::testing::RegionRun::of(root);
+        let job = crate::memory_region::split(root, 12).expect("split the job");
+        let a = crate::memory_region::split(job, 4).expect("split a");
+        let b = crate::memory_region::split(job, 4).expect("split b");
+        let a1 = crate::memory_region::split(a, 2).expect("split a's child");
+        let _ep = crate::sched::create_rendezvous_from(a1).expect("rendezvous in a's child");
+        let _other = crate::sched::create_rendezvous_from(b).expect("rendezvous in b");
+        assert!(
+            crate::sched::reclaim_region(root).is_err(),
+            "a parent with children still refuses a reclaim of itself alone",
+        );
+        assert!(
+            crate::memory_region::split(root, 1).is_ok(),
+            "a reclaim refused for children leaves the region open",
+        );
+        crate::sched::reclaim_subtree(root).expect("reclaim the whole subtree");
+        for r in [root, job, a, b, a1] {
+            assert!(
+                crate::memory_region::usage(r).is_none(),
+                "a region of the subtree still resolves",
+            );
+        }
+        run.assert_returned("the root's run goes back to the allocator once, children included");
+    }
+
+    /// Decision 0321: a split region's subtree goes back to its parent, and the parent's counts and
+    /// child count come back with it, so the parent is reclaimable on its own afterwards.
+    #[test_case]
+    fn reclaim_subtree_of_a_child_returns_its_run_to_the_parent() {
+        let parent = crate::memory_region::create(8).expect("parent region");
+        let run = crate::testing::RegionRun::of(parent);
+        let child = crate::memory_region::split(parent, 8).expect("split the child");
+        let grandchild = crate::memory_region::split(child, 4).expect("split the grandchild");
+        let _ep = crate::sched::create_rendezvous_from(grandchild).expect("rendezvous");
+        crate::sched::reclaim_subtree(child).expect("reclaim the child's subtree");
+        run.assert_held("a split region's pages return to its parent, not the allocator");
+        assert!(!crate::memory_region::has_children(parent));
+        assert_eq!(crate::memory_region::usage(parent), Some((0, 8)));
+        crate::sched::reclaim_region(parent).expect("the parent is childless again");
+        run.assert_returned("the parent's run goes back whole");
+    }
+
+    /// Decision 0321: once a reclaim has begun, no object creation or split lands in the region or
+    /// below it, and a refused subtree reclaim leaves the subtree closed.
+    #[test_case]
+    fn a_closed_region_refuses_new_objects_and_splits_below_it() {
+        let root = crate::memory_region::create(8).expect("root region");
+        let child = crate::memory_region::split(root, 4).expect("split the child");
+        assert!(crate::memory_region::close(root));
+        assert!(
+            crate::sched::create_rendezvous_from(child).is_err(),
+            "an object retyped below a closing region",
+        );
+        assert_eq!(
+            crate::memory_region::split(child, 1),
+            Err(moho_abi::Error::OutOfMemory),
+            "a split below a closing region",
+        );
+        crate::sched::reclaim_subtree(root).expect("reclaim the closed subtree");
     }
 }

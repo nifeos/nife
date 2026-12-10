@@ -22,12 +22,15 @@ use crate::capability_object::Rights;
 use crate::sched;
 use crate::system_call::invoke;
 
-const CODE_VA: u64 = moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS;
-const STACK_VA: u64 = moho_abi::layout::STACK_TOP_PAGE_VIRTUAL_ADDRESS;
+const CODE_VA: u64 = moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS.get();
+const STACK_VA: u64 = moho_abi::layout::STACK_TOP_PAGE_VIRTUAL_ADDRESS.get();
 /// The page the waiter uses: the address wait word at `+0`, a count of returns at `+8`, and at `+16` the
 /// OR of every `WAIT` result plus one, so a woken return (`0`) sets bit 0, a changed-word return
 /// (`1`) sets bit 1, and any error (negative) sets high bits that cannot be mistaken for either.
-const VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0060_0000).start();
+const VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x0060_0000))
+    .start()
+    .get();
 
 /// **The waiter.** Entry registers: its own space's capability slot, `VA`, the flags. Forever:
 /// `WAIT(slot, VA, flags, expected 0)`, OR the result plus one into `+16`, count the return in
@@ -102,15 +105,11 @@ fn call(slot: u64, method: u64, a0: u64, a1: u64, a2: u64) -> Result<i64, Error>
     invoke(&mut frame, slot, method, a0, a1, a2)
 }
 
-fn wait_for(seconds: u64, mut cond: impl FnMut() -> bool) -> bool {
-    let deadline = crate::arch::timer::now() + seconds * crate::arch::timer::frequency();
-    while crate::arch::timer::now() < deadline {
-        if cond() {
-            return true;
-        }
-        sched::yield_now();
-    }
-    cond()
+/// Yield until `cond`, or until nothing else can still bring it about once every core has taken
+/// `seconds` of ticks: [`crate::testing::wait_on_progress`]. `seconds` is a floor, not the wait's
+/// length; a failure ends at the backstop when other work is still runnable.
+fn wait_for(seconds: u64, cond: impl FnMut() -> bool) -> bool {
+    crate::testing::wait_on_progress(seconds, cond).is_ok()
 }
 
 /// The word at `offset` in the waiter's page, through the direct map.
@@ -344,9 +343,18 @@ fn the_reserved_address_wait_forms_and_foreign_words_are_refused() {
 /// Falsification: replayable `system_tests/falsifications/user.address_wait_tests.a_word_in_device_memory_is_refused_and_left_alone.patch`
 #[test_case]
 fn a_word_in_device_memory_is_refused_and_left_alone() {
-    const DATA_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0060_0000).start();
-    const DEVICE_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0070_0000).start();
-    const WINDOW_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0080_0000).start();
+    const DATA_VA: u64 = moho_abi::layout::PAIR_PAGES
+        .page(memory_address_kinds::VirtualCpuAddress::new(0x0060_0000))
+        .start()
+        .get();
+    const DEVICE_VA: u64 = moho_abi::layout::PAIR_PAGES
+        .page(memory_address_kinds::VirtualCpuAddress::new(0x0070_0000))
+        .start()
+        .get();
+    const WINDOW_VA: u64 = moho_abi::layout::PAIR_PAGES
+        .page(memory_address_kinds::VirtualCpuAddress::new(0x0080_0000))
+        .start()
+        .get();
     let none = crate::revoke::PageMapSource::NoCapability;
 
     let mut space = AddressSpace::new(4).expect("no address space");

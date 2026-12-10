@@ -33,7 +33,10 @@ const REPORT: u64 = 2;
 
 /// The NVMe window, the block channel's address on every program that speaks `blk`. Read-only
 /// here; the controller writes it by DMA.
-const BLK_PAGE: u64 = moho_abi::layout::SERVICE_WINDOWS.page(0x5000_0000).start();
+const BLK_PAGE: u64 = moho_abi::layout::SERVICE_WINDOWS
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x5000_0000))
+    .start()
+    .get();
 /// The client windows, directly above the block channel, as `redoxfs_server` lays them out:
 /// `file_system::CLIENT_WINDOWS` windows of `file_system::MAXIMUM_TRANSFER_BYTES` bytes in one run, window `badge` per
 /// request (milestone 599 (a frame per filesystem client channel)'s pattern).

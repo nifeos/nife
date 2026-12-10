@@ -5,9 +5,18 @@ use crate::user::holding::Holding;
 
 /// The VAs `components/src/line_editor.rs` hardcodes for its console and application pages. Must match
 /// that file's `CONOUT_VA`, `APP_OUT_VA`, `APP_IN_VA`.
-const CONOUT_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0060_0000).start();
-const APP_OUT_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0080_0000).start();
-const APP_IN_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0090_0000).start();
+const CONOUT_VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x0060_0000))
+    .start()
+    .get();
+const APP_OUT_VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x0080_0000))
+    .start()
+    .get();
+const APP_IN_VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x0090_0000))
+    .start()
+    .get();
 
 /// A running `line_editor` and the raw physical pages a test needs to drive it directly, playing
 /// both the input driver and the application on the one terminal endpoint, which the contract

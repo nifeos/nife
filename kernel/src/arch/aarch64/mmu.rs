@@ -738,12 +738,27 @@ pub(crate) fn cut_user_table(root: u64, va: u64, table: u64, asid: u16) -> Optio
 /// Ask the user page tables rooted at `root` what `va` maps to. Like [`translate_user`], but for an
 /// arbitrary root rather than the installed one, so revocation (and its tests) can inspect another
 /// address space, and, for milestone 126 (who else is running) and DECISIONS §114 (`pmap` gets its
-/// listing), so `moho_abi::address_space::LIST` can turn a `va` `revoke::list_mapping` names into
-/// the permission bits a listing prints. Reads the tables in memory; touches no register.
+/// listing). Reads the tables in memory; touches no register.
 pub fn translate_at(root: u64, va: u64) -> Option<(u64, Flags)> {
     // SAFETY: `root` is an L0 table; the direct map makes `phys_to_ptr` valid.
     let mapper = unsafe { Mapper::<_, _, Aarch64>::new(root, Half::Low, || None, phys_to_ptr) };
     mapper.translate(va)
+}
+
+/// **The first page mapped at or above `cursor` in the user tables at `root`, reading at most
+/// `budget` entries**, for `moho_abi::address_space::LIST`. Reads the tables in memory and touches
+/// no register. The caller holds the lock that keeps `root`'s tables alive (`revoke`'s `SPACES`).
+/// See `page_tables::Mapper::next_mapped`.
+///
+/// Name: provisional, minted 2026-12-10 (UTC) by milestone/1248-list-cursor-is-a-user-address.
+pub(crate) fn next_mapped_at(
+    root: u64,
+    cursor: u64,
+    budget: usize,
+) -> Result<page_tables::NextMapped, page_tables::MapError> {
+    // SAFETY: `root` is a live user root; the direct map makes `phys_to_ptr` valid; no allocation.
+    let mapper = unsafe { Mapper::<_, _, Aarch64>::new(root, Half::Low, || None, phys_to_ptr) };
+    mapper.next_mapped(cursor, budget)
 }
 
 /// **Map a run of user pages into the current space and invalidate once, when the batch drops**,

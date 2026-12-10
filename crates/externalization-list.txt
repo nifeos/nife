@@ -5,9 +5,7 @@
 # not mention nife, a nife program or a nife package. A crate that has already left is removed from
 # this file by the pull request that moves it.
 capability_manifest_note
-current_cpu_contract
 domain_name_resolution_contract
 globally_unique_id_partition_table
 machine_statistics_contract
-socket_contract
 memory_region_heap

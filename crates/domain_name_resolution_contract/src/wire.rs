@@ -50,6 +50,17 @@ const _: () = assert!(IPV4_ADDRESSES_OFFSET_BYTES + 4 * MAXIMUM_IPV4_ADDRESSES <
 // The words.
 // =================================================================================================
 
+/// **Which versions of this contract does the resolver serve?** A `CALL` whose first word is 0,
+/// every bit below the operation zero, from any caller, the spawner included. The reply is an
+/// [`Outcome`] of `status::OK` and, in the second word,
+/// `moho_abi::served_versions::ServedVersions::word` of the versions the resolver serves. The
+/// first word cannot carry that word: version 1's would read as `status::DENIED`. A resolver that
+/// predates the query refuses it as `BAD_REQUEST`, so a client tells the two apart by the status.
+/// The contract's rule makes an addition free, so [`VERSION`](crate::VERSION) stays 1.
+///
+/// Name: provisional, the spelling of `moho_abi`'s `Operation::VERSION_QUERY` in this crate's
+/// `OPERATION_` form.
+pub const OPERATION_VERSION_QUERY: u64 = 0;
 /// **A client delegates its page.** A `SEND_CAPABILITY` of a writable page frame with this request word.
 /// The resolver maps it in the window its badge's grant names; a page from a badge with no grant
 /// is deleted unmapped.

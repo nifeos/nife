@@ -177,7 +177,7 @@ const RECLAIM_ATTEMPTS: usize = 64;
 /// loop whenever DHCP answers (milestone 1180 (the boot takes its DHCP lease when it comes)), and a
 /// client's `CALL` before then waits in the stack's queue. The endowment is
 /// `kernel::user::virtual_io_service::wire_net_server`'s, slot for slot, with
-/// `socket_contract::NO_PORT_GRANT`. The caller deletes the trio and `report`; this deletes
+/// `moho_abi::socket::NO_PORT_GRANT`. The caller deletes the trio and `report`; this deletes
 /// everything else it made but the endpoint. Failures trap: one means the boot's arithmetic is
 /// wrong.
 pub(super) fn build_net_stack(
@@ -221,12 +221,12 @@ pub(super) fn build_net_stack(
             // its own address space, so `CLOSE` can take a socket's page back.
             placed: &[
                 (
-                    socket_contract::stack_slots::MINTING_ENDPOINT_SLOT,
+                    moho_abi::socket::stack_slots::MINTING_ENDPOINT_SLOT,
                     stack,
                     moho_abi::rights::WRITE | moho_abi::rights::GRANT,
                 ),
                 (
-                    socket_contract::stack_slots::OWN_ADDRESS_SPACE_SLOT,
+                    moho_abi::socket::stack_slots::OWN_ADDRESS_SPACE_SLOT,
                     supervision_contract::CHILDS_OWN_SPACE,
                     moho_abi::rights::WRITE,
                 ),
@@ -240,7 +240,7 @@ pub(super) fn build_net_stack(
         child,
         NET_STACK_ROLE_SERVER,
         direct_memory_access_phys,
-        socket_contract::NO_PORT_GRANT,
+        moho_abi::socket::NO_PORT_GRANT,
     ));
     capability_delete(budget);
     stack
@@ -273,7 +273,7 @@ pub(super) struct IdleResolver {
 }
 
 impl IdleResolver {
-    /// **Start it asking `name_server`**, the lease's, in `socket_contract::lease`'s encoding, on
+    /// **Start it asking `name_server`**, the lease's, in `moho_abi::socket::lease`'s encoding, on
     /// port 53 over UDP (TCP when a reply is truncated). Returns its unbadged endpoint, which this
     /// process keeps: each resolving job's badged copy is minted from it, and the grant and the
     /// forget are sent through it. `None` when the lease named no name server, and then the child
@@ -286,7 +286,7 @@ impl IdleResolver {
     pub(super) fn start(self, name_server: u64) -> Option<u64> {
         use domain_name_resolution_contract::endowment;
         let Ok(server) =
-            socket_contract::lease::Ipv4::decode(name_server).map(|address| address.octets())
+            moho_abi::socket::lease::Ipv4::decode(name_server).map(|address| address.octets())
         else {
             process_builder::forget_thread_control_block(self.child.tcb);
             capability_delete(self.service);
@@ -435,6 +435,13 @@ pub(super) fn graphical_terminal_grants(
                 moho_abi::object_type::RENDEZVOUS,
             ))
         }),
+        session_ends: held.then(|| {
+            must(retype_into_kernel_object_from(
+                ut,
+                moho_abi::object_type::RENDEZVOUS,
+            ))
+        }),
+        session: None,
         driver,
         terminal,
         kbd_driver,
@@ -461,6 +468,18 @@ pub(super) struct GraphicalTerminalCapabilities {
     ///
     /// Name: provisional, minted 2026-12-04 (UTC) by lane/graphical-session-direct.
     live_drivers: Option<u64>,
+    /// The session program's supervision endpoint, outside every session's region, and only on a
+    /// boot that can launch a session. Like [`Self::live_drivers`] it is surveyed and nothing else:
+    /// nothing receives or reaps on it, so a session that ends stays a corpse until
+    /// [`Self::retire_ended_session`] destroys its region.
+    ///
+    /// Name: provisional, minted 2026-12-10 (UTC) by lane/memory-region-destroy-subtree.
+    pub(super) session_ends: Option<u64>,
+    /// The region of the session launched last, while this process still holds it: from the
+    /// launch until [`Self::retire_ended_session`] has destroyed it.
+    ///
+    /// Name: provisional, minted 2026-12-10 (UTC) by lane/memory-region-destroy-subtree.
+    pub(super) session: Option<u64>,
     driver: Option<static_elf::Elf<'static>>,
     terminal: Option<static_elf::Elf<'static>>,
     kbd_driver: Option<static_elf::Elf<'static>>,
@@ -476,6 +495,34 @@ impl GraphicalTerminalCapabilities {
         self.live_drivers.is_some_and(|supervised| {
             user_mode_runtime::survey(supervised, 0).0 != moho_abi::survey::DONE as i64
         })
+    }
+
+    /// **Give an ended session's region back**, the drivers and everything the session split with
+    /// it: `true` when no session region is held any more. While the session program can still run,
+    /// nothing is touched and the answer is `false`. Once it is a corpse on [`Self::session_ends`],
+    /// the region is destroyed with `MemoryRegion::DESTROY_SUBTREE`
+    /// (`nifeos/record:design/decisions/0321-reclaiming-a-whole-region-subtree.md`): the first call
+    /// arms the kill of every driver still parked in it, and it is retried, yielding between tries,
+    /// until they are gone. `false` when the tries run out; the region stays closed, and the next
+    /// request tries again.
+    ///
+    /// Called at every spawn request rather than when the session dies, so the spawn loop waits on
+    /// nothing new: an ended session's pages wait in the job pool's books until the next request.
+    ///
+    /// Name: provisional, minted 2026-12-10 (UTC) by lane/memory-region-destroy-subtree.
+    pub(super) fn retire_ended_session(&mut self) -> bool {
+        let Some(region) = self.session else {
+            return true;
+        };
+        if self.session_ends.is_some_and(session_can_run) {
+            return false;
+        }
+        if !destroy_session_region(region) {
+            return false;
+        }
+        capability_delete(region);
+        self.session = None;
+        true
     }
 
     /// Build `driver` on `device`: its registers, its DMA run and its record mapped and listed on
@@ -509,6 +556,39 @@ impl GraphicalTerminalCapabilities {
     }
 }
 
+/// Whether any thread `supervised` supervises can still run, or the survey cannot tell: a session
+/// program that has not ended keeps its region.
+fn session_can_run(supervised: u64) -> bool {
+    let mut cursor = moho_abi::survey::DONE;
+    loop {
+        let (next, _, state) = user_mode_runtime::survey(supervised, cursor);
+        if next < 0 {
+            return true;
+        }
+        if next == moho_abi::survey::DONE as i64 {
+            return false;
+        }
+        if state != moho_abi::survey::DEAD {
+            return true;
+        }
+        cursor = next as u64;
+    }
+}
+
+/// **Destroy a session's region and everything below it**, retrying while a thread in it can still
+/// run: `true` once the region is gone. A refusal arms the kill of every such thread, and a parked
+/// driver is gone one preemption later, so [`RECLAIM_ATTEMPTS`] tries are the bound [`reclaim`]'s
+/// are. The capability is the caller's to delete.
+fn destroy_session_region(region: u64) -> bool {
+    for _ in 0..RECLAIM_ATTEMPTS {
+        if user_mode_runtime::destroy_memory_region_subtree(region) == 0 {
+            return true;
+        }
+        user_mode_runtime::yield_now();
+    }
+    false
+}
+
 /// The session's line discipline, which is the boot's own pair of programs: the supervisor that
 /// builds `line_editor`, and the measured `line_editor` bytes it is handed as a blob. A session's
 /// discipline is the boot's discipline, built twice from one measurement.
@@ -520,8 +600,11 @@ pub(super) struct SessionDiscipline {
 /// Where `keyboard_driver` finds its DMA page. Must match `components/src/keyboard_driver.rs`'s
 /// `DMA_VA`, the same kernel-and-spawner convention [`RNG_DMA_VA`] is.
 const KBD_DMA_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_0090_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0090_0000,
+    ))
+    .start()
+    .get();
 
 /// `keyboard_driver.rs`'s own `MODE_DIRECT`: a fixed `CALL` to the terminal endpoint instead of a
 /// compositor's ring and doorbell (milestone 177 (wire the graphical terminal stack into the real
@@ -532,14 +615,20 @@ const KBD_MODE_DIRECT: u64 = 1;
 /// `components/src/graphical_terminal.rs`'s own constants; the same band the boot's shell writes into, so a
 /// reader of the wiring meets one convention per role rather than one per program.
 const SCREEN_OUT_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00a0_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00a0_0000,
+    ))
+    .start()
+    .get();
 const SCREEN_IN_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00a1_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00a1_0000,
+    ))
+    .start()
+    .get();
 
 /// **One `graphical_terminal` session's region, in pages**: everything the session is made of, so
-/// the session job's one reap ends the drivers with it. Measured on aarch64 and riscv64 under
+/// destroying the region once the session program ends ends the drivers with it. Measured on aarch64 and riscv64 under
 /// `script/swish-check`'s graphical launch, not counted; it comes out of [`JOBS_BUDGET_PAGES`] for
 /// the life of the session. How it was measured is in `nifeos/record:notes/system-initializer/budgets.md`.
 /// The session's `terminal_supervisor` takes `line_editor_component::supervisor::BUDGET_PAGES` of
@@ -549,13 +638,10 @@ const SCREEN_IN_VA: u64 = moho_abi::layout::PAIR_PAGES
 /// # BUGS
 ///
 /// - On `x86_64` this is unmeasured and ungated: there is no graphical leg.
-/// - A session with a keyboard does not come back when it ends. Its `terminal_supervisor` splits
-///   its budget, so the reap refuses the region until `job_undertaker` gives up and traps, and no
-///   session can be launched again. `MemoryRegion::DESTROY_SUBTREE`
-///   (`nifeos/record:design/decisions/0321-reclaiming-a-whole-region-subtree.md`) is the cure.
-///   Until then every later launch is refused with `SPAWN_DISPLAY_BUSY`, whose sentence asks the
-///   user to wait for a session that has already ended.
-/// - A launch right after a session ends can be refused, while that session is being reaped.
+/// - An ended session's pages stay out of the job pool until the next spawn request, of any kind,
+///   destroys its region ([`GraphicalTerminalCapabilities::retire_ended_session`]).
+/// - A launch right after a session ends can be refused with `SPAWN_DISPLAY_BUSY`, while that
+///   session's drivers are being ended.
 /// - On a mediated display a second session does not come up: its gpu driver resets the device
 ///   through the kernel's transport, and QEMU then stops the device with "Virtqueue size
 ///   exceeded". It appears only on a boot whose display was granted mediated, and
@@ -589,11 +675,14 @@ pub(super) struct GraphicalTerminalLaunch<'a> {
     /// The spawn service's own untyped: the loader's scratch tables for every build come from
     /// here, everything the children are made of from [`Self::region`].
     pub(super) own_ut: u64,
-    /// The session's job region, split by the caller. [`build_graphical_terminal_session`] owns its disposal.
+    /// The session's job region, split by the caller. [`build_graphical_terminal_session`] hands it
+    /// back when the session came up, and destroys it when it did not.
     pub(super) region: u64,
-    /// The supervision endpoint every job is born under. The session program's fault slot, so its
-    /// one reap sweeps the drivers with it.
-    pub(super) deaths: u64,
+    /// The session program's fault slot, [`GraphicalTerminalCapabilities`]' own surveyed endpoint
+    /// and never `deaths`: no reap collects a session, its region is destroyed whole.
+    ///
+    /// Name: provisional, minted 2026-12-10 (UTC) by lane/memory-region-destroy-subtree.
+    pub(super) session_ends: u64,
     /// The boot discipline's endpoint: the UART arm's keystroke source, the spawn service's only
     /// copy.
     pub(super) boot_terminal: u64,
@@ -611,23 +700,24 @@ pub(super) struct GraphicalTerminalLaunch<'a> {
 /// `display_terminal` on the gpu's grant (lent, never deleted), then the session's own line
 /// discipline with `keyboard_driver` when `kbd` is `Some`, or a raw view of the boot line
 /// discipline when it is not. Everything comes from the session's `region` but the loader's
-/// tables, and only the session program is supervised, so its one reap ends the drivers too.
-/// `Err(())` is a refused spawn, never a trap, and the region is reclaimed; our capability to it is
-/// deleted either way (§32 (a supervisor may collect a corpse without being able to build one)).
-/// See `nifeos/record:notes/system-initializer/children.md`.
+/// tables, and only the session program is supervised, on `session_ends`. A session that came up
+/// gives its region back to the caller, who destroys it whole once the session program has ended
+/// ([`GraphicalTerminalCapabilities::retire_ended_session`]), which ends the drivers too.
+/// `Err(())` is a refused spawn, never a trap, and the region is destroyed and our capability to
+/// it deleted. See `nifeos/record:notes/system-initializer/children.md`.
 #[inline(never)]
 pub(super) fn build_graphical_terminal_session(
     l: &GraphicalTerminalLaunch,
     s: &GraphicalTerminalCapabilities,
     d: &SessionDiscipline,
-) -> Result<(), ()> {
-    let built = graphical_terminal_session_children(l, s, d);
-    // A session that came up is collected by its job's reap; one that did not gets no death.
-    if built.is_err() {
-        reclaim(l.region);
+) -> Result<u64, ()> {
+    if graphical_terminal_session_children(l, s, d).is_ok() {
+        return Ok(l.region);
     }
+    // Bounded and silent, as `reclaim` is: a region the tries could not take stays closed.
+    destroy_session_region(l.region);
     capability_delete(l.region);
-    built
+    Err(())
 }
 
 /// [`build_graphical_terminal_session`]'s build, separated from it so the region's disposal is written once
@@ -673,7 +763,7 @@ fn graphical_terminal_session_children(
 type SessionArm = (u64, u64, u64, Option<u64>, u64);
 
 /// Build and start `gpu_driver` from the session's region, which it also maps its frames through,
-/// spend-only: a budget split from the region would be a child no reap could take back
+/// spend-only: its pages come back when the session's region is destroyed whole
 /// (`nifeos/record:design/decisions/0321-reclaiming-a-whole-region-subtree.md`). It runs on
 /// `components/src/gpu_driver.rs`'s slots 0 to 5, and its `UP` is waited for. On success the display endpoint and the driver's report
 /// endpoint, which the terminal phase needs next. On a direct grant, slots 2, 4 and 5 hold the
@@ -942,7 +1032,7 @@ fn start_session_program(
     let GraphicalTerminalLaunch {
         own_ut,
         region,
-        deaths,
+        session_ends,
         result_ep,
         program: screen_elf,
         ..
@@ -974,7 +1064,7 @@ fn start_session_program(
                 (keys_ep, moho_abi::rights::WRITE),
             ],
             maps: &maps[..n_maps],
-            fault: Some(deaths),
+            fault: Some(session_ends),
             ..ChildEndowment::new(Retention::Nothing)
         },
     )

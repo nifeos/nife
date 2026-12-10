@@ -19,7 +19,10 @@ use user_mode_runtime::{exit, send};
 
 const REPORT: u64 = 0;
 /// Must match `device_child_builder`'s `CHILD_UART_VA`, where it maps the registers.
-const UART_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0070_0000).start();
+const UART_VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x0070_0000))
+    .start()
+    .get();
 
 user_mode_runtime::program_entry!(start);
 

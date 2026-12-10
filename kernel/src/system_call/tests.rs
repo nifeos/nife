@@ -430,18 +430,7 @@ fn a_refused_call_carries_nothing_but_its_code() {
 /// remaining half and still answer `BadPointer`, telling the caller it gave up nothing.
 #[test_case]
 fn unmap_answers_0_when_only_one_half_finds_something() {
-    let listed = |root: u64, va: u64| {
-        let mut cursor = 0;
-        while let crate::revoke::Listing::Entry(next, at, _) =
-            crate::revoke::list_mapping(root, cursor)
-        {
-            if at == va {
-                return true;
-            }
-            cursor = next;
-        }
-        false
-    };
+    let listed = crate::revoke::records_mapping_at;
     let unmap = |slot: u64, va: u64| {
         let mut trap = TrapFrame::for_user_entry(0, 0, [0, 0, 0, 0]);
         invoke(&mut trap, slot, moho_abi::address_space::UNMAP, va, 0, 0)
@@ -710,13 +699,14 @@ fn the_method_table_defines_exactly_the_interfaces_methods() {
         .filter(|&m| arguments::method_definition(m).is_some())
         .count();
     assert_eq!(
-        defined, 45,
-        "the table does not hold exactly the 45 methods moho_abi defines"
+        defined, 46,
+        "the table does not hold exactly the 46 methods moho_abi defines"
     );
     for method in [
         moho_abi::rendezvous::SEND,
         moho_abi::rendezvous::SURVEY,
         moho_abi::memory_region::USAGE,
+        moho_abi::memory_region::DESTROY_SUBTREE,
         moho_abi::address_space::UNMAP,
         moho_abi::reboot::REBOOT,
     ] {

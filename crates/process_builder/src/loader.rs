@@ -118,7 +118,11 @@ pub fn build_child_space(
         lo = lo.min(pages.start);
         hi = hi.max(pages.end);
     }
-    if moho_abi::layout::check_image(lo, hi).is_err()
+    if moho_abi::layout::check_image(
+        memory_address_kinds::VirtualCpuAddress::new(lo),
+        memory_address_kinds::VirtualCpuAddress::new(hi),
+    )
+    .is_err()
         || endow.stack_pages > moho_abi::layout::MAXIMUM_STACK_PAGES
     {
         return Err(());
@@ -310,7 +314,7 @@ fn lay_out_rest(
             own_memory_region,
             build_memory_region,
             address_space,
-            moho_abi::counter_frequency::PAGE_VIRTUAL_ADDRESS,
+            moho_abi::counter_frequency::PAGE_VIRTUAL_ADDRESS.get(),
             moho_abi::address_space::MAP_READ_ONLY,
             copy_in(page.as_ref().map(|bytes| (0usize, &bytes[..]))),
         )?;

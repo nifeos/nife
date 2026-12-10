@@ -438,8 +438,68 @@ pub fn unpin(region: u64) {
     REGIONS.lock().unpin(typed(region));
 }
 
+/// **Mark a region closing, the first step of a subtree reclaim**: from this hold on no object
+/// creation and no split lands in it or below it (`RegionTable::close`). `false` for a stale name.
+/// Nothing clears the mark.
+///
+/// Name: provisional, minted 2026-12-10 (UTC) by lane/region-destroy-subtree.
+pub fn close(region: u64) -> bool {
+    REGIONS.lock().close(typed(region))
+}
+
+/// [`close`] for a reclaim of the region alone: `Some(false)`, marking nothing, when it has live
+/// children, which [`destroy`] refuses; `None` for a stale name. The check and the mark share one
+/// hold (`RegionTable::close_childless`).
+///
+/// Name: provisional, minted 2026-12-10 (UTC) by lane/region-destroy-subtree.
+pub fn close_childless(region: u64) -> Option<bool> {
+    REGIONS.lock().close_childless(typed(region))
+}
+
+/// Why [`close_if_idle`] refused, marking nothing.
+///
+/// Name: provisional, minted 2026-12-10 (UTC) by lane/reap-refuses-before-reclaiming.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloseRefusal {
+    /// A stale name.
+    NoRegion,
+    /// It has live children, which [`destroy`] refuses.
+    HasChildren,
+    /// A `RETYPE`'s run is in flight in it.
+    RunInFlight,
+}
+
+/// [`close_childless`] that also refuses, marking nothing, while a run is in flight: the close of a
+/// supervised reap, which must not change a region whose reap then refuses. The checks and the mark
+/// share one hold. Takes `REGIONS`; legal under `IPC_TABLES`.
+///
+/// Name: provisional, minted 2026-12-10 (UTC) by lane/reap-refuses-before-reclaiming.
+pub fn close_if_idle(region: u64) -> Result<(), CloseRefusal> {
+    let mut regions = REGIONS.lock();
+    let key = typed(region);
+    if regions.has_runs_in_flight(key) {
+        return Err(CloseRefusal::RunInFlight);
+    }
+    match regions.close_childless(key) {
+        None => Err(CloseRefusal::NoRegion),
+        Some(false) => Err(CloseRefusal::HasChildren),
+        Some(true) => Ok(()),
+    }
+}
+
+/// **Remove the deepest live region below `root`**, one step of a subtree reclaim, one table scan
+/// per hold so no hold walks the whole subtree with interrupts masked
+/// (`RegionTable::remove_deepest_descendant`). The caller has closed `root` and reaped every object
+/// in its span. `None` for a stale `root`.
+///
+/// Name: provisional, minted 2026-12-10 (UTC) by lane/region-destroy-subtree.
+pub fn remove_deepest_descendant(root: u64) -> Option<memory_regions::DescendantRemoval> {
+    REGIONS.lock().remove_deepest_descendant(typed(root))
+}
+
 /// Return a region's whole backing, **safely**: a root's pages to the frame allocator, a child's to
 /// its parent. The name goes with it, and its slot is reused by the next `create` or [`split`].
+/// `true` when this call claimed the region and returned its run, `false` when it was refused.
 ///
 /// Refused, doing nothing, for a pinned region, one with a frame run in flight
 /// ([`retype_run_in_flight`]), one with live children, or a name another caller already claimed. Every mapped page is revoked first (§13 (capability revocation and untyped
@@ -447,12 +507,12 @@ pub fn unpin(region: u64) {
 /// page. `RegionTable::claim_for_destroy` decides and removes the name in one borrow, so at most
 /// one caller frees a region's pages. Takes `REGIONS`, releasing it before the revoke takes
 /// `IPC_TABLES`. See nifeos/record:notes/memory-regions.md.
-pub fn destroy(region: u64) {
+pub fn destroy(region: u64) -> bool {
     // The guard is a temporary of this `let`, so `REGIONS` is released at the semicolon, before
     // the revoke: revocation takes `IPC_TABLES`, a higher rank, and holding `REGIONS` across it
     // would invert the order.
     let Some(claim) = REGIONS.lock().claim_for_destroy(typed(region)) else {
-        return; // refused (pinned, a run in flight, or live children), or a racing caller already won
+        return false; // refused (pinned, a run in flight, or live children), or a racing caller already won
     };
     let base = claim.base_page() * FRAME_BYTES;
     let pages = claim.pages();
@@ -474,4 +534,5 @@ pub fn destroy(region: u64) {
         // un-bump happen under one hold, with the amount the proved `destroy_outcome` dictates.
         REGIONS.lock().return_to_parent(claim);
     }
+    true
 }

@@ -35,23 +35,35 @@ use crate::sched::RendezvousId;
 
 /// Where the admin process's BAR0 pages are mapped, device-typed and listed on its startup page.
 const REGISTERS_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_0098_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0098_0000,
+    ))
+    .start()
+    .get();
 
 /// Where the admin process's admin pages of the DMA run are mapped, listed on its startup page.
 const ADMIN_QUEUES_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_009c_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_009c_0000,
+    ))
+    .start()
+    .get();
 
 /// Where the data plane's run is mapped, listed on its startup page.
 const DATA_PLANE_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_0098_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0098_0000,
+    ))
+    .start()
+    .get();
 
 /// Where the data plane's doorbell page is mapped, device-typed and listed on its startup page.
 const DOORBELL_PAGE_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_009c_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_009c_0000,
+    ))
+    .start()
+    .get();
 
 const _: () =
     assert!(DATA_PLANE_VA + DATA_PLANE_PAGES * page_frames::FRAME_BYTES <= DOORBELL_PAGE_VA);
