@@ -465,6 +465,10 @@ impl Service<'_> {
             ..
         } = self.c;
         let (w0, w1, w2, badge) = self.spawn.request();
+        // Whatever the request, an ended `graphical_terminal` session's region goes back first, so
+        // its pages are in the job pool before anything is split from it. Its answer is read
+        // again by a launch, which a session still held refuses.
+        self.c.screen.retire_ended_session();
         // An installer endpoint's request (§270 (a package manager holds an installer endpoint, not
         // the spawn endpoint)): nothing past this first message is read, and the answer goes to the
         // holder's own reply endpoint, because the shell is reading `result_ep` meanwhile.
@@ -673,7 +677,6 @@ impl Service<'_> {
     fn launch_graphical_terminal(&mut self, req: &Request) {
         let Channels {
             result_ep,
-            deaths,
             own_ut,
             jobs_ut,
             boot_terminal,
@@ -688,11 +691,16 @@ impl Service<'_> {
         let answer = if malformed {
             spawn_protocol::SPAWN_FAILED
         } else if graphical_terminal_capabilities.gpu.is_some()
-            && graphical_terminal_capabilities.has_live_driver()
+            && (graphical_terminal_capabilities.session.is_some()
+                || graphical_terminal_capabilities.has_live_driver())
         {
-            // Before anything is split or reset: the last session's drivers are still running.
+            // Before anything is split or reset: the last session still runs, or its region is
+            // not back yet (`serve` tried at this request's start), or its drivers still run.
             spawn_protocol::SPAWN_DISPLAY_BUSY
-        } else if let Some(gpu) = graphical_terminal_capabilities.gpu {
+        } else if let (Some(gpu), Some(session_ends)) = (
+            graphical_terminal_capabilities.gpu,
+            graphical_terminal_capabilities.session_ends,
+        ) {
             let built = match (
                 self.progs[Program::GraphicalTerminal.id() as usize].as_ref(),
                 self.spawn.split(jobs_ut, GRAPHICAL_TERMINAL_SESSION_PAGES),
@@ -701,7 +709,7 @@ impl Service<'_> {
                     &GraphicalTerminalLaunch {
                         own_ut,
                         region,
-                        deaths,
+                        session_ends,
                         boot_terminal,
                         result_ep,
                         gpu,
@@ -715,7 +723,10 @@ impl Service<'_> {
             };
             // A session that came up answers for itself; only a failure is ours to say.
             match built {
-                Ok(()) => return,
+                Ok(region) => {
+                    self.c.screen.session = Some(region);
+                    return;
+                }
                 Err(()) => spawn_protocol::SPAWN_FAILED,
             }
         } else {
