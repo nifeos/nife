@@ -622,7 +622,7 @@ pub fn records_mapping_at(root: u64, va: u64) -> bool {
 /// Takes `SPACES`.
 ///
 /// Name: provisional, minted 2026-12-10 (UTC) by milestone/1248-list-cursor-is-a-user-address.
-#[cfg(any(test, feature = "system_tests"))]
+#[cfg(feature = "system_tests")]
 pub fn has_mapping_records(root: u64) -> Option<bool> {
     let mut spaces = SPACES.lock();
     let space = spaces.live_mut().find(|s| s.root == root)?;
@@ -639,7 +639,7 @@ pub fn has_mapping_records(root: u64) -> Option<bool> {
 /// has `root`.
 ///
 /// Name: provisional, minted 2026-12-10 (UTC) by milestone/1248-list-cursor-is-a-user-address.
-#[cfg(any(test, feature = "system_tests"))]
+#[cfg(feature = "system_tests")]
 pub fn for_each_mapped_page(root: u64, mut each: impl FnMut(u64)) {
     let mut cursor = 0;
     loop {

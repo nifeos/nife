@@ -1520,12 +1520,7 @@ fn a_caller_chosen_list_cursor_is_refused() {
             0,
         )
     };
-    for cursor in [
-        0x1001,
-        END + 0x1000,
-        0xffff_8000_0000_0000,
-        u64::MAX & !0xfff,
-    ] {
+    for cursor in [0x1001, END + 0x1000, 0xffff_8000_0000_0000, !0xfff] {
         assert_eq!(
             list(cursor),
             Err(Error::InvalidArgument),

@@ -388,10 +388,10 @@ mod tests {
         let mut rows = [Row::default(); 2];
         // Pages two apart, so no two merge: the space never ends and every page is a row.
         let l = collect(&mut rows, &mut |cursor| {
-            let va = cursor + PAGE;
+            let virtual_address = cursor + PAGE;
             (
-                (va + PAGE) as i64,
-                va,
+                (virtual_address + PAGE) as i64,
+                virtual_address,
                 moho_abi::address_space::MAP_READ_WRITE,
             )
         });
