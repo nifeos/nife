@@ -280,3 +280,23 @@ fn a_collected_sender_is_forgotten() {
         assert!(!matches!(e.receive(me2), ReceiveVerdict::FromSender(..)));
     }
 }
+
+/// **What a receive would collect is what it collects**: from every seeded state,
+/// [`Rendezvous::next_sender`] names the sender the next [`Rendezvous::receive`] returns as
+/// [`ReceiveVerdict::FromSender`], and `None` exactly when that receive returns anything else. A
+/// receiver that files the named sender's capability before receiving relies on this, so the
+/// capability it filed belongs to the sender it then collects.
+/// Falsification: replayable `crates/inter_process_communication/falsifications/verification.next_sender_is_the_sender_a_receive_collects.patch`
+#[kani::proof]
+fn next_sender_is_the_sender_a_receive_collects() {
+    let (mut s, mut r, mut me) = (N::new(), N::new(), N::new());
+    let mut e: Rendezvous<N> = Rendezvous::new();
+    // SAFETY: three distinct fresh locals declared before `e`, each minted once (module note).
+    let (s, r, me) = unsafe { (mint(&raw mut s), mint(&raw mut r), mint(&raw mut me)) };
+    seed(&mut e, s, r);
+    let peeked = e.next_sender();
+    match e.receive(me) {
+        ReceiveVerdict::FromSender(sender, _) => assert!(peeked.is_some_and(|p| sender == p)),
+        _ => assert!(peeked.is_none()),
+    }
+}
