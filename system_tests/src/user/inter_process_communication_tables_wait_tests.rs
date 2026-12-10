@@ -1,8 +1,8 @@
 //! How long a core waits for `IPC_TABLES` while every other core takes and releases it in a loop:
 //! the pattern in which the seeded system call driver's conductor, polling the scheduler on one
-//! core, kept another core's `schedule` waiting up to 170 ms. `IPC_TABLES` is a ticket lock
-//! (`sync::InterruptSafeTicketLock`), so a waiter waits for at most the cores that asked before it.
-//! See `crates/ticket_lock` and kernel/src/sync.rs.
+//! core, kept another core's `schedule` waiting up to 170 ms. `IPC_TABLES` is a queue lock
+//! (`sync::InterruptSafeQueueLock`), so a waiter waits for at most the cores that asked before it.
+//! See `crates/queue_lock` and kernel/src/sync.rs.
 //!
 //! Name: provisional, minted 2026-12-08 (UTC) by lane/ipc-tables-ticket-lock.
 

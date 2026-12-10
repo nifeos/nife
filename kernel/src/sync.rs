@@ -13,19 +13,19 @@
 //!   (`REGIONS`' `RegionTable`, `ASIDS`), and every lock outside the kernel. Each crate letters its
 //!   own structs in its own repository.
 //! - Every lock but `IPC_TABLES` is not fair (`test_and_set_lock`): a waiter, interrupts masked,
-//!   can lose every round to a core that retakes it, and nothing bounds the wait. `IPC_TABLES`,
-//!   for which `schedule` waited up to 170 ms in the seeded system call driver under KVM, is an
-//!   [`InterruptSafeTicketLock`] and serves its waiters in the order they arrived; its cost is a
-//!   waiter whose virtual CPU is descheduled, which holds up every waiter behind it (`ticket_lock`'s
-//!   BUGS).
+//!   can lose every round to a core that retakes it. `IPC_TABLES` is an [`InterruptSafeQueueLock`],
+//!   served in arrival order; a waiter whose virtual CPU is descheduled still holds up those behind
+//!   it (`queue_lock`'s BUGS), and one that parks gives its processor back meanwhile.
+//! - [`KernelParking`]'s spin bound is Linux's, not measured here (`lock_wait` keeps no longest hold).
+//! - `x86_64` parks only under KVM's `KVM_FEATURE_PV_UNHALT`, which no gate runs (`arch::lock_parking`).
 
 use core::marker::PhantomData;
 use core::mem::ManuallyDrop;
 use core::ops::{Deref, DerefMut};
 use core::sync::atomic::Ordering;
 
+use queue_lock::{Parking, QueueLock, QueueLockGuard};
 use test_and_set_lock::SpinLock;
-use ticket_lock::TicketLock;
 
 use crate::arch::interrupts;
 
@@ -193,8 +193,14 @@ fn lock_order_violation(rank: u32, held: u32) -> ! {
 
 /// **The spinlock under an [`InterruptSafeMutualExclusionLock`]**: the exclusion alone, with no
 /// interrupt masking and no rank. Two implement it. A [`SpinLock`] (test-and-set) is the default and
-/// lets whichever waiter reaches it first win; a [`TicketLock`] serves waiters in the order they
-/// asked, for a lock that many cores take in a loop (`IPC_TABLES`, see [`InterruptSafeTicketLock`]).
+/// lets whichever waiter reaches it first win; a [`QueueLock`] serves waiters in the order they
+/// asked and lets a waiter park, for a lock that many cores take in a loop (`IPC_TABLES`, see
+/// [`InterruptSafeQueueLock`]).
+///
+/// Every method is `unsafe` with one contract: interrupts are masked on this core from the call
+/// until the guard drops, and this core holds no other guard of the same lock. A queue lock names
+/// its taker by the core's id, which is then the taker's alone ([`InterruptSafeMutualExclusionLock`]
+/// masks first and its rank check refuses a second take).
 ///
 /// Name: provisional, minted 2026-12-08 (UTC) by lane/ipc-tables-ticket-lock.
 pub trait RawSpinLock<T> {
@@ -203,26 +209,48 @@ pub trait RawSpinLock<T> {
     where
         Self: 'a;
 
-    /// Spin until held.
-    fn lock(&self) -> Self::Guard<'_>;
+    /// Spin, or park, until held.
+    ///
+    /// # Safety
+    ///
+    /// The trait's contract.
+    #[cfg_attr(feature = "lock_wait", allow(dead_code))] // `lock_wait` takes through `lock_noting_wait`
+    unsafe fn lock(&self) -> Self::Guard<'_>;
 
-    /// Take the lock only if that needs no wait.
+    /// [`lock`](Self::lock), calling `waiting` once, before the wait, if the lock is held when this
+    /// taker first looks. `lock_wait`'s timing starts its clock there.
+    ///
+    /// # Safety
+    ///
+    /// The trait's contract.
+    ///
+    /// Name: provisional, `queue_lock`'s.
     #[cfg_attr(not(feature = "lock_wait"), allow(dead_code))] // `lock_wait`'s timing is the one caller
-    fn try_lock(&self) -> Option<Self::Guard<'_>>;
+    unsafe fn lock_noting_wait(&self, waiting: impl FnOnce()) -> Self::Guard<'_>;
 
     /// Spin until held, calling `queued` once this taker holds its place in line: after a
-    /// [`TicketLock`] draws its ticket, and before a [`SpinLock`]'s first attempt, since a
-    /// test-and-set lock keeps no line. For a test that counts the takers who entered ahead of it.
+    /// [`QueueLock`] taker joins, and before a [`SpinLock`]'s first attempt, since a test-and-set
+    /// lock keeps no line. For a test that counts the takers who entered ahead of it.
+    ///
+    /// # Safety
+    ///
+    /// The trait's contract.
     ///
     /// Name: provisional, minted 2026-12-09 (UTC) by lane/ipc-tables-ticket-lock.
     #[cfg(feature = "system_tests")]
-    fn lock_queued(&self, queued: impl FnOnce()) -> Self::Guard<'_>;
+    unsafe fn lock_queued(&self, queued: impl FnOnce()) -> Self::Guard<'_>;
+}
 
+/// **A spinlock that the panic path can break open.** A test-and-set lock can; a queue lock
+/// cannot, since its waiters hold nodes in a line no store can rebuild.
+///
+/// Name: provisional.
+pub trait ForceUnlock {
     /// Release the lock, whoever holds it.
     ///
     /// # Safety
     ///
-    /// The panic and fault paths only, as for the two crates' own `force_unlock`.
+    /// The panic and fault paths only, as for `test_and_set_lock`'s own `force_unlock`.
     unsafe fn force_unlock(&self);
 }
 
@@ -233,51 +261,102 @@ impl<T> RawSpinLock<T> for SpinLock<T> {
         T: 'a;
 
     #[inline(always)]
-    fn lock(&self) -> Self::Guard<'_> {
+    unsafe fn lock(&self) -> Self::Guard<'_> {
         SpinLock::lock(self)
     }
 
     #[inline(always)]
-    fn try_lock(&self) -> Option<Self::Guard<'_>> {
-        SpinLock::try_lock(self)
+    unsafe fn lock_noting_wait(&self, waiting: impl FnOnce()) -> Self::Guard<'_> {
+        // `try_lock` is the compare-and-swap `lock` opens with, so an uncontended take pays for
+        // nothing more.
+        match SpinLock::try_lock(self) {
+            Some(guard) => guard,
+            None => {
+                waiting();
+                SpinLock::lock(self)
+            }
+        }
     }
 
     #[cfg(feature = "system_tests")]
-    fn lock_queued(&self, queued: impl FnOnce()) -> Self::Guard<'_> {
+    unsafe fn lock_queued(&self, queued: impl FnOnce()) -> Self::Guard<'_> {
         queued();
         SpinLock::lock(self)
     }
+}
 
+impl<T> ForceUnlock for SpinLock<T> {
     unsafe fn force_unlock(&self) {
         // SAFETY: the trait method's contract is the crate method's, forwarded unweakened.
         unsafe { SpinLock::force_unlock(self) }
     }
 }
 
-impl<T> RawSpinLock<T> for TicketLock<T> {
+/// The queue lock under an [`InterruptSafeQueueLock`]: one slot per core, which parks the
+/// kernel's way.
+type KernelQueueLock<T> = QueueLock<T, KernelParking, { crate::cpu::MAXIMUM_CPUS }>;
+
+impl<T> RawSpinLock<T> for KernelQueueLock<T> {
     type Guard<'a>
-        = ticket_lock::TicketLockGuard<'a, T>
+        = QueueLockGuard<'a, T, KernelParking, { crate::cpu::MAXIMUM_CPUS }>
     where
         T: 'a;
 
+    /// Inline, like the release: the uncontended take is one compare-and-swap and the line is a
+    /// cold call in `queue_lock`. Copied into the dozen sites that take `IPC_TABLES`, it grows
+    /// the fastpath footprint 5 to 9% against one out-of-line copy and takes 3 to 7% off the IPC
+    /// rows of `script/bench`, which count the instructions actually run.
     #[inline(always)]
-    fn lock(&self) -> Self::Guard<'_> {
-        TicketLock::lock(self)
+    unsafe fn lock(&self) -> Self::Guard<'_> {
+        // SAFETY: the core's id is below `MAXIMUM_CPUS`, and by the trait's contract no other
+        // taker uses it until this guard drops: interrupts are masked, so nothing else on this
+        // core runs, and this core holds no other guard of this lock.
+        unsafe { QueueLock::lock(self, crate::cpu::id()) }
     }
 
     #[inline(always)]
-    fn try_lock(&self) -> Option<Self::Guard<'_>> {
-        TicketLock::try_lock(self)
+    unsafe fn lock_noting_wait(&self, waiting: impl FnOnce()) -> Self::Guard<'_> {
+        // SAFETY: as in `lock`.
+        unsafe { QueueLock::lock_noting_wait(self, crate::cpu::id(), waiting) }
     }
 
     #[cfg(feature = "system_tests")]
-    fn lock_queued(&self, queued: impl FnOnce()) -> Self::Guard<'_> {
-        TicketLock::lock_queued(self, queued)
+    unsafe fn lock_queued(&self, queued: impl FnOnce()) -> Self::Guard<'_> {
+        // SAFETY: as in `lock`.
+        unsafe { QueueLock::lock_queued(self, crate::cpu::id(), queued) }
+    }
+}
+
+/// **How a kernel waiter for a queue lock parks**: it spins for [`spin_limit`](Parking::spin_limit)
+/// steps, then waits for an interrupt with interrupts still masked, and its predecessor's release
+/// wakes it with the reschedule interrupt (aarch64 and riscv64) or KVM's kick (`x86_64`). Where the
+/// wake could not reach it, it keeps spinning. Each architecture's `lock_parking` gives the three
+/// halves and the manual sections they rest on.
+///
+/// Name: provisional. Considered `InterruptParking`, which says how and not for whom.
+pub struct KernelParking;
+
+/// The spin steps a waiter takes before it may park: `SPIN_THRESHOLD`, `1 << 15`, the figure
+/// Linux's paravirtual queued spinlock spins before it halts (`arch/x86/include/asm/spinlock.h`).
+/// Provisional until a measurement of the longest hold of `IPC_TABLES` replaces it.
+const SPIN_STEPS_BEFORE_PARKING: u32 = 1 << 15;
+
+impl Parking for KernelParking {
+    #[inline(always)]
+    fn spin_limit(&self) -> u32 {
+        SPIN_STEPS_BEFORE_PARKING
     }
 
-    unsafe fn force_unlock(&self) {
-        // SAFETY: the trait method's contract is the crate method's, forwarded unweakened.
-        unsafe { TicketLock::force_unlock(self) }
+    fn can_park(&self) -> bool {
+        crate::arch::lock_parking::can_park()
+    }
+
+    fn park(&self) {
+        crate::arch::lock_parking::park();
+    }
+
+    fn wake(&self, slot: usize) {
+        crate::arch::lock_parking::wake(slot);
     }
 }
 
@@ -286,7 +365,7 @@ impl<T> RawSpinLock<T> for TicketLock<T> {
 ///
 /// Every lock in the kernel should be one of these. Keep the critical section short: interrupts are
 /// off for the whole of it (DECISIONS §9). `L` is the spinlock underneath: a test-and-set
-/// [`SpinLock`] unless the lock is an [`InterruptSafeTicketLock`].
+/// [`SpinLock`] unless the lock is an [`InterruptSafeQueueLock`].
 ///
 /// Name: provisional. `Mutex` spelled out as `MutualExclusionLock`; the earlier `InterruptSafe`
 /// qualifier was ratified 2026-10-27 (#2797).
@@ -298,22 +377,23 @@ pub struct InterruptSafeMutualExclusionLock<T, L = SpinLock<T>> {
     _data: PhantomData<fn() -> T>,
 }
 
-/// **An [`InterruptSafeMutualExclusionLock`] whose waiters are served in the order they asked**: a
-/// [`TicketLock`] underneath, made with [`InterruptSafeMutualExclusionLock::new_ticketed`].
+/// **An [`InterruptSafeMutualExclusionLock`] whose waiters are served in the order they asked, and
+/// park**: a [`QueueLock`] underneath, made with [`InterruptSafeMutualExclusionLock::new_queued`].
 ///
 /// For a lock that every core takes in a loop with interrupts masked, where a test-and-set lock let
-/// one core wait 170 ms while another released and retook it (`IPC_TABLES`; OpenBSD's kernel lock,
-/// `__mp_lock`, is a ticket lock for the same reason). The cost is the ticket lock's: a waiter whose
-/// turn comes while its virtual CPU is descheduled holds up every waiter behind it (`ticket_lock`'s
-/// BUGS).
+/// one core wait 170 ms while another released and retook it (`IPC_TABLES`). It is an MCS queue lock
+/// with the lock word of Linux's queued spinlock, less its pending bit: a take that finds the lock
+/// free and nobody in line is one compare-and-swap, and any other joins the line, which a later
+/// taker can never pass. A waiter spins for a bound and then parks, so a guest's waiting virtual
+/// CPUs leave their processors to the hypervisor rather than spin on them ([`KernelParking`]).
 ///
-/// Name: provisional, minted 2026-12-08 (UTC) by lane/ipc-tables-ticket-lock.
-pub type InterruptSafeTicketLock<T> = InterruptSafeMutualExclusionLock<T, TicketLock<T>>;
+/// Name: provisional.
+pub type InterruptSafeQueueLock<T> = InterruptSafeMutualExclusionLock<T, KernelQueueLock<T>>;
 
-/// The guard of an [`InterruptSafeTicketLock`].
+/// The guard of an [`InterruptSafeQueueLock`].
 ///
-/// Name: provisional, minted 2026-12-08 (UTC) by lane/ipc-tables-ticket-lock.
-pub type InterruptSafeTicketGuard<'a, T> = InterruptSafeGuard<'a, T, TicketLock<T>>;
+/// Name: provisional.
+pub type InterruptSafeQueueGuard<'a, T> = InterruptSafeGuard<'a, T, KernelQueueLock<T>>;
 
 impl<T> InterruptSafeMutualExclusionLock<T> {
     /// Make a lock of `rank`, from [`rank`], holding `value`.
@@ -326,15 +406,15 @@ impl<T> InterruptSafeMutualExclusionLock<T> {
     }
 }
 
-impl<T> InterruptSafeTicketLock<T> {
-    /// Make a ticket lock of `rank`, from [`rank`], holding `value`. Named apart from
+impl<T> InterruptSafeQueueLock<T> {
+    /// Make a queue lock of `rank`, from [`rank`], holding `value`. Named apart from
     /// [`new`](InterruptSafeMutualExclusionLock::new) so a bare `InterruptSafeMutualExclusionLock::new`
     /// still names one constructor.
     ///
-    /// Name: provisional, minted 2026-12-08 (UTC) by lane/ipc-tables-ticket-lock.
-    pub const fn new_ticketed(rank: u32, value: T) -> Self {
+    /// Name: provisional.
+    pub const fn new_queued(rank: u32, value: T) -> Self {
         Self {
-            inner: TicketLock::new(value),
+            inner: QueueLock::new(value, KernelParking),
             rank,
             _data: PhantomData,
         }
@@ -362,30 +442,38 @@ impl<T, L: RawSpinLock<T>> InterruptSafeMutualExclusionLock<T, L> {
     fn lock_masked(&self, interrupts_were_enabled: bool) -> InterruptSafeGuard<'_, T, L> {
         let held = self.enter_rank();
 
-        // `try_lock` is the compare-and-swap `lock` opens with, so only a contended acquisition
-        // pays for the timing.
+        // Only a contended acquisition pays for the timing: `waiting` runs only then.
         #[cfg(feature = "lock_wait")]
-        let guard = match self.inner.try_lock() {
-            Some(guard) => guard,
-            None => {
-                let t0 = crate::arch::timer::now();
-                let guard = self.inner.lock();
+        let guard = {
+            let mut started = None;
+            // SAFETY: interrupts are masked (this function's caller), and the rank check above
+            // refuses a second take of this lock on this core.
+            let guard = unsafe {
+                self.inner
+                    .lock_noting_wait(|| started = Some(crate::arch::timer::now()))
+            };
+            if let Some(t0) = started {
                 crate::lock_wait::contended(self.rank, crate::arch::timer::now() - t0);
-                guard
             }
+            guard
         };
+        // The tick sampler counts the same contended wait, timed the same way.
         #[cfg(all(feature = "tick_sampler", not(feature = "lock_wait")))]
-        let guard = match self.inner.try_lock() {
-            Some(guard) => guard,
-            None => {
-                let t0 = crate::arch::timer::now();
-                let guard = self.inner.lock();
+        let guard = {
+            let mut started = None;
+            // SAFETY: as above.
+            let guard = unsafe {
+                self.inner
+                    .lock_noting_wait(|| started = Some(crate::arch::timer::now()))
+            };
+            if let Some(t0) = started {
                 crate::testing::tick_sampler::contended(crate::arch::timer::now() - t0);
-                guard
             }
+            guard
         };
+        // SAFETY: as above.
         #[cfg(not(any(feature = "lock_wait", feature = "tick_sampler")))]
-        let guard = self.inner.lock();
+        let guard = unsafe { self.inner.lock() };
 
         InterruptSafeGuard {
             guard: ManuallyDrop::new(guard),
@@ -421,14 +509,18 @@ impl<T, L: RawSpinLock<T>> InterruptSafeMutualExclusionLock<T, L> {
     pub(crate) fn lock_queued(&self, queued: impl FnOnce()) -> InterruptSafeGuard<'_, T, L> {
         let interrupts_were_enabled = interrupts::disable();
         let previous_rank = self.enter_rank();
-        let guard = self.inner.lock_queued(queued);
+        // SAFETY: interrupts are masked above, and the rank check refuses a second take of this
+        // lock on this core.
+        let guard = unsafe { self.inner.lock_queued(queued) };
         InterruptSafeGuard {
             guard: ManuallyDrop::new(guard),
             interrupts_were_enabled,
             previous_rank,
         }
     }
+}
 
+impl<T, L: RawSpinLock<T> + ForceUnlock> InterruptSafeMutualExclusionLock<T, L> {
     /// Break the lock open, whoever holds it, so a panic can still print (Linux's
     /// `bust_spinlocks`).
     ///

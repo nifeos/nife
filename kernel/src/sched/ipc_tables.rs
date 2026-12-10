@@ -266,24 +266,25 @@ pub(super) const MAXIMUM_KERNEL_EP_CHUNKS: usize =
 /// holding it and that drop frees through the kernel MMU lock. Nothing under it allocates, so §9
 /// (locking)'s no-allocation-in-interrupt rule holds. See nifeos/record:notes/ipc-tables-lock-inventory.md.
 ///
-/// A ticket lock (`sync::InterruptSafeTicketLock`): every core's `schedule` takes it with interrupts
+/// A queue lock (`sync::InterruptSafeQueueLock`): every core's `schedule` takes it with interrupts
 /// masked, and a test-and-set lock let a core that released and retook it in a loop keep another
-/// core's `schedule` waiting for up to 170 ms. A waiter now waits for at most the cores that asked
-/// before it (`inter_process_communication_tables_wait_tests` in the system tests).
-pub(super) static IPC_TABLES: crate::sync::InterruptSafeTicketLock<Option<IpcTables>> =
-    crate::sync::InterruptSafeTicketLock::new_ticketed(rank::IPC_TABLES, None);
+/// core's `schedule` waiting for up to 170 ms. A waiter waits for at most the cores that asked
+/// before it (`inter_process_communication_tables_wait_tests` in the system tests), spinning for a
+/// bound and then parking until the core ahead of it releases (`sync::KernelParking`).
+pub(super) static IPC_TABLES: crate::sync::InterruptSafeQueueLock<Option<IpcTables>> =
+    crate::sync::InterruptSafeQueueLock::new_queued(rank::IPC_TABLES, None);
 
 /// [`IPC_TABLES`], held.
 ///
 /// Name: provisional, minted 2026-12-08 (UTC) by lane/ipc-tables-ticket-lock.
 pub(super) type InterProcessCommunicationTablesGuard<'a> =
-    crate::sync::InterruptSafeTicketGuard<'a, Option<IpcTables>>;
+    crate::sync::InterruptSafeQueueGuard<'a, Option<IpcTables>>;
 
 /// **Take [`IPC_TABLES`], run `f` holding it, and return how many counter ticks the lock took to get
 /// and what `queued` and `f` returned.** A system-test seam: the wait test
 /// (`inter_process_communication_tables_wait_tests`) contends the lock from every core through it.
 ///
-/// `queued` runs once this core holds its place in line (after the ticket lock draws its ticket),
+/// `queued` runs once this core holds its place (it took the free lock, or joined the line),
 /// and the wait counts from there, so it is the lock's alone: neither an interrupt handler nor the
 /// host descheduling this core before it joined the line adds to it. Interrupts are masked for the
 /// whole call. `queued` and `f` run with interrupts masked, and `f` with the lock held, so neither

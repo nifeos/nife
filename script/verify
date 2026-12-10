@@ -493,6 +493,7 @@ set -- -j "${VERIFY_JOBS:-4}" --output-format=terse "$@"
 CRATES="$(cat <<'TABLE'
 page_tables	70	the address arithmetic, and the page set for an IOMMU domain
 memory_regions	594	the untyped-region accounting, no double-free
+queue_lock	300	the queue lock line: at most one holder, the earliest to join, and a fast take only on an empty line
 boot_ladder	186	the verdict reader: a count never overflows and a name list holds only plain names
 grant_plan	154	the shell planner: tokens and words stay inside the line, a name set keeps its bounds, a walk never climbs above its root, and one interrupt brings one teardown
 page_frames	20	the physical frame allocator

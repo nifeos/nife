@@ -270,6 +270,17 @@ pub(super) fn set_sie(bits: u64) {
     unsafe { asm!("csrs sie, {}", in(reg) bits, options(nomem, nostack, preserves_flags)) };
 }
 
+/// **Supervisor Interrupt-Enable Register** (`sie`, RISC-V Privileged Architecture).
+/// `csrr sie`: which interrupt sources are unmasked, whatever `sstatus.SIE` says.
+#[inline(always)]
+#[doc(alias = "interrupt enable")]
+pub(super) fn read_sie() -> u64 {
+    let sie: u64;
+    // SAFETY: reads a CSR. No side effects.
+    unsafe { asm!("csrr {}, sie", out(reg) sie, options(nomem, nostack, preserves_flags)) };
+    sie
+}
+
 /// **Supervisor Interrupt-Pending Register** (`sip`, RISC-V Privileged Architecture).
 /// `csrr sip`.
 #[inline(always)]

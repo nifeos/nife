@@ -212,10 +212,11 @@ generational_table = "0.2.1"
 # tree so loom can check them, the fourth retrofit of work_steal_slot's move. Its `unsafe` and what
 # checks it: nifeos/record:notes/kernel-dependency-unsafe.md. See nifeos/record:notes/interleaving.md.
 test_and_set_lock = { version = "0.1.0", path = "../crates/test_and_set_lock" }
-# The lock under `IPC_TABLES` (`InterruptSafeTicketLock`): a ticket lock, so every core's `schedule`
-# waits only for the cores that asked before it. Written in the tree so loom can check its exclusion
-# and its order, as for `test_and_set_lock`. See kernel/src/sync.rs.
-ticket_lock = { version = "0.1.0", path = "../crates/ticket_lock" }
+# The lock under `IPC_TABLES` (`InterruptSafeQueueLock`): a CLH queue lock, so every core's
+# `schedule` waits only for the cores that asked before it, and a waiter parks after a bounded spin.
+# Written in the tree so loom can check its exclusion, its order and its wake-up, as for
+# `test_and_set_lock`. See kernel/src/sync.rs.
+queue_lock = { version = "0.1.0", path = "../crates/queue_lock" }
 # The work-steal handshake (milestone 80): the one lock-free cross-core protocol in the scheduler,
 # lifted out of `cpu.rs` so a model checker can reach it. The kernel calls the checked type rather
 # than keeping a second copy of the compare-exchange, the same move `memory_regions`,

@@ -103,6 +103,24 @@ pub(crate) fn highest_pending() -> u32 {
     (hppir & 0xff_ffff) as u32
 }
 
+/// **This core's running priority**, `ICC_RPR_EL1` bits 7:0: the priority of the highest-priority
+/// interrupt this core has acknowledged and not yet ended, or the idle priority when there is none
+/// (Arm IHI 0069H.b, section 12.2.20). Reading it has no side effect and takes no lock.
+#[inline]
+pub(crate) fn running_priority() -> u8 {
+    let rpr: u64;
+    // SAFETY: the interface is enabled on this core (the caller checked); the read has no side
+    // effect.
+    unsafe {
+        asm!(
+            "mrs {}, icc_rpr_el1",
+            out(reg) rpr,
+            options(nomem, nostack, preserves_flags),
+        );
+    }
+    (rpr & 0xff) as u8
+}
+
 /// "Finished with this one": drop the running priority and deactivate (`EOImode` 0).
 #[inline]
 pub(crate) fn end_of_interrupt(intid: u32) {

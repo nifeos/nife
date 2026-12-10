@@ -26,6 +26,8 @@ pub mod interrupt_controller;
 pub mod interrupts;
 pub mod iommu;
 pub mod isa;
+// How a waiter for the queue lock under `IPC_TABLES` halts and is woken (`sync::KernelParking`).
+pub mod lock_parking;
 // The NMI, double-fault and machine-check stacks the TSS's IST names: milestone 915 (NMI, double
 // fault and machine check run on their own stacks), provisional.
 pub mod ist;
