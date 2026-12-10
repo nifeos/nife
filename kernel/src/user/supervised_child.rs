@@ -27,11 +27,11 @@ use crate::sched::thread_control_block_insert_capability as insert_capability;
 /// page's placement beside the stack assumes.
 ///
 /// Name: provisional, minted 2026-10-24 (UTC) by milestone/944-self-test-supervision-and-teardown.
-pub const CODE_ADDRESS: u64 = moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS;
+pub const CODE_ADDRESS: u64 = moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS.get();
 /// Where its one stack page goes: the map's top stack page; `sp` starts at the page's top.
 ///
 /// Name: provisional, minted 2026-10-24 (UTC) by milestone/944-self-test-supervision-and-teardown.
-pub const STACK_ADDRESS: u64 = moho_abi::layout::STACK_TOP_PAGE_VIRTUAL_ADDRESS;
+pub const STACK_ADDRESS: u64 = moho_abi::layout::STACK_TOP_PAGE_VIRTUAL_ADDRESS.get();
 
 /// The unmapped address [`FAULT_STUB`] loads from. Distinctive, so the delivered fault address
 /// proves the message carries real fault-time state and not a zero placeholder. It is below
@@ -149,7 +149,25 @@ pub fn code_page(region: u64, code: &[u32]) -> Option<u64> {
     Some(phys)
 }
 
-/// **Build a child from `stub` with its whole world in `region`, and start it.**
+/// **Build a child from `stub` with its whole world in `region`, and start it.** [`build`], then
+/// `START`.
+///
+/// Name: provisional, minted 2026-10-24 (UTC) by milestone/944-self-test-supervision-and-teardown.
+pub fn spawn(
+    region: u64,
+    stub: &[u32],
+    capabilities: &[Capability],
+    fault: Option<Capability>,
+) -> Result<crate::thread::ThreadId, &'static str> {
+    let tid = build(region, stub, capabilities, fault)?;
+    crate::sched::start_thread_control_block(tid, [0; 4])
+        .map_err(|_| "could not start the child")?;
+    Ok(tid)
+}
+
+/// **Build a child from `stub` with its whole world in `region`, and leave it an embryo**, for a
+/// test that must act on the thread before its first instruction runs (bind a notification to a
+/// child that faults at once, say). [`spawn`] starts it.
 ///
 /// The address space, the code and stack pages and the TCB all come out of `region`, so one reap
 /// of it (`sched::reap_supervised`, or `sched::reclaim_region`) gives every frame back. `capabilities` land
@@ -159,8 +177,8 @@ pub fn code_page(region: u64, code: &[u32]) -> Option<u64> {
 /// Its rights do not matter: the kernel reads only the endpoint and the badge, and consumes the
 /// slot. Returns the child's thread id, or which step refused.
 ///
-/// Name: provisional, minted 2026-10-24 (UTC) by milestone/944-self-test-supervision-and-teardown.
-pub fn spawn(
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/notification-bound-unlink-and-rebind.
+pub fn build(
     region: u64,
     stub: &[u32],
     capabilities: &[Capability],
@@ -213,8 +231,6 @@ pub fn spawn(
         aspace,
     )
     .map_err(|_| "could not configure the child")?;
-    crate::sched::start_thread_control_block(tid, [0; 4])
-        .map_err(|_| "could not start the child")?;
     Ok(tid)
 }
 

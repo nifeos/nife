@@ -3,8 +3,10 @@
 //!
 //! [`compose`] takes the programs' bytes, the names the image is declared to carry, the image's
 //! package catalog and its index sources, and returns the image. It refuses an archive missing a
-//! declared program or one of the `std` programs every image ships, and a program whose ELF
-//! segments fall outside the address-space map's image band. It appends the
+//! declared program or one of the `std` programs every image ships, a program whose ELF
+//! segments fall outside the address-space map's image band, and an image larger than the
+//! address-space map's initial ramdisk window
+//! ([`moho_abi::layout::INITIAL_RAMDISK_MAXIMUM_BYTES`]), which a kernel refuses. It appends the
 //! measurement table last, so the table measures everything above it. The result is a pure
 //! function of its inputs, so the host composer and a device updater that call it with the same
 //! inputs write the same bytes. Reading a file in, writing the image out and the kernel's
@@ -96,6 +98,21 @@ pub enum Error {
     },
     /// At least one program's image falls outside the address-space map's image band.
     OutsideImageBand(Vec<Misfit>),
+    /// The image is larger than [`moho_abi::layout::INITIAL_RAMDISK_MAXIMUM_BYTES`], the most the
+    /// address-space map's initial ramdisk window holds. A kernel halts on such an archive rather
+    /// than map it over the next window, so it is refused here, where the build can still drop a
+    /// program.
+    ///
+    /// Name: provisional, minted 2026-12-09 (UTC) by lane/initial-ramdisk-bound.
+    ArchiveLargerThanItsWindow {
+        /// The architecture the archive is for, as the caller spelled it.
+        arch: String,
+        /// The image's size in bytes. When the refusal comes before the measurement table is
+        /// packed, the size of everything else, which the table can only add to.
+        size_bytes: u64,
+        /// [`moho_abi::layout::INITIAL_RAMDISK_MAXIMUM_BYTES`].
+        maximum_bytes: u64,
+    },
     /// `nifefs` refused the entries: too many files or a bad name.
     Pack {
         /// What `nifefs::write_image` returned.
@@ -135,6 +152,15 @@ impl fmt::Display for Error {
                 }
                 Ok(())
             }
+            Error::ArchiveLargerThanItsWindow {
+                arch,
+                size_bytes,
+                maximum_bytes,
+            } => write!(
+                f,
+                "the {arch} archive is {size_bytes} bytes, larger than the {maximum_bytes} bytes the \
+                 address-space map's initial ramdisk window holds"
+            ),
             Error::Pack { error, files, size } => {
                 write!(f, "{error:?} ({files} files, {size} bytes)")
             }
@@ -155,6 +181,9 @@ impl fmt::Display for Error {
 /// the image band (milestone 206 (a program image has under 896 KiB)); the band check names every
 /// program that fails. `listed` is what the image is declared to carry, read by the caller from
 /// somewhere other than `blobs`, so a caller that dropped a program on the way is refused.
+/// Refuses an image larger than [`moho_abi::layout::INITIAL_RAMDISK_MAXIMUM_BYTES`] too, once
+/// before the measurement table is hashed, so an oversized archive costs no digest, and once with
+/// the table in it.
 ///
 /// Name: provisional, minted 2026-11-01 (UTC) by lane/976-part-4b-the-archive-writer-becomes-a-crate.
 pub fn compose<N: AsRef<str>, L: AsRef<str>>(
@@ -173,10 +202,12 @@ pub fn compose<N: AsRef<str>, L: AsRef<str>>(
     listed_programs_present(arch, listed, &files)?;
     shipped_std_programs_present(arch, &files)?;
     programs_fit_the_address_space_map(&files)?;
+    fits_the_archive_window(arch, nifefs::image_size(&files))?;
     let table = measurement_table(&files);
     files.push((measured_boot::PROGRAM_MEASUREMENTS, table.as_bytes()));
 
     let size = nifefs::image_size(&files);
+    fits_the_archive_window(arch, size)?;
     let mut bytes = vec![0u8; size];
     // Carry the error: it names which of `MAXIMUM_FILES`, `image_size` and `write_image`'s bounds
     // check refused.
@@ -272,7 +303,10 @@ fn programs_fit_the_address_space_map(files: &[(&str, &[u8])]) -> Result<(), Err
         let Some((lo, hi)) = image_span(bytes) else {
             continue;
         };
-        if let Err(placement) = moho_abi::layout::check_image(lo, hi) {
+        if let Err(placement) = moho_abi::layout::check_image(
+            memory_address_kinds::VirtualCpuAddress::new(lo),
+            memory_address_kinds::VirtualCpuAddress::new(hi),
+        ) {
             misfits.push(Misfit {
                 name: String::from(*name),
                 placement,
@@ -283,6 +317,23 @@ fn programs_fit_the_address_space_map(files: &[(&str, &[u8])]) -> Result<(), Err
         Ok(())
     } else {
         Err(Error::OutsideImageBand(misfits))
+    }
+}
+
+/// Refuse an image of `size` bytes that is larger than the address-space map's initial ramdisk
+/// window, [`moho_abi::layout::INITIAL_RAMDISK_MAXIMUM_BYTES`].
+fn fits_the_archive_window(arch: &str, size: usize) -> Result<(), Error> {
+    let maximum = moho_abi::layout::INITIAL_RAMDISK_MAXIMUM_BYTES;
+    // A `usize` wider than 64 bits holding more than `u64::MAX` is larger than the window too.
+    let size = u64::try_from(size).unwrap_or(u64::MAX);
+    if size <= maximum {
+        Ok(())
+    } else {
+        Err(Error::ArchiveLargerThanItsWindow {
+            arch: String::from(arch),
+            size_bytes: size,
+            maximum_bytes: maximum,
+        })
     }
 }
 
@@ -349,7 +400,7 @@ mod tests {
         vec![
             (
                 "progenitor",
-                elf_at(moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS),
+                elf_at(moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS.get()),
             ),
             ("jig", b"jig".to_vec()),
             ("mdr", b"mdr".to_vec()),
@@ -442,13 +493,13 @@ mod tests {
     /// `mkfs` was, is named.
     #[test]
     fn an_archive_program_outside_the_image_band_is_named() {
-        let good = elf_at(moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS);
+        let good = elf_at(moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS.get());
         let mkfs_as_it_was = elf_at(0x20_0000);
         assert_eq!(
             image_span(&good),
             Some((
-                moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS,
-                moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS + 0x2000
+                moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS.get(),
+                moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS.get() + 0x2000
             ))
         );
         assert!(
@@ -486,7 +537,11 @@ mod tests {
         else {
             panic!("programs at 0x200000 fit the band");
         };
-        let placement = moho_abi::layout::check_image(0x20_0000, 0x20_2000).unwrap_err();
+        let placement = moho_abi::layout::check_image(
+            memory_address_kinds::VirtualCpuAddress::new(0x20_0000),
+            memory_address_kinds::VirtualCpuAddress::new(0x20_2000),
+        )
+        .unwrap_err();
         let line = |name: &str| format!("`{name}` does not fit the address-space map: {placement}");
         assert_eq!(
             refusal.to_string(),
@@ -498,6 +553,54 @@ mod tests {
         assert_eq!(misfits[0].to_string(), line("mkfs"));
         let one = Error::OutsideImageBand(misfits[..1].to_vec());
         assert_eq!(one.to_string(), line("mkfs"));
+    }
+
+    /// An archive larger than the address-space map's initial ramdisk window is refused, and the
+    /// refusal names its size and the bound. The big entry is zeroes, which the allocator hands
+    /// over untouched, and the refusal comes before any digest, so the test stays quick.
+    #[test]
+    fn an_archive_larger_than_its_window_is_refused_with_its_size() {
+        let maximum = moho_abi::layout::INITIAL_RAMDISK_MAXIMUM_BYTES;
+        let mut blobs = fixture();
+        blobs.push(("large", vec![0u8; usize::try_from(maximum).unwrap()]));
+        let Err(refusal) = compose("riscv64", &blobs, NONE_LISTED, "", "") else {
+            panic!("an archive over {maximum} bytes was packed");
+        };
+        let Error::ArchiveLargerThanItsWindow {
+            arch,
+            size_bytes: size,
+            maximum_bytes: named,
+        } = &refusal
+        else {
+            panic!("refused for another reason: {refusal}");
+        };
+        assert_eq!(arch, "riscv64");
+        assert!(*size > maximum, "{size} is not over {maximum}");
+        assert_eq!(*named, maximum);
+        assert_eq!(
+            refusal.to_string(),
+            format!(
+                "the riscv64 archive is {size} bytes, larger than the {maximum} bytes the \
+                 address-space map's initial ramdisk window holds"
+            )
+        );
+    }
+
+    /// The bound itself is allowed and one byte more is not: the window holds exactly
+    /// [`moho_abi::layout::INITIAL_RAMDISK_MAXIMUM_BYTES`].
+    #[test]
+    fn the_archive_window_holds_exactly_its_maximum() {
+        let maximum = moho_abi::layout::INITIAL_RAMDISK_MAXIMUM_BYTES;
+        let at = usize::try_from(maximum).unwrap();
+        assert_eq!(fits_the_archive_window("x86_64", at), Ok(()));
+        assert_eq!(
+            fits_the_archive_window("x86_64", at + 1),
+            Err(Error::ArchiveLargerThanItsWindow {
+                arch: String::from("x86_64"),
+                size_bytes: maximum + 1,
+                maximum_bytes: maximum,
+            })
+        );
     }
 
     /// An ELF whose only `PT_LOAD` segment is empty has no span, so it is never judged against

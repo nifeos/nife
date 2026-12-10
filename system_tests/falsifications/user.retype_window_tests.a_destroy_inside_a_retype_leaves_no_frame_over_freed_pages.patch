@@ -1,0 +1,34 @@
+Falsifies `system_tests::user::retype_window_tests::a_destroy_inside_a_retype_leaves_no_frame_over_freed_pages`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect is the tree before this test: `MemoryRegion::RETYPE` carves its run with no hold on the
+region, so a `MemoryRegion::DESTROY` held at the seam between the carve and the grant finds no pin
+and no children, frees the pages, and answers `Ok`. The retype then files a writable `PageFrame`
+over pages the allocator owns again: the use-after-free §13 (capability revocation and untyped
+reclamation) exists to prevent. The patch makes the in-flight carve take the plain carve, so
+`runs_in_flight` stays zero, `reclaim_region` never refuses early and `claim_for_destroy` sees no
+hold.
+
+Expected to fail: `assert!(destroyed.is_err() || frame == u64::MAX, "RETYPE filed a PageFrame at {frame:#x} over a region DESTROY had already freed ...")`.
+Confirmed red on aarch64 against the fixed tree, at `retype_window_tests.rs:111`, the assertion
+predicted, with `DESTROY answered Ok(()) inside the RETYPE`.
+
+**The assertion above the headline stays green under this patch**: the retyping thread reaches the
+seam and returns after it.
+
+Nothing here is architecture-specific, so one patch serves every leg.
+
+diff --git a/kernel/src/memory_region.rs b/kernel/src/memory_region.rs
+index 9fbf521d96..37cdc2b5f6 100644
+--- a/kernel/src/memory_region.rs
++++ b/kernel/src/memory_region.rs
+@@ -323,7 +323,7 @@ fn carve_run(region: u64, requested: u64, in_flight: bool) -> Option<(u64, u64)>
+     // Released at the semicolon: zeroing the whole run must not happen under the region lock.
+     let count = requested.max(1);
+     let page = if in_flight {
+-        REGIONS.lock().retype_run_in_flight(typed(region), count)?
++        REGIONS.lock().retype_run(typed(region), count)?
+     } else {
+         REGIONS.lock().retype_run(typed(region), count)?
+     };

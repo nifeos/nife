@@ -36,9 +36,14 @@ use super::*;
 
 /// Where the admin process maps BAR0's two pages, and then its window of the run. Any addresses
 /// would do, since both are listed on its startup page; these are the kernel's.
-const REGISTERS_VIRTUAL_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES.page(0x0098_0000).start();
-const ADMINISTRATION_QUEUES_VIRTUAL_ADDRESS: u64 =
-    moho_abi::layout::PAIR_PAGES.page(0x009c_0000).start();
+const REGISTERS_VIRTUAL_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x0098_0000))
+    .start()
+    .get();
+const ADMINISTRATION_QUEUES_VIRTUAL_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x009c_0000))
+    .start()
+    .get();
 const _: () = assert!(
     REGISTERS_VIRTUAL_ADDRESS + REGISTER_PAGES * process_builder::PAGE
         <= ADMINISTRATION_QUEUES_VIRTUAL_ADDRESS
@@ -48,8 +53,14 @@ const _: () = assert!(REGISTER_PAGES == 2);
 
 /// Where the data plane maps its pages of the run, and then the doorbell page; listed on its
 /// startup page too.
-const DATA_PLANE_VIRTUAL_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES.page(0x0098_0000).start();
-const DOORBELL_VIRTUAL_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES.page(0x009c_0000).start();
+const DATA_PLANE_VIRTUAL_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x0098_0000))
+    .start()
+    .get();
+const DOORBELL_VIRTUAL_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x009c_0000))
+    .start()
+    .get();
 const _: () = assert!(
     DATA_PLANE_VIRTUAL_ADDRESS + DATA_PLANE_PAGES * process_builder::PAGE
         <= DOORBELL_VIRTUAL_ADDRESS

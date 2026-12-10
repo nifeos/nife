@@ -14,8 +14,10 @@ use super::*;
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by lane
 /// milestone/1009-a-generation-grows-past-one-page.
-pub(super) const LIVE_GENERATION_VIRTUAL_ADDRESS: u64 =
-    moho_abi::layout::PAIR_PAGES.page(0x0e00_0000).start();
+pub(super) const LIVE_GENERATION_VIRTUAL_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x0e00_0000))
+    .start()
+    .get();
 
 /// **Where the progenitor writes the next generation**, or reads the one a rollback returns to:
 /// beside [`LIVE_GENERATION_VIRTUAL_ADDRESS`], in the same two megabytes, so the two share their
@@ -23,8 +25,10 @@ pub(super) const LIVE_GENERATION_VIRTUAL_ADDRESS: u64 =
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by lane
 /// milestone/1009-a-generation-grows-past-one-page.
-pub(super) const NEXT_GENERATION_VIRTUAL_ADDRESS: u64 =
-    moho_abi::layout::PAIR_PAGES.page(0x0e10_0000).start();
+pub(super) const NEXT_GENERATION_VIRTUAL_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x0e10_0000))
+    .start()
+    .get();
 
 const WINDOW_BYTES: u64 = installed_programs::GENERATION_MAXIMUM_BYTES as u64;
 

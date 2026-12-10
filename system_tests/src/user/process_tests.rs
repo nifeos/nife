@@ -23,13 +23,16 @@ use crate::capability_object::{Object, Rights};
 use crate::sched;
 use crate::system_call::invoke;
 
-const CODE_VA: u64 = moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS;
-pub(super) const STACK_VA: u64 = moho_abi::layout::STACK_TOP_PAGE_VIRTUAL_ADDRESS;
+const CODE_VA: u64 = moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS.get();
+pub(super) const STACK_VA: u64 = moho_abi::layout::STACK_TOP_PAGE_VIRTUAL_ADDRESS.get();
 /// A second stack, two pages below the first so a guard page sits between them.
-const STACK_B_VA: u64 = STACK_VA - 2 * page_frames::FRAME_BYTES;
+pub(super) const STACK_B_VA: u64 = STACK_VA - 2 * page_frames::FRAME_BYTES;
 /// The shared page: the address wait word at `+0`, the waiter's return count at `+8` and results at
 /// `+16` (as `address_wait_tests` lays them out), the waker's `WAKE` result at `+24`.
-const VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0060_0000).start();
+const VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x0060_0000))
+    .start()
+    .get();
 
 /// **The waker.** Entry registers: a capability slot, `VA`, the address wait flags. Stores `1` in the
 /// word, `WAKE`s one waiter on it through the slot, stores the result at `+24`, zeroes argument
@@ -154,15 +157,11 @@ pub(super) fn call(slot: u64, method: u64, a0: u64, a1: u64, a2: u64) -> Result<
     invoke(&mut frame, slot, method, a0, a1, a2)
 }
 
-pub(super) fn wait_for(seconds: u64, mut cond: impl FnMut() -> bool) -> bool {
-    let deadline = crate::arch::timer::now() + seconds * crate::arch::timer::frequency();
-    while crate::arch::timer::now() < deadline {
-        if cond() {
-            return true;
-        }
-        sched::yield_now();
-    }
-    cond()
+/// Yield until `cond`, or until nothing else can still bring it about once every core has taken
+/// `seconds` of ticks: [`crate::testing::wait_on_progress`]. `seconds` is a floor, not the wait's
+/// length; a failure ends at the backstop when other work is still runnable.
+pub(super) fn wait_for(seconds: u64, cond: impl FnMut() -> bool) -> bool {
+    crate::testing::wait_on_progress(seconds, cond).is_ok()
 }
 
 fn word(page: u64, offset: u64) -> u64 {
@@ -237,15 +236,17 @@ pub(super) fn join(region: u64, process_slot: u64, index: u64, stack: u64) -> (u
     let (tid, tcb, page) = try_join(region, process_slot, index, stack);
     let page = page.expect("CONFIGURE refused to join a thread to its process");
     assert!(
-        current_cpu_contract::THREAD_PAGE_SLOTS
-            .gt(&((current_cpu_contract::PAGE_VIRTUAL_ADDRESS - page as u64) as usize / 4096)),
+        moho_abi::current_cpu::THREAD_PAGE_SLOTS.gt(&((moho_abi::current_cpu::PAGE_VIRTUAL_ADDRESS
+            .get()
+            - page as u64) as usize
+            / 4096)),
         "a joined thread's current-CPU page {page:#x} is outside the thread page window",
     );
     (tid, tcb)
 }
 
 /// [`join`], handing back `CONFIGURE`'s answer: the thread's current-CPU page, or the refusal.
-fn try_join(
+pub(super) fn try_join(
     region: u64,
     process_slot: u64,
     index: u64,
@@ -515,21 +516,21 @@ fn a_finished_members_staged_delegation_does_not_reach_its_supervisor() {
 
 /// **The thread that ends itself**: `SYSTEM_CALL_EXIT_THREAD(0)`.
 #[cfg(target_arch = "aarch64")]
-const THREAD_EXITER: &[u32] = &[0xD280_0000, 0xD280_0088, 0xD400_0001, 0x1400_0000];
+pub(super) const THREAD_EXITER: &[u32] = &[0xD280_0000, 0xD280_0088, 0xD400_0001, 0x1400_0000];
 #[cfg(target_arch = "riscv64")]
-const THREAD_EXITER: &[u32] = &[0x0000_0513, 0x0040_0893, 0x0000_0073, 0x0000_006F];
+pub(super) const THREAD_EXITER: &[u32] = &[0x0000_0513, 0x0040_0893, 0x0000_0073, 0x0000_006F];
 /// `xor edi, edi; mov eax, 4; system call; jmp .`, then a `nop`.
 #[cfg(target_arch = "x86_64")]
-const THREAD_EXITER: &[u32] = &[0x04B8_FF31, 0x0F00_0000, 0x90FE_EB05];
+pub(super) const THREAD_EXITER: &[u32] = &[0x04B8_FF31, 0x0F00_0000, 0x90FE_EB05];
 
 /// The bytes of the current-CPU page `space` maps at `va`, through its own tables.
-fn page_of(space: u64, va: u64) -> (u64, current_cpu_contract::CurrentCpuPage) {
+fn page_of(space: u64, va: u64) -> (u64, moho_abi::current_cpu::CurrentCpuPage) {
     let root = user_address_space_root(space).expect("the space is gone");
     let (phys, _) = crate::arch::mmu::translate_at(root, va).expect("no current-CPU page mapped");
     // SAFETY: a frame the space maps read-only for its thread, read here through the direct map;
     // the kernel is its only writer.
     let page =
-        unsafe { current_cpu_contract::CurrentCpuPage::new(mmu::phys_to_virt(phys) as *const _) };
+        unsafe { moho_abi::current_cpu::CurrentCpuPage::new(mmu::phys_to_virt(phys) as *const _) };
     (phys, page)
 }
 
@@ -548,13 +549,13 @@ fn each_member_of_a_process_has_its_own_current_cpu_page() {
     let region = crate::memory_region::create(64).expect("no region");
     let (space, _) = lay_out(region, &[SPINNER, THREAD_EXITER]);
     let (process, _) = create_process(region, space);
-    let below = current_cpu_contract::PAGE_VIRTUAL_ADDRESS - page_frames::FRAME_BYTES;
+    let below = moho_abi::current_cpu::PAGE_VIRTUAL_ADDRESS.get() - page_frames::FRAME_BYTES;
 
     let (a, a_tcb, a_page) = try_join(region, process, 0, STACK_VA);
     let (b, b_tcb, b_page) = try_join(region, process, 0, STACK_B_VA);
     assert_eq!(
         a_page,
-        Ok(current_cpu_contract::PAGE_VIRTUAL_ADDRESS as i64),
+        Ok(moho_abi::current_cpu::PAGE_VIRTUAL_ADDRESS.get() as i64),
         "the first member's page"
     );
     assert_eq!(
@@ -567,7 +568,7 @@ fn each_member_of_a_process_has_its_own_current_cpu_page() {
 
     let online = crate::smp::online_harts_mask();
     let ((a_phys, a_view), (b_phys, b_view)) = (
-        page_of(space, current_cpu_contract::PAGE_VIRTUAL_ADDRESS),
+        page_of(space, moho_abi::current_cpu::PAGE_VIRTUAL_ADDRESS.get()),
         page_of(space, below),
     );
     assert_ne!(a_phys, b_phys, "two members read one current-CPU page");
@@ -605,7 +606,7 @@ fn each_member_of_a_process_has_its_own_current_cpu_page() {
     );
 
     // Fill every slot, then one more.
-    let mut embryos = [0u64; current_cpu_contract::THREAD_PAGE_SLOTS];
+    let mut embryos = [0u64; moho_abi::current_cpu::THREAD_PAGE_SLOTS];
     let mut filled = 3;
     let refused = loop {
         let (_, tcb, page) = try_join(region, process, 0, STACK_B_VA);
@@ -619,7 +620,7 @@ fn each_member_of_a_process_has_its_own_current_cpu_page() {
     };
     assert_eq!(
         (refused.0, refused.1),
-        (current_cpu_contract::THREAD_PAGE_SLOTS, Error::TableFull),
+        (moho_abi::current_cpu::THREAD_PAGE_SLOTS, Error::TableFull),
         "a process took more threads than it has current-CPU page slots, or fewer",
     );
 
@@ -796,7 +797,7 @@ fn a_destroyed_region_ends_the_process_in_it_and_its_members() {
 }
 
 /// Give `tid`, an embryo that has joined its process, `supervisor` as its supervision rendezvous.
-fn supervise(tid: u64, supervisor: sched::RendezvousId) {
+pub(super) fn supervise(tid: u64, supervisor: sched::RendezvousId) {
     sched::thread_control_block_insert_capability(
         tid,
         crate::capability_object::rendezvous_capability(supervisor, Rights::READ),
@@ -1233,6 +1234,129 @@ fn a_member_stranded_killed_on_an_address_wait_is_finished_and_reaped() {
     );
 }
 
+/// **A member killed while still switching out into a block finishes itself once it is off its
+/// core.** The race this stages: a member passes `schedule`'s kill check, blocks on an address wait,
+/// and its process ends while its core is still switching away from it. The end can only mark it
+/// killed, and the sweep after the end skips it, since it is still on its core; nothing will ever
+/// wake it. This stages that moment (`sched::strand_member_mid_switch`), runs the sweep, which
+/// must leave the member alone, and then ends the staged switch-out
+/// (`sched::finish_switch_out_now`): the member is finished and reaped there, nothing is left on
+/// the address wait, and the process has no member and no space.
+///
+/// Falsification: replayable `system_tests/falsifications/user.process_tests.a_member_killed_while_switching_out_finishes_itself_once_off_its_core.patch`
+#[test_case]
+fn a_member_killed_while_switching_out_finishes_itself_once_off_its_core() {
+    let region = crate::memory_region::create(32).expect("no region");
+    let (space, _) = lay_out(region, &[super::address_wait_tests::WAITER]);
+    let (process, pid) = create_process(region, space);
+    let (waiter, waiter_tcb) = join(region, process, 0, STACK_VA);
+    park_waiter(waiter, space, pid);
+
+    sched::strand_member_mid_switch(pid, waiter);
+    sched::reap_corpses_now(pid);
+    assert!(
+        sched::is_thread_present(waiter),
+        "the sweep took a member that was still on its core",
+    );
+    sched::finish_switch_out_now(waiter);
+    assert!(
+        wait_for(5, || !sched::is_thread_present(waiter)),
+        "a member killed while switching out was never finished",
+    );
+    assert_eq!(
+        sched::address_wait_waiters(space, VA),
+        0,
+        "the finished member is still on the address wait"
+    );
+    assert_eq!(
+        sched::process_state(pid),
+        Some((0, true)),
+        "the process kept its member"
+    );
+    assert!(
+        wait_for(5, || user_address_space_root(space).is_none()),
+        "the process's space outlived its last member",
+    );
+
+    for slot in [process, waiter_tcb] {
+        let _ = sched::delete_current_capability(slot);
+    }
+    assert!(
+        wait_for(5, || sched::reclaim_region(region).is_ok()),
+        "the process's region did not come back"
+    );
+}
+
+/// How many members [`destroying_a_process_walks_the_thread_table_once_for_all_its_members`] parks.
+const PARKED_MEMBERS: usize = 8;
+
+/// **Destroying a process walks the thread table once for all its members, not once for each.**
+/// Eight members are parked on one address wait, and the process is destroyed. Ending it and
+/// reaping what it left each look at every thread at most once (`sched::take_teardown_visits`),
+/// so the whole teardown looks at no more than twice the threads there are, give or take the eight.
+/// A teardown that started its search again at the first thread after each member it ended would
+/// look at the table's first threads eight times over.
+///
+/// Falsification: replayable `system_tests/falsifications/user.process_tests.destroying_a_process_walks_the_thread_table_once_for_all_its_members.patch`
+#[test_case]
+fn destroying_a_process_walks_the_thread_table_once_for_all_its_members() {
+    let region = crate::memory_region::create(48).expect("no region");
+    let (space, _) = lay_out(region, &[super::address_wait_tests::WAITER]);
+    let (process, pid) = create_process(region, space);
+    // The waiter never touches its stack, so every member can be given the same one.
+    let members: [(u64, u64); PARKED_MEMBERS] =
+        core::array::from_fn(|_| join(region, process, 0, STACK_VA));
+    // Members share their process's capability table, so one insert gives every one the space.
+    sched::thread_control_block_insert_capability(
+        members[0].0,
+        crate::capability_object::address_space_capability(space, Rights::READ),
+        Some(0),
+    )
+    .expect("insert the address space");
+    for &(waiter, _) in &members {
+        sched::start_thread_control_block(waiter, [0, VA, PRIVATE | WIDTH_32_BITS, 0])
+            .expect("start");
+    }
+    assert!(
+        wait_for(5, || sched::address_wait_waiters(space, VA)
+            == PARKED_MEMBERS),
+        "the members never all parked",
+    );
+    assert!(
+        wait_for(5, || sched::is_process_asleep(pid)),
+        "a member never left its core",
+    );
+
+    let threads = sched::thread_count();
+    let _ = sched::take_teardown_visits();
+    sched::destroy_process(pid).expect("DESTROY");
+    let visits = sched::take_teardown_visits();
+    assert!(
+        visits <= 2 * threads + PARKED_MEMBERS,
+        "tearing down {PARKED_MEMBERS} members looked at {visits} threads, of {threads}",
+    );
+    for &(waiter, _) in &members {
+        assert!(
+            wait_for(5, || !sched::is_thread_present(waiter)),
+            "a parked member outlived its process",
+        );
+    }
+    assert_eq!(
+        sched::process_state(pid),
+        Some((0, true)),
+        "the process kept a member"
+    );
+
+    let _ = sched::delete_current_capability(process);
+    for &(_, tcb) in &members {
+        let _ = sched::delete_current_capability(tcb);
+    }
+    assert!(
+        wait_for(5, || sched::reclaim_region(region).is_ok()),
+        "the process's region did not come back"
+    );
+}
+
 /// **The replier.** Start arguments: a capability slot, the address of its own cell, a word, the
 /// address of the go word. Stores `1` in its cell, spins until the go word is not zero, invokes
 /// `REPLY` on the slot with the word, stores the result at `+8` of its cell, then
@@ -1490,4 +1614,211 @@ fn a_member_that_has_left_does_not_name_a_freed_table() {
         let _ = sched::delete_current_capability(slot);
     }
     sched::reclaim_region(threads).expect("the thread region did not come back");
+}
+
+/// What a test client's one `CALL` came back with: nothing yet, an answer, or `Gone`.
+const STILL_WAITING: u64 = 0;
+const ANSWERED: u64 = 1;
+const ANSWERED_GONE: u64 = 2;
+
+/// **A client that makes one `CALL` to `ep`** and records in `returned` how it came back
+/// ([`ANSWERED`] or [`ANSWERED_GONE`]), with the answer's first word in `word`.
+fn one_call_client(
+    ep: sched::RendezvousId,
+    returned: &'static core::sync::atomic::AtomicU64,
+    word: &'static core::sync::atomic::AtomicU64,
+) -> u64 {
+    use core::sync::atomic::Ordering;
+    returned.store(STILL_WAITING, Ordering::SeqCst);
+    word.store(0, Ordering::SeqCst);
+    sched::spawn(move || {
+        let answer = sched::ipc_call(ep, [1, 0]);
+        let gone = sched::take_ipc_aborted();
+        word.store(answer[0], Ordering::SeqCst);
+        returned.store(
+            if gone { ANSWERED_GONE } else { ANSWERED },
+            Ordering::SeqCst,
+        );
+    })
+    .expect("spawn the client")
+}
+
+/// **A member that ends alone leaves the call a sibling serves to that sibling** (#4694).
+///
+/// The test collects a client's `CALL` and files its `Reply` in the table the process's two
+/// members share. The replier waits at the go word; the other member ends with
+/// `SYSTEM_CALL_EXIT_THREAD` while the replier runs, so the process goes on. The replier then
+/// answers, and its `REPLY` succeeds and the client gets the answer, not `Gone`: a member's
+/// departure frees only the callers no member is left to answer.
+///
+/// Falsification: replayable `system_tests/falsifications/user.process_tests.a_member_ending_alone_leaves_the_call_a_sibling_serves.patch`
+#[test_case]
+fn a_member_ending_alone_leaves_the_call_a_sibling_serves() {
+    use core::sync::atomic::{AtomicU64, Ordering};
+    const GO: u64 = 64;
+    const ANSWER: u64 = 0xA4;
+    static RETURNED: AtomicU64 = AtomicU64::new(STILL_WAITING);
+    static WORD: AtomicU64 = AtomicU64::new(0);
+
+    let endpoints = crate::memory_region::create(1).expect("no region for the rendezvous");
+    let ep = sched::create_rendezvous_from(endpoints).expect("no rendezvous");
+    let client = one_call_client(ep, &RETURNED, &WORD);
+
+    let region = crate::memory_region::create(32).expect("no region");
+    let (space, page) = lay_out(region, &[REPLIER, THREAD_EXITER]);
+    // SAFETY: a data frame retyped for this test, through the direct map.
+    let store = |offset: u64, value: u64| unsafe {
+        core::ptr::write_volatile((mmu::phys_to_virt(page) + offset) as *mut u64, value);
+    };
+    store(GO, 0);
+    let (process, pid) = create_process(region, space);
+    let (replier, replier_tcb) = join(region, process, 0, STACK_VA);
+    let (exiter, exiter_tcb) = join(region, process, 1, STACK_B_VA);
+
+    let own = sched::inter_process_communication_receive_capability(ep)[1];
+    let reply = sched::current_capability(own).expect("no Reply to the client's call");
+    let shared = sched::thread_control_block_insert_capability(replier, reply, None)
+        .expect("file the Reply in the table the members share");
+    sched::delete_current_capability(own).expect("drop the test's own copy");
+    sched::start_thread_control_block(replier, [shared, VA, ANSWER, VA + GO])
+        .expect("start the replier");
+    assert!(
+        wait_for(5, || word(page, 0) == 1),
+        "the replier never reached the go word",
+    );
+
+    sched::start_thread_control_block(exiter, [0; 4]).expect("start the exiter");
+    assert!(
+        wait_for(5, || !sched::is_thread_present(exiter)),
+        "the member that ends alone did not end",
+    );
+    assert_eq!(
+        sched::process_state(pid).map(|(_, ended)| ended),
+        Some(false),
+        "one member's SYSTEM_CALL_EXIT_THREAD ended its process while another ran",
+    );
+    assert_eq!(
+        RETURNED.load(Ordering::SeqCst),
+        STILL_WAITING,
+        "a sibling's SYSTEM_CALL_EXIT_THREAD freed the call the replier serves",
+    );
+
+    store(GO, 1);
+    assert!(
+        wait_for(5, || !sched::is_thread_present(replier)),
+        "the replier did not finish",
+    );
+    assert_eq!(
+        word(page, 8) as i64,
+        0,
+        "the replier's REPLY was refused after a sibling ended alone",
+    );
+    assert!(
+        wait_for(5, || RETURNED.load(Ordering::SeqCst) != STILL_WAITING),
+        "the client's call never returned",
+    );
+    assert_eq!(
+        (RETURNED.load(Ordering::SeqCst), WORD.load(Ordering::SeqCst)),
+        (ANSWERED, ANSWER),
+        "the client's call did not return the replier's answer",
+    );
+
+    assert!(
+        wait_for(5, || !sched::is_thread_present(client)),
+        "the client did not finish",
+    );
+    for slot in [process, replier_tcb, exiter_tcb] {
+        let _ = sched::delete_current_capability(slot);
+    }
+    sched::reclaim_region(region).expect("the process's region did not come back");
+    sched::reclaim_region(endpoints).expect("the rendezvous region did not come back");
+}
+
+/// **`DESTROY` of a process whose members all sleep frees the callers it collected** (#4695).
+///
+/// The process is unsupervised and has one member, parked on an address wait, with a client's
+/// collected `Reply` in its table. `DESTROY` finishes the member where it sleeps, so no departure of
+/// its own ever runs; the end of the process frees the client, whose `CALL` returns `Gone` rather
+/// than waiting for an answer nobody can give.
+///
+/// Falsification: replayable `system_tests/falsifications/user.process_tests.destroying_a_process_whose_members_sleep_frees_the_callers_it_collected.patch`
+#[test_case]
+fn destroying_a_process_whose_members_sleep_frees_the_callers_it_collected() {
+    use core::sync::atomic::{AtomicU64, Ordering};
+    static RETURNED: AtomicU64 = AtomicU64::new(STILL_WAITING);
+    static WORD: AtomicU64 = AtomicU64::new(0);
+
+    let endpoints = crate::memory_region::create(1).expect("no region for the rendezvous");
+    let ep = sched::create_rendezvous_from(endpoints).expect("no rendezvous");
+    let client = one_call_client(ep, &RETURNED, &WORD);
+
+    let region = crate::memory_region::create(32).expect("no region");
+    let (space, _) = lay_out(region, &[super::address_wait_tests::WAITER]);
+    let (process, pid) = create_process(region, space);
+    let (waiter, waiter_tcb) = join(region, process, 0, STACK_VA);
+    let reader = sched::grant(crate::capability_object::address_space_capability(
+        space,
+        Rights::READ.union(Rights::GRANT),
+    ))
+    .expect("grant");
+    assert_eq!(
+        call(
+            waiter_tcb,
+            moho_abi::thread_control_block::CAPABILITY_INSERT,
+            reader,
+            Rights::READ.bits() as u64,
+            1, // slot 0
+        ),
+        Ok(0),
+        "CAPABILITY_INSERT into a member refused",
+    );
+    let own = sched::inter_process_communication_receive_capability(ep)[1];
+    let reply = sched::current_capability(own).expect("no Reply to the client's call");
+    sched::thread_control_block_insert_capability(waiter, reply, None)
+        .expect("file the Reply in the process's table");
+    sched::delete_current_capability(own).expect("drop the test's own copy");
+
+    sched::start_thread_control_block(waiter, [0, VA, PRIVATE | WIDTH_32_BITS, 0]).expect("start");
+    assert!(
+        wait_for(5, || sched::address_wait_waiters(space, VA) == 1),
+        "the waiter never parked",
+    );
+    assert!(
+        wait_for(5, || sched::is_process_asleep(pid)),
+        "the waiter never left its core",
+    );
+    assert_eq!(
+        RETURNED.load(Ordering::SeqCst),
+        STILL_WAITING,
+        "the client's call returned before anything answered or ended it",
+    );
+
+    assert_eq!(
+        call(process, moho_abi::process::DESTROY, 0, 0, 0),
+        Ok(0),
+        "DESTROY refused"
+    );
+    assert!(
+        wait_for(5, || RETURNED.load(Ordering::SeqCst) != STILL_WAITING),
+        "a caller the destroyed process collected was never freed",
+    );
+    assert_eq!(
+        RETURNED.load(Ordering::SeqCst),
+        ANSWERED_GONE,
+        "a caller the destroyed process collected was answered, not freed with Gone",
+    );
+    assert!(
+        wait_for(5, || !sched::is_thread_present(waiter)),
+        "DESTROY did not end the sleeping member",
+    );
+
+    assert!(
+        wait_for(5, || !sched::is_thread_present(client)),
+        "the client did not finish",
+    );
+    for slot in [process, waiter_tcb, reader] {
+        let _ = sched::delete_current_capability(slot);
+    }
+    sched::reclaim_region(region).expect("the process's region did not come back");
+    sched::reclaim_region(endpoints).expect("the rendezvous region did not come back");
 }

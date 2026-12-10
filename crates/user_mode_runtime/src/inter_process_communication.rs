@@ -67,8 +67,10 @@ pub fn survey_record(slot: u64, cursor: u64, record: u64) -> (i64, u64, u64) {
 
 /// **Read one entry of what this address space has mapped** (`address_space::LIST`, what a
 /// process-map tool lists). Returns `(next_cursor, virtual_address, kind)`: start at `cursor = 0`, feed
-/// each `next_cursor` back, and stop when [`moho_abi::survey::DONE`] comes back. [`survey`]'s twin,
-/// same three-word-out-of-one-`invoke` shape, one object type over.
+/// each `next_cursor` back, and stop when [`moho_abi::survey::DONE`] comes back. The cursor is a user
+/// address, the pages come in rising order, and an answer whose kind is the unmapped-gap kind names
+/// no page, only where to resume. [`survey`]'s twin, same three-word-out-of-one-`invoke` shape, one
+/// object type over.
 ///
 /// A negative first word is an [`moho_abi::Error`], and the one that matters is `NotPermitted`: this
 /// capability does not carry `ENUMERATE`, so the holder may map into the space but not list it.
@@ -368,7 +370,7 @@ pub fn sleep_until(timer_slot: u64, notification_slot: u64, deadline: u64) -> i6
 /// let (r0, r1) = call(SERVICE, 0x0100_0000_0000_0008, 0);
 ///
 /// // Negative-as-u64 is enormous, which is how a wire contract tells "no capability in that slot"
-/// // from an answer without a probe request. See `moho_abi::entropy::delivered_bytes`.
+/// // from an answer without a probe request. See `moho_abi::entropy::delivered_length_bytes`.
 /// assert!((r0 as i64) >= 0 || moho_abi::Error::try_from(r0 as i64).is_ok());
 /// # let _ = r1;
 /// # }
@@ -380,8 +382,7 @@ pub fn call(slot: u64, word_zero: u64, word_one: u64) -> (u64, u64) {
 }
 
 /// [`call`], also returning the capability the server's reply carried, if it carried one: the slot
-/// a [`reply_capability`] filed in this process's table, or `None` after a plain [`reply`] or when the
-/// table was full. A socket server answers this way, since each socket is its own capability.
+/// a [`reply_capability`] filed in this process's table, or `None` after a plain [`reply`]. A socket server answers this way, since each socket is its own capability.
 pub fn call_receiving(slot: u64, word_zero: u64, word_one: u64) -> (u64, u64, Option<u64>) {
     // A delivery writes x2: the slot the carried capability landed in, or `NO_CAPABILITY`. A refusal
     // writes only its code, and zeroes x1 to x5, so its x2 would read as slot 0: an error code
@@ -397,8 +398,8 @@ pub fn call_receiving(slot: u64, word_zero: u64, word_one: u64) -> (u64, u64, Op
 /// **`REPLY_CAPABILITY`: answer a caller with two words and a copy of the capability in slot
 /// `capability`**, named for the kernel method. The copy keeps the
 /// rights it has here and needs `GRANT`. `Ok(true)` means the copy is in the caller's table, and
-/// `Ok(false)` that the caller was answered without it (its table was full) or was no longer
-/// waiting. On a refusal nothing was delivered and the Reply is still this server's, so it comes
+/// `Ok(false)` that the caller was no longer waiting, so nothing reached it. A caller whose table
+/// has no room is a refusal, `TableFull`. On a refusal nothing was delivered and the Reply is still this server's, so it comes
 /// back in `Err` to be answered with [`reply`].
 pub fn reply_capability(
     to: Reply,

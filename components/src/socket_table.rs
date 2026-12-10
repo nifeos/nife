@@ -146,8 +146,8 @@ impl Table {
         let minted = minted as u64;
         match reply_capability(to, word, peer, minted) {
             Ok(true) => {}
-            // Answered, but the copy did not land: the client's table was full. Nobody holds the
-            // socket, so it goes now rather than fill an entry for good.
+            // The client was no longer waiting, so nothing reached it. Nobody holds the socket,
+            // so it goes now rather than fill an entry for good.
             Ok(false) => self.drop_entry(sockets, entry),
             Err((to, _)) => {
                 self.drop_entry(sockets, entry);

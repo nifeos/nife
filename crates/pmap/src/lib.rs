@@ -4,13 +4,15 @@
 //! reads one mapping through `moho_abi::address_space::LIST`, which needs `ENUMERATE` where `MAP_INTO`
 //! needs `WRITE` (§114 (`pmap` gets its listing)), so it cannot widen the space or learn that
 //! another exists. [`collect`] takes the whole listing before anything prints, and the answers are
-//! `ps`'s three. See `nifeos/record:notes/process-view/address-space-enumeration.md`.
+//! `ps`'s three. `LIST` names one page at a time, in rising address order, and [`collect`] merges
+//! neighbors of one kind into a range, as OpenBSD's `procmap` prints one line per map entry
+//! rather than per page. See `nifeos/record:notes/process-view/address-space-enumeration.md`.
 
 //! # BUGS
 //!
-//! - One row per page, no range or size: `LIST` walks the revocation log, which has no adjacency.
 //! - A `DeviceFrame` mapping reads as `rw-`; the flags carry no device bit this crate can see.
-//! - A resumed cursor can land on a recycled log slot: a log entry carries no generation.
+//! - A range is a run of pages, not a mapping as it was made: two mappings of one kind that touch
+//!   print as one line, and the kernel keeps no record of where one ended.
 //! - Nothing at the prompt grants this program an address space (no manifest field, no wiring),
 //!   though since §249 (a running address space stays nameable) a builder can keep a copy.
 //!
@@ -18,6 +20,8 @@
 //! `components/src/pmap.rs` as one thing split at the IO boundary.
 
 #![cfg_attr(not(test), no_std)]
+
+use moho_abi::address_space::UNMAPPED_GAP;
 
 /// The widest address space a listing can produce in one call: the kernel's whole thread table's
 /// worth of page-table overhead plus content pages, rounded generously.
@@ -32,11 +36,15 @@
 /// Name: ratified 2026-10-27 (#2797).
 pub const MAXIMUM_ROWS: usize = 256;
 
-/// One line of the listing: a mapped page and how it may be used.
+/// One line of the listing: a run of pages mapped one way, and how they may be used.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Row {
-    /// The virtual address this page is mapped at, in the space the capability names.
+    /// The virtual address the run starts at, in the space the capability names.
     pub va: u64,
+    /// The address just past the run's last page.
+    ///
+    /// Name: provisional, minted 2026-12-10 (UTC) by milestone/1248-list-cursor-is-a-user-address.
+    pub end: u64,
     /// One of `moho_abi::address_space`'s `MAP_READ_ONLY`/`MAP_READ_WRITE`/`MAP_CODE` codes.
     pub kind: u64,
 }
@@ -54,25 +62,29 @@ pub struct Listing<'a> {
 
 /// **Walk an address space to its end and keep what it says.**
 ///
-/// `read(cursor)` is one `moho_abi::address_space::LIST`: it answers `(next_cursor, va, kind)`, where a negative
-/// first word is a refusal and `moho_abi::survey::DONE` means the walk is over. `ps::collect`'s shape
-/// verbatim, including its termination guarantee for a cursor that does not advance: this function
-/// is total for every reader, which is what makes every case here reachable from a host test.
+/// `read(cursor)` is one `moho_abi::address_space::LIST`: it answers `(next_cursor, va, kind)`, where
+/// a negative first word is a refusal, `moho_abi::survey::DONE` means the walk is over, and the kind
+/// [`UNMAPPED_GAP`] says only where to resume. A page that starts where the last row ends, with
+/// the same kind, widens that row. `ps::collect`'s shape, including its termination guarantee: a
+/// cursor that does not advance, or a page below the cursor asked about, ends the walk as stalled,
+/// so this function is total for every reader, which makes every case here reachable from a host
+/// test.
 ///
 /// # Examples
 ///
 /// ```
 /// use pmap::{MAXIMUM_ROWS, Row, collect};
 ///
-/// // A space of one mapping: cursor 0 yields it, cursor 1 says done.
+/// // Two code pages side by side: each answer names the page and the address after it.
 /// let mut reader = |cursor: u64| match cursor {
-///     0 => (1, 0x0040_0000, moho_abi::address_space::MAP_CODE),
+///     0 => (0x40_1000, 0x40_0000, moho_abi::address_space::MAP_CODE),
+///     0x40_1000 => (0x40_2000, 0x40_1000, moho_abi::address_space::MAP_CODE),
 ///     _ => (moho_abi::survey::DONE as i64, 0, 0),
 /// };
 /// let mut rows = [Row::default(); MAXIMUM_ROWS];
 /// let listing = collect(&mut rows, &mut reader);
 /// assert_eq!(listing.rows().len(), 1);
-/// assert_eq!(listing.rows()[0].va, 0x0040_0000);
+/// assert_eq!((listing.rows()[0].va, listing.rows()[0].end), (0x40_0000, 0x40_2000));
 ///
 /// let mut text = Vec::new();
 /// listing.write_report(&mut |b| text.extend_from_slice(b));
@@ -97,16 +109,26 @@ pub fn collect<'a>(
         if next == moho_abi::survey::DONE {
             break;
         }
-        if next <= cursor {
+        if next <= cursor || (kind != UNMAPPED_GAP && (va < cursor || va >= next)) {
             stalled = true;
             break;
         }
-        if n == rows.len() {
-            truncated = true;
-            break;
+        if kind != UNMAPPED_GAP {
+            let widens = n > 0 && rows[n - 1].end == va && rows[n - 1].kind == kind;
+            if widens {
+                rows[n - 1].end = next;
+            } else if n == rows.len() {
+                truncated = true;
+                break;
+            } else {
+                rows[n] = Row {
+                    va,
+                    end: next,
+                    kind,
+                };
+                n += 1;
+            }
         }
-        rows[n] = Row { va, kind };
-        n += 1;
         cursor = next;
     }
     Listing {
@@ -118,8 +140,7 @@ pub fn collect<'a>(
 }
 
 impl Listing<'_> {
-    /// The rows, in the order the kernel reported them (the space's own log order, not sorted by
-    /// address).
+    /// The rows, in rising address order, as the kernel walks the space's tables.
     pub fn rows(&self) -> &[Row] {
         self.rows
     }
@@ -169,9 +190,11 @@ impl Listing<'_> {
         if !self.is_complete() || self.rows.is_empty() {
             return;
         }
-        out(b"              VA  PERM\n");
+        out(b"         START             END  PERM\n");
         for row in self.rows() {
             write_va(row.va, out);
+            out(b"  ");
+            write_va(row.end, out);
             out(b"  ");
             out(kind_name(row.kind).as_bytes());
             out(b"\n");
@@ -234,10 +257,13 @@ fn write_va(va: u64, out: &mut dyn FnMut(&[u8])) {
 mod tests {
     use super::*;
 
-    /// A reader over a canned space: `entries` in slot order, then done.
-    fn space(entries: &'static [(u64, u64)]) -> impl FnMut(u64) -> (i64, u64, u64) {
-        move |cursor: u64| match entries.get(cursor as usize) {
-            Some(&(va, kind)) => (cursor as i64 + 1, va, kind),
+    const PAGE: u64 = 0x1000;
+
+    /// A reader over a canned space of `(address, kind)` pages, as the kernel answers: the first
+    /// page at or above the cursor and the address after it, then done.
+    fn space(pages: &'static [(u64, u64)]) -> impl FnMut(u64) -> (i64, u64, u64) {
+        move |cursor: u64| match pages.iter().filter(|&&(va, _)| va >= cursor).min() {
+            Some(&(va, kind)) => ((va + PAGE) as i64, va, kind),
             None => (moho_abi::survey::DONE as i64, 0, 0),
         }
     }
@@ -298,6 +324,7 @@ mod tests {
             l.rows()[2],
             Row {
                 va: 0x0060_0000,
+                end: 0x0060_1000,
                 kind: moho_abi::address_space::MAP_READ_ONLY
             }
         );
@@ -331,7 +358,7 @@ mod tests {
     fn a_refusal_halfway_through_discards_the_partial_table() {
         let mut rows = [Row::default(); MAXIMUM_ROWS];
         let l = collect(&mut rows, &mut |cursor| match cursor {
-            0 => (1, 0x0040_0000, moho_abi::address_space::MAP_CODE),
+            0 => (0x40_1000, 0x40_0000, moho_abi::address_space::MAP_CODE),
             _ => (moho_abi::Error::Gone as i64, 0, 0),
         });
         assert!(l.is_refused());
@@ -344,7 +371,7 @@ mod tests {
     fn a_cursor_that_does_not_advance_ends_the_walk() {
         let mut rows = [Row::default(); MAXIMUM_ROWS];
         let l = collect(&mut rows, &mut |_| {
-            (1, 0x0040_0000, moho_abi::address_space::MAP_READ_ONLY)
+            (0x40_1000, 0x40_0000, moho_abi::address_space::MAP_READ_ONLY)
         });
         assert!(l.is_refused());
         assert!(shown(|o| l.write_diagnostics(o)).contains("did not advance"));
@@ -353,10 +380,16 @@ mod tests {
     #[test]
     fn a_buffer_too_small_for_the_space_says_so_and_prints_nothing() {
         let mut rows = [Row::default(); 2];
+        // Pages two apart, so no two merge and every page is a row. The space ends after 64 pages,
+        // so a walk that never fills the buffer finishes and fails instead of running forever.
         let l = collect(&mut rows, &mut |cursor| {
+            let virtual_address = cursor + PAGE;
+            if virtual_address > 128 * PAGE {
+                return (moho_abi::survey::DONE as i64, 0, 0);
+            }
             (
-                cursor as i64 + 1,
-                0x0040_0000 + cursor * 0x1000,
+                (virtual_address + PAGE) as i64,
+                virtual_address,
                 moho_abi::address_space::MAP_READ_WRITE,
             )
         });
@@ -380,9 +413,11 @@ mod tests {
         let out = shown(|o| l.write_report(o));
         let lines: Vec<&str> = out.lines().collect();
         assert_eq!(lines.len(), 3, "header plus two rows: {out}");
-        assert!(lines[0].contains("VA") && lines[0].contains("PERM"));
-        assert!(lines[1].ends_with("0x400000  r-x"), "{}", lines[1]);
-        assert!(lines[2].ends_with("0x500000  rw-"), "{}", lines[2]);
+        assert!(
+            lines[0].contains("START") && lines[0].contains("END") && lines[0].contains("PERM")
+        );
+        assert_eq!(lines[1], "      0x400000        0x401000  r-x");
+        assert_eq!(lines[2], "      0x500000        0x501000  rw-");
         assert_eq!(shown(|o| l.write_diagnostics(o)), "");
     }
 
@@ -425,5 +460,114 @@ mod tests {
         );
         let out = shown(|o| l.write_report(o));
         assert!(out.contains("0x7ffffffff000"), "{out}");
+        assert!(out.contains("0x800000000000"), "{out}");
+    }
+
+    /// **Neighboring pages of one kind are one row**, and a change of kind or a hole starts the
+    /// next (this crate's BUGS once said one row per page).
+    #[test]
+    fn neighbors_of_one_kind_are_one_row() {
+        let mut rows = [Row::default(); MAXIMUM_ROWS];
+        let l = collect(
+            &mut rows,
+            &mut space(&[
+                (0x40_0000, moho_abi::address_space::MAP_CODE),
+                (0x40_1000, moho_abi::address_space::MAP_CODE),
+                (0x40_2000, moho_abi::address_space::MAP_READ_WRITE),
+                (0x40_3000, moho_abi::address_space::MAP_READ_WRITE),
+                (0x40_5000, moho_abi::address_space::MAP_READ_WRITE),
+            ]),
+        );
+        assert_eq!(
+            l.rows(),
+            [
+                Row {
+                    va: 0x40_0000,
+                    end: 0x40_2000,
+                    kind: moho_abi::address_space::MAP_CODE
+                },
+                Row {
+                    va: 0x40_2000,
+                    end: 0x40_4000,
+                    kind: moho_abi::address_space::MAP_READ_WRITE
+                },
+                Row {
+                    va: 0x40_5000,
+                    end: 0x40_6000,
+                    kind: moho_abi::address_space::MAP_READ_WRITE
+                },
+            ]
+        );
+        assert!(l.is_complete());
+    }
+
+    /// A full buffer is not truncation while the next page still widens the last row.
+    #[test]
+    fn a_full_buffer_still_widens_its_last_row() {
+        let mut rows = [Row::default(); 1];
+        let l = collect(
+            &mut rows,
+            &mut space(&[
+                (0x40_0000, moho_abi::address_space::MAP_CODE),
+                (0x40_1000, moho_abi::address_space::MAP_CODE),
+            ]),
+        );
+        assert!(l.is_complete());
+        assert_eq!(l.rows()[0].end, 0x40_2000);
+    }
+
+    /// **A gap answer moves the cursor and adds no row**: the kernel read its budget before a page,
+    /// and the walk resumes where it says.
+    #[test]
+    fn a_gap_answer_only_moves_the_cursor() {
+        let mut rows = [Row::default(); MAXIMUM_ROWS];
+        let l = collect(&mut rows, &mut |cursor| match cursor {
+            0 => (0x20_0000, 0, UNMAPPED_GAP),
+            0x20_0000 => (0x40_0000, 0x20_0000, UNMAPPED_GAP),
+            0x40_0000 => (0x40_1000, 0x40_0000, moho_abi::address_space::MAP_CODE),
+            _ => (moho_abi::survey::DONE as i64, 0, 0),
+        });
+        assert!(l.is_complete());
+        assert_eq!(l.rows().len(), 1);
+        assert_eq!(l.rows()[0].va, 0x40_0000);
+    }
+
+    /// **The cursor is an address, so a space that changes behind it is listed once, upward**: a
+    /// page mapped below the cursor mid-walk is not reported, and none is reported twice (this
+    /// crate's BUGS once said a resumed cursor could land on a recycled log slot).
+    #[test]
+    fn a_change_behind_the_cursor_neither_repeats_nor_rewinds() {
+        let mut pages = vec![
+            (0x40_0000, moho_abi::address_space::MAP_CODE),
+            (0x60_0000, moho_abi::address_space::MAP_READ_WRITE),
+        ];
+        let mut rows = [Row::default(); MAXIMUM_ROWS];
+        let l = collect(&mut rows, &mut |cursor| {
+            let found = pages.iter().filter(|&&(va, _)| va >= cursor).min().copied();
+            // Between calls the owner maps a page behind the cursor and unmaps the one listed.
+            pages.retain(|&(va, _)| va >= cursor);
+            pages.push((0x10_0000, moho_abi::address_space::MAP_READ_ONLY));
+            match found {
+                Some((va, kind)) => ((va + PAGE) as i64, va, kind),
+                None => (moho_abi::survey::DONE as i64, 0, 0),
+            }
+        });
+        assert!(l.is_complete());
+        let starts: Vec<u64> = l.rows().iter().map(|r| r.va).collect();
+        assert_eq!(starts, [0x40_0000, 0x60_0000]);
+    }
+
+    /// **A page below the cursor ends the walk as stalled**, whatever the reader is: the listing
+    /// never goes back.
+    #[test]
+    fn a_page_below_the_cursor_stalls() {
+        let mut rows = [Row::default(); MAXIMUM_ROWS];
+        let l = collect(&mut rows, &mut |cursor| match cursor {
+            0 => (0x40_1000, 0x40_0000, moho_abi::address_space::MAP_CODE),
+            _ => (0x50_0000, 0x40_0000, moho_abi::address_space::MAP_CODE),
+        });
+        assert!(l.is_refused());
+        assert_eq!(l.rows().len(), 1);
+        assert!(shown(|o| l.write_diagnostics(o)).contains("did not advance"));
     }
 }

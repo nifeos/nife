@@ -29,7 +29,9 @@ use crate::sync::atomic::Ordering::{Acquire, Relaxed, Release};
 use crate::sync::atomic::{Atomic, AtomicBool, AtomicPtr, AtomicUsize};
 use crate::sys::alloc::nife::allocation_cache::Cache;
 use crate::sys::pal::nife::moho_abi::system_call as typed;
-use crate::sys::pal::nife::{moho_abi, currentcpuproto, rt, runtimeproto};
+use crate::sys::pal::nife::moho_abi::current_cpu;
+use crate::sys::pal::nife::memory_address_kinds::VirtualCpuAddress;
+use crate::sys::pal::nife::{moho_abi, rt, runtimeproto};
 
 pub type Key = usize;
 pub type Dtor = unsafe extern "C" fn(*mut u8);
@@ -144,8 +146,11 @@ fn main_block() -> *mut Block {
         rtabort!("no memory for the main thread's thread-local block");
     }
     // SAFETY: just made, ours.
-    unsafe { (*block).cpu_page = currentcpuproto::PAGE_VIRTUAL_ADDRESS };
-    let call = typed::thread_control_block::set_thread_pointer(runtimeproto::THREAD_SLOT, block as u64);
+    unsafe { (*block).cpu_page = current_cpu::PAGE_VIRTUAL_ADDRESS.get() };
+    let call = typed::thread_control_block::set_thread_pointer(
+        runtimeproto::THREAD_SLOT,
+        VirtualCpuAddress::new(block as u64),
+    );
     // SAFETY: the trap goes to the kernel, which validates the capability.
     let set = unsafe { rt::trap_call(call)[0] as i64 };
     MAIN.store(block, Release);
@@ -182,7 +187,7 @@ pub fn allocation_cache() -> *mut Cache {
 /// This thread's allowance: how many cores its process may use (§269 fork 7).
 pub fn allowance() -> Option<NonZero<usize>> {
     // SAFETY: a block's page is the one the kernel maps read-only for this thread.
-    let page = unsafe { currentcpuproto::CurrentCpuPage::new((*block()).cpu_page as *const _) };
+    let page = unsafe { current_cpu::CurrentCpuPage::new((*block()).cpu_page as *const _) };
     page.allowance().ok()
 }
 

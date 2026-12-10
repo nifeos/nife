@@ -1,0 +1,31 @@
+Falsifies `kernel::arch::riscv64::interrupt_controller::tests::a_confined_function_raises_only_its_own_identity`.
+
+Architecture: riscv64
+Environment: NIFE_AIA=1
+
+The defect: `msi_entry` writes the entry in basic-translate mode (`M` = 3), pointing the
+window page straight at the hart's interrupt file. Every message still reaches the right
+hart and a write to an ungranted page still faults, but basic-translate forwards the data
+the device wrote, so the disk that writes the victim's identity as data to its own window
+page raises the victim's identity.
+
+Expected to fail: `assert!(!data_forged_victim, "the disk raised identity {victim},
+granted to another requester, by writing it as data to its own window page: the MSI page
+table does not confine it")`.
+
+diff --git a/kernel/src/arch/riscv64/iommu.rs b/kernel/src/arch/riscv64/iommu.rs
+--- a/kernel/src/arch/riscv64/iommu.rs
++++ b/kernel/src/arch/riscv64/iommu.rs
+@@ -429,10 +429,8 @@
+ /// Name: provisional, minted 2026-12-09 (UTC) by milestone/1068-riscv-msi-page-table-forged.
+ fn msi_entry(interrupt_file: u64, identity: u32, notice: u64) -> [u64; 2] {
+     let identity = identity as u64;
+-    [
+-        MSI_ENTRY_VALID_MRIF | (interrupt_file >> 9) << 7,
+-        (identity & 0x3ff) | (notice >> 12) << 10 | ((identity >> 10) & 1) << 60,
+-    ]
++    let _ = (interrupt_file, identity);
++    [1 | 3 << 1 | (notice >> 12) << 10, 0]
+ }
+ 
+ /// **`IOTINVAL` for everything cached under `gscid`**, or under `gscid` at `address` alone: the

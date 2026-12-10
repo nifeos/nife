@@ -17,8 +17,10 @@ use super::*;
 /// Where this process briefly maps the filesystem disk's rings page to read
 /// [`DIRECT_MEMORY_ACCESS_REGION_BASE_PHYSICAL_ADDRESS_WORD_OFFSET`] back out, as
 /// [`RNG_DMA_PEEK_VA`] does for entropy's.
-const DISK_DIRECT_MEMORY_ACCESS_PEEK_VIRTUAL_ADDRESS: u64 =
-    moho_abi::layout::PAIR_PAGES.page(0x0fa0_0000).start();
+const DISK_DIRECT_MEMORY_ACCESS_PEEK_VIRTUAL_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x0fa0_0000))
+    .start()
+    .get();
 
 /// `block_driver`'s block-server role. Must match `components/src/block_driver.rs`'s
 /// `VIRTUAL_IO_BLK_SERVER`.
@@ -26,8 +28,10 @@ const BLOCK_SERVER_ROLE: u64 = 32;
 
 /// Where `block_driver` maps its DMA run. Must match `components/src/block_driver_roles.rs`'s
 /// `DIRECT_MEMORY_ACCESS_BASE_VIRTUAL_ADDRESS`.
-const BLOCK_DRIVER_DIRECT_MEMORY_ACCESS_VIRTUAL_ADDRESS: u64 =
-    moho_abi::layout::PAIR_PAGES.page(0x0090_0000).start();
+const BLOCK_DRIVER_DIRECT_MEMORY_ACCESS_VIRTUAL_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x0090_0000))
+    .start()
+    .get();
 
 /// **The program that serves the boot disk**, an ext4 volume (milestone 1131 (ext4 becomes the
 /// launch store, and Linux reads the image)), as the archive names it. The kernel's
@@ -39,12 +43,16 @@ pub(super) const FILE_SERVER: &str = "ext4_server_program";
 /// Where the file server maps the block channel, the client-window pool above it, and the clock
 /// page. Must match `tools/ext4_server_program/src/main.rs`'s `BLK_PAGE`, `FILE_PAGE` and
 /// `CLOCK_VIRTUAL_ADDRESS`.
-pub(super) const BLOCK_CHANNEL_VIRTUAL_ADDRESS: u64 =
-    moho_abi::layout::SERVICE_WINDOWS.page(0x5000_0000).start();
+pub(super) const BLOCK_CHANNEL_VIRTUAL_ADDRESS: u64 = moho_abi::layout::SERVICE_WINDOWS
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x5000_0000))
+    .start()
+    .get();
 pub(super) const FILE_CHANNEL_VIRTUAL_ADDRESS: u64 =
     BLOCK_CHANNEL_VIRTUAL_ADDRESS + moho_abi::block::MAXIMUM_TRANSFER_BYTES as u64;
-const FILE_SYSTEM_CLOCK_VIRTUAL_ADDRESS: u64 =
-    moho_abi::layout::PAIR_PAGES.page(0x00c0_0000).start();
+const FILE_SYSTEM_CLOCK_VIRTUAL_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x00c0_0000))
+    .start()
+    .get();
 
 /// The file server's heap, which it retypes from its own region. Must match its `HEAP_MAXIMUM`.
 const FILE_SYSTEM_HEAP_PAGES: u64 = 4 * 1024 * 1024 / process_builder::PAGE;
@@ -101,16 +109,22 @@ const DIRECT_BLOCK_DRIVER_GRANTS: [Grant; 4] = [
 ];
 
 /// Where a driver granted direct maps its device's registers, which it reads off its startup page.
-pub(super) const DIRECT_REGISTERS_VIRTUAL_ADDRESS: u64 =
-    moho_abi::layout::PAIR_PAGES.page(0x0100_0000).start();
+pub(super) const DIRECT_REGISTERS_VIRTUAL_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x0100_0000))
+    .start()
+    .get();
 
 /// Where it maps the device's DMA run.
-pub(super) const DIRECT_DATA_PLANE_VIRTUAL_ADDRESS: u64 =
-    moho_abi::layout::PAIR_PAGES.page(0x0200_0000).start();
+pub(super) const DIRECT_DATA_PLANE_VIRTUAL_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x0200_0000))
+    .start()
+    .get();
 
 /// Where it maps the device handoff record.
-pub(super) const DIRECT_HAND_OFF_VIRTUAL_ADDRESS: u64 =
-    moho_abi::layout::PAIR_PAGES.page(0x0300_0000).start();
+pub(super) const DIRECT_HAND_OFF_VIRTUAL_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x0300_0000))
+    .start()
+    .get();
 
 /// What each file server is lent, in its slot order (its heap, the block channel, file
 /// requests, readiness, the clock, the notification bound to its thread that its commit timer

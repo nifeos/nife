@@ -87,6 +87,12 @@ the gap. The queue's own Kani harness proves it keeps the survivors in FIFO orde
 tail back when the last node leaves. The cost is a walk to the victim, on a teardown path. The
 victim is compared by pointer and dereferenced only when the queue holds it.
 
+A third caller knows where its thread waits. A notification's bound receiver is, by
+`bound_receiver`'s test, still linked on the receiver queue it parked on, so its delivery calls
+`remove_receiver_unchecked`, which unlinks it in constant time through `Queue::remove_unchecked`
+without comparing or walking. The delivery runs under the IPC lock and, from a timer, with
+interrupts masked, where a walk past every receiver queued ahead would cost the most.
+
 They are two methods rather than one taking a queue. A single method would make the caller name
 the queue, which means trusting the victim's recorded `WaitRole`. The kernel records a `CALL`
 caller that met no server as a `Reply`, and that caller is on the sender queue, so the role is a
@@ -137,9 +143,14 @@ A deadline at or before `now` is not armed. `arm` answers `ArmVerdict::DueNow` a
 once. Otherwise a deadline that passed between the caller reading the clock and the kernel taking
 the lock would still fire, but a tick late.
 
-The walk fires one due timer per call and the kernel signals it before calling again. That is the
-rescan shape the kernel's region sweeps use: no buffer of fired targets, so no bound on how many
-can fire in one tick.
+The walk is an `ExpiryPass`, which the kernel takes in steps. A step fires the first due timer from
+where the last step stopped, and the kernel signals it before stepping again from just past it. A
+timer that is not due folds its deadline into the pass as the step reads it, and the last step
+returns the exact earliest deadline left. So a pass reads each timer once and signals each due one
+once, linear in the timers however many are due, with no buffer of fired targets. A walk that
+restarts from the first timer after each firing reads `n(n+1)/2` timers when all `n` are due:
+526,848 timer page reads for the kernel's 1,024 timers on one tick, under the lock every core
+needs. The pass takes the cursor shape of the kernel's region sweeps.
 
 ## The address wait queues
 
@@ -204,4 +215,6 @@ every other harness, not proved.
 ### The timer harnesses
 
 They run over three timers. That is enough for the two orders a walk can get wrong: the first due
-timer is not the only one, and a due timer sits between two that are not.
+timer is not the only one, and a due timer sits between two that are not. Three timers are also
+enough for the read bound: a pass that rereads after a firing reads four or more, and the harness
+requires exactly three.

@@ -50,6 +50,20 @@ pub struct Region {
     /// address space or a thread control block, so a claim is refused until the caller has torn the
     /// objects down and called [`unpin`](RegionTable::unpin).
     pub(super) pinned: bool,
+    /// **How many frame runs are carved from this region and not yet named by a capability**: a
+    /// [`retype_run_in_flight`](RegionTable::retype_run_in_flight) the caller has not yet ended
+    /// with [`end_run_in_flight`](RegionTable::end_run_in_flight). A claim is refused while it is
+    /// above zero, so no run is freed between its carve and the capability that names it. A count
+    /// rather than a bool, because two callers may each hold a run of one region, and kept apart
+    /// from `pinned`, which the reclaim clears wholesale once it has reaped the objects. Name:
+    /// provisional.
+    pub(super) runs_in_flight: u32,
+    /// **A reclaim of this region has begun**: [`close`](RegionTable::close) set it, and nothing
+    /// clears it, since the region leaves the table at its claim. While it is set no object
+    /// creation and no split lands in this region or in any region below it, because each walks
+    /// its ancestors in the same borrow that carves the page. Frame runs are not refused: the
+    /// claim kills every name before the revoke. Name: provisional.
+    pub(super) closing: bool,
     /// The region this one was split out of, or [`NO_PARENT`].
     pub(super) parent: RegionKey,
     /// **How many live children were split off this region.** A count rather than a bool, so a

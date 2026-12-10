@@ -599,7 +599,10 @@ struct SpawnedTerminal {
 
 /// Where `framebuffer_driver` finds the covered part of the aperture, a service window on the
 /// address-space map. Must match `components/src/framebuffer_driver.rs`'s `APERTURE_VA`.
-const SCREEN_APERTURE_VA: u64 = moho_abi::layout::SERVICE_WINDOWS.page(0x5800_0000).start();
+const SCREEN_APERTURE_VA: u64 = moho_abi::layout::SERVICE_WINDOWS
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x5800_0000))
+    .start()
+    .get();
 
 /// The most aperture pages this wiring maps: everything from [`SCREEN_APERTURE_VA`] to the end of
 /// its band, 128 MiB, which holds a 7680x4320 screen of four-byte pixels.
@@ -609,7 +612,7 @@ const SCREEN_APERTURE_VA: u64 = moho_abi::layout::SERVICE_WINDOWS.page(0x5800_00
 /// 3840x2160 one is 8,100 pages, for 16 tables and 48 record pages. A larger screen gets a
 /// terminal over the rows that fit (see [`start_screen_terminal`]).
 const MAXIMUM_APERTURE_PAGES: u64 =
-    (moho_abi::layout::SERVICE_WINDOWS.end() - SCREEN_APERTURE_VA) / FRAME_BYTES;
+    (moho_abi::layout::SERVICE_WINDOWS.end().get() - SCREEN_APERTURE_VA) / FRAME_BYTES;
 
 // The firmware screen driver's capability table. Must match components/src/framebuffer_driver.rs.
 const SCREEN_SLOT_REPORT: u64 = 0;
@@ -794,7 +797,7 @@ impl TerminalWiring {
             for (k, &b) in chunk.iter().enumerate() {
                 w1 |= (b as u64) << (8 * k);
             }
-            let w0 = terminal_contract::request(terminal_contract::Operation::BYTES, chunk.len())
+            let w0 = moho_abi::terminal::request(moho_abi::terminal::Operation::BYTES, chunk.len())
                 .expect("a count the operation takes");
             assert_eq!(
                 crate::sched::ipc_call(self.term, [w0, w1])[0],

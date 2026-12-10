@@ -36,6 +36,7 @@ section-list	1	-	-	1	-	code	the section list (script/lint's sections are a revie
 -	0	x86_64	-	0	x86_64	code	clippy: kernel --features xhci_port_probe (x86_64, the binary only; see the note above)
 -	0	x86_64	-	0	x86_64	code	clippy: components --features xhci_port_probe (x86_64)
 -	0	x86_64_user	-	0	x86_64_user	code	clippy: user + user_mode_runtime (x86_64)
+-	0	riscv64	-	0	riscv64	code	clippy: kernel --features board,bench_driver_under_test (riscv64, the binary only)
 -	0	x86_64	-	0	x86_64	code	clippy: kernel --features watchdog_probe (x86_64)
 -	0	uefi	-	0	uefi	code	uefi_loader: build the three kernels the boot files embed (see the note above)
 -	0	uefi	-	0	uefi	code	clippy: uefi_loader --features uefi (x86_64-unknown-uefi)

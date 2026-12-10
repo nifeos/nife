@@ -30,19 +30,28 @@ use crate::sync::{InterruptSafeMutualExclusionLock, rank};
 
 /// Where a direct driver's register window starts. The driver reads it from the startup page.
 const REGISTERS_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_0100_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0100_0000,
+    ))
+    .start()
+    .get();
 
 /// Where a direct driver's DMA region starts. The driver reads it from the startup page.
 const DMA_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_0200_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0200_0000,
+    ))
+    .start()
+    .get();
 
 /// Where a direct driver's device handoff record sits, one read-only page past the largest DMA
 /// region a starter grants (the GPU's). The driver reads it from the startup page.
 const HAND_OFF_VIRTUAL_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_0300_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0300_0000,
+    ))
+    .start()
+    .get();
 
 /// The most DMA pages a direct grant carries, so the mappings fit a fixed array: the block server's
 /// rings page and its transfer pages.

@@ -64,7 +64,7 @@ const EXTRA_STACK_PAGES: u64 = 7;
 /// An ELF header, one `PT_LOAD` and `BODY` bytes of code: a single executable page at the image
 /// base, holding the entry point. Enough for `static_elf::Elf::parse`, which is all the loader needs; the child is never started.
 fn forge(out: &mut [u8; EHDR + PHDR + BODY]) {
-    let base = moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS;
+    let base = moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS.get();
     out[0..4].copy_from_slice(b"\x7fELF");
     out[4] = 2; // 64-bit
     out[5] = 1; // little-endian
@@ -98,7 +98,7 @@ fn start(_arg0: u64, _arg1: u64, _arg2: u64) -> ! {
         if frame < 0
             || !user_mode_runtime::map_page_frame(
                 frame as u64,
-                moho_abi::layout::STACK_TOP_PAGE_VIRTUAL_ADDRESS - k * PAGE,
+                moho_abi::layout::STACK_TOP_PAGE_VIRTUAL_ADDRESS.get() - k * PAGE,
                 true,
                 MEMORY_REGION,
             )
@@ -142,12 +142,12 @@ fn build_then_reach() -> ! {
     // filled the child's code page: the cursor starts at the window's base, and nothing else here
     // maps scratch before the build.
     let va = SCRATCH_WINDOW.start();
-    send(REPORT, REPORT_BUILT, va, 0);
+    send(REPORT, REPORT_BUILT, va.get(), 0);
     // SAFETY: deliberately not. With slot 3 this page was given up and the store faults, which is
     // the point; without it the page is the child's code frame, mapped read/write in our window,
     // and one byte of a never-started child is ours to spoil.
-    unsafe { core::ptr::write_volatile(va as *mut u8, 0xA5) };
-    send(REPORT, REPORT_WRITE_LANDED, va, 0);
+    unsafe { core::ptr::write_volatile(va.get() as *mut u8, 0xA5) };
+    send(REPORT, REPORT_WRITE_LANDED, va.get(), 0);
     exit()
 }
 

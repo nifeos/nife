@@ -19,19 +19,25 @@ pub use startup_page_contract::WindowKind;
 /// address space, and neither has another window here.
 ///
 /// Name: provisional, minted 2026-11-28 (UTC) by lane/811-supervision-on-boot.
-pub const PLAN_VIRTUAL_ADDRESS: u64 = RUNTIME_WINDOWS.page(0x3000_0000).start();
+pub const PLAN_VIRTUAL_ADDRESS: u64 = RUNTIME_WINDOWS
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x3000_0000))
+    .start()
+    .get();
 
 /// Where `root_supervisor`'s images start: `spawner`'s, then `sub_server_supervisor`'s, then each
 /// supervised program's, each on its own page boundary ([`TreePlan::image_offsets`]).
 ///
 /// Name: provisional, minted 2026-11-28 (UTC) by lane/811-supervision-on-boot.
-pub const IMAGES_VIRTUAL_ADDRESS: u64 = RUNTIME_WINDOWS.page(0x3010_0000).start();
+pub const IMAGES_VIRTUAL_ADDRESS: u64 = RUNTIME_WINDOWS
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x3010_0000))
+    .start()
+    .get();
 
 /// The most bytes the images may span, so the last one ends inside the runtime band.
 ///
 /// Name: provisional, minted 2026-11-28 (UTC) by lane/811-supervision-on-boot.
 pub const IMAGES_SPAN_MAXIMUM: u64 =
-    moho_abi::layout::RUNTIME_WINDOWS.end() - IMAGES_VIRTUAL_ADDRESS;
+    moho_abi::layout::RUNTIME_WINDOWS.end().get() - IMAGES_VIRTUAL_ADDRESS;
 
 /// The most programs one tree supervises: the Non-Volatile Memory Express (NVMe) arm's four and
 /// the clock service. Each costs
@@ -879,7 +885,7 @@ mod tests {
         assert!(plan.supervise(fits));
         assert_eq!(
             IMAGES_VIRTUAL_ADDRESS + plan.images_span(),
-            moho_abi::layout::RUNTIME_WINDOWS.end()
+            moho_abi::layout::RUNTIME_WINDOWS.end().get()
         );
         let mut page = [0u8; PLAN_BYTES];
         plan.encode(&mut page);

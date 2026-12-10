@@ -454,6 +454,57 @@ fn unknown_codes_are_invalid() {
     }
 }
 
+/// **A closed handle sent again after its slot is reused names nothing**: the slot's generation
+/// moved on at the close, so the old handle is a bad handle rather than the newer file the slot now
+/// holds.
+#[test]
+fn a_closed_handle_is_refused_after_its_slot_is_reused() {
+    let mut c = Client::new();
+    let open = |c: &mut Client, path: &[u8]| {
+        c.named(
+            file_system::Operation::OPEN,
+            file_system::ROOT,
+            path,
+            rights::READ,
+        )
+        .0 as u64
+    };
+    let old = open(&mut c, b"docs/a.txt");
+    assert_eq!(c.call(file_system::Operation::CLOSE, old, 0, 0).0, 0);
+    let new = open(&mut c, b"docs/b.txt");
+    assert_ne!(new, old, "the reopened slot carries a new generation");
+    assert_eq!(new & 0xff, old & 0xff, "the slot is reused");
+    for operation in [
+        file_system::Operation::FSTAT,
+        file_system::Operation::READ,
+        file_system::Operation::CLOSE,
+    ] {
+        assert_eq!(
+            c.call(operation, old, 0, 0).0,
+            error_word(BAD_HANDLE),
+            "{operation:?} on the closed handle"
+        );
+    }
+    assert!(c.call(file_system::Operation::FSTAT, new, 0, 0).0 >= 0);
+    assert!(new != file_system::NEVER_MINTED_HANDLE);
+}
+
+/// **No handle is the never-minted value**, and a request naming it is a bad handle.
+#[test]
+fn the_never_minted_handle_names_nothing() {
+    let mut c = Client::new();
+    assert_eq!(
+        c.call(
+            file_system::Operation::FSTAT,
+            file_system::NEVER_MINTED_HANDLE,
+            0,
+            0
+        )
+        .0,
+        error_word(BAD_HANDLE)
+    );
+}
+
 #[test]
 fn open_reads_a_file_by_path() {
     let mut c = Client::new();
@@ -719,7 +770,7 @@ fn volume_statistics_and_modification_times() {
     assert_eq!(n as usize, volume_statistics::RECORD_BYTES);
     assert_eq!(
         volume_statistics::decode(&c.window).map(|s| (
-            s.block_bytes,
+            s.block_size_bytes,
             s.total_blocks,
             s.free_blocks
         )),
@@ -897,6 +948,161 @@ fn sectors_read_from_any_offset_within_a_block() {
     .unwrap();
     assert_eq!(sectors.sector_size_bytes(), 4096);
     assert_eq!(sectors.sectors(), 1);
+}
+
+/// A writable device in memory that logs each request it gets: `(write, first block, blocks)`.
+/// It moves several blocks in one request, as the confined server's block channel does.
+struct Disk {
+    bytes: Vec<u8>,
+    requests: Vec<(bool, u64, usize)>,
+}
+
+impl Disk {
+    fn new(blocks: u64) -> Self {
+        Disk {
+            bytes: (0..blocks * block::BLOCK_BYTES as u64)
+                .map(device_byte)
+                .collect(),
+            requests: Vec::new(),
+        }
+    }
+
+    fn range(&self, first: u64, length: usize) -> Result<core::ops::Range<usize>, ErrorNumber> {
+        let start = first as usize * block::BLOCK_BYTES;
+        if !length.is_multiple_of(block::BLOCK_BYTES) || start + length > self.bytes.len() {
+            return Err(INPUT_OUTPUT_ERROR);
+        }
+        Ok(start..start + length)
+    }
+}
+
+impl BlockDevice for Disk {
+    fn read_block(
+        &mut self,
+        index: u64,
+        out: &mut [u8; block::BLOCK_BYTES],
+    ) -> Result<(), ErrorNumber> {
+        self.read_blocks(index, out)
+    }
+
+    fn size_bytes(&self) -> u64 {
+        self.bytes.len() as u64
+    }
+
+    fn write_block(
+        &mut self,
+        index: u64,
+        data: &[u8; block::BLOCK_BYTES],
+    ) -> Result<(), ErrorNumber> {
+        self.write_blocks(index, data)
+    }
+
+    fn flush(&mut self) -> Result<u64, ErrorNumber> {
+        Ok(0)
+    }
+
+    fn logical_block_size_bytes(&mut self) -> Result<u32, ErrorNumber> {
+        Ok(512)
+    }
+
+    fn read_blocks(&mut self, first: u64, out: &mut [u8]) -> Result<(), ErrorNumber> {
+        // A request for no blocks never advances `Sectors`' loop; failing here turns a wrong run
+        // test into a failed test, not a hang.
+        assert!(!out.is_empty(), "a block request for no blocks");
+        let range = self.range(first, out.len())?;
+        self.requests
+            .push((false, first, out.len() / block::BLOCK_BYTES));
+        out.copy_from_slice(&self.bytes[range]);
+        Ok(())
+    }
+
+    fn write_blocks(&mut self, first: u64, data: &[u8]) -> Result<(), ErrorNumber> {
+        assert!(!data.is_empty(), "a block request for no blocks");
+        let range = self.range(first, data.len())?;
+        self.requests
+            .push((true, first, data.len() / block::BLOCK_BYTES));
+        self.bytes[range].copy_from_slice(data);
+        Ok(())
+    }
+}
+
+impl Sectors<Disk> {
+    fn requests(&self) -> &[(bool, u64, usize)] {
+        &self.device().requests
+    }
+}
+
+/// **A run of whole blocks is one device request.** A read from inside block 0 to inside block 3
+/// takes block 0 and block 3 alone, through the kept block, and blocks 1 and 2 in one request; a
+/// lone whole block is still one block's request.
+#[test]
+fn sectors_read_a_run_of_whole_blocks_in_one_request() {
+    let mut sectors = Sectors::mount(Disk::new(4)).unwrap();
+    let mut out = vec![0u8; 4 * block::BLOCK_BYTES];
+    sectors.read(3, 27, &mut out).unwrap();
+    assert_eq!(out[..27 * 512], device_bytes(3, 27)[..]);
+    assert_eq!(
+        sectors.requests(),
+        [(false, 0, 1), (false, 1, 2), (false, 3, 1)]
+    );
+    sectors.read(8, 8, &mut out).unwrap();
+    assert_eq!(out[..4096], device_bytes(8, 8)[..]);
+    assert_eq!(sectors.requests()[3..], [(false, 1, 1)]);
+}
+
+/// **A write of whole blocks is one device request, and the kept block follows it.** The last
+/// block written is kept, so reading it back asks the device nothing; a block before it is read
+/// from the device, which holds what was written.
+#[test]
+fn sectors_write_a_run_of_whole_blocks_in_one_request() {
+    let mut sectors = Sectors::mount(Disk::new(4)).unwrap();
+    let data: Vec<u8> = (0..3 * block::BLOCK_BYTES)
+        .map(|i| (i % 253) as u8)
+        .collect();
+    // Sectors 8 to 31: blocks 1, 2 and 3, whole.
+    sectors.write(8, 24, &data).unwrap();
+    assert_eq!(sectors.requests(), [(true, 1, 3)]);
+    let mut out = vec![0u8; block::BLOCK_BYTES];
+    sectors.read(24, 8, &mut out).unwrap();
+    assert_eq!(out[..], data[2 * block::BLOCK_BYTES..]);
+    assert_eq!(sectors.requests().len(), 1);
+    sectors.read(8, 8, &mut out).unwrap();
+    assert_eq!(out[..], data[..block::BLOCK_BYTES]);
+    assert_eq!(sectors.requests()[1..], [(false, 1, 1)]);
+    // A write that starts inside block 0 and ends inside block 3 reads both ends first.
+    sectors.write(4, 24, &data).unwrap();
+    assert_eq!(
+        sectors.requests()[2..],
+        [
+            (false, 0, 1),
+            (true, 0, 1),
+            (true, 1, 2),
+            (false, 3, 1),
+            (true, 3, 1)
+        ]
+    );
+    let mut whole = vec![0u8; 4 * block::BLOCK_BYTES];
+    sectors.read(0, 32, &mut whole).unwrap();
+    assert_eq!(whole[2048..2048 + 24 * 512], data[..24 * 512]);
+    assert_eq!(whole[..2048], device_bytes(0, 4)[..]);
+}
+
+/// **The one-block defaults refuse a length that is not whole blocks**, rather than drop its tail.
+#[test]
+fn the_default_multi_block_requests_refuse_a_partial_block() {
+    let mut device = Device {
+        blocks: 2,
+        reads: 0,
+    };
+    let mut out = vec![0u8; block::BLOCK_BYTES + 512];
+    assert_eq!(device.read_blocks(0, &mut out), Err(INPUT_OUTPUT_ERROR));
+    assert_eq!(device.reads, 0);
+    out.truncate(2 * block::BLOCK_BYTES - 512);
+    out.resize(2 * block::BLOCK_BYTES, 0);
+    device.read_blocks(0, &mut out).unwrap();
+    assert_eq!(out[..], device_bytes(0, 16)[..]);
+    assert_eq!(device.reads, 2);
+    assert_eq!(device.write_blocks(0, &out[..512]), Err(INPUT_OUTPUT_ERROR));
 }
 
 #[test]

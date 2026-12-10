@@ -48,7 +48,6 @@ WAIVERS = {
     "domain_name_resolution_contract": (1, PENDING),
     "globally_unique_id_partition_table": (21, PENDING),
     "machine_statistics_contract": (1, PENDING),
-    "socket_contract": (2, PENDING),
 }
 
 URL_KEYS = ("repository", "homepage", "documentation")

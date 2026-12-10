@@ -17,20 +17,10 @@
 
 #![no_std]
 
-/// The version of the entry registers and link layout a program starts with: 1. A break bumps it,
-/// with the dated ledger entry the interface-stability discipline owes; an addition an older peer
-/// ignores does not.
-///
-/// Name: ratified 2026-11-20 (UTC); first minted, minted 2026-11-01 (UTC) by lane lane/956-interface-ids-for-the-owed-formats.
-pub const VERSION: u32 = 1;
-
-/// This interface's identity in a program's `INTERFACES` note: 20, naming the entry registers and
-/// link layout a program starts with. The number is this interface's for good: no other interface
-/// takes it, and a format change is a new version, never a new number. A program declares the
-/// pair of this id and [`VERSION`].
-///
-/// Name: ratified 2026-11-20 (UTC); first minted, minted 2026-11-01 (UTC) by lane lane/956-interface-ids-for-the-owed-formats.
-pub const INTERFACE_ID: u64 = 20;
+// The entry registers and link layout (interface 20) are `moho_abi::program_start`'s; this crate's
+// `link.ld` and entry implement version 1 of them, so a program that links this crate links that
+// interface and declares it. A version bump there fails the build here until both follow.
+const _: () = assert!(moho_abi::program_start::VERSION == 1);
 
 pub mod child_stub;
 pub mod entropy;

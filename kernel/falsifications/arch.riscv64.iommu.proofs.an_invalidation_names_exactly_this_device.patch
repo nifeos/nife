@@ -1,0 +1,26 @@
+Falsifies `kernel::arch::riscv64::iommu::proofs::an_invalidation_names_exactly_this_device`.
+
+The defect: `iotinval_gscid` shifts the GSCID by `TA_PSCID_SHIFT`, the shift of the PSCID
+field in `ta`, which sits a screen above and is the other soft-context id this driver
+writes. In `IOTINVAL` that position is the command's own `PSCID` field, bits [31:12], and
+`GSCID` is at [59:44]. The command then names GSCID 0 and carries a PSCID with `PSCV`
+clear: it invalidates nothing of this device's, so a revoked MSI entry stays cached and
+the device keeps raising the identity it lost.
+
+Expected to fail: `assert!((dword0 >> 44) & 0xffff == gscid as u64, "GSCID is exactly this
+device's")`, and `no other field is set`.
+
+The sibling harnesses stay green under this patch: none of them builds a command.
+
+diff --git a/kernel/src/arch/riscv64/iommu.rs b/kernel/src/arch/riscv64/iommu.rs
+--- a/kernel/src/arch/riscv64/iommu.rs
++++ b/kernel/src/arch/riscv64/iommu.rs
+@@ -449,7 +449,7 @@
+     };
+     let dword0 = opcode
+         | CMD_IOTINVAL_GSCID_VALID
+-        | (gscid as u64) << CMD_IOTINVAL_GSCID_SHIFT
++        | (gscid as u64) << TA_PSCID_SHIFT
+         | if address.is_some() {
+             CMD_IOTINVAL_ADDRESS_VALID
+         } else {

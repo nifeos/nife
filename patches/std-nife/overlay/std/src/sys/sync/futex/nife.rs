@@ -15,6 +15,7 @@
 
 use crate::sync::atomic::Atomic;
 use crate::sync::atomic::Ordering::Relaxed;
+use crate::sys::pal::nife::memory_address_kinds::VirtualCpuAddress;
 use crate::sys::pal::nife::{moho_abi, rt, runtimeproto};
 use crate::time::Duration;
 
@@ -30,11 +31,11 @@ const FLAGS: u64 = moho_abi::address_wait::PRIVATE | moho_abi::address_wait::WID
 /// builder, given the futex word's address, the flags and its third word. A negative answer is the
 /// kernel's refusal; the callers below treat every refusal as "no kernel wait here".
 fn invoke<A>(
-    method: fn(u64, u64, u64, u64) -> moho_abi::system_call::Call<A>,
+    method: fn(u64, VirtualCpuAddress, u64, u64) -> moho_abi::system_call::Call<A>,
     futex: &Atomic<u32>,
     word: u64,
 ) -> i64 {
-    let call = method(runtimeproto::SPACE_SLOT, futex.as_ptr() as u64, FLAGS, word);
+    let call = method(runtimeproto::SPACE_SLOT, VirtualCpuAddress::new(futex.as_ptr() as u64), FLAGS, word);
     // SAFETY: the trap goes to the kernel, which checks the capability names this program's own
     // space and that the word is a 4-aligned, mapped user address, which an `Atomic<u32>` is.
     unsafe { rt::trap_call(call)[0] as i64 }

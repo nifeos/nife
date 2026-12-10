@@ -7,16 +7,14 @@ The defect: a pass waits for a member that is parked, killed and off its core, w
 Expected to fail: "a stranded member held its process's region".
 
 diff --git a/kernel/src/sched/process.rs b/kernel/src/sched/process.rs
+index 46ccb05761..b62eb5c313 100644
 --- a/kernel/src/sched/process.rs
 +++ b/kernel/src/sched/process.rs
-@@ -519,7 +519,9 @@ pub(super) fn reap_region(sched: &mut IpcTables, base: u64, end_: u64) {
-                     && elsewhere(processes, t, base, end_)
-             })
-             .map(|t| t.id);
--        let Some(tid) = stranded else { break };
-+        let Some(tid) = stranded.filter(|_| false) else {
-+            break;
-+        };
-         finish_blocked_resident(sched, tid);
-         report_if_supervised(sched, tid);
-     }
+@@ -286,6 +286,7 @@ fn end_members(
+                 && !t.handshake.on_cpu
+                 && !t.handshake.wake_pending
+                 && !t.being_reaped
++                && !t.killed
+             {
+                 Some(MemberEnd::Finish)
+             } else if is_running(t) {

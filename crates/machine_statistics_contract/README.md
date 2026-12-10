@@ -28,7 +28,7 @@ The page is never ambient: a program holds it only by grant. A parent maps it re
   can see, a defined growth slot included, raises the breaking part and re-mints the magic's
   digit, which a compile-time assertion holds equal to it.
 - `PROCESSOR_LINES` is part of the page's identity. A compile-time assertion keeps it equal to
-  `current_cpu_contract::CPU_ID_BOUND`, so a change to that bound fails this crate's build until
+  `moho_abi::current_cpu::CPU_ID_BOUND`, so a change to that bound fails this crate's build until
   the version moves too.
 - Each word is an `AtomicU64` the writer updates in place, one writer per word, with relaxed stores
   and no sequence counter. A reader loads the words one at a time, so the words are not consistent

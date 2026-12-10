@@ -25,7 +25,7 @@ mod verification;
 #[cfg(kani)]
 use ceilings::COUNTED_KINDS;
 pub use ceilings::{CeilingReached, Ceilings, Counted};
-pub use claim::DestroyClaim;
+pub use claim::{DescendantRemoval, DestroyClaim};
 pub use object_kind::ObjectKind;
 pub use page_use::PageUse;
 use region::Spent;

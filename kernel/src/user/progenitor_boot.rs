@@ -81,6 +81,8 @@ pub fn boot_progenitor(archive: &'static [u8]) -> Result<crate::thread::ThreadId
     );
 
     let (ramdisk_start, ramdisk_len) = memory::initial_ramdisk_region().expect("no archive");
+    // Before anything maps it: a larger archive would run over the next runtime window.
+    require_initial_ramdisk_fits(ramdisk_len);
     let ramdisk_pages = ramdisk_len.div_ceil(FRAME_BYTES);
     let elf = measured_progenitor(archive)?;
 
@@ -236,7 +238,7 @@ fn progenitor_address_space(
     for i in 0..ramdisk_pages {
         space
             .map_physical(
-                INITIAL_RAMDISK_VIRTUAL_ADDRESS + i * FRAME_BYTES,
+                INITIAL_RAMDISK_VIRTUAL_ADDRESS.get() + i * FRAME_BYTES,
                 ramdisk_start + i * FRAME_BYTES,
                 Flags::user_read_only_data(),
                 crate::revoke::PageMapSource::NoCapability,

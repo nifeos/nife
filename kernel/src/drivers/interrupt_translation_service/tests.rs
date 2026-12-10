@@ -243,14 +243,10 @@ fn a_message_wakes_the_driver_its_lpi_is_routed_to() {
         WOKE.store(true, Ordering::SeqCst);
     })
     .expect("spawn failed");
-    let deadline = crate::arch::timer::now() + 2 * crate::arch::timer::frequency();
-    while crate::sched::is_thread_present(receiver) {
-        assert!(
-            crate::arch::timer::now() < deadline,
-            "LPI {interrupt} did not wake its driver"
-        );
-        crate::sched::yield_now();
-    }
+    assert!(
+        crate::user::wait_for(|| !crate::sched::is_thread_present(receiver)),
+        "LPI {interrupt} did not wake its driver"
+    );
     assert!(WOKE.load(Ordering::SeqCst));
     crate::sched::reclaim_region(region).expect("test region would not reclaim");
     assert!(taken, "the second message was lost");

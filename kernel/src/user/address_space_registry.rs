@@ -100,7 +100,7 @@ impl BoundSpace {
             // the space is dropped only after its thread can never be switched in again (this
             // type's own doc). The caller is the one core switching this thread in, so it is the
             // only writer for as long as the store takes.
-            unsafe { current_cpu_contract::publish(kernel_va as *mut _, cpu) };
+            unsafe { moho_abi::current_cpu::publish(kernel_va as *mut _, cpu) };
         }
     }
 }
@@ -178,7 +178,7 @@ pub fn user_address_space_create(region: u64) -> Result<u64, moho_abi::Error> {
         // Attached when a TCB binds the space (`bind_user_address_space`): most callers of this
         // system call never run a thread, and some are sized to the page.
         current_cpu_page: None,
-        thread_pages: [0; current_cpu_contract::THREAD_PAGE_SLOTS],
+        thread_pages: [0; moho_abi::current_cpu::THREAD_PAGE_SLOTS],
         thread_pages_made: 0,
         thread_pages_in_use: 0,
     };
@@ -233,13 +233,12 @@ pub fn user_address_space_map(
 
 /// The root table of a space the registry names, bound or not.
 ///
-/// Built for tests (so a walker can ask what a space really maps) and now also
-/// `moho_abi::address_space::LIST`'s way in (milestone 126 (the `procps` package)'s `pmap`, DECISIONS §114 (`pmap` gets its listing)): the system call handler
-/// resolves the capability's `name` to a root here before consulting `revoke::list_mapping` and
-/// `arch::mmu::translate_at`. `None` once the space is gone: its thread was reaped or its region
-/// destroyed (§249). A `LIST` against a capability that outlived its space reads as "nothing to
-/// report," the same as an empty space, because the capability itself was never refused and the
-/// kernel has nothing left to say about where it used to point.
+/// For tests, so a walker can ask what a space really maps. `None` once the space is gone: its
+/// thread was reaped or its region destroyed (§249). The root is only a number once the lock
+/// drops: the space can die and its root page go to another space, so a caller that acts on the
+/// root resolves it under [`with_user_address_space`] instead, as `moho_abi::address_space::LIST`
+/// does.
+#[cfg(any(test, feature = "system_tests"))]
 pub fn user_address_space_root(name: u64) -> Option<u64> {
     USER_SPACES
         .lock()
@@ -296,14 +295,14 @@ pub(crate) fn bind_user_address_space(
 /// process) fork 6): the lowest free slot, its page made and mapped read-only if the slot has
 /// never been used, and rebuilt (unscheduled, with today's allowance) if it has. Returns
 /// `(slot, user address, kernel address)`. `None` when every slot is taken, which is the
-/// per-process thread limit (`current_cpu_contract::THREAD_PAGE_SLOTS`), or no frame or table can
+/// per-process thread limit (`moho_abi::current_cpu::THREAD_PAGE_SLOTS`), or no frame or table can
 /// be had.
 pub(crate) fn take_thread_page(name: u64) -> Option<(u8, u64, u64)> {
     let mut spaces = USER_SPACES.lock();
     let space = &mut spaces.get_mut(space_entry(name))?.space;
     let k = (!space.thread_pages_in_use).trailing_zeros() as usize;
-    let va = current_cpu_contract::thread_page_virtual_address(k)?;
-    let bytes = current_cpu_contract::build_page_with(
+    let va = moho_abi::current_cpu::thread_page_virtual_address(k)?;
+    let bytes = moho_abi::current_cpu::build_page_with(
         core::num::NonZeroU64::new(u64::from(crate::smp::online_harts_mask().count_ones())),
         core::num::NonZeroU64::new(crate::arch::timer::TICK_HERTZ),
     );
@@ -317,7 +316,7 @@ pub(crate) fn take_thread_page(name: u64) -> Option<(u8, u64, u64)> {
         let kernel_va = mmu::phys_to_virt(frame.physical_address());
         if space
             .map_physical(
-                va,
+                va.get(),
                 frame.physical_address(),
                 Flags::user_read_only_data(),
                 crate::revoke::PageMapSource::NoCapability,
@@ -337,7 +336,7 @@ pub(crate) fn take_thread_page(name: u64) -> Option<(u8, u64, u64)> {
         core::ptr::copy_nonoverlapping(bytes.as_ptr(), kernel_va as *mut u8, bytes.len());
     }
     space.thread_pages_in_use |= 1 << k;
-    Some((k as u8, va, kernel_va))
+    Some((k as u8, va.get(), kernel_va))
 }
 
 /// **Give a thread's current-CPU page slot back** when the thread is reaped (milestone 812). The
@@ -393,36 +392,44 @@ pub fn take_user_address_space(name: u64) -> Option<AddressSpace> {
 /// case). Each removed space drops here; its memory comes back at the enclosing `reclaim_region`.
 ///
 /// It takes an unbound space rooted in `[base, end)`, a bound space whose holder is gone, and a
-/// bound space rooted in the span whose thread is a corpse no core stands on. A bound space whose
-/// thread can still run is left alone (milestone 765 (a destroyed region cannot free the root a
-/// running thread walks)). See nifeos/record:notes/user-address-spaces.md.
+/// bound space rooted in the span whose thread is a corpse no core stands on
+/// (`address_space_sweep::sweep_takes`). A bound space whose thread can still run is left alone
+/// (milestone 765 (a destroyed region cannot free the root a running thread walks)). See
+/// nifeos/record:notes/user-address-spaces.md.
 ///
-/// Takes the registry lock and, under it, `IPC_TABLES` once per scan (61 then 60). Never
+/// Each victim is chosen and removed under one hold of the registry's lock, so a concurrent
+/// [`bind_user_address_space`] either binds the space first, and the sweep then sees a holder that
+/// can run, or finds the name dead. The scan resumes at the slot after each victim, so one sweep
+/// examines each entry at most once.
+///
+/// Takes the registry lock and, under it, `IPC_TABLES` once per victim (61 then 60). Never
 /// drops an `AddressSpace` under either.
 pub(crate) fn reap_address_spaces_in_region(base: u64, end: u64) {
+    use address_space_sweep::Holding;
+    let mut cursor = 0;
     loop {
-        let victim = {
-            let spaces = USER_SPACES.lock();
+        // The registry's lock first, then `IPC_TABLES` under it (61 above 60). Both are released
+        // at the end of this block, before the victim drops.
+        let taken = {
+            let mut spaces = USER_SPACES.lock();
             crate::sched::with_holders(|binder| {
-                spaces.iter().find_map(|(name, entry)| {
+                address_space_sweep::take_next(&mut *spaces, cursor, |entry| {
                     let root = entry.space.root.physical_address();
-                    let in_span = base <= root && root < end;
-                    let goes = match entry.bound {
-                        None => in_span,
+                    let holding = match entry.bound {
+                        None => Holding::Unbound,
                         Some(holder) => match binder(holder) {
-                            crate::sched::Binder::Gone => true,
-                            crate::sched::Binder::Corpse => in_span,
-                            crate::sched::Binder::CanRun => false,
+                            crate::sched::Binder::Gone => Holding::Gone,
+                            crate::sched::Binder::Corpse => Holding::Corpse,
+                            crate::sched::Binder::CanRun => Holding::CanRun,
                         },
                     };
-                    goes.then_some(name)
+                    address_space_sweep::sweep_takes(holding, base <= root && root < end)
                 })
             })
         };
-        let Some(name) = victim else { break };
-        // `remove` returns the entry; the registry lock is released at the `;`, then the space drops.
-        let space = USER_SPACES.lock().remove(name);
-        drop(space);
+        let Some((slot, victim)) = taken else { break };
+        cursor = slot + 1;
+        drop(victim);
     }
 }
 
@@ -457,7 +464,7 @@ mod tests {
                 asid: 0,
                 backing: Backing::Lent(PLACEHOLDER_REGION),
                 current_cpu_page: None,
-                thread_pages: [0; current_cpu_contract::THREAD_PAGE_SLOTS],
+                thread_pages: [0; moho_abi::current_cpu::THREAD_PAGE_SLOTS],
                 thread_pages_made: 0,
                 thread_pages_in_use: 0,
             },

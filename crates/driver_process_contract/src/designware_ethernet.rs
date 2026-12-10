@@ -29,7 +29,12 @@ use startup_page_contract::WindowKind;
 ///
 /// Name: provisional, minted 2026-10-25 (UTC) by lane crates-stand-alone-cuts. It was the
 /// driver crate's `DATA_PLANE_VA`, renamed to spell out the address as `nifeos/record:design/naming.md` asks.
-pub const DATA_PLANE_VIRTUAL_ADDRESS: u64 = PAIR_PAGES.page(0x0000_0000_0090_0000).start();
+pub const DATA_PLANE_VIRTUAL_ADDRESS: u64 = PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0090_0000,
+    ))
+    .start()
+    .get();
 /// The controller's DMA (direct memory access) register page
 /// (`designware_ethernet_quality_of_service::registers::DIRECT_MEMORY_ACCESS_REGISTER_PAGE_OFFSET_BYTES`),
 /// device memory.
@@ -39,8 +44,12 @@ pub const DATA_PLANE_VIRTUAL_ADDRESS: u64 = PAIR_PAGES.page(0x0000_0000_0090_000
 /// lane added `REGISTER` to match the crate's `DIRECT_MEMORY_ACCESS_REGISTER_PAGE_OFFSET_BYTES`, replacing
 /// `DIRECT_MEMORY_ACCESS_PAGE_VIRTUAL_ADDRESS`.
 #[doc(alias = "dma_page")]
-pub const DIRECT_MEMORY_ACCESS_REGISTER_PAGE_VIRTUAL_ADDRESS: u64 =
-    PAIR_PAGES.page(0x0000_0000_009c_0000).start();
+pub const DIRECT_MEMORY_ACCESS_REGISTER_PAGE_VIRTUAL_ADDRESS: u64 = PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_009c_0000,
+    ))
+    .start()
+    .get();
 
 /// [`DATA_PLANE_VIRTUAL_ADDRESS`]'s entry on the startup page.
 ///
@@ -56,7 +65,12 @@ pub const DIRECT_MEMORY_ACCESS_REGISTER_PAGE_KIND: WindowKind = WindowKind(7);
 /// below `0x2000`).
 ///
 /// Name: provisional.
-pub const CONTROL_REGISTER_VIRTUAL_ADDRESS: u64 = PAIR_PAGES.page(0x0000_0000_0098_0000).start();
+pub const CONTROL_REGISTER_VIRTUAL_ADDRESS: u64 = PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0098_0000,
+    ))
+    .start()
+    .get();
 /// How many pages [`CONTROL_REGISTER_VIRTUAL_ADDRESS`] maps.
 ///
 /// Name: provisional.
@@ -65,8 +79,12 @@ pub const CONTROL_REGISTER_PAGES: u64 = 2;
 /// the port's interface is there.
 ///
 /// Name: provisional.
-pub const ALWAYS_ON_SYSTEM_CONTROLLER_VIRTUAL_ADDRESS: u64 =
-    PAIR_PAGES.page(0x0000_0000_009a_0000).start();
+pub const ALWAYS_ON_SYSTEM_CONTROLLER_VIRTUAL_ADDRESS: u64 = PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_009a_0000,
+    ))
+    .start()
+    .get();
 
 const _: () = assert!(
     DATA_PLANE_VIRTUAL_ADDRESS

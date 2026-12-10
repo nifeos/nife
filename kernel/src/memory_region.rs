@@ -262,6 +262,58 @@ pub fn retype_page(region: u64) -> Option<u64> {
 /// not fit: the proved arithmetic in `memory_regions::retype_new_watermark` decides, and this only
 /// does the I/O.
 pub fn retype_run(region: u64, requested: u64) -> Option<(u64, u64)> {
+    carve_run(region, requested, false)
+}
+
+/// **A frame run carved and not yet named by a capability**: the region holds it in flight, so a
+/// [`destroy`] in that window refuses and frees nothing. What [`retype_run_in_flight`] returns, so
+/// `MemoryRegion::RETYPE` holds its region from the carve until its `PageFrame` capability is
+/// filed. Dropping it ends the hold, on every path: after the grant, and on each refusal between
+/// the carve and the grant. The drop takes `REGIONS`, so it must not run under that lock or under
+/// one ranked above it.
+///
+/// Name: provisional.
+#[must_use = "dropping it at once ends the hold before the run is named"]
+pub struct RunInFlight {
+    region: u64,
+    /// The first page's physical address.
+    pub phys: u64,
+    /// The run's length in pages, never zero.
+    pub count: u64,
+}
+
+impl Drop for RunInFlight {
+    fn drop(&mut self) {
+        REGIONS.lock().end_run_in_flight(typed(self.region));
+    }
+}
+
+/// **Retype a run as [`retype_run`] does, and hold the region until the returned
+/// [`RunInFlight`] drops.** The carve and the hold happen under one hold of `REGIONS`, as
+/// [`retype_object_page`]'s pin does, so no [`destroy`] can slip between the carve and the
+/// capability that will name the run. `None`, holding nothing, when the run does not fit.
+///
+/// Name: provisional.
+pub fn retype_run_in_flight(region: u64, requested: u64) -> Option<RunInFlight> {
+    let (phys, count) = carve_run(region, requested, true)?;
+    Some(RunInFlight {
+        region,
+        phys,
+        count,
+    })
+}
+
+/// Whether a frame run of this region is in flight ([`retype_run_in_flight`]), so [`destroy`]
+/// would refuse it. `false` for an unknown or stale name.
+///
+/// Name: provisional.
+pub fn has_runs_in_flight(region: u64) -> bool {
+    REGIONS.lock().has_runs_in_flight(typed(region))
+}
+
+/// The carve and the zeroing behind [`retype_run`] and [`retype_run_in_flight`]; `in_flight`
+/// takes the hold in the carve's borrow.
+fn carve_run(region: u64, requested: u64, in_flight: bool) -> Option<(u64, u64)> {
     // The test kernel's Nth-retype fault (milestone 757, provisional): refused before the lock,
     // so the region is left exactly as an exhausted one would be. Absent from every other build.
     #[cfg(feature = "system_tests")]
@@ -270,7 +322,11 @@ pub fn retype_run(region: u64, requested: u64) -> Option<(u64, u64)> {
     }
     // Released at the semicolon: zeroing the whole run must not happen under the region lock.
     let count = requested.max(1);
-    let page = REGIONS.lock().retype_run(typed(region), count)?;
+    let page = if in_flight {
+        REGIONS.lock().retype_run_in_flight(typed(region), count)?
+    } else {
+        REGIONS.lock().retype_run(typed(region), count)?
+    };
     let phys = page * FRAME_BYTES;
 
     // SAFETY: the run is inside a region we carved from the allocator and own exclusively, and it
@@ -382,21 +438,55 @@ pub fn unpin(region: u64) {
     REGIONS.lock().unpin(typed(region));
 }
 
+/// **Mark a region closing, the first step of a subtree reclaim**: from this hold on no object
+/// creation and no split lands in it or below it (`RegionTable::close`). `false` for a stale name.
+/// Nothing clears the mark.
+///
+/// Name: provisional, minted 2026-12-10 (UTC) by lane/region-destroy-subtree.
+// Reached only from `sched::reclaim_subtree`, whose caller is `MemoryRegion::DESTROY_SUBTREE`'s
+// dispatch. That waits for the moho_abi pin to reach the method (nifeos/moho_abi#61); until then
+// the system tests are its only callers.
+#[cfg_attr(not(feature = "system_tests"), allow(dead_code))]
+pub fn close(region: u64) -> bool {
+    REGIONS.lock().close(typed(region))
+}
+
+/// [`close`] for a reclaim of the region alone: `Some(false)`, marking nothing, when it has live
+/// children, which [`destroy`] refuses; `None` for a stale name. The check and the mark share one
+/// hold (`RegionTable::close_childless`).
+///
+/// Name: provisional, minted 2026-12-10 (UTC) by lane/region-destroy-subtree.
+pub fn close_childless(region: u64) -> Option<bool> {
+    REGIONS.lock().close_childless(typed(region))
+}
+
+/// **Remove the deepest live region below `root`**, one step of a subtree reclaim, one table scan
+/// per hold so no hold walks the whole subtree with interrupts masked
+/// (`RegionTable::remove_deepest_descendant`). The caller has closed `root` and reaped every object
+/// in its span. `None` for a stale `root`.
+///
+/// Name: provisional, minted 2026-12-10 (UTC) by lane/region-destroy-subtree.
+#[cfg_attr(not(feature = "system_tests"), allow(dead_code))]
+pub fn remove_deepest_descendant(root: u64) -> Option<memory_regions::DescendantRemoval> {
+    REGIONS.lock().remove_deepest_descendant(typed(root))
+}
+
 /// Return a region's whole backing, **safely**: a root's pages to the frame allocator, a child's to
 /// its parent. The name goes with it, and its slot is reused by the next `create` or [`split`].
+/// `true` when this call claimed the region and returned its run, `false` when it was refused.
 ///
-/// Refused, doing nothing, for a pinned region, one with live children, or a name another caller
-/// already claimed. Every mapped page is revoked first (§13 (capability revocation and untyped
+/// Refused, doing nothing, for a pinned region, one with a frame run in flight
+/// ([`retype_run_in_flight`]), one with live children, or a name another caller already claimed. Every mapped page is revoked first (§13 (capability revocation and untyped
 /// reclamation)), so no peer is left mapping a returned
 /// page. `RegionTable::claim_for_destroy` decides and removes the name in one borrow, so at most
 /// one caller frees a region's pages. Takes `REGIONS`, releasing it before the revoke takes
 /// `IPC_TABLES`. See nifeos/record:notes/memory-regions.md.
-pub fn destroy(region: u64) {
+pub fn destroy(region: u64) -> bool {
     // The guard is a temporary of this `let`, so `REGIONS` is released at the semicolon, before
     // the revoke: revocation takes `IPC_TABLES`, a higher rank, and holding `REGIONS` across it
     // would invert the order.
     let Some(claim) = REGIONS.lock().claim_for_destroy(typed(region)) else {
-        return; // refused (pinned, or has live children), or a racing caller already won
+        return false; // refused (pinned, a run in flight, or live children), or a racing caller already won
     };
     let base = claim.base_page() * FRAME_BYTES;
     let pages = claim.pages();
@@ -418,4 +508,5 @@ pub fn destroy(region: u64) {
         // un-bump happen under one hold, with the amount the proved `destroy_outcome` dictates.
         REGIONS.lock().return_to_parent(claim);
     }
+    true
 }

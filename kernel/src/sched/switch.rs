@@ -325,14 +325,15 @@ pub fn schedule() {
     crate::arch::interrupts::restore(was_enabled);
 }
 
-/// **Convert a killed current thread into a corpse, and free the callers it can no longer answer.**
+/// **Convert a killed current thread into a corpse, and free the callers nobody can answer now.**
 ///
 /// The body of [`schedule`]'s check, out of line because it is a teardown no IPC reaches. A killed
 /// thread never reaches `depart`, so this is the one place its callers are freed before its
 /// capability table goes. See nifeos/record:notes/scheduler/switch.md.
 ///
 /// Runs with `IPC_TABLES` held and takes capability-table locks beneath it. `current` is
-/// killed, and running or parked.
+/// killed, and running or parked; or it is a killed thread whose switch-out into a block has just
+/// finished ([`finish_switch`]), whose token is then on what it waits on.
 #[cold]
 #[inline(never)]
 pub(super) fn finish_killed_current(sched: &mut IpcTables, current: ThreadId) {
@@ -348,7 +349,7 @@ pub(super) fn finish_killed_current(sched: &mut IpcTables, current: ThreadId) {
     if let Some(t) = sched.threads.get_mut(current) {
         t.handshake.state = State::Finished;
     }
-    strand_callers_of(sched, current);
+    strand_callers_left_by(sched, current);
     process::on_killed(sched, current); // a supervised member reports its process's end
 }
 
@@ -414,6 +415,12 @@ pub(crate) fn finish_switch() {
     if prev == cpu::NO_TID {
         return;
     }
+    finish_switch_of(prev);
+}
+
+/// [`finish_switch`] for `prev`, once it is known: the whole of it after the per-core swap.
+#[inline(always)]
+fn finish_switch_of(prev: ThreadId) {
     let mut guard = IPC_TABLES.lock();
     let Some(sched) = guard.as_mut() else {
         return;
@@ -440,8 +447,60 @@ pub(crate) fn finish_switch() {
             };
             cpu::current().with_runq(|q| q.push_back(token));
         }
-        SwitchOutVerdict::Cleared => {}
+        // A kill that came after `schedule`'s check, while the thread was on its way into a block,
+        // and a supervised corpse: both out of line, for the reap arm's reason.
+        SwitchOutVerdict::Cleared => {
+            if t.killed || t.handshake.state == State::Dead {
+                finish_doomed_switched_out(guard, prev);
+            }
+        }
     }
+}
+
+/// **The switch-out of a thread that will never run again is done**: `prev`, killed on its way into
+/// a block, or a supervised corpse. Consumes the caller's `guard`.
+///
+/// A killed thread that blocked after [`schedule`]'s check is finished here, as that check would
+/// have finished it: nothing else will, since nothing wakes it and every sweep of its
+/// process skips a thread still on its core. Its process's other members are then swept
+/// ([`process::reap_corpses`]), as after any member's reap, and a supervised corpse's switch-out
+/// sweeps them too, since a corpse that waits for its supervisor is not reaped here.
+#[cold]
+#[inline(never)]
+fn finish_doomed_switched_out(
+    mut guard: super::InterProcessCommunicationTablesGuard<'_>,
+    prev: ThreadId,
+) {
+    let Some(sched) = guard.as_mut() else {
+        return;
+    };
+    let Some(t) = sched.threads.get(prev) else {
+        return;
+    };
+    if t.killed && !t.kill_deferred && t.handshake.state == State::Blocked {
+        finish_killed_current(sched, prev);
+    }
+    let Some(t) = sched.threads.get(prev) else {
+        return;
+    };
+    match (t.handshake.state, t.process) {
+        (State::Finished, _) => reap_switched_out(guard, prev),
+        (State::Dead, Some(pid)) => {
+            drop(guard);
+            process::reap_corpses(pid);
+        }
+        _ => {}
+    }
+}
+
+/// **Finish `tid`'s switch-out as if a core had just switched away from it**, for a test that
+/// stages a thread still on its way into a block: `tid` must be parked, with `on_cpu` set by the
+/// test and no core standing on it.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/process-teardown-no-straggler.
+#[cfg(feature = "system_tests")]
+pub fn finish_switch_out_now(tid: ThreadId) {
+    finish_switch_of(tid);
 }
 
 /// **Reap `prev`, the thread this core just switched away from**, consuming the caller's `guard`.

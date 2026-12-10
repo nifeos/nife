@@ -22,12 +22,15 @@ use crate::capability_object::Rights;
 use crate::sched;
 use crate::system_call::invoke;
 
-const CODE_VA: u64 = moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS;
-const STACK_VA: u64 = moho_abi::layout::STACK_TOP_PAGE_VIRTUAL_ADDRESS;
+const CODE_VA: u64 = moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS.get();
+const STACK_VA: u64 = moho_abi::layout::STACK_TOP_PAGE_VIRTUAL_ADDRESS.get();
 /// The page the waiter uses: the address wait word at `+0`, a count of returns at `+8`, and at `+16` the
 /// OR of every `WAIT` result plus one, so a woken return (`0`) sets bit 0, a changed-word return
 /// (`1`) sets bit 1, and any error (negative) sets high bits that cannot be mistaken for either.
-const VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0060_0000).start();
+const VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x0060_0000))
+    .start()
+    .get();
 
 /// **The waiter.** Entry registers: its own space's capability slot, `VA`, the flags. Forever:
 /// `WAIT(slot, VA, flags, expected 0)`, OR the result plus one into `+16`, count the return in
@@ -102,15 +105,11 @@ fn call(slot: u64, method: u64, a0: u64, a1: u64, a2: u64) -> Result<i64, Error>
     invoke(&mut frame, slot, method, a0, a1, a2)
 }
 
-fn wait_for(seconds: u64, mut cond: impl FnMut() -> bool) -> bool {
-    let deadline = crate::arch::timer::now() + seconds * crate::arch::timer::frequency();
-    while crate::arch::timer::now() < deadline {
-        if cond() {
-            return true;
-        }
-        sched::yield_now();
-    }
-    cond()
+/// Yield until `cond`, or until nothing else can still bring it about once every core has taken
+/// `seconds` of ticks: [`crate::testing::wait_on_progress`]. `seconds` is a floor, not the wait's
+/// length; a failure ends at the backstop when other work is still runnable.
+fn wait_for(seconds: u64, cond: impl FnMut() -> bool) -> bool {
+    crate::testing::wait_on_progress(seconds, cond).is_ok()
 }
 
 /// The word at `offset` in the waiter's page, through the direct map.
@@ -326,4 +325,114 @@ fn the_reserved_address_wait_forms_and_foreign_words_are_refused() {
         let _ = sched::delete_current_capability(slot);
     }
     sched::reclaim_region(region).expect("the region did not come back");
+}
+
+/// **A word in device memory is refused, and the kernel never touches it.** `WAIT` on it is
+/// `BadPointer`, and the exit word's store (`sched::clear_word`) leaves it alone, where both used
+/// to reach the frame through the direct map whatever the mapping's type. On aarch64 a device page
+/// the direct map does not cover made that a data abort at EL1, which is fatal; elsewhere it was a
+/// device access the program never made.
+///
+/// The device-typed page here is a RAM frame mapped with `Flags::user_device()`, which every
+/// architecture has and which the direct map reaches, so the word's value is what tells a refusal
+/// from a read: it holds `1` and the wait expects `0`, so a kernel that read it would return `1`,
+/// and one that stored to it would leave `0`. A RAM frame mapped as data beside it is read and
+/// cleared, so the refusal is the device type's and not the page's. Where the machine has a
+/// virtio-mmio window, a page of it is refused as well.
+///
+/// Falsification: replayable `system_tests/falsifications/user.address_wait_tests.a_word_in_device_memory_is_refused_and_left_alone.patch`
+#[test_case]
+fn a_word_in_device_memory_is_refused_and_left_alone() {
+    const DATA_VA: u64 = moho_abi::layout::PAIR_PAGES
+        .page(memory_address_kinds::VirtualCpuAddress::new(0x0060_0000))
+        .start()
+        .get();
+    const DEVICE_VA: u64 = moho_abi::layout::PAIR_PAGES
+        .page(memory_address_kinds::VirtualCpuAddress::new(0x0070_0000))
+        .start()
+        .get();
+    const WINDOW_VA: u64 = moho_abi::layout::PAIR_PAGES
+        .page(memory_address_kinds::VirtualCpuAddress::new(0x0080_0000))
+        .start()
+        .get();
+    let none = crate::revoke::PageMapSource::NoCapability;
+
+    let mut space = AddressSpace::new(4).expect("no address space");
+    let data = crate::memory::alloc().expect("no frame").physical_address();
+    let device = crate::memory::alloc().expect("no frame").physical_address();
+    for frame in [data, device] {
+        // SAFETY: a frame allocated for this test alone, through the direct map.
+        unsafe {
+            (*(mmu::phys_to_virt(frame) as *const core::sync::atomic::AtomicU32))
+                .store(1, core::sync::atomic::Ordering::Relaxed);
+        }
+    }
+    space
+        .map_physical(DATA_VA, data, Flags::user_data(), none)
+        .expect("map the data word");
+    space
+        .map_physical(DEVICE_VA, device, Flags::user_device(), none)
+        .expect("map the device-typed word");
+    let window = mmu::VIRTUAL_IO_MMIO_BASE;
+    if window != 0 {
+        space
+            .map_physical(WINDOW_VA, window, Flags::user_device(), none)
+            .expect("map a page of the virtio-mmio window");
+    }
+
+    // The space is installed, so the walk is this space's; none of these parks, since each is
+    // refused or finds a word that differs.
+    let (device_wait, device_cleared, window_wait, window_cleared, data_wait, data_cleared) = space
+        .while_installed(|| {
+            (
+                sched::address_wait(0, DEVICE_VA, 0),
+                sched::clear_word(DEVICE_VA),
+                (window != 0).then(|| sched::address_wait(0, WINDOW_VA, 0)),
+                window != 0 && sched::clear_word(WINDOW_VA),
+                sched::address_wait(0, DATA_VA, 0),
+                sched::clear_word(DATA_VA),
+            )
+        });
+    let read = |frame: u64| {
+        // SAFETY: as above.
+        unsafe {
+            (*(mmu::phys_to_virt(frame) as *const core::sync::atomic::AtomicU32))
+                .load(core::sync::atomic::Ordering::Relaxed)
+        }
+    };
+    let (device_word, data_word) = (read(device), read(data));
+    drop(space);
+    for frame in [data, device] {
+        crate::memory::free(PageFrame::from_physical_address(frame));
+    }
+
+    assert_eq!(
+        device_wait,
+        Err(Error::BadPointer),
+        "a wait on a device-typed word was not refused",
+    );
+    assert!(
+        !device_cleared,
+        "the exit store reached a device-typed word"
+    );
+    assert_eq!(
+        device_word, 1,
+        "a device-typed word changed under the kernel"
+    );
+    assert_eq!(
+        window_wait.unwrap_or(Err(Error::BadPointer)),
+        Err(Error::BadPointer),
+        "a wait on a word in the virtio-mmio window was not refused",
+    );
+    assert!(
+        !window_cleared,
+        "the exit store reached the virtio-mmio window"
+    );
+    assert_eq!(
+        data_wait,
+        Ok(1),
+        "a wait on a data word that differs did not return at once"
+    );
+    assert!(data_cleared, "the exit store skipped a writable data word");
+    assert_eq!(data_word, 0, "the exit store did not clear the data word");
 }
