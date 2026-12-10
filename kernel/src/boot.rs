@@ -46,7 +46,7 @@ pub fn device_tree() -> Result<device_tree_blob::DeviceTreeBlob<'static>, device
 /// `-> !` means this never returns, which is true: there is nowhere to return *to*.
 // The icount boot parks before the bench boot it implies, so `bench::run()` and everything after
 // it is deliberately unreachable in that one configuration (milestone 78).
-// And riscv64's `storage_bench` and `entropy_bring_up_bench` boots and the `disk_read_bench` boot diverge in
+// And riscv64's `storage_bench`, `entropy_bring_up_bench` and `audio_bench` boots and the `disk_read_bench` boot diverge in
 // `run_measurement_boot`, leaving the hand-over after it unreachable but compiled, which is what
 // keeps the hand-over's callees linted in those builds.
 #[cfg_attr(
@@ -54,7 +54,8 @@ pub fn device_tree() -> Result<device_tree_blob::DeviceTreeBlob<'static>, device
         feature = "icount",
         feature = "storage_bench",
         feature = "disk_read_bench",
-        feature = "entropy_bring_up_bench"
+        feature = "entropy_bring_up_bench",
+        feature = "audio_bench"
     ),
     allow(unreachable_code)
 )]
@@ -423,7 +424,8 @@ pub(super) fn run_test_suite() {
     feature = "network_bench",
     feature = "storage_bench",
     feature = "disk_read_bench",
-    feature = "entropy_bring_up_bench"
+    feature = "entropy_bring_up_bench",
+    feature = "audio_bench"
 ))]
 #[cfg_attr(
     any(test, feature = "system_tests", feature = "bench"),
@@ -449,6 +451,9 @@ pub(super) fn run_measurement_boot() -> ! {
     // Asserts the TRNG's shared reset; see kernel/src/entropy_bring_up_bench.rs.
     #[cfg(feature = "entropy_bring_up_bench")]
     entropy_bring_up_bench::run();
+    // Plays through radon's jack; see kernel/src/audio_bench.rs.
+    #[cfg(feature = "audio_bench")]
+    audio_bench::run();
 }
 
 /// No measurement boot was built, so there is nothing to run, and the boot goes on to hand over.
@@ -459,7 +464,8 @@ pub(super) fn run_measurement_boot() -> ! {
     feature = "network_bench",
     feature = "storage_bench",
     feature = "disk_read_bench",
-    feature = "entropy_bring_up_bench"
+    feature = "entropy_bring_up_bench",
+    feature = "audio_bench"
 )))]
 #[cfg_attr(
     any(test, feature = "system_tests", feature = "bench"),
