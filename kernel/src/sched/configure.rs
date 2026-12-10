@@ -112,7 +112,7 @@ pub fn configure_thread_control_block_with_thread_pointer(
     let mut page = 0;
     crate::user::bind_user_address_space(aspace_name, |bound| {
         if bound.has_current_cpu_page() {
-            page = current_cpu_contract::PAGE_VIRTUAL_ADDRESS;
+            page = moho_abi::current_cpu::PAGE_VIRTUAL_ADDRESS.get();
         }
         let mut guard = IPC_TABLES.lock();
         let sched = guard.as_mut().ok_or(moho_abi::Error::NoSuchSlot)?;

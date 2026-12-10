@@ -54,14 +54,21 @@ fn forged_two_segment(second_vaddr: u64) -> [u8; 192] {
     out[6] = 1;
     out[16..18].copy_from_slice(&2u16.to_le_bytes());
     out[18..20].copy_from_slice(&static_elf::NATIVE_MACHINE.to_le_bytes());
-    out[24..32].copy_from_slice(&moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS.to_le_bytes());
+    out[24..32].copy_from_slice(
+        &moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS
+            .get()
+            .to_le_bytes(),
+    );
     out[32..40].copy_from_slice(&(EHDR as u64).to_le_bytes());
     out[54..56].copy_from_slice(&(PHDR as u16).to_le_bytes());
     out[56..58].copy_from_slice(&2u16.to_le_bytes());
 
-    for (i, &vaddr) in [moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS, second_vaddr]
-        .iter()
-        .enumerate()
+    for (i, &vaddr) in [
+        moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS.get(),
+        second_vaddr,
+    ]
+    .iter()
+    .enumerate()
     {
         let p = EHDR + i * PHDR;
         out[p..p + 4].copy_from_slice(&1u32.to_le_bytes());
@@ -110,10 +117,11 @@ fn an_elf_whose_segment_arithmetic_overflows_is_refused_as_an_overflow() {
 /// green but did not break the code it guards to watch it go red.
 #[test_case]
 fn an_elf_that_reaches_from_its_band_into_the_kernel_half_is_refused() {
-    let reach = mmu::KERNEL_VA_BASE.wrapping_sub(moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS)
+    let reach = mmu::KERNEL_VA_BASE
+        .wrapping_sub(moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS.get())
         + page_frames::FRAME_BYTES;
     let image = forged(
-        moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS,
+        moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS.get(),
         static_elf::READABLE | static_elf::EXECUTABLE,
         reach,
     );
@@ -150,8 +158,8 @@ fn an_elf_whose_second_segment_names_the_kernel_is_refused() {
                 image_end_virtual_address,
                 stack_base_virtual_address,
                 ..
-            })) if image_end_virtual_address == mmu::KERNEL_VA_BASE + page_frames::FRAME_BYTES
-                && stack_base_virtual_address == moho_abi::layout::STACK.start()
+            })) if image_end_virtual_address == memory_address_kinds::VirtualCpuAddress::new(mmu::KERNEL_VA_BASE + page_frames::FRAME_BYTES)
+                && stack_base_virtual_address == memory_address_kinds::VirtualCpuAddress::new(moho_abi::layout::STACK.start().get())
         ),
         "{refusal:?}: the loader accepted (or silently ignored) a second segment aimed at the kernel's half: \
          only the first program header was inspected",
@@ -169,7 +177,7 @@ fn an_elf_whose_second_segment_names_the_kernel_is_refused() {
 #[test_case]
 fn an_elf_dressing_writable_executable_in_vendor_bits_is_refused() {
     let image = forged(
-        moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS,
+        moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS.get(),
         static_elf::READABLE | static_elf::WRITABLE | static_elf::EXECUTABLE | 0x00ff_0000,
         16,
     );

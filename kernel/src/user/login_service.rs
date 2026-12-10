@@ -6,8 +6,11 @@ use crate::sched::{self, RendezvousId};
 
 /// Where the service maps its own request to the credential service. Must match `components/src/login.rs`.
 const CRED_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00e3_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00e3_0000,
+    ))
+    .start()
+    .get();
 
 /// How many pages a `login_test_client` run's own `memory_region_capability` (slot 3) holds.
 ///

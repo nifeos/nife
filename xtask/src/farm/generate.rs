@@ -94,14 +94,19 @@ pub(super) fn std_generate_modules() -> bool {
         if let Some(parent) = dst.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
-        // The one generated file that names another workspace crate (`current_cpu_contract` takes
-        // its page's address from the layout): inside std, `moho_abi` is a sibling module, not a
-        // crate.
+        // A copied file that names `moho_abi::layout` (`std_runtime_contract`'s tests do) reads it
+        // inside std as a sibling module, not a crate.
         let body = body.replace("moho_abi::layout::", "super::moho_abi::layout::");
         // The one copied crate whose modules name its own root: inside std the root is std's, and
         // the copy is `sys::moho_abi`.
+        // `moho_abi` names the processor-address type by its crate, `memory_address_kinds`, which
+        // inside std is the sibling module copied beside it.
         let body = if copied.package == "moho_abi" {
-            root_paths_under(&body, "crate::sys::moho_abi::")
+            crate_paths_under(
+                &root_paths_under(&body, "crate::sys::moho_abi::"),
+                "memory_address_kinds::",
+                "crate::sys::pal::nife::memory_address_kinds::",
+            )
         } else {
             body
         };
@@ -127,6 +132,26 @@ pub(super) fn root_paths_under(body: &str, root: &str) -> String {
             !before.ends_with(|c: char| c == '$' || c == '_' || c.is_alphanumeric());
         out.push_str(if is_a_path_root { root } else { "crate::" });
         rest = &found["crate::".len()..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// `body` with each path that starts at the crate `name` (`name` ends in `::`) starting at `root`
+/// instead. A path already under another (`a::name::`, `$crate::name::`) and a name that only ends
+/// in `name` stay as they are.
+///
+/// Name: provisional.
+pub(super) fn crate_paths_under(body: &str, name: &str, root: &str) -> String {
+    let mut out = String::with_capacity(body.len());
+    let mut rest = body;
+    while let Some(at) = rest.find(name) {
+        let (before, found) = rest.split_at(at);
+        out.push_str(before);
+        let is_a_path_root =
+            !before.ends_with(|c: char| c == ':' || c == '$' || c == '_' || c.is_alphanumeric());
+        out.push_str(if is_a_path_root { root } else { name });
+        rest = &found[name.len()..];
     }
     out.push_str(rest);
     out

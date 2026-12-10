@@ -95,14 +95,16 @@ strip = "debuginfo"
 [dependencies]
 # Ruling D's one shared scope crate: every path this server resolves, and every handle a bound
 # badge presents, goes through it. `no_std`, depends only on `moho_abi::file_system`.
-subtree_scope = { version = "0.1.0", git = "https://github.com/nifeos/subtree_scope", rev = "bbd9f0df401bca30a9e10eee7566b222b40fe3fe" }
+subtree_scope = { version = "0.1.0", git = "https://github.com/nifeos/subtree_scope", rev = "0c0b2fa0ee2dbd866e626b7f5f58c0abd1e678d5" }
 # Ruling T1 (2026-09-27): the note that tells the progenitor this server enforces subtree grants
 # itself, carried in the EL0 binary (`carry_subtree_grants!`).
 capability_manifest_note = { version = "0.1.0", path = "../crates/capability_manifest_note" }
 # The user address-space map (milestone 206 (a program image has under 896 KiB)): every fixed window here is checked against its band. Its
 # `clock` module is the clock page's layout, so the EL0 binary stamps modification times from the
 # wall clock (`Server::set_wall_clock`).
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "f0523008c7e54920e8bb14a992cb6ee8019effbb" }
+moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "06d8a1e5f2ecf1532c58fda5193c6072971d844d" }
+# The processor-address type `moho_abi::layout` takes and returns.
+memory_address_kinds = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/memory_address_kinds", rev = "708ac40ed8bbff77d27d8727938f4d90e5e0404d" }
 caretaker_start_conventions = { version = "0.1.0", path = "../crates/caretaker_start_conventions" }
 # The vendored engine, no default features: the pure no_std core (creation APIs stay host-side).
 redoxfs = { path = "../vendor/redoxfs", default-features = false }

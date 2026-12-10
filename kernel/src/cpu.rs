@@ -21,11 +21,11 @@ pub const NO_TID: ThreadId = u64::MAX;
 /// The number of per-CPU seats: one past the highest core id the kernel hands out.
 ///
 /// A bound on hart ids, not core counts, since each core is seated at the slot its id names. One
-/// name for `current_cpu_contract::CPU_ID_BOUND`, which userspace shares. Each seat costs a block
+/// name for `moho_abi::current_cpu::CPU_ID_BOUND`, which userspace shares. Each seat costs a block
 /// and a 68 KiB secondary stack slot whether or not a core fills it. See nifeos/record:notes/per-cpu.md.
 ///
 /// Name: ratified 2026-10-27 (#2797).
-pub const MAXIMUM_CPUS: usize = current_cpu_contract::CPU_ID_BOUND;
+pub const MAXIMUM_CPUS: usize = moho_abi::current_cpu::CPU_ID_BOUND;
 
 /// The words a [`cpu_set::CpuSet`] needs to hold every id below [`MAXIMUM_CPUS`], so a set sized
 /// by it never stops at 64 when the bound rises.

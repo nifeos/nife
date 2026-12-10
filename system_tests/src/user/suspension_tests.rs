@@ -16,10 +16,13 @@ use crate::capability_object::{Capability, Object, Rights};
 use crate::sched::{self, delete_current_capability};
 use crate::system_call::invoke;
 
-const CODE_VA: u64 = moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS;
-const STACK_VA: u64 = moho_abi::layout::STACK_TOP_PAGE_VIRTUAL_ADDRESS;
+const CODE_VA: u64 = moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS.get();
+const STACK_VA: u64 = moho_abi::layout::STACK_TOP_PAGE_VIRTUAL_ADDRESS.get();
 /// The spinner's data page: word 0 is its count, word 1 how many times it has been entered.
-const VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0060_0000).start();
+const VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x0060_0000))
+    .start()
+    .get();
 
 /// **The spinner.** Entry `x0` is its data page. It counts its own entries in word 1, then counts in
 /// a callee-saved register from zero and stores the register to word 0 after every step, forever.

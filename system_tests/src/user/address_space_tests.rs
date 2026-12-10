@@ -47,7 +47,10 @@ fn asid_tagging_keeps_address_spaces_apart_without_flushes() {
     assert_ne!(asid_a, 0, "a user space got the kernel's ASID 0");
     assert_ne!(asid_b, 0, "a user space got the kernel's ASID 0");
 
-    const VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x40_0000).start();
+    const VA: u64 = moho_abi::layout::PAIR_PAGES
+        .page(memory_address_kinds::VirtualCpuAddress::new(0x40_0000))
+        .start()
+        .get();
     a.map_new(VA, Flags::user_data()).expect("map A")[0] = 0xAA;
     b.map_new(VA, Flags::user_data()).expect("map B")[0] = 0xBB;
 
@@ -94,7 +97,10 @@ fn asid_tagging_keeps_address_spaces_apart_without_flushes() {
 /// - A remote core that never services the shootdown fails as a handshake timeout (`gave_up`).
 #[test_case]
 fn an_asid_flush_reaches_the_other_cpus() {
-    const VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x40_0000).start();
+    const VA: u64 = moho_abi::layout::PAIR_PAGES
+        .page(memory_address_kinds::VirtualCpuAddress::new(0x40_0000))
+        .start()
+        .get();
     const OLD: u8 = 0xAA;
     const NEW: u8 = 0xBB;
 
@@ -348,8 +354,11 @@ fn a_read_only_segment_is_mapped_read_only() {
 #[test_case]
 fn an_installed_space_stays_installed_across_a_timer_tick() {
     const VA: u64 = moho_abi::layout::PAIR_PAGES
-        .page(0x0000_0000_0060_0000)
-        .start();
+        .page(memory_address_kinds::VirtualCpuAddress::new(
+            0x0000_0000_0060_0000,
+        ))
+        .start()
+        .get();
     // Windows tried before the test gives up on its precondition. One is enough in every run seen;
     // a window can open without a queued competitor only if a steal raced the repair below.
     const ATTEMPTS: usize = 3;

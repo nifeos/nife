@@ -125,9 +125,18 @@ fn a_viewer_sees_every_mapping_and_can_touch_none_of_it() {
     let builder = hold_builder(name);
     let viewer = hold_viewer(name);
 
-    const CODE_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0040_0000).start();
-    const RW_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0050_0000).start();
-    const RO_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0060_0000).start();
+    const CODE_VA: u64 = moho_abi::layout::PAIR_PAGES
+        .page(memory_address_kinds::VirtualCpuAddress::new(0x0040_0000))
+        .start()
+        .get();
+    const RW_VA: u64 = moho_abi::layout::PAIR_PAGES
+        .page(memory_address_kinds::VirtualCpuAddress::new(0x0050_0000))
+        .start()
+        .get();
+    const RO_VA: u64 = moho_abi::layout::PAIR_PAGES
+        .page(memory_address_kinds::VirtualCpuAddress::new(0x0060_0000))
+        .start()
+        .get();
 
     let (code_frame, code_region) = page_frame(Rights::READ);
     assert_eq!(

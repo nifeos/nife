@@ -33,7 +33,10 @@ const REPORT: u64 = 1;
 const UART_DEVICE: u64 = 2;
 const CHILD: &str = "device_child";
 /// Must match `device_child`'s `UART_VA`, where it reads the registers.
-const CHILD_UART_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0070_0000).start();
+const CHILD_UART_VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x0070_0000))
+    .start()
+    .get();
 
 user_mode_runtime::program_entry!(start);
 

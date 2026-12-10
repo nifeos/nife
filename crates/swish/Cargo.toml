@@ -34,7 +34,7 @@ std_runtime_contract = { version = "0.1.0", path = "../std_runtime_contract" }
 # (navigation and naming), DECISIONS §111 (inert configuration is a validated page)) from the
 # shell's own view of the same page, from `moho_abi::environment`, and
 # the manifests and slot numbers a preview is written from, from `moho_abi::grant`.
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "f0523008c7e54920e8bb14a992cb6ee8019effbb" }
+moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "06d8a1e5f2ecf1532c58fda5193c6072971d844d" }
 
 # `lookup_name` and `stem_parts`, so a bare word at the prompt resolves through the live activation
 # set exactly as the progenitor records it (DECISIONS §229 (how a bare name at the prompt reaches an

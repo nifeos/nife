@@ -487,8 +487,22 @@ impl<T, L: RawSpinLock<T>> InterruptSafeMutualExclusionLock<T, L> {
             }
             guard
         };
+        // The tick sampler counts the same contended wait, timed the same way.
+        #[cfg(all(feature = "tick_sampler", not(feature = "lock_wait")))]
+        let guard = {
+            let mut started = None;
+            // SAFETY: as above.
+            let guard = unsafe {
+                self.inner
+                    .lock_noting_wait(|| started = Some(crate::arch::timer::now()))
+            };
+            if let Some(t0) = started {
+                crate::testing::tick_sampler::contended(crate::arch::timer::now() - t0);
+            }
+            guard
+        };
         // SAFETY: as above.
-        #[cfg(not(feature = "lock_wait"))]
+        #[cfg(not(any(feature = "lock_wait", feature = "tick_sampler")))]
         let guard = unsafe { self.inner.lock() };
 
         InterruptSafeGuard {

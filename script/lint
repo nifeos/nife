@@ -739,6 +739,17 @@ for feat in storage_bench storage_read_matrix; do
     cargo clippy -p kernel --features "$feat" --target riscv64imac-unknown-none-elf -- -D warnings
 done
 
+# `bench_driver_under_test` (§86 (whether an NVMe driver can leave the kernel): the first bench run
+# of a driver, ruled 2026-12-10 UTC): a bench build that counts one named driver as bench-proven.
+# riscv64 only, because the board without an IOMMU is the machine it is for; the variable names one
+# driver, and any driver's word compiles the same code. No gate builds the image, so without this
+# line the gated arm rots unseen.
+echo "==> clippy: kernel --features board,bench_driver_under_test (riscv64, the binary only)"
+# lint-scope: code
+# lint-lane: riscv64
+# lint-target-dir: riscv64
+NIFE_BENCH_DRIVER_UNDER_TEST=usb_host cargo clippy -p kernel --features board,bench_driver_under_test --target riscv64imac-unknown-none-elf -- -D warnings
+
 # `cycle_counter_grant` (milestone 237) is in the loop above for the reason `soak_test` is: it compiles
 # milestone 229's per-thread cycle-counter grant in, and a gated path rots unless something builds
 # it. **Bin-only is the interesting half here**, because the gate on every piece is
@@ -4388,6 +4399,17 @@ PINNED = {
     # The protocol itself. `&mut self` is not a detail of the signature, it is the whole argument.
     ("RegionTable", "claim_for_destroy", "&mut self"),
     ("RegionTable", "return_to_parent", "&mut self"),
+    # Decision 0321's closing mark and subtree reclaim. `close` only sets a mark nothing clears,
+    # so its answer cannot go stale. `close_childless` answers "childless" and marks in one borrow,
+    # and the mark refuses every split below, so the answer stays true until the claim re-decides
+    # it. `remove_deepest_descendant` decides and removes in one borrow, as `claim_for_destroy`
+    # does, frees no pages (they stay in the closed root's run, freed by the root's claim) and
+    # refuses a descendant a concurrent claim holds. `DescendantRemoval` is its answer. loom runs
+    # all three (`interleavings.rs`, the two closing harnesses).
+    ("RegionTable", "close", "&mut self"),
+    ("RegionTable", "close_childless", "&mut self"),
+    ("RegionTable", "remove_deepest_descendant", "&mut self"),
+    ("-", "DescendantRemoval", "enum"),
 }
 
 # The functions in the kernel module that may hand a region's pages back to the frame allocator:

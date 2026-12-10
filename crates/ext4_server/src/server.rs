@@ -579,7 +579,7 @@ impl<V: Volume> Server<V> {
         if self.handles.len() >= MAXIMUM_OPEN_HANDLES {
             return Err(TOO_MANY_OPEN_HANDLES);
         }
-        let free = (1..=file_system::MAXIMUM_HANDLE)
+        let free = (1..file_system::NEVER_MINTED_HANDLE)
             .find(|h| !self.handles.contains_key(h))
             .ok_or(TOO_MANY_OPEN_HANDLES)?;
         self.handles.insert(free, open);

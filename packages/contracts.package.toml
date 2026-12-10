@@ -19,14 +19,12 @@ interfaces = [
     # 1190 (the progenitor reads its devices from a boot information page)).
     "boot_information_contract",
     "credential_contract",
-    "current_cpu_contract",
     "machine_statistics_contract",
     # The C programs' test-image directory and command lines, which xtask and system_tests
     # agree on (milestone 835 (a C library, stage 1: files, clock and memory)).
     "c_program_fixture",
     "graphics_contract",
     "login_contract",
-    "socket_contract",
     "std_runtime_contract",
     "supervision_contract",
     "hot_swap_contract",

@@ -235,7 +235,7 @@ fn the_reachability_probe_is_refused_as_a_bad_handle() {
         call(
             &mut t,
             file_system::Operation::FSTAT,
-            file_system::MAXIMUM_HANDLE,
+            file_system::NEVER_MINTED_HANDLE,
             b"",
             0
         ),

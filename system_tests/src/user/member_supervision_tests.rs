@@ -144,7 +144,7 @@ fn a_member_its_region_removes_gives_its_thread_page_slot_back() {
     let (keeper, keeper_tcb) = join(region, process, 0, STACK_VA);
     sched::start_thread_control_block(keeper, [0; 4]).expect("start the keeper");
 
-    for round in 0..current_cpu_contract::THREAD_PAGE_SLOTS {
+    for round in 0..moho_abi::current_cpu::THREAD_PAGE_SLOTS {
         let threads = crate::memory_region::create(2).expect("no thread region");
         let (member, member_tcb, page) = try_join(threads, process, 1, STACK_B_VA);
         assert!(

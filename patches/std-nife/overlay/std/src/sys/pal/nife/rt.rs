@@ -34,6 +34,7 @@ pub use super::runtimeproto::{
 
 use super::moho_abi;
 use super::moho_abi::system_call as typed;
+use crate::sys::pal::nife::memory_address_kinds::VirtualCpuAddress;
 
 /// **The one trap** in this PAL, a twin of `crates/user_mode_runtime`'s `trap6`, whose doc has
 /// the contract: the number in `x8`/`a7`/`rax`, six words in and six back in `x0..x5`,
@@ -165,7 +166,13 @@ pub fn call_receiving(slot: u64, w0: u64, w1: u64) -> (u64, u64, Option<u64>) {
 /// negative `moho_abi::Error`.
 pub fn configure_joining(tcb: u64, entry: u64, user_sp: u64, process: u64, thread_pointer: u64) -> i64 {
     let w = unsafe {
-        trap_call(typed::thread_control_block::configure(tcb, entry, user_sp, process, thread_pointer))
+        trap_call(typed::thread_control_block::configure(
+            tcb,
+            VirtualCpuAddress::new(entry),
+            VirtualCpuAddress::new(user_sp),
+            process,
+            VirtualCpuAddress::new(thread_pointer),
+        ))
     };
     w[0] as i64
 }

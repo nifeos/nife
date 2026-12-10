@@ -294,7 +294,10 @@ fn a_c_underrun_below_the_grant_faults_and_changes_nothing_outside_it() {
     // The site: exactly one page below the grant, the address the C computed and nothing else.
     let underrun_site = of_kind(&msgs, RPT_SITE)
         .find(|s| {
-            s[2] == moho_abi::layout::SERVICE_WINDOWS.page(0x5000_0000).start()
+            s[2] == moho_abi::layout::SERVICE_WINDOWS
+                .page(memory_address_kinds::VirtualCpuAddress::new(0x5000_0000))
+                .start()
+                .get()
                 - page_frames::FRAME_BYTES
         })
         .expect("no fault site one page below the grant: the underrun faulted elsewhere");
