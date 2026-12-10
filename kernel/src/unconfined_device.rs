@@ -181,7 +181,7 @@ fn facts(driver: Driver, rid: Option<u32>) -> Facts {
 ///   [`Admission`]; a new path that drives one without registering it skips the gate.
 pub(crate) fn admit(driver: Driver, rid: Option<u32>) -> Result<Admission, Refusal> {
     let f = facts(driver, rid);
-    let proven = rule::bench_proof_holds_in_build(f.proofs, f.under_test, f.board, driver);
+    let proven = rule::is_bench_proven_or_under_test(f.proofs, f.under_test, f.board, driver);
     let verdict = rule::decide(f.confined_by_iommu, proven, f.owner_opted_in);
     if let Some(line) = rule::line(driver, verdict) {
         let once = printed_bit(driver, verdict);

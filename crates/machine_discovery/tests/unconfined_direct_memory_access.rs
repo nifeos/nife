@@ -3,8 +3,8 @@
 
 use machine_discovery::unconfined_direct_memory_access::{
     BENCH_BUILD_MARKER, Board, Driver, Refusal, Verdict, bench_proof_holds,
-    bench_proof_holds_in_build, board_from_root_compatible, carries_bench_build_marker, decide,
-    driver_named, is_bench_proven, line, owner_has_opted_in,
+    board_from_root_compatible, carries_bench_build_marker, decide, driver_named, is_bench_proven,
+    is_bench_proven_or_under_test, line, owner_has_opted_in,
 };
 
 /// The proofs the kernel holds today: the GMAC and the SD/MMC host on the VisionFive 2.
@@ -237,19 +237,19 @@ fn every_word_names_its_driver_and_no_other_word_names_one() {
 #[test]
 fn the_driver_under_test_is_proven_only_on_a_known_board() {
     let board = Some(Board::VisionFive2);
-    assert!(bench_proof_holds_in_build(
+    assert!(is_bench_proven_or_under_test(
         PROOFS,
         Some(Driver::UsbHost),
         board,
         Driver::UsbHost
     ));
-    assert!(!bench_proof_holds_in_build(
+    assert!(!is_bench_proven_or_under_test(
         PROOFS,
         Some(Driver::UsbHost),
         None,
         Driver::UsbHost
     ));
-    assert!(!bench_proof_holds_in_build(
+    assert!(!is_bench_proven_or_under_test(
         PROOFS,
         Some(Driver::UsbHost),
         board,
@@ -258,7 +258,7 @@ fn the_driver_under_test_is_proven_only_on_a_known_board() {
     for d in Driver::ALL {
         for b in [None, board] {
             assert_eq!(
-                bench_proof_holds_in_build(PROOFS, None, b, d),
+                is_bench_proven_or_under_test(PROOFS, None, b, d),
                 bench_proof_holds(PROOFS, b, d),
                 "{d:?} {b:?}"
             );

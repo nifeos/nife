@@ -240,8 +240,9 @@ pub fn carries_bench_build_marker(image: &[u8]) -> bool {
 /// and also true for `under_test` on any board a proof can name. `under_test` is `None` in every
 /// build but a bench build. The owner's word is still [`decide`]'s to check.
 ///
-/// Name: provisional, minted 2026-12-10 (UTC) by lane/bench-driver-under-test.
-pub fn bench_proof_holds_in_build(
+/// Name: provisional, minted 2026-12-10 (UTC) by lane/bench-driver-under-test. Considered
+/// `bench_proof_holds_in_build` (not the shape of a question).
+pub fn is_bench_proven_or_under_test(
     proofs: &[(Board, Driver)],
     under_test: Option<Driver>,
     board: Option<Board>,

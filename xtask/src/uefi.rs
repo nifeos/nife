@@ -151,13 +151,13 @@ pub(crate) fn strip_kernel(built: &std::path::Path, stripped: &std::path::Path) 
     Some(())
 }
 
-/// **Refuse a kernel built as a bench build** (§86 (an EL0 driver without an IOMMU), the first
-/// bench run of a driver, ruled 2026-12-10 UTC). The kernel feature `bench_driver_under_test`
-/// counts one driver as bench-proven before its run, and no release or distribution image may
-/// carry it. Such a kernel holds `BENCH_BUILD_MARKER` in its read-only data, which stripping
-/// leaves alone, so the check reads the bytes that would ship rather than trusting the feature
-/// list the build was asked for. Every release kernel passes through [`strip_kernel`], and
-/// `base-image` calls this on the kernel it composes in either profile.
+/// **Refuse a kernel built as a bench build** (§86 (whether an NVMe driver can leave the kernel),
+/// the first bench run of a driver, ruled 2026-12-10 UTC). The kernel feature
+/// `bench_driver_under_test` counts one driver as bench-proven before its run, and no release or
+/// distribution image may carry it. Such a kernel holds `BENCH_BUILD_MARKER` in its read-only data,
+/// which stripping leaves alone, so the check reads the bytes that would ship rather than trusting
+/// the feature list the build was asked for. Every release kernel passes through [`strip_kernel`],
+/// and `base-image` calls this on the kernel it composes in either profile.
 ///
 /// Name: provisional, minted 2026-12-10 (UTC) by lane/bench-driver-under-test.
 pub(crate) fn refuse_a_bench_build(kernel: &[u8]) -> Result<(), String> {

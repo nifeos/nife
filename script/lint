@@ -739,11 +739,15 @@ for feat in storage_bench storage_read_matrix; do
     cargo clippy -p kernel --features "$feat" --target riscv64imac-unknown-none-elf -- -D warnings
 done
 
-# `bench_driver_under_test` (§86's first bench run of a driver, ruled 2026-12-10 UTC): a bench build
-# that counts one named driver as bench-proven. riscv64 only, because the board without an IOMMU is
-# the machine it is for; the variable names one driver, and any driver's word compiles the same
-# code. No gate builds the image, so without this line the gated arm rots unseen.
+# `bench_driver_under_test` (§86 (whether an NVMe driver can leave the kernel): the first bench run
+# of a driver, ruled 2026-12-10 UTC): a bench build that counts one named driver as bench-proven.
+# riscv64 only, because the board without an IOMMU is the machine it is for; the variable names one
+# driver, and any driver's word compiles the same code. No gate builds the image, so without this
+# line the gated arm rots unseen.
 echo "==> clippy: kernel --features board,bench_driver_under_test (riscv64, the binary only)"
+# lint-scope: code
+# lint-lane: riscv64
+# lint-target-dir: riscv64
 NIFE_BENCH_DRIVER_UNDER_TEST=usb_host cargo clippy -p kernel --features board,bench_driver_under_test --target riscv64imac-unknown-none-elf -- -D warnings
 
 # `cycle_counter_grant` (milestone 237) is in the loop above for the reason `soak_test` is: it compiles
