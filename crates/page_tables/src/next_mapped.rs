@@ -50,6 +50,10 @@ pub(crate) fn next_mapped_in<F: PageFormat>(
     budget: usize,
     mut read: impl FnMut(u64, usize) -> u64,
 ) -> Result<NextMapped, MapError> {
+    // The end can lie one past the half itself (aarch64's is 2^48), so it is answered first.
+    if cursor == F::LOW_HALF_MAPPING_END {
+        return Ok(NextMapped::End);
+    }
     if !F::is_in_half(Half::Low, cursor) || cursor > F::LOW_HALF_MAPPING_END {
         return Err(MapError::WrongHalf);
     }
@@ -446,6 +450,14 @@ mod tests {
         assert_eq!(m.next_mapped(0, 512), Ok(NextMapped::End));
         let end = Ia32e::LOW_HALF_MAPPING_END;
         assert_eq!(m.next_mapped(end, 512), Ok(NextMapped::End));
+        // Where the end is one past the low half, it still answers the end.
+        let a = tables.mapper::<Aarch64>();
+        let a_end = Aarch64::LOW_HALF_MAPPING_END;
+        assert_eq!(a.next_mapped(a_end, 512), Ok(NextMapped::End));
+        assert_eq!(
+            a.next_mapped(a_end + PAGE_SIZE, 512),
+            Err(MapError::WrongHalf)
+        );
         assert_eq!(m.next_mapped(end - PAGE_SIZE, 512), Ok(NextMapped::End));
         assert_eq!(m.next_mapped(0x1001, 512), Err(MapError::Misaligned));
         assert_eq!(
