@@ -64,8 +64,9 @@ Loom is a dependency only under `--cfg loom`, so no ordinary build resolves or c
 ## BUGS
 
 - Nothing in the tree links it: `IPC_TABLES`, its one user, is a queue lock (`crates/queue_lock`,
-  milestone 1249). It stays until 1249's measurement, whose ticket-lock build is the commit before
-  the switch, is recorded, and then leaves the tree.
+  milestone 1249, IPC_TABLES becomes a queue lock whose waiters park). It stays until 1249's
+  measurement, whose ticket-lock build is the commit before the switch, is recorded, and then
+  leaves the tree.
 - A waiter whose turn comes while it is not running holds up every waiter behind it, where a
   test-and-set lock would let another waiter in. Under a hypervisor that deschedules a virtual CPU,
   that waiter may not be running at all. Nothing here addresses that case.
