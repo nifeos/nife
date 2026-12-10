@@ -322,7 +322,10 @@ fn neighbors_of_one_kind_list_as_one_range() {
     let (name, space_region) = arena_space();
     let builder = hold_builder(name);
     let viewer = hold_viewer(name);
-    const BASE: u64 = moho_abi::layout::PAIR_PAGES.page(0x0040_0000).start();
+    const BASE: u64 = moho_abi::layout::PAIR_PAGES
+        .page(memory_address_kinds::VirtualCpuAddress::new(0x0040_0000))
+        .start()
+        .get();
     const PAGE: u64 = page_frames::FRAME_BYTES;
 
     let mut slots = [builder, viewer, 0, 0, 0];
@@ -381,7 +384,10 @@ fn a_spent_budget_answers_a_gap_and_where_to_resume() {
     let (name, space_region) = arena_space();
     let builder = hold_builder(name);
     let viewer = hold_viewer(name);
-    const TABLE: u64 = moho_abi::layout::PAIR_PAGES.page(0x0040_0000).start();
+    const TABLE: u64 = moho_abi::layout::PAIR_PAGES
+        .page(memory_address_kinds::VirtualCpuAddress::new(0x0040_0000))
+        .start()
+        .get();
     const TOP: u64 = TABLE + 511 * page_frames::FRAME_BYTES;
     let (frame, frame_region) = page_frame(Rights::READ);
     assert_eq!(
