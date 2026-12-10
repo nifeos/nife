@@ -14,125 +14,127 @@
 <text class="mut" x="20" y="44" font-size="11">the blocks in nifeos/record:design/roadmap/ (nifeos/record:design/roadmap.md before the one-file-per-milestone split); unnumbered proposals from nifeos/record:design/roadmap/proposals/ stacked on top</text>
 <line class="grid" x1="64" y1="324.0" x2="650.0" y2="324.0" stroke-width="1"/>
 <text class="mut" x="56" y="327.0" font-size="10" text-anchor="end">0</text>
-<line class="grid" x1="64" y1="270.8" x2="650.0" y2="270.8" stroke-width="1"/>
-<text class="mut" x="56" y="273.8" font-size="10" text-anchor="end">250</text>
-<line class="grid" x1="64" y1="217.6" x2="650.0" y2="217.6" stroke-width="1"/>
-<text class="mut" x="56" y="220.6" font-size="10" text-anchor="end">500</text>
-<line class="grid" x1="64" y1="164.4" x2="650.0" y2="164.4" stroke-width="1"/>
-<text class="mut" x="56" y="167.4" font-size="10" text-anchor="end">750</text>
-<line class="grid" x1="64" y1="111.2" x2="650.0" y2="111.2" stroke-width="1"/>
-<text class="mut" x="56" y="114.2" font-size="10" text-anchor="end">1000</text>
+<line class="grid" x1="64" y1="279.7" x2="650.0" y2="279.7" stroke-width="1"/>
+<text class="mut" x="56" y="282.7" font-size="10" text-anchor="end">250</text>
+<line class="grid" x1="64" y1="235.3" x2="650.0" y2="235.3" stroke-width="1"/>
+<text class="mut" x="56" y="238.3" font-size="10" text-anchor="end">500</text>
+<line class="grid" x1="64" y1="191.0" x2="650.0" y2="191.0" stroke-width="1"/>
+<text class="mut" x="56" y="194.0" font-size="10" text-anchor="end">750</text>
+<line class="grid" x1="64" y1="146.7" x2="650.0" y2="146.7" stroke-width="1"/>
+<text class="mut" x="56" y="149.7" font-size="10" text-anchor="end">1000</text>
+<line class="grid" x1="64" y1="102.3" x2="650.0" y2="102.3" stroke-width="1"/>
+<text class="mut" x="56" y="105.3" font-size="10" text-anchor="end">1250</text>
 <line class="grid" x1="64" y1="58.0" x2="650.0" y2="58.0" stroke-width="1"/>
-<text class="mut" x="56" y="61.0" font-size="10" text-anchor="end">1250</text>
-<rect class="seg s0" x="71.7" y="312.9" width="29.8" height="11.1"><title>2026W38, Closed (removed, superseded or refused): 52</title></rect>
-<rect class="seg s1" x="71.7" y="264.2" width="29.8" height="48.7"><title>2026W38, Built: 229</title></rect>
-<rect class="seg s2" x="71.7" y="257.6" width="29.8" height="6.6"><title>2026W38, Partial: 31</title></rect>
-<rect class="seg s3" x="71.7" y="215.9" width="29.8" height="41.7"><title>2026W38, Not started: 196</title></rect>
-<rect class="seg s4" x="71.7" y="215.5" width="29.8" height="0.4"><title>2026W38, Optional: 2</title></rect>
-<rect class="seg s5" x="71.7" y="214.2" width="29.8" height="1.3"><title>2026W38, Recorded (retired 2026-10-20): 6</title></rect>
-<path class="seg s6" d="M71.7,214.2 V214.0 Q71.7,213.8 71.9,213.8 H101.2 Q101.4,213.8 101.4,214.0 V214.2 Z"><title>2026W38, Proposal, no number yet: 2</title></path>
+<text class="mut" x="56" y="61.0" font-size="10" text-anchor="end">1500</text>
+<rect class="seg s0" x="71.7" y="314.8" width="29.8" height="9.2"><title>2026W38, Closed (removed, superseded or refused): 52</title></rect>
+<rect class="seg s1" x="71.7" y="274.2" width="29.8" height="40.6"><title>2026W38, Built: 229</title></rect>
+<rect class="seg s2" x="71.7" y="268.7" width="29.8" height="5.5"><title>2026W38, Partial: 31</title></rect>
+<rect class="seg s3" x="71.7" y="233.9" width="29.8" height="34.8"><title>2026W38, Not started: 196</title></rect>
+<rect class="seg s4" x="71.7" y="233.6" width="29.8" height="0.4"><title>2026W38, Optional: 2</title></rect>
+<rect class="seg s5" x="71.7" y="232.5" width="29.8" height="1.1"><title>2026W38, Recorded (retired 2026-10-20): 6</title></rect>
+<path class="seg s6" d="M71.7,232.5 V232.3 Q71.7,232.1 71.8,232.1 H101.2 Q101.4,232.1 101.4,232.3 V232.5 Z"><title>2026W38, Proposal, no number yet: 2</title></path>
 <text class="mut" x="86.5" y="342" font-size="10" text-anchor="middle">2026W38</text>
-<text class="fg val" x="86.5" y="208.8" font-size="10" text-anchor="middle">518</text>
-<rect class="seg s0" x="116.7" y="311.9" width="29.8" height="12.1"><title>2026W39, Closed (removed, superseded or refused): 57</title></rect>
-<rect class="seg s1" x="116.7" y="253.4" width="29.8" height="58.5"><title>2026W39, Built: 275</title></rect>
-<rect class="seg s2" x="116.7" y="243.3" width="29.8" height="10.0"><title>2026W39, Partial: 47</title></rect>
-<rect class="seg s3" x="116.7" y="197.8" width="29.8" height="45.5"><title>2026W39, Not started: 214</title></rect>
-<rect class="seg s4" x="116.7" y="197.4" width="29.8" height="0.4"><title>2026W39, Optional: 2</title></rect>
-<rect class="seg s5" x="116.7" y="196.1" width="29.8" height="1.3"><title>2026W39, Recorded (retired 2026-10-20): 6</title></rect>
-<path class="seg s6" d="M116.7,196.1 V189.3 Q116.7,185.3 120.7,185.3 H142.5 Q146.5,185.3 146.5,189.3 V196.1 Z"><title>2026W39, Proposal, no number yet: 51</title></path>
+<text class="fg val" x="86.5" y="227.1" font-size="10" text-anchor="middle">518</text>
+<rect class="seg s0" x="116.7" y="313.9" width="29.8" height="10.1"><title>2026W39, Closed (removed, superseded or refused): 57</title></rect>
+<rect class="seg s1" x="116.7" y="265.1" width="29.8" height="48.8"><title>2026W39, Built: 275</title></rect>
+<rect class="seg s2" x="116.7" y="256.8" width="29.8" height="8.3"><title>2026W39, Partial: 47</title></rect>
+<rect class="seg s3" x="116.7" y="218.8" width="29.8" height="37.9"><title>2026W39, Not started: 214</title></rect>
+<rect class="seg s4" x="116.7" y="218.5" width="29.8" height="0.4"><title>2026W39, Optional: 2</title></rect>
+<rect class="seg s5" x="116.7" y="217.4" width="29.8" height="1.1"><title>2026W39, Recorded (retired 2026-10-20): 6</title></rect>
+<path class="seg s6" d="M116.7,217.4 V212.4 Q116.7,208.4 120.7,208.4 H142.5 Q146.5,208.4 146.5,212.4 V217.4 Z"><title>2026W39, Proposal, no number yet: 51</title></path>
 <text class="mut" x="131.6" y="342" font-size="10" text-anchor="middle">2026W39</text>
-<text class="fg val" x="131.6" y="180.3" font-size="10" text-anchor="middle">652</text>
-<rect class="seg s0" x="161.8" y="311.7" width="29.8" height="12.3"><title>2026W40, Closed (removed, superseded or refused): 58</title></rect>
-<rect class="seg s1" x="161.8" y="238.7" width="29.8" height="73.0"><title>2026W40, Built: 343</title></rect>
-<rect class="seg s2" x="161.8" y="229.1" width="29.8" height="9.6"><title>2026W40, Partial: 45</title></rect>
-<rect class="seg s3" x="161.8" y="169.1" width="29.8" height="60.0"><title>2026W40, Not started: 282</title></rect>
-<rect class="seg s4" x="161.8" y="168.7" width="29.8" height="0.4"><title>2026W40, Optional: 2</title></rect>
-<rect class="seg s5" x="161.8" y="167.2" width="29.8" height="1.5"><title>2026W40, Recorded (retired 2026-10-20): 7</title></rect>
-<path class="seg s6" d="M161.8,167.2 V165.0 Q161.8,162.9 163.9,162.9 H189.4 Q191.6,162.9 191.6,165.0 V167.2 Z"><title>2026W40, Proposal, no number yet: 20</title></path>
+<text class="fg val" x="131.6" y="203.4" font-size="10" text-anchor="middle">652</text>
+<rect class="seg s0" x="161.8" y="313.7" width="29.8" height="10.3"><title>2026W40, Closed (removed, superseded or refused): 58</title></rect>
+<rect class="seg s1" x="161.8" y="252.9" width="29.8" height="60.8"><title>2026W40, Built: 343</title></rect>
+<rect class="seg s2" x="161.8" y="244.9" width="29.8" height="8.0"><title>2026W40, Partial: 45</title></rect>
+<rect class="seg s3" x="161.8" y="194.9" width="29.8" height="50.0"><title>2026W40, Not started: 282</title></rect>
+<rect class="seg s4" x="161.8" y="194.5" width="29.8" height="0.4"><title>2026W40, Optional: 2</title></rect>
+<rect class="seg s5" x="161.8" y="193.3" width="29.8" height="1.2"><title>2026W40, Recorded (retired 2026-10-20): 7</title></rect>
+<path class="seg s6" d="M161.8,193.3 V191.5 Q161.8,189.8 163.6,189.8 H189.8 Q191.6,189.8 191.6,191.5 V193.3 Z"><title>2026W40, Proposal, no number yet: 20</title></path>
 <text class="mut" x="176.7" y="342" font-size="10" text-anchor="middle">2026W40</text>
-<text class="fg val" x="176.7" y="157.9" font-size="10" text-anchor="middle">757</text>
-<rect class="seg s0" x="206.9" y="311.4" width="29.8" height="12.6"><title>2026W41, Closed (removed, superseded or refused): 59</title></rect>
-<rect class="seg s1" x="206.9" y="229.5" width="29.8" height="81.9"><title>2026W41, Built: 385</title></rect>
-<rect class="seg s2" x="206.9" y="219.5" width="29.8" height="10.0"><title>2026W41, Partial: 47</title></rect>
-<rect class="seg s3" x="206.9" y="142.1" width="29.8" height="77.5"><title>2026W41, Not started: 364</title></rect>
-<rect class="seg s4" x="206.9" y="141.6" width="29.8" height="0.4"><title>2026W41, Optional: 2</title></rect>
-<rect class="seg s5" x="206.9" y="140.1" width="29.8" height="1.5"><title>2026W41, Recorded (retired 2026-10-20): 7</title></rect>
-<path class="seg s6" d="M206.9,140.1 V139.2 Q206.9,138.2 207.9,138.2 H235.7 Q236.6,138.2 236.6,139.2 V140.1 Z"><title>2026W41, Proposal, no number yet: 9</title></path>
+<text class="fg val" x="176.7" y="184.8" font-size="10" text-anchor="middle">757</text>
+<rect class="seg s0" x="206.9" y="313.5" width="29.8" height="10.5"><title>2026W41, Closed (removed, superseded or refused): 59</title></rect>
+<rect class="seg s1" x="206.9" y="245.3" width="29.8" height="68.3"><title>2026W41, Built: 385</title></rect>
+<rect class="seg s2" x="206.9" y="236.9" width="29.8" height="8.3"><title>2026W41, Partial: 47</title></rect>
+<rect class="seg s3" x="206.9" y="172.4" width="29.8" height="64.5"><title>2026W41, Not started: 364</title></rect>
+<rect class="seg s4" x="206.9" y="172.0" width="29.8" height="0.4"><title>2026W41, Optional: 2</title></rect>
+<rect class="seg s5" x="206.9" y="170.8" width="29.8" height="1.2"><title>2026W41, Recorded (retired 2026-10-20): 7</title></rect>
+<path class="seg s6" d="M206.9,170.8 V170.0 Q206.9,169.2 207.7,169.2 H235.8 Q236.6,169.2 236.6,170.0 V170.8 Z"><title>2026W41, Proposal, no number yet: 9</title></path>
 <text class="mut" x="221.8" y="342" font-size="10" text-anchor="middle">2026W41</text>
-<text class="fg val" x="221.8" y="133.2" font-size="10" text-anchor="middle">873</text>
-<rect class="seg s0" x="252.0" y="311.0" width="29.8" height="13.0"><title>2026W42, Closed (removed, superseded or refused): 61</title></rect>
-<rect class="seg s1" x="252.0" y="215.3" width="29.8" height="95.8"><title>2026W42, Built: 450</title></rect>
-<rect class="seg s2" x="252.0" y="203.6" width="29.8" height="11.7"><title>2026W42, Partial: 55</title></rect>
-<rect class="seg s3" x="252.0" y="132.7" width="29.8" height="70.9"><title>2026W42, Not started: 333</title></rect>
-<rect class="seg s4" x="252.0" y="132.3" width="29.8" height="0.4"><title>2026W42, Optional: 2</title></rect>
-<rect class="seg s5" x="252.0" y="130.8" width="29.8" height="1.5"><title>2026W42, Recorded (retired 2026-10-20): 7</title></rect>
-<path class="seg s6" d="M252.0,130.8 V130.7 Q252.0,130.6 252.1,130.6 H281.6 Q281.7,130.6 281.7,130.7 V130.8 Z"><title>2026W42, Proposal, no number yet: 1</title></path>
+<text class="fg val" x="221.8" y="164.2" font-size="10" text-anchor="middle">873</text>
+<rect class="seg s0" x="252.0" y="313.2" width="29.8" height="10.8"><title>2026W42, Closed (removed, superseded or refused): 61</title></rect>
+<rect class="seg s1" x="252.0" y="233.4" width="29.8" height="79.8"><title>2026W42, Built: 450</title></rect>
+<rect class="seg s2" x="252.0" y="223.6" width="29.8" height="9.8"><title>2026W42, Partial: 55</title></rect>
+<rect class="seg s3" x="252.0" y="164.6" width="29.8" height="59.1"><title>2026W42, Not started: 333</title></rect>
+<rect class="seg s4" x="252.0" y="164.2" width="29.8" height="0.4"><title>2026W42, Optional: 2</title></rect>
+<rect class="seg s5" x="252.0" y="163.0" width="29.8" height="1.2"><title>2026W42, Recorded (retired 2026-10-20): 7</title></rect>
+<path class="seg s6" d="M252.0,163.0 V162.9 Q252.0,162.8 252.1,162.8 H281.6 Q281.7,162.8 281.7,162.9 V163.0 Z"><title>2026W42, Proposal, no number yet: 1</title></path>
 <text class="mut" x="266.8" y="342" font-size="10" text-anchor="middle">2026W42</text>
-<text class="fg val" x="266.8" y="125.6" font-size="10" text-anchor="middle">909</text>
-<rect class="seg s0" x="297.0" y="309.7" width="29.8" height="14.3"><title>2026W43, Closed (removed, superseded or refused): 67</title></rect>
-<rect class="seg s1" x="297.0" y="206.3" width="29.8" height="103.4"><title>2026W43, Built: 486</title></rect>
-<rect class="seg s2" x="297.0" y="200.2" width="29.8" height="6.2"><title>2026W43, Partial: 29</title></rect>
-<rect class="seg s3" x="297.0" y="127.6" width="29.8" height="72.6"><title>2026W43, Not started: 341</title></rect>
-<rect class="seg s4" x="297.0" y="127.2" width="29.8" height="0.4"><title>2026W43, Optional: 2</title></rect>
-<path class="seg s6" d="M297.0,127.2 V126.0 Q297.0,124.8 298.2,124.8 H325.6 Q326.8,124.8 326.8,126.0 V127.2 Z"><title>2026W43, Proposal, no number yet: 11</title></path>
+<text class="fg val" x="266.8" y="157.8" font-size="10" text-anchor="middle">909</text>
+<rect class="seg s0" x="297.0" y="312.1" width="29.8" height="11.9"><title>2026W43, Closed (removed, superseded or refused): 67</title></rect>
+<rect class="seg s1" x="297.0" y="225.9" width="29.8" height="86.2"><title>2026W43, Built: 486</title></rect>
+<rect class="seg s2" x="297.0" y="220.8" width="29.8" height="5.1"><title>2026W43, Partial: 29</title></rect>
+<rect class="seg s3" x="297.0" y="160.3" width="29.8" height="60.5"><title>2026W43, Not started: 341</title></rect>
+<rect class="seg s4" x="297.0" y="160.0" width="29.8" height="0.4"><title>2026W43, Optional: 2</title></rect>
+<path class="seg s6" d="M297.0,160.0 V159.0 Q297.0,158.0 298.0,158.0 H325.8 Q326.8,158.0 326.8,159.0 V160.0 Z"><title>2026W43, Proposal, no number yet: 11</title></path>
 <text class="mut" x="311.9" y="342" font-size="10" text-anchor="middle">2026W43</text>
-<text class="fg val" x="311.9" y="119.8" font-size="10" text-anchor="middle">936</text>
-<rect class="seg s0" x="342.1" y="307.8" width="29.8" height="16.2"><title>2026W44, Closed (removed, superseded or refused): 76</title></rect>
-<rect class="seg s1" x="342.1" y="203.8" width="29.8" height="104.1"><title>2026W44, Built: 489</title></rect>
-<rect class="seg s2" x="342.1" y="194.6" width="29.8" height="9.2"><title>2026W44, Partial: 43</title></rect>
-<rect class="seg s3" x="342.1" y="121.8" width="29.8" height="72.8"><title>2026W44, Not started: 342</title></rect>
-<rect class="seg s4" x="342.1" y="121.4" width="29.8" height="0.4"><title>2026W44, Optional: 2</title></rect>
-<path class="seg s6" d="M342.1,121.4 V117.7 Q342.1,114.0 345.8,114.0 H368.2 Q371.9,114.0 371.9,117.7 V121.4 Z"><title>2026W44, Proposal, no number yet: 35</title></path>
+<text class="fg val" x="311.9" y="153.0" font-size="10" text-anchor="middle">936</text>
+<rect class="seg s0" x="342.1" y="310.5" width="29.8" height="13.5"><title>2026W44, Closed (removed, superseded or refused): 76</title></rect>
+<rect class="seg s1" x="342.1" y="223.8" width="29.8" height="86.7"><title>2026W44, Built: 489</title></rect>
+<rect class="seg s2" x="342.1" y="216.2" width="29.8" height="7.6"><title>2026W44, Partial: 43</title></rect>
+<rect class="seg s3" x="342.1" y="155.5" width="29.8" height="60.6"><title>2026W44, Not started: 342</title></rect>
+<rect class="seg s4" x="342.1" y="155.2" width="29.8" height="0.4"><title>2026W44, Optional: 2</title></rect>
+<path class="seg s6" d="M342.1,155.2 V152.1 Q342.1,149.0 345.2,149.0 H368.8 Q371.9,149.0 371.9,152.1 V155.2 Z"><title>2026W44, Proposal, no number yet: 35</title></path>
 <text class="mut" x="357.0" y="342" font-size="10" text-anchor="middle">2026W44</text>
-<text class="fg val" x="357.0" y="109.0" font-size="10" text-anchor="middle">987</text>
-<rect class="seg s0" x="387.2" y="307.6" width="29.8" height="16.4"><title>2026W45, Closed (removed, superseded or refused): 77</title></rect>
-<rect class="seg s1" x="387.2" y="203.1" width="29.8" height="104.5"><title>2026W45, Built: 491</title></rect>
-<rect class="seg s2" x="387.2" y="192.7" width="29.8" height="10.4"><title>2026W45, Partial: 49</title></rect>
-<rect class="seg s3" x="387.2" y="110.3" width="29.8" height="82.4"><title>2026W45, Not started: 387</title></rect>
-<rect class="seg s4" x="387.2" y="109.9" width="29.8" height="0.4"><title>2026W45, Optional: 2</title></rect>
-<path class="seg s6" d="M387.2,109.9 V109.3 Q387.2,108.6 387.8,108.6 H416.3 Q417.0,108.6 417.0,109.3 V109.9 Z"><title>2026W45, Proposal, no number yet: 6</title></path>
+<text class="fg val" x="357.0" y="144.0" font-size="10" text-anchor="middle">987</text>
+<rect class="seg s0" x="387.2" y="310.3" width="29.8" height="13.7"><title>2026W45, Closed (removed, superseded or refused): 77</title></rect>
+<rect class="seg s1" x="387.2" y="223.3" width="29.8" height="87.1"><title>2026W45, Built: 491</title></rect>
+<rect class="seg s2" x="387.2" y="214.6" width="29.8" height="8.7"><title>2026W45, Partial: 49</title></rect>
+<rect class="seg s3" x="387.2" y="146.0" width="29.8" height="68.6"><title>2026W45, Not started: 387</title></rect>
+<rect class="seg s4" x="387.2" y="145.6" width="29.8" height="0.4"><title>2026W45, Optional: 2</title></rect>
+<path class="seg s6" d="M387.2,145.6 V145.1 Q387.2,144.5 387.7,144.5 H416.4 Q417.0,144.5 417.0,145.1 V145.6 Z"><title>2026W45, Proposal, no number yet: 6</title></path>
 <text class="mut" x="402.1" y="342" font-size="10" text-anchor="middle">2026W45</text>
-<text class="fg val" x="402.1" y="103.6" font-size="10" text-anchor="middle">1012</text>
-<rect class="seg s0" x="432.3" y="307.4" width="29.8" height="16.6"><title>2026W46, Closed (removed, superseded or refused): 78</title></rect>
-<rect class="seg s1" x="432.3" y="199.5" width="29.8" height="107.9"><title>2026W46, Built: 507</title></rect>
-<rect class="seg s2" x="432.3" y="178.2" width="29.8" height="21.3"><title>2026W46, Partial: 100</title></rect>
-<rect class="seg s3" x="432.3" y="95.7" width="29.8" height="82.6"><title>2026W46, Not started: 388</title></rect>
-<rect class="seg s4" x="432.3" y="95.2" width="29.8" height="0.4"><title>2026W46, Optional: 2</title></rect>
-<path class="seg s6" d="M432.3,95.2 V94.1 Q432.3,92.9 433.4,92.9 H460.9 Q462.0,92.9 462.0,94.1 V95.2 Z"><title>2026W46, Proposal, no number yet: 11</title></path>
+<text class="fg val" x="402.1" y="139.5" font-size="10" text-anchor="middle">1012</text>
+<rect class="seg s0" x="432.3" y="310.2" width="29.8" height="13.8"><title>2026W46, Closed (removed, superseded or refused): 78</title></rect>
+<rect class="seg s1" x="432.3" y="220.3" width="29.8" height="89.9"><title>2026W46, Built: 507</title></rect>
+<rect class="seg s2" x="432.3" y="202.5" width="29.8" height="17.7"><title>2026W46, Partial: 100</title></rect>
+<rect class="seg s3" x="432.3" y="133.7" width="29.8" height="68.8"><title>2026W46, Not started: 388</title></rect>
+<rect class="seg s4" x="432.3" y="133.4" width="29.8" height="0.4"><title>2026W46, Optional: 2</title></rect>
+<path class="seg s6" d="M432.3,133.4 V132.4 Q432.3,131.4 433.3,131.4 H461.1 Q462.0,131.4 462.0,132.4 V133.4 Z"><title>2026W46, Proposal, no number yet: 11</title></path>
 <text class="mut" x="447.2" y="342" font-size="10" text-anchor="middle">2026W46</text>
-<text class="fg val" x="447.2" y="87.9" font-size="10" text-anchor="middle">1086</text>
-<rect class="seg s0" x="477.4" y="307.4" width="29.8" height="16.6"><title>2026W47, Closed (removed, superseded or refused): 78</title></rect>
-<rect class="seg s1" x="477.4" y="192.1" width="29.8" height="115.3"><title>2026W47, Built: 542</title></rect>
-<rect class="seg s2" x="477.4" y="173.8" width="29.8" height="18.3"><title>2026W47, Partial: 86</title></rect>
-<rect class="seg s3" x="477.4" y="94.4" width="29.8" height="79.4"><title>2026W47, Not started: 373</title></rect>
-<rect class="seg s4" x="477.4" y="94.0" width="29.8" height="0.4"><title>2026W47, Optional: 2</title></rect>
-<path class="seg s6" d="M477.4,94.0 V91.6 Q477.4,89.3 479.7,89.3 H504.8 Q507.1,89.3 507.1,91.6 V94.0 Z"><title>2026W47, Proposal, no number yet: 22</title></path>
+<text class="fg val" x="447.2" y="126.4" font-size="10" text-anchor="middle">1086</text>
+<rect class="seg s0" x="477.4" y="310.2" width="29.8" height="13.8"><title>2026W47, Closed (removed, superseded or refused): 78</title></rect>
+<rect class="seg s1" x="477.4" y="214.1" width="29.8" height="96.1"><title>2026W47, Built: 542</title></rect>
+<rect class="seg s2" x="477.4" y="198.8" width="29.8" height="15.3"><title>2026W47, Partial: 86</title></rect>
+<rect class="seg s3" x="477.4" y="132.7" width="29.8" height="66.1"><title>2026W47, Not started: 373</title></rect>
+<rect class="seg s4" x="477.4" y="132.3" width="29.8" height="0.4"><title>2026W47, Optional: 2</title></rect>
+<path class="seg s6" d="M477.4,132.3 V130.4 Q477.4,128.4 479.3,128.4 H505.2 Q507.1,128.4 507.1,130.4 V132.3 Z"><title>2026W47, Proposal, no number yet: 22</title></path>
 <text class="mut" x="492.2" y="342" font-size="10" text-anchor="middle">2026W47</text>
-<text class="fg val" x="492.2" y="84.3" font-size="10" text-anchor="middle">1103</text>
-<rect class="seg s0" x="522.4" y="307.0" width="29.8" height="17.0"><title>2026W48, Closed (removed, superseded or refused): 80</title></rect>
-<rect class="seg s1" x="522.4" y="189.5" width="29.8" height="117.5"><title>2026W48, Built: 552</title></rect>
-<rect class="seg s2" x="522.4" y="165.5" width="29.8" height="24.0"><title>2026W48, Partial: 113</title></rect>
-<rect class="seg s3" x="522.4" y="80.8" width="29.8" height="84.7"><title>2026W48, Not started: 398</title></rect>
-<rect class="seg s4" x="522.4" y="80.3" width="29.8" height="0.4"><title>2026W48, Optional: 2</title></rect>
-<path class="seg s6" d="M522.4,80.3 V75.6 Q522.4,71.6 526.4,71.6 H548.2 Q552.2,71.6 552.2,75.6 V80.3 Z"><title>2026W48, Proposal, no number yet: 41</title></path>
+<text class="fg val" x="492.2" y="123.4" font-size="10" text-anchor="middle">1103</text>
+<rect class="seg s0" x="522.4" y="309.8" width="29.8" height="14.2"><title>2026W48, Closed (removed, superseded or refused): 80</title></rect>
+<rect class="seg s1" x="522.4" y="211.9" width="29.8" height="97.9"><title>2026W48, Built: 552</title></rect>
+<rect class="seg s2" x="522.4" y="191.9" width="29.8" height="20.0"><title>2026W48, Partial: 113</title></rect>
+<rect class="seg s3" x="522.4" y="121.3" width="29.8" height="70.6"><title>2026W48, Not started: 398</title></rect>
+<rect class="seg s4" x="522.4" y="121.0" width="29.8" height="0.4"><title>2026W48, Optional: 2</title></rect>
+<path class="seg s6" d="M522.4,121.0 V117.3 Q522.4,113.7 526.1,113.7 H548.5 Q552.2,113.7 552.2,117.3 V121.0 Z"><title>2026W48, Proposal, no number yet: 41</title></path>
 <text class="mut" x="537.3" y="342" font-size="10" text-anchor="middle">2026W48</text>
-<text class="fg val" x="537.3" y="66.6" font-size="10" text-anchor="middle">1186</text>
-<rect class="seg s0" x="567.5" y="306.6" width="29.8" height="17.4"><title>2026W49, Closed (removed, superseded or refused): 82</title></rect>
-<rect class="seg s1" x="567.5" y="185.7" width="29.8" height="120.9"><title>2026W49, Built: 568</title></rect>
-<rect class="seg s2" x="567.5" y="162.5" width="29.8" height="23.2"><title>2026W49, Partial: 109</title></rect>
-<rect class="seg s3" x="567.5" y="72.5" width="29.8" height="90.0"><title>2026W49, Not started: 423</title></rect>
-<rect class="seg s4" x="567.5" y="72.0" width="29.8" height="0.4"><title>2026W49, Optional: 2</title></rect>
-<path class="seg s6" d="M567.5,72.0 V64.6 Q567.5,60.6 571.5,60.6 H593.3 Q597.3,60.6 597.3,64.6 V72.0 Z"><title>2026W49, Proposal, no number yet: 54</title></path>
+<text class="fg val" x="537.3" y="108.7" font-size="10" text-anchor="middle">1186</text>
+<rect class="seg s0" x="567.5" y="309.5" width="29.8" height="14.5"><title>2026W49, Closed (removed, superseded or refused): 82</title></rect>
+<rect class="seg s1" x="567.5" y="208.7" width="29.8" height="100.7"><title>2026W49, Built: 568</title></rect>
+<rect class="seg s2" x="567.5" y="189.4" width="29.8" height="19.3"><title>2026W49, Partial: 109</title></rect>
+<rect class="seg s3" x="567.5" y="114.4" width="29.8" height="75.0"><title>2026W49, Not started: 423</title></rect>
+<rect class="seg s4" x="567.5" y="114.0" width="29.8" height="0.4"><title>2026W49, Optional: 2</title></rect>
+<path class="seg s6" d="M567.5,114.0 V108.5 Q567.5,104.5 571.5,104.5 H593.3 Q597.3,104.5 597.3,108.5 V114.0 Z"><title>2026W49, Proposal, no number yet: 54</title></path>
 <text class="mut" x="582.4" y="342" font-size="10" text-anchor="middle">2026W49</text>
-<text class="fg val" x="582.4" y="55.6" font-size="10" text-anchor="middle">1238</text>
-<rect class="seg s0" x="612.6" y="306.6" width="29.8" height="17.4"><title>2026W50, Closed (removed, superseded or refused): 82</title></rect>
-<rect class="seg s1" x="612.6" y="184.8" width="29.8" height="121.7"><title>2026W50, Built: 572</title></rect>
-<rect class="seg s2" x="612.6" y="161.4" width="29.8" height="23.4"><title>2026W50, Partial: 110</title></rect>
-<rect class="seg s3" x="612.6" y="70.8" width="29.8" height="90.7"><title>2026W50, Not started: 426</title></rect>
-<rect class="seg s4" x="612.6" y="70.3" width="29.8" height="0.4"><title>2026W50, Optional: 2</title></rect>
-<path class="seg s6" d="M612.6,70.3 V62.4 Q612.6,58.4 616.6,58.4 H638.3 Q642.3,58.4 642.3,62.4 V70.3 Z"><title>2026W50, Proposal, no number yet: 56</title></path>
+<text class="fg val" x="582.4" y="99.5" font-size="10" text-anchor="middle">1238</text>
+<rect class="seg s0" x="612.6" y="309.5" width="29.8" height="14.5"><title>2026W50, Closed (removed, superseded or refused): 82</title></rect>
+<rect class="seg s1" x="612.6" y="207.5" width="29.8" height="102.0"><title>2026W50, Built: 575</title></rect>
+<rect class="seg s2" x="612.6" y="188.2" width="29.8" height="19.3"><title>2026W50, Partial: 109</title></rect>
+<rect class="seg s3" x="612.6" y="110.8" width="29.8" height="77.3"><title>2026W50, Not started: 436</title></rect>
+<rect class="seg s4" x="612.6" y="110.5" width="29.8" height="0.4"><title>2026W50, Optional: 2</title></rect>
+<path class="seg s6" d="M612.6,110.5 V102.4 Q612.6,98.4 616.6,98.4 H638.3 Q642.3,98.4 642.3,102.4 V110.5 Z"><title>2026W50, Proposal, no number yet: 68</title></path>
 <text class="mut" x="627.5" y="342" font-size="10" text-anchor="middle">2026W50</text>
-<text class="fg val" x="627.5" y="53.4" font-size="10" text-anchor="middle">1248</text>
+<text class="fg val" x="627.5" y="93.4" font-size="10" text-anchor="middle">1272</text>
 <rect class="s6" x="672" y="64" width="11" height="11" rx="2"/>
 <text class="fg" y="74" font-size="11"><tspan x="689" dy="0">Proposal, no number</tspan><tspan x="689" dy="13">yet</tspan></text>
 <rect class="s5" x="672" y="96" width="11" height="11" rx="2"/>
