@@ -262,14 +262,12 @@ enum Handshake {
 impl<T, P, const SLOTS: usize> QueueLock<T, P, SLOTS> {
     /// An unlocked lock holding `value`, whose waiters park through `parking`.
     ///
-    /// `const` off the loom path so a kernel static can hold one. Loom's atomics and cells have no
-    /// const constructor, which is why this is written twice; the kernel only compiles this one.
-    /// Kani takes the twin too: Kani 0.68 stops with an internal error ("Allocation is bigger than
-    /// largest integer") on the constant arrays this one builds, and the twin builds the same
-    /// values one by one.
+    /// `const` off the loom path so a kernel static can hold one, under Kani too, where a kernel
+    /// static is still built by it. Loom's atomics and cells have no const constructor, so loom
+    /// takes [`built_one_by_one`](Self::built_one_by_one) instead.
     ///
     /// Name: provisional.
-    #[cfg(not(any(loom, kani)))]
+    #[cfg(not(loom))]
     pub const fn new(value: T, parking: P) -> Self {
         Self {
             tail: AtomicUsize::new(SLOTS),
@@ -288,8 +286,17 @@ impl<T, P, const SLOTS: usize> QueueLock<T, P, SLOTS> {
     /// An unlocked lock holding `value`. See the `const` twin above for why there are two.
     ///
     /// Name: provisional.
-    #[cfg(any(loom, kani))]
+    #[cfg(loom)]
     pub fn new(value: T, parking: P) -> Self {
+        Self::built_one_by_one(value, parking)
+    }
+
+    /// The same lock as [`new`](Self::new), each array element built in turn. Loom has no const
+    /// constructors, and the crate's Kani harness takes it because Kani 0.68 stops with an
+    /// internal error ("Allocation is bigger than largest integer") on the constant arrays the
+    /// `const` one builds at run time.
+    #[cfg(any(loom, kani))]
+    fn built_one_by_one(value: T, parking: P) -> Self {
         Self {
             tail: AtomicUsize::new(SLOTS),
             nodes: core::array::from_fn(|_| Node::new()),
@@ -1176,7 +1183,7 @@ mod verification {
     #[kani::proof]
     #[kani::unwind(10)]
     fn the_line_admits_one_holder_in_join_order_and_loses_no_node() {
-        let lock = QueueLock::<(), SpinOnly, SLOTS>::new((), SpinOnly);
+        let lock = QueueLock::<(), SpinOnly, SLOTS>::built_one_by_one((), SpinOnly);
         let mut state = [State::Idle; SLOTS];
         let mut next_ticket = 0u32;
         for _ in 0..STEPS {

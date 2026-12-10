@@ -88,8 +88,8 @@ Loom is a dependency only under `--cfg loom`, so no ordinary build resolves or c
   one) must answer false from `can_park` then, and the waiter spins.
 - The three-taker model is bounded at one preemption, for the reason `test_and_set_lock` gives: at
   two, loom stops at its branch limit on spin-wait loops.
-- Under Kani the constructor is the non-`const` twin the loom build uses, because Kani 0.68 stops
-  with an internal error on the constant arrays the `const` one builds.
+- The crate's Kani harness builds its lock with the non-`const` twin the loom build uses, because
+  Kani 0.68 stops with an internal error on the constant arrays the `const` one builds at run time.
 
 ## Minimum Rust version
 
