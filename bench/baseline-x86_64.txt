@@ -1,7 +1,8 @@
 # toolchain: nightly-2026-12-09
 # qemu: 11.1.2
-# date: 2026-12-09
-# why: nightly-2026-12-09: the compiler moved yield_switch -0.632%, tss_iomap_lazy_switch -1.135%, tss_iomap_lazy_nop -1.451% (fewer instructions), ipc_rtt and relay_rtt -0.337%, call_reply and broker_rtt -0.309%, spawn_reap +0.263%, all other rows unchanged; the restamp job's bound is 0.5% per row
+# date: 2026-12-10
+# why: milestone 1249 (IPC_TABLES becomes a queue lock whose waiters park): IPC_TABLES moves from the ticket lock to an MCS queue lock, taken and released with one compare-and-swap each; every switch takes it twice (schedule, finish_switch), so yield_switch and the IPC rows rise
+# why: x86_64: a fetch_and release compiles to a load and lock cmpxchg loop (26 instructions more per yield) and put ipc_rtt at +6.6%, so the release stays one compare-and-swap; IPC rows +2.0 to +2.3%
 # bench/baseline-x86_64.txt: deterministic icount tick counts (cargo xtask bench --save).
 # Recorded against the QEMU pinned in .qemu-version. icount counts guest instructions, so the
 # emulator version is part of what these numbers mean: script/qemu-check fails when the QEMU on
@@ -14,14 +15,14 @@
              # Updating this file is a statement that a performance change is intended and
              # understood; do it in the commit that causes the change. Checked by --check, a coarse
              # 10% tripwire (icount counts drift across builds; see nifeos/record:notes/benchmarks.md).
-yield_switch 1258007 2000
-tss_iomap_switch 5482014 2000
-tss_iomap_lazy_switch 1742015 2000
-tss_iomap_lazy_nop 1358014 2000
-ipc_rtt 1183010 1000
-relay_rtt 2365010 1000
-call_reply 1289009 1000
-broker_rtt 2577009 1000
-spawn_reap 512780 64
-map_new 51433 64
+yield_switch 1338007 2000
+tss_iomap_switch 5562014 2000
+tss_iomap_lazy_switch 1822015 2000
+tss_iomap_lazy_nop 1438014 2000
+ipc_rtt 1249010 1000
+relay_rtt 2497010 1000
+call_reply 1366009 1000
+broker_rtt 2731009 1000
+spawn_reap 508194 64
+map_new 51642 64
 coremark 29535158 256

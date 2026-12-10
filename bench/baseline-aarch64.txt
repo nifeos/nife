@@ -1,8 +1,8 @@
 # toolchain: nightly-2026-12-09
 # qemu: 11.1.2
-# date: 2026-12-09
-# why: nife#4584: IPC_TABLES moves from the test-and-set lock to a ticket lock. Measured on this tree against the same tree with IPC_TABLES on the test-and-set lock, the ticket lock costs call_reply +4.0%, broker_rtt +4.0%, yield_switch +4.1%, ipc_rtt +4.7%, relay_rtt +4.7%, ipc_rtt_el0 +3.1%, sink_throughput +2.9%, ctx_switch +2.7%, the spawn rows +0.3%, and nothing on null_system_call, map_el0 or coremark. It is inherent to a fair lock: this build has no LSE atomics, so the uncontended take is an exclusive-pair add on next, then a load-acquire of serving, about 9 instructions where test-and-set needs 5, and the release adds one to the guard's own ticket and store-releases it, 2 where test-and-set stores once; about 5 more guest instructions per take and release. The release measured here still loaded serving first; dropping that load later moved ipc_rtt_el0 and sink_throughput down under 0.2% and the kernel-thread rows not at all. The rest of each row's move, call_reply 78875 to 83875 (+6.3%) and broker_rtt 157688 to 167688, is drift already on main, which the test-and-set tree measures.
-# why: 2026-12-09: restamped from nightly-2026-12-08 to nightly-2026-12-09 by `cargo xtask bench --restamp`, rows unchanged; compiler term on one machine, largest: map_el0 +0.003% (bounds 0.5% per row, 2% cumulative); cumulative since the last --save: map_el0 +0.003%
+# date: 2026-12-10
+# why: milestone 1249 (IPC_TABLES becomes a queue lock whose waiters park): IPC_TABLES moves from the ticket lock to an MCS queue lock, taken and released with one compare-and-swap each; every switch takes it twice (schedule, finish_switch), so yield_switch and the IPC rows rise
+# why: aarch64: IPC rows +2.0 to +2.3%
 # bench/baseline-aarch64.txt: deterministic icount tick counts (cargo xtask bench --save).
 # Recorded against the QEMU pinned in .qemu-version. icount counts guest instructions, so the
 # emulator version is part of what these numbers mean: script/qemu-check fails when the QEMU on
@@ -15,17 +15,17 @@
              # Updating this file is a statement that a performance change is intended and
              # understood; do it in the commit that causes the change. Checked by --check, a coarse
              # 10% tripwire (icount counts drift across builds; see nifeos/record:notes/benchmarks.md).
-yield_switch 76500 2000
-ipc_rtt 80188 1000
-relay_rtt 160313 1000
-call_reply 87250 1000
-broker_rtt 174438 1000
-spawn_reap 64277 64
-map_new 7358 64
+yield_switch 80000 2000
+ipc_rtt 83062 1000
+relay_rtt 166062 1000
+call_reply 86188 1000
+broker_rtt 172313 1000
+spawn_reap 64558 64
+map_new 7370 64
 coremark 1451164 256
 null_system_call 243750 20000
-ctx_switch 280625 5000
-ipc_rtt_el0 1069184 5000
-sink_throughput 422969 80000
-map_el0 42122 500
-spawn_el0 323756 100
+ctx_switch 289376 5000
+ipc_rtt_el0 1024960 5000
+sink_throughput 396094 80000
+map_el0 39186 500
+spawn_el0 323206 100
