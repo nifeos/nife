@@ -1,0 +1,22 @@
+Falsifies `system_tests::user::process_tests::a_reap_never_ends_a_live_thread_in_the_corpses_region`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect: the check that runs before a supervised reap changes anything takes a resident that
+can still be scheduled, so the refusal comes from the refuse phase instead, after it has armed the
+kill on that resident and ended its process.
+
+Expected to fail: "a refused REAP ended the live thread in the corpse's region".
+
+diff --git a/kernel/src/sched/region_reaping.rs b/kernel/src/sched/region_reaping.rs
+--- a/kernel/src/sched/region_reaping.rs
++++ b/kernel/src/sched/region_reaping.rs
+@@ -497,7 +497,7 @@ const fn collect_takes(
+         return false;
+     }
+     match state {
+-        State::Ready | State::Running => false,
++        State::Ready | State::Running => resident,
+         State::Blocked => killed && (resident || !wake_pending),
+         State::Embryo | State::Finished | State::Dead => true,
+     }
