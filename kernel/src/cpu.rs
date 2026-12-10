@@ -27,6 +27,13 @@ pub const NO_TID: ThreadId = u64::MAX;
 /// Name: ratified 2026-10-27 (#2797).
 pub const MAXIMUM_CPUS: usize = current_cpu_contract::CPU_ID_BOUND;
 
+/// The words a [`cpu_set::CpuSet`] needs to hold every id below [`MAXIMUM_CPUS`], so a set sized
+/// by it never stops at 64 when the bound rises.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/timer-expiry-linear.
+pub const CPU_SET_WORDS: usize = MAXIMUM_CPUS.div_ceil(64);
+const _: () = assert!(cpu_set::CpuSet::<CPU_SET_WORDS>::CAPACITY >= MAXIMUM_CPUS);
+
 // Locks that guard struct fields in this file:
 //     i    `inbox`, this block's own migration inbox
 

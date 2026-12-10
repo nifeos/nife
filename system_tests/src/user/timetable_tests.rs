@@ -190,7 +190,7 @@ fn report_until(t: &Spawned, deadline: u64) -> Option<u64> {
 }
 
 /// Where a registrar-mode timetable finds its registration page. The spawn site's choice, passed
-/// in `a2`; clear of the loader's scratch window (`0x1000_0000` upward), the archive at
+/// in `a2`; clear of the loader's scratch window (above 4 GiB), the archive at
 /// [`INITIAL_RAMDISK_VIRTUAL_ADDRESS`] and the stack below [`USER_STACK_VA`].
 const REGISTRATION_VA: u64 = 0x0600_0000;
 

@@ -8,21 +8,28 @@ the process, so a member whose TCB is elsewhere runs on and keeps the process's 
 Expected to fail: "the retry never reclaimed the process's region".
 
 diff --git a/kernel/src/sched/process.rs b/kernel/src/sched/process.rs
+index 46ccb05761..f4d0308677 100644
 --- a/kernel/src/sched/process.rs
 +++ b/kernel/src/sched/process.rs
-@@ -494,13 +494,8 @@ pub(super) fn reap_region(sched: &mut IpcTables, base: u64, end_: u64) {
-             (doomed(phys) && process_of(sched, pid.to_bits()).is_some_and(|p| !p.ended))
-                 .then_some(pid.to_bits())
-         });
--        let Some(pid) = live else { break };
--        end(
--            sched,
--            pid,
--            crate::cpu::NO_TID,
--            [moho_abi::fault::EVENT_EXIT, 0, 0],
--        );
-+        let Some(_pid) = live else { break };
-+        break;
-     }
-     // A member elsewhere whose process ended while it was on its way into a block is left parked and
-     // killed, with nothing to wake it: finished here, as [`reap_corpses`] does. A pending wake is
+@@ -627,20 +627,13 @@ pub fn destroy(pid: ProcessId) -> Result<(), moho_abi::Error> {
+ /// `IPC_TABLES`.
+ pub(super) fn reap_region(sched: &mut IpcTables, base: u64, end_: u64) {
+     // End each one still live, in one pass of the registry. Its members are ended below.
+-    for (pid, entry) in sched.processes.iter() {
+-        if (base..end_).contains(&entry.address())
+-            && let Some(process) = process_of(sched, pid.to_bits())
+-        {
+-            let _ = mark_ended(process, [moho_abi::fault::EVENT_EXIT, 0, 0]);
+-        }
+-    }
+     // Then every member of every one of them, in one pass of the thread table: a parked member is
+     // finished where it waits (one elsewhere whose process ended while it was on its way into a
+     // block included: nothing is left to wake it), one that can still run is killed, and an embryo
+     // is detached (its own table and no space again, so it can neither start into a page that is
+     // gone nor reach it). A pending wake is left to its waker, whose thread then spends the kill.
+     end_members(sched, crate::cpu::NO_TID, true, |processes, t| {
+-        member_of_doomed(processes, t, base, end_)
++        t.handshake.state == State::Embryo && member_of_doomed(processes, t, base, end_)
+     });
+ }
+ 
