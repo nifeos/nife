@@ -302,15 +302,11 @@ impl<T> RawSpinLock<T> for KernelQueueLock<T> {
     where
         T: 'a;
 
-    /// **One out-of-line copy, in `.text.hot`**, while the release stays inline. The release
-    /// inline is what brings the IPC rows of `script/bench` back to within 4% of the ticket lock;
-    /// copying the take into the dozen sites that take `IPC_TABLES` as well grows `ipc_call_reply`
-    /// about 9% on aarch64 for under 3% more on those rows.
-    #[inline(never)]
-    #[cfg_attr(
-        target_os = "none",
-        unsafe(link_section = ".text.hot.sync.queue_lock_take")
-    )]
+    /// Inline, like the release: the uncontended take is one compare-and-swap and the line is a
+    /// cold call in `queue_lock`. Copied into the dozen sites that take `IPC_TABLES`, it grows
+    /// the fastpath footprint 5 to 9% against one out-of-line copy and takes 3 to 7% off the IPC
+    /// rows of `script/bench`, which count the instructions actually run.
+    #[inline(always)]
     unsafe fn lock(&self) -> Self::Guard<'_> {
         // SAFETY: the core's id is below `MAXIMUM_CPUS`, and by the trait's contract no other
         // taker uses it until this guard drops: interrupts are masked, so nothing else on this
