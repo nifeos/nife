@@ -1,56 +1,38 @@
 //! **A queue spinlock whose waiters park**: a taker that finds the lock free and nobody in line takes
-//! it with one compare-and-swap; any other taker joins a line, waits its turn, first spinning for a
-//! bounded number of steps and then parking until the taker ahead wakes it, and enters in the order
-//! it joined. The kernel's `InterruptSafeQueueLock` (`kernel/src/sync.rs`) wraps it for
-//! `IPC_TABLES` and supplies the park and the wake; this crate is the exclusion, the order, the
-//! happens-before edge and the wake-up handshakes, written so loom can check all four (the
-//! `interleavings` module; the README says what loom does not check).
+//! it with one compare-and-swap; any other taker joins a line, spins for a bounded number of steps,
+//! then parks until woken, and enters in the order it joined. The kernel's `InterruptSafeQueueLock`
+//! (`kernel/src/sync.rs`) wraps it for `IPC_TABLES` and supplies the park and the wake. Loom checks
+//! the exclusion, the order, the happens-before edge and the wake-up handshakes (`interleavings`).
 //!
 //! # The lock word and the line
 //!
-//! It is the MCS (Mellor-Crummey and Scott, 1991) lock with the lock word Linux's queued spinlock
-//! uses (`kernel/locking/qspinlock.c`): one word holds a held bit and the slot of the last taker in
-//! line (the tail), so a lock with nobody in line and nobody holding it is the word zero.
+//! It is the MCS (Mellor-Crummey and Scott, 1991) lock in the word of Linux's queued spinlock
+//! (`kernel/locking/qspinlock.c`): a held bit and the slot of the last taker in line (the tail).
 //!
-//! - **The fast path.** A taker compare-and-swaps the word from zero to held. That succeeds only
-//!   when nobody holds the lock and nobody is in line, so a taker that skips the line never passes
-//!   anyone waiting in it. An uncontended release compare-and-swaps held back to zero. Neither
-//!   touches a node, and the slot is not read.
+//! - **The fast path.** A taker compare-and-swaps the word from zero to held, which succeeds only
+//!   when nobody holds the lock and nobody is in line, so it never passes a waiter. A release with
+//!   nobody in line compare-and-swaps held back to zero. Neither touches a node.
 //! - **The line.** Any other taker writes its slot into the tail and links its node behind the
-//!   previous tail's. The taker at the front of the line (the head) waits for the held bit to
-//!   clear, sets it, and hands the front of the line to the taker linked behind it; every other
-//!   taker waits on its own node for that hand-over. So the head spins on the lock word and every
-//!   taker behind it on its own cache line.
+//!   previous tail's. The head of the line waits for the held bit to clear, sets it, and hands the
+//!   front to the taker behind it, who has waited on its own node.
 //!
-//! Linux's word also has a pending bit, which lets one taker wait on the word without a node and
-//! enter ahead of the line. This lock has none: a taker that finds anyone in line joins behind
-//! them, which is what bounds a waiter's wait by the takers that joined before it.
+//! Linux's word also has a pending bit, which lets one taker enter ahead of the line. This lock has
+//! none, which is what bounds a waiter's wait by the takers that joined before it.
 //!
 //! # Parking
 //!
-//! A waiter that has spun [`Parking::spin_limit`] steps asks [`Parking::can_park`], and if allowed
-//! says where it waits and calls [`Parking::park`], which returns when woken or spuriously. A taker
-//! behind the head writes its node's `parked` flag, and the hand-over that finds it set wakes it. The
-//! head writes its slot into the lock's `head_parked` word, and a release that finds the line
-//! non-empty reads that word and wakes the slot it names. Each side does a store, a sequentially
-//! consistent fence and a load (Dekker's handshake): the waiter writes where it parks and reads what
-//! it waits for, the waker writes what the waiter waits for and reads where it parks, and the fences
-//! forbid both reads missing both writes, so no waiter parks after the store that should wake it has
-//! been read past (checked in `interleavings`, with a falsification).
+//! A waiter past [`Parking::spin_limit`] steps that [`Parking::can_park`] allows says where it waits
+//! and calls [`Parking::park`]. A taker behind the head sets its node's `parked` flag, which the
+//! hand-over reads; the head writes its slot into `head_parked`, which a release that finds the line
+//! non-empty reads. Each side stores, fences (sequentially consistent) and loads, as in Dekker's
+//! handshake, so no waiter parks after the store that should wake it has been read past.
 //!
-//! # What it is, and what it is not
+//! # What it is not
 //!
 //! Every taker names its slot, an index below `SLOTS` that no other taker uses while it waits or
-//! holds; the kernel passes its core's id with interrupts masked. That is why [`QueueLock::lock`]
-//! is `unsafe`. It is not reentrant. It has no `try_lock`, because a taker that has joined the line
-//! cannot leave it. It does not poison, and it does not mask interrupts.
-//!
-//! # BUGS
-//!
-//! - A waiter whose turn comes while it is not running holds up every waiter behind it, as in a
-//!   ticket lock. A parked waiter leaves its virtual CPU idle for the hypervisor to reuse, but a
-//!   waiter descheduled while spinning is still in line.
-//! - Loom models C11, not aarch64, riscv64 or `x86_64` (`nifeos/record:notes/interleaving.md`).
+//! holds, which is why [`QueueLock::lock`] is `unsafe`. It is not reentrant, has no `try_lock` (a
+//! taker in line cannot leave it), does not poison and does not mask interrupts. Its BUGS are in the
+//! README.
 //!
 //! Name: provisional. `queue_lock`: the literature's name for the family MCS belongs to, where
 //! `mcs_lock` would be initials; no crate on crates.io has it. Considered `parking_queue_lock`,
@@ -968,7 +950,7 @@ mod tests {
     /// **An uncontended take is the fast path and leaves no trace**: the word is held while the
     /// guard lives and zero after, and no node is touched.
     #[test]
-    fn an_uncontended_take_is_the_fast_path_and_leaves_the_word_clear() {
+    fn a_take_with_nobody_in_line_is_the_fast_path_and_leaves_the_word_clear() {
         bounded("uncontended takes", || {
             let lock = QueueLock::<u32, SpinOnly, 2>::new(0, SpinOnly);
             for slot in [1, 0, 0, 1] {
@@ -1027,7 +1009,7 @@ mod tests {
                         gate: std::sync::atomic::AtomicBool::new(false),
                     },
                 )));
-            // SAFETY: this thread and the retaker use slot 0, one guard at a time; the waiter
+            // SAFETY: this thread and the second_taker use slot 0, one guard at a time; the waiter
             // slot 1.
             let held = unsafe { lock.lock(0) };
             // SAFETY: as above.
@@ -1041,7 +1023,7 @@ mod tests {
                 tail_word(1),
                 "the release cleared the line, or left the lock held"
             );
-            let retaker = thread::spawn(move || {
+            let second_taker = thread::spawn(move || {
                 // SAFETY: slot 0, whose guard above is dropped.
                 let (mut guard, entry) = unsafe { lock.lock_with(0, || {}, || {}) };
                 guard.push(0);
@@ -1052,7 +1034,10 @@ mod tests {
             }
             lock.parking.gate.store(true, Ordering::Release);
             waiter.join().unwrap();
-            assert_eq!(retaker.join().unwrap(), Entry::Queued { behind: Some(1) });
+            assert_eq!(
+                second_taker.join().unwrap(),
+                Entry::Queued { behind: Some(1) }
+            );
             // SAFETY: both threads have joined, so slot 0 is free.
             let entered = unsafe { lock.lock(0) };
             assert_eq!(*entered, [1, 0], "the newcomer passed the waiter");
@@ -1581,7 +1566,7 @@ mod verification {
         /// The fast path failed; the join comes next.
         Joining,
         /// Joined behind `ahead`, not yet linked.
-        Unlinked {
+        JoinedNotLinked {
             ahead: usize,
             ticket: u32,
         },
@@ -1602,7 +1587,7 @@ mod verification {
         /// The ticket of a slot in line, if it is.
         fn in_line(self) -> Option<u32> {
             match self {
-                State::Unlinked { ticket, .. }
+                State::JoinedNotLinked { ticket, .. }
                 | State::Waiting { ticket }
                 | State::Head { ticket } => Some(ticket),
                 _ => None,
@@ -1642,11 +1627,11 @@ mod verification {
                     next_ticket += 1;
                     let ticket = next_ticket;
                     match tail_slot(lock.join(slot)) {
-                        Some(ahead) => State::Unlinked { ahead, ticket },
+                        Some(ahead) => State::JoinedNotLinked { ahead, ticket },
                         None => State::Head { ticket },
                     }
                 }
-                State::Unlinked { ahead, ticket } => {
+                State::JoinedNotLinked { ahead, ticket } => {
                     lock.link(slot, ahead);
                     State::Waiting { ticket }
                 }
