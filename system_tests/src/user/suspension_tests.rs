@@ -16,10 +16,13 @@ use crate::capability_object::{Capability, Object, Rights};
 use crate::sched::{self, delete_current_capability};
 use crate::system_call::invoke;
 
-const CODE_VA: u64 = moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS;
-const STACK_VA: u64 = moho_abi::layout::STACK_TOP_PAGE_VIRTUAL_ADDRESS;
+const CODE_VA: u64 = moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS.get();
+const STACK_VA: u64 = moho_abi::layout::STACK_TOP_PAGE_VIRTUAL_ADDRESS.get();
 /// The spinner's data page: word 0 is its count, word 1 how many times it has been entered.
-const VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0060_0000).start();
+const VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x0060_0000))
+    .start()
+    .get();
 
 /// **The spinner.** Entry `x0` is its data page. It counts its own entries in word 1, then counts in
 /// a callee-saved register from zero and stores the register to word 0 after every step, forever.
@@ -63,15 +66,11 @@ fn word(page: u64, i: usize) -> u64 {
     unsafe { core::ptr::read_volatile((mmu::phys_to_virt(page) as *const u64).add(i)) }
 }
 
-fn wait_for(seconds: u64, mut cond: impl FnMut() -> bool) -> bool {
-    let deadline = crate::arch::timer::now() + seconds * crate::arch::timer::frequency();
-    while crate::arch::timer::now() < deadline {
-        if cond() {
-            return true;
-        }
-        sched::yield_now();
-    }
-    cond()
+/// Yield until `cond`, or until nothing else can still bring it about once every core has taken
+/// `seconds` of ticks: [`crate::testing::wait_on_progress`]. `seconds` is a floor, not the wait's
+/// length; a failure ends at the backstop when other work is still runnable.
+fn wait_for(seconds: u64, cond: impl FnMut() -> bool) -> bool {
+    crate::testing::wait_on_progress(seconds, cond).is_ok()
 }
 
 /// Yield for `1 / divisor` of a second.

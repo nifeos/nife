@@ -3,8 +3,8 @@ Falsifies `system_tests::user::unmap_tests::unmap_takes_one_page_and_the_frame_c
 Architecture: aarch64
 
 The defect: `AddressSpace::UNMAP` forgets the page-table half. It still finds the page (it asks
-the tables rather than changing them) and still tombstones the record, so it answers `Ok(0)` and
-`LIST` agrees with it, while the page stays mapped.
+the tables rather than changing them) and still tombstones the record, so it answers `Ok(0)`
+while the page stays mapped.
 
 Expected to fail: the assertion that the page is gone from the tables after `UNMAP` returned 0.
 

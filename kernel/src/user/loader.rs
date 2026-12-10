@@ -12,8 +12,8 @@ use super::*;
 // address. aarch64 has no such page: `CNTFRQ_EL0` is open to EL0.
 #[cfg(any(target_arch = "x86_64", target_arch = "riscv64"))]
 const _: () = assert!(
-    moho_abi::counter_frequency::PAGE_VIRTUAL_ADDRESS
-        >= moho_abi::layout::CODE_MODEL_CEILING_VIRTUAL_ADDRESS
+    moho_abi::counter_frequency::PAGE_VIRTUAL_ADDRESS.get()
+        >= moho_abi::layout::CODE_MODEL_CEILING_VIRTUAL_ADDRESS.get()
 );
 
 /// Why a binary was refused.
@@ -72,7 +72,11 @@ fn check_image_band(elf: &Elf) -> Result<(), LoadError> {
     if lo == u64::MAX || mmu::KERNEL_VA_BASE <= lo {
         return Ok(());
     }
-    moho_abi::layout::check_image(lo, hi).map_err(LoadError::Misplaced)
+    moho_abi::layout::check_image(
+        memory_address_kinds::VirtualCpuAddress::new(lo),
+        memory_address_kinds::VirtualCpuAddress::new(hi),
+    )
+    .map_err(LoadError::Misplaced)
 }
 
 /// Parse an ELF, build an address space, and put it in memory. Do **not** run it.
@@ -112,7 +116,7 @@ pub fn load(
     let mut space =
         AddressSpace::new(content).ok_or(LoadError::Unmappable(MapError::OutOfPageFrames))?;
 
-    map_segments(&mut space, &elf)?;
+    map_segments_in_band(&mut space, &elf)?;
 
     space
         .map_new(USER_STACK_VA, Flags::user_data())
@@ -135,7 +139,7 @@ pub fn load(
     if let Some(phys) = timebase_page_phys() {
         space
             .map_physical(
-                moho_abi::counter_frequency::PAGE_VIRTUAL_ADDRESS,
+                moho_abi::counter_frequency::PAGE_VIRTUAL_ADDRESS.get(),
                 phys,
                 Flags::user_read_only_data(),
                 crate::revoke::PageMapSource::NoCapability,
@@ -203,7 +207,7 @@ fn timebase_page_phys() -> Option<u64> {
 pub fn map_timebase_page(space: &mut AddressSpace) -> Result<(), MapError> {
     if let Some(phys) = timebase_page_phys() {
         space.map_physical(
-            moho_abi::counter_frequency::PAGE_VIRTUAL_ADDRESS,
+            moho_abi::counter_frequency::PAGE_VIRTUAL_ADDRESS.get(),
             phys,
             Flags::user_read_only_data(),
             crate::revoke::PageMapSource::NoCapability,
@@ -219,6 +223,14 @@ pub fn map_segments(space: &mut AddressSpace, elf: &Elf) -> Result<(), LoadError
     // Enforced here as well as in [`load`], which checks before it sizes a region so a huge image
     // is told it is too large rather than that memory ran out.
     check_image_band(elf)?;
+    map_segments_in_band(space, elf)
+}
+
+/// [`map_segments`] after its band check, for [`load`], which has made that check already. A
+/// separate function so the check's frame and the mapping loop's do not stack: the deepest kernel
+/// thread chain on aarch64 runs through here, and with both frames on it the chain no longer fits
+/// the thread stack (`script/stack-depth-check`).
+fn map_segments_in_band(space: &mut AddressSpace, elf: &Elf) -> Result<(), LoadError> {
     for seg in elf.segments() {
         let flags = if seg.is_executable() {
             Flags::user_code()

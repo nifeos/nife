@@ -26,8 +26,8 @@ use crate::sched;
 /// Where the child's code and stack go: in the address-space map's image and stack bands like any
 /// program's, but one 2 MiB window in from `supervision_tests`' addresses, so a stray global could
 /// not make one test's leftovers look like another's.
-const CODE_VA: u64 = moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS + 0x20_0000;
-const STACK_VA: u64 = moho_abi::layout::STACK_TOP_PAGE_VIRTUAL_ADDRESS - 0x20_0000;
+const CODE_VA: u64 = moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS.get() + 0x20_0000;
+const STACK_VA: u64 = moho_abi::layout::STACK_TOP_PAGE_VIRTUAL_ADDRESS.get() - 0x20_0000;
 
 /// The port the children write to: COM1's **scratch register** (`0x3FF`, the eighth of the eight
 /// ports the range names). It is inside the granted `(0x3F8, 8)` range, so a holder may write it, and
@@ -205,7 +205,7 @@ fn port_holder_transmits_then_a_non_holder_faults() {
         "the port holder's `out` should have been permitted, and its report should have arrived",
     );
     assert!(
-        cpu_before < current_cpu_contract::CPU_ID_BOUND as u64,
+        cpu_before < moho_abi::current_cpu::CPU_ID_BOUND as u64,
         "the holder read core {cpu_before:#x}: its current-cpu page was never written, so which \
          core's bitmap it set is unknown",
     );

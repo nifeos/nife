@@ -1,0 +1,23 @@
+Falsifies `system_tests::user::process_tests::a_member_killed_while_switching_out_finishes_itself_once_off_its_core`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect, nifeos/nife#4696: the end of a thread's switch-out no longer looks at a thread killed on its
+way into a block, so a member whose process ended while its core was still switching away from it stays
+parked on the address wait for good, with nothing left to wake it, and holds its process's space.
+
+Expected to fail: "a member killed while switching out was never finished".
+
+diff --git a/kernel/src/sched/switch.rs b/kernel/src/sched/switch.rs
+index 05c83779f2..83f7877fc7 100644
+--- a/kernel/src/sched/switch.rs
++++ b/kernel/src/sched/switch.rs
+@@ -450,7 +450,7 @@ fn finish_switch_of(prev: ThreadId) {
+         // A kill that came after `schedule`'s check, while the thread was on its way into a block,
+         // and a supervised corpse: both out of line, for the reap arm's reason.
+         SwitchOutVerdict::Cleared => {
+-            if t.killed || t.handshake.state == State::Dead {
++            if t.handshake.state == State::Dead {
+                 finish_doomed_switched_out(guard, prev);
+             }
+         }

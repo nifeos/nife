@@ -86,8 +86,8 @@ use extensible_host_controller_interface::{
     TransferRequestBlockPlacement, context, port, registers,
 };
 use moho_abi::layout::PAGE_BYTES;
+use moho_abi::terminal as proto;
 use startup_page_contract::StartupWindow;
-use terminal_contract as proto;
 use universal_serial_bus_host::boot_keyboard::{
     BootKeyboard, BootKeyboardError, BootReport, KeyAction, REPORT_BYTES, changes, evdev_code,
     find_boot_keyboard, set_boot_protocol, set_idle_forever,

@@ -4,7 +4,7 @@
 //! [`ephemeral_port`], which local port an outbound socket gets, and [`polled_wait`], whether the stack
 //! may sleep while it waits on a network card that raises no interrupt. A third piece,
 //! [`receive_trace`], is the network bench build's account of where a received stream's time
-//! goes. None of it is what the stack and its clients agree on, which is `socket_contract`'s.
+//! goes. None of it is what the stack and its clients agree on, which is `moho_abi::socket`'s.
 //!
 //! No dependency, no `unsafe`. This crate stays in nife and is not published.
 //!

@@ -61,12 +61,18 @@ const BLK_PAGE_FRAME: u64 = install::WINDOW_SLOT;
 /// Where this program puts the page it shares with the block server. Its own choice
 /// (milestone 108 (the drivers move onto frame capabilities)), so nothing on the kernel side
 /// names this address.
-const BLK_PAGE: u64 = moho_abi::layout::SERVICE_WINDOWS.page(0x5000_0000).start();
+const BLK_PAGE: u64 = moho_abi::layout::SERVICE_WINDOWS
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x5000_0000))
+    .start()
+    .get();
 
 /// **Where the kernel maps the boot file, read-only.** This one *is* named on the kernel side
 /// (`kernel/src/user/install_service.rs`'s `BOOT_FILE_VA`) and the two must agree; the bytes are a
 /// run of physical frames the kernel owns, so this program cannot map them itself.
-const BOOT_FILE_VA: u64 = moho_abi::layout::RUNTIME_WINDOWS.page(0x1000_0000).start();
+const BOOT_FILE_VA: u64 = moho_abi::layout::RUNTIME_WINDOWS
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x1000_0000))
+    .start()
+    .get();
 
 // [`ROLE_SURVEY`] and [`ROLE_CONFIRM`] get no entropy endpoint. The only table a confirm can write
 // is the one it read, and it changes only the attribute bits `boot_slot` owns.

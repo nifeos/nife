@@ -1,0 +1,26 @@
+Falsifies `usb_transfer_service::verification::a_consumer_index_out_of_range_retires_nothing`.
+
+The defect: `doorbell` no longer checks the completion consumer index against the completions
+written, so an index past the producer retires a slot whose completion the driver has not read,
+and an index behind the last one moves the consumer backwards.
+
+Expected to fail: the harness's `assert_eq!(answer.is_ok(), consumer <= 1)`, on a consumer index
+of 2 or more.
+
+diff --git a/components/src/usb_transfer_service.rs b/components/src/usb_transfer_service.rs
+--- a/components/src/usb_transfer_service.rs
++++ b/components/src/usb_transfer_service.rs
+@@ -224,13 +224,6 @@ impl TransferService {
+ 
+         let consumer = window.load_index(COMPLETION_CONSUMER_OFFSET_BYTES);
+         let advanced = consumer.wrapping_sub(self.completion_consumer);
+-        if advanced
+-            > self
+-                .completion_producer
+-                .wrapping_sub(self.completion_consumer)
+-        {
+-            return Err(Code::InvalidInput);
+-        }
+         for state in &mut self.state {
+             if let SlotState::Done { completion_index } = *state
+                 && completion_index.wrapping_sub(self.completion_consumer) < advanced

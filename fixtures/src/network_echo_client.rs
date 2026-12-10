@@ -33,7 +33,7 @@
 #![no_main]
 
 use moho_abi::rights;
-use socket_contract::*;
+use moho_abi::socket::*;
 use socket_fixture::{ECHO_PEER_ADDRESS, ECHO_PEER_PORT};
 use user_mode_runtime::mapped_window::{MappedWindow, PAGE_BYTES};
 use user_mode_runtime::{
@@ -51,8 +51,11 @@ const STACK: u64 = moho_abi::grant::NETWORK_SLOT;
 /// Where this program maps the page it shares with the stack. Any address its own image does not
 /// use; `socket_test_client`'s choice, because that one is known to be clear of a small program.
 const PAGE_FRAME_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00A0_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00A0_0000,
+    ))
+    .start()
+    .get();
 
 // SAFETY: `PAGE_FRAME_VA` is mapped read/write for one page before any access through this window
 // (`attach`), and nothing else in this program touches that range.

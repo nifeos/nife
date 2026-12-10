@@ -641,7 +641,9 @@ components = { version = "0.1.0", path = "../components" }
 driver_process_contract = { version = "0.1.0", path = "../crates/driver_process_contract" }
 universal_serial_bus_host = { version = "0.1.0-pre.3", git = "https://github.com/partsfoundry/universal_serial_bus_host", rev = "80d6c11af9566a0ba899b166b34793e23f9eaaae" }
 extensible_host_controller_interface = { version = "0.1.0-pre.8", git = "https://github.com/partsfoundry/extensible_host_controller_interface", rev = "9a5245d55d7f575256b02f0576fd745a77e89a62" }
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "2db6ef61f3af520cd5a6e49667a38032898a9652" }
+moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "a2b2696016a8c7db8cef9f1029db5288bc4a18fd" }
+# The processor-address type `moho_abi::layout` takes and returns.
+memory_address_kinds = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/memory_address_kinds", rev = "708ac40ed8bbff77d27d8727938f4d90e5e0404d" }
 caretaker_start_conventions = { version = "0.1.0", path = "../crates/caretaker_start_conventions" }
 # The words the milestone 7-19 capability demonstrations agree on, now that each is its own
 # binary (milestone 291). AGENTS.md rule 7: what two binaries must agree on is a crate.
@@ -683,14 +685,13 @@ timetable = { version = "0.1.0", path = "../crates/timetable" }
 compositor = { version = "0.1.0", path = "../crates/compositor" }
 coremark = { version = "0.1.0", path = "../crates/coremark" }
 nifefs = { version = "0.1.0", path = "../crates/nifefs" }
-static_elf = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/static_elf", rev = "8f9ee56827134899d40a5e548af5b80c3c785d87" }
+static_elf = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/static_elf", rev = "f71cf3405824b9a0a0942b8b34ca79a1c5f6a432" }
 # The fixtures that carry a manifest note (milestone 597 (a program carries its manifest in an ELF
 # note), provisional): `greeting`, and the unvouched witness whose note asks for what it will not be
 # given.
 capability_manifest_note = { version = "0.1.0", path = "../crates/capability_manifest_note" }
 file_system_fixture = { version = "0.1.0", path = "../crates/file_system_fixture" }
 graphics_contract = { version = "0.1.0", path = "../crates/graphics_contract" }
-terminal_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/terminal_contract", rev = "a3927446cdde74ed442537ee2524379da3a22db6" }
 byte_sink_fixture = { version = "0.1.0", path = "../crates/byte_sink_fixture" }
 primitive_benchmark_contract = { version = "0.1.0", path = "../crates/primitive_benchmark_contract" }
 # The durable schedule store's shared names (milestone 152, DECISIONS §122 (the on-disk schedule
@@ -700,14 +701,10 @@ timetable_store = { version = "0.1.0", path = "../crates/timetable_store" }
 user_mode_runtime = { version = "0.1.0", path = "../crates/user_mode_runtime" }
 # The heap, for the programs that name one (a program that names none links neither it nor `alloc`).
 memory_region_heap = { version = "0.1.0", path = "../crates/memory_region_heap" }
-# The current-CPU page's layout and its `CPU_ID_BOUND`, which `current_cpu_reader` reports back so
-# the kernel's test can check that the two binaries still agree on it.
-current_cpu_contract = { version = "0.2.0", path = "../crates/current_cpu_contract" }
 # The three crates `network_time_test_server` and `unwritable_clock_witness` need (milestone 290),
 # which arrived with them when the `ntp` binary's test-only roles moved out of `components/`. All
 # three are already in the shipping graph through `components`; nothing external was taken.
 network_time_protocol = { version = "0.1.0", path = "../crates/network_time_protocol" }
-socket_contract = { version = "0.2.0", path = "../crates/socket_contract" }
 socket_fixture = { version = "0.1.0", path = "../crates/socket_fixture" }
 # The name resolver's contract, and the boot test's cases, which `name_resolver_test_client` and the
 # kernel's test must agree on (milestone 384, provisional names).

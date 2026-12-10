@@ -50,6 +50,27 @@ const READ_ONLY_ROOT_RIGHTS: u64 = rights::ENUMERATE | rights::READ | rights::DE
 /// Name: provisional, minted 2026-11-26 (UTC) by milestone/190-ext4-server-read-only.
 pub const MAXIMUM_OPEN_HANDLES: usize = 256;
 
+/// **The low bits of a handle that pick its slot**: 8, one slot per handle [`MAXIMUM_OPEN_HANDLES`]
+/// allows. The 24 bits above carry the slot's generation, which moves on each time a handle in the
+/// slot closes, so a closed handle sent again names nothing rather than whatever file the slot
+/// holds now. Slot 0 is [`file_system::ROOT`]'s alone.
+const SLOT_BITS: u32 = 8;
+const _: () = assert!(MAXIMUM_OPEN_HANDLES == 1 << SLOT_BITS);
+
+/// The generations a slot runs through before it repeats one: 2^24, the 32-bit handle field less
+/// the slot bits.
+const GENERATIONS: u32 = 1 << (32 - SLOT_BITS);
+
+/// **The most handles one bound badge may hold open at once**: an equal share of
+/// [`MAXIMUM_OPEN_HANDLES`] for every client window, 32. Without it one bound client could open
+/// every handle and leave every other client `EMFILE`. The unbound caller holds the endpoint's
+/// whole authority and is not limited past [`MAXIMUM_OPEN_HANDLES`]. Provisional, restrictive
+/// first.
+///
+/// Name: provisional, minted 2026-12-08 (UTC) by lane/ext4-handle-quota-per-badge.
+pub const MAXIMUM_OPEN_HANDLES_PER_BOUND_BADGE: usize =
+    MAXIMUM_OPEN_HANDLES / file_system::CLIENT_WINDOWS;
+
 /// **The most bytes the cached `READDIR` listings may hold together**, across every handle: 1 MiB,
 /// an eighth of the server program's heap. Each directory handle caches its own listing, so
 /// without a bound a client that opens every handle on one large directory and reads each would
@@ -117,6 +138,8 @@ pub struct Server<V> {
     bindings: Bindings<{ file_system::CLIENT_WINDOWS }>,
     /// The bound badge that minted each handle. A handle an unbound badge minted has no entry.
     owners: BTreeMap<u64, u64>,
+    /// Each slot's generation: the next handle minted in the slot carries it. See [`SLOT_BITS`].
+    generations: [u32; MAXIMUM_OPEN_HANDLES],
 }
 
 impl<V: Volume> Server<V> {
@@ -145,6 +168,7 @@ impl<V: Volume> Server<V> {
             changed: false,
             bindings: Bindings::new(),
             owners: BTreeMap::new(),
+            generations: [0; MAXIMUM_OPEN_HANDLES],
         }
     }
 
@@ -333,6 +357,19 @@ impl<V: Volume> Server<V> {
             return Err(Code::ReadOnlyFilesystem);
         }
         let handle = self.request_handle(badge, code, file_system::request_handle(w0))?;
+        // Asked before the verb runs, as `room` is, so a create never succeeds on the volume and
+        // fails on the wire.
+        if mints(code)
+            && let Binding::Bound { .. } = self.bindings.binding(badge)
+            && self
+                .owners
+                .values()
+                .filter(|&&owner| owner == badge)
+                .count()
+                >= MAXIMUM_OPEN_HANDLES_PER_BOUND_BADGE
+        {
+            return Err(TOO_MANY_OPEN_HANDLES);
+        }
         let requested = file_system::request_length_bytes(w0);
         let len = requested.min(PAGE).min(window.len());
         let bulk = requested
@@ -431,15 +468,7 @@ impl<V: Volume> Server<V> {
     /// Record that a bound badge minted the handle `code` answered with, so that no other badge
     /// can name it.
     fn claim(&mut self, badge: u64, code: file_system::Operation, minted: i64) {
-        let mints = matches!(
-            code,
-            file_system::Operation::OPEN
-                | file_system::Operation::OPENDIR
-                | file_system::Operation::CREATE
-                | file_system::Operation::MKDIR
-                | file_system::Operation::NARROW
-        );
-        if mints
+        if mints(code)
             && let Binding::Bound { .. } = self.bindings.binding(badge)
             && let Ok(minted) = u64::try_from(minted)
         {
@@ -559,16 +588,34 @@ impl<V: Volume> Server<V> {
         }
     }
 
-    /// Install `open` under the lowest free handle.
+    /// The handle the slot's current generation names.
+    fn slot_handle(&self, slot: usize) -> u64 {
+        u64::from(self.generations[slot]) << SLOT_BITS | slot as u64
+    }
+
+    /// Install `open` in the lowest free slot, under a handle that carries the slot's generation.
     fn mint(&mut self, open: Open) -> Result<u64, ErrorNumber> {
         if self.handles.len() >= MAXIMUM_OPEN_HANDLES {
             return Err(TOO_MANY_OPEN_HANDLES);
         }
-        let free = (1..=file_system::MAXIMUM_HANDLE)
+        let free = (1..MAXIMUM_OPEN_HANDLES)
+            .map(|slot| self.slot_handle(slot))
             .find(|h| !self.handles.contains_key(h))
             .ok_or(TOO_MANY_OPEN_HANDLES)?;
         self.handles.insert(free, open);
         Ok(free)
+    }
+
+    /// Move the slot of `handle`, just closed, to its next generation, so the handle names nothing
+    /// from now on. The generation wraps after 2^24 closes of one slot, and skips the one that would
+    /// make [`file_system::NEVER_MINTED_HANDLE`].
+    fn retire(&mut self, handle: u64) {
+        let slot = (handle & (MAXIMUM_OPEN_HANDLES as u64 - 1)) as usize;
+        let mut next = (self.generations[slot] + 1) % GENERATIONS;
+        if u64::from(next) << SLOT_BITS | slot as u64 == file_system::NEVER_MINTED_HANDLE {
+            next = 0;
+        }
+        self.generations[slot] = next;
     }
 
     /// Walk every component of `path` but the last from `start`, as `subtree_scope::walk` does,
@@ -684,6 +731,7 @@ impl<V: Volume> Server<V> {
         }
         let open = self.handles.remove(&handle).ok_or(BAD_HANDLE)?;
         self.owners.remove(&handle);
+        self.retire(handle);
         match open {
             Open::File { node, .. } if self.orphans.contains(&node) && !self.held(node) => {
                 self.orphans.remove(&node);
@@ -1135,6 +1183,18 @@ fn check_name(name: &[u8]) -> Result<(), ErrorNumber> {
     }
 }
 
+/// Whether a verb answers with a new handle.
+fn mints(code: file_system::Operation) -> bool {
+    matches!(
+        code,
+        file_system::Operation::OPEN
+            | file_system::Operation::OPENDIR
+            | file_system::Operation::CREATE
+            | file_system::Operation::MKDIR
+            | file_system::Operation::NARROW
+    )
+}
+
 /// A reply whose second word is 0.
 fn with_zero(r0: i64) -> (i64, u64) {
     (r0, 0)
@@ -1184,5 +1244,46 @@ fn scope_kind(kind: NodeKind) -> subtree_scope::NodeKind {
         NodeKind::Directory => subtree_scope::NodeKind::Directory,
         NodeKind::RegularFile | NodeKind::Special => subtree_scope::NodeKind::File,
         NodeKind::SymbolicLink => subtree_scope::NodeKind::Symlink,
+    }
+}
+
+#[cfg(test)]
+mod handle_tests {
+    use super::*;
+    use crate::tests::Fake;
+
+    /// **A close moves its slot to the next generation**, and the handle the slot names carries
+    /// that generation above the slot bits.
+    #[test]
+    fn a_close_moves_the_slot_to_its_next_generation() {
+        let mut server = Server::new(Fake::new());
+        server.generations[7] = 5;
+        let old = server.slot_handle(7);
+        assert_eq!(old, 5 << SLOT_BITS | 7);
+        server.retire(old);
+        assert_eq!(server.generations[7], 6);
+        assert_eq!(server.slot_handle(7), 6 << SLOT_BITS | 7);
+        assert_eq!(server.generations[8], 0, "no other slot moves");
+    }
+
+    /// **The generation that would make the never-minted handle is skipped**: slot 255 at the last
+    /// generation but one closes to generation 0, and every other slot takes that generation.
+    #[test]
+    fn the_never_minted_handle_is_skipped_at_the_last_generation() {
+        let mut server = Server::new(Fake::new());
+        let last_slot = MAXIMUM_OPEN_HANDLES - 1;
+        server.generations[last_slot] = GENERATIONS - 2;
+        let handle = server.slot_handle(last_slot);
+        server.retire(handle);
+        assert_eq!(server.generations[last_slot], 0);
+        assert_ne!(
+            server.slot_handle(last_slot),
+            file_system::NEVER_MINTED_HANDLE
+        );
+
+        server.generations[3] = GENERATIONS - 1;
+        let handle = server.slot_handle(3);
+        server.retire(handle);
+        assert_eq!(server.generations[3], 0, "the generation wraps");
     }
 }

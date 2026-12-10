@@ -155,16 +155,9 @@ dependencies = [
 ]
 
 [[package]]
-name = "current_cpu_contract"
-version = "0.2.0"
-dependencies = [
- "moho_abi",
-]
-
-[[package]]
 name = "designware_ethernet_quality_of_service"
 version = "0.1.0-pre.6"
-source = "git+https://github.com/partsfoundry/designware_ethernet_quality_of_service?rev=c0b224945ace3812518d0f10d2170e83bf336e53#c0b224945ace3812518d0f10d2170e83bf336e53"
+source = "git+https://github.com/partsfoundry/designware_ethernet_quality_of_service?rev=d23ec063cceda915d5aef493a7ced98754c4871c#d23ec063cceda915d5aef493a7ced98754c4871c"
 dependencies = [
  "ethernet_link_state",
  "memory_address_kinds",
@@ -172,8 +165,8 @@ dependencies = [
 
 [[package]]
 name = "device_tree_blob"
-version = "0.1.0-pre.4"
-source = "git+https://github.com/partsfoundry/device_tree_blob?rev=40d36eb956fe44ae2815610e4867515ba7c5dcac#40d36eb956fe44ae2815610e4867515ba7c5dcac"
+version = "0.1.0-pre.7"
+source = "git+https://github.com/partsfoundry/device_tree_blob?rev=98af5228802c106fb0907c02814116287363001f#98af5228802c106fb0907c02814116287363001f"
 
 [[package]]
 name = "device_tree_patch"
@@ -464,8 +457,8 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
 name = "memory_address_kinds"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/memory_address_kinds?rev=15bc377ed2e6abf1d6ecefaaddfb3003a3a23f90#15bc377ed2e6abf1d6ecefaaddfb3003a3a23f90"
+version = "0.1.0-pre.1"
+source = "git+https://github.com/partsfoundry/memory_address_kinds?rev=708ac40ed8bbff77d27d8727938f4d90e5e0404d#708ac40ed8bbff77d27d8727938f4d90e5e0404d"
 
 [[package]]
 name = "memory_region_heap"
@@ -478,8 +471,11 @@ dependencies = [
 
 [[package]]
 name = "moho_abi"
-version = "0.1.0-pre.1"
-source = "git+https://github.com/nifeos/moho_abi?rev=2db6ef61f3af520cd5a6e49667a38032898a9652#2db6ef61f3af520cd5a6e49667a38032898a9652"
+version = "0.1.0-pre.2"
+source = "git+https://github.com/nifeos/moho_abi?rev=a2b2696016a8c7db8cef9f1029db5288bc4a18fd#a2b2696016a8c7db8cef9f1029db5288bc4a18fd"
+dependencies = [
+ "memory_address_kinds",
+]
 
 [[package]]
 name = "nifefs"
@@ -614,6 +610,7 @@ dependencies = [
  "caretaker_start_conventions",
  "file_system_fixture",
  "globally_unique_id_partition_table",
+ "memory_address_kinds",
  "memory_region_heap",
  "moho_abi",
  "redox_syscall",
@@ -676,13 +673,9 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
 
 [[package]]
-name = "socket_contract"
-version = "0.2.0"
-
-[[package]]
 name = "static_elf"
 version = "0.1.0-pre.2"
-source = "git+https://github.com/partsfoundry/static_elf?rev=8f9ee56827134899d40a5e548af5b80c3c785d87#8f9ee56827134899d40a5e548af5b80c3c785d87"
+source = "git+https://github.com/partsfoundry/static_elf?rev=f71cf3405824b9a0a0942b8b34ca79a1c5f6a432#f71cf3405824b9a0a0942b8b34ca79a1c5f6a432"
 
 [[package]]
 name = "subtle"
@@ -693,7 +686,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 [[package]]
 name = "subtree_scope"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/subtree_scope?rev=21cfd7da82635f635bf546ae2849ef998366f00e#21cfd7da82635f635bf546ae2849ef998366f00e"
+source = "git+https://github.com/nifeos/subtree_scope?rev=a6cde41e18c85f0f47d342b8d7be88ccedf7efb0#a6cde41e18c85f0f47d342b8d7be88ccedf7efb0"
 dependencies = [
  "moho_abi",
 ]
@@ -755,9 +748,8 @@ checksum = "e6e4313cd5fcd3dad5cafa179702e2b244f760991f45397d14d4ebf38247da75"
 name = "user_mode_runtime"
 version = "0.1.0"
 dependencies = [
- "current_cpu_contract",
+ "memory_address_kinds",
  "moho_abi",
- "socket_contract",
 ]
 
 [[package]]
@@ -780,6 +772,7 @@ name = "video_terminal"
 version = "0.1.0"
 dependencies = [
  "glyph_atlas",
+ "memory_address_kinds",
  "moho_abi",
 ]
 

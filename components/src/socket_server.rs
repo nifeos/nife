@@ -30,10 +30,10 @@ pub(crate) const WAKE: u64 = 5;
 pub(crate) const RETRANSMIT: u64 = 6;
 
 /// Our own endpoint again, `WRITE | GRANT`, and our own address space (§255 (each socket is its own
-/// capability)); `socket_contract::stack_slots` says what each is for.
-pub(crate) const MINT: u64 = socket_contract::stack_slots::MINTING_ENDPOINT_SLOT;
+/// capability)); `moho_abi::socket::stack_slots` says what each is for.
+pub(crate) const MINT: u64 = moho_abi::socket::stack_slots::MINTING_ENDPOINT_SLOT;
 
-pub(crate) const OWN_SPACE: u64 = socket_contract::stack_slots::OWN_ADDRESS_SPACE_SLOT;
+pub(crate) const OWN_SPACE: u64 = moho_abi::socket::stack_slots::OWN_ADDRESS_SPACE_SLOT;
 
 /// The heap smoltcp allocates against, capped under the granted budget.
 ///
@@ -57,8 +57,8 @@ user_mode_runtime::program_entry!(start);
 ///
 /// `a2` (the third spawn word on a mediated grant, the port grant in the device handoff record's
 /// block on a direct one) is the server's **grant word**, both port authorities in one word: the TCP
-/// listen range in the low half (milestone 107 (the socket contract learns to accept), `socket_contract::listen_grant`) and the fixed-UDP
-/// bind range in the high half (milestone 55 (time Machine: SMB3 with Apple's extensions, and mDNS)'s stack half, `socket_contract::udp_bind_grant`).
+/// listen range in the low half (milestone 107 (the socket contract learns to accept), `moho_abi::socket::listen_grant`) and the fixed-UDP
+/// bind range in the high half (milestone 55 (time Machine: SMB3 with Apple's extensions, and mDNS)'s stack half, `moho_abi::socket::udp_bind_grant`).
 /// Whoever spawns the server decides both; a server spawned with zero (`NO_PORT_GRANT`, which
 /// every outbound-only test uses) refuses every `LISTEN` and every `BIND_UDP`. The client half
 /// ignores it.

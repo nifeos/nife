@@ -52,7 +52,7 @@
 pub const MEMORY_REGION_SLOT: u64 = 0;
 /// The endpoint `stdout` and `stderr` both send on, in `moho_abi::byte_sink`'s framing.
 pub const STDOUT_SLOT: u64 = 1;
-/// The network stack's client endpoint, which `std::net` speaks `socket_contract` over. The name
+/// The network stack's client endpoint, which `std::net` speaks `moho_abi::socket` over. The name
 /// means the stack, not a call stack.
 pub const STACK_SLOT: u64 = 2;
 /// The untyped budget `std::net` mints each socket's shared frame from.
@@ -91,7 +91,7 @@ pub const RESOLVER_SLOT: u64 = 9;
 /// Name: provisional, minted 2026-10-19 (UTC) by milestone/892-installed-programs-hold-the-network-and-zones.
 pub const RESOLVER_SLOTS: [u64; 8] = [RESOLVER_SLOT, 22, 23, 24, 25, 26, 27, 28];
 
-/// **Standard input: the terminal endpoint, badged `terminal_contract::Badge::STDIN`** (milestone
+/// **Standard input: the terminal endpoint, badged `moho_abi::terminal::Badge::STDIN`** (milestone
 /// 892; calef, 2026-10-19 (UTC), on #2405: "a"). std's `Stdin::read` asks it for the line being
 /// typed, eight bytes at a time (`Operation::READ_LINE_BYTES`); an empty slot is end of input at
 /// once. Placed only for a program whose manifest sets `moho_abi::grant::Manifest::console_input`.
@@ -99,7 +99,7 @@ pub const RESOLVER_SLOTS: [u64; 8] = [RESOLVER_SLOT, 22, 23, 24, 25, 26, 27, 28]
 /// Name: provisional, minted 2026-10-19 (UTC) by milestone/892-installed-programs-hold-the-network-and-zones.
 pub const STDIN_SLOT: u64 = 29;
 
-/// **The word std `CALL`s [`STDIN_SLOT`] with**: `terminal_contract::Operation::READ_LINE_BYTES` in
+/// **The word std `CALL`s [`STDIN_SLOT`] with**: `moho_abi::terminal::Operation::READ_LINE_BYTES` in
 /// the opcode bits, no length. Restated as a number for the PAL, which cannot name `line_editor`;
 /// this crate's test pins it to the terminal's own encoding.
 ///
@@ -203,7 +203,7 @@ mod tests {
     /// The stdin request is the terminal's own encoding of its read, which the PAL cannot import.
     #[test]
     fn the_stdin_request_is_the_terminals_read() {
-        use terminal_contract as proto;
+        use moho_abi::terminal as proto;
         assert_eq!(
             STDIN_READ_REQUEST,
             proto::request(proto::Operation::READ_LINE_BYTES, 0)
@@ -270,7 +270,10 @@ mod tests {
         for (i, a) in pages.iter().enumerate() {
             assert_eq!(a % PAGE, 0, "{a:#x} is not page aligned");
             assert!(
-                moho_abi::layout::RUNTIME_WINDOWS.contains_range(*a, *a + PAGE),
+                moho_abi::layout::RUNTIME_WINDOWS.contains_range(
+                    memory_address_kinds::VirtualCpuAddress::new(*a),
+                    memory_address_kinds::VirtualCpuAddress::new(*a + PAGE)
+                ),
                 "{a:#x} is not in the address-space map's runtime windows"
             );
             for b in &pages[i + 1..] {
@@ -286,8 +289,8 @@ mod tests {
     #[test]
     #[allow(clippy::assertions_on_constants)]
     fn the_heap_and_the_stack_are_the_address_space_maps() {
-        assert_eq!(HEAP_BASE, moho_abi::layout::HEAP.start());
-        assert_eq!(HEAP_MAXIMUM, moho_abi::layout::HEAP.bytes());
+        assert_eq!(HEAP_BASE, moho_abi::layout::HEAP.start().get());
+        assert_eq!(HEAP_MAXIMUM, moho_abi::layout::HEAP.size_bytes());
         assert!(STACK_PAGES <= moho_abi::layout::MAXIMUM_STACK_PAGES);
         assert_eq!(moho_abi::layout::MAXIMUM_STACK_PAGES, 4079);
     }
