@@ -25,8 +25,8 @@ use designware_ethernet_quality_of_service::{
     DataPlane, DirectMemoryAccessRegion, Hardware, MAXIMUM_FRAME_BYTES, StartError, Tails, layout,
     registers,
 };
-use memory_address_kinds::VirtualDeviceAddress;
 use driver_process_contract::designware_ethernet::Handoff;
+use memory_address_kinds::VirtualDeviceAddress;
 use startup_page_contract::StartupWindow;
 use user_mode_runtime::mapped_window::{MappedWindow, PAGE_BYTES, doorbell_barrier};
 
