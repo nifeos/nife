@@ -919,4 +919,24 @@ mod tests {
             select_reduced_gigabit_media_independent_interface(0)
         );
     }
+
+    /// **The read-back returns the whole field, not a constant**: a value other than RGMII's in
+    /// each port's own bits reads as itself, and an empty field reads as zero.
+    #[test]
+    fn each_ports_interface_select_reads_back_its_own_field() {
+        for port in PORTS {
+            assert_eq!(port.interface_select(0), 0);
+            for value in [0, 2, 6, SYSTEM_CONTROLLER_FIELD] {
+                assert_eq!(
+                    port.interface_select(value << port.interface_select_shift),
+                    value
+                );
+            }
+            // Bits outside the field do not leak into the value.
+            assert_eq!(
+                port.interface_select(!(SYSTEM_CONTROLLER_FIELD << port.interface_select_shift)),
+                0
+            );
+        }
+    }
 }

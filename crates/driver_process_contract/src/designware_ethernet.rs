@@ -1232,6 +1232,10 @@ mod tests {
         i.physical_layer_device_bus_address = 0x1f;
         let words = control_spawn_words(REGION, &i, 0).expect("fits");
         assert_eq!(control_inputs(words, BUS), Some((REGION, i, 0)));
+        // With the port bit also set the low bits are 0x3f, the largest the words may carry.
+        let on_port_1 = control_spawn_words(REGION, &i, 1).expect("fits");
+        assert_eq!(on_port_1[1] & 0xfff, 0x3f);
+        assert_eq!(control_inputs(on_port_1, BUS), Some((REGION, i, 1)));
         // The next value is the port bit, so no sixth address bit exists; the one past that is
         // a bit no field owns.
         let (_, carried, port) = control_inputs([words[0], words[1] + 1, words[2]], BUS).unwrap();
