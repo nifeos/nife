@@ -117,15 +117,19 @@ pub(super) fn bound_receiver(
 }
 
 /// Deliver `word` to the bound thread `tid` parked receiving on `ep`: unlink it from the receiver
-/// queue (a drain and repush), fill its mailbox with [`bound_delivery`], and record the delivery.
-/// The caller wakes it.
+/// queue in constant time, fill its mailbox with [`bound_delivery`], and record the delivery. The
+/// caller wakes it.
 ///
 /// The caller holds `IPC_TABLES`, and got `(tid, ep)` from [`bound_receiver`] in the same
 /// hold.
 pub(super) fn deliver_bound(sched: &mut IpcTables, tid: ThreadId, ep: RendezvousId, word: u64) {
     let ptr = thread_control_block_ptr(sched, tid);
-    // `ptr` is only compared by the remove; the token it hands back goes home to the thread.
-    let unlinked = rendezvous_of(sched, ep).and_then(|r| r.remove_receiver(ptr));
+    // SAFETY: `ptr` is on `ep`'s receiver queue. `bound_receiver` found `tid` blocked there as a
+    // receiver with nothing delivered, which is exactly "still linked on that receiver queue", in
+    // this same hold of `IPC_TABLES`, and only a delivery or a removal under that lock unlinks
+    // it. The token the unlink hands back goes home to the thread.
+    let unlinked =
+        rendezvous_of(sched, ep).and_then(|r| unsafe { r.remove_receiver_unchecked(ptr) });
     debug_assert!(
         unlinked.is_some(),
         "a bound receiver was not on the receiver queue it was parked on"
