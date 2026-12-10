@@ -2,8 +2,9 @@
 //! (`machine_discovery::unconfined_direct_memory_access`).
 
 use machine_discovery::unconfined_direct_memory_access::{
-    Board, Driver, Refusal, Verdict, bench_proof_holds, board_from_root_compatible, decide,
-    is_bench_proven, line, owner_has_opted_in,
+    BENCH_BUILD_MARKER, Board, Driver, Refusal, Verdict, bench_proof_holds,
+    bench_proof_holds_in_build, board_from_root_compatible, carries_bench_build_marker, decide,
+    driver_named, is_bench_proven, line, owner_has_opted_in,
 };
 
 /// The proofs the kernel holds today: the GMAC and the SD/MMC host on the VisionFive 2.
@@ -209,4 +210,72 @@ fn each_line_names_the_device_and_what_the_owner_may_do() {
     for d in Driver::ALL {
         assert!(line(d, Verdict::Confined).is_none());
     }
+}
+
+/// Every driver's word names that driver, and nothing else names one: not a prefix, not a longer
+/// word, not the empty word.
+#[test]
+fn every_word_names_its_driver_and_no_other_word_names_one() {
+    for d in Driver::ALL {
+        assert_eq!(driver_named(d.word().as_bytes()), Some(d), "{d:?}");
+    }
+    for word in [
+        &b""[..],
+        b"usb",
+        b"usb_host_",
+        b"e1000",
+        b"E1000E",
+        b"usb_host,e1000e",
+    ] {
+        assert_eq!(driver_named(word), None, "{word:?}");
+    }
+}
+
+/// A bench build's driver under test counts as proven on a board a proof can name, and nowhere
+/// else; every other driver keeps the table's answer, and a build with no driver under test is
+/// the table alone.
+#[test]
+fn the_driver_under_test_is_proven_only_on_a_known_board() {
+    let board = Some(Board::VisionFive2);
+    assert!(bench_proof_holds_in_build(
+        PROOFS,
+        Some(Driver::UsbHost),
+        board,
+        Driver::UsbHost
+    ));
+    assert!(!bench_proof_holds_in_build(
+        PROOFS,
+        Some(Driver::UsbHost),
+        None,
+        Driver::UsbHost
+    ));
+    assert!(!bench_proof_holds_in_build(
+        PROOFS,
+        Some(Driver::UsbHost),
+        board,
+        Driver::E1000e
+    ));
+    for d in Driver::ALL {
+        for b in [None, board] {
+            assert_eq!(
+                bench_proof_holds_in_build(PROOFS, None, b, d),
+                bench_proof_holds(PROOFS, b, d),
+                "{d:?} {b:?}"
+            );
+        }
+    }
+}
+
+/// The release check finds the marker wherever it sits in an image, and an image without it
+/// passes, including one holding a prefix of it.
+#[test]
+fn the_release_check_finds_the_bench_build_marker() {
+    let mut image = vec![0u8; 64];
+    assert!(!carries_bench_build_marker(&image));
+    image.extend_from_slice(&BENCH_BUILD_MARKER.as_bytes()[..BENCH_BUILD_MARKER.len() - 1]);
+    assert!(!carries_bench_build_marker(&image));
+    image.extend_from_slice(BENCH_BUILD_MARKER.as_bytes());
+    image.extend_from_slice(b"usb_host\0");
+    assert!(carries_bench_build_marker(&image));
+    assert!(!carries_bench_build_marker(b""));
 }

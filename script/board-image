@@ -10,6 +10,8 @@
 #                                             # ...one image of E3's layout control (134)
 #   script/board-image --soak --reboot        # ...and the board cold-reboots every two minutes (249)
 #   script/board-image --tftp --extra-features disk_read_bench   # the read-only NVMe bench boot (163)
+#   NIFE_BENCH_DRIVER_UNDER_TEST=designware_ethernet script/board-image --tftp --extra-features bench_driver_under_test
+#                                             # a driver's first bench run: it counts as bench-proven (§86)
 #   script/board-image --card /Volumes/NIFE   # and copy the matched set onto an already-formatted card
 #   script/board-image --tftp                 # a boot script that fetches over the network first (257)
 #   script/board-image --tftp --server 10.0.0.5   # ...from an address you name rather than one read here
@@ -224,6 +226,25 @@ if [ -n "${NIFE_FASTPATH_PAD:-}${NIFE_FASTPATH_SHIFT:-}" ]; then
 fi
 case ",$FEATURES," in
     *,fastpath_pad,*) E3=" (NIFE_FASTPATH_PAD=${NIFE_FASTPATH_PAD:-1} NIFE_FASTPATH_SHIFT=${NIFE_FASTPATH_SHIFT:-0})" ;;
+esac
+
+# **A driver's first bench run names its driver in one variable, and only with
+# `bench_driver_under_test`** (§86 (an EL0 driver without an IOMMU), ruled 2026-12-10 UTC). The
+# same refusal as E3's: the variable without the feature would be ignored, and the feature without
+# the variable fails the kernel build, so both are refused here. The driver joins the `features:`
+# line, because the bench log that becomes the proof has to say which driver it proves.
+case ",$FEATURES," in
+    *,bench_driver_under_test,*)
+        [ -n "${NIFE_BENCH_DRIVER_UNDER_TEST:-}" ] || {
+            echo "board-image: bench_driver_under_test needs NIFE_BENCH_DRIVER_UNDER_TEST=<driver word>, for example designware_ethernet" >&2
+            exit 2
+        }
+        E3="$E3 (NIFE_BENCH_DRIVER_UNDER_TEST=$NIFE_BENCH_DRIVER_UNDER_TEST)" ;;
+    *)
+        [ -z "${NIFE_BENCH_DRIVER_UNDER_TEST:-}" ] || {
+            echo "board-image: NIFE_BENCH_DRIVER_UNDER_TEST is set but bench_driver_under_test is not in the features; add --extra-features bench_driver_under_test or unset it" >&2
+            exit 2
+        } ;;
 esac
 
 # Checked before the build rather than after it, so a typo costs a message instead of four minutes

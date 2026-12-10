@@ -140,11 +140,37 @@ pub(crate) fn strip_kernel(built: &std::path::Path, stripped: &std::path::Path) 
             return None;
         }
     };
+    if let Err(why) = refuse_a_bench_build(&bytes) {
+        eprintln!("uefi-image: {}: {why}", built.display());
+        return None;
+    }
     if let Err(e) = std::fs::write(stripped, &bytes) {
         eprintln!("uefi-image: cannot write {}: {e}", stripped.display());
         return None;
     }
     Some(())
+}
+
+/// **Refuse a kernel built as a bench build** (§86 (an EL0 driver without an IOMMU), the first
+/// bench run of a driver, ruled 2026-12-10 UTC). The kernel feature `bench_driver_under_test`
+/// counts one driver as bench-proven before its run, and no release or distribution image may
+/// carry it. Such a kernel holds `BENCH_BUILD_MARKER` in its read-only data, which stripping
+/// leaves alone, so the check reads the bytes that would ship rather than trusting the feature
+/// list the build was asked for. Every release kernel passes through [`strip_kernel`], and
+/// `base-image` calls this on the kernel it composes in either profile.
+///
+/// Name: provisional, minted 2026-12-10 (UTC) by lane/bench-driver-under-test.
+pub(crate) fn refuse_a_bench_build(kernel: &[u8]) -> Result<(), String> {
+    use machine_discovery::unconfined_direct_memory_access::{
+        BENCH_BUILD_MARKER, carries_bench_build_marker,
+    };
+    if carries_bench_build_marker(kernel) {
+        return Err(format!(
+            "this kernel is a bench build (it carries `{BENCH_BUILD_MARKER}`, from the kernel \
+             feature bench_driver_under_test), and no release or distribution image may carry one"
+        ));
+    }
+    Ok(())
 }
 
 /// **Where the screen gate's EFI system partition is staged**
@@ -1206,5 +1232,18 @@ mod tests {
             text.lines().any(|l| l == super::UEFI_SCREEN_ANSWER),
             "{text}"
         );
+    }
+
+    /// **A kernel carrying the bench-build marker is refused, and one without it passes**, as
+    /// `strip_kernel` and `base-image` read it.
+    #[test]
+    fn a_bench_build_kernel_is_refused() {
+        use machine_discovery::unconfined_direct_memory_access::BENCH_BUILD_MARKER;
+        let mut kernel = b"\x7fELF and the rest of a kernel".to_vec();
+        assert!(super::refuse_a_bench_build(&kernel).is_ok());
+        kernel.extend_from_slice(BENCH_BUILD_MARKER.as_bytes());
+        kernel.extend_from_slice(b"usb_host");
+        let why = super::refuse_a_bench_build(&kernel).expect_err("a bench build is refused");
+        assert!(why.contains("bench build"), "{why}");
     }
 }

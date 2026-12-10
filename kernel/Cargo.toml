@@ -277,6 +277,13 @@ system_tests = [
 # sifive_test finisher, so the test exit prints a UART marker and calls SBI SRST shutdown
 # instead of storing to a nonexistent MMIO word. See nifeos/record:notes/visionfive2.md.
 board = []
+# **A bench build: one named driver counts as bench-proven before its first run** (§86 (an EL0
+# driver without an IOMMU), the first bench run of a driver, ruled 2026-12-10 UTC). The build
+# variable NIFE_BENCH_DRIVER_UNDER_TEST names the driver by its opt-in word; the owner's
+# `nife.unconfined=` word is still needed. Only `script/board-image --extra-features` turns it on;
+# every release image builder refuses a kernel built with it. See kernel/src/unconfined_device.rs.
+# Name provisional.
+bench_driver_under_test = []
 # The T-Head TH1520 (milestone 89 (Scaleway EM-RV1)): the board build, for Scaleway's Elastic Metal
 # RV1 rather than radon. It moves the early console to UART0 at 0xff_e701_4000 (arch/riscv64/
 # machine.rs) and selects the page-table format with T-Head's memory-type bits (XTheadMae,

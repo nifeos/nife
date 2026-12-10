@@ -194,6 +194,62 @@ pub fn bench_proof_holds(proofs: &[(Board, Driver)], board: Option<Board>, drive
     !driver.needs_bench_proof() || is_bench_proven(proofs, board, driver)
 }
 
+/// **The driver `word` names**, spelled as [`Driver::word`] spells it, or `None` for a word that
+/// names none. A `const fn`, so a bench build names its driver under test at compile time and a
+/// misspelled name fails the build rather than the boot.
+///
+/// Name: provisional, minted 2026-12-10 (UTC) by lane/bench-driver-under-test. Considered
+/// `Driver::from_word` (reads as a conversion that cannot fail).
+pub const fn driver_named(word: &[u8]) -> Option<Driver> {
+    let mut i = 0;
+    while i < Driver::ALL.len() {
+        let candidate = Driver::ALL[i].word().as_bytes();
+        if candidate.len() == word.len() {
+            let mut j = 0;
+            while j < word.len() && candidate[j] == word[j] {
+                j += 1;
+            }
+            if j == word.len() {
+                return Some(Driver::ALL[i]);
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
+/// **The text every bench build's kernel carries, followed by the driver under test's word**
+/// (§86's first bench run of a driver, ruled 2026-12-10 UTC). A bench build counts one named
+/// driver as bench-proven before its run; a release or distribution image must never carry that
+/// build, so every tool that makes one refuses a kernel holding this text
+/// ([`carries_bench_build_marker`]). The kernel prints it at boot, which keeps it in the binary.
+///
+/// Name: provisional, minted 2026-12-10 (UTC) by lane/bench-driver-under-test.
+pub const BENCH_BUILD_MARKER: &str = "nife.bench-driver-under-test=";
+
+/// **Whether `image` holds [`BENCH_BUILD_MARKER`]**: the check a release build runs on its kernel.
+///
+/// Name: provisional, minted 2026-12-10 (UTC) by lane/bench-driver-under-test.
+pub fn carries_bench_build_marker(image: &[u8]) -> bool {
+    image
+        .windows(BENCH_BUILD_MARKER.len())
+        .any(|w| w == BENCH_BUILD_MARKER.as_bytes())
+}
+
+/// **The proof half of the rule in a build that may name a driver under test**: [`bench_proof_holds`],
+/// and also true for `under_test` on any board a proof can name. `under_test` is `None` in every
+/// build but a bench build. The owner's word is still [`decide`]'s to check.
+///
+/// Name: provisional, minted 2026-12-10 (UTC) by lane/bench-driver-under-test.
+pub fn bench_proof_holds_in_build(
+    proofs: &[(Board, Driver)],
+    under_test: Option<Driver>,
+    board: Option<Board>,
+    driver: Driver,
+) -> bool {
+    bench_proof_holds(proofs, board, driver) || (board.is_some() && under_test == Some(driver))
+}
+
 /// What the gate decided for one device.
 ///
 /// Name: provisional, minted 2026-12-09 (UTC) by lane/dma-drivers-refused-without-iommu.
