@@ -150,6 +150,8 @@ NOT_A_FORMAT = {
     'caretaker_start_conventions':
         'the words a starter hands a caretaker; the file protocol it serves is moho_abi::file_system\'s',
     'calendar': 'arithmetic on seconds and dates, with no peer',
+    'memory_address_kinds':
+        'distinct types for a CPU\'s, a device\'s and a physical address; no bytes cross a boundary',
     'domain_name_stub_resolver': 'RFC 1035, a format nife does not own, exchanged with name servers',
     'byte_glob': 'a pattern matcher on two byte strings, with no peer',
     'grant_plan': 'the shell\'s command-line planner; the format it plans to is moho_abi::grant\'s',
