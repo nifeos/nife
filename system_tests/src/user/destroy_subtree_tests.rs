@@ -89,7 +89,11 @@ fn a_grant_split_twice_comes_back_whole() {
         "DESTROY_SUBTREE refused a grant whose job left only regions behind (refusal {:?})",
         sched::last_reclaim_refusal(),
     );
-    for (name, region) in [("grant", grant), ("sub-region", sub), ("sub-sub-region", sub_sub)] {
+    for (name, region) in [
+        ("grant", grant),
+        ("sub-region", sub),
+        ("sub-sub-region", sub_sub),
+    ] {
         assert!(
             crate::memory_region::region_bounds(region).is_none(),
             "the {name} outlived DESTROY_SUBTREE",
