@@ -74,7 +74,8 @@ const fn board_code(board: Option<Board>) -> u8 {
 }
 
 /// **The name of the board [`record`] identified**, or "none"; for a refusal line that says what
-/// the gate saw.
+/// the gate saw. Only the `storage_bench` boot prints it.
+#[cfg(feature = "storage_bench")]
 pub(crate) fn recorded_board_name() -> &'static str {
     board_of(BOARD.load(Ordering::Relaxed)).map_or("none", Board::name)
 }
