@@ -154,15 +154,11 @@ pub(super) fn call(slot: u64, method: u64, a0: u64, a1: u64, a2: u64) -> Result<
     invoke(&mut frame, slot, method, a0, a1, a2)
 }
 
-pub(super) fn wait_for(seconds: u64, mut cond: impl FnMut() -> bool) -> bool {
-    let deadline = crate::arch::timer::now() + seconds * crate::arch::timer::frequency();
-    while crate::arch::timer::now() < deadline {
-        if cond() {
-            return true;
-        }
-        sched::yield_now();
-    }
-    cond()
+/// Yield until `cond`, or until nothing else can still bring it about once every core has taken
+/// `seconds` of ticks: [`crate::testing::wait_on_progress`]. `seconds` is a floor, not the wait's
+/// length; a failure ends at the backstop when other work is still runnable.
+pub(super) fn wait_for(seconds: u64, cond: impl FnMut() -> bool) -> bool {
+    crate::testing::wait_on_progress(seconds, cond).is_ok()
 }
 
 fn word(page: u64, offset: u64) -> u64 {
@@ -1226,6 +1222,129 @@ fn a_member_stranded_killed_on_an_address_wait_is_finished_and_reaped() {
 
     for slot in [process, waiter_tcb, reader] {
         let _ = sched::delete_current_capability(slot);
+    }
+    assert!(
+        wait_for(5, || sched::reclaim_region(region).is_ok()),
+        "the process's region did not come back"
+    );
+}
+
+/// **A member killed while still switching out into a block finishes itself once it is off its
+/// core.** The race this stages: a member passes `schedule`'s kill check, blocks on an address wait,
+/// and its process ends while its core is still switching away from it. The end can only mark it
+/// killed, and the sweep after the end skips it, since it is still on its core; nothing will ever
+/// wake it. This stages that moment (`sched::strand_member_mid_switch`), runs the sweep, which
+/// must leave the member alone, and then ends the staged switch-out
+/// (`sched::finish_switch_out_now`): the member is finished and reaped there, nothing is left on
+/// the address wait, and the process has no member and no space.
+///
+/// Falsification: replayable `system_tests/falsifications/user.process_tests.a_member_killed_while_switching_out_finishes_itself_once_off_its_core.patch`
+#[test_case]
+fn a_member_killed_while_switching_out_finishes_itself_once_off_its_core() {
+    let region = crate::memory_region::create(32).expect("no region");
+    let (space, _) = lay_out(region, &[super::address_wait_tests::WAITER]);
+    let (process, pid) = create_process(region, space);
+    let (waiter, waiter_tcb) = join(region, process, 0, STACK_VA);
+    park_waiter(waiter, space, pid);
+
+    sched::strand_member_mid_switch(pid, waiter);
+    sched::reap_corpses_now(pid);
+    assert!(
+        sched::is_thread_present(waiter),
+        "the sweep took a member that was still on its core",
+    );
+    sched::finish_switch_out_now(waiter);
+    assert!(
+        wait_for(5, || !sched::is_thread_present(waiter)),
+        "a member killed while switching out was never finished",
+    );
+    assert_eq!(
+        sched::address_wait_waiters(space, VA),
+        0,
+        "the finished member is still on the address wait"
+    );
+    assert_eq!(
+        sched::process_state(pid),
+        Some((0, true)),
+        "the process kept its member"
+    );
+    assert!(
+        wait_for(5, || user_address_space_root(space).is_none()),
+        "the process's space outlived its last member",
+    );
+
+    for slot in [process, waiter_tcb] {
+        let _ = sched::delete_current_capability(slot);
+    }
+    assert!(
+        wait_for(5, || sched::reclaim_region(region).is_ok()),
+        "the process's region did not come back"
+    );
+}
+
+/// How many members [`destroying_a_process_walks_the_thread_table_once_for_all_its_members`] parks.
+const PARKED_MEMBERS: usize = 8;
+
+/// **Destroying a process walks the thread table once for all its members, not once for each.**
+/// Eight members are parked on one address wait, and the process is destroyed. Ending it and
+/// reaping what it left each look at every thread at most once (`sched::take_teardown_visits`),
+/// so the whole teardown looks at no more than twice the threads there are, give or take the eight.
+/// A teardown that started its search again at the first thread after each member it ended would
+/// look at the table's first threads eight times over.
+///
+/// Falsification: replayable `system_tests/falsifications/user.process_tests.destroying_a_process_walks_the_thread_table_once_for_all_its_members.patch`
+#[test_case]
+fn destroying_a_process_walks_the_thread_table_once_for_all_its_members() {
+    let region = crate::memory_region::create(48).expect("no region");
+    let (space, _) = lay_out(region, &[super::address_wait_tests::WAITER]);
+    let (process, pid) = create_process(region, space);
+    // The waiter never touches its stack, so every member can be given the same one.
+    let members: [(u64, u64); PARKED_MEMBERS] =
+        core::array::from_fn(|_| join(region, process, 0, STACK_VA));
+    // Members share their process's capability table, so one insert gives every one the space.
+    sched::thread_control_block_insert_capability(
+        members[0].0,
+        crate::capability_object::address_space_capability(space, Rights::READ),
+        Some(0),
+    )
+    .expect("insert the address space");
+    for &(waiter, _) in &members {
+        sched::start_thread_control_block(waiter, [0, VA, PRIVATE | WIDTH_32_BITS, 0])
+            .expect("start");
+    }
+    assert!(
+        wait_for(5, || sched::address_wait_waiters(space, VA)
+            == PARKED_MEMBERS),
+        "the members never all parked",
+    );
+    assert!(
+        wait_for(5, || sched::is_process_asleep(pid)),
+        "a member never left its core",
+    );
+
+    let threads = sched::thread_count();
+    let _ = sched::take_teardown_visits();
+    sched::destroy_process(pid).expect("DESTROY");
+    let visits = sched::take_teardown_visits();
+    assert!(
+        visits <= 2 * threads + PARKED_MEMBERS,
+        "tearing down {PARKED_MEMBERS} members looked at {visits} threads, of {threads}",
+    );
+    for &(waiter, _) in &members {
+        assert!(
+            wait_for(5, || !sched::is_thread_present(waiter)),
+            "a parked member outlived its process",
+        );
+    }
+    assert_eq!(
+        sched::process_state(pid),
+        Some((0, true)),
+        "the process kept a member"
+    );
+
+    let _ = sched::delete_current_capability(process);
+    for &(_, tcb) in &members {
+        let _ = sched::delete_current_capability(tcb);
     }
     assert!(
         wait_for(5, || sched::reclaim_region(region).is_ok()),

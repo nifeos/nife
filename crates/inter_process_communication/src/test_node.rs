@@ -30,14 +30,27 @@ impl N {
     }
 }
 
-// SAFETY: `link` projects to the one `link` field by `&raw mut`, forms no reference to the node
-// and does nothing else, which is the whole of the `Node` contract.
+// SAFETY: `link` projects to the one `link` field by `&raw mut` and forms no reference to the
+// node, which is the whole of the `Node` contract. A host test's count of the call touches only a
+// thread-local counter.
 unsafe impl Node for N {
     unsafe fn link(this: NonNull<Self>) -> NonNull<Link<Self>> {
+        #[cfg(test)]
+        LINKS_REACHED.set(LINKS_REACHED.get() + 1);
         // SAFETY: `this` points to a live `N` (the caller's promise under `Node::link`), so the
         // projection stays inside it, and a field of a non-null pointer is non-null.
         unsafe { NonNull::new_unchecked(&raw mut (*this.as_ptr()).link) }
     }
+}
+
+#[cfg(test)]
+std::thread_local! {
+    /// How many times a queue has reached a node's link on this thread: the measure of a walk,
+    /// since a queue reaches a link for every node it passes.
+    ///
+    /// Name: provisional, minted 2026-12-10 (UTC) by notification-unbind-constant-time.
+    /// Considered: `LINK_READS`, which also counts writes.
+    pub(crate) static LINKS_REACHED: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
 }
 
 /// Mint `n`'s token, from `&raw mut` on a proof's local rather than from a reference.

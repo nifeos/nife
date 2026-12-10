@@ -22,8 +22,15 @@
 #![no_main]
 
 use line_editor::{Event, LineEditor, MAXIMUM_LINE_BYTES, MAXIMUM_PROMPT_BYTES, RawQueue, Sink};
-use terminal_contract as proto;
+use moho_abi::service_error::Code;
+use moho_abi::terminal as proto;
 use user_mode_runtime::{Reply, call, receive, receive_request, reply, send};
+
+/// The reply word that refuses a request with `code` (`moho_abi::terminal`'s table of causes): the
+/// code's negative number, which no byte count (1 to 8) or line length can equal.
+const fn refuse(code: Code) -> u64 {
+    code.word() as u64
+}
 
 /// The terminal endpoint (slot 0): clients CALL requests here; we serve it with `RECEIVE_CAPABILITY`. Its
 /// clients differ by [`MODE_CONSOLE`]/[`MODE_DISPLAY`] (`input` or `keyboard_driver`, directly, for the
@@ -151,12 +158,15 @@ fn start(mode: u64, control: u64, start: u64) -> ! {
         // A first word with a reserved bit set, an operation the contract does not define or a
         // count outside the operation's range is refused before any of that
         // (`proto::Request::decode`), so a later version can give the bits a meaning.
-        let Ok(proto::Request { operation, .. }) = proto::Request::decode(w0) else {
-            reply(slot, proto::BAD_REQUEST, 0);
-            continue;
+        let operation = match proto::Request::decode(w0) {
+            Ok(proto::Request { operation, .. }) => operation,
+            Err(refusal) => {
+                reply(slot, refuse(refusal.code()), 0);
+                continue;
+            }
         };
         if !proto::admits(proto::Badge::from(badge), operation) {
-            reply(slot, proto::BAD_REQUEST, 0);
+            reply(slot, refuse(Code::PermissionDenied), 0);
             continue;
         }
         term.serve(operation, w0, w1, slot);
@@ -244,21 +254,24 @@ impl Terminal {
             proto::Operation::BYTES => self.bytes_cooked(w0, w1, slot),
             proto::Operation::RAW_MODE => self.set_raw_mode(w0, slot),
             proto::Operation::READ_RAW if !self.raw_mode => {
-                reply(slot, proto::BAD_REQUEST, 0);
+                reply(slot, refuse(Code::BadState), 0);
             }
             proto::Operation::READ_RAW => {
                 if self.pending_raw.is_some() {
-                    reply(slot, proto::BAD_REQUEST, 0);
+                    reply(slot, refuse(Code::Busy), 0);
                     return;
                 }
                 self.pending_raw = Some(slot);
                 deliver_raw(self.raw_queue, &mut self.pending_raw);
             }
             proto::Operation::READ_LINE if self.raw_mode => {
-                reply(slot, proto::BAD_REQUEST, 0);
+                reply(slot, refuse(Code::BadState), 0);
             }
-            proto::Operation::READ_LINE_BYTES if self.raw_mode || self.pending_stdin.is_some() => {
-                reply(slot, proto::BAD_REQUEST, 0);
+            proto::Operation::READ_LINE_BYTES if self.raw_mode => {
+                reply(slot, refuse(Code::BadState), 0);
+            }
+            proto::Operation::READ_LINE_BYTES if self.pending_stdin.is_some() => {
+                reply(slot, refuse(Code::Busy), 0);
             }
             proto::Operation::READ_LINE_BYTES => {
                 self.pending_stdin = Some(slot);
@@ -282,7 +295,7 @@ impl Terminal {
             proto::Operation::QUIESCE if self.control == 0 => {
                 // Only a `proto::Badge::SUPERVISOR` copy reaches here. With no control endpoint
                 // nobody could tell us to resume, so honoring it would leave a dead terminal.
-                reply(slot, proto::BAD_REQUEST, 0);
+                reply(slot, refuse(Code::BadState), 0);
             }
             proto::Operation::QUIESCE => self.quiesce(slot),
             proto::Operation::INTERRUPT_COUNT => {
@@ -294,7 +307,7 @@ impl Terminal {
                 reply(slot, self.suspend_count, 0);
             }
             _ => {
-                reply(slot, proto::BAD_REQUEST, 0);
+                reply(slot, refuse(Code::UnknownOperation), 0);
             }
         }
     }
@@ -371,13 +384,13 @@ impl Terminal {
             self.disc.abandon();
             self.queue.clear();
             if let Some(p) = self.pending.take() {
-                reply(p, proto::BAD_REQUEST, 0);
+                reply(p, refuse(Code::BadState), 0);
             }
             self.end_stdin();
         } else {
             *self.raw_queue = RawQueue::new();
             if let Some(p) = self.pending_raw.take() {
-                reply(p, proto::BAD_REQUEST, 0);
+                reply(p, refuse(Code::BadState), 0);
             }
         }
         self.raw_mode = on;
@@ -406,7 +419,7 @@ impl Terminal {
         if self.pending.is_some() {
             // One outstanding read per terminal (the contract). A second caller while
             // one is parked is a protocol violation; refuse it loudly.
-            reply(slot, proto::BAD_REQUEST, 0);
+            reply(slot, refuse(Code::Busy), 0);
             return;
         }
         let plen = proto::len(w0).min(MAXIMUM_PROMPT_BYTES);

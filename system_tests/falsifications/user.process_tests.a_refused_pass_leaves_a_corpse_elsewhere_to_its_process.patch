@@ -8,12 +8,13 @@ finds them.
 Expected to fail: "a refused pass took a corpse from the sweep of its process".
 
 diff --git a/kernel/src/sched/process.rs b/kernel/src/sched/process.rs
+index 46ccb05761..843cb4e1de 100644
 --- a/kernel/src/sched/process.rs
 +++ b/kernel/src/sched/process.rs
-@@ -538,6 +538,7 @@ pub(super) fn reap_region(sched: &mut IpcTables, base: u64, end_: u64) {
-             break;
-         }
-     }
+@@ -642,6 +642,7 @@ pub(super) fn reap_region(sched: &mut IpcTables, base: u64, end_: u64) {
+     end_members(sched, crate::cpu::NO_TID, true, |processes, t| {
+         member_of_doomed(processes, t, base, end_)
+     });
 +    detach_corpses_outside(sched, base, end_);
  }
  

@@ -45,11 +45,10 @@ use grant_plan::{
     CommandLine, DirectoryGrant as GrantDir, Endowment, Error, Escalation, InterruptAction,
     ParsedInvocation, Streams, TouchOperands,
 };
-use moho_abi::file_system;
 use moho_abi::file_system::directory_entry;
+use moho_abi::{file_system, terminal as proto};
 use program_table::{Program, job_channel_page, spawn_protocol};
 use swish::{Route, Say, Status, Untimed, sequence};
-use terminal_contract as proto;
 use user_mode_runtime::mapped_window::MappedWindow;
 use user_mode_runtime::{
     Message, call, capability_delete, counter_hertz, counter_ticks, destroy_memory_region, exit,

@@ -260,6 +260,8 @@ pub fn write_vouch(
         S::Done => b"  vouched",
         S::NotExecutable => b"  refused: those bytes are not a program this machine runs",
         S::StoreFailed => b"  could not write the installed programs",
+        S::TooLarge => b"  refused: that file is larger than this system takes",
+        S::NoMemory => b"  this shell could not lend the progenitor room for its copy",
         _ => b"  the progenitor could not take that request",
     };
     out(said);
@@ -272,9 +274,24 @@ pub fn write_vouch(
     }
 }
 
+/// **Whether `answer` is the progenitor's word that a spawn was not built**: every word
+/// [`spawn_failure_sentence`] renders. Every site that drains a spawn's answers asks this, so a new
+/// such word reaches all of them at once.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/spawn-image-ceiling.
+#[must_use]
+pub const fn was_not_spawned(answer: u64) -> bool {
+    answer == spawn_protocol::SPAWN_FAILED
+        || answer == spawn_protocol::SPAWN_NOT_IN_IMAGE
+        || answer == spawn_protocol::SPAWN_TOO_LARGE
+        || answer == spawn_protocol::SPAWN_NO_MEMORY
+}
+
 /// **What the prompt says when a spawn was not built**, by the progenitor's word: a program this
-/// image does not carry ([`spawn_protocol::SPAWN_NOT_IN_IMAGE`]) is named as that, and anything else
-/// is the job pool. Every site that answers a failed spawn reads it here, so the two cannot drift
+/// image does not carry ([`spawn_protocol::SPAWN_NOT_IN_IMAGE`]) is named as that, an image larger
+/// than the progenitor builds ([`spawn_protocol::SPAWN_TOO_LARGE`]) and one whose pages the
+/// region the shell held could not hold ([`spawn_protocol::SPAWN_NO_MEMORY`]) as those, and
+/// anything else is the job pool. Every site that answers a failed spawn reads it here, so the two cannot drift
 /// apart one call site at a time.
 ///
 /// Name: provisional, minted 2026-10-18 (UTC) by lane/image-needs-jig.
@@ -282,6 +299,10 @@ pub fn write_vouch(
 pub const fn spawn_failure_sentence(answer: u64) -> &'static [u8] {
     if answer == spawn_protocol::SPAWN_NOT_IN_IMAGE {
         b"  could not spawn (this image was built without that program)\n"
+    } else if answer == spawn_protocol::SPAWN_TOO_LARGE {
+        b"  could not spawn (that program is larger than this system builds)\n"
+    } else if answer == spawn_protocol::SPAWN_NO_MEMORY {
+        b"  could not spawn (the region this shell held for it is too small)\n"
     } else {
         b"  could not spawn (the progenitor is out of memory)\n"
     }
@@ -296,7 +317,7 @@ pub const USER_USAGE: &[u8] = b"  user suspend <name> | user resume <name>\n";
 
 /// Report what `program`, spawned, did, in terms of the grant it was given.
 pub fn write_outcome(program: Program, e: &Endowment, answer: u64, out: &mut dyn FnMut(&[u8])) {
-    if answer == spawn_protocol::SPAWN_FAILED || answer == spawn_protocol::SPAWN_NOT_IN_IMAGE {
+    if was_not_spawned(answer) {
         out(spawn_failure_sentence(answer));
         return;
     }

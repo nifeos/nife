@@ -26,8 +26,9 @@
 
 use capability_plan::Provisions;
 use line_editor_component::{self as component, supervisor as s};
+use moho_abi::service_error::Code;
+use moho_abi::terminal as proto;
 use supervision_contract::{Child as Built, ChildEndowment, Retention};
-use terminal_contract as proto;
 use user_mode_runtime::{
     Delivered, Message, capability_delete as delete_capability, counter_hertz, counter_ticks,
     notification_poll, notification_signal, notification_wait, receive, receive_message,
@@ -188,7 +189,7 @@ fn supervise(mode: u64, lengths: u64, swap: u64) -> ! {
             (s::SWAP, s::CHILD_DISPLAY_TERMINAL, Some(d)) => {
                 d.swap_through_reserve(&sup, &mut lent)
             }
-            _ => (proto::BAD_REQUEST, 0),
+            _ => (Code::UnknownOperation.word() as u64, 0),
         };
         reply(caller, r0, r1);
     }

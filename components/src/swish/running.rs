@@ -246,14 +246,23 @@ pub(super) const IMAGE_WINDOW: u64 = moho_abi::layout::PAIR_PAGES
     .start();
 
 /// **The window this shell writes an image's frames through**, above the name-set pages. At most
-/// [`spawn_protocol::IMAGE_MAXIMUM_PAGES`] pages, which is 4 MiB and so crosses 2 MiB page-table spans.
+/// [`IMAGE_WINDOW_PAGES`] pages, which is 64 MiB and so crosses 2 MiB page-table spans.
 /// A generation of the installed-programs table is read through its first pages while a line is
 /// planned, before anything is staged (`read_generation` in `capabilities.rs`).
 pub(super) const IMAGE_VA: u64 = SET_VA + line::MAXIMUM_STAGES as u64 * spawn_protocol::IMAGE_PAGE;
 
+/// **The most pages of a file this shell sends** (64 MiB): the width of the window it writes them
+/// through. This shell's own limit, which no contract publishes; the progenitor has a build ceiling
+/// of its own and answers `TooLarge` past it (the image-bound ruling of 2026-12-09 UTC).
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/spawn-image-ceiling.
+pub(super) const IMAGE_WINDOW_PAGES: u64 = 16_384;
+
 /// The first address past [`IMAGE_WINDOW`].
-pub(super) const IMAGE_WINDOW_END: u64 =
-    IMAGE_VA + spawn_protocol::IMAGE_MAXIMUM_PAGES * spawn_protocol::IMAGE_PAGE;
+pub(super) const IMAGE_WINDOW_END: u64 = IMAGE_VA + IMAGE_WINDOW_PAGES * spawn_protocol::IMAGE_PAGE;
+
+// The window stays in the pair band, clear of everything the progenitor maps here above it.
+const _: () = assert!(IMAGE_WINDOW_END <= moho_abi::layout::PAIR_PAGES.end());
 
 /// **The pages that pay for [`IMAGE_WINDOW`]'s page tables**, split off [`BUDGET`] once per shell
 /// and never given back. A staging region's pages go back to [`BUDGET`] on `DESTROY` only if it is
@@ -295,6 +304,7 @@ pub(super) fn run_image(nav: &mut Nav, spec: ParsedInvocation) {
         mem_slot,
         argv,
         set_grant,
+        held,
         staging,
     }) = carve_image_grants(nav, spec, t, handle, &e, &m, pages)
     else {
@@ -315,6 +325,7 @@ pub(super) fn run_image(nav: &mut Nav, spec: ParsedInvocation) {
             program_arguments: argv.is_some(),
             directory_grant: set_grant.is_some(),
             nameset: set_grant.is_some_and(|w| w.set),
+            held: true,
             ..spawn_protocol::Wiring::default()
         },
     );
@@ -334,11 +345,22 @@ pub(super) fn run_image(nav: &mut Nav, spec: ParsedInvocation) {
     if let Some(w) = &set_grant {
         send_grant_page(w);
     }
+    // **The child's region and exit, as any held job's** (`spawn_protocol::HELD_BIT`): the caller
+    // pays for the child (the image-bound ruling of 2026-12-09 UTC), so the progenitor builds it
+    // from this shell's budget rather than a pool of its own. An image declares no share view.
+    delegate(held.region, moho_abi::rights::ALL);
+    delegate(
+        held.exit,
+        moho_abi::rights::READ
+            | moho_abi::rights::WRITE
+            | moho_abi::rights::GRANT
+            | moho_abi::rights::ENUMERATE,
+    );
     if let Some(slot) = mem_slot {
         // Every right: the progenitor builds the child from it, and since milestone 824 (a retype
-        // mints no right its budget lacks) what it builds carries the budget's rights.
+        // mints no right its budget lacks) what it builds carries the budget's rights. Kept, as a
+        // held job's budget is, and destroyed with the job's region.
         delegate(slot, moho_abi::rights::ALL);
-        capability_delete(slot);
     }
     // **The presentation, last** (`spawn_protocol::RUN_UNVOUCHED_BIT`): one word on the endpoint only a
     // holder can reach. Sent on every image request this session makes, vouched or not, because
@@ -347,11 +369,32 @@ pub(super) fn run_image(nav: &mut Nav, spec: ParsedInvocation) {
         send(spawn_protocol::RUN_UNVOUCHED_SLOT, 0, 0, 0);
     }
 
-    report_image_answer(e, &m, read_ok);
-    // The frames are spent: the child was built from the progenitor's copy. Destroying the region
-    // revokes every mapping of them, ours and the progenitor's, and returns the pages.
+    let (answer, label, w2) = receive(RESULT);
+    // The frames are spent once the progenitor answers: the child was built from them, or will not
+    // be. Destroying the region revokes every mapping of them, ours and the progenitor's, and
+    // returns the pages, since staging is the budget's most recent carve, above the child's.
     user_mode_runtime::destroy_memory_region(staging);
     capability_delete(staging);
+    if answer == spawn_protocol::SPAWN_OK {
+        let tcb = receive_capability(RESULT).1;
+        foreground_held(program_table::IMAGE_ROW, &e, label, image_outcome);
+        held::collect(held.region, label);
+        process_builder::forget_thread_control_block(tcb);
+    } else {
+        // The progenitor has reclaimed the region; this shell's slot for it is stale.
+        capability_delete(held.region);
+        if m.output.is_byte_stream() {
+            drain_text_with(&mut || Some((answer, 0, 0)));
+        } else {
+            image_answer(e, answer, label, w2);
+        }
+    }
+    if let Some(slot) = mem_slot {
+        jobs::release_budget(slot, program_table::IMAGE_ROW);
+    }
+    if !read_ok {
+        print(b"  (this shell could not read the whole file, so those were not its bytes)\n");
+    }
     if let Some(w) = &set_grant {
         release_words_grant(w, false);
     }
@@ -360,41 +403,38 @@ pub(super) fn run_image(nav: &mut Nav, spec: ParsedInvocation) {
     }
 }
 
-/// [`run_image`]'s answer: the image's output or its one word, then whether the bytes sent were
-/// the whole file.
-fn report_image_answer(e: Endowment, m: &moho_abi::grant::Manifest, read_ok: bool) {
-    // The output's shape is the manifest's: an image is no row of the table.
-    if m.output.is_byte_stream() {
-        drain_text();
+/// **What an image's one word says**: a refusal of the progenitor's, or the program's own answer.
+/// `w1` and `w2` are the interface and versions an interface refusal carries.
+fn image_answer(e: Endowment, answer: u64, w1: u64, w2: u64) {
+    // The progenitor words an image can be answered with sit at the top of `u64`
+    // (`SPAWN_REFUSED_BY_MANIFEST` is the lowest of the four `outcome` says; `SPAWN_NO_DISPLAY`,
+    // below it, answers only a `graphical_terminal` launch, and the three interface refusals,
+    // lower still, carry an interface and versions in the other words); anything else is the
+    // program's own answer, which no row renders for an image.
+    if answer == spawn_protocol::SPAWN_INTERFACE_NOT_SERVED {
+        refused();
+        swish::write_interface_not_served(w1, w2, &mut print);
+    } else if answer == spawn_protocol::SPAWN_INTERFACE_UNKNOWN {
+        refused();
+        swish::write_interface_unknown(w1, w2, &mut print);
+    } else if answer == spawn_protocol::SPAWN_INTERFACE_UNDECLARED {
+        refused();
+        swish::write_interface_undeclared(w1, &mut print);
+    } else if answer >= spawn_protocol::SPAWN_REFUSED_BY_MANIFEST || swish::was_not_spawned(answer)
+    {
+        // Every such word is answered before any row's own sentence, so the stand-in row
+        // (`program_table::IMAGE_ROW`) is never read.
+        outcome(program_table::IMAGE_ROW, e, answer);
     } else {
-        let (answer, w1, w2) = receive(RESULT);
-        // The progenitor words an image can be answered with sit at the top of `u64`
-        // (`SPAWN_REFUSED_BY_MANIFEST` is the lowest of the four `outcome` says; `SPAWN_NO_DISPLAY`,
-        // below it, answers only a `graphical_terminal` launch, and the three interface refusals,
-        // lower still, carry an interface and versions in the other words); anything else is the program's own
-        // answer, which no row renders for an image.
-        if answer == spawn_protocol::SPAWN_INTERFACE_NOT_SERVED {
-            refused();
-            swish::write_interface_not_served(w1, w2, &mut print);
-        } else if answer == spawn_protocol::SPAWN_INTERFACE_UNKNOWN {
-            refused();
-            swish::write_interface_unknown(w1, w2, &mut print);
-        } else if answer == spawn_protocol::SPAWN_INTERFACE_UNDECLARED {
-            refused();
-            swish::write_interface_undeclared(w1, &mut print);
-        } else if answer >= spawn_protocol::SPAWN_REFUSED_BY_MANIFEST {
-            // Every such word is answered before any row's own sentence, so the stand-in row
-            // (`program_table::IMAGE_ROW`) is never read.
-            outcome(program_table::IMAGE_ROW, e, answer);
-        } else {
-            print(b"  it answered ");
-            print_num(answer);
-            print(b"\n");
-        }
+        print(b"  it answered ");
+        print_num(answer);
+        print(b"\n");
     }
-    if !read_ok {
-        print(b"  (this shell could not read the whole file, so those were not its bytes)\n");
-    }
+}
+
+/// [`image_answer`] for a running image's one word, which carries no interface.
+fn image_outcome(_: Program, e: Endowment, answer: u64) {
+    image_answer(e, answer, 0, 0);
 }
 
 /// What [`plan_image`] read and decided: the open file, its size, the manifest the line was bound
@@ -494,11 +534,12 @@ struct ImageGrants {
     mem_slot: Option<u64>,
     argv: Option<Argv>,
     set_grant: Option<WordsGrant>,
+    held: Minted,
     staging: u64,
 }
 
 /// [`run_image`]'s carving, in budget order: the window's tables, any `--mem` region, the argv,
-/// the words grant and the staging region. Each failure closes the file, gives back what was
+/// the words grant, the child's region and the staging region. Each failure closes the file, gives back what was
 /// carved, says why, and answers `None`.
 fn carve_image_grants(
     nav: &mut Nav,
@@ -565,8 +606,23 @@ fn carve_image_grants(
         }
         _ => None,
     };
-    let Some(staging) = memory_region_split(pages) else {
+    // **The child's region, below staging** (the image-bound ruling of 2026-12-09 UTC): sized as
+    // the progenitor sized it from its own pool before, the image's pages and a region of its
+    // runtime, so staging is still the top when it goes and the child's pages come back after.
+    let startup = if argv.is_some() {
+        moho_abi::grant::StartupContract::Std
+    } else {
+        moho_abi::grant::StartupContract::Native
+    };
+    let child_pages =
+        program_table::image_region_pages(pages, startup, program_table::JOB_REGION_PAGES);
+    let minted = mint_held(child_pages);
+    let staging = minted.as_ref().and_then(|_| memory_region_split(pages));
+    let (Some(held), Some(staging)) = (minted, staging) else {
         nav.close_in(t, handle);
+        if let Some(h) = minted {
+            release_region(h.region);
+        }
         if let Some(m) = mem_slot {
             capability_delete(m);
         }
@@ -583,6 +639,7 @@ fn carve_image_grants(
         mem_slot,
         argv,
         set_grant,
+        held,
         staging,
     })
 }
@@ -673,8 +730,8 @@ pub(super) fn out_of_budget() {
 /// **Open the file `path` names, for its bytes**, the way `<` would: walk the lead, open the last
 /// component. Returns the tree it is in (either, in a two-grant shell), the handle and the size, or
 /// prints why not and returns `None`. A file that
-/// is empty or larger than [`spawn_protocol::IMAGE_MAXIMUM_PAGES`] is refused here, before anything is
-/// sent, because both a §219 image and a package travel as that many frames at most.
+/// is empty or larger than [`IMAGE_WINDOW_PAGES`] is refused here, before anything is sent, because
+/// both a §219 image and a vouched file travel through that window.
 pub(super) fn open_for_bytes(nav: &mut Nav, path: &[u8]) -> Option<(Tree, u64, u64)> {
     let p = match nav.plan_name_path(path) {
         Ok(planned) => planned,
@@ -710,10 +767,10 @@ pub(super) fn open_for_bytes(nav: &mut Nav, path: &[u8]) -> Option<(Tree, u64, u
         0,
     )
     .0 as i64;
-    if size <= 0 || spawn_protocol::image_pages(size as u64) > spawn_protocol::IMAGE_MAXIMUM_PAGES {
+    if size <= 0 || spawn_protocol::image_pages(size as u64) > IMAGE_WINDOW_PAGES {
         nav.close_in(t, handle);
         refused();
-        print(b"  that file is empty, or larger than an image may be (4 MiB)\n");
+        print(b"  that file is empty, or larger than this shell sends (64 MiB)\n");
         return None;
     }
     Some((t, handle, size as u64))
@@ -821,6 +878,16 @@ pub(super) fn vouch(nav: &mut Nav, path: Option<&[u8]>) {
     send(SPAWN, w0, w1, w2);
     let read_ok = send_frames(t.slot, handle, pages, staging);
     nav.close_in(t, handle);
+    // The progenitor's copy is this shell's to pay for (the image-bound ruling of 2026-12-09 UTC):
+    // a region of as many pages follows the frames, or a plain message where none could be split,
+    // which the progenitor answers `NoMemory`.
+    let lent = memory_region_split(pages);
+    match lent {
+        Some(r) => delegate(r, rights::ALL),
+        None => {
+            send(SPAWN, 0, 0, 0);
+        }
+    }
     // The name follows on one `READ` frame, laid out as a caretaker's granted name is (milestone
     // 1122 (every name travels on a page)). The frames are already sent, so something goes in the
     // name's place whatever happens: a plain message where no page could be made, which the
@@ -834,6 +901,12 @@ pub(super) fn vouch(nav: &mut Nav, path: Option<&[u8]>) {
     // The progenitor has copied the name by the time it answers, so the page goes back now.
     if let Some(p) = page {
         release_argv(p, true);
+    }
+    // The progenitor gave its copy back before it answered; the lent region, then staging, go
+    // back to the budget in the order they were split.
+    if let Some(r) = lent {
+        user_mode_runtime::destroy_memory_region(r);
+        capability_delete(r);
     }
     user_mode_runtime::destroy_memory_region(staging);
     capability_delete(staging);
@@ -958,17 +1031,19 @@ pub(super) struct Hold<'a> {
 }
 
 /// The region and exit endpoint this shell minted for one held job, before the request.
+#[derive(Clone, Copy)]
 struct Minted {
     region: u64,
     exit: u64,
 }
 
 /// **The pages of the region a job is held in, or `None` when the progenitor builds it elsewhere**:
-/// a supervised job (its own path), a file grant (refused before it gets here), the graphical
-/// terminal (the spawn service builds it from its own copies) and an installer holder (its region
-/// comes from the image pool, which is sized for a package). `line` is the typed line, whose verb
-/// narrows a manifest as it does at the progenitor, so both sides count the same region
-/// (`program_table::job_region_pages`). `program` is the row `e` was planned as.
+/// a supervised job (its own path), a file grant (refused before it gets here) and the graphical
+/// terminal (the spawn service builds it from its own copies). An installer holder is held like any
+/// other, its region sized for a package at the build ceiling (ruled 2026-12-09 UTC, maintainer
+/// provisional). `line` is the typed line, whose verb narrows a manifest as it does at the
+/// progenitor, so both sides count the same region (`program_table::job_region_pages`). `program`
+/// is the row `e` was planned as.
 pub(super) fn hold_pages(program: Program, e: &Endowment, line: &[u8]) -> Option<u64> {
     if e.interruptible || e.file.is_some() || program == Program::GraphicalTerminal {
         return None;
@@ -976,9 +1051,6 @@ pub(super) fn hold_pages(program: Program, e: &Endowment, line: &[u8]) -> Option
     let mut verb = [0u8; moho_abi::grant::MAXIMUM_VERB_BYTES];
     let verb = grant_plan::line_verb(line, &mut verb);
     let manifest = program.narrowed_by_verb(&e.manifest, verb);
-    if manifest.installer {
-        return None;
-    }
     Some(program_table::job_region_pages(
         &manifest,
         e.directory.is_some(),
@@ -1278,7 +1350,7 @@ pub(super) fn drain_text_with(read: &mut dyn FnMut() -> Option<(u64, u64, u64)>)
         // Checked before decoding: the progenitor's sentinel is `u64::MAX`, whose top byte is an opcode this
         // contract does not define, so it would otherwise read as a malformed message rather than as
         // the one thing it is.
-        if w0 == spawn_protocol::SPAWN_FAILED || w0 == spawn_protocol::SPAWN_NOT_IN_IMAGE {
+        if swish::was_not_spawned(w0) {
             // Past the sentence's own indent: this function printed one before the first read.
             print(&swish::spawn_failure_sentence(w0)[2..]);
             return;
@@ -1487,7 +1559,7 @@ fn finish_held(
     match background {
         Some(jobs) => keep_background(jobs, Held::exit(label, held.region, budget, tcb, program)),
         None => {
-            foreground_held(program, e, label);
+            foreground_held(program, e, label, outcome);
             held::collect(held.region, label);
             if let Some(slot) = budget {
                 jobs::release_budget(slot, program);
@@ -1497,9 +1569,15 @@ fn finish_held(
     }
 }
 
-/// Read a held job's output and then its death, and say how it went. The job's messages and its
-/// death arrive in order on the exit endpoint, so a fault before the answer ends the read.
-fn foreground_held(program: Program, e: &Endowment, label: u64) {
+/// Read a held job's output and then its death, and say how it went through `report`. The job's
+/// messages and its death arrive in order on the exit endpoint, so a fault before the answer ends
+/// the read.
+fn foreground_held(
+    program: Program,
+    e: &Endowment,
+    label: u64,
+    report: fn(Program, Endowment, u64),
+) {
     // `Some(fault)` once the job's death has been heard.
     let mut fate: Option<bool> = None;
     if e.manifest.output.is_byte_stream() {
@@ -1512,11 +1590,11 @@ fn foreground_held(program: Program, e: &Endowment, label: u64) {
         });
     } else {
         match held::read_job(label) {
-            Ok((answer, ..)) => outcome(program, *e, answer),
+            Ok((answer, ..)) => report(program, *e, answer),
             Err(fault) => {
                 fate = Some(fault);
                 if fault {
-                    outcome(program, *e, spawn_protocol::JOB_FAULTED);
+                    report(program, *e, spawn_protocol::JOB_FAULTED);
                 } else {
                     failed();
                     print(b"  that command exited without answering\n");
@@ -1537,7 +1615,7 @@ fn outcome(program: Program, e: Endowment, answer: u64) {
     // **The only failure a spawned child reports back today**, which is why the sweep's stop rule
     // is honest about its reach: there is no exit status on this path, so a child that ran and did
     // the wrong thing looks to a sweep exactly like one that succeeded. See nifeos/record:notes/glob-grant.md.
-    if answer == spawn_protocol::SPAWN_FAILED {
+    if answer == spawn_protocol::SPAWN_FAILED || answer == spawn_protocol::SPAWN_NO_MEMORY {
         failed();
     }
     // **A job the kernel killed** (milestone 235). `Failed` rather than `Refused`: this shell was
@@ -1550,6 +1628,7 @@ fn outcome(program: Program, e: Endowment, answer: u64) {
     if answer == spawn_protocol::SPAWN_UNVOUCHED
         || answer == spawn_protocol::SPAWN_REFUSED_BY_MANIFEST
         || answer == spawn_protocol::SPAWN_DISPLAY_BUSY
+        || answer == spawn_protocol::SPAWN_TOO_LARGE
     {
         refused();
     }

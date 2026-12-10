@@ -1,0 +1,27 @@
+Falsifies `kernel::fp::tests::two_threads_doing_vector_work_do_not_see_each_others_registers`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect is a context switch that saves the outgoing thread's vector registers and never restores
+the incoming thread's: `move_the_register_file` skips `restore(next)`, so a live thread switched in
+runs on the file the last thread left behind.
+
+Expected to fail: `assert_eq!(CLOBBERED, 0, "a thread found another thread's values in its own
+vector registers")`.
+Confirmed red on 2026-12-10 (UTC) on all three architectures with `script/test --arch <arch>
+--test two_threads_doing_vector_work`: "a thread found another thread's values in its own vector
+registers" on x86_64, aarch64 and riscv64 (1 of 1 each).
+
+diff --git a/kernel/src/fp.rs b/kernel/src/fp.rs
+--- a/kernel/src/fp.rs
++++ b/kernel/src/fp.rs
+@@ -71,8 +71,7 @@ unsafe fn move_the_register_file(
+         if !prev_live {
+             crate::arch::fp::enable();
+         }
+-        // SAFETY: the caller's, and FP is enabled either way by the line above or by `prev`.
+-        unsafe { crate::arch::fp::restore(next) };
++        let _ = next;
+     } else {
+         // `prev_live` here. Scrub before disabling: the trap is not a wall.
+         //

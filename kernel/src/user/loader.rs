@@ -112,7 +112,7 @@ pub fn load(
     let mut space =
         AddressSpace::new(content).ok_or(LoadError::Unmappable(MapError::OutOfPageFrames))?;
 
-    map_segments(&mut space, &elf)?;
+    map_segments_in_band(&mut space, &elf)?;
 
     space
         .map_new(USER_STACK_VA, Flags::user_data())
@@ -219,6 +219,14 @@ pub fn map_segments(space: &mut AddressSpace, elf: &Elf) -> Result<(), LoadError
     // Enforced here as well as in [`load`], which checks before it sizes a region so a huge image
     // is told it is too large rather than that memory ran out.
     check_image_band(elf)?;
+    map_segments_in_band(space, elf)
+}
+
+/// [`map_segments`] after its band check, for [`load`], which has made that check already. A
+/// separate function so the check's frame and the mapping loop's do not stack: the deepest kernel
+/// thread chain on aarch64 runs through here, and with both frames on it the chain no longer fits
+/// the thread stack (`script/stack-depth-check`).
+fn map_segments_in_band(space: &mut AddressSpace, elf: &Elf) -> Result<(), LoadError> {
     for seg in elf.segments() {
         let flags = if seg.is_executable() {
             Flags::user_code()
