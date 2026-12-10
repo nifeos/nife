@@ -1,0 +1,23 @@
+Falsifies `page_tables::next_mapped::verification::a_gap_has_nothing_mapped_below_its_resume`.
+
+The defect: an empty entry steps the walk over two spans rather than one, so the entry after an
+empty one is never read. A listing then skips whatever that entry maps and still answers a gap
+whose resume lies past it, so the caller believes nothing is mapped where a page is.
+
+Expected to fail: `assert!(!translates(..., below))`, for tables where an empty entry is followed
+by a present one and the budget runs out beyond it.
+
+Replayed red on 2026-12-10 (UTC) by milestone/1248-list-cursor-is-a-user-address.
+
+diff --git a/crates/page_tables/src/next_mapped.rs b/crates/page_tables/src/next_mapped.rs
+--- a/crates/page_tables/src/next_mapped.rs
++++ b/crates/page_tables/src/next_mapped.rs
+@@ -77,7 +77,7 @@
+             // Nothing below this entry: step over the whole span it covers, and climb out of every
+             // table whose last entry that was, so the next read is the entry after it.
+             let span = PAGE_SIZE << (9 * (F::LEVELS - 1 - level));
+-            address = (address & !(span - 1)) + span;
++            address = (address & !(span - 1)) + 2 * span;
+             while level > 0 && F::index(address, level) == 0 {
+                 level -= 1;
+             }
