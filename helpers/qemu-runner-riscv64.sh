@@ -392,7 +392,13 @@ fi
 # SMMU that is always on the machine; the kernel enumerates it, places its BAR, and brings it up
 # (pci::initialize_iommu). Idle when no PCI disk is attached. Placed on the command line before the disk
 # so it fronts the bus the virtio-blk-pci device joins.
-IOMMU="-device riscv-iommu-pci"
+#
+# `g-stage=on` offers the Sv39x4 second stage and `intremap=on` the MSI page table, which the kernel
+# uses together to give each device only its own interrupt identities (milestone 1068 (the kernel
+# turns interrupt remapping on where an IOMMU offers it)). Both are QEMU's defaults today; they are
+# spelled out so a change of default cannot quietly turn the remapping off and leave the
+# forged-interrupt test skipping.
+IOMMU="-device riscv-iommu-pci,intremap=on,g-stage=on"
 
 # The CPU model (milestone 59). `rv64` is QEMU's MAXIMALIST riscv64 model: it turns on essentially
 # every ratified extension QEMU implements, so a kernel that only ever ran here has never been told

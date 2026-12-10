@@ -17,9 +17,9 @@
 //! Name: provisional, minted 2026-12-02 (UTC) by milestone/1065-riscv64-aia. `imsic` is the
 //! specification's and both BSDs' name.
 
-#[cfg(test)]
-use super::instructions::read_sireg;
 use super::instructions::{claim_stopei, write_sireg, write_siselect};
+#[cfg(test)]
+use super::instructions::{clear_sireg_bits, read_sireg};
 
 // The registers, reached through `siselect` and `sireg` (RISC-V Advanced Interrupt Architecture
 // 1.0, chapter 3, "Incoming MSI Controller").
@@ -30,6 +30,11 @@ const EIDELIVERY_ENABLE: u64 = 1;
 const EITHRESHOLD: u64 = 0x72;
 /// `eie[k]` at `0xc0 + 2k` on RV64: the enable bits for identities 64k to 64k+63.
 const EIE_BASE: u64 = 0xc0;
+/// `eip[k]` at `0x80 + 2k` on RV64: the pending bits for identities 64k to 64k+63.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/1068-riscv-msi-page-table-forged.
+#[cfg(test)]
+const EIP_BASE: u64 = 0x80;
 /// `stopei` carries the identity in bits 26:16.
 const STOPEI_IDENTITY_SHIFT: u32 = 16;
 const STOPEI_IDENTITY_MASK: u64 = 0x7ff;
@@ -70,4 +75,28 @@ pub(super) fn claim() -> Option<u32> {
 pub(super) fn is_delivering() -> bool {
     write_siselect(EIDELIVERY);
     read_sireg() & EIDELIVERY_ENABLE != 0
+}
+
+/// **Is `identity` pending in this hart's interrupt file?** Tests only, as the witness of a
+/// message's arrival while interrupts are masked.
+///
+/// Context: interrupts masked, since the access is a `siselect` then a `sireg`.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/1068-riscv-msi-page-table-forged.
+#[cfg(test)]
+pub(super) fn is_pending(identity: u32) -> bool {
+    write_siselect(EIP_BASE + 2 * u64::from(identity / 64));
+    read_sireg() & 1 << (identity % 64) != 0
+}
+
+/// **Drop `identity`'s pending bit in this hart's interrupt file**, leaving every other bit.
+/// Tests only, so a test's own message is not delivered once interrupts open.
+///
+/// Context: interrupts masked.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/1068-riscv-msi-page-table-forged.
+#[cfg(test)]
+pub(super) fn clear_pending(identity: u32) {
+    write_siselect(EIP_BASE + 2 * u64::from(identity / 64));
+    clear_sireg_bits(1 << (identity % 64));
 }

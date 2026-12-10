@@ -205,6 +205,9 @@ installed_programs = { version = "0.1.0", path = "../crates/installed_programs",
 screen_console = { version = "0.1.0", path = "../crates/screen_console" }
 page_tables = { version = "0.1.0", path = "../crates/page_tables" }
 memory_regions = { version = "0.1.0", path = "../crates/memory_regions" }
+# The region sweep's step (`user::reap_address_spaces_in_region`): which space goes, chosen and removed in
+# one borrow of the registry, so loom checks it against a concurrent bind and a host test counts it.
+address_space_sweep = { version = "0.1.0", path = "../crates/address_space_sweep" }
 # The socket contract (milestone 30, and 107's inbound half). The kernel's spawn service is what
 # *grants* a net server its listen ports, so it packs the grant with the same `listen_grant` the
 # server checks against rather than open-coding the layout of a word two programs must agree on.
@@ -386,6 +389,13 @@ e1000e_interrupt_probe = ["network_bench"]
 # card's first partition and restores what it found there. Off by default and in no gate. See
 # kernel/src/storage_bench.rs and nifeos/record:notes/designware-mobile-storage.md. Name provisional.
 storage_bench = []
+# **Milestone 1231 (`jh7110_clock_and_reset` carries out a bring-up plan)'s board run**, riscv64
+# only: after the tour, hold the TRNG's reset line asserted, bring the TRNG up with the crate's
+# `bring_up` walk of `ENTROPY_BRING_UP`, read 32 bytes with `jh7110_entropy`, print one
+# `entropy-bring-up-bench: verdict` line and halt. **It asserts a shared reset**, which nothing
+# else in the tree does; kernel/src/entropy_bring_up_bench.rs says why that is safe in a boot
+# that halts. Off by default and in no gate. Name provisional.
+entropy_bring_up_bench = []
 # Milestone 53 (the board's own peripherals)'s multi-block read diagnosis: after the storage bench,
 # read the same blocks at three card clocks, four lengths and two FIFO depths, print how full the
 # FIFO got on each, then cold-reset the board so a netbooted bench can fetch its next image.

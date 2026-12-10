@@ -35,3 +35,4 @@ week,chart,note
 2026W38,prose-duplication-copies.svg,"copies rose from 186 to 3197 because design/roadmap/README.md, a generated index of 420,245 bytes, held 1397 sentences that each also sit in another file, 88% of the duplicated characters. The record retired the index on 2026-09-22 UTC, and the file is now a pointer of about one kilobyte"
 2026W50,ci-jobs.svg,CI job fuzz-shard ran at 86% of its budget on its newest merge-group run; tracking issue #4571
 2026W50,ci-jobs.svg,CI job fuzz-shard ran at 88% of its budget on its newest merge-group run; tracking issue #4609
+2026W50,ci-jobs.svg,CI job fuzz-shard ran at 85% of its budget on its newest merge-group run; tracking issue #4668

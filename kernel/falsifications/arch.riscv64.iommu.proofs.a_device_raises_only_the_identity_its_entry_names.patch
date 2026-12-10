@@ -1,0 +1,31 @@
+Falsifies `kernel::arch::riscv64::iommu::proofs::a_device_raises_only_the_identity_its_entry_names`.
+
+The defect: `msi_entry` writes the entry in basic-translate mode (`M` = 3), pointing the
+window page straight at the hart's interrupt file. It is the simpler of the two modes the
+specification offers, one doubleword instead of two and no memory-resident interrupt file,
+and every message still reaches the right hart. But basic-translate forwards the data the
+device wrote, so the identity the hart raises is whatever the device chose: a device that
+writes another device's identity to its own window page raises that identity. This is the
+forgery the MSI page table exists to stop.
+
+Expected to fail: `assert!((word0 >> 1) & 0b11 == 1, "the entry is in MRIF mode, so the
+device's data never becomes the identity")`, and the notice-id assertion after it.
+
+The sibling harnesses stay green under this patch: none of them builds an MSI entry.
+
+diff --git a/kernel/src/arch/riscv64/iommu.rs b/kernel/src/arch/riscv64/iommu.rs
+--- a/kernel/src/arch/riscv64/iommu.rs
++++ b/kernel/src/arch/riscv64/iommu.rs
+@@ -429,10 +429,8 @@
+ /// Name: provisional, minted 2026-12-09 (UTC) by milestone/1068-riscv-msi-page-table-forged.
+ fn msi_entry(interrupt_file: u64, identity: u32, notice: u64) -> [u64; 2] {
+     let identity = identity as u64;
+-    [
+-        MSI_ENTRY_VALID_MRIF | (interrupt_file >> 9) << 7,
+-        (identity & 0x3ff) | (notice >> 12) << 10 | ((identity >> 10) & 1) << 60,
+-    ]
++    let _ = (interrupt_file, identity);
++    [1 | 3 << 1 | (notice >> 12) << 10, 0]
+ }
+ 
+ /// **`IOTINVAL` for everything cached under `gscid`**, or under `gscid` at `address` alone: the

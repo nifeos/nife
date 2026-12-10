@@ -573,8 +573,10 @@ pub(crate) fn alloc_contiguous(count: usize) -> Option<PageFrame> {
 /// table a device takes by a register field that drops the low address bits: the GICv3
 /// redistributor's LPI pending table is one, 64 KiB aligned.
 ///
+/// The RISC-V IOMMU's second-stage root is another, 16 KiB aligned.
+///
 /// Name: provisional, minted 2026-12-01 (UTC) by milestone/1068-gicv3-its.
-#[cfg(target_arch = "aarch64")]
+#[cfg(any(target_arch = "aarch64", target_arch = "riscv64"))]
 pub(crate) fn alloc_contiguous_aligned_zeroed(
     count: usize,
     align_frames: usize,
