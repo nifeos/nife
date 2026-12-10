@@ -174,10 +174,10 @@ pub(super) fn reap_region_objects(
         record_refusal(ReclaimRefusal::NoScheduler);
         return Err(());
     };
-    if let Some((ep, tid)) = collecting {
-        if !closes_region_for_collect(sched, region, base, end, ep, tid) {
-            return Err(());
-        }
+    if let Some((ep, tid)) = collecting
+        && !closes_region_for_collect(sched, region, base, end, ep, tid)
+    {
+        return Err(());
     }
     // A TCB sits at the start of its page, so the thread pointer translated back is its page.
     let page_of = |t: &Thread| crate::arch::mmu::virt_to_phys(t as *const Thread as u64);
