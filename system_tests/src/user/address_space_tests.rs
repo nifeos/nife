@@ -467,9 +467,9 @@ fn a_dead_user_thread_frees_its_whole_address_space() {
     let used = || crate::memory::stats().expect("no allocator").used_frames;
 
     // Warm up first: the first user thread pays for page tables in untouched kernel VA, and the
-    // steady state is what must hold. Subjects go to this core (DECISIONS §28 scatters `spawn`), so
-    // their turns are taken under the test's own yields. Placement is a hint and the claim does not
-    // depend on it: the reap frees before it removes, on any core.
+    // steady state is what must hold. Subjects go to this core (DECISIONS §28 (SMP placement)
+    // scatters `spawn`), so their turns are taken under the test's own yields. Placement is a hint
+    // and the claim does not depend on it: the reap frees before it removes, on any core.
     let here = crate::cpu::id();
     let image = kernel_test_subject_image();
     let kernel_addr = a_kernel_address();
