@@ -20,8 +20,8 @@
 
 use alloc::vec::Vec;
 
-use file_system_contract::directory;
 use file_system_fixture::walk as tree;
+use moho_abi::file_system::directory;
 use redoxfs::Disk;
 use syscall::error::Result;
 
@@ -213,17 +213,17 @@ fn walk_from<D: Disk>(
     // `readdir`: the whole listing drained up front, then the handle closed.
     let at = descend(srv, root, path, LIST, &mut w.requests)?;
     let mut entries: Vec<(Vec<u8>, bool)> = Vec::new();
-    let mut page = [0u8; file_system_contract::PAGE_BYTES];
+    let mut page = [0u8; moho_abi::file_system::PAGE_BYTES];
     loop {
         w.requests.readdir += 1;
         let n = srv.read_dir(at, entries.len() as u32, &mut page)?;
         if n == 0 {
             break;
         }
-        for entry in file_system_contract::directory_entry::iter(&page[..n]) {
+        for entry in moho_abi::file_system::directory_entry::iter(&page[..n]) {
             entries.push((
                 entry.name.to_vec(),
-                entry.kind == file_system_contract::directory_entry::Kind::Directory,
+                entry.kind == moho_abi::file_system::directory_entry::Kind::Directory,
             ));
         }
     }

@@ -23,6 +23,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "caretaker_start_conventions"
+version = "0.1.0"
+dependencies = [
+ "moho_abi",
+]
+
+[[package]]
 name = "current_cpu_contract"
 version = "0.2.0"
 dependencies = [
@@ -45,7 +52,7 @@ source = "git+https://github.com/partsfoundry/domain_name_stub_resolver?rev=cea5
 name = "ext4_server"
 version = "0.0.0"
 dependencies = [
- "file_system_contract",
+ "moho_abi",
  "subtree_scope",
 ]
 
@@ -54,8 +61,8 @@ name = "ext4_server_program"
 version = "0.0.0"
 dependencies = [
  "capability_manifest_note",
+ "caretaker_start_conventions",
  "ext4_server",
- "file_system_contract",
  "globally_unique_id_partition_table",
  "memory_region_heap",
  "moho_abi",
@@ -63,11 +70,6 @@ dependencies = [
  "subtree_scope",
  "user_mode_runtime",
 ]
-
-[[package]]
-name = "file_system_contract"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/file_system_contract?rev=bbb23be27de64a8a7ecb616dc969b6c1cd6969f7#bbb23be27de64a8a7ecb616dc969b6c1cd6969f7"
 
 [[package]]
 name = "globally_unique_id_partition_table"
@@ -111,7 +113,7 @@ dependencies = [
 [[package]]
 name = "moho_abi"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/nifeos/moho_abi?rev=b710d5977191dd44a6f802eb9312369351e875c6#b710d5977191dd44a6f802eb9312369351e875c6"
+source = "git+https://github.com/nifeos/moho_abi?rev=2db6ef61f3af520cd5a6e49667a38032898a9652#2db6ef61f3af520cd5a6e49667a38032898a9652"
 
 [[package]]
 name = "proc-macro2"
@@ -146,7 +148,7 @@ name = "rsext4_volume"
 version = "0.0.0"
 dependencies = [
  "ext4_server",
- "file_system_contract",
+ "moho_abi",
  "rsext4",
 ]
 
@@ -172,9 +174,9 @@ dependencies = [
 [[package]]
 name = "subtree_scope"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/subtree_scope?rev=02115e84d1ebfee1bf3aa36cc428c78503d38b6c#02115e84d1ebfee1bf3aa36cc428c78503d38b6c"
+source = "git+https://github.com/nifeos/subtree_scope?rev=21cfd7da82635f635bf546ae2849ef998366f00e#21cfd7da82635f635bf546ae2849ef998366f00e"
 dependencies = [
- "file_system_contract",
+ "moho_abi",
 ]
 
 [[package]]

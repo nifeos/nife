@@ -56,9 +56,15 @@ pub mod screen_read_back;
 // The screen a loader left running, as a device tree's `simple-framebuffer` node says it
 // (milestone 157 (real display output on the board)): the framebuffer token's device-tree spelling.
 pub mod simple_frame_buffer;
+// Whether a DMA driver may run with no IOMMU confining its device (§86 (whether an NVMe driver can leave the kernel)): the decision and its
+// boot line, over facts the kernel gathers. It reads no hardware, so it is host logic.
+pub mod unconfined_direct_memory_access;
 // The third architecture's boot handoff (milestone 161). Not an ISA record like the two beside it:
 // x86 answers "what CPU is this" from CPUID and needs no parser for that, but it has no device
 // tree, so where RAM is and where the ACPI tables are arrive in the boot protocol's own structure.
 // Same reason the RISC-V half is a parser: what the firmware says is a format somebody has to read,
 // and a format read only inside a booting kernel is read by nothing that runs in milliseconds.
 pub mod x86_64;
+
+#[cfg(test)]
+mod test_tree;

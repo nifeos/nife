@@ -6,7 +6,9 @@
 # split keeps the decision testable without a `gh` call: helpers/blocked-by-resolution-selftest.sh
 # checks it against fixtures without touching GitHub, and script/lint-fleet runs it.
 #
-# Input: {"has_label": bool, "blockers": [{"number": N, "state": "MERGED"|"CLOSED"|"OPEN"}, ...]}
+# Input: {"has_label": bool, "blockers": [{"number": N, "state": "MERGED"|"CLOSED"|"RESOLVED"|"OPEN"}, ...]}
+# (`number` is a string such as "partsfoundry/static_elf#16" for a blocker outside nife.) RESOLVED is a
+# closed issue: it counts as released, like MERGED. CLOSED is a pull request closed without merging.
 #
 # `has_label` short-circuits everything else: a draft already carrying `unblocked` is left alone
 # here (the comment marker is still the load-bearing dedupe).
@@ -24,10 +26,10 @@
 def resolution:
   if .has_label then
     {status: "already-labelled"}
-  elif ([.blockers[] | select(.state != "MERGED" and .state != "CLOSED")] | length) > 0 then
+  elif ([.blockers[] | select(.state != "MERGED" and .state != "CLOSED" and .state != "RESOLVED")] | length) > 0 then
     {status: "waiting"}
   elif ([.blockers[] | select(.state == "CLOSED")] | length) > 0 then
     {status: "closed-unmerged", numbers: [.blockers[] | select(.state == "CLOSED") | .number]}
   else
-    {status: "unblocked", numbers: [.blockers[] | select(.state == "MERGED") | .number]}
+    {status: "unblocked", numbers: [.blockers[] | select(.state == "MERGED" or .state == "RESOLVED") | .number]}
   end;

@@ -60,12 +60,16 @@ fn from_service_word(word: i64) -> io::Error {
         Code::InvalidInput => 22,
         Code::StorageFull => 28,
         Code::ReadOnlyFilesystem => 30,
-        Code::DirectoryNotEmpty => fsproto::directory::ENOTEMPTY,
+        Code::DirectoryNotEmpty => ENOTEMPTY,
         Code::FilesystemLoop => 62,
         _ => return failure(),
     };
     from_errno(errno)
 }
+
+/// The errno number a server answers for a directory that still names something (BSD's 66, which
+/// `moho_abi` does not carry as a number).
+const ENOTEMPTY: i32 = 66;
 
 /// A refusal this PAL cannot name.
 fn failure() -> io::Error {
@@ -108,7 +112,7 @@ pub(super) fn from_errno(errno: i32) -> io::Error {
             io::ErrorKind::ReadOnlyFilesystem,
             "this directory capability does not carry the right that verb needs"
         ),
-        fsproto::directory::ENOTEMPTY => {
+        ENOTEMPTY => {
             io::const_error!(io::ErrorKind::DirectoryNotEmpty, "that directory is not empty")
         }
         // `ELOOP`: the server never follows a symbolic link, so an open that lands on one, or goes

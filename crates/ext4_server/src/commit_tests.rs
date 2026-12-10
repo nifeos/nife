@@ -4,8 +4,9 @@
 //!
 //! Name: provisional, minted 2026-11-29 (UTC) by lane/190-ext4-timed-commit.
 
-use file_system_contract::directory::{self, rights};
-use file_system_contract::file_system;
+use moho_abi::file_system;
+use moho_abi::file_system::directory::rights;
+use moho_abi::service_error::Code;
 
 use crate::tests::{Client, Fake, error_word};
 use crate::{BAD_HANDLE, COMMIT_INTERVAL_NANOSECONDS, INPUT_OUTPUT_ERROR};
@@ -92,7 +93,7 @@ fn an_idle_server_arms_no_timer() {
     assert_eq!(
         c.named(file_system::Operation::CREATE, reader as u64, b"new", 0)
             .0,
-        error_word(directory::EROFS)
+        error_word(Code::ReadOnlyFilesystem)
     );
     assert_eq!(
         c.named(file_system::Operation::UNLINK, ROOT, b"missing", 0)
@@ -108,7 +109,7 @@ fn an_idle_server_arms_no_timer() {
     let mut r = Client::with(Fake::new());
     assert_eq!(
         r.named(file_system::Operation::CREATE, ROOT, b"new", 0).0,
-        error_word(directory::EROFS)
+        error_word(Code::ReadOnlyFilesystem)
     );
     assert_eq!(r.server.commit_deadline(), None);
 }
@@ -290,20 +291,11 @@ fn a_request_that_changes_nothing_after_a_refused_commit_gets_its_own_answer() {
 }
 
 #[test]
-fn a_refused_commit_answers_an_error_number_outside_the_contract_range_as_input_output_error() {
-    for (raised, answered) in [
-        (crate::NO_SUCH_ENTRY, crate::NO_SUCH_ENTRY),
-        (
-            file_system_contract::error::MAXIMUM_ERRNO,
-            file_system_contract::error::MAXIMUM_ERRNO,
-        ),
-        (0, INPUT_OUTPUT_ERROR),
-        (-1, INPUT_OUTPUT_ERROR),
-        (
-            file_system_contract::error::MAXIMUM_ERRNO + 1,
-            INPUT_OUTPUT_ERROR,
-        ),
-        (crate::ErrorNumber::MAX, INPUT_OUTPUT_ERROR),
+fn a_refused_commit_answers_the_code_the_volume_raised() {
+    for raised in [
+        crate::NO_SUCH_ENTRY,
+        moho_abi::service_error::Code::StorageFull,
+        INPUT_OUTPUT_ERROR,
     ] {
         let mut c = writable_at(SECOND);
         let h = create(&mut c, b"f");
@@ -312,8 +304,8 @@ fn a_refused_commit_answers_an_error_number_outside_the_contract_range_as_input_
         c.window[..1].copy_from_slice(b"x");
         assert_eq!(
             committed(&mut c, file_system::Operation::WRITE, h, 1),
-            error_word(answered),
-            "a commit refused with {raised}"
+            error_word(raised),
+            "a commit refused with {raised:?}"
         );
     }
 }

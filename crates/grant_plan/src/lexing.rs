@@ -6,7 +6,7 @@
 use super::*;
 
 /// The longest file name the shell can name and grant. Duplicated from
-/// `file_system_contract::grant::MAXIMUM_NAME_BYTES` rather than imported, because `grant_plan` is the
+/// `caretaker_start_conventions::grant::MAXIMUM_NAME_BYTES` rather than imported, because `grant_plan` is the
 /// shell's parser and must not depend on the filesystem contract to check a command line; a
 /// consumer that links both pins the pair together, so a change to one without the other fails
 /// on the host in milliseconds.
@@ -19,7 +19,7 @@ use super::*;
 pub const MAXIMUM_FILE_NAME_BYTES: usize = 252;
 
 /// **The longest name two `START` argument words carry**: sixteen bytes, duplicated from
-/// `file_system_contract::grant::MAXIMUM_WORDS_NAME_BYTES` for [`MAXIMUM_FILE_NAME_BYTES`]'s
+/// `caretaker_start_conventions::grant::MAXIMUM_WORDS_NAME_BYTES` for [`MAXIMUM_FILE_NAME_BYTES`]'s
 /// reason and pinned the same way. A name the shell sends that way is held to it at the prompt: an identity `user` names, and
 /// the name `vouch` records.
 ///
