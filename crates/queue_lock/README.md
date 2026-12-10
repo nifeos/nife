@@ -1,7 +1,7 @@
 # queue_lock
 
-A queue spinlock for `no_std` code whose waiters park. It is the CLH lock (Craig; Landin and
-Hagersten, 1993), in the form seL4's kernel lock uses. A taker joins a line with one atomic swap and
+A queue spinlock for `no_std` code whose waiters park. It is the CLH (Craig, Landin and
+Hagersten) lock of 1993, in the form seL4's kernel lock uses. A taker joins a line with one atomic swap and
 waits on the node of the taker ahead of it, so every waiter spins on a different cache line and
 waiters enter in the order they joined. A release is one Release store to the releaser's own node.
 
@@ -85,7 +85,7 @@ Loom is a dependency only under `--cfg loom`, so no ordinary build resolves or c
   processor idle for another virtual CPU, but a waiter descheduled while it spins is still in line.
 - A parked waiter wakes only when the caller's `wake` reaches it. A caller whose park cannot be
   woken at some moment (a processor already serving an interrupt at the priority of the wake, for
-  one) must answer false from `may_park` then, and the waiter spins.
+  one) must answer false from `can_park` then, and the waiter spins.
 - The three-taker model is bounded at one preemption, for the reason `test_and_set_lock` gives: at
   two, loom stops at its branch limit on spin-wait loops.
 - Under Kani the constructor is the non-`const` twin the loom build uses, because Kani 0.68 stops

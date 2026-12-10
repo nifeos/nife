@@ -1,52 +1,43 @@
 //! **A queue spinlock whose waiters park**: each taker joins a line with one swap and waits on the
 //! taker ahead of it, first spinning for a bounded number of steps, then parking until that taker's
-//! release wakes it. Waiters enter in the order they joined. The kernel's
-//! `InterruptSafeQueueLock` (`kernel/src/sync.rs`) wraps it for `IPC_TABLES`, the lock every
-//! core's `schedule` takes, and supplies the park and the wake; this crate is the exclusion, the
-//! order, the happens-before edge and the wake-up handshake, written so loom can check all four
-//! (the `interleavings` module; the README says what loom does not check).
+//! release wakes it. Waiters enter in the order they joined. The kernel's `InterruptSafeQueueLock`
+//! (`kernel/src/sync.rs`) wraps it for `IPC_TABLES` and supplies the park and the wake; this crate
+//! is the exclusion, the order, the happens-before edge and the wake-up handshake, written so loom
+//! can check all four (the `interleavings` module; the README says what loom does not check).
 //!
-//! It is the CLH lock (Craig; Landin and Hagersten, 1993), the variant seL4's kernel lock uses
-//! (`src/smp/lock.c`, `clh_lock_acquire`): a fixed pool of one node per slot plus one, each taker
-//! spins on its predecessor's node, and a release writes the releaser's own node and then takes the
-//! predecessor's node for its next turn. So a release is one store, a take is one swap, and every
-//! waiter spins on a different cache line. A ticket lock (`crates/ticket_lock`) has every waiter
-//! spin on one counter, and every release invalidates that line in every waiter's cache.
+//! It is the CLH (Craig, Landin and Hagersten) lock of 1993, in the form seL4's kernel lock uses
+//! (`src/smp/lock.c`, `clh_lock_acquire`): one node per slot plus one, each taker spins on its
+//! predecessor's node, and a release writes its own node and then takes the predecessor's node for
+//! its next turn. A release is one store, a take is one swap, and every waiter spins on a different
+//! cache line, where a ticket lock (`crates/ticket_lock`) has every waiter spin on one counter.
 //!
 //! # Parking
 //!
-//! A waiter that has spun [`Parking::spin_limit`] steps asks [`Parking::may_park`], and if allowed
+//! A waiter that has spun [`Parking::spin_limit`] steps asks [`Parking::can_park`], and if allowed
 //! writes its slot into its predecessor's node and calls [`Parking::park`], which returns when woken
 //! or spuriously. A release that finds a slot written in its node calls [`Parking::wake`] on it.
-//! The handshake is a store, a sequentially consistent fence and a load on each side (Dekker's): the
-//! waiter writes `parked` and then reads `locked`, the releaser writes `locked` and then reads
-//! `parked`, and the two fences forbid both reads missing both writes. So a waiter never parks
-//! after the release that should wake it has already looked for it. The `interleavings` module
-//! checks this, and checks that removing the releaser's fence loses a wake-up.
+//! Each side does a store, a sequentially consistent fence and a load (Dekker's handshake): the
+//! waiter writes `parked` and reads `locked`, the releaser writes `locked` and reads `parked`, and
+//! the fences forbid both reads missing both writes, so no waiter parks after the release that
+//! should wake it has looked (checked in `interleavings`, with a falsification).
 //!
 //! # What it is, and what it is not
 //!
 //! Every taker names its slot, an index below `SLOTS` that no other taker uses while it waits or
 //! holds; the kernel passes its core's id with interrupts masked. That is why [`QueueLock::lock`]
-//! is `unsafe`. It is not reentrant: a second `lock` from the slot that holds the lock waits
-//! forever. It has no `try_lock`, because a taker that has joined the line cannot leave it, and
-//! checking before joining races with the line's own reuse of the node it checked. It does not
-//! poison, and it does not mask interrupts, which is the caller's business.
+//! is `unsafe`. It is not reentrant. It has no `try_lock`, because a taker that has joined the line
+//! cannot leave it. It does not poison, and it does not mask interrupts.
 //!
 //! # BUGS
 //!
 //! - A waiter whose turn comes while it is not running holds up every waiter behind it, as in a
-//!   ticket lock. Parking narrows the window, since a parked waiter's virtual CPU is idle and a
-//!   hypervisor can run another, but it does not close it: a waiter descheduled while spinning
-//!   is still in line.
-//! - Loom models C11, not aarch64, riscv64 or `x86_64`; a clean run is not a proof about the
-//!   silicon (`nifeos/record:notes/interleaving.md`).
+//!   ticket lock. A parked waiter leaves its virtual CPU idle for the hypervisor to reuse, but a
+//!   waiter descheduled while spinning is still in line.
+//! - Loom models C11, not aarch64, riscv64 or `x86_64` (`nifeos/record:notes/interleaving.md`).
 //!
-//! Name: provisional. `queue_lock` is the crate and package name: the literature's name for the
-//! family (Mellor-Crummey and Scott's "queue-based" locks, of which CLH is one), spelled out where
-//! `clh_lock` would be three initials; crates.io holds no crate of that name. Considered
-//! `parking_queue_lock`, longer for no gain since parking is optional per [`Parking`].
-//! `QueueLock` and `QueueLockGuard` take `crates/ticket_lock`'s pattern.
+//! Name: provisional. `queue_lock`: the literature's name for the family CLH belongs to, where
+//! `clh_lock` would be initials; no crate on crates.io has it. Considered `parking_queue_lock`,
+//! longer for no gain. `QueueLock` and `QueueLockGuard` follow `crates/ticket_lock`.
 
 #![cfg_attr(not(test), no_std)]
 
@@ -71,7 +62,7 @@ use loom::sync::atomic::{AtomicBool, AtomicUsize, Ordering, fence};
 ///
 /// Name: provisional.
 pub trait Parking {
-    /// How many spin steps a waiter takes before it asks [`may_park`](Self::may_park). Zero asks at
+    /// How many spin steps a waiter takes before it asks [`can_park`](Self::can_park). Zero asks at
     /// once.
     ///
     /// Name: provisional.
@@ -82,7 +73,7 @@ pub trait Parking {
     /// which the wake cannot arrive.
     ///
     /// Name: provisional.
-    fn may_park(&self) -> bool;
+    fn can_park(&self) -> bool;
 
     /// Wait until [`wake`](Self::wake) names this waiter's slot. May return early, for any reason
     /// or none: the lock checks again and parks again. A wake that arrives before the call must
@@ -109,7 +100,7 @@ impl Parking for SpinOnly {
     fn spin_limit(&self) -> u32 {
         u32::MAX
     }
-    fn may_park(&self) -> bool {
+    fn can_park(&self) -> bool {
         false
     }
     fn park(&self) {}
@@ -265,7 +256,7 @@ fn pause() {
 enum Handshake {
     Fenced,
     #[cfg(all(test, loom))]
-    ReleaserUnfenced,
+    ReleaseWithoutFence,
 }
 
 impl<T, P, const SLOTS: usize> QueueLock<T, P, SLOTS> {
@@ -436,7 +427,7 @@ impl<T: ?Sized, P: Parking, const SLOTS: usize> QueueLock<T, P, SLOTS> {
     }
 
     /// **Wait for the predecessor's release**: spin [`Parking::spin_limit`] steps, then, where
-    /// [`Parking::may_park`] allows, say so in the predecessor's node and park.
+    /// [`Parking::can_park`] allows, say so in the predecessor's node and park.
     #[inline(never)]
     fn wait_for(&self, slot: usize, predecessor: usize) {
         let node = self.node(predecessor);
@@ -444,7 +435,7 @@ impl<T: ?Sized, P: Parking, const SLOTS: usize> QueueLock<T, P, SLOTS> {
         let mut spins = 0u32;
         // Acquire pairs with the predecessor's Release store in `release`.
         while node.locked.load(Ordering::Acquire) {
-            if spins < limit || !self.parking.may_park() {
+            if spins < limit || !self.parking.can_park() {
                 spins = spins.saturating_add(1);
                 pause();
                 continue;
@@ -452,6 +443,7 @@ impl<T: ?Sized, P: Parking, const SLOTS: usize> QueueLock<T, P, SLOTS> {
             // The waiter's half of the handshake: write `parked`, fence, read `locked`. With the
             // releaser's half, at least one of the two reads sees the other side's write.
             node.parked.store(parked_word(slot), Ordering::Relaxed);
+            // PAIR: `release`'s fence(SeqCst), between its `locked` store and its `parked` load.
             fence(Ordering::SeqCst);
             if !node.locked.load(Ordering::Acquire) {
                 break;
@@ -469,6 +461,7 @@ impl<T: ?Sized, P: Parking, const SLOTS: usize> QueueLock<T, P, SLOTS> {
         node.locked.store(false, Ordering::Release);
         // The releaser's half of the handshake: write `locked` (above), fence, read `parked`.
         if handshake == Handshake::Fenced {
+            // PAIR: `wait_for`'s fence(SeqCst), between its `parked` store and its `locked` load.
             fence(Ordering::SeqCst);
         }
         if let Some(parked) = parked_slot(node.parked.load(Ordering::Relaxed)) {
@@ -600,7 +593,7 @@ mod tests {
         fn spin_limit(&self) -> u32 {
             self.spin_limit
         }
-        fn may_park(&self) -> bool {
+        fn can_park(&self) -> bool {
             true
         }
         fn park(&self) {
@@ -622,8 +615,8 @@ mod tests {
         fn spin_limit(&self) -> u32 {
             (**self).spin_limit()
         }
-        fn may_park(&self) -> bool {
-            (**self).may_park()
+        fn can_park(&self) -> bool {
+            (**self).can_park()
         }
         fn park(&self) {
             (**self).park();
@@ -906,7 +899,7 @@ mod interleavings {
         fn spin_limit(&self) -> u32 {
             0
         }
-        fn may_park(&self) -> bool {
+        fn can_park(&self) -> bool {
             true
         }
         fn park(&self) {
@@ -1115,7 +1108,7 @@ mod interleavings {
                 *guard += 1;
                 let (slot, mine, predecessor) = (guard.slot, guard.mine, guard.predecessor);
                 core::mem::forget(guard);
-                lock.release(slot, mine, predecessor, Handshake::ReleaserUnfenced);
+                lock.release(slot, mine, predecessor, Handshake::ReleaseWithoutFence);
             })
         };
         let waiter = {
@@ -1148,7 +1141,7 @@ mod interleavings {
 #[cfg(kani)]
 mod verification {
     //! **The handoff, step by step.** Up to three slots each move through idle, joined (the swap
-    //! made), and holding (the predecessor's node seen unlocked), in any order Kani chooses, on
+    //! made), and holding (the predecessor's node seen released), in any order Kani chooses, on
     //! the crate's own `join` and `release`. Sequential: the interleavings and the memory model
     //! are loom's; this is the node bookkeeping, which loom checks only for the runs it plays.
     //!
@@ -1176,6 +1169,10 @@ mod verification {
         },
     }
 
+    /// **The line admits one holder, the earliest to join, and every node has one owner**, after
+    /// any sequence of joins and releases by three slots (the module comment says how).
+    ///
+    /// Falsification: replayable `crates/queue_lock/falsifications/verification.the_line_admits_one_holder_in_join_order_and_loses_no_node.patch`
     #[kani::proof]
     #[kani::unwind(10)]
     fn the_line_admits_one_holder_in_join_order_and_loses_no_node() {
@@ -1242,8 +1239,8 @@ mod verification {
             // node, or the oldest in-line slot's predecessor; never two of these.
             let mut uses = [0u8; SLOTS + 1];
             let mut oldest: Option<(u32, usize)> = None;
-            for (s, st) in state.iter().enumerate() {
-                match *st {
+            for (s, slot_state) in state.iter().enumerate() {
+                match *slot_state {
                     State::Idle => {
                         uses[lock.slots[s].next_node.load(Ordering::Relaxed) ^ s] += 1;
                     }
@@ -1277,6 +1274,8 @@ mod verification {
 
     /// **The parked word names exactly the slot that wrote it**, and never collides with
     /// `NOBODY`, for every slot a lock can have.
+    ///
+    /// Falsification: replayable `crates/queue_lock/falsifications/verification.the_parked_word_round_trips_every_slot.patch`
     #[kani::proof]
     fn the_parked_word_round_trips_every_slot() {
         let slot: usize = kani::any();
