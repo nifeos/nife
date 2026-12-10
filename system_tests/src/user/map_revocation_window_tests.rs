@@ -41,7 +41,9 @@ impl Sweep {
     fn run(self, frames: u64, phys: u64) {
         match self {
             Sweep::Revoke => crate::revoke::revoke_page_frame(phys),
-            Sweep::Destroy => crate::memory_region::destroy(frames),
+            Sweep::Destroy => {
+                crate::memory_region::destroy(frames);
+            }
         }
     }
 

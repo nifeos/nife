@@ -10,7 +10,7 @@ The closing mark (decision 0321) stays, so only the ceiling is lost.
 
 Expected to fail: `Rendezvous did not stop at the split child's ceiling`, the region making
 rendezvous until the attempt bound instead of stopping at the split child's share.
-Replayed red on aarch64 on 2026-11-11 (UTC): `left: 128`, `right: 112`.
+Replayed red on aarch64 on 2026-12-10 (UTC): `left: 128`, `right: 112`.
 
 diff --git a/crates/memory_regions/src/table/region_table.rs b/crates/memory_regions/src/table/region_table.rs
 --- a/crates/memory_regions/src/table/region_table.rs
