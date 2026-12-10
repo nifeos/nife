@@ -28,8 +28,8 @@ struct ReadmeExample;
 use jh7110_clock_and_reset::{
     ALWAYS_ON, AlwaysOn, CLOCK_ENABLE, ClockId, ClockWord, Domain, ENTROPY_BRING_UP,
     GMAC0_BRING_UP, Gmac0BringUp, Gmac0Step, InterIntegratedCircuitClockWords,
-    MAXIMUM_SD_CARD_DIVIDER, POWER_MANAGEMENT_CHIP_BUS_BRING_UP, Plan, ResetBit, SD_IO_BRING_UP,
-    SYSTEM, SYSTEM_CLOCK_ADVANCED_EXTENSIBLE_INTERFACE_CONFIGURATION_0,
+    MAXIMUM_SD_CARD_DIVIDER, POWER_MANAGEMENT_CHIP_BUS_BRING_UP, Plan, ResetBit, ResetId,
+    SD_IO_BRING_UP, SYSTEM, SYSTEM_CLOCK_ADVANCED_EXTENSIBLE_INTERFACE_CONFIGURATION_0,
     SYSTEM_CLOCK_ADVANCED_PERIPHERAL_BUS_FUNCTION, SYSTEM_CLOCK_BUS_ROOT,
     SYSTEM_CLOCK_SD_IO_SD_CARD,
     SYSTEM_CLOCK_SYSTEM_TOP_GROUP_ADVANCED_EXTENSIBLE_INTERFACE_ADVANCED_HIGH_PERFORMANCE_BUS,
@@ -201,11 +201,38 @@ pub struct Device {
     pub rated_clock: Option<ClockId<System>>,
 }
 
-/// **Every device a server serves.** The TRNG and the first GMAC port, both SD/MMC controllers, and
-/// I2C5, the bus to the PMIC. The bases are the published trees' `reg`, which both agree on.
+/// **The pulse-width-modulation audio converter's bring-up**, SYS domain: its bus clock (clock 157,
+/// `JH7110_SYSCLK_PWMDAC_APB`), its core clock (158, `JH7110_SYSCLK_PWMDAC_CORE`), then its reset
+/// (reset 96, `JH7110_SYSRST_PWMDAC_APB`). The clocks and reset Linux's `jh7110.dtsi` gives the
+/// `pwmdac` node, numbered as its binding headers number them.
 ///
 /// Name: provisional.
-pub const DEVICES: [Device; 5] = [
+pub const PULSE_WIDTH_MODULATION_AUDIO_BRING_UP: Plan<'static, System> = Plan::new(&[
+    Step::EnableClock(ClockId::new(157)),
+    Step::EnableClock(ClockId::new(158)),
+    Step::DeassertReset(ResetId::new(96)),
+]);
+
+/// **The DMA engine's bring-up**, STG domain: its two bus clocks (clocks 27 and 28,
+/// `JH7110_STGCLK_DMA1P_AXI` and `JH7110_STGCLK_DMA1P_AHB`), then its two resets (5 and 6,
+/// `JH7110_STGRST_DMA1P_AXI` and `JH7110_STGRST_DMA1P_AHB`). The clocks and resets Linux's
+/// `jh7110.dtsi` gives the `dma-controller@16050000` node, numbered as its binding headers number
+/// them.
+///
+/// Name: provisional.
+pub const AUDIO_DIRECT_MEMORY_ACCESS_BRING_UP: Plan<'static, SystemTopGroup> = Plan::new(&[
+    Step::EnableClock(ClockId::new(27)),
+    Step::EnableClock(ClockId::new(28)),
+    Step::DeassertReset(ResetId::new(5)),
+    Step::DeassertReset(ResetId::new(6)),
+]);
+
+/// **Every device a server serves.** The TRNG and the first GMAC port, both SD/MMC controllers,
+/// I2C5 (the bus to the PMIC), the pulse-width-modulation audio converter and the DMA engine that
+/// feeds it. The bases are the published trees' `reg`, which both agree on.
+///
+/// Name: provisional.
+pub const DEVICES: [Device; 7] = [
     Device {
         base_physical_address: 0x1600_c000,
         parts: &[Part::SystemTopGroup(ENTROPY_BRING_UP)],
@@ -232,6 +259,16 @@ pub const DEVICES: [Device; 5] = [
     Device {
         base_physical_address: 0x1205_0000,
         parts: &[Part::System(POWER_MANAGEMENT_CHIP_BUS_BRING_UP)],
+        rated_clock: None,
+    },
+    Device {
+        base_physical_address: 0x100b_0000,
+        parts: &[Part::System(PULSE_WIDTH_MODULATION_AUDIO_BRING_UP)],
+        rated_clock: None,
+    },
+    Device {
+        base_physical_address: 0x1605_0000,
+        parts: &[Part::SystemTopGroup(AUDIO_DIRECT_MEMORY_ACCESS_BRING_UP)],
         rated_clock: None,
     },
 ];
