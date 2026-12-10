@@ -386,9 +386,13 @@ mod tests {
     #[test]
     fn a_buffer_too_small_for_the_space_says_so_and_prints_nothing() {
         let mut rows = [Row::default(); 2];
-        // Pages two apart, so no two merge: the space never ends and every page is a row.
+        // Pages two apart, so no two merge and every page is a row. The space ends after 64 pages,
+        // so a walk that never fills the buffer finishes and fails instead of running forever.
         let l = collect(&mut rows, &mut |cursor| {
             let virtual_address = cursor + PAGE;
+            if virtual_address > 128 * PAGE {
+                return (moho_abi::survey::DONE as i64, 0, 0);
+            }
             (
                 (virtual_address + PAGE) as i64,
                 virtual_address,

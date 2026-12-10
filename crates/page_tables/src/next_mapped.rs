@@ -311,6 +311,9 @@ mod tests {
                 } => {
                     assert!(virtual_address >= cursor, "a page below the cursor");
                     pages.push((virtual_address, flags));
+                    // No test maps this many, so a walk that invents pages fails here and does
+                    // not list a whole half one page at a time.
+                    assert!(pages.len() <= 64, "more pages than any test maps");
                     cursor = virtual_address + PAGE_SIZE;
                 }
                 NextMapped::Gap { resume } => {
@@ -460,6 +463,9 @@ mod tests {
         );
         assert_eq!(m.next_mapped(end - PAGE_SIZE, 512), Ok(NextMapped::End));
         assert_eq!(m.next_mapped(0x1001, 512), Err(MapError::Misaligned));
+        // x86_64's end is one page short of the half, so an address in that last page is inside
+        // the half yet past the end: it is refused as out of the half before its alignment counts.
+        assert_eq!(m.next_mapped(end + 1, 512), Err(MapError::WrongHalf));
         assert_eq!(
             m.next_mapped(end + PAGE_SIZE, 512),
             Err(MapError::WrongHalf)
