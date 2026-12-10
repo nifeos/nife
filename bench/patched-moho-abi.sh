@@ -2,8 +2,8 @@
 # Build from a scratch copy of the pinned `moho_abi`, for the sweeps that change one of
 # its constants (bench/blk-transfer-sweep.sh and bench/transfer-size-sweep.sh).
 #
-#     . bench/patched-file-system-contract.sh     # from the repository's root
-#     patch_file_system_contract <who>            # sets CONTRACT; restores on any exit
+#     . bench/patched-moho-abi.sh     # from the repository's root
+#     patch_moho_abi <who>            # sets CONTRACT; restores on any exit
 #     set_contract_constant <who> <file> <constant> <value>
 #
 # The crate is a git dependency, so there is no source in this tree to edit, and Cargo's checkout of
@@ -28,7 +28,7 @@ contract_changed_files() {
     git ls-files -- .cargo/config.toml Cargo.lock '*/Cargo.lock' ':!vendor'
 }
 
-restore_file_system_contract() {
+restore_moho_abi() {
     if [ -n "${CONTRACT:-}" ]; then
         contract_changed_files | xargs git checkout --quiet --
         rm -rf "$CONTRACT"
@@ -36,7 +36,7 @@ restore_file_system_contract() {
     fi
 }
 
-patch_file_system_contract() {
+patch_moho_abi() {
     if ! contract_changed_files | xargs git diff --quiet HEAD --; then
         echo "$1: .cargo/config.toml or a Cargo.lock has uncommitted changes; refusing to edit and restore over them" >&2
         exit 1
@@ -52,7 +52,7 @@ for package in json.load(sys.stdin)["packages"]:
         exit 1
     fi
 
-    trap restore_file_system_contract EXIT
+    trap restore_moho_abi EXIT
     trap 'exit 129' HUP
     trap 'exit 130' INT
     trap 'exit 143' TERM

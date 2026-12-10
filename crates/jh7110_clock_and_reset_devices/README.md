@@ -4,8 +4,8 @@ Which StarFive JH7110 clocks and resets each device needs, keyed by the physical
 registers start at, and the walk that brings one device up. `no_std`, no unsafe code, no pointer:
 every read and store goes through a `Windows` the caller implements.
 
-It covers five devices: the true random number generator (TRNG), the first gigabit media access
-controller (GMAC), both Secure Digital (SD) and Multi-Media Card (MMC) controllers, and I2C5, the bus
+It covers six devices: the true random number generator (TRNG), both gigabit media access
+controllers (GMAC), both Secure Digital (SD) and Multi-Media Card (MMC) controllers, and I2C5, the bus
 to the power management integrated circuit (PMIC). Their words sit in three domains, the system top
 group (STG), system (SYS) and always-on windows, and a rate also reads the SYS syscon's
 phase-locked loop (PLL) words.
@@ -27,7 +27,7 @@ assert!(trng.rated_clock.is_none());
 // A base the table does not hold is no device, and an index past the device's own is no clock.
 assert!(Device::at(0x1000_0000).is_none());
 assert!(trng.clock(u8::MAX).is_none());
-assert_eq!(DEVICES.len(), 5);
+assert_eq!(DEVICES.len(), 6);
 ```
 
 ## What is proven

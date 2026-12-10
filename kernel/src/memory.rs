@@ -78,10 +78,10 @@ fn initialize_from_device_tree() {
     record_interrupt_controllers(&dtb);
     record_devices(&dtb);
 
-    // Everything already spoken for, which must never be allocated: the image, the tree and the
-    // initial ramdisk (3; nobody else protects the ramdisk), then the legacy reservation block and
+    // Everything already spoken for, which must never be allocated: the image, the tree, the
+    // initial ramdisk and the handed-over screen (4; nobody else protects the ramdisk), then the legacy reservation block and
     // /reserved-memory (up to MAXIMUM_REGIONS each).
-    let mut forbidden = [Region::new(0, 0); 2 * MAXIMUM_REGIONS + 3];
+    let mut forbidden = [Region::new(0, 0); 2 * MAXIMUM_REGIONS + 4];
     let mut n = 0;
 
     let mut claim = |r: Region| {
@@ -124,8 +124,14 @@ fn initialize_from_device_tree() {
     for r in &resv_mem[..resv_mem_count] {
         claim(*r);
     }
-    let forbidden = &forbidden[..n];
-
+    // The screen the loader left running (milestone 157 (real display output on the board)): its pixels are in RAM, and a frame handed
+    // out there would be scanned out as picture. The node is read here, while the tree is
+    // reachable, and kept for `screen::attach_handed_over` to use once the fine map is on.
+    let handed_over = machine_discovery::simple_frame_buffer::discover(&dtb);
+    if let Ok(Some(found)) = handed_over {
+        claim(Region::new(found.reserved.0, found.reserved.1));
+    }
+    *HANDED_OVER_SCREEN.lock() = handed_over;
     let forbidden = &forbidden[..n];
 
     bring_up_page_frames(ram, forbidden);
@@ -305,7 +311,7 @@ fn record_devices(dtb: &device_tree_blob::DeviceTreeBlob<'_>) {
             "the PCI host bridge's 32-bit memory window",
             machine_discovery::pci_host_bridge::memory_window_32_bit_of(&bridge),
         ) {
-            *PCI_REGIONS.lock() = Some(((ecam[0].start(), ecam[0].size_bytes()), mem32));
+            PCI_REGIONS.lock()[0] = Some(((ecam[0].start(), ecam[0].size_bytes()), mem32));
         }
     }
 }
@@ -361,9 +367,10 @@ fn record_jh7110(dtb: &device_tree_blob::DeviceTreeBlob<'_>) {
     record_jh7110_ethernet(dtb);
 }
 
-/// **Record the JH7110's M.2 root port and the SYS clock-and-reset window its clocks live in**
-/// (milestone 163 (the JH7110's PCIe root complex)). Port 1 only: on a VisionFive 2 it is the M.2
-/// slot, and [`pci_regions`] holds one host.
+/// **Record the JH7110's two root ports and the SYS clock-and-reset window their clocks live in**
+/// (milestone 163 (the JH7110's PCIe root complex)): port 1, the M.2 slot, and port 0, which holds
+/// the VL805 on a `VisionFive` 2. Each is recorded or refused on its own node, so a tree that names
+/// only one still gives that one.
 ///
 /// Two guards. The caller has already established a JH7110 (the STG window is recorded), and the
 /// port's own node must name it with `status = "okay"`: its discovery has no constant fallback, so
@@ -372,28 +379,29 @@ fn record_jh7110(dtb: &device_tree_blob::DeviceTreeBlob<'_>) {
 #[inline(never)]
 #[cfg(not(target_arch = "x86_64"))] // the device-tree front end
 fn record_jh7110_pci_express(dtb: &device_tree_blob::DeviceTreeBlob<'_>) {
-    let why = match machine_discovery::jh7110::pci_express::discover(
-        dtb,
-        jh7110_pci_express::PortNumber::One,
-    ) {
-        Err(_) => "the tree could not be read for it",
-        Ok(None) => {
-            "the tree names no port-1 `starfive,jh7110-pcie` node with `reg-names` `apb` and \
-             `cfg` and a 32-bit memory range"
-        }
-        Ok(Some(found)) if !found.status_okay => "its node's `status` is not `okay`",
-        Ok(Some(found)) => match machine_discovery::jh7110::clock_and_reset::discover_sys(dtb) {
-            Ok(sys) => {
-                *JH7110_PCI_EXPRESS.lock() = Ok(Jh7110PciExpress {
-                    port: found.port,
-                    sys,
-                });
-                return;
+    for number in JH7110_PORT_ORDER {
+        let why = match machine_discovery::jh7110::pci_express::discover(dtb, number) {
+            Err(_) => "the tree could not be read for it",
+            Ok(None) => {
+                "the tree names no `starfive,jh7110-pcie` node for it with `reg-names` `apb` and \
+                 `cfg` and a 32-bit memory range"
             }
-            Err(_) => "the SYS clock and reset window was not found",
-        },
-    };
-    *JH7110_PCI_EXPRESS.lock() = Err(why);
+            Ok(Some(found)) if !found.status_okay => "its node's `status` is not `okay`",
+            Ok(Some(found)) => {
+                match machine_discovery::jh7110::clock_and_reset::discover_sys(dtb) {
+                    Ok(sys) => {
+                        JH7110_PCI_EXPRESS.lock()[port_slot(number)] = Ok(Jh7110PciExpress {
+                            port: found.port,
+                            sys,
+                        });
+                        continue;
+                    }
+                    Err(_) => "the SYS clock and reset window was not found",
+                }
+            }
+        };
+        JH7110_PCI_EXPRESS.lock()[port_slot(number)] = Err(why);
+    }
 }
 
 /// **Record the JH7110's first Ethernet port and the three windows its bring-up writes**
@@ -408,16 +416,26 @@ fn record_jh7110_pci_express(dtb: &device_tree_blob::DeviceTreeBlob<'_>) {
 #[inline(never)]
 #[cfg(not(target_arch = "x86_64"))] // the device-tree front end
 fn record_jh7110_ethernet(dtb: &device_tree_blob::DeviceTreeBlob<'_>) {
-    let Ok(Some(port)) = machine_discovery::jh7110::designware_ethernet::discover(dtb) else {
+    let mut ports = [None; 2];
+    for (slot, port) in ports
+        .iter_mut()
+        .zip(&machine_discovery::jh7110::designware_ethernet::PORTS)
+    {
+        if let Ok(found) = machine_discovery::jh7110::designware_ethernet::discover_port(dtb, port)
+        {
+            *slot = found;
+        }
+    }
+    if ports.iter().all(Option::is_none) {
         return;
-    };
+    }
     if let (Ok(aon), Ok(sys), Ok(syscon)) = (
         machine_discovery::jh7110::clock_and_reset::discover_aon(dtb),
         machine_discovery::jh7110::clock_and_reset::discover_sys(dtb),
         machine_discovery::jh7110::designware_ethernet::discover_aon_syscon(dtb),
     ) {
         *JH7110_ETHERNET.lock() = Some(Jh7110Ethernet {
-            port,
+            ports,
             aon,
             sys,
             syscon,
@@ -871,14 +889,35 @@ pub(crate) fn jh7110_watchdog() -> Option<(
 /// outside the controller that its bring-up writes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Jh7110Ethernet {
-    /// The controller, its PHY's settings, its station address if the tree has one.
-    pub port: machine_discovery::jh7110::designware_ethernet::Discovered,
+    /// The tree's ports in `PORTS` order (`gmac0`, then `gmac1`): each controller, its PHY's
+    /// settings and its station address if the tree has one, or `None` for a port the tree does
+    /// not name. At least one is `Some`.
+    pub ports: [Option<machine_discovery::jh7110::designware_ethernet::Discovered>; 2],
     /// The AON clock-and-reset window: `gmac0`'s bus clocks, transmit clock and resets.
     pub aon: jh7110_clock_and_reset::WindowLocation<jh7110_clock_and_reset::AlwaysOn>,
-    /// The SYS clock-and-reset window: `gmac0`'s transmit and PTP clocks.
+    /// The SYS clock-and-reset window: the transmit and PTP clocks of `gmac0`, and all of
+    /// `gmac1`'s.
     pub sys: jh7110_clock_and_reset::WindowLocation<jh7110_clock_and_reset::System>,
-    /// The AON syscon: `gmac0`'s interface select.
+    /// The AON syscon: `gmac0`'s interface select. `gmac1`'s is in the SYS syscon, which no
+    /// discovery names (both trees put it at one address).
     pub syscon: machine_discovery::jh7110::designware_ethernet::SystemController,
+}
+
+impl Jh7110Ethernet {
+    /// The physical base of the syscon page holding `port`'s interface select.
+    #[cfg_attr(not(target_arch = "riscv64"), allow(dead_code))] // no JH7110 anywhere but a JH7110
+    pub(crate) fn interface_select_page(
+        &self,
+        port: &machine_discovery::jh7110::designware_ethernet::Port,
+    ) -> u64 {
+        use machine_discovery::jh7110::designware_ethernet::InterfaceSelectController as Which;
+        match port.interface_select_controller {
+            Which::AlwaysOn => self.syscon.base_physical_address,
+            Which::System => {
+                machine_discovery::jh7110::designware_ethernet::SYSTEM_CONTROLLER_BASE_PHYSICAL_ADDRESS
+            }
+        }
+    }
 }
 
 /// What [`jh7110_pci_express()`] answers: the root port as the tree describes it, and the SYS
@@ -891,20 +930,50 @@ pub(crate) struct Jh7110PciExpress {
     pub sys: jh7110_clock_and_reset::WindowLocation<jh7110_clock_and_reset::System>,
 }
 
+/// The order the kernel brings the JH7110's root ports up, and so the order they become PCI hosts
+/// ([`pci_host_regions`]): the M.2 slot first, because the NVMe path was written against one host
+/// and the NVMe drive sits behind it, then the port the VL805 sits behind.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/163-port0-vl805-two-host-pcie.
+pub(crate) const JH7110_PORT_ORDER: [jh7110_pci_express::PortNumber; 2] = [
+    jh7110_pci_express::PortNumber::One,
+    jh7110_pci_express::PortNumber::Zero,
+];
+
+/// Where `number`'s record sits in [`JH7110_PCI_EXPRESS`], which is its place in
+/// [`JH7110_PORT_ORDER`].
+fn port_slot(number: jh7110_pci_express::PortNumber) -> usize {
+    match number {
+        jh7110_pci_express::PortNumber::One => 0,
+        jh7110_pci_express::PortNumber::Zero => 1,
+    }
+}
+
 /// **The JH7110's M.2 root port and the windows its bring-up writes** (milestone 163), or `None`
 /// on every machine whose tree names no such port with `status = "okay"`, which is every machine
 /// CI boots. RISC-V's `mmu::initialize` maps the page of each window the bring-up touches, and
 /// `drivers::jh7110_pci_express` brings the port up; only then does [`pci_regions`] name it.
 #[cfg_attr(not(target_arch = "riscv64"), allow(dead_code))] // no JH7110 anywhere but a JH7110
 pub(crate) fn jh7110_pci_express() -> Option<Jh7110PciExpress> {
-    JH7110_PCI_EXPRESS.lock().ok()
+    JH7110_PCI_EXPRESS.lock()[0].ok()
 }
 
-/// **Why a JH7110's tree gave no root port to bring up**, for the boot log; `None` when it gave
-/// one, or when the machine is not a JH7110 (the clock and reset generator was not found).
+/// **One of the JH7110's root ports as the tree describes it**, or `None` when the tree names it
+/// no `status = "okay"` node (milestone 163).
+#[cfg_attr(not(target_arch = "riscv64"), allow(dead_code))] // no JH7110 anywhere but a JH7110
+pub(crate) fn jh7110_pci_express_port(
+    number: jh7110_pci_express::PortNumber,
+) -> Option<Jh7110PciExpress> {
+    JH7110_PCI_EXPRESS.lock()[port_slot(number)].ok()
+}
+
+/// **Why a JH7110's tree gave no such root port to bring up**, for the boot log; `None` when it
+/// gave one, or when the machine is not a JH7110 (the clock and reset generator was not found).
 #[cfg_attr(not(target_arch = "riscv64"), allow(dead_code))]
-pub(crate) fn jh7110_pci_express_absent() -> Option<&'static str> {
-    match *JH7110_PCI_EXPRESS.lock() {
+pub(crate) fn jh7110_pci_express_absent(
+    number: jh7110_pci_express::PortNumber,
+) -> Option<&'static str> {
+    match JH7110_PCI_EXPRESS.lock()[port_slot(number)] {
         Err(why) if !why.is_empty() => Some(why),
         _ => None,
     }
@@ -919,7 +988,35 @@ pub(crate) fn jh7110_pci_express_absent() -> Option<&'static str> {
 /// degrades the way an absent virtio device does: `mmu::map_everything` maps no window and every
 /// probe in kernel/src/pci.rs reports nobody home without touching MMIO.
 pub(crate) fn pci_regions() -> Option<((u64, u64), (u64, u64))> {
-    *PCI_REGIONS.lock()
+    pci_host_regions(0)
+}
+
+/// **How many host bridges a machine can have** (milestone 163): the two root ports of a JH7110.
+/// Every other machine records one.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/163-port0-vl805-two-host-pcie.
+pub(crate) const MAXIMUM_PCI_HOSTS: usize = 2;
+
+/// **Host `host`'s windows**, `(ecam, mem32)` as [`pci_regions`] gives them, or `None` past the
+/// last host recorded. Host 0 is what [`pci_regions`] answers.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/163-port0-vl805-two-host-pcie.
+pub(crate) fn pci_host_regions(host: usize) -> Option<((u64, u64), (u64, u64))> {
+    PCI_REGIONS.lock().get(host).copied().flatten()
+}
+
+/// **Record another host bridge's windows** after the ones already recorded, and answer its host
+/// number; `None` when [`MAXIMUM_PCI_HOSTS`] are recorded already. For a machine with two root
+/// complexes, where the second one's bring-up finds the first one's windows in
+/// [`record_pci_regions`]' slot.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by milestone/163-port0-vl805-two-host-pcie.
+#[cfg_attr(not(target_arch = "riscv64"), allow(dead_code))] // no JH7110 anywhere but a JH7110
+pub(crate) fn record_pci_host(ecam: (u64, u64), mem32: (u64, u64)) -> Option<usize> {
+    let mut hosts = PCI_REGIONS.lock();
+    let host = hosts.iter().position(Option::is_none)?;
+    hosts[host] = Some((ecam, mem32));
+    Some(host)
 }
 
 /// **Record the PCIe host bridge's windows directly**, for a machine with no device tree to read
@@ -931,9 +1028,12 @@ pub(crate) fn pci_regions() -> Option<((u64, u64), (u64, u64))> {
 /// Two callers: `x86_64`'s boot tour, and on riscv64 the JH7110 root port's bring-up once the port
 /// forwards, since that controller's windows decode nothing before it. aarch64 fills the same
 /// static from its device tree inside `initialize` instead.
-#[cfg_attr(target_arch = "aarch64", allow(dead_code))]
+#[cfg_attr(
+    any(target_arch = "aarch64", target_arch = "riscv64"),
+    allow(dead_code)
+)]
 pub(crate) fn record_pci_regions(ecam: (u64, u64), mem32: (u64, u64)) {
-    *PCI_REGIONS.lock() = Some((ecam, mem32));
+    PCI_REGIONS.lock()[0] = Some((ecam, mem32));
 }
 
 /// The SMMUv3's register block (start, size), both **physical**, from the device tree. `None`
@@ -1025,6 +1125,16 @@ pub(crate) fn framebuffer_aperture() -> Option<(u64, u64)> {
     FRAMEBUFFER
         .lock()
         .map(|(base, _, aperture)| (base, aperture))
+}
+
+/// **The screen the loader handed over in the device tree**, as [`initialize`] read it
+/// (milestone 157). Name: provisional.
+#[cfg(not(target_arch = "x86_64"))]
+pub(crate) fn handed_over_screen() -> Result<
+    Option<machine_discovery::simple_frame_buffer::Found>,
+    machine_discovery::simple_frame_buffer::Refusal,
+> {
+    *HANDED_OVER_SCREEN.lock()
 }
 
 /// **Record the screen's aperture**, from the boot command line (`machine_discovery::framebuffer`):
@@ -1301,19 +1411,20 @@ static JH7110_WATCHDOG: InterruptSafeMutualExclusionLock<
 static JH7110_ETHERNET: InterruptSafeMutualExclusionLock<Option<Jh7110Ethernet>> =
     InterruptSafeMutualExclusionLock::new(rank::RAM, None);
 
-/// The JH7110's M.2 root port and its SYS window (milestone 163), or why a JH7110's tree gave none.
+/// The JH7110's root ports in [`JH7110_PORT_ORDER`], each with its SYS window (milestone 163), or
+/// why a JH7110's tree gave none.
 /// The empty reason until `initialize`, and on every machine that is not a JH7110.
 static JH7110_PCI_EXPRESS: InterruptSafeMutualExclusionLock<
-    Result<Jh7110PciExpress, &'static str>,
-> = InterruptSafeMutualExclusionLock::new(rank::RAM, Err(""));
+    [Result<Jh7110PciExpress, &'static str>; 2],
+> = InterruptSafeMutualExclusionLock::new(rank::RAM, [Err(""); 2]);
 
 /// The generic-ECAM PCIe host bridge's windows: (ecam, mem32), each (base, size). Physical.
 type PciWindows = ((u64, u64), (u64, u64));
 
 /// `None` until `initialize`, and on a machine whose device tree has no such node (the JH7110,
 /// until its root port is brought up).
-static PCI_REGIONS: InterruptSafeMutualExclusionLock<Option<PciWindows>> =
-    InterruptSafeMutualExclusionLock::new(rank::RAM, None);
+static PCI_REGIONS: InterruptSafeMutualExclusionLock<[Option<PciWindows>; MAXIMUM_PCI_HOSTS]> =
+    InterruptSafeMutualExclusionLock::new(rank::RAM, [None; MAXIMUM_PCI_HOSTS]);
 
 /// The SMMUv3's register block, from the device tree (milestone 16b). `None` unless the machine was
 /// started with `-machine virt,iommu=smmuv3` (and always on riscv, whose IOMMU is a PCI function
@@ -1356,6 +1467,16 @@ static AMD_VI_REGIONS: InterruptSafeMutualExclusionLock<
 /// The screen the boot handoff described (milestone 243). See [`framebuffer`].
 static FRAMEBUFFER: InterruptSafeMutualExclusionLock<Option<(u64, u64, u64)>> =
     InterruptSafeMutualExclusionLock::new(rank::RAM, None);
+
+/// What the device tree's `simple-framebuffer` node said (milestone 157): `Ok(None)` until
+/// `initialize` has run and on a machine whose loader left no screen, a refusal when a node was
+/// there and unusable.
+static HANDED_OVER_SCREEN: InterruptSafeMutualExclusionLock<
+    Result<
+        Option<machine_discovery::simple_frame_buffer::Found>,
+        machine_discovery::simple_frame_buffer::Refusal,
+    >,
+> = InterruptSafeMutualExclusionLock::new(rank::RAM, Ok(None));
 
 /// The RTC's register block and binding kind (milestone 51 (wall-clock time, the `date` command,
 /// and an NTP service)). `None` until `initialize` has run, and on a machine whose device tree

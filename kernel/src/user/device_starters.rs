@@ -205,13 +205,13 @@ pub(super) fn boot_e1000e_network() -> Option<e1000e_service::Wiring> {
 pub(super) fn boot_designware_network()
 -> Option<(crate::sched::RendezvousId, crate::sched::RendezvousId)> {
     use designware_ethernet_service::NotStarted;
-    let port = crate::memory::jh7110_ethernet()?;
+    let ports = crate::memory::jh7110_ethernet()?.ports;
     if !designware_ethernet_service::PROVEN_ON_SILICON {
         crate::println!(
-            "  network     : NONE. The JH7110's Ethernet port at {:#x} is described and left as \
-             the firmware left it: no bench boot has proved this driver yet (milestone 53's \
+            "  network     : NONE. The JH7110's Ethernet ports at {:#x?} are described and left as \
+             the firmware left them: no bench boot has proved this driver yet (milestone 53's \
              runbook, nifeos/record:notes/designware-ethernet.md, is how one does)",
-            port.port.registers_physical_address,
+            ports.map(|p| p.map(|p| p.registers_physical_address)),
         );
         return None;
     }
@@ -219,7 +219,7 @@ pub(super) fn boot_designware_network()
     match designware_ethernet_service::start_net_server(image, moho_abi::socket::NO_PORT_GRANT) {
         Ok(w) => {
             crate::println!(
-                "  network     : the JH7110's Ethernet port, link up; its control process brought it \
+                "  network     : the JH7110's Ethernet port (the first of gmac0 and gmac1 with a link), link up; its control process brought it \
                  up and the kernel started net_stack on it, both unconfined (no IOMMU on this SoC; \
                  its owner opted in)"
             );
@@ -331,7 +331,8 @@ pub(super) fn boot_config_page() -> u64 {
 /// The order is the handover: the programs are found, [`crate::console::yield_screen`] stops the
 /// kernel painting, and only then is the driver spawned, so there are never two painters. A refusal
 /// after the yield leaves the screen blank and the boot on the UART. `None` on aarch64 and riscv64
-/// until milestone 157 (real display output on the board) tells the console about a screen. See
+/// unless the device tree carried a `simple-framebuffer` node (milestone 157 (real display output
+/// on the board), `screen::attach_handed_over`); the QEMU ramfb is kernel memory and stays kernel's. See
 /// nifeos/record:notes/progenitor-boot.md. **Name provisional.**
 pub(super) fn boot_screen_terminal() -> Option<display_service::TerminalWiring> {
     let driver = program("framebuffer_driver")?;

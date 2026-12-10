@@ -17,10 +17,11 @@
 //! - A refused `console` or `line_editor`, or an absent core component, traps silently.
 //! - Measurement is checked once, at load; nothing re-measures a running process.
 //! - Pages return LIFO: a reclaimed job region below a live one is a hole until that job ends.
-//! - A `graphical_terminal` session crowds the job pool, `^C` cannot end it, and it may strand pages.
+//! - A `graphical_terminal` session crowds the job pool, and `^C` cannot end it.
 //! - A kernel that grants no slot 28 leaves every scratch window mapped.
 //! - Exhausting the capability table inside `build_child` halts in silence.
-//! - A screen-narrowed child is outside `deaths`'s domain, so a concurrent `ps` does not show it.
+//! - A screen-narrowed child or a `graphical_terminal` session is outside `deaths`'s domain, so a
+//!   concurrent `ps` does not show it.
 //! - Native slot 1 is the source or the `--mem` budget, safe only while no manifest has both.
 //! - No boot shows a base digest refusal's UART line: the kernel halts first; host tests cover it.
 //! - `refusal_console` copies `console`'s polled transmit per architecture rather than sharing it.

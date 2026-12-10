@@ -18,7 +18,11 @@
 //! - The JH7110 has no IOMMU here, so both processes can aim the device's DMA anywhere, and the
 //!   DMA page holds the controller's reset bit: both run trusted, and only when the owner opts in
 //!   on a board with a bench proof (`unconfined_device`, §86 (whether an NVMe driver can leave the kernel)).
-//! - One wiring at a time: a second bring-up resets the device under the first.
+//! - One wiring at a time, across both ports: a second bring-up resets a device under the first,
+//!   and the DMA region and the control process's stack are shared.
+//! - The boot tries `gmac0`, then `gmac1`, and takes the first port with a link. A port with a link
+//!   and no DHCP lease is not given up on: the stack waits for the lease with no bound, so a cable
+//!   in `gmac0` to a network that does not answer hides a working `gmac1`.
 //! - The kernel maps `net_stack`'s pages at its spawn, as `e1000e_service` does, rather than the
 //!   control process granting them as the NVMe admin process does.
 //! - A control process that dies before its last record leaves the starter waiting for it.
@@ -84,6 +88,8 @@ pub enum Error {
 #[cfg_attr(not(feature = "network_bench"), allow(dead_code))]
 // read by the bench boot's lines; the booted system prints only `Debug`
 pub(crate) struct Report {
+    /// Which port: 0 for `gmac0`, 1 for `gmac1`.
+    pub port: u8,
     /// The controller's physical base.
     pub base: u64,
     /// Which `compatible` the tree used.
@@ -141,71 +147,95 @@ static CONTROL_STACK: [AtomicU64; CONTROL_EXTRA_STACK_PAGES] =
 /// The last control process's thread, so a bring-up refuses while it lives.
 static CONTROL: AtomicU64 = AtomicU64::new(u64::MAX);
 
-/// The last bring-up's account, refused or not: one boot artifact, read by the bench boot's lines.
-static LAST_REPORT: crate::sync::InterruptSafeMutualExclusionLock<Option<Report>> =
-    crate::sync::InterruptSafeMutualExclusionLock::new(crate::sync::rank::RAM, None);
+/// Each port's last bring-up account, refused or not: one boot artifact, read by the bench boot's
+/// lines.
+static LAST_REPORTS: crate::sync::InterruptSafeMutualExclusionLock<[Option<Report>; 2]> =
+    crate::sync::InterruptSafeMutualExclusionLock::new(crate::sync::rank::RAM, [None; 2]);
 
-/// **What the last bring-up saw**, as far as it got. `None` before any.
+/// **What each port's last bring-up saw**, as far as it got, in `PORTS` order. `None` for a port
+/// not tried.
 #[cfg_attr(not(feature = "network_bench"), allow(dead_code))] // the bench boot is its reader
-pub(crate) fn last_report() -> Option<Report> {
-    *LAST_REPORT.lock()
+pub(crate) fn reports() -> [Option<Report>; 2] {
+    *LAST_REPORTS.lock()
 }
 
-/// **Bring the first port up**: the clocks and resets through their server, then the control
-/// process. A second call resets the controller under whatever process held the first, so
-/// [`start_net_server`] refuses while that process lives.
-fn bring_up() -> Result<Found, Absent> {
-    let (e, admission) = admitted_port()?;
+/// **What the last bring-up saw**: the highest-numbered port tried, since the boot tries them in
+/// order. `None` before any.
+#[cfg_attr(not(feature = "network_bench"), allow(dead_code))] // the bench boot is its reader
+pub(crate) fn last_report() -> Option<Report> {
+    let [first, second] = reports();
+    second.or(first)
+}
+
+/// **Bring port `index` up**: the clocks and resets through their server, then the control
+/// process. A second call resets a controller under whatever process held the first, so
+/// [`start_net_server`] refuses while that process lives. `Absent::NoController` when the tree
+/// names no such port.
+fn bring_up(index: usize) -> Result<Found, Absent> {
+    let (e, port, admission) = admitted_port(index)?;
     let mut report = Report {
-        base: e.port.registers_physical_address,
-        compatible: e.port.compatible,
+        port: index as u8,
+        base: port.registers_physical_address,
+        compatible: port.compatible,
         windows_from_tree: e.aon.is_from_tree() && e.sys.is_from_tree() && e.syscon.from_tree,
         clocks: None,
         control: None,
     };
-    let outcome = bring_up_port(&e, &mut report);
-    *LAST_REPORT.lock() = Some(report);
+    let outcome = bring_up_port(&e, index, &port, &mut report);
+    LAST_REPORTS.lock()[index] = Some(report);
     let (handoff, link) = outcome.map_err(Absent::Refused)?;
     Ok(Found {
         handoff,
-        dma_page: e.port.registers_physical_address
+        dma_page: port.registers_physical_address
             + u64::from(registers::DIRECT_MEMORY_ACCESS_REGISTER_PAGE_OFFSET_BYTES),
         link,
         admission,
     })
 }
 
-/// **Find the port and pass the DMA gate**, before the clocks, the resets or the region:
-/// [`bring_up`]'s first step, and the one its tests run. A platform device has no requester id,
-/// and no IOMMU on this chip fronts it. Prints the gate's line.
-fn admitted_port() -> Result<
+/// **Find port `index` and pass the DMA gate**, before the clocks, the resets or the region:
+/// [`bring_up`]'s first step, and the one its tests run. Both ports are the same driver, so they
+/// pass the same gate. A platform device has no requester id, and no IOMMU on this chip fronts it.
+/// Prints the gate's line.
+fn admitted_port(
+    index: usize,
+) -> Result<
     (
         crate::memory::Jh7110Ethernet,
+        machine_discovery::jh7110::designware_ethernet::Discovered,
         crate::unconfined_device::Admission,
     ),
     Absent,
 > {
     let e = crate::memory::jh7110_ethernet().ok_or(Absent::NoController)?;
+    let port = e
+        .ports
+        .get(index)
+        .copied()
+        .flatten()
+        .ok_or(Absent::NoController)?;
     let admission = crate::unconfined_device::admit(
         machine_discovery::unconfined_direct_memory_access::Driver::DesignwareEthernet,
         None,
     )
     .map_err(Absent::NotAdmitted)?;
-    Ok((e, admission))
+    Ok((e, port, admission))
 }
 
 /// The kernel's part of the bring-up, then the control process's; see this module's header.
 fn bring_up_port(
     e: &crate::memory::Jh7110Ethernet,
+    index: usize,
+    port: &machine_discovery::jh7110::designware_ethernet::Discovered,
     r: &mut Report,
 ) -> Result<(Handoff, Option<Up>), Error> {
-    if !e.port.reduced_gigabit_media_independent_interface {
+    if !port.reduced_gigabit_media_independent_interface {
         return Err(Error::NotRgmii);
     }
     // Clocks, then resets, across both domains: the clock and reset server takes the order from
     // the port's plan, for this port's badge alone (§320 (the JH7110 clock and reset wire)).
     let brought =
-        crate::user::jh7110_clock_and_reset_service::bring_up(e.port.registers_physical_address)
+        crate::user::jh7110_clock_and_reset_service::bring_up(port.registers_physical_address)
             .ok_or(Error::NoClockServer)?;
     r.clocks = Some(brought);
     match brought.status {
@@ -216,16 +246,16 @@ fn bring_up_port(
     let region = region()?;
     let mut inputs = Inputs::new(
         machine_discovery::jh7110::designware_ethernet::BUS_CONFIGURATION,
-        e.port.physical_layer_device_bus_address,
-        e.port.physical_layer_device,
+        port.physical_layer_device_bus_address,
+        port.physical_layer_device,
     );
-    inputs.station_mac_address = match e.port.station_mac_address {
+    inputs.station_mac_address = match port.station_mac_address {
         None => None,
         Some(octets) => {
             Some(StationMacAddress::new(octets).map_err(|_| Error::TreeStationAddressUnusable)?)
         }
     };
-    let control = start_control(e, region, inputs)?;
+    let control = start_control(e, index, port.registers_physical_address, region, inputs)?;
     r.control = Some(control.0);
     let linked = control.1.map_err(Error::Port)?;
     let account = control.0.account;
@@ -331,20 +361,23 @@ fn control_maps(
 }
 
 /// **Start the control process and read its report**: the controller's first two pages and the
-/// always-on syscon page device-typed, the region as normal memory, and one endpoint to report
+/// port's syscon page device-typed, the region as normal memory, and one endpoint to report
 /// on. It holds no capability to any of the pages, so it cannot pass them on.
 fn start_control(
     e: &crate::memory::Jh7110Ethernet,
+    index: usize,
+    base: u64,
     region: u64,
     inputs: Inputs,
 ) -> Result<(ControlReport, Result<bool, BringUpRefusal>), Error> {
-    let [arg0, arg1, arg2] =
-        contract::control_spawn_words(region, &inputs).ok_or(Error::SettingsUnrepresentable)?;
+    let [arg0, arg1, arg2] = contract::control_spawn_words(region, &inputs, index as u8)
+        .ok_or(Error::SettingsUnrepresentable)?;
     let image =
         crate::user::program("designware_ethernet_control").ok_or(Error::NoControlProgram)?;
     let stack = control_stack()?;
-    let base = e.port.registers_physical_address;
-    let syscon_page = e.syscon.base_physical_address & !(FRAME_BYTES - 1);
+    let syscon_page = e
+        .interface_select_page(&machine_discovery::jh7110::designware_ethernet::PORTS[index])
+        & !(FRAME_BYTES - 1);
     let report = crate::sched::create_rendezvous();
 
     const _: () = assert!(contract::CONTROL_REPORT_SLOT == 0);
@@ -431,6 +464,13 @@ pub(crate) struct Wiring {
 /// radon boot can show this path broken again; set it back to `false` if one does.
 pub(crate) const PROVEN_ON_SILICON: bool = true;
 
+/// Whether the booted system may bring `gmac1` up on its own when `gmac0` has no link. `false`
+/// until a radon boot with the cable in `gmac1`'s jack ends `verdict LEASED-AND-MEASURED`; the
+/// bench boot (`network_bench`) tries it regardless, which is how that boot is made. Nothing
+/// proves the SYS syscon select (`0x90`, bits 2 to 4) or the PHY's MDIO address yet, and a wrong
+/// guess writes a word other blocks share.
+pub(crate) const SECOND_PORT_PROVEN_ON_SILICON: bool = false;
+
 /// The last `net_stack`'s thread, so a second wiring can refuse while it lives.
 static SERVER: AtomicU64 = AtomicU64::new(u64::MAX);
 
@@ -445,11 +485,29 @@ pub(crate) fn start_net_server(
             return Err(NotStarted::Busy);
         }
     }
-    let found = bring_up().map_err(NotStarted::Absent)?;
-    if found.link.is_none() {
-        return Err(NotStarted::NoLink);
+    // `gmac0`, then `gmac1`; the first port with a link is the one. A port that came up with no
+    // link was left unstarted, so the next one's bring-up resets nothing that runs.
+    let mut outcome = Err(NotStarted::Absent(Absent::NoController));
+    let tried = if SECOND_PORT_PROVEN_ON_SILICON || cfg!(feature = "network_bench") {
+        machine_discovery::jh7110::designware_ethernet::PORTS.len()
+    } else {
+        1
+    };
+    for index in 0..tried {
+        match bring_up(index) {
+            Ok(found) if found.link.is_some() => {
+                return Ok(spawn_server(image, listen_grant, found));
+            }
+            Ok(_) => outcome = Err(NotStarted::NoLink),
+            Err(Absent::NoController) => {}
+            // A refusal is kept unless a port already came up without a link.
+            Err(refused) if !matches!(outcome, Err(NotStarted::NoLink)) => {
+                outcome = Err(NotStarted::Absent(refused));
+            }
+            Err(_) => {}
+        }
     }
-    Ok(spawn_server(image, listen_grant, found))
+    outcome
 }
 
 /// The bench boot's client (`kernel/src/network_bench.rs`): `socket_test_client`'s
@@ -612,6 +670,7 @@ mod tests {
             Err(NotStarted::Absent(Absent::NoController))
         ));
         assert!(last_report().is_none());
+        assert!(reports().iter().all(Option::is_none));
         assert_eq!(CONTROL.load(Ordering::Acquire), u64::MAX);
         assert_eq!(SERVER.load(Ordering::Acquire), u64::MAX);
     }
@@ -633,7 +692,7 @@ mod tests {
         let driver = Driver::DesignwareEthernet;
         for (forced, want) in crate::unconfined_device::three_cases(driver) {
             let _held = crate::unconfined_device::ForcedFacts::hold(forced);
-            let got = admitted_port();
+            let got = admitted_port(0);
             assert_eq!(
                 crate::unconfined_device::last_decision(),
                 Some((driver, want))
@@ -642,7 +701,7 @@ mod tests {
                 Verdict::Refused(why) => {
                     assert!(matches!(got, Err(Absent::NotAdmitted(w)) if w == why));
                 }
-                _ => assert!(got.is_ok_and(|(_, a)| !a.confined_by_iommu())),
+                _ => assert!(got.is_ok_and(|(_, _, a)| !a.confined_by_iommu())),
             }
         }
     }

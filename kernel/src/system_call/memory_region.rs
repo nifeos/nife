@@ -1,4 +1,5 @@
-//! **The `MemoryRegion` methods**: map, retype, split, destroy and the usage records, and the arm
+//! **The `MemoryRegion` methods**: map, retype, split, destroy, destroy a subtree and the usage
+//! records, and the arm
 //! of [`invoke`] that decodes them. See nifeos/record:notes/system-call-boundary.md.
 //!
 //! Name: provisional (lane maintainer/near-ceiling-splits, 2026-10-12 UTC), for the module and the
@@ -51,6 +52,12 @@ pub(super) fn memory_region_invoke(
                 return Err(Error::NotPermitted);
             }
             memory_region_destroy(region)
+        }
+        moho_abi::memory_region::DESTROY_SUBTREE => {
+            if !capability.rights().allows(Rights::WRITE) {
+                return Err(Error::NotPermitted);
+            }
+            memory_region_destroy_subtree(region)
         }
         // `ENUMERATE` alone, checked inside: learning what a budget went to is not the authority
         // to spend it (DECISIONS §225 (`free` sees the machine and your share)).
@@ -181,6 +188,21 @@ pub(super) fn memory_region_split(
 #[inline(never)]
 pub(super) fn memory_region_destroy(region: u64) -> Result<i64, Error> {
     sched::reclaim_region(region).map_err(|_| Error::WrongState)?;
+    Ok(0)
+}
+
+/// `MemoryRegion::DESTROY_SUBTREE`: reclaim this region, every region split from it at any depth
+/// and every object retyped from any of them, and return the region's whole run (decision 0321
+/// (reclaiming a whole region subtree)). The first call marks the subtree closing, so no object
+/// or split lands in it again. `WrongState` while a resident anywhere in it refuses, a run in it is
+/// in flight, or a region below it is counted by another reclaim; the subtree stays closed and a
+/// retry finishes it. `WrongState` too for a region already gone. Every capability to a reclaimed
+/// object is stale on its next use.
+///
+/// Name: provisional, minted 2026-12-10 (UTC) by lane/memory-region-destroy-subtree.
+#[inline(never)]
+pub(super) fn memory_region_destroy_subtree(region: u64) -> Result<i64, Error> {
+    sched::reclaim_subtree(region).map_err(|_| Error::WrongState)?;
     Ok(0)
 }
 

@@ -158,6 +158,20 @@ pub fn destroy_memory_region(memory_region_slot: u64) -> i64 {
     unsafe { trap_call(typed::memory_region::destroy(memory_region_slot))[0] as i64 }
 }
 
+/// `DESTROY_SUBTREE` the region in `memory_region_slot`: reclaim it, every region split from it at
+/// any depth and every object retyped from any of them (decision 0321 (reclaiming a whole region
+/// subtree)). `0` on success; a negative `moho_abi::Error`: `WrongState` while a resident anywhere
+/// in the subtree has not yet ended, or a run in it is in flight, and the call is then safe to
+/// repeat until it answers `0`; `NotPermitted` without `WRITE`. The first call closes the subtree,
+/// refused or not, so nothing new is built in it.
+///
+/// Name: provisional, minted 2026-12-10 (UTC) by lane/memory-region-destroy-subtree.
+pub fn destroy_memory_region_subtree(memory_region_slot: u64) -> i64 {
+    // SAFETY: `svc`/`ecall`. The kernel validates `WRITE` and refuses, leaving the subtree closed,
+    // while anything in it still runs.
+    unsafe { trap_call(typed::memory_region::destroy_subtree(memory_region_slot))[0] as i64 }
+}
+
 /// `USAGE`: how many pages of the region in `memory_region_slot` are spent on `record`, one of
 /// [`moho_abi::usage`]'s selectors. The page count, or a negative `moho_abi::Error` (`NotPermitted` without
 /// `ENUMERATE`). An unknown record faults the caller (`moho_abi::fault::EVENT_ARGUMENT`).

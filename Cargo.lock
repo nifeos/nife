@@ -775,6 +775,7 @@ version = "0.1.0"
 dependencies = [
  "jh7110_clock_and_reset",
  "jh7110_clock_and_reset_contract",
+ "moho_abi",
 ]
 
 [[package]]

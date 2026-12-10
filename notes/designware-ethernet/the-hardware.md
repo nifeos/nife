@@ -86,3 +86,28 @@ On receive, one descriptor is always held back. Otherwise "the device has every 
 `if_rxr_init(..., DWQE_NRXDESC - 1)` makes the same choice. The held-back slot is the one just
 behind `DataPlane::rx_cursor`. Each received frame reposts it and holds back the slot just
 consumed.
+
+## The second port, `gmac1`
+
+`gmac1` is at `0x1604_0000`, behind its own YT8531. `machine_discovery::jh7110::designware_ethernet::PORTS`
+holds each port as data: its registers, the syscon and word that hold its interface select, and the
+PHY settings it keeps when a tree states none. What differs from `gmac0`:
+
+| | `gmac0` | `gmac1` |
+|---|---|---|
+| registers | `0x1603_0000` | `0x1604_0000` |
+| interface select | AON syscon (`0x1701_0000`), word `0xc`, bits 18 to 20 | SYS syscon (`0x1303_0000`), word `0x90`, bits 2 to 4 |
+| clocks and resets | both domains, AON and SYS | SYS alone (`SECOND_ETHERNET_PORT_BRING_UP`) |
+| PHY fallback delays | receive `0xa`, transmit `0xa`, transmit clock inverted at 1000 | receive `0x2`, transmit 0, not inverted |
+
+Two things are read from one source each, and the bench's lines are their check. The SYS syscon
+select comes from mainline's `starfive,syscon = <&sys_syscon 0x90 0x2>`; the vendor U-Boot's value
+was not read, and the `syscon` line (word before and after, `gmac1 interface 1` after) says whether
+it holds. The PHY's MDIO address comes from mainline's `reg = <0>`; the vendor tree's `gmac1` PHY
+node has no `reg`, which reads as 0 and agrees, and no capture has yet shown the vendor tree's
+node.
+
+The control process takes its port in bit 5 of its second spawn word (the region's base is page
+aligned, so the low bits are free), and maps the syscon page that port's row names. The boot tries
+`gmac0`, then `gmac1`, and keeps the first with a link; the booted system tries `gmac1` only once
+`SECOND_PORT_PROVEN_ON_SILICON` is set, and the bench boot always does.

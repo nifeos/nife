@@ -23,7 +23,7 @@ use jh7110_clock_and_reset::{
     System, SystemTopGroup, WindowLocation,
 };
 use jh7110_pci_express::{
-    Block, Port, PortNumber, Registers, SYSTEM_GENERAL_PURPOSE_INPUT_OUTPUT,
+    Block, Port, PortNumber, Registers, SYSTEM_CONTROLLER, SYSTEM_GENERAL_PURPOSE_INPUT_OUTPUT,
     SYSTEM_TOP_GROUP_CONTROLLER,
 };
 use pci_configuration_space::{BusDeviceFunction, ConfigurationAccess, Register};
@@ -55,14 +55,23 @@ pub const PAGE_MAPPED_BYTES: u64 = 0x1000;
 pub const CONFIGURATION_BUSES: u16 = 2;
 
 /// **Every window this driver stores to or reads, as (physical address, bytes)**: the bridge, the
-/// STG system controller, the port's PHY, the SYS GPIO controller and the mapped buses of the
-/// `cfg` window, in that order. Each is clamped to what the tree describes. `mmu::map_everything`
+/// STG system controller, the port's PHY, the SYS GPIO controller, the mapped buses of the `cfg`
+/// window and, for port 0 only, the SYS system controller, in that order. Each is clamped to what
+/// the tree describes; port 1's last entry is `(0, 0)`, a window nothing maps. `mmu::map_everything`
 /// maps exactly these, and `pci.rs` builds [`Windows`] from the same list, so the two cannot
 /// disagree about what is mapped.
 ///
 /// Name: provisional, minted 2026-11-19 (UTC) by lane lane/163-jh7110-pcie-kernel-wiring.
 #[must_use]
-pub fn regions(port: &Port) -> [(u64, u64); 5] {
+pub fn regions(port: &Port) -> [(u64, u64); 6] {
+    let system_controller = match port.number {
+        // Port 0's PHY mode switch writes the SYS system controller's USB connection word.
+        PortNumber::Zero => (
+            SYSTEM_CONTROLLER.physical_address,
+            PAGE_MAPPED_BYTES.min(SYSTEM_CONTROLLER.size_bytes),
+        ),
+        PortNumber::One => (0, 0),
+    };
     [
         (
             port.bridge.physical_address,
@@ -84,6 +93,7 @@ pub fn regions(port: &Port) -> [(u64, u64); 5] {
             port.configuration.physical_address,
             (u64::from(CONFIGURATION_BUSES) * BUS_BYTES).min(port.configuration.size_bytes),
         ),
+        system_controller,
     ]
 }
 
@@ -97,17 +107,6 @@ pub struct Page {
     pub virtual_address: usize,
     /// How many bytes from it are mapped.
     pub bytes: u64,
-}
-
-impl Page {
-    /// A window nothing maps. Port 1's bring-up never writes the SYS system controller, which only
-    /// port 0's PHY uses, so it stays unmapped.
-    ///
-    /// Name: provisional, minted 2026-11-19 (UTC) by lane lane/163-jh7110-pcie-kernel-wiring.
-    pub const UNMAPPED: Page = Page {
-        virtual_address: 0,
-        bytes: 0,
-    };
 }
 
 /// **What the caller hands the driver**: one [`Page`] per [`Block`], the two clock-and-reset
