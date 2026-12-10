@@ -46,21 +46,6 @@ const NET_CLIENT_OK: u64 = 1;
 /// not because of a defect here. Only the non-gating real-DNS half of the name test can report it.
 const NET_CLIENT_NO_ANSWER: u64 = 2;
 
-/// Spin the scheduler until `done()`, or give up after a wall-clock deadline. A second copy of
-/// the `tests` module's helper, one of the small duplications this module carries; time-based
-/// for the same reason (DECISIONS §28: a fixed yield count elapses in no real time on an idle
-/// core).
-fn wait_for(mut done: impl FnMut() -> bool) -> bool {
-    let deadline = crate::arch::timer::now() + 2 * crate::arch::timer::frequency();
-    while crate::arch::timer::now() < deadline {
-        if done() {
-            return true;
-        }
-        sched::yield_now();
-    }
-    done()
-}
-
 /// A faulting riscv user thread dies, and the kernel does not: the promise of DECISIONS §10
 /// (process model: capability-based, microkernel), "a driver bug is a crashed process".
 ///

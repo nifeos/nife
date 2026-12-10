@@ -18,6 +18,7 @@
 
 use moho_abi::Error;
 
+use super::wait_for;
 use crate::arch::exceptions::TrapFrame;
 use crate::capability_object::{Rights, rendezvous_capability};
 use crate::sched;
@@ -51,17 +52,6 @@ fn survey_step(slot: u64, cursor: u64, record: u64) -> Result<(u64, u64, u64), E
         0,
     )?;
     Ok((next as u64, frame.arg(1), frame.arg(2)))
-}
-
-fn wait_for(mut done: impl FnMut() -> bool) -> bool {
-    let deadline = crate::arch::timer::now() + 2 * crate::arch::timer::frequency();
-    while crate::arch::timer::now() < deadline {
-        if done() {
-            return true;
-        }
-        sched::yield_now();
-    }
-    done()
 }
 
 /// A supervised child running `stub` under `fault`, in its own 16-page region, so a `REAP`

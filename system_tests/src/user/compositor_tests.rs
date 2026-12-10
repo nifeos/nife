@@ -12,21 +12,6 @@ use super::*;
 use crate::arch::exceptions::USER_FAULTS;
 use crate::sched;
 
-/// Spin until `cond`, bounded by wall clock rather than by a yield count: since DECISIONS §28 the
-/// work a test spawns runs on *other* cores, so a yield on an idle core returns at once and a fixed
-/// number of them elapses in no real time. Two seconds is far under the 60 s hang watchdog, so a
-/// genuine lost wakeup still fails loudly.
-fn wait_for(mut cond: impl FnMut() -> bool) -> bool {
-    let deadline = crate::arch::timer::now() + 2 * crate::arch::timer::frequency();
-    while crate::arch::timer::now() < deadline {
-        if cond() {
-            return true;
-        }
-        sched::yield_now();
-    }
-    cond()
-}
-
 /// What the last flush asked for, and how many there have been. Written by the display stand-in
 /// below; reset by each call to [`kernel_display`]. The compositors left behind by earlier tests are
 /// parked in `RECEIVE` and flush nothing, so this is not shared state in any live sense.
