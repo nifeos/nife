@@ -42,6 +42,8 @@ mod thread_control_block;
 mod thread_table;
 mod timer;
 
+#[cfg(feature = "system_tests")]
+pub use address_wait::clear_word;
 pub use address_wait::{address_wait, address_wake, is_current_space};
 #[cfg_attr(not(feature = "system_tests"), allow(unused_imports))]
 pub use address_wait::{address_wait_queued, address_wait_waiters};

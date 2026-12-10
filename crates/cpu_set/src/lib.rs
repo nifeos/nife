@@ -70,6 +70,86 @@ pub fn nth_in(mask: usize, k: usize) -> Option<usize> {
     cpus_in(mask).nth(k % n)
 }
 
+/// **A set of cpus by id, as wide as the caller sizes it**: `WORDS` 64-bit words, so ids
+/// `0..64 * WORDS`. A caller sizes it from its own id bound (`bound.div_ceil(64)`), so it covers
+/// every id that bound allows, where a single `u64` or `usize` mask stops at 64 and a shift by 64
+/// or more panics or wraps to the wrong cpu.
+///
+/// ```
+/// let mut set = cpu_set::CpuSet::<16>::new(); // ids 0..1024
+/// assert!(set.insert(3));
+/// assert!(set.insert(1023));
+/// assert!(!set.insert(3), "already there");
+/// assert!(set.contains(1023) && !set.contains(64));
+/// let mut cpus = set.iter();
+/// assert_eq!((cpus.next(), cpus.next(), cpus.next()), (Some(3), Some(1023), None));
+/// ```
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/timer-expiry-linear, after POSIX
+/// `cpu_set_t`, as the crate is.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct CpuSet<const WORDS: usize> {
+    words: [u64; WORDS],
+}
+
+impl<const WORDS: usize> Default for CpuSet<WORDS> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<const WORDS: usize> CpuSet<WORDS> {
+    /// One past the highest id the set can hold.
+    ///
+    /// Name: provisional, minted 2026-12-09 (UTC) by lane/timer-expiry-linear.
+    pub const CAPACITY: usize = 64 * WORDS;
+
+    /// The empty set.
+    ///
+    /// Name: provisional, minted 2026-12-09 (UTC) by lane/timer-expiry-linear.
+    pub const fn new() -> Self {
+        CpuSet { words: [0; WORDS] }
+    }
+
+    /// Add `cpu`; `true` if it was not already in the set, as `HashSet::insert` answers. Panics if
+    /// `cpu` is not below [`Self::CAPACITY`], since a set sized from the caller's bound holding an
+    /// id past it is the caller's bug, and dropping it would lose a cpu silently.
+    ///
+    /// Name: provisional, minted 2026-12-09 (UTC) by lane/timer-expiry-linear.
+    pub fn insert(&mut self, cpu: usize) -> bool {
+        let (word, bit) = (cpu / 64, 1u64 << (cpu % 64));
+        let fresh = self.words[word] & bit == 0;
+        self.words[word] |= bit;
+        fresh
+    }
+
+    /// Whether `cpu` is in the set; `false` for an id past [`Self::CAPACITY`].
+    ///
+    /// Name: provisional, minted 2026-12-09 (UTC) by lane/timer-expiry-linear.
+    pub fn contains(&self, cpu: usize) -> bool {
+        self.words
+            .get(cpu / 64)
+            .is_some_and(|w| w & (1u64 << (cpu % 64)) != 0)
+    }
+
+    /// The cpus in the set, by id, ascending.
+    ///
+    /// Name: provisional, minted 2026-12-09 (UTC) by lane/timer-expiry-linear.
+    pub fn iter(&self) -> impl Iterator<Item = usize> + '_ {
+        self.words.iter().enumerate().flat_map(|(i, &w)| {
+            let mut rest = w;
+            core::iter::from_fn(move || {
+                if rest == 0 {
+                    return None;
+                }
+                let bit = rest.trailing_zeros() as usize;
+                rest &= rest - 1; // clear the lowest set bit
+                Some(64 * i + bit)
+            })
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -139,6 +219,46 @@ mod tests {
             let want: Vec<usize> = (0..8).filter(|i| mask & (1 << i) != 0).collect();
             assert_eq!(got, want, "mask {mask:#b}");
             assert_eq!(cpus_in(mask).len(), mask.count_ones() as usize);
+        }
+    }
+
+    /// The set's members, read with `iter` but never more of them than the set can hold, so an
+    /// `iter` that fails to end fails an assertion here rather than hanging the run.
+    fn members<const WORDS: usize>(set: &CpuSet<WORDS>) -> Vec<usize> {
+        set.iter().take(CpuSet::<WORDS>::CAPACITY + 1).collect()
+    }
+
+    /// Ids at and past 64, where a `u64` mask's shift panics or wraps: each lands in its own word,
+    /// up to the 1,024-id ceiling, and none aliases a low id.
+    #[test]
+    fn a_cpu_set_holds_ids_past_64_up_to_the_ceiling() {
+        let mut set = CpuSet::<16>::new();
+        assert_eq!(CpuSet::<16>::CAPACITY, 1024);
+        for cpu in [0, 63, 64, 65, 127, 128, 1023] {
+            assert!(set.insert(cpu), "{cpu} was not in the set");
+        }
+        assert!(!set.insert(64));
+        assert_eq!(members(&set), vec![0, 63, 64, 65, 127, 128, 1023]);
+        for cpu in [1, 62, 66, 129, 1022, 1024, 1 << 20] {
+            assert!(!set.contains(cpu), "{cpu} aliases a member");
+        }
+    }
+
+    #[test]
+    #[should_panic]
+    fn a_cpu_set_refuses_an_id_past_its_capacity() {
+        CpuSet::<1>::new().insert(64);
+    }
+
+    /// The one-word set agrees with the `usize` mask it replaces wherever the mask was right.
+    #[test]
+    fn a_one_word_cpu_set_agrees_with_the_mask_below_64() {
+        for mask in 0usize..256 {
+            let mut set = CpuSet::<1>::new();
+            for c in cpus_in(mask) {
+                set.insert(c);
+            }
+            assert_eq!(members(&set), cpus_in(mask).collect::<Vec<_>>());
         }
     }
 }

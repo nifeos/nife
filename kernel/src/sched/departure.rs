@@ -61,9 +61,11 @@ pub(super) fn depart(event: u64, pc: u64, addr: u64, whole: bool) -> ! {
         let (fault_ep, label) = process::depart(sched, current, whole, [event, pc, addr])
             .map_or((None, 0), |(ep, label)| (Some(ep), label));
 
-        // Free every caller whose `CALL` this thread collected and never answered, so it returns
-        // `Error::Gone` instead of blocking forever (nifeos/record:notes/blocked-thread-teardown.md).
-        strand_callers_of(sched, current);
+        // Free every caller whose `CALL` this thread collected and nobody is left to answer, so it
+        // returns `Error::Gone` instead of blocking forever
+        // (nifeos/record:notes/blocked-thread-teardown.md). A member whose process goes on leaves
+        // its callers to the members that remain.
+        strand_callers_left_by(sched, current);
 
         match fault_ep {
             None => {
