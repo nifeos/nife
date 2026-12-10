@@ -14,7 +14,7 @@
 //! # BUGS
 //!
 //! - TCG, which the system tests use, never offers the feature, so no gate halts a waiter here;
-//!   the KVM measurement of milestone 1249 (IPC_TABLES becomes a queue lock whose waiters park)
+//!   the KVM measurement of milestone 1249 (`IPC_TABLES` becomes a queue lock whose waiters park)
 //!   is its one exercise.
 //! - Detection reads the boot CPU only, like every gate in `isa` (its BUGS).
 //!
