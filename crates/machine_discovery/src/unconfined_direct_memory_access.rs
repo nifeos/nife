@@ -201,21 +201,32 @@ pub fn bench_proof_holds(proofs: &[(Board, Driver)], board: Option<Board>, drive
 /// Name: provisional, minted 2026-12-10 (UTC) by lane/bench-driver-under-test. Considered
 /// `Driver::from_word` (reads as a conversion that cannot fail).
 pub const fn driver_named(word: &[u8]) -> Option<Driver> {
-    let mut i = 0;
-    while i < Driver::ALL.len() {
-        let candidate = Driver::ALL[i].word().as_bytes();
-        if candidate.len() == word.len() {
-            let mut j = 0;
-            while j < word.len() && candidate[j] == word[j] {
-                j += 1;
-            }
-            if j == word.len() {
-                return Some(Driver::ALL[i]);
-            }
+    // Slice patterns, not index counters: a const fn has no iterators, and a loop that steps
+    // an index hangs under a mutated step instead of failing a test.
+    let mut rest: &[Driver] = &Driver::ALL;
+    while let [driver, tail @ ..] = rest {
+        if are_equal_bytes(driver.word().as_bytes(), word) {
+            return Some(*driver);
         }
-        i += 1;
+        rest = tail;
     }
     None
+}
+
+/// Whether two byte strings are equal, in a const fn.
+///
+/// Name: provisional, minted 2026-12-10 (UTC) by lane/bench-driver-under-test.
+const fn are_equal_bytes(mut left: &[u8], mut right: &[u8]) -> bool {
+    loop {
+        match (left, right) {
+            ([], []) => return true,
+            ([a, left_tail @ ..], [b, right_tail @ ..]) if *a == *b => {
+                left = left_tail;
+                right = right_tail;
+            }
+            _ => return false,
+        }
+    }
 }
 
 /// **The text every bench build's kernel carries, followed by the driver under test's word**
