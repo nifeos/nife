@@ -1,4 +1,4 @@
-Falsifies `memory_regions::proofs::a_closing_subtree_refuses_every_creation_and_moves_nothing`.
+Falsifies `memory_regions::proofs::a_closing_region_tree_refuses_every_creation_and_moves_nothing`.
 
 The defect: the ancestor walk of a charge reads the ceilings and not the closing mark. It reads as
 complete, because the mark is set and the claim still refuses a pinned region; but a holder on

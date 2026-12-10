@@ -468,7 +468,8 @@ impl<const N: usize> RegionTable<N> {
     /// outside the tests needs one (`can_charge` reads the mark inside the borrow that charges).
     ///
     /// Name: provisional.
-    #[cfg(all(test, not(loom)))]
+    #[cfg(test)]
+    #[cfg(not(loom))]
     #[must_use]
     pub(super) fn is_closing(&self, key: RegionKey) -> bool {
         let mut at = key;

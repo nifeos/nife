@@ -797,7 +797,7 @@ fn a_childless_close_refuses_a_parent_and_marks_nothing() {
 /// A subtree reclaim gives every count it held back to the regions above it in one claim, and
 /// leaves its parent with the whole run back and no child.
 #[test]
-fn a_reclaimed_subtree_gives_every_count_back_above_it() {
+fn a_reclaimed_whole_tree_gives_every_count_back_above_it() {
     let mut t = RegionTable::<8>::new();
     let top = t.insert_root(0x100, 32).unwrap();
     let job = t.split(top, 16).unwrap();
@@ -840,7 +840,7 @@ fn a_reclaimed_subtree_gives_every_count_back_above_it() {
 /// A descendant with a run in flight, or one whose child a concurrent claim took and has not yet
 /// returned, holds the subtree reclaim: freeing the run under either frees pages still in use.
 #[test]
-fn a_held_descendant_stops_the_subtree_reclaim() {
+fn a_held_descendant_stops_the_tree_reclaim() {
     let mut t = RegionTable::<8>::new();
     let root = t.insert_root(0x100, 16).unwrap();
     let child = t.split(root, 8).unwrap();

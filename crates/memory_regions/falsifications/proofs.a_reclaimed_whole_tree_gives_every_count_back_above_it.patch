@@ -1,4 +1,4 @@
-Falsifies `memory_regions::proofs::a_reclaimed_subtree_gives_every_count_back_above_it`.
+Falsifies `memory_regions::proofs::a_reclaimed_whole_tree_gives_every_count_back_above_it`.
 
 The defect: the claim gives back one region, the claimed one, and not the descendants a subtree
 reclaim removed before it. It reads as complete, because a `DESTROY` claims only a childless

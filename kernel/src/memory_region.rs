@@ -441,6 +441,8 @@ pub fn unpin(region: u64) {
 /// **Mark a region closing, the first step of a subtree reclaim**: from this hold on no object
 /// creation and no split lands in it or below it (`RegionTable::close`). `false` for a stale name.
 /// Nothing clears the mark.
+///
+/// Name: provisional, minted 2026-12-10 (UTC) by lane/region-destroy-subtree.
 // Reached only from `sched::reclaim_subtree`, whose caller is `MemoryRegion::DESTROY_SUBTREE`'s
 // dispatch. That waits for the moho_abi pin to reach the method (nifeos/moho_abi#61); until then
 // the system tests are its only callers.
@@ -452,6 +454,8 @@ pub fn close(region: u64) -> bool {
 /// [`close`] for a reclaim of the region alone: `Some(false)`, marking nothing, when it has live
 /// children, which [`destroy`] refuses; `None` for a stale name. The check and the mark share one
 /// hold (`RegionTable::close_childless`).
+///
+/// Name: provisional, minted 2026-12-10 (UTC) by lane/region-destroy-subtree.
 pub fn close_childless(region: u64) -> Option<bool> {
     REGIONS.lock().close_childless(typed(region))
 }
@@ -460,6 +464,8 @@ pub fn close_childless(region: u64) -> Option<bool> {
 /// per hold so no hold walks the whole subtree with interrupts masked
 /// (`RegionTable::remove_deepest_descendant`). The caller has closed `root` and reaped every object
 /// in its span. `None` for a stale `root`.
+///
+/// Name: provisional, minted 2026-12-10 (UTC) by lane/region-destroy-subtree.
 #[cfg_attr(not(feature = "system_tests"), allow(dead_code))]
 pub fn remove_deepest_descendant(root: u64) -> Option<memory_regions::DescendantRemoval> {
     REGIONS.lock().remove_deepest_descendant(typed(root))

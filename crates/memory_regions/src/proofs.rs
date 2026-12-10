@@ -856,10 +856,10 @@ fn a_reclaimed_region_tree_leaves_no_count_behind() {
 /// kind and a split in any region of it are refused, and no page, pin, child or count moves
 /// anywhere. This is what lets a reclaim reap a span and then claim it with nothing built in
 /// between.
-/// Falsification: replayable `crates/memory_regions/falsifications/proofs.a_closing_subtree_refuses_every_creation_and_moves_nothing.patch`
+/// Falsification: replayable `crates/memory_regions/falsifications/proofs.a_closing_region_tree_refuses_every_creation_and_moves_nothing.patch`
 #[kani::proof]
 #[kani::unwind(9)]
-fn a_closing_subtree_refuses_every_creation_and_moves_nothing() {
+fn a_closing_region_tree_refuses_every_creation_and_moves_nothing() {
     Run::for_every_depth(|mut run, r| {
         assert!(run.table.close(run.key(0)), "the root is live");
         let before = run.snapshots();
@@ -881,10 +881,10 @@ fn a_closing_subtree_refuses_every_creation_and_moves_nothing() {
 /// child as a child (its pages go back to the root, never to the allocator). The root's live
 /// counts are then exactly what it retyped for itself, kind by kind, so the one ancestor walk of
 /// the claim gave back every count of the two regions removed.
-/// Falsification: replayable `crates/memory_regions/falsifications/proofs.a_reclaimed_subtree_gives_every_count_back_above_it.patch`
+/// Falsification: replayable `crates/memory_regions/falsifications/proofs.a_reclaimed_whole_tree_gives_every_count_back_above_it.patch`
 #[kani::proof]
 #[kani::unwind(9)]
-fn a_reclaimed_subtree_gives_every_count_back_above_it() {
+fn a_reclaimed_whole_tree_gives_every_count_back_above_it() {
     let mut run = Run::any(3, true, false);
     kani::cover!(
         run.own[2][ObjectKind::Rendezvous as usize] > 0

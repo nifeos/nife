@@ -381,7 +381,7 @@ fn a_parent_is_never_reclaimed_while_its_child_is_returning() {
 /// below it and claims it; the other splits the root's child. No execution may leave a region
 /// whose pages the root's claim handed back, and loom must reach both orders.
 #[test]
-fn a_split_racing_a_subtree_reclaim_is_reclaimed_with_it_or_refused() {
+fn a_split_racing_a_tree_reclaim_is_reclaimed_with_it_or_refused() {
     static SPLIT_LANDED: Reached = Reached::new();
     static SPLIT_REFUSED: Reached = Reached::new();
 
@@ -394,7 +394,7 @@ fn a_split_racing_a_subtree_reclaim_is_reclaimed_with_it_or_refused() {
             (r, c)
         };
 
-        let reclaimer = {
+        let reclaim_thread = {
             let table = Arc::clone(&table);
             thread::spawn(move || {
                 assert!(table.lock().unwrap().close(root));
@@ -405,19 +405,24 @@ fn a_split_racing_a_subtree_reclaim_is_reclaimed_with_it_or_refused() {
                     match step {
                         Some(DescendantRemoval::Removed) => {}
                         Some(DescendantRemoval::NoneLeft) => break,
-                        other => panic!("nothing else holds the subtree, yet removal said {other:?}"),
+                        other => {
+                            panic!("nothing else holds the subtree, yet removal said {other:?}")
+                        }
                     }
                 }
                 let claim = table.lock().unwrap().claim_for_destroy(root);
-                assert!(claim.is_some_and(|c| c.is_root()), "the closed root must be claimable");
+                assert!(
+                    claim.is_some_and(|c| c.is_root()),
+                    "the closed root must be claimable"
+                );
             })
         };
-        let splitter = {
+        let split_thread = {
             let table = Arc::clone(&table);
             thread::spawn(move || table.lock().unwrap().split(child, 2).is_some())
         };
-        reclaimer.join().unwrap();
-        let landed = splitter.join().unwrap();
+        reclaim_thread.join().unwrap();
+        let landed = split_thread.join().unwrap();
 
         assert!(
             table.lock().unwrap().is_empty(),
@@ -439,8 +444,8 @@ fn a_split_racing_a_subtree_reclaim_is_reclaimed_with_it_or_refused() {
 /// One thread reclaims the root's subtree; the other claims the child, yields as the kernel's
 /// revoke does, and returns it.
 #[test]
-fn a_child_claim_racing_a_subtree_reclaim_takes_the_child_exactly_once() {
-    static SUBTREE_TOOK_IT: Reached = Reached::new();
+fn a_child_claim_racing_a_tree_reclaim_takes_the_child_exactly_once() {
+    static TREE_RECLAIM_TOOK_IT: Reached = Reached::new();
     static CLAIM_TOOK_IT: Reached = Reached::new();
     static ROOT_REFUSED: Reached = Reached::new();
 
@@ -454,7 +459,7 @@ fn a_child_claim_racing_a_subtree_reclaim_takes_the_child_exactly_once() {
             (r, c)
         };
 
-        let reclaimer = {
+        let reclaim_thread = {
             let shared = Arc::clone(&shared);
             thread::spawn(move || {
                 assert!(shared.lock().unwrap().0.close(root));
@@ -478,7 +483,7 @@ fn a_child_claim_racing_a_subtree_reclaim_takes_the_child_exactly_once() {
                 (removed, claimed)
             })
         };
-        let claimer = {
+        let claim_thread = {
             let shared = Arc::clone(&shared);
             thread::spawn(move || {
                 let claim = shared.lock().unwrap().0.claim_for_destroy(child);
@@ -491,12 +496,15 @@ fn a_child_claim_racing_a_subtree_reclaim_takes_the_child_exactly_once() {
                 true
             })
         };
-        let (removed, claimed) = reclaimer.join().unwrap();
-        let child_claimed = claimer.join().unwrap();
+        let (removed, claimed) = reclaim_thread.join().unwrap();
+        let child_claimed = claim_thread.join().unwrap();
 
-        assert!(removed != child_claimed, "the child must be taken by exactly one of the two");
+        assert!(
+            removed != child_claimed,
+            "the child must be taken by exactly one of the two"
+        );
         if removed {
-            SUBTREE_TOOK_IT.mark();
+            TREE_RECLAIM_TOOK_IT.mark();
         } else {
             CLAIM_TOOK_IT.mark();
         }
@@ -505,7 +513,7 @@ fn a_child_claim_racing_a_subtree_reclaim_takes_the_child_exactly_once() {
         }
     });
 
-    SUBTREE_TOOK_IT.assert("an execution in which the subtree reclaim removed the child");
+    TREE_RECLAIM_TOOK_IT.assert("an execution in which the subtree reclaim removed the child");
     CLAIM_TOOK_IT.assert("an execution in which the child's own claim took it");
     ROOT_REFUSED.assert("an execution in which the root was refused while the child was in flight");
 }
