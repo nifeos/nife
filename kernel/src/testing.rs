@@ -863,10 +863,9 @@ impl core::fmt::Display for EveryCoreTickBudget {
 /// It runs out once the thread has been charged `ticks` since it began, so a thread that runs and
 /// never finishes is reported, and a thread the host or the guest does not run holds it open. A
 /// host that stops the guest's virtual processors for seconds stops this count with them, where
-/// the counts of [`EveryCoreTickBudget`] can go on. A thread that waits blocked, and so takes no
-/// ticks, holds it open until `backstop_seconds` of the counter pass. Its `Display` is the thread's
-/// ticks followed by an [`EveryCoreTickBudget`]'s, so the fuzz host folds the measured part as
-/// before. See nifeos/record:notes/kernel-test-harness.md.
+/// the counts of [`EveryCoreTickBudget`] can go on. A thread blocked for good takes no ticks and
+/// holds it open until `backstop_seconds` of the counter pass. Its `Display` ends in an
+/// [`EveryCoreTickBudget`]'s, which the fuzz host already folds.
 ///
 /// Name: provisional (lane/confined-fuzz-rendezvous-lost-reply, 2026-12-10 UTC).
 ///
@@ -917,6 +916,7 @@ impl ThreadTickBudget {
     /// Did the last [`is_expired`](Self::is_expired) sample find the backstop passed?
     ///
     /// Name: provisional (lane/confined-fuzz-rendezvous-lost-reply, 2026-12-10 UTC).
+    #[cfg_attr(not(feature = "system_tests"), allow(dead_code))] // the system tests call it
     pub fn is_past_backstop(&self) -> bool {
         self.cores.is_past_backstop()
     }
@@ -969,7 +969,7 @@ pub fn wait_on_every_core(mut done: impl FnMut() -> bool) -> Result<(), EveryCor
 #[cfg_attr(not(feature = "system_tests"), allow(dead_code))] // the system tests call it
 pub fn wait_on_thread(
     thread: crate::thread::ThreadId,
-    mut done: impl FnMut() -> bool,
+    done: &mut dyn FnMut() -> bool,
 ) -> Result<(), ThreadTickBudget> {
     let mut budget = ThreadTickBudget::new(
         thread,

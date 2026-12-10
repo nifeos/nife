@@ -212,7 +212,7 @@ fn a_wait_on_a_thread_gives_up_on_a_thread_that_runs_and_never_finishes() {
         }
     })
     .expect("spawn failed");
-    let outcome = wait_on_thread(spinner, || false);
+    let outcome = wait_on_thread(spinner, &mut || false);
     STOP_SPINNING.store(true, Ordering::SeqCst);
     let Err(budget) = outcome else {
         panic!("a wait on a property that is never true succeeded");
@@ -229,6 +229,9 @@ fn a_wait_on_a_thread_gives_up_on_a_thread_that_runs_and_never_finishes() {
 /// only on its one-second backstop with the thread still masked.
 ///
 /// Name: provisional (lane/confined-fuzz-rendezvous-lost-reply, 2026-12-10 UTC).
+///
+/// Falsification: unfalsified. It skips on one core, and a defect that counted this core's ticks
+/// would still end on the backstop at a two-second budget, so a patch would need its own budget.
 #[test_case]
 fn a_wait_on_a_thread_that_takes_no_ticks_ends_only_on_the_backstop() {
     let Some(stand_in) = stop_another_core_for(2) else {

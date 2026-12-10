@@ -13,7 +13,6 @@ Confirmed red on 2026-12-10 (UTC) on x86_64 at two cores with `cargo xtask test 
 (the backstop); ticks taken of 200 on each core: core 0 1991 core 1 1990".
 
 diff --git a/kernel/src/testing.rs b/kernel/src/testing.rs
-index 513afe7c66..b62f946388 100644
 --- a/kernel/src/testing.rs
 +++ b/kernel/src/testing.rs
 @@ -911,7 +911,8 @@ impl ThreadTickBudget {
