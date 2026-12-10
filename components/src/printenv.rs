@@ -52,7 +52,10 @@ const CONFIG_SLOT: u64 = 1;
 
 /// Where the wiring maps the config page, read-only. Must match
 /// `crates/system_initializer`'s `CHILD_CONFIG_VA`.
-const CONFIG_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x00e0_0000).start();
+const CONFIG_VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x00e0_0000))
+    .start()
+    .get();
 
 // **The interfaces it links, and the version of each** (milestone 956 (the linked interfaces carry
 // checkable versions)): the progenitor refuses these bytes when their ABI entry is not the version

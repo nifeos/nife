@@ -4,12 +4,18 @@ use crate::sched::RendezvousId;
 
 /// Where the service maps the provisioner's page. Must match components/src/credentialer.rs.
 const PROV_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00e0_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00e0_0000,
+    ))
+    .start()
+    .get();
 /// Where the service and a client map the verify page. Must match both programs.
 const VERIFY_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00e1_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00e1_0000,
+    ))
+    .start()
+    .get();
 
 /// The service's untyped budget, in pages: 6 MiB, for the Argon2id scratch
 /// (`credentialer::Cost::DEFAULT.blocks()` KiB, 4 MiB), its page tables and the allocator's slack.

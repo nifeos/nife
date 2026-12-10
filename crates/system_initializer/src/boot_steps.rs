@@ -1078,7 +1078,7 @@ pub(super) fn build_shell(
     // Mapped for `capabilities` to read; its capability goes at a named slot after the build, because the
     // list's slots move with what the boot granted.
     sh_maps[n_maps] = (
-        moho_abi::grant::SHELL_CONFIGURATION_VIRTUAL_ADDRESS,
+        moho_abi::grant::SHELL_CONFIGURATION_VIRTUAL_ADDRESS.get(),
         g.config_page,
         moho_abi::address_space::MAP_READ_ONLY,
     );

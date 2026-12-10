@@ -21,7 +21,7 @@ const _: () = {
         assert!(pages[page].is_multiple_of(PAGE_BYTES));
         let mut band = 0;
         while band < BANDS.len() {
-            assert!(pages[page] >= BANDS[band].1.end());
+            assert!(pages[page].get() >= BANDS[band].1.end().get());
             band += 1;
         }
         page += 1;
@@ -323,7 +323,7 @@ fn own_current_cpu_page() -> moho_abi::current_cpu::CurrentCpuPage {
     // `current_cpu`'s BUGS section for the one shape that has no page.
     unsafe {
         moho_abi::current_cpu::CurrentCpuPage::new(
-            moho_abi::current_cpu::PAGE_VIRTUAL_ADDRESS as *const _,
+            moho_abi::current_cpu::PAGE_VIRTUAL_ADDRESS.get() as *const _,
         )
     }
 }

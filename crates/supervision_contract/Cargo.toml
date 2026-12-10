@@ -12,5 +12,7 @@ workspace = true
 # The user address-space map (milestone 206 (a program image has under 896 KiB)): `CHILD_STACK_VA`
 # is the map's `STACK_TOP_PAGE_VIRTUAL_ADDRESS`, so neither can move without the other.
 moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "06d8a1e5f2ecf1532c58fda5193c6072971d844d" }
+# The processor-address type `moho_abi::layout` takes and returns.
+memory_address_kinds = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/memory_address_kinds", rev = "708ac40ed8bbff77d27d8727938f4d90e5e0404d" }
 # The window a child's startup page lists, which `ChildEndowment::windows` carries.
 startup_page_contract = { version = "0.1.0", path = "../startup_page_contract" }

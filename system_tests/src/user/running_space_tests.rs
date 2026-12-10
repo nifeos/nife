@@ -31,10 +31,13 @@ use crate::system_call::invoke;
 
 /// Where a hand-built program's code and stack go: the map's image base and top stack page, as
 /// `supervision_tests` gives for its own.
-pub(super) const CODE_VA: u64 = moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS;
-pub(super) const STACK_VA: u64 = moho_abi::layout::STACK_TOP_PAGE_VIRTUAL_ADDRESS;
+pub(super) const CODE_VA: u64 = moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS.get();
+pub(super) const STACK_VA: u64 = moho_abi::layout::STACK_TOP_PAGE_VIRTUAL_ADDRESS.get();
 /// The page the reader spins on, aligned and clear of everything else a test maps.
-const VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0060_0000).start();
+const VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x0060_0000))
+    .start()
+    .get();
 
 /// **A thread that reads a page in a loop**, and counts in it so the kernel can see it running:
 /// load the word at `VA` (its first argument), add one, store it back, branch to the load. It never
@@ -129,7 +132,7 @@ fn start_reader(region: u64) -> (u64, u64, u64, u64, u64) {
             STACK_VA + page_frames::FRAME_BYTES,
             given,
         ),
-        Ok(moho_abi::current_cpu::PAGE_VIRTUAL_ADDRESS as i64),
+        Ok(moho_abi::current_cpu::PAGE_VIRTUAL_ADDRESS.get() as i64),
         "premise: CONFIGURE refused the reader's space, or did not answer its current-CPU page",
     );
     assert!(
@@ -344,7 +347,7 @@ fn a_second_bind_of_a_bound_space_is_refused() {
 
     assert_eq!(
         configure(tcbs[0], first),
-        Ok(moho_abi::current_cpu::PAGE_VIRTUAL_ADDRESS as i64),
+        Ok(moho_abi::current_cpu::PAGE_VIRTUAL_ADDRESS.get() as i64),
         "premise: the first bind"
     );
     assert_eq!(

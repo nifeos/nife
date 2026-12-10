@@ -615,6 +615,7 @@ dependencies = [
  "caretaker_start_conventions",
  "file_system_fixture",
  "globally_unique_id_partition_table",
+ "memory_address_kinds 0.1.0-pre.1",
  "memory_region_heap",
  "moho_abi",
  "redox_syscall",
@@ -752,6 +753,7 @@ checksum = "e6e4313cd5fcd3dad5cafa179702e2b244f760991f45397d14d4ebf38247da75"
 name = "user_mode_runtime"
 version = "0.1.0"
 dependencies = [
+ "memory_address_kinds 0.1.0-pre.1",
  "moho_abi",
 ]
 
@@ -775,6 +777,7 @@ name = "video_terminal"
 version = "0.1.0"
 dependencies = [
  "glyph_atlas",
+ "memory_address_kinds 0.1.0-pre.1",
  "moho_abi",
 ]
 

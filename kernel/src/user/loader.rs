@@ -12,8 +12,8 @@ use super::*;
 // address. aarch64 has no such page: `CNTFRQ_EL0` is open to EL0.
 #[cfg(any(target_arch = "x86_64", target_arch = "riscv64"))]
 const _: () = assert!(
-    moho_abi::counter_frequency::PAGE_VIRTUAL_ADDRESS
-        >= moho_abi::layout::CODE_MODEL_CEILING_VIRTUAL_ADDRESS
+    moho_abi::counter_frequency::PAGE_VIRTUAL_ADDRESS.get()
+        >= moho_abi::layout::CODE_MODEL_CEILING_VIRTUAL_ADDRESS.get()
 );
 
 /// Why a binary was refused.
@@ -72,7 +72,11 @@ fn check_image_band(elf: &Elf) -> Result<(), LoadError> {
     if lo == u64::MAX || mmu::KERNEL_VA_BASE <= lo {
         return Ok(());
     }
-    moho_abi::layout::check_image(lo, hi).map_err(LoadError::Misplaced)
+    moho_abi::layout::check_image(
+        memory_address_kinds::VirtualCpuAddress::new(lo),
+        memory_address_kinds::VirtualCpuAddress::new(hi),
+    )
+    .map_err(LoadError::Misplaced)
 }
 
 /// Parse an ELF, build an address space, and put it in memory. Do **not** run it.
@@ -135,7 +139,7 @@ pub fn load(
     if let Some(phys) = timebase_page_phys() {
         space
             .map_physical(
-                moho_abi::counter_frequency::PAGE_VIRTUAL_ADDRESS,
+                moho_abi::counter_frequency::PAGE_VIRTUAL_ADDRESS.get(),
                 phys,
                 Flags::user_read_only_data(),
                 crate::revoke::PageMapSource::NoCapability,
@@ -203,7 +207,7 @@ fn timebase_page_phys() -> Option<u64> {
 pub fn map_timebase_page(space: &mut AddressSpace) -> Result<(), MapError> {
     if let Some(phys) = timebase_page_phys() {
         space.map_physical(
-            moho_abi::counter_frequency::PAGE_VIRTUAL_ADDRESS,
+            moho_abi::counter_frequency::PAGE_VIRTUAL_ADDRESS.get(),
             phys,
             Flags::user_read_only_data(),
             crate::revoke::PageMapSource::NoCapability,
@@ -347,7 +351,8 @@ use moho_abi::layout::INITIAL_RAMDISK_MAXIMUM_BYTES;
 /// a program that did not choose the address.
 #[cfg_attr(not(any(test, feature = "system_tests")), allow(unused_imports))]
 // becomes the boot path at 19d.2; test-driven until then
-pub use moho_abi::layout::INITIAL_RAMDISK_VIRTUAL_ADDRESS;
+pub const INITIAL_RAMDISK_VIRTUAL_ADDRESS: u64 =
+    moho_abi::layout::INITIAL_RAMDISK_VIRTUAL_ADDRESS.get();
 
 #[cfg(test)]
 mod tests {

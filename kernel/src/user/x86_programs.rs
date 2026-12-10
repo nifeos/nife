@@ -156,8 +156,8 @@ pub const fn port_out_then_exit(port: u16, val: u8) -> [u32; 4] {
 /// (`moho_abi::layout::CODE_MODEL_CEILING_VIRTUAL_ADDRESS`), so the 32-bit absolute form of `mov` below
 /// addresses it with no sign-extension surprise.
 #[cfg(all(any(test, feature = "system_tests"), target_arch = "x86_64"))]
-const CURRENT_CPU_WORD: u32 =
-    (moho_abi::current_cpu::PAGE_VIRTUAL_ADDRESS + moho_abi::current_cpu::CPU_OFFSET_BYTES) as u32;
+const CURRENT_CPU_WORD: u32 = (moho_abi::current_cpu::PAGE_VIRTUAL_ADDRESS.get()
+    + moho_abi::current_cpu::CPU_OFFSET_BYTES) as u32;
 
 /// **A port holder that writes one byte, then SENDs `word` and the core it wrote it on**, then
 /// exits.

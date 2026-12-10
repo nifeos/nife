@@ -73,10 +73,16 @@ const RESUME: u64 = 5;
 /// Where this program puts the page it shares with the block server. **Its choice, not the
 /// kernel's**: it holds the frame and maps it, so the address is a local decision and nothing on
 /// the kernel side names it.
-const BLK_PAGE: u64 = moho_abi::layout::SERVICE_WINDOWS.page(0x5000_0000).start();
+const BLK_PAGE: u64 = moho_abi::layout::SERVICE_WINDOWS
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x5000_0000))
+    .start()
+    .get();
 /// Where this program puts the roster. `kernel/src/user/disk_service.rs` knows this one, because
 /// the probe's fault has to be asserted at an address the test can name.
-const ROSTER_VA: u64 = moho_abi::layout::SERVICE_WINDOWS.page(0x5001_0000).start();
+const ROSTER_VA: u64 = moho_abi::layout::SERVICE_WINDOWS
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x5001_0000))
+    .start()
+    .get();
 
 /// The transfer unit of the block service: one filesystem block per request.
 const TRANSFER: u64 = block::BLOCK_BYTES as u64;

@@ -173,7 +173,7 @@ impl AddressSpace {
         // process a view, rather than writing into memory the process supplied.
         if self
             .map_physical(
-                moho_abi::current_cpu::PAGE_VIRTUAL_ADDRESS,
+                moho_abi::current_cpu::PAGE_VIRTUAL_ADDRESS.get(),
                 frame.physical_address(),
                 Flags::user_read_only_data(),
                 crate::revoke::PageMapSource::NoCapability,

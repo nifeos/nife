@@ -87,8 +87,11 @@ const RETRY_GAP_NANOSECONDS: u64 = 2 * 1_000_000;
 /// test server picks its own, and the two do not have to agree: what they share is the frame's
 /// *layout*, which is `moho_abi::socket`'s.
 const PAGE_FRAME_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00A0_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00A0_0000,
+    ))
+    .start()
+    .get();
 
 /// The shared frame at that address, read and written through
 /// `user_mode_runtime::socket_frame::Frame`.

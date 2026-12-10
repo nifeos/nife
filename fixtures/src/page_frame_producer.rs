@@ -26,8 +26,11 @@ use user_mode_runtime::{exit, map_page_frame, require, retype_into_page_frame, s
 const MEMORY_REGION: u64 = 0; // retype the frame and draw page tables from here
 const CHANNEL: u64 = 1; // delegate the frame to the consumer over here
 const PAGE_FRAME_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00A0_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00A0_0000,
+    ))
+    .start()
+    .get();
 
 user_mode_runtime::program_entry!(start);
 

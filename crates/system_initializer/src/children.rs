@@ -520,8 +520,11 @@ pub(super) struct SessionDiscipline {
 /// Where `keyboard_driver` finds its DMA page. Must match `components/src/keyboard_driver.rs`'s
 /// `DMA_VA`, the same kernel-and-spawner convention [`RNG_DMA_VA`] is.
 const KBD_DMA_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_0090_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0090_0000,
+    ))
+    .start()
+    .get();
 
 /// `keyboard_driver.rs`'s own `MODE_DIRECT`: a fixed `CALL` to the terminal endpoint instead of a
 /// compositor's ring and doorbell (milestone 177 (wire the graphical terminal stack into the real
@@ -532,11 +535,17 @@ const KBD_MODE_DIRECT: u64 = 1;
 /// `components/src/graphical_terminal.rs`'s own constants; the same band the boot's shell writes into, so a
 /// reader of the wiring meets one convention per role rather than one per program.
 const SCREEN_OUT_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00a0_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00a0_0000,
+    ))
+    .start()
+    .get();
 const SCREEN_IN_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00a1_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00a1_0000,
+    ))
+    .start()
+    .get();
 
 /// **One `graphical_terminal` session's region, in pages**: everything the session is made of, so
 /// the session job's one reap ends the drivers with it. Measured on aarch64 and riscv64 under

@@ -50,7 +50,10 @@ const DIAG_SLOT: u64 = moho_abi::grant::DIAGNOSTICS_SLOT;
 
 /// Where the wiring maps the clock page, read-only. Must match `kernel/src/user.rs`'s
 /// `date_tests::CLOCK_VA`.
-const CLOCK_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x00c0_0000).start();
+const CLOCK_VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x00c0_0000))
+    .start()
+    .get();
 
 // The `a0` format selector. Must match system_tests/src/user/date_tests.rs. Zero is `Human` so that a
 // spawn that passes no arguments at all gets the default a person wants.

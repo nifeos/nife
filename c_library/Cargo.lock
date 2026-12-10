@@ -129,5 +129,6 @@ checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 name = "user_mode_runtime"
 version = "0.1.0"
 dependencies = [
+ "memory_address_kinds",
  "moho_abi",
 ]

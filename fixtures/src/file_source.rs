@@ -56,8 +56,11 @@ const REPORT: u64 = 2;
 
 /// The page shared with the FS server. Matches `fs_service`'s `FILE_VA_CLIENT`.
 const PAGE_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_0060_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0060_0000,
+    ))
+    .start()
+    .get();
 /// Its size, the FS contract's transfer unit.
 const PAGE: usize = moho_abi::file_system::PAGE_BYTES;
 

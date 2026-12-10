@@ -100,8 +100,11 @@ const SERVER_TURNAROUND_NANOSECONDS: u64 = 1_000;
 /// own, and the two do not have to agree: what they share is the frame's *layout*, which is
 /// `moho_abi::socket`'s.
 const PAGE_FRAME_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00A0_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00A0_0000,
+    ))
+    .start()
+    .get();
 
 // SAFETY: the `Operation::ATTACH_SHARED_PAGE` arm below maps one page read/write at PAGE_FRAME_VA, and it is
 // the first request the client makes, before any access through `SHARED_FRAME` (milestone 139 (drive the unsafe count down)).

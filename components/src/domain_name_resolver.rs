@@ -57,17 +57,26 @@ const OWN_SPACE: u64 = protocol::endowment::OWN_SPACE_SLOT;
 
 /// Where the socket page is mapped. A private pair page: nobody else knows this address.
 const SOCKET_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00A0_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00A0_0000,
+    ))
+    .start()
+    .get();
 /// Where client window 0 is mapped; window `i` is `i` pages above it. Each badge's page has its
 /// own window, and a name is copied out of it before it is parsed.
 const CLIENT_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00B0_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00B0_0000,
+    ))
+    .start()
+    .get();
 /// The last window, checked against the map at compile time like the first.
 const _: u64 = moho_abi::layout::PAIR_PAGES
-    .page(CLIENT_VA + (protocol::MAXIMUM_GRANTS as u64 - 1) * PAGE_BYTES)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        CLIENT_VA + (protocol::MAXIMUM_GRANTS as u64 - 1) * PAGE_BYTES,
+    ))
+    .start()
+    .get();
 
 // SAFETY: `socket_page` maps one page read/write at SOCKET_VA before any accessor runs, and every
 // accessor is reached only after it succeeded (`refusal` is `None`).

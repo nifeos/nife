@@ -20,7 +20,7 @@ use super::*;
 use crate::capability_object::{Object, Rights};
 use crate::sched;
 
-const CODE_VA: u64 = moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS;
+const CODE_VA: u64 = moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS.get();
 
 /// The first address past the running architecture's user half: bit 48 on aarch64, bit 47 on
 /// `x86_64` (the first non-canonical address), bit 38 on Sv39.
@@ -91,7 +91,7 @@ fn configure_refuses_an_entry_or_stack_outside_the_user_half() {
     );
     assert_eq!(
         configure(a_tcb, CODE_VA, good_stack, given),
-        Ok(moho_abi::current_cpu::PAGE_VIRTUAL_ADDRESS as i64),
+        Ok(moho_abi::current_cpu::PAGE_VIRTUAL_ADDRESS.get() as i64),
         "a refused CONFIGURE left the embryo unable to be configured",
     );
 

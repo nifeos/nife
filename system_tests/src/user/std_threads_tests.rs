@@ -88,7 +88,7 @@ pub(super) fn run_as_process_with(
         .expect("the program's first thread could not join its process");
     assert_eq!(
         page,
-        moho_abi::current_cpu::PAGE_VIRTUAL_ADDRESS,
+        moho_abi::current_cpu::PAGE_VIRTUAL_ADDRESS.get(),
         "a process's first member reads the page every thread read before"
     );
 

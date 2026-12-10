@@ -23,13 +23,16 @@ use crate::capability_object::{Object, Rights};
 use crate::sched;
 use crate::system_call::invoke;
 
-const CODE_VA: u64 = moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS;
-pub(super) const STACK_VA: u64 = moho_abi::layout::STACK_TOP_PAGE_VIRTUAL_ADDRESS;
+const CODE_VA: u64 = moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS.get();
+pub(super) const STACK_VA: u64 = moho_abi::layout::STACK_TOP_PAGE_VIRTUAL_ADDRESS.get();
 /// A second stack, two pages below the first so a guard page sits between them.
 const STACK_B_VA: u64 = STACK_VA - 2 * page_frames::FRAME_BYTES;
 /// The shared page: the address wait word at `+0`, the waiter's return count at `+8` and results at
 /// `+16` (as `address_wait_tests` lays them out), the waker's `WAKE` result at `+24`.
-const VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0060_0000).start();
+const VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x0060_0000))
+    .start()
+    .get();
 
 /// **The waker.** Entry registers: a capability slot, `VA`, the address wait flags. Stores `1` in the
 /// word, `WAKE`s one waiter on it through the slot, stores the result at `+24`, zeroes argument
@@ -237,8 +240,10 @@ pub(super) fn join(region: u64, process_slot: u64, index: u64, stack: u64) -> (u
     let (tid, tcb, page) = try_join(region, process_slot, index, stack);
     let page = page.expect("CONFIGURE refused to join a thread to its process");
     assert!(
-        moho_abi::current_cpu::THREAD_PAGE_SLOTS
-            .gt(&((moho_abi::current_cpu::PAGE_VIRTUAL_ADDRESS - page as u64) as usize / 4096)),
+        moho_abi::current_cpu::THREAD_PAGE_SLOTS.gt(&((moho_abi::current_cpu::PAGE_VIRTUAL_ADDRESS
+            .get()
+            - page as u64) as usize
+            / 4096)),
         "a joined thread's current-CPU page {page:#x} is outside the thread page window",
     );
     (tid, tcb)
@@ -548,13 +553,13 @@ fn each_member_of_a_process_has_its_own_current_cpu_page() {
     let region = crate::memory_region::create(64).expect("no region");
     let (space, _) = lay_out(region, &[SPINNER, THREAD_EXITER]);
     let (process, _) = create_process(region, space);
-    let below = moho_abi::current_cpu::PAGE_VIRTUAL_ADDRESS - page_frames::FRAME_BYTES;
+    let below = moho_abi::current_cpu::PAGE_VIRTUAL_ADDRESS.get() - page_frames::FRAME_BYTES;
 
     let (a, a_tcb, a_page) = try_join(region, process, 0, STACK_VA);
     let (b, b_tcb, b_page) = try_join(region, process, 0, STACK_B_VA);
     assert_eq!(
         a_page,
-        Ok(moho_abi::current_cpu::PAGE_VIRTUAL_ADDRESS as i64),
+        Ok(moho_abi::current_cpu::PAGE_VIRTUAL_ADDRESS.get() as i64),
         "the first member's page"
     );
     assert_eq!(
@@ -567,7 +572,7 @@ fn each_member_of_a_process_has_its_own_current_cpu_page() {
 
     let online = crate::smp::online_harts_mask();
     let ((a_phys, a_view), (b_phys, b_view)) = (
-        page_of(space, moho_abi::current_cpu::PAGE_VIRTUAL_ADDRESS),
+        page_of(space, moho_abi::current_cpu::PAGE_VIRTUAL_ADDRESS.get()),
         page_of(space, below),
     );
     assert_ne!(a_phys, b_phys, "two members read one current-CPU page");

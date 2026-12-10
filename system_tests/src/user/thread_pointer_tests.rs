@@ -24,10 +24,13 @@ use crate::capability_object::Rights;
 use crate::sched;
 use crate::system_call::invoke;
 
-const CODE_VA: u64 = moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS;
-const STACK_VA: u64 = moho_abi::layout::STACK_TOP_PAGE_VIRTUAL_ADDRESS;
+const CODE_VA: u64 = moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS.get();
+const STACK_VA: u64 = moho_abi::layout::STACK_TOP_PAGE_VIRTUAL_ADDRESS.get();
 /// The page of words the thread pointers name, identical in every spinner's space.
-const VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0060_0000).start();
+const VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x0060_0000))
+    .start()
+    .get();
 
 /// Word `i` of the page holds `1 << i`, and spinner `i`'s thread pointer is `VA + 8 * i`.
 const SPINNERS: usize = 2 * crate::cpu::MAXIMUM_CPUS;
@@ -172,7 +175,7 @@ fn each_thread_reads_through_its_own_thread_pointer() {
                 [CODE_VA, STACK_VA + page_frames::FRAME_BYTES, given],
                 first,
             ),
-            Ok(moho_abi::current_cpu::PAGE_VIRTUAL_ADDRESS as i64),
+            Ok(moho_abi::current_cpu::PAGE_VIRTUAL_ADDRESS.get() as i64),
             "CONFIGURE refused spinner {i}'s thread pointer {first:#x}",
         );
         let (slot_arg, value_arg) = if self_setter {
@@ -299,7 +302,7 @@ fn a_thread_pointer_outside_the_user_half_is_refused_and_changes_nothing() {
     );
     assert_eq!(
         configure(VA),
-        Ok(moho_abi::current_cpu::PAGE_VIRTUAL_ADDRESS as i64),
+        Ok(moho_abi::current_cpu::PAGE_VIRTUAL_ADDRESS.get() as i64),
         "a refused CONFIGURE left the embryo unable to be configured",
     );
     assert_eq!(

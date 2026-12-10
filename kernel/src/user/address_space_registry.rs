@@ -316,7 +316,7 @@ pub(crate) fn take_thread_page(name: u64) -> Option<(u8, u64, u64)> {
         let kernel_va = mmu::phys_to_virt(frame.physical_address());
         if space
             .map_physical(
-                va,
+                va.get(),
                 frame.physical_address(),
                 Flags::user_read_only_data(),
                 crate::revoke::PageMapSource::NoCapability,
@@ -336,7 +336,7 @@ pub(crate) fn take_thread_page(name: u64) -> Option<(u8, u64, u64)> {
         core::ptr::copy_nonoverlapping(bytes.as_ptr(), kernel_va as *mut u8, bytes.len());
     }
     space.thread_pages_in_use |= 1 << k;
-    Some((k as u8, va, kernel_va))
+    Some((k as u8, va.get(), kernel_va))
 }
 
 /// **Give a thread's current-CPU page slot back** when the thread is reaped (milestone 812). The

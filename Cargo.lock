@@ -145,6 +145,7 @@ version = "0.1.0"
 name = "c_seam"
 version = "0.1.0"
 dependencies = [
+ "memory_address_kinds 0.1.0-pre.1",
  "moho_abi",
 ]
 
@@ -172,6 +173,7 @@ source = "git+https://github.com/partsfoundry/capability_table?rev=2046879e5986f
 name = "capability_witness_contract"
 version = "0.1.0"
 dependencies = [
+ "memory_address_kinds 0.1.0-pre.1",
  "moho_abi",
  "startup_page_contract",
 ]
@@ -245,6 +247,7 @@ dependencies = [
  "machine_discovery",
  "machine_statistics_contract",
  "measured_boot",
+ "memory_address_kinds 0.1.0",
  "memory_address_kinds 0.1.0-pre.1",
  "memory_region_heap",
  "moho_abi",
@@ -292,6 +295,7 @@ dependencies = [
 name = "confined_system_call_fuzzer_contract"
 version = "0.1.0"
 dependencies = [
+ "memory_address_kinds 0.1.0-pre.1",
  "moho_abi",
 ]
 
@@ -474,6 +478,7 @@ dependencies = [
  "driver_process_contract",
  "ethernet_link_state",
  "extensible_host_controller_interface",
+ "memory_address_kinds 0.1.0",
  "memory_address_kinds 0.1.0-pre.1",
  "moho_abi",
  "non_volatile_memory_express",
@@ -568,6 +573,7 @@ dependencies = [
  "job_mix",
  "loaded_image_check",
  "login_contract",
+ "memory_address_kinds 0.1.0-pre.1",
  "memory_region_heap",
  "moho_abi",
  "network_time_protocol",
@@ -680,6 +686,7 @@ name = "hot_swap_contract"
 version = "0.1.0"
 dependencies = [
  "capability_plan",
+ "memory_address_kinds 0.1.0-pre.1",
  "moho_abi",
 ]
 
@@ -728,6 +735,7 @@ name = "initial_ramdisk_writer"
 version = "0.1.0"
 dependencies = [
  "measured_boot",
+ "memory_address_kinds 0.1.0-pre.1",
  "moho_abi",
  "nifefs",
  "package_archive",
@@ -871,6 +879,7 @@ dependencies = [
  "machine_statistics_contract",
  "master_boot_record",
  "measured_boot",
+ "memory_address_kinds 0.1.0",
  "memory_address_kinds 0.1.0-pre.1",
  "memory_corruption_canary_gate",
  "memory_regions",
@@ -978,6 +987,7 @@ dependencies = [
 name = "machine_statistics_contract"
 version = "0.1.0"
 dependencies = [
+ "memory_address_kinds 0.1.0-pre.1",
  "moho_abi",
 ]
 
@@ -1222,6 +1232,7 @@ name = "process_builder"
 version = "0.1.0"
 dependencies = [
  "driver_process_contract",
+ "memory_address_kinds 0.1.0-pre.1",
  "moho_abi",
  "startup_page_contract",
  "static_elf",
@@ -1448,6 +1459,7 @@ dependencies = [
 name = "soak_page"
 version = "0.1.0"
 dependencies = [
+ "memory_address_kinds 0.1.0-pre.1",
  "moho_abi",
 ]
 
@@ -1468,6 +1480,7 @@ checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
 name = "startup_page_contract"
 version = "0.1.0"
 dependencies = [
+ "memory_address_kinds 0.1.0-pre.1",
  "moho_abi",
 ]
 
@@ -1480,6 +1493,7 @@ source = "git+https://github.com/partsfoundry/static_elf?rev=f71cf3405824b9a0a09
 name = "std_runtime_contract"
 version = "0.1.0"
 dependencies = [
+ "memory_address_kinds 0.1.0-pre.1",
  "moho_abi",
 ]
 
@@ -1508,6 +1522,7 @@ dependencies = [
 name = "supervision_contract"
 version = "0.1.0"
 dependencies = [
+ "memory_address_kinds 0.1.0-pre.1",
  "moho_abi",
  "startup_page_contract",
 ]
@@ -1565,6 +1580,7 @@ dependencies = [
  "login_contract",
  "machine_statistics_contract",
  "measured_boot",
+ "memory_address_kinds 0.1.0-pre.1",
  "moho_abi",
  "nifefs",
  "package_archive",
@@ -1629,6 +1645,7 @@ dependencies = [
  "machine_discovery",
  "machine_statistics_contract",
  "measured_boot",
+ "memory_address_kinds 0.1.0-pre.1",
  "moho_abi",
  "network_time_protocol",
  "nifefs",
@@ -1910,6 +1927,7 @@ dependencies = [
 name = "user_mode_runtime"
 version = "0.1.0"
 dependencies = [
+ "memory_address_kinds 0.1.0-pre.1",
  "moho_abi",
 ]
 
@@ -1931,6 +1949,7 @@ version = "0.1.0"
 dependencies = [
  "glyph_atlas",
  "line_editor",
+ "memory_address_kinds 0.1.0-pre.1",
  "moho_abi",
 ]
 

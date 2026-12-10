@@ -84,8 +84,11 @@ const NO_ANSWER: u64 = 2;
 
 /// Where the client maps its shared frame.
 const PAGE_FRAME_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00A0_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00A0_0000,
+    ))
+    .start()
+    .get();
 
 /// The shared frame at that address, read and written through
 /// `user_mode_runtime::socket_frame::Frame`'s methods (milestone 410 (six copies of the
@@ -839,8 +842,11 @@ fn udp_bind_half() {
 /// [`TEST_HTTP_PACKAGE`], read-only. The kernel test and this file must agree; see
 /// `kernel/src/user/virtual_io_service.rs`'s `NET_CLIENT_CATALOGUE_VA`.
 const CATALOGUE_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00C0_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00C0_0000,
+    ))
+    .start()
+    .get();
 /// Reported in a word of its own when the fetched bytes did not match the catalogue's digest, which
 /// is the refusal the tampered fetch must produce. Distinct from `OK` and from every stage failure,
 /// so a test asserting a refusal cannot be satisfied by a broken fetch.

@@ -155,6 +155,7 @@ dependencies = [
 name = "user_mode_runtime"
 version = "0.1.0"
 dependencies = [
+ "memory_address_kinds",
  "moho_abi",
 ]
 

@@ -119,7 +119,10 @@ const _: () = assert!(
 /// map it costs what any pair page does.
 ///
 /// Name: ratified 2026-11-19 (UTC). An address is `_VIRTUAL_ADDRESS` in every location.
-pub const PAGE_VIRTUAL_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES.page(0x005F_F000).start();
+pub const PAGE_VIRTUAL_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x005F_F000))
+    .start()
+    .get();
 
 /// **Word indices into the page.** The header line and each cpu line have their own namespaces: the
 /// header's indices are absolute and live in [`header`](word::header), and a cpu line's offsets are

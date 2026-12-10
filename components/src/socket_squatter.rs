@@ -51,8 +51,11 @@ pub(crate) const RPT_QUIET: u64 = 0;
 // `CLOSE` (`RECEIVE`); and the closed socket asked to open another.
 
 const PAGE_FRAME_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00A0_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00A0_0000,
+    ))
+    .start()
+    .get();
 
 /// slirp's gateway hosts the built-in TFTP server; the literals `socket_test_client` dials, so the
 /// bytes armed here are the request the victim itself would send.
