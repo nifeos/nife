@@ -8,3 +8,4 @@
 file_allocation_table
 generational_table
 intrusive_queue
+universal_serial_bus_host
