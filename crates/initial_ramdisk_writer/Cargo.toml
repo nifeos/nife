@@ -19,7 +19,7 @@ workspace = true
 nifefs = { version = "0.1.0", path = "../nifefs" }
 # The image band every packed program is checked against (milestone 206 (a program image has under
 # 896 KiB)). Ours, `no_std`, no dependencies.
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "2db6ef61f3af520cd5a6e49667a38032898a9652" }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "f0523008c7e54920e8bb14a992cb6ee8019effbb" }
 # The digest and the entry name of the measurement table, so the table is written in the kernel
 # manifest's own format. Ours, `no_std`.
 measured_boot = { version = "0.1.0", path = "../measured_boot" }
