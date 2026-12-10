@@ -6,19 +6,6 @@ use moho_abi::service_error::Code;
 use super::*;
 use crate::arch::exceptions::USER_FAULTS;
 
-/// Bounded by wall clock rather than by a yield count, for the reason `ntp_tests` records: work a
-/// test spawns runs on other cores, so a yield on an idle core elapses no real time.
-fn wait_for(mut cond: impl FnMut() -> bool) -> bool {
-    let deadline = crate::arch::timer::now() + 2 * crate::arch::timer::frequency();
-    while crate::arch::timer::now() < deadline {
-        if cond() {
-            return true;
-        }
-        crate::sched::yield_now();
-    }
-    cond()
-}
-
 fn surveyor_image() -> &'static [u8] {
     program("disk_surveyor").expect("no disk_surveyor program in the initial ramdisk")
 }

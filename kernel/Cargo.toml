@@ -36,7 +36,7 @@ workspace = true
 # variables into DECISIONS §111 (inert configuration is a read-only page)) and maps it read-only
 # into a std program the same way it does the clock page, so no party has its own copy of the layout
 # or the validated domains.
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "2db6ef61f3af520cd5a6e49667a38032898a9652", features = ["unstable"] }
+moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "f0523008c7e54920e8bb14a992cb6ee8019effbb", features = ["unstable"] }
 caretaker_start_conventions = { version = "0.1.0", path = "../crates/caretaker_start_conventions" }
 address_space_id = { version = "0.1.0", path = "../crates/address_space_id" }
 # The corruption canary's arm/check/disarm serialization (2026-08-15), lifted out of `sched.rs`
@@ -65,7 +65,7 @@ periodic_deadline = { version = "0.1.0", path = "../crates/periodic_deadline" }
 # The shell's grant-expression logic (milestone 47's `rm -r`). The kernel plans nothing; its `rm`
 # test **starts the program the way the shell would**, so the option bits it packs come from the
 # manifest the prompt checks against rather than from a second copy of an ordering. Same rule as
-# `terminal_contract` and `video_terminal` below: no party has its own copy of a shared definition.
+# `moho_abi::terminal` and `video_terminal` below: no party has its own copy of a shared definition.
 # The spawn protocol's slots are the program table's.
 grant_plan = { version = "0.1.0", path = "../crates/grant_plan" }
 program_table = { version = "0.1.0", path = "../crates/program_table" }
@@ -160,7 +160,7 @@ designware_mobile_storage = { version = "0.1.0-pre.8", git = "https://github.com
 # Sector 0 of a card: the MBR's partition entries and the scratch range before the first partition
 # (`kernel/src/storage_bench_steps.rs`). It left `designware_mobile_storage` for a crate of its own.
 master_boot_record = { version = "0.1.0", path = "../crates/master_boot_record" }
-device_tree_blob = { version = "0.1.0-pre.4", git = "https://github.com/partsfoundry/device_tree_blob", rev = "40d36eb956fe44ae2815610e4867515ba7c5dcac" }
+device_tree_blob = { version = "0.1.0-pre.7", git = "https://github.com/partsfoundry/device_tree_blob", rev = "98af5228802c106fb0907c02814116287363001f" }
 pci_configuration_space = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/pci_configuration_space", rev = "50485b72c84376250084f55a5c497b2bc95e1c17" }
 # The `e1000e` NIC family's register map, descriptors and ring logic (milestone 494 (a driver for the
 # network card a PC actually has)): the kernel resets the device and programs the rings' bases from
@@ -176,9 +176,9 @@ memory_address_kinds = { version = "0.1.0", git = "https://github.com/partsfound
 # module is its volatile half, the same split as `pci` above. The window, the
 # handoff and the driver's bring-up report are `driver_process_contract`'s.
 extensible_host_controller_interface = { version = "0.1.0-pre.8", git = "https://github.com/partsfoundry/extensible_host_controller_interface", rev = "9a5245d55d7f575256b02f0576fd745a77e89a62" }
-static_elf = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/static_elf", rev = "8f9ee56827134899d40a5e548af5b80c3c785d87" }
+static_elf = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/static_elf", rev = "f71cf3405824b9a0a0942b8b34ca79a1c5f6a432" }
 page_frames = { version = "0.1.0", path = "../crates/page_frames" }
-intrusive_queue = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/intrusive_queue", rev = "6a844ebe36803bd2d1a7d6d705574e9ecee4a9db" }
+intrusive_queue = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/intrusive_queue", rev = "cee2b5935d74fafbf10c62e7b9e8adb2c89570bd" }
 inter_process_communication = { version = "0.1.0", path = "../crates/inter_process_communication" }
 # What machine is this (milestone 60). The kernel reads the device tree and the ID registers; every
 # decoding of what it finds lives in the crate, host-tested against a real device tree and against
@@ -192,7 +192,6 @@ machine_discovery = { version = "0.1.0", path = "../crates/machine_discovery" }
 # The terminal contract's IPC framing (DECISIONS §21): the kernel's display-terminal tests play both
 # an application (Operation::WRITE) and an input driver (Operation::BYTES), so they speak the same protocol the
 # serial terminal's clients and drivers do rather than a second one invented for a test.
-terminal_contract = { version = "0.1.0", git = "https://github.com/partsfoundry/terminal_contract", rev = "a3927446cdde74ed442537ee2524379da3a22db6" }
 measured_boot = { version = "0.1.0", path = "../crates/measured_boot" }
 # The installed-programs table's names and line format (milestone 198 (a package manager)), which the harness
 # writes when a test installs a program the way an installer would: milestone 152 (durable
@@ -277,6 +276,13 @@ system_tests = [
 # sifive_test finisher, so the test exit prints a UART marker and calls SBI SRST shutdown
 # instead of storing to a nonexistent MMIO word. See nifeos/record:notes/visionfive2.md.
 board = []
+# **A bench build: one named driver counts as bench-proven before its first run** (§86 (whether an
+# NVMe driver can leave the kernel), the first bench run of a driver, ruled 2026-12-10 UTC). The
+# build variable NIFE_BENCH_DRIVER_UNDER_TEST names the driver by its opt-in word; the owner's
+# `nife.unconfined=` word is still needed. Only `script/board-image --extra-features` turns it on;
+# every release image builder refuses a kernel built with it. See kernel/src/unconfined_device.rs.
+# Name provisional.
+bench_driver_under_test = []
 # The T-Head TH1520 (milestone 89 (Scaleway EM-RV1)): the board build, for Scaleway's Elastic Metal
 # RV1 rather than radon. It moves the early console to UART0 at 0xff_e701_4000 (arch/riscv64/
 # machine.rs) and selects the page-table format with T-Head's memory-type bits (XTheadMae,
@@ -389,6 +395,13 @@ e1000e_interrupt_probe = ["network_bench"]
 # card's first partition and restores what it found there. Off by default and in no gate. See
 # kernel/src/storage_bench.rs and nifeos/record:notes/designware-mobile-storage.md. Name provisional.
 storage_bench = []
+# **Milestone 1231 (`jh7110_clock_and_reset` carries out a bring-up plan)'s board run**, riscv64
+# only: after the tour, hold the TRNG's reset line asserted, bring the TRNG up with the crate's
+# `bring_up` walk of `ENTROPY_BRING_UP`, read 32 bytes with `jh7110_entropy`, print one
+# `entropy-bring-up-bench: verdict` line and halt. **It asserts a shared reset**, which nothing
+# else in the tree does; kernel/src/entropy_bring_up_bench.rs says why that is safe in a boot
+# that halts. Off by default and in no gate. Name provisional.
+entropy_bring_up_bench = []
 # Milestone 53 (the board's own peripherals)'s multi-block read diagnosis: after the storage bench,
 # read the same blocks at three card clocks, four lengths and two FIFO depths, print how full the
 # FIFO got on each, then cold-reset the board so a netbooted bench can fetch its next image.

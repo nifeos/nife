@@ -104,6 +104,8 @@ KEPT = {
     "xtask/src/disk_check.rs::installed_table_after_run": ({"question-shape"}, _ACTS),
     "kernel/src/arch/riscv64/harts.rs::sbi_send_ipi": ({"spelled-out"}, _SBI),
     "kernel/src/arch/riscv64/remote_fence.rs::sbi_remote_sfence_vma_asid": ({"spelled-out"}, _SBI),
+    # Stores zero in a thread's exit word and answers whether the kernel could.
+    "kernel/src/sched/address_wait.rs::clear_word": ({"question-shape"}, _ACTS),
     "kernel/src/arch/aarch64/interrupts.rs::disable": ({"question-shape"}, _ACTS),
     "kernel/src/arch/riscv64/interrupts.rs::disable": ({"question-shape"}, _ACTS),
     "kernel/src/arch/x86_64/interrupts.rs::disable": ({"question-shape"}, _ACTS),
@@ -117,6 +119,7 @@ KEPT = {
     "kernel/src/sched/inspection.rs::kill_thread": ({"question-shape"}, _ACTS),
     # Waits, then reports whether the property arrived before its budget ran out.
     "kernel/src/testing.rs::wait_on_every_core": ({"question-shape"}, _ACTS),
+    "kernel/src/testing.rs::wait_on_progress": ({"question-shape"}, _ACTS),
     "kernel/src/sched/inspection.rs::hold_on_its_core": ({"question-shape"}, _ACTS),
     "kernel/src/sched/switch.rs::mark_current_fp_live": ({"question-shape"}, _ACTS),
     "kernel/src/user/fs_service/std_start.rs::release": ({"question-shape"}, _ACTS),

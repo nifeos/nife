@@ -41,6 +41,7 @@ mod endowment;
 mod fault;
 mod file_service_tree;
 mod generation_pages;
+mod image_loader;
 mod image_request;
 mod layout;
 mod measurement;
@@ -65,15 +66,16 @@ pub use endowment::{BootEndowment, MountedTreeGrant};
 use fault::*;
 use file_service_tree::*;
 use generation_pages::*;
+use image_loader::*;
 use image_request::*;
 use layout::*;
 pub use layout::{
-    CHILD_STACK_PAGES, GRANT_MACHINE_PAGE, IMAGE_POOL_PAGES, JOBS_BUDGET_PAGES,
-    PROGENITOR_RESERVED_PAGES, SHELL_STACK_PAGES,
+    CHILD_STACK_PAGES, GRANT_MACHINE_PAGE, IMAGE_BUILD_CEILING_PAGES, JOBS_BUDGET_PAGES,
+    PROGENITOR_RESERVED_PAGES, SHELL_STACK_PAGES, TABLE_GENERATIONS_PAGES,
 };
 use measurement::*;
-use moho_abi::file_system as fs_operation;
 use moho_abi::file_system::directory;
+use moho_abi::{file_system as fs_operation, terminal as proto};
 use process_builder::{
     build_child, forget_thread_control_block, hand_to_requester, retype_into_kernel_object_from,
     retype_into_page_frame_from as retype_page_frame, start_child,
@@ -85,7 +87,6 @@ use spawn_loop::*;
 use std_layout::{NO_RESOLVERS, Resolvers, StdGrants, StdLayout};
 // The tree's only loader, named here rather than qualified at every call.
 use supervision_contract::{ChildEndowment, Retention};
-use terminal_contract as proto;
 use user_mode_runtime::{
     Message, address_space_layout_into, call, capability_delete, is_granted, map_page_frame,
     receive, receive_capability_message, receive_message, retype_into_kernel_object,

@@ -23,6 +23,12 @@ user_mode_runtime = { version = "0.1.0", path = "../crates/user_mode_runtime" }
 # The renderer, with its parser (milestone 784 (reuse what the tree wrote), item (f2)).
 documentation = { path = "../crates/documentation", features = ["markdown"] }
 
+# `user_mode_runtime` is linked for the `link.ld` its build script puts on the linker search path, and
+# no source line names it, so cargo's `unused_dependencies` lint reports it. Removing it would break
+# the link, so the lint is allowed here for that one reason.
+[lints.cargo]
+unused_dependencies = "allow"
+
 [profile.release]
 overflow-checks = true
 opt-level = "s"

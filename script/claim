@@ -90,7 +90,8 @@ usage: script/claim <branch-name> (--debt-paydown | --new-work) [--worktree <dir
                      directory. Default: <worktree root>/<slug>, where
                      <slug> is the branch's last /-separated segment (the canonical location per
                      notes on this project's worktree convention). The worktree root is
-                     `nife-worktrees` beside the main checkout; $NIFE_WORKTREES replaces it.
+                     `<checkout name>-worktrees` beside the main checkout (`nife-worktrees` for nife,
+                     `record-worktrees` for record's copy of this script); $NIFE_WORKTREES replaces it.
   --title <text>    the draft pull request's title, and the text after "claim: " in the empty
                      commit. Default: the branch name itself; `gh pr edit` renames the pull
                      request later if a better title turns up mid-work.
@@ -265,6 +266,12 @@ fi
 if [ -n "$target_repo" ] && [ -n "$issue_number" ] && [ -z "$issue_repo" ]; then
     issue_repo="$target_repo"
 fi
+# The checkout's own origin answers it otherwise, so a copy of this script in another repository
+# (record) claims that repository's issue, whatever directory it is run from. An origin that names
+# no GitHub repository leaves it to helpers/issue_claim.py, which asks gh.
+if [ -n "$issue_number" ] && [ -z "$issue_repo" ]; then
+    issue_repo="$(unset GH_REPO; python3 "$repo_root/helpers/queue_conflicts.py" repository --repo-dir "$target" 2>/dev/null || true)"
+fi
 
 # A milestone number already held by an open pull request is refused, before git is touched
 # (2026-10-10 UTC). That day #1901, renumbered from 868 to 870, and #1906, newly cut as 870, took
@@ -356,10 +363,12 @@ if [ -z "$worktree" ]; then
     # Derived, not spelled: the main checkout owns the shared .git, and the root sits beside it.
     common="$(git -C "$target" rev-parse --path-format=absolute --git-common-dir)"
     main_checkout="$(dirname "$common")"
-    lanes_name=nife-worktrees
-    [ -z "$target_repo" ] || lanes_name="$(basename "$main_checkout")-worktrees"
+    # Named for the checkout, so nife keeps `nife-worktrees` and a copy of this script run in record
+    # (no --repo-dir) cuts `record-worktrees`.
+    lanes_name="$(basename "$main_checkout")-worktrees"
     default_root="$(cd "$main_checkout/.." && pwd)/$lanes_name"
-    # $NIFE_WORKTREES is nife's lane root; another repository's lanes stay beside its checkout.
+    # $NIFE_WORKTREES replaces the root of the repository this script lives in; another
+    # repository's lanes (--repo-dir) stay beside its checkout.
     if [ -n "$target_repo" ]; then worktree="$default_root/$slug"; else worktree="${NIFE_WORKTREES:-$default_root}/$slug"; fi
 fi
 
