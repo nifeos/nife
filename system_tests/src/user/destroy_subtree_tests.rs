@@ -60,8 +60,8 @@ fn spent(region: u64) -> u64 {
 /// and exits, deleting its slots. The holder's `DESTROY_SUBTREE` answers `0`; both regions below
 /// the grant are gone, and the holder's budget has every page back.
 ///
-/// Falsification: `system_tests/falsifications/user.destroy_subtree_tests.a_grant_split_twice_comes_back_whole.patch`
-/// drops the dispatch arm, so the method answers `WrongObject`.
+/// Falsification: replayable `system_tests/falsifications/user.destroy_subtree_tests.a_grant_split_twice_comes_back_whole.patch`.
+/// The patch drops the dispatch arm, so the method answers `WrongObject`.
 #[test_case]
 fn a_grant_split_twice_comes_back_whole() {
     let holder = crate::memory_region::create(HOLDER_PAGES).expect("no holder budget");
@@ -113,8 +113,8 @@ fn a_grant_split_twice_comes_back_whole() {
 /// A copy of the grant with every right but `WRITE` is refused `NotPermitted`, and the grant is
 /// left open: a split from it still lands, which a closed region refuses.
 ///
-/// Falsification: `system_tests/falsifications/user.destroy_subtree_tests.destroy_subtree_without_write_is_refused_and_closes_nothing.patch`
-/// drops the arm's `WRITE` check.
+/// Falsification: replayable `system_tests/falsifications/user.destroy_subtree_tests.destroy_subtree_without_write_is_refused_and_closes_nothing.patch`.
+/// The patch drops the arm's `WRITE` check.
 #[test_case]
 fn destroy_subtree_without_write_is_refused_and_closes_nothing() {
     let holder = crate::memory_region::create(HOLDER_PAGES).expect("no holder budget");
@@ -152,8 +152,8 @@ fn destroy_subtree_without_write_is_refused_and_closes_nothing() {
 /// holder's first `DESTROY_SUBTREE` arms that process's kill and answers `WrongState`; the retry,
 /// once the kill lands, answers `0` and the holder's budget comes back whole.
 ///
-/// Falsification: `system_tests/falsifications/user.destroy_subtree_tests.a_running_process_below_the_root_refuses_once_then_is_reclaimed.patch`
-/// makes the arm answer `0` whatever the reclaim says.
+/// Falsification: replayable `system_tests/falsifications/user.destroy_subtree_tests.a_running_process_below_the_root_refuses_once_then_is_reclaimed.patch`.
+/// The patch makes the arm answer `0` whatever the reclaim says.
 #[test_case]
 fn a_running_process_below_the_root_refuses_once_then_is_reclaimed() {
     let holder = crate::memory_region::create(HOLDER_PAGES).expect("no holder budget");
