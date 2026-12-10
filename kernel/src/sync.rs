@@ -324,7 +324,10 @@ impl<T> RawSpinLock<T> for KernelQueueLock<T> {
     /// `IPC_TABLES` on the IPC paths it put about 1.2 KB on the fastpath footprint, and one call
     /// costs a branch and a return.
     #[inline(never)]
-    #[unsafe(link_section = ".text.hot.sync.queue_lock_take")]
+    #[cfg_attr(
+        target_os = "none",
+        unsafe(link_section = ".text.hot.sync.queue_lock_take")
+    )]
     unsafe fn lock(&self) -> Self::Guard<'_> {
         // SAFETY: the core's id is below `MAXIMUM_CPUS`, and by the trait's contract no other
         // taker uses it until this guard drops: interrupts are masked, so nothing else on this
@@ -348,7 +351,10 @@ impl<T> RawSpinLock<T> for KernelQueueLock<T> {
     /// release, its fence and the parked check, copied into each site that drops an `IPC_TABLES`
     /// guard, put about 1 KB more on the fastpath footprint.
     #[inline(never)]
-    #[unsafe(link_section = ".text.hot.sync.queue_lock_release")]
+    #[cfg_attr(
+        target_os = "none",
+        unsafe(link_section = ".text.hot.sync.queue_lock_release")
+    )]
     unsafe fn unlock<'a>(guard: &mut ManuallyDrop<Self::Guard<'a>>)
     where
         Self: 'a,
