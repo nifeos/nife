@@ -2,8 +2,8 @@
 //! (`machine_discovery::unconfined_direct_memory_access`).
 
 use machine_discovery::unconfined_direct_memory_access::{
-    BENCH_BUILD_MARKER, Board, Driver, Refusal, Verdict, bench_proof_holds,
-    board_from_root_compatible, carries_bench_build_marker, decide, driver_named, is_bench_proven,
+    BENCH_BUILD_MARKER, Board, Driver, Refusal, Verdict, bench_proof_holds, board_from_root_model,
+    carries_bench_build_marker, decide, driver_named, is_bench_proven,
     is_bench_proven_or_under_test, line, owner_has_opted_in,
 };
 
@@ -62,25 +62,49 @@ fn only_a_whole_entry_after_the_whole_key_opts_in() {
     }
 }
 
-/// Both of the VisionFive 2's root strings name it; another JH7110 board and QEMU name nothing.
+/// radon's U-Boot tree, dumped from the board (2026-08-21 UTC).
+const RADON_TREE: &[u8] = include_bytes!("fixtures/visionfive2-uboot-control.dtb");
+
+fn root_string(property: &[u8]) -> Vec<u8> {
+    let tree = device_tree_blob::DeviceTreeBlob::from_bytes(RADON_TREE).expect("fixture parses");
+    tree.root()
+        .property(property)
+        .expect("root has the property")
+        .to_vec()
+}
+
+/// **radon's own tree names the VisionFive 2, and both of its DMA drivers pass the proof check.**
+/// That tree's root `compatible` is the bare SoC string, so only the `model` can have named it;
+/// the kernel read the `compatible` instead and refused both drivers on the real board.
 #[test]
-fn the_board_comes_from_the_root_compatible() {
-    assert_eq!(
-        board_from_root_compatible(b"starfive,visionfive-v2\0starfive,jh7110\0"),
-        Some(Board::VisionFive2)
-    );
-    assert_eq!(
-        board_from_root_compatible(b"starfive,visionfive-2-v1.3b\0starfive,jh7110\0"),
-        Some(Board::VisionFive2)
-    );
-    assert_eq!(
-        board_from_root_compatible(b"starfive,visionfive-2-v1.2a\0starfive,jh7110\0"),
-        None
-    );
-    assert_eq!(board_from_root_compatible(b"starfive,jh7110\0"), None);
-    assert_eq!(board_from_root_compatible(b"riscv-virtio\0"), None);
-    assert_eq!(board_from_root_compatible(b"linux,dummy-virt\0"), None);
-    assert_eq!(board_from_root_compatible(b""), None);
+fn radons_tree_names_the_visionfive_2_and_its_drivers_pass_the_proof_check() {
+    assert_eq!(root_string(b"compatible"), b"starfive,jh7110\0");
+    let board = board_from_root_model(&root_string(b"model"));
+    assert_eq!(board, Some(Board::VisionFive2));
+    for d in [Driver::DesignwareMobileStorage, Driver::DesignwareEthernet] {
+        assert!(bench_proof_holds(PROOFS, board, d), "{d:?}");
+    }
+}
+
+/// A root whose `compatible` is the bare `starfive,jh7110` but whose model is another board's
+/// names nothing, as do QEMU, a missing model, and a revision's string no one has measured.
+#[test]
+fn another_model_names_no_board_whatever_the_soc_is() {
+    for model in [
+        &b"Milk-V Mars\0"[..],
+        b"StarFive VisionFive 2 v1.3B\0",
+        b"StarFive VisionFive V2 extra\0",
+        b"StarFive VisionFive",
+        b"riscv-virtio,qemu\0",
+        b"",
+    ] {
+        assert_eq!(
+            board_from_root_model(model),
+            None,
+            "{}",
+            String::from_utf8_lossy(model)
+        );
+    }
 }
 
 /// A proof names one driver on one board; no board carries none.

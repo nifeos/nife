@@ -34,6 +34,7 @@ use designware_mobile_storage::sd::{
     self, BLOCK_BYTES, BlockTransferError, BusWidth, CardKind, InitializationError,
 };
 use machine_discovery::jh7110::designware_mobile_storage::Slot;
+use machine_discovery::unconfined_direct_memory_access::Refusal;
 
 use crate::designware_mobile_storage::{Region, Window};
 use crate::storage_bench_steps::{
@@ -491,10 +492,17 @@ fn through_el0(slot: &Slot, r: &ReadOnlyProbeReport, write: bool) -> El0 {
     let w = match service::start(image, slot, window) {
         Ok(w) => w,
         Err(service::NotStarted::NotAdmitted(why)) => {
-            say!(
-                slot,
-                "EL0 block server: the DMA gate refused it ({why:?}); the owner's word is nife.unconfined=designware_mobile_storage"
-            );
+            let board = crate::unconfined_device::recorded_board_name();
+            match why {
+                Refusal::NoOwnerOptIn => say!(
+                    slot,
+                    "EL0 block server: the DMA gate refused it ({why:?}); the owner's word is nife.unconfined=designware_mobile_storage"
+                ),
+                Refusal::NoBenchProof => say!(
+                    slot,
+                    "EL0 block server: the DMA gate refused it ({why:?}); no bench proof names this board (identified: {board}), so the owner's word does not help"
+                ),
+            }
             return El0::NotStarted;
         }
         Err(_) => return El0::NotStarted,

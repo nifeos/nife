@@ -98,7 +98,7 @@ fn initialize_from_device_tree() {
     // And the board and the owner's words the DMA gate reads (`unconfined_device`).
     crate::unconfined_device::record(
         dtb.boot_arguments().expect("cannot read /chosen"),
-        dtb.root().property(b"compatible"),
+        dtb.root().property(b"model"),
     );
     if let Some(image) = dtb.initial_ramdisk().expect("cannot read /chosen") {
         INITIAL_RAMDISK_START.store(

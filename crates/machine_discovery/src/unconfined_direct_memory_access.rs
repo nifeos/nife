@@ -140,29 +140,42 @@ impl Driver {
 /// Name: provisional, minted 2026-12-09 (UTC) by lane/dma-drivers-refused-without-iommu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Board {
-    /// `StarFive`'s `VisionFive` 2, revision 1.3B: a JH7110 with no IOMMU.
+    /// `StarFive`'s `VisionFive` 2 as radon is: a JH7110 with no IOMMU.
     VisionFive2,
 }
 
-/// The root `compatible` strings that name each [`Board`]: the vendor tree's, which does not
-/// carry the revision, and mainline's for revision 1.3B. Mainline's 1.2A is not here, because no
-/// bench run has been made on one.
-const BOARD_COMPATIBLES: [(&[u8], Board); 2] = [
-    (b"starfive,visionfive-v2", Board::VisionFive2),
-    (b"starfive,visionfive-2-v1.3b", Board::VisionFive2),
-];
+/// The root `model` strings that name each [`Board`]. Only a string read off a board a bench run
+/// was made on is here: radon's U-Boot passes "StarFive VisionFive V2" (dumped 2026-08-21 UTC),
+/// and that tree's root `compatible` is the bare SoC string `starfive,jh7110`, which every JH7110
+/// board carries and which therefore names no board (ruled 2026-12-10 UTC). The revision is not
+/// in that tree, so whether a 1.2A reports the same model is not known; the vendor and mainline
+/// `compatible` strings that carry a revision were transcribed from source, never read off a
+/// board, and are not trusted here.
+const BOARD_MODELS: [(&[u8], Board); 1] = [(b"StarFive VisionFive V2", Board::VisionFive2)];
 
-/// **Which board this is**, from the device tree root's `compatible`, a list of NUL-terminated
-/// strings. `None` for a board no entry names, which is every board no proof can name.
+/// **Which board this is**, from the device tree root's `model`, one NUL-terminated string. `None`
+/// for a board no entry names, which is every board no proof can name. The root `compatible` is
+/// not read: a SoC string names a chip, and a proof names a board.
 ///
-/// Name: provisional, minted 2026-12-09 (UTC) by lane/dma-drivers-refused-without-iommu.
-pub fn board_from_root_compatible(compatible: &[u8]) -> Option<Board> {
-    compatible.split(|&b| b == 0).find_map(|entry| {
-        BOARD_COMPATIBLES
-            .iter()
-            .find(|(c, _)| *c == entry)
-            .map(|&(_, b)| b)
-    })
+/// Name: provisional, minted 2026-12-10 (UTC) by lane/visionfive2-identify-by-model, replacing
+/// `board_from_root_compatible`. Considered keeping that name (it would no longer say what is read).
+pub fn board_from_root_model(model: &[u8]) -> Option<Board> {
+    let model = model.split(|&b| b == 0).next().unwrap_or(model);
+    BOARD_MODELS
+        .iter()
+        .find(|(m, _)| *m == model)
+        .map(|&(_, b)| b)
+}
+
+impl Board {
+    /// The board as the boot log names it.
+    ///
+    /// Name: provisional, minted 2026-12-10 (UTC) by lane/visionfive2-identify-by-model.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::VisionFive2 => "the VisionFive 2",
+        }
+    }
 }
 
 /// **Whether the owner's command line names `driver`** after an [`OPT_IN_KEY`] word. Words are
