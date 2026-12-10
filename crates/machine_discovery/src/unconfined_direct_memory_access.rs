@@ -69,19 +69,27 @@ pub enum Driver {
     /// mediates its rings through the shadow-ring validator, which §86 does not count as
     /// confinement.
     VirtualIoMmio,
+    /// The JH7110's pulse-width-modulation audio converter (PWMDAC), fed by the chip's Synopsys
+    /// `DesignWare` AXI DMA engine, which the driver points at its ring.
+    ///
+    /// Name: provisional, minted 2026-12-10 (UTC) by milestone/1172-pwmdac-audio-out. Considered
+    /// `DesignwareAxiDirectMemoryAccess` (names the engine, which other drivers will share, not
+    /// this driver) and `Jh7110AudioOutput` (the crate's name, which says nothing of the device).
+    PulseWidthModulationAudio,
 }
 
 impl Driver {
     /// Every driver the gate knows.
     ///
     /// Name: provisional, minted 2026-12-09 (UTC) by lane/dma-drivers-refused-without-iommu.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::UsbHost,
         Self::DesignwareEthernet,
         Self::E1000e,
         Self::NonVolatileMemoryExpress,
         Self::DesignwareMobileStorage,
         Self::VirtualIoMmio,
+        Self::PulseWidthModulationAudio,
     ];
 
     /// **Whether the owner's word lets this driver run only on a board a bench run proves it on.**
@@ -105,6 +113,7 @@ impl Driver {
             Self::NonVolatileMemoryExpress => "non_volatile_memory_express",
             Self::DesignwareMobileStorage => "designware_mobile_storage",
             Self::VirtualIoMmio => "virtual_io_mmio",
+            Self::PulseWidthModulationAudio => "pulse_width_modulation_audio",
         }
     }
 
@@ -117,6 +126,7 @@ impl Driver {
             Self::DesignwareEthernet | Self::E1000e => "network",
             Self::NonVolatileMemoryExpress | Self::DesignwareMobileStorage => "disk",
             Self::VirtualIoMmio => "virtio",
+            Self::PulseWidthModulationAudio => "audio",
         }
     }
 
@@ -131,6 +141,7 @@ impl Driver {
             Self::NonVolatileMemoryExpress => "the NVMe controller",
             Self::DesignwareMobileStorage => "the SD/MMC host",
             Self::VirtualIoMmio => "the virtio-mmio device",
+            Self::PulseWidthModulationAudio => "the PWMDAC's DMA engine",
         }
     }
 }
