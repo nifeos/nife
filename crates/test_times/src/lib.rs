@@ -123,7 +123,7 @@ pub fn parse(line: &str) -> Result<Line<'_>, Malformed> {
 ///
 /// Here rather than in `kernel/src/testing.rs` (2026-10-11 (UTC), lane
 /// `lane/a-hung-test-fails-with-its-name`) because two programs now read it under rule 7: the
-/// kernel's per-test ceiling counts it in timer ticks delivered to the boot core (see
+/// kernel's per-test ceiling counts it in timer ticks every online core has taken (see
 /// [`limit_passed`]), and `xtask`'s host watchdog (`time_record::bound_for`) enforces the
 /// wall-clock backstop ([`backstop_seconds_for`]) plus a grace in host time, for the guest that can
 /// no longer enforce anything. One table, so a test that declares a longer budget gets it from
@@ -161,9 +161,9 @@ pub fn budget_seconds_for(path: &str) -> u64 {
 
 /// **How many times its budget a test may run on the guest clock before the backstop ends it.**
 ///
-/// The budget counts timer ticks delivered to the boot core, so it stretches when a loaded host
-/// deschedules the emulator: a missed tick deadline is skipped, not delivered late, and the guest
-/// that ran less is charged less. The backstop is what still ends a test whose ticks stopped
+/// The budget counts the timer ticks every online core has taken, so it stretches when a loaded
+/// host deschedules the emulator: a missed tick deadline is skipped, not delivered late, and the
+/// guest that ran less is charged less. The backstop is what still ends a test whose ticks stopped
 /// arriving at all. Four times the 90 s default is 6 minutes, against 64 s measured for the slowest
 /// honest test on a host at load 100 on 80 cores (riscv64
 /// `kernel::smp::tests::a_migrated_kernel_thread_reads_its_own_name`, 9 s on a quiet host).
@@ -196,18 +196,18 @@ pub fn backstop_seconds_for(path: &str) -> u64 {
 /// Name: provisional, minted 2026-12-10 (UTC) by lane/test-watchdog-counts-progress.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Limit {
-    /// More ticks were delivered to the boot core than the budget allows: the guest itself ran the
-    /// budget out while its heartbeat still saw progress. A livelock, or a test honestly this slow.
+    /// Every online core took more ticks than the budget allows: the guest itself ran the budget
+    /// out while its heartbeat still saw progress. A livelock, or a test honestly this slow.
     Ticks,
-    /// The guest clock passed the backstop before the ticks ran out: the guest got too little of
-    /// the host to tick, or the boot core held its tick off. Not evidence about the test.
+    /// The guest clock passed the backstop before the ticks ran out: a core got too little of the
+    /// host to tick, or held its tick off. Not evidence about the test.
     Backstop,
 }
 
 /// **Has a running test passed a limit, and which?** The kernel's per-test ceiling calls this from
 /// the boot core's tick, so the arithmetic is here, where a host test can drive it.
 ///
-/// `ticks` is how many ticks the boot core has taken since the test started, at `tick_hertz`;
+/// `ticks` is the fewest ticks any online core has taken since the test started, at `tick_hertz`;
 /// `elapsed` is the guest counter since then, at `counter_hertz`. The tick budget is checked first,
 /// so a test past both reports [`Limit::Ticks`], the limit that says more about it. A zero
 /// `budget_seconds` disables both.
@@ -217,7 +217,7 @@ pub enum Limit {
 /// ```
 /// use test_times::{Limit, limit_passed};
 ///
-/// // A spin that keeps the boot core ticking at 100 Hz trips the tick budget at 90 s.
+/// // A spin on a guest whose cores all tick at 100 Hz trips the tick budget at 90 s.
 /// assert_eq!(limit_passed(90, 9_001, 100, 91, 1), Some(Limit::Ticks));
 /// // A loaded host delivered a third of the ticks in 120 s of guest clock: still running.
 /// assert_eq!(limit_passed(90, 4_000, 100, 120, 1), None);
@@ -393,7 +393,7 @@ mod tests {
             None
         );
 
-        // A boot core whose tick stopped arriving: the backstop, and not a moment before it.
+        // A core whose tick stopped arriving: the backstop, and not a moment before it.
         let backstop = backstop_seconds_for("kernel::a::b");
         assert_eq!(backstop, budget * BACKSTOP_FACTOR);
         assert_eq!(

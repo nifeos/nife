@@ -21,8 +21,8 @@ use crate::arch::semihosting;
 use crate::{print, println};
 
 // The hang watchdog: a no-progress heartbeat for a lost wakeup and a per-test ceiling for a
-// livelock, both off the boot core's timer interrupt. The ceiling counts ticks delivered to the
-// boot core, with a wall-clock backstop (`test_times::limit_passed`).
+// livelock, both off the boot core's timer interrupt. The ceiling counts the ticks every online
+// core has taken, with a wall-clock backstop (`test_times::limit_passed`).
 // nifeos/record:notes/kernel-test-harness.md has what each can and cannot see.
 /// **Which tests this binary runs**: a substring of the full test path, or empty for the whole
 /// suite. Baked in by `kernel/build.rs` from `NIFE_TEST_FILTER`, which `cargo xtask test --test`
@@ -179,8 +179,25 @@ static WATCH_STALL_TICKS: AtomicU64 = AtomicU64::new(0);
 /// `Release`, so the tick that sees it armed also sees the fields below.
 static TEST_START: AtomicU64 = AtomicU64::new(0);
 
-/// The boot core's tick count when the running test started: the ceiling counts ticks from here.
-static TEST_START_TICK: AtomicU64 = AtomicU64::new(0);
+/// Each core's tick count when the running test started: the ceiling counts ticks from here.
+static TEST_START_TICKS: [AtomicU64; crate::cpu::MAXIMUM_CPUS] =
+    [const { AtomicU64::new(0) }; crate::cpu::MAXIMUM_CPUS];
+
+/// **The fewest ticks any online core has taken since the running test started, and that core.**
+/// A core whose emulator thread the host has descheduled skips its tick deadlines, so the least
+/// any core has taken is the most the whole guest is sure to have run: the measure
+/// `EveryCoreTickBudget` uses for a wait. A core the test brings online mid-run counts from boot,
+/// so it never holds the count back.
+fn fewest_ticks_since_test_start() -> (u64, usize) {
+    crate::smp::online_cpus()
+        .map(|c| {
+            let taken = crate::arch::timer::ticks_on(c)
+                .wrapping_sub(TEST_START_TICKS[c].load(Ordering::Relaxed));
+            (taken, c)
+        })
+        .min()
+        .unwrap_or((0, crate::arch::boot_cpu_id()))
+}
 
 /// The running test's budget in seconds of ticks, and its name, for the failure report. The name is
 /// a `&'static str` split into pointer and length so the tick path never takes a lock; it is only
@@ -654,12 +671,12 @@ pub(crate) fn watchdog_tick() {
 }
 
 /// **Has the running test passed its tick budget or its wall-clock backstop?** (mechanism 2; see
-/// the module note.) Runs on the boot core's tick, so its own count is the one the budget is in.
+/// the module note.) Runs on the boot core's tick.
 ///
-/// The budget counts ticks delivered to the boot core, not the guest clock: under the emulator the
-/// counter follows the host's clock, and a loaded host that deschedules the guest skips its tick
-/// deadlines, so the guest that ran less is charged less. A test then fails for what the guest did,
-/// not for the host's load. The backstop, [`BACKSTOP_FACTOR`] times the budget on the guest clock,
+/// The budget counts ticks, the fewest any online core has taken, not the guest clock: under the
+/// emulator the counter follows the host's clock, and a loaded host that deschedules a core skips
+/// its tick deadlines, so the guest that ran less is charged less. A test then fails for what the
+/// guest did, not for the host's load. The backstop, [`BACKSTOP_FACTOR`] times the budget on the guest clock,
 /// still ends a test whose ticks stopped arriving. Each report names the limit that tripped, with
 /// the test's name, its ticks and its guest time.
 fn check_test_ceiling() {
@@ -668,8 +685,7 @@ fn check_test_ceiling() {
         return; // no test running: boot, or between tests
     }
     let budget = TEST_BUDGET_SECONDS.load(Ordering::Relaxed);
-    let ticks = crate::arch::timer::ticks_on(crate::arch::boot_cpu_id())
-        .wrapping_sub(TEST_START_TICK.load(Ordering::Relaxed));
+    let (ticks, slowest) = fewest_ticks_since_test_start();
     let elapsed = crate::arch::timer::now().wrapping_sub(start);
     let hertz = crate::arch::timer::frequency().max(1);
     let tick_hertz = crate::arch::timer::TICK_HERTZ;
@@ -684,7 +700,7 @@ fn check_test_ceiling() {
     println!();
     match limit {
         Limit::Ticks => println!(
-            "WATCHDOG: test passed its tick budget: {ticks} ticks delivered to the boot core, against \
+            "WATCHDOG: test passed its tick budget: every online core took {ticks} ticks or more, against \
              {budget} s at {tick_hertz} Hz ({} s on the guest clock), WHILE MAKING PROGRESS: a \
              livelock or a test this slow, not a lost wakeup and not a loaded host, since a \
              descheduled guest misses ticks rather than being charged for them. The no-progress \
@@ -694,9 +710,9 @@ fn check_test_ceiling() {
         ),
         Limit::Backstop => println!(
             "WATCHDOG: test passed its wall-clock backstop: {} s on the guest clock, {BACKSTOP_FACTOR} \
-             times its {budget} s budget, with only {ticks} of the budget's {} ticks delivered to the \
-             boot core. The guest got too little of the host to tick, or the boot core held its \
-             tick off; this says nothing yet about the test.",
+             times its {budget} s budget, with only {ticks} of the budget's {} ticks taken by the \
+             slowest core, cpu {slowest}. The host gave that core too little time to tick, or it held \
+             its tick off; this says nothing yet about the test.",
             elapsed / hertz,
             budget.saturating_mul(tick_hertz),
         ),
@@ -1022,10 +1038,9 @@ impl<T: Fn()> Testable for T {
         TEST_NAME_PTR.store(name.as_ptr() as *mut u8, Ordering::Relaxed);
         TEST_NAME_LEN.store(name.len(), Ordering::Relaxed);
         TEST_BUDGET_SECONDS.store(budget_seconds_for(name), Ordering::Relaxed);
-        TEST_START_TICK.store(
-            crate::arch::timer::ticks_on(crate::arch::boot_cpu_id()),
-            Ordering::Relaxed,
-        );
+        for (c, start) in TEST_START_TICKS.iter().enumerate() {
+            start.store(crate::arch::timer::ticks_on(c), Ordering::Relaxed);
+        }
         let start = crate::arch::timer::now();
         // `now()` could legitimately be 0 on the very first tick of a fresh counter, and 0 is the
         // disarmed sentinel, so nudge it. One counter unit of slack is nothing against a 90 s budget.
@@ -1165,7 +1180,7 @@ fn report_test_times(tests: &[&dyn Testable], filter: &str) {
 ///     --features watchdog_probe --target aarch64-unknown-none-softfloat
 /// ```
 ///
-/// Expected: the run fails once the boot core has taken the 90 s default budget's 9,000 ticks,
+/// Expected: the run fails once every core has taken the 90 s default budget's 9,000 ticks,
 /// with `WATCHDOG: test passed its tick budget` and this test's name. On a host too loaded to
 /// deliver them, the wall-clock backstop ends it instead, and its line says so.
 #[cfg(all(any(test, feature = "system_tests"), feature = "watchdog_probe"))]
