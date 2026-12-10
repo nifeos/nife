@@ -921,6 +921,56 @@ pub fn wait_on_every_core(mut done: impl FnMut() -> bool) -> Result<(), EveryCor
     }
 }
 
+/// **Yield until `done()`, giving up only once nothing else can still bring it about**, or at a
+/// backstop. `Err` carries the budget, whose `Display` is the last sample it decided on.
+///
+/// `seconds` of ticks on every online core ([`EveryCoreTickBudget`]) come first. After that the
+/// wait ends when no thread but this one and the idle threads is `Ready`, `Running` or `Finished`:
+/// the work is parked on something only another event can fire, and an event due inside the window
+/// has had it. While one such thread remains, the wait runs on to the backstop: 20 s of the
+/// counter, or one and a half times `seconds` when that is longer. `seconds` is a floor, not a
+/// guess at the work's length: under the emulator the counter follows the host's clock, so a
+/// counter deadline fails on runnable work on a loaded host
+/// (nifeos/record:notes/load-sensitive-assertions.md). The probe takes `IPC_TABLES`, so it runs at
+/// most once per tick of this core.
+///
+/// # BUGS
+/// - A thread in another test's teardown, or a spinner some test leaves behind, counts as work
+///   that can progress. A wait that cannot finish then runs to its backstop, which costs a failing
+///   test time and nothing else.
+///
+/// Name: provisional (lane/wait-for-progress, 2026-12-10 UTC).
+#[cfg(any(test, feature = "system_tests"))]
+#[cfg_attr(not(feature = "system_tests"), allow(dead_code))] // `user::wait_for` and the system tests call it
+pub fn wait_on_progress(
+    seconds: u64,
+    mut done: impl FnMut() -> bool,
+) -> Result<(), EveryCoreTickBudget> {
+    let mut budget = EveryCoreTickBudget::new(
+        (seconds * crate::arch::timer::TICK_HERTZ) as u32,
+        WAIT_ON_EVERY_CORE_BACKSTOP_SECONDS.max(seconds + seconds / 2),
+    );
+    // This core's tick count when the probe last found work that can progress.
+    let mut probed_at = None;
+    loop {
+        if done() {
+            return Ok(());
+        }
+        if budget.is_expired() {
+            let tick = crate::arch::timer::ticks();
+            if probed_at != Some(tick) {
+                let me = crate::sched::current();
+                if budget.is_past_backstop() || !crate::sched::other_work_can_progress(&me) {
+                    // One more look: the property may have landed during the sample.
+                    return if done() { Ok(()) } else { Err(budget) };
+                }
+                probed_at = Some(tick);
+            }
+        }
+        crate::sched::yield_now();
+    }
+}
+
 /// The word that opens the message of every fuzz-driver failure that is a wait running out its
 /// [`EveryCoreTickBudget`] and nothing else. `helpers/continuous-fuzz.sh` greps a window's log for
 /// it and files the window as `held-budget-expired`, apart from a mismatch or a crash; its selftest

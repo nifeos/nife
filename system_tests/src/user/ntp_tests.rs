@@ -7,20 +7,6 @@ use super::*;
 use crate::arch::exceptions::USER_FAULTS;
 use crate::user::holding::Holding;
 
-/// Bounded by wall clock rather than by a yield count: since DECISIONS §28 the work a test
-/// spawns runs on other cores, so a yield on an idle core elapses no real time. Two seconds is
-/// far under the 60 s hang watchdog, so a genuine lost wakeup still fails loudly.
-fn wait_for(mut cond: impl FnMut() -> bool) -> bool {
-    let deadline = crate::arch::timer::now() + 2 * crate::arch::timer::frequency();
-    while crate::arch::timer::now() < deadline {
-        if cond() {
-            return true;
-        }
-        crate::sched::yield_now();
-    }
-    cond()
-}
-
 /// The three images milestone 290 split the one `ntp` binary into. Named separately because after
 /// the split each test says which program it is spawning, and a test that spawns the witness where
 /// it meant the client now fails to compile rather than passing for the wrong reason.
