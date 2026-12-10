@@ -91,7 +91,7 @@ fn configure_refuses_an_entry_or_stack_outside_the_user_half() {
     );
     assert_eq!(
         configure(a_tcb, CODE_VA, good_stack, given),
-        Ok(current_cpu_contract::PAGE_VIRTUAL_ADDRESS as i64),
+        Ok(moho_abi::current_cpu::PAGE_VIRTUAL_ADDRESS as i64),
         "a refused CONFIGURE left the embryo unable to be configured",
     );
 

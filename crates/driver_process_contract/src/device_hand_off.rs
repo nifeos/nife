@@ -101,9 +101,9 @@ pub enum Refusal {
     BytesPastTheBlock,
 }
 
-/// **The ports a network server may open**, in `socket_contract`'s grant word: the stream listen
-/// range in the low half (`socket_contract::listen_grant`), the datagram bind range in the high half
-/// (`socket_contract::udp_bind_grant`).
+/// **The ports a network server may open**, in `moho_abi::socket`'s grant word: the stream listen
+/// range in the low half (`moho_abi::socket::listen_grant`), the datagram bind range in the high half
+/// (`moho_abi::socket::udp_bind_grant`).
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-device-hand-off.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -117,7 +117,7 @@ impl PortGrant {
         PortGrant(word)
     }
 
-    /// The grant as `socket_contract`'s word.
+    /// The grant as `moho_abi::socket`'s word.
     ///
     /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-device-hand-off.
     pub const fn word(self) -> u64 {

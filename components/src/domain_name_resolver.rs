@@ -36,7 +36,7 @@ use domain_name_resolution_contract::{
 };
 use domain_name_stub_resolver::{Answer, Name, Query, ReplyError, TcpReply};
 use moho_abi::rights;
-use socket_contract as socket;
+use moho_abi::socket;
 use user_mode_runtime::mapped_window::{MappedWindow, PAGE_BYTES};
 use user_mode_runtime::{
     Delivered, call, call_receiving, capability_delete, map_page_frame, receive_request, reply,
@@ -437,7 +437,7 @@ fn exchange_udp(
                 break; // nothing came: the next attempt
             }
             // A UDP RECEIVE reply carries the datagram's source in the destination fields
-            // (socket_contract's layout). Anything not from the server is not an answer.
+            // (`moho_abi::socket`'s layout). Anything not from the server is not an answer.
             if source() != (server.ip, server.port) {
                 continue;
             }

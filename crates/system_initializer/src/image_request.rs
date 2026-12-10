@@ -434,7 +434,7 @@ impl SpawnEndpoint {
     }
 
     /// **`net_stack`'s DHCP lease came** (milestone 1180): `lease` and `name_server` in
-    /// `socket_contract::lease`'s encoding. Starts the resolver on the lease's name server and says
+    /// `moho_abi::socket::lease`'s encoding. Starts the resolver on the lease's name server and says
     /// both. A second lease is said again and starts nothing.
     fn leased(&mut self, lease: u64, name_server: u64) {
         if let Some(idle) = self.lease.resolver.take() {

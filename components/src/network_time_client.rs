@@ -27,7 +27,7 @@ use network_time_protocol::{Query, Reject, Timestamp};
 // file is dead here. Allowed rather than trimmed: the value of compiling the *same file* net_stack
 // does is that the two cannot drift, and a per-consumer subset would throw that away.
 #[allow(dead_code)]
-use socket_contract::*;
+use moho_abi::socket::*;
 use user_mode_runtime::socket_frame::Frame;
 use user_mode_runtime::{
     call, call_receiving, counter_hertz, counter_ticks, exit, map_page_frame,
@@ -85,7 +85,7 @@ const RETRY_GAP_NANOSECONDS: u64 = 2 * 1_000_000;
 /// Where this client maps the shared socket frame in its own address space. Above the program's
 /// segments; the same address `socket_test_client` uses, and each address space is its own. The
 /// test server picks its own, and the two do not have to agree: what they share is the frame's
-/// *layout*, which is `socket_contract`'s.
+/// *layout*, which is `moho_abi::socket`'s.
 const PAGE_FRAME_VA: u64 = moho_abi::layout::PAIR_PAGES
     .page(0x0000_0000_00A0_0000)
     .start();
@@ -130,7 +130,7 @@ fn client(server_ip: u64, server_port: u64) -> ! {
     // capability)), and then our page attached to it.
     let (REPLY_OK, _, Some(socket)) = call_receiving(
         STACK,
-        socket_contract::request(socket_contract::Operation::OPEN_UDP),
+        moho_abi::socket::request(moho_abi::socket::Operation::OPEN_UDP),
         0,
     ) else {
         done(RPT_NET_ERROR, 2, 0);
@@ -161,7 +161,7 @@ fn client(server_ip: u64, server_port: u64) -> ! {
         sent += 1;
         if call(
             socket,
-            socket_contract::request(socket_contract::Operation::SEND_TO),
+            moho_abi::socket::request(moho_abi::socket::Operation::SEND_TO),
             network_time_protocol::PACKET_BYTES as u64,
         )
         .0 != REPLY_OK
@@ -171,7 +171,7 @@ fn client(server_ip: u64, server_port: u64) -> ! {
 
         let (n, _) = call(
             socket,
-            socket_contract::request(socket_contract::Operation::RECEIVE),
+            moho_abi::socket::request(moho_abi::socket::Operation::RECEIVE),
             0,
         );
         if n == REPLY_ERROR || n == 0 {
@@ -196,7 +196,7 @@ fn client(server_ip: u64, server_port: u64) -> ! {
                 let (status, _wall_after) = call(PROPOSE, request(Operation::PROPOSE), proposed);
                 let _ = call(
                     socket,
-                    socket_contract::request(socket_contract::Operation::CLOSE),
+                    moho_abi::socket::request(moho_abi::socket::Operation::CLOSE),
                     0,
                 );
                 done(RPT_SYNCED, status, proposed);
@@ -214,7 +214,7 @@ fn client(server_ip: u64, server_port: u64) -> ! {
 
     let _ = call(
         socket,
-        socket_contract::request(socket_contract::Operation::CLOSE),
+        moho_abi::socket::request(moho_abi::socket::Operation::CLOSE),
         0,
     );
     if last_reject != 0 {
@@ -365,7 +365,7 @@ fn attach_page_frame(socket: u64) {
         socket,
         frame,
         rights::READ | rights::WRITE,
-        socket_contract::request(socket_contract::Operation::ATTACH_SHARED_PAGE),
+        moho_abi::socket::request(moho_abi::socket::Operation::ATTACH_SHARED_PAGE),
     ) < 0
     {
         done(RPT_NET_ERROR, 1, 0);

@@ -3,7 +3,7 @@
 //!
 //! The peer `components/src/network_time_client.rs` is tested against. It holds `READ` on the
 //! endpoint the client holds `WRITE` on and speaks the socket contract
-//! (`crates/socket_contract/src/lib.rs`) `net_stack` does, so the client cannot tell it from the
+//! (`moho_abi::socket`) `net_stack` does, so the client cannot tell it from the
 //! real stack and runs its real, unmodified code: the client's network path is one endpoint
 //! capability. What the pair proves (the socket glue, a well-formed NTPv4 packet, an unpredictable
 //! nonce, a rejected reply moving nothing, a sample becoming a proposal) and does not (smoltcp, the
@@ -48,7 +48,7 @@ use network_time_protocol::{Packet, ShortFormat, Timestamp, leap, mode};
 // allowed rather than trimmed: the value of compiling the *same file* net_stack does is that the
 // two cannot drift, and a per-consumer subset would throw that away.
 #[allow(dead_code)]
-use socket_contract::*;
+use moho_abi::socket::*;
 use user_mode_runtime::socket_frame::Frame;
 use user_mode_runtime::{
     Delivered, badge, capability_delete, map_page_frame, receive_request, reply, reply_capability,
@@ -98,7 +98,7 @@ const SERVER_TURNAROUND_NANOSECONDS: u64 = 1_000;
 
 /// Where this server maps the client's shared frame in its own address space. The client picks its
 /// own, and the two do not have to agree: what they share is the frame's *layout*, which is
-/// `socket_contract`'s.
+/// `moho_abi::socket`'s.
 const PAGE_FRAME_VA: u64 = moho_abi::layout::PAIR_PAGES
     .page(0x0000_0000_00A0_0000)
     .start();

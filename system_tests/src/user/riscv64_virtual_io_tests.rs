@@ -412,10 +412,10 @@ fn the_net_server_acquires_a_dhcp_lease_over_smoltcp() {
         "smoltcp's DHCP lease {addr:#010x} is not in QEMU slirp's 10.0.2.0/24",
     );
     // slirp's DHCP names 10.0.2.3 as the DNS server, and the lease report carries it in its second
-    // word (`socket_contract::lease`, provisional) for a resolver's spawner (§248 (the name
+    // word (`moho_abi::socket::lease`, provisional) for a resolver's spawner (§248 (the name
     // resolver is its own confined program)).
     assert_eq!(
-        socket_contract::lease::Ipv4::decode(nameserver)
+        moho_abi::socket::lease::Ipv4::decode(nameserver)
             .ok()
             .map(|address| address.octets()),
         Some([10, 0, 2, 3]),
@@ -601,7 +601,7 @@ fn an_accept_nobody_answers_ends_at_the_stacks_bound() {
         net_stack_image(),
         NET_TEST_TCP_ACCEPT_UNHEARD,
         true,
-        virtual_io_service::network_server_block(socket_contract::listen_grant(
+        virtual_io_service::network_server_block(moho_abi::socket::listen_grant(
             NET_LISTEN_PORT,
             NET_LISTEN_PORT,
         )),
@@ -671,8 +671,8 @@ fn a_host_process_connects_to_the_guest_and_is_answered() {
         NET_TEST_TCP_ACCEPT,
         false,
         virtual_io_service::network_server_block(
-            socket_contract::listen_grant(NET_LISTEN_PORT, NET_LISTEN_PORT)
-                | socket_contract::udp_bind_grant(NET_UDP_GRANT_BOTTOM, NET_UDP_GRANT_TOP),
+            moho_abi::socket::listen_grant(NET_LISTEN_PORT, NET_LISTEN_PORT)
+                | moho_abi::socket::udp_bind_grant(NET_UDP_GRANT_BOTTOM, NET_UDP_GRANT_TOP),
         ),
     ) else {
         crate::testing::skip!("no virtio-net device attached");
@@ -750,7 +750,7 @@ fn a_std_program_serves_a_granted_listening_port() {
     let Some((report, writer, net)) = virtual_io_service::start_net_std(
         net_stack_image(),
         std_exerciser_image(),
-        virtual_io_service::network_server_block(socket_contract::listen_grant(
+        virtual_io_service::network_server_block(moho_abi::socket::listen_grant(
             NET_LISTEN_PORT,
             NET_LISTEN_PORT,
         )),

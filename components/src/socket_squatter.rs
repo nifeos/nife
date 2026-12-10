@@ -19,7 +19,7 @@
 #![allow(missing_docs)]
 
 use moho_abi::rights;
-use socket_contract::*;
+use moho_abi::socket::*;
 use user_mode_runtime::mapped_window::{MappedWindow, PAGE_BYTES};
 use user_mode_runtime::{
     badge, call, call_receiving, capability_delete, counter_ticks, exit, map_page_frame, receive,

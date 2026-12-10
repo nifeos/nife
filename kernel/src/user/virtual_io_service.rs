@@ -200,10 +200,10 @@ pub fn start_net_server_pci(image: &'static [u8]) -> Option<(RendezvousId, Holdi
 /// The block of a net server that may open no port.
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-device-hand-off.
-pub const NO_PORTS: NetworkServerBlock = network_server_block(socket_contract::NO_PORT_GRANT);
+pub const NO_PORTS: NetworkServerBlock = network_server_block(moho_abi::socket::NO_PORT_GRANT);
 
-/// The block of a net server that may open the ports `grant` packs (`socket_contract::listen_grant`,
-/// `socket_contract::udp_bind_grant`).
+/// The block of a net server that may open the ports `grant` packs (`moho_abi::socket::listen_grant`,
+/// `moho_abi::socket::udp_bind_grant`).
 ///
 /// Name: provisional, minted 2026-12-02 (UTC) by milestone/1202-device-hand-off.
 pub const fn network_server_block(grant: u64) -> NetworkServerBlock {
@@ -418,7 +418,7 @@ fn spawn_net_server(
                 maps: &maps[..map_count],
                 windows: &windows[..window_count],
             },
-            socket_contract::stack_slots::OWN_ADDRESS_SPACE_SLOT,
+            moho_abi::socket::stack_slots::OWN_ADDRESS_SPACE_SLOT,
         )
     })
     .expect("could not spawn the net server")
@@ -739,7 +739,7 @@ const STD_NET_STACK_PAGES: u64 = 32;
 /// The client gets the std slots (heap untyped at 0, stdout at 1) plus the `Stack` endpoint's
 /// `WRITE` at 2 and a budget for per-socket shared frames at 3; without 2 and 3 the same binary runs
 /// its offline transcript. `block` decides whether `std::net::TcpListener::bind` may succeed:
-/// `socket_contract::NO_PORT_GRANT` answers `PermissionDenied` for every port.
+/// `moho_abi::socket::NO_PORT_GRANT` answers `PermissionDenied` for every port.
 ///
 /// Returns the program's stdout endpoint, its thread (so a test can tell a dead program from a busy
 /// one) and what ends the service, or `None` if no NIC is attached or the IOMMU refuses it. See

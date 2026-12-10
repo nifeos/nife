@@ -4,12 +4,12 @@
 //! standard library exerciser, the package-source client and the kernel tests. They are a test
 //! harness's facts, not part of the socket contract. The host's copy of the inbound gate's facts is
 //! deliberately not here: the host side spells them again, so the gate proves two independently
-//! written sides agree. Its one development dependency is `socket_contract`, whose grants it is checked against.
+//! written sides agree. Its one development dependency is `moho_abi::socket`, whose grants it is checked against.
 //!
 //! Not published: nothing outside this tree has a reason to read it.
 //!
 //! Name: provisional, minted 2026-11-19 (UTC) by lane 1108-renames-scope; the crate holds what
-//! `socket_contract` held as its `fixture` module. Considered `socket_test_fixture`, which repeats
+//! `moho_abi::socket` held as its `fixture` module. Considered `socket_test_fixture`, which repeats
 //! what `fixture` already says, and followed `file_system_fixture`. Calef names crates.
 
 /// The port the inbound gate listens on, and the guest side of the runners' `hostfwd`. Both
@@ -72,7 +72,7 @@ pub const PACKAGE_PEER_HOST: &str = "10.0.2.9";
 
 #[cfg(test)]
 mod tests {
-    use socket_contract::{NO_PORT_GRANT, listen_grant, listen_grant_allows};
+    use moho_abi::socket::{NO_PORT_GRANT, listen_grant, listen_grant_allows};
 
     use super::*;
 

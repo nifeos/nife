@@ -102,8 +102,8 @@ SERVED_TABLE = 'crates/system_initializer/src/served_interfaces.rs'
 # interface is a service's, judged at connect. A new interface the progenitor or kernel provides
 # joins both this set and `SERVED`.
 PROVIDED = {
-    'capability_manifest_note', 'moho_abi::counter_frequency', 'current_cpu_contract',
-    'moho_abi::environment', 'moho_abi::grant', 'moho_abi::program_argument', 'user_mode_runtime',
+    'capability_manifest_note', 'moho_abi::counter_frequency', 'moho_abi::current_cpu',
+    'moho_abi::environment', 'moho_abi::grant', 'moho_abi::program_argument', 'moho_abi::program_start',
     'moho_abi::interfaces_note', 'base_digest_contract', 'startup_page_contract',
     'boot_information_contract',
 }
@@ -120,7 +120,6 @@ OWED = {}
 # gives the module its `INTERFACE_ID`: while an entry's module carries one, the check fails.
 PENDING = {
     'moho_abi::audio_output',
-    'moho_abi::universal_serial_bus_transfer',
 }
 
 # Interfaces folded into a module of `moho_abi` by ruling 03b (2026-12-01 UTC) of milestone 1129
@@ -141,6 +140,9 @@ FOLDED = {
     'moho_abi::grant': 'grant_contract',
     'moho_abi::interfaces_note': 'interfaces_note',
     'moho_abi::terminal': 'terminal_contract',
+    'moho_abi::current_cpu': 'current_cpu_contract',
+    'moho_abi::socket': 'socket_contract',
+    'moho_abi::program_start': 'user_mode_runtime',
 }
 
 # Linked crates that define no run-time format another released part reads: a Rust API only.
@@ -156,6 +158,8 @@ NOT_A_FORMAT = {
         'UEFI\'s on-disk table, whose revision the header carries; nife does not own the format',
     'master_boot_record':
         'the IBM PC\'s sector 0, a format nife does not own; read and written only through the disk',
+    'user_mode_runtime':
+        'the runtime a program starts in; the entry layout it implements is moho_abi::program_start\'s',
 }
 
 PATH = r'[a-z_][a-z0-9_]*(?:::[a-z_][a-z0-9_]*)*'

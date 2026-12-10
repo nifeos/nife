@@ -177,7 +177,7 @@ const RECLAIM_ATTEMPTS: usize = 64;
 /// loop whenever DHCP answers (milestone 1180 (the boot takes its DHCP lease when it comes)), and a
 /// client's `CALL` before then waits in the stack's queue. The endowment is
 /// `kernel::user::virtual_io_service::wire_net_server`'s, slot for slot, with
-/// `socket_contract::NO_PORT_GRANT`. The caller deletes the trio and `report`; this deletes
+/// `moho_abi::socket::NO_PORT_GRANT`. The caller deletes the trio and `report`; this deletes
 /// everything else it made but the endpoint. Failures trap: one means the boot's arithmetic is
 /// wrong.
 pub(super) fn build_net_stack(
@@ -221,12 +221,12 @@ pub(super) fn build_net_stack(
             // its own address space, so `CLOSE` can take a socket's page back.
             placed: &[
                 (
-                    socket_contract::stack_slots::MINTING_ENDPOINT_SLOT,
+                    moho_abi::socket::stack_slots::MINTING_ENDPOINT_SLOT,
                     stack,
                     moho_abi::rights::WRITE | moho_abi::rights::GRANT,
                 ),
                 (
-                    socket_contract::stack_slots::OWN_ADDRESS_SPACE_SLOT,
+                    moho_abi::socket::stack_slots::OWN_ADDRESS_SPACE_SLOT,
                     supervision_contract::CHILDS_OWN_SPACE,
                     moho_abi::rights::WRITE,
                 ),
@@ -240,7 +240,7 @@ pub(super) fn build_net_stack(
         child,
         NET_STACK_ROLE_SERVER,
         direct_memory_access_phys,
-        socket_contract::NO_PORT_GRANT,
+        moho_abi::socket::NO_PORT_GRANT,
     ));
     capability_delete(budget);
     stack
@@ -273,7 +273,7 @@ pub(super) struct IdleResolver {
 }
 
 impl IdleResolver {
-    /// **Start it asking `name_server`**, the lease's, in `socket_contract::lease`'s encoding, on
+    /// **Start it asking `name_server`**, the lease's, in `moho_abi::socket::lease`'s encoding, on
     /// port 53 over UDP (TCP when a reply is truncated). Returns its unbadged endpoint, which this
     /// process keeps: each resolving job's badged copy is minted from it, and the grant and the
     /// forget are sent through it. `None` when the lease named no name server, and then the child
@@ -286,7 +286,7 @@ impl IdleResolver {
     pub(super) fn start(self, name_server: u64) -> Option<u64> {
         use domain_name_resolution_contract::endowment;
         let Ok(server) =
-            socket_contract::lease::Ipv4::decode(name_server).map(|address| address.octets())
+            moho_abi::socket::lease::Ipv4::decode(name_server).map(|address| address.octets())
         else {
             process_builder::forget_thread_control_block(self.child.tcb);
             capability_delete(self.service);
