@@ -114,6 +114,10 @@ Loom is a dependency only under `--cfg loom`, so no ordinary build resolves or c
   tests, is the fence's checker.
 - The crate's Kani harness builds its lock with the non-`const` twin the loom build uses, because
   Kani 0.68 stops with an internal error on the constant arrays the `const` one builds at run time.
+- Kani reports one of the 713 checks of
+  `the_line_admits_one_holder_in_join_order_and_the_fast_path_passes_nobody` as unreachable. Which
+  check it is, and whether it is an assertion the harness never reaches (a vacuous proof of that
+  property) or a branch of the standard library the model cannot take, is not yet established.
 
 ## Minimum Rust version
 
