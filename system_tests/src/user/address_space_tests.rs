@@ -11,6 +11,9 @@ use super::*;
 use crate::arch::exceptions::USER_FAULTS;
 use crate::arch::timer;
 use crate::sched;
+use crate::testing::{
+    EveryCoreTickBudget, WAIT_ON_EVERY_CORE_BACKSTOP_SECONDS, WAIT_ON_EVERY_CORE_SECONDS,
+};
 
 /// **The milestone 15 witness: address spaces stay apart with NO flush on switch.**
 ///
@@ -450,17 +453,23 @@ fn an_installed_space_stays_installed_across_a_timer_tick() {
 ///
 /// The assertion is exact in the direction this test owns: a leaked frame keeps `used` above
 /// the baseline forever and fails. Approximate there would have hidden the milestone 6 bug.
+///
+/// The test waits on one event per subject, its `ThreadId` leaving the thread table, and reads
+/// the frame count once, after the last. The reaper drops a corpse's stack, thread page and address
+/// space before it removes the corpse from the table (`process::reap_corpse`), so a subject that is
+/// gone has already given back everything it held, on whichever core reaped it. Nothing in the
+/// claim waits on a clock: a leak fails on that one read. Only the wait for the reap has a bound,
+/// [`wait_until_reaped`]'s.
+///
+/// Falsification: replayable `system_tests/falsifications/user.address_space_tests.a_dead_user_thread_frees_its_whole_address_space.patch`
 #[test_case]
 fn a_dead_user_thread_frees_its_whole_address_space() {
     let used = || crate::memory::stats().expect("no allocator").used_frames;
 
     // Warm up first: the first user thread pays for page tables in untouched kernel VA, and the
-    // steady state is what must hold. Snapshot the fault count BEFORE each spawn, or a fast fault
-    // lands in the gap and the wait times out. Subjects go to THIS core (DECISIONS §28 scatters
-    // `spawn`): a thread's frames are freed by `finish_switch` on whichever core reaps it, after it
-    // leaves the thread table and outside IPC_TABLES, so only on this core do fault, reap and free
-    // happen under the test's own yields and keep `used()` exact. This tests the reaper, not
-    // placement.
+    // steady state is what must hold. Subjects go to this core (DECISIONS §28 scatters `spawn`), so
+    // their turns are taken under the test's own yields. Placement is a hint and the claim does not
+    // depend on it: the reap frees before it removes, on any core.
     let here = crate::cpu::id();
     let image = kernel_test_subject_image();
     let kernel_addr = a_kernel_address();
@@ -480,58 +489,75 @@ fn a_dead_user_thread_frees_its_whole_address_space() {
         })
     };
 
-    // Each `kernel_test_subject` instance's reap is proven by `is_thread_present` on ITS ThreadId,
-    // not by `thread_count()` returning to a baseline sampled at the top of the test. The count is
-    // the whole table, so a baseline taken while an earlier test's teardown is still in flight is a
-    // number the system moves on its own; the per-ThreadId wait is immune to neighbours by
-    // construction. Same fix as the reap wait in
-    // `reclaim_frees_a_started_then_exited_childs_regions`; see nifeos/record:notes/load-sensitive-assertions.md.
-    let f0 = USER_FAULTS.load(Ordering::Relaxed);
-    let warmup = kernel_test_subject_here().expect("spawn failed");
-    assert!(wait_for(|| USER_FAULTS.load(Ordering::Relaxed) > f0));
-    assert!(wait_for(|| !sched::is_thread_present(warmup)));
+    // Each subject is asked about by its own `ThreadId`, not by `thread_count()` against a
+    // baseline: the count is the whole table, which an earlier test's teardown can still be moving.
+    // The fault count is read once the subject is gone. `user_fault` counts before the kill, so a
+    // subject that left without raising it left some other way than the fault this test sets up.
+    let spawn_and_reap = |what: &str| {
+        let faults_before = USER_FAULTS.load(Ordering::Relaxed);
+        let subject = kernel_test_subject_here().expect("spawn failed");
+        wait_until_reaped(what, subject);
+        let faults = USER_FAULTS.load(Ordering::Acquire);
+        assert!(
+            faults > faults_before,
+            "{what} was reaped without the user fault it was spawned to take (fault count \
+             {faults_before} before it and {faults} after)",
+        );
+    };
+    spawn_and_reap("the warm-up subject");
 
-    // Sample the baseline only once `used()` has STOPPED MOVING. The warm-up's space is freed by
-    // `finish_switch` on whatever core ran it (§28 (SMP placement)), a beat after its ThreadId
-    // stops resolving; a baseline sampled in that window is too high: `used()` settles below it,
-    // which reads as a negative leak. Two agreeing samples a yield apart mean nothing is in flight;
-    // `wait_for`'s deadline bounds it.
-    let mut last = used();
-    let settled = wait_for(|| {
-        sched::yield_now();
-        let now = core::mem::replace(&mut last, used());
-        now == last
-    });
-    assert!(
-        settled,
-        "frame accounting never settled before the baseline"
-    );
-    let before = last;
-
+    // The warm-up's frames went back before its `ThreadId` stopped resolving, so the baseline is
+    // read at once. A frame an earlier test's teardown frees after this read makes the final count
+    // lower, which `<=` accepts.
+    let before = used();
     for _ in 0..4 {
-        let f = USER_FAULTS.load(Ordering::Relaxed);
-        let kernel_test_subject = kernel_test_subject_here().expect("spawn failed");
-        assert!(wait_for(|| USER_FAULTS.load(Ordering::Relaxed) > f));
-        assert!(wait_for(|| !sched::is_thread_present(kernel_test_subject)));
+        spawn_and_reap("a subject");
     }
-
-    // Wait for `used()` to come back rather than reading it once: `spawn_on` is a hint (DECISIONS
-    // §28), so a stolen subject's frames are freed on another core a beat after its ThreadId goes.
-    // A real leak never gives them back, so the wait times out. `<=`, not `==`: another test's
-    // teardown may free frames inside this window. The message prints `seen`, the count the wait
-    // decided on: `wait_for` re-evaluates once past its deadline, so on a timeout `seen > before`
-    // by construction, where a fresh sample could print zero or a negative count. See
-    // nifeos/record:notes/load-sensitive-assertions.md and nifeos/record:notes/system-test-modules/address-space-tests.md.
-    let mut seen = before;
-    let came_back = wait_for(|| {
-        seen = used();
-        seen <= before
-    });
+    let after = used();
     assert!(
-        came_back,
+        after <= before,
         "four user address spaces came and went and {} frames did not come back",
-        seen - before,
+        after - before,
     );
+}
+
+/// **Wait until `subject` has left the thread table**, failing with `what` in the message if it
+/// cannot get there.
+///
+/// The bound is guest progress, not a clock alone. Two seconds of ticks on every online core
+/// ([`EveryCoreTickBudget`]) end the wait for a subject that is `Blocked` or `Dead`, the two states
+/// from which an unsupervised faulting subject never reaches its reap. A subject still `Embryo`,
+/// `Ready`, `Running` or `Finished` is on its way, and the wait runs on to the 20 s backstop. Under
+/// TCG on an oversubscribed host both cores can take their two seconds of ticks before the subject
+/// has had its first turn, and a counter deadline of two seconds failed exactly that way.
+fn wait_until_reaped(what: &str, subject: crate::thread::ThreadId) {
+    use crate::thread::State;
+    let mut budget = EveryCoreTickBudget::new(
+        (WAIT_ON_EVERY_CORE_SECONDS * timer::TICK_HERTZ) as u32,
+        WAIT_ON_EVERY_CORE_BACKSTOP_SECONDS,
+    );
+    loop {
+        let Some(disposition) = sched::thread_death_disposition(subject) else {
+            return;
+        };
+        if budget.is_expired() {
+            let on_its_way = matches!(
+                disposition.state,
+                State::Embryo | State::Ready | State::Running | State::Finished
+            );
+            if budget.is_past_backstop() || !on_its_way {
+                // One more look: the reap may have landed during the sample.
+                if let Some(disposition) = sched::thread_death_disposition(subject) {
+                    panic!(
+                        "{what} was never reaped; it was {:?} when the wait ended: {budget}",
+                        disposition.state,
+                    );
+                }
+                return;
+            }
+        }
+        sched::yield_now();
+    }
 }
 
 /// **Milestone 19b: a user-built address space is a first-class citizen of every memory
