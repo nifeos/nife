@@ -833,8 +833,7 @@ fn parse_hex(bytes: &[u8]) -> Option<Digest> {
 /// **The command-line word that frees named drivers to run with nothing confining their device's
 /// memory access**, `nife.unconfined_dma=xhci,gmac`: a comma-separated list of driver classes. A
 /// driver whose class is not on it refuses an unconfined device whatever else is true (the
-/// architect's ruling of 2026-12-09 (UTC) on §86 (whether an NVMe driver can leave the kernel),
-/// appendix "without an IOMMU"). Only the loader's owner writes a command line, so a line without
+/// architect's ruling of 2026-12-09 (UTC) on running a driver unconfined). Only the loader's owner writes a command line, so a line without
 /// the word frees nothing.
 ///
 /// Name: provisional, minted 2026-12-09 (UTC) by milestone/163-port0-vl805-two-host-pcie. The word's
