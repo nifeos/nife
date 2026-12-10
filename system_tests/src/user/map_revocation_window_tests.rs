@@ -301,10 +301,7 @@ fn a_sweep_inside_a_map_into_leaves_no_mapping() {
              had started after it",
         );
 
-        let deadline = crate::arch::timer::now() + crate::arch::timer::frequency();
-        while sched::reclaim_region(space_region).is_err() && crate::arch::timer::now() < deadline {
-            sched::yield_now();
-        }
+        let _ = wait_for(|| sched::reclaim_region(space_region).is_ok());
         sweep.clean_up(frames);
     }
 }

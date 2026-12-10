@@ -213,10 +213,7 @@ fn a_revoke_inside_a_capability_insert_leaves_the_embryo_no_copy() {
         ANSWER.load(Ordering::SeqCst),
     );
 
-    let deadline = crate::arch::timer::now() + crate::arch::timer::frequency();
-    while sched::reclaim_region(embryo_region).is_err() && crate::arch::timer::now() < deadline {
-        sched::yield_now();
-    }
+    let _ = wait_for(|| sched::reclaim_region(embryo_region).is_ok());
     crate::memory_region::destroy(frames);
 }
 

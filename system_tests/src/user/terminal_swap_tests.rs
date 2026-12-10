@@ -296,14 +296,10 @@ fn a_hung_terminal_is_noticed_within_the_bound_and_replaced_without_its_state() 
         sched::ipc_send(report, [TYPIST, 0, gone as u64]);
     })
     .expect("could not spawn the typist");
-    let deadline = crate::arch::timer::now() + crate::arch::timer::frequency();
-    while !CONSOLE_HOLDING.load(Ordering::Acquire) {
-        assert!(
-            crate::arch::timer::now() < deadline,
-            "the typist's echo never reached the console, so line_editor did not hang"
-        );
-        sched::yield_now();
-    }
+    assert!(
+        wait_for(|| CONSOLE_HOLDING.load(Ordering::Acquire)),
+        "the typist's echo never reached the console, so line_editor did not hang"
+    );
 
     let swapped = sched::ipc_call(t.swap, [s::SWAP, 0]);
     assert_eq!(
