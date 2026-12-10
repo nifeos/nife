@@ -1601,9 +1601,12 @@ fn a_resumed_sweep_removes_adjacent_victims_in_slot_order() {
 /// slot 0, so the rescan examines 64 * 65 / 2 + 64 * 2 = 2,208 entries and the resumed sweep 128.
 /// The measure is the number of times the `doomed` predicate runs, which is deterministic, so no
 /// clock and no host load enters the assertion. The loops follow the region sweeps in
-/// `reap_region_objects` and `reap_region_notifications`. Each variant runs in its own frame,
-/// because a table is kilobytes and the kernel stack is not deep
-/// (nifeos/record:notes/stack-high-water.md).
+/// `reap_region_objects` and `reap_region_notifications` around the kernel's own `next_slot_in`.
+/// Each variant runs in its own frame, because a table is kilobytes and the kernel stack is not
+/// deep (nifeos/record:notes/stack-high-water.md).
+///
+/// BUGS: it does not drive those two sweeps, so one that stopped advancing its own cursor would
+/// still pass here; a defect in `next_slot_in`, which both call, goes red.
 ///
 /// Name: provisional (lane maintainer/resumed-sweep-count-not-ticks, 2026-12-10 UTC).
 ///
