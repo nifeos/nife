@@ -10,9 +10,8 @@
 //! (`kernel/locking/qspinlock.c`): a held bit and the slot of the last taker in line (the tail).
 //!
 //! - **The fast path.** A taker compare-and-swaps the word from zero to held, which succeeds only
-//!   when nobody holds the lock and nobody is in line, so it never passes a waiter. A release
-//!   clears the held bit with one read-modify-write that cannot fail, and wakes nobody unless the
-//!   word it replaced had a tail. Neither touches a node.
+//!   when nobody holds the lock and nobody is in line, so it never passes a waiter. A release with
+//!   nobody in line compare-and-swaps held back to zero. Neither touches a node.
 //! - **The line.** Any other taker writes its slot into the tail and links its node behind the
 //!   previous tail's. The head of the line waits for the held bit to clear, sets it, and hands the
 //!   front to the taker behind it, who has waited on its own node.
@@ -559,8 +558,8 @@ impl<T: ?Sized, P: Parking, const SLOTS: usize> QueueLock<T, P, SLOTS> {
             // The head's half of the handshake: write `head_parked`, fence, read the held bit.
             parked = true;
             self.head_parked.store(slot_word(slot), Ordering::Relaxed);
-            // PAIR: `release_to_line`'s fence(SeqCst), between `release`'s clearing of the held bit
-            // and its `head_parked` load.
+            // PAIR: `release_to_line`'s fence(SeqCst), between its clearing of the held bit and its
+            // `head_parked` load.
             fence(Ordering::SeqCst);
             if let Some(word) = self.released() {
                 break word;
@@ -623,31 +622,35 @@ impl<T: ?Sized, P: Parking, const SLOTS: usize> QueueLock<T, P, SLOTS> {
         }
     }
 
-    /// **Release the lock**: clear the held bit, keeping the tail. With nobody in line the word is
-    /// then zero and nobody needs waking: a taker that joins after this clearing reads the cleared
-    /// bit when it looks. With anyone in line, [`release_to_line`](Self::release_to_line) wakes
-    /// the head if it parked.
+    /// **Release the lock.** With nobody in line, the word goes from held to zero and nobody needs
+    /// waking: a taker that joins after this exchange reads the cleared bit when it looks. With
+    /// anyone in line, [`release_to_line`](Self::release_to_line).
     ///
-    /// One read-modify-write that cannot fail (an `amoand` on riscv64, an `ldclr` on aarch64 with
-    /// the Large System Extensions), not a compare-and-swap loop: the word it returns says whether
-    /// anyone is in line. Takers joining change the tail meanwhile, so it cannot be a store.
+    /// One compare-and-swap, not a `fetch_and` of the held bit. The `fetch_and` would also need
+    /// only one atomic step, but x86_64 has no instruction that clears bits and returns the old
+    /// word, so it compiles there to a load and a compare-and-swap loop, which is longer.
     #[inline(always)]
     fn release(&self, handshake: Handshake) {
         // Release: publish everything this holder wrote to the next holder's Acquire.
-        let before = self.word.fetch_and(!HELD, Ordering::Release);
-        if before != HELD {
+        if self
+            .word
+            .compare_exchange(HELD, 0, Ordering::Release, Ordering::Relaxed)
+            .is_err()
+        {
             self.release_to_line(handshake);
         }
     }
 
-    /// **Wake the head of the line if it parked**, once [`release`](Self::release) has cleared the
-    /// held bit with a line behind it. Out of line and cold for the reason
-    /// [`take_in_line`](Self::take_in_line) is. `handshake` is a parameter only so the
-    /// falsification model can drop the fence.
+    /// **Release the lock to the head of the line, and wake it if it parked.** Out of line and
+    /// cold for the reason [`take_in_line`](Self::take_in_line) is. `handshake` is a parameter only
+    /// so the falsification model can drop the fence.
     #[cold]
     #[inline(never)]
     fn release_to_line(&self, handshake: Handshake) {
-        // The releaser's half of the handshake: clear the held bit (in `release`), fence, read
+        // Release, as in `release`. Takers joining change the tail meanwhile, so this is a
+        // read-modify-write, not a store.
+        self.word.fetch_and(!HELD, Ordering::Release);
+        // The releaser's half of the handshake: clear the held bit (above), fence, read
         // `head_parked`.
         if handshake == Handshake::Fenced {
             // PAIR: `wait_for_release`'s fence(SeqCst), between its `head_parked` store and its
