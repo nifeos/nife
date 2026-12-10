@@ -98,12 +98,13 @@ fn maps(root: u64, va: u64) -> Option<u64> {
     crate::arch::mmu::translate_at(root, va).map(|(pa, _)| pa)
 }
 
-/// Every `va` the space's mapping record lists, through `LIST`'s own engine. Needs `ENUMERATE`,
-/// so it is asked through a second, viewer-only capability.
+/// Every `va` the space's tables map, through `LIST`'s own engine. Needs `ENUMERATE`, so it is
+/// asked through a second, viewer-only capability. A gap answer only moves the cursor.
 fn listed(name_slot: u64) -> [Option<u64>; 4] {
     let mut out = [None; 4];
+    let mut n = 0;
     let mut cursor = 0;
-    for row in out.iter_mut() {
+    loop {
         let mut fr = TrapFrame::for_user_entry(0, 0, [0; 4]);
         let next = invoke(
             &mut fr,
@@ -117,10 +118,16 @@ fn listed(name_slot: u64) -> [Option<u64>; 4] {
         if next == 0 {
             return out;
         }
-        *row = Some(fr.arg(1));
+        if fr.arg(2) != crate::system_call::UNMAPPED_GAP {
+            assert!(
+                n < out.len(),
+                "the listing outgrew this test's buffer, so it is not the space"
+            );
+            out[n] = Some(fr.arg(1));
+            n += 1;
+        }
         cursor = next as u64;
     }
-    panic!("the listing outgrew this test's buffer, so it is not the space");
 }
 
 /// **`UNMAP` takes exactly one page, and the frame capability survives it.**
@@ -174,6 +181,11 @@ fn unmap_takes_one_page_and_the_frame_capability_survives_it() {
     assert_eq!(
         listed(viewer),
         [Some(NEXT), None, None, None],
+        "the listing disagrees with the tables after UNMAP",
+    );
+    assert!(
+        !crate::revoke::records_mapping_at(root, VA)
+            && crate::revoke::records_mapping_at(root, NEXT),
         "the mapping record disagrees with the tables after UNMAP",
     );
 

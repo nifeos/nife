@@ -58,19 +58,9 @@ fn spent(region: u64) -> u64 {
     crate::memory_region::usage(region).map_or(0, |(spent, _)| spent)
 }
 
-/// Does `root`'s mapping log list `va`?
+/// Does `root`'s mapping log hold a record for `va`?
 fn listed(root: u64, va: u64) -> bool {
-    let mut cursor = 0;
-    loop {
-        let crate::revoke::Listing::Entry(next, at, _) = crate::revoke::list_mapping(root, cursor)
-        else {
-            return false;
-        };
-        if at == va {
-            return true;
-        }
-        cursor = next;
-    }
+    crate::revoke::records_mapping_at(root, va)
 }
 
 /// What the mapper saw, one round at a time.

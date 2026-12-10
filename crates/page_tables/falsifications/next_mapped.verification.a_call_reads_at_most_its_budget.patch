@@ -1,0 +1,24 @@
+Falsifies `page_tables::next_mapped::verification::a_call_reads_at_most_its_budget`.
+
+The defect: the walk checks its budget after the read rather than before it, an off-by-one that
+looks like the same test. A call then reads one entry more than it was given, so a listing's
+worst case is no longer the number the kernel names, and a budget sized to one table's worth of
+reads spills into a second.
+
+Expected to fail: `assert!(reads <= budget)`, for a set of tables with no page in reach of the
+cursor, where the walk spends its whole budget and one read more.
+
+Replayed red on 2026-12-10 (UTC) by milestone/1248-list-cursor-is-a-user-address.
+
+diff --git a/crates/page_tables/src/next_mapped.rs b/crates/page_tables/src/next_mapped.rs
+--- a/crates/page_tables/src/next_mapped.rs
++++ b/crates/page_tables/src/next_mapped.rs
+@@ -68,7 +68,7 @@
+         if virtual_address >= F::LOW_HALF_MAPPING_END {
+             return Ok(NextMapped::End);
+         }
+-        if examined == budget {
++        if examined > budget {
+             return Ok(NextMapped::Gap {
+                 resume: virtual_address,
+             });
