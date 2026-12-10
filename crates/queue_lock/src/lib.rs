@@ -565,14 +565,21 @@ mod tests {
     use super::*;
 
     /// Every body runs on a worker with a deadline: `lock` waits until it is released, so a mutant
-    /// that breaks the release or loses a wake-up would hang the suite rather than fail it.
+    /// that breaks the release or loses a wake-up would hang the suite rather than fail it. Three
+    /// seconds is over ten times the slowest of these bodies, and short enough that the suite's hangs
+    /// together fail inside the mutation gate's 20-second test timeout.
     fn bounded(what: &str, body: impl FnOnce() + Send + 'static) {
+        bounded_for(what, Duration::from_secs(3), body);
+    }
+
+    /// [`bounded`] with its own deadline, for the one body that takes seconds.
+    fn bounded_for(what: &str, deadline: Duration, body: impl FnOnce() + Send + 'static) {
         let (sender, receiver) = mpsc::channel();
         thread::spawn(move || {
             body();
             let _ = sender.send(());
         });
-        match receiver.recv_timeout(Duration::from_secs(10)) {
+        match receiver.recv_timeout(deadline) {
             Ok(()) => {}
             Err(RecvTimeoutError::Disconnected) => {
                 panic!("{what}: the body panicked; its own message is above")
@@ -906,7 +913,8 @@ mod tests {
     /// spins. Four slots, 20,000 takes each.
     #[test]
     fn contending_threads_that_park_lose_no_update() {
-        bounded("contention with parking", || {
+        // About 3 s unoptimized on its own; four times that before it counts as a hang.
+        bounded_for("contention with parking", Duration::from_secs(12), || {
             const SLOTS: usize = 4;
             const TAKES: u64 = 20_000;
             let parking = Arc::new(ThreadParking::new(SLOTS, 64));
