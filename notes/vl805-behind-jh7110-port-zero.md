@@ -33,6 +33,6 @@ Read in Linux v6.12, `drivers/usb/host/xhci-pci.c` and `xhci-mem.c`:
 - With no IOMMU, nife refuses the controller unless the owner's word holds and either a bench
   proof exists or the image is a bench probe for the driver (`unconfined_device`). The proof table
   has no `usb_host` entry for the VisionFive 2, so only a `usb_host_probe` build runs the
-  controller, and it logs the run as UNPROVEN. That run is how the entry is earned. The owner's
+  controller, and it logs the run as UNPROVEN. That run earns the entry. The owner's
   word is `nife.unconfined=usb_host` on the U-Boot `bootargs` line, beside `nife.progenitor=` and
   `nife.base=`, for example `setenv bootargs "${bootargs} nife.unconfined=usb_host"`.

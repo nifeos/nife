@@ -354,7 +354,7 @@ mod tests {
 
     /// **A probe image admits only the driver it is a probe for, only with the owner's word, and
     /// logs it unproven**: a driver with no proof entry on a board with none runs under the
-    /// marker, and its neighbour does not.
+    /// marker, and a driver beside it does not.
     #[test_case]
     fn a_probe_image_admits_its_driver_unproven_with_the_owners_word_alone() {
         for (word, want) in [
