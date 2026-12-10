@@ -170,6 +170,7 @@ program_argument_contract	shared	retired
 program_asks	userspace	components,fixtures
 program_table	shared	components,fixtures,jig,kernel,std_exerciser
 ps	userspace	components,fixtures
+queue_lock	host	-
 regions	kernel	retired
 rsext4_volume	host	-
 screen_console	shared	components,fixtures,kernel,uefi_loader
