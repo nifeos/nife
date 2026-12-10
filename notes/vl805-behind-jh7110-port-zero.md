@@ -31,8 +31,8 @@ Read in Linux v6.12, `drivers/usb/host/xhci-pci.c` and `xhci-mem.c`:
   swizzle: mainline's `jh7110.dtsi` gives sources 56 (port 0) and 57 (port 1). No board has
   confirmed either number (`jh7110_intx_source`).
 - With no IOMMU, nife refuses the controller unless the owner's word and a bench proof both hold
-  (`unconfined_device`). The proof table has no `usb_host` entry for the VisionFive 2, so the
-  controller is refused today, and a bench run of it needs the gate passed first. The owner's
+  (`unconfined_device`). The proof table has no `usb_host` entry for the VisionFive 2, so nife
+  refuses the controller today, and a bench run of it has to get past the gate first. The owner's
   word is the `nife.unconfined=usb_host` entry on the U-Boot `bootargs` line, beside
   `nife.progenitor=` and `nife.base=`, for example
   `setenv bootargs "${bootargs} nife.unconfined=usb_host"`.
