@@ -4388,6 +4388,17 @@ PINNED = {
     # The protocol itself. `&mut self` is not a detail of the signature, it is the whole argument.
     ("RegionTable", "claim_for_destroy", "&mut self"),
     ("RegionTable", "return_to_parent", "&mut self"),
+    # Decision 0321's closing mark and subtree reclaim. `close` only sets a mark nothing clears,
+    # so its answer cannot go stale. `close_childless` answers "childless" and marks in one borrow,
+    # and the mark refuses every split below, so the answer stays true until the claim re-decides
+    # it. `remove_deepest_descendant` decides and removes in one borrow, as `claim_for_destroy`
+    # does, frees no pages (they stay in the closed root's run, freed by the root's claim) and
+    # refuses a descendant a concurrent claim holds. `DescendantRemoval` is its answer. loom runs
+    # all three (`interleavings.rs`, the two closing harnesses).
+    ("RegionTable", "close", "&mut self"),
+    ("RegionTable", "close_childless", "&mut self"),
+    ("RegionTable", "remove_deepest_descendant", "&mut self"),
+    ("-", "DescendantRemoval", "enum"),
 }
 
 # The functions in the kernel module that may hand a region's pages back to the frame allocator:

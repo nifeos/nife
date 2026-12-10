@@ -8,11 +8,10 @@ Expected to fail: the harness's `assert!(counts.within_ceilings, "past a ceiling
 from the grandchild of a child at its ceiling.
 
 diff --git a/crates/memory_regions/src/table/region_table.rs b/crates/memory_regions/src/table/region_table.rs
-index cb761d51e0..8c3ba5f9c8 100644
 --- a/crates/memory_regions/src/table/region_table.rs
 +++ b/crates/memory_regions/src/table/region_table.rs
-@@ -199,10 +199,7 @@ impl<const N: usize> RegionTable<N> {
-             if r.live.0[k] >= r.ceilings.0[k] {
+@@ -204,10 +204,7 @@ impl<const N: usize> RegionTable<N> {
+             if r.closing || r.live.0[k] >= r.ceilings.0[k] {
                  return false;
              }
 -            at = r.parent;

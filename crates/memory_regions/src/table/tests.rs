@@ -744,3 +744,128 @@ fn the_nearest_ancestor_at_its_ceiling_is_the_one_named() {
         "the region itself at its ceiling is zero levels up"
     );
 }
+
+/// A closing region refuses every object creation and split in it and below it, and moves
+/// nothing doing so, while a frame run still carves.
+#[test]
+fn a_closing_region_refuses_creation_below_it_and_moves_nothing() {
+    let mut t = RegionTable::<8>::new();
+    let root = t.insert_root(0x100, 16).unwrap();
+    let child = t.split(root, 8).unwrap();
+    let grandchild = t.split(child, 4).unwrap();
+    assert!(t.close(child));
+    for r in [child, grandchild] {
+        assert!(t.is_closing(r));
+        let state = |t: &RegionTable<8>| {
+            (
+                t.usage(r),
+                t.has_children(r),
+                t.live_and_ceiling(r, Counted::Region),
+                t.live_and_ceiling(r, Counted::Object(ObjectKind::Rendezvous)),
+                t.len(),
+            )
+        };
+        let before = state(&t);
+        assert_eq!(t.retype_object_page(r, ObjectKind::Rendezvous), None);
+        assert_eq!(t.split(r, 1), None);
+        assert_eq!(state(&t), before, "a refusal moved something");
+    }
+    assert!(!t.is_closing(root), "the mark does not reach upward");
+    assert!(t.retype_object_page(root, ObjectKind::Rendezvous).is_some());
+    assert!(t.retype_run(grandchild, 1).is_some(), "a frame run carves");
+    assert!(
+        !t.close(RegionKey::NEVER_MINTED),
+        "a dead name closes nothing"
+    );
+}
+
+/// `DESTROY`'s close leaves a region with children open, so a refused call changes nothing.
+#[test]
+fn a_childless_close_refuses_a_parent_and_marks_nothing() {
+    let mut t = RegionTable::<4>::new();
+    let root = t.insert_root(0x100, 8).unwrap();
+    let child = t.split(root, 4).unwrap();
+    assert_eq!(t.close_childless(root), Some(false));
+    assert!(!t.is_closing(root));
+    assert_eq!(t.close_childless(child), Some(true));
+    assert!(t.is_closing(child));
+    let claim = t.claim_for_destroy(child).unwrap();
+    t.return_to_parent(claim);
+    assert_eq!(t.close_childless(child), None, "a dead name");
+}
+
+/// A subtree reclaim gives every count it held back to the regions above it in one claim, and
+/// leaves its parent with the whole run back and no child.
+#[test]
+fn a_reclaimed_subtree_gives_every_count_back_above_it() {
+    let mut t = RegionTable::<8>::new();
+    let top = t.insert_root(0x100, 32).unwrap();
+    let job = t.split(top, 16).unwrap();
+    let a = t.split(job, 4).unwrap();
+    let b = t.split(job, 4).unwrap();
+    let a1 = t.split(a, 2).unwrap();
+    t.retype_object_page(a1, ObjectKind::Rendezvous).unwrap();
+    t.retype_object_page(b, ObjectKind::Notification).unwrap();
+    t.retype_object_page(job, ObjectKind::Timer).unwrap();
+    assert!(t.close(job));
+    let mut removed = 0;
+    while t.remove_deepest_descendant(job) == Some(DescendantRemoval::Removed) {
+        removed += 1;
+        assert!(t.usage(top).is_some() && t.usage(job).is_some());
+    }
+    assert_eq!(removed, 3);
+    for r in [a, b, a1] {
+        assert_eq!(t.usage(r), None);
+    }
+    t.unpin(job);
+    let claim = t.claim_for_destroy(job).unwrap();
+    assert!(!claim.is_root());
+    t.return_to_parent(claim);
+    for counted in [
+        Counted::Region,
+        Counted::Object(ObjectKind::Rendezvous),
+        Counted::Object(ObjectKind::Notification),
+        Counted::Object(ObjectKind::Timer),
+    ] {
+        assert_eq!(
+            t.live_and_ceiling(top, counted).unwrap().0,
+            0,
+            "{counted:?}"
+        );
+    }
+    assert_eq!(t.usage(top), Some((0, 32)));
+    assert!(!t.has_children(top));
+}
+
+/// A descendant with a run in flight, or one whose child a concurrent claim took and has not yet
+/// returned, holds the subtree reclaim: freeing the run under either frees pages still in use.
+#[test]
+fn a_held_descendant_stops_the_subtree_reclaim() {
+    let mut t = RegionTable::<8>::new();
+    let root = t.insert_root(0x100, 16).unwrap();
+    let child = t.split(root, 8).unwrap();
+    let grandchild = t.split(child, 4).unwrap();
+    let pending = t.claim_for_destroy(grandchild).unwrap();
+    assert!(t.close(root));
+    assert_eq!(
+        t.remove_deepest_descendant(root),
+        Some(DescendantRemoval::Held),
+        "the child still counts a child whose claim is out"
+    );
+    t.return_to_parent(pending);
+    assert!(t.retype_run_in_flight(child, 1).is_some());
+    assert_eq!(
+        t.remove_deepest_descendant(root),
+        Some(DescendantRemoval::Held)
+    );
+    t.end_run_in_flight(child);
+    assert_eq!(
+        t.remove_deepest_descendant(root),
+        Some(DescendantRemoval::Removed)
+    );
+    assert_eq!(
+        t.remove_deepest_descendant(RegionKey::NEVER_MINTED),
+        None,
+        "a dead root"
+    );
+}

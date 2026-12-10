@@ -5,8 +5,8 @@
 //! under §282 (when a file is split, the parent becomes an index).
 
 use super::{
-    CeilingReached, Ceilings, Counted, DestroyClaim, NO_PARENT, ObjectKind, PageUse, Region,
-    RegionKey, Spent,
+    CeilingReached, Ceilings, Counted, DescendantRemoval, DestroyClaim, NO_PARENT, ObjectKind,
+    PageUse, Region, RegionKey, Spent,
 };
 use crate::{DestroyOutcome, coalesced_watermark, destroy_outcome, split_new_watermark};
 
@@ -121,6 +121,7 @@ impl<const N: usize> RegionTable<N> {
                 retyped_to: 0,
                 pinned: false,
                 runs_in_flight: 0,
+                closing: false,
                 parent: NO_PARENT,
                 children: 0,
                 spent: Spent::default(),
@@ -137,7 +138,7 @@ impl<const N: usize> RegionTable<N> {
     ///
     /// `None` if the parent's name is dead, its budget cannot cover the carve (the proved
     /// [`split_new_watermark`] decides), the parent or an ancestor is at its [`Counted::Region`]
-    /// ceiling, or the table is full, and **a refusal moves nothing**: every check runs before
+    /// ceiling or [closing](Self::close), or the table is full, and **a refusal moves nothing**: every check runs before
     /// the parent changes, and the child's slot is taken before the parent's watermark and child
     /// count move, so a split refused for a full table leaves the parent as it found it. The
     /// child's ceilings are fixed here, from its parent's.
@@ -158,6 +159,7 @@ impl<const N: usize> RegionTable<N> {
                 retyped_to: 0,
                 pinned: false,
                 runs_in_flight: 0,
+                closing: false,
                 parent,
                 children: 0,
                 spent: Spent::default(),
@@ -189,8 +191,8 @@ impl<const N: usize> RegionTable<N> {
         true
     }
 
-    /// Whether `name` and every ancestor are under their `counted` ceilings, so one more would
-    /// fit. `false` for a dead name. The walk is bounded by the capacity, since a chain longer
+    /// Whether `name` and every ancestor are under their `counted` ceilings and none is
+    /// [closing](Self::close), so one more would fit. `false` for a dead name. The walk is bounded by the capacity, since a chain longer
     /// than the table would be a cycle, which the split protocol cannot build.
     fn can_charge(&self, key: RegionKey, counted: Counted) -> bool {
         let k = counted.index();
@@ -199,7 +201,7 @@ impl<const N: usize> RegionTable<N> {
             let Some(r) = self.table.get(at) else {
                 return false;
             };
-            if r.live.0[k] >= r.ceilings.0[k] {
+            if r.closing || r.live.0[k] >= r.ceilings.0[k] {
                 return false;
             }
             at = r.parent;
@@ -394,7 +396,7 @@ impl<const N: usize> RegionTable<N> {
     /// about to hold an endpoint.
     ///
     /// `None` on an exhausted or dead region, or when the region or an ancestor is at its `kind`
-    /// ceiling, and **nothing moves** in those cases: no page, no pin and no count, so a caller
+    /// ceiling or [closing](Self::close), and **nothing moves** in those cases: no page, no pin and no count, so a caller
     /// that got no page owes no unpin and no [`release_object`](Self::release_object).
     ///
     /// `kind` is recorded for [`spent`](Self::spent) and counted against every subtree the region
@@ -415,6 +417,149 @@ impl<const N: usize> RegionTable<N> {
         r.spent.objects[kind as usize] += 1;
         r.held[kind as usize] += 1;
         Some(page)
+    }
+
+    /// **Mark a region closing, the first step of every reclaim**, so that from this borrow on no
+    /// [`retype_object_page`](Self::retype_object_page) and no [`split`](Self::split) lands in
+    /// it or in any region below it. Without the mark, a holder of the region's name on another
+    /// core could retype an object into it after the caller's reap had scanned the kernel's
+    /// tables, and the [`unpin`](Self::unpin) before the claim would clear that live object's
+    /// pin.
+    ///
+    /// `false`, marking nothing, for a dead name. Nothing clears the mark: a reclaim the caller
+    /// cannot finish leaves the region closed, so a retry finds nothing new built in it.
+    ///
+    /// ```
+    /// let mut table = memory_regions::RegionTable::<4>::new();
+    /// let root = table.insert_root(0x100, 8).unwrap();
+    /// let child = table.split(root, 4).unwrap();
+    /// assert!(table.close(root));
+    /// assert!(table.split(child, 1).is_none(), "a closing ancestor refuses a split below it");
+    /// assert_eq!(table.retype_run(child, 1), Some(0x100), "a frame run is not refused");
+    /// ```
+    ///
+    /// Name: provisional.
+    pub fn close(&mut self, key: RegionKey) -> bool {
+        let Some(r) = self.table.get_mut(key) else {
+            return false;
+        };
+        r.closing = true;
+        true
+    }
+
+    /// [`close`](Self::close) for a reclaim of the region alone: `Some(false)`, marking nothing,
+    /// when it has live children, which such a reclaim refuses, so a refused call leaves the
+    /// region open. The check and the mark share one borrow, so no split slips between them.
+    /// `None` for a dead name.
+    ///
+    /// Name: provisional.
+    pub fn close_childless(&mut self, key: RegionKey) -> Option<bool> {
+        let r = self.table.get_mut(key)?;
+        if r.children > 0 {
+            return Some(false);
+        }
+        r.closing = true;
+        Some(true)
+    }
+
+    /// Whether this region or a region above it is [closing](Self::close), so no object
+    /// creation or split lands in it. `false` for a dead name. Test-only: an observer answering
+    /// whether a region is closing is a read a caller could hold past its truth, and nothing
+    /// outside the tests needs one (`can_charge` reads the mark inside the borrow that charges).
+    ///
+    /// Name: provisional.
+    #[cfg(all(test, not(loom)))]
+    #[must_use]
+    pub(super) fn is_closing(&self, key: RegionKey) -> bool {
+        let mut at = key;
+        for _ in 0..N {
+            let Some(r) = self.table.get(at) else {
+                return false;
+            };
+            if r.closing {
+                return true;
+            }
+            at = r.parent;
+            if at == NO_PARENT {
+                return false;
+            }
+        }
+        false
+    }
+
+    /// **Remove the deepest live region below `root`**, one step of a subtree reclaim, after the
+    /// caller has closed `root` and torn down every object in its span. The deepest descendant has
+    /// no live child in the table, so the parent links of every region still below `root` stay
+    /// intact for the next step. Its parent's child count drops in this borrow; no live count
+    /// moves anywhere, because `root`'s counts already sum the whole subtree and its
+    /// [`claim_for_destroy`](Self::claim_for_destroy) gives them all back in one ancestor walk.
+    /// The removed region's pages lie in `root`'s run and go back with it.
+    ///
+    /// The removed region's pin is ignored, since the caller's reap tore its objects down and the
+    /// closed `root` refused any new one. [`DescendantRemoval::Held`], removing nothing, when the
+    /// deepest descendant holds a run in flight, or still counts a child that a concurrent claim
+    /// took and has not yet returned: freeing the run under either would free pages a capability
+    /// is about to name or a revoke is still reading. `None` for a dead `root`.
+    ///
+    /// Cost: one scan of the table, walking each entry's parent chain, per call.
+    ///
+    /// ```
+    /// use memory_regions::{DescendantRemoval, RegionTable};
+    ///
+    /// let mut table = RegionTable::<8>::new();
+    /// let root = table.insert_root(0x100, 16).unwrap();
+    /// let child = table.split(root, 8).unwrap();
+    /// let grandchild = table.split(child, 4).unwrap();
+    /// assert!(table.close(root));
+    /// assert_eq!(table.remove_deepest_descendant(root), Some(DescendantRemoval::Removed));
+    /// assert!(table.usage(grandchild).is_none() && table.usage(child).is_some());
+    /// assert_eq!(table.remove_deepest_descendant(root), Some(DescendantRemoval::Removed));
+    /// assert_eq!(table.remove_deepest_descendant(root), Some(DescendantRemoval::NoneLeft));
+    /// assert!(table.claim_for_destroy(root).is_some_and(|claim| claim.pages() == 16));
+    /// ```
+    ///
+    /// Name: provisional.
+    pub fn remove_deepest_descendant(&mut self, root: RegionKey) -> Option<DescendantRemoval> {
+        self.table.get(root)?;
+        let mut deepest: Option<(RegionKey, usize)> = None;
+        for (key, _) in self.table.iter() {
+            if let Some(depth) = self.depth_below(key, root)
+                && deepest.is_none_or(|(_, d)| depth > d)
+            {
+                deepest = Some((key, depth));
+            }
+        }
+        let Some((key, _)) = deepest else {
+            return Some(DescendantRemoval::NoneLeft);
+        };
+        let r = self.table.get(key)?;
+        if r.children > 0 || r.runs_in_flight > 0 {
+            return Some(DescendantRemoval::Held);
+        }
+        let (parent, pages) = (r.parent, r.pages);
+        self.table.remove(key);
+        if let Some(p) = self.table.get_mut(parent) {
+            p.children = p.children.saturating_sub(1);
+            p.spent.children = p.spent.children.saturating_sub(pages);
+        }
+        Some(DescendantRemoval::Removed)
+    }
+
+    /// How many parent links lead from live region `n` up to `ancestor`, or `None` when `n` does
+    /// not descend from it. Bounded by the capacity, for [`descends_from`](Self::descends_from)'s
+    /// reason.
+    fn depth_below(&self, n: RegionKey, ancestor: RegionKey) -> Option<usize> {
+        let mut at = self.table.get(n).map_or(NO_PARENT, |r| r.parent);
+        for depth in 1..=N {
+            if at == NO_PARENT {
+                return None;
+            }
+            if at == ancestor {
+                return Some(depth);
+            }
+            at = self.table.get(at).map_or(NO_PARENT, |r| r.parent);
+        }
+        None
     }
 
     /// **Clear a region's object pin**, after its objects have been torn down. A no-op on a dead
@@ -528,10 +673,14 @@ impl<const N: usize> RegionTable<N> {
             parent: r.parent,
             is_root,
         };
-        // A claimable region has no children, so its subtree is itself: what it still counts, and
-        // the region itself, leave every ancestor in this borrow.
+        // What it still counts leaves every ancestor in this borrow, and so does the region
+        // itself. A claimable region counts no child that a claim of its own did not already give
+        // back, so its region count is that of the descendants
+        // [`remove_deepest_descendant`](Self::remove_deepest_descendant) took: none, unless a
+        // subtree reclaim emptied it.
         let mut gone = r.live;
-        gone.0[Counted::Region.index()] = 1;
+        let regions = &mut gone.0[Counted::Region.index()];
+        *regions = regions.saturating_add(1);
         let mut at = r.parent;
         for _ in 0..N {
             let Some(a) = self.table.get_mut(at) else {

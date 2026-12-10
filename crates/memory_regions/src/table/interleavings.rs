@@ -375,3 +375,137 @@ fn a_parent_is_never_reclaimed_while_its_child_is_returning() {
     PARENT_LOST.assert("an execution in which the parent's claim was refused");
     PARENT_WON.assert("an execution in which the parent's claim ran after the child returned");
 }
+
+/// **A split racing a subtree reclaim either lands before the close and is reclaimed with the
+/// subtree, or is refused** (decision 0321). One thread closes the root, removes every region
+/// below it and claims it; the other splits the root's child. No execution may leave a region
+/// whose pages the root's claim handed back, and loom must reach both orders.
+#[test]
+fn a_split_racing_a_subtree_reclaim_is_reclaimed_with_it_or_refused() {
+    static SPLIT_LANDED: Reached = Reached::new();
+    static SPLIT_REFUSED: Reached = Reached::new();
+
+    loom::model(|| {
+        let table = Arc::new(Mutex::new(RegionTable::<4>::new()));
+        let (root, child) = {
+            let mut t = table.lock().unwrap();
+            let r = t.insert_root(0x5000, 8).unwrap();
+            let c = t.split(r, 4).unwrap();
+            (r, c)
+        };
+
+        let reclaimer = {
+            let table = Arc::clone(&table);
+            thread::spawn(move || {
+                assert!(table.lock().unwrap().close(root));
+                // The kernel revokes the subtree's objects here, lock released.
+                thread::yield_now();
+                loop {
+                    let step = table.lock().unwrap().remove_deepest_descendant(root);
+                    match step {
+                        Some(DescendantRemoval::Removed) => {}
+                        Some(DescendantRemoval::NoneLeft) => break,
+                        other => panic!("nothing else holds the subtree, yet removal said {other:?}"),
+                    }
+                }
+                let claim = table.lock().unwrap().claim_for_destroy(root);
+                assert!(claim.is_some_and(|c| c.is_root()), "the closed root must be claimable");
+            })
+        };
+        let splitter = {
+            let table = Arc::clone(&table);
+            thread::spawn(move || table.lock().unwrap().split(child, 2).is_some())
+        };
+        reclaimer.join().unwrap();
+        let landed = splitter.join().unwrap();
+
+        assert!(
+            table.lock().unwrap().is_empty(),
+            "a region outlived the subtree reclaim: it would name pages the root's claim freed"
+        );
+        if landed {
+            SPLIT_LANDED.mark();
+        } else {
+            SPLIT_REFUSED.mark();
+        }
+    });
+
+    SPLIT_LANDED.assert("an execution in which the split landed before the close");
+    SPLIT_REFUSED.assert("an execution in which the split came after the close and was refused");
+}
+
+/// **A child claimed on its own while its root's subtree is reclaimed is taken by exactly one of
+/// the two, and the root is never claimed while the child's pages are in flight** (decision 0321).
+/// One thread reclaims the root's subtree; the other claims the child, yields as the kernel's
+/// revoke does, and returns it.
+#[test]
+fn a_child_claim_racing_a_subtree_reclaim_takes_the_child_exactly_once() {
+    static SUBTREE_TOOK_IT: Reached = Reached::new();
+    static CLAIM_TOOK_IT: Reached = Reached::new();
+    static ROOT_REFUSED: Reached = Reached::new();
+
+    loom::model(|| {
+        // `.1` is "the child's own claim has returned its pages", written under the table's lock.
+        let shared = Arc::new(Mutex::new((RegionTable::<4>::new(), false)));
+        let (root, child) = {
+            let mut g = shared.lock().unwrap();
+            let r = g.0.insert_root(0x6000, 8).unwrap();
+            let c = g.0.split(r, 4).unwrap();
+            (r, c)
+        };
+
+        let reclaimer = {
+            let shared = Arc::clone(&shared);
+            thread::spawn(move || {
+                assert!(shared.lock().unwrap().0.close(root));
+                let mut removed = false;
+                loop {
+                    let step = shared.lock().unwrap().0.remove_deepest_descendant(root);
+                    match step {
+                        Some(DescendantRemoval::Removed) => removed = true,
+                        Some(DescendantRemoval::NoneLeft) => break,
+                        other => panic!("a childless child cannot hold its removal: {other:?}"),
+                    }
+                }
+                let mut g = shared.lock().unwrap();
+                let claimed = g.0.claim_for_destroy(root).is_some();
+                if claimed {
+                    assert!(
+                        removed || g.1,
+                        "the root was claimed while its child's pages were in flight"
+                    );
+                }
+                (removed, claimed)
+            })
+        };
+        let claimer = {
+            let shared = Arc::clone(&shared);
+            thread::spawn(move || {
+                let claim = shared.lock().unwrap().0.claim_for_destroy(child);
+                let Some(claim) = claim else { return false };
+                // The kernel revokes the child's run here, lock released.
+                thread::yield_now();
+                let mut g = shared.lock().unwrap();
+                g.0.return_to_parent(claim);
+                g.1 = true;
+                true
+            })
+        };
+        let (removed, claimed) = reclaimer.join().unwrap();
+        let child_claimed = claimer.join().unwrap();
+
+        assert!(removed != child_claimed, "the child must be taken by exactly one of the two");
+        if removed {
+            SUBTREE_TOOK_IT.mark();
+        } else {
+            CLAIM_TOOK_IT.mark();
+        }
+        if !claimed {
+            ROOT_REFUSED.mark();
+        }
+    });
+
+    SUBTREE_TOOK_IT.assert("an execution in which the subtree reclaim removed the child");
+    CLAIM_TOOK_IT.assert("an execution in which the child's own claim took it");
+    ROOT_REFUSED.assert("an execution in which the root was refused while the child was in flight");
+}

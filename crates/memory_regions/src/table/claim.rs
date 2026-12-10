@@ -80,3 +80,17 @@ impl DestroyClaim {
         self.is_root
     }
 }
+
+/// What one [`remove_deepest_descendant`](RegionTable::remove_deepest_descendant) step did.
+///
+/// Name: provisional.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DescendantRemoval {
+    /// One region below the root left the table.
+    Removed,
+    /// No live region is left below the root, so the root is ready for its claim.
+    NoneLeft,
+    /// The deepest region below the root holds a run in flight, or still counts a child whose
+    /// claim has not been returned. Nothing moved; the caller retries later.
+    Held,
+}
