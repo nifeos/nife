@@ -478,7 +478,7 @@ fn map_page_frame(slot: u64, va: u64) -> bool {
 static SUSPENDS_SEEN: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
 /// Ask the terminal how many `^Z` it has seen (`proto::Operation::SUSPEND_COUNT`). A terminal that
-/// does not count them answers `BAD_REQUEST`, read here as a count that never moves.
+/// does not count them refuses with a `service_error` code, read here as a count that never moves.
 fn suspend_count() -> u64 {
     let n = call(
         TERM,
@@ -486,7 +486,7 @@ fn suspend_count() -> u64 {
         0,
     )
     .0;
-    if n == proto::BAD_REQUEST { 0 } else { n }
+    if (n as i64) < 0 { 0 } else { n }
 }
 
 /// Ask the terminal how many `^C` it has seen (a non-blocking poll; see `proto::Operation::INTERRUPT_COUNT`).

@@ -8,7 +8,7 @@
 //! application's output page and its own pixels: no device, interrupt, DMA authority, physical
 //! address, or way to name another client's anything. With a control endpoint it can be replaced
 //! live, by `video_terminal::component`'s `OPERATION_QUIESCE`/`START_ABSORB` exchange, and it takes
-//! the quiesce only on its supervisor's `terminal_contract::Badge::SUPERVISOR` copy.
+//! the quiesce only on its supervisor's `moho_abi::terminal::Badge::SUPERVISOR` copy.
 
 //! # One endpoint, and why input does not ring the doorbell
 //!
@@ -34,7 +34,8 @@
 
 use compositor::proto::ctl;
 use graphics_contract as gfx;
-use terminal_contract as proto;
+use moho_abi::service_error::Code;
+use moho_abi::terminal as proto;
 use user_mode_runtime::mapped_window::MappedWindow;
 use user_mode_runtime::{Delivered, call, receive_request, reply, send};
 use video_terminal::status::{MODE_DISPLAY, MODE_WINDOW};
@@ -395,7 +396,7 @@ impl HandoffRun {
                 );
             }
             Err(refusal) => {
-                // `terminal_contract::Note::NOT_ABSORBED`'s codes: 0 no blob, 1 malformed (a grid
+                // `moho_abi::terminal::Note::NOT_ABSORBED`'s codes: 0 no blob, 1 malformed (a grid
                 // of another shape is one: its cells would land on the wrong rows), otherwise the
                 // layout found.
                 let code = match refusal {
@@ -595,16 +596,19 @@ fn start(mode: u64, control: u64, start: u64) -> ! {
         // A first word with a reserved bit set, an operation the contract does not define or a
         // count outside the operation's range is refused before either (`proto::Request::decode`),
         // so a later version can give the bits a meaning.
-        let Ok(proto::Request { operation, .. }) = proto::Request::decode(w0) else {
-            if let Some(to) = reply_slot {
-                reply(to, proto::BAD_REQUEST, 0);
+        let operation = match proto::Request::decode(w0) {
+            Ok(proto::Request { operation, .. }) => operation,
+            Err(refusal) => {
+                if let Some(to) = reply_slot {
+                    reply(to, refusal.code().word() as u64, 0);
+                }
+                continue;
             }
-            continue;
         };
         let from_supervisor = proto::Badge::from(req.badge) == proto::Badge::SUPERVISOR;
         if from_supervisor != (operation == proto::Operation::QUIESCE) {
             if let Some(to) = reply_slot {
-                reply(to, proto::BAD_REQUEST, 0);
+                reply(to, Code::PermissionDenied.word() as u64, 0);
             }
             continue;
         }
@@ -653,7 +657,9 @@ fn start(mode: u64, control: u64, start: u64) -> ! {
             // protocol because `line_editor`'s echo is exactly a byte stream this engine parses (the
             // `video_terminal` crate's interoperability test proves that on the host). Recorded as a limit in
             // nifeos/record:notes/glyphs.md rather than half-implemented.
-            _ => r0 = proto::BAD_REQUEST,
+            // A request this component knows and does not carry answers `Unsupported`: a provisional
+            // maintainer ruling of 2026-12-07, since no ruling names that cause.
+            _ => r0 = Code::Unsupported.word() as u64,
         }
         if let Some(to) = reply_slot {
             reply(to, r0, 0);

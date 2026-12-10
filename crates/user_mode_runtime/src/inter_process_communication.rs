@@ -380,8 +380,7 @@ pub fn call(slot: u64, word_zero: u64, word_one: u64) -> (u64, u64) {
 }
 
 /// [`call`], also returning the capability the server's reply carried, if it carried one: the slot
-/// a [`reply_capability`] filed in this process's table, or `None` after a plain [`reply`] or when the
-/// table was full. A socket server answers this way, since each socket is its own capability.
+/// a [`reply_capability`] filed in this process's table, or `None` after a plain [`reply`]. A socket server answers this way, since each socket is its own capability.
 pub fn call_receiving(slot: u64, word_zero: u64, word_one: u64) -> (u64, u64, Option<u64>) {
     // A delivery writes x2: the slot the carried capability landed in, or `NO_CAPABILITY`. A refusal
     // writes only its code, and zeroes x1 to x5, so its x2 would read as slot 0: an error code
@@ -397,8 +396,8 @@ pub fn call_receiving(slot: u64, word_zero: u64, word_one: u64) -> (u64, u64, Op
 /// **`REPLY_CAPABILITY`: answer a caller with two words and a copy of the capability in slot
 /// `capability`**, named for the kernel method. The copy keeps the
 /// rights it has here and needs `GRANT`. `Ok(true)` means the copy is in the caller's table, and
-/// `Ok(false)` that the caller was answered without it (its table was full) or was no longer
-/// waiting. On a refusal nothing was delivered and the Reply is still this server's, so it comes
+/// `Ok(false)` that the caller was no longer waiting, so nothing reached it. A caller whose table
+/// has no room is a refusal, `TableFull`. On a refusal nothing was delivered and the Reply is still this server's, so it comes
 /// back in `Err` to be answered with [`reply`].
 pub fn reply_capability(
     to: Reply,

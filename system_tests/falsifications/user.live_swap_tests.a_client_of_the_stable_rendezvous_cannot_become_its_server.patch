@@ -22,9 +22,10 @@ on function length); the defect is unchanged. Replayed red at the same assertion
 day.
 
 diff --git a/kernel/src/system_call/rendezvous.rs b/kernel/src/system_call/rendezvous.rs
+index 934e97cb12..402bbef087 100644
 --- a/kernel/src/system_call/rendezvous.rs
 +++ b/kernel/src/system_call/rendezvous.rs
-@@ -134,9 +134,6 @@ pub(super) fn rendezvous_receive_capability(
+@@ -103,9 +103,6 @@ pub(super) fn rendezvous_receive_capability(
      rights: Rights,
      ep: RendezvousId,
  ) -> Result<i64, Error> {
@@ -33,4 +34,4 @@ diff --git a/kernel/src/system_call/rendezvous.rs b/kernel/src/system_call/rende
 -    }
      let msg = sched::inter_process_communication_receive_capability(ep);
      if sched::take_ipc_aborted() {
-         return Err(Error::Gone); // endpoint revoked; the message is a placeholder
+         return Err(received_capability_abort_error()); // the message is a placeholder

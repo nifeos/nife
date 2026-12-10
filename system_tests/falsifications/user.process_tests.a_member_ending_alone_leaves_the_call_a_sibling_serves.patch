@@ -1,0 +1,21 @@
+Falsifies `system_tests::user::process_tests::a_member_ending_alone_leaves_the_call_a_sibling_serves`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect: a member that leaves its process alive frees with `Gone` every caller in the table it
+shares with the rest of its process, among them the call a sibling is serving.
+
+Expected to fail: "a sibling's SYSTEM_CALL_EXIT_THREAD freed the call the replier serves".
+
+diff --git a/kernel/src/sched/rendezvous.rs b/kernel/src/sched/rendezvous.rs
+--- a/kernel/src/sched/rendezvous.rs
++++ b/kernel/src/sched/rendezvous.rs
+@@ -1028,7 +1028,7 @@
+ #[cold]
+ #[inline(never)]
+ pub(super) fn strand_callers_left_by(sched: &mut IpcTables, tid: ThreadId) {
+-    if !process::another_member_answers(sched, tid) {
++    if true || !process::another_member_answers(sched, tid) {
+         strand_callers_of(sched, tid);
+     }
+ }

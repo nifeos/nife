@@ -553,6 +553,11 @@ where
     //     until the port forwards, so step 9 maps nothing for it.
     map_jh7110_pci_express(m)?;
 
+    // 6g. The JH7110 TRNG's first page, in the boot that reads it from the kernel; every other
+    //     build leaves the TRNG to the entropy service's own mapping.
+    #[cfg(feature = "entropy_bring_up_bench")]
+    map_jh7110_trng(m)?;
+
     // 7. QEMU's `sifive_test` finisher, which `arch::semihosting::exit` writes. Boards have none.
     #[cfg(not(feature = "board"))]
     direct_map(m, 0x10_0000, 0x10_1000, Flags::device())?;
@@ -560,8 +565,11 @@ where
     // 8. The virtio-mmio window, only where the device tree names the bus: elsewhere that address
     //    may be RAM already mapped in step 1 (nifeos/record:notes/visionfive2.md).
     let named = crate::device_tree().is_ok_and(|dt| {
-        let mut slot = [device_tree_blob::Region::new(0, 0); 1];
-        matches!(dt.node_register_regions_compatible(b"virtio,mmio", &mut slot), Ok(n) if n >= 1)
+        // Whether a transport has a register block, not where: the window mapped is the constant
+        // above, so no bus address is read here and none needs translating.
+        let mut slot = [device_tree_blob::BusRegion::default(); 1];
+        dt.find_compatible(b"virtio,mmio")
+            .is_some_and(|transport| matches!(transport.register_regions(&mut slot), Ok(1..)))
     });
     if named {
         direct_map(
@@ -617,6 +625,26 @@ where
     }
     let pages = (va_end - va_start).div_ceil(PAGE_SIZE);
     m.map_range(va_start, virt_to_phys(va_start), pages, flags)
+}
+
+/// `map_everything`'s step 6g: the JH7110 TRNG's first page, device-typed, when the tree names the
+/// TRNG. Only the `entropy_bring_up_bench` boot reads it from the kernel.
+#[cfg(feature = "entropy_bring_up_bench")]
+fn map_jh7110_trng<A, P>(m: &mut Mapper<A, P, Format>) -> Result<(), MapError>
+where
+    A: FnMut() -> Option<u64>,
+    P: Fn(u64) -> *mut PageTable,
+{
+    let Some(trng) = crate::user::entropy_service::jh7110_trng_device() else {
+        return Ok(());
+    };
+    let bytes = crate::entropy_bring_up_bench::TRNG_MAPPED_BYTES.min(trng.registers_size_bytes);
+    direct_map(
+        m,
+        trng.registers_physical_address,
+        trng.registers_physical_address + bytes,
+        Flags::device(),
+    )
 }
 
 /// `map_everything`'s step 6f: the JH7110 M.2 root port's windows, when the tree names the port.

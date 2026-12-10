@@ -90,14 +90,14 @@ name = "capability_manifest_note"
 version = "0.1.0"
 dependencies = [
  "domain_name_resolution_contract",
- "moho_abi",
+ "moho_abi 0.1.0-pre.2",
 ]
 
 [[package]]
 name = "caretaker_start_conventions"
 version = "0.1.0"
 dependencies = [
- "moho_abi",
+ "moho_abi 0.1.0-pre.2",
 ]
 
 [[package]]
@@ -158,7 +158,7 @@ dependencies = [
 name = "current_cpu_contract"
 version = "0.2.0"
 dependencies = [
- "moho_abi",
+ "moho_abi 0.1.0-pre.2",
 ]
 
 [[package]]
@@ -167,13 +167,13 @@ version = "0.1.0-pre.6"
 source = "git+https://github.com/partsfoundry/designware_ethernet_quality_of_service?rev=c0b224945ace3812518d0f10d2170e83bf336e53#c0b224945ace3812518d0f10d2170e83bf336e53"
 dependencies = [
  "ethernet_link_state",
- "memory_address_kinds",
+ "memory_address_kinds 0.1.0",
 ]
 
 [[package]]
 name = "device_tree_blob"
-version = "0.1.0-pre.4"
-source = "git+https://github.com/partsfoundry/device_tree_blob?rev=40d36eb956fe44ae2815610e4867515ba7c5dcac#40d36eb956fe44ae2815610e4867515ba7c5dcac"
+version = "0.1.0-pre.7"
+source = "git+https://github.com/partsfoundry/device_tree_blob?rev=98af5228802c106fb0907c02814116287363001f#98af5228802c106fb0907c02814116287363001f"
 
 [[package]]
 name = "device_tree_patch"
@@ -241,7 +241,7 @@ name = "file_system_fixture"
 version = "0.1.0"
 dependencies = [
  "caretaker_start_conventions",
- "moho_abi",
+ "moho_abi 0.1.0-pre.2",
 ]
 
 [[package]]
@@ -264,7 +264,7 @@ dependencies = [
  "http_response",
  "libfuzzer-sys",
  "machine_discovery",
- "moho_abi",
+ "moho_abi 0.1.0-pre.2",
  "nifefs",
  "package_archive",
  "package_index",
@@ -313,7 +313,7 @@ name = "grant_plan"
 version = "0.1.0"
 dependencies = [
  "byte_glob",
- "moho_abi",
+ "moho_abi 0.1.0-pre.2",
 ]
 
 [[package]]
@@ -464,6 +464,11 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
 name = "memory_address_kinds"
+version = "0.1.0-pre.1"
+source = "git+https://github.com/partsfoundry/memory_address_kinds?rev=708ac40ed8bbff77d27d8727938f4d90e5e0404d#708ac40ed8bbff77d27d8727938f4d90e5e0404d"
+
+[[package]]
+name = "memory_address_kinds"
 version = "0.1.0"
 source = "git+https://github.com/partsfoundry/memory_address_kinds?rev=15bc377ed2e6abf1d6ecefaaddfb3003a3a23f90#15bc377ed2e6abf1d6ecefaaddfb3003a3a23f90"
 
@@ -471,15 +476,23 @@ source = "git+https://github.com/partsfoundry/memory_address_kinds?rev=15bc377ed
 name = "memory_region_heap"
 version = "0.1.0"
 dependencies = [
- "moho_abi",
+ "moho_abi 0.1.0-pre.2",
  "talc",
  "user_mode_runtime",
 ]
 
 [[package]]
 name = "moho_abi"
+version = "0.1.0-pre.1"
+source = "git+https://github.com/nifeos/moho_abi?rev=2db6ef61f3af520cd5a6e49667a38032898a9652#2db6ef61f3af520cd5a6e49667a38032898a9652"
+
+[[package]]
+name = "moho_abi"
 version = "0.1.0-pre.2"
 source = "git+https://github.com/nifeos/moho_abi?rev=06d8a1e5f2ecf1532c58fda5193c6072971d844d#06d8a1e5f2ecf1532c58fda5193c6072971d844d"
+dependencies = [
+ "memory_address_kinds 0.1.0-pre.1",
+]
 
 [[package]]
 name = "nifefs"
@@ -615,7 +628,7 @@ dependencies = [
  "file_system_fixture",
  "globally_unique_id_partition_table",
  "memory_region_heap",
- "moho_abi",
+ "moho_abi 0.1.0-pre.2",
  "redox_syscall",
  "redoxfs",
  "subtree_scope",
@@ -682,7 +695,7 @@ version = "0.2.0"
 [[package]]
 name = "static_elf"
 version = "0.1.0-pre.2"
-source = "git+https://github.com/partsfoundry/static_elf?rev=8f9ee56827134899d40a5e548af5b80c3c785d87#8f9ee56827134899d40a5e548af5b80c3c785d87"
+source = "git+https://github.com/partsfoundry/static_elf?rev=f71cf3405824b9a0a0942b8b34ca79a1c5f6a432#f71cf3405824b9a0a0942b8b34ca79a1c5f6a432"
 
 [[package]]
 name = "subtle"
@@ -695,7 +708,7 @@ name = "subtree_scope"
 version = "0.1.0"
 source = "git+https://github.com/nifeos/subtree_scope?rev=21cfd7da82635f635bf546ae2849ef998366f00e#21cfd7da82635f635bf546ae2849ef998366f00e"
 dependencies = [
- "moho_abi",
+ "moho_abi 0.1.0-pre.1",
 ]
 
 [[package]]
@@ -713,7 +726,7 @@ dependencies = [
 name = "system_log"
 version = "0.1.0"
 dependencies = [
- "moho_abi",
+ "moho_abi 0.1.0-pre.2",
  "system_log_contract",
 ]
 
@@ -756,7 +769,7 @@ name = "user_mode_runtime"
 version = "0.1.0"
 dependencies = [
  "current_cpu_contract",
- "moho_abi",
+ "moho_abi 0.1.0-pre.2",
  "socket_contract",
 ]
 
@@ -780,7 +793,7 @@ name = "video_terminal"
 version = "0.1.0"
 dependencies = [
  "glyph_atlas",
- "moho_abi",
+ "moho_abi 0.1.0-pre.2",
 ]
 
 [[package]]

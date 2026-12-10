@@ -120,6 +120,7 @@ impl<const N: usize> RegionTable<N> {
                 watermark: 0,
                 retyped_to: 0,
                 pinned: false,
+                runs_in_flight: 0,
                 parent: NO_PARENT,
                 children: 0,
                 spent: Spent::default(),
@@ -156,6 +157,7 @@ impl<const N: usize> RegionTable<N> {
                 watermark: 0,
                 retyped_to: 0,
                 pinned: false,
+                runs_in_flight: 0,
                 parent,
                 children: 0,
                 spent: Spent::default(),
@@ -341,6 +343,52 @@ impl<const N: usize> RegionTable<N> {
         Some(page)
     }
 
+    /// **Retype a run as [`retype_run`](Self::retype_run) does, and hold the region in the same
+    /// borrow** until [`end_run_in_flight`](Self::end_run_in_flight). The carve and the hold
+    /// share one borrow, so no claim can slip between them and free a run that is about to be
+    /// named by a capability; a claim is refused while any run is in flight.
+    ///
+    /// `None`, with **nothing moved** (no page and no hold), for every refusal of
+    /// [`retype_run`](Self::retype_run), and when the region already holds `u32::MAX` runs in
+    /// flight. A caller that got `None` owes no end.
+    ///
+    /// ```
+    /// let mut table = memory_regions::RegionTable::<4>::new();
+    /// let r = table.insert_root(0x100, 4).unwrap();
+    /// assert_eq!(table.retype_run_in_flight(r, 2), Some(0x100));
+    /// assert!(table.claim_for_destroy(r).is_none(), "a run in flight holds the region");
+    /// table.end_run_in_flight(r);
+    /// assert!(table.claim_for_destroy(r).is_some());
+    /// ```
+    ///
+    /// Name: provisional.
+    pub fn retype_run_in_flight(&mut self, key: RegionKey, count: u64) -> Option<u64> {
+        let in_flight = self.table.get(key)?.runs_in_flight.checked_add(1)?;
+        let page = self.retype_run(key, count)?;
+        self.table.get_mut(key)?.runs_in_flight = in_flight;
+        Some(page)
+    }
+
+    /// **End one run in flight**, once a capability names it or the caller has given up on naming
+    /// it. A no-op on a dead name or a region with none in flight, so an end never takes another
+    /// caller's hold below zero.
+    ///
+    /// Name: provisional.
+    pub fn end_run_in_flight(&mut self, key: RegionKey) {
+        if let Some(r) = self.table.get_mut(key) {
+            r.runs_in_flight = r.runs_in_flight.saturating_sub(1);
+        }
+    }
+
+    /// Whether a run of this region is in flight, so a claim on it will be refused. `false` for a
+    /// dead name.
+    ///
+    /// Name: provisional.
+    #[must_use]
+    pub fn has_runs_in_flight(&self, key: RegionKey) -> bool {
+        self.table.get(key).is_some_and(|r| r.runs_in_flight > 0)
+    }
+
     /// **Retype one page for a kernel object, pinning the region in the same breath.** The pin and
     /// the carve happen in one borrow, so no claim can slip between them and reclaim a page that is
     /// about to hold an endpoint.
@@ -446,8 +494,9 @@ impl<const N: usize> RegionTable<N> {
     ///
     /// `Some(claim)` transfers the exclusive right to reclaim the run, and the name is dead the
     /// instant this returns, so a second caller gets `None` whatever the interleaving. `None` means
-    /// the name was already dead or the region refuses: a live object pins it, or a child still owns
-    /// part of its run. Removing the slot before the caller's I/O also makes a retype on a region on
+    /// the name was already dead or the region refuses: a live object pins it, a run is in flight
+    /// ([`retype_run_in_flight`](Self::retype_run_in_flight)), or a child still owns part of its
+    /// run. Removing the slot before the caller's I/O also makes a retype on a region on
     /// its way back to the allocator fail.
     ///
     /// # Examples
@@ -468,8 +517,9 @@ impl<const N: usize> RegionTable<N> {
         // The refuse/root/child decision is the Kani-proved arithmetic in the crate root. The last-in-first-out
         // input is irrelevant to a refusal and to the root case, so a placeholder is honest here;
         // `return_to_parent` computes the real one against the parent's current watermark.
-        if destroy_outcome(r.pinned, r.children, is_root, false, r.pages) == DestroyOutcome::Refused
-        {
+        // A run in flight holds the region as a pin does: its pages are about to be named.
+        let held = r.pinned || r.runs_in_flight > 0;
+        if destroy_outcome(held, r.children, is_root, false, r.pages) == DestroyOutcome::Refused {
             return None;
         }
         let claim = DestroyClaim {

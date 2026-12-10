@@ -19,6 +19,7 @@ pub(super) use block_driver_restart::{BLOCK_DRIVER_RESTART_SCRIPT, DRIVER_CRASHI
 pub(super) use cycles::{CYCLES_AFTER, CYCLES_BEFORE};
 pub(super) use file_service_restart::{CRASHING_LINE, FILE_SERVICE_RESTART_SCRIPT};
 pub(super) use line::{JOB_DID_NOT_RUN, Line, asked, interrupted_at_prompt, keys, line};
+pub(super) use std_programs::SWISH_CHECK_LARGE_IMAGE_BOOT;
 
 use super::*;
 

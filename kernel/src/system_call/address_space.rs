@@ -299,28 +299,34 @@ fn address_space_address_wait(
 /// `AddressSpace::LIST`: one entry of what the space `name` has mapped, from `cursor` (0 to
 /// start). Writes the entry's `va` and kind to argument registers 1 and 2 and returns the next
 /// cursor, or `survey::DONE`; a foreign cursor is `InvalidArgument`.
+///
+/// Holds `ADDRESS_SPACES` (61) for the whole call, so the root `name` resolves to stays this
+/// space's root, and `list_mapping` takes `SPACES` (`rank::MAPPINGS`) beneath it for each step.
+/// The kind comes from `list_mapping`, which reads the space's tables under `SPACES`: read here,
+/// after `SPACES` drops, they could already be freed (a teardown, or a region reclaim's cut).
 #[inline(never)]
 fn address_space_list(frame: &mut TrapFrame, name: u64, cursor: u64) -> Result<i64, Error> {
-    // A dead space lists as empty, not refused: the capability is real and never widened.
-    let Some(root) = crate::user::user_address_space_root(name) else {
-        frame.set_arg(1, 0);
-        frame.set_arg(2, 0);
-        return Ok(moho_abi::survey::DONE as i64);
-    };
-    // `list_mapping` checks the caller's cursor under the hold that walks the chain. An entry
-    // whose `va` no longer translates (a revoke raced it) is skipped; the log is finite.
-    let mut cursor = cursor;
-    loop {
-        match crate::revoke::list_mapping(root, cursor) {
-            crate::revoke::Listing::Done => {
-                frame.set_arg(1, 0);
-                frame.set_arg(2, 0);
-                return Ok(moho_abi::survey::DONE as i64);
-            }
-            // Only the caller's own word can be foreign.
-            crate::revoke::Listing::ForeignCursor => return Err(Error::InvalidArgument),
-            crate::revoke::Listing::Entry(next, va) => {
-                if let Some((_, flags)) = crate::arch::mmu::translate_at(root, va) {
+    crate::user::with_user_address_space(name, |space| {
+        // A dead space lists as empty, not refused: the capability is real and never widened.
+        let Some(space) = space else {
+            frame.set_arg(1, 0);
+            frame.set_arg(2, 0);
+            return Ok(moho_abi::survey::DONE as i64);
+        };
+        let root = space.root();
+        // `list_mapping` checks the caller's cursor under the hold that walks the chain. An entry
+        // whose `va` no longer translates (a revoke raced it) is skipped; the log is finite.
+        let mut cursor = cursor;
+        loop {
+            match crate::revoke::list_mapping(root, cursor) {
+                crate::revoke::Listing::Done => {
+                    frame.set_arg(1, 0);
+                    frame.set_arg(2, 0);
+                    return Ok(moho_abi::survey::DONE as i64);
+                }
+                // Only the caller's own word can be foreign.
+                crate::revoke::Listing::ForeignCursor => return Err(Error::InvalidArgument),
+                crate::revoke::Listing::Entry(next, va, Some(flags)) => {
                     let kind = if flags.is_user_executable() {
                         moho_abi::address_space::MAP_CODE
                     } else if flags.is_writable() {
@@ -332,8 +338,8 @@ fn address_space_list(frame: &mut TrapFrame, name: u64, cursor: u64) -> Result<i
                     frame.set_arg(2, kind);
                     return Ok(next as i64);
                 }
-                cursor = next;
+                crate::revoke::Listing::Entry(next, _, None) => cursor = next,
             }
         }
-    }
+    })
 }

@@ -97,8 +97,10 @@ pub mod rank {
     pub const E1000E_ROUTE: u32 = 56;
 
     /// The revocation registry (§13 (capability revocation)): which address spaces live, and where
-    /// their mapping logs are. Above `MEMORY_REGION`. Never held with `IPC_TABLES` in either order:
-    /// the reaper drops address spaces outside `IPC_TABLES` (`finish_switch`).
+    /// their mapping logs are. Above `MEMORY_REGION`. Below `IPC_TABLES`, under which one path
+    /// takes it: an address wait's compare (`sched::address_wait`) walks to the user word and
+    /// loads it under both, taking only the frame allocator beneath. Nothing holding it takes
+    /// `IPC_TABLES`, and the reaper drops address spaces outside `IPC_TABLES` (`finish_switch`).
     pub const MAPPINGS: u32 = 59;
 
     /// The kernel's own page tables (`mmu::map_page` / `unmap_page`), shared by every core. Below
