@@ -9,7 +9,7 @@ use std::process::Command;
 
 use ext4_oracle_manifest::volume::{self, WallClock};
 use ext4_server::{BlockDevice, ErrorNumber, Volume};
-use file_system_contract::block;
+use moho_abi::block;
 
 /// An image held in memory, read and written whole blocks at a time.
 struct Memory(Vec<u8>);

@@ -7,7 +7,7 @@
 //! the granted directory and nowhere below it. `start_granted_set` in
 //! `kernel/src/user/fs_service/set_grant.rs` wires its slots, passes the rights in the `START`
 //! words, and maps the grant page at [`SET_VA`]: the directory's name, then the set
-//! ([`file_system_contract::start_conventions::grant::write_page`]).
+//! ([`caretaker_start_conventions::grant::write_page`]).
 //! Why it is a third caretaker is in nifeos/record:notes/glob-grant/third-caretaker.md.
 
 //! # BUGS
@@ -25,8 +25,10 @@
 #![allow(missing_docs)]
 #![no_main]
 
-use file_system_contract::start_conventions::{grant, nameset};
-use file_system_contract::{directory_entry, error, file_system, verb};
+use caretaker_start_conventions::{grant, nameset};
+use moho_abi::file_system;
+use moho_abi::file_system::{directory_entry, verb};
+use moho_abi::service_error::Code;
 use user_mode_runtime::mapped_window::MappedWindow;
 use user_mode_runtime::{Reply, call, receive_request, send};
 
@@ -48,7 +50,7 @@ const PAGE_VA: u64 = moho_abi::layout::PAIR_PAGES
 /// nothing that happens to this page afterwards can widen the namespace.
 const SET_VA: u64 = grant::PAGE_VIRTUAL_ADDRESS;
 /// The shared page's size, the contract's transfer unit.
-const PAGE: usize = file_system_contract::PAGE_BYTES;
+const PAGE: usize = moho_abi::file_system::PAGE_BYTES;
 
 // SAFETY: the wiring maps one page read/write at PAGE_VA before this program runs (milestone 139
 // round 2; see `user_mode_runtime::mapped_window`, which is what collapsed the hand-rolled read_volatile/
@@ -65,15 +67,15 @@ const SET_WINDOW: MappedWindow =
 const SLOTS: usize = 16;
 
 /// `EMFILE`: as many handles open through this caretaker as the client may have.
-const EMFILE: i32 = 24;
+const EMFILE: Code = Code::TooManyOpenFiles;
 /// `EINVAL`, for the verbs this contract does not carry and for closing the root of a namespace.
-const EINVAL: i32 = 22;
+const EINVAL: Code = Code::InvalidInput;
 /// `EBADF`, for a handle this process never minted.
-const EBADF: i32 = 9;
+const EBADF: Code = Code::BadHandle;
 /// `ENOENT`: **in this scope there is no such name.** The only refusal the set itself ever produces.
-const ENOENT: i32 = 2;
+const ENOENT: Code = Code::NotFound;
 /// `EPERM`: the set capability does not carry that.
-const EPERM: i32 = 1;
+const EPERM: Code = Code::PermissionDenied;
 
 /// Copy `bytes` into the shared page at `off`.
 fn put_at(off: usize, bytes: &[u8]) {
@@ -178,13 +180,13 @@ fn forward_one(
             .expect("a request the contract packs"),
         0,
     );
-    (error::word(EMFILE), size)
+    (EMFILE.word(), size)
 }
 
 /// Serve [`CLIENT`] forever: `fs_subtree_caretaker`'s dispatch, plus one question asked in one
 /// place, whether a name in the granted directory `dir` is in `set`.
 ///
-/// Which verbs are asked is [`verb::Verb::takes_name`], a row in `file_system_contract`'s verb
+/// Which verbs are asked is [`verb::Verb::takes_name`], a row in `moho_abi::file_system`'s verb
 /// table, so a name-taking verb added to the contract is filtered from the day its row exists. An
 /// attribute name ([`verb::Operand::Payload`]) is a payload, not a name in the directory, so the
 /// four extended-attribute verbs are never compared against the set. See nifeos/record:notes/glob-grant.md.
@@ -205,11 +207,11 @@ fn serve(dir: u64, set: &[u8]) -> ! {
         let code = file_system::operation(w0);
         let asked = file_system::request_handle(w0);
         let Some(server_handle) = table.get(asked) else {
-            reply(reply_slot, error::word(EBADF), 0);
+            reply(reply_slot, EBADF.word(), 0);
             continue;
         };
         let Some(v) = verb::of(code) else {
-            reply(reply_slot, error::word(EINVAL), 0);
+            reply(reply_slot, EINVAL.word(), 0);
             continue;
         };
         // The filter is at the granted directory and nowhere else: what is under a directory the
@@ -219,7 +221,7 @@ fn serve(dir: u64, set: &[u8]) -> ! {
         // A verb that reissues a handle without a name would hand back the whole directory with
         // the set filter left behind, so the granted directory refuses it (`Verb::reissues_handle`).
         if filtered && v.reissues_handle() {
-            reply(reply_slot, error::word(EPERM), 0);
+            reply(reply_slot, EPERM.word(), 0);
             continue;
         }
 
@@ -239,7 +241,7 @@ fn serve(dir: u64, set: &[u8]) -> ! {
             };
             let n = name_at(0, first, &mut buf);
             if !nameset::contains(set, &buf[..n]) {
-                reply(reply_slot, error::word(ENOENT), 0);
+                reply(reply_slot, ENOENT.word(), 0);
                 continue;
             }
             // Write the checked name back before forwarding (milestone 43,
@@ -253,7 +255,7 @@ fn serve(dir: u64, set: &[u8]) -> ! {
         let mut size = 0u64;
         let r: i64 = if code == file_system::Operation::CLOSE {
             if asked == file_system::ROOT {
-                error::word(EINVAL)
+                EINVAL.word()
             } else {
                 table.0[asked as usize] = None;
                 forward(
@@ -285,14 +287,14 @@ fn serve(dir: u64, set: &[u8]) -> ! {
                 put_at(len, &dst[..dn]);
             }
             match destination_handle {
-                _ if !(src_ok && dst_ok) => error::word(ENOENT),
+                _ if !(src_ok && dst_ok) => ENOENT.word(),
                 Some(d) => forward(
                     file_system::request(code, server_handle, len as u64)
                         .expect("a request the contract packs"),
                     file_system::rename_destination(d, destination_length_bytes as u64)
                         .expect("a request the contract packs"),
                 ),
-                None => error::word(EBADF),
+                None => EBADF.word(),
             }
         } else {
             // Everything else is `fs_subtree_caretaker`'s one forward, driven by the same table: the
@@ -384,7 +386,7 @@ fn start(name_lo: u64, name_hi: u64, spec: u64) -> ! {
             grant::specification_rights(spec),
         )
     };
-    if error::code(r0 as i64).is_some() {
+    if Code::from_word(r0 as i64).is_some() {
         panic!();
     }
     let dir = r0;
@@ -395,7 +397,7 @@ fn start(name_lo: u64, name_hi: u64, spec: u64) -> ! {
         panic!();
     }
 
-    send(REPORT, file_system_contract::start_conventions::READY, 0, 0);
+    send(REPORT, caretaker_start_conventions::READY, 0, 0);
     serve(dir, set);
 }
 

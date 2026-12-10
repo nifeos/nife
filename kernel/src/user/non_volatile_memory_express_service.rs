@@ -356,6 +356,10 @@ fn transfer_phys_of(dma: u64) -> u64 {
 /// Find and confine the controller, start its admin process, then the data plane it serves.
 fn start(image: &'static [u8]) -> Result<Wiring, Absent> {
     let found = crate::non_volatile_memory_express::find_and_confine()?;
+    #[cfg(feature = "system_tests")]
+    {
+        *RUNNING.admission.lock() = Some(found.admission);
+    }
     let rid = found.rid;
     let scope = crate::iommu::scope_of(rid);
     let admin = start_admin(image, &found)?;
@@ -382,7 +386,7 @@ fn start(image: &'static [u8]) -> Result<Wiring, Absent> {
         ready: Some(ready),
         request,
         transfer_phys: transfer_phys_of(found.dma),
-        confined_by_iommu: scope.is_confining(),
+        confined_by_iommu: found.admission.confined_by_iommu(),
         scope,
         rid,
         blocks_per: admin.blocks_per,
@@ -398,6 +402,9 @@ struct Running {
     control: core::sync::atomic::AtomicU64,
     bar0: core::sync::atomic::AtomicU64,
     dma: core::sync::atomic::AtomicU64,
+    /// What the DMA gate decided when [`start`] found the controller.
+    admission:
+        crate::sync::InterruptSafeMutualExclusionLock<Option<crate::unconfined_device::Admission>>,
 }
 
 #[cfg(feature = "system_tests")]
@@ -406,6 +413,7 @@ static RUNNING: Running = Running {
     control: core::sync::atomic::AtomicU64::new(0),
     bar0: core::sync::atomic::AtomicU64::new(0),
     dma: core::sync::atomic::AtomicU64::new(0),
+    admission: crate::sync::InterruptSafeMutualExclusionLock::new(crate::sync::rank::RAM, None),
 };
 
 /// **Kill the running data plane and start another on the same request endpoint**, as a
@@ -440,6 +448,7 @@ pub fn restart_data_plane(image: &'static [u8], wiring: &Wiring) -> Option<[u64;
         bar0: RUNNING.bar0.load(Ordering::Relaxed),
         rid: wiring.rid,
         dma: RUNNING.dma.load(Ordering::Relaxed),
+        admission: (*RUNNING.admission.lock())?,
     };
     let ready = crate::sched::create_rendezvous();
     let thread = spawn_data_plane(
@@ -483,11 +492,8 @@ pub fn wake_to_be_killed(request: RendezvousId) {
     crate::sched::ipc_call(
         request,
         [
-            file_system_contract::block::request(
-                file_system_contract::block::Operation::GET_SIZE_BYTES,
-                1,
-            )
-            .expect("one block is in range"),
+            moho_abi::block::request(moho_abi::block::Operation::GET_SIZE_BYTES, 1)
+                .expect("one block is in range"),
             0,
         ],
     );
@@ -690,7 +696,7 @@ impl Wiring {
     }
 
     /// Take the startup report, or `None` when this caller was not the one that wired the server.
-    /// Word 0 is [`file_system_contract::start_conventions::READY`] when the first command round-tripped, and
+    /// Word 0 is [`caretaker_start_conventions::READY`] when the first command round-tripped, and
     /// a `0xDEAD_..` word naming the failing step otherwise; word 1 is the namespace size the
     /// server was handed, so a bench transcript can see the geometry reached ring 3 intact.
     pub fn wait_for_ready(&self) -> Option<[u64; 5]> {
@@ -699,11 +705,11 @@ impl Wiring {
 
     /// Play a client: one blk `operation` on `block` over the request endpoint, the way any holder
     /// of that endpoint would. Returns the server's status word.
-    pub fn blk(&self, operation: file_system_contract::block::Operation, block: u64) -> i64 {
+    pub fn blk(&self, operation: moho_abi::block::Operation, block: u64) -> i64 {
         crate::sched::ipc_call(
             self.request,
             [
-                file_system_contract::block::request(operation, 1).expect("one block is in range"),
+                moho_abi::block::request(operation, 1).expect("one block is in range"),
                 block,
             ],
         )[0] as i64

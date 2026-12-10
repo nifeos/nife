@@ -117,22 +117,21 @@ pub(super) fn fs_throughput() {
 /// File system operations through the confined FS server, milestone 1133 (filesystem operations on
 /// one ext4 volume, through nife and through Linux): create, stat, list, rename, unlink and a
 /// durable write, six rows in per-operation ticks and a probe of operations per second.
-/// `bench/host/linux_fs_operations.rs` runs the same phases on Linux. `--real --smp` only.
-///
-/// The first comparison is `bench/ext4-operations-2026-12-09/`, on all three architectures.
+/// `bench/host/linux_fs_operations.rs` runs the same phases on Linux. `--real --smp` only. The
+/// first comparison is `bench/ext4-operations-2026-12-09/`, on all three architectures.
 ///
 /// # BUGS
 /// - Warm only: every phase works on a directory the run just made, so the server's caches hold it.
-///   A cold list, after a remount, is a different number and is not measured.
-/// - **nife is far behind Linux's default mount on every operation that changes the volume, and
-///   16 to 34 times behind Linux's `O_DIRECT` on the data rows** (x86_64 under KVM: create 8.2 ms
-///   against 38 microseconds, rename 4.7 ms against 25 microseconds, unlink 5.6 ms against 14
-///   microseconds, a 64 KiB write 11.6 ms against 0.44 ms). Against a Linux mount made synchronous
-///   the metadata rows are within one to three times, so most of the gap is that each operation is
-///   durable before the reply. The cause is not measured. The likely one is that `ext4_server` writes
-///   each changed block through to the block server and flushes per operation, where its crate
-///   documentation promises a deferred commit. A count of block requests and flushes per operation
-///   would settle it, and a fix would follow.
+/// - **Every change commits the journal before its reply** (`Server::handle_and_commit`), so nife
+///   is far behind Linux's default mount and within 0.7 to 1.3 times its synchronous one (x86_64
+///   under KVM: create 4.9 ms, against 38 microseconds and 3.6 ms). `ext4_oracle_operation_counts`
+///   counts a create at about eleven block calls: eight single-block journal writes, two flushes
+///   and a read. §331 (when the ext4
+///   server commits its journal) sets the end state: a commit about every 5 seconds.
+/// - **A 64 KiB write is 12 to 19 times Linux's `O_DIRECT`** (5.3 ms against 0.44 ms): it commits
+///   too, its data in one call, then six journal calls and two flushes. A 64 KiB read is one call.
+/// - **One block call costs about 0.3 ms under KVM** whatever its size, a flush about 1.5 ms,
+///   fitted from these rows and the counts. Where the 0.3 ms goes is not measured.
 pub(super) fn fs_operations() {
     if crate::smp::online_count() <= 1 {
         return;
@@ -199,7 +198,7 @@ pub(super) fn fs_walk() {
         println!("bench-probe: fs_walk skipped (a program is missing from the archive)");
         return;
     };
-    use file_system_contract::directory;
+    use moho_abi::file_system::directory;
     let Some(spawned) = crate::user::fs_service::start_std_narrowed(
         blk,
         server,
@@ -227,7 +226,7 @@ pub(super) fn fs_walk_bound() {
     ) else {
         return;
     };
-    use file_system_contract::directory;
+    use moho_abi::file_system::directory;
     let Some(spawned) = crate::user::fs_service::start_std_bound(
         blk,
         server,
@@ -272,8 +271,8 @@ pub(super) fn rg_search() {
         println!("bench-probe: rg_search skipped (no rg in the archive; cargo xtask basalt-fetch)");
         return;
     };
-    use file_system_contract::directory;
     use file_system_fixture::walk as tree;
+    use moho_abi::file_system::directory;
     let hertz = crate::arch::timer::frequency();
     let mut searched = [0u64; RG_SEARCH_RUNS];
     let mut whole = [0u64; RG_SEARCH_RUNS];

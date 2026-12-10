@@ -8,14 +8,15 @@ naming a queue its message has left.
 Expected to fail: "the corpse still waits in a queue its message has left".
 
 diff --git a/kernel/src/sched/rendezvous.rs b/kernel/src/sched/rendezvous.rs
+index 82f758f7e6..7e4dad404a 100644
 --- a/kernel/src/sched/rendezvous.rs
 +++ b/kernel/src/sched/rendezvous.rs
-@@ -637,7 +637,7 @@ pub fn inter_process_communication_receive_capability(ep: RendezvousId) -> [u64;
-                     };
-                     if !is_reply {
-                         let s = sched.threads.get_mut(sender).unwrap();
--                        if s.handshake.state == State::Dead {
-+                        if false {
-                             // A corpse waits on nothing now and is never woken, as in
-                             // [`collected_without_serving`]; only a plain `RECEIVE` is documented
-                             // to deliver its label.
+@@ -670,7 +670,7 @@ pub(super) fn collected_sender_delivery(
+             moho_abi::rendezvous::REPLY_DELIVERED,
+         ];
+     }
+-    if s.handshake.state == State::Dead {
++    if false {
+         s.handshake.wait_on = None;
+     } else {
+         // Collected: the sender's rendezvous is complete (the boot-8 gate).

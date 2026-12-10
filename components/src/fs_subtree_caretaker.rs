@@ -4,11 +4,11 @@
 //! It narrows a directory capability to the granted directory and everything beneath it, and it
 //! performs no checks: one [`file_system::Operation::OPENDIR`] at startup asks the FS server for a handle carrying the
 //! granted rights, and afterwards it only maps the client's handle numbers (from
-//! [`file_system_contract::file_system::ROOT`]) to the server's. The handle is the authority and the endpoint
+//! [`moho_abi::file_system::ROOT`]) to the server's. The handle is the authority and the endpoint
 //! is the boundary: the confined program holds nothing that names the FS server. `start_granted_dir`
 //! (`kernel/src/user/fs_service/directory_grant.rs`) wires its slots, maps the granted name on a
 //! read-only grant page at [`GRANT_VA`] and passes the rights in the `START` words
-//! ([`file_system_contract::start_conventions::grant`]). See nifeos/record:notes/dir-capability/caretaker.md.
+//! ([`caretaker_start_conventions::grant`]). See nifeos/record:notes/dir-capability/caretaker.md.
 
 //! # BUGS
 //!
@@ -27,8 +27,10 @@
 #![allow(missing_docs)]
 #![no_main]
 
-use file_system_contract::start_conventions::grant;
-use file_system_contract::{error, file_system, verb};
+use caretaker_start_conventions::grant;
+use moho_abi::file_system;
+use moho_abi::file_system::verb;
+use moho_abi::service_error::Code;
 use user_mode_runtime::mapped_window::MappedWindow;
 use user_mode_runtime::{Reply, call, exit, receive_request, send};
 
@@ -37,8 +39,8 @@ const FS: u64 = 0;
 /// The narrowed endpoint (slot 1, `READ`): where the confined program calls. Holding it is holding
 /// the subtree.
 const CLIENT: u64 = 1;
-/// The report endpoint (slot 2, `WRITE`): [`file_system_contract::start_conventions::READY`] once the descent has
-/// succeeded, or [`file_system_contract::start_conventions::DESCENT_REFUSED`] with the errno, after which this process
+/// The report endpoint (slot 2, `WRITE`): [`caretaker_start_conventions::READY`] once the descent has
+/// succeeded, or [`caretaker_start_conventions::DESCENT_REFUSED`] with the errno, after which this process
 /// exits without serving.
 const REPORT: u64 = 2;
 
@@ -49,7 +51,7 @@ const PAGE_VA: u64 = moho_abi::layout::PAIR_PAGES
     .page(0x0000_0000_0060_0000)
     .start();
 /// Its size, the contract's transfer unit.
-const PAGE: usize = file_system_contract::PAGE_BYTES;
+const PAGE: usize = moho_abi::file_system::PAGE_BYTES;
 /// The read-only grant page: the granted directory's name at offset 0, as
 /// [`grant::write_page`] lays it out, and nothing else, since this caretaker serves no set. It is
 /// read once at startup, before anything serves.
@@ -74,12 +76,12 @@ const GRANT_WINDOW: MappedWindow =
 const SLOTS: usize = 16;
 
 /// `EMFILE`: the client has as many handles open through this caretaker as it may.
-const EMFILE: i32 = 24;
+const EMFILE: Code = Code::TooManyOpenFiles;
 /// `EINVAL`, for the verbs this contract does not carry and for closing the root of a namespace.
-const EINVAL: i32 = 22;
+const EINVAL: Code = Code::InvalidInput;
 /// `EBADF`, for a handle this process never minted. One refusal site, so a forged handle and a
 /// stale one are refused by the same check.
-const EBADF: i32 = 9;
+const EBADF: Code = Code::BadHandle;
 
 /// Copy `bytes` into the shared page.
 fn put(bytes: &[u8]) {
@@ -101,7 +103,7 @@ fn reply(to: Reply, r0: i64, r1: u64) {
 
 /// The client's handle namespace: `table[i]` is the FS server's handle for the client's handle `i`,
 /// or `None` for a slot the client does not hold. Slot 0 is the granted directory and is never
-/// freed, which is what makes [`file_system_contract::file_system::ROOT`] mean "the root of *your* namespace" on this
+/// freed, which is what makes [`moho_abi::file_system::ROOT`] mean "the root of *your* namespace" on this
 /// endpoint exactly as it does on the FS server's.
 struct Table([Option<u64>; SLOTS]);
 
@@ -127,7 +129,7 @@ impl Table {
 /// Each request maps the client's handle to the FS server's, forwards the request unchanged, and,
 /// for a verb that mints a handle, maps the answer back. There is no rights check here: the rights
 /// are on `dir`, the handle the FS server minted at startup, and everything the client reaches it
-/// reaches through that handle. [`file_system_contract::verb`] decides only whether the length field
+/// reaches through that handle. [`moho_abi::file_system::verb`] decides only whether the length field
 /// and the second word travel, which is dispatch and cannot refuse anything, so a verb added to the
 /// contract is forwarded from the day its row exists. The extended-attribute verbs take a handle, so
 /// the server applies the grant's rights to them too. See nifeos/record:notes/dir-capability/caretaker.md.
@@ -147,13 +149,13 @@ fn serve(dir: u64) -> ! {
         let len = file_system::request_length_bytes(w0).min(PAGE) as u64;
         let code = file_system::operation(w0);
         let Some(server_handle) = table.get(file_system::request_handle(w0)) else {
-            reply(reply_slot, error::word(EBADF), 0);
+            reply(reply_slot, EBADF.word(), 0);
             continue;
         };
         // An opcode the contract does not carry. One refusal site, and `EINVAL` because a word this
         // contract cannot resolve is a malformed request rather than a capability's refusal.
         let Some(v) = verb::of(code) else {
-            reply(reply_slot, error::word(EINVAL), 0);
+            reply(reply_slot, EINVAL.word(), 0);
             continue;
         };
 
@@ -166,7 +168,7 @@ fn serve(dir: u64) -> ! {
             // close it could make every later request in its own session fail.
             let client = file_system::request_handle(w0);
             if client == file_system::ROOT {
-                error::word(EINVAL)
+                EINVAL.word()
             } else {
                 table.0[client as usize] = None;
                 forward(
@@ -188,7 +190,7 @@ fn serve(dir: u64) -> ! {
                     )
                     .expect("a request the contract packs"),
                 ),
-                None => error::word(EBADF),
+                None => EBADF.word(),
             }
         } else {
             // `len` travels only for the verbs whose length field counts something and `w1` only
@@ -222,7 +224,7 @@ fn serve(dir: u64) -> ! {
                                 .expect("a request the contract packs"),
                             0,
                         );
-                        error::word(EMFILE)
+                        EMFILE.word()
                     }
                 }
             }
@@ -232,11 +234,11 @@ fn serve(dir: u64) -> ! {
 }
 
 /// Report a refused descent on [`REPORT`] and exit without serving.
-fn refuse(errno: i32) -> ! {
+fn refuse(word: i64) -> ! {
     send(
         REPORT,
-        file_system_contract::start_conventions::DESCENT_REFUSED,
-        errno as i64 as u64,
+        caretaker_start_conventions::DESCENT_REFUSED,
+        word as u64,
         0,
     );
     exit();
@@ -260,7 +262,7 @@ fn start(name_lo: u64, name_hi: u64, spec: u64) -> ! {
         {
             name
         }
-        _ => refuse(EINVAL),
+        _ => refuse(EINVAL.word()),
     };
 
     // The whole grant, in one request. The FS server intersects the asked rights with its own and
@@ -292,11 +294,11 @@ fn start(name_lo: u64, name_hi: u64, spec: u64) -> ! {
     // command and has no second thread, so a caretaker that died silently would park the machine in
     // `RECEIVE`, and `rm nosuchdir/x` is ordinary. It then exits: with no narrowed handle, serving
     // would mean answering from `file_system::ROOT`, the whole directory it was meant to attenuate.
-    if let Some(errno) = error::code(r0 as i64) {
-        refuse(errno);
+    if Code::from_word(r0 as i64).is_some() {
+        refuse(r0 as i64);
     }
 
-    send(REPORT, file_system_contract::start_conventions::READY, 0, 0);
+    send(REPORT, caretaker_start_conventions::READY, 0, 0);
     serve(r0);
 }
 

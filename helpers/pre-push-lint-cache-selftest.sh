@@ -108,6 +108,16 @@ did_not_run "the second push on an unchanged tree"
 grep -q 'script/lint --no-cargo skipped' "$tmp/out" ||
 	{ echo "$me: the skip left no line in the hook's output" >&2; sed 's/^/  | /' "$tmp/out" >&2; exit 1; }
 
+#    Inside script/push's own git push the same skip says script/push's run just above cleared it,
+#    and does not claim a cache hit it did not look for.
+: >"$tmp/lint-calls"
+(NIFE_PUSH_HOOK_RAN=1 push) || { echo "$me: the hook refused the push script/push runs" >&2; exit 1; }
+did_not_run "the push script/push runs after its own hook run"
+grep -q "script/push's own hook run just above" "$tmp/out" ||
+	{ echo "$me: the skip inside script/push's push does not say script/push ran the hook" >&2; sed 's/^/  | /' "$tmp/out" >&2; exit 1; }
+grep -q 'cached pass for this exact key' "$tmp/out" &&
+	{ echo "$me: the plain skip text appeared inside script/push's push" >&2; exit 1; }
+
 # 3. Any changed input runs the checks again. Each case: move one input, push, expect a run.
 #    a. The working tree, by an untracked file (the lint-cost lane's lint failed on exactly this).
 : >"$tmp/lint-calls"

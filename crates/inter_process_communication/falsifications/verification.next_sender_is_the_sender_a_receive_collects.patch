@@ -1,0 +1,23 @@
+Falsifies `inter_process_communication::verification::next_sender_is_the_sender_a_receive_collects`.
+
+The defect: the peek reads the sender queue and forgets that a receive drains a pending signal
+first. It is the natural first draft, because the method's name is about senders and the signal
+count lives in another field.
+
+Expected to fail: the harness's `assert!(peeked.is_none())` when `pending > 0` and a sender is
+queued. The receive returns `Signal`, while the peek named the sender, so a receiver that filed
+that sender's capability first would hold a copy of a capability it never collected.
+
+diff --git a/crates/inter_process_communication/src/rendezvous.rs b/crates/inter_process_communication/src/rendezvous.rs
+index 1b30f8ca76..e39b1c758a 100644
+--- a/crates/inter_process_communication/src/rendezvous.rs
++++ b/crates/inter_process_communication/src/rendezvous.rs
+@@ -464,7 +464,7 @@ impl<T: Node> Rendezvous<T> {
+     /// Name: provisional, minted 2026-12-09 (UTC) by lane ipc-full-table-refuses.
+     pub fn next_sender(&self) -> Option<NonNull<T>> {
+         match &self.waiting {
+-            Waiting::Senders(senders) if self.pending == 0 => senders.front(),
++            Waiting::Senders(senders) => senders.front(),
+             _ => None,
+         }
+     }
