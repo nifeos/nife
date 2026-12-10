@@ -393,7 +393,6 @@ fn a_known_receiver_leaves_without_a_walk() {
     let mut two: Vec<Owned> = (0..2).map(|_| node()).collect();
     let (short, e) = reached(&mut two, unchecked);
     assert_eq!(e.debug_counts(), counts(0, 1, 0));
-    drop(e);
     let mut many: Vec<Owned> = (0..1000).map(|_| node()).collect();
     let (long, mut e) = reached(&mut many, unchecked);
     assert_eq!(
@@ -412,7 +411,6 @@ fn a_known_receiver_leaves_without_a_walk() {
         e.is_idle(),
         "the tag did not return to Nobody after the last receiver"
     );
-    drop(e);
 
     let mut checked: Vec<Owned> = (0..1000).map(|_| node()).collect();
     let (walked, _e) = reached(&mut checked, |e, v| e.remove_receiver(v));
