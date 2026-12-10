@@ -22,6 +22,14 @@ fn a_vouch_answer_says_what_is_live() {
         shown(|o| write_vouch(S::StoreFailed, 2, o)),
         "  could not write the installed programs; generation 2 is live\n"
     );
+    assert_eq!(
+        shown(|o| write_vouch(S::TooLarge, 2, o)),
+        "  refused: that file is larger than this system takes; generation 2 is live\n"
+    );
+    assert_eq!(
+        shown(|o| write_vouch(S::NoMemory, 0, o)),
+        "  this shell could not lend the progenitor room for its copy; nothing is installed\n"
+    );
 }
 
 #[test]
