@@ -14,6 +14,9 @@ stale word from before the change, is told the space ends there.
 Expected to fail: the direct assertion ("LIST took the cursor 0x1001, which is not a user page
 address"), on every architecture.
 
+Replayed red on aarch64, riscv64 and x86_64 on 2026-12-10 (UTC), at the refusal of 0x1001, by
+milestone/1248-list-cursor-is-a-user-address.
+
 diff --git a/kernel/src/system_call/address_space.rs b/kernel/src/system_call/address_space.rs
 --- a/kernel/src/system_call/address_space.rs
 +++ b/kernel/src/system_call/address_space.rs
