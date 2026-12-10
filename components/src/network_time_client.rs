@@ -225,7 +225,7 @@ fn client(server_ip: u64, server_port: u64) -> ! {
 
 /// **Eight unguessable bytes, or an error word that says why not.**
 ///
-/// `moho_abi::entropy::delivered_bytes` is what makes the two failures distinguishable with no probe: a byte
+/// `moho_abi::entropy::delivered_length_bytes` is what makes the two failures distinguishable with no probe: a byte
 /// count is `0..=8`, and every error a `CALL` can return is one of the kernel's small negatives,
 /// which read as enormous `u64`s. So `Err(0)` is "the service has no entropy" and `Err(huge)` is
 /// "there is no entropy service in slot 4". Both stop the client; only the report tells them apart.
@@ -236,7 +236,7 @@ fn nonce_bits() -> Result<u64, u64> {
             .expect("GET is a defined operation"),
         0,
     );
-    let Some(n) = moho_abi::entropy::delivered_bytes(r0) else {
+    let Some(n) = moho_abi::entropy::delivered_length_bytes(r0) else {
         return Err(r0);
     };
     if n < 8 {

@@ -172,7 +172,7 @@ pub const WORDS: usize = PAGE_CONTENT_BYTES / 8;
 ///
 /// Name: ratified 2026-11-19 (UTC).
 pub const THREAD_PAGE_SLOTS: usize =
-    (moho_abi::layout::PROCESS_PAGES.bytes() / moho_abi::layout::PAGE_BYTES) as usize;
+    (moho_abi::layout::PROCESS_PAGES.size_bytes() / moho_abi::layout::PAGE_BYTES) as usize;
 
 /// Where thread page slot `k` is mapped: [`PAGE_VIRTUAL_ADDRESS`] for slot 0, and one page lower
 /// for each slot after it, inside `PROCESS_PAGES` and so inside the stack's last-level table.

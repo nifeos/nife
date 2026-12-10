@@ -926,7 +926,7 @@ pub(super) fn endowed_image(
 
 #[cfg(test)]
 mod tests {
-    use moho_abi::interfaces_note::{DeclaredInterface, InterfacesNote, note_bytes};
+    use moho_abi::interfaces_note::{DeclaredInterface, InterfacesNote, note_size_bytes};
 
     use super::serves_declared_interfaces;
     extern crate std;
@@ -975,7 +975,7 @@ mod tests {
             id: moho_abi::INTERFACE_ID,
             version,
         }];
-        InterfacesNote::<{ note_bytes(1) }>::of(&list)
+        InterfacesNote::<{ note_size_bytes(1) }>::of(&list)
             .as_bytes()
             .to_vec()
     }
@@ -1070,7 +1070,7 @@ mod tests {
             id: moho_abi::INTERFACE_ID + 1,
             version: moho_abi::VERSION,
         }];
-        let note = InterfacesNote::<{ note_bytes(1) }>::of(&list)
+        let note = InterfacesNote::<{ note_size_bytes(1) }>::of(&list)
             .as_bytes()
             .to_vec();
         assert_eq!(
@@ -1102,7 +1102,7 @@ mod tests {
             },
             DeclaredInterface { id, version },
         ];
-        InterfacesNote::<{ note_bytes(2) }>::of(&list)
+        InterfacesNote::<{ note_size_bytes(2) }>::of(&list)
             .as_bytes()
             .to_vec()
     }
@@ -1217,7 +1217,7 @@ mod tests {
             version: moho_abi::VERSION,
         }];
         list.extend_from_slice(&super::served_interfaces::SERVED);
-        let note = InterfacesNote::<{ note_bytes(12) }>::of(&list)
+        let note = InterfacesNote::<{ note_size_bytes(12) }>::of(&list)
             .as_bytes()
             .to_vec();
         assert_eq!(refusal(&image(&note), moho_abi::VERSION), Ok(()));

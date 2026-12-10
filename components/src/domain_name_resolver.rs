@@ -363,7 +363,7 @@ fn transaction_id() -> Result<u16, Fail> {
             .expect("GET is a defined operation"),
         0,
     );
-    let n = moho_abi::entropy::delivered_bytes(r0).ok_or(no_entropy)?;
+    let n = moho_abi::entropy::delivered_length_bytes(r0).ok_or(no_entropy)?;
     if n < 2 {
         return Err(Fail::Status(Outcome::of(status::NO_ENTROPY)));
     }

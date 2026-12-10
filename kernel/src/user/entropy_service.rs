@@ -508,7 +508,7 @@ impl Wiring {
                 0,
             ],
         );
-        match moho_abi::entropy::delivered_bytes(r[0]) {
+        match moho_abi::entropy::delivered_length_bytes(r[0]) {
             Some(count) => moho_abi::entropy::copy_delivered_bytes(count, r[1], out),
             None => 0,
         }

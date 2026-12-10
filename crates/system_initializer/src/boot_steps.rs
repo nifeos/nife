@@ -22,7 +22,7 @@ fn fill_entropy(request: u64, out: &mut [u8]) -> bool {
                 .expect("GET is a defined operation"),
             0,
         );
-        let Some(n) = moho_abi::entropy::delivered_bytes(r0) else {
+        let Some(n) = moho_abi::entropy::delivered_length_bytes(r0) else {
             return false;
         };
         if n < want {

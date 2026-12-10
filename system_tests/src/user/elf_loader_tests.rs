@@ -109,7 +109,7 @@ fn an_image_too_large_for_its_band_is_refused_as_too_large() {
     let image = forged_elf_sized(
         IMAGE_BASE_VIRTUAL_ADDRESS,
         static_elf::READABLE | static_elf::EXECUTABLE,
-        IMAGE.bytes() + PAGE_BYTES,
+        IMAGE.size_bytes() + PAGE_BYTES,
     );
 
     let refusal = load(&image, 0, &[]).err();
