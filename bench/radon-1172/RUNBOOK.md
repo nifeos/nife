@@ -14,9 +14,13 @@ machine nife boots models a PWMDAC or this DMA engine, so this board run is the 
 register store.
 
 The driver programs a DMA engine with no IOMMU in front of it. Under §86 (whether an NVMe driver can
-leave the kernel), such a driver is refused unless the board's owner opts in, and the kernel also
-refuses a driver with no bench proof. How the first bench run of a new driver gets past that is a
-question for the architect; the build step below names the opt-in once it is ruled.
+leave the kernel), such a driver runs only with a bench-proof entry for the board and the owner's
+`nife.unconfined=<driver>` word. Its first run gets the entry from a bench build (ruled 2026-12-10
+UTC): the kernel feature `bench_driver_under_test`, with `NIFE_BENCH_DRIVER_UNDER_TEST` naming the
+driver, counts that one driver as bench-proven. No release or distribution image carries such a
+kernel. The owner's word is still needed, and nife's boot scripts do not write it, so it is typed
+at U-Boot's prompt (step 3). The driver's word is its entry in `Driver`, added with the driver;
+`<audio driver word>` stands for it below.
 
 ## What the session needs
 
@@ -29,11 +33,16 @@ question for the architect; the build step below names the opt-in once it is rul
 
 ## Steps
 
-1. **Build.** From the lane's worktree, `script/board-image --tftp` with the driver's feature (named
-   when the driver lands) and the owner opt-in. It must print `SEALED` and exit 0.
+1. **Build.** From the lane's worktree,
+   `NIFE_BENCH_DRIVER_UNDER_TEST=<audio driver word> script/board-image --tftp --extra-features bench_driver_under_test`.
+   It must print `SEALED`, list the variable on its `features:` line, and exit 0.
 2. **Ask for the go.** Opening the serial port and power-cycling radon's outlet each need the
    maintainer's go, as `briefs/bench-session.md` says. Start the recorder before power-on.
-3. **Boot to the prompt.** Read from the console: the driver's line giving the clock dividers it
+3. **Boot to the prompt, with the owner's word.** Stop U-Boot's autoboot, run the boot script's
+   commands by hand with `nife.unconfined=<audio driver word>` added to its `bootargs`, then
+   `booti`. The console must show the kernel's bench-build line naming the driver, and the driver's
+   line that nothing confines its device. A refusal line instead means the word or the build is
+   wrong; stop there. Then read from the console: the driver's line giving the clock dividers it
    read (the audio root's and the converter core's), the core rate, the divider it chose and the
    sample rate it reports. The expected rate is 48,340 Hz (12.375 MHz over 256); a different number
    means the audio root's divider is not what the record assumed.
@@ -62,3 +71,7 @@ recording's SHA-256. The recording itself stays with the maintainers if it is la
 that fails becomes a `BUGS` entry in `crates/jh7110_audio_output/src/lib.rs` or a fix in the same
 lane. A4 and A3 answer two of the record's open questions in
 `0337-the-audio-out-contract/radon-audio-path.md`; the lane that writes the README says so there.
+
+If rows A1, A5 and A6 pass, the run is the driver's bench proof: an ordinary pull request adds
+`(Board::VisionFive2, <audio driver>)` to `BENCH_PROVEN_WITHOUT_AN_IOMMU` in
+`kernel/src/unconfined_device.rs` and cites the README and its console log.
