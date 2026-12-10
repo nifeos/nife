@@ -1,0 +1,32 @@
+Falsifies `system_tests::user::destroy_subtree_tests::a_grant_split_twice_comes_back_whole`.
+
+Architecture: aarch64, riscv64, x86_64
+
+Every leg: the hunk is portable kernel code, in the `MemoryRegion` arm of the dispatcher.
+
+The defect: the dispatcher has no arm for `MemoryRegion::DESTROY_SUBTREE`, so method 0x0706 falls
+to the catch-all and answers `WrongObject`. The method table still defines it, so the call passes
+the argument check and reaches the arm that is missing. A holder then has no way to take back a
+budget its job split from.
+
+Expected to fail: the first assertion ("DESTROY_SUBTREE refused a grant whose job left only
+regions behind"), with `Err(WrongObject)` for `Ok(0)`, on every architecture.
+
+Replayed red on aarch64, riscv64 and x86_64 on 2026-12-10 (UTC), at "DESTROY_SUBTREE refused a grant whose job left only regions behind", by lane/memory-region-destroy-subtree.
+
+diff --git a/kernel/src/system_call/memory_region.rs b/kernel/src/system_call/memory_region.rs
+--- a/kernel/src/system_call/memory_region.rs
++++ b/kernel/src/system_call/memory_region.rs
+@@ -53,12 +53,6 @@ pub(super) fn memory_region_invoke(
+             }
+             memory_region_destroy(region)
+         }
+-        moho_abi::memory_region::DESTROY_SUBTREE => {
+-            if !capability.rights().allows(Rights::WRITE) {
+-                return Err(Error::NotPermitted);
+-            }
+-            memory_region_destroy_subtree(region)
+-        }
+         // `ENUMERATE` alone, checked inside: learning what a budget went to is not the authority
+         // to spend it (DECISIONS §225 (`free` sees the machine and your share)).
+         moho_abi::memory_region::USAGE => memory_region_usage(capability, region, a0),

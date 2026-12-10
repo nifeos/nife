@@ -443,10 +443,6 @@ pub fn unpin(region: u64) {
 /// Nothing clears the mark.
 ///
 /// Name: provisional, minted 2026-12-10 (UTC) by lane/region-destroy-subtree.
-// Reached only from `sched::reclaim_subtree`, whose caller is `MemoryRegion::DESTROY_SUBTREE`'s
-// dispatch. That waits for the moho_abi pin to reach the method (nifeos/moho_abi#61); until then
-// the system tests are its only callers.
-#[cfg_attr(not(feature = "system_tests"), allow(dead_code))]
 pub fn close(region: u64) -> bool {
     REGIONS.lock().close(typed(region))
 }
@@ -466,7 +462,6 @@ pub fn close_childless(region: u64) -> Option<bool> {
 /// in its span. `None` for a stale `root`.
 ///
 /// Name: provisional, minted 2026-12-10 (UTC) by lane/region-destroy-subtree.
-#[cfg_attr(not(feature = "system_tests"), allow(dead_code))]
 pub fn remove_deepest_descendant(root: u64) -> Option<memory_regions::DescendantRemoval> {
     REGIONS.lock().remove_deepest_descendant(typed(root))
 }
