@@ -13,7 +13,10 @@ use crate::capability_object::{Rights, rendezvous_capability};
 use crate::sched::RendezvousId;
 
 /// The block channel's address on every `blk` client. Must match `components/src/disk_tree.rs`.
-const BLK_PAGE: u64 = moho_abi::layout::SERVICE_WINDOWS.page(0x5000_0000).start();
+const BLK_PAGE: u64 = moho_abi::layout::SERVICE_WINDOWS
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x5000_0000))
+    .start()
+    .get();
 /// The client windows, directly above the block channel. Must match `components/src/disk_tree.rs`.
 const FILE_PAGE: u64 = BLK_PAGE + moho_abi::block::MAXIMUM_TRANSFER_BYTES as u64;
 

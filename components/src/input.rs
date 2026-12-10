@@ -28,8 +28,11 @@ use user_mode_runtime::{call, interrupt_acknowledge, interrupt_wait};
 // two sides of that agreement look like two different constants.
 #[cfg_attr(target_arch = "x86_64", allow(dead_code))]
 const UART_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00a0_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00a0_0000,
+    ))
+    .start()
+    .get();
 
 const TERM: u64 = 0; // CALL: forward raw wire bytes to the line discipline
 #[doc(alias = "irq")]

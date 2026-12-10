@@ -72,17 +72,26 @@ const _: () = assert!(OUT_PAGE_FRAME == SURFACE_FRAME + 1);
 /// already mapped. The 2 MiB alignment keeps the run in as few page-table windows as possible
 /// (`display_service::MAP_BUDGET_PAGES`'s comment has the arithmetic).
 const SURFACE_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_0060_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0060_0000,
+    ))
+    .start()
+    .get();
 /// The page an application writes the bytes of an `Operation::WRITE` into. The terminal contract's
 /// "control by message, bulk by shared page" split (DECISIONS §10 (process model: capability-based, microkernel. Untyped memory deferred.)), the same one `moho_abi::file_system` makes.
 const OUT_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_0a00_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0a00_0000,
+    ))
+    .start()
+    .get();
 /// The compositor's per-client control page. [`MODE_WINDOW`] only.
 const CTL_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_0a01_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0a01_0000,
+    ))
+    .start()
+    .get();
 
 /// Failure codes, in a `0xDEAD_...` word so a failure names its step rather than hanging.
 const E_INFO: u64 = 0x01;

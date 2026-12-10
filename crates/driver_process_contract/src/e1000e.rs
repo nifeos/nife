@@ -13,21 +13,36 @@ use startup_page_contract::WindowKind;
 ///
 /// Name: provisional, minted 2026-10-25 (UTC) by lane crates-stand-alone-cuts. It was the
 /// driver crate's `DATA_PLANE_VA`, renamed to spell out the address as `nifeos/record:design/naming.md` asks.
-pub const DATA_PLANE_VIRTUAL_ADDRESS: u64 = PAIR_PAGES.page(0x0000_0000_0090_0000).start();
+pub const DATA_PLANE_VIRTUAL_ADDRESS: u64 = PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0090_0000,
+    ))
+    .start()
+    .get();
 /// BAR0's receive-queue page, device memory.
 /// The spawner maps it here and lists it on the startup page, where the server reads it.
 ///
 /// Name: provisional, minted 2026-10-25 (UTC) by lane crates-stand-alone-cuts. Ruled 2026-10-26
 /// (UTC), tree-wide: `rx` and `tx` are spelled out. Refused `RX_QUEUE_VA` (an abbreviated
 /// address), `RX_QUEUE_VIRTUAL_ADDRESS` (rx abbreviates receive).
-pub const RECEIVE_QUEUE_VIRTUAL_ADDRESS: u64 = PAIR_PAGES.page(0x0000_0000_009c_0000).start();
+pub const RECEIVE_QUEUE_VIRTUAL_ADDRESS: u64 = PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_009c_0000,
+    ))
+    .start()
+    .get();
 /// BAR0's transmit-queue page, device memory.
 /// The spawner maps it here and lists it on the startup page, where the server reads it.
 ///
 /// Name: provisional, minted 2026-10-25 (UTC) by lane crates-stand-alone-cuts. Ruled 2026-10-26
 /// (UTC), tree-wide: `rx` and `tx` are spelled out. Refused `TX_QUEUE_VA` (an abbreviated
 /// address), `TX_QUEUE_VIRTUAL_ADDRESS` (tx abbreviates transmit).
-pub const TRANSMIT_QUEUE_VIRTUAL_ADDRESS: u64 = PAIR_PAGES.page(0x0000_0000_009c_1000).start();
+pub const TRANSMIT_QUEUE_VIRTUAL_ADDRESS: u64 = PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_009c_1000,
+    ))
+    .start()
+    .get();
 /// BAR0's first page again, device memory mapped **read-only**: the server reads the interrupt
 /// cause register there after each interrupt. Mapped only where the kernel routes the device's
 /// interrupt, which is where it can send one as a message (milestone 1181 (the `e1000e` driver
@@ -36,7 +51,12 @@ pub const TRANSMIT_QUEUE_VIRTUAL_ADDRESS: u64 = PAIR_PAGES.page(0x0000_0000_009c
 /// The spawner maps it here and lists it on the startup page, where the server reads it.
 ///
 /// Name: provisional, minted 2026-11-29 (UTC) by lane/1181-e1000e-receives-by-interrupt.
-pub const INTERRUPT_CAUSE_VIRTUAL_ADDRESS: u64 = PAIR_PAGES.page(0x0000_0000_009c_2000).start();
+pub const INTERRUPT_CAUSE_VIRTUAL_ADDRESS: u64 = PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_009c_2000,
+    ))
+    .start()
+    .get();
 /// BAR0's first page, device memory mapped read/write: the device control, device status, receive
 /// control and transmit control registers, which the server's data plane reads and writes to start
 /// the rings and to stop the device (`e1000e_ethernet::DataPlane::start` and `stop`).
@@ -44,7 +64,12 @@ pub const INTERRUPT_CAUSE_VIRTUAL_ADDRESS: u64 = PAIR_PAGES.page(0x0000_0000_009
 ///
 /// Name: provisional, minted 2026-11-30 (UTC) by lane/e1000e-pin-1145-d4, after
 /// `designware_ethernet_quality_of_service`'s `CONTROL_REGISTER_VIRTUAL_ADDRESS`.
-pub const CONTROL_REGISTER_VIRTUAL_ADDRESS: u64 = PAIR_PAGES.page(0x0000_0000_009c_3000).start();
+pub const CONTROL_REGISTER_VIRTUAL_ADDRESS: u64 = PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_009c_3000,
+    ))
+    .start()
+    .get();
 
 /// [`DATA_PLANE_VIRTUAL_ADDRESS`]'s entry on the startup page.
 ///

@@ -299,6 +299,27 @@ pub(super) const ABORTS_ACCEPTED: &[(&str, &str, &str)] = &[
         "a verb is one or two words of at most 16 bytes, one space between",
         "`moho_abi::grant`'s `Verb::new`, generated verbatim, unreachable the same way",
     ),
+    (
+        "sys/pal/nife/moho_abi.rs",
+        "a page below address zero",
+        "`moho_abi::layout`'s private `page_below`, generated verbatim: a `const fn` only the \
+         layout's constants call, so a page it refuses is a compile error in the constant and no \
+         running process meets it",
+    ),
+    (
+        "sys/pal/nife/moho_abi.rs",
+        "a served version is not zero and its breaking part is below 0x8000",
+        "`moho_abi::served_versions`'s `ServedVersions::current_only`, generated verbatim: a \
+         server's constructor for the versions it answers, which std calls nowhere, so this copy \
+         is compiled and unreachable",
+    ),
+    (
+        "sys/pal/nife/moho_abi.rs",
+        "Err(_) => panic!(",
+        "`moho_abi::served_versions`'s `ServedVersions::with_previous`, generated verbatim, \
+         unreachable the same way. Its message starts on the next line, so the needle is the arm; \
+         it also matches `current_only`'s, accepted above for the same reason",
+    ),
 ];
 
 /// Every `library/std/src/**` source cargo recorded as an input to this target's builds.

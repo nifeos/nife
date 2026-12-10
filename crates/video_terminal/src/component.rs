@@ -57,8 +57,11 @@ pub const MAP_BUDGET_PAGES: u64 = 8;
 ///
 /// Name: provisional, minted 2026-10-19 (UTC) by the lane for milestone 23.
 pub const HANDOFF_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_0b00_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0b00_0000,
+    ))
+    .start()
+    .get();
 
 /// **Pages one instance is built out of.** Its image, its stack, its page tables and its
 /// revocation log. The image is most of it, because blank cells are not zero bytes and the grid

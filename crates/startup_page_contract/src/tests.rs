@@ -123,7 +123,9 @@ fn a_full_page_fits_its_maximum() {
 #[test]
 #[allow(clippy::assertions_on_constants)]
 fn the_page_sits_clear_of_its_neighbors() {
-    assert!(moho_abi::layout::RUNTIME_WINDOWS.contains(PAGE_VIRTUAL_ADDRESS));
+    assert!(moho_abi::layout::RUNTIME_WINDOWS.contains(
+        memory_address_kinds::VirtualCpuAddress::new(PAGE_VIRTUAL_ADDRESS)
+    ));
     assert!(PAGE_VIRTUAL_ADDRESS >= 0x1700_0000 + moho_abi::layout::PAGE_BYTES);
 }
 

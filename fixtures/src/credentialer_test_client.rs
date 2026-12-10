@@ -65,15 +65,21 @@ const REPORT: u64 = 1;
 
 /// A client's shared page. Must match components/src/credentialer.rs `VERIFY_VA`.
 const PAGE_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00e1_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00e1_0000,
+    ))
+    .start()
+    .get();
 // SAFETY: the wiring maps one page read/write at PAGE_VA before this program runs (milestone 139
 // round 6).
 const PAGE_WINDOW: MappedWindow = unsafe { MappedWindow::new(PAGE_VA, proto::PAGE as u64) };
 /// The provisioner's shared page. Must match components/src/credentialer.rs `PROV_VA`.
 const PROV_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00e0_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00e0_0000,
+    ))
+    .start()
+    .get();
 // SAFETY: as PAGE_WINDOW's.
 const PROV_WINDOW: MappedWindow = unsafe { MappedWindow::new(PROV_VA, proto::PAGE as u64) };
 

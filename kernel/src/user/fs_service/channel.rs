@@ -10,11 +10,17 @@ use super::*;
 
 // The VAs each process expects its mappings at. Each MUST match that program's source.
 pub(super) const DMA_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_0090_0000)
-    .start(); // block server DMA region, 1 + BLK_PAGES pages (components/src/block_driver_roles.rs)
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0090_0000,
+    ))
+    .start()
+    .get(); // block server DMA region, 1 + BLK_PAGES pages (components/src/block_driver_roles.rs)
 /// Where the FS server maps the clock page, read-only: the address `date` reads it at
 /// (`redoxfs_server.rs` `CLOCK_VA`).
-pub(super) const CLOCK_PAGE_FS: u64 = moho_abi::layout::PAIR_PAGES.page(0x00c0_0000).start();
+pub(super) const CLOCK_PAGE_FS: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x00c0_0000))
+    .start()
+    .get();
 pub(super) const BLK_PAGE_FS: u64 = 0x5000_0000; // FS server's block region (redoxfs_server.rs BLK_PAGE)
 // FS server's file region (redoxfs_server.rs FILE_PAGE): BLK_PAGES pages above BLK_PAGE_FS, so the
 // block channel cannot walk into it.

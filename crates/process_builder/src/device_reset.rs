@@ -23,14 +23,18 @@ use user_mode_runtime::{
 
 /// Where the builder maps the register run while it resets. The same at each reset, so the page
 /// tables are charged once.
-const REGISTERS: Window =
-    RUNTIME_WINDOWS.window(0x2800_0000, MAXIMUM_REGISTER_PAGES as u64 * PAGE_BYTES);
+const REGISTERS: Window = RUNTIME_WINDOWS.window(
+    memory_address_kinds::VirtualCpuAddress::new(0x2800_0000),
+    MAXIMUM_REGISTER_PAGES as u64 * PAGE_BYTES,
+);
 
 /// Where it maps the device handoff record.
-const RECORD: Window = RUNTIME_WINDOWS.page(0x2800_8000);
+const RECORD: Window =
+    RUNTIME_WINDOWS.page(memory_address_kinds::VirtualCpuAddress::new(0x2800_8000));
 
 /// Where it maps the first page of the direct memory access run.
-const RINGS: Window = RUNTIME_WINDOWS.page(0x2800_9000);
+const RINGS: Window =
+    RUNTIME_WINDOWS.page(memory_address_kinds::VirtualCpuAddress::new(0x2800_9000));
 
 const _: () = assert_disjoint(&[REGISTERS, RECORD, RINGS]);
 
@@ -95,12 +99,12 @@ pub fn reset(device: &DirectDevice) -> Result<(), ResetRefused> {
     }
     let quiet = with_mapped(
         device.own_space,
-        RECORD.start(),
+        RECORD.start().get(),
         (device.record, MAP_READ_ONLY, 1),
         || {
             with_mapped(
                 device.own_space,
-                REGISTERS.start(),
+                REGISTERS.start().get(),
                 (
                     device.registers,
                     MAP_READ_WRITE,
@@ -142,16 +146,17 @@ fn with_mapped(
 fn write_status_zero(register_pages: u32) -> bool {
     // SAFETY: the caller mapped the record read-only at RECORD for this call, and the kernel wrote
     // it whole before granting it.
-    let record =
-        unsafe { core::slice::from_raw_parts(RECORD.start() as *const u8, MINIMUM_RECORD_BYTES) };
+    let record = unsafe {
+        core::slice::from_raw_parts(RECORD.start().get() as *const u8, MINIMUM_RECORD_BYTES)
+    };
     let Ok(hand_off) = read_hand_off(record) else {
         return false;
     };
     if !hand_off.fits(register_pages) {
         return false;
     }
-    let status =
-        (REGISTERS.start() + u64::from(hand_off.common) + DEVICE_STATUS_OFFSET_BYTES) as *mut u8;
+    let status = (REGISTERS.start().get() + u64::from(hand_off.common) + DEVICE_STATUS_OFFSET_BYTES)
+        as *mut u8;
     // SAFETY: `fits` puts the whole common configuration inside the run the caller mapped
     // read-write at REGISTERS, and the status is one byte of it. The revoke left no other mapping.
     unsafe { status.write_volatile(0) };
@@ -175,12 +180,14 @@ fn zero_the_rings(device: &DirectDevice) -> bool {
     let page = page as u64;
     let zeroed = with_mapped(
         device.own_space,
-        RINGS.start(),
+        RINGS.start().get(),
         (page, MAP_READ_WRITE, 1),
         || {
             // SAFETY: mapped read-write at RINGS for this call, one page, and the device, which is
             // reset, writes none of it.
-            unsafe { core::ptr::write_bytes(RINGS.start() as *mut u8, 0, PAGE_BYTES as usize) };
+            unsafe {
+                core::ptr::write_bytes(RINGS.start().get() as *mut u8, 0, PAGE_BYTES as usize);
+            }
             true
         },
     );

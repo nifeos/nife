@@ -357,7 +357,10 @@ impl Laying {
             };
             buffers.segment_count += 1;
         }
-        match moho_abi::layout::check_image(low, high) {
+        match moho_abi::layout::check_image(
+            memory_address_kinds::VirtualCpuAddress::new(low),
+            memory_address_kinds::VirtualCpuAddress::new(high),
+        ) {
             Ok(()) => {}
             Err(moho_abi::layout::Error::TooLarge { .. }) => return Self::refused(TOO_LARGE),
             Err(_) => return Self::refused(FAILED),

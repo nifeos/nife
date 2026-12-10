@@ -52,7 +52,7 @@
 pub const MEMORY_REGION_SLOT: u64 = 0;
 /// The endpoint `stdout` and `stderr` both send on, in `moho_abi::byte_sink`'s framing.
 pub const STDOUT_SLOT: u64 = 1;
-/// The network stack's client endpoint, which `std::net` speaks `socket_contract` over. The name
+/// The network stack's client endpoint, which `std::net` speaks `moho_abi::socket` over. The name
 /// means the stack, not a call stack.
 pub const STACK_SLOT: u64 = 2;
 /// The untyped budget `std::net` mints each socket's shared frame from.
@@ -270,7 +270,10 @@ mod tests {
         for (i, a) in pages.iter().enumerate() {
             assert_eq!(a % PAGE, 0, "{a:#x} is not page aligned");
             assert!(
-                moho_abi::layout::RUNTIME_WINDOWS.contains_range(*a, *a + PAGE),
+                moho_abi::layout::RUNTIME_WINDOWS.contains_range(
+                    memory_address_kinds::VirtualCpuAddress::new(*a),
+                    memory_address_kinds::VirtualCpuAddress::new(*a + PAGE)
+                ),
                 "{a:#x} is not in the address-space map's runtime windows"
             );
             for b in &pages[i + 1..] {
@@ -286,8 +289,8 @@ mod tests {
     #[test]
     #[allow(clippy::assertions_on_constants)]
     fn the_heap_and_the_stack_are_the_address_space_maps() {
-        assert_eq!(HEAP_BASE, moho_abi::layout::HEAP.start());
-        assert_eq!(HEAP_MAXIMUM, moho_abi::layout::HEAP.bytes());
+        assert_eq!(HEAP_BASE, moho_abi::layout::HEAP.start().get());
+        assert_eq!(HEAP_MAXIMUM, moho_abi::layout::HEAP.size_bytes());
         assert!(STACK_PAGES <= moho_abi::layout::MAXIMUM_STACK_PAGES);
         assert_eq!(moho_abi::layout::MAXIMUM_STACK_PAGES, 4079);
     }

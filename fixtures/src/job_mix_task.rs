@@ -96,16 +96,22 @@ fn touch(seed: u64) -> u64 {
 /// Where the [`job_mix::MAP`] job maps its frame in the space it builds for itself. Any page-aligned
 /// user address works, since nothing else is ever mapped in that space; this one is the address
 /// `os_primitives_benchmarker`'s timed maps use.
-const MAP_TARGET_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x40_0000).start();
+const MAP_TARGET_VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x40_0000))
+    .start()
+    .get();
 /// Every architecture this tree targets maps 4 KiB pages at the leaf.
 const PAGE: u64 = 4096;
 /// Where a child's code and stack go in the address space the [`job_mix::SPAWN`] job builds for it:
 /// the address-space map's image base and top stack page, where a loaded program's would be.
-const CHILD_CODE_VA: u64 = moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS;
-const CHILD_STACK_VA: u64 = moho_abi::layout::STACK_TOP_PAGE_VIRTUAL_ADDRESS;
+const CHILD_CODE_VA: u64 = moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS.get();
+const CHILD_STACK_VA: u64 = moho_abi::layout::STACK_TOP_PAGE_VIRTUAL_ADDRESS.get();
 /// Where this task maps, writable, the one frame it fills with the child's code. Far from anything
 /// the loader maps, which is the choice `os_primitives_benchmarker` made for the same frame.
-const STUB_SCRATCH_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0100_0000).start();
+const STUB_SCRATCH_VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x0100_0000))
+    .start()
+    .get();
 
 /// A job's system call was refused: the refusal, as the negative `moho_abi::Error` the kernel returned.
 type Refused = i64;

@@ -61,4 +61,4 @@ pub use heap::{MemoryRegionHeap, MemoryRegionPages, PageSource, Refusal, Short, 
 ///
 /// Name: ratified 2026-11-14 (UTC) (block 1100 decision A). An address is `_VIRTUAL_ADDRESS` in
 /// every location.
-pub const DEFAULT_BASE_VIRTUAL_ADDRESS: u64 = moho_abi::layout::HEAP.start();
+pub const DEFAULT_BASE_VIRTUAL_ADDRESS: u64 = moho_abi::layout::HEAP.start().get();

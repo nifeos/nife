@@ -363,6 +363,34 @@ fn a_root_path_moves_under_the_copy() {
     );
 }
 
+/// A path rooted at another crate moves under the module copied in its place, and a path already
+/// under something, or a name that only ends in the crate's, does not.
+#[test]
+fn a_crate_path_moves_under_its_copy() {
+    assert_eq!(
+        crate_paths_under(
+            "use kinds::A; f(x: kinds::A) a::kinds::B $crate::kinds::C my_kinds::D",
+            "kinds::",
+            "crate::sys::kinds::"
+        ),
+        "use crate::sys::kinds::A; f(x: crate::sys::kinds::A) a::kinds::B $crate::kinds::C my_kinds::D"
+    );
+}
+
+/// A name spelled `name@version` picks that version of a crate the graph holds twice, and the
+/// map is keyed by the spelling given.
+#[test]
+fn a_version_picks_one_of_two_packages() {
+    let two = r#"{"packages": [
+        {"name": "kinds", "version": "0.1.0", "manifest_path": "/a/kinds/Cargo.toml"},
+        {"name": "kinds", "version": "0.1.0-pre.1", "manifest_path": "/b/kinds/Cargo.toml"}]}"#;
+    let directories =
+        package_directories(two, &["kinds@0.1.0-pre.1"]).expect("one version is named");
+    assert_eq!(directories["kinds@0.1.0-pre.1"], Path::new("/b/kinds"));
+    let missing = package_directories(two, &["kinds@0.2.0"]).unwrap_err();
+    assert!(missing.contains("kinds@0.2.0"), "{missing}");
+}
+
 /// A private or nested `mod x;` and an ungated `include!` are refused; the same under a gate std
 /// never sets, a comment, and an inline module pass.
 #[test]

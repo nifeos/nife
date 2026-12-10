@@ -58,7 +58,9 @@ package_archive = { version = "0.1.0", path = "../crates/package_archive" }
 # runner's, by the same predicate the boot uses to tell them apart.
 e1000e_ethernet = { version = "0.1.0-pre.8", git = "https://github.com/partsfoundry/e1000e_ethernet", rev = "51ff723f37ac6225fcbb7433299f5d8aebe5da06" }
 coremark = { version = "0.1.0", path = "../crates/coremark" }
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "f0523008c7e54920e8bb14a992cb6ee8019effbb" }
+moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "06d8a1e5f2ecf1532c58fda5193c6072971d844d" }
+# The processor-address type `moho_abi::layout` takes and returns.
+memory_address_kinds = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/memory_address_kinds", rev = "708ac40ed8bbff77d27d8727938f4d90e5e0404d" }
 caretaker_start_conventions = { version = "0.1.0", path = "../crates/caretaker_start_conventions" }
 byte_sink_fixture = { version = "0.1.0", path = "../crates/byte_sink_fixture" }
 # The system log's wire contracts (milestone 613 (a system log service: the in-memory half)): the
@@ -68,7 +70,6 @@ capability_witness_contract = { version = "0.1.0", path = "../crates/capability_
 compositor = { version = "0.1.0", path = "../crates/compositor" }
 startup_page_contract = { version = "0.1.0", path = "../crates/startup_page_contract" }
 credential_contract = { version = "0.1.0", path = "../crates/credential_contract" }
-current_cpu_contract = { version = "0.2.0", path = "../crates/current_cpu_contract" }
 confined_system_call_fuzzer_contract = { version = "0.1.0", path = "../crates/confined_system_call_fuzzer_contract" }
 static_elf = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/static_elf", rev = "f71cf3405824b9a0a0942b8b34ca79a1c5f6a432" }
 # The C programs' directory in the test image and their command lines (milestone 835 (a C library,
@@ -102,7 +103,6 @@ page_tables = { version = "0.1.0", path = "../crates/page_tables" }
 # The builder's scratch window and the most page tables it can cost. `login`'s retype sweep leaves
 # those tables out of its census, and reads both from the crate whose `map_scratch` pays them.
 process_builder = { version = "0.1.0", path = "../crates/process_builder" }
-socket_contract = { version = "0.2.0", path = "../crates/socket_contract" }
 socket_fixture = { version = "0.1.0", path = "../crates/socket_fixture" }
 # The name resolver's grant messages and endowment, and the boot test's cases the test client
 # agrees on (milestone 384 (in a capability system the resolver is a grant), provisional name). `domain_name_stub_resolver` for DNS's port.

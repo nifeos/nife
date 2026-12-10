@@ -1,8 +1,8 @@
-//! **The socket contract's shared frame, as a value**: one mapped page laid out by [`socket_contract`], its header fields
+//! **The socket contract's shared frame, as a value**: one mapped page laid out by [`moho_abi::socket`], its header fields
 //! and payload reached as methods over offsets, each bounds-checked through
 //! [`MappedWindow`]. Each program maps its own frame wherever
 //! its image leaves room, so the type is constructed with its base. It lives here rather than in
-//! [`socket_contract`] because a contract crate never links the runtime: the dependency runs
+//! [`moho_abi::socket`] because a contract crate never links the runtime: the dependency runs
 //! from this crate to that one, and one copy here replaces one per program.
 
 //! ```no_run
@@ -22,27 +22,27 @@
 //! ```
 
 //! Name: ratified 2026-11-20 (UTC); first minted (milestone 410's lane, 2026-10-16 UTC), module and type. `Frame` over
-//! `SharedFrame`, which doubles a word `socket_contract`'s docs already put on "frame"; over
+//! `SharedFrame`, which doubles a word `moho_abi::socket`'s docs already put on "frame"; over
 //! `PageFrame`, which names the kernel object a frame is minted from rather than the layout read
 //! through it; and over holding a second `base: u64` field beside the window, which would
 //! duplicate the base [`MappedWindow`] already carries and
 //! give the two copies a way to disagree. The module takes its name from the contract it reads,
-//! `socket_frame`, so `socket_contract::` stays the one place a reader looks for the wire.
+//! `socket_frame`, so `moho_abi::socket::` stays the one place a reader looks for the wire.
 
-use socket_contract::{
+use moho_abi::socket::{
     DESTINATION_IPV4_ADDRESS_OFFSET_BYTES, DESTINATION_PORT_OFFSET_BYTES, MAXIMUM_PAYLOAD_BYTES,
     PAYLOAD_LENGTH_OFFSET_BYTES, PAYLOAD_OFFSET_BYTES,
 };
 
 use crate::mapped_window::{MappedWindow, PAGE_BYTES};
 
-/// **The shared frame as a value**: one mapped page carrying `socket_contract`'s layout.
+/// **The shared frame as a value**: one mapped page carrying `moho_abi::socket`'s layout.
 ///
 /// # Safety of `Frame::new`
 ///
 /// `MappedWindow::new`'s contract, forwarded once: `base .. base + PAGE_BYTES` must be a range the
 /// kernel has mapped read/write-accessible into this process for as long as the `Frame` is used.
-/// One page, which is what [`socket_contract::MAXIMUM_PAYLOAD_BYTES`] already assumes.
+/// One page, which is what [`moho_abi::socket::MAXIMUM_PAYLOAD_BYTES`] already assumes.
 #[derive(Clone, Copy)]
 pub struct Frame {
     window: MappedWindow,
@@ -55,13 +55,13 @@ impl Frame {
     /// `base .. base + PAGE_BYTES` must be a range the kernel has mapped read/write-accessible into
     /// this process for as long as the returned `Frame` is used: the program's own
     /// `PageFrame::MAP` succeeded first (the mint-and-map behind
-    /// `socket_contract::Operation::ATTACH_SHARED_PAGE`), or the wiring mapped it before `_start`
+    /// `moho_abi::socket::Operation::ATTACH_SHARED_PAGE`), or the wiring mapped it before `_start`
     /// ran. `MappedWindow::new`'s contract, forwarded.
     pub const unsafe fn new(base: u64) -> Self {
         Self {
             // SAFETY: forwarded from this function's own contract, verbatim: `base .. base +
             // PAGE_BYTES` is mapped for as long as the `Frame` is used, and one page is what
-            // `socket_contract::MAXIMUM_PAYLOAD_BYTES` assumes.
+            // `moho_abi::socket::MAXIMUM_PAYLOAD_BYTES` assumes.
             window: unsafe { MappedWindow::new(base, PAGE_BYTES) },
         }
     }
@@ -80,7 +80,7 @@ impl Frame {
     }
 
     /// The destination address, or the sender's after a UDP `RECEIVE` (the layout note on
-    /// `DESTINATION_IPV4_ADDRESS_OFFSET_BYTES` in `socket_contract`).
+    /// `DESTINATION_IPV4_ADDRESS_OFFSET_BYTES` in `moho_abi::socket`).
     ///
     /// Name: ratified 2026-11-20 (UTC); first minted, minted 2026-11-15 (UTC) by lane/1112-outside-review-fixes.
     pub fn destination_network_address(&self) -> [u8; 4] {
@@ -94,7 +94,7 @@ impl Frame {
     }
 
     /// The destination port, or the sender's after a UDP `RECEIVE` (the layout note on
-    /// `DESTINATION_PORT_OFFSET_BYTES` in `socket_contract`).
+    /// `DESTINATION_PORT_OFFSET_BYTES` in `moho_abi::socket`).
     ///
     /// Name: ratified 2026-11-20 (UTC); first minted, minted 2026-11-15 (UTC) by lane/1112-outside-review-fixes.
     pub fn destination_port(&self) -> u16 {
@@ -144,7 +144,7 @@ impl Frame {
 
 #[cfg(test)]
 mod tests {
-    use socket_contract::MAXIMUM_PAYLOAD_BYTES;
+    use moho_abi::socket::MAXIMUM_PAYLOAD_BYTES;
 
     use super::Frame;
 

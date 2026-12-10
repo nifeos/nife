@@ -102,8 +102,8 @@ SERVED_TABLE = 'crates/system_initializer/src/served_interfaces.rs'
 # interface is a service's, judged at connect. A new interface the progenitor or kernel provides
 # joins both this set and `SERVED`.
 PROVIDED = {
-    'capability_manifest_note', 'moho_abi::counter_frequency', 'current_cpu_contract',
-    'moho_abi::environment', 'moho_abi::grant', 'moho_abi::program_argument', 'user_mode_runtime',
+    'capability_manifest_note', 'moho_abi::counter_frequency', 'moho_abi::current_cpu',
+    'moho_abi::environment', 'moho_abi::grant', 'moho_abi::program_argument', 'moho_abi::program_start',
     'moho_abi::interfaces_note', 'base_digest_contract', 'startup_page_contract',
     'boot_information_contract',
 }
@@ -132,7 +132,9 @@ PENDING = {
 # crate and the row names the module.
 FOLDED = {
     'moho_abi::interfaces_note': 'interfaces_note',
-    'moho_abi::terminal': 'terminal_contract',
+    'moho_abi::current_cpu': 'current_cpu_contract',
+    'moho_abi::socket': 'socket_contract',
+    'moho_abi::program_start': 'user_mode_runtime',
 }
 
 # Linked crates that define no run-time format another released part reads: a Rust API only.
@@ -140,6 +142,8 @@ NOT_A_FORMAT = {
     'caretaker_start_conventions':
         'the words a starter hands a caretaker; the file protocol it serves is moho_abi::file_system\'s',
     'calendar': 'arithmetic on seconds and dates, with no peer',
+    'memory_address_kinds':
+        'distinct types for a CPU\'s, a device\'s and a physical address; no bytes cross a boundary',
     'domain_name_stub_resolver': 'RFC 1035, a format nife does not own, exchanged with name servers',
     'byte_glob': 'a pattern matcher on two byte strings, with no peer',
     'grant_plan': 'the shell\'s command-line planner; the format it plans to is moho_abi::grant\'s',
@@ -148,6 +152,8 @@ NOT_A_FORMAT = {
         'UEFI\'s on-disk table, whose revision the header carries; nife does not own the format',
     'master_boot_record':
         'the IBM PC\'s sector 0, a format nife does not own; read and written only through the disk',
+    'user_mode_runtime':
+        'the runtime a program starts in; the entry layout it implements is moho_abi::program_start\'s',
 }
 
 PATH = r'[a-z_][a-z0-9_]*(?:::[a-z_][a-z0-9_]*)*'

@@ -66,7 +66,7 @@ pub use control::*;
 // =================================================================================================
 
 /// **What the resolver is told at spawn**, in its three start words. Which name server to ask is
-/// the spawner's decision, made from the DHCP lease (`socket_contract::lease`) or from a
+/// the spawner's decision, made from the DHCP lease (`moho_abi::socket::lease`) or from a
 /// configuration, never the resolver's, the way the network time client is told its server.
 pub mod endowment;
 

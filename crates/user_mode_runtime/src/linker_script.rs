@@ -29,7 +29,7 @@ fn the_user_linker_script_links_at_the_image_base() {
         .collect();
     assert_eq!(
         bases,
-        std::vec![moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS],
+        std::vec![moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS.get()],
         "link.ld does not link at IMAGE_BASE_VIRTUAL_ADDRESS"
     );
 }
