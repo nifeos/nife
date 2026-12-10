@@ -37,8 +37,7 @@ use domain_name_resolution_contract::{
 use domain_name_resolution_fixture::{
     CASES, ECHO_FAILED, ECHO_OK, ECHO_SKIPPED, ECHO_UNRESOLVED, WITH_NETWORK,
 };
-use moho_abi::rights;
-use moho_abi::socket;
+use moho_abi::{rights, socket};
 use user_mode_runtime::mapped_window::{MappedWindow, PAGE_BYTES};
 use user_mode_runtime::{
     call, call_receiving, capability_delete, exit, map_page_frame, retype_into_page_frame, send,

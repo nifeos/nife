@@ -63,7 +63,9 @@ fn measure() -> &'static str {
     }
     let started = match peer {
         Some(word) => service::start_drain(image, word).map(|(cli, w)| (Some(cli), w)),
-        None => service::start_net_server(image, moho_abi::socket::NO_PORT_GRANT).map(|w| (None, w)),
+        None => {
+            service::start_net_server(image, moho_abi::socket::NO_PORT_GRANT).map(|w| (None, w))
+        }
     };
     let (client, w) = match started {
         Ok(v) => v,

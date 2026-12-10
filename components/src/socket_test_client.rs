@@ -22,8 +22,8 @@ use core::sync::atomic::{AtomicU64, Ordering};
 use domain_name_stub_resolver::{Query, ReplyError, TcpReply};
 use driver_process_contract::network_bench_report::Report;
 use moho_abi::rights;
-use network_stack::receive_trace::{Spread, Text};
 use moho_abi::socket::*;
+use network_stack::receive_trace::{Spread, Text};
 use user_mode_runtime::socket_frame::Frame;
 use user_mode_runtime::{
     call, call_receiving, capability_delete, counter_hertz, counter_ticks, exit, map_page_frame,

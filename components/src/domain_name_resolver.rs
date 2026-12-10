@@ -35,8 +35,7 @@ use domain_name_resolution_contract::{
     MAXIMUM_NAME_FIELD_BYTES, NAME_OFFSET_BYTES, Outcome, endowment, network_step, status,
 };
 use domain_name_stub_resolver::{Answer, Name, Query, ReplyError, TcpReply};
-use moho_abi::rights;
-use moho_abi::socket;
+use moho_abi::{rights, socket};
 use user_mode_runtime::mapped_window::{MappedWindow, PAGE_BYTES};
 use user_mode_runtime::{
     Delivered, call, call_receiving, capability_delete, map_page_frame, receive_request, reply,

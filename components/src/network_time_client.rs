@@ -20,7 +20,6 @@
 
 use moho_abi::clock::{Operation, request};
 use moho_abi::rights;
-use network_time_protocol::{Query, Reject, Timestamp};
 // The socket contract, verbatim from the file `net_stack` compiles, so this client and the test
 // server cannot drift from the real server's idea of the wire format.
 // An NTP client speaks the UDP half of the contract and never the TCP half, so the rest of the
@@ -28,6 +27,7 @@ use network_time_protocol::{Query, Reject, Timestamp};
 // does is that the two cannot drift, and a per-consumer subset would throw that away.
 #[allow(dead_code)]
 use moho_abi::socket::*;
+use network_time_protocol::{Query, Reject, Timestamp};
 use user_mode_runtime::socket_frame::Frame;
 use user_mode_runtime::{
     call, call_receiving, counter_hertz, counter_ticks, exit, map_page_frame,

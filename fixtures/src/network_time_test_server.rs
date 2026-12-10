@@ -42,13 +42,13 @@
 #![allow(missing_docs)]
 #![no_main]
 
-use network_time_protocol::{Packet, ShortFormat, Timestamp, leap, mode};
 // The socket contract, verbatim from the file `net_stack` compiles, so this server and the client
 // cannot drift from the real server's idea of the wire format. The TCP half is dead here and is
 // allowed rather than trimmed: the value of compiling the *same file* net_stack does is that the
 // two cannot drift, and a per-consumer subset would throw that away.
 #[allow(dead_code)]
 use moho_abi::socket::*;
+use network_time_protocol::{Packet, ShortFormat, Timestamp, leap, mode};
 use user_mode_runtime::socket_frame::Frame;
 use user_mode_runtime::{
     Delivered, badge, capability_delete, map_page_frame, receive_request, reply, reply_capability,
