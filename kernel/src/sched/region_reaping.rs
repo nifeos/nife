@@ -175,28 +175,7 @@ pub(super) fn reap_region_objects(
         return Err(());
     };
     if let Some((ep, tid)) = collecting {
-        // Lock order: `IPC_TABLES` (rank 60) is held, and the close takes `REGIONS` (rank 58)
-        // beneath it, which `sync::rank` allows: a lock is taken strictly below every rank held.
-        // Both holds span the checks and the close, so nothing is built in the region between them.
-        let proceeds = closes_after_checks(
-            || collect_refuses(sched, base, end, ep, tid),
-            || match crate::memory_region::close_if_idle(region) {
-                Ok(()) => true,
-                Err(refusal) => {
-                    record_refusal(match refusal {
-                        crate::memory_region::CloseRefusal::NoRegion => ReclaimRefusal::NoRegion,
-                        crate::memory_region::CloseRefusal::HasChildren => {
-                            ReclaimRefusal::HasChildren
-                        }
-                        crate::memory_region::CloseRefusal::RunInFlight => {
-                            ReclaimRefusal::RunInFlight
-                        }
-                    });
-                    false
-                }
-            },
-        );
-        if !proceeds {
+        if !closes_region_for_collect(sched, region, base, end, ep, tid) {
             return Err(());
         }
     }
@@ -679,6 +658,41 @@ fn collect_refuses(
 /// Name: provisional, minted 2026-12-10 (UTC) by lane/reap-refuses-before-reclaiming.
 fn closes_after_checks(refuses: impl FnOnce() -> bool, close: impl FnOnce() -> bool) -> bool {
     !refuses() && close()
+}
+
+/// The supervised reap's gate, run under the caller's hold of `IPC_TABLES`: the thread check
+/// ([`collect_refuses`]), then the region's own checks and its close
+/// ([`crate::memory_region::close_if_idle`]), in the order [`closes_after_checks`] fixes. Answers
+/// whether the region is now closed and the pass may go on; a refusal is recorded and closes
+/// nothing.
+///
+/// Name: provisional, minted 2026-12-10 (UTC) by lane/reap-refuses-before-reclaiming.
+fn closes_region_for_collect(
+    sched: &IpcTables,
+    region: u64,
+    base: u64,
+    end: u64,
+    ep: RendezvousId,
+    tid: ThreadId,
+) -> bool {
+    use crate::memory_region::CloseRefusal;
+    // Lock order: the caller holds `IPC_TABLES` (rank 60), and the close takes `REGIONS` (rank 58)
+    // beneath it, which `sync::rank` allows: a lock is taken strictly below every rank held. Both
+    // holds span the checks and the close, so nothing is built in the region between them.
+    closes_after_checks(
+        || collect_refuses(sched, base, end, ep, tid),
+        || match crate::memory_region::close_if_idle(region) {
+            Ok(()) => true,
+            Err(refusal) => {
+                record_refusal(match refusal {
+                    CloseRefusal::NoRegion => ReclaimRefusal::NoRegion,
+                    CloseRefusal::HasChildren => ReclaimRefusal::HasChildren,
+                    CloseRefusal::RunInFlight => ReclaimRefusal::RunInFlight,
+                });
+                false
+            }
+        },
+    )
 }
 
 /// **Is this thread inside the domain that rendezvous supervises?**

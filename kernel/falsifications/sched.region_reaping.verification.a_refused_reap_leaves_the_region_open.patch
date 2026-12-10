@@ -12,7 +12,7 @@ and a region whose checks pass.
 diff --git a/kernel/src/sched/region_reaping.rs b/kernel/src/sched/region_reaping.rs
 --- a/kernel/src/sched/region_reaping.rs
 +++ b/kernel/src/sched/region_reaping.rs
-@@ -678,7 +678,7 @@
+@@ -657,7 +657,7 @@
  ///
  /// Name: provisional, minted 2026-12-10 (UTC) by lane/reap-refuses-before-reclaiming.
  fn closes_after_checks(refuses: impl FnOnce() -> bool, close: impl FnOnce() -> bool) -> bool {
@@ -20,4 +20,4 @@ diff --git a/kernel/src/sched/region_reaping.rs b/kernel/src/sched/region_reapin
 +    close() && !refuses()
  }
  
- /// **Is this thread inside the domain that rendezvous supervises?**
+ /// The supervised reap's gate, run under the caller's hold of `IPC_TABLES`: the thread check
