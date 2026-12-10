@@ -91,7 +91,7 @@ where
     root: u64,
     half: Half,
     allocate_page_frame: A,
-    physical_to_pointer: P,
+    pub(crate) physical_to_pointer: P,
     _fmt: PhantomData<F>,
 }
 
