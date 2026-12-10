@@ -721,7 +721,7 @@ impl Handoff {
 #[cfg(test)]
 mod tests {
 
-    use device_crates_memory_address_kinds::VirtualDeviceAddress;
+    use memory_address_kinds::VirtualDeviceAddress;
 
     use super::*;
 

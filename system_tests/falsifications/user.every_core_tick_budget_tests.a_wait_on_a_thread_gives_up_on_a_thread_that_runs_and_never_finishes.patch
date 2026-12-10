@@ -1,0 +1,27 @@
+Falsifies `system_tests::user::every_core_tick_budget_tests::a_wait_on_a_thread_gives_up_on_a_thread_that_runs_and_never_finishes`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect is `ThreadTickBudget::is_expired` ignoring the thread's own ticks, so a wait ends only
+on its backstop. A confined fuzzer that runs and never parks back on its conductor channel would
+then be reported after 20 s of the counter instead of two seconds of its own running.
+
+Expected to fail: `assert!(!budget.is_past_backstop(), "the thread was running, so its ticks
+should have ended the wait: {budget}")`, with about 20000 ms of the counter and "(the backstop)".
+Confirmed red on 2026-12-10 (UTC) on x86_64 at two cores with `cargo xtask test --arch x86_64
+--test a_wait_on_a_thread_gives_up`: "the thread ran 1991 of 200 ticks; 20000 ms of the counter
+(the backstop); ticks taken of 200 on each core: core 0 1991 core 1 1990".
+
+diff --git a/kernel/src/testing.rs b/kernel/src/testing.rs
+--- a/kernel/src/testing.rs
++++ b/kernel/src/testing.rs
+@@ -911,7 +911,8 @@ impl ThreadTickBudget {
+         // Sampled for the message and the backstop; every core's ticks do not decide.
+         let _ = self.cores.is_expired();
+         self.taken = crate::sched::cpu_ticks_of(self.thread).saturating_sub(self.start);
+-        self.taken >= u64::from(self.cores.ticks) || self.cores.is_past_backstop()
++        let _ = self.taken >= u64::from(self.cores.ticks);
++        self.cores.is_past_backstop()
+     }
+ 
+     /// Did the last [`is_expired`](Self::is_expired) sample find the backstop passed?
