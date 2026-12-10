@@ -21,7 +21,6 @@ crates = [
     "address_space_sweep",
     "thread_wake_handshake",
     "work_steal_slot",
-    "direct_memory_access_validator",
     "firmware_configuration",
     "jh7110_watchdog",
     "ticket_lock",
@@ -31,7 +30,10 @@ crates = [
 # `jh7110_pci_express` holds the JH7110 root complex's bring-up; `machine_discovery::jh7110`
 # (contracts) fills its `Port` from the tree, as it fills the clock and reset types. Two packages
 # link it, so it is an interface.
-interfaces = ["jh7110_pci_express", "test_and_set_lock"]
+# `direct_memory_access_validator` is the kernel's DMA confinement check; `jh7110_audio_output`
+# (drivers) builds its descriptor chain through the same `is_in_region`, so two packages link it and
+# it is an interface.
+interfaces = ["direct_memory_access_validator", "jh7110_pci_express", "test_and_set_lock"]
 
 [[exception]]
 date = 2026-09-27
