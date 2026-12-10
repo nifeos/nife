@@ -42,6 +42,8 @@ mod thread_control_block;
 mod thread_table;
 mod timer;
 
+#[cfg(feature = "system_tests")]
+pub use address_wait::clear_word;
 pub use address_wait::{address_wait, address_wake, is_current_space};
 #[cfg_attr(not(feature = "system_tests"), allow(unused_imports))]
 pub use address_wait::{address_wait_queued, address_wait_waiters};
@@ -129,7 +131,7 @@ use current::*;
 use departure::*;
 pub use departure::{argument_fault, exit, exit_thread, fault, yield_now};
 use ipc_outcome::*;
-pub use ipc_outcome::{take_ipc_aborted, take_ipc_refused};
+pub use ipc_outcome::{take_ipc_aborted, take_ipc_refused, take_receive_table_full};
 use preemption::*;
 pub use preemption::{on_tick, preempt_if_needed, sample_tick};
 #[cfg(feature = "system_tests")]

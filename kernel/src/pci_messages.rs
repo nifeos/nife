@@ -70,12 +70,16 @@ pub(crate) fn program_msi(
 /// so its vector can be handed to another. The read back flushes each write, and with it every
 /// message the function posted before it (PCI Express Base Specification, "Transaction Ordering":
 /// a read completion does not pass posted writes ahead of it). Does nothing for a number that is
-/// no requester id, which the tests use.
+/// no requester id, or one on a bus past the mapped ECAM window ([`crate::pci::ecam_buses`]),
+/// where no function this kernel programmed can be: the tests grant vectors to both.
 ///
 /// Name: provisional, minted 2026-12-03 (UTC) by milestone/1065-aia-bugs.
 #[cfg(target_arch = "riscv64")]
 pub(crate) fn silence_messages(requester_id: u32) {
-    if requester_id > u32::from(u16::MAX) || !is_host_bridge_present() {
+    if requester_id > u32::from(u16::MAX)
+        || requester_id >> 8 >= u32::from(crate::pci::ecam_buses())
+        || !is_host_bridge_present()
+    {
         return;
     }
     let Ok(bus_device_function) = BusDeviceFunction::new(

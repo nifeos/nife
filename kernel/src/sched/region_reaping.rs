@@ -274,9 +274,10 @@ pub(super) fn reap_region_objects(base: u64, end: u64) -> Result<(), ()> {
                 hold_token(token);
             }
         }
-        // Free the callers named by reply capabilities this thread collected; freeing the TCB
-        // would make them unreachable.
-        strand_callers_of(sched, tid);
+        // Free the callers named by reply capabilities this thread collected, unless another
+        // member of its process may still answer them; freeing the TCB would make them
+        // unreachable.
+        strand_callers_left_by(sched, tid);
         let _ = process::leave(sched, tid); // its process's space falls to the registry sweep
         sched.threads.remove(tid);
     }
@@ -331,6 +332,9 @@ fn settle_members_outside(sched: &mut IpcTables, base: u64, end: u64) -> Result<
 pub enum ReclaimRefusal {
     /// A child region still owns part of the run.
     HasChildren,
+    /// A `MemoryRegion::RETYPE` has carved a run and not yet filed the capability that names it
+    /// (`memory_region::RunInFlight`).
+    RunInFlight,
     /// The region name is stale: it was destroyed already, or never existed.
     NoRegion,
     /// No scheduler yet.
@@ -378,7 +382,8 @@ pub fn last_reclaim_refusal() -> Option<ReclaimRefusal> {
 
 /// Reclaim an untyped region and every object retyped from it (§16 (object revocation)): tear down
 /// the objects in `region`, reap the address spaces it ends, unpin it and return its memory. `Err`
-/// if it has children, its name is stale or a resident refuses (`last_reclaim_refusal` says which).
+/// if it has children, a `RETYPE`'s run is in flight, its name is stale or a resident refuses
+/// (`last_reclaim_refusal` says which).
 ///
 /// Takes `IPC_TABLES`, then the address-space registry's lock; never inside a `Drop`.
 ///
@@ -389,6 +394,10 @@ pub fn reclaim_region(region: u64) -> Result<(), ()> {
     // Refuse before any teardown, so a refused reclaim leaves the region as it was.
     if crate::memory_region::has_children(region) {
         record_refusal(ReclaimRefusal::HasChildren);
+        return Err(());
+    }
+    if crate::memory_region::has_runs_in_flight(region) {
+        record_refusal(ReclaimRefusal::RunInFlight);
         return Err(());
     }
     let Some((base, size)) = crate::memory_region::region_bounds(region) else {

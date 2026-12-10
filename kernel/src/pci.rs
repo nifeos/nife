@@ -1121,7 +1121,7 @@ fn bind_function_interrupt(
 /// read back from configuration space as placed, plus the table's offset. `None` for a function
 /// with no MSI-X. The interrupt confinement tests write it, as a component holding the table's
 /// page could.
-#[cfg(all(test, target_arch = "x86_64"))]
+#[cfg(all(test, any(target_arch = "x86_64", target_arch = "riscv64")))]
 pub(crate) fn msix_table_entry(bus_device_function: BusDeviceFunction) -> Option<u64> {
     let capability =
         pci_configuration_space::msix_capability(bus_device_function, &mut Ecam::first())
