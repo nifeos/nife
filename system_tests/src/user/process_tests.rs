@@ -1657,3 +1657,210 @@ fn a_member_that_has_left_does_not_name_a_freed_table() {
     }
     sched::reclaim_region(threads).expect("the thread region did not come back");
 }
+
+/// What a test client's one `CALL` came back with: nothing yet, an answer, or `Gone`.
+const STILL_WAITING: u64 = 0;
+const ANSWERED: u64 = 1;
+const ANSWERED_GONE: u64 = 2;
+
+/// **A client that makes one `CALL` to `ep`** and records in `returned` how it came back
+/// ([`ANSWERED`] or [`ANSWERED_GONE`]), with the answer's first word in `word`.
+fn one_call_client(
+    ep: sched::RendezvousId,
+    returned: &'static core::sync::atomic::AtomicU64,
+    word: &'static core::sync::atomic::AtomicU64,
+) -> u64 {
+    use core::sync::atomic::Ordering;
+    returned.store(STILL_WAITING, Ordering::SeqCst);
+    word.store(0, Ordering::SeqCst);
+    sched::spawn(move || {
+        let answer = sched::ipc_call(ep, [1, 0]);
+        let gone = sched::take_ipc_aborted();
+        word.store(answer[0], Ordering::SeqCst);
+        returned.store(
+            if gone { ANSWERED_GONE } else { ANSWERED },
+            Ordering::SeqCst,
+        );
+    })
+    .expect("spawn the client")
+}
+
+/// **A member that ends alone leaves the call a sibling serves to that sibling** (#4694).
+///
+/// The test collects a client's `CALL` and files its `Reply` in the table the process's two
+/// members share. The replier waits at the go word; the other member ends with
+/// `SYSTEM_CALL_EXIT_THREAD` while the replier runs, so the process goes on. The replier then
+/// answers, and its `REPLY` succeeds and the client gets the answer, not `Gone`: a member's
+/// departure frees only the callers no member is left to answer.
+///
+/// Falsification: replayable `system_tests/falsifications/user.process_tests.a_member_ending_alone_leaves_the_call_a_sibling_serves.patch`
+#[test_case]
+fn a_member_ending_alone_leaves_the_call_a_sibling_serves() {
+    use core::sync::atomic::{AtomicU64, Ordering};
+    const GO: u64 = 64;
+    const ANSWER: u64 = 0xA4;
+    static RETURNED: AtomicU64 = AtomicU64::new(STILL_WAITING);
+    static WORD: AtomicU64 = AtomicU64::new(0);
+
+    let endpoints = crate::memory_region::create(1).expect("no region for the rendezvous");
+    let ep = sched::create_rendezvous_from(endpoints).expect("no rendezvous");
+    let client = one_call_client(ep, &RETURNED, &WORD);
+
+    let region = crate::memory_region::create(32).expect("no region");
+    let (space, page) = lay_out(region, &[REPLIER, THREAD_EXITER]);
+    // SAFETY: a data frame retyped for this test, through the direct map.
+    let store = |offset: u64, value: u64| unsafe {
+        core::ptr::write_volatile((mmu::phys_to_virt(page) + offset) as *mut u64, value);
+    };
+    store(GO, 0);
+    let (process, pid) = create_process(region, space);
+    let (replier, replier_tcb) = join(region, process, 0, STACK_VA);
+    let (exiter, exiter_tcb) = join(region, process, 1, STACK_B_VA);
+
+    let own = sched::inter_process_communication_receive_capability(ep)[1];
+    let reply = sched::current_capability(own).expect("no Reply to the client's call");
+    let shared = sched::thread_control_block_insert_capability(replier, reply, None)
+        .expect("file the Reply in the table the members share");
+    sched::delete_current_capability(own).expect("drop the test's own copy");
+    sched::start_thread_control_block(replier, [shared, VA, ANSWER, VA + GO])
+        .expect("start the replier");
+    assert!(
+        wait_for(5, || word(page, 0) == 1),
+        "the replier never reached the go word",
+    );
+
+    sched::start_thread_control_block(exiter, [0; 4]).expect("start the exiter");
+    assert!(
+        wait_for(5, || !sched::is_thread_present(exiter)),
+        "the member that ends alone did not end",
+    );
+    assert_eq!(
+        sched::process_state(pid).map(|(_, ended)| ended),
+        Some(false),
+        "one member's SYSTEM_CALL_EXIT_THREAD ended its process while another ran",
+    );
+    assert_eq!(
+        RETURNED.load(Ordering::SeqCst),
+        STILL_WAITING,
+        "a sibling's SYSTEM_CALL_EXIT_THREAD freed the call the replier serves",
+    );
+
+    store(GO, 1);
+    assert!(
+        wait_for(5, || !sched::is_thread_present(replier)),
+        "the replier did not finish",
+    );
+    assert_eq!(
+        word(page, 8) as i64,
+        0,
+        "the replier's REPLY was refused after a sibling ended alone",
+    );
+    assert!(
+        wait_for(5, || RETURNED.load(Ordering::SeqCst) != STILL_WAITING),
+        "the client's call never returned",
+    );
+    assert_eq!(
+        (RETURNED.load(Ordering::SeqCst), WORD.load(Ordering::SeqCst)),
+        (ANSWERED, ANSWER),
+        "the client's call did not return the replier's answer",
+    );
+
+    assert!(
+        wait_for(5, || !sched::is_thread_present(client)),
+        "the client did not finish",
+    );
+    for slot in [process, replier_tcb, exiter_tcb] {
+        let _ = sched::delete_current_capability(slot);
+    }
+    sched::reclaim_region(region).expect("the process's region did not come back");
+    sched::reclaim_region(endpoints).expect("the rendezvous region did not come back");
+}
+
+/// **`DESTROY` of a process whose members all sleep frees the callers it collected** (#4695).
+///
+/// The process is unsupervised and has one member, parked on an address wait, with a client's
+/// collected `Reply` in its table. `DESTROY` finishes the member where it sleeps, so no departure of
+/// its own ever runs; the end of the process frees the client, whose `CALL` returns `Gone` rather
+/// than waiting for an answer nobody can give.
+///
+/// Falsification: replayable `system_tests/falsifications/user.process_tests.destroying_a_process_whose_members_sleep_frees_the_callers_it_collected.patch`
+#[test_case]
+fn destroying_a_process_whose_members_sleep_frees_the_callers_it_collected() {
+    use core::sync::atomic::{AtomicU64, Ordering};
+    static RETURNED: AtomicU64 = AtomicU64::new(STILL_WAITING);
+    static WORD: AtomicU64 = AtomicU64::new(0);
+
+    let endpoints = crate::memory_region::create(1).expect("no region for the rendezvous");
+    let ep = sched::create_rendezvous_from(endpoints).expect("no rendezvous");
+    let client = one_call_client(ep, &RETURNED, &WORD);
+
+    let region = crate::memory_region::create(32).expect("no region");
+    let (space, _) = lay_out(region, &[super::address_wait_tests::WAITER]);
+    let (process, pid) = create_process(region, space);
+    let (waiter, waiter_tcb) = join(region, process, 0, STACK_VA);
+    let reader = sched::grant(crate::capability_object::address_space_capability(
+        space,
+        Rights::READ.union(Rights::GRANT),
+    ))
+    .expect("grant");
+    assert_eq!(
+        call(
+            waiter_tcb,
+            moho_abi::thread_control_block::CAPABILITY_INSERT,
+            reader,
+            Rights::READ.bits() as u64,
+            1, // slot 0
+        ),
+        Ok(0),
+        "CAPABILITY_INSERT into a member refused",
+    );
+    let own = sched::inter_process_communication_receive_capability(ep)[1];
+    let reply = sched::current_capability(own).expect("no Reply to the client's call");
+    sched::thread_control_block_insert_capability(waiter, reply, None)
+        .expect("file the Reply in the process's table");
+    sched::delete_current_capability(own).expect("drop the test's own copy");
+
+    sched::start_thread_control_block(waiter, [0, VA, PRIVATE | WIDTH_32_BITS, 0]).expect("start");
+    assert!(
+        wait_for(5, || sched::address_wait_waiters(space, VA) == 1),
+        "the waiter never parked",
+    );
+    assert!(
+        wait_for(5, || sched::is_process_asleep(pid)),
+        "the waiter never left its core",
+    );
+    assert_eq!(
+        RETURNED.load(Ordering::SeqCst),
+        STILL_WAITING,
+        "the client's call returned before anything answered or ended it",
+    );
+
+    assert_eq!(
+        call(process, moho_abi::process::DESTROY, 0, 0, 0),
+        Ok(0),
+        "DESTROY refused"
+    );
+    assert!(
+        wait_for(5, || RETURNED.load(Ordering::SeqCst) != STILL_WAITING),
+        "a caller the destroyed process collected was never freed",
+    );
+    assert_eq!(
+        RETURNED.load(Ordering::SeqCst),
+        ANSWERED_GONE,
+        "a caller the destroyed process collected was answered, not freed with Gone",
+    );
+    assert!(
+        wait_for(5, || !sched::is_thread_present(waiter)),
+        "DESTROY did not end the sleeping member",
+    );
+
+    assert!(
+        wait_for(5, || !sched::is_thread_present(client)),
+        "the client did not finish",
+    );
+    for slot in [process, waiter_tcb, reader] {
+        let _ = sched::delete_current_capability(slot);
+    }
+    sched::reclaim_region(region).expect("the process's region did not come back");
+    sched::reclaim_region(endpoints).expect("the rendezvous region did not come back");
+}

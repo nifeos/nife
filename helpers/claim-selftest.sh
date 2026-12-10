@@ -199,6 +199,30 @@ sh "$work/clone/script/claim" lane/handed --continue --issue 12 --worktree "$wor
 grep -qx "drop --issue 12 --comment 56" "$work/steps" || fail "a stopped --continue did not drop its claim ($(tail -2 "$work/steps"))"
 rm "$work/bin/python3"
 
+# A copy of this script in another repository (record carries one, byte for byte) names its lane
+# root for its own checkout, with no flag, and a bare --issue N asks about that checkout's origin
+# whatever directory the script runs from.
+mkdir -p "$work/copy/record"
+"$real_git" -C "$work/copy/record" init -q
+"$real_git" -C "$work/copy/record" remote add origin git@github.com:acme/record.git
+ln -s "$root/script" "$work/copy/record/script"
+ln -s "$root/helpers" "$work/copy/record/helpers"
+printf '#!/bin/sh\ncase "$*" in *"remote get-url"*|*"--show-toplevel"*|*git-common-dir*) exec "%s" "$@" ;; esac\necho "git $*" >> "%s/called"\ncase "$*" in *"fetch origin") exit 0 ;; esac\nexit 97\n' \
+    "$real_git" "$work" > "$work/bin/git"
+rm -f "$work/called"
+set +e
+out=$(unset NIFE_WORKTREES; cd "$work" && sh "$work/copy/record/script/claim" "maintainer/claim-selftest-cp-$$" --new-work 2>&1)
+set -e
+grep -q "worktree add $work/copy/record-worktrees/claim-selftest-cp-$$ " "$work/called" \
+    || fail "a copy in record: the lane root was not record-worktrees ($(cat "$work/called" 2>/dev/null) / $out)"
+rm -f "$work/called"
+printf '#!/bin/sh\ncase "$*" in\n"api repos/nifeos/nife/git/matching-refs/"*) echo "[]"; exit 0 ;;\n"api -X POST repos/nifeos/nife/git/commits"*) cat >/dev/null; echo '"'"'{"sha":"a"}'"'"'; exit 0 ;;\n"api user --jq .login") echo someone; exit 0 ;;\n"api repos/nifeos/nife") echo '"'"'{"node_id":"R"}'"'"'; exit 0 ;;\n"api repos/acme/record/issues/12") echo '"'"'{"state":"open","assignees":[{"login":"someone"}],"labels":[]}'"'"'; exit 0 ;;\n"api --paginate"*) exit 0 ;;\n"api graphql"*) echo '"'"'{"data":{"repository":{"issue":{"closedByPullRequestsReferences":{"nodes":[]}}}}}'"'"'; exit 0 ;;\nesac\necho "gh $*" >> "%s/called"\nexit 97\n' "$work" > "$work/bin/gh"
+set +e
+out=$(unset NIFE_WORKTREES GH_REPO; cd "$work" && sh "$work/copy/record/script/claim" "maintainer/claim-selftest-ci-$$" --new-work --issue 12 2>&1)
+set -e
+printf '%s' "$out" | grep -q "assigned to @someone" || fail "a copy in record: a bare --issue was not its own repository's issue ($out)"
+rm -f "$work/called"
+
 "$real_git" -C "$root" rev-parse --verify --quiet "refs/heads/$branch" >/dev/null \
     && fail "a refused claim created branch $branch"
 [ ! -e "$NIFE_WORKTREES" ] || fail "a refused claim created $NIFE_WORKTREES"

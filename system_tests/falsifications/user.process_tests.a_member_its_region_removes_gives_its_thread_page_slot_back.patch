@@ -10,9 +10,9 @@ Expected to fail: "a removed member's thread page slot was lost".
 diff --git a/kernel/src/sched/region_reaping.rs b/kernel/src/sched/region_reaping.rs
 --- a/kernel/src/sched/region_reaping.rs
 +++ b/kernel/src/sched/region_reaping.rs
-@@ -278,7 +278,7 @@
-         // would make them unreachable.
-         strand_callers_of(sched, tid);
+@@ -279,7 +279,7 @@ pub(super) fn reap_region_objects(base: u64, end: u64) -> Result<(), ()> {
+         // unreachable.
+         strand_callers_left_by(sched, tid);
          // Its thread page slot goes back through its process, which may live on.
 -        process::hold_thread_page(sched, tid);
 +        let _ = process::hold_thread_page; // the slot is never given back

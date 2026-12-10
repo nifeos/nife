@@ -12,7 +12,8 @@
 
 use super::{
     Binder, IPC_TABLES, IpcTables, ProcessPageAddress, RendezvousId, State, Thread, ThreadId,
-    deliver_death, finish_blocked_resident, process_entry,
+    deliver_death, finish_blocked_resident, process_entry, strand_callers_in,
+    strand_callers_left_by,
 };
 use crate::thread::CapabilityTableLock;
 use crate::user::{BoundSpace, Holder};
@@ -266,8 +267,16 @@ fn is_running(t: &Thread) -> bool {
 /// **End `pid`, and every member but `except`.** Records how it ended, so a supervised member ended
 /// here reports that. A blocked member is finished in place; a ready or running one is marked
 /// killed and dies at its next preemption, the §16 (object revocation) amendment's mechanism. A
-/// member that is itself the caller (`except`) departs on its own. Caller holds `IPC_TABLES`.
+/// member that is itself the caller (`except`) departs on its own. Every caller whose `CALL` the
+/// process collected and has not answered is freed with `Gone` here, once the blocked members are
+/// finished: no member answers after its process has ended, and a process whose members were all
+/// blocked has nobody left whose departure would free them. A killed member that collects another
+/// call before it dies frees that one at its own departure ([`strand_callers_left_by`]). Caller
+/// holds `IPC_TABLES`.
 pub(super) fn end(sched: &mut IpcTables, pid: ProcessId, except: ThreadId, how: [u64; 3]) {
+    let Some(phys) = sched.processes.get(process_entry(pid)).map(|e| e.address()) else {
+        return;
+    };
     let Some(process) = process_of(sched, pid) else {
         return;
     };
@@ -294,11 +303,35 @@ pub(super) fn end(sched: &mut IpcTables, pid: ProcessId, except: ThreadId, how: 
         finish_blocked_resident(sched, tid);
         report_if_supervised(sched, tid);
     }
+    // SAFETY: the table in this process's page, which stays retyped while its name resolves, and
+    // its name is not removed under this hold of `IPC_TABLES`.
+    strand_callers_in(sched, unsafe { &*table_at(phys) });
     for t in sched.threads.iter_mut() {
         if t.process == Some(pid) && t.id != except && is_running(t) {
             t.killed = true;
         }
     }
+}
+
+/// **May a member other than `tid` still answer a call collected in `tid`'s table?** Only when
+/// `tid` is a member of a process that has not ended and another member runs, or may yet run
+/// (`Ready`, `Running`, `Blocked`): the same test by which [`depart`] decides that an `exit_thread`
+/// leaves its process alive. A thread with a table of its own has nobody else to answer.
+/// [`strand_callers_left_by`] asks it. Caller holds `IPC_TABLES`.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/ipc-callers-on-thread-exit. The pull request
+/// records no other name considered.
+pub(super) fn another_member_answers(sched: &mut IpcTables, tid: ThreadId) -> bool {
+    let Some(pid) = sched.threads.get(tid).and_then(|t| t.process) else {
+        return false;
+    };
+    if process_of(sched, pid).is_none_or(|p| p.ended) {
+        return false;
+    }
+    sched
+        .threads
+        .iter_mut()
+        .any(|o| o.process == Some(pid) && o.id != tid && is_running(o))
 }
 
 /// **A supervised member that its process's end has just turned into a corpse** reports that end to
@@ -506,6 +539,7 @@ pub(super) fn reap_corpses(pid: ProcessId) {
             .map(|t| t.id);
         if let Some(tid) = parked {
             finish_blocked_resident(sched, tid);
+            strand_callers_left_by(sched, tid);
             report_if_supervised(sched, tid);
             continue;
         }
