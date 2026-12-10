@@ -2,7 +2,7 @@
 //! (provisional), the builder's scratch cursor is bounded).
 //!
 //! Holds a memory region to build children from (slot 0), a report endpoint (slot 1), and a second,
-//! 48-page region that pays for its own page tables (slot 2). It forges a `ripgrep`-sized ELF, 668
+//! 80-page region that pays for its own page tables (slot 2). It forges a `ripgrep`-sized ELF, 668
 //! pages of image, the span milestone 121 (ripgrep on nife) measured, and builds a child from it
 //! with `process_builder::build_child_space` [`BUILDS`] times, each out of a region of its own
 //! that it destroys before the next. It never starts a child: what is under test is the builder's
@@ -13,16 +13,15 @@
 //! Every page the loader fills is mapped once in the builder's own scratch window, and there is no
 //! unmap. The window is taken back only because destroying the child's region revokes every mapping
 //! of its pages, the builder's included (DECISIONS §13 (frame revocation)). [`BUILDS`] builds put
-//! 26,720 pages through the window, 1.6 laps of it, so they pass only if the loader reuses the
-//! pages the kernel gave back.
+//! 53,440 pages through the window's 32,768, 1.6 laps of it, so they pass only if the loader reuses
+//! the pages the kernel gave back.
 
 //! # The negative control
 //!
-//! The builder's own page tables come out of slot 2, 48 pages, which covers the window's 32
+//! The builder's own page tables come out of slot 2, 80 pages, which covers the window's 64
 //! last-level tables and the one or two above them. A cursor that never came back needs a new table
-//! every 512 pages, 53 for this run. Measured on aarch64 on 2026-09-26 with the loader's wrap taken
-//! out: 36 builds, 24,048 scratch pages, and the 37th refused. So this is not a test that passes by
-//! having room to spare.
+//! every 512 pages, 105 for this run, and runs off the window's end after one lap besides. So this
+//! is not a test that passes by having room to spare.
 
 //! # What it reports
 //!
@@ -53,11 +52,10 @@ const REPORT: u64 = 1;
 /// and so the kernel can reclaim it once this address space is gone.
 const OWN: u64 = 2;
 
-/// How many children to build: past the 37th, where a climbing cursor runs out of tables on this
-/// budget, and past one lap of the window. It was 110 (more than the progenitor's old 65,536 pages
-/// to its initial ramdisk window) until CI's aarch64 leg failed to finish that inside the test's 60
-/// s, on 2026-09-26. The progenitor's own count is computed in milestone 604's block.
-const BUILDS: u64 = 40;
+/// How many children to build: past one and a half laps of the window, and past the 60th, where a
+/// climbing cursor runs out of tables on this budget. The progenitor's own count is computed in
+/// milestone 604's block.
+const BUILDS: u64 = 80;
 
 /// Pages of image per child: `ripgrep`'s span on aarch64, `0x40_0000..0x69C_000` in
 /// nifeos/record:notes/ripgrep-on-nife.md. One executable page and the rest writable, zero-filled.
@@ -84,7 +82,6 @@ const fn scratch_pages_per_build() -> u64 {
     }
 }
 
-const _: () = assert!(BUILDS * IMAGE_PAGES > 24_048);
 const _: () = assert!(BUILDS * IMAGE_PAGES > SCRATCH_WINDOW_PAGES * 3 / 2);
 
 /// An ELF header, two `PT_LOAD` headers and `BODY` bytes of code: a one-page code segment holding

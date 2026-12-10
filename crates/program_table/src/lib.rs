@@ -25,8 +25,8 @@ mod program;
 mod tests;
 
 pub use budgets::{
-    DIRECTORY_JOB_REGION_PAGES, JOB_POOL_PAGES, JOB_REGION_PAGES, STD_REGION_PAGES,
-    image_region_pages, job_region_pages, named_std_region_pages,
+    DIRECTORY_JOB_REGION_PAGES, JOB_POOL_PAGES, JOB_REGION_PAGES, PACKAGE_MANAGER_PACKAGE_PAGES,
+    STD_REGION_PAGES, image_region_pages, job_region_pages, named_std_region_pages,
 };
 pub use delegated_identity::delegated_identity;
 pub(crate) use grant_plan::{

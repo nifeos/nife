@@ -13,7 +13,7 @@ use super::*;
 /// Where the progenitor maps the file service's client-window pool to read and write the
 /// installed-programs table. Mapped once, on first use, with page tables from its own budget.
 /// Clear of every other window this process maps (`PROGENITOR_SHELL_OUTPUT_VIRTUAL_ADDRESS`, the
-/// peek pages below it, and `process_builder::SCRATCH_WINDOW` at `0x1000_0000`).
+/// peek pages below it, and `process_builder::SCRATCH_WINDOW` above 4 GiB).
 pub(super) const ACTIVATION_FS_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0f40_0000).start();
 
 /// **Where the progenitor maps the second mounted tree's client-window pool**, to zero a window
@@ -21,18 +21,23 @@ pub(super) const ACTIVATION_FS_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0f4
 /// below [`IMAGE_STAGING_VA`].
 pub(super) const MOUNTED_TREE_POOL_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0f50_0000).start();
 
-/// **Where the progenitor keeps its own copy of an image**, [`spawn_protocol::IMAGE_MAXIMUM_PAGES`]
-/// pages at most. A fixed window, because every page mapped here comes from a staging region this
-/// process destroys once the child is built, and the destroy revokes the mapping (DECISIONS §13
-/// (capability revocation and untyped reclamation)), so the next request finds it empty. The page
-/// tables behind it come from `own_ut` and are reused.
-const IMAGE_STAGING_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0f80_0000).start();
+/// **Where the progenitor keeps its own copy of the bytes an activation request sent**: a package,
+/// a vouched executable or an approval, [`IMAGE_BUILD_CEILING_PAGES`] pages at most, just above the
+/// loader's scratch window. A fixed window, because every page mapped here comes from a staging
+/// region split off the region the sender delegated, which this process destroys before it
+/// answers, and the destroy revokes the mapping (DECISIONS §13 (capability revocation and untyped
+/// reclamation)), so the next request finds it empty. The page tables behind it come from `own_ut`
+/// and are reused ([`STAGING_TABLE_PAGES`]).
+const IMAGE_STAGING_VA: u64 = process_builder::SCRATCH_WINDOW.end();
 
-// The largest image's copy stays inside the pair band, clear of the loader's scratch window at its
-// top.
+/// **The most page tables [`IMAGE_STAGING_VA`]'s window costs `own_ut`**: one last-level table per
+/// 512 pages. The table above them is the scratch window's, since both sit in the gigabyte from 4
+/// GiB.
+pub(super) const STAGING_TABLE_PAGES: u64 = IMAGE_BUILD_CEILING_PAGES / 512;
+
 const _: () = assert!(
-    IMAGE_STAGING_VA + spawn_protocol::IMAGE_MAXIMUM_PAGES * spawn_protocol::IMAGE_PAGE
-        <= moho_abi::layout::PAIR_PAGES.end()
+    IMAGE_STAGING_VA.is_multiple_of(512 * spawn_protocol::IMAGE_PAGE)
+        && IMAGE_STAGING_VA + IMAGE_BUILD_CEILING_PAGES * spawn_protocol::IMAGE_PAGE <= 5 << 30
 );
 
 /// **Take the argv's frame off the spawn endpoint and map it where this process can read it**
@@ -604,17 +609,18 @@ pub(super) struct Frames {
 }
 
 /// Where [`take_frames`] mapped each frame, for [`stage_frames`] to copy from: the page's index in
-/// `process_builder::SCRATCH_WINDOW`, one entry per page of the largest image. The progenitor
+/// `process_builder::SCRATCH_WINDOW`, one entry per page of the largest image the progenitor builds
+/// ([`IMAGE_BUILD_CEILING_PAGES`]). The progenitor
 /// has one thread, so `Relaxed` is all the ordering there is. An index, not an address, to keep
 /// this `.bss` at two bytes an entry: the kernel suite's frame ledger counts every progenitor.
-static FRAME_VIEWS: [AtomicU16; spawn_protocol::IMAGE_MAXIMUM_PAGES as usize] =
-    [const { AtomicU16::new(0) }; spawn_protocol::IMAGE_MAXIMUM_PAGES as usize];
+pub(super) static FRAME_VIEWS: [AtomicU16; IMAGE_BUILD_CEILING_PAGES as usize] =
+    [const { AtomicU16::new(0) }; IMAGE_BUILD_CEILING_PAGES as usize];
 
 // Every page of the scratch window has an index that fits.
 const _: () = assert!(process_builder::SCRATCH_WINDOW_PAGES <= u16::MAX as u64 + 1);
 
 /// The scratch page with index `i`.
-fn scratch_page(i: u16) -> u64 {
+pub(super) fn scratch_page(i: u16) -> u64 {
     process_builder::SCRATCH_WINDOW.start() + u64::from(i) * process_builder::PAGE
 }
 
@@ -630,7 +636,7 @@ pub(super) fn take_frames(spawn: &mut SpawnEndpoint, len: u64, own_ut: u64) -> F
     let mut f = Frames {
         pages,
         views: 0,
-        ok: pages > 0 && pages <= spawn_protocol::IMAGE_MAXIMUM_PAGES,
+        ok: pages > 0 && !above_ceiling(pages),
     };
     for _ in 0..pages {
         let Some(frame) = opt_capability(spawn.receive_capability().1) else {
@@ -653,31 +659,47 @@ pub(super) fn take_frames(spawn: &mut SpawnEndpoint, len: u64, own_ut: u64) -> F
     f
 }
 
-/// **Copy the frames [`take_frames`] mapped into pages of our own**, and return the staging region
-/// holding the copy, or `None` if it could not be staged. Every view is given up either way.
+/// **Give up every view [`take_frames`] mapped**, for a request whose frames are not laid or
+/// staged.
+pub(super) fn give_up_views(f: &Frames) {
+    for i in 0..f.views {
+        process_builder::give_up_own_page(scratch_page(FRAME_VIEWS[i as usize].load(Relaxed)));
+    }
+}
+
+/// **Copy the frames [`take_frames`] mapped into pages of our own**, split off `region`, the region
+/// the sender delegated (the image-bound ruling of 2026-12-09 UTC: the sender pays for the copy),
+/// and return the staging region holding the copy. Every view is given up either way.
 ///
 /// A copy, because the caller keeps its mapping and could change the bytes between the hash and the
-/// build (§219 (how the shell names an installed program to the spawner): "the progenitor hashes
-/// its own copy"). Each staging page's capability is deleted once mapped, so an image of any size
-/// costs one slot. `stage` false (no region for the child, or an interruptible image) only gives
-/// the views up.
+/// write (§219 (how the shell names an installed program to the spawner): "the progenitor hashes
+/// its own copy"). Each staging page's capability is deleted once mapped, so bytes of any size
+/// cost one slot. The refusal is `TooLarge` past [`IMAGE_BUILD_CEILING_PAGES`], `Unknown` when a
+/// frame did not arrive or map, and `NoMemory` when no region came or it could not hold the copy.
+///
+/// # BUGS
+///
+/// - A page table `own_ut` cannot pay for reads as `NoMemory` too, although the sender's region
+///   was large enough; [`STAGING_TABLE_PAGES`] are kept for it, so only a leak would bring it.
 pub(super) fn stage_frames(
-    spawn: &mut SpawnEndpoint,
     f: &Frames,
     len: u64,
     own_ut: u64,
-    images_ut: u64,
-    stage: bool,
-) -> Option<u64> {
-    let staging = if stage && f.ok {
-        spawn.split(images_ut, f.pages)
-    } else {
-        None
+    region: Option<u64>,
+) -> Result<u64, spawn_protocol::ActivationStatus> {
+    use spawn_protocol::ActivationStatus as S;
+    let staging = match (f.ok, region) {
+        _ if above_ceiling(f.pages) => Err(S::TooLarge),
+        (false, _) => Err(S::Unknown),
+        (true, None) => Err(S::NoMemory),
+        (true, Some(r)) => {
+            process_builder::memory_region_split(r, f.pages).map_err(|_| S::NoMemory)
+        }
     };
-    let mut ok = staging.is_some();
+    let mut ok = staging.is_ok();
     for i in 0..f.views {
         let theirs = scratch_page(FRAME_VIEWS[i as usize].load(Relaxed));
-        if let (Some(st), true) = (staging, ok) {
+        if let (Ok(st), true) = (staging, ok) {
             let ours = IMAGE_STAGING_VA + i * spawn_protocol::IMAGE_PAGE;
             ok = match retype_page_frame(st) {
                 Ok(page) => {
@@ -701,13 +723,13 @@ pub(super) fn stage_frames(
         process_builder::give_up_own_page(theirs);
     }
     match (staging, ok) {
-        (Some(st), true) => Some(st),
-        (Some(st), false) => {
+        (Ok(st), true) => Ok(st),
+        (Ok(st), false) => {
             process_builder::memory_region_destroy(st);
             capability_delete(st);
-            None
+            Err(S::NoMemory)
         }
-        _ => None,
+        (Err(status), _) => Err(status),
     }
 }
 
@@ -719,30 +741,29 @@ pub(super) fn staged_image(len: u64) -> &'static [u8] {
     unsafe { core::slice::from_raw_parts(IMAGE_STAGING_VA as *const u8, len as usize) }
 }
 
-/// **Is this image vouched for, and was it granted the network?** Its SHA-256, looked up in the
-/// live generation of the activation set (`installed_programs`), with that generation's `grant`
-/// lines. [`program_table::Vouch::Unvouched`] on a miss and on every failure to read the table, which
-/// then vouches for nothing. The digest comes back too, for [`granted_zones`]. The page used is
-/// window 0, the shell's, sound because the shell is parked on the result endpoint for the whole
-/// of a spawn.
+/// **Is the image whose SHA-256 is `digest` vouched for, and was it granted the network?** The
+/// digest, taken by [`load_image`] from this process's own copy, looked up in the live generation
+/// of the activation set (`installed_programs`), with that generation's `grant` lines.
+/// [`program_table::Vouch::Unvouched`] on a miss and on every failure to read the table, which then
+/// vouches for nothing. The page used is window 0, the shell's, sound because the shell is parked
+/// on the result endpoint for the whole of a spawn.
 pub(super) fn vouched(
-    bytes: &[u8],
+    digest: &measured_boot::Digest,
     fs: Option<Fs>,
-    (own_ut, images_ut): (u64, u64),
+    (own_ut, table_generations): (u64, u64),
     fs_mapped: &mut bool,
-) -> (program_table::Vouch, measured_boot::Digest) {
+) -> program_table::Vouch {
     use program_table::Vouch;
-    let digest = measured_boot::sha256(bytes);
-    let vouch = with_live_table(fs, (own_ut, images_ut), fs_mapped, |table| {
-        match installed_programs::lookup_digest(table, &digest) {
+    let vouch = with_live_table(fs, (own_ut, table_generations), fs_mapped, |table| {
+        match installed_programs::lookup_digest(table, digest) {
             // A grant that cannot be read grants nothing; the row still vouches.
             Ok(Some(_)) => Vouch::Vouched {
-                network: installed_programs::network_granted(table, &digest).unwrap_or(false),
+                network: installed_programs::network_granted(table, digest).unwrap_or(false),
             },
             _ => Vouch::Unvouched,
         }
     });
-    (vouch.unwrap_or(Vouch::Unvouched), digest)
+    vouch.unwrap_or(Vouch::Unvouched)
 }
 
 /// **Each resolver zone the live generation grants the bytes with `digest`, and their note asks
@@ -774,13 +795,13 @@ pub(super) fn granted_zones(
 /// **Read the live generation of the activation set and hand it to `f`**, or `None` on every way of
 /// failing to read it: no disk, no `activation` directory, a `current` that does not parse, a
 /// generation that is not text or holds more than `installed_programs::GENERATION_MAXIMUM_BYTES`.
-/// The table is read into as many pages as it holds, carved from the image pool (`images_ut`)
-/// and given back before this returns (milestone 1009 (a generation of the installed-programs
+/// The table is read into as many pages as it holds, carved from the table reserve (`table_generations`,
+/// [`TABLE_GENERATIONS_PAGES`]) and given back before this returns (milestone 1009 (a generation of the installed-programs
 /// table grows past one page)).
 #[inline(never)]
 fn with_live_table<R>(
     fs: Option<Fs>,
-    (own_ut, images_ut): (u64, u64),
+    (own_ut, table_generations): (u64, u64),
     fs_mapped: &mut bool,
     f: impl FnOnce(&str) -> R,
 ) -> Option<R> {
@@ -795,7 +816,7 @@ fn with_live_table<R>(
         return None;
     }
     let at = Carving {
-        pool: images_ut,
+        pool: table_generations,
         window: LIVE_GENERATION_VIRTUAL_ADDRESS,
         own_untyped: own_ut,
     };
@@ -831,10 +852,7 @@ const REFUSED_BY_MANIFEST: Refusal = (spawn_protocol::SPAWN_REFUSED_BY_MANIFEST,
 /// declare no `moho_abi` version, with no note or with a note that has no entry for it, are refused
 /// with [`spawn_protocol::interface_undeclared`] (ruled 2026-12-01 UTC): nothing says which system
 /// calls they were built against.
-fn serves_declared_interfaces(
-    elf: &static_elf::Elf<'_>,
-    kernel_version: u32,
-) -> Result<(), Refusal> {
+fn serves_declared_interfaces(elf: &impl Notes, kernel_version: u32) -> Result<(), Refusal> {
     let undeclared = spawn_protocol::interface_undeclared(kernel_version);
     let interfaces = match elf.note(
         capability_manifest_note::OWNER,
@@ -864,14 +882,14 @@ fn serves_declared_interfaces(
 }
 
 /// **The manifest a file's bytes are endowed with, or the reply that refuses them.** Their note is
-/// read with `static_elf::Elf::note` and decoded by `capability_manifest_note`; a note
+/// read with [`Notes::note`], from the file or from the copy [`load_image`] laid, and decoded by `capability_manifest_note`; a note
 /// that is there and unreadable refuses the bytes, since running them as if they carried none would
 /// endow a program with a manifest it did not declare. `program_table::image_manifest` then applies
 /// the vouch (the shell's `caps` calls the same function to preview it), and the request's own
 /// words must fit what results. `kernel_version` is the kernel's version pair, which the bytes'
 /// `INTERFACES` note is judged against (`serves_declared_interfaces`).
 pub(super) fn endowed_image(
-    elf: &static_elf::Elf<'_>,
+    elf: &impl Notes,
     vouch: program_table::Vouch,
     arg: u64,
     mem_pages: u64,

@@ -23,6 +23,10 @@ shift
 # NS16550 console is on the `virt` machine at 0x1000_0000; `-serial stdio` wires it to this terminal.
 SMP="${NIFE_SMP:-4}"
 
+# Guest memory: 256 MiB unless NIFE_MEMORY names another QEMU size. `script/swish-check` gives one
+# boot 1 GiB, the one that runs an image above 4 MiB (the image-bound ruling of 2026-12-09 UTC).
+MEMORY="${NIFE_MEMORY:-256M}"
+
 # The userspace program rides in as an initial ramdisk, exactly as on aarch64: QEMU loads the file
 # into RAM and writes its address into /chosen/linux,initrd-start in the device tree, where
 # memory::initialize reads it. Set NIFE_INITIAL_RAMDISK to a riscv64 user ELF (or a nifefs archive) to
@@ -435,7 +439,7 @@ exec qemu-system-riscv64 \
     -machine "$MACHINE" \
     -cpu "$CPU" \
     -smp "$SMP" \
-    -m 256M \
+    -m "$MEMORY" \
     -bios default \
     -display none \
     -serial stdio \
