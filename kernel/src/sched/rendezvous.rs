@@ -1159,24 +1159,63 @@ pub(super) fn strand_reply_caller(sched: &mut IpcTables, caller: ThreadId) -> bo
     true
 }
 
-/// **Free every caller `tid` holds a reply capability for**: the server-side trigger, for a thread
-/// that can no longer answer anybody. Reached from [`depart`], the forcible-teardown conversion at
-/// the top of [`schedule`], and [`reap_region_objects`]'s removal phase.
+/// **Free the callers nobody is left to answer once `tid` goes**: [`strand_callers_of`], unless
+/// `tid` is a member of a process another member may still answer from.
 ///
-/// Reads the table once into an array of [`crate::capability_object::CAPABILITY_TABLE_SLOTS`] victims in this
-/// `#[inline(never)]` frame, then acts. See nifeos/record:notes/scheduler/rendezvous.md.
+/// A member's `Reply` capabilities are in the table it shares with the rest of its process, and
+/// any member may answer through them, so one member's departure leaves them to the others
+/// (`exit_thread`, a kill aimed at one thread, a member swept with its region). The callers are
+/// freed once no member can answer: by [`process::end`], or by the departure of the last member
+/// that runs. A thread with a table of its own frees its callers when it goes. Reached
+/// from [`depart`], the forcible-teardown conversion at the top of [`schedule`], the parked branch
+/// of [`process::reap_corpses`] and [`reap_region_objects`]'s removal phase.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/ipc-callers-on-thread-exit. Considered
+/// `strand_callers_of_departing`, which reads as though every departure strands.
+///
+/// Runs with `IPC_TABLES` held and takes capability-table locks beneath it.
+#[cold]
+#[inline(never)]
+pub(super) fn strand_callers_left_by(sched: &mut IpcTables, tid: ThreadId) {
+    if !process::another_member_answers(sched, tid) {
+        strand_callers_of(sched, tid);
+    }
+}
+
+/// **Free every caller `tid`'s table holds a reply capability for**: the server-side trigger, for
+/// a table nobody can answer from any more. [`strand_callers_left_by`] decides when that is for a
+/// departing thread.
 ///
 /// Runs with `IPC_TABLES` held and takes capability-table locks beneath it.
 #[cold]
 #[inline(never)]
 pub(super) fn strand_callers_of(sched: &mut IpcTables, tid: ThreadId) {
+    let Some(table) = sched.threads.capabilities(tid).map(core::ptr::from_ref) else {
+        return;
+    };
+    // SAFETY: the table in a live thread's page or in its process's page. Neither page is freed
+    // while `IPC_TABLES` is held, and stranding frees no page: it deletes capabilities and wakes
+    // threads.
+    strand_callers_in(sched, unsafe { &*table });
+}
+
+/// **Free every caller `table` holds a reply capability for**, the body of [`strand_callers_of`]
+/// and the strand [`process::end`] makes over a process's shared table.
+///
+/// Reads the table once into an array of [`crate::capability_object::CAPABILITY_TABLE_SLOTS`]
+/// victims in this `#[inline(never)]` frame, then acts. A caller already freed, or already
+/// answered, is no longer parked in the call its `Reply` names, so freeing a table twice wakes
+/// nobody twice. See nifeos/record:notes/scheduler/rendezvous.md.
+///
+/// Runs with `IPC_TABLES` held and takes capability-table locks beneath it. `table` must not be
+/// freed while this runs.
+#[cold]
+#[inline(never)]
+pub(super) fn strand_callers_in(sched: &mut IpcTables, table: &CapabilityTableLock) {
     let mut victims = [0 as ThreadId; crate::capability_object::CAPABILITY_TABLE_SLOTS];
     let mut found = 0;
     {
-        let Some(capabilities) = sched.threads.capabilities(tid) else {
-            return;
-        };
-        let t = capabilities.lock();
+        let t = table.lock();
         // Overwhelmingly the common case on the `depart` path is a thread holding no reply
         // capability at all; an empty table is the case worth not paying for at all.
         if t.is_empty() {
