@@ -588,16 +588,18 @@ fn a_copy_badged_as_stdin_reads_the_typed_line_and_nothing_else() {
         "the second read was not the rest of the line and its newline"
     );
 
-    for (operation, what) in [
-        (proto::Operation::BYTES, "OPERATION_BYTES"),
-        (proto::Operation::PRINT, "OPERATION_PRINT"),
-        (proto::Operation::WRITE, "OPERATION_WRITE"),
-        (proto::Operation::RAW_MODE, "OPERATION_RAWMODE"),
-        (proto::Operation::READ_RAW, "OPERATION_READRAW"),
-        (proto::Operation::READ_LINE, "OPERATION_READLINE"),
-        (proto::Operation::QUIESCE, "OPERATION_QUIESCE"),
+    // Each operation carries a count it takes, since the terminal refuses any other count before it
+    // reads the badge.
+    for (operation, count, what) in [
+        (proto::Operation::BYTES, 1, "OPERATION_BYTES"),
+        (proto::Operation::PRINT, 1, "OPERATION_PRINT"),
+        (proto::Operation::WRITE, 1, "OPERATION_WRITE"),
+        (proto::Operation::RAW_MODE, 1, "OPERATION_RAWMODE"),
+        (proto::Operation::READ_RAW, 0, "OPERATION_READRAW"),
+        (proto::Operation::READ_LINE, 1, "OPERATION_READLINE"),
+        (proto::Operation::QUIESCE, 0, "OPERATION_QUIESCE"),
     ] {
-        let r = stdin(operation, 1, u64::from(b'x'));
+        let r = stdin(operation, count, u64::from(b'x'));
         assert_eq!(
             r[0],
             Code::PermissionDenied.word() as u64,
