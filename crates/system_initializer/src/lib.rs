@@ -41,6 +41,7 @@ mod endowment;
 mod fault;
 mod file_service_tree;
 mod generation_pages;
+mod image_loader;
 mod image_request;
 mod layout;
 mod measurement;
@@ -65,11 +66,12 @@ pub use endowment::{BootEndowment, MountedTreeGrant};
 use fault::*;
 use file_service_tree::*;
 use generation_pages::*;
+use image_loader::*;
 use image_request::*;
 use layout::*;
 pub use layout::{
-    CHILD_STACK_PAGES, GRANT_MACHINE_PAGE, IMAGE_POOL_PAGES, JOBS_BUDGET_PAGES,
-    PROGENITOR_RESERVED_PAGES, SHELL_STACK_PAGES,
+    CHILD_STACK_PAGES, GRANT_MACHINE_PAGE, IMAGE_BUILD_CEILING_PAGES, JOBS_BUDGET_PAGES,
+    PROGENITOR_RESERVED_PAGES, SHELL_STACK_PAGES, TABLE_GENERATIONS_PAGES,
 };
 use measurement::*;
 use moho_abi::file_system as fs_operation;

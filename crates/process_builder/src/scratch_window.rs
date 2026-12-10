@@ -17,8 +17,10 @@ pub const PAGE_BYTES: static_elf::PageBytes = static_elf::PageBytes::new(PAGE).u
 
 /// **The builder's scratch window**: where a builder maps each frame it fills for a child, and each
 /// frame of somebody else's it reads (the image request of DECISIONS §219 (how the shell names an
-/// installed program to the spawner)). 64 MiB, 16,384 pages, from the bottom of the map's runtime
-/// windows.
+/// installed program to the spawner)). 128 MiB, 32,768 pages, from 4 GiB: above every band of the
+/// map's first 2 GiB, so it reaches no window a program is promised there (the argv page among
+/// them), and wide enough for the views of an image at the progenitor's build ceiling (the
+/// image-bound ruling of 2026-12-09 UTC).
 ///
 /// [`map_scratch`] wraps around it, since destroying a child's region revokes the builder's
 /// mappings of it (milestone 604 (provisional), DECISIONS §13 (frame revocation)). The progenitor
@@ -26,11 +28,24 @@ pub const PAGE_BYTES: static_elf::PageBytes = static_elf::PageBytes::new(PAGE).u
 ///
 /// Name: provisional (milestone 604, 2026-09-26).
 pub const SCRATCH_WINDOW: moho_abi::layout::Window =
-    moho_abi::layout::RUNTIME_WINDOWS.window(0x1000_0000, SCRATCH_WINDOW_BYTES);
+    SCRATCH_BAND.window(SCRATCH_BAND.start(), SCRATCH_WINDOW_BYTES);
 
-/// [`SCRATCH_WINDOW`]'s width: 64 MiB, which `moho_abi::layout::Band::window` checks lies wholly in
-/// the runtime windows.
-const SCRATCH_WINDOW_BYTES: u64 = 64 << 20;
+/// The band [`SCRATCH_WINDOW`] fills: a builder's own, which `moho_abi::layout` assigns nothing in.
+const SCRATCH_BAND: moho_abi::layout::Band =
+    moho_abi::layout::Band::new(4 << 30, (4 << 30) + SCRATCH_WINDOW_BYTES);
+
+/// [`SCRATCH_WINDOW`]'s width: 128 MiB.
+const SCRATCH_WINDOW_BYTES: u64 = 128 << 20;
+
+// Above everything `moho_abi::layout` assigns in a program's first 2 GiB, and apart from the
+// windows it reserves elsewhere.
+const _: () = assert!(SCRATCH_BAND.start() >= moho_abi::layout::CODE_MODEL_CEILING_VIRTUAL_ADDRESS);
+const _: () = moho_abi::layout::assert_disjoint(&[
+    moho_abi::layout::RESERVED_WINDOWS[0],
+    moho_abi::layout::RESERVED_WINDOWS[1],
+    moho_abi::layout::RESERVED_WINDOWS[2],
+    SCRATCH_WINDOW,
+]);
 
 /// Name: provisional, minted 2026-10-29 (UTC) by lane `milestone/607-item-3-contracts-drop-the-runtime`; it moved here from
 /// `supervision_contract` with the split, and calef names it.
@@ -42,8 +57,9 @@ pub const SCRATCH_WINDOW_PAGES: u64 = SCRATCH_WINDOW_BYTES / PAGE;
 /// **The most last-level page tables [`SCRATCH_WINDOW`] can cost a builder**: one per 512 pages,
 /// which is a 4 KiB table of 8-byte entries on all three architectures. A builder pays them out of
 /// the budget it passes as `own_ut`, once, as the cursor first reaches each 2 MiB; after the first
-/// lap every table already exists. The levels above are one or two tables shared with everything
-/// else the builder maps under 1 GiB. Name: provisional (milestone 604).
+/// lap every table already exists. Above them is one table for the gigabyte the window sits in,
+/// which nothing else a builder maps shares, and the levels above that are shared with the rest of
+/// its map. Name: provisional (milestone 604).
 pub const SCRATCH_TABLE_PAGES: u64 = SCRATCH_WINDOW_PAGES / 512;
 
 const _: () = assert!(
