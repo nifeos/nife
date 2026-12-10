@@ -32,7 +32,7 @@ use user_mode_runtime::mapped_window::PAGE_BYTES;
 /// would be ringing a queue that does not exist. `IoQueueId::new` refuses only 0, the admin pair,
 /// so the refusal arm is a build error, never a run-time one.
 const IO_QID: IoQueueId =
-    match IoQueueId::new(driver_process_contract::non_volatile_memory_express::IO_QUEUE_IDENTIFIER)
+    match IoQueueId::new(driver_process_contract::non_volatile_memory_express::IO_QUEUE_ID)
     {
         Ok(queue) => queue,
         Err(_) => panic!("the I/O pair's identifier is an I/O queue"),

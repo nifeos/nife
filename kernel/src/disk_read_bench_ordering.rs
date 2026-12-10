@@ -21,7 +21,7 @@
 
 use driver_process_contract::non_volatile_memory_express::{
     DISK_TREE_WINDOW, FIRST_TRANSFER_PAGE, IO_COMPLETION_QUEUE_PAGE, IO_QUEUE_ENTRIES,
-    IO_QUEUE_IDENTIFIER, IO_SUBMISSION_QUEUE_PAGE,
+    IO_QUEUE_ID, IO_SUBMISSION_QUEUE_PAGE,
 };
 use file_system_contract::block;
 
@@ -179,7 +179,7 @@ fn audit(rings: &Rings, newest: &Newest, command: u64) -> Result<(), Mismatch> {
             ),
             (
                 "completion SQID",
-                IO_QUEUE_IDENTIFIER.into(),
+                IO_QUEUE_ID.into(),
                 got.queue.into(),
             ),
             ("completion status", 0, got.status.into()),

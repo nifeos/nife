@@ -43,8 +43,8 @@ fn inquiry_parse_is_total_and_reads_each_field_from_its_offset() {
             assert!(parsed.version().value() == bytes[2]);
             assert!(parsed.response_data_format() == bytes[3] & 0x0F);
             assert!(parsed.additional_length_bytes() == bytes[4]);
-            assert!(parsed.vendor_identification()[..] == bytes[8..16]);
-            assert!(parsed.product_identification()[..] == bytes[16..32]);
+            assert!(parsed.vendor_id()[..] == bytes[8..16]);
+            assert!(parsed.product_id()[..] == bytes[16..32]);
             assert!(parsed.product_revision_level()[..] == bytes[32..36]);
         }
     }
