@@ -15,6 +15,11 @@
 	};
 
 	chosen {
+		/* Linux's binding gives /chosen the root's widths and an empty ranges, so its children's addresses are the root's. */
+		#address-cells = <1>;
+		#size-cells = <1>;
+		ranges;
+
 		framebuffer@3e000000 {
 			compatible = "simple-framebuffer";
 			reg = <0x3e000000 0x7e9000>;

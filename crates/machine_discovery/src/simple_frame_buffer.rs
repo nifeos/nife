@@ -29,6 +29,7 @@
 use device_tree_blob::{DeviceTreeBlob, Region};
 
 use crate::framebuffer::{Framebuffer, PixelOrder};
+use crate::root_register_regions;
 
 /// The `compatible` entry the node is found by.
 ///
@@ -122,9 +123,12 @@ pub fn discover(device_tree: &DeviceTreeBlob<'_>) -> Result<Option<Found>, Refus
     }
     // Two slots, so a `reg` of two pairs is seen as two and refused rather than truncated.
     let mut register = [Region::new(0, 0); 2];
-    let count = device_tree
-        .node_register_regions_compatible(COMPATIBLE, &mut register)
-        .map_err(|_| Refusal::Register)?;
+    let count = match root_register_regions::of_compatible(device_tree, COMPATIBLE, &mut register)
+        .map_err(|_| Refusal::Register)?
+    {
+        Some((_, count)) => count,
+        None => 0,
+    };
     if count != 1 {
         return Err(Refusal::Register);
     }
