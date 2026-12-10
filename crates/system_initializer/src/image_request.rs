@@ -14,12 +14,18 @@ use super::*;
 /// installed-programs table. Mapped once, on first use, with page tables from its own budget.
 /// Clear of every other window this process maps (`PROGENITOR_SHELL_OUTPUT_VIRTUAL_ADDRESS`, the
 /// peek pages below it, and `process_builder::SCRATCH_WINDOW` above 4 GiB).
-pub(super) const ACTIVATION_FS_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0f40_0000).start();
+pub(super) const ACTIVATION_FS_VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x0f40_0000))
+    .start()
+    .get();
 
 /// **Where the progenitor maps the second mounted tree's client-window pool**, to zero a window
 /// between two jobs. Past [`ACTIVATION_FS_VA`]'s pool, which is the same size, and
 /// below [`IMAGE_STAGING_VA`].
-pub(super) const MOUNTED_TREE_POOL_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0f50_0000).start();
+pub(super) const MOUNTED_TREE_POOL_VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x0f50_0000))
+    .start()
+    .get();
 
 /// **Where the progenitor keeps its own copy of the bytes an activation request sent**: a package,
 /// a vouched executable or an approval, [`IMAGE_BUILD_CEILING_PAGES`] pages at most, just above the
@@ -28,7 +34,7 @@ pub(super) const MOUNTED_TREE_POOL_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0
 /// answers, and the destroy revokes the mapping (DECISIONS §13 (capability revocation and untyped
 /// reclamation)), so the next request finds it empty. The page tables behind it come from `own_ut`
 /// and are reused ([`STAGING_TABLE_PAGES`]).
-const IMAGE_STAGING_VA: u64 = process_builder::SCRATCH_WINDOW.end();
+const IMAGE_STAGING_VA: u64 = process_builder::SCRATCH_WINDOW.end().get();
 
 /// **The most page tables [`IMAGE_STAGING_VA`]'s window costs `own_ut`**: one last-level table per
 /// 512 pages. The table above them is the scratch window's, since both sit in the gigabyte from 4
@@ -434,7 +440,7 @@ impl SpawnEndpoint {
     }
 
     /// **`net_stack`'s DHCP lease came** (milestone 1180): `lease` and `name_server` in
-    /// `socket_contract::lease`'s encoding. Starts the resolver on the lease's name server and says
+    /// `moho_abi::socket::lease`'s encoding. Starts the resolver on the lease's name server and says
     /// both. A second lease is said again and starts nothing.
     fn leased(&mut self, lease: u64, name_server: u64) {
         if let Some(idle) = self.lease.resolver.take() {
@@ -621,7 +627,7 @@ const _: () = assert!(process_builder::SCRATCH_WINDOW_PAGES <= u16::MAX as u64 +
 
 /// The scratch page with index `i`.
 pub(super) fn scratch_page(i: u16) -> u64 {
-    process_builder::SCRATCH_WINDOW.start() + u64::from(i) * process_builder::PAGE
+    process_builder::SCRATCH_WINDOW.start().get() + u64::from(i) * process_builder::PAGE
 }
 
 /// **Take an image request's frames off the spawn endpoint**, mapping each read-only in the
@@ -646,7 +652,8 @@ pub(super) fn take_frames(spawn: &mut SpawnEndpoint, len: u64, own_ut: u64) -> F
         if f.ok {
             match process_builder::map_scratch(frame, false, own_ut) {
                 Ok(va) => {
-                    let i = (va - process_builder::SCRATCH_WINDOW.start()) / process_builder::PAGE;
+                    let i = (va - process_builder::SCRATCH_WINDOW.start().get())
+                        / process_builder::PAGE;
                     FRAME_VIEWS[f.views as usize].store(i as u16, Relaxed);
                     f.views += 1;
                 }
@@ -926,7 +933,7 @@ pub(super) fn endowed_image(
 
 #[cfg(test)]
 mod tests {
-    use moho_abi::interfaces_note::{DeclaredInterface, InterfacesNote, note_bytes};
+    use moho_abi::interfaces_note::{DeclaredInterface, InterfacesNote, note_size_bytes};
 
     use super::serves_declared_interfaces;
     extern crate std;
@@ -975,7 +982,7 @@ mod tests {
             id: moho_abi::INTERFACE_ID,
             version,
         }];
-        InterfacesNote::<{ note_bytes(1) }>::of(&list)
+        InterfacesNote::<{ note_size_bytes(1) }>::of(&list)
             .as_bytes()
             .to_vec()
     }
@@ -1070,7 +1077,7 @@ mod tests {
             id: moho_abi::INTERFACE_ID + 1,
             version: moho_abi::VERSION,
         }];
-        let note = InterfacesNote::<{ note_bytes(1) }>::of(&list)
+        let note = InterfacesNote::<{ note_size_bytes(1) }>::of(&list)
             .as_bytes()
             .to_vec();
         assert_eq!(
@@ -1102,7 +1109,7 @@ mod tests {
             },
             DeclaredInterface { id, version },
         ];
-        InterfacesNote::<{ note_bytes(2) }>::of(&list)
+        InterfacesNote::<{ note_size_bytes(2) }>::of(&list)
             .as_bytes()
             .to_vec()
     }
@@ -1217,7 +1224,7 @@ mod tests {
             version: moho_abi::VERSION,
         }];
         list.extend_from_slice(&super::served_interfaces::SERVED);
-        let note = InterfacesNote::<{ note_bytes(12) }>::of(&list)
+        let note = InterfacesNote::<{ note_size_bytes(12) }>::of(&list)
             .as_bytes()
             .to_vec();
         assert_eq!(refusal(&image(&note), moho_abi::VERSION), Ok(()));

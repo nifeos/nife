@@ -45,6 +45,14 @@ pub(super) struct ProcessPage {
     /// How it ended, `[event, pc, addr]` in `moho_abi::fault`'s format: what a supervised member reports
     /// when it is ended by another member's `exit` or fault.
     ended_by: [u64; 3],
+    /// Thread page slots of the space, one bit each, that a region's removal phase took from the
+    /// members it removed. That phase holds `IPC_TABLES`, beneath the registry's lock, so it cannot
+    /// give them back itself; the next join does, before it takes a slot ([`space_name_of`]). Each
+    /// slot is given back once: by this, or by [`reap_corpse`], never both, since both take the
+    /// thread's `thread_page`.
+    ///
+    /// Name: provisional, minted 2026-12-09 (UTC) by lane fix/process-lifecycle-refusals.
+    thread_pages_to_give_back: u16,
 }
 
 /// Where the shared table lives in the page.
@@ -97,6 +105,7 @@ pub fn create_process_from(region: u64, space: u64) -> Result<ProcessId, moho_ab
                 started: 0,
                 ended: false,
                 ended_by: [0; 3],
+                thread_pages_to_give_back: 0,
             });
             crate::thread::write_empty_capability_table(table_at(phys).cast_mut());
         }
@@ -199,11 +208,38 @@ pub(super) fn join(
 }
 
 /// The registry's name for `pid`'s space, while the process may still be joined: what a joining
-/// thread takes its current-CPU page slot in before it takes `IPC_TABLES` to join.
-pub(super) fn space_name_of(pid: ProcessId) -> Option<u64> {
+/// thread takes its current-CPU page slot in before it takes `IPC_TABLES` to join. With it, the
+/// slots [`ProcessPage::thread_pages_to_give_back`] held, taken out, for the caller to give back to
+/// the registry before it takes one.
+pub(super) fn space_name_of(pid: ProcessId) -> Option<(u64, u16)> {
     let guard = IPC_TABLES.lock();
     let p = process_of(guard.as_ref()?, pid)?;
-    (!p.ended && p.space.is_some()).then_some(p.space_name)
+    (!p.ended && p.space.is_some()).then(|| {
+        (
+            p.space_name,
+            core::mem::take(&mut p.thread_pages_to_give_back),
+        )
+    })
+}
+
+/// **A region's removal phase takes `tid`'s thread page slot** into its process's
+/// [`ProcessPage::thread_pages_to_give_back`], before `tid` leaves the process and the thread
+/// table. A thread with no slot, or no process, has nothing to hold. Caller holds `IPC_TABLES`.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane fix/process-lifecycle-refusals.
+pub(super) fn hold_thread_page(sched: &mut IpcTables, tid: ThreadId) {
+    let Some(t) = sched.threads.get_mut(tid) else {
+        return;
+    };
+    let (Some(pid), Some((name, slot))) = (t.process, t.thread_page) else {
+        return;
+    };
+    t.thread_page = None;
+    if let Some(process) = process_of(sched, pid)
+        && process.space_name == name
+    {
+        process.thread_pages_to_give_back |= 1 << slot;
+    }
 }
 
 /// **May `tid` start?** Not if it is a member of a process that has ended (`Gone`).
@@ -420,16 +456,13 @@ pub(super) fn report_if_ended(sched: &mut IpcTables, tid: ThreadId) {
 }
 
 /// **The killed-thread conversion's half**: a killed member that has just become `Finished` at its
-/// own preemption reports its process's end if it is supervised. Caller holds `IPC_TABLES`; `tid`
-/// is the current thread, so its token is the one the switch is holding.
+/// own preemption reports its process's end if it is supervised, as [`report_if_ended`] decides. A
+/// member killed by its own region's reclaim while its process lives has no end to report, and
+/// stays silent like its blocked twin: an unended process's `ended_by` is no event
+/// `moho_abi::fault` defines. Caller holds `IPC_TABLES`; `tid` is the current thread, so its token
+/// is the one the switch is holding.
 pub(super) fn on_killed(sched: &mut IpcTables, tid: ThreadId) {
-    if sched
-        .threads
-        .get(tid)
-        .is_some_and(|t| t.process.is_some() && t.fault_ep.is_some())
-    {
-        report_if_supervised(sched, tid);
-    }
+    report_if_ended(sched, tid);
 }
 
 /// **The calling member departs**, by `exit` (`whole`), a fault (`whole`), or `exit_thread`.

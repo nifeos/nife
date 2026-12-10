@@ -58,11 +58,17 @@ const BUDGET: u64 = 4;
 /// in different address spaces, so "the neighbour's surface" is not somewhere a client can reach by
 /// guessing.
 const CTL_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_0060_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0060_0000,
+    ))
+    .start()
+    .get();
 const SURFACE_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_0061_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0061_0000,
+    ))
+    .start()
+    .get();
 /// The screen and the window list, read-only, and **only** for a client granted them.
 ///
 /// `SCREEN_VA` is 2 MiB-aligned (milestone 142 (a text display good enough that people use it
@@ -72,11 +78,17 @@ const SURFACE_VA: u64 = moho_abi::layout::PAIR_PAGES
 /// 1.25 MiB, the scanout since 2026-08-27) the screen fits one 2 MiB page-table window;
 /// `compositor_service::MAP_BUDGET_PAGES`'s comment has the arithmetic.
 const SCREEN_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_0080_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0080_0000,
+    ))
+    .start()
+    .get();
 const WLIST_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_0c00_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0c00_0000,
+    ))
+    .start()
+    .get();
 
 /// Roles, as a bitmask in `arg0`. A plain window is 0.
 const ROLE_INPUT: u64 = 1 << 0;

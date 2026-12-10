@@ -66,7 +66,10 @@ const BLK_PAGE_FRAME: u64 = 4;
 /// Where this program puts the page it shares with the block server. **Its choice**: it holds the
 /// frame and maps it (milestone 108). Clear of the heap, which runs from
 /// `memory_region_heap::DEFAULT_BASE_VIRTUAL_ADDRESS` (1 GiB) for [`HEAP_MAXIMUM`].
-const BLK_PAGE: u64 = moho_abi::layout::SERVICE_WINDOWS.page(0x5000_0000).start();
+const BLK_PAGE: u64 = moho_abi::layout::SERVICE_WINDOWS
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x5000_0000))
+    .start()
+    .get();
 
 /// One filesystem block / one shared page, in bytes. RedoxFS's `BLOCK_SIZE` and the blk wire's
 /// transfer unit are the same number, which is what lets a `Disk` block be a blk block.

@@ -64,8 +64,10 @@ pub(crate) struct Stamped {
 /// [`Watch::wait`] and [`Watch::enforce`] kill QEMU's whole tree once the running stage passes
 /// [`bound_for`]. The guest's two watchdogs (`kernel/src/testing.rs`) both run off the boot core's
 /// timer interrupt, so this backstop needs nothing from the guest (nifeos/record:notes/scheduler.md). The grace
-/// lets the guest's own ceiling, whose report says more, exit first; the default bound is 150 s,
-/// against a slowest honest test of 20.5 s. See nifeos/record:notes/kernel-suite-time.md, "How the record is
+/// lets the guest's own ceiling, whose report says more, exit first. A test's bound is its guest
+/// backstop (`test_times::backstop_seconds_for`) plus the grace, 420 s by default, because the
+/// guest's budget counts ticks and a loaded host stretches it; boot and exit keep the 90 s default
+/// plus the grace, 150 s. See nifeos/record:notes/kernel-suite-time.md, "How the record is
 /// taken".
 /// # BUGS
 /// - **`build` is not bounded**: a cold build is minutes, so only CI's `timeout-minutes` covers it.
@@ -96,15 +98,16 @@ fn stage_after(line: &str) -> Option<Stage> {
     announced_test(line).map(|path| Stage::Test(path.to_string()))
 }
 
-/// **The host's bound on one stage**, or `None` for [`Stage::Build`]. A test gets its own guest
-/// budget (`test_times`, the same table the kernel's ceiling reads) plus [`HOST_GRACE_SECONDS`];
+/// **The host's bound on one stage**, or `None` for [`Stage::Build`]. A test gets its guest
+/// wall-clock backstop (`test_times`, the same table the kernel's ceiling reads) plus
+/// [`HOST_GRACE_SECONDS`];
 /// `Boot` and `Exit` get the default budget plus the grace, and the slowest of either measured in
 /// CI on 2026-10-11 was 1.8 s.
 pub(crate) fn bound_for(stage: &Stage) -> Option<Duration> {
     let seconds = match stage {
         Stage::Build => return None,
         Stage::Boot | Stage::Exit => test_times::DEFAULT_BUDGET_SECONDS,
-        Stage::Test(path) => test_times::budget_seconds_for(path),
+        Stage::Test(path) => test_times::backstop_seconds_for(path),
     };
     Some(Duration::from_secs(seconds + HOST_GRACE_SECONDS))
 }
@@ -165,7 +168,7 @@ impl Overrun {
             Stage::Build => "the build".to_string(),
         };
         format!(
-            "HOST WATCHDOG: {who}: {what} ran {} s, past its {} s bound (its guest budget plus \
+            "HOST WATCHDOG: {who}: {what} ran {} s, past its {} s bound (its guest backstop plus \
              {HOST_GRACE_SECONDS} s). The guest's own watchdogs did not end it, which they do from the \
              boot core's timer interrupt, so suspect that interrupt first. QEMU and its harness are \
              killed. See HOST_GRACE_SECONDS in xtask/src/time_record.rs.",
@@ -1060,29 +1063,35 @@ mod tests {
     }
 
     #[test]
-    fn the_host_bound_is_the_guest_budget_plus_the_grace() {
+    fn the_host_bound_is_the_guest_backstop_plus_the_grace() {
         let default = Duration::from_secs(test_times::DEFAULT_BUDGET_SECONDS + HOST_GRACE_SECONDS);
         assert_eq!(bound_for(&Stage::Build), None);
         assert_eq!(bound_for(&Stage::Boot), Some(default));
         assert_eq!(bound_for(&Stage::Exit), Some(default));
+        // A test's guest budget counts ticks and a loaded host stretches it, so the host waits for
+        // the guest's wall-clock backstop, or it would kill a test the guest still lets run.
         assert_eq!(
             bound_for(&Stage::Test(
                 "kernel::memory::tests::frames_are_zeroed".into()
             )),
-            Some(default)
+            Some(Duration::from_secs(
+                test_times::DEFAULT_BUDGET_SECONDS * test_times::BACKSTOP_FACTOR
+                    + HOST_GRACE_SECONDS
+            ))
         );
-        // A declared slow test's longer budget reaches the host too, or the host would kill it
-        // before the guest's ceiling could.
+        // A declared slow test's longer budget reaches the host too.
         for &(needle, seconds) in test_times::SLOW_TESTS {
             assert_eq!(
                 bound_for(&Stage::Test(format!("system_tests::user::x::{needle}"))),
-                Some(Duration::from_secs(seconds + HOST_GRACE_SECONDS))
+                Some(Duration::from_secs(
+                    seconds * test_times::BACKSTOP_FACTOR + HOST_GRACE_SECONDS
+                ))
             );
         }
     }
 
     /// **The watchdog fires, names the test, and leaves nothing running.** A shell stands in for
-    /// cargo, a `sleep` it starts stands in for QEMU, and the bound is one second instead of 150.
+    /// cargo, a `sleep` it starts stands in for QEMU, and the bound is one second instead of 420.
     /// The `sleep` must be gone afterwards: killing only the child is the orphaned-QEMU failure,
     /// and an orphan that still holds the pipe would also hang `finish`, so the check comes first.
     #[test]

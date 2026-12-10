@@ -52,7 +52,10 @@ const CONFIG_SLOT: u64 = 1;
 
 /// Where the wiring maps the config page, read-only. Must match
 /// `crates/system_initializer`'s `CHILD_CONFIG_VA`.
-const CONFIG_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x00e0_0000).start();
+const CONFIG_VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x00e0_0000))
+    .start()
+    .get();
 
 // **The interfaces it links, and the version of each** (milestone 956 (the linked interfaces carry
 // checkable versions)): the progenitor refuses these bytes when their ABI entry is not the version
@@ -75,8 +78,8 @@ moho_abi::carry_interfaces!(&[
         version: moho_abi::counter_frequency::VERSION
     },
     moho_abi::interfaces_note::DeclaredInterface {
-        id: current_cpu_contract::INTERFACE_ID,
-        version: current_cpu_contract::VERSION
+        id: moho_abi::current_cpu::INTERFACE_ID,
+        version: moho_abi::current_cpu::VERSION
     },
     moho_abi::interfaces_note::DeclaredInterface {
         id: moho_abi::entropy::INTERFACE_ID,
@@ -87,12 +90,12 @@ moho_abi::carry_interfaces!(&[
         version: moho_abi::environment::VERSION
     },
     moho_abi::interfaces_note::DeclaredInterface {
-        id: socket_contract::INTERFACE_ID,
-        version: socket_contract::VERSION
+        id: moho_abi::socket::INTERFACE_ID,
+        version: moho_abi::socket::VERSION
     },
     moho_abi::interfaces_note::DeclaredInterface {
-        id: user_mode_runtime::INTERFACE_ID,
-        version: user_mode_runtime::VERSION
+        id: moho_abi::program_start::INTERFACE_ID,
+        version: moho_abi::program_start::VERSION
     },
     moho_abi::interfaces_note::DeclaredInterface {
         id: moho_abi::interfaces_note::INTERFACE_ID,

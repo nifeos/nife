@@ -26,9 +26,15 @@ use crate::revoke::PageMapSource;
 
 /// Where the recorded mapping lands. Two distinct low addresses, so a walk of one space's tables
 /// can never be mistaken for a walk of the other's.
-const RECORDED_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0050_0000).start();
+const RECORDED_VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x0050_0000))
+    .start()
+    .get();
 /// Where the kernel-wired mapping lands.
-const WIRED_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0060_0000).start();
+const WIRED_VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x0060_0000))
+    .start()
+    .get();
 
 /// A page wired into an address space by the kernel must be unmapped when its frame is revoked.
 ///

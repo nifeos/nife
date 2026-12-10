@@ -1,12 +1,12 @@
 Falsifies `machine_statistics_contract::tests::the_processor_line_count_equals_the_cpu_id_bound`.
 
-The defect: the processor-line count moves to nine while `current_cpu_contract::CPU_ID_BOUND`
+The defect: the processor-line count moves to nine while `moho_abi::current_cpu::CPU_ID_BOUND`
 stays at eight, and the compile-time assertion that ties them is gone. With the assertion in
 place the same change to the constant fails this crate's build, which a test sweep cannot replay
 (it counts a build failure as no result), so the patch removes the assertion to let the test
 itself run. The page then has a line count its writer and readers could disagree on.
 
-Expected to fail: the test's `assert_eq!(PROCESSOR_LINES, current_cpu_contract::CPU_ID_BOUND)`.
+Expected to fail: the test's `assert_eq!(PROCESSOR_LINES, moho_abi::current_cpu::CPU_ID_BOUND)`.
 
 diff --git a/crates/machine_statistics_contract/src/lib.rs b/crates/machine_statistics_contract/src/lib.rs
 --- a/crates/machine_statistics_contract/src/lib.rs
@@ -18,7 +18,7 @@ diff --git a/crates/machine_statistics_contract/src/lib.rs b/crates/machine_stat
 -pub const PROCESSOR_LINES: usize = 8;
 -
 -const _: () = assert!(
--    PROCESSOR_LINES == current_cpu_contract::CPU_ID_BOUND,
+-    PROCESSOR_LINES == moho_abi::current_cpu::CPU_ID_BOUND,
 -    "the processor-line count moved with the CPU id bound: bump VERSION and re-mint MAGIC first"
 -);
 +pub const PROCESSOR_LINES: usize = 9;

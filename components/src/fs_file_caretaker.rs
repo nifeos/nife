@@ -52,8 +52,11 @@ const BAD_HANDLE: Code = Code::BadHandle;
 /// is sound because every request on both hops is a blocking `CALL`: the client is parked inside its
 /// call for the whole time this process uses the page, so the two uses cannot interleave.
 const PAGE_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_0060_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0060_0000,
+    ))
+    .start()
+    .get();
 /// Its size, the contract's transfer unit.
 const PAGE: usize = moho_abi::file_system::PAGE_BYTES;
 

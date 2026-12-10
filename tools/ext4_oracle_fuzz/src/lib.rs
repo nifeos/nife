@@ -175,8 +175,9 @@ pub fn serve(image: Image) -> Option<Served> {
 pub fn request(operation: file_system::Operation, handle: u64, len: u64) -> u64 {
     file_system::request(
         operation,
-        handle & u64::from(u32::MAX),
-        len.min(file_system::MAXIMUM_LENGTH_BYTES),
+        // `NEVER_MINTED_HANDLE` is the handle field's all-ones value, so the mask keeps its bits.
+        handle & file_system::NEVER_MINTED_HANDLE,
+        len & file_system::MAXIMUM_LENGTH_BYTES,
     )
     .expect("a request the contract packs")
 }

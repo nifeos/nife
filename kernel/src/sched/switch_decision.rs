@@ -107,7 +107,7 @@ pub(super) unsafe fn switch_operands(
 ) {
     // The incoming low half; a kernel thread gets the empty reserved table, so every low address
     // faults. The current-CPU page is published here, on the core that will run the thread, so
-    // writer and reader are one hardware thread (`crates/current_cpu_contract`).
+    // writer and reader are one hardware thread (`moho_abi::current_cpu`).
     let next_root = match sched.threads.get(next).unwrap().space.as_ref() {
         Some(space) => {
             space.publish_current_cpu(cpu::id() as u64);

@@ -704,12 +704,11 @@ boot_ladder = { version = "0.1.0", path = "../crates/boot_ladder" }
 # What `boot_self_test` and the kernel pass between the two halves of the boot self-test.
 self_test_contract = { version = "0.1.0", path = "../crates/self_test_contract" }
 # `unstable` builds the reboot object, whose reasons `reboot` prints (decision 1128 step 10).
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "2db6ef61f3af520cd5a6e49667a38032898a9652", features = ["unstable"] }
+moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "06d8a1e5f2ecf1532c58fda5193c6072971d844d", features = ["unstable"] }
 caretaker_start_conventions = { version = "0.1.0", path = "../crates/caretaker_start_conventions" }
 # Named here so the first cut's `carry_interfaces!` lists can read these interfaces' ids and
 # versions (milestone 956 (the linked interfaces carry checkable versions)); each program already
 # links them through `user_mode_runtime` or `grant_plan`.
-current_cpu_contract = { version = "0.2.0", path = "../crates/current_cpu_contract" }
 supervision_contract = { version = "0.1.0", path = "../crates/supervision_contract" }
 process_builder = { version = "0.1.0", path = "../crates/process_builder" }
 # The interactive system, built once (milestone 96). Both inits are a table of the slot numbers
@@ -720,7 +719,6 @@ system_initializer = { version = "0.1.0", path = "../crates/system_initializer" 
 # own slot numbers from the declarations they are built against.
 capability_plan = { version = "0.1.0", path = "../crates/capability_plan" }
 hot_swap_contract = { version = "0.1.0", path = "../crates/hot_swap_contract" }
-socket_contract = { version = "0.2.0", path = "../crates/socket_contract" }
 socket_fixture = { version = "0.1.0", path = "../crates/socket_fixture" }
 network_stack = { version = "0.1.0", path = "../crates/network_stack" }
 # Rung 3a's package fetch (milestone 198), in `net_stack`'s socket-contract client.
@@ -798,8 +796,15 @@ e1000e_ethernet = { version = "0.1.0-pre.8", git = "https://github.com/partsfoun
 # on real silicon)): `net_stack`'s designware_ethernet_transport.rs is the volatile shell over it.
 designware_ethernet_quality_of_service = { version = "0.1.0-pre.6", git = "https://github.com/partsfoundry/designware_ethernet_quality_of_service", rev = "c0b224945ace3812518d0f10d2170e83bf336e53" }
 # The bus address the device crates (`e1000e`, `designware_ethernet_quality_of_service`) ask a DMA region for: one
-# type, so a processor or physical address cannot stand in for it.
-memory_address_kinds = { version = "0.1.0", git = "https://github.com/partsfoundry/memory_address_kinds", rev = "15bc377ed2e6abf1d6ecefaaddfb3003a3a23f90" }
+# type, so a processor or physical address cannot stand in for it. It is the release those crates pin, older
+# than the one `moho_abi` pins, so it comes in under its own name until they move to the newer one.
+# BUGS: two releases of memory_address_kinds in one graph, so the device crates' address types and
+# moho_abi's are distinct types. The name `device_crates_memory_address_kinds` is provisional. It
+# leaves when partsfoundry/e1000e and partsfoundry/designware_ethernet_quality_of_service release
+# against 0.1.0-pre.1 or later and nife's pins of them move.
+device_crates_memory_address_kinds = { package = "memory_address_kinds", version = "0.1.0", git = "https://github.com/partsfoundry/memory_address_kinds", rev = "15bc377ed2e6abf1d6ecefaaddfb3003a3a23f90" }
+# The processor-address type `moho_abi::layout` takes and returns.
+memory_address_kinds = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/memory_address_kinds", rev = "708ac40ed8bbff77d27d8727938f4d90e5e0404d" }
 # usb_keyboard_driver is the volatile shell over these two (milestone 242 (USB host and HID)):
 # descriptors and boot reports, and the xHCI ring and context arithmetic. What it agrees on with the
 # kernel (the handoff, the register window and the bring-up report) is in `driver_process_contract`.

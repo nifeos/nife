@@ -32,7 +32,10 @@ pub const PAGE: u64 = 4096;
 /// Where the shared grant is mapped, in **both** address spaces at the same virtual address. Same
 /// number on both sides on purpose, so `c_seam_wild`'s target address is one the checker can name
 /// without translating anything.
-pub const GRANT_VA: u64 = moho_abi::layout::SERVICE_WINDOWS.page(0x5000_0000).start();
+pub const GRANT_VA: u64 = moho_abi::layout::SERVICE_WINDOWS
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x5000_0000))
+    .start()
+    .get();
 
 /// The read-only witness: the page immediately after the grant. Mapped read-only into the C
 /// component (which is what makes an off-by-one a permission fault) and read/write into the checker.

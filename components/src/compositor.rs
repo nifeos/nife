@@ -49,17 +49,29 @@ const INPUT: u64 = 5;
 /// two page-table windows (`compositor_service`'s own `MAP_BUDGET_PAGES` comment has the
 /// arithmetic).
 const SCREEN_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_0080_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0080_0000,
+    ))
+    .start()
+    .get();
 const WLIST_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_0c00_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0c00_0000,
+    ))
+    .start()
+    .get();
 const RING_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_0c01_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0c01_0000,
+    ))
+    .start()
+    .get();
 const CLIENT_BASE: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_0e00_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0e00_0000,
+    ))
+    .start()
+    .get();
 const CLIENT_STRIDE: u64 = 0x0000_0000_0010_0000;
 
 /// Bring-up failures, reported in a `0xDEAD_...` word so a failure names its step instead of hanging.

@@ -22,8 +22,8 @@ use core::sync::atomic::{AtomicU64, Ordering};
 use domain_name_stub_resolver::{Query, ReplyError, TcpReply};
 use driver_process_contract::network_bench_report::Report;
 use moho_abi::rights;
+use moho_abi::socket::*;
 use network_stack::receive_trace::{Spread, Text};
-use socket_contract::*;
 use user_mode_runtime::socket_frame::Frame;
 use user_mode_runtime::{
     call, call_receiving, capability_delete, counter_hertz, counter_ticks, exit, map_page_frame,
@@ -84,8 +84,11 @@ const NO_ANSWER: u64 = 2;
 
 /// Where the client maps its shared frame.
 const PAGE_FRAME_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00A0_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00A0_0000,
+    ))
+    .start()
+    .get();
 
 /// The shared frame at that address, read and written through
 /// `user_mode_runtime::socket_frame::Frame`'s methods (milestone 410 (six copies of the
@@ -414,7 +417,7 @@ fn exchange_over_tcp(query: &Query, expect: &Expect) -> Result<bool, u64> {
     let mut request = [0u8; 2 + domain_name_stub_resolver::MAXIMUM_UDP_MESSAGE_BYTES];
     let n = query.request_tcp(&mut request).map_err(|_| 0x3u64)?;
     SHARED_FRAME.payload_write(&request[..n]);
-    if on(SOCKET, socket_contract::request(Operation::SEND), n as u64).0 != n as u64 {
+    if on(SOCKET, moho_abi::socket::request(Operation::SEND), n as u64).0 != n as u64 {
         return Err(0x4);
     }
     // SAFETY: one thread, and this function is the only code that names `TCP_REPLY_BUFFER`; it
@@ -423,7 +426,7 @@ fn exchange_over_tcp(query: &Query, expect: &Expect) -> Result<bool, u64> {
     let mut reply = TcpReply::new(buf);
     let mut chunk = [0u8; MAXIMUM_PAYLOAD_BYTES];
     loop {
-        let (got, _) = on(SOCKET, socket_contract::request(Operation::RECEIVE), 0);
+        let (got, _) = on(SOCKET, moho_abi::socket::request(Operation::RECEIVE), 0);
         if got == 0 || got > MAXIMUM_PAYLOAD_BYTES as u64 {
             return Err(0x5); // the peer went away (or the stack failed) before the reply was whole
         }
@@ -508,14 +511,14 @@ fn ask_the_host_resolver() -> u64 {
         SHARED_FRAME.set_destination(DNS_IP, DNS_PORT);
         if on(
             SOCKET,
-            socket_contract::request(Operation::SEND_TO),
+            moho_abi::socket::request(Operation::SEND_TO),
             n as u64,
         )
         .0 != REPLY_OK
         {
             return 0xE011;
         }
-        let (rlen, _) = on(SOCKET, socket_contract::request(Operation::RECEIVE), 0);
+        let (rlen, _) = on(SOCKET, moho_abi::socket::request(Operation::RECEIVE), 0);
         if rlen == REPLY_ERROR || rlen == 0 || rlen > MAXIMUM_PAYLOAD_BYTES as u64 {
             continue;
         }
@@ -839,8 +842,11 @@ fn udp_bind_half() {
 /// [`TEST_HTTP_PACKAGE`], read-only. The kernel test and this file must agree; see
 /// `kernel/src/user/virtual_io_service.rs`'s `NET_CLIENT_CATALOGUE_VA`.
 const CATALOGUE_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_00C0_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_00C0_0000,
+    ))
+    .start()
+    .get();
 /// Reported in a word of its own when the fetched bytes did not match the catalogue's digest, which
 /// is the refusal the tampered fetch must produce. Distinct from `OK` and from every stage failure,
 /// so a test asserting a refusal cannot be satisfied by a broken fetch.
@@ -913,7 +919,7 @@ fn exchange(stem: &str, tampered: bool, expected: &measured_boot::Digest) -> u64
         return 0xE094;
     };
     SHARED_FRAME.payload_write(&request[..n]);
-    if on(SOCKET, socket_contract::request(Operation::SEND), n as u64).0 != n as u64 {
+    if on(SOCKET, moho_abi::socket::request(Operation::SEND), n as u64).0 != n as u64 {
         return 0xE095;
     }
 
@@ -921,7 +927,7 @@ fn exchange(stem: &str, tampered: bool, expected: &measured_boot::Digest) -> u64
     let mut hash = measured_boot::Sha256::new();
     let mut chunk = [0u8; MAXIMUM_PAYLOAD_BYTES];
     while !response.is_complete() {
-        let (got, _) = on(SOCKET, socket_contract::request(Operation::RECEIVE), 0);
+        let (got, _) = on(SOCKET, moho_abi::socket::request(Operation::RECEIVE), 0);
         if got == 0 || got > MAXIMUM_PAYLOAD_BYTES as u64 {
             return 0xE096; // the peer went away (or the stack failed) before the body was whole
         }

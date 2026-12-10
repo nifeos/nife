@@ -23,13 +23,16 @@ use crate::capability_object::{Object, Rights};
 use crate::sched;
 use crate::system_call::invoke;
 
-const CODE_VA: u64 = moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS;
-pub(super) const STACK_VA: u64 = moho_abi::layout::STACK_TOP_PAGE_VIRTUAL_ADDRESS;
+const CODE_VA: u64 = moho_abi::layout::IMAGE_BASE_VIRTUAL_ADDRESS.get();
+pub(super) const STACK_VA: u64 = moho_abi::layout::STACK_TOP_PAGE_VIRTUAL_ADDRESS.get();
 /// A second stack, two pages below the first so a guard page sits between them.
-const STACK_B_VA: u64 = STACK_VA - 2 * page_frames::FRAME_BYTES;
+pub(super) const STACK_B_VA: u64 = STACK_VA - 2 * page_frames::FRAME_BYTES;
 /// The shared page: the address wait word at `+0`, the waiter's return count at `+8` and results at
 /// `+16` (as `address_wait_tests` lays them out), the waker's `WAKE` result at `+24`.
-const VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x0060_0000).start();
+const VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x0060_0000))
+    .start()
+    .get();
 
 /// **The waker.** Entry registers: a capability slot, `VA`, the address wait flags. Stores `1` in the
 /// word, `WAKE`s one waiter on it through the slot, stores the result at `+24`, zeroes argument
@@ -154,15 +157,11 @@ pub(super) fn call(slot: u64, method: u64, a0: u64, a1: u64, a2: u64) -> Result<
     invoke(&mut frame, slot, method, a0, a1, a2)
 }
 
-pub(super) fn wait_for(seconds: u64, mut cond: impl FnMut() -> bool) -> bool {
-    let deadline = crate::arch::timer::now() + seconds * crate::arch::timer::frequency();
-    while crate::arch::timer::now() < deadline {
-        if cond() {
-            return true;
-        }
-        sched::yield_now();
-    }
-    cond()
+/// Yield until `cond`, or until nothing else can still bring it about once every core has taken
+/// `seconds` of ticks: [`crate::testing::wait_on_progress`]. `seconds` is a floor, not the wait's
+/// length; a failure ends at the backstop when other work is still runnable.
+pub(super) fn wait_for(seconds: u64, cond: impl FnMut() -> bool) -> bool {
+    crate::testing::wait_on_progress(seconds, cond).is_ok()
 }
 
 fn word(page: u64, offset: u64) -> u64 {
@@ -237,15 +236,17 @@ pub(super) fn join(region: u64, process_slot: u64, index: u64, stack: u64) -> (u
     let (tid, tcb, page) = try_join(region, process_slot, index, stack);
     let page = page.expect("CONFIGURE refused to join a thread to its process");
     assert!(
-        current_cpu_contract::THREAD_PAGE_SLOTS
-            .gt(&((current_cpu_contract::PAGE_VIRTUAL_ADDRESS - page as u64) as usize / 4096)),
+        moho_abi::current_cpu::THREAD_PAGE_SLOTS.gt(&((moho_abi::current_cpu::PAGE_VIRTUAL_ADDRESS
+            .get()
+            - page as u64) as usize
+            / 4096)),
         "a joined thread's current-CPU page {page:#x} is outside the thread page window",
     );
     (tid, tcb)
 }
 
 /// [`join`], handing back `CONFIGURE`'s answer: the thread's current-CPU page, or the refusal.
-fn try_join(
+pub(super) fn try_join(
     region: u64,
     process_slot: u64,
     index: u64,
@@ -515,21 +516,21 @@ fn a_finished_members_staged_delegation_does_not_reach_its_supervisor() {
 
 /// **The thread that ends itself**: `SYSTEM_CALL_EXIT_THREAD(0)`.
 #[cfg(target_arch = "aarch64")]
-const THREAD_EXITER: &[u32] = &[0xD280_0000, 0xD280_0088, 0xD400_0001, 0x1400_0000];
+pub(super) const THREAD_EXITER: &[u32] = &[0xD280_0000, 0xD280_0088, 0xD400_0001, 0x1400_0000];
 #[cfg(target_arch = "riscv64")]
-const THREAD_EXITER: &[u32] = &[0x0000_0513, 0x0040_0893, 0x0000_0073, 0x0000_006F];
+pub(super) const THREAD_EXITER: &[u32] = &[0x0000_0513, 0x0040_0893, 0x0000_0073, 0x0000_006F];
 /// `xor edi, edi; mov eax, 4; system call; jmp .`, then a `nop`.
 #[cfg(target_arch = "x86_64")]
-const THREAD_EXITER: &[u32] = &[0x04B8_FF31, 0x0F00_0000, 0x90FE_EB05];
+pub(super) const THREAD_EXITER: &[u32] = &[0x04B8_FF31, 0x0F00_0000, 0x90FE_EB05];
 
 /// The bytes of the current-CPU page `space` maps at `va`, through its own tables.
-fn page_of(space: u64, va: u64) -> (u64, current_cpu_contract::CurrentCpuPage) {
+fn page_of(space: u64, va: u64) -> (u64, moho_abi::current_cpu::CurrentCpuPage) {
     let root = user_address_space_root(space).expect("the space is gone");
     let (phys, _) = crate::arch::mmu::translate_at(root, va).expect("no current-CPU page mapped");
     // SAFETY: a frame the space maps read-only for its thread, read here through the direct map;
     // the kernel is its only writer.
     let page =
-        unsafe { current_cpu_contract::CurrentCpuPage::new(mmu::phys_to_virt(phys) as *const _) };
+        unsafe { moho_abi::current_cpu::CurrentCpuPage::new(mmu::phys_to_virt(phys) as *const _) };
     (phys, page)
 }
 
@@ -548,13 +549,13 @@ fn each_member_of_a_process_has_its_own_current_cpu_page() {
     let region = crate::memory_region::create(64).expect("no region");
     let (space, _) = lay_out(region, &[SPINNER, THREAD_EXITER]);
     let (process, _) = create_process(region, space);
-    let below = current_cpu_contract::PAGE_VIRTUAL_ADDRESS - page_frames::FRAME_BYTES;
+    let below = moho_abi::current_cpu::PAGE_VIRTUAL_ADDRESS.get() - page_frames::FRAME_BYTES;
 
     let (a, a_tcb, a_page) = try_join(region, process, 0, STACK_VA);
     let (b, b_tcb, b_page) = try_join(region, process, 0, STACK_B_VA);
     assert_eq!(
         a_page,
-        Ok(current_cpu_contract::PAGE_VIRTUAL_ADDRESS as i64),
+        Ok(moho_abi::current_cpu::PAGE_VIRTUAL_ADDRESS.get() as i64),
         "the first member's page"
     );
     assert_eq!(
@@ -567,7 +568,7 @@ fn each_member_of_a_process_has_its_own_current_cpu_page() {
 
     let online = crate::smp::online_harts_mask();
     let ((a_phys, a_view), (b_phys, b_view)) = (
-        page_of(space, current_cpu_contract::PAGE_VIRTUAL_ADDRESS),
+        page_of(space, moho_abi::current_cpu::PAGE_VIRTUAL_ADDRESS.get()),
         page_of(space, below),
     );
     assert_ne!(a_phys, b_phys, "two members read one current-CPU page");
@@ -605,7 +606,7 @@ fn each_member_of_a_process_has_its_own_current_cpu_page() {
     );
 
     // Fill every slot, then one more.
-    let mut embryos = [0u64; current_cpu_contract::THREAD_PAGE_SLOTS];
+    let mut embryos = [0u64; moho_abi::current_cpu::THREAD_PAGE_SLOTS];
     let mut filled = 3;
     let refused = loop {
         let (_, tcb, page) = try_join(region, process, 0, STACK_B_VA);
@@ -619,7 +620,7 @@ fn each_member_of_a_process_has_its_own_current_cpu_page() {
     };
     assert_eq!(
         (refused.0, refused.1),
-        (current_cpu_contract::THREAD_PAGE_SLOTS, Error::TableFull),
+        (moho_abi::current_cpu::THREAD_PAGE_SLOTS, Error::TableFull),
         "a process took more threads than it has current-CPU page slots, or fewer",
     );
 
@@ -796,7 +797,7 @@ fn a_destroyed_region_ends_the_process_in_it_and_its_members() {
 }
 
 /// Give `tid`, an embryo that has joined its process, `supervisor` as its supervision rendezvous.
-fn supervise(tid: u64, supervisor: sched::RendezvousId) {
+pub(super) fn supervise(tid: u64, supervisor: sched::RendezvousId) {
     sched::thread_control_block_insert_capability(
         tid,
         crate::capability_object::rendezvous_capability(supervisor, Rights::READ),

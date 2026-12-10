@@ -73,10 +73,16 @@ const RESUME: u64 = 5;
 /// Where this program puts the page it shares with the block server. **Its choice, not the
 /// kernel's**: it holds the frame and maps it, so the address is a local decision and nothing on
 /// the kernel side names it.
-const BLK_PAGE: u64 = moho_abi::layout::SERVICE_WINDOWS.page(0x5000_0000).start();
+const BLK_PAGE: u64 = moho_abi::layout::SERVICE_WINDOWS
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x5000_0000))
+    .start()
+    .get();
 /// Where this program puts the roster. `kernel/src/user/disk_service.rs` knows this one, because
 /// the probe's fault has to be asserted at an address the test can name.
-const ROSTER_VA: u64 = moho_abi::layout::SERVICE_WINDOWS.page(0x5001_0000).start();
+const ROSTER_VA: u64 = moho_abi::layout::SERVICE_WINDOWS
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x5001_0000))
+    .start()
+    .get();
 
 /// The transfer unit of the block service: one filesystem block per request.
 const TRANSFER: u64 = block::BLOCK_BYTES as u64;
@@ -150,8 +156,8 @@ moho_abi::carry_interfaces!(&[
         version: moho_abi::counter_frequency::VERSION
     },
     moho_abi::interfaces_note::DeclaredInterface {
-        id: current_cpu_contract::INTERFACE_ID,
-        version: current_cpu_contract::VERSION
+        id: moho_abi::current_cpu::INTERFACE_ID,
+        version: moho_abi::current_cpu::VERSION
     },
     moho_abi::interfaces_note::DeclaredInterface {
         id: moho_abi::entropy::INTERFACE_ID,
@@ -166,12 +172,12 @@ moho_abi::carry_interfaces!(&[
         version: moho_abi::file_system::VERSION
     },
     moho_abi::interfaces_note::DeclaredInterface {
-        id: socket_contract::INTERFACE_ID,
-        version: socket_contract::VERSION
+        id: moho_abi::socket::INTERFACE_ID,
+        version: moho_abi::socket::VERSION
     },
     moho_abi::interfaces_note::DeclaredInterface {
-        id: user_mode_runtime::INTERFACE_ID,
-        version: user_mode_runtime::VERSION
+        id: moho_abi::program_start::INTERFACE_ID,
+        version: moho_abi::program_start::VERSION
     },
     moho_abi::interfaces_note::DeclaredInterface {
         id: moho_abi::interfaces_note::INTERFACE_ID,

@@ -75,7 +75,10 @@ const CLOCK: u64 = 4;
 const WAKE_UP: u64 = 5;
 
 /// Where the spawner maps the clock page, read-only: where `redoxfs_server` and `date` read it.
-const CLOCK_VIRTUAL_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES.page(0x00c0_0000).start();
+const CLOCK_VIRTUAL_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x00c0_0000))
+    .start()
+    .get();
 
 /// The first START argument that makes a Reply-less message on the file endpoint the order to
 /// unmount and exit: `file_system_fixture::ext4_leg::STOP_ON_SEND`, which this workspace cannot
@@ -169,7 +172,10 @@ pub const UNMOUNT_FAILED: u64 = 0xE4_0003;
 /// The block channel and the first client window, where `redoxfs_server` has them: service windows
 /// on the address-space map, the client windows directly above the block one, one
 /// `file_system::MAXIMUM_TRANSFER_BYTES` apart.
-const BLK_PAGE: u64 = moho_abi::layout::SERVICE_WINDOWS.page(0x5000_0000).start();
+const BLK_PAGE: u64 = moho_abi::layout::SERVICE_WINDOWS
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x5000_0000))
+    .start()
+    .get();
 const FILE_PAGE: u64 = BLK_PAGE + block::MAXIMUM_TRANSFER_BYTES as u64;
 
 /// The heap cap: 4 MiB, which the kernel's file-server budget matches with its page tables on top.

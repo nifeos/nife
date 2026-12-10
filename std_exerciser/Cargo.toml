@@ -31,7 +31,7 @@ publish = false
 [dependencies]
 # `moho_abi` must be the main lock's commit, the one `std`'s copy is built from. It also carries the
 # `INTERFACES` note each program declares, with `carry_interfaces!`.
-moho_abi = { version = "0.1.0-pre.1", git = "https://github.com/nifeos/moho_abi", rev = "2db6ef61f3af520cd5a6e49667a38032898a9652" }
+moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "06d8a1e5f2ecf1532c58fda5193c6072971d844d" }
 
 # Delivers `link.ld` (the image layout every program links with), through its build script. Linked
 # for that and nothing else, so no source line names it.
@@ -79,6 +79,12 @@ rayon = "1.11"
 # than wraps into a quiet wrong answer. Where a hot path wants a wrap, it says so at the site with
 # `wrapping_*` and a reason.
 # This profile also builds the `std` under the program (`-Zbuild-std`), so the checks cover it.
+# `user_mode_runtime` is linked for the `link.ld` its build script puts on the linker search path, and
+# no source line names it, so cargo's `unused_dependencies` lint reports it. Removing it would break
+# the link, so the lint is allowed here for that one reason.
+[lints.cargo]
+unused_dependencies = "allow"
+
 [profile.release]
 overflow-checks = true
 opt-level = "s"
