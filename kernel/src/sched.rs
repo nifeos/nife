@@ -42,6 +42,8 @@ mod thread_control_block;
 mod thread_table;
 mod timer;
 
+#[cfg(feature = "system_tests")]
+pub use address_wait::clear_word;
 pub use address_wait::{address_wait, address_wake, is_current_space};
 #[cfg_attr(not(feature = "system_tests"), allow(unused_imports))]
 pub use address_wait::{address_wait_queued, address_wait_waiters};
@@ -70,12 +72,15 @@ pub use process::{ProcessId, create_process_from, destroy as destroy_process, wi
 #[cfg(feature = "system_tests")]
 pub use process::{
     is_process_asleep, names_its_own_table, process_state, process_threads_started,
-    reap_corpses_now, reap_stranded_member_around, strand_member,
+    reap_corpses_now, reap_stranded_member_around, strand_member, strand_member_mid_switch,
+    take_teardown_visits,
 };
 pub use region_reaping::*;
 pub use rendezvous::*;
 pub use spawning::*;
 pub use suspension::{resume_thread_control_block, suspend_thread_control_block};
+#[cfg(feature = "system_tests")]
+pub use switch::finish_switch_out_now;
 pub use thread_control_block::*;
 pub use thread_table::*;
 pub use timer::*;
@@ -129,7 +134,7 @@ use current::*;
 use departure::*;
 pub use departure::{argument_fault, exit, exit_thread, fault, yield_now};
 use ipc_outcome::*;
-pub use ipc_outcome::{take_ipc_aborted, take_ipc_refused};
+pub use ipc_outcome::{take_ipc_aborted, take_ipc_refused, take_receive_table_full};
 use preemption::*;
 pub use preemption::{on_tick, preempt_if_needed, sample_tick};
 #[cfg(feature = "system_tests")]

@@ -428,15 +428,42 @@ pub(crate) const INSTALLED_RIPGREP: &str = "installed/rg";
 /// provisional): its bytes followed by zeros to [`LARGE_IMAGE_BYTES`]. `rg` is in CI only in
 /// `swish-check` (since 2026-10-08 UTC; the kernel suite still skips it), and this predates that: it
 /// is what proves an image of its size travels from the prompt: past the old 64-page
-/// cap, across the shell's 2 MiB page-table spans, through both staging copies, and into a region
+/// cap, across the shell's 2 MiB page-table spans, through the shell's staging, and into a region
 /// sized from its length. A loader reads an ELF through its program headers, so bytes past the
 /// last segment are carried, hashed and ignored. What it does not prove is a segment that large;
 /// the kernel harness already loads `rg` itself (`kernel/src/user/ripgrep_tests.rs`).
 pub(crate) const INSTALLED_STD_ECHO_LARGE: &str = "installed/std-echo-large";
 
 /// How large [`INSTALLED_STD_ECHO_LARGE`] is: 3 MiB, 768 pages, about `rg` 14.1.1's image
-/// (`notes/ripgrep-on-nife.md`) and under `spawn_protocol::IMAGE_MAXIMUM_PAGES`.
+/// (`notes/ripgrep-on-nife.md`).
 const LARGE_IMAGE_BYTES: usize = 3 * 1024 * 1024;
+
+/// **`std_echo` past the bound an image had before** (the image-bound ruling of 2026-12-09 UTC):
+/// its bytes followed by zeros to [`HUGE_IMAGE_BYTES`], above the 4 MiB the spawn contract
+/// published and under the progenitor's build ceiling. `script/swish-check` runs it on its one boot
+/// with 1 GiB of memory, which proves the shell's window, its staging across more page-table spans
+/// and the progenitor's frame views all reach past 4 MiB. The padding is hashed and dropped, as
+/// [`INSTALLED_STD_ECHO_LARGE`]'s is, so a segment that large is still the kernel harness's to
+/// prove.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/spawn-image-ceiling.
+pub(crate) const INSTALLED_STD_ECHO_HUGE: &str = "installed/std-echo-huge";
+
+/// How large [`INSTALLED_STD_ECHO_HUGE`] is: 6 MiB, 1,536 pages.
+const HUGE_IMAGE_BYTES: usize = 6 * 1024 * 1024;
+
+/// **`std_echo` whose last loadable segment asks [`WIDE_SEGMENT_EXTRA_BYTES`] more memory than its
+/// file holds** (the image-bound ruling of 2026-12-09 UTC: the caller pays). The shell sizes the
+/// region it holds for an image from the file's length, so that `.bss` does not fit, and the
+/// progenitor refuses the spawn as one the held region could not hold. `script/swish-check` runs it
+/// on its first boot.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/spawn-image-ceiling.
+pub(crate) const INSTALLED_STD_ECHO_WIDE: &str = "installed/std-echo-wide";
+
+/// How much [`INSTALLED_STD_ECHO_WIDE`]'s last loadable segment grows in memory: 32 MiB, far past
+/// any region the shell sizes for a file of its length, and well inside the image band.
+const WIDE_SEGMENT_EXTRA_BYTES: u64 = 32 * 1024 * 1024;
 
 /// **Where the shell stands to search [`RIPGREP_CORPUS`]**: a directory at the image root holding
 /// it. The shell builds a caretaker for a word only by descending into a directory, so at `/` it
@@ -559,6 +586,42 @@ fn stage_ripgrep_corpus(tree: &std::path::Path) -> Result<String, String> {
         dirs.len() + 1,
         expected.display()
     ))
+}
+
+/// **`bytes`, a little-endian 64-bit ELF, with its highest loadable segment's memory size grown
+/// by `extra`**, for [`INSTALLED_STD_ECHO_WIDE`]. The file bytes are unchanged, so the segment's
+/// tail is `.bss` the loader must zero.
+fn with_last_segment_grown(bytes: &[u8], extra: u64) -> Result<Vec<u8>, String> {
+    let word = |at: usize, width: usize| -> Result<u64, String> {
+        let field = bytes
+            .get(at..at + width)
+            .ok_or_else(|| format!("std_echo ends inside its ELF headers, at {at}"))?;
+        let mut le = [0u8; 8];
+        le[..width].copy_from_slice(field);
+        Ok(u64::from_le_bytes(le))
+    };
+    if bytes.get(..6) != Some(b"\x7fELF\x02\x01".as_slice()) {
+        return Err("std_echo is not a little-endian 64-bit ELF".into());
+    }
+    let table = word(0x20, 8)? as usize;
+    let entry_bytes = word(0x36, 2)? as usize;
+    let entries = word(0x38, 2)? as usize;
+    const LOAD: u64 = 1;
+    let mut highest: Option<(u64, usize)> = None;
+    for index in 0..entries {
+        let at = table + index * entry_bytes;
+        if word(at, 4)? == LOAD {
+            let address = word(at + 16, 8)?;
+            if highest.is_none_or(|(a, _)| address > a) {
+                highest = Some((address, at));
+            }
+        }
+    }
+    let (_, at) = highest.ok_or("std_echo has no loadable segment")?;
+    let grown = word(at + 40, 8)? + extra;
+    let mut out = bytes.to_vec();
+    out[at + 40..at + 48].copy_from_slice(&grown.to_le_bytes());
+    Ok(out)
 }
 
 /// **`bytes` with its one manifest note's version word replaced by `version`**, for
@@ -995,6 +1058,12 @@ impl SeededPrograms {
             let mut large = bytes.clone();
             large.resize(LARGE_IMAGE_BYTES.max(bytes.len()), 0);
             write_seed_file(tree.join(INSTALLED_STD_ECHO_LARGE), &large)?;
+            large.resize(HUGE_IMAGE_BYTES.max(bytes.len()), 0);
+            write_seed_file(tree.join(INSTALLED_STD_ECHO_HUGE), &large)?;
+            write_seed_file(
+                tree.join(INSTALLED_STD_ECHO_WIDE),
+                &with_last_segment_grown(bytes, WIDE_SEGMENT_EXTRA_BYTES)?,
+            )?;
         }
         if let Some(bytes) = &self.std_grep {
             write_seed_file(tree.join(INSTALLED_STD_GREP), bytes)?;

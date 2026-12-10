@@ -70,7 +70,7 @@ startup_page_contract = { version = "0.1.0", path = "../crates/startup_page_cont
 credential_contract = { version = "0.1.0", path = "../crates/credential_contract" }
 current_cpu_contract = { version = "0.2.0", path = "../crates/current_cpu_contract" }
 confined_system_call_fuzzer_contract = { version = "0.1.0", path = "../crates/confined_system_call_fuzzer_contract" }
-static_elf = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/static_elf", rev = "8f9ee56827134899d40a5e548af5b80c3c785d87" }
+static_elf = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/static_elf", rev = "f71cf3405824b9a0a0942b8b34ca79a1c5f6a432" }
 # The C programs' directory in the test image and their command lines (milestone 835 (a C library,
 # stage 1: files, clock and memory)).
 c_program_fixture = { path = "../crates/c_program_fixture" }

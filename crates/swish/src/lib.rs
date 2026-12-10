@@ -63,8 +63,8 @@ pub use say::{HEAP_MAXIMUM_BYTES, Say, write_say};
 pub use sentences::{
     DISPLAY_BUSY_SENTENCE, FAULTED_SENTENCE, NO_DISPLAY_SENTENCE, REFUSED_BY_MANIFEST_SENTENCE,
     UNVOUCHED_SENTENCE, USER_USAGE, VOUCH_USAGE, image_refusal_sentence, spawn_failure_sentence,
-    write_help, write_interface_not_served, write_interface_undeclared, write_interface_unknown,
-    write_outcome, write_pwd, write_refusal, write_vouch,
+    was_not_spawned, write_help, write_interface_not_served, write_interface_undeclared,
+    write_interface_unknown, write_outcome, write_pwd, write_refusal, write_vouch,
 };
 pub use status::{STATUS_WORD, Status};
 pub use timing::{Untimed, write_duration, write_timing, write_untimed};

@@ -119,7 +119,8 @@ pub(crate) fn require_program_measurements(fs: &nifefs::Fs<'_>) {
         feature = "disk_throughput",
         feature = "network_bench",
         feature = "storage_bench",
-        feature = "disk_read_bench"
+        feature = "disk_read_bench",
+        feature = "entropy_bring_up_bench"
     )),
     allow(dead_code)
 )]
@@ -145,7 +146,8 @@ pub fn require_program(name: &str) -> Option<&'static [u8]> {
         feature = "disk_throughput",
         feature = "network_bench",
         feature = "storage_bench",
-        feature = "disk_read_bench"
+        feature = "disk_read_bench",
+        feature = "entropy_bring_up_bench"
     )),
     allow(dead_code)
 )]

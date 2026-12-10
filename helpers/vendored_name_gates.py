@@ -181,7 +181,8 @@ CAP_KEPT = {
                                          'CAP_PHMR', 'CAP_PLMR', 'CAP_RWBF', 'CAP_SAGAW_48BIT'},
                                         _REGISTER),
     # The RISC-V IOMMU specification's `capabilities` register, which it abbreviates `caps`.
-    'kernel/src/arch/riscv64/iommu.rs': ({'CAPS', 'caps', 'CAP_MSI_FLAT', 'CAP_SV39'}, _REGISTER),
+    'kernel/src/arch/riscv64/iommu.rs': ({'CAPS', 'caps', 'CAP_MSI_FLAT', 'CAP_MSI_MRIF',
+                                          'CAP_SV39', 'CAP_SV39X4'}, _REGISTER),
     # NVMe base specification, section 3.1: Controller Capabilities, `CAP`.
     'kernel/src/non_volatile_memory_express.rs': ({'CAP', 'Cap', 'cap'}, _REGISTER),
 }
