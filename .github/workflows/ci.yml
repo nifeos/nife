@@ -532,23 +532,22 @@ jobs:
         if: always()
         run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
 
-  # **Two shards and an aggregate, because one runner ran out of budget** (lane
-  # maintainer/split-test-job, 2026-10-12 UTC, #1930; the job id and shard names are provisional).
-  # Measured on seven green merge-group runs on 2026-10-12, the whole job took 17.4 to 18.4 minutes
-  # against its 20, and the phases of `script/ci-build test` held to a tenth of a minute run to run:
-  # setup 0.6, the host pass 1.9, the std farm and TLS graph 2.7, the aarch64 leg 2.8, riscv64 3.4,
-  # x86_64 6.6 (its PVH suite, the root-port boot, the whole suite again under AMD-Vi, and two OVMF
-  # boots). It had been 13.6 on 2026-10-09: the TLS graph took the std phase from 1.0 to 2.7, and
-  # x86_64 grew from 4.9 to 6.6. No step regressed, so there was nothing cheap to fix.
-  #
-  # Host crates against the kernel suite was the obvious seam and the wrong one: the host pass is
-  # two minutes, so the kernel half would have been about 15.5 and back at the line within days.
-  # The seam is the architectures, the same one `swish-check` was cut along. The first shard runs
-  # the host pass and the two board legs (projected 10.9 minutes), the second the x86_64 leg with
-  # `--no-host` (projected 9.1), each paying its own setup and std farm, which costs about 2.3
-  # runner-minutes a run over the single job. The x86_64 leg stays on arm64 under TCG: moving it to
-  # the x86_64 pool, as `swish-check-x86_64` did, changes the emulator under the suite and is
-  # unmeasured. If one shard nears the line, the next cut is the x86_64 leg's AMD-Vi pass.
+  # **Three shards and an aggregate, because two runners ran out of budget** (issue #3081, 2026-11-02
+  # UTC, then #4571, #4609 and #4668, 2026-12-10). The first cut was one job of eighteen targets at
+  # 60 seconds each, 18 minutes of fuzzing, which with the build and the `cargo-fuzz` install
+  # measured 19.6 to 20.1 minutes. It became two interleaved slices (`script/fuzz --shard N/2`) of
+  # thirteen targets each, 16.3 to 17.0 minutes on three merge groups on 2026-12-04 and 16.2 to
+  # 17.3 minutes (81 to 86% of the budget) on every merge group of 2026-12-06 and 2026-12-07. No
+  # step regressed: the fuzzing is the time, and the build is about four minutes of the rest.
+  # Shortening a target would shrink the sweep, and raising the budget would only move the date, so
+  # the table of twenty-six targets is cut into three slices of nine, nine and eight
+  # (`--shard N/3`), the same minute per target and the same total fuzz time. A shard is then about
+  # nine minutes of fuzzing plus the build, near 13 to 14 minutes. One input of `rsext4_power_loss`
+  # may run for 60 seconds (`input_timeout` in script/fuzz), and libFuzzer stops it within 31 more,
+  # so one such input adds at most 1.6 minutes. A fourth shard is one more `include` entry and a
+  # `--shard N/4` row in `script/ci-build`; the cost of each is one more runner and its build,
+  # about a minute of runner time a run. The `fuzz` line in `.github/ci-job-budgets` is gone, so the
+  # shards run on the default budget.
   #
   # The required check keeps its name on the aggregate below, as `cpu-matrix` does.
   test-shard:
@@ -3036,8 +3035,9 @@ jobs:
         include:
           - check: fuzz-1
           - check: fuzz-2
+          - check: fuzz-3
     # Build, then one-minute runs: the parsers and the services' request handlers
-    # (`script/fuzz --list`), half of them per shard. Generous against a cold `-Zbuild-std`, which
+    # (`script/fuzz --list`), a third of them per shard. Generous against a cold `-Zbuild-std`, which
     # compiles the standard library with the sanitizer on the first run of the day.
     # 25 minutes is the 20-minute budget plus margin (calef, 2026-10-03
     # UTC). Any derivation above that argues for a longer bound predates it and describes a job

@@ -285,6 +285,10 @@ jobs:
         continue-on-error: true  # outcome: re-raised
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          # The App's token holds pull-requests write and not issues, so the issue listing it
+          # reads holds pull requests only and every pass opened a new issue for the same job
+          # (#4571, #4609, #4668). Listing reads with this token, which has `issues: write`.
+          NEAR_BUDGET_READ_TOKEN: ${{ github.token }}
         run: |
           GH_TOKEN="${{ github.token }}" gh label create near-budget --repo "${{ github.repository }}" \
             --color FBCA04 --description "A CI job near its budget (helpers/ci_job_times.py)" 2>/dev/null || true

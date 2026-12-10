@@ -456,6 +456,37 @@ pub fn close_childless(region: u64) -> Option<bool> {
     REGIONS.lock().close_childless(typed(region))
 }
 
+/// Why [`close_if_idle`] refused, marking nothing.
+///
+/// Name: provisional, minted 2026-12-10 (UTC) by lane/reap-refuses-before-reclaiming.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloseRefusal {
+    /// A stale name.
+    NoRegion,
+    /// It has live children, which [`destroy`] refuses.
+    HasChildren,
+    /// A `RETYPE`'s run is in flight in it.
+    RunInFlight,
+}
+
+/// [`close_childless`] that also refuses, marking nothing, while a run is in flight: the close of a
+/// supervised reap, which must not change a region whose reap then refuses. The checks and the mark
+/// share one hold. Takes `REGIONS`; legal under `IPC_TABLES`.
+///
+/// Name: provisional, minted 2026-12-10 (UTC) by lane/reap-refuses-before-reclaiming.
+pub fn close_if_idle(region: u64) -> Result<(), CloseRefusal> {
+    let mut regions = REGIONS.lock();
+    let key = typed(region);
+    if regions.has_runs_in_flight(key) {
+        return Err(CloseRefusal::RunInFlight);
+    }
+    match regions.close_childless(key) {
+        None => Err(CloseRefusal::NoRegion),
+        Some(false) => Err(CloseRefusal::HasChildren),
+        Some(true) => Ok(()),
+    }
+}
+
 /// **Remove the deepest live region below `root`**, one step of a subtree reclaim, one table scan
 /// per hold so no hold walks the whole subtree with interrupts masked
 /// (`RegionTable::remove_deepest_descendant`). The caller has closed `root` and reaped every object
