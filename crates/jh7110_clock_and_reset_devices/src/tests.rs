@@ -603,6 +603,21 @@ fn a_rate_exactly_the_slowest_divider_reaches_is_served() {
 }
 
 #[test]
+fn the_version_query_is_answered_with_the_served_versions_and_touches_nothing() {
+    use jh7110_clock_and_reset_contract::{VERSION, VERSION_QUERY, request};
+    let entropy = entropy_source().base_physical_address;
+    let mut f = Fake::new();
+    assert_eq!(
+        answer(&mut f, entropy, request(VERSION_QUERY, 0), 0, 1),
+        (
+            Status::Done,
+            moho_abi::served_versions::ServedVersions::current_only(VERSION).word()
+        )
+    );
+    assert!(f.log.is_empty(), "the version query read or stored nothing");
+}
+
+#[test]
 fn a_reply_refuses_in_the_wires_order_before_anything_is_touched() {
     use jh7110_clock_and_reset_contract::{BRING_UP, READ_CLOCK, SET_RATE, VERSION_QUERY, request};
     let entropy = entropy_source().base_physical_address;
@@ -616,11 +631,7 @@ fn a_reply_refuses_in_the_wires_order_before_anything_is_touched() {
         answer(&mut f, 0x1000_0000, request(0x7f, 9), 9, 1).0,
         Status::UnknownDevice
     );
-    // Then the operation: the reserved version query and an unknown number.
-    assert_eq!(
-        answer(&mut f, entropy, request(VERSION_QUERY, 0), 0, 1).0,
-        Status::UnknownOperation
-    );
+    // Then the operation: an unknown number.
     assert_eq!(
         answer(&mut f, entropy, request(5, 1), 1, 1).0,
         Status::UnknownOperation
@@ -631,6 +642,8 @@ fn a_reply_refuses_in_the_wires_order_before_anything_is_touched() {
         (request(BRING_UP, 1), 0),
         (request(READ_CLOCK, 0), 1),
         (request(SET_RATE, 2), 50_000_000),
+        (request(VERSION_QUERY, 1), 0),
+        (request(VERSION_QUERY, 0), 1),
     ] {
         assert_eq!(
             answer(&mut f, entropy, w0, w1, 1),
