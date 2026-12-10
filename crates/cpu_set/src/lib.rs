@@ -81,7 +81,8 @@ pub fn nth_in(mask: usize, k: usize) -> Option<usize> {
 /// assert!(set.insert(1023));
 /// assert!(!set.insert(3), "already there");
 /// assert!(set.contains(1023) && !set.contains(64));
-/// assert_eq!(set.iter().collect::<Vec<_>>(), vec![3, 1023]);
+/// let mut cpus = set.iter();
+/// assert_eq!((cpus.next(), cpus.next(), cpus.next()), (Some(3), Some(1023), None));
 /// ```
 ///
 /// Name: provisional, minted 2026-12-09 (UTC) by lane/timer-expiry-linear, after POSIX
@@ -221,6 +222,12 @@ mod tests {
         }
     }
 
+    /// The set's members, read with `iter` but never more of them than the set can hold, so an
+    /// `iter` that fails to end fails an assertion here rather than hanging the run.
+    fn members<const WORDS: usize>(set: &CpuSet<WORDS>) -> Vec<usize> {
+        set.iter().take(CpuSet::<WORDS>::CAPACITY + 1).collect()
+    }
+
     /// Ids at and past 64, where a `u64` mask's shift panics or wraps: each lands in its own word,
     /// up to the 1,024-id ceiling, and none aliases a low id.
     #[test]
@@ -231,10 +238,7 @@ mod tests {
             assert!(set.insert(cpu), "{cpu} was not in the set");
         }
         assert!(!set.insert(64));
-        assert_eq!(
-            set.iter().collect::<Vec<_>>(),
-            vec![0, 63, 64, 65, 127, 128, 1023]
-        );
+        assert_eq!(members(&set), vec![0, 63, 64, 65, 127, 128, 1023]);
         for cpu in [1, 62, 66, 129, 1022, 1024, 1 << 20] {
             assert!(!set.contains(cpu), "{cpu} aliases a member");
         }
@@ -254,10 +258,7 @@ mod tests {
             for c in cpus_in(mask) {
                 set.insert(c);
             }
-            assert_eq!(
-                set.iter().collect::<Vec<_>>(),
-                cpus_in(mask).collect::<Vec<_>>()
-            );
+            assert_eq!(members(&set), cpus_in(mask).collect::<Vec<_>>());
         }
     }
 }
