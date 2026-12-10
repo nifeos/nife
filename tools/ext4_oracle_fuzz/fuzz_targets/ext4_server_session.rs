@@ -12,9 +12,9 @@
 //! 1. *Read only.* Every verb the contract marks as mutating answers `EROFS`, and an unknown code
 //!    answers `EINVAL`. The binding verbs change no byte of the volume, so they answer as
 //!    `subtree_scope` rules, for the session's badge `0`, which no binding can scope.
-//! 2. *Handles.* A minted handle is in `1..NEVER_MINTED_HANDLE`, is not one already held, and no
-//!    more than 256 are held at once. `CLOSE` of `ROOT` or of a grant's root answers `EINVAL`, and
-//!    of any other held handle succeeds. A request on a handle that is neither `ROOT` nor held
+//! 2. *Handles.* A minted handle is in `1..NEVER_MINTED_HANDLE`, is not one already held or one
+//!    closed earlier in the session, and no more than 256 are held at once. `CLOSE` of `ROOT` or of a grant's root answers `EINVAL`, and of
+//!    any other held handle succeeds. A request on a handle that is neither `ROOT` nor held
 //!    succeeds at nothing, except `UNBIND` and `BIND_SYNC`, which name a badge and no handle. An
 //!    `UNBIND` that succeeds closes the grant's root. The model of what is held and which badge is
 //!    rooted where is this file's own, kept from the replies.
@@ -187,15 +187,16 @@ struct Drawn {
     len: u64,
 }
 
-fn draw(u: &mut Unstructured, held: &BTreeSet<u64>) -> Result<Drawn> {
+fn draw(u: &mut Unstructured, held: &BTreeSet<u64>, closed: &BTreeSet<u64>) -> Result<Drawn> {
     let drawn = u.choose_index(DEFINED_CODES.len() + OTHER_CODES.len())?;
     let code = match DEFINED_CODES.get(drawn) {
         Some(code) => *code,
         None => OTHER_CODES[drawn - DEFINED_CODES.len()].into(),
     };
-    let handle = match u.int_in_range(0..=5)? {
+    let handle = match u.int_in_range(0..=6)? {
         0 | 1 => file_system::ROOT,
         2..=4 if !held.is_empty() => *held.iter().nth(u.choose_index(held.len())?).unwrap(),
+        5 if !closed.is_empty() => *closed.iter().nth(u.choose_index(closed.len())?).unwrap(),
         _ => u.int_in_range(0..=file_system::NEVER_MINTED_HANDLE)?,
     };
     let mut name: Vec<u8> = match code {
@@ -312,6 +313,7 @@ fn session(u: &mut Unstructured) -> Result<()> {
     };
     let mut window = vec![0u8; file_system::MAXIMUM_TRANSFER_BYTES];
     let mut held: BTreeSet<u64> = BTreeSet::new();
+    let mut closed: BTreeSet<u64> = BTreeSet::new();
     let mut roots: BTreeMap<u64, u64> = BTreeMap::new();
 
     for _ in 0..u.int_in_range(1..=MAXIMUM_REQUESTS)? {
@@ -321,7 +323,7 @@ fn session(u: &mut Unstructured) -> Result<()> {
             name,
             w1,
             len,
-        } = draw(u, &held)?;
+        } = draw(u, &held, &closed)?;
         window[..name.len()].copy_from_slice(&name);
         let w0 = request(code, handle, len);
         let (r0, _) = server.handle(0, 0, w0, w1, &mut window);
@@ -350,6 +352,10 @@ fn session(u: &mut Unstructured) -> Result<()> {
                     (1..file_system::NEVER_MINTED_HANDLE).contains(&value),
                     "minted handle {value} is out of range"
                 );
+                assert!(
+                    !closed.contains(&value),
+                    "minted handle {value} was closed earlier"
+                );
                 assert!(held.insert(value), "minted handle {value} is already held");
                 assert!(
                     held.len() <= MAXIMUM_OPEN_HANDLES,
@@ -359,6 +365,7 @@ fn session(u: &mut Unstructured) -> Result<()> {
             }
             file_system::Operation::CLOSE => {
                 held.remove(&handle);
+                closed.insert(handle);
             }
             file_system::Operation::BIND => {
                 assert!(
@@ -369,6 +376,7 @@ fn session(u: &mut Unstructured) -> Result<()> {
             file_system::Operation::UNBIND => {
                 if let Some(root) = roots.remove(&w1) {
                     held.remove(&root);
+                    closed.insert(root);
                 }
             }
             // Rules 4 and 5: bounds, and a stable read.
