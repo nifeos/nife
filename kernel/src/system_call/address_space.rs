@@ -303,19 +303,12 @@ fn address_space_address_wait(
 /// the value is provisional too (nifeos/nife#4686, ruling A-ii).
 pub const LIST_ENTRY_BUDGET: usize = 512;
 
-/// `moho_abi::address_space::UNMAPPED_GAP` (`nifeos/moho_abi@8458b07b3b`), the kind `LIST`
-/// answers when its budget runs out before a page. Held here until nife's `moho_abi` pin reaches
-/// that commit (nifeos/nife#4712), which replaces it with the crate's own.
-///
-/// Name: provisional, minted 2026-12-10 (UTC) by milestone/1248-list-cursor-is-a-user-address.
-pub const UNMAPPED_GAP: u64 = 3;
-
 /// `AddressSpace::LIST`: the first page the space `name` maps at or above `cursor`, a user virtual
 /// address (0 to start). Writes the page's address and kind to argument registers 1 and 2 and
 /// returns the address after it; or, when [`LIST_ENTRY_BUDGET`] entries run out first, writes
-/// `cursor` and `UNMAPPED_GAP` and returns where to resume; or returns `survey::DONE` when nothing
-/// is mapped at or above `cursor`. A misaligned cursor, or one past the end of the user half, is
-/// `InvalidArgument`, and a dead space answers `DONE`.
+/// `cursor` and `moho_abi::address_space::UNMAPPED_GAP` and returns where to resume; or returns
+/// `survey::DONE` when nothing is mapped at or above `cursor`. A misaligned cursor, or one past the
+/// end of the user half, is `InvalidArgument`, and a dead space answers `DONE`.
 ///
 /// Holds `ADDRESS_SPACES` (61) for the whole call, so the root `name` resolves to stays this
 /// space's root, and `revoke::next_mapped_page` takes `SPACES` (`rank::MAPPINGS`) beneath it for
@@ -357,7 +350,7 @@ fn address_space_list(frame: &mut TrapFrame, name: u64, cursor: u64) -> Result<i
             }
             Some(Ok(page_tables::NextMapped::Gap { resume })) => {
                 frame.set_arg(1, cursor);
-                frame.set_arg(2, UNMAPPED_GAP);
+                frame.set_arg(2, moho_abi::address_space::UNMAPPED_GAP);
                 Ok(resume as i64)
             }
             // The cursor passed the check above, so the walk refuses nothing it is handed.

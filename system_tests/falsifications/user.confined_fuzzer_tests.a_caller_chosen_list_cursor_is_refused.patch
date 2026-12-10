@@ -15,12 +15,12 @@ Expected to fail: the direct assertion ("LIST took the cursor 0x1001, which is n
 address"), on every architecture.
 
 Replayed red on aarch64, riscv64 and x86_64 on 2026-12-10 (UTC), at the refusal of 0x1001, by
-milestone/1248-list-cursor-is-a-user-address.
+lane/moho-abi-list-cursor-pin.
 
 diff --git a/kernel/src/system_call/address_space.rs b/kernel/src/system_call/address_space.rs
 --- a/kernel/src/system_call/address_space.rs
 +++ b/kernel/src/system_call/address_space.rs
-@@ -323,9 +323,7 @@
+@@ -318,9 +318,7 @@
  fn address_space_list(frame: &mut TrapFrame, name: u64, cursor: u64) -> Result<i64, Error> {
      type Format = crate::arch::mmu::Format;
      let end = <Format as page_tables::PageFormat>::LOW_HALF_MAPPING_END;
@@ -31,8 +31,8 @@ diff --git a/kernel/src/system_call/address_space.rs b/kernel/src/system_call/ad
      let done = |frame: &mut TrapFrame| {
          frame.set_arg(1, 0);
          frame.set_arg(2, 0);
-@@ -358,8 +356,7 @@
-                 frame.set_arg(2, UNMAPPED_GAP);
+@@ -353,8 +351,7 @@
+                 frame.set_arg(2, moho_abi::address_space::UNMAPPED_GAP);
                  Ok(resume as i64)
              }
 -            // The cursor passed the check above, so the walk refuses nothing it is handed.

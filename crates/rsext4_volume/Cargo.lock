@@ -33,7 +33,7 @@ source = "git+https://github.com/partsfoundry/memory_address_kinds?rev=708ac40ed
 [[package]]
 name = "moho_abi"
 version = "0.1.0-pre.2"
-source = "git+https://github.com/nifeos/moho_abi?rev=06d8a1e5f2ecf1532c58fda5193c6072971d844d#06d8a1e5f2ecf1532c58fda5193c6072971d844d"
+source = "git+https://github.com/nifeos/moho_abi?rev=a2b2696016a8c7db8cef9f1029db5288bc4a18fd#a2b2696016a8c7db8cef9f1029db5288bc4a18fd"
 dependencies = [
  "memory_address_kinds",
 ]
@@ -93,7 +93,7 @@ dependencies = [
 [[package]]
 name = "subtree_scope"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/subtree_scope?rev=0c0b2fa0ee2dbd866e626b7f5f58c0abd1e678d5#0c0b2fa0ee2dbd866e626b7f5f58c0abd1e678d5"
+source = "git+https://github.com/nifeos/subtree_scope?rev=a6cde41e18c85f0f47d342b8d7be88ccedf7efb0#a6cde41e18c85f0f47d342b8d7be88ccedf7efb0"
 dependencies = [
  "moho_abi",
 ]

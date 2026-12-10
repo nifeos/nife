@@ -118,9 +118,7 @@ OWED = {}
 # record adds the row and nife's pin follows; until the pin bump brings the module, the row names
 # a module this tree cannot carry yet. An entry leaves in the pull request that bumps the pin and
 # gives the module its `INTERFACE_ID`: while an entry's module carries one, the check fails.
-PENDING = {
-    'moho_abi::audio_output',
-}
+PENDING: set[str] = set()
 
 # Interfaces folded into a module of `moho_abi` by ruling 03b (2026-12-01 UTC) of milestone 1129
 # (the combine review: each crate's interface against the best in its space), each mapped to the
