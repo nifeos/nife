@@ -388,6 +388,13 @@ e1000e_interrupt_probe = ["network_bench"]
 # card's first partition and restores what it found there. Off by default and in no gate. See
 # kernel/src/storage_bench.rs and nifeos/record:notes/designware-mobile-storage.md. Name provisional.
 storage_bench = []
+# **Milestone 1231 (`jh7110_clock_and_reset` carries out a bring-up plan)'s board run**, riscv64
+# only: after the tour, hold the TRNG's reset line asserted, bring the TRNG up with the crate's
+# `bring_up` walk of `ENTROPY_BRING_UP`, read 32 bytes with `jh7110_entropy`, print one
+# `entropy-bring-up-bench: verdict` line and halt. **It asserts a shared reset**, which nothing
+# else in the tree does; kernel/src/entropy_bring_up_bench.rs says why that is safe in a boot
+# that halts. Off by default and in no gate. Name provisional.
+entropy_bring_up_bench = []
 # Milestone 53 (the board's own peripherals)'s multi-block read diagnosis: after the storage bench,
 # read the same blocks at three card clocks, four lengths and two FIFO depths, print how full the
 # FIFO got on each, then cold-reset the board so a netbooted bench can fetch its next image.
