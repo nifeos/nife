@@ -79,14 +79,14 @@ name = "capability_manifest_note"
 version = "0.1.0"
 dependencies = [
  "domain_name_resolution_contract",
- "moho_abi 0.1.0-pre.2",
+ "moho_abi",
 ]
 
 [[package]]
 name = "caretaker_start_conventions"
 version = "0.1.0"
 dependencies = [
- "moho_abi 0.1.0-pre.2",
+ "moho_abi",
 ]
 
 [[package]]
@@ -128,7 +128,7 @@ dependencies = [
 name = "current_cpu_contract"
 version = "0.2.0"
 dependencies = [
- "moho_abi 0.1.0-pre.2",
+ "moho_abi",
 ]
 
 [[package]]
@@ -185,7 +185,7 @@ name = "file_system_fixture"
 version = "0.1.0"
 dependencies = [
  "caretaker_start_conventions",
- "moho_abi 0.1.0-pre.2",
+ "moho_abi",
 ]
 
 [[package]]
@@ -299,15 +299,10 @@ source = "git+https://github.com/partsfoundry/memory_address_kinds?rev=708ac40ed
 name = "memory_region_heap"
 version = "0.1.0"
 dependencies = [
- "moho_abi 0.1.0-pre.2",
+ "moho_abi",
  "talc",
  "user_mode_runtime",
 ]
-
-[[package]]
-name = "moho_abi"
-version = "0.1.0-pre.1"
-source = "git+https://github.com/nifeos/moho_abi?rev=2db6ef61f3af520cd5a6e49667a38032898a9652#2db6ef61f3af520cd5a6e49667a38032898a9652"
 
 [[package]]
 name = "moho_abi"
@@ -427,7 +422,7 @@ dependencies = [
  "file_system_fixture",
  "globally_unique_id_partition_table",
  "memory_region_heap",
- "moho_abi 0.1.0-pre.2",
+ "moho_abi",
  "redox_syscall",
  "redoxfs",
  "subtree_scope",
@@ -495,9 +490,9 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 [[package]]
 name = "subtree_scope"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/subtree_scope?rev=21cfd7da82635f635bf546ae2849ef998366f00e#21cfd7da82635f635bf546ae2849ef998366f00e"
+source = "git+https://github.com/nifeos/subtree_scope?rev=0c0b2fa0ee2dbd866e626b7f5f58c0abd1e678d5#0c0b2fa0ee2dbd866e626b7f5f58c0abd1e678d5"
 dependencies = [
- "moho_abi 0.1.0-pre.1",
+ "moho_abi",
 ]
 
 [[package]]
@@ -546,7 +541,7 @@ name = "user_mode_runtime"
 version = "0.1.0"
 dependencies = [
  "current_cpu_contract",
- "moho_abi 0.1.0-pre.2",
+ "moho_abi",
  "socket_contract",
 ]
 
