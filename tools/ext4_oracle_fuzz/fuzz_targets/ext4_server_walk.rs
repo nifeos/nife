@@ -23,10 +23,11 @@
 use std::collections::{BTreeSet, VecDeque};
 
 use ext4_oracle_fuzz::{Served, image, request, result, serve};
-use file_system_contract::directory::rights;
-use file_system_contract::{directory_entry, extended_attribute, file_system};
 use libfuzzer_sys::arbitrary::{Result, Unstructured};
 use libfuzzer_sys::fuzz_target;
+use moho_abi::file_system;
+use moho_abi::file_system::directory::rights;
+use moho_abi::file_system::{directory_entry, extended_attribute};
 
 /// The most directories one walk lists.
 const MAXIMUM_DIRECTORIES: usize = 64;
@@ -43,7 +44,7 @@ struct Client {
     held: BTreeSet<u64>,
 }
 
-type Reply = core::result::Result<u64, i32>;
+type Reply = core::result::Result<u64, ext4_server::ErrorNumber>;
 
 impl Client {
     fn call(

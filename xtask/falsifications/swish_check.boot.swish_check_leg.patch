@@ -18,8 +18,9 @@ hand, the same thing is:
 
 The defect is the progenitor placing copies of the gpu's four and the keyboard's three in the shell
 at `spawn_protocol::SHELL_GPU_SLOT` onward, with `GRANT`, which is what it did from milestone 632
-(graphics on demand) to milestone 715. The spawn service still holds its own, so launches keep
-working; only the shell's table is wider.
+(graphics on demand) to milestone 715. A device granted direct lends its registers, interrupt and
+DMA run in the places a mediated one lends its transport, interrupt and run. The spawn service
+still holds its own, so launches keep working; only the shell's table is wider.
 
 Expected to fail: the second boot (a gpu, no keyboard) wants the census to end ` 21 62`, and the
 shell reports `slots held: 0 1 2 3 4 5 20 21 22 23 24 25 62`. Replayed 2026-10-03 (UTC): exit 1
@@ -31,21 +32,30 @@ Re-cut 2026-10-18 (UTC) by lane/ioping-direct-io, when the second mounted tree b
 tree: the same insertion, against the new lines above it.
 Re-cut 2026-11-29 (UTC) by lane/811-progenitor-nvme-arm, when the disk tree could come from the
 progenitor's own supervision tree: the same insertion, against the new lines above it.
+Re-cut 2026-12-08 (UTC) by the moho_abi file system lane, after the display and keyboard grants
+became `Option<(DeviceGrant, u64)>` and `Option<DeviceGrant>` (lane/graphical-session-direct): the
+same seven placements, read through the grant's kind.
 
 diff --git a/crates/system_initializer/src/boot_sequence.rs b/crates/system_initializer/src/boot_sequence.rs
 --- a/crates/system_initializer/src/boot_sequence.rs
 +++ b/crates/system_initializer/src/boot_sequence.rs
-@@ -136,6 +136,18 @@ pub fn boot(
+@@ -144,6 +144,24 @@ pub fn boot(
      let mounted_tree = mounted_tree.or(tree.disk_tree).filter(|_| w.with_fs);
      let (shell, sh_clock_slot) = build_shell(&w, &sh_elf, chan, sh_budget);
      finish_shell_endowment(g, shell.tcb, mounted_tree);
-+    if devices.screen.held {
-+        let t = &devices.screen;
-+        let lent = [t.gpu[0], t.gpu[1], t.gpu[2], t.gpu[3], t.kbd[0], t.kbd[1], t.kbd[2]];
++    if let Some((gpu, surface)) = &devices.screen.gpu {
++        use crate::devices::DeviceGrant as D;
++        let trio = |d: &D| match d {
++            D::Mediated(t) => *t,
++            D::Direct(d) => [d.registers, d.interrupt, d.run],
++        };
++        let k = devices.screen.keyboard.as_ref().map(trio);
++        let (g4, k3) = (trio(gpu), k.unwrap_or([0; 3]));
++        let lent = [g4[0], g4[1], g4[2], *surface, k3[0], k3[1], k3[2]];
 +        let (w, r, rw) = (moho_abi::rights::WRITE, moho_abi::rights::READ, moho_abi::rights::READ | moho_abi::rights::WRITE);
 +        let rights = [w, r, rw, rw, w, r, rw];
 +        for (i, cap) in lent.iter().enumerate() {
-+            if t.keyboard || i < 4 {
++            if k.is_some() || i < 4 {
 +                let g = rights[i] | moho_abi::rights::GRANT;
 +                must_ok(place_at(shell.tcb, *cap, g, spawn_protocol::SHELL_GPU_SLOT + i as u64));
 +            }

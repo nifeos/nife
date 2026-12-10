@@ -127,7 +127,7 @@ const _: () = {
     let fixed: [(u64, u64); 6] = [
         (OUT_VA, PAGE),
         (LINE_VA, PAGE),
-        (FS_VA, file_system_contract::PAGE_BYTES as u64),
+        (FS_VA, moho_abi::file_system::PAGE_BYTES as u64),
         (SH_CLOCK_VA, PAGE),
         (moho_abi::grant::SHELL_CONFIGURATION_VIRTUAL_ADDRESS, PAGE),
         // The argv and name-set pages, and the image window above them (DECISIONS §219 option D).

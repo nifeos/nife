@@ -185,6 +185,9 @@ mod retype_fault;
 #[cfg(feature = "system_tests")]
 mod delegation_pause;
 mod trust;
+// Whether a DMA driver may run with no IOMMU confining its device (§86): the one gate the xHCI,
+// NVMe, e1000e and GMAC starters pass. See the module's own header.
+mod unconfined_device;
 mod user;
 mod virtual_io;
 

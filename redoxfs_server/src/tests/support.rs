@@ -95,10 +95,10 @@ pub(super) fn list(
         if n == 0 {
             return Ok(out);
         }
-        for entry in file_system_contract::directory_entry::iter(&buf[..n]) {
+        for entry in moho_abi::file_system::directory_entry::iter(&buf[..n]) {
             out.push((
                 String::from_utf8(entry.name.to_vec()).unwrap(),
-                entry.kind == file_system_contract::directory_entry::Kind::Directory,
+                entry.kind == moho_abi::file_system::directory_entry::Kind::Directory,
             ));
             cursor += 1;
         }

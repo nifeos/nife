@@ -1,4 +1,4 @@
-//! radon's SD/MMC block server: `file_system_contract::block` over the JH7110's `DesignWare` Mobile
+//! radon's SD/MMC block server: `moho_abi::block` over the JH7110's `DesignWare` Mobile
 //! Storage Host Controller, from EL0 (milestone 53 (the board's own peripherals: network and
 //! storage on real silicon); nifeos/record:notes/designware-mobile-storage.md). The driver is the crate of the
 //! same name; this file is its register window and serve loop. It holds only what
@@ -33,7 +33,8 @@ use designware_mobile_storage::host_controller::{HostController, RegisterWindowA
 use designware_mobile_storage::sd::{self, BusWidth, Card};
 use designware_mobile_storage::{command as c, registers};
 use driver_process_contract::designware_mobile_storage::Handoff;
-use file_system_contract::block;
+use moho_abi::block;
+use moho_abi::service_error::Code;
 use startup_page_contract::StartupWindow;
 use user_mode_runtime::mapped_window::{MappedWindow, PAGE_BYTES};
 use user_mode_runtime::{exit, receive_request, reply, send};
@@ -43,17 +44,12 @@ const REQ: u64 = 0;
 /// The readiness endpoint, sent on once.
 const READY: u64 = 1;
 
-/// Readiness words that are not [`file_system_contract::start_conventions::READY`]: which step failed.
+/// Readiness words that are not [`caretaker_start_conventions::READY`]: which step failed.
 const STEP_BAD_HANDOFF: u64 = 1;
 const STEP_CONTROLLER: u64 = 2;
 const STEP_IDENTIFY: u64 = 3;
 const STEP_WINDOW: u64 = 4;
 const STEP_FIRST_READ: u64 = 5;
-
-/// `EIO`, `EINVAL`, `EROFS`.
-const EIO: i32 = 5;
-const EINVAL: i32 = 22;
-const EROFS: i32 = 30;
 
 /// The controller's first page, device-typed, where the startup page says the spawner mapped it.
 // SAFETY: the spawner (`designware_mobile_storage_service`) lists this page and maps it
@@ -137,7 +133,7 @@ fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
     // discipline: ready means a client that asks will be answered.
     let first = transfer_blocks(&mut host, &card, &h, 0, 1, false);
     let report = if first >= 0 {
-        file_system_contract::start_conventions::READY
+        caretaker_start_conventions::READY
     } else {
         STEP_FIRST_READ
     };
@@ -161,10 +157,10 @@ fn transfer_blocks(
     write: bool,
 ) -> i64 {
     let Some(lba) = h.window.translate(block, count as u64) else {
-        return file_system_contract::error::word(EINVAL);
+        return Code::InvalidInput.word();
     };
     if write && !h.window.writable {
-        return file_system_contract::error::word(EROFS);
+        return Code::ReadOnlyFilesystem.word();
     }
     // The transfer region is whole pages, so whole 512-byte blocks.
     let buf = transfer()[..count * block::BLOCK_BYTES]
@@ -177,7 +173,7 @@ fn transfer_blocks(
     };
     match r {
         Ok(()) => count as i64,
-        Err(_) => file_system_contract::error::word(EIO),
+        Err(_) => Code::InputOutputError.word(),
     }
 }
 
@@ -193,11 +189,7 @@ fn serve(mut host: HostController<Page>, card: Card, h: Handoff) -> ! {
         // Refused, as every block server here refuses: the packing can spell more blocks than the
         // shared region holds, and a clamped transfer would return fewer than asked without saying so.
         let Some(count) = block::request_block_count(w0) else {
-            reply(
-                reply_capability,
-                file_system_contract::error::word(EINVAL) as u64,
-                0,
-            );
+            reply(reply_capability, Code::InvalidInput.word() as u64, 0);
             continue;
         };
         let r0 = match block::operation(w0) {
@@ -217,10 +209,10 @@ fn serve(mut host: HostController<Page>, card: Card, h: Handoff) -> ! {
                         flushes += 1;
                         flushes
                     }
-                    _ => file_system_contract::error::word(EIO),
+                    _ => Code::InputOutputError.word(),
                 }
             }
-            _ => file_system_contract::error::word(EINVAL),
+            _ => Code::UnknownOperation.word(),
         };
         reply(reply_capability, r0 as u64, 0);
     }

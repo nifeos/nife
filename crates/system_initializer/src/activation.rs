@@ -224,7 +224,7 @@ fn drop_name(spawn: &mut SpawnEndpoint) {
 }
 
 /// **Take a name's frame off the endpoint and copy the name into `out`** (milestone 1122 (every
-/// name travels on a page)): one `READ` frame laid out by `file_system_contract::start_conventions::grant::write_page`,
+/// name travels on a page)): one `READ` frame laid out by `caretaker_start_conventions::grant::write_page`,
 /// as a caretaker's granted name is. Returns the name's length. A plain message in the frame's
 /// place, a frame that will not map, a page that does not parse, or a name longer than `out` all
 /// read as the empty name, which nothing holds, so the verb refuses it as a name it does not know.
@@ -243,7 +243,7 @@ fn receive_name(spawn: &mut SpawnEndpoint, own_ut: u64, out: &mut [u8]) -> usize
     let page = unsafe {
         core::slice::from_raw_parts(theirs as *const u8, spawn_protocol::IMAGE_PAGE as usize)
     };
-    match file_system_contract::start_conventions::grant::page_name(page) {
+    match caretaker_start_conventions::grant::page_name(page) {
         Some(name) if name.len() <= out.len() => {
             out[..name.len()].copy_from_slice(name);
             name.len()
@@ -342,8 +342,7 @@ pub(super) struct Answer {
 /// **The longest name an [`Ask`] carries**: a zone's, the longest of the two names an ask may
 /// hold, so a directory's fits too (milestone 1122 (every name travels on a page)).
 const ASK_NAME_BYTES: usize = capability_manifest_note::MAXIMUM_ZONE_BYTES;
-const _: () =
-    assert!(ASK_NAME_BYTES >= file_system_contract::start_conventions::grant::MAXIMUM_NAME_BYTES);
+const _: () = assert!(ASK_NAME_BYTES >= caretaker_start_conventions::grant::MAXIMUM_NAME_BYTES);
 
 /// **The ask an owner's `--approved` install's check refused** (milestone 911): its kind
 /// (`spawn_protocol::ASK_NETWORK` and its neighbors, zero for none), a directory's rights, and a
@@ -548,7 +547,7 @@ pub(super) fn activate(
         }
         _ => None,
     };
-    let mut named = [0u8; file_system_contract::start_conventions::grant::MAXIMUM_NAME_BYTES];
+    let mut named = [0u8; caretaker_start_conventions::grant::MAXIMUM_NAME_BYTES];
     // A vouch's name follows its frames, which `take_frames` has just taken; a revoke's names
     // the approval to drop (milestone 911 (scripted installs grant only what the owner's
     // approval file allows)). Each is its own frame (milestone 1122 (every name travels on a

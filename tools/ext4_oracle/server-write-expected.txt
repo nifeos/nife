@@ -14,10 +14,10 @@ truncate	default-4k	4096	applied	clean	equal
 truncate	default-4k	512	applied	clean	equal
 truncate	default-1k	512	applied	clean	equal
 truncate	large-4k	4096	applied	clean	equal
-rename	default-4k	4096	failed@6:errno 22	clean	equal
-rename	default-4k	512	failed@6:errno 22	clean	equal
-rename	default-1k	512	failed@6:errno 22	clean	equal
-rename	large-4k	4096	failed@6:errno 22	clean	equal
+rename	default-4k	4096	failed@6:errno an argument the operation cannot take	clean	equal
+rename	default-4k	512	failed@6:errno an argument the operation cannot take	clean	equal
+rename	default-1k	512	failed@6:errno an argument the operation cannot take	clean	equal
+rename	large-4k	4096	failed@6:errno an argument the operation cannot take	clean	equal
 unlink	default-4k	4096	applied	clean	equal
 unlink	default-4k	512	applied	clean	equal
 unlink	default-1k	512	applied	clean	equal
