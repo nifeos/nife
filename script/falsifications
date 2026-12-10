@@ -796,9 +796,8 @@ PACKAGES_THAT_STUB = {"domain_name_resolution_contract", "globally_unique_id_par
 
 # Kernel records whose harness only an aarch64 host compiles (see the BUGS entry beside "The sweep
 # replays a harness only on a host whose architecture compiles it"). Keyed `package::qualified`.
-# Consulted only when Kani answers "Failed to match" on a host that is not aarch64.
-#
-# Name: provisional, minted 2026-12-10 (UTC) by lane/falsification-sweep-harness-names.
+# Consulted only when Kani answers "Failed to match" on a host that is not aarch64. The name is
+# provisional (2026-12-10 UTC, lane/falsification-sweep-harness-names).
 KANI_NEEDS_AARCH64_HOST = frozenset("kernel::" + name for name in (
     "arch::aarch64::iommu::proofs::no_stream_can_reach_another_streams_tables",
     "arch::aarch64::iommu::proofs::the_level_one_table_names_exactly_the_leaf",
