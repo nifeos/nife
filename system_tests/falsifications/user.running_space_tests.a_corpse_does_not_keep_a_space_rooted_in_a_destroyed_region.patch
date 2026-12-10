@@ -12,12 +12,12 @@ Expected to fail: the assertion after the region's `DESTROY`, that the corpse's 
 diff --git a/kernel/src/user/address_space_registry.rs b/kernel/src/user/address_space_registry.rs
 --- a/kernel/src/user/address_space_registry.rs
 +++ b/kernel/src/user/address_space_registry.rs
-@@ -459,7 +459,7 @@ pub fn reap_address_spaces_in_region(base: u64, end: u64) {
-                         None => in_span,
+@@ -420,7 +420,7 @@ pub(crate) fn reap_address_spaces_in_region(base: u64, end: u64) {
+                         None => Holding::Unbound,
                          Some(holder) => match binder(holder) {
-                             crate::sched::Binder::Gone => true,
--                            crate::sched::Binder::Corpse => in_span,
-+                            crate::sched::Binder::Corpse => false,
-                             crate::sched::Binder::CanRun => false,
+                             crate::sched::Binder::Gone => Holding::Gone,
+-                            crate::sched::Binder::Corpse => Holding::Corpse,
++                            crate::sched::Binder::Corpse => Holding::CanRun,
+                             crate::sched::Binder::CanRun => Holding::CanRun,
                          },
                      };

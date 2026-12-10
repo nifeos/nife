@@ -1,0 +1,25 @@
+Falsifies `kernel::arch::riscv64::iommu::proofs::the_second_stage_is_the_identity`.
+
+The defect: `second_stage_leaf` puts the leaf's address where its page number belongs,
+`index << 30` instead of `(index << 18) << 10`. Both spell "GiB `index`", and the first is
+the one a reader writes from the sentence. The leaf then names physical GiB `index << 2`
+(its PPN field holds `index << 20`), so every device's DMA past the first GiB lands four
+times as far, in memory no domain granted.
+
+Expected to fail: `assert!(((leaf >> 10) & ((1 << 44) - 1)) << 12 == index << 30, "leaf i
+maps guest physical GiB i to physical GiB i")`, for any `index` above 0.
+
+The sibling harnesses stay green under this patch: none of them builds a second-stage leaf.
+
+diff --git a/kernel/src/arch/riscv64/iommu.rs b/kernel/src/arch/riscv64/iommu.rs
+--- a/kernel/src/arch/riscv64/iommu.rs
++++ b/kernel/src/arch/riscv64/iommu.rs
+@@ -393,7 +393,7 @@
+ ///
+ /// Name: provisional, minted 2026-12-09 (UTC) by milestone/1068-riscv-msi-page-table-forged.
+ fn second_stage_leaf(index: u64) -> u64 {
+-    (index << 18) << 10 | SECOND_STAGE_LEAF_FLAGS
++    index << 30 | SECOND_STAGE_LEAF_FLAGS
+ }
+ 
+ /// **The GSCID of device `rid`**: its requester id, which the extended directory bounds to 15 bits,
