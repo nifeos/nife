@@ -31,15 +31,19 @@ pub const SCRATCH_WINDOW: moho_abi::layout::Window =
     SCRATCH_BAND.window(SCRATCH_BAND.start(), SCRATCH_WINDOW_BYTES);
 
 /// The band [`SCRATCH_WINDOW`] fills: a builder's own, which `moho_abi::layout` assigns nothing in.
-const SCRATCH_BAND: moho_abi::layout::Band =
-    moho_abi::layout::Band::new(4 << 30, (4 << 30) + SCRATCH_WINDOW_BYTES);
+const SCRATCH_BAND: moho_abi::layout::Band = moho_abi::layout::Band::new(
+    memory_address_kinds::VirtualCpuAddress::new(4 << 30),
+    memory_address_kinds::VirtualCpuAddress::new((4 << 30) + SCRATCH_WINDOW_BYTES),
+);
 
 /// [`SCRATCH_WINDOW`]'s width: 128 MiB.
 const SCRATCH_WINDOW_BYTES: u64 = 128 << 20;
 
 // Above everything `moho_abi::layout` assigns in a program's first 2 GiB, and apart from the
 // windows it reserves elsewhere.
-const _: () = assert!(SCRATCH_BAND.start() >= moho_abi::layout::CODE_MODEL_CEILING_VIRTUAL_ADDRESS);
+const _: () = assert!(
+    SCRATCH_BAND.start().get() >= moho_abi::layout::CODE_MODEL_CEILING_VIRTUAL_ADDRESS.get()
+);
 const _: () = moho_abi::layout::assert_disjoint(&[
     moho_abi::layout::RESERVED_WINDOWS[0],
     moho_abi::layout::RESERVED_WINDOWS[1],
@@ -69,7 +73,7 @@ const _: () = assert!(
 
 /// The next page [`map_scratch`] tries. Starts at the window's base and wraps.
 static SCRATCH_NEXT: core::sync::atomic::AtomicU64 =
-    core::sync::atomic::AtomicU64::new(SCRATCH_WINDOW.start());
+    core::sync::atomic::AtomicU64::new(SCRATCH_WINDOW.start().get());
 
 /// **Map `frame` at the next free page of [`SCRATCH_WINDOW`]**, with page tables from `own_ut`,
 /// read/write if `writable`; `Err` after a full lap. See `nifeos/record:notes/progenitor-and-loading.md`.
@@ -87,8 +91,8 @@ pub fn map_scratch(frame: u64, writable: bool, own_ut: u64) -> Result<u64, ()> {
     use core::sync::atomic::Ordering::Relaxed;
     let mut va = SCRATCH_NEXT.load(Relaxed);
     for _ in 0..SCRATCH_WINDOW_PAGES {
-        let next = if va + PAGE >= SCRATCH_WINDOW.end() {
-            SCRATCH_WINDOW.start()
+        let next = if va + PAGE >= SCRATCH_WINDOW.end().get() {
+            SCRATCH_WINDOW.start().get()
         } else {
             va + PAGE
         };

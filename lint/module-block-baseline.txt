@@ -5073,13 +5073,10 @@ crates/soak_page/src/lib.rs::wakes
 
 
 
-crates/socket_contract/src/lib.rs::listen_grant
-
-crates/socket_contract/src/lib.rs::names_a_socket
 
 
 
-crates/socket_contract/src/lib.rs::udp_bind_grant
+
 
 
 
@@ -7352,7 +7349,6 @@ kernel/src/revoke.rs
 
 kernel/src/revoke.rs::MappingHold
 
-kernel/src/revoke.rs::list_mapping
 
 kernel/src/revoke.rs::log_pages_for
 

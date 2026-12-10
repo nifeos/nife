@@ -22,6 +22,23 @@ pub(super) fn packed(operation: proto::Operation, handle: u64, length_bytes: u64
     proto::request(operation, handle, length_bytes).expect("a handle and length the wire carries")
 }
 
+/// **A handle the server minted**, from a reply that hands one back. `ROOT` is never minted, nor
+/// [`proto::NEVER_MINTED_HANDLE`], and a handle wider than the 32-bit field would not pack into the
+/// next request; a server answering any of them has broken the contract, so this PAL refuses it
+/// rather than send it back.
+///
+/// # BUGS
+///
+/// - The contract takes and returns a handle as a `u64` although its field is 32 bits, so this
+///   check and the builder's refusal stand where a `u32` would make a wide handle unrepresentable.
+pub(super) fn minted(handle: u64) -> io::Result<u64> {
+    if handle == proto::ROOT || handle >= proto::NEVER_MINTED_HANDLE {
+        Err(failure())
+    } else {
+        Ok(handle)
+    }
+}
+
 /// A rename's second word, its destination, refused for what [`packed`] refuses.
 pub(super) fn packed_destination(handle: u64, length_bytes: u64) -> u64 {
     proto::rename_destination(handle, length_bytes).expect("a handle and length the wire carries")

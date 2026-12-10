@@ -5,6 +5,7 @@
 
 use super::*;
 use super::heap_growth::{PAGE_BYTES, growth_pages, required_size_bytes, run_succeeded};
+use crate::sys::pal::nife::memory_address_kinds::VirtualCpuAddress;
 
 pub(super) type Talc = talc::base::Talc<talc::source::Manual, talc::base::binning::DefaultBinning>;
 
@@ -84,7 +85,7 @@ pub(super) fn grow(inner: &mut Inner, need: u64) -> bool {
         let code = unsafe {
             rt::trap_call(moho_abi::system_call::memory_region::map(
                 rt::MEMORY_REGION_SLOT,
-                virtual_address,
+                VirtualCpuAddress::new(virtual_address),
                 moho_abi::address_space::MAP_READ_WRITE,
             ))[0]
                 as i64

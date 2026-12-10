@@ -49,8 +49,11 @@ use user_mode_runtime::virtual_io::virtual_io_ring_barrier;
 /// The DMA page's virtual address on a mediated grant, matching the kernel's `net_server`
 /// mapping. A direct grant's startup page lists its own.
 const DMA_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_0090_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0090_0000,
+    ))
+    .start()
+    .get();
 
 /// Capability slots the kernel granted, by convention.
 #[doc(alias = "irq")]

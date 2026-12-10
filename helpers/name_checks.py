@@ -106,6 +106,9 @@ KEPT = {
     "kernel/src/arch/riscv64/remote_fence.rs::sbi_remote_sfence_vma_asid": ({"spelled-out"}, _SBI),
     # Stores zero in a thread's exit word and answers whether the kernel could.
     "kernel/src/sched/address_wait.rs::clear_word": ({"question-shape"}, _ACTS),
+    # Mark a region closing, or free it, and answer whether the table let them (decision 0321).
+    "kernel/src/memory_region.rs::close": ({"question-shape"}, _ACTS),
+    "kernel/src/memory_region.rs::destroy": ({"question-shape"}, _ACTS),
     "kernel/src/arch/aarch64/interrupts.rs::disable": ({"question-shape"}, _ACTS),
     "kernel/src/arch/riscv64/interrupts.rs::disable": ({"question-shape"}, _ACTS),
     "kernel/src/arch/x86_64/interrupts.rs::disable": ({"question-shape"}, _ACTS),
@@ -251,7 +254,12 @@ def _returns_bool(stripped_lines, line):
     """
     sig = " ".join(stripped_lines[line - 1:line + 11])
     sig = re.split(r"[{;]", sig, maxsplit=1)[0]
-    return re.search(r"->\s*bool\b", sig) is not None and "&mut" not in sig
+    # The template's signature reader judges the function's own return type, so a closure
+    # parameter (`impl FnMut() -> bool`) or a where-clause bound does not count as the answer.
+    for definition in rust_names.definitions(sig + " {}"):
+        if definition.kind == "fn":
+            return definition.returns_bool and not definition.takes_mut
+    return False
 
 
 def _declaration_line(lines, header):
@@ -734,6 +742,12 @@ def _selftest():
     assert "mem_size" not in {r["name"] for r in survey(cands, sources, manifests, {"tint": "tint"})}
     del KEPT["lib_a/src/lib.rs::mem_size"]
     acting = "pub fn insert(&mut self) -> bool { true }\n"
+    closures = ("pub fn wait(thread: u8, done: impl FnMut() -> bool) -> Outcome {}\n"
+                "pub fn poll<F>(f: F) -> Outcome where F: Fn(u8) -> bool {}\n"
+                "pub fn ready(&self) -> bool {}\n")
+    assert not _returns_bool(closures.split("\n"), 1), "a closure parameter is not the answer"
+    assert not _returns_bool(closures.split("\n"), 2), "a where-clause bound is not the answer"
+    assert _returns_bool(closures.split("\n"), 3), "the function's own bool still counts"
     assert not _returns_bool(acting.split("\n"), 1), "an action that reports success is exempt"
     cases = rows_of(rows)
     assert cases["lib_a/src/lib.rs::mem_size spelled-out"] == 1, cases

@@ -19,6 +19,9 @@ Four rules, each judged on the names the crate defines (helpers/rust_names.py sa
    `physical` straight before it (`FRAME_PHYSICAL_ADDRESS`), or a word from `[address_qualifiers]`
    that says it is not a location in memory (`MAC_ADDRESS`, `LOGICAL_BLOCK_ADDRESS`); a qualifier
    other than `virtual` or `physical` may stand one word further back (`RELATIVE_CARD_ADDRESS`).
+   `virtual` or `physical` may stand one word back only when the word between is a view from
+   `[address_views]`, the side of a translation that sees the address (`VirtualCpuAddress`,
+   `VirtualDeviceAddress`, `PhysicalMemoryAddress`); `PHYSICAL_FRAME_ADDRESS` still fails.
    `address` used as a verb is not read: after a word from `[address_verb_before]`
    (`can_address_blocks`), or leading a function name before a word from `[address_verb_after]`
    (`address_and_select`). `addressed` and `addressing` are other words and are never read.
@@ -138,6 +141,7 @@ def address_findings(definition, parts, words):
     verb_before = _words('address_verb_before', words)
     verb_after = _words('address_verb_after', words)
     compounds = _words('address_compounds', words)
+    views = _words('address_views', words)
     for k, part in enumerate(parts):
         if part not in ('address', 'addresses', 'addr', 'addrs'):
             continue
@@ -150,6 +154,8 @@ def address_findings(definition, parts, words):
             continue  # `IPV4_ADDRESS`: the splitter reads `IPV4` as `ipv` and `4`
         if k > 1 and parts[k - 2] in qualifiers - {'virtual', 'physical'}:
             continue  # `RELATIVE_CARD_ADDRESS`: the card's relative address
+        if k > 1 and parts[k - 2] in ('virtual', 'physical') and parts[k - 1] in views:
+            continue  # `VirtualDeviceAddress`: virtual, as a device sees it
         if before in verb_before:
             continue  # `can_address_blocks`: a verb
         if k == 0 and definition.kind == 'fn' and len(parts) > 1 and parts[1] in verb_after:
@@ -388,6 +394,10 @@ pub fn can_address_blocks() -> bool { true }
 pub fn address_and_select() {}
 fn a_byte_addressed_card_is_read_by_addressing_it() {}
 pub const PHYSICAL_FRAME_ADDRESS: u64 = 0;
+pub struct VirtualCpuAddress(u64);
+pub struct VirtualDeviceAddress(u64);
+pub struct PhysicalMemoryAddress(u64);
+pub const CPU_VIRTUAL_FRAME_ADDRESS: u64 = 0;
 pub const RELATIVE_ADDRESS_OFFSETS: u64 = 0;
 pub fn bus_address() -> u64 { 0 }
 pub struct Key { address_space: u32 }
@@ -425,6 +435,7 @@ pub const CARD_DETECT_BIT: u32 = 1;
     bad = judge('src/sd.rs', rust_names.definitions(src), words)
     got = sorted(line.split(': ')[1] for line in bad)
     want = sorted(['const PHYSICAL_FRAME_ADDRESS', 'const RELATIVE_ADDRESS_OFFSETS',
+                   'const CPU_VIRTUAL_FRAME_ADDRESS',
                    'fn frame_address', 'fn address', 'const ADDRESS_SPACE_BASE_ADDRESS',
                    'const MASK_STATUS_REGISTER',
                    'const READ_LENGTH', 'const CARD_DETECT_REGISTER', 'const CARD_DETECTED',

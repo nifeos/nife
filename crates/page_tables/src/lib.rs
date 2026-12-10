@@ -12,7 +12,10 @@
 //!
 //! What this crate does not do, each a defensible non-goal for the kernel that uses it: it cannot
 //! change the flags of a live mapping (unmap, then map), has no `unmap_block`, no range walk, and
-//! no reclamation of an emptied intermediate table (a space's tables are freed wholesale).
+//! no reclamation of an emptied intermediate table (a space's tables are freed wholesale). An
+//! emptied table stays linked, so [`Mapper::next_mapped`] reads its empty slots and a listing
+//! answers gaps where a pruned tree would read nothing; freeing it is the proposal
+//! nifeos/record:design/roadmap/proposals/an-address-space-mapping-log-keyed-by-address.md.
 //! Prior art for splitting a block and for retiring a table only after the translation lookaside
 //! buffer has forgotten it: tgoskits `memory/page-table-generic` (Apache-2.0) and its tests
 //! `huge_split.rs`, `retirement.rs` and `bugfixes.rs`.
@@ -71,6 +74,7 @@ mod verification;
 
 mod flags;
 mod mapper;
+mod next_mapped;
 mod page_format;
 mod page_size;
 mod page_table;
@@ -79,6 +83,7 @@ mod translation_lookaside_buffer_flush;
 pub use flags::Flags;
 use flags::*;
 pub use mapper::{MapError, Mapper, Walk, WalkEnd, WalkStep};
+pub use next_mapped::NextMapped;
 pub use page_format::{Half, PageFormat, is_user_page_virtual_address};
 pub use page_size::{PAGE_SIZE, PageSize};
 pub use page_table::{ENTRIES, PageTable};

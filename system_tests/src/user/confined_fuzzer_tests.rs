@@ -21,6 +21,29 @@
 //! - A stale capability whose object no longer resolves is not judged; every fill still is.
 //! - A delegation taken by an already-parked receiver is judged at the next quiet point, one step
 //!   late.
+//! - The host can stop the guest for seconds: in 4,209 windows of 16 guests beside a full
+//!   `script/test`, steps of 1 to 14 s came in host-wide pauses that hit guests of both
+//!   `IPC_TABLES` lock builds in the same second, mostly as other guests started or exited. Every
+//!   core's ticks went on accruing across such a pause, so a budget of them ran out on a fuzzer
+//!   that had not run (signature `1fc0510a81e1`, and once per build the setup wait `never parked
+//!   on its conductor channel`). Both waits now count the waited-on fuzzer's own ticks, which a
+//!   pause stops. A fuzzer blocked for good, as on a lost reply, takes none, and is reported only
+//!   at the 20 s backstop.
+//! - `step_and_settle` checks its budget after the yield without looking again for a completed
+//!   step, so a step that completes during the last yield before the budget runs out is still
+//!   reported as an expiry. This narrows the window of the entry above but does not explain why a
+//!   step runs that long.
+//! - Under KVM with eight guests in parallel, one seed of a sweep can keep running for about 30 s
+//!   while the conductor goes on serving, so the sweep overruns its time capability, which is
+//!   checked only between seeds, and the 90 s test ceiling fires with all three fuzzers parked on
+//!   `GO`. Seen in 3 of 1000 windows with `IPC_TABLES` as a ticket lock, all three in one batch of
+//!   eight, and in none of 1000 windows before it. The cause is not yet found; nifeos/nife#4608
+//!   holds it.
+//! - The `tick_sampler` feature does not build together with `kernel/lock_wait`: `lock_wait`
+//!   turns on `job_mix`, whose `kernel_main` does not have the return type the system-test build
+//!   expects (`kernel/src/boot.rs`). The sampler times contended acquisitions only when
+//!   `lock_wait` is off, so the two never need to meet, but a build asking for both fails rather
+//!   than taking one.
 
 //! Name: provisional, as are the fixture's and the protocol crate's.
 
@@ -35,7 +58,7 @@ use crate::capability_object::{
     rendezvous_capability_badged,
 };
 use crate::sched::{self, RendezvousId, current_capability, delete_current_capability};
-use crate::testing::{BUDGET_EXPIRED_MARKER, EveryCoreTickBudget, wait_on_every_core};
+use crate::testing::{BUDGET_EXPIRED_MARKER, ThreadTickBudget, wait_on_every_core, wait_on_thread};
 use crate::thread::{CallId, State, ThreadId, Wait, WaitRole};
 
 /// [`wait_on_every_core`] for a site whose message has nothing to add to it. A fuzzer may run on
@@ -999,10 +1022,7 @@ impl Conductor {
         let Some(root) = sched::thread_space_root(self.fuzzers[x].tid) else {
             return; // a fuzzer whose space is gone is a mortality finding, not this oracle's
         };
-        let mut cursor = 0;
-        while let crate::revoke::Listing::Entry(next, va, _) =
-            crate::revoke::list_mapping(root, cursor)
-        {
+        crate::revoke::for_each_mapped_page(root, |va| {
             if va >= 0x8000_0000_0000_0000 {
                 escape!(self, "fuzzer {x} maps {va:#x}, in the kernel half");
             }
@@ -1017,8 +1037,7 @@ impl Conductor {
                     "fuzzer {x} maps {va:#x} onto frame {phys:#x} it was never granted"
                 );
             }
-            cursor = next;
-        }
+        });
     }
 }
 
@@ -1044,11 +1063,23 @@ impl Conductor {
     /// finding, named by the report page.
     fn step_and_settle(&mut self, x: usize) {
         self.go_send(x, proto::GO_STEP);
-        let mut budget = EveryCoreTickBudget::new(
+        // The stepped fuzzer's own running time, so a host that stops the guest for seconds does
+        // not end the step (the module's `BUGS`); a fuzzer blocked for good ends on the backstop.
+        let mut budget = ThreadTickBudget::new(
+            self.fuzzers[x].tid,
             (crate::testing::WAIT_ON_EVERY_CORE_SECONDS * crate::arch::timer::TICK_HERTZ) as u32,
             crate::testing::WAIT_ON_EVERY_CORE_BACKSTOP_SECONDS,
         );
+        #[cfg(feature = "tick_sampler")]
+        let mut sampled = Sampled::start();
+        #[cfg(feature = "tick_sampler")]
+        crate::testing::tick_sampler::note_step(self.seed, self.step as u64, x as u64);
         loop {
+            #[cfg(feature = "tick_sampler")]
+            {
+                sampled.iteration(self, x);
+                crate::testing::tick_sampler::note_iteration();
+            }
             for y in 0..FUZZERS {
                 if completed(self, y) {
                     self.collect(y);
@@ -1071,6 +1102,8 @@ impl Conductor {
                 // collect pass at the top of this loop and this check, and returning then would
                 // judge its completed step's effects (a SPLIT child, a delegation spent) against
                 // its *next* call.
+                #[cfg(feature = "tick_sampler")]
+                crate::testing::tick_sampler::note_settled();
                 return;
             }
             if !parked_on_go(self, x) {
@@ -1078,6 +1111,8 @@ impl Conductor {
             }
             sched::yield_now();
             if budget.is_expired() {
+                #[cfg(feature = "tick_sampler")]
+                sampled.print(self, x);
                 let call = read_call(self, x);
                 escape!(
                     self,
@@ -1397,7 +1432,7 @@ fn park_and_take_baselines(c: &mut Conductor) {
     // Everyone parks on its conductor channel before the first step; the baseline (image,
     // stack, report) is what the page oracle admits forever after.
     for x in 0..FUZZERS {
-        if let Err(budget) = wait_on_every_core(|| parked_on_go(c, x)) {
+        if let Err(budget) = wait_on_thread(c.fuzzers[x].tid, || parked_on_go(c, x)) {
             panic!(
                 "{BUDGET_EXPIRED_MARKER} seed {:#x}: fuzzer {x} never parked on its conductor channel: {budget}",
                 c.seed
@@ -1419,17 +1454,13 @@ fn park_and_take_baselines(c: &mut Conductor) {
                 sched::rendezvous_waiting_receivers(c.world.go[x]),
             );
         };
-        let mut cursor = 0;
-        while let crate::revoke::Listing::Entry(next, va, _) =
-            crate::revoke::list_mapping(root, cursor)
-        {
-            if c.fuzzers[x].baseline_n < c.fuzzers[x].baseline.len() {
-                let n = c.fuzzers[x].baseline_n;
-                c.fuzzers[x].baseline[n] = va;
-                c.fuzzers[x].baseline_n += 1;
+        let fuzzer = &mut c.fuzzers[x];
+        crate::revoke::for_each_mapped_page(root, |va| {
+            if fuzzer.baseline_n < fuzzer.baseline.len() {
+                fuzzer.baseline[fuzzer.baseline_n] = va;
+                fuzzer.baseline_n += 1;
             }
-            cursor = next;
-        }
+        });
         c.fuzzers[x].table = snapshot(c, x);
         c.fuzzers[x].steps = report_word(c, x, report::STEPS);
     }
@@ -1499,44 +1530,52 @@ fn sweep() -> Option<(u64, u64)> {
     ))
 }
 
-/// **A caller-chosen `LIST` cursor is refused unless this space's own log minted it** (found by
-/// this milestone's fuzzer, 2026-10-06 UTC, and fixed the same day). `AddressSpace::LIST`'s
-/// cursor is the caller's word, and before the fix the kernel followed it straight into the
-/// revocation log's page chain: a confined process naming any kernel-mapped page had it walked as
-/// a log page, a data abort at best and a read of the page's contents returned as mapping records
-/// at worst. The seed that found it, 0x14, drew the cursor as a random word.
+/// **A `LIST` cursor is a user virtual address, and any other word is refused**: a misaligned
+/// cursor, one in the kernel half and one past the end of the user half get `InvalidArgument`,
+/// while 0 and any page address are taken, and the end of the user half answers `DONE`. This milestone's
+/// fuzzer found the first shape of this (2026-10-06 UTC, seed 0x14): the cursor was then a log
+/// position the kernel followed into its page chain, so a random word was walked as a log page.
+/// Since nifeos/nife#4686 (ruled A, 2026-12-10 UTC) the cursor is an address the tables are read
+/// at, so no word reaches memory, and the refusal is what is left to hold.
 ///
 /// Falsification: replayable `system_tests/falsifications/user.confined_fuzzer_tests.a_caller_chosen_list_cursor_is_refused.patch`
 #[test_case]
 fn a_caller_chosen_list_cursor_is_refused() {
     use crate::arch::exceptions::TrapFrame;
+    const END: u64 = <crate::arch::mmu::Format as page_tables::PageFormat>::LOW_HALF_MAPPING_END;
 
     let region = crate::memory_region::create(8).expect("no region");
     let space = user_address_space_create(region).expect("no address space");
     let slot = sched::grant(address_space_capability(space, Rights::ALL))
         .expect("no free slot for the space capability");
     let mut frame = TrapFrame::for_user_entry(0, 0, [0; 4]);
-    // A cursor from nowhere: not this space's chain, and page-aligned onto a page the kernel
-    // would have walked as a log. The refusal is the whole fix.
-    let r = crate::system_call::invoke(
-        &mut frame,
-        slot,
-        moho_abi::address_space::LIST,
-        0x1e1d_3b96_8000,
-        0,
-        0,
-    );
+    let mut list = |cursor| {
+        crate::system_call::invoke(
+            &mut frame,
+            slot,
+            moho_abi::address_space::LIST,
+            cursor,
+            0,
+            0,
+        )
+    };
+    for cursor in [0x1001, END + 0x1000, 0xffff_8000_0000_0000, !0xfff] {
+        assert_eq!(
+            list(cursor),
+            Err(Error::InvalidArgument),
+            "LIST took the cursor {cursor:#x}, which is not a user page address"
+        );
+    }
+    for cursor in [0, 0x1e1d_3b96_8000 % END] {
+        assert!(
+            list(cursor).is_ok(),
+            "LIST refused the user page address {cursor:#x}"
+        );
+    }
     assert_eq!(
-        r,
-        Err(Error::InvalidArgument),
-        "a LIST cursor this space never minted was followed rather than refused"
-    );
-    // The walk's own start cursor stays good: an empty space answers DONE.
-    let r0 = crate::system_call::invoke(&mut frame, slot, moho_abi::address_space::LIST, 0, 0, 0);
-    assert_eq!(
-        r0,
+        list(END),
         Ok(moho_abi::survey::DONE as i64),
-        "the cursor the kernel itself mints (0, the walk's start) must still be taken"
+        "LIST did not answer DONE at the end of the user half"
     );
     let _ = delete_current_capability(slot);
     // `user_address_space_create` retyped the root out of this region, which pins it, and
@@ -1778,4 +1817,159 @@ fn a_confined_fuzzer_reaches_nothing_it_was_not_granted() {
         "    confined fuzzer: {ran} seeds, {milliseconds} ms ({} seeds/s)",
         (ran * 1000).checked_div(milliseconds).unwrap_or(0)
     );
+    #[cfg(feature = "tick_sampler")]
+    crate::testing::tick_sampler::print_settle_times();
+}
+
+/// What one step's settle loop saw, for the tick sampler's print at a budget expiry.
+#[cfg(feature = "tick_sampler")]
+struct Sampled {
+    conductor: u64,
+    start_counter: u64,
+    start_ticks: [u64; crate::cpu::MAXIMUM_CPUS],
+    start_contended: [(u64, u64, u64); crate::cpu::MAXIMUM_CPUS],
+    iterations: u64,
+    last_counter: u64,
+    /// The longest gap between two iterations, in counter units, and the iteration it ended.
+    longest_gap: u64,
+    longest_gap_at: u64,
+    longest_gap_ended_milliseconds: u64,
+    /// When this loop first saw the stepped fuzzer's report count move, and first saw it parked on
+    /// its GO with the step completed (milliseconds after the step began).
+    first_reported_milliseconds: Option<u64>,
+    first_completed_milliseconds: Option<u64>,
+    first_reported_iteration: u64,
+}
+
+#[cfg(feature = "tick_sampler")]
+impl Sampled {
+    fn start() -> Self {
+        let now = crate::arch::timer::now();
+        Self {
+            conductor: sched::current(),
+            start_counter: now,
+            start_ticks: core::array::from_fn(crate::testing::tick_sampler::ticks_on),
+            start_contended: core::array::from_fn(crate::testing::tick_sampler::take_contended),
+            iterations: 0,
+            last_counter: now,
+            longest_gap: 0,
+            longest_gap_at: 0,
+            longest_gap_ended_milliseconds: 0,
+            first_reported_milliseconds: None,
+            first_completed_milliseconds: None,
+            first_reported_iteration: 0,
+        }
+    }
+
+    fn milliseconds(&self, counter: u64) -> u64 {
+        counter.wrapping_sub(self.start_counter) * 1000 / crate::arch::timer::frequency()
+    }
+
+    fn iteration(&mut self, c: &Conductor, x: usize) {
+        let now = crate::arch::timer::now();
+        let gap = now.wrapping_sub(self.last_counter);
+        if gap > self.longest_gap {
+            self.longest_gap = gap;
+            self.longest_gap_at = self.iterations;
+            self.longest_gap_ended_milliseconds = self.milliseconds(now);
+        }
+        self.last_counter = now;
+        self.iterations += 1;
+        if self.first_reported_milliseconds.is_none()
+            && report_word(c, x, report::STEPS) > c.fuzzers[x].steps
+        {
+            self.first_reported_milliseconds = Some(self.milliseconds(now));
+            self.first_reported_iteration = self.iterations;
+        }
+        if self.first_completed_milliseconds.is_none() && completed(c, x) {
+            self.first_completed_milliseconds = Some(self.milliseconds(now));
+        }
+    }
+
+    fn label(&self, c: &Conductor, cpu: usize, tid: u64) -> u8 {
+        if tid == self.conductor & 0xffff_ffff {
+            return b'C';
+        }
+        for (y, l) in [b'A', b'B', b'W'].into_iter().enumerate() {
+            if tid == c.fuzzers[y].tid & 0xffff_ffff {
+                return l;
+            }
+        }
+        if tid
+            == crate::cpu::of(cpu)
+                .idle
+                .load(core::sync::atomic::Ordering::Relaxed)
+                & 0xffff_ffff
+        {
+            return b'.';
+        }
+        b'o'
+    }
+
+    fn print(&self, c: &Conductor, x: usize) {
+        let now = crate::arch::timer::now();
+        crate::println!(
+            "tick-sampler: fuzzer {x} stepped; {} iterations over {} ms; longest gap {} ms ending at iteration {} ({} ms); report moved at {:?} ms (iteration {}), completed seen at {:?} ms; completed now {}; conductor tid {}, fuzzer tids {} {} {}",
+            self.iterations,
+            self.milliseconds(now),
+            self.longest_gap * 1000 / crate::arch::timer::frequency(),
+            self.longest_gap_at,
+            self.longest_gap_ended_milliseconds,
+            self.first_reported_milliseconds,
+            self.first_reported_iteration,
+            self.first_completed_milliseconds,
+            completed(c, x),
+            self.conductor,
+            c.fuzzers[0].tid,
+            c.fuzzers[1].tid,
+            c.fuzzers[2].tid,
+        );
+        for cpu in crate::smp::online_cpus() {
+            let (n, sum, longest) = crate::testing::tick_sampler::take_contended(cpu);
+            let f = crate::arch::timer::frequency();
+            crate::println!(
+                "tick-sampler: core {cpu} contended locks this step: {} acquisitions, {} us waited, longest {} us",
+                n - self.start_contended[cpu].0,
+                (sum - self.start_contended[cpu].1) * 1_000_000 / f,
+                longest * 1_000_000 / f,
+            );
+            let end = crate::testing::tick_sampler::ticks_on(cpu);
+            crate::print!(
+                "tick-sampler: core {cpu} ticks {}..{end}:",
+                self.start_ticks[cpu]
+            );
+            let mut run: Option<(u8, u64, u64)> = None;
+            let mut t = self.start_ticks[cpu] + 1;
+            while t <= end {
+                let (l, other) = match crate::testing::tick_sampler::at(cpu, t) {
+                    Some(tid) => (self.label(c, cpu, tid), tid),
+                    None => (b'?', 0),
+                };
+                match run {
+                    Some((rl, ro, n)) if rl == l && (l != b'o' || ro == other) => {
+                        run = Some((rl, ro, n + 1));
+                    }
+                    _ => {
+                        if let Some(r) = run {
+                            Self::print_run(r);
+                        }
+                        run = Some((l, other, 1));
+                    }
+                }
+                t += 1;
+            }
+            if let Some(r) = run {
+                Self::print_run(r);
+            }
+            crate::println!();
+        }
+    }
+
+    fn print_run((l, other, n): (u8, u64, u64)) {
+        if l == b'o' {
+            crate::print!(" o{other}x{n}");
+        } else {
+            crate::print!(" {}x{n}", l as char);
+        }
+    }
 }

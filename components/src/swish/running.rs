@@ -242,8 +242,11 @@ fn release_region(region: u64) {
 /// **Where this shell writes what it sends the progenitor in frames**: the argv pages
 /// ([`ARGV_VA`]), the name-set pages ([`SET_VA`]), then an image's frames ([`IMAGE_VA`], DECISIONS §219 option D).
 pub(super) const IMAGE_WINDOW: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_0400_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0400_0000,
+    ))
+    .start()
+    .get();
 
 /// **The window this shell writes an image's frames through**, above the name-set pages. At most
 /// [`IMAGE_WINDOW_PAGES`] pages, which is 64 MiB and so crosses 2 MiB page-table spans.
@@ -262,7 +265,7 @@ pub(super) const IMAGE_WINDOW_PAGES: u64 = 16_384;
 pub(super) const IMAGE_WINDOW_END: u64 = IMAGE_VA + IMAGE_WINDOW_PAGES * spawn_protocol::IMAGE_PAGE;
 
 // The window stays in the pair band, clear of everything the progenitor maps here above it.
-const _: () = assert!(IMAGE_WINDOW_END <= moho_abi::layout::PAIR_PAGES.end());
+const _: () = assert!(IMAGE_WINDOW_END <= moho_abi::layout::PAIR_PAGES.end().get());
 
 /// **The pages that pay for [`IMAGE_WINDOW`]'s page tables**, split off [`BUDGET`] once per shell
 /// and never given back. A staging region's pages go back to [`BUDGET`] on `DESTROY` only if it is

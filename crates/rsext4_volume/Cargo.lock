@@ -26,9 +26,17 @@ dependencies = [
 ]
 
 [[package]]
-name = "moho_abi"
+name = "memory_address_kinds"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/nifeos/moho_abi?rev=f0523008c7e54920e8bb14a992cb6ee8019effbb#f0523008c7e54920e8bb14a992cb6ee8019effbb"
+source = "git+https://github.com/partsfoundry/memory_address_kinds?rev=708ac40ed8bbff77d27d8727938f4d90e5e0404d#708ac40ed8bbff77d27d8727938f4d90e5e0404d"
+
+[[package]]
+name = "moho_abi"
+version = "0.1.0-pre.2"
+source = "git+https://github.com/nifeos/moho_abi?rev=a2b2696016a8c7db8cef9f1029db5288bc4a18fd#a2b2696016a8c7db8cef9f1029db5288bc4a18fd"
+dependencies = [
+ "memory_address_kinds",
+]
 
 [[package]]
 name = "proc-macro2"
@@ -85,7 +93,7 @@ dependencies = [
 [[package]]
 name = "subtree_scope"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/subtree_scope?rev=bbd9f0df401bca30a9e10eee7566b222b40fe3fe#bbd9f0df401bca30a9e10eee7566b222b40fe3fe"
+source = "git+https://github.com/nifeos/subtree_scope?rev=a6cde41e18c85f0f47d342b8d7be88ccedf7efb0#a6cde41e18c85f0f47d342b8d7be88ccedf7efb0"
 dependencies = [
  "moho_abi",
 ]

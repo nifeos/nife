@@ -454,6 +454,57 @@ fn unknown_codes_are_invalid() {
     }
 }
 
+/// **A closed handle sent again after its slot is reused names nothing**: the slot's generation
+/// moved on at the close, so the old handle is a bad handle rather than the newer file the slot now
+/// holds.
+#[test]
+fn a_closed_handle_is_refused_after_its_slot_is_reused() {
+    let mut c = Client::new();
+    let open = |c: &mut Client, path: &[u8]| {
+        c.named(
+            file_system::Operation::OPEN,
+            file_system::ROOT,
+            path,
+            rights::READ,
+        )
+        .0 as u64
+    };
+    let old = open(&mut c, b"docs/a.txt");
+    assert_eq!(c.call(file_system::Operation::CLOSE, old, 0, 0).0, 0);
+    let new = open(&mut c, b"docs/b.txt");
+    assert_ne!(new, old, "the reopened slot carries a new generation");
+    assert_eq!(new & 0xff, old & 0xff, "the slot is reused");
+    for operation in [
+        file_system::Operation::FSTAT,
+        file_system::Operation::READ,
+        file_system::Operation::CLOSE,
+    ] {
+        assert_eq!(
+            c.call(operation, old, 0, 0).0,
+            error_word(BAD_HANDLE),
+            "{operation:?} on the closed handle"
+        );
+    }
+    assert!(c.call(file_system::Operation::FSTAT, new, 0, 0).0 >= 0);
+    assert!(new != file_system::NEVER_MINTED_HANDLE);
+}
+
+/// **No handle is the never-minted value**, and a request naming it is a bad handle.
+#[test]
+fn the_never_minted_handle_names_nothing() {
+    let mut c = Client::new();
+    assert_eq!(
+        c.call(
+            file_system::Operation::FSTAT,
+            file_system::NEVER_MINTED_HANDLE,
+            0,
+            0
+        )
+        .0,
+        error_word(BAD_HANDLE)
+    );
+}
+
 #[test]
 fn open_reads_a_file_by_path() {
     let mut c = Client::new();
@@ -719,7 +770,7 @@ fn volume_statistics_and_modification_times() {
     assert_eq!(n as usize, volume_statistics::RECORD_BYTES);
     assert_eq!(
         volume_statistics::decode(&c.window).map(|s| (
-            s.block_bytes,
+            s.block_size_bytes,
             s.total_blocks,
             s.free_blocks
         )),

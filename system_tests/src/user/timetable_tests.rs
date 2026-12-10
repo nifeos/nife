@@ -298,7 +298,7 @@ fn map_the_archive(space: &mut AddressSpace, archive: &[u8], archive_pages: u64)
     for i in 0..archive_pages {
         let page = space
             .map_new(
-                INITIAL_RAMDISK_VIRTUAL_ADDRESS + i * FRAME_BYTES,
+                INITIAL_RAMDISK_VIRTUAL_ADDRESS.get() + i * FRAME_BYTES,
                 Flags::user_read_only_data(),
             )
             .expect("could not map the narrowed archive");

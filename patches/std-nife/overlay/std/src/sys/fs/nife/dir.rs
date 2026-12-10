@@ -98,7 +98,7 @@ impl Dir {
             let mut p = page();
             let (at, name) = walk(&mut p, self.at.0, path, open_rights(opts))?;
             p.put(name.as_bytes());
-            request(packed(proto::Operation::OPEN, at.0, name.len() as u64), 0)?
+            request(packed(proto::Operation::OPEN, at.0, name.len() as u64), 0).and_then(minted)?
         };
         if opts.truncate {
             if let Err(e) = request(packed(proto::Operation::TRUNCATE, handle, 0), 0) {
@@ -190,7 +190,7 @@ impl Dir {
         let (at, name) =
             walk(&mut p, self.at.0, path, fsproto::directory::rights::CREATE | fsproto::directory::rights::DESCEND)?;
         p.put(name.as_bytes());
-        let handle = request(packed(proto::Operation::MKDIR, at.0, name.len() as u64), 0)?;
+        let handle = request(packed(proto::Operation::MKDIR, at.0, name.len() as u64), 0).and_then(minted)?;
         let _ = request(packed(proto::Operation::CLOSE, handle, 0), 0);
         Ok(())
     }

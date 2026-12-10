@@ -10,8 +10,8 @@
 //!
 //! 1. *Listings.* Every entry `READDIR` returns decodes, and is one name: never `.`, `..`, empty,
 //!    holding `/` or NUL, or the attribute store's reserved name.
-//! 2. *Handles.* Every `OPEN` and `OPENDIR` that succeeds mints a handle in `1..=MAXIMUM_HANDLE`
-//!    not already held, and every handle the walk minted closes.
+//! 2. *Handles.* Every `OPEN` and `OPENDIR` that succeeds mints a handle in
+//!    `1..NEVER_MINTED_HANDLE` not already held, and every handle the walk minted closes.
 //! 3. *Sizes.* `FSTAT` on a file answers the size `OPEN` answered, and no `READ` returns more
 //!    bytes than it asked for.
 //! 4. *Bounds.* Every error word carries a code in `1..=MAXIMUM_ERRNO`.
@@ -64,7 +64,7 @@ impl Client {
 
     fn mint(&mut self, handle: u64) {
         assert!(
-            (1..=file_system::MAXIMUM_HANDLE).contains(&handle),
+            (1..file_system::NEVER_MINTED_HANDLE).contains(&handle),
             "minted handle {handle} is out of range"
         );
         assert!(

@@ -74,7 +74,10 @@ pub const REPORT_CHILD_WORD: u64 = 0xC0FFEE;
 /// mints (0x7e57 reads "test").
 pub const REPORT_CHILD_WINDOW: startup_page_contract::Window = startup_page_contract::Window {
     kind: startup_page_contract::WindowKind(0x7e57),
-    virtual_address: moho_abi::layout::PAIR_PAGES.page(0x00b0_0000).start(),
+    virtual_address: moho_abi::layout::PAIR_PAGES
+        .page(memory_address_kinds::VirtualCpuAddress::new(0x00b0_0000))
+        .start()
+        .get(),
     pages: 1,
 };
 

@@ -18,13 +18,6 @@ name = "c_library_errno"
 version = "0.1.0"
 
 [[package]]
-name = "current_cpu_contract"
-version = "0.2.0"
-dependencies = [
- "moho_abi",
-]
-
-[[package]]
 name = "jiff"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -70,9 +63,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
-name = "moho_abi"
+name = "memory_address_kinds"
 version = "0.1.0-pre.1"
-source = "git+https://github.com/nifeos/moho_abi?rev=f0523008c7e54920e8bb14a992cb6ee8019effbb#f0523008c7e54920e8bb14a992cb6ee8019effbb"
+source = "git+https://github.com/partsfoundry/memory_address_kinds?rev=708ac40ed8bbff77d27d8727938f4d90e5e0404d#708ac40ed8bbff77d27d8727938f4d90e5e0404d"
+
+[[package]]
+name = "moho_abi"
+version = "0.1.0-pre.2"
+source = "git+https://github.com/nifeos/moho_abi?rev=a2b2696016a8c7db8cef9f1029db5288bc4a18fd#a2b2696016a8c7db8cef9f1029db5288bc4a18fd"
+dependencies = [
+ "memory_address_kinds",
+]
 
 [[package]]
 name = "portable-atomic"
@@ -108,10 +109,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "socket_contract"
-version = "0.2.0"
-
-[[package]]
 name = "syn"
 version = "3.0.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -132,7 +129,6 @@ checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 name = "user_mode_runtime"
 version = "0.1.0"
 dependencies = [
- "current_cpu_contract",
+ "memory_address_kinds",
  "moho_abi",
- "socket_contract",
 ]

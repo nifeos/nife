@@ -643,6 +643,8 @@ fn any_cpu_running_real_work() -> bool {
 /// watches, so any dump happens once. The boot core is `arch::boot_cpu_id()` (0 on aarch64, but on
 /// RISC-V whichever hart QEMU booted), which is also the one hart that ticks in a single-hart test.
 pub(crate) fn watchdog_tick() {
+    #[cfg(feature = "tick_sampler")]
+    tick_sampler::sample();
     if crate::cpu::id() != crate::arch::boot_cpu_id() {
         return;
     }
@@ -720,6 +722,8 @@ fn check_test_ceiling() {
     if let Some(name) = current_test_name() {
         println!("  test: {name}");
     }
+    #[cfg(feature = "tick_sampler")]
+    tick_sampler::print_at_ceiling();
     crate::sched::dump_threads();
     note_repeat_failure("above");
     semihosting::exit(semihosting::EXIT_FAILURE);
@@ -895,6 +899,82 @@ impl core::fmt::Display for EveryCoreTickBudget {
     }
 }
 
+/// **A budget in timer ticks charged to one thread, for a wait on that thread's work.**
+///
+/// It runs out once the thread has been charged `ticks` since it began, so a thread that runs and
+/// never finishes is reported, and a thread the host or the guest does not run holds it open. A
+/// host that stops the guest's virtual processors for seconds stops this count with them, where
+/// the counts of [`EveryCoreTickBudget`] can go on. A thread blocked for good takes no ticks and
+/// holds it open until `backstop_seconds` of the counter pass. Its `Display` ends in an
+/// [`EveryCoreTickBudget`]'s, which the fuzz host already folds.
+///
+/// Name: provisional (lane/confined-fuzz-rendezvous-lost-reply, 2026-12-10 UTC).
+///
+/// # EXAMPLES
+///
+/// ```ignore
+/// // Two seconds of the fuzzer running, and at most twenty seconds of the counter.
+/// let mut budget = ThreadTickBudget::new(fuzzer, 200, 20);
+/// while !done() {
+///     assert!(!budget.is_expired(), "the fuzzer never parked: {budget}");
+///     crate::sched::yield_now();
+/// }
+/// ```
+#[cfg(any(test, feature = "system_tests"))]
+pub struct ThreadTickBudget {
+    thread: crate::thread::ThreadId,
+    start: u64,
+    taken: u64,
+    cores: EveryCoreTickBudget,
+}
+
+#[cfg(any(test, feature = "system_tests"))]
+impl ThreadTickBudget {
+    /// Start a budget of `ticks` charged to `thread`, bounded by `backstop_seconds` of the counter.
+    /// The caller keeps `thread` alive for the budget's life ([`crate::sched::cpu_ticks_of`]).
+    ///
+    /// Name: provisional (lane/confined-fuzz-rendezvous-lost-reply, 2026-12-10 UTC).
+    pub fn new(thread: crate::thread::ThreadId, ticks: u32, backstop_seconds: u64) -> Self {
+        Self {
+            thread,
+            start: crate::sched::cpu_ticks_of(thread),
+            taken: 0,
+            cores: EveryCoreTickBudget::new(ticks, backstop_seconds),
+        }
+    }
+
+    /// Has the thread been charged its ticks, or has the backstop passed? Each call samples once
+    /// and keeps the sample, every core's ticks included, for the message printed after a `true`.
+    ///
+    /// Name: provisional (lane/confined-fuzz-rendezvous-lost-reply, 2026-12-10 UTC).
+    pub fn is_expired(&mut self) -> bool {
+        // Sampled for the message and the backstop; every core's ticks do not decide.
+        let _ = self.cores.is_expired();
+        self.taken = crate::sched::cpu_ticks_of(self.thread).saturating_sub(self.start);
+        self.taken >= u64::from(self.cores.ticks) || self.cores.is_past_backstop()
+    }
+
+    /// Did the last [`is_expired`](Self::is_expired) sample find the backstop passed?
+    ///
+    /// Name: provisional (lane/confined-fuzz-rendezvous-lost-reply, 2026-12-10 UTC).
+    #[cfg_attr(not(feature = "system_tests"), allow(dead_code))] // the system tests call it
+    pub fn is_past_backstop(&self) -> bool {
+        self.cores.is_past_backstop()
+    }
+}
+
+/// The last sample: the thread's ticks, then the counter's milliseconds and every core's ticks.
+#[cfg(any(test, feature = "system_tests"))]
+impl core::fmt::Display for ThreadTickBudget {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(
+            f,
+            "the thread ran {} of {} ticks; {}",
+            self.taken, self.cores.ticks, self.cores
+        )
+    }
+}
+
 /// Yield until `done()`, or until an [`EveryCoreTickBudget`] of two seconds' ticks on every online
 /// core, bounded by twenty seconds of the counter, runs out. `Err` carries the budget, whose
 /// `Display` is the observation it decided on. The seeded fuzz drivers and
@@ -915,6 +995,34 @@ pub fn wait_on_every_core(mut done: impl FnMut() -> bool) -> Result<(), EveryCor
         }
         if budget.is_expired() {
             // One more look, as `wait_for` takes: the property may have landed during the sample.
+            return if done() { Ok(()) } else { Err(budget) };
+        }
+        crate::sched::yield_now();
+    }
+}
+
+/// Yield until `done()`, or until a [`ThreadTickBudget`] of two seconds' ticks charged to `thread`,
+/// bounded by twenty seconds of the counter, runs out: [`wait_on_every_core`] for a wait on what
+/// one thread does, which a host pause does not end. The caller keeps `thread` alive.
+///
+/// Name: provisional (lane/confined-fuzz-rendezvous-lost-reply, 2026-12-10 UTC).
+#[cfg(any(test, feature = "system_tests"))]
+#[cfg_attr(not(feature = "system_tests"), allow(dead_code))] // the system tests call it
+pub fn wait_on_thread(
+    thread: crate::thread::ThreadId,
+    mut done: impl FnMut() -> bool,
+) -> Result<(), ThreadTickBudget> {
+    let mut budget = ThreadTickBudget::new(
+        thread,
+        (WAIT_ON_EVERY_CORE_SECONDS * crate::arch::timer::TICK_HERTZ) as u32,
+        WAIT_ON_EVERY_CORE_BACKSTOP_SECONDS,
+    );
+    loop {
+        if done() {
+            return Ok(());
+        }
+        if budget.is_expired() {
+            // One more look, as `wait_on_every_core` takes.
             return if done() { Ok(()) } else { Err(budget) };
         }
         crate::sched::yield_now();
@@ -1496,6 +1604,256 @@ impl RegionRun {
                 self.pages,
                 self.base,
             );
+        }
+    }
+}
+
+/// **Which thread each core was running at each of its ticks**, for reading a budget expiry: an
+/// instrument, built only with the `tick_sampler` feature and never by a gate. Every core's tick
+/// records `(tick, running thread)` in that core's ring of [`RING`](tick_sampler::RING) entries,
+/// so a driver whose budget ran out can say who held each core while it waited.
+///
+/// Name: provisional (lane/confined-fuzz-rendezvous-lost-reply, 2026-12-09 UTC).
+#[cfg(feature = "tick_sampler")]
+pub mod tick_sampler {
+    use core::sync::atomic::{AtomicU64, Ordering};
+
+    use crate::cpu::MAXIMUM_CPUS;
+
+    /// Entries per core: twenty seconds at 100 Hz, longer than the drivers' backstop-free budgets.
+    ///
+    /// Name: provisional (lane/confined-fuzz-rendezvous-lost-reply, 2026-12-09 UTC).
+    pub const RING: usize = 2048;
+
+    static SAMPLES: [[AtomicU64; RING]; MAXIMUM_CPUS] =
+        [const { [const { AtomicU64::new(0) }; RING] }; MAXIMUM_CPUS];
+
+    /// Record this core's running thread against its tick count. Called from the tick, on every
+    /// core, after the architecture counted the tick.
+    pub(crate) fn sample() {
+        let c = crate::cpu::id();
+        let tick = crate::arch::timer::ticks_on(c);
+        let tid = crate::cpu::current().current.load(Ordering::Relaxed);
+        SAMPLES[c][(tick as usize) % RING]
+            .store((tick << 32) | (tid & 0xffff_ffff), Ordering::Relaxed);
+    }
+
+    /// Each core's contended lock acquisitions, their summed wait and the longest wait, in
+    /// counter units, since boot. Any lock, any rank.
+    static CONTENDED: [[AtomicU64; 3]; MAXIMUM_CPUS] =
+        [const { [const { AtomicU64::new(0) }; 3] }; MAXIMUM_CPUS];
+
+    /// Count one contended acquisition on this core that waited `counter` units.
+    pub(crate) fn contended(counter: u64) {
+        let c = &CONTENDED[crate::cpu::id()];
+        c[0].fetch_add(1, Ordering::Relaxed);
+        c[1].fetch_add(counter, Ordering::Relaxed);
+        c[2].fetch_max(counter, Ordering::Relaxed);
+    }
+
+    /// Core `cpu`'s contended acquisitions, summed wait and longest wait (counter units), and
+    /// clear the longest so the next reading covers only what follows.
+    ///
+    /// Name: provisional (lane/confined-fuzz-rendezvous-lost-reply, 2026-12-09 UTC).
+    pub fn take_contended(cpu: usize) -> (u64, u64, u64) {
+        let c = &CONTENDED[cpu];
+        (
+            c[0].load(Ordering::Relaxed),
+            c[1].load(Ordering::Relaxed),
+            c[2].swap(0, Ordering::Relaxed),
+        )
+    }
+
+    /// Core `cpu`'s ticks since its timer was armed.
+    ///
+    /// Name: provisional (lane/confined-fuzz-rendezvous-lost-reply, 2026-12-09 UTC).
+    pub fn ticks_on(cpu: usize) -> u64 {
+        crate::arch::timer::ticks_on(cpu)
+    }
+
+    /// The thread core `cpu` ran at its tick `tick`, or `None` if the ring no longer holds it.
+    /// Thread ids are kept to their low 32 bits.
+    ///
+    /// Name: provisional (lane/confined-fuzz-rendezvous-lost-reply, 2026-12-09 UTC).
+    pub fn at(cpu: usize, tick: u64) -> Option<u64> {
+        let word = SAMPLES[cpu][(tick as usize) % RING].load(Ordering::Relaxed);
+        (word >> 32 == tick & 0xffff_ffff).then_some(word & 0xffff_ffff)
+    }
+
+    /// The step a test driver last published: its seed, its step number, the stepped thread's
+    /// index, the counter when the step began, and the settle loop's iterations since then.
+    static STEP: [AtomicU64; 5] = [const { AtomicU64::new(0) }; 5];
+
+    /// Publish the start of a step, for the print at the test ceiling, which runs in the tick and
+    /// so cannot take the driver's own lock.
+    ///
+    /// Name: provisional (lane/confined-fuzz-rendezvous-lost-reply, 2026-12-09 UTC).
+    pub fn note_step(seed: u64, step: u64, stepped: u64) {
+        STEP[0].store(seed, Ordering::Relaxed);
+        STEP[1].store(step, Ordering::Relaxed);
+        STEP[2].store(stepped, Ordering::Relaxed);
+        STEP[3].store(crate::arch::timer::now(), Ordering::Relaxed);
+        STEP[4].store(0, Ordering::Relaxed);
+    }
+
+    /// Count one pass of the published step's settle loop.
+    ///
+    /// Name: provisional (lane/confined-fuzz-rendezvous-lost-reply, 2026-12-09 UTC).
+    pub fn note_iteration() {
+        STEP[4].fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// Buckets of the settle-time histogram: bucket `b` holds steps under `2^b` microseconds and
+    /// at least `2^(b-1)`.
+    const SETTLE_BUCKETS: usize = 40;
+    static SETTLED: [AtomicU64; SETTLE_BUCKETS] = [const { AtomicU64::new(0) }; SETTLE_BUCKETS];
+    /// The slowest step: its counter units, seed and step.
+    static SLOWEST: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
+    /// The first [`LONG`] steps over 100 ms: counter units, seed, step, and the counter when it
+    /// settled, so a long step can be placed against the host's own record of that moment.
+    const LONG: usize = 16;
+    static LONG_STEPS: [[AtomicU64; 4]; LONG] = [const { [const { AtomicU64::new(0) }; 4] }; LONG];
+    static LONG_SEEN: AtomicU64 = AtomicU64::new(0);
+
+    fn microseconds(counter: u64) -> u64 {
+        counter * 1_000_000 / crate::arch::timer::frequency().max(1)
+    }
+
+    /// The step published by [`note_step`] has settled: count how long it took, from its start to
+    /// now. A test driver calls this once per step, from one thread.
+    ///
+    /// Name: provisional (lane/confined-fuzz-rendezvous-lost-reply, 2026-12-10 UTC).
+    pub fn note_settled() {
+        let now = crate::arch::timer::now();
+        let took = now.wrapping_sub(STEP[3].load(Ordering::Relaxed));
+        let (seed, step) = (
+            STEP[0].load(Ordering::Relaxed),
+            STEP[1].load(Ordering::Relaxed),
+        );
+        let bucket = (u64::BITS - microseconds(took).leading_zeros()) as usize;
+        SETTLED[bucket.min(SETTLE_BUCKETS - 1)].fetch_add(1, Ordering::Relaxed);
+        if microseconds(took) >= 100_000 {
+            let i = LONG_SEEN.fetch_add(1, Ordering::Relaxed) as usize;
+            if let Some(slot) = LONG_STEPS.get(i) {
+                for (word, value) in slot.iter().zip([took, seed, step, now]) {
+                    word.store(value, Ordering::Relaxed);
+                }
+            }
+        }
+        if took > SLOWEST[0].load(Ordering::Relaxed) {
+            for (word, value) in SLOWEST.iter().zip([took, seed, step]) {
+                word.store(value, Ordering::Relaxed);
+            }
+        }
+    }
+
+    /// Print how long the steps took to settle: the buckets holding the median and the 90th and
+    /// 99th percentiles, the slowest step, the histogram, the steps over 100 ms with the guest
+    /// time each settled, and each core's contended lock waits since boot.
+    ///
+    /// Name: provisional (lane/confined-fuzz-rendezvous-lost-reply, 2026-12-10 UTC).
+    pub fn print_settle_times() {
+        let counts: [u64; SETTLE_BUCKETS] =
+            core::array::from_fn(|b| SETTLED[b].load(Ordering::Relaxed));
+        let total: u64 = counts.iter().sum();
+        let under = |percent: u64| {
+            let mut seen = 0;
+            for (b, n) in counts.iter().enumerate() {
+                seen += n;
+                if seen * 100 >= total * percent {
+                    return 1u64 << b;
+                }
+            }
+            0
+        };
+        crate::println!(
+            "tick-sampler: steps settled: {total}; median under {} us, 90th percentile under {} us, 99th under {} us, slowest {} us (seed {} step {})",
+            under(50),
+            under(90),
+            under(99),
+            microseconds(SLOWEST[0].load(Ordering::Relaxed)),
+            SLOWEST[1].load(Ordering::Relaxed),
+            SLOWEST[2].load(Ordering::Relaxed),
+        );
+        crate::print!("tick-sampler: step histogram (under microseconds:count):");
+        for (b, n) in counts.iter().enumerate() {
+            if *n > 0 {
+                crate::print!(" {}:{n}", 1u64 << b);
+            }
+        }
+        crate::println!();
+        let long = LONG_SEEN.load(Ordering::Relaxed);
+        crate::print!("tick-sampler: steps over 100 ms: {long}");
+        for slot in LONG_STEPS.iter().take(long as usize) {
+            let [took, seed, step, at] = core::array::from_fn(|w| slot[w].load(Ordering::Relaxed));
+            crate::print!(
+                "; {} us (seed {seed} step {step}) ending {} ms after boot",
+                microseconds(took),
+                microseconds(at) / 1000
+            );
+        }
+        crate::println!();
+        for cpu in crate::smp::online_cpus() {
+            let (n, sum, longest) = take_contended(cpu);
+            crate::println!(
+                "tick-sampler: core {cpu} contended locks since boot: {n} acquisitions, {} us waited, longest {} us",
+                microseconds(sum),
+                microseconds(longest),
+            );
+        }
+    }
+
+    /// What the sampler holds, printed when a test runs past its ceiling: the step last
+    /// published, each core's contended lock waits since boot, and each core's last [`RING`]
+    /// ticks as runs of the thread found there (`.` for the core's idle thread, `?` for a tick
+    /// the ring lost). Runs in the tick on the boot core, so it takes no lock.
+    pub(crate) fn print_at_ceiling() {
+        let f = crate::arch::timer::frequency().max(1);
+        let began = STEP[3].load(Ordering::Relaxed);
+        crate::println!(
+            "tick-sampler: at the ceiling: seed {} step {} stepped {}, the step began {} ms ago, {} settle iterations since",
+            STEP[0].load(Ordering::Relaxed),
+            STEP[1].load(Ordering::Relaxed),
+            STEP[2].load(Ordering::Relaxed),
+            crate::arch::timer::now().wrapping_sub(began) * 1000 / f,
+            STEP[4].load(Ordering::Relaxed),
+        );
+        for cpu in crate::smp::online_cpus() {
+            let (n, sum, longest) = take_contended(cpu);
+            crate::println!(
+                "tick-sampler: core {cpu} contended locks since boot: {n} acquisitions, {} us waited, longest {} us",
+                sum * 1_000_000 / f,
+                longest * 1_000_000 / f,
+            );
+            let idle = crate::cpu::of(cpu).idle.load(Ordering::Relaxed) & 0xffff_ffff;
+            let end = ticks_on(cpu);
+            let first = end.saturating_sub(RING as u64 - 1).max(1);
+            crate::print!("tick-sampler: core {cpu} ticks {first}..{end}:");
+            let mut run: Option<(Option<u64>, u64)> = None;
+            for t in first..=end {
+                let here = at(cpu, t);
+                match run {
+                    Some((held, n)) if held == here => run = Some((held, n + 1)),
+                    _ => {
+                        if let Some(r) = run {
+                            print_run(r, idle);
+                        }
+                        run = Some((here, 1));
+                    }
+                }
+            }
+            if let Some(r) = run {
+                print_run(r, idle);
+            }
+            crate::println!();
+        }
+    }
+
+    fn print_run((held, n): (Option<u64>, u64), idle: u64) {
+        match held {
+            None => crate::print!(" ?x{n}"),
+            Some(tid) if tid == idle => crate::print!(" .x{n}"),
+            Some(tid) => crate::print!(" {tid:#x}x{n}"),
         }
     }
 }

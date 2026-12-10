@@ -4,7 +4,10 @@ use crate::sched::RendezvousId;
 
 /// Where `printenv` expects the config page, read-only. Must match `components/src/printenv.rs`'s
 /// `CONFIG_VA`.
-const CONFIG_VA: u64 = moho_abi::layout::PAIR_PAGES.page(0x00e0_0000).start();
+const CONFIG_VA: u64 = moho_abi::layout::PAIR_PAGES
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x00e0_0000))
+    .start()
+    .get();
 
 /// Spawn `printenv` and return the endpoint its output arrives on.
 ///

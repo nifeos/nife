@@ -52,8 +52,11 @@ const SURFACE_FRAME: u64 = 3;
 /// Where this driver maps the surface. Its choice: it holds the frames. 2 MiB-aligned for the
 /// reason `gpu_driver`'s `DMA_VA` gives, so the run spans as few page-table windows as it can.
 const SURFACE_VA: u64 = moho_abi::layout::PAIR_PAGES
-    .page(0x0000_0000_0100_0000)
-    .start();
+    .page(memory_address_kinds::VirtualCpuAddress::new(
+        0x0000_0000_0100_0000,
+    ))
+    .start()
+    .get();
 
 /// Where the kernel maps the covered part of the aperture before `_start`. **Must match
 /// `kernel/src/user/display_service.rs`'s `SCREEN_APERTURE_VA`.** A service window on the
@@ -64,7 +67,10 @@ const SURFACE_VA: u64 = moho_abi::layout::PAIR_PAGES
 /// capability, so this driver cannot map the screen again, delegate it, or hand it on. The
 /// geometry arrives in the three argument registers (`screen_console::Aperture::to_words`, then
 /// the aperture's offset into its first page).
-const APERTURE_VA: u64 = moho_abi::layout::SERVICE_WINDOWS.page(0x5800_0000).start();
+const APERTURE_VA: u64 = moho_abi::layout::SERVICE_WINDOWS
+    .page(memory_address_kinds::VirtualCpuAddress::new(0x5800_0000))
+    .start()
+    .get();
 
 /// Failure codes, sent on the report endpoint in a `0xDEAD_...` word so a failure names its step.
 const E_GEOMETRY: u64 = 0x01;
