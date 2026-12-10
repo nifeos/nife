@@ -850,3 +850,89 @@ fn a_reclaimed_region_tree_leaves_no_count_behind() {
         assert!(after.live.get(counted) == 0, "a count outlived its subtree");
     }
 }
+
+/// **A closing subtree refuses every object creation and every split, and moves nothing**: from
+/// any state of a tree one, two or three regions deep, once its root is closed, a carve of any
+/// kind and a split in any region of it are refused, and no page, pin, child or count moves
+/// anywhere. This is what lets a reclaim reap a span and then claim it with nothing built in
+/// between.
+/// Falsification: replayable `crates/memory_regions/falsifications/proofs.a_closing_region_tree_refuses_every_creation_and_moves_nothing.patch`
+#[kani::proof]
+#[kani::unwind(9)]
+fn a_closing_region_tree_refuses_every_creation_and_moves_nothing() {
+    Run::for_every_depth(|mut run, r| {
+        assert!(run.table.close(run.key(0)), "the root is live");
+        let before = run.snapshots();
+        let regions = run.table.len();
+        let refused = if kani::any() {
+            run.carve(r, any_object_kind())
+        } else {
+            run.split(r).is_none()
+        };
+        assert!(refused, "a creation landed in a closing subtree");
+        assert!(run.is_unmoved_since(before), "a refusal moved something");
+        assert!(run.table.len() == regions, "a refusal left a region");
+    });
+}
+
+/// **A reclaimed subtree gives every count it held back to the regions above it, and removes
+/// nothing outside it**: from any state of a root, a child and a grandchild, closing the child
+/// and reclaiming its subtree removes the grandchild first and leaves the root, then claims the
+/// child as a child (its pages go back to the root, never to the allocator). The root's live
+/// counts are then exactly what it retyped for itself, kind by kind, so the one ancestor walk of
+/// the claim gave back every count of the two regions removed.
+/// Falsification: replayable `crates/memory_regions/falsifications/proofs.a_reclaimed_whole_tree_gives_every_count_back_above_it.patch`
+#[kani::proof]
+#[kani::unwind(9)]
+fn a_reclaimed_whole_tree_gives_every_count_back_above_it() {
+    let mut run = Run::any(3, true, false);
+    kani::cover!(
+        run.own[2][ObjectKind::Rendezvous as usize] > 0
+            && run.own[1][ObjectKind::Process as usize] > 0,
+        "the reclaimed subtree holds objects the reaper does not release"
+    );
+    let (root, child, grandchild) = (run.key(0), run.key(1), run.key(2));
+    assert!(run.table.close(child), "the child is live");
+    // The reaper's half: a thread or a space it holds may already have been released, or not.
+    if kani::any() {
+        run.release(2, any_object_kind());
+    }
+    if kani::any() {
+        run.release(1, any_object_kind());
+    }
+    let step = run.table.remove_deepest_descendant(child);
+    assert!(
+        step == Some(DescendantRemoval::Removed),
+        "the grandchild is removable"
+    );
+    assert!(
+        run.table.usage(grandchild).is_none(),
+        "the deepest went first"
+    );
+    assert!(
+        run.table.usage(child).is_some() && run.table.usage(root).is_some(),
+        "a removal reached the subtree's root or above it"
+    );
+    assert!(
+        run.table.remove_deepest_descendant(child) == Some(DescendantRemoval::NoneLeft),
+        "a descendant outlived its removal"
+    );
+    run.table.unpin(child);
+    let claim = run.table.claim_for_destroy(child);
+    assert!(
+        claim.as_ref().is_some_and(|c| !c.is_root()),
+        "the emptied child is claimed as a child"
+    );
+    if let Some(claim) = claim {
+        run.table.return_to_parent(claim);
+    }
+    // The ghost's half: the child and the grandchild are gone, and the root split the child.
+    run.keys[1] = None;
+    run.keys[2] = None;
+    run.own[0][REGION_COUNT] -= 1;
+    assert!(run.counts().exact, "a count outlived its subtree");
+    assert!(
+        !run.table.has_children(root),
+        "the root still counts the child"
+    );
+}

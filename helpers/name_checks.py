@@ -106,6 +106,9 @@ KEPT = {
     "kernel/src/arch/riscv64/remote_fence.rs::sbi_remote_sfence_vma_asid": ({"spelled-out"}, _SBI),
     # Stores zero in a thread's exit word and answers whether the kernel could.
     "kernel/src/sched/address_wait.rs::clear_word": ({"question-shape"}, _ACTS),
+    # Mark a region closing, or free it, and answer whether the table let them (decision 0321).
+    "kernel/src/memory_region.rs::close": ({"question-shape"}, _ACTS),
+    "kernel/src/memory_region.rs::destroy": ({"question-shape"}, _ACTS),
     "kernel/src/arch/aarch64/interrupts.rs::disable": ({"question-shape"}, _ACTS),
     "kernel/src/arch/riscv64/interrupts.rs::disable": ({"question-shape"}, _ACTS),
     "kernel/src/arch/x86_64/interrupts.rs::disable": ({"question-shape"}, _ACTS),

@@ -367,7 +367,9 @@ impl Drop for AddressSpace {
         // Only a region this space owns: a lent one is its capability holder's (`Backing`).
         // A lent one counted against its region when its root was retyped, and gives that back.
         match self.backing {
-            Backing::Owned(region) => crate::memory_region::destroy(region),
+            Backing::Owned(region) => {
+                crate::memory_region::destroy(region);
+            }
             Backing::Lent(region) => crate::memory_region::release_object(
                 region,
                 crate::memory_region::ObjectKind::AddressSpace,

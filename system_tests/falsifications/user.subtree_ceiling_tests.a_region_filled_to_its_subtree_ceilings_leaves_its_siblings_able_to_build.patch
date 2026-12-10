@@ -6,22 +6,21 @@ Every leg: the hunk is portable crate code.
 
 The defect: `RegionTable::charge` loses its decide walk's ceiling comparison, so a creation is
 counted but never refused at a ceiling, which is the kernel as it was before subtree ceilings.
+The closing mark (decision 0321) stays, so only the ceiling is lost.
 
 Expected to fail: `Rendezvous did not stop at the split child's ceiling`, the region making
 rendezvous until the attempt bound instead of stopping at the split child's share.
-Replayed red on aarch64 on 2026-11-11 (UTC): `left: 128`, `right: 112`.
+Replayed red on aarch64 on 2026-12-10 (UTC): `left: 128`, `right: 112`.
 
 diff --git a/crates/memory_regions/src/table/region_table.rs b/crates/memory_regions/src/table/region_table.rs
-index cb761d51e0..17b4bb846b 100644
 --- a/crates/memory_regions/src/table/region_table.rs
 +++ b/crates/memory_regions/src/table/region_table.rs
-@@ -196,9 +196,6 @@ impl<const N: usize> RegionTable<N> {
+@@ -201,7 +201,7 @@ impl<const N: usize> RegionTable<N> {
              let Some(r) = self.table.get(at) else {
                  return false;
              };
--            if r.live.0[k] >= r.ceilings.0[k] {
--                return false;
--            }
+-            if r.closing || r.live.0[k] >= r.ceilings.0[k] {
++            if r.closing {
+                 return false;
+             }
              at = r.parent;
-             if at == NO_PARENT {
-                 break;
