@@ -1632,6 +1632,7 @@ fn outcome(program: Program, e: Endowment, answer: u64) {
         || answer == spawn_protocol::SPAWN_REFUSED_BY_MANIFEST
         || answer == spawn_protocol::SPAWN_DISPLAY_BUSY
         || answer == spawn_protocol::SPAWN_TOO_LARGE
+        || answer == spawn_protocol::SPAWN_CHILD_BELOW_ROOT
     {
         refused();
     }

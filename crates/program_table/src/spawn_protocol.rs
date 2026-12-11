@@ -837,6 +837,14 @@ pub const SHELL_CHILD_SLOTS: ShellChildSlots = ShellChildSlots {
     status: 5,
 };
 
+/// **The role word an isolated child shell is started with** (milestone 52): the first of its three
+/// `START` words, ahead of its directory rights. The service writes it (it builds the child) and the
+/// child shell reads it at `_start` to know it is a child and not the boot prompt, so it lives here,
+/// beside [`SHELL_CHILD_SLOTS`], and neither side states the number alone.
+///
+/// Name: provisional.
+pub const SHELL_CHILD_ROLE: u64 = 7;
+
 /// **The two messages after a [`Wiring::directory_grant`] request**, in order, three words each:
 ///
 /// 1. **the caretaker's `START` words**: the `moho_abi::file_system::directory` rights the subtree
@@ -1409,6 +1417,35 @@ pub const SPAWN_TOO_LARGE: u64 = u64::MAX - 10;
 ///
 /// Name: provisional, minted 2026-12-09 (UTC) by lane/spawn-image-ceiling.
 pub const SPAWN_NO_MEMORY: u64 = u64::MAX - 11;
+
+/// **A directory grant from an isolated child that stands below the namespace root** (milestone 52,
+/// DECISIONS §160 (what a subshell copies)). The service builds every caretaker by descending from
+/// the root of the tree it holds, so a grant naming things in the child's subtree would hand the
+/// job the same names in the root's: the wrong subtree, silently. Refused rather than mis-granted,
+/// twelve below `u64::MAX` for [`JOB_FAULTED`]'s reason. Nothing ran.
+///
+/// Name: provisional.
+pub const SPAWN_CHILD_BELOW_ROOT: u64 = u64::MAX - 12;
+
+/// **What the service answers a parent when its isolated child ends without a status** (milestone
+/// 52): the child was reaped (it faulted, or it exited without reporting), so there is no status to
+/// forward and `1` (failed) is the truthful one. It is a `swish::Status` code, never a sentinel,
+/// because the parent tells the child's answer from a stray word on the shared endpoint by value
+/// alone ([`is_shell_child_answer`]).
+///
+/// Name: provisional.
+pub const SHELL_CHILD_FAILED: u64 = 1;
+
+/// **Whether `w0` is an isolated child's answer to its parent** (milestone 52): a `swish::Status`
+/// code (`0` ran, `1` failed, `2` refused). The parent waits on the shared result endpoint, where a
+/// faulted job of the child's also lands ([`JOB_FAULTED`]), so it takes only this shape as the
+/// child's word and keeps waiting past the rest.
+///
+/// Name: provisional.
+#[must_use]
+pub const fn is_shell_child_answer(w0: u64) -> bool {
+    w0 <= 2
+}
 
 /// **The three words of [`SPAWN_INTERFACE_UNDECLARED`]**: the word, then the kernel's `moho_abi`
 /// version word (`served`, breaking part in bits 31 to 16 and additions part in bits 15 to 0),
