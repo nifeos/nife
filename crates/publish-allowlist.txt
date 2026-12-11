@@ -9,4 +9,5 @@ device_tree_blob
 file_allocation_table
 generational_table
 intrusive_queue
+jh7110_clock_and_reset
 universal_serial_bus_host
