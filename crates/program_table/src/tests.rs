@@ -242,8 +242,9 @@ fn only_jig_holds_the_installer_and_the_catalog() {
 }
 
 /// **A typed name resolves to its row, and the row comes back beside the endowment** planned against
-/// that row's manifest. The two answers that come before a name come first: a reserved isolation
-/// form is refused as unbuilt, and a name with no row is no such program.
+/// that row's manifest. A name with no row is no such program; the isolated child's row is not
+/// planned at all, because the shell reads that form before it splits the line
+/// ([`grant_plan::isolate_tail`]), so reaching the planner is itself a refusal.
 #[test]
 fn a_typed_name_is_planned_against_its_row() {
     let run = |line: &'static [u8]| {
@@ -267,7 +268,8 @@ fn a_typed_name_is_planned_against_its_row() {
             &ShellHoldings::default(),
             &expansion::Expansion::none()
         ),
-        Err(Error::IsolationNotBuilt)
+        Err(Error::NoSuchOption),
+        "the child is built by the shell's own request, so the planner refuses the option"
     );
     assert_eq!(
         plan(

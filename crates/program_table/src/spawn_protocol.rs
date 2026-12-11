@@ -194,6 +194,20 @@ const HELD_BIT: u64 = 1 << 47;
 /// Name: provisional (milestone 933's lane, 2026-10-27 UTC).
 const RELEASE_BIT: u64 = 1 << 48;
 
+/// **The request builds an isolated child shell** (milestone 52, DECISIONS §160 (what a subshell
+/// copies)): `swish -c '<commands>'` asked this process for a second `swish` whose endowment
+/// derives from the asking shell's. The child's budget follows as the last delegated capability,
+/// the argv frame is the one command line it will run, and the directory grant is the directory it
+/// stands in. [`SHELL_CHILD_SLOTS`] is the wiring both sides read; the caller's badge
+/// ([`shell_request_badge`]) is where its own spawns' answers go.
+///
+/// Nothing else about the request is a plan: the shell builds it from its own holdings rather than
+/// from a manifest, so [`Wiring::program_arguments`] and [`Wiring::directory_grant`] mean what they
+/// always mean and the rest of the wiring is zero.
+///
+/// Name: provisional.
+const SHELL_CHILD_BIT: u64 = 1 << 49;
+
 /// **Where a session holds the machine statistics page** (milestone 126, DECISIONS §225): `READ |
 /// GRANT`, so it can delegate it with `MACHINE_BIT` and not write it. A named slot probed at
 /// `_start`, for [`RUN_UNVOUCHED_SLOT`]'s reasons.
@@ -760,6 +774,69 @@ pub const SHELL_BUDGET_PAGES: u64 = 128 + 1024 + crate::JOB_POOL_PAGES;
 /// builds for.
 pub const IMAGE_PAGE: u64 = 4096;
 
+/// **The budget an isolated child shell is split from its parent**, in pages (milestone 52,
+/// DECISIONS §160 (what a subshell copies)). The parent splits it off its own untyped and delegates
+/// it with every right, so the child's heap, its pipes and any `--mem` it grants come from memory
+/// that is the parent's; destroying the child's subtree returns what is left.
+///
+/// 128 is the parent's own allowance for `--mem` grants and pipes ([`SHELL_BUDGET_PAGES`]'s first
+/// term), which leaves the shell's 8-page heap and page tables comfortably inside it. A line that
+/// asks for more than its child holds is refused by the child's own split, not by this number.
+///
+/// Name: provisional.
+pub const SHELL_CHILD_BUDGET_PAGES: u64 = 128;
+
+/// **Where an isolated child shell reads the command line it was started with** (milestone 52):
+/// [`SHELL_CHILD_SLOTS`]'s arguments, one `moho_abi::program_argument` page mapped read-only. The
+/// value is the same address a `std` program's args page takes
+/// (`std_runtime_contract::ARGS_PAGE`), so the two runtimes read a line off the same place; the
+/// child is native, and this crate still owns the number here because both the shell and the spawn
+/// service read it.
+///
+/// Name: provisional.
+pub const SHELL_ARGUMENTS_PAGE: u64 = 0x1400_0000;
+
+/// **Where an isolated child shell finds what it was given** (milestone 52, DECISIONS §160),
+/// written once here because the parent, the spawn service and the child all read it.
+///
+/// The slots are the child's own, laid out from 0, and the service places them while it builds the
+/// child: nothing the parent delegates reaches the child anywhere else. A slot missing from a build
+/// is a capability the child does not hold, and it refuses the line that asked for one rather than
+/// reading an empty table.
+///
+/// Name: provisional.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct ShellChildSlots {
+    /// `WRITE` on the terminal's byte sink, where everything the child prints goes
+    /// ([`crate::spawn_protocol::Wiring::shell_child`]'s child has no terminal of its own).
+    pub sink: u64,
+    /// `WRITE` on the spawn endpoint, badged [`shell_request_badge`] of the child's label, so the
+    /// service can tell whose program it is building and answer on this child's
+    /// [`result`](ShellChildSlots::result).
+    pub spawn: u64,
+    /// `READ` on a result endpoint minted for this child: where the spawn service answers the
+    /// programs the child runs, and nothing else.
+    pub result: u64,
+    /// The child's untyped, split from the parent's own budget ([`SHELL_CHILD_BUDGET_PAGES`]).
+    pub budget: u64,
+    /// `WRITE` on the caretaker that serves the directory the child stands in, with the file
+    /// service's page mapped at the shell's usual window.
+    pub directory: u64,
+    /// `WRITE` on the spawn endpoint, badged [`shell_status_badge`] of the child's label: the one
+    /// message a child sends when its line is done.
+    pub status: u64,
+}
+
+/// The child's slots, as [`ShellChildSlots`] describes them.
+pub const SHELL_CHILD_SLOTS: ShellChildSlots = ShellChildSlots {
+    sink: 0,
+    spawn: 1,
+    result: 2,
+    budget: 3,
+    directory: 4,
+    status: 5,
+};
+
 /// **The two messages after a [`Wiring::directory_grant`] request**, in order, three words each:
 ///
 /// 1. **the caretaker's `START` words**: the `moho_abi::file_system::directory` rights the subtree
@@ -825,6 +902,10 @@ pub struct Wiring {
     /// **The shell holds this job's region and its exit** (milestone 933). Two capabilities follow
     /// the interrupt pair; see `HELD_BIT`.
     pub held: bool,
+    /// **This request builds an isolated child shell** (milestone 52, DECISIONS §160): the child's
+    /// budget is the last delegated capability, and [`SHELL_CHILD_SLOTS`] says what it is given.
+    /// See `SHELL_CHILD_BIT`.
+    pub shell_child: bool,
 }
 
 /// Build the three request words from a resolved endowment's parts.
@@ -875,6 +956,9 @@ pub fn request(program_id: u64, arg: u64, mem_pages: u64, w: Wiring) -> (u64, u6
     if w.held {
         w2 |= HELD_BIT;
     }
+    if w.shell_child {
+        w2 |= SHELL_CHILD_BIT;
+    }
     (program_id, arg, w2)
 }
 
@@ -897,6 +981,7 @@ pub fn wiring(w2: u64) -> Wiring {
         graphics: w2 & GRAPHICS_BIT != 0,
         keyboard: w2 & KEYBOARD_BIT != 0,
         held: w2 & HELD_BIT != 0,
+        shell_child: w2 & SHELL_CHILD_BIT != 0,
     }
 }
 
@@ -1050,6 +1135,59 @@ pub const LEASE_BADGE: u64 = 2;
 ///
 /// Name: provisional, minted 2026-11-28 (UTC) by lane/811-supervision-on-boot.
 pub const SUPERVISION_BADGE: u64 = 3;
+
+/// **The bit that marks a badge as an isolated child shell's spawn request** (milestone 52,
+/// DECISIONS §160 (what a subshell copies)). The service mints a `WRITE` copy of the spawn endpoint
+/// carrying [`shell_request_badge`] of the child's label for each child it builds, and the child's
+/// own program requests arrive on it. The label is below 2³², as an [`installer_badge`]'s is, and
+/// the badge is none of [`UNDERTAKER_BADGE`], [`LEASE_BADGE`], [`SUPERVISION_BADGE`] or an
+/// installer's, so the sender's kind is one test.
+///
+/// Name: provisional.
+pub const SHELL_REQUEST_BADGE: u64 = 1 << 60;
+
+/// **The bit that marks a badge as an isolated child shell's final status** (milestone 52): the one
+/// message a child sends when its line is done, carrying the child shell's status code in `w0`
+/// (`0` ran, `1` failed, `2` refused), after which the service answers the child's parent. Distinct
+/// from [`SHELL_REQUEST_BADGE`] so the service never has to guess whether the words are a request or
+/// a status.
+///
+/// Name: provisional.
+pub const SHELL_STATUS_BADGE: u64 = 1 << 61;
+
+/// The spawn endpoint's badge for requests from the isolated child labeled `label`.
+#[must_use]
+pub const fn shell_request_badge(label: u64) -> u64 {
+    SHELL_REQUEST_BADGE | (label & 0xffff_ffff)
+}
+
+/// The spawn endpoint's badge for the final status of the isolated child labeled `label`.
+#[must_use]
+pub const fn shell_status_badge(label: u64) -> u64 {
+    SHELL_STATUS_BADGE | (label & 0xffff_ffff)
+}
+
+/// **The label a child shell's request badge carries**, or `None` for a badge that is not one
+/// ([`SHELL_REQUEST_BADGE`]).
+#[must_use]
+pub const fn shell_request_label(badge: u64) -> Option<u64> {
+    if badge & SHELL_REQUEST_BADGE != 0 {
+        Some(badge & 0xffff_ffff)
+    } else {
+        None
+    }
+}
+
+/// **The label a child shell's status badge carries**, or `None` for a badge that is not one
+/// ([`SHELL_STATUS_BADGE`]).
+#[must_use]
+pub const fn shell_status_label(badge: u64) -> Option<u64> {
+    if badge & SHELL_STATUS_BADGE != 0 {
+        Some(badge & 0xffff_ffff)
+    } else {
+        None
+    }
+}
 
 /// **The "reaped" message for job `label`, thread `tid`** ([`UNDERTAKER_BADGE`] has the layout).
 #[must_use]
@@ -1602,7 +1740,7 @@ mod tests {
     /// progenitor take a capability for a data word (or the reverse) and hang rather than fail.
     #[test]
     fn the_wiring_flags_do_not_collide() {
-        for m in 0u32..1 << 15 {
+        for m in 0u32..1 << 16 {
             let b = |i: u32| m & (1 << i) != 0;
             let w = Wiring {
                 interruptible: b(0),
@@ -1620,6 +1758,7 @@ mod tests {
                 graphics: b(12),
                 keyboard: b(13),
                 held: b(14),
+                shell_child: b(15),
             };
             let (_, _, w2) = request(3, 0, 64, w);
             assert_eq!(wiring(w2), w, "{w:?}");
@@ -1685,6 +1824,7 @@ mod tests {
             graphics: true,
             keyboard: true,
             held: true,
+            shell_child: true,
         };
         let (_, w1, w2) = request(3, 2, 64, all);
         assert_eq!(released_label(3, w2), None, "a spawn is never a release");
@@ -1728,6 +1868,56 @@ mod tests {
             assert_eq!(ActivationStatus::from_word(w0), status);
             assert_eq!(w1, 7);
         }
+    }
+
+    /// **A child shell's two badges name its label and no other sender's** (milestone 52,
+    /// DECISIONS §160). The service tells a child's spawn request from its final status, and both
+    /// from the undertaker's, a lease's, supervision's and an installer's by badge alone, since they
+    /// all arrive on one endpoint.
+    #[test]
+    fn a_child_shell_badge_carries_its_label_and_is_no_other_senders() {
+        for label in [0u64, 1, 7, 0xffff_ffff] {
+            assert_eq!(
+                shell_request_label(shell_request_badge(label)),
+                Some(label),
+                "{label}"
+            );
+            assert_eq!(
+                shell_status_label(shell_status_badge(label)),
+                Some(label),
+                "{label}"
+            );
+            // Each is only its own kind: a status is never read as a request.
+            assert_eq!(shell_request_label(shell_status_badge(label)), None);
+            assert_eq!(shell_status_label(shell_request_badge(label)), None);
+        }
+        let others = [
+            UNDERTAKER_BADGE,
+            LEASE_BADGE,
+            SUPERVISION_BADGE,
+            installer_badge(7),
+            0,
+        ];
+        for badge in others {
+            assert_eq!(shell_request_label(badge), None, "{badge}");
+            assert_eq!(shell_status_label(badge), None, "{badge}");
+        }
+        for label in [0u64, 7] {
+            for badge in [shell_request_badge(label), shell_status_badge(label)] {
+                assert_eq!(installer_label(badge), None, "{badge}");
+                assert_ne!(badge, UNDERTAKER_BADGE);
+                assert_ne!(badge, LEASE_BADGE);
+                assert_ne!(badge, SUPERVISION_BADGE);
+            }
+        }
+    }
+
+    /// **The child shell's argument page is a `std` program's** (milestone 52). The child is native,
+    /// so nothing links the two crates; this holds the numbers together, which is what lets the
+    /// test the shell reads a line the same way a `std` program does.
+    #[test]
+    fn the_child_shell_arguments_page_is_a_std_programs() {
+        assert_eq!(SHELL_ARGUMENTS_PAGE, std_runtime_contract::ARGS_PAGE);
     }
 
     /// **The installer endpoint's badge names its job and no other sender's** (milestone 809), and

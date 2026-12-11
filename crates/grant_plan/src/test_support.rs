@@ -137,9 +137,6 @@ pub(crate) fn plan_named_stage(
     if let Some(r) = run.misquoted {
         return Err(r);
     }
-    if run.program == b"swish" {
-        return Err(Error::IsolationNotBuilt);
-    }
     let manifest = rows::named(run.program).ok_or(Error::NoSuchProgram)?;
     plan_against_with_streams(run, manifest, &shell_holdings, &expanded, &streams)
 }

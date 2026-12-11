@@ -267,12 +267,15 @@ pub enum Error {
     ///
     /// Name: provisional.
     GroupingParentheses,
-    /// **`swish -c`, the isolated child, whose spelling is reserved and whose child is not built.**
-    /// It needs a result endpoint of its own for each shell (the spawn service answers every
-    /// request on one) and a way to grant the directory a shell stands in.
+    /// **A `swish -c` line that does not name one command line**: no `-c`, or no word after it.
     ///
     /// Name: provisional.
-    IsolationNotBuilt,
+    IsolateMalformed,
+    /// **A `swish -c` line with more than one word after `-c`.** The child runs one command line,
+    /// so the words must be quoted into one.
+    ///
+    /// Name: provisional.
+    IsolateNotOneWord,
 }
 
 /// The kind of capability a command designated but the shell cannot back. There is one kind; the
@@ -401,7 +404,8 @@ impl Error {
             Error::ScopeMalformed => ScopedBlock::Malformed.message(),
             Error::ScopeTooDeep => ScopedBlock::TooDeep.message(),
             Error::ScopeCannotRestore => ScopedBlock::CannotRestore.message(),
-            Error::IsolationNotBuilt => ScopedBlock::IsolationNotBuilt.message(),
+            Error::IsolateMalformed => ScopedBlock::IsolateMalformed.message(),
+            Error::IsolateNotOneWord => ScopedBlock::IsolateNotOneWord.message(),
             Error::GroupingParentheses => ScopedBlock::GroupingParentheses.message(),
         }
     }
@@ -452,7 +456,8 @@ enum ScopedBlock {
     Malformed,
     TooDeep,
     CannotRestore,
-    IsolationNotBuilt,
+    IsolateMalformed,
+    IsolateNotOneWord,
     GroupingParentheses,
 }
 
@@ -468,16 +473,17 @@ impl ScopedBlock {
             ScopedBlock::TooDeep => "scoped blocks nest at most 3 deep",
             ScopedBlock::CannotRestore => {
                 "a scoped block cannot put back a background job it would start, stop, wait for \
-                 or resume: the commands need an isolated child, 'swish -c', side is \
-                 reserved and not built yet"
+                 or resume: use 'swish -c' for an isolated child, which has no state to put back"
             }
-            ScopedBlock::IsolationNotBuilt => {
-                "'swish -c' is reserved for an isolated child shell and that child is not built \
-                 yet: it needs a result endpoint of its own and a grant of the directory it stands in"
+            ScopedBlock::IsolateMalformed => {
+                "an isolated child runs one command line: 'swish -c ''<commands>'''"
+            }
+            ScopedBlock::IsolateNotOneWord => {
+                "'swish -c' takes one word, the whole command line: quote what the child runs"
             }
             ScopedBlock::GroupingParentheses => {
                 "( ) groups nothing in this shell: use 'scope { commands }' to keep the directory \
-                 and names it changes, or 'swish -c' (reserved, not built yet) for an isolated child"
+                 and names it changes, or 'swish -c' for an isolated child"
             }
         }
     }
