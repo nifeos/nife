@@ -3,9 +3,9 @@
 //! given, and the two badges that tell its requests and its last word from the boot shell's.
 //!
 //! Split out of [`spawn_protocol`](crate::spawn_protocol), which re-exports every name here, when
-//! the child's words took that file past §266's ceiling on Rust file length (2026-12-11 UTC).
-//! Both sides of the
-//! exchange read them, so they live beside the rest of the protocol and move with it.
+//! the child's words took that file past §266 (a Rust source file stays under 2,000 lines) on
+//! 2026-12-11 UTC. Both sides of the exchange read them, so they live beside the rest of the
+//! protocol and move with it.
 //!
 //! Name: provisional (milestone 52's lane, 2026-12-11 UTC).
 
