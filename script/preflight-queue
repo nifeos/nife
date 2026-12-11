@@ -220,7 +220,7 @@ def signal_name(number):
 
 def killed_by(out, rc):
     """Which signal ended the lint or one of its sections, or '': a status of 128 plus a signal's number
-    (a shell's report of a child it saw killed; script/lint itself exits so when it is signalled) or a
+    (a shell's report of a child it saw killed; script/lint itself exits so when it is signaled) or a
     negative one (Python's). Only the signal's number is read, never the section's own words."""
     seen = []
     if rc < 0:
