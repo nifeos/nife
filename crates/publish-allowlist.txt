@@ -5,7 +5,9 @@
 # the only thing that publishes it, and calef has ruled it onto the list. `script/metrics` reads
 # this file for its crate-release stage column through helpers/crate_release.py; this lint is
 # what keeps the file honest while the crates are here.
+device_tree_blob
 file_allocation_table
 generational_table
 intrusive_queue
 jh7110_clock_and_reset
+universal_serial_bus_host
