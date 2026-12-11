@@ -345,8 +345,14 @@ cp "$work/home/.cargo/bin/rustup" "$work/home/.cargo/bin/qemu-system-x86_64" "$s
 cat > "$stop/home/.cargo/bin/cargo" <<'STUB'
 #!/bin/sh
 # STUB_CARGO_MODE=sleep: say so and wait to be stopped; fail: exit 1 at once.
+# STUB_CARGO_EXIT_DELAY=N (sleep mode): on TERM, take N seconds to exit, as a loaded host does.
 if [ "$STUB_CARGO_MODE" = sleep ]; then
     echo $$ > "$STUB_CARGO_PID"
+    if [ -n "$STUB_CARGO_EXIT_DELAY" ]; then
+        trap 'sleep "$STUB_CARGO_EXIT_DELAY"; exit 143' TERM
+        sleep 600 &
+        wait
+    fi
     exec sleep 600
 fi
 exit 1
@@ -389,7 +395,16 @@ stop_check_clean() { # NAME
     [ "$stop_rc" -eq 0 ] || fail "$1: exit $stop_rc, wanted 0 ($(cat "$stop/journal"))"
     [ ! -e "$stop/fuzz/state/windows.tsv" ] || fail "$1: a window row was written: $(cat "$stop/fuzz/state/windows.tsv")"
     ls "$stop/fuzz/state/held"/* >/dev/null 2>&1 && fail "$1: a log was held"
-    kill -0 "$(cat "$stop/cargo-pid")" 2>/dev/null && fail "$1: the stub build outlived the supervisor"
+    # A process that was signaled answers `kill -0` until it has exited and been reaped, which on a
+    # loaded host can come after the supervisor's own exit. Give it a few seconds to go; a stub
+    # still there after that is a leak.
+    stub_pid="$(cat "$stop/cargo-pid")"
+    waited=0
+    while kill -0 "$stub_pid" 2>/dev/null && [ "$waited" -lt 10 ]; do
+        sleep 0.5
+        waited=$((waited + 1))
+    done
+    ! kill -0 "$stub_pid" 2>/dev/null || fail "$1: the stub build outlived the supervisor by more than 5 s"
     want "$1 seed kept" "$(cat "$stop/fuzz/state/next-0")" "10000000000"
 }
 
