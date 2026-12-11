@@ -204,11 +204,12 @@ pub(super) fn child_shell(rights: u64) -> ! {
     child_finish(last());
 }
 
-/// **End an isolated child**: its status on the status slot, end of stream on the sink, then exit.
-/// The status goes first because it is the word the parent is parked on; the stream's end is what
-/// the sink adapter reads to know this child's output is complete. A child that faults instead
-/// sends neither, and the service answers the parent for it
-/// ([`spawn_protocol::SHELL_CHILD_FAILED`]).
+/// **End an isolated child**: its status on the status slot, the sink's end of stream, then exit.
+/// The status goes first because it is the word the parent is parked on, and it reaches the parent
+/// by way of the spawn service, not through the sink: everything the child printed is already
+/// queued at the terminal's sink adapter, which serves every writer in turn, so the parent's next
+/// line follows it. A child that faults instead sends neither, and the service answers the parent
+/// for it ([`spawn_protocol::SHELL_CHILD_FAILED`]).
 fn child_finish(status: Status) -> ! {
     send(
         spawn_protocol::SHELL_CHILD_SLOTS.status,
