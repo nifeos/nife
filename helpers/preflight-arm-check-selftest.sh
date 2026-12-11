@@ -121,6 +121,26 @@ got=$?
 if [ "$got" != 2 ] || ! printf '%s' "$out" | grep -qF "cannot be read to compare"; then
 	echo "$me: an id-style red: exit $got (want 2): $out" >&2; fail=1
 fi
+# A lint whose section was killed by a signal tells nothing about the pull request: exit 4, naming the
+# signal, never the red of exit 1. A section that really fails (exit 1) is still red (the cases above).
+cat >"$tmp/lint-killed" <<'KLINT'
+#!/bin/sh
+echo "==> the word cap"
+echo "Terminated"
+echo "lint: some of 2 sections failed. Each one's own output is above its name's ==> line:" >&2
+echo "  the word cap (exit $KILL_EXIT)" >&2
+exit 1
+KLINT
+chmod +x "$tmp/lint-killed"
+for want in 143:SIGTERM 137:SIGKILL; do
+	out="$(KILL_EXIT="${want%%:*}" PREFLIGHT_REPO_DIR="$fx/work" PREFLIGHT_REMOTE="$fx/origin.git" PREFLIGHT_ENTRIES_JSON="$tmp/entries.json" \
+		PREFLIGHT_HEAD="$mine" PREFLIGHT_LINT="$tmp/lint-killed" "$root/script/preflight-queue" --arm-check 42 2>&1)"
+	got=$?
+	if [ "$got" != 4 ] || ! printf '%s' "$out" | grep -qF "could not tell" || ! printf '%s' "$out" | grep -qF "killed by ${want#*:}" ||
+		printf '%s' "$out" | grep -qF "makes lint red"; then
+		echo "$me: a section killed with exit ${want%%:*}: exit $got (want 4, could not tell, ${want#*:}): $out" >&2; fail=1
+	fi
+done
 # A lint that cannot run is not a red stack: could not tell.
 out="$(PREFLIGHT_REPO_DIR="$fx/work" PREFLIGHT_REMOTE="$fx/origin.git" PREFLIGHT_ENTRIES_JSON="$tmp/entries.json" \
 	PREFLIGHT_HEAD="$mine" PREFLIGHT_LINT="/nonexistent/lint" "$root/script/preflight-queue" --arm-check 42 2>&1)"
