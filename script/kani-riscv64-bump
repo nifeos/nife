@@ -1,32 +1,36 @@
 #!/bin/sh
-# script/kani-riscv64-bump: fast-forward nifeos/kani's riscv64-target to its upstream, and move
+# script/kani-riscv64-bump: merge upstream main into nifeos/kani's riscv64-target, and move
 # .kani-riscv64 to the new head.
 #
 # The riscv64 row builds Kani from the nifeos/kani commit in .kani-riscv64, DECISIONS §218 (Kani for
-# riscv64). That branch follows calef/kani's `riscv64-target`, the head of
-# model-checking/kani#4913. This moves both: it pushes the upstream head to nifeos/kani **only as a
-# fast-forward**, and fails on anything else, so a rewritten upstream branch stops here instead of
-# overwriting the mirror; a person decides what the mirror should hold then. It then writes the head
-# into .kani-riscv64 and deletes a `# Behind stock since` exception the new commit no longer needs
-# (helpers/kani-pin-check.sh refuses a stale one). It builds and proves nothing: the pin pull
-# request's own `verify` run does that. The `kani riscv64 bump` workflow runs it.
+# riscv64). nifeos/kani's `riscv64-target` carries model-checking/kani#4913 ("Add an unstable
+# --target option and a riscv64 machine model") and merges model-checking/kani's `main` as a routine
+# step. This brings the branch up to date: when it does not contain upstream `main`, it merges `main`
+# in and pushes that merge to nifeos/kani **only as a fast-forward**. A conflicting merge, or a
+# branch that no longer contains the pin, stops here instead of overwriting it; a person decides
+# what the branch should hold then. It then writes the branch head into .kani-riscv64 and deletes a
+# `# Behind stock since` exception the new commit no longer needs (helpers/kani-pin-check.sh refuses
+# a stale one). It builds and proves nothing: the pin pull request's own `verify` run does that. The
+# `kani riscv64 bump` workflow runs it.
 #
-# Prints `unchanged` or `bumped OLD NEW` on stdout. Exit 1 on a non-fast-forward, a failed fetch or a
-# refused push, so none of them reads as "nothing to do".
+# Prints `unchanged` or `bumped OLD NEW` on stdout. Exit 1 on a conflict, a rewritten branch, a
+# failed fetch or a refused push, so none of them reads as "nothing to do".
 #
-# The URLs are overridable for helpers/kani-riscv64-bump-selftest.sh: KANI_UPSTREAM_URL,
-# KANI_MIRROR_URL (fetched and pushed) and KANI_STOCK_URL (the stock release tag). Pushing needs
-# write access to the mirror, which the caller's git credentials carry; this script holds none.
+# The URLs are overridable for helpers/kani-riscv64-bump-selftest.sh: KANI_UPSTREAM_URL
+# (model-checking/kani), KANI_FORK_URL (nifeos/kani, fetched and pushed) and KANI_STOCK_URL (the
+# stock release tag). Pushing needs write access to the fork, which the caller's git credentials
+# carry; this script holds none.
 #
 # Name: provisional (milestone 1230 (nife's patched riscv64 Kani is kept current)).
 
 set -eu
 cd "$(dirname "$0")/.."
 me=script/kani-riscv64-bump
-upstream="${KANI_UPSTREAM_URL:-https://github.com/calef/kani.git}"
-mirror="${KANI_MIRROR_URL:-https://github.com/nifeos/kani.git}"
+upstream="${KANI_UPSTREAM_URL:-https://github.com/model-checking/kani.git}"
+fork="${KANI_FORK_URL:-https://github.com/nifeos/kani.git}"
 stock="${KANI_STOCK_URL:-https://github.com/model-checking/kani.git}"
 branch=riscv64-target
+upstream_branch=main
 
 old="$(grep -v '^#' .kani-riscv64 | tr -d '[:space:]')"
 tag="kani-$(tr -d '[:space:]' <.kani-version)"
@@ -35,23 +39,50 @@ work="$(mktemp -d "${TMPDIR:-/tmp}/kani-riscv64-bump.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 g() { git --git-dir="$work" "$@"; }
 git init -q --bare "$work"
-# The mirror first and whole, so the upstream fetch brings only the commits the push will send.
-g fetch -q --no-tags "$mirror" "+refs/heads/$branch:refs/mirror"
-g fetch -q --no-tags "$upstream" "+refs/heads/$branch:refs/upstream"
-m="$(g rev-parse refs/mirror)"
+# The fork first and whole, so the upstream fetch brings only the commits the merge will use.
+g fetch -q --no-tags "$fork" "+refs/heads/$branch:refs/fork"
+g fetch -q --no-tags "$upstream" "+refs/heads/$upstream_branch:refs/upstream"
+m="$(g rev-parse refs/fork)"
 u="$(g rev-parse refs/upstream)"
 
-if [ "$m" != "$u" ]; then
-	if ! g merge-base --is-ancestor "$m" "$u"; then
-		echo "$me: non-fast-forward: $upstream $branch ($u) does not contain" >&2
-		echo "  $mirror $branch ($m). Nothing was pushed; a person decides what the mirror holds." >&2
-		exit 1
-	fi
-	g push -q "$mirror" "$u:refs/heads/$branch"
-	echo "$me: fast-forwarded $mirror $branch from $m to $u" >&2
+# The pin must be in this branch's history: a branch that no longer contains it was rewritten, and
+# moving the pin onto it would be a silent change of prover.
+if ! g cat-file -e "$old^{commit}" 2>/dev/null; then
+	g fetch -q --no-tags "$fork" "$old" 2>/dev/null || true
+fi
+if ! g cat-file -e "$old^{commit}" 2>/dev/null || ! g merge-base --is-ancestor "$old" "$m"; then
+	echo "$me: $fork $branch ($m) does not contain the pinned commit $old." >&2
+	echo "  The branch was rewritten, or the commit is unreachable. Nothing was pushed and the pin" >&2
+	echo "  is unchanged; a person decides." >&2
+	exit 1
 fi
 
-if [ "$u" = "$old" ]; then
+new="$m"
+if ! g merge-base --is-ancestor "$u" "$m"; then
+	# The merge is built in the object database, without a working tree, so the fetch stays cheap.
+	if ! tree="$(g merge-tree --write-tree "$m" "$u" 2>"$work/merge.err")"; then
+		cat "$work/merge.err" >&2
+		echo "$me: $upstream $upstream_branch ($u) does not merge into $fork $branch ($m) cleanly;" >&2
+		echo "  nothing was pushed and the pin is unchanged. Resolve it on the branch, by hand." >&2
+		exit 1
+	fi
+	name="$(g config user.name 2>/dev/null || true)"
+	email="$(g config user.email 2>/dev/null || true)"
+	if [ -z "$name" ] || [ -z "$email" ]; then
+		echo "$me: set user.name and user.email; the merge commit needs an author" >&2
+		exit 1
+	fi
+	new="$(g -c user.name="$name" -c user.email="$email" commit-tree "$tree" \
+		-p "$m" -p "$u" -m "Merge upstream main into $branch")"
+	# A plain push, so a branch that moved after the fetch is refused rather than overwritten.
+	if ! g push -q "$fork" "$new:refs/heads/$branch"; then
+		echo "$me: could not push the merge to $fork $branch; nothing was pinned" >&2
+		exit 1
+	fi
+	echo "$me: merged $upstream $upstream_branch into $fork $branch: $m -> $new" >&2
+fi
+
+if [ "$new" = "$old" ]; then
 	echo unchanged
 	exit 0
 fi
@@ -59,10 +90,10 @@ fi
 g fetch -q --no-tags "$stock" "refs/tags/$tag:refs/tags/$tag"
 # A pin that now holds the stock release no longer needs its exception, and the check refuses one.
 drop=0
-if g merge-base --is-ancestor "refs/tags/$tag^{commit}" "$u"; then drop=1; fi
-awk -v old="$old" -v new="$u" -v drop="$drop" '
+if g merge-base --is-ancestor "refs/tags/$tag^{commit}" "$new"; then drop=1; fi
+awk -v old="$old" -v new="$new" -v drop="$drop" '
 	$0 == old { print new; next }
 	drop && /^# Behind stock since / { next }
 	{ print }
 ' .kani-riscv64 >"$work/pin" && cat "$work/pin" >.kani-riscv64
-echo "bumped $old $u"
+echo "bumped $old $new"

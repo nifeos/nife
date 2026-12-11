@@ -1,9 +1,8 @@
 # kani riscv64 bump: keep the riscv64 row's Kani on the head of model-checking/kani#4913.
 #
-# Observed failing: 2026-12-05, by script: `helpers/kani-riscv64-bump-selftest.sh` rewrote a fixture
-#   upstream branch and script/kani-riscv64-bump went red with "non-fast-forward", pushing nothing
-#   and leaving the pin alone; and the first step's refusal ran with the secret unset and exited 1.
-#   A real run cannot be staged until nifeos/kani grants this workflow write access.
+# Observed failing: 2026-12-05, by script: the first step's refusal ran with the secret unset and
+#   exited 1; and the selftest's rewritten-branch case went red, pushing nothing and leaving the pin
+#   alone. A real run cannot be staged until nifeos/kani grants this workflow write access.
 #
 # **DISABLED pending write access to nifeos/kani (milestone 1230 (nife's patched riscv64 Kani is kept
 # current), step 3).** It has no `schedule:` and runs only when dispatched, and its first step fails
@@ -11,11 +10,12 @@
 # nifeos/kani. Enabling it is two changes: create that secret, then add a `schedule:` below.
 #
 # The riscv64 row builds the nifeos/kani commit in `.kani-riscv64`, DECISIONS §218 (Kani for
-# riscv64), and nifeos/kani's `riscv64-target` follows calef/kani's, the head of #4913.
-# script/kani-riscv64-bump fast-forwards the mirror to that head and fails on a non-fast-forward, so
-# a rewritten upstream branch turns this run red instead of overwriting the mirror. It then moves the
-# pin, and this job opens or updates one pull request on a fixed branch, `toolchain/kani-riscv64-bump`.
-# That pull request's own `verify` run builds and proves the new commit; this job proves nothing.
+# riscv64). nifeos/kani's `riscv64-target` carries model-checking/kani#4913 and merges
+# model-checking/kani's `main` as a routine step. script/kani-riscv64-bump merges `main` into that
+# branch and moves the pin; a conflicting merge or a rewritten branch turns this run red, pushing
+# nothing and leaving the pin alone. It then moves the pin, and this job opens or updates one pull
+# request on a fixed branch, `toolchain/kani-riscv64-bump`. That pull request's own `verify` run
+# builds and proves the new commit; this job proves nothing.
 #
 # **Loud when the pin breaks**, the pattern `toolchain-bump.yml`'s `propose` uses for a nightly whose
 # std overlay does not build. Before moving anything it reads the open pull request's `prove the
@@ -100,6 +100,11 @@ jobs:
             [ "$verdict" = 0 ] || broken="$head"
           fi
 
+          # The merge commit script/kani-riscv64-bump makes needs an identity, and this job's own
+          # pin commit uses the same one.
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
           result="$(script/kani-riscv64-bump)"
           if [ "$result" = unchanged ]; then
             if [ -n "$broken" ]; then
@@ -118,20 +123,19 @@ jobs:
           else
             lane="**Lane:** $branch, opened by a workflow; the author GitHub shows is the person running it."
           fi
-          git config user.name  "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -b "$branch"
           git add .kani-riscv64
           git commit -m "toolchain: move the riscv64 Kani pin to nifeos/kani@$(printf %.10s "$new")
 
-          Proposed by script/kani-riscv64-bump, which fast-forwarded nifeos/kani riscv64-target to
-          calef/kani's head. Only .kani-riscv64 changes; this pull request's own verify run builds
-          and proves the new commit."
+          Proposed by script/kani-riscv64-bump, which merged model-checking/kani's main into
+          nifeos/kani riscv64-target. Only .kani-riscv64 changes; this pull request's own verify run
+          builds and proves the new commit."
           title="toolchain: move the riscv64 Kani pin to nifeos/kani@$(printf %.10s "$new")"
           body="$lane
 
           Moves \`.kani-riscv64\` from nifeos/kani@$old to nifeos/kani@$new, the head of
-          model-checking/kani#4913 (DECISIONS §218 (Kani for riscv64); milestone 1230). Changes:
+          nifeos/kani's riscv64-target, which carries model-checking/kani#4913 (DECISIONS §218
+          (Kani for riscv64); milestone 1230). Changes:
           https://github.com/nifeos/kani/compare/$old...$new
 
           The proof is this pull request's own \`verify\` run: \`$check\` builds the new commit and
