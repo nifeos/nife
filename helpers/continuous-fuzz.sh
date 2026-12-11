@@ -661,7 +661,9 @@ last_said=""
 low=0
 alive=1
 while [ "$alive" -eq 1 ]; do
-    sleep "$tick"
+    # A stop of the whole control group signals this sleep too, and `set -e` would end the
+    # supervisor with its 143 before the TERM trap ran; `|| true` lets the trap run and exit 0.
+    sleep "$tick" || true
     for p in $pids; do
         kill -0 "$p" 2>/dev/null || alive=0
     done
