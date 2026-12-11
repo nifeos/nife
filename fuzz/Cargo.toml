@@ -62,7 +62,7 @@ libfuzzer-sys = "0.4"
 # The crates under test. Path dependencies with no version on purpose: they resolve to the bytes in
 # this repository, which git pins harder than semver would (see deny.toml's `allow-wildcard-paths`).
 nifefs = { path = "../crates/nifefs" }
-device_tree_blob = { version = "0.1.0-pre.7", git = "https://github.com/partsfoundry/device_tree_blob", rev = "98af5228802c106fb0907c02814116287363001f" }
+device_tree_blob = "0.1.0"
 # An interface of the `boot` package, which is what lets this crate link it (packages/boot.package.toml).
 device_tree_patch = { path = "../crates/device_tree_patch" }
 globally_unique_id_partition_table = { path = "../crates/globally_unique_id_partition_table" }
