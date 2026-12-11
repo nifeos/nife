@@ -405,8 +405,9 @@ source = "git+https://github.com/partsfoundry/designware_mobile_storage?rev=f3cf
 
 [[package]]
 name = "device_tree_blob"
-version = "0.1.0-pre.7"
-source = "git+https://github.com/partsfoundry/device_tree_blob?rev=98af5228802c106fb0907c02814116287363001f#98af5228802c106fb0907c02814116287363001f"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "15bea92038602839291b96d95873d71e66e4380909c742e75ca91c4e89bfb108"
 
 [[package]]
 name = "device_tree_patch"
