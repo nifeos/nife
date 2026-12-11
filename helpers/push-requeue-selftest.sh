@@ -110,9 +110,10 @@ printf '#!/bin/sh\necho "arm-check $*" >>"$STUB_DIR/log"\nexit 0\n' >"$tmp/lint-
 printf '#!/bin/sh\necho "arm-check $*" >>"$STUB_DIR/log"\necho "#$1 makes lint red: the prose ratchet"\nexit 1\n' >"$tmp/lint-red"
 printf '#!/bin/sh\necho "could not tell: the lint could not be run"\nexit 2\n' >"$tmp/lint-unknown"
 printf '#!/bin/sh\nexit 127\n' >"$tmp/lint-missing"
+printf '#!/bin/sh\necho "preflight-queue --arm-check: could not tell: lint was killed by SIGTERM (exit 143)"\nexit 4\n' >"$tmp/lint-killed"
 printf '#!/bin/sh\necho "preflight-queue --arm-check: the stack is red without #$1 too, in: a section"\nexit 3\n' >"$tmp/lint-redstack"
 printf '#!/bin/sh\necho "preflight-queue --arm-check: does not apply: this repository has no script/lint to run over the queue"\nexit 0\n' >"$tmp/lint-na"
-chmod +x "$tmp/lint-na" "$tmp/lint-green" "$tmp/lint-red" "$tmp/lint-unknown" "$tmp/lint-missing" "$tmp/lint-redstack"
+chmod +x "$tmp/lint-killed" "$tmp/lint-na" "$tmp/lint-green" "$tmp/lint-red" "$tmp/lint-unknown" "$tmp/lint-missing" "$tmp/lint-redstack"
 ARM_STACK_LINT="$tmp/lint-green"
 export ARM_STACK_LINT
 
@@ -452,6 +453,21 @@ state false false "" false
 printf '#!/bin/sh\necho "queue-conflicts: #42 CONFLICTS with the queue."\nexit 1\n' >"$tmp/check-conflict"; chmod +x "$tmp/check-conflict"
 run "stack lint could not tell: refused, and says why" nonzero "NOT ARMED. the lint over the queue could not tell (exit 2)" -- env ARM_STACK_LINT="$tmp/lint-unknown" "$root/helpers/arm.sh" 42
 check "stack lint could not tell: merge never called" sh -c "! grep -q 'pr merge' '$tmp/log'"
+state false false "" false
+# A lint killed by a signal says nothing about the pull request: it is not "red", and its status (4)
+# is its own, so a watcher can tell it from a real failure (1) and run it again.
+out="$(PATH="$tmp/bin:$PATH" STUB_DIR="$tmp" ARM_VERIFY_SLEEP=0 ARM_VERIFY_TRIES=2 NIFE_SKIP_QUEUE_CHECK=1 ARM_STACK_LINT="$tmp/lint-killed" "$root/helpers/arm.sh" 42 2>&1)"
+got=$?
+[ "$got" = 4 ] && printf '%s' "$out" | grep -qF "NOT ARMED. the lint over the queue was killed (exit 4): could not tell" &&
+	! printf '%s' "$out" | grep -qF "makes lint red" || { echo "$me: a killed lint: exit $got (want 4), or it was called red: $out" >&2; fail=1; }
+check "a killed lint: merge never called" sh -c "! grep -q 'pr merge' '$tmp/log'"
+state false false "" false
+out="$(PATH="$tmp/bin:$PATH" STUB_DIR="$tmp" ARM_VERIFY_SLEEP=0 ARM_VERIFY_TRIES=2 NIFE_SKIP_QUEUE_CHECK=1 ARM_STACK_LINT="$tmp/lint-killed" "$root/helpers/arm.sh" 42 --despite-lint "x" 2>&1)"
+[ $? = 4 ] || { echo "$me: --despite-lint covered a killed lint: $out" >&2; fail=1; }
+state false false "" false
+# A real failure is still red, and exits 1, not 4.
+out="$(PATH="$tmp/bin:$PATH" STUB_DIR="$tmp" ARM_VERIFY_SLEEP=0 ARM_VERIFY_TRIES=2 NIFE_SKIP_QUEUE_CHECK=1 ARM_STACK_LINT="$tmp/lint-red" "$root/helpers/arm.sh" 42 2>&1)"
+[ $? = 1 ] && printf '%s' "$out" | grep -qF "makes lint red" || { echo "$me: a real red did not exit 1 as red: $out" >&2; fail=1; }
 state false false "" false
 run "stack lint could not tell: --despite-lint does not cover it" nonzero "does not cover this" -- env ARM_STACK_LINT="$tmp/lint-unknown" "$root/helpers/arm.sh" 42 --despite-lint "x"
 check "stack lint could not tell, despite: merge never called" sh -c "! grep -q 'pr merge' '$tmp/log'"
