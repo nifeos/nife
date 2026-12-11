@@ -204,7 +204,8 @@ const HELD_BIT: u64 = 1 << 47;
 /// Name: provisional (milestone 933's lane, 2026-10-27 UTC).
 const RELEASE_BIT: u64 = 1 << 48;
 
-/// **The request builds an isolated child shell** (milestone 52, DECISIONS §160 (what a subshell
+/// **The request builds an isolated child shell** (milestone 52 (subshells without `fork`), DECISIONS
+/// §160 (what a subshell
 /// copies)): `swish -c '<commands>'` asked this process for a second `swish` whose endowment
 /// derives from the asking shell's. The child's budget follows as the last delegated capability,
 /// the argv frame is the one command line it will run, and the directory grant is the directory it

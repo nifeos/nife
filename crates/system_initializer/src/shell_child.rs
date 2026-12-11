@@ -211,7 +211,8 @@ impl Service<'_> {
             return;
         }
         // **The region's capability leaves our table and the child keeps its pages**: a job's
-        // region is the same (milestone 933), and the reap that ends the child's last object is
+        // region is the same (milestone 933 (every job is built the way a supervised job is)), and
+        // the reap that ends the child's last object is
         // what returns them.
         capability_delete(region);
     }

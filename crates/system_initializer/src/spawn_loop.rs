@@ -500,7 +500,8 @@ impl Service<'_> {
     /// job or a normal one. The delegated capabilities are [`serve`](Service::serve)'s to release
     /// afterwards, so a path here may return at any point.
     fn answer(&mut self, req: &Request) {
-        // **The isolated child** (milestone 52, DECISIONS §160): its own builder, because it is
+        // **The isolated child** (milestone 52 (subshells without `fork`), DECISIONS §160 (what a
+        // subshell copies)): its own builder, because it is
         // endowed from this service's holdings rather than from a manifest.
         if req.wiring.shell_child {
             self.spawn_shell_child(req);
