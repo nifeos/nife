@@ -253,7 +253,8 @@ const fn map_el0_manifest() -> Manifest {
     }
 }
 
-/// The manifest of the isolated child, [`Program::Swish`] (milestone 52, DECISIONS §160): **nothing
+/// The manifest of the isolated child, [`Program::Swish`] (milestone 52 (subshells without `fork`),
+/// DECISIONS §160 (what a subshell copies)): **nothing
 /// the planner could grant**, because the child's endowment is derived from the parent's bespoke
 /// holdings rather than planned from a manifest. A line that reached the planner is refused, which
 /// is the honest answer: this row exists so the spawn service can load the shell's own ELF and so

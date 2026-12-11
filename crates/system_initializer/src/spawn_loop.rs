@@ -218,48 +218,54 @@ pub(super) fn spawn_service(
 
 /// What the spawn service loop carries from one request to the next: the progenitor's remaining
 /// authority, the boot's measured images, and the two pieces of state a request can change.
-struct Service<'a> {
-    c: Channels,
-    progs: &'a [Option<static_elf::Elf<'a>>; program_table::PROGRAM_COUNT],
-    absent: &'a [bool; program_table::PROGRAM_COUNT],
-    care: Caretakers,
-    discipline: SessionDiscipline,
-    fs_scoped: bool,
+///
+/// Its fields are `pub(super)` because the isolated child's build
+/// ([`shell_child`](crate::shell_child)), which reads most of them, is in a child file of this
+/// module: the one request this service answers from no manifest.
+pub(super) struct Service<'a> {
+    pub(super) c: Channels,
+    pub(super) progs: &'a [Option<static_elf::Elf<'a>>; program_table::PROGRAM_COUNT],
+    pub(super) absent: &'a [bool; program_table::PROGRAM_COUNT],
+    pub(super) care: Caretakers,
+    pub(super) discipline: SessionDiscipline,
+    pub(super) fs_scoped: bool,
     /// Whether the file page is mapped here yet, for the installed-programs table (first image
     /// request).
-    fs_mapped: bool,
+    pub(super) fs_mapped: bool,
     /// Whether the second mounted tree's pool is mapped here yet, for zeroing a window between jobs.
-    disk_mapped: bool,
+    pub(super) disk_mapped: bool,
     /// The spawn endpoint, its reaped messages, and the windows they free (milestone 685 (a job is
     /// finished when its memory is back)).
-    spawn: SpawnEndpoint,
+    pub(super) spawn: SpawnEndpoint,
 }
 
 /// A directory grant's two data messages: the caretaker's words, then the child's.
 type GrantWords = ((u64, u64, u64), (u64, u64, u64));
 
 /// One spawn request as read off the endpoint, in protocol order: its words, its data messages,
-/// its frames, and every capability the shell delegated with it.
-struct Request {
-    w0: u64,
-    badge: u64,
-    arg: u64,
-    mem_pages: u64,
-    wiring: spawn_protocol::Wiring,
-    interruptible: bool,
-    prog: Option<Program>,
-    grant: Option<GrantWords>,
-    frames: Option<Frames>,
-    args_seen: Option<u64>,
+/// its frames, and every capability the shell delegated with it. `pub(super)` for
+/// [`shell_child`](crate::shell_child)'s sake, which reads the same request.
+pub(super) struct Request {
+    pub(super) w0: u64,
+    pub(super) badge: u64,
+    pub(super) arg: u64,
+    pub(super) mem_pages: u64,
+    pub(super) wiring: spawn_protocol::Wiring,
+    pub(super) interruptible: bool,
+    pub(super) prog: Option<Program>,
+    pub(super) grant: Option<GrantWords>,
+    pub(super) frames: Option<Frames>,
+    pub(super) args_seen: Option<u64>,
     /// A directory grant's page as the shell sent it, mapped read-only (`spawn_protocol::DIRECTORY_GRANT_BIT`).
-    grant_seen: Option<u64>,
-    delegated: Delegated,
-    presented: bool,
-    /// **Where this request is answered** (milestone 52): the boot shell's result endpoint for the
+    pub(super) grant_seen: Option<u64>,
+    pub(super) delegated: Delegated,
+    pub(super) presented: bool,
+    /// **Where this request is answered** (milestone 52 (subshells without `fork`)): the boot shell's
+    /// result endpoint for the
     /// unbadged shell, and an isolated child's own for the programs it runs. Every answer a job's
     /// output, a spawn's failure and a death reach goes here, so a child's jobs never write on the
     /// endpoint its parent is waiting on.
-    answer: u64,
+    pub(super) answer: u64,
 }
 
 impl Request {
@@ -267,54 +273,6 @@ impl Request {
     /// routes there as well, to be refused rather than half-endowed.
     fn graphical(&self) -> bool {
         self.wiring.graphics || self.prog == Some(Program::GraphicalTerminal)
-    }
-}
-
-/// The capabilities the shell delegated with a request, each `None` when it was not promised or
-/// did not arrive.
-struct Delegated {
-    job_ut: Option<u64>,
-    job_fr: Option<u64>,
-    /// A held job's region and the endpoint its exit arrives on (milestone 933 (every job is built the way a supervised job is)), both the shell's
-    /// own; `None` when the request did not promise them or they did not arrive.
-    held: Option<(u64, u64)>,
-    /// The shell's budget narrowed to `ENUMERATE`, for a held job whose program declares a share
-    /// view (`spawn_protocol::held_shares`), in place of the progenitor's pool.
-    share: Option<u64>,
-    sink: Option<u64>,
-    source: Option<u64>,
-    diagnostics: Option<u64>,
-    screen: Option<u64>,
-    budget: Option<u64>,
-    machine_page: Option<u64>,
-}
-
-impl Delegated {
-    /// Every capability that arrived, in protocol order.
-    fn arrived(&self) -> impl Iterator<Item = u64> {
-        [
-            self.job_ut,
-            self.job_fr,
-            self.held.map(|(region, _)| region),
-            self.held.map(|(_, exit)| exit),
-            self.share,
-            self.sink,
-            self.source,
-            self.diagnostics,
-            self.screen,
-            self.budget,
-            self.machine_page,
-        ]
-        .into_iter()
-        .flatten()
-    }
-
-    /// Delete the progenitor's copy of each, built or not: the child and the shell hold their
-    /// own, and the progenitor's table must not fill across a long session.
-    fn release(&self) {
-        for s in self.arrived() {
-            capability_delete(s);
-        }
     }
 }
 
@@ -407,20 +365,20 @@ type StdParts = (
 
 /// The capabilities a normal job's directory grant and sync-only grant were wired from: its label,
 /// its window, the bound or caretaker channel, and what the child is handed in slot 0 and slot 8.
-struct DirWiring {
-    label: u64,
-    window: Option<u64>,
-    channel: Option<Fs>,
-    narrowed: Option<u64>,
-    dir_failed: bool,
-    sync_ep: Option<u64>,
-    sync_failed: bool,
+pub(super) struct DirWiring {
+    pub(super) label: u64,
+    pub(super) window: Option<u64>,
+    pub(super) channel: Option<Fs>,
+    pub(super) narrowed: Option<u64>,
+    pub(super) dir_failed: bool,
+    pub(super) sync_ep: Option<u64>,
+    pub(super) sync_failed: bool,
     /// Whether `narrowed` is the machine's index store rather than a directory the line named
     /// (milestone 801 (packages over the internet)).
-    index_store: bool,
+    pub(super) index_store: bool,
     /// Whether `window` is the second mounted tree's (milestone 834) rather than the file
     /// service's, which is the pool it goes back to.
-    mounted: bool,
+    pub(super) mounted: bool,
 }
 
 /// A native child's endowment: its in-order capabilities, its named slots, and its mappings.
@@ -504,7 +462,7 @@ impl Service<'_> {
         }
         // An isolated child's request is answered where that child reads, not on the endpoint its
         // parent is waiting on (milestone 52).
-        let answer_ep = self.spawn.answer_for(badge, result_ep).unwrap_or(result_ep);
+        let answering = self.spawn.answer_for(badge, result_ep).unwrap_or(result_ep);
         // An edit to the installed-programs table, not a spawn: asked first, because under this bit
         // no other bit of word 2 means anything.
         if let Some(verb) = spawn_protocol::activation(w1, w2) {
@@ -528,7 +486,7 @@ impl Service<'_> {
             );
             // Only a vouch arrives here, and a vouch's answer names no member and no holder.
             let (r0, r1, r2) = spawn_protocol::activation_reply(answer.status, answer.live, 0);
-            send(answer_ep, r0, r1, r2);
+            send(answering, r0, r1, r2);
             return;
         }
         let req = self.read_request((w0, w1, w2), badge);
@@ -1048,220 +1006,6 @@ impl Service<'_> {
         self.finish_job(req, ok, job.failure, leftovers);
     }
 
-    /// **Build and start the isolated child shell `swish -c` asks for** (milestone 52, DECISIONS
-    /// §160 (what a subshell copies)), and answer its parent nothing: the child's own status is the
-    /// parent's answer, and a child reaped without one is answered by
-    /// [`SpawnEndpoint::reaped`].
-    ///
-    /// The child is built from this service's holdings, not from a manifest: its directory is a
-    /// caretaker descended from the tree root to the directory its parent stood in, its result
-    /// endpoint is minted from its own region and kept here, and its badged spawn and status copies
-    /// are how this service tells its requests and its last word from the boot shell's. The one
-    /// capability its parent delegated is the untyped it builds its own jobs from, so the child
-    /// holds nothing its parent could not derive (§160).
-    ///
-    /// A request of any other shape is answered [`spawn_protocol::SHELL_CHILD_FAILED`] with nothing
-    /// built: `swish::isolation` sends the one shape, and a child that is not exactly it would hold
-    /// authority its parent did not intend. Every refusal is said on the terminal's sink first
-    /// ([`say_refusal`](Service::say_refusal)), because the service is the only one that knows why
-    /// and the parent reports the failure without a reason of its own.
-    fn spawn_shell_child(&mut self, req: &Request) {
-        let Channels {
-            own_ut,
-            jobs_ut,
-            term_sink,
-            spawn_ep,
-            fs,
-            ..
-        } = self.c;
-        let Request { wiring, .. } = *req;
-        let (Some(program), Some(words)) =
-            (self.progs[Program::Swish.id() as usize].as_ref(), req.grant)
-        else {
-            self.refuse_shell_child(req, NOT_A_CHILD_REQUEST);
-            return;
-        };
-        // **Only the boot shell isolates**, and only with this request: its role word, its budget,
-        // and a directory and a line. Nothing else may ride along, since what the child holds is
-        // written here and not planned from what the request asked for.
-        let shaped = req.badge == 0
-            && req.prog == Some(Program::Swish)
-            && !wiring.interruptible
-            && !wiring.held
-            && !wiring.sink
-            && !wiring.source
-            && !wiring.screen
-            && !wiring.graphics
-            && !wiring.image
-            && !wiring.machine
-            && wiring.directory_grant
-            && wiring.program_arguments
-            && words.1.0 == spawn_protocol::SHELL_CHILD_ROLE
-            && req.mem_pages == spawn_protocol::SHELL_CHILD_BUDGET_PAGES
-            && req.args_seen.is_some()
-            && req.grant_seen.is_some()
-            && req.delegated.budget.is_some()
-            && term_sink.is_some()
-            && fs.is_some()
-            && self.spawn.has_child_room();
-        if !shaped {
-            self.refuse_shell_child(req, NOT_A_CHILD_REQUEST);
-            return;
-        }
-        // **The route is reserved before anything is built**, so a child that starts is always one
-        // this service can answer for. `fill_child` gives it the result endpoint below.
-        let label = self.spawn.label();
-        let below_root = req
-            .grant_seen
-            .and_then(ShellGrant::read)
-            .is_some_and(|p| !p.name().is_empty());
-        // The room was checked above and only a reap takes an entry, so this cannot fail; a
-        // `false` here is answered rather than asserted, because a trap would take the prompt down.
-        if !self.spawn.hold_child(label, req.answer, below_root) {
-            self.refuse_shell_child(req, NO_ROOM_FOR_A_SHELL);
-            return;
-        }
-        // **The reason before the answer**, always: the parent reads the status and moves on, so a
-        // line written after it could land under the next prompt.
-        let give_up = |service: &mut Self, region: Option<u64>, why: &[u8]| {
-            service.say_refusal(why);
-            service.spawn.forget_child(label);
-            if let Some(r) = region {
-                reclaim(r);
-            }
-        };
-        let Some(region) = self.spawn.split(jobs_ut, shell_child_region_pages(program)) else {
-            give_up(self, None, NO_ROOM_FOR_A_SHELL);
-            return;
-        };
-        // **The child's result endpoint, minted from its own region.** The service keeps the
-        // capability; the child's slot 2 is a `READ` copy of it, so a job the child runs answers
-        // here and only the child can read it.
-        let inner = retype_into_kernel_object_from(region, moho_abi::object_type::RENDEZVOUS).ok();
-        let Some(inner) = inner else {
-            give_up(self, Some(region), COULD_NOT_BUILD_THE_CHILD);
-            return;
-        };
-        self.spawn.fill_child(label, inner);
-        // Its directory, wired exactly as a job's own grant is (`§92 (a caretaker is supervised by
-        // the client it serves)`): the caretaker is built in the child's region, so the child's one
-        // reap ends both.
-        let dir = self.wire_directory(req, None, Some(region), label, (false, None));
-        let args = req
-            .args_seen
-            .and_then(|theirs| copy_args(own_ut, region, theirs, |_| true));
-        let spawn_copy = badged(spawn_ep, spawn_protocol::shell_request_badge(label)).ok();
-        let status_copy = badged(spawn_ep, spawn_protocol::shell_status_badge(label)).ok();
-        let fault = self.supervision(req, label);
-        let budget = req.delegated.budget;
-        let built = match (
-            dir.narrowed,
-            args,
-            spawn_copy,
-            status_copy,
-            fault,
-            (budget, term_sink, dir.channel),
-        ) {
-            (
-                Some(directory),
-                Some(args),
-                Some(spawn_copy),
-                Some(status_copy),
-                Some(fault),
-                (Some(budget), Some(sink), Some(channel)),
-            ) => {
-                // **The window the caretaker serves, not the pool it came from**: the child trades
-                // bytes with its own directory through the same one-page window its caretaker
-                // forwards from, and the pool would hand it every other client's channel.
-                let maps = [
-                    (
-                        spawn_protocol::SHELL_ARGUMENTS_PAGE,
-                        args,
-                        moho_abi::address_space::MAP_READ_ONLY,
-                    ),
-                    (
-                        FS_CLIENT_PAGE_VA,
-                        channel.page,
-                        moho_abi::address_space::MAP_READ_WRITE,
-                    ),
-                ];
-                // Slot for slot, [`spawn_protocol::SHELL_CHILD_SLOTS`], which the child reads its
-                // whole endowment from: a slot left out is a capability it does not hold.
-                build_child(
-                    own_ut,
-                    region,
-                    program,
-                    &ChildEndowment {
-                        capabilities: &[
-                            (sink, moho_abi::rights::WRITE),
-                            (spawn_copy, moho_abi::rights::WRITE),
-                            (inner, moho_abi::rights::READ),
-                            (budget, moho_abi::rights::ALL),
-                            (directory, moho_abi::rights::WRITE),
-                            (status_copy, moho_abi::rights::WRITE),
-                        ],
-                        maps: &maps,
-                        fault: Some(fault),
-                        stack_pages: SHELL_STACK_PAGES,
-                        ..ChildEndowment::new(Retention::Nothing)
-                    },
-                )
-                .ok()
-            }
-            _ => None,
-        };
-        // Its own `START` words, as its parent wrote them: the role this service built it in, then
-        // the rights its directory carries.
-        let started =
-            built.is_some_and(|child| start_child(child, words.1.0, words.1.1, words.1.2));
-        // Every capability that was only the means of building goes now: the child holds its own
-        // copies of what it was given.
-        for copy in [spawn_copy, status_copy, args, fault].into_iter().flatten() {
-            capability_delete(copy);
-        }
-        for endpoint in [dir.narrowed, dir.sync_ep].into_iter().flatten() {
-            capability_delete(endpoint);
-        }
-        if let Some(channel) = dir.channel {
-            capability_delete(channel.page);
-            if dir.narrowed != Some(channel.ep) {
-                capability_delete(channel.ep);
-            }
-        }
-        if !started {
-            if let Some(w) = dir.window {
-                self.spawn.release(w);
-            }
-            give_up(self, Some(region), COULD_NOT_BUILD_THE_CHILD);
-            return;
-        }
-        // **The region's capability leaves our table and the child keeps its pages**: a job's
-        // region is the same (milestone 933), and the reap that ends the child's last object is
-        // what returns them.
-        capability_delete(region);
-    }
-
-    /// **Say why `req`'s isolated child was not built, and answer its parent**: the reason on the
-    /// terminal's sink, then [`spawn_protocol::SHELL_CHILD_FAILED`], which is the word its parent is
-    /// parked on (milestone 52). For the refusals that happen before there is a child to answer for.
-    fn refuse_shell_child(&self, req: &Request, why: &[u8]) {
-        self.say_refusal(why);
-        send(req.answer, spawn_protocol::SHELL_CHILD_FAILED, 0, 0);
-    }
-
-    /// **Say why an isolated child was not built**, on the terminal's sink, on the line the parent
-    /// started it from (milestone 52). The parent's `swish -c` reports
-    /// [`spawn_protocol::SHELL_CHILD_FAILED`] and nothing else: the reason is known here alone, and
-    /// a boot with no sink says nothing rather than printing where nothing reads.
-    fn say_refusal(&self, why: &[u8]) {
-        let Some(sink) = self.c.term_sink else {
-            return;
-        };
-        for words in moho_abi::byte_sink::pack_chunks(why) {
-            send(sink, words.word_zero, words.word_one, words.word_two);
-        }
-    }
-
     /// **A job's region, and whether the request asked for what a held job cannot have.** A held
     /// job is built from the shell's region (milestone 933 (every job is built the way a supervised
     /// job is)), which the progenitor neither carves nor reclaims once the job runs; an image and an
@@ -1301,7 +1045,7 @@ impl Service<'_> {
     /// asking the kernel)). No label, no build: a job not recognized at its reap would hold its
     /// window for the rest of the boot. A held job is supervised on the shell's endpoint, with the
     /// same label. `None` for a screen-narrowed job, whose supervisor is the shell's own.
-    fn supervision(&self, req: &Request, label: u64) -> Option<u64> {
+    pub(super) fn supervision(&self, req: &Request, label: u64) -> Option<u64> {
         if req.delegated.screen.is_some() {
             return None;
         }
@@ -1467,7 +1211,7 @@ impl Service<'_> {
     /// badge where the server enforces grants itself or build a caretaker otherwise, and say whether
     /// a declared grant failed. The window is held until the job's reap. See
     /// `nifeos/record:notes/system-initializer/the-spawn-service.md`, "A normal job's region and grants".
-    fn wire_directory(
+    pub(super) fn wire_directory(
         &mut self,
         req: &Request,
         manifest: Option<moho_abi::grant::Manifest>,
@@ -2048,125 +1792,6 @@ impl Service<'_> {
         if !ok && let Some(ep) = req.delegated.diagnostics {
             send(ep, moho_abi::byte_sink::end_of_stream(), 0, 0);
         }
-    }
-}
-
-/// **What the spawn service says when it will not build an isolated child** (milestone 52), on the
-/// terminal's sink, ahead of the status its parent waits for. Each names the one thing that went
-/// wrong, because the parent's `swish -c` has no other way to know.
-const NOT_A_CHILD_REQUEST: &[u8] =
-    b"  swish -c: the spawn service refused a request that was not an isolated child's\n";
-
-/// The job pool had no room for a child's region. See [`NOT_A_CHILD_REQUEST`].
-const NO_ROOM_FOR_A_SHELL: &[u8] =
-    b"  swish -c: the job pool has no room for a child shell; nothing was run\n";
-
-/// The region, the caretaker or the child itself could not be built. See [`NOT_A_CHILD_REQUEST`].
-const COULD_NOT_BUILD_THE_CHILD: &[u8] =
-    b"  swish -c: the spawn service could not build a child shell\n";
-
-/// **The region an isolated child shell is built in**, in pages (milestone 52): the child's own
-/// image's segments, then what a directory-granted native job spends beyond its program
-/// ([`DIR_JOB_REGION_PAGES`] less [`JOB_REGION_PAGES`]): its thread control block, its
-/// address-space root, the tables for the windows it touches, the mapping records of §13
-/// (capability revocation and untyped reclamation) and the caretaker that serves the directory it
-/// stands in; and the taller stack a shell keeps its own endowments on.
-///
-/// Sized from the image in hand rather than from a constant, because the shell is the largest
-/// program this boot builds and its size is not a number anyone should have to keep level here.
-fn shell_child_region_pages(program: &static_elf::Elf) -> u64 {
-    let image: u64 = program
-        .segments()
-        .map(|segment| {
-            let pages = segment.page_range(process_builder::PAGE_BYTES);
-            (pages.end - pages.start) / process_builder::PAGE
-        })
-        .sum();
-    image + (DIR_JOB_REGION_PAGES - JOB_REGION_PAGES) + (SHELL_STACK_PAGES - CHILD_STACK_PAGES)
-}
-
-/// Receive the capabilities a request delegated, in protocol order (the interrupt pair, sink,
-/// source, diagnostics, the screen-narrowed tail's completion endpoint of §106, the `--mem` budget,
-/// the machine page), each only if it was promised, so both sides stay in lockstep.
-fn receive_delegated(
-    spawn: &mut SpawnEndpoint,
-    wiring: spawn_protocol::Wiring,
-    (mem_pages, prog): (u64, Option<Program>),
-) -> Delegated {
-    let interruptible = wiring.interruptible;
-    let (job_ut, job_fr) = if interruptible {
-        (
-            opt_capability(spawn.receive_capability().1),
-            opt_capability(spawn.receive_capability().1),
-        )
-    } else {
-        (None, None)
-    };
-    // A held job's region and exit come right after the interrupt pair (milestone 933), and a share
-    // view after them for a program that declares one.
-    let held = if wiring.held {
-        let region = opt_capability(spawn.receive_capability().1);
-        let exit = opt_capability(spawn.receive_capability().1);
-        match (region, exit) {
-            (Some(r), Some(e)) => Some((r, e)),
-            (r, e) => {
-                // Half a pair is a malformed request: give back what arrived, build nothing.
-                for c in [r, e].into_iter().flatten() {
-                    capability_delete(c);
-                }
-                None
-            }
-        }
-    } else {
-        None
-    };
-    let share = if wiring.held && prog.is_some_and(spawn_protocol::held_shares) {
-        opt_capability(spawn.receive_capability().1)
-    } else {
-        None
-    };
-    let sink = if wiring.sink {
-        opt_capability(spawn.receive_capability().1)
-    } else {
-        None
-    };
-    let source = if wiring.source {
-        opt_capability(spawn.receive_capability().1)
-    } else {
-        None
-    };
-    let diagnostics = if wiring.diagnostics {
-        opt_capability(spawn.receive_capability().1)
-    } else {
-        None
-    };
-    // A held job's `SCREEN_BIT` only picks its output; its exit endpoint is the held one.
-    let screen = if wiring.screen && !wiring.held {
-        opt_capability(spawn.receive_capability().1)
-    } else {
-        None
-    };
-    let budget = if mem_pages > 0 {
-        opt_capability(spawn.receive_capability().1)
-    } else {
-        None
-    };
-    let machine_page = if wiring.machine {
-        opt_capability(spawn.receive_capability().1)
-    } else {
-        None
-    };
-    Delegated {
-        job_ut,
-        job_fr,
-        held,
-        share,
-        sink,
-        source,
-        diagnostics,
-        screen,
-        budget,
-        machine_page,
     }
 }
 

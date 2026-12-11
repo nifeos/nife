@@ -166,7 +166,8 @@ pub(super) struct SpawnEndpoint {
     children: [Option<ShellChildRoute>; SHELL_CHILDREN_MAXIMUM],
 }
 
-/// **One live isolated child shell** (milestone 52, DECISIONS §160): the service's side of the
+/// **One live isolated child shell** (milestone 52 (subshells without `fork`), DECISIONS §160 (what a
+/// subshell copies)): the service's side of the
 /// conversation with `swish -c`'s child, from the build that starts it to the reap that ends it.
 ///
 /// Name: provisional.
@@ -320,9 +321,9 @@ impl SpawnEndpoint {
     /// **Where a request from `badge` is answered**: the boot shell's own result endpoint for the
     /// unbadged shell, and the child's own for a request the child labeled (milestone 52). `None`
     /// for a badge that is neither, which no honest sender uses.
-    pub(super) fn answer_for(&self, badge: u64, result_ep: u64) -> Option<u64> {
+    pub(super) fn answer_for(&self, badge: u64, shell_results: u64) -> Option<u64> {
         if badge == 0 {
-            return Some(result_ep);
+            return Some(shell_results);
         }
         self.child_of(badge).and_then(|r| r.inner)
     }

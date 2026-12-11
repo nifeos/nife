@@ -38,7 +38,8 @@ pub(super) const ROLE_TIMING: u64 = 5;
 /// Provisional name.
 pub(super) const ROLE_TWO_TREES: u64 = 6;
 
-/// **The isolated child shell** (milestone 52, DECISIONS §160): no terminal and no prompt, a byte
+/// **The isolated child shell** (milestone 52 (subshells without `fork`), DECISIONS §160 (what a
+/// subshell copies)): no terminal and no prompt, a byte
 /// sink at slot 0, its own spawn, result, budget, directory and status slots
 /// ([`spawn_protocol::SHELL_CHILD_SLOTS`]), and one command line on its argument page to run and
 /// report. The number is the spawn protocol's ([`spawn_protocol::SHELL_CHILD_ROLE`]), which the

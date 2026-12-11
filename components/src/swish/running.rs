@@ -1622,7 +1622,8 @@ fn outcome(program: Program, e: Endowment, answer: u64) {
     swish::write_outcome(program, &e, answer, &mut print);
 }
 
-/// **Record what a spawn's answer says about the line** (milestone 52): the one place a sentinel
+/// **Record what a spawn's answer says about the line** (milestone 52 (subshells without `fork`)):
+/// the one place a sentinel
 /// and a fault pick `Failed` or `Refused`, for [`outcome`] and for the drain that reads a
 /// byte-stream program's answer ([`drain_text_with`]). A program that declares bytes is drained
 /// rather than answered, so without this the same refusal set a status on one program and none on

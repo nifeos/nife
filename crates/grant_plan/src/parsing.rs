@@ -337,7 +337,8 @@ pub fn isolate_tail(line: &[u8]) -> Option<&[u8]> {
     (word.text() == b"swish").then_some(rest)
 }
 
-/// **`swish`'s operand: the one command line after `-c`** (milestone 52, DECISIONS §160). The
+/// **`swish`'s operand: the one command line after `-c`** (milestone 52 (subshells without `fork`),
+/// DECISIONS §160 (what a subshell copies)). The
 /// child runs exactly what was quoted, so the parent reads the tail as one word and never splits
 /// it: a pipeline, a quote or a pattern inside it reaches the child as the bytes typed.
 ///

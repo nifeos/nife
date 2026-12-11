@@ -482,7 +482,8 @@ static SUSPENDS_SEEN: core::sync::atomic::AtomicU64 = core::sync::atomic::Atomic
 /// Ask the terminal how many `^Z` it has seen (`proto::Operation::SUSPEND_COUNT`). A terminal that
 /// does not count them refuses with a `service_error` code, read here as a count that never moves.
 ///
-/// **An isolated child has no terminal to ask** (milestone 52): slot 0 is the sink adapter, which
+/// **An isolated child has no terminal to ask** (milestone 52 (subshells without `fork`)): slot 0 is
+/// the sink adapter, which
 /// answers nothing, so a `CALL` would park the child forever. It answers zero, which is the truth:
 /// no `^Z` reaches a child.
 fn suspend_count() -> u64 {

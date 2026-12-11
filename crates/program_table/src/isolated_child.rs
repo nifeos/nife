@@ -1,0 +1,177 @@
+//! **The isolated child shell on the wire** (milestone 52 (subshells without `fork`), DECISIONS
+//! §160 (what a subshell copies)): what `swish -c`'s child is called, where it finds what it was
+//! given, and the two badges that tell its requests and its last word from the boot shell's.
+//!
+//! Split out of [`spawn_protocol`](crate::spawn_protocol), which re-exports every name here, when
+//! the child's words took that file past §266's ceiling (2026-12-11 UTC). Both sides of the
+//! exchange read them, so they live beside the rest of the protocol and move with it.
+//!
+//! Name: provisional (milestone 52's lane, 2026-12-11 UTC).
+
+/// **The budget an isolated child shell is split from its parent**, in pages (milestone 52,
+/// DECISIONS §160 (what a subshell copies)). The parent splits it off its own untyped and delegates
+/// it with every right, so the child's heap, its pipes and any `--mem` it grants come from memory
+/// that is the parent's; destroying the child's subtree returns what is left.
+///
+/// Counted from what a shell spends the day it starts, since every page a child can reach comes out
+/// of this one split: its 32 KiB heap and that heap's tables (about ten pages), the image window's
+/// page tables (33, once a shell, and every page a line's arguments and grant travel on is written
+/// through that window), the exit endpoint a held job reports on, and the region of a
+/// directory-granted held job ([`crate::DIRECTORY_JOB_REGION_PAGES`], 98) comes to about 146. 192
+/// is that with room for a redirection or a `--mem` grant. A child given less than 146 fails the
+/// first line that runs a program with a directory grant, saying its budget is spent; a split of
+/// 128 was measured doing exactly that under QEMU (2026-12-11 UTC).
+///
+/// Name: provisional.
+pub const SHELL_CHILD_BUDGET_PAGES: u64 = 192;
+
+/// **Where an isolated child shell reads the command line it was started with** (milestone 52):
+/// [`SHELL_CHILD_SLOTS`]'s arguments, one `moho_abi::program_argument` page mapped read-only. The
+/// value is the same address a `std` program's args page takes
+/// (`std_runtime_contract::ARGS_PAGE`), so the two runtimes read a line off the same place; the
+/// child is native, and this crate still owns the number here because both the shell and the spawn
+/// service read it.
+///
+/// Name: provisional.
+pub const SHELL_ARGUMENTS_PAGE: u64 = 0x1400_0000;
+
+/// **Where an isolated child shell finds what it was given** (milestone 52, DECISIONS §160),
+/// written once here because the parent, the spawn service and the child all read it.
+///
+/// The slots are the child's own, laid out from 0, and the service places them while it builds the
+/// child: nothing the parent delegates reaches the child anywhere else. A slot missing from a build
+/// is a capability the child does not hold, and it refuses the line that asked for one rather than
+/// reading an empty table.
+///
+/// Name: provisional.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct ShellChildSlots {
+    /// `WRITE` on the terminal's byte sink, where everything the child prints goes
+    /// ([`crate::spawn_protocol::Wiring::shell_child`]'s child has no terminal of its own).
+    pub sink: u64,
+    /// `WRITE` on the spawn endpoint, badged [`shell_request_badge`] of the child's label, so the
+    /// service can tell whose program it is building and answer on this child's
+    /// [`result`](ShellChildSlots::result).
+    pub spawn: u64,
+    /// `READ` on a result endpoint minted for this child: where the spawn service answers the
+    /// programs the child runs, and nothing else.
+    pub result: u64,
+    /// The child's untyped, split from the parent's own budget ([`SHELL_CHILD_BUDGET_PAGES`]).
+    pub budget: u64,
+    /// `WRITE` on the caretaker that serves the directory the child stands in, with the file
+    /// service's page mapped at the shell's usual window.
+    pub directory: u64,
+    /// `WRITE` on the spawn endpoint, badged [`shell_status_badge`] of the child's label: the one
+    /// message a child sends when its line is done.
+    pub status: u64,
+}
+
+/// The child's slots, as [`ShellChildSlots`] describes them.
+///
+/// Name: provisional.
+pub const SHELL_CHILD_SLOTS: ShellChildSlots = ShellChildSlots {
+    sink: 0,
+    spawn: 1,
+    result: 2,
+    budget: 3,
+    directory: 4,
+    status: 5,
+};
+
+/// **The role word an isolated child shell is started with** (milestone 52): the first of its three
+/// `START` words, ahead of its directory rights. The service writes it (it builds the child) and the
+/// child shell reads it at `_start` to know it is a child and not the boot prompt, so it lives here,
+/// beside [`SHELL_CHILD_SLOTS`], and neither side states the number alone.
+///
+/// Name: provisional.
+pub const SHELL_CHILD_ROLE: u64 = 7;
+
+/// **The bit that marks a badge as an isolated child shell's spawn request** (milestone 52,
+/// DECISIONS §160 (what a subshell copies)). The service mints a `WRITE` copy of the spawn endpoint
+/// carrying [`shell_request_badge`] of the child's label for each child it builds, and the child's
+/// own program requests arrive on it. The label is below 2³², as an [`installer_badge`]'s is, and
+/// the badge is none of [`UNDERTAKER_BADGE`], [`LEASE_BADGE`], [`SUPERVISION_BADGE`] or an
+/// installer's, so the sender's kind is one test.
+///
+/// Name: provisional.
+pub const SHELL_REQUEST_BADGE: u64 = 1 << 60;
+
+/// **The bit that marks a badge as an isolated child shell's final status** (milestone 52): the one
+/// message a child sends when its line is done, carrying the child shell's status code in `w0`
+/// (`0` ran, `1` failed, `2` refused), after which the service answers the child's parent. Distinct
+/// from [`SHELL_REQUEST_BADGE`] so the service never has to guess whether the words are a request or
+/// a status.
+///
+/// Name: provisional.
+pub const SHELL_STATUS_BADGE: u64 = 1 << 61;
+
+/// The spawn endpoint's badge for requests from the isolated child labeled `label`.
+///
+/// Name: provisional.
+#[must_use]
+pub const fn shell_request_badge(label: u64) -> u64 {
+    SHELL_REQUEST_BADGE | (label & 0xffff_ffff)
+}
+
+/// The spawn endpoint's badge for the final status of the isolated child labeled `label`.
+///
+/// Name: provisional.
+#[must_use]
+pub const fn shell_status_badge(label: u64) -> u64 {
+    SHELL_STATUS_BADGE | (label & 0xffff_ffff)
+}
+
+/// **The label a child shell's request badge carries**, or `None` for a badge that is not one
+/// ([`SHELL_REQUEST_BADGE`]).
+///
+/// Name: provisional.
+#[must_use]
+pub const fn shell_request_label(badge: u64) -> Option<u64> {
+    if badge & SHELL_REQUEST_BADGE != 0 {
+        Some(badge & 0xffff_ffff)
+    } else {
+        None
+    }
+}
+
+/// **The label a child shell's status badge carries**, or `None` for a badge that is not one
+/// ([`SHELL_STATUS_BADGE`]).
+///
+/// Name: provisional.
+#[must_use]
+pub const fn shell_status_label(badge: u64) -> Option<u64> {
+    if badge & SHELL_STATUS_BADGE != 0 {
+        Some(badge & 0xffff_ffff)
+    } else {
+        None
+    }
+}
+
+/// **A directory grant from an isolated child that stands below the namespace root** (milestone 52,
+/// DECISIONS §160 (what a subshell copies)). The service builds every caretaker by descending from
+/// the root of the tree it holds, so a grant naming things in the child's subtree would hand the
+/// job the same names in the root's: the wrong subtree, silently. Refused rather than mis-granted,
+/// twelve below `u64::MAX` for [`JOB_FAULTED`]'s reason. Nothing ran.
+///
+/// Name: provisional.
+pub const SPAWN_CHILD_BELOW_ROOT: u64 = u64::MAX - 12;
+
+/// **What the service answers a parent when its isolated child ends without a status** (milestone
+/// 52): the child was reaped (it faulted, or it exited without reporting), so there is no status to
+/// forward and `1` (failed) is the truthful one. It is a `swish::Status` code, never a sentinel,
+/// because the parent tells the child's answer from a stray word on the shared endpoint by value
+/// alone ([`is_shell_child_answer`]).
+///
+/// Name: provisional.
+pub const SHELL_CHILD_FAILED: u64 = 1;
+
+/// **Whether `w0` is an isolated child's answer to its parent** (milestone 52): a `swish::Status`
+/// code (`0` ran, `1` failed, `2` refused). The parent waits on the shared result endpoint, where a
+/// faulted job of the child's also lands ([`JOB_FAULTED`]), so it takes only this shape as the
+/// child's word and keeps waiting past the rest.
+///
+/// Name: provisional.
+#[must_use]
+pub const fn is_shell_child_answer(w0: u64) -> bool {
+    w0 <= 2
+}
