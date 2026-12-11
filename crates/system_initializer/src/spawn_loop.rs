@@ -1160,7 +1160,7 @@ impl Service<'_> {
             spawn_copy,
             status_copy,
             fault,
-            (budget, term_sink, fs),
+            (budget, term_sink, dir.channel),
         ) {
             (
                 Some(directory),
@@ -1168,8 +1168,11 @@ impl Service<'_> {
                 Some(spawn_copy),
                 Some(status_copy),
                 Some(fault),
-                (Some(budget), Some(sink), Some(fs)),
+                (Some(budget), Some(sink), Some(channel)),
             ) => {
+                // **The window the caretaker serves, not the pool it came from**: the child trades
+                // bytes with its own directory through the same one-page window its caretaker
+                // forwards from, and the pool would hand it every other client's channel.
                 let maps = [
                     (
                         spawn_protocol::SHELL_ARGUMENTS_PAGE,
@@ -1178,7 +1181,7 @@ impl Service<'_> {
                     ),
                     (
                         FS_CLIENT_PAGE_VA,
-                        fs.page,
+                        channel.page,
                         moho_abi::address_space::MAP_READ_WRITE,
                     ),
                 ];

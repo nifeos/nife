@@ -1356,6 +1356,7 @@ pub(super) fn drain_text_with(read: &mut dyn FnMut() -> Option<(u64, u64, u64)>)
         // contract does not define, so it would otherwise read as a malformed message rather than as
         // the one thing it is.
         if swish::was_not_spawned(w0) {
+            record_answer(w0);
             // Past the sentence's own indent: this function printed one before the first read.
             print(&swish::spawn_failure_sentence(w0)[2..]);
             return;
@@ -1617,6 +1618,16 @@ fn foreground_held(
 
 /// Report what `program`, spawned, did, in terms of the grant it was given.
 fn outcome(program: Program, e: Endowment, answer: u64) {
+    record_answer(answer);
+    swish::write_outcome(program, &e, answer, &mut print);
+}
+
+/// **Record what a spawn's answer says about the line** (milestone 52): the one place a sentinel
+/// and a fault pick `Failed` or `Refused`, for [`outcome`] and for the drain that reads a
+/// byte-stream program's answer ([`drain_text_with`]). A program that declares bytes is drained
+/// rather than answered, so without this the same refusal set a status on one program and none on
+/// another, and `grep x nowhere || echo failed` said nothing about the failure.
+fn record_answer(answer: u64) {
     // **The only failure a spawned child reports back today**, which is why the sweep's stop rule
     // is honest about its reach: there is no exit status on this path, so a child that ran and did
     // the wrong thing looks to a sweep exactly like one that succeeded. See nifeos/record:notes/glob-grant.md.
@@ -1638,7 +1649,6 @@ fn outcome(program: Program, e: Endowment, answer: u64) {
     {
         refused();
     }
-    swish::write_outcome(program, &e, answer, &mut print);
 }
 
 /// Resolve an invocation, then either refuse it at the prompt (a mismatch the manifest caught) or

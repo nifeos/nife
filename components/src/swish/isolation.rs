@@ -85,7 +85,7 @@ pub(super) fn isolate(nav: &mut Nav, line: &[u8]) {
     // parent delegates, and the service refuses the request unless it is exactly this many pages.
     let Some(budget) = memory_region_split(spawn_protocol::SHELL_CHILD_BUDGET_PAGES) else {
         failed();
-        print(b"  this shell's memory budget is exhausted; nothing left to grant\n");
+        print(b"  swish -c: this shell cannot give a child its memory; nothing was run\n");
         release_argv(grant, true);
         release_argv(args, true);
         return;

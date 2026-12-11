@@ -55,11 +55,45 @@ pub(super) const LINES: &[Line] = &[
         &["( ) groups nothing in this shell", "scope {", "swish -c"],
     ),
     line(0, "ls", &["scopes"]),
-    // **The isolation form's spelling is reserved**, and the shell says the child is not built
-    // rather than that the program does not exist.
+    // **The isolation form runs a real child** (milestone 52, DECISIONS §160): `swish -c '<line>'`
+    // starts a second shell holding only what this one derives from its own holdings, and what it
+    // prints arrives on this screen. Its root is the directory its parent stands in, so `pwd` here
+    // is `/` and `pwd` after a `cd` inside the child is `/scopes`, while this shell has not moved.
+    line(0, "swish -c pwd", &["/"]),
+    line(0, "swish -c 'cd scopes ; pwd'", &["/scopes"]),
+    line(0, "pwd", &["/"]),
+    // **The child's status is the line's**, as a scoped block's is its last command's: the
+    // connectors around `swish -c` read the child, not the parent that waited for it.
     line(
         0,
-        "swish -c ls",
-        &["reserved for an isolated child", "not built yet"],
+        "swish -c 'echo from the child' && echo after",
+        &["from the child", "after"],
     ),
+    line(
+        0,
+        "swish -c 'cd nowhere' || echo failed",
+        &["no such name in this directory", "failed"],
+    ),
+    // **A child cannot isolate again**: nobody waits for a grandchild, so the child says so itself
+    // rather than starting one whose answer would go to a parent that has already reported.
+    line(
+        0,
+        "swish -c 'swish -c \"echo nested\"'",
+        &["an isolated child cannot isolate again"],
+    ),
+    // **A child that stands below the root cannot grant a directory**: every caretaker the spawn
+    // service builds descends from the root it holds, so a name the child means inside its own
+    // subtree would resolve in the root's. Refused with the reason, nothing spawned, and the file
+    // it named is still there.
+    line(0, "echo keep > scopes/victim", &[]),
+    line(
+        0,
+        "cd scopes ; swish -c 'rm victim' || echo failed",
+        &[
+            "could not spawn (an isolated child below the namespace root cannot grant a directory)",
+            "failed",
+        ],
+    ),
+    line(0, "cd /", &[]),
+    line(0, "ls scopes", &["victim"]),
 ];

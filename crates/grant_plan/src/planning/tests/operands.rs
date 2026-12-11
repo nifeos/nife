@@ -543,3 +543,17 @@ fn the_isolation_form_carries_one_whole_command_line() {
     assert_eq!(isolate_tail(b"swishy -c ls"), None);
     assert_eq!(isolate_tail(b"echo swish"), None);
 }
+
+/// **A line inside a line keeps its own quotes**: the child's line is parsed by the child, so a
+/// quoted word in it survives the parent's reading. `swish -c 'swish -c "echo nested"'` is the
+/// nested form, one word for the child and then one word for the grandchild it refuses to start.
+#[test]
+fn a_quoted_word_inside_the_quoted_line_survives_the_parent() {
+    let tail = isolate_tail(b"swish -c 'swish -c \"echo nested\"'").expect("the line names swish");
+    let inner = isolate_operand(tail).expect("one quoted word");
+    assert_eq!(inner, b"swish -c \"echo nested\"");
+    assert_eq!(
+        isolate_operand(&inner[b"swish ".len()..]),
+        Ok(&b"echo nested"[..])
+    );
+}

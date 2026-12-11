@@ -779,12 +779,17 @@ pub const IMAGE_PAGE: u64 = 4096;
 /// it with every right, so the child's heap, its pipes and any `--mem` it grants come from memory
 /// that is the parent's; destroying the child's subtree returns what is left.
 ///
-/// 128 is the parent's own allowance for `--mem` grants and pipes ([`SHELL_BUDGET_PAGES`]'s first
-/// term), which leaves the shell's 8-page heap and page tables comfortably inside it. A line that
-/// asks for more than its child holds is refused by the child's own split, not by this number.
+/// Counted from what a shell spends the day it starts, since every page a child can reach comes out
+/// of this one split: its 32 KiB heap and that heap's tables (about ten pages), the image window's
+/// page tables (33, once a shell, and every page a line's arguments and grant travel on is written
+/// through that window), the exit endpoint a held job reports on, and the region of a
+/// directory-granted held job ([`crate::DIRECTORY_JOB_REGION_PAGES`], 98) comes to about 146. 192
+/// is that with room for a redirection or a `--mem` grant. A child given less than 146 fails the
+/// first line that runs a program with a directory grant, saying its budget is spent; a split of
+/// 128 was measured doing exactly that under QEMU (2026-12-11 UTC).
 ///
 /// Name: provisional.
-pub const SHELL_CHILD_BUDGET_PAGES: u64 = 128;
+pub const SHELL_CHILD_BUDGET_PAGES: u64 = 192;
 
 /// **Where an isolated child shell reads the command line it was started with** (milestone 52):
 /// [`SHELL_CHILD_SLOTS`]'s arguments, one `moho_abi::program_argument` page mapped read-only. The
