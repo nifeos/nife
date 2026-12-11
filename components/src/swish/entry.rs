@@ -38,6 +38,19 @@ pub(super) const ROLE_TIMING: u64 = 5;
 /// Provisional name.
 pub(super) const ROLE_TWO_TREES: u64 = 6;
 
+/// **The isolated child shell** (milestone 52, DECISIONS §160): no terminal and no prompt, a byte
+/// sink at slot 0, its own spawn, result, budget, directory and status slots
+/// ([`spawn_protocol::SHELL_CHILD_SLOTS`]), and one command line on its argument page to run and
+/// report. The number is the spawn protocol's ([`spawn_protocol::SHELL_CHILD_ROLE`]), which the
+/// service also reads when it starts this program.
+pub(super) const ROLE_CHILD: u64 = spawn_protocol::SHELL_CHILD_ROLE;
+
+/// **Whether this process is an isolated child** (milestone 52), set once when it is started in
+/// [`ROLE_CHILD`] and read where a line would isolate again: a child cannot isolate, so its
+/// `swish -c` is a refusal it prints itself rather than a second child nobody is waiting for.
+pub(super) static IS_CHILD: core::sync::atomic::AtomicBool =
+    core::sync::atomic::AtomicBool::new(false);
+
 user_mode_runtime::program_entry!(start);
 
 /// **The heads of this system's boot lines**, of which the shell prints the banner; the kernel and
@@ -85,6 +98,10 @@ fn start(role: u64, arg: u64, clock: u64) -> ! {
         ROLE_REDIRECT => redirecting(arg),
         ROLE_TIMING => timing(),
         ROLE_TWO_TREES => two_trees(arg),
+        ROLE_CHILD => {
+            IS_CHILD.store(true, core::sync::atomic::Ordering::Relaxed);
+            child_shell(arg)
+        }
         _ => interactive(arg),
     }
 }
@@ -147,4 +164,63 @@ pub(super) fn interactive(rights: u64) -> ! {
         }
         dispatch_line(&mut nav, &line[..n]);
     }
+}
+
+/// **An isolated child shell** (milestone 52, DECISIONS §160): the program `swish -c '<line>'`
+/// starts. It holds no terminal, so everything it prints goes to the sink adapter at slot 0
+/// ([`SINK_MODE`]), and it holds no clock slot, so `date` and `uptime` are told the service's
+/// clock when it spawns them rather than this shell's. It runs the one line on its argument page
+/// ([`spawn_protocol::SHELL_ARGUMENTS_PAGE`]) through the same [`dispatch_line`] the prompt uses,
+/// then sends that line's status on its status slot and ends its stream. `rights` is the directory
+/// rights its caretaker carries, told at `START` as in every other role, and its directory is that
+/// caretaker at [`DIR_TERMINAL`], so the parent's standing directory is this child's `/`.
+pub(super) fn child_shell(rights: u64) -> ! {
+    SINK_MODE.store(true, core::sync::atomic::Ordering::Relaxed);
+    // SAFETY: the spawn service maps the argument page read-only at SHELL_ARGUMENTS_PAGE before
+    // this child runs, and nothing unmaps it in this process.
+    let page = unsafe {
+        &*(spawn_protocol::SHELL_ARGUMENTS_PAGE
+            as *const [u8; moho_abi::program_argument::PAGE_BYTES])
+    };
+    let Some(line) = moho_abi::program_argument::ArgumentPage::parse(page)
+        .ok()
+        .and_then(|args| args.first())
+    else {
+        refused();
+        print(b"  swish -c: no command line was given to this child\n");
+        child_finish(Status::Refused);
+    };
+    let mut nav = Nav::rooted_at(DIR_TERMINAL, rights);
+    // **A trailing `&` is refused before anything runs.** A background job here would be held in
+    // this child's region and budget, both of which die with it, so the job would stop mid-run
+    // when the child ends its line. The parent's prompt would keep it and wait on `wait`; a child
+    // has no later line to wait on, so it refuses rather than stranding one.
+    if sequence::background(line).is_some() {
+        refused();
+        print(b"  swish -c: a background job does not survive a child shell; nothing was run\n");
+        child_finish(Status::Refused);
+    }
+    dispatch_line(&mut nav, line);
+    child_finish(last());
+}
+
+/// **End an isolated child**: its status on the status slot, end of stream on the sink, then exit.
+/// The status goes first because it is the word the parent is parked on; the stream's end is what
+/// the sink adapter reads to know this child's output is complete. A child that faults instead
+/// sends neither, and the service answers the parent for it
+/// ([`spawn_protocol::SHELL_CHILD_FAILED`]).
+fn child_finish(status: Status) -> ! {
+    send(
+        spawn_protocol::SHELL_CHILD_SLOTS.status,
+        status.code(),
+        0,
+        0,
+    );
+    send(
+        spawn_protocol::SHELL_CHILD_SLOTS.sink,
+        moho_abi::byte_sink::end_of_stream(),
+        0,
+        0,
+    );
+    exit();
 }

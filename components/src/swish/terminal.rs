@@ -34,9 +34,25 @@ pub(super) const OUT_WINDOW: MappedWindow =
 pub(super) const LINE_WINDOW: MappedWindow =
     unsafe { MappedWindow::new(LINE_VA, user_mode_runtime::mapped_window::PAGE_BYTES) };
 
+/// **Whether this process prints through a byte sink instead of the terminal** (milestone 52): an
+/// isolated child shell (`swish -c`) is started with no terminal of its own, only the terminal's
+/// sink adapter at slot 0, so its `print` sends `byte_sink` messages there and never sets up the
+/// shared output page. Set once, at [`start`](crate::entry), before anything is printed. `Relaxed`,
+/// the shell's one thread being the whole story.
+pub(super) static SINK_MODE: core::sync::atomic::AtomicBool =
+    core::sync::atomic::AtomicBool::new(false);
+
 /// Print through the terminal: write the text into the shared page, CALL `Operation::WRITE`. The reply
-/// means the bytes are on the wire and the page is ours again.
+/// means the bytes are on the wire and the page is ours again. In sink mode (an isolated child,
+/// milestone 52) the same bytes go as `byte_sink` messages on slot 0 instead, each `SEND` completing
+/// when the sink adapter takes it.
 pub(super) fn print(s: &[u8]) {
+    if SINK_MODE.load(core::sync::atomic::Ordering::Relaxed) {
+        for words in moho_abi::byte_sink::pack_chunks(s) {
+            send(TERM, words.word_zero, words.word_one, words.word_two);
+        }
+        return;
+    }
     let n = s.len().min(4096);
     stage(s, n);
     call(

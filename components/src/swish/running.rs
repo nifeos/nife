@@ -16,7 +16,7 @@ use super::*;
 /// what to do), DECISIONS §170): one page per pipeline stage at the bottom of [`IMAGE_WINDOW`], below
 /// the grant pages and the image, so their page tables come from [`IMAGE_TABLE_PAGES`] as the image's
 /// do.
-const ARGV_VA: u64 = IMAGE_WINDOW;
+pub(super) const ARGV_VA: u64 = IMAGE_WINDOW;
 /// **And the window a stage's grant page is written through** (milestone 205's designation half,
 /// milestone 1122 (every name travels on a page)): one page per stage, above the argv pages and
 /// below [`IMAGE_VA`], so [`IMAGE_TABLE_PAGES`] pays for these tables too.
@@ -54,7 +54,7 @@ pub(super) fn assemble_argv(cmd: &[u8], stage: usize) -> Result<Argv, Option<Err
 
 /// **A fresh one-page region and its frame, mapped read/write at `va`**, or `None` if this shell's
 /// budget cannot pay for it. What an argv and a grant page are each written on.
-fn fresh_page(va: u64) -> Option<Argv> {
+pub(super) fn fresh_page(va: u64) -> Option<Argv> {
     if !prime_image_window() {
         return None;
     }
@@ -194,7 +194,7 @@ fn grant_page(
 /// name travels on a page)). Window 0 is free, since no line is being started while a vouch is
 /// asked. `None` when the budget cannot pay for the page or the name is longer than a page
 /// carries, which [`vouched_name`](grant_plan::vouched_name) has already ruled out.
-fn name_page(name: &[u8]) -> Option<Argv> {
+pub(super) fn name_page(name: &[u8]) -> Option<Argv> {
     let page = fresh_page(SET_VA)?;
     // SAFETY: `SET_VA` is one page this shell just mapped read/write, fresh, and nothing else
     // reaches it until the frame is sent; the borrow ends before this function returns.
@@ -1328,6 +1328,8 @@ fn plain_request(
             graphics: program == Program::GraphicalTerminal,
             keyboard: false,
             held: held.is_some(),
+            // A program line never asks for an isolated child; only `swish -c` does.
+            shell_child: false,
         },
     )
 }

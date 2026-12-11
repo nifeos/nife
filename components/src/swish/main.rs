@@ -64,6 +64,7 @@ use user_mode_runtime::{
 // are how a module names what a sibling lends it with `pub(super)`.
 mod capabilities;
 mod held;
+mod isolation;
 mod jobs;
 mod navigation;
 mod pipeline;
@@ -89,6 +90,7 @@ mod wiring;
 
 use commands::*;
 use directory::*;
+use isolation::*;
 use running::*;
 use status::*;
 use terminal::*;
