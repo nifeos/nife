@@ -67,6 +67,13 @@
 #
 # # BUGS
 #
+# **The wrapper exits on TERM without waiting for its child.** Its trap sends TERM down the
+# child's tree and exits 143 at once, so a caller that waits on the wrapper (the continuous fuzz
+# supervisor's stop) can see it end while a build that is slow to die is still running, orphaned for
+# up to its own shutdown time. Under systemd the control group's stop covers the gap. Waiting for the
+# child here, with a bound and a KILL after it, would close it; every caller's stop time would then
+# include the child's.
+#
 # **A SIGKILL to the killer defeats all of it, and nothing on macOS can fix that.** SIGKILL
 # is not trappable, and macOS has no `prctl(PR_SET_PDEATHSIG)`, so a supervisor that is shot
 # in the head cannot hand off. `kill -9` on a whole process group is the realistic way to hit
