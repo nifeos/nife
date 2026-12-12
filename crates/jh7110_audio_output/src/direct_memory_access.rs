@@ -100,7 +100,7 @@ const fn channel_register(channel: u32, offset: usize) -> usize {
 /// Name: provisional.
 #[doc(alias = "CH_SAR")]
 #[must_use]
-pub const fn channel_source_address(channel: u32) -> usize {
+pub const fn channel_source_physical_address(channel: u32) -> usize {
     channel_register(channel, 0x000)
 }
 
@@ -417,8 +417,9 @@ impl LoopingChain {
         }
     }
 
-    /// **The block the engine is reading**, from `source_address`, the value of the channel's
-    /// source address ([`channel_source_address`]); `None` for an address outside the ring.
+    /// **The block the engine is reading**, from `source_physical_address`, the value of the
+    /// channel's source address ([`channel_source_physical_address`]); `None` for an address
+    /// outside the ring.
     ///
     /// An address inside block `i` past its first frame is block `i`. An address on the boundary
     /// between two blocks is the earlier of them: the engine may have read the last frame of the
@@ -430,13 +431,13 @@ impl LoopingChain {
     ///
     /// Name: provisional.
     #[must_use]
-    pub const fn block_in_flight(&self, source_address: u64) -> Option<u32> {
+    pub const fn block_in_flight(&self, source_physical_address: u64) -> Option<u32> {
         let block_bytes = self.block_frames as u64 * 4;
         let ring_bytes = self.blocks as u64 * block_bytes;
-        if source_address < self.ring || source_address > self.ring + ring_bytes {
+        if source_physical_address < self.ring || source_physical_address > self.ring + ring_bytes {
             return None;
         }
-        let offset = source_address - self.ring;
+        let offset = source_physical_address - self.ring;
         if offset == 0 {
             return Some(0);
         }
@@ -562,7 +563,7 @@ mod tests {
     }
 
     #[test]
-    fn the_source_address_names_the_block_being_read() {
+    fn the_source_physical_address_names_the_block_being_read() {
         let chain = chain();
         let ring = REGION + 0x1000;
         let block = 960 * 4;
@@ -578,7 +579,7 @@ mod tests {
         assert_eq!(chain.block_in_flight(ring + 8 * block), Some(7));
         assert_eq!(chain.block_in_flight(ring + 8 * block + 4), None);
         assert_eq!(chain.block_in_flight(ring - 4), None);
-        assert_eq!(channel_source_address(0), 0x100);
+        assert_eq!(channel_source_physical_address(0), 0x100);
     }
 
     #[test]

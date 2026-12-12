@@ -335,7 +335,7 @@ impl Driver {
             engine::channel_interrupt_clear(CHANNEL),
             engine::INTERRUPT_BLOCK_DONE,
         );
-        let source = engine_read(engine::channel_source_address(CHANNEL));
+        let source = engine_read(engine::channel_source_physical_address(CHANNEL));
         let finished = match session.chain.block_in_flight(source) {
             Some(slot) => session.ring.engine_at(slot),
             None => ring::Finished {
