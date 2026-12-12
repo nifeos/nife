@@ -1,6 +1,6 @@
 //! **The bring-up sequence** over an injected register bus, in the order NetBSD's
 //! `jh7110_pcie.c` (revision 1.3) uses: its `jh7110_pcie_host_init`, then its
-//! `jh7110_pcie_atr_init`. See `nifeos/record:notes/jh7110-pci-express.md`.
+//! `jh7110_pcie_atr_init`.
 //!
 //! Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex.
 
@@ -278,8 +278,8 @@ fn disable_functions_one_to_three(registers: &mut dyn Registers, glue_base: u32)
     );
 }
 
-/// The bridge made a root port: enabled, BARs zero, the bridge class, latency tolerance reporting
-/// (LTR) reception off, 64-bit prefetchable windows.
+/// The bridge made a root port: enabled, base address registers zero, the bridge class, latency
+/// tolerance reporting (LTR) reception off, 64-bit prefetchable windows.
 fn bridge_as_root_port(registers: &mut dyn Registers) {
     update(
         registers,

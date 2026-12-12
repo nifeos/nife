@@ -110,7 +110,7 @@ impl Simulated {
         )
     }
 
-    fn reset_pin_driven_low(&self) -> bool {
+    fn is_reset_pin_driven_low(&self) -> bool {
         let (word, shift) = gpio::word_and_shift(self.reset_pin);
         let enable = (self.word(Block::GeneralPurposeInputOutput, gpio::OUTPUT_ENABLE + word)
             >> shift)
@@ -120,7 +120,7 @@ impl Simulated {
         enable == gpio::DRIVE && level == gpio::LOW
     }
 
-    fn physical_layer_in_pci_express_mode(&self) -> bool {
+    fn is_physical_layer_in_pci_express_mode(&self) -> bool {
         let tuned = self.word(Block::PhysicalLayer, physical_layer::OSCILLATOR_GAIN_LEVEL)
             == physical_layer::OSCILLATOR_GAIN_FINE_TUNE_LEVEL
             && self.word(
@@ -145,16 +145,16 @@ impl Simulated {
     /// What the hardware would need before training: the PHY in PCI Express mode, the glue saying
     /// root port with a reference clock, clocks on, the bridge a root port, `PERST#` held for
     /// [`crate::RESET_HOLD_MILLISECONDS`] and then released.
-    fn may_train(&self) -> bool {
+    fn can_train(&self) -> bool {
         self.device_fitted
-            && self.physical_layer_in_pci_express_mode()
+            && self.is_physical_layer_in_pci_express_mode()
             && self.clocks_on
             && self.glue_word(glue::ROOT_PORT) & glue::ROOT_PORT_NOT_ENDPOINT != 0
             && self.glue_word(glue::WRITE_CHANNEL) & glue::REFERENCE_CLOCK_SOURCE_MASK
                 == glue::REFERENCE_CLOCK_SOURCE
             && self.word(Block::Bridge, bridge::GENERAL_SETTINGS) & bridge::ROOT_PORT_ENABLE != 0
             && self.reset_was_held_long_enough
-            && !self.reset_pin_driven_low()
+            && !self.is_reset_pin_driven_low()
     }
 
     fn configuration_decodes(&self) -> bool {
@@ -238,7 +238,7 @@ impl Simulated {
             0x00 => 0x0100_1556,
             0x08 => self.word(Block::Bridge, bridge::ID_CLASS_AND_REVISION),
             0x0c => u32::from(pci_configuration_space::HEADER_TYPE_BRIDGE) << 16,
-            // Hidden: the root port's BARs are not offered on bus 0, as FreeBSD's
+            // Hidden: the root port's base address registers are not offered on bus 0, as FreeBSD's
             // `jh7110_pcie_read_config` hides them. FreeBSD answers all ones there; this answers
             // zero, a BAR that decodes nothing, so a walk sizes no window behind it.
             0x10 | 0x14 => 0,
@@ -291,7 +291,7 @@ impl Registers for Simulated {
         self.events.push(Event::Write(block, offset, value));
         self.words.insert((block, offset), value);
         if block == Block::GeneralPurposeInputOutput {
-            if self.reset_pin_driven_low() {
+            if self.is_reset_pin_driven_low() {
                 if self.reset_held.is_none() {
                     self.reset_held = Some(0);
                     self.reset_was_held_long_enough = false;
@@ -308,7 +308,7 @@ impl Registers for Simulated {
         if let Some(held) = self.reset_held.as_mut() {
             *held += milliseconds;
         }
-        if self.may_train() {
+        if self.can_train() {
             self.link_trained = true;
         }
     }
