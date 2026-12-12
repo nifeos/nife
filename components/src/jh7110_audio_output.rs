@@ -26,10 +26,10 @@
 //!   format it can").
 //! - **`STOP` and `CLOSE` halt at the first poll after the block playing finished**, so up to one
 //!   poll's worth of the next block reaches the converter before the halt.
-//! - **A channel still enabled 50 ms after a halt is answered `InputOutputError`**, which the
-//!   contract does not list, as is every `START` until it reads idle.
-//! - **A refused timer arm leaves the driver deaf** until the holder's next request; what waits is
-//!   answered at once, a `WRITE` with `InputOutputError`.
+//! - **A channel still enabled 50 ms after a halt is answered `InputOutputError`**, and so is
+//!   every `START` until it reads idle, even after the holder closes and opens again.
+//! - **A refused timer arm ends the stream** rather than trying the arm again. Nothing would wake
+//!   the driver for the engine, so it halts and answers `InputOutputError`.
 //! - **One waiting request of the holder at a time.** While a write, stop or close waits, the
 //!   holder's other requests but `POSITION` are refused with `BadState`, which only a holder with
 //!   two threads can meet.
@@ -142,6 +142,9 @@ struct Session {
     chain: LoopingChain,
     waiting_write: Option<WaitingWrite>,
     waiting_halt: Option<WaitingHalt>,
+    /// An `InputOutputError` ended the stream (§337 (the audio-out contract)): the holder's
+    /// requests but `POSITION` and `CLOSE` are answered `InputOutputError` until it closes.
+    failed: bool,
 }
 
 struct Driver {
@@ -219,13 +222,6 @@ impl Driver {
             }
         };
         let holder = self.session.as_ref().map(|s| s.badge);
-        // A refused arm left nothing to wake the driver: catch up on the engine now, and arm again.
-        if holder == Some(message.badge)
-            && !self.armed
-            && self.session.as_ref().is_some_and(|s| s.ring.is_running())
-        {
-            self.poll();
-        }
         let words = match request {
             Request::VersionQuery => (ServedVersions::current_only(audio::VERSION).word(), 0),
             Request::Open {
@@ -302,6 +298,7 @@ impl Driver {
             chain,
             waiting_write: None,
             waiting_halt: None,
+            failed: false,
         });
         opened.words()
     }
@@ -324,6 +321,11 @@ impl Driver {
                     .expect("the ring holds both counts below 2^63")
                     .words()
             }
+            Request::Close if session.failed => {
+                self.session = None;
+                (0, 0)
+            }
+            _ if session.failed => refusal(Code::InputOutputError),
             _ if waiting => refusal(Code::BadState),
             Request::Write { frames, .. } => return session.write(answer, frames),
             Request::Start if running => refusal(Code::BadState),
@@ -331,7 +333,13 @@ impl Driver {
             Request::Start => {
                 session.start();
                 self.armed = arm();
-                (0, 0)
+                if self.armed {
+                    (0, 0)
+                } else {
+                    // Nothing would wake the driver for the engine: the stream is over.
+                    self.stuck |= session.end().is_err();
+                    refusal(Code::InputOutputError)
+                }
             }
             Request::Stop if !running => refusal(Code::BadState),
             Request::Stop | Request::Close if running => {
@@ -402,7 +410,7 @@ impl Driver {
     }
 
     /// Halt for a waiting `STOP` or `CLOSE` and answer it: `InputOutputError` when the channel did
-    /// not go idle, and then the session stays, so the holder can still `CLOSE`.
+    /// not go idle, which ends the stream, and then the session stays, so the holder can `CLOSE`.
     fn finish_halt(&mut self, halt: WaitingHalt) {
         let session = self.session.as_mut().expect("a waiting halt has a session");
         let (r0, r1) = match session.halt() {
@@ -414,21 +422,28 @@ impl Driver {
             }
             Err(StillRunning) => {
                 self.stuck = true;
+                session.failed = true;
                 refusal(Code::InputOutputError)
             }
         };
         reply(halt.reply, r0, r1);
     }
 
-    /// The poll timer could not be armed, so nothing will wake the driver for the engine: answer
-    /// what waits on it now rather than leave its caller blocked for good.
+    /// The poll timer could not be armed, so nothing will wake the driver for the engine. A
+    /// waiting `STOP` or `CLOSE` is answered by halting now; otherwise the stream is over: halt
+    /// it, and answer a waiting `WRITE` with `InputOutputError` rather than leave its caller
+    /// blocked for good.
     fn deaf(&mut self) {
         let Some(session) = self.session.as_mut() else {
             return;
         };
         if let Some(halt) = session.waiting_halt.take() {
             self.finish_halt(halt);
-        } else if let Some(waiting) = session.waiting_write.take() {
+            return;
+        }
+        let waiting = session.waiting_write.take();
+        self.stuck |= session.end().is_err();
+        if let Some(waiting) = waiting {
             let (r0, r1) = refusal(Code::InputOutputError);
             reply(waiting.reply, r0, r1);
         }
@@ -490,6 +505,17 @@ impl Session {
         );
         for (offset, value) in self.chain.start() {
             engine_write(offset, value);
+        }
+    }
+
+    /// End the stream on an `InputOutputError` (§337 (the audio-out contract)): halt it if it
+    /// plays, and answer the holder's later requests but `POSITION` and `CLOSE` with the same code.
+    fn end(&mut self) -> Result<(), StillRunning> {
+        self.failed = true;
+        if self.ring.is_running() {
+            self.halt()
+        } else {
+            Ok(())
         }
     }
 

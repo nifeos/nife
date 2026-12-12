@@ -688,6 +688,10 @@ path = "src/graphical_terminal.rs"
 test = false
 bench = false
 
+# The register numbers and domains the clock and reset answer's tests build their fake windows from.
+[dev-dependencies]
+jh7110_clock_and_reset = "0.1.0"
+
 [lints]
 workspace = true
 
@@ -717,7 +721,7 @@ boot_ladder = { version = "0.1.0", path = "../crates/boot_ladder" }
 # What `boot_self_test` and the kernel pass between the two halves of the boot self-test.
 self_test_contract = { version = "0.1.0", path = "../crates/self_test_contract" }
 # `unstable` builds the reboot object, whose reasons `reboot` prints (decision 1128 step 10).
-moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "a2b2696016a8c7db8cef9f1029db5288bc4a18fd", features = ["unstable"] }
+moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "a2bfe3e058c533f8bb0bfeedac98a8ab8ee0367f", features = ["unstable"] }
 caretaker_start_conventions = { version = "0.1.0", path = "../crates/caretaker_start_conventions" }
 # Named here so the first cut's `carry_interfaces!` lists can read these interfaces' ids and
 # versions (milestone 956 (the linked interfaces carry checkable versions)); each program already
@@ -779,9 +783,11 @@ slabtop = { version = "0.1.0", path = "../crates/slabtop" }
 machine_statistics_contract = { version = "0.1.0", path = "../crates/machine_statistics_contract" }
 uptime = { version = "0.1.0", path = "../crates/uptime" }
 static_elf = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/static_elf", rev = "f71cf3405824b9a0a0942b8b34ca79a1c5f6a432" }
-# The JH7110's clock and reset device table, walk and request dispatch, host-tested in its own
-# crate; jh7110_clock_and_reset.rs is the volatile shell of register stores over it.
+# The JH7110's clock and reset device table and walk, host-tested in its own crate;
+# jh7110_clock_and_reset.rs is the volatile shell of register stores over it, and the library's
+# jh7110_clock_and_reset_answer the wire's dispatch, on the words the contract crate defines.
 jh7110_clock_and_reset_devices = { version = "0.1.0", path = "../crates/jh7110_clock_and_reset_devices" }
+jh7110_clock_and_reset_contract = { version = "0.1.0", path = "../crates/jh7110_clock_and_reset_contract" }
 # The DesignWare I2C master's sequence, host-tested in its own crate; power_management_chip_route.rs
 # is the volatile shell over it.
 designware_inter_integrated_circuit = { version = "0.1.0", path = "../crates/designware_inter_integrated_circuit" }

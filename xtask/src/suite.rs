@@ -123,6 +123,94 @@ impl ArchLegs {
     }
 }
 
+/// Which of the x86_64 leg's machines a run boots: `pvh` (QEMU's PVH loader, the whole suite and
+/// the one test behind a PCIe root port), `amd-vi` (the whole suite again with AMD-Vi in place of
+/// VT-d), `firmware-tour` (the boot tour under OVMF) and `firmware-suite` (the suite under OVMF).
+/// No `--x86-machines` means all four, so a plain `script/test` cannot lose a machine by forgetting
+/// a flag. CI runs the leg as two jobs because in one it ran past 85% of its 20-minute budget
+/// (`script/ci-build`'s `test-x86_64-*` rows). Name: provisional (lane
+/// lane/split-test-and-cpu-matrix-shards, 2026-12-12 UTC).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct X86Machines {
+    pvh: bool,
+    amd_vi: bool,
+    firmware_tour: bool,
+    firmware_suite: bool,
+}
+
+impl X86Machines {
+    const ALL: X86Machines = X86Machines {
+        pvh: true,
+        amd_vi: true,
+        firmware_tour: true,
+        firmware_suite: true,
+    };
+
+    /// `--x86-machines`'s value: one machine or a comma-separated list. A name that is not a
+    /// machine, or an empty entry, is an error naming it, so a typo cannot quietly drop one.
+    fn parse_list(value: &str) -> Result<X86Machines, String> {
+        let mut machines = X86Machines {
+            pvh: false,
+            amd_vi: false,
+            firmware_tour: false,
+            firmware_suite: false,
+        };
+        for name in value.split(',') {
+            match name {
+                "pvh" => machines.pvh = true,
+                "amd-vi" => machines.amd_vi = true,
+                "firmware-tour" => machines.firmware_tour = true,
+                "firmware-suite" => machines.firmware_suite = true,
+                other => {
+                    return Err(format!(
+                        "--x86-machines {other:?} is not a machine (pvh, amd-vi, firmware-tour or firmware-suite, or a \
+                         comma-separated list of them)"
+                    ));
+                }
+            }
+        }
+        Ok(machines)
+    }
+
+    /// Whether a booted suite wrote the leg's disks, which the post-run checks read back.
+    fn runs_a_suite(self) -> bool {
+        self.pvh || self.amd_vi
+    }
+}
+
+/// `--x86-machines`, read with the legs it constrains. `None` after saying why it cannot go with
+/// them: it names machines of the x86_64 leg, so it needs `--arch x86_64` alone, and `--test`,
+/// `--image` and `--hvf` already narrow a run to one boot of one machine.
+fn x86_machines_from_flags(legs: ArchLegs, hvf: bool, filtered: bool) -> Option<X86Machines> {
+    let Some(value) = flag_value("--x86-machines") else {
+        return Some(X86Machines::ALL);
+    };
+    if std::env::var_os("NIFE_IOMMU").is_some() {
+        eprintln!(
+            "test: --x86-machines does not combine with NIFE_IOMMU, which replaces the AMD-Vi \
+             boot and would leave the run nothing to boot"
+        );
+        return None;
+    }
+    if legs != ArchLegs::X86_64 {
+        eprintln!(
+            "test: --x86-machines names the x86_64 leg's machines, so it needs --arch x86_64 alone"
+        );
+        return None;
+    }
+    if hvf || filtered || flag_value("--image").is_some() {
+        eprintln!("test: --x86-machines does not combine with --test, --image or --hvf");
+        return None;
+    }
+    match X86Machines::parse_list(&value) {
+        Ok(machines) => Some(machines),
+        Err(why) => {
+            eprintln!("test: {why}");
+            None
+        }
+    }
+}
+
 /// Every word `test` reads. `--arch` is a list here, parsed by [`ArchLegs::parse_list`].
 const TEST_FLAGS: &[Flag] = &[
     Flag::Value("--arch"),
@@ -133,6 +221,7 @@ const TEST_FLAGS: &[Flag] = &[
     Flag::Value("--test"),
     Flag::Value("--repeat"),
     Flag::Value("--image"),
+    Flag::Value("--x86-machines"),
 ];
 
 /// Host tests first, then each architecture's kernel under QEMU, the boot tour on a screen and the
@@ -143,9 +232,10 @@ const TEST_FLAGS: &[Flag] = &[
 /// ([`hvf_kernel_leg`], nifeos/record:notes/hvf-leg.md) and refuses `--cpu`; `--test <substring>` runs matching
 /// kernel tests on every leg (§19), skips the host pass, the image checks and the referees'
 /// verdicts, and fails when nothing matches; `--repeat <N>` repeats that selection in one boot;
-/// `--host-only` runs the host pass and boots nothing.
+/// `--host-only` runs the host pass and boots nothing; `--x86-machines pvh|amd-vi|firmware-tour|firmware-suite[,...]`
+/// boots only those machines of the x86_64 leg, and needs `--arch x86_64`.
 /// Callers: `script/cpu-matrix` (`--arch`, `--cpu`; nifeos/record:notes/cpu-models.md) and `script/ci-build`
-/// (`--hvf`, an `--arch` list, `--no-host`, `--host-only`). See nifeos/record:notes/xtask-test.md for each flag's
+/// (`--hvf`, an `--arch` list, `--no-host`, `--host-only`, `--x86-machines`). See nifeos/record:notes/xtask-test.md for each flag's
 /// reasons.
 pub(crate) fn test() -> bool {
     // An exception to `Words`' rung, and a foot gun: the flags are checked here but still read
@@ -172,6 +262,9 @@ pub(crate) fn test() -> bool {
     if !image_flag_is_acceptable(filter.is_some(), hvf) {
         return false;
     }
+    let Some(x86_machines) = x86_machines_from_flags(legs, hvf, filter.is_some()) else {
+        return false;
+    };
     if !export_test_repeat(filter.as_deref()) {
         return false;
     }
@@ -211,7 +304,7 @@ pub(crate) fn test() -> bool {
     // through `isa-debug-exit`.
     // It runs last and sets its own archive, disk and NIC, since the earlier legs leave theirs in
     // the environment. nifeos/record:notes/xtask-test.md has what it builds and attaches.
-    if legs.x86_64() && !x86_64_suite(filter.is_some()) {
+    if legs.x86_64() && !x86_64_suite(filter.is_some(), x86_machines) {
         return false;
     }
     // The boot tour on a `ramfb` for the two boards, milestone 243 (a machine with no serial port):
@@ -227,7 +320,11 @@ pub(crate) fn test() -> bool {
             return false;
         }
     }
-    images_after_the_run(legs, filter.is_some() || flag_value("--image").is_some())
+    images_after_the_run(
+        legs,
+        x86_machines,
+        filter.is_some() || flag_value("--image").is_some(),
+    )
 }
 
 /// `--image kernel|system`: run one of a leg's two test images. A kernel mutant is run against the
@@ -403,6 +500,7 @@ fn host_pass_alone_passes() -> bool {
         "--test",
         "--image",
         "--repeat",
+        "--x86-machines",
     ] {
         let joined = format!("{flag}=");
         if std::env::args().any(|a| a == flag || a.starts_with(&joined)) {
@@ -874,7 +972,7 @@ fn riscv64_suite(filtered: bool) -> bool {
 
 /// **The x86_64 leg**: its archive and images, both test images, and then the same kernel on three
 /// other machines: a PCIe root port, AMD-Vi, and real firmware.
-fn x86_64_suite(filtered: bool) -> bool {
+fn x86_64_suite(filtered: bool, machines: X86Machines) -> bool {
     eprintln!();
     eprintln!(
         "--- kernel tests, x86_64 (QEMU q35, {}) ---",
@@ -935,7 +1033,11 @@ fn x86_64_suite(filtered: bool) -> bool {
     unsafe { std::env::set_var("NIFE_X86_FIXTURES_REQUIRED", "1") };
     // The kernel's unit tests, then the system suite (milestone 609 (the system tests leave the
     // kernel crate)).
-    if filtered {
+    if !machines.pvh {
+        eprintln!(
+            "--- kernel and system tests, x86_64 on the PVH machine: SKIPPED by --x86-machines ---"
+        );
+    } else if filtered {
         if !filtered_leg("x86_64", X86_TARGET) {
             return false;
         }
@@ -956,10 +1058,14 @@ fn x86_64_suite(filtered: bool) -> bool {
     // `--image` runs one image and none of the other machines below, for the same reason a filter
     // does not.
     let narrowed = filtered || flag_value("--image").is_some();
-    if !narrowed && !x86_64_behind_a_root_port() {
+    if machines.pvh && !narrowed && !x86_64_behind_a_root_port() {
         return false;
     }
-    if !narrowed && std::env::var_os("NIFE_IOMMU").is_none() && !x86_64_on_amd_vi() {
+    if machines.amd_vi
+        && !narrowed
+        && std::env::var_os("NIFE_IOMMU").is_none()
+        && !x86_64_on_amd_vi()
+    {
         return false;
     }
     // **And the same kernel started by real firmware** (milestone 87). The suite above rides
@@ -968,7 +1074,9 @@ fn x86_64_suite(filtered: bool) -> bool {
     // It is the tour rather than the suite, and that is a cost decision stated where it is
     // paid: the tour is ten seconds and covers the whole boot path, where re-running 200 tests
     // under a second firmware buys coverage of the tests rather than of the firmware.
-    if !uefi_boot() {
+    if !machines.firmware_tour {
+        eprintln!("--- boot tour under OVMF, x86_64: SKIPPED by --x86-machines ---");
+    } else if !uefi_boot() {
         return false;
     }
     // **And the suite itself under that firmware** (milestone 195). The line above boots the
@@ -976,7 +1084,9 @@ fn x86_64_suite(filtered: bool) -> bool {
     // with `test_main()` on the end of the same tour. It costs a second firmware boot and buys
     // the claim the tour cannot make: that the 200 tests pass on a memory map, an ACPI root and
     // a PCIe window that came from firmware.
-    if !uefi_test() {
+    if !machines.firmware_suite {
+        eprintln!("--- suite under OVMF, x86_64: SKIPPED by --x86-machines ---");
+    } else if !uefi_test() {
         return false;
     }
     true
@@ -1068,7 +1178,7 @@ fn x86_64_on_amd_vi() -> bool {
 /// crash test runs on x86_64 (the twins in `filesystem_tests` and `riscv64_virtual_io_tests` are cfg-gated
 /// to their ISAs), so after an x86_64 leg the crash check is skipped: a check whose subject did not
 /// happen is worse than no check. See nifeos/record:notes/xtask-test.md.
-fn images_after_the_run(legs: ArchLegs, filtered: bool) -> bool {
+fn images_after_the_run(legs: ArchLegs, x86_machines: X86Machines, filtered: bool) -> bool {
     // **Not under a filter** (milestone 210 (no kernel test can be run by name, so one
     // falsification costs a whole suite)), for the same reason the `--arch x86_64` guard
     // exists: these checks assert what the FS tests WROTE, so a run that did not select them
@@ -1081,7 +1191,10 @@ fn images_after_the_run(legs: ArchLegs, filtered: bool) -> bool {
     eprintln!("--- the disks the run wrote, read back on the host ---");
     // The shared fixture check runs either way: every leg's FS tests write it.
     if legs.x86_64() {
-        return file_disk_check_after_run() && blank_check_after_run();
+        // A run of the firmware machines alone wrote no disk, so reading them back would judge
+        // the fixtures the leg built and not a run.
+        return !x86_machines.runs_a_suite()
+            || (file_disk_check_after_run() && blank_check_after_run());
     }
     // Both images: the shared fixture (the write persisted, the filesystem still parses), the
     // crash test's own disk (milestone 37 (prove RedoxFS's crash consistency): after a kill
@@ -1536,7 +1649,7 @@ pub(crate) fn undefined_behavior_check() -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::ArchLegs;
+    use super::{ArchLegs, X86Machines};
 
     #[test]
     fn a_list_selects_exactly_the_legs_it_names() {
@@ -1549,5 +1662,29 @@ mod tests {
     fn a_misspelled_or_empty_entry_is_refused_rather_than_dropped() {
         assert!(ArchLegs::parse_list("aarch64,risc64").is_err());
         assert!(ArchLegs::parse_list("aarch64,").is_err());
+    }
+
+    #[test]
+    fn x86_machines_select_exactly_the_machines_named() {
+        let machines = X86Machines::parse_list("amd-vi,firmware-suite").unwrap();
+        assert!(
+            !machines.pvh && machines.amd_vi && machines.firmware_suite && !machines.firmware_tour
+        );
+        assert!(machines.runs_a_suite());
+        assert!(
+            !X86Machines::parse_list("firmware-tour")
+                .unwrap()
+                .runs_a_suite()
+        );
+        assert_eq!(
+            X86Machines::parse_list("pvh,amd-vi,firmware-tour,firmware-suite").unwrap(),
+            X86Machines::ALL
+        );
+    }
+
+    #[test]
+    fn a_misspelled_or_empty_machine_is_refused_rather_than_dropped() {
+        assert!(X86Machines::parse_list("pvh,amdvi").is_err());
+        assert!(X86Machines::parse_list("pvh,").is_err());
     }
 }

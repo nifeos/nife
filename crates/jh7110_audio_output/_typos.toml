@@ -1,0 +1,27 @@
+# Spell checking for the crate's prose and source, run by the `check / standalone` typos step. The
+# house spelling is American, so the locale is fixed here, and the
+# gate refuses a file whose locale is anything else.
+#
+# Add a word under [default.extend-words] only when it is a real name in a real document (a register
+# mnemonic, a vendor, a quoted source), with the reason on the line above it. Do not add a
+# misspelling to make a finding pass; fix the text.
+
+[default]
+locale = "en-us"
+# The release workflow's two organization secret names, fixed by the shared release workflow. Their
+# first word reads as a misspelling to typos, and the names cannot change here.
+extend-ignore-identifiers-re = ["^[A-Z]+_SMELTER_(APP_ID|PRIVATE_KEY)$"]
+
+[default.extend-words]
+# The vendor's name, as it spells itself: Synopsys, not the English word "synopsis".
+Synopsys = "Synopsys"
+synopsys = "synopsys"
+# The pin multiplexer's register names in StarFive's Linux pin control driver,
+# `sys_iomux_gpo_doen_cfg` (output enable) and `sys_iomux_gpo_dout_cfg` (output select), which
+# the crate keeps as documentation aliases; they are not misspellings.
+doen = "doen"
+dout = "dout"
+
+[files]
+# Generated and captured files are not prose anybody wrote.
+extend-exclude = ["*.lock", "target/"]
