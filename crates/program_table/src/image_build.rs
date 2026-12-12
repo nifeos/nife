@@ -81,9 +81,9 @@ mod tests {
         // Each distinct table, as its level and index; the windows need fewer than 256.
         let mut tables = [(0_u32, 0_u64); 256];
         let mut count = 0;
-        for address in views.chain(copy).chain(laps) {
+        for virtual_address in views.chain(copy).chain(laps) {
             for shift in [21_u32, 30, 39] {
-                let table = (shift, address >> shift);
+                let table = (shift, virtual_address >> shift);
                 if !tables[..count].contains(&table) {
                     tables[count] = table;
                     count += 1;
