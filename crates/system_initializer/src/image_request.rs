@@ -170,6 +170,14 @@ pub(super) struct SpawnEndpoint {
 /// subshell copies)): the service's side of the
 /// conversation with `swish -c`'s child, from the build that starts it to the reap that ends it.
 ///
+/// # BUGS
+///
+/// - A child the undertaker reaps while the service is building one of its jobs loses its route
+///   in the middle of that request: the reap deletes the service's copy of the child's result
+///   endpoint, while the request in hand still holds that slot as the place its answer goes. A
+///   capability made later in the same request can take the freed slot, and the answer then goes
+///   to whatever it holds.
+///
 /// Name: provisional.
 pub(super) struct ShellChildRoute {
     /// The child's label: what its badged spawn and status copies carry, and what its death is
