@@ -5,7 +5,7 @@
 
 use super::*;
 
-/// Falsification: replayable `falsifications/verification.the_count_never_resets_later_than_asked.patch`
+/// Falsification: replayable `crates/jh7110_watchdog/falsifications/verification.the_count_never_resets_later_than_asked.patch`
 /// **The count `load_for` answers resets no later than asked, and no more than one tick early.**
 /// For every time and rate, an answer is not zero and its two countdowns together fill the ticks
 /// asked for, rounded down to an even count.
@@ -22,7 +22,7 @@ fn the_count_never_resets_later_than_asked() {
     }
 }
 
-/// Falsification: replayable `falsifications/verification.the_longest_reset_can_always_be_armed.patch`
+/// Falsification: replayable `crates/jh7110_watchdog/falsifications/verification.the_longest_reset_can_always_be_armed.patch`
 /// **`maximum_reset_after_seconds` is a time `load_for` accepts.** For every rate at which the
 /// block can count at least one second, arming for that longest time answers a count.
 #[kani::proof]
@@ -33,7 +33,7 @@ fn the_longest_reset_can_always_be_armed() {
     assert!(load_for(seconds, hertz).is_some());
 }
 
-/// Falsification: replayable `falsifications/verification.a_measured_rate_never_overflows.patch`
+/// Falsification: replayable `crates/jh7110_watchdog/falsifications/verification.a_measured_rate_never_overflows.patch`
 /// **A measurement never overflows, and a counter that did not fall measures zero.** For every
 /// pair of readings, every elapsed time and every timer rate, `measured_hertz` answers without
 /// overflow; a counter that stood still or reloaded answers zero.
@@ -49,7 +49,7 @@ fn a_measured_rate_never_overflows() {
     }
 }
 
-/// Falsification: replayable `falsifications/verification.the_exact_rate_always_agrees.patch`
+/// Falsification: replayable `crates/jh7110_watchdog/falsifications/verification.the_exact_rate_always_agrees.patch`
 /// **The rate a count was computed for always agrees with itself, and a halted counter never
 /// agrees with a running one.** For every expected rate, `rate_agrees` answers without overflow,
 /// accepts the expected rate, and refuses zero once the rate is 20 hertz or more.
@@ -62,7 +62,7 @@ fn the_exact_rate_always_agrees() {
     }
 }
 
-/// Falsification: replayable `falsifications/verification.arming_starts_the_count_only_after_loading_it.patch`
+/// Falsification: replayable `crates/jh7110_watchdog/falsifications/verification.arming_starts_the_count_only_after_loading_it.patch`
 /// **Arming starts the counter only after the count is loaded, and inside the unlock.** For every
 /// count, the sequence unlocks first and locks last, writes that count to `LOAD`, and sets
 /// `CONTROL_ENABLE` only after the write.

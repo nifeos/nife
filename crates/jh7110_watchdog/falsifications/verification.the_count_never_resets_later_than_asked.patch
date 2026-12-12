@@ -5,9 +5,9 @@ The reset then comes twice as late as asked.
 
 Expected to fail: the harness's `assert!(both_countdowns <= ticks)`: any answer of one or more doubles past the ticks.
 
-diff --git a/src/lib.rs b/src/lib.rs
---- a/src/lib.rs
-+++ b/src/lib.rs
+diff --git a/crates/jh7110_watchdog/src/lib.rs b/crates/jh7110_watchdog/src/lib.rs
+--- a/crates/jh7110_watchdog/src/lib.rs
++++ b/crates/jh7110_watchdog/src/lib.rs
 @@ -215,7 +215,7 @@ pub const fn load_for(reset_after_seconds: u64, hertz: u64) -> Option<u32> {
      let Some(ticks) = reset_after_seconds.checked_mul(hertz) else {
          return None;

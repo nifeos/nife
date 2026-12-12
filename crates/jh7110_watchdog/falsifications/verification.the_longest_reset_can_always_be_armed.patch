@@ -5,9 +5,9 @@ not fit the 32-bit register.
 
 Expected to fail: the harness's `assert!(load_for(seconds, hertz).is_some())`: at one hertz `load_for` refuses the time.
 
-diff --git a/src/lib.rs b/src/lib.rs
---- a/src/lib.rs
-+++ b/src/lib.rs
+diff --git a/crates/jh7110_watchdog/src/lib.rs b/crates/jh7110_watchdog/src/lib.rs
+--- a/crates/jh7110_watchdog/src/lib.rs
++++ b/crates/jh7110_watchdog/src/lib.rs
 @@ -242,7 +242,7 @@ pub const fn maximum_reset_after_seconds(hertz: u64) -> u64 {
      if hertz == 0 {
          return 0;

@@ -5,9 +5,9 @@ A fast timer and a large fall overflow the product.
 
 Expected to fail: Kani's arithmetic overflow check on the multiplication in `measured_hertz`.
 
-diff --git a/src/lib.rs b/src/lib.rs
---- a/src/lib.rs
-+++ b/src/lib.rs
+diff --git a/crates/jh7110_watchdog/src/lib.rs b/crates/jh7110_watchdog/src/lib.rs
+--- a/crates/jh7110_watchdog/src/lib.rs
++++ b/crates/jh7110_watchdog/src/lib.rs
 @@ -255,7 +255,7 @@ pub const fn measured_hertz(before: u32, after: u32, elapsed: u64, timer_hertz:
      if elapsed == 0 || after >= before {
          return 0;

@@ -5,9 +5,9 @@ value, runs for the first moments of the arm.
 
 Expected to fail: the harness's `assert!(loaded)` at the `CONTROL_ENABLE` set.
 
-diff --git a/src/lib.rs b/src/lib.rs
---- a/src/lib.rs
-+++ b/src/lib.rs
+diff --git a/crates/jh7110_watchdog/src/lib.rs b/crates/jh7110_watchdog/src/lib.rs
+--- a/crates/jh7110_watchdog/src/lib.rs
++++ b/crates/jh7110_watchdog/src/lib.rs
 @@ -169,14 +169,14 @@ pub const fn arm_sequence(load: u32) -> [Access; 7] {
              mask: CONTROL_RESET_ENABLE,
          },
