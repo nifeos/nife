@@ -2,7 +2,8 @@
 //! provisional).
 //!
 //! [`run`] replaces the hand-over: for the microSD slot and then the eMMC socket it reports the
-//! clocks, the controller and the card as found, runs the read-only probe and a timed read (and,
+//! clocks, the controller and the card as found (for an eMMC, its `EXT_CSD` fields too) before it
+//! reads a block, then runs the read-only probe and a timed read (and,
 //! only in a `NIFE_STORAGE_BENCH_WRITE=scratch` build, the scratch write test on the microSD slot),
 //! repeats them through the IDMAC and the EL0 block server, and prints a `storage-bench:` verdict.
 //! After the verdict, so neither can hide it, it runs two steps from milestone 1050
@@ -31,7 +32,7 @@ use designware_mobile_storage::internal_direct_memory_access::{
     DirectMemoryAccessRegion, InternalDirectMemoryAccess, NewEngineErrorKind,
 };
 use designware_mobile_storage::sd::{
-    self, BLOCK_BYTES, BlockTransferError, BusWidth, CardKind, InitializationError,
+    self, BLOCK_BYTES, BlockTransferError, BusWidth, Card, CardKind, InitializationError,
 };
 use machine_discovery::jh7110::designware_mobile_storage::Slot;
 use machine_discovery::unconfined_direct_memory_access::Refusal;
@@ -372,14 +373,20 @@ fn probe(slot: &Slot, write: bool) -> Outcome {
         bench::queue_depth_words(slot.queue_depth_words, id.queue_threshold()),
     );
 
-    let Some(buf) = pages(READ_PAGES) else {
-        return Outcome::NoMemory;
-    };
-    let r = match bench::run_read_only_probe(&mut host, slot.bus_width, buf, TIMED_BLOCKS) {
-        Err(ReadOnlyProbeFailure::Initialization(e)) => {
+    // What the card is goes out before any block is read, so a read that fails cannot hide it.
+    let card = match bench::identify_card(&mut host, slot.bus_width) {
+        Err(e) => {
             say!(slot, "identification stopped: {e:?}");
             return Outcome::NoCard(e);
         }
+        Ok(card) => card,
+    };
+    print_card(slot, &mut host, &card);
+
+    let Some(buf) = pages(READ_PAGES) else {
+        return Outcome::NoMemory;
+    };
+    let r = match bench::run_read_only_probe(&mut host, card, buf, TIMED_BLOCKS) {
         Err(ReadOnlyProbeFailure::Read(lba, e)) => {
             say!(slot, "read of block {lba} failed: {e:?}");
             // The card byte count counts bytes card to FIFO and the host byte count FIFO to CPU:
@@ -656,8 +663,10 @@ fn print_identity(slot: &Slot, id: &Identity, depth: u32) {
     );
 }
 
-fn print_read(slot: &Slot, r: &ReadOnlyProbeReport) {
-    let c = &r.card;
+/// Print what identification found, and for an eMMC the `EXT_CSD` fields, before the probe reads
+/// any block. `CDETECT` is read again here, with the card identified, so a transcript shows whether
+/// the line follows the card.
+fn print_card(slot: &Slot, host: &mut HostController<Window>, c: &Card) {
     let card_id = c.card_id();
     let name = card_id
         .name
@@ -680,13 +689,50 @@ fn print_read(slot: &Slot, r: &ReadOnlyProbeReport) {
         c.clock_hertz(),
         c.operation_conditions(),
     );
-    if c.kind() == CardKind::MultimediaCard {
-        say!(
-            slot,
-            "an eMMC answered; this boot reads it and never writes it"
-        );
+    say!(
+        slot,
+        "card detect after identification: CDETECT says {}",
+        if host.is_card_present() {
+            "present"
+        } else {
+            "absent"
+        },
+    );
+    if c.kind() != CardKind::MultimediaCard {
+        return;
     }
+    say!(
+        slot,
+        "an eMMC answered; this boot reads it and never writes it"
+    );
+    let mut register = [0u8; BLOCK_BYTES];
+    match bench::read_extended_card_specific_data(host, &mut register) {
+        Ok((e, r1)) => say!(
+            slot,
+            "EXT_CSD: SEC_COUNT {} ({} MiB), EXT_CSD_REV {}, DEVICE_TYPE {:#04x}, BUS_WIDTH {}, HS_TIMING {}, PARTITION_CONFIG {:#04x}, BOOT_SIZE_MULT {} ({} KiB per boot partition), RPMB_SIZE_MULT {}, R1 {:#010x}",
+            e.sector_count,
+            u64::from(e.sector_count) * BLOCK_BYTES as u64 / (1 << 20),
+            e.revision,
+            e.device_type,
+            e.bus_width,
+            e.high_speed_timing,
+            e.partition_config,
+            e.boot_size_multiplier,
+            u32::from(e.boot_size_multiplier) * 128,
+            e.replay_protected_size_multiplier,
+            r1,
+        ),
+        Err(e) => say!(slot, "EXT_CSD read failed: {e:?}"),
+    }
+}
+
+fn print_read(slot: &Slot, r: &ReadOnlyProbeReport) {
     match r.master_boot_record {
+        None if r.signature_without_table => say!(
+            slot,
+            "sector 0 ends 55aa, but a used partition entry starts past the card's end ({} blocks): no partition table",
+            r.card.blocks()
+        ),
         None => say!(slot, "sector 0 carries no MBR signature"),
         Some(m) => {
             for (i, e) in m.entries.iter().enumerate().filter(|(_, e)| e.is_used()) {
