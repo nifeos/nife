@@ -183,19 +183,33 @@ pub const SPAWN_NOT_IN_A_CHILD: u64 = u64::MAX - 14;
 ///
 /// Name: provisional, each of the eight.
 pub const SPAWN_CLOCK_NOT_PASSED: u64 = u64::MAX - 15;
-/// The supervision domain view ([`SPAWN_CLOCK_NOT_PASSED`]'s family). Name: provisional.
+/// The supervision domain view ([`SPAWN_CLOCK_NOT_PASSED`]'s family).
+///
+/// Name: provisional.
 pub const SPAWN_DOMAIN_NOT_PASSED: u64 = u64::MAX - 16;
-/// The inert-configuration page ([`SPAWN_CLOCK_NOT_PASSED`]'s family). Name: provisional.
+/// The inert-configuration page ([`SPAWN_CLOCK_NOT_PASSED`]'s family).
+///
+/// Name: provisional.
 pub const SPAWN_CONFIGURATION_NOT_PASSED: u64 = u64::MAX - 17;
-/// The entropy service ([`SPAWN_CLOCK_NOT_PASSED`]'s family). Name: provisional.
+/// The entropy service ([`SPAWN_CLOCK_NOT_PASSED`]'s family).
+///
+/// Name: provisional.
 pub const SPAWN_ENTROPY_NOT_PASSED: u64 = u64::MAX - 18;
-/// The network stack and its resolver ([`SPAWN_CLOCK_NOT_PASSED`]'s family). Name: provisional.
+/// The network stack and its resolver ([`SPAWN_CLOCK_NOT_PASSED`]'s family).
+///
+/// Name: provisional.
 pub const SPAWN_NETWORK_NOT_PASSED: u64 = u64::MAX - 19;
-/// The view of the job budget ([`SPAWN_CLOCK_NOT_PASSED`]'s family). Name: provisional.
+/// The view of the job budget ([`SPAWN_CLOCK_NOT_PASSED`]'s family).
+///
+/// Name: provisional.
 pub const SPAWN_JOB_BUDGET_NOT_PASSED: u64 = u64::MAX - 20;
-/// The reboot object ([`SPAWN_CLOCK_NOT_PASSED`]'s family). Name: provisional.
+/// The reboot object ([`SPAWN_CLOCK_NOT_PASSED`]'s family).
+///
+/// Name: provisional.
 pub const SPAWN_REBOOT_NOT_PASSED: u64 = u64::MAX - 21;
-/// The file server's sync endpoint ([`SPAWN_CLOCK_NOT_PASSED`]'s family). Name: provisional.
+/// The file server's sync endpoint ([`SPAWN_CLOCK_NOT_PASSED`]'s family).
+///
+/// Name: provisional.
 pub const SPAWN_SYNC_NOT_PASSED: u64 = u64::MAX - 22;
 
 /// **Whether `answer` is one of the eight words that refuse a child a service authority**
