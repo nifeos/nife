@@ -7,6 +7,12 @@
 
 use super::*;
 
+/// **A `swish -c` line whose child never ends**, so only a `^C` brings the prompt back
+/// (nifeos/nife#4774). [`SWISH_CHECK_INTERRUPTED`] names it.
+///
+/// Name: provisional, minted 2026-12-12 (UTC) by lane/swish-c-interrupt.
+pub(super) const CHILD_NEVER_ENDS: &str = "swish -c 'job_sleeper 0 --mem 4'";
+
 /// The scoped-block rows of [`SWISH_CHECK_SCRIPT`], in table order.
 pub(super) const LINES: &[Line] = &[
     // The block starts from the root so every `ls` below has one answer.
@@ -70,7 +76,7 @@ pub(super) const LINES: &[Line] = &[
     // prompt is this shell's again.
     line(
         0,
-        "swish -c 'job_sleeper 0 --mem 4'",
+        CHILD_NEVER_ENDS,
         &["the child shell was torn down and its memory reclaimed"],
     ),
     line(0, "echo after the child", &["after the child"]),

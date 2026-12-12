@@ -18,6 +18,7 @@ pub(super) use after_reboot::{
 pub(super) use block_driver_restart::{BLOCK_DRIVER_RESTART_SCRIPT, DRIVER_CRASHING_LINE};
 pub(super) use cycles::{CYCLES_AFTER, CYCLES_BEFORE};
 pub(super) use file_service_restart::{CRASHING_LINE, FILE_SERVICE_RESTART_SCRIPT};
+pub(super) use interrupts::SWISH_CHECK_INTERRUPTED;
 pub(super) use line::{JOB_DID_NOT_RUN, Line, asked, interrupted_at_prompt, keys, line};
 pub(super) use std_programs::SWISH_CHECK_LARGE_IMAGE_BOOT;
 
@@ -86,17 +87,6 @@ pub(super) static SWISH_CHECK_SCRIPT: LazyLock<Vec<Line>> = LazyLock::new(|| {
     ]
     .concat()
 });
-
-/// **The lines after which this gate presses `^C`**, once the shell has said the job is running.
-/// Each runs until interrupted, so without the keystroke the prompt never comes back. A program
-/// here is also one `every_spawnable_program_has_a_swish_check_line` would otherwise have to excuse.
-pub(super) const SWISH_CHECK_INTERRUPTED: [&str; 5] = [
-    "interrupt_heeder",
-    "interrupt_ignorer",
-    "wait",
-    "fg %1",
-    "swish -c 'job_sleeper 0 --mem 4'",
-];
 
 /// **The lines after which this gate presses `^Z`** (milestone 48 (job control)), once the shell
 /// has said the job is running, as [`SWISH_CHECK_INTERRUPTED`] does for `^C`. The job is suspended
