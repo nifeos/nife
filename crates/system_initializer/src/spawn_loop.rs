@@ -43,7 +43,7 @@ pub(super) fn opt_capability(slot: u64) -> Option<u64> {
 
 /// Everything the spawn service holds for its whole life, so the loop's signature says what the progenitor's
 /// remaining authority *is*: two channels, one supervision endpoint it only ever delegates from,
-/// its bounded budgets and the unspent pool. The root construction budget is deliberately not in
+/// its bounded budgets and the remainder pool. The root construction budget is deliberately not in
 /// here; it is gone.
 pub(super) struct Channels {
     /// READ: the shell's `run` requests arrive here.
@@ -58,7 +58,7 @@ pub(super) struct Channels {
     pub(super) jobs_ut: u64,
     /// The installed-programs table's two generations, [`TABLE_GENERATIONS_PAGES`].
     pub(super) table_generations: u64,
-    /// **The unspent pool**: every page of the boot's root region that the shell's share and the
+    /// **The remainder pool**: every page of the boot's root region that the shell's share and the
     /// budgets above did not take, held here so that none of the machine's memory is lost to user
     /// space (ruled 2026-12-12 UTC). Nothing hands it out yet; a broker that lends it to sessions
     /// is the next step. `None` when the root had nothing left.
@@ -66,7 +66,7 @@ pub(super) struct Channels {
         dead_code,
         reason = "held for the broker that will lend it; nothing hands it out yet"
     )]
-    pub(super) unspent_pool: Option<u64>,
+    pub(super) remainder_pool: Option<u64>,
     /// READ on the wall clock, endowed to a child whose manifest declares one (DECISIONS §43).
     pub(super) clock_page: u64,
     /// READ on the inert-configuration page, endowed to a child whose manifest declares

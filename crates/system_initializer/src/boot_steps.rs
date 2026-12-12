@@ -156,14 +156,14 @@ pub(super) struct Login {
 }
 
 /// What the progenitor keeps past the giveaway: the run-unvouched endpoint it placed in the shell,
-/// three bounded budgets, and the unspent pool.
+/// three bounded budgets, and the remainder pool.
 pub(super) struct Kept {
     pub(super) run_unvouched: u64,
     pub(super) own_ut: u64,
     pub(super) jobs_ut: u64,
     pub(super) table_generations: u64,
     /// Every page of the root that nothing above took, or `None` when nothing was left.
-    pub(super) unspent_pool: Option<u64>,
+    pub(super) remainder_pool: Option<u64>,
 }
 
 /// Borrow the archive the kernel mapped, give back the loader's scratch pages, check the
@@ -1574,7 +1574,7 @@ fn place_login_capabilities(w: &Wiring, login_tcb: u64, run_unvouched: &mut Opti
 }
 
 /// Place the run-unvouched endpoint in the shell (`WRITE` alone), carve the progenitor's three
-/// bounded budgets and the unspent pool, give the root away and prove it is gone, aloud. Returns
+/// bounded budgets and the remainder pool, give the root away and prove it is gone, aloud. Returns
 /// the endpoint, the three budgets and the pool. The shell's placement is what makes the boot
 /// prompt the owner's console (§221 (the boot prompt is the owner's console)), and deleting it
 /// makes the prompt refuse every unvouched image. See
@@ -1616,10 +1616,10 @@ pub(super) fn give_away_budget(
     };
     // Last, so it is everything the root has left: user space is not limited to a fixed share of
     // the memory it is given, and loses none of it (ruled 2026-12-12 UTC).
-    let unspent_pool = split_unspent_pool(ut);
+    let remainder_pool = split_remainder_pool(ut);
     let root_pages = usage(ut, moho_abi::usage::SIZE_PAGES);
     let stranded = root_pages - usage(ut, moho_abi::usage::COMMITTED);
-    let pool_pages = unspent_pool.map_or(0, |pool| usage(pool, moho_abi::usage::SIZE_PAGES));
+    let pool_pages = remainder_pool.map_or(0, |pool| usage(pool, moho_abi::usage::SIZE_PAGES));
     capability_delete(ut);
 
     // `NoSuchSlot` (-1), not `NotPermitted` (-3): gone, not narrowed. `script/swish-check` reads
@@ -1631,13 +1631,13 @@ pub(super) fn give_away_budget(
     } else {
         b"progenitor: construction budget NOT dropped; it can still build\n"
     });
-    announce_unspent_pool(&window, root_pages, pool_pages, stranded);
+    announce_remainder_pool(&window, root_pages, pool_pages, stranded);
     let kept = Kept {
         run_unvouched,
         own_ut,
         jobs_ut,
         table_generations,
-        unspent_pool,
+        remainder_pool,
     };
     (kept, window)
 }
@@ -1647,19 +1647,19 @@ fn usage(region: u64, record: u64) -> i64 {
     user_mode_runtime::memory_region_usage(region, record)
 }
 
-/// **The unspent pool**: what `ut` has left after every split above, split off whole so the
+/// **The remainder pool**: what `root` has left after every split above, split off whole so the
 /// spawn service holds it when the root is deleted. `None` when nothing was left to split.
 ///
 /// Name: provisional, minted 2026-12-12 (UTC) by lane/boot-memory-not-stranded.
-fn split_unspent_pool(ut: u64) -> Option<u64> {
-    let left = usage(ut, moho_abi::usage::SIZE_PAGES) - usage(ut, moho_abi::usage::COMMITTED);
-    (left > 0).then(|| must(memory_region_split(ut, left as u64)))
+fn split_remainder_pool(root: u64) -> Option<u64> {
+    let left = usage(root, moho_abi::usage::SIZE_PAGES) - usage(root, moho_abi::usage::COMMITTED);
+    (left > 0).then(|| must(memory_region_split(root, left as u64)))
 }
 
-/// Say how large the root was, how much of it the unspent pool holds, and that none of it was
+/// Say how large the root was, how much of it the remainder pool holds, and that none of it was
 /// stranded. `script/swish-check` reads the sentence; a root with pages that no region holds says
 /// how many instead.
-fn announce_unspent_pool(window: &OutputWindow, root_pages: i64, pool_pages: i64, stranded: i64) {
+fn announce_remainder_pool(window: &OutputWindow, root_pages: i64, pool_pages: i64, stranded: i64) {
     fn put(line: &mut [u8; SENTENCE], at: &mut usize, bytes: &[u8]) {
         line[*at..*at + bytes.len()].copy_from_slice(bytes);
         *at += bytes.len();
@@ -1671,7 +1671,7 @@ fn announce_unspent_pool(window: &OutputWindow, root_pages: i64, pool_pages: i64
     let mut at = 0;
     put(&mut line, &mut at, b"progenitor: root region ");
     number(&mut line, &mut at, root_pages);
-    put(&mut line, &mut at, b" pages, unspent pool ");
+    put(&mut line, &mut at, b" pages, remainder pool ");
     number(&mut line, &mut at, pool_pages);
     if stranded == 0 {
         put(&mut line, &mut at, b" pages held; nothing stranded\n");

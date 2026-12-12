@@ -361,7 +361,7 @@ fn spawn_channels(
         own_ut: kept.own_ut,
         jobs_ut: kept.jobs_ut,
         table_generations: kept.table_generations,
-        unspent_pool: kept.unspent_pool,
+        remainder_pool: kept.remainder_pool,
         clock_page: w.g.clock_page,
         config_page: w.g.config_page,
         // The terminal's sink, if this initial ramdisk carried an adapter to serve it. This is
