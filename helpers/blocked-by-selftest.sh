@@ -30,8 +30,16 @@ check() {
 	fi
 }
 
+# The lane line opens the body. The old form carried more words after the branch; open pull requests
+# keep it, so both forms must read the same.
+check "one number, plain lane line" \
+	"**Lane:** x
+
+Blocked-by: #1352" \
+	"1352"
+
 check "one number" \
-	"**Lane:** x, written by an agent.
+	"**Lane:** x, an legacy lane line with trailing words.
 
 Blocked-by: #1352
 

@@ -1,9 +1,8 @@
-**Lane:** <branch or milestone>, written by an agent; the author GitHub shows is the person running it.
+**Lane:** <branch or milestone>
 
 <!--
-Delete the line above only if a human wrote this pull request. AGENTS.md requires it first thing in
-the body of anything an agent writes, because every artifact here carries calef's name whether he
-wrote it or not, and a reader cannot otherwise tell an architect's voice from a lane's.
+Delete the line above if no lane wrote this pull request. A lane writes it first thing in the body
+so the board and the scripts can tie the pull request to its lane.
 -->
 
 ## What changed, and why

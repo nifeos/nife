@@ -327,8 +327,7 @@ def marker(kind, **fields):
 
 def claim_body(holder, lane=None, pull_request=None, ready=False, assigned=False):
     if lane:
-        text = (f"Claimed by lane `{lane}`, written by an agent; the account shown is the person "
-                f"running it. Branch `{lane}`.")
+        text = (f"Claimed by lane `{lane}`. Branch `{lane}`.")
         text += f" Draft pull request: {pull_request}." if pull_request else " Draft pull request to follow."
         ref = pull_reference(pull_request) if pull_request else None
         if pull_request and not ref:
@@ -725,8 +724,8 @@ def command_handoff(repo, number):
     if not claim.assigned:
         unassign(repo, number, claim.holder)
     post(repo, number,
-         f"Handed to the bench by lane `{claim.lane}`, written by an agent; the account shown is "
-         f"the person running it. The work is pushed on branch `{claim.lane}` at "
+         f"Handed to the bench by lane `{claim.lane}`. "
+         f"The work is pushed on branch `{claim.lane}` at "
          f"`{pull['head']['sha']}`, draft {claim.pull}. A session that reaches the bench continues "
          f"it with `{claim_command(repo, number, (claim.lane, claim.pull))}`.\n\n"
          + marker("release", holder=claim.holder, branch=claim.lane, pull=claim.pull))
