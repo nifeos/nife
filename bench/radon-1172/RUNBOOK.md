@@ -69,7 +69,8 @@ at U-Boot's prompt (step 3). The driver's word is `pulse_width_modulation_audio`
 | A6 | the counters | the `audio-bench: position` line | played frames about 10 times the rate less up to one ring; silence frames a few blocks at most, since the boot writes ahead of the engine |
 | A7 | which register follows the block playing | the `audio-bench: engine` lines: the block each source address names, and the descriptor each link pointer names, sample by sample | the source address's block advances one block per block's time and wraps after the last, which is what the driver counts from (`LoopingChain::block_in_flight`); record whether the link pointer's descriptor equals that block or the one after it |
 | A8 | the converter's queue depth | not answered by this run: the driver counts no handshake requests | none; the crate assumes bursts of 16 frames |
-| A9 | does the boot end | the console's last lines | an `audio-bench: verdict` line within 30 seconds of `audio-bench: start`. `verdict FAILED: no verdict within 30 s` names the step the boot hung at; with the `engine now` line beside it, that is the row's finding |
+| A9 | are the engine's writes seen by the processor | the `audio-bench: write-back seen on N of M descriptors` line | N above 0 while the A7 lines show the engine moving. 0 means the engine's descriptor write-back does not reach the processor's view, the DMA is not coherent on this path, and the driver needs cache maintenance it has no means to do (the crate's BUGS); stop and report |
+| A10 | does the boot end | the console's last lines | an `audio-bench: verdict` line within 30 seconds of `audio-bench: start`. `verdict FAILED: no verdict within 30 s` names the step the boot hung at; with the `engine now` line beside it, that is the row's finding |
 
 ## After the session
 

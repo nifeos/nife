@@ -45,8 +45,14 @@
 //! - A client's frames may land in the block after the one in flight just as the engine fetches
 //!   its descriptor at a block's end; whether the engine reads the block's frames before or after
 //!   the copy is a race the ring does not close.
-//! - The engine is not cache-coherent with the processors as far as any source says; the driver
-//!   must make the ring and descriptors visible to it as nife's other DMA drivers on this chip do.
+//! - The driver does no cache maintenance: it takes the engine's reads and write-backs to be
+//!   coherent with the processors' caches. Linux's `jh7110.dtsi` marks no device of the chip
+//!   `dma-noncoherent`, and nife's gigabit Ethernet driver measured its own DMA coherent on radon,
+//!   but no source describes this engine's path, so the bench boot checks it: it counts the
+//!   descriptors it saw with the valid bit the engine's write-back clears, and clean audio shows
+//!   the processors' writes reaching the engine. Nor could the driver do maintenance: Sv39 as nife
+//!   builds it has no uncached memory type, and the chip's processors have no cache-block
+//!   management instructions (Zicbom).
 //! - The converter's register meanings come from one GPL driver alone, read for facts.
 //! - The pads' bias and drive strength are left as the boot firmware set them.
 //!
