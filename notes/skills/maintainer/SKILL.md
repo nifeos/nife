@@ -87,23 +87,22 @@ separate. A REST call stays only where GraphQL has no equivalent, such as workfl
 
 ## Which agent and which model a lane gets
 
-Ruled 2026-12-06 (UTC). Launch every lane as `subagent_type: lane` (`.claude/agents/lane.md`). It
-runs on Sonnet unless the launch passes `model: opus`. The definition carries the standing rules
-(the claim, no stash, no `--no-verify`, no rewritten pushes, no CI polling, public text, when to
-stop), so a brief states the work and what done looks like and does not repeat them.
+The agent definitions live in their own repository, nifeos/agent_workflow (`agents/`), with the
+skills two roles share (`skills/queue`, `skills/writing`); `agents/README.md` there lists them. To
+launch them from a session in this repository, clone nifeos/agent_workflow and point Claude Code's
+user-level agents directory (`.claude/agents` in your home directory) at its `agents/` directory.
+This repository commits no copy and no link, so the definitions have one home.
 
-Pass `model: opus` for:
+Ruled 2026-12-12 (UTC). A lane is a `senior-engineer` on Opus (Fable only when the architect asks):
+it claims, posts a specification on the pull request, and hands execution to `junior-engineer`
+agents on Sonnet, whose work it reviews. `lane` launches the same definition. A brief states the
+work and what done looks like; the definition carries the standing rules (the claim, no stash, no
+`--no-verify`, no rewritten pushes, no CI polling, public text, when to stop).
 
-- a design fork;
-- debugging a failure nobody has explained;
-- a bench session on hardware;
-- the system call surface, proofs or `unsafe`;
-- a write-up for an upstream project;
-- re-launching a Sonnet lane that stopped on a judgment call.
-
-Keep Sonnet for record bookkeeping, pin bumps, citation and wording fixes, and any brief that states
-exactly what done looks like. A lane that meets a judgment call stops and reports, and the re-launch
-on Opus starts from that report.
+- Purely mechanical work (a pin bump, merging main in, a re-arm, recording a ruling word for word)
+  goes straight to a `junior-engineer`, with the specification in the brief.
+- Carrying open pull requests to merge, and the hourly board sweep, go to the `shepherd`.
+- Record and repository prose, and drafts of upstream text, go to the `technical-writer`.
 
 Planning stays with the maintainer. No separate planning agent sits between the maintainer and a
 lane: the brief is the breakdown. Each handoff loses detail, and the hard part of a lane often shows
