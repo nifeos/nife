@@ -270,6 +270,8 @@ pub struct ExtendedCardSpecificDataFields {
 
 impl ExtendedCardSpecificDataFields {
     /// Decode the fields from the register's 512 bytes.
+    ///
+    /// Name: provisional. The `from_` constructor of the standard library, named for its input.
     #[must_use]
     pub const fn from_register(r: &[u8; BLOCK_BYTES]) -> Self {
         Self {
