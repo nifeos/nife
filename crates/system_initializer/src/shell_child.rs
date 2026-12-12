@@ -125,10 +125,21 @@ impl Service<'_> {
             moho_abi::rights::WRITE,
             spawn_protocol::SHELL_CHILD_STARTED,
         );
-        // **The region's capability leaves our table and the child keeps its pages**: a job's
-        // region is the same (milestone 933 (every job is built the way a supervised job is)), and
-        // the reap that ends the child's last object is
-        // what returns them.
+        // **The child's region, to its parent** (nifeos/nife#4774, ruled 2026-12-12 (UTC)): `WRITE`,
+        // the one right `DESTROY` takes, with the child's label in the word, so a `^C` at the
+        // parent's prompt can end a child that never ends and then release the label, which this
+        // service answers `SHELL_CHILD_FAILED` for at the reap. Sent rather than split from the
+        // parent's own budget, because only this service reads the image and knows how large the
+        // region is. Our copy goes next, so the capability moves to the party that asked for the
+        // child and is not multiplied: a held job's region is the parent's in the same way
+        // (milestone 933 (every job is built the way a supervised job is)). A parent whose table
+        // is full takes the word without it, and its `^C` cannot end the child.
+        let _ = user_mode_runtime::send_capability(
+            request.answer,
+            region,
+            moho_abi::rights::WRITE,
+            spawn_protocol::shell_child_region_word(label),
+        );
         capability_delete(region);
     }
 

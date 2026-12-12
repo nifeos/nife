@@ -1108,7 +1108,31 @@ pub(super) fn build_shell(
         moho_abi::rights::READ,
         moho_abi::grant::SHELL_CONFIGURATION_SLOT,
     ));
+    place_wake_notification(ut, shell.tcb);
     (shell, sh_clock_slot)
+}
+
+/// **Bind a notification to the shell's thread and place it at
+/// [`spawn_protocol::SHELL_WAKE_SLOT`]** (nifeos/nife#4774, ruled 2026-12-12 (UTC)), before the
+/// shell starts: `BIND` takes `WRITE` on the thread, which we hold until `start_child` and the shell
+/// is never given. The shell arms a timer on it while it waits for an isolated child, so that
+/// receive ends every ten milliseconds and it can read the `^C` count; milestone 103 (the
+/// interrupt watch stops spinning) replaces the timer with the terminal's own signal. A boot that
+/// cannot make or bind one leaves the slot empty, and the shell's wait has no bound, as before.
+fn place_wake_notification(ut: u64, shell_tcb: u64) {
+    let Ok(wake) = retype_into_kernel_object_from(ut, moho_abi::object_type::NOTIFICATION) else {
+        return;
+    };
+    if user_mode_runtime::notification_bind(wake, shell_tcb) == 0 {
+        // `READ` to drain it once the wait is over, `WRITE` to arm a timer on it.
+        let _ = place_at(
+            shell_tcb,
+            wake,
+            moho_abi::rights::READ | moho_abi::rights::WRITE,
+            spawn_protocol::SHELL_WAKE_SLOT,
+        );
+    }
+    capability_delete(wake); // the shell's copy, and the binding, keep it
 }
 
 /// Hand the shell the machine statistics page (`READ | GRANT`, when [`GRANT_MACHINE_PAGE`]

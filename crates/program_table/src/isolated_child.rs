@@ -171,6 +171,45 @@ pub const SPAWN_CHILD_BELOW_ROOT: u64 = u64::MAX - 12;
 /// Name: provisional.
 pub const SHELL_CHILD_STARTED: u64 = u64::MAX - 13;
 
+/// **The capability with this word is the child's own region, and the word names the child**
+/// (nifeos/nife#4774, ruled 2026-12-12 (UTC)): the service sends its parent a `WRITE` copy of the
+/// region it built the child shell in, right after [`SHELL_CHILD_STARTED`], so a `^C` at the
+/// parent's prompt can end a child that never ends. The parent `DESTROY`s the region, which ends
+/// the child silently, then sends [`release`](crate::spawn_protocol::release) of the label this
+/// word carries, and the service answers [`SHELL_CHILD_FAILED`] for the child as it does for any
+/// child reaped without a status. The label is below 2³², as the badges' are
+/// ([`shell_request_badge`]).
+///
+/// The service's own copy goes as it sends this one, so the region still has one holder: the
+/// party that asked for the child. Neither a status nor a sentinel: the high bits are exactly this
+/// one, and every sentinel's are all set ([`shell_child_region_label`]).
+///
+/// Name: provisional, minted 2026-12-12 (UTC) by lane/swish-c-interrupt.
+pub const SHELL_CHILD_REGION: u64 = 1 << 62;
+
+/// The word the child labeled `label`'s region travels to its parent with
+/// ([`SHELL_CHILD_REGION`]).
+///
+/// Name: provisional, minted 2026-12-12 (UTC) by lane/swish-c-interrupt.
+#[must_use]
+pub const fn shell_child_region_word(label: u64) -> u64 {
+    SHELL_CHILD_REGION | (label & 0xffff_ffff)
+}
+
+/// **The label a region word carries**, or `None` for any word that is not one
+/// ([`SHELL_CHILD_REGION`]). The whole high half must be the marker alone, so no status code and
+/// no sentinel near `u64::MAX` reads as one.
+///
+/// Name: provisional, minted 2026-12-12 (UTC) by lane/swish-c-interrupt.
+#[must_use]
+pub const fn shell_child_region_label(word: u64) -> Option<u64> {
+    if word & !0xffff_ffff == SHELL_CHILD_REGION {
+        Some(word & 0xffff_ffff)
+    } else {
+        None
+    }
+}
+
 /// **A request from an isolated child for what only the owner's console is given** (milestone 52,
 /// DECISIONS §221 (the boot prompt is the owner's console)): a graphical terminal session, or a
 /// program whose manifest declares the console's input. Either would hand the child the keyboard
