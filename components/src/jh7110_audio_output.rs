@@ -13,7 +13,9 @@
 //!
 //! While playing, the driver polls: every [`POLL_MILLISECONDS`] its timer wakes it, it reads the
 //! channel's source address, counts the blocks the engine has read past, zeroes them, marks their
-//! descriptors valid again and copies a waiting client's frames into the room they left.
+//! descriptors valid again and copies a waiting client's frames into the room they left. A halt
+//! stores the channel's disable and then waits, at most `IDLE_WAIT_MICROSECONDS`, for the channel
+//! to read idle before it touches the ring or the descriptors.
 //!
 //! The engine's DMA is not confined: the JH7110 has no IOMMU, so the kernel starts this driver
 //! only on the owner's word (§86 (whether an NVMe driver can leave the kernel)), and every address
@@ -28,6 +30,9 @@
 //!   allows ("the nearest format it can"); the converter plays two channels.
 //! - **`STOP` and `CLOSE` halt at the first poll after the block playing finished**, so up to one
 //!   poll's worth of the next block reaches the converter before the halt.
+//! - **A channel that does not go idle within the wait is answered `InputOutputError`**, a refusal
+//!   the contract does not list. The ring and descriptors are then left as they were, and every
+//!   `START` is refused the same way until the channel reads idle.
 //! - **One waiting request of the holder at a time.** While a write, stop or close waits, the
 //!   holder's other requests but `POSITION` are refused with `BadState`, which only a holder with
 //!   two threads can meet.
@@ -146,7 +151,12 @@ struct Session {
 struct Driver {
     handoff: Handoff,
     session: Option<Session>,
+    /// A halt's wait ran out with the channel still enabled: no `START` until it reads idle.
+    stuck: bool,
 }
+
+/// The channel did not read idle within `IDLE_WAIT_MICROSECONDS` of its disable.
+struct StillRunning;
 
 user_mode_runtime::program_entry!(start);
 
@@ -170,6 +180,7 @@ fn start(arg0: u64, arg1: u64, _arg2: u64) -> ! {
     let mut driver = Driver {
         handoff,
         session: None,
+        stuck: false,
     };
     loop {
         match receive_capability_message(REQUEST_SLOT) {
@@ -289,6 +300,12 @@ impl Driver {
     /// A request from the holder. `Some` is the answer to send now; `None` means the caller waits.
     fn held(&mut self, request: Request, answer: Reply) -> Option<(Reply, u64, u64)> {
         let session = self.session.as_mut().expect("a holder has a session");
+        // The channel a halt left enabled has gone idle since: empty the ring the halt could not.
+        if self.stuck && !engine_is_running() {
+            self.stuck = false;
+            zero_ring(session.ring.geometry());
+        }
+        let stuck = self.stuck;
         let waiting = session.waiting_write.is_some() || session.waiting_halt.is_some();
         let running = session.ring.is_running();
         let (r0, r1) = match request {
@@ -301,6 +318,7 @@ impl Driver {
             _ if waiting => refusal(Code::BadState),
             Request::Write { frames, .. } => return session.write(answer, frames),
             Request::Start if running => refusal(Code::BadState),
+            Request::Start if stuck => refusal(Code::InputOutputError),
             Request::Start => {
                 session.start();
                 arm();
@@ -352,11 +370,7 @@ impl Driver {
         if finished.count > 0
             && let Some(halt) = session.waiting_halt.take()
         {
-            session.halt();
-            if halt.close {
-                self.session = None;
-            }
-            reply(halt.reply, 0, 0);
+            self.finish_halt(halt);
             return;
         }
         if let Some(waiting) = session.waiting_write.take() {
@@ -372,6 +386,25 @@ impl Driver {
             }
         }
         arm();
+    }
+
+    /// Halt for a waiting `STOP` or `CLOSE` and answer it: `InputOutputError` when the channel did
+    /// not go idle, and then the session stays, so the holder can still `CLOSE`.
+    fn finish_halt(&mut self, halt: WaitingHalt) {
+        let session = self.session.as_mut().expect("a waiting halt has a session");
+        let (r0, r1) = match session.halt() {
+            Ok(()) => {
+                if halt.close {
+                    self.session = None;
+                }
+                (0, 0)
+            }
+            Err(StillRunning) => {
+                self.stuck = true;
+                refusal(Code::InputOutputError)
+            }
+        };
+        reply(halt.reply, r0, r1);
     }
 }
 
@@ -433,13 +466,40 @@ impl Session {
         }
     }
 
-    /// Halt the engine and the converter and empty the ring; the counts stay.
-    fn halt(&mut self) {
+    /// Halt the engine and the converter, wait for the channel to go idle, and empty the ring; the
+    /// counts stay. A channel still enabled after the wait has its ring and descriptors left as
+    /// they were, since the engine may still read them.
+    fn halt(&mut self) -> Result<(), StillRunning> {
         let (offset, value) = self.chain.stop();
         engine_write(offset, value);
         converter_write(converter::CONTROL, 0);
         self.ring.stop();
+        if !wait_for_idle() {
+            return Err(StillRunning);
+        }
         zero_ring(self.ring.geometry());
+        Ok(())
+    }
+}
+
+/// Whether the channel's enable bit still reads set.
+fn engine_is_running() -> bool {
+    engine::channel_is_enabled(engine_read(engine::CHANNEL_ENABLE), CHANNEL)
+}
+
+/// Wait, at most `IDLE_WAIT_MICROSECONDS`, for the channel to read idle after its disable, as
+/// Linux's `dma_chan_terminate_all` does; `true` once it has.
+fn wait_for_idle() -> bool {
+    let ticks = counter_hertz().saturating_mul(engine::IDLE_WAIT_MICROSECONDS) / 1_000_000;
+    let deadline = counter_ticks().saturating_add(ticks.max(1));
+    loop {
+        if !engine_is_running() {
+            return true;
+        }
+        if counter_ticks() >= deadline {
+            // A last look, so a wait the driver was descheduled through is not called a failure.
+            return !engine_is_running();
+        }
     }
 }
 

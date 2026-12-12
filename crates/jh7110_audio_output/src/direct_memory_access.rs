@@ -88,6 +88,24 @@ pub const fn channel_disable(channel: u32) -> u64 {
     1 << (8 + channel)
 }
 
+/// **Whether `channel` still runs**, from a read of [`CHANNEL_ENABLE`]: its enable bit, which the
+/// engine clears once a disabled channel has finished its last burst and gone idle. Linux's
+/// `dma_chan_terminate_all` polls the same bit (`BIT(chan->id) << DMAC_CHAN_EN_SHIFT`, shift 0)
+/// after its disable store.
+///
+/// Name: provisional.
+#[must_use]
+pub const fn channel_is_enabled(channel_enable_word: u64, channel: u32) -> bool {
+    channel_enable_word & (1 << channel) != 0
+}
+
+/// **How long a halt waits for the channel to go idle**, in microseconds: the 50,000 Linux's
+/// `dma_chan_terminate_all` gives `readl_poll_timeout_atomic` before it warns that the channel
+/// failed to stop.
+///
+/// Name: provisional.
+pub const IDLE_WAIT_MICROSECONDS: u64 = 50_000;
+
 /// The first channel's registers start at `0x100`, and each channel's at `0x100` past the one
 /// before. Zephyr's `DMA_DW_AXI_CHAN_OFFSET`.
 const fn channel_register(channel: u32, offset: usize) -> usize {
@@ -469,8 +487,9 @@ impl LoopingChain {
         ]
     }
 
-    /// The store that halts the channel. The driver makes it at a block's interrupt, so the block
-    /// that interrupt reported has finished, as the contract's `STOP` asks.
+    /// The store that halts the channel. The driver makes it once a block has finished since the
+    /// `STOP`, as the contract's `STOP` asks, and then waits for [`channel_is_enabled`] to read
+    /// false before it touches the ring or the descriptors.
     ///
     /// Name: provisional.
     #[must_use]
@@ -580,6 +599,14 @@ mod tests {
         assert_eq!(chain.block_in_flight(ring + 8 * block + 4), None);
         assert_eq!(chain.block_in_flight(ring - 4), None);
         assert_eq!(channel_source_physical_address(0), 0x100);
+    }
+
+    #[test]
+    fn the_enable_word_says_which_channels_run() {
+        assert!(channel_is_enabled(0x101, 0));
+        assert!(!channel_is_enabled(0x100, 0));
+        assert!(!channel_is_enabled(0x0e, 0));
+        assert!(channel_is_enabled(0x0e, 3));
     }
 
     #[test]
