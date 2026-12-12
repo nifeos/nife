@@ -207,8 +207,11 @@ state() {
 		echo "UNKNOWN $sha"
 		return
 	fi
+	# This watcher's own failed run at the tip is not a finding: a pass that went red when CI failed
+	# would otherwise keep the tip red after a rerun turns CI green (the workflow_run trigger runs a
+	# pass on every completion of CI on main), and the name is the one trunk-health.yml carries.
 	failed=$(printf '%s' "$runs" | jq -r --arg s "$sha" \
-		'[.[] | select(.headSha[0:8] == $s) | select(.conclusion == "failure") | .workflowName] | unique | join(", ")' 2>/dev/null)
+		'[.[] | select(.headSha[0:8] == $s) | select(.workflowName != "trunk health") | select(.conclusion == "failure") | .workflowName] | unique | join(", ")' 2>/dev/null)
 	running=$(printf '%s' "$runs" | jq -r --arg s "$sha" \
 		'[.[] | select(.headSha[0:8] == $s) | select(.status != "completed")] | length' 2>/dev/null)
 	if [ -n "$failed" ]; then
