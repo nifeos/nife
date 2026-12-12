@@ -29,8 +29,8 @@ pub const COMPATIBLE: &[u8] = b"starfive,jh7110-axi-dma";
 /// Name: provisional.
 pub const CHANNELS: u32 = 4;
 
-/// The channel the driver uses. Nothing else in nife drives this engine; channel 0 is the
-/// stricter choice only in that it is the one every source's examples use.
+/// The channel the driver uses. The driver assumes it alone drives this engine, so any channel
+/// would do; channel 0 is the one every source's examples use.
 ///
 /// Name: provisional.
 pub const CHANNEL: u32 = 0;
@@ -293,6 +293,23 @@ impl Descriptor {
     }
 }
 
+/// **Whether `length` bytes at `physical_address` lie wholly inside the region** of `size` bytes
+/// at `base`: `base <= physical_address` and `physical_address + length <= base + size`. A range
+/// or a region whose end wraps `u64` is refused, so a wrapping region can only over-refuse, the
+/// safe direction. Total: it never panics. The `an_accepted_range_lies_inside_the_region` proof
+/// covers every input.
+pub(crate) const fn range_in_region(
+    base: u64,
+    size: u64,
+    physical_address: u64,
+    length: u64,
+) -> bool {
+    match (physical_address.checked_add(length), base.checked_add(size)) {
+        (Some(end), Some(limit)) => physical_address >= base && end <= limit,
+        _ => false,
+    }
+}
+
 /// Why a chain cannot be built.
 ///
 /// Name: provisional.
@@ -359,13 +376,13 @@ impl LoopingChain {
                 .checked_add(ring_bytes)
                 .is_some_and(|end| end <= descriptors);
         if !apart
-            || !direct_memory_access_validator::is_in_region(
+            || !range_in_region(
                 region_base,
                 region_size,
                 descriptors,
                 descriptor_bytes,
             )
-            || !direct_memory_access_validator::is_in_region(
+            || !range_in_region(
                 region_base,
                 region_size,
                 ring,
@@ -417,8 +434,8 @@ impl LoopingChain {
     /// pointer, with its six low bits (the master select) ignored; `None` for an address outside
     /// the chain. Linux reads this register only with the channel stopped, at a block's interrupt,
     /// and takes it as the next descriptor's address, so mid-chain it may name the block after the
-    /// one playing. The driver does not count from it; the bench boot prints it beside
-    /// [`LoopingChain::block_in_flight`]'s reading so a board run can tell which reading holds.
+    /// one playing. A driver should not count from it; logged beside
+    /// [`LoopingChain::block_in_flight`]'s reading, it lets a board run tell which reading holds.
     ///
     /// Name: provisional.
     #[must_use]
@@ -624,19 +641,36 @@ mod tests {
         let chain = chain();
         for index in 0..8 {
             let descriptor = chain.descriptor(index);
-            assert!(direct_memory_access_validator::is_in_region(
+            assert!(range_in_region(
                 REGION,
                 REGION_BYTES,
                 descriptor.source,
                 960 * 4
             ));
-            assert!(direct_memory_access_validator::is_in_region(
+            assert!(range_in_region(
                 REGION,
                 REGION_BYTES,
                 descriptor.next,
                 DESCRIPTOR_BYTES
             ));
         }
+    }
+
+    #[test]
+    fn a_range_is_in_the_region_exactly_when_it_fits() {
+        // Exactly the region, and an empty range at its last byte.
+        assert!(range_in_region(0x1000, 0x100, 0x1000, 0x100));
+        assert!(range_in_region(0x1000, 0x100, 0x1100, 0));
+        // One byte below the base, and one byte past the end.
+        assert!(!range_in_region(0x1000, 0x100, 0x0fff, 1));
+        assert!(!range_in_region(0x1000, 0x100, 0x10ff, 2));
+        // A range whose end wraps, which would otherwise compare as small.
+        assert!(!range_in_region(0x1000, 0x100, 0x1001, u64::MAX));
+        // A region whose end wraps, even to exactly 2^64, refuses every range, even one inside
+        // it; a region ending at the last address accepts.
+        assert!(!range_in_region(u64::MAX - 0xff, 0x200, u64::MAX - 0xff, 1));
+        assert!(!range_in_region(u64::MAX - 0xff, 0x100, u64::MAX - 0xff, 1));
+        assert!(range_in_region(u64::MAX - 0x100, 0x100, u64::MAX - 0x100, 0x100));
     }
 
     #[test]
