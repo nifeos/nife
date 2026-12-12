@@ -126,9 +126,9 @@ cd "$(dirname "$0")/.."
 #
 # **CI runs `test` as the four `ci` rows after it** (lane maintainer/split-test-job, 2026-10-12 UTC,
 # #1930, first as two rows; cut in four by lane/split-test-and-cpu-matrix-shards, 2026-12-12 UTC,
-# #4742; the row names are provisional): the host pass with the aarch64 leg, the riscv64 leg, and
+# #4743; the row names are provisional): the host pass with the aarch64 leg, the riscv64 leg, and
 # the x86_64 leg's machines in two rows (`--x86-machines`), each but the first with `--no-host`
-# because the first ran the host pass on the same commit. Together they are exactly the `local` row. ci.yml's `test-shard` job has the measurement.
+# because the first ran the host pass on the same commit. Together they run every boot of the `local` row. ci.yml's `test-shard` job has the measurement.
 #
 # Adding a check here is the whole of adding a check: the no-argument path picks it up if the tier
 # is `local`, `--list` prints it, and `ci.yml` names it in a job. Adding it to `ci.yml` WITHOUT a row
@@ -149,8 +149,8 @@ build-is-reproducible|local|script/build-is-reproducible
 test|local|script/test
 test-aarch64|ci|script/test --arch aarch64
 test-riscv64|ci|script/test --arch riscv64 --no-host
-test-x86_64-pvh|ci|script/test --arch x86_64 --no-host --x86-machines pvh
-test-x86_64-amd-vi-firmware|ci|script/test --arch x86_64 --no-host --x86-machines amd-vi,firmware
+test-x86_64-pvh-tour|ci|script/test --arch x86_64 --no-host --x86-machines pvh,firmware-tour
+test-x86_64-amd-vi-suite|ci|script/test --arch x86_64 --no-host --x86-machines amd-vi,firmware-suite
 test-host|ci|cargo xtask test --host-only
 swish-check|local|cargo xtask std-exerciser && cargo xtask basalt-fetch && script/swish-check && script/swish-check --arch aarch64 --input-race
 swish-check-aarch64|ci|cargo xtask std-exerciser && cargo xtask basalt-fetch && script/region-check --arch aarch64 && script/swish-check --arch aarch64 && script/swish-check --arch aarch64 --input-race
@@ -194,7 +194,7 @@ TABLE
 # Why each `ci` row is not `local`. Kept beside the tier it explains, because the three comments
 # this milestone deleted from `ci.yml` were each correct when written and each drifted.
 #
-#   test-aarch64, test-riscv64, test-x86_64-pvh and test-x86_64-amd-vi-firmware  the `test` row cut
+#   test-aarch64, test-riscv64, test-x86_64-pvh-tour and test-x86_64-amd-vi-suite  the `test` row cut
 #                       in four for CI's 20-minute job budget; a developer runs the whole row.
 #   test-host           the host pass alone, which a pull request runs in place of the two rows
 #                       above; they run in the merge queue, and their first row has the host pass.

@@ -125,7 +125,7 @@ impl ArchLegs {
 
 /// Which of the x86_64 leg's machines a run boots: `pvh` (QEMU's PVH loader, the whole suite and
 /// the one test behind a PCIe root port), `amd-vi` (the whole suite again with AMD-Vi in place of
-/// VT-d) and `firmware` (the boot tour and the suite under OVMF). No `--x86-machines` means all
+/// VT-d), `firmware-tour` (the boot tour under OVMF) and `firmware-suite` (the suite under OVMF). No `--x86-machines` means all
 /// three, so a plain `script/test` cannot lose a machine by forgetting a flag. CI runs the leg as
 /// two jobs because one runner could not hold all three inside its 20-minute budget
 /// (`script/ci-build`'s `test-x86_64-*` rows). Name: provisional (lane
@@ -134,14 +134,16 @@ impl ArchLegs {
 pub(crate) struct X86Machines {
     pvh: bool,
     amd_vi: bool,
-    firmware: bool,
+    firmware_tour: bool,
+    firmware_suite: bool,
 }
 
 impl X86Machines {
     const ALL: X86Machines = X86Machines {
         pvh: true,
         amd_vi: true,
-        firmware: true,
+        firmware_tour: true,
+        firmware_suite: true,
     };
 
     /// `--x86-machines`'s value: one machine or a comma-separated list. A name that is not a
@@ -150,16 +152,18 @@ impl X86Machines {
         let mut machines = X86Machines {
             pvh: false,
             amd_vi: false,
-            firmware: false,
+            firmware_tour: false,
+            firmware_suite: false,
         };
         for name in value.split(',') {
             match name {
                 "pvh" => machines.pvh = true,
                 "amd-vi" => machines.amd_vi = true,
-                "firmware" => machines.firmware = true,
+                "firmware-tour" => machines.firmware_tour = true,
+                "firmware-suite" => machines.firmware_suite = true,
                 other => {
                     return Err(format!(
-                        "--x86-machines {other:?} is not a machine (pvh, amd-vi or firmware, or a \
+                        "--x86-machines {other:?} is not a machine (pvh, amd-vi, firmware-tour or firmware-suite, or a \
                          comma-separated list of them)"
                     ));
                 }
@@ -181,6 +185,13 @@ fn x86_machines_from_flags(legs: ArchLegs, hvf: bool, filtered: bool) -> Option<
     let Some(value) = flag_value("--x86-machines") else {
         return Some(X86Machines::ALL);
     };
+    if std::env::var_os("NIFE_IOMMU").is_some() {
+        eprintln!(
+            "test: --x86-machines does not combine with NIFE_IOMMU, which replaces the AMD-Vi \
+             boot and would leave the run nothing to boot"
+        );
+        return None;
+    }
     if legs != ArchLegs::X86_64 {
         eprintln!(
             "test: --x86-machines names the x86_64 leg's machines, so it needs --arch x86_64 alone"
@@ -221,7 +232,7 @@ const TEST_FLAGS: &[Flag] = &[
 /// ([`hvf_kernel_leg`], nifeos/record:notes/hvf-leg.md) and refuses `--cpu`; `--test <substring>` runs matching
 /// kernel tests on every leg (§19), skips the host pass, the image checks and the referees'
 /// verdicts, and fails when nothing matches; `--repeat <N>` repeats that selection in one boot;
-/// `--host-only` runs the host pass and boots nothing; `--x86-machines pvh|amd-vi|firmware[,...]`
+/// `--host-only` runs the host pass and boots nothing; `--x86-machines pvh|amd-vi|firmware-tour|firmware-suite[,...]`
 /// boots only those machines of the x86_64 leg, and needs `--arch x86_64`.
 /// Callers: `script/cpu-matrix` (`--arch`, `--cpu`; nifeos/record:notes/cpu-models.md) and `script/ci-build`
 /// (`--hvf`, an `--arch` list, `--no-host`, `--host-only`). See nifeos/record:notes/xtask-test.md for each flag's
@@ -1063,11 +1074,9 @@ fn x86_64_suite(filtered: bool, machines: X86Machines) -> bool {
     // It is the tour rather than the suite, and that is a cost decision stated where it is
     // paid: the tour is ten seconds and covers the whole boot path, where re-running 200 tests
     // under a second firmware buys coverage of the tests rather than of the firmware.
-    if !machines.firmware {
-        eprintln!("--- boot tour and suite under OVMF, x86_64: SKIPPED by --x86-machines ---");
-        return true;
-    }
-    if !uefi_boot() {
+    if !machines.firmware_tour {
+        eprintln!("--- boot tour under OVMF, x86_64: SKIPPED by --x86-machines ---");
+    } else if !uefi_boot() {
         return false;
     }
     // **And the suite itself under that firmware** (milestone 195). The line above boots the
@@ -1075,7 +1084,9 @@ fn x86_64_suite(filtered: bool, machines: X86Machines) -> bool {
     // with `test_main()` on the end of the same tour. It costs a second firmware boot and buys
     // the claim the tour cannot make: that the 200 tests pass on a memory map, an ACPI root and
     // a PCIe window that came from firmware.
-    if !uefi_test() {
+    if !machines.firmware_suite {
+        eprintln!("--- suite under OVMF, x86_64: SKIPPED by --x86-machines ---");
+    } else if !uefi_test() {
         return false;
     }
     true
@@ -1180,7 +1191,7 @@ fn images_after_the_run(legs: ArchLegs, x86_machines: X86Machines, filtered: boo
     eprintln!("--- the disks the run wrote, read back on the host ---");
     // The shared fixture check runs either way: every leg's FS tests write it.
     if legs.x86_64() {
-        // A run of the firmware machine alone wrote no disk, so reading them back would judge
+        // A run of the firmware machines alone wrote no disk, so reading them back would judge
         // the fixtures the leg built and not a run.
         return !x86_machines.runs_a_suite()
             || (file_disk_check_after_run() && blank_check_after_run());
@@ -1655,12 +1666,18 @@ mod tests {
 
     #[test]
     fn x86_machines_select_exactly_the_machines_named() {
-        let machines = X86Machines::parse_list("amd-vi,firmware").unwrap();
-        assert!(!machines.pvh && machines.amd_vi && machines.firmware);
+        let machines = X86Machines::parse_list("amd-vi,firmware-suite").unwrap();
+        assert!(
+            !machines.pvh && machines.amd_vi && machines.firmware_suite && !machines.firmware_tour
+        );
         assert!(machines.runs_a_suite());
-        assert!(!X86Machines::parse_list("firmware").unwrap().runs_a_suite());
+        assert!(
+            !X86Machines::parse_list("firmware-tour")
+                .unwrap()
+                .runs_a_suite()
+        );
         assert_eq!(
-            X86Machines::parse_list("pvh,amd-vi,firmware").unwrap(),
+            X86Machines::parse_list("pvh,amd-vi,firmware-tour,firmware-suite").unwrap(),
             X86Machines::ALL
         );
     }
