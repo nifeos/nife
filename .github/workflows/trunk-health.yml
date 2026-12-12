@@ -31,8 +31,9 @@ name: trunk health
 #   - **`schedule:` is a floor.** See `merge-drain.yml`'s BUGS: delayed under load, dropped at peak,
 #     five minutes at best, and a gap in the run list never means "green".
 #     Measured 2026-12-09 to 2026-12-12 (UTC): this cron asks for 864 runs in three days and got 4
-#     (issue 4779). That is why `workflow_run:` on CI completion on `main` joined, and the schedule
-#     stays as the fallback.
+#     (issue 4779). That is why `workflow_run:` on completion of the workflows that run on `main`'s
+#     tip joined, and the schedule stays as the fallback. A red from a workflow outside that list
+#     (project metrics, the owned runner canary) is still found only by the schedule.
 #   - **A dead cadence only warns.** See the step's own comment: it is a standing condition rather
 #     than a transient one, and failing on it every five minutes would drown the red-trunk signal
 #     this job exists to carry.
@@ -46,13 +47,14 @@ on:
   schedule:
     - cron: "*/5 * * * *"
   workflow_dispatch:
-  # Fires when CI finishes on `main`: a red tip is a CI run that has just completed, which is the
-  # moment this watcher exists to catch. Same trigger and same reason as `merge-drain.yml` and
-  # `ci-failing.yml` (see the former's BUGS). `branches: [main]` keeps pull request and merge-group
-  # completions, about 700 in three days, from each starting a pass. The `concurrency` group below
+  # Fires when a workflow that runs on `main`'s tip finishes there: a red tip is a run that has just
+  # completed, which is the moment this watcher exists to catch. CI is not the only one that can
+  # turn the tip red, and `state()` in helpers/trunk-health.sh reads them all. Same trigger and same reason as
+  # `merge-drain.yml` and `ci-failing.yml` (see the former's BUGS). `branches: [main]` keeps pull
+  # request and merge-group completions from each starting a pass. The `concurrency` group below
   # collapses a burst into the running pass and one pending.
   workflow_run:
-    workflows: [ci]
+    workflows: [ci, verify, codeql, "kernel mutants (diff-scoped)"]
     types: [completed]
     branches: [main]
 
