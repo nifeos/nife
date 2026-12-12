@@ -204,7 +204,8 @@ fn progenitor_address_space(
 ) -> Result<u64, LoadError> {
     // Segments, a deep stack, the archive's page tables and its mapping log (the archive is the
     // largest window `map_physical` records: `crate::revoke::log_pages_for`), the windows it resets
-    // a direct device through, and slack.
+    // a direct device through, the log of one image built at the progenitor's ceiling (its views and
+    // its copy, `program_table::image_build`), and slack.
     let content: u64 = elf
         .segments()
         .map(|seg| {
@@ -217,6 +218,7 @@ fn progenitor_address_space(
         + crate::revoke::log_pages_for(ramdisk_pages)
         + PROGENITOR_STACK_PAGES
         + DEVICE_RESET_TABLE_PAGES
+        + program_table::image_build::IMAGE_BUILD_LOG_PAGES
         + 8;
     let mut space =
         AddressSpace::new(content).ok_or(LoadError::Unmappable(MapError::OutOfPageFrames))?;

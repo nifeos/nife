@@ -15,6 +15,7 @@
 
 pub mod budgets;
 pub mod image;
+pub mod image_build;
 pub mod isolated_child;
 pub mod job_channel_page;
 pub mod job_windows;
