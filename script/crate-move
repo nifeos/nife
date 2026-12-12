@@ -99,7 +99,7 @@
 # - The template's heavy jobs (coverage, supply chain, Miri, mutation) do not run;
 #   the repository's first CI run is their first run.
 # - There is no live mode. Creating the repository, pushing and tagging are the runbook's steps,
-#   taken by hand, because each is a person's or needs one's approval.
+#   taken by hand. The architect's approval comes at the crate's first crates.io publish, not here.
 set -eu
 case " $* " in
 *" --selftest "*) exec python3 "$(dirname "$0")/../helpers/crate_move.py" --selftest ;;
