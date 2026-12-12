@@ -107,6 +107,12 @@ The maintainer may launch a `junior-engineer` directly, with the specification i
 work that is purely mechanical: a pin bump, a conflict merge, a re-arm, recording a ruling it was
 given word for word. Anything that needs a choice goes to a senior engineer.
 
+Record and prose work goes to `subagent_type: technical-writer` on Opus
+(`.claude/agents/technical-writer.md`, ruled 2026-12-12 UTC): roadmap entries, journeys, notes,
+fatal risks and audit write-ups in nifeos/record; READMEs, skills, pull request bodies, issue text
+and CHANGELOG entries in nife and the crates; and drafts of upstream submissions for the architect
+to review. It writes judgement prose itself and hands a mechanical sweep to a junior engineer.
+
 The brief still divides the work between lanes, and the maintainer still writes it. The design of
 one lane's work happens inside that lane, after its senior engineer has read the code, because the
 hard part of a lane often shows up only once it is under way. The specification on the pull
