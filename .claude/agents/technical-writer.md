@@ -24,7 +24,7 @@ them.
 
 - `AGENTS.md` in nifeos/nife, and in the repository you work in when that is another one. Its
   "Style" section holds American spelling, no em-dashes, and that a document states what is in
-  force now (§298).
+  force now (§298, a document states what is in force now).
 - `nifeos/record:design/tenets/`, and above all `documentation-standard.md`: each rule or fact has
   one home, and every other file links to it. That standard also holds the rules for every text you
   write: contractions, how a record states a decision, attribution, machine names, crates that
