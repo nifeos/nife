@@ -318,7 +318,7 @@ pub(super) fn swish_check_boot(
     graphics: Option<Keystrokes>,
 ) -> bool {
     let x86 = arch == "x86_64";
-    let Some(programs) = OptionalPrograms::find(arch, fresh) else {
+    let Some(programs) = OptionalPrograms::find(arch, fresh, script) else {
         return false;
     };
     let leg = Leg {
@@ -613,8 +613,8 @@ struct OptionalPrograms {
 
 impl OptionalPrograms {
     /// Look for each program's image, and say on the first boot what is skipped and why. `None`
-    /// when the leg must refuse instead: CI is missing one it always builds.
-    fn find(arch: &str, fresh: bool) -> Option<Self> {
+    /// when the leg must refuse instead: CI is missing one it always builds and `script` types.
+    fn find(arch: &str, fresh: bool, script: &[Line]) -> Option<Self> {
         // **`std_exerciser` is in this boot's archive only if it was built** (milestone 595
         // (the shell runs a `std` program, and `rg pattern` works at the prompt)): `cargo xtask std-exerciser` compiles it against this worktree's patched std farm, which
         // `script/test` runs and a bare `script/swish-check` does not. Without it the progenitor has no
@@ -665,9 +665,12 @@ impl OptionalPrograms {
         // these lines reads an `rg` from the initial ramdisk: `/installed/rg` is seeded onto the
         // disk from the fetched file, and the bare `rg` is the one `jig install ripgrep` installs,
         // so the leg never asks the packer for basalt's programs (`archive::is_basalt_packed`).
+        // A first boot whose script types none of them (the `--window-image` boot's one line)
+        // neither refuses nor says what it skips: its row does not fetch from basalt.
         let rg_built = crate::basalt::ripgrep_elf(&format!("{arch}-unknown-nife")).exists();
         let basalt = crate::basalt::repository_index().exists();
-        if fresh && !(rg_built && basalt) {
+        let types_basalt = script.iter().any(|l| Self::needs_basalt(l.typed));
+        if fresh && types_basalt && !(rg_built && basalt) {
             if std::env::var_os("CI").is_some() {
                 eprintln!(
                     "swish-check ({arch}): no `rg` or no repository from basalt for this \
@@ -692,6 +695,15 @@ impl OptionalPrograms {
 
     /// Whether `line` is left out of this leg: omitted on this architecture, or needing a program
     /// that was not built.
+    /// Whether `line` runs basalt's `rg` or installs from basalt's repository.
+    ///
+    /// Name: provisional, minted 2026-12-12 (UTC) by lane/boot-memory-not-stranded.
+    fn needs_basalt(line: &str) -> bool {
+        crate::swish_check::script::FROM_BASALT.contains(&line)
+            || line.contains(crate::disk::INSTALLED_RIPGREP)
+            || [RG_WALK_CD, RG_WALK_PREVIEW, RG_WALK_LINE].contains(&line)
+    }
+
     fn skips(&self, arch: &str, line: &str) -> bool {
         swish_check_omits(arch, line).is_some()
             || (crate::swish_check::script::FROM_BASALT.contains(&line) && !self.basalt)
@@ -719,6 +731,13 @@ impl OptionalPrograms {
 /// ELF off disk), then the RedoxFS image, because the runner attaches the disk only when the
 /// file is there and `<` and `>` need one.
 fn build_leg(arch: &str, fresh: bool) -> bool {
+    // Only the `--window-image` boot's disk carries the window image, and only it is the larger.
+    let window_image = probe() == Probe::WindowImage;
+    let disk_mebibytes = if window_image {
+        crate::disk::WINDOW_IMAGE_DISK_MEBIBYTES
+    } else {
+        SWISH_CHECK_DISK_MEBIBYTES
+    };
     let riscv64 = arch == "riscv64";
     let x86 = arch == "x86_64";
     let target = if riscv64 { RISCV64_TARGET } else { TARGET };
@@ -1850,6 +1869,19 @@ fn report_leg_passed(leg: &Leg) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The `--window-image` row does not run `cargo xtask basalt-fetch`, which holds only while its
+    /// boot types nothing from basalt; the first boot of every other leg does.
+    #[test]
+    fn only_the_window_boot_types_nothing_from_basalt() {
+        let from_basalt = |script: &[Line]| {
+            script
+                .iter()
+                .any(|l| OptionalPrograms::needs_basalt(l.typed))
+        };
+        assert!(from_basalt(&SWISH_CHECK_SCRIPT));
+        assert!(!from_basalt(SWISH_CHECK_WINDOW_IMAGE_BOOT));
+    }
 
     /// A directory holding `files`, each written in the order given, so a later one is no older.
     fn image_with(name: &str, files: &[&str]) -> std::path::PathBuf {
