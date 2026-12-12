@@ -9,8 +9,8 @@ kind = "base"
 home = { repo = "kernel", status = "provisional" }
 crates = [
     "kernel",
-    # `capability_table` lives in the repository `partsfoundry/capability_table` and is not listed here;
-    # the kernel links it by revision.
+    # `capability_table` and `jh7110_watchdog` live in their own repositories under `partsfoundry` and
+    # are not listed here; the kernel links each by revision.
     "page_tables",
     "page_frames",
     "address_space_id",
@@ -22,7 +22,6 @@ crates = [
     "thread_wake_handshake",
     "work_steal_slot",
     "firmware_configuration",
-    "jh7110_watchdog",
     "ticket_lock",
     "queue_lock",
     # A loom model of the kernel's LIST against a space's teardown; it links nothing and nothing links it.

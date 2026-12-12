@@ -800,6 +800,7 @@ dependencies = [
 [[package]]
 name = "jh7110_watchdog"
 version = "0.1.0"
+source = "git+https://github.com/partsfoundry/jh7110_watchdog?rev=d31aedd0b7c9aa52f56338fc61ab7a50bb22fed7#d31aedd0b7c9aa52f56338fc61ab7a50bb22fed7"
 dependencies = [
  "device_tree_blob",
  "jh7110_clock_and_reset",
