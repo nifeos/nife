@@ -2,7 +2,7 @@
 //! engine's registers and the descriptors' valid bits while the first laps play, prints them, and
 //! ends a boot that hangs with a verdict of its own at [`DEADLINE_SECONDS`].
 //!
-//! Exactly one side prints the verdict: whichever claims it first ([`claim_verdict`]). The boot
+//! Exactly one side prints the verdict: whichever takes it first ([`take_verdict`]). The boot
 //! thread may hang inside an IPC call to the driver, which is why the deadline is a second thread.
 //!
 //! Name: provisional, minted 2026-12-12 (UTC) by milestone/1172-pwmdac-audio-out.
@@ -21,7 +21,7 @@ use crate::{arch, println};
 /// program plays for 10 seconds; the rest is the driver's start and the bench's own lines.
 ///
 /// Name: provisional.
-pub(super) const DEADLINE_SECONDS: u64 = 30;
+pub(crate) const DEADLINE_SECONDS: u64 = 30;
 
 /// How many samples of the engine's registers the watch takes once the engine starts.
 const SAMPLES: usize = 96;
@@ -35,7 +35,7 @@ const SAMPLE_MILLISECONDS: u64 = 5;
 /// Name: provisional.
 #[derive(Clone, Copy)]
 #[repr(usize)]
-pub(super) enum Step {
+pub(crate) enum Step {
     StartingDriver,
     Opening,
     Starting,
@@ -66,17 +66,17 @@ static BLOCKS: AtomicU64 = AtomicU64::new(0);
 /// The engine was started: the watch samples from now.
 static ENGINE_STARTED: AtomicBool = AtomicBool::new(false);
 
-/// Claim the right to print the verdict; `false` when the other side already has.
+/// Take the right to print the verdict; `false` when the other side already has.
 ///
-/// Name: provisional.
-pub(super) fn claim_verdict() -> bool {
+/// Name: provisional, minted 2026-12-12 (UTC) by milestone/1172-pwmdac-audio-out.
+pub(crate) fn take_verdict() -> bool {
     !VERDICT_CLAIMED.swap(true, Ordering::AcqRel)
 }
 
 /// Record what the boot is doing, and at which frame of the program.
 ///
 /// Name: provisional.
-pub(super) fn step(step: Step, frame: u64) {
+pub(crate) fn step(step: Step, frame: u64) {
     FRAME.store(frame, Ordering::Relaxed);
     STEP.store(step as usize, Ordering::Release);
 }
@@ -84,7 +84,7 @@ pub(super) fn step(step: Step, frame: u64) {
 /// The driver started with its DMA region at `region_physical_address`.
 ///
 /// Name: provisional.
-pub(super) fn driver_started(region_physical_address: u64) {
+pub(crate) fn driver_started(region_physical_address: u64) {
     REGION.store(region_physical_address, Ordering::Release);
 }
 
@@ -92,20 +92,20 @@ pub(super) fn driver_started(region_physical_address: u64) {
 /// the watch samples from now.
 ///
 /// Name: provisional.
-pub(super) fn engine_started(blocks: u32, block_frames: u32) {
+pub(crate) fn engine_started(blocks: u32, block_frames: u32) {
     BLOCK_BYTES.store(u64::from(block_frames) * 4, Ordering::Relaxed);
     BLOCKS.store(u64::from(blocks), Ordering::Relaxed);
     ENGINE_STARTED.store(true, Ordering::Release);
 }
 
-/// Start the watch thread; `false` when no thread could be made, and then the boot runs without a
+/// Start the watch thread; `None` when no thread could be made, and then the boot runs without a
 /// deadline.
 ///
-/// Name: provisional.
-pub(super) fn start() -> bool {
+/// Name: provisional, minted 2026-12-12 (UTC) by milestone/1172-pwmdac-audio-out.
+pub(crate) fn start() -> Option<()> {
     let frequency = arch::timer::frequency();
     let deadline = arch::timer::now().saturating_add(DEADLINE_SECONDS.saturating_mul(frequency));
-    crate::sched::spawn(move || watch(deadline, frequency)).is_some()
+    crate::sched::spawn(move || watch(deadline, frequency)).map(|_| ())
 }
 
 /// One sample: ticks since the engine started, then the channel's source address, link pointer
@@ -135,7 +135,7 @@ fn watch(deadline: u64, frequency: u64) {
         }
         let now = arch::timer::now();
         if now >= deadline {
-            if claim_verdict() {
+            if take_verdict() {
                 hung();
             }
             return;

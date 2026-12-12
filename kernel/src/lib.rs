@@ -150,6 +150,9 @@ compile_error!("entropy_bring_up_bench brings up the JH7110's TRNG and builds on
 // out of radon's jack through the EL0 audio-out driver. See kernel/src/audio_bench.rs.
 #[cfg(all(feature = "audio_bench", target_arch = "riscv64"))]
 mod audio_bench;
+// The audio bench boot's watch thread: its deadline and its samples of the DMA engine.
+#[cfg(all(feature = "audio_bench", target_arch = "riscv64"))]
+mod audio_bench_watch;
 #[cfg(all(feature = "audio_bench", not(target_arch = "riscv64")))]
 compile_error!("audio_bench plays through the JH7110's PWMDAC and builds only for riscv64");
 // The bench's hardware-free steps (the read-only probe and the scratch write test), generic over the

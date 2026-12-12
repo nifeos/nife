@@ -7,7 +7,7 @@
 //! jack hears whether each segment came out of the side it names; the boot cannot. The driver's DMA
 //! is not confined, so the boot needs the owner's word
 //! `nife.unconfined=pulse_width_modulation_audio` and a `bench_driver_under_test` build naming the
-//! same driver. A second kernel thread ([`watch`]) samples the engine while the first laps play and
+//! same driver. A second kernel thread (`crate::audio_bench_watch`) samples the engine while the first laps play and
 //! prints a `verdict FAILED` of its own if the boot has none within its deadline.
 //!
 //! # BUGS
@@ -24,11 +24,8 @@ use moho_abi::audio_output::{
     self as audio, DRIVER_DEFAULT, Encoding, Format, Opened, Operation, Position,
 };
 
-mod watch;
-
-use watch::Step;
-
 use crate::arch::mmu::phys_to_virt;
+use crate::audio_bench_watch::{self as watch, Step};
 use crate::user::jh7110_audio_output_service as service;
 use crate::{arch, println};
 
@@ -87,11 +84,11 @@ const PROGRAM: [Segment; 4] = [
 pub fn run() -> ! {
     println!();
     println!("audio-bench: start");
-    if !watch::start() {
+    if watch::start().is_none() {
         println!("audio-bench: no thread for the watch; this boot has no deadline");
     }
     let verdict = play();
-    if !watch::claim_verdict() {
+    if !watch::take_verdict() {
         // The watch's deadline passed first: it prints the verdict and halts.
         loop {
             crate::sched::yield_now();
