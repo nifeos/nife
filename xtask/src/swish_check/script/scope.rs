@@ -114,6 +114,19 @@ pub(super) const LINES: &[Line] = &[
             "refused",
         ],
     ),
+    // **A job that faults inside a child is the child's failure** (milestone 52 (subshells without
+    // `fork`)): the undertaker reports it to this shell, which relays it to the child, so the child
+    // prints the fault and its line fails. An overflowing sleep traps. The prompt answers
+    // afterwards, so no fault word is left behind for the next command to read.
+    line(
+        0,
+        "swish -c 'job_sleeper 18446744073709551615 --mem 4' || echo failed",
+        &[
+            "that command faulted and was killed before it answered",
+            "failed",
+        ],
+    ),
+    line(0, "echo next", &["next"]),
     // **A child holds no service authority** (ruled 2026-12-12 (UTC)): what it does not hold it
     // cannot reach, so a job whose manifest declares one is refused, and the refusal names it.
     // `date` declares the clock.

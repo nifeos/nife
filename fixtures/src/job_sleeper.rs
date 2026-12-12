@@ -58,7 +58,15 @@ fn start(_a0: u64, milliseconds: u64, _a2: u64) -> ! {
         // Nothing signals it and nothing arms the timer: blocked until its region is destroyed.
         let _ = notification_wait(notification);
     } else {
-        let deadline = counter_ticks() + counter_hertz() / 1000 * milliseconds;
+        // An overflowing deadline traps rather than wraps: a sleep that long is never meant, and the
+        // trap is how a gate makes a job fault on purpose (`swish -c` relays it, milestone 52
+        // (subshells without `fork`)).
+        let Some(deadline) = (counter_hertz() / 1000)
+            .checked_mul(milliseconds)
+            .and_then(|span| counter_ticks().checked_add(span))
+        else {
+            user_mode_runtime::trap();
+        };
         let _ = sleep_until(timer, notification, deadline);
     }
     say(b"the sleeper woke\n");

@@ -156,6 +156,16 @@ pub const fn shell_status_label(badge: u64) -> Option<u64> {
 /// Name: provisional.
 pub const SPAWN_CHILD_BELOW_ROOT: u64 = u64::MAX - 12;
 
+/// **The child is running, and the capability with this word is its result endpoint** (milestone 52
+/// (subshells without `fork`)): the service sends it to the parent once the child starts, `WRITE`
+/// only, so the parent can pass on a fault the undertaker reported on the parent's own result
+/// endpoint ([`JOB_FAULTED`]) to the child, whose job it most likely was. Never a status
+/// ([`is_shell_child_answer`]), so a parent that does not take the capability passes it over.
+/// Thirteen below `u64::MAX`, for [`JOB_FAULTED`]'s reason.
+///
+/// Name: provisional.
+pub const SHELL_CHILD_STARTED: u64 = u64::MAX - 13;
+
 /// **A request from an isolated child for what only the owner's console is given** (milestone 52,
 /// DECISIONS §221 (the boot prompt is the owner's console)): a graphical terminal session, or a
 /// program whose manifest declares the console's input. Either would hand the child the keyboard

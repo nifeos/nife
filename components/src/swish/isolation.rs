@@ -9,7 +9,20 @@
 //! service derives the rest: the child's sink, its badged spawn and status copies, its result
 //! endpoint, and its directory, a caretaker built by descending from the tree root the service
 //! holds to the directory this shell stands in. The child therefore holds nothing its parent
-//! could not derive, and what it was not given it cannot reach (§160).
+//! could not derive, and what it was not given it cannot reach (§160): it holds no service
+//! authority, so the service refuses a job of its that declares one (ruled 2026-12-12 (UTC); a
+//! pass list is nifeos/nife#4771).
+//!
+//! # BUGS
+//!
+//! - A fault the undertaker reports while this shell waits is relayed to the child whoever's job
+//!   it was, so a background job of this shell's that faults then is told to the child.
+//! - If the child shell itself faults, the undertaker's word arrives after the child's status and
+//!   is left on this shell's result endpoint.
+//! - The relay is a rendezvous: if the child never reads, this shell waits in it until the child
+//!   is reaped and the endpoint is gone.
+//! - `^C` does not reach the child: this shell waits in a blocking receive and nothing wakes it on
+//!   the interrupt count, so a child that never ends holds the prompt.
 //!
 //! Name: provisional (milestone 52).
 
@@ -124,15 +137,43 @@ pub(super) fn isolate(nav: &mut Nav, line: &[u8]) {
     delegate(budget, moho_abi::rights::ALL);
     capability_delete(budget);
 
-    // **Wait for the child's own word.** Everything else on this endpoint in the meantime (a
-    // faulted job of the child's, reported by the undertaker on the shared endpoint) is not the
-    // child's answer and is passed over.
+    // **Wait for the child's own word, relaying a fault on the way.** The service sends the
+    // child's result endpoint once the child starts (`SHELL_CHILD_STARTED`), and a fault the
+    // undertaker reports here meanwhile, most likely the child's job's, is sent on to it, so the
+    // child prints the fault and its line fails. Anything else is not the child's answer and is
+    // passed over; a capability on any other word is not kept.
+    let mut relay = None;
     let answer = loop {
-        let (w0, _, _) = receive(RESULT);
+        let (w0, carried) = if relay.is_none() {
+            let (w0, carried, _) = user_mode_runtime::receive_capability(RESULT);
+            // A full table refuses the delivery and leaves the message queued. A plain receive
+            // takes it without the capability, and the child runs with no relay. No word the
+            // service sends this shell here has the error's value.
+            if w0 == moho_abi::Error::TableFull as i64 as u64 {
+                (receive(RESULT).0, moho_abi::rendezvous::NO_CAPABILITY)
+            } else {
+                (w0, carried)
+            }
+        } else {
+            (receive(RESULT).0, moho_abi::rendezvous::NO_CAPABILITY)
+        };
+        if carried != moho_abi::rendezvous::NO_CAPABILITY {
+            if w0 == spawn_protocol::SHELL_CHILD_STARTED && relay.is_none() {
+                relay = Some(carried);
+                continue;
+            }
+            capability_delete(carried);
+        }
         if spawn_protocol::is_shell_child_answer(w0) {
             break w0;
         }
+        if let (true, Some(child)) = (w0 == spawn_protocol::JOB_FAULTED, relay) {
+            send(child, spawn_protocol::JOB_FAULTED, 0, 0);
+        }
     };
+    if let Some(child) = relay {
+        capability_delete(child);
+    }
     // The pages were carved args, then grant, so they go back in that reverse order.
     release_argv(grant, false);
     release_argv(args, false);

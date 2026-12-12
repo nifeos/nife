@@ -210,6 +210,16 @@ impl Service<'_> {
             give_up(self, Some(region), COULD_NOT_BUILD_THE_CHILD);
             return;
         }
+        // **The child's result endpoint, to its parent** (milestone 52 (subshells without `fork`)):
+        // `WRITE` alone, with `SHELL_CHILD_STARTED`, so the parent can relay a fault the undertaker
+        // reports on the parent's endpoint. The parent is parked on that endpoint, having sent the
+        // whole request, and the copy is a derivation of ours, gone with the child's region.
+        let _ = user_mode_runtime::send_capability(
+            request.answer,
+            inner,
+            moho_abi::rights::WRITE,
+            spawn_protocol::SHELL_CHILD_STARTED,
+        );
         // **The region's capability leaves our table and the child keeps its pages**: a job's
         // region is the same (milestone 933 (every job is built the way a supervised job is)), and
         // the reap that ends the child's last object is
