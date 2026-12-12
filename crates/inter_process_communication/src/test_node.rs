@@ -19,14 +19,27 @@ use intrusive_queue::Link;
 
 use super::*;
 
-/// A minimal node: a link and nothing else.
+/// A minimal node: a link, and the arrival stamp a rendezvous gives a queued sender.
 pub(crate) struct N {
     link: Link<N>,
+    arrival: u64,
 }
 
 impl N {
     pub(crate) fn new() -> Self {
-        N { link: Link::new() }
+        N {
+            link: Link::new(),
+            arrival: 0,
+        }
+    }
+}
+
+// SAFETY: `arrival` projects to the one `arrival` field by `&raw mut` and forms no reference to
+// the node, which is the whole of the `Arrival` contract.
+unsafe impl Arrival for N {
+    unsafe fn arrival(this: NonNull<Self>) -> NonNull<u64> {
+        // SAFETY: as for `link` below.
+        unsafe { NonNull::new_unchecked(&raw mut (*this.as_ptr()).arrival) }
     }
 }
 

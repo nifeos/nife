@@ -1,0 +1,26 @@
+Falsifies `inter_process_communication::verification::a_sender_moved_to_the_slot_free_queue_keeps_its_turn`.
+
+The defect: the move looks for the victim in both sender queues, so a sender already slot-free is
+taken out and put back, and the method reports a move that changed nothing. It is the slip
+`remove_sender`'s two-queue search invites when copied.
+
+Expected to fail: the harness's `assert_eq!(moved, needed_slot && victim == sender_ptr)` when `seed`
+queued a slot-free sender and the victim is that sender.
+
+diff --git a/crates/inter_process_communication/src/rendezvous.rs b/crates/inter_process_communication/src/rendezvous.rs
+index 4f624bd4b5..981647547e 100644
+--- a/crates/inter_process_communication/src/rendezvous.rs
++++ b/crates/inter_process_communication/src/rendezvous.rs
+@@ -720,7 +720,11 @@ impl<T: Arrival> Rendezvous<T> {
+         let Waiting::Senders(senders) = &mut self.waiting else {
+             return false;
+         };
+-        let Some(moved) = senders.needing_slot.remove(victim) else {
++        let Some(moved) = senders
++            .needing_slot
++            .remove(victim)
++            .or_else(|| senders.slot_free.remove(victim))
++        else {
+             return false;
+         };
+         // SAFETY: `moved` is the token of a live node this rendezvous just unlinked, and its

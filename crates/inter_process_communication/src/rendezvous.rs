@@ -1,12 +1,15 @@
-//! **One IPC rendezvous**: its one wait queue, tagged with who waits on it, its pending-signal
+//! **One IPC rendezvous**: its wait queues, tagged with who waits on it, its pending-signal
 //! count, and what a send or a receive on it decided.
 //!
 //! Name: ratified 2026-11-21 (UTC).
 
 use super::*;
 
-/// One IPC rendezvous: one wait queue, tagged with who waits on it, so senders and receivers never
-/// wait at once, and the pending-signal count. See `notes/inter-process-communication.md`.
+/// One IPC rendezvous: its wait queues, tagged with who waits on it, so senders and receivers never
+/// wait at once, and the pending-signal count. Senders wait in two queues, one for senders that
+/// need a slot in the receiver's capability table and one for senders that need none, and each
+/// queued sender carries its arrival stamp ([`Arrival`]), so a receive takes the oldest sender it
+/// can take. See `notes/inter-process-communication.md`.
 ///
 /// # Examples
 ///
@@ -16,15 +19,20 @@ use super::*;
 /// ```
 /// # use core::ptr::NonNull;
 /// # use intrusive_queue::{Link, Node, Unqueued};
-/// # use inter_process_communication::{Rendezvous, ReceiveVerdict, SendVerdict};
-/// # struct ThreadControlBlock { link: Link<ThreadControlBlock> }
+/// # use inter_process_communication::{Arrival, Rendezvous, ReceiveVerdict, SendVerdict};
+/// # struct ThreadControlBlock { link: Link<ThreadControlBlock>, arrival: u64 }
 /// # // SAFETY: `link` projects to the `link` field by `&raw mut` and does nothing else.
 /// # unsafe impl Node for ThreadControlBlock { unsafe fn link(t: NonNull<Self>) -> NonNull<Link<Self>> {
 /// #     // SAFETY: `t` is live (the caller's promise), so the address of its field is non-null.
 /// #     unsafe { NonNull::new_unchecked(&raw mut (*t.as_ptr()).link) }
 /// # } }
-/// let mut server = ThreadControlBlock { link: Link::new() }; // declared first, so they outlive `ep`
-/// let mut client = ThreadControlBlock { link: Link::new() };
+/// # // SAFETY: `arrival` projects to the `arrival` field by `&raw mut` and does nothing else.
+/// # unsafe impl Arrival for ThreadControlBlock { unsafe fn arrival(t: NonNull<Self>) -> NonNull<u64> {
+/// #     // SAFETY: as for `link`.
+/// #     unsafe { NonNull::new_unchecked(&raw mut (*t.as_ptr()).arrival) }
+/// # } }
+/// let mut server = ThreadControlBlock { link: Link::new(), arrival: 0 }; // declared first, so they outlive `ep`
+/// let mut client = ThreadControlBlock { link: Link::new(), arrival: 0 };
 /// let mut ep: Rendezvous<ThreadControlBlock> = Rendezvous::new();
 /// // Each local's place, taken once by `&raw mut`; the locals are not named again.
 /// let (server, client) = (NonNull::new(&raw mut server).unwrap(), NonNull::new(&raw mut client).unwrap());
@@ -46,9 +54,14 @@ use super::*;
 /// ```
 ///
 /// Name: ratified 2026-11-21 (UTC).
-pub struct Rendezvous<T: Node> {
+pub struct Rendezvous<T: Arrival> {
     /// The threads blocked here, and which side of a rendezvous they wait for.
     pub(crate) waiting: Waiting<T>,
+    /// The arrival stamp the next sender to queue here takes. It wraps, and two stamps compare by
+    /// their wrapping difference, which is exact while fewer than 2^63 senders are queued at once.
+    ///
+    /// Name: provisional, minted 2026-12-12 (UTC) by lane ipc-full-table-overtake.
+    pub(crate) arrivals: u64,
     /// Async signals that arrived with nobody waiting. Drained by the next receive, never lost.
     pub(crate) pending: u32,
     /// This rendezvous carries a hardware interrupt, so it takes no message. Set once by
@@ -70,9 +83,80 @@ pub(crate) enum Waiting<T: Node> {
     /// No thread is blocked here.
     Nobody,
     /// Senders blocked here, waiting for a receiver.
-    Senders(Queue<T>),
+    Senders(Senders<T>),
     /// Receivers blocked here, waiting for a sender.
     Receivers(Queue<T>),
+}
+
+/// The senders blocked on a [`Rendezvous`], in two queues by whether delivering them needs a slot
+/// in the receiver's capability table. Each queue is in arrival order, and the stamps
+/// ([`Arrival`]) order the two against each other. At least one queue holds a thread while the
+/// tag is [`Waiting::Senders`].
+///
+/// Two queues and a stamp, rather than one queue a full receiver walks: a receive whose table is
+/// full takes the head of the slot-free queue, and one with room compares two heads, so no choice
+/// walks a queue under the lock.
+///
+/// Name: provisional, minted 2026-12-12 (UTC) by lane ipc-full-table-overtake, with its fields.
+pub(crate) struct Senders<T: Node> {
+    /// Senders whose delivery files nothing in the receiver's table: a plain send, a corpse's
+    /// death message.
+    pub(crate) slot_free: Queue<T>,
+    /// Senders whose delivery files a capability in the receiver's table: a `CALL`'s one-shot
+    /// reply capability, a sent capability.
+    pub(crate) needing_slot: Queue<T>,
+}
+
+impl<T: Node> Senders<T> {
+    /// Both queues empty.
+    pub(crate) const fn new() -> Self {
+        Self {
+            slot_free: Queue::new(),
+            needing_slot: Queue::new(),
+        }
+    }
+
+    /// No sender waits in either queue.
+    fn is_empty(&self) -> bool {
+        self.slot_free.is_empty() && self.needing_slot.is_empty()
+    }
+
+    /// Senders in both queues.
+    fn len(&self) -> usize {
+        self.slot_free.len() + self.needing_slot.len()
+    }
+}
+
+/// **A node that keeps the arrival stamp a [`Rendezvous`] gives it when it queues as a sender.**
+/// The stamp orders the rendezvous's two sender queues against each other, so a receive with room
+/// for anything takes the sender that arrived first.
+///
+/// # Safety
+///
+/// `arrival` returns a pointer to a `u64` inside the node `this` points to, and forms no reference
+/// to the node, as [`Node::link`] does for the link. The rendezvous writes the stamp while it
+/// holds the node's token and reads it while the node is queued on it; nothing else may write
+/// it while the node is queued.
+///
+/// Name: provisional, minted 2026-12-12 (UTC) by lane ipc-full-table-overtake, after `Node`'s
+/// one-method shape. Considered: `Stamped`, which says less about what the stamp records.
+pub unsafe trait Arrival: Node {
+    /// A pointer to `this` node's arrival stamp.
+    ///
+    /// # Safety
+    ///
+    /// `this` points to a live node.
+    unsafe fn arrival(this: NonNull<Self>) -> NonNull<u64>;
+}
+
+/// Which of a rendezvous's two sender queues a send joins if no receiver waits: [`Rendezvous::send`]
+/// and [`Rendezvous::send_needing_slot`] pass it to the one body they share.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Need {
+    /// The delivery files nothing in the receiver's table.
+    NoSlot,
+    /// The delivery files a capability in the receiver's table.
+    Slot,
 }
 
 /// What a hang dump reads from a [`Rendezvous`]: [`debug_counts`](Rendezvous::debug_counts).
@@ -187,7 +271,7 @@ impl<T> core::fmt::Debug for ReceiveVerdict<T> {
     }
 }
 
-impl<T: Node> Rendezvous<T> {
+impl<T: Arrival> Rendezvous<T> {
     /// An idle rendezvous: nobody waiting, no pending signal. `const` so the kernel can
     /// build the rendezvous table at compile time rather than at boot.
     ///
@@ -195,6 +279,7 @@ impl<T: Node> Rendezvous<T> {
     pub const fn new() -> Self {
         Self {
             waiting: Waiting::Nobody,
+            arrivals: 0,
             pending: 0,
             bound_to_interrupt: false,
         }
@@ -225,9 +310,9 @@ impl<T: Node> Rendezvous<T> {
         self.bound_to_interrupt
     }
 
-    /// **At most one wait queue is ever non-empty, and the tag names a queue only while a thread
-    /// is on it.** The layout holds the first half, since [`Waiting`] has room for one queue.
-    /// This checks the second: the last pop from a queue returns the tag to `Nobody`, so
+    /// **Senders and receivers never wait at once, and the tag names a side only while a thread
+    /// waits on it.** The layout holds the first half, since [`Waiting`] has room for one side.
+    /// This checks the second: the last pop from a side returns the tag to `Nobody`, so
     /// [`is_idle`](Self::is_idle), which reads the tag, never calls an empty rendezvous busy.
     ///
     /// Name: ratified 2026-11-21 (UTC). The verb form the Rust predicate rule asks for, as its notification twin
@@ -236,7 +321,8 @@ impl<T: Node> Rendezvous<T> {
     pub fn one_queue_invariant_holds(&self) -> bool {
         match &self.waiting {
             Waiting::Nobody => true,
-            Waiting::Senders(queue) | Waiting::Receivers(queue) => !queue.is_empty(),
+            Waiting::Senders(senders) => !senders.is_empty(),
+            Waiting::Receivers(queue) => !queue.is_empty(),
         }
     }
 
@@ -267,18 +353,23 @@ impl<T: Node> Rendezvous<T> {
         }
     }
 
-    /// Empty the wait queue, handing every blocked thread to `f` with its token, for object
-    /// revocation. The caller wakes each one with an error. Afterwards [`is_idle`](Self::is_idle)
-    /// holds.
+    /// Empty the wait queues, handing every blocked thread to `f` with its token, senders in
+    /// arrival order, for object revocation. The caller wakes each one with an error. Afterwards
+    /// [`is_idle`](Self::is_idle) holds.
     ///
     /// Name: ratified 2026-11-21 (UTC).
     pub fn drain_waiters(&mut self, mut f: impl FnMut(Unqueued<T>)) {
-        match core::mem::replace(&mut self.waiting, Waiting::Nobody) {
-            Waiting::Nobody => {}
-            Waiting::Senders(mut queue) | Waiting::Receivers(mut queue) => {
-                while let Some(w) = queue.pop_front() {
-                    f(w);
-                }
+        if matches!(self.waiting, Waiting::Senders(_)) {
+            while let Some(sender) = self.take_sender() {
+                f(sender);
+            }
+            return;
+        }
+        if let Waiting::Receivers(mut queue) =
+            core::mem::replace(&mut self.waiting, Waiting::Nobody)
+        {
+            while let Some(w) = queue.pop_front() {
+                f(w);
             }
         }
     }
@@ -286,8 +377,9 @@ impl<T: Node> Rendezvous<T> {
     /// Take one specific sender back off the queue, returning its token if it was there.
     ///
     /// For reaping a corpse parked as a sender, which must be unlinked before its TCB is freed.
-    /// `victim` is compared by pointer and never dereferenced unless the queue holds it. The
-    /// survivors keep their FIFO order, and the cost is a walk to it. See
+    /// `victim` is compared by pointer and never dereferenced unless a queue holds it. The
+    /// survivors keep their order and their stamps, and the cost is a walk of both sender queues
+    /// to it. See
     /// `notes/inter-process-communication.md` ("Taking a thread back off a queue").
     ///
     /// Name: ratified 2026-11-21 (UTC).
@@ -295,7 +387,10 @@ impl<T: Node> Rendezvous<T> {
         let Waiting::Senders(senders) = &mut self.waiting else {
             return None;
         };
-        let found = senders.remove(victim);
+        let found = senders
+            .slot_free
+            .remove(victim)
+            .or_else(|| senders.needing_slot.remove(victim));
         if senders.is_empty() {
             self.waiting = Waiting::Nobody;
         }
@@ -360,29 +455,94 @@ impl<T: Node> Rendezvous<T> {
         receiver
     }
 
-    /// Pop the first sender, if senders wait here, and return the tag to `Nobody` after the last.
-    fn take_sender(&mut self) -> Option<Unqueued<T>> {
+    /// The sender queue a receive takes from, given whether it may take a sender that needs a
+    /// slot: the queue whose head arrived first, or the slot-free queue for a receive that may not.
+    /// `None` when no sender it may take waits here. Compares two heads and walks nothing.
+    #[inline(always)]
+    fn queue_to_take(&self, may_need_slot: bool) -> Option<Need> {
+        let Waiting::Senders(senders) = &self.waiting else {
+            return None;
+        };
+        let (Some(slot_free), Some(needing_slot)) =
+            (senders.slot_free.front(), senders.needing_slot.front())
+        else {
+            return if !senders.slot_free.is_empty() {
+                Some(Need::NoSlot)
+            } else if may_need_slot && !senders.needing_slot.is_empty() {
+                Some(Need::Slot)
+            } else {
+                None
+            };
+        };
+        if !may_need_slot {
+            return Some(Need::NoSlot);
+        }
+        // SAFETY: both heads are queued here, so live (`Unqueued::new`'s first obligation), and
+        // a queued node's stamp is written only by `queue_sender`, before it joins.
+        let (free_at, needing_at) = unsafe {
+            (
+                *T::arrival(slot_free).as_ptr(),
+                *T::arrival(needing_slot).as_ptr(),
+            )
+        };
+        if arrived_before(needing_at, free_at) {
+            Some(Need::Slot)
+        } else {
+            Some(Need::NoSlot)
+        }
+    }
+
+    /// The head of the sender queue `need` names, if senders wait here.
+    fn sender_front(&self, need: Need) -> Option<NonNull<T>> {
+        let Waiting::Senders(senders) = &self.waiting else {
+            return None;
+        };
+        match need {
+            Need::NoSlot => senders.slot_free.front(),
+            Need::Slot => senders.needing_slot.front(),
+        }
+    }
+
+    /// Pop the head of the sender queue `need` names, and return the tag to `Nobody` after the
+    /// last sender in either queue.
+    fn take_sender_from(&mut self, need: Need) -> Option<Unqueued<T>> {
         let Waiting::Senders(senders) = &mut self.waiting else {
             return None;
         };
-        let sender = senders.pop_front();
+        let sender = match need {
+            Need::NoSlot => senders.slot_free.pop_front(),
+            Need::Slot => senders.needing_slot.pop_front(),
+        };
         if senders.is_empty() {
             self.waiting = Waiting::Nobody;
         }
         sender
     }
 
-    /// Queue `me` as a sender. Called only after [`take_receiver`](Self::take_receiver) found
-    /// nobody, so the tag is `Senders` or `Nobody`.
-    fn queue_sender(&mut self, me: Unqueued<T>) {
-        match &mut self.waiting {
-            Waiting::Senders(senders) => senders.push_back(me),
-            Waiting::Nobody | Waiting::Receivers(_) => {
-                debug_assert!(self.is_idle(), "a sender queued past a waiting receiver");
-                let mut senders = Queue::new();
-                senders.push_back(me);
-                self.waiting = Waiting::Senders(senders);
-            }
+    /// Pop the sender that arrived first, from either queue, if senders wait here.
+    fn take_sender(&mut self) -> Option<Unqueued<T>> {
+        let need = self.queue_to_take(true)?;
+        self.take_sender_from(need)
+    }
+
+    /// Queue `me` as a sender in the queue `need` names, stamped with the next arrival. Called
+    /// only after [`take_receiver`](Self::take_receiver) found nobody, so the tag is `Senders` or
+    /// `Nobody`.
+    fn queue_sender(&mut self, me: Unqueued<T>, need: Need) {
+        // SAFETY: `me` is the token of a live node on no queue (`Unqueued`), so nothing else
+        // reads or writes its stamp now.
+        unsafe { *T::arrival(me.as_non_null()).as_ptr() = self.arrivals };
+        self.arrivals = self.arrivals.wrapping_add(1);
+        if !matches!(self.waiting, Waiting::Senders(_)) {
+            debug_assert!(self.is_idle(), "a sender queued past a waiting receiver");
+            self.waiting = Waiting::Senders(Senders::new());
+        }
+        let Waiting::Senders(senders) = &mut self.waiting else {
+            unreachable!("the tag was set to Senders above");
+        };
+        match need {
+            Need::NoSlot => senders.slot_free.push_back(me),
+            Need::Slot => senders.needing_slot.push_back(me),
         }
     }
 
@@ -405,7 +565,27 @@ impl<T: Node> Rendezvous<T> {
     /// [`SendVerdict::Refused`] with nothing touched.
     ///
     /// Name: ratified 2026-11-21 (UTC).
+    ///
+    /// A queued sender joins the slot-free queue: its delivery files nothing in the receiver's
+    /// capability table. [`send_needing_slot`](Self::send_needing_slot) is the twin for one that does.
     pub fn send(&mut self, me: Unqueued<T>) -> SendVerdict<T> {
+        self.send_as(me, Need::NoSlot)
+    }
+
+    /// [`send`](Self::send) for a sender whose delivery files a capability in the receiver's table,
+    /// such as a `CALL`'s reply capability. It meets a waiting receiver exactly as `send` does; if
+    /// it queues, it joins the slot-needing queue, which a receive with no free slot passes over
+    /// ([`receive_slot_free`](Self::receive_slot_free)).
+    ///
+    /// Name: provisional, minted 2026-12-12 (UTC) by lane ipc-full-table-overtake.
+    pub fn send_needing_slot(&mut self, me: Unqueued<T>) -> SendVerdict<T> {
+        self.send_as(me, Need::Slot)
+    }
+
+    /// The body [`send`](Self::send) and [`send_needing_slot`](Self::send_needing_slot) share;
+    /// `need` is a constant at each, so each inlines to its own straight line.
+    #[inline(always)]
+    fn send_as(&mut self, me: Unqueued<T>, need: Need) -> SendVerdict<T> {
         // Before a receiver is popped: the receiver here is the driver, and handing it a sender's
         // words is the forgery the refusal exists to stop.
         if self.bound_to_interrupt {
@@ -413,14 +593,14 @@ impl<T: Node> Rendezvous<T> {
         } else if let Some(receiver) = self.take_receiver() {
             SendVerdict::Rendezvous(receiver, me)
         } else {
-            self.queue_sender(me);
+            self.queue_sender(me, need);
             SendVerdict::Blocked
         }
     }
 
     /// A receiver `me` arrives. Drain a pending signal first (never lose one behind a later
-    /// sender), then collect a queued sender, otherwise `me` joins the receiver queue (and the
-    /// caller should block it).
+    /// sender), then collect the queued sender that arrived first, from either sender queue,
+    /// otherwise `me` joins the receiver queue (and the caller should block it).
     ///
     /// Name: ratified 2026-11-21 (UTC).
     pub fn receive(&mut self, me: Unqueued<T>) -> ReceiveVerdict<T> {
@@ -435,6 +615,30 @@ impl<T: Node> Rendezvous<T> {
         }
     }
 
+    /// **A receiver `me` with no free slot in its capability table arrives.** As
+    /// [`receive`](Self::receive), but it collects only a sender from the slot-free queue: the
+    /// oldest one, which overtakes every sender still waiting for a slot. Those keep their place
+    /// and their stamps.
+    ///
+    /// `Err(me)`, with nothing changed and the receiver's token back, when senders wait here and
+    /// every one of them needs a slot. The receiver does not queue then, because a receiver and a
+    /// sender never wait at once; its caller answers it `TableFull`.
+    ///
+    /// Name: provisional, minted 2026-12-12 (UTC) by lane ipc-full-table-overtake.
+    pub fn receive_slot_free(&mut self, me: Unqueued<T>) -> Result<ReceiveVerdict<T>, Unqueued<T>> {
+        if self.pending > 0 {
+            self.pending -= 1;
+            Ok(ReceiveVerdict::Signal(me))
+        } else if let Some(sender) = self.take_sender_from(Need::NoSlot) {
+            Ok(ReceiveVerdict::FromSender(sender, me))
+        } else if matches!(self.waiting, Waiting::Senders(_)) {
+            Err(me)
+        } else {
+            self.queue_receiver(me);
+            Ok(ReceiveVerdict::Blocked)
+        }
+    }
+
     /// An async signal arrives. Wake a waiting receiver (returned, already dequeued), or count it
     /// for the next receive. **Not a rendezvous:** it never joins the sender queue and is never
     /// lost.
@@ -446,14 +650,19 @@ impl<T: Node> Rendezvous<T> {
     /// ```
     /// # use core::ptr::NonNull;
     /// # use intrusive_queue::{Link, Node, Unqueued};
-    /// # use inter_process_communication::{Rendezvous, ReceiveVerdict};
-    /// # struct ThreadControlBlock { link: Link<ThreadControlBlock> }
+    /// # use inter_process_communication::{Arrival, Rendezvous, ReceiveVerdict};
+    /// # struct ThreadControlBlock { link: Link<ThreadControlBlock>, arrival: u64 }
     /// # // SAFETY: `link` projects to the `link` field by `&raw mut` and does nothing else.
     /// # unsafe impl Node for ThreadControlBlock { unsafe fn link(t: NonNull<Self>) -> NonNull<Link<Self>> {
     /// #     // SAFETY: `t` is live (the caller's promise), so the address of its field is non-null.
     /// #     unsafe { NonNull::new_unchecked(&raw mut (*t.as_ptr()).link) }
     /// # } }
-    /// let mut driver = ThreadControlBlock { link: Link::new() };
+    /// # // SAFETY: `arrival` projects to the `arrival` field by `&raw mut` and does nothing else.
+    /// # unsafe impl Arrival for ThreadControlBlock { unsafe fn arrival(t: NonNull<Self>) -> NonNull<u64> {
+    /// #     // SAFETY: as for `link`.
+    /// #     unsafe { NonNull::new_unchecked(&raw mut (*t.as_ptr()).arrival) }
+    /// # } }
+    /// let mut driver = ThreadControlBlock { link: Link::new(), arrival: 0 };
     /// let mut ep: Rendezvous<ThreadControlBlock> = Rendezvous::new();
     ///
     /// // Two interrupts arrive with nobody in receive. Neither is dropped; both are counted.
@@ -485,20 +694,72 @@ impl<T: Node> Rendezvous<T> {
     }
 
     /// **The sender a [`receive`](Self::receive) here would collect now**, without collecting it:
-    /// the head of the sender queue, or `None` when a pending signal comes first or no sender
-    /// waits. A receiver that must make room for what the sender carries looks first, and only
-    /// then receives, so a sender it cannot take stays queued where it was.
+    /// the sender that arrived first, from either sender queue, or `None` when a pending signal
+    /// comes first or no sender waits. A receiver that must make room for what the sender carries
+    /// looks first, and only then receives, so a sender it cannot take stays queued where it was.
     ///
     /// Name: provisional, minted 2026-12-09 (UTC) by lane ipc-full-table-refuses.
     pub fn next_sender(&self) -> Option<NonNull<T>> {
-        match &self.waiting {
-            Waiting::Senders(senders) if self.pending == 0 => senders.front(),
-            _ => None,
+        if self.pending > 0 {
+            return None;
         }
+        self.sender_front(self.queue_to_take(true)?)
+    }
+
+    /// **Move `victim` from the slot-needing sender queue to the slot-free one**, at the place its
+    /// arrival stamp gives it there, because what it was to deliver is gone: a revocation took the
+    /// capability it carried. `true` when `victim` waited in the slot-needing queue, `false`, with
+    /// nothing changed, otherwise. `victim` is compared by pointer and never dereferenced unless
+    /// that queue holds it.
+    ///
+    /// The cost is a walk of both sender queues, which is why only a revocation sweep calls it: a
+    /// receive never does.
+    ///
+    /// Name: provisional, minted 2026-12-12 (UTC) by lane ipc-full-table-overtake.
+    pub fn sender_no_longer_needs_slot(&mut self, victim: NonNull<T>) -> bool {
+        let Waiting::Senders(senders) = &mut self.waiting else {
+            return false;
+        };
+        let Some(moved) = senders.needing_slot.remove(victim) else {
+            return false;
+        };
+        // SAFETY: `moved` is the token of a live node this rendezvous just unlinked, and its
+        // stamp was written when it queued here.
+        let at = unsafe { *T::arrival(moved.as_non_null()).as_ptr() };
+        let mut ordered = Queue::new();
+        while let Some(front) = senders.slot_free.front() {
+            // SAFETY: `front` is queued here, so live, and its stamp was written when it queued.
+            if !arrived_before(unsafe { *T::arrival(front).as_ptr() }, at) {
+                break;
+            }
+            if let Some(earlier) = senders.slot_free.pop_front() {
+                ordered.push_back(earlier);
+            }
+        }
+        ordered.push_back(moved);
+        ordered.append(&mut senders.slot_free);
+        senders.slot_free = ordered;
+        true
+    }
+
+    /// **Whether the sender [`next_sender`](Self::next_sender) names waits in the slot-needing
+    /// queue**: it joined through [`send_needing_slot`](Self::send_needing_slot). `false` when
+    /// `next_sender` names nobody.
+    ///
+    /// Name: provisional, minted 2026-12-12 (UTC) by lane ipc-full-table-overtake.
+    pub fn next_sender_needs_slot(&self) -> bool {
+        self.pending == 0 && self.queue_to_take(true) == Some(Need::Slot)
     }
 }
 
-impl<T: Node> Default for Rendezvous<T> {
+/// Whether the sender stamped `a` arrived before the one stamped `b`, on one rendezvous: their
+/// wrapping difference is negative, which is exact while fewer than 2^63 senders wait at once.
+#[inline(always)]
+fn arrived_before(a: u64, b: u64) -> bool {
+    a.wrapping_sub(b).cast_signed() < 0
+}
+
+impl<T: Arrival> Default for Rendezvous<T> {
     fn default() -> Self {
         Self::new()
     }

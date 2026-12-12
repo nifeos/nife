@@ -1,0 +1,22 @@
+Falsifies `inter_process_communication::verification::a_slot_free_receive_takes_no_sender_that_needs_a_slot`.
+
+The defect: the slot-free receive takes the oldest sender from either queue, as a plain receive does.
+It is the slip a copy of `receive` invites, and it hands a full receiver a sender whose Reply or
+capability has nowhere to go.
+
+Expected to fail: the harness's `assert!(sender == sender_ptr && !needs_slot && pending == 0)` when `seed`
+queued a sender that needs a slot: the receive collects it.
+
+diff --git a/crates/inter_process_communication/src/rendezvous.rs b/crates/inter_process_communication/src/rendezvous.rs
+index 4f624bd4b5..f1801db326 100644
+--- a/crates/inter_process_communication/src/rendezvous.rs
++++ b/crates/inter_process_communication/src/rendezvous.rs
+@@ -629,7 +629,7 @@ impl<T: Arrival> Rendezvous<T> {
+         if self.pending > 0 {
+             self.pending -= 1;
+             Ok(ReceiveVerdict::Signal(me))
+-        } else if let Some(sender) = self.take_sender_from(Need::NoSlot) {
++        } else if let Some(sender) = self.take_sender() {
+             Ok(ReceiveVerdict::FromSender(sender, me))
+         } else if matches!(self.waiting, Waiting::Senders(_)) {
+             Err(me)

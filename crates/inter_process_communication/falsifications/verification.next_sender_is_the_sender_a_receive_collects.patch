@@ -9,15 +9,16 @@ queued. The receive returns `Signal`, while the peek named the sender, so a rece
 that sender's capability first would hold a copy of a capability it never collected.
 
 diff --git a/crates/inter_process_communication/src/rendezvous.rs b/crates/inter_process_communication/src/rendezvous.rs
-index 1b30f8ca76..e39b1c758a 100644
+index 4f624bd4b5..889f0752c5 100644
 --- a/crates/inter_process_communication/src/rendezvous.rs
 +++ b/crates/inter_process_communication/src/rendezvous.rs
-@@ -464,7 +464,7 @@ impl<T: Node> Rendezvous<T> {
+@@ -700,9 +700,6 @@ impl<T: Arrival> Rendezvous<T> {
+     ///
      /// Name: provisional, minted 2026-12-09 (UTC) by lane ipc-full-table-refuses.
      pub fn next_sender(&self) -> Option<NonNull<T>> {
-         match &self.waiting {
--            Waiting::Senders(senders) if self.pending == 0 => senders.front(),
-+            Waiting::Senders(senders) => senders.front(),
-             _ => None,
-         }
+-        if self.pending > 0 {
+-            return None;
+-        }
+         self.sender_front(self.queue_to_take(true)?)
      }
+ 
