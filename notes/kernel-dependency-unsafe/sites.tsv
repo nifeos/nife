@@ -8,6 +8,9 @@
 # whose body holds the site, or for an expansion the macro invoked; - for neither. test: yes for a
 # site inside a `#[cfg(test)]` module, which no kernel build compiles.
 crate	version	targets	path	line	kind	function	macro	test
+device_tree_blob	0.1.0	aarch64,riscv64imac,x86_64	src/lib.rs	275	fn	from_pointer	-	-
+device_tree_blob	0.1.0	aarch64,riscv64imac,x86_64	src/lib.rs	278	block	from_pointer	-	-
+device_tree_blob	0.1.0	aarch64,riscv64imac,x86_64	src/lib.rs	296	block	from_pointer	-	-
 uuid	1.29.3	x86_64	src/builder.rs	435	expansion	from_bytes_ref	unsafe_transmute_ref	-
 uuid	1.29.3	x86_64	src/fmt.rs	142	expansion	as_hyphenated	unsafe_transmute_ref	-
 uuid	1.29.3	x86_64	src/fmt.rs	154	expansion	as_simple	unsafe_transmute_ref	-

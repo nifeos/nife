@@ -553,6 +553,12 @@ mod force_kill_tests;
 #[cfg(test)]
 mod memory_grant_reclaim_tests;
 
+/// **Whether `MemoryRegion::DESTROY_SUBTREE` gives back a budget its holder split from**: a split
+/// two levels deep comes back whole, a caller without `WRITE` closes nothing, and a running process
+/// below the root refuses once. Cross-ISA for `memory_grant_reclaim_tests`' reason.
+#[cfg(test)]
+mod destroy_subtree_tests;
+
 /// **Whether a region subtree's ceilings hold through the real `RETYPE_OBJECT` and `SPLIT`**: a
 /// region filled to every ceiling with pages to spare, a sibling that still builds, and every
 /// count back after the reclaim. Cross-ISA for `memory_grant_reclaim_tests`' reason.
@@ -1093,7 +1099,7 @@ mod every_core_tick_budget_tests;
 mod slow_switch_tests;
 
 /// **A core waiting for `IPC_TABLES` is overtaken at most once by each other core**
-/// (`sync::InterruptSafeTicketLock`), and the longest and median wait under contention from every
+/// (`sync::InterruptSafeQueueLock`), and the longest and median wait under contention from every
 /// core. Cross-ISA: one portable body over every architecture (DECISIONS §19).
 #[cfg(test)]
 mod inter_process_communication_tables_wait_tests;

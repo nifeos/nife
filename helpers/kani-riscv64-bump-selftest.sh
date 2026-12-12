@@ -1,9 +1,9 @@
 #!/bin/sh
 #
-# helpers/kani-riscv64-bump-selftest.sh: prove script/kani-riscv64-bump fast-forwards the mirror and
-# moves the pin, says `unchanged` when there is nothing to move, and on a rewritten upstream branch
-# fails without pushing or touching the pin. Local repositories stand in for calef/kani, nifeos/kani
-# and model-checking/kani.
+# helpers/kani-riscv64-bump-selftest.sh: prove script/kani-riscv64-bump merges upstream main into
+# the fork, moves the pin, says `unchanged` when there is nothing to move, and on a rewritten fork
+# branch or a conflicting upstream main fails without pushing or touching the pin. Local
+# repositories stand in for model-checking/kani and nifeos/kani.
 #
 #     helpers/kani-riscv64-bump-selftest.sh
 
@@ -14,18 +14,34 @@ dir="$(mktemp -d "${TMPDIR:-/tmp}/kani-riscv64-bump-selftest.XXXXXX")"
 trap 'rm -rf "$dir"' EXIT
 fail() { echo "kani-riscv64-bump-selftest: $1" >&2; exit 1; }
 
-# upstream: base -> a (riscv64-target, behind the release) ; base -> release (tag kani-1.0.0).
+# Hermetic identity: the script reads user.name and user.email for its merge commit.
+export GIT_CONFIG_NOSYSTEM=1
+export GIT_CONFIG_GLOBAL="$dir/gitconfig"
+git config --file "$GIT_CONFIG_GLOBAL" user.name t
+git config --file "$GIT_CONFIG_GLOBAL" user.email t@t.invalid
+
+# upstream: main has base -> release (tag kani-1.0.0). The fork branches from base and adds a file,
+# so the first merge is clean. `a` is the pinned commit; it is behind the release.
 git init -q -b main "$dir/up"
-u() { git -C "$dir/up" -c user.name=t -c user.email=t@t.invalid "$@"; }
-u commit -q --allow-empty -m base
-u checkout -q -b riscv64-target
-u commit -q --allow-empty -m a
-a="$(u rev-parse HEAD)"
-u checkout -q main
-u commit -q --allow-empty -m release
+u() { git -C "$dir/up" "$@"; }
+printf 'one\n' >"$dir/up/f"
+u add f
+u commit -q -m base
+base="$(u rev-parse HEAD)"
+
+git clone -q "$dir/up" "$dir/fork-work"
+f() { git -C "$dir/fork-work" "$@"; }
+f checkout -q -b riscv64-target
+printf 'patch\n' >"$dir/fork-work/g"
+f add g
+f commit -q -m patch
+a="$(f rev-parse HEAD)"
+git init -q --bare "$dir/fork.git"
+git -C "$dir/fork-work" push -q "$dir/fork.git" riscv64-target:refs/heads/riscv64-target
+
+printf 'two\n' >>"$dir/up/f"
+u commit -qam release
 u tag kani-1.0.0
-u checkout -q riscv64-target
-git clone -q --bare "$dir/up" "$dir/mirror.git"
 
 mkdir -p "$dir/t/script"
 cp "$src" "$dir/t/script/"
@@ -34,37 +50,63 @@ pin() {
     { echo "# the riscv64 pin"; [ -z "${2:-}" ] || echo "$2"; echo "$1"; } >"$dir/t/.kani-riscv64"
 }
 run() {
-    KANI_UPSTREAM_URL="$dir/up" KANI_MIRROR_URL="$dir/mirror.git" KANI_STOCK_URL="$dir/up" \
+    KANI_UPSTREAM_URL="$dir/up" KANI_FORK_URL="$dir/fork.git" KANI_STOCK_URL="$dir/up" \
         sh "$dir/t/script/kani-riscv64-bump" 2>"$dir/err"
 }
-mirror_head() { git --git-dir="$dir/mirror.git" rev-parse riscv64-target; }
+fork_head() { git --git-dir="$dir/fork.git" rev-parse riscv64-target; }
+parents() { git --git-dir="$dir/fork.git" rev-list --parents -n1 "$1" | wc -w; }
 exc='# Behind stock since 2026-12-05 (UTC): the branch has not merged 1.0.0.'
 
-pin "$a"
-[ "$(run)" = unchanged ] || fail "an equal mirror, upstream and pin should be unchanged"
-
-# A fast-forward that still lacks the release keeps the exception.
-u commit -q --allow-empty -m b
-b="$(u rev-parse HEAD)"
+# 1. A behind pin: merge upstream main, push it, drop the exception, move the pin onto the merge.
 pin "$a" "$exc"
-[ "$(run)" = "bumped $a $b" ] || fail "a fast-forward should bump $a to $b"
-[ "$(mirror_head)" = "$b" ] || fail "the mirror was not fast-forwarded"
-grep -qx "$b" "$dir/t/.kani-riscv64" || fail "the pin was not moved"
-grep -q '^# Behind stock since' "$dir/t/.kani-riscv64" || fail "an exception still needed was dropped"
-
-# One that merges the release drops it.
-u merge -q --no-edit main
-c="$(u rev-parse HEAD)"
-[ "$(run)" = "bumped $b $c" ] || fail "a fast-forward through the release should bump $b to $c"
+out="$(run)"
+case "$out" in
+"bumped $a "*) ;;
+*) fail "a behind pin should bump from $a, got '$out'" ;;
+esac
+merged="${out#bumped $a }"
+[ "$merged" = "$(fork_head)" ] || fail "the pin did not move to the fork head"
+[ "$(parents "$merged")" -eq 3 ] || fail "the fork head is not a merge of two parents"
+git --git-dir="$dir/fork.git" merge-base --is-ancestor "$(u rev-parse main)" "$merged" ||
+    fail "upstream main is not an ancestor of the new head"
+grep -qx "$merged" "$dir/t/.kani-riscv64" || fail "the pin was not moved"
 grep -q '^# Behind stock since' "$dir/t/.kani-riscv64" && fail "a stale exception was kept"
-grep -qx "$c" "$dir/t/.kani-riscv64" || fail "the pin was not moved to $c"
 
-# A rewritten upstream branch: red, nothing pushed, the pin untouched.
-u reset -q --hard "$a"
-u commit -q --allow-empty -m rewritten
+# 2. Nothing newer: unchanged.
+[ "$(run)" = unchanged ] || fail "a current fork and pin should be unchanged"
+
+# 3. A patch pushed to the fork alone moves the pin without a merge.
+f fetch -q "$dir/fork.git" riscv64-target
+f reset -q --hard FETCH_HEAD
+printf 'fork only\n' >"$dir/fork-work/h"
+f add h
+f commit -q -m "fork only"
+d="$(f rev-parse HEAD)"
+f push -q "$dir/fork.git" riscv64-target:refs/heads/riscv64-target
+out="$(run)"
+[ "$out" = "bumped $merged $d" ] || fail "a fork-only advance should bump $merged to $d, got '$out'"
+[ "$(parents "$d")" -eq 2 ] || fail "a fork-only advance made a merge"
+
+# 4. A rewritten fork branch: red, nothing pushed, the pin untouched.
+f reset -q --hard "$base"
+f push -q --force "$dir/fork.git" riscv64-target:refs/heads/riscv64-target
 cp "$dir/t/.kani-riscv64" "$dir/before"
-run >/dev/null && fail "a non-fast-forward should fail"
-grep -q "non-fast-forward" "$dir/err" || fail "the failure does not say non-fast-forward"
-[ "$(mirror_head)" = "$c" ] || fail "a non-fast-forward moved the mirror"
-cmp -s "$dir/before" "$dir/t/.kani-riscv64" || fail "a non-fast-forward touched the pin"
-echo "kani-riscv64-bump-selftest: 4/4 passed"
+run >/dev/null && fail "a rewritten branch should fail"
+grep -q "does not contain the pinned commit" "$dir/err" || fail "the failure does not say the branch was rewritten"
+[ "$(fork_head)" = "$base" ] || fail "a rewritten branch was pushed to"
+cmp -s "$dir/before" "$dir/t/.kani-riscv64" || fail "a rewritten branch touched the pin"
+
+# 5. An upstream main that conflicts with the branch: red, nothing pushed, the pin untouched.
+printf 'fork\n' >"$dir/fork-work/f"
+f commit -qam "fork changes f"
+e="$(f rev-parse HEAD)"
+f push -q --force "$dir/fork.git" riscv64-target:refs/heads/riscv64-target
+printf 'upstream\n' >"$dir/up/f"
+u commit -qam "upstream changes f"
+pin "$e"
+cp "$dir/t/.kani-riscv64" "$dir/before"
+run >/dev/null && fail "a conflicting upstream main should fail"
+grep -q "does not merge" "$dir/err" || fail "the failure does not name the merge"
+[ "$(fork_head)" = "$e" ] || fail "a conflict moved the fork"
+cmp -s "$dir/before" "$dir/t/.kani-riscv64" || fail "a conflict touched the pin"
+echo "kani-riscv64-bump-selftest: 5/5 passed"

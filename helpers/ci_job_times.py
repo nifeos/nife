@@ -768,9 +768,23 @@ def transient(stderr):
     return bool(NETWORK_FAILURE.search(stderr))
 
 
+def issue_read_env(path, environ=os.environ):
+    """The environment a `gh api` call for `path` runs in.
+
+    The sync workflow opens issues with the App's token, which holds pull-requests write and not
+    issues. Such a token may create an issue, but the issue listing it gets back holds pull
+    requests only, so every pass saw no tracking issue and opened another one (#4571, #4609 and
+    #4668 are three of one job). A read of the issue listing therefore uses the workflow's own
+    token, named in NEAR_BUDGET_READ_TOKEN, when there is one."""
+    token = environ.get("NEAR_BUDGET_READ_TOKEN")
+    if token and path.startswith("repos/%s/issues?" % REPO):
+        return dict(environ, GH_TOKEN=token)
+    return None
+
+
 def gh_json(path, run=subprocess.run, sleep=time.sleep):
     for wait in GH_WAITS + (None,):
-        done = run(["gh", "api", path], capture_output=True, text=True)
+        done = run(["gh", "api", path], capture_output=True, text=True, env=issue_read_env(path))
         if not done.returncode:
             return json.loads(done.stdout)
         if wait is None or not transient(done.stderr):
@@ -1191,6 +1205,11 @@ def selftest():
                                 marked(5, "prove"), {"number": 6, "body": "no marker"},
                                 marked(7, "prove", pull_request={})]),
            ({"swish-check": 3681, "prove": 5}, [("swish-check", 3651, 3681)]))
+    expect("an issue listing reads with the workflow's token when one is named",
+           (issue_read_env("repos/%s/issues?state=open" % REPO, {"GH_TOKEN": "app", "NEAR_BUDGET_READ_TOKEN": "wf"}),
+            issue_read_env("repos/%s/actions/runs/1/jobs" % REPO, {"GH_TOKEN": "app", "NEAR_BUDGET_READ_TOKEN": "wf"}),
+            issue_read_env("repos/%s/issues?state=open" % REPO, {"GH_TOKEN": "app"})),
+           ({"GH_TOKEN": "wf", "NEAR_BUDGET_READ_TOKEN": "wf"}, None, None))
     real_gh_json = globals()["gh_json"]
     globals()["gh_json"] = lambda path, tries=3: [
         marked(3651, "swish-check", closed_at="2026-11-17T16:10:00Z"),

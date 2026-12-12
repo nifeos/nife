@@ -121,18 +121,24 @@ pub fn bring_up() -> Result<Found, Absent> {
     let dma = crate::memory::alloc_contiguous_zeroed(pages as usize)
         .ok_or(Absent::NoMemory(pages))?
         .physical_address();
+    // The VL805 addresses 36 bits (`pci::direct_memory_access_address_bits`), so a region past its
+    // reach is refused whether or not an IOMMU confines it.
+    let reach_bits = crate::pci::direct_memory_access_address_bits(dev.vendor_and_device);
+    let region_end = dma + pages * page_frames::FRAME_BYTES;
+    let out_of_reach = reach_bits < 64 && region_end > 1u64 << reach_bits;
     // An admission the IOMMU does not confine is the owner's opt-in on a proven board, and there
     // is no unit to attach to.
-    if admission.confined_by_iommu()
-        && crate::iommu::confine(
-            dev.rid,
-            &[page_tables::domain::DirectMemoryAccessRegion {
-                base: dma,
-                size: pages * page_frames::FRAME_BYTES,
-                writable: true,
-            }],
-        )
-        .is_err()
+    if out_of_reach
+        || (admission.confined_by_iommu()
+            && crate::iommu::confine(
+                dev.rid,
+                &[page_tables::domain::DirectMemoryAccessRegion {
+                    base: dma,
+                    size: pages * page_frames::FRAME_BYTES,
+                    writable: true,
+                }],
+            )
+            .is_err())
     {
         for page in 0..pages {
             crate::memory::free(page_frames::PageFrame::from_physical_address(

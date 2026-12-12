@@ -1,8 +1,9 @@
 # toolchain: nightly-2026-12-09
 # qemu: 11.1.2
-# date: 2026-12-09
-# why: nife#4584: IPC_TABLES moves from the test-and-set lock to a ticket lock. Measured on this tree against the same tree with IPC_TABLES on the test-and-set lock, the ticket lock costs call_reply +0.7%, broker_rtt +0.7%, ipc_rtt +0.9%, relay_rtt +0.9%, yield_switch +0.6%, ipc_rtt_el0 +0.5%, sink_throughput +0.5%, ctx_switch +0.2%, and under 0.2% elsewhere: the draw is one amoadd.w and the release an add and a fenced store (the release measured here still loaded serving first). The rest of each row's move, call_reply 13150 to 14420 (+9.7%) and broker_rtt 26290 to 28830, is drift already on main, which the test-and-set tree measures.
-# why: 2026-12-09: restamped from nightly-2026-12-08 to nightly-2026-12-09 by `cargo xtask bench --restamp`, rows unchanged; compiler term on one machine, largest: map_el0 -0.014%, sink_throughput +0.001% (bounds 0.5% per row, 2% cumulative); cumulative since the last --save: map_el0 -0.014%, sink_throughput +0.001%
+# date: 2026-12-10
+# why: milestone 1249 (IPC_TABLES becomes a queue lock whose waiters park): IPC_TABLES moves from the ticket lock to an MCS queue lock, taken and released with one compare-and-swap each; every switch takes it twice (schedule, finish_switch), so yield_switch and the IPC rows rise
+# why: riscv64: LR/SC take and release loops (7 and 5 instructions against the ticket lock's 5 and 3) plus s0-s4 saved and restored in finish_switch around the cold take_in_line and release_to_line calls, about 19 instructions per switch; yield_switch, ipc_rtt and relay_rtt +5.3 to +5.6%, the rest +4.3 to +4.8%, accepted for this change only; rv64imac has no Zacas, and a one-AMO take is incorrect (it passes or erases a waiting tail between a release to the line and the head's take)
+# why: riscv64: main's ipc_rtt gain at #4676 was wake inlined into ipc_send_badged and ipc_receive; this lane already had wake inlined, so that gain uncovered about 200 ticks of the lock's cost rather than being lost
 # bench/baseline-riscv64.txt: deterministic icount tick counts (cargo xtask bench --save).
 # Recorded against the QEMU pinned in .qemu-version. icount counts guest instructions, so the
 # emulator version is part of what these numbers mean: script/qemu-check fails when the QEMU on
@@ -15,18 +16,18 @@
              # Updating this file is a statement that a performance change is intended and
              # understood; do it in the commit that causes the change. Checked by --check, a coarse
              # 10% tripwire (icount counts drift across builds; see nifeos/record:notes/benchmarks.md).
-yield_switch 13280 2000
-ipc_rtt 13280 1000
-relay_rtt 26550 1000
-call_reply 14520 1000
-broker_rtt 29030 1000
-spawn_reap 10890 64
-map_new 1200 64
+yield_switch 14240 2000
+ipc_rtt 14280 1000
+relay_rtt 28550 1000
+call_reply 15390 1000
+broker_rtt 30770 1000
+spawn_reap 10962 64
+map_new 1201 64
 rfence_self 5315 512
 coremark 355534 256
 null_system_call 56200 20000
-ctx_switch 55000 5000
-ipc_rtt_el0 192168 5000
-sink_throughput 74850 80000
-map_el0 7305 500
-spawn_el0 52969 100
+ctx_switch 57400 5000
+ipc_rtt_el0 201282 5000
+sink_throughput 78200 80000
+map_el0 7411 500
+spawn_el0 52984 100

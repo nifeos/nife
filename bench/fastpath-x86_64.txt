@@ -1,6 +1,6 @@
-# toolchain: nightly-2026-12-08
-# date: 2026-12-09
-# why: Architect ruling 2026-12-09 UTC, option B (a full capability table refuses the delivery, not the reply): a CALL now files its Reply in the server's table before the caller is dequeued, and a full table wakes the receiver TableFull with the caller left queued, so the slot insert and its refusal branch sit inside the counted closure. Measured under nightly-2026-12-08 against the merge base 7ab2fbb094, ipc_call_reply goes 7180 -> 7464 on aarch64 (+4.0%), 5662 -> 5874 on riscv64 (+3.7%), 7898 -> 8058 on x86_64 (+2.0%); the refusal paths are cold. The rest of the movement against the saved baselines (5530 and 7642 under nightly-2026-12-02) is the compiler's, measured on the merge base.
+# toolchain: nightly-2026-12-09
+# date: 2026-12-10
+# why: nife#4727, milestone 1249 (IPC_TABLES becomes a queue lock whose waiters park): IPC_TABLES moves from the ticket lock to a queue lock (MCS in the qspinlock word, no pending bit) whose take and release are inline, each one compare-and-swap with the line a cold call. Measured under nightly-2026-12-09 against main at 3ca4b1990e, ipc_call_reply goes 7432 -> 8300 B on aarch64, 5952 -> 6628 on riscv64 and 8330 -> 9338 on x86_64 (about +12%). Kept inline by the maintainer's provisional ruling of 2026-12-10: script/bench counts the instructions actually run, and with one out-of-line copy of each the IPC rows ran 10 to 12% over main, inline 1 to 4%; every architecture stays far under the 16 KiB ceiling of section 144.
 # bench/fastpath-x86_64.txt: an upper bound on the IPC fastpath's instruction footprint.
 # Written by script/fastpath-footprint --save. Updating this file is a statement that a
 # footprint change is intended and understood; do it in the commit that causes it.
@@ -10,7 +10,7 @@
 # milestone 188 phase 1 because the system runs the second and this gate measured only the
 # first. `ipc_fastpath` is DERIVED, the worse of the two, kept under its old name because
 # the tree cites it; it is not checked separately. Both shapes and `system_call_entry` are.
-ipc_send_receive 5796
-ipc_call_reply 8058
-ipc_fastpath 8058
+ipc_send_receive 6772
+ipc_call_reply 9338
+ipc_fastpath 9338
 system_call_entry 1715

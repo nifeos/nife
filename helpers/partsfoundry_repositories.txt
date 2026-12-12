@@ -12,7 +12,6 @@ domain_name_stub_resolver
 e1000e_ethernet
 extensible_host_controller_interface
 file_allocation_table
-file_system_contract
 generational_table
 intrusive_queue
 jh7110_entropy

@@ -443,10 +443,6 @@ pub fn unpin(region: u64) {
 /// Nothing clears the mark.
 ///
 /// Name: provisional, minted 2026-12-10 (UTC) by lane/region-destroy-subtree.
-// Reached only from `sched::reclaim_subtree`, whose caller is `MemoryRegion::DESTROY_SUBTREE`'s
-// dispatch. That waits for the moho_abi pin to reach the method (nifeos/moho_abi#61); until then
-// the system tests are its only callers.
-#[cfg_attr(not(feature = "system_tests"), allow(dead_code))]
 pub fn close(region: u64) -> bool {
     REGIONS.lock().close(typed(region))
 }
@@ -460,13 +456,43 @@ pub fn close_childless(region: u64) -> Option<bool> {
     REGIONS.lock().close_childless(typed(region))
 }
 
+/// Why [`close_if_idle`] refused, marking nothing.
+///
+/// Name: provisional, minted 2026-12-10 (UTC) by lane/reap-refuses-before-reclaiming.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloseRefusal {
+    /// A stale name.
+    NoRegion,
+    /// It has live children, which [`destroy`] refuses.
+    HasChildren,
+    /// A `RETYPE`'s run is in flight in it.
+    RunInFlight,
+}
+
+/// [`close_childless`] that also refuses, marking nothing, while a run is in flight: the close of a
+/// supervised reap, which must not change a region whose reap then refuses. The checks and the mark
+/// share one hold. Takes `REGIONS`; legal under `IPC_TABLES`.
+///
+/// Name: provisional, minted 2026-12-10 (UTC) by lane/reap-refuses-before-reclaiming.
+pub fn close_if_idle(region: u64) -> Result<(), CloseRefusal> {
+    let mut regions = REGIONS.lock();
+    let key = typed(region);
+    if regions.has_runs_in_flight(key) {
+        return Err(CloseRefusal::RunInFlight);
+    }
+    match regions.close_childless(key) {
+        None => Err(CloseRefusal::NoRegion),
+        Some(false) => Err(CloseRefusal::HasChildren),
+        Some(true) => Ok(()),
+    }
+}
+
 /// **Remove the deepest live region below `root`**, one step of a subtree reclaim, one table scan
 /// per hold so no hold walks the whole subtree with interrupts masked
 /// (`RegionTable::remove_deepest_descendant`). The caller has closed `root` and reaped every object
 /// in its span. `None` for a stale `root`.
 ///
 /// Name: provisional, minted 2026-12-10 (UTC) by lane/region-destroy-subtree.
-#[cfg_attr(not(feature = "system_tests"), allow(dead_code))]
 pub fn remove_deepest_descendant(root: u64) -> Option<memory_regions::DescendantRemoval> {
     REGIONS.lock().remove_deepest_descendant(typed(root))
 }

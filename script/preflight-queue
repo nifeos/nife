@@ -139,7 +139,15 @@ set -e
 # names. Exit 2: it could not tell (no queue read, a fetch failed, the pull request conflicts with
 # the stack, or a lint ran past its bound), and it says which. Exit 3: the stack is red without the
 # pull request too and the pull request adds no failing section (it could tell, and the red is not
-# the pull request's).
+# the pull request's). Exit 4: a signal ended the lint or one of its sections (a status of 128 plus a
+# signal's number: SIGTERM from outside, SIGKILL from the kernel's out-of-memory killer), which says
+# nothing about the pull request; it names the signal, and arm.sh refuses with a status of its own so
+# a watcher can run it again.
+#
+# The lint runs in its own cgroup scope with `MemoryMax=16G` and no swap when `systemd-run` and a user
+# manager are there, so a runaway section is killed alone (and reported as exit 4) and not the session
+# around it. PREFLIGHT_MEMORY_MAX=<size> changes the cap and `0` runs the lint with no cap; a replaced
+# lint (PREFLIGHT_LINT) is never wrapped.
 #
 # `--no-cargo`, for nife, because every lint failure the queue met in the week the proposal measured was a
 # section that runs no cargo, and that mode takes about a minute and no heavy slot; the queue's own
@@ -198,9 +206,41 @@ def say(msg):
     print("%s: %s" % (ME, msg), flush=True)
 
 
-def cannot_tell(msg):
+def cannot_tell(msg, status=2):
     say("could not tell: " + msg)
-    sys.exit(2)
+    sys.exit(status)
+
+
+def signal_name(number):
+    try:
+        return signal.Signals(number).name
+    except ValueError:
+        return "signal %d" % number
+
+
+def killed_by(out, rc):
+    """Which signal ended the lint or one of its sections, or '': a status of 128 plus a signal's number
+    (a shell's report of a child it saw killed; script/lint itself exits so when it is signaled) or a
+    negative one (Python's). Only the signal's number is read, never the section's own words."""
+    seen = []
+    if rc < 0:
+        seen.append(("lint itself", -rc))
+    elif 128 < rc < 128 + 65 and "sections failed" not in out:
+        seen.append(("lint itself", rc - 128))
+    if "sections failed" in out:
+        for name, status in re.findall(r"^  (.+) \(exit (\d+)\)$", out.split("sections failed")[-1], re.M):
+            if 128 < int(status) < 128 + 65:
+                seen.append((name, int(status) - 128))
+    return ["%s was killed by %s (exit %d)" % (name, signal_name(sig), 128 + sig) for name, sig in seen]
+
+
+def cannot_tell_if_killed(out, rc, where):
+    """A run a signal ended says nothing about the pull request: exit 4, apart from a red (1)."""
+    killed = killed_by(out, rc)
+    if killed:
+        hint = " (SIGKILL is often the kernel's out-of-memory killer)" if "SIGKILL" in " ".join(killed) else ""
+        cannot_tell("the lint %s: %s%s. This is not a lint failure of #%d; run it again, under a memory cap if "
+                    "it was the memory." % (where, "; ".join(killed), hint, PR), 4)
 
 
 def unexpected(kind, value, tb):
@@ -347,11 +387,28 @@ if not LINT:
         LINT = "script/lint"
 
 
+def memory_cap():
+    """The `systemd-run` prefix that holds the lint to a memory cap, or [] when there is none to use."""
+    size = os.environ.get("PREFLIGHT_MEMORY_MAX", "16G")
+    if size == "0" or os.environ.get("PREFLIGHT_LINT") or not shutil.which("systemd-run"):
+        return []
+    cap = ["systemd-run", "--user", "--scope", "-q", "-p", "MemoryMax=" + size, "-p", "MemorySwapMax=0"]
+    try:
+        # Asked, not assumed: a host with no user manager (a container, macOS) runs the lint uncapped.
+        ok = subprocess.run(cap + ["true"], capture_output=True, stdin=subprocess.DEVNULL, timeout=30).returncode == 0
+    except subprocess.TimeoutExpired:
+        ok = False
+    return cap if ok else []
+
+
+CAP = memory_cap()
+
+
 def lint(label):
     """Run the lint command in the stack worktree. Returns (exit status, failing sections, log)."""
     log = os.path.join(tmp, label + ".log")
     # Its own session, so the bound ends the lint and everything it started, not just `sh -c`.
-    proc = subprocess.Popen(["sh", "-c", LINT], cwd=wt, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+    proc = subprocess.Popen(CAP + ["sh", "-c", LINT], cwd=wt, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                             stdin=subprocess.DEVNULL, text=True, start_new_session=True)
     lint_group.append(proc)
     try:
@@ -389,6 +446,7 @@ def section_bodies(out):
 
 
 rc, with_pr, out = lint("with")
+cannot_tell_if_killed(out, rc, "with #%d on top" % PR)
 if rc == 124:
     cannot_tell("lint passed its bound of %d s with #%d on top" % (BOUND, PR))
 if rc == 0:
@@ -400,6 +458,7 @@ if run(["git", "reset", "-q", "--hard", stack], cwd=wt).returncode != 0 or \
         run(["git", "clean", "-q", "-fd"], cwd=wt).returncode != 0:
     cannot_tell("could not take #%d off the stack again" % PR)
 rc_without, without, out_without = lint("without")
+cannot_tell_if_killed(out_without, rc_without, "on the stack without #%d" % PR)
 if rc_without == 124:
     cannot_tell("lint passed its bound of %d s on the stack without #%d" % (BOUND, PR))
 if any(n.startswith("lint itself (") for n in with_pr | without):

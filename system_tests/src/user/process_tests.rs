@@ -808,8 +808,9 @@ pub(super) fn supervise(tid: u64, supervisor: sched::RendezvousId) {
 
 /// **A refused `REAP` keeps the corpse, its report and its retry.** The corpse and its process's
 /// page come from one region and a running member's thread control block from another, so `REAP`
-/// answers `WrongState` until that member is gone. The refusal leaves the unread death message
-/// queued and the corpse supervised, and a later `REAP` collects it.
+/// answers `WrongState` until that member is gone. The refusal leaves the member running, the
+/// unread death message queued and the corpse supervised. Once the process's holder destroys it,
+/// a later `REAP` collects the corpse.
 ///
 /// Falsification: replayable `system_tests/falsifications/user.process_tests.a_reap_refused_by_a_member_elsewhere_keeps_the_corpse_and_its_report.patch`
 #[test_case]
@@ -846,12 +847,19 @@ fn a_reap_refused_by_a_member_elsewhere_keeps_the_corpse_and_its_report() {
         1,
         "a refused REAP removed the unread death message",
     );
+    assert_eq!(
+        sched::with_binders(|b| b(spinner)),
+        sched::Binder::CanRun,
+        "a refused REAP ended the running member",
+    );
     let msg = sched::ipc_receive(supervisor);
     assert_eq!(
         (msg[0], msg[1]),
         (EVENT_EXIT, corpse),
         "the supervisor heard {msg:?}, not the corpse's exit",
     );
+    // Collecting a corpse is not killing: the member ends only when its process's holder ends it.
+    sched::destroy_process(pid).expect("destroy the process");
     assert!(
         wait_for(5, || match sched::reap_supervised(supervisor, corpse) {
             Ok(()) => true,
@@ -878,6 +886,88 @@ fn a_reap_refused_by_a_member_elsewhere_keeps_the_corpse_and_its_report() {
     for region in [threads, endpoints] {
         sched::reclaim_region(region).expect("a region did not come back");
     }
+}
+
+/// **`REAP` never ends a live thread that shares the corpse's region, and its refusal changes
+/// nothing** (#4687). A running member's thread control block comes from the corpse's own region, so
+/// collecting the corpse would reclaim it too. `REAP` is authorized by a read of the supervision
+/// rendezvous, to collect a corpse and nothing more (§32 (a supervisor may collect a corpse
+/// without being able to build one)), so it answers `WrongState` and leaves the member running
+/// unkilled, the corpse present and its unread death message queued. It collects
+/// the corpse once the process's holder has destroyed the process.
+///
+/// Falsification: replayable `system_tests/falsifications/user.process_tests.a_reap_never_ends_a_live_thread_in_the_corpses_region.patch`
+#[test_case]
+fn a_reap_never_ends_a_live_thread_in_the_corpses_region() {
+    let region = crate::memory_region::create(32).expect("no region");
+    let endpoints = crate::memory_region::create(1).expect("no endpoint region");
+    let supervisor = sched::create_rendezvous_from(endpoints).expect("no rendezvous");
+    let (space, _) = lay_out(region, &[SPINNER, THREAD_EXITER]);
+    let (process, pid) = create_process(region, space);
+
+    let (spinner, spinner_tcb) = join(region, process, 0, STACK_VA);
+    sched::start_thread_control_block(spinner, [0; 4]).expect("start the spinner");
+    let (corpse, corpse_tcb) = join(region, process, 1, STACK_B_VA);
+    supervise(corpse, supervisor);
+    sched::start_thread_control_block(corpse, [0; 4]).expect("start the corpse");
+    assert!(
+        wait_for(5, || sched::with_binders(|b| b(corpse))
+            != sched::Binder::CanRun),
+        "the corpse never ended itself",
+    );
+
+    assert_eq!(
+        sched::reap_supervised(supervisor, corpse),
+        Err(Error::WrongState),
+        "a corpse was reaped from under a live thread in its own region",
+    );
+    assert!(
+        sched::is_thread_present(corpse),
+        "a refused REAP removed the corpse",
+    );
+    assert_eq!(
+        sched::rendezvous_waiting_senders(supervisor),
+        1,
+        "a refused REAP removed the unread death message",
+    );
+    // An armed kill would end the spinner at its next preemption, well inside a second.
+    assert!(
+        !wait_for(1, || sched::with_binders(|b| b(spinner))
+            != sched::Binder::CanRun),
+        "a refused REAP ended the live thread in the corpse's region",
+    );
+    assert_eq!(
+        sched::process_state(pid).map(|(_, ended)| ended),
+        Some(false),
+        "a refused REAP ended the process",
+    );
+    let msg = sched::ipc_receive(supervisor);
+    assert_eq!(
+        (msg[0], msg[1]),
+        (EVENT_EXIT, corpse),
+        "the supervisor heard {msg:?}, not the corpse's exit",
+    );
+
+    sched::destroy_process(pid).expect("destroy the process");
+    assert!(
+        wait_for(5, || match sched::reap_supervised(supervisor, corpse) {
+            Ok(()) => true,
+            Err(refusal) => {
+                assert_eq!(refusal, Error::WrongState, "a retried REAP lost the corpse");
+                false
+            }
+        }),
+        "the retry never reaped the corpse",
+    );
+    assert!(
+        !sched::is_thread_present(spinner),
+        "the spinner outlived the region its page came from",
+    );
+
+    for slot in [process, spinner_tcb, corpse_tcb] {
+        let _ = sched::delete_current_capability(slot);
+    }
+    sched::reclaim_region(endpoints).expect("the endpoint region did not come back");
 }
 
 /// **Two corpses, each a member of the process in the other's region, are both reapable.** A `REAP`

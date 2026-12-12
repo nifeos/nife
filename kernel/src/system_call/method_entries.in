@@ -167,6 +167,11 @@
         moho_abi::system_call::memory_region::DESTROY_DEFINED_VALUES,
     ),
     (
+        moho_abi::memory_region::DESTROY_SUBTREE,
+        moho_abi::system_call::memory_region::DESTROY_SUBTREE_DEFINED_BITS,
+        moho_abi::system_call::memory_region::DESTROY_SUBTREE_DEFINED_VALUES,
+    ),
+    (
         moho_abi::memory_region::USAGE,
         moho_abi::system_call::memory_region::USAGE_DEFINED_BITS,
         moho_abi::system_call::memory_region::USAGE_DEFINED_VALUES,

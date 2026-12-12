@@ -17,6 +17,8 @@ pub mod interrupt_controller;
 pub mod interrupts;
 pub mod iommu;
 pub mod isa;
+// How a waiter for the queue lock under `IPC_TABLES` parks and is woken (`sync::KernelParking`).
+pub mod lock_parking;
 pub mod machine;
 pub mod mmu;
 pub mod pmu;

@@ -17,6 +17,8 @@
 //!   not model the reordering; argon, a GIC-400, would. The fix is one `dsb ishst` in
 //!   `arch::interrupt_controller::send_sgi` ahead of the GICv2 call.
 
+use core::sync::atomic::{AtomicU64, Ordering};
+
 use crate::sync::{InterruptSafeMutualExclusionLock, rank};
 
 // Register offsets and bits from the GIC architecture specification, version 2 (Arm IHI 0048B),
@@ -57,6 +59,10 @@ const GICC_IAR_INTID: u32 = 0x3ff;
 /// `GICC_EOIR`: writing the same INTID back says "I'm done". Until you do, the GIC will not
 /// deliver another interrupt of equal or lower priority.
 const GICC_EOIR: usize = 0x010;
+/// `GICC_RPR`: the running priority, bits 7:0: the priority of the highest-priority interrupt this
+/// core has acknowledged and not yet ended, or the idle priority, `0xff`, when there is none (IHI
+/// 0048B, section 4.4.6). Reading it has no side effect.
+const GICC_RPR: usize = 0x014;
 /// `GICC_IIDR`: identification. `ArchitectureVersion` (bits 19:16) is 2 on a GIC-400 and on QEMU's
 /// model; a GICv3 redistributor frame answers zero here. Read once at boot.
 const GICC_IIDR: usize = 0x0fc;
@@ -81,6 +87,10 @@ pub(crate) struct Gic {
 
 static GIC: InterruptSafeMutualExclusionLock<Option<Gic>> =
     InterruptSafeMutualExclusionLock::new(rank::INTERRUPT_CONTROLLER, None);
+
+/// The CPU interface's virtual address, as `GIC` holds it, for [`running_priority`], which is read
+/// with `IPC_TABLES`' waiter spinning and so takes no lock. Zero until [`initialize`].
+static CPU_INTERFACE: AtomicU64 = AtomicU64::new(0);
 
 impl Gic {
     /// Write the distributor's 32-bit register at `offset`.
@@ -139,6 +149,7 @@ pub unsafe fn initialize(gicd: u64, gicc: u64) {
     gic.distributor_write32(GICD_CTLR, GICD_CTLR_ENABLE);
 
     *GIC.lock() = Some(gic);
+    CPU_INTERFACE.store(gicc, Ordering::Release);
 
     // The boot core's own CPU interface. Every other core brings up its own via
     // `initialize_this_cpu`.
@@ -159,6 +170,20 @@ pub(crate) fn initialize_this_cpu() {
     // often 0 ("deliver nothing") on a cold boot.
     gic.cpu_write32(GICC_PMR, PRIORITY_MASK);
     gic.cpu_write32(GICC_CTLR, GICC_CTLR_ENABLE);
+}
+
+/// **This core's running priority** (`GICC_RPR`): `0xff` when it is serving no interrupt, else
+/// the priority of the one it serves. Takes no lock, so a lock waiter can ask it. `0xff` before
+/// [`initialize`], when no interrupt can be active.
+pub(crate) fn running_priority() -> u8 {
+    let gicc = CPU_INTERFACE.load(Ordering::Acquire);
+    if gicc == 0 {
+        return 0xff;
+    }
+    // SAFETY: `initialize`'s caller promised a mapped GICv2 CPU interface at `gicc`; `GICC_RPR` is
+    // a 4-byte aligned register inside it, and reading it changes nothing.
+    let rpr = unsafe { core::ptr::read_volatile((gicc as usize + GICC_RPR) as *const u32) };
+    (rpr & 0xff) as u8
 }
 
 /// Enable one interrupt source, give it a priority, and target it at `target_cpu`.

@@ -215,6 +215,49 @@ fn the_ethernet_port_comes_up_as_the_ruling_example_says() {
     assert!(ClockWord::from_bits(transmit).is_enabled());
 }
 
+/// **The second port draws on the SYS window alone**, selects its transmit parent while the
+/// transmit clock is gated, and releases exactly SYS resets 66 and 67 (bits 2 and 3 of the third
+/// reset word): the words that are `gmac1`'s and no other device's.
+#[test]
+fn the_second_ethernet_port_comes_up_in_the_system_window_alone() {
+    let second = Device::at(0x1604_0000).unwrap();
+    let mut f = Fake::new();
+    let counts = second.bring_up(&mut f, 4);
+    assert_eq!(
+        counts,
+        Counts {
+            clocks_in_plan: 5,
+            clocks_running: 5,
+            resets_in_plan: 2,
+            resets_released: 2,
+            already_up: false,
+            refused: 0,
+        }
+    );
+    use WindowName::System;
+    let reset = SYSTEM.reset_bit(ResetId::new(66)).unwrap();
+    assert_eq!(reset.mask, 1 << 2, "reset 66 is bit 2 of its word");
+    let writes = f.writes();
+    assert!(writes.iter().all(|&(w, _, _)| w == System));
+    let offsets: Vec<u64> = writes.iter().map(|&(_, o, _)| o).collect();
+    let r = u64::from(reset.assert_offset);
+    assert_eq!(
+        offsets,
+        [107 * 4, 102 * 4, 105 * 4, 98 * 4, 97 * 4, 105 * 4, r, r]
+    );
+    // The parent is input 1 (`gmac1_rmii_rtx`), chosen with the clock still gated.
+    let transmit: Vec<u32> = writes
+        .iter()
+        .filter(|&&(_, o, _)| o == 105 * 4)
+        .map(|&(_, _, v)| v)
+        .collect();
+    assert!(!ClockWord::from_bits(transmit[0]).is_enabled());
+    assert_eq!((transmit[0] & CLOCK_MULTIPLEXER_MASK) >> 24, 1);
+    assert!(ClockWord::from_bits(transmit[1]).is_enabled());
+    // A reset line reads 1 while asserted; both of this port's are clear.
+    assert_eq!(f.word(System, r) & 0b1100, 0);
+}
+
 #[test]
 fn no_reset_is_released_before_every_clock_is_enabled() {
     for d in &DEVICES {
@@ -573,6 +616,21 @@ fn a_rate_exactly_the_slowest_divider_reaches_is_served() {
 }
 
 #[test]
+fn the_version_query_is_answered_with_the_served_versions_and_touches_nothing() {
+    use jh7110_clock_and_reset_contract::{VERSION, VERSION_QUERY, request};
+    let entropy = entropy_source().base_physical_address;
+    let mut f = Fake::new();
+    assert_eq!(
+        answer(&mut f, entropy, request(VERSION_QUERY, 0), 0, 1),
+        (
+            Status::Done,
+            moho_abi::served_versions::ServedVersions::current_only(VERSION).word()
+        )
+    );
+    assert!(f.log.is_empty(), "the version query read or stored nothing");
+}
+
+#[test]
 fn a_reply_refuses_in_the_wires_order_before_anything_is_touched() {
     use jh7110_clock_and_reset_contract::{BRING_UP, READ_CLOCK, SET_RATE, VERSION_QUERY, request};
     let entropy = entropy_source().base_physical_address;
@@ -586,11 +644,7 @@ fn a_reply_refuses_in_the_wires_order_before_anything_is_touched() {
         answer(&mut f, 0x1000_0000, request(0x7f, 9), 9, 1).0,
         Status::UnknownDevice
     );
-    // Then the operation: the reserved version query and an unknown number.
-    assert_eq!(
-        answer(&mut f, entropy, request(VERSION_QUERY, 0), 0, 1).0,
-        Status::UnknownOperation
-    );
+    // Then the operation: an unknown number.
     assert_eq!(
         answer(&mut f, entropy, request(5, 1), 1, 1).0,
         Status::UnknownOperation
@@ -601,6 +655,8 @@ fn a_reply_refuses_in_the_wires_order_before_anything_is_touched() {
         (request(BRING_UP, 1), 0),
         (request(READ_CLOCK, 0), 1),
         (request(SET_RATE, 2), 50_000_000),
+        (request(VERSION_QUERY, 1), 0),
+        (request(VERSION_QUERY, 0), 1),
     ] {
         assert_eq!(
             answer(&mut f, entropy, w0, w1, 1),

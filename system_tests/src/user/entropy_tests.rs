@@ -211,9 +211,10 @@ fn two_entropy_services_on_two_devices_do_not_produce_the_same_bytes() {
 /// **The count in a reply is the truth about the reply.** A short request gets exactly that
 /// many bytes and leaves the rest of the caller's buffer alone, so a caller cannot be handed
 /// padding it mistakes for entropy; an oversized one, which `moho_abi::entropy::request` cannot
-/// build, is refused with the code `Request::decode` names for it and no bytes; and an opcode the
+/// build, is refused with the code `Request::decode` names for it and no bytes; an opcode the
 /// service does not implement is refused with a code rather than killing the service, which the
-/// draw afterwards proves.
+/// draw afterwards proves; and the version query, operation 0, is answered with the versions the
+/// service serves, never with bytes.
 #[test_case]
 fn a_reply_never_delivers_more_bytes_than_it_says() {
     let Some(w) = start(Bus::Pci) else {
@@ -272,11 +273,25 @@ fn a_reply_never_delivers_more_bytes_than_it_says() {
         );
     }
 
+    assert_version_query_answered(&w);
+
     let mut after = [0u8; 8];
     assert_eq!(
         w.get(8, &mut after),
         8,
         "the service stopped serving after an unknown opcode",
+    );
+}
+
+/// The version query, operation 0 with every other bit zero, is answered with the
+/// `moho_abi::served_versions` word for the contract's own version, and a second word of 0.
+fn assert_version_query_answered(w: &entropy_service::Wiring) {
+    let served =
+        moho_abi::served_versions::ServedVersions::current_only(moho_abi::entropy::VERSION);
+    assert_eq!(
+        crate::sched::ipc_call(w.request, [0, 0])[..2],
+        [served.word(), 0],
+        "the version query should be answered with the versions the service serves",
     );
 }
 
@@ -336,6 +351,7 @@ fn a_client_obtains_unpredictable_bytes_from_rndrrs_with_no_device_at_all() {
         !w.confined_by_iommu,
         "an instruction has no device for an IOMMU to confine",
     );
+    assert_version_query_answered(&w);
     let words = draw(&w);
     assert_unpredictable(&words, "rndrrs");
 }

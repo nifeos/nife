@@ -432,7 +432,7 @@ set -- -j "${VERIFY_JOBS:-4}" --output-format=terse "$@"
 # is extreme: **two crates are half the job**, and a split by crate count would put one shard on a
 # coffee break while the other did everything.
 #
-# Seconds refreshed: 2026-12-03 (UTC), the median of 20 CI runs, 47013857138 to 47031790905, by helpers/verify_times.py refresh
+# Seconds refreshed: 2026-12-11 (UTC), the median of 20 CI runs, 48607256765 to 48695507836, by helpers/verify_times.py refresh
 #
 #                         the table until now     2026-10-07 (x86_64, 40-run median)
 #     glob                       15.0 min                11.8 min
@@ -491,43 +491,44 @@ set -- -j "${VERIFY_JOBS:-4}" --output-format=terse "$@"
 # `script/lint`'s `sh -n` section refuses an apostrophe here on every host; this comment is why a
 # future editor should not just delete that check to add one back.
 CRATES="$(cat <<'TABLE'
-page_tables	4	the address arithmetic, and the page set for an IOMMU domain
-memory_regions	540	the untyped-region accounting, no double-free
-boot_ladder	204	the verdict reader: a count never overflows and a name list holds only plain names
-grant_plan	178	the shell planner: tokens and words stay inside the line, a name set keeps its bounds, a walk never climbs above its root, and one interrupt brings one teardown
+page_tables	74	the address arithmetic, and the page set for an IOMMU domain
+memory_regions	610	the untyped-region accounting, no double-free
+queue_lock	182	the queue lock line: at most one holder, the earliest to join, and a fast take only on an empty line
+boot_ladder	194	the verdict reader: a count never overflows and a name list holds only plain names
+grant_plan	156	the shell planner: tokens and words stay inside the line, a name set keeps its bounds, a walk never climbs above its root, and one interrupt brings one teardown
 page_frames	20	the physical frame allocator
 caretaker_start_conventions	3	the start conventions: a packed name comes back whole at every length the two words hold, and a name set walk ends inside its buffer
 allocation_cache	3	the size-class arithmetic: a request lands in a class that holds it, and the heap layout is never empty or smaller
-domain_name_resolution_contract	494	the grant table: any short run of control messages never panics, and a badge is in force only once a message said Granted, in a window that never moves
-inter_process_communication	16	the rendezvous state machine
+domain_name_resolution_contract	524	the grant table: any short run of control messages never panics, and a badge is in force only once a message said Granted, in a window that never moves
+inter_process_communication	102	the rendezvous state machine
 address_space_id	2	the TLB tag allocator
-machine_statistics_contract	64	the statistics page reader admits exactly the pages it names, every accessor is total over an admitted page, and a built header reads back empty
+machine_statistics_contract	50	the statistics page reader admits exactly the pages it names, every accessor is total over an admitted page, and a built header reads back empty
 nifefs	2	the initial ramdisk parser the kernel runs on boot input
-memory_region_heap	2	the growth arithmetic of the heap: a grow never commits past the cap, a grow at the cap is a refusal, and the bytes it asks for never overflow
-capability_manifest_note	342	a manifest note has one encoding, and decoding hostile bytes never panics
+memory_region_heap	3	the growth arithmetic of the heap: a grow never commits past the cap, a grow at the cap is a refusal, and the bytes it asks for never overflow
+capability_manifest_note	350	a manifest note has one encoding, and decoding hostile bytes never panics
 package_archive	5	a package file is refused or read entirely inside itself, on bytes the solver chose
-measured_boot	57	a digest text form reads back as itself, and nothing but a labeled sha256 parses
-sealed_pair	42	a digest is found in a kernel image exactly when it is there, at any offset, and a table line vouches for an entry exactly when its digest is that of the entry
-network_stack	236	the ephemeral cursor never moves back, hands out no held port and clears every earlier stack
+measured_boot	52	a digest text form reads back as itself, and nothing but a labeled sha256 parses
+sealed_pair	44	a digest is found in a kernel image exactly when it is there, at any offset, and a table line vouches for an entry exactly when its digest is that of the entry
+network_stack	231	the ephemeral cursor never moves back, hands out no held port and clears every earlier stack
 jh7110_pci_express	2	the PCI Express outbound window encoder round-trips its size, and the root port forwards exactly bus 1 and exactly its memory window
-direct_memory_access_validator	122	the DMA-confinement validator, no descriptor escapes the grant
-network_time_protocol	20	the 1900-epoch era pivot, and no hostile packet moves the clock
-globally_unique_id_partition_table	190	the CRC-32 of the partition table, its round trips, and partitions that overlap
+direct_memory_access_validator	132	the DMA-confinement validator, no descriptor escapes the grant
+network_time_protocol	21	the 1900-epoch era pivot, and no hostile packet moves the clock
+globally_unique_id_partition_table	195	the CRC-32 of the partition table, its round trips, and partitions that overlap
 master_boot_record	8	the MBR parse reads each entry from its own bytes, and the scratch range never touches a partition or sector 0
-small_computer_system_interface_commands	30	every SCSI reply parser is total, accepts exactly what its layout allows and reads each field from its own offset
-boot_information_contract	12	no page makes the reader panic; a written record reads back equal
+small_computer_system_interface_commands	6	every SCSI reply parser is total, accepts exactly what its layout allows and reads each field from its own offset
+boot_information_contract	13	no page makes the reader panic; a written record reads back equal
 credential_contract	2	no request word reads outside the page; nothing but MATCH authenticates
 capability_plan	12	no wiring grants a right its declaration did not ask for
 periodic_deadline	4	the next deadline on a beat: strictly forward, minimal, and a stall costs one fire
-timetable	38	the calendar arithmetic of the scheduler: a time of day, a month day and a range
+timetable	39	the calendar arithmetic of the scheduler: a time of day, a month day and a range
 driver_process_contract::designware_mobile_storage	1	no block the SD card server translates leaves the window the kernel chose
 driver_process_contract::e1000e	2	the e1000e spawn handoff round-trips, and accepts only a page-aligned base and a unicast MAC
-driver_process_contract::extensible_host_controller_interface	19	the xHCI driver is never mapped its MSI-X page, and its spawn handoff round-trips
+driver_process_contract::extensible_host_controller_interface	18	the xHCI driver is never mapped its MSI-X page, and its spawn handoff round-trips
 driver_process_contract::non_volatile_memory_express	1	the NVMe spawn handoff round-trips, and keeps its doorbells in the one mapped page
-driver_process_contract::virtual_io	344	a direct virtio window maps no MSI-X page and nothing past its BAR, and its spawn hand-off round-trips
-kernel	10	the run arithmetic in the system call dispatch of the kernel itself, the SMMU entries that say which frames a device may reach, and which supervisor may reap or survey a thread
-components	880	the EL0 components: a bounded append that a configuration page this system did not write feeds, and the pure logic of the block driver (block_driver_roles in the library): the directory lookup is total and matches whole names, the IP checksum, and the bounded waits; and the checks the USB transfer service makes on what a class driver writes (usb_transfer_service in the library)
-machine_discovery	412	the firmware tables and boot handoffs: ACPI, PVH, the screen token, the RISC-V ISA string
+driver_process_contract::virtual_io	330	a direct virtio window maps no MSI-X page and nothing past its BAR, and its spawn hand-off round-trips
+kernel	14	the run arithmetic in the system call dispatch of the kernel itself, the SMMU entries that say which frames a device may reach, and which supervisor may reap or survey a thread
+components	264	the EL0 components: a bounded append that a configuration page this system did not write feeds, and the pure logic of the block driver (block_driver_roles in the library): the directory lookup is total and matches whole names, the IP checksum, and the bounded waits; and the checks the USB transfer service makes on what a class driver writes (usb_transfer_service in the library)
+machine_discovery	410	the firmware tables and boot handoffs: ACPI, PVH, the screen token, the RISC-V ISA string
 TABLE
 )"
 

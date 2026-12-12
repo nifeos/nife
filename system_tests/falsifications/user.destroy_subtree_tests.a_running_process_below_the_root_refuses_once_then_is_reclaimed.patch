@@ -1,0 +1,27 @@
+Falsifies `system_tests::user::destroy_subtree_tests::a_running_process_below_the_root_refuses_once_then_is_reclaimed`.
+
+Architecture: aarch64, riscv64, x86_64
+
+Every leg: the hunk is portable kernel code, in `memory_region_destroy_subtree`.
+
+The defect: the method answers `0` whatever the reclaim says, so a caller whose subtree still
+holds a running process is told the memory is back, stops retrying and deletes its capability. The
+closed subtree then stays closed and nobody reclaims it.
+
+Expected to fail: the first assertion ("the first DESTROY_SUBTREE reclaimed a subtree a running
+thread occupies"), with `Ok(0)` for `Err(WrongState)`, on every architecture.
+
+Replayed red on aarch64, riscv64 and x86_64 on 2026-12-10 (UTC), at "the first DESTROY_SUBTREE reclaimed a subtree a running thread occupies", by lane/memory-region-destroy-subtree.
+
+diff --git a/kernel/src/system_call/memory_region.rs b/kernel/src/system_call/memory_region.rs
+--- a/kernel/src/system_call/memory_region.rs
++++ b/kernel/src/system_call/memory_region.rs
+@@ -202,7 +202,7 @@ pub(super) fn memory_region_destroy(region: u64) -> Result<i64, Error> {
+ /// Name: provisional, minted 2026-12-10 (UTC) by lane/memory-region-destroy-subtree.
+ #[inline(never)]
+ pub(super) fn memory_region_destroy_subtree(region: u64) -> Result<i64, Error> {
+-    sched::reclaim_subtree(region).map_err(|_| Error::WrongState)?;
++    let _ = sched::reclaim_subtree(region);
+     Ok(0)
+ }
+ 

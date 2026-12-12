@@ -33,7 +33,9 @@
 # the reason. After the conflict check it lints the pull request over the
 # queue it joins (`script/preflight-queue --arm-check`) and refuses a red it adds, which
 # `--despite-lint "<why>"` overrides the same way, and refuses when it could not tell (it never arms
-# a pull request it could not lint). A stack that is red without the pull request and gains no new
+# a pull request it could not lint). A lint a signal killed is also could-not-tell, but exit 4, not 1:
+# the report names the signal and the pull request is not called red, so a watcher can run arm.sh
+# again. A stack that is red without the pull request and gains no new
 # red from it (exit 3) arms with a line saying so. Each rule and its cases are at its check,
 # below.
 #
@@ -376,6 +378,13 @@ $lint_report
 	# tell, and the red is not this pull request's. It arms, saying so.
 	printf '%s\n' "$lint_report" >&2
 	echo "$me: the lint over the queue is red without #$pr too and #$pr adds no failing section (see above), so it is armed." >&2
+	;;
+4)
+	# A signal ended the lint or a section of it (the report names it): the run says nothing about
+	# this pull request, so it is neither red (1) nor armed. Its own status lets a watcher run it again.
+	printf '%s\n' "$lint_report" >&2
+	echo "$me: NOT ARMED. the lint over the queue was killed (exit 4): could not tell whether #$pr fails lint on main plus the queue (the report above names the signal). This is not a lint failure; arm again, and --despite-lint does not cover it." >&2
+	exit 4
 	;;
 *)
 	printf '%s\n' "$lint_report" >&2

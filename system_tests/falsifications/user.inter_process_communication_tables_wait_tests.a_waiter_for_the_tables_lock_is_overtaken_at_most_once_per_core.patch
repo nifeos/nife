@@ -2,25 +2,27 @@ Falsifies `system_tests::user::inter_process_communication_tables_wait_tests::a_
 
 Architecture: x86_64
 
-The defect is `IPC_TABLES` on a test-and-set lock, the lock it had before the ticket lock. A core
+The defect is `IPC_TABLES` on a test-and-set lock, the lock it had before the ticket lock and the
+queue lock. A core
 that releases it and retakes it at once usually wins against a core already waiting, so a waiter is
 overtaken many times by one core.
 
 Expected to fail: the final `assert!`, with waits overtaken more times than there are other cores.
 Confirmed red on 2026-12-09 (UTC) on x86_64 under KVM at eight cores (`NIFE_SMP=8`), one guest
 alone on the host: 1,218 of 4,096 waits over the bound of 7, the most 61 overtakes in one wait. The
-ticket lock on the same host passed ten runs, the most 7. At two cores, and under TCG, a test-and-set
+ticket lock on the same host passed ten runs, the most 7. That run replaced the ticket lock; this
+cut replaces the queue lock with the same test-and-set lock and has not been replayed. At two cores, and under TCG, a test-and-set
 lock can pass, so replay it at eight cores under KVM.
 
 diff --git a/kernel/src/sched/ipc_tables.rs b/kernel/src/sched/ipc_tables.rs
 --- a/kernel/src/sched/ipc_tables.rs
 +++ b/kernel/src/sched/ipc_tables.rs
-@@ -270,14 +270,14 @@
- /// masked, and a test-and-set lock let a core that released and retook it in a loop keep another
- /// core's `schedule` waiting for up to 170 ms. A waiter now waits for at most the cores that asked
- /// before it (`inter_process_communication_tables_wait_tests` in the system tests).
--pub(super) static IPC_TABLES: crate::sync::InterruptSafeTicketLock<Option<IpcTables>> =
--    crate::sync::InterruptSafeTicketLock::new_ticketed(rank::IPC_TABLES, None);
+@@ -271,14 +271,14 @@ pub(super) const MAXIMUM_KERNEL_EP_CHUNKS: usize =
+ /// core's `schedule` waiting for up to 170 ms. A waiter waits for at most the cores that asked
+ /// before it (`inter_process_communication_tables_wait_tests` in the system tests), spinning for a
+ /// bound and then parking until the core ahead of it releases (`sync::KernelParking`).
+-pub(super) static IPC_TABLES: crate::sync::InterruptSafeQueueLock<Option<IpcTables>> =
+-    crate::sync::InterruptSafeQueueLock::new_queued(rank::IPC_TABLES, None);
 +pub(super) static IPC_TABLES: crate::sync::InterruptSafeMutualExclusionLock<Option<IpcTables>> =
 +    crate::sync::InterruptSafeMutualExclusionLock::new(rank::IPC_TABLES, None);
  
@@ -28,7 +30,7 @@ diff --git a/kernel/src/sched/ipc_tables.rs b/kernel/src/sched/ipc_tables.rs
  ///
  /// Name: provisional, minted 2026-12-08 (UTC) by lane/ipc-tables-ticket-lock.
  pub(super) type InterProcessCommunicationTablesGuard<'a> =
--    crate::sync::InterruptSafeTicketGuard<'a, Option<IpcTables>>;
+-    crate::sync::InterruptSafeQueueGuard<'a, Option<IpcTables>>;
 +    crate::sync::InterruptSafeGuard<'a, Option<IpcTables>>;
  
  /// **Take [`IPC_TABLES`], run `f` holding it, and return how many counter ticks the lock took to get

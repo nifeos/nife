@@ -36,3 +36,5 @@ week,chart,note
 2026W50,ci-jobs.svg,CI job fuzz-shard ran at 86% of its budget on its newest merge-group run; tracking issue #4571
 2026W50,ci-jobs.svg,CI job fuzz-shard ran at 88% of its budget on its newest merge-group run; tracking issue #4609
 2026W50,ci-jobs.svg,CI job fuzz-shard ran at 85% of its budget on its newest merge-group run; tracking issue #4668
+2026W50,ci-jobs.svg,CI job cpu-matrix-shard ran at 91% of its budget on its newest merge-group run; tracking issue #4742
+2026W50,ci-jobs.svg,CI job test-shard ran at 94% of its budget on its newest merge-group run; tracking issue #4743

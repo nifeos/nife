@@ -1,6 +1,6 @@
 //! **A reply word, read under both of the FS service's error conventions**.
 //!
-//! A server that answers in `file_system_contract`'s convention refuses with a negated errno
+//! A server that answers in `moho_abi::file_system`'s convention refuses with a negated errno
 //! number; one that answers in `moho_abi::service_error`'s refuses with one of the services' codes,
 //! from [`FIRST_SERVICE_CODE`] (-256) down to [`LAST_SERVICE_CODE`] (-4095). Every errno number a
 //! server sends is under 256, so the two ranges meet at -255 and -256 and never overlap: one word

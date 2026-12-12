@@ -1,0 +1,21 @@
+Falsifies `queue_lock::verification::the_slot_and_tail_words_round_trip_every_slot`.
+
+The defect: the tail stores the slot itself above the held bit, rather than the slot plus one. It
+reads as the plain encoding, but slot 0 alone in line then writes a tail of zero, so the lock word
+says nobody is in line and the fast path lets a newcomer past it.
+
+Expected to fail: the harness's `assert_ne!(tail_word(slot), 0)`, at slot 0.
+
+diff --git a/crates/queue_lock/src/lib.rs b/crates/queue_lock/src/lib.rs
+index 8cc28a645d..a602cf2a60 100644
+--- a/crates/queue_lock/src/lib.rs
++++ b/crates/queue_lock/src/lib.rs
+@@ -149,7 +149,7 @@ const fn word_slot(word: usize) -> Option<usize> {
+ /// cannot overflow.
+ #[inline(always)]
+ const fn tail_word(slot: usize) -> usize {
+-    slot_word(slot) << 1
++    slot << 1
+ }
+ 
+ /// The slot last in line in a lock word, or `None` when nobody is in line.

@@ -156,12 +156,29 @@ pub(super) fn next_slot_in<T, const N: usize>(
 /// nifeos/record:notes/region-reaping.md ("The phases of `reap_region_objects`").
 ///
 /// Takes `IPC_TABLES`, so it must run outside any teardown `Drop`.
-pub(super) fn reap_region_objects(base: u64, end: u64) -> Result<(), ()> {
+///
+/// `collecting` is `Some((ep, tid))` for a supervised reap of `tid` through `ep`, of a `region`
+/// still open. The pass then refuses, before it changes anything, unless every thread it would
+/// touch is one [`collect_takes`] takes ([`collect_refuses`]) and the region has no child and no
+/// run in flight; only then does it close the region ([`closes_after_checks`]). So a refused `REAP`
+/// leaves the region open and every object in it as it was, and a `REAP` never ends a thread that
+/// could still run. Without `collecting`, the caller has closed `region` already.
+pub(super) fn reap_region_objects(
+    region: u64,
+    base: u64,
+    end: u64,
+    collecting: Option<(RendezvousId, ThreadId)>,
+) -> Result<(), ()> {
     let mut guard = IPC_TABLES.lock();
     let Some(sched) = guard.as_mut() else {
         record_refusal(ReclaimRefusal::NoScheduler);
         return Err(());
     };
+    if let Some((ep, tid)) = collecting
+        && !closes_region_for_collect(sched, region, base, end, ep, tid)
+    {
+        return Err(());
+    }
     // A TCB sits at the start of its page, so the thread pointer translated back is its page.
     let page_of = |t: &Thread| crate::arch::mmu::virt_to_phys(t as *const Thread as u64);
 
@@ -399,8 +416,12 @@ pub fn last_reclaim_refusal() -> Option<ReclaimRefusal> {
 /// Takes `IPC_TABLES`, then the address-space registry's lock; never inside a `Drop`.
 ///
 /// # BUGS (in full in nifeos/record:notes/region-reaping.md)
-/// - `Err` and `Ok` both end what they find, so `reclaim_region(r).is_err()` dooms the answer.
+/// - `Err` and `Ok` both end what they find, so `reclaim_region(r).is_err()` dooms the answer. A
+///   supervised reap ([`reap_supervised`]) is the exception: its refusal changes nothing.
 /// - It reaches outside the region: callers of its rendezvous and of reaped threads get `Gone`.
+/// - A corpse in the region is removed whoever supervises it, so a supervised reap of one corpse
+///   discards a co-resident corpse's unread death report to another supervisor, who never learns
+///   of that death.
 pub fn reclaim_region(region: u64) -> Result<(), ()> {
     // Refuse for children before any teardown or mark, so that refusal leaves the region as it was.
     match crate::memory_region::close_childless(region) {
@@ -414,7 +435,7 @@ pub fn reclaim_region(region: u64) -> Result<(), ()> {
         }
         Some(true) => {}
     }
-    reap_closed(region, false)
+    reap_closed(region, false, None)
 }
 
 /// **Reclaim a region and everything below it** (decision 0321, `MemoryRegion::DESTROY_SUBTREE`):
@@ -436,21 +457,31 @@ pub fn reclaim_region(region: u64) -> Result<(), ()> {
 /// - As [`reclaim_region`]'s, over the whole subtree.
 ///
 /// Name: provisional.
-// Its caller is `MemoryRegion::DESTROY_SUBTREE`'s dispatch, which waits for the moho_abi pin
-// to reach the method (nifeos/moho_abi#61); until then the system tests are its only callers.
-#[cfg_attr(not(feature = "system_tests"), allow(dead_code))]
 pub fn reclaim_subtree(region: u64) -> Result<(), ()> {
     if !crate::memory_region::close(region) {
         record_refusal(ReclaimRefusal::NoRegion);
         return Err(());
     }
-    reap_closed(region, true)
+    reap_closed(region, true, None)
+}
+
+/// The reclaim behind a supervised reap of `tid` through `ep`: [`reclaim_region`], except that
+/// every check comes before the close, so a refusal leaves the region open and every object in it
+/// as it was. [`reap_region_objects`] makes the checks and the close in one hold.
+fn reclaim_collecting(region: u64, ep: RendezvousId, tid: ThreadId) -> Result<(), ()> {
+    reap_closed(region, false, Some((ep, tid)))
 }
 
 /// The rest of a reclaim once `region` is closed: reap its span, remove the regions below it when
-/// `subtree` asks for them, unpin it and claim it.
-fn reap_closed(region: u64, subtree: bool) -> Result<(), ()> {
-    if crate::memory_region::has_runs_in_flight(region) {
+/// `subtree` asks for them, unpin it and claim it. With `collecting`, the region is still open
+/// here, and [`reap_region_objects`] closes it once its checks pass.
+fn reap_closed(
+    region: u64,
+    subtree: bool,
+    collecting: Option<(RendezvousId, ThreadId)>,
+) -> Result<(), ()> {
+    // A supervised reap checks for a run in flight in the hold that closes the region.
+    if collecting.is_none() && crate::memory_region::has_runs_in_flight(region) {
         record_refusal(ReclaimRefusal::RunInFlight);
         return Err(());
     }
@@ -460,7 +491,7 @@ fn reap_closed(region: u64, subtree: bool) -> Result<(), ()> {
     };
     // Threads first (IPC_TABLES), then the address spaces (the registry's lock, which takes
     // IPC_TABLES beneath it).
-    reap_region_objects(base, base + size)?;
+    reap_region_objects(region, base, base + size, collecting)?;
     crate::user::reap_address_spaces_in_region(base, base + size);
     if subtree {
         loop {
@@ -534,6 +565,136 @@ const fn reap_decision(
     }
 }
 
+/// **May a supervised reap take this thread down with the corpse it collects?** One thread a
+/// collecting reclaim would touch: a `resident` (its page is in the corpse's region) or a member
+/// elsewhere of a process whose page is.
+///
+/// `REAP` has authority to collect a corpse and nothing more (§32 (a supervisor may collect a
+/// corpse without being able to build one)), so it takes only what can never run again: an embryo,
+/// a finished thread, a corpse, or a blocked thread already killed, which an armed kill would never
+/// reach. It refuses a thread that can be scheduled (`Ready`, `Running`), a
+/// `Blocked` one nobody killed, and anything `standing` (on its core, or held by the reaper), since
+/// each would be ended or refused by a later phase. A member elsewhere killed with a wake pending is
+/// its waker's to end, so it refuses too. A corpse is taken whoever supervises it (the BUGS of
+/// [`reclaim_region`]).
+///
+/// What the refuse phase and [`process::member_outside`] would have refused after a mutation, this
+/// refuses before any. Its Kani proof, `a_reap_that_refuses_changes_nothing`, shows that a thread it
+/// takes is one no later phase refuses or ends alive.
+///
+/// Name: provisional, minted 2026-12-09 (UTC) by lane/reap-refuses-before-reclaiming.
+const fn collect_takes(
+    state: State,
+    standing: bool,
+    killed: bool,
+    wake_pending: bool,
+    resident: bool,
+) -> bool {
+    if standing {
+        return false;
+    }
+    match state {
+        State::Ready | State::Running => false,
+        State::Blocked => killed && (resident || !wake_pending),
+        State::Embryo | State::Finished | State::Dead => true,
+    }
+}
+
+/// **Refuse a supervised reap before it changes anything.** `true` to refuse.
+///
+/// Repeats [`reap_decision`] for `tid` under the lock the reclaim runs under, so a corpse collected
+/// or recycled since [`reap_supervised`] looked is not reclaimed on stale authority, and checks
+/// that `tid`'s page is in `[base, end)`. Then applies [`collect_takes`] to every resident and to
+/// every member elsewhere of a process whose page is in the region. One walk of the thread table,
+/// with one process-table lookup per thread. Caller holds `IPC_TABLES`.
+fn collect_refuses(
+    sched: &IpcTables,
+    base: u64,
+    end: u64,
+    ep: RendezvousId,
+    tid: ThreadId,
+) -> bool {
+    let in_region = |t: &Thread| {
+        (base..end).contains(&crate::arch::mmu::virt_to_phys(t as *const Thread as u64))
+    };
+    let Some(corpse) = sched.threads.get(tid) else {
+        return true;
+    };
+    let dead = corpse.handshake.state == State::Dead;
+    if reap_decision(corpse.fault_ep, ep, dead) != Reap::Permitted || !in_region(corpse) {
+        return true;
+    }
+    for (_, t) in sched.threads.iter_from(0) {
+        let resident = in_region(t);
+        let member = t
+            .process
+            .and_then(|pid| sched.processes.get(process_entry(pid)))
+            .is_some_and(|entry| (base..end).contains(&entry.address()));
+        if !resident && !member {
+            continue;
+        }
+        let takes = collect_takes(
+            t.handshake.state,
+            t.handshake.on_cpu || t.being_reaped,
+            t.killed,
+            t.handshake.wake_pending,
+            resident,
+        );
+        if !takes {
+            record_refusal(ReclaimRefusal::resident(t));
+            return true;
+        }
+    }
+    false
+}
+
+/// **A supervised reap's checks, then its close**: `true` when the reap goes on. `refuses` is the
+/// read of the thread table ([`collect_refuses`]); `close` makes the region's own checks (no child,
+/// no run in flight) and closes it only when they pass, in one hold of `REGIONS`. The close comes
+/// last, so a refused reap leaves the region open: a mark that nothing clears would stop a program
+/// still running in the region from building anything there again. Kani proves the order,
+/// `a_refused_reap_leaves_the_region_open`.
+///
+/// Name: provisional, minted 2026-12-10 (UTC) by lane/reap-refuses-before-reclaiming.
+fn closes_after_checks(refuses: impl FnOnce() -> bool, close: impl FnOnce() -> bool) -> bool {
+    !refuses() && close()
+}
+
+/// The supervised reap's gate, run under the caller's hold of `IPC_TABLES`: the thread check
+/// ([`collect_refuses`]), then the region's own checks and its close
+/// ([`crate::memory_region::close_if_idle`]), in the order [`closes_after_checks`] fixes. Answers
+/// whether the region is now closed and the pass may go on; a refusal is recorded and closes
+/// nothing.
+///
+/// Name: provisional, minted 2026-12-10 (UTC) by lane/reap-refuses-before-reclaiming.
+fn closes_region_for_collect(
+    sched: &IpcTables,
+    region: u64,
+    base: u64,
+    end: u64,
+    ep: RendezvousId,
+    tid: ThreadId,
+) -> bool {
+    use crate::memory_region::CloseRefusal;
+    // Lock order: the caller holds `IPC_TABLES` (rank 60), and the close takes `REGIONS` (rank 58)
+    // beneath it, which `sync::rank` allows: a lock is taken strictly below every rank held. Both
+    // holds span the checks and the close, so nothing is built in the region between them.
+    closes_after_checks(
+        || collect_refuses(sched, base, end, ep, tid),
+        || match crate::memory_region::close_if_idle(region) {
+            Ok(()) => true,
+            Err(refusal) => {
+                record_refusal(match refusal {
+                    CloseRefusal::NoRegion => ReclaimRefusal::NoRegion,
+                    CloseRefusal::HasChildren => ReclaimRefusal::HasChildren,
+                    CloseRefusal::RunInFlight => ReclaimRefusal::RunInFlight,
+                });
+                false
+            }
+        },
+    )
+}
+
 /// **Is this thread inside the domain that rendezvous supervises?**
 ///
 /// The scoping decision of a process view, which [`survey_supervised`] applies to each thread it
@@ -552,7 +713,10 @@ const fn survey_includes(
 ///
 /// `ep` is the invoked rendezvous and `tid` the id on the death message. Authorized when the
 /// thread's `fault_ep` is `ep` (`reap_decision`), it reclaims the region the TCB came
-/// from. Returns `NotSupervised`, `StillAlive`, or `WrongState` when the reclaim refuses. See
+/// from. Returns `NotSupervised`, `StillAlive`, or `WrongState` when the reclaim refuses. The
+/// reclaim refuses before it changes anything, and refuses whenever a thread it would take down
+/// with the corpse could still run ([`collect_takes`]): collecting a corpse is not killing, as
+/// FreeBSD's `kern_wait` and OpenBSD's `dowait` collect only zombies. See
 /// nifeos/record:notes/region-reaping.md ("The supervised reap").
 ///
 /// Takes and releases `IPC_TABLES`, yielding while the corpse is still on its core.
@@ -582,8 +746,9 @@ pub fn reap_supervised(ep: RendezvousId, tid: ThreadId) -> Result<(), moho_abi::
             .and_then(|t| t.thread_control_block_region)
             .ok_or(moho_abi::Error::NotSupervised)?;
     };
-    // A restart policy reads `WrongState` as "not yet".
-    reclaim_region(region).map_err(|_| moho_abi::Error::WrongState)
+    // A restart policy reads `WrongState` as "not yet". The lock was dropped above, so the reclaim
+    // makes the decision again under its own hold before it touches anything.
+    reclaim_collecting(region, ep, tid).map_err(|_| moho_abi::Error::WrongState)
 }
 
 /// Read one entry of the domain a supervision rendezvous supervises (`rendezvous::SURVEY`).

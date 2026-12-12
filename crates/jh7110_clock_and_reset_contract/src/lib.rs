@@ -13,12 +13,6 @@
 //! the operation's answer. The wire is §320 (the JH7110 clock and reset wire) in
 //! `nifeos/record:design/decisions/`. See `nifeos/record:notes/jh7110-clock-and-reset.md`.
 //!
-//! # BUGS
-//!
-//! - The server answers [`VERSION_QUERY`] with [`Status::UnknownOperation`]: the reply milestone
-//!   1000 (message contracts carry bind-time version checks) defines does not exist yet, so a
-//!   client built against another version is not refused at bind.
-//!
 //! Name: provisional. The crate the wire serves, `jh7110_clock_and_reset`, with the contract suffix
 //! `_contract`.
 
@@ -48,8 +42,10 @@ pub const VERSION: u32 = 1;
 /// Name: provisional.
 pub const OPERATION_SHIFT: u32 = 56;
 
-/// **Ask which versions the server serves.** Reserved for the query milestone 1000 (message
-/// contracts carry bind-time version checks) defines; no arguments.
+/// **Ask which versions the server serves.** No arguments: word 0 is the operation alone and word
+/// 1 is 0. The reply is [`Status::Done`] and, in reply word 1, `moho_abi::served_versions`'s
+/// `ServedVersions` word for the versions the server serves. A server that predates the query
+/// answers [`Status::UnknownOperation`].
 ///
 /// Name: provisional.
 pub const VERSION_QUERY: u64 = 0;

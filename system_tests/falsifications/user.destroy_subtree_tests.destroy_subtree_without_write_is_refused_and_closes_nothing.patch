@@ -1,0 +1,32 @@
+Falsifies `system_tests::user::destroy_subtree_tests::destroy_subtree_without_write_is_refused_and_closes_nothing`.
+
+Architecture: aarch64, riscv64, x86_64
+
+Every leg: the hunk is portable kernel code, in the `MemoryRegion` arm of the dispatcher.
+
+The defect: the `DESTROY_SUBTREE` arm drops its `WRITE` check, so a holder of a region with
+only `ENUMERATE` or `READ` can close the region and reclaim everything split from it, which
+`DESTROY` and every other spending method refuse to such a holder.
+
+Expected to fail: the first assertion ("DESTROY_SUBTREE answered a caller without WRITE"), with
+`Ok(0)` for `Err(NotPermitted)`, on every architecture.
+
+Replayed red on aarch64, riscv64 and x86_64 on 2026-12-10 (UTC), at "DESTROY_SUBTREE answered a caller without WRITE", by lane/memory-region-destroy-subtree.
+
+diff --git a/kernel/src/system_call/memory_region.rs b/kernel/src/system_call/memory_region.rs
+--- a/kernel/src/system_call/memory_region.rs
++++ b/kernel/src/system_call/memory_region.rs
+@@ -53,12 +53,7 @@ pub(super) fn memory_region_invoke(
+             }
+             memory_region_destroy(region)
+         }
+-        moho_abi::memory_region::DESTROY_SUBTREE => {
+-            if !capability.rights().allows(Rights::WRITE) {
+-                return Err(Error::NotPermitted);
+-            }
+-            memory_region_destroy_subtree(region)
+-        }
++        moho_abi::memory_region::DESTROY_SUBTREE => memory_region_destroy_subtree(region),
+         // `ENUMERATE` alone, checked inside: learning what a budget went to is not the authority
+         // to spend it (DECISIONS §225 (`free` sees the machine and your share)).
+         moho_abi::memory_region::USAGE => memory_region_usage(capability, region, a0),

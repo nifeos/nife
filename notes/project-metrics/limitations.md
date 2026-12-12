@@ -59,7 +59,7 @@ The `BUGS` section of [notes/project-metrics.md](https://github.com/nifeos/recor
   it. `series_of` drops an all-zero series and the palette indexes the survivors, so when
   a band leaves the ten-week window every band after it shifts one hue, as the by-model legend's did
   when 2026W30 left. The legend is redrawn with it, so no band carries the wrong label, but a color moves between screenshots.
-- The cost and context columns carry seven limitations of their own, from a capture that can
+- The cost columns carry five limitations of their own, from a capture that can
   stop silently to a price [ledger](ledger.md) that re-prices history. They appear on the page that argues
   those columns: [what this project costs, *Known limitations*](https://github.com/nifeos/record/blob/main/notes/register-of-measures/project-cost.md#known-limitations).
 - The restatement on 2026-09-24 changed four series, and an older screenshot disagrees with each.

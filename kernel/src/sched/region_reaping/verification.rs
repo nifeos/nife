@@ -93,3 +93,98 @@ fn the_view_and_the_reap_have_the_same_scope() {
         reap_decision(supervising_rendezvous, invoked, dead) != Reap::NotSupervised,
     );
 }
+
+/// An arbitrary run state.
+fn any_state() -> State {
+    match kani::any::<u8>() % 6 {
+        0 => State::Embryo,
+        1 => State::Ready,
+        2 => State::Running,
+        3 => State::Blocked,
+        4 => State::Finished,
+        _ => State::Dead,
+    }
+}
+
+/// **A REAP that refuses changes nothing.** A collecting reclaim refuses in one place only, its
+/// first check, [`collect_takes`] over every thread it would touch, which reads the tables and
+/// writes nothing. For a region of up to three threads in arbitrary states (each a resident or a
+/// member elsewhere, standing or not, killed or not, its wake pending or not): when the check takes every one, no later phase refuses one and no phase
+/// ends one that could still run. A resident's verdict is `Reap`, or `FinishInPlace` on a thread
+/// already killed; a member elsewhere is a corpse, an embryo, or a parked thread already killed
+/// that `process::reap_region` finishes, so `process::member_outside` finds nothing. So a pass that
+/// gets past the check succeeds, and every refusal of a REAP comes before its first mutation.
+/// Falsification: replayable `kernel/falsifications/sched.region_reaping.verification.a_reap_that_refuses_changes_nothing.patch`
+#[kani::proof]
+#[kani::unwind(4)]
+fn a_reap_that_refuses_changes_nothing() {
+    let count: usize = kani::any();
+    kani::assume(count <= 3);
+    let mut taken = true;
+    let mut later_refusal = false;
+    let mut ended_alive = false;
+    for _ in 0..count {
+        let state = any_state();
+        let standing: bool = kani::any();
+        let killed: bool = kani::any();
+        let wake_pending: bool = kani::any();
+        let resident: bool = kani::any();
+        taken &= collect_takes(state, standing, killed, wake_pending, resident);
+        let alive =
+            matches!(state, State::Ready | State::Running) || (state == State::Blocked && !killed);
+        if resident {
+            // The finish and refuse phases' rule.
+            match region_reap_verdict(state, standing) {
+                RegionReap::Reap => {}
+                RegionReap::FinishInPlace => ended_alive |= alive,
+                RegionReap::RefuseAndArm | RegionReap::RefuseStanding => later_refusal = true,
+            }
+        } else {
+            // `process::reap_region` finishes a parked killed member with no wake pending; what is
+            // left that is not an embryo or a corpse, `process::member_outside` refuses.
+            let finished_there = state == State::Blocked && killed && !standing && !wake_pending;
+            let corpse = matches!(state, State::Dead | State::Finished) && !standing;
+            let detached = state == State::Embryo;
+            if !(finished_there || corpse || detached) {
+                later_refusal = true;
+            }
+        }
+    }
+    if taken {
+        assert!(
+            !later_refusal,
+            "a phase after the check refused, after mutating"
+        );
+        assert!(!ended_alive, "a REAP ended a thread that could still run");
+    }
+}
+
+/// **A refused REAP leaves the region open.** A supervised reap closes the corpse's region, a mark
+/// that nothing clears, so it must close only on the path that can no longer refuse.
+/// [`closes_after_checks`] orders the thread table's read ([`collect_refuses`]) before the region's
+/// own checks and close (`memory_region::close_if_idle`, which marks nothing when it refuses). For
+/// every answer of the read and of the region's checks: when the reap refuses, the region was not
+/// closed and the read was the only thing that ran besides a refusing close; when it goes on, the
+/// region is closed.
+/// Falsification: replayable `kernel/falsifications/sched.region_reaping.verification.a_refused_reap_leaves_the_region_open.patch`
+#[kani::proof]
+fn a_refused_reap_leaves_the_region_open() {
+    let threads_refuse: bool = kani::any();
+    let region_idle: bool = kani::any();
+    let mut closed = false;
+    let proceeds = closes_after_checks(
+        || threads_refuse,
+        || {
+            // `close_if_idle`: the mark only when the region's checks pass.
+            if region_idle {
+                closed = true;
+            }
+            region_idle
+        },
+    );
+    if proceeds {
+        assert!(closed, "a reap went on with its region open");
+    } else {
+        assert!(!closed, "a refused REAP closed its region");
+    }
+}
