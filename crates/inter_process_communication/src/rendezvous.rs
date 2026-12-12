@@ -447,11 +447,11 @@ impl<T: Arrival> Rendezvous<T> {
         receiver
     }
 
-    /// The sender queue a receive takes from, given whether it may take a sender that needs a
-    /// slot: the queue whose head arrived first, or the slot-free queue for a receive that may not.
-    /// `None` when no sender it may take waits here. Compares two heads and walks nothing.
+    /// The sender queue a plain receive takes from: the queue whose head arrived first. `None`
+    /// when no sender waits here. Compares two heads and walks nothing. A receive with no free
+    /// slot does not ask; it takes from the slot-free queue alone.
     #[inline(always)]
-    fn queue_to_take(&self, may_need_slot: bool) -> Option<Need> {
+    fn queue_to_take(&self) -> Option<Need> {
         let Waiting::Senders(senders) = &self.waiting else {
             return None;
         };
@@ -460,15 +460,12 @@ impl<T: Arrival> Rendezvous<T> {
         else {
             return if !senders.slot_free.is_empty() {
                 Some(Need::NoSlot)
-            } else if may_need_slot && !senders.needing_slot.is_empty() {
+            } else if !senders.needing_slot.is_empty() {
                 Some(Need::Slot)
             } else {
                 None
             };
         };
-        if !may_need_slot {
-            return Some(Need::NoSlot);
-        }
         // SAFETY: both heads are queued here, so live (`Unqueued::new`'s first obligation), and
         // a queued node's stamp is written only by `queue_sender`, before it joins.
         let (free_at, needing_at) = unsafe {
@@ -513,7 +510,7 @@ impl<T: Arrival> Rendezvous<T> {
 
     /// Pop the sender that arrived first, from either queue, if senders wait here.
     fn take_sender(&mut self) -> Option<Unqueued<T>> {
-        let need = self.queue_to_take(true)?;
+        let need = self.queue_to_take()?;
         self.take_sender_from(need)
     }
 
@@ -690,7 +687,7 @@ impl<T: Arrival> Rendezvous<T> {
         if self.pending > 0 {
             return None;
         }
-        self.sender_front(self.queue_to_take(true)?)
+        self.sender_front(self.queue_to_take()?)
     }
 
     /// **Move `victim` from the slot-needing sender queue to the slot-free one**, at the place its
@@ -735,7 +732,7 @@ impl<T: Arrival> Rendezvous<T> {
     ///
     /// Name: provisional, minted 2026-12-12 (UTC) by lane ipc-full-table-overtake.
     pub fn next_sender_is_waiting_for_slot(&self) -> bool {
-        self.pending == 0 && self.queue_to_take(true) == Some(Need::Slot)
+        self.pending == 0 && self.queue_to_take() == Some(Need::Slot)
     }
 }
 
