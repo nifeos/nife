@@ -25,10 +25,9 @@ import record_root  # noqa: E402
 # The organization that owns every crate repository. The template still spells the old one in its
 # callers, its owners team and its `deny.toml` allowed source; `in_organization` rewrites those.
 ORGANIZATION = 'partsfoundry'
-# The template revision a move pins unless `--template-rev` names another: the commit the moved
-# crates carry. The newest `v*` tag is older, and lacks the settings that read the owning organization.
-# Change it here when the crates move to a newer one; nowhere else names it.
-DEFAULT_TEMPLATE_REVISION = '11d6d6bbf760'
+# A move pins the newest template release unless `--template-rev` names another revision. A release
+# is a tag `v<number>` of the template; the newest is the highest number.
+RELEASE_TAG = re.compile(r'v(\d+)$')
 TEMPLATE_URL = f'https://github.com/{ORGANIZATION}/crate-workflows'
 REPOSITORY_URL = f'https://github.com/{ORGANIZATION}/{{crate}}'
 # The three places the template names an organization: a reusable workflow, the owners team, the
@@ -79,7 +78,10 @@ TEMPLATE_CHECKS = (
     ('contract names', 'contract_names.py', lambda s: ['--manifest', 'Cargo.toml'] + s.rust),
     ('question shape', 'question_shape.py', lambda s: ['--manifest', 'Cargo.toml'] + s.rust),
     ('service model prose', 'service_model.py', lambda s: ['--prose'] + s.nonlock),
-    ('README badge row', 'readme_badges.py', lambda s: ['--crate-dir', '.', '--repository', s.repository]),
+    ('README badge row', 'readme_badges.py', lambda s: ['--crate-dir', '.', '--repository', s.repository,
+                                                        '--published', s.published_mode()]),
+    ('compared crates', 'compared_crates.py', lambda s: ['check', '--crate-dir', '.']),
+    ('tracked litter', 'tracked_litter.sh', lambda s: []),
     ('naming exempt paths', 'naming_exempt_paths.py', lambda s: s.nonlock),
     ('typos', 'typos_gate.sh', lambda s: ['.']),
     ('orphan modules', 'orphan_modules.py', lambda s: ['.']),
@@ -87,6 +89,9 @@ TEMPLATE_CHECKS = (
     ('falsification records', 'falsify.py', lambda s: ['--manifest-path', 'Cargo.toml', '--check']),
 )
 
+# Helpers a check above runs inside its own argument builder, so they have no row of their own:
+# `crate_info.py published` picks the README badge row's mode, as the template's job does.
+CONSUMED_HELPERS = {'crate_info'}
 
 # Steps of the template's `standalone` job that are not one of its helpers, so they are not in the
 # derived list: they are run by checks() directly or have no staged equivalent.
@@ -328,6 +333,7 @@ class Staged:
     """The file lists the template's checks read, from the staged repository's index."""
 
     def __init__(self, repo, crate=None):
+        self.repo = repo
         files = subprocess.run(['git', '-C', repo, 'ls-files'], capture_output=True, text=True,
                                check=True).stdout.split()
         self.files = files
@@ -338,6 +344,19 @@ class Staged:
         self.docs = [f for f in files if f.startswith('docs/') and f.endswith('.md')]
         self.nonlock = [f for f in files if not f.endswith('Cargo.lock')]
         self.repository = 'partsfoundry/' + (crate or 'crate')
+        self.helpers = None
+
+    def published_mode(self):
+        """`no` when the crate may not be published, as the template's job decides; else `unknown`.
+
+        The template's job looks the pair up on crates.io for a publishable crate; a dry run stays
+        offline, so it leaves that pair unjudged.
+        """
+        path = os.path.join(self.helpers or '', 'crate_info.py')
+        if not os.path.exists(path):
+            return 'unknown'
+        code, out = run([sys.executable, path, 'published', 'Cargo.toml'], self.repo)
+        return 'no' if out.strip() == 'no' else 'unknown'
 
 
 BASELINE = '.cargo/mutants-baseline.txt'
@@ -767,6 +786,16 @@ def tail(text, n=3):
     return ' | '.join(lines[-n:])[:400]
 
 
+def newest_release(source, work):
+    """The name of the newest `v<number>` tag of the template checkout at `source`."""
+    code, out = run(['git', '-C', source, 'tag', '--list', 'v*'], work)
+    numbers = {int(m.group(1)): tag for tag in out.split() if (m := RELEASE_TAG.match(tag))}
+    if code or not numbers:
+        sys.exit(f'crate-move: the template has no release tag v<number>; name a revision with'
+                 f' --template-rev: {tail(out)}')
+    return numbers[max(numbers)]
+
+
 def template_tree(args, work):
     """(directory holding the template's files at the pinned revision, its commit, its name)."""
     source = args.template
@@ -775,7 +804,7 @@ def template_tree(args, work):
         code, out = run(['git', 'clone', '--quiet', '--no-checkout', TEMPLATE_URL, source], work)
         if code:
             sys.exit(f'crate-move: cannot clone {TEMPLATE_URL}: {tail(out)}')
-    rev = args.template_rev or DEFAULT_TEMPLATE_REVISION
+    rev = args.template_rev or newest_release(source, work)
     code, sha = run(['git', '-C', source, 'rev-parse', '--verify', rev + '^{commit}'], work)
     if code:
         sys.exit(f'crate-move: the template has no revision {rev}: {tail(sha)}')
@@ -1038,11 +1067,12 @@ def checks(into, tree, rev, report, own=frozenset(), crate=None):
     """
     staged = Staged(into, crate)
     helpers = os.path.join(tree, 'helpers')
+    staged.helpers = helpers
     workflow = os.path.join(tree, '.github', 'workflows', 'check.yml')
     enforced = standalone_helpers(open(workflow).read()) if os.path.exists(workflow) else []
     if not enforced:
         report('FAIL', 'template standalone job', f'cannot read the job from check.yml at {rev}')
-    run_here = {helper.rsplit('.', 1)[0] for _label, helper, _argv in TEMPLATE_CHECKS}
+    run_here = {helper.rsplit('.', 1)[0] for _label, helper, _argv in TEMPLATE_CHECKS} | CONSUMED_HELPERS
     for helper in enforced:
         if helper not in run_here:
             report('FAIL', 'template coverage', f'the template\'s standalone job runs {helper}, which this'
@@ -1249,7 +1279,15 @@ def fuzz_selftest():
 def coverage_selftest():
     """The gates this dry run once missed fail a staged tree, and a job helper it lacks fails the run."""
     run_here = {h.rsplit('.', 1)[0] for _l, h, _a in TEMPLATE_CHECKS}
-    assert {'prose_acronyms', 'readme_test_counts', 'register_names'} <= run_here
+    assert {'prose_acronyms', 'readme_test_counts', 'register_names', 'compared_crates',
+            'tracked_litter'} <= run_here
+    with tempfile.TemporaryDirectory(prefix='crate-move-tags-') as tmp:
+        git = ['git', '-c', 'user.name=t', '-c', 'user.email=t@t', '-C', tmp]
+        subprocess.run(git + ['init', '-q'], check=True)
+        subprocess.run(git + ['commit', '-q', '--allow-empty', '-m', 'x'], check=True)
+        for tag in ('v9', 'v10', 'v2', 'v11-rc', 'nightly'):
+            subprocess.run(git + ['tag', tag], check=True)
+        assert newest_release(tmp, tmp) == 'v10'
     with tempfile.TemporaryDirectory(prefix='crate-move-coverage-') as tmp:
         tree, into = os.path.join(tmp, 'template'), os.path.join(tmp, 'staged')
         os.makedirs(os.path.join(tree, '.github', 'workflows'))
