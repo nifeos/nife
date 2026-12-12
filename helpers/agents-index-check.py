@@ -16,6 +16,11 @@
 #   5. the symlinks .agents/skills/<name> -> ../../notes/skills/<name> (the cross-client
 #      convention agentskills.io describes, read by Codex and opencode among others).
 #
+# It also holds one pair of agent definitions together: .claude/agents/lane.md and
+# .claude/agents/senior-engineer.md are one definition under two names (`lane` is the older one, kept
+# so a launch as `subagent_type: lane` still works), and Claude Code cannot make one file include
+# the other. They must agree byte for byte apart from the frontmatter's `name:` line.
+#
 # A new instruction added to one place and not the others is invisible to whichever reader uses a
 # list it is missing from, and nobody would notice. This is that drift, made a gate (the ladder's
 # rung two). It also holds the Agent Skills specification's two hard limits that a tool may reject
@@ -35,6 +40,8 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIR = 'notes/skills'
 LINK_DIRS = ('.claude/skills', '.agents/skills')
+# Agent definitions that are one definition under two names: (alias, definition).
+SAME_AGENT = (('.claude/agents/lane.md', '.claude/agents/senior-engineer.md'),)
 
 
 def frontmatter(path):
@@ -109,6 +116,20 @@ def main():
             if not os.path.islink(q) or os.readlink(q) != want:
                 bad.append(f'{ld}/{n} is not a symlink to {want}')
 
+    for alias, definition in SAME_AGENT:
+        texts = []
+        for f in (alias, definition):
+            p = os.path.join(ROOT, f)
+            if not os.path.isfile(p):
+                bad.append(f'{f} is missing')
+                continue
+            text = open(p, encoding='utf-8').read()
+            texts.append(re.sub(r'\Aname: [^\n]*\n', '', text.split('---\n', 2)[1], count=1)
+                         + '---\n'.join(text.split('---\n', 2)[2:]))
+        if len(texts) == 2 and texts[0] != texts[1]:
+            bad.append(f'{alias} and {definition} differ apart from their name: lines; '
+                       'change both together')
+
     if bad:
         print('lint: the agent instruction lists disagree:', file=sys.stderr)
         for b in bad:
@@ -118,7 +139,7 @@ def main():
               file=sys.stderr)
         sys.exit(1)
     print(f'agents index: {len(names)} instructions, each in its directory, the README, AGENTS.md '
-          f'and both symlink directories')
+          f'and both symlink directories; {len(SAME_AGENT)} agent definition pair agrees')
 
 
 if __name__ == '__main__':
