@@ -330,7 +330,10 @@ impl SpawnEndpoint {
 
     /// **The isolated child labeled `label` reported `status`** (milestone 52): answer its parent
     /// once, so that the reap which follows sends no second word. `false` for a label no live
-    /// child carries, or one that has already answered, which is nothing to answer.
+    /// child carries, or one that has already answered, which is nothing to answer. A word that
+    /// is not a status ([`spawn_protocol::is_shell_child_answer`]) is passed on as
+    /// [`spawn_protocol::SHELL_CHILD_FAILED`]: the parent skips any word that is not a status, so
+    /// forwarding it would leave the parent waiting for an answer that has already been spent.
     pub(super) fn child_status(&mut self, label: u64, status: u64) -> bool {
         let Some(route) = self
             .children
@@ -342,7 +345,7 @@ impl SpawnEndpoint {
         };
         route.answered = true;
         let outer = route.outer;
-        send(outer, status, 0, 0);
+        send(outer, forwarded_status(status), 0, 0);
         true
     }
 
@@ -1075,11 +1078,23 @@ pub(super) fn endowed_image(
     }
 }
 
+/// **The word a child's parent is sent for the child's reported `status`**: the status itself when
+/// it is one ([`spawn_protocol::is_shell_child_answer`]), and
+/// [`spawn_protocol::SHELL_CHILD_FAILED`] for any other word, which the parent would skip.
+const fn forwarded_status(status: u64) -> u64 {
+    if spawn_protocol::is_shell_child_answer(status) {
+        status
+    } else {
+        spawn_protocol::SHELL_CHILD_FAILED
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use moho_abi::interfaces_note::{DeclaredInterface, InterfacesNote, note_size_bytes};
+    use program_table::spawn_protocol::{SHELL_CHILD_FAILED, is_shell_child_answer};
 
-    use super::serves_declared_interfaces;
+    use super::{forwarded_status, serves_declared_interfaces};
     extern crate std;
     use std::vec;
     use std::vec::Vec;
@@ -1372,5 +1387,18 @@ mod tests {
             .as_bytes()
             .to_vec();
         assert_eq!(refusal(&image(&note), moho_abi::VERSION), Ok(()));
+    }
+
+    /// A child's status reaches its parent as sent, and any other word as a failure: the parent's
+    /// wait skips a word that is not a status, so passing one on would leave it waiting.
+    #[test]
+    fn a_child_status_that_is_not_one_is_forwarded_as_failed() {
+        for status in 0..=2 {
+            assert_eq!(forwarded_status(status), status);
+        }
+        for word in [3, 255, u64::MAX - 1, u64::MAX] {
+            assert!(!is_shell_child_answer(word));
+            assert_eq!(forwarded_status(word), SHELL_CHILD_FAILED);
+        }
     }
 }
