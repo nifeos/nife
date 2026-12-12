@@ -171,6 +171,31 @@ fn a_refusal_in_a_child_names_what_was_not_passed() {
     }
 }
 
+/// **A child's two other refusals are spawns not built too** (milestone 52 (subshells without
+/// `fork`)): a directory grant below the namespace root and a request for the console's keyboard
+/// each read as the progenitor's refusal, with the sentence that names it, at every drain.
+#[test]
+fn the_child_refusals_are_spawns_not_built() {
+    let program = Program::LeastAuthorityDemo;
+    for (answer, said) in [
+        (
+            spawn_protocol::SPAWN_CHILD_BELOW_ROOT,
+            "  could not spawn (an isolated child below the namespace root cannot grant a directory)\n",
+        ),
+        (
+            spawn_protocol::SPAWN_NOT_IN_A_CHILD,
+            "  could not spawn (an isolated child is not given the console's keyboard or a graphical session)\n",
+        ),
+    ] {
+        assert!(was_not_spawned(answer));
+        assert_eq!(
+            shown(|o| write_outcome(program, &endowment(program), answer, o)),
+            said
+        );
+    }
+    assert!(!was_not_spawned(spawn_protocol::SHELL_CHILD_STARTED));
+}
+
 #[test]
 fn the_two_programs_that_answer_with_a_number_report_it_in_their_own_terms() {
     let mut e = endowment(Program::LeastAuthorityDemo);

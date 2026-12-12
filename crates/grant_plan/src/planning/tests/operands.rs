@@ -557,3 +557,17 @@ fn a_quoted_word_inside_the_quoted_line_survives_the_parent() {
         Ok(&b"echo nested"[..])
     );
 }
+
+/// **A quote refusal in `swish -c`'s operand points at the quote in the tail**, past the space
+/// before `-c` and the spaces after it, so the prompt's caret lands under the byte that is wrong.
+#[test]
+fn a_quote_the_isolated_line_never_closes_is_reported_where_it_opens() {
+    assert_eq!(
+        isolate_operand(b"  -c   'date"),
+        Err(Error::UnclosedQuote { offset: 7 })
+    );
+    assert_eq!(
+        isolate_operand(b"-c 'date"),
+        Err(Error::UnclosedQuote { offset: 3 })
+    );
+}

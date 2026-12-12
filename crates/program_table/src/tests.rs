@@ -351,3 +351,42 @@ fn the_index_store_opens_with_a_word_grants_rights() {
         Some(read | directory::rights::WRITE | directory::rights::CREATE)
     );
 }
+
+/// **The eight not-passed words are exactly the run from fifteen to twenty-two below `u64::MAX`**
+/// (milestone 52 (subshells without `fork`), ruled 2026-12-12 (UTC)): the word on either side is
+/// another refusal, the console's ([`isolated_child::SPAWN_NOT_IN_A_CHILD`]) above and none below,
+/// so a range that slipped by one would name the wrong authority, or none.
+#[test]
+fn the_not_passed_words_are_one_run_of_eight() {
+    use isolated_child::*;
+    for word in [
+        SPAWN_CLOCK_NOT_PASSED,
+        SPAWN_DOMAIN_NOT_PASSED,
+        SPAWN_CONFIGURATION_NOT_PASSED,
+        SPAWN_ENTROPY_NOT_PASSED,
+        SPAWN_NETWORK_NOT_PASSED,
+        SPAWN_JOB_BUDGET_NOT_PASSED,
+        SPAWN_REBOOT_NOT_PASSED,
+        SPAWN_SYNC_NOT_PASSED,
+    ] {
+        assert!(is_not_passed(word), "{word:#x}");
+    }
+    assert!(!is_not_passed(SPAWN_NOT_IN_A_CHILD));
+    assert!(!is_not_passed(SPAWN_SYNC_NOT_PASSED - 1));
+    assert!(!is_not_passed(0));
+    assert!(!is_not_passed(u64::MAX));
+}
+
+/// **A child's answer to its parent is a status code and nothing else** (milestone 52): `0` ran,
+/// `1` failed, `2` refused. The words the parent waits past on the same endpoint, a faulted job
+/// and the child's started word, are not one, nor is the first number above the codes.
+#[test]
+fn only_a_status_code_is_a_childs_answer() {
+    use isolated_child::*;
+    for code in [0, SHELL_CHILD_FAILED, 2] {
+        assert!(is_shell_child_answer(code), "{code}");
+    }
+    for word in [3, spawn_protocol::JOB_FAULTED, SHELL_CHILD_STARTED] {
+        assert!(!is_shell_child_answer(word), "{word:#x}");
+    }
+}
