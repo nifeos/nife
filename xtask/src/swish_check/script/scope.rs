@@ -81,6 +81,19 @@ pub(super) const LINES: &[Line] = &[
         "swish -c 'swish -c \"echo nested\"'",
         &["an isolated child cannot isolate again"],
     ),
+    // **A child cannot edit the installed programs** (DECISIONS §221 (the boot prompt is the
+    // owner's console)): the spawn service answers every activation verb from a child's badge
+    // `NotServedHere` before it reads the bytes. The file is not a program, so a vouch the service
+    // had read would have been refused as one instead.
+    line(0, "echo not a program > scopes/vouchme", &[]),
+    line(
+        0,
+        "swish -c 'vouch scopes/vouchme' || echo not vouched",
+        &[
+            "refused: an isolated child cannot vouch; only the owner's console edits the installed programs",
+            "not vouched",
+        ],
+    ),
     // **A child that stands below the root cannot grant a directory**: every caretaker the spawn
     // service builds descends from the root it holds, so a name the child means inside its own
     // subtree would resolve in the root's. Refused with the reason, nothing spawned, and the file

@@ -460,9 +460,11 @@ pub enum ActivationStatus {
     /// was written; the shell names the candidates from the live table, which it reads itself.
     /// Provisional, like its number.
     Ambiguous = 13,
-    /// **The request arrived on the installer endpoint and is not one it serves** (milestone 809,
-    /// [`INSTALLER_BADGE`]): a spawn, a vouch, or a verb this side does not know. Nothing was read
-    /// past the first message and nothing was written. Provisional.
+    /// **The request arrived where it is not served**: on the installer endpoint (milestone 809,
+    /// [`INSTALLER_BADGE`]) a spawn, a vouch, or a verb this side does not know; on the spawn
+    /// endpoint any verb from an isolated child (milestone 52), since only the owner's console
+    /// (§221) edits the table there. The request's own trailing messages were read and dropped,
+    /// and nothing was written. Provisional.
     NotServedHere = 14,
     /// **A removal or a rollback would undo a row another package manager installed**
     /// (`installed_programs::can_edit`; calef's ruling of 2026-10-06 on milestone 809: a manager

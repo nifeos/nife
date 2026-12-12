@@ -466,6 +466,21 @@ impl Service<'_> {
         // An edit to the installed-programs table, not a spawn: asked first, because under this bit
         // no other bit of word 2 means anything.
         if let Some(verb) = spawn_protocol::activation(w1, w2) {
+            // **Only the owner's console edits the table here** (DECISIONS §221 (the boot prompt is
+            // the owner's console)): the boot shell is the one unbadged holder of this endpoint. An
+            // isolated child holds a badged copy (milestone 52), and its vouch, install, removal,
+            // rollback or approval is read to its end and answered `NotServedHere`, as the
+            // installer endpoint answers a verb it does not serve, with nothing written.
+            if badge != 0 {
+                drain(&mut self.spawn, Some(verb), w0);
+                let (r0, r1, r2) = spawn_protocol::activation_reply(
+                    spawn_protocol::ActivationStatus::NotServedHere,
+                    0,
+                    0,
+                );
+                send(answering, r0, r1, r2);
+                return;
+            }
             let answer = activate(
                 verb,
                 w0,
