@@ -818,9 +818,10 @@ jobs:
             arch: riscv64
           # **The 64 MiB image's boot, a shard per architecture** (lane/boot-memory-not-stranded,
           # nifeos/nife#4783; the row names are provisional). `--window-image` spawns an image as
-          # wide as the shell's window, 233 s of TCG on aarch64 alone on a developer machine, which
-          # would take the two shards above past 85% of their 20 minutes. It builds no basalt
-          # programs and types no `rg` line, so the step that builds them skips these shards.
+          # wide as the shell's window, about four minutes of TCG on aarch64 or riscv64 alone on a
+          # developer machine, which would take the shards above past 85% of their 20 minutes.
+          # It builds no basalt programs and types no `rg` line, so the step that builds them
+          # skips these shards.
           - check: swish-check-window-aarch64
             arch: aarch64
           - check: swish-check-window-riscv64
