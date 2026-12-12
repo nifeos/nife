@@ -1,7 +1,6 @@
 //! **The boots with 1 GiB of memory** (the image-bound ruling of 2026-12-09 UTC and the
 //! growth-margin ruling of 2026-12-12 UTC): each leg's large-image boot, the `--window-image` boot,
-//! and the check that the kernel gave the progenitor more than the old fixed root on them. Cut from
-//! `boot.rs` along that seam when it reached §266's ceiling.
+//! and the check that the kernel gave the progenitor more than the old fixed root on them.
 //!
 //! Name: provisional, minted 2026-12-12 (UTC) by lane/boot-memory-not-stranded.
 
