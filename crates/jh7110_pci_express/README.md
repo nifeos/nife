@@ -144,10 +144,10 @@ builds.
 
 ### Running the proofs
 
-The proofs need Kani, which `rustup` does not install. Run `cargo install --locked kani-verifier
---version 0.68.0`, then `cargo kani setup`. Setup downloads a model checker and the nightly
-toolchain Kani builds with, so both need network access. CI uses version 0.68.0. Then run every
-harness:
+The proofs need Kani, which `rustup` does not install. Run `cargo install --locked
+kani-verifier --version 0.68.0`, then `cargo kani setup`. Setup downloads a model checker and the
+nightly toolchain Kani builds with, so both need network access. CI uses version 0.68.0. Then run
+every harness:
 
 ```sh
 cargo kani
