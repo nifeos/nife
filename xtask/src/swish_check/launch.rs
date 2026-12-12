@@ -622,6 +622,12 @@ pub(super) const RG_LINE_SECONDS: u64 = 90;
 /// bound stays tight for every other line. Its measured times are in the pull request that added
 /// it (nifeos/nife#4783).
 ///
+/// # BUGS
+///
+/// The line takes about four minutes under TCG and ten seconds under KVM, and where those minutes
+/// go (the shell's read, the views, the copy or the hash) is not measured. A bound this wide hides
+/// a slowdown until it reaches 600 s.
+///
 /// Name: provisional, minted 2026-12-12 (UTC) by lane/boot-memory-not-stranded.
 pub(super) const WINDOW_LINE_SECONDS: u64 = 600;
 
