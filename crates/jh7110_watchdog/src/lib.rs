@@ -4,7 +4,7 @@
 //! The caller maps the window and walks each sequence's [`Access`]es with volatile accesses; this
 //! crate touches no register.
 //!
-//! The block resembles Arm's PrimeCell watchdog module, part `SP805`, whose technical reference
+//! The block resembles Arm's `PrimeCell` watchdog module, part `SP805`, whose technical reference
 //! manual is Arm document `DDI 0270`: its registers follow that part's layout, though it is not
 //! shown to be that part. It counts down twice before it resets, so [`load_for`] halves the time
 //! asked for. Writes are refused until [`UNLOCK_KEY`] is in [`LOCK`], so each sequence unlocks

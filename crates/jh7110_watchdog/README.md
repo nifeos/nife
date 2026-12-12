@@ -12,9 +12,9 @@ and resets. It never maps a register. You map the window and walk each sequence'
 with volatile loads and stores, in order. The crate is `no_std`, has no `unsafe` code, and its
 tests run on the host.
 
-The block follows the register layout of Arm's PrimeCell watchdog module (SP805). It counts down
-twice before it resets: the first zero raises an interrupt, and the second resets the chip. So
-`load_for` halves the time you ask for. Every write needs the unlock key in the lock register
+The block follows the register layout of Arm's PrimeCell watchdog module, part `SP805`. It
+counts down twice before it resets: the first zero raises an interrupt, and the second resets the
+chip. So `load_for` halves the time you ask for. Every write needs the unlock key in the lock register
 first, so each sequence unlocks first and locks last.
 
 ## EXAMPLES
@@ -68,7 +68,7 @@ The continuous integration builds the library for all three bare-metal targets a
 
 - NetBSD's `sys/arch/riscv/starfive/jh7110_wdt.c` (revision 1.1) for the offsets, the control bits
   and the three sequences.
-- Arm's SP805 technical reference manual, document `DDI 0270`, for what each register does.
+- Arm's `SP805` technical reference manual, document `DDI 0270`, for what each register does.
 - NetBSD's `sys/arch/riscv/starfive/jh7110_clkc.c` (revision 1.8) for the core clock's parent and
   the clock numbers.
 - The JH7110 technical reference manual for the clock's rate and the reset numbers.
@@ -83,7 +83,7 @@ The continuous integration builds the library for all three bare-metal targets a
 - `CORE_CLOCK_HERTZ` is the clock tree's rate as the sources give it, not a reading; `rate_agrees`
   checks it against a measurement.
 - A pet has run on hardware only with the count near full. Clearing a pending first expiry is
-  unseen; it relies on SP805 reloading the count when the interrupt is cleared.
+  unseen; it relies on `SP805` reloading the count when the interrupt is cleared.
 
 ## Minimum Rust version
 
