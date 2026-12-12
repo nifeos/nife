@@ -1525,7 +1525,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 [[package]]
 name = "subtree_scope"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/subtree_scope?rev=a6cde41e18c85f0f47d342b8d7be88ccedf7efb0#a6cde41e18c85f0f47d342b8d7be88ccedf7efb0"
+source = "git+https://github.com/nifeos/subtree_scope?rev=899b95fb331b4b37ca536fd71f886070e9797f2e#899b95fb331b4b37ca536fd71f886070e9797f2e"
 dependencies = [
  "moho_abi",
 ]
