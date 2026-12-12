@@ -22,9 +22,9 @@
 //! - Every activation verb, [`Activation::Vouch`] included, is open to any spawn-endpoint holder,
 //!   safe only while the owner's boot prompt is the one (§221).
 
-/// **The isolated child shell's words**, which both sides of this exchange read: [`isolated_child`]
-/// is where they live, and every name is re-exported here so a caller reads the protocol in one
-/// place.
+/// **The isolated child shell's words**, which both sides of this exchange read:
+/// [`isolated_child`](crate::isolated_child) is where they live, and every name is re-exported
+/// here so a caller reads the protocol in one place.
 pub use crate::isolated_child::{
     SHELL_ARGUMENTS_PAGE, SHELL_CHILD_BUDGET_PAGES, SHELL_CHILD_FAILED, SHELL_CHILD_ROLE,
     SHELL_CHILD_SLOTS, SHELL_CHILD_STARTED, SHELL_REQUEST_BADGE, SHELL_STATUS_BADGE,

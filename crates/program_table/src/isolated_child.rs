@@ -89,9 +89,12 @@ pub const SHELL_CHILD_ROLE: u64 = 7;
 /// **The bit that marks a badge as an isolated child shell's spawn request** (milestone 52,
 /// DECISIONS §160 (what a subshell copies)). The service mints a `WRITE` copy of the spawn endpoint
 /// carrying [`shell_request_badge`] of the child's label for each child it builds, and the child's
-/// own program requests arrive on it. The label is below 2³², as an [`installer_badge`]'s is, and
-/// the badge is none of [`UNDERTAKER_BADGE`], [`LEASE_BADGE`], [`SUPERVISION_BADGE`] or an
-/// installer's, so the sender's kind is one test.
+/// own program requests arrive on it. The label is below 2³², as an
+/// [`installer_badge`](crate::spawn_protocol::installer_badge)'s is, and the badge is none of
+/// [`UNDERTAKER_BADGE`](crate::spawn_protocol::UNDERTAKER_BADGE),
+/// [`LEASE_BADGE`](crate::spawn_protocol::LEASE_BADGE),
+/// [`SUPERVISION_BADGE`](crate::spawn_protocol::SUPERVISION_BADGE) or an installer's, so the
+/// sender's kind is one test.
 ///
 /// Name: provisional.
 pub const SHELL_REQUEST_BADGE: u64 = 1 << 60;
@@ -151,7 +154,8 @@ pub const fn shell_status_label(badge: u64) -> Option<u64> {
 /// DECISIONS §160 (what a subshell copies)). The service builds every caretaker by descending from
 /// the root of the tree it holds, so a grant naming things in the child's subtree would hand the
 /// job the same names in the root's: the wrong subtree, silently. Refused rather than mis-granted,
-/// twelve below `u64::MAX` for [`JOB_FAULTED`]'s reason. Nothing ran.
+/// twelve below `u64::MAX` for [`JOB_FAULTED`](crate::spawn_protocol::JOB_FAULTED)'s reason.
+/// Nothing ran.
 ///
 /// Name: provisional.
 pub const SPAWN_CHILD_BELOW_ROOT: u64 = u64::MAX - 12;
@@ -159,9 +163,10 @@ pub const SPAWN_CHILD_BELOW_ROOT: u64 = u64::MAX - 12;
 /// **The child is running, and the capability with this word is its result endpoint** (milestone 52
 /// (subshells without `fork`)): the service sends it to the parent once the child starts, `WRITE`
 /// only, so the parent can pass on a fault the undertaker reported on the parent's own result
-/// endpoint ([`JOB_FAULTED`]) to the child, whose job it most likely was. Never a status
-/// ([`is_shell_child_answer`]), so a parent that does not take the capability passes it over.
-/// Thirteen below `u64::MAX`, for [`JOB_FAULTED`]'s reason.
+/// endpoint ([`JOB_FAULTED`](crate::spawn_protocol::JOB_FAULTED)) to the child, whose job it most
+/// likely was. Never a status ([`is_shell_child_answer`]), so a parent that does not take the
+/// capability passes it over. Thirteen below `u64::MAX`, for
+/// [`JOB_FAULTED`](crate::spawn_protocol::JOB_FAULTED)'s reason.
 ///
 /// Name: provisional.
 pub const SHELL_CHILD_STARTED: u64 = u64::MAX - 13;
@@ -170,7 +175,8 @@ pub const SHELL_CHILD_STARTED: u64 = u64::MAX - 13;
 /// DECISIONS §221 (the boot prompt is the owner's console)): a graphical terminal session, or a
 /// program whose manifest declares the console's input. Either would hand the child the keyboard
 /// the person at the console types on, which its parent did not hold for it to derive. Refused
-/// before anything is built, fourteen below `u64::MAX` for [`JOB_FAULTED`]'s reason. Nothing ran.
+/// before anything is built, fourteen below `u64::MAX` for
+/// [`JOB_FAULTED`](crate::spawn_protocol::JOB_FAULTED)'s reason. Nothing ran.
 ///
 /// Name: provisional.
 pub const SPAWN_NOT_IN_A_CHILD: u64 = u64::MAX - 14;
@@ -232,8 +238,8 @@ pub const SHELL_CHILD_FAILED: u64 = 1;
 
 /// **Whether `w0` is an isolated child's answer to its parent** (milestone 52): a `swish::Status`
 /// code (`0` ran, `1` failed, `2` refused). The parent waits on the shared result endpoint, where a
-/// faulted job of the child's also lands ([`JOB_FAULTED`]), so it takes only this shape as the
-/// child's word and keeps waiting past the rest.
+/// faulted job of the child's also lands ([`JOB_FAULTED`](crate::spawn_protocol::JOB_FAULTED)), so
+/// it takes only this shape as the child's word and keeps waiting past the rest.
 ///
 /// Name: provisional.
 #[must_use]
