@@ -48,8 +48,9 @@ name: ready status
 # **The group leg reads no API** (milestone 727 (a queue eviction goes to a maintainer session), provisional; calef's rulings on #1564). It used to
 # ask GitHub for the pull request's branch and draft state, and on 2026-10-03 that call met an HTTP
 # 503 and ejected #1557, the leg's one failure in 131 group runs: an outage outside the change cost
-# a 20-to-38-minute group. A group is never a draft, and the branch is in the commit the group
-# checks out, whose subject is `Merge pull request #N from <owner>/<branch>`.
+# a 20-to-38-minute group. A group is never a draft, and its pull request number is in the group's
+# head ref (`gh-readonly-queue/main/pr-N-<sha>`). The group leg has no branch: the commit's subject
+# is the pull request's title, and nothing in a group reads the branch.
 #
 # BUGS
 #
@@ -81,7 +82,7 @@ jobs:
         timeout-minutes: 2
         continue-on-error: true  # outcome: re-raised
         with:
-          # Two commits, so that the group leg can read the subject of the merge commit under test.
+          # Two commits, so that the merge commit under test and its first parent are both present.
           fetch-depth: 2
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -103,13 +104,14 @@ jobs:
             branch="$(printf '%s' "$view" | jq -r .headRefName)"
             draft="$(printf '%s' "$view" | jq -r .isDraft)"
           else
-            # No API in a group (see the header): the subject of the commit under test names it.
-            subject="$(git log -1 --format=%s)"
+            # No API in a group (see the header): the head ref names the number. The branch stays
+            # empty, because the commit's subject is the pull request's title and no step in a group
+            # reads the branch.
             number="$(printf '%s\n' "$GROUP_HEAD_REF" | grep -oE 'pr-[0-9]+-' | head -1 | grep -oE '[0-9]+' || true)"
-            branch="$(printf '%s\n' "$subject" | sed -n "s|^Merge pull request #$number from [^/]*/||p")"
+            branch=""
             draft=false
-            if [ -z "$number" ] || [ -z "$branch" ]; then
-              echo "could not resolve the branch from head_ref '$GROUP_HEAD_REF' and subject '$subject'" >&2
+            if [ -z "$number" ]; then
+              echo "could not resolve the pull request number from head_ref '$GROUP_HEAD_REF'" >&2
               exit 1
             fi
           fi
