@@ -130,7 +130,7 @@ Rates are list prices on the date recorded, in USD per million tokens.
 Source c: not a list price. z.ai bills a flat $80 a month, so the rate is derived. It is $80
 divided by the GLM tokens `script/effort` counts in the billing month, with every token class and
 both models at one rate, because a flat fee has no class multipliers. The count is 713,543,216
-tokens, all in 2026W40: `glm-5.3` 629,380,610 over 3,874 requests and `glm-5.3-flash` 84,162,606
+tokens, all in 2026W40: `glm-5.3` 629,380,610 over 3,874 responses and `glm-5.3-flash` 84,162,606
 over 632. That gives $0.11212 per million, written as 0.1121.
 
 The window is 2026-09-29 to 2026-10-28: the start is the invoice date, and the one-month length is
@@ -150,9 +150,8 @@ on 2026-11-05. The page states all five cells, so none needs deriving. It sets t
 by prompt length, and the row above holds the rate for a request with a prompt up to 100,000
 tokens. A longer request pays 0.50 input, 0.625 five-minute write, 1.00 one-hour write, 0.05 read
 and 2.50 output. `effort.csv` aggregates by week and keeps no per-request prompt size, so this table
-cannot apply the higher tier. The largest prompt on any `claude-haiku-5-5` row so far (the
-`peak_context_tokens` column) stays under 66,000 tokens, so the lower tier fits every week on
-record. A week with a larger peak on this model would come out underpriced.
+cannot apply the higher tier: the lower tier is used for every week, and a week whose prompts
+exceeded 100,000 tokens would come out underpriced.
 
 Source a: the `claude-api` skill bundled with the agent harness (version 2.1.277), whose model table
 carries input and output prices and is itself dated 2026-06-24. Its `shared/prompt-caching.md` gives

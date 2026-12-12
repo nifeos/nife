@@ -52,7 +52,7 @@ Sorted by breaking changes in the last four weeks (2026W47 to 2026W50), then by 
 
 ## What broke in 2026W50
 
-Read at `691e887fc016` against the week before. Each line is one removed or changed public item, quoted as it stood that week; a crate rename is one line for the whole crate.
+Read at `09415830f85b` against the week before. Each line is one removed or changed public item, quoted as it stood that week; a crate rename is one line for the whole crate.
 
 > - `capability_manifest_note`: removed `serviced_descriptor_bytes`
 > - `capability_manifest_note`: removed `serviced_note_bytes`
@@ -117,18 +117,18 @@ Every package in `packages/`, 2026W29 to 2026W50, by the method of the contracts
 
 | package | commits | crossing | touching another | crossing, mass excluded | most often with |
 |---|---:|---:|---:|---:|---|
-| `kernel` | 3170 | 1828 (58%) | 1439 (45%) | 52% | `contracts` (390) |
-| `contracts` | 1614 | 1145 (71%) | 1037 (64%) | 63% | `kernel` (390) |
-| `host-tools` | 1344 | 939 (70%) | 794 (59%) | 63% | `kernel` (330) |
-| `system-tests` | 1111 | 742 (67%) | 712 (64%) | 58% | `kernel` (320) |
-| `init` | 1046 | 897 (86%) | 861 (82%) | 80% | `contracts` (265) |
-| `fixtures` | 801 | 676 (84%) | 634 (79%) | 75% | `kernel` (131) |
+| `kernel` | 3193 | 1836 (58%) | 1444 (45%) | 52% | `contracts` (393) |
+| `contracts` | 1620 | 1148 (71%) | 1040 (64%) | 63% | `kernel` (393) |
+| `host-tools` | 1347 | 941 (70%) | 796 (59%) | 63% | `kernel` (332) |
+| `system-tests` | 1113 | 744 (67%) | 714 (64%) | 58% | `kernel` (322) |
+| `init` | 1047 | 898 (86%) | 862 (82%) | 80% | `contracts` (265) |
+| `fixtures` | 804 | 679 (84%) | 637 (79%) | 75% | `kernel` (133) |
 | `runtime` | 530 | 431 (81%) | 392 (74%) | 70% | `kernel` (81) |
-| `boot` | 351 | 256 (73%) | 232 (66%) | 61% | `host-tools` (81) |
+| `boot` | 352 | 257 (73%) | 233 (66%) | 61% | `host-tools` (82) |
 | `redoxfs` | 299 | 246 (82%) | 227 (76%) | 62% | `fixtures` (38) |
 | `display` | 290 | 229 (79%) | 215 (74%) | 66% | `kernel` (50) |
 | `swish` | 261 | 239 (92%) | 231 (89%) | 85% | `contracts` (73) |
-| `drivers` | 244 | 221 (91%) | 213 (87%) | 86% | `kernel` (80) |
+| `drivers` | 245 | 222 (91%) | 214 (87%) | 86% | `kernel` (81) |
 | `network` | 216 | 171 (79%) | 158 (73%) | 69% | `init` (49) |
 | `process-tools` | 197 | 174 (88%) | 170 (86%) | 69% | `kernel` (16) |
 | `timetable` | 179 | 148 (83%) | 144 (80%) | 58% | `init` (19) |

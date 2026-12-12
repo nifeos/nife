@@ -58,9 +58,9 @@
 <path class="seg s0" d="M567.5,324.0 V313.1 Q567.5,309.1 571.5,309.1 H593.3 Q597.3,309.1 597.3,313.1 V324.0 Z"><title>2026W49, copies: 224</title></path>
 <text class="mut" x="582.4" y="342" font-size="10" text-anchor="middle">2026W49</text>
 <text class="fg val" x="582.4" y="304.1" font-size="10" text-anchor="middle">224</text>
-<path class="seg s0" d="M612.6,324.0 V313.1 Q612.6,309.1 616.6,309.1 H638.3 Q642.3,309.1 642.3,313.1 V324.0 Z"><title>2026W50, copies: 224</title></path>
+<path class="seg s0" d="M612.6,324.0 V313.2 Q612.6,309.2 616.6,309.2 H638.3 Q642.3,309.2 642.3,313.2 V324.0 Z"><title>2026W50, copies: 222</title></path>
 <text class="mut" x="627.5" y="342" font-size="10" text-anchor="middle">2026W50</text>
-<text class="fg val" x="627.5" y="304.1" font-size="10" text-anchor="middle">224</text>
+<text class="fg val" x="627.5" y="304.2" font-size="10" text-anchor="middle">222</text>
 <rect class="s0" x="672" y="64" width="11" height="11" rx="2"/>
 <text class="fg" y="74" font-size="11"><tspan x="689" dy="0">copies</tspan></text>
 </svg>

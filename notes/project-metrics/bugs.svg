@@ -74,10 +74,10 @@
 <path class="seg s1" d="M567.5,147.2 V71.9 Q567.5,67.9 571.5,67.9 H593.3 Q597.3,67.9 597.3,71.9 V147.2 Z"><title>2026W49, in Rust doc comments: 447</title></path>
 <text class="mut" x="582.4" y="342" font-size="10" text-anchor="middle">2026W49</text>
 <text class="fg val" x="582.4" y="62.9" font-size="10" text-anchor="middle">1444</text>
-<rect class="seg s0" x="612.6" y="146.3" width="29.8" height="177.7"><title>2026W50, in markdown: 1002</title></rect>
-<path class="seg s1" d="M612.6,146.3 V65.7 Q612.6,61.7 616.6,61.7 H638.3 Q642.3,61.7 642.3,65.7 V146.3 Z"><title>2026W50, in Rust doc comments: 477</title></path>
+<rect class="seg s0" x="612.6" y="146.1" width="29.8" height="177.9"><title>2026W50, in markdown: 1003</title></rect>
+<path class="seg s1" d="M612.6,146.1 V65.4 Q612.6,61.4 616.6,61.4 H638.3 Q642.3,61.4 642.3,65.4 V146.1 Z"><title>2026W50, in Rust doc comments: 478</title></path>
 <text class="mut" x="627.5" y="342" font-size="10" text-anchor="middle">2026W50</text>
-<text class="fg val" x="627.5" y="56.7" font-size="10" text-anchor="middle">1479</text>
+<text class="fg val" x="627.5" y="56.4" font-size="10" text-anchor="middle">1481</text>
 <rect class="s1" x="672" y="64" width="11" height="11" rx="2"/>
 <text class="fg" y="74" font-size="11"><tspan x="689" dy="0">in Rust doc comments</tspan></text>
 <rect class="s0" x="672" y="83" width="11" height="11" rx="2"/>

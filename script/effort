@@ -53,11 +53,11 @@
 # # What is counted
 #
 # One row per (week, model). A row is the sum over every assistant response the records hold: the
-# four token classes the API bills separately, the number of requests, and an hours figure.
+# four token classes the API bills separately, and an hours figure.
 #
-# **Requests are deduplicated by `requestId`.** The harness writes several lines for one response as
+# **Responses are deduplicated by `requestId`.** The harness writes several lines for one response as
 # it streams, each carrying the running usage for that request, so summing the lines multiplies a
-# request's input tokens by however many lines it happened to take. The last line of a request is
+# response's input tokens by however many lines it happened to take. The last line of a request is
 # kept, identified as the one with the greatest `output_tokens`.
 #
 # **Tokens are kept in four columns, not one**, because the API prices them a long way apart: a
@@ -74,37 +74,6 @@
 # half `claude-opus-5` and half `claude-sonnet-5` by token, with a long tail of others, and those
 # two list at different rates. A single blended rate applied to a single token total would be a
 # number with no derivation behind it.
-#
-# ## `peak_context_tokens`, and the mean that is not a column
-#
-# **A turn costs roughly the size of its context, not the size of its thought.** Measured here on
-# 2026-09-24: cache reads are 98% of every token this project has spent, and output is a tenth of
-# one per cent. Model choice prices the output. So the quantity worth watching is how much context a
-# turn carried, and two readings of it are wanted: the typical one and the worst one.
-#
-# **The typical one is not a column, because it is already derivable.** A request's context is its
-# whole prompt, however it was billed, and the three input classes partition that prompt: input,
-# cache write, cache read. Their sum over a week divided by `requests` is the mean context per turn,
-# out of columns this file already carries. A column that restates arithmetic over its neighbours is
-# a second place for the same fact to be wrong.
-#
-# **The worst one cannot be derived and is therefore a column.** `peak_context_tokens` is the
-# largest single request in the (week, model) row. It is a MAXIMUM over requests where every other
-# counted column is a sum, which matters in exactly one place: `by_week` adds the models in a week
-# together, and adding two peaks would invent a request nobody made. `MAXED` names it there. The
-# merge already takes a field-wise maximum, so nothing else changes.
-#
-# **The median was refused, and the reason is this file's merge rather than taste.** Every column
-# here survives a pruned transcript by being merged as a maximum against an older snapshot, which
-# works because a sum and a peak both only go up as more of a week is seen. A median does not: two
-# honest partial views of a week have medians that cannot be combined into the week's median without
-# the underlying requests, and those are the thing that gets discarded. Storing one would mean
-# storing a distribution, which is a per-request history this file deliberately does not keep.
-#
-# **Read the mean as a bill, not as waste.** Carrying context is what makes a long session coherent,
-# and the finding is that it dominates the cost, not that it is useless. The question it opens, which
-# is whether sessions should have a length limit and at what threshold, is not answered here;
-# nifeos/record:design/roadmap/proposals/ carries it.
 #
 # ## `machine_hours`, and what it conflates
 #
@@ -212,16 +181,15 @@
 #
 #     IDLE_GAP_S=600 script/effort   # the same weeks with a ten-minute idle cut, to see the spread
 #
-# A worked run, 2026-09-24, on patagonia (the two rightmost columns arrived that day;
-# `ctx/turn` is computed for the table and is not in the file, for the reason above):
+# A worked run, 2026-09-24, on the host that ran the lanes:
 #
-#     week       requests        input     cache wr       cache rd       output   hours  ctx/turn  peak ctx
-#     2026W34       19841        39650     73812900     5445834041     11905105   110.2    278195    933378
-#     2026W35       22740        45524    104605730     8054561428     12932594   130.7    358804    934006
-#     2026W36       13903        27792     86611062     3506945841      3150318   132.9    258475    999863
-#     2026W37        1164         2354     13912125      316572496       626146    12.3    283923    998963
-#     2026W38       13248        40724     97316727     4100011735      9202108   125.9    316830    966390
-#     2026W39       14270       475373     58002413     3223514444      8482315    99.6    229992    966060
+#     week              input     cache wr       cache rd       output   hours
+#     2026W34           39650     73812900     5445834041     11905105   110.2
+#     2026W35           45524    104605730     8054561428     12932594   130.7
+#     2026W36           27792     86611062     3506945841      3150318   132.9
+#     2026W37            2354     13912125      316572496       626146    12.3
+#     2026W38           40724     97316727     4100011735      9202108   125.9
+#     2026W39          475373     58002413     3223514444      8482315    99.6
 #
 #     read 477 stream(s) in 2 project directories: .../-Users-calef-projects-nife,
 #     .../-Users-calef-projects-cricker-os
@@ -243,12 +211,6 @@
 #   was quiet, or records for it were rotated away before the first capture on 2026-09-21. Nothing
 #   here can tell those apart after the fact, which is itself the argument for the snapshot. Treat
 #   that cell as suspect rather than as a dip.
-# - **`peak_context_tokens` pins to the model's context window, so it measures whether a session
-#   reached the wall rather than how far the spread goes.** Every captured week peaks between 933k
-#   and 1.0M against a 1M window, which says sessions do run to the ceiling and says little else. It
-#   is kept because "did anything hit the limit this week" is exactly the question a session-length
-#   threshold would be set against, and because a week whose peak fell well short would be news.
-#   The mean per turn is the column to read for the trend.
 # - **The current week is always partial.** It is captured up to the moment of the run, so its row
 #   rises all week and any ratio built on it is understated until the week closes. Nothing marks it,
 #   because the row's week being the current one is the mark. Once the week closes, a
@@ -314,18 +276,12 @@ CSV_PATH = pathlib.Path('notes/project-metrics/effort.csv')
 
 # The columns a merge compares, which is every measured one. `machine_hours` is a float and the rest
 # are counts; both are monotone for the same reason, so both are guarded the same way.
-COUNTED = ['requests', 'input_tokens', 'cache_write_5m_tokens', 'cache_write_1h_tokens',
-           'cache_read_tokens', 'output_tokens', 'machine_hours', 'peak_context_tokens']
+COUNTED = ['input_tokens', 'cache_write_5m_tokens', 'cache_write_1h_tokens',
+           'cache_read_tokens', 'output_tokens', 'machine_hours']
 
 # `captured_at` is not a measurement and is not merged as one: `--update` sets it, and only there.
 # The header's "`captured_at`" section says when.
 FIELDS = ['week', 'model'] + COUNTED + ['captured_at']
-
-# The columns that are a maximum over requests rather than a sum over them. Everything else here is
-# a flow and adds; a peak does not, and adding two peaks would invent a request that never happened.
-# The merge already takes a field-wise maximum, which is what a peak wants anyway, so this set exists
-# for `by_week`, where summing across a week's models would be the mistake.
-MAXED = ('peak_context_tokens',)
 
 # A gap longer than this is somebody's laptop, not a slow response. See the header: this is a
 # judgement, not a measurement, and it is overridable so the sensitivity can be seen.
@@ -467,7 +423,6 @@ def read_records():
             for stamp, model, usage in ordered:
                 week = week_of(stamp)
                 row = rows.setdefault((week, model), _blank(week, model))
-                row['requests'] += 1
                 row['input_tokens'] += usage.get('input_tokens', 0) or 0
                 row['cache_read_tokens'] += usage.get('cache_read_input_tokens', 0) or 0
                 row['output_tokens'] += usage.get('output_tokens', 0) or 0
@@ -481,14 +436,6 @@ def read_records():
                     short_ttl = total_write - long_ttl
                 row['cache_write_1h_tokens'] += long_ttl
                 row['cache_write_5m_tokens'] += max(0, short_ttl)
-
-                # The context this request carried: the whole prompt, however it was billed. The
-                # three input classes partition it, so their sum is the size of what the model was
-                # asked to read. Output is what it wrote and is not context.
-                context = ((usage.get('input_tokens', 0) or 0)
-                           + (usage.get('cache_read_input_tokens', 0) or 0)
-                           + total_write)
-                row['peak_context_tokens'] = max(row['peak_context_tokens'], context)
 
                 when = datetime.fromisoformat(stamp.replace('Z', '+00:00'))
                 if previous is not None:
@@ -599,13 +546,10 @@ def read_opencode(rows, path=None):
             stamp = datetime.fromtimestamp(millis / 1000.0, timezone.utc)
             week = week_of(stamp.isoformat())
             row = rows.setdefault((week, model), _blank(week, model))
-            row['requests'] += 1
             row['input_tokens'] += tok_in
             row['cache_read_tokens'] += cache_read
             row['cache_write_5m_tokens'] += cache_write
             row['output_tokens'] += tok_out + tok_reason
-            row['peak_context_tokens'] = max(row['peak_context_tokens'],
-                                             tok_in + cache_read + cache_write)
             if previous is not None:
                 gap = (stamp - previous).total_seconds()
                 if 0 < gap <= IDLE_GAP_S:
@@ -683,10 +627,7 @@ def by_week(rows):
     for (week, _model), row in rows.items():
         held = out.setdefault(week, _blank(week, '*'))
         for field in COUNTED:
-            if field in MAXED:
-                held[field] = max(held[field], row[field])
-            else:
-                held[field] += row[field]
+            held[field] += row[field]
     return out
 
 
@@ -754,19 +695,14 @@ def check_capture(committed, now):
 
 def print_table(rows, streams, dirs):
     weeks = by_week(rows)
-    print('%-9s %9s %12s %12s %14s %12s %7s %9s %9s'
-          % ('week', 'requests', 'input', 'cache wr', 'cache rd', 'output', 'hours',
-             'ctx/turn', 'peak ctx'))
+    print('%-9s %12s %12s %14s %12s %7s'
+          % ('week', 'input', 'cache wr', 'cache rd', 'output', 'hours'))
     for week in sorted(weeks):
         row = weeks[week]
-        context = (row['input_tokens'] + row['cache_write_5m_tokens']
-                   + row['cache_write_1h_tokens'] + row['cache_read_tokens'])
-        per_turn = context / row['requests'] if row['requests'] else 0.0
-        print('%-9s %9d %12d %12d %14d %12d %7.1f %9d %9d'
-              % (week, row['requests'], row['input_tokens'],
+        print('%-9s %12d %12d %14d %12d %7.1f'
+              % (week, row['input_tokens'],
                  row['cache_write_5m_tokens'] + row['cache_write_1h_tokens'],
-                 row['cache_read_tokens'], row['output_tokens'], row['machine_hours'],
-                 per_turn, row['peak_context_tokens']))
+                 row['cache_read_tokens'], row['output_tokens'], row['machine_hours']))
     print()
     print('read %d stream(s) in %d project director%s: %s'
           % (streams, len(dirs), 'y' if len(dirs) == 1 else 'ies', ', '.join(dirs) or 'none'))
@@ -1137,9 +1073,9 @@ def selftest():
     # Monday after. `week_end('2026W42')` is that Monday's midnight.
     monday = datetime(2026, 10, 19, 14, 0, tzinfo=timezone.utc)
 
-    def effort_row(stamp, requests=18562):
+    def effort_row(stamp, input_tokens=250000):
         row = _blank('2026W42', 'claude-opus-5-5')
-        row.update(requests=requests, captured_at=stamp)
+        row.update(input_tokens=input_tokens, captured_at=stamp)
         return row
 
     key = ('2026W42', 'claude-opus-5-5')
@@ -1149,14 +1085,14 @@ def selftest():
     stamp_captures({key: effort_row('2026-10-13T18:28:16Z')}, {key: effort_row('')}, quiet, monday)
     quiet = quiet[key]
     pruned = {key: effort_row('2026-10-13T18:28:16Z')}
-    stamp_captures({key: effort_row('2026-10-13T18:28:16Z')}, {key: effort_row('', requests=9)},
+    stamp_captures({key: effort_row('2026-10-13T18:28:16Z')}, {key: effort_row('', input_tokens=9)},
                    pruned, monday)
     pruned = pruned[key]
 
     glm2 = rows2[('2026W40', 'glm-5.3')]
     cases = [
         ('the newer layout reads this project\'s session only', sessions2, 1),
-        ('the newer layout counts responses, skipping an empty one', glm2['requests'], 2),
+        ('the newer layout skips an empty response and its user row', glm2['input_tokens'], 300),
         ('the newer layout strips the provider from the model', list(rows2), [('2026W40', 'glm-5.3')]),
         ('the newer layout adds tokens as the older does',
          (glm2['input_tokens'], glm2['output_tokens'], glm2['cache_read_tokens'],
@@ -1169,16 +1105,14 @@ def selftest():
          (warned.count('unknown schema'), warned.count('\n')), (1, 1)),
     ] + [
         ('only this project\'s sessions are read', sessions, 2),
-        ('requests skip an error with nothing spent and a user row', glm['requests'], 3),
         ('input tokens add', glm['input_tokens'], 350),
         ('reasoning is added to output', glm['output_tokens'], 10 + 5 + 20 + 5),
         ('cache reads add', glm['cache_read_tokens'], 4000),
         ('a cache write with no TTL files under 5m', glm['cache_write_5m_tokens'], 7),
-        ('peak context is the largest prompt', glm['peak_context_tokens'], 3200),
         ('a gap over the idle cut is not hours, a short one is',
          round(glm['machine_hours'], 4), round(600.0 / 3600.0, 4)),
         ('another repository\'s session does not count', glm['input_tokens'] < 999, True),
-        ('the model is the key, per week', flash['requests'], 1),
+        ('the model is the key, per week', flash['input_tokens'], 1),
         ('a directory named for the project is the project', is_project_dir('/a/src/nife'), True),
         ('this repository\'s own main checkout is the project, whatever it is called',
          is_project_dir('/a/src/clone-of-it', main='/a/src/clone-of-it'), True),
