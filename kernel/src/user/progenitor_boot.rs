@@ -104,19 +104,13 @@ pub fn boot_progenitor(archive: &'static [u8]) -> Result<crate::thread::ThreadId
     // the input driver sets the 16550's receive enable.
     #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
     crate::arch::interrupt_controller::enable(uart_interrupt_number);
-    let build_region = crate::memory_region::create_with_ceilings(
-        PROGENITOR_BUILD_PAGES,
-        crate::memory_region::progenitor_ceilings(),
-    )
-    .expect("no building budget for the progenitor");
-
     let thread_control_block_region = crate::memory_region::create(2).expect("no tcb region");
     let tid =
         crate::sched::create_thread_control_block(thread_control_block_region).expect("no tcb");
     // The devices are staged here and placed first-free at the end, once every fixed slot is in
     // (milestone 1190 (the progenitor reads its devices from a boot information page)).
     let mut information = BootInformation::new();
-    grant_boot_slots(tid, &mut information, build_region, uart_interrupt_number);
+    grant_boot_slots(tid, &mut information, uart_interrupt_number);
     grant_real_time_clock(&mut information);
     let (fs_rights, fs_pool, fs_arm) = grant_file_service(tid, &mut information);
     let virtual_io_rng = grant_entropy_source(&mut information);
@@ -145,6 +139,9 @@ pub fn boot_progenitor(archive: &'static [u8]) -> Result<crate::thread::ThreadId
         information.fact(Kind::SEED_INSTRUCTION, value);
     }
     information.grant(tid);
+    // Last of the grants, so every frame the kernel takes for the boot is already taken and what
+    // is left is the machine's to give.
+    grant_build_region(tid);
     crate::sched::configure_thread_control_block(tid, elf.entry(), USER_STACK_TOP, aspace_name)
         .expect("configure");
     // Start word 0 = the console UART's register shape, which the progenitor hands its console and
@@ -261,15 +258,8 @@ fn progenitor_address_space(
 fn grant_boot_slots(
     tid: crate::thread::ThreadId,
     information: &mut BootInformation,
-    build_region: u64,
     uart_interrupt_number: u32,
 ) {
-    grant_fixed(
-        tid,
-        crate::capability_object::memory_region_root_capability(build_region),
-        FixedSlot::BUDGET,
-        "the budget",
-    );
     #[cfg(not(target_arch = "x86_64"))]
     let uart = (
         crate::capability_object::device_frame_capability(
@@ -357,15 +347,69 @@ fn grant_real_time_clock(information: &mut BootInformation) {
     }
 }
 
-/// **The progenitor's construction budget, in pages.** 12288 built everything the boot builds
-/// until milestone 811 (the boot services leave the kernel) moved the file service's two servers
-/// into the progenitor's supervision tree, whose instances are made of this budget too: the
-/// filesystem server's 2048-page heap, its stack and image, the block driver, and the four
-/// supervision programs around them. Step 4's clock service adds 256: its instance (about 70
-/// pages), its scratch and its spawner.
+/// **The least construction budget the progenitor can boot on, in pages.** 12288 built everything
+/// the boot builds until milestone 811 (the boot services leave the kernel) moved the file
+/// service's two servers into the progenitor's supervision tree, whose instances are made of this
+/// budget too: the filesystem server's 2048-page heap, its stack and image, the block driver, and
+/// the four supervision programs around them. Step 4's clock service adds 256: its instance (about
+/// 70 pages), its scratch and its spawner. A machine that cannot give this much in one run does
+/// not boot. The budget itself is what the machine has (see [`build_region_pages`]).
 ///
 /// Name: provisional, minted 2026-11-29 (UTC) by lane/811-supervision-on-boot.
 const PROGENITOR_BUILD_PAGES: u64 = 12288 + 3584 + 256;
+
+/// **The frames the kernel keeps for itself after the progenitor's budget is cut**: one
+/// kernel-placed page for each thread that can exist (`address_space_registry::take_thread_page`),
+/// one current-processor page for each address space (`revoke::MAXIMUM_SPACES`), and 2,048 more
+/// for what the kernel takes on demand after the boot: an IOMMU domain's tables, its own map's
+/// growth, and the services it starts when a device appears. About 16 MiB.
+///
+/// Name: provisional, minted 2026-12-12 (UTC) by lane/boot-memory-not-stranded.
+const KERNEL_FRAME_RESERVE_PAGES: u64 =
+    (crate::sched::MAXIMUM_THREADS + crate::revoke::MAXIMUM_SPACES) as u64 + 2048;
+
+/// **How many pages the progenitor's root region gets**: every free frame but the kernel's
+/// reserve, as far as the longest free run allows, since a region is one run. Never less than
+/// [`PROGENITOR_BUILD_PAGES`]; `None` when even that does not fit. §336 (nife grows with the
+/// hardware) leaves the share to no published interface, and user space is not limited to a fixed
+/// share of memory (ruled 2026-12-12 UTC).
+///
+/// Name: provisional, minted 2026-12-12 (UTC) by lane/boot-memory-not-stranded.
+fn build_region_pages(free: u64, largest_run: u64) -> Option<u64> {
+    let pages = free
+        .saturating_sub(KERNEL_FRAME_RESERVE_PAGES)
+        .min(largest_run);
+    (pages >= PROGENITOR_BUILD_PAGES).then_some(pages)
+}
+
+/// **Cut the progenitor's root region from what the machine has left, and grant it at
+/// [`FixedSlot::BUDGET`].** The transcript names the size, the longest run and the reserve, so a
+/// boot that gave less than the machine has says why.
+fn grant_build_region(tid: crate::thread::ThreadId) {
+    let free = memory::free_page_frames() as u64;
+    let largest_run = memory::largest_free_run() as u64;
+    let pages = build_region_pages(free, largest_run).unwrap_or_else(|| {
+        panic!(
+            "no building budget for the progenitor: {free} free pages, longest run \
+             {largest_run}, {KERNEL_FRAME_RESERVE_PAGES} kept by the kernel, \
+             {PROGENITOR_BUILD_PAGES} needed"
+        )
+    });
+    let build_region = crate::memory_region::create_with_ceilings(
+        pages,
+        crate::memory_region::progenitor_ceilings(),
+    )
+    .expect("no building budget for the progenitor");
+    crate::println!(
+        "  progenitor budget: {pages} pages of {free} free (longest run {largest_run}, kernel keeps {KERNEL_FRAME_RESERVE_PAGES})"
+    );
+    grant_fixed(
+        tid,
+        crate::capability_object::memory_region_root_capability(build_region),
+        FixedSlot::BUDGET,
+        "the budget",
+    );
+}
 
 /// Who serves the filesystem [`grant_file_service`] found.
 #[derive(Clone, Copy, PartialEq, Eq)]
