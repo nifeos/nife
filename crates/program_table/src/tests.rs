@@ -405,7 +405,7 @@ fn only_a_status_code_is_a_childs_answer() {
 /// ruled 2026-12-12 (UTC)): 45 + 384 + 19. Every region a named program is held in fits beside the
 /// fixed cost except an installer verb's, which the child refuses before it splits anything.
 #[test]
-fn an_isolated_child_holds_one_std_job_and_no_installer() {
+fn an_isolated_child_holds_one_std_job_but_not_an_install() {
     use isolated_child::*;
     assert_eq!(SHELL_CHILD_FIXED_PAGES, 45);
     assert_eq!(SHELL_CHILD_BUDGET_PAGES, 45 + STD_REGION_PAGES + 19);
@@ -468,9 +468,9 @@ fn a_pipeline_holds_one_std_stage() {
         first_std_stage_past_job_pool(&[std, 0, std]),
         Some((2, JOB_POOL_PAGES - std))
     );
-    let installer = named_std_region_pages(&Program::Jig.manifest());
+    let install_region = named_std_region_pages(&Program::Jig.manifest());
     assert_eq!(
-        first_std_stage_past_job_pool(&[0, installer]),
+        first_std_stage_past_job_pool(&[0, install_region]),
         Some((1, JOB_POOL_PAGES))
     );
 }
