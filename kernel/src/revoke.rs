@@ -53,12 +53,13 @@ impl LogEntry {
 }
 
 /// How many entries fit a log page after its header: `16 + 24 * 170 == 4096`, which the `LogPage`
-/// size assertion holds.
+/// size assertion holds. `program_table::root_growth` counts the progenitor's growth margin in it,
+/// so it is defined there.
 ///
 /// A benchmark input: [`MappingHold::record_mapping`] scans the head page for a tombstone before it
 /// appends, so recording a mapping costs time linear in this; `map_el0` is measured moving with it.
 /// nifeos/record:notes/mapping-log.md has the measurements.
-const LOG_ENTRIES: usize = 170;
+const LOG_ENTRIES: usize = program_table::root_growth::MAPPING_RECORDS_PER_PAGE as usize;
 
 /// How many log pages `n` recorded mappings cost, for a caller sizing an address space's backing
 /// region. Every mapping is recorded and the space's own region pays, so a caller that maps a large

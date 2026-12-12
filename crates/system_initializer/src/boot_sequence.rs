@@ -136,6 +136,7 @@ pub fn boot(
         with_fs: fs_rights != 0,
         early: tree.early,
         kernel_version,
+        serial_console_shape: uart_shape,
     };
     let term_sink = start_sink_adapter(&w, p.sink_elf.as_ref());
     let login = start_login_stack(&w, &p.login, table, devices.entropy.client);
@@ -361,6 +362,7 @@ fn spawn_channels(
         own_ut: kept.own_ut,
         jobs_ut: kept.jobs_ut,
         table_generations: kept.table_generations,
+        remainder_pool: kept.remainder_pool,
         clock_page: w.g.clock_page,
         config_page: w.g.config_page,
         // The terminal's sink, if this initial ramdisk carried an adapter to serve it. This is

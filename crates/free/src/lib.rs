@@ -28,6 +28,10 @@
 //! - The two lines are read at slightly different moments, and neither is a snapshot of the other.
 //! - **`Yours:` is the machine's whole job pool (`jobs_ut`), not one prompt's**: one session sees
 //!   pages another spent, an accepted counting channel (a number, never a name).
+//! - **`Mem:`'s free column is the kernel's frame allocator, which the boot empties into the
+//!   progenitor's root region** but for the kernel's reserve (ruled 2026-12-12 UTC: user space is
+//!   not limited to a fixed share of memory). So it reads near that reserve on every machine, and
+//!   the memory user space holds unspent, in the remainder pool, shows as used.
 //!
 //! Name: ratified 2026-09-27 (calef, #1360's table): upstream `procps`'s name for the
 //! program a reader types to ask this.

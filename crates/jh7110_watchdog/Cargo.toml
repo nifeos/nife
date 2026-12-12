@@ -2,21 +2,36 @@
 name = "jh7110_watchdog"
 version = "0.1.0"
 edition = "2024"
-publish = false     # the default; the allowlist lint holds the exception (crates/publish-allowlist.txt)
-license.workspace = true
+rust-version = "1.88"
+description = "StarFive JH7110 watchdog logic: register offsets, arm, pet and disarm sequences, timing arithmetic and device-tree discovery"
+license = "MIT OR Apache-2.0"
+readme = "README.md"
+keywords = ["no-std", "watchdog", "driver", "jh7110", "starfive"]
+categories = ["no-std", "no-std::no-alloc", "embedded", "hardware-support"]
+publish = false
 
 # Name: PROVISIONAL (milestone 593 (a wedged kernel resets itself)'s lane, 2026-10-20 UTC). Chip-qualified for the reason
 # `jh7110_entropy` and `jh7110_clock_and_reset` are: a bare `watchdog` would name every board's.
 # no architect has ratified it; see src/lib.rs and script/names.
-#
-# no_std for the kernel, std for host tests, the rule-7 pure-logic split `jh7110_clock_and_reset`
-# uses: this crate owns the register offsets, the arm, pet and disarm sequences, the timing
-# arithmetic and the device-tree query. No unsafe code and no raw pointer in here; the volatile
-# MMIO is kernel/src/drivers/jh7110_watchdog.rs.
+
+# no_std for a kernel, std for host tests. This crate owns the register offsets, the arm, pet and
+# disarm sequences, the timing arithmetic and the device-tree query. No unsafe code and no raw
+# pointer in here; the volatile MMIO is the caller's.
 
 [dependencies]
 device_tree_blob = "0.1.0"
 jh7110_clock_and_reset = "0.1.0"
 
-[lints]
-workspace = true
+[lints.rust]
+# `cfg(kani)` is set by the Kani model checker, which proves harnesses; cargo does not know it.
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
+unsafe_op_in_unsafe_fn = "warn"
+missing_docs = "warn"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"
+cast_ptr_alignment = "warn"
+ptr_as_ptr = "warn"
+semicolon_if_nothing_returned = "warn"
+manual_let_else = "warn"
+doc_markdown = "warn"

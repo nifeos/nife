@@ -3,7 +3,7 @@
 Two readers share it, so they cannot disagree about what "clean" means:
 
 - `script/crate-standalone`, which adds what git cannot answer: a build, the name's ratification
-  through `script/names`, and stock Kani with each falsification patch.
+  status through `script/names` (information only), and stock Kani with each falsification patch.
 - `script/metrics`, which may read only git, so its `crate-release` and `crate-proofs` measures are
   the static half alone. Its CSV says so in its column names: `crates_standalone_static`.
 

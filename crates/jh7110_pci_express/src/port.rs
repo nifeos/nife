@@ -70,9 +70,9 @@ impl PortNumber {
     /// `PERST#` pins, 26 and 28, are those `StarFive`'s U-Boot tree for the `VisionFive` 2 drives.
     ///
     /// The bridge and configuration windows are 1 MiB and 16 MiB (buses 0 to 15), as the upstream
-    /// tree's `reg` gives them and as `machine_discovery` reads them from a board's tree. The
-    /// manual's rows and `StarFive`'s U-Boot `jh7110.dtsi` give 16 MiB and 256 MiB. Both fit the
-    /// rows, and which a board needs is unsettled until one runs the larger windows.
+    /// tree's `reg` gives them. The manual's rows and `StarFive`'s U-Boot `jh7110.dtsi` give 16 MiB
+    /// and 256 MiB. Both fit the rows, and which a board needs is unsettled until one runs the
+    /// larger windows.
     ///
     /// Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex.
     #[must_use]
@@ -134,7 +134,7 @@ pub struct Port {
     pub bridge: Window,
     /// The configuration window, `reg-names = "cfg"`, ECAM-shaped once [`bring_up`](crate::bring_up()) has run.
     pub configuration: Window,
-    /// The 32-bit non-prefetchable memory range the kernel places BARs in.
+    /// The 32-bit non-prefetchable memory range the kernel places base address registers in.
     pub memory_32_bit: Window,
     /// The 64-bit prefetchable memory range, if the tree names one.
     pub prefetch_memory: Option<Window>,

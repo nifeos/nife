@@ -255,17 +255,22 @@ pub(super) const IMAGE_WINDOW: u64 = moho_abi::layout::PAIR_PAGES
 pub(super) const IMAGE_VA: u64 = SET_VA + line::MAXIMUM_STAGES as u64 * spawn_protocol::IMAGE_PAGE;
 
 /// **The most pages of a file this shell sends** (64 MiB): the width of the window it writes them
-/// through. This shell's own limit, which no contract publishes; the progenitor has a build ceiling
-/// of its own and answers `TooLarge` past it (the image-bound ruling of 2026-12-09 UTC).
-///
-/// Name: provisional, minted 2026-12-09 (UTC) by lane/spawn-image-ceiling.
-pub(super) const IMAGE_WINDOW_PAGES: u64 = 16_384;
+/// through, which the progenitor's root keeps a growth margin for
+/// (`program_table::root_growth::SHELL_IMAGE_WINDOW_PAGES`).
+pub(super) const IMAGE_WINDOW_PAGES: u64 = program_table::root_growth::SHELL_IMAGE_WINDOW_PAGES;
 
 /// The first address past [`IMAGE_WINDOW`].
 pub(super) const IMAGE_WINDOW_END: u64 = IMAGE_VA + IMAGE_WINDOW_PAGES * spawn_protocol::IMAGE_PAGE;
 
 // The window stays in the pair band, clear of everything the progenitor maps here above it.
 const _: () = assert!(IMAGE_WINDOW_END <= moho_abi::layout::PAIR_PAGES.end().get());
+
+// The argv, grant and image pages lie inside the window the progenitor's root keeps a growth margin
+// for: the root pays for this space's mapping records.
+const _: () = assert!(program_table::root_growth::SHELL_STAGING_WINDOW.covers(
+    ARGV_VA,
+    (IMAGE_WINDOW_END - ARGV_VA) / spawn_protocol::IMAGE_PAGE
+));
 
 /// **The pages that pay for [`IMAGE_WINDOW`]'s page tables**, split off [`BUDGET`] once per shell
 /// and never given back. A staging region's pages go back to [`BUDGET`] on `DESTROY` only if it is

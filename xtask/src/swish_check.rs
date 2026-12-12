@@ -7,6 +7,7 @@
 mod background_speech;
 mod boot;
 mod gauge;
+mod large_image;
 mod launch;
 mod lease;
 mod probe_verdict;
@@ -21,6 +22,7 @@ use std::process::Command;
 use background_speech::*;
 use boot::*;
 use gauge::*;
+use large_image::*;
 use launch::*;
 use lease::*;
 use probe_verdict::*;

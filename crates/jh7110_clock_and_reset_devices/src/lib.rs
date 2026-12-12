@@ -3,16 +3,16 @@
 //!
 //! A [`Device`] is one block of the chip, keyed by the physical address its own registers start at,
 //! with the plan that brings it up in each domain it draws on. [`Device::at`] finds it by that
-//! address, the badge a client's capability carries. Every store and read goes through a
-//! [`Windows`] the caller implements, so this crate dereferences no pointer and a host test
-//! drives it against an array. See `nifeos/record:notes/jh7110-clock-and-reset.md`.
+//! address, the device tree's `reg` base. Every store and read goes through a [`Windows`] the
+//! caller implements, so this crate dereferences no pointer and a host test drives it against an
+//! array.
 //!
 //! # BUGS
 //!
 //! - Each device's plan is this crate's constant, never the device tree's `clocks` and `resets`.
 //!   A board whose tree wires a device differently gets the constant plan.
 //! - The first gigabit Ethernet controller's transmit clock is fed from its reduced
-//!   media-independent interface clock, the parent a VisionFive 2 v1.3B tree assigns, on every
+//!   media-independent interface clock, the parent the v1.3B board's tree assigns, on every
 //!   board. `jh7110_clock_and_reset::gmac0_transmit_parent` reads a
 //!   tree's own assignment, and a server is not yet given its answer.
 //!
@@ -36,8 +36,6 @@ use jh7110_clock_and_reset::{
     SYSTEM_TOP_GROUP, Step, System, SystemTopGroup, TransmitParent,
     advanced_extensible_interface_configuration_0_hertz, is_deasserted, sd_card_divider_for,
 };
-use jh7110_clock_and_reset_contract::{self as wire, Status, Summary};
-use moho_abi::served_versions::ServedVersions;
 
 /// **Which window a word lives in**: one of the three clock and reset domains a device draws on,
 /// or the SYS syscon, whose PLL words a rate needs.
@@ -194,7 +192,7 @@ fn always_on(step: &Step<AlwaysOn>) -> (WindowName, Action) {
 /// Name: provisional.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Device {
-    /// The device tree's `reg` base for the block: the badge a client's capability carries.
+    /// The device tree's `reg` base for the block.
     pub base_physical_address: u64,
     /// What it needs, domain by domain.
     pub parts: &'static [Part],
@@ -209,7 +207,7 @@ pub struct Device {
 /// 1. The gigabit transmit gate (107) and the precision-time-protocol clock (102). The gigabit
 ///    transmit source (100) is a plain divider with no gate, so no step enables it.
 /// 2. The transmit clock's parent, input 1 (`gmac1_rmii_rtx`, 101), while the clock is still
-///    gated. The VisionFive 2 v1.3B tree assigns it for `gmac1` as for `gmac0`.
+///    gated. The v1.3B board's tree assigns it for `gmac1` as for `gmac0`.
 /// 3. The bus clocks (98 and 97) and the transmit clock (105). Its inverted twin (106) is an
 ///    inverter and has no gate.
 /// 4. The two resets (66 and 67), released once every clock runs.
@@ -308,7 +306,7 @@ pub const DEVICES: [Device; 8] = [
     },
 ];
 
-/// **What a device's bring-up did**, counted: the numbers the wire's summary carries.
+/// **What a device's bring-up did**, counted.
 ///
 /// Name: provisional.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -356,7 +354,7 @@ pub struct Rate {
 }
 
 impl Device {
-    /// **The device whose registers start at `base_physical_address`**, or `None`, which a badge
+    /// **The device whose registers start at `base_physical_address`**, or `None`, which an address
     /// of 0 always is.
     ///
     /// Name: provisional.
@@ -566,7 +564,7 @@ impl Device {
             .ok_or(RateRefusal::NoRatedClock)?;
         let before = windows.read(WindowName::System, offset);
         // The divider is at most `MAXIMUM_SD_CARD_DIVIDER`, well inside the 24-bit field, so the
-        // refusal is never taken; it maps to the nearest wire answer rather than a panic.
+        // refusal is never taken; it maps to the nearest refusal rather than a panic.
         let gated = ClockWord::from_bits(before & !CLOCK_ENABLE)
             .with_divider(sd_card_divider_for(parent_hertz, most_hertz))
             .map_err(|_| RateRefusal::NoRateAtOrBelow)?
@@ -580,66 +578,6 @@ impl Device {
             parent_hertz,
             hertz: parent_hertz / u64::from(ClockWord::from_bits(after).divider().max(1)),
         })
-    }
-}
-
-/// **Answer one request on the wire** from the device `badge` names: reply word 0's status and
-/// reply word 1. A server's whole dispatch, in the order the wire gives: a badge that names no
-/// device it serves gets [`Status::UnknownDevice`], an operation it does not serve
-/// [`Status::UnknownOperation`], and a request setting a bit its operation gives no meaning
-/// [`Status::MalformedRequest`], each before anything is read or stored.
-///
-/// Name: provisional.
-pub fn answer(
-    windows: &mut impl Windows,
-    badge: u64,
-    w0: u64,
-    w1: u64,
-    poll_limit: u32,
-) -> (Status, u64) {
-    let Some(device) = Device::at(badge).filter(|d| d.is_served_by(windows)) else {
-        return (Status::UnknownDevice, 0);
-    };
-    let operation = wire::operation(w0);
-    if !matches!(
-        operation,
-        wire::VERSION_QUERY | wire::BRING_UP | wire::READ_CLOCK | wire::READ_RESET | wire::SET_RATE
-    ) {
-        return (Status::UnknownOperation, 0);
-    }
-    if !wire::is_well_formed(w0, w1) {
-        return (Status::MalformedRequest, 0);
-    }
-    let index = wire::index(w0);
-    let out_of_range = (Status::IndexOutOfRange, 0);
-    match operation {
-        wire::VERSION_QUERY => (
-            Status::Done,
-            ServedVersions::current_only(wire::VERSION).word(),
-        ),
-        wire::BRING_UP => {
-            let c = device.bring_up(windows, poll_limit);
-            let summary = Summary {
-                clocks_in_plan: c.clocks_in_plan,
-                clocks_running: c.clocks_running,
-                resets_in_plan: c.resets_in_plan,
-                resets_released: c.resets_released,
-                already_up: c.already_up,
-                refused: c.refused,
-            };
-            (summary.status(), summary.pack())
-        }
-        wire::READ_CLOCK => device
-            .read_clock(windows, index)
-            .map_or(out_of_range, |word| (Status::Done, u64::from(word))),
-        wire::READ_RESET => device
-            .read_reset(windows, index)
-            .map_or(out_of_range, |released| (Status::Done, u64::from(released))),
-        _ => match device.set_rate(windows, w1) {
-            Ok(rate) => (Status::Done, rate.hertz),
-            Err(RateRefusal::NoRatedClock) => (Status::NoRatedClock, 0),
-            Err(RateRefusal::NoRateAtOrBelow) => (Status::NoRateAtOrBelow, 0),
-        },
     }
 }
 
