@@ -460,8 +460,9 @@ impl Service<'_> {
         // again by a launch, which a session still held refuses.
         self.c.screen.retire_ended_session();
         // **An isolated child's last word** (milestone 52): its status, which is its parent's
-        // answer. Asked first, because it is a whole request in one message: the child sends it and
-        // exits, and nothing else it sends wears this badge.
+        // answer once the child is reaped (nifeos/nife#4785). Asked first, because it is a whole
+        // request in one message: the child sends it and exits, and nothing else it sends wears
+        // this badge.
         if let Some(label) = spawn_protocol::shell_status_label(badge) {
             self.spawn.child_status(label, w0);
             return;

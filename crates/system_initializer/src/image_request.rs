@@ -183,10 +183,13 @@ pub(super) struct ShellChildRoute {
     pub(super) inner: Option<u64>,
     /// **Where the child's own answer goes**: the parent shell's result endpoint.
     pub(super) outer: u64,
-    /// **Whether the child already said how its line ended.** Its status is answered once; a child
-    /// reaped after reporting is not answered again, or the parent's next `receive` would take this
-    /// child's second word for another command's.
-    pub(super) answered: bool,
+    /// **How the child said its line ended**, kept until its reap (nifeos/nife#4785): the parent
+    /// destroys the child's budget once answered, and the child's heap and image tables live in
+    /// that budget, so the answer must not reach the parent while the child can still run. `None`
+    /// for a child that has not reported, which its reap answers
+    /// [`spawn_protocol::SHELL_CHILD_FAILED`]. One word either way, or the parent's next `receive`
+    /// would take this child's second word for another command's.
+    pub(super) status: Option<u64>,
     /// **Whether the child stands below the root of the tree this service holds.** Every caretaker
     /// is built by descending from that root, so a directory grant from a child below it would be
     /// resolved in the root's tree: the wrong directory, silently. Refused instead
@@ -262,7 +265,7 @@ impl SpawnEndpoint {
             label,
             inner: None,
             outer,
-            answered: false,
+            status: None,
             below_root,
         };
         match self.children.iter_mut().find(|c| c.is_none()) {
@@ -288,10 +291,12 @@ impl SpawnEndpoint {
         }
     }
 
-    /// **Forget the isolated child labeled `label`**: at its reap, or for one that never started.
-    /// Its parent is answered [`spawn_protocol::SHELL_CHILD_FAILED`] unless the child reported
-    /// first, so no parent waits on a word that will never come, and the service's copy of the
-    /// child's result endpoint goes, which is what reclaims it.
+    /// **Forget the isolated child labeled `label`, and answer its parent**: at its reap, or for one
+    /// that never started. The parent is answered the status the child reported
+    /// ([`child_status`](Self::child_status)), or [`spawn_protocol::SHELL_CHILD_FAILED`] for a child
+    /// that reported none, so no parent waits on a word that will never come and none is answered
+    /// while its child can still run. The service's copy of the child's result endpoint goes,
+    /// which is what reclaims it.
     pub(super) fn forget_child(&mut self, label: u64) {
         let Some(at) = self
             .children
@@ -303,9 +308,8 @@ impl SpawnEndpoint {
         let Some(route) = self.children[at].take() else {
             return;
         };
-        if !route.answered {
-            send(route.outer, spawn_protocol::SHELL_CHILD_FAILED, 0, 0);
-        }
+        let status = route.status.unwrap_or(spawn_protocol::SHELL_CHILD_FAILED);
+        send(route.outer, status, 0, 0);
         if let Some(inner) = route.inner {
             capability_delete(inner);
         }
@@ -328,24 +332,22 @@ impl SpawnEndpoint {
         self.child_of(badge).and_then(|r| r.inner)
     }
 
-    /// **The isolated child labeled `label` reported `status`** (milestone 52): answer its parent
-    /// once, so that the reap which follows sends no second word. `false` for a label no live
-    /// child carries, or one that has already answered, which is nothing to answer. A word that
-    /// is not a status ([`spawn_protocol::is_shell_child_answer`]) is passed on as
-    /// [`spawn_protocol::SHELL_CHILD_FAILED`]: the parent skips any word that is not a status, so
-    /// forwarding it would leave the parent waiting for an answer that has already been spent.
+    /// **The isolated child labeled `label` reported `status`** (milestone 52): keep it for the
+    /// reap, which answers the parent ([`forget_child`](Self::forget_child), nifeos/nife#4785).
+    /// `false` for a label no live child carries, or one that has already reported, which is
+    /// nothing to keep. A word that is not a status ([`spawn_protocol::is_shell_child_answer`]) is
+    /// kept as [`spawn_protocol::SHELL_CHILD_FAILED`]: the parent skips any word that is not a
+    /// status, so forwarding it would leave the parent waiting for an answer already spent.
     pub(super) fn child_status(&mut self, label: u64, status: u64) -> bool {
         let Some(route) = self
             .children
             .iter_mut()
             .flatten()
-            .find(|r| r.label == label && !r.answered)
+            .find(|r| r.label == label && r.status.is_none())
         else {
             return false;
         };
-        route.answered = true;
-        let outer = route.outer;
-        send(outer, forwarded_status(status), 0, 0);
+        route.status = Some(forwarded_status(status));
         true
     }
 

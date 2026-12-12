@@ -30,8 +30,6 @@
 //!   only the child's own label is released: the spawn service keeps what it holds for the
 //!   child's jobs (a file window, a resolver grant) until the boot ends.
 //! - `^Z` does not reach the child: the wait reads only the `^C` count.
-//! - The child's budget may not come back after a child that ends on its own: this shell drops its
-//!   copy then and nothing reclaims the region. Not yet measured.
 //! - No virtual-machine gate checks the relay: swish-check fails any boot that kills a user thread,
 //!   so a job that faults on purpose cannot be in its script (nifeos/nife#4772).
 //! - A program with `^C` handling does not start in a child: the child's shell refuses it at
@@ -177,7 +175,8 @@ fn send_request(nav: &Nav, line: &[u8], name: &[u8]) -> Option<(Argv, Argv, u64)
     capability_delete(grant.frame);
     // The child's budget, with every right: the child builds its own jobs from it and delegates
     // pieces onward, as this shell does from its own. Our copy stays until the child has
-    // answered: a `^C` reclaims the budget with every job the child built from it.
+    // answered, and then destroys the budget with every job the child built from it: the service
+    // deletes its copy, and the child's goes with the child, so nothing else would.
     delegate(budget, moho_abi::rights::ALL);
     Some((args, grant, budget))
 }
@@ -192,7 +191,8 @@ struct ChildRegion {
 
 /// **Wait for the child's own word, relaying a fault on the way and ending the child on `^C`**,
 /// and return it: a `swish::Status` code ([`spawn_protocol::is_shell_child_answer`]). `budget` is
-/// this shell's copy of the child's budget, deleted here whatever happens.
+/// this shell's copy of the child's budget, destroyed here whatever happens, once the child is
+/// reaped or torn down.
 ///
 /// **The wait is bounded** (ruled 2026-12-12 (UTC), nifeos/nife#4774): the receive ends every ten
 /// milliseconds on the notification bound to this thread ([`spawn_protocol::SHELL_WAKE_SLOT`]),
@@ -256,13 +256,14 @@ fn wait_for_child(budget: u64) -> u64 {
     if let Some(child) = relay {
         capability_delete(child);
     }
-    // **A child that answered keeps its pages until its reap**, as before this shell kept a copy:
-    // it may still be finishing its exit in them, so the copies just go.
+    // **The child is reaped by now** (nifeos/nife#4785): the service answers only at the reap,
+    // which took the child's own region back, so its copy just goes. The budget is this shell's
+    // to destroy, with anything a job of the child's left in it; nothing else ever would.
     if let Some(c) = child {
         capability_delete(c.slot);
     }
     if let Some(b) = budget {
-        capability_delete(b);
+        reclaim_budget(b);
     }
     // The `^C` this wait acted on, and any typed after, do not reach the next job's watch.
     if interrupted {
@@ -330,12 +331,18 @@ fn end_child(c: ChildRegion, budget: &mut Option<u64>) {
         return;
     }
     if let Some(b) = budget.take() {
-        if !reclaim_subtree(b) {
-            print(b"  the child's jobs could not all be torn down; their memory stays spent\n");
-        }
-        capability_delete(b);
+        reclaim_budget(b);
     }
     let (w0, w1, w2) = spawn_protocol::release(c.label);
     send(SPAWN, w0, w1, w2);
     print(b"  the child shell was torn down and its memory reclaimed.\n");
+}
+
+/// **Destroy the child's budget and everything built from it, then delete this shell's copy**
+/// (nifeos/nife#4785). Only once the child cannot run: its heap and image tables live there.
+fn reclaim_budget(budget: u64) {
+    if !reclaim_subtree(budget) {
+        print(b"  the child's jobs could not all be torn down; their memory stays spent\n");
+    }
+    capability_delete(budget);
 }

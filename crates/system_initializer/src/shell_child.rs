@@ -16,8 +16,8 @@ use super::*;
 impl Service<'_> {
     /// **Build and start the isolated child shell `swish -c` asks for** (milestone 52, DECISIONS
     /// §160 (what a subshell copies)), and answer its parent nothing: the child's own status is the
-    /// parent's answer, and a child reaped without one is answered by
-    /// [`SpawnEndpoint::reaped`].
+    /// parent's answer, sent at the child's reap ([`SpawnEndpoint::reaped`]), and a child reaped
+    /// without one is answered [`spawn_protocol::SHELL_CHILD_FAILED`].
     ///
     /// The child is built from this service's holdings, not from a manifest: its directory is a
     /// caretaker descended from the tree root to the directory its parent stood in, its result
