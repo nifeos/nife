@@ -7,9 +7,9 @@ is spelled `ARCHITECTS.md` rather than the `architects.md` he wrote because
 
 ## Who holds the role
 
-| GitHub username | Since |
-|---|---|
-| calef | 2026-07-12, the first commit |
+| GitHub username | Pronouns | Since |
+|---|---|---|
+| calef | he/him | 2026-07-12, the first commit |
 
 A contributor is listed by GitHub username only; legal names belong in legal and authorship strings
 (`AGENTS.md`, the naming section's last paragraph).
@@ -25,7 +25,8 @@ they say "an architect". This file does not restate it, so there is one place to
 An existing architect adds a row to the table above, in a pull request that says so in its title,
 and merges it. The row is the grant. Nothing else should need editing: any place in the tree that
 still treats one person as the architect is a bug, and the fix is to name the role there. Give the
-new architect whatever GitHub access the role needs at the same time, and record the date in UTC.
+new architect whatever GitHub access the role needs at the same time, and record the date in UTC. The new row states the architect's pronouns, or leaves the cell empty if
+they prefer.
 
 ## Every architect holds the whole role
 
