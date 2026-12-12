@@ -14,8 +14,8 @@ tests run on the host.
 
 The block follows the register layout of Arm's PrimeCell watchdog module, part `SP805`. It
 counts down twice before it resets: the first zero raises an interrupt, and the second resets the
-chip. So `load_for` halves the time you ask for. Every write needs the unlock key in the lock register
-first, so each sequence unlocks first and locks last.
+chip. So `load_for` halves the time you ask for. The block ignores a write until `UNLOCK_KEY`
+is in the lock register, so each sequence writes the key first and locks the block again last.
 
 ## EXAMPLES
 
