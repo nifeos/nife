@@ -182,7 +182,9 @@ fn x86_machines_from_flags(legs: ArchLegs, hvf: bool, filtered: bool) -> Option<
         return Some(X86Machines::ALL);
     };
     if legs != ArchLegs::X86_64 {
-        eprintln!("test: --x86-machines names the x86_64 leg's machines, so it needs --arch x86_64 alone");
+        eprintln!(
+            "test: --x86-machines names the x86_64 leg's machines, so it needs --arch x86_64 alone"
+        );
         return None;
     }
     if hvf || filtered || flag_value("--image").is_some() {
@@ -1021,7 +1023,9 @@ fn x86_64_suite(filtered: bool, machines: X86Machines) -> bool {
     // The kernel's unit tests, then the system suite (milestone 609 (the system tests leave the
     // kernel crate)).
     if !machines.pvh {
-        eprintln!("--- kernel and system tests, x86_64 on the PVH machine: SKIPPED by --x86-machines ---");
+        eprintln!(
+            "--- kernel and system tests, x86_64 on the PVH machine: SKIPPED by --x86-machines ---"
+        );
     } else if filtered {
         if !filtered_leg("x86_64", X86_TARGET) {
             return false;
@@ -1178,7 +1182,8 @@ fn images_after_the_run(legs: ArchLegs, x86_machines: X86Machines, filtered: boo
     if legs.x86_64() {
         // A run of the firmware machine alone wrote no disk, so reading them back would judge
         // the fixtures the leg built and not a run.
-        return !x86_machines.runs_a_suite() || (file_disk_check_after_run() && blank_check_after_run());
+        return !x86_machines.runs_a_suite()
+            || (file_disk_check_after_run() && blank_check_after_run());
     }
     // Both images: the shared fixture (the write persisted, the filesystem still parses), the
     // crash test's own disk (milestone 37 (prove RedoxFS's crash consistency): after a kill
