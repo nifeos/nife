@@ -1,0 +1,23 @@
+Falsifies `kernel::sched::rendezvous::tests::a_delegation_revoked_while_queued_reaches_a_full_receiver`.
+
+Architecture: aarch64
+
+The defect: `drop_revoked_outgoing_capability` clears the capability but leaves the sender on the
+queue of senders that need a slot, so a full receiver still meets the older delegation first and
+is refused `TableFull` though a waiting sender now needs no slot.
+
+Expected to fail: "a full table refused a sender whose capability was revoked".
+
+diff --git a/kernel/src/sched/capabilities.rs b/kernel/src/sched/capabilities.rs
+index 5e61e98c28..87a0a6da12 100644
+--- a/kernel/src/sched/capabilities.rs
++++ b/kernel/src/sched/capabilities.rs
+@@ -550,7 +550,5 @@ pub(super) fn drop_revoked_outgoing_capability(
+     };
+     // Only compared, never dereferenced unless the queue holds it: `t` is not used again.
+     let me = core::ptr::NonNull::from(t);
+-    if let Some(rendezvous) = rendezvous_in(registry, ep) {
+-        rendezvous.sender_no_longer_needs_slot(me);
+-    }
++    let _ = (registry, ep, me);
+ }

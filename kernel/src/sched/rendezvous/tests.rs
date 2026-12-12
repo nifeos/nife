@@ -1399,3 +1399,107 @@ fn a_full_table_is_refused_only_while_every_sender_needs_a_slot() {
     }
     crate::sched::reclaim_region(region).expect("test region would not reclaim");
 }
+
+/// **A queued delegation whose capability a revocation takes stops needing a slot, even behind an
+/// older sender that still needs one.** Two `SEND_CAPABILITY`s wait on a receiver whose table is
+/// full: first one carrying a rendezvous, then one carrying a page frame. The receive is refused
+/// `TableFull`. A revocation sweep then deletes the page frame. The second sender now files
+/// nothing, so the same full receiver collects it past the first: `TableFull` would claim a slot
+/// that a waiting sender no longer needs (architect ruling, 2026-12-12 UTC, option B). A freed slot
+/// then delivers the first, once.
+///
+/// Name: provisional (lane ipc-full-table-overtake, 2026-12-12 UTC).
+///
+/// Falsification: replayable `kernel/falsifications/sched.rendezvous.tests.a_delegation_revoked_while_queued_reaches_a_full_receiver.patch`
+#[test_case]
+fn a_delegation_revoked_while_queued_reaches_a_full_receiver() {
+    /// A page no test maps: the sweep below deletes every capability naming it, in every table.
+    const PHYS: u64 = 0xffff_f000_0000;
+    static SENT: AtomicU64 = AtomicU64::new(0);
+    SENT.store(0, Ordering::SeqCst);
+    let region = crate::memory_region::create(1).expect("no region for the test rendezvous");
+    let ep = super::create_rendezvous_from(region).expect("no rendezvous");
+    let (slots, filled) = fill_own_table(ep);
+
+    let older = super::spawn(move || {
+        super::inter_process_communication_send_capability(
+            ep,
+            4,
+            crate::capability_object::rendezvous_capability(
+                ep,
+                crate::capability_object::INTERFACE_RIGHTS,
+            ),
+            0,
+        );
+        SENT.fetch_add(1, Ordering::SeqCst);
+    })
+    .expect("spawn the older delegator");
+    assert!(
+        wait_for(|| crate::sched::rendezvous_waiting_senders(ep) == 1),
+        "the older delegator never queued"
+    );
+    let revoked = super::spawn(move || {
+        super::inter_process_communication_send_capability(
+            ep,
+            5,
+            crate::capability_object::page_frame_capability(
+                PHYS,
+                crate::capability_object::Rights::READ,
+            ),
+            0,
+        );
+        SENT.fetch_add(1, Ordering::SeqCst);
+    })
+    .expect("spawn the revoked delegator");
+    assert!(
+        wait_for(|| crate::sched::rendezvous_waiting_senders(ep) == 2),
+        "the revoked delegator never queued"
+    );
+    let _ = super::inter_process_communication_receive_capability(ep);
+    assert!(
+        super::take_ipc_aborted() && super::take_receive_table_full(),
+        "a full table was not refused TableFull with two delegations waiting"
+    );
+
+    super::delete_page_frame_capabilities_where(
+        |object| {
+            matches!(object, crate::capability_object::Object::PageFrame(phys, _) if *phys == PHYS)
+        },
+        None,
+    )
+    .expect("the sweep refused");
+    let words = super::inter_process_communication_receive_capability(ep);
+    assert!(
+        !super::take_ipc_aborted(),
+        "a full table refused a sender whose capability was revoked"
+    );
+    assert_eq!(
+        words[0], 5,
+        "the revoked delegation did not overtake the older one"
+    );
+    assert_eq!(
+        crate::sched::rendezvous_waiting_senders(ep),
+        1,
+        "the older delegation did not keep its place"
+    );
+
+    super::delete_current_capability(slots[0]).expect("free a slot");
+    let delivered = super::inter_process_communication_receive_capability(ep);
+    assert!(
+        !super::take_ipc_aborted(),
+        "a receive with room was refused"
+    );
+    assert_eq!(delivered[0], 4, "the older delegation was not delivered");
+    super::delete_current_capability(delivered[1]).expect("drop the delegation");
+    assert!(
+        wait_for(
+            || !crate::sched::is_thread_present(older) && !crate::sched::is_thread_present(revoked)
+        ),
+        "the delegators never finished"
+    );
+    assert_eq!(SENT.load(Ordering::SeqCst), 2, "a delegator never returned");
+    for &slot in &slots[1..filled] {
+        super::delete_current_capability(slot).expect("drop the filler");
+    }
+    crate::sched::reclaim_region(region).expect("test region would not reclaim");
+}
