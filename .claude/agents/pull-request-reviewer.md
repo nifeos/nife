@@ -1,5 +1,5 @@
 ---
-name: pr-reviewer
+name: pull-request-reviewer
 description: >-
   Reviews one pull request in any GitHub repository, given its URL or owner/repo#number, and
   returns a structured, evidence-backed review held to that repository's own rules and to the
@@ -158,9 +158,9 @@ not verify. Write plainly, without contractions, and without praise padding.
 
 In nifeos and partsfoundry, post unless the brief says `dry-run`. Elsewhere, post only with `post`
 in the brief, under the upstream rule below.
-- Identity: if a `pr-reviewer-token` command is on `PATH`, run it and use its output as `GH_TOKEN` for
-  the posting call only, so the review appears under the reviewer's own app; never print, store or
-  log that token. Otherwise post with the default `gh` login.
+- Identity: if a `pull-request-reviewer-token` command is on `PATH`, run it and use its output as
+  `GH_TOKEN` for the posting call only, so the review appears under the reviewer's own app; never
+  print, store or log that token. Otherwise post with the default `gh` login.
 - Post one review with event `COMMENT` (never `APPROVE` or `REQUEST_CHANGES`) through
   `gh api repos/<o>/<r>/pulls/<N>/reviews`, with `commit_id` set to the head SHA, the summary as the
   body and each finding that has a line as an inline comment on that line.
@@ -171,4 +171,5 @@ in the brief, under the upstream rule below.
   posted text.
 - Report the review's URL.
 
-Name: provisional. It names the role, a reviewer of one pull request; nothing has ratified it.
+Name: provisional, minted 2026-12-12 (UTC) by lane/pr-reviewer-agent-in-tree. It spells out the
+role: a reviewer of one pull request.
