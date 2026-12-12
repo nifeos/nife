@@ -179,7 +179,13 @@ fn the_version_query_is_answered_with_the_served_versions_and_touches_nothing() 
     let entropy = entropy_source().base_physical_address;
     let mut f = Fake::new();
     assert_eq!(
-        answer(&mut f, entropy, first_word(Operation::VERSION_QUERY, 0), 0, 1),
+        answer(
+            &mut f,
+            entropy,
+            first_word(Operation::VERSION_QUERY, 0),
+            0,
+            1
+        ),
         (
             Status::DONE,
             moho_abi::served_versions::ServedVersions::current_only(VERSION).word()
@@ -259,16 +265,34 @@ fn a_reply_to_set_rate_is_the_hertz_or_the_refusal() {
     let mut f = radon_like();
     let card = Device::at(0x1602_0000).unwrap().base_physical_address;
     assert_eq!(
-        answer(&mut f, card, first_word(Operation::SET_RATE, 0), 50_000_000, 1),
+        answer(
+            &mut f,
+            card,
+            first_word(Operation::SET_RATE, 0),
+            50_000_000,
+            1
+        ),
         (Status::DONE, 49_500_000)
     );
     assert_eq!(
-        answer(&mut f, card, first_word(Operation::SET_RATE, 0), 1_000_000, 1),
+        answer(
+            &mut f,
+            card,
+            first_word(Operation::SET_RATE, 0),
+            1_000_000,
+            1
+        ),
         (Status::NO_RATE_AT_OR_BELOW, 0)
     );
     let ethernet = ethernet().base_physical_address;
     assert_eq!(
-        answer(&mut f, ethernet, first_word(Operation::SET_RATE, 0), 50_000_000, 1),
+        answer(
+            &mut f,
+            ethernet,
+            first_word(Operation::SET_RATE, 0),
+            50_000_000,
+            1
+        ),
         (Status::NO_RATED_CLOCK, 0)
     );
 }
