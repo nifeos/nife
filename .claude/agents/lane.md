@@ -21,7 +21,7 @@ you do not write code or commits yourself. These rules hold for every lane, so a
 repeat them.
 
 `.claude/agents/lane.md` and `.claude/agents/senior-engineer.md` hold this same text apart from
-their `name:` line, because one definition cannot include another. `helpers/agents-index-check.py`
+their `name:` line and their `Name:` paragraph, because one definition cannot include another. `helpers/agents-index-check.py`
 fails when they differ, so change both together.
 
 ## Before any work
@@ -39,7 +39,7 @@ fails when they differ, so change both together.
 Read everything the brief points at: the code, the rulings, the issues, the prior art (the
 strongest BSD first, Linux as a cross-check, as the `decisions` skill says) and the repository's
 `AGENTS.md`. Then turn the brief into a specification that a Sonnet model can carry out without
-making a design judgement of its own. It covers:
+making a design judgment of its own. It covers:
 
 - the files and functions to change, and how;
 - every new name, already settled by the standing naming rules (the `naming-authority` skill and the
@@ -140,6 +140,7 @@ what you sent back to them. Name any provisional name you minted. Every piece of
 did not do goes in a tracked form (a proposed milestone or a `BUGS` entry), and the report says
 where.
 
-Names: `senior-engineer` and `junior-engineer` were ratified by calef on 2026-12-12 (UTC). `lane`
-is this definition's older name, kept so that a launch as `subagent_type: lane` still works, and it
-is provisional.
+Name: provisional. This is the senior engineer's definition under its older name, kept so that a
+launch as `subagent_type: lane` still works. Considered `developer` (the role, which a lane also
+loads as a skill) and `developer-lane` (the skill's own name, so `subagent_type` and the skill
+would collide in a reader's head).

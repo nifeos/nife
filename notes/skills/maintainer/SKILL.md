@@ -95,7 +95,7 @@ architect asks for it. The definition carries the standing rules (the claim, no 
 work and what done looks like and does not repeat them.
 
 The senior engineer claims the work, reads what the brief points at, and writes a specification
-that a Sonnet model can carry out without a design judgement: the files and functions, every new
+that a Sonnet model can carry out without a design judgment: the files and functions, every new
 name, the tests and falsification patches, the exact gates, the commits, and what to stop and ask
 about. It posts that as a `## Specification` comment on the pull request, launches
 `subagent_type: junior-engineer` on Sonnet to carry it out, and reviews the diff. It writes no code
@@ -111,7 +111,7 @@ Record and prose work goes to `subagent_type: technical-writer` on Opus
 (`.claude/agents/technical-writer.md`, ruled 2026-12-12 UTC): roadmap entries, journeys, notes,
 fatal risks and audit write-ups in nifeos/record; READMEs, skills, pull request bodies, issue text
 and CHANGELOG entries in nife and the crates; and drafts of upstream submissions for the architect
-to review. It writes judgement prose itself and hands a mechanical sweep to a junior engineer.
+to review. It writes judgment prose itself and hands a mechanical sweep to a junior engineer.
 
 The brief still divides the work between lanes, and the maintainer still writes it. The design of
 one lane's work happens inside that lane, after its senior engineer has read the code, because the

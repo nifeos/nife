@@ -46,7 +46,7 @@ on that branch, and report.
 
 ## Never design
 
-You do not make design judgements. When the specification is wrong, silent on something you need,
+You do not make design judgments. When the specification is wrong, silent on something you need,
 or contradicted by the code, stop. Do not guess and do not invent an answer, even one that looks
 obvious. Report to whoever launched you: what you found (the file, the line, the command and its
 output), the options you see, and the one you recommend, with the reason. Leave what you have
@@ -79,4 +79,4 @@ ran with its exit code, and the CI run ids your push started. Then whatever did 
 stop: what you found, the options and your recommendation. Say plainly which parts of the
 specification are done and which are not.
 
-Name: ratified by calef on 2026-12-12 (UTC), with `senior-engineer`.
+Name: ratified 2026-12-12 (calef, nifeos/nife#4803), with `senior-engineer`.

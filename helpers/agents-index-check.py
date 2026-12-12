@@ -19,7 +19,8 @@
 # It also holds one pair of agent definitions together: .claude/agents/lane.md and
 # .claude/agents/senior-engineer.md are one definition under two names (`lane` is the older one, kept
 # so a launch as `subagent_type: lane` still works), and Claude Code cannot make one file include
-# the other. They must agree byte for byte apart from the frontmatter's `name:` line.
+# the other. They must agree byte for byte apart from the frontmatter's `name:` line and the paragraph opening
+# `Name:`, which records each name's own provenance (helpers/name_census.py reads it).
 #
 # A new instruction added to one place and not the others is invisible to whichever reader uses a
 # list it is missing from, and nobody would notice. This is that drift, made a gate (the ladder's
@@ -124,10 +125,12 @@ def main():
                 bad.append(f'{f} is missing')
                 continue
             text = open(p, encoding='utf-8').read()
-            texts.append(re.sub(r'\Aname: [^\n]*\n', '', text.split('---\n', 2)[1], count=1)
-                         + '---\n'.join(text.split('---\n', 2)[2:]))
+            head, body = text.split('---\n', 2)[1:]
+            head = re.sub(r'^name: [^\n]*\n', '', head, count=1, flags=re.M)
+            body = re.sub(r'(?:\A|\n\n)Name: .*?(?=\n\n|\Z)', '\n\n', body, flags=re.S)
+            texts.append(head + '---\n' + body)
         if len(texts) == 2 and texts[0] != texts[1]:
-            bad.append(f'{alias} and {definition} differ apart from their name: lines; '
+            bad.append(f'{alias} and {definition} differ apart from their name: lines and Name: paragraphs; '
                        'change both together')
 
     if bad:
