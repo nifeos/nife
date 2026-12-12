@@ -6,10 +6,10 @@
 [![minimum Rust version](https://img.shields.io/badge/rust-1.88%2B-blue.svg)](https://github.com/partsfoundry/jh7110_pci_express/blob/main/Cargo.toml)
 
 The logic that brings up a Peripheral Component Interconnect (PCI) Express root port of the StarFive
-JH7110, the RISC-V system-on-chip of the VisionFive 2. The chip has two ports, each a PLDA
-XpressRICH bridge inside StarFive glue. On a VisionFive 2, port 1 is the M.2 slot and port 0
-carries the board's USB 3 controller. The crate holds the bridge's registers, the glue's fields,
-the bring-up sequence and the root port's bus and window words.
+JH7110, the RISC-V system-on-chip of the VisionFive 2. The chip has two ports, each an XpressRICH
+bridge inside StarFive glue. On a VisionFive 2, port 1 is the M.2 slot and port 0 carries the
+board's Universal Serial Bus (USB) 3 controller. The crate holds the bridge's registers, the glue's
+fields, the bring-up sequence and the root port's bus and window words.
 
 It never maps a register. You map the five windows a bring-up writes and implement `Registers`
 over them with volatile accesses, and `bring_up` says which word to write and in what order. It is
@@ -21,22 +21,22 @@ On a JH7110, nothing that runs before the operating system leaves the controller
 the bridge is a root port with its link trained and its address translation programmed, a read of
 the configuration window decodes as nothing. Three steps change that, in this order:
 
-1. `bring_up` puts the physical layer (PHY) into PCI Express mode, tells the glue it is a root
+1. `bring_up` puts the physical layer into PCI Express mode, tells the glue it is a root
    port, has you turn on the port's clocks, holds and releases the `PERST#` reset pin, and polls
    the link. It then programs the address translation table.
 2. Outbound entry 0 maps the configuration window in the Enhanced Configuration Access Mechanism
    (ECAM) layout. Entries 1 and 2 map the 32-bit and prefetchable memory ranges one to one. Inbound
    entry 0 lets a device's direct memory access (DMA) reach the first 2^38 bytes of memory.
 3. `root_port::configure` writes bus numbers 0, 1 and 1 and a memory window over the 32-bit range,
-   through configuration space. Firmware does this on a PC. Here the root port reads zero bus
-   numbers and forwards nothing until it runs.
+   through configuration space. Firmware does this on a personal computer. Here the root port reads
+   zero bus numbers and forwards nothing until it runs.
 
 After the third step, a configuration space walker such as `pci_configuration_space` finds the
 device on bus 1 as it finds a device behind any generic ECAM host.
 
 | step | windows | what |
 |---|---|---|
-| PHY | PHY, system top group (STG), system (SYS) | oscillator tuning on both ports; port 0 also leaves USB 3 mode |
+| physical layer | physical layer, system top group (STG), system (SYS) | oscillator tuning on both ports; port 0 also leaves USB 3 mode |
 | glue | STG | root port, not endpoint; reference clock source 2; `CLKREQ#` |
 | clocks | yours | `Registers::enable_clocks_and_resets` |
 | `PERST#` | SYS pin controller | driven low, output enabled |
@@ -98,26 +98,26 @@ Kani harnesses (`cargo kani`, stock Kani) prove, each with a falsification patch
 
 - every outbound window the encoder accepts is an enabled entry whose size field decodes back to
   the size, whose source address keeps its 4 KiB granule, and whose words stay inside the entry;
-- every power of two from 4 KiB up is accepted as a window size at every entry;
+- the encoder accepts every power of two from 4 KiB up as a window size at every entry;
 - the bus numbers word always reads primary 0, secondary 1 and subordinate 1, and keeps the
   latency byte the port reported;
 - every memory base and limit word the crate accepts forwards exactly its window.
 
 The host tests run the whole bring-up against a model of the five windows. Its link trains only
-when the PHY is in PCI Express mode, the glue says root port with clock source 2, the clocks are
-on, the bridge is a root port, and `PERST#` was held for 100 ms and released. Its configuration
-window decodes only once entry 0 maps it, and its device on bus 1 answers only once the root port
-forwards bus 1. The model encodes what the sequence implies the silicon needs. It cannot show that
-the silicon needs nothing more.
+when the physical layer is in PCI Express mode, the glue says root port with clock source 2, and
+the clocks are on. The bridge must also be a root port, and the bring-up must have held `PERST#`
+low for 100 ms and released it. Its configuration window decodes only once entry 0 maps it, and its
+device on bus 1 answers only once the root port forwards bus 1. The model encodes what the sequence
+implies the silicon needs. It cannot show that the silicon needs nothing more.
 
 ## Sources
 
 Three BSDs drive this controller, and every offset and bit here that they cover agrees with them:
 OpenBSD's `stfpcie.c`, `stfpciephy.c` and `stfpinctrl.c`; NetBSD's `jh7110_pcie.c` and
 `jh7110_pciephy.c`; and FreeBSD's `jh7110_pcie.c`. The order of the bring-up is NetBSD's.
-Microchip's PolarFire bare-metal library drives the same PLDA bridge and names what the drivers
-leave unnamed. The JH7110 technical reference manual gives the memory map. The crate documentation
-names each file's revision or commit.
+Microchip's PolarFire bare-metal library drives the same XpressRICH bridge and names what the
+drivers leave unnamed. The JH7110 technical reference manual gives the memory map. The crate
+documentation names each file's revision or commit.
 
 Each spelled-out constant carries a source's spelling as a `doc(alias)`, so searching the
 documentation for `GEN_SETTINGS` finds `bridge::GENERAL_SETTINGS`. Where the sources differ, the
@@ -146,7 +146,7 @@ builds.
 
 The proofs need Kani, which `rustup` does not install. Run `cargo install --locked kani-verifier
 --version 0.68.0`, then `cargo kani setup`. Setup downloads a model checker and the nightly
-toolchain Kani is pinned to, so both need network access. CI uses version 0.68.0. Then run every
+toolchain Kani builds with, so both need network access. CI uses version 0.68.0. Then run every
 harness:
 
 ```sh
@@ -183,11 +183,11 @@ harnesses, 1 failures, 1 total.`, and `cargo kani` exits 1.
 
 ## Hardware evidence
 
-A bring-up built on this crate's sequence has run on one VisionFive 2, port 1, with one NVMe drive
-in the M.2 slot, over several cold boots. The link was up at its first status read each time, and
-a walk found the drive at `01:00.0`. Inbound entry 0's word read `0x3b` before the bring-up and
-`0x4b` after it, the field replaced and not ORed into. Nothing has run on port 0, on another drive
-or on another board.
+A bring-up built on this crate's sequence has run on one VisionFive 2, port 1, with one
+Non-Volatile Memory Express (NVMe) drive in the M.2 slot, over several cold boots. The link was up
+at its first status read each time, and a walk found the drive at `01:00.0`. Inbound entry 0's word
+read `0x3b` before the bring-up and `0x4b` after it, the field replaced and not merged with the old
+value. Nothing has run on port 0, on another drive or on another board.
 
 ## BUGS
 
@@ -199,8 +199,8 @@ or on another board.
   number above 1.
 - The bridge forwards every device number on bus 1, so one device answers at all 32. A walker reads
   device 0 alone behind a PCI Express downstream port, and finds it once.
-- No interrupts: the bridge's interrupt registers are named in `bridge`, and nothing programs them.
-- No `vpcie3v3` regulator is driven, because the VisionFive 2's tree names none.
+- No interrupts: `bridge` names the bridge's interrupt registers, and nothing programs them.
+- Nothing drives a `vpcie3v3` regulator, because the VisionFive 2's tree names none.
 - Nobody has measured whether an unsupported request reads as all ones or raises a bus error, or
   what the bus addresses above 2^38 decode to.
 - The bridge and configuration windows of `PortNumber::mainline` are 1 MiB and 16 MiB, as the
