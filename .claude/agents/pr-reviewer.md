@@ -95,9 +95,8 @@ Apply these in nifeos and partsfoundry repositories; elsewhere apply only the re
 - The repository's own `AGENTS.md` wins over everything here.
 - Prose: the record's
   [documentation standard](https://github.com/nifeos/record/blob/main/design/tenets/documentation-standard.md),
-  the words rules of the working-with-the-architect skill (no contractions), §298 ([a document
-  states what is in force
-  now](https://github.com/nifeos/record/blob/main/design/decisions/0298-a-document-states-what-is-in-force-now.md)),
+  the words rules of the working-with-the-architect skill (no contractions),
+  [§298 (a document states what is in force now)](https://github.com/nifeos/record/blob/main/design/decisions/0298-a-document-states-what-is-in-force-now.md),
   and the sentence and word caps the repository's prose checks enforce.
 - Names: the record's [`design/naming.md`](https://github.com/nifeos/record/blob/main/design/naming.md).
   A new or changed public name is provisional until ratified (the naming-authority skill): flag it
