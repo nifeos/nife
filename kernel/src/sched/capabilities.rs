@@ -122,7 +122,7 @@ pub(super) fn delete_page_frame_capabilities_where(
     for (t, capabilities) in sched.threads.iter_mut_with_capabilities() {
         capabilities.lock().remove_matching(&matches);
         if matches!(t.outgoing_capability, Some(c) if matches(c.object())) {
-            t.outgoing_capability = None;
+            drop_revoked_outgoing_capability(&sched.rendezvous_table, t);
         }
     }
     Ok(())
@@ -164,7 +164,7 @@ pub(crate) fn delete_device_frame_capabilities_from_others(
         table.remove_matching(&overlaps);
         drop(table);
         if matches!(t.outgoing_capability, Some(c) if overlaps(c.object())) {
-            t.outgoing_capability = None;
+            drop_revoked_outgoing_capability(&sched.rendezvous_table, t);
         }
     }
     Ok(())
@@ -247,7 +247,7 @@ pub(super) fn delete_port_range_capabilities_impl(
             drop(table);
             // A `PortRange` in flight is in no table; see `delete_page_frame_capabilities_where`.
             if matches!(t.outgoing_capability, Some(c) if *c.object() == target) {
-                t.outgoing_capability = None;
+                drop_revoked_outgoing_capability(&sched.rendezvous_table, t);
             }
             // Forget the cached grant if it named the revoked range, so switching to this thread
             // installs nothing. x86 only; the field exists nowhere else.
@@ -527,4 +527,30 @@ pub(crate) fn grant_derived(
         .insert(copy)
         .map(capability_table::Key::bits)
         .map_err(|_| moho_abi::Error::TableFull)
+}
+
+/// **Drop the capability `t` staged to deliver, because a revocation took it.** If `t` waits
+/// queued as a sender, its delivery now files nothing in the receiver's table, so it moves to its
+/// rendezvous's slot-free queue, at the place its arrival gives it there: a receiver whose table is
+/// full is then refused `TableFull` only while every waiting sender still needs a slot (architect
+/// ruling, 2026-12-12 UTC, option B). Walks that rendezvous's sender queues, which only a sweep
+/// pays.
+///
+/// Caller holds `IPC_TABLES`; `registry` is its rendezvous registry, passed apart from the thread
+/// table the sweep walks.
+///
+/// Name: provisional, minted 2026-12-12 (UTC) by lane ipc-full-table-overtake.
+pub(super) fn drop_revoked_outgoing_capability(
+    registry: &generational_table::Table<RendezvousPageAddress, MAXIMUM_RENDEZVOUS>,
+    t: &mut Thread,
+) {
+    t.outgoing_capability = None;
+    let Some(Wait::Rendezvous(ep, WaitRole::Sender)) = t.handshake.wait_on else {
+        return;
+    };
+    // Only compared, never dereferenced unless the queue holds it: `t` is not used again.
+    let me = core::ptr::NonNull::from(t);
+    if let Some(rendezvous) = rendezvous_in(registry, ep) {
+        rendezvous.sender_no_longer_needs_slot(me);
+    }
 }

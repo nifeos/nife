@@ -44,14 +44,15 @@ the same lines, moved out of `kernel/src/sched.rs` into `kernel/src/sched/capabi
 the same and only the path and line numbers differ.
 
 diff --git a/kernel/src/sched/capabilities.rs b/kernel/src/sched/capabilities.rs
+index 5e61e98c28..62a7c1cfcc 100644
 --- a/kernel/src/sched/capabilities.rs
 +++ b/kernel/src/sched/capabilities.rs
-@@ -121,9 +121,7 @@
+@@ -121,9 +121,7 @@ pub(super) fn delete_page_frame_capabilities_where(
      check_authority(authority)?;
      for (t, capabilities) in sched.threads.iter_mut_with_capabilities() {
          capabilities.lock().remove_matching(&matches);
 -        if matches!(t.outgoing_capability, Some(c) if matches(c.object())) {
--            t.outgoing_capability = None;
+-            drop_revoked_outgoing_capability(&sched.rendezvous_table, t);
 -        }
 +        let _ = t;
      }

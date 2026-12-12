@@ -14,7 +14,19 @@ pub(super) fn rendezvous_of(
     sched: &IpcTables,
     ep: RendezvousId,
 ) -> Option<&'static mut Rendezvous> {
-    let phys = sched.rendezvous_table.get(rendezvous_entry(ep))?.address();
+    rendezvous_in(&sched.rendezvous_table, ep)
+}
+
+/// [`rendezvous_of`] from the registry alone, for a caller that holds another field of
+/// [`IpcTables`] borrowed, such as a sweep walking the thread table. Same contract.
+///
+/// Name: provisional, minted 2026-12-12 (UTC) by lane ipc-full-table-overtake.
+#[inline(always)]
+pub(super) fn rendezvous_in(
+    registry: &generational_table::Table<RendezvousPageAddress, MAXIMUM_RENDEZVOUS>,
+    ep: RendezvousId,
+) -> Option<&'static mut Rendezvous> {
+    let phys = registry.get(rendezvous_entry(ep))?.address();
     // SAFETY: retyped exclusively for this rendezvous, its region pinned while the name resolves,
     // direct-mapped, and serialized by IPC_TABLES, which every caller holds.
     Some(unsafe { &mut *(crate::arch::mmu::phys_to_virt(phys) as *mut Rendezvous) })
