@@ -126,6 +126,7 @@ cd "$(dirname "$0")/.."
 # The `--window-image` boot spawns a 64 MiB image, minutes under TCG, so for aarch64 and riscv64 it
 # is a row of its own, `swish-check-window-<arch>` (provisional), which ci.yml's
 # `swish-check-shard` runs as a third and fourth shard; the x86_64 row is under KVM and keeps it.
+# That boot types nothing from basalt, so its rows do not run `basalt-fetch`.
 #
 # **CI runs `test` as the two `ci` rows after it** (lane maintainer/split-test-job, 2026-10-12 UTC,
 # #1930; the row names are provisional): the host pass with the aarch64 and riscv64 legs, and the
