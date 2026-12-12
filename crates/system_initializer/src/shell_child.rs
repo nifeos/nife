@@ -279,15 +279,9 @@ const NO_ROOM_FOR_A_SHELL: &[u8] =
 const COULD_NOT_BUILD_THE_CHILD: &[u8] =
     b"  swish -c: the spawn service could not build a child shell\n";
 
-/// **The region an isolated child shell is built in**, in pages (milestone 52): the child's own
-/// image's segments, then what a directory-granted native job spends beyond its program
-/// ([`DIR_JOB_REGION_PAGES`] less [`JOB_REGION_PAGES`]): its thread control block, its
-/// address-space root, the tables for the windows it touches, the mapping records of §13
-/// (capability revocation and untyped reclamation) and the caretaker that serves the directory it
-/// stands in; and the taller stack a shell keeps its own endowments on.
-///
-/// Sized from the image in hand rather than from a constant, because the shell is the largest
-/// program this boot builds and its size is not a number anyone should have to keep level here.
+/// **The region an isolated child shell is built in**, in pages (milestone 52):
+/// [`program_table::isolated_child_region_pages`] over the child's own image's segments and the
+/// taller stack a shell keeps its own endowments on.
 fn shell_child_region_pages(program: &static_elf::Elf) -> u64 {
     let image: u64 = program
         .segments()
@@ -296,5 +290,5 @@ fn shell_child_region_pages(program: &static_elf::Elf) -> u64 {
             (pages.end - pages.start) / process_builder::PAGE
         })
         .sum();
-    image + (DIR_JOB_REGION_PAGES - JOB_REGION_PAGES) + (SHELL_STACK_PAGES - CHILD_STACK_PAGES)
+    program_table::isolated_child_region_pages(image, SHELL_STACK_PAGES - CHILD_STACK_PAGES)
 }
