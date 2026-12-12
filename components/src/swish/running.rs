@@ -16,7 +16,7 @@ use super::*;
 /// what to do), DECISIONS §170): one page per pipeline stage at the bottom of [`IMAGE_WINDOW`], below
 /// the grant pages and the image, so their page tables come from [`IMAGE_TABLE_PAGES`] as the image's
 /// do.
-const ARGV_VA: u64 = IMAGE_WINDOW;
+pub(super) const ARGV_VA: u64 = IMAGE_WINDOW;
 /// **And the window a stage's grant page is written through** (milestone 205's designation half,
 /// milestone 1122 (every name travels on a page)): one page per stage, above the argv pages and
 /// below [`IMAGE_VA`], so [`IMAGE_TABLE_PAGES`] pays for these tables too.
@@ -54,7 +54,7 @@ pub(super) fn assemble_argv(cmd: &[u8], stage: usize) -> Result<Argv, Option<Err
 
 /// **A fresh one-page region and its frame, mapped read/write at `va`**, or `None` if this shell's
 /// budget cannot pay for it. What an argv and a grant page are each written on.
-fn fresh_page(va: u64) -> Option<Argv> {
+pub(super) fn fresh_page(va: u64) -> Option<Argv> {
     if !prime_image_window() {
         return None;
     }
@@ -194,7 +194,7 @@ fn grant_page(
 /// name travels on a page)). Window 0 is free, since no line is being started while a vouch is
 /// asked. `None` when the budget cannot pay for the page or the name is longer than a page
 /// carries, which [`vouched_name`](grant_plan::vouched_name) has already ruled out.
-fn name_page(name: &[u8]) -> Option<Argv> {
+pub(super) fn name_page(name: &[u8]) -> Option<Argv> {
     let page = fresh_page(SET_VA)?;
     // SAFETY: `SET_VA` is one page this shell just mapped read/write, fresh, and nothing else
     // reaches it until the frame is sent; the borrow ends before this function returns.
@@ -1328,6 +1328,8 @@ fn plain_request(
             graphics: program == Program::GraphicalTerminal,
             keyboard: false,
             held: held.is_some(),
+            // A program line never asks for an isolated child; only `swish -c` does.
+            shell_child: false,
         },
     )
 }
@@ -1354,6 +1356,7 @@ pub(super) fn drain_text_with(read: &mut dyn FnMut() -> Option<(u64, u64, u64)>)
         // contract does not define, so it would otherwise read as a malformed message rather than as
         // the one thing it is.
         if swish::was_not_spawned(w0) {
+            record_answer(w0);
             // Past the sentence's own indent: this function printed one before the first read.
             print(&swish::spawn_failure_sentence(w0)[2..]);
             return;
@@ -1615,6 +1618,17 @@ fn foreground_held(
 
 /// Report what `program`, spawned, did, in terms of the grant it was given.
 fn outcome(program: Program, e: Endowment, answer: u64) {
+    record_answer(answer);
+    swish::write_outcome(program, &e, answer, &mut print);
+}
+
+/// **Record what a spawn's answer says about the line** (milestone 52 (subshells without `fork`)):
+/// the one place a sentinel
+/// and a fault pick `Failed` or `Refused`, for [`outcome`] and for the drain that reads a
+/// byte-stream program's answer ([`drain_text_with`]). A program that declares bytes is drained
+/// rather than answered, so without this the same refusal set a status on one program and none on
+/// another, and `grep x nowhere || echo failed` said nothing about the failure.
+fn record_answer(answer: u64) {
     // **The only failure a spawned child reports back today**, which is why the sweep's stop rule
     // is honest about its reach: there is no exit status on this path, so a child that ran and did
     // the wrong thing looks to a sweep exactly like one that succeeded. See nifeos/record:notes/glob-grant.md.
@@ -1632,10 +1646,12 @@ fn outcome(program: Program, e: Endowment, answer: u64) {
         || answer == spawn_protocol::SPAWN_REFUSED_BY_MANIFEST
         || answer == spawn_protocol::SPAWN_DISPLAY_BUSY
         || answer == spawn_protocol::SPAWN_TOO_LARGE
+        || answer == spawn_protocol::SPAWN_CHILD_BELOW_ROOT
+        || answer == spawn_protocol::SPAWN_NOT_IN_A_CHILD
+        || spawn_protocol::is_not_passed(answer)
     {
         refused();
     }
-    swish::write_outcome(program, &e, answer, &mut print);
 }
 
 /// Resolve an invocation, then either refuse it at the prompt (a mismatch the manifest caught) or

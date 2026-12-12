@@ -22,6 +22,19 @@
 //! - Every activation verb, [`Activation::Vouch`] included, is open to any spawn-endpoint holder,
 //!   safe only while the owner's boot prompt is the one (§221).
 
+/// **The isolated child shell's words**, which both sides of this exchange read:
+/// [`isolated_child`](crate::isolated_child) is where they live, and every name is re-exported
+/// here so a caller reads the protocol in one place.
+pub use crate::isolated_child::{
+    SHELL_ARGUMENTS_PAGE, SHELL_CHILD_BUDGET_PAGES, SHELL_CHILD_FAILED, SHELL_CHILD_ROLE,
+    SHELL_CHILD_SLOTS, SHELL_CHILD_STARTED, SHELL_REQUEST_BADGE, SHELL_STATUS_BADGE,
+    SPAWN_CHILD_BELOW_ROOT, SPAWN_CLOCK_NOT_PASSED, SPAWN_CONFIGURATION_NOT_PASSED,
+    SPAWN_DOMAIN_NOT_PASSED, SPAWN_ENTROPY_NOT_PASSED, SPAWN_JOB_BUDGET_NOT_PASSED,
+    SPAWN_NETWORK_NOT_PASSED, SPAWN_NOT_IN_A_CHILD, SPAWN_REBOOT_NOT_PASSED, SPAWN_SYNC_NOT_PASSED,
+    ShellChildSlots, is_not_passed, is_shell_child_answer, shell_request_badge,
+    shell_request_label, shell_status_badge, shell_status_label,
+};
+
 /// The interruptible bit, packed into the high half of the page-count word so one `SEND` still
 /// carries the whole request. `mem_pages` is a small count (`memory_grant_depleter`'s ceiling is
 /// 64), so the low 32 bits hold it and this bit rides above.
@@ -193,6 +206,21 @@ const HELD_BIT: u64 = 1 << 47;
 ///
 /// Name: provisional (milestone 933's lane, 2026-10-27 UTC).
 const RELEASE_BIT: u64 = 1 << 48;
+
+/// **The request builds an isolated child shell** (milestone 52 (subshells without `fork`), DECISIONS
+/// §160 (what a subshell
+/// copies)): `swish -c '<commands>'` asked this process for a second `swish` whose endowment
+/// derives from the asking shell's. The child's budget follows as the last delegated capability,
+/// the argv frame is the one command line it will run, and the directory grant is the directory it
+/// stands in. [`SHELL_CHILD_SLOTS`] is the wiring both sides read; the caller's badge
+/// ([`shell_request_badge`]) is where its own spawns' answers go.
+///
+/// Nothing else about the request is a plan: the shell builds it from its own holdings rather than
+/// from a manifest, so [`Wiring::program_arguments`] and [`Wiring::directory_grant`] mean what they
+/// always mean and the rest of the wiring is zero.
+///
+/// Name: provisional.
+const SHELL_CHILD_BIT: u64 = 1 << 49;
 
 /// **Where a session holds the machine statistics page** (milestone 126, DECISIONS §225): `READ |
 /// GRANT`, so it can delegate it with `MACHINE_BIT` and not write it. A named slot probed at
@@ -435,9 +463,11 @@ pub enum ActivationStatus {
     /// was written; the shell names the candidates from the live table, which it reads itself.
     /// Provisional, like its number.
     Ambiguous = 13,
-    /// **The request arrived on the installer endpoint and is not one it serves** (milestone 809,
-    /// [`INSTALLER_BADGE`]): a spawn, a vouch, or a verb this side does not know. Nothing was read
-    /// past the first message and nothing was written. Provisional.
+    /// **The request arrived where it is not served**: on the installer endpoint (milestone 809,
+    /// [`INSTALLER_BADGE`]) a spawn, a vouch, or a verb this side does not know; on the spawn
+    /// endpoint any verb from an isolated child (milestone 52), since only the owner's console
+    /// (§221) edits the table there. The request's own trailing messages were read and dropped,
+    /// and nothing was written. Provisional.
     NotServedHere = 14,
     /// **A removal or a rollback would undo a row another package manager installed**
     /// (`installed_programs::can_edit`; calef's ruling of 2026-10-06 on milestone 809: a manager
@@ -825,6 +855,10 @@ pub struct Wiring {
     /// **The shell holds this job's region and its exit** (milestone 933). Two capabilities follow
     /// the interrupt pair; see `HELD_BIT`.
     pub held: bool,
+    /// **This request builds an isolated child shell** (milestone 52, DECISIONS §160): the child's
+    /// budget is the last delegated capability, and [`SHELL_CHILD_SLOTS`] says what it is given.
+    /// See `SHELL_CHILD_BIT`.
+    pub shell_child: bool,
 }
 
 /// Build the three request words from a resolved endowment's parts.
@@ -875,6 +909,9 @@ pub fn request(program_id: u64, arg: u64, mem_pages: u64, w: Wiring) -> (u64, u6
     if w.held {
         w2 |= HELD_BIT;
     }
+    if w.shell_child {
+        w2 |= SHELL_CHILD_BIT;
+    }
     (program_id, arg, w2)
 }
 
@@ -897,6 +934,7 @@ pub fn wiring(w2: u64) -> Wiring {
         graphics: w2 & GRAPHICS_BIT != 0,
         keyboard: w2 & KEYBOARD_BIT != 0,
         held: w2 & HELD_BIT != 0,
+        shell_child: w2 & SHELL_CHILD_BIT != 0,
     }
 }
 
@@ -1602,7 +1640,7 @@ mod tests {
     /// progenitor take a capability for a data word (or the reverse) and hang rather than fail.
     #[test]
     fn the_wiring_flags_do_not_collide() {
-        for m in 0u32..1 << 15 {
+        for m in 0u32..1 << 16 {
             let b = |i: u32| m & (1 << i) != 0;
             let w = Wiring {
                 interruptible: b(0),
@@ -1620,6 +1658,7 @@ mod tests {
                 graphics: b(12),
                 keyboard: b(13),
                 held: b(14),
+                shell_child: b(15),
             };
             let (_, _, w2) = request(3, 0, 64, w);
             assert_eq!(wiring(w2), w, "{w:?}");
@@ -1685,6 +1724,7 @@ mod tests {
             graphics: true,
             keyboard: true,
             held: true,
+            shell_child: true,
         };
         let (_, w1, w2) = request(3, 2, 64, all);
         assert_eq!(released_label(3, w2), None, "a spawn is never a release");
@@ -1728,6 +1768,56 @@ mod tests {
             assert_eq!(ActivationStatus::from_word(w0), status);
             assert_eq!(w1, 7);
         }
+    }
+
+    /// **A child shell's two badges name its label and no other sender's** (milestone 52,
+    /// DECISIONS §160). The service tells a child's spawn request from its final status, and both
+    /// from the undertaker's, a lease's, supervision's and an installer's by badge alone, since they
+    /// all arrive on one endpoint.
+    #[test]
+    fn a_child_shell_badge_carries_its_label_and_is_no_other_senders() {
+        for label in [0u64, 1, 7, 0xffff_ffff] {
+            assert_eq!(
+                shell_request_label(shell_request_badge(label)),
+                Some(label),
+                "{label}"
+            );
+            assert_eq!(
+                shell_status_label(shell_status_badge(label)),
+                Some(label),
+                "{label}"
+            );
+            // Each is only its own kind: a status is never read as a request.
+            assert_eq!(shell_request_label(shell_status_badge(label)), None);
+            assert_eq!(shell_status_label(shell_request_badge(label)), None);
+        }
+        let others = [
+            UNDERTAKER_BADGE,
+            LEASE_BADGE,
+            SUPERVISION_BADGE,
+            installer_badge(7),
+            0,
+        ];
+        for badge in others {
+            assert_eq!(shell_request_label(badge), None, "{badge}");
+            assert_eq!(shell_status_label(badge), None, "{badge}");
+        }
+        for label in [0u64, 7] {
+            for badge in [shell_request_badge(label), shell_status_badge(label)] {
+                assert_eq!(installer_label(badge), None, "{badge}");
+                assert_ne!(badge, UNDERTAKER_BADGE);
+                assert_ne!(badge, LEASE_BADGE);
+                assert_ne!(badge, SUPERVISION_BADGE);
+            }
+        }
+    }
+
+    /// **The child shell's argument page is a `std` program's** (milestone 52). The child is native,
+    /// so nothing links the two crates; this holds the numbers together, which is what lets the
+    /// test the shell reads a line the same way a `std` program does.
+    #[test]
+    fn the_child_shell_arguments_page_is_a_std_programs() {
+        assert_eq!(SHELL_ARGUMENTS_PAGE, std_runtime_contract::ARGS_PAGE);
     }
 
     /// **The installer endpoint's badge names its job and no other sender's** (milestone 809), and
@@ -1780,9 +1870,20 @@ mod tests {
             SPAWN_INTERFACE_UNKNOWN,
             SPAWN_TOO_LARGE,
             SPAWN_NO_MEMORY,
+            SPAWN_CHILD_BELOW_ROOT,
+            SPAWN_NOT_IN_A_CHILD,
+            SHELL_CHILD_STARTED,
+            SPAWN_CLOCK_NOT_PASSED,
+            SPAWN_DOMAIN_NOT_PASSED,
+            SPAWN_CONFIGURATION_NOT_PASSED,
+            SPAWN_ENTROPY_NOT_PASSED,
+            SPAWN_NETWORK_NOT_PASSED,
+            SPAWN_JOB_BUDGET_NOT_PASSED,
+            SPAWN_REBOOT_NOT_PASSED,
+            SPAWN_SYNC_NOT_PASSED,
         ];
         for (i, a) in all.iter().enumerate() {
-            assert!(*a > u64::MAX - 12, "{a:#x}");
+            assert!(*a > u64::MAX - 23, "{a:#x}");
             for b in &all[i + 1..] {
                 assert_ne!(a, b);
             }

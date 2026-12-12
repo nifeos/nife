@@ -160,7 +160,45 @@ pub(super) struct SpawnEndpoint {
     /// badge names its entry and no two live jobs share one. Forgotten at the job's reap, which is
     /// when nothing holds the badge any more.
     resolving: [Option<u64>; domain_name_resolution_contract::MAXIMUM_GRANTS],
+    /// **The isolated child shells alive now** (milestone 52, DECISIONS §160), by label: what the
+    /// service keeps between a child's start and its reap, so a request from it is answered where
+    /// its own shell is reading.
+    children: [Option<ShellChildRoute>; SHELL_CHILDREN_MAXIMUM],
 }
+
+/// **One live isolated child shell** (milestone 52 (subshells without `fork`), DECISIONS §160 (what a
+/// subshell copies)): the service's side of the
+/// conversation with `swish -c`'s child, from the build that starts it to the reap that ends it.
+///
+/// Name: provisional.
+pub(super) struct ShellChildRoute {
+    /// The child's label: what its badged spawn and status copies carry, and what its death is
+    /// reported under.
+    pub(super) label: u64,
+    /// **The service's own capability on the child's result endpoint**, minted from the child's
+    /// region. Every program the child runs is answered here, and nothing the child holds can
+    /// answer on it: the child's copy is `READ` alone. Deleted at the child's reap, which is what
+    /// reclaims the endpoint with the region. `None` between the route being reserved and the
+    /// endpoint being minted, which is one build's length.
+    pub(super) inner: Option<u64>,
+    /// **Where the child's own answer goes**: the parent shell's result endpoint.
+    pub(super) outer: u64,
+    /// **Whether the child already said how its line ended.** Its status is answered once; a child
+    /// reaped after reporting is not answered again, or the parent's next `receive` would take this
+    /// child's second word for another command's.
+    pub(super) answered: bool,
+    /// **Whether the child stands below the root of the tree this service holds.** Every caretaker
+    /// is built by descending from that root, so a directory grant from a child below it would be
+    /// resolved in the root's tree: the wrong directory, silently. Refused instead
+    /// ([`spawn_protocol::SPAWN_CHILD_BELOW_ROOT`]).
+    pub(super) below_root: bool,
+}
+
+/// **How many isolated child shells may be alive at once.** Each holds its own region of the job
+/// pool (a shell's image is the largest this boot builds) and one of the service's slots, so the
+/// count is small on purpose. A line's parent waits for its child, so one shell holds one child;
+/// this many is a boot whose sessions each isolate.
+const SHELL_CHILDREN_MAXIMUM: usize = 4;
 
 /// **What the spawn loop does with `net_stack`'s lease** (milestone 1180 (the boot takes its DHCP
 /// lease when it comes)): where it says so, and the resolver the lease's name server starts.
@@ -211,7 +249,104 @@ impl SpawnEndpoint {
             resolver: None,
             lease,
             resolving: [None; domain_name_resolution_contract::MAXIMUM_GRANTS],
+            children: core::array::from_fn(|_| None),
         }
+    }
+
+    /// **Reserve the route for the isolated child labeled `label`**, whose parent reads `outer`
+    /// (milestone 52). Reserved before anything is built, so a child that starts is always one this
+    /// service can answer for; [`fill_child`](SpawnEndpoint::fill_child) gives it the result
+    /// endpoint it was minted. `false` with [`SHELL_CHILDREN_MAXIMUM`] children already alive.
+    pub(super) fn hold_child(&mut self, label: u64, outer: u64, below_root: bool) -> bool {
+        let route = ShellChildRoute {
+            label,
+            inner: None,
+            outer,
+            answered: false,
+            below_root,
+        };
+        match self.children.iter_mut().find(|c| c.is_none()) {
+            Some(slot) => {
+                *slot = Some(route);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// **Give the reserved route for `label` the result endpoint `inner`** minted from the child's
+    /// region. Nothing else may hold this capability: it is what reclaims the endpoint at the
+    /// child's reap.
+    pub(super) fn fill_child(&mut self, label: u64, inner: u64) {
+        if let Some(route) = self
+            .children
+            .iter_mut()
+            .flatten()
+            .find(|r| r.label == label)
+        {
+            route.inner = Some(inner);
+        }
+    }
+
+    /// **Forget the isolated child labeled `label`**: at its reap, or for one that never started.
+    /// Its parent is answered [`spawn_protocol::SHELL_CHILD_FAILED`] unless the child reported
+    /// first, so no parent waits on a word that will never come, and the service's copy of the
+    /// child's result endpoint goes, which is what reclaims it.
+    pub(super) fn forget_child(&mut self, label: u64) {
+        let Some(at) = self
+            .children
+            .iter()
+            .position(|c| c.as_ref().is_some_and(|r| r.label == label))
+        else {
+            return;
+        };
+        let Some(route) = self.children[at].take() else {
+            return;
+        };
+        if !route.answered {
+            send(route.outer, spawn_protocol::SHELL_CHILD_FAILED, 0, 0);
+        }
+        if let Some(inner) = route.inner {
+            capability_delete(inner);
+        }
+    }
+
+    /// **The isolated child whose request badge is `badge`**, if this service started it and has
+    /// not reaped it. A badge from a child it never started, or one already reaped, has no route.
+    pub(super) fn child_of(&self, badge: u64) -> Option<&ShellChildRoute> {
+        let label = spawn_protocol::shell_request_label(badge)?;
+        self.children.iter().flatten().find(|r| r.label == label)
+    }
+
+    /// **Where a request from `badge` is answered**: the boot shell's own result endpoint for the
+    /// unbadged shell, and the child's own for a request the child labeled (milestone 52). `None`
+    /// for a badge that is neither, which no honest sender uses.
+    pub(super) fn answer_for(&self, badge: u64, shell_results: u64) -> Option<u64> {
+        if badge == 0 {
+            return Some(shell_results);
+        }
+        self.child_of(badge).and_then(|r| r.inner)
+    }
+
+    /// **The isolated child labeled `label` reported `status`** (milestone 52): answer its parent
+    /// once, so that the reap which follows sends no second word. `false` for a label no live
+    /// child carries, or one that has already answered, which is nothing to answer. A word that
+    /// is not a status ([`spawn_protocol::is_shell_child_answer`]) is passed on as
+    /// [`spawn_protocol::SHELL_CHILD_FAILED`]: the parent skips any word that is not a status, so
+    /// forwarding it would leave the parent waiting for an answer that has already been spent.
+    pub(super) fn child_status(&mut self, label: u64, status: u64) -> bool {
+        let Some(route) = self
+            .children
+            .iter_mut()
+            .flatten()
+            .find(|r| r.label == label && !r.answered)
+        else {
+            return false;
+        };
+        route.answered = true;
+        let outer = route.outer;
+        send(outer, forwarded_status(status), 0, 0);
+        true
     }
 
     /// **Grant job `label` a resolver badge for `zone`** (milestone 892), and return a fresh badged
@@ -341,6 +476,12 @@ impl SpawnEndpoint {
         self.replies.iter().any(Option::is_none)
     }
 
+    /// Whether another isolated child may be started: a route has somewhere to be filed
+    /// (milestone 52).
+    pub(super) fn has_child_room(&self) -> bool {
+        self.children.iter().any(Option::is_none)
+    }
+
     /// The reply endpoint of the installer holder labeled `label`, and the name its rows are
     /// recorded under, if it is alive.
     pub(super) fn reply_for(&self, label: u64) -> Option<(u64, &'static str)> {
@@ -395,6 +536,11 @@ impl SpawnEndpoint {
     /// and the window is free. An installer holder's reply endpoint goes with it, and a request it
     /// was in the middle of is abandoned. `job_undertaker` says so for a job it collected; the
     /// shell says so, with a release request, for a job it held (milestone 933 (every job is built the way a supervised job is)).
+    ///
+    /// **A reaped isolated child answers its parent** (milestone 52): one that reported first was
+    /// answered then, and one that died without a word is answered
+    /// [`spawn_protocol::SHELL_CHILD_FAILED`], because a parent waiting for a status it will never
+    /// get would park for the rest of the session.
     pub(super) fn reaped(&mut self, label: u64) {
         if let Some(w) = self.windows.reaped(label) {
             unbind(self.files, &mut self.windows, w);
@@ -410,6 +556,7 @@ impl SpawnEndpoint {
                 *r = None;
             }
         }
+        self.forget_child(label);
         if spawn_protocol::installer_label(self.serving) == Some(label) {
             self.abandoned = true;
         }
@@ -931,11 +1078,23 @@ pub(super) fn endowed_image(
     }
 }
 
+/// **The word a child's parent is sent for the child's reported `status`**: the status itself when
+/// it is one ([`spawn_protocol::is_shell_child_answer`]), and
+/// [`spawn_protocol::SHELL_CHILD_FAILED`] for any other word, which the parent would skip.
+const fn forwarded_status(status: u64) -> u64 {
+    if spawn_protocol::is_shell_child_answer(status) {
+        status
+    } else {
+        spawn_protocol::SHELL_CHILD_FAILED
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use moho_abi::interfaces_note::{DeclaredInterface, InterfacesNote, note_size_bytes};
+    use program_table::spawn_protocol::{SHELL_CHILD_FAILED, is_shell_child_answer};
 
-    use super::serves_declared_interfaces;
+    use super::{forwarded_status, serves_declared_interfaces};
     extern crate std;
     use std::vec;
     use std::vec::Vec;
@@ -1228,5 +1387,18 @@ mod tests {
             .as_bytes()
             .to_vec();
         assert_eq!(refusal(&image(&note), moho_abi::VERSION), Ok(()));
+    }
+
+    /// A child's status reaches its parent as sent, and any other word as a failure: the parent's
+    /// wait skips a word that is not a status, so passing one on would leave it waiting.
+    #[test]
+    fn a_child_status_that_is_not_one_is_forwarded_as_failed() {
+        for status in 0..=2 {
+            assert_eq!(forwarded_status(status), status);
+        }
+        for word in [3, 255, u64::MAX - 1, u64::MAX] {
+            assert!(!is_shell_child_answer(word));
+            assert_eq!(forwarded_status(word), SHELL_CHILD_FAILED);
+        }
     }
 }

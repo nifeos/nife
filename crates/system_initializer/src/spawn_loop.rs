@@ -218,43 +218,54 @@ pub(super) fn spawn_service(
 
 /// What the spawn service loop carries from one request to the next: the progenitor's remaining
 /// authority, the boot's measured images, and the two pieces of state a request can change.
-struct Service<'a> {
-    c: Channels,
-    progs: &'a [Option<static_elf::Elf<'a>>; program_table::PROGRAM_COUNT],
-    absent: &'a [bool; program_table::PROGRAM_COUNT],
-    care: Caretakers,
-    discipline: SessionDiscipline,
-    fs_scoped: bool,
+///
+/// Its fields are `pub(super)` because the isolated child's build
+/// ([`shell_child`](crate::shell_child)), which reads most of them, is in a child file of this
+/// module: the one request this service answers from no manifest.
+pub(super) struct Service<'a> {
+    pub(super) c: Channels,
+    pub(super) progs: &'a [Option<static_elf::Elf<'a>>; program_table::PROGRAM_COUNT],
+    pub(super) absent: &'a [bool; program_table::PROGRAM_COUNT],
+    pub(super) care: Caretakers,
+    pub(super) discipline: SessionDiscipline,
+    pub(super) fs_scoped: bool,
     /// Whether the file page is mapped here yet, for the installed-programs table (first image
     /// request).
-    fs_mapped: bool,
+    pub(super) fs_mapped: bool,
     /// Whether the second mounted tree's pool is mapped here yet, for zeroing a window between jobs.
-    disk_mapped: bool,
+    pub(super) disk_mapped: bool,
     /// The spawn endpoint, its reaped messages, and the windows they free (milestone 685 (a job is
     /// finished when its memory is back)).
-    spawn: SpawnEndpoint,
+    pub(super) spawn: SpawnEndpoint,
 }
 
 /// A directory grant's two data messages: the caretaker's words, then the child's.
 type GrantWords = ((u64, u64, u64), (u64, u64, u64));
 
 /// One spawn request as read off the endpoint, in protocol order: its words, its data messages,
-/// its frames, and every capability the shell delegated with it.
-struct Request {
-    w0: u64,
-    badge: u64,
-    arg: u64,
-    mem_pages: u64,
-    wiring: spawn_protocol::Wiring,
-    interruptible: bool,
-    prog: Option<Program>,
-    grant: Option<GrantWords>,
-    frames: Option<Frames>,
-    args_seen: Option<u64>,
+/// its frames, and every capability the shell delegated with it. `pub(super)` for
+/// [`shell_child`](crate::shell_child)'s sake, which reads the same request.
+pub(super) struct Request {
+    pub(super) w0: u64,
+    pub(super) badge: u64,
+    pub(super) arg: u64,
+    pub(super) mem_pages: u64,
+    pub(super) wiring: spawn_protocol::Wiring,
+    pub(super) interruptible: bool,
+    pub(super) prog: Option<Program>,
+    pub(super) grant: Option<GrantWords>,
+    pub(super) frames: Option<Frames>,
+    pub(super) args_seen: Option<u64>,
     /// A directory grant's page as the shell sent it, mapped read-only (`spawn_protocol::DIRECTORY_GRANT_BIT`).
-    grant_seen: Option<u64>,
-    delegated: Delegated,
-    presented: bool,
+    pub(super) grant_seen: Option<u64>,
+    pub(super) delegated: Delegated,
+    pub(super) presented: bool,
+    /// **Where this request is answered** (milestone 52 (subshells without `fork`)): the boot shell's
+    /// result endpoint for the
+    /// unbadged shell, and an isolated child's own for the programs it runs. Every answer a job's
+    /// output, a spawn's failure and a death reach goes here, so a child's jobs never write on the
+    /// endpoint its parent is waiting on.
+    pub(super) answer: u64,
 }
 
 impl Request {
@@ -262,54 +273,6 @@ impl Request {
     /// routes there as well, to be refused rather than half-endowed.
     fn graphical(&self) -> bool {
         self.wiring.graphics || self.prog == Some(Program::GraphicalTerminal)
-    }
-}
-
-/// The capabilities the shell delegated with a request, each `None` when it was not promised or
-/// did not arrive.
-struct Delegated {
-    job_ut: Option<u64>,
-    job_fr: Option<u64>,
-    /// A held job's region and the endpoint its exit arrives on (milestone 933 (every job is built the way a supervised job is)), both the shell's
-    /// own; `None` when the request did not promise them or they did not arrive.
-    held: Option<(u64, u64)>,
-    /// The shell's budget narrowed to `ENUMERATE`, for a held job whose program declares a share
-    /// view (`spawn_protocol::held_shares`), in place of the progenitor's pool.
-    share: Option<u64>,
-    sink: Option<u64>,
-    source: Option<u64>,
-    diagnostics: Option<u64>,
-    screen: Option<u64>,
-    budget: Option<u64>,
-    machine_page: Option<u64>,
-}
-
-impl Delegated {
-    /// Every capability that arrived, in protocol order.
-    fn arrived(&self) -> impl Iterator<Item = u64> {
-        [
-            self.job_ut,
-            self.job_fr,
-            self.held.map(|(region, _)| region),
-            self.held.map(|(_, exit)| exit),
-            self.share,
-            self.sink,
-            self.source,
-            self.diagnostics,
-            self.screen,
-            self.budget,
-            self.machine_page,
-        ]
-        .into_iter()
-        .flatten()
-    }
-
-    /// Delete the progenitor's copy of each, built or not: the child and the shell hold their
-    /// own, and the progenitor's table must not fill across a long session.
-    fn release(&self) {
-        for s in self.arrived() {
-            capability_delete(s);
-        }
     }
 }
 
@@ -384,6 +347,33 @@ impl Wants {
     }
 }
 
+impl Wants {
+    /// **The first service authority these declare, as the word that refuses it to a child**
+    /// (milestone 52 (subshells without `fork`)), or `None` when they declare none. The machine
+    /// page is not among them: the requesting shell delegates it, and a child holds none to send.
+    /// The console's input is the owner's and is refused in `answer` with its own word.
+    const fn not_passed(self) -> Option<u64> {
+        let refusals = [
+            (self.clock, spawn_protocol::SPAWN_CLOCK_NOT_PASSED),
+            (self.domain, spawn_protocol::SPAWN_DOMAIN_NOT_PASSED),
+            (self.config, spawn_protocol::SPAWN_CONFIGURATION_NOT_PASSED),
+            (self.entropy, spawn_protocol::SPAWN_ENTROPY_NOT_PASSED),
+            (self.network, spawn_protocol::SPAWN_NETWORK_NOT_PASSED),
+            (self.share, spawn_protocol::SPAWN_JOB_BUDGET_NOT_PASSED),
+            (self.reboot, spawn_protocol::SPAWN_REBOOT_NOT_PASSED),
+            (self.sync, spawn_protocol::SPAWN_SYNC_NOT_PASSED),
+        ];
+        let mut i = 0;
+        while i < refusals.len() {
+            if refusals[i].0 {
+                return Some(refusals[i].1);
+            }
+            i += 1;
+        }
+        None
+    }
+}
+
 /// A package manager's installer and reply endpoints, its catalog page, and whether each of the
 /// two that its manifest declared failed.
 type PackageParts = (Option<(u64, u64)>, Option<u64>, bool, bool);
@@ -402,20 +392,20 @@ type StdParts = (
 
 /// The capabilities a normal job's directory grant and sync-only grant were wired from: its label,
 /// its window, the bound or caretaker channel, and what the child is handed in slot 0 and slot 8.
-struct DirWiring {
-    label: u64,
-    window: Option<u64>,
-    channel: Option<Fs>,
-    narrowed: Option<u64>,
-    dir_failed: bool,
-    sync_ep: Option<u64>,
-    sync_failed: bool,
+pub(super) struct DirWiring {
+    pub(super) label: u64,
+    pub(super) window: Option<u64>,
+    pub(super) channel: Option<Fs>,
+    pub(super) narrowed: Option<u64>,
+    pub(super) dir_failed: bool,
+    pub(super) sync_ep: Option<u64>,
+    pub(super) sync_failed: bool,
     /// Whether `narrowed` is the machine's index store rather than a directory the line named
     /// (milestone 801 (packages over the internet)).
-    index_store: bool,
+    pub(super) index_store: bool,
     /// Whether `window` is the second mounted tree's (milestone 834) rather than the file
     /// service's, which is the pool it goes back to.
-    mounted: bool,
+    pub(super) mounted: bool,
 }
 
 /// A native child's endowment: its in-order capabilities, its named slots, and its mappings.
@@ -469,6 +459,13 @@ impl Service<'_> {
         // its pages are in the job pool before anything is split from it. Its answer is read
         // again by a launch, which a session still held refuses.
         self.c.screen.retire_ended_session();
+        // **An isolated child's last word** (milestone 52): its status, which is its parent's
+        // answer. Asked first, because it is a whole request in one message: the child sends it and
+        // exits, and nothing else it sends wears this badge.
+        if let Some(label) = spawn_protocol::shell_status_label(badge) {
+            self.spawn.child_status(label, w0);
+            return;
+        }
         // An installer endpoint's request (§270 (a package manager holds an installer endpoint, not
         // the spawn endpoint)): nothing past this first message is read, and the answer goes to the
         // holder's own reply endpoint, because the shell is reading `result_ep` meanwhile.
@@ -490,9 +487,27 @@ impl Service<'_> {
             self.spawn.reaped(label);
             return;
         }
+        // An isolated child's request is answered where that child reads, not on the endpoint its
+        // parent is waiting on (milestone 52).
+        let answering = self.spawn.answer_for(badge, result_ep).unwrap_or(result_ep);
         // An edit to the installed-programs table, not a spawn: asked first, because under this bit
         // no other bit of word 2 means anything.
         if let Some(verb) = spawn_protocol::activation(w1, w2) {
+            // **Only the owner's console edits the table here** (DECISIONS §221 (the boot prompt is
+            // the owner's console)): the boot shell is the one unbadged holder of this endpoint. An
+            // isolated child holds a badged copy (milestone 52), and its vouch, install, removal,
+            // rollback or approval is read to its end and answered `NotServedHere`, as the
+            // installer endpoint answers a verb it does not serve, with nothing written.
+            if badge != 0 {
+                drain(&mut self.spawn, Some(verb), w0);
+                let (r0, r1, r2) = spawn_protocol::activation_reply(
+                    spawn_protocol::ActivationStatus::NotServedHere,
+                    0,
+                    0,
+                );
+                send(answering, r0, r1, r2);
+                return;
+            }
             let answer = activate(
                 verb,
                 w0,
@@ -513,7 +528,7 @@ impl Service<'_> {
             );
             // Only a vouch arrives here, and a vouch's answer names no member and no holder.
             let (r0, r1, r2) = spawn_protocol::activation_reply(answer.status, answer.live, 0);
-            send(result_ep, r0, r1, r2);
+            send(answering, r0, r1, r2);
             return;
         }
         let req = self.read_request((w0, w1, w2), badge);
@@ -527,6 +542,33 @@ impl Service<'_> {
     /// job or a normal one. The delegated capabilities are [`serve`](Service::serve)'s to release
     /// afterwards, so a path here may return at any point.
     fn answer(&mut self, req: &Request) {
+        // **The isolated child** (milestone 52 (subshells without `fork`), DECISIONS §160 (what a
+        // subshell copies)): its own builder, because it is
+        // endowed from this service's holdings rather than from a manifest.
+        if req.wiring.shell_child {
+            self.spawn_shell_child(req);
+            return;
+        }
+        // **A directory grant from a child that stands below the tree root** (milestone 52): every
+        // caretaker is built by descending from that root, so the grant would name things in the
+        // root's tree rather than the child's. Refused before anything is built, and the child's
+        // shell prints it as a refusal of the line.
+        if req.wiring.directory_grant
+            && self.spawn.child_of(req.badge).is_some_and(|r| r.below_root)
+        {
+            send(req.answer, spawn_protocol::SPAWN_CHILD_BELOW_ROOT, 0, 0);
+            return;
+        }
+        // **What only the owner's console is given** (DECISIONS §221 (the boot prompt is the
+        // owner's console), milestone 52): a graphical terminal session, and a program whose
+        // manifest declares the console's input. Each reaches the keyboard the person types on,
+        // which a child's parent did not hold for it. Refused before anything is laid or built.
+        if spawn_protocol::shell_request_label(req.badge).is_some()
+            && (req.graphical() || req.prog.is_some_and(|p| p.manifest().console_input))
+        {
+            send(req.answer, spawn_protocol::SPAWN_NOT_IN_A_CHILD, 0, 0);
+            return;
+        }
         let loaded = self.lay_image(req);
 
         if req.graphical() {
@@ -549,6 +591,16 @@ impl Service<'_> {
                 .map(Buildable::Parsed)
         };
 
+        // **A child holds no service authority** (milestone 52 (subshells without `fork`), ruled
+        // 2026-12-12 (UTC)): what it does not hold it cannot reach, so a job it asks for whose
+        // manifest declares one is refused, naming the first, before anything is built. A pass
+        // list on `swish -c` is the planned way to give a child some (nifeos/nife#4771).
+        if spawn_protocol::shell_request_label(req.badge).is_some()
+            && let Some(word) = Wants::of(job.manifest).not_passed()
+        {
+            send(req.answer, word, 0, 0);
+            return;
+        }
         if req.interruptible {
             // An image is never interruptible, so only the sentinel word can be due here.
             let elf = match program {
@@ -617,6 +669,9 @@ impl Service<'_> {
             receive(run_unvouched);
             true
         };
+        let answer = spawn
+            .answer_for(badge, self.c.result_ep)
+            .unwrap_or(self.c.result_ep);
         Request {
             w0,
             badge,
@@ -631,6 +686,7 @@ impl Service<'_> {
             grant_seen,
             delegated,
             presented,
+            answer,
         }
     }
 
@@ -676,12 +732,14 @@ impl Service<'_> {
     /// `machine_statistics` nor `interruptible`. A manifest that declared one would refuse every launch.
     fn launch_graphical_terminal(&mut self, req: &Request) {
         let Channels {
-            result_ep,
             own_ut,
             jobs_ut,
             boot_terminal,
             ..
         } = self.c;
+        // Only the boot shell reaches here: a child's request is refused in `answer`
+        // (milestone 52).
+        let result_ep = req.answer;
         let graphical_terminal_capabilities = &self.c.screen;
         let Request { prog, wiring, .. } = *req;
         let malformed = prog != Some(Program::GraphicalTerminal)
@@ -846,9 +904,9 @@ impl Service<'_> {
 
     /// Build and start an interruptible job from the shell's own job untyped, and answer it.
     fn spawn_interruptible(&self, req: &Request, elf: Option<&static_elf::Elf>, failure: u64) {
-        let Channels {
-            result_ep, own_ut, ..
-        } = self.c;
+        let own_ut = self.c.own_ut;
+        // The requester's endpoint: the boot shell's, or an isolated child's own (milestone 52).
+        let result_ep = req.answer;
         // Built from the shell's job untyped with only the job frame mapped: it reports through the
         // frame, and `SPAWN_OK` is the shell's go-ahead to start watching it.
         let built = match (elf, req.delegated.job_ut, req.delegated.job_fr) {
@@ -925,7 +983,11 @@ impl Service<'_> {
                 false => m.index_store.rights().map(ActivationGrant::IndexStore),
             })
             .filter(|_| std_layout && !req.wiring.directory_grant && req.badge == 0);
-        let dir = self.wire_directory(req, manifest, region, (wants.sync, store));
+        // **The job's label, minted before anything is wired**: the caretaker's window and the
+        // supervision capability both hang off it, and an isolated child mints its own before it
+        // asks for the same wiring (milestone 52).
+        let label = self.spawn.label();
+        let dir = self.wire_directory(req, manifest, region, label, (wants.sync, store));
         let sources_page = match (dir.index_store, region) {
             (true, Some(r)) => copy_text(own_ut, r, self.c.index_sources),
             _ => None,
@@ -1031,12 +1093,15 @@ impl Service<'_> {
     }
 
     /// **The console input of a `std` job that declares it, and whether it went without.** A
-    /// quiet job's keystrokes are its session's, so it gets none.
+    /// quiet job's keystrokes are its session's, so it gets none. A job an isolated child asked for
+    /// is never given it (milestone 52): `answer` refuses that request first, and this fails the
+    /// spawn rather than grant the keyboard should a later path reach here.
     fn console_input(&self, req: &Request, wants: &Wants, std_layout: bool) -> (Option<u64>, bool) {
         let quiet = req.delegated.screen.is_some() || (req.wiring.held && req.wiring.screen);
         let wants_stdin = std_layout && wants.console_input && !quiet;
+        let owner = spawn_protocol::shell_request_label(req.badge).is_none();
         let badge = u64::from(moho_abi::terminal::Badge::STDIN);
-        let stdin = wants_stdin
+        let stdin = (wants_stdin && owner)
             .then(|| badged(self.c.boot_terminal, badge).ok())
             .flatten();
         (stdin, wants_stdin && stdin.is_none())
@@ -1046,7 +1111,7 @@ impl Service<'_> {
     /// asking the kernel)). No label, no build: a job not recognized at its reap would hold its
     /// window for the rest of the boot. A held job is supervised on the shell's endpoint, with the
     /// same label. `None` for a screen-narrowed job, whose supervisor is the shell's own.
-    fn supervision(&self, req: &Request, label: u64) -> Option<u64> {
+    pub(super) fn supervision(&self, req: &Request, label: u64) -> Option<u64> {
         if req.delegated.screen.is_some() {
             return None;
         }
@@ -1212,11 +1277,12 @@ impl Service<'_> {
     /// badge where the server enforces grants itself or build a caretaker otherwise, and say whether
     /// a declared grant failed. The window is held until the job's reap. See
     /// `nifeos/record:notes/system-initializer/the-spawn-service.md`, "A normal job's region and grants".
-    fn wire_directory(
+    pub(super) fn wire_directory(
         &mut self,
         req: &Request,
         manifest: Option<moho_abi::grant::Manifest>,
         region: Option<u64>,
+        label: u64,
         (wants_sync, store): (bool, Option<ActivationGrant>),
     ) -> DirWiring {
         let Channels {
@@ -1245,11 +1311,10 @@ impl Service<'_> {
                 region,
                 tree,
                 (care_words, rest, p.set()),
-                wants_sync,
+                (label, wants_sync),
             );
         }
         let spawn = &mut self.spawn;
-        let label = spawn.label();
         // Only a server that enforces bindings itself can bind the index store: its path is longer
         // than a caretaker's name.
         let index_store = !wiring.directory_grant && self.fs_scoped && store.is_some();
@@ -1334,10 +1399,9 @@ impl Service<'_> {
         region: Option<u64>,
         tree: Fs,
         (care_words, name, set): ((u64, u64, u64), &[u8], &[u8]),
-        wants_sync: bool,
+        (label, wants_sync): (u64, bool),
     ) -> DirWiring {
         let own_ut = self.c.own_ut;
-        let label = self.spawn.label();
         let window = self.spawn.until_reaped(|s| s.disk_windows.take(label));
         let channel =
             window.and_then(|w| mounted_job_channel(tree, w, own_ut, &mut self.disk_mapped));
@@ -1377,7 +1441,7 @@ impl Service<'_> {
                 .sink
                 .or(default_screen)
                 .or(held_output)
-                .unwrap_or(self.c.result_ep),
+                .unwrap_or(req.answer),
             moho_abi::rights::WRITE,
         )
     }
@@ -1685,7 +1749,8 @@ impl Service<'_> {
         failure: (u64, u64, u64),
         left: JobLeftovers,
     ) {
-        let result_ep = self.c.result_ep;
+        // The requester's endpoint: the boot shell's, or an isolated child's own (milestone 52).
+        let result_ep = req.answer;
         let JobLeftovers {
             tcb,
             dir,
@@ -1793,91 +1858,6 @@ impl Service<'_> {
         if !ok && let Some(ep) = req.delegated.diagnostics {
             send(ep, moho_abi::byte_sink::end_of_stream(), 0, 0);
         }
-    }
-}
-
-/// Receive the capabilities a request delegated, in protocol order (the interrupt pair, sink,
-/// source, diagnostics, the screen-narrowed tail's completion endpoint of §106, the `--mem` budget,
-/// the machine page), each only if it was promised, so both sides stay in lockstep.
-fn receive_delegated(
-    spawn: &mut SpawnEndpoint,
-    wiring: spawn_protocol::Wiring,
-    (mem_pages, prog): (u64, Option<Program>),
-) -> Delegated {
-    let interruptible = wiring.interruptible;
-    let (job_ut, job_fr) = if interruptible {
-        (
-            opt_capability(spawn.receive_capability().1),
-            opt_capability(spawn.receive_capability().1),
-        )
-    } else {
-        (None, None)
-    };
-    // A held job's region and exit come right after the interrupt pair (milestone 933), and a share
-    // view after them for a program that declares one.
-    let held = if wiring.held {
-        let region = opt_capability(spawn.receive_capability().1);
-        let exit = opt_capability(spawn.receive_capability().1);
-        match (region, exit) {
-            (Some(r), Some(e)) => Some((r, e)),
-            (r, e) => {
-                // Half a pair is a malformed request: give back what arrived, build nothing.
-                for c in [r, e].into_iter().flatten() {
-                    capability_delete(c);
-                }
-                None
-            }
-        }
-    } else {
-        None
-    };
-    let share = if wiring.held && prog.is_some_and(spawn_protocol::held_shares) {
-        opt_capability(spawn.receive_capability().1)
-    } else {
-        None
-    };
-    let sink = if wiring.sink {
-        opt_capability(spawn.receive_capability().1)
-    } else {
-        None
-    };
-    let source = if wiring.source {
-        opt_capability(spawn.receive_capability().1)
-    } else {
-        None
-    };
-    let diagnostics = if wiring.diagnostics {
-        opt_capability(spawn.receive_capability().1)
-    } else {
-        None
-    };
-    // A held job's `SCREEN_BIT` only picks its output; its exit endpoint is the held one.
-    let screen = if wiring.screen && !wiring.held {
-        opt_capability(spawn.receive_capability().1)
-    } else {
-        None
-    };
-    let budget = if mem_pages > 0 {
-        opt_capability(spawn.receive_capability().1)
-    } else {
-        None
-    };
-    let machine_page = if wiring.machine {
-        opt_capability(spawn.receive_capability().1)
-    } else {
-        None
-    };
-    Delegated {
-        job_ut,
-        job_fr,
-        held,
-        share,
-        sink,
-        source,
-        diagnostics,
-        screen,
-        budget,
-        machine_page,
     }
 }
 

@@ -528,19 +528,46 @@ fn a_program_that_hears_words_is_planned_whatever_its_words_are() {
     );
 }
 
-// ---- the isolation form's reserved spelling: a subshell without `fork` ----
+// ---- the isolation form: `swish -c` with its one command line ----
 
-/// `swish -c ls` is not "no such program": the spelling is reserved for the isolated child and the
-/// refusal says so, until the child exists.
+/// **`swish -c` names a program and a whole command line after it.** The shell reads the tail
+/// before it splits the line, so a pipeline meant for the child is not split for the parent, and
+/// the operand reader takes the quotes off exactly once.
 #[test]
-fn the_isolation_form_is_reserved_and_says_it_is_not_built() {
-    let CommandLine::Run(r) = parse(b"swish -c ls") else {
-        panic!()
-    };
-    assert_eq!(plan(&r, WITH_DIRECTORY), Err(Error::IsolationNotBuilt));
-    // And nothing else is reserved: an unknown word is still just unknown.
-    let CommandLine::Run(r) = parse(b"swishy -c ls") else {
-        panic!()
-    };
-    assert_eq!(plan(&r, WITH_DIRECTORY), Err(Error::NoSuchProgram));
+fn the_isolation_form_carries_one_whole_command_line() {
+    let tail = isolate_tail(b"swish -c 'echo a | wc'").expect("the line does not name swish");
+    assert_eq!(tail, b"-c 'echo a | wc'");
+    assert_eq!(isolate_operand(tail), Ok(&b"echo a | wc"[..]));
+    // A quoted first word still names the child, and another word is another command.
+    assert_eq!(isolate_tail(b"'swish' -c date"), Some(&b"-c date"[..]));
+    assert_eq!(isolate_tail(b"swishy -c ls"), None);
+    assert_eq!(isolate_tail(b"echo swish"), None);
+}
+
+/// **A line inside a line keeps its own quotes**: the child's line is parsed by the child, so a
+/// quoted word in it survives the parent's reading. `swish -c 'swish -c "echo nested"'` is the
+/// nested form, one word for the child and then one word for the grandchild it refuses to start.
+#[test]
+fn a_quoted_word_inside_the_quoted_line_survives_the_parent() {
+    let tail = isolate_tail(b"swish -c 'swish -c \"echo nested\"'").expect("the line names swish");
+    let inner = isolate_operand(tail).expect("one quoted word");
+    assert_eq!(inner, b"swish -c \"echo nested\"");
+    assert_eq!(
+        isolate_operand(&inner[b"swish ".len()..]),
+        Ok(&b"echo nested"[..])
+    );
+}
+
+/// **A quote refusal in `swish -c`'s operand points at the quote in the tail**, past the space
+/// before `-c` and the spaces after it, so the prompt's caret lands under the byte that is wrong.
+#[test]
+fn a_quote_the_isolated_line_never_closes_is_reported_where_it_opens() {
+    assert_eq!(
+        isolate_operand(b"  -c   'date"),
+        Err(Error::UnclosedQuote { offset: 7 })
+    );
+    assert_eq!(
+        isolate_operand(b"-c 'date"),
+        Err(Error::UnclosedQuote { offset: 3 })
+    );
 }

@@ -981,6 +981,8 @@ fn spawn_stage(
         graphics: false,
         keyboard: false,
         held: false,
+        // A pipeline stage never asks for an isolated child; only `swish -c` does.
+        shell_child: false,
     };
     let (w0, w1, w2) = spawn_protocol::request(
         program.id(),

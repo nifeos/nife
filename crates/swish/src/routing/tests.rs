@@ -83,3 +83,46 @@ fn parentheses_are_refused_pointing_at_both_forms() {
     // A parenthesis in the middle of a word list is just text.
     assert!(matches!(route(b"echo (hi)"), Route::One(_)));
 }
+
+#[test]
+fn the_isolated_child_keeps_its_whole_line_and_is_answered_before_the_split() {
+    // The child's own `;` and `|` belong to the child, so the parent's routing must not split on
+    // them: an operand split here would run `cd logs; ls | wc` as three things in the parent.
+    match route(b"swish -c 'cd logs; ls | wc'") {
+        Route::Isolate(child) => assert_eq!(child, b"cd logs; ls | wc"),
+        other => panic!("expected an isolated child, got {other:?}"),
+    }
+    // One word after `-c` is enough, quoted or not, and the quotes come off exactly once.
+    match route(b"swish -c ls") {
+        Route::Isolate(child) => assert_eq!(child, b"ls"),
+        other => panic!("expected an isolated child, got {other:?}"),
+    }
+    match route(b"  swish   -c   \"date\"  ") {
+        Route::Isolate(child) => assert_eq!(child, b"date"),
+        other => panic!("expected an isolated child, got {other:?}"),
+    }
+    // A quoted line is one word however many words are in it: that is what the quotes are for.
+    match route(b"swish -c 'a b'") {
+        Route::Isolate(child) => assert_eq!(child, b"a b"),
+        other => panic!("expected an isolated child, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_malformed_isolated_child_is_refused_before_anything_runs() {
+    for line in [
+        &b"swish"[..],
+        b"swish -c",
+        b"swish -c ''",
+        b"swish -x date",
+        b"swish -c date | wc",
+    ] {
+        match route(line) {
+            Route::Cannot(r) => assert!(
+                matches!(r, Error::IsolateMalformed | Error::IsolateNotOneWord),
+                "{line:?}: {r:?}"
+            ),
+            other => panic!("expected a refusal for {line:?}, got {other:?}"),
+        }
+    }
+}

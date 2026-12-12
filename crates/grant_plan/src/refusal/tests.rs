@@ -51,7 +51,8 @@ const ALL: &[Error] = &[
     Error::ScopeTooDeep,
     Error::ScopeCannotRestore,
     Error::GroupingParentheses,
-    Error::IsolationNotBuilt,
+    Error::IsolateMalformed,
+    Error::IsolateNotOneWord,
 ];
 
 /// **No two refusals read alike, and none reads like a permission check.** The comments in

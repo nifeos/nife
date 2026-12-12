@@ -43,7 +43,7 @@ use std::collections::BTreeMap;
 use moho_abi::grant::{DirectoryGrantDeclaration, StartupContract};
 use object::Endianness;
 use object::read::elf::{ElfFile64, ProgramHeader};
-use program_table::{Program, job_region_pages};
+use program_table::{Program, isolated_child_region_pages, job_region_pages};
 
 use crate::arguments::{Arch, Flag, Words};
 use crate::host::workspace_root;
@@ -63,6 +63,17 @@ const MARGIN_PAGES: u64 = 4;
 /// The program a directory grant puts beside the program (`fs_subtree_caretaker`); the
 /// `fs_nameset_caretaker` that replaces it for a rename is no larger.
 const CARETAKER: &str = "fs_subtree_caretaker";
+
+/// **The stacks the layout adds to each image**, in pages, read from `layout.rs`: a job's, the
+/// caretaker's beside a directory grant, and the isolated child shell's.
+///
+/// Name: provisional.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Stacks {
+    pub(crate) child: u64,
+    pub(crate) caretaker: u64,
+    pub(crate) shell: u64,
+}
 
 /// One program's row: what it needs, what it has.
 #[derive(Debug, PartialEq, Eq)]
@@ -131,11 +142,12 @@ fn fixed_pages(stack_pages: u64) -> u64 {
 /// Rows for every native program in `program_table::Program::ALL`, given each built program's loaded
 /// pages by archive name. A program with no entry in `sizes` is reported as an error: the check
 /// would otherwise pass for a program it never saw.
-pub(crate) fn rows(
-    sizes: &BTreeMap<String, u64>,
-    child_stack: u64,
-    caretaker_stack: u64,
-) -> Result<Vec<Row>, String> {
+///
+/// [`Program::Swish`] is the isolated child `swish -c` starts (milestone 52 (subshells without
+/// `fork`)), not a job: the spawn service builds it in a region of its own,
+/// [`isolated_child_region_pages`], with the shell's taller stack and a directory's caretaker, and
+/// it is held to that region rather than to a job's.
+pub(crate) fn rows(sizes: &BTreeMap<String, u64>, stacks: Stacks) -> Result<Vec<Row>, String> {
     let size = |name: &str| {
         sizes
             .get(name)
@@ -148,19 +160,27 @@ pub(crate) fn rows(
         if matches!(manifest.startup, StartupContract::Std) {
             continue;
         }
-        let directory = !matches!(manifest.directory, DirectoryGrantDeclaration::Forbidden);
+        let child = matches!(program, Program::Swish);
+        let directory =
+            child || !matches!(manifest.directory, DirectoryGrantDeclaration::Forbidden);
         let image = size(program.name())?;
-        let mut need = image + fixed_pages(child_stack);
+        let stack = if child { stacks.shell } else { stacks.child };
+        let mut need = image + fixed_pages(stack);
         if directory {
             // The caretaker is a second address space in the same carve, with its own stack (one
             // page `build_child` maps, and `CARETAKER_STACK_PAGES` more) and tables.
-            need += size(CARETAKER)? + fixed_pages(caretaker_stack + 1);
+            need += size(CARETAKER)? + fixed_pages(stacks.caretaker + 1);
         }
+        let region = if child {
+            isolated_child_region_pages(image, stacks.shell - stacks.child)
+        } else {
+            job_region_pages(&manifest, directory)
+        };
         out.push(Row {
             program: program.name().to_string(),
             image_pages: image,
             need_pages: need,
-            region_pages: job_region_pages(&manifest, directory),
+            region_pages: region,
         });
     }
     Ok(out)
@@ -214,16 +234,17 @@ fn archive_sizes(archive: &[u8], names: &[&str]) -> Result<BTreeMap<String, u64>
     Ok(sizes)
 }
 
-/// The two stack sizes the job layout adds to each image, read from the system initializer's
-/// source so the check and the layout cannot disagree.
-fn stack_constants() -> Result<(u64, u64), String> {
+/// The stack sizes the job layout adds to each image, read from the system initializer's source so
+/// the check and the layout cannot disagree.
+fn stack_constants() -> Result<Stacks, String> {
     let layout_path = workspace_root().join("crates/system_initializer/src/layout.rs");
     let text = std::fs::read_to_string(&layout_path)
         .map_err(|e| format!("cannot read {}: {e}", layout_path.display()))?;
-    Ok((
-        layout_constant(&text, "CHILD_STACK_PAGES")?,
-        layout_constant(&text, "CARETAKER_STACK_PAGES")?,
-    ))
+    Ok(Stacks {
+        child: layout_constant(&text, "CHILD_STACK_PAGES")?,
+        caretaker: layout_constant(&text, "CARETAKER_STACK_PAGES")?,
+        shell: layout_constant(&text, "SHELL_STACK_PAGES")?,
+    })
 }
 
 /// **The loaded pages of each program in `names`**, from this tree's build or from the composed
@@ -291,7 +312,7 @@ pub(crate) fn region_check() -> bool {
         eprintln!("region-check: building the programs failed");
         return false;
     }
-    let (child_stack, caretaker_stack) = match stack_constants() {
+    let stacks = match stack_constants() {
         Ok(c) => c,
         Err(e) => {
             eprintln!("region-check: {e}");
@@ -307,7 +328,7 @@ pub(crate) fn region_check() -> bool {
             return false;
         }
     };
-    let table = match rows(&sizes, child_stack, caretaker_stack) {
+    let table = match rows(&sizes, stacks) {
         Ok(t) => t,
         Err(e) => {
             eprintln!("region-check: {e} in {measured_from}");
@@ -373,9 +394,39 @@ mod tests {
         assert!(layout_constant(text, "CARETAKER_STACK_PAGES").is_err());
     }
 
+    /// The stacks `layout.rs` holds today, for the tests that need some.
+    const STACKS: Stacks = Stacks {
+        child: 12,
+        caretaker: 4,
+        shell: 28,
+    };
+
+    /// **The isolated child is held to its own region**, sized from its image, and not to a job's:
+    /// a shell many times a job region passes, and its row counts the caretaker it stands beside.
+    #[test]
+    fn the_isolated_child_is_held_to_its_own_region() {
+        let mut sizes: BTreeMap<String, u64> = Program::ALL
+            .iter()
+            .map(|p| (p.name().to_string(), 2))
+            .collect();
+        sizes.insert(Program::Swish.name().to_string(), 225);
+        sizes.insert(CARETAKER.to_string(), 8);
+        let table = rows(&sizes, STACKS).expect("every image is measured");
+        let shell = table
+            .iter()
+            .find(|r| r.program == Program::Swish.name())
+            .expect("the shell has a row");
+        assert_eq!(shell.region_pages, isolated_child_region_pages(225, 16));
+        assert_eq!(
+            shell.need_pages,
+            225 + 28 + TABLES_AND_RECORDS + 8 + 5 + TABLES_AND_RECORDS
+        );
+        assert_eq!(shell.failure(), None);
+    }
+
     #[test]
     fn a_missing_image_is_an_error_not_a_pass() {
-        assert!(rows(&BTreeMap::new(), 12, 4).is_err());
+        assert!(rows(&BTreeMap::new(), STACKS).is_err());
     }
 
     /// **A little-endian ELF64 with one `PT_LOAD` segment** of `memory_bytes` at `virtual_address`,
@@ -426,7 +477,7 @@ mod tests {
             "{why}"
         );
         assert!(archive_sizes(b"not an archive", &["date"]).is_err());
-        let refusal = rows(&sizes, 12, 4).unwrap_err();
+        let refusal = rows(&sizes, STACKS).unwrap_err();
         assert!(refusal.starts_with("no image of `"), "{refusal}");
     }
 

@@ -433,5 +433,18 @@ programs! {
         /// Name: provisional (2026-10-31 UTC, lane/961-step-1-bench-commands): the row's own name in
         /// `bench/baseline-*.txt`.
         MapEl0 { id: 27, name: "map_el0" },
+        /// **The isolated child** (milestone 52 (subshells without `fork`), DECISIONS §160 (what a
+        /// subshell copies)): this shell, run again with one command line to execute and then exit.
+        /// `swish -c '<commands>'` starts it, and it is the only way to get one, because it takes a
+        /// bespoke endowment the catalog cannot plan: a result endpoint of its own, a grant of the
+        /// directory it stands in, and the line in a page.
+        ///
+        /// **No typed line plans this row.** [`grant_plan::isolate_tail`] answers the form before the
+        /// line is split, so the shell builds the request rather than the planner, and the row's
+        /// manifest is all-forbidden to make that visible: a line that did reach the planner is
+        /// refused rather than half-granted.
+        ///
+        /// Name: provisional.
+        Swish { id: 28, name: "swish" },
     }
 }

@@ -63,6 +63,16 @@ fn an_image_region_is_its_pages_plus_its_runtimes() {
     assert_eq!(image_region_pages(0, StartupContract::Native, 0), 0);
 }
 
+/// **An isolated child's region is a directory-granted file's plus its taller stack**: the image,
+/// a directory job's region and the stack pages beyond a job's, added.
+#[test]
+fn an_isolated_child_region_is_a_directory_files_plus_its_stack() {
+    assert_eq!(DIRECTORY_JOB_REGION_PAGES, 98);
+    assert_eq!(isolated_child_region_pages(225, 16), 225 + 98 + 16);
+    assert_eq!(isolated_child_region_pages(0, 0), 98);
+    assert_eq!(isolated_child_region_pages(7, 3), 108);
+}
+
 /// **A package manager's region carries two packages more**: a named `std` program's region is
 /// `STD_REGION_PAGES`, and one declaring the installer adds the largest package it reads and the
 /// progenitor's copy of it, which it pays for.
@@ -242,8 +252,9 @@ fn only_jig_holds_the_installer_and_the_catalog() {
 }
 
 /// **A typed name resolves to its row, and the row comes back beside the endowment** planned against
-/// that row's manifest. The two answers that come before a name come first: a reserved isolation
-/// form is refused as unbuilt, and a name with no row is no such program.
+/// that row's manifest. A name with no row is no such program; the isolated child's row is not
+/// planned at all, because the shell reads that form before it splits the line
+/// ([`grant_plan::isolate_tail`]), so reaching the planner is itself a refusal.
 #[test]
 fn a_typed_name_is_planned_against_its_row() {
     let run = |line: &'static [u8]| {
@@ -267,7 +278,8 @@ fn a_typed_name_is_planned_against_its_row() {
             &ShellHoldings::default(),
             &expansion::Expansion::none()
         ),
-        Err(Error::IsolationNotBuilt)
+        Err(Error::NoSuchOption),
+        "the child is built by the shell's own request, so the planner refuses the option"
     );
     assert_eq!(
         plan(
@@ -348,4 +360,43 @@ fn the_index_store_opens_with_a_word_grants_rights() {
         moho_abi::grant::IndexStoreDeclaration::ReadWrite.rights(),
         Some(read | directory::rights::WRITE | directory::rights::CREATE)
     );
+}
+
+/// **The eight not-passed words are exactly the run from fifteen to twenty-two below `u64::MAX`**
+/// (milestone 52 (subshells without `fork`), ruled 2026-12-12 (UTC)): the word on either side is
+/// another refusal, the console's ([`isolated_child::SPAWN_NOT_IN_A_CHILD`]) above and none below,
+/// so a range that slipped by one would name the wrong authority, or none.
+#[test]
+fn the_not_passed_words_are_one_run_of_eight() {
+    use isolated_child::*;
+    for word in [
+        SPAWN_CLOCK_NOT_PASSED,
+        SPAWN_DOMAIN_NOT_PASSED,
+        SPAWN_CONFIGURATION_NOT_PASSED,
+        SPAWN_ENTROPY_NOT_PASSED,
+        SPAWN_NETWORK_NOT_PASSED,
+        SPAWN_JOB_BUDGET_NOT_PASSED,
+        SPAWN_REBOOT_NOT_PASSED,
+        SPAWN_SYNC_NOT_PASSED,
+    ] {
+        assert!(is_not_passed(word), "{word:#x}");
+    }
+    assert!(!is_not_passed(SPAWN_NOT_IN_A_CHILD));
+    assert!(!is_not_passed(SPAWN_SYNC_NOT_PASSED - 1));
+    assert!(!is_not_passed(0));
+    assert!(!is_not_passed(u64::MAX));
+}
+
+/// **A child's answer to its parent is a status code and nothing else** (milestone 52): `0` ran,
+/// `1` failed, `2` refused. The words the parent waits past on the same endpoint, a faulted job
+/// and the child's started word, are not one, nor is the first number above the codes.
+#[test]
+fn only_a_status_code_is_a_childs_answer() {
+    use isolated_child::*;
+    for code in [0, SHELL_CHILD_FAILED, 2] {
+        assert!(is_shell_child_answer(code), "{code}");
+    }
+    for word in [3, spawn_protocol::JOB_FAULTED, SHELL_CHILD_STARTED] {
+        assert!(!is_shell_child_answer(word), "{word:#x}");
+    }
 }

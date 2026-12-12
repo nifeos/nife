@@ -156,7 +156,7 @@ process_builder abbreviations 32
 process_builder prose_acronyms 4
 program_asks abbreviations 8
 program_asks prose_acronyms 2
-program_table abbreviations 60
+program_table abbreviations 58
 program_table prose_acronyms 15
 ps abbreviations 12
 ps prose_acronyms 1

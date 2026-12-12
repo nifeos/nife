@@ -14,6 +14,7 @@
 
 pub mod budgets;
 pub mod image;
+pub mod isolated_child;
 pub mod job_channel_page;
 pub mod job_windows;
 pub mod spawn_protocol;
@@ -26,7 +27,8 @@ mod tests;
 
 pub use budgets::{
     DIRECTORY_JOB_REGION_PAGES, JOB_POOL_PAGES, JOB_REGION_PAGES, PACKAGE_MANAGER_PACKAGE_PAGES,
-    STD_REGION_PAGES, image_region_pages, job_region_pages, named_std_region_pages,
+    STD_REGION_PAGES, image_region_pages, isolated_child_region_pages, job_region_pages,
+    named_std_region_pages,
 };
 pub use delegated_identity::delegated_identity;
 pub(crate) use grant_plan::{

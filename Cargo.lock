@@ -1267,6 +1267,7 @@ dependencies = [
  "grant_plan",
  "moho_abi",
  "primitive_benchmark_contract",
+ "std_runtime_contract",
 ]
 
 [[package]]

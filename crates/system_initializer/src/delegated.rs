@@ -1,0 +1,146 @@
+//! **The capabilities a request delegated and the order both sides read them in** (milestone 52
+//! (subshells without `fork`), DECISIONS §160 (what a subshell copies)): the child shell's build made
+//! [`spawn_loop`](crate::spawn_loop) pass the file-length ceiling, and this is the seam that split
+//! them out of [`spawn_loop`](crate::spawn_loop), which passed the file-length ceiling
+//! with the isolated child's build added): what the shell promised with a request, and the one
+//! `receive` sequence that takes every promise in protocol order so the two sides stay in lockstep.
+//!
+//! A child file of [`spawn_loop`](crate::spawn_loop), not a module of its own, for the reason that
+//! module's header gives.
+//!
+//! Name: provisional (milestone 52's lane, 2026-12-11 UTC).
+
+use super::*;
+
+/// The capabilities the shell delegated with a request, each `None` when it was not promised or
+/// did not arrive.
+pub(super) struct Delegated {
+    pub(super) job_ut: Option<u64>,
+    pub(super) job_fr: Option<u64>,
+    /// A held job's region and the endpoint its exit arrives on (milestone 933 (every job is built the way a supervised job is)), both the shell's
+    /// own; `None` when the request did not promise them or they did not arrive.
+    pub(super) held: Option<(u64, u64)>,
+    /// The shell's budget narrowed to `ENUMERATE`, for a held job whose program declares a share
+    /// view (`spawn_protocol::held_shares`), in place of the progenitor's pool.
+    pub(super) share: Option<u64>,
+    pub(super) sink: Option<u64>,
+    pub(super) source: Option<u64>,
+    pub(super) diagnostics: Option<u64>,
+    pub(super) screen: Option<u64>,
+    pub(super) budget: Option<u64>,
+    pub(super) machine_page: Option<u64>,
+}
+
+impl Delegated {
+    /// Every capability that arrived, in protocol order.
+    pub(super) fn arrived(&self) -> impl Iterator<Item = u64> {
+        [
+            self.job_ut,
+            self.job_fr,
+            self.held.map(|(region, _)| region),
+            self.held.map(|(_, exit)| exit),
+            self.share,
+            self.sink,
+            self.source,
+            self.diagnostics,
+            self.screen,
+            self.budget,
+            self.machine_page,
+        ]
+        .into_iter()
+        .flatten()
+    }
+
+    /// Delete the progenitor's copy of each, built or not: the child and the shell hold their
+    /// own, and the progenitor's table must not fill across a long session.
+    pub(super) fn release(&self) {
+        for s in self.arrived() {
+            capability_delete(s);
+        }
+    }
+}
+
+/// Receive the capabilities a request delegated, in protocol order (the interrupt pair, sink,
+/// source, diagnostics, the screen-narrowed tail's completion endpoint of §106, the `--mem` budget,
+/// the machine page), each only if it was promised, so both sides stay in lockstep.
+pub(super) fn receive_delegated(
+    spawn: &mut SpawnEndpoint,
+    wiring: spawn_protocol::Wiring,
+    (mem_pages, prog): (u64, Option<Program>),
+) -> Delegated {
+    let interruptible = wiring.interruptible;
+    let (job_ut, job_fr) = if interruptible {
+        (
+            opt_capability(spawn.receive_capability().1),
+            opt_capability(spawn.receive_capability().1),
+        )
+    } else {
+        (None, None)
+    };
+    // A held job's region and exit come right after the interrupt pair (milestone 933), and a share
+    // view after them for a program that declares one.
+    let held = if wiring.held {
+        let region = opt_capability(spawn.receive_capability().1);
+        let exit = opt_capability(spawn.receive_capability().1);
+        match (region, exit) {
+            (Some(r), Some(e)) => Some((r, e)),
+            (r, e) => {
+                // Half a pair is a malformed request: give back what arrived, build nothing.
+                for c in [r, e].into_iter().flatten() {
+                    capability_delete(c);
+                }
+                None
+            }
+        }
+    } else {
+        None
+    };
+    let share = if wiring.held && prog.is_some_and(spawn_protocol::held_shares) {
+        opt_capability(spawn.receive_capability().1)
+    } else {
+        None
+    };
+    let sink = if wiring.sink {
+        opt_capability(spawn.receive_capability().1)
+    } else {
+        None
+    };
+    let source = if wiring.source {
+        opt_capability(spawn.receive_capability().1)
+    } else {
+        None
+    };
+    let diagnostics = if wiring.diagnostics {
+        opt_capability(spawn.receive_capability().1)
+    } else {
+        None
+    };
+    // A held job's `SCREEN_BIT` only picks its output; its exit endpoint is the held one.
+    let screen = if wiring.screen && !wiring.held {
+        opt_capability(spawn.receive_capability().1)
+    } else {
+        None
+    };
+    let budget = if mem_pages > 0 {
+        opt_capability(spawn.receive_capability().1)
+    } else {
+        None
+    };
+    let machine_page = if wiring.machine {
+        opt_capability(spawn.receive_capability().1)
+    } else {
+        None
+    };
+    Delegated {
+        job_ut,
+        job_fr,
+        held,
+        share,
+        sink,
+        source,
+        diagnostics,
+        screen,
+        budget,
+        machine_page,
+    }
+}
