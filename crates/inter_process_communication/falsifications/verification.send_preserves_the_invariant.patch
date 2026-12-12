@@ -10,10 +10,10 @@ would call itself busy with nobody on it, and an object revocation or a teardown
 idle rendezvous would wait for a thread that is not there.
 
 diff --git a/crates/inter_process_communication/src/rendezvous.rs b/crates/inter_process_communication/src/rendezvous.rs
-index 4f624bd4b5..c602deea2c 100644
+index bbfb7f5319..1b1278491f 100644
 --- a/crates/inter_process_communication/src/rendezvous.rs
 +++ b/crates/inter_process_communication/src/rendezvous.rs
-@@ -448,11 +448,7 @@ impl<T: Arrival> Rendezvous<T> {
+@@ -440,11 +440,7 @@ impl<T: Arrival> Rendezvous<T> {
          let Waiting::Receivers(receivers) = &mut self.waiting else {
              return None;
          };
@@ -25,4 +25,4 @@ index 4f624bd4b5..c602deea2c 100644
 +        receivers.pop_front()
      }
  
-     /// The sender queue a receive takes from, given whether it may take a sender that needs a
+     /// The sender queue a plain receive takes from: the queue whose head arrived first. `None`
