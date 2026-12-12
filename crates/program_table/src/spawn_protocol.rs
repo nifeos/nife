@@ -26,13 +26,14 @@
 /// [`isolated_child`](crate::isolated_child) is where they live, and every name is re-exported
 /// here so a caller reads the protocol in one place.
 pub use crate::isolated_child::{
-    SHELL_ARGUMENTS_PAGE, SHELL_CHILD_BUDGET_PAGES, SHELL_CHILD_FAILED, SHELL_CHILD_ROLE,
-    SHELL_CHILD_SLOTS, SHELL_CHILD_STARTED, SHELL_REQUEST_BADGE, SHELL_STATUS_BADGE,
-    SPAWN_CHILD_BELOW_ROOT, SPAWN_CLOCK_NOT_PASSED, SPAWN_CONFIGURATION_NOT_PASSED,
-    SPAWN_DOMAIN_NOT_PASSED, SPAWN_ENTROPY_NOT_PASSED, SPAWN_JOB_BUDGET_NOT_PASSED,
-    SPAWN_NETWORK_NOT_PASSED, SPAWN_NOT_IN_A_CHILD, SPAWN_REBOOT_NOT_PASSED, SPAWN_SYNC_NOT_PASSED,
-    ShellChildSlots, is_not_passed, is_shell_child_answer, shell_request_badge,
-    shell_request_label, shell_status_badge, shell_status_label,
+    SHELL_ARGUMENTS_PAGE, SHELL_CHILD_BUDGET_PAGES, SHELL_CHILD_FAILED, SHELL_CHILD_FIXED_PAGES,
+    SHELL_CHILD_HEADROOM_PAGES, SHELL_CHILD_JOB_PAGES, SHELL_CHILD_ROLE, SHELL_CHILD_SLOTS,
+    SHELL_CHILD_STARTED, SHELL_REQUEST_BADGE, SHELL_STATUS_BADGE, SPAWN_CHILD_BELOW_ROOT,
+    SPAWN_CLOCK_NOT_PASSED, SPAWN_CONFIGURATION_NOT_PASSED, SPAWN_DOMAIN_NOT_PASSED,
+    SPAWN_ENTROPY_NOT_PASSED, SPAWN_JOB_BUDGET_NOT_PASSED, SPAWN_NETWORK_NOT_PASSED,
+    SPAWN_NOT_IN_A_CHILD, SPAWN_REBOOT_NOT_PASSED, SPAWN_SYNC_NOT_PASSED, ShellChildSlots,
+    fits_in_isolated_child, is_not_passed, is_shell_child_answer, refuses_the_owners_console,
+    shell_request_badge, shell_request_label, shell_status_badge, shell_status_label,
 };
 
 /// The interruptible bit, packed into the high half of the page-count word so one `SEND` still
