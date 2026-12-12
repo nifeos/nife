@@ -156,6 +156,15 @@ pub const fn shell_status_label(badge: u64) -> Option<u64> {
 /// Name: provisional.
 pub const SPAWN_CHILD_BELOW_ROOT: u64 = u64::MAX - 12;
 
+/// **A request from an isolated child for what only the owner's console is given** (milestone 52,
+/// DECISIONS §221 (the boot prompt is the owner's console)): a graphical terminal session, or a
+/// program whose manifest declares the console's input. Either would hand the child the keyboard
+/// the person at the console types on, which its parent did not hold for it to derive. Refused
+/// before anything is built, fourteen below `u64::MAX` for [`JOB_FAULTED`]'s reason. Nothing ran.
+///
+/// Name: provisional.
+pub const SPAWN_NOT_IN_A_CHILD: u64 = u64::MAX - 14;
+
 /// **What the service answers a parent when its isolated child ends without a status** (milestone
 /// 52): the child was reaped (it faulted, or it exited without reporting), so there is no status to
 /// forward and `1` (failed) is the truthful one. It is a `swish::Status` code, never a sentinel,

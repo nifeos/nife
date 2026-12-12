@@ -532,6 +532,16 @@ impl Service<'_> {
             send(req.answer, spawn_protocol::SPAWN_CHILD_BELOW_ROOT, 0, 0);
             return;
         }
+        // **What only the owner's console is given** (DECISIONS §221 (the boot prompt is the
+        // owner's console), milestone 52): a graphical terminal session, and a program whose
+        // manifest declares the console's input. Each reaches the keyboard the person types on,
+        // which a child's parent did not hold for it. Refused before anything is laid or built.
+        if spawn_protocol::shell_request_label(req.badge).is_some()
+            && (req.graphical() || req.prog.is_some_and(|p| p.manifest().console_input))
+        {
+            send(req.answer, spawn_protocol::SPAWN_NOT_IN_A_CHILD, 0, 0);
+            return;
+        }
         let loaded = self.lay_image(req);
 
         if req.graphical() {
@@ -690,8 +700,8 @@ impl Service<'_> {
             boot_terminal,
             ..
         } = self.c;
-        // A child never launches one (its request is refused above); the endpoint is the
-        // requester's either way (milestone 52).
+        // Only the boot shell reaches here: a child's request is refused in `answer`
+        // (milestone 52).
         let result_ep = req.answer;
         let graphical_terminal_capabilities = &self.c.screen;
         let Request { prog, wiring, .. } = *req;
@@ -1046,12 +1056,15 @@ impl Service<'_> {
     }
 
     /// **The console input of a `std` job that declares it, and whether it went without.** A
-    /// quiet job's keystrokes are its session's, so it gets none.
+    /// quiet job's keystrokes are its session's, so it gets none. A job an isolated child asked for
+    /// is never given it (milestone 52): `answer` refuses that request first, and this fails the
+    /// spawn rather than grant the keyboard should a later path reach here.
     fn console_input(&self, req: &Request, wants: &Wants, std_layout: bool) -> (Option<u64>, bool) {
         let quiet = req.delegated.screen.is_some() || (req.wiring.held && req.wiring.screen);
         let wants_stdin = std_layout && wants.console_input && !quiet;
+        let owner = spawn_protocol::shell_request_label(req.badge).is_none();
         let badge = u64::from(moho_abi::terminal::Badge::STDIN);
-        let stdin = wants_stdin
+        let stdin = (wants_stdin && owner)
             .then(|| badged(self.c.boot_terminal, badge).ok())
             .flatten();
         (stdin, wants_stdin && stdin.is_none())

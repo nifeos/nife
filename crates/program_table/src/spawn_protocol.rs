@@ -28,8 +28,8 @@
 pub use crate::isolated_child::{
     SHELL_ARGUMENTS_PAGE, SHELL_CHILD_BUDGET_PAGES, SHELL_CHILD_FAILED, SHELL_CHILD_ROLE,
     SHELL_CHILD_SLOTS, SHELL_REQUEST_BADGE, SHELL_STATUS_BADGE, SPAWN_CHILD_BELOW_ROOT,
-    ShellChildSlots, is_shell_child_answer, shell_request_badge, shell_request_label,
-    shell_status_badge, shell_status_label,
+    SPAWN_NOT_IN_A_CHILD, ShellChildSlots, is_shell_child_answer, shell_request_badge,
+    shell_request_label, shell_status_badge, shell_status_label,
 };
 
 /// The interruptible bit, packed into the high half of the page-count word so one `SEND` still
@@ -1867,9 +1867,11 @@ mod tests {
             SPAWN_INTERFACE_UNKNOWN,
             SPAWN_TOO_LARGE,
             SPAWN_NO_MEMORY,
+            SPAWN_CHILD_BELOW_ROOT,
+            SPAWN_NOT_IN_A_CHILD,
         ];
         for (i, a) in all.iter().enumerate() {
-            assert!(*a > u64::MAX - 12, "{a:#x}");
+            assert!(*a > u64::MAX - 15, "{a:#x}");
             for b in &all[i + 1..] {
                 assert_ne!(a, b);
             }

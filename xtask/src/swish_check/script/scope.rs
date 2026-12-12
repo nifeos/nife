@@ -94,6 +94,26 @@ pub(super) const LINES: &[Line] = &[
             "not vouched",
         ],
     ),
+    // **A child is not given the console's keyboard** (DECISIONS §221): a graphical terminal
+    // session and a program that declares the console's input (`jig`) are refused for a child
+    // before anything is built. The boot shell's own `graphical_terminal` line says there is no
+    // display, so this sentence is the child's refusal and not the boot's.
+    line(
+        0,
+        "swish -c graphical_terminal || echo refused",
+        &[
+            "could not spawn (an isolated child is not given the console's keyboard or a graphical session)",
+            "refused",
+        ],
+    ),
+    line(
+        0,
+        "swish -c 'jig list' || echo refused",
+        &[
+            "could not spawn (an isolated child is not given the console's keyboard or a graphical session)",
+            "refused",
+        ],
+    ),
     // **A child that stands below the root cannot grant a directory**: every caretaker the spawn
     // service builds descends from the root it holds, so a name the child means inside its own
     // subtree would resolve in the root's. Refused with the reason, nothing spawned, and the file
