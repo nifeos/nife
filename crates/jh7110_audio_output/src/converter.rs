@@ -147,7 +147,7 @@ pub const fn sample_rate_hertz(core_hertz: u64, divider: u32) -> u64 {
 }
 
 /// **The divider whose rate is nearest `wanted_hertz`**, from 1 to [`MAXIMUM_DIVIDER`]; the lower
-/// divider on a tie. This is the converter's half of fork 1's "the driver sets the nearest".
+/// divider on a tie. A driver asked for a rate the clocks cannot give sets this one.
 ///
 /// Name: provisional.
 #[must_use]
@@ -195,7 +195,7 @@ pub const fn stereo_word(left: i16, right: i16) -> u32 {
     (left as u16 as u32) | (right as u16 as u32) << 16
 }
 
-/// The left output's pad, GPIO33, which the VisionFive 2 schematic routes to the jack.
+/// The left output's pad, GPIO33, which the `VisionFive` 2 schematic routes to the jack.
 ///
 /// Name: provisional.
 pub const LEFT_PIN: u32 = 33;
@@ -338,8 +338,7 @@ mod tests {
         assert_eq!(core, 12_375_000);
         assert_eq!(nearest_divider(core, 48_000), 1);
         assert_eq!(sample_rate_hertz(core, 1), 48_340);
-        // Within the 1 percent bound of 48 kHz that milestone 1172 (audio on radon: a tone out of
-        // the 3.5 mm jack, then I2S) sets.
+        // Within 1 percent of 48 kHz.
         assert!(sample_rate_hertz(core, 1).abs_diff(48_000) * 100 < 48_000);
     }
 

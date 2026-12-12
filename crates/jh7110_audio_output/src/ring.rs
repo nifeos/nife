@@ -9,8 +9,8 @@
 //! fixed the moment it enters flight. A frame of that block the client did not write is zero,
 //! which the converter plays as silence, and counts as silence.
 //!
-//! The contract's numbers are parameters ([`Limits`]) rather than imports, so this module does
-//! not depend on `moho_abi`; the driver passes `moho_abi::audio_output`'s constants.
+//! The contract's numbers are parameters ([`Limits`]) rather than imports, so this module depends
+//! on no contract crate; the driver passes the constants of the contract it serves.
 //!
 //! Name: provisional.
 
@@ -362,7 +362,7 @@ const fn saturate(count: u64) -> u64 {
 mod tests {
     use super::*;
 
-    /// `moho_abi::audio_output`'s numbers at `nifeos/moho_abi@bd9cbc2d72e4`, and this driver's.
+    /// An audio-out contract's numbers, and this driver's.
     const LIMITS: Limits = Limits {
         minimum_block_milliseconds: 1,
         minimum_ring_blocks: 2,
