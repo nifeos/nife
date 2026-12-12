@@ -1,7 +1,8 @@
 """Prepare the architect's review of one crate: a single markdown packet, written under target/.
 
 Read by script/crate-review-packet. The reader of a packet is the architect, who reads every crate
-by hand before it leaves nife (condition 4 of section 247, ruled 2026-11-01 UTC). The packet gathers
+by hand before its first crates.io publish (condition 4 of section 247), not before the crate's
+repository exists. The packet gathers
 what a reader would otherwise collect by hand and leaves the judgments, which no script can make,
 as a checklist.
 
