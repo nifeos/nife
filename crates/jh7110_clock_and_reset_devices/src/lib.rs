@@ -12,7 +12,7 @@
 //! - Each device's plan is this crate's constant, never the device tree's `clocks` and `resets`.
 //!   A board whose tree wires a device differently gets the constant plan.
 //! - The first gigabit Ethernet controller's transmit clock is fed from its reduced
-//!   media-independent interface clock, the parent a VisionFive 2 v1.3B tree assigns, on every
+//!   media-independent interface clock, the parent the tree of StarFive's v1.3B board assigns, on every
 //!   board. `jh7110_clock_and_reset::gmac0_transmit_parent` reads a
 //!   tree's own assignment, and a server is not yet given its answer.
 //!
@@ -207,7 +207,7 @@ pub struct Device {
 /// 1. The gigabit transmit gate (107) and the precision-time-protocol clock (102). The gigabit
 ///    transmit source (100) is a plain divider with no gate, so no step enables it.
 /// 2. The transmit clock's parent, input 1 (`gmac1_rmii_rtx`, 101), while the clock is still
-///    gated. The VisionFive 2 v1.3B tree assigns it for `gmac1` as for `gmac0`.
+///    gated. The v1.3B board's tree assigns it for `gmac1` as for `gmac0`.
 /// 3. The bus clocks (98 and 97) and the transmit clock (105). Its inverted twin (106) is an
 ///    inverter and has no gate.
 /// 4. The two resets (66 and 67), released once every clock runs.

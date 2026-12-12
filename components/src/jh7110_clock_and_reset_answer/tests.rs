@@ -101,7 +101,7 @@ impl Windows for Fake {
 
     fn read(&mut self, window: WindowName, offset: u64) -> u32 {
         assert!(self.is_held(window), "read of a window not held");
-        assert!(offset < USED_WINDOW_BYTES && offset % 4 == 0);
+        assert!(offset < USED_WINDOW_BYTES && offset.is_multiple_of(4));
         self.log.push(Access::Read(window, offset));
         if self.dead[slot(window)] {
             return 0;
@@ -130,7 +130,7 @@ impl Windows for Fake {
             WindowName::SystemController,
             "the syscon is never written"
         );
-        assert!(offset < USED_WINDOW_BYTES && offset % 4 == 0);
+        assert!(offset < USED_WINDOW_BYTES && offset.is_multiple_of(4));
         self.log.push(Access::Write(window, offset, value));
         if !self.dead[slot(window)] {
             self.words[slot(window)][(offset / 4) as usize] = value;

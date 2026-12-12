@@ -8,7 +8,7 @@ license = "MIT OR Apache-2.0"
 readme = "README.md"
 keywords = ["no-std", "jh7110", "clock"]
 categories = ["no-std", "embedded", "hardware-support"]
-publish = false     # the default; the allowlist lint holds the exception (crates/publish-allowlist.txt)
+publish = false     # stays false until the release that publishes this crate
 
 # The JH7110 clock and reset server's device table: each device's plans, keyed by its register
 # base, and the walk over caller-supplied windows. Pure logic, host-tested, no_std, no unsafe, so
