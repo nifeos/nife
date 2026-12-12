@@ -136,6 +136,7 @@ pub fn boot(
         with_fs: fs_rights != 0,
         early: tree.early,
         kernel_version,
+        uart_shape,
     };
     let term_sink = start_sink_adapter(&w, p.sink_elf.as_ref());
     let login = start_login_stack(&w, &p.login, table, devices.entropy.client);

@@ -146,6 +146,9 @@ pub(super) struct Wiring<'g> {
     /// The kernel's version pair, from start word 3, for the spawn loop
     /// ([`Channels::kernel_version`]).
     pub(super) kernel_version: u32,
+    /// The console UART's register shape, for a refusal at the giveaway
+    /// ([`refusal_console::say`]).
+    pub(super) uart_shape: u64,
 }
 
 /// The login stack's outcome, said later at the print site, and the run-unvouched endpoint.
@@ -1614,11 +1617,16 @@ pub(super) fn give_away_budget(
     let Some(window) = OutputWindow::map(w.term, ut) else {
         fail()
     };
-    // Last, so it is everything the root has left: user space is not limited to a fixed share of
-    // the memory it is given, and loses none of it (ruled 2026-12-12 UTC).
-    let remainder_pool = split_remainder_pool(ut);
+    // Last, so it is everything the root has left but its growth margin: user space is not
+    // limited to a fixed share of the memory it is given, and loses none of it (ruled 2026-12-12
+    // UTC, the margin provisionally).
+    let remainder_pool = match split_remainder_pool(ut) {
+        Ok(pool) => pool,
+        Err(left) => refuse_short_root(w, left),
+    };
     let root_pages = usage(ut, moho_abi::usage::SIZE_PAGES);
-    let stranded = root_pages - usage(ut, moho_abi::usage::COMMITTED);
+    let stranded =
+        root_pages - usage(ut, moho_abi::usage::COMMITTED) - ROOT_GROWTH_MARGIN_PAGES as i64;
     let pool_pages = remainder_pool.map_or(0, |pool| usage(pool, moho_abi::usage::SIZE_PAGES));
     capability_delete(ut);
 
@@ -1647,17 +1655,47 @@ fn usage(region: u64, record: u64) -> i64 {
     user_mode_runtime::memory_region_usage(region, record)
 }
 
-/// **The remainder pool**: what `root` has left after every split above, split off whole so the
-/// spawn service holds it when the root is deleted. `None` when nothing was left to split.
+/// **The remainder pool**: what `root` has left after every split above, less
+/// [`ROOT_GROWTH_MARGIN_PAGES`], split off whole so the spawn service holds it when the root is
+/// deleted. `Ok(None)` when the root has exactly its margin left; `Err` with the pages it has left
+/// when that is less than the margin, which the processes built in the root could then not be sure
+/// of mapping into (`program_table::root_growth`).
 ///
 /// Name: provisional, minted 2026-12-12 (UTC) by lane/boot-memory-not-stranded.
-fn split_remainder_pool(root: u64) -> Option<u64> {
+fn split_remainder_pool(root: u64) -> Result<Option<u64>, i64> {
     let left = usage(root, moho_abi::usage::SIZE_PAGES) - usage(root, moho_abi::usage::COMMITTED);
-    (left > 0).then(|| must(memory_region_split(root, left as u64)))
+    let pool = left - ROOT_GROWTH_MARGIN_PAGES as i64;
+    if pool < 0 {
+        return Err(left);
+    }
+    Ok((pool > 0).then(|| must(memory_region_split(root, pool as u64))))
 }
 
-/// Say how large the root was, how much of it the remainder pool holds, and that none of it was
-/// stranded. `script/swish-check` reads the sentence; a root with pages that no region holds says
+/// **Stop the boot because the root has fewer than [`ROOT_GROWTH_MARGIN_PAGES`] pages left**,
+/// saying so on the UART ([`refusal_console::say`]): a shell started now could find a process
+/// built in the root refused a mapping its window allows, long after the cause.
+fn refuse_short_root(w: &Wiring, left: i64) -> ! {
+    let mut left_text = [0u8; 20];
+    let mut margin_text = [0u8; 20];
+    let left_len = render_decimal(left.max(0) as u64, &mut left_text);
+    let margin_len = render_decimal(ROOT_GROWTH_MARGIN_PAGES, &mut margin_text);
+    refusal_console::say(
+        w.g,
+        w.uart_shape,
+        &[
+            "\r\n  progenitor: the root region has ",
+            core::str::from_utf8(&left_text[..left_len]).unwrap_or("?"),
+            " pages left, fewer than the ",
+            core::str::from_utf8(&margin_text[..margin_len]).unwrap_or("?"),
+            "-page growth margin the processes built in it may still map into;\r\n  halting \
+             rather than starting a shell that one of them could fail under.\r\n",
+        ],
+    );
+    fail()
+}
+
+/// Say how large the root was, how much of it the remainder pool holds, the growth margin it
+/// kept, and that none of it was stranded. `script/swish-check` reads the sentence; a root with pages that no region holds says
 /// how many instead.
 fn announce_remainder_pool(window: &OutputWindow, root_pages: i64, pool_pages: i64, stranded: i64) {
     fn put(line: &mut [u8; SENTENCE], at: &mut usize, bytes: &[u8]) {
@@ -1673,10 +1711,12 @@ fn announce_remainder_pool(window: &OutputWindow, root_pages: i64, pool_pages: i
     number(&mut line, &mut at, root_pages);
     put(&mut line, &mut at, b" pages, remainder pool ");
     number(&mut line, &mut at, pool_pages);
+    put(&mut line, &mut at, b" pages held, growth margin ");
+    number(&mut line, &mut at, ROOT_GROWTH_MARGIN_PAGES as i64);
     if stranded == 0 {
-        put(&mut line, &mut at, b" pages held; nothing stranded\n");
+        put(&mut line, &mut at, b" pages kept; nothing stranded\n");
     } else {
-        put(&mut line, &mut at, b" pages held; ");
+        put(&mut line, &mut at, b" pages kept; ");
         number(&mut line, &mut at, stranded);
         put(&mut line, &mut at, b" pages STRANDED\n");
     }

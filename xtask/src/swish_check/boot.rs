@@ -1188,11 +1188,11 @@ fn boot_claim_failures((arch, x86): (&str, bool), now: &dyn Fn() -> String) -> V
             "construction budget dropped; retype answers NoSuchSlot",
             "construction budget NOT dropped",
         ),
-        // Every page of the root is in a region it kept, the rest in the remainder pool (ruled
-        // 2026-12-12 UTC: user space loses no part of the memory it is given).
+        // Every page of the root is in a region it kept, its growth margin or the remainder pool
+        // (ruled 2026-12-12 UTC: user space loses no part of the memory it is given).
         (
             "keeping every page of its root",
-            "pages held; nothing stranded",
+            "pages kept; nothing stranded",
             "pages STRANDED",
         ),
         (
