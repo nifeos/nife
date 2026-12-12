@@ -595,6 +595,7 @@ impl<T: Arrival> Rendezvous<T> {
     /// otherwise `me` joins the receiver queue (and the caller should block it).
     ///
     /// Name: ratified 2026-11-21 (UTC).
+    #[inline(always)]
     pub fn receive(&mut self, me: Unqueued<T>) -> ReceiveVerdict<T> {
         if self.pending > 0 {
             self.pending -= 1;

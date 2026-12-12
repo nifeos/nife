@@ -1,6 +1,6 @@
 # toolchain: nightly-2026-12-09
-# date: 2026-12-10
-# why: nife#4727, milestone 1249 (IPC_TABLES becomes a queue lock whose waiters park): IPC_TABLES moves from the ticket lock to a queue lock (MCS in the qspinlock word, no pending bit) whose take and release are inline, each one compare-and-swap with the line a cold call. Measured under nightly-2026-12-09 against main at 3ca4b1990e, ipc_call_reply goes 7432 -> 8300 B on aarch64, 5952 -> 6628 on riscv64 and 8330 -> 9338 on x86_64 (about +12%). Kept inline by the maintainer's provisional ruling of 2026-12-10: script/bench counts the instructions actually run, and with one out-of-line copy of each the IPC rows ran 10 to 12% over main, inline 1 to 4%; every architecture stays far under the 16 KiB ceiling of section 144.
+# date: 2026-12-12
+# why: nife#4770: two sender queues with arrival stamps, so a receive into a full capability table takes the oldest sender that needs no slot (ruled 2026-12-12 UTC, option B): riscv64 ipc_call_reply +5.1%, aarch64 +4.5%, x86_64 +3.6%; Rendezvous::receive forced inline so x86_64 keeps it in .text.hot
 # bench/fastpath-riscv64.txt: an upper bound on the IPC fastpath's instruction footprint.
 # Written by script/fastpath-footprint --save. Updating this file is a statement that a
 # footprint change is intended and understood; do it in the commit that causes it.
@@ -10,7 +10,7 @@
 # milestone 188 phase 1 because the system runs the second and this gate measured only the
 # first. `ipc_fastpath` is DERIVED, the worse of the two, kept under its old name because
 # the tree cites it; it is not checked separately. Both shapes and `system_call_entry` are.
-ipc_send_receive 4736
-ipc_call_reply 6628
-ipc_fastpath 6628
-system_call_entry 1734
+ipc_send_receive 4816
+ipc_call_reply 6968
+ipc_fastpath 6968
+system_call_entry 1746
