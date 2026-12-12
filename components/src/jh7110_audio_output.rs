@@ -3,19 +3,15 @@
 //! converter (PWMDAC), fed by the chip's DMA engine from a ring of blocks the engine plays in a
 //! loop. The logic is `jh7110_audio_output`; this file is its windows and serve loop.
 //!
-//! It holds only what `kernel/src/user/jh7110_audio_output_service.rs` gives it, each where the
-//! startup page says: the converter's register page, the DMA engine's first page, the DMA region
-//! (one page of descriptors and the ring) and the transfer region it shares with its client. Its
-//! slots are the request endpoint, the readiness endpoint, a notification bound to its thread and
-//! a timer that signals it (`driver_process_contract::jh7110_audio_output`). The kernel brought up
-//! both devices' clocks and resets through the clock and reset server before the spawn, and passes
-//! the converter's core clock rate in a spawn word.
+//! It holds only what `kernel/src/user/jh7110_audio_output_service.rs` gives it, where the startup
+//! page says: both devices' register pages, the DMA region (descriptors and ring), the transfer
+//! region it shares with its client and the slots `driver_process_contract::jh7110_audio_output`
+//! lists. The kernel brought up both devices' clocks and resets before the spawn, and passes the
+//! converter's core clock rate in a spawn word.
 //!
 //! While playing, the driver polls: every [`POLL_MILLISECONDS`] its timer wakes it, it reads the
 //! channel's source address, counts the blocks the engine has read past, zeroes them, marks their
-//! descriptors valid again and copies a waiting client's frames into the room they left. A halt
-//! stores the channel's disable and then waits, at most `IDLE_WAIT_MICROSECONDS`, for the channel
-//! to read idle before it touches the ring or the descriptors.
+//! descriptors valid again and copies a waiting client's frames into the room they left.
 //!
 //! The engine's DMA is not confined: the JH7110 has no IOMMU, so the kernel starts this driver
 //! only on the owner's word (§86 (whether an NVMe driver can leave the kernel)), and every address
@@ -26,20 +22,18 @@
 //! - **It polls.** The engine's interrupt is not routed to it; the poll's period bounds how late a
 //!   finished block is seen, and a ring shorter than two periods can underrun while the driver is
 //!   awake.
-//! - **It sets stereo always.** A client that asks for one channel gets two, which the contract
-//!   allows ("the nearest format it can"); the converter plays two channels.
+//! - **It sets stereo always**, the converter's one mode, as the contract allows ("the nearest
+//!   format it can").
 //! - **`STOP` and `CLOSE` halt at the first poll after the block playing finished**, so up to one
 //!   poll's worth of the next block reaches the converter before the halt.
-//! - **A channel that does not go idle within the wait is answered `InputOutputError`**, a refusal
-//!   the contract does not list. The ring and descriptors are then left as they were, and every
-//!   `START` is refused the same way until the channel reads idle.
+//! - **A channel still enabled 50 ms after a halt is answered `InputOutputError`**, which the
+//!   contract does not list, as is every `START` until it reads idle.
 //! - **One waiting request of the holder at a time.** While a write, stop or close waits, the
 //!   holder's other requests but `POSITION` are refused with `BadState`, which only a holder with
 //!   two threads can meet.
 //! - **A holder that dies holds the driver.** Nothing tells the driver its holder is gone, so no
 //!   other caller can open it until the driver restarts.
-//! - **The engine's error bits are not read.** A transfer the engine refuses stops the link
-//!   pointer, and the client sees its position stop moving.
+//! - **The engine's error bits are not read.** A refused transfer shows as a position that stops.
 //! - Nothing here has run on a board; the crate's BUGS list what only the board can answer.
 //!
 //! Name: provisional. After the crate it walks, `jh7110_audio_output`.
