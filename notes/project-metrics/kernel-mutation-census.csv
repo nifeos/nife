@@ -5,3 +5,5 @@ date,run,rotation,slice,arch,mutants,survived,caught,unviable,stale,timeout
 2026-12-03,47078114596,1,revoke,aarch64,136,6,116,14,0,0
 2026-12-11,48685693765,1,system_call,aarch64,199,6,192,1,0,0
 2026-12-11,48685693765,1,revoke,aarch64,52,6,44,2,0,0
+2026-12-12,48909758133,1,system_call,aarch64,53,0,52,1,0,0
+2026-12-12,48909758133,1,cap,aarch64,58,16,12,30,0,0

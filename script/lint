@@ -733,8 +733,9 @@ done
 # `storage_bench` (milestone 53 (the board's own peripherals: network and storage on real silicon)'s
 # microSD bench boot) and its read matrix, on riscv64 only because the JH7110 board is the machine
 # they are for, and for `network_bench`'s reason: no gate builds the image. A contract pin that
-# changed `block::request` broke this build unseen.
-for feat in storage_bench storage_read_matrix; do
+# changed `block::request` broke this build unseen. `audio_bench` (milestone 1172 (audio on radon: a
+# tone out of the 3.5 mm jack, then I2S)'s jack boot) joins them for the same two reasons.
+for feat in storage_bench storage_read_matrix audio_bench; do
     echo "==> clippy: kernel --features $feat (riscv64, the binary only)"
     cargo clippy -p kernel --features "$feat" --target riscv64imac-unknown-none-elf -- -D warnings
 done

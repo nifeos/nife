@@ -458,8 +458,8 @@ pub enum Delivered {
     /// A `SEND_CAPABILITY`: `x1` is a capability the sender chose, of any type. Not a Reply, whatever the
     /// sender meant by it.
     Delegation(u64),
-    /// No capability: a plain `SEND`, an interrupt signal, a death message, or a `CALL` whose Reply
-    /// did not fit in a full table (there is nobody to answer).
+    /// No capability: a plain `SEND`, an interrupt signal or a death message. Never a `CALL`: one
+    /// whose Reply has no room here stays queued until a receive has room for it.
     Nothing,
 }
 

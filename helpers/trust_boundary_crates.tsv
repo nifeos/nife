@@ -63,7 +63,7 @@ designware_inter_integrated_circuit	shared	components,fixtures,kernel
 designware_mobile_storage	shared	retired
 device_tree_blob	shared	retired
 device_tree_patch	boot_chain	uefi_loader
-direct_memory_access_validator	kernel	kernel
+direct_memory_access_validator	shared	components,fixtures,kernel
 disk_tree	userspace	components,fixtures
 dma_validator	kernel	retired
 documentation	userspace	components,fixtures,mdr
@@ -114,6 +114,7 @@ intrusive	kernel	retired
 intrusive_queue	kernel	retired
 ipc	kernel	retired
 isa	kernel	retired
+jh7110_audio_output	shared	components,fixtures,kernel
 jh7110_clock_and_reset	shared	retired
 jh7110_clock_and_reset_contract	shared	components,fixtures,kernel
 jh7110_clock_and_reset_devices	userspace	components,fixtures

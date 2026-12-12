@@ -506,10 +506,12 @@ pub(super) fn inter_process_communication_send_capability_from(
             return Ok(()); // stale rendezvous: aborted, system call layer errors
         };
         // As in ipc_send. A receiver whose table cannot take the capability is refused and the
-        // next one tried, until one takes it or this sender queues (`refuse_full_receiver`).
+        // next one tried, until one takes it or this sender queues (`refuse_full_receiver`). It
+        // queues among the senders that need a slot, which a full receiver passes over
+        // (architect ruling, 2026-12-12 UTC, option B).
         let mut token = take_token(sched, current);
         loop {
-            match rendezvous.send(token) {
+            match rendezvous.send_needing_slot(token) {
                 inter_process_communication::SendVerdict::Rendezvous(receiver, me) => {
                     hold_token(me);
                     let receiver = hold_token(receiver);
@@ -592,9 +594,10 @@ pub(super) fn deliver_capability(
 /// **File the capability the sender a receive on `rendezvous` would collect carries**, in
 /// `receiver`'s table, before the receive collects it. Returns the slot, [`NO_CAPABILITY`] when that
 /// sender carries none or no sender would be collected, and `Err` when the table is full, with
-/// nothing changed: the sender stays queued and keeps its capability (architect ruling,
-/// 2026-12-09 UTC, option B). The insert is the check, so a sibling thread sharing the table
-/// cannot fill it between a check and the filing.
+/// nothing changed: the sender stays queued and keeps its capability (architect rulings,
+/// 2026-12-09 and 2026-12-12 UTC, both option B), and the caller tries the senders that need no
+/// slot instead. The insert is the check, so a sibling thread sharing the table cannot fill it
+/// between a check and the filing.
 ///
 /// [`Rendezvous::next_sender`] names exactly the sender the next `receive` collects (its Kani
 /// proof), so the copy filed here belongs to the sender the caller then collects.
@@ -691,10 +694,10 @@ pub(super) fn collected_sender_delivery(
 /// A capability-carrying send and this share the ordinary sender/receiver queues, so either side
 /// may arrive first, exactly as with the plain path.
 ///
-/// **A full table refuses the delivery, not the sender** (ruled 2026-12-09 UTC, option B). When
-/// the next sender's Reply or delegated capability has no room here, this returns a placeholder
-/// with `take_ipc_aborted` and `take_receive_table_full` set (`TableFull` to user mode) and the sender
-/// stays queued, untouched. Sends that carry no capability need no slot and are delivered as ever.
+/// **A full table refuses the delivery, and sends that need no slot overtake it** (ruled
+/// 2026-12-12 UTC, option B). With room, this takes the oldest sender. With none, it takes the
+/// oldest that needs no slot, leaving the rest untouched; only when every sender needs a slot does
+/// it return a placeholder with `take_ipc_aborted` and `take_receive_table_full` set (`TableFull`).
 ///
 /// # BUGS
 /// - The kernel's own callers (keyboard service, IPC bench, stack-depth probe) do not read
@@ -729,14 +732,22 @@ pub fn inter_process_communication_receive_capability(ep: RendezvousId) -> [u64;
             Some(bound_delivery(word))
         } else {
             // What the sender this receive would collect carries is filed first, and the insert
-            // is the check (architect ruling, 2026-12-09 UTC, option B): a full table refuses this
-            // receive with `TableFull` and the sender stays queued, untouched.
-            let Ok(slot) = file_next_senders_capability(sched, rendezvous, current) else {
-                hold_token(token);
-                set_receive_table_full(sched, current);
-                return [0, 0, 0, 0, 0]; // refused: the system call layer answers TableFull
+            // is the check (architect ruling, 2026-12-09 UTC, option B). A full table passes over
+            // every sender that needs a slot, untouched, to the oldest that needs none (ruling of
+            // 2026-12-12 UTC, option B), and refuses this receive with `TableFull` only when
+            // none waits.
+            let (verdict, slot) = match file_next_senders_capability(sched, rendezvous, current) {
+                Ok(slot) => (rendezvous.receive(token), slot),
+                Err(()) => match rendezvous.receive_slot_free(token) {
+                    Ok(verdict) => (verdict, NO_CAPABILITY),
+                    Err(token) => {
+                        hold_token(token);
+                        set_receive_table_full(sched, current);
+                        return [0, 0, 0, 0, 0]; // refused: the system call layer answers TableFull
+                    }
+                },
             };
-            match rendezvous.receive(token) {
+            match verdict {
                 // An interrupt signal is not a delegation; it carries no capability and no badge.
                 inter_process_communication::ReceiveVerdict::Signal(me) => {
                     hold_token(me);
@@ -839,7 +850,7 @@ pub fn ipc_call_badged(ep: RendezvousId, msg: [u64; 2], badge: u64) -> [u64; 3] 
         let call = sched.threads.get_mut(current).unwrap().call.advance();
         let reply = crate::capability_object::reply_capability(current, call);
 
-        // `send` decides the rendezvous exactly as a plain SEND: a waiting server, or block. The
+        // `send_needing_slot` decides the rendezvous exactly as a plain SEND: a waiting server, or block. The
         // difference is the caller *always* blocks awaiting the reply, whether or not it met a server.
         let Some(rendezvous) = rendezvous_of(sched, ep) else {
             set_ipc_aborted(sched, current);
@@ -849,10 +860,12 @@ pub fn ipc_call_badged(ep: RendezvousId, msg: [u64; 2], badge: u64) -> [u64; 3] 
         // meets a server is blocked too, but on nothing, so its token goes home to its TCB, where
         // the reply's wake finds it.
         // A server whose table cannot take the Reply is refused and the next one tried, until one
-        // takes it or this caller queues as a sender (`refuse_full_receiver`).
+        // takes it or this caller queues as a sender (`refuse_full_receiver`), among the senders
+        // that need a slot, which a full server passes over (architect ruling, 2026-12-12 UTC,
+        // option B).
         let mut token = take_token(sched, current);
         loop {
-            match rendezvous.send(token) {
+            match rendezvous.send_needing_slot(token) {
                 inter_process_communication::SendVerdict::Rendezvous(receiver, me) => {
                     hold_token(me);
                     let receiver = hold_token(receiver);
@@ -1124,7 +1137,7 @@ pub(super) fn delete_reply_capabilities_naming(sched: &mut IpcTables, caller: Th
     for (t, table) in sched.threads.iter_mut_with_capabilities() {
         table.lock().remove_matching(names_caller);
         if matches!(t.outgoing_capability, Some(c) if names_caller(c.object())) {
-            t.outgoing_capability = None;
+            drop_revoked_outgoing_capability(&sched.rendezvous_table, t);
         }
     }
 }

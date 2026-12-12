@@ -384,6 +384,19 @@ fn a_stuck_reset_is_counted_held() {
 }
 
 #[test]
+fn the_audio_converter_and_its_engine_come_up_whole() {
+    for (base, clocks, resets) in [(0x100b_0000, 2, 1), (0x1605_0000, 2, 2)] {
+        let mut f = Fake::new();
+        let counts = Device::at(base).unwrap().bring_up(&mut f, 4);
+        assert_eq!(counts.clocks_in_plan, clocks);
+        assert_eq!(counts.clocks_running, clocks);
+        assert_eq!(counts.resets_in_plan, resets);
+        assert_eq!(counts.resets_released, resets);
+        assert_eq!(counts.refused, 0);
+    }
+}
+
+#[test]
 fn a_device_is_served_only_where_every_window_it_draws_on_is_held() {
     let mut f = Fake::new();
     f.held[slot(WindowName::AlwaysOn)] = false;

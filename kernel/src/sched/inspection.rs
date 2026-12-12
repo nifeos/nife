@@ -261,8 +261,8 @@ pub fn object_page(object: &Object) -> Option<u64> {
 /// nothing. A speculative queue position is taken straight back under the same hold.
 #[cfg(feature = "system_tests")]
 pub enum ConductorMove {
-    /// Nothing parked either way, or the queued sender carries a capability the caller's full
-    /// table cannot take (it stays queued): nothing happened, nothing was left behind.
+    /// Nothing parked either way, or every queued sender carries a capability the caller's full
+    /// table cannot take (they stay queued): nothing happened, nothing was left behind.
     None,
     /// A parked receiver took `[word, 0, 0]`.
     Sent,
@@ -305,13 +305,20 @@ pub fn conductor_move(ep: RendezvousId, word: u64) -> ConductorMove {
             let token = rendezvous
                 .remove_sender(me)
                 .expect("the send above queued this thread under this same hold");
-            // As `inter_process_communication_receive_capability` files it: a full table leaves
-            // the sender queued, and the conductor reports that nothing happened.
-            let Ok(slot) = file_next_senders_capability(sched, rendezvous, current) else {
-                hold_token(token);
-                return ConductorMove::None;
+            // As `inter_process_communication_receive_capability` files it: a full table passes
+            // over every sender that needs a slot, untouched, to the oldest that needs none, and
+            // when none waits the conductor reports that nothing happened.
+            let (verdict, slot) = match file_next_senders_capability(sched, rendezvous, current) {
+                Ok(slot) => (rendezvous.receive(token), slot),
+                Err(()) => match rendezvous.receive_slot_free(token) {
+                    Ok(verdict) => (verdict, NO_CAPABILITY),
+                    Err(token) => {
+                        hold_token(token);
+                        return ConductorMove::None;
+                    }
+                },
             };
-            match rendezvous.receive(token) {
+            match verdict {
                 inter_process_communication::ReceiveVerdict::FromSender(sender, token) => {
                     hold_token(token);
                     let sender = hold_token(sender);

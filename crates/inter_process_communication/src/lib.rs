@@ -1,8 +1,9 @@
 //! The decision core of the kernel's IPC: the synchronous rendezvous, the notification, the timer
 //! and the address wait queues, each a state machine the kernel wraps with what it cannot see.
 //!
-//! A rendezvous holds two intrusive wait queues and a pending-signal count, and at most one of the
-//! queues is ever non-empty. See `notes/inter-process-communication.md` for the design and the
+//! A rendezvous holds intrusive wait queues (receivers in one, senders in two, by whether their
+//! delivery needs a slot in the receiver's capability table) and a pending-signal count, and
+//! senders and receivers never wait at once. See `notes/inter-process-communication.md` for the design and the
 //! proofs.
 //!
 //! Name: ratified 2026-09-18 (calef, §154 (the acronym test is whether the phrase is spoken)),
@@ -38,4 +39,4 @@ mod test_node;
 
 mod rendezvous;
 
-pub use rendezvous::{ReceiveVerdict, Rendezvous, RendezvousCounts, SendVerdict};
+pub use rendezvous::{Arrival, ReceiveVerdict, Rendezvous, RendezvousCounts, SendVerdict};

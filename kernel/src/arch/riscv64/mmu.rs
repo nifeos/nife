@@ -546,6 +546,12 @@ where
     #[cfg(feature = "entropy_bring_up_bench")]
     map_jh7110_trng(m)?;
 
+    // 6h. The JH7110 pin mux's first page, in the boot that routes the PWMDAC to the jack, and the
+    //     DMA engine's first page, whose registers that boot samples; every other build leaves the
+    //     pin mux as the boot firmware set it and the engine to its driver.
+    #[cfg(feature = "audio_bench")]
+    map_jh7110_pin_multiplexer(m)?;
+
     // 7. QEMU's `sifive_test` finisher, which `arch::semihosting::exit` writes. Boards have none.
     #[cfg(not(feature = "board"))]
     direct_map(m, 0x10_0000, 0x10_1000, Flags::device())?;
@@ -664,6 +670,29 @@ where
         trng.registers_physical_address + bytes,
         Flags::device(),
     )
+}
+
+/// `map_everything`'s step 6h: the JH7110 pin mux's first page and the DMA engine's first page,
+/// device-typed, when the tree names the PWMDAC and its DMA engine. Only the `audio_bench` boot
+/// writes the pin mux, and it only reads the engine.
+#[cfg(feature = "audio_bench")]
+fn map_jh7110_pin_multiplexer<A, P>(m: &mut Mapper<A, P, Format>) -> Result<(), MapError>
+where
+    A: FnMut() -> Option<u64>,
+    P: Fn(u64) -> *mut PageTable,
+{
+    if !crate::user::jh7110_audio_output_service::devices_named() {
+        return Ok(());
+    }
+    let base = jh7110_audio_output::converter::PIN_MULTIPLEXER_BASE_PHYSICAL_ADDRESS;
+    direct_map(
+        m,
+        base,
+        base + crate::audio_bench::PIN_MULTIPLEXER_MAPPED_BYTES,
+        Flags::device(),
+    )?;
+    let engine = jh7110_audio_output::direct_memory_access::BASE_PHYSICAL_ADDRESS;
+    direct_map(m, engine, engine + 0x1000, Flags::device())
 }
 
 /// `map_everything`'s step 6f: each JH7110 root port's windows (the M.2 slot's port 1 and the

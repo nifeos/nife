@@ -460,6 +460,16 @@ pub struct Thread {
     /// the thread, under that queue's synchronization.
     link: intrusive_queue::Link<Thread>,
 
+    /// **This thread's arrival stamp on the rendezvous it waits on as a sender**, which orders a
+    /// rendezvous's two sender queues (one for senders whose delivery needs a slot in the
+    /// receiver's capability table, one for senders that need none) against each other. Written by
+    /// the rendezvous when the thread queues there and read only while it stays queued; stale
+    /// otherwise, and nothing reads it then. Touched only by `inter_process_communication`, through
+    /// `Arrival`, under `IPC_TABLES` (architect ruling, 2026-12-12 UTC, option B).
+    ///
+    /// Name: provisional, minted 2026-12-12 (UTC) by lane ipc-full-table-overtake.
+    arrival: u64,
+
     /// This thread's queue token while no queue holds it (`intrusive_queue::Unqueued`). Every live
     /// thread has one token, minted when the table inserts it, and it is always on a queue or here.
     /// A queue push takes it by value, so a thread reaches a queue only through the token its last
@@ -772,6 +782,16 @@ unsafe impl intrusive_queue::Node for Thread {
     }
 }
 
+// SAFETY: `arrival` projects to the one `arrival` field by `&raw mut` and forms no reference to
+// the thread, which is the whole of the `Arrival` contract; only the rendezvous a thread is queued
+// on touches it, under IPC_TABLES.
+unsafe impl inter_process_communication::Arrival for Thread {
+    unsafe fn arrival(this: core::ptr::NonNull<Self>) -> core::ptr::NonNull<u64> {
+        // SAFETY: as for `link` above.
+        unsafe { core::ptr::NonNull::new_unchecked(&raw mut (*this.as_ptr()).arrival) }
+    }
+}
+
 // SAFETY: a Thread is only ever touched under IPC_TABLES.
 unsafe impl Send for Thread {}
 
@@ -803,6 +823,7 @@ impl Thread {
             receive_table_full: false,
             being_reaped: false,
             link: intrusive_queue::Link::new(),
+            arrival: 0,
             own_token: None,
             entry: (0, 0), // a kernel thread; never enters EL0 by this path
             start_args: [0; 4],
@@ -860,6 +881,7 @@ impl Thread {
                 receive_table_full: false,
                 being_reaped: false,
                 link: intrusive_queue::Link::new(),
+                arrival: 0,
                 own_token: None,
                 entry: (0, 0), // a kernel thread; never enters EL0 by this path
                 start_args: [0; 4],
@@ -986,6 +1008,7 @@ impl Thread {
                 receive_table_full: false,
                 being_reaped: false,
                 link: intrusive_queue::Link::new(),
+                arrival: 0,
                 own_token: None,
                 entry: (0, 0), // a kernel thread; becomes a user process via exec, not this path
                 start_args: [0; 4],
@@ -1035,6 +1058,7 @@ impl Thread {
             receive_table_full: false,
             being_reaped: false,
             link: intrusive_queue::Link::new(),
+            arrival: 0,
             own_token: None,
             entry: (0, 0),
             start_args: [0; 4],

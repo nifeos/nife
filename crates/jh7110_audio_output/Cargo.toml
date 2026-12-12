@@ -1,0 +1,22 @@
+[package]
+name = "jh7110_audio_output"
+version = "0.1.0"
+edition = "2024"
+publish = false     # the default; the allowlist lint holds the exception (crates/publish-allowlist.txt)
+license.workspace = true
+
+# Name: provisional. Considered: `jh7110_pulse_width_modulation_audio` (names the converter and
+# leaves out the DMA engine and the ring, which this crate also holds), and three crates, one per
+# module (none has a second user, and nife keeps a crate whole until one does).
+#
+# no_std for the driver, std for host tests: the rule-7 pure-logic split `jh7110_watchdog` uses.
+# This crate owns the converter's register encoding and rate arithmetic, the pin routing, the DMA
+# engine's descriptors and register sequences, and the ring's accounting. No unsafe code and no raw
+# pointer in here; the volatile stores belong to the driver program that walks these sequences.
+
+[dependencies]
+# `is_in_region`, the predicate every DMA address this crate builds is checked against.
+direct_memory_access_validator = { version = "0.1.0", path = "../direct_memory_access_validator" }
+
+[lints]
+workspace = true

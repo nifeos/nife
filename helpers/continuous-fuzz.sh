@@ -661,7 +661,9 @@ last_said=""
 low=0
 alive=1
 while [ "$alive" -eq 1 ]; do
-    sleep "$tick"
+    # A stop of the whole control group signals this sleep too, and `set -e` would end the
+    # supervisor with its 143 before the TERM trap ran; `|| true` lets the trap run and exit 0.
+    sleep "$tick" || true
     for p in $pids; do
         kill -0 "$p" 2>/dev/null || alive=0
     done
@@ -678,7 +680,8 @@ while [ "$alive" -eq 1 ]; do
     fi
     [ "$follow_every" -gt 0 ] || continue
     [ $(($(date +%s) - last_look)) -ge "$follow_every" ] || continue
-    last_look="$(date +%s)"
+    # `|| true` as at the tick sleep: a stop that kills `date` must reach the TERM trap, not set -e.
+    last_look="$(date +%s)" || true
     if said="$(python3 -I "$root/helpers/fuzz-follow-main.py" look 2>&1)"; then
         echo "continuous-fuzz: main is at $said with its required checks green; each slot stops after its current window"
         : > "$drain"

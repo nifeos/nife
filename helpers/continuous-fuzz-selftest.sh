@@ -345,8 +345,14 @@ cp "$work/home/.cargo/bin/rustup" "$work/home/.cargo/bin/qemu-system-x86_64" "$s
 cat > "$stop/home/.cargo/bin/cargo" <<'STUB'
 #!/bin/sh
 # STUB_CARGO_MODE=sleep: say so and wait to be stopped; fail: exit 1 at once.
+# STUB_CARGO_EXIT_DELAY=N (sleep mode): on TERM, take N seconds to exit, as a loaded host does.
 if [ "$STUB_CARGO_MODE" = sleep ]; then
     echo $$ > "$STUB_CARGO_PID"
+    if [ -n "$STUB_CARGO_EXIT_DELAY" ]; then
+        trap 'trap "" TERM; sleep "$STUB_CARGO_EXIT_DELAY"; exit 143' TERM
+        sleep 600 &
+        wait
+    fi
     exec sleep 600
 fi
 exit 1
@@ -359,7 +365,7 @@ stop_start() { # MODE
     (exec env HOME="$stop/home" NIFE_FUZZ_HOME="$stop/fuzz" NIFE_FUZZ_KVM_DEVICE=/dev/null STUB_CALLS=/dev/null \
         STUB_CARGO_MODE="$1" STUB_CARGO_PID="$stop/cargo-pid" NIFE_RUSTUP_ATTEMPTS=1 NIFE_RUSTUP_BACKOFF=0 \
         NIFE_FUZZ_GUESTS=1 NIFE_FUZZ_FOLLOW_EVERY=0 NIFE_FUZZ_TICK=1 \
-        NIFE_FUZZ_FAILURE_BACKOFF=0 "$stop/repo/helpers/continuous-fuzz.sh" > "$stop/journal" 2>&1) &
+        NIFE_FUZZ_FAILURE_BACKOFF=0 STUB_CARGO_EXIT_DELAY="${stop_exit_delay:-}" "$stop/repo/helpers/continuous-fuzz.sh" > "$stop/journal" 2>&1) &
     stop_sup=$!
 }
 stop_wait_for_stub() {
@@ -389,7 +395,16 @@ stop_check_clean() { # NAME
     [ "$stop_rc" -eq 0 ] || fail "$1: exit $stop_rc, wanted 0 ($(cat "$stop/journal"))"
     [ ! -e "$stop/fuzz/state/windows.tsv" ] || fail "$1: a window row was written: $(cat "$stop/fuzz/state/windows.tsv")"
     ls "$stop/fuzz/state/held"/* >/dev/null 2>&1 && fail "$1: a log was held"
-    kill -0 "$(cat "$stop/cargo-pid")" 2>/dev/null && fail "$1: the stub build outlived the supervisor"
+    # A process that was signaled answers `kill -0` until it has exited and been reaped, which on a
+    # loaded host can come after the supervisor's own exit. Give it a few seconds to go; a stub
+    # still there after that is a leak.
+    stub_pid="$(cat "$stop/cargo-pid")"
+    waited=0
+    while kill -0 "$stub_pid" 2>/dev/null && [ "$waited" -lt 10 ]; do
+        sleep 0.5
+        waited=$((waited + 1))
+    done
+    ! kill -0 "$stub_pid" 2>/dev/null || fail "$1: the stub build outlived the supervisor by more than 5 s"
     want "$1 seed kept" "$(cat "$stop/fuzz/state/next-0")" "10000000000"
 }
 
@@ -398,6 +413,16 @@ stop_wait_for_stub
 kill -TERM "$stop_sup"
 stop_wait_for_exit "stop by TERM"
 stop_check_clean "stop by TERM"
+
+# The same stop with a build that takes two seconds to exit after the signal: the check must wait
+# for it rather than call it a leak (#4753).
+stop_exit_delay=2
+stop_start sleep
+stop_wait_for_stub
+kill -TERM "$stop_sup"
+stop_wait_for_exit "stop by TERM, slow build exit"
+stop_check_clean "stop by TERM, slow build exit"
+stop_exit_delay=
 
 stop_start sleep
 stop_wait_for_stub

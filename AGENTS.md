@@ -157,10 +157,10 @@ answer, and decide the remediation separately, with the data in hand
 
 ## Pull requests and comments an agent writes
 
-- Every pull request and comment an agent writes opens by saying so. One line, first thing in the
-  body: `**Lane:** <branch or milestone>, written by an agent; the author GitHub shows is the person
-  running it.` It names no one because anybody may run their agents on this file (calef,
-  2026-10-20 UTC). A workflow on the project's App says `nife-smelter[bot]` is the author instead.
+- Every pull request and comment an agent writes opens with one line, first thing in the body:
+  `**Lane:** <branch or milestone>`. The board and the scripts use it to tie a pull request to its
+  lane. No nifeos or partsfoundry repository requires a contribution to say that an agent wrote it;
+  saying so is the author's choice, neither required nor forbidden (ruled 2026-12-12 UTC).
 
 ## Measuring, pushing back, and correcting the record
 

@@ -187,6 +187,9 @@ inter_process_communication = { version = "0.1.0", path = "../crates/inter_proce
 # host and the kernel driver is a volatile write and a poll.
 firmware_configuration = { version = "0.1.0", path = "../crates/firmware_configuration" }
 machine_discovery = { version = "0.1.0", path = "../crates/machine_discovery" }
+# radon's audio-out driver (milestone 1172): the converter's base, the pin routing and the core
+# clock arithmetic, which `user::jh7110_audio_output_service` and the `audio_bench` boot use.
+jh7110_audio_output = { version = "0.1.0", path = "../crates/jh7110_audio_output" }
 
 # The terminal contract's IPC framing (DECISIONS §21): the kernel's display-terminal tests play both
 # an application (Operation::WRITE) and an input driver (Operation::BYTES), so they speak the same protocol the
@@ -402,6 +405,14 @@ storage_bench = []
 # else in the tree does; kernel/src/entropy_bring_up_bench.rs says why that is safe in a boot
 # that halts. Off by default and in no gate. Name provisional.
 entropy_bring_up_bench = []
+# **Milestone 1172 (audio on radon: a tone out of the 3.5 mm jack, then I2S)'s board run**,
+# riscv64 only: after the tour, route the PWMDAC's outputs to the jack's pads, start the EL0
+# driver `jh7110_audio_output`, play ten seconds of silence and a tone through interface 28
+# (left only, right only, both), print one `audio-bench: verdict` line and halt. A person at the
+# jack hears the result. The driver's DMA is not confined, so the boot also needs the owner's word
+# `nife.unconfined=pulse_width_modulation_audio` and a build with `bench_driver_under_test`. Off by
+# default and in no gate. See kernel/src/audio_bench.rs. Name provisional.
+audio_bench = []
 # Milestone 53 (the board's own peripherals)'s multi-block read diagnosis: after the storage bench,
 # read the same blocks at three card clocks, four lengths and two FIFO depths, print how full the
 # FIFO got on each, then cold-reset the board so a netbooted bench can fetch its next image.

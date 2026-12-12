@@ -231,11 +231,38 @@ pub const SECOND_ETHERNET_PORT_BRING_UP: Plan<'static, System> = Plan::new(&[
     Step::DeassertReset(ResetId::new(67)),
 ]);
 
-/// **Every device a server serves.** The TRNG and both GMAC ports, both SD/MMC controllers, and
-/// I2C5, the bus to the PMIC. The bases are the published trees' `reg`, which both agree on.
+/// **The pulse-width-modulation audio converter's bring-up**, SYS domain: its bus clock (clock 157,
+/// `JH7110_SYSCLK_PWMDAC_APB`), its core clock (158, `JH7110_SYSCLK_PWMDAC_CORE`), then its reset
+/// (reset 96, `JH7110_SYSRST_PWMDAC_APB`). The clocks and reset Linux's `jh7110.dtsi` gives the
+/// `pwmdac` node, numbered as its binding headers number them.
 ///
 /// Name: provisional.
-pub const DEVICES: [Device; 6] = [
+pub const PULSE_WIDTH_MODULATION_AUDIO_BRING_UP: Plan<'static, System> = Plan::new(&[
+    Step::EnableClock(ClockId::new(157)),
+    Step::EnableClock(ClockId::new(158)),
+    Step::DeassertReset(ResetId::new(96)),
+]);
+
+/// **The DMA engine's bring-up**, STG domain: its two bus clocks (clocks 27 and 28,
+/// `JH7110_STGCLK_DMA1P_AXI` and `JH7110_STGCLK_DMA1P_AHB`), then its two resets (5 and 6,
+/// `JH7110_STGRST_DMA1P_AXI` and `JH7110_STGRST_DMA1P_AHB`). The clocks and resets Linux's
+/// `jh7110.dtsi` gives the `dma-controller@16050000` node, numbered as its binding headers number
+/// them.
+///
+/// Name: provisional.
+pub const AUDIO_DIRECT_MEMORY_ACCESS_BRING_UP: Plan<'static, SystemTopGroup> = Plan::new(&[
+    Step::EnableClock(ClockId::new(27)),
+    Step::EnableClock(ClockId::new(28)),
+    Step::DeassertReset(ResetId::new(5)),
+    Step::DeassertReset(ResetId::new(6)),
+]);
+
+/// **Every device a server serves.** The TRNG and both GMAC ports, both SD/MMC controllers, I2C5
+/// (the bus to the PMIC), the pulse-width-modulation audio converter and the DMA engine that feeds
+/// it. The bases are the published trees' `reg`, which both agree on.
+///
+/// Name: provisional.
+pub const DEVICES: [Device; 8] = [
     Device {
         base_physical_address: 0x1600_c000,
         parts: &[Part::SystemTopGroup(ENTROPY_BRING_UP)],
@@ -267,6 +294,16 @@ pub const DEVICES: [Device; 6] = [
     Device {
         base_physical_address: 0x1205_0000,
         parts: &[Part::System(POWER_MANAGEMENT_CHIP_BUS_BRING_UP)],
+        rated_clock: None,
+    },
+    Device {
+        base_physical_address: 0x100b_0000,
+        parts: &[Part::System(PULSE_WIDTH_MODULATION_AUDIO_BRING_UP)],
+        rated_clock: None,
+    },
+    Device {
+        base_physical_address: 0x1605_0000,
+        parts: &[Part::SystemTopGroup(AUDIO_DIRECT_MEMORY_ACCESS_BRING_UP)],
         rated_clock: None,
     },
 ];

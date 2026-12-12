@@ -1,2 +1,3 @@
 cmos  the PC clock chip and every reader of it say CMOS; the expansion names a process, not the device
 pl  part of PL031, Arm's PrimeCell part number, which its reference manual and device trees spell so
+jh  StarFive's part number JH7110 begins every name of the chip, and the prefix has no expansion

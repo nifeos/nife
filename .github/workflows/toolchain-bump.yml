@@ -459,10 +459,9 @@ jobs:
           VERDICT: ${{ needs.restamp.outputs.verdict }}
           RESTAMP: ${{ runner.temp }}/restamp
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          # AGENTS.md requires every agent-written pull request to open by saying whose voice it is
-          # in. The App's byline is `<app>[bot]` rather than the person whose token runs the
-          # workflow otherwise. So the sentence is computed rather than spelled, and
-          # this is the one place in the tree where the attribution line has to track the identity.
+          # The lane line says which identity opened the pull request: the App's byline is
+          # `<app>[bot]` rather than the person whose token runs the workflow otherwise, so the
+          # sentence is computed rather than spelled.
           APP_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
           set -e

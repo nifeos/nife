@@ -11,12 +11,12 @@ rendezvous, which is the loss this ordering exists to prevent: a signal delivere
 waiting must not be overtaken by a sender that arrived later.
 
 diff --git a/crates/inter_process_communication/src/rendezvous.rs b/crates/inter_process_communication/src/rendezvous.rs
-index 0dcb87d6d..74f132ba9 100644
+index 235692799f..aab3feb339 100644
 --- a/crates/inter_process_communication/src/rendezvous.rs
 +++ b/crates/inter_process_communication/src/rendezvous.rs
-@@ -396,11 +396,11 @@ impl<T: Node> Rendezvous<T> {
-     ///
+@@ -597,11 +597,11 @@ impl<T: Arrival> Rendezvous<T> {
      /// Name: ratified 2026-11-21 (UTC).
+     #[inline(always)]
      pub fn receive(&mut self, me: Unqueued<T>) -> ReceiveVerdict<T> {
 -        if self.pending > 0 {
 +        if let Some(sender) = self.take_sender() {

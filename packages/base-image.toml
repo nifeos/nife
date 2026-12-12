@@ -103,6 +103,10 @@ programs = [
     # The JH7110 clock and reset server: the entropy, Ethernet and SD/MMC starters ask it to bring
     # their device up, so on a JH7110 those drivers start only where the image carries it.
     "jh7110_clock_and_reset",
+    # radon's audio-out driver: on a JH7110 it starts only where the image carries it and the
+    # owner unconfines it (DECISIONS §86 (whether an NVMe driver can leave the kernel), the DMA
+    # gate every driver on a chip without an IOMMU passes).
+    "jh7110_audio_output",
     "gpu_driver",
     "framebuffer_driver",
     "keyboard_driver",

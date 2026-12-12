@@ -32,7 +32,7 @@
         {
          "createdAt": "2026-10-03T20:00:00Z",
          "url": "https://github.com/o/r/pull/201#c0",
-         "body": "**Lane:** lane/x, written by an agent.\n\n## What I need from you\n\n**Should X do Y?** Recommended: yes.\n"
+         "body": "**Lane:** lane/x\n\n## What I need from you\n\n**Should X do Y?** Recommended: yes.\n"
         }
        ]
       },
@@ -80,7 +80,7 @@
         {
          "createdAt": "2026-10-03T20:00:00Z",
          "url": "https://github.com/o/r/pull/202#c0",
-         "body": "**Lane:** lane/x, written by an agent.\n\n## What I need from you\n\n**Should X do Y?** Recommended: yes.\n"
+         "body": "**Lane:** lane/x\n\n## What I need from you\n\n**Should X do Y?** Recommended: yes.\n"
         },
         {
          "createdAt": "2026-10-03T20:30:00Z",
@@ -133,7 +133,7 @@
         {
          "createdAt": "2026-10-03T20:00:00Z",
          "url": "https://github.com/o/r/pull/203#c0",
-         "body": "**Lane:** lane/x, written by an agent.\n\n## What I need from you\n\n**Should X do Y?** Recommended: yes.\n"
+         "body": "**Lane:** lane/x\n\n## What I need from you\n\n**Should X do Y?** Recommended: yes.\n"
         },
         {
          "createdAt": "2026-10-03T20:30:00Z",
@@ -266,7 +266,7 @@
         {
          "createdAt": "2026-10-03T20:00:00Z",
          "url": "https://github.com/o/r/pull/206#c0",
-         "body": "**Lane:** lane/x, written by an agent.\n\n## What I need from you\n\n**Should X do Y?** Recommended: yes.\n"
+         "body": "**Lane:** lane/x\n\n## What I need from you\n\n**Should X do Y?** Recommended: yes.\n"
         }
        ]
       },
@@ -303,7 +303,7 @@
         {
          "createdAt": "2026-10-03T21:45:00Z",
          "url": "https://github.com/o/r/pull/207#c0",
-         "body": "**Lane:** lane/x, written by an agent.\n\n## What I need from you\n\n**Should X do Y?** Recommended: yes.\n"
+         "body": "**Lane:** lane/x\n\n## What I need from you\n\n**Should X do Y?** Recommended: yes.\n"
         }
        ]
       },
@@ -344,7 +344,7 @@
         {
          "createdAt": "2026-10-03T20:00:00Z",
          "url": "https://github.com/o/r/pull/208#c0",
-         "body": "**Lane:** lane/x, written by an agent.\n\n## What I need from you\n\n**Should X do Y?** Recommended: yes.\n"
+         "body": "**Lane:** lane/x\n\n## What I need from you\n\n**Should X do Y?** Recommended: yes.\n"
         }
        ]
       },
@@ -395,7 +395,7 @@
         {
          "createdAt": "2026-10-03T21:00:00Z",
          "url": "https://github.com/o/r/pull/209#c0",
-         "body": "**Lane:** lane/x, written by an agent.\n\n## What I need from you\n\n**Should X do Y?** Recommended: yes.\n"
+         "body": "**Lane:** lane/x\n\n## What I need from you\n\n**Should X do Y?** Recommended: yes.\n"
         }
        ]
       },
@@ -449,7 +449,7 @@
         {
          "createdAt": "2026-10-03T20:00:00Z",
          "url": "https://github.com/o/r/pull/210#c0",
-         "body": "**Lane:** lane/x, written by an agent.\n\n## What I need from you\n\n**Should X do Y?** Recommended: yes.\n"
+         "body": "**Lane:** lane/x\n\n## What I need from you\n\n**Should X do Y?** Recommended: yes.\n"
         },
         {
          "createdAt": "2026-10-03T20:30:00Z",
@@ -745,7 +745,7 @@
         {
          "createdAt": "2026-10-03T20:00:00Z",
          "url": "https://github.com/o/r/pull/217#c0",
-         "body": "**Lane:** lane/x, written by an agent.\n\n## What I need from you\n\n**Should X do Y?** Recommended: yes.\n"
+         "body": "**Lane:** lane/x\n\n## What I need from you\n\n**Should X do Y?** Recommended: yes.\n"
         }
        ]
       },
@@ -889,7 +889,7 @@
       "number": 302,
       "createdAt": "2026-10-03T19:00:00Z",
       "url": "https://github.com/o/r/issues/302",
-      "body": "**Lane:** lane/x, written by an agent.\n\n## What I need from you\n\n**Should X do Y?** Recommended: yes.\n",
+      "body": "**Lane:** lane/x\n\n## What I need from you\n\n**Should X do Y?** Recommended: yes.\n",
       "labels": {
        "nodes": []
       },
