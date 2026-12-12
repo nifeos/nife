@@ -13,8 +13,9 @@ use jh7110_clock_and_reset::{
     SYSTEM_CLOCK_ADVANCED_EXTENSIBLE_INTERFACE_CONFIGURATION_0, SYSTEM_CLOCK_BUS_ROOT,
     SYSTEM_CLOCK_SD_IO_SD_CARD, SYSTEM_TOP_GROUP,
 };
-use jh7110_clock_and_reset_contract::{Status, Summary};
 use jh7110_clock_and_reset_devices::{Device, USED_WINDOW_BYTES, WindowName, Windows};
+use moho_abi::OPERATION_SHIFT;
+use moho_abi::jh7110_clock_and_reset::{Operation, Status, Summary, VERSION, request};
 
 use super::answer;
 
@@ -163,15 +164,24 @@ fn radon_like() -> Fake {
     f
 }
 
+/// Request word 0 as a client builds it, for an operation and index the wire accepts.
+fn first_word(operation: Operation, index: u8) -> u64 {
+    request(operation, index).expect("a request the wire defines")
+}
+
+/// Request word 0 with any operation number and index, the shapes [`request`] refuses to build.
+fn raw(operation: u8, index: u8) -> u64 {
+    (u64::from(operation) << OPERATION_SHIFT) | u64::from(index)
+}
+
 #[test]
 fn the_version_query_is_answered_with_the_served_versions_and_touches_nothing() {
-    use jh7110_clock_and_reset_contract::{VERSION, VERSION_QUERY, request};
     let entropy = entropy_source().base_physical_address;
     let mut f = Fake::new();
     assert_eq!(
-        answer(&mut f, entropy, request(VERSION_QUERY, 0), 0, 1),
+        answer(&mut f, entropy, first_word(Operation::VERSION_QUERY, 0), 0, 1),
         (
-            Status::Done,
+            Status::DONE,
             moho_abi::served_versions::ServedVersions::current_only(VERSION).word()
         )
     );
@@ -180,35 +190,34 @@ fn the_version_query_is_answered_with_the_served_versions_and_touches_nothing() 
 
 #[test]
 fn a_reply_refuses_in_the_wires_order_before_anything_is_touched() {
-    use jh7110_clock_and_reset_contract::{BRING_UP, READ_CLOCK, SET_RATE, VERSION_QUERY, request};
     let entropy = entropy_source().base_physical_address;
     let mut f = Fake::new();
     // Badge first: badge 0 and an unknown badge name no device, whatever the request.
     assert_eq!(
-        answer(&mut f, 0, request(BRING_UP, 0), 0, 1).0,
-        Status::UnknownDevice
+        answer(&mut f, 0, first_word(Operation::BRING_UP, 0), 0, 1).0,
+        Status::UNKNOWN_DEVICE
     );
     assert_eq!(
-        answer(&mut f, 0x1000_0000, request(0x7f, 9), 9, 1).0,
-        Status::UnknownDevice
+        answer(&mut f, 0x1000_0000, raw(0x7f, 9), 9, 1).0,
+        Status::UNKNOWN_DEVICE
     );
     // Then the operation: an unknown number.
     assert_eq!(
-        answer(&mut f, entropy, request(5, 1), 1, 1).0,
-        Status::UnknownOperation
+        answer(&mut f, entropy, raw(5, 1), 1, 1).0,
+        Status::UNKNOWN_OPERATION
     );
     // Then the shape: bits 55:8, an index where none is taken, and word 1 off set rate.
     for (w0, w1) in [
-        (request(READ_CLOCK, 0) | 1 << 20, 0),
-        (request(BRING_UP, 1), 0),
-        (request(READ_CLOCK, 0), 1),
-        (request(SET_RATE, 2), 50_000_000),
-        (request(VERSION_QUERY, 1), 0),
-        (request(VERSION_QUERY, 0), 1),
+        (first_word(Operation::READ_CLOCK, 0) | 1 << 20, 0),
+        (raw(1, 1), 0),
+        (first_word(Operation::READ_CLOCK, 0), 1),
+        (raw(4, 2), 50_000_000),
+        (raw(0, 1), 0),
+        (first_word(Operation::VERSION_QUERY, 0), 1),
     ] {
         assert_eq!(
             answer(&mut f, entropy, w0, w1, 1),
-            (Status::MalformedRequest, 0)
+            (Status::MALFORMED_REQUEST, 0)
         );
     }
     assert!(f.log.is_empty(), "a refused request read or stored nothing");
@@ -216,52 +225,50 @@ fn a_reply_refuses_in_the_wires_order_before_anything_is_touched() {
 
 #[test]
 fn a_reply_carries_the_bring_up_summary_one_clock_word_and_one_reset_bit() {
-    use jh7110_clock_and_reset_contract::{BRING_UP, READ_CLOCK, READ_RESET, request};
     let entropy = entropy_source().base_physical_address;
     let mut f = Fake::new();
-    let (status, word) = answer(&mut f, entropy, request(READ_RESET, 0), 0, 1);
+    let (status, word) = answer(&mut f, entropy, first_word(Operation::READ_RESET, 0), 0, 1);
     assert_eq!(
         (status, word),
-        (Status::Done, 0),
+        (Status::DONE, 0),
         "held before the bring-up"
     );
-    let (status, word) = answer(&mut f, entropy, request(BRING_UP, 0), 0, 1);
-    assert_eq!(status, Status::Done);
-    let summary = Summary::unpack(word).unwrap();
+    let (status, word) = answer(&mut f, entropy, first_word(Operation::BRING_UP, 0), 0, 1);
+    assert_eq!(status, Status::DONE);
+    let summary = Summary::decode(word).unwrap();
     assert_eq!((summary.clocks_running, summary.resets_released), (2, 1));
     assert_eq!(
-        answer(&mut f, entropy, request(READ_RESET, 0), 0, 1),
-        (Status::Done, 1)
+        answer(&mut f, entropy, first_word(Operation::READ_RESET, 0), 0, 1),
+        (Status::DONE, 1)
     );
-    let (status, word) = answer(&mut f, entropy, request(READ_CLOCK, 1), 0, 1);
-    assert_eq!(status, Status::Done);
+    let (status, word) = answer(&mut f, entropy, first_word(Operation::READ_CLOCK, 1), 0, 1);
+    assert_eq!(status, Status::DONE);
     assert!(ClockWord::from_bits(word as u32).is_enabled());
     assert_eq!(
-        answer(&mut f, entropy, request(READ_CLOCK, 2), 0, 1),
-        (Status::IndexOutOfRange, 0)
+        answer(&mut f, entropy, first_word(Operation::READ_CLOCK, 2), 0, 1),
+        (Status::INDEX_OUT_OF_RANGE, 0)
     );
     assert_eq!(
-        answer(&mut f, entropy, request(READ_RESET, 1), 0, 1),
-        (Status::IndexOutOfRange, 0)
+        answer(&mut f, entropy, first_word(Operation::READ_RESET, 1), 0, 1),
+        (Status::INDEX_OUT_OF_RANGE, 0)
     );
 }
 
 #[test]
 fn a_reply_to_set_rate_is_the_hertz_or_the_refusal() {
-    use jh7110_clock_and_reset_contract::{SET_RATE, request};
     let mut f = radon_like();
     let card = Device::at(0x1602_0000).unwrap().base_physical_address;
     assert_eq!(
-        answer(&mut f, card, request(SET_RATE, 0), 50_000_000, 1),
-        (Status::Done, 49_500_000)
+        answer(&mut f, card, first_word(Operation::SET_RATE, 0), 50_000_000, 1),
+        (Status::DONE, 49_500_000)
     );
     assert_eq!(
-        answer(&mut f, card, request(SET_RATE, 0), 1_000_000, 1),
-        (Status::NoRateAtOrBelow, 0)
+        answer(&mut f, card, first_word(Operation::SET_RATE, 0), 1_000_000, 1),
+        (Status::NO_RATE_AT_OR_BELOW, 0)
     );
     let ethernet = ethernet().base_physical_address;
     assert_eq!(
-        answer(&mut f, ethernet, request(SET_RATE, 0), 50_000_000, 1),
-        (Status::NoRatedClock, 0)
+        answer(&mut f, ethernet, first_word(Operation::SET_RATE, 0), 50_000_000, 1),
+        (Status::NO_RATED_CLOCK, 0)
     );
 }

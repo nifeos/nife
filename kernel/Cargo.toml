@@ -36,7 +36,7 @@ workspace = true
 # variables into DECISIONS §111 (inert configuration is a read-only page)) and maps it read-only
 # into a std program the same way it does the clock page, so no party has its own copy of the layout
 # or the validated domains.
-moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "a2bfe3e058c533f8bb0bfeedac98a8ab8ee0367f", features = ["unstable"] }
+moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "a910bfad8d944696e3c938626960923bfa68efa3", features = ["unstable"] }
 caretaker_start_conventions = { version = "0.1.0", path = "../crates/caretaker_start_conventions" }
 address_space_id = { version = "0.1.0", path = "../crates/address_space_id" }
 # The corruption canary's arm/check/disarm serialization (2026-08-15), lifted out of `sched.rs`
@@ -146,9 +146,6 @@ jh7110_clock_and_reset = "0.1.0"
 # `drivers::jh7110_pci_express`: the bring-up sequence and the root port's bus and window words.
 # Pure logic; the volatile half is the kernel driver.
 jh7110_pci_express = { version = "0.1.0", path = "../crates/jh7110_pci_express" }
-# The wire the kernel's starters speak to the JH7110 clock and reset server (§320 (the JH7110
-# clock and reset wire)).
-jh7110_clock_and_reset_contract = { version = "0.1.0", path = "../crates/jh7110_clock_and_reset_contract" }
 # The PMIC route's standard-mode timing, which its starter derives and passes in the spawn words
 # (`kernel/src/user/power_management_chip_route_service.rs`); the kernel drives no I2C itself.
 designware_inter_integrated_circuit = { version = "0.1.0", path = "../crates/designware_inter_integrated_circuit" }
