@@ -349,7 +349,7 @@ cat > "$stop/home/.cargo/bin/cargo" <<'STUB'
 if [ "$STUB_CARGO_MODE" = sleep ]; then
     echo $$ > "$STUB_CARGO_PID"
     if [ -n "$STUB_CARGO_EXIT_DELAY" ]; then
-        trap 'sleep "$STUB_CARGO_EXIT_DELAY"; exit 143' TERM
+        trap 'trap "" TERM; sleep "$STUB_CARGO_EXIT_DELAY"; exit 143' TERM
         sleep 600 &
         wait
     fi
@@ -365,7 +365,7 @@ stop_start() { # MODE
     (exec env HOME="$stop/home" NIFE_FUZZ_HOME="$stop/fuzz" NIFE_FUZZ_KVM_DEVICE=/dev/null STUB_CALLS=/dev/null \
         STUB_CARGO_MODE="$1" STUB_CARGO_PID="$stop/cargo-pid" NIFE_RUSTUP_ATTEMPTS=1 NIFE_RUSTUP_BACKOFF=0 \
         NIFE_FUZZ_GUESTS=1 NIFE_FUZZ_FOLLOW_EVERY=0 NIFE_FUZZ_TICK=1 \
-        NIFE_FUZZ_FAILURE_BACKOFF=0 "$stop/repo/helpers/continuous-fuzz.sh" > "$stop/journal" 2>&1) &
+        NIFE_FUZZ_FAILURE_BACKOFF=0 STUB_CARGO_EXIT_DELAY="${stop_exit_delay:-}" "$stop/repo/helpers/continuous-fuzz.sh" > "$stop/journal" 2>&1) &
     stop_sup=$!
 }
 stop_wait_for_stub() {
@@ -413,6 +413,16 @@ stop_wait_for_stub
 kill -TERM "$stop_sup"
 stop_wait_for_exit "stop by TERM"
 stop_check_clean "stop by TERM"
+
+# The same stop with a build that takes two seconds to exit after the signal: the check must wait
+# for it rather than call it a leak (#4753).
+stop_exit_delay=2
+stop_start sleep
+stop_wait_for_stub
+kill -TERM "$stop_sup"
+stop_wait_for_exit "stop by TERM, slow build exit"
+stop_check_clean "stop by TERM, slow build exit"
+stop_exit_delay=
 
 stop_start sleep
 stop_wait_for_stub
