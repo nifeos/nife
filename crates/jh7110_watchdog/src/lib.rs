@@ -1,8 +1,8 @@
 #![cfg_attr(not(test), no_std)]
-//! **The `StarFive` JH7110's watchdog, as pure logic** (milestone 593 (a wedged kernel resets
-//! itself), provisional number): its register offsets, the arm, pet and disarm sequences, the
-//! timing arithmetic, and the device-tree query that finds it and its clocks. The volatile shell is
-//! `kernel/src/drivers/jh7110_watchdog.rs`, which walks these sequences and does nothing else.
+//! **The `StarFive` JH7110's watchdog, as pure logic**: its register offsets, the arm, pet and
+//! disarm sequences, the timing arithmetic, and the device-tree query that finds it and its clocks.
+//! The caller maps the window and walks each sequence's [`Access`]es with volatile accesses; this
+//! crate touches no register.
 //!
 //! The block resembles Arm's PrimeCell watchdog module, part `SP805`, whose technical reference
 //! manual is Arm document `DDI 0270`: its registers follow that part's layout, though it is not
@@ -19,15 +19,20 @@
 
 //! # BUGS
 //!
-//! - Run on one board, netbooted only (milestone 593's bench step, 2026-10-22); a reset back into a
-//!   card boot is unseen. QEMU has no model of this block, so only a board tests the reset.
+//! - Run on one VisionFive 2 board, netbooted only (2026-10-22); a reset back into a card boot is
+//!   unseen. QEMU has no model of this block, so only a board tests the reset.
 //! - No reset-cause register is known, so a second boot cannot say the watchdog ended the first.
 //! - The core clock's rate is the clock driver's, not the tree's; [`rate_agrees`] checks it.
-//! - [`pet_sequence`] has run on that board only with the count near full
-//!   (`bench/radon-2026-12-03`): clearing a pending first expiry is unseen. It relies on `SP805`'s
+//! - [`pet_sequence`] has run on that board only with the count near full (2026-12-03): clearing
+//!   a pending first expiry is unseen. It relies on `SP805`'s
 //!   reload when [`INTERRUPT_CLEAR`] is written, as NetBSD's `jh7110_wdt_tickle` does.
 //!
 //! Name: provisional (milestone 593's lane, 2026-10-20 UTC). calef names crates.
+
+// Runs the README's example as a doctest, so a stranger's first copy of it compiles.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;
 
 use jh7110_clock_and_reset::{
     ClockId, DeviceProperties, DeviceSpecifier, DeviceSpecifiers, Plan, Step, System,
@@ -97,8 +102,8 @@ pub const CORE_CLOCK_HERTZ: u64 = 24_000_000;
 ///
 /// Name: provisional, minted 2026-10-20 (UTC) by milestone/593-radon-watchdog.
 pub const COMPATIBLE_MAINLINE: &[u8] = b"starfive,jh7110-wdt";
-/// The binding `StarFive`'s U-Boot uses, `wdog@13070000`, which is the tree radon's firmware hands
-/// the kernel. Tried second, for the reason `jh7110_clock_and_reset::RegisterWindow` gives.
+/// The binding `StarFive`'s U-Boot uses, `wdog@13070000`, which is the tree the VisionFive 2's
+/// vendor firmware hands the kernel. Tried second, for the reason `jh7110_clock_and_reset::RegisterWindow` gives.
 ///
 /// Name: provisional, minted 2026-10-20 (UTC) by milestone/593-radon-watchdog.
 pub const COMPATIBLE_VENDOR: &[u8] = b"starfive,dskit-wdt";
@@ -232,7 +237,7 @@ pub const fn reset_after_tenths(load: u32, hertz: u64) -> u64 {
 ///
 /// Name: provisional, minted 2026-10-20 (UTC) by milestone/593-radon-watchdog.
 #[must_use]
-pub const fn max_reset_after_seconds(hertz: u64) -> u64 {
+pub const fn maximum_reset_after_seconds(hertz: u64) -> u64 {
     if hertz == 0 {
         return 0;
     }
@@ -266,7 +271,8 @@ pub const fn rate_agrees(measured: u64, expected: u64) -> bool {
 /// The steps [`ClocksAndResets`] holds: the published trees name two clocks and two resets.
 const MAXIMUM_STEPS: usize = 4;
 
-/// **The watchdog node's clocks and resets, as SYS-domain steps**, clocks first.
+/// **The watchdog node's clocks and resets, as steps of the system (SYS) clock and reset domain**,
+/// clocks first.
 ///
 /// Name: provisional; considered: `WatchdogPlan`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -322,8 +328,8 @@ impl ClocksAndResets {
 pub struct Discovered {
     /// Physical base of the watchdog's window, from the node's `reg`.
     pub base: u64,
-    /// The window's size as the tree states it.
-    pub size: u64,
+    /// The window's size in bytes, as the tree states it.
+    pub size_bytes: u64,
     /// Which binding matched.
     pub compatible: &'static [u8],
     /// The node's own clocks and resets, as SYS-domain steps, clocks first.
@@ -375,7 +381,7 @@ pub fn discover(
         };
         return Ok(Some(Discovered {
             base: window.start(),
-            size: window.size_bytes(),
+            size_bytes: window.size_bytes(),
             compatible,
             clocks_and_resets,
         }));
