@@ -300,7 +300,8 @@ impl Ring {
 
     /// **The engine is now in block slot `engine_slot`**: every block from the one in flight up
     /// to it has finished. Each counts its client frames as played and the rest as silence. The
-    /// driver calls this at a block's interrupt, with the slot its link pointer gives. A slot equal
+    /// driver calls this at each poll, with the slot the channel's source address gives
+    /// (`LoopingChain::block_in_flight`). A slot equal
     /// to the one in flight means no block finished; an engine that lapped the whole ring between
     /// two calls is not seen (see the crate's BUGS).
     ///

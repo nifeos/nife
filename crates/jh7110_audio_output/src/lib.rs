@@ -37,8 +37,9 @@
 //! - Nothing here has run on a board. The record's "what only the board can answer" list stands:
 //!   which half of a stereo word is left, how deep the converter's queue is, whether a zero
 //!   sample is silence (it is only if [`converter::CONTROL_INVERT_MOST_SIGNIFICANT_BIT`] does what
-//!   its name says), and what the engine's link-pointer register holds mid-chain
-//!   ([`direct_memory_access::LoopingChain::block_at`]).
+//!   its name says), and which block the engine's source-address and link-pointer registers name
+//!   mid-chain ([`direct_memory_access::LoopingChain::block_in_flight`] and
+//!   [`direct_memory_access::LoopingChain::block_at`]; the bench boot prints both).
 //! - [`ring::Ring::engine_at`] cannot see an engine that lapped the whole ring between two block
 //!   interrupts; it counts none of those blocks.
 //! - A client's frames may land in the block after the one in flight just as the engine fetches

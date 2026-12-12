@@ -12,7 +12,7 @@
 //! the converter's core clock rate in a spawn word.
 //!
 //! While playing, the driver polls: every [`POLL_MILLISECONDS`] its timer wakes it, it reads the
-//! channel's link pointer, counts the blocks the engine finished, zeroes them, marks their
+//! channel's source address, counts the blocks the engine has read past, zeroes them, marks their
 //! descriptors valid again and copies a waiting client's frames into the room they left.
 //!
 //! The engine's DMA is not confined: the JH7110 has no IOMMU, so the kernel starts this driver
@@ -49,7 +49,7 @@
 use driver_process_contract::jh7110_audio_output::{
     CONVERTER_KIND, DIRECT_MEMORY_ACCESS_REGION_KIND, DIRECT_MEMORY_ACCESS_REGION_PAGES,
     DIRECT_MEMORY_ACCESS_REGISTER_KIND, Handoff, NOTIFICATION_SLOT, READY_SLOT, REQUEST_SLOT,
-    TIMER_SLOT, TRANSFER_KIND,
+    RING_OFFSET_BYTES as RING_OFFSET, TIMER_SLOT, TRANSFER_KIND,
 };
 use jh7110_audio_output::converter;
 use jh7110_audio_output::direct_memory_access::{
@@ -75,9 +75,6 @@ const POLL_MILLISECONDS: u64 = 5;
 
 /// One frame in the ring: a stereo word, two signed 16-bit samples.
 const RING_FRAME_BYTES: u64 = 4;
-
-/// The ring's first byte in the DMA region: the page after the descriptors.
-const RING_OFFSET: u64 = PAGE_BYTES;
 
 /// The converter's register page.
 // SAFETY: the spawner lists this page and maps it device-typed before `_start` runs.
@@ -338,8 +335,8 @@ impl Driver {
             engine::channel_interrupt_clear(CHANNEL),
             engine::INTERRUPT_BLOCK_DONE,
         );
-        let link_pointer = engine_read(engine::channel_link_pointer(CHANNEL));
-        let finished = match session.chain.block_at(link_pointer) {
+        let source = engine_read(engine::channel_source_address(CHANNEL));
+        let finished = match session.chain.block_in_flight(source) {
             Some(slot) => session.ring.engine_at(slot),
             None => ring::Finished {
                 first_slot: 0,

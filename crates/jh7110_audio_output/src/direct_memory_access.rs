@@ -94,6 +94,16 @@ const fn channel_register(channel: u32, offset: usize) -> usize {
     0x100 + 0x100 * channel as usize + offset
 }
 
+/// **`channel`'s source address**, Linux's `CH_SAR` at channel offset `0x000`: the address the
+/// engine reads its next item from, which moves through a block as the engine reads it.
+///
+/// Name: provisional.
+#[doc(alias = "CH_SAR")]
+#[must_use]
+pub const fn channel_source_address(channel: u32) -> usize {
+    channel_register(channel, 0x000)
+}
+
 /// **`channel`'s configuration word**, Zephyr's `DMA_DW_AXI_CH_CFG`, 64 bits.
 ///
 /// Name: provisional.
@@ -282,8 +292,9 @@ pub enum ChainError {
 
 /// **The looping chain**: `blocks` descriptors at `descriptors`, descriptor `i` moving block `i`
 /// of the ring at `ring` to the converter's sample port and linking to descriptor `i + 1`, the
-/// last linking to the first. Every address it hands the engine lies in the DMA region it was
-/// built for. That is how the driver keeps its DMA inside its own region.
+/// last linking to the first. Every source and descriptor address it hands the engine lies in the
+/// DMA region it was built for, which is how the driver keeps its DMA reads inside its own region;
+/// the one destination is the converter's sample port.
 ///
 /// Name: provisional.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -386,9 +397,10 @@ impl LoopingChain {
 
     /// **The block whose descriptor sits at `link_pointer`**, the value of the channel's link
     /// pointer, with its six low bits (the master select) ignored; `None` for an address outside
-    /// the chain. Linux's cyclic mode reads this register at a block's interrupt and takes it as
-    /// the next descriptor's address. Whether that holds mid-block on this chip is a bench
-    /// question (see the crate's BUGS).
+    /// the chain. Linux reads this register only with the channel stopped, at a block's interrupt,
+    /// and takes it as the next descriptor's address, so mid-chain it may name the block after the
+    /// one playing. The driver does not count from it; the bench boot prints it beside
+    /// [`LoopingChain::block_in_flight`]'s reading so a board run can tell which reading holds.
     ///
     /// Name: provisional.
     #[must_use]
@@ -403,6 +415,32 @@ impl LoopingChain {
         } else {
             None
         }
+    }
+
+    /// **The block the engine is reading**, from `source_address`, the value of the channel's
+    /// source address ([`channel_source_address`]); `None` for an address outside the ring.
+    ///
+    /// An address inside block `i` past its first frame is block `i`. An address on the boundary
+    /// between two blocks is the earlier of them: the engine may have read the last frame of the
+    /// earlier block without yet writing back its descriptor and fetching the next, so that block
+    /// counts as finished only once the engine has read past the boundary. The ring's start is
+    /// block 0, since the engine has fetched descriptor 0 and read nothing of it, and so the last
+    /// block has finished, its descriptor written back before the fetch. The ring's end is the last
+    /// block. A block's finish is so seen up to one poll late and never early.
+    ///
+    /// Name: provisional.
+    #[must_use]
+    pub const fn block_in_flight(&self, source_address: u64) -> Option<u32> {
+        let block_bytes = self.block_frames as u64 * 4;
+        let ring_bytes = self.blocks as u64 * block_bytes;
+        if source_address < self.ring || source_address > self.ring + ring_bytes {
+            return None;
+        }
+        let offset = source_address - self.ring;
+        if offset == 0 {
+            return Some(0);
+        }
+        Some(((offset - 1) / block_bytes) as u32)
     }
 
     /// The stores that start the engine at block 0, in order: the engine on, the channel's
@@ -521,6 +559,26 @@ mod tests {
         assert_eq!(start[2], (0x128, REGION));
         assert_eq!(start[5], (0x18, 0x101));
         assert_eq!(chain.stop(), (0x18, 0x100));
+    }
+
+    #[test]
+    fn the_source_address_names_the_block_being_read() {
+        let chain = chain();
+        let ring = REGION + 0x1000;
+        let block = 960 * 4;
+        // Nothing read of descriptor 0 yet: block 0, so the last block has finished.
+        assert_eq!(chain.block_in_flight(ring), Some(0));
+        assert_eq!(chain.block_in_flight(ring + 4), Some(0));
+        assert_eq!(chain.block_in_flight(ring + block - 4), Some(0));
+        // On the boundary, the earlier block: its descriptor may not be written back yet.
+        assert_eq!(chain.block_in_flight(ring + block), Some(0));
+        assert_eq!(chain.block_in_flight(ring + block + 4), Some(1));
+        assert_eq!(chain.block_in_flight(ring + 7 * block + 4), Some(7));
+        // The ring's end is the last block, never a wrap to block 0.
+        assert_eq!(chain.block_in_flight(ring + 8 * block), Some(7));
+        assert_eq!(chain.block_in_flight(ring + 8 * block + 4), None);
+        assert_eq!(chain.block_in_flight(ring - 4), None);
+        assert_eq!(channel_source_address(0), 0x100);
     }
 
     #[test]

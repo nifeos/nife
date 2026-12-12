@@ -30,6 +30,11 @@ pub const DIRECT_MEMORY_ACCESS_REGISTER_VIRTUAL_ADDRESS: u64 = PAIR_PAGES
 ///
 /// Name: provisional.
 pub const DIRECT_MEMORY_ACCESS_REGION_PAGES: usize = 1 + RING_PAGES;
+/// Where the ring starts in the DMA region, in bytes: the page after the descriptors. The driver
+/// builds its chain there, and the audio bench boot decodes the engine's registers against it.
+///
+/// Name: provisional.
+pub const RING_OFFSET_BYTES: u64 = PAGE_BYTES;
 /// Pages the ring takes at most: `moho_abi::audio_output::MAXIMUM_RING_BYTES`.
 ///
 /// Name: provisional.
