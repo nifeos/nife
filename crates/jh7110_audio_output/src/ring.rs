@@ -414,6 +414,17 @@ mod tests {
             adjust(&LIMITS, RATE, FRAME, 0, 10).unwrap().block_frames,
             49
         );
+        // The shortest block is the rate times the minimum milliseconds, rounded up.
+        let five_milliseconds = Limits {
+            minimum_block_milliseconds: 5,
+            ..LIMITS
+        };
+        assert_eq!(
+            adjust(&five_milliseconds, 48_000, FRAME, 0, 10)
+                .unwrap()
+                .block_frames,
+            240
+        );
         // A block too large for two in 64 KiB shrinks to half of it.
         assert_eq!(
             adjust(&LIMITS, RATE, FRAME, 0, 60_000)
@@ -451,6 +462,21 @@ mod tests {
             ..LIMITS
         };
         assert_eq!(adjust(&no_descriptors, RATE, FRAME, 0, 0), None);
+        // The edges themselves are possible: the shortest block is the longest, and the fewest
+        // blocks are the most.
+        let one_size = Limits {
+            maximum_block_frames: 49,
+            ..LIMITS
+        };
+        assert_eq!(
+            adjust(&one_size, RATE, FRAME, 0, 0).unwrap().block_frames,
+            49
+        );
+        let two_blocks = Limits {
+            maximum_ring_blocks: 2,
+            ..LIMITS
+        };
+        assert_eq!(adjust(&two_blocks, RATE, FRAME, 0, 0).unwrap().blocks, 2);
         assert_eq!(adjust(&LIMITS, RATE, 0, 0, 0), None);
     }
 
@@ -649,6 +675,7 @@ mod tests {
     fn start_zeroes_the_counters_and_stop_empties_the_ring() {
         let mut ring = small_ring();
         ring.start();
+        assert!(ring.is_running());
         ring.engine_at(2);
         assert_eq!(ring.position(), (0, 200));
         ring.stop();
@@ -676,5 +703,6 @@ mod tests {
     fn counters_hold_at_the_ceiling() {
         assert_eq!(saturate(MAXIMUM_COUNT + 1), MAXIMUM_COUNT);
         assert_eq!(saturate(5), 5);
+        assert_eq!(MAXIMUM_COUNT, i64::MAX as u64);
     }
 }

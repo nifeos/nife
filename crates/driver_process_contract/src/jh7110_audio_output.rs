@@ -160,12 +160,22 @@ mod tests {
         assert_eq!(Handoff::unpack([0x4_0000_0800, 12_375_000]), None);
         assert_eq!(Handoff::unpack([0x4_0000_0000, 0]), None);
         assert_eq!(Handoff::unpack([!0xfff, 1]), None);
+        // Two pages below 2^64: the region's 17 pages do not fit.
+        assert_eq!(
+            Handoff::unpack([0u64.wrapping_sub(2 * PAGE_BYTES), 1]),
+            None
+        );
     }
 
     #[test]
     fn the_windows_hold_the_contracts_sizes_and_do_not_overlap() {
         assert_eq!(RING_PAGES, 16);
         assert_eq!(TRANSFER_PAGES, 16);
+        // The descriptors' page, then the ring, filling the region.
+        assert_eq!(
+            DIRECT_MEMORY_ACCESS_REGION_PAGES as u64 * PAGE_BYTES,
+            RING_OFFSET_BYTES + RING_PAGES as u64 * PAGE_BYTES
+        );
         let windows = [
             (CONVERTER_VIRTUAL_ADDRESS, 1),
             (DIRECT_MEMORY_ACCESS_REGISTER_VIRTUAL_ADDRESS, 1),

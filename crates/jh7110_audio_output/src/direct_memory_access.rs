@@ -523,6 +523,16 @@ mod tests {
         assert_eq!(channel_enable(3), 0x808);
         assert_eq!(channel_disable(2), 0x400);
         assert_eq!(INTERRUPT_ERRORS, 0x003f_7fe0);
+        assert_eq!(CONFIGURATION_ENABLE | CONFIGURATION_INTERRUPT_ENABLE, 0b11);
+    }
+
+    #[test]
+    fn the_start_stores_enable_the_engine_and_every_interrupt() {
+        let stores = chain().start();
+        assert_eq!(stores[0], (CONFIGURATION, 0b11));
+        assert_eq!(stores[3], (channel_interrupt_status_enable(0), 0x003f_7fe1));
+        assert_eq!(stores[4], (channel_interrupt_signal_enable(0), 0x003f_7fe1));
+        assert_eq!(stores[5], (CHANNEL_ENABLE, 0x101));
     }
 
     #[test]

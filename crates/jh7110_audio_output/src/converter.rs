@@ -320,6 +320,18 @@ mod tests {
     }
 
     #[test]
+    fn the_control_flags_are_distinct_single_bits() {
+        let flags = [
+            CONTROL_ENABLE,
+            CONTROL_TEN_BIT_WIDTH,
+            CONTROL_DATA_CHANGE,
+            CONTROL_INVERT_MOST_SIGNIFICANT_BIT,
+        ];
+        assert!(flags.iter().all(|flag| flag.is_power_of_two()));
+        assert_eq!(flags.iter().fold(0, |all, flag| all | flag).count_ones(), 4);
+    }
+
+    #[test]
     fn the_recorded_clocks_give_48_340_hertz() {
         // PLL2 at 1,188 megahertz, divided by 8 and 12, is 12.375 MHz; over 256 that is 48,339.84 Hz.
         let core = core_clock_hertz(PHASE_LOCKED_LOOP_2_HERTZ, 8, 12).unwrap();
@@ -351,6 +363,8 @@ mod tests {
             }
         }
         assert_eq!(nearest_divider(12_288_000, 48_000), 1);
+        // 36,255 Hz lies halfway between dividers 1 (48,340 Hz) and 2 (24,170 Hz): the lower wins.
+        assert_eq!(nearest_divider(12_375_000, 36_255), 1);
         assert_eq!(sample_rate_hertz(12_288_000, 1), 48_000);
         assert_eq!(sample_rate_hertz(12_288_000, 0), 0);
         assert_eq!(core_clock_hertz(1, 0, 12), None);
