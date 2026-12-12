@@ -77,8 +77,8 @@ the first bare-metal build. Without it, that build stops with `can't find crate 
 
 ### Running the proofs
 
-The proofs need Kani, which `rustup` does not install. Run `cargo install --locked kani-verifier
---version 0.68.0`, then `cargo kani setup`. The setup step downloads a model checker, so it needs
+The proofs need Kani, which `rustup` does not install. Run `cargo install --locked
+kani-verifier --version 0.68.0`, then `cargo kani setup`. The setup step downloads a model checker, so it needs
 network access. CI uses version 0.68.0, and another version may verify differently.
 
 Then `cargo kani`, from the crate's directory, runs the one harness. After the build, it took under 2 seconds on an
