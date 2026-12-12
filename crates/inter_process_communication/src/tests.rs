@@ -867,3 +867,57 @@ fn a_sender_that_no_longer_needs_a_slot_keeps_its_arrival_order() {
         "only p[2] waits, and needs a slot"
     );
 }
+
+/// **A full receiver's choice costs no walk.** A receive into a full table collects the oldest
+/// sender that needs no slot, past every sender still waiting for one, under the kernel's global
+/// IPC lock; so it must reach no more links behind 1,000 waiting senders than behind 2. The same
+/// holds for the refusal when only slot-needing senders wait, and for a receive with room.
+#[test]
+fn a_full_receiver_reaches_no_more_links_behind_a_longer_queue() {
+    use test_node::LINKS_REACHED;
+
+    /// Queue `count` senders that need a slot and then one that needs none, and count the links
+    /// each of three receives reaches: the slot-free receive that overtakes them, the refusal
+    /// once only slot-needing senders are left, and a receive with room.
+    fn reached(count: usize) -> [usize; 3] {
+        let mut nodes: Vec<Owned> = (0..count + 2).map(|_| node()).collect();
+        let mut tokens = nodes.iter_mut().map(token).collect::<Vec<_>>().into_iter();
+        let mut e: Rendezvous<N> = Rendezvous::new();
+        for _ in 0..count {
+            assert_eq!(
+                e.send_needing_slot(tokens.next().unwrap()),
+                SendVerdict::Blocked
+            );
+        }
+        let plain = tokens.next().unwrap();
+        let plain_node = plain.as_non_null();
+        assert_eq!(e.send(plain), SendVerdict::Blocked);
+        let receiver = tokens.next().unwrap();
+
+        LINKS_REACHED.set(0);
+        let (sender, receiver) = collect_slot_free(&mut e, receiver);
+        let overtake = LINKS_REACHED.get();
+        assert_eq!(
+            sender, plain_node,
+            "the slot-free sender was overtaken by nobody"
+        );
+
+        LINKS_REACHED.set(0);
+        let Err(receiver) = e.receive_slot_free(receiver) else {
+            panic!("a full receiver was not refused while every sender needs a slot")
+        };
+        let refusal = LINKS_REACHED.get();
+
+        LINKS_REACHED.set(0);
+        let ReceiveVerdict::FromSender(_, _) = e.receive(receiver) else {
+            panic!("a receive with room collected nobody")
+        };
+        [overtake, refusal, LINKS_REACHED.get()]
+    }
+
+    assert_eq!(
+        reached(2),
+        reached(1000),
+        "a receive reached more links behind a longer sender queue"
+    );
+}
