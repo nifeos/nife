@@ -148,7 +148,7 @@ pub(super) struct Wiring<'g> {
     pub(super) kernel_version: u32,
     /// The console UART's register shape, for a refusal at the giveaway
     /// ([`refusal_console::say`]).
-    pub(super) uart_shape: u64,
+    pub(super) serial_console_shape: u64,
 }
 
 /// The login stack's outcome, said later at the print site, and the run-unvouched endpoint.
@@ -1681,7 +1681,7 @@ fn refuse_short_root(w: &Wiring, left: i64) -> ! {
     let margin_len = render_decimal(ROOT_GROWTH_MARGIN_PAGES, &mut margin_text);
     refusal_console::say(
         w.g,
-        w.uart_shape,
+        w.serial_console_shape,
         &[
             "\r\n  progenitor: the root region has ",
             core::str::from_utf8(&left_text[..left_len]).unwrap_or("?"),

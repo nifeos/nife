@@ -49,6 +49,8 @@ pub struct MappingWindow {
 
 impl MappingWindow {
     /// `pages` pages from `start`.
+    ///
+    /// Name: provisional, minted 2026-12-12 (UTC) by lane/boot-memory-not-stranded.
     pub const fn at(start: u64, pages: u64) -> Self {
         Self {
             start: Some(start),
@@ -57,11 +59,15 @@ impl MappingWindow {
     }
 
     /// `pages` pages at addresses that are not fixed.
+    ///
+    /// Name: provisional, minted 2026-12-12 (UTC) by lane/boot-memory-not-stranded.
     pub const fn scattered(pages: u64) -> Self {
         Self { start: None, pages }
     }
 
     /// Whether `pages` pages from `start` lie inside this window. A scattered window covers no run.
+    ///
+    /// Name: provisional, minted 2026-12-12 (UTC) by lane/boot-memory-not-stranded.
     pub const fn covers(&self, start: u64, pages: u64) -> bool {
         match self.start {
             Some(first) => {
@@ -72,6 +78,8 @@ impl MappingWindow {
     }
 
     /// The most page tables mapping every page of this window can need below the root.
+    ///
+    /// Name: provisional, minted 2026-12-12 (UTC) by lane/boot-memory-not-stranded.
     pub const fn table_pages(&self) -> u64 {
         if self.pages == 0 {
             return 0;
@@ -96,6 +104,8 @@ impl MappingWindow {
 /// **The log pages one process's windows can cost**: a record for every page and every page table
 /// they can hold at once, [`MAPPING_RECORDS_PER_PAGE`] to a page. A log is per address space, so a
 /// process's records are rounded up on their own.
+///
+/// Name: provisional, minted 2026-12-12 (UTC) by lane/boot-memory-not-stranded.
 pub const fn mapping_log_pages(windows: &[MappingWindow]) -> u64 {
     let mut records = 0;
     let mut i = 0;
@@ -116,32 +126,46 @@ pub const SHELL_IMAGE_WINDOW_PAGES: u64 = 16_384;
 
 /// **The shell's staging window**: a line's argv pages and grant pages, one of each per stage, then
 /// its image window.
+///
+/// Name: provisional, minted 2026-12-12 (UTC) by lane/boot-memory-not-stranded.
 pub const SHELL_STAGING_WINDOW: MappingWindow = MappingWindow::at(
     0x0000_0000_0400_0000,
     2 * grant_plan::line::MAXIMUM_STAGES as u64 + SHELL_IMAGE_WINDOW_PAGES,
 );
 
 /// **The shell's job frames**: a page per job, never unmapped, refused past the window's end.
+///
+/// Name: provisional, minted 2026-12-12 (UTC) by lane/boot-memory-not-stranded.
 pub const SHELL_JOB_FRAME_WINDOW: MappingWindow =
     MappingWindow::at(0x0000_0000_0100_0000, 0x20_0000 / PAGE_BYTES);
 
 /// **`domain_name_resolver`'s socket page.**
+///
+/// Name: provisional, minted 2026-12-12 (UTC) by lane/boot-memory-not-stranded.
 pub const RESOLVER_SOCKET_WINDOW: MappingWindow = MappingWindow::at(0x0000_0000_00A0_0000, 1);
 
 /// **`domain_name_resolver`'s client windows**: a page per grant, up to the control contract's
 /// `MAXIMUM_GRANTS`, which the resolver checks against this.
+///
+/// Name: provisional, minted 2026-12-12 (UTC) by lane/boot-memory-not-stranded.
 pub const RESOLVER_CLIENT_WINDOW: MappingWindow = MappingWindow::at(0x0000_0000_00B0_0000, 8);
 
 /// **`net_stack`'s socket frames**: a page per socket table entry, sixteen, which `net_stack`
 /// checks against this.
+///
+/// Name: provisional, minted 2026-12-12 (UTC) by lane/boot-memory-not-stranded.
 pub const NET_STACK_SOCKET_WINDOW: MappingWindow = MappingWindow::at(0x0000_0000_00A0_0000, 16);
 
 /// **The durable sessions `login` keeps a registration page mapped for**, which `login` checks its
 /// `DURABLE_SESSIONS` against.
+///
+/// Name: provisional, minted 2026-12-12 (UTC) by lane/boot-memory-not-stranded.
 pub const LOGIN_DURABLE_PAGES: u64 = 1;
 
 /// **`login`'s pages**: the file service's shared page, the one live channel's staging page (at an
 /// address that moves on every connect) and each kept durable session's registration page.
+///
+/// Name: provisional, minted 2026-12-12 (UTC) by lane/boot-memory-not-stranded.
 pub const LOGIN_WINDOW: MappingWindow = MappingWindow::scattered(1 + 1 + LOGIN_DURABLE_PAGES);
 
 /// **The growth margin**: the log pages every root-built process that maps at run time can still
