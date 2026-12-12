@@ -213,6 +213,8 @@ fn wait_for_child(budget: u64) -> u64 {
     let mut interrupted = false;
     let mut ended = false;
     let mut seen = base;
+    let mut region_bare = false;
+    let refusals = TABLE_REFUSALS.load(core::sync::atomic::Ordering::Relaxed);
     let mut budget = Some(budget);
     let answer = loop {
         let Some((w0, carried)) = receive_within_a_beat(wake) else {
@@ -231,6 +233,12 @@ fn wait_for_child(budget: u64) -> u64 {
                     }
                 } else {
                     print(still_waiting(relay.is_some(), ended));
+                    if region_bare {
+                        print(b"  the child's region word came without its capability.\n");
+                    }
+                    if TABLE_REFUSALS.load(core::sync::atomic::Ordering::Relaxed) != refusals {
+                        print(b"  this shell's capability table refused a delivery while it waited.\n");
+                    }
                 }
             }
             if let (true, Some(c)) = (interrupted, child.take()) {
@@ -256,6 +264,8 @@ fn wait_for_child(budget: u64) -> u64 {
                 continue;
             }
             capability_delete(carried);
+        } else if spawn_protocol::shell_child_region_label(w0).is_some() {
+            region_bare = true;
         }
         if spawn_protocol::is_shell_child_answer(w0) {
             break w0;
@@ -282,6 +292,10 @@ fn wait_for_child(budget: u64) -> u64 {
     }
     answer
 }
+
+/// **How many deliveries this shell's capability table has refused** to a child wait
+/// ([`receive_within_a_beat`]), so a further `^C` can say whether one did while it waited.
+static TABLE_REFUSALS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
 /// **What a wait already interrupted is still waiting for**, printed on each further `^C`: the
 /// service's first word (the child is still being built), the child's region (it started, and the
@@ -324,6 +338,7 @@ fn receive_within_a_beat(wake: Option<(u64, u64)>) -> Option<(u64, u64)> {
         user_mode_runtime::Received::Message(m)
             if m.w0 == moho_abi::Error::TableFull as i64 as u64 =>
         {
+            TABLE_REFUSALS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
             match receive_message(RESULT) {
                 user_mode_runtime::Received::Notification(_) => None,
                 user_mode_runtime::Received::Message(m) => {
@@ -359,9 +374,6 @@ fn end_child(c: ChildRegion, budget: &mut Option<u64>) {
         reclaim_budget(b);
     }
     let (w0, w1, w2) = spawn_protocol::release(c.label);
-    // Diagnostic for nifeos/nife#4780's merge groups: with no line after it, the send is where the
-    // wait stopped. To go before merge: it prints on every `^C` of a child.
-    print(b"  releasing the child shell's label.\n");
     send(SPAWN, w0, w1, w2);
     print(b"  the child shell was torn down and its memory reclaimed.\n");
 }
