@@ -1409,3 +1409,30 @@ pub(super) fn virtual_io_trio(
         )),
     ]
 }
+
+#[cfg(test)]
+mod build_region_tests {
+    use super::*;
+
+    /// **The root takes every free frame but the reserve, as far as the longest run allows, and
+    /// never less than the old fixed budget**: a machine with room gets all of it, a split memory
+    /// gets its longest run, a root exactly at the floor is granted, and one page short of the floor
+    /// (or a reserve larger than what is free) refuses rather than wrapping.
+    #[test_case]
+    fn the_root_is_what_is_free_less_the_reserve_within_the_longest_run() {
+        let floor = PROGENITOR_BUILD_PAGES;
+        let reserve = KERNEL_FRAME_RESERVE_PAGES;
+        assert_eq!(
+            build_region_pages(reserve + 200_000, u64::MAX),
+            Some(200_000)
+        );
+        assert_eq!(
+            build_region_pages(reserve + 200_000, 150_000),
+            Some(150_000)
+        );
+        assert_eq!(build_region_pages(reserve + floor, u64::MAX), Some(floor));
+        assert_eq!(build_region_pages(reserve + floor - 1, u64::MAX), None);
+        assert_eq!(build_region_pages(reserve + 200_000, floor - 1), None);
+        assert_eq!(build_region_pages(reserve / 2, u64::MAX), None);
+    }
+}
