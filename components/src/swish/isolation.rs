@@ -25,10 +25,9 @@
 //!   the interrupt count, so a child that never ends holds the prompt (nifeos/nife#4774).
 //! - No virtual-machine gate checks the relay: swish-check fails any boot that kills a user thread,
 //!   so a job that faults on purpose cannot be in its script (nifeos/nife#4772).
-//! - A program with `^C` handling does not start in a child: the child's shell refuses it at
-//!   `start_supervised` with "this shell's memory budget is exhausted; nothing left to grant",
-//!   cause not yet measured, so the service's refusal of a child's console-input program has no
-//!   virtual-machine test (nifeos/nife#4773).
+//! - The spawn service's refusal of a child's console-input program has no virtual-machine test:
+//!   every verb that declares console input is an installer verb, which the child's own budget
+//!   check refuses first. It keeps its host test (`refuses_the_owners_console`).
 //!
 //! Name: provisional (milestone 52).
 

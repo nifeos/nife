@@ -301,6 +301,21 @@ pub(super) fn run_image(nav: &mut Nav, spec: ParsedInvocation) {
         return;
     };
     let pages = spawn_protocol::image_pages(size);
+    // **What the file takes of this shell's budget**: its region, the frames it is staged through,
+    // and its `--mem` grant, as [`carve_image_grants`] splits them. An isolated child refuses a file
+    // that does not fit before it splits anything (nifeos/nife#4773).
+    let startup = if program_table::image_hears_words(&m) {
+        moho_abi::grant::StartupContract::Std
+    } else {
+        moho_abi::grant::StartupContract::Native
+    };
+    let needs = program_table::image_region_pages(pages, startup, program_table::JOB_REGION_PAGES)
+        + pages
+        + e.memory_grant_pages;
+    if child_cannot_hold(spec.program(), needs) {
+        nav.close_in(t, handle);
+        return;
+    }
     let holds_run_unvouched = HOLDS_RUN_UNVOUCHED.load(core::sync::atomic::Ordering::Relaxed);
 
     let Some(ImageGrants {
@@ -1060,6 +1075,32 @@ pub(super) fn hold_pages(program: Program, e: &Endowment, line: &[u8]) -> Option
     ))
 }
 
+/// **Whether this shell is an isolated child whose budget cannot hold a job**, having said so
+/// (nifeos/nife#4773, ruled 2026-12-12 (UTC)). `pages` is the region the job would be held in
+/// ([`hold_pages`]), and its `--mem` grant comes out of the same budget. Asked before anything is
+/// split, so a job that does not fit is refused by name rather than failing partway. A job this
+/// shell does not hold (`None`) takes nothing of its budget here.
+fn too_large_for_child(name: &[u8], pages: Option<u64>, e: &Endowment) -> bool {
+    match pages {
+        Some(pages) => child_cannot_hold(name, pages + e.memory_grant_pages),
+        None => false,
+    }
+}
+
+/// **Whether this shell is an isolated child that cannot hold a job taking `needs` pages of its
+/// budget**, having said so ([`spawn_protocol::fits_in_isolated_child`]). The boot shell answers
+/// `false`: its budget is not the child's, and what it cannot split it says as it always has.
+pub(super) fn child_cannot_hold(name: &[u8], needs: u64) -> bool {
+    if !super::entry::IS_CHILD.load(core::sync::atomic::Ordering::Relaxed)
+        || spawn_protocol::fits_in_isolated_child(needs)
+    {
+        return false;
+    }
+    refused();
+    swish::write_too_large_for_child(name, needs, &mut print);
+    true
+}
+
 /// Split the region and make sure the exit endpoint exists, or say the budget is spent.
 fn mint_held(pages: u64) -> Option<Minted> {
     // The endpoint first: it is a page retyped from the budget itself, and one retyped after the
@@ -1729,6 +1770,10 @@ pub(super) fn run(nav: &mut Nav, cmd: &[u8], spec: ParsedInvocation) {
                 // program at the prompt holds the network and a resolver)): the terminal answers its
                 // stdin read only in cooked mode, so the shell leaves raw mode first, as it does for a
                 // supervised job, and the next prompt's editor takes it back.
+                let pages = hold_pages(program, &endow, spec.line());
+                if too_large_for_child(spec.program(), pages, &endow) {
+                    return;
+                }
                 let mut verb = [0u8; moho_abi::grant::MAXIMUM_VERB_BYTES];
                 let verb = grant_plan::line_verb(spec.line(), &mut verb);
                 if program
@@ -1737,7 +1782,7 @@ pub(super) fn run(nav: &mut Nav, cmd: &[u8], spec: ParsedInvocation) {
                 {
                     super::prompt::leave_raw();
                 }
-                let hold = hold_pages(program, &endow, spec.line()).map(|pages| Hold {
+                let hold = pages.map(|pages| Hold {
                     pages,
                     background: None,
                 });
@@ -1748,7 +1793,11 @@ pub(super) fn run(nav: &mut Nav, cmd: &[u8], spec: ParsedInvocation) {
                 }
             }
             _ => {
-                let hold = hold_pages(program, &endow, spec.line()).map(|pages| Hold {
+                let pages = hold_pages(program, &endow, spec.line());
+                if too_large_for_child(spec.program(), pages, &endow) {
+                    return;
+                }
+                let hold = pages.map(|pages| Hold {
                     pages,
                     background: None,
                 });
