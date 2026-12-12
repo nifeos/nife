@@ -340,7 +340,7 @@ fn a_slot_free_receive_takes_no_sender_that_needs_a_slot() {
     let (mut s, mut r, mut me) = (N::new(), N::new(), N::new());
     // Each local's place, taken once by `&raw mut`; the locals are not named again.
     let (s, r, me) = (&raw mut s, &raw mut r, &raw mut me);
-    let (sender_ptr, me_ptr) = (NonNull::new(s).unwrap(), NonNull::new(me).unwrap());
+    let (sender_pointer, me_pointer) = (NonNull::new(s).unwrap(), NonNull::new(me).unwrap());
     let mut e: Rendezvous<N> = Rendezvous::new();
     // SAFETY: three distinct fresh locals declared before `e`, each minted once from its place.
     // The two pointers above are only ever compared.
@@ -351,7 +351,7 @@ fn a_slot_free_receive_takes_no_sender_that_needs_a_slot() {
     let (before, pending) = (e.debug_counts(), e.pending);
     match e.receive_slot_free(me) {
         Ok(ReceiveVerdict::FromSender(sender, _)) => {
-            assert!(sender == sender_ptr && !needs_slot && pending == 0);
+            assert!(sender == sender_pointer && !needs_slot && pending == 0);
         }
         Ok(ReceiveVerdict::Signal(_)) => assert!(pending > 0),
         Ok(ReceiveVerdict::Blocked) => assert!(pending == 0 && before.queued_senders == 0),
@@ -360,10 +360,10 @@ fn a_slot_free_receive_takes_no_sender_that_needs_a_slot() {
                 needs_slot && pending == 0,
                 "refused with something it could take"
             );
-            assert!(back == me_ptr, "handed back somebody else's token");
+            assert!(back == me_pointer, "handed back somebody else's token");
             assert_eq!(e.debug_counts(), before);
             assert!(
-                e.next_sender() == Some(sender_ptr),
+                e.next_sender() == Some(sender_pointer),
                 "the refused sender moved"
             );
         }
@@ -379,7 +379,8 @@ fn a_receive_takes_the_sender_that_arrived_first() {
     let (mut free, mut needing, mut me) = (N::new(), N::new(), N::new());
     // Each local's place, taken once by `&raw mut`; the locals are not named again.
     let (free, needing, me) = (&raw mut free, &raw mut needing, &raw mut me);
-    let (free_ptr, needing_ptr) = (NonNull::new(free).unwrap(), NonNull::new(needing).unwrap());
+    let (free_pointer, needing_pointer) =
+        (NonNull::new(free).unwrap(), NonNull::new(needing).unwrap());
     let mut e: Rendezvous<N> = Rendezvous::new();
     e.arrivals = kani::any();
     // SAFETY: three distinct fresh locals declared before `e`, each minted once from its place.
@@ -393,7 +394,11 @@ fn a_receive_takes_the_sender_that_arrived_first() {
         assert!(e.send_needing_slot(needing) == SendVerdict::Blocked);
         assert!(e.send(free) == SendVerdict::Blocked);
     }
-    let first = if free_first { free_ptr } else { needing_ptr };
+    let first = if free_first {
+        free_pointer
+    } else {
+        needing_pointer
+    };
     assert!(e.next_sender() == Some(first));
     assert!(e.next_sender_needs_slot() == !free_first);
     if kani::any() {
@@ -405,9 +410,9 @@ fn a_receive_takes_the_sender_that_arrived_first() {
         let Ok(ReceiveVerdict::FromSender(sender, _)) = e.receive_slot_free(me) else {
             panic!("a slot-free sender waits")
         };
-        assert!(sender == free_ptr);
+        assert!(sender == free_pointer);
         assert!(
-            e.next_sender() == Some(needing_ptr),
+            e.next_sender() == Some(needing_pointer),
             "the overtaken sender kept its place"
         );
     }
@@ -424,8 +429,8 @@ fn a_sender_moved_to_the_slot_free_queue_keeps_its_turn() {
     let (mut s, mut r, mut stranger) = (N::new(), N::new(), N::new());
     // Each local's place, taken once by `&raw mut`; the locals are not named again.
     let (s, r, stranger) = (&raw mut s, &raw mut r, &raw mut stranger);
-    let (sender_ptr, receiver_ptr) = (NonNull::new(s).unwrap(), NonNull::new(r).unwrap());
-    let stranger_ptr = NonNull::new(stranger).unwrap();
+    let (sender_pointer, receiver_pointer) = (NonNull::new(s).unwrap(), NonNull::new(r).unwrap());
+    let stranger_pointer = NonNull::new(stranger).unwrap();
     let mut e: Rendezvous<N> = Rendezvous::new();
     // SAFETY: two distinct fresh locals declared before `e`, each minted once from its place. The
     // three pointers above are only ever compared.
@@ -433,15 +438,15 @@ fn a_sender_moved_to_the_slot_free_queue_keeps_its_turn() {
     seed(&mut e, s, r);
 
     let victim = match kani::any::<u8>() {
-        0 => sender_ptr,
-        1 => receiver_ptr,
-        _ => stranger_ptr,
+        0 => sender_pointer,
+        1 => receiver_pointer,
+        _ => stranger_pointer,
     };
     let needed_slot = the_seeded_sender_needs_a_slot(&e);
     let (before, next) = (e.debug_counts(), e.next_sender());
     let moved = e.sender_no_longer_needs_slot(victim);
     assert!(e.one_queue_invariant_holds());
-    assert_eq!(moved, needed_slot && victim == sender_ptr);
+    assert_eq!(moved, needed_slot && victim == sender_pointer);
     assert_eq!(e.debug_counts(), before);
     assert!(e.next_sender() == next, "the move changed whose turn it is");
     assert!(!the_seeded_sender_needs_a_slot(&e) || !moved);

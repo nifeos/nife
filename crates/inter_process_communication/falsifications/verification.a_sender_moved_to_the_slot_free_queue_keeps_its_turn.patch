@@ -4,7 +4,7 @@ The defect: the move looks for the victim in both sender queues, so a sender alr
 taken out and put back, and the method reports a move that changed nothing. It is the slip
 `remove_sender`'s two-queue search invites when copied.
 
-Expected to fail: the harness's `assert_eq!(moved, needed_slot && victim == sender_ptr)` when `seed`
+Expected to fail: the harness's `assert_eq!(moved, needed_slot && victim == sender_pointer)` when `seed`
 queued a slot-free sender and the victim is that sender.
 
 diff --git a/crates/inter_process_communication/src/rendezvous.rs b/crates/inter_process_communication/src/rendezvous.rs

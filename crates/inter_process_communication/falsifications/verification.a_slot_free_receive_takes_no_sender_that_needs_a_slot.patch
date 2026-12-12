@@ -4,7 +4,7 @@ The defect: the slot-free receive takes the oldest sender from either queue, as 
 It is the slip a copy of `receive` invites, and it hands a full receiver a sender whose Reply or
 capability has nowhere to go.
 
-Expected to fail: the harness's `assert!(sender == sender_ptr && !needs_slot && pending == 0)` when `seed`
+Expected to fail: the harness's `assert!(sender == sender_pointer && !needs_slot && pending == 0)` when `seed`
 queued a sender that needs a slot: the receive collects it.
 
 diff --git a/crates/inter_process_communication/src/rendezvous.rs b/crates/inter_process_communication/src/rendezvous.rs
