@@ -125,9 +125,9 @@ impl ArchLegs {
 
 /// Which of the x86_64 leg's machines a run boots: `pvh` (QEMU's PVH loader, the whole suite and
 /// the one test behind a PCIe root port), `amd-vi` (the whole suite again with AMD-Vi in place of
-/// VT-d), `firmware-tour` (the boot tour under OVMF) and `firmware-suite` (the suite under OVMF). No `--x86-machines` means all
-/// three, so a plain `script/test` cannot lose a machine by forgetting a flag. CI runs the leg as
-/// two jobs because one runner could not hold all three inside its 20-minute budget
+/// VT-d), `firmware-tour` (the boot tour under OVMF) and `firmware-suite` (the suite under OVMF).
+/// No `--x86-machines` means all four, so a plain `script/test` cannot lose a machine by forgetting
+/// a flag. CI runs the leg as two jobs because in one it ran past 85% of its 20-minute budget
 /// (`script/ci-build`'s `test-x86_64-*` rows). Name: provisional (lane
 /// lane/split-test-and-cpu-matrix-shards, 2026-12-12 UTC).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -235,7 +235,7 @@ const TEST_FLAGS: &[Flag] = &[
 /// `--host-only` runs the host pass and boots nothing; `--x86-machines pvh|amd-vi|firmware-tour|firmware-suite[,...]`
 /// boots only those machines of the x86_64 leg, and needs `--arch x86_64`.
 /// Callers: `script/cpu-matrix` (`--arch`, `--cpu`; nifeos/record:notes/cpu-models.md) and `script/ci-build`
-/// (`--hvf`, an `--arch` list, `--no-host`, `--host-only`). See nifeos/record:notes/xtask-test.md for each flag's
+/// (`--hvf`, an `--arch` list, `--no-host`, `--host-only`, `--x86-machines`). See nifeos/record:notes/xtask-test.md for each flag's
 /// reasons.
 pub(crate) fn test() -> bool {
     // An exception to `Words`' rung, and a foot gun: the flags are checked here but still read
