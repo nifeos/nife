@@ -62,6 +62,18 @@ pub(super) const LINES: &[Line] = &[
     line(0, "swish -c pwd", &["/"]),
     line(0, "swish -c 'cd scopes ; pwd'", &["/scopes"]),
     line(0, "pwd", &["/"]),
+    // **`^C` reaches a child that never ends** (nifeos/nife#4774, ruled 2026-12-12 (UTC)): the
+    // parent's wait reads the `^C` count every ten milliseconds, and one `^C` reclaims the child's
+    // region and budget and releases its label, so the prompt comes back. This gate presses `^C`
+    // once the parent says the child runs ([`super::SWISH_CHECK_INTERRUPTED`]), which may be before
+    // the child has started; the sentence below is said either way, and the line after shows the
+    // prompt is this shell's again.
+    line(
+        0,
+        "swish -c 'job_sleeper 0 --mem 4'",
+        &["the child shell was torn down and its memory reclaimed"],
+    ),
+    line(0, "echo after the child", &["after the child"]),
     // **The child's status is the line's**, as a scoped block's is its last command's: the
     // connectors around `swish -c` read the child, not the parent that waited for it.
     line(
