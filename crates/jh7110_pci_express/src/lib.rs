@@ -43,6 +43,11 @@
 //! Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex,
 //! after the chip and the bus as `pci_configuration_space` spells it. calef has not named it.
 
+// Compile the README's example as a documentation test, so it cannot drift from the code.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;
+
 pub mod bridge;
 mod bring_up;
 pub mod general_purpose_input_output;
