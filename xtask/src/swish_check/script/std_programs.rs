@@ -10,7 +10,8 @@
 use super::*;
 
 /// **What the boot with 1 GiB of memory types** (the image-bound ruling of 2026-12-09 UTC): an
-/// image above the 4 MiB the spawn contract published, run from the prompt.
+/// image above the 4 MiB the spawn contract published, run from the prompt. The image as wide as
+/// the shell's window has a boot of its own, [`SWISH_CHECK_WINDOW_IMAGE_BOOT`].
 /// `crate::disk::INSTALLED_STD_ECHO_HUGE` is `std_echo` padded to 1,536 pages, so the shell staged
 /// it through its window across four 2 MiB page-table spans and the progenitor viewed and hashed
 /// every page. Every other boot runs with 256 MiB; this one has more because the ruling sets the
@@ -22,6 +23,20 @@ pub(in crate::swish_check) const SWISH_CHECK_LARGE_IMAGE_BOOT: &[Line] = &[line(
     1,
     "installed/std-echo-huge big",
     &["words [\"installed/std-echo-huge\", \"big\"]"],
+)];
+
+/// **What the `--window-image` boot types**, also with 1 GiB: an image as wide as the shell's
+/// window, which is also the progenitor's build ceiling (the growth-margin ruling of 2026-12-12
+/// UTC, provisional). Staging it maps the whole window, whose mapping records the progenitor's root
+/// pays for out of the growth margin it kept, and the progenitor views and copies every page, which
+/// its own region's log pays for. Either too small refuses the line and it prints a refusal instead
+/// of the words. Its own boot, because it runs for minutes under emulation.
+///
+/// Name: provisional, minted 2026-12-12 (UTC) by lane/boot-memory-not-stranded.
+pub(in crate::swish_check) const SWISH_CHECK_WINDOW_IMAGE_BOOT: &[Line] = &[line(
+    1,
+    "installed/std-echo-window full",
+    &["words [\"installed/std-echo-window\", \"full\"]"],
 )];
 
 /// The `std`-program rows of [`SWISH_CHECK_SCRIPT`], in table order.
