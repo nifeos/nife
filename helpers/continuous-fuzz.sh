@@ -680,7 +680,8 @@ while [ "$alive" -eq 1 ]; do
     fi
     [ "$follow_every" -gt 0 ] || continue
     [ $(($(date +%s) - last_look)) -ge "$follow_every" ] || continue
-    last_look="$(date +%s)"
+    # `|| true` as at the tick sleep: a stop that kills `date` must reach the TERM trap, not set -e.
+    last_look="$(date +%s)" || true
     if said="$(python3 -I "$root/helpers/fuzz-follow-main.py" look 2>&1)"; then
         echo "continuous-fuzz: main is at $said with its required checks green; each slot stops after its current window"
         : > "$drain"
