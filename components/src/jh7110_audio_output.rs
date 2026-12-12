@@ -28,6 +28,8 @@
 //!   poll's worth of the next block reaches the converter before the halt.
 //! - **A channel still enabled 50 ms after a halt is answered `InputOutputError`**, which the
 //!   contract does not list, as is every `START` until it reads idle.
+//! - **A refused timer arm leaves the driver deaf** until the holder's next request; what waits is
+//!   answered at once, a `WRITE` with `InputOutputError`.
 //! - **One waiting request of the holder at a time.** While a write, stop or close waits, the
 //!   holder's other requests but `POSITION` are refused with `BadState`, which only a holder with
 //!   two threads can meet.
@@ -145,6 +147,8 @@ struct Session {
 struct Driver {
     handoff: Handoff,
     session: Option<Session>,
+    /// The poll timer is armed and its notification not yet taken.
+    armed: bool,
     /// A halt's wait ran out with the channel still enabled: no `START` until it reads idle.
     stuck: bool,
 }
@@ -174,11 +178,15 @@ fn start(arg0: u64, arg1: u64, _arg2: u64) -> ! {
     let mut driver = Driver {
         handoff,
         session: None,
+        armed: false,
         stuck: false,
     };
     loop {
         match receive_capability_message(REQUEST_SLOT) {
-            Received::Notification(_) => driver.poll(),
+            Received::Notification(_) => {
+                driver.armed = false;
+                driver.poll();
+            }
             Received::Message(message) => driver.request(message),
         }
     }
@@ -211,6 +219,13 @@ impl Driver {
             }
         };
         let holder = self.session.as_ref().map(|s| s.badge);
+        // A refused arm left nothing to wake the driver: catch up on the engine now, and arm again.
+        if holder == Some(message.badge)
+            && !self.armed
+            && self.session.as_ref().is_some_and(|s| s.ring.is_running())
+        {
+            self.poll();
+        }
         let words = match request {
             Request::VersionQuery => (ServedVersions::current_only(audio::VERSION).word(), 0),
             Request::Open {
@@ -315,7 +330,7 @@ impl Driver {
             Request::Start if stuck => refusal(Code::InputOutputError),
             Request::Start => {
                 session.start();
-                arm();
+                self.armed = arm();
                 (0, 0)
             }
             Request::Stop if !running => refusal(Code::BadState),
@@ -335,7 +350,8 @@ impl Driver {
         Some((answer, r0, r1))
     }
 
-    /// The timer fired: count what the engine finished, refill, and answer what now can be.
+    /// The timer fired, or a request found it unarmed: count what the engine finished, refill, and
+    /// answer what now can be.
     fn poll(&mut self) {
         let Some(session) = self.session.as_mut() else {
             return;
@@ -379,7 +395,10 @@ impl Driver {
                 });
             }
         }
-        arm();
+        self.armed = arm();
+        if !self.armed {
+            self.deaf();
+        }
     }
 
     /// Halt for a waiting `STOP` or `CLOSE` and answer it: `InputOutputError` when the channel did
@@ -399,6 +418,20 @@ impl Driver {
             }
         };
         reply(halt.reply, r0, r1);
+    }
+
+    /// The poll timer could not be armed, so nothing will wake the driver for the engine: answer
+    /// what waits on it now rather than leave its caller blocked for good.
+    fn deaf(&mut self) {
+        let Some(session) = self.session.as_mut() else {
+            return;
+        };
+        if let Some(halt) = session.waiting_halt.take() {
+            self.finish_halt(halt);
+        } else if let Some(waiting) = session.waiting_write.take() {
+            let (r0, r1) = refusal(Code::InputOutputError);
+            reply(waiting.reply, r0, r1);
+        }
     }
 }
 
@@ -497,12 +530,11 @@ fn wait_for_idle() -> bool {
     }
 }
 
-/// Arm the poll timer [`POLL_MILLISECONDS`] from now. A refused arm leaves the driver deaf to the
-/// engine until the holder's next request.
-fn arm() {
+/// Arm the poll timer [`POLL_MILLISECONDS`] from now; `false` when the kernel refused it.
+fn arm() -> bool {
     let ticks = counter_hertz().saturating_mul(POLL_MILLISECONDS) / 1_000;
     let deadline = counter_ticks().saturating_add(ticks.max(1));
-    let _ = timer_arm(TIMER_SLOT, deadline, NOTIFICATION_SLOT, 1);
+    timer_arm(TIMER_SLOT, deadline, NOTIFICATION_SLOT, 1) == 0
 }
 
 /// Copy `frames` stereo frames from frame `from` of the transfer region to frame slot `to` of the
