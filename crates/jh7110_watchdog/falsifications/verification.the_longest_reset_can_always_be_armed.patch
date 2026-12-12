@@ -1,0 +1,19 @@
+Falsifies `jh7110_watchdog::verification::the_longest_reset_can_always_be_armed`.
+
+The defect: `maximum_reset_after_seconds` overstates the longest reset by half, a time whose count does
+not fit the 32-bit register.
+
+Expected to fail: the harness's `assert!(load_for(seconds, hertz).is_some())`: at one hertz `load_for` refuses the time.
+
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -242,7 +242,7 @@ pub const fn maximum_reset_after_seconds(hertz: u64) -> u64 {
+     if hertz == 0 {
+         return 0;
+     }
+-    2 * u32::MAX as u64 / hertz
++    3 * u32::MAX as u64 / hertz
+ }
+ 
+ /// **The counter's rate as measured**: it fell from `before` to `after` while the kernel's own
