@@ -63,7 +63,7 @@ designware_inter_integrated_circuit	shared	components,fixtures,kernel
 designware_mobile_storage	shared	retired
 device_tree_blob	shared	retired
 device_tree_patch	boot_chain	uefi_loader
-direct_memory_access_validator	shared	components,fixtures,kernel
+direct_memory_access_validator	kernel	kernel
 disk_tree	userspace	components,fixtures
 dma_validator	kernel	retired
 documentation	userspace	components,fixtures,mdr
