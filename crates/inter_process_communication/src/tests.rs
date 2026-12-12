@@ -671,6 +671,48 @@ fn a_slot_free_receive_overtakes_the_senders_that_need_a_slot() {
     );
 }
 
+/// **`next_sender_is_waiting_for_slot` is true only when the next receive would collect a sender
+/// that needs a slot.** It is false with nobody waiting, false while the oldest sender is
+/// slot-free, and false while a counted signal comes first, even with a slot-needing sender next
+/// in line behind it: that receive drains the signal and files nothing.
+#[test]
+fn the_next_sender_waits_for_a_slot_only_when_a_receive_would_collect_it() {
+    let (mut a, mut b, mut r) = (node(), node(), node());
+    let (a_token, b_token, r_token) = (token(&mut a), token(&mut b), token(&mut r));
+    let mut rendezvous: Rendezvous<N> = Rendezvous::new();
+
+    assert!(
+        !rendezvous.next_sender_is_waiting_for_slot(),
+        "nobody waits"
+    );
+    assert_eq!(rendezvous.send(a_token), SendVerdict::Blocked);
+    assert_eq!(rendezvous.send_needing_slot(b_token), SendVerdict::Blocked);
+    assert!(
+        !rendezvous.next_sender_is_waiting_for_slot(),
+        "the oldest sender is slot-free"
+    );
+    let (_, r_token) = collect(&mut rendezvous, r_token);
+    assert!(
+        rendezvous.next_sender_is_waiting_for_slot(),
+        "the only sender left needs a slot"
+    );
+    assert!(rendezvous.signal().is_none()); // counted: no receiver waits
+    assert!(
+        !rendezvous.next_sender_is_waiting_for_slot(),
+        "a pending signal comes before the sender that needs a slot"
+    );
+    let ReceiveVerdict::Signal(r_token) = rendezvous.receive(r_token) else {
+        panic!("the pending signal was not drained first")
+    };
+    assert!(rendezvous.next_sender_is_waiting_for_slot());
+    let _ = collect(&mut rendezvous, r_token);
+    assert!(
+        !rendezvous.next_sender_is_waiting_for_slot(),
+        "nobody waits again"
+    );
+    assert!(rendezvous.is_idle());
+}
+
 /// **A slot-free receive is refused only when senders wait and every one of them needs a slot.**
 /// Nobody waiting parks the receiver, as a plain receive does, and a pending signal is still
 /// drained first, past senders that need a slot.
