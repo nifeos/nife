@@ -176,8 +176,10 @@ combining `sleep` with `gh run view`, `gh run list`, `gh pr checks`, or `gh pr v
 refuse the two watcher scripts below.
 
 At most about five lanes work at once. The rest are PARKED: branch pushed, turn ended, resumed on a
-failure, a rebase, or calef's ask. Mechanical lanes (rebases, recording rulings, queue cleanup)
-launch on Sonnet (Agent `model: "sonnet"`), per §202 (mechanical work goes to a cheaper model).
+failure, a rebase, or calef's ask. A lane is a senior engineer on Opus that hands execution to
+junior engineers on Sonnet (notes/skills/maintainer/SKILL.md). Mechanical work (rebases, recording
+rulings, queue cleanup) launches a `junior-engineer` directly, per §202 (mechanical work goes to a
+cheaper model).
 
 **A lane parked waiting on another pull request, not on CI or on calef, says so where a machine can
 act on it.** Add `Blocked-by: #N[, owner/repo#M ...]` to the draft's own body before ending the turn (a

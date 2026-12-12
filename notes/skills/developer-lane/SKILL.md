@@ -19,6 +19,13 @@ Where this says "this file", it means `AGENTS.md`. Its name was ratified by cale
 
 The maintainer side of the same queue is in [the maintainer](../maintainer/SKILL.md).
 
+- A lane is a senior engineer and the junior engineers it launches (ruled 2026-12-12 UTC;
+  `.claude/agents/senior-engineer.md` and `.claude/agents/junior-engineer.md`). The senior engineer
+  runs on Opus, or on Fable when the architect asks. It claims, reads, designs the work as a
+  specification it posts on the pull request under `## Specification`, hands that to junior
+  engineers on Sonnet, and reviews their diffs; it writes no code or commits itself. A junior
+  engineer carries out the specification exactly and stops on anything it does not settle. The
+  rules below bind the lane as a whole, whichever of the two acts.
 - Developer. A subagent executing exactly one milestone. Reports; never merges, never mints, never
   edits `nifeos/record:design/decisions/`, `design/` or this file, with two exceptions. It edits its own
   milestone's roadmap block, which `script/lint-fleet` 4b requires. And it may edit
@@ -77,7 +84,10 @@ The maintainer side of the same queue is in [the maintainer](../maintainer/SKILL
   request that is already waiting loses minutes to hours before the check passes again.
 - A developer works in a lane, and the lane is the isolation rather than the person: its own
   worktree, its own branch, one milestone, no visibility into the others. Two developers in one lane
-  is forbidden; it is the merge problem this vocabulary exists to prevent.
+  is forbidden; it is the merge problem this vocabulary exists to prevent. A senior engineer's
+  junior engineers are not a second developer: they work under its one specification and its
+  review, and two of them at once touch disjoint files, stage only their own paths, and leave the
+  gates and the push to the one it names.
 - **Run `script/lint --quick` before the full lint, and again before each push.** It runs the
   cheap sections that fail a lane's first run most often (citations and their glosses, roadmap
   status, the prose, module-block and parent-index ratchets, em-dashes, package boundaries;

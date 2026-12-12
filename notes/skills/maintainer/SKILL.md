@@ -87,27 +87,30 @@ separate. A REST call stays only where GraphQL has no equivalent, such as workfl
 
 ## Which agent and which model a lane gets
 
-Ruled 2026-12-06 (UTC). Launch every lane as `subagent_type: lane` (`.claude/agents/lane.md`). It
-runs on Sonnet unless the launch passes `model: opus`. The definition carries the standing rules
-(the claim, no stash, no `--no-verify`, no rewritten pushes, no CI polling, public text, when to
-stop), so a brief states the work and what done looks like and does not repeat them.
+Ruled 2026-12-12 (UTC). A lane is a senior engineer who designs and junior engineers who execute.
+Launch every lane as `subagent_type: senior-engineer` (`.claude/agents/senior-engineer.md`; `lane`
+is the same definition under its older name). It runs on Opus. Pass `model: fable` only when the
+architect asks for it. The definition carries the standing rules (the claim, no stash, no
+`--no-verify`, no rewritten pushes, no CI polling, public text, when to stop), so a brief states the
+work and what done looks like and does not repeat them.
 
-Pass `model: opus` for:
+The senior engineer claims the work, reads what the brief points at, and writes a specification
+that a Sonnet model can carry out without a design judgement: the files and functions, every new
+name, the tests and falsification patches, the exact gates, the commits, and what to stop and ask
+about. It posts that as a `## Specification` comment on the pull request, launches
+`subagent_type: junior-engineer` on Sonnet to carry it out, and reviews the diff. It writes no code
+and no commits itself. A junior engineer that meets something the specification does not settle
+stops and reports to it; a question the senior engineer cannot answer from the specification, the
+rulings or the standing rules comes to the maintainer as a stop.
 
-- a design fork;
-- debugging a failure nobody has explained;
-- a bench session on hardware;
-- the system call surface, proofs or `unsafe`;
-- a write-up for an upstream project;
-- re-launching a Sonnet lane that stopped on a judgment call.
+The maintainer may launch a `junior-engineer` directly, with the specification in the brief, for
+work that is purely mechanical: a pin bump, a conflict merge, a re-arm, recording a ruling it was
+given word for word. Anything that needs a choice goes to a senior engineer.
 
-Keep Sonnet for record bookkeeping, pin bumps, citation and wording fixes, and any brief that states
-exactly what done looks like. A lane that meets a judgment call stops and reports, and the re-launch
-on Opus starts from that report.
-
-Planning stays with the maintainer. No separate planning agent sits between the maintainer and a
-lane: the brief is the breakdown. Each handoff loses detail, and the hard part of a lane often shows
-up only once it is under way, where a plan written beforehand cannot see it.
+The brief still divides the work between lanes, and the maintainer still writes it. The design of
+one lane's work happens inside that lane, after its senior engineer has read the code, because the
+hard part of a lane often shows up only once it is under way. The specification on the pull
+request is where that design becomes readable to the maintainer and the architect.
 
 The routing runs as a two-week trial. The maintainer logs each lane's model, whether its work was
 sent back, and how many CI failures came before green, in the maintainers' off-tree lane log.
