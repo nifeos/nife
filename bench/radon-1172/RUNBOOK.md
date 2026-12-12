@@ -42,15 +42,19 @@ at U-Boot's prompt (step 3). The driver's word is `pulse_width_modulation_audio`
    confines its device. An `audio-bench:` line saying the DMA gate refused the driver means the
    word or the build is wrong; stop there.
 4. **Read the console while it plays.** `audio-bench:` lines give, in order: each pin-mux word
-   before and after the routing, the core clock and the transfer region, the rate the driver
-   opened at with its channels, ring and block sizes and the divider, then one line as each
-   segment starts. The expected rate is 48,340 Hz (12.375 MHz over 256); a different number means
+   before and after the routing, the core clock and the DMA and transfer regions, the rate the
+   driver opened at with its channels, ring and block sizes and the divider, then one line as each
+   segment starts and one before each `WRITE` with the position so far. About half a second after
+   `START`, a run of `audio-bench: engine` lines gives the engine's source address, link pointer
+   and channel enable word every 5 ms, each with the block or descriptor it names, then one
+   `write-back seen` line. The expected rate is 48,340 Hz (12.375 MHz over 256); a different number means
    the audio root's divider is not what the record assumed. The 10 seconds are, in order: 1 second
    of zero samples, 4 seconds of a 1 kHz triangle wave at a quarter of full scale on the left half
    of each stereo word only, 4 seconds on the right half only, 1 second on both. The boot then
    stops the driver, prints the position line, closes it and prints `audio-bench: verdict`.
    `STOP` drops what the ring still holds, so the last segment is up to one ring (about a third of
-   a second) short.
+   a second) short. A boot with no verdict 30 seconds after `audio-bench: start` gets one from its
+   watch thread: `verdict FAILED: no verdict within 30 s`, naming the step it stood at.
 5. **Stop the recorder** and keep the file unedited. Note its SHA-256.
 
 ## What to read off the recording
@@ -63,8 +67,9 @@ at U-Boot's prompt (step 3). The driver's word is `pulse_width_modulation_audio`
 | A4 | is a zero sample silence | the first second, against the noise with radon powered off | no tone and no hum above the off-board noise. If it hums, `CONTROL_INVERT_MOST_SIGNIFICANT_BIT` does not do what its name says |
 | A5 | clicks or gaps | listen at low volume, and look for steps in the waveform | none. A click every 20 ms points at the block boundary and the descriptor revalidation |
 | A6 | the counters | the `audio-bench: position` line | played frames about 10 times the rate less up to one ring; silence frames a few blocks at most, since the boot writes ahead of the engine |
-| A7 | the link pointer | A5 and A6 together: the driver logs nothing, and counts finished blocks from the link pointer at each 5 ms poll | no clicks and a position that matches the time played; a wrong guess in `LoopingChain::block_at` shows as a gap or a wrong count |
+| A7 | which register follows the block playing | the `audio-bench: engine` lines: the block each source address names, and the descriptor each link pointer names, sample by sample | the source address's block advances one block per block's time and wraps after the last, which is what the driver counts from (`LoopingChain::block_in_flight`); record whether the link pointer's descriptor equals that block or the one after it |
 | A8 | the converter's queue depth | not answered by this run: the driver counts no handshake requests | none; the crate assumes bursts of 16 frames |
+| A9 | does the boot end | the console's last lines | an `audio-bench: verdict` line within 30 seconds of `audio-bench: start`. `verdict FAILED: no verdict within 30 s` names the step the boot hung at; with the `engine now` line beside it, that is the row's finding |
 
 ## After the session
 

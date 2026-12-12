@@ -32,6 +32,8 @@ pub(crate) struct Wiring {
     pub request: RendezvousId,
     /// One message when the driver is up, or which step stopped it.
     pub ready: RendezvousId,
+    /// The DMA region, `DIRECT_MEMORY_ACCESS_REGION_PAGES` pages: the descriptors, then the ring.
+    pub region_phys: u64,
     /// The transfer region, [`TRANSFER_PAGES`] pages.
     pub transfer_phys: u64,
     /// The converter's core clock, as the kernel read it and handed it over.
@@ -274,6 +276,7 @@ pub(crate) fn start(image: &'static [u8]) -> Result<Wiring, NotStarted> {
     Ok(Wiring {
         request,
         ready,
+        region_phys,
         transfer_phys,
         core_clock_hertz,
         admission,

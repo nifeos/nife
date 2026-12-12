@@ -7,7 +7,8 @@
 //! jack hears whether each segment came out of the side it names; the boot cannot. The driver's DMA
 //! is not confined, so the boot needs the owner's word
 //! `nife.unconfined=pulse_width_modulation_audio` and a `bench_driver_under_test` build naming the
-//! same driver.
+//! same driver. A second kernel thread ([`watch`]) samples the engine while the first laps play and
+//! prints a `verdict FAILED` of its own if the boot has none within its deadline.
 //!
 //! # BUGS
 //!
@@ -22,6 +23,10 @@ use jh7110_audio_output::converter;
 use moho_abi::audio_output::{
     self as audio, DRIVER_DEFAULT, Encoding, Format, Opened, Operation, Position,
 };
+
+mod watch;
+
+use watch::Step;
 
 use crate::arch::mmu::phys_to_virt;
 use crate::user::jh7110_audio_output_service as service;
@@ -82,7 +87,16 @@ const PROGRAM: [Segment; 4] = [
 pub fn run() -> ! {
     println!();
     println!("audio-bench: start");
+    if !watch::start() {
+        println!("audio-bench: no thread for the watch; this boot has no deadline");
+    }
     let verdict = play();
+    if !watch::claim_verdict() {
+        // The watch's deadline passed first: it prints the verdict and halts.
+        loop {
+            crate::sched::yield_now();
+        }
+    }
     println!("audio-bench: verdict {verdict}");
     println!("audio-bench: done, halting.");
     arch::halt(arch::HaltReason::measurement_boot());
@@ -144,9 +158,10 @@ fn started(image: &'static [u8]) -> Result<service::Wiring, &'static str> {
         }
     };
     println!(
-        "audio-bench: core clock {} Hz, transfer region {:#x}",
-        w.core_clock_hertz, w.transfer_phys
+        "audio-bench: core clock {} Hz, DMA region {:#x}, transfer region {:#x}",
+        w.core_clock_hertz, w.region_phys, w.transfer_phys
     );
+    watch::driver_started(w.region_phys);
     let ready = crate::sched::ipc_receive(w.ready);
     if ready[0] != caretaker_start_conventions::READY {
         println!(
@@ -164,6 +179,7 @@ fn play() -> &'static str {
         return "SKIPPED: the archive has no jh7110_audio_output";
     };
     route_pins();
+    watch::step(Step::StartingDriver, 0);
     let w = match started(image) {
         Ok(w) => w,
         Err(verdict) => return verdict,
@@ -177,6 +193,7 @@ fn play() -> &'static str {
     let Ok(wanted) = Format::new(Encoding::Signed16LittleEndian, 2, WANTED_RATE_HERTZ) else {
         return "FAILED: the wanted format";
     };
+    watch::step(Step::Opening, 0);
     let opened = call(audio::open(wanted, DRIVER_DEFAULT, DRIVER_DEFAULT));
     let Ok(opened) = Opened::decode(opened.0, opened.1) else {
         println!("audio-bench: OPEN answered {:#x} {:#x}", opened.0, opened.1);
@@ -193,10 +210,13 @@ fn play() -> &'static str {
             converter::nearest_divider(w.core_clock_hertz, u64::from(WANTED_RATE_HERTZ))
         )
     );
+    watch::step(Step::Starting, 0);
     let start = bare(Operation::START);
     if audio::acknowledged(start.0, start.1).is_err() {
         return "FAILED: START";
     }
+    let blocks = opened.ring_frames() / opened.block_frames();
+    watch::engine_started(blocks, opened.block_frames());
 
     // SAFETY: the service allocated these pages for the driver and its one client, which this boot
     // thread now is; the direct map covers them, and the driver reads them only inside a WRITE.
@@ -219,6 +239,16 @@ fn play() -> &'static str {
             for (k, slot) in transfer.iter_mut().take(frames as usize).enumerate() {
                 *slot = frame(segment, n + k as u64, u64::from(rate));
             }
+            let position = bare(Operation::POSITION);
+            match Position::decode(position.0, position.1) {
+                Ok(p) => println!(
+                    "audio-bench: WRITE {frames} at frame {n}; {} played, {} silence so far",
+                    p.played_frames(),
+                    p.silence_frames()
+                ),
+                Err(e) => println!("audio-bench: WRITE {frames} at frame {n}; POSITION {e:?}"),
+            }
+            watch::step(Step::Writing, n);
             let words = call((audio::write(frames as u32).expect("a chunk is in range"), 0));
             if let Err(e) = audio::acknowledged(words.0, words.1) {
                 println!("audio-bench: WRITE at frame {n} answered {e:?}");
@@ -228,8 +258,10 @@ fn play() -> &'static str {
         }
     }
 
+    watch::step(Step::Stopping, n);
     let stop = bare(Operation::STOP);
     let position = bare(Operation::POSITION);
+    watch::step(Step::Closing, n);
     let close = bare(Operation::CLOSE);
     match Position::decode(position.0, position.1) {
         Ok(p) => println!(
