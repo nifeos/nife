@@ -512,6 +512,7 @@ sealed_pair	44	a digest is found in a kernel image exactly when it is there, at 
 network_stack	231	the ephemeral cursor never moves back, hands out no held port and clears every earlier stack
 jh7110_audio_output	2	the range check under the DMA chain of the JH7110 audio output: it accepts exactly the ranges that fit their region
 jh7110_pci_express	2	the PCI Express outbound window encoder round-trips its size, and the root port forwards exactly bus 1 and exactly its memory window
+jh7110_watchdog	40	the watchdog timing arithmetic: a count never resets later than asked, a measured rate never overflows, and arming starts the count only after loading it
 direct_memory_access_validator	132	the DMA-confinement validator, no descriptor escapes the grant
 network_time_protocol	21	the 1900-epoch era pivot, and no hostile packet moves the clock
 globally_unique_id_partition_table	195	the CRC-32 of the partition table, its round trips, and partitions that overlap
