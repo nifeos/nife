@@ -18,9 +18,8 @@ chip computes before it stores anything. It holds three modules:
   of what a client wrote, what played and what played as silence.
 
 The driver stores what these compute. The crate does no input or output, has no unsafe code and
-needs no allocator. It is `no_std`, dual licensed `MIT OR Apache-2.0`, and its one range check is
-proven: the property it claims is a Kani harness in the tree, with a falsification patch that shows
-what turns it red.
+needs no allocator. It is `no_std` and dual licensed `MIT OR Apache-2.0`. A Kani harness in the
+tree proves its one range check, and a falsification patch shows what turns the harness red.
 
 ## EXAMPLES
 
@@ -59,10 +58,10 @@ Kani, a model checker that proves a property for every input, checks one propert
   fit their region. For every base, size, address and length it answers yes only when the range
   starts at or above the base and ends at or below the region's end, with neither end wrapping
   past 2^64. It never panics. So a chain that `LoopingChain::new` accepts keeps its descriptors and
-  its ring inside the DMA region it was given.
+  its ring inside the DMA region the caller names.
 
-The rest (the register encodings, the rate arithmetic and the ring's accounting) is covered by the
-host tests, not proven.
+The host tests cover the rest (the register encodings, the rate arithmetic and the ring's
+accounting); no proof does.
 
 ## Building and testing
 
@@ -82,19 +81,19 @@ The proofs need Kani, which `rustup` does not install. Run `cargo install --lock
 --version 0.68.0`, then `cargo kani setup`. The setup step downloads a model checker, so it needs
 network access. CI uses version 0.68.0, and another version may verify differently.
 
-Then `cargo kani`, from the crate's directory, runs the one harness. It took under 2 seconds on an
-`x86_64` Linux machine once the crate was built, and peaked near 140 megabytes of resident memory.
+Then `cargo kani`, from the crate's directory, runs the one harness. After the build, it took under 2 seconds on an
+`x86_64` Linux machine and peaked near 140 megabytes of resident memory.
 To run the harness by name, give its full path and `--exact`:
 
 ```sh
 cargo kani --harness verification::an_accepted_range_lies_inside_the_region --exact
 ```
 
-A passing run prints some things that look alarming. All of them are expected:
+A passing run prints some things that look alarming. None of them means a failure:
 
 - `warning: use of an unstable feature`, from Kani's own toolchain.
 - An `aborting path on assume(false)` line in `region_contains`, and a check described as
-  `"unreachable code"`. They mark paths the solver proved cannot be taken.
+  `"unreachable code"`. They mark paths the solver proved no input reaches.
 
 Trust the last line of the run: `Complete - 1 successfully verified harnesses, 0 failures, 1 total.`
 
@@ -113,10 +112,10 @@ The patch drops the check that a range ends inside its region. The run ends with
 
 ## BUGS
 
-- Nothing here has run on a board. Only a board can answer which half of a stereo word is left, how
-  deep the converter's queue is, whether a zero sample is silence, and which block the engine's
-  source-address and link-pointer registers name mid-chain (`LoopingChain::block_in_flight` and
-  `LoopingChain::block_at`; a driver can log both on a board).
+- Nothing here has run on a board. Only a board can answer which half of a stereo word plays on
+  the left, how deep the converter's queue is, and whether a zero sample is silence. A board also
+  has to show which block the engine's source-address and link-pointer registers name mid-chain.
+  A driver can log both readings (`LoopingChain::block_in_flight` and `LoopingChain::block_at`).
 - `ring::Ring::engine_at` cannot see an engine that lapped the whole ring between two block
   interrupts; it counts none of those blocks.
 - A client's frames may land in the block after the one in flight just as the engine fetches its
@@ -125,7 +124,7 @@ The patch drops the check that a range ends inside its region. The run ends with
 - The chain assumes no cache maintenance: it takes the engine's reads and write-backs to be coherent
   with the processors' caches. No source describes this engine's path to memory.
 - The converter's register meanings come from one GPL driver alone, read for facts.
-- The pads' bias and drive strength are left as the boot firmware set them.
+- The crate leaves the pads' bias and drive strength as the boot firmware set them.
 
 ## Minimum Rust version
 
