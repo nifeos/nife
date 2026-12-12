@@ -228,11 +228,11 @@ pub(crate) fn make_file_disk() -> bool {
 /// (16 MiB is refused for want of space).
 const FILE_DISK_MEBIBYTES: &str = "32";
 
-/// **How large `script/swish-check`'s file disk is**, in MiB: twice the fixture, for
-/// [`RIPGREP_CORPUS`] (milestone 121), a copy of `crates/`, and the packages the seed carries.
-/// Only this gate's image grows, so the benchmarks and the suite keep the disk their notes
-/// describe.
-pub(crate) const SWISH_CHECK_DISK_MEBIBYTES: &str = "64";
+/// **How large `script/swish-check`'s file disk is**, in MiB: four times the fixture, for
+/// [`RIPGREP_CORPUS`] (milestone 121), a copy of `crates/`, the packages the seed carries and
+/// [`INSTALLED_STD_ECHO_WINDOW`]'s 64 MiB. Only this gate's image grows, so the benchmarks and the
+/// suite keep the disk their notes describe.
+pub(crate) const SWISH_CHECK_DISK_MEBIBYTES: &str = "128";
 
 /// [`make_file_disk`] at `mebibytes` MiB rather than the fixture's size.
 pub(crate) fn make_file_disk_of(mebibytes: &str) -> bool {
@@ -451,6 +451,20 @@ pub(crate) const INSTALLED_STD_ECHO_HUGE: &str = "installed/std-echo-huge";
 
 /// How large [`INSTALLED_STD_ECHO_HUGE`] is: 6 MiB, 1,536 pages.
 const HUGE_IMAGE_BYTES: usize = 6 * 1024 * 1024;
+
+/// **`std_echo` as wide as the shell's image window** (the growth-margin ruling of 2026-12-12 UTC,
+/// provisional): its bytes followed by zeros to [`WINDOW_IMAGE_BYTES`]. The shell is built in the
+/// progenitor's root, which pays for every page the shell maps, and staging this image maps the
+/// whole window at once. `script/swish-check` runs it on its boot with 1 GiB, so a growth margin
+/// (`program_table::root_growth::ROOT_GROWTH_MARGIN_PAGES`) too small for the shell's window
+/// fails that line with the shell's refusal instead of passing.
+///
+/// Name: provisional, minted 2026-12-12 (UTC) by lane/boot-memory-not-stranded.
+pub(crate) const INSTALLED_STD_ECHO_WINDOW: &str = "installed/std-echo-window";
+
+/// How large [`INSTALLED_STD_ECHO_WINDOW`] is: the shell's whole image window, 64 MiB.
+const WINDOW_IMAGE_BYTES: usize = (program_table::root_growth::SHELL_IMAGE_WINDOW_PAGES
+    * program_table::spawn_protocol::IMAGE_PAGE) as usize;
 
 /// **`std_echo` whose last loadable segment asks [`WIDE_SEGMENT_EXTRA_BYTES`] more memory than its
 /// file holds** (the image-bound ruling of 2026-12-09 UTC: the caller pays). The shell sizes the
@@ -1060,6 +1074,8 @@ impl SeededPrograms {
             write_seed_file(tree.join(INSTALLED_STD_ECHO_LARGE), &large)?;
             large.resize(HUGE_IMAGE_BYTES.max(bytes.len()), 0);
             write_seed_file(tree.join(INSTALLED_STD_ECHO_HUGE), &large)?;
+            large.resize(WINDOW_IMAGE_BYTES.max(bytes.len()), 0);
+            write_seed_file(tree.join(INSTALLED_STD_ECHO_WINDOW), &large)?;
             write_seed_file(
                 tree.join(INSTALLED_STD_ECHO_WIDE),
                 &with_last_segment_grown(bytes, WIDE_SEGMENT_EXTRA_BYTES)?,

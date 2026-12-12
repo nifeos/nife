@@ -1303,18 +1303,8 @@ fn type_script<'s>(
         if leg.skips(line) {
             continue;
         }
-        // **`rg`'s lines have bounds of their own** ([`RG_LINE_SECONDS`], [`RG_WALK_SECONDS`]): the
-        // wait for this prompt is the previous line's run.
-        let bound = match previous {
-            Some((RG_WALK_LINE, _)) => RG_WALK_SECONDS,
-            Some((prev, _))
-                if prev.contains(crate::disk::INSTALLED_RIPGREP)
-                    || crate::swish_check::script::FROM_BASALT.contains(&prev) =>
-            {
-                line_seconds.max(RG_LINE_SECONDS)
-            }
-            _ => line_seconds,
-        };
+        // The wait for this prompt is the previous line's run, under that line's bound.
+        let bound = previous.map_or(line_seconds, |(prev, _)| run_bound(prev, line_seconds));
         if !console.wait_for_prompt(bound) {
             failed.push(format!(
                 "the prompt never came back to take `{line}`; the line before it did not finish"
@@ -1333,13 +1323,31 @@ fn type_script<'s>(
     // One more, for the last line: every other answer is bounded by the next line's wait, and
     // the last one has no next line. Without this the transcript is read while the final
     // command is still running.
-    if failed.is_empty() && probe() != Probe::Panic && !console.wait_for_prompt(line_seconds) {
+    let last_bound = previous.map_or(line_seconds, |(prev, _)| run_bound(prev, line_seconds));
+    if failed.is_empty() && probe() != Probe::Panic && !console.wait_for_prompt(last_bound) {
         failed.push("the prompt never came back after the last line".to_string());
     }
     if let (true, Some((prev, typed))) = (failed.is_empty(), previous) {
         took.push((prev, typed.elapsed()));
     }
     took
+}
+
+/// **How long `line` may run, typed to prompt-back.** `rg`'s lines ([`RG_LINE_SECONDS`],
+/// [`RG_WALK_SECONDS`]) and the 64 MiB spawn ([`WINDOW_LINE_SECONDS`]) have bounds of their own;
+/// every other line has `line_seconds`.
+fn run_bound(line: &str, line_seconds: u64) -> u64 {
+    if line == RG_WALK_LINE {
+        RG_WALK_SECONDS
+    } else if line.contains(crate::disk::INSTALLED_STD_ECHO_WINDOW) {
+        line_seconds.max(WINDOW_LINE_SECONDS)
+    } else if line.contains(crate::disk::INSTALLED_RIPGREP)
+        || crate::swish_check::script::FROM_BASALT.contains(&line)
+    {
+        line_seconds.max(RG_LINE_SECONDS)
+    } else {
+        line_seconds
+    }
 }
 
 /// **Type one script line at a prompt that is ready for it**, wait for its echo, and press `^C`

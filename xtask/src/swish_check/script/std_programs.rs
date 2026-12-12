@@ -10,7 +10,8 @@
 use super::*;
 
 /// **What the boot with 1 GiB of memory types** (the image-bound ruling of 2026-12-09 UTC): an
-/// image above the 4 MiB the spawn contract published, run from the prompt.
+/// image above the 4 MiB the spawn contract published, run from the prompt, then one as wide as the
+/// shell's image window.
 /// `crate::disk::INSTALLED_STD_ECHO_HUGE` is `std_echo` padded to 1,536 pages, so the shell staged
 /// it through its window across four 2 MiB page-table spans and the progenitor viewed and hashed
 /// every page. Every other boot runs with 256 MiB; this one has more because the ruling sets the
@@ -18,11 +19,22 @@ use super::*;
 /// say more about the memory than about the bound.
 ///
 /// Name: provisional, minted 2026-12-09 (UTC) by lane/spawn-image-ceiling.
-pub(in crate::swish_check) const SWISH_CHECK_LARGE_IMAGE_BOOT: &[Line] = &[line(
-    1,
-    "installed/std-echo-huge big",
-    &["words [\"installed/std-echo-huge\", \"big\"]"],
-)];
+pub(in crate::swish_check) const SWISH_CHECK_LARGE_IMAGE_BOOT: &[Line] = &[
+    line(
+        1,
+        "installed/std-echo-huge big",
+        &["words [\"installed/std-echo-huge\", \"big\"]"],
+    ),
+    // **And an image as wide as the shell's window still runs** (the growth-margin ruling of
+    // 2026-12-12 UTC, provisional): staging it maps the whole window, whose mapping records the
+    // progenitor's root pays for out of the growth margin it kept. A margin too small refuses the
+    // map and the line prints the shell's refusal instead of the words.
+    line(
+        1,
+        "installed/std-echo-window full",
+        &["words [\"installed/std-echo-window\", \"full\"]"],
+    ),
+];
 
 /// The `std`-program rows of [`SWISH_CHECK_SCRIPT`], in table order.
 pub(super) const LINES: &[Line] = &[

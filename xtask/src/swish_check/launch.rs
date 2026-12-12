@@ -615,6 +615,16 @@ pub(super) const RG_WALK_SECONDS: u64 = 600;
 /// nifeos/record:notes/swish-check-harness.md, "The `rg` walk".
 pub(super) const RG_LINE_SECONDS: u64 = 90;
 
+/// **How long the line that spawns a 64 MiB image may take** (`installed/std-echo-window`,
+/// [`crate::disk::INSTALLED_STD_ECHO_WINDOW`]), typed to prompt-back: the shell reads the whole
+/// image into its window, and the progenitor maps a view of every frame, copies every page and
+/// hashes it, all under emulation. A bound of its own, as `rg`'s lines have, so the shared 30 s
+/// bound stays tight for every other line. Its measured times are in the pull request that added
+/// it (nifeos/nife#4783).
+///
+/// Name: provisional, minted 2026-12-12 (UTC) by lane/boot-memory-not-stranded.
+pub(super) const WINDOW_LINE_SECONDS: u64 = 600;
+
 /// **Whether `rg`'s answer at the prompt is the host's answer**, as a set of lines: every line the
 /// host's `rg` printed must appear exactly as often in `answer`, and nothing else may. A set and
 /// not a sequence, because the order `rg` walks a directory in is the order the filesystem lists
