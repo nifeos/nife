@@ -385,6 +385,15 @@ fn build_region_pages(free: u64, largest_run: u64) -> Option<u64> {
 /// **Cut the progenitor's root region from what the machine has left, and grant it at
 /// [`FixedSlot::BUDGET`].** The transcript names the size, the longest run and the reserve, so a
 /// boot that gave less than the machine has says why.
+///
+/// # BUGS
+///
+/// - **Memory in more than one run gives user space only the longest.** A region is one run, and
+///   the boot grants one root, so the frames outside it (QEMU's aarch64 `virt` puts the device
+///   tree and the initial ramdisk inside RAM; a firmware's map has holes) stay with the kernel.
+///   One root per run would change the boot slot layout.
+/// - The reserve is counted, not measured: nothing yet records the kernel's own low-water mark
+///   after the boot, under a full `script/swish-check`, to show 2,048 pages of slack is enough.
 fn grant_build_region(tid: crate::thread::ThreadId) {
     let free = memory::free_page_frames() as u64;
     let largest_run = memory::largest_free_run() as u64;
