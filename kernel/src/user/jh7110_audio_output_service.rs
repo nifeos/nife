@@ -8,6 +8,11 @@
 //! Its one caller is the `audio_bench` boot. No booted system starts it yet: nothing in the
 //! progenitor asks for interface 28.
 //!
+//! # BUGS
+//!
+//! - A start refused after the clocks came up leaves them up: [`start`] returns the memory it took,
+//!   but the clock and reset server has no step that gates a clock or asserts a reset again.
+//!
 //! Name: provisional. After the program it starts, as every `_service` file is.
 
 use driver_process_contract::jh7110_audio_output::{
@@ -61,6 +66,8 @@ pub(crate) enum NotStarted {
     NoMemory,
     /// The region or the rate cannot be packed into the spawn words.
     BadHandoff,
+    /// No kernel thread for the driver.
+    NoThread,
     /// No IOMMU confines the engine's DMA and the owner did not opt in, or no bench run proves the
     /// driver on this board (§86 (whether an NVMe driver can leave the kernel)).
     NotAdmitted(machine_discovery::unconfined_direct_memory_access::Refusal),
@@ -216,31 +223,42 @@ pub(crate) fn start(image: &'static [u8]) -> Result<Wiring, NotStarted> {
             return Err(NotStarted::Clocks);
         }
     }
-    let region_phys = crate::memory::alloc_contiguous_zeroed(DIRECT_MEMORY_ACCESS_REGION_PAGES)
-        .ok_or(NotStarted::NoMemory)?
-        .physical_address();
-    let transfer_phys = crate::memory::alloc_contiguous_zeroed(TRANSFER_PAGES)
-        .ok_or(NotStarted::NoMemory)?
-        .physical_address();
+    let region = crate::memory::alloc_contiguous_zeroed(DIRECT_MEMORY_ACCESS_REGION_PAGES)
+        .ok_or(NotStarted::NoMemory)?;
+    let Some(transfer) = crate::memory::alloc_contiguous_zeroed(TRANSFER_PAGES) else {
+        crate::memory::free_contiguous(region, DIRECT_MEMORY_ACCESS_REGION_PAGES);
+        return Err(NotStarted::NoMemory);
+    };
+    // From here every refusal returns both runs, and the endpoint region once it exists. The
+    // clocks stay up: the clock and reset server has no step that stops them.
+    let release = |ep_region: Option<u64>, why| {
+        if let Some(ep_region) = ep_region {
+            crate::memory_region::destroy(ep_region);
+        }
+        crate::memory::free_contiguous(transfer, TRANSFER_PAGES);
+        crate::memory::free_contiguous(region, DIRECT_MEMORY_ACCESS_REGION_PAGES);
+        why
+    };
+    let region_phys = region.physical_address();
+    let transfer_phys = transfer.physical_address();
     let handoff = Handoff {
         region_physical_address: region_phys,
         core_clock_hertz,
     };
     let words = handoff.pack();
     if Handoff::unpack(words) != Some(handoff) {
-        return Err(NotStarted::BadHandoff);
+        return Err(release(None, NotStarted::BadHandoff));
     }
 
     // The endpoints, the notification and the timer out of one region, so reclaiming it wakes a
     // driver blocked on any of them, as in `designware_ethernet_service::spawn_server`.
-    let ep_region = crate::memory_region::create(5).ok_or(NotStarted::NoMemory)?;
-    let request =
-        crate::sched::create_rendezvous_from(ep_region).map_err(|_| NotStarted::NoMemory)?;
-    let ready =
-        crate::sched::create_rendezvous_from(ep_region).map_err(|_| NotStarted::NoMemory)?;
-    let wake =
-        crate::sched::create_notification_from(ep_region).map_err(|_| NotStarted::NoMemory)?;
-    let poll = crate::sched::create_timer_from(ep_region).map_err(|_| NotStarted::NoMemory)?;
+    let ep_region =
+        crate::memory_region::create(5).ok_or_else(|| release(None, NotStarted::NoMemory))?;
+    let refused = || release(Some(ep_region), NotStarted::NoMemory);
+    let request = crate::sched::create_rendezvous_from(ep_region).map_err(|_| refused())?;
+    let ready = crate::sched::create_rendezvous_from(ep_region).map_err(|_| refused())?;
+    let wake = crate::sched::create_notification_from(ep_region).map_err(|_| refused())?;
+    let poll = crate::sched::create_timer_from(ep_region).map_err(|_| refused())?;
 
     let tid = crate::sched::spawn(move || {
         let maps = mappings(region_phys, transfer_phys);
@@ -270,7 +288,7 @@ pub(crate) fn start(image: &'static [u8]) -> Result<Wiring, NotStarted> {
             },
         )
     })
-    .expect("could not spawn the audio output driver");
+    .ok_or_else(|| release(Some(ep_region), NotStarted::NoThread))?;
     crate::sched::notification_bind(wake, tid).expect("bind the poll notification");
 
     Ok(Wiring {
