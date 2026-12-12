@@ -239,6 +239,8 @@ dependencies = [
  "http_response",
  "installed_programs",
  "jh7110_audio_output",
+ "jh7110_clock_and_reset",
+ "jh7110_clock_and_reset_contract",
  "jh7110_clock_and_reset_devices",
  "jh7110_entropy",
  "jiff",
@@ -784,8 +786,6 @@ name = "jh7110_clock_and_reset_devices"
 version = "0.1.0"
 dependencies = [
  "jh7110_clock_and_reset",
- "jh7110_clock_and_reset_contract",
- "moho_abi",
 ]
 
 [[package]]

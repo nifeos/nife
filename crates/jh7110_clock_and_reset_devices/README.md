@@ -11,9 +11,9 @@ the direct memory access (DMA) engine that feeds it. Their words sit in three do
 group (STG), system (SYS) and always-on windows, and a rate also reads the SYS syscon's
 phase-locked loop (PLL) words.
 
-A clock and reset server holds the chip's shared windows and answers each client for the device its
-badge names. `Device::at` turns that badge into the device, and the device's methods touch its own
-clocks and resets alone.
+A clock and reset server holds the chip's shared windows and acts for one device at a time, named by
+its register base. `Device::at` turns that address into the device, and the device's methods touch
+its own clocks and resets alone.
 
 ## EXAMPLES
 
@@ -34,10 +34,9 @@ assert_eq!(DEVICES.len(), 8);
 ## What is proven
 
 Host tests drive every device's walk against arrays that behave as the silicon does: clocks before
-resets across domains, idempotence, a badge that names no device, an index past the device's own,
-no store outside the device's own words, and both set-rate refusals. `answer`, the whole
-dispatch of a request, is tested for the order of its refusals (badge, operation, then a malformed
-request, each before any read or store) and for each reply word. Nothing has run on silicon.
+resets across domains, idempotence, an address that names no device, an index past the device's
+own, no store outside the device's own words, and both set-rate refusals. Nothing has run on
+silicon.
 
 ## BUGS
 

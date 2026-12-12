@@ -4,8 +4,8 @@
 //! It holds the first page of each window its spawner mapped (STG, SYS and AON device-typed, the
 //! SYS syscon read-only) and one endpoint, slot [`REQUEST_SLOT`]. A client's capability on that
 //! endpoint carries a badge, its device's register base physical address, and the server answers
-//! for that device alone: `jh7110_clock_and_reset_devices::answer` decides each reply, on the wire
-//! `jh7110_clock_and_reset_contract` defines. No request word names a device, so a client can
+//! for that device alone: [`components::jh7110_clock_and_reset_answer::answer`] decides each reply,
+//! on the wire `jh7110_clock_and_reset_contract` defines. No request word names a device, so a client can
 //! neither name nor reach another device's clocks or resets (§256 (a server that keeps windows for
 //! many clients scopes each by the caller's badge)). No operation turns a device off (§304 (who
 //! may turn a device off)). See nifeos/record:notes/jh7110-clock-and-reset.md.
@@ -28,7 +28,8 @@
 use driver_process_contract::jh7110_clock_and_reset::{
     ALWAYS_ON_KIND, REQUEST_SLOT, SYSTEM_CONTROLLER_KIND, SYSTEM_KIND, SYSTEM_TOP_GROUP_KIND,
 };
-use jh7110_clock_and_reset_devices::{USED_WINDOW_BYTES, WindowName, Windows, answer};
+use components::jh7110_clock_and_reset_answer::answer;
+use jh7110_clock_and_reset_devices::{USED_WINDOW_BYTES, WindowName, Windows};
 use startup_page_contract::{StartupPage, WindowKind};
 use user_mode_runtime::mapped_window::MappedWindow;
 use user_mode_runtime::{receive_request, reply};
