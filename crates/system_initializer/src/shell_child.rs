@@ -81,7 +81,10 @@ impl Service<'_> {
             .is_some_and(|p| !p.name().is_empty());
         // The room was checked above and only a reap takes an entry, so this cannot fail; a
         // `false` here is answered rather than asserted, because a trap would take the prompt down.
-        if !self.spawn.hold_child(label, request.answer, below_root) {
+        if !self
+            .spawn
+            .hold_child(label, (request.answer, request.badge), below_root)
+        {
             self.refuse_shell_child(request, NO_ROOM_FOR_A_SHELL);
             return;
         }

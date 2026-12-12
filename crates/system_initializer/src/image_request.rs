@@ -140,8 +140,9 @@ pub(super) struct SpawnEndpoint {
     stashed: [Option<(u64, u64, u64, u64)>; STASHED],
     /// The badge of the sender whose request is in hand: `0` for the shell.
     serving: u64,
-    /// **The request in hand came from an installer holder that has since died** (milestone 809):
-    /// its reaped message arrived mid-request. Every receive then answers at once with nothing,
+    /// **The request in hand came from an installer holder that has since died** (milestone 809),
+    /// or from an isolated child that died or whose parent released it (nifeos/nife#4774): its
+    /// reaped message, or the parent's release, arrived mid-request. Every receive then answers at once with nothing,
     /// so the request unwinds instead of waiting for frames nobody will send.
     pub(super) abandoned: bool,
     /// The endpoint each live installer holder's answers go back on, by its job's label
@@ -183,6 +184,12 @@ pub(super) struct ShellChildRoute {
     pub(super) inner: Option<u64>,
     /// **Where the child's own answer goes**: the parent shell's result endpoint.
     pub(super) outer: u64,
+    /// **The badge the parent's own requests carry**: `0` for the boot shell, or the parent's own
+    /// request badge when it is itself a child. While the child's request is in hand, a message
+    /// under this badge is the parent's release of the child
+    /// ([`parent_releasing`](SpawnEndpoint::parent_releasing)), the one thing a parent sends while
+    /// it waits.
+    pub(super) parent: u64,
     /// **How the child said its line ended**, kept until its reap (nifeos/nife#4785): the parent
     /// destroys the child's budget once answered, and the child's heap and image tables live in
     /// that budget, so the answer must not reach the parent while the child can still run. `None`
@@ -260,11 +267,17 @@ impl SpawnEndpoint {
     /// (milestone 52). Reserved before anything is built, so a child that starts is always one this
     /// service can answer for; [`fill_child`](SpawnEndpoint::fill_child) gives it the result
     /// endpoint it was minted. `false` with [`SHELL_CHILDREN_MAXIMUM`] children already alive.
-    pub(super) fn hold_child(&mut self, label: u64, outer: u64, below_root: bool) -> bool {
+    pub(super) fn hold_child(
+        &mut self,
+        label: u64,
+        (outer, parent): (u64, u64),
+        below_root: bool,
+    ) -> bool {
         let route = ShellChildRoute {
             label,
             inner: None,
             outer,
+            parent,
             status: None,
             below_root,
         };
@@ -330,6 +343,48 @@ impl SpawnEndpoint {
             return Some(shell_results);
         }
         self.child_of(badge).and_then(|r| r.inner)
+    }
+
+    /// **Where a request from `badge` is answered, falling back for no other child's**: as
+    /// [`answer_for`](Self::answer_for), with the boot shell's endpoint for a sender that is not
+    /// an isolated child, and nowhere ([`moho_abi::rendezvous::NO_CAPABILITY`], which a `SEND`
+    /// refuses) for a child already reaped. A child's request abandoned by its parent's `^C`
+    /// (nifeos/nife#4774) must not answer on the parent's endpoint, where the parent would read
+    /// it as its own next job's word.
+    pub(super) fn answer_to(&self, badge: u64, shell_results: u64) -> u64 {
+        match (
+            self.answer_for(badge, shell_results),
+            spawn_protocol::shell_request_label(badge),
+        ) {
+            (Some(answer), _) => answer,
+            (None, Some(_)) => moho_abi::rendezvous::NO_CAPABILITY,
+            (None, None) => shell_results,
+        }
+    }
+
+    /// **The label of the child whose request is in hand, when `badge` is that child's parent**
+    /// (nifeos/nife#4774). A parent waiting for its child sends one thing, the release after its
+    /// `^C` has destroyed the child's region, so the rest of the child's request will never come.
+    /// The message is that release whatever its words read: a capability receive does not show a
+    /// plain sender's third word, where the release bit is. A parent can end only its own child's
+    /// request this way, which it could already end by destroying the child.
+    ///
+    /// Name: provisional, minted 2026-12-12 (UTC) by lane/swish-c-interrupt.
+    fn parent_releasing(&self, badge: u64) -> Option<u64> {
+        let label = spawn_protocol::shell_request_label(self.serving)?;
+        self.children
+            .iter()
+            .flatten()
+            .find(|r| r.label == label && r.parent == badge && badge != self.serving)
+            .map(|r| r.label)
+    }
+
+    /// **Whether the death of job `label` abandons the request in hand**: an installer holder's
+    /// (milestone 809) or an isolated child's own (nifeos/nife#4774), since either sender is gone
+    /// and the rest of its request will never come.
+    fn ends_the_served_request(&self, label: u64) -> bool {
+        spawn_protocol::installer_label(self.serving) == Some(label)
+            || spawn_protocol::shell_request_label(self.serving) == Some(label)
     }
 
     /// **The isolated child labeled `label` reported `status`** (milestone 52): keep it for the
@@ -559,7 +614,7 @@ impl SpawnEndpoint {
             }
         }
         self.forget_child(label);
-        if spawn_protocol::installer_label(self.serving) == Some(label) {
+        if self.ends_the_served_request(label) {
             self.abandoned = true;
         }
     }
@@ -645,6 +700,10 @@ impl SpawnEndpoint {
             if self.aside(badge, w0, w1) {
                 continue;
             }
+            if let Some(label) = self.parent_releasing(badge) {
+                self.reaped(label);
+                continue;
+            }
             if badge != self.serving {
                 self.stash((w0, w1, w2, badge));
                 continue;
@@ -680,6 +739,13 @@ impl SpawnEndpoint {
                     capability_delete(slot);
                 }
                 self.aside(badge, w0, w1);
+                continue;
+            }
+            if let Some(label) = self.parent_releasing(badge) {
+                if slot != moho_abi::rendezvous::NO_CAPABILITY {
+                    capability_delete(slot);
+                }
+                self.reaped(label);
                 continue;
             }
             if badge != self.serving {
@@ -1393,6 +1459,71 @@ mod tests {
 
     /// A child's status reaches its parent as sent, and any other word as a failure: the parent's
     /// wait skips a word that is not a status, so passing one on would leave it waiting.
+    /// **A `^C` that lands while the child is partway through its own request** (nifeos/nife#4774):
+    /// the child's parent destroyed the child, so the rest of the request will never come. The
+    /// parent's release, the one message it sends while it waits, is what ends the request, and
+    /// only the parent's: another sender's message, or the parent's while some other request is in
+    /// hand, ends nothing. The child's own reap ends it too, and an ended child is answered
+    /// nowhere, never on its parent's endpoint.
+    #[test]
+    fn a_parent_releasing_its_child_mid_request_ends_that_request_alone() {
+        use program_table::spawn_protocol::{
+            installer_badge, shell_request_badge, shell_request_label,
+        };
+        const PARENT_RESULTS: u64 = 40;
+        const CHILD_RESULTS: u64 = 41;
+        use super::{Lease, SpawnEndpoint};
+        let mut spawn = SpawnEndpoint::new(
+            7,
+            None,
+            Lease {
+                console: 9,
+                resolver: None,
+            },
+        );
+        // A boot shell's child (label 3), and that child's own child (label 5).
+        assert!(spawn.hold_child(3, (PARENT_RESULTS, 0), false));
+        spawn.fill_child(3, CHILD_RESULTS);
+        assert!(spawn.hold_child(5, (CHILD_RESULTS, shell_request_badge(3)), false));
+
+        // The boot shell's own request in hand: nothing is a parent releasing.
+        spawn.serving = 0;
+        assert_eq!(spawn.parent_releasing(0), None);
+        assert_eq!(spawn.parent_releasing(shell_request_badge(3)), None);
+
+        // Child 3's request in hand: the boot shell's message is its release, and no other's is.
+        spawn.serving = shell_request_badge(3);
+        assert_eq!(spawn.parent_releasing(0), Some(3));
+        assert_eq!(spawn.parent_releasing(shell_request_badge(5)), None);
+        assert_eq!(spawn.parent_releasing(installer_badge(3)), None);
+        assert_eq!(spawn.parent_releasing(shell_request_badge(3)), None);
+        assert!(spawn.ends_the_served_request(3));
+        assert!(!spawn.ends_the_served_request(5));
+
+        // Child 5's request in hand: its parent is child 3, not the boot shell.
+        spawn.serving = shell_request_badge(5);
+        assert_eq!(spawn.parent_releasing(shell_request_badge(3)), Some(5));
+        assert_eq!(spawn.parent_releasing(0), None);
+
+        // A live child is answered where it reads; one with no route, nowhere; the boot shell and
+        // any sender that is not a child, on the boot shell's endpoint.
+        assert_eq!(
+            spawn.answer_to(shell_request_badge(3), PARENT_RESULTS),
+            CHILD_RESULTS
+        );
+        let gone = shell_request_badge(6);
+        assert_eq!(shell_request_label(gone), Some(6));
+        assert_eq!(
+            spawn.answer_to(gone, PARENT_RESULTS),
+            moho_abi::rendezvous::NO_CAPABILITY
+        );
+        assert_eq!(spawn.answer_to(0, PARENT_RESULTS), PARENT_RESULTS);
+        assert_eq!(
+            spawn.answer_to(installer_badge(2), PARENT_RESULTS),
+            PARENT_RESULTS
+        );
+    }
+
     #[test]
     fn a_child_status_that_is_not_one_is_forwarded_as_failed() {
         for status in 0..=2 {
