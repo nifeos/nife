@@ -636,7 +636,7 @@ fn a_slot_free_receive_overtakes_the_senders_that_need_a_slot() {
     );
 
     assert!(rendezvous.next_sender() == Some(p[0]));
-    assert!(rendezvous.next_sender_needs_slot());
+    assert!(rendezvous.next_sender_is_waiting_for_slot());
     let sender;
     (sender, receiver) = collect_slot_free(&mut rendezvous, receiver);
     assert!(sender == p[1], "the oldest slot-free sender overtakes");

@@ -400,7 +400,7 @@ fn a_receive_takes_the_sender_that_arrived_first() {
         needing_pointer
     };
     assert!(e.next_sender() == Some(first));
-    assert!(e.next_sender_needs_slot() == !free_first);
+    assert!(e.next_sender_is_waiting_for_slot() == !free_first);
     if kani::any() {
         let ReceiveVerdict::FromSender(sender, _) = e.receive(me) else {
             panic!("two senders wait")

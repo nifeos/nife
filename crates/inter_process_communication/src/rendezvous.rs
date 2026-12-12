@@ -6,10 +6,8 @@
 use super::*;
 
 /// One IPC rendezvous: its wait queues, tagged with who waits on it, so senders and receivers never
-/// wait at once, and the pending-signal count. Senders wait in two queues, one for senders that
-/// need a slot in the receiver's capability table and one for senders that need none, and each
-/// queued sender carries its arrival stamp ([`Arrival`]), so a receive takes the oldest sender it
-/// can take. See `notes/inter-process-communication.md`.
+/// wait at once, and the pending-signal count. Senders queue by whether they need a slot in the
+/// receiver's table, stamped in arrival order ([`Arrival`]). See `notes/inter-process-communication.md`.
 ///
 /// # Examples
 ///
@@ -21,16 +19,10 @@ use super::*;
 /// # use intrusive_queue::{Link, Node, Unqueued};
 /// # use inter_process_communication::{Arrival, Rendezvous, ReceiveVerdict, SendVerdict};
 /// # struct ThreadControlBlock { link: Link<ThreadControlBlock>, arrival: u64 }
-/// # // SAFETY: `link` projects to the `link` field by `&raw mut` and does nothing else.
-/// # unsafe impl Node for ThreadControlBlock { unsafe fn link(t: NonNull<Self>) -> NonNull<Link<Self>> {
-/// #     // SAFETY: `t` is live (the caller's promise), so the address of its field is non-null.
-/// #     unsafe { NonNull::new_unchecked(&raw mut (*t.as_ptr()).link) }
-/// # } }
-/// # // SAFETY: `arrival` projects to the `arrival` field by `&raw mut` and does nothing else.
-/// # unsafe impl Arrival for ThreadControlBlock { unsafe fn arrival(t: NonNull<Self>) -> NonNull<u64> {
-/// #     // SAFETY: as for `link`.
-/// #     unsafe { NonNull::new_unchecked(&raw mut (*t.as_ptr()).arrival) }
-/// # } }
+/// # // SAFETY (both impls): each projects to its field by `&raw mut` and does nothing else; `t` is
+/// # // live (the caller's promise), so the address of its field is non-null.
+/// # unsafe impl Node for ThreadControlBlock { unsafe fn link(t: NonNull<Self>) -> NonNull<Link<Self>> { unsafe { NonNull::new_unchecked(&raw mut (*t.as_ptr()).link) } } }
+/// # unsafe impl Arrival for ThreadControlBlock { unsafe fn arrival(t: NonNull<Self>) -> NonNull<u64> { unsafe { NonNull::new_unchecked(&raw mut (*t.as_ptr()).arrival) } } }
 /// let mut server = ThreadControlBlock { link: Link::new(), arrival: 0 }; // declared first, so they outlive `ep`
 /// let mut client = ThreadControlBlock { link: Link::new(), arrival: 0 };
 /// let mut ep: Rendezvous<ThreadControlBlock> = Rendezvous::new();
@@ -652,16 +644,10 @@ impl<T: Arrival> Rendezvous<T> {
     /// # use intrusive_queue::{Link, Node, Unqueued};
     /// # use inter_process_communication::{Arrival, Rendezvous, ReceiveVerdict};
     /// # struct ThreadControlBlock { link: Link<ThreadControlBlock>, arrival: u64 }
-    /// # // SAFETY: `link` projects to the `link` field by `&raw mut` and does nothing else.
-    /// # unsafe impl Node for ThreadControlBlock { unsafe fn link(t: NonNull<Self>) -> NonNull<Link<Self>> {
-    /// #     // SAFETY: `t` is live (the caller's promise), so the address of its field is non-null.
-    /// #     unsafe { NonNull::new_unchecked(&raw mut (*t.as_ptr()).link) }
-    /// # } }
-    /// # // SAFETY: `arrival` projects to the `arrival` field by `&raw mut` and does nothing else.
-    /// # unsafe impl Arrival for ThreadControlBlock { unsafe fn arrival(t: NonNull<Self>) -> NonNull<u64> {
-    /// #     // SAFETY: as for `link`.
-    /// #     unsafe { NonNull::new_unchecked(&raw mut (*t.as_ptr()).arrival) }
-    /// # } }
+    /// # // SAFETY (both impls): each projects to its field by `&raw mut` and does nothing else; `t` is
+    /// # // live (the caller's promise), so the address of its field is non-null.
+    /// # unsafe impl Node for ThreadControlBlock { unsafe fn link(t: NonNull<Self>) -> NonNull<Link<Self>> { unsafe { NonNull::new_unchecked(&raw mut (*t.as_ptr()).link) } } }
+    /// # unsafe impl Arrival for ThreadControlBlock { unsafe fn arrival(t: NonNull<Self>) -> NonNull<u64> { unsafe { NonNull::new_unchecked(&raw mut (*t.as_ptr()).arrival) } } }
     /// let mut driver = ThreadControlBlock { link: Link::new(), arrival: 0 };
     /// let mut ep: Rendezvous<ThreadControlBlock> = Rendezvous::new();
     ///
@@ -747,7 +733,7 @@ impl<T: Arrival> Rendezvous<T> {
     /// `next_sender` names nobody.
     ///
     /// Name: provisional, minted 2026-12-12 (UTC) by lane ipc-full-table-overtake.
-    pub fn next_sender_needs_slot(&self) -> bool {
+    pub fn next_sender_is_waiting_for_slot(&self) -> bool {
         self.pending == 0 && self.queue_to_take(true) == Some(Need::Slot)
     }
 }
