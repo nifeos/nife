@@ -188,6 +188,13 @@ fn a_halted_or_reloaded_counter_measures_zero_and_is_refused() {
     assert!(!rate_agrees(0, CORE_CLOCK_HERTZ));
 }
 
+/// A rate past `u64::MAX` saturates; truncating it to 64 bits would answer a small, wrong rate.
+#[test]
+fn a_rate_past_the_largest_answers_the_largest() {
+    assert_eq!(measured_hertz(u32::MAX, 0, 1, u64::MAX), u64::MAX);
+    assert_eq!(measured_hertz(2, 0, 1, 1 << 63), u64::MAX);
+}
+
 #[test]
 fn a_counter_on_the_oscillator_agrees_and_one_on_half_of_it_does_not() {
     // 100 ms of radon's 4 MHz timer.
