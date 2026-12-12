@@ -2,10 +2,9 @@
 //! §160 (what a subshell copies)): what `swish -c`'s child is called, where it finds what it was
 //! given, and the two badges that tell its requests and its last word from the boot shell's.
 //!
-//! Split out of [`spawn_protocol`](crate::spawn_protocol), which re-exports every name here, when
-//! the child's words took that file past §266 (a Rust source file stays under 2,000 lines) on
-//! 2026-12-11 UTC. Both sides of the exchange read them, so they live beside the rest of the
-//! protocol and move with it.
+//! [`spawn_protocol`](crate::spawn_protocol) re-exports every name here, and keeps them in a file
+//! of their own so it stays under §266 (a Rust source file stays under 2,000 lines). Both sides of
+//! the exchange read them, so they live beside the rest of the protocol and move with it.
 //!
 //! Name: provisional (milestone 52's lane, 2026-12-11 UTC).
 
@@ -20,8 +19,8 @@
 /// through that window), the exit endpoint a held job reports on, and the region of a
 /// directory-granted held job ([`crate::DIRECTORY_JOB_REGION_PAGES`], 98) comes to about 146. 192
 /// is that with room for a redirection or a `--mem` grant. A child given less than 146 fails the
-/// first line that runs a program with a directory grant, saying its budget is spent; a split of
-/// 128 was measured doing exactly that under QEMU (2026-12-11 UTC).
+/// first line that runs a program with a directory grant, saying its budget is spent, which is
+/// what a split of 128 does under QEMU.
 ///
 /// Name: provisional.
 pub const SHELL_CHILD_BUDGET_PAGES: u64 = 192;
