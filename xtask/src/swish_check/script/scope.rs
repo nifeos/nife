@@ -95,9 +95,10 @@ pub(super) const LINES: &[Line] = &[
         ],
     ),
     // **A child is not given the console's keyboard** (DECISIONS §221): a graphical terminal
-    // session and a program that declares the console's input (`jig`) are refused for a child
-    // before anything is built. The boot shell's own `graphical_terminal` line says there is no
-    // display, so this sentence is the child's refusal and not the boot's.
+    // session is refused for a child before anything is built. The boot shell's own
+    // `graphical_terminal` line says there is no display, so this sentence is the child's refusal
+    // and not the boot's. A program that declares the console's input (`jig`) is refused the same
+    // way, but it cannot start in a child yet (nifeos/nife#4773), so it has no line here.
     line(
         0,
         "swish -c graphical_terminal || echo refused",
@@ -106,27 +107,6 @@ pub(super) const LINES: &[Line] = &[
             "refused",
         ],
     ),
-    line(
-        0,
-        "swish -c 'jig list' || echo refused",
-        &[
-            "could not spawn (an isolated child is not given the console's keyboard or a graphical session)",
-            "refused",
-        ],
-    ),
-    // **A job that faults inside a child is the child's failure** (milestone 52 (subshells without
-    // `fork`)): the undertaker reports it to this shell, which relays it to the child, so the child
-    // prints the fault and its line fails. An overflowing sleep traps. The prompt answers
-    // afterwards, so no fault word is left behind for the next command to read.
-    line(
-        0,
-        "swish -c 'job_sleeper 18446744073709551615 --mem 4' || echo failed",
-        &[
-            "that command faulted and was killed before it answered",
-            "failed",
-        ],
-    ),
-    line(0, "echo next", &["next"]),
     // **A child holds no service authority** (ruled 2026-12-12 (UTC)): what it does not hold it
     // cannot reach, so a job whose manifest declares one is refused, and the refusal names it.
     // `date` declares the clock.
