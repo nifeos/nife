@@ -201,6 +201,30 @@ mod tests {
     }
 
     #[test]
+    fn a_window_that_ends_on_a_span_boundary_needs_no_table_past_it() {
+        assert_eq!(MappingWindow::at(0x0020_0000, 512).table_pages(), 3);
+    }
+
+    #[test]
+    fn the_windows_hold_the_pages_their_programs_map() {
+        // Four stages' argv and grant pages, then the 64 MiB image window.
+        assert_eq!(SHELL_STAGING_WINDOW.pages, 8 + 16_384);
+        assert_eq!(SHELL_JOB_FRAME_WINDOW.pages, 512);
+        // The shared page, the staging page and one durable session's registration page.
+        assert_eq!(LOGIN_WINDOW.pages, 3);
+    }
+
+    #[test]
+    fn the_margin_is_each_root_built_process_s_log_pages_summed() {
+        // The shell's 100 and one each for the resolver, `net_stack` and `login`.
+        assert_eq!(
+            mapping_log_pages(&[SHELL_STAGING_WINDOW, SHELL_JOB_FRAME_WINDOW]),
+            100
+        );
+        assert_eq!(ROOT_GROWTH_MARGIN_PAGES, 100 + 1 + 1 + 1);
+    }
+
+    #[test]
     fn a_scattered_page_needs_a_table_at_every_level() {
         assert_eq!(MappingWindow::scattered(2).table_pages(), 6);
     }
