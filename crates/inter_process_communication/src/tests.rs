@@ -477,12 +477,13 @@ fn binding_to_an_interrupt_is_visible_and_one_way() {
     assert!(e.is_bound_to_interrupt(), "binding twice does not undo it");
 }
 
-/// One tagged queue: its three words, the tag, and the count with the flag, five words on a 64-bit
-/// target, two fewer than a pair of queues would take.
+/// Three queues and their tag, the arrival counter, and the count with the flag: nine words on a
+/// 64-bit target. The kernel gives each rendezvous a page of its own, so the four words the second
+/// sender queue and the counter added cost no memory there.
 #[test]
 #[cfg(target_pointer_width = "64")]
-fn a_rendezvous_is_five_words() {
-    assert_eq!(core::mem::size_of::<Rendezvous<N>>(), 5 * 8);
+fn a_rendezvous_is_nine_words() {
+    assert_eq!(core::mem::size_of::<Rendezvous<N>>(), 9 * 8);
 }
 
 /// **A tag that names an empty queue breaks the invariant**, and the check says so. The public
@@ -492,7 +493,7 @@ fn a_rendezvous_is_five_words() {
 fn a_tag_naming_an_empty_queue_breaks_the_invariant() {
     let mut e: Rendezvous<N> = Rendezvous::new();
     assert!(e.one_queue_invariant_holds());
-    e.waiting = rendezvous::Waiting::Senders(Queue::new());
+    e.waiting = rendezvous::Waiting::Senders(rendezvous::Senders::new());
     assert!(!e.one_queue_invariant_holds());
     e.waiting = rendezvous::Waiting::Receivers(Queue::new());
     assert!(!e.one_queue_invariant_holds());
@@ -544,4 +545,421 @@ fn next_sender_names_what_the_next_receive_collects() {
     };
     assert!(second == second_sender);
     assert!(rendezvous.next_sender().is_none());
+}
+
+/// Collect the sender a `receive` takes, or panic.
+fn collect(rendezvous: &mut Rendezvous<N>, receiver: Unqueued<N>) -> (NonNull<N>, Unqueued<N>) {
+    let ReceiveVerdict::FromSender(sender, receiver) = rendezvous.receive(receiver) else {
+        panic!("no sender collected")
+    };
+    (sender.as_non_null(), receiver)
+}
+
+/// Collect the sender a `receive_slot_free` takes, or panic.
+fn collect_slot_free(
+    rendezvous: &mut Rendezvous<N>,
+    receiver: Unqueued<N>,
+) -> (NonNull<N>, Unqueued<N>) {
+    let Ok(ReceiveVerdict::FromSender(sender, receiver)) = rendezvous.receive_slot_free(receiver)
+    else {
+        panic!("no slot-free sender collected")
+    };
+    (sender.as_non_null(), receiver)
+}
+
+/// **A receive with room for anything takes senders in the order they arrived**, across both
+/// sender queues: the two queues change nothing while the receiver's table has a free slot.
+#[test]
+fn a_receive_takes_senders_in_arrival_order_across_both_queues() {
+    let mut n: Vec<Owned> = (0..5).map(|_| node()).collect();
+    let pointers: Vec<NonNull<N>> = n.iter_mut().map(|n| NonNull::from(&mut **n)).collect();
+    let mut tokens: Vec<Unqueued<N>> = n.iter_mut().map(token).collect();
+    let mut receiver = tokens.pop().unwrap();
+    let mut rendezvous: Rendezvous<N> = Rendezvous::new();
+    let mut tokens = tokens.into_iter();
+    assert_eq!(
+        rendezvous.send(tokens.next().unwrap()),
+        SendVerdict::Blocked
+    );
+    assert_eq!(
+        rendezvous.send_needing_slot(tokens.next().unwrap()),
+        SendVerdict::Blocked
+    );
+    assert_eq!(
+        rendezvous.send(tokens.next().unwrap()),
+        SendVerdict::Blocked
+    );
+    assert_eq!(
+        rendezvous.send_needing_slot(tokens.next().unwrap()),
+        SendVerdict::Blocked
+    );
+    assert_eq!(rendezvous.debug_counts(), counts(4, 0, 0));
+    for expected in &pointers[..4] {
+        assert!(rendezvous.next_sender() == Some(*expected));
+        let sender;
+        (sender, receiver) = collect(&mut rendezvous, receiver);
+        assert!(
+            sender == *expected,
+            "a receive overtook a sender that arrived first"
+        );
+    }
+    assert!(rendezvous.is_idle());
+}
+
+/// **A receive with no free slot overtakes every sender that needs one.** It takes the slot-free
+/// senders in their own arrival order, and the senders that need a slot keep their place: once the
+/// receiver has room again, a plain receive takes them first-come, each exactly once.
+#[test]
+fn a_slot_free_receive_overtakes_the_senders_that_need_a_slot() {
+    let mut n: Vec<Owned> = (0..5).map(|_| node()).collect();
+    let p: Vec<NonNull<N>> = n.iter_mut().map(|n| NonNull::from(&mut **n)).collect();
+    let mut tokens: Vec<Unqueued<N>> = n.iter_mut().map(token).collect();
+    let mut receiver = tokens.pop().unwrap();
+    let mut rendezvous: Rendezvous<N> = Rendezvous::new();
+    let mut tokens = tokens.into_iter();
+    // p[0] and p[2] need a slot (a CALL, a sent capability); p[1] and p[3] do not.
+    assert_eq!(
+        rendezvous.send_needing_slot(tokens.next().unwrap()),
+        SendVerdict::Blocked
+    );
+    assert_eq!(
+        rendezvous.send(tokens.next().unwrap()),
+        SendVerdict::Blocked
+    );
+    assert_eq!(
+        rendezvous.send_needing_slot(tokens.next().unwrap()),
+        SendVerdict::Blocked
+    );
+    assert_eq!(
+        rendezvous.send(tokens.next().unwrap()),
+        SendVerdict::Blocked
+    );
+
+    assert!(rendezvous.next_sender() == Some(p[0]));
+    assert!(rendezvous.next_sender_is_waiting_for_slot());
+    let sender;
+    (sender, receiver) = collect_slot_free(&mut rendezvous, receiver);
+    assert!(sender == p[1], "the oldest slot-free sender overtakes");
+    assert!(
+        rendezvous.next_sender() == Some(p[0]),
+        "the refused sender keeps its place"
+    );
+    let sender;
+    (sender, receiver) = collect_slot_free(&mut rendezvous, receiver);
+    assert!(sender == p[3]);
+    let Err(back) = rendezvous.receive_slot_free(receiver) else {
+        panic!("only senders that need a slot wait, so the receive is refused")
+    };
+    receiver = back;
+    assert_eq!(
+        rendezvous.debug_counts(),
+        counts(2, 0, 0),
+        "the refusal moved nobody"
+    );
+
+    let sender;
+    (sender, receiver) = collect(&mut rendezvous, receiver);
+    assert!(
+        sender == p[0],
+        "with room again, the refused sender comes first"
+    );
+    let (sender, _) = collect(&mut rendezvous, receiver);
+    assert!(sender == p[2]);
+    assert!(
+        rendezvous.is_idle(),
+        "every sender was delivered exactly once"
+    );
+}
+
+/// **`next_sender_is_waiting_for_slot` is true only when the next receive would collect a sender
+/// that needs a slot.** It is false with nobody waiting, false while the oldest sender is
+/// slot-free, and false while a counted signal comes first, even with a slot-needing sender next
+/// in line behind it: that receive drains the signal and files nothing.
+#[test]
+fn the_next_sender_waits_for_a_slot_only_when_a_receive_would_collect_it() {
+    let (mut a, mut b, mut r) = (node(), node(), node());
+    let (a_token, b_token, r_token) = (token(&mut a), token(&mut b), token(&mut r));
+    let mut rendezvous: Rendezvous<N> = Rendezvous::new();
+
+    assert!(
+        !rendezvous.next_sender_is_waiting_for_slot(),
+        "nobody waits"
+    );
+    assert_eq!(rendezvous.send(a_token), SendVerdict::Blocked);
+    assert_eq!(rendezvous.send_needing_slot(b_token), SendVerdict::Blocked);
+    assert!(
+        !rendezvous.next_sender_is_waiting_for_slot(),
+        "the oldest sender is slot-free"
+    );
+    let (_, r_token) = collect(&mut rendezvous, r_token);
+    assert!(
+        rendezvous.next_sender_is_waiting_for_slot(),
+        "the only sender left needs a slot"
+    );
+    assert!(rendezvous.signal().is_none()); // counted: no receiver waits
+    assert!(
+        !rendezvous.next_sender_is_waiting_for_slot(),
+        "a pending signal comes before the sender that needs a slot"
+    );
+    let ReceiveVerdict::Signal(r_token) = rendezvous.receive(r_token) else {
+        panic!("the pending signal was not drained first")
+    };
+    assert!(rendezvous.next_sender_is_waiting_for_slot());
+    let _ = collect(&mut rendezvous, r_token);
+    assert!(
+        !rendezvous.next_sender_is_waiting_for_slot(),
+        "nobody waits again"
+    );
+    assert!(rendezvous.is_idle());
+}
+
+/// **A slot-free receive is refused only when senders wait and every one of them needs a slot.**
+/// Nobody waiting parks the receiver, as a plain receive does, and a pending signal is still
+/// drained first, past senders that need a slot.
+#[test]
+fn a_slot_free_receive_is_refused_only_when_every_sender_needs_a_slot() {
+    let (mut a, mut r) = (node(), node());
+    let (a_token, r_token) = (token(&mut a), token(&mut r));
+    let receiver_pointer = r_token.as_non_null();
+    let mut rendezvous: Rendezvous<N> = Rendezvous::new();
+
+    assert_eq!(rendezvous.send_needing_slot(a_token), SendVerdict::Blocked);
+    assert!(rendezvous.signal().is_none()); // counted: no receiver waits
+    let Ok(ReceiveVerdict::Signal(r_token)) = rendezvous.receive_slot_free(r_token) else {
+        panic!("a pending signal is drained first")
+    };
+    let Err(r_token) = rendezvous.receive_slot_free(r_token) else {
+        panic!("the only sender needs a slot")
+    };
+    assert!(
+        r_token.as_non_null() == receiver_pointer,
+        "the receiver's own token comes back"
+    );
+    let ReceiveVerdict::FromSender(a_token, r_token) = rendezvous.receive(r_token) else {
+        panic!("a plain receive takes the sender")
+    };
+    drop(a_token);
+    assert_eq!(
+        rendezvous.receive_slot_free(r_token),
+        Ok(ReceiveVerdict::Blocked)
+    );
+    assert_eq!(
+        rendezvous.debug_counts(),
+        counts(0, 1, 0),
+        "nobody waited, so it parked"
+    );
+}
+
+/// **A sender that needs a slot meets a waiting receiver as a plain sender does, and a bound
+/// rendezvous refuses it.** The second queue matters only to a sender that queues.
+#[test]
+fn a_sender_that_needs_a_slot_meets_a_receiver_and_is_refused_when_bound() {
+    let (mut a, mut b, mut r) = (node(), node(), node());
+    let (a_token, b_token, r_token) = (token(&mut a), token(&mut b), token(&mut r));
+    let mut rendezvous: Rendezvous<N> = Rendezvous::new();
+    assert_eq!(rendezvous.receive(r_token), ReceiveVerdict::Blocked);
+    let SendVerdict::Rendezvous(_, _) = rendezvous.send_needing_slot(a_token) else {
+        panic!("a waiting receiver takes the sender at once")
+    };
+    rendezvous.bind_to_interrupt(|_| panic!("nobody was queued"));
+    let SendVerdict::Refused(_) = rendezvous.send_needing_slot(b_token) else {
+        panic!("a bound rendezvous refuses every sender")
+    };
+}
+
+/// **`remove_sender` finds a sender in either queue, and the rest keep their order; a drain
+/// hands senders over in arrival order.**
+#[test]
+fn removing_and_draining_reach_both_sender_queues() {
+    let mut n: Vec<Owned> = (0..4).map(|_| node()).collect();
+    let p: Vec<NonNull<N>> = n.iter_mut().map(|n| NonNull::from(&mut **n)).collect();
+    let mut tokens = n.iter_mut().map(token).collect::<Vec<_>>().into_iter();
+    let mut rendezvous: Rendezvous<N> = Rendezvous::new();
+    assert_eq!(
+        rendezvous.send(tokens.next().unwrap()),
+        SendVerdict::Blocked
+    );
+    assert_eq!(
+        rendezvous.send_needing_slot(tokens.next().unwrap()),
+        SendVerdict::Blocked
+    );
+    assert_eq!(
+        rendezvous.send(tokens.next().unwrap()),
+        SendVerdict::Blocked
+    );
+    assert_eq!(
+        rendezvous.send_needing_slot(tokens.next().unwrap()),
+        SendVerdict::Blocked
+    );
+    assert!(
+        rendezvous.remove_sender(p[1]).is_some(),
+        "found in the slot-needing queue"
+    );
+    assert!(
+        rendezvous.remove_sender(p[2]).is_some(),
+        "found in the slot-free queue"
+    );
+    assert!(rendezvous.remove_sender(p[2]).is_none(), "removed once");
+    let mut drained = Vec::new();
+    rendezvous.drain_waiters(|w| drained.push(w.as_non_null()));
+    assert!(drained == [p[0], p[3]]);
+    assert!(rendezvous.is_idle());
+}
+
+/// **Arrival order survives the counter wrapping**, because stamps compare by their wrapping
+/// difference.
+#[test]
+fn arrival_order_survives_the_counter_wrapping() {
+    let mut n: Vec<Owned> = (0..4).map(|_| node()).collect();
+    let p: Vec<NonNull<N>> = n.iter_mut().map(|n| NonNull::from(&mut **n)).collect();
+    let mut tokens: Vec<Unqueued<N>> = n.iter_mut().map(token).collect();
+    let mut receiver = tokens.pop().unwrap();
+    let mut rendezvous: Rendezvous<N> = Rendezvous::new();
+    rendezvous.arrivals = u64::MAX;
+    let mut tokens = tokens.into_iter();
+    assert_eq!(
+        rendezvous.send_needing_slot(tokens.next().unwrap()),
+        SendVerdict::Blocked
+    );
+    assert_eq!(
+        rendezvous.send(tokens.next().unwrap()),
+        SendVerdict::Blocked
+    );
+    assert_eq!(
+        rendezvous.send_needing_slot(tokens.next().unwrap()),
+        SendVerdict::Blocked
+    );
+    for expected in &p[..3] {
+        let sender;
+        (sender, receiver) = collect(&mut rendezvous, receiver);
+        assert!(sender == *expected, "the wrap reordered arrivals");
+    }
+}
+
+/// **Choosing a sender walks no queue.** A slot-free receive behind a thousand senders that need a
+/// slot reaches the same few links as one behind a single such sender: the cost the brief bounds,
+/// since the choice is made under the kernel's IPC lock.
+#[test]
+fn a_slot_free_receive_walks_no_queue() {
+    fn links_reached_by_one_overtake(waiting: usize) -> usize {
+        let mut n: Vec<Owned> = (0..waiting + 2).map(|_| node()).collect();
+        let mut tokens: Vec<Unqueued<N>> = n.iter_mut().map(token).collect();
+        let receiver = tokens.pop().unwrap();
+        let plain = tokens.pop().unwrap();
+        let mut rendezvous: Rendezvous<N> = Rendezvous::new();
+        for t in tokens {
+            assert_eq!(rendezvous.send_needing_slot(t), SendVerdict::Blocked);
+        }
+        assert_eq!(rendezvous.send(plain), SendVerdict::Blocked);
+        let before = test_node::LINKS_REACHED.get();
+        let _ = collect_slot_free(&mut rendezvous, receiver);
+        let reached = test_node::LINKS_REACHED.get() - before;
+        rendezvous.drain_waiters(drop);
+        reached
+    }
+    assert_eq!(
+        links_reached_by_one_overtake(1),
+        links_reached_by_one_overtake(1000)
+    );
+}
+
+/// **A sender whose capability was revoked while it waited joins the slot-free queue at the place
+/// its arrival gives it**, so a full receiver takes it in order, and a sender that was not in the
+/// slot-needing queue is left alone.
+#[test]
+fn a_sender_that_no_longer_needs_a_slot_keeps_its_arrival_order() {
+    let mut n: Vec<Owned> = (0..5).map(|_| node()).collect();
+    let p: Vec<NonNull<N>> = n.iter_mut().map(|n| NonNull::from(&mut **n)).collect();
+    let mut tokens: Vec<Unqueued<N>> = n.iter_mut().map(token).collect();
+    let mut receiver = tokens.pop().unwrap();
+    let mut rendezvous: Rendezvous<N> = Rendezvous::new();
+    let mut tokens = tokens.into_iter();
+    assert_eq!(
+        rendezvous.send(tokens.next().unwrap()),
+        SendVerdict::Blocked
+    );
+    assert_eq!(
+        rendezvous.send_needing_slot(tokens.next().unwrap()),
+        SendVerdict::Blocked
+    );
+    assert_eq!(
+        rendezvous.send_needing_slot(tokens.next().unwrap()),
+        SendVerdict::Blocked
+    );
+    assert_eq!(
+        rendezvous.send(tokens.next().unwrap()),
+        SendVerdict::Blocked
+    );
+    assert!(
+        !rendezvous.sender_no_longer_needs_slot(p[0]),
+        "already slot-free"
+    );
+    assert!(rendezvous.sender_no_longer_needs_slot(p[1]));
+    assert!(!rendezvous.sender_no_longer_needs_slot(p[1]), "moved once");
+    for expected in [p[0], p[1], p[3]] {
+        let sender;
+        (sender, receiver) = collect_slot_free(&mut rendezvous, receiver);
+        assert!(
+            sender == expected,
+            "the moved sender lost its arrival order"
+        );
+    }
+    assert!(
+        rendezvous.receive_slot_free(receiver).is_err(),
+        "only p[2] waits, and needs a slot"
+    );
+}
+
+/// **A full receiver's choice costs no walk.** A receive into a full table collects the oldest
+/// sender that needs no slot, past every sender still waiting for one, under the kernel's global
+/// IPC lock; so it must reach no more links behind 1,000 waiting senders than behind 2. The same
+/// holds for the refusal when only slot-needing senders wait, and for a receive with room.
+#[test]
+fn a_full_receiver_reaches_no_more_links_behind_a_longer_queue() {
+    use test_node::LINKS_REACHED;
+
+    /// Queue `count` senders that need a slot and then one that needs none, and count the links
+    /// each of three receives reaches: the slot-free receive that overtakes them, the refusal
+    /// once only slot-needing senders are left, and a receive with room.
+    fn reached(count: usize) -> [usize; 3] {
+        let mut nodes: Vec<Owned> = (0..count + 2).map(|_| node()).collect();
+        let mut tokens = nodes.iter_mut().map(token).collect::<Vec<_>>().into_iter();
+        let mut e: Rendezvous<N> = Rendezvous::new();
+        for _ in 0..count {
+            assert_eq!(
+                e.send_needing_slot(tokens.next().unwrap()),
+                SendVerdict::Blocked
+            );
+        }
+        let plain = tokens.next().unwrap();
+        let plain_node = plain.as_non_null();
+        assert_eq!(e.send(plain), SendVerdict::Blocked);
+        let receiver = tokens.next().unwrap();
+
+        LINKS_REACHED.set(0);
+        let (sender, receiver) = collect_slot_free(&mut e, receiver);
+        let overtake = LINKS_REACHED.get();
+        assert_eq!(
+            sender, plain_node,
+            "the slot-free sender was overtaken by nobody"
+        );
+
+        LINKS_REACHED.set(0);
+        let Err(receiver) = e.receive_slot_free(receiver) else {
+            panic!("a full receiver was not refused while every sender needs a slot")
+        };
+        let refusal = LINKS_REACHED.get();
+
+        LINKS_REACHED.set(0);
+        let ReceiveVerdict::FromSender(_, _) = e.receive(receiver) else {
+            panic!("a receive with room collected nobody")
+        };
+        [overtake, refusal, LINKS_REACHED.get()]
+    }
+
+    assert_eq!(
+        reached(2),
+        reached(1000),
+        "a receive reached more links behind a longer sender queue"
+    );
 }

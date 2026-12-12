@@ -14,16 +14,16 @@ returned. That this takes an `unsafe` block a reviewer has to sign is the token 
 harness is still shown to catch the result.
 
 diff --git a/crates/inter_process_communication/src/rendezvous.rs b/crates/inter_process_communication/src/rendezvous.rs
-index 0dcb87d6d..bb5e51467 100644
+index 4f624bd4b5..5a1d092745 100644
 --- a/crates/inter_process_communication/src/rendezvous.rs
 +++ b/crates/inter_process_communication/src/rendezvous.rs
-@@ -296,6 +296,10 @@ impl<T: Node> Rendezvous<T> {
-             return None;
-         };
-         let found = senders.remove(victim);
+@@ -391,6 +391,10 @@ impl<T: Arrival> Rendezvous<T> {
+             .slot_free
+             .remove(victim)
+             .or_else(|| senders.needing_slot.remove(victim));
 +        if let Some(node) = &found {
 +            // SAFETY: none. This is the defect: the victim goes back on the queue it was taken off.
-+            senders.push_back(unsafe { Unqueued::new(node.as_non_null()) });
++            senders.slot_free.push_back(unsafe { Unqueued::new(node.as_non_null()) });
 +        }
          if senders.is_empty() {
              self.waiting = Waiting::Nobody;

@@ -1,28 +1,43 @@
-use rendezvous::Waiting;
+use rendezvous::{Senders, Waiting};
 use test_node::{N, mint};
 
 use super::*;
 
 /// Put `e` into an arbitrary valid state: nobody waiting, or one sender or one receiver queued
-/// under its tag, a symbolic pending count and a symbolic interrupt binding. A token that is not queued is dropped,
+/// under its tag, a symbolic pending count and a symbolic interrupt binding. A queued sender is in
+/// either sender queue with a symbolic stamp, and the arrival counter is symbolic too, so every
+/// stamp a later sender takes is covered, wrapped or not. A token that is not queued is dropped,
 /// which strands its node and nothing else. A binding paired with a queued sender cannot arise,
-/// because `bind_to_interrupt` empties the sender queue; seeding it anyway only widens what each
+/// because `bind_to_interrupt` empties the sender queues; seeding it anyway only widens what each
 /// harness covers.
 fn seed(e: &mut Rendezvous<N>, sender: Unqueued<N>, receiver: Unqueued<N>) {
     e.pending = kani::any();
     e.bound_to_interrupt = kani::any();
-    let mut queue = Queue::new();
+    e.arrivals = kani::any();
     e.waiting = match kani::any::<u8>() {
         0 => {
-            queue.push_back(sender);
-            Waiting::Senders(queue)
+            // SAFETY: `sender` is a fresh local's token (the module note), on no queue yet.
+            unsafe { *N::arrival(sender.as_non_null()).as_ptr() = kani::any() };
+            let mut senders = Senders::new();
+            if kani::any() {
+                senders.needing_slot.push_back(sender);
+            } else {
+                senders.slot_free.push_back(sender);
+            }
+            Waiting::Senders(senders)
         }
         1 => {
+            let mut queue = Queue::new();
             queue.push_back(receiver);
             Waiting::Receivers(queue)
         }
         _ => Waiting::Nobody,
     };
+}
+
+/// Whether `e`'s only queued sender, as `seed` leaves it, waits in the slot-needing queue.
+fn the_seeded_sender_needs_a_slot(e: &Rendezvous<N>) -> bool {
+    matches!(&e.waiting, Waiting::Senders(senders) if !senders.needing_slot.is_empty())
 }
 
 /// **A send preserves the one-queue invariant**: a tag that names a queue names one with a
@@ -299,4 +314,140 @@ fn next_sender_is_the_sender_a_receive_collects() {
         ReceiveVerdict::FromSender(sender, _) => assert!(peeked.is_some_and(|p| sender == p)),
         _ => assert!(peeked.is_none()),
     }
+}
+
+/// **A slot-free receive preserves the one-queue invariant**: neither the overtake nor the refusal
+/// leaves a tag naming an empty queue, or a receiver queued while a sender waits.
+/// Falsification: replayable `crates/inter_process_communication/falsifications/verification.receive_slot_free_preserves_the_invariant.patch`
+#[kani::proof]
+fn receive_slot_free_preserves_the_invariant() {
+    let (mut s, mut r, mut me) = (N::new(), N::new(), N::new());
+    let mut e: Rendezvous<N> = Rendezvous::new();
+    // SAFETY: three distinct fresh locals declared before `e`, each minted once (module note).
+    let (s, r, me) = unsafe { (mint(&raw mut s), mint(&raw mut r), mint(&raw mut me)) };
+    seed(&mut e, s, r);
+    let _ = e.receive_slot_free(me);
+    assert!(e.one_queue_invariant_holds());
+}
+
+/// **A slot-free receive never collects a sender that needs a slot, and is refused exactly when
+/// one does and nothing else could be taken**: no pending signal and no slot-free sender. The
+/// refusal changes nothing and hands the receiver its own token back, so the kernel can answer
+/// `TableFull` with the refused sender still queued, untouched, where it was.
+/// Falsification: replayable `crates/inter_process_communication/falsifications/verification.a_slot_free_receive_takes_no_sender_that_needs_a_slot.patch`
+#[kani::proof]
+fn a_slot_free_receive_takes_no_sender_that_needs_a_slot() {
+    let (mut s, mut r, mut me) = (N::new(), N::new(), N::new());
+    // Each local's place, taken once by `&raw mut`; the locals are not named again.
+    let (s, r, me) = (&raw mut s, &raw mut r, &raw mut me);
+    let (sender_pointer, me_pointer) = (NonNull::new(s).unwrap(), NonNull::new(me).unwrap());
+    let mut e: Rendezvous<N> = Rendezvous::new();
+    // SAFETY: three distinct fresh locals declared before `e`, each minted once from its place.
+    // The two pointers above are only ever compared.
+    let (s, r, me) = unsafe { (mint(s), mint(r), mint(me)) };
+    seed(&mut e, s, r);
+
+    let needs_slot = the_seeded_sender_needs_a_slot(&e);
+    let (before, pending) = (e.debug_counts(), e.pending);
+    match e.receive_slot_free(me) {
+        Ok(ReceiveVerdict::FromSender(sender, _)) => {
+            assert!(sender == sender_pointer && !needs_slot && pending == 0);
+        }
+        Ok(ReceiveVerdict::Signal(_)) => assert!(pending > 0),
+        Ok(ReceiveVerdict::Blocked) => assert!(pending == 0 && before.queued_senders == 0),
+        Err(back) => {
+            assert!(
+                needs_slot && pending == 0,
+                "refused with something it could take"
+            );
+            assert!(back == me_pointer, "handed back somebody else's token");
+            assert_eq!(e.debug_counts(), before);
+            assert!(
+                e.next_sender() == Some(sender_pointer),
+                "the refused sender moved"
+            );
+        }
+    }
+}
+
+/// **A receive takes the sender that arrived first, and a slot-free receive the slot-free one**,
+/// with one sender in each queue in either order and the arrival counter anywhere, wrapped or not.
+/// `next_sender` names the same sender a plain receive collects.
+/// Falsification: replayable `crates/inter_process_communication/falsifications/verification.a_receive_takes_the_sender_that_arrived_first.patch`
+#[kani::proof]
+fn a_receive_takes_the_sender_that_arrived_first() {
+    let (mut free, mut needing, mut me) = (N::new(), N::new(), N::new());
+    // Each local's place, taken once by `&raw mut`; the locals are not named again.
+    let (free, needing, me) = (&raw mut free, &raw mut needing, &raw mut me);
+    let (free_pointer, needing_pointer) =
+        (NonNull::new(free).unwrap(), NonNull::new(needing).unwrap());
+    let mut e: Rendezvous<N> = Rendezvous::new();
+    e.arrivals = kani::any();
+    // SAFETY: three distinct fresh locals declared before `e`, each minted once from its place.
+    // The two pointers above are only ever compared.
+    let (free, needing, me) = unsafe { (mint(free), mint(needing), mint(me)) };
+    let free_first: bool = kani::any();
+    if free_first {
+        assert!(e.send(free) == SendVerdict::Blocked);
+        assert!(e.send_needing_slot(needing) == SendVerdict::Blocked);
+    } else {
+        assert!(e.send_needing_slot(needing) == SendVerdict::Blocked);
+        assert!(e.send(free) == SendVerdict::Blocked);
+    }
+    let first = if free_first {
+        free_pointer
+    } else {
+        needing_pointer
+    };
+    assert!(e.next_sender() == Some(first));
+    assert!(e.next_sender_is_waiting_for_slot() == !free_first);
+    if kani::any() {
+        let ReceiveVerdict::FromSender(sender, _) = e.receive(me) else {
+            panic!("two senders wait")
+        };
+        assert!(sender == first);
+    } else {
+        let Ok(ReceiveVerdict::FromSender(sender, _)) = e.receive_slot_free(me) else {
+            panic!("a slot-free sender waits")
+        };
+        assert!(sender == free_pointer);
+        assert!(
+            e.next_sender() == Some(needing_pointer),
+            "the overtaken sender kept its place"
+        );
+    }
+}
+
+/// **Moving a sender to the slot-free queue preserves the one-queue invariant, moves exactly a
+/// sender that waited in the slot-needing queue, and changes no one's turn**: the sender a receive
+/// would take is the same before and after. `unwind(3)` is sound for
+/// `removing_a_waiter_preserves_the_invariant`'s reason.
+/// Falsification: replayable `crates/inter_process_communication/falsifications/verification.a_sender_moved_to_the_slot_free_queue_keeps_its_turn.patch`
+#[kani::proof]
+#[kani::unwind(3)]
+fn a_sender_moved_to_the_slot_free_queue_keeps_its_turn() {
+    let (mut s, mut r, mut stranger) = (N::new(), N::new(), N::new());
+    // Each local's place, taken once by `&raw mut`; the locals are not named again.
+    let (s, r, stranger) = (&raw mut s, &raw mut r, &raw mut stranger);
+    let (sender_pointer, receiver_pointer) = (NonNull::new(s).unwrap(), NonNull::new(r).unwrap());
+    let stranger_pointer = NonNull::new(stranger).unwrap();
+    let mut e: Rendezvous<N> = Rendezvous::new();
+    // SAFETY: two distinct fresh locals declared before `e`, each minted once from its place. The
+    // three pointers above are only ever compared.
+    let (s, r) = unsafe { (mint(s), mint(r)) };
+    seed(&mut e, s, r);
+
+    let victim = match kani::any::<u8>() {
+        0 => sender_pointer,
+        1 => receiver_pointer,
+        _ => stranger_pointer,
+    };
+    let needed_slot = the_seeded_sender_needs_a_slot(&e);
+    let (before, next) = (e.debug_counts(), e.next_sender());
+    let moved = e.sender_no_longer_needs_slot(victim);
+    assert!(e.one_queue_invariant_holds());
+    assert_eq!(moved, needed_slot && victim == sender_pointer);
+    assert_eq!(e.debug_counts(), before);
+    assert!(e.next_sender() == next, "the move changed whose turn it is");
+    assert!(!the_seeded_sender_needs_a_slot(&e) || !moved);
 }
