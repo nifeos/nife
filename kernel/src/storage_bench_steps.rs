@@ -2,8 +2,10 @@
 //! scratch write test, written over any `RegisterWindowAndClock`, so the kernel's unit-test image
 //! runs them against a fake card on every architecture and their order of operations, which is the
 //! safety argument, is tested before it is first tried on the card the board boots from.
-//! [`run_read_only_probe`] identifies the card, reads sector 0, parses the MBR, reads the first partition's
-//! boot sector and times a sequential read from its start; it sends no command that writes.
+//! [`identify_card`] identifies the card, so the bench can print what it found before anything
+//! reads the card, and for an eMMC [`read_extended_card_specific_data`] reads its `EXT_CSD`.
+//! [`run_read_only_probe`] then reads sector 0, parses the MBR, reads the first partition's boot
+//! sector and times a sequential read from its start. None of them sends a command that writes.
 //! [`run_scratch_write_test`] writes only inside `MasterBootRecord::scratch_sector_range`'s range, after reading what
 //! is there: a pattern, read back, then the original, read back too. A card with no gap is refused,
 //! not written. Only `storage_bench.rs` (riscv64, behind the `storage_bench` feature) calls them
@@ -12,7 +14,8 @@
 //! Name: provisional. `bench` is the ratified word for the physical test bench (#3135), and the
 //! module that holds these steps for the bench is named for that role, `storage_bench_steps`.
 
-use designware_mobile_storage::host_controller::{HostController, RegisterWindowAndClock};
+use designware_mobile_storage::command::{self, Command, Data, Response};
+use designware_mobile_storage::host_controller::{self, HostController, RegisterWindowAndClock};
 use designware_mobile_storage::internal_direct_memory_access::DirectMemoryAccessRegion;
 use designware_mobile_storage::sd::{
     self, BLOCK_BYTES, BlockTransferError, BusWidth, Card, InitializationError,
@@ -149,6 +152,19 @@ pub(crate) const fn queue_depth_words(asked: Option<u32>, queue_threshold: u32) 
 #[cfg(any(test, feature = "storage_read_matrix"))]
 pub(crate) const TRANSFER_HERTZ: u32 = 25_000_000;
 
+/// Whether every used entry of `master_boot_record` starts inside a card of `blocks` blocks. A
+/// sector 0 that ends in `55 aa` and fails this is not a partition table: boot code or other data
+/// sits where the entries go, as on the eMMC module radon read on 2026-12-09 (UTC), whose first
+/// entry read 1948285285, the ASCII bytes "ey t". An entry that starts inside and runs past the end
+/// still counts; the timed read stops at the card's end.
+fn entries_start_inside(master_boot_record: &MasterBootRecord, blocks: u64) -> bool {
+    master_boot_record
+        .entries
+        .iter()
+        .filter(|e| e.is_used())
+        .all(|e| u64::from(e.start) < blocks)
+}
+
 /// The first used partition's start, or `None` when nothing is partitioned.
 fn first_partition_start_of(master_boot_record: MasterBootRecord) -> Option<u32> {
     master_boot_record
@@ -171,9 +187,14 @@ pub const MAXIMUM_SCRATCH_SECTORS: u32 = 8;
 pub struct ReadOnlyProbeReport {
     /// The card, identified.
     pub card: Card,
-    /// Sector 0, parsed, if it holds an MBR.
+    /// Sector 0, parsed, if it holds an MBR whose used entries all start inside the card.
     #[doc(alias = "mbr")]
     pub master_boot_record: Option<MasterBootRecord>,
+    /// Sector 0 ends in `55 aa`, but a used entry starts past the card's end, so the probe read it
+    /// as no partition table and `master_boot_record` is `None`.
+    ///
+    /// Name: provisional. Says that the signature was there and the entries were refused.
+    pub signature_without_table: bool,
     /// The first partition's first sector ends in `55 aa` (a FAT boot sector does).
     pub partition_boot_signature: bool,
     /// The first partition's first sector's bytes 82..90 (FAT32's `"FAT32   "` file system
@@ -192,8 +213,6 @@ pub struct ReadOnlyProbeReport {
 /// Name: ratified 2026-11-03 (UTC), #3141. Where the read-only probe stopped, named for the probe. Renamed from `ReadFailure`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReadOnlyProbeFailure {
-    /// Identification failed.
-    Initialization(InitializationError),
     /// A read failed: the block and the error.
     Read(u64, BlockTransferError),
 }
@@ -201,7 +220,6 @@ pub enum ReadOnlyProbeFailure {
 impl core::fmt::Display for ReadOnlyProbeFailure {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::Initialization(e) => write!(f, "identification failed: {e}"),
             Self::Read(block, e) => write!(f, "reading block {block} failed: {e}"),
         }
     }
@@ -209,25 +227,116 @@ impl core::fmt::Display for ReadOnlyProbeFailure {
 
 impl core::error::Error for ReadOnlyProbeFailure {}
 
-/// **The read-only probe.** `buffer` is the transfer buffer (a whole number of blocks; the timed
-/// read moves `buffer.len()` bytes per command), `timed_blocks` how many blocks to time.
+/// **Identify the card** at the slot's widest bus, `bus_width` lines from the device tree. The
+/// probe's first step, apart so the bench prints what it identified before it reads anything.
 ///
 /// # Errors
 ///
-/// The first step that failed.
+/// The driver's [`InitializationError`] when identification fails.
+///
+/// Name: provisional. A verb phrase for the step it runs.
+pub fn identify_card<R: RegisterWindowAndClock, D: DirectMemoryAccessRegion>(
+    host: &mut HostController<R, D>,
+    bus_width: u8,
+) -> Result<Card, InitializationError> {
+    sd::identify(host, maximum_bus_width(bus_width))
+}
+
+/// The fields of an eMMC's extended card-specific data register (`EXT_CSD`) the bench prints. Byte
+/// offsets are JEDEC JESD84-B51's.
+///
+/// Name: provisional. The register's name spelled out, then what the value holds.
+#[doc(alias = "EXT_CSD")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ExtendedCardSpecificDataFields {
+    /// `SEC_COUNT`, bytes 212 to 215, little-endian: the sector count, the one field the driver
+    /// reads.
+    pub sector_count: u32,
+    /// `EXT_CSD_REV`, byte 192.
+    pub revision: u8,
+    /// `DEVICE_TYPE`, byte 196: the bus speed modes the device supports.
+    pub device_type: u8,
+    /// `BUS_WIDTH`, byte 183: 0 one line, 1 four, 2 eight, 5 and 6 the double data rate widths.
+    pub bus_width: u8,
+    /// `HS_TIMING`, byte 185.
+    pub high_speed_timing: u8,
+    /// `PARTITION_CONFIG`, byte 179: which partition boots and which one access reaches.
+    pub partition_config: u8,
+    /// `BOOT_SIZE_MULT`, byte 226: each boot partition in 128 KiB units.
+    pub boot_size_multiplier: u8,
+    /// `RPMB_SIZE_MULT`, byte 168: the replay-protected partition in 128 KiB units.
+    pub replay_protected_size_multiplier: u8,
+}
+
+impl ExtendedCardSpecificDataFields {
+    /// Decode the fields from the register's 512 bytes.
+    #[must_use]
+    pub const fn from_register(r: &[u8; BLOCK_BYTES]) -> Self {
+        Self {
+            sector_count: u32::from_le_bytes([r[212], r[213], r[214], r[215]]),
+            revision: r[192],
+            device_type: r[196],
+            bus_width: r[183],
+            high_speed_timing: r[185],
+            partition_config: r[179],
+            boot_size_multiplier: r[226],
+            replay_protected_size_multiplier: r[168],
+        }
+    }
+}
+
+/// **Read an eMMC's `EXT_CSD`** with `CMD8` (`SEND_EXT_CSD`), a read of one 512-byte block, as
+/// `sd::identify` does to size the card. The driver keeps the register's bytes to itself, so the
+/// bench reads them again to print. Call only on a `CardKind::MultimediaCard` in the transfer
+/// state; on an SD card `CMD8` is `SEND_IF_COND` and moves no data.
+///
+/// Returns the fields and the card's `R1` status word, which the bench prints beside them, since
+/// an error bit there means the bytes are not the register.
+///
+/// # Errors
+///
+/// The host's error from the command or its data phase, unchanged.
+///
+/// Name: provisional. A verb phrase; the register's name spelled out.
+pub fn read_extended_card_specific_data<R: RegisterWindowAndClock, D: DirectMemoryAccessRegion>(
+    host: &mut HostController<R, D>,
+    register: &mut [u8; BLOCK_BYTES],
+) -> Result<(ExtendedCardSpecificDataFields, u32), host_controller::Error> {
+    let command = Command::with_data(
+        command::SEND_INTERFACE_CONDITION,
+        0,
+        Response::R1,
+        Data::read(BLOCK_BYTES as u32, 1),
+    );
+    let r1 = host.read_data(&command, register)?;
+    Ok((
+        ExtendedCardSpecificDataFields::from_register(register),
+        r1[0],
+    ))
+}
+
+/// **The read-only probe**, on a card [`identify_card`] identified. `buffer` is the transfer buffer
+/// (a whole number of blocks; the timed read moves `buffer.len()` bytes per command),
+/// `timed_blocks` how many blocks to time. A sector 0 that ends in `55 aa` but whose used entries
+/// do not all start inside the card is read as no partition table, and the timed read starts at
+/// block 0.
+///
+/// # Errors
+///
+/// The first read that failed.
 ///
 /// Name: ratified 2026-11-03 (UTC), #3141. The function that runs the read-only probe; a verb phrase says that it acts on the card. Renamed from `read_only`.
 pub fn run_read_only_probe<R: RegisterWindowAndClock, D: DirectMemoryAccessRegion>(
     host: &mut HostController<R, D>,
-    bus_width: u8,
+    card: Card,
     buffer: &mut [u8],
     timed_blocks: u64,
 ) -> Result<ReadOnlyProbeReport, ReadOnlyProbeFailure> {
-    let card = sd::identify(host, maximum_bus_width(bus_width))
-        .map_err(ReadOnlyProbeFailure::Initialization)?;
     let mut sector = [[0u8; BLOCK_BYTES]];
     sd::read_blocks(host, &card, 0, &mut sector).map_err(|e| ReadOnlyProbeFailure::Read(0, e))?;
-    let master_boot_record = MasterBootRecord::parse(&sector[0]);
+    let parsed = MasterBootRecord::parse(&sector[0]);
+    let signature_without_table = parsed.is_some_and(|m| !entries_start_inside(&m, card.blocks()));
+    let master_boot_record = parsed.filter(|_| !signature_without_table);
     let first = master_boot_record
         .and_then(first_partition_start_of)
         .map_or(0, u64::from);
@@ -243,6 +352,7 @@ pub fn run_read_only_probe<R: RegisterWindowAndClock, D: DirectMemoryAccessRegio
     Ok(ReadOnlyProbeReport {
         card,
         master_boot_record,
+        signature_without_table,
         partition_boot_signature,
         file_system_type,
         timed_from: first,
@@ -773,6 +883,69 @@ mod tests {
                 assert!(fake.is_untouched(false));
             }
         });
+    }
+
+    /// A sector 0 that ends in `55 aa` with a used entry starting past the card's end is no
+    /// partition table: the probe says so, reads no block past the end, and times its read from
+    /// block 0. radon's eMMC module on 2026-12-09 (UTC) held boot code whose bytes "ey t" read as a
+    /// first partition at block 1948285285, and the probe asked for that block and stopped.
+    #[test_case]
+    fn a_signature_whose_entries_start_past_the_end_is_no_partition_table() {
+        with_buffers(|b| {
+            let fake = FakeCard::new(&mut b.sectors, &mut b.write_buffer, false);
+            fake.sectors[..BLOCK_BYTES].copy_from_slice(&table_sector(1_948_285_285));
+            let (mut host, card) = host_over(fake);
+            let r = run_read_only_probe(&mut host, card, &mut b.original[..2 * BLOCK_BYTES], 4)
+                .unwrap();
+            assert!(r.signature_without_table);
+            assert_eq!(r.master_boot_record, None);
+            assert!(!r.partition_boot_signature);
+            assert_eq!((r.timed_from, r.timed_blocks), (0, 4));
+            // Sector 0, then two commands of the timed read, and nothing else.
+            assert_eq!(host.into_registers().data_commands, 3);
+        });
+    }
+
+    /// A table whose entries start inside the card stays a table, even when an entry runs past the
+    /// end, as the fake card's own does (start 4, 1000 sectors, on an 8-sector card).
+    #[test_case]
+    fn a_table_whose_entries_start_inside_stays_a_table() {
+        with_buffers(|b| {
+            let (mut host, card) =
+                host_over(FakeCard::new(&mut b.sectors, &mut b.write_buffer, false));
+            let r = run_read_only_probe(&mut host, card, &mut b.original[..2 * BLOCK_BYTES], 4)
+                .unwrap();
+            assert!(!r.signature_without_table);
+            assert_eq!(r.master_boot_record, table());
+            assert_eq!(r.timed_from, 4);
+        });
+    }
+
+    /// The `EXT_CSD` fields come from their JESD84 byte offsets, the sector count little-endian.
+    #[test_case]
+    fn the_extended_card_specific_data_fields_are_read_from_their_offsets() {
+        let mut r = [0u8; BLOCK_BYTES];
+        r[212..216].copy_from_slice(&0x01d2_0000u32.to_le_bytes());
+        r[192] = 8;
+        r[196] = 0x57;
+        r[183] = 2;
+        r[185] = 1;
+        r[179] = 0x48;
+        r[226] = 32;
+        r[168] = 4;
+        assert_eq!(
+            ExtendedCardSpecificDataFields::from_register(&r),
+            ExtendedCardSpecificDataFields {
+                sector_count: 0x01d2_0000,
+                revision: 8,
+                device_type: 0x57,
+                bus_width: 2,
+                high_speed_timing: 1,
+                partition_config: 0x48,
+                boot_size_multiplier: 32,
+                replay_protected_size_multiplier: 4,
+            }
+        );
     }
 
     /// The timed read says which block it stopped at: the start of the command that failed.
