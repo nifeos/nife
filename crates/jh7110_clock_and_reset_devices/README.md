@@ -1,19 +1,30 @@
 # jh7110_clock_and_reset_devices
 
-Which StarFive JH7110 clocks and resets each device needs, keyed by the physical address its own
-registers start at, and the walk that brings one device up. `no_std`, no unsafe code, no pointer:
-every read and store goes through a `Windows` the caller implements.
+[![check](https://github.com/partsfoundry/jh7110_clock_and_reset_devices/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/partsfoundry/jh7110_clock_and_reset_devices/actions/workflows/ci.yml?query=branch%3Amain)
+[![proofs](https://github.com/partsfoundry/jh7110_clock_and_reset_devices/actions/workflows/proofs.yml/badge.svg?branch=main)](https://github.com/partsfoundry/jh7110_clock_and_reset_devices/actions/workflows/proofs.yml?query=branch%3Amain)
+[![license](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](https://github.com/partsfoundry/jh7110_clock_and_reset_devices#license)
+[![minimum Rust version](https://img.shields.io/badge/rust-1.88%2B-blue.svg)](https://github.com/partsfoundry/jh7110_clock_and_reset_devices/blob/main/Cargo.toml)
 
-It covers eight devices: the true random number generator (TRNG), both gigabit media access
-controllers (GMAC), both Secure Digital (SD) and Multi-Media Card (MMC) controllers, I2C5 (the bus
-to the power management integrated circuit (PMIC)), the pulse-width-modulation audio converter and
-the direct memory access (DMA) engine that feeds it. Their words sit in three domains, the system top
-group (STG), system (SYS) and always-on windows, and a rate also reads the SYS syscon's
-phase-locked loop (PLL) words.
+Which StarFive JH7110 clocks and resets each device needs, and the walk that brings one device up.
+The table finds a device by the physical address its own registers start at. The crate is `no_std`,
+with no unsafe code and no pointer: every read and store goes through a `Windows` the caller
+implements.
 
-A clock and reset server holds the chip's shared windows and answers each client for the device its
-badge names. `Device::at` turns that badge into the device, and the device's methods touch its own
-clocks and resets alone.
+It covers eight devices:
+
+- the true random number generator (TRNG);
+- both gigabit media access controllers (GMAC);
+- both Secure Digital (SD) and Multi-Media Card (MMC) controllers;
+- I2C5, the bus to the power management integrated circuit (PMIC);
+- the pulse-width-modulation audio converter;
+- the direct memory access (DMA) engine that feeds it.
+
+Their words sit in three domains: the system top group (STG), system (SYS) and always-on windows. A
+rate also reads the phase-locked loop (PLL) words of the SYS syscon.
+
+A clock and reset server holds the chip's shared windows and acts for one device at a time.
+`Device::at` turns a register base into the device. The device's methods touch its own clocks and
+resets alone.
 
 ## EXAMPLES
 
@@ -33,16 +44,15 @@ assert_eq!(DEVICES.len(), 8);
 
 ## What is proven
 
-Host tests drive every device's walk against arrays that behave as the silicon does: clocks before
-resets across domains, idempotence, a badge that names no device, an index past the device's own,
-no store outside the device's own words, and both set-rate refusals. `answer`, the whole
-dispatch of a request, is tested for the order of its refusals (badge, operation, then a malformed
-request, each before any read or store) and for each reply word. Nothing has run on silicon.
+Host tests drive every device's walk against arrays that behave as the silicon does. They cover
+clocks before resets across domains, idempotence, an address that names no device and an index past
+the device's own. They also cover no store outside the device's own words, and both set-rate
+refusals. Nothing has run on silicon.
 
 ## BUGS
 
-Each device's plan is a constant, never the device tree's `clocks` and `resets`: five are
-`jh7110_clock_and_reset`'s, and the audio converter's and the DMA engine's are this crate's, numbered
+Each device's plan is a constant, never the device tree's `clocks` and `resets`. Five are
+`jh7110_clock_and_reset`'s. The audio converter's and the DMA engine's are this crate's, numbered
 from Linux's binding headers.
 
 ## Minimum Rust version
