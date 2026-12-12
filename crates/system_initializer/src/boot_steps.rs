@@ -1587,6 +1587,9 @@ fn place_login_capabilities(w: &Wiring, login_tcb: u64, run_unvouched: &mut Opti
 ///
 /// - The prompt holds it with no login, which §221's 2026-10-06 amendment rules out (milestone
 ///   806).
+/// - "Nothing stranded" counts only the pages above the root's watermark. A page freed below it,
+///   in a hole the LIFO return of §16 (object revocation: reclaim the objects a process built)
+///   cannot reach, is lost with the root and not counted.
 #[inline(never)]
 pub(super) fn give_away_budget(
     w: &Wiring,
@@ -1620,14 +1623,18 @@ pub(super) fn give_away_budget(
     // Last, so it is everything the root has left but its growth margin: user space is not
     // limited to a fixed share of the memory it is given, and loses none of it (ruled 2026-12-12
     // UTC, the margin provisionally).
-    let remainder_pool = match split_remainder_pool(ut) {
+    // Every figure about the root is read once, before the split: the processes built in it
+    // are already running and may commit a log page from it at any moment after.
+    let root_pages = usage(ut, moho_abi::usage::SIZE_PAGES);
+    let left = root_pages - usage(ut, moho_abi::usage::COMMITTED);
+    let remainder_pool = match split_remainder_pool(ut, left) {
         Ok(pool) => pool,
         Err(left) => refuse_short_root(w, left),
     };
-    let root_pages = usage(ut, moho_abi::usage::SIZE_PAGES);
-    let stranded =
-        root_pages - usage(ut, moho_abi::usage::COMMITTED) - ROOT_GROWTH_MARGIN_PAGES as i64;
+    // What the root had left beyond its margin and the pool does not hold: zero unless the
+    // kernel made the pool smaller than the split asked for.
     let pool_pages = remainder_pool.map_or(0, |pool| usage(pool, moho_abi::usage::SIZE_PAGES));
+    let stranded = left - ROOT_GROWTH_MARGIN_PAGES as i64 - pool_pages;
     capability_delete(ut);
 
     // `NoSuchSlot` (-1), not `NotPermitted` (-3): gone, not narrowed. `script/swish-check` reads
@@ -1655,15 +1662,14 @@ fn usage(region: u64, record: u64) -> i64 {
     user_mode_runtime::memory_region_usage(region, record)
 }
 
-/// **The remainder pool**: what `root` has left after every split above, less
+/// **The remainder pool**: what `root` has `left` after every split above, less
 /// [`ROOT_GROWTH_MARGIN_PAGES`], split off whole so the spawn service holds it when the root is
 /// deleted. `Ok(None)` when the root has exactly its margin left; `Err` with the pages it has left
 /// when that is less than the margin, which the processes built in the root could then not be sure
 /// of mapping into (`program_table::root_growth`).
 ///
 /// Name: provisional, minted 2026-12-12 (UTC) by lane/boot-memory-not-stranded.
-fn split_remainder_pool(root: u64) -> Result<Option<u64>, i64> {
-    let left = usage(root, moho_abi::usage::SIZE_PAGES) - usage(root, moho_abi::usage::COMMITTED);
+fn split_remainder_pool(root: u64, left: i64) -> Result<Option<u64>, i64> {
     let pool = left - ROOT_GROWTH_MARGIN_PAGES as i64;
     if pool < 0 {
         return Err(left);
