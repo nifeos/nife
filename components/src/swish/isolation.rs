@@ -211,20 +211,30 @@ fn wait_for_child(budget: u64) -> u64 {
     let mut relay = None;
     let mut child: Option<ChildRegion> = None;
     let mut interrupted = false;
+    let mut ended = false;
+    let mut seen = base;
     let mut budget = Some(budget);
     let answer = loop {
         let Some((w0, carried)) = receive_within_a_beat(wake) else {
             // A beat ended. A `^C` since the prompt asks for the child's end, which needs its
-            // region; one that came first is acted on as soon as the region does.
-            if !interrupted && intr_count() != base {
-                interrupted = true;
-                failed();
-                match child {
-                    Some(_) => print(b"  ^C: tearing the child shell down.\n"),
-                    None => print(b"  ^C: the child shell will be torn down as it starts.\n"),
+            // region; one that came first is acted on as soon as the region does. A further `^C`
+            // says what the wait is still waiting for (nifeos/nife#4780's merge groups, where the
+            // prompt never came back after the first).
+            if intr_count() != seen {
+                seen = intr_count();
+                if !interrupted {
+                    interrupted = true;
+                    failed();
+                    match child {
+                        Some(_) => print(b"  ^C: tearing the child shell down.\n"),
+                        None => print(b"  ^C: the child shell will be torn down as it starts.\n"),
+                    }
+                } else {
+                    print(still_waiting(relay.is_some(), ended));
                 }
             }
             if let (true, Some(c)) = (interrupted, child.take()) {
+                ended = true;
                 end_child(c, &mut budget);
             }
             continue;
@@ -240,6 +250,7 @@ fn wait_for_child(budget: u64) -> u64 {
                     label,
                 });
                 if interrupted && let Some(c) = child.take() {
+                    ended = true;
                     end_child(c, &mut budget);
                 }
                 continue;
@@ -270,6 +281,20 @@ fn wait_for_child(budget: u64) -> u64 {
         CONSUMED.store(intr_count(), core::sync::atomic::Ordering::Relaxed);
     }
     answer
+}
+
+/// **What a wait already interrupted is still waiting for**, printed on each further `^C`: the
+/// service's first word (the child is still being built), the child's region (it started, and the
+/// region has not come), or the service's answer to the release (the child is torn down). A wait
+/// that prints none of these is not receiving at all.
+fn still_waiting(started: bool, ended: bool) -> &'static [u8] {
+    match (started, ended) {
+        (_, true) => {
+            b"  ^C again: the child shell is torn down; waiting for the spawn service's word.\n"
+        }
+        (true, false) => b"  ^C again: the child shell started; waiting for its region.\n",
+        (false, false) => b"  ^C again: the spawn service has not started the child shell yet.\n",
+    }
 }
 
 /// **The timer and the bound notification the wait for a child beats on**, or `None` when this
@@ -334,6 +359,9 @@ fn end_child(c: ChildRegion, budget: &mut Option<u64>) {
         reclaim_budget(b);
     }
     let (w0, w1, w2) = spawn_protocol::release(c.label);
+    // Diagnostic for nifeos/nife#4780's merge groups: with no line after it, the send is where the
+    // wait stopped. To go before merge: it prints on every `^C` of a child.
+    print(b"  releasing the child shell's label.\n");
     send(SPAWN, w0, w1, w2);
     print(b"  the child shell was torn down and its memory reclaimed.\n");
 }

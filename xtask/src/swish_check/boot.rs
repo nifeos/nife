@@ -1267,6 +1267,7 @@ fn type_script<'s>(
             failed.push(format!(
                 "the prompt never came back to take `{line}`; the line before it did not finish"
             ));
+            ask_what_it_waits_for(previous, console, stdin);
             break;
         }
         if let Some((prev, typed)) = previous {
@@ -1288,6 +1289,27 @@ fn type_script<'s>(
         took.push((prev, typed.elapsed()));
     }
     took
+}
+
+/// **Press `^C` once more under an interrupted line whose prompt never came back**, and give the
+/// shell a few seconds to say what it still waits for, so the transcript this failure prints shows
+/// it. A shell that says nothing is stuck outside its wait (nifeos/nife#4780, whose merge groups
+/// lost the prompt after `swish -c`'s `^C`).
+fn ask_what_it_waits_for(
+    previous: Option<(&str, Instant)>,
+    console: &Console,
+    stdin: &mut std::process::ChildStdin,
+) {
+    let Some((line, _)) = previous else {
+        return;
+    };
+    if !SWISH_CHECK_INTERRUPTED.contains(&line) {
+        return;
+    }
+    let at = console.mark();
+    if stdin.write_all(&[0x03]).is_ok() && stdin.flush().is_ok() {
+        let _ = console.wait_after(at, "^C again", 5);
+    }
 }
 
 /// **Type one script line at a prompt that is ready for it**, wait for its echo, and press `^C`
