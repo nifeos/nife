@@ -20,17 +20,11 @@
 # **What it does**, per crate, in a fresh directory under `$TMPDIR` holding only the crate's tracked
 # files (`git ls-files crates/<crate>`):
 #
-# 0. The names. `script/names <crate>` must report the crate's name ratified, because the copy, the
-#    `nifeos/<name>` repository and the crates.io package all carry it (calef, 2026-10-11 UTC: "We
-#    should ensure that we ratify the crate names before we break them out."). And every name a
-#    stranger meets in it is ratified too: every module and `pub` item must have a `Name:` block
-#    (ruled 2026-10-25 UTC: every name a stranger meets is ratified), and every block in the crate
-#    must read `ratified` (ruled 2026-10-26 UTC and 2026-11-04 UTC: a crate that leaves is a
-#    third-party crate, so nife keeps no record of its names; the move commit strips the blocks and
-#    nothing replaces them: no table in nife, no PROVENANCE.md in the crate, and git history with
-#    the ratifying pull requests is the only record). Ratification is a pull request whose body carries
-#    `python3 helpers/name_release.py --draft <crate>`. A crate's release milestone holds its open
-#    name flags (the names a stranger may misread).
+# 0. The names, as information only. `script/names <crate>` and the `Name:` blocks are read and
+#    what is not yet ratified is printed (`info names: ...`), but nothing here fails on it. Ruled
+#    2026-12-10 (UTC): a crate starts in its partsfoundry repository under a provisional name, and
+#    the architect ratifies its names at its first crates.io publish (record notes/crate-move.md,
+#    step 16; `script/first-publish --check`), not before the move.
 # 1. The manifest. Fails on a path dependency that leaves the copy, on a key inherited from the
 #    workspace (`license.workspace = true`, `[lints] workspace = true`), on a missing `rust-version`,
 #    and on a feature whose name says `nife`. Inherited keys are then inlined from the workspace
@@ -52,7 +46,8 @@
 #    step 1 has already failed): `cargo test` on the host, then `cargo build --lib` for each target
 #    in `[package.metadata.docs.rs] targets`, or for nife's three bare-metal targets when it lists
 #    none. docs.rs's key is used because a stranger's tooling already reads it.
-# 5. The proofs, with the stock Kani on `PATH`: every harness passes on the copy, and each
+# 5. The proofs, with the stock Kani on `PATH`: every harness passes on the copy (a crate with no
+#    harness has nothing to prove and passes this half, as the template's proofs workflow does), and each
 #    `falsifications/<module.path>.<harness>.patch`, applied to a fresh copy, makes its own harness
 #    fail. A patch named for a host test (`<module.path>.tests.<test>.patch`, a function with no
 #    `#[kani::proof]` above it) must make that test fail under `cargo test` instead. A patch is
@@ -152,25 +147,25 @@ def check_static(copy, files, fail):
     return pkg.get("rust-version") or "stable", targets, leaves
 
 
-def check_name(crate, fail):
-    """Step 0. calef, 2026-10-11 (UTC): "We should ensure that we ratify the crate names before we
-    break them out." The repository, the crates.io package and every doc link carry the name, so a
-    provisional one fails here, before any copy is made. `script/names` is the one reader."""
+def check_name(crate, say):
+    """Step 0, information only. Names are ratified at the crate's first publish (ruled 2026-12-10
+    UTC), so a provisional name or block is reported and never fails. `script/names` is the one
+    reader of the crate's own name."""
     out = subprocess.run([os.path.join(root, "script", "names"), crate], cwd=root,
                          capture_output=True, text=True).stdout.splitlines()
     for i, line in enumerate(out):
         if line.startswith(f"crate {crate} ") and i + 1 < len(out):
             status = out[i + 1].split()[0] if out[i + 1].split() else "unknown"
             if status != "ratified":
-                fail("name", f"`script/names` reports the crate name {status}, not ratified")
+                say("names", f"`script/names` reports the crate name {status}")
             break
     else:
-        fail("name", "`script/names` has no crate by this name")
-    check_blocks(crate, fail)
+        say("names", "`script/names` has no crate by this name")
+    check_blocks(crate, say)
 
 
-def check_blocks(crate, fail):
-    """Step 0's second half: every `Name:` block in the crate is ratified, and no name lacks one."""
+def check_blocks(crate, say):
+    """Step 0's second half: the `Name:` blocks in the crate not yet ratified, and names with none."""
     paths = subprocess.run(["git", "-C", root, "ls-files"], capture_output=True, text=True,
                            check=True).stdout.split()
 
@@ -187,9 +182,9 @@ def check_blocks(crate, fail):
     waiting += [f"{row.partition('::')[2] or row.partition('::')[0]} (no block)"
                 for row in unblocked if row.startswith(prefix)]
     if waiting:
-        fail("names", f"{len(waiting)} name(s) in the crate not ratified, first {waiting[0]}; "
-                      f"`python3 helpers/name_release.py --draft {crate}` prints the table for the "
-                      f"pull request that ratifies them")
+        say("names", f"{len(waiting)} name(s) in the crate not yet ratified, first {waiting[0]}; "
+                     f"ratified at the first publish, and `python3 helpers/name_release.py --draft "
+                     f"{crate}` prints the table")
 
 
 def check_build(copy, toolchain, targets, fail, env):
@@ -235,13 +230,15 @@ def check_proofs(crate, copy, fail, env, work):
     # Kani 0.67 reports a crate with no harness as a compile error ("Failed to detect Kani
     # functions"), so that string, not the exit code, is what says there is nothing to prove.
     if "Failed to detect Kani functions" in out or "No proof harnesses" in out:
-        fail("proofs", "no Kani harnesses")
-        return
-    if code:
+        # Nothing to prove is not a failure: the template's proofs workflow passes such a crate.
+        # Falsification patches for host tests below are still run.
+        print("  ok   proofs: no Kani harnesses, nothing to prove")
+    elif code:
         fail("proofs", f"stock Kani does not pass on the copy: {tail(out)}")
         return
-    summary = re.search(r"Complete - .*", out)
-    print(f"  ok   proofs: {summary.group(0) if summary else 'every harness verified'}")
+    else:
+        summary = re.search(r"Complete - .*", out)
+        print(f"  ok   proofs: {summary.group(0) if summary else 'every harness verified'}")
     proofs = kani_harness_names(copy)
     for p in patches:
         harness = p[: -len(".patch")].replace(".", "::")
@@ -284,8 +281,11 @@ for crate in crates:
         failures.append(step)
         print(f"  FAIL {step}: {why}")
 
+    def say(step, why):
+        print(f"  info {step}: {why}")
+
     print(f"crate-standalone: {crate}")
-    check_name(crate, fail)
+    check_name(crate, say)
     files = copy_crate(crate, copy)
     toolchain, targets, leaves = check_static(copy, files, fail)
     built = False
