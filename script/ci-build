@@ -123,6 +123,10 @@ cd "$(dirname "$0")/.."
 # `swish-check-x86_64` and `swish-check-shard` jobs have the measurements. The `local` row and the aarch64 row end with the
 # `--input-race` boot, the input driver's red test (nifeos/record:notes/swish-check-flake-2026w42.md). It comes
 # last because its program feature rebuilds `components`, which the plain legs must not boot.
+# The `--window-image` boot spawns a 64 MiB image, minutes under TCG, so for aarch64 and riscv64 it
+# is a row of its own, `swish-check-window-<arch>` (provisional), which ci.yml's
+# `swish-check-shard` runs as a third and fourth shard; the x86_64 row is under KVM and keeps it.
+# That boot types nothing from basalt, so its rows do not run `basalt-fetch`.
 #
 # **CI runs `test` as the four `ci` rows after it** (lane maintainer/split-test-job, 2026-10-12 UTC,
 # #1930, first as two rows; cut in four by lane/split-test-and-cpu-matrix-shards, 2026-12-12 UTC,
@@ -152,10 +156,12 @@ test-riscv64|ci|script/test --arch riscv64 --no-host
 test-x86_64-pvh-tour|ci|script/test --arch x86_64 --no-host --x86-machines pvh,firmware-tour
 test-x86_64-amd-vi-suite|ci|script/test --arch x86_64 --no-host --x86-machines amd-vi,firmware-suite
 test-host|ci|cargo xtask test --host-only
-swish-check|local|cargo xtask std-exerciser && cargo xtask basalt-fetch && script/swish-check && script/swish-check --arch aarch64 --input-race
+swish-check|local|cargo xtask std-exerciser && cargo xtask basalt-fetch && script/swish-check && script/swish-check --window-image && script/swish-check --arch aarch64 --input-race
 swish-check-aarch64|ci|cargo xtask std-exerciser && cargo xtask basalt-fetch && script/region-check --arch aarch64 && script/swish-check --arch aarch64 && script/swish-check --arch aarch64 --input-race
 swish-check-riscv64|ci|cargo xtask std-exerciser && cargo xtask basalt-fetch && script/region-check --arch riscv64 && script/swish-check --arch riscv64
-swish-check-x86_64|ci|cargo xtask std-exerciser && cargo xtask basalt-fetch && script/region-check --arch x86_64 && script/swish-check --arch x86_64
+swish-check-x86_64|ci|cargo xtask std-exerciser && cargo xtask basalt-fetch && script/region-check --arch x86_64 && script/swish-check --arch x86_64 && script/swish-check --arch x86_64 --window-image
+swish-check-window-aarch64|ci|cargo xtask std-exerciser && script/swish-check --arch aarch64 --window-image
+swish-check-window-riscv64|ci|cargo xtask std-exerciser && script/swish-check --arch riscv64 --window-image
 rg-threads-aarch64-riscv64|ci|cargo xtask basalt-fetch && NIFE_RIPGREP_REQUIRED=1 cargo test -p walk_pricing && NIFE_RIPGREP_REQUIRED=1 NIFE_SMP=4 script/test --arch aarch64,riscv64 --test ripgrep && NIFE_IOPING_REQUIRED=1 NIFE_HACKBENCH_REQUIRED=1 NIFE_SPEEDTEST1_REQUIRED=1 script/test --arch aarch64,riscv64 --test unmodified_
 rg-threads-x86_64|ci|cargo xtask basalt-fetch && NIFE_RIPGREP_REQUIRED=1 NIFE_SMP=4 script/test --arch x86_64 --test ripgrep && NIFE_IOPING_REQUIRED=1 NIFE_HACKBENCH_REQUIRED=1 NIFE_SPEEDTEST1_REQUIRED=1 script/test --arch x86_64 --test unmodified_
 ext4-server-qemu-aarch64|ci|python3 -I tools/ext4_oracle/qemu_round_trip.py aarch64 target/ext4-server-qemu-aarch64 && cargo xtask ext4-crash aarch64

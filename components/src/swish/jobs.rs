@@ -42,6 +42,13 @@ const JOB_UNTYPED_PAGES: u64 = 32;
 pub(super) const JOBFRAME_WINDOWS: core::ops::Range<u64> =
     0x0000_0000_0100_0000..0x0000_0000_0120_0000;
 
+// Inside the window the progenitor's root keeps a growth margin for: the root pays for this space's
+// mapping records.
+const _: () = assert!(program_table::root_growth::SHELL_JOB_FRAME_WINDOW.covers(
+    JOBFRAME_WINDOWS.start,
+    (JOBFRAME_WINDOWS.end - JOBFRAME_WINDOWS.start) / spawn_protocol::IMAGE_PAGE
+));
+
 /// The next job frame's address. It advances per job, because the shell holds no capability to its
 /// own address space to `UNMAP` with (§249 (a running address space stays nameable) leaves that grant
 /// to its builder, and the progenitor does not make it): each job

@@ -41,6 +41,16 @@ const IMAGE_STAGING_VA: u64 = process_builder::SCRATCH_WINDOW.end().get();
 /// GiB.
 pub(super) const STAGING_TABLE_PAGES: u64 = IMAGE_BUILD_CEILING_PAGES / 512;
 
+// The scratch and staging windows the kernel sized this process's mapping log for
+// (`program_table::image_build`) are the ones it maps an image through.
+const _: () = assert!(
+    program_table::image_build::SCRATCH_WINDOW.covers(
+        process_builder::SCRATCH_WINDOW.start().get(),
+        process_builder::SCRATCH_WINDOW_PAGES
+    ) && program_table::image_build::STAGING_WINDOW
+        .covers(IMAGE_STAGING_VA, IMAGE_BUILD_CEILING_PAGES)
+);
+
 const _: () = assert!(
     IMAGE_STAGING_VA.is_multiple_of(512 * spawn_protocol::IMAGE_PAGE)
         && IMAGE_STAGING_VA + IMAGE_BUILD_CEILING_PAGES * spawn_protocol::IMAGE_PAGE <= 5 << 30

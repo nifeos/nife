@@ -157,9 +157,12 @@ pub const JOBS_BUDGET_PAGES: u64 = program_table::JOB_POOL_PAGES;
 /// delegates. The ceiling bounds only what the progenitor itself holds for one, a scratch-window
 /// view of each frame while the image is laid.
 ///
+/// Defined in `program_table::image_build`, beside the log the kernel sizes the progenitor's own
+/// region with, so a build at the ceiling fits what the progenitor starts with.
+///
 /// Name: provisional, minted 2026-12-09 (UTC) by lane/spawn-image-ceiling; its value is
 /// maintainer provisional.
-pub const IMAGE_BUILD_CEILING_PAGES: u64 = 16_384;
+pub const IMAGE_BUILD_CEILING_PAGES: u64 = program_table::image_build::IMAGE_BUILD_CEILING_PAGES;
 
 /// **The installed-programs table's two generations, in the progenitor's fixed reserve** (a
 /// provisional name): the live one an image is vouched against and its grants read from, and the

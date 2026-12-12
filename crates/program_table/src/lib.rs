@@ -2,7 +2,8 @@
 //! 1094 (an outside review of `grant_plan`), its first decision). The planner in `grant_plan` knows
 //! only manifests; this crate is nife's side of it. [`Program`] is the 28-program catalog and what
 //! each row declares, [`spawn_protocol`] the spawn protocol's word layout, [`job_windows`] the shell's
-//! window pool, and [`budgets`] the region sizes the shell splits and the progenitor counts.
+//! window pool, and [`budgets`] the region sizes the shell splits and the progenitor counts, and [`root_growth`] what
+//! the processes built in the progenitor's root can still cost it.
 //! [`plan`] and [`plan_stage`] resolve a typed name against the catalog and plan the line against
 //! its manifest, returning the row beside the endowment, because the shell and the progenitor speak
 //! about a program by its row. See `nifeos/record:notes/grant-expression.md` and `nifeos/record:notes/program-manifest.md`.
@@ -14,9 +15,11 @@
 
 pub mod budgets;
 pub mod image;
+pub mod image_build;
 pub mod isolated_child;
 pub mod job_channel_page;
 pub mod job_windows;
+pub mod root_growth;
 pub mod spawn_protocol;
 
 mod delegated_identity;
