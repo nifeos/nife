@@ -247,7 +247,7 @@ pub const fn maximum_reset_after_seconds(hertz: u64) -> u64 {
 
 /// **The counter's rate as measured**: it fell from `before` to `after` while the kernel's own
 /// timer advanced `elapsed` ticks of `timer_hertz`. A counter that did not move, or moved up (it
-/// reloaded), measures zero.
+/// reloaded), measures zero. A rate past `u64::MAX` answers `u64::MAX`.
 ///
 /// Name: provisional, minted 2026-10-20 (UTC) by milestone/593-radon-watchdog.
 #[must_use]
@@ -255,7 +255,12 @@ pub const fn measured_hertz(before: u32, after: u32, elapsed: u64, timer_hertz: 
     if elapsed == 0 || after >= before {
         return 0;
     }
-    (before - after) as u64 * timer_hertz / elapsed
+    let hertz = (before - after) as u128 * timer_hertz as u128 / elapsed as u128;
+    if hertz > u64::MAX as u128 {
+        u64::MAX
+    } else {
+        hertz as u64
+    }
 }
 
 /// **Does the measured rate agree with the rate the count was computed for?** Within 5 %: wide
@@ -266,7 +271,7 @@ pub const fn measured_hertz(before: u32, after: u32, elapsed: u64, timer_hertz: 
 #[must_use]
 pub const fn rate_agrees(measured: u64, expected: u64) -> bool {
     let slack = expected / 20;
-    measured >= expected - slack && measured <= expected + slack
+    measured >= expected - slack && measured <= expected.saturating_add(slack)
 }
 
 /// The steps [`ClocksAndResets`] holds: the published trees name two clocks and two resets.
@@ -392,3 +397,6 @@ pub fn discover(
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(kani)]
+mod verification;
