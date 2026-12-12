@@ -69,7 +69,7 @@ const INQUIRY_TIMEOUT_MILLISECONDS: u64 = 5000;
 /// How long the probe waits after `SET_CONFIGURATION` before a storage device's first class request.
 /// Linux's `usb_storage` waits `delay_use`, one second by default, before its first class request,
 /// and a drive that times out on `GET_MAX_LUN` sent at once is what
-/// partsfoundry/universal_serial_bus_host#80 tests.
+/// `partsfoundry/universal_serial_bus_host#80` tests.
 const MASS_STORAGE_SETTLE_MILLISECONDS: u64 = 1000;
 
 /// Where pipes' transfers land: a report or the inquiry data, and the status.
