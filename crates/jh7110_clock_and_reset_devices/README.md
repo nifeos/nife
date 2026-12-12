@@ -6,8 +6,9 @@
 [![minimum Rust version](https://img.shields.io/badge/rust-1.88%2B-blue.svg)](https://github.com/partsfoundry/jh7110_clock_and_reset_devices/blob/main/Cargo.toml)
 
 Which StarFive JH7110 clocks and resets each device needs, and the walk that brings one device up.
-A device is keyed by the physical address its own registers start at. The crate is `no_std`, with
-no unsafe code and no pointer: every read and store goes through a `Windows` the caller implements.
+The table finds a device by the physical address its own registers start at. The crate is `no_std`,
+with no unsafe code and no pointer: every read and store goes through a `Windows` the caller
+implements.
 
 It covers eight devices:
 

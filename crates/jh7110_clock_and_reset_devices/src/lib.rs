@@ -12,7 +12,7 @@
 //! - Each device's plan is this crate's constant, never the device tree's `clocks` and `resets`.
 //!   A board whose tree wires a device differently gets the constant plan.
 //! - The first gigabit Ethernet controller's transmit clock is fed from its reduced
-//!   media-independent interface clock, the parent the tree of StarFive's v1.3B board assigns, on every
+//!   media-independent interface clock, the parent the v1.3B board's tree assigns, on every
 //!   board. `jh7110_clock_and_reset::gmac0_transmit_parent` reads a
 //!   tree's own assignment, and a server is not yet given its answer.
 //!
