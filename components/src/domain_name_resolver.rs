@@ -79,6 +79,15 @@ const _: u64 = moho_abi::layout::PAIR_PAGES
     .start()
     .get();
 
+// The socket page and every client window lie inside the windows the progenitor's root keeps a
+// growth margin for: this process is built in the root, which pays for its mapping records.
+const _: () = assert!(
+    PAGE_BYTES == 4096
+        && program_table::root_growth::RESOLVER_SOCKET_WINDOW.covers(SOCKET_VA, 1)
+        && program_table::root_growth::RESOLVER_CLIENT_WINDOW
+            .covers(CLIENT_VA, protocol::MAXIMUM_GRANTS as u64)
+);
+
 // SAFETY: `socket_page` maps one page read/write at SOCKET_VA before any accessor runs, and every
 // accessor is reached only after it succeeded (`refusal` is `None`).
 const SOCKET: MappedWindow = unsafe { MappedWindow::new(SOCKET_VA, PAGE_BYTES) };

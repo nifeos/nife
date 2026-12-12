@@ -11,9 +11,15 @@ use super::*;
 /// is open.
 pub(crate) const SOCKETS: usize = 16;
 
+// Every socket's page lies inside the window the progenitor's root keeps a growth margin for:
+// `net_stack` is built in the root, which pays for its mapping records.
+const _: () = assert!(
+    program_table::root_growth::NET_STACK_SOCKET_WINDOW.covers(socket_va(0), SOCKETS as u64)
+);
+
 /// Where the shared frame of the socket in table entry `entry` is mapped in `net_stack`'s address
 /// space. Above the DMA page (`0x90_0000`) and well below the heap (1 GiB).
-pub(crate) fn socket_va(entry: usize) -> u64 {
+pub(crate) const fn socket_va(entry: usize) -> u64 {
     0x0000_0000_00A0_0000 + entry as u64 * 0x1000
 }
 
