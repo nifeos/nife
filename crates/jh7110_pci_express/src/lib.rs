@@ -24,8 +24,8 @@
 //! drivers leave unnamed. The JH7110 technical reference manual (`StarFive` document
 //! `JH7110-TRMEN-001`) gives the memory map and the system controller fields, and `StarFive`'s
 //! U-Boot tree for the `VisionFive` 2 (`starfive_visionfive2.dts`, commit `c4c67bb66ae6`) gives the
-//! `PERST#` pins. Each spelled-out name carries one of those sources' spellings as its alias. See
-//! `nifeos/record:notes/jh7110-pci-express.md`.
+//! `PERST#` pins. Each spelled-out name carries one of those sources' spellings as its alias, so
+//! searching the documentation for `GEN_SETTINGS` finds [`bridge::GENERAL_SETTINGS`].
 //!
 //! # BUGS
 //!
@@ -35,6 +35,10 @@
 //! - The root port forwards one bus. A PCI Express switch behind it would need a subordinate bus
 //!   number above 1.
 //! - No `vpcie3v3` regulator is driven: the `VisionFive` 2's tree names none.
+//! - Inbound entry 0's enable bit is never set, so a device's direct memory access relies on reset
+//!   or earlier firmware leaving the entry enabled, as NetBSD's `jh7110_pcie_atr_init` and
+//!   FreeBSD's `jh7110_pcie_set_atr` do.
+//! - The bridge's interrupt registers are named in [`bridge`], and nothing here programs them.
 //!
 //! Name: provisional, minted 2026-11-19 (UTC) by lane milestone/163-jh7110-pcie-root-complex,
 //! after the chip and the bus as `pci_configuration_space` spells it. calef has not named it.
