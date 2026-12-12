@@ -41,7 +41,7 @@ pub(crate) fn print_usage(other: &str) {
         "       cargo xtask bench [--riscv64 | --x86] [--real] [--release] [--smp] [--check] [--save --why <reason>]"
     );
     eprintln!(
-        "       cargo xtask test [--arch aarch64|riscv64|x86_64[,...]] [--no-host] [--cpu <qemu-cpu-model>] [--hvf] [--test <substring>] [--image kernel|system]"
+        "       cargo xtask test [--arch aarch64|riscv64|x86_64[,...]] [--no-host] [--cpu <qemu-cpu-model>] [--hvf] [--test <substring>] [--image kernel|system] [--x86-machines pvh|amd-vi|firmware[,...]]"
     );
     eprintln!(
         "       cargo xtask coverage   (the aarch64 kernel test image, instrumented; target/kernel-coverage)"
