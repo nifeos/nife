@@ -63,6 +63,16 @@ fn an_image_region_is_its_pages_plus_its_runtimes() {
     assert_eq!(image_region_pages(0, StartupContract::Native, 0), 0);
 }
 
+/// **An isolated child's region is a directory-granted file's plus its taller stack**: the image,
+/// a directory job's region and the stack pages beyond a job's, added.
+#[test]
+fn an_isolated_child_region_is_a_directory_files_plus_its_stack() {
+    assert_eq!(DIRECTORY_JOB_REGION_PAGES, 98);
+    assert_eq!(isolated_child_region_pages(225, 16), 225 + 98 + 16);
+    assert_eq!(isolated_child_region_pages(0, 0), 98);
+    assert_eq!(isolated_child_region_pages(7, 3), 108);
+}
+
 /// **A package manager's region carries two packages more**: a named `std` program's region is
 /// `STD_REGION_PAGES`, and one declaring the installer adds the largest package it reads and the
 /// progenitor's copy of it, which it pays for.
