@@ -327,10 +327,12 @@ impl ClocksAndResets {
     }
 }
 
-/// What [`discover`] found.
+/// What [`discover`] found. Only [`discover`] builds one, so it is `#[non_exhaustive]`: a later
+/// field breaks no caller.
 ///
 /// Name: provisional, minted 2026-10-20 (UTC) by milestone/593-radon-watchdog.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Discovered {
     /// Physical base of the watchdog's window, from the node's `reg`.
     pub base: u64,
