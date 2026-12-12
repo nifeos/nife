@@ -298,7 +298,7 @@ impl Descriptor {
 /// or a region whose end wraps `u64` is refused, so a wrapping region can only over-refuse, the
 /// safe direction. Total: it never panics. The `an_accepted_range_lies_inside_the_region` proof
 /// covers every input.
-pub(crate) const fn range_in_region(
+pub(crate) const fn region_contains(
     base: u64,
     size: u64,
     physical_address: u64,
@@ -376,18 +376,8 @@ impl LoopingChain {
                 .checked_add(ring_bytes)
                 .is_some_and(|end| end <= descriptors);
         if !apart
-            || !range_in_region(
-                region_base,
-                region_size,
-                descriptors,
-                descriptor_bytes,
-            )
-            || !range_in_region(
-                region_base,
-                region_size,
-                ring,
-                ring_bytes,
-            )
+            || !region_contains(region_base, region_size, descriptors, descriptor_bytes)
+            || !region_contains(region_base, region_size, ring, ring_bytes)
         {
             return Err(ChainError::OutsideRegion);
         }
@@ -641,13 +631,13 @@ mod tests {
         let chain = chain();
         for index in 0..8 {
             let descriptor = chain.descriptor(index);
-            assert!(range_in_region(
+            assert!(region_contains(
                 REGION,
                 REGION_BYTES,
                 descriptor.source,
                 960 * 4
             ));
-            assert!(range_in_region(
+            assert!(region_contains(
                 REGION,
                 REGION_BYTES,
                 descriptor.next,
@@ -659,18 +649,23 @@ mod tests {
     #[test]
     fn a_range_is_in_the_region_exactly_when_it_fits() {
         // Exactly the region, and an empty range at its last byte.
-        assert!(range_in_region(0x1000, 0x100, 0x1000, 0x100));
-        assert!(range_in_region(0x1000, 0x100, 0x1100, 0));
+        assert!(region_contains(0x1000, 0x100, 0x1000, 0x100));
+        assert!(region_contains(0x1000, 0x100, 0x1100, 0));
         // One byte below the base, and one byte past the end.
-        assert!(!range_in_region(0x1000, 0x100, 0x0fff, 1));
-        assert!(!range_in_region(0x1000, 0x100, 0x10ff, 2));
+        assert!(!region_contains(0x1000, 0x100, 0x0fff, 1));
+        assert!(!region_contains(0x1000, 0x100, 0x10ff, 2));
         // A range whose end wraps, which would otherwise compare as small.
-        assert!(!range_in_region(0x1000, 0x100, 0x1001, u64::MAX));
+        assert!(!region_contains(0x1000, 0x100, 0x1001, u64::MAX));
         // A region whose end wraps, even to exactly 2^64, refuses every range, even one inside
         // it; a region ending at the last address accepts.
-        assert!(!range_in_region(u64::MAX - 0xff, 0x200, u64::MAX - 0xff, 1));
-        assert!(!range_in_region(u64::MAX - 0xff, 0x100, u64::MAX - 0xff, 1));
-        assert!(range_in_region(u64::MAX - 0x100, 0x100, u64::MAX - 0x100, 0x100));
+        assert!(!region_contains(u64::MAX - 0xff, 0x200, u64::MAX - 0xff, 1));
+        assert!(!region_contains(u64::MAX - 0xff, 0x100, u64::MAX - 0xff, 1));
+        assert!(region_contains(
+            u64::MAX - 0x100,
+            0x100,
+            u64::MAX - 0x100,
+            0x100
+        ));
     }
 
     #[test]

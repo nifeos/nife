@@ -1,6 +1,6 @@
 Falsifies `jh7110_audio_output::verification::an_accepted_range_lies_inside_the_region`.
 
-The defect: `range_in_region` checks the range's start against the region and stops
+The defect: `region_contains` checks the range's start against the region and stops
 there, dropping `end <= limit`. It is the plausible half to lose: every ring and
 descriptor table a driver places begins inside its own region, so every honest
 chain still builds and the host tests that place a range at the base still pass.
@@ -15,7 +15,7 @@ diff --git a/crates/jh7110_audio_output/src/direct_memory_access.rs b/crates/jh7
 index 9db38c100b..4c2291bb71 100644
 --- a/crates/jh7110_audio_output/src/direct_memory_access.rs
 +++ b/crates/jh7110_audio_output/src/direct_memory_access.rs
-@@ -305,7 +305,7 @@ pub(crate) const fn range_in_region(
+@@ -305,7 +305,7 @@ pub(crate) const fn region_contains(
      length: u64,
  ) -> bool {
      match (physical_address.checked_add(length), base.checked_add(size)) {
