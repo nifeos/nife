@@ -759,11 +759,12 @@ fn build_leg(arch: &str, fresh: bool) -> bool {
             return false;
         }
         return mkdisk()
-            && make_file_disk_of(SWISH_CHECK_DISK_MEBIBYTES)
+            && make_file_disk_of(disk_mebibytes)
             && crate::disk::seed_installed(
                 arch,
                 &archive,
                 &crate::base_image::composed_directory(arch).join(crate::base_image::RECIPES),
+                window_image,
             );
     }
     !fresh
@@ -772,16 +773,16 @@ fn build_leg(arch: &str, fresh: bool) -> bool {
         // the FS server has to exist first so the archive carries it.
         file_servers_build(X86_TARGET)
             && mkdisk()
-            && make_file_disk_of(SWISH_CHECK_DISK_MEBIBYTES)
+            && make_file_disk_of(disk_mebibytes)
             && if probe_features().is_empty() {
                 uefi_image()
             } else {
                 uefi_image_with(Some(probe_features()))
             }
     } else if riscv64 {
-        file_servers_build(RISCV64_TARGET) && mkdisk() && make_file_disk_of(SWISH_CHECK_DISK_MEBIBYTES) && has_initial_ramdisk_riscv64()
+        file_servers_build(RISCV64_TARGET) && mkdisk() && make_file_disk_of(disk_mebibytes) && has_initial_ramdisk_riscv64()
     } else {
-        file_servers_build(TARGET) && make_file_disk_of(SWISH_CHECK_DISK_MEBIBYTES) && mkdisk() && user()
+        file_servers_build(TARGET) && make_file_disk_of(disk_mebibytes) && mkdisk() && user()
     } // After the archive build, whose packages it copies: a package the image's catalog
     // vouches for, a tampered copy, and an unvouched program, on the disk for the installer's
     // lines in the script (milestone 198 rung 3a).
@@ -789,6 +790,7 @@ fn build_leg(arch: &str, fresh: bool) -> bool {
         arch,
         &leg_archive(arch),
         &crate::host::workspace_root().join("target/packages"),
+        window_image,
     )
     && (x86
         || if probe_features().is_empty() {

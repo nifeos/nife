@@ -228,11 +228,18 @@ pub(crate) fn make_file_disk() -> bool {
 /// (16 MiB is refused for want of space).
 const FILE_DISK_MEBIBYTES: &str = "32";
 
-/// **How large `script/swish-check`'s file disk is**, in MiB: four times the fixture, for
-/// [`RIPGREP_CORPUS`] (milestone 121), a copy of `crates/`, the packages the seed carries and
-/// [`INSTALLED_STD_ECHO_WINDOW`]'s 64 MiB. Only this gate's image grows, so the benchmarks and the
-/// suite keep the disk their notes describe.
-pub(crate) const SWISH_CHECK_DISK_MEBIBYTES: &str = "128";
+/// **How large `script/swish-check`'s file disk is**, in MiB: twice the fixture, for
+/// [`RIPGREP_CORPUS`] (milestone 121), a copy of `crates/`, and the packages the seed carries.
+/// Only this gate's image grows, so the benchmarks and the suite keep the disk their notes
+/// describe.
+pub(crate) const SWISH_CHECK_DISK_MEBIBYTES: &str = "64";
+
+/// **How large the `--window-image` boot's file disk is**, in MiB: [`SWISH_CHECK_DISK_MEBIBYTES`]
+/// and [`INSTALLED_STD_ECHO_WINDOW`]'s 64 MiB. Only that boot's disk carries the image, so the
+/// other boots neither write nor format the extra 64 MiB.
+///
+/// Name: provisional, minted 2026-12-12 (UTC) by lane/boot-memory-not-stranded.
+pub(crate) const WINDOW_IMAGE_DISK_MEBIBYTES: &str = "128";
 
 /// [`make_file_disk`] at `mebibytes` MiB rather than the fixture's size.
 pub(crate) fn make_file_disk_of(mebibytes: &str) -> bool {
@@ -455,7 +462,8 @@ const HUGE_IMAGE_BYTES: usize = 6 * 1024 * 1024;
 /// **`std_echo` as wide as the shell's image window** (the growth-margin ruling of 2026-12-12 UTC,
 /// provisional): its bytes followed by zeros to [`WINDOW_IMAGE_BYTES`]. The shell is built in the
 /// progenitor's root, which pays for every page the shell maps, and staging this image maps the
-/// whole window at once. `script/swish-check` runs it on its boot with 1 GiB, so a growth margin
+/// whole window at once. `script/swish-check --window-image` seeds it, and runs it on its boot
+/// with 1 GiB, so a growth margin
 /// (`program_table::root_growth::ROOT_GROWTH_MARGIN_PAGES`) too small for the shell's window
 /// fails that line with the shell's refusal instead of passing.
 ///
@@ -687,6 +695,7 @@ pub(crate) fn seed_installed(
     architecture: &str,
     archive: &str,
     packages: &std::path::Path,
+    window_image: bool,
 ) -> bool {
     let img = file_disk_path();
     if is_file_disk_kept(&img) {
@@ -695,7 +704,7 @@ pub(crate) fn seed_installed(
         );
         return true;
     }
-    let seeded = stage_installed(architecture, archive, packages).and_then(|seed| {
+    let seeded = stage_installed(architecture, archive, packages, window_image).and_then(|seed| {
         let tree = file_disk_tree();
         merge_tree(std::path::Path::new(&seed), &tree)?;
         let bytes = std::fs::metadata(&img)
@@ -749,6 +758,7 @@ fn stage_installed(
     architecture: &str,
     archive: &str,
     packages: &std::path::Path,
+    window_image: bool,
 ) -> Result<String, String> {
     let root = workspace_root();
     let stem = format!("uptime-0.1.0-{architecture}");
@@ -812,7 +822,7 @@ fn stage_installed(
     let _ = std::fs::remove_dir_all(&tree);
     write_seed_file(tree.join(DOWNLOADED_PACKAGE), &package)?;
     write_seed_file(tree.join(TAMPERED_PACKAGE), &tampered)?;
-    programs.write(architecture, &tree)?;
+    programs.write(architecture, &tree, window_image)?;
     write_seed_file(tree.join(DOWNLOADED_NOTELESS), &noteless)?;
     write_seed_file(tree.join(DOWNLOADED_GREETING_0_2_0), &greeting_v2)?;
     write_seed_file(tree.join(DOWNLOADED_DUET), &duet)?;
@@ -1056,7 +1066,12 @@ impl SeededPrograms {
     }
 
     /// Write each to its place under `tree`, and `rg`'s corpus beside `rg`.
-    fn write(&self, architecture: &str, tree: &std::path::Path) -> Result<(), String> {
+    fn write(
+        &self,
+        architecture: &str,
+        tree: &std::path::Path,
+        window_image: bool,
+    ) -> Result<(), String> {
         write_seed_file(tree.join(INSTALLED_UNVOUCHED), &self.unvouched)?;
         write_seed_file(
             tree.join(INSTALLED_ASKS_AN_ARGUMENT),
@@ -1074,8 +1089,10 @@ impl SeededPrograms {
             write_seed_file(tree.join(INSTALLED_STD_ECHO_LARGE), &large)?;
             large.resize(HUGE_IMAGE_BYTES.max(bytes.len()), 0);
             write_seed_file(tree.join(INSTALLED_STD_ECHO_HUGE), &large)?;
-            large.resize(WINDOW_IMAGE_BYTES.max(bytes.len()), 0);
-            write_seed_file(tree.join(INSTALLED_STD_ECHO_WINDOW), &large)?;
+            if window_image {
+                large.resize(WINDOW_IMAGE_BYTES.max(bytes.len()), 0);
+                write_seed_file(tree.join(INSTALLED_STD_ECHO_WINDOW), &large)?;
+            }
             write_seed_file(
                 tree.join(INSTALLED_STD_ECHO_WIDE),
                 &with_last_segment_grown(bytes, WIDE_SEGMENT_EXTRA_BYTES)?,
