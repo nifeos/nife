@@ -50,7 +50,11 @@ pub(super) fn swish_check_leg(arch: &str) -> bool {
             | Probe::LingeringSession
             | Probe::GraphicalSessionReset
             | Probe::LostReschedule
+            | Probe::WindowImage
     );
+    if probe() == Probe::WindowImage {
+        return window_image_boot(arch);
+    }
     let first = match probe() {
         Probe::FileServiceRestart => FILE_SERVICE_RESTART_SCRIPT,
         Probe::BlockDriverRestart => BLOCK_DRIVER_RESTART_SCRIPT,
@@ -101,6 +105,17 @@ fn large_image_boots(arch: &str) -> bool {
     let passed = swish_check_boot(arch, SWISH_CHECK_LARGE_IMAGE_BOOT, false, None);
     LARGE_IMAGE_BOOT.store(false, std::sync::atomic::Ordering::Relaxed);
     passed
+}
+
+/// **The `--window-image` boot**: [`SWISH_CHECK_WINDOW_IMAGE_BOOT`] on a fresh disk with
+/// [`LARGE_IMAGE_BOOT_MEMORY`], which installs nothing, so there is no table to read back.
+///
+/// Name: provisional, minted 2026-12-12 (UTC) by lane/boot-memory-not-stranded.
+fn window_image_boot(arch: &str) -> bool {
+    LARGE_IMAGE_BOOT.store(true, std::sync::atomic::Ordering::Relaxed);
+    let passed = swish_check_boot(arch, SWISH_CHECK_WINDOW_IMAGE_BOOT, true, None);
+    LARGE_IMAGE_BOOT.store(false, std::sync::atomic::Ordering::Relaxed);
+    passed && crate::disk_check::installed_table_after_run(arch, false)
 }
 
 /// **Whether the boot being started is [`large_image_boots`]'s**, which [`swish_check_runner`]

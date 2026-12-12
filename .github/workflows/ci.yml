@@ -816,6 +816,15 @@ jobs:
             arch: aarch64
           - check: swish-check-riscv64
             arch: riscv64
+          # **The 64 MiB image's boot, a shard per architecture** (lane/boot-memory-not-stranded,
+          # nifeos/nife#4783; the row names are provisional). `--window-image` spawns an image as
+          # wide as the shell's window, 233 s of TCG on aarch64 alone on a developer machine, which
+          # would take the two shards above past 85% of their 20 minutes. It builds no basalt
+          # programs and types no `rg` line, so the step that builds them skips these shards.
+          - check: swish-check-window-aarch64
+            arch: aarch64
+          - check: swish-check-window-riscv64
+            arch: riscv64
     # A hung kernel means QEMU never exits and the runner would block until the 6-hour default.
     # Fail loudly instead. The bound is a hang detector, not a budget, so it sits well above an
     # honest run. Derivation, from when this job carried x86_64's leg: that leg alone was about 17
@@ -944,7 +953,7 @@ jobs:
       # a change that breaks a wire format the programs read is tested against rebuilt programs in
       # its own merge group. A pull request's run fetches, to stay cheap. xtask/src/basalt.rs has
       # the rest.
-      - if: steps.merge-group-gate.outputs.skip != 'true' && (github.event_name == 'merge_group' || github.event_name == 'push')
+      - if: steps.merge-group-gate.outputs.skip != 'true' && (github.event_name == 'merge_group' || github.event_name == 'push') && !startsWith(matrix.check, 'swish-check-window-')
         name: Build basalt's delivered programs from this tree
         run: cargo xtask basalt-build ${{ matrix.arch }} && echo "NIFE_BASALT_REPOSITORY=$GITHUB_WORKSPACE/target/basalt-built" >> "$GITHUB_ENV"
       # Each item's time into the job's record (milestone 808 (every gate accounts for its time)):
@@ -1006,7 +1015,7 @@ jobs:
               exit 1
             fi
           elif [ "$RESULT" = success ]; then
-            echo "==> swish-check shards: the aarch64 and riscv64 legs passed"
+            echo "==> swish-check shards: the aarch64 and riscv64 legs and their 64 MiB image boots passed"
           else
             # script/ci-log-baseline attributes this job by its last `==>` line; the failing
             # shard's own job names the leg.
