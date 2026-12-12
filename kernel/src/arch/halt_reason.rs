@@ -50,8 +50,8 @@ impl HaltReason {
     }
 
     /// A measurement boot (`bench`, `icount`, `soak_test`, `job_mix`, `disk_throughput`,
-    /// `network_bench`, `storage_bench`, `disk_read_bench`, `entropy_bring_up_bench`): it replaces the hand-over, its last marker is
-    /// the result, and the harness tears QEMU down. Exists only in such a build.
+    /// `network_bench`, `storage_bench`, `disk_read_bench`, `entropy_bring_up_bench`,
+    /// `audio_bench`): it replaces the hand-over, its last marker is the result, and the harness tears QEMU down. Exists only in such a build.
     #[cfg(any(
         feature = "bench",
         feature = "icount",
@@ -61,7 +61,8 @@ impl HaltReason {
         feature = "network_bench",
         feature = "storage_bench",
         feature = "disk_read_bench",
-        feature = "entropy_bring_up_bench"
+        feature = "entropy_bring_up_bench",
+        feature = "audio_bench"
     ))]
     pub(crate) fn measurement_boot() -> Self {
         HaltReason(())

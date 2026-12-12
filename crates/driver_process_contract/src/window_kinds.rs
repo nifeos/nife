@@ -9,7 +9,7 @@ use startup_page_contract::WindowKind;
 /// some day lists two drivers' windows in one space stays unambiguous.
 ///
 /// Name: provisional, minted 2026-11-10 (UTC) by lane/startup-page-spawners.
-pub const ALL: [WindowKind; 25] = [
+pub const ALL: [WindowKind; 29] = [
     crate::non_volatile_memory_express::REGISTER_KIND,
     crate::non_volatile_memory_express::ADMINISTRATION_QUEUE_KIND,
     crate::non_volatile_memory_express::DATA_PLANE_KIND,
@@ -35,6 +35,10 @@ pub const ALL: [WindowKind; 25] = [
     crate::jh7110_clock_and_reset::ALWAYS_ON_KIND,
     crate::jh7110_clock_and_reset::SYSTEM_CONTROLLER_KIND,
     crate::power_management_chip_route::CONTROLLER_KIND,
+    crate::jh7110_audio_output::CONVERTER_KIND,
+    crate::jh7110_audio_output::DIRECT_MEMORY_ACCESS_REGISTER_KIND,
+    crate::jh7110_audio_output::DIRECT_MEMORY_ACCESS_REGION_KIND,
+    crate::jh7110_audio_output::TRANSFER_KIND,
 ];
 
 #[cfg(test)]

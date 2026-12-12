@@ -31,8 +31,8 @@ use machine_discovery::unconfined_direct_memory_access::{
 ///   (`bench/radon-2026-10-22/53-storage-write.log`,
 ///   `designware_mobile_storage_service::PROVEN_ON_SILICON`).
 ///
-/// No USB, NVMe or e1000e run has been recorded on a board with no IOMMU, and x86 has no board
-/// identity, so those three have no entry. virtio-mmio needs none.
+/// No USB, NVMe, e1000e or PWMDAC run has been recorded on a board with no IOMMU, and x86 has no
+/// board identity, so those four have no entry. virtio-mmio needs none.
 pub(crate) const BENCH_PROVEN_WITHOUT_AN_IOMMU: &[(Board, Driver)] = &[
     (Board::VisionFive2, Driver::DesignwareEthernet),
     (Board::VisionFive2, Driver::DesignwareMobileStorage),
@@ -272,6 +272,9 @@ pub(crate) fn three_cases(driver: Driver) -> [(Forced, Verdict); 3] {
             }
             Driver::DesignwareMobileStorage | Driver::VirtualIoMmio => {
                 BENCH_PROVEN_WITHOUT_AN_IOMMU
+            }
+            Driver::PulseWidthModulationAudio => {
+                &[(Board::VisionFive2, Driver::PulseWidthModulationAudio)]
             }
         }
     }

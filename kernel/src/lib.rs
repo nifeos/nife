@@ -146,6 +146,15 @@ compile_error!("storage_bench probes the JH7110's SD/MMC controller and builds o
 mod entropy_bring_up_bench;
 #[cfg(all(feature = "entropy_bring_up_bench", not(target_arch = "riscv64")))]
 compile_error!("entropy_bring_up_bench brings up the JH7110's TRNG and builds only for riscv64");
+// Milestone 1172 (audio on radon: a tone out of the 3.5 mm jack, then I2S)'s board run: a tone
+// out of radon's jack through the EL0 audio-out driver. See kernel/src/audio_bench.rs.
+#[cfg(all(feature = "audio_bench", target_arch = "riscv64"))]
+mod audio_bench;
+// The audio bench boot's watch thread: its deadline and its samples of the DMA engine.
+#[cfg(all(feature = "audio_bench", target_arch = "riscv64"))]
+mod audio_bench_watch;
+#[cfg(all(feature = "audio_bench", not(target_arch = "riscv64")))]
+compile_error!("audio_bench plays through the JH7110's PWMDAC and builds only for riscv64");
 // The bench's hardware-free steps (the read-only probe and the scratch write test), generic over the
 // register window. Built on every architecture in the unit-test image so a fake card tests them; in
 // any other build only the riscv64 `storage_bench` boot has a caller. See kernel/src/storage_bench_steps.rs.
