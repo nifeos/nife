@@ -34,10 +34,8 @@ impl Service<'_> {
     pub(super) fn spawn_shell_child(&mut self, request: &Request) {
         // Read one field at a time rather than destructuring `Channels`: the values are the same,
         // and this way the names below say what each one is.
-        let own_region = self.c.own_ut;
         let jobs_region = self.c.jobs_ut;
         let terminal_sink = self.c.term_sink;
-        let spawning = self.c.spawn_ep;
         let files = self.c.fs;
         let Request { wiring, .. } = *request;
         let (Some(program), Some(words)) = (
@@ -112,6 +110,43 @@ impl Service<'_> {
             return;
         };
         self.spawn.fill_child(label, inner);
+        let started = self.build_shell_child(request, program, words.1, (region, inner, label));
+        if !started {
+            give_up(self, Some(region), COULD_NOT_BUILD_THE_CHILD);
+            return;
+        }
+        // **The child's result endpoint, to its parent** (milestone 52 (subshells without `fork`)):
+        // `WRITE` alone, with `SHELL_CHILD_STARTED`, so the parent can relay a fault the undertaker
+        // reports on the parent's endpoint. The parent is parked on that endpoint, having sent the
+        // whole request, and the copy is a derivation of ours, gone with the child's region.
+        let _ = user_mode_runtime::send_capability(
+            request.answer,
+            inner,
+            moho_abi::rights::WRITE,
+            spawn_protocol::SHELL_CHILD_STARTED,
+        );
+        // **The region's capability leaves our table and the child keeps its pages**: a job's
+        // region is the same (milestone 933 (every job is built the way a supervised job is)), and
+        // the reap that ends the child's last object is
+        // what returns them.
+        capability_delete(region);
+    }
+
+    /// **Build the isolated child shell in `region` and start it** with its parent's `START` words
+    /// `start`: its directory, its arguments page, its badged spawn and status copies and its
+    /// supervision, placed slot for slot by [`spawn_protocol::SHELL_CHILD_SLOTS`], with `inner` as
+    /// its result endpoint. Every capability that was only the means of building is deleted here,
+    /// started or not. Returns whether the child runs; on `false` the directory's window is released
+    /// and the caller reclaims `region`.
+    fn build_shell_child(
+        &mut self,
+        request: &Request,
+        program: &static_elf::Elf<'_>,
+        start: (u64, u64, u64),
+        (region, inner, label): (u64, u64, u64),
+    ) -> bool {
+        let (own_region, terminal_sink, spawning) =
+            (self.c.own_ut, self.c.term_sink, self.c.spawn_ep);
         // Its directory, wired exactly as a job's own grant is (`§92 (a caretaker is supervised by
         // the client it serves)`): the caretaker is built in the child's region, so the child's one
         // reap ends both.
@@ -181,8 +216,7 @@ impl Service<'_> {
         };
         // Its own `START` words, as its parent wrote them: the role this service built it in, then
         // the rights its directory carries.
-        let started =
-            built.is_some_and(|child| start_child(child, words.1.0, words.1.1, words.1.2));
+        let started = built.is_some_and(|child| start_child(child, start.0, start.1, start.2));
         // Every capability that was only the means of building goes now: the child holds its own
         // copies of what it was given.
         for copy in [spawn_copy, status_copy, arguments, fault]
@@ -203,28 +237,10 @@ impl Service<'_> {
                 capability_delete(channel.ep);
             }
         }
-        if !started {
-            if let Some(w) = directory.window {
-                self.spawn.release(w);
-            }
-            give_up(self, Some(region), COULD_NOT_BUILD_THE_CHILD);
-            return;
+        if let (false, Some(w)) = (started, directory.window) {
+            self.spawn.release(w);
         }
-        // **The child's result endpoint, to its parent** (milestone 52 (subshells without `fork`)):
-        // `WRITE` alone, with `SHELL_CHILD_STARTED`, so the parent can relay a fault the undertaker
-        // reports on the parent's endpoint. The parent is parked on that endpoint, having sent the
-        // whole request, and the copy is a derivation of ours, gone with the child's region.
-        let _ = user_mode_runtime::send_capability(
-            request.answer,
-            inner,
-            moho_abi::rights::WRITE,
-            spawn_protocol::SHELL_CHILD_STARTED,
-        );
-        // **The region's capability leaves our table and the child keeps its pages**: a job's
-        // region is the same (milestone 933 (every job is built the way a supervised job is)), and
-        // the reap that ends the child's last object is
-        // what returns them.
-        capability_delete(region);
+        started
     }
 
     /// **Say why `req`'s isolated child was not built, and answer its parent**: the reason on the

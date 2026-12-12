@@ -76,12 +76,31 @@ pub(super) fn isolate(nav: &mut Nav, line: &[u8]) {
             return;
         }
     };
+    let Some((args, grant)) = send_request(nav, line, name) else {
+        return;
+    };
+    let answer = wait_for_child();
+    // The pages were carved args, then grant, so they go back in that reverse order.
+    release_argv(grant, false);
+    release_argv(args, false);
+    match Status::from_code(answer) {
+        Status::Ran => {}
+        Status::Failed => failed(),
+        Status::Refused => refused(),
+    }
+}
+
+/// **Send the spawn service the request for a child shell running `line`** in the directory `name`
+/// of this shell's own tree, with the line and the directory on fresh pages and the child's budget
+/// split off this shell's. Returns the two pages, which go back once the child has answered, or
+/// `None` after saying why nothing was sent.
+fn send_request(nav: &Nav, line: &[u8], name: &[u8]) -> Option<(Argv, Argv)> {
     // **The line, as the one argument the child reads** (`moho_abi::program_argument`), on a fresh
     // page this shell writes through its argv window. Refused whole if the line does not fit one
     // page, which the prompt's own line bound already rules out.
     let Some(args) = fresh_page(ARGV_VA) else {
         out_of_budget();
-        return;
+        return None;
     };
     // SAFETY: `ARGV_VA` is one page this shell just mapped read/write and fresh, and nothing else
     // reaches it until the frame is sent; the borrow ends before this function returns.
@@ -91,7 +110,7 @@ pub(super) fn isolate(nav: &mut Nav, line: &[u8]) {
         refused();
         print(b"  swish -c: that line is longer than a child's argument page carries\n");
         release_argv(args, true);
-        return;
+        return None;
     }
     // **This shell's standing directory, on the grant page** the service builds the child's
     // caretaker from: the name, and no set of names, since the child stands in the directory
@@ -99,7 +118,7 @@ pub(super) fn isolate(nav: &mut Nav, line: &[u8]) {
     let Some(grant) = name_page(name) else {
         out_of_budget();
         release_argv(args, true);
-        return;
+        return None;
     };
     // **The child's budget**, split off this shell's own untyped. This is the one capability the
     // parent delegates, and the service refuses the request unless it is exactly this many pages.
@@ -108,7 +127,7 @@ pub(super) fn isolate(nav: &mut Nav, line: &[u8]) {
         print(b"  swish -c: this shell cannot give a child its memory; nothing was run\n");
         release_argv(grant, true);
         release_argv(args, true);
-        return;
+        return None;
     };
     let (w0, w1, w2) = spawn_protocol::request(
         Program::Swish.id(),
@@ -142,12 +161,16 @@ pub(super) fn isolate(nav: &mut Nav, line: &[u8]) {
     // pieces onward, as this shell does from its own. Our slot goes now; the region is the child's.
     delegate(budget, moho_abi::rights::ALL);
     capability_delete(budget);
+    Some((args, grant))
+}
 
-    // **Wait for the child's own word, relaying a fault on the way.** The service sends the
-    // child's result endpoint once the child starts (`SHELL_CHILD_STARTED`), and a fault the
-    // undertaker reports here meanwhile, most likely the child's job's, is sent on to it, so the
-    // child prints the fault and its line fails. Anything else is not the child's answer and is
-    // passed over; a capability on any other word is not kept.
+/// **Wait for the child's own word, relaying a fault on the way**, and return it: a
+/// `swish::Status` code ([`spawn_protocol::is_shell_child_answer`]).
+fn wait_for_child() -> u64 {
+    // The service sends the child's result endpoint once the child starts (`SHELL_CHILD_STARTED`),
+    // and a fault the undertaker reports here meanwhile, most likely the child's job's, is sent on
+    // to it, so the child prints the fault and its line fails. Anything else is not the child's
+    // answer and is passed over; a capability on any other word is not kept.
     let mut relay = None;
     let answer = loop {
         let (w0, carried) = if relay.is_none() {
@@ -180,12 +203,5 @@ pub(super) fn isolate(nav: &mut Nav, line: &[u8]) {
     if let Some(child) = relay {
         capability_delete(child);
     }
-    // The pages were carved args, then grant, so they go back in that reverse order.
-    release_argv(grant, false);
-    release_argv(args, false);
-    match Status::from_code(answer) {
-        Status::Ran => {}
-        Status::Failed => failed(),
-        Status::Refused => refused(),
-    }
+    answer
 }
