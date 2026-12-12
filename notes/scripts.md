@@ -177,7 +177,7 @@ four.
 
 Every job in `.github/workflows/ci.yml` names one check out of `script/ci-build`'s table,
 from milestone 286 (one enumeration of the checks that gate a pull request). The format job runs
-`script/ci-build fmt`, the lint job `script/ci-build lint`, the suite jobs `script/ci-build test-aarch64` and its three siblings, the swish job `script/ci-build swish-check`, the bench job
+`script/ci-build fmt`, the lint job `script/ci-build lint`, the suite jobs `script/ci-build test-aarch64` and siblings, the swish job `script/ci-build swish-check`, the bench job
 `script/ci-build bench` and `script/ci-build icount`, and so on. CI runs the commands a
 developer does, from one list, and a job without a row is the defect that list prevents. `verify.yml` is the exception and says so: Kani is sharded
 across jobs with its own scope predicate, and the table does not claim it.
