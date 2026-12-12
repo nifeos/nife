@@ -1,0 +1,19 @@
+Falsifies `jh7110_watchdog::verification::the_count_never_resets_later_than_asked`.
+
+The defect: `load_for` forgets that the block counts down twice and loads every tick it was asked for.
+The reset then comes twice as late as asked.
+
+Expected to fail: the harness's `assert!(both_countdowns <= ticks)`: any answer of one or more doubles past the ticks.
+
+diff --git a/crates/jh7110_watchdog/src/lib.rs b/crates/jh7110_watchdog/src/lib.rs
+--- a/crates/jh7110_watchdog/src/lib.rs
++++ b/crates/jh7110_watchdog/src/lib.rs
+@@ -215,7 +215,7 @@ pub const fn load_for(reset_after_seconds: u64, hertz: u64) -> Option<u32> {
+     let Some(ticks) = reset_after_seconds.checked_mul(hertz) else {
+         return None;
+     };
+-    let load = ticks / 2;
++    let load = ticks;
+     if load == 0 || load > u32::MAX as u64 {
+         None
+     } else {

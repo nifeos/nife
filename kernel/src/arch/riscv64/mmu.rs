@@ -531,7 +531,7 @@ where
     // 6e. The JH7110's watchdog, the registers the driver touches, in a soak that arms it.
     #[cfg(soak_watchdog)]
     if let Some((w, _sys)) = memory::jh7110_watchdog() {
-        let used = jh7110_watchdog::WINDOW_USED.min(w.size);
+        let used = jh7110_watchdog::WINDOW_USED.min(w.size_bytes);
         direct_map(m, w.base, w.base + used, Flags::device())?;
     }
 
