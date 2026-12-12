@@ -106,3 +106,22 @@ pub const fn image_region_pages(image_pages: u64, startup: StartupContract, nati
             StartupContract::Native => native,
         }
 }
+
+/// **The region an isolated child shell is built in**, in pages (`swish -c`, milestone 52
+/// (subshells without `fork`)): what the shell would get run by its path behind a directory grant
+/// ([`image_region_pages`] over [`DIRECTORY_JOB_REGION_PAGES`]), plus the pages its taller stack
+/// takes beyond a job's, `shell_stack_beyond_a_job`.
+///
+/// Sized from the image rather than fixed, because the shell is the largest native program the
+/// boot builds and is many times a job region; the child, its caretaker, its result endpoint and
+/// its arguments page all come out of this one carve. The spawn service splits it and
+/// `cargo xtask region-check` holds the shell's image to it, so both read it here.
+///
+/// Name: provisional.
+pub const fn isolated_child_region_pages(image_pages: u64, shell_stack_beyond_a_job: u64) -> u64 {
+    image_region_pages(
+        image_pages,
+        StartupContract::Native,
+        DIRECTORY_JOB_REGION_PAGES,
+    ) + shell_stack_beyond_a_job
+}

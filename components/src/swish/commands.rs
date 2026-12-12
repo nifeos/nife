@@ -85,6 +85,7 @@ pub(super) fn dispatch(nav: &mut Nav, cmd: &[u8]) {
         Route::Time(tail) => time_command(nav, tail),
         Route::Xargs(tail) => xargs(nav, tail),
         Route::Scope(tail) => scope_block(nav, tail),
+        Route::Isolate(line) => isolate(nav, line),
         Route::One(stage) => dispatch_one(nav, stage),
         Route::Pipeline(l) => pipeline(nav, l),
         Route::Cannot(r) => say(Say::Cannot(r)),

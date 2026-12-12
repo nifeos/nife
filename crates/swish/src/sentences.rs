@@ -249,13 +249,19 @@ pub const DISPLAY_BUSY_SENTENCE: &[u8] =
 /// (`spawn_protocol::activation_reply`). Every answer names the generation live afterwards, because
 /// after a refusal that is still the fact a person needs: nothing changed, and this is what is in
 /// force. Install, remove and rollback are `jig`'s (milestone 809 (the package client becomes a
-/// program)), and it says them itself.
+/// program)), and it says them itself. The one exception is `NotServedHere`, the answer an isolated
+/// child gets (milestone 52 (subshells without `fork`)): the service read nothing of the table for it, so there is no
+/// generation to name, and the sentence says why instead.
 pub fn write_vouch(
     status: spawn_protocol::ActivationStatus,
     live: u64,
     out: &mut dyn FnMut(&[u8]),
 ) {
     use spawn_protocol::ActivationStatus as S;
+    if status == S::NotServedHere {
+        out(b"  refused: an isolated child cannot vouch; only the owner's console edits the installed programs\n");
+        return;
+    }
     let said: &[u8] = match status {
         S::Done => b"  vouched",
         S::NotExecutable => b"  refused: those bytes are not a program this machine runs",
@@ -285,6 +291,9 @@ pub const fn was_not_spawned(answer: u64) -> bool {
         || answer == spawn_protocol::SPAWN_NOT_IN_IMAGE
         || answer == spawn_protocol::SPAWN_TOO_LARGE
         || answer == spawn_protocol::SPAWN_NO_MEMORY
+        || answer == spawn_protocol::SPAWN_CHILD_BELOW_ROOT
+        || answer == spawn_protocol::SPAWN_NOT_IN_A_CHILD
+        || spawn_protocol::is_not_passed(answer)
 }
 
 /// **What the prompt says when a spawn was not built**, by the progenitor's word: a program this
@@ -303,6 +312,26 @@ pub const fn spawn_failure_sentence(answer: u64) -> &'static [u8] {
         b"  could not spawn (that program is larger than this system builds)\n"
     } else if answer == spawn_protocol::SPAWN_NO_MEMORY {
         b"  could not spawn (the region this shell held for it is too small)\n"
+    } else if answer == spawn_protocol::SPAWN_CHILD_BELOW_ROOT {
+        b"  could not spawn (an isolated child below the namespace root cannot grant a directory)\n"
+    } else if answer == spawn_protocol::SPAWN_NOT_IN_A_CHILD {
+        b"  could not spawn (an isolated child is not given the console's keyboard or a graphical session)\n"
+    } else if answer == spawn_protocol::SPAWN_CLOCK_NOT_PASSED {
+        b"  could not spawn (clock not passed to this child)\n"
+    } else if answer == spawn_protocol::SPAWN_DOMAIN_NOT_PASSED {
+        b"  could not spawn (supervision domain not passed to this child)\n"
+    } else if answer == spawn_protocol::SPAWN_CONFIGURATION_NOT_PASSED {
+        b"  could not spawn (configuration not passed to this child)\n"
+    } else if answer == spawn_protocol::SPAWN_ENTROPY_NOT_PASSED {
+        b"  could not spawn (entropy not passed to this child)\n"
+    } else if answer == spawn_protocol::SPAWN_NETWORK_NOT_PASSED {
+        b"  could not spawn (network not passed to this child)\n"
+    } else if answer == spawn_protocol::SPAWN_JOB_BUDGET_NOT_PASSED {
+        b"  could not spawn (job budget not passed to this child)\n"
+    } else if answer == spawn_protocol::SPAWN_REBOOT_NOT_PASSED {
+        b"  could not spawn (reboot not passed to this child)\n"
+    } else if answer == spawn_protocol::SPAWN_SYNC_NOT_PASSED {
+        b"  could not spawn (sync not passed to this child)\n"
     } else {
         b"  could not spawn (the progenitor is out of memory)\n"
     }

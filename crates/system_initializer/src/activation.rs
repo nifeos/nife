@@ -183,7 +183,7 @@ fn send_reply(reply: u64, verb: Option<Option<Activation>>, answer: &Answer, tex
 /// written. A name is its own frame (milestone 1122 (every name travels on a page)), taken and
 /// deleted unread. An install's or a removal's trailer is one message for the console's answer,
 /// three and the approval's name for an approval's.
-fn drain(spawn: &mut SpawnEndpoint, verb: Option<Option<Activation>>, w0: u64) {
+pub(super) fn drain(spawn: &mut SpawnEndpoint, verb: Option<Option<Activation>>, w0: u64) {
     match verb {
         Some(Some(Activation::Install | Activation::Vouch)) => {
             take_frames(spawn, w0, 0);

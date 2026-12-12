@@ -33,8 +33,8 @@ pub use escalation::{COOPERATIVE_GRACE_POLLS, Escalation, InterruptAction};
 pub(crate) use moho_abi::grant::*;
 pub use parsing::{
     BUILTINS, MAXIMUM_POSITIONALS, NoJobNamed, ParsedInvocation, Tokens, UserVerb, Words,
-    check_words, job_operand, kill_operands, line_verb, parse, parse_invocation, user_verb,
-    vouch_operand, vouched_name, write_argument_page,
+    check_words, isolate_operand, isolate_tail, job_operand, kill_operands, line_verb, parse,
+    parse_invocation, user_verb, vouch_operand, vouched_name, write_argument_page,
 };
 pub(crate) use planning::nav_refusal;
 pub use planning::{

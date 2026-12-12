@@ -320,6 +320,74 @@ pub fn parse(line: &[u8]) -> CommandLine<'_> {
     builtin(first.text, rest).unwrap_or_else(|| run(line, trimmed))
 }
 
+/// **The tail of an `swish` line, or `None` when the line starts with another word** (milestone
+/// 52, DECISIONS §160 (what a subshell copies)). The shell asks this before it splits the line,
+/// because the tail is one command line meant for the child: `swish -c 'a | b'` must keep its pipe.
+///
+/// The first word is read the way [`parse`] reads it, quotes included, so `'swish' -c date` names
+/// the same form. Everything after it comes back as typed, from its first byte, for
+/// [`isolate_operand`].
+///
+/// Name: provisional.
+#[must_use]
+pub fn isolate_tail(line: &[u8]) -> Option<&[u8]> {
+    let trimmed = line.trim_ascii_start();
+    let (first, rest) = split_first_word(trimmed);
+    let word = word::Word::read(first).ok()?;
+    (word.text() == b"swish").then_some(rest)
+}
+
+/// **`swish`'s operand: the one command line after `-c`** (milestone 52 (subshells without `fork`),
+/// DECISIONS §160 (what a subshell copies)). The
+/// child runs exactly what was quoted, so the parent reads the tail as one word and never splits
+/// it: a pipeline, a quote or a pattern inside it reaches the child as the bytes typed.
+///
+/// The word's quotes come off here, once, because the child's own parser must see the line rather
+/// than the shell's spelling of it. Nothing else is read: an option that is not `-c`, no word, or a
+/// second word is a refusal, and each says the form.
+///
+/// # Errors
+///
+/// [`Error::IsolateMalformed`] when the tail is not `-c` and one word, [`Error::IsolateNotOneWord`]
+/// when more follows the word, and [`Error::UnclosedQuote`] or [`Error::PartlyQuoted`] for a word
+/// whose quotes do not make sense, as [`parse_invocation`] answers for any other word.
+///
+/// # Examples
+///
+/// ```
+/// use grant_plan::{Error, isolate_operand};
+///
+/// assert_eq!(isolate_operand(b" -c 'echo hi | wc'"), Ok(&b"echo hi | wc"[..]));
+/// assert_eq!(isolate_operand(b" -c date"), Ok(&b"date"[..]));
+/// assert_eq!(isolate_operand(b""), Err(Error::IsolateMalformed));
+/// assert_eq!(isolate_operand(b" -x date"), Err(Error::IsolateMalformed));
+/// assert_eq!(isolate_operand(b" -c 'date' wc"), Err(Error::IsolateNotOneWord));
+/// ```
+///
+/// Name: provisional.
+pub fn isolate_operand(tail: &[u8]) -> Result<&[u8], Error> {
+    let rest = tail.trim_ascii_start();
+    let (flag, after) = split_first_word(rest);
+    // The whitespace is part of `after`'s offset: a quote refusal is reported against the line.
+    let at = tail.len() - rest.len();
+    if flag != b"-c" {
+        return Err(Error::IsolateMalformed);
+    }
+    let (token, leftover) = split_first_word(after);
+    if token.is_empty() {
+        return Err(Error::IsolateMalformed);
+    }
+    if !leftover.trim_ascii().is_empty() {
+        return Err(Error::IsolateNotOneWord);
+    }
+    let word = word::Word::read(token).map_err(|r| r.shifted(at + rest.len() - after.len()))?;
+    // `swish -c ''` names no line to run, which is the malformed form rather than an empty child.
+    if word.text().is_empty() {
+        return Err(Error::IsolateMalformed);
+    }
+    Ok(word.text())
+}
+
 /// **An operand that names no job**: what [`job_operand`] and [`kill_operands`] answer for a tail
 /// that is not `%N` or `N` counted from one, or, for `kill`, that names no job at all. It carries no
 /// detail, as each builtin says in its own words which form it takes.

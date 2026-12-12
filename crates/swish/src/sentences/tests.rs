@@ -30,6 +30,12 @@ fn a_vouch_answer_says_what_is_live() {
         shown(|o| write_vouch(S::NoMemory, 0, o)),
         "  this shell could not lend the progenitor room for its copy; nothing is installed\n"
     );
+    // An isolated child's vouch is answered `NotServedHere` with nothing read, so its sentence
+    // names no generation (milestone 52 (subshells without `fork`)).
+    assert_eq!(
+        shown(|o| write_vouch(S::NotServedHere, 0, o)),
+        "  refused: an isolated child cannot vouch; only the owner's console edits the installed programs\n"
+    );
 }
 
 #[test]
@@ -133,6 +139,61 @@ fn too_large_and_no_memory_are_spawns_not_built() {
     }
     assert!(!was_not_spawned(spawn_protocol::SPAWN_UNVOUCHED));
     assert!(!was_not_spawned(49));
+}
+
+/// **A child's refused job names the authority not passed to it** (milestone 52 (subshells without
+/// `fork`), ruled 2026-12-12 (UTC)): each word is a spawn that was not built, with its own
+/// sentence.
+#[test]
+fn a_refusal_in_a_child_names_what_was_not_passed() {
+    let program = Program::LeastAuthorityDemo;
+    for (answer, what) in [
+        (spawn_protocol::SPAWN_CLOCK_NOT_PASSED, "clock"),
+        (
+            spawn_protocol::SPAWN_DOMAIN_NOT_PASSED,
+            "supervision domain",
+        ),
+        (
+            spawn_protocol::SPAWN_CONFIGURATION_NOT_PASSED,
+            "configuration",
+        ),
+        (spawn_protocol::SPAWN_ENTROPY_NOT_PASSED, "entropy"),
+        (spawn_protocol::SPAWN_NETWORK_NOT_PASSED, "network"),
+        (spawn_protocol::SPAWN_JOB_BUDGET_NOT_PASSED, "job budget"),
+        (spawn_protocol::SPAWN_REBOOT_NOT_PASSED, "reboot"),
+        (spawn_protocol::SPAWN_SYNC_NOT_PASSED, "sync"),
+    ] {
+        assert!(was_not_spawned(answer));
+        assert_eq!(
+            shown(|o| write_outcome(program, &endowment(program), answer, o)),
+            std::format!("  could not spawn ({what} not passed to this child)\n")
+        );
+    }
+}
+
+/// **A child's two other refusals are spawns not built too** (milestone 52 (subshells without
+/// `fork`)): a directory grant below the namespace root and a request for the console's keyboard
+/// each read as the progenitor's refusal, with the sentence that names it, at every drain.
+#[test]
+fn the_child_refusals_are_spawns_not_built() {
+    let program = Program::LeastAuthorityDemo;
+    for (answer, said) in [
+        (
+            spawn_protocol::SPAWN_CHILD_BELOW_ROOT,
+            "  could not spawn (an isolated child below the namespace root cannot grant a directory)\n",
+        ),
+        (
+            spawn_protocol::SPAWN_NOT_IN_A_CHILD,
+            "  could not spawn (an isolated child is not given the console's keyboard or a graphical session)\n",
+        ),
+    ] {
+        assert!(was_not_spawned(answer));
+        assert_eq!(
+            shown(|o| write_outcome(program, &endowment(program), answer, o)),
+            said
+        );
+    }
+    assert!(!was_not_spawned(spawn_protocol::SHELL_CHILD_STARTED));
 }
 
 #[test]

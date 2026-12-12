@@ -142,6 +142,7 @@ impl Program {
             Program::NullSystemCall | Program::SinkProducer => bench_row_manifest(),
             Program::SinkConsumer => wc_manifest(),
             Program::MapEl0 => map_el0_manifest(),
+            Program::Swish => swish_manifest(),
         }
     }
 }
@@ -249,6 +250,41 @@ const fn map_el0_manifest() -> Manifest {
             maximum_pages: 16,
         },
         ..bench_row_manifest()
+    }
+}
+
+/// The manifest of the isolated child, [`Program::Swish`] (milestone 52 (subshells without `fork`),
+/// DECISIONS §160 (what a subshell copies)): **nothing
+/// the planner could grant**, because the child's endowment is derived from the parent's bespoke
+/// holdings rather than planned from a manifest. A line that reached the planner is refused, which
+/// is the honest answer: this row exists so the spawn service can load the shell's own ELF and so
+/// the archive packs it, not so a typed command can ask for it.
+const fn swish_manifest() -> Manifest {
+    Manifest {
+        program_argument: ProgramArgumentDeclaration::Forbidden,
+        memory_grant: MemoryGrantDeclaration::Forbidden,
+        file: FileGrantDeclaration::Forbidden,
+        directory: DirectoryGrantDeclaration::Forbidden,
+        short_options: NO_SHORT_OPTIONS,
+        output: OutputDeclaration::Bytes,
+        input: InputDeclaration::Forbidden,
+        reports: true,
+        interruptible: false,
+        clock: false,
+        domain: false,
+        configuration: false,
+        entropy: false,
+        network: false,
+        machine_statistics: false,
+        job_budget: false,
+        reboot: false,
+        sync: false,
+        installer: false,
+        catalog: false,
+        index_store: IndexStoreDeclaration::Forbidden,
+        activation_directory: false,
+        console_input: false,
+        startup: StartupContract::Native,
     }
 }
 

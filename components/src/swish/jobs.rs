@@ -204,6 +204,8 @@ fn start_supervised(program: Program, e: Endowment, foreground: bool) -> Option<
             graphics: false,
             keyboard: false,
             held: false,
+            // An isolated child is asked for by `swish -c` alone, never by a job line.
+            shell_child: false,
         },
     );
     // **Out of raw mode before the job exists** (DECISIONS §227 (how Tab reaches the shell)
@@ -479,7 +481,15 @@ static SUSPENDS_SEEN: core::sync::atomic::AtomicU64 = core::sync::atomic::Atomic
 
 /// Ask the terminal how many `^Z` it has seen (`proto::Operation::SUSPEND_COUNT`). A terminal that
 /// does not count them refuses with a `service_error` code, read here as a count that never moves.
+///
+/// **An isolated child has no terminal to ask** (milestone 52 (subshells without `fork`)): slot 0 is
+/// the sink adapter, which
+/// answers nothing, so a `CALL` would park the child forever. It answers zero, which is the truth:
+/// no `^Z` reaches a child.
 fn suspend_count() -> u64 {
+    if SINK_MODE.load(core::sync::atomic::Ordering::Relaxed) {
+        return 0;
+    }
     let n = call(
         TERM,
         proto::request(proto::Operation::SUSPEND_COUNT, 0).expect("a count the operation takes"),
@@ -490,7 +500,12 @@ fn suspend_count() -> u64 {
 }
 
 /// Ask the terminal how many `^C` it has seen (a non-blocking poll; see `proto::Operation::INTERRUPT_COUNT`).
+/// Zero for an isolated child, for [`suspend_count`]'s reason: there is no terminal, and no `^C`
+/// reaches a child.
 pub(super) fn intr_count() -> u64 {
+    if SINK_MODE.load(core::sync::atomic::Ordering::Relaxed) {
+        return 0;
+    }
     call(
         TERM,
         proto::request(proto::Operation::INTERRUPT_COUNT, 0).expect("a count the operation takes"),

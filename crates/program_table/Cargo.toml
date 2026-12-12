@@ -30,3 +30,6 @@ capability_manifest_note = { version = "0.1.0", path = "../capability_manifest_n
 file_system_fixture = { version = "0.1.0", path = "../file_system_fixture" }
 byte_glob = { version = "0.1.0-pre.3", git = "https://github.com/partsfoundry/byte_glob", rev = "5e580786338eaab536f8c1aadaef17df7dcff3cc" }
 primitive_benchmark_contract = { version = "0.1.0", path = "../primitive_benchmark_contract" }
+# The child shell's argument page (`SHELL_ARGUMENTS_PAGE`) is the one a `std` program reads its line
+# from, so a host test pins the two numbers together without the crate depending on it.
+std_runtime_contract = { version = "0.1.0", path = "../std_runtime_contract" }
