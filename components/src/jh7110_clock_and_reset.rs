@@ -25,10 +25,10 @@
 #![allow(missing_docs)]
 #![no_main]
 
+use components::jh7110_clock_and_reset_answer::answer;
 use driver_process_contract::jh7110_clock_and_reset::{
     ALWAYS_ON_KIND, REQUEST_SLOT, SYSTEM_CONTROLLER_KIND, SYSTEM_KIND, SYSTEM_TOP_GROUP_KIND,
 };
-use components::jh7110_clock_and_reset_answer::answer;
 use jh7110_clock_and_reset_devices::{USED_WINDOW_BYTES, WindowName, Windows};
 use startup_page_contract::{StartupPage, WindowKind};
 use user_mode_runtime::mapped_window::MappedWindow;

@@ -146,7 +146,6 @@ fn entropy_source() -> &'static Device {
     Device::at(0x1600_c000).unwrap()
 }
 
-
 /// The SYS words radon's firmware leaves, as the storage bench read them: `bus_root` on PLL2,
 /// `axi_cfg0` divided by 2 and PLL2 in integer mode at 1188 megahertz, so the card clock's parent runs at
 /// 594 megahertz, with the card clock's own divider left at 2.
@@ -163,7 +162,6 @@ fn radon_like() -> Fake {
     f.words[system][SYSTEM_CLOCK_SD_IO_SD_CARD[1].index() as usize] = CLOCK_ENABLE | 2;
     f
 }
-
 
 #[test]
 fn the_version_query_is_answered_with_the_served_versions_and_touches_nothing() {
