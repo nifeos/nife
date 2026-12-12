@@ -250,7 +250,7 @@ pub const DISPLAY_BUSY_SENTENCE: &[u8] =
 /// after a refusal that is still the fact a person needs: nothing changed, and this is what is in
 /// force. Install, remove and rollback are `jig`'s (milestone 809 (the package client becomes a
 /// program)), and it says them itself. The one exception is `NotServedHere`, the answer an isolated
-/// child gets (milestone 52): the service read nothing of the table for it, so there is no
+/// child gets (milestone 52 (subshells without `fork`)): the service read nothing of the table for it, so there is no
 /// generation to name, and the sentence says why instead.
 pub fn write_vouch(
     status: spawn_protocol::ActivationStatus,

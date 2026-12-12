@@ -31,7 +31,7 @@ fn a_vouch_answer_says_what_is_live() {
         "  this shell could not lend the progenitor room for its copy; nothing is installed\n"
     );
     // An isolated child's vouch is answered `NotServedHere` with nothing read, so its sentence
-    // names no generation (milestone 52).
+    // names no generation (milestone 52 (subshells without `fork`)).
     assert_eq!(
         shown(|o| write_vouch(S::NotServedHere, 0, o)),
         "  refused: an isolated child cannot vouch; only the owner's console edits the installed programs\n"
