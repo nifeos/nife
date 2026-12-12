@@ -1119,14 +1119,15 @@ pub(super) fn build_shell(
 /// receive ends every ten milliseconds and it can read the `^C` count; milestone 103 (the
 /// interrupt watch stops spinning) replaces the timer with the terminal's own signal. A boot that
 /// cannot make or bind one leaves the slot empty, and the shell's wait has no bound, as before.
-fn place_wake_notification(ut: u64, shell_tcb: u64) {
-    let Ok(wake) = retype_into_kernel_object_from(ut, moho_abi::object_type::NOTIFICATION) else {
+fn place_wake_notification(region: u64, shell_thread: u64) {
+    let Ok(wake) = retype_into_kernel_object_from(region, moho_abi::object_type::NOTIFICATION)
+    else {
         return;
     };
-    if user_mode_runtime::notification_bind(wake, shell_tcb) == 0 {
+    if user_mode_runtime::notification_bind(wake, shell_thread) == 0 {
         // `READ` to drain it once the wait is over, `WRITE` to arm a timer on it.
         let _ = place_at(
-            shell_tcb,
+            shell_thread,
             wake,
             moho_abi::rights::READ | moho_abi::rights::WRITE,
             spawn_protocol::SHELL_WAKE_SLOT,
