@@ -165,6 +165,38 @@ pub const SPAWN_CHILD_BELOW_ROOT: u64 = u64::MAX - 12;
 /// Name: provisional.
 pub const SPAWN_NOT_IN_A_CHILD: u64 = u64::MAX - 14;
 
+/// **A request from an isolated child for a job whose manifest declares a service authority the
+/// child was not passed** (milestone 52, ruled 2026-12-12 (UTC)): a child is an authority boundary
+/// and holds no service authority, so the service grants nothing to a job it requests. One word per
+/// authority, so the child's refusal names the one it lacks; a manifest that declares several is
+/// refused with the first in this order. Nothing is built. Fifteen to twenty-two below `u64::MAX`.
+///
+/// Name: provisional, each of the eight.
+pub const SPAWN_CLOCK_NOT_PASSED: u64 = u64::MAX - 15;
+/// The supervision domain view ([`SPAWN_CLOCK_NOT_PASSED`]'s family). Name: provisional.
+pub const SPAWN_DOMAIN_NOT_PASSED: u64 = u64::MAX - 16;
+/// The inert-configuration page ([`SPAWN_CLOCK_NOT_PASSED`]'s family). Name: provisional.
+pub const SPAWN_CONFIGURATION_NOT_PASSED: u64 = u64::MAX - 17;
+/// The entropy service ([`SPAWN_CLOCK_NOT_PASSED`]'s family). Name: provisional.
+pub const SPAWN_ENTROPY_NOT_PASSED: u64 = u64::MAX - 18;
+/// The network stack and its resolver ([`SPAWN_CLOCK_NOT_PASSED`]'s family). Name: provisional.
+pub const SPAWN_NETWORK_NOT_PASSED: u64 = u64::MAX - 19;
+/// The view of the job budget ([`SPAWN_CLOCK_NOT_PASSED`]'s family). Name: provisional.
+pub const SPAWN_JOB_BUDGET_NOT_PASSED: u64 = u64::MAX - 20;
+/// The reboot object ([`SPAWN_CLOCK_NOT_PASSED`]'s family). Name: provisional.
+pub const SPAWN_REBOOT_NOT_PASSED: u64 = u64::MAX - 21;
+/// The file server's sync endpoint ([`SPAWN_CLOCK_NOT_PASSED`]'s family). Name: provisional.
+pub const SPAWN_SYNC_NOT_PASSED: u64 = u64::MAX - 22;
+
+/// **Whether `answer` is one of the eight words that refuse a child a service authority**
+/// ([`SPAWN_CLOCK_NOT_PASSED`] down to [`SPAWN_SYNC_NOT_PASSED`]).
+///
+/// Name: provisional.
+#[must_use]
+pub const fn is_not_passed(answer: u64) -> bool {
+    answer <= SPAWN_CLOCK_NOT_PASSED && answer >= SPAWN_SYNC_NOT_PASSED
+}
+
 /// **What the service answers a parent when its isolated child ends without a status** (milestone
 /// 52): the child was reaped (it faulted, or it exited without reporting), so there is no status to
 /// forward and `1` (failed) is the truthful one. It is a `swish::Status` code, never a sentinel,

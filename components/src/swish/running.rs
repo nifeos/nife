@@ -1648,6 +1648,7 @@ fn record_answer(answer: u64) {
         || answer == spawn_protocol::SPAWN_TOO_LARGE
         || answer == spawn_protocol::SPAWN_CHILD_BELOW_ROOT
         || answer == spawn_protocol::SPAWN_NOT_IN_A_CHILD
+        || spawn_protocol::is_not_passed(answer)
     {
         refused();
     }

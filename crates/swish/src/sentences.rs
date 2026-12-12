@@ -293,6 +293,7 @@ pub const fn was_not_spawned(answer: u64) -> bool {
         || answer == spawn_protocol::SPAWN_NO_MEMORY
         || answer == spawn_protocol::SPAWN_CHILD_BELOW_ROOT
         || answer == spawn_protocol::SPAWN_NOT_IN_A_CHILD
+        || spawn_protocol::is_not_passed(answer)
 }
 
 /// **What the prompt says when a spawn was not built**, by the progenitor's word: a program this
@@ -315,6 +316,22 @@ pub const fn spawn_failure_sentence(answer: u64) -> &'static [u8] {
         b"  could not spawn (an isolated child below the namespace root cannot grant a directory)\n"
     } else if answer == spawn_protocol::SPAWN_NOT_IN_A_CHILD {
         b"  could not spawn (an isolated child is not given the console's keyboard or a graphical session)\n"
+    } else if answer == spawn_protocol::SPAWN_CLOCK_NOT_PASSED {
+        b"  could not spawn (clock not passed to this child)\n"
+    } else if answer == spawn_protocol::SPAWN_DOMAIN_NOT_PASSED {
+        b"  could not spawn (supervision domain not passed to this child)\n"
+    } else if answer == spawn_protocol::SPAWN_CONFIGURATION_NOT_PASSED {
+        b"  could not spawn (configuration not passed to this child)\n"
+    } else if answer == spawn_protocol::SPAWN_ENTROPY_NOT_PASSED {
+        b"  could not spawn (entropy not passed to this child)\n"
+    } else if answer == spawn_protocol::SPAWN_NETWORK_NOT_PASSED {
+        b"  could not spawn (network not passed to this child)\n"
+    } else if answer == spawn_protocol::SPAWN_JOB_BUDGET_NOT_PASSED {
+        b"  could not spawn (job budget not passed to this child)\n"
+    } else if answer == spawn_protocol::SPAWN_REBOOT_NOT_PASSED {
+        b"  could not spawn (reboot not passed to this child)\n"
+    } else if answer == spawn_protocol::SPAWN_SYNC_NOT_PASSED {
+        b"  could not spawn (sync not passed to this child)\n"
     } else {
         b"  could not spawn (the progenitor is out of memory)\n"
     }

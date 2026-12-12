@@ -347,6 +347,33 @@ impl Wants {
     }
 }
 
+impl Wants {
+    /// **The first service authority these declare, as the word that refuses it to a child**
+    /// (milestone 52 (subshells without `fork`)), or `None` when they declare none. The machine
+    /// page is not among them: the requesting shell delegates it, and a child holds none to send.
+    /// The console's input is the owner's and is refused in `answer` with its own word.
+    const fn not_passed(self) -> Option<u64> {
+        let refusals = [
+            (self.clock, spawn_protocol::SPAWN_CLOCK_NOT_PASSED),
+            (self.domain, spawn_protocol::SPAWN_DOMAIN_NOT_PASSED),
+            (self.config, spawn_protocol::SPAWN_CONFIGURATION_NOT_PASSED),
+            (self.entropy, spawn_protocol::SPAWN_ENTROPY_NOT_PASSED),
+            (self.network, spawn_protocol::SPAWN_NETWORK_NOT_PASSED),
+            (self.share, spawn_protocol::SPAWN_JOB_BUDGET_NOT_PASSED),
+            (self.reboot, spawn_protocol::SPAWN_REBOOT_NOT_PASSED),
+            (self.sync, spawn_protocol::SPAWN_SYNC_NOT_PASSED),
+        ];
+        let mut i = 0;
+        while i < refusals.len() {
+            if refusals[i].0 {
+                return Some(refusals[i].1);
+            }
+            i += 1;
+        }
+        None
+    }
+}
+
 /// A package manager's installer and reply endpoints, its catalog page, and whether each of the
 /// two that its manifest declared failed.
 type PackageParts = (Option<(u64, u64)>, Option<u64>, bool, bool);
@@ -564,6 +591,16 @@ impl Service<'_> {
                 .map(Buildable::Parsed)
         };
 
+        // **A child holds no service authority** (milestone 52 (subshells without `fork`), ruled
+        // 2026-12-12 (UTC)): what it does not hold it cannot reach, so a job it asks for whose
+        // manifest declares one is refused, naming the first, before anything is built. A pass
+        // list on `swish -c` is the planned way to give a child some (nifeos/nife#4771).
+        if spawn_protocol::shell_request_label(req.badge).is_some()
+            && let Some(word) = Wants::of(job.manifest).not_passed()
+        {
+            send(req.answer, word, 0, 0);
+            return;
+        }
         if req.interruptible {
             // An image is never interruptible, so only the sentinel word can be due here.
             let elf = match program {

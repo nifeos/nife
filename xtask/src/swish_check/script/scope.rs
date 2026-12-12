@@ -114,6 +114,29 @@ pub(super) const LINES: &[Line] = &[
             "refused",
         ],
     ),
+    // **A child holds no service authority** (ruled 2026-12-12 (UTC)): what it does not hold it
+    // cannot reach, so a job whose manifest declares one is refused, and the refusal names it.
+    // `date` declares the clock.
+    line(
+        0,
+        "swish -c date || echo refused",
+        &[
+            "could not spawn (clock not passed to this child)",
+            "refused",
+        ],
+    ),
+    // **What a child at the root does hold still works.** `wc` is a spawned program reading bytes
+    // the child's shell streams in, and `rm` is given a directory the child's caretaker derives,
+    // so neither asks the service for an authority of its own. The file is gone afterwards.
+    line(0, "echo hello world > scopes/count.txt", &[]),
+    line(0, "swish -c 'wc < scopes/count.txt'", &["1 2 12"]),
+    line(0, "echo gone > scopes/doomed", &[]),
+    line(
+        0,
+        "swish -c 'rm -v scopes/doomed' && ls scopes",
+        &["doomed", "count.txt"],
+    ),
+    line(0, "wc scopes/doomed", &["no such name in this directory"]),
     // **A child that stands below the root cannot grant a directory**: every caretaker the spawn
     // service builds descends from the root it holds, so a name the child means inside its own
     // subtree would resolve in the root's. Refused with the reason, nothing spawned, and the file

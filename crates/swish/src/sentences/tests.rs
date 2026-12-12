@@ -141,6 +141,36 @@ fn too_large_and_no_memory_are_spawns_not_built() {
     assert!(!was_not_spawned(49));
 }
 
+/// **A child's refused job names the authority not passed to it** (milestone 52 (subshells without
+/// `fork`), ruled 2026-12-12 (UTC)): each word is a spawn that was not built, with its own
+/// sentence.
+#[test]
+fn a_refusal_in_a_child_names_what_was_not_passed() {
+    let program = Program::LeastAuthorityDemo;
+    for (answer, what) in [
+        (spawn_protocol::SPAWN_CLOCK_NOT_PASSED, "clock"),
+        (
+            spawn_protocol::SPAWN_DOMAIN_NOT_PASSED,
+            "supervision domain",
+        ),
+        (
+            spawn_protocol::SPAWN_CONFIGURATION_NOT_PASSED,
+            "configuration",
+        ),
+        (spawn_protocol::SPAWN_ENTROPY_NOT_PASSED, "entropy"),
+        (spawn_protocol::SPAWN_NETWORK_NOT_PASSED, "network"),
+        (spawn_protocol::SPAWN_JOB_BUDGET_NOT_PASSED, "job budget"),
+        (spawn_protocol::SPAWN_REBOOT_NOT_PASSED, "reboot"),
+        (spawn_protocol::SPAWN_SYNC_NOT_PASSED, "sync"),
+    ] {
+        assert!(was_not_spawned(answer));
+        assert_eq!(
+            shown(|o| write_outcome(program, &endowment(program), answer, o)),
+            std::format!("  could not spawn ({what} not passed to this child)\n")
+        );
+    }
+}
+
 #[test]
 fn the_two_programs_that_answer_with_a_number_report_it_in_their_own_terms() {
     let mut e = endowment(Program::LeastAuthorityDemo);
