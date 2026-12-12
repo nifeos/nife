@@ -19,7 +19,7 @@
 
 //! # BUGS
 //!
-//! - Run on one VisionFive 2 board, netbooted only (2026-10-22); a reset back into a card boot is
+//! - Run on one `VisionFive` 2 board, netbooted only (2026-10-22); a reset back into a card boot is
 //!   unseen. QEMU has no model of this block, so only a board tests the reset.
 //! - No reset-cause register is known, so a second boot cannot say the watchdog ended the first.
 //! - The core clock's rate is the clock driver's, not the tree's; [`rate_agrees`] checks it.
@@ -102,8 +102,9 @@ pub const CORE_CLOCK_HERTZ: u64 = 24_000_000;
 ///
 /// Name: provisional, minted 2026-10-20 (UTC) by milestone/593-radon-watchdog.
 pub const COMPATIBLE_MAINLINE: &[u8] = b"starfive,jh7110-wdt";
-/// The binding `StarFive`'s U-Boot uses, `wdog@13070000`, which is the tree the VisionFive 2's
-/// vendor firmware hands the kernel. Tried second, for the reason `jh7110_clock_and_reset::RegisterWindow` gives.
+/// The binding `StarFive`'s U-Boot uses, `wdog@13070000`, which is the tree the `VisionFive` 2's
+/// vendor firmware hands the kernel. Tried second, for the reason
+/// `jh7110_clock_and_reset::RegisterWindow` gives.
 ///
 /// Name: provisional, minted 2026-10-20 (UTC) by milestone/593-radon-watchdog.
 pub const COMPATIBLE_VENDOR: &[u8] = b"starfive,dskit-wdt";

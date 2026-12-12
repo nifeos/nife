@@ -12,7 +12,7 @@ and resets. It never maps a register. You map the window and walk each sequence'
 with volatile loads and stores, in order. The crate is `no_std`, has no `unsafe` code, and its
 tests run on the host.
 
-The block follows the register layout of Arm's PrimeCell watchdog, part SP805. It counts down
+The block follows the register layout of Arm's PrimeCell watchdog module (SP805). It counts down
 twice before it resets: the first zero raises an interrupt, and the second resets the chip. So
 `load_for` halves the time you ask for. Every write needs the unlock key in the lock register
 first, so each sequence unlocks first and locks last.
@@ -78,7 +78,8 @@ The continuous integration builds the library for all three bare-metal targets a
 
 - It has run on one board, netbooted only. A reset back into a boot from the memory card is
   unseen. QEMU has no model of this block, so only a board tests the reset.
-- No reset-cause register is known, so a second boot cannot tell that the watchdog ended the first.
+- The sources name no reset-cause register, so a second boot cannot tell that the watchdog ended
+  the first.
 - `CORE_CLOCK_HERTZ` is the clock tree's rate as the sources give it, not a reading; `rate_agrees`
   checks it against a measurement.
 - A pet has run on hardware only with the count near full. Clearing a pending first expiry is

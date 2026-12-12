@@ -8,7 +8,7 @@ license = "MIT OR Apache-2.0"
 readme = "README.md"
 keywords = ["no-std", "watchdog", "driver", "jh7110", "starfive"]
 categories = ["no-std", "no-std::no-alloc", "embedded", "hardware-support"]
-publish = false     # the default; the allowlist lint holds the exception (crates/publish-allowlist.txt)
+publish = false
 
 # Name: PROVISIONAL (milestone 593 (a wedged kernel resets itself)'s lane, 2026-10-20 UTC). Chip-qualified for the reason
 # `jh7110_entropy` and `jh7110_clock_and_reset` are: a bare `watchdog` would name every board's.
