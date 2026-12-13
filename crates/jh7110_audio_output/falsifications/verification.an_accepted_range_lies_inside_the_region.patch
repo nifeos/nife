@@ -11,10 +11,9 @@ Expected to fail: the first assertion of `an_accepted_range_lies_inside_the_regi
 "an accepted range ends past the region", with a witness whose range starts inside
 the region and ends past it.
 
-diff --git a/crates/jh7110_audio_output/src/direct_memory_access.rs b/crates/jh7110_audio_output/src/direct_memory_access.rs
-index 9db38c100b..4c2291bb71 100644
---- a/crates/jh7110_audio_output/src/direct_memory_access.rs
-+++ b/crates/jh7110_audio_output/src/direct_memory_access.rs
+diff --git a/src/direct_memory_access.rs b/src/direct_memory_access.rs
+--- a/src/direct_memory_access.rs
++++ b/src/direct_memory_access.rs
 @@ -305,7 +305,7 @@ pub(crate) const fn region_contains(
      length: u64,
  ) -> bool {

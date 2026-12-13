@@ -7,9 +7,9 @@ owns it.
 Expected to fail: the harness's `assert!(!first[usize::from(submission.slot)])`, on two request
 entries that name the same slot.
 
-diff --git a/components/src/usb_transfer_service.rs b/components/src/usb_transfer_service.rs
---- a/components/src/usb_transfer_service.rs
-+++ b/components/src/usb_transfer_service.rs
+diff --git a/src/usb_transfer_service.rs b/src/usb_transfer_service.rs
+--- a/src/usb_transfer_service.rs
++++ b/src/usb_transfer_service.rs
 @@ -419,7 +419,7 @@ fn admit(
  ) -> Option<(u8, SlotDeclaration, u32)> {
      let request = TransferRequest::decode(bytes).ok()?;

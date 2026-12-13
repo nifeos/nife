@@ -23,11 +23,10 @@ Expected to fail: `assert!(!isa.features.contains(NX))`, under the
 bit 20 of `extended_leaf1_edx` is set. `assert!(isa.missing_requirements().any())`
 two lines below it fails on the same counterexample.
 
-diff --git a/crates/machine_discovery/src/x86_64.rs b/crates/machine_discovery/src/x86_64.rs
-index f21de9f20..ce4118889 100644
---- a/crates/machine_discovery/src/x86_64.rs
-+++ b/crates/machine_discovery/src/x86_64.rs
-@@ -963,7 +963,7 @@ impl Isa {
+diff --git a/src/x86_64.rs b/src/x86_64.rs
+--- a/src/x86_64.rs
++++ b/src/x86_64.rs
+@@ -534,7 +534,7 @@ impl Isa {
          }
  
          let mut features = Features::NONE;

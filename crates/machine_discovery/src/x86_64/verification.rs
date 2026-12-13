@@ -7,7 +7,7 @@ const N: usize = V1_LEN + 1;
 /// applies is decided by the version field inside the structure, a `u32` the loader wrote, so the
 /// larger length check is gated on it. Reading the memory-map fields unconditionally panics on any
 /// 40-to-55-byte handoff, and the tests supply only 40 and 56.
-/// Falsification: replayable `crates/machine_discovery/falsifications/x86_64.verification.no_length_of_handoff_bytes_makes_the_decode_read_past_its_end.patch`
+/// Falsification: replayable `falsifications/x86_64.verification.no_length_of_handoff_bytes_makes_the_decode_read_past_its_end.patch`
 #[kani::proof]
 fn no_length_of_handoff_bytes_makes_the_decode_read_past_its_end() {
     let bytes: [u8; N] = kani::any();
@@ -27,7 +27,7 @@ fn no_length_of_handoff_bytes_makes_the_decode_read_past_its_end() {
 /// a frame allocator subtracts to size a region, and a plain `+` on a firmware size near
 /// `u64::MAX` wraps below the start. Proves the `saturating_add` holds for every pair, and that the
 /// index arithmetic reaching an entry is total. `Module::end` is a second copy of the same lines.
-/// Falsification: replayable `crates/machine_discovery/falsifications/x86_64.verification.a_range_read_out_of_the_memory_map_never_wraps_to_look_empty.patch`
+/// Falsification: replayable `falsifications/x86_64.verification.a_range_read_out_of_the_memory_map_never_wraps_to_look_empty.patch`
 #[kani::proof]
 fn a_range_read_out_of_the_memory_map_never_wraps_to_look_empty() {
     let bytes: [u8; MEMMAP_ENTRY_LEN] = kani::any();
@@ -53,7 +53,7 @@ fn a_range_read_out_of_the_memory_map_never_wraps_to_look_empty() {
 /// and [`Isa::decode`] states that four times against two maxima. Milestone 524 (the three
 /// `x86_64` boot gates) refuses the boot on NX and `SYSCALL`, which every machine here reports, so a
 /// wrong gate would be silent; gating an extended leaf on the standard maximum is one character.
-/// Falsification: replayable `crates/machine_discovery/falsifications/x86_64.verification.a_feature_is_never_reported_from_a_leaf_the_part_does_not_answer.patch`
+/// Falsification: replayable `falsifications/x86_64.verification.a_feature_is_never_reported_from_a_leaf_the_part_does_not_answer.patch`
 #[kani::proof]
 fn a_feature_is_never_reported_from_a_leaf_the_part_does_not_answer() {
     let w = CpuidWords {

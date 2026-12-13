@@ -861,7 +861,13 @@ class Harness:
         # `script/lint`'s kani-shim pass compiles exactly these `#[cfg(kani)]` modules, so it is the
         # gate that finds it. A `//` comment has no such rule. Accepting both keeps one form in the
         # record rather than one form per comment style.
-        return parts[1].strip("`") if len(parts) > 1 else None
+        path = parts[1].strip("`") if len(parts) > 1 else None
+        # A Kani record names its patch from its crate (`falsifications/<module.path>.<harness>.patch`),
+        # the spelling crate-workflows' falsify.py reads, and the patch's own paths are from the crate
+        # too. This script keeps repository-relative paths, so the crate's directory goes back on.
+        if path and self.kind == "kani" and path.startswith("falsifications/"):
+            return "%s/%s" % (self.pkg.reldir, path)
+        return path
 
     @property
     def qualified(self):
@@ -922,6 +928,30 @@ class Harness:
             # A package of binaries that also has a library (`components`): the library alone.
             argv += ["--lib"]
         return argv + ["--harness", self.qualified, "--exact", "--output-format=terse"]
+
+
+def patch_directory(path):
+    """The directory a patch's own paths are relative to, or None when they are repository-relative.
+
+    A Kani patch's paths start at its crate (`a/src/lib.rs`), so `git apply` takes `--directory=<crate>`;
+    a kernel-test, host-test or swish-check patch keeps repository-relative paths. The first file the
+    patch names says which: a crate-relative one is absent from the repository root and present under
+    the crate that holds the patch's `falsifications/` directory.
+    """
+    body = open(os.path.join(root, path), errors="replace").read()
+    first = re.search(r"^diff --git a/(\S+)", body, re.M)
+    crate = os.path.dirname(os.path.dirname(path))
+    if first and crate and not os.path.exists(os.path.join(root, first.group(1))) \
+            and os.path.exists(os.path.join(root, crate, first.group(1))):
+        return crate
+    return None
+
+
+def apply_argv(tree, path, *flags):
+    """The `git apply` command for the patch at `path` (repository-relative) in `tree`."""
+    where = patch_directory(path)
+    return (["git", "-C", tree, "apply"] + list(flags) + (["--directory=" + where] if where else [])
+            + [os.path.join(root, path)])
 
 
 def prose_head(body):
@@ -1777,7 +1807,7 @@ def check(hs, pkgs, kts=()):
                      and os.path.exists(os.path.join(root, x.patch))})
     with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
         apply_checks = dict(zip(wanted, pool.map(
-            lambda q: subprocess.run(["git", "-C", root, "apply", "--check", os.path.join(root, q)],
+            lambda q: subprocess.run(apply_argv(root, q, "--check"),
                                      capture_output=True, text=True), wanted)))
     for t in kts:
         if (t.kind != "host test" and t.state == "replayable" and t.patch
@@ -1884,7 +1914,7 @@ def check(hs, pkgs, kts=()):
             if h.attested_patch:
                 claimed[h.attested_patch] = h.name
                 applies = subprocess.run(
-                    ["git", "-C", root, "apply", "--check", os.path.join(root, h.attested_patch)],
+                    apply_argv(root, h.attested_patch, "--check"),
                     capture_output=True, text=True)
                 if applies.returncode != 0:
                     problems.append("%s: `%s` no longer applies to this tree, so the covered code "
@@ -2335,8 +2365,7 @@ def replay_one(h, tree):
 
     `outcome` is red, survivor, broken, hung, or unreverted; the last means `tree` still holds a
     deliberate defect and nothing more may be replayed in it."""
-    patch = os.path.join(root, h.state_patch)
-    applied = subprocess.run(["git", "-C", tree, "apply", patch], capture_output=True, text=True)
+    applied = subprocess.run(apply_argv(tree, h.state_patch), capture_output=True, text=True)
     if applied.returncode != 0:
         # A patch that will not apply is a FAILURE and not a skip. §134's claim is that this rot
         # is the mechanism working: the covered code moved, so the falsification is stale and
@@ -2386,7 +2415,7 @@ def replay_one(h, tree):
             lines.append("    ERROR    %s" % with_time(detail))
             outcome = "hung" if detail.startswith("no verdict within") else "broken"
     finally:
-        rev = subprocess.run(["git", "-C", tree, "apply", "-R", patch],
+        rev = subprocess.run(apply_argv(tree, h.state_patch, "-R"),
                              capture_output=True, text=True)
     if rev.returncode != 0:
         # Stop here rather than continue. Every later harness would be proved against a tree

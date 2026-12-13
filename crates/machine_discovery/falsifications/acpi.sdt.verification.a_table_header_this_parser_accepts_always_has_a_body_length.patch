@@ -15,10 +15,10 @@ test stays green while the property is false for `length = 1` through `9` and
 Expected to fail: `assert_eq!(h.length as usize, SDT_HEADER_LEN + h.body_len())`,
 or the arithmetic-overflow check inside `body_len` itself.
 
-diff --git a/crates/machine_discovery/src/acpi/sdt.rs b/crates/machine_discovery/src/acpi/sdt.rs
---- a/crates/machine_discovery/src/acpi/sdt.rs
-+++ b/crates/machine_discovery/src/acpi/sdt.rs
-@@ -66,7 +66,7 @@ pub fn parse_sdt_header(bytes: &[u8]) -> Result<SdtHeader, AcpiError> {
+diff --git a/src/acpi/sdt.rs b/src/acpi/sdt.rs
+--- a/src/acpi/sdt.rs
++++ b/src/acpi/sdt.rs
+@@ -62,7 +62,7 @@ pub fn parse_sdt_header(bytes: &[u8]) -> Result<SdtHeader, AcpiError> {
          return Err(AcpiError::Truncated);
      }
      let length = u32(bytes, 4);

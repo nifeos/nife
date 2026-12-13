@@ -4,11 +4,10 @@ The defect: the mask keeps minutes at or after `after` rather than strictly afte
 
 Expected to fail: the harness's `assert!((t as i32) > after)`, where `t == after`.
 
-diff --git a/crates/timetable/src/recurrence.rs b/crates/timetable/src/recurrence.rs
-index e0cdeb116..4ee768a51 100644
---- a/crates/timetable/src/recurrence.rs
-+++ b/crates/timetable/src/recurrence.rs
-@@ -277,7 +277,7 @@ pub fn next_time(hours: u32, minutes: u64, after: i32) -> Option<u16> {
+diff --git a/src/recurrence.rs b/src/recurrence.rs
+--- a/src/recurrence.rs
++++ b/src/recurrence.rs
+@@ -297,7 +297,7 @@ pub fn next_time(hours: u32, minutes: u64, after: i32) -> Option<u16> {
              } else if floor >= 59 {
                  0
              } else {

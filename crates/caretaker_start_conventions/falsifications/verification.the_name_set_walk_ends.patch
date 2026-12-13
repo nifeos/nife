@@ -4,10 +4,9 @@ The defect: `nameset::iter` never drops the record it read, so the walk yields t
 
 Expected to fail: the unwinding assertion of the walk's loop.
 
-diff --git a/crates/caretaker_start_conventions/src/nameset.rs b/crates/caretaker_start_conventions/src/nameset.rs
-index 675539380d..648aac9585 100644
---- a/crates/caretaker_start_conventions/src/nameset.rs
-+++ b/crates/caretaker_start_conventions/src/nameset.rs
+diff --git a/src/nameset.rs b/src/nameset.rs
+--- a/src/nameset.rs
++++ b/src/nameset.rs
 @@ -178,7 +178,7 @@ impl<'a> Iterator for Names<'a> {
          };
          self.at += 2 + name.len();

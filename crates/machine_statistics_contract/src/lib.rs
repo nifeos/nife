@@ -528,7 +528,7 @@ mod verification {
     /// its word.** Over every page: a refusal exactly when the magic word differs, `OtherVersion`
     /// exactly when only its last byte does, and otherwise each header field and each cpu field
     /// equals its word, with `online` the nonzero test of the first word of the line.
-    /// Falsification: replayable `crates/machine_statistics_contract/falsifications/verification.the_reader_admits_exactly_the_pages_it_names.patch`
+    /// Falsification: replayable `falsifications/verification.the_reader_admits_exactly_the_pages_it_names.patch`
     #[kani::proof]
     #[kani::unwind(10)]
     fn the_reader_admits_exactly_the_pages_it_names() {
@@ -563,7 +563,7 @@ mod verification {
 
     /// **Every accessor of a snapshot of any admitted page returns without panicking**, and the
     /// byte totals saturate where the product would overflow.
-    /// Falsification: replayable `crates/machine_statistics_contract/falsifications/verification.every_reading_is_total_over_an_admitted_page.patch`
+    /// Falsification: replayable `falsifications/verification.every_reading_is_total_over_an_admitted_page.patch`
     #[kani::proof]
     #[kani::unwind(10)]
     fn every_reading_is_total_over_an_admitted_page() {
@@ -579,7 +579,7 @@ mod verification {
 
     /// **A built header followed by zeroes reads back as an empty page**: the frame size and tick
     /// rate it was built with, no online cpu, every total zero.
-    /// Falsification: replayable `crates/machine_statistics_contract/falsifications/verification.a_built_header_reads_back_as_an_empty_page.patch`
+    /// Falsification: replayable `falsifications/verification.a_built_header_reads_back_as_an_empty_page.patch`
     #[kani::proof]
     #[kani::unwind(10)]
     fn a_built_header_reads_back_as_an_empty_page() {

@@ -5,11 +5,10 @@ no longer gains a whole position and a later stack can start on the earlier stac
 
 Expected to fail: `assert!(clock(last + gap) > clock(last))`.
 
-diff --git a/crates/network_stack/src/ephemeral_port.rs b/crates/network_stack/src/ephemeral_port.rs
-index 4ff507d82..f8e4120f6 100644
---- a/crates/network_stack/src/ephemeral_port.rs
-+++ b/crates/network_stack/src/ephemeral_port.rs
-@@ -75,7 +75,7 @@ impl Default for Cursor {
+diff --git a/src/ephemeral_port.rs b/src/ephemeral_port.rs
+--- a/src/ephemeral_port.rs
++++ b/src/ephemeral_port.rs
+@@ -91,7 +91,7 @@ impl Default for Cursor {
  
  /// The clock's position at `milliseconds`.
  fn clock(milliseconds: u64) -> u64 {

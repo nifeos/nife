@@ -8,9 +8,9 @@ before the claim clears that live object's pin.
 Expected to fail: the harness's `assert!(refused, "a creation landed in a closing subtree")`,
 after any state with room under every ceiling.
 
-diff --git a/crates/memory_regions/src/table/region_table.rs b/crates/memory_regions/src/table/region_table.rs
---- a/crates/memory_regions/src/table/region_table.rs
-+++ b/crates/memory_regions/src/table/region_table.rs
+diff --git a/src/table/region_table.rs b/src/table/region_table.rs
+--- a/src/table/region_table.rs
++++ b/src/table/region_table.rs
 @@ -201,7 +201,7 @@ impl<const N: usize> RegionTable<N> {
              let Some(r) = self.table.get(at) else {
                  return false;

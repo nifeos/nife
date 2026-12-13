@@ -13,10 +13,10 @@ Expected to fail: `assert!(!Ia32e::is_block(Ia32e::table_entry(physical_address)
 The `Vtd` format next door encodes its own tables separately and is unaffected, which is why
 this record names the `Ia32e` harness only.
 
-diff --git a/crates/page_tables/src/x86_64.rs b/crates/page_tables/src/x86_64.rs
---- a/crates/page_tables/src/x86_64.rs
-+++ b/crates/page_tables/src/x86_64.rs
-@@ -133,7 +133,7 @@
+diff --git a/src/x86_64.rs b/src/x86_64.rs
+--- a/src/x86_64.rs
++++ b/src/x86_64.rs
+@@ -172,7 +172,7 @@ impl PageFormat for Ia32e {
      fn table_entry(physical_address: u64, _level: usize) -> u64 {
          // Maximally permissive, because x86 ANDs the levels together and the leaf must be able to
          // grant anything. See notes/paging.md for what that trades away.

@@ -19,7 +19,7 @@ const PROVED_BYTES: usize = 8;
 /// The table is derived by `const` evaluation from the polynomial, which is a second place a
 /// bug can hide and one no amount of testing against real disks would find: a wrong table that
 /// happened to be self-consistent would round-trip our own output perfectly.
-/// Falsification: replayable `crates/globally_unique_id_partition_table/falsifications/verification.crc32_matches_its_bitwise_definition.patch`
+/// Falsification: replayable `falsifications/verification.crc32_matches_its_bitwise_definition.patch`
 #[kani::proof]
 #[kani::unwind(9)]
 fn crc32_matches_its_bitwise_definition() {
@@ -35,7 +35,7 @@ fn crc32_matches_its_bitwise_definition() {
 /// quantifies over the table. It is true for a reason (an error burst shorter than the 32-bit
 /// polynomial is always detected) and the reason is exactly the sort of thing worth checking
 /// rather than citing.
-/// Falsification: replayable `crates/globally_unique_id_partition_table/falsifications/verification.a_single_byte_change_always_changes_the_crc.patch`
+/// Falsification: replayable `falsifications/verification.a_single_byte_change_always_changes_the_crc.patch`
 #[kani::proof]
 #[kani::unwind(9)]
 fn a_single_byte_change_always_changes_the_crc() {
@@ -56,7 +56,7 @@ fn a_single_byte_change_always_changes_the_crc() {
 /// nothing. That is what makes the property provable over every input at all, and it is why
 /// every rule about whether an entry makes sense lives in
 /// [`PartitionTable`] instead.
-/// Falsification: replayable `crates/globally_unique_id_partition_table/falsifications/verification.an_entry_survives_the_round_trip.patch`
+/// Falsification: replayable `falsifications/verification.an_entry_survives_the_round_trip.patch`
 #[kani::proof]
 #[kani::unwind(129)]
 fn an_entry_survives_the_round_trip() {
@@ -69,7 +69,7 @@ fn an_entry_survives_the_round_trip() {
 ///
 /// This proves the two directions are inverses; the EFI System Partition vector in `guid.rs`'s
 /// tests proves they are the right permutation.
-/// Falsification: replayable `crates/globally_unique_id_partition_table/falsifications/verification.a_guid_survives_the_on_disk_layout.patch`
+/// Falsification: replayable `falsifications/verification.a_guid_survives_the_on_disk_layout.patch`
 #[kani::proof]
 #[kani::unwind(17)]
 fn a_guid_survives_the_on_disk_layout() {
@@ -82,7 +82,7 @@ fn a_guid_survives_the_on_disk_layout() {
 /// The header's layout: nine fields at nine offsets, not a bit lost. It goes through
 /// `encode_fields`/`decode_fields` because a run through the CRC did not finish in 274 seconds;
 /// the halves compose because the CRC field is not one of the nine.
-/// Falsification: replayable `crates/globally_unique_id_partition_table/falsifications/verification.a_headers_fields_survive_the_round_trip.patch`
+/// Falsification: replayable `falsifications/verification.a_headers_fields_survive_the_round_trip.patch`
 #[kani::proof]
 #[kani::unwind(513)]
 fn a_headers_fields_survive_the_round_trip() {
@@ -110,7 +110,7 @@ fn a_headers_fields_survive_the_round_trip() {
 /// were never written back; this is the direction that catches it, because a byte no field
 /// claims comes back zero and a byte two fields claim comes back holding one of them. Together
 /// they say the nine fields **partition** the header's field region.
-/// Falsification: replayable `crates/globally_unique_id_partition_table/falsifications/verification.the_header_fields_partition_the_block.patch`
+/// Falsification: replayable `falsifications/verification.the_header_fields_partition_the_block.patch`
 #[kani::proof]
 #[kani::unwind(513)]
 fn the_header_fields_partition_the_block() {
@@ -126,7 +126,7 @@ fn the_header_fields_partition_the_block() {
 /// most easily got wrong by hand: `last_logical_block_address` is inclusive, so ranges that merely touch do
 /// overlap. Stated as the *definition* (the intersection is non-empty) rather than as the
 /// implementation, so the proof is not the code compared with itself.
-/// Falsification: replayable `crates/globally_unique_id_partition_table/falsifications/verification.overlap_is_exactly_sharing_a_block.patch`
+/// Falsification: replayable `falsifications/verification.overlap_is_exactly_sharing_a_block.patch`
 #[kani::proof]
 fn overlap_is_exactly_sharing_a_block() {
     let a = Entry::new(
@@ -167,7 +167,7 @@ fn overlap_is_exactly_sharing_a_block() {
 /// whatever [`PartitionTable::create`] produces when it succeeds. Stated
 /// over the geometry, since a byte-level harness carries four symbolic CRC chains and does not
 /// finish; `tests/real_disks.rs` proves the bytes for `sgdisk`'s disk size, and this every other.
-/// Falsification: replayable `crates/globally_unique_id_partition_table/falsifications/verification.create_never_lays_out_a_table_parse_would_reject.patch`
+/// Falsification: replayable `falsifications/verification.create_never_lays_out_a_table_parse_would_reject.patch`
 #[kani::proof]
 fn create_never_lays_out_a_table_parse_would_reject() {
     let part = Entry::new(
@@ -222,7 +222,7 @@ fn create_never_lays_out_a_table_parse_would_reject() {
 /// The count is the inclusive range's size, so `0 ..= u64::MAX` holds 2^64 blocks and is not a
 /// `u64`: `None`, as for a reversed range. Stated against 128-bit arithmetic, which cannot
 /// overflow, so the proof is not the code compared with itself.
-/// Falsification: replayable `crates/globally_unique_id_partition_table/falsifications/verification.an_entries_block_count_never_panics_and_is_exact.patch`
+/// Falsification: replayable `falsifications/verification.an_entries_block_count_never_panics_and_is_exact.patch`
 #[kani::proof]
 fn an_entries_block_count_never_panics_and_is_exact() {
     let entry = Entry::new(
@@ -249,7 +249,7 @@ fn an_entries_block_count_never_panics_and_is_exact() {
 /// `a_headers_fields_survive_the_round_trip`; a harness through them as well carries two symbolic
 /// CRCs and did not finish in seventeen minutes. `tests/table.rs` runs the whole round trip at
 /// both block sizes over bytes.
-/// Falsification: replayable `crates/globally_unique_id_partition_table/falsifications/verification.a_backup_header_restores_the_table_it_was_written_from.patch`
+/// Falsification: replayable `falsifications/verification.a_backup_header_restores_the_table_it_was_written_from.patch`
 #[kani::proof]
 fn a_backup_header_restores_the_table_it_was_written_from() {
     let part = Entry::new(types::LINUX_FILESYSTEM, Uuid::from_bytes([7; 16]), 3, 3);
@@ -288,7 +288,7 @@ fn a_backup_header_restores_the_table_it_was_written_from() {
 /// polynomial over 92 symbolic bytes, which is what the split avoids. The rest of the block is
 /// zero: every field these checks read is in the first 92 bytes, and with the whole block symbolic
 /// the harness took 158 seconds against 28. The host tests refuse a nonzero tail byte.
-/// Falsification: replayable `crates/globally_unique_id_partition_table/falsifications/verification.the_header_checks_before_the_crc_are_total.patch`
+/// Falsification: replayable `falsifications/verification.the_header_checks_before_the_crc_are_total.patch`
 #[kani::proof]
 #[kani::unwind(513)]
 fn the_header_checks_before_the_crc_are_total() {
@@ -314,7 +314,7 @@ const PIECES_BYTES: usize = 2;
 /// CRC field read as zero without a scratch block: three pieces through one running CRC equal one
 /// CRC over the joined bytes. The cuts are enumerated rather than symbolic, so each comparison is
 /// between two fixed shapes of one computation and the solver does not search over lengths.
-/// Falsification: replayable `crates/globally_unique_id_partition_table/falsifications/verification.the_header_crc_in_pieces_is_the_crc_of_the_whole.patch`
+/// Falsification: replayable `falsifications/verification.the_header_crc_in_pieces_is_the_crc_of_the_whole.patch`
 #[kani::proof]
 #[kani::unwind(4)]
 fn the_header_crc_in_pieces_is_the_crc_of_the_whole() {
@@ -337,7 +337,7 @@ fn the_header_crc_in_pieces_is_the_crc_of_the_whole() {
 /// itself. The transfer size is concrete because a symbolic 64-bit divisor did not finish in
 /// seventeen minutes; the test `a_span_always_contains_what_was_asked_for` covers other sizes over
 /// a grid, and a zero transfer.
-/// Falsification: replayable `crates/globally_unique_id_partition_table/falsifications/verification.a_span_always_contains_what_was_asked_for.patch`
+/// Falsification: replayable `falsifications/verification.a_span_always_contains_what_was_asked_for.patch`
 #[kani::proof]
 fn a_span_always_contains_what_was_asked_for() {
     for transfer_size_bytes in [1, 3, 512, 4096] {
@@ -376,7 +376,7 @@ fn a_span_contains_what_was_asked_for_at(transfer_size_bytes: u64) {
 /// **`name_utf8` is total and its documented buffer is always enough**, on every 36 code units a
 /// hostile entry can carry, unpaired surrogates included: with 144 bytes it always succeeds and stops
 /// inside the buffer. What it writes is `char::encode_utf8`'s, valid by construction.
-/// Falsification: replayable `crates/globally_unique_id_partition_table/falsifications/verification.a_name_always_decodes_into_its_documented_buffer.patch`
+/// Falsification: replayable `falsifications/verification.a_name_always_decodes_into_its_documented_buffer.patch`
 #[kani::proof]
 #[kani::unwind(37)]
 fn a_name_always_decodes_into_its_documented_buffer() {
@@ -409,7 +409,7 @@ fn any_crc(_bytes: &[u8]) -> u32 {
 /// here, so `the_table_checks_are_total_on_one_entry` and
 /// `the_partition_checks_are_total_on_one_entry` only have to quantify over the rest. The CRC
 /// is a free value, so the comparison with the stored one goes either way.
-/// Falsification: replayable `crates/globally_unique_id_partition_table/falsifications/verification.the_entry_array_check_is_total.patch`
+/// Falsification: replayable `falsifications/verification.the_entry_array_check_is_total.patch`
 #[kani::proof]
 #[kani::unwind(17)]
 #[kani::stub(crate::crc::crc32, any_crc)]
@@ -458,7 +458,7 @@ fn either_answer(_entries: &[u8], _entry_bytes: usize, _header: &Header) -> Resu
 /// replaced by what their own harnesses prove of them: the model checker cannot see through the
 /// moved header that the entry count is one, and with the real checks it unrolls the partition
 /// loops to the bound, which does not finish.
-/// Falsification: replayable `crates/globally_unique_id_partition_table/falsifications/verification.the_table_checks_are_total_on_one_entry.patch`
+/// Falsification: replayable `falsifications/verification.the_table_checks_are_total_on_one_entry.patch`
 #[kani::proof]
 #[kani::unwind(17)]
 #[kani::stub(crate::table::check_entry_array, one_entry_or_refused)]
@@ -487,7 +487,7 @@ fn the_table_checks_are_total_on_one_entry() {
 ///
 /// The third of `parse`'s three bounded harnesses: the one entry and the entry size that
 /// `the_entry_array_check_is_total` lets through, passed as the constants they are.
-/// Falsification: replayable `crates/globally_unique_id_partition_table/falsifications/verification.the_partition_checks_are_total_on_one_entry.patch`
+/// Falsification: replayable `falsifications/verification.the_partition_checks_are_total_on_one_entry.patch`
 #[kani::proof]
 #[kani::unwind(37)]
 fn the_partition_checks_are_total_on_one_entry() {

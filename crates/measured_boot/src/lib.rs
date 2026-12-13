@@ -1189,7 +1189,7 @@ mod verification {
     /// unrunnable, or a different one runnable. Proved for all 2^256 digests rather than the few
     /// the tests hash.
     ///
-    /// Falsification: replayable `crates/measured_boot/falsifications/verification.every_digest_reads_back_as_itself.patch`
+    /// Falsification: replayable `falsifications/verification.every_digest_reads_back_as_itself.patch`
     #[kani::proof]
     #[kani::unwind(72)]
     fn every_digest_reads_back_as_itself() {
@@ -1202,7 +1202,7 @@ mod verification {
     /// refused, never read as a SHA-256, and no input panics. Up to one byte longer than the text
     /// form, so the too-long case is in the space too.
     ///
-    /// Falsification: replayable `crates/measured_boot/falsifications/verification.only_a_labeled_sha256_parses.patch`
+    /// Falsification: replayable `falsifications/verification.only_a_labeled_sha256_parses.patch`
     #[kani::proof]
     #[kani::unwind(73)]
     fn only_a_labeled_sha256_parses() {

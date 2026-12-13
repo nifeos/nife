@@ -7,11 +7,15 @@ the driver would treat a device id the ITS cannot name as one its table covers.
 Expected to fail: the harness's `assert!(entries <= 1 << id_bits)`, at any `id_bits` small enough
 that one page holds more entries than there are ids.
 
-diff --git a/kernel/src/drivers/interrupt_translation_service.rs b/kernel/src/drivers/interrupt_translation_service.rs
---- a/kernel/src/drivers/interrupt_translation_service.rs
-+++ b/kernel/src/drivers/interrupt_translation_service.rs
-@@ -205,3 +205,3 @@
+diff --git a/src/drivers/interrupt_translation_service.rs b/src/drivers/interrupt_translation_service.rs
+--- a/src/drivers/interrupt_translation_service.rs
++++ b/src/drivers/interrupt_translation_service.rs
+@@ -202,7 +202,7 @@ fn flat_table(entry_size_bytes: u64, id_bits: u32, maximum_pages: u64) -> (u64,
+     let pages = (ids * entry_size_bytes)
+         .div_ceil(FRAME_BYTES)
          .clamp(1, maximum_pages);
 -    (pages, (pages * FRAME_BYTES / entry_size_bytes).min(ids))
 +    (pages, pages * FRAME_BYTES / entry_size_bytes)
  }
+ 
+ /// The ITS as brought up.

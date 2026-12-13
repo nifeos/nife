@@ -7,9 +7,9 @@ from a slot near the end, past the data pages.
 Expected to fail: the harness's `assert!(submission.length <= declared.maximum_length())`, on a
 request longer than its slot's maximum.
 
-diff --git a/components/src/usb_transfer_service.rs b/components/src/usb_transfer_service.rs
---- a/components/src/usb_transfer_service.rs
-+++ b/components/src/usb_transfer_service.rs
+diff --git a/src/usb_transfer_service.rs b/src/usb_transfer_service.rs
+--- a/src/usb_transfer_service.rs
++++ b/src/usb_transfer_service.rs
 @@ -423,9 +423,6 @@ fn admit(
          return None;
      }

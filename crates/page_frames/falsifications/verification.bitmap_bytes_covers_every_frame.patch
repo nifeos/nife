@@ -9,11 +9,15 @@ Expected to fail: the harness's `assert!(bitmap_size_bytes(frames) * 8 >= frames
 count not a multiple of eight, where the last few frames have no bit and `get`/`set` index past
 the end of the bitmap.
 
-diff --git a/crates/page_frames/src/lib.rs b/crates/page_frames/src/lib.rs
---- a/crates/page_frames/src/lib.rs
-+++ b/crates/page_frames/src/lib.rs
-@@ -162,3 +162,3 @@
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -162,7 +162,7 @@ impl<'a> PageFrameAllocator<'a> {
+     /// Name: provisional, minted 2026-12-09 (UTC) by lane/bytes-quantity-words.
+     #[must_use]
      pub const fn bitmap_size_bytes(frames: usize) -> usize {
 -        frames.div_ceil(8)
 +        frames / 8
      }
+ 
+     /// How many **whole** frames fit in `span_size_bytes`, truncating a partial frame at the end. For

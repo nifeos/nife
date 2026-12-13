@@ -9,11 +9,10 @@ reclaim")`, for any input that is not quiescent and has both floors under the wa
 kernel that lowers the watermark under a sibling whose pages a peer may still map, and the next
 split hands them out: the use-after-free §13 (capability revocation and untyped reclamation) exists to prevent.
 
-diff --git a/crates/memory_regions/src/watermark.rs b/crates/memory_regions/src/watermark.rs
-index 75e9d797f..c1c1c6ab0 100644
---- a/crates/memory_regions/src/watermark.rs
-+++ b/crates/memory_regions/src/watermark.rs
-@@ -47,7 +47,7 @@
+diff --git a/src/watermark.rs b/src/watermark.rs
+--- a/src/watermark.rs
++++ b/src/watermark.rs
+@@ -65,7 +65,7 @@ pub fn retype_new_watermark(pages: u64, watermark: u64, count: u64) -> Option<u6
  /// revoke finishes is the use-after-free. Never above `watermark`, so a floor that somehow
  /// exceeded it cannot hand out budget the parent never had.
  pub fn coalesced_watermark(watermark: u64, retyped_to: u64, live_to: u64, quiescent: bool) -> u64 {

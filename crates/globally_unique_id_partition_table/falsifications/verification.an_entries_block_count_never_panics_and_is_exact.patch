@@ -5,10 +5,9 @@ so the range `0 ..= u64::MAX` overflows: a panic with overflow checks on, a coun
 them off.
 
 Expected to fail: the arithmetic overflow check in `blocks`, reached through the harness's `blocks` call.
-diff --git a/crates/globally_unique_id_partition_table/src/entry.rs b/crates/globally_unique_id_partition_table/src/entry.rs
-index 9aff667e7..7ecfabc74 100644
---- a/crates/globally_unique_id_partition_table/src/entry.rs
-+++ b/crates/globally_unique_id_partition_table/src/entry.rs
+diff --git a/src/entry.rs b/src/entry.rs
+--- a/src/entry.rs
++++ b/src/entry.rs
 @@ -149,12 +149,10 @@ impl Entry {
      /// range `0 ..= u64::MAX`). [`crate::PartitionTable`] rejects both, so a partition obtained
      /// from a parsed table always has a size.

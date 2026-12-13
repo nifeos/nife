@@ -16,10 +16,10 @@ needs the alignment assertion rather than containment alone.
 The other guard in `grant_pages`, the wrap check, is broken by the `a_grant_the_domain_cannot_
 express_is_refused` record instead, so the two patches are not copies.
 
-diff --git a/crates/page_tables/src/domain.rs b/crates/page_tables/src/domain.rs
---- a/crates/page_tables/src/domain.rs
-+++ b/crates/page_tables/src/domain.rs
-@@ -44,9 +44,6 @@
+diff --git a/src/domain.rs b/src/domain.rs
+--- a/src/domain.rs
++++ b/src/domain.rs
+@@ -47,9 +47,6 @@ impl DirectMemoryAccessRegion {
  /// not mapped: the device reaches less than it was granted, never more. See notes/paging.md, "DMA
  /// domains".
  pub fn grant_pages(r: DirectMemoryAccessRegion) -> Result<u64, MapError> {

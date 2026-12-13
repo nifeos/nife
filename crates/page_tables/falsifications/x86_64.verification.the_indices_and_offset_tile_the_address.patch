@@ -15,11 +15,10 @@ from `virtual_address` for any address whose top and bottom index fields are not
 **The index math is shared and the proof is not.** The `aarch64` and `sv39` records break the
 same default method in `lib.rs` two other ways.
 
-diff --git a/crates/page_tables/src/page_format.rs b/crates/page_tables/src/page_format.rs
-index 476dfcac4..132afbda9 100644
---- a/crates/page_tables/src/page_format.rs
-+++ b/crates/page_tables/src/page_format.rs
-@@ -106,7 +106,7 @@ pub trait PageFormat {
+diff --git a/src/page_format.rs b/src/page_format.rs
+--- a/src/page_format.rs
++++ b/src/page_format.rs
+@@ -125,7 +125,7 @@ pub trait PageFormat {
      /// covers the highest translated bits; each lower level shifts down by 9. Derived from
      /// [`LEVELS`](Self::LEVELS) so it is right for both a 4- and a 3-level walk.
      fn index(virtual_address: u64, level: usize) -> usize {

@@ -20,10 +20,10 @@ makes each ISA state the property itself, so this one defect is caught three
 times over. The `sv39` and `x86_64` records break the same function in two other
 ways, so the three patches are not copies of each other.
 
-diff --git a/crates/page_tables/src/page_format.rs b/crates/page_tables/src/page_format.rs
---- a/crates/page_tables/src/page_format.rs
-+++ b/crates/page_tables/src/page_format.rs
-@@ -45,7 +45,6 @@
+diff --git a/src/page_format.rs b/src/page_format.rs
+--- a/src/page_format.rs
++++ b/src/page_format.rs
+@@ -47,7 +47,6 @@ pub enum Half {
  /// ```
  pub fn is_user_page_virtual_address<F: PageFormat>(virtual_address: u64) -> bool {
      F::is_in_half(Half::Low, virtual_address)

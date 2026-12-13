@@ -12,7 +12,7 @@ const PAGE: u128 = page_tables::PAGE_SIZE as u128;
 /// The claim is stated in `u128`, which cannot wrap here, so the harness does not repeat the
 /// implementation's own expression back to it.
 ///
-/// Falsification: replayable `kernel/falsifications/system_call.proofs.the_run_end_is_exact_and_refuses_exactly_what_does_not_fit.patch`
+/// Falsification: replayable `falsifications/system_call.proofs.the_run_end_is_exact_and_refuses_exactly_what_does_not_fit.patch`
 #[kani::proof]
 fn the_run_end_is_exact_and_refuses_exactly_what_does_not_fit() {
     let va: u64 = kani::any();

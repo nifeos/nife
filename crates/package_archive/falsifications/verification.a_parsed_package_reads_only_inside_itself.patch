@@ -10,11 +10,15 @@ out-of-bounds slice inside `extent`. A header claiming sixty-four members in a 2
 passes the weakened length check and `parse` then indexes a table entry that is not there. This
 is the install path, so the buffer is whatever arrived.
 
-diff --git a/crates/package_archive/src/lib.rs b/crates/package_archive/src/lib.rs
---- a/crates/package_archive/src/lib.rs
-+++ b/crates/package_archive/src/lib.rs
-@@ -250,3 +250,3 @@ impl<'a> Package<'a> {
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -167,7 +167,7 @@ impl<'a> Package<'a> {
+         if count > MAXIMUM_MEMBERS {
+             return Err(Error::TooManyMembers);
          }
 -        let table_end = HEADER_LEN + count * MEMBER_LEN;
 +        let table_end = HEADER_LEN + count;
          if bytes.len() < table_end {
+             return Err(Error::Truncated);
+         }

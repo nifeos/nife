@@ -10,11 +10,15 @@ Expected to fail: the harness's `assert_ne!(asid, 0)`, on any state whose low wo
 and bit 1 clear, where the allocator hands a user address space the kernel's own tag and the TLB
 will serve one the other's memory.
 
-diff --git a/crates/address_space_id/src/lib.rs b/crates/address_space_id/src/lib.rs
---- a/crates/address_space_id/src/lib.rs
-+++ b/crates/address_space_id/src/lib.rs
-@@ -100,3 +100,3 @@ impl Allocator {
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -57,7 +57,7 @@ impl Allocator {
+     pub fn alloc(&mut self) -> Option<u16> {
+         for (i, word) in self.bitmap.iter_mut().enumerate() {
              if *word != u64::MAX {
 -                let bit = word.trailing_ones() as usize;
 +                let bit = word.trailing_zeros() as usize;
                  *word |= 1 << bit;
+                 return Some((i * 64 + bit) as u16);
+             }

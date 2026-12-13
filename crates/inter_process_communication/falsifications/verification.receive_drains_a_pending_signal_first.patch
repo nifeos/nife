@@ -10,11 +10,10 @@ Expected to fail: the harness's `assert!(matches!(outcome, ReceiveVerdict::Signa
 rendezvous, which is the loss this ordering exists to prevent: a signal delivered with nobody
 waiting must not be overtaken by a sender that arrived later.
 
-diff --git a/crates/inter_process_communication/src/rendezvous.rs b/crates/inter_process_communication/src/rendezvous.rs
-index 235692799f..aab3feb339 100644
---- a/crates/inter_process_communication/src/rendezvous.rs
-+++ b/crates/inter_process_communication/src/rendezvous.rs
-@@ -597,11 +597,11 @@ impl<T: Arrival> Rendezvous<T> {
+diff --git a/src/rendezvous.rs b/src/rendezvous.rs
+--- a/src/rendezvous.rs
++++ b/src/rendezvous.rs
+@@ -594,11 +594,11 @@ impl<T: Arrival> Rendezvous<T> {
      /// Name: ratified 2026-11-21 (UTC).
      #[inline(always)]
      pub fn receive(&mut self, me: Unqueued<T>) -> ReceiveVerdict<T> {

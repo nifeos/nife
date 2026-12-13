@@ -26,10 +26,10 @@ longer matched and `--affected-since` reported it stale, as it should. The one-l
 same; only the lines around it moved. CI found it because `--affected-since` follows a diff into
 `crates/`, and the lane's own `--sweep kernel` did not, which is recorded in the milestone's block.
 
-diff --git a/crates/page_tables/src/x86_64.rs b/crates/page_tables/src/x86_64.rs
---- a/crates/page_tables/src/x86_64.rs
-+++ b/crates/page_tables/src/x86_64.rs
-@@ -108,7 +108,7 @@
+diff --git a/src/x86_64.rs b/src/x86_64.rs
+--- a/src/x86_64.rs
++++ b/src/x86_64.rs
+@@ -143,7 +143,7 @@ impl Ia32e {
          // which `arch::x86_64::initialize` sets on every core that offers it; this crate cannot check.
          if flags.is_kernel_executable() {
              bits |= SW_KERNEL_EXEC;

@@ -4,11 +4,10 @@ The defect: a Friday two days before the month's end is not recognised as its la
 
 Expected to fail: the `LastWeekday` `assert_eq!`, at a Friday with a Sunday as the last day.
 
-diff --git a/crates/timetable/src/recurrence.rs b/crates/timetable/src/recurrence.rs
-index e0cdeb116..0d06e4dd5 100644
---- a/crates/timetable/src/recurrence.rs
-+++ b/crates/timetable/src/recurrence.rs
-@@ -196,7 +196,7 @@ pub fn month_day_matches(on: MonthDay, dom: u8, dow: u8, month_len: u8) -> bool
+diff --git a/src/recurrence.rs b/src/recurrence.rs
+--- a/src/recurrence.rs
++++ b/src/recurrence.rs
+@@ -212,7 +212,7 @@ pub(crate) fn month_day_matches(on: MonthDay, dom: u8, dow: u8, month_len: u8) -
          // after a Saturday or a Sunday. So: a weekday, and no weekday before it in the month.
          MonthDay::FirstWeekday => dow < 5 && (dom == 1 || (dom <= 3 && dow == 0)),
          MonthDay::LastWeekday => {

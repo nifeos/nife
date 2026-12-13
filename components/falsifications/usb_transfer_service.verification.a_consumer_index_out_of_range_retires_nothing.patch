@@ -7,9 +7,9 @@ and an index behind the last one moves the consumer backwards.
 Expected to fail: the harness's `assert_eq!(answer.is_ok(), consumer <= 1)`, on a consumer index
 of 2 or more.
 
-diff --git a/components/src/usb_transfer_service.rs b/components/src/usb_transfer_service.rs
---- a/components/src/usb_transfer_service.rs
-+++ b/components/src/usb_transfer_service.rs
+diff --git a/src/usb_transfer_service.rs b/src/usb_transfer_service.rs
+--- a/src/usb_transfer_service.rs
++++ b/src/usb_transfer_service.rs
 @@ -224,13 +224,6 @@ impl TransferService {
  
          let consumer = window.load_index(COMPLETION_CONSUMER_OFFSET_BYTES);

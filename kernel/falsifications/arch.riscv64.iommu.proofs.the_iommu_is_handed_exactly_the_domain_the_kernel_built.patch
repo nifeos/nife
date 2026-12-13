@@ -21,10 +21,10 @@ Expected to fail: `assert!(dc[3] >> 60 == 8, ...)` (MODE, for an unconstrained r
 The sibling harness `no_device_can_reach_another_devices_context` stays green under this
 patch: it never builds a context, only locates one.
 
-diff --git a/kernel/src/arch/riscv64/iommu.rs b/kernel/src/arch/riscv64/iommu.rs
---- a/kernel/src/arch/riscv64/iommu.rs
-+++ b/kernel/src/arch/riscv64/iommu.rs
-@@ -371,7 +371,7 @@
+diff --git a/src/arch/riscv64/iommu.rs b/src/arch/riscv64/iommu.rs
+--- a/src/arch/riscv64/iommu.rs
++++ b/src/arch/riscv64/iommu.rs
+@@ -371,7 +371,7 @@ fn device_context(root: u64, pscid: u16, second: Option<SecondStage>) -> [u64; 8
          DC_TC_V,                          // tc: valid, faults reported (DTF clear)
          iohgatp,                          // iohgatp: the shared second stage, or Bare
          (pscid as u64) << TA_PSCID_SHIFT, // ta

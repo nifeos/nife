@@ -21,10 +21,10 @@ The sibling harness `every_page_between_the_checked_ends_is_itself_a_user_page` 
 green under this patch, which is the honest half of the record: it reasons about a run
 whose two ends are already given, so it never calls this function.
 
-diff --git a/kernel/src/system_call/address_space.rs b/kernel/src/system_call/address_space.rs
---- a/kernel/src/system_call/address_space.rs
-+++ b/kernel/src/system_call/address_space.rs
-@@ -191,7 +191,7 @@
+diff --git a/src/system_call/address_space.rs b/src/system_call/address_space.rs
+--- a/src/system_call/address_space.rs
++++ b/src/system_call/address_space.rs
+@@ -218,7 +218,7 @@ fn address_space_unmap(name: u64, va: u64) -> Result<i64, Error> {
  ///
  /// Name: ratified 2026-11-11 (UTC). Refused `run_end_va` (`va` abbreviates "virtual address").
  pub(super) fn run_end_virtual_address(va: u64, count: u64) -> Option<u64> {

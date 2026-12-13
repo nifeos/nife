@@ -6,10 +6,9 @@ piece alone. Every header this crate writes or checks would carry a CRC that cov
 
 Expected to fail: the harness's `assert_eq!(crc::crc32_pieces(&pieces), whole)`, on any input whose cuts
 leave a nonempty piece before a later one.
-diff --git a/crates/globally_unique_id_partition_table/src/crc.rs b/crates/globally_unique_id_partition_table/src/crc.rs
-index 9d40df3d1..b39714c2a 100644
---- a/crates/globally_unique_id_partition_table/src/crc.rs
-+++ b/crates/globally_unique_id_partition_table/src/crc.rs
+diff --git a/src/crc.rs b/src/crc.rs
+--- a/src/crc.rs
++++ b/src/crc.rs
 @@ -47,7 +47,7 @@ pub fn crc32(bytes: &[u8]) -> u32 {
  pub(crate) fn crc32_pieces(pieces: &[&[u8]]) -> u32 {
      let mut crc = !0u32;

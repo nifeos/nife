@@ -14,9 +14,9 @@ Expected to fail: the arithmetic-overflow check on
 `self.end_bus as u64 - self.start_bus as u64`, and the `assert_eq!(size, 0)` behind
 it.
 
-diff --git a/crates/machine_discovery/src/acpi/mcfg.rs b/crates/machine_discovery/src/acpi/mcfg.rs
---- a/crates/machine_discovery/src/acpi/mcfg.rs
-+++ b/crates/machine_discovery/src/acpi/mcfg.rs
+diff --git a/src/acpi/mcfg.rs b/src/acpi/mcfg.rs
+--- a/src/acpi/mcfg.rs
++++ b/src/acpi/mcfg.rs
 @@ -22,9 +22,6 @@ impl McfgEntry {
      /// Nothing in the MCFG's encoding stops firmware writing `start_bus = 255, end_bus = 0`. Zero
      /// is the honest answer: there is no bus in the range, so no configuration space to map.

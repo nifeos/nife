@@ -6,11 +6,10 @@ only the read count shows it: each step reads the timer the last one fired again
 
 Expected to fail: `assert_eq!(reads, 3, "a pass reads each timer once")` whenever a timer is due.
 
-diff --git a/crates/inter_process_communication/src/timer.rs b/crates/inter_process_communication/src/timer.rs
-index 9719bb2dab..c1c7ee2399 100644
---- a/crates/inter_process_communication/src/timer.rs
-+++ b/crates/inter_process_communication/src/timer.rs
-@@ -231,7 +231,7 @@ impl ExpiryPass {
+diff --git a/src/timer.rs b/src/timer.rs
+--- a/src/timer.rs
++++ b/src/timer.rs
+@@ -240,7 +240,7 @@ impl ExpiryPass {
                  "a step started before resume_at"
              );
              if let Some(target) = t.expire(self.now) {

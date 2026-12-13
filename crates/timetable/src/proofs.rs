@@ -22,7 +22,7 @@ use crate::recurrence::{MonthDay, month_day_matches, next_time, range};
 ///
 /// The polling loop asks `next` after each fire with the fire's own minute, so "strictly later" is
 /// what stops one occurrence firing twice; "listed" is what makes every fire an occurrence.
-/// Falsification: replayable `crates/timetable/falsifications/proofs.a_time_of_day_is_strictly_later_and_listed.patch`
+/// Falsification: replayable `falsifications/proofs.a_time_of_day_is_strictly_later_and_listed.patch`
 #[kani::proof]
 #[kani::unwind(25)]
 fn a_time_of_day_is_strictly_later_and_listed() {
@@ -41,7 +41,7 @@ fn a_time_of_day_is_strictly_later_and_listed() {
 /// **Nothing listed lies between `after` and the answer**, and when there is no answer, nothing
 /// listed lies after `after` in the day at all. Together with the harness above, the answer is the
 /// first listed time strictly later, which is RFC 5545's expansion for one day.
-/// Falsification: replayable `crates/timetable/falsifications/proofs.a_time_of_day_skips_nothing.patch`
+/// Falsification: replayable `falsifications/proofs.a_time_of_day_skips_nothing.patch`
 #[kani::proof]
 #[kani::unwind(25)]
 fn a_time_of_day_skips_nothing() {
@@ -66,7 +66,7 @@ fn dow_of(first: u8, dom: u8) -> u8 {
 /// **`<n><dow>` is the n-th such weekday of the month, and `last <dow>` the last**, checked against
 /// counting them one day at a time. The closed form `(dom - 1) / 7 + 1` is where an off-by-one would
 /// quietly move a monthly job a week.
-/// Falsification: replayable `crates/timetable/falsifications/proofs.an_nth_weekday_is_counted_from_its_month.patch`
+/// Falsification: replayable `falsifications/proofs.an_nth_weekday_is_counted_from_its_month.patch`
 #[kani::proof]
 #[kani::unwind(33)]
 fn an_nth_weekday_is_counted_from_its_month() {
@@ -103,7 +103,7 @@ fn an_nth_weekday_is_counted_from_its_month() {
 /// **The first and last weekdays of a month are what their names say**: a Monday-to-Friday with no
 /// Monday-to-Friday before it, or after it, in the month. The closed forms look at the 1st and at
 /// the month's end only, which is exactly the kind of shortcut that is right for 27 months in 28.
-/// Falsification: replayable `crates/timetable/falsifications/proofs.the_first_and_last_weekdays_are_what_they_say.patch`
+/// Falsification: replayable `falsifications/proofs.the_first_and_last_weekdays_are_what_they_say.patch`
 #[kani::proof]
 #[kani::unwind(33)]
 fn the_first_and_last_weekdays_are_what_they_say() {
@@ -140,7 +140,7 @@ fn the_first_and_last_weekdays_are_what_they_say() {
 /// claim that `from .. to .. by` is one RRULE: BYHOUR times BYMINUTE, a product, equal to the range a
 /// person wrote. A product that also held 17:00, or dropped 09:00, is what the exactness refusals
 /// exist to prevent.
-/// Falsification: replayable `crates/timetable/falsifications/proofs.a_range_is_exactly_its_steps.patch`
+/// Falsification: replayable `falsifications/proofs.a_range_is_exactly_its_steps.patch`
 #[kani::proof]
 #[kani::unwind(62)]
 fn a_range_is_exactly_its_steps() {

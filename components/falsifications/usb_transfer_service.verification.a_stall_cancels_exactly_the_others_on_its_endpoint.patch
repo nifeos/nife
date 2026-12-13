@@ -7,9 +7,9 @@ endpoint cancels every slot in flight on every endpoint.
 Expected to fail: the harness's `assert_eq!((cancelled, count), (expected, expected_count))`, on
 slots in flight on both endpoints.
 
-diff --git a/components/src/usb_transfer_service.rs b/components/src/usb_transfer_service.rs
---- a/components/src/usb_transfer_service.rs
-+++ b/components/src/usb_transfer_service.rs
+diff --git a/src/usb_transfer_service.rs b/src/usb_transfer_service.rs
+--- a/src/usb_transfer_service.rs
++++ b/src/usb_transfer_service.rs
 @@ -384,7 +384,6 @@ impl TransferService {
          let mut oldest: Option<(u64, u8)> = None;
          for (index, state) in self.state.iter().enumerate() {

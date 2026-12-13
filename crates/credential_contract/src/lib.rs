@@ -577,7 +577,7 @@ mod proofs {
     ///
     /// This is the property that lets the credential service's serve loop have no arithmetic in it
     /// that could go wrong. It is also the one an attacker probes first.
-    /// Falsification: replayable `crates/credential_contract/falsifications/proofs.no_request_word_makes_the_parse_read_outside_the_page.patch`
+    /// Falsification: replayable `falsifications/proofs.no_request_word_makes_the_parse_read_outside_the_page.patch`
     #[kani::proof]
     fn no_request_word_makes_the_parse_read_outside_the_page() {
         let page = [0u8; SECRET_OFF + MAXIMUM_SECRET];
@@ -604,7 +604,7 @@ mod proofs {
     /// out is the worst one this contract could permit: a caller holding no credential capability,
     /// or talking to a service that died, reading the kernel's refusal as a successful login. The
     /// host test sweeps a few dozen values around the boundary; this sweeps all of them.
-    /// Falsification: replayable `crates/credential_contract/falsifications/proofs.no_reply_word_but_match_ever_authenticates.patch`
+    /// Falsification: replayable `falsifications/proofs.no_reply_word_but_match_ever_authenticates.patch`
     #[kani::proof]
     fn no_reply_word_but_match_ever_authenticates() {
         let r0: u64 = kani::any();
@@ -622,7 +622,7 @@ mod proofs {
     /// both length fields in encoder and decoder (milestone 213 (a harness that re-implements the
     /// code instead of calling it proves nothing about the code)); the parse proof above catches
     /// that, so weakening it uncovers the wire format. See `nifeos/record:notes/credentials/contract.md`.
-    /// Falsification: replayable `crates/credential_contract/falsifications/proofs.a_request_word_round_trips_every_field.patch`
+    /// Falsification: replayable `falsifications/proofs.a_request_word_round_trips_every_field.patch`
     #[kani::proof]
     fn a_request_word_round_trips_every_field() {
         let operation_in: u64 = kani::any();

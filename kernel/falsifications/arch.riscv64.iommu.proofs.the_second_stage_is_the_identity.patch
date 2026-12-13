@@ -11,10 +11,10 @@ maps guest physical GiB i to physical GiB i")`, for any `index` above 0.
 
 The sibling harnesses stay green under this patch: none of them builds a second-stage leaf.
 
-diff --git a/kernel/src/arch/riscv64/iommu.rs b/kernel/src/arch/riscv64/iommu.rs
---- a/kernel/src/arch/riscv64/iommu.rs
-+++ b/kernel/src/arch/riscv64/iommu.rs
-@@ -393,7 +393,7 @@
+diff --git a/src/arch/riscv64/iommu.rs b/src/arch/riscv64/iommu.rs
+--- a/src/arch/riscv64/iommu.rs
++++ b/src/arch/riscv64/iommu.rs
+@@ -393,7 +393,7 @@ fn second_stage_pointer(root: u64, gscid: u16) -> u64 {
  ///
  /// Name: provisional, minted 2026-12-09 (UTC) by milestone/1068-riscv-msi-page-table-forged.
  fn second_stage_leaf(index: u64) -> u64 {

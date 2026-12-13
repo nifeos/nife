@@ -6,10 +6,9 @@ write-protected medium, or refuse writes to a writable one.
 
 Expected to fail: the harness assertion that the MODE SENSE (10) write-protect bit equals bit 7 of
 byte 3, on any accepted ten-byte-header reply whose bytes 2 and 3 differ in bit 7.
-diff --git a/crates/small_computer_system_interface_commands/src/mode.rs b/crates/small_computer_system_interface_commands/src/mode.rs
-index b6bdee90b9..d2680344db 100644
---- a/crates/small_computer_system_interface_commands/src/mode.rs
-+++ b/crates/small_computer_system_interface_commands/src/mode.rs
+diff --git a/src/mode.rs b/src/mode.rs
+--- a/src/mode.rs
++++ b/src/mode.rs
 @@ -88,7 +88,7 @@ impl ModeParameterHeader {
          Ok(Self {
              mode_data_length_bytes,

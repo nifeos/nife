@@ -22,11 +22,10 @@ The sibling harness `no_stream_can_reach_another_streams_tables` stays green und
 patch, which is the honest half of the record: it is about `table_offset` and never calls
 `context_descriptor`.
 
-diff --git a/kernel/src/arch/aarch64/iommu.rs b/kernel/src/arch/aarch64/iommu.rs
-index 162f477..f7e322b 100644
---- a/kernel/src/arch/aarch64/iommu.rs
-+++ b/kernel/src/arch/aarch64/iommu.rs
-@@ -313,7 +313,7 @@ const fn context_descriptor(ttb: u64, asid: u16) -> [u32; 8] {
+diff --git a/src/arch/aarch64/iommu.rs b/src/arch/aarch64/iommu.rs
+--- a/src/arch/aarch64/iommu.rs
++++ b/src/arch/aarch64/iommu.rs
+@@ -478,7 +478,7 @@ const fn context_descriptor(ttb: u64, asid: u16) -> [u32; 8] {
              | (1 << 14)              // A: and abort the faulting transaction
              | ((asid as u32) << 16),
          ttb as u32 & 0xffff_fff0, //  TTB0[31:4]; the low flag bits stay zero

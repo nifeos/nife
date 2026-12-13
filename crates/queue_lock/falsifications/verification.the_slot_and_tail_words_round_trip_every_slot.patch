@@ -6,11 +6,10 @@ says nobody is in line and the fast path lets a newcomer past it.
 
 Expected to fail: the harness's `assert_ne!(tail_word(slot), 0)`, at slot 0.
 
-diff --git a/crates/queue_lock/src/lib.rs b/crates/queue_lock/src/lib.rs
-index 8cc28a645d..a602cf2a60 100644
---- a/crates/queue_lock/src/lib.rs
-+++ b/crates/queue_lock/src/lib.rs
-@@ -149,7 +149,7 @@ const fn word_slot(word: usize) -> Option<usize> {
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -131,7 +131,7 @@ const fn word_slot(word: usize) -> Option<usize> {
  /// cannot overflow.
  #[inline(always)]
  const fn tail_word(slot: usize) -> usize {

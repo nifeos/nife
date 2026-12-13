@@ -302,7 +302,7 @@ mod verification {
     /// **Every operation preserves the invariant.** One symbolic operation from an arbitrary valid
     /// state: signal (with an arbitrary word and an arbitrary binding verdict), wait, try-wait, or
     /// remove a waiter.
-    /// Falsification: replayable `crates/inter_process_communication/falsifications/notification.verification.every_operation_preserves_the_invariant.patch`
+    /// Falsification: replayable `falsifications/notification.verification.every_operation_preserves_the_invariant.patch`
     #[kani::proof]
     #[kani::unwind(3)]
     fn every_operation_preserves_the_invariant() {
@@ -333,7 +333,7 @@ mod verification {
 
     /// **A signal loses no bit.** Whatever was pending plus what was signaled ends up either in
     /// the word or in the delivery, exactly: `delivered | word_after == word_before | bits`.
-    /// Falsification: replayable `crates/inter_process_communication/falsifications/notification.verification.a_signal_loses_no_bit.patch`
+    /// Falsification: replayable `falsifications/notification.verification.a_signal_loses_no_bit.patch`
     #[kani::proof]
     fn a_signal_loses_no_bit() {
         let mut w = N::new();
@@ -352,7 +352,7 @@ mod verification {
     /// **A signal wakes the waiter when there is one, and only then**, and with exactly that
     /// waiter; the bound receiver is reached only when nobody waits on the notification itself.
     /// §101's order, rule 1 before rule 2.
-    /// Falsification: replayable `crates/inter_process_communication/falsifications/notification.verification.a_waiter_is_woken_before_the_bound_receiver.patch`
+    /// Falsification: replayable `falsifications/notification.verification.a_waiter_is_woken_before_the_bound_receiver.patch`
     #[kani::proof]
     fn a_waiter_is_woken_before_the_bound_receiver() {
         let mut w = N::new();
@@ -384,7 +384,7 @@ mod verification {
     /// **A wait blocks exactly when the word is zero, and a word it returns is non-zero and
     /// cleared.** So `WAIT` never returns an empty word, which is what lets zero mean "nothing"
     /// from `POLL`.
-    /// Falsification: replayable `crates/inter_process_communication/falsifications/notification.verification.a_wait_returns_a_nonzero_word_or_blocks.patch`
+    /// Falsification: replayable `falsifications/notification.verification.a_wait_returns_a_nonzero_word_or_blocks.patch`
     #[kani::proof]
     fn a_wait_returns_a_nonzero_word_or_blocks() {
         let (mut w, mut me) = (N::new(), N::new());

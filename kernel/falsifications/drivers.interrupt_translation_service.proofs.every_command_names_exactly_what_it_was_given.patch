@@ -8,11 +8,15 @@ test never reaches the half that does not exist.
 
 Expected to fail: the harness's `assert!(mapd[1] == u64::from(event_bits - 1))`.
 
-diff --git a/kernel/src/drivers/interrupt_translation_service.rs b/kernel/src/drivers/interrupt_translation_service.rs
---- a/kernel/src/drivers/interrupt_translation_service.rs
-+++ b/kernel/src/drivers/interrupt_translation_service.rs
-@@ -153,3 +153,3 @@
+diff --git a/src/drivers/interrupt_translation_service.rs b/src/drivers/interrupt_translation_service.rs
+--- a/src/drivers/interrupt_translation_service.rs
++++ b/src/drivers/interrupt_translation_service.rs
+@@ -150,7 +150,7 @@ const INVALIDATE_ALL: u64 = 0x0d;
+ fn map_device(device: u32, event_bits: u32, table: u64) -> [u64; 4] {
+     [
          MAP_DEVICE | u64::from(device) << 32,
 -        u64::from(event_bits - 1) & 0x1f,
 +        u64::from(event_bits) & 0x1f,
          VALID | (table & 0x000f_ffff_ffff_ff00),
+         0,
+     ]
