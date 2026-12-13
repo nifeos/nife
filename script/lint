@@ -2608,9 +2608,9 @@ def _security_audits():
     return len(re.findall(r'^\| \d{4}-\d\d-\d\d \| security \|.*\]\(', text, re.M))
 
 
-# The unsafe census (milestone 134), raised by calef on 2026-08-18 as one question: "how much
-# unsafe code is there in a code base, and is that something we should be monitoring and driving in
-# a particular direction over time?" A standalone census would have answered it with another
+# The unsafe census (milestone 134), raised on 2026-08-18 as one question: how much
+# unsafe code is there in a code base, and is that something to monitor and drive in
+# a particular direction over time. A standalone census would have answered it with another
 # one-time number nobody re-takes, which is the failure this milestone exists to fix, so it is a
 # derivation here instead. See nifeos/record:notes/register-of-measures.md and nifeos/record:notes/unsafe-obligations.md.
 #
@@ -3787,8 +3787,8 @@ python3 helpers/house_style.py --check
 echo "==> §298 (a document states what is in force now), calef 2026-10-13"
 # lint-scope: both
 # lint-quick
-# calef ruled on 2026-10-13 (UTC): "We do not need the history in the text. That is what revision
-# control is for." helpers/history_ratchet.py counts the phrases that only a document's own history
+# Ruled 2026-10-13 (UTC): the history stays out of the text, because revision
+# control holds it. helpers/history_ratchet.py counts the phrases that only a document's own history
 # uses (supersede, "used to say", "was ... until" a date, "renamed from", "moved from" a document,
 # a Timeline heading, a history appendix) in Markdown, fails a count over its ceiling, and fails a
 # branch that adds any net against its merge base. Records of an event are out of scope: a
@@ -4104,13 +4104,13 @@ echo "==> em-dashes"
 # can be self-consistent without an exemption, and an exemption would be a hole someone later widens.
 #
 # **A blockquote line is quoted material, not the author's prose, and the rule does not reach it**
-# (calef, 2026-09-22: *"Quotes violating our style rules is acceptable. But not our own prose."*).
+# (ruled 2026-09-22: a quotation that violates the style rules is acceptable, and the tree's own prose is not).
 # This is a statement about what the rule was always for rather than a hole in it. The rule exists
 # so prose here reads as a person wrote it, and a quotation is by definition not the quoter's
 # writing; a tree that cannot reproduce a source's punctuation has to paraphrase it, and
 # paraphrasing a quotation is the failure this tree fears most. It is deliberately NOT an exemption
 # for any file, directory or corpus: a lane proposed exactly that, one exclusion per gate for the
-# review transcripts it had gathered, and calef refused it (*"I don't want to change the style rules"*)
+# review transcripts it had gathered, and the ruling refused it, since the style rules do not change,
 # because a rule with an exception per corpus is a list. This clause has no corpus in it and applies
 # to every file forever.
 #

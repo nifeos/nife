@@ -137,7 +137,7 @@ def located(target):
 # 0043-clock-authority.md's own first line, with no need to parse a 5,000-line document to find where
 # §43 begins and §44 starts.
 # A lettered citation (`milestone 16b`, `19d`) names a part of a record, never a file of its own:
-# the roadmap refuses lettered block files (calef, 2026-10-18 UTC: "Yes, please"), so its gloss is
+# the roadmap refuses lettered block files (ruled 2026-10-18 UTC), so its gloss is
 # read against the parent block, which is where the part is described.
 def load(subdir, pattern):
     d = os.path.join(RECORD, "design", subdir)
@@ -530,7 +530,7 @@ def blank_fenced_blocks(raw):
 # ==============================================================================================
 #
 # `script/citations --ratchet [base]` reads the DIFF against the merge base, not the tree. It is
-# milestone 444, on calef's ruling of 2026-09-19 ("add the gloss ratchet"), and it is the answer to
+# milestone 444, on the ruling of 2026-09-19 to add the gloss ratchet, and it is the answer to
 # the standing objection in notes/citations.md, which is about a SWEEP rather than about the rule:
 # requiring a gloss on the first mention of each number in each file means 2,911 sites, every one of
 # which has to be read to know what its author meant. A ratchet reads nothing retroactively, writes
@@ -849,7 +849,7 @@ if mode == "--ratchet":
     # touches hundreds of lines whose citations are older than the sweep. Both sides are compared
     # with `**` removed, so the sweep does not owe a gloss to every sentence it unbolds.
     #
-    # **A line whose only edit is a record file's zero padding is not added prose either** (calef,
+    # **A line whose only edit is a record file's zero padding is not added prose either** (ruled
     # 2026-10-07 UTC: numbered files in design/decisions/ and design/roadmap/ carry four digits).
     # `46-foo.md` and `0046-foo.md` name the same record, and a relative link such as `(46-foo.md)`
     # has no `/` for the path-pair rule above to see, while most absolute ones occur once and miss

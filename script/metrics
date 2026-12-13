@@ -255,8 +255,8 @@ WEEK_NOTES_PATH = DATA_DIR / 'week-notes.csv'
 # provisional (lane maintainer/debt-paydown-share-chart, 2026-10-11 UTC).
 DEBT_PAYDOWN_PATH = DATA_DIR / 'merged-pull-requests.csv'
 
-# How long a merge-group build takes (calef, 2026-10-11 UTC: "a graph that tells me how long a PR
-# build takes against a lid of 20 minutes broken down by each job"): one row per green build and
+# How long a merge-group build takes (ruled 2026-10-11 UTC: a graph of how long a PR
+# build takes against a lid of 20 minutes, broken down by each job): one row per green build and
 # one per job in it, written by `helpers/ci_job_times.py update`. Read from the working tree for the
 # queue file's reason. File name provisional (maintainer/build-time-chart).
 CI_BUILDS_PATH = DATA_DIR / 'ci-builds.csv'
@@ -301,7 +301,7 @@ NAME_STATUSES = name_provenance.STATUSES
 # file, because `.github/workflows/metrics.yml` runs it on a GitHub runner where none of that
 # exists. A trailer-based series can live here. A token-based one cannot.
 #
-# **Every commit falls in exactly one of four buckets, and the sum is checked** (calef,
+# **Every commit falls in exactly one of four buckets, and the sum is checked** (ruled
 # 2026-09-24). `attributed` (a trailer, counted per model), `unattributed` (authored, no trailer),
 # `merge`, and `claim` (an empty commit). `models_by_week` asserts that the four add up to the
 # week's whole commit count, and
@@ -510,8 +510,8 @@ MEASURES = [
     # gate's own measure (`passive_voice_counts` below).
     # File, column and chart names provisional, minted 2026-10-13 (UTC) by lane/ratchet-metrics;
     # notes/register-of-measures/ratchet-debt.md defines them.
-    # §213 rule 6 (calef, 2026-10-25 UTC: "a metric graph of the passive voice in the tree so that
-    # we can drive it down over time"), by `passive_voice_counts` below. File, column and chart
+    # §213 rule 6 (ruled 2026-10-25 UTC: a metric graph of the passive voice in the tree, so that
+    # it can be driven down over time), by `passive_voice_counts` below. File, column and chart
     # names provisional, minted 2026-10-25 (UTC) by milestone/952-a-passive-voice-ratchet.
     ('passive-voice', ['passives_total', 'passive_prose_words', 'passives_per_1000']),
     # §277's ratchet the same way, through `line_citations.file_hits`, with the week's own ceiling.
@@ -731,8 +731,8 @@ _INDEX_ROW = re.compile(r'^\|\s*(\d+)\s*\|\s*([A-Z][A-Z0-9 _-]*?)\s*\|')
 # Built date (the `**Built:**` line under `## Index row`), so the fields these two metrics want are
 # in the tree one file per milestone.
 #
-# **`design/roadmap/README.md` is never read** (calef, 2026-09-24: *"There need not be a check the
-# file for milestone status at all because it cannot be found there any longer."*). Until that day
+# **`design/roadmap/README.md` is never read** (ruled 2026-09-24: no check reads the
+# file for milestone status at all, because it cannot be found there any longer). Until that day
 # this preferred the README's index table wherever one existed, on the argument that a past week
 # should be counted the way its reader counted it. Measured when the preference was removed, it
 # bought nothing: a backfill from the blocks alone reproduced every `milestones.csv` and
@@ -2817,8 +2817,7 @@ def series_of(rows, weeks, columns, scale=1.0, hues=None):
 
 # The model charts draw one labelled series per model in MODEL_SLUGS, in family order, so that a
 # model which starts signing commits is named on the chart the week it appears instead of being
-# folded into a grey band (calef, 2026-10-03 UTC: "What are the other models in W40? Can we label
-# them?"; 302 commits of 730 sat in `other models`). The label is derived from the slug
+# folded into a grey band (ruled 2026-10-03 UTC: label the other models in W40; 302 commits of 730 sat in `other models`). The label is derived from the slug
 # (`sonnet_5_5` is `Sonnet 5.5`), so only the colour needs a row here, and a slug in MODEL_SLUGS
 # with no row is a SystemExit at import rather than a hidden band: the same loud-not-quiet rule as
 # MODEL_TRAILERS. `other_models` stays out of this table; it is the one bucket that means "a name
