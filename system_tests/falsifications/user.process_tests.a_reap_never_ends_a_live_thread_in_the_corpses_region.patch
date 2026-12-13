@@ -3,20 +3,28 @@ Falsifies `system_tests::user::process_tests::a_reap_never_ends_a_live_thread_in
 Architecture: aarch64, riscv64, x86_64
 
 The defect: the check that runs before a supervised reap changes anything takes a resident that
-can still be scheduled, so the refusal comes from the refuse phase instead, after it has armed the
-kill on that resident and ended its process.
+can still be scheduled, whether or not a core is standing on it, so the refusal comes from the
+refuse phase instead, after it has armed the kill on that resident and ended its process. The
+suite boots more than one core, so the spinner is usually running on a core of its own when the
+reap looks; a defect that kept the `standing` refusal ahead of the run state never reached it.
 
 Expected to fail: "a refused REAP ended the live thread in the corpse's region".
 
 diff --git a/kernel/src/sched/region_reaping.rs b/kernel/src/sched/region_reaping.rs
+index ff4a6dbd59..b19829063d 100644
 --- a/kernel/src/sched/region_reaping.rs
 +++ b/kernel/src/sched/region_reaping.rs
-@@ -497,7 +497,7 @@ const fn collect_takes(
-         return false;
-     }
+@@ -590,11 +590,9 @@ const fn collect_takes(
+     wake_pending: bool,
+     resident: bool,
+ ) -> bool {
+-    if standing {
+-        return false;
+-    }
      match state {
 -        State::Ready | State::Running => false,
 +        State::Ready | State::Running => resident,
++        _ if standing => false,
          State::Blocked => killed && (resident || !wake_pending),
          State::Embryo | State::Finished | State::Dead => true,
      }
