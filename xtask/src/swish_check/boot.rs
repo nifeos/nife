@@ -1404,6 +1404,14 @@ fn type_one_line(
                 "`{line}` never said it was running under supervision ({SWISH_CHECK_RUNNING:?})"
             ));
         }
+        // A line whose `^C` comes late waits for the job's cue, then the pause, so the parent has
+        // seen many beats end with no `^C` (nifeos/nife#4811).
+        if let Some((_, cue, milliseconds)) = INTERRUPTED_LATE.iter().find(|(l, _, _)| *l == line) {
+            if !console.wait_after(at, cue, line_seconds) {
+                return Err(format!("`{line}` never printed {cue:?}"));
+            }
+            std::thread::sleep(Duration::from_millis(*milliseconds));
+        }
         // ETX, the byte a terminal sends for `^C`, with no newline: the line editor acts on
         // it the moment it arrives.
         if stdin.write_all(&[0x03]).is_err() || stdin.flush().is_err() {
