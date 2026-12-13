@@ -1507,9 +1507,9 @@ mod tests {
             },
         );
         // A boot shell's child (label 3), and that child's own child (label 5).
-        assert!(spawn.hold_child(3, (PARENT_RESULTS, 0), false));
+        assert!(spawn.hold_child(3, (PARENT_RESULTS, 0), false, 0));
         spawn.fill_child(3, CHILD_RESULTS);
-        assert!(spawn.hold_child(5, (CHILD_RESULTS, shell_request_badge(3)), false));
+        assert!(spawn.hold_child(5, (CHILD_RESULTS, shell_request_badge(3)), false, 0));
 
         // The boot shell's own request in hand: nothing is a parent releasing.
         spawn.serving = 0;
