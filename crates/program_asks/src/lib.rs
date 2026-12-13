@@ -1,8 +1,8 @@
 //! **`program_asks`**: what a packaged program's manifest note asks the owner for, as the grant
-//! record's vocabulary ([`installed_programs::Granted`]): the process domain, then the machine
-//! statistics, then the network, then the service ask of note version 3, then each resolver zone.
-//! Two readers check these asks against one approval file, so the reading is a crate and not a
-//! copy (AGENTS.md rule 7): the progenitor's install (`system_initializer`) and `cargo xtask
+//! record's vocabulary ([`installed_programs::Granted`]): the process domain, the machine
+//! statistics, the network, the service ask of note version 3, then each resolver zone. Two
+//! readers check these asks against one approval file, so the reading is a crate and not a copy
+//! (AGENTS.md rule 7): the progenitor's install (`system_initializer`) and `cargo xtask
 //! base-image`'s composition (milestone 909 (basalt composes the bootable image from its
 //! packages) item 3) both call this one.
 //!
