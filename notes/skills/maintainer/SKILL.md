@@ -115,9 +115,8 @@ senior lane picks its model in this order:
 
 1. Decide whether the trial excludes the lane. "EXCLUDED LANES" in nifeos/agent_workflow's
    [`script/senior_model`](https://github.com/nifeos/agent_workflow/blob/main/script/senior_model)
-   lists the lanes it excludes (security, wire formats and layouts, upstream, publishing,
-   `needs-architect`) and leaves this call to the launcher. An excluded lane runs on Opus, and its
-   arm is `excluded`.
+   lists the lanes it excludes and leaves this call to the launcher. An excluded lane runs on Opus,
+   and its arm is `excluded`.
 2. Mint the lane's agent UUID with nifeos/agent_workflow's `script/agent_id new --parent <your uuid>
    --line`, which prints the brief's first line.
 3. Choose the lane's kind, `kernel`, `crates` or `tooling`, by what its diff will change. The
@@ -130,9 +129,14 @@ senior lane picks its model in this order:
    when it ends, as the "Report" section of its definition says.
 
 When the lane ends, fill the two cells it leaves empty in its row, because only its launcher sees
-its usage: `limit_share` and `api_usd`, in the units the log's own description gives. Take both
-from the usage the harness reports for the lane, summed over its launch and every resume. The
-lane's `notes` cell already carries the usage of the juniors and reviewers it launched. Change the
+its usage: `limit_share` and `api_usd`, in the units the log's own description gives. The two
+cells hold the senior's own usage, as the harness reports it for the lane, summed over its launch
+and every resume. They do not hold the lane's total: the `notes` cell carries the usage of every
+junior and reviewer the lane launched, `rework_links` the later lanes that fixed its escaped
+defects, and the trial's analysis adds both to reach the total cost that nifeos/agent_workflow#60
+measures. How a token count is converted into a share of the weekly limit and into US dollars is
+not yet settled; nifeos/agent_workflow#87 (how a lane's token count becomes `limit_share` and
+`api_usd`) tracks it. Change the
 row with one `sed -i` on that line, never in an editor held open. `sed -i` replaces the file, so a
 row another lane appends while it runs is lost: the window is short but not closed, and
 nifeos/agent_workflow#75 (lanes and the launcher write under one lock) tracks closing it. The
