@@ -185,8 +185,7 @@ pub fn boot(
         spawn_channels(
             &w,
             chan,
-            kept,
-            session_ledger,
+            (kept, session_ledger),
             devices,
             p.sink_elf.is_some().then_some(term_sink),
             (fs, mounted_tree),
@@ -359,8 +358,7 @@ fn start_undertaker(own_ut: u64, reaper_elf: &static_elf::Elf<'static>, chan: Sp
 fn spawn_channels(
     w: &Wiring,
     chan: SpawnChannel,
-    kept: Kept,
-    session_ledger: SessionLedger,
+    (kept, session_ledger): (Kept, SessionLedger),
     devices: DeviceServices,
     term_sink: Option<u64>,
     (fs, mounted_tree): (Option<Fs>, Option<MountedTreeGrant>),
