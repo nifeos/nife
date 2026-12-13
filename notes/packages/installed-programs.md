@@ -49,7 +49,7 @@ unreadable, refuses the rollback.
 ## The answered line
 
 An `answered` line says how the owner gave the generation's answer, one line after the rows
-and pointers (milestone 911). It says `answered console` when the owner's console answered, or
+and pointers (milestone 911 (scripted installs grant only what the owner's approval file allows)). It says `answered console` when the owner's console answered, or
 `answered approval <name> sha256:<64 hex>` when the answer came from an approval file: the
 console's own `--approved <file>`, a delegated holder's request, or basalt's composition against
 the image's file. The name and digest are the approval's as the store binds it. The line answers the audit
