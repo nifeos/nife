@@ -209,11 +209,6 @@ fn a_squatter_at_a_shared_stack_endpoint_cannot_capture_the_clients_traffic() {
     // Now the honest exchange, while the squatter watches its page.
     crate::sched::ipc_send(go, [1, 0, 0]);
     let verdict = next_report(client, "TFTP client");
-    assert_eq!(
-        verdict[0], NET_CLIENT_OK,
-        "the honest client's exchange failed while the squatter held the same stack: {:#x}",
-        verdict[0]
-    );
     crate::sched::ipc_send(stop, [1, 0, 0]);
     let saw = next_report(squatter, "squatter (final)");
     assert_eq!(
@@ -222,6 +217,11 @@ fn a_squatter_at_a_shared_stack_endpoint_cannot_capture_the_clients_traffic() {
          {:#x}). A second client of the stack, holding nothing but its front door, read another \
          client's exchange.",
         saw[1],
+    );
+    assert_eq!(
+        verdict[0], NET_CLIENT_OK,
+        "the honest client's exchange failed while the squatter held the same stack: {:#x}",
+        verdict[0]
     );
     held.release_or_fail("the squatter net test's clients");
     crate::sched::reclaim_region(endpoint_region)
