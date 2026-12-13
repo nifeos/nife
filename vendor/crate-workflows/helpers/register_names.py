@@ -400,6 +400,7 @@ pub struct PhysicalMemoryAddress(u64);
 pub const CPU_VIRTUAL_FRAME_ADDRESS: u64 = 0;
 pub const RELATIVE_ADDRESS_OFFSETS: u64 = 0;
 pub fn bus_address() -> u64 { 0 }
+pub fn child_unit_address() -> u64 { 0 }
 pub struct Key { address_space: u32 }
 pub struct AddressSpace;
 pub const ADDRESS_SPACE: u32 = 0;
@@ -461,6 +462,12 @@ pub const CARD_DETECT_BIT: u32 = 1;
         failed += 1
         print('register_names selftest: without `bus` in [address_qualifiers] a bus address '
               f'name must be refused, but only {refused} were', file=sys.stderr)
+    # A unit address (Devicetree Specification, release 0.4, section 2.2.1) is a qualified
+    # address; `child_unit_address` passes while the bare `address` still fails (`got` above).
+    if 'fn child_unit_address' in got or 'fn address' not in got:
+        failed += 1
+        print('register_names selftest: `child_unit_address` must pass and `address` must fail',
+              file=sys.stderr)
     return failed
 
 

@@ -182,15 +182,15 @@ and priced it is notes/redoxfs-audit.md).
   `script/vendor-verify` asks the different question those cannot: not "does it still build" but
   "is this tree what we say it is".
 
-## crate-workflows, at upstream commit 56437ded32a6
+## crate-workflows, at upstream commit feb8a2a7d7a3
 
 The naming gates every repository shares, from `partsfoundry/crate-workflows`, the template that crate
 and package repositories call. A gate that is not specific to nife lives once, there; nife carries
 a pinned copy so it runs the same words as the crates do, and the two cannot drift.
 
-- **Source:** GitHub's archive of upstream commit `56437ded32a66bf13b369b2095c8c7af2d840b05` (main). The
+- **Source:** GitHub's archive of upstream commit `feb8a2a7d7a31a9e970484ab0bd8b811e6f00078` (main). The
   pin's sha256 is of the archive's uncompressed tar stream,
-  `f9ba7004c3139a15f79f91b5c07890b953799d2966b7968f208a13d9dc173d19`.
+  `5dbe857029a6897195305259d885f3083a26fc18eb74f5b310ff75035dd197e0`.
 - **What is vendored:** only the pin's `include` list: `helpers/naming_words.toml` (the words),
   `helpers/rust_names.py` (the Rust lexer), the checks `helpers/spelled_out.py`,
   `helpers/unit_symbols.py`, `helpers/british_spelling.py`, `helpers/service_model.py`,
@@ -199,7 +199,8 @@ a pinned copy so it runs the same words as the crates do, and the two cannot dri
   `helpers/readme_acronyms.py`, `helpers/inflated_wording.py` and `helpers/readme_sections.py`,
   with the files they read (`helpers/prose_text.py`, `helpers/readme_documents.py`, the word lists
   `helpers/english_words.txt` and `helpers/technical_words.txt` with `helpers/english_words.LICENSE`,
-  `helpers/prose_acronyms.toml` and `helpers/inflated_wording.toml`); and the two licences. `script/vendor-verify` fails a file under `vendor/crate-workflows/` that the
+  `helpers/prose_acronyms.toml` and `helpers/inflated_wording.toml`); the cargo-deny loop over every committed lockfile,
+  `helpers/deny-each-lockfile.sh`; and the two licences. `script/vendor-verify` fails a file under `vendor/crate-workflows/` that the
   list does not name, as it fails any unrecorded edit. No registry carries the template, so the pin
   says `registry = none` and `script/vendor-watch` reports its commits as the releases.
 - **Divergence from upstream, exhaustively:** none. The patch is empty. A change to a word or a
@@ -209,6 +210,9 @@ a pinned copy so it runs the same words as the crates do, and the two cannot dri
   `helpers/template_report_gates.py`. A finding that exists never fails; a count over
   `helpers/template_report_baseline.txt` for a crate and gate does, and `--bank` lowers the baseline
   and never raises it.
+- **The lockfile engine:** `script/supply-chain` calls `vendor/crate-workflows/helpers/deny-each-lockfile.sh`
+  with nife's config, skip and allowed checks, and `vendor-verify` stays in nife because it is what
+  proves this copy.
 - **What nife adds beside it** (`helpers/vendored_name_gates.py`), because the template has no
   counterpart: the ceilings and the net-growth half of the `cap` and unit ratchets, the tables of
   names a rule does not reach (`CAP_KEPT`, `CAP_KEPT_NAMES`, `UNIT_KEPT`,
