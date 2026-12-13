@@ -599,6 +599,7 @@ fn transcript_failures(leg: &Leg, console: &Console, failed: &mut Vec<String>) -
     failed.extend(stack_gauge_failures(arch, &console.gauges, &filtered));
     failed.extend(job_pool_failure(&filtered));
     failed.extend(held_cycles_failure(&filtered));
+    failed.extend(child_cycles_slot_failure(&console.gauges, &filtered));
     failed.extend(flood_failure(arch, &console.raw));
     whole
 }
@@ -1807,6 +1808,38 @@ fn held_cycles_failure(filtered: &str) -> Option<String> {
     })
 }
 
+/// **And `swish -c` gave back every capability slot it used** (nifeos/nife#4780, #4811). The
+/// kernel prints the slot gauge only when the boot's peak rises, so a gauge taken out between the
+/// third child line's echo and `CYCLES_AFTER`'s echo means the child lines kept slots. `None` when
+/// the script has no cycles.
+fn child_cycles_slot_failure(
+    gauges: &Mutex<Vec<(usize, String)>>,
+    filtered: &str,
+) -> Option<String> {
+    let start = filtered.find(CYCLES_BEFORE)?;
+    let from = filtered[start..]
+        .match_indices(CHILD_CYCLE_LINE)
+        .nth(2)
+        .map(|(offset, _)| start + offset)?;
+    let to = from + filtered[from..].find(CYCLES_AFTER)?;
+    // A gauge printed before the third line's echo has `at == from` and belongs to the second line.
+    let readings: Vec<String> = gauges
+        .lock()
+        .expect("gauge lock")
+        .iter()
+        .filter(|(at, line)| line.contains(SLOT_GAUGE) && from < *at && *at <= to)
+        .map(|(_, line)| line.trim().to_string())
+        .collect();
+    (!readings.is_empty()).then(|| {
+        format!(
+            "the boot's capability-slot peak rose while `swish -c` lines ran after their footprint \
+             was already counted: {readings:?}. A `swish -c` line kept slots it did not give back; \
+             `wait_for_child` in components/src/swish/isolation.rs is where the child's region slot \
+             is deleted."
+        )
+    })
+}
+
 /// **Say what a passing boot proved**: the scriptless keyboard boot's launch, the second boot's
 /// packages, or the first boot's whole script.
 fn report_leg_passed(leg: &Leg) {
@@ -1991,5 +2024,55 @@ mod tests {
         ] {
             let _ = std::fs::remove_dir_all(dir);
         }
+    }
+
+    /// A transcript of the cycle window: `CYCLES_BEFORE`, four child lines (each a typed echo and
+    /// its answer), then `CYCLES_AFTER`. Returns the text and the offset of the third echo.
+    fn child_cycle_transcript() -> (String, usize) {
+        let mut text = format!("{CYCLES_BEFORE}\nYours: 1 KiB\n");
+        let mut third = 0;
+        for n in 0..4 {
+            if n == 2 {
+                third = text.len();
+            }
+            text.push_str(&format!("{CHILD_CYCLE_LINE}\nbudget back\n"));
+        }
+        text.push_str(&format!("{CYCLES_AFTER}\nYours: 1 KiB\n"));
+        (text, third)
+    }
+
+    fn gauge_at(at: usize) -> Mutex<Vec<(usize, String)>> {
+        Mutex::new(vec![(at, format!("{SLOT_GAUGE} 40 of 64 at peak"))])
+    }
+
+    #[test]
+    fn a_slot_gauge_inside_the_child_cycles_fails() {
+        let (text, third) = child_cycle_transcript();
+        let failure = child_cycles_slot_failure(&gauge_at(third + 1), &text).unwrap();
+        assert!(failure.contains("wait_for_child"), "{failure}");
+        assert!(failure.contains("40 of 64"), "{failure}");
+    }
+
+    #[test]
+    fn a_slot_gauge_at_the_third_echo_belongs_to_the_second_line() {
+        let (text, third) = child_cycle_transcript();
+        assert_eq!(child_cycles_slot_failure(&gauge_at(third), &text), None);
+    }
+
+    #[test]
+    fn no_slot_gauge_in_the_child_cycles_passes() {
+        let (text, _) = child_cycle_transcript();
+        assert_eq!(
+            child_cycles_slot_failure(&Mutex::new(Vec::new()), &text),
+            None
+        );
+    }
+
+    #[test]
+    fn a_transcript_without_the_cycles_has_no_slot_verdict() {
+        let (_, third) = child_cycle_transcript();
+        let text =
+            format!("{CHILD_CYCLE_LINE}\n{CHILD_CYCLE_LINE}\n{CHILD_CYCLE_LINE}\n{CYCLES_AFTER}\n");
+        assert_eq!(child_cycles_slot_failure(&gauge_at(third + 1), &text), None);
     }
 }

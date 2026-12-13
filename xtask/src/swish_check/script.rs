@@ -16,7 +16,7 @@ pub(super) use after_reboot::{
     FROM_BASALT, ON_THE_DISK_TREE, REACH_LINES, RESOLVING_LINE, SWISH_CHECK_AFTER_REBOOT,
 };
 pub(super) use block_driver_restart::{BLOCK_DRIVER_RESTART_SCRIPT, DRIVER_CRASHING_LINE};
-pub(super) use cycles::{CYCLES_AFTER, CYCLES_BEFORE};
+pub(super) use cycles::{CHILD_CYCLE_LINE, CYCLES_AFTER, CYCLES_BEFORE};
 pub(super) use file_service_restart::{CRASHING_LINE, FILE_SERVICE_RESTART_SCRIPT};
 pub(super) use interrupts::{INTERRUPTED_LATE, SWISH_CHECK_INTERRUPTED};
 pub(super) use line::{JOB_DID_NOT_RUN, Line, asked, interrupted_at_prompt, keys, line};
