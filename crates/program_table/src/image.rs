@@ -99,20 +99,12 @@ pub enum ImageRefusal {
     /// unvouched bytes hold only what [`UNVOUCHED_MANIFEST`] names, so the line that bound those is
     /// refused rather than run with the designation silently dropped.
     ExceedsVouch,
-    /// **Vouched bytes whose manifest asks for the network, and no owner's grant of it is recorded**
-    /// (milestone 892 (a std program at the prompt holds the network and a resolver), "The network
-    /// at install, ruled"). Installing a package does not grant the network on its own: the owner
-    /// grants it at install, and the installed-programs table records the grant. Until that record
-    /// is read here, no installed program holds the network, native or `std`.
-    ///
-    /// Name: provisional, milestone 892, 2026-10-19 (UTC).
-    NetworkNotGranted,
 }
 
 /// **What the installed-programs table says about a file's bytes**: that it does not list their
-/// digest, or that it does, and whether a `grant` line there gives them the network
-/// (`installed_programs::network_granted`). A required argument of [`image_manifest`], so a caller
-/// cannot vouch for bytes without saying what the owner granted them.
+/// digest, or that it does. Vouching grants what the bytes' note asks, the network included
+/// (decision 339, proposed). A required argument of [`image_manifest`], so a caller cannot vouch
+/// for bytes without saying so.
 ///
 /// Name: provisional, milestone 892 (a std program at the prompt holds the network and a
 /// resolver), 2026-10-19 (UTC).
@@ -120,11 +112,8 @@ pub enum ImageRefusal {
 pub enum Vouch {
     /// No row of the live generation has the bytes' digest.
     Unvouched,
-    /// A row has it.
-    Vouched {
-        /// The owner granted these bytes the network.
-        network: bool,
-    },
+    /// A row of the live generation has the bytes' digest.
+    Vouched,
 }
 
 /// **Whether an image request can deliver what `m` declares**, today.
@@ -135,7 +124,7 @@ pub enum Vouch {
 /// refused here and again at the progenitor (`spawn_protocol`'s BUGS). A `std` image is carried when
 /// it hears words and only then, with no memory grant or domain: the progenitor sizes its region
 /// from the argv bit before it can read the note ([`image_hears_words`], milestone 205 (how a
-/// foreign program is told what to do)). The network is carried and judged by the vouch
+/// foreign program is told what to do)). The network is carried, and the vouch grants it
 /// ([`image_manifest`]).
 pub fn image_can_carry(m: &Manifest) -> bool {
     let std = m.startup == StartupContract::Std;
@@ -180,10 +169,8 @@ pub const fn image_hears_words(m: &Manifest) -> bool {
 /// what their note declared (`None` for no note) and what the installed-programs table says of
 /// them ([`Vouch`]).
 ///
-/// Vouched bytes get what they declare, because the digest that vouched covers the note. The
-/// network is the exception: the owner grants it apart, so vouched bytes asking for it are refused
-/// ([`ImageRefusal::NetworkNotGranted`]) unless a `grant` line gives it, and a grant gives nothing
-/// the note did not ask for. Unvouched bytes get [`UNVOUCHED_MANIFEST`] whatever they declare
+/// Vouched bytes get what they declare, because the digest that vouched covers the note; the
+/// network is no exception. Unvouched bytes get [`UNVOUCHED_MANIFEST`] whatever they declare
 /// (§219: a note from bytes nobody vouched for grants nothing), and are refused if it asks for
 /// anything a command line would have designated, since the shell has bound the line against it.
 pub fn image_manifest(declared: Option<Manifest>, vouch: Vouch) -> Result<Manifest, ImageRefusal> {
@@ -191,10 +178,7 @@ pub fn image_manifest(declared: Option<Manifest>, vouch: Vouch) -> Result<Manife
     if !image_can_carry(&declared) {
         return Err(ImageRefusal::NotCarried);
     }
-    if let Vouch::Vouched { network } = vouch {
-        if declared.network && !network {
-            return Err(ImageRefusal::NetworkNotGranted);
-        }
+    if vouch == Vouch::Vouched {
         return Ok(declared);
     }
     // **An unvouched `std` program still hears its words** (§170 (how a foreign program is told

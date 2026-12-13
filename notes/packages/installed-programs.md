@@ -48,6 +48,10 @@ directory the package may hold, with its rights. It may say `installer`: the ins
 within the approval that allowed it. The grants are exactly a program's asks; a record never holds
 less.
 
+The spawn path reads no `grant` line: the progenitor does not read them for the network or the
+zones, because a vouched image is endowed from its manifest (decision 339, PROPOSED). The lines stay
+written, and they bound a delegated rollback.
+
 A grant whose digest names no row makes the table unreadable, as a pointer to nothing does. A
 narrowing writes the next generation without the line. A removal takes a removed row's grants with
 it.

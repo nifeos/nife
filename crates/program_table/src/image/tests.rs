@@ -3,9 +3,8 @@
 use super::*;
 use crate::*;
 
-/// Vouched, and granted no network: what every installed program is until an owner's grant is
-/// recorded.
-const VOUCHED: Vouch = Vouch::Vouched { network: false };
+/// Vouched: a row of the live generation has the bytes' digest.
+const VOUCHED: Vouch = Vouch::Vouched;
 
 /// **The unvouched manifest is §219's ruling and nothing wider** (gate D2, calef 2026-09-26).
 /// The two read-only pages are allowed; the process domain, entropy and the network are not;
@@ -268,13 +267,11 @@ fn a_std_image_is_refused_for_each_thing_its_layout_cannot_hold() {
     assert!(!image_can_carry(&Manifest { domain: true, ..ok }));
 }
 
-/// **Installing does not grant the network** (milestone 892 (a std program at the prompt holds the
-/// network and a resolver), "The network at install, ruled"):
-/// the owner grants it apart, in a `grant` line, so vouched bytes that ask and have no grant are
-/// refused, native or `std`, and with one are given it. Unvouched bytes that ask still run, granted nothing, since §219 already says
-/// their note is not asked.
+/// **Vouched bytes asking for the network get it** (decision 339, proposed): the digest that
+/// vouched covers the note, so the vouch grants what the note asks, native or `std`. Unvouched
+/// bytes that ask still run, granted nothing, since §219 says their note is not asked.
 #[test]
-fn vouched_bytes_asking_for_the_network_are_refused_and_unvouched_ones_get_nothing() {
+fn vouched_bytes_asking_for_the_network_get_it() {
     let std = Manifest {
         output: OutputDeclaration::Bytes,
         network: true,
@@ -285,29 +282,11 @@ fn vouched_bytes_asking_for_the_network_are_refused_and_unvouched_ones_get_nothi
         ..NO_NOTE_MANIFEST
     };
     for asks in [std, native] {
-        assert_eq!(
-            image_manifest(Some(asks), VOUCHED),
-            Err(ImageRefusal::NetworkNotGranted)
-        );
+        assert_eq!(image_manifest(Some(asks), Vouch::Vouched), Ok(asks));
         assert!(
             !image_manifest(Some(asks), Vouch::Unvouched)
                 .unwrap()
                 .network
-        );
-        let granted = Vouch::Vouched { network: true };
-        assert_eq!(
-            image_manifest(Some(asks), granted),
-            Ok(asks),
-            "a grant gives it"
-        );
-        let quiet = Manifest {
-            network: false,
-            ..asks
-        };
-        assert_eq!(
-            image_manifest(Some(quiet), granted),
-            Ok(quiet),
-            "a grant gives nothing the note did not ask for"
         );
     }
 }
