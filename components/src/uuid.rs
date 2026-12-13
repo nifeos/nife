@@ -138,7 +138,7 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
     }
 
     if let Some(bytes) = drawn {
-        // Uppercase, as `sgdisk`, macOS's `uuidgen` and the UEFI shell print it (calef's "A" on
+        // Uppercase, as `sgdisk`, macOS's `uuidgen` and the UEFI shell print it (ruled A on
         // #2548 kept it); `uuid`'s own `Display` is lowercase.
         let id = Builder::from_random_bytes(bytes).into_uuid();
         let mut line = [b'\n'; 37];

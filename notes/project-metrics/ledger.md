@@ -65,7 +65,7 @@ conversation that minted the milestone, and the tree disagreed.
 | 2026-09-24 | (current) | GitHub Team plan, one seat: CI concurrency 20 → 60 jobs (Actions minutes stay free on a public repository) | 4.00 / month | calef, 2026-09-24 |
 | 2026-09-29 | (current) | z.ai coding plan subscription, the glm-5.3 maintainer sessions and glm-5.3-flash lanes | 80.00 / month | invoice dated 2026-09-29, relayed by calef 2026-10-04; see the correction below |
 
-The z.ai plan is expected to end after this month (calef, 2026-10-04: "probably won't renew").
+The z.ai plan is expected to end after this month (2026-10-04: renewal is not expected).
 Its first charge is the invoice dated 2026-09-29, which covers 2026-09-29 to 2026-10-28 on
 calef's belief that the invoice is for one month (the invoice itself is not in the tree).
 No later charge is recorded because none is expected. Once the plan lapses, a week

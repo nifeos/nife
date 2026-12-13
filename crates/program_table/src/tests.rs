@@ -203,8 +203,8 @@ fn a_verb_narrows_and_never_widens() {
 }
 
 /// **Exactly one program holds the installer endpoint, and it is a `std` program** (milestone
-/// 809 (the package client becomes a program), calef's 2026-10-06 ruling: "by default only
-/// `jig` holds the installer endpoint"). The progenitor places the endpoint, its reply
+/// 809 (the package client becomes a program), the 2026-10-06 ruling: by default only
+/// `jig` holds the installer endpoint). The progenitor places the endpoint, its reply
 /// endpoint and the catalog page in the `std` layout only, so a native program declaring
 /// either would be planned and not delivered; and no image may declare them.
 #[test]

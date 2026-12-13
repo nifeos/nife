@@ -16,8 +16,6 @@ pub struct Vouched {
     pub generation: u32,
     /// The entry names the owner rather than a package.
     pub by_owner: bool,
-    /// A `grant` line gives these bytes the network (`installed_programs::network_granted`).
-    pub network_granted: bool,
 }
 
 /// **`caps <path>`: what running a file's bytes would grant, and on whose word** (DECISIONS §219
@@ -57,10 +55,8 @@ pub fn write_image_capabilities(
     out: &mut dyn FnMut(&[u8]),
 ) {
     let vouched = vouched_by.is_some();
-    let vouch = vouched_by.map_or(program_table::Vouch::Unvouched, |v| {
-        program_table::Vouch::Vouched {
-            network: v.network_granted,
-        }
+    let vouch = vouched_by.map_or(program_table::Vouch::Unvouched, |_| {
+        program_table::Vouch::Vouched
     });
     let verdict = (vouched || holds).then(|| program_table::image_manifest(declared, vouch));
     out(b"  ");

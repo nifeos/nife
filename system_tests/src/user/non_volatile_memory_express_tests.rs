@@ -326,7 +326,7 @@ fn a_stranded_wake_leaves_the_caller_no_abort() {
 }
 
 /// **Each client stages in the window its badge names, and the disk tree's cannot write**
-/// (milestone 834 (ioping on nife and Linux); calef, 2026-10-18 23:06 UTC, "Per-client window").
+/// (milestone 834 (ioping on nife and Linux); ruled 2026-10-18 23:06 UTC, per-client window).
 /// One transfer window per client lets the filesystem server, the installer and the disk tree each
 /// keep a request in flight; what it prevents is a write carrying another client's bytes. The
 /// installer's write leaves window 0 untouched, and the disk tree's read lands only in its window.

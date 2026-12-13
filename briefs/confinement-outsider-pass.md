@@ -50,8 +50,8 @@ script/launch-pass --complete <scratch>/launch.json --short-rows short-rows
 
 ## The booted-row floor
 
-**Every row a boot can reach: 28 of the 35** (calef, 2026-10-12 UTC, on #2010, at 27 of 34:
-"27 seems right").
+**Every row a boot can reach: 28 of the 35** (ruled 2026-10-12 UTC, on #2010, at 27 of 34: 27
+is the right count).
 Rows 12 to 18 are host proofs of the DMA validator, the VT-d encoder and the wiring plan. No
 confined component drives them at boot, so they are exempt and graded `host`. When the table
 grows, the floor is every row a boot can reach.

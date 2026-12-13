@@ -1,8 +1,8 @@
 //! **The witness roles**: the six test roles `system_tests` spawns this shell in, and the
 //! helpers only they use. [`_start`](crate::entry::_start) dispatches them by role number.
 //!
-//! **This is a temporary home** (calef, 2026-10-11 UTC, on §273's first fork: "Proceed with
-//! both"). Milestone 885 (the shell's test roles become scripts the shipping shell runs) deletes
+//! **This is a temporary home** (ruled 2026-10-11 UTC, on §273's first fork: proceed with
+//! both). Milestone 885 (the shell's test roles become scripts the shipping shell runs) deletes
 //! this file and the role numbers; until then the shipping binary carries them. Each script's
 //! design is in `nifeos/record:notes/swish-language/witness.md`.
 //!

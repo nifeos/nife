@@ -570,8 +570,8 @@ const ELSEWHERE_THEN_ZONE: &[u32] = &[0x802, 0x803];
 
 /// **A `std` program with two resolver badges asks the second when the first answers that the name
 /// is outside its zone** (milestone 892 (a std program at the prompt holds the network and a
-/// resolver); calef, 2026-10-19 (UTC), on #2405: "First zone at slot 9, the rest at fixed slots
-/// above 12, probed in order."). The first badge's zone, `elsewhere.test`, holds none of
+/// resolver); ruled 2026-10-19 (UTC), on #2405: the first zone at slot 9, the rest at fixed slots
+/// above 12, probed in order). The first badge's zone, `elsewhere.test`, holds none of
 /// `std_resolve`'s names, so every lookup is the resolver's local `DENIED` there; the transcript can
 /// match the one-badge test's only if the PAL then lent its page to the badge at slot 22 and asked
 /// again. `example.com` is outside both zones and still reads `PermissionDenied`.

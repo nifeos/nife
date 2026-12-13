@@ -364,8 +364,8 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           save-if: ${{ github.event_name != 'merge_group' }}
-      # **Not cached, on a measurement** (2026-10-07 UTC, lane/cache-kani, after calef's "We should
-      # cache kani"). This step takes 8 to 20 seconds, mean 12, over 96 jobs in the 14 verify runs
+      # **Not cached, on a measurement** (2026-10-07 UTC, lane/cache-kani, after a request
+      # to cache Kani). This step takes 8 to 20 seconds, mean 12, over 96 jobs in the 14 verify runs
       # that installed Kani between 37581663864 and 37633221412, and 8 to 21 in falsifications.yml
       # and kani-reach.yml; the 2-to-3-minute figure the request was made on does not appear in any
       # of them. Run 37630636854's shard 1 splits it: `cargo install` 3 s (kani-verifier is a small
@@ -572,8 +572,8 @@ jobs:
   # over 10 merge-group runs, it finished after both shards once (by about four minutes) and before
   # them nine times. It rides `scope.needed` so a documentation-only change does not pay for a Kani
   # install.
-  # **Sharded, sized by the diff** (calef, 2026-10-06 UTC: "I feel like the full sweep should be
-  # sharded now with a target for 20 minutes for our long pole"). The scope job runs
+  # **Sharded, sized by the diff** (ruled 2026-10-06 UTC: the full sweep is sharded with a target of
+  # 20 minutes for the long pole). The scope job runs
   # `script/falsifications --plan-since`, which packs the records this diff reaches into the fewest
   # shards whose estimated replay is at most 17 minutes (20 until calef ruled on #1802, 2026-10-07
   # UTC), weighed by each record's measured time (notes/project-metrics/falsification-times.tsv,

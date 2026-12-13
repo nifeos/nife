@@ -230,7 +230,7 @@ mod net_confinement_tests;
 #[cfg(all(test, initial_ramdisk))]
 mod entropy_tests;
 
-/// **What a userspace program is told the counter runs at** (2026-09-21, calef's ruling that a
+/// **What a userspace program is told the counter runs at** (2026-09-21, the ruling that a
 /// program returns accurate numbers rather than hardcoded ones).
 ///
 /// Its own file rather than a case in `tests.rs`, and arch-neutral on purpose: all three

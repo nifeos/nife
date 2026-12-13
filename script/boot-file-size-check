@@ -4,7 +4,7 @@
 # **Why this exists.** An install puts one file, `\EFI\BOOT\BOOTX64.EFI`, into the EFI system
 # partition and again into each of two boot slots, and a slot is a fixed 64 MiB
 # (`BOOT_FILE_MAXIMUM` in uefi_loader/src/placement.rs; components/src/system_installer.rs has the
-# layout). calef ruled on 2026-10-03 UTC to keep 64 MiB "with both fixes". This is the second fix.
+# layout). Ruled 2026-10-03 UTC: keep 64 MiB, with both fixes. This is the second fix.
 # The first is that an installed image is always a release build with a kernel stripped of its DWARF
 # (`cargo xtask stick` and `install-boot` build release, and the loader refuses to offer a debug
 # image for install: `uefi_loader::image::carries_debug_info`). Without a budget the slot would be
@@ -45,8 +45,8 @@
 # bytes and BOOTRISCV64.EFI 7,896,064 bytes, against 4,640,256 for x86_64. Their kernels are not
 # stripped (only the x86_64 path is, because only it installs), which is most of the difference.
 #
-# Name: ratified 2026-10-03 UTC (calef, ruling on #1520's provisional name: "pairs nicely with
-# swish-check"). The `-check` suffix is the majority pattern for a pass/fail gate (boot-check,
+# Name: ratified 2026-10-03 UTC (ruling on #1520's provisional name: it pairs with
+# swish-check). The `-check` suffix is the majority pattern for a pass/fail gate (boot-check,
 # cadence-check, stack-depth-check, swish-check, undefined-behavior-check). Replacing the
 # provisional `boot-file-size`, which named the file it budgets in the family of
 # `fastpath-footprint`. Two things kept the old spelling on purpose: the ratchet file

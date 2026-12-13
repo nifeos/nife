@@ -134,7 +134,7 @@ fn two_tree_shell() -> Option<u64> {
 }
 
 /// **The live half of milestone 154 (a process that holds two directory capabilities): the shell
-/// itself holds two trees**, presented as one tree with the second mounted in it (calef,
+/// itself holds two trees**, presented as one tree with the second mounted in it (ruled
 /// 2026-09-26). The real `swish` builtins list the mount point from `/`, move into it and list and
 /// open there, reach the first tree by an absolute path, climb out with `..`, refuse `..` past the
 /// one root without moving, carry a `<` planned under the mount to an open in the second tree,

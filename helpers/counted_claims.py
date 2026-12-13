@@ -34,8 +34,8 @@ import re
 # idea.** A floor suits a quantity where MORE IS BETTER and the bad event is a deletion. Some
 # quantities are the other way up, and unsafe is the tree's clearest one: nobody wants more of it,
 # every addition should be a deliberate act with a written reason, and the bad event is a drift
-# upward that no single commit looks responsible for. calef raised it as one question -- "is that
-# something we should be monitoring and driving in a particular direction over time?" -- and a
+# upward that no single commit looks responsible for. It was raised as one question: is that
+# something to monitor and drive in a particular direction over time? And a
 # direction is exactly what the other two relations cannot express. Equality says "this is the
 # number"; a floor says "at least"; only a ceiling says "and it should not grow".
 #
