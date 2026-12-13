@@ -9,9 +9,9 @@
 //! service derives the rest: the child's sink, its badged spawn and status copies, its result
 //! endpoint, and its directory, a caretaker built by descending from the tree root the service
 //! holds to the directory this shell stands in. The child therefore holds nothing its parent
-//! could not derive, and what it was not given it cannot reach (§160): it holds no service
-//! authority, so the service refuses a job of its that declares one (ruled 2026-12-12 (UTC); a
-//! pass list is nifeos/nife#4771).
+//! could not derive, and what it was not given it cannot reach (§160): it holds the service
+//! authorities its parent passed with `--pass` and no other, so the service refuses a job of its
+//! that declares one not passed (ruled 2026-12-12 (UTC)).
 //!
 //! # BUGS
 //!
@@ -23,12 +23,13 @@
 //!   is reaped and the endpoint is gone.
 //! - `^C` does not reach the child: this shell waits in a blocking receive and nothing wakes it on
 //!   the interrupt count, so a child that never ends holds the prompt (nifeos/nife#4774).
-//! - No virtual-machine gate checks the relay: swish-check fails any boot that kills a user thread,
-//!   so a job that faults on purpose cannot be in its script (nifeos/nife#4772).
 //! - A program with `^C` handling does not start in a child: the child's shell refuses it at
 //!   `start_supervised` with "this shell's memory budget is exhausted; nothing left to grant",
 //!   cause not yet measured, so the service's refusal of a child's console-input program has no
 //!   virtual-machine test (nifeos/nife#4773).
+//! - A child cannot isolate again, so a nested child's narrowing (the ruling's "a nested child
+//!   narrows further") has nothing to narrow yet; when nesting lands, the service intersects the
+//!   grandchild's set with its parent's route's set.
 //!
 //! Name: provisional (milestone 52).
 
@@ -43,7 +44,7 @@ use super::*;
 /// ([`spawn_protocol::JOB_FAULTED`]), and the service answers this shell for the child itself
 /// ([`spawn_protocol::is_shell_child_answer`]), so waiting past the rest cannot hang on a stray
 /// word nor take one for the child's.
-pub(super) fn isolate(nav: &mut Nav, line: &[u8]) {
+pub(super) fn isolate(nav: &mut Nav, line: &[u8], passed: u64) {
     // **A child cannot isolate again.** Only this process's parent waits for a child's status, and
     // a grandchild's service would answer its parent, which has already ended its line and
     // reported. Refused here, with the sentence the child itself prints.
@@ -76,7 +77,7 @@ pub(super) fn isolate(nav: &mut Nav, line: &[u8]) {
             return;
         }
     };
-    let Some((args, grant)) = send_request(nav, line, name) else {
+    let Some((args, grant)) = send_request(nav, line, name, passed) else {
         return;
     };
     let answer = wait_for_child();
@@ -94,7 +95,7 @@ pub(super) fn isolate(nav: &mut Nav, line: &[u8]) {
 /// of this shell's own tree, with the line and the directory on fresh pages and the child's budget
 /// split off this shell's. Returns the two pages, which go back once the child has answered, or
 /// `None` after saying why nothing was sent.
-fn send_request(nav: &Nav, line: &[u8], name: &[u8]) -> Option<(Argv, Argv)> {
+fn send_request(nav: &Nav, line: &[u8], name: &[u8], passed: u64) -> Option<(Argv, Argv)> {
     // **The line, as the one argument the child reads** (`moho_abi::program_argument`), on a fresh
     // page this shell writes through its argv window. Refused whole if the line does not fit one
     // page, which the prompt's own line bound already rules out.
@@ -151,7 +152,7 @@ fn send_request(nav: &Nav, line: &[u8], name: &[u8]) -> Option<(Argv, Argv)> {
         caretaker_start_conventions::grant::specification(0, nav.rights),
     );
     send(SPAWN, caretaker.0, caretaker.1, caretaker.2);
-    send(SPAWN, spawn_protocol::SHELL_CHILD_ROLE, nav.rights, 0);
+    send(SPAWN, spawn_protocol::SHELL_CHILD_ROLE, nav.rights, passed);
     // The line's frame, then the grant page's, each READ only.
     user_mode_runtime::send_capability(SPAWN, args.frame, moho_abi::rights::READ, 0);
     capability_delete(args.frame);
@@ -165,7 +166,11 @@ fn send_request(nav: &Nav, line: &[u8], name: &[u8]) -> Option<(Argv, Argv)> {
 }
 
 /// **Wait for the child's own word, relaying a fault on the way**, and return it: a
-/// `swish::Status` code ([`spawn_protocol::is_shell_child_answer`]).
+/// `swish::Status` code ([`spawn_protocol::is_shell_child_answer`]). Only a job the progenitor
+/// builds (a redirection, a pipeline stage, a program that answers in a word or runs by its path)
+/// reaches the relay; a job the child holds reports its own death to the child.
+/// `script/swish-check --fault-relay` gates the relay with a redirected job that traps on purpose:
+/// without the relay the child waits for ever and the prompt never comes back.
 fn wait_for_child() -> u64 {
     // The service sends the child's result endpoint once the child starts (`SHELL_CHILD_STARTED`),
     // and a fault the undertaker reports here meanwhile, most likely the child's job's, is sent on

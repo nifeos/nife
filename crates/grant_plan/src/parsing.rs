@@ -337,55 +337,75 @@ pub fn isolate_tail(line: &[u8]) -> Option<&[u8]> {
     (word.text() == b"swish").then_some(rest)
 }
 
-/// **`swish`'s operand: the one command line after `-c`** (milestone 52 (subshells without `fork`),
-/// DECISIONS §160 (what a subshell copies)). The
-/// child runs exactly what was quoted, so the parent reads the tail as one word and never splits
-/// it: a pipeline, a quote or a pattern inside it reaches the child as the bytes typed.
+/// **`swish`'s operand: what the child is passed and the one command line after `-c`** (milestone
+/// 52 (subshells without `fork`), DECISIONS §160 (what a subshell copies); the pass list ruled
+/// 2026-12-12 (UTC), nifeos/nife#4771). The form is `-c [--pass <names>] <line>`. The child runs
+/// exactly what was quoted, so the parent reads the line as one word and never splits it: a
+/// pipeline, a quote or a pattern inside it reaches the child as the bytes typed.
 ///
-/// The word's quotes come off here, once, because the child's own parser must see the line rather
-/// than the shell's spelling of it. Nothing else is read: an option that is not `-c`, no word, or a
-/// second word is a refusal, and each says the form.
+/// The answer is `(names, line)`. `names` is the list after `--pass` exactly as typed (one unquoted
+/// word, comma-separated), or empty without `--pass`; this crate does not know the names, it only
+/// splits the form. `line` has its quotes off, once, because the child's own parser must see the
+/// line rather than the shell's spelling of it. Nothing else is read: an option that is not `-c`,
+/// `--pass` without a list or before `-c`, no line, or a second word is a refusal, and each says the
+/// form.
 ///
 /// # Errors
 ///
-/// [`Error::IsolateMalformed`] when the tail is not `-c` and one word, [`Error::IsolateNotOneWord`]
-/// when more follows the word, and [`Error::UnclosedQuote`] or [`Error::PartlyQuoted`] for a word
-/// whose quotes do not make sense, as [`parse_invocation`] answers for any other word.
+/// [`Error::IsolateMalformed`] when the tail is not `-c`, an optional `--pass` and its list, and one
+/// word, [`Error::IsolateNotOneWord`] when more follows the word, and [`Error::UnclosedQuote`] or
+/// [`Error::PartlyQuoted`] for a word whose quotes do not make sense, as [`parse_invocation`]
+/// answers for any other word.
 ///
 /// # Examples
 ///
 /// ```
 /// use grant_plan::{Error, isolate_operand};
 ///
-/// assert_eq!(isolate_operand(b" -c 'echo hi | wc'"), Ok(&b"echo hi | wc"[..]));
-/// assert_eq!(isolate_operand(b" -c date"), Ok(&b"date"[..]));
+/// assert_eq!(isolate_operand(b" -c 'echo hi | wc'"), Ok((&b""[..], &b"echo hi | wc"[..])));
+/// assert_eq!(isolate_operand(b" -c date"), Ok((&b""[..], &b"date"[..])));
 /// assert_eq!(isolate_operand(b""), Err(Error::IsolateMalformed));
 /// assert_eq!(isolate_operand(b" -x date"), Err(Error::IsolateMalformed));
 /// assert_eq!(isolate_operand(b" -c 'date' wc"), Err(Error::IsolateNotOneWord));
+/// assert_eq!(
+///     isolate_operand(b" -c --pass clock,network 'date'"),
+///     Ok((&b"clock,network"[..], &b"date"[..]))
+/// );
+/// assert_eq!(isolate_operand(b" -c --pass"), Err(Error::IsolateMalformed));
+/// assert_eq!(isolate_operand(b" -c --pass clock"), Err(Error::IsolateMalformed));
+/// assert_eq!(isolate_operand(b" --pass clock -c date"), Err(Error::IsolateMalformed));
 /// ```
 ///
 /// Name: provisional.
-pub fn isolate_operand(tail: &[u8]) -> Result<&[u8], Error> {
+pub fn isolate_operand(tail: &[u8]) -> Result<(&[u8], &[u8]), Error> {
     let rest = tail.trim_ascii_start();
-    let (flag, after) = split_first_word(rest);
-    // The whitespace is part of `after`'s offset: a quote refusal is reported against the line.
-    let at = tail.len() - rest.len();
+    let (flag, mut after) = split_first_word(rest);
     if flag != b"-c" {
         return Err(Error::IsolateMalformed);
     }
-    let (token, leftover) = split_first_word(after);
+    let mut names: &[u8] = b"";
+    let (mut token, mut leftover) = split_first_word(after);
+    if token == b"--pass" {
+        // The word after `--pass` is the list; the one word follows it.
+        (names, after) = split_first_word(leftover);
+        if names.is_empty() {
+            return Err(Error::IsolateMalformed);
+        }
+        (token, leftover) = split_first_word(after);
+    }
     if token.is_empty() {
         return Err(Error::IsolateMalformed);
     }
     if !leftover.trim_ascii().is_empty() {
         return Err(Error::IsolateNotOneWord);
     }
-    let word = word::Word::read(token).map_err(|r| r.shifted(at + rest.len() - after.len()))?;
+    // The whitespace is part of `after`'s offset: a quote refusal is reported against the line.
+    let word = word::Word::read(token).map_err(|r| r.shifted(tail.len() - after.len()))?;
     // `swish -c ''` names no line to run, which is the malformed form rather than an empty child.
     if word.text().is_empty() {
         return Err(Error::IsolateMalformed);
     }
-    Ok(word.text())
+    Ok((names, word.text()))
 }
 
 /// **An operand that names no job**: what [`job_operand`] and [`kill_operands`] answer for a tail
