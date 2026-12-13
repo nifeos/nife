@@ -45,9 +45,11 @@ impl Service<'_> {
             self.refuse_shell_child(request, NOT_A_CHILD_REQUEST);
             return;
         };
-        // **Only the boot shell isolates**, and only with this request: its role word, its budget,
-        // a directory and a line, and in the third word the set its parent passed. Nothing else may ride along, since what the child holds is
-        // written here and not planned from what the request asked for.
+        // **Only the boot shell isolates**, and only with this request: its role word, its slice's
+        // size, a directory and a line, and in the third word the authorities its parent passed.
+        // The memory word is the slice's size, and the delegated region must be exactly that size.
+        // Nothing else may ride along, since what the child holds is written here and not planned
+        // from what the request asked for.
         let shaped = request.badge == 0
             && request.prog == Some(Program::Swish)
             && !wiring.interruptible
@@ -63,10 +65,11 @@ impl Service<'_> {
             && wiring.program_arguments
             && words.1.0 == spawn_protocol::SHELL_CHILD_ROLE
             && words.1.2 & !spawn_protocol::ALL_PASSABLE == 0
-            && request.mem_pages == spawn_protocol::SHELL_CHILD_BUDGET_PAGES
+            && request.delegated.budget.is_some_and(|b| {
+                spawn_protocol::is_isolated_child_slice(request.mem_pages, region_size_pages(b))
+            })
             && request.args_seen.is_some()
             && request.grant_seen.is_some()
-            && request.delegated.budget.is_some()
             && terminal_sink.is_some()
             && files.is_some()
             && self.spawn.has_child_room();
@@ -363,6 +366,17 @@ const NO_ROOM_FOR_A_SHELL: &[u8] =
 /// The region, the caretaker or the child itself could not be built. See [`NOT_A_CHILD_REQUEST`].
 const COULD_NOT_BUILD_THE_CHILD: &[u8] =
     b"  swish -c: the spawn service could not build a child shell\n";
+
+/// **The size of the region in capability `slot`**, in pages, or 0 when the usage answer is
+/// negative. The spawn service reads it to check that the child's delegated region is exactly the
+/// size its request names.
+fn region_size_pages(slot: u64) -> u64 {
+    u64::try_from(user_mode_runtime::memory_region_usage(
+        slot,
+        moho_abi::usage::SIZE_PAGES,
+    ))
+    .unwrap_or(0)
+}
 
 /// **The region an isolated child shell is built in**, in pages (milestone 52):
 /// [`program_table::isolated_child_region_pages`] over the child's own image's segments and the

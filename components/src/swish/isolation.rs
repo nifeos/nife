@@ -5,13 +5,14 @@
 //! `swish::route`'s, both host-tested; this is the running, since the capabilities are this
 //! shell's to split and delegate.
 //!
-//! The parent delegates exactly one capability, the child's budget split off its own, and the
-//! service derives the rest: the child's sink, its badged spawn and status copies, its result
-//! endpoint, and its directory, a caretaker built by descending from the tree root the service
-//! holds to the directory this shell stands in. The child therefore holds nothing its parent
-//! could not derive, and what it was not given it cannot reach (§160): it holds the service
-//! authorities its parent passed with `--pass` and no other, so the service refuses a job of its
-//! that declares one not passed (ruled 2026-12-12 (UTC)).
+//! The parent delegates exactly one capability, the child's slice of this session's ceiling, 448
+//! pages unless `--pass memory=<pages>` names another size, and the service derives the rest: the
+//! child's sink, its badged spawn and status copies, its result endpoint, and its directory, a
+//! caretaker built by descending from the tree root the service holds to the directory this shell
+//! stands in. The child therefore holds nothing its parent could not derive, and what it was not
+//! given it cannot reach (§160): it holds the service authorities its parent passed with `--pass`
+//! and no other, so the service refuses a job of its that declares one not passed (ruled
+//! 2026-12-12 (UTC)).
 //!
 //! # BUGS
 //!
@@ -41,7 +42,7 @@
 
 use super::*;
 
-/// **Run `line` in an isolated child shell**: split the child's budget off this shell's, write the
+/// **Run `line` in an isolated child shell**: ask the spawn service for the child's slice, write the
 /// line and this shell's standing directory on pages for the service, send the one request, and
 /// wait for the child's status on the shared result endpoint.
 ///
@@ -50,7 +51,7 @@ use super::*;
 /// ([`spawn_protocol::JOB_FAULTED`]), and the service answers this shell for the child itself
 /// ([`spawn_protocol::is_shell_child_answer`]), so waiting past the rest cannot hang on a stray
 /// word nor take one for the child's.
-pub(super) fn isolate(nav: &mut Nav, line: &[u8], passed: u64) {
+pub(super) fn isolate(nav: &mut Nav, line: &[u8], pass: spawn_protocol::PassList) {
     // **A child cannot isolate again.** Only this process's parent waits for a child's status, and
     // a grandchild's service would answer its parent, which has already ended its line and
     // reported. Refused here, with the sentence the child itself prints.
@@ -83,7 +84,7 @@ pub(super) fn isolate(nav: &mut Nav, line: &[u8], passed: u64) {
             return;
         }
     };
-    let Some((args, grant, budget)) = send_request(nav, line, name, passed) else {
+    let Some((args, grant, budget)) = send_request(nav, line, name, pass) else {
         return;
     };
     let answer = wait_for_child(budget);
@@ -98,10 +99,15 @@ pub(super) fn isolate(nav: &mut Nav, line: &[u8], passed: u64) {
 }
 
 /// **Send the spawn service the request for a child shell running `line`** in the directory `name`
-/// of this shell's own tree, with the line and the directory on fresh pages and the child's budget
-/// split off this shell's. Returns the two pages, which go back once the child has answered, and
-/// this shell's copy of the child's budget, or `None` after saying why nothing was sent.
-fn send_request(nav: &Nav, line: &[u8], name: &[u8], passed: u64) -> Option<(Argv, Argv, u64)> {
+/// of this shell's own tree, with the line and the directory on fresh pages and the child's slice
+/// asked of the spawn service. Returns the two pages, which go back once the child has answered, and
+/// this shell's copy of the child's slice, or `None` after saying why nothing was sent.
+fn send_request(
+    nav: &Nav,
+    line: &[u8],
+    name: &[u8],
+    pass: spawn_protocol::PassList,
+) -> Option<(Argv, Argv, u64)> {
     // **The line, as the one argument the child reads** (`moho_abi::program_argument`), on a fresh
     // page this shell writes through its argv window. Refused whole if the line does not fit one
     // page, which the prompt's own line bound already rules out.
@@ -127,10 +133,12 @@ fn send_request(nav: &Nav, line: &[u8], name: &[u8], passed: u64) -> Option<(Arg
         release_argv(args, true);
         return None;
     };
-    // **The child's budget**, split off this shell's own untyped. This is the one capability the
-    // parent delegates, and the service refuses the request unless it is exactly this many pages.
-    let Some(budget) = memory_region_split(spawn_protocol::SHELL_CHILD_BUDGET_PAGES) else {
-        failed();
+    // **The child's slice**, asked of the spawn service and charged to this session's ceiling
+    // (fork 2 A of nifeos/nife#4784). This is the one capability the parent delegates, and the
+    // service refuses the request unless the delegated region is exactly the size the request
+    // names.
+    let Some(budget) = memory_region_split(pass.slice_pages) else {
+        out_of_budget();
         print(b"  swish -c: this shell cannot give a child its memory; nothing was run\n");
         release_argv(grant, true);
         release_argv(args, true);
@@ -148,7 +156,7 @@ fn send_request(nav: &Nav, line: &[u8], name: &[u8], passed: u64) -> Option<(Arg
     let (w0, w1, w2) = spawn_protocol::request(
         Program::Swish.id(),
         0,
-        spawn_protocol::SHELL_CHILD_BUDGET_PAGES,
+        pass.slice_pages,
         spawn_protocol::Wiring {
             directory_grant: true,
             program_arguments: true,
@@ -167,7 +175,12 @@ fn send_request(nav: &Nav, line: &[u8], name: &[u8], passed: u64) -> Option<(Arg
         caretaker_start_conventions::grant::specification(0, nav.rights),
     );
     send(SPAWN, caretaker.0, caretaker.1, caretaker.2);
-    send(SPAWN, spawn_protocol::SHELL_CHILD_ROLE, nav.rights, passed);
+    send(
+        SPAWN,
+        spawn_protocol::SHELL_CHILD_ROLE,
+        nav.rights,
+        pass.authorities,
+    );
     // The line's frame, then the grant page's, each READ only.
     user_mode_runtime::send_capability(SPAWN, args.frame, moho_abi::rights::READ, 0);
     capability_delete(args.frame);

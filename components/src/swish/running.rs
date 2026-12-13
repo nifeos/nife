@@ -1092,16 +1092,29 @@ fn image_too_large_for_child(
 }
 
 /// **Whether this shell is an isolated child that cannot hold a job taking `needs` pages of its
-/// budget**, having said so ([`spawn_protocol::fits_in_isolated_child`]). The boot shell answers
-/// `false`: its budget is not the child's, and what it cannot split it says as it always has.
+/// slice**, having said so ([`spawn_protocol::fits_in_isolated_child`]). The child reads its own
+/// slice's size from its budget slot, and the boot shell answers `false` before reading anything:
+/// its budget is not the child's, and what it cannot split it says as it always has.
 pub(super) fn child_cannot_hold(name: &[u8], needs: u64) -> bool {
-    if !super::entry::IS_CHILD.load(core::sync::atomic::Ordering::Relaxed)
-        || spawn_protocol::fits_in_isolated_child(needs)
-    {
+    if !super::entry::IS_CHILD.load(core::sync::atomic::Ordering::Relaxed) {
+        return false;
+    }
+    // A negative answer reads as 0, so every job is refused, with a sentence that says 0 pages.
+    let slice = u64::try_from(user_mode_runtime::memory_region_usage(
+        spawn_protocol::SHELL_CHILD_SLOTS.budget,
+        moho_abi::usage::SIZE_PAGES,
+    ))
+    .unwrap_or(0);
+    if spawn_protocol::fits_in_isolated_child(slice, needs) {
         return false;
     }
     refused();
-    swish::write_too_large_for_child(name, needs, &mut print);
+    swish::write_too_large_for_child(
+        name,
+        needs,
+        spawn_protocol::isolated_child_job_pages(slice),
+        &mut print,
+    );
     true
 }
 

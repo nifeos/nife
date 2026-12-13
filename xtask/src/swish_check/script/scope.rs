@@ -160,7 +160,7 @@ pub(super) const LINES: &[Line] = &[
         0,
         "swish -c 'jig install greeting' || echo refused",
         &[
-            "refused: jig needs 2432 pages and an isolated child has 403 for a job; nothing was run",
+            "refused: jig needs 2432 pages and an isolated child has 402 for a job; nothing was run",
             "refused",
         ],
     ),
