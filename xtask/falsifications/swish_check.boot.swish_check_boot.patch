@@ -34,6 +34,7 @@ serves.
 Re-cut 2026-12-13 (UTC) by lane/requester-held-to-holdings, when every request's pass set
 came from `pass_ceiling`, which removed the block this hunk quoted.
 
+diff --git a/crates/system_initializer/src/spawn_loop.rs b/crates/system_initializer/src/spawn_loop.rs
 --- a/crates/system_initializer/src/spawn_loop.rs
 +++ b/crates/system_initializer/src/spawn_loop.rs
 @@ -326,6 +326,7 @@
