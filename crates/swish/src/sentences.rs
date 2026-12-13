@@ -344,6 +344,40 @@ pub const VOUCH_USAGE: &[u8] =
 /// What a malformed `user` line is answered with, changing nothing (milestone 152 (durable delegation)).
 pub const USER_USAGE: &[u8] = b"  user suspend <name> | user resume <name>\n";
 
+/// **What an isolated child says of a job its budget cannot hold** (nifeos/nife#4773, ruled
+/// 2026-12-12 (UTC)), before it splits anything: `name` as the line typed it, the pages the job
+/// would take of the child's budget, and what a child has for one job
+/// ([`spawn_protocol::SHELL_CHILD_JOB_PAGES`]). An installer verb and a file run by its path whose
+/// image is more than a few pages are the jobs that meet it.
+///
+/// Name: provisional.
+pub fn write_too_large_for_child(name: &[u8], needs: u64, out: &mut dyn FnMut(&[u8])) {
+    out(b"  refused: ");
+    out(name);
+    out(b" needs ");
+    write_num(needs, out);
+    out(b" pages and an isolated child has ");
+    write_num(spawn_protocol::SHELL_CHILD_JOB_PAGES, out);
+    out(b" for a job; nothing was run\n");
+}
+
+/// **What the prompt says of a pipeline whose `std` stages the job pool cannot hold at once**
+/// (nifeos/nife#4773), before anything is spawned: `name` is the first stage that does not fit,
+/// `needs` its `std` region and `left` what the pool ([`program_table::JOB_POOL_PAGES`]) has after
+/// the line's earlier `std` stages. The pool holds one `std` region, so two `std` stages, or an
+/// installer verb in a pipeline, meet it.
+///
+/// Name: provisional.
+pub fn write_past_job_pool(name: &[u8], needs: u64, left: u64, out: &mut dyn FnMut(&[u8])) {
+    out(b"  refused: ");
+    out(name);
+    out(b" needs ");
+    write_num(needs, out);
+    out(b" pages for its std region and the job pool has ");
+    write_num(left, out);
+    out(b" left for this line; nothing was run\n");
+}
+
 /// Report what `program`, spawned, did, in terms of the grant it was given.
 pub fn write_outcome(program: Program, e: &Endowment, answer: u64, out: &mut dyn FnMut(&[u8])) {
     if was_not_spawned(answer) {
