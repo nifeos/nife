@@ -127,6 +127,10 @@
 #
 # BUGS
 #
+#   - **A transient failure to fetch a git dependency fails this gate, and nothing retries the
+#     fetch.** GitHub answered a cold clone of `capability_table` with a 403 on nifeos/nife#4816.
+#     The job builds from a cold cargo cache, so it meets the fetch more often than the jobs that
+#     restore one.
 #   - **`arches` below is a hardcoded string and derives nothing.** All three supported
 #     architectures are in it today, so nothing is silently unmeasured, but a fourth ISA arriving
 #     will be measured here only when somebody remembers to type it. That is finding 11 of
@@ -227,18 +231,22 @@ measure() {
     # **The RELEASE binary, and that is the whole point.** A debug kernel's `.text` is about twice
     # the size (nifeos/record:notes/benchmarks.md measured 348 KiB against 168 KiB on aarch64), so a debug
     # footprint would be measuring the absence of the optimizer rather than the shape of the path.
+    # `set -e` does not apply here, because every caller runs `measure` on the left of `||`, so each step checks its own exit.
     if [ -n "$features" ]; then
         echo "==> $arch: building the release kernel (--features $features)"
-        cargo build -p kernel --release --target "$target" --features "$features" >/dev/null
+        cargo build -p kernel --release --target "$target" --features "$features" >/dev/null \
+            || { echo "fastpath-footprint: $arch: the release kernel did not build (cargo's error is above); nothing was measured" >&2; return 1; }
     else
         echo "==> $arch: building the release kernel"
-        cargo build -p kernel --release --target "$target" >/dev/null
+        cargo build -p kernel --release --target "$target" >/dev/null \
+            || { echo "fastpath-footprint: $arch: the release kernel did not build (cargo's error is above); nothing was measured" >&2; return 1; }
     fi
 
     rc=0
     tmp=$(mktemp -d)
     trap 'rm -rf "$tmp"' EXIT
-    "$tools/llvm-objdump" -d --no-show-raw-insn "target/$target/release/kernel" > "$tmp/dis.txt"
+    "$tools/llvm-objdump" -d --no-show-raw-insn "target/$target/release/kernel" > "$tmp/dis.txt" \
+        || { echo "fastpath-footprint: $arch: llvm-objdump could not read target/$target/release/kernel; nothing was measured" >&2; return 1; }
 
     # **The workspace's own `#[cold]` claims, read out of the source** (milestone 188 phase 3).
     # See `COLD` below for why this is derived rather than listed.
