@@ -865,19 +865,13 @@ mod tests {
         let mut tampered = file.clone();
         let last = tampered.len() - 1;
         tampered[last] ^= 1;
-        assert_eq!(
-            installable(&catalog, &tampered),
-            Err(Refusal::NotCataloged)
-        );
+        assert_eq!(installable(&catalog, &tampered), Err(Refusal::NotCataloged));
         // And a catalog without the stem vouches for nothing, however good the bytes are.
         assert_eq!(
             installable("uptime-0.2.0-aarch64 00", &file),
             Err(Refusal::NotCataloged)
         );
-        assert_eq!(
-            installable(&catalog, b"garbage"),
-            Err(Refusal::Unreadable)
-        );
+        assert_eq!(installable(&catalog, b"garbage"), Err(Refusal::Unreadable));
     }
 
     /// **A vouched package with no member named after it installs nothing**, rather than guessing
@@ -1008,10 +1002,7 @@ mod tests {
             Ok("greeting-0.1.0-riscv64")
         );
         let none = Err(CatalogMiss::NoSuchPackage);
-        assert_eq!(
-            cataloged_stem(&catalog, "greeting@0.3.0", "aarch64"),
-            none
-        );
+        assert_eq!(cataloged_stem(&catalog, "greeting@0.3.0", "aarch64"), none);
         assert_eq!(cataloged_stem(&catalog, "greeting@", "aarch64"), none);
         assert_eq!(cataloged_stem(&catalog, "@0.1.0", "aarch64"), none);
         // A line written twice is one package.

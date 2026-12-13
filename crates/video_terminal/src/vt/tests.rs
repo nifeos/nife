@@ -524,11 +524,7 @@ fn a_malformed_extended_color_is_not_half_applied() {
     t.feed(b"\x1b[0;38;2;10;300;10;4mb");
     assert_eq!(t.cell(1, 0).attr, Attr::DEFAULT, "a component past 255");
     t.feed(b"\x1b[38;3;1;2;3;4mc");
-    assert_eq!(
-        t.cell(2, 0).attr,
-        Attr::DEFAULT,
-        "color space 3 is not one"
-    );
+    assert_eq!(t.cell(2, 0).attr, Attr::DEFAULT, "color space 3 is not one");
     t.feed(b"\x1b[38;5md");
     assert_eq!(
         t.cell(3, 0).attr,
@@ -583,10 +579,7 @@ fn underline_and_strikethrough_draw_a_full_width_line_on_their_rows() {
 #[test]
 fn dim_and_invisible_resolve_in_the_documented_order() {
     let red_on_blue = Attr::new(Color::Rgb(200, 0, 0), Color::Rgb(0, 0, 100));
-    assert_eq!(
-        red_on_blue.with(DIM, true).colors(),
-        (0x64_0032, 0x00_0064)
-    );
+    assert_eq!(red_on_blue.with(DIM, true).colors(), (0x64_0032, 0x00_0064));
     assert_eq!(
         red_on_blue.with(INVISIBLE, true).colors(),
         (0x00_0064, 0x00_0064)
@@ -1353,10 +1346,7 @@ fn sgr_reads_the_colon_forms_italic_and_underline_styles_and_color() {
     t.feed(b"\x1b[59;38:2:4:5:6;48:5:17;4:4me");
     let e = t.cell(4, 0).attr;
     assert_eq!(e.ul, None);
-    assert_eq!(
-        (e.fg(), e.bg()),
-        (Color::Rgb(4, 5, 6), Color::Indexed(17))
-    );
+    assert_eq!((e.fg(), e.bg()), (Color::Rgb(4, 5, 6), Color::Indexed(17)));
     assert_eq!(e.underline(), UNDERLINE_DOTTED);
     t.feed(b"\x1b[0;1:5;31mf");
     let f = t.cell(5, 0).attr;
