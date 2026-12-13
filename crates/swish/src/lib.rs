@@ -27,6 +27,7 @@ pub mod sequence;
 mod apropos;
 mod batching;
 mod endowment;
+mod ledger_pass;
 mod number;
 mod preview;
 mod reclaim;
@@ -50,6 +51,7 @@ use grant_plan::expansion::{Expansion, NameSet};
 use grant_plan::line::{self, Line};
 use grant_plan::navigation::{self, PathError};
 use grant_plan::{CommandLine, Endowment, Error, ParsedInvocation, ShellHoldings, Streams};
+pub use ledger_pass::{LEDGER_PAGE_PASS_LIST, passes_ledger_page};
 use moho_abi::environment::ConfigurationPage;
 use moho_abi::file_system::directory;
 use moho_abi::grant::{OutputDeclaration, ProgramArgumentDeclaration};
@@ -63,9 +65,9 @@ pub use say::{HEAP_MAXIMUM_BYTES, Say, write_say};
 pub use sentences::{
     DISPLAY_BUSY_SENTENCE, FAULTED_SENTENCE, NO_DISPLAY_SENTENCE, REFUSED_BY_MANIFEST_SENTENCE,
     UNVOUCHED_SENTENCE, USER_USAGE, VOUCH_USAGE, image_refusal_sentence, spawn_failure_sentence,
-    was_not_spawned, write_help, write_interface_not_served, write_interface_undeclared,
-    write_interface_unknown, write_outcome, write_past_job_pool, write_pwd, write_refusal,
-    write_too_large_for_child, write_vouch,
+    was_not_spawned, write_at_ceiling, write_help, write_interface_not_served,
+    write_interface_undeclared, write_interface_unknown, write_outcome, write_past_job_pool,
+    write_pwd, write_refusal, write_too_large_for_child, write_vouch,
 };
 pub use status::{STATUS_WORD, Status};
 pub use timing::{Untimed, write_duration, write_timing, write_untimed};

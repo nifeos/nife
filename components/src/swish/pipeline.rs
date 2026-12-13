@@ -203,6 +203,16 @@ pub(super) fn run_pipeline(
         say_stage_words_failed(prog, why);
         return;
     }
+    // **And every stage's `--mem` region, asked for here and not as each stage spawns.** A region
+    // is a request whose answer arrives on `RESULT` (J6), and a stage already running could write
+    // there; so none is asked for after the first message to the progenitor.
+    let mut mems = [None::<u64>; line::MAXIMUM_STAGES];
+    if !request_stage_regions(&plans[..n], head_builtin, &mut mems) {
+        give_back_words(&argvs, &sets, true);
+        release_pipeline(region, &pipes[..minted]);
+        out_of_budget();
+        return;
+    }
 
     // Left to right, which is the order that cannot deadlock: a producer blocks in its first `SEND`
     // until its reader exists, and its reader is the next thing this loop spawns.
@@ -211,7 +221,15 @@ pub(super) fn run_pipeline(
         feed_pipe,
         screen_ep,
     };
-    if !spawn_stages(&plans[..n], &rows[..n], head_builtin, &ends, &argvs, &sets) {
+    if !spawn_stages(
+        &plans[..n],
+        &rows[..n],
+        head_builtin,
+        &ends,
+        &argvs,
+        &sets,
+        &mems,
+    ) {
         give_back_words(&argvs, &sets, false);
         release_pipeline(region, &pipes[..minted]);
         return;
@@ -288,8 +306,7 @@ fn screen_for_tail(needs_screen: bool) -> Result<Option<u64>, ()> {
         match screen_rendezvous() {
             Some(ep) => Ok(Some(ep)),
             None => {
-                failed();
-                print(b"  this shell's memory budget is exhausted; nothing left to grant\n");
+                out_of_budget();
                 Err(())
             }
         }
@@ -388,9 +405,7 @@ fn mint_pipes(n: usize, feeds_head: bool) -> Option<(u64, [u64; line::MAXIMUM_ST
     // One region for the whole pipeline, so a line costs one SPLIT and one DESTROY however many
     // stages it has. Each joint's rendezvous is a page retyped out of it.
     let Some(region) = memory_region_split(PIPE_REGION_PAGES) else {
-        failed();
-        failed();
-        print(b"  this shell's memory budget is exhausted; nothing left to grant\n");
+        out_of_budget();
         return None;
     };
     let mut pipes = [0u64; line::MAXIMUM_STAGES];
@@ -469,6 +484,34 @@ fn write_stage_words(
     Ok(())
 }
 
+/// Ask for the `--mem` region of every stage of `plans` that names one, into `mems`. A refusal
+/// has already given back every region taken, in reverse order, and answers `false`: nothing has
+/// spawned, so the caller says why and gives back the rest.
+fn request_stage_regions(
+    plans: &[Option<Endowment>],
+    head_builtin: bool,
+    mems: &mut [Option<u64>],
+) -> bool {
+    for i in 0..plans.len() {
+        let Some(e) = plans[i].filter(|_| !(i == 0 && head_builtin)) else {
+            continue;
+        };
+        if e.memory_grant_pages == 0 {
+            continue;
+        }
+        match memory_region_split(e.memory_grant_pages) {
+            Some(slot) => mems[i] = Some(slot),
+            None => {
+                for slot in mems[..i].iter().rev().flatten() {
+                    release_region(*slot);
+                }
+                return false;
+            }
+        }
+    }
+    true
+}
+
 /// Say why [`write_stage_words`] could not write `prog`'s words: its sentence, or that the
 /// budget ran out.
 fn say_stage_words_failed(prog: Program, why: Option<&[u8]>) {
@@ -504,6 +547,7 @@ fn spawn_stages(
     ends: &StageEnds<'_>,
     argvs: &[Option<Argv>],
     sets: &[Option<WordsGrant>],
+    mems: &[Option<u64>],
 ) -> bool {
     let n = plans.len();
     for i in 0..n {
@@ -534,6 +578,7 @@ fn spawn_stages(
             stage_screen,
             argvs[i],
             sets[i],
+            mems[i],
         ) {
             // Stages after this one never sent their frames, so their slots go too.
             for a in argvs[i + 1..].iter().flatten() {
@@ -541,6 +586,10 @@ fn spawn_stages(
             }
             for w in sets[i + 1..].iter().flatten() {
                 capability_delete(w.page.frame);
+            }
+            // Nor did their `--mem` regions go anywhere, so they go back, last asked first.
+            for slot in mems[i + 1..].iter().rev().flatten() {
+                release_region(*slot);
             }
             return false;
         }
@@ -976,28 +1025,8 @@ fn spawn_stage(
     screen: Option<u64>,
     argv: Option<Argv>,
     words: Option<WordsGrant>,
+    mem_slot: Option<u64>,
 ) -> bool {
-    let mem_slot = if e.memory_grant_pages > 0 {
-        match memory_region_split(e.memory_grant_pages) {
-            Some(slot) => Some(slot),
-            None => {
-                // The argv frame was never sent, so its slot is still ours; its region is the
-                // caller's to give back.
-                if let Some(a) = argv {
-                    capability_delete(a.frame);
-                }
-                if let Some(w) = words {
-                    capability_delete(w.page.frame);
-                }
-                failed();
-                print(b"  this shell's memory budget is exhausted; nothing left to grant\n");
-                return false;
-            }
-        }
-    } else {
-        None
-    };
-
     let wiring = spawn_protocol::Wiring {
         interruptible: false,
         sink: sink.is_some(),
@@ -1022,6 +1051,7 @@ fn spawn_stage(
         held: false,
         // A pipeline stage never asks for an isolated child; only `swish -c` does.
         shell_child: false,
+        ledger: passes_ledger_page(program),
     };
     let (w0, w1, w2) = spawn_protocol::request(
         program.id(),
@@ -1067,6 +1097,7 @@ fn spawn_stage(
         capability_delete(slot);
     }
     delegate_machine_page(wiring.machine);
+    delegate_ledger_page(wiring.ledger);
 
     // A substituted or screen-narrowed stage owes no answer, so the progenitor acks; without it a
     // failed spawn is invisible. A fault word here is an earlier stage's (milestone 235).

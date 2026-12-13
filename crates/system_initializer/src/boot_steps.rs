@@ -170,6 +170,8 @@ pub(super) struct Kept {
     pub(super) console_arena: u64,
     /// Every page of the root that nothing above took, or `None` when nothing was left.
     pub(super) remainder_pool: Option<u64>,
+    /// The boot shell's session ledger page, which the spawn service rewrites ([`LedgerSource`]).
+    pub(super) shell_ledger: Option<LedgerSource>,
 }
 
 /// Borrow the archive the kernel mapped, give back the loader's scratch pages, check the
@@ -1033,8 +1035,15 @@ pub(super) fn build_shell(
     sh_elf: &static_elf::Elf<'static>,
     chan: SpawnChannel,
     sh_budget: u64,
-) -> (supervision_contract::Child, u64) {
+) -> (supervision_contract::Child, u64, Option<LedgerSource>) {
     let (g, ut, with_fs) = (w.g, w.ut, w.with_fs);
+    // The shell's own region, the arena's first carve: its heap, endpoints, timer and window
+    // tables come out of it, and nothing is split from it. Every job's region is asked of the
+    // spawn service, so the shell holds no budget to build a job from.
+    let own_region = must(memory_region_split(
+        sh_budget,
+        spawn_protocol::SHELL_OWN_REGION_PAGES,
+    ));
     let mut sh_capabilities = [(0u64, 0u64); 6];
     let mut sh_maps = [(0u64, 0u64, 0u64); 5];
     let mut capability_count = 0usize;
@@ -1045,8 +1054,8 @@ pub(super) fn build_shell(
     capability_count += 1;
     sh_capabilities[capability_count] = (chan.result_ep, moho_abi::rights::READ);
     capability_count += 1;
-    // Every right: what the shell retypes carries its budget's rights, and it lends them on.
-    sh_capabilities[capability_count] = (sh_budget, moho_abi::rights::ALL);
+    // Every right: what the shell retypes carries its region's rights, and it lends them on.
+    sh_capabilities[capability_count] = (own_region, moho_abi::rights::ALL);
     capability_count += 1;
     sh_maps[n_maps] = (
         SH_OUT_VA,
@@ -1105,8 +1114,33 @@ pub(super) fn build_shell(
             ..ChildEndowment::new(Retention::Nothing)
         },
     ));
-    // Our copy stays: it is the console session's arena (nifeos/nife#4824 J5, fork 3 A), and the
-    // spawn service splits each job's region from it.
+    // **The shell's session ledger page** (nifeos/nife#4824, fork 9a): one frame retyped from the
+    // shell's own budget and placed `READ | GRANT` at its named slot before it starts, so its
+    // `_start` probe is sound. Our copy of the budget stays beside the frame (it is also the console
+    // session's arena below): nothing narrows a capability within this table, and the spawn service
+    // asks the budget `USAGE` before each job that carries the page. A budget that cannot pay for
+    // the frame leaves the shell with no page, and its jobs say so.
+    let ledger = retype_page_frame(sh_budget).ok().and_then(|frame| {
+        let placed = place_at(
+            shell.tcb,
+            frame,
+            moho_abi::rights::READ | moho_abi::rights::GRANT,
+            spawn_protocol::ledger_page::SHELL_SLOT,
+        );
+        if placed {
+            Some(LedgerSource {
+                frame,
+                budget: sh_budget,
+            })
+        } else {
+            capability_delete(frame);
+            None
+        }
+    });
+    // Our copy of `sh_budget` stays: it is the console session's arena (nifeos/nife#4824 J5, fork
+    // 3 A), whose first carve is the shell's own region, and the spawn service splits each job's
+    // region from it. The shell's region is the shell's now, so our copy of it goes.
+    capability_delete(own_region);
     if let Some(zero) = sh_window {
         capability_delete(zero.page); // the slice was only the means; the shell holds the mapping
     }
@@ -1118,7 +1152,7 @@ pub(super) fn build_shell(
         moho_abi::grant::SHELL_CONFIGURATION_SLOT,
     ));
     place_wake_notification(ut, shell.tcb);
-    (shell, sh_clock_slot)
+    (shell, sh_clock_slot, ledger)
 }
 
 /// **Bind a notification to the shell's thread and place it at
@@ -1625,6 +1659,7 @@ pub(super) fn give_away_budget(
     shell_tcb: u64,
     run_unvouched: Option<u64>,
     console_arena: u64,
+    shell_ledger: Option<LedgerSource>,
 ) -> (Kept, OutputWindow) {
     let ut = w.ut;
     let run_unvouched = run_unvouched.unwrap_or_else(|| {
@@ -1684,6 +1719,7 @@ pub(super) fn give_away_budget(
         table_generations,
         console_arena,
         remainder_pool,
+        shell_ledger,
     };
     (kept, window)
 }

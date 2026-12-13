@@ -19,6 +19,7 @@ caretaker_start_conventions = { version = "0.1.0", path = "../caretaker_start_co
 self_test_contract = { version = "0.1.0", path = "../self_test_contract" }
 # The machine statistics page's address in a child (milestone 126 (the `procps` package), DECISIONS §225 (`free` sees the machine and your share)): one constant
 # the kernel's page and its readers agree on, so this progenitor maps it where they look.
+ledger_page_contract = { version = "0.1.0", path = "../ledger_page_contract" }
 machine_statistics_contract = { version = "0.1.0", path = "../machine_statistics_contract" }
 nifefs = { version = "0.1.0", path = "../nifefs" }
 # The console's kernel-line words (milestone 1180 (the boot takes its lease when it comes)): the

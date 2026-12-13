@@ -162,9 +162,12 @@ fn write_note_asks(declared: Option<moho_abi::grant::Manifest>, out: &mut dyn Fn
 /// With an empty tail this is [`write_holdings`]. With a tail it is a whole line, operators
 /// included, because which slot holds what depends on where the stage is. Nothing here moves any
 /// authority. See `nifeos/record:notes/shell/caps-preview.md`, "A whole line, not a stage at a time".
+// Each argument is one fact the caller already holds; a struct used nowhere else would not help.
+#[allow(clippy::too_many_arguments)]
 pub fn write_capabilities(
     tail: &[u8],
     budget_pages: u64,
+    asks_for_regions: bool,
     holdings: ShellHoldings,
     clock: Option<u64>,
     config: Option<ConfigurationPage>,
@@ -173,7 +176,7 @@ pub fn write_capabilities(
 ) {
     let mut tail = tail.trim_ascii();
     if tail.is_empty() {
-        return write_holdings(budget_pages, holdings, clock, config, out);
+        return write_holdings(budget_pages, asks_for_regions, holdings, clock, config, out);
     }
     // `caps time <command>` previews the command. A loop, not recursion: this frame carries a
     // whole split `Line` by value, and `caps time time time date` is a line a person can type.
@@ -549,7 +552,7 @@ fn write_resolver_row(
     out(b"                              held only on a boot whose lease named a name server\n");
 }
 
-/// The machine-level grants: the statistics page, the budget view, reboot, sync, the installer
+/// The machine-level grants: the statistics page, reboot, sync, the installer
 /// and the catalog (`nifeos/record:notes/shell/caps-preview.md`). `m` is the manifest the progenitor endows from.
 fn write_machine_rows(m: &moho_abi::grant::Manifest, out: &mut dyn FnMut(&[u8])) {
     // `m`, not `e.manifest`: a stage's manifest is narrowed by its verb before it is printed.
@@ -557,10 +560,6 @@ fn write_machine_rows(m: &moho_abi::grant::Manifest, out: &mut dyn FnMut(&[u8]))
         out(b"    cap 11 frame     machine  read-only. memory, run queue, interrupts, context\n");
         out(b"                              switches and busy time for the whole machine.\n");
         out(b"                              granted by default; the machine's owner can withhold it\n");
-    }
-    if m.job_budget {
-        out(b"    cap 12 region    share    ENUMERATE. this shell's job budget: how much is spent\n");
-        out(b"                              and on what. it cannot spend, split or destroy it\n");
     }
     // The reboot and sync rows come together (milestone 805 (`reboot` at the prompt)).
     if m.reboot {

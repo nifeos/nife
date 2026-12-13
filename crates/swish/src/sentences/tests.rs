@@ -159,7 +159,6 @@ fn a_refusal_in_a_child_names_what_was_not_passed() {
         ),
         (spawn_protocol::SPAWN_ENTROPY_NOT_PASSED, "entropy"),
         (spawn_protocol::SPAWN_NETWORK_NOT_PASSED, "network"),
-        (spawn_protocol::SPAWN_JOB_BUDGET_NOT_PASSED, "job budget"),
         (spawn_protocol::SPAWN_REBOOT_NOT_PASSED, "reboot"),
         (spawn_protocol::SPAWN_SYNC_NOT_PASSED, "sync"),
     ] {
@@ -207,6 +206,16 @@ fn a_job_that_does_not_fit_is_refused_by_name() {
     assert_eq!(
         shown(|o| write_past_job_pool(b"mdr", 384, 360, o)),
         "  refused: mdr needs 384 pages for its std region and the job pool has 360 left for this line; nothing was run\n"
+    );
+}
+
+/// **A region refused at the ceiling names the ceiling, the pages left and the pages asked**
+/// (fork 6 A). `script/swish-check` shows it on a real transcript.
+#[test]
+fn a_region_refused_at_the_ceiling_names_the_pages_left_and_asked() {
+    assert_eq!(
+        shown(|o| write_at_ceiling(120, 384, o)),
+        "  this session is at its memory ceiling: 120 pages left, 384 asked\n"
     );
 }
 

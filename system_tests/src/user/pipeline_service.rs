@@ -464,7 +464,7 @@ fn spawn_service_stub(spawn_ep: RendezvousId, result: RendezvousId) -> ! {
         // In the protocol's order. A capability received but never expected, or expected and
         // never sent, deadlocks both sides, which is why the order is the contract.
         //
-        let held_exit = wiring.held.then(|| take_held(spawn_ep, prog)).flatten();
+        let held_exit = wiring.held.then(|| take_held(spawn_ep)).flatten();
         let label = NEXT_LABEL.fetch_add(1, Ordering::Relaxed);
         let sink = if wiring.sink {
             take_rendezvous(spawn_ep)
@@ -574,16 +574,11 @@ fn spawn_service_stub(spawn_ep: RendezvousId, result: RendezvousId) -> ! {
 /// **Take a held job's region and exit** (milestone 933) and answer with the exit endpoint. The
 /// region is dropped, since the stub builds nothing from it and the shell destroys an empty one; the
 /// exit endpoint is what the job answers on and dies on, so the shell reads it as it does at the
-/// prompt. A share view, when the program declares one, is dropped too.
-fn take_held(spawn_ep: RendezvousId, prog: Option<program_table::Program>) -> Option<RendezvousId> {
+/// prompt.
+fn take_held(spawn_ep: RendezvousId) -> Option<RendezvousId> {
     let region = crate::sched::inter_process_communication_receive_capability(spawn_ep);
     let _ = crate::sched::delete_current_capability(region[1]);
-    let exit = take_rendezvous(spawn_ep);
-    if prog.is_some_and(program_table::spawn_protocol::held_shares) {
-        let share = crate::sched::inter_process_communication_receive_capability(spawn_ep);
-        let _ = crate::sched::delete_current_capability(share[1]);
-    }
-    exit
+    take_rendezvous(spawn_ep)
 }
 
 /// **A held job's one answer**: the label and then a capability standing in for the thread control

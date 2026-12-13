@@ -92,11 +92,6 @@ fn a_note_asking_the_network_and_one_zone_yields_both_in_record_order() {
         [Granted::Network, Granted::Zone("nife.test")],
         "the network, then the zones, as the record spells them"
     );
-    // The keyed form carries the same asks on the program's digest, which is what an install
-    // writes into the record.
-    let grants: Vec<installed_programs::Grant<'_>> = asked_grants(&p).collect();
-    assert_eq!(grants.len(), asks.len());
-    assert!(grants.iter().all(|g| g.digest == [7u8; 32]));
 }
 
 #[test]
@@ -205,4 +200,46 @@ fn the_checked_reading_refuses_what_the_lenient_one_reads_as_nothing() {
         assert!(checked_asked_grants_of(&p).is_err());
         assert_eq!(asked_grants_of(&p).count(), 0);
     }
+}
+
+#[test]
+fn a_descriptor_asking_the_network_and_two_zones_yields_three_asks_in_order() {
+    const ZONES: &[&str] = &["a.test", "b.c.test"];
+    const DESCRIPTOR: [u8; capability_manifest_note::serviced_descriptor_size_bytes(ZONES)] =
+        capability_manifest_note::encode_serviced(&MANIFEST_NETWORK, ZONES, false);
+    let asks: Vec<Granted<'_>> = checked_asked_grants_of_note(&DESCRIPTOR).unwrap().collect();
+    assert_eq!(
+        asks,
+        [
+            Granted::Network,
+            Granted::Zone("a.test"),
+            Granted::Zone("b.c.test")
+        ]
+    );
+}
+
+#[test]
+fn a_zone_byte_that_is_not_canonical_is_a_manifest_error() {
+    const ZONES: &[&str] = &["a.test"];
+    const LENGTH_BYTES: usize = capability_manifest_note::serviced_descriptor_size_bytes(ZONES);
+    let mut desc: [u8; LENGTH_BYTES] =
+        capability_manifest_note::encode_serviced(&MANIFEST_PLAIN, ZONES, false);
+    // The service byte is last, so the last byte of the zone text is the one before; 0xff is
+    // never UTF-8.
+    desc[LENGTH_BYTES - 2] = 0xff;
+    assert!(matches!(
+        checked_asked_grants_of_note(&desc),
+        Err(UnreadableNote::Manifest(_))
+    ));
+}
+
+#[test]
+fn a_truncated_descriptor_is_a_manifest_error() {
+    const ZONES: &[&str] = &["a.test"];
+    const DESCRIPTOR: [u8; capability_manifest_note::serviced_descriptor_size_bytes(ZONES)] =
+        capability_manifest_note::encode_serviced(&MANIFEST_NETWORK, ZONES, false);
+    assert!(matches!(
+        checked_asked_grants_of_note(&DESCRIPTOR[..10]),
+        Err(UnreadableNote::Manifest(_))
+    ));
 }

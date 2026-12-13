@@ -1,5 +1,5 @@
 //! **The tests of a generation's reads and edits**: the store the protocol in the crate
-//! documentation uses, the version and pointer rules, the grant record and the `answered` line.
+//! documentation uses, the version and pointer rules, the `answered` line and the skipped `grant` lines.
 //!
 //! Name: provisional, minted 2026-10-28 (UTC) by milestone/911-scripted-installs-approval-file.
 
@@ -9,9 +9,8 @@ use std::string::{String, ToString};
 use std::{format, vec};
 
 use super::*;
-use crate::answered::{answered, record, records_agree};
-use crate::grants::{DirectoryRights, covers, extras};
-use crate::network_granted;
+use crate::answered::answered;
+use crate::grants::{DirectoryRights, Granted, covers, extras};
 
 /// The store as the protocol in the crate documentation uses it: generation files that are
 /// written once, and one `current` line. A `BTreeMap` stands in for the directory.
@@ -857,55 +856,42 @@ fn removing_a_package_takes_every_program_it_installed() {
     assert_eq!(defaults(store.table()).count(), 1);
 }
 
-/// **A grant line is the owner's grant, read strictly** (calef's 2026-10-19 (UTC) ruling on
-/// #2405): the network and zones read back for their digest and no other, the root zone as
-/// `.`; a grant for no row, an unsorted or repeated grant, a zone that is not canonical, or a
-/// word after one makes the whole table unreadable. An install carries the grants of the rows
-/// it keeps, and a removal drops its rows' grants.
+/// **A table holding `grant` lines reads as the table without them** (decision 339, F1 A of
+/// 2026-12-13): an older generation recorded the owner's grants, and a rollback across the change
+/// reads it clean. The reader accepts any line that begins `grant ` and skips it unchecked, a
+/// malformed one included, so the same rows come out with and without them. Nothing writes one:
+/// an install over such a table and a removal both leave none.
 #[test]
-fn grant_lines_are_read_strictly_and_follow_their_rows() {
+fn a_table_holding_grant_lines_reads_as_the_table_without_them() {
     let a = [1u8; 32];
     let b = [2u8; 32];
     let text = |d: &Digest| String::from_utf8(measured_boot::digest_text(d).to_vec()).unwrap();
     let (text_a, text_b) = (text(&a), text(&b));
-    // A comment and a blank line are skipped, as in every generation; `alto` is granted a zone
-    // and not the network, so the network is never read off another grant of its digest.
-    let table = format!(
+    let plain = format!(
         "# generation 1\n{text_a} dialer 0.1.0 dialer jig\n{text_b} alto 0.1.0 duet jig\n\n\
-         default dialer {text_a}\ndefault alto {text_b}\ngrant {text_a} network\ngrant {text_a} zone .\n\
-         grant {text_a} zone nife.test\ngrant {text_b} zone nife.test\n"
+         default dialer {text_a}\ndefault alto {text_b}\n"
     );
-    assert_eq!(network_granted(&table, &a), Ok(true));
-    assert_eq!(network_granted(&table, &b), Ok(false));
-    let zones: vec::Vec<_> = grants(&table)
-        .map(|g| g.unwrap())
-        .filter(|g| g.digest == a)
-        .filter_map(|g| match g.what {
-            Granted::Zone(z) => Some(z),
-            Granted::Network | Granted::Service | Granted::Installer | Granted::Directory(..) => {
-                None
-            }
-        })
-        .collect();
-    assert_eq!(zones, ["", "nife.test"]);
-    assert!(
-        lookup_digest(&table, &a).unwrap().is_some(),
-        "rows still read"
-    );
-
+    fn rows(table: &str) -> vec::Vec<Entry<'_>> {
+        entries(table).map(|e| e.unwrap()).collect()
+    }
     let c = text(&[3u8; 32]);
-    for bad in [
-        format!("grant {c} network\n"),
-        format!("grant {text_a} zone nife.test\ngrant {text_a} network\n"),
-        format!("grant {text_a} network\ngrant {text_a} network\n"),
-        format!("grant {text_a} zone Nife.test\n"),
-        format!("grant {text_a} network now\n"),
-        format!("grant {text_a} clock\n"),
+    for grants in [
+        format!("grant {text_a} network\ngrant {text_a} zone .\ngrant {text_b} zone nife.test\n"),
+        // Malformed, unsorted, repeated, for no row and of unknown kinds: all skipped unchecked.
+        format!("grant {c} network\ngrant {text_a} zone Nife.test\ngrant {text_a} clock\n"),
+        format!("grant {text_a} network now\ngrant {text_a} network\ngrant {text_a} network\n"),
+        "grant\ngrant \n".to_string(),
     ] {
-        let t = format!("{text_a} dialer 0.1.0 dialer jig\n{bad}");
-        assert_eq!(network_granted(&t, &a), Err(Error::Malformed), "{bad}");
+        let table = format!("{plain}{grants}");
+        assert_eq!(rows(&table), rows(&plain), "{grants}");
+        assert_eq!(
+            lookup_digest(&table, &a).unwrap(),
+            lookup_digest(&plain, &a).unwrap()
+        );
+        assert!(lookup(&table, "dialer").unwrap().is_some(), "{grants}");
     }
 
+    let table = format!("{plain}grant {text_a} network\ngrant {text_b} zone nife.test\n");
     let mut out = vec![0u8; 4096];
     let duet2 = Entry {
         program: "tenor",
@@ -915,34 +901,20 @@ fn grant_lines_are_read_strictly_and_follow_their_rows() {
         manager: "jig",
     };
     let n = with_entry(&table, &duet2, false, &mut out).unwrap();
-    let next = core::str::from_utf8(&out[..n]).unwrap();
-    assert_eq!(
-        network_granted(next, &a),
-        Ok(true),
-        "an install keeps others' grants"
-    );
-    let next = next.to_string();
-    let n = without_package(&next, "dialer", None, &Answered::Console, &mut out).unwrap();
+    let next = core::str::from_utf8(&out[..n]).unwrap().to_string();
+    assert!(!next.contains("grant"), "an install writes none: {next}");
+    assert_eq!(entries(&next).count(), 3);
+    let n = without_package(&table, "dialer", None, &Answered::Console, &mut out).unwrap();
     let after = core::str::from_utf8(&out[..n]).unwrap();
-    assert!(
-        !after.contains(&format!("grant {text_a}")),
-        "a removal takes its rows' grants: {after}"
-    );
-    assert_eq!(network_granted(after, &a), Ok(false));
-    assert!(
-        after.contains(&format!("grant {text_b} zone nife.test")),
-        "and only its rows'"
-    );
+    assert!(!after.contains("grant"), "a removal writes none: {after}");
+    assert_eq!(entries(after).count(), 1);
 }
 
-/// **An install writes the owner's grants beside its rows, sorted and once** (ruled a
-/// on #2405, the grant record): the new grants merge with the kept ones in line order, a
-/// grant for no new row or with a misspelled zone refuses the install whole, and installing the
-/// same digest again changes nothing.
+/// **An install writes rows and pointers and no `grant` line** (decision 339, F1 A of
+/// 2026-12-13): installing or vouching grants the whole manifest, so the table records none, and
+/// `with_entries_answered` writes the `answered` record beside the rows.
 #[test]
-fn an_install_writes_its_grants_in_order() {
-    let (a, b) = ([0xaau8; 32], [0x11u8; 32]);
-    let text = |d: &Digest| String::from_utf8(measured_boot::digest_text(d).to_vec()).unwrap();
+fn an_install_writes_no_grant_line() {
     let entry = |program, digest| Entry {
         program,
         version: "0.1.0",
@@ -950,141 +922,19 @@ fn an_install_writes_its_grants_in_order() {
         digest,
         manager: "jig",
     };
-    let reach = [
-        Grant {
-            digest: a,
-            what: Granted::Zone("nife.test"),
-        },
-        Grant {
-            digest: a,
-            what: Granted::Network,
-        },
-    ];
     let mut out = vec![0u8; 4096];
-    let n = with_entries_granting(
+    let n = with_entries_answered(
         "",
-        || core::iter::once(entry("reach", a)),
+        || core::iter::once(entry("reach", [0xaau8; 32])),
         |_| false,
-        || reach.into_iter(),
-        None,
+        Some(&Answered::Console),
         &mut out,
     )
     .unwrap();
     let first = core::str::from_utf8(&out[..n]).unwrap().to_string();
-    let (text_a, text_b) = (text(&a), text(&b));
-    assert!(
-        first.ends_with(&format!(
-            "grant {text_a} network\ngrant {text_a} zone nife.test\n"
-        )),
-        "network sorts before zone: {first}"
-    );
-    assert_eq!(network_granted(&first, &a), Ok(true));
-
-    // A second package's grant sorts between by digest, and the first's lines are kept.
-    let other = [Grant {
-        digest: b,
-        what: Granted::Zone(""),
-    }];
-    let n = with_entries_granting(
-        &first,
-        || core::iter::once(entry("other", b)),
-        |_| false,
-        || other.into_iter(),
-        None,
-        &mut out,
-    )
-    .unwrap();
-    let second = core::str::from_utf8(&out[..n]).unwrap().to_string();
-    let lines: vec::Vec<_> = second.lines().filter(|l| l.starts_with("grant ")).collect();
-    assert_eq!(
-        lines,
-        [
-            format!("grant {text_b} zone ."),
-            format!("grant {text_a} network"),
-            format!("grant {text_a} zone nife.test"),
-        ]
-    );
-    // The same bytes again: the same table.
-    let n = with_entries_granting(
-        &second,
-        || core::iter::once(entry("reach", a)),
-        |_| false,
-        || reach.into_iter(),
-        None,
-        &mut out,
-    )
-    .unwrap();
-    assert_eq!(core::str::from_utf8(&out[..n]).unwrap(), second);
-}
-
-/// **A grant the table has no row for is refused, and so is a zone name the policy's spelling
-/// refuses**: the table keeps only what a live program's row bounds, under the name the policy
-/// compares lowercased.
-#[test]
-fn a_grant_for_no_new_row_or_a_misspelled_zone_is_refused() {
-    let (a, b) = ([0xaau8; 32], [0x11u8; 32]);
-    let entry = |program, digest| Entry {
-        program,
-        version: "0.1.0",
-        package: program,
-        digest,
-        manager: "jig",
-    };
-    let reach = [
-        Grant {
-            digest: a,
-            what: Granted::Zone("nife.test"),
-        },
-        Grant {
-            digest: a,
-            what: Granted::Network,
-        },
-    ];
-    let mut out = vec![0u8; 4096];
-    let n = with_entries_granting(
-        "",
-        || core::iter::once(entry("reach", a)),
-        |_| false,
-        || reach.into_iter(),
-        None,
-        &mut out,
-    )
-    .unwrap();
-    let first = core::str::from_utf8(&out[..n]).unwrap().to_string();
-
-    let stray = [Grant {
-        digest: b,
-        what: Granted::Network,
-    }];
-    assert_eq!(
-        with_entries_granting(
-            &first,
-            || core::iter::once(entry("reach", a)),
-            |_| false,
-            || stray.into_iter(),
-            None,
-            &mut out,
-        )
-        .map(|_| ()),
-        Err(Error::Malformed.into()),
-        "a grant for no new row"
-    );
-    let misspelled = [Grant {
-        digest: a,
-        what: Granted::Zone("Nife.test"),
-    }];
-    assert_eq!(
-        with_entries_granting(
-            "",
-            || core::iter::once(entry("reach", a)),
-            |_| false,
-            || misspelled.into_iter(),
-            None,
-            &mut out,
-        )
-        .map(|_| ()),
-        Err(Error::Malformed.into())
-    );
+    assert!(!first.contains("grant"), "{first}");
+    assert_eq!(entries(&first).count(), 1);
+    assert_eq!(answered(&first).unwrap(), Some(Answered::Console));
 }
 
 /// **Two default pointers for one program are no single answer** (milestone 614 (two installed
@@ -1102,26 +952,12 @@ fn two_default_pointers_for_one_program_make_the_table_malformed() {
     assert_eq!(lookup(&two, "uptime"), Err(Error::Malformed));
 }
 
-/// **The grant record is byte-identical across the paths, and how the answer was given is a
-/// line beside it, never inside it** (milestone 911 (scripted installs grant only what the
-/// owner's approval file allows), Done-when 4): the same grants written for the console's yes
-/// and for an approval's answer make the same `grant` lines and different `answered` lines,
-/// and each line reads back.
+/// **How the answer was given is a line of its own** (milestone 911 (scripted installs grant only
+/// what the owner's approval file allows), Done-when 4): the console's yes and an approval's
+/// answer write the same rows and different `answered` lines, and each line reads back.
 #[test]
-fn two_paths_write_one_record_and_their_answers_differ() {
+fn two_paths_write_one_table_and_their_answers_differ() {
     let a = [0x5au8; 32];
-    let text = |d: &Digest| String::from_utf8(measured_boot::digest_text(d).to_vec()).unwrap();
-    let text_a = text(&a);
-    let asks = [
-        Grant {
-            digest: a,
-            what: Granted::Network,
-        },
-        Grant {
-            digest: a,
-            what: Granted::Zone("nife.test"),
-        },
-    ];
     let entry = || Entry {
         program: "reach",
         version: "0.1.0",
@@ -1130,30 +966,25 @@ fn two_paths_write_one_record_and_their_answers_differ() {
         manager: "jig",
     };
     let mut out = vec![0u8; 4096];
-    let n = with_entries_granting(
+    let n = with_entries_answered(
         "",
         || core::iter::once(entry()),
         |_| false,
-        || asks.into_iter(),
         Some(&Answered::Console),
         &mut out,
     )
     .unwrap();
     let console = core::str::from_utf8(&out[..n]).unwrap().to_string();
-    let n = with_entries_granting(
+    let n = with_entries_answered(
         "",
         || core::iter::once(entry()),
         |_| false,
-        || asks.into_iter(),
         Some(&Answered::Approval("lab-runner", [0x77u8; 32])),
         &mut out,
     )
     .unwrap();
     let scripted = core::str::from_utf8(&out[..n]).unwrap().to_string();
-    assert!(
-        records_agree(&console, &scripted),
-        "the records agree: {console} against {scripted}"
-    );
+    assert!(entries(&console).eq(entries(&scripted)), "the rows agree");
     assert_ne!(console, scripted, "the answers do not");
     assert_eq!(
         answered(&console).unwrap(),
@@ -1172,20 +1003,7 @@ fn two_paths_write_one_record_and_their_answers_differ() {
         Some(answer) => assert_eq!(answer.approval(), Some(("lab-runner", [0x77u8; 32]))),
         other => panic!("{other:?}"),
     }
-    assert!(
-        !records_agree(&scripted, ""),
-        "a table with no grant lines is not the same record"
-    );
-    // The record itself, as text: the grant lines, sorted, once.
-    let lines: vec::Vec<_> = record(&scripted).collect();
-    assert_eq!(
-        lines,
-        [
-            format!("grant {text_a} network"),
-            format!("grant {text_a} zone nife.test")
-        ]
-    );
-    // A vouch, which grants nothing, records no answer: the line is beside the record.
+    // A vouch records no answer.
     let mut vouched = [0u8; 512];
     let n = with_entry("", &vouch("a.out", 3), false, &mut vouched).unwrap();
     assert_eq!(
@@ -1228,116 +1046,10 @@ fn an_answered_line_is_read_strictly() {
     }
     // The other readers skip a well-formed answered line and refuse a malformed one.
     assert!(lookup(&with_line, "uptime").unwrap().is_some());
-    assert!(grants(&with_line).flatten().next().is_none());
     assert_eq!(
         lookup(&format!("{rows}answered bogus\n"), "uptime"),
         Err(Error::Malformed)
     );
-}
-
-/// **The grants a package may hold beyond the network and zones** (milestone 911): a service,
-/// a directory with its rights and the installer each spell one line, read back exactly, and
-/// sort into the record by their words as the table's reader holds them.
-#[test]
-fn service_dir_and_installer_grants_round_trip() {
-    let a = [0x33u8; 32];
-    let text = |d: &Digest| String::from_utf8(measured_boot::digest_text(d).to_vec()).unwrap();
-    let text_a = text(&a);
-    let asks = [
-        Grant {
-            digest: a,
-            what: Granted::Directory("monit/state", DirectoryRights::RW),
-        },
-        Grant {
-            digest: a,
-            what: Granted::Installer,
-        },
-        Grant {
-            digest: a,
-            what: Granted::Service,
-        },
-    ];
-    let mut out = vec![0u8; 4096];
-    let n = with_entries_granting(
-        "",
-        || {
-            core::iter::once(Entry {
-                program: "monit",
-                version: "5.36",
-                package: "monit",
-                digest: a,
-                manager: "jig",
-            })
-        },
-        |_| false,
-        || asks.into_iter(),
-        Some(&Answered::Console),
-        &mut out,
-    )
-    .unwrap();
-    let table = core::str::from_utf8(&out[..n]).unwrap();
-    let lines: vec::Vec<_> = record(table).collect();
-    assert_eq!(
-        lines,
-        [
-            format!("grant {text_a} dir monit/state rw"),
-            format!("grant {text_a} installer"),
-            format!("grant {text_a} service"),
-        ]
-    );
-    assert_eq!(answered(table).unwrap(), Some(Answered::Console));
-    // `r` reads back as `r`, and a rights word this reader does not know is malformed.
-    let mut narrow = [0u8; 4096];
-    let n = with_entries_granting(
-        "",
-        || {
-            core::iter::once(Entry {
-                program: "monit",
-                version: "5.36",
-                package: "monit",
-                digest: a,
-                manager: "jig",
-            })
-        },
-        |_| false,
-        || {
-            core::iter::once(Grant {
-                digest: a,
-                what: Granted::Directory("monit/state", DirectoryRights::R),
-            })
-        },
-        None,
-        &mut narrow,
-    )
-    .unwrap();
-    let table = core::str::from_utf8(&narrow[..n]).unwrap();
-    assert!(
-        record(table).eq(core::iter::once(format!(
-            "grant {text_a} dir monit/state r"
-        ))),
-        "the rights spell as the file does: {table}"
-    );
-    // And `r` is a rights word, not merely a spelling this reader passes over.
-    assert_eq!(
-        grants(table).flatten().collect::<vec::Vec<_>>(),
-        [Grant {
-            digest: a,
-            what: Granted::Directory("monit/state", DirectoryRights::R),
-        }]
-    );
-    for bad in [
-        format!("grant {text_a} dir monit/state rwx\n"),
-        format!("grant {text_a} dir monit/state\n"),
-        format!("grant {text_a} dir\n"),
-        format!("grant {text_a} dir a.b r\n"),
-        format!("grant {text_a} service now\n"),
-    ] {
-        assert_eq!(
-            network_granted(&format!("{table}{bad}"), &a),
-            Err(Error::Malformed),
-            "{bad}"
-        );
-    }
 }
 
 /// **The subset test never grants the intersection and names every extra grant** (milestone
@@ -1380,30 +1092,6 @@ fn the_subset_test_names_every_extra_grant_and_never_grants_the_intersection() {
         Granted::Directory("other", DirectoryRights::RW),
         Granted::Directory("state", DirectoryRights::R)
     ));
-}
-
-/// **A directory grant's name is held to the row columns' rule** (milestone 911): the guard is
-/// not decoration, so a name with a `#`, a control byte or nothing is malformed, and one the
-/// columns can hold is a grant.
-#[test]
-fn a_directory_grants_name_is_held_to_the_columns_rule() {
-    let digest = format!("sha256:{}", "11".repeat(32));
-    assert!(matches!(
-        classify(&format!("grant {digest} dir state rw")),
-        Line::Grant(Grant {
-            what: Granted::Directory("state", DirectoryRights::RW),
-            ..
-        })
-    ));
-    for bad in ["", "#x", "a\u{7f}b", "state\u{0}"] {
-        assert!(
-            matches!(
-                classify(&format!("grant {digest} dir {bad} rw")),
-                Line::Malformed
-            ),
-            "{bad:?} must be malformed"
-        );
-    }
 }
 
 /// **A table of base rows `bytes` long exactly** (milestone 1009 (a generation of the

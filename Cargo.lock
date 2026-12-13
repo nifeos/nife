@@ -243,6 +243,7 @@ dependencies = [
  "jh7110_clock_and_reset_devices",
  "jh7110_entropy",
  "jiff",
+ "ledger_page_contract",
  "line_editor",
  "line_editor_component",
  "login_contract",
@@ -604,6 +605,7 @@ checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
 name = "free"
 version = "0.1.0"
 dependencies = [
+ "ledger_page_contract",
  "machine_statistics_contract",
  "moho_abi",
  "number_writer",
@@ -914,6 +916,15 @@ name = "lazy_static"
 version = "1.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bbd2bcb4c963f2ddae06a2efc7e9f3591312473c50c6685e1f298068316e66fe"
+
+[[package]]
+name = "ledger_page_contract"
+version = "0.1.0"
+dependencies = [
+ "machine_statistics_contract",
+ "memory_address_kinds",
+ "moho_abi",
+]
 
 [[package]]
 name = "libc"
@@ -1432,6 +1443,7 @@ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 name = "slabtop"
 version = "0.1.0"
 dependencies = [
+ "ledger_page_contract",
  "moho_abi",
  "number_writer",
 ]
@@ -1581,6 +1593,7 @@ dependencies = [
  "driver_process_contract",
  "graphics_contract",
  "installed_programs",
+ "ledger_page_contract",
  "line_editor_component",
  "login_contract",
  "machine_statistics_contract",
