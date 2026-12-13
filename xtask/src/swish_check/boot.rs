@@ -1153,7 +1153,7 @@ fn boot_claim_failures((arch, x86): (&str, bool), now: &dyn Fn() -> String) -> V
     // entropy on x86_64 and aarch64: RDSEED and RNDRRS)). A missing marker means only a missing
     // marker; the complaint names the string, never a capability state.
     // Why each claim is shaped so: nifeos/record:notes/swish-check-boot.md.
-    let claims: [(&str, &str, &str); 5] = [
+    let claims: [(&str, &str, &str); 6] = [
         (
             "giving the construction budget away",
             "construction budget dropped; retype answers NoSuchSlot",
@@ -1165,6 +1165,14 @@ fn boot_claim_failures((arch, x86): (&str, bool), now: &dyn Fn() -> String) -> V
             "keeping every page of its root",
             "pages kept; nothing stranded",
             "pages STRANDED",
+        ),
+        // Every boot says its session ceilings, and a table over the pool halts the boot with the
+        // negative sentence. The boot announces no shell budget figure to compare the console's
+        // against, so only the line's presence is required.
+        (
+            "its session ceilings",
+            SESSION_CEILINGS_POSITIVE,
+            SESSION_CEILINGS_NEGATIVE,
         ),
         (
             "measuring the programs it loads",
@@ -1884,9 +1892,43 @@ fn report_leg_passed(leg: &Leg) {
     );
 }
 
+/// What the progenitor says when the boot ceiling table fits the pool, up to its first figure.
+const SESSION_CEILINGS_POSITIVE: &str = "session ceilings: console ";
+
+/// What the progenitor says when the table's sum exceeds the pool, before it halts.
+const SESSION_CEILINGS_NEGATIVE: &str = "the session ceilings add up to ";
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A boot that says its session ceilings passes the claim; one that halts on them, or never
+    /// says them, does not.
+    #[test]
+    fn every_boot_must_say_its_session_ceilings() {
+        let complaint = |transcript: &str| {
+            boot_claim_complaint(
+                transcript,
+                "its session ceilings",
+                SESSION_CEILINGS_POSITIVE,
+                SESSION_CEILINGS_NEGATIVE,
+            )
+        };
+        assert_eq!(
+            complaint(
+                "progenitor: session ceilings: console 900 pages, graphical terminal 648 pages, \
+                 of a 2000-page pool\n"
+            ),
+            None
+        );
+        assert!(
+            complaint(
+                "progenitor: the session ceilings add up to 90 pages, more than the 9-page pool;\n"
+            )
+            .is_some()
+        );
+        assert!(complaint("progenitor: nothing here\n").is_some());
+    }
 
     /// The `--window-image` row does not run `cargo xtask basalt-fetch`, which holds only while its
     /// boot types nothing from basalt; the first boot of every other leg does.

@@ -89,6 +89,7 @@ use program_table::job_windows::{ReapsDue, Windows};
 use program_table::root_growth::ROOT_GROWTH_MARGIN_PAGES;
 use program_table::{Program, spawn_protocol};
 use self_test::*;
+use session_ledger::{OverPool, ROOT_CEILINGS, RootSession, SessionLedger, resolve};
 use spawn_loop::*;
 use std_layout::{NO_RESOLVERS, Resolvers, StdGrants, StdLayout};
 // The tree's only loader, named here rather than qualified at every call.

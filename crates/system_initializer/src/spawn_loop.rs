@@ -67,6 +67,14 @@ pub(super) struct Channels {
         reason = "held for the broker that will lend it; nothing hands it out yet"
     )]
     pub(super) remainder_pool: Option<u64>,
+    /// **The session ledger**: each root session's ceiling and what it has charged, resolved at
+    /// boot from [`ROOT_CEILINGS`] and checked against the pool. Charged from J5 of
+    /// nifeos/nife#4824; nothing charges it yet.
+    #[expect(
+        dead_code,
+        reason = "charged from J5 of nifeos/nife#4824; nothing charges it yet"
+    )]
+    pub(super) session_ledger: SessionLedger,
     /// READ on the wall clock, endowed to a child whose manifest declares one (DECISIONS §43).
     pub(super) clock_page: u64,
     /// READ on the inert-configuration page, endowed to a child whose manifest declares
