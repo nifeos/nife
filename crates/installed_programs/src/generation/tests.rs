@@ -1601,10 +1601,9 @@ fn domain_and_machine_statistics_grants_read_back_and_sort_by_their_words() {
         format!("grant {text_a} machine_statistics"),
     ]));
     // Each covers only itself.
-    for (x, y) in [(Granted::Domain, Granted::MachineStatistics)] {
-        assert!(covers(x, x) && covers(y, y));
-        assert!(!covers(x, y) && !covers(y, x));
-    }
+    let (x, y) = (Granted::Domain, Granted::MachineStatistics);
+    assert!(covers(x, x) && covers(y, y));
+    assert!(!covers(x, y) && !covers(y, x));
     for other in [
         Granted::Network,
         Granted::Service,

@@ -361,7 +361,7 @@ impl<'a> Building<'a> {
             "installer" => self.installer = boolean(value).ok_or_else(|| err(Why::BadValue))?,
             "domain" => self.domain = boolean(value).ok_or_else(|| err(Why::BadValue))?,
             "machine_statistics" => {
-                self.machine_statistics = boolean(value).ok_or_else(|| err(Why::BadValue))?
+                self.machine_statistics = boolean(value).ok_or_else(|| err(Why::BadValue))?;
             }
             "dirs" => {
                 for (key, value) in inline_table(value).ok_or_else(|| err(Why::BadValue))? {
