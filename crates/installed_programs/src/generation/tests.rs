@@ -274,7 +274,7 @@ fn two_versions_of_one_program_stay_live_and_the_bare_word_means_the_newest() {
 /// removal refuses and [`versions_of`] names the candidates. Removing a version that does not
 /// hold the pointer leaves the pointer alone.
 #[test]
-fn a_version_qualified_remove_honours_the_pointer_rule() {
+fn a_version_qualified_remove_honors_the_pointer_rule() {
     let mut store = Store::new();
     store.install(row("uptime", "uptime", "0.1.0", 1));
     store.install(row("uptime", "uptime", "0.2.0", 2));

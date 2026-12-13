@@ -5,7 +5,7 @@
 //! walk, that the walk's signal wakes a real waiter (and a bound receiver parked in `RECEIVE`)
 //! through §101 (notification objects)'s path, and that the system call layer checks the right rights
 //! on the right objects. The arithmetic (the cache never passes an armed deadline, a walk fires
-//! exactly the due timers, a replaced or cancelled deadline never fires) is proved in
+//! exactly the due timers, a replaced or canceled deadline never fires) is proved in
 //! `crates/inter_process_communication/src/timer.rs`. See nifeos/record:notes/timer.md.
 
 //! # Timing
@@ -191,13 +191,13 @@ fn a_wait_ends_at_the_deadline_with_no_signal() {
     reclaim(r);
 }
 
-/// **A cancelled or re-armed timer never fires its old deadline.** Timer A is armed for 30 ms and
-/// cancelled, then armed for 30 ms again and re-armed for 400 ms before it could fire. Timer B,
+/// **A canceled or re-armed timer never fires its old deadline.** Timer A is armed for 30 ms and
+/// canceled, then armed for 30 ms again and re-armed for 400 ms before it could fire. Timer B,
 /// armed for 150 ms on the same notification, is the witness: by the time B fires, both of A's
 /// abandoned 30 ms deadlines are long past, so the first wake must carry B's bit alone. A's
 /// re-armed deadline then fires on its own, once, with its new bits.
 #[test_case]
-fn a_cancelled_or_rearmed_timer_never_fires_stale() {
+fn a_canceled_or_rearmed_timer_never_fires_stale() {
     let r = region();
     let n = sched::create_notification_from(r).expect("notification");
     let a = sched::create_timer_from(r).expect("timer a");
@@ -225,7 +225,7 @@ fn a_cancelled_or_rearmed_timer_never_fires_stale() {
     assert_eq!(
         sched::notification_wait(n),
         Ok(0b1000),
-        "a cancelled or replaced deadline fired"
+        "a canceled or replaced deadline fired"
     );
     assert!(now() >= start + milliseconds(150));
     assert_eq!(sched::notification_wait(n), Ok(0b0100));

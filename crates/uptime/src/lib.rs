@@ -174,7 +174,7 @@ mod tests {
     }
 
     #[test]
-    fn a_day_rolls_over_and_pluralises() {
+    fn a_day_rolls_over_and_pluralizes() {
         // One full day plus one hour: singular "day".
         assert_eq!(
             format((SECONDS_PER_DAY + SECONDS_PER_HOUR) * NANOSECONDS_PER_SECOND).as_bytes(),

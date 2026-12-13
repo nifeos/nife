@@ -25,7 +25,7 @@ fn feed(board: &'static board::Profile, text: &str) -> BootProgress {
     let mut feeder = LineFeeder::new();
     let mut progress = BootProgress::new(board);
     // One byte at a time, which is the worst case a real UART delivers and the case that
-    // catches a recogniser depending on chunk boundaries.
+    // catches a recognizer depending on chunk boundaries.
     for byte in text.as_bytes() {
         let feeding = feeder.feed(&[*byte]);
         for line in &feeding.lines {
@@ -79,10 +79,10 @@ fn the_captured_extlinux_failure_is_u_boot_giving_up() {
 }
 
 /// **The whole portable ladder, in order** (milestone 268), and this is the test that says the
-/// three rungs a boot climbs on every architecture are recognised in the order they arrive.
+/// three rungs a boot climbs on every architecture are recognized in the order they arrive.
 ///
 /// The lines are the kernel's own markers plus the tails it actually prints, rather than
-/// invented text: a recogniser matching text no board ever prints fails in the direction that
+/// invented text: a recognizer matching text no board ever prints fails in the direction that
 /// looks like success.
 #[test]
 fn the_ladder_climbs_banner_machine_self_test_prompt() {
@@ -242,7 +242,7 @@ fn a_corrupted_verdict_names_only_its_failed_checks() {
 
 /// **`FAILED:` on its own is not a self-test failure**, and this is the regression that says
 /// so. The boot tour has printed that token since milestone 267 for its preemption check, so a
-/// recogniser keying on the word alone would report every such line as a broken self-test.
+/// recognizer keying on the word alone would report every such line as a broken self-test.
 #[test]
 fn the_tours_own_failed_token_is_not_a_self_test_failure() {
     let mut progress = BootProgress::default();
@@ -418,7 +418,7 @@ fn the_renamed_markers_are_read_from_a_real_run_of_the_renamed_command() {
 }
 
 /// **A soak failure is a failure, not a stage.** The kernel prints `soak-test: FAILED` and then
-/// panics, and it is the panic the recogniser names, carrying the reason; the `FAILED` line
+/// panics, and it is the panic the recognizer names, carrying the reason; the `FAILED` line
 /// must not be mistaken for a heartbeat or for the workload starting.
 #[test]
 fn a_soak_failure_is_reported_as_the_panic_it_becomes() {
@@ -438,7 +438,7 @@ fn a_soak_failure_is_reported_as_the_panic_it_becomes() {
     assert_eq!(progress.soak().map(|b| b.refused), Some(1));
 }
 
-/// **The placement census must be invisible to this recogniser** (milestone 240).
+/// **The placement census must be invisible to this recognizer** (milestone 240).
 ///
 /// `kernel/src/soak.rs` prints a block of `soak-test-census:` lines at soak start and again whenever
 /// the arrangement changes. The two agree by that prefix being outside both substrings this
@@ -449,7 +449,7 @@ fn a_soak_failure_is_reported_as_the_panic_it_becomes() {
 /// and a beat carrying the new `drifted=` field still parses field for field, `t=` included,
 /// which is the one a census token could plausibly have collided with.
 #[test]
-fn the_placement_census_changes_nothing_the_recogniser_reads() {
+fn the_placement_census_changes_nothing_the_recognizer_reads() {
     let progress = run(concat!(
         "soak-test-census: core=0 threads=10 R0 C0 C0 C0 G0 R2 C2 C2 C2 G3\n",
         "soak-test: started 4 groups of one responder, 3 callers, 1 grinder and 1 tick waiter \
@@ -514,7 +514,7 @@ fn a_panic_carries_its_message() {
     );
 }
 
-/// The distinction the whole recogniser turns on, and the one a `contains("U-Boot")` gets
+/// The distinction the whole recognizer turns on, and the one a `contains("U-Boot")` gets
 /// wrong: SPL's banner must not be read as U-Boot proper, or a board that dies in SPL is
 /// reported two stages further along than it got.
 #[test]
@@ -524,7 +524,7 @@ fn spl_is_not_u_boot_proper() {
 }
 
 #[test]
-fn u_boot_proper_is_recognised_by_its_version() {
+fn u_boot_proper_is_recognized_by_its_version() {
     let progress = run("U-Boot 2021.10 (Feb 12 2023 - 20:24:34 +0800), Build: jenkins-github\n");
     assert_eq!(progress.reached(), rung("uboot"));
 }
@@ -722,8 +722,8 @@ fn a_sweep_cut_off_partway_has_not_reached_its_done_line() {
     );
 }
 
-/// The census must be invisible to the recogniser, the same claim
-/// `the_placement_census_changes_nothing_the_recogniser_reads` makes for the soak and for the
+/// The census must be invisible to the recognizer, the same claim
+/// `the_placement_census_changes_nothing_the_recognizer_reads` makes for the soak and for the
 /// same reason: `job_mix::CENSUS` is outside `job_mix::STARTED` and `job_mix::POINT`, and that
 /// is an argument until something checks it. The lines are verbatim from the capture.
 #[test]

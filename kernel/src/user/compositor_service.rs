@@ -56,7 +56,7 @@ const C_WLIST_VA: u64 = moho_abi::layout::PAIR_PAGES
 // Client roles. Must match fixtures/src/window.rs.
 pub const ROLE_INPUT: u64 = 1 << 0;
 pub const ROLE_PROBE_INPUT: u64 = 1 << 1;
-pub const ROLE_PROBE_NEIGHBOUR: u64 = 1 << 2;
+pub const ROLE_PROBE_NEIGHBOR: u64 = 1 << 2;
 pub const ROLE_PROBE_SCREEN: u64 = 1 << 3;
 pub const ROLE_CAPTURE: u64 = 1 << 4;
 pub const ROLE_VICTIM: u64 = 1 << 5;
@@ -120,8 +120,8 @@ pub fn start(n: usize, focusable: usize, display: RendezvousId, screen: u64) -> 
     let doorbell = crate::sched::create_rendezvous();
     let report = crate::sched::create_rendezvous();
 
-    // One contiguous run for every client's frames, so a client's neighbour's pixels are the frames
-    // physically after its own grant and the neighbour attack is a real one.
+    // One contiguous run for every client's frames, so a client's neighbor's pixels are the frames
+    // physically after its own grant and the neighbor attack is a real one.
     let mut per_client = [0u64; compositor::MAXIMUM_WINDOWS];
     let mut total = 0u64;
     for (i, win) in SCENE.iter().take(n).enumerate() {
@@ -249,12 +249,12 @@ impl Wiring {
     /// slot an earlier client used would see that client's last pixels until it painted. Nothing
     /// respawns a client today. Read from this code, not run. See nifeos/record:notes/compositor-claim-25.md.
     pub fn spawn_client(&self, i: usize, role: u64) {
-        self.spawn_client_probing(i, role, self.neighbour_probe_va(i));
+        self.spawn_client_probing(i, role, self.neighbor_probe_va(i));
     }
 
     /// [`spawn_client`](Self::spawn_client) with the address a probing role reaches for chosen by the
-    /// caller rather than fixed at its neighbour's first pixel frame, so one test can aim the same
-    /// attacker at the neighbour's control page and at each of its pixel frames.
+    /// caller rather than fixed at its neighbor's first pixel frame, so one test can aim the same
+    /// attacker at the neighbor's control page and at each of its pixel frames.
     pub fn spawn_client_probing(&self, i: usize, role: u64, probe: u64) {
         let frames = SCENE[i].page_frames() as u64;
         let mut maps = [Mapping {
@@ -336,16 +336,16 @@ impl Wiring {
         .expect("could not spawn a window client");
     }
 
-    /// The address, in client `i`'s own address space, where its neighbour's first pixel page
-    /// would be: two pages past the end of `i`'s surface, after the neighbour's control page. The
+    /// The address, in client `i`'s own address space, where its neighbor's first pixel page
+    /// would be: two pages past the end of `i`'s surface, after the neighbor's control page. The
     /// attacker is handed it so the test can assert on the exact faulting address.
-    pub fn neighbour_probe_va(&self, i: usize) -> u64 {
+    pub fn neighbor_probe_va(&self, i: usize) -> u64 {
         SURFACE_VA + (SCENE[i].page_frames() as u64 + 1) * FRAME_BYTES
     }
 
     /// The physical frame the probe address would reach if it were mapped. The test asserts this is
-    /// the neighbour's first pixel frame, which is what makes the attack a real one.
-    pub fn neighbour_probe_phys(&self, i: usize) -> u64 {
+    /// the neighbor's first pixel frame, which is what makes the attack a real one.
+    pub fn neighbor_probe_phys(&self, i: usize) -> u64 {
         self.client[i] + (SCENE[i].page_frames() as u64 + 2) * FRAME_BYTES
     }
 

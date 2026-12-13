@@ -244,7 +244,7 @@ fn screen_rows(
     bytes: &[u8],
     alphabet: &[u8],
 ) -> Result<serial_console::screen::Screendump, String> {
-    let (fg, bg) = video_terminal::Attr::DEFAULT.colours();
+    let (fg, bg) = video_terminal::Attr::DEFAULT.colors();
     let screen = serial_console::screen::decode_exact(
         bytes,
         video_terminal::CELL_W,

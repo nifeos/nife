@@ -1,11 +1,11 @@
-//! **The login service's test client**: one binary and one endowment, run as `_start(behaviour,
+//! **The login service's test client**: one binary and one endowment, run as `_start(behavior,
 //! identity, secret)`, the last two indices into [`credential_contract::fixture::PEOPLE`]. So
 //! `(ALICE, WRONG)` is the honest program presenting a secret that is nobody's, and a refusal is
-//! tested on the honest path. Each behaviour constant ([`LOGIN`] through [`EMPTY_SCHEDULE`])
+//! tested on the honest path. Each behavior constant ([`LOGIN`] through [`EMPTY_SCHEDULE`])
 //! documents its own flow. Session teardown and freeing the terminal are independent acts
 //! ([`HOLD_TERMINAL`]). See nifeos/record:notes/login.md.
 
-//! # What every behaviour shares
+//! # What every behavior shares
 //!
 //! - After any refusal ([`login_contract::DENIED`], [`login_contract::NO_TERMINAL`]) nothing
 //!   follows, so a run never blocks in `RECEIVE_CAPABILITY`. An identity with no subtree is refused as a
@@ -90,7 +90,7 @@ const FS_WINDOW: MappedWindow =
 
 /// **Present the credential and prove what came back.** The whole of what every credential case
 /// needs: two identities' correct credentials, a wrong secret, an identity with no home subtree, and
-/// a real credential presented while [`HOLD_TERMINAL`]'s loan is outstanding are one behaviour with
+/// a real credential presented while [`HOLD_TERMINAL`]'s loan is outstanding are one behavior with
 /// four different arguments, not four behaviours. See the module docs.
 pub const LOGIN: u64 = 0;
 /// Log in, write **the identity this run was handed** into the marker file, and check the old fixed
@@ -110,7 +110,7 @@ pub const LOGOUT: u64 = 3;
 /// module docs.
 pub const HOLD_TERMINAL: u64 = 4;
 /// Send [`login_contract::logout_word`] on the front door directly; no identity involved, and the one
-/// behaviour that takes [`credential_contract::fixture::NONE`] for both halves of its credential. See
+/// behavior that takes [`credential_contract::fixture::NONE`] for both halves of its credential. See
 /// the module docs.
 pub const FREE_TERMINAL: u64 = 5;
 /// Log in, and prove the sixth delegated capability (the run-unvouched one, DECISIONS §219 gate D2)
@@ -209,7 +209,7 @@ pub const F_RUN_UNVOUCHED_NOT_GRANTABLE: u64 = 1 << 9;
 /// [`PRESENT_RUN_UNVOUCHED`]; like [`F_TERM_WORKS`], `send` returns only once a receiver matched.
 pub const F_RUN_UNVOUCHED_WORKS: u64 = 1 << 10;
 /// **Set when `OK` announced a sixth capability at all** ([`login_contract::RUN_UNVOUCHED_FOLLOWS`]),
-/// for every behaviour. Its absence is how the kernel test sees an identity that is not on the
+/// for every behavior. Its absence is how the kernel test sees an identity that is not on the
 /// owner's list (DECISIONS §221 (the boot prompt is the owner's console), ruling 2) without waiting
 /// on an endpoint nothing will send to.
 pub const F_RUN_UNVOUCHED_ANNOUNCED: u64 = 1 << 11;
@@ -224,7 +224,7 @@ pub const F_SESSION_SURVIVED_REFUSAL: u64 = 1 << 13;
 /// what makes the budget destroyable again.
 pub const F_PENDING_WORK_DESTROYED: u64 = 1 << 14;
 /// **Set when the reply announced the registration page** (`login_contract::SCHEDULE_FOLLOWS`),
-/// by any behaviour. Milestone 152.
+/// by any behavior. Milestone 152.
 pub const F_SCHEDULE_ANNOUNCED: u64 = 1 << 15;
 /// **Set when a replace was in force**: [`OPEN_SCHEDULE`]'s document replaced with its one entry
 /// planned to fire, or [`EMPTY_SCHEDULE`]'s empty one answered `STATUS_EMPTIED`.
@@ -245,11 +245,11 @@ pub const F_NO_REPORT: u64 = 1 << 20;
 
 user_mode_runtime::program_entry!(start);
 
-/// `a0` is the behaviour, `a1` the identity and `a2` the secret; see the module docs. Three
+/// `a0` is the behavior, `a1` the identity and `a2` the secret; see the module docs. Three
 /// registers because that is what a process is born with (`kernel::user::Spawn`), and the two
 /// credential halves are indices because a register cannot carry a byte string.
-fn start(behaviour: u64, identity: u64, secret: u64) -> ! {
-    if behaviour == FREE_TERMINAL {
+fn start(behavior: u64, identity: u64, secret: u64) -> ! {
+    if behavior == FREE_TERMINAL {
         // **Never calls `CONNECT` at all.** `login_contract::logout_word` travels on the shared front
         // door directly (`login_contract`'s own module docs): there is no secret to protect, so there
         // is nothing a private channel would buy here.
@@ -259,7 +259,7 @@ fn start(behaviour: u64, identity: u64, secret: u64) -> ! {
     }
 
     // **A credential this program cannot resolve is malformed, not a default.** Every other
-    // behaviour authenticates, so an out-of-range index (or `NONE`, which is what
+    // behavior authenticates, so an out-of-range index (or `NONE`, which is what
     // [`FREE_TERMINAL`] is handed and nothing else should be) must not fall back to whoever sits at
     // index zero: a run that silently logged in as `alice` would pass every assertion that follows
     // and prove nothing about the identity the caller meant.
@@ -298,7 +298,7 @@ fn start(behaviour: u64, identity: u64, secret: u64) -> ! {
     // the page is now mapped dynamically, per connection, from a capability CONNECT hands back at
     // runtime, so there is nothing for a compile-time-constant window to be a window onto yet.
     let page = unsafe { core::slice::from_raw_parts_mut(PAGE_VA as *mut u8, login_contract::PAGE) };
-    let operation = if behaviour == OPEN_SCHEDULE {
+    let operation = if behavior == OPEN_SCHEDULE {
         login_contract::SCHEDULE
     } else {
         login_contract::LOGIN
@@ -338,18 +338,18 @@ fn start(behaviour: u64, identity: u64, secret: u64) -> ! {
     if registration.is_some() {
         flags |= F_SCHEDULE_ANNOUNCED;
     }
-    // **Prove the sixth is real (for one behaviour), then that it cannot be passed on.** In that
+    // **Prove the sixth is real (for one behavior), then that it cannot be passed on.** In that
     // order, because the delegation is attempted on the report endpoint, which the kernel test
     // reads only after it has taken the proof of life: a capability wrongly carrying `GRANT` is then
     // sent there and garbles the report, failing the test rather than hanging it.
     if let Some(ru) = run_unvouched {
-        flags |= prove_run_unvouched(behaviour, ru);
+        flags |= prove_run_unvouched(behavior, ru);
     }
 
     // Prove the terminal before anything else touches `budget`/`region`. `send` on a plain
     // rendezvous returns only once a receiver matched, so this blocks until the kernel test's
     // `sched::ipc_receive(w.term_ep)` takes it, which a dead or wrong object would never do.
-    if behaviour == HOLD_TERMINAL {
+    if behavior == HOLD_TERMINAL {
         send(term_ep, TERM_MAGIC, 0, 0);
         flags |= F_TERM_WORKS;
     }
@@ -369,11 +369,11 @@ fn start(behaviour: u64, identity: u64, secret: u64) -> ! {
 
     // **Milestone 152's schedule, opened and later emptied through its page.**
     if let Some(reg) = registration
-        && (behaviour == OPEN_SCHEDULE || behaviour == EMPTY_SCHEDULE)
+        && (behavior == OPEN_SCHEDULE || behavior == EMPTY_SCHEDULE)
         && mapped
         && map_page_frame(reg, REGISTRATION_VA, true, budget)
     {
-        flags |= schedule(behaviour, budget, dir_ep);
+        flags |= schedule(behavior, budget, dir_ep);
     }
 
     // **Milestone 152's durable-session property, on a real login session.** A scheduled job's
@@ -381,7 +381,7 @@ fn start(behaviour: u64, identity: u64, secret: u64) -> ! {
     // work. The logout's first step must be refused for exactly as long as that child lives: one
     // attempt, not `destroy_with_retry`, because this refusal is not a kill waiting for a tick. It is
     // permanent until the child goes, and retrying would only spend the watchdog.
-    if behaviour == PENDING_WORK {
+    if behavior == PENDING_WORK {
         flags |= hold_pending_work(budget);
     }
 
@@ -394,10 +394,10 @@ fn start(behaviour: u64, identity: u64, secret: u64) -> ! {
     // the anti-oracle failure `login_contract::DENIED` guards against (a real password answered as
     // wrong). See `caretaker_teardown_reclaims_a_full_session_worth_of_memory` and
     // `login_contract`'s docs.
-    if (behaviour == LOGOUT
-        || behaviour == HOLD_TERMINAL
-        || behaviour == PRESENT_RUN_UNVOUCHED
-        || behaviour == PENDING_WORK)
+    if (behavior == LOGOUT
+        || behavior == HOLD_TERMINAL
+        || behavior == PRESENT_RUN_UNVOUCHED
+        || behavior == PENDING_WORK)
         && destroy_with_retry(budget)
     {
         flags |= F_BUDGET_TEARDOWN_OK;
@@ -407,7 +407,7 @@ fn start(behaviour: u64, identity: u64, secret: u64) -> ! {
     }
 
     let (directory_flags, hint) = if mapped {
-        prove_the_directory(behaviour, identity, dir_ep, region)
+        prove_the_directory(behavior, identity, dir_ep, region)
     } else {
         (0, 0)
     };
@@ -525,7 +525,7 @@ fn hold_pending_work(budget: u64) -> u64 {
 
 /// **Drive the registration page for [`OPEN_SCHEDULE`] or [`EMPTY_SCHEDULE`]**, mapped at
 /// [`REGISTRATION_VA`], and answer the flags it earned.
-fn schedule(behaviour: u64, budget: u64, dir: u64) -> u64 {
+fn schedule(behavior: u64, budget: u64, dir: u64) -> u64 {
     use core::sync::atomic::{AtomicU64, Ordering};
 
     use timetable::registration as reg;
@@ -535,7 +535,7 @@ fn schedule(behaviour: u64, budget: u64, dir: u64) -> u64 {
         unsafe { &*((REGISTRATION_VA + off as u64) as *const AtomicU64) }
     };
     let mut flags = 0u64;
-    let (doc, seq): (&[u8], u64) = if behaviour == OPEN_SCHEDULE {
+    let (doc, seq): (&[u8], u64) = if behavior == OPEN_SCHEDULE {
         (SCHEDULED, 1)
     } else {
         // The first session's reply is still in the page: this is the same session.
@@ -562,7 +562,7 @@ fn schedule(behaviour: u64, budget: u64, dir: u64) -> u64 {
     }
     let status = word(reg::STATUS).load(Ordering::Acquire);
     let verdicts = word(reg::VERDICTS).load(Ordering::Acquire);
-    let replaced = if behaviour == OPEN_SCHEDULE {
+    let replaced = if behavior == OPEN_SCHEDULE {
         status == reg::STATUS_REPLACED && reg::verdict_of(verdicts, 0) & 0x3 == reg::KIND_FIRES
     } else {
         status == reg::STATUS_EMPTIED
@@ -570,7 +570,7 @@ fn schedule(behaviour: u64, budget: u64, dir: u64) -> u64 {
     if replaced {
         flags |= F_REPLACED;
     }
-    if behaviour == OPEN_SCHEDULE && replaced {
+    if behavior == OPEN_SCHEDULE && replaced {
         let len = (word(reg::PLAN_LEN).load(Ordering::Acquire) as usize).min(reg::BODY_MAXIMUM);
         // SAFETY: the reply is published (the sequence above), so the plan it wrote into the body
         // is complete and nothing writes the page until this client's next request.
@@ -582,7 +582,7 @@ fn schedule(behaviour: u64, budget: u64, dir: u64) -> u64 {
             flags |= F_NO_REPORT;
         }
     }
-    if behaviour == EMPTY_SCHEDULE
+    if behavior == EMPTY_SCHEDULE
         && replaced
         && wait(|| word(reg::EXIT).load(Ordering::Acquire) & reg::EXITED != 0)
     {
@@ -684,7 +684,7 @@ fn get_page(n: usize, out: &mut [u8]) {
 /// `CREATE` [`MARKER_NAME`] under `dir` and `WRITE` `content` into it, then `CLOSE` the handle.
 /// `true` only if every step succeeded. Create is create, not create-or-open
 /// (`moho_abi::file_system::Operation::CREATE`'s own contract), so this fails loudly rather than overwriting a marker a
-/// previous run left behind, which would silently defeat the isolation proof this behaviour exists
+/// previous run left behind, which would silently defeat the isolation proof this behavior exists
 /// for.
 fn write_marker(dir: u64, content: &[u8]) -> bool {
     put_page(MARKER_NAME.as_bytes());

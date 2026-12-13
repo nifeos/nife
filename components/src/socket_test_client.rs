@@ -838,16 +838,16 @@ fn udp_bind_half() {
     let _ = close(CONNECTION);
 }
 
-/// Where the spawner maps the image's package catalogue (`package_archive::CATALOG`) for
+/// Where the spawner maps the image's package catalog (`package_archive::CATALOG`) for
 /// [`TEST_HTTP_PACKAGE`], read-only. The kernel test and this file must agree; see
-/// `kernel/src/user/virtual_io_service.rs`'s `NET_CLIENT_CATALOGUE_VA`.
-const CATALOGUE_VA: u64 = moho_abi::layout::PAIR_PAGES
+/// `kernel/src/user/virtual_io_service.rs`'s `NET_CLIENT_CATALOG_VA`.
+const CATALOG_VA: u64 = moho_abi::layout::PAIR_PAGES
     .page(memory_address_kinds::VirtualCpuAddress::new(
         0x0000_0000_00C0_0000,
     ))
     .start()
     .get();
-/// Reported in a word of its own when the fetched bytes did not match the catalogue's digest, which
+/// Reported in a word of its own when the fetched bytes did not match the catalog's digest, which
 /// is the refusal the tampered fetch must produce. Distinct from `OK` and from every stage failure,
 /// so a test asserting a refusal cannot be satisfied by a broken fetch.
 pub(crate) const DIGEST_REFUSED: u64 = 3;
@@ -857,20 +857,20 @@ use socket_fixture::{
 };
 
 /// **Rung 3a's fetch and verify** (milestone 198 (a package manager)): `GET` a package over plain
-/// HTTP, hash it as it arrives, and accept it only if the digest is the one the image's catalogue
+/// HTTP, hash it as it arrives, and accept it only if the digest is the one the image's catalog
 /// names. The genuine package must be accepted and the copy with one byte flipped refused, in one
 /// spawn (nifeos/record:notes/net/the-test-clients.md); the verdicts are the report's first two words. Plain HTTP
-/// is enough because the catalogue is an archive entry above the measurement table, vouched for by
+/// is enough because the catalog is an archive entry above the measurement table, vouched for by
 /// the kernel's trust root, and its digest never crossed the network (DECISIONS §195 (a reviewed
 /// recipe vouches for a package)). The body is never held, so a package costs one page of frame and
 /// the hash state. It proves the bytes; installing them is `nifeos/record:notes/packages.md`'s "Where this stops".
 ///
-/// `len` is the catalogue's length; the spawner maps it read-only at [`CATALOGUE_VA`].
+/// `len` is the catalog's length; the spawner maps it read-only at [`CATALOG_VA`].
 fn http_package(len: u64) -> ! {
-    // SAFETY: the spawner maps `len` bytes of catalogue at CATALOGUE_VA, read-only, for the life of
+    // SAFETY: the spawner maps `len` bytes of catalog at CATALOG_VA, read-only, for the life of
     // this client, and nothing writes them.
-    let catalogue = unsafe { core::slice::from_raw_parts(CATALOGUE_VA as *const u8, len as usize) };
-    let Ok(catalogue) = core::str::from_utf8(catalogue) else {
+    let catalog = unsafe { core::slice::from_raw_parts(CATALOG_VA as *const u8, len as usize) };
+    let Ok(catalog) = core::str::from_utf8(catalog) else {
         done(0xE090);
     };
     #[cfg(target_arch = "aarch64")]
@@ -879,7 +879,7 @@ fn http_package(len: u64) -> ! {
     const STEM: &str = "uptime-0.1.0-riscv64";
     #[cfg(target_arch = "x86_64")]
     const STEM: &str = "uptime-0.1.0-x86_64";
-    let Some(expected) = measured_boot::expected_in_manifest(catalogue, STEM) else {
+    let Some(expected) = measured_boot::expected_in_manifest(catalog, STEM) else {
         done(0xE091); // the image vouches for no such package, so nothing fetched could be run
     };
 
