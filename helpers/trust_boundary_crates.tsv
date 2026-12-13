@@ -123,7 +123,7 @@ jh7110_entropy	shared	retired
 jh7110_entropy_source	shared	retired
 jh7110_pci_express	shared	retired
 jh7110_trng	shared	retired
-jh7110_watchdog	kernel	kernel
+jh7110_watchdog	kernel	retired
 job_mix	shared	fixtures,kernel
 line_editor	userspace	retired
 line_editor_component	userspace	components,fixtures

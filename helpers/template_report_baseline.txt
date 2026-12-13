@@ -96,10 +96,6 @@ inter_process_communication abbreviations 51
 inter_process_communication prose_acronyms 4
 inter_process_communication readme_acronyms 1
 jh7110_clock_and_reset_devices abbreviations 1
-jh7110_watchdog abbreviations 15
-jh7110_watchdog inflated_wording 1
-jh7110_watchdog prose_acronyms 1
-jh7110_watchdog register_names 1
 job_mix abbreviations 3
 job_mix prose_acronyms 9
 job_mix readme_acronyms 4

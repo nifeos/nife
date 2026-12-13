@@ -62,7 +62,7 @@ pub mod jh7110_pci_express;
 
 // The JH7110's watchdog (milestone 593 (a wedged kernel resets itself), provisional), only in a
 // build whose soak arms it: the soak's supervisor is its one caller. Pure MMIO over
-// `crates/jh7110_watchdog`'s sequences; takes its base from the caller.
+// the `jh7110_watchdog` crate's sequences; takes its base from the caller.
 #[cfg(all(target_arch = "riscv64", soak_watchdog))]
 pub mod jh7110_watchdog;
 
