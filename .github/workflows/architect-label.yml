@@ -145,7 +145,7 @@ jobs:
       # matrix, watchdog, bench, fuzz, coverage) read the same field the same way and share the same
       # exposure; fixed there too, in the same pass, with the same script (see its own header).
       #
-      # `helpers/scope-merge-base.sh` is the fix: it takes the merge base of HEAD against
+      # `vendor/crate-workflows/helpers/scope-merge-base.sh` is the fix: it takes the merge base of HEAD against
       # `origin/<base-ref>`, the base branch's ACTUAL current tip, already fetched fresh by this
       # job's own `fetch-depth: 0` checkout above, falling back to the payload sha only if that
       # local ref cannot be resolved (a base branch renamed or deleted between the event firing and
@@ -155,7 +155,7 @@ jobs:
       # event payload's own label list (`github.event.pull_request.labels`), so this costs no extra
       # API call, and it means what an architect said, not what this event's diff still matches.
       # See this file's header for the two mislabelled pull requests (#1378, #1400) that this
-      # exists to stop from recurring, and `helpers/scope-merge-base-selftest.sh` for this one.
+      # exists to stop from recurring, and `vendor/crate-workflows/helpers/scope-merge-base-selftest.sh` for this one.
       - name: Run the diff-reading rules
         id: rules
         env:
@@ -173,7 +173,7 @@ jobs:
             echo "add=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # The base branch's live tip (`helpers/scope-merge-base.sh` has why, #1416), the
+          # The base branch's live tip (`vendor/crate-workflows/helpers/scope-merge-base.sh` has why, #1416), the
           # payload's sha only if that ref is missing. The rules diff HEAD from EVERY merge base
           # with it and keep what each base yields (`--against`): one `git merge-base` picks a base
           # at random when a branch merged another branch main also merged, and main's own edits

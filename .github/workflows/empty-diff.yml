@@ -11,7 +11,7 @@ name: empty diff
 # here asks a question about content, an empty diff has none, and so each of them passed. The
 # argument and the refused options are in nifeos/record:design/roadmap/0627-*.md.
 #
-# One job, no API call, no waiting: `helpers/empty-diff-check.sh BASE TIP` compares two tree ids. Like
+# One job, no API call, no waiting: `vendor/crate-workflows/helpers/empty-diff-check.sh BASE TIP` compares two tree ids. Like
 # `architect-hold.yml` it must never be the check that jams the queue, so it is small and always
 # reports.
 #
@@ -41,7 +41,7 @@ name: empty diff
 # 05:23 UTC (the ruleset's history, version 51771000). A check that never reports on `merge_group`
 # would stall the queue, so the trigger is here from the first commit.
 #
-# **Falsified:** helpers/empty-diff-selftest.sh (in `script/lint`) fails four shapes and passes one.
+# **Falsified:** vendor/crate-workflows/helpers/empty-diff-selftest.sh (in `script/lint`) fails four shapes and passes one.
 # Live: the two runs in the record above, one per message. The `merge_group` red half has not been
 # watched: an empty pull request fails this check on `pull_request` and so never reaches the queue.
 # It would take a pull request whose diff went empty after its last `pull_request` run. Two pull
@@ -99,4 +99,4 @@ jobs:
             exit 1
           fi
           echo "==> $EVENT: BASE=$base TIP=$(git rev-parse HEAD)"
-          sh helpers/empty-diff-check.sh "$base" HEAD
+          sh vendor/crate-workflows/helpers/empty-diff-check.sh "$base" HEAD
