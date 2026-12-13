@@ -239,8 +239,8 @@ fn bring_up_port(
             .ok_or(Error::NoClockServer)?;
     r.clocks = Some(brought);
     match brought.status {
-        jh7110_clock_and_reset_contract::Status::Done => {}
-        jh7110_clock_and_reset_contract::Status::ResetHeld => return Err(Error::ResetsHeld),
+        moho_abi::jh7110_clock_and_reset::Status::DONE => {}
+        moho_abi::jh7110_clock_and_reset::Status::RESET_HELD => return Err(Error::ResetsHeld),
         _ => return Err(Error::ClocksNotRunning),
     }
     let region = region()?;

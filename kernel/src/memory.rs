@@ -720,7 +720,6 @@ pub fn stats() -> Option<Stats> {
 /// Free frames right now. For tests that prove reclamation actually returns memory (the memory
 /// region flat-frame-count property, nifeos/record:notes/memory-regions.md): a region reclaimed by object revocation should
 /// bring this exactly back to where it stood before the region was created.
-#[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))] // the reclamation tests in sched.rs and user/tests.rs
 pub fn free_page_frames() -> usize {
     ALLOCATOR
         .lock()
@@ -750,7 +749,6 @@ pub fn frame_is_allocated(pa: u64) -> Option<bool> {
 /// pieces, which is exactly what milestone 107 measured (137 free, no run of 128) and read as
 /// exhaustion. The frame ledger prints both, so the next person meets the distinction rather than
 /// deducing it. See nifeos/record:notes/frames.md.
-#[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))] // the frame ledger in testing.rs is the caller
 pub(crate) fn largest_free_run() -> usize {
     ALLOCATOR
         .lock()

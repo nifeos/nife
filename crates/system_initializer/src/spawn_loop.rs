@@ -42,8 +42,9 @@ pub(super) fn opt_capability(slot: u64) -> Option<u64> {
 }
 
 /// Everything the spawn service holds for its whole life, so the loop's signature says what the progenitor's
-/// remaining authority *is*: two channels, one supervision endpoint it only ever delegates from, and
-/// two bounded budgets. The root construction budget is deliberately not in here; it is gone.
+/// remaining authority *is*: two channels, one supervision endpoint it only ever delegates from,
+/// its bounded budgets and the remainder pool. The root construction budget is deliberately not in
+/// here; it is gone.
 pub(super) struct Channels {
     /// READ: the shell's `run` requests arrive here.
     pub(super) spawn_ep: u64,
@@ -57,6 +58,15 @@ pub(super) struct Channels {
     pub(super) jobs_ut: u64,
     /// The installed-programs table's two generations, [`TABLE_GENERATIONS_PAGES`].
     pub(super) table_generations: u64,
+    /// **The remainder pool**: every page of the boot's root region that the shell's share and the
+    /// budgets above did not take, held here so that none of the machine's memory is lost to user
+    /// space (ruled 2026-12-12 UTC). Nothing hands it out yet; a broker that lends it to sessions
+    /// is the next step. `None` when the root had nothing left.
+    #[expect(
+        dead_code,
+        reason = "held for the broker that will lend it; nothing hands it out yet"
+    )]
+    pub(super) remainder_pool: Option<u64>,
     /// READ on the wall clock, endowed to a child whose manifest declares one (DECISIONS §43).
     pub(super) clock_page: u64,
     /// READ on the inert-configuration page, endowed to a child whose manifest declares
@@ -348,11 +358,13 @@ impl Wants {
 }
 
 impl Wants {
-    /// **The first service authority these declare, as the word that refuses it to a child**
-    /// (milestone 52 (subshells without `fork`)), or `None` when they declare none. The machine
-    /// page is not among them: the requesting shell delegates it, and a child holds none to send.
+    /// **The first service authority these declare and `passed` does not hold, as the word that
+    /// refuses it to a child** (milestone 52 (subshells without `fork`)), or `None` when they
+    /// declare none outside the set. `passed` is a pass set ([`spawn_protocol::PASSABLE`]'s bits).
+    /// The machine page is not among them: the requesting shell delegates it, and a child holds
+    /// none to send.
     /// The console's input is the owner's and is refused in `answer` with its own word.
-    const fn not_passed(self) -> Option<u64> {
+    const fn not_passed(self, passed: u64) -> Option<u64> {
         let refusals = [
             (self.clock, spawn_protocol::SPAWN_CLOCK_NOT_PASSED),
             (self.domain, spawn_protocol::SPAWN_DOMAIN_NOT_PASSED),
@@ -365,7 +377,7 @@ impl Wants {
         ];
         let mut i = 0;
         while i < refusals.len() {
-            if refusals[i].0 {
+            if refusals[i].0 && spawn_protocol::pass_bit(refusals[i].1) & passed == 0 {
                 return Some(refusals[i].1);
             }
             i += 1;
@@ -460,8 +472,9 @@ impl Service<'_> {
         // again by a launch, which a session still held refuses.
         self.c.screen.retire_ended_session();
         // **An isolated child's last word** (milestone 52): its status, which is its parent's
-        // answer. Asked first, because it is a whole request in one message: the child sends it and
-        // exits, and nothing else it sends wears this badge.
+        // answer once the child is reaped (nifeos/nife#4785). Asked first, because it is a whole
+        // request in one message: the child sends it and exits, and nothing else it sends wears
+        // this badge.
         if let Some(label) = spawn_protocol::shell_status_label(badge) {
             self.spawn.child_status(label, w0);
             return;
@@ -487,9 +500,6 @@ impl Service<'_> {
             self.spawn.reaped(label);
             return;
         }
-        // An isolated child's request is answered where that child reads, not on the endpoint its
-        // parent is waiting on (milestone 52).
-        let answering = self.spawn.answer_for(badge, result_ep).unwrap_or(result_ep);
         // An edit to the installed-programs table, not a spawn: asked first, because under this bit
         // no other bit of word 2 means anything.
         if let Some(verb) = spawn_protocol::activation(w1, w2) {
@@ -505,7 +515,9 @@ impl Service<'_> {
                     0,
                     0,
                 );
-                send(answering, r0, r1, r2);
+                // Where that child reads, not the endpoint its parent waits on (milestone 52), and
+                // asked once the request is drained: a parent's release meanwhile leaves no route.
+                send(self.spawn.answer_to(badge, result_ep), r0, r1, r2);
                 return;
             }
             let answer = activate(
@@ -528,7 +540,7 @@ impl Service<'_> {
             );
             // Only a vouch arrives here, and a vouch's answer names no member and no holder.
             let (r0, r1, r2) = spawn_protocol::activation_reply(answer.status, answer.live, 0);
-            send(answering, r0, r1, r2);
+            send(result_ep, r0, r1, r2);
             return;
         }
         let req = self.read_request((w0, w1, w2), badge);
@@ -598,15 +610,16 @@ impl Service<'_> {
             send(req.answer, spawn_protocol::SPAWN_NOT_IN_A_CHILD, 0, 0);
             return;
         }
-        // **A child holds no service authority** (milestone 52 (subshells without `fork`), ruled
-        // 2026-12-12 (UTC)): what it does not hold it cannot reach, so a job it asks for whose
-        // manifest declares one is refused, naming the first, before anything is built. A pass
-        // list on `swish -c` is the planned way to give a child some (nifeos/nife#4771).
-        if spawn_protocol::shell_request_label(req.badge).is_some()
-            && let Some(word) = Wants::of(job.manifest).not_passed()
-        {
-            send(req.answer, word, 0, 0);
-            return;
+        // **A child holds only what its parent passed** (`swish -c --pass`, milestone 52 (subshells
+        // without `fork`), ruled 2026-12-12 (UTC), nifeos/nife#4771): a declared authority outside
+        // that set is refused, naming the first, before anything is built; a passed one is granted
+        // by the manifest as for any job. A label with no route passes nothing.
+        if spawn_protocol::shell_request_label(req.badge).is_some() {
+            let passed = self.spawn.child_of(req.badge).map_or(0, |r| r.passed);
+            if let Some(word) = Wants::of(job.manifest).not_passed(passed) {
+                send(req.answer, word, 0, 0);
+                return;
+            }
         }
         if req.interruptible {
             // An image is never interruptible, so only the sentinel word can be due here.
@@ -676,9 +689,9 @@ impl Service<'_> {
             receive(run_unvouched);
             true
         };
-        let answer = spawn
-            .answer_for(badge, self.c.result_ep)
-            .unwrap_or(self.c.result_ep);
+        // Asked after every receive: a child's request its parent released meanwhile has no
+        // route, and is answered nowhere rather than on the parent's endpoint.
+        let answer = spawn.answer_to(badge, self.c.result_ep);
         Request {
             w0,
             badge,

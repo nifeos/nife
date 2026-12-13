@@ -85,6 +85,7 @@ use process_builder::{
     retype_into_page_frame_from as retype_page_frame, start_child,
 };
 use program_table::job_windows::{ReapsDue, Windows};
+use program_table::root_growth::ROOT_GROWTH_MARGIN_PAGES;
 use program_table::{Program, spawn_protocol};
 use self_test::*;
 use spawn_loop::*;

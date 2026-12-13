@@ -82,4 +82,11 @@ if printf '%s\n' "$out" | grep -q "^stranger-test "; then
 	echo "$me: exit 0 must produce no stranger-test row:" >&2; printf '%s\n' "$out" >&2; exit 1
 fi
 
+# 6. This watcher's own failed run at the tip is not a red tip: CI at the same commit is green.
+printf '#!/bin/sh\ncase "$1 $2" in "run list") printf '"'"'%%s'"'"' '"'"'[{"workflowName":"trunk health","status":"completed","conclusion":"failure","headSha":"0000000000000000"},{"workflowName":"CI","status":"completed","conclusion":"success","headSha":"0000000000000000"}]'"'"';; *) exit 1;; esac\n' >"$tmp/bin/gh"
+out="$(pass)"
+if printf '%s\n' "$out" | grep -q "main is RED"; then
+	echo "$me: a failed trunk health run at the tip must not make main red:" >&2; printf '%s\n' "$out" >&2; exit 1
+fi
+
 echo "$me: DUE rows, cannot-ask rows and exit-code authority all as expected"

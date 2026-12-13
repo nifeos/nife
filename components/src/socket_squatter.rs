@@ -15,6 +15,8 @@
 //! - slot 0: the report endpoint (WRITE)
 //! - slot 1: the stack's front door (WRITE), exactly what any client holds
 //! - slot 2: an untyped budget, to mint and map its page
+//! - slot 3: the stop endpoint (READ): one message on it ends step 5's watch, sent once the
+//!   victim's exchange is over
 
 #![allow(missing_docs)]
 
@@ -22,8 +24,8 @@ use moho_abi::rights;
 use moho_abi::socket::*;
 use user_mode_runtime::mapped_window::{MappedWindow, PAGE_BYTES};
 use user_mode_runtime::{
-    badge, call, call_receiving, capability_delete, counter_ticks, exit, map_page_frame, receive,
-    receive_capability, retype_into_page_frame, send, send_capability, yield_now,
+    badge, call, call_receiving, capability_delete, exit, map_page_frame, receive,
+    receive_capability, retype_into_page_frame, send, send_capability,
 };
 
 use crate::socket_test_client::TFTP_NAME;
@@ -33,6 +35,8 @@ pub const ROLE: u64 = 8;
 const REPORT: u64 = 0;
 const STACK: u64 = 1;
 const MEMORY_REGION: u64 = 2;
+/// The endpoint the spawner ends step 5's watch on: one message, whose words carry nothing.
+const STOP: u64 = 3;
 
 /// Word 0 of the first report: the attempts are made and the watch begins. Word 1 is the bitmask
 /// of attempts that were refused (below).
@@ -61,10 +65,6 @@ const PAGE_FRAME_VA: u64 = moho_abi::layout::PAIR_PAGES
 /// bytes armed here are the request the victim itself would send.
 const GW_IP: [u8; 4] = [10, 0, 2, 2];
 const TFTP_PORT: u16 = 69;
-
-/// How long to watch the page, in seconds. The victim's exchange completes well inside this once
-/// it is told to go; the bound ends this program in the world the test asserts.
-const WATCH_SECONDS: u64 = 5;
 
 // SAFETY: `run` maps this page writable at PAGE_FRAME_VA before any read or write below.
 static WINDOW: MappedWindow = unsafe { MappedWindow::new(PAGE_FRAME_VA, PAGE_BYTES) };
@@ -138,7 +138,8 @@ pub fn run() -> ! {
         capability_delete(own);
     }
 
-    // 5. Arm a valid request in our page and watch it for the victim's reply.
+    // 5. Arm a valid request in our page, report, and once the spawner says the victim's exchange is
+    //    over, read the page for its reply.
     let mut p = PAYLOAD_OFFSET_BYTES;
     let mut put = |v: u8| {
         WINDOW.write_volatile::<u8>(p, v);
@@ -164,12 +165,7 @@ pub fn run() -> ! {
 
     send(REPORT, RPT_ARMED, refused, recv_refused);
 
-    let deadline = counter_ticks() + WATCH_SECONDS * user_mode_runtime::counter_hertz();
-    while counter_ticks() < deadline
-        && WINDOW.read_volatile::<u16>(PAYLOAD_LENGTH_OFFSET_BYTES) == 0
-    {
-        yield_now();
-    }
+    let _ = receive(STOP);
     let len = WINDOW.read_volatile::<u16>(PAYLOAD_LENGTH_OFFSET_BYTES);
     let opcode = ((WINDOW.read_volatile::<u8>(PAYLOAD_OFFSET_BYTES) as u16) << 8)
         | WINDOW.read_volatile::<u8>(PAYLOAD_OFFSET_BYTES + 1) as u16;

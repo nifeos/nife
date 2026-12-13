@@ -54,8 +54,9 @@ fi
 # A model spelled with `+aia` (`rv64+aia`) boots that model on the AIA machine instead of the PLIC
 # one (`NIFE_AIA=1`, helpers/qemu-runner-riscv64.sh): the interrupt controller is the machine's, not
 # the CPU's, but it is the same suite on a different QEMU, which is this script's whole job. CI
-# runs `rv64+aia` in its second shard (milestone 1065 (MSI replaces the interrupt lines on aarch64
-# and riscv64)). The spelling is provisional.
+# runs `rv64+aia` in its third shard (milestone 1065 (MSI replaces the interrupt lines on aarch64
+# and riscv64)). The spelling is provisional. CI's matrix leaves out `rv64`, because `test-riscv64`
+# boots the same control on the same commit. The local default keeps it.
 MODELS="${CRICKER_CPU_MODELS:-rv64 sifive-u54 rva22s64 rva23s64 thead-c906}"
 if [ $# -gt 0 ]; then
     MODELS="$*"
@@ -141,7 +142,7 @@ echo "preflight: -cpu is enforced (rv64 executes sh1add, sifive-u54 traps it)"
 # `--no-host` because the host pass is host code on the host, and `-cpu` reaches only QEMU
 # (`NIFE_CPU` is read by the runners and nothing else). Running it once per model ran the same
 # binaries once per model and recompiled its 206 doctests each time, which proved nothing a
-# single run does not. `script/test`, and CI's `test-aarch64-riscv64` shard on the same commit, run
+# single run does not. `script/test`, and CI's `test-aarch64` shard on the same commit, run
 # that pass. Dropping it here was the fix for #2055 (2026-10-13 UTC), where the three-model shard
 # reached 87% of its budget; ci.yml, above `cpu-matrix-shard`, has the measurement.
 failed=""

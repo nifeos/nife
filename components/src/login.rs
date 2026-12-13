@@ -216,6 +216,9 @@ const DURABLE_SESSIONS: usize = {
     let fewer = if slots < memory { slots } else { memory };
     if fewer < 1 { fewer } else { 1 }
 };
+// Every kept session's registration page is in the window the progenitor's root keeps a growth
+// margin for: this process is built in the root, which pays for its mapping records.
+const _: () = assert!(DURABLE_SESSIONS as u64 <= program_table::root_growth::LOGIN_DURABLE_PAGES);
 /// A durable session's budget: the client's own spending, plus `user_timetable_keeper` and its
 /// timetable, both built from regions split off it (`login_contract::durable::BUDGET_PAGES`).
 const DURABLE_BUDGET_PAGES: u64 = login_contract::durable::BUDGET_PAGES;

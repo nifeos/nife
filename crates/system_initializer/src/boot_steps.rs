@@ -146,6 +146,9 @@ pub(super) struct Wiring<'g> {
     /// The kernel's version pair, from start word 3, for the spawn loop
     /// ([`Channels::kernel_version`]).
     pub(super) kernel_version: u32,
+    /// The console UART's register shape, for a refusal at the giveaway
+    /// ([`refusal_console::say`]).
+    pub(super) serial_console_shape: u64,
 }
 
 /// The login stack's outcome, said later at the print site, and the run-unvouched endpoint.
@@ -155,13 +158,15 @@ pub(super) struct Login {
     pub(super) run_unvouched: Option<u64>,
 }
 
-/// What the progenitor keeps past the giveaway: the run-unvouched endpoint it placed in the shell
-/// and three bounded budgets.
+/// What the progenitor keeps past the giveaway: the run-unvouched endpoint it placed in the shell,
+/// three bounded budgets, and the remainder pool.
 pub(super) struct Kept {
     pub(super) run_unvouched: u64,
     pub(super) own_ut: u64,
     pub(super) jobs_ut: u64,
     pub(super) table_generations: u64,
+    /// Every page of the root that nothing above took, or `None` when nothing was left.
+    pub(super) remainder_pool: Option<u64>,
 }
 
 /// Borrow the archive the kernel mapped, give back the loader's scratch pages, check the
@@ -1108,7 +1113,32 @@ pub(super) fn build_shell(
         moho_abi::rights::READ,
         moho_abi::grant::SHELL_CONFIGURATION_SLOT,
     ));
+    place_wake_notification(ut, shell.tcb);
     (shell, sh_clock_slot)
+}
+
+/// **Bind a notification to the shell's thread and place it at
+/// [`spawn_protocol::SHELL_WAKE_SLOT`]** (nifeos/nife#4774, ruled 2026-12-12 (UTC)), before the
+/// shell starts: `BIND` takes `WRITE` on the thread, which we hold until `start_child` and the shell
+/// is never given. The shell arms a timer on it while it waits for an isolated child, so that
+/// receive ends every ten milliseconds and it can read the `^C` count; milestone 103 (the
+/// interrupt watch stops spinning) replaces the timer with the terminal's own signal. A boot that
+/// cannot make or bind one leaves the slot empty, and the shell's wait has no bound, as before.
+fn place_wake_notification(region: u64, shell_thread: u64) {
+    let Ok(wake) = retype_into_kernel_object_from(region, moho_abi::object_type::NOTIFICATION)
+    else {
+        return;
+    };
+    if user_mode_runtime::notification_bind(wake, shell_thread) == 0 {
+        // `READ` to drain it once the wait is over, `WRITE` to arm a timer on it.
+        let _ = place_at(
+            shell_thread,
+            wake,
+            moho_abi::rights::READ | moho_abi::rights::WRITE,
+            spawn_protocol::SHELL_WAKE_SLOT,
+        );
+    }
+    capability_delete(wake); // the shell's copy, and the binding, keep it
 }
 
 /// Hand the shell the machine statistics page (`READ | GRANT`, when [`GRANT_MACHINE_PAGE`]
@@ -1572,15 +1602,19 @@ fn place_login_capabilities(w: &Wiring, login_tcb: u64, run_unvouched: &mut Opti
 }
 
 /// Place the run-unvouched endpoint in the shell (`WRITE` alone), carve the progenitor's three
-/// bounded budgets, give the root away and prove it is gone, aloud. Returns the endpoint and the
-/// three budgets. The shell's placement is what makes the boot prompt the owner's console (§221
-/// (the boot prompt is the owner's console)), and deleting it makes the prompt refuse every
-/// unvouched image. See `nifeos/record:notes/system-initializer/the-boot-order.md`, "The giveaway".
+/// bounded budgets and the remainder pool, give the root away and prove it is gone, aloud. Returns
+/// the endpoint, the three budgets and the pool. The shell's placement is what makes the boot
+/// prompt the owner's console (§221 (the boot prompt is the owner's console)), and deleting it
+/// makes the prompt refuse every unvouched image. See
+/// `nifeos/record:notes/system-initializer/the-boot-order.md`, "The giveaway".
 ///
 /// # BUGS
 ///
 /// - The prompt holds it with no login, which §221's 2026-10-06 amendment rules out (milestone
 ///   806).
+/// - "Nothing stranded" counts only the pages above the root's watermark. A page freed below it,
+///   in a hole the LIFO return of §16 (object revocation: reclaim the objects a process built)
+///   cannot reach, is lost with the root and not counted.
 #[inline(never)]
 pub(super) fn give_away_budget(
     w: &Wiring,
@@ -1611,6 +1645,21 @@ pub(super) fn give_away_budget(
     let Some(window) = OutputWindow::map(w.term, ut) else {
         fail()
     };
+    // Last, so it is everything the root has left but its growth margin: user space is not
+    // limited to a fixed share of the memory it is given, and loses none of it (ruled 2026-12-12
+    // UTC, the margin provisionally).
+    // Every figure about the root is read once, before the split: the processes built in it
+    // are already running and may commit a log page from it at any moment after.
+    let root_pages = usage(ut, moho_abi::usage::SIZE_PAGES);
+    let left = root_pages - usage(ut, moho_abi::usage::COMMITTED);
+    let remainder_pool = match split_remainder_pool(ut, left) {
+        Ok(pool) => pool,
+        Err(left) => refuse_short_root(w, left),
+    };
+    // What the root had left beyond its margin and the pool does not hold: zero unless the
+    // kernel made the pool smaller than the split asked for.
+    let pool_pages = remainder_pool.map_or(0, |pool| usage(pool, moho_abi::usage::SIZE_PAGES));
+    let stranded = left - ROOT_GROWTH_MARGIN_PAGES as i64 - pool_pages;
     capability_delete(ut);
 
     // `NoSuchSlot` (-1), not `NotPermitted` (-3): gone, not narrowed. `script/swish-check` reads
@@ -1622,11 +1671,85 @@ pub(super) fn give_away_budget(
     } else {
         b"progenitor: construction budget NOT dropped; it can still build\n"
     });
+    announce_remainder_pool(&window, root_pages, pool_pages, stranded);
     let kept = Kept {
         run_unvouched,
         own_ut,
         jobs_ut,
         table_generations,
+        remainder_pool,
     };
     (kept, window)
+}
+
+/// `record` of `region`'s usage, or -1 when the kernel refuses to say.
+fn usage(region: u64, record: u64) -> i64 {
+    user_mode_runtime::memory_region_usage(region, record)
+}
+
+/// **The remainder pool**: what `root` has `left` after every split above, less
+/// [`ROOT_GROWTH_MARGIN_PAGES`], split off whole so the spawn service holds it when the root is
+/// deleted. `Ok(None)` when the root has exactly its margin left; `Err` with the pages it has left
+/// when that is less than the margin, which the processes built in the root could then not be sure
+/// of mapping into (`program_table::root_growth`).
+///
+/// Name: provisional, minted 2026-12-12 (UTC) by lane/boot-memory-not-stranded.
+fn split_remainder_pool(root: u64, left: i64) -> Result<Option<u64>, i64> {
+    let pool = left - ROOT_GROWTH_MARGIN_PAGES as i64;
+    if pool < 0 {
+        return Err(left);
+    }
+    Ok((pool > 0).then(|| must(memory_region_split(root, pool as u64))))
+}
+
+/// **Stop the boot because the root has fewer than [`ROOT_GROWTH_MARGIN_PAGES`] pages left**,
+/// saying so on the UART ([`refusal_console::say`]): a shell started now could find a process
+/// built in the root refused a mapping its window allows, long after the cause.
+fn refuse_short_root(w: &Wiring, left: i64) -> ! {
+    let mut left_text = [0u8; 20];
+    let mut margin_text = [0u8; 20];
+    let left_len = render_decimal(left.max(0) as u64, &mut left_text);
+    let margin_len = render_decimal(ROOT_GROWTH_MARGIN_PAGES, &mut margin_text);
+    refusal_console::say(
+        w.g,
+        w.serial_console_shape,
+        &[
+            "\r\n  progenitor: the root region has ",
+            core::str::from_utf8(&left_text[..left_len]).unwrap_or("?"),
+            " pages left, fewer than the ",
+            core::str::from_utf8(&margin_text[..margin_len]).unwrap_or("?"),
+            "-page growth margin the processes built in it may still map into;\r\n  halting \
+             rather than starting a shell that one of them could fail under.\r\n",
+        ],
+    );
+    fail()
+}
+
+/// Say how large the root was, how much of it the remainder pool holds, the growth margin it
+/// kept, and that none of it was stranded. `script/swish-check` reads the sentence; a root with pages that no region holds says
+/// how many instead.
+fn announce_remainder_pool(window: &OutputWindow, root_pages: i64, pool_pages: i64, stranded: i64) {
+    fn put(line: &mut [u8; SENTENCE], at: &mut usize, bytes: &[u8]) {
+        line[*at..*at + bytes.len()].copy_from_slice(bytes);
+        *at += bytes.len();
+    }
+    fn number(line: &mut [u8; SENTENCE], at: &mut usize, value: i64) {
+        *at += render_decimal(value.max(0) as u64, &mut line[*at..]);
+    }
+    let mut line = [0u8; SENTENCE];
+    let mut at = 0;
+    put(&mut line, &mut at, b"progenitor: root region ");
+    number(&mut line, &mut at, root_pages);
+    put(&mut line, &mut at, b" pages, remainder pool ");
+    number(&mut line, &mut at, pool_pages);
+    put(&mut line, &mut at, b" pages held, growth margin ");
+    number(&mut line, &mut at, ROOT_GROWTH_MARGIN_PAGES as i64);
+    if stranded == 0 {
+        put(&mut line, &mut at, b" pages kept; nothing stranded\n");
+    } else {
+        put(&mut line, &mut at, b" pages kept; ");
+        number(&mut line, &mut at, stranded);
+        put(&mut line, &mut at, b" pages STRANDED\n");
+    }
+    window.announce(&line[..at]);
 }

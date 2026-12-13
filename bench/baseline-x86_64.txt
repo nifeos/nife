@@ -1,8 +1,9 @@
-# toolchain: nightly-2026-12-09
+# toolchain: nightly-2026-12-12
 # qemu: 11.1.2
 # date: 2026-12-10
 # why: milestone 1249 (IPC_TABLES becomes a queue lock whose waiters park): IPC_TABLES moves from the ticket lock to an MCS queue lock, taken and released with one compare-and-swap each; every switch takes it twice (schedule, finish_switch), so yield_switch and the IPC rows rise
 # why: x86_64: a fetch_and release compiles to a load and lock cmpxchg loop (26 instructions more per yield) and put ipc_rtt at +6.6%, so the release stays one compare-and-swap; IPC rows +2.0 to +2.3%
+# why: 2026-12-12: restamped from nightly-2026-12-09 to nightly-2026-12-12 by `cargo xtask bench --restamp`, rows unchanged; compiler term on one machine, largest: none (bounds 0.5% per row, 2% cumulative); cumulative since the last --save: none
 # bench/baseline-x86_64.txt: deterministic icount tick counts (cargo xtask bench --save).
 # Recorded against the QEMU pinned in .qemu-version. icount counts guest instructions, so the
 # emulator version is part of what these numbers mean: script/qemu-check fails when the QEMU on

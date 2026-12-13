@@ -6,6 +6,9 @@
 //! of their own so it stays under §266 (a Rust source file stays under 2,000 lines). Both sides of
 //! the exchange read them, so they live beside the rest of the protocol and move with it.
 //!
+//! The pass set is here too: what a child's parent passed it (ruled 2026-12-12 (UTC),
+//! nifeos/nife#4771).
+//!
 //! Name: provisional (milestone 52's lane, 2026-12-11 UTC).
 
 use crate::STD_REGION_PAGES;
@@ -251,6 +254,45 @@ pub const SPAWN_CHILD_BELOW_ROOT: u64 = u64::MAX - 12;
 /// Name: provisional.
 pub const SHELL_CHILD_STARTED: u64 = u64::MAX - 13;
 
+/// **The capability with this word is the child's own region, and the word names the child**
+/// (nifeos/nife#4774, ruled 2026-12-12 (UTC)): the service sends its parent a `WRITE` copy of the
+/// region it built the child shell in, right after [`SHELL_CHILD_STARTED`], so a `^C` at the
+/// parent's prompt can end a child that never ends. The parent `DESTROY`s the region, which ends
+/// the child silently, then sends [`release`](crate::spawn_protocol::release) of the label this
+/// word carries, and the service answers [`SHELL_CHILD_FAILED`] for the child as it does for any
+/// child reaped without a status. The label is below 2³², as the badges' are
+/// ([`shell_request_badge`]).
+///
+/// The service's own copy goes as it sends this one, so the region still has one holder: the
+/// party that asked for the child. Neither a status nor a sentinel: the high bits are exactly this
+/// one, and every sentinel's are all set ([`shell_child_region_label`]).
+///
+/// Name: provisional, minted 2026-12-12 (UTC) by lane/swish-c-interrupt.
+pub const SHELL_CHILD_REGION: u64 = 1 << 62;
+
+/// The word the child labeled `label`'s region travels to its parent with
+/// ([`SHELL_CHILD_REGION`]).
+///
+/// Name: provisional, minted 2026-12-12 (UTC) by lane/swish-c-interrupt.
+#[must_use]
+pub const fn shell_child_region_word(label: u64) -> u64 {
+    SHELL_CHILD_REGION | (label & 0xffff_ffff)
+}
+
+/// **The label a region word carries**, or `None` for any word that is not one
+/// ([`SHELL_CHILD_REGION`]). The whole high half must be the marker alone, so no status code and
+/// no sentinel near `u64::MAX` reads as one.
+///
+/// Name: provisional, minted 2026-12-12 (UTC) by lane/swish-c-interrupt.
+#[must_use]
+pub const fn shell_child_region_label(word: u64) -> Option<u64> {
+    if word & !0xffff_ffff == SHELL_CHILD_REGION {
+        Some(word & 0xffff_ffff)
+    } else {
+        None
+    }
+}
+
 /// **A request from an isolated child for what only the owner's console is given** (milestone 52,
 /// DECISIONS §221 (the boot prompt is the owner's console)): a graphical terminal session, or a
 /// program whose manifest declares the console's input. Either would hand the child the keyboard
@@ -305,6 +347,66 @@ pub const SPAWN_SYNC_NOT_PASSED: u64 = u64::MAX - 22;
 #[must_use]
 pub const fn is_not_passed(answer: u64) -> bool {
     answer <= SPAWN_CLOCK_NOT_PASSED && answer >= SPAWN_SYNC_NOT_PASSED
+}
+
+/// **The authorities a parent can pass an isolated child, each with the word that refuses it**
+/// (milestone 52, ruled 2026-12-12 (UTC), B, nifeos/nife#4771). The name is what `swish -c --pass`
+/// takes, spelled as the `moho_abi::grant::Manifest` field that declares the authority; the word is
+/// the one the service answers when a job declares it and the child was not passed it.
+///
+/// The order is the order `Wants::not_passed` checks them in. Entry `i` is bit `1 << i` of a pass
+/// set, and the set rides in the third word of the child's role message (the `SHELL_CHILD_ROLE`
+/// message the shell sends the service), where the service checks it against [`ALL_PASSABLE`]. A
+/// name added here must be added to `grant_plan`'s `IsolateMalformed` sentence (a test checks it).
+/// The owner's console's own parts have no name here, so they can never be passed.
+///
+/// Name: provisional, minted 2026-12-13 (UTC) by lane/swish-c-pass.
+pub const PASSABLE: [(&[u8], u64); 8] = [
+    (b"clock", SPAWN_CLOCK_NOT_PASSED),
+    (b"domain", SPAWN_DOMAIN_NOT_PASSED),
+    (b"configuration", SPAWN_CONFIGURATION_NOT_PASSED),
+    (b"entropy", SPAWN_ENTROPY_NOT_PASSED),
+    (b"network", SPAWN_NETWORK_NOT_PASSED),
+    (b"job_budget", SPAWN_JOB_BUDGET_NOT_PASSED),
+    (b"reboot", SPAWN_REBOOT_NOT_PASSED),
+    (b"sync", SPAWN_SYNC_NOT_PASSED),
+];
+
+/// **The pass set that passes every authority in [`PASSABLE`]**: one bit each, so a role message
+/// whose third word has a bit outside it is not a child request.
+///
+/// Name: provisional, minted 2026-12-13 (UTC) by lane/swish-c-pass.
+pub const ALL_PASSABLE: u64 = 0xff;
+const _: () = assert!(ALL_PASSABLE == (1 << PASSABLE.len()) - 1);
+
+/// **The bit of a pass set that `refusal` is for**: the bit of the [`PASSABLE`] entry whose refusal
+/// word is `refusal`, or 0 when none is.
+///
+/// Name: provisional, minted 2026-12-13 (UTC) by lane/swish-c-pass.
+#[must_use]
+pub const fn pass_bit(refusal: u64) -> u64 {
+    let mut i = 0;
+    while i < PASSABLE.len() {
+        if PASSABLE[i].1 == refusal {
+            return 1 << i;
+        }
+        i += 1;
+    }
+    0
+}
+
+/// **The pass set a `--pass` list names**, or `None` when the list is empty or any comma-separated
+/// item is empty or not a name in [`PASSABLE`]. A name repeated is counted once.
+///
+/// Name: provisional, minted 2026-12-13 (UTC) by lane/swish-c-pass.
+#[must_use]
+pub fn pass_set(names: &[u8]) -> Option<u64> {
+    let mut set = 0;
+    for item in names.split(|&b| b == b',') {
+        let i = PASSABLE.iter().position(|(name, _)| *name == item)?;
+        set |= 1 << i;
+    }
+    Some(set)
 }
 
 /// **What the service answers a parent when its isolated child ends without a status** (milestone

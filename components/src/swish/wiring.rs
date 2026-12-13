@@ -67,6 +67,17 @@ pub(super) static HOLDS_MOUNTED_TREE: core::sync::atomic::AtomicBool =
 
 const _: () = assert!(spawn_protocol::MOUNTED_TREE_SLOT < moho_abi::fault::FAULT_RENDEZVOUS_SLOT);
 
+/// **Whether this shell holds a notification bound to its own thread**
+/// ([`spawn_protocol::SHELL_WAKE_SLOT`], nifeos/nife#4774): the progenitor places one in the boot
+/// shell, and the wait for an isolated child arms a timer on it so that wait can see `^C`. Probed
+/// once at `_start` for [`HOLDS_RUN_UNVOUCHED`]'s reason.
+///
+/// Name: provisional, minted 2026-12-12 (UTC) by lane/swish-c-interrupt.
+pub(super) static HOLDS_WAKE: core::sync::atomic::AtomicBool =
+    core::sync::atomic::AtomicBool::new(false);
+
+const _: () = assert!(spawn_protocol::SHELL_WAKE_SLOT < moho_abi::fault::FAULT_RENDEZVOUS_SLOT);
+
 // The named slot sits under the run-unvouched one and so under the kernel's fault slot.
 const _: () =
     assert!(moho_abi::grant::SHELL_CONFIGURATION_SLOT < spawn_protocol::RUN_UNVOUCHED_SLOT);

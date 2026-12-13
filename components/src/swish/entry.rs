@@ -82,6 +82,10 @@ fn start(role: u64, arg: u64, clock: u64) -> ! {
         user_mode_runtime::is_granted(spawn_protocol::MOUNTED_TREE_SLOT),
         core::sync::atomic::Ordering::Relaxed,
     );
+    HOLDS_WAKE.store(
+        user_mode_runtime::is_granted(spawn_protocol::SHELL_WAKE_SLOT),
+        core::sync::atomic::Ordering::Relaxed,
+    );
     // After the probes, which must see the table as its builder left it. The two witness roles
     // hold no budget at slot 3.
     if !matches!(role, ROLE_NAVIGATE | ROLE_GLOB) {
@@ -205,15 +209,16 @@ pub(super) fn child_shell(rights: u64) -> ! {
     child_finish(last());
 }
 
-/// **End an isolated child**: the sink's end of stream, its status on the status slot, then exit.
-/// The end of stream goes first because the terminal's sink adapter is one loop that takes a
-/// message, prints it and only then takes the next: the child's `SEND` completes when the adapter
-/// takes it, so by then everything the child and its jobs sent before it is on the screen. Only
-/// then does the status reach the parent, by way of the spawn service, and the parent prints to the
-/// terminal directly, so its next prompt cannot land inside the child's last line, as it did when
-/// the status went first and a job's output was long (`swish -c 'jig list'`). A child that faults
-/// instead sends neither, and the service answers the parent for it
-/// ([`spawn_protocol::SHELL_CHILD_FAILED`]).
+/// **End an isolated child**: the sink's end of stream, then its status on the status slot, then
+/// exit. The end of stream goes first because its `SEND` completes only when the sink's caretaker
+/// has finished printing everything sent before it: the caretaker is one thread, and it prints a
+/// message in full before it receives the next. A `SEND` of the child's own line completes when the
+/// caretaker *receives* it, not when the bytes are on the screen, so the status cannot go first,
+/// since the parent prints its prompt the moment the status reaches it and that prompt could land in
+/// the middle of the child's last line. The end of stream prints nothing, so the caretaker always
+/// receives it, and only then may the parent print. The status reaches the parent by way of the
+/// spawn service, not through the sink. A child that faults sends neither, and the service answers
+/// the parent for it ([`spawn_protocol::SHELL_CHILD_FAILED`]).
 fn child_finish(status: Status) -> ! {
     send(
         spawn_protocol::SHELL_CHILD_SLOTS.sink,

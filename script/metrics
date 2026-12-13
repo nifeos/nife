@@ -196,6 +196,7 @@ import name_provenance                                                      # no
 import name_ruled                                                           # noqa: E402
 import packages as package_boundaries                                       # noqa: E402
 import prose_ratchet                                                        # noqa: E402
+import pull_request_merges                                                  # noqa: E402
 import record_root                                                          # noqa: E402
 # The record's parsers of its own formats, read at the commit basalt pins.
 roadmap_block = record_root.helper('roadmap_block')
@@ -858,20 +859,25 @@ def merges_by_week(rev):
     `built_by_week` is: a merge's date is a fact that does not change, so one pass over one log
     answers every week at once, and a past week's answer is identical either way.
 
-    The shape matched is GitHub's own default merge-commit subject, `Merge pull request #N from ...`,
-    which is what the merge queue writes. A merge made any other way is not counted, and there is no
-    way to tell one from an ordinary merge commit after the fact.
+    A pull request landing is a first-parent merge whose message GitHub wrote in either form, read
+    by `helpers/pull_request_merges.py`. A merge in neither form after
+    `NIFE_EVERY_MERGE_A_PULL_REQUEST_SINCE` stops the run rather than going uncounted, because an
+    uncounted merge is how this column read zero for a week.
     """
+    found = pull_request_merges.merges(rev)
+    late = pull_request_merges.unrecognized(
+        found, pull_request_merges.NIFE_EVERY_MERGE_A_PULL_REQUEST_SINCE)
+    if late:
+        listed = '; '.join('%s %s' % (m.sha[:10], m.subject) for m in late[:5])
+        sys.exit("script/metrics: %d merge commit(s) on %s's first-parent line name no pull request "
+                 "in either form GitHub writes (helpers/pull_request_merges.py): %s. Either the "
+                 "merge message format changed again, or this is a branch with local merges: run "
+                 "it on main." % (len(late), rev, listed))
     counts = {}
-    log = git('log', '--first-parent', '--format=%cI%x09%s', rev).decode('utf-8', 'replace')
-    for entry in log.split('\n'):
-        if '\t' not in entry:
-            continue
-        when, subject = entry.split('\t', 1)
-        if not subject.startswith('Merge pull request #'):
-            continue
-        key = week_of(when)
-        counts[key] = counts.get(key, 0) + 1
+    for m in found:
+        if m.number is not None:
+            key = week_of(m.committed)
+            counts[key] = counts.get(key, 0) + 1
     return counts
 
 

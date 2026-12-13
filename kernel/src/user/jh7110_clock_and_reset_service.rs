@@ -25,7 +25,7 @@ use driver_process_contract::jh7110_clock_and_reset::{
     SYSTEM_CONTROLLER_VIRTUAL_ADDRESS, SYSTEM_KIND, SYSTEM_TOP_GROUP_KIND,
     SYSTEM_TOP_GROUP_VIRTUAL_ADDRESS, SYSTEM_VIRTUAL_ADDRESS,
 };
-use jh7110_clock_and_reset_contract::{self as wire, Status, Summary};
+use moho_abi::jh7110_clock_and_reset::{Operation, Status, Summary, request};
 
 use super::*;
 use crate::capability_object::{Rights, rendezvous_capability};
@@ -41,7 +41,7 @@ static REQUEST: AtomicU64 = AtomicU64::new(0);
 /// Name: provisional.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BroughtUp {
-    /// The status, [`Status::Done`] when every clock runs and every reset is released.
+    /// The status, [`Status::DONE`] when every clock runs and every reset is released.
     pub status: Status,
     /// What the server counted.
     pub summary: Summary,
@@ -52,7 +52,7 @@ impl BroughtUp {
     ///
     /// Name: provisional.
     pub fn is_up(&self) -> bool {
-        self.status == Status::Done
+        self.status == Status::DONE
     }
 }
 
@@ -155,17 +155,18 @@ fn start() -> Option<crate::sched::RendezvousId> {
 fn call(device: u64, w0: u64, w1: u64) -> Option<(Status, u64)> {
     let request = ensure()?;
     let [status, word, _] = crate::sched::ipc_call_badged(request, [w0, w1], device);
-    Some((Status::from_word(status)?, word))
+    // A kernel failure of the CALL is a small negative, enormous as a `u64`, above every status.
+    (status <= u64::from(Status::MALFORMED_REQUEST)).then_some((Status::from(status), word))
 }
 
 /// **Bring up the device whose registers start at `device`.** `None` when there is no server.
 ///
 /// Name: provisional.
 pub(crate) fn bring_up(device: u64) -> Option<BroughtUp> {
-    let (status, word) = call(device, wire::request(wire::BRING_UP, 0), 0)?;
+    let (status, word) = call(device, request(Operation::BRING_UP, 0).ok()?, 0)?;
     Some(BroughtUp {
         status,
-        summary: Summary::unpack(word).unwrap_or_default(),
+        summary: Summary::decode(word).unwrap_or_default(),
     })
 }
 
@@ -175,8 +176,8 @@ pub(crate) fn bring_up(device: u64) -> Option<BroughtUp> {
 /// Name: provisional.
 #[cfg_attr(not(feature = "storage_bench"), allow(dead_code))] // the storage bench prints them
 pub(crate) fn read_clock(device: u64, index: u8) -> Option<u32> {
-    match call(device, wire::request(wire::READ_CLOCK, index), 0)? {
-        (Status::Done, word) => u32::try_from(word).ok(),
+    match call(device, request(Operation::READ_CLOCK, index).ok()?, 0)? {
+        (Status::DONE, word) => u32::try_from(word).ok(),
         _ => None,
     }
 }
@@ -187,8 +188,8 @@ pub(crate) fn read_clock(device: u64, index: u8) -> Option<u32> {
 /// Name: provisional.
 #[cfg_attr(not(feature = "storage_bench"), allow(dead_code))] // the storage bench is its caller
 pub(crate) fn set_rate(device: u64, most_hertz: u64) -> Option<Result<u64, Status>> {
-    match call(device, wire::request(wire::SET_RATE, 0), most_hertz)? {
-        (Status::Done, hertz) => Some(Ok(hertz)),
+    match call(device, request(Operation::SET_RATE, 0).ok()?, most_hertz)? {
+        (Status::DONE, hertz) => Some(Ok(hertz)),
         (status, _) => Some(Err(status)),
     }
 }

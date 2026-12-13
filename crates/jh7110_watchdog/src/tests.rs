@@ -8,8 +8,7 @@ use super::*;
 
 const RADON: &[u8] = include_bytes!("../tests/fixtures/jh7110-watchdog-radon.dtb");
 const MAINLINE: &[u8] = include_bytes!("../tests/fixtures/jh7110-watchdog-mainline.dtb");
-const QEMU_RISCV64_VIRT: &[u8] =
-    include_bytes!("../../machine_discovery/tests/fixtures/qemu-riscv64-virt.dtb");
+const QEMU_RISCV64_VIRT: &[u8] = include_bytes!("../tests/fixtures/qemu-riscv64-virt.dtb");
 
 /// The binding radon's firmware uses is not the upstream one, and its clocks and resets come from
 /// two different provider nodes. Missing either would leave the watchdog unfound or gated.
@@ -17,7 +16,7 @@ const QEMU_RISCV64_VIRT: &[u8] =
 fn radons_vendor_node_gives_the_window_and_all_four_lines_through_clkgen_and_rstgen() {
     let tree = device_tree_blob::DeviceTreeBlob::from_bytes(RADON).unwrap();
     let found = discover(&tree).unwrap().unwrap();
-    assert_eq!((found.base, found.size), (0x1307_0000, 0x1_0000));
+    assert_eq!((found.base, found.size_bytes), (0x1307_0000, 0x1_0000));
     assert_eq!(found.compatible, COMPATIBLE_VENDOR);
     assert_eq!(
         found.clocks_and_resets.plan().steps(),
@@ -174,7 +173,7 @@ fn sixty_seconds_is_two_counts_of_thirty_at_the_oscillator() {
 
 #[test]
 fn the_longest_reset_is_about_357_seconds_and_longer_is_refused() {
-    assert_eq!(max_reset_after_seconds(CORE_CLOCK_HERTZ), 357);
+    assert_eq!(maximum_reset_after_seconds(CORE_CLOCK_HERTZ), 357);
     assert!(load_for(357, CORE_CLOCK_HERTZ).is_some());
     assert_eq!(load_for(358, CORE_CLOCK_HERTZ), None);
     assert_eq!(load_for(0, CORE_CLOCK_HERTZ), None);
@@ -187,6 +186,13 @@ fn a_halted_or_reloaded_counter_measures_zero_and_is_refused() {
     assert_eq!(measured_hertz(5_000, 5_000, 400_000, 4_000_000), 0);
     assert_eq!(measured_hertz(5_000, 6_000, 400_000, 4_000_000), 0);
     assert!(!rate_agrees(0, CORE_CLOCK_HERTZ));
+}
+
+/// A rate past `u64::MAX` saturates; truncating it to 64 bits would answer a small, wrong rate.
+#[test]
+fn a_rate_past_the_largest_answers_the_largest() {
+    assert_eq!(measured_hertz(u32::MAX, 0, 1, u64::MAX), u64::MAX);
+    assert_eq!(measured_hertz(2, 0, 1, 1 << 63), u64::MAX);
 }
 
 #[test]

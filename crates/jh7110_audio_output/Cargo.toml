@@ -2,21 +2,33 @@
 name = "jh7110_audio_output"
 version = "0.1.0"
 edition = "2024"
-publish = false     # the default; the allowlist lint holds the exception (crates/publish-allowlist.txt)
-license.workspace = true
+rust-version = "1.88"
+description = "Sound out of a StarFive JH7110's headphone jack, as pure logic: the PWM converter's registers and rate, its pin routing, the DMA engine's looping descriptor chain and the ring's accounting"
+license = "MIT OR Apache-2.0"
+readme = "README.md"
+keywords = ["no-std", "jh7110", "audio", "dma", "risc-v"]
+categories = ["no-std", "embedded", "hardware-support"]
+publish = false     # stays false until the release that publishes this crate
 
 # Name: provisional. Considered: `jh7110_pulse_width_modulation_audio` (names the converter and
 # leaves out the DMA engine and the ring, which this crate also holds), and three crates, one per
-# module (none has a second user, and nife keeps a crate whole until one does).
+# module (none has a second user, and a crate stays whole until one of its modules has one).
 #
-# no_std for the driver, std for host tests: the rule-7 pure-logic split `jh7110_watchdog` uses.
-# This crate owns the converter's register encoding and rate arithmetic, the pin routing, the DMA
-# engine's descriptors and register sequences, and the ring's accounting. No unsafe code and no raw
-# pointer in here; the volatile stores belong to the driver program that walks these sequences.
+# no_std for the driver, std for host tests. This crate owns the converter's register encoding and
+# rate arithmetic, the pin routing, the DMA engine's descriptors and register sequences, and the
+# ring's accounting. No unsafe code and no raw pointer in here; the volatile stores belong to the
+# driver program that walks these sequences.
 
-[dependencies]
-# `is_in_region`, the predicate every DMA address this crate builds is checked against.
-direct_memory_access_validator = { version = "0.1.0", path = "../direct_memory_access_validator" }
+[lints.rust]
+# `cfg(kani)` is set by the Kani model checker, which proves this crate's range check.
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
+unsafe_op_in_unsafe_fn = "warn"
+missing_docs = "warn"
 
-[lints]
-workspace = true
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"
+cast_ptr_alignment = "warn"
+ptr_as_ptr = "warn"
+semicolon_if_nothing_returned = "warn"
+manual_let_else = "warn"
+doc_markdown = "warn"

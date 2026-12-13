@@ -50,9 +50,15 @@ pub(super) fn swish_check_leg(arch: &str) -> bool {
             | Probe::LingeringSession
             | Probe::GraphicalSessionReset
             | Probe::LostReschedule
+            | Probe::WindowImage
+            | Probe::FaultRelay
     );
+    if probe() == Probe::WindowImage {
+        return window_image_boots(arch);
+    }
     let first = match probe() {
         Probe::FileServiceRestart => FILE_SERVICE_RESTART_SCRIPT,
+        Probe::FaultRelay => FAULT_RELAY_SCRIPT,
         Probe::BlockDriverRestart => BLOCK_DRIVER_RESTART_SCRIPT,
         Probe::LingeringSession | Probe::GraphicalSessionReset => SWISH_CHECK_KEYBOARD_BOOT,
         _ => &SWISH_CHECK_SCRIPT,
@@ -90,26 +96,6 @@ pub(super) fn swish_check_leg(arch: &str) -> bool {
         && (one_boot || lease_boots(arch))
         && crate::disk_check::installed_table_after_run(arch, installed)
 }
-
-/// **The one boot with 1 GiB of memory** (the image-bound ruling of 2026-12-09 UTC): it types
-/// [`SWISH_CHECK_LARGE_IMAGE_BOOT`] against the disk the first boot left, building nothing. Every
-/// other boot keeps the runners' 256 MiB.
-///
-/// Name: provisional, minted 2026-12-09 (UTC) by lane/spawn-image-ceiling.
-fn large_image_boots(arch: &str) -> bool {
-    LARGE_IMAGE_BOOT.store(true, std::sync::atomic::Ordering::Relaxed);
-    let passed = swish_check_boot(arch, SWISH_CHECK_LARGE_IMAGE_BOOT, false, None);
-    LARGE_IMAGE_BOOT.store(false, std::sync::atomic::Ordering::Relaxed);
-    passed
-}
-
-/// **Whether the boot being started is [`large_image_boots`]'s**, which [`swish_check_runner`]
-/// gives [`LARGE_IMAGE_BOOT_MEMORY`]. A flag beside the boot rather than a parameter of every
-/// boot, because one boot of a leg takes it.
-static LARGE_IMAGE_BOOT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-/// The guest memory [`large_image_boots`] asks the runner for, in QEMU's spelling.
-const LARGE_IMAGE_BOOT_MEMORY: &str = "1G";
 
 /// **Whether `script` types a `jig install`**, the only line that writes the installed-programs
 /// table [`crate::disk_check::installed_table_after_run`] reads back.
@@ -334,7 +320,7 @@ pub(super) fn swish_check_boot(
     graphics: Option<Keystrokes>,
 ) -> bool {
     let x86 = arch == "x86_64";
-    let Some(programs) = OptionalPrograms::find(arch, fresh) else {
+    let Some(programs) = OptionalPrograms::find(arch, fresh, script) else {
         return false;
     };
     let leg = Leg {
@@ -595,10 +581,12 @@ fn transcript_failures(leg: &Leg, console: &Console, failed: &mut Vec<String>) -
         failed.extend(rg_walk_failure(arch, &transcript));
     }
     // Under a restart probe a kernel-reported kill is the point; what is checked instead is that
-    // the tree saw it and rebuilt the program.
+    // the tree saw it and rebuilt the program; under the fault-relay probe one kill is the point,
+    // and the verdict counts it.
     failed.extend(match probe() {
         Probe::FileServiceRestart => restart_failure(&transcript, CRASHING_LINE),
         Probe::BlockDriverRestart => restart_failure(&transcript, DRIVER_CRASHING_LINE),
+        Probe::FaultRelay => fault_relay_failure(&transcript),
         _ => kernel_fault_failure(&transcript),
     });
     failed.extend(resolver_refusal_failure(&transcript));
@@ -615,6 +603,7 @@ fn transcript_failures(leg: &Leg, console: &Console, failed: &mut Vec<String>) -
     failed.extend(stack_gauge_failures(arch, &console.gauges, &filtered));
     failed.extend(job_pool_failure(&filtered));
     failed.extend(held_cycles_failure(&filtered));
+    failed.extend(child_cycles_slot_failure(&console.gauges, &filtered));
     failed.extend(flood_failure(arch, &console.raw));
     whole
 }
@@ -629,8 +618,8 @@ struct OptionalPrograms {
 
 impl OptionalPrograms {
     /// Look for each program's image, and say on the first boot what is skipped and why. `None`
-    /// when the leg must refuse instead: CI is missing one it always builds.
-    fn find(arch: &str, fresh: bool) -> Option<Self> {
+    /// when the leg must refuse instead: CI is missing one it always builds and `script` types.
+    fn find(arch: &str, fresh: bool, script: &[Line]) -> Option<Self> {
         // **`std_exerciser` is in this boot's archive only if it was built** (milestone 595
         // (the shell runs a `std` program, and `rg pattern` works at the prompt)): `cargo xtask std-exerciser` compiles it against this worktree's patched std farm, which
         // `script/test` runs and a bare `script/swish-check` does not. Without it the progenitor has no
@@ -681,9 +670,12 @@ impl OptionalPrograms {
         // these lines reads an `rg` from the initial ramdisk: `/installed/rg` is seeded onto the
         // disk from the fetched file, and the bare `rg` is the one `jig install ripgrep` installs,
         // so the leg never asks the packer for basalt's programs (`archive::is_basalt_packed`).
+        // A first boot whose script types none of them (the `--window-image` boot's one line)
+        // neither refuses nor says what it skips: its row does not fetch from basalt.
         let rg_built = crate::basalt::ripgrep_elf(&format!("{arch}-unknown-nife")).exists();
         let basalt = crate::basalt::repository_index().exists();
-        if fresh && !(rg_built && basalt) {
+        let types_basalt = script.iter().any(|l| Self::needs_basalt(l.typed));
+        if fresh && types_basalt && !(rg_built && basalt) {
             if std::env::var_os("CI").is_some() {
                 eprintln!(
                     "swish-check ({arch}): no `rg` or no repository from basalt for this \
@@ -708,6 +700,15 @@ impl OptionalPrograms {
 
     /// Whether `line` is left out of this leg: omitted on this architecture, or needing a program
     /// that was not built.
+    /// Whether `line` runs basalt's `rg` or installs from basalt's repository.
+    ///
+    /// Name: provisional, minted 2026-12-12 (UTC) by lane/boot-memory-not-stranded.
+    fn needs_basalt(line: &str) -> bool {
+        crate::swish_check::script::FROM_BASALT.contains(&line)
+            || line.contains(crate::disk::INSTALLED_RIPGREP)
+            || [RG_WALK_CD, RG_WALK_PREVIEW, RG_WALK_LINE].contains(&line)
+    }
+
     fn skips(&self, arch: &str, line: &str) -> bool {
         swish_check_omits(arch, line).is_some()
             || (crate::swish_check::script::FROM_BASALT.contains(&line) && !self.basalt)
@@ -735,6 +736,13 @@ impl OptionalPrograms {
 /// ELF off disk), then the RedoxFS image, because the runner attaches the disk only when the
 /// file is there and `<` and `>` need one.
 fn build_leg(arch: &str, fresh: bool) -> bool {
+    // Only the `--window-image` boot's disk carries the window image, and only it is the larger.
+    let window_image = probe() == Probe::WindowImage;
+    let disk_mebibytes = if window_image {
+        crate::disk::WINDOW_IMAGE_DISK_MEBIBYTES
+    } else {
+        SWISH_CHECK_DISK_MEBIBYTES
+    };
     let riscv64 = arch == "riscv64";
     let x86 = arch == "x86_64";
     let target = if riscv64 { RISCV64_TARGET } else { TARGET };
@@ -756,11 +764,12 @@ fn build_leg(arch: &str, fresh: bool) -> bool {
             return false;
         }
         return mkdisk()
-            && make_file_disk_of(SWISH_CHECK_DISK_MEBIBYTES)
+            && make_file_disk_of(disk_mebibytes)
             && crate::disk::seed_installed(
                 arch,
                 &archive,
                 &crate::base_image::composed_directory(arch).join(crate::base_image::RECIPES),
+                window_image,
             );
     }
     !fresh
@@ -769,16 +778,16 @@ fn build_leg(arch: &str, fresh: bool) -> bool {
         // the FS server has to exist first so the archive carries it.
         file_servers_build(X86_TARGET)
             && mkdisk()
-            && make_file_disk_of(SWISH_CHECK_DISK_MEBIBYTES)
+            && make_file_disk_of(disk_mebibytes)
             && if probe_features().is_empty() {
                 uefi_image()
             } else {
                 uefi_image_with(Some(probe_features()))
             }
     } else if riscv64 {
-        file_servers_build(RISCV64_TARGET) && mkdisk() && make_file_disk_of(SWISH_CHECK_DISK_MEBIBYTES) && has_initial_ramdisk_riscv64()
+        file_servers_build(RISCV64_TARGET) && mkdisk() && make_file_disk_of(disk_mebibytes) && has_initial_ramdisk_riscv64()
     } else {
-        file_servers_build(TARGET) && make_file_disk_of(SWISH_CHECK_DISK_MEBIBYTES) && mkdisk() && user()
+        file_servers_build(TARGET) && make_file_disk_of(disk_mebibytes) && mkdisk() && user()
     } // After the archive build, whose packages it copies: a package the image's catalog
     // vouches for, a tampered copy, and an unvouched program, on the disk for the installer's
     // lines in the script (milestone 198 rung 3a).
@@ -786,6 +795,7 @@ fn build_leg(arch: &str, fresh: bool) -> bool {
         arch,
         &leg_archive(arch),
         &crate::host::workspace_root().join("target/packages"),
+        window_image,
     )
     && (x86
         || if probe_features().is_empty() {
@@ -1143,11 +1153,18 @@ fn boot_claim_failures((arch, x86): (&str, bool), now: &dyn Fn() -> String) -> V
     // entropy on x86_64 and aarch64: RDSEED and RNDRRS)). A missing marker means only a missing
     // marker; the complaint names the string, never a capability state.
     // Why each claim is shaped so: nifeos/record:notes/swish-check-boot.md.
-    let claims: [(&str, &str, &str); 4] = [
+    let claims: [(&str, &str, &str); 5] = [
         (
             "giving the construction budget away",
             "construction budget dropped; retype answers NoSuchSlot",
             "construction budget NOT dropped",
+        ),
+        // Every page of the root is in a region it kept, its growth margin or the remainder pool
+        // (ruled 2026-12-12 UTC: user space loses no part of the memory it is given).
+        (
+            "keeping every page of its root",
+            "pages kept; nothing stranded",
+            "pages STRANDED",
         ),
         (
             "measuring the programs it loads",
@@ -1171,6 +1188,12 @@ fn boot_claim_failures((arch, x86): (&str, bool), now: &dyn Fn() -> String) -> V
     ];
     for (subject, positive, negative) in claims {
         failed.extend(boot_claim_complaint(&now(), subject, positive, negative));
+    }
+    // **And on the boot with more memory, user space gets more than the old fixed 63 MiB** (ruled
+    // 2026-12-12 UTC: user space is not limited to a fixed share of memory). The kernel's line is
+    // read, not the progenitor's: it is printed before any process writes the UART.
+    if LARGE_IMAGE_BOOT.load(std::sync::atomic::Ordering::Relaxed) {
+        failed.extend(progenitor_budget_complaint(&now()));
     }
     // **And the boot information page carries the seed-instruction fact** (milestone 1190 (the
     // progenitor reads its devices from a boot information page)): x86_64's default `-cpu max` has
@@ -1251,22 +1274,13 @@ fn type_script<'s>(
         if leg.skips(line) {
             continue;
         }
-        // **`rg`'s lines have bounds of their own** ([`RG_LINE_SECONDS`], [`RG_WALK_SECONDS`]): the
-        // wait for this prompt is the previous line's run.
-        let bound = match previous {
-            Some((RG_WALK_LINE, _)) => RG_WALK_SECONDS,
-            Some((prev, _))
-                if prev.contains(crate::disk::INSTALLED_RIPGREP)
-                    || crate::swish_check::script::FROM_BASALT.contains(&prev) =>
-            {
-                line_seconds.max(RG_LINE_SECONDS)
-            }
-            _ => line_seconds,
-        };
+        // The wait for this prompt is the previous line's run, under that line's bound.
+        let bound = previous.map_or(line_seconds, |(prev, _)| run_bound(prev, line_seconds));
         if !console.wait_for_prompt(bound) {
             failed.push(format!(
                 "the prompt never came back to take `{line}`; the line before it did not finish"
             ));
+            ask_what_it_waits_for(previous, console, stdin);
             break;
         }
         if let Some((prev, typed)) = previous {
@@ -1281,13 +1295,52 @@ fn type_script<'s>(
     // One more, for the last line: every other answer is bounded by the next line's wait, and
     // the last one has no next line. Without this the transcript is read while the final
     // command is still running.
-    if failed.is_empty() && probe() != Probe::Panic && !console.wait_for_prompt(line_seconds) {
+    let last_bound = previous.map_or(line_seconds, |(prev, _)| run_bound(prev, line_seconds));
+    if failed.is_empty() && probe() != Probe::Panic && !console.wait_for_prompt(last_bound) {
         failed.push("the prompt never came back after the last line".to_string());
     }
     if let (true, Some((prev, typed))) = (failed.is_empty(), previous) {
         took.push((prev, typed.elapsed()));
     }
     took
+}
+
+/// **Press `^C` once more under an interrupted line whose prompt never came back**, and give the
+/// shell a few seconds to say what it still waits for, so the transcript this failure prints shows
+/// it. A shell that says nothing is stuck outside its wait (nifeos/nife#4780, whose merge groups
+/// lost the prompt after `swish -c`'s `^C`).
+fn ask_what_it_waits_for(
+    previous: Option<(&str, Instant)>,
+    console: &Console,
+    stdin: &mut std::process::ChildStdin,
+) {
+    let Some((line, _)) = previous else {
+        return;
+    };
+    if !SWISH_CHECK_INTERRUPTED.contains(&line) {
+        return;
+    }
+    let at = console.mark();
+    if stdin.write_all(&[0x03]).is_ok() && stdin.flush().is_ok() {
+        let _ = console.wait_after(at, "^C again", 5);
+    }
+}
+
+/// **How long `line` may run, typed to prompt-back.** `rg`'s lines ([`RG_LINE_SECONDS`],
+/// [`RG_WALK_SECONDS`]) and the 64 MiB spawn ([`WINDOW_LINE_SECONDS`]) have bounds of their own;
+/// every other line has `line_seconds`.
+fn run_bound(line: &str, line_seconds: u64) -> u64 {
+    if line == RG_WALK_LINE {
+        RG_WALK_SECONDS
+    } else if line.contains(crate::disk::INSTALLED_STD_ECHO_WINDOW) {
+        line_seconds.max(WINDOW_LINE_SECONDS)
+    } else if line.contains(crate::disk::INSTALLED_RIPGREP)
+        || crate::swish_check::script::FROM_BASALT.contains(&line)
+    {
+        line_seconds.max(RG_LINE_SECONDS)
+    } else {
+        line_seconds
+    }
 }
 
 /// **Type one script line at a prompt that is ready for it**, wait for its echo, and press `^C`
@@ -1355,6 +1408,14 @@ fn type_one_line(
             return Err(format!(
                 "`{line}` never said it was running under supervision ({SWISH_CHECK_RUNNING:?})"
             ));
+        }
+        // A line whose `^C` comes late waits for the job's cue, then the pause, so the parent has
+        // seen many beats end with no `^C` (nifeos/nife#4811).
+        if let Some((_, cue, milliseconds)) = INTERRUPTED_LATE.iter().find(|(l, _, _)| *l == line) {
+            if !console.wait_after(at, cue, line_seconds) {
+                return Err(format!("`{line}` never printed {cue:?}"));
+            }
+            std::thread::sleep(Duration::from_millis(*milliseconds));
         }
         // ETX, the byte a terminal sends for `^C`, with no newline: the line editor acts on
         // it the moment it arrives.
@@ -1618,8 +1679,9 @@ fn resolver_refusal_failure(transcript: &str) -> Option<String> {
 /// of `KERNEL_FAULT_TOKENS`, the pair `kernel_wrote_during_boot` reads, since a fault during the
 /// boot is also what can shuffle a console line. A deliberate trap was measured against this
 /// check (milestone 230 (`script/shell-check` is red on `main`) named it); nifeos/record:notes/swish-check-boot.md
-/// has the result, including the hang a trapped command leaves in the shell. The self-test's named
-/// subjects are already out of `transcript` ([`after_hand_over`]).
+/// records the measurement that made this check. A deliberate trap now runs only in the
+/// `--fault-relay` boot, whose verdict ([`fault_relay_failure`]) wants exactly one kill. The
+/// self-test's named subjects are already out of `transcript` ([`after_hand_over`]).
 pub(super) fn kernel_fault_failure(transcript: &str) -> Option<String> {
     let at = transcript.find(KERNEL_FAULT_TOKENS[0])?;
     if !transcript[at..].contains(KERNEL_FAULT_TOKENS[1]) {
@@ -1731,26 +1793,6 @@ fn job_pool_failure(filtered: &str) -> Option<String> {
     })
 }
 
-/// **And a hundred jobs the shell held left its budget as they found it** (milestone 933 (every job
-/// is built the way a supervised job is)). `free`'s `Yours:` row is the shell's budget as
-/// `MemoryRegion::USAGE` sees it, read once before the hundred jobs of `script::CYCLES_BEFORE` and
-/// once after `script::CYCLES_AFTER`; the second may not be larger than the first. `None` when the
-/// script has no such pair, as on a leg that skips it.
-fn held_cycles_failure(filtered: &str) -> Option<String> {
-    let (_, from_before) = filtered.split_once(CYCLES_BEFORE)?;
-    let before = yours_used_kibibytes(from_before)?;
-    let (_, from_after) = from_before.split_once(CYCLES_AFTER)?;
-    let after = yours_used_kibibytes(from_after)?;
-    (after > before).then(|| {
-        format!(
-            "`free` reports {after} KiB of the shell's budget in use after a hundred held jobs, \
-             against {before} KiB before them. Something a held job cost was not given back: its \
-             region (`held::collect`), or the pages a request carried (the argv and name-set pages \
-             `release_argv` returns)."
-        )
-    })
-}
-
 /// **Say what a passing boot proved**: the scriptless keyboard boot's launch, the second boot's
 /// packages, or the first boot's whole script.
 fn report_leg_passed(leg: &Leg) {
@@ -1845,6 +1887,19 @@ fn report_leg_passed(leg: &Leg) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The `--window-image` row does not run `cargo xtask basalt-fetch`, which holds only while its
+    /// boot types nothing from basalt; the first boot of every other leg does.
+    #[test]
+    fn only_the_window_boot_types_nothing_from_basalt() {
+        let from_basalt = |script: &[Line]| {
+            script
+                .iter()
+                .any(|l| OptionalPrograms::needs_basalt(l.typed))
+        };
+        assert!(from_basalt(&SWISH_CHECK_SCRIPT));
+        assert!(!from_basalt(SWISH_CHECK_WINDOW_IMAGE_BOOT));
+    }
 
     /// A directory holding `files`, each written in the order given, so a later one is no older.
     fn image_with(name: &str, files: &[&str]) -> std::path::PathBuf {

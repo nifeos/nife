@@ -550,21 +550,54 @@ jobs:
   # shards run on the default budget.
   #
   # The required check keeps its name on the aggregate below, as `cpu-matrix` does.
+  #
+  # **`test-shard` is four jobs, because both of its two ran past 85% of the budget**
+  # (#4743, 2026-12-12 UTC). On the ten merge groups of 2026-12-10 the x86_64 shard took 16.3 to
+  # 19.8 minutes (up to 99%) and the host-crates-and-two-architectures shard 16.3 to 17.9, and a
+  # run on 2026-12-12 took 19.4 and 17.2. The time record of that run says where: the x86_64
+  # leg's suites took 11.7 minutes (233 seconds on the PVH machine, 245 on AMD-Vi, 155 under
+  # OVMF, plus the kernel images), the other shard's 9.7 (the host pass 144 seconds, aarch64 and
+  # riscv64 about 200 seconds each); the rest of each job, about 7.5 minutes, is checkout, the
+  # build of xtask and the userspace archive, and the cold compiles. No step regressed: the
+  # suites grew. The x86_64 leg is now two jobs by machine (`--x86-machines`: `pvh` and
+  # `firmware-tour` for the first, `amd-vi` and `firmware-suite` for the second), and the other
+  # shard is now two by architecture, the host pass staying with aarch64. The step timestamps of
+  # that run put the pieces at 5.8 minutes for the PVH suites and the root-port boot, 4.7 for
+  # AMD-Vi, 1.65 for the OVMF tour and 3.4 for the OVMF suites, after 3.7 minutes before the
+  # first boot; the tour goes with PVH so that the two x86_64 jobs come out near 11.3 and 13.4
+  # minutes, and the aarch64 and riscv64 jobs near 11.5 and 9. Expected: 9 to 14 minutes a
+  # shard, 45 to 70% of the budget. A fifth shard is one more `include` entry and one more row in
+  # `script/ci-build`; the price of each is one more arm64 runner and its fixed cost, which the
+  # arm64 pool's queue (this job's BUGS paragraph below) pays for in waiting.
+  #
+  # **Each shard builds the std farm for its own target only** (#4743, 2026-12-13 UTC). The suite
+  # built `std_exerciser`, `jig` and `mdr` for all three targets in every job, though a job boots
+  # one or two of them. `build_suite_programs` now builds the targets of the job's own legs. On
+  # the 16 merge groups after the four-way split the medians were 11.7 minutes for the aarch64
+  # shard, 9.5 for riscv64, 13.2 for the AMD-Vi shard and 11.3 for the PVH shard; the saving is
+  # about 105 seconds on a riscv64 job and 128 seconds on an x86_64 job, measured from the step
+  # log of merge-group run 49051173871. Expected, not yet measured: about 9.5, 7.4, 10.8 and 9.0
+  # minutes. The abort sweep reads what is on disk, so across a merge group the three kinds of
+  # shard between them still sweep all three targets.
   test-shard:
     name: test shard (${{ matrix.legs }})
     runs-on: ubuntu-26.04-arm
     needs: gate
     if: ${{ !cancelled() && needs.gate.outputs.run != 'false' && needs.gate.outputs.prose != 'true' && (github.event_name == 'merge_group' || github.event_name == 'push' || needs.gate.outputs.heavy != 'false') }}
     strategy:
-      # Both shards finish, so a red one says which architectures failed and the other still
+      # Every shard finishes, so a red one says which legs failed and the others still
       # reports.
       fail-fast: false
       matrix:
         include:
-          - check: test-aarch64-riscv64
-            legs: host crates, aarch64 and riscv64
-          - check: test-x86_64
-            legs: x86_64
+          - check: test-aarch64
+            legs: host crates and aarch64
+          - check: test-riscv64
+            legs: riscv64
+          - check: test-x86_64-pvh-tour
+            legs: x86_64, PVH and firmware tour
+          - check: test-x86_64-amd-vi-suite
+            legs: x86_64, AMD-Vi and firmware suite
     # A hung kernel means QEMU never exits and the runner would block until the 6-hour default.
     # Fail loudly instead. The bound is a hang detector, not a budget, so it sits well above an
     # honest run. Derivation: this job runs a subset of the legs the chained job ran, whose whole
@@ -685,7 +718,7 @@ jobs:
   # unchanged, and the merge group, whose results the queue merges on, runs every one of them.
   #
   # So on a pull request the `test` name means this job: the host crates and no kernel. In a merge
-  # group it means the two shards above, whose first one runs the same host pass. `test-host` runs
+  # group it means the four shards above, whose first one runs the same host pass. `test-host` runs
   # on the x86_64 pool, where the host tests reproduced arm64's results (the header's 2026-09-24
   # paragraph).
   test-host:
@@ -816,6 +849,16 @@ jobs:
             arch: aarch64
           - check: swish-check-riscv64
             arch: riscv64
+          # **The 64 MiB image's boot, a shard per architecture** (lane/boot-memory-not-stranded,
+          # nifeos/nife#4783; the row names are provisional). `--window-image` spawns an image as
+          # wide as the shell's window, about four minutes of TCG on aarch64 or riscv64 alone on a
+          # developer machine, which would take the shards above past 85% of their 20 minutes.
+          # It builds no basalt programs and types no `rg` line, so the step that builds them
+          # skips these shards.
+          - check: swish-check-window-aarch64
+            arch: aarch64
+          - check: swish-check-window-riscv64
+            arch: riscv64
     # A hung kernel means QEMU never exits and the runner would block until the 6-hour default.
     # Fail loudly instead. The bound is a hang detector, not a budget, so it sits well above an
     # honest run. Derivation, from when this job carried x86_64's leg: that leg alone was about 17
@@ -944,7 +987,7 @@ jobs:
       # a change that breaks a wire format the programs read is tested against rebuilt programs in
       # its own merge group. A pull request's run fetches, to stay cheap. xtask/src/basalt.rs has
       # the rest.
-      - if: steps.merge-group-gate.outputs.skip != 'true' && (github.event_name == 'merge_group' || github.event_name == 'push')
+      - if: steps.merge-group-gate.outputs.skip != 'true' && (github.event_name == 'merge_group' || github.event_name == 'push') && !startsWith(matrix.check, 'swish-check-window-')
         name: Build basalt's delivered programs from this tree
         run: cargo xtask basalt-build ${{ matrix.arch }} && echo "NIFE_BASALT_REPOSITORY=$GITHUB_WORKSPACE/target/basalt-built" >> "$GITHUB_ENV"
       # Each item's time into the job's record (milestone 808 (every gate accounts for its time)):
@@ -1006,7 +1049,7 @@ jobs:
               exit 1
             fi
           elif [ "$RESULT" = success ]; then
-            echo "==> swish-check shards: the aarch64 and riscv64 legs passed"
+            echo "==> swish-check shards: the aarch64 and riscv64 legs and their 64 MiB image boots passed"
           else
             # script/ci-log-baseline attributes this job by its last `==>` line; the failing
             # shard's own job names the leg.
@@ -1655,8 +1698,25 @@ jobs:
   # which `-cpu` cannot change. On the 2026-10-13 13:12 run the first model spent 4.9 of its 8.2
   # minutes outside its two suite images (mostly cold builds, the host pass among them) and each
   # later model 57 seconds, 206 doctests recompiled among them. `script/cpu-matrix` now
-  # passes `--no-host`; the `test-aarch64-riscv64` shard runs that pass on the same commit on the
+  # passes `--no-host`; the `test-aarch64` shard runs that pass on the same commit on the
   # same runner type.
+  #
+  # **Three shards, because two of three models each ran past 85% of the budget** (#4742,
+  # 2026-12-12 UTC). On the ten merge groups of 2026-12-10 the two three-model shards took 16.8 to
+  # 18.1 minutes (84 to 91%), and four of the last eight took 17.3 to 18.5. Each model boots in
+  # about 4.4 minutes ((17.5 - 4.3) / 3 on the 2026-12-12 run, with the fixed cost the 2026-10-06
+  # paragraph above measured) and the suite grew again, so the models go two to a shard: about 13
+  # minutes, 65% of the budget, at the price of one more arm64 runner and its 4.3-minute fixed
+  # cost. A fourth shard is one more `include` entry.
+  #
+  # **The control boots once, in test-riscv64, and each shard builds one target** (#4742, #4743,
+  # 2026-12-13 UTC). On the 16 merge groups after #4787 the shards took 13.4 to 13.7 minutes each,
+  # about 41 runner-minutes. `test-riscv64` boots `-cpu rv64` with `--no-host` on the same commit
+  # and runner type, so the matrix's `rv64` boot repeated it, as the host pass did before
+  # 2026-10-13. The std farm now builds only the job's own target, about 105 seconds saved per
+  # riscv64 job, and the REAP test's 20-second wait is gone. Expected, not yet measured: about
+  # 11.2 minutes for each of the two-model shards and 7.0 for the one-model shard, about 29
+  # runner-minutes for the three. `script/cpu-matrix` keeps `rv64` in its local default.
   #
   # The required check keeps its name on the aggregate below, the same arrangement verify.yml's
   # header records for `verify (Kani proofs)`: a matrix renames its jobs, and a required name that
@@ -1673,12 +1733,14 @@ jobs:
       matrix:
         include:
           - shard: 1
-            models: rv64 sifive-u54 rva22s64
-          # `rv64+aia` is the control on the AIA machine (script/cpu-matrix): the one boot that
-          # takes PCI interrupts by MSI on riscv64. It joins the shorter shard.
+            models: sifive-u54 rva22s64
           - shard: 2
-            models: rva23s64 thead-c906 rv64+aia
-    # Up to three QEMU boots plus a std-farm build. Generous because a hung guest must fail loudly
+            models: rva23s64 thead-c906
+          # `rv64+aia` is the control on the AIA machine (script/cpu-matrix): the one boot that
+          # takes PCI interrupts by MSI on riscv64.
+          - shard: 3
+            models: rv64+aia
+    # Up to two QEMU boots of the suite plus a std-farm build. Generous because a hung guest must fail loudly
     # rather than sit on the runner's 6-hour default, the same reason the test job has one.
     # 25 minutes is the 20-minute budget plus margin (calef, 2026-10-03
     # UTC). Any derivation above that argues for a longer bound predates it and describes a job
@@ -2099,7 +2161,7 @@ jobs:
       # walks a directory the change touched (`crates/documentation`'s corpus test walks `notes/`,
       # `nifeos/record:design/decisions/` and `nifeos/record:design/roadmap/`, and went red on main on 2026-09-23 while the old
       # step-level skip hid it). On any other change the first `test-shard` runs these tests in the
-      # host pass of `script/ci-build test-aarch64-riscv64`, so between the two the corpus is
+      # host pass of `script/ci-build test-aarch64`, so between the two the corpus is
       # checked on every pull request.
       - name: The tests of the code that reads the prose this change touched
         # The gate job's outputs, or in a merge group this job's own merge-group-gate step's.

@@ -16,8 +16,9 @@ status to `ratified <date> (#PR)`, keeping any refusal the block already holds:
 The table has one row per name, `| name | kind | path | status |`: the crate, each module, each
 `pub` item and each Cargo feature. The status cell is a block's text without the `Name:`, or `no
 block` where there is none. A feature has no block and no status to ratify, so its row always reads
-`no block`. `script/crate-standalone` step 0 passes only when every `Name:` block in the crate is
-ratified, and step 3 ignores the blocks, which the breaking-out change strips.
+`no block`. `script/crate-standalone` step 0 prints the blocks not yet ratified, for information only (names
+are ratified at the crate's first publish), and step 3 ignores the blocks, which the breaking-out
+change strips.
 
 **Any crate under `crates/` is covered.** `--draft` takes any directory under `crates/` that holds a
 `Cargo.toml`, which is every crate `script/crate-standalone` checks, and refuses a name that is no

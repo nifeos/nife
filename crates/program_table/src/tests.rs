@@ -8,6 +8,10 @@
 use grant_plan::{line_verb, write_argument_page};
 use moho_abi::grant::{Manifest, ShortOptions};
 
+use crate::spawn_protocol::{
+    ALL_PASSABLE, PASSABLE, SPAWN_CHILD_BELOW_ROOT, SPAWN_NOT_IN_A_CHILD, is_not_passed, pass_bit,
+    pass_set,
+};
 use crate::*;
 
 /// **The region sizes the shell splits and the progenitor counts are exactly these pages**
@@ -473,4 +477,105 @@ fn a_pipeline_holds_one_std_stage() {
         first_std_stage_past_job_pool(&[0, install_region]),
         Some((1, JOB_POOL_PAGES))
     );
+}
+
+/// **A region word names its child and nothing else does** (nifeos/nife#4774): the label rides in
+/// the low half and comes back out, while a status code, the started word, a faulted job and every
+/// sentinel near `u64::MAX`, whose high bits include the marker's, read as no region word.
+#[test]
+fn a_region_word_carries_its_label_and_nothing_else_is_one() {
+    use isolated_child::*;
+    for label in [0, 1, 7, 0xffff_ffff] {
+        assert_eq!(
+            shell_child_region_label(shell_child_region_word(label)),
+            Some(label)
+        );
+    }
+    assert_eq!(
+        shell_child_region_label(shell_child_region_word(0x1_0000_0003)),
+        Some(3)
+    );
+    for word in [
+        0,
+        SHELL_CHILD_FAILED,
+        2,
+        SHELL_CHILD_STARTED,
+        SPAWN_CHILD_BELOW_ROOT,
+        SPAWN_NOT_IN_A_CHILD,
+        SPAWN_SYNC_NOT_PASSED,
+        spawn_protocol::JOB_FAULTED,
+        u64::MAX,
+        SHELL_REQUEST_BADGE | 5,
+        SHELL_STATUS_BADGE | 5,
+    ] {
+        assert_eq!(shell_child_region_label(word), None, "{word:#x}");
+        assert!(!is_shell_child_answer(shell_child_region_word(
+            word & 0xffff_ffff
+        )));
+    }
+}
+
+/// **A `--pass` list names a set of the eight authorities**, one bit each in the order the service
+/// checks them, and anything else names none.
+#[test]
+fn a_pass_list_names_a_set_of_passable_authorities() {
+    assert_eq!(pass_set(b"clock"), Some(1));
+    assert_eq!(pass_set(b"clock,network"), Some(0b1_0001));
+    assert_eq!(pass_set(b"sync,clock"), Some(0b1000_0001));
+    assert_eq!(pass_set(b"clock,clock"), Some(1));
+    let mut all = [0_u8; 128];
+    let mut len = 0;
+    for (name, _) in PASSABLE {
+        if len > 0 {
+            all[len] = b',';
+            len += 1;
+        }
+        all[len..len + name.len()].copy_from_slice(name);
+        len += name.len();
+    }
+    assert_eq!(pass_set(&all[..len]), Some(ALL_PASSABLE));
+    for bad in [
+        &b""[..],
+        b",",
+        b"clock,",
+        b",clock",
+        b"clock,,sync",
+        b"installer",
+        b"console_input",
+        b"machine_statistics",
+        b"Clock",
+        b"clock network",
+        b"'clock'",
+    ] {
+        assert_eq!(pass_set(bad), None, "{bad:?}");
+    }
+}
+
+/// **Each refusal word has one bit**, the entry's own, and the words for what no child can be
+/// passed have none.
+#[test]
+fn each_refusal_has_the_bit_of_its_entry() {
+    for (i, (_, refusal)) in PASSABLE.iter().enumerate() {
+        assert_eq!(pass_bit(*refusal), 1 << i);
+        assert!(is_not_passed(*refusal));
+        for (_, other) in &PASSABLE[..i] {
+            assert_ne!(refusal, other);
+        }
+    }
+    assert_eq!(pass_bit(SPAWN_CHILD_BELOW_ROOT), 0);
+    assert_eq!(pass_bit(SPAWN_NOT_IN_A_CHILD), 0);
+}
+
+/// **The refusal that teaches the names lists every one of them**, so a name added to `PASSABLE`
+/// without the sentence is caught here.
+#[test]
+fn the_malformed_sentence_names_every_passable_authority() {
+    let sentence = grant_plan::Error::IsolateMalformed.message();
+    for (name, _) in PASSABLE {
+        let name = core::str::from_utf8(name).expect("names are ascii");
+        assert!(
+            sentence.contains(name),
+            "{name} is missing from: {sentence}"
+        );
+    }
 }
