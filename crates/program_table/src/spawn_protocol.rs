@@ -31,11 +31,10 @@ pub use crate::isolated_child::{
     SHELL_CHILD_ROLE, SHELL_CHILD_SLOTS, SHELL_CHILD_STARTED, SHELL_REQUEST_BADGE,
     SHELL_STATUS_BADGE, SPAWN_CHILD_BELOW_ROOT, SPAWN_CLOCK_NOT_PASSED,
     SPAWN_CONFIGURATION_NOT_PASSED, SPAWN_DOMAIN_NOT_PASSED, SPAWN_ENTROPY_NOT_PASSED,
-    SPAWN_JOB_BUDGET_NOT_PASSED, SPAWN_NETWORK_NOT_PASSED, SPAWN_NOT_IN_A_CHILD,
-    SPAWN_REBOOT_NOT_PASSED, SPAWN_SYNC_NOT_PASSED, ShellChildSlots, fits_in_isolated_child,
-    is_not_passed, is_shell_child_answer, pass_bit, pass_set, refuses_the_owners_console,
-    shell_child_region_label, shell_child_region_word, shell_request_badge, shell_request_label,
-    shell_status_badge, shell_status_label,
+    SPAWN_NETWORK_NOT_PASSED, SPAWN_NOT_IN_A_CHILD, SPAWN_REBOOT_NOT_PASSED, SPAWN_SYNC_NOT_PASSED,
+    ShellChildSlots, fits_in_isolated_child, is_not_passed, is_shell_child_answer, pass_bit,
+    pass_set, refuses_the_owners_console, shell_child_region_label, shell_child_region_word,
+    shell_request_badge, shell_request_label, shell_status_badge, shell_status_label,
 };
 /// **The session ledger page's layout**, which lives in [`crate::ledger_page`] and is re-exported here so
 /// a caller reads the protocol in one place, as it does [`crate::isolated_child`]'s words.
@@ -976,18 +975,6 @@ pub fn wiring(w2: u64) -> Wiring {
     }
 }
 
-/// **Whether a held job is also sent a view of the shell's budget** (milestone 933): when its
-/// program declares [`Manifest::job_budget`](crate::Manifest::job_budget), the third capability of the
-/// held group is the shell's budget narrowed to `ENUMERATE`, which becomes the job's share view
-/// (`free`'s `Yours:`) in place of the progenitor's pool. Both sides ask this one function, so the
-/// shell never sends a capability the progenitor does not read.
-///
-/// Name: provisional, minted 2026-10-27 (UTC) by lane milestone/933-every-job-built-like-a-supervised-job.
-#[must_use]
-pub const fn held_shares(program: crate::Program) -> bool {
-    program.manifest().job_budget
-}
-
 /// **The "release" request for job `label`** (`RELEASE_BIT`): the three words the shell sends
 /// when it has torn down a job it held.
 ///
@@ -1918,7 +1905,6 @@ mod tests {
             SPAWN_CONFIGURATION_NOT_PASSED,
             SPAWN_ENTROPY_NOT_PASSED,
             SPAWN_NETWORK_NOT_PASSED,
-            SPAWN_JOB_BUDGET_NOT_PASSED,
             SPAWN_REBOOT_NOT_PASSED,
             SPAWN_SYNC_NOT_PASSED,
         ];

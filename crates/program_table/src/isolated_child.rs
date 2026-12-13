@@ -314,7 +314,7 @@ pub const SPAWN_NOT_IN_A_CHILD: u64 = u64::MAX - 14;
 /// authority, so the child's refusal names the one it lacks; a manifest that declares several is
 /// refused with the first in this order. Nothing is built. Fifteen to twenty-two below `u64::MAX`.
 ///
-/// Name: provisional, each of the eight.
+/// Name: provisional, each of the seven.
 pub const SPAWN_CLOCK_NOT_PASSED: u64 = u64::MAX - 15;
 /// The supervision domain view ([`SPAWN_CLOCK_NOT_PASSED`]'s family).
 ///
@@ -332,10 +332,9 @@ pub const SPAWN_ENTROPY_NOT_PASSED: u64 = u64::MAX - 18;
 ///
 /// Name: provisional.
 pub const SPAWN_NETWORK_NOT_PASSED: u64 = u64::MAX - 19;
-/// The view of the job budget ([`SPAWN_CLOCK_NOT_PASSED`]'s family).
-///
-/// Name: provisional.
-pub const SPAWN_JOB_BUDGET_NOT_PASSED: u64 = u64::MAX - 20;
+// `u64::MAX - 20` was `SPAWN_JOB_BUDGET_NOT_PASSED`, the view of the job budget, and is retired with
+// `Manifest::job_budget` (nifeos/nife#4824, fork 7 ruled C on 2026-12-12 (UTC)). Never reuse the
+// number: the run below keeps its place, so the words either side of it keep theirs.
 /// The reboot object ([`SPAWN_CLOCK_NOT_PASSED`]'s family).
 ///
 /// Name: provisional.
@@ -345,14 +344,19 @@ pub const SPAWN_REBOOT_NOT_PASSED: u64 = u64::MAX - 21;
 /// Name: provisional.
 pub const SPAWN_SYNC_NOT_PASSED: u64 = u64::MAX - 22;
 
-/// **Whether `answer` is one of the eight words that refuse a child a service authority**
+/// **Whether `answer` is one of the seven words that refuse a child a service authority**
 /// ([`SPAWN_CLOCK_NOT_PASSED`] down to [`SPAWN_SYNC_NOT_PASSED`]).
 ///
 /// Name: provisional.
 #[must_use]
 pub const fn is_not_passed(answer: u64) -> bool {
-    answer <= SPAWN_CLOCK_NOT_PASSED && answer >= SPAWN_SYNC_NOT_PASSED
+    answer <= SPAWN_CLOCK_NOT_PASSED
+        && answer >= SPAWN_SYNC_NOT_PASSED
+        && answer != RETIRED_JOB_BUDGET_NOT_PASSED
 }
+
+/// The word that was `SPAWN_JOB_BUDGET_NOT_PASSED`, never produced and never reused.
+const RETIRED_JOB_BUDGET_NOT_PASSED: u64 = u64::MAX - 20;
 
 /// **The authorities a parent can pass an isolated child, each with the word that refuses it**
 /// (milestone 52, ruled 2026-12-12 (UTC), B, nifeos/nife#4771). The name is what `swish -c --pass`
@@ -366,13 +370,12 @@ pub const fn is_not_passed(answer: u64) -> bool {
 /// The owner's console's own parts have no name here, so they can never be passed.
 ///
 /// Name: provisional, minted 2026-12-13 (UTC) by lane/swish-c-pass.
-pub const PASSABLE: [(&[u8], u64); 8] = [
+pub const PASSABLE: [(&[u8], u64); 7] = [
     (b"clock", SPAWN_CLOCK_NOT_PASSED),
     (b"domain", SPAWN_DOMAIN_NOT_PASSED),
     (b"configuration", SPAWN_CONFIGURATION_NOT_PASSED),
     (b"entropy", SPAWN_ENTROPY_NOT_PASSED),
     (b"network", SPAWN_NETWORK_NOT_PASSED),
-    (b"job_budget", SPAWN_JOB_BUDGET_NOT_PASSED),
     (b"reboot", SPAWN_REBOOT_NOT_PASSED),
     (b"sync", SPAWN_SYNC_NOT_PASSED),
 ];
@@ -381,7 +384,7 @@ pub const PASSABLE: [(&[u8], u64); 8] = [
 /// whose third word has a bit outside it is not a child request.
 ///
 /// Name: provisional, minted 2026-12-13 (UTC) by lane/swish-c-pass.
-pub const ALL_PASSABLE: u64 = 0xff;
+pub const ALL_PASSABLE: u64 = 0x7f;
 const _: () = assert!(ALL_PASSABLE == (1 << PASSABLE.len()) - 1);
 
 /// **The bit of a pass set that `refusal` is for**: the bit of the [`PASSABLE`] entry whose refusal

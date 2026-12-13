@@ -1226,11 +1226,6 @@ pub(super) fn spawn(program: Program, e: Endowment, argv: Option<Argv>, hold: Op
             m.exit,
             rights::READ | rights::WRITE | rights::GRANT | rights::ENUMERATE,
         );
-        // And, for a program that declares a share view, this shell's budget narrowed to the right
-        // to enumerate it: `free` and `slabtop` then describe where the job's memory is.
-        if spawn_protocol::held_shares(program) {
-            delegate(BUDGET, rights::ENUMERATE | rights::GRANT);
-        }
     }
 
     // The progenitor narrows the budget to `SPEND_ONLY` in the child.

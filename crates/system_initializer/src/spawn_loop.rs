@@ -334,7 +334,6 @@ struct Wants {
     entropy: bool,
     network: bool,
     machine: bool,
-    share: bool,
     reboot: bool,
     sync: bool,
     console_input: bool,
@@ -351,7 +350,6 @@ impl Wants {
         let wants_entropy = manifest.is_some_and(|m| m.entropy);
         let wants_network = manifest.is_some_and(|m| m.network);
         let wants_machine = manifest.is_some_and(|m| m.machine_statistics);
-        let wants_share = manifest.is_some_and(|m| m.job_budget);
         // `program_table::image_can_carry` keeps this off every image, so only the built-in `reboot`.
         let wants_reboot = manifest.is_some_and(|m| m.reboot);
         let wants_sync = manifest.is_some_and(|m| m.sync);
@@ -362,7 +360,6 @@ impl Wants {
             entropy: wants_entropy,
             network: wants_network,
             machine: wants_machine,
-            share: wants_share,
             reboot: wants_reboot,
             sync: wants_sync,
             console_input: manifest.is_some_and(|m| m.console_input),
@@ -384,7 +381,6 @@ impl Wants {
             (self.config, spawn_protocol::SPAWN_CONFIGURATION_NOT_PASSED),
             (self.entropy, spawn_protocol::SPAWN_ENTROPY_NOT_PASSED),
             (self.network, spawn_protocol::SPAWN_NETWORK_NOT_PASSED),
-            (self.share, spawn_protocol::SPAWN_JOB_BUDGET_NOT_PASSED),
             (self.reboot, spawn_protocol::SPAWN_REBOOT_NOT_PASSED),
             (self.sync, spawn_protocol::SPAWN_SYNC_NOT_PASSED),
         ];
@@ -700,7 +696,7 @@ impl Service<'_> {
             None
         };
 
-        let delegated = receive_delegated(spawn, wiring, (mem_pages, prog));
+        let delegated = receive_delegated(spawn, wiring, mem_pages);
         // The run-unvouched proof (§219 gate D2) is the last message of any request that claimed it,
         // taken whether or not this one needs it so the caller's `SEND` never waits.
         let presented = wiring.run_unvouched && {
@@ -1549,7 +1545,7 @@ impl Service<'_> {
     }
 
     /// Place a native child's named slots: the second stream, the domain, entropy, the network,
-    /// the machine and share views, reboot, the board's PMIC route and sync, each where its manifest says and with the
+    /// the machine view, reboot, the board's PMIC route and sync, each where its manifest says and with the
     /// narrowest right that serves it. The slots and why each right is the one given are in
     /// `nifeos/record:notes/system-initializer/the-child-layouts.md`, "The native layout".
     fn named_slots(
@@ -1561,7 +1557,6 @@ impl Service<'_> {
     ) -> ([(u64, u64, u64); 10], usize) {
         let Channels {
             deaths,
-            jobs_ut,
             term_sink,
             entropy,
             network,
@@ -1601,8 +1596,7 @@ impl Service<'_> {
             placed_buf[placed_n] = (moho_abi::grant::NETWORK_SLOT, ep, moho_abi::rights::WRITE);
             placed_n += 1;
         }
-        // The job pool with `ENUMERATE` alone answers `moho_abi::memory_region::USAGE` and nothing that
-        // spends, splits or destroys.
+        // The machine statistics page, `READ` alone.
         if let (true, Some(page)) = (wants.machine, req.delegated.machine_page) {
             placed_buf[placed_n] = (moho_abi::grant::MACHINE_SLOT, page, moho_abi::rights::READ);
             placed_n += 1;
@@ -1614,17 +1608,6 @@ impl Service<'_> {
                 spawn_protocol::ledger_page::SLOT,
                 page,
                 moho_abi::rights::READ,
-            );
-            placed_n += 1;
-        }
-        if wants.share {
-            // A held job's share is the shell's budget, which its regions are split from; every
-            // other job's is the progenitor's pool.
-            let share = req.delegated.share.unwrap_or(jobs_ut);
-            placed_buf[placed_n] = (
-                moho_abi::grant::SHARE_SLOT,
-                share,
-                moho_abi::rights::ENUMERATE,
             );
             placed_n += 1;
         }

@@ -11,7 +11,7 @@
 //! capability that travels through nife's own spawn protocol, with no published `moho_abi` slot
 //! number. A program holds it only if its spawner passes it. The shell passes it by a pass list,
 //! never a drop list, as the `swish -c` ruling B of 2026-12-12 does for services. The page replaces
-//! the `SHARE_SLOT` view of the shell's budget that `Manifest::job_budget` asked for (fork 7, ruled
+//! the `moho_abi` view of the shell's budget that a manifest asked for (fork 7, ruled
 //! C on 2026-12-12 (UTC)).
 //!
 //! **Who writes it:** the spawn service alone (`crates/system_initializer`). **Who reads it:** `free`

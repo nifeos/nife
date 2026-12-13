@@ -20,9 +20,6 @@ pub(super) struct Delegated {
     /// A held job's region and the endpoint its exit arrives on (milestone 933 (every job is built the way a supervised job is)), both the shell's
     /// own; `None` when the request did not promise them or they did not arrive.
     pub(super) held: Option<(u64, u64)>,
-    /// The shell's budget narrowed to `ENUMERATE`, for a held job whose program declares a share
-    /// view (`spawn_protocol::held_shares`), in place of the progenitor's pool.
-    pub(super) share: Option<u64>,
     pub(super) sink: Option<u64>,
     pub(super) source: Option<u64>,
     pub(super) diagnostics: Option<u64>,
@@ -46,7 +43,6 @@ impl Delegated {
             self.job_fr,
             self.held.map(|(region, _)| region),
             self.held.map(|(_, exit)| exit),
-            self.share,
             self.sink,
             self.source,
             self.diagnostics,
@@ -77,7 +73,7 @@ impl Delegated {
 pub(super) fn receive_delegated(
     spawn: &mut SpawnEndpoint,
     wiring: spawn_protocol::Wiring,
-    (mem_pages, prog): (u64, Option<Program>),
+    mem_pages: u64,
 ) -> Delegated {
     let interruptible = wiring.interruptible;
     let (job_ut, job_fr) = if interruptible {
@@ -103,11 +99,6 @@ pub(super) fn receive_delegated(
                 None
             }
         }
-    } else {
-        None
-    };
-    let share = if wiring.held && prog.is_some_and(spawn_protocol::held_shares) {
-        opt_capability(spawn.receive_capability().1)
     } else {
         None
     };
@@ -151,7 +142,6 @@ pub(super) fn receive_delegated(
         job_ut,
         job_fr,
         held,
-        share,
         sink,
         source,
         diagnostics,
