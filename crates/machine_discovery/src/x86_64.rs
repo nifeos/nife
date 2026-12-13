@@ -283,8 +283,8 @@ pub enum Gate {
     /// guest's clock and decides what to advertise, so the boot warns on its own line instead.
     /// [`REQUIRED_UNLESS_HYPERVISOR`] is exactly these rows.
     ///
-    /// Name: provisional. Spells calef's ruling of 2026-10-22 00:54 UTC on #2534, "refuse a CPU
-    /// without invariant TSC unless the hypervisor bit is set; under a hypervisor, warn."
+    /// Name: provisional. Spells the ruling of 2026-10-22 00:54 UTC on #2534: refuse a CPU
+    /// without invariant TSC unless the hypervisor bit is set; under a hypervisor, warn.
     /// Considered `RefuseOnBareMetal`, which names the case that refuses but not the bit that
     /// decides it.
     RefuseUnlessHypervisor,

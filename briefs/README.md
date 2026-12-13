@@ -10,8 +10,8 @@ what a brief is for, not a concession to a weaker reader.
 
 ## A brief is for every reader, whatever its model
 
-A brief is not reserved for a cheaper model or for work a gate can check. calef, 2026-09-23:
-*"Why are the briefs reserved for just the low powered agents?"*
+A brief is not reserved for a cheaper model or for work a gate can check. Ruled 2026-09-23: briefs are
+for every agent, not only the low-powered ones.
 
 The evidence is [`notes/effort-levels.md`](https://github.com/nifeos/record/blob/main/notes/effort-levels.md): five
 `--effort` levels, twenty runs, one real query against this repository. Correctness was explained

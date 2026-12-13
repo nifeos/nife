@@ -385,7 +385,7 @@ fn entropy() {
 
 // ---------------------------------------------------------------------------------------
 // **Two real certificate chains, from the two hosts that made the case for taking `rsa`.**
-// calef ruled "take rsa" on 2026-09-20 because a client that cannot verify these cannot
+// Ruled 2026-09-20: take `rsa`, because a client that cannot verify these cannot
 // download anything: DECISIONS §196 (nife carries TLS: `rustls` for the protocol, and a crypto
 // provider we make work) chose GitHub, `github.com` is ECDSA throughout, and the hosts that
 // actually serve the bytes are RSA. So the proof is the hosts themselves rather than a

@@ -520,7 +520,7 @@ pub fn matching_stem<'c>(
 /// Why [`cataloged_stem`] found no one stem.
 ///
 /// Name: ratified 2026-10-07 (calef, §258 (names for two installed versions of one program)).
-/// Refused `StemMiss` ("stem" is internal jargon; calef: "`StemMiss` is horrible"). Minted as
+/// Refused `StemMiss` ("stem" is internal jargon, and the name was refused as poor). Minted as
 /// `StemMiss` by milestone 614 (two installed versions of one program, each runnable)'s lane,
 /// 2026-10-02.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -12,9 +12,9 @@
 # # Why this exists
 #
 # `helpers/trunk-health.sh` says `main` is red. `helpers/merge-drain.sh` landed what did not need
-# calef (until 2026-10-03; it now only labels and dequeues). Nothing implemented the response in between, and calef named the gap on 2026-09-23: *"Is
-# there a missing mechanism for fixing when main goes red? It seems like the fix is enqueuing the one
-# fix and holding everything else until that lands, then re-enabling everything else."*
+# calef (until 2026-10-03; it now only labels and dequeues). Nothing implemented the response in between, and the gap was named on 2026-09-23: a
+# missing mechanism for fixing when main goes red, where the fix is enqueuing the one
+# fix and holding everything else until that lands, then re-enabling everything else.
 #
 # He is right, and the same evening a maintainer performed that procedure by hand, got it wrong
 # twice, and left the held set in a chat message. The judgement (is this a real trunk failure, which

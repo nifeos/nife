@@ -138,8 +138,8 @@ fn main() -> ExitCode {
         ["update"] => update(),
         ["list"] => list(),
         ["list", "-u"] => list_outdated(),
-        // calef, 2026-10-17 (UTC): "`-u` only, with a refusal that names `-u` when someone types
-        // `--upgradable` or `--upgradeable`." apt accepts both; this names the one jig takes.
+        // Ruled 2026-10-17 (UTC): `-u` only, with a refusal that names `-u` when someone types
+        // `--upgradable` or `--upgradeable`. apt accepts both; this names the one jig takes.
         ["list", "--upgradable" | "--upgradeable"] => {
             refuse("jig spells that list -u; it takes no long form")
         }
@@ -1749,8 +1749,8 @@ fn answer_words(
         }
         (S::NoEarlier, _) => "refused: there is no generation before the live one".to_string(),
         (S::StoreFailed, _) => "could not write the installed programs".to_string(),
-        // calef, 2026-10-14 (UTC): "If two packages offer the same program name, refuse the
-        // second package. Need to remove the first one before installing the second one."
+        // Ruled 2026-10-14 (UTC): if two packages offer the same program name, the second package
+        // is refused, and the first is removed before the second installs.
         (S::NameTaken, _) => format!(
             "refused: the package {holder} already provides {program}; \
              jig remove {holder} first"

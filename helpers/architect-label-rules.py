@@ -132,8 +132,8 @@ yields it, and drops one in a file that an open pull request carrying `architect
    refusal went unlabeled. A line removed and re-added verbatim (a move) pairs off; comments do
    not count. Measured over the 31 merges that touched the file from 2026-09-01 to 2026-10-06: it
    fires on 13 (#1678 #1665 #1644 #1630 #1360 #1418 #1383 #1378 #1351 #1373 #1366 #1372 #882), and
-   5 of those were labeled at the time. calef ruled the breadth on #1792, 2026-10-06 (UTC): "Keep
-   it broad." The other 8, classified by reading each fired diff, so a later narrowing is measured:
+   5 of those were labeled at the time. The breadth was ruled on #1792, 2026-10-06 (UTC): keep
+   it broad. The other 8, classified by reading each fired diff, so a later narrowing is measured:
      changed what a caller can receive (4): #1351 (notification methods, new NotPermitted and
        WrongObject), #1373 (`RETYPE` takes a count; OutOfMemory on zero), #1372 (a per-client
        window refuses with NotPermitted), #882 (port-range methods, NotPermitted and BadMethod);
@@ -212,7 +212,7 @@ the frontmatter flip; and `is_repo_path` accepting any path makes the `/dev/kmsg
 
 # format-crate's second narrowing, measured 2026-10-08 UTC
 
-calef on #1838's hold: "Please deal with the false positives." It fired on a `//` line beside a
+The ruling on #1838's hold: deal with the false positives. It fired on a `//` line beside a
 test's assert (`... the 1900-to-1970 offset ...`); no constant, field or layout moved. Rule 3 rerun
 over every merge from 2026-09-12 to 2026-10-07 (1,000 pull requests) plus #1838: 29 file firings.
 13 fire on a `VERSION`/`MAGIC` constant line and are untouched. The other 16 fired on a comment
@@ -2401,8 +2401,8 @@ RULES = (rule_abi_surface, rule_spawnproto, rule_decisions, rule_system_call_err
 
 # ---- the question each finding puts to calef ------------------------------------------------------
 #
-# calef, 2026-10-08 (UTC), on #1838's hold: "false positive for what? The label doesn't make sense
-# on its own." A hold is released only by his ruling, so the bot's comment has to say what the
+# Ruled 2026-10-08 (UTC), on #1838's hold: the label does not make sense on its own, so the
+# comment says what the false positive is about. A hold is released only by his ruling, so the bot's comment has to say what the
 # ruling is about. The question lives here, beside the rule it belongs to, so a new rule cannot be
 # added without one (`question` raises on an unknown rule, and the selftest asks every rule's).
 # helpers/architect-label-comment.sh and helpers/merge-drain.sh's `surface-no-hold` both print it

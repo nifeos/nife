@@ -8,7 +8,7 @@
 //! layout, so those live here (AGENTS.md rule 7: anything two binaries agree on is a crate).
 //! Every name in this crate but the crate's own is provisional.
 //!
-//! Name: ratified 2026-10-18 (calef): "ratify `confined_system_call_fuzzer_contract`". It matches the
+//! Name: ratified 2026-10-18. It matches the
 //! fixture program it serves, `confined_system_call_fuzzer`.
 
 #![no_std]

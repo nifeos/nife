@@ -1,6 +1,6 @@
 # A `rustls` crypto provider assembled in this tree for milestone 442 (a crypto provider `rustls` can use on all three bare-metal targets),
-# after calef refused `rustls-rustcrypto` on 2026-09-20:
-# "rustls-rustcrypto doesn't seem like a high quality dependency."
+# after `rustls-rustcrypto` was refused on 2026-09-20
+# as not a high-quality dependency.
 #
 # **This package is glue and holds no cryptography.** DECISIONS §46 (thin primitives or whole
 # subsystems; we write everything in between) says cryptography is taken rather than written,
@@ -73,7 +73,7 @@ ed25519-dalek = { version = "3", default-features = false }
 # provider already has `getrandom` 0.4 through `entropy_backend`.
 getrandom = { version = "0.4", default-features = false, features = ["sys_rng"] }
 
-# **`rsa`, taken on calef's ruling of 2026-09-20 ("Take rsa").** Without it this provider could
+# **`rsa`, taken on the ruling of 2026-09-20.** Without it this provider could
 # verify `github.com`, whose chain is ECDSA P-256 throughout, and not the hosts that serve the
 # bytes: `objects.githubusercontent.com` is RSA 2048 and `ghcr.io` is RSA 4096.
 #

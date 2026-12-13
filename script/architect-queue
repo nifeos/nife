@@ -13,7 +13,7 @@
 #
 # # Why this exists
 #
-# calef, 2026-10-06 (UTC): "I need a reliable work queue just like your agents." The queue was
+# Ruled 2026-10-06 (UTC): the architect needs a reliable work queue, as the agents have. The queue was
 # `gh pr list --label needs-architect`, which shows a label and not a question, and the label had
 # drifted both ways that day (#1783 still on after his ruling, #1745 never on). This reads the
 # invariant instead: an item is in the queue when it carries `needs-architect` OR has an open

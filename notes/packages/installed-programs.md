@@ -37,7 +37,7 @@ the prompt reaches an installed program)) and never writes a pointer.
 
 ## Grant lines
 
-A `grant` line is the owner's grant (calef, 2026-10-19 UTC, on #2405: "a"), what milestone 911
+A `grant` line is the owner's grant (ruled a 2026-10-19 UTC, on #2405), what milestone 911
 (scripted installs grant only what the owner's approval file allows) calls the grant record. It is
 keyed on the executable's digest, one line per grant, sorted bytewise and each once, after the
 pointers. A zone is spelled as the resolver spells it
@@ -47,6 +47,10 @@ service, now and at every boot; the ask is note version 3's. It may say `dir <na
 directory the package may hold, with its rights. It may say `installer`: the installer endpoint,
 within the approval that allowed it. The grants are exactly a program's asks; a record never holds
 less.
+
+The spawn path reads no `grant` line: the progenitor does not read them for the network or the
+zones, because a vouched image is endowed from its manifest (decision 339). The lines stay
+written, and they bound a delegated rollback.
 
 A grant whose digest names no row makes the table unreadable, as a pointer to nothing does. A
 narrowing writes the next generation without the line. A removal takes a removed row's grants with

@@ -251,7 +251,7 @@ jobs:
   # ref and `main` are never cancelled (see the concurrency block), so nothing there changes.
   #
   # **A′: a push to `main` skips the suite when a merge group already tested that exact commit**
-  # (calef approved 2026-09-24, "Proceed with A′"). The reason is runner starvation, measured the
+  # (ruled 2026-09-24: proceed with A′). The reason is runner starvation, measured the
   # same day: 31 runs queued at 16:40 UTC, and #1213 evicted from the queue with `checks_timed_out`
   # at 17:54:14, 60.5 minutes after it was enqueued, because its required `verify (Kani proofs)`
   # aggregate waited for a runner and reported at 17:58:53. Every landed batch was paying for its
@@ -1188,8 +1188,8 @@ jobs:
 
   # **`rg` walks in parallel, and the kernel counts its threads** (milestone 121, the third gap of
   # calef's amber ruling on fatal risk 1; lane milestone/121-rg-threads, 2026-10-12 UTC; the job id
-  # and row names are provisional). calef: "the path to green on risk 1 requires a foreign program
-  # running a second thread." Each row fetches `rg` from basalt (`cargo xtask basalt-fetch`, the
+  # and row names are provisional). ruled 2026-10-12: the path to green on risk 1 requires a foreign program
+  # running a second thread. Each row fetches `rg` from basalt (`cargo xtask basalt-fetch`, the
   # `swish-check` job above says how) and boots the kernel suite filtered
   # to `ripgrep` at four cores, where `ripgrep_threads_tests` runs unmodified `rg` as a process,
   # with no thread flag and with `--threads 4`, and fails unless its process started the main
@@ -2028,8 +2028,7 @@ jobs:
 
   # **Named `lint`, not `clippy`, since 2026-10-08 (UTC).** It runs `script/ci-build lint`: clippy
   # plus the citation, decision, roadmap and prose checks, so a red `clippy` read as a clippy
-  # failure when it was usually one of the others. calef: "Should the gate named clippy be renamed?
-  # It seems to cause you some confusion when I cite it", then "Go ahead with lint."
+  # failure when it was usually one of the others.
   lint:
     name: lint
     runs-on: ubuntu-26.04

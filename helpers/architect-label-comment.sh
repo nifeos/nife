@@ -56,8 +56,8 @@ body_file="$(mktemp)"
 trap 'rm -f "$body_file"' EXIT
 
 # Each finding's question for calef, from the rules file that wrote the finding (its `--ask`), so a
-# hold says what the ruling is about (calef on #1838, 2026-10-08 UTC: "false positive for what? The
-# label doesn't make sense on its own."). If that fails, the raw report still names the rule.
+# hold says what the ruling is about (ruled on #1838, 2026-10-08 UTC: the label does not make sense on its
+# own, so the comment says what the false positive is about). If that fails, the raw report still names the rule.
 questions="$(printf '%s\n' "$report" | python3 "$(dirname "$0")/architect-label-rules.py" --ask 2>/dev/null)" ||
 	questions=""
 [ -n "$questions" ] || questions="$(printf '%s\n' "$report" | sed 's/^/- /')"

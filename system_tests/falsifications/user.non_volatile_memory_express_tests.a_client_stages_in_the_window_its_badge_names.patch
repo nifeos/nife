@@ -4,7 +4,7 @@ Architecture: aarch64
 
 The defect is the NVMe server staging every request in window 0, whatever its badge names: the
 shared transfer region the per-client windows replaced (milestone 834 (ioping on nife and Linux),
-calef's "Per-client window", 2026-10-18 UTC). A known badge is still admitted and an unknown one
+the "Per-client window" ruling, 2026-10-18 UTC). A known badge is still admitted and an unknown one
 still refused, so the server comes up and answers every verb; only where the bytes go is wrong.
 
 The test needs an NVMe controller attached, which `cargo xtask test` does on every test leg

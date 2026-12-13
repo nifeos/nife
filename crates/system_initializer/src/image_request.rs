@@ -988,9 +988,9 @@ pub(super) fn staged_image(len: u64) -> &'static [u8] {
     unsafe { core::slice::from_raw_parts(IMAGE_STAGING_VA as *const u8, len as usize) }
 }
 
-/// **Is the image whose SHA-256 is `digest` vouched for, and was it granted the network?** The
+/// **Is the image whose SHA-256 is `digest` vouched for?** The
 /// digest, taken by [`load_image`] from this process's own copy, looked up in the live generation
-/// of the activation set (`installed_programs`), with that generation's `grant` lines.
+/// of the activation set (`installed_programs`).
 /// [`program_table::Vouch::Unvouched`] on a miss and on every failure to read the table, which then
 /// vouches for nothing. The page used is window 0, the shell's, sound because the shell is parked
 /// on the result endpoint for the whole of a spawn.
@@ -1003,40 +1003,11 @@ pub(super) fn vouched(
     use program_table::Vouch;
     let vouch = with_live_table(fs, (own_ut, table_generations), fs_mapped, |table| {
         match installed_programs::lookup_digest(table, digest) {
-            // A grant that cannot be read grants nothing; the row still vouches.
-            Ok(Some(_)) => Vouch::Vouched {
-                network: installed_programs::network_granted(table, digest).unwrap_or(false),
-            },
+            Ok(Some(_)) => Vouch::Vouched,
             _ => Vouch::Unvouched,
         }
     });
     vouch.unwrap_or(Vouch::Unvouched)
-}
-
-/// **Each resolver zone the live generation grants the bytes with `digest`, and their note asks
-/// for**, handed to
-/// `each` as dotted text, empty for the root zone, in the table's order. A grant gives nothing the
-/// note did not ask for, so a `grant` line for a zone the bytes never asked is skipped. A table that
-/// cannot be read grants none.
-pub(super) fn granted_zones(
-    (fs, budgets, fs_mapped): (Option<Fs>, (u64, u64), &mut bool),
-    digest: &measured_boot::Digest,
-    asked: capability_manifest_note::Zones<'_>,
-    mut each: impl FnMut(&str),
-) {
-    with_live_table(fs, budgets, fs_mapped, |table| {
-        for grant in installed_programs::grants(table) {
-            let Ok(grant) = grant else {
-                return;
-            };
-            if let installed_programs::Granted::Zone(zone) = grant.what
-                && grant.digest == *digest
-                && asked.iter().any(|z| z == zone.as_bytes())
-            {
-                each(zone);
-            }
-        }
-    });
 }
 
 /// **Read the live generation of the activation set and hand it to `f`**, or `None` on every way of

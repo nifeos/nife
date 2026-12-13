@@ -56,7 +56,7 @@ static mut EXPECT: video_terminal::Vt = video_terminal::Vt::new(COLS, ROWS);
 /// The blob [`EXPECT`] writes, compared with the one in the reserve.
 static mut EXPECT_BLOB: [u8; HANDOFF_BYTES] = [0; HANDOFF_BYTES];
 
-/// **The machine's one swap reserve**, as its holder sees it (calef's "D", 2026-10-19 UTC). A lend
+/// **The machine's one swap reserve**, as its holder sees it (ruled D, 2026-10-19 UTC). A lend
 /// splits the whole of it, so a second lend while one is out finds nothing to split: that refusal
 /// is what serializes swaps, and it lasts exactly until the lent region is destroyed.
 struct Reserve(u64);

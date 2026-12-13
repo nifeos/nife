@@ -1,8 +1,8 @@
 //! Unmodified `ripgrep` runs its parallel walker on more than one thread (milestone 121
 //! (`ripgrep` on nife), fatal risk 1's third gap).
 //!
-//! calef, 2026-10-12 (UTC): *"the path to green on risk 1 requires a foreign program running a
-//! second thread."* `rg` runs as a `std` job holding the priced tree through a caretaker. When it
+//! Ruled 2026-10-12 (UTC): the path to green on risk 1 requires a foreign program running a
+//! second thread. `rg` runs as a `std` job holding the priced tree through a caretaker. When it
 //! ends, [`sched::process_threads_started`] must be the main thread plus the workers it asked for,
 //! and its output the fixture's 138 match lines, each once, in any order (the host's `rg` is held
 //! to the same list by `walk_pricing`). They skip without `rg`; CI's `rg-threads` rows run them at

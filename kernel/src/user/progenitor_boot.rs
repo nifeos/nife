@@ -27,7 +27,7 @@ pub const PROGENITOR_ENTRY: &str = measured_boot::PROGENITOR;
 /// architectures, and the gauge's floor (`progenitor_stack::HEADROOM_FLOOR`, 8 KiB) is what fails
 /// `swish-check`. nifeos/record:notes/stack/progenitor-stack.md has the frames and the tables.
 ///
-/// Name: ratified 2026-10-18 (calef: "Progenitors numbers are ratified."), replacing `INIT_STACK_PAGES`.
+/// Name: ratified 2026-10-18, replacing `INIT_STACK_PAGES`.
 #[cfg_attr(not(any(test, feature = "system_tests")), allow(dead_code))]
 pub const PROGENITOR_STACK_PAGES: u64 = 14;
 

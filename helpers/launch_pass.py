@@ -15,8 +15,8 @@ Name: provisional, minted by milestone 920's lane on 2026-10-14 (UTC). A shared 
 under `helpers/`, which `script/names` puts out of its own scope, so its provenance is this
 paragraph; the entry point's `Name:` block is in `script/launch-pass`.
 
-**Where it runs** (calef, 2026-10-14 UTC, asked "What if we launched a container on patagonia for
-the test?": "Yes"). Both harnesses run in a container inside podman's Linux VM on the Mac that
+**Where it runs** (ruled 2026-10-14 UTC: launch a container on the Mac host for
+the test). Both harnesses run in a container inside podman's Linux VM on the Mac that
 launches them: the image `script/runner-container` builds, with the two harnesses added at the
 host's own versions (`.github/runner-container/Containerfile.outsider-pass`). The container sees the
 standalone clone (read-write) and a results directory, and nothing else of the host: no home

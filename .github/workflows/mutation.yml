@@ -32,8 +32,8 @@ name: mutation testing
 # unmeasured and the surviving report could say nothing about them, where a round-robin loss leaves
 # every crate with seven eighths of its mutants and a rate still worth reading.
 #
-# **The inflow check (milestone 740 (the survivors a merged pull request adds are checked against a triage record)), calef 2026-10-04 UTC: "Yes, build the inflow
-# check."** Fatal risk 3's ruled condition is that the survivors each merged pull request adds on its
+# **The inflow check (milestone 740 (the survivors a merged pull request adds are checked against a triage record)), ruled 2026-10-04 UTC: build the inflow
+# check.** Fatal risk 3's ruled condition is that the survivors each merged pull request adds on its
 # own lines are triaged, and until now nothing could tell. Two jobs after the report. `inflow` diffs
 # this census against the previous committed survivor list
 # (notes/project-metrics/mutation-survivors/), blames each new survivor to the pull request that

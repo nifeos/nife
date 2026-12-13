@@ -4,8 +4,8 @@
 //! minted 2026-10-13 (UTC) by lane `lane/ripgrep-from-basalt`.
 //!
 //! nife builds none of the foreign programs [`PACKAGES`] names (`rg`, `ioping`, `hackbench`,
-//! `speedtest1`); its tests take basalt's published package instead (calef, 2026-10-13 UTC: *"1 is
-//! preferable because that tests jig and basalt's delivery mechanism as well."*). First-party
+//! `speedtest1`); its tests take basalt's published package instead (ruled 2026-10-13 UTC: option 1 is
+//! preferred, because it tests jig and basalt's delivery mechanism as well). First-party
 //! `demos` is pinned for `jig install`; nife's tests run their own builds (milestone
 //! 909 (basalt composes the bootable image from its packages) item 5).
 

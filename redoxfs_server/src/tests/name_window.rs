@@ -1,4 +1,4 @@
-//! **The server acts on no name its own name check refuses** (milestone 825 (a hostile client races the file server's name window), calef's "Refused
+//! **The server acts on no name its own name check refuses** (milestone 825 (a hostile client races the file server's name window), the "Refused
 //! names" ruling, 2026-10-15 UTC): the refused-name claim, over [`Server::handle`], one arm at a
 //! time.
 //!
