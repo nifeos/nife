@@ -11,7 +11,7 @@ starts.
 
 Milestone 47's finding about globbing is that the interesting question is not how to match. That
 is a solved problem with fifty years of prior art and no thesis in it. The interesting question is
-**what a match grants**.
+what a match grants.
 
 `rm *.txt` with five hundred hits has to convey exactly those five hundred files and nothing else.
 The roadmap's four candidate answers and its verdict:

@@ -139,7 +139,7 @@ pub struct MapNeed {
 /// outgoing and the incoming instance, and a supervisor wiring two builds of one contract has to be
 /// able to find it without reading either build's code.
 ///
-/// Name: ratified 2026-10-18 (calef, on the five `handoff` names of this crate: "Approve all five").
+/// Name: ratified 2026-10-18 (all five `handoff` names of this crate).
 pub const STATE_HANDOFF_ROLE: &str = "handoff";
 
 /// The page size a [`StateHandoff`] run is counted in, for the overlap check. Every architecture this
@@ -153,7 +153,7 @@ const HANDOFF_PAGE: u64 = 4096;
 /// frame capability with `MemoryRegion::RETYPE`'s page count, per DECISIONS §233
 /// (`MemoryRegion::RETYPE` takes a page count). See notes/component-manifest/capability-plan.md.
 ///
-/// Name: ratified 2026-10-18 (calef, on the five `handoff` names of this crate: "Approve all five").
+/// Name: ratified 2026-10-18 (all five `handoff` names of this crate).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct StateHandoff {
     /// The virtual address both instances read and write the blob at. In the declaration for
@@ -206,7 +206,7 @@ pub struct Requirements {
     /// like a successful swap. [`Plan::state_handoff`] tells the supervisor to wait for the
     /// incoming instance's verdict. See notes/component-manifest/capability-plan.md.
     ///
-    /// Name: ratified 2026-10-18 (calef, on the five `handoff` names of this crate: "Approve all five").
+    /// Name: ratified 2026-10-18 (all five `handoff` names of this crate).
     pub state_handoff: Option<StateHandoff>,
 }
 
@@ -478,7 +478,7 @@ impl Plan {
     /// supervisor's own capability too. The outgoing instance is quiesced and blocked before the
     /// incoming one starts, so the two never run against the page at once.
     ///
-    /// Name: ratified 2026-10-18 (calef, on the five `handoff` names of this crate: "Approve all five").
+    /// Name: ratified 2026-10-18 (all five `handoff` names of this crate).
     pub fn state_handoff(&self) -> Option<StateHandoff> {
         self.state_handoff
     }

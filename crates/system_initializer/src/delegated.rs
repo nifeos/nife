@@ -20,15 +20,19 @@ pub(super) struct Delegated {
     /// A held job's region and the endpoint its exit arrives on (milestone 933 (every job is built the way a supervised job is)), both the shell's
     /// own; `None` when the request did not promise them or they did not arrive.
     pub(super) held: Option<(u64, u64)>,
-    /// The shell's budget narrowed to `ENUMERATE`, for a held job whose program declares a share
-    /// view (`spawn_protocol::held_shares`), in place of the progenitor's pool.
-    pub(super) share: Option<u64>,
     pub(super) sink: Option<u64>,
     pub(super) source: Option<u64>,
     pub(super) diagnostics: Option<u64>,
     pub(super) screen: Option<u64>,
     pub(super) budget: Option<u64>,
     pub(super) machine_page: Option<u64>,
+    /// The session ledger page the shell passed (`spawn_protocol::Wiring::ledger`, nifeos/nife#4824,
+    /// fork 9a), received last, after the machine page.
+    pub(super) ledger_page: Option<u64>,
+    /// **Whether the budget is now a route's** (nifeos/nife#4824, fork 9a): an isolated child's
+    /// budget stays in this service's table as the capability its ledger page is read from, so
+    /// [`release`](Delegated::release) leaves it for [`SpawnEndpoint::forget_child`].
+    pub(super) budget_kept: core::cell::Cell<bool>,
 }
 
 impl Delegated {
@@ -39,13 +43,13 @@ impl Delegated {
             self.job_fr,
             self.held.map(|(region, _)| region),
             self.held.map(|(_, exit)| exit),
-            self.share,
             self.sink,
             self.source,
             self.diagnostics,
             self.screen,
             self.budget,
             self.machine_page,
+            self.ledger_page,
         ]
         .into_iter()
         .flatten()
@@ -55,6 +59,9 @@ impl Delegated {
     /// own, and the progenitor's table must not fill across a long session.
     pub(super) fn release(&self) {
         for s in self.arrived() {
+            if self.budget_kept.get() && Some(s) == self.budget {
+                continue;
+            }
             capability_delete(s);
         }
     }
@@ -62,11 +69,11 @@ impl Delegated {
 
 /// Receive the capabilities a request delegated, in protocol order (the interrupt pair, sink,
 /// source, diagnostics, the screen-narrowed tail's completion endpoint of §106, the `--mem` budget,
-/// the machine page), each only if it was promised, so both sides stay in lockstep.
+/// the machine page, the ledger page), each only if it was promised, so both sides stay in lockstep.
 pub(super) fn receive_delegated(
     spawn: &mut SpawnEndpoint,
     wiring: spawn_protocol::Wiring,
-    (mem_pages, prog): (u64, Option<Program>),
+    mem_pages: u64,
 ) -> Delegated {
     let interruptible = wiring.interruptible;
     let (job_ut, job_fr) = if interruptible {
@@ -92,11 +99,6 @@ pub(super) fn receive_delegated(
                 None
             }
         }
-    } else {
-        None
-    };
-    let share = if wiring.held && prog.is_some_and(spawn_protocol::held_shares) {
-        opt_capability(spawn.receive_capability().1)
     } else {
         None
     };
@@ -131,16 +133,22 @@ pub(super) fn receive_delegated(
     } else {
         None
     };
+    let ledger_page = if wiring.ledger {
+        opt_capability(spawn.receive_capability().1)
+    } else {
+        None
+    };
     Delegated {
         job_ut,
         job_fr,
         held,
-        share,
         sink,
         source,
         diagnostics,
         screen,
         budget,
         machine_page,
+        ledger_page,
+        budget_kept: core::cell::Cell::new(false),
     }
 }

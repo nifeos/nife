@@ -437,10 +437,10 @@ pub enum Refusal {
 /// 4. Each program's bytes are checked against its table digest before any is returned.
 ///
 /// `stem` is scratch for the `name-version-architecture` key ([`Package::stem`] reads it back).
-pub fn installable<'a>(catalogue: &str, bytes: &'a [u8]) -> Result<Installable<'a>, Refusal> {
+pub fn installable<'a>(catalog: &str, bytes: &'a [u8]) -> Result<Installable<'a>, Refusal> {
     let package = Package::parse(bytes).map_err(|_| Refusal::Unreadable)?;
     let mut stem = [0u8; STEM_LEN];
-    let expected = measured_boot::expected_in_manifest(catalogue, package.stem(&mut stem))
+    let expected = measured_boot::expected_in_manifest(catalog, package.stem(&mut stem))
         .ok_or(Refusal::NotCataloged)?;
     if sha256(bytes) != expected {
         return Err(Refusal::NotCataloged);
@@ -465,12 +465,12 @@ pub const PROGRAM_PREFIX: &str = "bin/";
 /// catalog is the image's own ([`CATALOG`]), never what a source offers. A version with a hyphen
 /// cannot be told from the name before it and is not matched.
 pub fn cataloged_stem<'c>(
-    catalogue: &'c str,
+    catalog: &'c str,
     name: &str,
     architecture: &str,
 ) -> Result<&'c str, CatalogMiss> {
     matching_stem(
-        measured_boot::manifest_entries(catalogue)
+        measured_boot::manifest_entries(catalog)
             .flatten()
             .map(|(stem, _)| stem),
         name,
@@ -520,7 +520,7 @@ pub fn matching_stem<'c>(
 /// Why [`cataloged_stem`] found no one stem.
 ///
 /// Name: ratified 2026-10-07 (calef, §258 (names for two installed versions of one program)).
-/// Refused `StemMiss` ("stem" is internal jargon; calef: "`StemMiss` is horrible"). Minted as
+/// Refused `StemMiss` ("stem" is internal jargon, and the name was refused as poor). Minted as
 /// `StemMiss` by milestone 614 (two installed versions of one program, each runnable)'s lane,
 /// 2026-10-02.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -537,7 +537,7 @@ pub enum CatalogMiss {
 /// [`installable`] alone would install it; the stem is checked first, so such a package is refused
 /// before it is hashed.
 pub fn installable_as<'a>(
-    catalogue: &str,
+    catalog: &str,
     stem: &str,
     bytes: &'a [u8],
 ) -> Result<Installable<'a>, Refusal> {
@@ -546,7 +546,7 @@ pub fn installable_as<'a>(
     if package.stem(&mut buf) != stem {
         return Err(Refusal::NotRequested);
     }
-    installable(catalogue, bytes)
+    installable(catalog, bytes)
 }
 
 impl<'a> Package<'a> {
@@ -822,7 +822,7 @@ mod tests {
         package.verify_member(0).unwrap();
     }
 
-    fn catalogue_for(file: &[u8]) -> std::string::String {
+    fn catalog_for(file: &[u8]) -> std::string::String {
         let hex = measured_boot::digest_text(&sha256(file));
         std::format!(
             "other-1.0-aarch64 sha256:{}\nuptime-0.1.0-aarch64 {}\n",
@@ -834,10 +834,10 @@ mod tests {
     /// **The installer installs the program a catalog vouches for, and nothing else** (milestone
     /// 198 rung 3a). The accepted case first, so each refusal below is a change of one thing.
     #[test]
-    fn a_catalogued_package_yields_its_program_and_that_programs_digest() {
+    fn a_cataloged_package_yields_its_program_and_that_programs_digest() {
         let members: [(&str, &[u8]); 2] = [("uptime", b"\x7fELF"), ("uptime.licence", b"MIT")];
         let file = written(&members);
-        let got = installable(&catalogue_for(&file), &file).unwrap();
+        let got = installable(&catalog_for(&file), &file).unwrap();
         let programs: std::vec::Vec<Program> = got.programs().collect();
         assert_eq!(
             programs,
@@ -858,26 +858,20 @@ mod tests {
     /// **One flipped byte anywhere is refused by the catalog**, before the member is looked at:
     /// the flip is in the license, which no member check of the program would ever read.
     #[test]
-    fn a_byte_the_catalogue_did_not_vouch_for_is_refused() {
+    fn a_byte_the_catalog_did_not_vouch_for_is_refused() {
         let members: [(&str, &[u8]); 2] = [("uptime", b"\x7fELF"), ("uptime.licence", b"MIT")];
         let file = written(&members);
-        let catalogue = catalogue_for(&file);
+        let catalog = catalog_for(&file);
         let mut tampered = file.clone();
         let last = tampered.len() - 1;
         tampered[last] ^= 1;
-        assert_eq!(
-            installable(&catalogue, &tampered),
-            Err(Refusal::NotCataloged)
-        );
+        assert_eq!(installable(&catalog, &tampered), Err(Refusal::NotCataloged));
         // And a catalog without the stem vouches for nothing, however good the bytes are.
         assert_eq!(
             installable("uptime-0.2.0-aarch64 00", &file),
             Err(Refusal::NotCataloged)
         );
-        assert_eq!(
-            installable(&catalogue, b"garbage"),
-            Err(Refusal::Unreadable)
-        );
+        assert_eq!(installable(&catalog, b"garbage"), Err(Refusal::Unreadable));
     }
 
     /// **A vouched package with no member named after it installs nothing**, rather than guessing
@@ -886,7 +880,7 @@ mod tests {
     fn a_package_with_no_program_of_its_own_name_is_refused() {
         let file = written(&[("uptime.licence", b"MIT")]);
         assert_eq!(
-            installable(&catalogue_for(&file), &file),
+            installable(&catalog_for(&file), &file),
             Err(Refusal::NoProgram)
         );
     }
@@ -961,59 +955,56 @@ mod tests {
     /// fetch). A prefix of another package's name is not that package, and another
     /// architecture's line is not this machine's.
     #[test]
-    fn a_name_finds_its_stem_in_the_catalogue() {
+    fn a_name_finds_its_stem_in_the_catalog() {
         let d = std::format!("sha256:{}", "0".repeat(64));
-        let catalogue = std::format!(
+        let catalog = std::format!(
             "uptime-0.1.0-aarch64 {d}\ngreeting-0.1.0-riscv64 {d}\ngreeting-0.1.0-aarch64 {d}\n"
         );
         assert_eq!(
-            cataloged_stem(&catalogue, "greeting", "aarch64"),
+            cataloged_stem(&catalog, "greeting", "aarch64"),
             Ok("greeting-0.1.0-aarch64")
         );
         assert_eq!(
-            cataloged_stem(&catalogue, "uptime", "aarch64"),
+            cataloged_stem(&catalog, "uptime", "aarch64"),
             Ok("uptime-0.1.0-aarch64")
         );
         let none = Err(CatalogMiss::NoSuchPackage);
-        assert_eq!(cataloged_stem(&catalogue, "uptime", "riscv64"), none);
-        assert_eq!(cataloged_stem(&catalogue, "greet", "aarch64"), none);
-        assert_eq!(cataloged_stem(&catalogue, "", "aarch64"), none);
-        assert_eq!(cataloged_stem(&catalogue, "nosuch", "aarch64"), none);
+        assert_eq!(cataloged_stem(&catalog, "uptime", "riscv64"), none);
+        assert_eq!(cataloged_stem(&catalog, "greet", "aarch64"), none);
+        assert_eq!(cataloged_stem(&catalog, "", "aarch64"), none);
+        assert_eq!(cataloged_stem(&catalog, "nosuch", "aarch64"), none);
     }
 
     /// **Two cataloged versions: a bare name is refused, and `name@version` picks one**
     /// (milestone 614). The 0.2.0 line comes first, as it does in the image's own catalog,
     /// because its recipe's filename sorts first; the order must not decide what is fetched.
     #[test]
-    fn a_bare_name_with_two_catalogued_versions_is_refused_and_a_qualified_one_is_not() {
+    fn a_bare_name_with_two_cataloged_versions_is_refused_and_a_qualified_one_is_not() {
         let d = std::format!("sha256:{}", "0".repeat(64));
-        let catalogue = std::format!(
+        let catalog = std::format!(
             "greeting-0.2.0-aarch64 {d}\ngreeting-0.1.0-aarch64 {d}\ngreeting-0.1.0-riscv64 {d}\n"
         );
         assert_eq!(
-            cataloged_stem(&catalogue, "greeting", "aarch64"),
+            cataloged_stem(&catalog, "greeting", "aarch64"),
             Err(CatalogMiss::SeveralVersions)
         );
         assert_eq!(
-            cataloged_stem(&catalogue, "greeting@0.1.0", "aarch64"),
+            cataloged_stem(&catalog, "greeting@0.1.0", "aarch64"),
             Ok("greeting-0.1.0-aarch64")
         );
         assert_eq!(
-            cataloged_stem(&catalogue, "greeting@0.2.0", "aarch64"),
+            cataloged_stem(&catalog, "greeting@0.2.0", "aarch64"),
             Ok("greeting-0.2.0-aarch64")
         );
         // One version on this architecture is not ambiguous, whatever another one carries.
         assert_eq!(
-            cataloged_stem(&catalogue, "greeting", "riscv64"),
+            cataloged_stem(&catalog, "greeting", "riscv64"),
             Ok("greeting-0.1.0-riscv64")
         );
         let none = Err(CatalogMiss::NoSuchPackage);
-        assert_eq!(
-            cataloged_stem(&catalogue, "greeting@0.3.0", "aarch64"),
-            none
-        );
-        assert_eq!(cataloged_stem(&catalogue, "greeting@", "aarch64"), none);
-        assert_eq!(cataloged_stem(&catalogue, "@0.1.0", "aarch64"), none);
+        assert_eq!(cataloged_stem(&catalog, "greeting@0.3.0", "aarch64"), none);
+        assert_eq!(cataloged_stem(&catalog, "greeting@", "aarch64"), none);
+        assert_eq!(cataloged_stem(&catalog, "@0.1.0", "aarch64"), none);
         // A line written twice is one package.
         let twice = std::format!("greeting-0.1.0-aarch64 {d}\ngreeting-0.1.0-aarch64 {d}\n");
         assert_eq!(
@@ -1027,10 +1018,10 @@ mod tests {
     #[test]
     fn a_vouched_package_that_was_not_asked_for_is_refused() {
         let file = written(&[("uptime", b"\x7fELF")]);
-        let catalogue = catalogue_for(&file);
-        assert!(installable_as(&catalogue, "uptime-0.1.0-aarch64", &file).is_ok());
+        let catalog = catalog_for(&file);
+        assert!(installable_as(&catalog, "uptime-0.1.0-aarch64", &file).is_ok());
         assert_eq!(
-            installable_as(&catalogue, "greeting-0.1.0-aarch64", &file),
+            installable_as(&catalog, "greeting-0.1.0-aarch64", &file),
             Err(Refusal::NotRequested)
         );
         // And the digest is still checked when the stem is right.
@@ -1038,7 +1029,7 @@ mod tests {
         let last = tampered.len() - 1;
         tampered[last] ^= 1;
         assert_eq!(
-            installable_as(&catalogue, "uptime-0.1.0-aarch64", &tampered),
+            installable_as(&catalog, "uptime-0.1.0-aarch64", &tampered),
             Err(Refusal::NotCataloged)
         );
     }

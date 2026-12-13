@@ -47,6 +47,13 @@ The maintainer side of the same queue is in [the maintainer](../maintainer/SKILL
   2026-10-10 UTC). `--debt-paydown` is for work that meets the definition in
   [notes/debt-paydown.md](https://github.com/nifeos/record/blob/main/notes/debt-paydown.md), and it puts the `debt-paydown` label on the draft.
   Everything else is `--new-work`. A brief says which one, so the lane doesn't have to guess.
+  The claim also writes the draft's owner line and records the owner in the worktree
+  (`git config --worktree lane.owner`). An agent passes its owner string in
+  `NIFE_CLAIM_OWNER` (under Claude Code, what `: lane-owner` answers; under opencode it is
+  derived from `OPENCODE_SESSION_ID`); the line's rules (check, take, hand off, juniors) are
+  [nifeos/agent_workflow skills/queue, "The owner line"](https://github.com/nifeos/agent_workflow/blob/main/skills/queue/SKILL.md#the-owner-line).
+  Read the line before any edit in a worktree, and stop when it names another live owner; the
+  git hooks refuse a commit or push under another owner.
 - **A lane on an issue claims the issue first, with `script/claim <branch> --new-work --issue N`**
   (`owner/repo#N` for an issue in another repository; decided 2026-11-25 UTC, flag name
   provisional). It refuses an issue that is held: a standing claim comment, any assignee, or an
@@ -57,7 +64,9 @@ The maintainer side of the same queue is in [the maintainer](../maintainer/SKILL
   while the draft it names is open. A lane that stops without finishing gives the issue
   back with `helpers/issue_claim.py release --issue N --reason "<why>"`. A lane whose next step
   needs the hardware bench pushes and runs `helpers/issue_claim.py handoff --issue N` in its
-  worktree; a session on a machine with `git config --global nife.bench true` continues the same
+  worktree; `handoff` and `release` set the draft's owner to `none` and clear the worktree's
+  `lane.owner`; `--continue` checks the owner line and takes it. A session on a machine with
+  `git config --global nife.bench true` continues the same
   branch and draft with `script/claim <branch> --issue N --continue`. An outside contributor
   claims the same issues by commenting `/claim` (`.github/workflows/issue-claim.yml`), and each
   mechanism refuses the other's claim.

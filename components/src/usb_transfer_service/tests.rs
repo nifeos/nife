@@ -340,7 +340,7 @@ fn the_class_drivers_indices_are_checked() {
 }
 
 /// **A stall halts the endpoint and cancels the other slots in flight on it, oldest first**; a
-/// slot on another endpoint runs on, a request to the halted endpoint completes cancelled, and a
+/// slot on another endpoint runs on, a request to the halted endpoint completes canceled, and a
 /// clear-halt is refused while a slot is in flight on the endpoint.
 #[test]
 fn a_stall_cancels_the_endpoints_queue() {
@@ -353,13 +353,13 @@ fn a_stall_cancels_the_endpoints_queue() {
     assert_eq!(service.clear_halt(endpoint(0x82)), Err(Code::Busy));
     assert_eq!(service.clear_halt(endpoint(0x84)), Err(Code::InvalidInput));
 
-    let mut cancelled = Vec::new();
+    let mut canceled = Vec::new();
     service
         .complete(&mut window, 0, Status::Stalled, 0, |slot| {
-            cancelled.push(slot);
+            canceled.push(slot);
         })
         .unwrap();
-    assert_eq!(cancelled, vec![1]);
+    assert_eq!(canceled, vec![1]);
     assert!(service.is_halted(endpoint(0x82)));
     assert!(!service.is_halted(endpoint(0x83)));
     assert_eq!(
@@ -515,13 +515,13 @@ fn fuzz_shaped_doorbells_keep_every_promise() {
                     } else {
                         Status::Completed
                     };
-                    let mut cancelled = Vec::new();
+                    let mut canceled = Vec::new();
                     service
-                        .complete(&mut window, slot, status, 0, |c| cancelled.push(c))
+                        .complete(&mut window, slot, status, 0, |c| canceled.push(c))
                         .unwrap();
-                    in_flight.retain(|s| !cancelled.contains(s));
+                    in_flight.retain(|s| !canceled.contains(s));
                     if status == Status::Stalled {
-                        // Every other slot on the endpoint was cancelled, so the halt clears.
+                        // Every other slot on the endpoint was canceled, so the halt clears.
                         let stalled = service.slots.unwrap().0[usize::from(slot)].endpoint();
                         assert!(service.is_halted(stalled));
                         assert_eq!(service.clear_halt(stalled), Ok(()));

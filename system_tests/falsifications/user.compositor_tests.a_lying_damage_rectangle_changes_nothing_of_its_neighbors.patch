@@ -1,4 +1,4 @@
-Falsifies `system_tests::user::compositor_tests::a_lying_damage_rectangle_changes_nothing_of_its_neighbours`.
+Falsifies `system_tests::user::compositor_tests::a_lying_damage_rectangle_changes_nothing_of_its_neighbors`.
 
 Architecture: aarch64
 

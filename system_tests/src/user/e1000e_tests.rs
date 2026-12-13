@@ -493,7 +493,7 @@ fn a_client_completes_a_udp_round_trip_through_the_e1000e_nic() {
 /// **A real transfer: a package over HTTP, accepted only by the image's digest** (milestone 198 (a
 /// package manager) rung 3a's gate, over the NIC rung 3b exists for). The client `GET`s a package
 /// from `helpers/package-http-peer` through `net_stack` and this data plane, hashes it as it
-/// arrives, and checks it against the image's catalogue; then it fetches the peer's copy with one
+/// arrives, and checks it against the image's catalog; then it fetches the peer's copy with one
 /// byte flipped, which must be refused. Tens of kilobytes over TCP, twice, in full-size frames, which the echo's
 /// few bytes never exercise.
 ///
@@ -501,19 +501,19 @@ fn a_client_completes_a_udp_round_trip_through_the_e1000e_nic() {
 /// above; nobody has broken the exchange this test adds to watch it fail.
 #[test_case]
 fn a_package_fetched_over_the_e1000e_nic_is_accepted_only_by_the_image_digest() {
-    let catalogue = program(package_archive::CATALOG)
-        .expect("no package catalogue in the initial ramdisk: the archive build packs one");
+    let catalog = program(package_archive::CATALOG)
+        .expect("no package catalog in the initial ramdisk: the archive build packs one");
     let (report, w) = wired_or_skip!(e1000e_service::start_package_fetch(
         image(),
         NET_TEST_HTTP_PACKAGE,
-        catalogue.len() as u64,
-        catalogue,
+        catalog.len() as u64,
+        catalog,
     ));
     let [genuine, tampered, ..] = crate::sched::ipc_receive(report);
     assert_eq!(
         genuine, NET_CLIENT_OK,
         "the package fetched over the e1000e NIC was not accepted (client code {genuine:#x}; \
-         {NET_CLIENT_DIGEST_REFUSED} means its digest disagreed with the image's catalogue)",
+         {NET_CLIENT_DIGEST_REFUSED} means its digest disagreed with the image's catalog)",
     );
     assert_eq!(
         tampered, NET_CLIENT_DIGEST_REFUSED,

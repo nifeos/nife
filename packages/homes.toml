@@ -1,7 +1,7 @@
 # Homes for tracked paths in no package. Milestone 611 (every program and crate belongs to a
 # package, and every package has a home); provisional.
 #
-# calef, 2026-09-27: "Everything in the tree may not be in a package, but it may be in a repo." A
+# Ruled 2026-09-27: everything in the tree may be outside a package, but it may be in a repo. A
 # package's paths take the package's home, in packages/<name>.package.toml. Everything else is
 # claimed here, one [[home]] table per home listing its path prefixes, and the longest prefix naming
 # a file wins across both. TOML since calef's ruling of 2026-09-27; the keys are helpers/packages.py's

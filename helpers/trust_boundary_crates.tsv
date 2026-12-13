@@ -125,6 +125,7 @@ jh7110_pci_express	shared	retired
 jh7110_trng	shared	retired
 jh7110_watchdog	kernel	retired
 job_mix	shared	fixtures,kernel
+ledger_page_contract	userspace	components,fixtures
 line_editor	userspace	retired
 line_editor_component	userspace	components,fixtures
 loaded_image_check	userspace	fixtures

@@ -4,7 +4,7 @@
 //! enter userspace on a mismatch (DECISIONS §14 (the project's direction)).
 //!
 //! The hash is SHA-256, about a hundred lines with no dependency, allocation or unsafe: `sha2`
-//! stays out of the trusted base (calef, 2026-10-22 UTC, "Keep our SHA-256.", on milestone 784
+//! stays out of the trusted base (ruled 2026-10-22 UTC to keep our SHA-256, on milestone 784
 //! (reuse what the tree wrote) and §46 (thin primitives or whole subsystems)). The tests are the
 //! published FIPS 180-4 vectors. See `nifeos/record:notes/trusted-init/measured-boot.md`.
 //!
@@ -273,7 +273,7 @@ pub fn hex(digest: &Digest) -> [u8; DIGEST_LEN * 2] {
 }
 
 /// The label a [`Digest`] carries in text: `sha256`, the container-image convention's name, then a
-/// colon and the hex (DECISIONS §197's digest ruling, calef, 2026-10-07 UTC: "C"). It lets a second
+/// colon and the hex (DECISIONS §197's digest ruling, ruled C 2026-10-07 UTC). It lets a second
 /// kind of digest, such as a Merkle root, be added beside this one with its own label.
 ///
 /// Name: provisional 2026-10-07 (UTC), lane/digest-label, with [`digest_text`]. Not ratified.
@@ -519,47 +519,11 @@ pub fn verdict<'a>(table: &str, name: &str, bytes: Option<&'a [u8]>) -> Verdict<
     }
 }
 
-/// **The two digests a loader hands the kernel**, as two words on the kernel's command line (§235
-/// (the OS is built and updated from packages), T4 with T2): `nife.progenitor=sha256:<hex>`, the
-/// boot program the kernel may enter, and `nife.base=sha256:<hex>`, the archive's
-/// [`PROGRAM_MEASUREMENTS`] table (ruled 2026-11-01 UTC). The kernel checks the progenitor
-/// against the first and the table against the second. On a device tree the words sit in
-/// `/chosen/bootargs`; on x86_64 in the PVH command line, beside `boot-slot=`. Every writer
-/// (`uefi_loader`, `xtask`'s archive packer for QEMU's `-append`, the board's boot script) calls
-/// [`encode`], and the kernel calls [`parse`], so the two sides read one grammar (rule 7). See
-/// `nifeos/record:notes/trusted-init/measured-boot.md`.
-///
-/// The words, their keys and the choice of the command line over binary `/chosen` properties were
-/// ruled 2026-11-01 (UTC), question 1 of
-/// `nifeos/record:design/roadmap/0999-how-the-loader-hands-the-kernel-two-digests.md`.
-///
-/// # Examples
-///
-/// ```
-/// use measured_boot::loader_digests::{self, LoaderDigests, Refusal, Word};
-/// use measured_boot::sha256;
-///
-/// let digests = LoaderDigests { progenitor: sha256(b"progenitor"), base: sha256(b"table") };
-/// let mut out = [0u8; loader_digests::MAXIMUM_BYTES];
-/// let n = loader_digests::encode(&digests, &mut out);
-/// let words = core::str::from_utf8(&out[..n]).unwrap();
-/// assert!(words.starts_with("nife.progenitor=sha256:"));
-///
-/// // Beside the chooser's words, in any order, which is what the kernel reads.
-/// let line = std::format!("boot-slot=1 {words} boot-medium=nvme");
-/// assert_eq!(loader_digests::parse(&line), Ok(digests));
-///
-/// // A loader that wrote neither is a boot the kernel refuses to hand the archive to.
-/// assert_eq!(loader_digests::parse("boot-slot=1"), Err(Refusal::Missing(Word::Progenitor)));
-/// ```
-///
+#[doc = include_str!("loader_digests.md")]
 /// Name: provisional, minted 2026-11-01 (UTC) by
 /// milestone/695-the-kernel-trusts-two-digests-from-the-loader. Considered a crate of its own (one
 /// more name for 80 lines that only reuse this crate's digest text) and `boot_slot` (which holds the
 /// chooser's words but not digests).
-///
-/// [`encode`]: loader_digests::encode
-/// [`parse`]: loader_digests::parse
 pub mod loader_digests {
     use super::{DIGEST_TEXT_LEN, Digest, DigestTextError, digest_text, parse_digest};
 

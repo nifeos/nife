@@ -51,6 +51,7 @@ pub(super) fn capabilities(nav: &mut Nav, tail: &[u8]) {
     swish::write_capabilities(
         tail,
         shell_budget_pages(),
+        super::entry::ASKS_FOR_REGIONS.load(core::sync::atomic::Ordering::Relaxed),
         holdings,
         clock,
         config,
@@ -235,8 +236,6 @@ pub(super) fn live_generation_listing(
             Ok(Some(entry)) => Some(swish::Vouched {
                 generation: number,
                 by_owner: entry.package == installed_programs::OWNER,
-                // A table whose grants cannot be read grants nothing, as the progenitor reads it.
-                network_granted: installed_programs::network_granted(text, digest).unwrap_or(false),
             }),
             _ => None,
         },

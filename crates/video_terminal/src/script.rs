@@ -20,7 +20,7 @@ pub const ROWS: u32 = 24;
 /// half (`nifeos/record:notes/terminal-contract.md`), exactly as a program printing to a serial console would.
 ///
 /// Chosen so the picture is hard to produce by accident: four rows, five renditions (a 24-bit
-/// Solarized yellow that no indexed colour matches among them), a `\r\n` pair as
+/// Solarized yellow that no indexed color matches among them), a `\r\n` pair as
 /// `line_editor::expand_output` writes it, a bold italic word and a curly underline in SGR 58's
 /// red, and descenders. Each one's reason is in notes/video-terminal/palette-keymap-and-script.md.
 pub const GREETING: &[u8] =

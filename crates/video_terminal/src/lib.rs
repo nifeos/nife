@@ -37,7 +37,7 @@ mod vt;
 #[cfg(test)]
 mod test_support;
 
-pub use cell::{Attr, Cell, Colour};
+pub use cell::{Attr, Cell, Color};
 pub use damage::{CellRect, Damage};
 pub use geometry::{
     CELL_H, CELL_W, MAXIMUM_CELLS, MAXIMUM_COLUMNS, MAXIMUM_ROWS, SCROLLBACK_CELLS, SCROLLBACK_ROWS,

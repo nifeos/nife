@@ -20,7 +20,7 @@ target still counts on every target, so the configurations agree on every functi
 **Which functions.** Every `fn` with a body in every tracked `.rs` file outside `vendor/`: the Rust
 that runs on nife, host tools, `xtask`, build scripts, tests, benches, fixtures and items under
 `#[cfg(test)]` alike. That is §283 (a function is held to 100 code lines by a lint ratchet), as
-calef widened it on 2026-10-13 (UTC): "Yes, widen the gate". `in_scope` is the one scope function,
+widened on 2026-10-13 (UTC): the gate widens. `in_scope` is the one scope function,
 and the lint ratchet's gate reads it. A `fn` written inside a `macro_rules!` body is skipped. Clippy reports such a function at its span in
 the macro, which this scan does not try to follow; all 8 today are under 10 code lines, and the
 gate's comparison fails if one ever passes 100.

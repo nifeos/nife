@@ -6,7 +6,7 @@
 
 use super::*;
 
-/// A plain rendition in two indexed colours.
+/// A plain rendition in two indexed colors.
 pub(super) fn attr(fg: u8, bg: u8) -> Attr {
-    Attr::new(Colour::Indexed(fg), Colour::Indexed(bg))
+    Attr::new(Color::Indexed(fg), Color::Indexed(bg))
 }

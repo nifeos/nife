@@ -194,11 +194,11 @@ fn a_stall_cancels_exactly_the_others_on_its_endpoint() {
     }
     service.doorbell(&mut window, |_| {}).unwrap();
     let stalled: u8 = kani::any_where(|s: &u8| *s < 3);
-    let mut cancelled = [u8::MAX; 3];
+    let mut canceled = [u8::MAX; 3];
     let mut count = 0;
     service
         .complete(&mut window, stalled, Status::Stalled, 0, |slot| {
-            cancelled[count] = slot;
+            canceled[count] = slot;
             count += 1;
         })
         .unwrap();
@@ -210,7 +210,7 @@ fn a_stall_cancels_exactly_the_others_on_its_endpoint() {
             expected_count += 1;
         }
     }
-    assert_eq!((cancelled, count), (expected, expected_count));
+    assert_eq!((canceled, count), (expected, expected_count));
     let stalled_endpoint = endpoint(addresses[usize::from(stalled)]);
     assert!(service.is_halted(stalled_endpoint));
     for address in addresses {

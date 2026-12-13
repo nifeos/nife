@@ -2,7 +2,7 @@
 #
 # `fixtures/Cargo.toml` lists `noteless` as `packaged_only`. `script/swish-check` installs it from
 # the disk, runs it, removes it and rolls back, which `uptime`'s package did until DECISIONS §229
-# (calef, 2026-09-27) refused installing a package named after an image program. The digest line is
+# (2026-09-27) refused installing a package named after an image program. The digest line is
 # absent for the reason `uptime.recipe` gives. Name: provisional 2026-09-27.
 
 name = "noteless"

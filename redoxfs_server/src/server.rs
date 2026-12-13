@@ -825,16 +825,16 @@ impl<D: Disk> Server<D> {
     /// for by a caller whose badge is `caller`. `subtree_scope::Bindings::bind_sync_only` has the
     /// rules; [`Server::handle`] enforces what it means.
     ///
-    /// Name: ratified 2026-10-06 (calef, #1783: "Approve sync for the file-server
-    /// request and its capability, and flush for the device cache only.").
+    /// Name: ratified 2026-10-06 (#1783: sync for the file-server
+    /// request and its capability, and flush for the device cache only).
     pub fn bind_sync_only(&mut self, caller: u64, badge: u64) -> Result<()> {
         self.bindings.bind_sync_only(caller, badge).map_err(refused)
     }
 
     /// Whether `badge` may `SYNC` and nothing else.
     ///
-    /// Name: ratified 2026-10-06 (calef, #1783: "Approve sync for the file-server
-    /// request and its capability, and flush for the device cache only.").
+    /// Name: ratified 2026-10-06 (#1783: sync for the file-server
+    /// request and its capability, and flush for the device cache only).
     pub fn is_sync_only(&self, badge: u64) -> bool {
         self.bindings.binding(badge) == subtree_scope::Binding::SyncOnly
     }

@@ -53,7 +53,7 @@ mod words;
 /// the keyboard's three slots (26 to 28) are not the shell's either. Before 715 the progenitor
 /// placed them there beside the gpu's four. See the same line in [`SWISH_CHECK_AFTER_REBOOT`].
 pub(super) const SWISH_CHECK_KEYBOARD_BOOT: &[Line] =
-    &[line(0, "caps", &["slots held: 0 1 2", " 21 62\n"])];
+    &[line(0, "caps", &["slots held: 0 1 2", " 21 29 62\n"])];
 
 /// The text this gate types and what each line must answer. `None` is a line whose answer is
 /// checked by a later one rather than by itself, which is every line that writes a file.

@@ -255,8 +255,8 @@ impl Out<'_> {
 /// `/chosen` is created as the root's last child if the firmware's tree has none. A tree with no
 /// root node, or one that does not read back with the given range, is [`Error::Malformed`].
 ///
-/// Name: ratified 2026-10-12 (calef, #1998, milestone 139 (drive the unsafe count down) round 11).
-/// His words: "B for #1998." Refused `with_initrd` (the foreign spelling, which stops at the
+/// Name: ratified 2026-10-12 (#1998, milestone 139 (drive the unsafe count down) round 11), option B.
+/// Refused `with_initrd` (the foreign spelling, which stops at the
 /// boundary where it arrives).
 pub fn with_initial_ramdisk(
     src: &[u8],

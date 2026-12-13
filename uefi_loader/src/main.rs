@@ -38,7 +38,7 @@
 
 use core::ptr;
 
-// **UEFI through `r-efi`** (milestone 784 (reuse what the tree wrote), item (e), ruled by calef on
+// **UEFI through `r-efi`** (milestone 784 (reuse what the tree wrote), item (e), ruled
 // 2026-10-20 UTC under §46 (thin primitives or whole subsystems)). Its tables are complete and in
 // specification order, so no field here is found by counting. Every function pointer in them is an
 // `unsafe extern "efiapi" fn`. `boot_services` wraps the calls made more than once; every other

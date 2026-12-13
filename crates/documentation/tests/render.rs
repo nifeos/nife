@@ -116,7 +116,7 @@ fn emphasis_needs_a_closer_that_is_not_a_space() {
 /// Three spellings of a bullet on one screen read as three different things, so they are one
 /// spelling on output. The continuation aligns under the text, not under the bullet.
 #[test]
-fn list_markers_are_normalised_and_hang() {
+fn list_markers_are_normalized_and_hang() {
     let out = plain("* one two three\n* four\n* five\n", 14);
     assert_eq!(out, "  - one two\n    three\n  - four\n  - five\n");
     // A different bullet character starts a new list in CommonMark, so these are three lists, and
@@ -468,7 +468,7 @@ fn a_long_table_keeps_every_row_in_one_block() {
 /// paragraph that happens to contain pipes, and emphasising the first would claim a structure the
 /// author did not write.
 #[test]
-fn a_header_row_is_emphasised_only_when_a_delimiter_row_says_it_is_one() {
+fn a_header_row_is_emphasized_only_when_a_delimiter_row_says_it_is_one() {
     let table = render(
         "| h |\n|---|\n| c |\n",
         Style {

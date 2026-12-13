@@ -43,7 +43,7 @@ pub const ISRG_ROOT_X1_SHA256: [u8; 32] = [
 
 /// **Sectigo Public Server Authentication Root E46**, as DER: the root `github.com` chains to, and
 /// so the root a GitHub Release asset's download URL needs before it redirects to an X1 host.
-/// calef ruled on 2026-10-12 (UTC) on #2048 (*"a"*, option C2 of `nifeos/record:notes/packages/the-index-format.md`)
+/// Ruled on 2026-10-12 (UTC) on #2048 (option C2 of `nifeos/record:notes/packages/the-index-format.md`)
 /// that the signed index may name it for a listed location; it is never a root for an index host.
 ///
 /// Read 2026-10-13 (UTC) from macOS's `SystemRootCertificates.keychain` and compared byte for byte

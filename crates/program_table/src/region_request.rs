@@ -86,6 +86,7 @@ mod tests {
             keyboard: true,
             held: true,
             shell_child: true,
+            ledger: true,
         };
         let (w0, _, w2) = request(3, 2, 64, all);
         assert_eq!(region_request_pages(w0, w2), None);
