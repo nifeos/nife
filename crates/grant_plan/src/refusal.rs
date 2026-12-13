@@ -50,15 +50,15 @@ pub enum Error {
     PathNotNameable(crate::navigation::PathError),
     /// The program takes no memory grant, but `--mem` was given.
     ///
-    /// Name: ratified 2026-10-18 (calef: "Approve the family").
+    /// Name: ratified 2026-10-18.
     MemoryGrantForbidden,
     /// The program requires a memory grant, but none was given.
     ///
-    /// Name: ratified 2026-10-18 (calef: "Approve the family").
+    /// Name: ratified 2026-10-18.
     MemoryGrantRequired,
     /// `--mem N` was outside the program's declared range.
     ///
-    /// Name: ratified 2026-10-18 (calef: "Approve the family").
+    /// Name: ratified 2026-10-18.
     #[non_exhaustive]
     MemoryGrantOutOfRange {
         /// The fewest pages the program accepts.
@@ -68,11 +68,11 @@ pub enum Error {
     },
     /// The program requires an integer argument, but none was given.
     ///
-    /// Name: ratified 2026-10-18 (calef: "Approve the family").
+    /// Name: ratified 2026-10-18.
     ProgramArgumentRequired,
     /// The program takes no argument, but one was given.
     ///
-    /// Name: ratified 2026-10-18 (calef: "Approve the family").
+    /// Name: ratified 2026-10-18.
     ProgramArgumentForbidden,
     /// **A pattern matched no name here.** zsh's default rather than
     /// bash's pass-the-pattern-through, and the model forces it: the expansion *is* the grant, so an

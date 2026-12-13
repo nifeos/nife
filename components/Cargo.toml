@@ -350,7 +350,7 @@ bench = false
 # `disk_partitioner` holds plus a read-only copy of the file this machine booted from: one disk, one
 # entropy endpoint, no path to type. The question that precedes it is asked by
 # `kernel/src/user/install_service.rs`, before the disk capability exists. Name: ratified
-# 2026-10-06 (calef, in conversation), replacing the provisional `installer`; the source file's
+# 2026-10-06 (in conversation), replacing the provisional `installer`; the source file's
 # header has the reasons.
 [[bin]]
 name = "system_installer"
@@ -521,7 +521,7 @@ bench = false
 # `user_timetable_keeper` (milestone 152 (durable delegation), S1 of 2026-09-26): built by `login`
 # from a user's session budget when they open their schedule; it builds their timetable, holds it,
 # and is what keeps the session alive after they disconnect. `has_initial_ramdisk_aarch64` packs it as
-# "user_timetable_keeper". Name: ratified 2026-10-06 (calef, in conversation), replacing the
+# "user_timetable_keeper". Name: ratified 2026-10-06 (in conversation), replacing the
 # provisional `session`; the source file's header has the reasons.
 [[bin]]
 name = "user_timetable_keeper"
@@ -747,7 +747,7 @@ domain_name_stub_resolver = { version = "0.1.0-pre.4", git = "https://github.com
 domain_name_resolution_contract = { version = "0.1.0", path = "../crates/domain_name_resolution_contract" }
 globally_unique_id_partition_table = { version = "0.1.0", path = "../crates/globally_unique_id_partition_table" }
 # RFC 9562's UUID: what `uuid` prints and what `disk_partitioner` and `system_installer` stamp
-# before the partition table stores it mixed-endian. Taken, not written: calef's "A" on #2548
+# before the partition table stores it mixed-endian. Taken, not written: ruled A on #2548
 # (§46 (thin primitives or whole subsystems)), default features off, so `no_std` with no dependencies of its own.
 uuid = { version = "1.28.0", default-features = false }
 file_allocation_table = "0.2.0"
@@ -849,8 +849,8 @@ user_mode_runtime = { version = "0.1.0", path = "../crates/user_mode_runtime" }
 # The heap, for the programs that name one (a program that names none links neither it nor `alloc`).
 memory_region_heap = { version = "0.1.0", path = "../crates/memory_region_heap" }
 video_terminal = { version = "0.1.0", path = "../crates/video_terminal" }
-# The register-block idiom milestone 139 round 5 brought to `user` (calef, 2026-08-24, "take the
-# dependency for user"): compile-time-checked device register layouts for the fixed-layout blocks
+# The register-block idiom milestone 139 round 5 brought to `user` (ruled 2026-08-24: take the
+# dependency for user): compile-time-checked device register layouts for the fixed-layout blocks
 # console.rs's and input.rs's PL011 half and jh7110_entropy.rs use, matching
 # kernel/src/drivers/pl011.rs's own idiom for the identical hardware. Pinned to the same version as
 # kernel/Cargo.toml's own dependency so the two crates using this library never skew.

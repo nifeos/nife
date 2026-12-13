@@ -17,7 +17,7 @@
 //! that refuses its own blob on the move home serves from the reserve, answered `IN_RESERVE`.
 //! nifeos/record:notes/interactive-stack-swap.md has each in full.
 //!
-//! Name: ratified 2026-10-06 (calef, "Ratify" it, in conversation). Minted
+//! Name: ratified 2026-10-06 (in conversation). Minted
 //! provisionally 2026-09-27 by the lane for milestone 23.
 
 #![no_std]

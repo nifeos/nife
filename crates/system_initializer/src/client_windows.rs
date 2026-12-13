@@ -306,8 +306,8 @@ pub(super) fn bound_index_store(
 /// fresh slot the caller deletes once the job holds its copy. The window is marked bound, so its
 /// job's reap unbinds it, as for a directory grant.
 ///
-/// Name: ratified 2026-10-06 (calef, #1783: "Approve sync for the file-server
-/// request and its capability, and flush for the device cache only.").
+/// Name: ratified 2026-10-06 (#1783: sync for the file-server
+/// request and its capability, and flush for the device cache only).
 pub(super) fn bind_sync_only(
     fs: Fs,
     windows: &mut Windows,

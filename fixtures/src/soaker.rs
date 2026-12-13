@@ -35,7 +35,7 @@
 //! - A waiter whose `WAIT` is refused, and a responder whose caller stops, just stop counting; the
 //!   kernel reports "stalled", and only a thread dump says which half wedged.
 //!
-//! Name: ratified 2026-09-13 (calef): "soak" is a term of art used correctly, already this tree's
+//! Name: ratified 2026-09-13: "soak" is a term of art used correctly, already this tree's
 //! vocabulary, and true of all four roles. Refused `ipc_soaker` (the grinder and waiter do no IPC),
 //! `stressor` ("stress" already means `script/repeat-under-load`'s host load) and `churner` (the
 //! motion, not the purpose).

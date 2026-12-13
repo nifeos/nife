@@ -8,7 +8,7 @@
 /// init dropped its construction authority. `w1` = 1 if using the dropped budget then failed,
 /// `w2` = the negated error code (1 = `NoSuchSlot`: the slot is empty, there is nothing to name).
 ///
-/// Name: ratified 2026-10-18 (calef: "Progenitors numbers are ratified."), replacing `REPORT_INIT_DROPPED`.
+/// Name: ratified 2026-10-18, replacing `REPORT_INIT_DROPPED`.
 pub const REPORT_CONSTRUCTION_AUTHORITY_DROPPED: u64 = 1;
 /// A sub-server instance ran. `w1` = which attempt it is (0 = the original, 1+ = a restart).
 pub const REPORT_SERVER_RAN: u64 = 2;

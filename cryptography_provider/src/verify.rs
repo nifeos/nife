@@ -2,8 +2,8 @@
 //!
 //! Each implements `rustls-pki-types`' `SignatureVerificationAlgorithm`, which `rustls-webpki`
 //! calls while walking a chain and `rustls` uses for the peer's handshake signature: a pair of
-//! algorithm identifiers plus one call into a primitive. RSA is taken (calef, 2026-09-20: "take
-//! rsa") because the hosts that serve the bytes are RSA: `objects.githubusercontent.com` is RSA
+//! algorithm identifiers plus one call into a primitive. RSA is taken (ruled 2026-09-20: take
+//! `rsa`) because the hosts that serve the bytes are RSA: `objects.githubusercontent.com` is RSA
 //! 2048 and `ghcr.io` RSA 4096. RUSTSEC-2023-0071 is a Marvin timing side channel in PKCS#1 v1.5
 //! decryption, patched in `rsa` 0.10.0; nothing here decrypts.
 //! Writing RSA verification here is refused (nifeos/record:notes/cryptography-provider/pricing-the-glue-path.md).

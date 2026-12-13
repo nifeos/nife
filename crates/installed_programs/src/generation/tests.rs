@@ -795,8 +795,8 @@ fn a_package_with_two_programs_is_one_generation_with_a_row_and_pointer_each() {
     assert_eq!(store.bare_version_of("tenor"), None);
 }
 
-/// **calef, 2026-10-14 (UTC): "If two packages offer the same program name, refuse the second
-/// package. Need to remove the first one before installing the second one."** One held name
+/// **Ruled 2026-10-14 (UTC): if two packages offer the same program name, the second package is
+/// refused, and the first is removed before the second installs.** One held name
 /// refuses the whole second package, naming the program and the package that holds it, and
 /// writes nothing; once the holder is removed, the second package installs. A program whose
 /// name the image carries refuses its whole package the same way.
@@ -834,7 +834,7 @@ fn a_held_name_refuses_the_whole_second_package_until_the_holder_is_removed() {
     );
 }
 
-/// **calef, 2026-10-14 (UTC): "jig remove should work on packages, not programs."** Removing
+/// **Ruled 2026-10-14 (UTC): `jig remove` works on packages, not programs.** Removing
 /// a package takes every program it installed and their pointers, and nothing of another
 /// package's; a program's name is not a package and removes nothing.
 #[test]
@@ -935,8 +935,8 @@ fn grant_lines_are_read_strictly_and_follow_their_rows() {
     );
 }
 
-/// **An install writes the owner's grants beside its rows, sorted and once** (calef's ruling
-/// "a" on #2405, the grant record): the new grants merge with the kept ones in line order, a
+/// **An install writes the owner's grants beside its rows, sorted and once** (ruled a
+/// on #2405, the grant record): the new grants merge with the kept ones in line order, a
 /// grant for no new row or with a misspelled zone refuses the install whole, and installing the
 /// same digest again changes nothing.
 #[test]
