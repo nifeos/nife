@@ -1,5 +1,10 @@
 name: schedule stale pull requests
 
+# Observed failing: 2026-12-13, by script: the reusable workflow's list step, run by hand with
+#   exempt-labels set to bump-blocked, printed needs-architect,needs-bench,architect-ruled,bump-blocked, and its
+#   removal filter counted one exempt label on a fixture pull request labelled bump-blocked and none on one labelled only stalled.
+#   A real run cannot be staged first: a scheduled caller runs only from the default branch, after merge.
+
 on:
   schedule:
     - cron: '17 * * * *'
