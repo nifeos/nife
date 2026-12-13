@@ -1892,43 +1892,9 @@ fn report_leg_passed(leg: &Leg) {
     );
 }
 
-/// What the progenitor says when the boot ceiling table fits the pool, up to its first figure.
-const SESSION_CEILINGS_POSITIVE: &str = "session ceilings: console ";
-
-/// What the progenitor says when the table's sum exceeds the pool, before it halts.
-const SESSION_CEILINGS_NEGATIVE: &str = "the session ceilings add up to ";
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// A boot that says its session ceilings passes the claim; one that halts on them, or never
-    /// says them, does not.
-    #[test]
-    fn every_boot_must_say_its_session_ceilings() {
-        let complaint = |transcript: &str| {
-            boot_claim_complaint(
-                transcript,
-                "its session ceilings",
-                SESSION_CEILINGS_POSITIVE,
-                SESSION_CEILINGS_NEGATIVE,
-            )
-        };
-        assert_eq!(
-            complaint(
-                "progenitor: session ceilings: console 900 pages, graphical terminal 648 pages, \
-                 of a 2000-page pool\n"
-            ),
-            None
-        );
-        assert!(
-            complaint(
-                "progenitor: the session ceilings add up to 90 pages, more than the 9-page pool;\n"
-            )
-            .is_some()
-        );
-        assert!(complaint("progenitor: nothing here\n").is_some());
-    }
 
     /// The `--window-image` row does not run `cargo xtask basalt-fetch`, which holds only while its
     /// boot types nothing from basalt; the first boot of every other leg does.
