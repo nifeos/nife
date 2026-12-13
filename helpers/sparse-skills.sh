@@ -13,7 +13,7 @@
 # Every lane worktree checks out nife's tracked `.claude/skills/` symlinks, so each worktree the
 # maintainer reads added seven more entries, about 11k tokens of listing in every agent's context.
 #
-# How. A sparse checkout per worktree (git 2.27 or newer): `git sparse-checkout set --no-cone '/*'
+# How. A sparse checkout per worktree (git 2.36 or newer): `git sparse-checkout set --no-cone '/*'
 # '!/.claude/skills/'` leaves the directory out of the working tree and keeps it in the index and in
 # history, so `git add -A` stages no deletion, and the main checkout and the other worktrees are
 # untouched. `.claude/settings.json` and `.agents/skills/` stay checked out. A lane that edits
@@ -25,7 +25,9 @@
 # One line per worktree, in this order of checks: no such directory, the main checkout, no
 # .claude/skills tracked, already sparse, local changes under .claude/skills, an agents-index-check
 # that is not sparse-aware, and otherwise the change (or, with --dry-run, "would leave"). Git older
-# than 2.27 skips every worktree with one line.
+# than 2.36 skips every worktree with one line. 2.36 is the first git whose `sparse-checkout set` in
+# a linked worktree keeps core.sparseCheckout in that worktree's own config; before it the setting
+# can land in the shared config and reach the main checkout.
 #
 # Exit 0 when every worktree was handled or skipped. Exit 1 when a `git sparse-checkout set` failed
 # (an index lock held by a live lane, for one), after the other worktrees ran, with git's message
@@ -38,18 +40,19 @@
 #
 # - A lane that already had a session open in a worktree keeps the skills that session loaded until
 #   it ends; only later sessions and the subagents they start stop seeing the worktree's copy.
-# - Sparse checkout also hides `.claude/skills/` from `git status` as clean, so an edit there needs
-#   `git sparse-checkout disable` first (script/claim's usage says so).
+# - An edited tracked link under `.claude/skills/` shows in `git status` and stages as usual, but
+#   `git add` refuses a new path there until `git sparse-checkout disable` (script/claim's usage
+#   says a lane that edits the directory runs it first).
 #
 # Name: provisional, minted 2026-12-13 (UTC) by lane/worktree-skills-unlisted (nifeos/agent_workflow#40).
 
-git_older_than_2_27() {
+git_older_than_2_36() {
     v="$(git --version | sed 's/^git version //')"
     major="${v%%.*}"
     rest="${v#*.}"
     minor="${rest%%.*}"
     case "$major$minor" in *[!0-9]*) return 1 ;; esac
-    [ "$major" -lt 2 ] || { [ "$major" -eq 2 ] && [ "$minor" -lt 27 ]; }
+    [ "$major" -lt 2 ] || { [ "$major" -eq 2 ] && [ "$minor" -lt 36 ]; }
 }
 
 # Handle one worktree; sets rc to 1 when git failed.
@@ -140,6 +143,7 @@ selftest() {
     check "the index still lists a" has_ls "$one"
     check "git status is clean" test -z "$(g -C "$one" status --porcelain)"
     check "the main checkout keeps a" test -e "$work/repo/.claude/skills/a"
+    check "the main checkout config stays unset" test -z "$(g -C "$work/repo" config --get core.sparseCheckout)"
 
     "$me" "$one" > "$work/out2" 2>&1
     check "a second run says already sparse" has "$work/out2" "already sparse"
@@ -171,6 +175,18 @@ selftest() {
     # update-index cleared the skip-worktree bit; reapply puts the sparse state back.
     g -C "$one" sparse-checkout reapply
     check "the link change is undone" test -z "$(g -C "$one" status --porcelain)"
+
+    # The mode check: a regular file holding the right target is not a link.
+    r="$(printf '../../notes/skills/a' | g -C "$one" hash-object -w --stdin)"
+    g -C "$one" update-index --cacheinfo "100644,$r,.claude/skills/a"
+    if python3 "$one/helpers/agents-index-check.py" >/dev/null 2>&1; then
+        check "the index check fails on a regular file with the right target" false
+    else
+        check "the index check fails on a regular file with the right target" true
+    fi
+    g -C "$one" restore --staged -- .claude/skills
+    g -C "$one" sparse-checkout reapply
+    check "the mode change is undone" test -z "$(g -C "$one" status --porcelain)"
 
     # An uncommitted change under .claude/skills.
     rm "$work/dirty/.claude/skills/a" && ln -s ../../elsewhere "$work/dirty/.claude/skills/a"
@@ -212,8 +228,8 @@ case "${1:-}" in
     ;;
 esac
 
-if git_older_than_2_27; then
-    echo "sparse-skills: ${1:-all}: skipped (git $(git --version | sed 's/^git version //') is older than 2.27)"
+if git_older_than_2_36; then
+    echo "sparse-skills: ${1:-all}: skipped (git $(git --version | sed 's/^git version //') is older than 2.36)"
     exit 0
 fi
 
