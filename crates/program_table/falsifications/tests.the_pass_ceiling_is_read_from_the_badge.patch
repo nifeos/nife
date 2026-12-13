@@ -12,8 +12,7 @@ wants 1.
 diff --git a/crates/program_table/src/isolated_child.rs b/crates/program_table/src/isolated_child.rs
 --- a/crates/program_table/src/isolated_child.rs
 +++ b/crates/program_table/src/isolated_child.rs
-@@ -140,14 +140,8 @@
- ///
+@@ -141,12 +141,6 @@
  /// Name: provisional, minted 2026-12-13 (UTC) by lane/requester-held-to-holdings.
  #[must_use]
 -pub const fn pass_ceiling(badge: u64, route_passed: Option<u64>) -> u64 {
@@ -28,4 +27,3 @@ diff --git a/crates/program_table/src/isolated_child.rs b/crates/program_table/s
 +    ALL_PASSABLE
  }
  
- /// **Where an isolated child shell reads the command line it was started with** (milestone 52):
