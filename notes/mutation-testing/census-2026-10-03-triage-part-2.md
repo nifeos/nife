@@ -154,13 +154,13 @@ The 14 equivalents:
 
 The 27 equivalents are the shapes the earlier ledger already names.
 
-- `|` as `^` or `1 << 0` as `1 >> 0` (16): the channel packs in `Colour::resolve` and `midpoint`, `utf8_code`'s
+- `|` as `^` or `1 << 0` as `1 >> 0` (16): the channel packs in `Color::resolve` and `midpoint`, `utf8_code`'s
   continuation bits, `BOLD`, and `sorted_channels`' three compare-and-swaps, where an equal pair swaps to
   itself.
 - `CellRect::union`'s four comparisons (4): a tie picks the same value from either side.
 - `clamp_cols` and `clamp_rows` at the maximum (2): the clamp returns the maximum either way.
 - `push_scrollback_row`'s `row * cols` (1): `row` is always 0 at its one call site.
-- The `0x20..=0x2f | 0x3c..=0x3f` arm (1), `erase_display`'s `to > from` (1), `extended_colour`'s
+- The `0x20..=0x2f | 0x3c..=0x3f` arm (1), `erase_display`'s `to > from` (1), `extended_color`'s
   `i < n` (1), and `pixel`'s `col < cols` (1): the check beside each subsumes it.
 - `scroll_damage`'s `r > 0` guard and its `r - 1` cell (3): `take_damage` damages the same cell
   from the drawn position, and the box is a bounding box.
