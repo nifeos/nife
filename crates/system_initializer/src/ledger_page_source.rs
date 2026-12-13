@@ -38,7 +38,7 @@ impl Service<'_> {
         let Some(LedgerSource { frame, budget }) = source else {
             return;
         };
-        let Some(ledger) = spawn_protocol::ledger_page::Ledger::from_usage(|record| {
+        let Some(ledger) = ledger_page_contract::Ledger::from_usage(|record| {
             user_mode_runtime::memory_region_usage(budget, record)
         }) else {
             return;
@@ -49,10 +49,7 @@ impl Service<'_> {
         // SAFETY: `ours` is a page `map_scratch` mapped read/write just above, so it is page-aligned
         // and holds `WORDS` words, and nothing else in this process points into it.
         let page = unsafe {
-            core::slice::from_raw_parts_mut(
-                ours as usize as *mut u64,
-                spawn_protocol::ledger_page::WORDS,
-            )
+            core::slice::from_raw_parts_mut(ours as usize as *mut u64, ledger_page_contract::WORDS)
         };
         ledger.write(page);
         process_builder::give_up_own_page(ours);

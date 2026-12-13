@@ -1704,7 +1704,7 @@ impl Service<'_> {
         }
         if let Some(page) = req.delegated.ledger_page {
             map_buf[map_n] = (
-                spawn_protocol::ledger_page::PAGE_VIRTUAL_ADDRESS,
+                ledger_page_contract::PAGE_VIRTUAL_ADDRESS,
                 page,
                 moho_abi::address_space::MAP_READ_ONLY,
             );

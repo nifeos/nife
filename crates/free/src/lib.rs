@@ -4,7 +4,7 @@
 //! The program's logic, lifted out so it runs on the host; `components/src/free.rs` is the two
 //! reads and the two sinks. `Mem:` is the machine, from the machine statistics page
 //! (`crates/machine_statistics_contract`), which the owner can withhold. `Yours:` is this session's
-//! ledger page (`program_table::ledger_page`), which the spawn service writes from the session's
+//! ledger page (`ledger_page_contract`), which the spawn service writes from the session's
 //! budget and the shell passes on: the limit that binds a program started here. Why both:
 //! `nifeos/record:notes/process-view/the-machine-and-your-share.md`.
 
@@ -38,9 +38,9 @@
 
 #![cfg_attr(not(test), no_std)]
 
+use ledger_page_contract::Ledger;
 use machine_statistics_contract::Snapshot;
 use number_writer::write_right;
-use program_table::ledger_page::Ledger;
 
 /// Why there is no `Mem:` line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -36,7 +36,7 @@ pub use crate::isolated_child::{
     pass_set, refuses_the_owners_console, shell_child_region_label, shell_child_region_word,
     shell_request_badge, shell_request_label, shell_status_badge, shell_status_label,
 };
-/// **The session ledger page's layout**, which lives in [`crate::ledger_page`] and is re-exported here so
+/// **The session ledger page's slots**, which live in [`crate::ledger_page`] and are re-exported here so
 /// a caller reads the protocol in one place, as it does [`crate::isolated_child`]'s words.
 pub use crate::ledger_page;
 /// **The region request and its ceiling refusal**: [`region_request`](crate::region_request) is
@@ -238,7 +238,7 @@ const SHELL_CHILD_BIT: u64 = 1 << 49;
 /// session's page ([`ledger_page::SHELL_SLOT`], or `SHELL_CHILD_SLOTS.ledger` in an isolated child)
 /// for a program on its pass list, never from the program's manifest: the spawner decides what it
 /// passes. The progenitor places it at [`ledger_page::SLOT`] with `READ` alone and maps it read-only
-/// at [`ledger_page::PAGE_VIRTUAL_ADDRESS`], then deletes its copy.
+/// at `ledger_page_contract::PAGE_VIRTUAL_ADDRESS`, then deletes its copy.
 ///
 /// Name: provisional, minted 2026-12-13 (UTC) by lane/session-ledger-page.
 const LEDGER_BIT: u64 = 1 << 50;

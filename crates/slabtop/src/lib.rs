@@ -4,7 +4,7 @@
 //! This kernel has no slab (milestone 14 (kernel objects from untyped) removed its heap), so the
 //! question upstream `slabtop` asks of slab caches is asked of a session: of the pages this prompt's
 //! jobs have spent, how many went to threads, address spaces, rendezvous objects and plain frames.
-//! The figures are the session's ledger page (`program_table::ledger_page`), which the spawn service
+//! The figures are the session's ledger page (`ledger_page_contract`), which the spawn service
 //! writes from `MemoryRegion::USAGE` on the session's budget, summed by the kernel over every job
 //! region carved from it. The logic lives here so it runs on the host; `components/src/slabtop.rs`
 //! reads the page and writes this.
@@ -34,8 +34,8 @@
 
 #![cfg_attr(not(test), no_std)]
 
+use ledger_page_contract::Ledger;
 use number_writer::write_right;
-use program_table::ledger_page::Ledger;
 
 /// **What `slabtop` says on its second stream when the session passed it no ledger page.**
 ///

@@ -10,7 +10,7 @@
 //! |---|---|---|
 //! | 0 | the output sink, `WRITE` | where the table goes |
 //! | 8 | the diagnostics sink, `WRITE` | where a refusal is said |
-//! | 19 (`program_table::ledger_page::SLOT`) | this session's ledger page, `READ`, mapped read-only at `ledger_page::PAGE_VIRTUAL_ADDRESS` | every figure; it holds no authority over the budget it describes |
+//! | 19 (`program_table::ledger_page::SLOT`) | this session's ledger page, `READ`, mapped read-only at `ledger_page_contract::PAGE_VIRTUAL_ADDRESS` | every figure; it holds no authority over the budget it describes |
 //!
 //! No machine page, which is the difference from `free`: this program describes a session, not a
 //! machine.
@@ -106,9 +106,9 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
     let diag = if has_diag { DIAG_SLOT } else { REPORT };
     let found = if is_granted(ledger_page::SLOT) {
         // SAFETY: the capability at `ledger_page::SLOT` is placed only alongside a read-only mapping
-        // of the same frame at `PAGE_VIRTUAL_ADDRESS` (`system_initializer`'s spawn service does both
+        // of the same frame at `ledger_page_contract::PAGE_VIRTUAL_ADDRESS` (`system_initializer`'s spawn service does both
         // from the one page the shell passed), and that mapping lives as long as this process.
-        unsafe { ledger_page::read_mapped() }.map_err(|_| Some(()))
+        unsafe { ledger_page_contract::read_mapped() }.map_err(|_| Some(()))
     } else {
         Err(None)
     };

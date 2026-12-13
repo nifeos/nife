@@ -5,7 +5,7 @@
 //! sink and slot 8 the diagnostics sink (both `WRITE`). Slot 11 is the machine statistics page
 //! (`READ`, also mapped read-only at `machine_statistics_contract::PAGE_VIRTUAL_ADDRESS`, written by the kernel
 //! alone) for the `Mem:` line. Slot 19 (`program_table::ledger_page::SLOT`) is the session's ledger
-//! page behind `Yours:` (`READ`, mapped read-only at `ledger_page::PAGE_VIRTUAL_ADDRESS`), which the
+//! page behind `Yours:` (`READ`, mapped read-only at `ledger_page_contract::PAGE_VIRTUAL_ADDRESS`), which the
 //! spawn service writes from the session's budget and the shell passes on. Neither page can change
 //! anything.
 
@@ -102,7 +102,7 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
 
     let page = if is_granted(MACHINE_SLOT) {
         // SAFETY: the capability at `MACHINE_SLOT` is granted only alongside a read-only mapping of
-        // the same frame at `PAGE_VIRTUAL_ADDRESS` (`system_initializer`'s spawn service does both from one
+        // the same frame at `ledger_page_contract::PAGE_VIRTUAL_ADDRESS` (`system_initializer`'s spawn service does both from one
         // declaration), and that mapping lives as long as this process.
         unsafe { Snapshot::read_mapped() }.map_err(|_| MachineRefusal::Unrecognized)
     } else {
@@ -113,10 +113,10 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
         Err(ShareRefusal::NotHeld)
     } else {
         // SAFETY: the capability at `ledger_page::SLOT` is placed only alongside a read-only
-        // mapping of the same frame at `PAGE_VIRTUAL_ADDRESS` (`system_initializer`'s spawn service
+        // mapping of the same frame at `ledger_page_contract::PAGE_VIRTUAL_ADDRESS` (`system_initializer`'s spawn service
         // does both from the one page the shell passed), and that mapping lives as long as this
         // process.
-        unsafe { ledger_page::read_mapped() }.map_err(|_| ShareRefusal::Unreadable)
+        unsafe { ledger_page_contract::read_mapped() }.map_err(|_| ShareRefusal::Unreadable)
     };
 
     free::write_diagnostics(machine, session, &mut |b| write_on(diag_slot(), b));
