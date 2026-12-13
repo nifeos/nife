@@ -1,0 +1,37 @@
+Falsifies `xtask::swish_check::boot::one_answer_failures`, at the `jig rollback --within lab-runner`
+line that follows the owner's install and removal of seeker. Named for the function that compares
+each line's answer with what the line expects, as `swish_check.boot.swish_check_leg.patch` names
+itself for its leg: §134 (harness falsification record) keys a record on one function, and
+`swish_check_boot` already holds milestone 673's.
+
+Architecture: aarch64
+Line: jig rollback --within lab-runner
+
+Milestone 911 (scripted installs grant only what the owner's approval file allows), and decision 339
+as ruled 2026-12-13. A delegated rollback reads each restored row's asks from its stored bytes
+(`stored_asks_within` in `system_initializer`) and refuses any ask outside the approval. The
+defect is `stored_asks_within` answering `true` without reading anything: the restored seeker 0.2.0
+row's package name is bounded by `lab-runner`, so the rollback passes although the stored note
+asks `example.net`, which the approval does not allow. `script/falsifications --sweep xtask`
+replays it and calls it red only when swish-check's FAILED report names the `Line:` above. By hand:
+
+    git apply xtask/falsifications/swish_check.boot.one_answer_failures.patch
+    script/swish-check --arch aarch64        # must exit non-zero, failing `jig rollback --within lab-runner`
+    git apply -R xtask/falsifications/swish_check.boot.one_answer_failures.patch
+
+Expected to fail: the line wants `refused: approval lab-runner does not allow seeker` and prints
+`rolled back; generation`. Replayed 2026-12-13 (UTC): exit 1 naming that line, which answered
+`rolled back; generation 13 is live`; the tree without the patch exits 0.
+
+diff --git a/crates/system_initializer/src/activation.rs b/crates/system_initializer/src/activation.rs
+index 89dead7f1c..4dec87557c 100644
+--- a/crates/system_initializer/src/activation.rs
++++ b/crates/system_initializer/src/activation.rs
+@@ -885,4 +885,7 @@ fn stored_asks_within(
+     entry: &installed_programs::approval::Section<'_>,
+ ) -> bool {
++    if !row.package.is_empty() {
++        return true;
++    }
+     let Some(handle) = files.open_stored_program(row.package, row.version, row.program) else {
+         return false;
