@@ -21,6 +21,8 @@ Expected to fail: `assert!(dc[3] >> 60 == 8, ...)` (MODE, for an unconstrained r
 The sibling harness `no_device_can_reach_another_devices_context` stays green under this
 patch: it never builds a context, only locates one.
 
+Architecture: aarch64
+
 diff --git a/src/arch/riscv64/iommu.rs b/src/arch/riscv64/iommu.rs
 --- a/src/arch/riscv64/iommu.rs
 +++ b/src/arch/riscv64/iommu.rs

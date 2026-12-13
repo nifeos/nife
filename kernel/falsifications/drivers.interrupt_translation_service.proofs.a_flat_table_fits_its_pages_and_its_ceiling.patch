@@ -7,6 +7,8 @@ the driver would treat a device id the ITS cannot name as one its table covers.
 Expected to fail: the harness's `assert!(entries <= 1 << id_bits)`, at any `id_bits` small enough
 that one page holds more entries than there are ids.
 
+Architecture: aarch64
+
 diff --git a/src/drivers/interrupt_translation_service.rs b/src/drivers/interrupt_translation_service.rs
 --- a/src/drivers/interrupt_translation_service.rs
 +++ b/src/drivers/interrupt_translation_service.rs

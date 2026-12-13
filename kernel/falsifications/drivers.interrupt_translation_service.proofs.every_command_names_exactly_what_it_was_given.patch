@@ -8,6 +8,8 @@ test never reaches the half that does not exist.
 
 Expected to fail: the harness's `assert!(mapd[1] == u64::from(event_bits - 1))`.
 
+Architecture: aarch64
+
 diff --git a/src/drivers/interrupt_translation_service.rs b/src/drivers/interrupt_translation_service.rs
 --- a/src/drivers/interrupt_translation_service.rs
 +++ b/src/drivers/interrupt_translation_service.rs

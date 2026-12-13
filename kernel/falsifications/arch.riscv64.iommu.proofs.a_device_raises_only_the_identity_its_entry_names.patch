@@ -13,6 +13,8 @@ device's data never becomes the identity")`, and the notice-id assertion after i
 
 The sibling harnesses stay green under this patch: none of them builds an MSI entry.
 
+Architecture: aarch64
+
 diff --git a/src/arch/riscv64/iommu.rs b/src/arch/riscv64/iommu.rs
 --- a/src/arch/riscv64/iommu.rs
 +++ b/src/arch/riscv64/iommu.rs
