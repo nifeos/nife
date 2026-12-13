@@ -787,7 +787,8 @@ source = "git+https://github.com/partsfoundry/jh7110_entropy?rev=d7ec947cdb0634f
 
 [[package]]
 name = "jh7110_pci_express"
-version = "0.1.0"
+version = "0.1.0-pre.1"
+source = "git+https://github.com/partsfoundry/jh7110_pci_express?rev=e25b9ddfb9a593e4c231dfc3a77658f5085ee145#e25b9ddfb9a593e4c231dfc3a77658f5085ee145"
 dependencies = [
  "pci_configuration_space",
 ]

@@ -182,15 +182,15 @@ and priced it is notes/redoxfs-audit.md).
   `script/vendor-verify` asks the different question those cannot: not "does it still build" but
   "is this tree what we say it is".
 
-## crate-workflows, at upstream commit feb8a2a7d7a3
+## crate-workflows, at upstream commit d00dda56653e
 
 The naming gates every repository shares, from `partsfoundry/crate-workflows`, the template that crate
 and package repositories call. A gate that is not specific to nife lives once, there; nife carries
 a pinned copy so it runs the same words as the crates do, and the two cannot drift.
 
-- **Source:** GitHub's archive of upstream commit `feb8a2a7d7a31a9e970484ab0bd8b811e6f00078` (main). The
+- **Source:** GitHub's archive of upstream commit `d00dda56653e89bfe06d2a5651656edbd64e5f9e` (main). The
   pin's sha256 is of the archive's uncompressed tar stream,
-  `5dbe857029a6897195305259d885f3083a26fc18eb74f5b310ff75035dd197e0`.
+  `4b31e74f819bce4194f796bd00a5a17b43884745d735b4865950272429a14691`.
 - **What is vendored:** only the pin's `include` list: `helpers/naming_words.toml` (the words),
   `helpers/rust_names.py` (the Rust lexer), the checks `helpers/spelled_out.py`,
   `helpers/unit_symbols.py`, `helpers/british_spelling.py`, `helpers/service_model.py`,
@@ -200,7 +200,8 @@ a pinned copy so it runs the same words as the crates do, and the two cannot dri
   with the files they read (`helpers/prose_text.py`, `helpers/readme_documents.py`, the word lists
   `helpers/english_words.txt` and `helpers/technical_words.txt` with `helpers/english_words.LICENSE`,
   `helpers/prose_acronyms.toml` and `helpers/inflated_wording.toml`); the cargo-deny loop over every committed lockfile,
-  `helpers/deny-each-lockfile.sh`; and the two licences. `script/vendor-verify` fails a file under `vendor/crate-workflows/` that the
+  `helpers/deny-each-lockfile.sh`; the job budget check `helpers/job_budget.py` and the file-length check
+  `helpers/file_length.py` (which imports `helpers/exemptions_file.py`), with the files nife passes them; and the two licences. `script/vendor-verify` fails a file under `vendor/crate-workflows/` that the
   list does not name, as it fails any unrecorded edit. No registry carries the template, so the pin
   says `registry = none` and `script/vendor-watch` reports its commits as the releases.
 - **Divergence from upstream, exhaustively:** none. The patch is empty. A change to a word or a

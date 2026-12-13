@@ -85,7 +85,7 @@ THRE = "THRE"
 rela = "rela"
 Rela = "Rela"
 # The JH7110 pin controller's output-enable and output words, `JH7110_DOEN` and `JH7110_DOUT` in
-# OpenBSD's `sys/arch/riscv64/dev/stfpinctrl.c`, which crates/jh7110_pci_express carries as aliases.
+# OpenBSD's `sys/arch/riscv64/dev/stfpinctrl.c`, which `crates/jh7110_audio_output` carries as aliases.
 DOEN = "DOEN"
 DOUT = "DOUT"
 RELA = "RELA"
