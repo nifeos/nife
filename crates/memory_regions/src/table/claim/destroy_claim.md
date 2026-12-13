@@ -1,11 +1,11 @@
 The exclusive right to reclaim one region. Minted only by
-[`claim_for_destroy`](RegionTable::claim_for_destroy), which removes the region's table slot in
+[`claim_for_destroy`], which removes the region's table slot in
 the same borrow, so at most one can exist for a region. Not `Copy` and not `Clone`: duplicating
 a claim would duplicate the right to free the run.
 
 A claim dropped without being spent leaks the region's pages quietly: `#[must_use]` catches an
 unused result and nothing else, and the crate cannot see a drop. The caller spends every claim
-it mints, by [`return_to_parent`](RegionTable::return_to_parent) for a child, which consumes
+it mints, by [`return_to_parent`] for a child, which consumes
 it, or by handing the run back to the allocator for a root. The crate does not panic on a
 dropped claim, because a panic there would turn a caller's leak into a crash.
 
@@ -37,3 +37,6 @@ let claim = table.claim_for_destroy(name).unwrap();
 assert_eq!(claim.pages(), 4);
 assert!(claim.is_root());
 ```
+
+[`claim_for_destroy`]: RegionTable::claim_for_destroy
+[`return_to_parent`]: RegionTable::return_to_parent

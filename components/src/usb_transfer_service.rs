@@ -1,4 +1,4 @@
-#![doc = include_str!("usb_transfer_service.md")]
+#![doc = include_str!("usb_transfer_service/usb_transfer_service.md")]
 //! Name: provisional, minted 2026-12-08 (UTC) by lane/859-usb-transfer-service.
 
 use moho_abi::service_error::Code;

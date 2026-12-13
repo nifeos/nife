@@ -1,4 +1,4 @@
-#![doc = include_str!("jh7110_audio_output.md")]
+#![doc = include_str!("jh7110_audio_output/jh7110_audio_output.md")]
 //! Name: provisional. After the crate it walks, `jh7110_audio_output`.
 
 #![no_std]
