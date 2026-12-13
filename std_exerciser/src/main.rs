@@ -21,7 +21,7 @@
 use std::collections::HashMap;
 use std::fs::{Dir, File};
 use std::io::{ErrorKind, Read, Write};
-use std::net::{TcpListener, TcpStream, UdpSocket};
+use std::net::{SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::path::PathBuf;
 use std::random::{Rng, SystemRng};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -1039,6 +1039,10 @@ fn net_demo(sock: UdpSocket) {
         "the TCP echo round trip through std::net failed"
     );
     println!("tcp echo ok");
+    // The UDP socket stays held through the probe, so no socket id is reused (the reuse finding
+    // above).
+    timeouts_hold();
+    println!("timeouts ok");
     drop(sock);
 }
 
@@ -1167,6 +1171,69 @@ fn udp_ok(sock: &UdpSocket) -> bool {
     // test's business, so the result is ignored.
     let _ = sock.send(&[0x00, 0x04, 0x00, 0x01]);
     true
+}
+
+/// **How long the timeout probe's read waits on the silent echo stream**: 1 s.
+///
+/// Name: provisional (lane/4820-socket-wait-bound, 2026-12-13 UTC).
+const READ_TIMEOUT_PROBE: Duration = Duration::from_secs(1);
+
+/// **`connect_timeout` and `set_read_timeout` ride the net server's wait bound** (nifeos/nife#4820).
+/// A zero timeout is refused as `InvalidInput`; a connect with a timeout reaches the echo peer;
+/// and a read on a stream nobody writes to ends in `TimedOut` after at least
+/// [`READ_TIMEOUT_PROBE`] and well before the stack's own 15 s. A connect that expires is not
+/// tested here: the only silent peer is outside the emulator, and this transcript stays offline.
+fn timeouts_hold() {
+    let peer: SocketAddr = ECHO_PEER
+        .parse()
+        .expect("the echo peer is a socket address");
+    let zero = TcpStream::connect_timeout(&peer, Duration::ZERO)
+        .expect_err("a zero connect timeout must be refused");
+    assert_eq!(
+        zero.kind(),
+        ErrorKind::InvalidInput,
+        "a zero connect timeout was not InvalidInput"
+    );
+    let stream = TcpStream::connect_timeout(&peer, Duration::from_secs(5))
+        .expect("connect_timeout to the echo peer failed");
+    let zero = stream
+        .set_read_timeout(Some(Duration::ZERO))
+        .expect_err("a zero read timeout must be refused");
+    assert_eq!(
+        zero.kind(),
+        ErrorKind::InvalidInput,
+        "a zero read timeout was not InvalidInput"
+    );
+    stream
+        .set_read_timeout(Some(READ_TIMEOUT_PROBE))
+        .expect("set_read_timeout failed");
+    assert_eq!(
+        stream.read_timeout().expect("read_timeout failed"),
+        Some(READ_TIMEOUT_PROBE),
+        "read_timeout did not return the timeout just set"
+    );
+    // Nothing is written, so the echo peer stays silent.
+    let mut buf = [0u8; 8];
+    let started = Instant::now();
+    let silent = (&stream).read(&mut buf);
+    let waited = started.elapsed();
+    match silent {
+        Err(e) => assert_eq!(
+            e.kind(),
+            ErrorKind::TimedOut,
+            "the silent read failed with {:?}, not TimedOut",
+            e.kind()
+        ),
+        Ok(n) => panic!("the silent read returned {n} bytes, not TimedOut"),
+    }
+    assert!(
+        waited >= READ_TIMEOUT_PROBE,
+        "the silent read ended after {waited:?}, before its {READ_TIMEOUT_PROBE:?} timeout"
+    );
+    assert!(
+        waited < Duration::from_secs(15),
+        "the silent read ended after {waited:?}: the net server waited its own 15 s bound, not the read timeout"
+    );
 }
 
 /// Connect to the echo peer over TCP, send a payload, and read the echo back whole.

@@ -151,7 +151,7 @@ pub(super) struct Channels {
     /// `<stem> <digest>` line per package the image vouches for (`package_archive::CATALOG`).
     /// Empty when the archive carried none or the table refused it, and then every
     /// `package install` is refused as not cataloged.
-    pub(super) catalogue: &'static str,
+    pub(super) catalog: &'static str,
     /// **The image's index sources**, measured (milestone 801 (packages over the internet)):
     /// `package_index::SOURCES_ENTRY`, copied to a package manager holding the index store. Empty
     /// when the archive carried none or the table refused it.
@@ -507,7 +507,7 @@ impl Service<'_> {
                 spawn_protocol::installer_approval(badge),
                 (w0, w1, w2),
                 &mut self.spawn,
-                (own_ut, table_generations, fs, self.c.catalogue),
+                (own_ut, table_generations, fs, self.c.catalog),
                 &mut self.fs_mapped,
             );
             return;
@@ -553,7 +553,7 @@ impl Service<'_> {
                     own_ut,
                     table_generations,
                     fs,
-                    catalog: self.c.catalogue,
+                    catalog: self.c.catalog,
                     manager: installed_programs::OWNER,
                     allowed: None,
                 },
@@ -1270,7 +1270,7 @@ impl Service<'_> {
                 ),
                 (spawn_ep, label),
                 own_ut,
-                self.c.catalogue,
+                self.c.catalog,
                 delegated,
             ),
             _ => (None, None),

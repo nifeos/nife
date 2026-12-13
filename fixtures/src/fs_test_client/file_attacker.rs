@@ -39,7 +39,7 @@ pub(crate) fn attacker(writable: bool) -> ! {
     let mut verdict = 0u64;
     let mut buf = [0u8; 128];
 
-    let (granted, neighbour) = if writable {
+    let (granted, neighbor) = if writable {
         (fixture::SCRATCH_NAME, fixture::MOTD_NAME)
     } else {
         (fixture::MOTD_NAME, fixture::SCRATCH_NAME)
@@ -49,8 +49,8 @@ pub(crate) fn attacker(writable: bool) -> ! {
 
     // 1. A second file, by name. It exists, it sits in the same directory, and the caretaker could
     //    open it. This capability names one file, so this must find nothing.
-    put_page(neighbour.as_bytes());
-    let (r, _) = ask(file_system::Operation::OPEN, 0, neighbour.len() as u64);
+    put_page(neighbor.as_bytes());
+    let (r, _) = ask(file_system::Operation::OPEN, 0, neighbor.len() as u64);
     if (r as i64) >= 0 {
         verdict |= escape::SECOND_FILE;
     }

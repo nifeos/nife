@@ -38,6 +38,13 @@ const NET_TEST_TCP_ACCEPT: u64 = 5;
 const NET_TEST_HTTP_PACKAGE: u64 = 6;
 #[cfg(target_arch = "aarch64")]
 const NET_TEST_TCP_ACCEPT_UNHEARD: u64 = 12;
+/// **The wait bound the unheard accept asks for**, in milliseconds. It must equal
+/// `socket_test_client`'s `UNHEARD_ACCEPT_BOUND_MILLISECONDS`, the number the client sends; this
+/// is the same duplication the request number above already carries.
+///
+/// Name: provisional (lane/4820-socket-wait-bound, 2026-12-13 UTC).
+#[cfg(target_arch = "aarch64")]
+const NET_UNHEARD_ACCEPT_BOUND_MILLISECONDS: u64 = 1_000;
 /// `TEST_HTTP_PACKAGE`'s refusal word, reported for a package whose digest disagrees.
 #[cfg(target_arch = "aarch64")]
 const NET_CLIENT_DIGEST_REFUSED: u64 = 3;
@@ -168,12 +175,14 @@ fn a_client_completes_a_udp_round_trip_through_the_socket_contract_pci() {
     net.release_or_fail("a net test's net_stack");
 }
 
-/// **An accept nobody answers ends at `net_stack`'s bound** (the riscv-cpu-net-flake lane,
-/// 2026-10-13 UTC). One `ACCEPT` on the PCI NIC, which no `hostfwd` reaches, so no SYN arrives and
-/// smoltcp holds no timer. The stack's wait must end by its own 15 s bound and refuse, because
-/// `nic_wait` takes the caller's deadline; a wait that blocked for a frame would make this a 60 s
-/// watchdog, and the listener retries built on the bound would never run. x86_64 has no twin: its
-/// NIC is the polled `e1000e`, whose wait is a 1 ms sleep, so the bound holds there.
+/// **An accept nobody answers ends at the bound it asked for** (the riscv-cpu-net-flake lane,
+/// 2026-10-13 UTC; the 1 s bound, lane/4820-socket-wait-bound, 2026-12-13 UTC). One `ACCEPT` asks
+/// for a 1 s bound on the PCI NIC, which no `hostfwd` reaches, so no SYN arrives and smoltcp holds
+/// no timer. The wait must end by that bound, which takes two things: the stack honors the
+/// request's bound, and `nic_wait` takes the caller's deadline. A stack that ignored the bound
+/// would wait its own 15 s; a wait that blocked for a frame would make this a 60 s watchdog, and
+/// the listener retries built on the bound would never run. x86_64 has no twin: its NIC is the
+/// polled `e1000e`, whose wait is a 1 ms sleep, so the bound holds there.
 ///
 /// Falsification: replayable `system_tests/falsifications/user.network_tests.an_accept_nobody_answers_ends_at_the_stacks_bound.patch`
 #[cfg(target_arch = "aarch64")]
@@ -199,8 +208,12 @@ fn an_accept_nobody_answers_ends_at_the_stacks_bound() {
         "an accept nobody could reach did not come back refused (client code {verdict:#x})",
     );
     assert!(
-        waited_milliseconds >= 15_000,
-        "the accept was refused after {waited_milliseconds} ms, before net_stack's 15 s bound",
+        waited_milliseconds >= NET_UNHEARD_ACCEPT_BOUND_MILLISECONDS,
+        "the accept was refused after {waited_milliseconds} ms, before the 1 s bound it asked for",
+    );
+    assert!(
+        waited_milliseconds < 15_000,
+        "the accept was refused after {waited_milliseconds} ms: net_stack waited its own 15 s bound, not the 1 s the client asked for",
     );
     // The LISTEN that preceded the accept needed the port grant, which a direct grant carries in
     // its device handoff record (milestone 1202), not in a spawn word.
@@ -266,7 +279,7 @@ fn a_name_resolves_through_the_stack_and_a_real_one_when_the_host_answers() {
 /// (milestone 198 (a package manager) rung 3a). The client `GET`s `uptime 0.1.0` from a host
 /// process on the same network (`helpers/package-http-peer`, a `guestfwd` peer), hashes it as it
 /// arrives through `http_response` and the net stack, and compares against the image's package
-/// catalogue, which the archive build packed above the measurement table. **Then it fetches the
+/// catalog, which the archive build packed above the measurement table. **Then it fetches the
 /// peer's copy with one byte flipped, which must be refused**: that half is what gives the first
 /// its meaning, because the tampered response is a complete, correct HTTP exchange and only the
 /// digest can tell. Both fetches share one `net_stack`, because every stack a test starts holds a
@@ -277,13 +290,13 @@ fn a_name_resolves_through_the_stack_and_a_real_one_when_the_host_answers() {
 #[cfg(target_arch = "aarch64")]
 #[test_case]
 fn a_package_fetched_over_http_is_accepted_only_by_the_image_digest() {
-    let catalogue = program(package_archive::CATALOG)
-        .expect("no package catalogue in the initial ramdisk: the archive build packs one");
+    let catalog = program(package_archive::CATALOG)
+        .expect("no package catalog in the initial ramdisk: the archive build packs one");
     let Some((report, net)) = virtual_io_service::start_package_fetch(
         net_stack_image(),
         NET_TEST_HTTP_PACKAGE,
-        catalogue.len() as u64,
-        catalogue,
+        catalog.len() as u64,
+        catalog,
     ) else {
         crate::testing::skip!("no second virtio-net-pci device attached");
     };
@@ -291,7 +304,7 @@ fn a_package_fetched_over_http_is_accepted_only_by_the_image_digest() {
     assert_eq!(
         genuine, NET_CLIENT_OK,
         "the package fetched over HTTP was not accepted (client code {genuine:#x}; \
-         {NET_CLIENT_DIGEST_REFUSED} means its digest disagreed with the image's catalogue)",
+         {NET_CLIENT_DIGEST_REFUSED} means its digest disagreed with the image's catalog)",
     );
     assert_eq!(
         tampered, NET_CLIENT_DIGEST_REFUSED,
@@ -417,7 +430,8 @@ fn a_host_process_connects_to_the_guest_and_is_answered() {
 /// turn this line into `listen ok` and fail here, in a transcript comparison, rather than passing
 /// with more authority than it was given.
 #[cfg(target_arch = "aarch64")]
-const STD_NET_EXPECTED: &[u8] = b"std net on nife\nlisten refused\nudp ok\ntcp echo ok\n";
+const STD_NET_EXPECTED: &[u8] =
+    b"std net on nife\nlisten refused\nudp ok\ntcp echo ok\ntimeouts ok\n";
 
 /// The exact transcript the same binary prints when its stack **is** granted the listening port
 /// (milestone 64's inbound half). Four lines, and each is a separate claim: the granted port binds,
@@ -434,6 +448,8 @@ const STD_LISTEN_EXPECTED: &[u8] =
 /// `net honestly unsupported` gap from phase one: std's networking runs on the native ABI,
 /// reaching the same path the hand-written client does through std's blocking API. Its stdout
 /// is reassembled off the rendezvous and compared byte for byte, the `std_exerciser` discipline.
+///
+/// Falsification: replayable `system_tests/falsifications/user.network_tests.std_net_runs_over_the_socket_contract.patch`
 // RISC-V twin: `riscv64_virtual_io_tests::std_net_runs_over_the_socket_contract`. Gated here rather than
 // run twice: that module drives the same property on the other instruction set through the same
 // `block_driver` and `net_stack` binaries, and a second copy would double the suite's slowest tests

@@ -2,23 +2,29 @@ Falsifies `system_tests::user::riscv64_virtual_io_tests::an_accept_nobody_answer
 
 Architecture: riscv64
 
-One leg: the hunk is portable userspace code in `net_stack`; the aarch64 twin, `network_tests`,
-falls to the same patch, and x86_64 has no such test.
+One leg: the hunk is portable userspace code in `net_stack`. The aarch64 twin, `network_tests`,
+replays the other defect (`service_until` ignoring the request's wait bound), so each architecture
+keeps one defect replayable. x86_64 has no such test.
 
 The defect is `service_until` handing `wait_for_nic` no deadline, which is the tree before
 2026-10-13 (UTC): with no smoltcp timer pending, a virtio wait blocks on the interrupt alone, so a
-listener nobody connects to never sees its 15 s bound.
+listener nobody connects to never sees its bound, whether the request's 1 s or the stack's own 15 s.
 
 Expected to fail: no assertion; the test's `ipc_receive` never returns and the kernel watchdog
 fires, "WATCHDOG: no progress for ~60 s. Every core idle, every thread blocked". Confirmed red on
-2026-10-13 (UTC) on both riscv64 and aarch64 with `cargo xtask test --arch <arch> --test
-an_accept_nobody_answers_ends_at_the_stacks_bound`; green with the fix in 15.08 s and 15.06 s.
+2026-12-13 (UTC) with `script/test --arch riscv64 --no-host --test
+an_accept_nobody_answers_ends_at_the_stacks_bound`; green with the patch reverted in 1.36 s (the
+test now asks for a 1 s bound; the run was 15.4 s before).
+
+Re-cut on 2026-12-13 (UTC) after `service_until`'s deadline gained its extra millisecond, and confirmed red
+again: `script/test --arch riscv64 --no-host --test an_accept_nobody_answers_ends_at_the_stacks_bound`
+printed "WATCHDOG: no progress for ~60 s. Every core idle, every thread blocked: a lost-wakeup hang."
 
 diff --git a/components/src/socket_operations.rs b/components/src/socket_operations.rs
-index f3df0472c..4fec0757f 100644
+index 3783471a8b..9e366e3b90 100644
 --- a/components/src/socket_operations.rs
 +++ b/components/src/socket_operations.rs
-@@ -27,7 +27,7 @@ pub(crate) fn service_until(
+@@ -45,7 +45,7 @@ pub(crate) fn service_until(
              iface.poll(instant(), dev, sockets);
              return cond(sockets);
          }
