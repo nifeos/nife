@@ -309,8 +309,8 @@ fn is_file_disk_kept(img: &str) -> bool {
 /// is not the package's: the installer reads the stem out of the header, which is the point of
 /// this being a plain file a person pointed at. Provisional; standing in for a download.
 ///
-/// It is `uptime`'s package, which the image also carries, so since DECISIONS §229 (calef,
-/// 2026-09-27) the gate types it to prove install refuses an image program's name;
+/// It is `uptime`'s package, which the image also carries, so since DECISIONS §229
+/// (2026-09-27) the gate types it to prove install refuses an image program's name;
 /// [`DOWNLOADED_NOTELESS`] is what it installs.
 pub(crate) const DOWNLOADED_PACKAGE: &str = "downloads/uptime.nifepkg";
 
@@ -320,7 +320,7 @@ pub(crate) const TAMPERED_PACKAGE: &str = "downloads/tampered.nifepkg";
 
 /// **`noteless`'s package, the one every leg installs from the disk** (milestone 47 (navigation and
 /// naming)'s bare-name lane). It took that job from [`DOWNLOADED_PACKAGE`] when DECISIONS §229
-/// (calef, 2026-09-27) refused a package named after an image program; `uptime`'s file stays, for
+/// (2026-09-27) refused a package named after an image program; `uptime`'s file stays, for
 /// the line proving that refusal. Provisional.
 pub(crate) const DOWNLOADED_NOTELESS: &str = "downloads/noteless.nifepkg";
 
