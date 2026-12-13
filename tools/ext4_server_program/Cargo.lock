@@ -19,14 +19,14 @@ name = "capability_manifest_note"
 version = "0.1.0"
 dependencies = [
  "domain_name_resolution_contract",
- "moho_abi",
+ "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
 ]
 
 [[package]]
 name = "caretaker_start_conventions"
 version = "0.1.0"
 dependencies = [
- "moho_abi",
+ "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
 ]
 
 [[package]]
@@ -45,7 +45,7 @@ source = "git+https://github.com/partsfoundry/domain_name_stub_resolver?rev=cea5
 name = "ext4_server"
 version = "0.0.0"
 dependencies = [
- "moho_abi",
+ "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
  "subtree_scope",
 ]
 
@@ -59,7 +59,7 @@ dependencies = [
  "globally_unique_id_partition_table",
  "memory_address_kinds",
  "memory_region_heap",
- "moho_abi",
+ "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
  "rsext4_volume",
  "subtree_scope",
  "user_mode_runtime",
@@ -104,7 +104,7 @@ source = "git+https://github.com/partsfoundry/memory_address_kinds?rev=708ac40ed
 name = "memory_region_heap"
 version = "0.1.0"
 dependencies = [
- "moho_abi",
+ "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
  "talc",
  "user_mode_runtime",
 ]
@@ -113,6 +113,14 @@ dependencies = [
 name = "moho_abi"
 version = "0.1.0-pre.2"
 source = "git+https://github.com/nifeos/moho_abi?rev=a910bfad8d944696e3c938626960923bfa68efa3#a910bfad8d944696e3c938626960923bfa68efa3"
+dependencies = [
+ "memory_address_kinds",
+]
+
+[[package]]
+name = "moho_abi"
+version = "0.1.0-pre.2"
+source = "git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522#c6a8d260009b36b5dc911536c2d92d50c9562522"
 dependencies = [
  "memory_address_kinds",
 ]
@@ -150,7 +158,7 @@ name = "rsext4_volume"
 version = "0.0.0"
 dependencies = [
  "ext4_server",
- "moho_abi",
+ "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
  "rsext4",
 ]
 
@@ -174,7 +182,7 @@ name = "subtree_scope"
 version = "0.1.0"
 source = "git+https://github.com/nifeos/subtree_scope?rev=fbd0ad3b6a32181647eb80e09ccc4cc1c27cae69#fbd0ad3b6a32181647eb80e09ccc4cc1c27cae69"
 dependencies = [
- "moho_abi",
+ "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=a910bfad8d944696e3c938626960923bfa68efa3)",
 ]
 
 [[package]]
@@ -227,7 +235,7 @@ name = "user_mode_runtime"
 version = "0.1.0"
 dependencies = [
  "memory_address_kinds",
- "moho_abi",
+ "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
 ]
 
 [[package]]
