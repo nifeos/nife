@@ -78,8 +78,8 @@ pub enum Why {
 }
 
 /// **One package's entry**: the grants the file allows it, and the two policy answers. The
-/// allows are in the compiled records' order (directories by name, then the installer, the
-/// network, the service, the zones by name), each once, whatever order the file's keys were in.
+/// allows are in the compiled records' order (directories by name, then the process domain, the
+/// installer, the machine statistics, the network, the service, the zones by name), each once, whatever order the file's keys were in.
 ///
 /// Name: provisional, minted 2026-10-28 (UTC) by milestone/911-scripted-installs-approval-file.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -109,6 +109,8 @@ pub struct Section<'a> {
 /// dirs    = { "monit/state" = "rw" }
 /// network = false
 /// installer = false
+/// domain  = false                # the process domain (#4830)
+/// machine_statistics = false     # the machine statistics page (#4830)
 /// update  = true                 # whether an update may be installed; both answers required
 /// remove  = false                # whether the package may be removed
 /// ```
@@ -309,6 +311,8 @@ struct Building<'a> {
     service: bool,
     network: bool,
     installer: bool,
+    domain: bool,
+    machine_statistics: bool,
     update: Option<bool>,
     remove: Option<bool>,
     seen: Vec<&'a str>,
@@ -323,6 +327,8 @@ impl<'a> Building<'a> {
             service: false,
             network: false,
             installer: false,
+            domain: false,
+            machine_statistics: false,
             update: None,
             remove: None,
             seen: Vec::new(),
@@ -353,6 +359,10 @@ impl<'a> Building<'a> {
             "service" => self.service = boolean(value).ok_or_else(|| err(Why::BadValue))?,
             "network" => self.network = boolean(value).ok_or_else(|| err(Why::BadValue))?,
             "installer" => self.installer = boolean(value).ok_or_else(|| err(Why::BadValue))?,
+            "domain" => self.domain = boolean(value).ok_or_else(|| err(Why::BadValue))?,
+            "machine_statistics" => {
+                self.machine_statistics = boolean(value).ok_or_else(|| err(Why::BadValue))?
+            }
             "dirs" => {
                 for (key, value) in inline_table(value).ok_or_else(|| err(Why::BadValue))? {
                     let name = basic_string(key).ok_or_else(|| err(Why::BadValue))?;
@@ -379,16 +389,23 @@ impl<'a> Building<'a> {
     /// The section as its entry holds it, or the refusal for a missing policy answer.
     fn finish(mut self, at: usize) -> Result<Section<'a>, Error> {
         let err = |why| Error { at, why };
-        // The allows in the compiled records' order: directories by name, then the installer,
-        // the network, the service, the zones by name.
+        // The allows in the compiled records' order: directories by name, then the process
+        // domain, the installer, the machine statistics, the network, the service, the zones by
+        // name.
         self.dirs.sort_by(|(a, _), (b, _)| (*a).cmp(*b));
         self.zones.sort_unstable();
         let mut allows = Vec::new();
         for (name, rights) in self.dirs {
             allows.push(Granted::Directory(name, rights));
         }
+        if self.domain {
+            allows.push(Granted::Domain);
+        }
         if self.installer {
             allows.push(Granted::Installer);
+        }
+        if self.machine_statistics {
+            allows.push(Granted::MachineStatistics);
         }
         if self.network {
             allows.push(Granted::Network);

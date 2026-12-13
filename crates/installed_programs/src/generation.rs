@@ -438,7 +438,11 @@ where
     for g in granted() {
         let named = entries().any(|e| e.digest == g.digest);
         let spelled = match g.what {
-            Granted::Network | Granted::Service | Granted::Installer => true,
+            Granted::Network
+            | Granted::Service
+            | Granted::Installer
+            | Granted::Domain
+            | Granted::MachineStatistics => true,
             Granted::Zone(z) => domain_name_resolution_contract::is_canonical_zone(z.as_bytes()),
             Granted::Directory(name, _) => good_name(name),
         };
@@ -956,6 +960,8 @@ impl Writer<'_> {
             Granted::Network => self.bytes(b" network")?,
             Granted::Service => self.bytes(b" service")?,
             Granted::Installer => self.bytes(b" installer")?,
+            Granted::Domain => self.bytes(b" domain")?,
+            Granted::MachineStatistics => self.bytes(b" machine_statistics")?,
             Granted::Zone(zone) => {
                 self.bytes(b" zone ")?;
                 self.bytes(if zone.is_empty() { ROOT_ZONE } else { zone }.as_bytes())?;

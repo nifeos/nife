@@ -518,3 +518,46 @@ fn each_refusal_names_its_condition() {
         );
     }
 }
+
+/// **The process domain and the machine statistics are keys a section may carry** (#4830): both
+/// reach their grants in the compiled order (the domain before the installer, the machine
+/// statistics after it and before the network), a value that is not a boolean is refused, a key
+/// given twice is refused, and `check` names an ask the section does not allow.
+///
+/// Name: provisional, minted 2026-12-13 (UTC) by lane/spawner-decides-grants.
+#[test]
+fn domain_and_machine_statistics_keys_reach_their_grants() {
+    let head = "approval = \"r\"\n[package.m]\n";
+    let tail = "update = true\nremove = false\n";
+    let text = format!(
+        "{head}network = true\nmachine_statistics = true\ninstaller = true\ndomain = true\n{tail}"
+    );
+    let file = File::parse(&text).unwrap();
+    assert_eq!(
+        file.entry("m").unwrap().allows,
+        [
+            Granted::Domain,
+            Granted::Installer,
+            Granted::MachineStatistics,
+            Granted::Network,
+        ]
+    );
+    for key in ["domain", "machine_statistics"] {
+        let e = File::parse(&format!("{head}{key} = \"yes\"\n{tail}")).unwrap_err();
+        assert_eq!((e.at, &e.why), (3, &Why::BadValue), "{key}");
+        let e = File::parse(&format!("{head}{key} = true\n{key} = true\n{tail}")).unwrap_err();
+        assert_eq!((e.at, &e.why), (4, &Why::DuplicateKey), "{key}");
+    }
+    // A section that allows something else, but not the domain, does not cover the domain.
+    let text = format!("{head}service = true\n{tail}");
+    let other = File::parse(&text).unwrap();
+    assert_eq!(
+        other.check("m", &[Granted::Domain]).unwrap(),
+        [Granted::Domain]
+    );
+    assert_eq!(
+        other.check("m", &[Granted::MachineStatistics]).unwrap(),
+        [Granted::MachineStatistics]
+    );
+    assert_eq!(file.check("m", &[Granted::Domain]).unwrap(), []);
+}
