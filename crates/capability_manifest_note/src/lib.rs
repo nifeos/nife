@@ -97,14 +97,14 @@ use moho_abi::grant::{
 /// The note's owner string, without its terminating null (NUL) byte: the name of the operating
 /// system that defines these notes, in lowercase, as `FreeBSD` and `GNU` name the owners of theirs.
 ///
-/// Name: ratified 2026-09-26 (relayed to milestone 597's lane by the maintainer).
+/// Name: ratified 2026-09-26 (relayed to the lane of milestone 597 (a program carries its manifest in an ELF note) by the maintainer).
 pub const OWNER: &[u8] = b"nife"; // wire literal
 
 /// The note type that carries a manifest: `1`, "manifest".
 ///
 /// Types are per owner, so `1` collides with no other owner's notes.
 ///
-/// Name: ratified 2026-09-26 (relayed to milestone 597's lane by the maintainer).
+/// Name: ratified 2026-09-26 (relayed to the lane of milestone 597 (a program carries its manifest in an ELF note) by the maintainer).
 pub const MANIFEST: u32 = 1;
 
 /// The first descriptor version: a version word, then little-endian fields in a fixed order, with

@@ -9,7 +9,7 @@ name: mutation gate
 #   helper rightly read as a broken run; the no-mutants pass below is that run's repair.
 
 # **A surviving mutant on a line this pull request changed cannot merge untriaged** (roadmap
-# 924, provisional: ruled 2026-10-15 UTC to reopen milestone 479 and build it (a
+# 924, provisional: ruled 2026-10-15 UTC to reopen milestone 479 (a blocking `--in-diff` mutation gate) and build it (a
 # blocking `--in-diff` mutation gate)). `cargo mutants --in-diff` generates mutants only for
 # functions containing changed lines, so the run scales with the pull request rather than the
 # tree (milestone 517 (what fraction of survivor growth arrives on lines a pull request touched) measured it at four seconds on a documentation change and under two

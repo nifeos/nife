@@ -2608,7 +2608,7 @@ def _security_audits():
     return len(re.findall(r'^\| \d{4}-\d\d-\d\d \| security \|.*\]\(', text, re.M))
 
 
-# The unsafe census (milestone 134), raised on 2026-08-18 as one question: how much
+# The unsafe census (milestone 134 (the register of measures: every number this kernel owes itself)), raised on 2026-08-18 as one question: how much
 # unsafe code is there in a code base, and is that something to monitor and drive in
 # a particular direction over time. A standalone census would have answered it with another
 # one-time number nobody re-takes, which is the failure this milestone exists to fix, so it is a
