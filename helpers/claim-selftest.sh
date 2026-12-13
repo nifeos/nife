@@ -20,7 +20,12 @@ export NIFE_WORKTREES="$work/worktrees"
 # The claim commit's trailer follows NIFE_CLAIM_MODEL and the caller's agent variables, so the cases
 # below fix both rather than read the caller's environment.
 export NIFE_CLAIM_MODEL='Claude Selftest 0'
-unset OPENCODE
+# The lane owner follows NIFE_CLAIM_OWNER, this machine's host and the harness (CLAUDECODE or
+# OPENCODE), so these are fixed too (nifeos/agent_workflow#22).
+host="$(hostname | cut -d. -f1 | tr '[:upper:]' '[:lower:]')"
+export NIFE_CLAIM_OWNER="claude-code@$host/selftest"
+export CLAUDECODE=1
+unset OPENCODE OPENCODE_SESSION_ID
 real_git=$(command -v git)
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 mkdir "$work/bin"
@@ -64,6 +69,13 @@ expect "classified, bad name" 1 "does not parse" milestone-1-x --debt-paydown
 (NIFE_CLAIM_MODEL=; CLAUDECODE=; OPENCODE=1; export NIFE_CLAIM_MODEL CLAUDECODE OPENCODE; expect "opencode with no model" 2 "set NIFE_CLAIM_MODEL" "$branch" --new-work) || exit 1
 (NIFE_CLAIM_MODEL='claude code'; export NIFE_CLAIM_MODEL; expect "the tool, not a model" 2 "names the tool" "$branch" --new-work) || exit 1
 (NIFE_CLAIM_MODEL='GLM 5.3'; export NIFE_CLAIM_MODEL; expect "a model with no address" 2 "has no address" "$branch" --new-work) || exit 1
+# The lane owner is named too: an agent with none, a malformed one, another host's, or one for
+# another harness is refused before git runs.
+(NIFE_CLAIM_OWNER=; export NIFE_CLAIM_OWNER; expect "claude code with no owner" 2 "set NIFE_CLAIM_OWNER" "$branch" --new-work) || exit 1
+(NIFE_CLAIM_OWNER=; CLAUDECODE=; OPENCODE=1; export NIFE_CLAIM_OWNER CLAUDECODE OPENCODE; expect "opencode with no owner" 2 "OPENCODE_SESSION_ID" "$branch" --new-work) || exit 1
+(NIFE_CLAIM_OWNER=not-an-owner; export NIFE_CLAIM_OWNER; expect "a malformed owner" 2 "not-an-owner" "$branch" --new-work) || exit 1
+(NIFE_CLAIM_OWNER=claude-code@another-host/a1; export NIFE_CLAIM_OWNER; expect "another host's owner" 2 "another-host" "$branch" --new-work) || exit 1
+(NIFE_CLAIM_OWNER="opencode@$host/a1"; OPENCODE=; export NIFE_CLAIM_OWNER OPENCODE; expect "a harness mismatch" 2 "harness" "$branch" --new-work) || exit 1
 
 # A milestone number an open pull request holds is refused before git is touched. `gh pr list`
 # answers from $work/prs; every other gh call, and every git call, still records and fails. #1901's
@@ -89,6 +101,13 @@ out=$(NIFE_CLAIM_MODEL='' CLAUDECODE=1 sh "$claim" milestone/868-a-new-thing --n
 set -e
 grep -q '^git ' "$work/called" || fail "no-claim with no model: never reached git ($out)"
 printf '%s' "$out" | grep -q "NIFE_CLAIM_MODEL" && fail "no-claim with no model: refused for the model ($out)"
+rm -f "$work/called"
+# Nor is it refused for the owner: a branch alone has no draft to name one.
+set +e
+out=$(NIFE_CLAIM_OWNER='' CLAUDECODE=1 sh "$claim" milestone/868-a-new-thing --new-work --no-claim 2>&1)
+set -e
+grep -q '^git ' "$work/called" || fail "no-claim with no owner: never reached git ($out)"
+printf '%s' "$out" | grep -q "NIFE_CLAIM_OWNER" && fail "no-claim with no owner: refused for the owner ($out)"
 rm -f "$work/called"
 
 # A relative --worktree means the caller's directory, wherever the script lives. git answers
@@ -183,7 +202,7 @@ rm -f "$work/called"
 handed=$("$real_git" -C "$work/clone" rev-parse HEAD)
 mkdir "$work/clone/script" "$work/clone/helpers"
 cp "$claim" "$work/clone/script/claim"
-cp "$root/helpers/branch-name-check.sh" "$root/helpers/stash-block.sh" "$work/clone/helpers/"
+cp "$root/helpers/branch-name-check.sh" "$root/helpers/stash-block.sh" "$root/helpers/issue_claim.py" "$work/clone/helpers/"
 printf '#!/bin/sh\n' > "$work/clone/helpers/smelter-token"; chmod +x "$work/clone/helpers/smelter-token"
 printf '#!/bin/sh\nexec "%s" "$@"\n' "$real_git" > "$work/bin/git"
 printf '#!/bin/sh\nshift\necho "$*" >> "%s/steps"\n[ "$1" != claim ] || { echo 55; cat "%s/url"; }\n' "$work" "$work" > "$work/bin/python3"
@@ -198,6 +217,14 @@ sh "$work/clone/script/claim" lane/handed --continue --issue 12 --worktree "$wor
 grep -q -- "claim --issue 12 --branch lane/handed --continue yes" "$work/steps" || fail "--continue did not claim as one"
 grep -q "link --issue 12 --comment 55 --pull-request https://github.com/o/r/pull/7" "$work/steps" || fail "--continue did not link the draft"
 grep -q drop "$work/steps" && fail "--continue took its claim back"
+step_of() { grep -n -- "$1" "$work/steps" | sed -n 1p | cut -d: -f1; }
+check_at="$(step_of "owner-check --pull-request https://github.com/o/r/pull/7 --owner $NIFE_CLAIM_OWNER")"
+take_at="$(step_of "owner-take --pull-request https://github.com/o/r/pull/7 --owner $NIFE_CLAIM_OWNER")"
+link_at="$(step_of "link --issue 12")"
+[ -n "$check_at" ] && [ -n "$take_at" ] && [ -n "$link_at" ] && [ "$check_at" -lt "$take_at" ] && [ "$take_at" -lt "$link_at" ] \
+    || fail "--continue did not check, take, then link the owner line ($(cat "$work/steps"))"
+[ "$("$real_git" -C "$work/continued" config --worktree lane.owner)" = "$NIFE_CLAIM_OWNER" ] \
+    || fail "--continue did not record the owner in the worktree"
 "$real_git" -C "$work/clone" worktree remove "$work/continued"
 echo https://github.com/o/other/pull/7 > "$work/url"; : > "$work/steps"
 sh "$work/clone/script/claim" lane/handed --continue --issue 12 --worktree "$work/continued" >"$work/out" 2>&1 \
@@ -214,29 +241,69 @@ printf '#!/bin/sh\nshift\necho "$*" >> "%s/steps"\n[ "$1" = claim ] || exit 0\ne
 sh "$work/clone/script/claim" lane/handed --continue --issue 12 --worktree "$work/continued" >/dev/null 2>&1 \
     && fail "--continue passed a stopped claim"
 grep -qx "drop --issue 12 --comment 56" "$work/steps" || fail "a stopped --continue did not drop its claim ($(tail -2 "$work/steps"))"
+# Another live owner on the draft: the claim is refused, given back, and no worktree is left.
+rm -rf "$work/continued"
+"$real_git" -C "$work/clone" worktree prune
+"$real_git" -C "$work/clone" branch -q -f lane/handed "$handed" 2>/dev/null || true
+printf '#!/bin/sh\nshift\necho "$*" >> "%s/steps"\ncase "$1" in claim) echo 55; cat "%s/url" ;; owner-check) exit 1 ;; esac\n' "$work" "$work" > "$work/bin/python3"
+: > "$work/steps"
+sh "$work/clone/script/claim" lane/handed --continue --issue 12 --worktree "$work/continued" >"$work/out" 2>&1 \
+    && fail "--continue went on under another owner"
+grep -q "drop --issue 12 --comment 55" "$work/steps" || fail "an owned draft kept the issue claim ($(cat "$work/steps"))"
+[ ! -e "$work/continued" ] || fail "an owned draft left a worktree"
+# An owner line that cannot be taken: refused, and the issue claim goes back.
+printf '#!/bin/sh\nshift\necho "$*" >> "%s/steps"\ncase "$1" in claim) echo 55; cat "%s/url" ;; owner-take) exit 1 ;; esac\n' "$work" "$work" > "$work/bin/python3"
+: > "$work/steps"
+sh "$work/clone/script/claim" lane/handed --continue --issue 12 --worktree "$work/continued" >"$work/out" 2>&1 \
+    && fail "--continue went on without the owner line"
+grep -q "removed worktree $work/continued" "$work/out" || fail "the refusal does not say what was removed ($(cat "$work/out"))"
+grep -q "could not take the owner line" "$work/out" || fail "no owner-take refusal ($(cat "$work/out"))"
+grep -q "drop --issue 12 --comment 55" "$work/steps" || fail "a failed owner-take kept the issue claim ($(cat "$work/steps"))"
+# The worktree is gone, from the disk and from git's list; the local branch was there before, so it stays.
+[ ! -e "$work/continued" ] || fail "a failed owner-take left the worktree on disk"
+"$real_git" -C "$work/clone" worktree list --porcelain | grep -q "continued" && fail "a failed owner-take left the worktree in git's list"
+"$real_git" -C "$work/clone" rev-parse --verify --quiet refs/heads/lane/handed >/dev/null \
+    || fail "a failed owner-take deleted a branch it did not create"
+# A branch this run creates goes with the worktree.
+"$real_git" -C "$work/clone" branch -q -D lane/handed
+: > "$work/steps"
+sh "$work/clone/script/claim" lane/handed --continue --issue 12 --worktree "$work/continued" >"$work/out" 2>&1 \
+    && fail "--continue went on without the owner line, branch created"
+[ ! -e "$work/continued" ] || fail "a failed owner-take left the worktree on disk, branch created"
+"$real_git" -C "$work/clone" worktree list --porcelain | grep -q "continued" && fail "a failed owner-take left the worktree in git's list, branch created"
+"$real_git" -C "$work/clone" rev-parse --verify --quiet refs/heads/lane/handed >/dev/null \
+    && fail "a failed owner-take left the branch it created"
 rm "$work/bin/python3"
 
 # The claim commit is signed with the caller's model, never the tool. gh is the stub, so each run
 # fails at the draft after the commit; the commit is what is read.
 signed() {
-    n=$1 model=$2 agent=$3
+    n=$1 model=$2 agent=$3 opencode=$4 owner=$5 want=$6
     set +e
     (GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com \
-        NIFE_CLAIM_MODEL=$model CLAUDECODE=$agent OPENCODE='' \
+        NIFE_CLAIM_MODEL=$model CLAUDECODE=$agent OPENCODE=$opencode OPENCODE_SESSION_ID=${opencode:+ses_selftest} \
+        NIFE_CLAIM_OWNER=$owner \
         sh "$work/clone/script/claim" "lane/signed-$n" --new-work --worktree "$work/signed-$n" >"$work/out" 2>&1)
     set -e
     "$real_git" -C "$work/signed-$n" log -1 --format=%B > "$work/msg" || fail "signed $n: no claim commit ($(cat "$work/out"))"
     head -1 "$work/msg" | grep -q '^claim: ' || fail "signed $n: HEAD is not the claim commit ($(cat "$work/msg"))"
     grep -q "Claude Code" "$work/msg" && fail "signed $n: the message names the tool ($(cat "$work/msg"))"
+    # gh fails at the draft, so the draft's first line is read from the arguments the stub recorded.
+    grep -qF "**Lane:** \`lane/signed-$n\` · **Owner:** \`$want\` since " "$work/called" \
+        || fail "signed $n: the draft's first line does not name owner $want ($(cat "$work/called"))"
+    rm -f "$work/called"
     "$real_git" -C "$work/clone" worktree remove --force "$work/signed-$n"
     "$real_git" -C "$work/clone" branch -D "lane/signed-$n" >/dev/null
 }
-signed 1 'Claude Opus 5.5' 1
+signed 1 'Claude Opus 5.5' 1 '' "$NIFE_CLAIM_OWNER" "$NIFE_CLAIM_OWNER"
 [ "$(grep . "$work/msg" | tail -1)" = "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>" ] || fail "signed 1: wrong trailer ($(cat "$work/msg"))"
-signed 2 'GLM 5.3 <noreply@z.ai>' 1
+signed 2 'GLM 5.3 <noreply@z.ai>' 1 '' "$NIFE_CLAIM_OWNER" "$NIFE_CLAIM_OWNER"
 [ "$(grep . "$work/msg" | tail -1)" = "Co-Authored-By: GLM 5.3 <noreply@z.ai>" ] || fail "signed 2: wrong trailer ($(cat "$work/msg"))"
-signed 3 '' ''
+signed 3 '' '' '' '' none
 grep -q "Co-Authored-By" "$work/msg" && fail "signed 3: a person's claim has a trailer ($(cat "$work/msg"))"
+# opencode derives its owner from the session id its shell sets.
+signed 4 'GLM 5.3 <noreply@z.ai>' '' 1 '' "opencode@$host/ses_selftest"
+[ "$(grep . "$work/msg" | tail -1)" = "Co-Authored-By: GLM 5.3 <noreply@z.ai>" ] || fail "signed 4: wrong trailer ($(cat "$work/msg"))"
 rm -f "$work/called"
 
 # A copy of this script in another repository (record carries one, byte for byte) names its lane
