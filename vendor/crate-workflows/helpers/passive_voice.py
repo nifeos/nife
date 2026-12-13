@@ -2,6 +2,7 @@
 """Passive voice in a crate's prose stays at 2 per 1,000 words (nife's rule 6 of its writing standards).
 
     python3 passive_voice.py [--per-1000 2] [--floor 200] [--list] FILE...
+    python3 passive_voice.py [--per-1000 2] [--floor 200] --counts FILE...
     python3 passive_voice.py --selftest
 
 Nife's limit, kept exactly: a document carries at most 2 passive constructions per 1,000 prose
@@ -56,6 +57,12 @@ every other level-2 section. The limit and the floor use the whole file's prose 
 Unreleased section is judged as the file was before, less the passives of released history. A
 CHANGELOG with no Unreleased section passes, but a heading that names Unreleased and is not one
 this reads (`## What is unreleased`) fails, so a mistyped heading never passes unread.
+
+**`--counts`** prints the counts in the input format of `ratchet.py`, the opt-in ratchet for a
+caller's large debt: `passive\\t<file>\\t<n>` for each document over the limit by this check's own
+rule (`verdict`, or `changelog_verdict` for a CHANGELOG, with the same `--per-1000` and `--floor`),
+where `n` is the number of passives found. A document at or under the limit prints nothing. There
+is no other output and the exit is 0 (2 when no file is given).
 
 Name: provisional, from the gates lane. The file takes nife's helper name.
 """
@@ -382,12 +389,29 @@ def selftest():
         expect('main: a heading that begins Unreleased is read', run('CHANGELOG.md', '## Unreleased changes\n\n- x\n'), 0)
         expect('main: mention-only heading fails', run('CHANGELOG.md', '## What is unreleased\n\n- x\n'), 1)
         expect('main: a README is read whole', run('README.md', short), 1)
+        # --counts: the ratchet's input lines, only for a document over the limit.
+        over_doc = os.path.join(d, 'over.md')
+        under_doc = os.path.join(d, 'under.md')
+        with open(over_doc, 'w', encoding='utf-8') as fh:
+            fh.write(many)
+        with open(under_doc, 'w', encoding='utf-8') as fh:
+            fh.write(two)
+        import io
+        old_out = sys.stdout
+        sys.stdout = io.StringIO()
+        try:
+            code = main(['passive_voice.py', '--counts', over_doc, under_doc])
+            printed = sys.stdout.getvalue()
+        finally:
+            sys.stdout = old_out
+        expect('counts: the exit is 0', code, 0)
+        expect('counts: only the document over the limit prints', printed, f'passive\t{over_doc}\t4\n')
     print('passive_voice selftest: %s' % ('ok' if ok else 'FAILED'))
     return 0 if ok else 1
 
 
 def main(argv):
-    per_1000, floor, listing, files = DEFAULT_PER_1000, DEFAULT_FLOOR, False, []
+    per_1000, floor, listing, counting, files = DEFAULT_PER_1000, DEFAULT_FLOOR, False, False, []
     args = argv[1:]
     i = 0
     while i < len(args):
@@ -399,6 +423,8 @@ def main(argv):
             floor = int(args[i + 1]); i += 2
         elif args[i] == '--list':
             listing = True; i += 1
+        elif args[i] == '--counts':
+            counting = True; i += 1
         else:
             files.append(args[i]); i += 1
     if not files:
@@ -408,6 +434,12 @@ def main(argv):
     for f in files:
         with open(f, encoding='utf-8', errors='replace') as fh:
             text = fh.read()
+        if counting:
+            judge = changelog_verdict if is_changelog(f) else verdict
+            _words, found, _allowed, over = judge(text, per_1000, floor)
+            if over:
+                print(f'passive\t{f}\t{len(found)}')
+            continue
         if is_changelog(f):
             ok, odd = unreleased_headings(text)
             if odd and not ok:

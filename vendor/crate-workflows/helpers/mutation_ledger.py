@@ -51,8 +51,8 @@ A missing required key, an unknown key or a lone `home` is an error that names t
 THE INFLOW CHECK. A survivor a merged pull request adds on its own lines must have a triage row.
 
 nifeos/record milestone 740 (the survivors a merged pull request adds are checked against a triage
-record), provisional number minted by the mutation-inflow-check lane on 2026-10-04 UTC: calef's
-ruling "Yes, build the inflow check" (2026-10-04 UTC) on fatal risk 3, spec in nife's
+record), provisional number minted by the mutation-inflow-check lane on 2026-10-04 UTC: the architect's
+ruling of 2026-10-04 UTC to build the inflow check, on fatal risk 3, spec in nife's
 notes/mutation-testing/inflow-2026-10-03.md. Before this, nothing could say whether the survivors
 each merged pull request adds were triaged; nife's `script/mutation --report` prints per-crate
 totals and the triage ledgers are prose.
@@ -89,7 +89,7 @@ never failed, because failing a job on a cause nobody can act on teaches people 
 THE DIFF GATE. A surviving mutant on a line the pull request changed cannot merge untriaged.
 
 nifeos/record milestone 924 (a survivor on a pull request's own lines cannot merge untriaged),
-provisional number: calef's ruling "Reopen, build it" (2026-10-15 UTC) on nifeos/record milestone
+provisional number: the architect's ruling of 2026-10-15 UTC to reopen and build it, on nifeos/record milestone
 479 (a blocking `--in-diff` mutation gate), whose evidence condition nifeos/record milestone 517
 (what fraction of survivor growth arrives on lines a pull request touched) met and whose two
 objections nifeos/record milestone 438 (would a diff-scoped mutation check have caught the 55, and
