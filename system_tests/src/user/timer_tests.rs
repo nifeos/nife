@@ -197,7 +197,7 @@ fn a_wait_ends_at_the_deadline_with_no_signal() {
 /// abandoned 30 ms deadlines are long past, so the first wake must carry B's bit alone. A's
 /// re-armed deadline then fires on its own, once, with its new bits.
 ///
-/// Falsification: unfalsified. Renamed from `a_cancelled_or_rearmed_timer_never_fires_stale` by record#609 F6.3; it carried no record before, and nobody has broken the code it guards to watch it go red.
+/// Falsification: unfalsified. Renamed to the American spelling by record#609 F6.3; it carried no record before, and nobody has broken the code it guards to watch it go red.
 #[test_case]
 fn a_canceled_or_rearmed_timer_never_fires_stale() {
     let r = region();

@@ -221,7 +221,7 @@ impl Attr {
     /// the post-reverse background, last, so the block cursor still shows on a concealed cell.
     /// Why sRGB is in notes/video-terminal.md, "Rendering".
     ///
-    /// Name: provisional, renamed 2026-12-13 (UTC) by lane/609-american-names from colours.
+    /// Name: provisional, renamed 2026-12-13 (UTC) by lane/609-american-names to the house's American spelling.
     pub const fn colors(self) -> (u32, u32) {
         let (mut f, mut b) = (self.fg.resolve(), self.bg.resolve());
         if self.has(DIM) {

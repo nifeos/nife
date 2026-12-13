@@ -58,7 +58,7 @@ pub const ROLE_INPUT: u64 = 1 << 0;
 pub const ROLE_PROBE_INPUT: u64 = 1 << 1;
 /// The probe role that reaches for the neighbor's page.
 ///
-/// Name: provisional, renamed 2026-12-13 (UTC) by lane/609-american-names from `ROLE_PROBE_NEIGHBOUR`.
+/// Name: provisional, renamed 2026-12-13 (UTC) by lane/609-american-names to the house's American spelling.
 pub const ROLE_PROBE_NEIGHBOR: u64 = 1 << 2;
 pub const ROLE_PROBE_SCREEN: u64 = 1 << 3;
 pub const ROLE_CAPTURE: u64 = 1 << 4;
@@ -343,7 +343,7 @@ impl Wiring {
     /// would be: two pages past the end of `i`'s surface, after the neighbor's control page. The
     /// attacker is handed it so the test can assert on the exact faulting address.
     ///
-    /// Name: provisional, renamed 2026-12-13 (UTC) by lane/609-american-names from `neighbour_probe_va`.
+    /// Name: provisional, renamed 2026-12-13 (UTC) by lane/609-american-names to the house's American spelling.
     pub fn neighbor_probe_virtual_address(&self, i: usize) -> u64 {
         SURFACE_VA + (SCENE[i].page_frames() as u64 + 1) * FRAME_BYTES
     }
@@ -351,7 +351,7 @@ impl Wiring {
     /// The physical frame the probe address would reach if it were mapped. The test asserts this is
     /// the neighbor's first pixel frame, which is what makes the attack a real one.
     ///
-    /// Name: provisional, renamed 2026-12-13 (UTC) by lane/609-american-names from `neighbour_probe_phys`.
+    /// Name: provisional, renamed 2026-12-13 (UTC) by lane/609-american-names to the house's American spelling.
     pub fn neighbor_probe_phys(&self, i: usize) -> u64 {
         self.client[i] + (SCENE[i].page_frames() as u64 + 2) * FRAME_BYTES
     }

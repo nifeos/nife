@@ -697,7 +697,7 @@ fn input_reaches_only_the_focused_client_and_focus_is_the_compositors_call() {
 /// uses the kernel's display stand-in, because a third `gpu_driver` would race the host's scanout
 /// check. See nifeos/record:notes/system-test-modules/compositor-tests.md.
 ///
-/// Falsification: unfalsified. Renamed from `focus_routes_a_keystroke_to_one_terminals_grid_and_not_its_neighbours` by record#609 F6.3; it carried no record before, and nobody has broken the code it guards to watch it go red.
+/// Falsification: unfalsified. Renamed to the American spelling by record#609 F6.3; it carried no record before, and nobody has broken the code it guards to watch it go red.
 #[test_case]
 fn focus_routes_a_keystroke_to_one_terminals_grid_and_not_its_neighbors() {
     let (display, screen, display_region) = kernel_display();
