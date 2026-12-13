@@ -484,7 +484,7 @@ fn delivered_slot(registers: &[u64; 6]) -> u64 {
 }
 
 impl Delivered {
-    /// Read `capability_word` (the kernel's `x1`) with `tag_word` (`x4`) beside it. Only `0` in `x4` makes a real slot a delegation; a bound
+    /// Read word 1 of a capability receive's `registers` (the kernel's `x1`) with word 4 (`x4`) beside it. Only `0` in `x4` makes a real slot a delegation; a bound
     /// notification's `tag_word` means `capability_word` is its word, not a slot, so it reads as
     /// [`Delivered::Nothing`] rather than as a capability to delete. A refusal delivers nothing.
     pub(crate) fn decode(registers: &[u64; 6]) -> Self {
