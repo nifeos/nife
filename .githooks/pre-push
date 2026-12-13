@@ -118,7 +118,7 @@ fi
 # **git exports GIT_DIR to a hook, and lint must not inherit it** (found by this lane, 2026-10-03).
 # Inside a hook GIT_DIR names this worktree's git directory, so any check that `cd`s into a
 # throwaway repository and runs git there acts on the real one instead.
-# helpers/scope-merge-base-selftest.sh did exactly that on this hook's first full run: its `git init`
+# vendor/crate-workflows/helpers/scope-merge-base-selftest.sh did exactly that on this hook's first full run: its `git init`
 # set `core.bare = true` and its `git config` set a fake user.name and user.email in the shared
 # `.git/config`, under every worktree on the machine, before `git checkout -b main` failed. Both were
 # put back by hand. The checks find the repository from their own working directory, which is what

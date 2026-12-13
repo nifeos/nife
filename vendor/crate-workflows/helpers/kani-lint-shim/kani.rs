@@ -13,8 +13,8 @@
 //!
 //! # What this is not
 //!
-//! **It is not Kani, and a clean lint pass is not a proof.** The surface below is the ten things
-//! the harnesses use ([`any`], [`Arbitrary`], [`assert`], [`assume`], `cover!`, `proof`, `should_panic`,
+//! **It is not Kani, and a clean lint pass is not a proof.** The surface below is the things
+//! the harnesses use ([`any`], [`any_where`], [`Arbitrary`], [`assert`], [`assume`], [`cover`], `cover!`, `proof`, `should_panic`,
 //! `solver`, `stub`, `unwind`), with the semantics deleted:
 //! [`any`] returns nothing, [`assume`] constrains nothing.
 //!
@@ -26,8 +26,8 @@
 //! # BUGS
 //!
 //! **A harness that reaches for Kani API this does not have breaks the lint pass, not the proof.**
-//! `kani::proof_for_contract`, `#[derive(kani::Arbitrary)]` and `kani::any_where` are all real and
-//! all absent here; the `Arbitrary` trait is here, for a hand-written impl, and its derive is not.
+//! `kani::proof_for_contract` and `#[derive(kani::Arbitrary)]` are both real and
+//! both absent here; the `Arbitrary` trait is here, for a hand-written impl, and its derive is not.
 //! The failure is a compile error naming the missing item, which is a fine way to find out; the fix
 //! is to add the item below rather than to drop the pass. The surface was five
 //! items across 21 crates and 108 harnesses when this was written, so growth is expected to be rare
@@ -47,6 +47,13 @@ pub fn any<T>() -> T {
     unimplemented!("the lint shim's `kani::any` is never executed")
 }
 
+/// `kani::any_where(|value| condition)`: a symbolic value that satisfies the condition. Kani
+/// bounds `T` by `Arbitrary`; like [`any`], this takes any `T`, and the closure is type-checked
+/// and dropped.
+pub fn any_where<T, F: FnOnce(&T) -> bool>(_condition: F) -> T {
+    unimplemented!("the lint shim's `kani::any_where` is never executed")
+}
+
 /// `kani::Arbitrary`, which a crate implements for its own types under `cfg(kani)` so that a
 /// harness can write `kani::any::<Type>()`. Here only the trait is needed, so the impl type-checks;
 /// [`any`] does not require it.
@@ -59,6 +66,12 @@ pub trait Arbitrary {
 /// placeholder for the message of `assert!`, so harnesses call this to get the name. Same signature
 /// as Kani's (`const fn`, `msg: &'static str`); the condition is evaluated and discarded here.
 pub const fn assert(condition: bool, message: &'static str) {
+    let _ = condition;
+    let _ = message;
+}
+
+/// `kani::cover(cond, msg)`: the function form of `cover!`, with Kani's signature.
+pub const fn cover(condition: bool, message: &'static str) {
     let _ = condition;
     let _ = message;
 }

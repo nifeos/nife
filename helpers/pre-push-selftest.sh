@@ -19,7 +19,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 hook="$here/../.githooks/pre-push"
 me="pre-push-selftest"
 
-# A hook exports GIT_DIR, and this may run under one (helpers/scope-merge-base-selftest.sh has the
+# A hook exports GIT_DIR, and this may run under one (vendor/crate-workflows/helpers/scope-merge-base-selftest.sh has the
 # 2026-10-03 incident). Clear it so every command below acts on the throwaway repository.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_CONFIG_PARAMETERS
 

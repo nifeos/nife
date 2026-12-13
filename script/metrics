@@ -902,8 +902,8 @@ def models_by_week(rev):
       the bucket still wins: the commit records a landing, not a piece of writing.
     - `claim`, next, for a commit whose tree is its parent's tree: it changes nothing. That is what
       makes a commit a claim under §90 (the claim is a draft pull request): `script/claim` commits
-      `--allow-empty` so the draft survives its base landing, and signs it with whatever
-      `NIFE_CLAIM_MODEL` names, `Claude Code` by default. So neither the trailer nor the `claim:`
+      `--allow-empty` so the draft survives its base landing, and signs it with the
+      model `NIFE_CLAIM_MODEL` names, or leaves it unsigned when a person claims. So neither the trailer nor the `claim:`
       subject is the test. Ten non-empty commits have a `claim:` subject and are real work on
       `script/claim`; the hand-made claims from before that script have subjects like `milestone
       208: claim the lane`. Measured on main 2026-10-18 UTC: 959 empty non-merge commits, 914 with
@@ -1892,7 +1892,7 @@ def _measured_documents(tree):
 
 def passive_voice_counts(tree):
     """Passive constructions across the prose scope, by `prose_ratchet.measured`, which counts them
-    with `helpers/passive_voice.py` (§213 rule 6): the total, the prose words they sit in, and the
+    with `vendor/crate-workflows/helpers/passive_voice.py` (§213 rule 6): the total, the prose words they sit in, and the
     rate per 1,000 words that the gate's limit of 2 is written in. A document under the gate's
     200-word floor, or carrying a `writing-standards` exception, counts here: the chart shows the
     debt, and the gate decides what passes."""
@@ -3020,7 +3020,7 @@ CHARTS = [
     # The ratchets' debt (lane/ratchet-metrics; chart names provisional). The comment-block pair is two panels because files and lines are different units and
     # shortening one block moves the lines without moving the files.
     ('passive-voice.svg', 'Passive constructions in the prose',
-     'helpers/passive_voice.py over helpers/prose_ratchet.py\'s scope and prose; a document under '
+     'vendor/crate-workflows/helpers/passive_voice.py over helpers/prose_ratchet.py\'s scope and prose; a document under '
      'the 200-word floor or exempted counts',
      [('passive constructions', 'passives_total')], 1.0, None, None),
     ('passive-voice-rate.svg', 'Passive constructions per 1,000 words of prose',

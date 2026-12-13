@@ -1,6 +1,6 @@
 #!/bin/sh
 #
-# helpers/scope-merge-base-selftest.sh: reproduce the #1416 failure in a throwaway repo and prove
+# helpers/scope-merge-base-selftest.sh: reproduce the nifeos/nife#1416 failure in a throwaway repo and prove
 # helpers/scope-merge-base.sh no longer has it.
 #
 #     helpers/scope-merge-base-selftest.sh
@@ -8,14 +8,14 @@
 # Builds a real git repo under `mktemp -d` (this script's own git plumbing needs real commits and
 # real ancestry, not fixture strings, so it does not share `architect-label-rules.py --selftest`'s
 # no-repository shape): a "main" branch, a pull request branch forked from it, then an unrelated
-# commit landing on "main" AFTER the fork, the same shape #1405 landing after #1416 branched. It
+# commit landing on "main" AFTER the fork, the same shape nifeos/nife#1405 landing after nifeos/nife#1416 branched. It
 # points a fake `origin/main` ref at the post-fork "main" tip (no real remote needed; the script
 # under test only ever reads `origin/<base-ref>` and a fallback sha, both of which a local
 # `update-ref` can stand in for) and checks out the pull request branch detached, the same way
 # `actions/checkout` leaves a `pull_request` job's worktree.
 #
-# Every check is a property that mattered in a real failure, either #1416's (1-3) or one of the
-# ways the workflows' scope-check callers reach this script with an argument #1416 never exercised
+# Every check is a property that mattered in a real failure, either nifeos/nife#1416's (1-3) or one of the
+# ways the workflows' scope-check callers reach this script with an argument nifeos/nife#1416 never exercised
 # (4-6: an empty base-ref, the shape a `merge_group` or plain `push` event passes):
 #   1. the merge base resolves to the fork point, not the post-fork "main" tip.
 #   2. a diff against that merge base does NOT include the unrelated commit's file (the bug: a
@@ -58,7 +58,7 @@ git add pr-file
 git commit -q -m "the pull request's own change"
 pr_head="$(git rev-parse HEAD)"
 
-# An unrelated pull request (#1405's shape) merges into main AFTER the fork, adding a dependency
+# An unrelated pull request (nifeos/nife#1405's shape) merges into main AFTER the fork, adding a dependency
 # this pull request never touched.
 git checkout -q main
 echo "toml = \"1.1.6\"" >>README
