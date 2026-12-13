@@ -270,6 +270,8 @@ fn a_std_image_is_refused_for_each_thing_its_layout_cannot_hold() {
 /// **Vouched bytes asking for the network get it** (decision 339): the digest that
 /// vouched covers the note, so the vouch grants what the note asks, native or `std`. Unvouched
 /// bytes that ask still run, granted nothing, since §219 says their note is not asked.
+///
+/// Falsification: replayable `crates/program_table/falsifications/image.tests.vouched_bytes_asking_for_the_network_get_it.patch`
 #[test]
 fn vouched_bytes_asking_for_the_network_get_it() {
     let std = Manifest {
