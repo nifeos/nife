@@ -100,7 +100,7 @@ Full rows: [analysis-and-supply-chain.md](https://github.com/nifeos/record/blob/
 |---|---|
 | `script/vendor-verify` | Each `vendor/*.pin` tree is the published tarball plus its patch. |
 | `script/vendor-watch` | What upstream has done since each pin. |
-| `script/supply-chain` | cargo-deny over each workspace, then `vendor-verify`. |
+| `script/supply-chain` | cargo-deny over each workspace through crate-workflows' vendored `helpers/deny-each-lockfile.sh`, then `vendor-verify`. |
 | `script/fuzz` | Coverage-guided fuzzing of the byte parsers. |
 | `script/fuzz-status [--host]` | Is the continuous fuzz working? |
 | `script/undefined-behavior-check` | The host-logic tests under Miri. |
