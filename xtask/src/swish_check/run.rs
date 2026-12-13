@@ -73,9 +73,10 @@ pub(super) enum Probe {
     /// Name: provisional, minted 2026-12-12 (UTC) by lane/boot-memory-not-stranded.
     WindowImage,
     /// `--fault-relay`: a job inside `swish -c` traps on purpose (`job_sleeper` with a wait too long
-    /// to count), and the boot must show exactly one kernel kill, the fault sentence printed by the
-    /// child, the line's failure, and a prompt that answers the next line (milestone 52 (subshells
-    /// without `fork`), nifeos/nife#4772). One boot, its own script. No kernel or program feature:
+    /// to count, its output redirected to a file, so that the progenitor builds it and the
+    /// undertaker reports it), and the boot must show exactly one kernel kill, the fault sentence
+    /// printed by the child, the line's failure, and a prompt that answers the next line
+    /// (milestone 52 (subshells without `fork`), nifeos/nife#4772). One boot, its own script. No kernel or program feature:
     /// the trap is the fixture's own.
     ///
     /// Name: provisional, minted 2026-12-13 (UTC) by lane/swish-check-fault-relay.

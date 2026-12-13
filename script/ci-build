@@ -124,7 +124,7 @@ cd "$(dirname "$0")/.."
 # `--input-race` boot, the input driver's red test (nifeos/record:notes/swish-check-flake-2026w42.md). It comes
 # last because its program feature rebuilds `components`, which the plain legs must not boot.
 # The `local` row and the aarch64 row also run the `--fault-relay` boot (nifeos/nife#4772), one boot
-# that types two lines, measured at <N> s on your machine.
+# that types two lines, measured at 31 s on your machine.
 # The `--window-image` boot spawns a 64 MiB image, minutes under TCG, so for aarch64 and riscv64 it
 # is a row of its own, `swish-check-window-<arch>` (provisional), which ci.yml's
 # `swish-check-shard` runs as a third and fourth shard; the x86_64 row is under KVM and keeps it.

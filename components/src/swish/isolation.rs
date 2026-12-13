@@ -163,9 +163,11 @@ fn send_request(nav: &Nav, line: &[u8], name: &[u8]) -> Option<(Argv, Argv)> {
 }
 
 /// **Wait for the child's own word, relaying a fault on the way**, and return it: a
-/// `swish::Status` code ([`spawn_protocol::is_shell_child_answer`]). `script/swish-check
-/// --fault-relay` gates the relay: a job inside the child traps on purpose, and the child must
-/// print the fault and fail its line.
+/// `swish::Status` code ([`spawn_protocol::is_shell_child_answer`]). Only a job the progenitor
+/// builds (a redirection, a pipeline stage, a program that answers in a word or runs by its path)
+/// reaches the relay; a job the child holds reports its own death to the child.
+/// `script/swish-check --fault-relay` gates the relay with a redirected job that traps on purpose:
+/// without the relay the child waits for ever and the prompt never comes back.
 fn wait_for_child() -> u64 {
     // The service sends the child's result endpoint once the child starts (`SHELL_CHILD_STARTED`),
     // and a fault the undertaker reports here meanwhile, most likely the child's job's, is sent on
