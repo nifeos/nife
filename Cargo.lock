@@ -240,7 +240,6 @@ dependencies = [
  "installed_programs",
  "jh7110_audio_output",
  "jh7110_clock_and_reset",
- "jh7110_clock_and_reset_contract",
  "jh7110_clock_and_reset_devices",
  "jh7110_entropy",
  "jiff",
@@ -775,10 +774,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "91e3d96cb60addb19be1ea81a4b8483dcb5e80fe68fe3fb7dc58675a8b412e70"
 
 [[package]]
-name = "jh7110_clock_and_reset_contract"
-version = "0.1.0"
-
-[[package]]
 name = "jh7110_clock_and_reset_devices"
 version = "0.1.0"
 dependencies = [
@@ -876,7 +871,6 @@ dependencies = [
  "intrusive_queue",
  "jh7110_audio_output",
  "jh7110_clock_and_reset",
- "jh7110_clock_and_reset_contract",
  "jh7110_entropy",
  "jh7110_pci_express",
  "jh7110_watchdog",
@@ -1078,7 +1072,7 @@ dependencies = [
 [[package]]
 name = "moho_abi"
 version = "0.1.0-pre.2"
-source = "git+https://github.com/nifeos/moho_abi?rev=a2bfe3e058c533f8bb0bfeedac98a8ab8ee0367f#a2bfe3e058c533f8bb0bfeedac98a8ab8ee0367f"
+source = "git+https://github.com/nifeos/moho_abi?rev=a910bfad8d944696e3c938626960923bfa68efa3#a910bfad8d944696e3c938626960923bfa68efa3"
 dependencies = [
  "memory_address_kinds",
 ]
@@ -1522,7 +1516,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 [[package]]
 name = "subtree_scope"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/subtree_scope?rev=899b95fb331b4b37ca536fd71f886070e9797f2e#899b95fb331b4b37ca536fd71f886070e9797f2e"
+source = "git+https://github.com/nifeos/subtree_scope?rev=fbd0ad3b6a32181647eb80e09ccc4cc1c27cae69#fbd0ad3b6a32181647eb80e09ccc4cc1c27cae69"
 dependencies = [
  "moho_abi",
 ]
