@@ -1256,6 +1256,8 @@ dependencies = [
  "caretaker_start_conventions",
  "file_system_fixture",
  "grant_plan",
+ "machine_statistics_contract",
+ "memory_address_kinds",
  "moho_abi",
  "primitive_benchmark_contract",
  "std_runtime_contract",

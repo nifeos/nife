@@ -37,6 +37,9 @@ pub use crate::isolated_child::{
     shell_child_region_label, shell_child_region_word, shell_request_badge, shell_request_label,
     shell_status_badge, shell_status_label,
 };
+/// **The session ledger page's layout**, which lives in [`crate::ledger_page`] and is re-exported here so
+/// a caller reads the protocol in one place, as it does [`crate::isolated_child`]'s words.
+pub use crate::ledger_page;
 
 /// The interruptible bit, packed into the high half of the page-count word so one `SEND` still
 /// carries the whole request. `mem_pages` is a small count (`memory_grant_depleter`'s ceiling is
