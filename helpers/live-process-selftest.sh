@@ -27,7 +27,7 @@ until ps -o stat= -p "$running" 2>/dev/null | grep -q '^T'; do
 done
 process_is_live "$running" || fail "a stopped process is not live"
 kill -9 "$running"
-wait "$running" || :
+wait "$running" 2>/dev/null || :
 
 # One that has exited and been reaped is not live.
 if process_is_live "$running"; then fail "a reaped process is live"; fi
@@ -51,7 +51,7 @@ until ps -o stat= -p "$zombie" 2>/dev/null | grep -q '^Z'; do
 done
 if process_is_live "$zombie"; then fail "a zombie is live"; fi
 kill -9 "$holder"
-wait "$holder" || :
+wait "$holder" 2>/dev/null || :
 
 # The bounded wait gives up on only one that has ended.
 sh -c 'sleep 1' &
@@ -69,7 +69,7 @@ process_is_live_after 1 "$long" || fail "a process that outlives the bound is no
 elapsed=$(($(date +%s) - before))
 { [ "$elapsed" -ge 1 ] && [ "$elapsed" -lt 10 ]; } || fail "the bound of 1 s took $elapsed s"
 kill -9 "$long"
-wait "$long" || :
+wait "$long" 2>/dev/null || :
 
 # A `ps` that fails, having printed a table, is a failure to tell, not "no process": the status is
 # the only way to see it, since the table it printed names the pid.
