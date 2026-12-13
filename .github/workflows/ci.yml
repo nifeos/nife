@@ -203,7 +203,7 @@ concurrency:
 # **Every job below has a wall-time budget of 20 minutes** (milestone 721 (each merge-group CI job
 # has a 20-minute budget), provisional; calef ruled
 # the number 2026-10-03 UTC). The first step records the start and the last, `if: always()`, runs
-# `helpers/job-budget.py check`, which warns at 15 minutes and fails above 20 unless
+# `vendor/crate-workflows/helpers/job_budget.py check`, which warns at 15 minutes and fails above 20 unless
 # `.github/ci-job-budgets` raises that job's budget with a reason. `timeout-minutes` is at most the
 # budget plus five. The reason is 2026-09-30: the long job sat at its 45-minute bound 29 times and
 # only notes landed for 18 hours, because raising a bound was one line that cost nothing.
@@ -410,12 +410,12 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
         run: |
           # The base, resolved exactly as the scope checks this replaced resolved it.
-          # `helpers/scope-merge-base.sh` (its header has #1416) takes the merge base against the
+          # `vendor/crate-workflows/helpers/scope-merge-base.sh` (its header has #1416) takes the merge base against the
           # base branch's current tip rather than the payload's possibly stale base.sha. In a merge
           # group the payload's `merge_group.base_sha` is the base branch under the whole group, so
           # the diff is every queued pull request's changes at once: the group is prose-only only if
           # every pull request in it is.
-          base="$(helpers/scope-merge-base.sh \
+          base="$(sh vendor/crate-workflows/helpers/scope-merge-base.sh \
               "$BASE_REF" \
               "$BASE_SHA" 2>/dev/null || true)"
           # A dispatched run has no event base, and `HEAD~1` alone scoped it to the newest commit:
@@ -439,7 +439,7 @@ jobs:
         run: python3 helpers/full_ci.py decide
       - name: Check the job's wall time against its budget
         if: always()
-        run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+        run: python3 vendor/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
 
   # **On every push to `main`, `main` holds the QEMU and riscv64 Kani caches for the tree as it now
   # is** (milestone 870 (main keeps its CI caches warm), provisional; the job id and name are
@@ -530,7 +530,7 @@ jobs:
         run: script/verify-riscv64 --build-only
       - name: Check the job's wall time against its budget
         if: always()
-        run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+        run: python3 vendor/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
 
   # **Three shards and an aggregate, because two runners ran out of budget** (issue #3081, 2026-11-02
   # UTC, then #4571, #4609 and #4668, 2026-12-10). The first cut was one job of eighteen targets at
@@ -607,7 +607,7 @@ jobs:
     # shrunk with the workload.
     # 25 minutes is the 20-minute budget plus margin (calef, 2026-10-03
     # UTC). Any derivation above that argues for a longer bound predates it and describes a job
-    # that no longer fits; `helpers/job-budget.py` is the rule and `script/lint` holds it.
+    # that no longer fits; `vendor/crate-workflows/helpers/job_budget.py` is the rule and `script/lint` holds it.
     timeout-minutes: 25
     steps:
       - name: Start the job wall-time clock
@@ -701,7 +701,7 @@ jobs:
           path: target/hang-evidence/
       - name: Check the job's wall time against its budget
         if: always()
-        run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+        run: python3 vendor/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
 
   # **The heavy gates run only in the merge queue** (provisional, ruled 2026-11-03 UTC;
   # nifeos/record:notes/merge-queue.md lists both sides). A pull request runs the cheap set: rustfmt, `lint`
@@ -769,10 +769,10 @@ jobs:
           path: target/hang-evidence/
       - name: Check the job's wall time against its budget
         if: always()
-        run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+        run: python3 vendor/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
 
   # The name the ruleset requires, kept stable over the shards. It reads one result and boots
-  # nothing, so it runs on the x86_64 pool and has no checkout (helpers/job-budget.py exempts a job
+  # nothing, so it runs on the x86_64 pool and has no checkout (vendor/crate-workflows/helpers/job_budget.py exempts a job
   # without one from the clock steps; the timeout still binds).
   #
   # BUGS: this job, `cpu-matrix` and `fuzz` each wait for a runner of their own once the shards
@@ -879,7 +879,7 @@ jobs:
     # `.github/ci-job-budgets`.
     # 25 minutes is the 20-minute budget plus margin (calef, 2026-10-03
     # UTC). Any derivation above that argues for a longer bound predates it and describes a job
-    # that no longer fits; `helpers/job-budget.py` is the rule and `script/lint` holds it.
+    # that no longer fits; `vendor/crate-workflows/helpers/job_budget.py` is the rule and `script/lint` holds it.
     timeout-minutes: 25
     steps:
       - name: Start the job wall-time clock
@@ -1014,7 +1014,7 @@ jobs:
           path: target/hang-evidence/
       - name: Check the job's wall time against its budget
         if: always()
-        run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+        run: python3 vendor/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
 
   # **The name the ruleset requires, kept stable over the shards**, as `test` does. It keeps the
   # name "three architectures" because the name is a required check in the merge queue ruleset
@@ -1081,7 +1081,7 @@ jobs:
     # rather than being cancelled mid-leg.
     # 25 minutes is the 20-minute budget plus margin (calef, 2026-10-03
     # UTC). Any derivation above that argues for a longer bound predates it and describes a job
-    # that no longer fits; `helpers/job-budget.py` is the rule and `script/lint` holds it.
+    # that no longer fits; `vendor/crate-workflows/helpers/job_budget.py` is the rule and `script/lint` holds it.
     timeout-minutes: 25
     steps:
       - name: Start the job wall-time clock
@@ -1184,7 +1184,7 @@ jobs:
           path: target/hang-evidence/
       - name: Check the job's wall time against its budget
         if: always()
-        run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+        run: python3 vendor/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
 
   # **`rg` walks in parallel, and the kernel counts its threads** (milestone 121, the third gap of
   # calef's amber ruling on fatal risk 1; lane milestone/121-rg-threads, 2026-10-12 UTC; the job id
@@ -1210,7 +1210,7 @@ jobs:
     if: ${{ !cancelled() && needs.gate.outputs.run != 'false' && needs.gate.outputs.prose != 'true' && (github.event_name == 'merge_group' || github.event_name == 'push' || needs.gate.outputs.heavy != 'false') }}
     # 25 minutes is the 20-minute budget plus margin (calef, 2026-10-03
     # UTC). Any derivation above that argues for a longer bound predates it and describes a job
-    # that no longer fits; `helpers/job-budget.py` is the rule and `script/lint` holds it.
+    # that no longer fits; `vendor/crate-workflows/helpers/job_budget.py` is the rule and `script/lint` holds it.
     timeout-minutes: 25
     steps:
       - name: Start the job wall-time clock
@@ -1264,7 +1264,7 @@ jobs:
           path: target/hang-evidence/
       - name: Check the job's wall time against its budget
         if: always()
-        run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+        run: python3 vendor/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
 
   rg-threads-x86_64:
     name: rg-threads-x86_64 (x86_64 under TCG)
@@ -1273,7 +1273,7 @@ jobs:
     if: ${{ !cancelled() && needs.gate.outputs.run != 'false' && needs.gate.outputs.prose != 'true' && (github.event_name == 'merge_group' || github.event_name == 'push' || needs.gate.outputs.heavy != 'false') }}
     # 25 minutes is the 20-minute budget plus margin (calef, 2026-10-03
     # UTC). Any derivation above that argues for a longer bound predates it and describes a job
-    # that no longer fits; `helpers/job-budget.py` is the rule and `script/lint` holds it.
+    # that no longer fits; `vendor/crate-workflows/helpers/job_budget.py` is the rule and `script/lint` holds it.
     timeout-minutes: 25
     steps:
       - name: Start the job wall-time clock
@@ -1327,7 +1327,7 @@ jobs:
           path: target/hang-evidence/
       - name: Check the job's wall time against its budget
         if: always()
-        run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+        run: python3 vendor/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
 
   # The QEMU leg of milestone 190 (ext4, read and write): `ext4_server` reads and writes a drive
   # Linux formatted, on each architecture, and Linux's tools judge it afterwards. Each leg runs
@@ -1349,7 +1349,7 @@ jobs:
     needs: gate
     if: ${{ !cancelled() && needs.gate.outputs.run != 'false' && needs.gate.outputs.prose != 'true' && (github.event_name == 'merge_group' || github.event_name == 'push' || needs.gate.outputs.heavy != 'false') }}
     # 25 minutes is the 20-minute budget plus margin (calef, 2026-10-03 UTC);
-    # `helpers/job-budget.py` is the rule and `script/lint` holds it.
+    # `vendor/crate-workflows/helpers/job_budget.py` is the rule and `script/lint` holds it.
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -1410,7 +1410,7 @@ jobs:
           path: target/hang-evidence/
       - name: Check the job's wall time against its budget
         if: always()
-        run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+        run: python3 vendor/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
 
   boot-check:
     name: boot-check (the default kernels' interactive boot)
@@ -1424,7 +1424,7 @@ jobs:
     # 32 at worst. 45 is the chained job's bound kept for headroom beyond that.
     # 25 minutes is the 20-minute budget plus margin (calef, 2026-10-03
     # UTC). Any derivation above that argues for a longer bound predates it and describes a job
-    # that no longer fits; `helpers/job-budget.py` is the rule and `script/lint` holds it.
+    # that no longer fits; `vendor/crate-workflows/helpers/job_budget.py` is the rule and `script/lint` holds it.
     timeout-minutes: 25
     steps:
       - name: Start the job wall-time clock
@@ -1546,7 +1546,7 @@ jobs:
           path: target/hang-evidence/
       - name: Check the job's wall time against its budget
         if: always()
-        run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+        run: python3 vendor/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
 
   # **The image composed from packages, booted to the shell** (milestone 909 (basalt composes the
   # bootable image from its packages)). Until this job, every image nife booted in CI was packed
@@ -1572,7 +1572,7 @@ jobs:
     needs: gate
     if: ${{ !cancelled() && needs.gate.outputs.run != 'false' && needs.gate.outputs.prose != 'true' && (github.event_name == 'merge_group' || github.event_name == 'push' || needs.gate.outputs.heavy != 'false') }}
     # A hung kernel means QEMU never exits and the runner would block until the 6-hour default.
-    # Fail loudly instead. This is the 20-minute budget plus `helpers/job-budget.py`'s margin. The
+    # Fail loudly instead. This is the 20-minute budget plus `vendor/crate-workflows/helpers/job_budget.py`'s margin. The
     # job took 2.4 to 2.7 minutes in the queue before it ran the shell's check; with the check and
     # basalt's build the same work took 7.7 minutes on a warm local machine (basalt's build 2.1, the
     # row 5.6, 2026-12-02 UTC),
@@ -1671,7 +1671,7 @@ jobs:
           path: target/hang-evidence/
       - name: Check the job's wall time against its budget
         if: always()
-        run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+        run: python3 vendor/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
 
   # **Two shards and an aggregate, because one runner ran out of budget** (lane/cpu-matrix-budget,
   # 2026-10-06 UTC). Measured on 31 green merge-group runs from 2026-09-20 to 2026-10-06: the job's
@@ -1744,7 +1744,7 @@ jobs:
     # rather than sit on the runner's 6-hour default, the same reason the test job has one.
     # 25 minutes is the 20-minute budget plus margin (calef, 2026-10-03
     # UTC). Any derivation above that argues for a longer bound predates it and describes a job
-    # that no longer fits; `helpers/job-budget.py` is the rule and `script/lint` holds it.
+    # that no longer fits; `vendor/crate-workflows/helpers/job_budget.py` is the rule and `script/lint` holds it.
     timeout-minutes: 25
     steps:
       - name: Start the job wall-time clock
@@ -1843,10 +1843,10 @@ jobs:
           path: target/hang-evidence/
       - name: Check the job's wall time against its budget
         if: always()
-        run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+        run: python3 vendor/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
 
   # The name the ruleset requires, kept stable over the shards. It reads one result and boots
-  # nothing, so it runs on the x86_64 pool and has no checkout (helpers/job-budget.py exempts a job
+  # nothing, so it runs on the x86_64 pool and has no checkout (vendor/crate-workflows/helpers/job_budget.py exempts a job
   # without one from the clock steps; the timeout still binds).
   cpu-matrix:
     name: cpu matrix (riscv64 across QEMU CPU models)
@@ -1878,7 +1878,7 @@ jobs:
     # Two soaks that wait on the wall clock (about six minutes together) plus two kernel builds.
     # 25 minutes is the 20-minute budget plus margin (calef, 2026-10-03
     # UTC). Any derivation above that argues for a longer bound predates it and describes a job
-    # that no longer fits; `helpers/job-budget.py` is the rule and `script/lint` holds it.
+    # that no longer fits; `vendor/crate-workflows/helpers/job_budget.py` is the rule and `script/lint` holds it.
     timeout-minutes: 25
     steps:
       - name: Start the job wall-time clock
@@ -1920,7 +1920,7 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
         run: |
           if [ "${{ github.event_name }}" = "push" ]; then echo "needed=true" >> "$GITHUB_OUTPUT"; exit 0; fi
-          base="$(helpers/scope-merge-base.sh \
+          base="$(sh vendor/crate-workflows/helpers/scope-merge-base.sh \
               "$BASE_REF" \
               "$BASE_SHA" 2>/dev/null || true)"
           # A dispatched run has no event base, and `HEAD~1` alone scoped it to the newest commit:
@@ -1972,7 +1972,7 @@ jobs:
           path: target/hang-evidence/
       - name: Check the job's wall time against its budget
         if: always()
-        run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+        run: python3 vendor/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
 
   fmt:
     name: rustfmt
@@ -1983,7 +1983,7 @@ jobs:
     if: ${{ !cancelled() && needs.gate.outputs.run != 'false' && (needs.gate.outputs.prose != 'true' || needs.gate.outputs.comments == 'true') }}
     # 25 minutes is the 20-minute budget plus margin (calef, 2026-10-03
     # UTC). Any derivation above that argues for a longer bound predates it and describes a job
-    # that no longer fits; `helpers/job-budget.py` is the rule and `script/lint` holds it.
+    # that no longer fits; `vendor/crate-workflows/helpers/job_budget.py` is the rule and `script/lint` holds it.
     timeout-minutes: 25
     steps:
       - name: Start the job wall-time clock
@@ -2024,7 +2024,7 @@ jobs:
           path: target/hang-evidence/
       - name: Check the job's wall time against its budget
         if: always()
-        run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+        run: python3 vendor/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
 
   # **Named `lint`, not `clippy`, since 2026-10-08 (UTC).** It runs `script/ci-build lint`: clippy
   # plus the citation, decision, roadmap and prose checks, so a red `clippy` read as a clippy
@@ -2047,7 +2047,7 @@ jobs:
     if: ${{ !cancelled() && (needs.gate.outputs.run != 'false' || needs.gate.outputs.draft == 'true') }}
     # 25 minutes is the 20-minute budget plus margin (calef, 2026-10-03
     # UTC). Any derivation above that argues for a longer bound predates it and describes a job
-    # that no longer fits; `helpers/job-budget.py` is the rule and `script/lint` holds it.
+    # that no longer fits; `vendor/crate-workflows/helpers/job_budget.py` is the rule and `script/lint` holds it.
     timeout-minutes: 25
     steps:
       - name: Start the job wall-time clock
@@ -2211,7 +2211,7 @@ jobs:
           path: target/hang-evidence/
       - name: Check the job's wall time against its budget
         if: always()
-        run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+        run: python3 vendor/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
 
   fastpath-footprint:
     name: fastpath footprint (the IPC path must stay L1i-sized)
@@ -2220,7 +2220,7 @@ jobs:
     if: ${{ !cancelled() && needs.gate.outputs.run != 'false' && needs.gate.outputs.prose != 'true' }}
     # 25 minutes is the 20-minute budget plus margin (calef, 2026-10-03
     # UTC). Any derivation above that argues for a longer bound predates it and describes a job
-    # that no longer fits; `helpers/job-budget.py` is the rule and `script/lint` holds it.
+    # that no longer fits; `vendor/crate-workflows/helpers/job_budget.py` is the rule and `script/lint` holds it.
     timeout-minutes: 25
     steps:
       - name: Start the job wall-time clock
@@ -2262,7 +2262,7 @@ jobs:
           path: target/hang-evidence/
       - name: Check the job's wall time against its budget
         if: always()
-        run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+        run: python3 vendor/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
 
   # A required check, ruled 2026-11-30 (UTC), with no path scope: it runs on every pull request and
   # merge group that changes more than prose, as every other required check does.
@@ -2310,7 +2310,7 @@ jobs:
           path: target/hang-evidence/
       - name: Check the job's wall time against its budget
         if: always()
-        run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+        run: python3 vendor/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
 
   interleavings:
     name: interleavings (loom, every thread interleaving of the atomic protocols)
@@ -2353,7 +2353,7 @@ jobs:
         run: script/interleaving-check
       - name: Check the job's wall time against its budget
         if: always()
-        run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+        run: python3 vendor/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
 
   # Milestone 190 (ext4, read and write) phase 1: what `rsext4` reads from each generated image,
   # against what `debugfs` reads, held to tools/ext4_oracle/expected.txt. The tool and its pinned
@@ -2609,7 +2609,7 @@ jobs:
           path: target/hang-evidence/
       - name: Check the job's wall time against its budget
         if: always()
-        run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+        run: python3 vendor/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
 
   build-is-reproducible:
     name: reproducible build (the same commit builds the same bytes)
@@ -2618,7 +2618,7 @@ jobs:
     if: ${{ !cancelled() && needs.gate.outputs.run != 'false' && needs.gate.outputs.prose != 'true' }}
     # Two cold builds of everything that ships (milestone 1193 (every shipped artifact builds the
     # same bytes twice)): about 4 minutes each on a macOS dev machine with the heavy slot shared.
-    # The limit is the 20-minute job budget plus five (helpers/job-budget.py), so a hung build fails
+    # The limit is the 20-minute job budget plus five (vendor/crate-workflows/helpers/job_budget.py), so a hung build fails
     # loudly rather than sitting on the runner's 6-hour default. No path filter: nearly every
     # source file reaches some shipped artifact, and the prose gate below already skips the rest.
     timeout-minutes: 25
@@ -2663,7 +2663,7 @@ jobs:
           path: target/hang-evidence/
       - name: Check the job's wall time against its budget
         if: always()
-        run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+        run: python3 vendor/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
 
   image-permissions:
     name: image permissions (no kernel image ships a writable-executable segment)
@@ -2672,7 +2672,7 @@ jobs:
     if: ${{ !cancelled() && needs.gate.outputs.run != 'false' && needs.gate.outputs.prose != 'true' }}
     # 25 minutes is the 20-minute budget plus margin (calef, 2026-10-03
     # UTC). Any derivation above that argues for a longer bound predates it and describes a job
-    # that no longer fits; `helpers/job-budget.py` is the rule and `script/lint` holds it.
+    # that no longer fits; `vendor/crate-workflows/helpers/job_budget.py` is the rule and `script/lint` holds it.
     timeout-minutes: 25
     steps:
       - name: Start the job wall-time clock
@@ -2717,7 +2717,7 @@ jobs:
           path: target/hang-evidence/
       - name: Check the job's wall time against its budget
         if: always()
-        run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+        run: python3 vendor/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
 
   stack-frame-check:
     name: stack frames (no frame over a third of a thread stack)
@@ -2726,7 +2726,7 @@ jobs:
     if: ${{ !cancelled() && needs.gate.outputs.run != 'false' && needs.gate.outputs.prose != 'true' }}
     # 25 minutes is the 20-minute budget plus margin (calef, 2026-10-03
     # UTC). Any derivation above that argues for a longer bound predates it and describes a job
-    # that no longer fits; `helpers/job-budget.py` is the rule and `script/lint` holds it.
+    # that no longer fits; `vendor/crate-workflows/helpers/job_budget.py` is the rule and `script/lint` holds it.
     timeout-minutes: 25
     steps:
       - name: Start the job wall-time clock
@@ -2783,7 +2783,7 @@ jobs:
           path: target/hang-evidence/
       - name: Check the job's wall time against its budget
         if: always()
-        run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+        run: python3 vendor/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
 
   crate-probes:
     name: crate probes (fifty crates.io crates build against nife std)
@@ -2794,7 +2794,7 @@ jobs:
     if: ${{ !cancelled() && needs.gate.outputs.run != 'false' && needs.gate.outputs.prose != 'true' }}
     # 25 minutes is the 20-minute budget plus margin (calef, 2026-10-03
     # UTC). Any derivation above that argues for a longer bound predates it and describes a job
-    # that no longer fits; `helpers/job-budget.py` is the rule and `script/lint` holds it.
+    # that no longer fits; `vendor/crate-workflows/helpers/job_budget.py` is the rule and `script/lint` holds it.
     timeout-minutes: 25
     steps:
       - name: Start the job wall-time clock
@@ -2870,7 +2870,7 @@ jobs:
           path: target/hang-evidence/
       - name: Check the job's wall time against its budget
         if: always()
-        run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+        run: python3 vendor/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
 
   bench:
     name: bench (icount regression tripwire)
@@ -2879,7 +2879,7 @@ jobs:
     if: ${{ !cancelled() && needs.gate.outputs.run != 'false' && needs.gate.outputs.prose != 'true' && (github.event_name == 'merge_group' || github.event_name == 'push' || needs.gate.outputs.heavy != 'false') }}
     # 25 minutes is the 20-minute budget plus margin (calef, 2026-10-03
     # UTC). Any derivation above that argues for a longer bound predates it and describes a job
-    # that no longer fits; `helpers/job-budget.py` is the rule and `script/lint` holds it.
+    # that no longer fits; `vendor/crate-workflows/helpers/job_budget.py` is the rule and `script/lint` holds it.
     timeout-minutes: 25
     steps:
       - name: Start the job wall-time clock
@@ -3000,7 +3000,7 @@ jobs:
           path: target/hang-evidence/
       - name: Check the job's wall time against its budget
         if: always()
-        run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+        run: python3 vendor/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
 
   supply-chain:
     name: supply chain (advisories, licences, vendored integrity)
@@ -3066,7 +3066,7 @@ jobs:
           path: target/hang-evidence/
       - name: Check the job's wall time against its budget
         if: always()
-        run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+        run: python3 vendor/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
 
   # **Two shards and an aggregate, because one runner ran out of budget** (issue #3081, 2026-11-02
   # UTC). Eighteen targets at 60 seconds each are 18 minutes of fuzzing, and with the build and the
@@ -3103,7 +3103,7 @@ jobs:
     # compiles the standard library with the sanitizer on the first run of the day.
     # 25 minutes is the 20-minute budget plus margin (calef, 2026-10-03
     # UTC). Any derivation above that argues for a longer bound predates it and describes a job
-    # that no longer fits; `helpers/job-budget.py` is the rule and `script/lint` holds it.
+    # that no longer fits; `vendor/crate-workflows/helpers/job_budget.py` is the rule and `script/lint` holds it.
     timeout-minutes: 25
     steps:
       - name: Start the job wall-time clock
@@ -3194,7 +3194,7 @@ jobs:
           path: target/hang-evidence/
       - name: Check the job's wall time against its budget
         if: always()
-        run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+        run: python3 vendor/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
 
   # The name the ruleset requires, kept stable over the legs; the `fuzz` job below says why it has
   # no checkout.
@@ -3216,7 +3216,7 @@ jobs:
           fi
 
   # The name the ruleset requires, kept stable over the shards. It reads one result and runs
-  # nothing, so it runs on the x86_64 pool and has no checkout (helpers/job-budget.py exempts a job
+  # nothing, so it runs on the x86_64 pool and has no checkout (vendor/crate-workflows/helpers/job_budget.py exempts a job
   # without one from the clock steps; the timeout still binds).
   fuzz:
     name: fuzz (parsers, 60s per target)
@@ -3247,7 +3247,7 @@ jobs:
     if: ${{ !cancelled() && needs.gate.outputs.run != 'false' && needs.gate.outputs.prose != 'true' }}
     # 25 minutes is the 20-minute budget plus margin (calef, 2026-10-03
     # UTC). Any derivation above that argues for a longer bound predates it and describes a job
-    # that no longer fits; `helpers/job-budget.py` is the rule and `script/lint` holds it.
+    # that no longer fits; `vendor/crate-workflows/helpers/job_budget.py` is the rule and `script/lint` holds it.
     timeout-minutes: 25
     steps:
       - name: Start the job wall-time clock
@@ -3314,4 +3314,4 @@ jobs:
           path: target/hang-evidence/
       - name: Check the job's wall time against its budget
         if: always()
-        run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+        run: python3 vendor/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"

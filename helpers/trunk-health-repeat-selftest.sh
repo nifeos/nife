@@ -36,7 +36,7 @@
 set -eu
 me="trunk-health-repeat-selftest"
 
-# A watcher script may run under an exported GIT_DIR (helpers/scope-merge-base-selftest.sh has the
+# A watcher script may run under an exported GIT_DIR (vendor/crate-workflows/helpers/scope-merge-base-selftest.sh has the
 # 2026-10-03 incident); clear it so every git call reaches the stubs below.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_CONFIG_PARAMETERS
 

@@ -16,8 +16,8 @@ use super::*;
 impl Service<'_> {
     /// **Build and start the isolated child shell `swish -c` asks for** (milestone 52, DECISIONS
     /// §160 (what a subshell copies)), and answer its parent nothing: the child's own status is the
-    /// parent's answer, and a child reaped without one is answered by
-    /// [`SpawnEndpoint::reaped`].
+    /// parent's answer, sent at the child's reap ([`SpawnEndpoint::reaped`]), and a child reaped
+    /// without one is answered [`spawn_protocol::SHELL_CHILD_FAILED`].
     ///
     /// The child is built from this service's holdings, not from a manifest: its directory is a
     /// caretaker descended from the tree root to the directory its parent stood in, its result
@@ -84,10 +84,12 @@ impl Service<'_> {
         // `false` here is answered rather than asserted, because a trap would take the prompt down.
         // The boot shell holds every passable authority, so the set it sends is the child's set; a
         // nested parent would be intersected here.
-        if !self
-            .spawn
-            .hold_child(label, request.answer, below_root, words.1.2)
-        {
+        if !self.spawn.hold_child(
+            label,
+            (request.answer, request.badge),
+            below_root,
+            words.1.2,
+        ) {
             self.refuse_shell_child(request, NO_ROOM_FOR_A_SHELL);
             return;
         }
@@ -125,16 +127,29 @@ impl Service<'_> {
         // `WRITE` alone, with `SHELL_CHILD_STARTED`, so the parent can relay a fault the undertaker
         // reports on the parent's endpoint. The parent is parked on that endpoint, having sent the
         // whole request, and the copy is a derivation of ours, gone with the child's region.
-        let _ = user_mode_runtime::send_capability(
+        let sent = user_mode_runtime::send_capability(
             request.answer,
             inner,
             moho_abi::rights::WRITE,
             spawn_protocol::SHELL_CHILD_STARTED,
         );
-        // **The region's capability leaves our table and the child keeps its pages**: a job's
-        // region is the same (milestone 933 (every job is built the way a supervised job is)), and
-        // the reap that ends the child's last object is
-        // what returns them.
+        self.say_lost_send(sent, b"result endpoint");
+        // **The child's region, to its parent** (nifeos/nife#4774, ruled 2026-12-12 (UTC)): `WRITE`,
+        // the one right `DESTROY` takes, with the child's label in the word, so a `^C` at the
+        // parent's prompt can end a child that never ends and then release the label, which this
+        // service answers `SHELL_CHILD_FAILED` for at the reap. Sent rather than split from the
+        // parent's own budget, because only this service reads the image and knows how large the
+        // region is. Our copy goes next, so the capability moves to the party that asked for the
+        // child and is not multiplied: a held job's region is the parent's in the same way
+        // (milestone 933 (every job is built the way a supervised job is)). A parent whose table
+        // is full takes the word without it, and its `^C` cannot end the child.
+        let sent = user_mode_runtime::send_capability(
+            request.answer,
+            region,
+            moho_abi::rights::WRITE,
+            spawn_protocol::shell_child_region_word(label),
+        );
+        self.say_lost_send(sent, b"region");
         capability_delete(region);
     }
 
@@ -256,6 +271,32 @@ impl Service<'_> {
     fn refuse_shell_child(&self, request: &Request, why: &[u8]) {
         self.say_refusal(why);
         send(request.answer, spawn_protocol::SHELL_CHILD_FAILED, 0, 0);
+    }
+
+    /// **Say that a capability for a running child did not reach its parent**: `what` names it and
+    /// `sent` is the send's answer, said with the error's number when it is negative. The child
+    /// runs either way, but its parent cannot relay a fault to it (the result endpoint) or end it on
+    /// `^C` (the region), and nothing else would say so (nifeos/nife#4780).
+    ///
+    /// Name: provisional, minted 2026-12-12 (UTC) by lane/swish-c-interrupt.
+    fn say_lost_send(&self, sent: i64, what: &[u8]) {
+        if sent >= 0 {
+            return;
+        }
+        let mut line = [0u8; 128];
+        let mut n = 0;
+        for part in [
+            b"  swish -c: the child shell's ".as_slice(),
+            what,
+            b" did not reach its parent (error -".as_slice(),
+        ] {
+            line[n..n + part.len()].copy_from_slice(part);
+            n += part.len();
+        }
+        n += super::children::render_decimal(sent.unsigned_abs(), &mut line[n..]);
+        line[n..n + 2].copy_from_slice(b")\n");
+        n += 2;
+        self.say_refusal(&line[..n]);
     }
 
     /// **Say why an isolated child was not built**, on the terminal's sink, on the line the parent

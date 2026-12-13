@@ -67,6 +67,15 @@ pub(super) struct Channels {
         reason = "held for the broker that will lend it; nothing hands it out yet"
     )]
     pub(super) remainder_pool: Option<u64>,
+    /// **The console session's arena** (fork 3 A of nifeos/nife#4824): the progenitor's copy of the
+    /// shell's budget. What the console has charged is this region's `COMMITTED` watermark, and
+    /// [`grant_region`](Service::grant_region) splits each job's region from it. Until J6 the
+    /// shell also splits from its own copy.
+    pub(super) console_arena: u64,
+    /// **The session ledger**: each root session's ceiling, resolved at boot from
+    /// [`ROOT_CEILINGS`] and checked against the pool. A request is admitted against it
+    /// ([`SessionLedger::admit`]).
+    pub(super) session_ledger: SessionLedger,
     /// READ on the wall clock, endowed to a child whose manifest declares one (DECISIONS §43).
     pub(super) clock_page: u64,
     /// READ on the inert-configuration page, endowed to a child whose manifest declares
@@ -472,8 +481,9 @@ impl Service<'_> {
         // again by a launch, which a session still held refuses.
         self.c.screen.retire_ended_session();
         // **An isolated child's last word** (milestone 52): its status, which is its parent's
-        // answer. Asked first, because it is a whole request in one message: the child sends it and
-        // exits, and nothing else it sends wears this badge.
+        // answer once the child is reaped (nifeos/nife#4785). Asked first, because it is a whole
+        // request in one message: the child sends it and exits, and nothing else it sends wears
+        // this badge.
         if let Some(label) = spawn_protocol::shell_status_label(badge) {
             self.spawn.child_status(label, w0);
             return;
@@ -499,9 +509,12 @@ impl Service<'_> {
             self.spawn.reaped(label);
             return;
         }
-        // An isolated child's request is answered where that child reads, not on the endpoint its
-        // parent is waiting on (milestone 52).
-        let answering = self.spawn.answer_for(badge, result_ep).unwrap_or(result_ep);
+        // A shell asks for a job's region (nifeos/nife#4784, J5): a whole request in its first
+        // message, answered from the console's arena.
+        if let Some(pages) = spawn_protocol::region_request_pages(w0, w2) {
+            self.grant_region(badge, pages);
+            return;
+        }
         // An edit to the installed-programs table, not a spawn: asked first, because under this bit
         // no other bit of word 2 means anything.
         if let Some(verb) = spawn_protocol::activation(w1, w2) {
@@ -517,7 +530,9 @@ impl Service<'_> {
                     0,
                     0,
                 );
-                send(answering, r0, r1, r2);
+                // Where that child reads, not the endpoint its parent waits on (milestone 52), and
+                // asked once the request is drained: a parent's release meanwhile leaves no route.
+                send(self.spawn.answer_to(badge, result_ep), r0, r1, r2);
                 return;
             }
             let answer = activate(
@@ -540,7 +555,7 @@ impl Service<'_> {
             );
             // Only a vouch arrives here, and a vouch's answer names no member and no holder.
             let (r0, r1, r2) = spawn_protocol::activation_reply(answer.status, answer.live, 0);
-            send(answering, r0, r1, r2);
+            send(result_ep, r0, r1, r2);
             return;
         }
         let req = self.read_request((w0, w1, w2), badge);
@@ -572,12 +587,10 @@ impl Service<'_> {
             return;
         }
         // **What only the owner's console is given** (DECISIONS §221 (the boot prompt is the
-        // owner's console), milestone 52): a graphical terminal session, and a program whose
-        // manifest declares the console's input. Each reaches the keyboard the person types on,
-        // which a child's parent did not hold for it. Refused before anything is laid or built.
-        if spawn_protocol::shell_request_label(req.badge).is_some()
-            && (req.graphical() || req.prog.is_some_and(|p| p.manifest().console_input))
-        {
+        // owner's console), milestone 52): a graphical terminal session, refused a child before
+        // anything is laid or built. A program whose manifest declares the console's input is
+        // refused below, once the line's verb has narrowed the manifest.
+        if spawn_protocol::refuses_the_owners_console(req.badge, req.graphical(), None) {
             send(req.answer, spawn_protocol::SPAWN_NOT_IN_A_CHILD, 0, 0);
             return;
         }
@@ -603,6 +616,15 @@ impl Service<'_> {
                 .map(Buildable::Parsed)
         };
 
+        // **And a program whose manifest, narrowed by the line's verb, declares the console's
+        // input** (DECISIONS §221): it would reach the keyboard the person types on, which a
+        // child's parent did not hold for it. The manifest is the one the grant reads
+        // ([`Service::console_input`]), so a verb that drops console input is not refused for it
+        // (nifeos/nife#4773). Nothing is built.
+        if spawn_protocol::refuses_the_owners_console(req.badge, false, job.manifest.as_ref()) {
+            send(req.answer, spawn_protocol::SPAWN_NOT_IN_A_CHILD, 0, 0);
+            return;
+        }
         // **A child holds only what its parent passed** (`swish -c --pass`, milestone 52 (subshells
         // without `fork`), ruled 2026-12-12 (UTC), nifeos/nife#4771): a declared authority outside
         // that set is refused, naming the first, before anything is built; a passed one is granted
@@ -682,9 +704,9 @@ impl Service<'_> {
             receive(run_unvouched);
             true
         };
-        let answer = spawn
-            .answer_for(badge, self.c.result_ep)
-            .unwrap_or(self.c.result_ep);
+        // Asked after every receive: a child's request its parent released meanwhile has no
+        // route, and is answered nowhere rather than on the parent's endpoint.
+        let answer = spawn.answer_to(badge, self.c.result_ep);
         Request {
             w0,
             badge,

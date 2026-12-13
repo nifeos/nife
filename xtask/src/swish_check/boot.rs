@@ -603,6 +603,7 @@ fn transcript_failures(leg: &Leg, console: &Console, failed: &mut Vec<String>) -
     failed.extend(stack_gauge_failures(arch, &console.gauges, &filtered));
     failed.extend(job_pool_failure(&filtered));
     failed.extend(held_cycles_failure(&filtered));
+    failed.extend(child_cycles_slot_failure(&console.gauges, &filtered));
     failed.extend(flood_failure(arch, &console.raw));
     whole
 }
@@ -1152,7 +1153,7 @@ fn boot_claim_failures((arch, x86): (&str, bool), now: &dyn Fn() -> String) -> V
     // entropy on x86_64 and aarch64: RDSEED and RNDRRS)). A missing marker means only a missing
     // marker; the complaint names the string, never a capability state.
     // Why each claim is shaped so: nifeos/record:notes/swish-check-boot.md.
-    let claims: [(&str, &str, &str); 5] = [
+    let claims: [(&str, &str, &str); 6] = [
         (
             "giving the construction budget away",
             "construction budget dropped; retype answers NoSuchSlot",
@@ -1164,6 +1165,14 @@ fn boot_claim_failures((arch, x86): (&str, bool), now: &dyn Fn() -> String) -> V
             "keeping every page of its root",
             "pages kept; nothing stranded",
             "pages STRANDED",
+        ),
+        // Every boot says its session ceilings, and a table over the pool halts the boot with the
+        // negative sentence. The boot announces no shell budget figure to compare the console's
+        // against, so only the line's presence is required.
+        (
+            "its session ceilings",
+            SESSION_CEILINGS_POSITIVE,
+            SESSION_CEILINGS_NEGATIVE,
         ),
         (
             "measuring the programs it loads",
@@ -1279,6 +1288,7 @@ fn type_script<'s>(
             failed.push(format!(
                 "the prompt never came back to take `{line}`; the line before it did not finish"
             ));
+            ask_what_it_waits_for(previous, console, stdin);
             break;
         }
         if let Some((prev, typed)) = previous {
@@ -1301,6 +1311,27 @@ fn type_script<'s>(
         took.push((prev, typed.elapsed()));
     }
     took
+}
+
+/// **Press `^C` once more under an interrupted line whose prompt never came back**, and give the
+/// shell a few seconds to say what it still waits for, so the transcript this failure prints shows
+/// it. A shell that says nothing is stuck outside its wait (nifeos/nife#4780, whose merge groups
+/// lost the prompt after `swish -c`'s `^C`).
+fn ask_what_it_waits_for(
+    previous: Option<(&str, Instant)>,
+    console: &Console,
+    stdin: &mut std::process::ChildStdin,
+) {
+    let Some((line, _)) = previous else {
+        return;
+    };
+    if !SWISH_CHECK_INTERRUPTED.contains(&line) {
+        return;
+    }
+    let at = console.mark();
+    if stdin.write_all(&[0x03]).is_ok() && stdin.flush().is_ok() {
+        let _ = console.wait_after(at, "^C again", 5);
+    }
 }
 
 /// **How long `line` may run, typed to prompt-back.** `rg`'s lines ([`RG_LINE_SECONDS`],
@@ -1385,6 +1416,14 @@ fn type_one_line(
             return Err(format!(
                 "`{line}` never said it was running under supervision ({SWISH_CHECK_RUNNING:?})"
             ));
+        }
+        // A line whose `^C` comes late waits for the job's cue, then the pause, so the parent has
+        // seen many beats end with no `^C` (nifeos/nife#4811).
+        if let Some((_, cue, milliseconds)) = INTERRUPTED_LATE.iter().find(|(l, _, _)| *l == line) {
+            if !console.wait_after(at, cue, line_seconds) {
+                return Err(format!("`{line}` never printed {cue:?}"));
+            }
+            std::thread::sleep(Duration::from_millis(*milliseconds));
         }
         // ETX, the byte a terminal sends for `^C`, with no newline: the line editor acts on
         // it the moment it arrives.
@@ -1758,26 +1797,6 @@ fn job_pool_failure(filtered: &str) -> Option<String> {
              account for. Something left a region behind: memory_regions' \
              `RegionTable::return_to_parent` is where a returned job's pages go back, and \
              nifeos/record:notes/swish-check-flake.md has how this was traced."
-        )
-    })
-}
-
-/// **And a hundred jobs the shell held left its budget as they found it** (milestone 933 (every job
-/// is built the way a supervised job is)). `free`'s `Yours:` row is the shell's budget as
-/// `MemoryRegion::USAGE` sees it, read once before the hundred jobs of `script::CYCLES_BEFORE` and
-/// once after `script::CYCLES_AFTER`; the second may not be larger than the first. `None` when the
-/// script has no such pair, as on a leg that skips it.
-fn held_cycles_failure(filtered: &str) -> Option<String> {
-    let (_, from_before) = filtered.split_once(CYCLES_BEFORE)?;
-    let before = yours_used_kibibytes(from_before)?;
-    let (_, from_after) = from_before.split_once(CYCLES_AFTER)?;
-    let after = yours_used_kibibytes(from_after)?;
-    (after > before).then(|| {
-        format!(
-            "`free` reports {after} KiB of the shell's budget in use after a hundred held jobs, \
-             against {before} KiB before them. Something a held job cost was not given back: its \
-             region (`held::collect`), or the pages a request carried (the argv and name-set pages \
-             `release_argv` returns)."
         )
     })
 }

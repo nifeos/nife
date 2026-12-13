@@ -140,6 +140,13 @@ pub(super) fn run_pipeline(
         return;
     }
 
+    // **Every stage is built from the spawn service's job pool at once, and it holds one `std`
+    // region** (nifeos/nife#4773): a line whose `std` stages the pool cannot hold is refused by the
+    // stage that does not fit, before a file is opened or a stage spawned.
+    if std_stages_past_job_pool(l, &plans[..n], &rows[..n], head_builtin) {
+        return;
+    }
+
     // The files before any process exists, so a line whose file cannot open never half-runs.
     let Some((mut sink, mut source, mut diag_sink)) = open_line_files(nav, l, out, inp, diag_file)
     else {
@@ -240,6 +247,38 @@ pub(super) fn run_pipeline(
     }
     give_back_words(&argvs, &sets, false);
     release_pipeline(region, &pipes[..minted]);
+}
+
+/// **Whether the job pool cannot hold the `std` stages of `plans` at once**, having said which
+/// stage does not fit ([`program_table::first_std_stage_past_job_pool`]). Each stage's region is
+/// counted from its manifest as its own verb narrows it, as the spawn service counts it.
+fn std_stages_past_job_pool(
+    l: Line<'_>,
+    plans: &[Option<Endowment>],
+    rows: &[Option<Program>],
+    head_builtin: bool,
+) -> bool {
+    let mut std_pages = [0u64; line::MAXIMUM_STAGES];
+    for i in 0..plans.len() {
+        let (Some(e), Some(program)) = (plans[i].filter(|_| !(i == 0 && head_builtin)), rows[i])
+        else {
+            continue;
+        };
+        let mut verb = [0u8; moho_abi::grant::MAXIMUM_VERB_BYTES];
+        let verb = grant_plan::line_verb(l.stages()[i], &mut verb);
+        let m = program.narrowed_by_verb(&e.manifest, verb);
+        if matches!(m.startup, moho_abi::grant::StartupContract::Std) {
+            std_pages[i] = program_table::named_std_region_pages(&m);
+        }
+    }
+    let Some((i, left)) = program_table::first_std_stage_past_job_pool(&std_pages[..plans.len()])
+    else {
+        return false;
+    };
+    refused();
+    let name = rows[i].map_or(&b""[..], |p| p.name().as_bytes());
+    swish::write_past_job_pool(name, std_pages[i], left, &mut print);
+    true
 }
 
 /// The screen rendezvous for a screen-narrowed tail, minted only when `needs_screen`. `Err` when

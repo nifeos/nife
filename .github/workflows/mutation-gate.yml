@@ -308,7 +308,7 @@ jobs:
 
       - name: Check the job's wall time against its budget
         if: always()
-        run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+        run: python3 vendor/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
 
   # **The shards: the diff's mutants split N ways, each shard deciding its own survivors.** The
   # verdict is per survivor against the ledger, so a shard can decide its own share completely, and
@@ -325,7 +325,7 @@ jobs:
       needs['mutation-plan'].outputs.shards != ''
     runs-on: ubuntu-26.04-arm
     # 25 minutes is the 20-minute budget plus margin, from milestone 721 (each merge-group CI job
-    # has a 20-minute budget). `helpers/job-budget.py` is the rule and `script/lint` holds it.
+    # has a 20-minute budget). `vendor/crate-workflows/helpers/job_budget.py` is the rule and `script/lint` holds it.
     timeout-minutes: 25
     strategy:
       # One shard failing is a real result about its own mutants; the others are still worth having.
@@ -430,7 +430,7 @@ jobs:
 
       - name: Check the job's wall time against its budget
         if: always()
-        run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+        run: python3 vendor/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
 
   # **The required name lives here and stays a single job with it** (verify.yml, above its jobs,
   # has the trap: a matrix on the required job renames it and the ruleset matches nothing). It

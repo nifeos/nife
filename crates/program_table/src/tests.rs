@@ -405,6 +405,126 @@ fn only_a_status_code_is_a_childs_answer() {
     }
 }
 
+/// **An isolated child's budget is its fixed cost, one `std` region and its headroom** (nifeos/nife#4773,
+/// ruled 2026-12-12 (UTC)): 45 + 384 + 19. Every region a named program is held in fits beside the
+/// fixed cost except an installer verb's, which the child refuses before it splits anything.
+#[test]
+fn an_isolated_child_holds_one_std_job_but_not_an_install() {
+    use isolated_child::*;
+    assert_eq!(SHELL_CHILD_FIXED_PAGES, 45);
+    assert_eq!(SHELL_CHILD_BUDGET_PAGES, 45 + STD_REGION_PAGES + 19);
+    assert_eq!(SHELL_CHILD_BUDGET_PAGES, 448);
+    assert_eq!(SHELL_CHILD_JOB_PAGES, 403);
+    let jig = Program::Jig.manifest();
+    let list = Program::Jig.narrowed_by_verb(&jig, Some(b"list"));
+    let install = Program::Jig.narrowed_by_verb(&jig, Some(b"install"));
+    assert!(fits_in_isolated_child(job_region_pages(&list, false)));
+    assert!(!fits_in_isolated_child(job_region_pages(&install, false)));
+    assert!(fits_in_isolated_child(DIRECTORY_JOB_REGION_PAGES));
+    assert!(fits_in_isolated_child(SHELL_CHILD_JOB_PAGES));
+    assert!(!fits_in_isolated_child(SHELL_CHILD_JOB_PAGES + 1));
+    // A `std` file run by its path pays its image twice, once for its region and once for the
+    // frames it is staged through, so only a tiny one fits.
+    let small = image_region_pages(9, StartupContract::Std, JOB_REGION_PAGES) + 9;
+    let larger = image_region_pages(10, StartupContract::Std, JOB_REGION_PAGES) + 10;
+    assert!(fits_in_isolated_child(small));
+    assert!(!fits_in_isolated_child(larger));
+}
+
+/// **The console refusal reads the manifest the verb narrowed** (nifeos/nife#4777): a child asking
+/// for `jig install`, whose installer carries the console's input, is refused, and `jig list`,
+/// whose verb drops it, is not. A graphical session is refused a child whatever it names, and the
+/// boot shell (badge 0) is refused nothing here.
+#[test]
+fn the_console_is_refused_a_child_by_its_narrowed_manifest() {
+    use isolated_child::*;
+    let child = shell_request_badge(7);
+    let jig = Program::Jig.manifest();
+    let list = Program::Jig.narrowed_by_verb(&jig, Some(b"list"));
+    let install = Program::Jig.narrowed_by_verb(&jig, Some(b"install"));
+    assert!(jig.console_input);
+    assert!(!list.console_input);
+    assert!(install.console_input);
+    assert!(refuses_the_owners_console(child, false, Some(&install)));
+    assert!(!refuses_the_owners_console(child, false, Some(&list)));
+    assert!(!refuses_the_owners_console(child, false, None));
+    assert!(refuses_the_owners_console(child, true, None));
+    assert!(refuses_the_owners_console(child, true, Some(&list)));
+    for (graphical, m) in [(false, Some(&install)), (true, None), (false, Some(&list))] {
+        assert!(!refuses_the_owners_console(0, graphical, m));
+    }
+    assert!(!refuses_the_owners_console(
+        shell_status_badge(7),
+        false,
+        Some(&install)
+    ));
+}
+
+/// **The job pool holds one `std` stage of a pipeline** (nifeos/nife#4773): two `std` regions, or
+/// an installer's, are past it, and the answer names the first stage that does not fit and what the
+/// pool had left for it. Native stages count 0 here. A stage that takes exactly what the pool has
+/// left fits.
+#[test]
+fn a_pipeline_holds_one_std_stage() {
+    let std = STD_REGION_PAGES;
+    assert_eq!(first_std_stage_past_job_pool(&[]), None);
+    assert_eq!(first_std_stage_past_job_pool(&[0, std, 0]), None);
+    assert_eq!(
+        first_std_stage_past_job_pool(&[std, 0, std]),
+        Some((2, JOB_POOL_PAGES - std))
+    );
+    let install_region = named_std_region_pages(&Program::Jig.manifest());
+    assert_eq!(
+        first_std_stage_past_job_pool(&[0, install_region]),
+        Some((1, JOB_POOL_PAGES))
+    );
+    assert_eq!(
+        first_std_stage_past_job_pool(&[JOB_POOL_PAGES - std, std]),
+        None
+    );
+    assert_eq!(first_std_stage_past_job_pool(&[JOB_POOL_PAGES]), None);
+    assert_eq!(
+        first_std_stage_past_job_pool(&[JOB_POOL_PAGES - std, std + 1]),
+        Some((1, std))
+    );
+}
+
+/// **A region word names its child and nothing else does** (nifeos/nife#4774): the label rides in
+/// the low half and comes back out, while a status code, the started word, a faulted job and every
+/// sentinel near `u64::MAX`, whose high bits include the marker's, read as no region word.
+#[test]
+fn a_region_word_carries_its_label_and_nothing_else_is_one() {
+    use isolated_child::*;
+    for label in [0, 1, 7, 0xffff_ffff] {
+        assert_eq!(
+            shell_child_region_label(shell_child_region_word(label)),
+            Some(label)
+        );
+    }
+    assert_eq!(
+        shell_child_region_label(shell_child_region_word(0x1_0000_0003)),
+        Some(3)
+    );
+    for word in [
+        0,
+        SHELL_CHILD_FAILED,
+        2,
+        SHELL_CHILD_STARTED,
+        SPAWN_CHILD_BELOW_ROOT,
+        SPAWN_NOT_IN_A_CHILD,
+        SPAWN_SYNC_NOT_PASSED,
+        spawn_protocol::JOB_FAULTED,
+        u64::MAX,
+        SHELL_REQUEST_BADGE | 5,
+        SHELL_STATUS_BADGE | 5,
+    ] {
+        assert_eq!(shell_child_region_label(word), None, "{word:#x}");
+        assert!(!is_shell_child_answer(shell_child_region_word(
+            word & 0xffff_ffff
+        )));
+    }
+}
+
 /// **A `--pass` list names a set of the eight authorities**, one bit each in the order the service
 /// checks them, and anything else names none.
 #[test]

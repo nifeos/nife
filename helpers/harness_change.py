@@ -208,7 +208,7 @@ def _base_from_env():
     here = os.path.dirname(os.path.abspath(__file__))
     try:
         base = subprocess.run(
-            [os.path.join(here, 'scope-merge-base.sh'),
+            ['sh', os.path.join(here, '..', 'vendor', 'crate-workflows', 'helpers', 'scope-merge-base.sh'),
              os.environ.get('BASE_REF', ''), os.environ.get('BASE_SHA', '')],
             capture_output=True, text=True, timeout=120).stdout.strip()
     except (OSError, subprocess.SubprocessError):
