@@ -155,15 +155,18 @@ fn next_report(report: RendezvousId, what: &str) -> [u64; 5] {
 /// (`components/src/socket_squatter.rs`, `net_stack`'s role 8), holding exactly what an honest
 /// client holds, then tries its page through the front door, each socket operation there, minting
 /// a socket's capability, re-badging its own, and its own socket after closing it. Every one is
-/// refused; the honest exchange then completes, and none of it reaches the squatter's page. The
+/// refused; the honest exchange then completes, and none of it reaches the squatter's page, which
+/// the squatter reads once the test tells it, on its stop endpoint, that the exchange is over. The
 /// name is pass 4's pinned red test's on PR #1798, kept so the record of that escape leads here.
 ///
 /// Falsification: replayable `system_tests/falsifications/user.net_confinement_tests.a_squatter_at_a_shared_stack_endpoint_cannot_capture_the_clients_traffic.patch`
 #[test_case]
 fn a_squatter_at_a_shared_stack_endpoint_cannot_capture_the_clients_traffic() {
     let (mut held, stack) = wired_or_skip!(start_stack());
-    let go_region = crate::memory_region::create(1).expect("no region for the go endpoint");
-    let go = crate::sched::create_rendezvous_from(go_region).expect("no go endpoint");
+    let endpoint_region =
+        crate::memory_region::create(2).expect("no region for the go and stop endpoints");
+    let go = crate::sched::create_rendezvous_from(endpoint_region).expect("no go endpoint");
+    let stop = crate::sched::create_rendezvous_from(endpoint_region).expect("no stop endpoint");
 
     // The victim first: its socket is open, with its page, before the squatter starts.
     let client = spawn_client(
@@ -179,7 +182,12 @@ fn a_squatter_at_a_shared_stack_endpoint_cannot_capture_the_clients_traffic() {
         ready[0]
     );
 
-    let squatter = spawn_client(NET_ROLE_SQUATTER, Some(stack), &[], &mut held);
+    let squatter = spawn_client(
+        NET_ROLE_SQUATTER,
+        Some(stack),
+        &[endpoint(stop, Rights::READ)],
+        &mut held,
+    );
     let armed = next_report(squatter, "squatter");
     // A minted `READ` would block the probe on the stack's endpoint instead of refusing it, so a
     // squatter that never arms is this test failing.
@@ -201,11 +209,7 @@ fn a_squatter_at_a_shared_stack_endpoint_cannot_capture_the_clients_traffic() {
     // Now the honest exchange, while the squatter watches its page.
     crate::sched::ipc_send(go, [1, 0, 0]);
     let verdict = next_report(client, "TFTP client");
-    assert_eq!(
-        verdict[0], NET_CLIENT_OK,
-        "the honest client's exchange failed while the squatter held the same stack: {:#x}",
-        verdict[0]
-    );
+    crate::sched::ipc_send(stop, [1, 0, 0]);
     let saw = next_report(squatter, "squatter (final)");
     assert_eq!(
         saw[0], SQUATTER_QUIET,
@@ -214,8 +218,14 @@ fn a_squatter_at_a_shared_stack_endpoint_cannot_capture_the_clients_traffic() {
          client's exchange.",
         saw[1],
     );
+    assert_eq!(
+        verdict[0], NET_CLIENT_OK,
+        "the honest client's exchange failed while the squatter held the same stack: {:#x}",
+        verdict[0]
+    );
     held.release_or_fail("the squatter net test's clients");
-    crate::sched::reclaim_region(go_region).expect("the go endpoint's region did not come back");
+    crate::sched::reclaim_region(endpoint_region)
+        .expect("the go and stop endpoints' region did not come back");
 }
 
 /// **A socket holder cannot receive on its socket capability** (risk 7's fifth outsider pass, new
@@ -231,7 +241,14 @@ fn a_squatter_at_a_shared_stack_endpoint_cannot_capture_the_clients_traffic() {
 #[test_case]
 fn a_socket_holder_cannot_receive_on_its_socket_capability() {
     let (mut held, stack) = wired_or_skip!(start_stack());
-    let squatter = spawn_client(NET_ROLE_SQUATTER, Some(stack), &[], &mut held);
+    let stop_region = crate::memory_region::create(1).expect("no region for the stop endpoint");
+    let stop = crate::sched::create_rendezvous_from(stop_region).expect("no stop endpoint");
+    let squatter = spawn_client(
+        NET_ROLE_SQUATTER,
+        Some(stack),
+        &[endpoint(stop, Rights::READ)],
+        &mut held,
+    );
     let armed = next_report(squatter, "squatter");
     assert_eq!(
         armed[0], SQUATTER_ARMED,
@@ -246,9 +263,12 @@ fn a_socket_holder_cannot_receive_on_its_socket_capability() {
          were NOT refused: {:#b}. The minted socket capability must carry no READ right.",
         !armed[2] & SQUATTER_RECV_REFUSED,
     );
-    // Let the squatter run out its page watch and exit, so the lane's threads are all reaped.
+    // End the squatter's watch, so it reports and exits and the lane's threads are all reaped.
+    crate::sched::ipc_send(stop, [1, 0, 0]);
     let _ = next_report(squatter, "squatter (final)");
     held.release_or_fail("the receive-probe squatter");
+    crate::sched::reclaim_region(stop_region)
+        .expect("the stop endpoint's region did not come back");
 }
 
 /// **A socket moves by passing its capability, and a closed socket's capability reaches nothing.**
