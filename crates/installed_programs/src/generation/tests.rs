@@ -882,12 +882,9 @@ fn grant_lines_are_read_strictly_and_follow_their_rows() {
         .filter(|g| g.digest == a)
         .filter_map(|g| match g.what {
             Granted::Zone(z) => Some(z),
-            Granted::Network
-            | Granted::Service
-            | Granted::Installer
-            | Granted::Domain
-            | Granted::MachineStatistics
-            | Granted::Directory(..) => None,
+            Granted::Network | Granted::Service | Granted::Installer | Granted::Directory(..) => {
+                None
+            }
         })
         .collect();
     assert_eq!(zones, ["", "nife.test"]);
@@ -1525,94 +1522,4 @@ fn the_refusal_past_the_bound_names_the_generation_and_the_bound() {
         "generation 7 holds 70000 bytes, more than the 64 KiB a generation may hold, so it was not read"
     );
     assert_eq!(GENERATION_MAXIMUM_PAGES * 4096, GENERATION_MAXIMUM_BYTES);
-}
-
-/// **The process domain and the machine statistics are grants the owner gives at install**
-/// (#4830): a line of each kind reads back to its variant, `domain` sorts before `installer` and
-/// `machine_statistics` after it (the lines sort bytewise by kind word), the swapped table is
-/// malformed, and each kind covers only itself.
-///
-/// Name: provisional, minted 2026-12-13 (UTC) by lane/spawner-decides-grants.
-#[test]
-fn domain_and_machine_statistics_grants_read_back_and_sort_by_their_words() {
-    let a = [0x44u8; 32];
-    let text = |d: &Digest| String::from_utf8(measured_boot::digest_text(d).to_vec()).unwrap();
-    let text_a = text(&a);
-    let rows = format!("{text_a} dialer 1.0 dialer jig\ndefault dialer {text_a}\n");
-    fn kinds(table: &str) -> vec::Vec<Granted<'_>> {
-        grants(table)
-            .map(|g| g.map(|g| g.what))
-            .collect::<Result<_, _>>()
-            .unwrap()
-    }
-    // Each kind alone reads back to its variant.
-    assert_eq!(
-        kinds(&format!("{rows}grant {text_a} domain\n")),
-        [Granted::Domain]
-    );
-    assert_eq!(
-        kinds(&format!("{rows}grant {text_a} machine_statistics\n")),
-        [Granted::MachineStatistics]
-    );
-    // The bytewise order: domain, installer, machine_statistics, network.
-    let sorted = format!(
-        "{rows}grant {text_a} domain\ngrant {text_a} installer\ngrant {text_a} machine_statistics\ngrant {text_a} network\n"
-    );
-    assert_eq!(
-        kinds(&sorted),
-        [
-            Granted::Domain,
-            Granted::Installer,
-            Granted::MachineStatistics,
-            Granted::Network
-        ]
-    );
-    // The same table with `domain` after `installer` is malformed.
-    let swapped = format!("{rows}grant {text_a} installer\ngrant {text_a} domain\n");
-    assert_eq!(network_granted(&swapped, &a), Err(Error::Malformed));
-    // A word after either kind is a line this reader does not know.
-    for bad in ["domain now", "machine_statistics now"] {
-        let table = format!("{rows}grant {text_a} {bad}\n");
-        assert_eq!(network_granted(&table, &a), Err(Error::Malformed), "{bad}");
-    }
-    // The writer spells what the reader reads.
-    let mut out = vec![0u8; 4096];
-    let asks = [Granted::Domain, Granted::MachineStatistics];
-    let n = with_entries_granting(
-        "",
-        || {
-            core::iter::once(Entry {
-                program: "dialer",
-                version: "1.0",
-                package: "dialer",
-                digest: a,
-                manager: "jig",
-            })
-        },
-        |_| false,
-        || asks.into_iter().map(|what| Grant { digest: a, what }),
-        None,
-        &mut out,
-    )
-    .unwrap();
-    let table = core::str::from_utf8(&out[..n]).unwrap();
-    assert!(record(table).eq([
-        format!("grant {text_a} domain"),
-        format!("grant {text_a} machine_statistics"),
-    ]));
-    // Each covers only itself.
-    let (x, y) = (Granted::Domain, Granted::MachineStatistics);
-    assert!(covers(x, x) && covers(y, y));
-    assert!(!covers(x, y) && !covers(y, x));
-    for other in [
-        Granted::Network,
-        Granted::Service,
-        Granted::Installer,
-        Granted::Zone(""),
-    ] {
-        assert!(!covers(Granted::Domain, other));
-        assert!(!covers(Granted::MachineStatistics, other));
-        assert!(!covers(other, Granted::Domain));
-        assert!(!covers(other, Granted::MachineStatistics));
-    }
 }

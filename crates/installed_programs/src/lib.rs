@@ -20,10 +20,6 @@
 //! - A generation holds at most [`GENERATION_MAXIMUM_BYTES`], 64 KiB: about 650 rows with their
 //!   pointers. Past it every reader refuses the table and every writer refuses to write it.
 //! - Nothing makes the `current` write atomic; a torn write on RedoxFS was not checked.
-//! - A table or approval holding a `domain` or `machine_statistics` word (#4830) is malformed to a
-//!   reader from before that change, which then vouches nothing. Rolling the progenitor back across
-//!   one therefore runs no installed program until the owner reinstalls. It fails closed, as every
-//!   earlier new grant word did.
 //!
 //! Name: ratified 2026-10-18 (calef, "`installed_programs`"). Each row is a program, keyed by its
 //! executable's digest, that may run, and vouching goes through the same installer as install and

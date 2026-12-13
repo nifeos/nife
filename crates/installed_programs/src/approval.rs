@@ -374,8 +374,6 @@ fn allow_word(line: &str) -> Result<Granted<'_>, Refusal> {
     let mut words = line.split(' ');
     match (words.next(), words.next(), words.next(), words.next()) {
         (Some("allow"), Some("network"), None, _) => Ok(Granted::Network),
-        (Some("allow"), Some("domain"), None, _) => Ok(Granted::Domain),
-        (Some("allow"), Some("machine_statistics"), None, _) => Ok(Granted::MachineStatistics),
         (Some("allow"), Some("service"), None, _) => Ok(Granted::Service),
         (Some("allow"), Some("installer"), None, _) => Ok(Granted::Installer),
         (Some("allow"), Some("zone"), Some(zone), None) if zone == ROOT_ZONE => {
@@ -481,8 +479,6 @@ fn allow_line(what: &Granted<'_>, out: &mut [u8]) -> Result<usize, Error> {
     push(b"allow ")?;
     match *what {
         Granted::Network => push(b"network")?,
-        Granted::Domain => push(b"domain")?,
-        Granted::MachineStatistics => push(b"machine_statistics")?,
         Granted::Service => push(b"service")?,
         Granted::Installer => push(b"installer")?,
         Granted::Zone(zone) => {
@@ -559,21 +555,6 @@ mod tests {
         );
         assert_eq!(doc.entry("monit").unwrap().unwrap().name, "monit");
         assert_eq!(doc.entry("no-such").unwrap(), None);
-    }
-
-    /// **The process domain's and the machine statistics' allow lines round trip** (#4830):
-    /// [`allow_line`] spells each and [`allow_word`] reads the spelling back to the same grant.
-    #[test]
-    fn domain_and_machine_statistics_allow_lines_round_trip() {
-        for (what, line) in [
-            (Granted::Domain, "allow domain\n"),
-            (Granted::MachineStatistics, "allow machine_statistics\n"),
-        ] {
-            let mut out = [0u8; 64];
-            let n = allow_line(&what, &mut out).unwrap();
-            assert_eq!(core::str::from_utf8(&out[..n]).unwrap(), line);
-            assert_eq!(allow_word(line.trim_end()), Ok(what));
-        }
     }
 
     /// **The installer's, the network's and the root zone's allow lines read back** as the grants

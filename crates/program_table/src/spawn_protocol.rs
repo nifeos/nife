@@ -695,15 +695,6 @@ pub const ASK_ZONE: u64 = 4;
 ///
 /// Name: provisional, minted 2026-10-28 (UTC) by milestone/911-scripted-installs-approval-file.
 pub const ASK_DIRECTORY: u64 = 5;
-/// The process-domain ask's kind ([`ASK_NETWORK`]): `domain` in a manifest note (#4830).
-///
-/// Name: provisional, minted 2026-12-13 (UTC) by lane/spawner-decides-grants.
-pub const ASK_DOMAIN: u64 = 6;
-/// The machine-statistics ask's kind ([`ASK_NETWORK`]): `machine_statistics` in a manifest note
-/// (#4830).
-///
-/// Name: provisional, minted 2026-12-13 (UTC) by lane/spawner-decides-grants.
-pub const ASK_MACHINE_STATISTICS: u64 = 7;
 
 /// **The message that names the ask a `--approved` install's check refused** (milestone 911):
 /// the kind ([`ASK_NETWORK`] and its neighbors) with a directory's rights above it (`1` reads,
@@ -732,7 +723,7 @@ pub fn refused_ask_from_words(
     (word, name_length_bytes, rest): (u64, u64, u64),
 ) -> Option<(u64, u64, u64)> {
     let kind = word & 0xff;
-    if !matches!(kind, ASK_NETWORK..=ASK_MACHINE_STATISTICS) || rest != 0 {
+    if !matches!(kind, ASK_NETWORK..=ASK_DIRECTORY) || rest != 0 {
         return None;
     }
     Some((kind, word >> 8, name_length_bytes))
@@ -1529,7 +1520,7 @@ mod tests {
 
     /// **The refused ask travels as one message and its name after it** (milestone 911), and a
     /// kind this side does not know spells nothing: the reply's third follower is the owner's to
-    /// read, and a future kind must not decode as one of these seven. A directory's rights ride
+    /// read, and a future kind must not decode as one of these five. A directory's rights ride
     /// above the kind, and a kind's own bits are the low byte, so a wider kind word is still read
     /// as its kind. The name comes back whole at 252 bytes (milestone 1122), in the messages
     /// [`stored_words`] lays out.
@@ -1540,8 +1531,6 @@ mod tests {
             (ASK_NETWORK, 0, ""),
             (ASK_SERVICE, 0, ""),
             (ASK_INSTALLER, 0, ""),
-            (ASK_DOMAIN, 0, ""),
-            (ASK_MACHINE_STATISTICS, 0, ""),
             (ASK_ZONE, 0, "example.net"),
             (ASK_ZONE, 0, long.as_str()),
             (ASK_DIRECTORY, 1, "monit/state"),
@@ -1560,7 +1549,7 @@ mod tests {
             assert_eq!(out, name.as_bytes());
         }
         assert_eq!(refused_ask_from_words((0, 0, 0)), None);
-        assert_eq!(refused_ask_from_words((8, 0, 0)), None);
+        assert_eq!(refused_ask_from_words((6, 0, 0)), None);
         assert_eq!(refused_ask_from_words((ASK_ZONE, 3, 1)), None);
         // A kind word wider than the kind is the rights riding above it, and the kind is its
         // low byte alone.

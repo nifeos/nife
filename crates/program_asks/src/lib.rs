@@ -1,15 +1,15 @@
 //! **`program_asks`**: what a packaged program's manifest note asks the owner for, as the grant
-//! record's vocabulary ([`installed_programs::Granted`]): the process domain, the machine
-//! statistics, the network, the service ask of note version 3, then each resolver zone. Two
-//! readers check these asks against one approval file, so the reading is one crate (AGENTS.md
-//! rule 7): the progenitor's install and `cargo xtask base-image`'s composition (milestone 909
-//! (basalt composes the bootable image from its packages) item 3) both call it.
+//! record's vocabulary ([`installed_programs::Granted`]): the network, then the service ask of
+//! note version 3, then each resolver zone. Two readers check these asks against one approval
+//! file, so the reading is a crate and not a copy (AGENTS.md rule 7): the progenitor's install
+//! (`system_initializer`) and `cargo xtask base-image`'s composition (milestone 909 (basalt
+//! composes the bootable image from its packages) item 3) both call this one.
 //!
 //! [`asked_grants_of`] yields nothing for a program whose bytes or note cannot be read, which runs
 //! with none of them either: the same rule `endowed_image` applies at spawn. The image composer
 //! must not take that for "asks for nothing", so it calls [`checked_asked_grants_of`], which
-//! refuses an unreadable note and reads the note of a program built for any machine. The asks are
-//! exactly what `jig install` lists at its confirmation, and a grant record never holds less.
+//! refuses an unreadable note and reads the note of a program built for any machine. The asks are exactly what `jig install` lists
+//! at its confirmation, and a grant record never holds less.
 //!
 //! # EXAMPLES
 //!
@@ -95,71 +95,44 @@ pub fn checked_asked_grants_of<'b>(
     }
     let decoded = match note {
         None => None,
-        Some(d) => {
-            let manifest = capability_manifest_note::decode(d).map_err(UnreadableNote::Manifest)?;
-            Some(Decoded {
-                domain: manifest.domain,
-                machine_statistics: manifest.machine_statistics,
-                network: manifest.network,
-                service: capability_manifest_note::asks_service(d)
-                    .map_err(UnreadableNote::Manifest)?,
-                zones: capability_manifest_note::zones(d).map_err(UnreadableNote::Manifest)?,
-            })
-        }
+        Some(d) => Some((
+            capability_manifest_note::decode(d)
+                .map_err(UnreadableNote::Manifest)?
+                .network,
+            capability_manifest_note::zones(d).map_err(UnreadableNote::Manifest)?,
+            capability_manifest_note::asks_service(d).map_err(UnreadableNote::Manifest)?,
+        )),
     };
-    if let Some(decoded) = decoded
-        && decoded
-            .zones
-            .iter()
-            .any(|z| core::str::from_utf8(z).is_err())
+    if let Some((_, zones, _)) = decoded
+        && zones.iter().any(|z| core::str::from_utf8(z).is_err())
     {
         return Err(UnreadableNote::ZoneNotText);
     }
     Ok(grants_of_decoded(decoded))
 }
 
-/// What a decoded note asks for, before it is spelled as grants.
-#[derive(Clone, Copy)]
-struct Decoded<'b> {
-    domain: bool,
-    machine_statistics: bool,
-    network: bool,
-    service: bool,
-    zones: capability_manifest_note::Zones<'b>,
-}
-
 /// The grants a decoded note asks for, in the record's order. Shared by the spawn-path reading and
 /// the checked one, so the two cannot disagree about what a note says.
 fn grants_of_decoded<'b>(
-    decoded: Option<Decoded<'b>>,
+    decoded: Option<(bool, capability_manifest_note::Zones<'b>, bool)>,
 ) -> impl Iterator<Item = Granted<'b>> + use<'b> {
-    let domain = decoded.is_some_and(|d| d.domain).then_some(Granted::Domain);
-    let machine_statistics = decoded
-        .is_some_and(|d| d.machine_statistics)
-        .then_some(Granted::MachineStatistics);
     let network = decoded
-        .is_some_and(|d| d.network)
+        .is_some_and(|(n, _, _)| n)
         .then_some(Granted::Network);
     let service = decoded
-        .is_some_and(|d| d.service)
+        .is_some_and(|(_, _, s)| s)
         .then_some(Granted::Service);
-    let zones = decoded.into_iter().flat_map(move |d| {
-        d.zones
+    let zones = decoded.into_iter().flat_map(move |(_, zones, _)| {
+        zones
             .iter()
             .filter_map(|z| Some(Granted::Zone(core::str::from_utf8(z).ok()?)))
     });
-    domain
-        .into_iter()
-        .chain(machine_statistics)
-        .chain(network)
-        .chain(service)
-        .chain(zones)
+    network.into_iter().chain(service).chain(zones)
 }
 
 /// **What one packaged program's note asks for**, as the grants the owner's yes covers: the
-/// process domain, then the machine statistics, then the network, then the service ask, then each
-/// resolver zone, each if it asks, keyed on nothing. The order is the record's (directories first,
-/// then the process domain, the installer, the machine statistics, the network, the service, the
+/// network, if it asks, then the service ask, then each resolver zone, keyed on nothing. The
+/// order is the record's (directories first, then the installer, the network, the service, the
 /// zones), which is the order a check and a confirmation walk.
 ///
 /// Nothing for a program whose note cannot be read ([`checked_asked_grants_of`] says why); a
@@ -179,14 +152,11 @@ pub fn asked_grants_of<'b>(
         .flatten()
     });
     grants_of_decoded(note.and_then(|d| {
-        let manifest = capability_manifest_note::decode(d).ok()?;
-        Some(Decoded {
-            domain: manifest.domain,
-            machine_statistics: manifest.machine_statistics,
-            network: manifest.network,
-            service: capability_manifest_note::asks_service(d).ok()?,
-            zones: capability_manifest_note::zones(d).ok()?,
-        })
+        Some((
+            capability_manifest_note::decode(d).ok()?.network,
+            capability_manifest_note::zones(d).ok()?,
+            capability_manifest_note::asks_service(d).ok()?,
+        ))
     }))
 }
 

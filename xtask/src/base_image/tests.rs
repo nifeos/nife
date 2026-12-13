@@ -146,23 +146,6 @@ fn a_test_image_is_answered_by_an_approval_that_lets_only_the_fixtures_ask_for_t
             .unwrap()
             .is_empty()
     );
-    // The fixtures also hold the process domain, which `unreachable_network_witness` asks for;
-    // no other package does, and nothing holds the machine statistics.
-    let domain = [installed_programs::Granted::Domain];
-    assert!(
-        extra_asks(path, &file, "fixtures", &domain)
-            .unwrap()
-            .is_empty()
-    );
-    assert_eq!(
-        extra_asks(path, &file, "swish", &domain).unwrap(),
-        ["the process domain"]
-    );
-    let statistics = [installed_programs::Granted::MachineStatistics];
-    assert_eq!(
-        extra_asks(path, &file, "fixtures", &statistics).unwrap(),
-        ["machine statistics"]
-    );
     assert_eq!(
         extra_asks(path, &file, "swish", &network).unwrap(),
         ["network"]

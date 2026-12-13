@@ -52,18 +52,6 @@ pub enum Granted<'a> {
     ///
     /// Name: provisional, minted 2026-10-28 (UTC) by milestone/911-scripted-installs-approval-file.
     Installer,
-    /// **The process domain**: a view of the processes the spawner supervises (milestone 126
-    /// (the `procps` package)), which `ps`, `pgrep` and `top` read. An installed program holds it
-    /// only with the owner's grant (#4830).
-    ///
-    /// Name: provisional, minted 2026-12-13 (UTC) by lane/spawner-decides-grants.
-    Domain,
-    /// **The machine statistics page**: the read-only page of the machine's memory figures
-    /// (§225 (`free` sees the machine and your share)). An installed program holds it only with
-    /// the owner's grant (#4830).
-    ///
-    /// Name: provisional, minted 2026-12-13 (UTC) by lane/spawner-decides-grants.
-    MachineStatistics,
 }
 
 /// **The rights a [`Granted::Directory`] grant carries**, as the approval file and the `grant` line
@@ -121,17 +109,14 @@ impl DirectoryRights {
 /// Name: provisional, minted 2026-10-19 (UTC) by milestone/892-installed-programs-hold-the-network-and-zones.
 pub const ROOT_ZONE: &str = ".";
 
-/// The rest of a `grant` line after its first word: a digest, then `domain`, `installer`,
-/// `machine_statistics`, `network` or `service`; `zone` and one canonical zone (`.` for the
-/// root); or `dir`, one name and `r`/`rw`.
+/// The rest of a `grant` line after its first word: a digest, then `network`, `service`,
+/// `installer`, `zone` and one canonical zone (`.` for the root), or `dir`, one name and `r`/`rw`.
 pub(super) fn classify_grant<'a>(mut words: impl Iterator<Item = &'a str>) -> Line<'a> {
     let Some(Ok(digest)) = words.next().map(measured_boot::parse_digest) else {
         return Line::Malformed;
     };
     let what = match (words.next(), words.next(), words.next()) {
         (Some("network"), None, _) => Granted::Network,
-        (Some("domain"), None, _) => Granted::Domain,
-        (Some("machine_statistics"), None, _) => Granted::MachineStatistics,
         (Some("service"), None, _) => Granted::Service,
         (Some("installer"), None, _) => Granted::Installer,
         (Some("zone"), Some(ROOT_ZONE), None) => Granted::Zone(""),
@@ -200,8 +185,6 @@ pub(super) fn grant_before(a: &Grant<'_>, b: &Grant<'_>) -> bool {
         &'static str,
     ) {
         let (kind, first, second) = match g.what {
-            Granted::Domain => ("domain", "", ""),
-            Granted::MachineStatistics => ("machine_statistics", "", ""),
             Granted::Network => ("network", "", ""),
             Granted::Service => ("service", "", ""),
             Granted::Installer => ("installer", "", ""),
@@ -218,8 +201,7 @@ pub(super) fn grant_before(a: &Grant<'_>, b: &Grant<'_>) -> bool {
 /// what the owner's approval file allows)): the ask is one of the allowed grants. A zone is
 /// covered by the same zone and no other (the root zone is spelled, never implied); a directory
 /// by the same name and rights that hold its own ([`DirectoryRights::within`]); the network, the
-/// service, the installer, the process domain and the machine statistics each by
-/// themselves. The digest is not compared: an approval file's
+/// service and the installer each by themselves. The digest is not compared: an approval file's
 /// entry bounds a package, and the asks of every program it carries are checked against the one
 /// entry.
 pub(super) fn covered(allowed: &[Granted<'_>], ask: &Granted<'_>) -> bool {
@@ -234,9 +216,7 @@ pub fn covers(allowed: Granted<'_>, ask: Granted<'_>) -> bool {
     match (allowed, ask) {
         (Granted::Network, Granted::Network)
         | (Granted::Service, Granted::Service)
-        | (Granted::Installer, Granted::Installer)
-        | (Granted::Domain, Granted::Domain)
-        | (Granted::MachineStatistics, Granted::MachineStatistics) => true,
+        | (Granted::Installer, Granted::Installer) => true,
         (Granted::Zone(a), Granted::Zone(b)) => a == b,
         (Granted::Directory(an, ar), Granted::Directory(bn, br)) => an == bn && br.is_within(ar),
         _ => false,
