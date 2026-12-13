@@ -296,9 +296,7 @@
 #   each patch now says which: `Architecture:` in its prose head, a comma list from aarch64, riscv64
 #   and x86_64. `kernel/src/arch/mod.rs` selects its subtree with `#[cfg(target_arch = ...)]` and
 #   Kani compiles for the host, so `arch.aarch64.*` and `arch.x86_64.*` records are red only on a
-#   host of their own architecture. Until 2026-12-13 (UTC) such a record was `attested` rather than
-#   `replayable`, with a `KANI_NEEDS_AARCH64_HOST` table for the eleven that compile on aarch64 alone.
-#   crate-workflows' engine reads the line instead: on a host the line does not name, a replay that
+#   host of their own architecture. crate-workflows' engine reads the line: on a host the line does not name, a replay that
 #   ends in `Failed to match the following harness` is `hostless`, which is not a failure, and any
 #   other host-less answer still is. The cost is unchanged and is stated here: **nothing off a
 #   host of the right architecture proves such a record red**, so the evidence is the job that runs
