@@ -51,6 +51,7 @@ mod non_volatile_memory_express_tree;
 mod refusal_console;
 mod self_test;
 mod served_interfaces;
+mod session_ledger;
 mod shell_child;
 mod spawn_loop;
 mod std_layout;
