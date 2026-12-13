@@ -86,26 +86,68 @@ pub const fn fits_in_isolated_child(job_pages: u64) -> bool {
     job_pages <= SHELL_CHILD_JOB_PAGES
 }
 
-/// **Whether the spawn service refuses a request because it would reach the owner's console**
-/// (milestone 52, DECISIONS §221 (the boot prompt is the owner's console)): an isolated child's
-/// request (`badge` carries [`SHELL_REQUEST_BADGE`]) for a graphical terminal session, or for a
-/// program whose manifest, narrowed by the line's verb, declares the console's input. `narrowed`
-/// is the manifest the service grants from, so the refusal and the grant read the same one, and a
-/// verb that drops console input is not refused for it. Answered [`SPAWN_NOT_IN_A_CHILD`].
+/// **What the spawn service answers a request that would reach a part only the owner's console
+/// holds** (milestone 52, DECISIONS §221 (the boot prompt is the owner's console), step 3 fork A of
+/// nifeos/nife#4829): a graphical terminal session, or a program whose manifest, narrowed by the
+/// line's verb, declares the console's input, the installer, the catalog, the index store or the
+/// activation directory. `narrowed` is the manifest the service grants from, so the refusal and the
+/// grant read the same one, and a verb that drops a part is not refused for it. Any badge but 0 is
+/// refused (a child, or a badge no route names, which holds nothing); badge 0 is the owner's
+/// console and holds every part, so it is refused none. Answered with the word of the first part
+/// the manifest declares, in the order console input, the installer, the catalog, the index store,
+/// the activation directory.
 ///
-/// Name: provisional.
+/// Name: provisional, minted 2026-12-13 (UTC) by lane/requester-held-to-holdings, replacing
+/// refuses_the_owners_console.
 #[must_use]
-pub const fn refuses_the_owners_console(
+pub const fn owners_console_refusal(
     badge: u64,
     graphical: bool,
     narrowed: Option<&moho_abi::grant::Manifest>,
-) -> bool {
-    shell_request_label(badge).is_some()
-        && (graphical
-            || match narrowed {
-                Some(m) => m.console_input,
-                None => false,
-            })
+) -> Option<u64> {
+    if badge == 0 {
+        return None;
+    }
+    if graphical {
+        return Some(SPAWN_NOT_IN_A_CHILD);
+    }
+    match narrowed {
+        Some(m) => {
+            if m.console_input {
+                Some(SPAWN_NOT_IN_A_CHILD)
+            } else if m.installer {
+                Some(SPAWN_INSTALLER_NOT_IN_A_CHILD)
+            } else if m.catalog {
+                Some(SPAWN_CATALOG_NOT_IN_A_CHILD)
+            } else if !matches!(
+                m.index_store,
+                moho_abi::grant::IndexStoreDeclaration::Forbidden
+            ) {
+                Some(SPAWN_INDEX_STORE_NOT_IN_A_CHILD)
+            } else if m.activation_directory {
+                Some(SPAWN_ACTIVATION_DIRECTORY_NOT_IN_A_CHILD)
+            } else {
+                None
+            }
+        }
+        None => None,
+    }
+}
+
+/// **What a request from `badge` may be granted of [`PASSABLE`]**: every bit for the owner's
+/// console, the pass set of the child's route for a child, and nothing for a badge no route names
+/// (decision 339: a spawner cannot give what it lacks).
+///
+/// Name: provisional, minted 2026-12-13 (UTC) by lane/requester-held-to-holdings.
+#[must_use]
+pub const fn pass_ceiling(badge: u64, route_passed: Option<u64>) -> u64 {
+    if badge == 0 {
+        return ALL_PASSABLE;
+    }
+    match route_passed {
+        Some(passed) => passed & ALL_PASSABLE,
+        None => 0,
+    }
 }
 
 /// **Where an isolated child shell reads the command line it was started with** (milestone 52):
@@ -303,7 +345,9 @@ pub const fn shell_child_region_label(word: u64) -> Option<u64> {
 /// program whose manifest declares the console's input. Either would hand the child the keyboard
 /// the person at the console types on, which its parent did not hold for it to derive. Refused
 /// before anything is built, fourteen below `u64::MAX` for
-/// [`JOB_FAULTED`](crate::spawn_protocol::JOB_FAULTED)'s reason. Nothing ran.
+/// [`JOB_FAULTED`](crate::spawn_protocol::JOB_FAULTED)'s reason. Nothing ran. It is also the
+/// console-input member of the family [`owners_console_refusal`] answers
+/// ([`SPAWN_INSTALLER_NOT_IN_A_CHILD`] and its siblings are the rest).
 ///
 /// Name: provisional.
 pub const SPAWN_NOT_IN_A_CHILD: u64 = u64::MAX - 14;
@@ -344,6 +388,43 @@ pub const SPAWN_REBOOT_NOT_PASSED: u64 = u64::MAX - 21;
 /// Name: provisional.
 pub const SPAWN_SYNC_NOT_PASSED: u64 = u64::MAX - 22;
 
+/// **A request from an isolated child for a job whose manifest, narrowed by the line's verb,
+/// declares a part only the owner's console holds** (DECISIONS §221 (the boot prompt is the
+/// owner's console), step 3 fork A of nifeos/nife#4829, decided by the maintainer, provisional
+/// (2026-12-13)): the installer endpoint here, and each of its three siblings its own word. A
+/// child's parent did not hold any of them for the child to derive. Refused before anything is
+/// built, twenty-four to twenty-seven below `u64::MAX`, after
+/// [`SPAWN_AT_CEILING`](crate::spawn_protocol::SPAWN_AT_CEILING)'s twenty-three, for
+/// [`JOB_FAULTED`](crate::spawn_protocol::JOB_FAULTED)'s reason. Nothing ran.
+///
+/// Name: provisional, minted 2026-12-13 (UTC) by lane/requester-held-to-holdings.
+pub const SPAWN_INSTALLER_NOT_IN_A_CHILD: u64 = u64::MAX - 24;
+/// The package catalog's page ([`SPAWN_INSTALLER_NOT_IN_A_CHILD`]'s family).
+///
+/// Name: provisional, minted 2026-12-13 (UTC) by lane/requester-held-to-holdings.
+pub const SPAWN_CATALOG_NOT_IN_A_CHILD: u64 = u64::MAX - 25;
+/// The index store, read or write ([`SPAWN_INSTALLER_NOT_IN_A_CHILD`]'s family).
+///
+/// Name: provisional, minted 2026-12-13 (UTC) by lane/requester-held-to-holdings.
+pub const SPAWN_INDEX_STORE_NOT_IN_A_CHILD: u64 = u64::MAX - 26;
+/// The activation directory ([`SPAWN_INSTALLER_NOT_IN_A_CHILD`]'s family).
+///
+/// Name: provisional, minted 2026-12-13 (UTC) by lane/requester-held-to-holdings.
+pub const SPAWN_ACTIVATION_DIRECTORY_NOT_IN_A_CHILD: u64 = u64::MAX - 27;
+
+/// **Whether `answer` is one of the words that refuse a child a part only the owner's console
+/// holds** ([`SPAWN_NOT_IN_A_CHILD`] and [`SPAWN_INSTALLER_NOT_IN_A_CHILD`]'s four).
+///
+/// Name: provisional, minted 2026-12-13 (UTC) by lane/requester-held-to-holdings.
+#[must_use]
+pub const fn is_not_in_a_child(answer: u64) -> bool {
+    answer == SPAWN_NOT_IN_A_CHILD
+        || answer == SPAWN_INSTALLER_NOT_IN_A_CHILD
+        || answer == SPAWN_CATALOG_NOT_IN_A_CHILD
+        || answer == SPAWN_INDEX_STORE_NOT_IN_A_CHILD
+        || answer == SPAWN_ACTIVATION_DIRECTORY_NOT_IN_A_CHILD
+}
+
 /// **Whether `answer` is one of the seven words that refuse a child a service authority**
 /// ([`SPAWN_CLOCK_NOT_PASSED`] down to [`SPAWN_SYNC_NOT_PASSED`]).
 ///
@@ -367,7 +448,9 @@ const RETIRED_JOB_BUDGET_NOT_PASSED: u64 = u64::MAX - 20;
 /// set, and the set rides in the third word of the child's role message (the `SHELL_CHILD_ROLE`
 /// message the shell sends the service), where the service checks it against [`ALL_PASSABLE`]. A
 /// name added here must be added to `grant_plan`'s `IsolateMalformed` sentence (a test checks it).
-/// The owner's console's own parts have no name here, so they can never be passed.
+/// The owner's console's own parts have no name here, so they can never be passed. A child's job
+/// that asks for one is refused by [`owners_console_refusal`]'s word for it (step 3 fork A of
+/// nifeos/nife#4829).
 ///
 /// Name: provisional, minted 2026-12-13 (UTC) by lane/swish-c-pass.
 pub const PASSABLE: [(&[u8], u64); 7] = [
