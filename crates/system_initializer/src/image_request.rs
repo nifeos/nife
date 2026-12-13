@@ -127,6 +127,14 @@ pub(super) fn copy_args(
 ///   Only a pipeline of that many installer holders reaches it.
 /// - The lease's lines reach the console sixteen bytes a message, as the kernel's do, and a kernel
 ///   line sent in the same moment can be spliced into one of them.
+/// - A held job whose holder is an isolated child that ends without releasing it keeps its
+///   window, its mounted tree's window and its resolver grants for the rest of the boot. The
+///   child's reap forgets that the child held it, so nothing can release it later.
+/// - A holder's oldest held label gives way to its seventeenth
+///   ([`SpawnEndpoint::hold_label`]), whether or not that job still runs. Once seven or more of
+///   the holder's newer releases are lost, a long-running job can be the oldest, and its release
+///   at its end is then ignored: its window, its mounted tree's window and its resolver grants
+///   stay taken for the rest of the boot (nifeos/nife#4884).
 ///
 /// **The approvals one boot's table holds** (milestone 911): the delegated badges this boot
 /// can place, each a name the store's file is read by. A ninth is refused at spawn, as a fifth
@@ -159,6 +167,12 @@ pub(super) struct SpawnEndpoint {
     /// (`moho_abi::grant::INSTALLER_REPLY_SLOT`). Ours is `WRITE`; the holder's is `READ`. Deleted at
     /// the holder's reap.
     replies: [Option<(u64, u64, &'static str)>; INSTALLER_HOLDERS],
+    /// **Who may release each held job's label** (nifeos/nife#4883): `(label, holder)`, where
+    /// `holder` is the badge of the request that built the job, `0` for the boot shell or an
+    /// isolated child's request badge. Filed when the job is answered with its label, and
+    /// cleared at its release, or when its holder, a child, is reaped. An isolated child's own
+    /// label is not here: its route's [`parent`](ShellChildRoute::parent) holds it.
+    holders: [Option<(u64, u64)>; HELD_LABELS_MAXIMUM],
     /// The label the next job's supervision capability carries (DECISIONS §148 (resolves by asking
     /// the kernel)). Never `0`, which is "unlabeled".
     next_label: u64,
@@ -269,6 +283,21 @@ enum NoGrant {
 /// number and four is a pipeline of them.
 const INSTALLER_HOLDERS: usize = 4;
 
+/// **How many held jobs' labels one requester may hold at once**: the boot shell, or one
+/// isolated child. swish lists eight background jobs and the foreground one
+/// (`swish::jobs::MAXIMUM_JOBS`); the rest is room for a job whose reclaim failed, which its
+/// shell never releases. One more takes the place of the holder's oldest.
+///
+/// Name: provisional, minted 2026-12-13 (UTC) by lane/release-notice-holder-fix.
+const HELD_LABELS_PER_HOLDER: usize = 16;
+
+/// **How many held jobs' labels the service tracks**: [`HELD_LABELS_PER_HOLDER`] for the
+/// boot shell and for each of [`SHELL_CHILDREN_MAXIMUM`] children, so the table is never
+/// full while each holder keeps to its share.
+///
+/// Name: provisional, minted 2026-12-13 (UTC) by lane/release-notice-holder-fix.
+const HELD_LABELS_MAXIMUM: usize = HELD_LABELS_PER_HOLDER * (SHELL_CHILDREN_MAXIMUM + 1);
+
 impl SpawnEndpoint {
     pub(super) fn new(ep: u64, files: Option<u64>, lease: Lease) -> Self {
         Self {
@@ -282,6 +311,7 @@ impl SpawnEndpoint {
             serving: 0,
             abandoned: false,
             replies: [None; INSTALLER_HOLDERS],
+            holders: [None; HELD_LABELS_MAXIMUM],
             next_label: 1,
             resolver: None,
             lease,
@@ -593,6 +623,125 @@ impl SpawnEndpoint {
         self.children.iter().any(Option::is_none)
     }
 
+    /// **Whether `holder` may hold a held job**: it is the boot shell (`0`) or a live isolated
+    /// child. Any other badge holds nothing, so nothing is filed that no reap would clear.
+    ///
+    /// Name: provisional, minted 2026-12-13 (UTC) by lane/release-notice-holder-fix.
+    pub(super) fn has_held_room(&self, holder: u64) -> bool {
+        holder == 0 || self.child_of(holder).is_some()
+    }
+
+    /// **File `label` as held by `holder`**, when [`has_held_room`](Self::has_held_room) allows
+    /// it; `false`, filing nothing, otherwise. A holder that already holds
+    /// [`HELD_LABELS_PER_HOLDER`] labels gives up its oldest, the lowest label, so that lost
+    /// releases never refuse a later held spawn. The oldest is not always a job whose release
+    /// was lost (the `BUGS` list above [`APPROVALS_MAXIMUM`]).
+    ///
+    /// Name: provisional, minted 2026-12-13 (UTC) by lane/release-notice-holder-fix.
+    pub(super) fn hold_label(&mut self, label: u64, holder: u64) -> bool {
+        if label == 0 || !self.has_held_room(holder) {
+            return false;
+        }
+        let held = self
+            .holders
+            .iter()
+            .flatten()
+            .filter(|&&(_, h)| h == holder)
+            .count();
+        let slot = if held < HELD_LABELS_PER_HOLDER {
+            self.holders.iter_mut().find(|e| e.is_none())
+        } else {
+            self.holders
+                .iter_mut()
+                .filter(|e| e.is_some_and(|(_, h)| h == holder))
+                .min_by_key(|e| e.map_or(u64::MAX, |(l, _)| l))
+        };
+        match slot {
+            Some(entry) => {
+                *entry = Some((label, holder));
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// **Whether `holder` may release `label`** (nifeos/nife#4883): a held job's label is
+    /// released by the badge whose request built it, and an isolated child's by its parent.
+    /// Label `0` is never held: [`hold_label`](Self::hold_label) refuses it and no child is
+    /// labeled `0`.
+    ///
+    /// Name: provisional, minted 2026-12-13 (UTC) by lane/release-notice-holder-fix.
+    fn holds(&self, holder: u64, label: u64) -> bool {
+        self.holders.iter().flatten().any(|&e| e == (label, holder))
+            || self
+                .children
+                .iter()
+                .flatten()
+                .any(|r| r.label == label && r.parent == holder)
+    }
+
+    /// **A release of `label` from `holder`** (milestone 933's release request): the label's
+    /// resources are freed, as at a reap, only when `holder` holds it. `false`, freeing nothing,
+    /// for any other sender: a label is a counter any badge can name, and freeing another job's
+    /// window would hand it to the next job while that job still holds it.
+    ///
+    /// Name: provisional, minted 2026-12-13 (UTC) by lane/release-notice-holder-fix.
+    pub(super) fn release_from(&mut self, holder: u64, label: u64) -> bool {
+        if !self.holds(holder, label) {
+            return false;
+        }
+        self.reaped(label);
+        true
+    }
+
+    /// **Serve now the releases `holder` sent that wait in the stash**: at the reap of the child
+    /// whose request badge is `holder`, before [`forget_holdings`](Self::forget_holdings) drops
+    /// what it held. A release the child sent while another sender's request was in hand is
+    /// stashed, and its reap can be taken first; served after it, the release would find no
+    /// holder and free nothing. Every other stashed message stays, in arrival order from the
+    /// front, as [`request`](Self::request) takes them.
+    ///
+    /// Name: provisional, minted 2026-12-13 (UTC) by lane/release-notice-holder-fix.
+    fn release_stashed(&mut self, holder: u64) {
+        let mut labels = [0; STASHED];
+        let mut released = 0;
+        let mut kept = 0;
+        for i in 0..STASHED {
+            let Some(m) = self.stashed[i].take() else {
+                continue;
+            };
+            match spawn_protocol::released_label(m.0, m.2) {
+                Some(label) if m.3 == holder => {
+                    labels[released] = label;
+                    released += 1;
+                }
+                _ => {
+                    self.stashed[kept] = Some(m);
+                    kept += 1;
+                }
+            }
+        }
+        // Released only once the stash is whole again: each release reaps, and a reap reads the
+        // stash.
+        for &label in &labels[..released] {
+            self.release_from(holder, label);
+        }
+    }
+
+    /// **Forget who holds `label`, and every label the child labeled `label` held**: at `label`'s
+    /// reap. A reaped child can release nothing more, so its entries go without freeing what
+    /// their labels hold (the `BUGS` list above [`APPROVALS_MAXIMUM`]).
+    ///
+    /// Name: provisional, minted 2026-12-13 (UTC) by lane/release-notice-holder-fix.
+    fn forget_holdings(&mut self, label: u64) {
+        let child = spawn_protocol::shell_request_badge(label);
+        for entry in &mut self.holders {
+            if entry.is_some_and(|(l, h)| l == label || h == child) {
+                *entry = None;
+            }
+        }
+    }
+
     /// The reply endpoint of the installer holder labeled `label`, and the name its rows are
     /// recorded under, if it is alive.
     pub(super) fn reply_for(&self, label: u64) -> Option<(u64, &'static str)> {
@@ -647,12 +796,15 @@ impl SpawnEndpoint {
     /// and the window is free. An installer holder's reply endpoint goes with it, and a request it
     /// was in the middle of is abandoned. `job_undertaker` says so for a job it collected; the
     /// shell says so, with a release request, for a job it held (milestone 933 (every job is built the way a supervised job is)).
+    /// A shell's release reaches here only from the label's holder ([`release_from`](Self::release_from)).
     ///
     /// **A reaped isolated child answers its parent** (milestone 52): one that reported first was
     /// answered then, and one that died without a word is answered
     /// [`spawn_protocol::SHELL_CHILD_FAILED`], because a parent waiting for a status it will never
     /// get would park for the rest of the session.
     pub(super) fn reaped(&mut self, label: u64) {
+        self.release_stashed(spawn_protocol::shell_request_badge(label));
+        self.forget_holdings(label);
         if let Some(w) = self.windows.reaped(label) {
             unbind(self.files, &mut self.windows, w);
         }
@@ -1588,6 +1740,123 @@ mod tests {
         assert_eq!(
             spawn.answer_to(installer_badge(2), PARENT_RESULTS),
             PARENT_RESULTS
+        );
+    }
+
+    /// **A release frees a label only for its holder** (nifeos/nife#4883): a held job's by the badge
+    /// whose request built it, an isolated child's by its parent, and nothing for any other badge;
+    /// a refused release leaves the job's window held.
+    #[test]
+    fn a_release_frees_a_label_only_for_the_badge_that_holds_it() {
+        use program_table::spawn_protocol::{installer_badge, release, shell_request_badge};
+
+        use super::{HELD_LABELS_PER_HOLDER, Lease, STASHED, SpawnEndpoint};
+        let mut spawn = SpawnEndpoint::new(
+            7,
+            None,
+            Lease {
+                console: 9,
+                resolver: None,
+            },
+        );
+        // Child 3 of the boot shell.
+        assert!(spawn.hold_child(3, (40, 0), false, 0));
+        spawn.fill_child(3, 41);
+        let child = shell_request_badge(3);
+
+        // The boot shell's held job 9 with a window, and child 3's held job 11.
+        assert!(spawn.hold_label(9, 0));
+        let w = spawn.windows.take(9).expect("a window");
+        assert!(spawn.hold_label(11, child));
+
+        // Refused releases: a child naming the owner's job, a child naming its own label, the
+        // owner naming a child's job, an installer holder, a child with no route, a label nobody
+        // holds, and label `0`.
+        assert!(
+            !spawn.release_from(child, 9),
+            "a child released the owner's job"
+        );
+        assert!(
+            !spawn.release_from(child, 3),
+            "a child released its own label"
+        );
+        assert!(
+            !spawn.release_from(0, 11),
+            "the owner released a child's job"
+        );
+        assert!(!spawn.release_from(installer_badge(9), 9));
+        assert!(!spawn.release_from(shell_request_badge(5), 9));
+        assert!(!spawn.release_from(0, 12), "a label nobody holds");
+        assert!(!spawn.release_from(0, 0));
+
+        // Nothing was freed.
+        assert!(spawn.holds(0, 9));
+        assert!(spawn.holds(child, 11));
+        assert!(spawn.child_of(child).is_some());
+        // Every other window can be taken, and 9's cannot: it is still held.
+        let mut filler = 100;
+        while let Some(x) = spawn.windows.take(filler) {
+            assert_ne!(x, w);
+            filler += 1;
+        }
+
+        // The child's parent holds the child, and no one else does.
+        assert!(spawn.holds(0, 3));
+        assert!(!spawn.holds(child, 3));
+        assert!(!spawn.holds(shell_request_badge(5), 3));
+
+        // Holders release: a second release is a no-op, and 9's window comes back free.
+        assert!(spawn.release_from(child, 11));
+        assert!(!spawn.holds(child, 11));
+        assert!(!spawn.release_from(child, 11));
+        assert!(spawn.release_from(0, 9));
+        assert!(!spawn.holds(0, 9));
+        assert_eq!(spawn.windows.take(filler), Some(w));
+
+        // A reaped child's holdings go.
+        assert!(spawn.hold_label(13, child));
+        spawn.forget_holdings(3);
+        assert!(!spawn.holds(child, 13));
+
+        // A release stashed before the child's reap is served at it, and the others stay, in
+        // arrival order, from the front.
+        assert!(spawn.hold_label(15, child));
+        assert!(spawn.stash((1, 2, 3, 0)));
+        let (a, b, c) = release(15);
+        assert!(spawn.stash((a, b, c, child)));
+        let (a, b, c) = release(9);
+        assert!(spawn.stash((a, b, c, 0)));
+        spawn.release_stashed(child);
+        assert!(!spawn.holds(child, 15));
+        assert_eq!(spawn.stashed[0], Some((1, 2, 3, 0)));
+        assert_eq!(spawn.stashed[1], Some((9, 0, release(9).2, 0)));
+        assert_eq!(spawn.stashed[2], None);
+        spawn.stashed = [None; STASHED];
+
+        // Room: only the boot shell and a live child have any, and each has its own share.
+        assert!(!spawn.has_held_room(shell_request_badge(5)));
+        assert!(!spawn.has_held_room(installer_badge(1)));
+        assert!(!spawn.hold_label(0, 0));
+        assert!(spawn.hold_label(17, child));
+        for l in 200..200 + HELD_LABELS_PER_HOLDER as u64 {
+            assert!(spawn.hold_label(l, 0), "{l}");
+        }
+        // At its share the owner still holds one more, in place of its oldest, and the child's
+        // entry is untouched.
+        assert!(spawn.has_held_room(0));
+        assert!(spawn.hold_label(300, 0));
+        assert!(spawn.holds(0, 300));
+        assert!(!spawn.holds(0, 200), "the oldest gave way");
+        assert!(spawn.holds(0, 201));
+        assert!(spawn.holds(child, 17));
+        assert_eq!(
+            spawn
+                .holders
+                .iter()
+                .flatten()
+                .filter(|&&(_, h)| h == 0)
+                .count(),
+            HELD_LABELS_PER_HOLDER
         );
     }
 
