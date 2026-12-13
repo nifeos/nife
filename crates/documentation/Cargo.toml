@@ -14,7 +14,7 @@ license.workspace = true
 
 [dependencies]
 # **The markdown parser** (milestone 784 (reuse what the tree wrote), item (f2)). A §46 (thin
-# primitives or whole subsystems) decision, ruled by calef on 2026-10-20 (UTC): "Yes" to
+# primitives or whole subsystems) decision, ruled 2026-10-20 (UTC): yes to
 # `pulldown-cmark` 0.13.4 with `html` and `getopts` off, and to the two crates it brings that this
 # tree did not have, `unicase` and `bitflags` 2 (`memchr` was already here). CommonMark-conformant
 # and fuzzed upstream, on input a package author writes. It needs `std`, so it is behind

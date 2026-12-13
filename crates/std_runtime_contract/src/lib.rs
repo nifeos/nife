@@ -1,6 +1,6 @@
 //! **The std runtime contract**: where a `std` program on nife finds each authority it was given.
 //!
-//! Name: ratified 2026-10-18 (calef): "Yes". The suffix follows `environment_contract` and
+//! Name: ratified 2026-10-18. The suffix follows `environment_contract` and
 //! `clock_contract`, which the same PAL reads; the stem says which runtime.
 //!
 //! A native program reads its capabilities by position in its spawner's list. std is written once
@@ -81,8 +81,8 @@ pub const ARGS_SLOT: u64 = 8;
 pub const RESOLVER_SLOT: u64 = 9;
 
 /// **Every slot a resolver badge may be at, in the order std asks them** (milestone 892 (a std
-/// program at the prompt holds the network and a resolver); calef, 2026-10-19 (UTC), on #2405:
-/// "First zone at slot 9, the rest at fixed slots above 12, probed in order."). One badge per
+/// program at the prompt holds the network and a resolver); ruled 2026-10-19 (UTC), on #2405:
+/// the first zone at slot 9, the rest at fixed slots above 12, probed in order). One badge per
 /// granted zone (§252 (a resolver grant is one zone per client badge)), filled from the front, so
 /// the first empty slot ends the list. `lookup_host` moves to the next badge only when the
 /// resolver answers that the name is outside this one's zone. Eight, the resolver's
@@ -92,7 +92,7 @@ pub const RESOLVER_SLOT: u64 = 9;
 pub const RESOLVER_SLOTS: [u64; 8] = [RESOLVER_SLOT, 22, 23, 24, 25, 26, 27, 28];
 
 /// **Standard input: the terminal endpoint, badged `moho_abi::terminal::Badge::STDIN`** (milestone
-/// 892; calef, 2026-10-19 (UTC), on #2405: "a"). std's `Stdin::read` asks it for the line being
+/// 892; ruled a 2026-10-19 (UTC), on #2405). std's `Stdin::read` asks it for the line being
 /// typed, eight bytes at a time (`Operation::READ_LINE_BYTES`); an empty slot is end of input at
 /// once. Placed only for a program whose manifest sets `moho_abi::grant::Manifest::console_input`.
 ///
@@ -107,7 +107,7 @@ pub const STDIN_SLOT: u64 = 29;
 pub const STDIN_READ_REQUEST: u64 = 10 << 56;
 
 /// **Standard input as a byte stream, with `READ`** (milestone 784 (reuse what the tree wrote),
-/// item (f2)'s prerequisite; calef, 2026-10-20 16:53 UTC, on #2461: "a"). Placed when the line gave
+/// item (f2)'s prerequisite; ruled a 2026-10-20 16:53 UTC, on #2461). Placed when the line gave
 /// the program an input, a file the shell streams (`prog file`, `prog < file`) or a pipe's read end
 /// (`a | prog`). It carries `moho_abi::byte_sink` frames ending in that contract's EOF message.
 /// std's `Stdin::read` prefers it to [`STDIN_SLOT`]: an input the line named wins over the console.

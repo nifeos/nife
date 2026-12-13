@@ -98,7 +98,7 @@ pub(super) const fn shell_budget_pages(free: u64) -> u64 {
 /// into besides.
 /// See `nifeos/record:notes/system-initializer/budgets.md`.
 ///
-/// Name: ratified 2026-10-18 (calef: "Progenitors numbers are ratified."), replacing `INIT_OWN_PAGES`.
+/// Name: ratified 2026-10-18, replacing `INIT_OWN_PAGES`.
 pub const PROGENITOR_RESERVED_PAGES: u64 = 192;
 const _: () = assert!(
     PROGENITOR_RESERVED_PAGES
@@ -194,7 +194,7 @@ const _: () = assert!(
 /// ever prints (the dropped-authority negative control). Well clear of the progenitor's segments, its stack,
 /// and the loader's scratch window above 4 GiB.
 ///
-/// Name: ratified 2026-10-18 (calef: "Progenitors numbers are ratified."), replacing `INIT_OUT_VA`.
+/// Name: ratified 2026-10-18, replacing `INIT_OUT_VA`.
 pub(super) const PROGENITOR_SHELL_OUTPUT_VIRTUAL_ADDRESS: u64 = moho_abi::layout::PAIR_PAGES
     .page(memory_address_kinds::VirtualCpuAddress::new(0x0f00_0000))
     .start()

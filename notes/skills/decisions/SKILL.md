@@ -60,8 +60,8 @@ quickly to a name.
 
 ## Elegance and performance beat implementation convenience
 
-calef, 2026-08-16: "We wouldn't be building this project out of convenience. This whole enterprise
-is inconvenient." An argument that reduces to "this option is less work to build" is arguing against
+Ruled 2026-08-16: this project is not built out of convenience, and the whole enterprise
+is inconvenient. An argument that reduces to "this option is less work to build" is arguing against
 the project's reason for existing. The failure mode is not laziness, it is a recommendation that
 sounds like design: a case made in the vocabulary of architecture whose actual load-bearing clause
 is effort. The worked example, and why agents moved the balance further, are in
@@ -117,7 +117,7 @@ section with nothing to ask opens with "Nothing." on a line of its own, or with 
 
 Every question asked of calef is also posted on its pull request or issue as a `## What I need from
 you` comment, with `needs-architect`, including one first raised in a chat (lane/architect-queue,
-2026-10-06 UTC; calef: "I need a reliable work queue just like your agents"). A question that lives
+2026-10-06 UTC; ruled that the architect needs a reliable work queue, as the agents have). A question that lives
 only in a chat is missing from his queue, `script/architect-queue`, which lists an item when it
 carries the label or has an unanswered ask. Record his answer with `script/record-ruling`, which
 posts it and swaps `needs-architect` for `architect-ruled` (plus `held-by-lane` on a send-back) in
@@ -166,8 +166,8 @@ shape:
 
 ## A fork reaches an architect with its questions already answered
 
-calef, 2026-08-18: *"my intent is not just to have a lane surface a problem, but to investigate and
-propose solutions so that the questions I usually ask to help decide I don't need to ask."* A fork
+Ruled 2026-08-18: a lane does not only surface a problem. It investigates and
+proposes solutions, so that the questions an architect usually asks to decide need not be asked. A fork
 that reaches an architect having spent that attention on lookups anyone could have run has been
 mishandled, even if it arrived with a tidy list of options. This binds whoever presents the fork,
 which is usually the maintainer rather than a lane.

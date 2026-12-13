@@ -4,8 +4,8 @@
 #     helpers/agents-index-check.py        # script/lint-fleet runs it; exit 1 on any disagreement
 #
 # Why this exists. On 2026-10-06 (UTC) the rules that only one kind of work needs moved out of
-# AGENTS.md into notes/skills/<name>/SKILL.md (calef's ruling: agent-agnostic, because "we expect
-# multiple agents and multiple contributors and who knows what their toolset will be"). From then on
+# AGENTS.md into notes/skills/<name>/SKILL.md (ruled: agent-agnostic, because the project expects
+# multiple agents and multiple contributors, and their toolsets are unknown). From then on
 # the same set of names is written in five places, and each one is how a different reader finds them:
 #
 #   1. the directories notes/skills/<name>/, each with a SKILL.md whose frontmatter `name` matches;

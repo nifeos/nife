@@ -464,8 +464,8 @@ fn run_and_give_back(image: &'static [u8], clock: &'static [u8], entropy: &'stat
 }
 
 /// **A std program the harness starts gives back every frame it was given once it has gone**
-/// (milestone 801 (packages over the internet), on calef's ruling of 2026-10-10 (UTC): "Lets fix
-/// the leaks.").
+/// (milestone 801 (packages over the internet), on the ruling of 2026-10-10 (UTC) to fix
+/// the leaks).
 ///
 /// Before this, each std spawn kept about 56 frames for the boot: a clock service nothing could
 /// end, the configuration page and the stack, all kernel frames. The first run here pays what a

@@ -4,7 +4,7 @@
 //! enter userspace on a mismatch (DECISIONS §14 (the project's direction)).
 //!
 //! The hash is SHA-256, about a hundred lines with no dependency, allocation or unsafe: `sha2`
-//! stays out of the trusted base (calef, 2026-10-22 UTC, "Keep our SHA-256.", on milestone 784
+//! stays out of the trusted base (ruled 2026-10-22 UTC to keep our SHA-256, on milestone 784
 //! (reuse what the tree wrote) and §46 (thin primitives or whole subsystems)). The tests are the
 //! published FIPS 180-4 vectors. See `nifeos/record:notes/trusted-init/measured-boot.md`.
 //!
@@ -273,7 +273,7 @@ pub fn hex(digest: &Digest) -> [u8; DIGEST_LEN * 2] {
 }
 
 /// The label a [`Digest`] carries in text: `sha256`, the container-image convention's name, then a
-/// colon and the hex (DECISIONS §197's digest ruling, calef, 2026-10-07 UTC: "C"). It lets a second
+/// colon and the hex (DECISIONS §197's digest ruling, ruled C 2026-10-07 UTC). It lets a second
 /// kind of digest, such as a Merkle root, be added beside this one with its own label.
 ///
 /// Name: provisional 2026-10-07 (UTC), lane/digest-label, with [`digest_text`]. Not ratified.

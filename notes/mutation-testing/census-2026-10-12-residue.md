@@ -94,7 +94,7 @@ Most of the residue was already argued in prose and had no row. The equivalents 
 them either: only Kani compiles that code, so a mutant there changes nothing `cargo test` or a
 shipped image runs. Each module is now its own `verification.rs`, which `.cargo/mutants.toml`'s
 `**/src/**/verification.rs` glob excludes, and the re-run no longer generates them. The rows say
-`equivalent` for that reason. calef ruled on 2026-10-14 (UTC) "Close the four Kani-module gaps".
+`equivalent` for that reason. Ruled 2026-10-14 (UTC): close the four Kani-module gaps.
 §282 (when a file is split, the parent becomes an index)'s parent-index check now treats a
 `verification` child as it treats `proofs`. `script/verify --only` still proves every moved
 harness under its old path, and every falsification patch for these crates still applies.

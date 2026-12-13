@@ -50,8 +50,8 @@ user_mode_runtime = { version = "0.1.0", path = "../crates/user_mode_runtime" }
 # seven-crate shape that ruling measured.
 rustls = { version = "0.23", default-features = false, features = ["std"] }
 
-# **The provider this tree assembled**, after calef refused `rustls-rustcrypto` on 2026-09-20
-# ("rustls-rustcrypto doesn't seem like a high quality dependency"). It is glue over the same
+# **The provider this tree assembled**, after `rustls-rustcrypto` was refused on 2026-09-20
+# as not a high-quality dependency. It is glue over the same
 # primitives named below, which is why they are still named here: the vectors run against the
 # crates directly, and the provider is exercised as the object it is.
 cryptography_provider = { path = "../cryptography_provider" }

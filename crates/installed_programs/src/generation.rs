@@ -76,7 +76,7 @@ pub enum Error {
     /// exists to pick a new default with. The caller names the candidates with [`versions_of`]. Nothing is written. The same
     /// word as `package_archive::CatalogMiss::SeveralVersions`, for the same condition.
     ///
-    /// Refused `Ambiguous` (calef: "ambiguous"), `AmbiguousName` (the name is not ambiguous; the
+    /// Refused `Ambiguous` (a person asked for that name), `AmbiguousName` (the name is not ambiguous; the
     /// version is). Minted as `Ambiguous` by milestone 614's build lane, 2026-09-29.
     ///
     ///
@@ -408,7 +408,7 @@ where
 }
 
 /// **[`with_entries`], and the owner's grants to the new rows** (milestone 892 (a std program at
-/// the prompt holds the network and a resolver); calef's ruling "a" on #2405: the grant record).
+/// the prompt holds the network and a resolver); ruled a on #2405: the grant record).
 /// `granted` yields each grant the owner approved, keyed on a new row's digest; the grants are
 /// exactly a program's asks, all or nothing. Every existing grant is kept: a digest is one set of
 /// bytes and so one note, so a digest installed again asks what it asked before, and its lines
@@ -596,8 +596,8 @@ fn replaces(existing: &Entry<'_>, entry: &Entry<'_>) -> bool {
 }
 
 /// The next generation: `table` without the package `package`, or without its version `version`.
-/// **The verb's object is the package** (calef, 2026-10-14 (UTC), milestone 919 (a package
-/// carries several programs): "jig remove should work on packages, not programs."): every row the
+/// **The verb's object is the package** (ruled 2026-10-14 (UTC), milestone 919 (a package
+/// carries several programs): `jig remove` works on packages, not programs): every row the
 /// package wrote goes, whatever its programs are called, and the pointers with them, so no bare
 /// word the package gave reaches anything.
 ///
@@ -765,14 +765,14 @@ pub const PACKAGES: &str = "packages";
 pub const OWNER: &str = "owner";
 
 /// **What a row's manager column reads as when the row has none**: written before milestone 809
-/// (the package client becomes a program) added the column (calef, 2026-10-06, quoted as he said it: "each
-/// activation set row records which manager installed it"), by the shell's `package` builtin, which the same change
+/// (the package client becomes a program) added the column (ruled 2026-10-06: each
+/// activation set row records which manager installed it), by the shell's `package` builtin, which the same change
 /// removed. Never written. A row's manager is otherwise `jig` or [`OWNER`]. Provisional.
 pub(crate) const NO_MANAGER: &str = "-";
 
 /// **Whether `requester` may remove or roll back a row `row_manager` installed** (milestone 809,
-/// calef's ruling of 2026-10-06: "if the owner ever grants a second manager the endpoint, `jig`
-/// refuses to remove or roll back a row it did not install"). A manager may edit its own rows, the
+/// ruled 2026-10-06: if the owner ever grants a second manager the endpoint, `jig`
+/// refuses to remove or roll back a row it did not install). A manager may edit its own rows, the
 /// owner's ([`OWNER`]: the owner runs every manager it granted the endpoint, and a vouch is undone
 /// by a rollback), and rows nothing recorded (`NO_MANAGER`). It may not edit another manager's.
 /// The owner's console, which holds the spawn endpoint itself, may edit any row.

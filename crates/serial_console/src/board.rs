@@ -21,7 +21,7 @@
 //!
 
 //! Names provisional, this lane's coinage (2026-09-19, milestone 324 part 3). `Profile` is the word
-//! calef's own ruling used (*"a board profile"*); `Rung` is `boot_ladder`'s word for the
+//! the 2026-09-19 ruling used (a board profile); `Rung` is `boot_ladder`'s word for the
 //! same shape one level up; `Sign` was chosen over `Match` (a verb) and `Pattern` (which promises a
 //! regular expression).
 

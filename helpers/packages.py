@@ -21,8 +21,8 @@ nifeos/record:notes/package-boundaries.md lists the questions.
 developer's machine (the contracts, the runtime, the host tools). `test`: a test image, never a
 release. Not what a package does, and not who runs it.
 
-**Two declarations, because calef separated them (2026-09-27): "Everything in the tree may not be
-in a package, but it may be in a repo."**
+**Two declarations, because they were ruled separate (2026-09-27): everything in the tree may be
+outside a package, but it may be in a repo.**
 
 TOML, both of them (calef, 2026-09-27: package declarations and recipes move to TOML; JSON was
 refused for having no comments, and YAML too). The extensions and every key name are provisional.
