@@ -28,7 +28,7 @@ use crate::disk_check::{
     blank_check_after_run, ext4_crash_disk_is_whole_after_run, file_disk_check_after_run,
     redoxfs_crash_check_after_run,
 };
-use crate::farm::std_exerciser;
+use crate::farm::std_exerciser_for;
 use crate::host::{
     cargo, cargo_test_counting_selected, flag_value, run, runner_env, selected_by, workspace_root,
 };
@@ -120,6 +120,23 @@ impl ArchLegs {
     /// would be false for `ALL`, which also answers yes.
     pub(crate) fn x86_64(self) -> bool {
         self.x86_64
+    }
+
+    /// The custom-target triples of the legs set, in the order aarch64, riscv64, x86_64.
+    ///
+    /// Name: provisional, minted 2026-12-13 (UTC) by lane/ci-shard-budgets.
+    pub(crate) fn std_triples(self) -> Vec<&'static str> {
+        let mut triples = Vec::new();
+        if self.aarch64 {
+            triples.push("aarch64-unknown-nife");
+        }
+        if self.riscv64 {
+            triples.push("riscv64-unknown-nife");
+        }
+        if self.x86_64 {
+            triples.push("x86_64-unknown-nife");
+        }
+        triples
     }
 }
 
@@ -286,7 +303,7 @@ pub(crate) fn test() -> bool {
     if !host_pass(hvf, filter.is_some()) {
         return false;
     }
-    if !build_suite_programs() {
+    if !build_suite_programs(legs) {
         return false;
     }
     attach_test_leg_devices();
@@ -701,13 +718,13 @@ fn host_tests() -> bool {
 }
 
 /// **Ask every leg's archive for the test programs**, and build what is shared across legs first:
-/// `std_exerciser` for every custom target (its abort sweep reads that build) and the nifefs data
-/// disk, which is arch-neutral. Each packer then builds the test programs for its own target and
+/// `std_exerciser` for the custom targets of `legs` only (its abort sweep reads that build) and the
+/// nifefs data disk, which is arch-neutral. Each packer then builds the test programs for its own target and
 /// refuses an archive without one (`crate::archive::PACKS_TEST_PROGRAMS`), so a build that breaks
 /// fails this gate instead of turning tests into skips.
-pub(crate) fn build_suite_programs() -> bool {
+pub(crate) fn build_suite_programs(legs: ArchLegs) -> bool {
     crate::archive::PACKS_TEST_PROGRAMS.store(true, std::sync::atomic::Ordering::Relaxed);
-    if !std_exerciser() || !mkdisk() {
+    if !std_exerciser_for(&legs.std_triples()) || !mkdisk() {
         return false;
     }
     // Packed, so the suite's test may not skip for want of it (system_tests/build.rs).
@@ -1656,6 +1673,26 @@ mod tests {
         let legs = ArchLegs::parse_list("aarch64,riscv64").unwrap();
         assert!(legs.aarch64() && legs.riscv64() && !legs.x86_64());
         assert!(ArchLegs::parse_list("x86_64").unwrap() == ArchLegs::X86_64);
+    }
+
+    #[test]
+    fn std_triples_follow_the_legs() {
+        assert_eq!(
+            ArchLegs::ALL.std_triples(),
+            [
+                "aarch64-unknown-nife",
+                "riscv64-unknown-nife",
+                "x86_64-unknown-nife"
+            ]
+        );
+        assert_eq!(ArchLegs::RISCV64.std_triples(), ["riscv64-unknown-nife"]);
+        assert_eq!(ArchLegs::X86_64.std_triples(), ["x86_64-unknown-nife"]);
+        assert_eq!(
+            ArchLegs::parse_list("aarch64,x86_64")
+                .unwrap()
+                .std_triples(),
+            ["aarch64-unknown-nife", "x86_64-unknown-nife"]
+        );
     }
 
     #[test]

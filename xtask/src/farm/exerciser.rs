@@ -60,6 +60,16 @@ pub(super) fn exerciser_target_directory(inherited: Option<&str>) -> (PathBuf, V
 /// [`exerciser_target_directory`], which names any override out loud. See nifeos/record:notes/std.md, "The
 /// toolchain: build-std against a patched rust-src".
 pub(crate) fn std_exerciser() -> bool {
+    std_exerciser_for(&STD_TARGETS)
+}
+
+/// **Build the std programs for the named `triples` only**, then run [`std_aborts`]: the body of
+/// [`std_exerciser`] with its three targets made a parameter. The abort sweep then reads what is on
+/// disk: every target after a full build, and the job's own on a fresh CI runner. Across a merge
+/// group the `test-aarch64`, `test-riscv64` and x86_64 shards between them sweep all three.
+///
+/// Name: provisional, minted 2026-12-13 (UTC) by lane/ci-shard-budgets.
+pub(crate) fn std_exerciser_for(triples: &[&str]) -> bool {
     if !std_src() {
         return false;
     }
@@ -72,7 +82,7 @@ pub(crate) fn std_exerciser() -> bool {
     for note in &notes {
         eprintln!("std-exerciser: {note}");
     }
-    for (triple, manifest) in STD_TARGETS
+    for (triple, manifest) in triples
         .iter()
         .flat_map(|t| manifests.iter().map(move |m| (t, m)))
     {
@@ -83,7 +93,7 @@ pub(crate) fn std_exerciser() -> bool {
     }
     // **And `jig`**, for every target, because this is the step every gate already runs before it
     // packs an archive. Each archive also builds it for its own target ([`build_jig`]).
-    for triple in STD_TARGETS {
+    for triple in triples {
         if let Err(e) = build_jig(triple).and_then(|()| build_mdr(triple)) {
             eprintln!("std-exerciser: {e}");
             return false;
