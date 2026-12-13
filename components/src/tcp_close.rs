@@ -39,7 +39,7 @@ pub(super) fn close_tcp(
     // Drain the close handshake before the drop: a socket dropped mid-close leaves the peer
     // half-open, which blocks the guestfwd echo peer's next connection. Both FINs (Closed or
     // TimeWait) suffice; full Closed would wait out TimeWait. Bounded, so a stuck peer returns.
-    service_until(iface, dev, sockets, |s| {
+    service_until(iface, dev, sockets, None, |s| {
         matches!(
             s.get_mut::<tcp::Socket>(handle).state(),
             tcp::State::Closed | tcp::State::TimeWait
