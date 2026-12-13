@@ -186,7 +186,7 @@ These come from `design/decisions/`. They are cheap to follow and expensive to r
 one buys is in [design/tenets/codebase-rules.md](https://github.com/nifeos/record/blob/main/design/tenets/codebase-rules.md).
 
 1. All architecture-specific code lives under `kernel/src/arch/`. Assembly, `asm!`, system
-   registers, CPU-specific behaviour. If you're writing `asm!` outside `arch/`, that is the bug.
+   registers, CPU-specific behavior. If you are writing `asm!` outside `arch/`, that is the bug.
 2. A driver never reaches into a kernel global. It gets what it needs passed in (a base address,
    later a DMA allocator, later an interrupt registration).
 3. The system call surface stays narrow and explicit. It is a boundary, not a habit.
