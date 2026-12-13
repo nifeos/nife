@@ -9,9 +9,9 @@
 //! service derives the rest: the child's sink, its badged spawn and status copies, its result
 //! endpoint, and its directory, a caretaker built by descending from the tree root the service
 //! holds to the directory this shell stands in. The child therefore holds nothing its parent
-//! could not derive, and what it was not given it cannot reach (§160): it holds no service
-//! authority, so the service refuses a job of its that declares one (ruled 2026-12-12 (UTC); a
-//! pass list is nifeos/nife#4771).
+//! could not derive, and what it was not given it cannot reach (§160): it holds the service
+//! authorities its parent passed with `--pass` and no other, so the service refuses a job of its
+//! that declares one not passed (ruled 2026-12-12 (UTC)).
 //!
 //! # BUGS
 //!
@@ -34,6 +34,9 @@
 //!   `start_supervised` with "this shell's memory budget is exhausted; nothing left to grant",
 //!   cause not yet measured, so the service's refusal of a child's console-input program has no
 //!   virtual-machine test (nifeos/nife#4773).
+//! - A child cannot isolate again, so a nested child's narrowing (the ruling's "a nested child
+//!   narrows further") has nothing to narrow yet; when nesting lands, the service intersects the
+//!   grandchild's set with its parent's route's set.
 //!
 //! Name: provisional (milestone 52).
 
@@ -48,7 +51,7 @@ use super::*;
 /// ([`spawn_protocol::JOB_FAULTED`]), and the service answers this shell for the child itself
 /// ([`spawn_protocol::is_shell_child_answer`]), so waiting past the rest cannot hang on a stray
 /// word nor take one for the child's.
-pub(super) fn isolate(nav: &mut Nav, line: &[u8]) {
+pub(super) fn isolate(nav: &mut Nav, line: &[u8], passed: u64) {
     // **A child cannot isolate again.** Only this process's parent waits for a child's status, and
     // a grandchild's service would answer its parent, which has already ended its line and
     // reported. Refused here, with the sentence the child itself prints.
@@ -81,7 +84,7 @@ pub(super) fn isolate(nav: &mut Nav, line: &[u8]) {
             return;
         }
     };
-    let Some((args, grant, budget)) = send_request(nav, line, name) else {
+    let Some((args, grant, budget)) = send_request(nav, line, name, passed) else {
         return;
     };
     let answer = wait_for_child(budget);
@@ -99,7 +102,7 @@ pub(super) fn isolate(nav: &mut Nav, line: &[u8]) {
 /// of this shell's own tree, with the line and the directory on fresh pages and the child's budget
 /// split off this shell's. Returns the two pages, which go back once the child has answered, and
 /// this shell's copy of the child's budget, or `None` after saying why nothing was sent.
-fn send_request(nav: &Nav, line: &[u8], name: &[u8]) -> Option<(Argv, Argv, u64)> {
+fn send_request(nav: &Nav, line: &[u8], name: &[u8], passed: u64) -> Option<(Argv, Argv, u64)> {
     // **The line, as the one argument the child reads** (`moho_abi::program_argument`), on a fresh
     // page this shell writes through its argv window. Refused whole if the line does not fit one
     // page, which the prompt's own line bound already rules out.
@@ -165,7 +168,7 @@ fn send_request(nav: &Nav, line: &[u8], name: &[u8]) -> Option<(Argv, Argv, u64)
         caretaker_start_conventions::grant::specification(0, nav.rights),
     );
     send(SPAWN, caretaker.0, caretaker.1, caretaker.2);
-    send(SPAWN, spawn_protocol::SHELL_CHILD_ROLE, nav.rights, 0);
+    send(SPAWN, spawn_protocol::SHELL_CHILD_ROLE, nav.rights, passed);
     // The line's frame, then the grant page's, each READ only.
     user_mode_runtime::send_capability(SPAWN, args.frame, moho_abi::rights::READ, 0);
     capability_delete(args.frame);

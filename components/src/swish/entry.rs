@@ -209,22 +209,26 @@ pub(super) fn child_shell(rights: u64) -> ! {
     child_finish(last());
 }
 
-/// **End an isolated child**: its status on the status slot, the sink's end of stream, then exit.
-/// The status goes first because it is the word the parent is parked on, and it reaches the parent
-/// by way of the spawn service, not through the sink: everything the child printed is already
-/// queued at the terminal's sink adapter, which serves every writer in turn, so the parent's next
-/// line follows it. A child that faults instead sends neither, and the service answers the parent
-/// for it ([`spawn_protocol::SHELL_CHILD_FAILED`]).
+/// **End an isolated child**: the sink's end of stream, then its status on the status slot, then
+/// exit. The end of stream goes first because its `SEND` completes only when the sink's caretaker
+/// has finished printing everything sent before it: the caretaker is one thread, and it prints a
+/// message in full before it receives the next. A `SEND` of the child's own line completes when the
+/// caretaker *receives* it, not when the bytes are on the screen, so the status cannot go first,
+/// since the parent prints its prompt the moment the status reaches it and that prompt could land in
+/// the middle of the child's last line. The end of stream prints nothing, so the caretaker always
+/// receives it, and only then may the parent print. The status reaches the parent by way of the
+/// spawn service, not through the sink. A child that faults sends neither, and the service answers
+/// the parent for it ([`spawn_protocol::SHELL_CHILD_FAILED`]).
 fn child_finish(status: Status) -> ! {
     send(
-        spawn_protocol::SHELL_CHILD_SLOTS.status,
-        status.code(),
+        spawn_protocol::SHELL_CHILD_SLOTS.sink,
+        moho_abi::byte_sink::end_of_stream(),
         0,
         0,
     );
     send(
-        spawn_protocol::SHELL_CHILD_SLOTS.sink,
-        moho_abi::byte_sink::end_of_stream(),
+        spawn_protocol::SHELL_CHILD_SLOTS.status,
+        status.code(),
         0,
         0,
     );

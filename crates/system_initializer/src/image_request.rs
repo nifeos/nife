@@ -220,6 +220,10 @@ pub(super) struct ShellChildRoute {
     /// resolved in the root's tree: the wrong directory, silently. Refused instead
     /// ([`spawn_protocol::SPAWN_CHILD_BELOW_ROOT`]).
     pub(super) below_root: bool,
+    /// **The authorities the child's parent passed it**, as [`spawn_protocol::PASSABLE`] bits (a
+    /// `swish -c --pass` list, nifeos/nife#4771). A job the child asks for is refused any declared
+    /// authority outside it.
+    pub(super) passed: u64,
 }
 
 /// **How many isolated child shells may be alive at once.** Each holds its own region of the job
@@ -284,12 +288,14 @@ impl SpawnEndpoint {
     /// **Reserve the route for the isolated child labeled `label`**, whose parent reads `outer`
     /// (milestone 52). Reserved before anything is built, so a child that starts is always one this
     /// service can answer for; [`fill_child`](SpawnEndpoint::fill_child) gives it the result
-    /// endpoint it was minted. `false` with [`SHELL_CHILDREN_MAXIMUM`] children already alive.
+    /// endpoint it was minted. `passed` is the set the child's parent passed it
+    /// ([`ShellChildRoute::passed`]). `false` with [`SHELL_CHILDREN_MAXIMUM`] children already alive.
     pub(super) fn hold_child(
         &mut self,
         label: u64,
         (outer, parent): (u64, u64),
         below_root: bool,
+        passed: u64,
     ) -> bool {
         let route = ShellChildRoute {
             label,
@@ -298,6 +304,7 @@ impl SpawnEndpoint {
             parent,
             status: None,
             below_root,
+            passed,
         };
         match self.children.iter_mut().find(|c| c.is_none()) {
             Some(slot) => {
