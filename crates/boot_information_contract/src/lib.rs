@@ -719,7 +719,7 @@ mod proofs {
     /// records than the header counts and the buffer holds, each decoded without an index leaving
     /// the buffer. The first process reads this page before it can report anything but a trap, so
     /// a panic here is a boot that dies without a word.
-    /// Falsification: replayable `crates/boot_information_contract/falsifications/proofs.no_page_makes_the_reader_panic.patch`
+    /// Falsification: replayable `falsifications/proofs.no_page_makes_the_reader_panic.patch`
     #[kani::proof]
     #[kani::unwind(9)]
     fn no_page_makes_the_reader_panic() {
@@ -740,7 +740,7 @@ mod proofs {
 
     /// Any record the writer accepts reads back equal, field for field, so the writer and the
     /// reader agree on every offset of the layout.
-    /// Falsification: replayable `crates/boot_information_contract/falsifications/proofs.a_written_record_reads_back_equal.patch`
+    /// Falsification: replayable `falsifications/proofs.a_written_record_reads_back_equal.patch`
     #[kani::proof]
     #[kani::unwind(9)]
     fn a_written_record_reads_back_equal() {

@@ -4,11 +4,10 @@ The defect: `push` counts every block against the first class, whatever class it
 
 Expected to fail: the harness's claim that the class pushed to holds exactly one block.
 
-diff --git a/crates/allocation_cache/src/lib.rs b/crates/allocation_cache/src/lib.rs
-index 5558eb4ef..12e91f375 100644
---- a/crates/allocation_cache/src/lib.rs
-+++ b/crates/allocation_cache/src/lib.rs
-@@ -297,7 +297,7 @@ impl Cache {
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -313,7 +313,7 @@ impl Cache {
              });
          };
          self.heads[class.index()] = node;

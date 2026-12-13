@@ -1,0 +1,29 @@
+Falsifies `kernel::arch::x86_64::interrupt_controller::proofs::an_owned_gsi_routes_inside_the_io_apic_band`.
+
+The defect is the code milestone 308 (a GSI reaches its vector by redirection index) replaced, put
+back: `gsi_vector` adds the GSI to `GSI_VECTOR_BASE` instead of adding the GSI's redirection
+index. The sum wraps in a `u8` for a GSI the part owns at a high base, so a line routes outside its
+band. The
+same defect turns the kernel test
+`tests::a_gsi_on_a_second_io_apic_routes_inside_the_band` red on a boot, and
+`arch.x86_64.interrupt_controller.tests.a_gsi_on_a_second_io_apic_routes_inside_the_band.patch`
+carries it there.
+
+Expected to fail: both assertions inside the harness's `if let`, the one whose message begins "a
+GSI the IO APIC owns" and the one beginning "a vector this kernel routed", for a base and a GSI
+the solver picks.
+
+Architecture: x86_64
+
+diff --git a/src/arch/x86_64/interrupt_controller.rs b/src/arch/x86_64/interrupt_controller.rs
+--- a/src/arch/x86_64/interrupt_controller.rs
++++ b/src/arch/x86_64/interrupt_controller.rs
+@@ -652,7 +652,7 @@ pub fn gsi_vector(gsi: u32) -> Option<u8> {
+         index < MAXIMUM_REDIRECTION_ENTRIES,
+         "redirection index {index} is outside the vector band the entry-count cap reserves"
+     );
+-    Some(GSI_VECTOR_BASE + index as u8)
++    Some(GSI_VECTOR_BASE.wrapping_add(gsi as u8))
+ }
+ 
+ /// Is `vector` one of the IO APIC's? The trap handler asks, so a device interrupt is counted as

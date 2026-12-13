@@ -6,8 +6,8 @@
                                                         # (the workflows default to this template's)
     helpers/job_budget.py --selftest
 
-Ported from nife's helpers/job-budget.py (milestone 721, calef, 2026-10-03 UTC: "I think 20
-minutes is a decent target"), with nife's workflow files swapped for this template's. A crate
+Ported from nife's helpers/job-budget.py (milestone 721; the architect ruled on 2026-10-03 UTC
+that 20 minutes is a decent target), with nife's workflow files swapped for this template's. A crate
 repository raises a budget with one line and a reason in its own .github/ci-job-budgets.
 
 # WHY

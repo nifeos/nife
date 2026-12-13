@@ -9,10 +9,10 @@ a read of the supervision rendezvous.
 Expected to fail: `assert!(!ended_alive, "a REAP ended a thread that could still run")`, on a
 resident `Blocked`, not killed and not standing, whose verdict is `FinishInPlace`.
 
-diff --git a/kernel/src/sched/region_reaping.rs b/kernel/src/sched/region_reaping.rs
---- a/kernel/src/sched/region_reaping.rs
-+++ b/kernel/src/sched/region_reaping.rs
-@@ -498,7 +498,7 @@ const fn collect_takes(
+diff --git a/src/sched/region_reaping.rs b/src/sched/region_reaping.rs
+--- a/src/sched/region_reaping.rs
++++ b/src/sched/region_reaping.rs
+@@ -595,7 +595,7 @@ const fn collect_takes(
      }
      match state {
          State::Ready | State::Running => false,

@@ -43,11 +43,10 @@ masking was never exercised, so a wider mask changed nothing it could observe.
 That is the same blindness one level down, and it is why this patch is not
 sufficient evidence on its own that the property is watched.
 
-diff --git a/crates/page_tables/src/x86_64.rs b/crates/page_tables/src/x86_64.rs
-index 57a7aa682..962a75e3c 100644
---- a/crates/page_tables/src/x86_64.rs
-+++ b/crates/page_tables/src/x86_64.rs
-@@ -233,7 +233,7 @@ const VTD_W: u64 = 1 << 1;
+diff --git a/src/x86_64.rs b/src/x86_64.rs
+--- a/src/x86_64.rs
++++ b/src/x86_64.rs
+@@ -253,7 +253,7 @@ const VTD_W: u64 = 1 << 1;
  /// width `Ia32e::ADDR_MASK` uses, because nothing this kernel runs names a wider physical address
  /// yet; VT-d's actual width is `CAP_REG.MGAW`-defined and this driver has not needed to narrow to
  /// it (`kernel/src/arch/x86_64/iommu.rs`'s BUGS says why).

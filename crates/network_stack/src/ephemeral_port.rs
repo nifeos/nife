@@ -106,7 +106,7 @@ mod verification {
 
     /// **A port is always in the range, and the clock never runs backwards**: for any position
     /// the port lies in `LOWEST_PORT..=HIGHEST_PORT`, and for any two times the later one's clock is not earlier.
-    /// Falsification: replayable `crates/network_stack/falsifications/ephemeral_port.verification.a_position_is_a_port_in_range_and_the_clock_never_runs_backwards.patch`
+    /// Falsification: replayable `falsifications/ephemeral_port.verification.a_position_is_a_port_in_range_and_the_clock_never_runs_backwards.patch`
     #[kani::proof]
     fn a_position_is_a_port_in_range_and_the_clock_never_runs_backwards() {
         let position: u64 = kani::any();
@@ -129,7 +129,7 @@ mod verification {
     /// (the loop body does not depend on the count), not a proof. The position is assumed below
     /// 2^62, which the clock reaches after about 500 million years.
     ///
-    /// Falsification: replayable `crates/network_stack/falsifications/ephemeral_port.verification.an_allocation_never_moves_the_cursor_back_or_returns_a_held_port.patch`
+    /// Falsification: replayable `falsifications/ephemeral_port.verification.an_allocation_never_moves_the_cursor_back_or_returns_a_held_port.patch`
     #[kani::proof]
     #[kani::unwind(6)]
     fn an_allocation_never_moves_the_cursor_back_or_returns_a_held_port() {
@@ -172,7 +172,7 @@ mod verification {
     /// it in a little over half the time CaDiCaL, Kani's default, takes; minisat takes longer
     /// than either. The solver changes how long the proof takes and not what it proves.
     ///
-    /// Falsification: replayable `crates/network_stack/falsifications/ephemeral_port.verification.a_stack_started_four_milliseconds_later_starts_past_every_port_used.patch`
+    /// Falsification: replayable `falsifications/ephemeral_port.verification.a_stack_started_four_milliseconds_later_starts_past_every_port_used.patch`
     #[kani::proof]
     #[kani::solver(kissat)]
     fn a_stack_started_four_milliseconds_later_starts_past_every_port_used() {

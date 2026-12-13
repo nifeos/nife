@@ -6,13 +6,17 @@ starts with it. "motd" then finds an entry named "motdx", and the driver loads t
 Expected to fail: the harness's `assert_eq!(find_file(&directory, name), whole.then_some(start))`,
 on an entry whose field opens with the name and has a nonzero byte after it.
 
-diff --git a/components/src/block_driver_roles.rs b/components/src/block_driver_roles.rs
---- a/components/src/block_driver_roles.rs
-+++ b/components/src/block_driver_roles.rs
-@@ -531,4 +531,4 @@ fn find_file(directory: &[u8], name: &[u8]) -> Option<u32> {
+diff --git a/src/block_driver_roles.rs b/src/block_driver_roles.rs
+--- a/src/block_driver_roles.rs
++++ b/src/block_driver_roles.rs
+@@ -995,8 +995,8 @@ fn find_file(directory: &[u8], name: &[u8]) -> Option<u32> {
+         let field = &entry[..nifefs::NAME_LEN];
+         // The name must end here, so "motd" does not match "motdx": either the next byte is NUL
          // padding, or the name used every byte of the field and there is no padding to check.
 -        let ends = field.get(name.len()).is_none_or(|&byte| byte == 0);
 -        (field.starts_with(name) && ends).then(|| {
 +        let _ends = field.get(name.len()).is_none_or(|&byte| byte == 0);
 +        field.starts_with(name).then(|| {
              u32::from_le_bytes(
+                 entry[nifefs::NAME_LEN..nifefs::NAME_LEN + 4]
+                     .try_into()

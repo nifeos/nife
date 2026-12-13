@@ -6,11 +6,15 @@ correct at a glance, but every header the driver sends carries a checksum a rece
 
 Expected to fail: the harness's `assert_eq!(ip_checksum(&header), 0)`, for nearly any header.
 
-diff --git a/components/src/block_driver_roles.rs b/components/src/block_driver_roles.rs
---- a/components/src/block_driver_roles.rs
-+++ b/components/src/block_driver_roles.rs
-@@ -819,3 +819,3 @@ fn ip_checksum(header: &[u8]) -> u16 {
+diff --git a/src/block_driver_roles.rs b/src/block_driver_roles.rs
+--- a/src/block_driver_roles.rs
++++ b/src/block_driver_roles.rs
+@@ -1323,7 +1323,7 @@ fn ip_checksum(header: &[u8]) -> u16 {
+     while (sum >> 16) != 0 {
+         sum = (sum & 0xffff) + (sum >> 16);
      }
 -    !(sum as u16)
 +    sum as u16
  }
+ 
+ /// The virtio-net handshake and both-queue setup. Unlike the disk's `initialize`, this sets up

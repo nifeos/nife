@@ -1177,17 +1177,8 @@ mod proofs {
     /// [`MSI_VECTOR_BASE`]'s doc makes, over every entry count and MSI allocation state, asked of
     /// the predicates the trap handler calls rather than of the constants.
     ///
-    /// Falsification: attested 2026-09-16. `MAXIMUM_REDIRECTION_ENTRIES` raised by one, on cordoba
-    /// (x86_64 Linux): the device band then reaches `MSI_VECTOR_BASE` and this goes red, along
-    /// with its sibling. One character in the constant whose own doc makes the disjointness claim.
-    ///
-    /// **`attested` rather than `replayable`, and the reason is this milestone's subject.** A patch
-    /// under `kernel/falsifications/` is replayed by `script/falsifications --sweep kernel`, which
-    /// runs one named harness on whatever host it is on; an x86_64 harness does not exist on an
-    /// aarch64 host, so a `replayable` record here would fail the sweep on the dev Mac and on every
-    /// CI runner but the new one. See that script's BUGS, where the same fact is recorded from the
-    /// sweep's side, and note it has always been true of the `arch.aarch64.iommu` patches facing
-    /// the other way.
+    /// Falsification: replayable `falsifications/arch.x86_64.interrupt_controller.proofs.no_vector_belongs_to_two_bands.patch`
+    /// An x86_64 host replays it; its patch declares `Architecture: x86_64`, and any other host reports it hostless.
     #[kani::proof]
     fn no_vector_belongs_to_two_bands() {
         // What `initialize_io_apic` stores: the version register's entry field is eight bits, plus
@@ -1234,21 +1225,8 @@ mod proofs {
     /// and [`is_device_vector`] counts that vector: the guard ([`redirection_index`]) and the map
     /// agree over every `base`, entry count and `gsi`.
     ///
-    /// Falsification: attested 2026-09-16. On cordoba (x86_64 Linux), and the patch is written
-    /// down, which is unusual for an `attested` record and is the point:
-    /// `kernel/falsifications/arch.x86_64.interrupt_controller.tests.a_gsi_on_a_second_io_apic_routes_inside_the_band.patch`
-    /// restores `GSI_VECTOR_BASE.wrapping_add(gsi as u8)` and turns **both** this harness and the
-    /// kernel test it names red. Here it fires **both** assertions in the `if let` below, the one
-    /// whose message begins "a GSI the IO APIC owns" and the one beginning "a vector this kernel
-    /// routed". Named rather than numbered because the lines move.
-    /// The second red is that assertion earning its place: the two functions really did disagree,
-    /// rather than merely looking as though they might. It is filed against the test rather than
-    /// against this, because a
-    /// `#[kani::proof]` compiles for the HOST and `kernel/src/arch/mod.rs` selects its subtree by
-    /// `#[cfg(target_arch)]`: a `replayable` record here would turn `script/falsifications --sweep
-    /// kernel` red on every machine in this project but cordoba, while a kernel test names its
-    /// architecture and boots QEMU. See `script/falsifications`' BUGS, where the same constraint is
-    /// recorded from the sweep's side, and note this is the third x86_64 harness it applies to.
+    /// Falsification: replayable `falsifications/arch.x86_64.interrupt_controller.proofs.an_owned_gsi_routes_inside_the_io_apic_band.patch`
+    /// An x86_64 host replays it; its patch declares `Architecture: x86_64`, and any other host reports it hostless.
     #[kani::proof]
     fn an_owned_gsi_routes_inside_the_io_apic_band() {
         // Unconstrained: the MADT states this and nothing in this kernel bounds or refuses it.

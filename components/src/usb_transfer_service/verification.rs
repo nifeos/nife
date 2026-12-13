@@ -68,7 +68,7 @@ fn endpoint(address: u8) -> EndpointAddress {
     EndpointAddress::new(address).unwrap()
 }
 
-/// Falsification: replayable `components/falsifications/usb_transfer_service.verification.a_submission_is_the_callers_and_inside_its_slot.patch`
+/// Falsification: replayable `falsifications/usb_transfer_service.verification.a_submission_is_the_callers_and_inside_its_slot.patch`
 /// **Every submission is on an endpoint the caller holds, within its slot's maximum and inside the
 /// data pages**, for any holding, any two slot declarations and any two request entries.
 #[kani::proof]
@@ -118,7 +118,7 @@ fn three_slots(addresses: [u8; 3]) -> (TransferService, ProofWindow) {
     (service, window)
 }
 
-/// Falsification: replayable `components/falsifications/usb_transfer_service.verification.a_slot_in_flight_is_never_submitted_again.patch`
+/// Falsification: replayable `falsifications/usb_transfer_service.verification.a_slot_in_flight_is_never_submitted_again.patch`
 /// **No slot is submitted while it is in flight or done**: for any three request entries across
 /// two doorbells, with any completion between them, a slot submitted once is not submitted
 /// again unless its completion was written and consumed in between.
@@ -148,7 +148,7 @@ fn a_slot_in_flight_is_never_submitted_again() {
     });
 }
 
-/// Falsification: replayable `components/falsifications/usb_transfer_service.verification.a_consumer_index_out_of_range_retires_nothing.patch`
+/// Falsification: replayable `falsifications/usb_transfer_service.verification.a_consumer_index_out_of_range_retires_nothing.patch`
 /// **A completion consumer index behind the last one read or past the producer is refused, and
 /// retires nothing**: the slot whose completion it would have passed still refuses a request.
 #[kani::proof]
@@ -171,7 +171,7 @@ fn a_consumer_index_out_of_range_retires_nothing() {
     assert_eq!(answer.is_ok(), consumer == 1);
 }
 
-/// Falsification: replayable `components/falsifications/usb_transfer_service.verification.a_stall_cancels_exactly_the_others_on_its_endpoint.patch`
+/// Falsification: replayable `falsifications/usb_transfer_service.verification.a_stall_cancels_exactly_the_others_on_its_endpoint.patch`
 /// **A stall cancels exactly the other slots in flight on its endpoint, oldest first**, for any
 /// three slots on any of two endpoints, submitted in any order, and halts that endpoint alone.
 #[kani::proof]

@@ -7,11 +7,15 @@ was allowed.
 Expected to fail: the harness's `assert!(wakeups <= bound)`, on a run where no wakeup sees the
 used index move.
 
-diff --git a/components/src/block_driver_roles.rs b/components/src/block_driver_roles.rs
---- a/components/src/block_driver_roles.rs
-+++ b/components/src/block_driver_roles.rs
-@@ -684,3 +684,3 @@ fn used_ring_moved(
+diff --git a/src/block_driver_roles.rs b/src/block_driver_roles.rs
+--- a/src/block_driver_roles.rs
++++ b/src/block_driver_roles.rs
+@@ -1165,7 +1165,7 @@ fn used_ring_moved(
+     mut wake_and_read: impl FnMut() -> u16,
+ ) -> bool {
      match bound {
 -        Some(wakeups) => (0..wakeups).any(|_| wake_and_read() != used_before),
 +        Some(wakeups) => (0..=wakeups).any(|_| wake_and_read() != used_before),
          None => loop {
+             if wake_and_read() != used_before {
+                 return true;

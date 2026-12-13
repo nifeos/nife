@@ -7,10 +7,10 @@ rendezvous, notifications, timers and processes leave their tables only at the r
 Expected to fail: the harness's `assert!(after.live.get(counted) == 0, "a count outlived its
 subtree")`, after any run that carved one of those kinds below the root.
 
-diff --git a/crates/memory_regions/src/table/region_table.rs b/crates/memory_regions/src/table/region_table.rs
---- a/crates/memory_regions/src/table/region_table.rs
-+++ b/crates/memory_regions/src/table/region_table.rs
-@@ -676,7 +676,7 @@ impl<const N: usize> RegionTable<N> {
+diff --git a/src/table/region_table.rs b/src/table/region_table.rs
+--- a/src/table/region_table.rs
++++ b/src/table/region_table.rs
+@@ -679,7 +679,7 @@ impl<const N: usize> RegionTable<N> {
          // back, so its region count is that of the descendants
          // [`remove_deepest_descendant`](Self::remove_deepest_descendant) took: none, unless a
          // subtree reclaim emptied it.

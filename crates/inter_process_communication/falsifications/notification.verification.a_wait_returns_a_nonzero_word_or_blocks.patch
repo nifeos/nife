@@ -5,11 +5,10 @@ on every later wait. A copy where a take was meant.
 
 Expected to fail: `assert_eq!(n.word, 0)` after `WaitVerdict::Word`.
 
-diff --git a/crates/inter_process_communication/src/notification.rs b/crates/inter_process_communication/src/notification.rs
-index ac3a00c..8bb6363 100644
---- a/crates/inter_process_communication/src/notification.rs
-+++ b/crates/inter_process_communication/src/notification.rs
-@@ -236,7 +236,7 @@ impl<T: Node> Notification<T> {
+diff --git a/src/notification.rs b/src/notification.rs
+--- a/src/notification.rs
++++ b/src/notification.rs
+@@ -233,7 +233,7 @@ impl<T: Node> Notification<T> {
      /// Name: ratified 2026-11-21 (UTC).
      pub fn wait(&mut self, me: Unqueued<T>) -> WaitVerdict<T> {
          if self.word != 0 {

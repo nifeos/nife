@@ -9,10 +9,10 @@ build anything again.
 Expected to fail: `assert!(!closed, "a refused REAP closed its region")`, on a read that refuses
 and a region whose checks pass.
 
-diff --git a/kernel/src/sched/region_reaping.rs b/kernel/src/sched/region_reaping.rs
---- a/kernel/src/sched/region_reaping.rs
-+++ b/kernel/src/sched/region_reaping.rs
-@@ -657,7 +657,7 @@
+diff --git a/src/sched/region_reaping.rs b/src/sched/region_reaping.rs
+--- a/src/sched/region_reaping.rs
++++ b/src/sched/region_reaping.rs
+@@ -657,7 +657,7 @@ fn collect_refuses(
  ///
  /// Name: provisional, minted 2026-12-10 (UTC) by lane/reap-refuses-before-reclaiming.
  fn closes_after_checks(refuses: impl FnOnce() -> bool, close: impl FnOnce() -> bool) -> bool {

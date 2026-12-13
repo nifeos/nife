@@ -1602,7 +1602,7 @@ mod verification {
     /// **The line admits one holder at a time, in join order, and a fast-path take never passes a
     /// waiter**, after any sequence of steps by three slots (the module comment says how).
     ///
-    /// Falsification: replayable `crates/queue_lock/falsifications/verification.the_line_admits_one_holder_in_join_order_and_the_fast_path_passes_nobody.patch`
+    /// Falsification: replayable `falsifications/verification.the_line_admits_one_holder_in_join_order_and_the_fast_path_passes_nobody.patch`
     #[kani::proof]
     #[kani::unwind(15)]
     fn the_line_admits_one_holder_in_join_order_and_the_fast_path_passes_nobody() {
@@ -1716,7 +1716,7 @@ mod verification {
     /// **The slot and tail words name exactly the slot that wrote them**: never `NOBODY`, never
     /// the held bit, for every slot a lock can have (an index into an array of 64-byte nodes).
     ///
-    /// Falsification: replayable `crates/queue_lock/falsifications/verification.the_slot_and_tail_words_round_trip_every_slot.patch`
+    /// Falsification: replayable `falsifications/verification.the_slot_and_tail_words_round_trip_every_slot.patch`
     #[kani::proof]
     fn the_slot_and_tail_words_round_trip_every_slot() {
         let slot: usize = kani::any();

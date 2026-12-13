@@ -11,10 +11,10 @@ proof.
 Expected to fail: the assertion that an `UnconfinedByOwner` verdict has `proven`, on
 `confined = false, proven = false, opted = true`.
 
-diff --git a/crates/machine_discovery/src/unconfined_direct_memory_access.rs b/crates/machine_discovery/src/unconfined_direct_memory_access.rs
---- a/crates/machine_discovery/src/unconfined_direct_memory_access.rs
-+++ b/crates/machine_discovery/src/unconfined_direct_memory_access.rs
-@@ -167,8 +167,6 @@
+diff --git a/src/unconfined_direct_memory_access.rs b/src/unconfined_direct_memory_access.rs
+--- a/src/unconfined_direct_memory_access.rs
++++ b/src/unconfined_direct_memory_access.rs
+@@ -321,8 +321,6 @@ pub const fn decide(confined: bool, bench_proven: bool, owner_opted_in: bool) ->
          Verdict::Confined
      } else if !owner_opted_in {
          Verdict::Refused(Refusal::NoOwnerOptIn)

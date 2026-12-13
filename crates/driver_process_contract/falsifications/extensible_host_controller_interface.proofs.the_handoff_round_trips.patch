@@ -6,10 +6,10 @@ read faults.
 
 Expected to fail: the harness's `assert!(h.registers & 1 != 0)`: `unpack` accepted a mask without page 0.
 
-diff --git a/crates/driver_process_contract/src/extensible_host_controller_interface.rs b/crates/driver_process_contract/src/extensible_host_controller_interface.rs
---- a/crates/driver_process_contract/src/extensible_host_controller_interface.rs
-+++ b/crates/driver_process_contract/src/extensible_host_controller_interface.rs
-@@ -91,7 +91,6 @@
+diff --git a/src/extensible_host_controller_interface.rs b/src/extensible_host_controller_interface.rs
+--- a/src/extensible_host_controller_interface.rs
++++ b/src/extensible_host_controller_interface.rs
+@@ -284,7 +284,6 @@ impl Handoff {
          let ok = w[0] != 0
              && w[0].is_multiple_of(PAGE_BYTES)
              && u64::from(direct_memory_access_pages) >= WORK_PAGES

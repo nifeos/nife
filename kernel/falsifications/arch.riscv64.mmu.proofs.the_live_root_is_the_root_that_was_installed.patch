@@ -1,0 +1,25 @@
+Falsifies `kernel::arch::riscv64::mmu::proofs::the_live_root_is_the_root_that_was_installed`.
+
+The defect changes the shift in `current_root_pa` from 12 to 10. The physical page number sits at
+bit 12 of the physical address, so a root read back through the wrong shift names a different
+table, and the walk the harness calls "the root the MMU walks" starts somewhere else.
+
+Expected to fail: the harness's "the walk starts at a different root".
+
+Needs the patched Kani (`script/verify-riscv64`, run with `--architecture riscv64`): a `#[kani::proof]`
+compiles for the host, so only that build compiles this file.
+
+Architecture: riscv64
+
+diff --git a/src/arch/riscv64/mmu.rs b/src/arch/riscv64/mmu.rs
+--- a/src/arch/riscv64/mmu.rs
++++ b/src/arch/riscv64/mmu.rs
+@@ -67,7 +67,7 @@ unsafe fn write_satp(satp: u64) {
+ 
+ /// The physical address of the currently-installed root page table (`satp.PPN << 12`).
+ fn current_root_pa() -> u64 {
+-    (read_satp() & SATP_PPN_MASK) << 12
++    (read_satp() & SATP_PPN_MASK) << 10
+ }
+ 
+ /// The base of the kernel's virtual address space, the Sv39 high half (bits 63:38 all one). Must

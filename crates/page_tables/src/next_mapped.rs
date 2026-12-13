@@ -162,7 +162,7 @@ mod verification {
 
     /// **A call reads at most its budget**, for every set of tables, every cursor and every budget
     /// from the format's depth up.
-    /// Falsification: replayable `crates/page_tables/falsifications/next_mapped.verification.a_call_reads_at_most_its_budget.patch`
+    /// Falsification: replayable `falsifications/next_mapped.verification.a_call_reads_at_most_its_budget.patch`
     #[kani::proof]
     #[kani::unwind(12)]
     fn a_call_reads_at_most_its_budget() {
@@ -181,7 +181,7 @@ mod verification {
 
     /// **A gap resumes above the cursor, on a page, inside the half, and nothing is mapped from the
     /// cursor up to it**, for every set of tables, cursor and budget.
-    /// Falsification: replayable `crates/page_tables/falsifications/next_mapped.verification.a_gap_has_nothing_mapped_below_its_resume.patch`
+    /// Falsification: replayable `falsifications/next_mapped.verification.a_gap_has_nothing_mapped_below_its_resume.patch`
     #[kani::proof]
     #[kani::unwind(12)]
     fn a_gap_has_nothing_mapped_below_its_resume() {

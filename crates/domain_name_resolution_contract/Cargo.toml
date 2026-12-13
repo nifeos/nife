@@ -31,6 +31,12 @@ semicolon_if_nothing_returned = "warn"
 manual_let_else = "warn"
 doc_markdown = "warn"
 
+# A harness stubs a function (`#[kani::stub]`), which Kani refuses without `-Z stubbing`. Kani reads
+# this table from the manifest where it runs, so script/verify and the falsification replay run this
+# crate from its own directory and pass no flag.
+[package.metadata.kani]
+unstable = { stubbing = true }
+
 [dependencies]
 domain_name_stub_resolver = { version = "0.1.0-pre.4", git = "https://github.com/partsfoundry/domain_name_stub_resolver", rev = "cea54e8a05958281f0b17e2c198af90e7c2d5e17" }
 

@@ -6,10 +6,9 @@ in a `usize`.
 
 Expected to fail: an overflow check on the multiplication. Red in under a second on 2026-11-15.
 
-diff --git a/crates/memory_region_heap/src/growth.rs b/crates/memory_region_heap/src/growth.rs
-index 21337a449..f620f0b5a 100644
---- a/crates/memory_region_heap/src/growth.rs
-+++ b/crates/memory_region_heap/src/growth.rs
+diff --git a/src/growth.rs b/src/growth.rs
+--- a/src/growth.rs
++++ b/src/growth.rs
 @@ -62,7 +62,7 @@ pub(crate) fn required_size_bytes(
  ) -> u64 {
      let chunk = (layout.size() + core::mem::size_of::<usize>()).next_multiple_of(chunk_unit);

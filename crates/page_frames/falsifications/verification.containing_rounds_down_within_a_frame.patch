@@ -10,11 +10,15 @@ Expected to fail: the harness's `assert!(f.physical_address().is_multiple_of(FRA
 that is not already frame-aligned, where a frame number would carry an offset into itself and
 two distinct addresses in one frame would name two different frames.
 
-diff --git a/crates/page_frames/src/lib.rs b/crates/page_frames/src/lib.rs
---- a/crates/page_frames/src/lib.rs
-+++ b/crates/page_frames/src/lib.rs
-@@ -81,3 +81,3 @@
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -79,7 +79,7 @@ impl PageFrame {
+     /// The frame containing `physical_address`, rounding down.
+     #[must_use]
      pub const fn containing(physical_address: u64) -> Self {
 -        PageFrame(physical_address - physical_address % FRAME_BYTES)
 +        PageFrame(physical_address & !FRAME_BYTES)
      }
+ 
+     /// The physical address of this frame's first byte.

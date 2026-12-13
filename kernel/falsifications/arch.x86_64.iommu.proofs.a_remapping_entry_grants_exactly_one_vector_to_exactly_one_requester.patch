@@ -14,11 +14,12 @@ Expected to fail: the `SQ` assertion, the first check that reads the moved bits 
 assertion ends the path, so the `SVT` check after it is never reached). Confirmed red on
 2026-11-11 (UTC) on an x86_64 host.
 
-diff --git a/kernel/src/arch/x86_64/iommu.rs b/kernel/src/arch/x86_64/iommu.rs
-index b2a5d41fc..1fb9cbeee 100644
---- a/kernel/src/arch/x86_64/iommu.rs
-+++ b/kernel/src/arch/x86_64/iommu.rs
-@@ -427,7 +427,7 @@ const ENTRY_VECTOR_SHIFT: u64 = 16;
+Architecture: x86_64
+
+diff --git a/src/arch/x86_64/iommu.rs b/src/arch/x86_64/iommu.rs
+--- a/src/arch/x86_64/iommu.rs
++++ b/src/arch/x86_64/iommu.rs
+@@ -433,7 +433,7 @@ const ENTRY_VECTOR_SHIFT: u64 = 16;
  const ENTRY_XAPIC_DESTINATION_SHIFT: u64 = 40;
  // High qword: the source id in 15:0, `SQ` in 17:16 (00: compare all sixteen bits) and `SVT` in
  // 19:18 (01: verify the requester id against the source id).

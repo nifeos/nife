@@ -8,10 +8,10 @@ Expected to fail: the harness's `assert_eq!(len, DIGEST_TEXT_LEN)`. A text with 
 label (`:` and 64 hex, or `sha:` and 64 hex) now parses as a SHA-256, which is the label the ruling
 exists to make mandatory being treated as optional.
 
-diff --git a/crates/measured_boot/src/lib.rs b/crates/measured_boot/src/lib.rs
---- a/crates/measured_boot/src/lib.rs
-+++ b/crates/measured_boot/src/lib.rs
-@@ -391,7 +391,7 @@ fn parse_digest_bytes(text: &[u8]) -> Result<Digest, DigestTextError> {
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -361,7 +361,7 @@ fn parse_digest_bytes(text: &[u8]) -> Result<Digest, DigestTextError> {
      let Some(colon) = text.iter().position(|&b| b == b':') else {
          return Err(DigestTextError::Unlabeled);
      };

@@ -6,12 +6,15 @@ happened to hit a byte whose eighth round matters.
 
 Expected to fail: the harness's `assert_eq!(crc::crc32(&bytes), crc::crc32_bitwise(&bytes))`.
 
-diff --git a/crates/globally_unique_id_partition_table/src/crc.rs b/crates/globally_unique_id_partition_table/src/crc.rs
-index c1e8f547e..1984e87ed 100644
---- a/crates/globally_unique_id_partition_table/src/crc.rs
-+++ b/crates/globally_unique_id_partition_table/src/crc.rs
-@@ -22,3 +22,3 @@ const TABLE: [u32; 256] = {
+diff --git a/src/crc.rs b/src/crc.rs
+--- a/src/crc.rs
++++ b/src/crc.rs
+@@ -20,7 +20,7 @@ const TABLE: [u32; 256] = {
+     while i < 256 {
+         let mut c = i as u32;
          let mut bit = 0;
 -        while bit < 8 {
 +        while bit < 7 {
              c = if c & 1 != 0 { POLY ^ (c >> 1) } else { c >> 1 };
+             bit += 1;
+         }

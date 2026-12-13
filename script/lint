@@ -3299,6 +3299,18 @@ echo "==> every Kani harness carries a falsification record"
 # first: a green `--check` looks the same whether the ratchet works or matches nothing.
 "$(dirname "$0")/falsifications" --selftest
 "$(dirname "$0")/falsifications" --check
+#    **The Kani records are read a second time by crate-workflows' falsification engine**
+#    (nifeos/record#609, F5), package by package: a record names its patch from its crate, every
+#    harness carries a record, and each patch applies with no offset and no fuzz
+#    (`--exact-patches`). The package list is derived (`--kani-manifests`), never written here.
+for manifest in $("$(dirname "$0")/falsifications" --kani-manifests); do
+	python3 "$(dirname "$0")/../vendor/crate-workflows/helpers/falsify.py" --check --exact-patches \
+		--manifest-path "$manifest" >/dev/null || {
+		python3 "$(dirname "$0")/../vendor/crate-workflows/helpers/falsify.py" --check --exact-patches \
+			--manifest-path "$manifest"
+		exit 1
+	}
+done
 
 #    **And the stranger test's run record, for the same reason and with the same split**
 #    (milestone 117, 2026-08-18). `script/stranger-test --due` is the tripwire and lives in its own

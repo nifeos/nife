@@ -15,11 +15,10 @@ once notices, since each one alone still answers questions.
 **The half test is shared and the proof is not.** The `aarch64` record makes the low half an
 inclusive range and the `sv39` one moves the sign bit.
 
-diff --git a/crates/page_tables/src/page_format.rs b/crates/page_tables/src/page_format.rs
-index 476dfcac4..7505d5481 100644
---- a/crates/page_tables/src/page_format.rs
-+++ b/crates/page_tables/src/page_format.rs
-@@ -117,7 +117,7 @@ pub trait PageFormat {
+diff --git a/src/page_format.rs b/src/page_format.rs
+--- a/src/page_format.rs
++++ b/src/page_format.rs
+@@ -136,7 +136,7 @@ pub trait PageFormat {
          let top = virtual_address >> Self::SPLIT_SHIFT;
          match half {
              Half::Low => top == 0,

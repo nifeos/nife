@@ -10,7 +10,7 @@ use super::*;
 /// fault rendezvous *is* the rendezvous being invoked and the thread is dead, so no
 /// unsupervised thread, other supervisor's child or stale name is reapable. The proof pins the
 /// gate; `reap_decision` taking and returning no `Capability` pins the absence of a grant.
-/// Falsification: replayable `kernel/falsifications/sched.region_reaping.verification.reap_is_permitted_only_to_the_supervising_rendezvous.patch`
+/// Falsification: replayable `falsifications/sched.region_reaping.verification.reap_is_permitted_only_to_the_supervising_rendezvous.patch`
 #[kani::proof]
 fn reap_is_permitted_only_to_the_supervising_rendezvous() {
     let invoked: RendezvousId = kani::any();
@@ -41,7 +41,7 @@ fn reap_is_permitted_only_to_the_supervising_rendezvous() {
 /// liveness values, a tid whose fault rendezvous is not the invoked one answers identically, so a
 /// supervisor cannot use `REAP` to learn whether some other supervisor's child (or a recycled
 /// tid) is alive. The two facts are distinguishable only *inside* the relationship.
-/// Falsification: replayable `kernel/falsifications/sched.region_reaping.verification.a_stranger_reveals_nothing_about_its_liveness.patch`
+/// Falsification: replayable `falsifications/sched.region_reaping.verification.a_stranger_reveals_nothing_about_its_liveness.patch`
 #[kani::proof]
 fn a_stranger_reveals_nothing_about_its_liveness() {
     let invoked: RendezvousId = kani::any();
@@ -63,7 +63,7 @@ fn a_stranger_reveals_nothing_about_its_liveness() {
 /// every pair of rendezvous names, inclusion holds exactly when the recorded fault rendezvous
 /// is the invoked one. Both directions matter: a stranger is never shown, and every member is,
 /// so a monitor missing an entry can conclude the thread is gone rather than hidden.
-/// Falsification: replayable `kernel/falsifications/sched.region_reaping.verification.a_survey_shows_exactly_the_endpoints_own_children.patch`
+/// Falsification: replayable `falsifications/sched.region_reaping.verification.a_survey_shows_exactly_the_endpoints_own_children.patch`
 #[kani::proof]
 fn a_survey_shows_exactly_the_endpoints_own_children() {
     let invoked: RendezvousId = kani::any();
@@ -80,7 +80,7 @@ fn a_survey_shows_exactly_the_endpoints_own_children() {
 /// input, a thread is in the survey exactly when a reap of it would get past the supervision
 /// check, whatever its liveness. So the domain `ps` reports and the domain a supervisor may
 /// reap from cannot diverge, which is the property that lets one predicate answer both.
-/// Falsification: replayable `kernel/falsifications/sched.region_reaping.verification.the_view_and_the_reap_have_the_same_scope.patch`
+/// Falsification: replayable `falsifications/sched.region_reaping.verification.the_view_and_the_reap_have_the_same_scope.patch`
 #[kani::proof]
 fn the_view_and_the_reap_have_the_same_scope() {
     let invoked: RendezvousId = kani::any();
@@ -114,7 +114,7 @@ fn any_state() -> State {
 /// already killed; a member elsewhere is a corpse, an embryo, or a parked thread already killed
 /// that `process::reap_region` finishes, so `process::member_outside` finds nothing. So a pass that
 /// gets past the check succeeds, and every refusal of a REAP comes before its first mutation.
-/// Falsification: replayable `kernel/falsifications/sched.region_reaping.verification.a_reap_that_refuses_changes_nothing.patch`
+/// Falsification: replayable `falsifications/sched.region_reaping.verification.a_reap_that_refuses_changes_nothing.patch`
 #[kani::proof]
 #[kani::unwind(4)]
 fn a_reap_that_refuses_changes_nothing() {
@@ -166,7 +166,7 @@ fn a_reap_that_refuses_changes_nothing() {
 /// every answer of the read and of the region's checks: when the reap refuses, the region was not
 /// closed and the read was the only thing that ran besides a refusing close; when it goes on, the
 /// region is closed.
-/// Falsification: replayable `kernel/falsifications/sched.region_reaping.verification.a_refused_reap_leaves_the_region_open.patch`
+/// Falsification: replayable `falsifications/sched.region_reaping.verification.a_refused_reap_leaves_the_region_open.patch`
 #[kani::proof]
 fn a_refused_reap_leaves_the_region_open() {
     let threads_refuse: bool = kani::any();

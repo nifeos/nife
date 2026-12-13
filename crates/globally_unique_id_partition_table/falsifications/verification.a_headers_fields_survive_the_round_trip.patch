@@ -5,10 +5,9 @@ blocks gets a header that decodes with a smaller usable range than it was built 
 
 Expected to fail: the harness's `assert_eq!(Header::decode_fields(&block), header)`.
 
-diff --git a/crates/globally_unique_id_partition_table/src/header.rs b/crates/globally_unique_id_partition_table/src/header.rs
-index f017d9048..7004a6b64 100644
---- a/crates/globally_unique_id_partition_table/src/header.rs
-+++ b/crates/globally_unique_id_partition_table/src/header.rs
+diff --git a/src/header.rs b/src/header.rs
+--- a/src/header.rs
++++ b/src/header.rs
 @@ -239,7 +239,7 @@ impl Header {
          put64(
              block,

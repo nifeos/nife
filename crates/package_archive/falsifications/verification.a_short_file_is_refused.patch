@@ -10,11 +10,15 @@ buffer one byte short of a header. With the magic present, the weakened guard le
 continue and the answer becomes `Truncated` or `TooManyMembers` instead of a refusal, so a file
 too short to hold a header is read as though it held one.
 
-diff --git a/crates/package_archive/src/lib.rs b/crates/package_archive/src/lib.rs
---- a/crates/package_archive/src/lib.rs
-+++ b/crates/package_archive/src/lib.rs
-@@ -238,3 +238,3 @@ impl<'a> Package<'a> {
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -155,7 +155,7 @@ impl<'a> Package<'a> {
+     /// addition done in `usize` on values widened from `u32` so it cannot wrap on any target this
+     /// tree builds for. What it does not check is in the crate's BUGS.
      pub fn parse(bytes: &'a [u8]) -> Result<Self, Error> {
 -        if bytes.len() < HEADER_LEN || bytes[..8] != MAGIC {
 +        if bytes.len() < 8 || bytes[..8] != MAGIC {
              return Err(Error::BadMagic);
+         }
+         let count = u32::from_le_bytes([

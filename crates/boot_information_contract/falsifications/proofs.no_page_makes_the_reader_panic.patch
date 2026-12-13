@@ -8,11 +8,10 @@ so in a boot that panic is a trap with no word of why.
 Expected to fail: the slice index check in `read_page`, on any header whose count exceeds the
 records the buffer holds.
 
-diff --git a/crates/boot_information_contract/src/lib.rs b/crates/boot_information_contract/src/lib.rs
-index 4cb6b96b72..120984cf50 100644
---- a/crates/boot_information_contract/src/lib.rs
-+++ b/crates/boot_information_contract/src/lib.rs
-@@ -438,7 +438,7 @@ pub fn read_page(bytes: &[u8]) -> Result<Page<'_>, Refused> {
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -520,7 +520,7 @@ pub fn read_page(bytes: &[u8]) -> Result<Page<'_>, Refused> {
      }
      let count = u32::from_le_bytes([header[8], header[9], header[10], header[11]]);
      let (records, _) = body.as_chunks::<RECORD_BYTES>();

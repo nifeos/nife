@@ -15,10 +15,9 @@ nothing in the crate asserts that size, which is the point.
 **The index math is shared and the proof is not.** DECISIONS §19 (architectural parity) has each ISA state the
 property itself; the `aarch64` and `sv39` records break the mask in two other ways.
 
-diff --git a/crates/page_tables/src/page_table.rs b/crates/page_tables/src/page_table.rs
-index fa9a5967d..4bf77b38d 100644
---- a/crates/page_tables/src/page_table.rs
-+++ b/crates/page_tables/src/page_table.rs
+diff --git a/src/page_table.rs b/src/page_table.rs
+--- a/src/page_table.rs
++++ b/src/page_table.rs
 @@ -3,7 +3,7 @@
  //! Name: provisional (lane maintainer/split-parents-to-zero, 2026-10-13 UTC).
  

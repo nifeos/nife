@@ -651,7 +651,7 @@ mod verification {
     /// answer compares one byte at a time, so the proof does not restate the slice comparison
     /// under proof. Bounded to a 64-byte haystack and a 32-byte needle, a digest's length.
     ///
-    /// Falsification: replayable `crates/sealed_pair/falsifications/verification.contains_finds_a_digest_exactly_when_it_is_there.patch`
+    /// Falsification: replayable `falsifications/verification.contains_finds_a_digest_exactly_when_it_is_there.patch`
     #[kani::proof]
     #[kani::unwind(35)]
     fn contains_finds_a_digest_exactly_when_it_is_there() {
@@ -679,7 +679,7 @@ mod verification {
     /// under proof. The entry's digest is an input here (hashing is `measured_boot`'s, proved
     /// there); both digests are any 32 bytes.
     ///
-    /// Falsification: replayable `crates/sealed_pair/falsifications/verification.a_table_line_vouches_for_an_entry_exactly_when_the_digests_are_equal.patch`
+    /// Falsification: replayable `falsifications/verification.a_table_line_vouches_for_an_entry_exactly_when_the_digests_are_equal.patch`
     #[kani::proof]
     #[kani::unwind(35)]
     fn a_table_line_vouches_for_an_entry_exactly_when_the_digests_are_equal() {

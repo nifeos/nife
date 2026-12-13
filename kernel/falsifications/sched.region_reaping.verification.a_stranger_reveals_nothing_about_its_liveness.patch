@@ -16,11 +16,10 @@ Some(invoked))`. The second assertion in the harness,
 holds under this defect, because the `dead` path is untouched; it is the first
 assertion, the one comparing the two liveness values, that catches it.
 
-diff --git a/kernel/src/sched/region_reaping.rs b/kernel/src/sched/region_reaping.rs
-index db941b37d..83e5854ef 100644
---- a/kernel/src/sched/region_reaping.rs
-+++ b/kernel/src/sched/region_reaping.rs
-@@ -375,14 +375,11 @@ const fn reap_decision(
+diff --git a/src/sched/region_reaping.rs b/src/sched/region_reaping.rs
+--- a/src/sched/region_reaping.rs
++++ b/src/sched/region_reaping.rs
+@@ -553,14 +553,11 @@ const fn reap_decision(
      invoked_rendezvous: RendezvousId,
      dead: bool,
  ) -> Reap {

@@ -9,10 +9,10 @@ by a present one and the budget runs out beyond it.
 
 Replayed red on 2026-12-10 (UTC) by milestone/1248-list-cursor-is-a-user-address.
 
-diff --git a/crates/page_tables/src/next_mapped.rs b/crates/page_tables/src/next_mapped.rs
---- a/crates/page_tables/src/next_mapped.rs
-+++ b/crates/page_tables/src/next_mapped.rs
-@@ -79,7 +79,7 @@
+diff --git a/src/next_mapped.rs b/src/next_mapped.rs
+--- a/src/next_mapped.rs
++++ b/src/next_mapped.rs
+@@ -83,7 +83,7 @@ pub(crate) fn next_mapped_in<F: PageFormat>(
              // Nothing below this entry: step over the whole span it covers, and climb out of every
              // table whose last entry that was, so the next read is the entry after it.
              let span = PAGE_SIZE << (9 * (F::LEVELS - 1 - level));

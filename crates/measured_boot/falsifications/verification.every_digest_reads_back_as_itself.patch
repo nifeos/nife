@@ -8,10 +8,10 @@ Expected to fail: the harness's `assert_eq!` on the round trip. Any digest with 
 more is written as a lowercase letter by `hex` and read back one less, so a recipe's reviewed digest
 would never match the bytes it names.
 
-diff --git a/crates/measured_boot/src/lib.rs b/crates/measured_boot/src/lib.rs
---- a/crates/measured_boot/src/lib.rs
-+++ b/crates/measured_boot/src/lib.rs
-@@ -593,7 +593,7 @@ fn parse_hex(bytes: &[u8]) -> Option<Digest> {
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -783,7 +783,7 @@ fn parse_hex(bytes: &[u8]) -> Option<Digest> {
      }
      let nibble = |c: u8| match c {
          b'0'..=b'9' => Some(c - b'0'),

@@ -97,11 +97,13 @@ pub const TINTRE: u8 = 0;
 #[doc(alias = "grey")]
 pub fn gray_table() { let promise = 1; }
 pub fn exercise_rise() {}
+pub fn labelled_row() {}
+pub fn labeled_row() {}
 '''
     bad = rust_names.judge('x.rs', rust_names.definitions(src), hits, phrase)
     names = [line.split(': ')[1] for line in bad]
     want = ['struct ColourMap', 'field grey_level', 'fn initialise_all', 'parameter cancelled',
-            'const FAVOURITE_COLOUR']
+            'const FAVOURITE_COLOUR', 'fn labelled_row']
     if names != want:
         failed += 1
         print(f'british_spelling selftest: refused {names}, wanted {want}', file=sys.stderr)

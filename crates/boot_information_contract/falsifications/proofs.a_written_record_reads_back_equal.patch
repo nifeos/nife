@@ -8,11 +8,10 @@ half set shows it.
 Expected to fail: `assert!(read.records().next() == Some(record))`, on any record whose value
 word's two halves differ.
 
-diff --git a/crates/boot_information_contract/src/lib.rs b/crates/boot_information_contract/src/lib.rs
-index a04a6897d1..eee7e9980c 100644
---- a/crates/boot_information_contract/src/lib.rs
-+++ b/crates/boot_information_contract/src/lib.rs
-@@ -291,8 +291,8 @@ impl Record {
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -325,8 +325,8 @@ impl Record {
              kind: Kind(word(bytes, 0)),
              instance: word(bytes, 4),
              value: u64::from_le_bytes([
