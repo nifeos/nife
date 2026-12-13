@@ -1,9 +1,9 @@
 //! The JH7110's PCI Express root complex, the kernel's own volatile half: the register bus
-//! `crates/jh7110_pci_express` drives its bring-up through, and the configuration accessors the
+//! the `jh7110_pci_express` crate drives its bring-up through, and the configuration accessors the
 //! root port is configured with before `kernel/src/pci.rs` knows the port exists.
 //!
-//! `crates/jh7110_pci_express` owns the offsets, bits and order, host-tested against a simulation.
-//! This stores to the pages it is handed and refuses any offset outside them. It reaches into no
+//! The `jh7110_pci_express` crate owns the offsets, bits and order, host-tested against a
+//! simulation. This stores to the pages it is handed and refuses any offset outside them. It reaches into no
 //! kernel global (§4 (kernel shape)): every base, the clock and reset windows and the delay come
 //! from the caller. See nifeos/record:notes/jh7110-pci-express.md.
 //!
