@@ -19,8 +19,8 @@
 //!
 //! **A numbered, versioned interface (ruled B′, 2026-12-13 (UTC)).** basalt is built from packages,
 //! so the spawn service, `free` and `slabtop` can be updated apart. The page is interface
-//! [`INTERFACE_ID`] of milestone 0956's `Interface ids` table; `free` and `slabtop` declare the
-//! minimum [`VERSION`] they need, which the loader checks when one runs from a package.
+//! [`INTERFACE_ID`] of milestone 0956 (the linked interfaces carry checkable versions); `free` and
+//! `slabtop` declare the minimum [`VERSION`] they need, which the loader checks for a package.
 //!
 //! # How the layout changes
 //!
