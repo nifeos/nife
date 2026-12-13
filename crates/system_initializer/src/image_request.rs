@@ -130,6 +130,11 @@ pub(super) fn copy_args(
 /// - A held job whose holder is an isolated child that ends without releasing it keeps its
 ///   window, its mounted tree's window and its resolver grants for the rest of the boot. The
 ///   child's reap forgets that the child held it, so nothing can release it later.
+/// - A holder's oldest held label gives way to its seventeenth
+///   ([`SpawnEndpoint::hold_label`]), whether or not that job still runs. Once seven or more of
+///   the holder's newer releases are lost, a long-running job can be the oldest, and its release
+///   at its end is then ignored: its window, its mounted tree's window and its resolver grants
+///   stay taken for the rest of the boot (nifeos/nife#4884).
 ///
 /// **The approvals one boot's table holds** (milestone 911): the delegated badges this boot
 /// can place, each a name the store's file is read by. A ninth is refused at spawn, as a fifth
@@ -628,8 +633,9 @@ impl SpawnEndpoint {
 
     /// **File `label` as held by `holder`**, when [`has_held_room`](Self::has_held_room) allows
     /// it; `false`, filing nothing, otherwise. A holder that already holds
-    /// [`HELD_LABELS_PER_HOLDER`] labels gives up its oldest, the lowest label, whose release has
-    /// most likely been lost: a lost release must not refuse every later held spawn.
+    /// [`HELD_LABELS_PER_HOLDER`] labels gives up its oldest, the lowest label, so that lost
+    /// releases never refuse a later held spawn. The oldest is not always a job whose release
+    /// was lost (the `BUGS` list above [`APPROVALS_MAXIMUM`]).
     ///
     /// Name: provisional, minted 2026-12-13 (UTC) by lane/release-notice-holder-fix.
     pub(super) fn hold_label(&mut self, label: u64, holder: u64) -> bool {
