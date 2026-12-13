@@ -3820,13 +3820,13 @@ git ls-files -z -- '*.md' ':(exclude)vendor/' ':(exclude)patches/' |
     xargs -0 sh vendor/crate-workflows/helpers/typos_gate.sh .
 git ls-files -z -- '*.rs' ':(exclude)vendor/' | xargs -0 python3 vendor/crate-workflows/helpers/british_spelling.py
 symlinks="$(mktemp "${TMPDIR:-/tmp}/lint-symlinks.XXXXXX")"
-trap 'rm -f "$symlinks"' EXIT
 git ls-files -s | awk '$1 == "120000" { sub(/^[^\t]*\t/, ""); print }' | sort >"$symlinks"
 git grep -Il '' -- . ':(exclude)vendor/' ':(exclude)patches/' ':(exclude)target/' \
     ':(exclude)helpers/house_style.py' ':(exclude)*.lock' ':(exclude)*.csv' ':(exclude)*.tsv' \
     ':(exclude)*.svg' ':(exclude)*.rec' ':(exclude)*.expected.txt' ':(exclude)bench/**/*.log' |
     sort | comm -23 - "$symlinks" | tr '\n' '\0' |
     xargs -0 python3 vendor/crate-workflows/helpers/imperial_units.py
+rm -f "$symlinks"
 echo "==> the ratchet (counts that only fall: passives, spelling outside Markdown, in-body comments)"
 # lint-scope: both
 # lint-quick
