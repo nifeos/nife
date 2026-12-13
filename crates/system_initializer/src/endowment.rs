@@ -181,7 +181,7 @@ pub struct BootEndowment {
 /// and a boot without one passes `None`.
 ///
 /// On the real boot it is the disk tree, the whole NVMe namespace as one read-only file served with
-/// no cache (calef, 2026-10-18 21:36 UTC, "Yes, read-only at prompt"), and both slots are empty on a
+/// no cache (ruled 2026-10-18 21:36 UTC: read-only at the prompt), and both slots are empty on a
 /// machine with no NVMe disk, which [`boot`](crate::boot) probes.
 #[derive(Clone, Copy)]
 pub struct MountedTreeGrant {

@@ -76,7 +76,7 @@
 # package's `falsifications/` must be claimed by a harness **or** by a test, and an unclaimed one is
 # still reported as rot.
 #
-# **Except a NEW confinement test** (calef, 2026-10-04 UTC; milestone 749 (a new confinement test
+# **Except a NEW confinement test** (ruled 2026-10-04 UTC; milestone 749 (a new confinement test
 # carries a falsification record)). `--check` fails a `#[test_case]` under `system_tests/src/user/`
 # whose function name carries `#[test_case]` nowhere in `git merge-base HEAD origin/main`, unless it
 # has a block (`unfalsified` is enough). New is decided by NAME, not by added lines, because moves
@@ -1273,7 +1273,7 @@ def unrecorded_new_tests(base_files, head_files):
         for line, name, has in test_case_names(head_files[path]):
             if name not in before and not has:
                 out.append("%s:%d: `%s` is a new confinement test with no `Falsification:` block. "
-                           "Add one above its `#[test_case]` (`unfalsified` is allowed; calef, "
+                           "Add one above its `#[test_case]` (`unfalsified` is allowed; ruled "
                            "2026-10-04 UTC, milestone 742's follow-on)." % (path, line, name))
     return out
 
@@ -2760,8 +2760,8 @@ def affected_packages(base, hs):
     return out
 
 
-# **Sharding the per-pull-request replay** (calef, 2026-10-06 UTC: "the full sweep should be
-# sharded now with a target for 20 minutes for our long pole"). `--plan-since` decides how many
+# **Sharding the per-pull-request replay** (ruled 2026-10-06 UTC: the full sweep is sharded with a target of
+# 20 minutes for the long pole). `--plan-since` decides how many
 # shards a diff needs and `--affected-since <base> --shard k/n` replays one of them; verify.yml runs
 # the first in its scope job, which already exists, so a diff that reaches nothing costs no runner
 # beyond that one. The shard count follows the diff: a change to one crate gets one shard, and a
@@ -2778,7 +2778,7 @@ def affected_packages(base, hs):
 # 1,050 s) and `machine_discovery` (16, about 1,060 s) were the cases that set this, each near 17.5
 # minutes against the 20.
 #
-# **17 minutes, not 20** (calef, 2026-10-07 UTC, on #1802: "Yes"). The weights were not the problem:
+# **17 minutes, not 20** (ruled 2026-10-07 UTC, on #1802). The weights were not the problem:
 # across 72 shard logs the records summed to 1.02 times their plan. The target was. LPT fills every
 # shard to the target, a job adds about 0.7 minutes of setup, and the slowest of three shards ran a
 # median 1.11 times its plan, so 19.8 planned became the 22.5-minute slowest shard verify waited on.

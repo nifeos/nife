@@ -247,7 +247,7 @@ fn the_derived_sets_are_exactly_the_rows_that_say_so() {
     assert!(!REQUIRED.contains(RDSEED));
     assert_eq!(
         REQUIRED_UNLESS_HYPERVISOR, INVARIANT_TSC,
-        "Gate::Refuse here would refuse every boot under QEMU's TCG (calef, 2026-10-22, #2534)"
+        "Gate::Refuse here would refuse every boot under QEMU's TCG (ruled 2026-10-22, #2534)"
     );
 }
 

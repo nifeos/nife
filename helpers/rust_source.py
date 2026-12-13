@@ -83,8 +83,8 @@ def non_blank(text):
 
 # --- the unsafe census (milestone 134) -----------------------------------------------------------
 #
-# Raised by calef on 2026-08-18 as one question: "how much unsafe code is there in a code base, and
-# is that something we should be monitoring and driving in a particular direction over time?" See
+# Raised on 2026-08-18 as one question: how much unsafe code is there in a code base, and
+# is that something to monitor and drive in a particular direction over time. See
 # nifeos/record:notes/register-of-measures.md and nifeos/record:notes/unsafe-obligations.md.
 #
 # Shapes assumed, each checked against the real tree rather than against expectation:
