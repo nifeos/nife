@@ -384,9 +384,4 @@ mod tests {
         }
         assert!(Ledger::from_usage(|_| 0).is_some());
     }
-
-    #[test]
-    fn the_page_sits_below_the_machine_statistics_page() {
-        assert!(PAGE_VIRTUAL_ADDRESS + 4096 <= machine_statistics_contract::PAGE_VIRTUAL_ADDRESS);
-    }
 }

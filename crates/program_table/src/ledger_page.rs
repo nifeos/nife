@@ -81,6 +81,6 @@ mod tests {
         ];
         assert!(!taken.contains(&SLOT));
         assert!(!std_layout::RESOLVER_SLOTS.contains(&SLOT));
-        assert!(SLOT < std_layout::SLOTS);
+        const { assert!(SLOT < std_layout::SLOTS) };
     }
 }
