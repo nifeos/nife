@@ -1547,7 +1547,7 @@ mod tests {
             version: moho_abi::VERSION,
         }];
         list.extend_from_slice(&super::served_interfaces::SERVED);
-        let note = InterfacesNote::<{ note_size_bytes(12) }>::of(&list)
+        let note = InterfacesNote::<{ note_size_bytes(13) }>::of(&list)
             .as_bytes()
             .to_vec();
         assert_eq!(refusal(&image(&note), moho_abi::VERSION), Ok(()));
