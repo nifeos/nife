@@ -3679,11 +3679,13 @@ echo "==> the file-length ratchet (§266's 2,000-line ceiling on Rust files)"
 # (b) for the gate's matching rule, since replaced by no list at all: every file meets the ceiling. Nothing in
 # script/lint read a source file's length before this; the share of Rust lines in files over 2,000
 # sat between 17% and 24% for two months while the tree tripled, because a file got split only when
-# somebody noticed, which is rung zero. The rules, the baseline format and the failure messages
-# live in helpers/file_length_ratchet.py, whose header is the manual, as the prose check's is.
-# No file is over the ceiling, and none is exempt.
-python3 helpers/file_length_ratchet.py --selftest
-python3 helpers/file_length_ratchet.py --check
+# somebody noticed, which is rung zero.
+# §266 (a Rust source file stays under 2,000 lines), measured as wc -l measures, by crate-workflows'
+# vendored engine. nife judges every tracked or untracked .rs file outside vendor/; a list that
+# comes out empty fails, because the engine refuses to judge nothing.
+rs_files="$(git ls-files --cached --others --exclude-standard -- '*.rs' ':(exclude)vendor/' |
+    while IFS= read -r p; do [ -e "$p" ] && printf '%s\n' "$p"; done)"
+printf '%s\n' "$rs_files" | tr '\n' '\0' | xargs -0 python3 vendor/crate-workflows/helpers/file_length.py
 echo "==> the module-block ratchet (every module, document and pub item carries a Name: block; the unblocked list only shrinks)"
 # lint-scope: both
 # lint-quick
