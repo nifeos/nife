@@ -36,6 +36,7 @@ g init -q
 g config user.name selftest
 g config user.email selftest@invalid
 cp "$hook" "$repo/.githooks/pre-push"
+cp "$here/../.githooks/lane-owner" "$repo/.githooks/lane-owner"
 for s in fmt lint; do
 	printf '#!/bin/sh\nexit 0\n' >"$repo/script/$s"
 	chmod +x "$repo/script/$s"

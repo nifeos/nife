@@ -218,6 +218,21 @@ echo "==> the commit-msg hook (an agent's commit carries a Co-Authored-By traile
 }
 helpers/commit-msg-selftest.sh >/dev/null
 
+echo "==> the lane-owner git hooks (a commit or push under another lane owner is refused)"
+# lint-scope: code
+# nifeos/agent_workflow#22 (ruled 2026-12-13 UTC): `.githooks/pre-commit`, `pre-merge-commit` and
+# `pre-push` refuse a commit or push in a worktree whose lane's pull request names another owner,
+# through `.githooks/lane-owner`. A hook that is deleted or loses its executable bit stops gating
+# with no signal, so the absence of any of them fails here, and the behavior is proved against a
+# scratch repository with a stub `gh` (no cargo, no network). helpers/lane-owner-selftest.sh says more.
+for lane_owner_hook in lane-owner pre-commit pre-merge-commit; do
+    [ -x "$lint_root/.githooks/$lane_owner_hook" ] || {
+        echo "lint: .githooks/$lane_owner_hook is missing or not executable, so a commit under another lane owner is no longer refused" >&2
+        exit 1
+    }
+done
+helpers/lane-owner-selftest.sh .githooks >/dev/null
+
 # The partition `--no-cargo` relies on, proved against fixtures (no tree, no cargo).
 helpers/lint-no-cargo-selftest.sh >/dev/null
 # Every section runs, and the verdict is still fail-fast's (helpers/lint-sections.sh).

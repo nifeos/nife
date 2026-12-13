@@ -42,7 +42,6 @@
 pub use measured_boot::Digest;
 
 use super::answered::{Answered, parse as parse_answered};
-use super::grants::{Grant, Granted, ROOT_ZONE, classify_grant, grant_before, grants};
 
 /// Why a table or an edit was refused.
 ///
@@ -152,7 +151,7 @@ pub fn entries(table: &str) -> impl Iterator<Item = Result<Entry<'_>, Error>> {
             })),
             // A well-formed pointer, grant or answered line is not a row; that it is well-formed
             // was the check.
-            Line::Pointer { .. } | Line::Grant(_) | Line::Answered(_) => None,
+            Line::Pointer { .. } | Line::Grant | Line::Answered(_) => None,
             Line::Malformed => Some(Err(Error::Malformed)),
         })
 }
@@ -169,7 +168,7 @@ pub(crate) fn defaults(table: &str) -> impl Iterator<Item = Result<Pointer<'_>, 
             Line::Pointer { program, digest } => Some(Ok(Pointer { program, digest })),
             // A well-formed row, grant or answered line is not a pointer; that it is well-formed
             // was the check.
-            Line::Row { .. } | Line::Grant(_) | Line::Answered(_) => None,
+            Line::Row { .. } | Line::Grant | Line::Answered(_) => None,
             Line::Malformed => Some(Err(Error::Malformed)),
         })
 }
@@ -187,16 +186,19 @@ pub(super) enum Line<'a> {
         program: &'a str,
         digest: Digest,
     },
-    Grant(Grant<'a>),
-    /// **How the generation's answer was given** (milestone 911): beside the grant record, one
-    /// line per generation. The iterators skip it; the readers of the record do not.
+    /// **A `grant` line**, which the reader accepts and skips unchecked (decision 339, F1 A
+    /// of 2026-12-13): an older generation recorded the owner's grants, and a rollback across the
+    /// change must read it clean. Nothing writes one.
+    Grant,
+    /// **How the generation's answer was given** (milestone 911): one line per
+    /// generation. The iterators skip it; `answered` reads it.
     Answered(Answered<'a>),
     Malformed,
 }
 
 /// Classify one line. A row is `<digest> <program> <version> <package> <manager>`, or the four
 /// words before the manager column existed (read as `NO_MANAGER`); a pointer line is
-/// `default <program> <digest>`; a grant line is `grant ...`; an answered line is
+/// `default <program> <digest>`; a `grant` line is any line that begins `grant ` and is skipped unchecked; an answered line is
 /// `answered console`, or `answered approval <name> <digest>`; anything else is malformed. A
 /// digest is its text form, `sha256:<64 hex>` (`measured_boot::parse_digest`), so an unlabeled or
 /// unknown one makes the line malformed and the table unreadable. A row's first word is the key,
@@ -207,7 +209,7 @@ pub(super) fn classify(line: &str) -> Line<'_> {
         return Line::Malformed;
     };
     if first == "grant" {
-        return classify_grant(words);
+        return Line::Grant;
     }
     if first == "answered" {
         return match parse_answered(words) {
@@ -402,54 +404,35 @@ pub fn with_entries<'a, I>(
 where
     I: Iterator<Item = Entry<'a>>,
 {
-    // A plain install or vouch that records no grants records no answer either: the `answered`
-    // line is beside the grant record, and there is no record to sit beside.
-    with_entries_granting(table, entries, image_carries, core::iter::empty, None, out)
+    // A plain install or vouch records no answer: the `answered` line belongs to a scripted or
+    // delegated edit.
+    with_entries_answered(table, entries, image_carries, None, out)
 }
 
-/// **[`with_entries`], and the owner's grants to the new rows** (milestone 892 (a std program at
-/// the prompt holds the network and a resolver); ruled a on #2405: the grant record).
-/// `granted` yields each grant the owner approved, keyed on a new row's digest; the grants are
-/// exactly a program's asks, all or nothing. Every existing grant is kept: a digest is one set of
-/// bytes and so one note, so a digest installed again asks what it asked before, and its lines
-/// merge with themselves. The lines come out sorted and each once, as [`grants`] reads them. A grant for no new row, or a zone
-/// spelled other than the resolver spells it, is [`Error::Malformed`] and nothing is written.
+/// **[`with_entries`], and how this answer was given** (milestone 911 (scripted installs grant
+/// only what the owner's approval file allows)): `answered` is the line one generation carries,
+/// after the rows and pointers. It writes rows and the `answered` record and grants nothing:
+/// installing or vouching grants the whole manifest by itself (decision 339), so a generation
+/// holds no `grant` line and a reader skips the ones an older generation holds.
 ///
-/// `answered` is the line beside the record (milestone 911 (scripted installs grant only what the
-/// owner's approval file allows)): how this answer was given, one line per generation, after the
-/// grants.
-///
-/// Name: provisional, minted 2026-10-19 (UTC) by milestone/892-installed-programs-hold-the-network-and-zones.
-pub fn with_entries_granting<'a, I, G>(
+/// Name: provisional, minted 2026-12-13 (UTC) by lane/table-writes-no-grant-lines. calef names
+/// public items.
+pub fn with_entries_answered<'a, I>(
     table: &'a str,
     entries: impl Fn() -> I,
     image_carries: impl Fn(&str) -> bool,
-    granted: impl Fn() -> G,
     answered: Option<&Answered<'_>>,
     out: &mut [u8],
 ) -> Result<usize, Refused<'a>>
 where
     I: Iterator<Item = Entry<'a>>,
-    G: Iterator<Item = Grant<'a>>,
 {
     for entry in entries() {
         refuse_entry(table, &entry, image_carries(entry.program))?;
     }
-    for g in granted() {
-        let named = entries().any(|e| e.digest == g.digest);
-        let spelled = match g.what {
-            Granted::Network | Granted::Service | Granted::Installer => true,
-            Granted::Zone(z) => domain_name_resolution_contract::is_canonical_zone(z.as_bytes()),
-            Granted::Directory(name, _) => good_name(name),
-        };
-        if !named || !spelled {
-            return Err(Error::Malformed.into());
-        }
-    }
     let mut writer = Writer { out, at: 0 };
     write_rows(table, &entries, &mut writer)?;
     write_pointers(table, &entries, &mut writer)?;
-    write_grants(table, |_| true, &granted, &mut writer)?;
     if let Some(answered) = answered {
         writer.answered(answered)?;
     }
@@ -513,46 +496,6 @@ where
     Ok(())
 }
 
-/// The grant lines of `table` whose digest `keep` answers yes for, in their order, which is
-/// already sorted ([`grants`] refuses a table that is not), merged with `granted`'s in one sorted
-/// order. Each line is the least one greater than the last written, chosen by a scan of both, which
-/// needs no buffer and no allocation; a table holds a few dozen grants at most, so the quadratic
-/// scan costs nothing a person sees.
-#[inline(never)]
-fn write_grants<'a, G>(
-    table: &'a str,
-    keep: impl Fn(&Digest) -> bool,
-    granted: &impl Fn() -> G,
-    writer: &mut Writer<'_>,
-) -> Result<(), Error>
-where
-    G: Iterator<Item = Grant<'a>>,
-{
-    for g in grants(table) {
-        g?;
-    }
-    let candidates = || {
-        grants(table)
-            .flatten()
-            .filter(|g| keep(&g.digest))
-            .chain(granted())
-    };
-    let mut last: Option<Grant<'_>> = None;
-    loop {
-        let next = candidates()
-            .filter(|c| last.is_none_or(|l| grant_before(&l, c)))
-            .fold(None, |best: Option<Grant<'_>>, c| match best {
-                Some(b) if !grant_before(&c, &b) => Some(b),
-                _ => Some(c),
-            });
-        let Some(g) = next else {
-            return Ok(());
-        };
-        writer.grant(&g)?;
-        last = Some(g);
-    }
-}
-
 /// Whether `entry` may join `table`: its names read back, a package's program is not the image's
 /// (§229, calef's ruling of 2026-09-27), and no other package holds its name (§229 B2).
 fn refuse_entry<'a>(
@@ -607,10 +550,10 @@ fn replaces(existing: &Entry<'_>, entry: &Entry<'_>) -> bool {
 /// a rollback undoes a vouch, and brings a removed package back, since its bytes stay. Removing
 /// what is not installed is [`Error::NotInstalled`]. Nothing is written on a refusal.
 ///
-/// line beside the record (milestone 911 (scripted installs grant only what the owner's approval
-/// file allows)): how this removal's answer was given, one line per generation, after the grants.
+/// `answered` is the removal's own line (milestone 911 (scripted installs grant only what the
+/// owner's approval file allows)): how this removal's answer was given, one line per generation.
 ///
-/// Name: provisional, milestone 919's lane, 2026-10-14 (UTC). `answered` is the removal's own
+/// Name: provisional, milestone 919's lane, 2026-10-14 (UTC).
 pub fn without_package(
     table: &str,
     package: &str,
@@ -648,18 +591,6 @@ pub fn without_package(
             writer.pointer(pointer.program, &digest)?;
         }
     }
-    // A grant goes with the last row of its digest: the same bytes installed under a second name
-    // keep the owner's grant.
-    write_grants(
-        table,
-        |digest| {
-            entries(table)
-                .flatten()
-                .any(|e| e.digest == *digest && !gone(&e))
-        },
-        &core::iter::empty,
-        &mut writer,
-    )?;
     writer.answered(answered)?;
     Ok(writer.at)
 }
@@ -949,29 +880,8 @@ impl Writer<'_> {
         self.bytes(b"\n")
     }
 
-    fn grant(&mut self, g: &Grant<'_>) -> Result<(), Error> {
-        self.bytes(b"grant ")?;
-        self.bytes(&measured_boot::digest_text(&g.digest))?;
-        match g.what {
-            Granted::Network => self.bytes(b" network")?,
-            Granted::Service => self.bytes(b" service")?,
-            Granted::Installer => self.bytes(b" installer")?,
-            Granted::Zone(zone) => {
-                self.bytes(b" zone ")?;
-                self.bytes(if zone.is_empty() { ROOT_ZONE } else { zone }.as_bytes())?;
-            }
-            Granted::Directory(name, rights) => {
-                self.bytes(b" dir ")?;
-                self.bytes(name.as_bytes())?;
-                self.bytes(b" ")?;
-                self.bytes(rights.spell().as_bytes())?;
-            }
-        }
-        self.bytes(b"\n")
-    }
-
     /// The generation's one `answered` line: how its answer was given (milestone 911), after the
-    /// grants.
+    /// rows and pointers.
     fn answered(&mut self, a: &Answered<'_>) -> Result<(), Error> {
         let mut line = [0u8; 16 + 32 + measured_boot::DIGEST_TEXT_LEN];
         let n = a.write(&mut line)?;

@@ -325,8 +325,6 @@ pub const fn spawn_failure_sentence(answer: u64) -> &'static [u8] {
         b"  could not spawn (entropy not passed to this child)\n"
     } else if answer == spawn_protocol::SPAWN_NETWORK_NOT_PASSED {
         b"  could not spawn (network not passed to this child)\n"
-    } else if answer == spawn_protocol::SPAWN_JOB_BUDGET_NOT_PASSED {
-        b"  could not spawn (job budget not passed to this child)\n"
     } else if answer == spawn_protocol::SPAWN_REBOOT_NOT_PASSED {
         b"  could not spawn (reboot not passed to this child)\n"
     } else if answer == spawn_protocol::SPAWN_SYNC_NOT_PASSED {

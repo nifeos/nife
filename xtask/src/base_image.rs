@@ -1092,8 +1092,8 @@ fn write_recipe_packages(dir: &Path, out: &Path, stems: &[String]) -> Result<(),
 
 /// **The first generation of the programs [`compose`] took**: `blobs` and `rows` in one order, and how
 /// the approval answered. Each program's note is read again from the
-/// bytes the archive carries, with the reading the approval check used, and [`first_generation`]
-/// writes the table.
+/// bytes the archive carries, with the reading the approval check used; [`refuse_unanswered_asks`]
+/// refuses an ask no approval file answered, and [`first_generation`] writes the table.
 fn first_generation_of(
     blobs: &[(String, Vec<u8>)],
     rows: &[(String, installed_programs::Digest, usize)],
@@ -1111,16 +1111,18 @@ fn first_generation_of(
             },
         )
         .collect();
-    let grants: Vec<installed_programs::Grant<'_>> = carried
-        .iter()
-        .flat_map(program_asks::asked_grants)
-        .collect();
+    refuse_unanswered_asks(
+        carried
+            .iter()
+            .flat_map(|p| program_asks::asked_grants_of(p).map(move |ask| (p.name, ask))),
+        answered.as_ref(),
+    )?;
     let entries: Vec<installed_programs::Entry<'_>> = carried
         .iter()
         .zip(rows)
         .map(|(program, (_, digest, _))| base_row(program.name, *digest))
         .collect();
-    first_generation(&entries, &grants, answered.as_ref())
+    first_generation(&entries, answered.as_ref())
 }
 
 /// **A base program's row** (milestone 990 (the base image's first installed-programs table);
@@ -1143,15 +1145,32 @@ fn base_row(program: &str, digest: installed_programs::Digest) -> installed_prog
     }
 }
 
-/// **Generation 1 of the composed image's installed-programs table** (milestone 990 (the base
-/// image's first installed-programs table)): one [`base_row`] per carried program, with the grants
-/// its note asks for, written by [`installed_programs::with_entries_granting`], the writer an interactive install
-/// calls. `answered` is the image's approval file by name and digest, or `None` when the image names
-/// none.
+/// **A grant nobody answered is refused**: when a carried program asks for anything (`asked`, each
+/// ask beside its program's name, in the order the programs carry) and the image names no approval
+/// file, no file allowed it, so no table is written. The base asks for nothing today (909's
+/// `BUGS`), so this refuses no image built from this tree. With an approval file,
+/// [`check_approval`] bounds the asks instead.
 ///
-/// A grant nobody answered is refused: when a carried program asks for anything and the image
-/// names no approval file, no file allowed it, so no table is written. The base asks for nothing
-/// today (909's `BUGS`), so this refuses no image built from this tree.
+/// Name: provisional, minted 2026-12-13 (UTC) by lane/table-writes-no-grant-lines.
+fn refuse_unanswered_asks<'a>(
+    mut asked: impl Iterator<Item = (&'a str, installed_programs::Granted<'a>)>,
+    answered: Option<&installed_programs::Answered<'_>>,
+) -> Result<(), String> {
+    if answered.is_none()
+        && let Some((program, ask)) = asked.next()
+    {
+        return Err(format!(
+            "`{program}` asks for {}, and the image names no approval file to allow it",
+            granted_name(&ask)
+        ));
+    }
+    Ok(())
+}
+
+/// **Generation 1 of the composed image's installed-programs table** (milestone 990 (the base
+/// image's first installed-programs table)): one [`base_row`] per carried program, written by
+/// [`installed_programs::with_entries_answered`], the writer an interactive install calls. `answered` is the image's approval file by name and digest, or `None` when the image names
+/// none.
 ///
 /// The rows are the image's own, so no row is refused as taking a name the image carries
 /// (`image_carries` answers no), and a base row writes no pointer.
@@ -1160,28 +1179,14 @@ fn base_row(program: &str, digest: installed_programs::Digest) -> installed_prog
 /// milestone/990-the-base-images-first-installed-programs-table.
 fn first_generation(
     entries: &[installed_programs::Entry<'_>],
-    grants: &[installed_programs::Grant<'_>],
     answered: Option<&installed_programs::Answered<'_>>,
 ) -> Result<String, String> {
-    if answered.is_none()
-        && let Some(grant) = grants.first()
-    {
-        let program = entries
-            .iter()
-            .find(|e| e.digest == grant.digest)
-            .map_or("a program", |e| e.program);
-        return Err(format!(
-            "`{program}` asks for {}, and the image names no approval file to allow it",
-            granted_name(&grant.what)
-        ));
-    }
     // About 110 bytes a row, and a few hundred rows at the most.
     let mut out = vec![0u8; 1 << 20];
-    let n = installed_programs::with_entries_granting(
+    let n = installed_programs::with_entries_answered(
         "",
         || entries.iter().copied(),
         |_| false,
-        || grants.iter().copied(),
         answered,
         &mut out,
     )

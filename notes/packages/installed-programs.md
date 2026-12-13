@@ -9,14 +9,12 @@ format the crate reads and writes.
 
 A generation is a text file that is never rewritten. Install and remove write the next generation,
 and a one-line `current` names the live one, so a rollback rewrites one line, as a Nix profile
-does. A generation holds four kinds of line:
+does. A generation holds three kinds of line:
 
 ```text
 <digest> <program> <version> <package> <manager>   a row: what is installed, and who installed it
 default <program> <digest>                         the pointer: what the bare word runs
-grant <digest> network                             the owner granted those bytes the network
-grant <digest> zone <zone>                         ... and names in one resolver zone
-answered console                                   how the answer was given, beside the record
+answered console                                   how the answer was given
 ```
 
 Any malformed line makes the whole table unreadable. A half-parsed table would vouch for whatever
@@ -37,36 +35,27 @@ the prompt reaches an installed program)) and never writes a pointer.
 
 ## Grant lines
 
-A `grant` line is the owner's grant (ruled a 2026-10-19 UTC, on #2405), what milestone 911
-(scripted installs grant only what the owner's approval file allows) calls the grant record. It is
-keyed on the executable's digest, one line per grant, sorted bytewise and each once, after the
-pointers. A zone is spelled as the resolver spells it
-(`domain_name_resolution_contract::is_canonical_zone`). The root zone, meaning any name, is `.`, and
-that spelling is provisional. Beyond `network` and `zone`, a grant may say `service`: run as a
-service, now and at every boot; the ask is note version 3's. It may say `dir <name> <r|rw>`: a
-directory the package may hold, with its rights. It may say `installer`: the installer endpoint,
-within the approval that allowed it. The grants are exactly a program's asks; a record never holds
-less.
+A generation holds no `grant` line. Installing or vouching grants the program's whole manifest
+(decision 339, F1 A of 2026-12-13), so the table records rows and the `answered` line and nothing
+about what a program may hold. An older generation did record the owner's grants; the reader
+accepts any line that begins `grant ` and skips it without checking it, so a rollback across the
+change reads such a generation clean.
 
-The spawn path reads no `grant` line: the progenitor does not read them for the network or the
-zones, because a vouched image is endowed from its manifest (decision 339). The lines stay
-written, and they bound a delegated rollback.
-
-A grant whose digest names no row makes the table unreadable, as a pointer to nothing does. A
-narrowing writes the next generation without the line. A removal takes a removed row's grants with
-it.
+A delegated rollback (`jig rollback --within <approval>`) reads each restored row's asks from the
+program's stored bytes, `packages/<package>/<version>/<program>`, with `program_asks`, and refuses
+any ask the approval does not allow. A stored file that will not open or read, or whose note is
+unreadable, refuses the rollback.
 
 ## The answered line
 
-An `answered` line says how the owner gave the generation's answer, one line after the grants
-(milestone 911). It says `answered console` when the owner's console answered, or
+An `answered` line says how the owner gave the generation's answer, one line after the rows
+and pointers (milestone 911 (scripted installs grant only what the owner's approval file allows)). It says `answered console` when the owner's console answered, or
 `answered approval <name> sha256:<64 hex>` when the answer came from an approval file: the
 console's own `--approved <file>`, a delegated holder's request, or basalt's composition against
-the image's file. The name and digest are the approval's as the store binds it. The line sits
-beside the record, never inside it, and answers the audit question "who allowed this?". Two equal
-grants read as equal grants to anything that compares them, which is the property
-`installed_programs::records_agree` holds between an interactive yes and a scripted install. A
-generation that recorded no grants, and a table written before the line, answer nothing; two
+the image's file. The name and digest are the approval's as the store binds it. The line answers the audit
+question "who allowed this?". An interactive yes and a scripted install for the same asks write the
+same rows, and the `answered` line is what differs. A table written before the line answers
+nothing; two
 `answered` lines, or one this reader does not know, make the table unreadable.
 
 ## Approvals

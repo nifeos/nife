@@ -1552,6 +1552,8 @@ fn answer_failures(
 
 /// The complaints about one line's `answer`; `before_next` is the transcript from that answer up
 /// to the next typed line's echo.
+///
+/// Falsification: replayable `xtask/falsifications/swish_check.boot.one_answer_failures.patch`
 fn one_answer_failures(l: &Line, answer: &str, before_next: &str) -> Vec<String> {
     let Line {
         typed,

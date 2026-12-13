@@ -1051,6 +1051,7 @@ fn spawn_stage(
         held: false,
         // A pipeline stage never asks for an isolated child; only `swish -c` does.
         shell_child: false,
+        ledger: passes_ledger_page(program),
     };
     let (w0, w1, w2) = spawn_protocol::request(
         program.id(),
@@ -1096,6 +1097,7 @@ fn spawn_stage(
         capability_delete(slot);
     }
     delegate_machine_page(wiring.machine);
+    delegate_ledger_page(wiring.ledger);
 
     // A substituted or screen-narrowed stage owes no answer, so the progenitor acks; without it a
     // failed spawn is invisible. A fault word here is an earlier stage's (milestone 235).

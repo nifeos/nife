@@ -780,6 +780,7 @@ top = { version = "0.1.0", path = "../crates/top" }
 free = { version = "0.1.0", path = "../crates/free" }
 vmstat = { version = "0.1.0", path = "../crates/vmstat" }
 slabtop = { version = "0.1.0", path = "../crates/slabtop" }
+ledger_page_contract = { version = "0.1.0", path = "../crates/ledger_page_contract" }
 machine_statistics_contract = { version = "0.1.0", path = "../crates/machine_statistics_contract" }
 uptime = { version = "0.1.0", path = "../crates/uptime" }
 static_elf = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/static_elf", rev = "f71cf3405824b9a0a0942b8b34ca79a1c5f6a432" }

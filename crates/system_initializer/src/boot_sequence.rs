@@ -9,6 +9,15 @@
 use super::boot_steps::*;
 use super::*;
 
+/// **The file service stays for the life of the boot**: a caretaker must hold it to attenuate a
+/// directory grant, and the shell's copy carries no `GRANT` (see the module's note).
+fn kept_file_service(w: &Wiring<'_>) -> Option<Fs> {
+    w.with_fs.then_some(Fs {
+        ep: w.g.fs_ep,
+        page: w.g.fs_page,
+    })
+}
+
 /// **Build the interactive system and become its spawn service.** Never returns: the last thing it
 /// does is park in `RECEIVE` on the shell's spawn channel for the life of the boot.
 ///
@@ -148,21 +157,17 @@ pub fn boot(
     let budget = size_in_pages(sh_budget);
     // Meaningless without a first tree, whose page the second shares.
     let mounted_tree = mounted_tree.or(tree.disk_tree).filter(|_| w.with_fs);
-    let (shell, sh_clock_slot) = build_shell(&w, &sh_elf, chan, sh_budget);
+    let (shell, sh_clock_slot, shell_ledger) = build_shell(&w, &sh_elf, chan, sh_budget);
     finish_shell_endowment(g, shell.tcb, mounted_tree);
 
     // Free every boot cap the spawn service does not need, so the capability table has room to
     // build a supervised child. Only the input frame here: `term_ep` is still delegated below (the
     // sink adapter's `WRITE`, the announcements' `CALL`) and `term_out` stages the announcements.
     capability_delete(term.input);
-    // The file service stays for the life of the boot: a caretaker must hold it to attenuate a
-    // directory grant, and the shell's copy carries no `GRANT` (see the module's note).
-    let fs = w.with_fs.then_some(Fs {
-        ep: g.fs_ep,
-        page: g.fs_page,
-    });
+    let fs = kept_file_service(&w);
 
-    let (kept, window) = give_away_budget(&w, shell.tcb, login.run_unvouched, sh_budget);
+    let (kept, window) =
+        give_away_budget(&w, shell.tcb, login.run_unvouched, sh_budget, shell_ledger);
     let session_ledger = check_ceilings(&window, budget, &devices.screen, kept.remainder_pool);
     print_self_test(&window, &self_test);
     tree.refusals.announce(&window);
@@ -367,6 +372,7 @@ fn spawn_channels(
         table_generations: kept.table_generations,
         console_arena: kept.console_arena,
         remainder_pool: kept.remainder_pool,
+        shell_ledger: kept.shell_ledger,
         session_ledger,
         clock_page: w.g.clock_page,
         config_page: w.g.config_page,
