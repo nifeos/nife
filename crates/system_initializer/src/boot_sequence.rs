@@ -9,6 +9,15 @@
 use super::boot_steps::*;
 use super::*;
 
+/// **The file service stays for the life of the boot**: a caretaker must hold it to attenuate a
+/// directory grant, and the shell's copy carries no `GRANT` (see the module's note).
+fn kept_file_service(w: &Wiring<'_>) -> Option<Fs> {
+    w.with_fs.then_some(Fs {
+        ep: w.g.fs_ep,
+        page: w.g.fs_page,
+    })
+}
+
 /// **Build the interactive system and become its spawn service.** Never returns: the last thing it
 /// does is park in `RECEIVE` on the shell's spawn channel for the life of the boot.
 ///
@@ -155,12 +164,7 @@ pub fn boot(
     // build a supervised child. Only the input frame here: `term_ep` is still delegated below (the
     // sink adapter's `WRITE`, the announcements' `CALL`) and `term_out` stages the announcements.
     capability_delete(term.input);
-    // The file service stays for the life of the boot: a caretaker must hold it to attenuate a
-    // directory grant, and the shell's copy carries no `GRANT` (see the module's note).
-    let fs = w.with_fs.then_some(Fs {
-        ep: g.fs_ep,
-        page: g.fs_page,
-    });
+    let fs = kept_file_service(&w);
 
     let (kept, window) =
         give_away_budget(&w, shell.tcb, login.run_unvouched, sh_budget, shell_ledger);
