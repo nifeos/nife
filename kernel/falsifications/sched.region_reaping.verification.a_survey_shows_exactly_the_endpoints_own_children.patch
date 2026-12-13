@@ -18,8 +18,7 @@ harnesses, which this patch leaves untouched.
 diff --git a/src/sched/region_reaping.rs b/src/sched/region_reaping.rs
 --- a/src/sched/region_reaping.rs
 +++ b/src/sched/region_reaping.rs
-@@ -703,9 +703,9 @@ fn closes_region_for_collect(
- /// the domain.
+@@ -704,7 +704,7 @@ fn closes_region_for_collect(
  const fn survey_includes(
      supervising_rendezvous: Option<RendezvousId>,
 -    invoked_rendezvous: RendezvousId,
@@ -29,4 +28,3 @@ diff --git a/src/sched/region_reaping.rs b/src/sched/region_reaping.rs
 +    supervising_rendezvous.is_some()
  }
  
- /// Collect a corpse a supervision rendezvous supervises (§32 (a supervisor may collect a
