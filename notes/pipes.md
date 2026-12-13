@@ -272,7 +272,7 @@ $ caps date | wc
     input    the previous stage's output
 ```
 
-That last one is the demonstration the milestone owed: **`caps` can print where your output goes**,
+That last one is the demonstration the milestone owed: `caps` can print where your output goes,
 because the destination is a capability rather than an integer with a convention attached. On Unix
 the same question has no answer at that point, since fd 1 is whatever the shell's fd 1 happened to
 be and nothing records what that was.
