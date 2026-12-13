@@ -45,7 +45,7 @@ cargo build --lib --target x86_64-unknown-none   # also aarch64-unknown-none-sof
 ## BUGS
 
 - The loader judges the `INTERFACES` note on the image path only; a program the spawn path takes
-  from the boot archive is not judged (milestone 0956's first BUGS entry).
+  from the boot archive is not judged (the first BUGS entry of milestone 0956, the linked interfaces carry checkable versions).
 - The page is a snapshot: the words are not consistent with each other, and no sequence counter lets
   a reader detect a torn read.
 
