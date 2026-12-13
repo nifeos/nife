@@ -52,9 +52,10 @@ const _: () = assert!(program_table::root_growth::SHELL_JOB_FRAME_WINDOW.covers(
 /// The next job frame's address. It advances per job, because the shell holds no capability to its
 /// own address space to `UNMAP` with (§249 (a running address space stays nameable) leaves that grant
 /// to its builder, and the progenitor does not make it): each job
-/// gets a fresh window and the old mapping is simply left behind (one page of address space, and one
-/// frame from our budget, is the honest per-job cost). Past [`JOBFRAME_WINDOWS`]'s end a job is
-/// refused rather than mapped over whatever lies beyond it.
+/// gets a fresh window and the old mapping is simply left behind (one page of address space is the
+/// honest per-job cost: the frame itself is retyped from the job's own region and goes back with
+/// it, and the kernel revokes this shell's mapping of it then). Past [`JOBFRAME_WINDOWS`]'s end a
+/// job is refused rather than mapped over whatever lies beyond it.
 static SH_JOBFRAME_NEXT: core::sync::atomic::AtomicU64 =
     core::sync::atomic::AtomicU64::new(JOBFRAME_WINDOWS.start);
 
@@ -133,15 +134,16 @@ fn give_back(job_fr: u64, job_ut: u64) {
 /// progenitor says it is running. `None` has already said why. `foreground` is whether the shell
 /// will watch it now, which decides whether the terminal leaves raw mode before it exists.
 fn start_supervised(program: Program, e: Endowment, foreground: bool) -> Option<Held> {
-    // Mint the job's resources. RETYPE the shared frame first, then SPLIT the construction budget,
-    // so the budget is the top of our watermark and DESTROY returns its pages cleanly (LIFO).
-    let Some(job_fr) = retype_page_frame() else {
+    // Mint the job's resources. SPLIT the job's region first and RETYPE the shared frame out of
+    // it, so the frame goes back with the region: the kernel revokes this shell's mapping of it
+    // when the region is destroyed, and this shell never touches that window again.
+    let Some(job_ut) = memory_region_split(JOB_UNTYPED_PAGES) else {
         failed();
         print(b"  this shell's memory budget is exhausted; nothing left to grant\n");
         return None;
     };
-    let Some(job_ut) = memory_region_split(JOB_UNTYPED_PAGES) else {
-        capability_delete(job_fr);
+    let Some(job_fr) = retype_page_frame(job_ut) else {
+        capability_delete(job_ut);
         failed();
         print(b"  this shell's memory budget is exhausted; nothing left to grant\n");
         return None;
@@ -497,9 +499,10 @@ pub(super) fn release_budget(slot: u64, program: Program) {
     capability_delete(slot);
 }
 
-/// RETYPE one page of our budget into a `PageFrame` capability we hold. `None` when the budget is spent.
-fn retype_page_frame() -> Option<u64> {
-    let r = user_mode_runtime::retype_into_page_frame(BUDGET);
+/// RETYPE one page of the region in `region` into a `PageFrame` capability we hold. `None` when the
+/// region is spent.
+fn retype_page_frame(region: u64) -> Option<u64> {
+    let r = user_mode_runtime::retype_into_page_frame(region);
     if r < 0 { None } else { Some(r as u64) }
 }
 
