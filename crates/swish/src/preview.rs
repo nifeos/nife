@@ -166,6 +166,8 @@ fn write_note_asks(declared: Option<moho_abi::grant::Manifest>, out: &mut dyn Fn
 /// With an empty tail this is [`write_holdings`]. With a tail it is a whole line, operators
 /// included, because which slot holds what depends on where the stage is. Nothing here moves any
 /// authority. See `nifeos/record:notes/shell/caps-preview.md`, "A whole line, not a stage at a time".
+// Each argument is one fact the caller already holds; a struct used nowhere else would not help.
+#[allow(clippy::too_many_arguments)]
 pub fn write_capabilities(
     tail: &[u8],
     budget_pages: u64,
