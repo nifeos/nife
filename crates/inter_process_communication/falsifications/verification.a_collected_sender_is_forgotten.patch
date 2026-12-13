@@ -18,7 +18,7 @@ is the token doing its job; the harness is still shown to catch the result.
 diff --git a/src/rendezvous.rs b/src/rendezvous.rs
 --- a/src/rendezvous.rs
 +++ b/src/rendezvous.rs
-@@ -598,6 +598,8 @@ impl<T: Arrival> Rendezvous<T> {
+@@ -559,6 +559,8 @@ impl<T: Arrival> Rendezvous<T> {
              self.pending -= 1;
              ReceiveVerdict::Signal(me)
          } else if let Some(sender) = self.take_sender() {

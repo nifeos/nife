@@ -11,7 +11,7 @@ that sender's capability first would hold a copy of a capability it never collec
 diff --git a/src/rendezvous.rs b/src/rendezvous.rs
 --- a/src/rendezvous.rs
 +++ b/src/rendezvous.rs
-@@ -684,9 +684,6 @@ impl<T: Arrival> Rendezvous<T> {
+@@ -645,9 +645,6 @@ impl<T: Arrival> Rendezvous<T> {
      ///
      /// Name: provisional, minted 2026-12-09 (UTC) by lane ipc-full-table-refuses.
      pub fn next_sender(&self) -> Option<NonNull<T>> {

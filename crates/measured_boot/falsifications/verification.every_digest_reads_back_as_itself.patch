@@ -11,7 +11,7 @@ would never match the bytes it names.
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -819,7 +819,7 @@ fn parse_hex(bytes: &[u8]) -> Option<Digest> {
+@@ -783,7 +783,7 @@ fn parse_hex(bytes: &[u8]) -> Option<Digest> {
      }
      let nibble = |c: u8| match c {
          b'0'..=b'9' => Some(c - b'0'),

@@ -10,7 +10,7 @@ queued a slot-free sender and the victim is that sender.
 diff --git a/src/rendezvous.rs b/src/rendezvous.rs
 --- a/src/rendezvous.rs
 +++ b/src/rendezvous.rs
-@@ -704,7 +704,11 @@ impl<T: Arrival> Rendezvous<T> {
+@@ -665,7 +665,11 @@ impl<T: Arrival> Rendezvous<T> {
          let Waiting::Senders(senders) = &mut self.waiting else {
              return false;
          };

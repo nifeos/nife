@@ -9,7 +9,7 @@ Expected to fail: the harness's `assert!(admitted)` in the arm that returned a p
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -330,7 +330,7 @@ impl Snapshot {
+@@ -291,7 +291,7 @@ impl Snapshot {
          // The magic check before any counter word is trusted: a page written by another generation
          // reads as no page at all rather than as words in the wrong places.
          let magic = words[word::header::MAGIC].to_le_bytes();

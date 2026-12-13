@@ -12,7 +12,7 @@ that never asked for one and both are released as though a transfer happened.
 diff --git a/src/rendezvous.rs b/src/rendezvous.rs
 --- a/src/rendezvous.rs
 +++ b/src/rendezvous.rs
-@@ -579,7 +579,7 @@ impl<T: Arrival> Rendezvous<T> {
+@@ -540,7 +540,7 @@ impl<T: Arrival> Rendezvous<T> {
          // words is the forgery the refusal exists to stop.
          if self.bound_to_interrupt {
              SendVerdict::Refused(me)

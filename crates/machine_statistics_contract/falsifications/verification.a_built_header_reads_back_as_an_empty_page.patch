@@ -9,7 +9,7 @@ Expected to fail: the harness's `assert_eq!(s.tick_hertz, tick_hertz)`.
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -212,7 +212,7 @@ pub fn build_header(frame_size_bytes: u64, tick_hertz: u64) -> [u64; word::LINE_
+@@ -173,7 +173,7 @@ pub fn build_header(frame_size_bytes: u64, tick_hertz: u64) -> [u64; word::LINE_
      let mut line = [0u64; word::LINE_WORDS];
      line[word::header::MAGIC] = u64::from_le_bytes(MAGIC);
      line[word::header::FRAME_BYTES] = frame_size_bytes;

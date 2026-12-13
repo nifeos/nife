@@ -10,7 +10,7 @@ queued a sender that needs a slot: the receive collects it.
 diff --git a/src/rendezvous.rs b/src/rendezvous.rs
 --- a/src/rendezvous.rs
 +++ b/src/rendezvous.rs
-@@ -619,7 +619,7 @@ impl<T: Arrival> Rendezvous<T> {
+@@ -580,7 +580,7 @@ impl<T: Arrival> Rendezvous<T> {
          if self.pending > 0 {
              self.pending -= 1;
              Ok(ReceiveVerdict::Signal(me))

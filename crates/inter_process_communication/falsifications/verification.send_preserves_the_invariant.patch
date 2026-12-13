@@ -12,7 +12,7 @@ idle rendezvous would wait for a thread that is not there.
 diff --git a/src/rendezvous.rs b/src/rendezvous.rs
 --- a/src/rendezvous.rs
 +++ b/src/rendezvous.rs
-@@ -440,11 +440,7 @@ impl<T: Arrival> Rendezvous<T> {
+@@ -401,11 +401,7 @@ impl<T: Arrival> Rendezvous<T> {
          let Waiting::Receivers(receivers) = &mut self.waiting else {
              return None;
          };

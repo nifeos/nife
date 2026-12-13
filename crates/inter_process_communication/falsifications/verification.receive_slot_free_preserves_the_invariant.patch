@@ -11,7 +11,7 @@ replaces the sender tag and the sender is lost from the rendezvous.
 diff --git a/src/rendezvous.rs b/src/rendezvous.rs
 --- a/src/rendezvous.rs
 +++ b/src/rendezvous.rs
-@@ -621,7 +621,7 @@ impl<T: Arrival> Rendezvous<T> {
+@@ -582,7 +582,7 @@ impl<T: Arrival> Rendezvous<T> {
              Ok(ReceiveVerdict::Signal(me))
          } else if let Some(sender) = self.take_sender_from(Need::NoSlot) {
              Ok(ReceiveVerdict::FromSender(sender, me))

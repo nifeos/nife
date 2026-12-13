@@ -10,7 +10,7 @@ total frames and frame size overflow when multiplied.
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -409,7 +409,7 @@ impl Snapshot {
+@@ -370,7 +370,7 @@ impl Snapshot {
      /// Name: ratified 2026-11-19 (UTC). Units spelled out.
      #[must_use]
      pub fn total_bytes(&self) -> u64 {

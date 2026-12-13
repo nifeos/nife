@@ -10,7 +10,7 @@ as the older one.
 diff --git a/src/rendezvous.rs b/src/rendezvous.rs
 --- a/src/rendezvous.rs
 +++ b/src/rendezvous.rs
-@@ -474,7 +474,7 @@ impl<T: Arrival> Rendezvous<T> {
+@@ -435,7 +435,7 @@ impl<T: Arrival> Rendezvous<T> {
                  *T::arrival(needing_slot).as_ptr(),
              )
          };

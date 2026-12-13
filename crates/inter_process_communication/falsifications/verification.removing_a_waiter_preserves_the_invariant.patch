@@ -16,7 +16,7 @@ harness is still shown to catch the result.
 diff --git a/src/rendezvous.rs b/src/rendezvous.rs
 --- a/src/rendezvous.rs
 +++ b/src/rendezvous.rs
-@@ -383,6 +383,10 @@ impl<T: Arrival> Rendezvous<T> {
+@@ -344,6 +344,10 @@ impl<T: Arrival> Rendezvous<T> {
              .slot_free
              .remove(victim)
              .or_else(|| senders.needing_slot.remove(victim));

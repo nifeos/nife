@@ -11,7 +11,7 @@ which loses every counted signal.
 diff --git a/src/rendezvous.rs b/src/rendezvous.rs
 --- a/src/rendezvous.rs
 +++ b/src/rendezvous.rs
-@@ -672,7 +672,7 @@ impl<T: Arrival> Rendezvous<T> {
+@@ -633,7 +633,7 @@ impl<T: Arrival> Rendezvous<T> {
          if let Some(receiver) = self.take_receiver() {
              Some(receiver)
          } else {

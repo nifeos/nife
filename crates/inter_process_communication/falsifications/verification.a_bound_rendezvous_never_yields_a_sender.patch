@@ -11,7 +11,7 @@ collects the parked sender and wakes holding its words.
 diff --git a/src/rendezvous.rs b/src/rendezvous.rs
 --- a/src/rendezvous.rs
 +++ b/src/rendezvous.rs
-@@ -290,9 +290,7 @@ impl<T: Arrival> Rendezvous<T> {
+@@ -251,9 +251,7 @@ impl<T: Arrival> Rendezvous<T> {
      /// Name: ratified 2026-11-21 (UTC).
      pub fn bind_to_interrupt(&mut self, mut refuse: impl FnMut(Unqueued<T>)) {
          self.bound_to_interrupt = true;
