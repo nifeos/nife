@@ -513,10 +513,11 @@ impl Service<'_> {
             return;
         }
         // The shell says a job it held is gone (milestone 933): its window, resolver grants and
-        // installer reply are free from now on, as `job_undertaker`'s message makes them. Nothing
-        // is answered, and nothing else is read.
+        // installer reply are free from now on, as `job_undertaker`'s message makes them, but only
+        // when the sender holds the label (nifeos/nife#4883): a label is a counter any badge on
+        // this endpoint can name. Nothing is answered either way, and nothing else is read.
         if let Some(label) = spawn_protocol::released_label(w0, w2) {
-            self.spawn.reaped(label);
+            self.spawn.release_from(badge, label);
             return;
         }
         // A shell asks for a job's region (nifeos/nife#4784, J5): a whole request in its first
@@ -1124,7 +1125,8 @@ impl Service<'_> {
     /// job is)), which the progenitor neither carves nor reclaims once the job runs; an image and an
     /// installer holder are held too, the caller paying for both (ruled 2026-12-09 UTC). A quiet
     /// job's output goes to a sink this boot may not have; the honest shell does not ask for one
-    /// then, and the build refuses it, with the shell's region given back.
+    /// then, and the build refuses it, with the shell's region given back. So does a held job one
+    /// more than its requester may hold ([`SpawnEndpoint::has_held_room`]).
     fn job_region(
         &mut self,
         req: &Request,
@@ -1133,7 +1135,9 @@ impl Service<'_> {
     ) -> (Option<u64>, bool) {
         let held_region = req.delegated.held.map(|(region, _)| region);
         let misfit = req.wiring.held
-            && (held_region.is_none() || (req.wiring.screen && self.c.term_sink.is_none()));
+            && (held_region.is_none()
+                || (req.wiring.screen && self.c.term_sink.is_none())
+                || !self.spawn.has_held_room(req.badge));
         let region = match (held_region, req.wiring.held) {
             (Some(held), _) => Some(held),
             (None, true) => None,
@@ -1885,6 +1889,13 @@ impl Service<'_> {
         // A redirected or screen-narrowed child answers elsewhere, so the shell gets one ack here;
         // an unredirected child's own message is the shell's read, and a failure is the sentinel.
         if req.wiring.held {
+            // Its shell may release it from now on, and no other sender may (nifeos/nife#4883).
+            // `job_region` checked the room and nothing files an entry between, so a `false` cannot
+            // happen; if it did, the job would only be one nothing can release, which frees nothing
+            // early.
+            if ok {
+                self.spawn.hold_label(label, req.badge);
+            }
             // One answer, the label with it, then the job's `ThreadControlBlock` as the one message
             // after a good one, which the shell takes first (§309), so this `SEND` cannot strand.
             let (w0, w1, w2) = if ok {
