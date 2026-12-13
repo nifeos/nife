@@ -138,14 +138,12 @@ impl Service<'_> {
         // child and is not multiplied: a held job's region is the parent's in the same way
         // (milestone 933 (every job is built the way a supervised job is)). A parent whose table
         // is full takes the word without it, and its `^C` cannot end the child.
-        self.say_region_send(None);
         let sent = user_mode_runtime::send_capability(
             request.answer,
             region,
             moho_abi::rights::WRITE,
             spawn_protocol::shell_child_region_word(label),
         );
-        self.say_region_send(Some(sent));
         self.say_lost_send(sent, b"region");
         capability_delete(region);
     }
@@ -293,40 +291,6 @@ impl Service<'_> {
         line[n..n + 2].copy_from_slice(b")\n");
         n += 2;
         self.say_refusal(&line[..n]);
-    }
-
-    /// **Say that the region send to a `swish -c` parent starts, and that it returned**: `None`
-    /// prints that the send is about to start; `Some(answer)` prints the answer when it is not
-    /// negative (a negative answer is said by [`Self::say_lost_send`]). Added for nifeos/nife#4780,
-    /// the merge-group hang where the region never reached the parent: the two lines tell whether
-    /// the service reached the send and whether it returned. They print on every `swish -c`, in
-    /// passing runs too, and go once the cause is known.
-    ///
-    /// Name: provisional, minted 2026-12-13 (UTC) by lane/swish-c-interrupt.
-    fn say_region_send(&self, sent: Option<i64>) {
-        let mut line = [0u8; 128];
-        let mut n = 0;
-        match sent {
-            None => {
-                let text =
-                    b"  swish -c: sending the child shell's region to its parent\n".as_slice();
-                line[..text.len()].copy_from_slice(text);
-                n = text.len();
-            }
-            Some(answer) if answer >= 0 => {
-                let head =
-                    b"  swish -c: the child shell's region send returned (answer ".as_slice();
-                line[..head.len()].copy_from_slice(head);
-                n = head.len();
-                n += super::children::render_decimal(answer as u64, &mut line[n..]);
-                line[n..n + 2].copy_from_slice(b")\n");
-                n += 2;
-            }
-            Some(_) => {}
-        }
-        if n != 0 {
-            self.say_refusal(&line[..n]);
-        }
     }
 
     /// **Say why an isolated child was not built**, on the terminal's sink, on the line the parent
