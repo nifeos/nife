@@ -19,6 +19,12 @@ const MANIFEST_NETWORK: moho_abi::grant::Manifest = moho_abi::grant::Manifest {
     network: true,
     ..program_table::Program::Uptime.manifest()
 };
+const MANIFEST_DOMAIN_STATISTICS_NETWORK: moho_abi::grant::Manifest = moho_abi::grant::Manifest {
+    domain: true,
+    machine_statistics: true,
+    network: true,
+    ..program_table::Program::Uptime.manifest()
+};
 const MANIFEST_PLAIN: moho_abi::grant::Manifest = moho_abi::grant::Manifest {
     network: false,
     ..program_table::Program::Uptime.manifest()
@@ -97,6 +103,32 @@ fn a_note_asking_the_network_and_one_zone_yields_both_in_record_order() {
     let grants: Vec<installed_programs::Grant<'_>> = asked_grants(&p).collect();
     assert_eq!(grants.len(), asks.len());
     assert!(grants.iter().all(|g| g.digest == [7u8; 32]));
+}
+
+/// **A note asking for the process domain, the machine statistics and the network** yields them in
+/// the record's order (#4830).
+///
+/// Name: provisional, minted 2026-12-13 (UTC) by lane/spawner-decides-grants.
+#[test]
+fn a_note_asking_domain_statistics_and_network_yields_them_in_record_order() {
+    const NOTE: capability_manifest_note::ServicedNote<
+        { capability_manifest_note::serviced_note_size_bytes(&[]) },
+    > = capability_manifest_note::ServicedNote::of::<
+        { capability_manifest_note::serviced_descriptor_size_bytes(&[]) },
+    >(&MANIFEST_DOMAIN_STATISTICS_NETWORK, &[], false);
+    let image = elf_image(&NOTE.0);
+    let p = program(&image);
+    let asks: Vec<Granted<'_>> = asked_grants_of(&p).collect();
+    assert_eq!(
+        asks,
+        [
+            Granted::Domain,
+            Granted::MachineStatistics,
+            Granted::Network
+        ]
+    );
+    let checked: Vec<Granted<'_>> = checked_asked_grants_of(&p).unwrap().collect();
+    assert_eq!(checked, asks, "the checked reading says the same");
 }
 
 #[test]

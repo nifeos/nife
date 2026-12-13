@@ -658,6 +658,8 @@ fn ask(
 struct Asks {
     /// The program's name, as the package names the member.
     name: String,
+    domain: bool,
+    machine_statistics: bool,
     network: bool,
     service: bool,
     /// The zones, as the note spells them; the root zone is empty.
@@ -695,11 +697,13 @@ fn asks(bytes: &[u8]) -> Vec<Asks> {
         let Ok(service) = capability_manifest_note::asks_service(d) else {
             continue;
         };
-        if !m.network && !service && zones.is_empty() {
+        if !m.domain && !m.machine_statistics && !m.network && !service && zones.is_empty() {
             continue;
         }
         out.push(Asks {
             name: name.to_string(),
+            domain: m.domain,
+            machine_statistics: m.machine_statistics,
             network: m.network,
             service,
             zones: zones
@@ -730,6 +734,12 @@ fn say_grant(what: &installed_programs::Granted<'_>) -> String {
         installed_programs::Granted::Installer => {
             "holds the installer, within this approval".to_string()
         }
+        installed_programs::Granted::Domain => {
+            "lists every process on the machine (the process domain)".to_string()
+        }
+        installed_programs::Granted::MachineStatistics => {
+            "reads the machine's memory figures (machine statistics)".to_string()
+        }
     }
 }
 
@@ -744,6 +754,8 @@ fn json_grant(what: &installed_programs::Granted<'_>) -> String {
             format!("dir {name} {}", rights.spell())
         }
         installed_programs::Granted::Installer => "installer".to_string(),
+        installed_programs::Granted::Domain => "domain".to_string(),
+        installed_programs::Granted::MachineStatistics => "machine_statistics".to_string(),
     }
 }
 
@@ -757,6 +769,12 @@ fn say_asks(listed: &[Asks]) -> bool {
         println!("  {} asks for:", asks.name);
         if asks.network {
             println!("    reaches the network (connects out)");
+        }
+        if asks.domain {
+            println!("    lists every process on the machine (the process domain)");
+        }
+        if asks.machine_statistics {
+            println!("    reads the machine's memory figures (machine statistics)");
         }
         for zone in &asks.zones {
             if zone.is_empty() {
@@ -1821,6 +1839,8 @@ fn ask_of(kind: u64, rights: u64, name: &str) -> installed_programs::Granted<'_>
     match kind {
         spawn_protocol::ASK_SERVICE => Granted::Service,
         spawn_protocol::ASK_INSTALLER => Granted::Installer,
+        spawn_protocol::ASK_DOMAIN => Granted::Domain,
+        spawn_protocol::ASK_MACHINE_STATISTICS => Granted::MachineStatistics,
         spawn_protocol::ASK_ZONE => Granted::Zone(name),
         spawn_protocol::ASK_DIRECTORY => Granted::Directory(
             name,

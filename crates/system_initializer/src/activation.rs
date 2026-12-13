@@ -1332,6 +1332,10 @@ fn refused_with_ask(
         installed_programs::Granted::Network => (spawn_protocol::ASK_NETWORK, 0, ""),
         installed_programs::Granted::Service => (spawn_protocol::ASK_SERVICE, 0, ""),
         installed_programs::Granted::Installer => (spawn_protocol::ASK_INSTALLER, 0, ""),
+        installed_programs::Granted::Domain => (spawn_protocol::ASK_DOMAIN, 0, ""),
+        installed_programs::Granted::MachineStatistics => {
+            (spawn_protocol::ASK_MACHINE_STATISTICS, 0, "")
+        }
         installed_programs::Granted::Zone(zone) => (spawn_protocol::ASK_ZONE, 0, zone),
         installed_programs::Granted::Directory(name, rights) => (
             spawn_protocol::ASK_DIRECTORY,
