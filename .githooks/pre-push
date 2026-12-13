@@ -11,6 +11,10 @@
 # What this runs, and what it skips (milestone 729 (the pre-push hook runs what fits in seconds), provisional, 2026-10-03 UTC; calef approved
 # COE decision 3 on #1564: "Approve the revised decision 3."):
 #
+#   0. `.githooks/lane-owner pre-push`: refuses a push from a worktree whose lane's pull request
+#      names another owner (ruled 2026-12-13 UTC, nifeos/agent_workflow#22). It needs no opt-in:
+#      it does nothing until `git config --worktree lane.owner` is set, which `script/claim`
+#      does. `.githooks/lane-owner` says when it allows.
 #   1. `script/fmt --check`.
 #   2. `script/lint --no-cargo`: every lint check that does not invoke cargo. Clippy stays in CI.
 #      Skipped when helpers/pre-push-lint-cache.sh holds this machine's marker that the same
@@ -63,6 +67,7 @@
 # rule about what may exist on a branch.
 
 root="$(git rev-parse --show-toplevel)"
+"$(dirname "$0")/lane-owner" pre-push || exit 1
 [ -x "$root/script/fmt" ] || exit 0   # a branch predating the script pushes unimpeded
 
 # git sends one line per ref on stdin: <local ref> <local sha> <remote ref> <remote sha>. Read it
