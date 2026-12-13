@@ -572,12 +572,10 @@ impl Service<'_> {
             return;
         }
         // **What only the owner's console is given** (DECISIONS §221 (the boot prompt is the
-        // owner's console), milestone 52): a graphical terminal session, and a program whose
-        // manifest declares the console's input. Each reaches the keyboard the person types on,
-        // which a child's parent did not hold for it. Refused before anything is laid or built.
-        if spawn_protocol::shell_request_label(req.badge).is_some()
-            && (req.graphical() || req.prog.is_some_and(|p| p.manifest().console_input))
-        {
+        // owner's console), milestone 52): a graphical terminal session, refused a child before
+        // anything is laid or built. A program whose manifest declares the console's input is
+        // refused below, once the line's verb has narrowed the manifest.
+        if spawn_protocol::refuses_the_owners_console(req.badge, req.graphical(), None) {
             send(req.answer, spawn_protocol::SPAWN_NOT_IN_A_CHILD, 0, 0);
             return;
         }
@@ -603,6 +601,15 @@ impl Service<'_> {
                 .map(Buildable::Parsed)
         };
 
+        // **And a program whose manifest, narrowed by the line's verb, declares the console's
+        // input** (DECISIONS §221): it would reach the keyboard the person types on, which a
+        // child's parent did not hold for it. The manifest is the one the grant reads
+        // ([`Service::console_input`]), so a verb that drops console input is not refused for it
+        // (nifeos/nife#4773). Nothing is built.
+        if spawn_protocol::refuses_the_owners_console(req.badge, false, job.manifest.as_ref()) {
+            send(req.answer, spawn_protocol::SPAWN_NOT_IN_A_CHILD, 0, 0);
+            return;
+        }
         // **A child holds only what its parent passed** (`swish -c --pass`, milestone 52 (subshells
         // without `fork`), ruled 2026-12-12 (UTC), nifeos/nife#4771): a declared authority outside
         // that set is refused, naming the first, before anything is built; a passed one is granted

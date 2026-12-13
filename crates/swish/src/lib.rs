@@ -64,7 +64,8 @@ pub use sentences::{
     DISPLAY_BUSY_SENTENCE, FAULTED_SENTENCE, NO_DISPLAY_SENTENCE, REFUSED_BY_MANIFEST_SENTENCE,
     UNVOUCHED_SENTENCE, USER_USAGE, VOUCH_USAGE, image_refusal_sentence, spawn_failure_sentence,
     was_not_spawned, write_help, write_interface_not_served, write_interface_undeclared,
-    write_interface_unknown, write_outcome, write_pwd, write_refusal, write_vouch,
+    write_interface_unknown, write_outcome, write_past_job_pool, write_pwd, write_refusal,
+    write_too_large_for_child, write_vouch,
 };
 pub use status::{STATUS_WORD, Status};
 pub use timing::{Untimed, write_duration, write_timing, write_untimed};
