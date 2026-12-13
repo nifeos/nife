@@ -8,14 +8,16 @@
 # A fixture lint script has four sections that fail on demand (a test, an `exit 3`, a plain
 # command under `set -e`, and one that runs a stubbed cargo) and one that reads a file an earlier
 # section wrote. For each of the 16 combinations of planted failures, in both `all` and `no-cargo`
-# mode, five things must hold:
+# mode, six things must hold:
 #   1. the helper exits non-zero exactly when the fixture run whole, as one `set -e` script, does;
 #   2. its summary names exactly the planted sections that run in that mode;
 #   3. the last section runs whatever failed before it;
 #   4. every section that runs prints its lint-section-time line and appends one CSV row per
 #      section to the file NIFE_LINT_TIMES names, the host column second naming the machine that
 #      wrote the row, the section's exit last, and the section the mode drops prints neither;
-#   5. a CSV file that cannot be written leaves the verdict and the output alone.
+#   5. a CSV file that cannot be written leaves the verdict and the output alone;
+#   6. below four jobs, the lanes whose sections carry a target directory run as the one lane `main`
+#      and a section that waits for one of them waits for `main`.
 # No tree and no real cargo: it runs in milliseconds, and in `script/lint --no-cargo`.
 
 set -eu
@@ -220,6 +222,55 @@ NIFE_LINT_JOBS=$jobs
 export NIFE_LINT_JOBS
 rm -rf "$OUT"; mkdir "$OUT"
 out="$(sh helpers/lint-sections.sh "$work/lint-lanes" all 2>&1)" || fail "the lane fixture failed at $jobs jobs: $out"
+
+# Below four jobs the lanes whose sections carry a target directory run as the one lane `main`, so
+# they do not hold a job each while queued on cargo's one build-directory lock; a lane with its own
+# target directory still runs beside them, and a wait on a folded lane follows the fold.
+cat >"$work/lint-fold" <<'FIXTURE'
+set -e
+echo "==> f1"
+# lint-lane: fa
+# lint-target-dir: fa
+echo + >>"$OUT/fold"; echo + >>"$OUT/all"; sleep 0.6; echo - >>"$OUT/fold"; echo - >>"$OUT/all"
+echo "==> f2"
+# lint-lane: fb
+# lint-target-dir: fb
+echo + >>"$OUT/fold"; echo + >>"$OUT/all"; sleep 0.6; echo - >>"$OUT/fold"; echo - >>"$OUT/all"
+echo "==> g1"
+# lint-lane: own
+echo + >>"$OUT/all"; sleep 0.6; echo - >>"$OUT/all"
+FIXTURE
+for jobs in 3 4; do
+    NIFE_LINT_JOBS=$jobs
+    export NIFE_LINT_JOBS
+    rm -rf "$OUT"; mkdir "$OUT"
+    out="$(sh helpers/lint-sections.sh "$work/lint-fold" all 2>&1)" || fail "the fold fixture failed at $jobs jobs: $out"
+    peak_fold="$(awk '$1 == "+" { n++; if (n > m) m = n } $1 == "-" { n-- } END { print m + 0 }' "$OUT/fold")"
+    peak_all="$(awk '$1 == "+" { n++; if (n > m) m = n } $1 == "-" { n-- } END { print m + 0 }' "$OUT/all")"
+    if [ "$jobs" -eq 3 ]; then
+        [ "$peak_fold" -eq 1 ] || fail "lanes that share target/ ran at once at 3 jobs"
+        [ "$peak_all" -ge 2 ] || fail "a lane with its own target/ did not run beside main at 3 jobs"
+    else
+        [ "$peak_fold" -eq 2 ] || fail "lanes with their own build directories did not run side by side at 4 jobs"
+    fi
+done
+
+# A section that waits for a folded lane must wait for the lane it folded into.
+cat >"$work/lint-fold-waits" <<'FIXTURE'
+set -e
+echo "==> f1"
+# lint-lane: fa
+# lint-target-dir: fa
+sleep 0.6; echo 1 >"$OUT/f1"
+echo "==> w"
+# lint-waits-for: fa
+[ -f "$OUT/f1" ]
+FIXTURE
+jobs=3
+NIFE_LINT_JOBS=$jobs
+export NIFE_LINT_JOBS
+rm -rf "$OUT"; mkdir "$OUT"
+out="$(sh helpers/lint-sections.sh "$work/lint-fold-waits" all 2>&1)" || fail "a wait on a folded lane did not wait for main at 3 jobs: $out"
 # A section that waits for a lane the mode drops does not wait forever (quick and no-cargo drop
 # sections), and --quick runs exactly the marked ones.
 cat >"$work/lint-quick" <<'FIXTURE'

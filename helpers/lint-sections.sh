@@ -41,8 +41,8 @@
 # # Running sections side by side
 #
 # **At most NIFE_LINT_JOBS sections run at once.** The default is a quarter of the machine's cores,
-# at least 1 and at most 8, so a 4-core CI runner and a laptop with a few cores run them one at a
-# time exactly as before, and an 80-core workstation runs eight. `NIFE_LINT_JOBS=1` is the old
+# at least 1 and at most 8, so a laptop with a few cores runs them one at a time exactly as
+# before, and an 80-core workstation runs eight. `NIFE_LINT_JOBS=1` is the old
 # loop, byte for byte: in order, each section's output straight to the terminal. Above 1:
 #
 # - **Output is replayed in plan order.** Each section writes to a file of its own, and this script
@@ -59,8 +59,10 @@
 # - **Build directories.** At 4 or more jobs a section that carries `# lint-target-dir: NAME`
 #   builds into target/lint-lanes/NAME, so lanes that would have queued on cargo's lock do not. The
 #   saved clippy diagnostics stay in target/lint-clippy, so the lint ratchet reads the same files.
-#   Below 4 jobs every section shares target/, as it always did. A section that names a file under
-#   target/ reads ${CARGO_TARGET_DIR:-$PWD/target}.
+#   Below 4 jobs every section shares `target/`, as it always did. The lanes whose sections carry a
+#   target directory then run as the one lane `main`, in plan order, because they would only queue
+#   on cargo's lock while holding a job each; a section that waits for one of those lanes waits for
+#   `main`. A section that names a file under target/ reads ${CARGO_TARGET_DIR:-$PWD/target}.
 # - **Waits.** `# lint-waits-for: LANE[,LANE]` holds a section back until every earlier section of
 #   those lanes has ended. The lint ratchet reads what the clippy lanes saved, so it waits for them.
 #   A section that reads another's output and does not say so fails here, loudly, in every run
@@ -212,6 +214,33 @@ while IFS="$tab" read -r id keep lane waits quick tdir name <&3; do
         break
     fi
 done 3<"$dir/index"
+
+# Below 4 jobs every lane shares target/, so cargo holds one lock there and each lane whose sections
+# carry a target directory would queue on it while holding a job. Fold those lanes into `main`, in
+# plan order, so the pool is not left waiting behind them, and make a section that waited for one of
+# them wait for `main`.
+if [ "$jobs" -ge 2 ] && [ "$jobs" -le 3 ]; then
+    awk -F"$tab" -v OFS="$tab" '
+        NR == FNR { if ($2 != "-" && $4 != "-") folded[$2] = 1; next }
+        {
+            if ($2 in folded) $2 = "main"
+            if ($3 != "-") {
+                left = ""
+                seen = ","
+                n = split($3, name, ",")
+                for (i = 1; i <= n; i++) {
+                    lane = name[i]
+                    if (lane in folded) lane = "main"
+                    if (index(seen, "," lane ",")) continue
+                    seen = seen lane ","
+                    left = (left == "") ? lane : left "," lane
+                }
+                $3 = (left == "") ? "-" : left
+            }
+            print
+        }' "$dir/plan" "$dir/plan" >"$dir/plan.folded"
+    mv "$dir/plan.folded" "$dir/plan"
+fi
 
 # Run one section in a fresh shell and record how it ended in $dir/done.<id>: exit status, whole
 # seconds of wall time, CPU seconds the section's processes used (user plus system, from `times`
