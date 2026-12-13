@@ -2308,7 +2308,6 @@ crates/free/src/lib.rs::Machine
 
 crates/free/src/lib.rs::MachineRefusal
 
-crates/free/src/lib.rs::Share
 
 crates/free/src/lib.rs::ShareRefusal
 
@@ -5017,7 +5016,6 @@ crates/serial_console/src/watch.rs::watch
 
 crates/serial_console/src/watch.rs::watch_with
 
-crates/slabtop/src/lib.rs::Spending
 
 crates/slabtop/src/lib.rs::write_report
 

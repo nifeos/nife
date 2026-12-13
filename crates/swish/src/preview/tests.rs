@@ -75,20 +75,15 @@ fn capabilities_of_an_image_names_its_provenance_the_gate_and_what_the_note_asks
     );
     assert!(vouched_clock.contains("its manifest note asks for: output bytes, the clock"));
 
-    // A note's `machine_statistics` and `job_budget` are read from the note, not from the placeholder row.
-    let asks_machine_and_share = Manifest {
+    // A note's `machine_statistics` is read from the note, not from the placeholder row.
+    let asks_machine = Manifest {
         machine_statistics: true,
-        job_budget: true,
         ..NO_NOTE_MANIFEST
     };
-    let vouched_procps = say(by(3, false), false, Some(asks_machine_and_share), b"bin/x");
+    let vouched_procps = say(by(3, false), false, Some(asks_machine), b"bin/x");
     assert!(
         vouched_procps.contains("cap 11 frame     machine"),
         "a vouched note's machine page is previewed: {vouched_procps}"
-    );
-    assert!(
-        vouched_procps.contains("cap 12 region    share"),
-        "a vouched note's share view is previewed: {vouched_procps}"
     );
 
     let asks_network = Manifest {

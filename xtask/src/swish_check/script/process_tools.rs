@@ -83,7 +83,8 @@ pub(super) const LINES: &[Line] = &[
     // **`free`, `vmstat` and `slabtop`, at the real prompt** (milestone 126, DECISIONS §225 (`free`
     // sees the machine and your share)). What each line proves is that a read reached the output:
     // `Mem:` is the kernel's machine statistics page mapped into the child and recognized, `Yours:`
-    // is `MemoryRegion::USAGE` answering on the job budget's `ENUMERATE` view. No figure is pinned,
+    // is the session's ledger page, which the spawn service wrote from the session's budget and the
+    // shell passed on (fork 9a). No figure is pinned,
     // since the free count is a measurement of this boot. The empty second streams say neither
     // read was refused.
     line(
@@ -93,14 +94,7 @@ pub(super) const LINES: &[Line] = &[
     ),
     line(1, "free 2> free.txt", &[]),
     line(1, "wc < free.txt", &["0 0 0"]),
-    line(
-        0,
-        "caps free",
-        &[
-            "cap 11 frame     machine  read-only",
-            "cap 12 region    share    ENUMERATE",
-        ],
-    ),
+    line(0, "caps free", &["cap 11 frame     machine  read-only"]),
     line(
         1,
         "vmstat",
@@ -110,7 +104,7 @@ pub(super) const LINES: &[Line] = &[
     line(1, "wc < vmstat.txt", &["0 0 0"]),
     // `slabtop`'s `threads` row is the proof that the kernel summed the budget's subtree: the budget
     // itself holds no thread, every job region split from it holds at least one.
-    line(1, "slabtop", &["job budget: ", "SPENT ON", "threads"]),
+    line(1, "slabtop", &["session: ", "SPENT ON", "threads"]),
     line(1, "slabtop 2> slabtop.txt", &[]),
     line(1, "wc < slabtop.txt", &["0 0 0"]),
     // **`uptime`, at the real prompt** (milestone 126). No domain, no clock: the manifest is

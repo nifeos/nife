@@ -224,6 +224,11 @@ pub(super) struct ShellChildRoute {
     /// `swish -c --pass` list, nifeos/nife#4771). A job the child asks for is refused any declared
     /// authority outside it.
     pub(super) passed: u64,
+    /// **The child's own session ledger page** (nifeos/nife#4824, fork 9a): a frame retyped from the
+    /// child's budget, and that budget, kept so the page can be rewritten before each of the
+    /// child's jobs. Both are deleted when the route is forgotten, and the budget goes only with its
+    /// last copy in the service's table. `None` until [`SpawnEndpoint::hold_ledger`] fills it.
+    pub(super) ledger: Option<LedgerSource>,
 }
 
 /// **How many isolated child shells may be alive at once.** Each holds its own region of the job
@@ -305,6 +310,7 @@ impl SpawnEndpoint {
             status: None,
             below_root,
             passed,
+            ledger: None,
         };
         match self.children.iter_mut().find(|c| c.is_none()) {
             Some(slot) => {
@@ -329,6 +335,25 @@ impl SpawnEndpoint {
         }
     }
 
+    /// **Give the reserved route for `label` its session ledger page** (nifeos/nife#4824, fork 9a):
+    /// `frame`, retyped from the child's own budget, and `budget`, the capability the figures are read
+    /// from. The route owns both from here and deletes them when it is forgotten. `false` for a label
+    /// no live child carries, and the caller then deletes both itself.
+    pub(super) fn hold_ledger(&mut self, label: u64, frame: u64, budget: u64) -> bool {
+        match self
+            .children
+            .iter_mut()
+            .flatten()
+            .find(|r| r.label == label)
+        {
+            Some(route) => {
+                route.ledger = Some(LedgerSource { frame, budget });
+                true
+            }
+            None => false,
+        }
+    }
+
     /// **Forget the isolated child labeled `label`, and answer its parent**: at its reap, or for one
     /// that never started. The parent is answered the status the child reported
     /// ([`child_status`](Self::child_status)), or [`spawn_protocol::SHELL_CHILD_FAILED`] for a child
@@ -350,6 +375,10 @@ impl SpawnEndpoint {
         send(route.outer, status, 0, 0);
         if let Some(inner) = route.inner {
             capability_delete(inner);
+        }
+        if let Some(ledger) = route.ledger {
+            capability_delete(ledger.frame);
+            capability_delete(ledger.budget);
         }
     }
 
@@ -1353,6 +1382,48 @@ mod tests {
         );
     }
 
+    /// The session ledger page (interface 29) is one the progenitor provides, so `free` and
+    /// `slabtop` are judged against its version before they run.
+    const LEDGER: u64 = ledger_page_contract::INTERFACE_ID;
+    const LEDGER_VERSION: u32 = ledger_page_contract::VERSION;
+
+    #[test]
+    fn a_program_built_against_the_served_ledger_page_runs() {
+        assert_eq!(
+            refusal(
+                &image(&declaring_also(LEDGER, LEDGER_VERSION)),
+                moho_abi::VERSION
+            ),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn a_program_built_against_more_ledger_page_additions_is_refused_naming_it() {
+        let declared = LEDGER_VERSION + 1;
+        assert_eq!(
+            refusal(&image(&declaring_also(LEDGER, declared)), moho_abi::VERSION),
+            Err(program_table::spawn_protocol::interface_not_served(
+                29,
+                declared,
+                LEDGER_VERSION
+            ))
+        );
+    }
+
+    #[test]
+    fn a_program_built_against_another_ledger_page_breaking_part_is_refused() {
+        let declared = LEDGER_VERSION + (1 << 16);
+        assert_eq!(
+            refusal(&image(&declaring_also(LEDGER, declared)), moho_abi::VERSION),
+            Err(program_table::spawn_protocol::interface_not_served(
+                29,
+                declared,
+                LEDGER_VERSION
+            ))
+        );
+    }
+
     /// A program built against another breaking part of an interface the progenitor provides is
     /// refused at start, and the refusal names the interface and both versions rather than
     /// letting it misread the page.
@@ -1447,7 +1518,7 @@ mod tests {
             version: moho_abi::VERSION,
         }];
         list.extend_from_slice(&super::served_interfaces::SERVED);
-        let note = InterfacesNote::<{ note_size_bytes(12) }>::of(&list)
+        let note = InterfacesNote::<{ note_size_bytes(13) }>::of(&list)
             .as_bytes()
             .to_vec();
         assert_eq!(refusal(&image(&note), moho_abi::VERSION), Ok(()));

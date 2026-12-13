@@ -213,6 +213,8 @@ fn start_supervised(program: Program, e: Endowment, foreground: bool) -> Option<
             held: false,
             // An isolated child is asked for by `swish -c` alone, never by a job line.
             shell_child: false,
+            // Nor a ledger page, for the same reason.
+            ledger: false,
         },
     );
     // **Out of raw mode before the job exists** (DECISIONS §227 (how Tab reaches the shell)

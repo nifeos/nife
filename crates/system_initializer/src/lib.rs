@@ -48,6 +48,7 @@ mod generation_pages;
 mod image_loader;
 mod image_request;
 mod layout;
+mod ledger_page_source;
 mod measurement;
 mod non_volatile_memory_express_tree;
 mod refusal_console;
@@ -81,6 +82,7 @@ pub use layout::{
     CHILD_STACK_PAGES, GRANT_MACHINE_PAGE, IMAGE_BUILD_CEILING_PAGES, JOBS_BUDGET_PAGES,
     PROGENITOR_RESERVED_PAGES, SHELL_STACK_PAGES, TABLE_GENERATIONS_PAGES,
 };
+use ledger_page_source::LedgerSource;
 use measurement::*;
 use moho_abi::file_system::directory;
 use moho_abi::{file_system as fs_operation, terminal as proto};
