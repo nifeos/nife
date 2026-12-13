@@ -89,11 +89,13 @@ This repository commits no copy and no link, so the definitions have one home.
 
 Ruled 2026-12-12 (UTC). A lane is a `senior-engineer` on Opus (Fable only when the architect asks):
 it claims, posts a specification on the pull request, and hands execution to `junior-engineer`
-agents on Sonnet, whose work it reviews. For risky work it has a fresh reviewer read its
-specification before the first handoff and its final head before arming (the plan and code reviews;
-`agents/senior-engineer.md` in nifeos/agent_workflow, step 5, says when). `lane` launches the same definition. A brief states the
-work and what done looks like; the definition carries the standing rules (the claim, no stash, no
-`--no-verify`, no rewritten pushes, no CI polling, public text, when to stop).
+agents on the model that its definition's handoff step picks, and reviews their work. For risky
+work it has a fresh reviewer read its specification before the first handoff and its final head
+before arming (the plan and code reviews). Its definition is `agents/senior-engineer.md` in
+nifeos/agent_workflow: step 5 says when a review is due, and step 6 which model a junior runs on.
+`lane` launches the same definition. A brief states the work and what done looks like; the
+definition carries the standing rules (the claim, no stash, no `--no-verify`, no rewritten pushes,
+no CI polling, public text, when to stop).
 
 - Purely mechanical work (a pin bump, merging main in, a re-arm, recording a ruling word for word)
   goes straight to a `junior-engineer`, with the specification in the brief.
