@@ -102,6 +102,18 @@
 # second line's record has no name to take. That is a §134 (a harness carries a machine-replayable falsification record) spelling question and an architect's;
 # nifeos/record:design/roadmap/0775-a-swish-check-line-has-a-falsification-path.md carries it.
 #
+# **Kani records are replayed by crate-workflows' engine, not by this script** (nifeos/record#609, F5
+# ruled D on 2026-12-13). A Kani record names its patch from its crate
+# (`falsifications/<module.path>.<harness>.patch`), the patch's own paths start at the crate, and
+# `vendor/crate-workflows/helpers/falsify.py --manifest-path <package>/Cargo.toml` replays it:
+# `--check --exact-patches` in `script/lint`, and `--shard K/N` in the sweeps, with `--plan` giving
+# each package's shard count (`--plan-kani`, `--plan-since`). A patch's `Architecture:` line names
+# the hosts that compile its harness, and the engine reports it hostless elsewhere; the riscv64
+# records are replayed with `--architecture riscv64` against the patched Kani. **What stays here
+# is the kernel `#[test_case]`, host-test and swish-check replay, `--mutants`, the new-test ratchet,
+# and the checks the engine does not make over Kani records (an unclaimed patch, a cover-only body,
+# the count `script/lint` compares).** This script still reads each Kani record, to check those.
+#
 # The block, which is all the lint checks:
 #
 #   /// Falsification: replayable `falsifications/verification.subset_is_transitive.patch` in `partsfoundry/capability_table`
@@ -123,6 +135,8 @@
 #                                           how many are unfalsifiable, for the drift check in
 #                                           script/lint (milestone 236 (three derivations are
 #                                           copied between scripts, and nothing notices when they drift))
+#   script/falsifications --plan-kani [<base>]   the Kani (package, shard) pairs, as a JSON list last
+#   script/falsifications --kani-manifests  the Cargo.toml of each package carrying a Kani harness
 #   script/falsifications --sweep [package] apply every recorded patch, require red, revert
 #                                           (the weekly job, falsifications.yml, goes red on a finding,
 #                                           and on a selection that replays nothing)
@@ -130,10 +144,9 @@
 #   script/falsifications --sweep --shard k/n   replay one of those shards (the weekly job's matrix)
 #   script/falsifications --sweep-swish-x86_64  replay the swish-check records with an x86_64 leg,
 #                                           which the shards leave out (an x86_64 host with KVM)
-#   script/falsifications --sweep-attested [package]   replay the `attested` records that carry a
-#                                           patch, on a host whose architecture compiles them
 #   script/falsifications --affected-since <base>   sweep only what a diff can reach (the per-PR half)
-#   script/falsifications --plan-since <base>       how many shards that needs, as a JSON list last
+#   script/falsifications --plan-since <base>       the matrix that needs (host-test shards and Kani
+#                                           (package, shard) pairs), as a JSON list last
 #   script/falsifications --affected-since <base> --shard k/n   replay one of those shards
 #   script/falsifications --compile-since <base>    compile, under each booting record's patch, the
 #                                           kernel and the programs, when a diff touches that patch or
@@ -279,36 +292,21 @@
 #   turns a doc comment into code, and nothing checks for one (a procedural macro outside
 #   `DOC_BLIND_PROC_MACROS` does make doc comments count); and a comment edit inside a patch's
 #   context can make that patch stale, which `--check` in `script/lint` still catches.
-# - **The sweep replays a harness only on a host whose architecture compiles it** (milestone 304),
-#   and nothing here says which host a record needs. `kernel/src/arch/mod.rs` selects its subtree
-#   with `#[cfg(target_arch = ...)]` and Kani compiles for the host, so
-#   `kernel/falsifications/arch.aarch64.iommu.*.patch` can only be replayed on an aarch64 box and an
-#   `arch.x86_64.*` one only on an x86_64 box. That has been true since milestone 255 wrote the
-#   first of them and went unnoticed because every machine in this project was aarch64; milestone
-#   304 added an x86_64 CI runner and made it a fact with two sides. **The honest consequence is
-#   that an architecture-specific harness records `attested` rather than `replayable`** (both of
-#   milestone 304's do, and say why at the harness), because a `replayable` record here would turn
-#   `--sweep kernel` red on every host but one. Teaching the sweep to skip a patch it cannot compile
-#   is the obvious fix and is deliberately NOT taken: a skip is the invisible direction this file
-#   argues against everywhere else, and it would need a per-record statement of the host it wants,
-#   which is a format change and so calef's.
-#
-#   **Eleven records are `replayable` and need an aarch64 host** (found 2026-12-10, UTC, on an
-#   x86_64 host: `--sweep kernel` answered each with `Please specify the fully-qualified name of a
-#   harness`, no verdict). Kani compiles for the host, so `cargo kani -p kernel --harness <name>`
-#   matches none of them anywhere but aarch64: the six `arch.riscv64.iommu.proofs.*` records
-#   and the three `arch.aarch64.iommu.proofs.*` ones sit in modules `arch/mod.rs` compiles only under
-#   `cfg(all(kani, target_arch = "aarch64"))` or `cfg(target_arch = "aarch64")`, and the two
-#   `drivers.interrupt_translation_service.proofs.*` ones are in a driver `drivers/mod.rs` declares
-#   `cfg(target_arch = "aarch64")`. The names are right and the records replay on the weekly
-#   sweep's arm64 runners. each patch declares its host in an `Architecture:` line; on any other host, a record
-#   whose Kani run ends in `Failed to match the following harness` is reported as `HOSTLESS`
-#   and counted apart in the sweep's last line, never as red and never as a failure. A record
-#   whose patch declares no `Architecture:` and fails the same way is still an ERROR. The cost is that nothing off an aarch64 host proves these eleven red: the evidence is
-#   the weekly arm64 sweep alone. Widening the module `cfg`s so an x86_64 host compiles them (the
-#   riscv64 file would build under `not(target_arch = "riscv64")`; the aarch64 files and the ITS
-#   driver need the GIC and `arch::aarch64` types) is the real fix and wants a kernel change and a
-#   ruling on how far the prover's host modules stretch.
+# - **A Kani harness is replayed only on a host whose architecture compiles it** (milestone 304), and
+#   each patch now says which: `Architecture:` in its prose head, a comma list from aarch64, riscv64
+#   and x86_64. `kernel/src/arch/mod.rs` selects its subtree with `#[cfg(target_arch = ...)]` and
+#   Kani compiles for the host, so `arch.aarch64.*` and `arch.x86_64.*` records are red only on a
+#   host of their own architecture. Until 2026-12-13 (UTC) such a record was `attested` rather than
+#   `replayable`, with a `KANI_NEEDS_AARCH64_HOST` table for the eleven that compile on aarch64 alone.
+#   crate-workflows' engine reads the line instead: on a host the line does not name, a replay that
+#   ends in `Failed to match the following harness` is `hostless`, which is not a failure, and any
+#   other host-less answer still is. The cost is unchanged and is stated here: **nothing off a
+#   host of the right architecture proves such a record red**, so the evidence is the job that runs
+#   on that host (the aarch64 shards of verify.yml and the weekly sweep, the x86_64 job of
+#   falsifications.yml, and the riscv64 job beside `prove-kernel-riscv64`, which runs the
+#   patched Kani with `--architecture riscv64`). Widening the module `cfg`s so one host compiles them
+#   all is the real fix and wants a kernel change and a ruling on how far the prover's host modules
+#   stretch.
 # - **`kernel/src/arch/` is barely covered here**, and the line above this one used to say it carried
 #   no harnesses at all, which stopped being true when milestone 255 proved
 #   `arch/aarch64/iommu.rs` in place. It is now six harnesses across three architectures' files
@@ -862,13 +860,10 @@ class Harness:
     def attested_patch(self):
         """The patch an `attested` record carries beside its prose, or None (milestone 323 (the falsification record is incomplete in five ways), batch 3).
 
-        A record is `attested` when no host this tree sweeps on can replay it: a `#[kani::proof]`
-        compiles for the HOST, so an `arch/x86_64/` harness is red only on an x86_64 box, and the
-        weekly sweep and the per-PR re-falsify job both run on arm64. Such a record still writes its
+        A record is `attested` when nobody has a replay for it. Such a record may still write its
         patch down, at the conventional path and in backticks in its own text, so that the patch is
-        claimed (not rot), applies (`--check`), and is replayed by `--sweep-attested` on a host that
-        can (the `sweep-x86_64` job in falsifications.yml). A refusal to skip silently, kept: the
-        record says `attested` and names the job that re-checks it.
+        claimed (not rot) and applies (`--check`). No Kani record is `attested` since the engine
+        reads only `replayable` and `unfalsifiable`; a kernel test may be.
         """
         if self.state != "attested" or not self.record:
             return None
@@ -891,23 +886,6 @@ class Harness:
         # recognises.
         return "%s/falsifications/%s.patch" % (
             self.pkg.reldir, ".".join(self.mods + [self.name]))
-
-    def kani_argv(self):
-        """What `cargo kani` needs to run this ONE harness and nothing else.
-
-        Two package-shaped facts, both derived. A package of many binaries needs `--bin`, because
-        `cargo kani -p components` compiles all 49 and fails on the first `#![no_std]` root that does not
-        mention Kani; `script/verify` solves the same problem by deriving a `--bin` list, and a
-        sweep wants exactly one. A flag a package needs (`--ignore-global-asm`, `-Z stubbing`) is in
-        its manifest's `[package.metadata.kani]`, which Kani reads from the directory it runs in.
-        """
-        argv = ["cargo", "kani", "-p", self.package]
-        if self.target is not None and self.target[1] == "bin" and len(self.pkg.bins) > 1:
-            argv += ["--bin", self.target[0]]
-        elif self.target is not None and self.target[1] == "lib" and self.pkg.bins:
-            # A package of binaries that also has a library (`components`): the library alone.
-            argv += ["--lib"]
-        return argv + ["--harness", self.qualified, "--exact", "--output-format=terse"]
 
 
 def patch_directory(path):
@@ -1898,8 +1876,8 @@ def check(hs, pkgs, kts=()):
                     capture_output=True, text=True)
                 if applies.returncode != 0:
                     problems.append("%s: `%s` no longer applies to this tree, so the covered code "
-                                    "moved. Re-cut it and replay it on the host it needs (`%s`)."
-                                    % (where, h.attested_patch, "script/falsifications --sweep-attested"))
+                                    "moved. Re-cut it and replay it on the host it needs."
+                                    % (where, h.attested_patch))
     gaps = []
     for p in patch_files(pkgs):
         if p in claimed:
@@ -2090,52 +2068,6 @@ def timed_out(limit, what):
     return "error", ("no verdict within the %d s limit; %s was killed. This is not evidence either "
                      "way: the record must be made to fail faster (see the header of "
                      "script/falsifications on the limit)" % (limit, what))
-
-
-def declared_architectures(path):
-    """The architectures a patch's `Architecture:` line names, or None when its head has no line."""
-    body = open(os.path.join(root, path), errors="replace").read()
-    hit = ARCH_DECL.search(prose_head(body))
-    return [a.strip() for a in hit.group(1).split(",")] if hit else None
-
-
-def replay_kani(h, tree=None):
-    """Run one Kani harness against the applied patch. Returns (verdict, detail).
-
-    `--exact` against the fully qualified name, which is what the amended patch path buys beyond
-    uniqueness: the path and this filter are one fact with the separators changed. Before the
-    amendment this was a substring match on the bare function name, and `paging`'s three
-    `index_is_always_in_bounds` harnesses would all have run, so "one of them went red" proved
-    nothing about the one being falsified.
-    """
-    # A package whose manifest carries `[package.metadata.kani]` is replayed from its own directory:
-    # `cargo kani` reads that table from the manifest where it runs, so from the root a crate's own
-    # CBMC flags are dropped (script/verify, at its proof loop, holds the measurement).
-    home = tree
-    manifest = os.path.join(tree, h.pkg.reldir, "Cargo.toml")
-    if os.path.isfile(manifest) and "[package.metadata.kani]" in open(manifest).read():
-        home = os.path.join(tree, h.pkg.reldir)
-    rc, out, _, hung = run_bounded(h.kani_argv(), LIMIT_KANI, cwd=home)
-    if hung:
-        return timed_out(LIMIT_KANI, "`cargo kani` and its CBMC")
-    hit = re.search(r"(\d+) successfully verified harnesses, (\d+) failures, (\d+) total", out)
-    declared = declared_architectures(h.patch) if h.patch else None
-    host = {"arm64": "aarch64", "amd64": "x86_64"}.get(platform.machine().lower(), platform.machine().lower())
-    if (not hit and "Failed to match the following harness" in out
-            and declared is not None and host not in declared):
-        return "hostless", ("this host (%s) does not compile the harness; its patch declares %s"
-                            % (host, ", ".join(declared)))
-    if not hit:
-        last = out.strip().splitlines()
-        return "error", ("could not read Kani's summary; ran with exit %d%s"
-                         % (rc, ("\n    " + last[-1]) if last else ""))
-    if hit.group(3) != "1":
-        # Belt and braces over `--exact`: if Kani ever matched none (a renamed harness) or more
-        # than one, "something went red" would prove nothing about this harness.
-        return "error", "`--exact %s` matched %s harnesses, not 1" % (h.qualified, hit.group(3))
-    if hit.group(2) == "1":
-        return "red", "the harness caught it"
-    return "survivor", ""
 
 
 def replay_kernel_test(t):
@@ -2364,7 +2296,7 @@ def replay_one(h, tree):
     try:
         replay = {"kernel test": replay_kernel_test,
                   "swish-check line": replay_swish_check,
-                  "host test": replay_host_test}.get(h.kind, replay_kani)
+                  "host test": replay_host_test}[h.kind]
         began = time.monotonic()
         verdict, detail = replay(h, tree) if h.kind in PARALLEL_KINDS else replay(h)
         # Every verdict carries its wall-clock time, build included, because the limit above
@@ -2391,9 +2323,6 @@ def replay_one(h, tree):
         if verdict == "red":
             lines.append("    red      %s" % with_time(detail))
             outcome = "red"
-        elif verdict == "hostless":
-            lines.append("    HOSTLESS %s" % with_time(detail))
-            outcome = "hostless"
         elif verdict == "survivor":
             lines.append("    SURVIVOR it stayed green with its own falsification applied %s" % took)
             if detail:
@@ -2487,7 +2416,7 @@ def replay_in_parallel(todo, jobs, tally):
     return not stop
 
 
-def sweep(hs, only=None, empty_is_clean=False, attested=False):
+def sweep(hs, only=None, empty_is_clean=False):
     """Apply each recorded patch, run that ONE harness, require red, revert.
 
     A survivor here is a harness whose own recorded falsification failed to make it fail, which is
@@ -2509,15 +2438,9 @@ def sweep(hs, only=None, empty_is_clean=False, attested=False):
         print("")
         print(d)
         return 2
-    if attested:
-        # `--sweep-attested`: the records no arm64 host can replay, run on a host that can.
-        todo = [h for h in hs if h.attested_patch and (only is None or h.package in only)]
-        for h in todo:
-            h.state_patch = h.attested_patch
-    else:
-        todo = [h for h in hs if h.state == "replayable" and (only is None or h.package in only)]
-        for h in todo:
-            h.state_patch = h.patch
+    todo = [h for h in hs if h.state == "replayable" and (only is None or h.package in only)]
+    for h in todo:
+        h.state_patch = h.patch
     for h in todo:
         getattr(h, "architectures", None)  # refuses an unreadable line before any patch is applied
     if not todo:
@@ -2527,24 +2450,13 @@ def sweep(hs, only=None, empty_is_clean=False, attested=False):
         print("0 swept: --sweep selected no replayable record, so it examined nothing. That is a")
         print("broken selection and not a clean sweep (see the docstring of sweep()).")
         return 4
-    tally = {k: [] for k in ("red", "survivor", "broken", "hung", "unreverted", "hostless")}
+    tally = {k: [] for k in ("red", "survivor", "broken", "hung", "unreverted")}
     sweep_began = time.monotonic()
     jobs = min(sweep_jobs(), len(todo))
     if jobs > 1 and any(h.kind not in PARALLEL_KINDS for h in todo):
         print("FALSIFICATIONS_JOBS asks for %d, but this sweep holds a record that boots QEMU; "
               "replaying one at a time (see PARALLEL_KINDS)" % jobs)
         jobs = 1
-    if any(h.kind == "kani" for h in todo):
-        # Each worker runs one CBMC at a time, so the sweep weighs `jobs` harnesses against the
-        # machine's Kani pool (helpers/heavy_slot.py): it waits for the units, and runs no more
-        # workers than the pool fits. Off in CI, where the runner is one job on one machine.
-        sys.path.insert(0, os.path.join(root, "helpers"))
-        import heavy_slot
-        size = heavy_slot.pool_size("kani")
-        if size and jobs > heavy_slot.kani_capacity(size):
-            jobs = heavy_slot.kani_capacity(size)
-            print("FALSIFICATIONS_JOBS lowered to %d: the machine's Kani pool fits that many harnesses" % jobs)
-        heavy_slot.take_kani(jobs, "falsifications")
     if not (replay_in_parallel(todo, jobs, tally) if jobs > 1 else replay_serially(todo, tally)):
         return 3
     survivors, broken, hung = tally["survivor"], tally["broken"], tally["hung"]
@@ -2553,10 +2465,6 @@ def sweep(hs, only=None, empty_is_clean=False, attested=False):
     # checked against what it took.
     print("%d swept, %d survivors, %d stale or broken, %d without a verdict (%.0f s)"
           % (len(todo), len(survivors), len(broken), len(hung), time.monotonic() - sweep_began))
-    if tally["hostless"]:
-        print("%d known, not replayed on this host (the patch's `Architecture:` line; BUGS):" % len(tally["hostless"]))
-        for h in tally["hostless"]:
-            print("  hostless  %s::%s" % (h.package, h.name))
     for h in survivors:
         print("  survivor  %s::%s" % (h.package, h.name))
     for h in broken:
@@ -2903,6 +2811,36 @@ def sweep_plan(records, times):
     return a[0] + b[0], a[1] + b[1]
 
 
+# Kani records are replayed by crate-workflows' falsification engine at the vendored pin, one package
+# at a time (`--manifest-path`), `KANI_RECORDS_PER_SHARD` replays to a shard. The engine counts the
+# shards itself (`--plan`), so a package with one record gets one and the kernel gets its share.
+KANI_RECORDS_PER_SHARD = 10
+FALSIFY = os.path.join(root, "vendor", "crate-workflows", "helpers", "falsify.py")
+
+
+def kani_entries(names):
+    """Matrix entries `{kind, manifest, shard, of, name}` for the replayable Kani records of the
+    packages in `names`: one per (package, shard) pair, shards counted from 0."""
+    out = []
+    for pkg in sorted(pkgs, key=lambda p: p.reldir):
+        if pkg.name not in names or not any(h.package == pkg.name and h.state == "replayable" for h in hs):
+            continue
+        manifest = pkg.reldir + "/Cargo.toml"
+        planned = subprocess.run([sys.executable, FALSIFY, "--manifest-path", manifest,
+                                  "--plan", str(KANI_RECORDS_PER_SHARD)],
+                                 capture_output=True, text=True, cwd=root)
+        words = planned.stdout.split()
+        if planned.returncode != 0 or not words or not words[0].isdigit():
+            sys.exit("script/falsifications: falsify.py --plan failed for %s: %s"
+                     % (manifest, (planned.stderr or planned.stdout).strip()))
+        count = int(words[0])
+        print("kani %s: %d shard(s)" % (manifest, count))
+        for k in range(count):
+            out.append({"kind": "kani", "manifest": manifest, "shard": k, "of": count,
+                        "name": "%s %d/%d" % (pkg.name, k, count)})
+    return out
+
+
 def reachable_records(base, cheap):
     names = affected_packages(base, cheap)
     return names, [h for h in cheap if h.state == "replayable" and h.package in names]
@@ -3238,7 +3176,7 @@ elif mode == "--unfalsified":
     unfalsified(hs)
 elif mode == "--plan-sweep":
     # falsifications.yml's plan job reads the last line, a JSON list of shard indices for the matrix.
-    shards, loads = sweep_plan([h for h in hs + kts if h.state == "replayable" and not wants_kvm(h)],
+    shards, loads = sweep_plan([h for h in kts if h.state == "replayable" and not wants_kvm(h)],
                                read_times())
     for i, (sh, load) in enumerate(zip(shards, loads), 1):
         print("shard %d: %d record(s), estimated %.0f s (%s)" % (
@@ -3246,7 +3184,7 @@ elif mode == "--plan-sweep":
     print(json.dumps(list(range(1, len(shards) + 1))))
 elif mode == "--sweep" and len(args) >= 3 and args[1] == "--shard":
     k, n = (int(x) for x in args[2].split("/"))
-    shards, loads = sweep_plan([h for h in hs + kts if h.state == "replayable" and not wants_kvm(h)],
+    shards, loads = sweep_plan([h for h in kts if h.state == "replayable" and not wants_kvm(h)],
                                read_times())
     # The plan job and this shard read one commit, so a count that differs is a broken matrix, not
     # a reason to replay some other split.
@@ -3262,15 +3200,13 @@ elif mode == "--sweep":
     # Kernel records join the sweep rather than getting a verb of their own, because a second verb
     # would make the honest ratio the one nobody runs. The cost is stated in BUGS: about a minute
     # each, against a harness's second.
-    sys.exit(sweep(hs + kts, set(args[1:]) or None))
-elif mode == "--sweep-attested":
-    sys.exit(sweep(hs, set(args[1:]) or None, attested=True))
+    sys.exit(sweep(kts, set(args[1:]) or None))
 elif mode == "--affected-since":
     if len(args) < 2:
         sys.exit("usage: script/falsifications --affected-since <base-ref>")
     # Host-test records ride the per-PR half too (milestone 742): a replay is one `cargo test`,
     # seconds, so the cost argument that keeps kernel and swish-check records weekly does not apply.
-    cheap = hs + [t for t in kts if t.kind == "host test"]
+    cheap = [t for t in kts if t.kind == "host test"]
     names, todo = reachable_records(args[1], cheap)
     if not names:
         print("no harness package is reachable from this change; nothing to re-falsify")
@@ -3310,16 +3246,33 @@ elif mode == "--affected-since":
         sys.exit(rc)
     sys.exit(sweep(todo, None, empty_is_clean=True))
 elif mode == "--plan-since":
-    # verify.yml's scope job reads the last line, a JSON list of shard indices for the matrix.
+    # verify.yml's scope job reads the last line, a JSON list of matrix entries: one per host-test
+    # shard (`kind` host, shard counted from 1 as `--affected-since --shard` takes it) and one per
+    # (package, shard) pair of the Kani records the diff reaches (`kind` kani, shard counted from 0 as
+    # crate-workflows' falsify.py takes it).
     if len(args) < 2:
         sys.exit("usage: script/falsifications --plan-since <base-ref>")
-    cheap = hs + [t for t in kts if t.kind == "host test"]
+    cheap = [t for t in kts if t.kind == "host test"]
     names, todo = reachable_records(args[1], cheap)
     shards, loads = pack(todo, read_times())
+    entries = []
     for i, (sh, load) in enumerate(zip(shards, loads), 1):
-        print("shard %d: %d record(s), estimated %.0f s (%s)" % (
+        print("host shard %d: %d record(s), estimated %.0f s (%s)" % (
             i, len(sh), load, ", ".join(sorted({h.package for h in sh}))))
-    print(json.dumps(list(range(1, len(shards) + 1))))
+        entries.append({"kind": "host", "manifest": "", "shard": i, "of": len(shards),
+                        "name": "host tests %d/%d" % (i, len(shards))})
+    entries += kani_entries(affected_packages(args[1], hs))
+    print(json.dumps(entries))
+elif mode == "--plan-kani":
+    # falsifications.yml's weekly sweep: every package, or the ones a base reaches, as matrix entries.
+    names = affected_packages(args[1], hs) if len(args) > 1 else {h.package for h in hs}
+    entries = kani_entries(names)
+    print(json.dumps(entries))
+elif mode == "--kani-manifests":
+    # One `Cargo.toml` per package that carries a Kani harness: script/lint checks each one's form.
+    for pkg in sorted(pkgs, key=lambda p: p.reldir):
+        if any(h.package == pkg.name for h in hs):
+            print(pkg.reldir + "/Cargo.toml")
 elif mode in ("--compile-since", "--plan-compile-since"):
     if len(args) < 2:
         sys.exit("usage: script/falsifications %s <base-ref>" % mode)
