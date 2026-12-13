@@ -6,41 +6,36 @@
 //! one frame before each job that carries the page is built. A program that holds the page maps it
 //! read-only at [`PAGE_VIRTUAL_ADDRESS`] and reads it with [`read_mapped`].
 //!
-//! **Fork 9a, ruled D on 2026-12-13 (UTC)** (nifeos/nife#4824): the page is a read-only memory
-//! capability that travels through nife's own spawn protocol, with no published `moho_abi` slot
-//! number. A program holds it only if its spawner passes it, by a pass list and never a drop list,
-//! as the `swish -c` ruling B of 2026-12-12 does for services. It replaces the `moho_abi` view of
-//! the shell's budget (fork 7, ruled C on 2026-12-12 (UTC)).
+//! **Passed, never published** (fork 9a, ruled D on 2026-12-13 (UTC), nifeos/nife#4824): a
+//! read-only capability in nife's spawn protocol, held only when a spawner's pass list passes it.
+//! It replaces the `moho_abi` view of the shell's budget (fork 7, ruled C on 2026-12-12 (UTC)).
 //!
-//! **Who writes it:** the spawn service alone (`crates/system_initializer`). **Who reads it:** `free`
-//! and `slabtop`. A shell holds its own session's page at `program_table::ledger_page::SHELL_SLOT` (the boot shell) or
-//! `SHELL_CHILD_SLOTS.ledger` (an isolated child); a job finds the page its shell passed at `program_table::ledger_page::SLOT`.
-//! The layout is [`WORDS`] words, little-endian: the [`MAGIC`], the [`VERSION`], then one figure per
-//! word in the order of [`word`], in pages (objects for [`word::RENDEZVOUS`]).
+//! **Who writes it:** the spawn service alone (`crates/system_initializer`). **Who reads it:**
+//! `free` and `slabtop`. A shell holds its own session's page at
+//! `program_table::ledger_page::SHELL_SLOT` (the boot shell) or `SHELL_CHILD_SLOTS.ledger` (an
+//! isolated child); a job finds the page its shell passed at `program_table::ledger_page::SLOT`.
+//! The layout is [`WORDS`] words, little-endian: the [`MAGIC`], the [`VERSION`], then one figure
+//! per word in the order of [`word`], in pages (objects for [`word::RENDEZVOUS`]).
 //!
 //! **A numbered, versioned interface (ruled B′, 2026-12-13 (UTC)).** basalt is built from packages,
-//! so the spawn service, `free` and `slabtop` can be updated apart, and the page is an interface
-//! between them. It is interface [`INTERFACE_ID`] in the `Interface ids` table of milestone 0956
-//! (the linked interfaces carry checkable versions); `free` and `slabtop` declare the minimum
-//! [`VERSION`] they need, which the loader checks when one runs from a package (nifeos/nife#4625).
+//! so the spawn service, `free` and `slabtop` can be updated apart. The page is interface
+//! [`INTERFACE_ID`] of milestone 0956's `Interface ids` table; `free` and `slabtop` declare the
+//! minimum [`VERSION`] they need, which the loader checks when one runs from a package.
 //!
 //! # How the layout changes
 //!
 //! - A new figure takes the next word after [`word::RENDEZVOUS`] and raises [`VERSION_ADDITIONS`].
 //! - Within one breaking part, no word moves, goes, or changes meaning.
 //! - Any such change raises [`VERSION_BREAKING`], sets [`VERSION_ADDITIONS`] to 0 and re-mints
-//!   [`MAGIC`] with the new breaking part as its last digit, all in one change.
-//! - Before the first release, a break is allowed (ruled 2026-12-09).
+//!   [`MAGIC`] with the new breaking part as its last digit, all in one change. Before the first
+//!   release, a break is allowed (ruled 2026-12-09).
 //!
 //! # BUGS
 //!
-//! The loader judges the `INTERFACES` note on the image path only; a program the spawn path takes
-//! from the boot archive is not judged (milestone 0956's first BUGS entry, unchanged here).
-//!
-//! **The page reaches only the built-in readers.** The shell passes it to programs on
-//! `swish::LEDGER_PAGE_PASS_LIST`, which run from the boot archive where the loader judges no
-//! declaration; an image run never sets the page's wiring bit, so a packaged `free` or `slabtop`
-//! holds no page (nifeos/nife#4873).
+//! **The page reaches only the built-in readers, which nothing checks.** The shell passes it to the
+//! programs on `swish::LEDGER_PAGE_PASS_LIST`, which run from the boot archive, where the loader
+//! judges no `INTERFACES` note (milestone 0956's first BUGS entry). An image run never sets the
+//! page's wiring bit, so a packaged `free` or `slabtop` holds no page (nifeos/nife#4873).
 //!
 //! Name: provisional, minted 2026-12-13 (UTC) by lane/session-ledger-page, as is the number.
 
