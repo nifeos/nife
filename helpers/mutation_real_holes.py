@@ -42,7 +42,8 @@ this one.
 
 A survivor of a crate that is no longer a package in the tree (through the rename table) is left
 out of both outputs and counted by crate under the table. The census is a dated measurement, and
-the crate's own repository tests it now; its triage rows go with it (`mutation_inflow.py orphans`).
+the tree no longer holds the crate's code, which moved to its own repository or was deleted; its
+triage rows go with it (`mutation_inflow.py orphans`).
 
 BUGS
 
