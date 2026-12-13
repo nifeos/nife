@@ -83,16 +83,14 @@ pub const JOB_POOL_PAGES: u64 = JOB_REGION_PAGES * 6 + STD_REGION_PAGES;
 ///
 /// Name: provisional.
 #[must_use]
-pub const fn first_std_stage_past_job_pool(std_region_pages: &[u64]) -> Option<(usize, u64)> {
+pub fn first_std_stage_past_job_pool(std_region_pages: &[u64]) -> Option<(usize, u64)> {
     let mut used = 0;
-    let mut i = 0;
-    while i < std_region_pages.len() {
+    for (i, &pages) in std_region_pages.iter().enumerate() {
         let left = JOB_POOL_PAGES - used;
-        if std_region_pages[i] > left {
+        if pages > left {
             return Some((i, left));
         }
-        used += std_region_pages[i];
-        i += 1;
+        used += pages;
     }
     None
 }

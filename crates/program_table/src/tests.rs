@@ -462,7 +462,8 @@ fn the_console_is_refused_a_child_by_its_narrowed_manifest() {
 
 /// **The job pool holds one `std` stage of a pipeline** (nifeos/nife#4773): two `std` regions, or
 /// an installer's, are past it, and the answer names the first stage that does not fit and what the
-/// pool had left for it. Native stages count 0 here.
+/// pool had left for it. Native stages count 0 here. A stage that takes exactly what the pool has
+/// left fits.
 #[test]
 fn a_pipeline_holds_one_std_stage() {
     let std = STD_REGION_PAGES;
@@ -476,6 +477,15 @@ fn a_pipeline_holds_one_std_stage() {
     assert_eq!(
         first_std_stage_past_job_pool(&[0, install_region]),
         Some((1, JOB_POOL_PAGES))
+    );
+    assert_eq!(
+        first_std_stage_past_job_pool(&[JOB_POOL_PAGES - std, std]),
+        None
+    );
+    assert_eq!(first_std_stage_past_job_pool(&[JOB_POOL_PAGES]), None);
+    assert_eq!(
+        first_std_stage_past_job_pool(&[JOB_POOL_PAGES - std, std + 1]),
+        Some((1, std))
     );
 }
 
