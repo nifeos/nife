@@ -75,7 +75,7 @@ pub fn route(cmd: &[u8]) -> Route<'_> {
     // A malformed tail is a refusal here, since the line never reaches a child to say it.
     if let Some(tail) = grant_plan::isolate_tail(cmd) {
         return match grant_plan::isolate_operand(tail) {
-            Ok((names, child)) if names.is_empty() => Route::Isolate(child, 0),
+            Ok(([], child)) => Route::Isolate(child, 0),
             Ok((names, child)) => match program_table::spawn_protocol::pass_set(names) {
                 Some(set) => Route::Isolate(child, set),
                 None => Route::Cannot(Error::IsolateMalformed),
