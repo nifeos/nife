@@ -380,10 +380,11 @@ impl Wants {
 impl Wants {
     /// **The first service authority these declare and `passed` does not hold, as the word that
     /// refuses it to a child** (milestone 52 (subshells without `fork`)), or `None` when they
-    /// declare none outside the set. `passed` is a pass set ([`spawn_protocol::PASSABLE`]'s bits).
+    /// declare none outside the set. `passed` is a pass set ([`spawn_protocol::PASSABLE`]'s
+    /// bits), and this runs for every request against [`spawn_protocol::pass_ceiling`]'s answer.
     /// The machine page is not among them: the requesting shell delegates it, and a child holds
-    /// none to send.
-    /// The console's input is the owner's and is refused in `answer` with its own word.
+    /// none to send. The owner's console's own parts are refused in `answer` by
+    /// [`spawn_protocol::owners_console_refusal`], each with its own word.
     const fn not_passed(self, passed: u64) -> Option<u64> {
         let refusals = [
             (self.clock, spawn_protocol::SPAWN_CLOCK_NOT_PASSED),
@@ -597,11 +598,11 @@ impl Service<'_> {
             return;
         }
         // **What only the owner's console is given** (DECISIONS §221 (the boot prompt is the
-        // owner's console), milestone 52): a graphical terminal session, refused a child before
-        // anything is laid or built. A program whose manifest declares the console's input is
-        // refused below, once the line's verb has narrowed the manifest.
-        if spawn_protocol::refuses_the_owners_console(req.badge, req.graphical(), None) {
-            send(req.answer, spawn_protocol::SPAWN_NOT_IN_A_CHILD, 0, 0);
+        // owner's console), milestone 52): a graphical session, refused a child before anything is
+        // built. A program's own parts are refused below, once its verb narrowed the manifest.
+        if let Some(word) = spawn_protocol::owners_console_refusal(req.badge, req.graphical(), None)
+        {
+            send(req.answer, word, 0, 0);
             return;
         }
         let loaded = self.lay_image(req);
@@ -626,25 +627,30 @@ impl Service<'_> {
                 .map(Buildable::Parsed)
         };
 
-        // **And a program whose manifest, narrowed by the line's verb, declares the console's
-        // input** (DECISIONS §221): it would reach the keyboard the person types on, which a
-        // child's parent did not hold for it. The manifest is the one the grant reads
-        // ([`Service::console_input`]), so a verb that drops console input is not refused for it
-        // (nifeos/nife#4773). Nothing is built.
-        if spawn_protocol::refuses_the_owners_console(req.badge, false, job.manifest.as_ref()) {
-            send(req.answer, spawn_protocol::SPAWN_NOT_IN_A_CHILD, 0, 0);
+        // **And a program whose manifest, narrowed by the line's verb, declares a part only the
+        // owner's console holds** (DECISIONS §221, step 3 fork A of nifeos/nife#4829): console
+        // input, the installer, the catalog, the index store and the activation directory all
+        // reach the console's own holdings. The first it declares is named with its own word. The
+        // manifest is the one the grant reads ([`Service::console_input`]), so a verb that drops a
+        // part is not refused for it (nifeos/nife#4773). Nothing is built.
+        if let Some(word) =
+            spawn_protocol::owners_console_refusal(req.badge, false, job.manifest.as_ref())
+        {
+            send(req.answer, word, 0, 0);
             return;
         }
-        // **A child holds only what its parent passed** (`swish -c --pass`, milestone 52 (subshells
-        // without `fork`), ruled 2026-12-12 (UTC), nifeos/nife#4771): a declared authority outside
-        // that set is refused, naming the first, before anything is built; a passed one is granted
-        // by the manifest as for any job. A label with no route passes nothing.
-        if spawn_protocol::shell_request_label(req.badge).is_some() {
-            let passed = self.spawn.child_of(req.badge).map_or(0, |r| r.passed);
-            if let Some(word) = Wants::of(job.manifest).not_passed(passed) {
-                send(req.answer, word, 0, 0);
-                return;
-            }
+        // **Every request is held to what its sender holds** (decision 339: a spawner cannot give
+        // what it lacks): the owner's console holds every bit, a child the pass set of its route
+        // (`swish -c --pass`, nifeos/nife#4771), and any other badge nothing. A declared authority
+        // outside that ceiling is refused, naming the first, before anything is built; one inside
+        // it is granted by the manifest as for any job.
+        let ceiling = spawn_protocol::pass_ceiling(
+            req.badge,
+            self.spawn.child_of(req.badge).map(|r| r.passed),
+        );
+        if let Some(word) = Wants::of(job.manifest).not_passed(ceiling) {
+            send(req.answer, word, 0, 0);
+            return;
         }
         // **The session's figures, as of now** (fork 9a): written before the job is built, so the
         // page a job maps already holds what its session had spent when it was asked for.
@@ -1025,8 +1031,8 @@ impl Service<'_> {
             manifest.is_some_and(|m| m.startup == moho_abi::grant::StartupContract::Std);
         let wants_installer = manifest.is_some_and(|m| m.installer);
         let (region, held_misfit) = self.job_region(req, manifest, (std_layout, wants_installer));
-        // The index store (milestone 801 (packages over the internet), ruling I2) takes the `std`
-        // layout's one directory slot, so only a line that named none, on the owner's console.
+        // The index store (milestone 801, ruling I2) takes the `std` layout's one directory slot:
+        // only a line that named none, on the owner's console; `answer` refuses a child's first.
         let store = manifest
             .and_then(|m| match m.activation_directory {
                 true => Some(ActivationGrant::ReadOnly),
@@ -1246,8 +1252,8 @@ impl Service<'_> {
     /// Make a package manager's installer endpoint and reply endpoint, and its copy of the
     /// image's catalog, each only when its manifest declares it; and say whether either failed.
     /// The installer is placed only for the owner's console, in the `std` layout (§270 (a package
-    /// manager holds an installer endpoint, not the spawn endpoint)); see
-    /// `nifeos/record:notes/system-initializer/the-spawn-service.md`.
+    /// manager holds an installer endpoint, not the spawn endpoint)); a child's request never
+    /// reaches here: `answer` refuses it first, as the spawn service's note says.
     fn package_parts(
         &mut self,
         req: &Request,
