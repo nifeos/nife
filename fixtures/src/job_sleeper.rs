@@ -13,7 +13,8 @@
 //! - slot 0: the output sink (`WRITE`, the sink contract's framing).
 //! - slot 1: the delegated `--mem` budget, the pages its timer and notification are retyped from.
 //!
-//! The argument is the wait in milliseconds. `0` waits for ever.
+//! The argument is the wait in milliseconds. `0` waits for ever. A wait too long to count in the timer's
+//! ticks traps, which is what swish-check's `--fault-relay` mode types to fault a job on purpose.
 //!
 //! # EXAMPLES
 //!
@@ -38,7 +39,7 @@
 #![no_main]
 
 use user_mode_runtime::{
-    counter_hertz, counter_ticks, exit, notification_wait, retype_sleeper, send, sleep_until,
+    counter_hertz, counter_ticks, exit, notification_wait, retype_sleeper, send, sleep_until, trap,
 };
 
 /// Slot 0: where the one line goes.
@@ -58,7 +59,15 @@ fn start(_a0: u64, milliseconds: u64, _a2: u64) -> ! {
         // Nothing signals it and nothing arms the timer: blocked until its region is destroyed.
         let _ = notification_wait(notification);
     } else {
-        let deadline = counter_ticks() + counter_hertz() / 1000 * milliseconds;
+        // A wait too long to count in timer ticks is a mistake the program cannot report, so it
+        // dies where the mistake was; swish-check's `--fault-relay` mode (nifeos/nife#4772) uses
+        // exactly that as its job that faults on purpose.
+        let Some(deadline) = (counter_hertz() / 1000)
+            .checked_mul(milliseconds)
+            .and_then(|ticks| counter_ticks().checked_add(ticks))
+        else {
+            trap();
+        };
         let _ = sleep_until(timer, notification, deadline);
     }
     say(b"the sleeper woke\n");
