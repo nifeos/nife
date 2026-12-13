@@ -31,11 +31,12 @@ unvouched image's domain request is believed exactly as the manifest's own. The 
 cites §92 (a caretaker is supervised by the client it serves), the supervision the region split
 serves.
 
+Re-cut 2026-12-13 (UTC) by lane/swish-c-pass, when `not_passed` took the child's pass set.
+
 diff --git a/crates/system_initializer/src/spawn_loop.rs b/crates/system_initializer/src/spawn_loop.rs
-index f94c63f532..e207f36e9c 100644
 --- a/crates/system_initializer/src/spawn_loop.rs
 +++ b/crates/system_initializer/src/spawn_loop.rs
-@@ -293,6 +293,7 @@ struct Resolved {
+@@ -303,6 +303,7 @@ struct Resolved {
      /// grant only what the owner's approval file allows)), as the line's `--within <name>` said.
      within: [u8; 32],
      within_len: Option<usize>,
@@ -43,7 +44,7 @@ index f94c63f532..e207f36e9c 100644
  }
  
  impl Resolved {
-@@ -321,9 +322,9 @@ impl Wants {
+@@ -331,9 +332,9 @@ impl Wants {
      /// Read each declaration from the program's own manifest, never from the request: a person
      /// designates none of these, so no bit on the wire carries them. See
      /// nifeos/record:notes/system-initializer/the-spawn-service.md, "What a manifest declares that no command line can".
@@ -55,16 +56,16 @@ index f94c63f532..e207f36e9c 100644
          let wants_config = manifest.is_some_and(|m| m.configuration);
          let wants_entropy = manifest.is_some_and(|m| m.entropy);
          let wants_network = manifest.is_some_and(|m| m.network);
-@@ -596,7 +597,7 @@ impl Service<'_> {
-         // manifest declares one is refused, naming the first, before anything is built. A pass
-         // list on `swish -c` is the planned way to give a child some (nifeos/nife#4771).
-         if spawn_protocol::shell_request_label(req.badge).is_some()
--            && let Some(word) = Wants::of(job.manifest).not_passed()
-+            && let Some(word) = Wants::of(job.manifest, job.unvouched).not_passed()
-         {
-             send(req.answer, word, 0, 0);
-             return;
-@@ -899,6 +900,7 @@ impl Service<'_> {
+@@ -609,7 +610,7 @@ impl Service<'_> {
+         // by the manifest as for any job. A label with no route passes nothing.
+         if spawn_protocol::shell_request_label(req.badge).is_some() {
+             let passed = self.spawn.child_of(req.badge).map_or(0, |r| r.passed);
+-            if let Some(word) = Wants::of(job.manifest).not_passed(passed) {
++            if let Some(word) = Wants::of(job.manifest, job.unvouched).not_passed(passed) {
+                 send(req.answer, word, 0, 0);
+                 return;
+             }
+@@ -912,6 +913,7 @@ impl Service<'_> {
              verb_len,
              within,
              within_len,
@@ -72,7 +73,7 @@ index f94c63f532..e207f36e9c 100644
          }
      }
  
-@@ -968,7 +970,7 @@ impl Service<'_> {
+@@ -981,7 +983,7 @@ impl Service<'_> {
      fn spawn_job(&mut self, req: &Request, job: &Resolved, program: Option<Buildable>) {
          let own_ut = self.c.own_ut;
          let manifest = job.manifest;

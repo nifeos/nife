@@ -46,7 +46,7 @@ impl Service<'_> {
             return;
         };
         // **Only the boot shell isolates**, and only with this request: its role word, its budget,
-        // and a directory and a line. Nothing else may ride along, since what the child holds is
+        // a directory and a line, and in the third word the set its parent passed. Nothing else may ride along, since what the child holds is
         // written here and not planned from what the request asked for.
         let shaped = request.badge == 0
             && request.prog == Some(Program::Swish)
@@ -61,6 +61,7 @@ impl Service<'_> {
             && wiring.directory_grant
             && wiring.program_arguments
             && words.1.0 == spawn_protocol::SHELL_CHILD_ROLE
+            && words.1.2 & !spawn_protocol::ALL_PASSABLE == 0
             && request.mem_pages == spawn_protocol::SHELL_CHILD_BUDGET_PAGES
             && request.args_seen.is_some()
             && request.grant_seen.is_some()
@@ -81,7 +82,12 @@ impl Service<'_> {
             .is_some_and(|p| !p.name().is_empty());
         // The room was checked above and only a reap takes an entry, so this cannot fail; a
         // `false` here is answered rather than asserted, because a trap would take the prompt down.
-        if !self.spawn.hold_child(label, request.answer, below_root) {
+        // The boot shell holds every passable authority, so the set it sends is the child's set; a
+        // nested parent would be intersected here.
+        if !self
+            .spawn
+            .hold_child(label, request.answer, below_root, words.1.2)
+        {
             self.refuse_shell_child(request, NO_ROOM_FOR_A_SHELL);
             return;
         }
@@ -214,9 +220,10 @@ impl Service<'_> {
             }
             _ => None,
         };
-        // Its own `START` words, as its parent wrote them: the role this service built it in, then
-        // the rights its directory carries.
-        let started = built.is_some_and(|child| start_child(child, start.0, start.1, start.2));
+        // Its own `START` words: the role this service built it in, then the rights its directory
+        // carries; the third word is the clock slot, which a child holds none of (the pass set the
+        // parent sent rode in that word on the wire, and is the route's, never the child's).
+        let started = built.is_some_and(|child| start_child(child, start.0, start.1, 0));
         // Every capability that was only the means of building goes now: the child holds its own
         // copies of what it was given.
         for copy in [spawn_copy, status_copy, arguments, fault]

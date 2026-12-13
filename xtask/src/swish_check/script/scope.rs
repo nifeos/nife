@@ -118,6 +118,25 @@ pub(super) const LINES: &[Line] = &[
             "refused",
         ],
     ),
+    // **A child holds what its parent passed and nothing else.** `--pass clock` lets `date` run;
+    // `--pass network` does not, since the list is a set and `clock` is not in it; two names in
+    // either order pass both; and a name that is not passable (the installer is the owner's) is
+    // refused at the prompt, with the sentence that lists the names.
+    line(0, "swish -c --pass clock date", &["UTC"]),
+    line(
+        0,
+        "swish -c --pass network date || echo refused",
+        &[
+            "could not spawn (clock not passed to this child)",
+            "refused",
+        ],
+    ),
+    line(0, "swish -c --pass entropy,clock date", &["UTC"]),
+    line(
+        0,
+        "swish -c --pass installer date || echo refused",
+        &["names what the child is passed", "refused"],
+    ),
     // **What a child at the root does hold still works.** `wc` is a spawned program reading bytes
     // the child's shell streams in, and `rm` is given a directory the child's caretaker derives,
     // so neither asks the service for an authority of its own. The file is gone afterwards.

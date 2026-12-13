@@ -267,7 +267,10 @@ pub enum Error {
     ///
     /// Name: provisional.
     GroupingParentheses,
-    /// **A `swish -c` line that does not name one command line**: no `-c`, or no word after it.
+    /// **A `swish -c` line that does not name one command line**: no `-c`, or no word after it,
+    /// or a `--pass` that is not between `-c` and the line, has no list, or has a list with an
+    /// empty item. The names themselves are the caller's to check: a `--pass` list that names
+    /// nothing passable (an unknown name, or an owner-only part) is this refusal too.
     ///
     /// Name: provisional.
     IsolateMalformed,
@@ -476,7 +479,9 @@ impl ScopedBlock {
                  or resume: use 'swish -c' for an isolated child, which has no state to put back"
             }
             ScopedBlock::IsolateMalformed => {
-                "an isolated child runs one command line: 'swish -c ''<commands>'''"
+                "an isolated child runs one command line: 'swish -c ''<commands>''', and '--pass' \
+                 before it names what the child is passed: clock, domain, configuration, entropy, \
+                 network, job_budget, reboot or sync"
             }
             ScopedBlock::IsolateNotOneWord => {
                 "'swish -c' takes one word, the whole command line: quote what the child runs"
