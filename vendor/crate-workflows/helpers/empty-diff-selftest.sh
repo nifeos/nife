@@ -3,7 +3,7 @@
 # Selftest for helpers/empty-diff-check.sh, run by script/lint. Builds throwaway repositories, so it
 # needs no tree and no network. Each case is a merge commit made with --no-ff, the shape the merge
 # queue produces, checked as BASE=first parent, TIP=merge. The failing cases are the point: a green
-# run of the check alone looks the same as a check that cannot fire (milestone 627 (a pull request that changes nothing does not merge); see
+# run of the check alone looks the same as a check that cannot fire (nifeos/record milestone 627 (a pull request that changes nothing does not merge); see
 # nifeos/record:design/roadmap/0640-a-gate-is-not-evidence-until-it-has-failed.md).
 
 set -eu
@@ -33,7 +33,7 @@ expect() {
 g init -q -b main .
 echo one > a; g add a; g commit -q -m "base"
 
-# 1. The #1460 shape: one empty claim commit.
+# 1. The nifeos/nife#1460 shape: one empty claim commit.
 g checkout -q -b c1 main
 g commit -q --allow-empty -m "claim: a thing"
 g checkout -q main; g merge -q --no-ff c1 -m "merge c1"

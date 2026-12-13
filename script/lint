@@ -3416,10 +3416,10 @@ echo "tracked-but-ignored files: none"
 #     changes nothing is wrong in any repository, queue or none.
 echo "==> the empty-diff check"
 # lint-scope: code
-#     The empty-diff check (milestone 627 (a pull request that changes nothing does not merge), provisional number; helpers/empty-diff-check.sh): a merge
+#     The empty-diff check (milestone 627 (a pull request that changes nothing does not merge), provisional number; vendor/crate-workflows/helpers/empty-diff-check.sh): a merge
 #     whose tree equals its first parent's. Fixtures in throwaway repositories, the failing cases
 #     first-class, because a gate's green looks the same as a gate that cannot fire.
-"$(dirname "$0")/../helpers/empty-diff-selftest.sh"
+sh "$(dirname "$0")/../vendor/crate-workflows/helpers/empty-diff-selftest.sh"
 
 # 12b. **A workflow step that swallows its failure says where the failure goes** (milestone 641 (a
 #     mechanism that reports clean says over how many units, and zero is loud), provisional;
@@ -3666,7 +3666,7 @@ echo "==> the prose ratchet (§212 words, §213 sentences, bold and passives)"
 # A document over a word, sentence or bold limit fails, unless it carries a marked exception with a
 # date and a reason. Those three measures have no baseline: it was emptied and removed.
 #
-# §213 rule 6 (milestone 952 (a passive-voice ratchet in lint), calef 2026-10-25 UTC) rides the same pass: helpers/passive_voice.py
+# §213 rule 6 (milestone 952 (a passive-voice ratchet in lint), calef 2026-10-25 UTC) rides the same pass: vendor/crate-workflows/helpers/passive_voice.py
 # counts passives, and a document over 2 per 1,000 prose words passes only while
 # lint/passive-baseline.tsv holds it and its count has not risen there or since the merge base. When a
 # document improves, `python3 helpers/prose_ratchet.py --bank` lowers its row.
@@ -4032,14 +4032,14 @@ python3 helpers/mutation_kernel_census.py --selftest >/dev/null
 # The merge-base resolution stays here, on purpose (milestone 889 kept this edge): ci.yml, verify.yml
 # and codeql.yml scope their prose-only skip with it, which is class-1 CI plumbing. The architect
 # label reading the same helper is a fleet item reading a tree one, the direction that needs no cut.
-# helpers/scope-merge-base.sh takes the merge base of HEAD against the base branch's CURRENT tip
+# vendor/crate-workflows/helpers/scope-merge-base.sh takes the merge base of HEAD against the base branch's CURRENT tip
 # rather than trusting the event payload's own base.sha, which goes stale the moment an unrelated
 # pull request merges into the base branch without a push to this one (#1416's false `dependency`
 # flag for #1405's toml addition). This selftest builds a throwaway repo under mktemp to reproduce
 # that exact shape, cheap enough (one `git init`, five commits) to run on every invocation here.
 echo "==> the shared scope/architect-label merge-base resolution"
 # lint-scope: code
-helpers/scope-merge-base-selftest.sh >/dev/null
+sh vendor/crate-workflows/helpers/scope-merge-base-selftest.sh >/dev/null
 
 # The heavy gates run only in the merge queue (provisional, ruled 2026-11-03 UTC): the draft gates of
 # ci.yml and verify.yml ask helpers/full_ci.py whether a run takes them. Its rules are fixtures here,

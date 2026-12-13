@@ -410,12 +410,12 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
         run: |
           # The base, resolved exactly as the scope checks this replaced resolved it.
-          # `helpers/scope-merge-base.sh` (its header has #1416) takes the merge base against the
+          # `vendor/crate-workflows/helpers/scope-merge-base.sh` (its header has #1416) takes the merge base against the
           # base branch's current tip rather than the payload's possibly stale base.sha. In a merge
           # group the payload's `merge_group.base_sha` is the base branch under the whole group, so
           # the diff is every queued pull request's changes at once: the group is prose-only only if
           # every pull request in it is.
-          base="$(helpers/scope-merge-base.sh \
+          base="$(sh vendor/crate-workflows/helpers/scope-merge-base.sh \
               "$BASE_REF" \
               "$BASE_SHA" 2>/dev/null || true)"
           # A dispatched run has no event base, and `HEAD~1` alone scoped it to the newest commit:
@@ -1920,7 +1920,7 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
         run: |
           if [ "${{ github.event_name }}" = "push" ]; then echo "needed=true" >> "$GITHUB_OUTPUT"; exit 0; fi
-          base="$(helpers/scope-merge-base.sh \
+          base="$(sh vendor/crate-workflows/helpers/scope-merge-base.sh \
               "$BASE_REF" \
               "$BASE_SHA" 2>/dev/null || true)"
           # A dispatched run has no event base, and `HEAD~1` alone scoped it to the newest commit:
