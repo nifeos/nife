@@ -139,7 +139,7 @@ and the trivial install)'s installer, ruled by §308 (the installer asks the ter
 not built.
 
 The machine's swap reserve, `supervisor::SWAP_RESERVE_PAGES`, is one per machine and apart from
-every job pool (calef's ruling "D", 2026-10-19 UTC). It is sized to the largest swappable
+every job pool (ruled D, 2026-10-19 UTC). It is sized to the largest swappable
 instance plus its handoff, which today is `display_terminal`'s: that budget holds one instance and
 so cannot hold its replacement. `terminal_supervisor` holds the size to
 `video_terminal::component::SWAP_PAGES` at compile time. Whoever drives a swap splits the reserve

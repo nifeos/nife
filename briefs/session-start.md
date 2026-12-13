@@ -106,8 +106,8 @@ about 85% of the job's budget in `.github/ci-job-budgets`. Nothing has failed. T
 job's slowest steps; decide whether to make it faster, split it, or raise the budget with a reason
 line. The issue closes itself when the job's runs drop back under, and the label goes with it.
 
-calef ruled on 2026-10-03 (#1564): *"I don't want the job of watching the queue."* Nothing re-queues
-for him any more, so this list going unread is the queue going unwatched. It is rung three of the
+Ruled 2026-10-03 (#1564): the architect does not take the job of watching the queue. Nothing re-queues
+for them any more, so this list going unread is the queue going unwatched. It is rung three of the
 ladder, a written record at the moment a session starts, and the BUGS below says what that costs.
 
 Then read the rest of the queue by running the brief that already exists:

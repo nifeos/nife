@@ -1,7 +1,7 @@
 # bench/boot-file-size-x86_64.txt: the release BOOTX64.EFI against its size budget.
 # Read by script/boot-file-size-check; see its header for the rule. The default budget is 16 MiB, a
 # quarter of the 64 MiB install boot slot (BOOT_FILE_MAX in uefi_loader/src/placement.rs), and the file
-# warns at 12 MiB. calef ruled the 64 MiB slot on 2026-10-03 UTC, "with both fixes".
+# warns at 12 MiB. Ruled 2026-10-03 UTC: the slot is 64 MiB, with both fixes.
 #
 # To raise the budget, add these two lines. A budget with no `why:` is refused, and so is one above
 # BOOT_FILE_MAX:

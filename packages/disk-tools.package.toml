@@ -4,12 +4,12 @@
 # membership are provisional, the lane's proposal for calef to ratify; the format is
 # helpers/packages.py's header, and nifeos/record:notes/package-boundaries.md has the table and the reasons.
 #
-# Name: ratified 2026-10-06 (calef, relayed to lane/disk-tools-rename). "util-linux is a horrible
-# package name for a nife package." Then: "Yes rename util-linux to disk-tools and move uuid to
-# coreutils." Refused `util-linux` (this package is not Linux; §235 (the OS is built and updated
+# Name: ratified 2026-10-06 (relayed to lane/disk-tools-rename). `util-linux` is a poor
+# package name for a nife package, so the ruling renamed `util-linux` to `disk-tools` and moved `uuid` to
+# `coreutils`. Refused `util-linux` (this package is not Linux; §235 (the OS is built and updated
 # from packages)'s "follow the distributions' grouping" governs grouping, not names). `uuid` left
-# in the same ruling: "uuid can be used for lots of applications. Putting it in disk-utils doesn't
-# seem right." Debian's grouping of uuidgen (util-linux, uuid-runtime) was refused as wrong for a
+# in the same ruling: `uuid` serves many applications, so `disk-utils` is the wrong home for it.
+# Debian's grouping of uuidgen (util-linux, uuid-runtime) was refused as wrong for a
 # general tool. `coreutils` became `core-tools` the same day, so uuid is in
 # packages/core-tools.package.toml. Ratified 2026-10-28 as the repository's name too (calef,
 # relayed by the maintainer on the naming review, pull request #2870): `nifeos/disk-tools`, the
