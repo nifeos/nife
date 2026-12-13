@@ -99,8 +99,11 @@ from mutation_kernel_diff import (
     under_roots,
     untriaged_table,
 )
-from mutation_inflow import load_renames, parse_mutant, read_triage
-from mutation_diff_gate import decide
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "vendor/crate-workflows/helpers"))
+import mutation_ledger as mi  # noqa: E402
+from mutation_ledger import decide, load_renames, parse_mutant, read_triage  # noqa: E402
+
+SETTINGS = mi.load_settings(pathlib.Path(__file__).resolve().parents[1] / "notes/project-metrics/mutation-ledger.toml")
 
 # The night the block set on 2026-10-27 (UTC): cron `0 8 * * 0,2-6` starts the window, and every
 # job stops by 13:00 UTC, which is inside 00:00-06:00 Pacific under both forms of daylight time.
@@ -363,12 +366,12 @@ def cmd_verdict(args):
     try:
         rows = read_tsv(args.tsv)
         chain = load_renames(args.renames)
-        triage = read_triage(args.triage, chain)
+        triage = read_triage(args.triage, chain, home=SETTINGS.home, home_forms=SETTINGS.home_forms)
         survivors = []
         for name, verdict in rows:
             kind = VERDICT_KIND.get(verdict)
             if kind:
-                survivors.append((parse_mutant(name), kind))
+                survivors.append((parse_mutant(name, by_module=SETTINGS.by_module), kind))
         cleared, untriaged, _keys = decide(survivors, triage, chain)
     except (OSError, ValueError) as e:
         print(f"mutation_kernel_census: {e}", file=sys.stderr)
