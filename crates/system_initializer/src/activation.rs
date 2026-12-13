@@ -825,14 +825,17 @@ fn rollback(cx: &EditContext) -> (spawn_protocol::ActivationStatus, u32) {
         Err(_) => return (S::StoreFailed, live),
     }
     // **The delegated check** (milestone 911 (scripted installs grant only what the owner's
-    // approval file allows), the ruling of 2026-10-12 on #2031, read 2026-10-28): a rollback under
-    // an approval passes when every row it **restores** lies within its records, and is refused,
-    // naming the row, when one does not. A row the live generation already holds is not something
-    // this rollback grants, so the check is over the target's rows the live generation does not:
-    // removing a package returns to what was there, while bringing one back is the grant the
-    // ruling bounds. A row whose package the approval does not bound lies outside it. The owner's
-    // vouch rows are not the holder's to undo and no approval bounds them, so the check skips
-    // them; they are still restored.
+    // approval file allows), the ruling of 2026-10-12 on #2031, read 2026-10-28; moved onto the
+    // stored bytes by decision 339 and the rollback ruling of 2026-12-13): a rollback under an
+    // approval passes when every row it **restores** asks for nothing outside its records, and is
+    // refused, naming the row's package, when one does. What a row may hold is what its stored
+    // note asks, read from the bytes where they live (`stored_asks_within`), because a generation
+    // records rows and no grants (installing or vouching grants the whole manifest). A row the
+    // live generation already holds is not something this rollback grants, so the check is over
+    // the target's rows the live generation does not: removing a package returns to what was
+    // there, while bringing one back is the grant the ruling bounds. A row whose package the
+    // approval does not bound lies outside it. The owner's vouch rows are not the holder's to undo
+    // and no approval bounds them, so the check skips them; they are still restored.
     if let Some(allowed) = cx.allowed {
         let within = |row: &installed_programs::Entry<'_>| {
             if row.package == installed_programs::OWNER {
@@ -841,12 +844,7 @@ fn rollback(cx: &EditContext) -> (spawn_protocol::ActivationStatus, u32) {
             let Ok(Some(entry)) = allowed.entry(row.package) else {
                 return false;
             };
-            // Every grant the restored generation records for this row's digest, within the
-            // entry: asked one at a time, so no list is kept.
-            installed_programs::grants(older)
-                .flatten()
-                .filter(|g| g.digest == row.digest)
-                .all(|g| entry.covers(g.what) == Ok(true))
+            stored_asks_within(files, row, &entry)
         };
         let held = |row: &installed_programs::Entry<'_>| {
             installed_programs::entries(table)
@@ -865,6 +863,80 @@ fn rollback(cx: &EditContext) -> (spawn_protocol::ActivationStatus, u32) {
         return (S::StoreFailed, live);
     }
     (S::Done, back)
+}
+
+/// **Whether a restored row's stored note asks only for what `entry` covers.** The program's
+/// bytes are `packages/<package>/<version>/<program>` (`place_program` wrote them there, and a
+/// remove leaves them). The note is read the way the shell reads one: the first page for the
+/// program headers, each `PT_NOTE` segment into a second page (a segment over one page is
+/// refused), then the manifest note's asks, each of which `entry` must cover. No note asks for
+/// nothing and answers `true`.
+///
+/// **Fails closed**: a file that will not open, a short read, a head that is not an ELF, a segment
+/// over a page or an unreadable note all answer `false`, so the rollback is refused. Decision 339
+/// and the rollback ruling of 2026-12-13.
+///
+/// Its two page buffers live here and nowhere else, so `#[inline(never)]` keeps them off the
+/// frame of `rollback`; `script/stack-depth-check` holds the budget.
+#[inline(never)]
+fn stored_asks_within(
+    files: &FsCalls,
+    row: &installed_programs::Entry<'_>,
+    entry: &installed_programs::approval::Section<'_>,
+) -> bool {
+    let Some(handle) = files.open_stored_program(row.package, row.version, row.program) else {
+        return false;
+    };
+    let mut head = [0u8; PAGE_BYTES];
+    let mut segment = [0u8; PAGE_BYTES];
+    let within = note_asks_within(files, handle, entry, &mut head, &mut segment);
+    files.close(handle as i64);
+    within
+}
+
+/// The reading half of [`stored_asks_within`], over the open file `handle` and the two pages.
+fn note_asks_within(
+    files: &FsCalls,
+    handle: u64,
+    entry: &installed_programs::approval::Section<'_>,
+    head: &mut [u8; PAGE_BYTES],
+    segment: &mut [u8; PAGE_BYTES],
+) -> bool {
+    let Some(head_len) = files.read_at(handle, 0, &mut head[..]) else {
+        return false;
+    };
+    let Ok(segments) = static_elf::NoteSegments::from_head(&head[..head_len]) else {
+        return false;
+    };
+    let mut search = static_elf::NoteSearch::new(
+        capability_manifest_note::OWNER,
+        capability_manifest_note::MANIFEST,
+    );
+    for note_segment in segments {
+        let Ok(len) = usize::try_from(note_segment.file_size_bytes()) else {
+            return false;
+        };
+        if len > segment.len()
+            || files.read_at(handle, note_segment.offset(), &mut segment[..len]) != Some(len)
+        {
+            return false;
+        }
+        match search.segment(&segment[..len], note_segment.alignment()) {
+            Ok(None) => {}
+            Ok(Some(descriptor)) => {
+                // The descriptor is a slice of `segment`, which the next segment overwrites; the
+                // asks are checked now, before it does.
+                let Ok(asks) = program_asks::checked_asked_grants_of_note(descriptor) else {
+                    return false;
+                };
+                if !asks.into_iter().all(|ask| entry.covers(ask) == Ok(true)) {
+                    return false;
+                }
+            }
+            Err(_) => return false,
+        }
+    }
+    true
 }
 
 /// **Remove**: write a new generation without the named package, or without one version of it.
