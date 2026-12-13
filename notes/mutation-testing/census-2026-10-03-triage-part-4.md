@@ -85,7 +85,7 @@ count at 104, the first entry at 112 and its offset, length and digest words. Th
 - An empty package is exactly a header, and a table cut one byte short is `Truncated`.
 - `member_name(count)` is `None`, as `member(count)` already was.
 - The longest stem fills `STEM_LEN` exactly (98 bytes).
-- `catalogued_stem` refuses an empty version, a version with a hyphen, and an empty name, each
+- `cataloged_stem` refuses an empty version, a version with a hyphen, and an empty name, each
   written as a catalog line that would otherwise be matched.
 
 ## pci

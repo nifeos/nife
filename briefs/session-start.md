@@ -203,7 +203,7 @@ watched in its own repository), then start, or leave running:
 
 `nanny.py` also exits when a pull request newly carries `needs-maintainer`, so a running session
 is woken by the label rather than finding it at the next start. Before ending a turn that leaves no
-watcher running, read the label list once more; a labelled pull request is left for the next
+watcher running, read the label list once more; a labeled pull request is left for the next
 session only on purpose, and said so.
 
 Start both with `run_in_background` rather than in the foreground; a maintainer session polling its
