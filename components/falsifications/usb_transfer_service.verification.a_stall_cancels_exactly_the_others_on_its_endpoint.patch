@@ -10,7 +10,7 @@ slots in flight on both endpoints.
 diff --git a/src/usb_transfer_service.rs b/src/usb_transfer_service.rs
 --- a/src/usb_transfer_service.rs
 +++ b/src/usb_transfer_service.rs
-@@ -384,7 +384,6 @@ impl TransferService {
+@@ -345,7 +345,6 @@ impl TransferService {
          let mut oldest: Option<(u64, u8)> = None;
          for (index, state) in self.state.iter().enumerate() {
              if let SlotState::InFlight { sequence, .. } = *state

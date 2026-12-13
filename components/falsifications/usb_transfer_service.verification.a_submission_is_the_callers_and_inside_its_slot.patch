@@ -10,7 +10,7 @@ request longer than its slot's maximum.
 diff --git a/src/usb_transfer_service.rs b/src/usb_transfer_service.rs
 --- a/src/usb_transfer_service.rs
 +++ b/src/usb_transfer_service.rs
-@@ -423,9 +423,6 @@ fn admit(
+@@ -384,9 +384,6 @@ fn admit(
          return None;
      }
      let declaration = declarations[usize::from(slot)];

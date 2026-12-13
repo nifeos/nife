@@ -10,7 +10,7 @@ of 2 or more.
 diff --git a/src/usb_transfer_service.rs b/src/usb_transfer_service.rs
 --- a/src/usb_transfer_service.rs
 +++ b/src/usb_transfer_service.rs
-@@ -224,13 +224,6 @@ impl TransferService {
+@@ -185,13 +185,6 @@ impl TransferService {
  
          let consumer = window.load_index(COMPLETION_CONSUMER_OFFSET_BYTES);
          let advanced = consumer.wrapping_sub(self.completion_consumer);
