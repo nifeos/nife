@@ -1366,14 +1366,23 @@ PYEOF
 # riscv one would have been split the moment it grew a second condition.
 echo "==> module-wide dead-code suppression"
 # lint-scope: code
-# One interpreter reads every tracked .rs file (helpers/dead_code_suppression.py; it had been one
+# One interpreter reads every tracked .rs file (vendor/crate-workflows/helpers/dead_code_suppression.py; it had been one
 # awk per file). It exits 1 with the hits, 3 when it read no .rs files at all, and carries the
 # exemption for an attribute whose whole list is `unused_crate_dependencies`: that lint is about the
 # manifest, fires per target, and a bin target can only silence it crate-wide (milestone 609 (the
 # system tests leave the kernel crate)).
-python3 helpers/dead_code_suppression.py --selftest >/dev/null
+python3 vendor/crate-workflows/helpers/dead_code_suppression.py --selftest >/dev/null
+# nife's files: every tracked .rs file outside vendor/ and patches/. They are passed as arguments,
+# one per line, so the engine's own exit status (1 for a hit, 3 for no file) reaches the test below.
+rs_files="$(git -c core.quotePath=false ls-files -- '*.rs' ':(exclude)vendor/' ':(exclude)patches/')"
 status=0
-found=$(python3 helpers/dead_code_suppression.py) || status=$?
+old_ifs=$IFS
+IFS='
+'
+set -f
+found=$(python3 vendor/crate-workflows/helpers/dead_code_suppression.py $rs_files) || status=$?
+set +f
+IFS=$old_ifs
 if [ "$status" -eq 3 ]; then
     echo "lint: the dead-code sweep read no .rs files at all, so it judged nothing" >&2
     echo "(milestone 401). Either the filters above are wrong or this is not the repository." >&2
