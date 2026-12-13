@@ -312,6 +312,8 @@ pub const fn spawn_failure_sentence(answer: u64) -> &'static [u8] {
         b"  could not spawn (that program is larger than this system builds)\n"
     } else if answer == spawn_protocol::SPAWN_NO_MEMORY {
         b"  could not spawn (the region this shell held for it is too small)\n"
+    } else if answer == spawn_protocol::SPAWN_AT_CEILING {
+        b"  could not spawn (this session is at its memory ceiling)\n"
     } else if answer == spawn_protocol::SPAWN_CHILD_BELOW_ROOT {
         b"  could not spawn (an isolated child below the namespace root cannot grant a directory)\n"
     } else if answer == spawn_protocol::SPAWN_NOT_IN_A_CHILD {

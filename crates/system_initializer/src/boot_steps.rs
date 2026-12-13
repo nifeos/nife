@@ -165,6 +165,9 @@ pub(super) struct Kept {
     pub(super) own_ut: u64,
     pub(super) jobs_ut: u64,
     pub(super) table_generations: u64,
+    /// **The console session's arena**: the progenitor's copy of the shell's budget (fork 3 A of
+    /// nifeos/nife#4824), which the spawn service splits each console job's region from.
+    pub(super) console_arena: u64,
     /// Every page of the root that nothing above took, or `None` when nothing was left.
     pub(super) remainder_pool: Option<u64>,
 }
@@ -1102,7 +1105,8 @@ pub(super) fn build_shell(
             ..ChildEndowment::new(Retention::Nothing)
         },
     ));
-    capability_delete(sh_budget); // our copy; the shell holds its own now
+    // Our copy stays: it is the console session's arena (nifeos/nife#4824 J5, fork 3 A), and the
+    // spawn service splits each job's region from it.
     if let Some(zero) = sh_window {
         capability_delete(zero.page); // the slice was only the means; the shell holds the mapping
     }
@@ -1620,6 +1624,7 @@ pub(super) fn give_away_budget(
     w: &Wiring,
     shell_tcb: u64,
     run_unvouched: Option<u64>,
+    console_arena: u64,
 ) -> (Kept, OutputWindow) {
     let ut = w.ut;
     let run_unvouched = run_unvouched.unwrap_or_else(|| {
@@ -1677,6 +1682,7 @@ pub(super) fn give_away_budget(
         own_ut,
         jobs_ut,
         table_generations,
+        console_arena,
         remainder_pool,
     };
     (kept, window)

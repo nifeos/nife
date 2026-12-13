@@ -69,7 +69,6 @@ pub(super) struct OverPool {
 
 /// A charge that would pass the ceiling.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-#[cfg_attr(not(test), allow(dead_code))] // The spawn service reads it in the next commit.
 pub(super) struct AtCeiling {
     /// Pages still free under the ceiling.
     pub(super) left: u64,
@@ -112,7 +111,6 @@ impl SessionLedger {
     /// **Whether `session` may take `asked` more pages when its arena has `committed` pages
     /// spent.** The pages left are `ceiling.saturating_sub(committed)`, and `asked` over that is
     /// refused with both figures. A session the boot does not have has a ceiling of 0.
-    #[cfg_attr(not(test), allow(dead_code))] // The spawn service calls it in the next commit.
     pub(super) fn admit(
         &self,
         session: RootSession,
