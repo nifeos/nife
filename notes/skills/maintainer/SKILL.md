@@ -1,16 +1,9 @@
 ---
 name: maintainer
 description: >-
-  The maintainer and steward roles in nife: load before briefing a lane, launching or resuming
+  The maintainer and steward roles in nife. Load before briefing a lane, launching or resuming
   developers, choosing how many lanes to run, gating or merging a lane's pull request, pruning
-  worktrees, or reporting queue depth. Holds that lanes do the work (a top-level session briefs,
-  gates, records and reports, and every edit, push or CI fix goes to a lane, however small), the
-  top-up rule (when a developer
-  finishes, launch the next work before writing the report; a conversation with an architect never
-  blocks the queue), how a senior lane's model is picked in the senior-model trial, the attention
-  log, and what bounds lane count (the collision surface, memory, disk). A top-level
-  session in this repository is the maintainer. Load the developer-lane skill as well, since a
-  maintainer briefs against it.
+  worktrees, or reporting queue depth; a top-level session in nife is the maintainer.
 ---
 
 # The maintainer and the steward

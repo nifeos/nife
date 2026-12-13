@@ -5,19 +5,35 @@
 
 use super::*;
 
+/// **The longest any one wait in `net_stack` lasts**: 15 s, far beyond any slirp round trip and
+/// well under the kernel's 60 s watchdog. A `RECEIVE`, `CONNECT` or `ACCEPT` that asks for less
+/// (`moho_abi::socket::wait_bound`) ends sooner.
+///
+/// Name: provisional (lane/4820-socket-wait-bound, 2026-12-13 UTC).
+pub(crate) const STACK_WAIT_BOUND_MILLISECONDS: u32 = 15_000;
+
 /// Drive the poll loop until `cond` holds, servicing the NIC on each wakeup. Bounded so a stuck
 /// exchange returns rather than spinning forever; a genuinely lost packet still relies on the
-/// QEMU-level timeout, the disk driver's discipline.
+/// QEMU-level timeout, the disk driver's discipline. `bound` is the request's wait bound, and
+/// `None` means the stack's own.
 pub(crate) fn service_until(
     iface: &mut Interface,
     dev: &mut Nic,
     sockets: &mut SocketSet,
+    bound: Option<core::num::NonZeroU32>,
     mut cond: impl FnMut(&mut SocketSet) -> bool,
 ) -> bool {
-    // A stuck exchange still returns rather than blocking a hart forever; 15 s is far beyond any
+    // A stuck exchange still returns rather than blocking a hart forever: the wait ends at the
+    // smaller of the caller's bound and `STACK_WAIT_BOUND_MILLISECONDS`, which is far beyond any
     // slirp round trip yet well under the 60 s watchdog. The wait below ends by it too, so it holds
-    // when nothing arrives at all. The disk driver's bounded discipline.
-    let deadline = instant().total_millis() + 15_000;
+    // when nothing arrives at all. The disk driver's bounded discipline. `instant()` drops the
+    // fraction of a millisecond, so without the extra millisecond a wake in the last partial
+    // millisecond could end the wait up to 1 ms before the bound.
+    let deadline = instant().total_millis()
+        + 1
+        + i64::from(bound.map_or(STACK_WAIT_BOUND_MILLISECONDS, |asked| {
+            asked.get().min(STACK_WAIT_BOUND_MILLISECONDS)
+        }));
     loop {
         let started = receive_trace::microseconds();
         iface.poll(instant(), dev, sockets);
@@ -70,6 +86,7 @@ pub(crate) fn sock_receive(
     sockets: &mut SocketSet,
     table: &Table,
     entry: usize,
+    bound: Option<core::num::NonZeroU32>,
 ) -> u64 {
     let Some(sk) = table.socks[entry] else {
         return REPLY_ERROR;
@@ -81,11 +98,11 @@ pub(crate) fn sock_receive(
     let is_tcp = sk.kind == Kind::Tcp;
     let asked = dev.trace.requested();
     let ready = if is_tcp {
-        service_until(iface, dev, sockets, |s| {
+        service_until(iface, dev, sockets, bound, |s| {
             s.get_mut::<tcp::Socket>(handle).can_recv()
         })
     } else {
-        service_until(iface, dev, sockets, |s| {
+        service_until(iface, dev, sockets, bound, |s| {
             s.get_mut::<udp::Socket>(handle).can_recv()
         })
     };
@@ -128,6 +145,7 @@ pub(crate) fn tcp_connect(
     sockets: &mut SocketSet,
     table: &Table,
     entry: usize,
+    bound: Option<core::num::NonZeroU32>,
 ) -> u64 {
     let Some(sk) = table.socks[entry] else {
         return REPLY_ERROR;
@@ -153,7 +171,7 @@ pub(crate) fn tcp_connect(
     }
     // Drive until the connection settles: established, or back to a closed state (a RST from an
     // unused port, the deterministic refusal outcome).
-    service_until(iface, dev, sockets, |s| {
+    service_until(iface, dev, sockets, bound, |s| {
         let st = s.get_mut::<tcp::Socket>(handle).state();
         st == tcp::State::Established || st == tcp::State::Closed
     });
@@ -222,7 +240,8 @@ pub(crate) fn tcp_listen(
 /// The handshaken smoltcp socket becomes a connection in a free entry with a new badge, never the
 /// listener in place; the listener keeps its badge and port and is re-armed on a fresh socket
 /// before this returns. Returns the connection's entry, or `REPLY_ERROR` for a full table, a socket
-/// that is not a listener, or no peer within `service_until`'s 15 s. See
+/// that is not a listener, or no peer within its wait bound (the request's, at most
+/// `STACK_WAIT_BOUND_MILLISECONDS`). See
 /// nifeos/record:notes/net/the-inbound-half.md.
 ///
 /// BUGS: the backlog is one connection deep (smoltcp has no accept queue), so a peer arriving
@@ -233,6 +252,7 @@ pub(crate) fn tcp_accept(
     sockets: &mut SocketSet,
     table: &mut Table,
     listening: usize,
+    bound: Option<core::num::NonZeroU32>,
 ) -> Result<(usize, u64), u64> {
     let Some(listener) = table.socks[listening] else {
         return Err(REPLY_ERROR);
@@ -248,7 +268,7 @@ pub(crate) fn tcp_accept(
 
     // `Listen` means no SYN yet and `SynReceived` means the handshake is in flight; any other state
     // means it either landed or was aborted, and both of those end the wait.
-    service_until(iface, dev, sockets, |s| {
+    service_until(iface, dev, sockets, bound, |s| {
         !matches!(
             s.get_mut::<tcp::Socket>(handle).state(),
             tcp::State::Listen | tcp::State::SynReceived

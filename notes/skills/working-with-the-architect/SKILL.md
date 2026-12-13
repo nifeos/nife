@@ -1,16 +1,10 @@
 ---
 name: working-with-the-architect
 description: >-
-  How an architect and the agents working for one share a session in nife: load at the start of any
-  top-level session, before putting a question or a ruling to an architect, before writing a report
-  to one, and before deciding whether a change is small enough to make yourself (it never is: every
-  edit, push or CI fix goes to a lane). Holds how to bring a decision (plain background first, one
-  decision at a time, recommendation first), how to report (short, outcome first, faithful about
-  failures), that the main session stays free for the conversation, how to refer to an architect
-  (the pronouns in ARCHITECTS.md), that a record states a decision and its date without quoting the decider, which
-  machine names may appear in public text, and what needs an architect versus
-  what agents merge on standing authority. Points to the decisions and maintainer skills and §88
-  (`needs-architect` as a required check) rather than restating them.
+  How an architect and the agents working for one share a session in nife. Load at the start of any
+  top-level session, before putting a question, a ruling or a report to an architect, before
+  deciding a change is small enough to make yourself (it never is: every edit, push or CI fix goes
+  to a lane), and before naming a machine in public text.
 ---
 
 # Working with the architect
