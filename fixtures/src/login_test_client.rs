@@ -224,7 +224,7 @@ pub const F_SESSION_SURVIVED_REFUSAL: u64 = 1 << 13;
 /// what makes the budget destroyable again.
 pub const F_PENDING_WORK_DESTROYED: u64 = 1 << 14;
 /// **Set when the reply announced the registration page** (`login_contract::SCHEDULE_FOLLOWS`),
-/// by any behavior. Milestone 152.
+/// by any behavior. Milestone 152 (durable delegation).
 pub const F_SCHEDULE_ANNOUNCED: u64 = 1 << 15;
 /// **Set when a replace was in force**: [`OPEN_SCHEDULE`]'s document replaced with its one entry
 /// planned to fire, or [`EMPTY_SCHEDULE`]'s empty one answered `STATUS_EMPTIED`.

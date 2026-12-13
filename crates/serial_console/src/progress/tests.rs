@@ -438,7 +438,7 @@ fn a_soak_failure_is_reported_as_the_panic_it_becomes() {
     assert_eq!(progress.soak().map(|b| b.refused), Some(1));
 }
 
-/// **The placement census must be invisible to this recognizer** (milestone 240).
+/// **The placement census must be invisible to this recognizer** (milestone 240 (the soak reports what happened and not where)).
 ///
 /// `kernel/src/soak.rs` prints a block of `soak-test-census:` lines at soak start and again whenever
 /// the arrangement changes. The two agree by that prefix being outside both substrings this

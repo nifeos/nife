@@ -56,6 +56,9 @@ const C_WLIST_VA: u64 = moho_abi::layout::PAIR_PAGES
 // Client roles. Must match fixtures/src/window.rs.
 pub const ROLE_INPUT: u64 = 1 << 0;
 pub const ROLE_PROBE_INPUT: u64 = 1 << 1;
+/// The probe role that reaches for the neighbor's page.
+///
+/// Name: provisional, renamed 2026-12-13 (UTC) by lane/609-american-names from ROLE_PROBE_NEIGHBOUR.
 pub const ROLE_PROBE_NEIGHBOR: u64 = 1 << 2;
 pub const ROLE_PROBE_SCREEN: u64 = 1 << 3;
 pub const ROLE_CAPTURE: u64 = 1 << 4;
@@ -249,7 +252,7 @@ impl Wiring {
     /// slot an earlier client used would see that client's last pixels until it painted. Nothing
     /// respawns a client today. Read from this code, not run. See nifeos/record:notes/compositor-claim-25.md.
     pub fn spawn_client(&self, i: usize, role: u64) {
-        self.spawn_client_probing(i, role, self.neighbor_probe_va(i));
+        self.spawn_client_probing(i, role, self.neighbor_probe_virtual_address(i));
     }
 
     /// [`spawn_client`](Self::spawn_client) with the address a probing role reaches for chosen by the
@@ -339,12 +342,16 @@ impl Wiring {
     /// The address, in client `i`'s own address space, where its neighbor's first pixel page
     /// would be: two pages past the end of `i`'s surface, after the neighbor's control page. The
     /// attacker is handed it so the test can assert on the exact faulting address.
-    pub fn neighbor_probe_va(&self, i: usize) -> u64 {
+    ///
+    /// Name: provisional, renamed 2026-12-13 (UTC) by lane/609-american-names from neighbour_probe_va.
+    pub fn neighbor_probe_virtual_address(&self, i: usize) -> u64 {
         SURFACE_VA + (SCENE[i].page_frames() as u64 + 1) * FRAME_BYTES
     }
 
     /// The physical frame the probe address would reach if it were mapped. The test asserts this is
     /// the neighbor's first pixel frame, which is what makes the attack a real one.
+    ///
+    /// Name: provisional, renamed 2026-12-13 (UTC) by lane/609-american-names from neighbour_probe_phys.
     pub fn neighbor_probe_phys(&self, i: usize) -> u64 {
         self.client[i] + (SCENE[i].page_frames() as u64 + 2) * FRAME_BYTES
     }

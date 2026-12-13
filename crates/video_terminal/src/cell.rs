@@ -8,7 +8,7 @@ use super::*;
 
 /// **One color a cell can name**: an entry in the 256-color table, or a 24-bit value.
 ///
-/// The two are the two ways a program asks for color (milestone 142, the 2026-09-26 pass): the
+/// The two are the two ways a program asks for color (milestone 142 (a text display good enough that people use it), the 2026-09-26 pass): the
 /// indexed form is what SGR 30..37, 90..97 and `38;5;n` carry, and the 24-bit form is what `38;2;r;g;b`
 /// carries, which is what every syntax highlighter emits and was this terminal's single largest gap.
 /// Four bytes, alignment one, so the rendition that holds two of them stays small.
@@ -220,6 +220,8 @@ impl Attr {
     /// background per channel in sRGB; reverse swaps the two; invisible paints the foreground in
     /// the post-reverse background, last, so the block cursor still shows on a concealed cell.
     /// Why sRGB is in notes/video-terminal.md, "Rendering".
+    ///
+    /// Name: provisional, renamed 2026-12-13 (UTC) by lane/609-american-names from colours.
     pub const fn colors(self) -> (u32, u32) {
         let (mut f, mut b) = (self.fg.resolve(), self.bg.resolve());
         if self.has(DIM) {

@@ -217,6 +217,8 @@ fn a_signal_counted_while_elsewhere_ends_the_next_receive_at_once() {
 /// **`WAIT` blocks, a signal wakes it with exactly its bits, and a notification destroyed under a
 /// waiter answers `Gone`** rather than leaving it asleep for the life of the machine: the region
 /// sweep aborts a notification's waiters as it aborts a rendezvous's.
+///
+/// Falsification: unfalsified. Renamed from `wait_blocks_until_signalled_and_a_destroyed_notification_answers_gone` by record#609 F6.3; it carried no record before, and nobody has broken the code it guards to watch it go red.
 #[test_case]
 fn wait_blocks_until_signaled_and_a_destroyed_notification_answers_gone() {
     static WOKE: AtomicU64 = AtomicU64::new(0);

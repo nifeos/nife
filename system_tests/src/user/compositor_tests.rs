@@ -217,7 +217,7 @@ fn a_client_holds_no_capability_for_its_neighbors_pixels_or_the_screen() {
         status::WIN_PROBING,
         "the attacker never reached its probe"
     );
-    assert_eq!(probe_va, w.neighbor_probe_va(ATTACKER));
+    assert_eq!(probe_va, w.neighbor_probe_virtual_address(ATTACKER));
 
     assert!(
         wait_for(|| USER_FAULTS.load(Ordering::Relaxed) > faults),
@@ -363,7 +363,7 @@ fn a_client_cannot_read_any_page_of_its_neighbors_it_can_name() {
         victim_frames >= 2,
         "a one-frame victim has no first and last pixel page to tell apart"
     );
-    let past_own_surface = w.neighbor_probe_va(ATTACKER) - FRAME_BYTES;
+    let past_own_surface = w.neighbor_probe_virtual_address(ATTACKER) - FRAME_BYTES;
 
     // Every page the victim owns, its control page and each pixel frame, is probed in turn.
     for k in 0..=victim_frames {
@@ -696,6 +696,8 @@ fn input_reaches_only_the_focused_client_and_focus_is_the_compositors_call() {
 /// memory, not messages)), and the compositor cannot tell a terminal from a `window` client. It
 /// uses the kernel's display stand-in, because a third `gpu_driver` would race the host's scanout
 /// check. See nifeos/record:notes/system-test-modules/compositor-tests.md.
+///
+/// Falsification: unfalsified. Renamed from `focus_routes_a_keystroke_to_one_terminals_grid_and_not_its_neighbours` by record#609 F6.3; it carried no record before, and nobody has broken the code it guards to watch it go red.
 #[test_case]
 fn focus_routes_a_keystroke_to_one_terminals_grid_and_not_its_neighbors() {
     let (display, screen, display_region) = kernel_display();
