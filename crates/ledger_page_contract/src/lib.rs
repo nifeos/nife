@@ -22,7 +22,7 @@
 //! so the spawn service, `free` and `slabtop` can be updated apart, and the page is an interface
 //! between them. It is interface [`INTERFACE_ID`] in the `Interface ids` table of milestone 0956
 //! (the linked interfaces carry checkable versions); `free` and `slabtop` declare the minimum
-//! [`VERSION`] they need and the loader checks it before they run (nifeos/nife#4625).
+//! [`VERSION`] they need, which the loader checks when one runs from a package (nifeos/nife#4625).
 //!
 //! # How the layout changes
 //!
@@ -36,6 +36,11 @@
 //!
 //! The loader judges the `INTERFACES` note on the image path only; a program the spawn path takes
 //! from the boot archive is not judged (milestone 0956's first BUGS entry, unchanged here).
+//!
+//! **The page reaches only the built-in readers.** The shell passes it to programs on
+//! `swish::LEDGER_PAGE_PASS_LIST`, which run from the boot archive where the loader judges no
+//! declaration; an image run never sets the page's wiring bit, so a packaged `free` or `slabtop`
+//! holds no page (nifeos/nife#4873).
 //!
 //! Name: provisional, minted 2026-12-13 (UTC) by lane/session-ledger-page, as is the number.
 
