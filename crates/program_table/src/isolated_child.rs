@@ -98,7 +98,7 @@ pub const fn fits_in_isolated_child(job_pages: u64) -> bool {
 /// the activation directory.
 ///
 /// Name: provisional, minted 2026-12-13 (UTC) by lane/requester-held-to-holdings, replacing
-/// refuses_the_owners_console.
+/// `refuses_the_owners_console`.
 #[must_use]
 pub const fn owners_console_refusal(
     badge: u64,
