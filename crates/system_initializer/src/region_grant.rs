@@ -2,7 +2,8 @@
 //! whose answer is a region split from the console's arena.
 //!
 //! A child file of [`spawn_loop`](crate::spawn_loop), as [`shell_child`](crate::shell_child) is,
-//! for the reason that module's header gives, and so that `spawn_loop` stays under §266 (a Rust source file stays under 2,000 lines).
+//! for the reason that module's header gives, and so that `spawn_loop` stays under §266 (a Rust
+//! source file stays under 2,000 lines).
 //!
 //! Name: provisional, minted 2026-12-13 (UTC) by lane/session-region-request.
 
