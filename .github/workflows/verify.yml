@@ -191,7 +191,7 @@ jobs:
           # On a push, `main` before it: a batch lands as one push, and `HEAD~1` is its last entry.
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
         run: |
-          base="$(helpers/scope-merge-base.sh \
+          base="$(sh vendor/crate-workflows/helpers/scope-merge-base.sh \
               "$BASE_REF" \
               "$BASE_SHA" 2>/dev/null || true)"
           [ -n "$base" ] || base="$(git merge-base HEAD origin/main 2>/dev/null || true)"
