@@ -256,6 +256,7 @@ printf '#!/bin/sh\nshift\necho "$*" >> "%s/steps"\ncase "$1" in claim) echo 55; 
 : > "$work/steps"
 sh "$work/clone/script/claim" lane/handed --continue --issue 12 --worktree "$work/continued" >"$work/out" 2>&1 \
     && fail "--continue went on without the owner line"
+grep -q "removed worktree $work/continued" "$work/out" || fail "the refusal does not say what was removed ($(cat "$work/out"))"
 grep -q "could not take the owner line" "$work/out" || fail "no owner-take refusal ($(cat "$work/out"))"
 grep -q "drop --issue 12 --comment 55" "$work/steps" || fail "a failed owner-take kept the issue claim ($(cat "$work/steps"))"
 # The worktree is gone, from the disk and from git's list; the local branch was there before, so it stays.

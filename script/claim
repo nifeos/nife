@@ -548,9 +548,13 @@ fi
 if [ "$kind" = --continue ]; then
     python3 "$repo_root/helpers/issue_claim.py" owner-take --pull-request "$pr_url" --owner "$claim_owner" || {
         # The worktree this run cut goes too, and the branch only when this run created it.
+        removed="worktree $worktree"
         git -C "$target" worktree remove --force "$worktree" || true
-        [ -z "$created_branch" ] || git -C "$target" branch -D "$branch" >/dev/null || true
-        echo "claim: could not take the owner line on $pr_url; the issue claim is given back and the worktree removed" >&2
+        if [ -n "$created_branch" ]; then
+            git -C "$target" branch -D "$branch" >/dev/null || true
+            removed="$removed and branch $branch"
+        fi
+        echo "claim: could not take the owner line on $pr_url; the issue claim is given back and removed $removed" >&2
         exit 1
     }
     if [ "$claim_owner" != none ]; then
