@@ -22,9 +22,9 @@ at `spawn_protocol::SHELL_GPU_SLOT` onward, with `GRANT`, which is what it did f
 DMA run in the places a mediated one lends its transport, interrupt and run. The spawn service
 still holds its own, so launches keep working; only the shell's table is wider.
 
-Expected to fail: the second boot (a gpu, no keyboard) wants the census to end ` 21 62`, and the
-shell reports `slots held: 0 1 2 3 4 5 20 21 22 23 24 25 62`. Replayed 2026-10-03 (UTC): exit 1
-at that line; the fixed tree reads `slots held: 0 1 2 3 4 5 20 21 62` and exits 0 past it. (The
+Expected to fail: the second boot (a gpu, no keyboard) wants the census to end ` 21 29 62`, and the
+shell reports `slots held: 0 1 2 3 4 5 20 21 22 23 24 25 29 62`. Replayed 2026-10-03 (UTC): exit 1
+at that line; the fixed tree reads `slots held: 0 1 2 3 4 5 20 21 62` (and ` 29` before the ` 62` since the session ledger page) and exits 0 past it. (The
 run-unvouched slot was 30 on that date and is 62 since milestone 754 (the capability table grows to 64 slots); the replay was not repeated.)
 Re-cut 2026-10-12 (UTC) by the long-function paydown lane, when `boot` was split along its steps:
 the same insertion, now in `boot` right after `finish_shell_endowment` places the machine page.
