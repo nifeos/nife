@@ -52,6 +52,14 @@ pub(super) const ROLE_CHILD: u64 = spawn_protocol::SHELL_CHILD_ROLE;
 pub(super) static IS_CHILD: core::sync::atomic::AtomicBool =
     core::sync::atomic::AtomicBool::new(false);
 
+/// **Whether this shell asks the spawn service for each region it splits** rather than carving it
+/// from slot 3: set once, in the `_ => interactive(arg)` arm, before `interactive` runs, as
+/// [`IS_CHILD`] is. Every other role keeps splitting from its own budget.
+///
+/// Name: provisional, minted 2026-12-13 (UTC) by lane/session-job-regions.
+pub(super) static ASKS_FOR_REGIONS: core::sync::atomic::AtomicBool =
+    core::sync::atomic::AtomicBool::new(false);
+
 user_mode_runtime::program_entry!(start);
 
 /// **The heads of this system's boot lines**, of which the shell prints the banner; the kernel and
@@ -86,6 +94,21 @@ fn start(role: u64, arg: u64, clock: u64) -> ! {
         user_mode_runtime::is_granted(spawn_protocol::SHELL_WAKE_SLOT),
         core::sync::atomic::Ordering::Relaxed,
     );
+    // The session ledger page's slot, which is the role's: an isolated child's table is laid out
+    // from 0 by `SHELL_CHILD_SLOTS`, the boot shell's has the named slot. See [`HOLDS_LEDGER_PAGE`].
+    let ledger_slot = if role == ROLE_CHILD {
+        spawn_protocol::SHELL_CHILD_SLOTS.ledger
+    } else {
+        spawn_protocol::ledger_page::SHELL_SLOT
+    };
+    HOLDS_LEDGER_PAGE.store(
+        if user_mode_runtime::is_granted(ledger_slot) {
+            ledger_slot
+        } else {
+            NO_LEDGER_PAGE
+        },
+        core::sync::atomic::Ordering::Relaxed,
+    );
     // After the probes, which must see the table as its builder left it. The two witness roles
     // hold no budget at slot 3.
     if !matches!(role, ROLE_NAVIGATE | ROLE_GLOB) {
@@ -107,7 +130,10 @@ fn start(role: u64, arg: u64, clock: u64) -> ! {
             IS_CHILD.store(true, core::sync::atomic::Ordering::Relaxed);
             child_shell(arg)
         }
-        _ => interactive(arg),
+        _ => {
+            ASKS_FOR_REGIONS.store(true, core::sync::atomic::Ordering::Relaxed);
+            interactive(arg)
+        }
     }
 }
 

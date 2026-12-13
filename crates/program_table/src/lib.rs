@@ -24,6 +24,7 @@ pub mod root_growth;
 pub mod spawn_protocol;
 
 mod delegated_identity;
+pub mod ledger_page;
 mod planning;
 mod program;
 #[cfg(test)]

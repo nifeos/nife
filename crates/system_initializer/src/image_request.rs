@@ -224,6 +224,11 @@ pub(super) struct ShellChildRoute {
     /// `swish -c --pass` list, nifeos/nife#4771). A job the child asks for is refused any declared
     /// authority outside it.
     pub(super) passed: u64,
+    /// **The child's own session ledger page** (nifeos/nife#4824, fork 9a): a frame retyped from the
+    /// child's budget, and that budget, kept so the page can be rewritten before each of the
+    /// child's jobs. Both are deleted when the route is forgotten, and the budget goes only with its
+    /// last copy in the service's table. `None` until [`SpawnEndpoint::hold_ledger`] fills it.
+    pub(super) ledger: Option<LedgerSource>,
 }
 
 /// **How many isolated child shells may be alive at once.** Each holds its own region of the job
@@ -305,6 +310,7 @@ impl SpawnEndpoint {
             status: None,
             below_root,
             passed,
+            ledger: None,
         };
         match self.children.iter_mut().find(|c| c.is_none()) {
             Some(slot) => {
@@ -329,6 +335,25 @@ impl SpawnEndpoint {
         }
     }
 
+    /// **Give the reserved route for `label` its session ledger page** (nifeos/nife#4824, fork 9a):
+    /// `frame`, retyped from the child's own budget, and `budget`, the capability the figures are read
+    /// from. The route owns both from here and deletes them when it is forgotten. `false` for a label
+    /// no live child carries, and the caller then deletes both itself.
+    pub(super) fn hold_ledger(&mut self, label: u64, frame: u64, budget: u64) -> bool {
+        match self
+            .children
+            .iter_mut()
+            .flatten()
+            .find(|r| r.label == label)
+        {
+            Some(route) => {
+                route.ledger = Some(LedgerSource { frame, budget });
+                true
+            }
+            None => false,
+        }
+    }
+
     /// **Forget the isolated child labeled `label`, and answer its parent**: at its reap, or for one
     /// that never started. The parent is answered the status the child reported
     /// ([`child_status`](Self::child_status)), or [`spawn_protocol::SHELL_CHILD_FAILED`] for a child
@@ -350,6 +375,10 @@ impl SpawnEndpoint {
         send(route.outer, status, 0, 0);
         if let Some(inner) = route.inner {
             capability_delete(inner);
+        }
+        if let Some(ledger) = route.ledger {
+            capability_delete(ledger.frame);
+            capability_delete(ledger.budget);
         }
     }
 
@@ -988,9 +1017,9 @@ pub(super) fn staged_image(len: u64) -> &'static [u8] {
     unsafe { core::slice::from_raw_parts(IMAGE_STAGING_VA as *const u8, len as usize) }
 }
 
-/// **Is the image whose SHA-256 is `digest` vouched for, and was it granted the network?** The
+/// **Is the image whose SHA-256 is `digest` vouched for?** The
 /// digest, taken by [`load_image`] from this process's own copy, looked up in the live generation
-/// of the activation set (`installed_programs`), with that generation's `grant` lines.
+/// of the activation set (`installed_programs`).
 /// [`program_table::Vouch::Unvouched`] on a miss and on every failure to read the table, which then
 /// vouches for nothing. The page used is window 0, the shell's, sound because the shell is parked
 /// on the result endpoint for the whole of a spawn.
@@ -1003,40 +1032,11 @@ pub(super) fn vouched(
     use program_table::Vouch;
     let vouch = with_live_table(fs, (own_ut, table_generations), fs_mapped, |table| {
         match installed_programs::lookup_digest(table, digest) {
-            // A grant that cannot be read grants nothing; the row still vouches.
-            Ok(Some(_)) => Vouch::Vouched {
-                network: installed_programs::network_granted(table, digest).unwrap_or(false),
-            },
+            Ok(Some(_)) => Vouch::Vouched,
             _ => Vouch::Unvouched,
         }
     });
     vouch.unwrap_or(Vouch::Unvouched)
-}
-
-/// **Each resolver zone the live generation grants the bytes with `digest`, and their note asks
-/// for**, handed to
-/// `each` as dotted text, empty for the root zone, in the table's order. A grant gives nothing the
-/// note did not ask for, so a `grant` line for a zone the bytes never asked is skipped. A table that
-/// cannot be read grants none.
-pub(super) fn granted_zones(
-    (fs, budgets, fs_mapped): (Option<Fs>, (u64, u64), &mut bool),
-    digest: &measured_boot::Digest,
-    asked: capability_manifest_note::Zones<'_>,
-    mut each: impl FnMut(&str),
-) {
-    with_live_table(fs, budgets, fs_mapped, |table| {
-        for grant in installed_programs::grants(table) {
-            let Ok(grant) = grant else {
-                return;
-            };
-            if let installed_programs::Granted::Zone(zone) = grant.what
-                && grant.digest == *digest
-                && asked.iter().any(|z| z == zone.as_bytes())
-            {
-                each(zone);
-            }
-        }
-    });
 }
 
 /// **Read the live generation of the activation set and hand it to `f`**, or `None` on every way of
@@ -1382,6 +1382,48 @@ mod tests {
         );
     }
 
+    /// The session ledger page (interface 29) is one the progenitor provides, so `free` and
+    /// `slabtop` are judged against its version before they run.
+    const LEDGER: u64 = ledger_page_contract::INTERFACE_ID;
+    const LEDGER_VERSION: u32 = ledger_page_contract::VERSION;
+
+    #[test]
+    fn a_program_built_against_the_served_ledger_page_runs() {
+        assert_eq!(
+            refusal(
+                &image(&declaring_also(LEDGER, LEDGER_VERSION)),
+                moho_abi::VERSION
+            ),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn a_program_built_against_more_ledger_page_additions_is_refused_naming_it() {
+        let declared = LEDGER_VERSION + 1;
+        assert_eq!(
+            refusal(&image(&declaring_also(LEDGER, declared)), moho_abi::VERSION),
+            Err(program_table::spawn_protocol::interface_not_served(
+                29,
+                declared,
+                LEDGER_VERSION
+            ))
+        );
+    }
+
+    #[test]
+    fn a_program_built_against_another_ledger_page_breaking_part_is_refused() {
+        let declared = LEDGER_VERSION + (1 << 16);
+        assert_eq!(
+            refusal(&image(&declaring_also(LEDGER, declared)), moho_abi::VERSION),
+            Err(program_table::spawn_protocol::interface_not_served(
+                29,
+                declared,
+                LEDGER_VERSION
+            ))
+        );
+    }
+
     /// A program built against another breaking part of an interface the progenitor provides is
     /// refused at start, and the refusal names the interface and both versions rather than
     /// letting it misread the page.
@@ -1476,7 +1518,7 @@ mod tests {
             version: moho_abi::VERSION,
         }];
         list.extend_from_slice(&super::served_interfaces::SERVED);
-        let note = InterfacesNote::<{ note_size_bytes(12) }>::of(&list)
+        let note = InterfacesNote::<{ note_size_bytes(13) }>::of(&list)
             .as_bytes()
             .to_vec();
         assert_eq!(refusal(&image(&note), moho_abi::VERSION), Ok(()));

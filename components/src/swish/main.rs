@@ -10,7 +10,9 @@
 //! - slot 0: the terminal rendezvous (CALL: `Operation::WRITE` / `Operation::READ_LINE`).
 //! - slot 1: a spawn rendezvous (direct the progenitor to start a program; `program_table::spawn_protocol`).
 //! - slot 2: a result rendezvous (receive a spawned program's answer).
-//! - slot 3: an untyped budget, the memory it grants with `--mem`.
+//! - slot 3: the interactive shell's own region (see `SHELL_OWN_REGION_PAGES`), which it retypes
+//!   from and splits nothing from; in an isolated child and the test roles, an untyped budget,
+//!   the memory they grant with `--mem`.
 //! - `OUT_VA` (text out) and `LINE_VA` (lines in): pages shared with the terminal. The directory
 //!   ([`DIR_TERMINAL`], slot 4) and the clock page ([`CLOCK_SLOT`], from `x2`) move with the
 //!   boot's wiring, so their numbers are not constants.

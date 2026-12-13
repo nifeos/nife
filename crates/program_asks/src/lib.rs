@@ -1,43 +1,4 @@
-//! **`program_asks`**: what a packaged program's manifest note asks the owner for, as the grant
-//! record's vocabulary ([`installed_programs::Granted`]): the network, then the service ask of
-//! note version 3, then each resolver zone. Two readers check these asks against one approval
-//! file, so the reading is a crate and not a copy (AGENTS.md rule 7): the progenitor's install
-//! (`system_initializer`) and `cargo xtask base-image`'s composition (milestone 909 (basalt
-//! composes the bootable image from its packages) item 3) both call this one.
-//!
-//! [`asked_grants_of`] yields nothing for a program whose bytes or note cannot be read, which runs
-//! with none of them either: the same rule `endowed_image` applies at spawn. The image composer
-//! must not take that for "asks for nothing", so it calls [`checked_asked_grants_of`], which
-//! refuses an unreadable note and reads the note of a program built for any machine. The asks are exactly what `jig install` lists
-//! at its confirmation, and a grant record never holds less.
-//!
-//! # EXAMPLES
-//!
-//! ```
-//! use program_asks::asked_grants_of;
-//!
-//! // A program whose bytes carry no readable manifest note asks for nothing, which is the rule
-//! // the spawn path applies to the same bytes.
-//! let program = package_archive::Program {
-//!     name: "noteless",
-//!     bytes: b"not an elf",
-//!     digest: [0u8; 32],
-//!     member: 0,
-//! };
-//! assert_eq!(asked_grants_of(&program).count(), 0);
-//! ```
-//!
-//! The asking side of the same function, a note that asks for the network and one zone, is the
-//! tests' first case; its bytes are an ELF with one `PT_NOTE`, which is too many bytes to type
-//! into a comment.
-//!
-//! # BUGS
-//!
-//! - `jig` still spells the asks it lists at the confirmation from its own read of the note, into
-//!   its own struct, because its list carries each program's name beside the asks and its words
-//!   are the confirmation's. A third reader of the note is one already; lifting `jig`'s onto this
-//!   one is follow-on work, not assumed here.
-//!
+#![doc = include_str!("lib.md")]
 //! Name: provisional, minted 2026-10-29 (UTC) by lane
 //! milestone/909-item-3-composition-checks-the-approval. calef names crates. Considered
 //! `installed_programs` (the table's grammar would carry the ELF parser under it, and every
@@ -47,7 +8,7 @@
 
 #![no_std]
 
-use installed_programs::{Grant, Granted};
+use installed_programs::Granted;
 
 /// **Why a program's note could not be read**, as opposed to the program having none.
 ///
@@ -95,20 +56,46 @@ pub fn checked_asked_grants_of<'b>(
     }
     let decoded = match note {
         None => None,
-        Some(d) => Some((
-            capability_manifest_note::decode(d)
-                .map_err(UnreadableNote::Manifest)?
-                .network,
-            capability_manifest_note::zones(d).map_err(UnreadableNote::Manifest)?,
-            capability_manifest_note::asks_service(d).map_err(UnreadableNote::Manifest)?,
-        )),
+        Some(d) => Some(decoded_of_note(d)?),
     };
-    if let Some((_, zones, _)) = decoded
-        && zones.iter().any(|z| core::str::from_utf8(z).is_err())
-    {
+    Ok(grants_of_decoded(decoded))
+}
+
+/// A note's descriptor, decoded: the network ask, the zones and the service ask. The one decoding
+/// half that [`checked_asked_grants_of`] and [`checked_asked_grants_of_note`] share, so the two
+/// cannot disagree about what a descriptor holds.
+fn decoded_of_note(
+    descriptor: &[u8],
+) -> Result<(bool, capability_manifest_note::Zones<'_>, bool), UnreadableNote> {
+    let network = capability_manifest_note::decode(descriptor)
+        .map_err(UnreadableNote::Manifest)?
+        .network;
+    let zones = capability_manifest_note::zones(descriptor).map_err(UnreadableNote::Manifest)?;
+    let service =
+        capability_manifest_note::asks_service(descriptor).map_err(UnreadableNote::Manifest)?;
+    if zones.iter().any(|z| core::str::from_utf8(z).is_err()) {
         return Err(UnreadableNote::ZoneNotText);
     }
-    Ok(grants_of_decoded(decoded))
+    Ok((network, zones, service))
+}
+
+/// **What a manifest note's descriptor asks for**, or why it cannot be read: the network, then the
+/// service ask, then each resolver zone, in the record's order. It is the decoding half of
+/// [`checked_asked_grants_of`], for a caller that already holds the descriptor and not the whole
+/// program (the delegated rollback reads a stored program's note a page at a time, and has no
+/// `Program` to hand over).
+///
+/// Refuses a descriptor that does not decode ([`UnreadableNote::Manifest`]). A zone that is not
+/// UTF-8 is refused there first, as `BadField`, because `decode` accepts canonical zones only; the
+/// [`UnreadableNote::ZoneNotText`] check after it cannot fire today and stays as a second line of
+/// defense.
+///
+/// Name: provisional, minted 2026-12-13 (UTC) by lane
+/// lane/table-writes-no-grant-lines. calef names public items.
+pub fn checked_asked_grants_of_note(
+    descriptor: &[u8],
+) -> Result<impl Iterator<Item = Granted<'_>> + use<'_>, UnreadableNote> {
+    Ok(grants_of_decoded(Some(decoded_of_note(descriptor)?)))
 }
 
 /// The grants a decoded note asks for, in the record's order. Shared by the spawn-path reading and
@@ -158,18 +145,6 @@ pub fn asked_grants_of<'b>(
             capability_manifest_note::asks_service(d).ok()?,
         ))
     }))
-}
-
-/// [`asked_grants_of`], keyed on the program's digest: what an install writes into the grant
-/// record, one `Grant` per ask, in the same order.
-///
-/// Name: provisional, minted 2026-10-29 (UTC) by lane
-/// milestone/909-item-3-composition-checks-the-approval. calef names public items.
-pub fn asked_grants<'b>(
-    p: &package_archive::Program<'b>,
-) -> impl Iterator<Item = Grant<'b>> + use<'b> {
-    let digest = p.digest;
-    asked_grants_of(p).map(move |what| Grant { digest, what })
 }
 
 #[cfg(test)]

@@ -266,7 +266,7 @@ fn a_name_resolves_through_the_stack_and_a_real_one_when_the_host_answers() {
 /// (milestone 198 (a package manager) rung 3a). The client `GET`s `uptime 0.1.0` from a host
 /// process on the same network (`helpers/package-http-peer`, a `guestfwd` peer), hashes it as it
 /// arrives through `http_response` and the net stack, and compares against the image's package
-/// catalogue, which the archive build packed above the measurement table. **Then it fetches the
+/// catalog, which the archive build packed above the measurement table. **Then it fetches the
 /// peer's copy with one byte flipped, which must be refused**: that half is what gives the first
 /// its meaning, because the tampered response is a complete, correct HTTP exchange and only the
 /// digest can tell. Both fetches share one `net_stack`, because every stack a test starts holds a
@@ -277,13 +277,13 @@ fn a_name_resolves_through_the_stack_and_a_real_one_when_the_host_answers() {
 #[cfg(target_arch = "aarch64")]
 #[test_case]
 fn a_package_fetched_over_http_is_accepted_only_by_the_image_digest() {
-    let catalogue = program(package_archive::CATALOG)
-        .expect("no package catalogue in the initial ramdisk: the archive build packs one");
+    let catalog = program(package_archive::CATALOG)
+        .expect("no package catalog in the initial ramdisk: the archive build packs one");
     let Some((report, net)) = virtual_io_service::start_package_fetch(
         net_stack_image(),
         NET_TEST_HTTP_PACKAGE,
-        catalogue.len() as u64,
-        catalogue,
+        catalog.len() as u64,
+        catalog,
     ) else {
         crate::testing::skip!("no second virtio-net-pci device attached");
     };
@@ -291,7 +291,7 @@ fn a_package_fetched_over_http_is_accepted_only_by_the_image_digest() {
     assert_eq!(
         genuine, NET_CLIENT_OK,
         "the package fetched over HTTP was not accepted (client code {genuine:#x}; \
-         {NET_CLIENT_DIGEST_REFUSED} means its digest disagreed with the image's catalogue)",
+         {NET_CLIENT_DIGEST_REFUSED} means its digest disagreed with the image's catalog)",
     );
     assert_eq!(
         tampered, NET_CLIENT_DIGEST_REFUSED,

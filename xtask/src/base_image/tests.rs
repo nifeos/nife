@@ -86,7 +86,7 @@ fn pointers(table: &str) -> Vec<&str> {
 #[test]
 fn a_base_row_has_no_pointer_and_an_installed_row_has_one() {
     let rows = two_rows().map(|r| base_row(r.program, r.digest));
-    let base = first_generation(&rows, &[], None).unwrap();
+    let base = first_generation(&rows, None).unwrap();
     // The base names no bare word: the image already holds its names (section 229).
     assert_eq!(pointers(&base), Vec::<&str>::new());
     for row in &rows {
@@ -233,7 +233,7 @@ fn a_program_with_no_note_asks_for_nothing() {
 #[test]
 fn the_first_generation_vouches_for_every_carried_program() {
     let rows = two_rows().map(|r| base_row(r.program, r.digest));
-    let table = first_generation(&rows, &[], None).unwrap();
+    let table = first_generation(&rows, None).unwrap();
     for row in &rows {
         let found = installed_programs::lookup_digest(&table, &row.digest)
             .unwrap()
@@ -255,34 +255,22 @@ fn the_first_generation_vouches_for_every_carried_program() {
 #[test]
 fn the_first_generation_names_the_approval_that_answered_it() {
     let rows = two_rows();
-    let grants = [installed_programs::Grant {
-        digest: [2; 32],
-        what: installed_programs::Granted::Network,
-    }];
     let answered = installed_programs::Answered::Approval("base-image", [9; 32]);
-    let table = first_generation(&rows, &grants, Some(&answered)).unwrap();
+    let table = first_generation(&rows, Some(&answered)).unwrap();
     assert_eq!(installed_programs::answered(&table), Ok(Some(answered)));
-    assert_eq!(
-        installed_programs::network_granted(&table, &[2; 32]),
-        Ok(true)
-    );
-    assert_eq!(
-        installed_programs::network_granted(&table, &[1; 32]),
-        Ok(false)
-    );
+    assert!(!table.contains("grant"), "no grant line: {table}");
 }
 
 #[test]
 fn a_grant_no_approval_file_answered_is_refused() {
-    let rows = two_rows();
-    let grants = [installed_programs::Grant {
-        digest: [2; 32],
-        what: installed_programs::Granted::Network,
-    }];
+    use installed_programs::Granted;
+    let asked = || [("jig", Granted::Network)].into_iter();
     assert_eq!(
-        first_generation(&rows, &grants, None),
+        refuse_unanswered_asks(asked(), None),
         Err("`jig` asks for network, and the image names no approval file to allow it".into())
     );
+    let answered = installed_programs::Answered::Approval("base-image", [9; 32]);
+    assert_eq!(refuse_unanswered_asks(asked(), Some(&answered)), Ok(()));
 }
 
 #[test]

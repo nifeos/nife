@@ -444,12 +444,19 @@ impl FsCalls {
     /// Read a file from offset 0 into `out`, up to `out.len()` bytes (at most a page). `None` on an
     /// error.
     pub(super) fn read(&self, handle: u64, out: &mut [u8]) -> Option<usize> {
+        self.read_at(handle, 0, out)
+    }
+
+    /// Read a file from byte `offset` into `out`, up to `out.len()` bytes (at most a page). `None`
+    /// on an error. The offset rides the request's second word, as `READ` takes it
+    /// (`read_whole` passes the same word).
+    pub(super) fn read_at(&self, handle: u64, offset: u64, out: &mut [u8]) -> Option<usize> {
         let want = out.len().min(PAGE_BYTES);
         let n = call(
             self.ep,
             fs_operation::request(fs_operation::Operation::READ, handle, want as u64)
                 .expect("a request the contract packs"),
-            0,
+            offset,
         )
         .0 as i64;
         if n < 0 {
@@ -459,6 +466,48 @@ impl FsCalls {
         // SAFETY: the server wrote `n` bytes (at most `want`, at most a page) at the page's start.
         unsafe { core::ptr::copy_nonoverlapping(Self::page(), out.as_mut_ptr(), n) };
         Some(n)
+    }
+
+    /// Open the stored program `packages/<package>/<version>/<program>` for reading, making
+    /// nothing that is not there. The handle, or `None` if any step is refused. Every directory
+    /// handle opened on the way is closed.
+    pub(super) fn open_stored_program(
+        &self,
+        package: &str,
+        version: &str,
+        program: &str,
+    ) -> Option<u64> {
+        let mut parent = fs_operation::ROOT;
+        let mut opened: [i64; 3] = [-1; 3];
+        let mut ok = true;
+        for (i, name) in [installed_programs::PACKAGES, package, version]
+            .into_iter()
+            .enumerate()
+        {
+            let h = self.named(
+                fs_operation::Operation::OPENDIR,
+                parent,
+                name,
+                directory::rights::READ,
+            );
+            if h < 0 {
+                ok = false;
+                break;
+            }
+            opened[i] = h;
+            parent = h as u64;
+        }
+        let file = if ok {
+            self.named(fs_operation::Operation::OPEN, parent, program, 0)
+        } else {
+            -1
+        };
+        for h in opened {
+            if h >= 0 {
+                self.close(h);
+            }
+        }
+        (file >= 0).then_some(file as u64)
     }
 
     /// Replace a file's contents with `bytes`, a page at a time. `false` at the first short or

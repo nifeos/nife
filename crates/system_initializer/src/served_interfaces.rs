@@ -5,9 +5,9 @@
 //! new version of a service's interface when they choose. A row is an interface a program meets
 //! before it connects to anything: the entry registers and link layout, the pages the loader maps
 //! (startup, current CPU, counter frequency, arguments, environment, boot information, base
-//! digest), the grant slots its spawner fills, and the two notes the progenitor reads. Each row is
-//! read from the constants of the crate or `moho_abi` module that owns it, so it moves when the
-//! contract's version does. The system call interface (`moho_abi`, id 1) has no row: the
+//! digest, the session ledger page), the grant slots its spawner fills, and the two notes the
+//! progenitor reads. Each row is read from the constants of the crate or `moho_abi` module that
+//! owns it, so it moves when the contract's version does. The system call interface (`moho_abi`, id 1) has no row: the
 //! progenitor judges it by the running kernel's version word, not by the copy of `moho_abi` this
 //! crate was built with.
 //!
@@ -36,7 +36,7 @@ use moho_abi::interfaces_note::DeclaredInterface;
 /// The order and the bounds are checked when this crate compiles.
 ///
 /// Name: provisional, minted 2026-12-09 (UTC) by lane/loader-checks-every-interface.
-pub(super) const SERVED: [DeclaredInterface; 11] = [
+pub(super) const SERVED: [DeclaredInterface; 12] = [
     DeclaredInterface {
         id: capability_manifest_note::INTERFACE_ID,
         version: capability_manifest_note::NOTE_SET_VERSION,
@@ -80,6 +80,10 @@ pub(super) const SERVED: [DeclaredInterface; 11] = [
     DeclaredInterface {
         id: boot_information_contract::INTERFACE_ID,
         version: boot_information_contract::VERSION,
+    },
+    DeclaredInterface {
+        id: ledger_page_contract::INTERFACE_ID,
+        version: ledger_page_contract::VERSION,
     },
 ];
 
