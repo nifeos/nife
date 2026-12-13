@@ -292,7 +292,7 @@
 #   turns a doc comment into code, and nothing checks for one (a procedural macro outside
 #   `DOC_BLIND_PROC_MACROS` does make doc comments count); and a comment edit inside a patch's
 #   context can make that patch stale, which `--check` in `script/lint` still catches.
-# - **A Kani harness is replayed only on a host whose architecture compiles it** (milestone 304 (the prover only ever compiled one architecture)), and
+# - **A Kani harness is replayed only on a host whose architecture compiles it** (milestone 304 (only ever compiled one architecture)), and
 #   each patch now says which: `Architecture:` in its prose head, a comma list from aarch64, riscv64
 #   and x86_64. `kernel/src/arch/mod.rs` selects its subtree with `#[cfg(target_arch = ...)]` and
 #   Kani compiles for the host, so `arch.aarch64.*` and `arch.x86_64.*` records are red only on a
