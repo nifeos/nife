@@ -1,10 +1,9 @@
 //! **`program_asks`**: what a packaged program's manifest note asks the owner for, as the grant
 //! record's vocabulary ([`installed_programs::Granted`]): the process domain, the machine
 //! statistics, the network, the service ask of note version 3, then each resolver zone. Two
-//! readers check these asks against one approval file, so the reading is a crate and not a copy
-//! (AGENTS.md rule 7): the progenitor's install (`system_initializer`) and `cargo xtask
-//! base-image`'s composition (milestone 909 (basalt composes the bootable image from its
-//! packages) item 3) both call this one.
+//! readers check these asks against one approval file, so the reading is one crate (AGENTS.md
+//! rule 7): the progenitor's install and `cargo xtask base-image`'s composition (milestone 909
+//! (basalt composes the bootable image from its packages) item 3) both call it.
 //!
 //! [`asked_grants_of`] yields nothing for a program whose bytes or note cannot be read, which runs
 //! with none of them either: the same rule `endowed_image` applies at spawn. The image composer
