@@ -80,13 +80,15 @@ pub(super) struct Channels {
     /// writes and the shell's budget it reads the figures from, or `None` when the shell's budget
     /// could not pay for the frame. See [`LedgerSource`].
     pub(super) shell_ledger: Option<LedgerSource>,
-    /// **The session ledger**: each root session's ceiling and what it has charged, resolved at
-    /// boot from [`ROOT_CEILINGS`] and checked against the pool. Charged from J5 of
-    /// nifeos/nife#4824; nothing charges it yet.
-    #[expect(
-        dead_code,
-        reason = "charged from J5 of nifeos/nife#4824; nothing charges it yet"
-    )]
+    /// **The console session's arena** (fork 3 A of nifeos/nife#4824): the progenitor's copy of the
+    /// shell's budget. What the console has charged is this region's `COMMITTED` watermark, and
+    /// [`grant_region`](Service::grant_region) splits each job's region from it. Until J6 the
+    /// shell also splits from its own copy. The same capability as `shell_ledger`'s `budget`: the
+    /// console's ledger page is read from it.
+    pub(super) console_arena: u64,
+    /// **The session ledger**: each root session's ceiling, resolved at boot from
+    /// [`ROOT_CEILINGS`] and checked against the pool. A request is admitted against it
+    /// ([`SessionLedger::admit`]).
     pub(super) session_ledger: SessionLedger,
     /// READ on the wall clock, endowed to a child whose manifest declares one (DECISIONS §43).
     pub(super) clock_page: u64,
@@ -515,6 +517,12 @@ impl Service<'_> {
         // is answered, and nothing else is read.
         if let Some(label) = spawn_protocol::released_label(w0, w2) {
             self.spawn.reaped(label);
+            return;
+        }
+        // A shell asks for a job's region (nifeos/nife#4784, J5): a whole request in its first
+        // message, answered from the console's arena.
+        if let Some(pages) = spawn_protocol::region_request_pages(w0, w2) {
+            self.grant_region(badge, pages);
             return;
         }
         // An edit to the installed-programs table, not a spawn: asked first, because under this bit

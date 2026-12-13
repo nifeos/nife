@@ -39,6 +39,12 @@ pub use crate::isolated_child::{
 /// **The session ledger page's layout**, which lives in [`crate::ledger_page`] and is re-exported here so
 /// a caller reads the protocol in one place, as it does [`crate::isolated_child`]'s words.
 pub use crate::ledger_page;
+/// **The region request and its ceiling refusal**: [`region_request`](crate::region_request) is
+/// where they live, and every public name is re-exported here so a caller reads the protocol in one
+/// place.
+pub use crate::region_request::{
+    SPAWN_AT_CEILING, at_ceiling, region_request, region_request_pages,
+};
 
 /// The interruptible bit, packed into the high half of the page-count word so one `SEND` still
 /// carries the whole request. `mem_pages` is a small count (`memory_grant_depleter`'s ceiling is
@@ -1897,6 +1903,7 @@ mod tests {
             SPAWN_INTERFACE_UNKNOWN,
             SPAWN_TOO_LARGE,
             SPAWN_NO_MEMORY,
+            SPAWN_AT_CEILING,
             SPAWN_CHILD_BELOW_ROOT,
             SPAWN_NOT_IN_A_CHILD,
             SHELL_CHILD_STARTED,
@@ -1909,7 +1916,7 @@ mod tests {
             SPAWN_SYNC_NOT_PASSED,
         ];
         for (i, a) in all.iter().enumerate() {
-            assert!(*a > u64::MAX - 23, "{a:#x}");
+            assert!(*a > u64::MAX - 24, "{a:#x}");
             for b in &all[i + 1..] {
                 assert_ne!(a, b);
             }

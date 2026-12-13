@@ -144,8 +144,7 @@ pub fn boot(
     // 4. The shell, holding its own untyped budget so `run --mem N` grants from memory that is the
     // shell's. Its slots, the filesystem's and the clock's among them, are [`build_shell`]'s.
     let sh_budget = split_shell_budget(ut);
-    // Read before `build_shell` places the budget in the shell; the size is fixed, so it holds at
-    // the session ceilings' check below.
+    // The size is fixed, so it holds at the session ceilings' check below.
     let budget = size_in_pages(sh_budget);
     // Meaningless without a first tree, whose page the second shares.
     let mounted_tree = mounted_tree.or(tree.disk_tree).filter(|_| w.with_fs);
@@ -163,7 +162,8 @@ pub fn boot(
         page: g.fs_page,
     });
 
-    let (kept, window) = give_away_budget(&w, shell.tcb, login.run_unvouched, shell_ledger);
+    let (kept, window) =
+        give_away_budget(&w, shell.tcb, login.run_unvouched, sh_budget, shell_ledger);
     let session_ledger = check_ceilings(&window, budget, &devices.screen, kept.remainder_pool);
     print_self_test(&window, &self_test);
     tree.refusals.announce(&window);
@@ -366,6 +366,7 @@ fn spawn_channels(
         own_ut: kept.own_ut,
         jobs_ut: kept.jobs_ut,
         table_generations: kept.table_generations,
+        console_arena: kept.console_arena,
         remainder_pool: kept.remainder_pool,
         shell_ledger: kept.shell_ledger,
         session_ledger,

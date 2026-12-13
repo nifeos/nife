@@ -19,6 +19,7 @@ pub mod image_build;
 pub mod isolated_child;
 pub mod job_channel_page;
 pub mod job_windows;
+pub mod region_request;
 pub mod root_growth;
 pub mod spawn_protocol;
 

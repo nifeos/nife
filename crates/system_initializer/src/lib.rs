@@ -50,6 +50,7 @@ mod ledger_page_source;
 mod measurement;
 mod non_volatile_memory_express_tree;
 mod refusal_console;
+mod region_grant;
 mod self_test;
 mod served_interfaces;
 mod session_ledger;
