@@ -2,28 +2,32 @@ Falsifies `system_tests::user::network_tests::an_accept_nobody_answers_ends_at_t
 
 Architecture: aarch64
 
-One leg: the hunk is portable userspace code in `net_stack`; the riscv64 twin,
-`riscv64_virtual_io_tests`, falls to the same patch, and x86_64 has no such test.
+One leg: the hunk is portable userspace code in `net_stack`. The riscv64 twin,
+`riscv64_virtual_io_tests`, replays the other defect (`service_until` handing `wait_for_nic` no
+deadline), so each architecture keeps one defect replayable. x86_64 has no such test.
 
-The defect is `service_until` handing `wait_for_nic` no deadline, which is the tree before
-2026-10-13 (UTC): with no smoltcp timer pending, a virtio wait blocks on the interrupt alone, so a
-listener nobody connects to never sees its 15 s bound.
+The defect is `service_until` ignoring the request's wait bound: it waits the stack's own 15 s
+whatever `ACCEPT` asked for. A stack that does this still refuses the accept, but at 15 s, not at the
+1 s the client asked for.
 
-Expected to fail: no assertion; the test's `ipc_receive` never returns and the kernel watchdog
-fires, "WATCHDOG: no progress for ~60 s. Every core idle, every thread blocked". Confirmed red on
-2026-10-13 (UTC) on both riscv64 and aarch64 with `cargo xtask test --arch <arch> --test
-an_accept_nobody_answers_ends_at_the_stacks_bound`; green with the fix in 15.08 s and 15.06 s.
+Expected to fail: the `waited_milliseconds < 15_000` assertion, "the accept was refused after 15370
+ms: net_stack waited its own 15 s bound, not the 1 s the client asked for". Confirmed red on
+2026-12-13 (UTC) at `system_tests/src/user/network_tests.rs:214` with `script/test --arch aarch64
+--no-host --test an_accept_nobody_answers_ends_at_the_stacks_bound`; green with the patch reverted
+in 1.28 s.
 
 diff --git a/components/src/socket_operations.rs b/components/src/socket_operations.rs
-index f3df0472c..4fec0757f 100644
+index 10924f626e..c6bccb3221 100644
 --- a/components/src/socket_operations.rs
 +++ b/components/src/socket_operations.rs
-@@ -27,7 +27,7 @@ pub(crate) fn service_until(
-             iface.poll(instant(), dev, sockets);
-             return cond(sockets);
-         }
--        wait_for_nic(iface, dev, sockets, Some(deadline));
-+        wait_for_nic(iface, dev, sockets, None);
-     }
- }
- 
+@@ -28,9 +28,7 @@ pub(crate) fn service_until(
+     // slirp round trip yet well under the 60 s watchdog. The wait below ends by it too, so it holds
+     // when nothing arrives at all. The disk driver's bounded discipline.
+     let deadline = instant().total_millis()
+-        + i64::from(bound.map_or(STACK_WAIT_BOUND_MILLISECONDS, |asked| {
+-            asked.get().min(STACK_WAIT_BOUND_MILLISECONDS)
+-        }));
++        + i64::from(bound.map_or(STACK_WAIT_BOUND_MILLISECONDS, |_| STACK_WAIT_BOUND_MILLISECONDS));
+     loop {
+         let started = receive_trace::microseconds();
+         iface.poll(instant(), dev, sockets);
