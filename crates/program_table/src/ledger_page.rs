@@ -39,12 +39,20 @@ const _: () = {
         SHELL_CONFIGURATION_SLOT,
         SYNC_SLOT,
     ];
+    assert!(slot_is_free(&taken, SLOT), "the ledger page's slot is a grant slot");
+};
+
+/// Whether `slot` is absent from `taken`.
+const fn slot_is_free(taken: &[u64], slot: u64) -> bool {
     let mut i = 0;
     while i < taken.len() {
-        assert!(taken[i] != SLOT, "the ledger page's slot is a grant slot");
+        if taken[i] == slot {
+            return false;
+        }
         i += 1;
     }
-};
+    true
+}
 
 /// **Where the boot shell holds its own session's page**, `READ | GRANT`, so it can delegate the
 /// page to a job on its pass list and not write it. A named slot probed at `_start`, for
@@ -59,6 +67,13 @@ const _: () = assert!(SHELL_SLOT < crate::spawn_protocol::RUN_UNVOUCHED_SLOT);
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_slot_check_refuses_a_list_that_holds_the_slot() {
+        assert!(!slot_is_free(&[SLOT], SLOT));
+        assert!(!slot_is_free(&[1, 2, SLOT], SLOT));
+        assert!(slot_is_free(&[1, 2], SLOT));
+    }
 
     #[test]
     fn the_slot_is_free_in_the_std_runtime_layout() {
