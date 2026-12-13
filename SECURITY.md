@@ -126,7 +126,7 @@ down, which makes them roadmap items rather than reports.
   [notes/why-not-general-purpose.md](https://github.com/nifeos/record/blob/main/notes/why-not-general-purpose.md).
 - **A hardening feature that is on the roadmap.** [design/roadmap/](https://github.com/nifeos/record/tree/main/design/roadmap) is what is missing and in what
   order, one file per milestone in nifeos/record (that repository's `script/roadmap` reads it). A missing feature that has a block
-  there is a roadmap item; a *defence that is claimed to exist and does not work* is a
+  there is a roadmap item; a *defense that is claimed to exist and does not work* is a
   vulnerability, and that distinction is the whole test.
 - **Anything that requires already being the progenitor.** The progenitor is privileged and unverified, and DECISIONS
   §14 says so in the thesis itself. The kernel confines it, and a compromised progenitor cannot break the
@@ -185,7 +185,7 @@ disagreeing.)
 - **[notes/security.md](https://github.com/nifeos/record/blob/main/notes/security.md)**: a four-part review after milestone 11 (untyped memory), with the threat
   model, what held
   up, and four real bugs (a crafted ELF that could panic the kernel, a spawn flood that could, a
-  wasted-budget path, and documentation describing defences that had been deleted).
+  wasted-budget path, and documentation describing defenses that had been deleted).
 - **[notes/arch-audit.md](https://github.com/nifeos/record/blob/main/notes/arch-audit.md)**: a pass over the assembly and architecture layer that found three:
   an `eret`/`sret` privilege-escalation staging race, a stale `tp` corrupting cross-hart per-CPU
   data on RISC-V, and a lock-free read-modify-write in the PLIC driver.
