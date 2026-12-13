@@ -560,4 +560,15 @@ fn domain_and_machine_statistics_keys_reach_their_grants() {
         [Granted::MachineStatistics]
     );
     assert_eq!(file.check("m", &[Granted::Domain]).unwrap(), []);
+    // And a section that allows the domain covers the domain alone: no other ask rides on it.
+    assert_eq!(
+        file.check("m", &[Granted::Service, Granted::Zone("nife.test")])
+            .unwrap(),
+        [Granted::Service, Granted::Zone("nife.test")]
+    );
+    assert_eq!(
+        file.check("m", &[Granted::MachineStatistics, Granted::Network])
+            .unwrap(),
+        []
+    );
 }
