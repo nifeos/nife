@@ -794,9 +794,12 @@ for c in $crates; do
     apart="$(printf '%s\n' "$KANI_APART" | awk -F'\t' -v c="$c" '$1 == c { print $2 }')"
     case " $* " in *" --harness "*) apart="" ;; esac
     if [ -n "$apart" ]; then
-        # Both passes and the listing keep the row's own flags (`-Z stubbing` for a row whose
-        # harness uses `#[kani::stub]`; without it the crate does not compile under Kani). Flags that
-        # select targets would fight `--exact`, so a row with those cannot be split.
+        # The passes run from the package directory (`home`), where Kani reads the manifest's
+        # `[package.metadata.kani]` (`-Z stubbing` for a row whose harness uses `#[kani::stub]`), so
+        # they carry no flag of their own. The listing is given the manifest's `unstable` keys as `-Z`
+        # flags below, because `kani list` does not read the table; it carries only `unstable`, so a
+        # row whose manifest sets `flags` cannot yet be held apart. Flags that select targets would
+        # fight `--exact`, so a row with those cannot be split.
         case " $extra " in *" --harness "*|*" --bin "*|*" --lib "*)
             echo "script/verify: KANI_APART cannot split $c, whose flags select targets: $extra" >&2
             exit 2 ;;
