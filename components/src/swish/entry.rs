@@ -82,6 +82,10 @@ fn start(role: u64, arg: u64, clock: u64) -> ! {
         user_mode_runtime::is_granted(spawn_protocol::MOUNTED_TREE_SLOT),
         core::sync::atomic::Ordering::Relaxed,
     );
+    HOLDS_WAKE.store(
+        user_mode_runtime::is_granted(spawn_protocol::SHELL_WAKE_SLOT),
+        core::sync::atomic::Ordering::Relaxed,
+    );
     // After the probes, which must see the table as its builder left it. The two witness roles
     // hold no budget at slot 3.
     if !matches!(role, ROLE_NAVIGATE | ROLE_GLOB) {

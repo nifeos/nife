@@ -405,6 +405,42 @@ fn only_a_status_code_is_a_childs_answer() {
     }
 }
 
+/// **A region word names its child and nothing else does** (nifeos/nife#4774): the label rides in
+/// the low half and comes back out, while a status code, the started word, a faulted job and every
+/// sentinel near `u64::MAX`, whose high bits include the marker's, read as no region word.
+#[test]
+fn a_region_word_carries_its_label_and_nothing_else_is_one() {
+    use isolated_child::*;
+    for label in [0, 1, 7, 0xffff_ffff] {
+        assert_eq!(
+            shell_child_region_label(shell_child_region_word(label)),
+            Some(label)
+        );
+    }
+    assert_eq!(
+        shell_child_region_label(shell_child_region_word(0x1_0000_0003)),
+        Some(3)
+    );
+    for word in [
+        0,
+        SHELL_CHILD_FAILED,
+        2,
+        SHELL_CHILD_STARTED,
+        SPAWN_CHILD_BELOW_ROOT,
+        SPAWN_NOT_IN_A_CHILD,
+        SPAWN_SYNC_NOT_PASSED,
+        spawn_protocol::JOB_FAULTED,
+        u64::MAX,
+        SHELL_REQUEST_BADGE | 5,
+        SHELL_STATUS_BADGE | 5,
+    ] {
+        assert_eq!(shell_child_region_label(word), None, "{word:#x}");
+        assert!(!is_shell_child_answer(shell_child_region_word(
+            word & 0xffff_ffff
+        )));
+    }
+}
+
 /// **A `--pass` list names a set of the eight authorities**, one bit each in the order the service
 /// checks them, and anything else names none.
 #[test]
