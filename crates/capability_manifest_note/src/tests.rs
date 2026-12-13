@@ -132,7 +132,7 @@ fn every_field_refuses_a_value_outside_its_range() {
 fn a_byte_the_layout_says_is_zero_is_refused() {
     let base = encode(&OUTPUT_ONLY);
     // The manifest declares no memory, no input, no directory and no options, so all of these are
-    // absent fields, and the three trailing bytes are always zero.
+    // absent fields, and bytes 54 and 55 are always zero.
     for at in [
         MEMORY_MINIMUM_PAGES,
         MEMORY_MAXIMUM_PAGES + 7,

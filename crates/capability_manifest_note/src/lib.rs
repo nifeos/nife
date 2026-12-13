@@ -231,10 +231,9 @@ const STARTUP: usize = 35;
 const OPTION_COUNT: usize = 36;
 const OPTION_LETTERS: usize = 37;
 const MACHINE: usize = OPTION_LETTERS + MAXIMUM_DECLARED_SHORT_OPTIONS;
-const SHARE: usize = MACHINE + 1;
-const TAIL: usize = SHARE + 1;
+const TAIL: usize = MACHINE + 1;
 
-const _: () = assert!(TAIL + 1 == DESCRIPTOR_BYTES);
+const _: () = assert!(TAIL + 2 == DESCRIPTOR_BYTES);
 
 /// Four bytes at `at`, in order. `const` because a note is built at compile time, and a helper
 /// because four hand-written copies of this loop each hid an `at - i` that no value in the notes
@@ -502,7 +501,6 @@ pub fn decode(d: &[u8]) -> Result<Manifest, Error> {
     let output = decode_output(d)?;
     let input = decode_input(d)?;
     let startup = decode_startup(d)?;
-    zero(d, SHARE, 1)?;
     zero(d, TAIL, DESCRIPTOR_BYTES - TAIL)?;
     Ok(Manifest {
         program_argument,
@@ -1580,6 +1578,22 @@ mod verb_tests {
         let mut over = d.clone();
         over[4..8].copy_from_slice(&257u32.to_le_bytes());
         assert_eq!(decode_verbs(&over), Err(Error::BadField(4)));
+    }
+
+    /// **A verb record that asks for the retired grant bit 6 is refused**: bit 6 was
+    /// `job_budget`'s, retired at grant 2.0 and never reused, so `ManifestAuthorities::from_bits`
+    /// refuses it and `decode_verbs` reports the record's grant word.
+    #[test]
+    fn a_verb_record_with_the_retired_grant_bit_is_refused() {
+        let mut d = std::vec![0u8; verbs_descriptor_size_bytes(1)];
+        d[..4].copy_from_slice(&VERBS_VERSION.to_le_bytes());
+        d[4..8].copy_from_slice(&1u32.to_le_bytes());
+        d[8..15].copy_from_slice(b"install");
+        d[8 + 16..8 + 18].copy_from_slice(&(1u16 << 6).to_le_bytes());
+        assert_eq!(
+            decode_verbs(&d),
+            Err(Error::BadField(8 + moho_abi::grant::MAXIMUM_VERB_BYTES))
+        );
     }
 
     /// **One table, one encoding**: every byte the layout fixes is checked, and the order too, so
