@@ -19,10 +19,18 @@
 //! (notes/net/the-inbound-half.md). The listener re-arms inside `ACCEPT`, so connections are served
 //! one after another, and a second peer arriving while this program is busy gets a RST.
 
+//! ## Timeouts are the net server's wait bound
+//!
+//! `connect_timeout` and `set_read_timeout` ride the wait bound of `CONNECT` and `RECEIVE`
+//! (`moho_abi::socket::wait_bound`), rounded up to whole milliseconds. The net server waits no
+//! longer than its own 15 s (`net_stack`'s `STACK_WAIT_BOUND_MILLISECONDS`), so a longer timeout
+//! ends there. A read reports `TimedOut`. A connect reports `TimedOut` when it waited at least its
+//! timeout, and `ConnectionRefused` otherwise. A zero timeout is `InvalidInput`.
+
 //! ## What is Unsupported, and why
 //!
-//! - **Non-blocking mode and timeouts.** The contract is blocking-only with no poll verb:
-//!   `set_nonblocking(true)` and `set_*_timeout(Some(..))` refuse; `false` and `None` succeed.
+//! - **Non-blocking mode and write timeouts.** The contract has no poll verb:
+//!   `set_nonblocking(true)` and `set_write_timeout(Some(..))` refuse; `false` and `None` succeed.
 //! - **DNS without a resolver grant** (numeric addresses only; the end of this file), **IPv6**
 //!   (net_stack is IPv4-only), and **`peek`, `duplicate`, multicast join/leave** (no verb).
 //! - Advisory knobs (`set_nodelay`, `set_ttl`, the IPv6 hop limits, `set_linger`, broadcast,
@@ -37,6 +45,9 @@
 //!   the destination header, so a datagram can go to the other thread's address. Only a program
 //!   holding the process capability (to spawn) and sharing one socket by `Arc` or `&` is exposed:
 //!   `try_clone` refuses with `Unsupported`. notes/std/net.md has the account.
+//! - **An expired connect and a refused one are one answer on the wire** (`ConnectOutcome::REFUSED`).
+//!   `connect_timeout` tells them apart by the time it waited, so a refusal that arrives after the
+//!   timeout has run reads as `TimedOut`.
 
 #![allow(dead_code)]
 
@@ -50,7 +61,7 @@ use crate::sys::pal::nife::moho_abi::system_call as typed;
 use crate::sys::pal::nife::{moho_abi, rt};
 use crate::sys::unsupported;
 use crate::sys::pal::nife::memory_address_kinds::VirtualCpuAddress;
-use crate::time::Duration;
+use crate::time::{Duration, Instant};
 
 /// The slots the loader owes a networked std program (see `pal/nife/rt.rs`).
 const STACK: u64 = rt::STACK_SLOT;
@@ -97,6 +108,8 @@ struct Slot {
     // reported source of `recv_from` since the contract's RECEIVE does not carry the datagram source.
     peer: Option<(Ipv4Addr, u16)>,
     last_dst: Option<(Ipv4Addr, u16)>,
+    /// `set_read_timeout`'s duration, sent as each `RECEIVE`'s wait bound; `None` waits the net server's own bound.
+    read_timeout: Option<Duration>,
 }
 
 impl Slot {
@@ -110,6 +123,7 @@ impl Slot {
             res: [0; MAXIMUM_PAYLOAD_BYTES],
             peer: None,
             last_dst: None,
+            read_timeout: None,
         }
     }
 }
@@ -171,6 +185,7 @@ fn alloc_id() -> Option<u64> {
             slots[i].res_off = 0;
             slots[i].res_len = 0;
             slots[i].peer = None;
+            slots[i].read_timeout = None;
             slots[i].last_dst = None;
             // SAFETY: as above; advance so the next open prefers a different id (and port).
             unsafe { *REG.next.get() = (i + 1) % SOCKETS };
@@ -344,6 +359,31 @@ fn v4(addr: &SocketAddr) -> io::Result<(Ipv4Addr, u16)> {
     }
 }
 
+/// The `wait_bound` word for a std timeout: whole milliseconds rounded up, so a wait never ends
+/// before the caller's duration, and at most `u32::MAX`. The net server caps it at its own bound.
+fn wait_bound_of(timeout: Duration) -> u64 {
+    wait_bound(timeout.as_nanos().div_ceil(1_000_000).min(u32::MAX as u128) as u32)
+}
+
+/// std's refusal of a zero timeout, which every platform gives.
+fn zero_timeout() -> io::Error {
+    io::const_error!(io::ErrorKind::InvalidInput, "cannot set a 0 duration timeout")
+}
+
+/// The wait bound word of `id`'s read timeout, read under the lock before a `RECEIVE`.
+fn read_bound(id: u64) -> u64 {
+    lock().slots()[id as usize].read_timeout.map_or(0, wait_bound_of)
+}
+
+/// Store `id`'s read timeout, refusing zero as std does.
+fn store_read_timeout(id: u64, t: Option<Duration>) -> io::Result<()> {
+    if t.is_some_and(|d| d.is_zero()) {
+        return Err(zero_timeout());
+    }
+    lock().slots()[id as usize].read_timeout = t;
+    Ok(())
+}
+
 // --- TcpStream -------------------------------------------------------------------------------
 
 pub struct TcpStream {
@@ -355,7 +395,7 @@ impl TcpStream {
     pub fn connect<A: ToSocketAddrs>(addr: A) -> io::Result<TcpStream> {
         let mut last = None;
         for addr in addr.to_socket_addrs()? {
-            match TcpStream::connect_one(&addr) {
+            match TcpStream::connect_one(&addr, None) {
                 Ok(s) => return Ok(s),
                 Err(e) => last = Some(e),
             }
@@ -365,11 +405,16 @@ impl TcpStream {
         }))
     }
 
-    fn connect_one(addr: &SocketAddr) -> io::Result<TcpStream> {
+    fn connect_one(addr: &SocketAddr, timeout: Option<Duration>) -> io::Result<TcpStream> {
         let (ip, port) = v4(addr)?;
         let id = open(true)?;
         set_dst(id, ip, port);
-        let (r0, _) = rt::call(socket_of(id), request(Operation::CONNECT), 0);
+        let started = Instant::now();
+        let (r0, _) = rt::call(
+            socket_of(id),
+            request(Operation::CONNECT),
+            timeout.map_or(0, wait_bound_of),
+        );
         if is_system_call_err(r0) {
             abandon(id);
             return Err(io::Error::UNSUPPORTED_PLATFORM);
@@ -378,6 +423,9 @@ impl TcpStream {
             ConnectOutcome::ESTABLISHED => Ok(TcpStream { id, peer: *addr }),
             ConnectOutcome::REFUSED => {
                 abandon(id);
+                if timeout.is_some_and(|t| started.elapsed() >= t) {
+                    return Err(io::const_error!(io::ErrorKind::TimedOut, "connection timed out"));
+                }
                 Err(io::const_error!(io::ErrorKind::ConnectionRefused, "connection refused"))
             }
             _ => {
@@ -387,16 +435,15 @@ impl TcpStream {
         }
     }
 
-    pub fn connect_timeout(_: &SocketAddr, _: Duration) -> io::Result<TcpStream> {
-        // The contract is blocking-only; a bounded connect is not expressible. Honest refusal.
-        unsupported()
+    pub fn connect_timeout(addr: &SocketAddr, timeout: Duration) -> io::Result<TcpStream> {
+        if timeout.is_zero() {
+            return Err(zero_timeout());
+        }
+        TcpStream::connect_one(addr, Some(timeout))
     }
 
     pub fn set_read_timeout(&self, t: Option<Duration>) -> io::Result<()> {
-        match t {
-            None => Ok(()),
-            Some(_) => unsupported(),
-        }
+        store_read_timeout(self.id, t)
     }
 
     pub fn set_write_timeout(&self, t: Option<Duration>) -> io::Result<()> {
@@ -407,7 +454,7 @@ impl TcpStream {
     }
 
     pub fn read_timeout(&self) -> io::Result<Option<Duration>> {
-        Ok(None)
+        Ok(lock().slots()[self.id as usize].read_timeout)
     }
 
     pub fn write_timeout(&self) -> io::Result<Option<Duration>> {
@@ -435,7 +482,8 @@ impl TcpStream {
             }
         }
 
-        let (r0, _) = rt::call(socket_of(self.id), request(Operation::RECEIVE), 0);
+        let bound = read_bound(self.id);
+        let (r0, _) = rt::call(socket_of(self.id), request(Operation::RECEIVE), bound);
         if is_system_call_err(r0) {
             return Err(io::Error::UNSUPPORTED_PLATFORM);
         }
@@ -881,7 +929,8 @@ impl UdpSocket {
     }
 
     pub fn recv(&self, buf: &mut [u8]) -> io::Result<usize> {
-        let (r0, _) = rt::call(socket_of(self.id), request(Operation::RECEIVE), 0);
+        let bound = read_bound(self.id);
+        let (r0, _) = rt::call(socket_of(self.id), request(Operation::RECEIVE), bound);
         if is_system_call_err(r0) {
             return Err(io::Error::UNSUPPORTED_PLATFORM);
         }
@@ -918,10 +967,7 @@ impl UdpSocket {
     }
 
     pub fn set_read_timeout(&self, t: Option<Duration>) -> io::Result<()> {
-        match t {
-            None => Ok(()),
-            Some(_) => unsupported(),
-        }
+        store_read_timeout(self.id, t)
     }
 
     pub fn set_write_timeout(&self, t: Option<Duration>) -> io::Result<()> {
@@ -932,7 +978,7 @@ impl UdpSocket {
     }
 
     pub fn read_timeout(&self) -> io::Result<Option<Duration>> {
-        Ok(None)
+        Ok(lock().slots()[self.id as usize].read_timeout)
     }
 
     pub fn write_timeout(&self) -> io::Result<Option<Duration>> {
