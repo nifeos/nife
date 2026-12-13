@@ -1,4 +1,4 @@
-# A merge-group CI job's wall-time budget is 20 minutes (helpers/job-budget.py, milestone 721 (each merge-group CI job has a 20-minute budget)).
+# A merge-group CI job's wall-time budget is 20 minutes (vendor/crate-workflows/helpers/job_budget.py, milestone 721 (each merge-group CI job has a 20-minute budget)).
 # A job that must exceed it gets a line here, in the same diff that lets it grow:
 #
 #     <job> <minutes> <reason, in words>

@@ -229,8 +229,8 @@ jobs:
       - name: Check the job's wall time against its budget
         if: always()
         run: |
-          if [ -f helpers/job-budget.py ]; then
-            python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+          if [ -f vendor/crate-workflows/helpers/job_budget.py ]; then
+            python3 vendor/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
           fi
 
   scope:
@@ -320,7 +320,7 @@ jobs:
           echo "count=$(echo "$plan" | tail -1)" >> "$GITHUB_OUTPUT"
       - name: Check the job's wall time against its budget
         if: always()
-        run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+        run: python3 vendor/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
 
   prove:
     name: prove (shard ${{ matrix.shard }}/6)
@@ -338,7 +338,7 @@ jobs:
     # A shard ran a 12.7-minute median and an 18.4 maximum over 284 pull-request runs, and a 21.1
     # maximum once in about 600 merge-group runs, to 2026-10-19 (UTC).
     # 25 minutes is the 20-minute budget plus margin, from milestone 721 (each merge-group CI job
-    # has a 20-minute budget). `helpers/job-budget.py` is the rule and `script/lint` holds it.
+    # has a 20-minute budget). `vendor/crate-workflows/helpers/job_budget.py` is the rule and `script/lint` holds it.
     timeout-minutes: 25
     strategy:
       # **Do not cancel the sibling.** One shard failing is a real result about its own crates, and
@@ -413,7 +413,7 @@ jobs:
           VERIFY_JOBS: 2
       - name: Check the job's wall time against its budget
         if: always()
-        run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+        run: python3 vendor/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
 
   # **The same `kernel` row, on the other host architecture** (milestone 304 (`cargo kani -p kernel`
   # only ever compiled one architecture, and it was the runner's)), and since milestone 587 (most CI
@@ -451,7 +451,7 @@ jobs:
     runs-on: ubuntu-26.04-arm
     # The whole job is about a minute (above).
     # 25 minutes is the 20-minute budget plus margin, from milestone 721 (each merge-group CI job
-    # has a 20-minute budget). `helpers/job-budget.py` is the rule and `script/lint` holds it.
+    # has a 20-minute budget). `vendor/crate-workflows/helpers/job_budget.py` is the rule and `script/lint` holds it.
     timeout-minutes: 25
     steps:
       - name: Start the job wall-time clock
@@ -474,7 +474,7 @@ jobs:
         run: script/verify --only kernel
       - name: Check the job's wall time against its budget
         if: always()
-        run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+        run: python3 vendor/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
 
   # **The same `kernel` row for riscv64**, which no hosted runner is (milestone 589, DECISIONS §218
   # (Kani for riscv64)). CBMC checks a goto program and does not care what it runs on; stock Kani
@@ -505,7 +505,7 @@ jobs:
     runs-on: ubuntu-26.04-arm
     # Cold about 3 minutes, warm under 1 (above).
     # 25 minutes is the 20-minute budget plus margin, from milestone 721 (each merge-group CI job
-    # has a 20-minute budget). `helpers/job-budget.py` is the rule and `script/lint` holds it.
+    # has a 20-minute budget). `vendor/crate-workflows/helpers/job_budget.py` is the rule and `script/lint` holds it.
     timeout-minutes: 25
     steps:
       - name: Start the job wall-time clock
@@ -536,7 +536,7 @@ jobs:
         run: script/verify-riscv64
       - name: Check the job's wall time against its budget
         if: always()
-        run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+        run: python3 vendor/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
 
   # The per-pull-request half of DECISIONS §134, and the half `script/mutation` has no equivalent
   # for. A lane that touches a harness or the code it covers re-falsifies **that harness only**,
@@ -654,7 +654,7 @@ jobs:
           path: target/time-record.tsv
       - name: Check the job's wall time against its budget
         if: always()
-        run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+        run: python3 vendor/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
 
   # The name the rest of the tree knows this check by, kept stable over the matrix the way
   # `verify (Kani proofs)` stands over the prove shards. It reads one result and needs no runner
@@ -726,7 +726,7 @@ jobs:
         run: script/falsifications --compile-since "${{ needs.scope.outputs.base }}"
       - name: Check the job's wall time against its budget
         if: always()
-        run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+        run: python3 vendor/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
 
   # **It reads `falsify-shard` itself, not the `falsify` job**, so a merge group waits for one
   # aggregate runner after the shards rather than two in a row. Its falsify case below is the

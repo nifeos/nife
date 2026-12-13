@@ -3876,9 +3876,10 @@ echo "==> the prose-only classifier"
 # lint-scope: code
 python3 helpers/prose_only.py --selftest >/dev/null
 echo "==> CI job wall-time budgets"
+# The three are nife's merge-group workflows; the engine is crate-workflows', vendored.
 # lint-scope: code
-python3 helpers/job-budget.py --selftest >/dev/null
-python3 helpers/job-budget.py lint
+python3 vendor/crate-workflows/helpers/job_budget.py --selftest >/dev/null
+python3 vendor/crate-workflows/helpers/job_budget.py lint .github/workflows/ci.yml .github/workflows/verify.yml .github/workflows/mutation-gate.yml
 # Every `script/ci-build` step in ci.yml runs under helpers/hang_evidence.py and its job uploads
 # what that leaves, so a hung step reports before timeout-minutes discards the job's log
 # (lane ci/hung-shard-leaves-evidence, provisional; #2413 kept no log of its hang).
