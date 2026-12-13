@@ -79,7 +79,8 @@ pub enum Why {
 
 /// **One package's entry**: the grants the file allows it, and the two policy answers. The
 /// allows are in the compiled records' order (directories by name, then the process domain, the
-/// installer, the machine statistics, the network, the service, the zones by name), each once, whatever order the file's keys were in.
+/// installer, the machine statistics, the network, the service, the zones by name), each once,
+/// whatever order the file's keys were in.
 ///
 /// Name: provisional, minted 2026-10-28 (UTC) by milestone/911-scripted-installs-approval-file.
 #[derive(Debug, Clone, PartialEq, Eq)]

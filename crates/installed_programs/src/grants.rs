@@ -121,8 +121,9 @@ impl DirectoryRights {
 /// Name: provisional, minted 2026-10-19 (UTC) by milestone/892-installed-programs-hold-the-network-and-zones.
 pub const ROOT_ZONE: &str = ".";
 
-/// The rest of a `grant` line after its first word: a digest, then `network`, `domain`,
-/// `machine_statistics`, `service`, `installer`, `zone` and one canonical zone (`.` for the root), or `dir`, one name and `r`/`rw`.
+/// The rest of a `grant` line after its first word: a digest, then `domain`, `installer`,
+/// `machine_statistics`, `network` or `service`; `zone` and one canonical zone (`.` for the
+/// root); or `dir`, one name and `r`/`rw`.
 pub(super) fn classify_grant<'a>(mut words: impl Iterator<Item = &'a str>) -> Line<'a> {
     let Some(Ok(digest)) = words.next().map(measured_boot::parse_digest) else {
         return Line::Malformed;

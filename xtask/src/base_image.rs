@@ -812,12 +812,11 @@ fn image_approval_text(
 }
 
 /// **The approval a test image is composed against** when its definition names none: one entry per
-/// package it carries, which allows nothing, except that the `fixtures` package may hold the network
-/// and the process domain. The fixtures overreach on purpose (`unreachable_network_witness` asks
-/// for the network, entropy and the process domain, and is never given them), so the grant record
-/// would otherwise refuse every test image for asking past an approval nobody wrote. The process
-/// domain is allowed since #4830 made it an owner-approved grant at install: the witness's note
-/// asks for it, and composition would otherwise refuse every test image. A release image has no `fixtures`
+/// package it carries, which allows nothing, except that the `fixtures` package may hold the
+/// network and the process domain (an owner-approved grant at install since #4830). The fixtures
+/// overreach on purpose (`unreachable_network_witness` asks for the network, entropy and the
+/// process domain, and is never given them), so the grant record would otherwise refuse every
+/// test image for asking past an approval nobody wrote. A release image has no `fixtures`
 /// package, so this never applies to one.
 ///
 /// Name: provisional, minted 2026-11-01 (UTC) by lane
