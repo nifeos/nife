@@ -28,9 +28,9 @@ compiles. The suite did not get better.
   equivalent-under-harness rather than excluded, so it stays visible.
   The gate that owns it kills it, and that was measured. With the mutation applied,
   `script/interleaving-check -p clock_contract` fails four of its harnesses:
-  `a_reader_never_sees_half_a_publish`, `a_racing_reader_sees_an_unrecognised_page_or_a_whole_one`,
+  `a_reader_never_sees_half_a_publish`, `a_racing_reader_sees_an_unrecognized_page_or_a_whole_one`,
   `the_generation_a_reader_sees_matches_the_pair_it_read` and
-  `two_writers_serialise_rather_than_corrupt_the_page`. A host test cannot carry a concurrency
+  `two_writers_serialize_rather_than_corrupt_the_page`. A host test cannot carry a concurrency
   claim. The loom model can, and here it does.
 - `policy::decide`'s `proposed_ns > current_ns` under `>=`. At equality the two branches
   compute the same thing. The `if` arm tests `0 > MAX_STEP_FORWARD_NANOS` and the `else` arm tests

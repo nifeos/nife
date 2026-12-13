@@ -11,7 +11,7 @@ where a path is rung three.
 **Raw bytes from the VisionFive 2, 115200 8N1, on 2026-09-01**, taken by calef with the board on
 his desk. CRLF and control bytes are preserved exactly as they arrived, including the NUL run just
 before our banner and the `\b` backspaces U-Boot's autoboot countdown overwrites itself with.
-Nothing has been cleaned up; cleaning it would remove the parts a recogniser has to survive.
+Nothing has been cleaned up; cleaning it would remove the parts a recognizer has to survive.
 
 - **`vf2-2026-09-01-userspace.log`** is the **full success**: the measured-boot gate passes, `init`
   loads `worker` from the archive and builds it as a child, the child's IPC round-trips, and a
@@ -41,7 +41,7 @@ Nothing has been cleaned up; cleaning it would remove the parts a recogniser has
   ```
 
   That is exactly the caveat `nifeos/record:notes/visionfive2.md` records about U-Boot's fallback DTB addresses.
-  It is the third outcome, and the reason the recogniser has one: U-Boot refusing before the kernel
+  It is the third outcome, and the reason the recognizer has one: U-Boot refusing before the kernel
   ever ran looks nothing like a hang and must not be reported as one.
 
 **And three captures that are not off a board at all**, kept in this directory anyway because the
@@ -79,7 +79,7 @@ off a board:
 
   **It replaced a capture taken the same day, and the replacement is the point** (2026-09-19).
   `qemu-2026-09-19-aarch64-job-mix.log` was taken from a kernel from before milestone 168 changed
-  the sweep's statistic, and the recogniser's parser had been written against it. When 168 landed,
+  the sweep's statistic, and the recognizer's parser had been written against it. When 168 landed,
   the kernel's point line stopped carrying `ticks=` and `jpm=` and the parser read nothing, while
   the fixture and the parser went on agreeing with each other. **Two things made from the same
   stale source do not check each other**, and that is the argument for re-capturing rather than
@@ -114,7 +114,7 @@ complaints, and `## Error: "boot2" not defined`, before it finds `mmc 1:1` and g
 board boots through all of it. Nobody should read those lines as something we caused, and whether
 the environment is worth repairing is somebody else's milestone.
 
-**What the captures settled.** Every marker in the recogniser had been quoted from documentation
+**What the captures settled.** Every marker in the recognizer had been quoted from documentation
 and none from a machine, and this is where that got checked. `U-Boot SPL`, `OpenSBI v`, the U-Boot
 banner with a version where `SPL` would be, `StarFive #`, `Starting kernel ...`, `Moving Image
 from` and `nife on ` were all correct as written. Two things were missing and are now in: the
@@ -136,6 +136,6 @@ asserts on the filler.
   captures' own opening lines, truncated. If risk 5 ever produces one at a bench, capture it: a
   real hang is worth more than every other fixture here.
 
-These prove the recogniser finds the markers **it was told about**, in a stream that behaves like a
+These prove the recognizer finds the markers **it was told about**, in a stream that behaves like a
 stream. They prove nothing about whether those markers are the text the board prints. If either
 case ever occurs at the bench, capture it and move the file.
