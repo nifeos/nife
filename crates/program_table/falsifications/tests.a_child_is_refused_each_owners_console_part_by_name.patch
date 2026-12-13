@@ -1,0 +1,24 @@
+Falsifies `program_table::tests::a_child_is_refused_each_owners_console_part_by_name`.
+
+The defect: `owners_console_refusal` drops the catalog branch, so a child's job that declares only
+the package catalog is answered `None` and the service grants it the page that step 3 fork A of
+nifeos/nife#4829 holds back for the owner's console. It is the fail-open shape a new part added
+without its refusal would have: the installer above and the index store below still answer, so
+everything compiles and no other part changes.
+
+Expected to fail: the catalog-alone manifest answers `None` where the test wants
+`Some(SPAWN_CATALOG_NOT_IN_A_CHILD)`, and `jig list`, which declares the catalog and the read-only
+index store, answers the index store's word where the test wants the catalog's.
+
+diff --git a/crates/program_table/src/isolated_child.rs b/crates/program_table/src/isolated_child.rs
+--- a/crates/program_table/src/isolated_child.rs
++++ b/crates/program_table/src/isolated_child.rs
+@@ -117,8 +117,6 @@
+                 Some(SPAWN_NOT_IN_A_CHILD)
+             } else if m.installer {
+                 Some(SPAWN_INSTALLER_NOT_IN_A_CHILD)
+-            } else if m.catalog {
+-                Some(SPAWN_CATALOG_NOT_IN_A_CHILD)
+             } else if !matches!(
+                 m.index_store,
+                 moho_abi::grant::IndexStoreDeclaration::Forbidden
