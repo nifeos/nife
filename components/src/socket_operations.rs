@@ -26,8 +26,11 @@ pub(crate) fn service_until(
     // A stuck exchange still returns rather than blocking a hart forever: the wait ends at the
     // smaller of the caller's bound and `STACK_WAIT_BOUND_MILLISECONDS`, which is far beyond any
     // slirp round trip yet well under the 60 s watchdog. The wait below ends by it too, so it holds
-    // when nothing arrives at all. The disk driver's bounded discipline.
+    // when nothing arrives at all. The disk driver's bounded discipline. `instant()` drops the
+    // fraction of a millisecond, so without the extra millisecond a wake in the last partial
+    // millisecond could end the wait up to 1 ms before the bound.
     let deadline = instant().total_millis()
+        + 1
         + i64::from(bound.map_or(STACK_WAIT_BOUND_MILLISECONDS, |asked| {
             asked.get().min(STACK_WAIT_BOUND_MILLISECONDS)
         }));
