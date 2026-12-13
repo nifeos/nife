@@ -191,7 +191,7 @@ pub(super) enum Line<'a> {
     /// change must read it clean. Nothing writes one.
     Grant,
     /// **How the generation's answer was given** (milestone 911): one line per
-    /// generation. The iterators skip it; the readers of the record do not.
+    /// generation. The iterators skip it; `answered` reads it.
     Answered(Answered<'a>),
     Malformed,
 }
@@ -550,10 +550,10 @@ fn replaces(existing: &Entry<'_>, entry: &Entry<'_>) -> bool {
 /// a rollback undoes a vouch, and brings a removed package back, since its bytes stay. Removing
 /// what is not installed is [`Error::NotInstalled`]. Nothing is written on a refusal.
 ///
-/// line beside the record (milestone 911 (scripted installs grant only what the owner's approval
-/// file allows)): how this removal's answer was given, one line per generation.
+/// `answered` is the removal's own line (milestone 911 (scripted installs grant only what the
+/// owner's approval file allows)): how this removal's answer was given, one line per generation.
 ///
-/// Name: provisional, milestone 919's lane, 2026-10-14 (UTC). `answered` is the removal's own
+/// Name: provisional, milestone 919's lane, 2026-10-14 (UTC).
 pub fn without_package(
     table: &str,
     package: &str,
@@ -881,7 +881,7 @@ impl Writer<'_> {
     }
 
     /// The generation's one `answered` line: how its answer was given (milestone 911), after the
-    /// grants.
+    /// rows and pointers.
     fn answered(&mut self, a: &Answered<'_>) -> Result<(), Error> {
         let mut line = [0u8; 16 + 32 + measured_boot::DIGEST_TEXT_LEN];
         let n = a.write(&mut line)?;
