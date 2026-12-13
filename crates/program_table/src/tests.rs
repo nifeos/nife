@@ -33,24 +33,6 @@ fn the_region_a_job_is_held_in_has_exactly_the_pages_both_sides_count() {
     assert_eq!(job_region_pages(&std, true), 384);
 }
 
-/// **A held job is sent the shell's budget as its share view only when its program declares one**:
-/// `free` and `slabtop` do, `date` and `ps` do not. Both sides ask this one function, so a wrong
-/// answer in either direction sends a capability nobody reads or reads one nobody sent.
-#[test]
-fn only_a_program_that_declares_a_share_view_is_sent_one() {
-    assert!(spawn_protocol::held_shares(Program::Free));
-    assert!(spawn_protocol::held_shares(Program::Slabtop));
-    assert!(!spawn_protocol::held_shares(Program::Date));
-    assert!(!spawn_protocol::held_shares(Program::Ps));
-    for p in Program::ALL {
-        assert_eq!(
-            spawn_protocol::held_shares(*p),
-            p.manifest().job_budget,
-            "{p:?}"
-        );
-    }
-}
-
 /// The `std` unvouched manifest is in the `std` layout, which is what makes it that manifest.
 #[test]
 fn the_std_unvouched_manifest_is_a_std_manifest() {
@@ -366,12 +348,13 @@ fn the_index_store_opens_with_a_word_grants_rights() {
     );
 }
 
-/// **The eight not-passed words are exactly the run from fifteen to twenty-two below `u64::MAX`**
+/// **The seven not-passed words are the run from fifteen to twenty-two below `u64::MAX`, less the
+/// retired twenty**
 /// (milestone 52 (subshells without `fork`), ruled 2026-12-12 (UTC)): the word on either side is
 /// another refusal, the console's ([`isolated_child::SPAWN_NOT_IN_A_CHILD`]) above and none below,
 /// so a range that slipped by one would name the wrong authority, or none.
 #[test]
-fn the_not_passed_words_are_one_run_of_eight() {
+fn the_not_passed_words_are_one_run_of_seven_and_a_retired_hole() {
     use isolated_child::*;
     for word in [
         SPAWN_CLOCK_NOT_PASSED,
@@ -379,12 +362,15 @@ fn the_not_passed_words_are_one_run_of_eight() {
         SPAWN_CONFIGURATION_NOT_PASSED,
         SPAWN_ENTROPY_NOT_PASSED,
         SPAWN_NETWORK_NOT_PASSED,
-        SPAWN_JOB_BUDGET_NOT_PASSED,
         SPAWN_REBOOT_NOT_PASSED,
         SPAWN_SYNC_NOT_PASSED,
     ] {
         assert!(is_not_passed(word), "{word:#x}");
     }
+    assert!(
+        !is_not_passed(u64::MAX - 20),
+        "the retired word is never an answer"
+    );
     assert!(!is_not_passed(SPAWN_NOT_IN_A_CHILD));
     assert!(!is_not_passed(SPAWN_SYNC_NOT_PASSED - 1));
     assert!(!is_not_passed(0));
@@ -525,13 +511,13 @@ fn a_region_word_carries_its_label_and_nothing_else_is_one() {
     }
 }
 
-/// **A `--pass` list names a set of the eight authorities**, one bit each in the order the service
+/// **A `--pass` list names a set of the seven authorities**, one bit each in the order the service
 /// checks them, and anything else names none.
 #[test]
 fn a_pass_list_names_a_set_of_passable_authorities() {
     assert_eq!(pass_set(b"clock"), Some(1));
     assert_eq!(pass_set(b"clock,network"), Some(0b1_0001));
-    assert_eq!(pass_set(b"sync,clock"), Some(0b1000_0001));
+    assert_eq!(pass_set(b"sync,clock"), Some(0b100_0001));
     assert_eq!(pass_set(b"clock,clock"), Some(1));
     let mut all = [0_u8; 128];
     let mut len = 0;
@@ -551,6 +537,7 @@ fn a_pass_list_names_a_set_of_passable_authorities() {
         b",clock",
         b"clock,,sync",
         b"installer",
+        b"job_budget",
         b"console_input",
         b"machine_statistics",
         b"Clock",

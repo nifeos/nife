@@ -34,7 +34,7 @@ fn sgr_2_is_dim() {
 fn an_underline_is_drawn_on_the_underline_row() {
     let mut vt = Vt::new(10, 3);
     vt.feed(b"\x1b[4m ");
-    let (fg, bg) = vt.cell(0, 0).attr.colours();
+    let (fg, bg) = vt.cell(0, 0).attr.colors();
     assert_eq!(vt.pixel(0, UNDERLINE_ROW), fg);
     assert_eq!(vt.pixel(0, UNDERLINE_ROW - 1), bg);
     assert_eq!(vt.pixel(0, UNDERLINE_ROW + 1), bg);
@@ -58,7 +58,7 @@ fn a_scroll_reports_the_row_the_old_cursor_block_moved_to() {
 /// is the thing an SGR test should be about now that bold is a flag rather than a rewritten
 /// index.
 fn ink(t: &Vt, col: u32, row: u32) -> u32 {
-    t.cell(col, row).attr.colours().0
+    t.cell(col, row).attr.colors().0
 }
 
 fn vt(cols: u32, rows: u32) -> Vt {
@@ -179,7 +179,7 @@ fn erase_in_display_starts_from_where_the_cursor_actually_is() {
 /// turn something *off*. A terminal that only ever set attributes would pass every other test
 /// here and leave a line reversed forever.
 #[test]
-fn sgr_has_bright_colours_and_switches_that_turn_things_off() {
+fn sgr_has_bright_colors_and_switches_that_turn_things_off() {
     let mut t = vt(8, 1);
     t.feed(b"\x1b[92ma");
     assert_eq!(t.cell(0, 0).attr, attr(10, DEFAULT_BG));
@@ -187,13 +187,13 @@ fn sgr_has_bright_colours_and_switches_that_turn_things_off() {
     assert_eq!(
         ink(&t, 1, 0),
         PALETTE[10],
-        "bold on an already-bright colour is idempotent, not a toggle"
+        "bold on an already-bright color is idempotent, not a toggle"
     );
     t.feed(b"\x1b[22mc");
     assert_eq!(
         ink(&t, 2, 0),
         PALETTE[10],
-        "SGR 22 undoes bold, not a colour that was asked for bright"
+        "SGR 22 undoes bold, not a color that was asked for bright"
     );
     t.feed(b"\x1b[7;41md\x1b[27me\x1b[39mf\x1b[49mg");
     assert_eq!(t.cell(3, 0).attr, attr(10, 1).with(REVERSE, true));
@@ -443,17 +443,17 @@ fn erasing_keeps_the_current_background() {
     for c in 0..4 {
         assert_eq!(
             t.cell(c, 0).attr.bg(),
-            Colour::Indexed(4),
+            Color::Indexed(4),
             "column {c} lost its background"
         );
     }
     assert_eq!(t.cell(3, 0).ch, ' ');
 }
 
-/// SGR: the colours, the reverse flag, and the two rules a terminal actually needs. Bold is a
+/// SGR: the colors, the reverse flag, and the two rules a terminal actually needs. Bold is a
 /// face rather than a brighter foreground, and setting a color afterwards keeps it bold.
 #[test]
-fn sgr_sets_colour_bold_and_reverse() {
+fn sgr_sets_color_bold_and_reverse() {
     let mut t = vt(8, 1);
     t.feed(b"\x1b[31ma");
     assert_eq!(t.cell(0, 0).attr, attr(1, DEFAULT_BG));
@@ -468,7 +468,7 @@ fn sgr_sets_colour_bold_and_reverse() {
     assert_eq!(ink(&t, 2, 0), PALETTE[2]);
     assert!(
         t.cell(2, 0).attr.is_bold(),
-        "a new colour keeps the bold bit"
+        "a new color keeps the bold bit"
     );
     t.feed(b"\x1b[22md");
     assert_eq!(ink(&t, 3, 0), PALETTE[2]);
@@ -480,55 +480,51 @@ fn sgr_sets_colour_bold_and_reverse() {
     assert_eq!(t.cell(6, 0).attr, Attr::DEFAULT, "an empty SGR is a reset");
 }
 
-/// **Truecolour and the 256-colour form, as a program sends them**, including both in one
+/// **Truecolour and the 256-color form, as a program sends them**, including both in one
 /// sequence (ten parameters, past the old limit of four) and a rendition after them, which is
 /// the case that proves the extended forms consume exactly the parameters they name.
 #[test]
-fn sgr_takes_24_bit_and_256_colour_foregrounds_and_backgrounds() {
+fn sgr_takes_24_bit_and_256_color_foregrounds_and_backgrounds() {
     let mut t = vt(8, 1);
     t.feed(b"\x1b[38;2;181;137;0ma");
-    assert_eq!(t.cell(0, 0).attr.fg(), Colour::Rgb(181, 137, 0));
+    assert_eq!(t.cell(0, 0).attr.fg(), Color::Rgb(181, 137, 0));
     t.feed(b"\x1b[48;5;67mb");
-    assert_eq!(t.cell(1, 0).attr.bg(), Colour::Indexed(67));
+    assert_eq!(t.cell(1, 0).attr.bg(), Color::Indexed(67));
     assert_eq!(
         t.cell(1, 0).attr.fg(),
-        Colour::Rgb(181, 137, 0),
+        Color::Rgb(181, 137, 0),
         "the foreground stays"
     );
     t.feed(b"\x1b[0;38;5;196;48;2;0;43;54;4mc");
     let c = t.cell(2, 0).attr;
     assert_eq!(
         (c.fg(), c.bg()),
-        (Colour::Indexed(196), Colour::Rgb(0, 43, 54))
+        (Color::Indexed(196), Color::Rgb(0, 43, 54))
     );
     assert!(
         c.underline() == UNDERLINE_SINGLE,
-        "the rendition after two extended colours was lost"
+        "the rendition after two extended colors was lost"
     );
     // Bold does not change the color, here a 256-color one.
     t.feed(b"\x1b[1md");
-    assert_eq!(ink(&t, 3, 0), Colour::Indexed(196).resolve());
+    assert_eq!(ink(&t, 3, 0), Color::Indexed(196).resolve());
     // The bright backgrounds, which the one-byte rendition had no room for.
     t.feed(b"\x1b[0;104me");
-    assert_eq!(t.cell(4, 0).attr.bg(), Colour::Indexed(12));
+    assert_eq!(t.cell(4, 0).attr.bg(), Color::Indexed(12));
 }
 
-/// **A malformed extended colour ends the sequence's effect** rather than reading its missing
+/// **A malformed extended color ends the sequence's effect** rather than reading its missing
 /// components out of whatever follows: a `38;2` with one component, an out-of-range component,
-/// and an unknown colour space. What came *before* it in the same sequence still applies.
+/// and an unknown color space. What came *before* it in the same sequence still applies.
 #[test]
-fn a_malformed_extended_colour_is_not_half_applied() {
+fn a_malformed_extended_color_is_not_half_applied() {
     let mut t = vt(8, 1);
     t.feed(b"\x1b[31;38;2;10ma");
     assert_eq!(t.cell(0, 0).attr, attr(1, DEFAULT_BG), "missing components");
     t.feed(b"\x1b[0;38;2;10;300;10;4mb");
     assert_eq!(t.cell(1, 0).attr, Attr::DEFAULT, "a component past 255");
     t.feed(b"\x1b[38;3;1;2;3;4mc");
-    assert_eq!(
-        t.cell(2, 0).attr,
-        Attr::DEFAULT,
-        "colour space 3 is not one"
-    );
+    assert_eq!(t.cell(2, 0).attr, Attr::DEFAULT, "color space 3 is not one");
     t.feed(b"\x1b[38;5md");
     assert_eq!(
         t.cell(3, 0).attr,
@@ -546,7 +542,7 @@ fn underline_and_strikethrough_draw_a_full_width_line_on_their_rows() {
     let mut t = vt(4, 1);
     t.set_cursor_visible(false);
     t.feed(b"\x1b[4m \x1b[9m \x1b[24m \x1b[29m ");
-    let (fg, bg) = Attr::DEFAULT.colours();
+    let (fg, bg) = Attr::DEFAULT.colors();
     let row_of = |col: u32, gy: u32| -> std::vec::Vec<u32> {
         (0..crate::CELL_W)
             .map(|gx| t.pixel(col * crate::CELL_W + gx, gy))
@@ -577,32 +573,29 @@ fn underline_and_strikethrough_draw_a_full_width_line_on_their_rows() {
     assert_ne!(UNDERLINE_ROW, STRIKETHROUGH_ROW);
 }
 
-/// **Dim, invisible and the cursor, in the order [`Attr::colours`] documents.** Dim is the
+/// **Dim, invisible and the cursor, in the order [`Attr::colors`] documents.** Dim is the
 /// channel midpoint toward the background; invisible paints the text in the background; and the
 /// block cursor on a concealed cell still shows, which is what applying invisible last buys.
 #[test]
 fn dim_and_invisible_resolve_in_the_documented_order() {
-    let red_on_blue = Attr::new(Colour::Rgb(200, 0, 0), Colour::Rgb(0, 0, 100));
+    let red_on_blue = Attr::new(Color::Rgb(200, 0, 0), Color::Rgb(0, 0, 100));
+    assert_eq!(red_on_blue.with(DIM, true).colors(), (0x64_0032, 0x00_0064));
     assert_eq!(
-        red_on_blue.with(DIM, true).colours(),
-        (0x64_0032, 0x00_0064)
-    );
-    assert_eq!(
-        red_on_blue.with(INVISIBLE, true).colours(),
+        red_on_blue.with(INVISIBLE, true).colors(),
         (0x00_0064, 0x00_0064)
     );
     assert_eq!(
         red_on_blue
             .with(INVISIBLE, true)
             .with(REVERSE, true)
-            .colours(),
+            .colors(),
         (0xc8_0000, 0xc8_0000),
         "reversed and concealed is a solid block of the old foreground"
     );
 
     let mut t = vt(4, 1);
     t.feed(b"\x1b[8mA\x1b[28mB\x1b[8m");
-    let (fg, bg) = Attr::DEFAULT.colours();
+    let (fg, bg) = Attr::DEFAULT.colors();
     let ink_in = |col: u32| {
         (0..crate::CELL_W * crate::CELL_H).any(|i| {
             let (gx, gy) = (i % crate::CELL_W, i / crate::CELL_W);
@@ -689,8 +682,8 @@ fn an_unknown_sequence_leaves_nothing_on_the_screen() {
 #[test]
 fn the_cursor_is_painted_and_therefore_damages() {
     let mut t = vt(4, 2);
-    let (fg, bg) = Attr::DEFAULT.colours();
-    // Under the cursor, a blank cell shows the *background* colour as its ink field.
+    let (fg, bg) = Attr::DEFAULT.colors();
+    // Under the cursor, a blank cell shows the *background* color as its ink field.
     assert_eq!(t.pixel(0, 0), fg, "the block cursor should invert its cell");
     assert_eq!(t.pixel(crate::CELL_W, 0), bg, "and only its own cell");
 
@@ -861,12 +854,12 @@ fn the_demo_script_produces_a_picture_worth_checking() {
         .collect();
     assert!(
         attrs.iter().any(|a| *a != Attr::DEFAULT),
-        "the script never changes rendition: the colour path is untested on the machine",
+        "the script never changes rendition: the color path is untested on the machine",
     );
-    // A 24-bit colour and a line rendition reach the machine only if the script carries them.
+    // A 24-bit color and a line rendition reach the machine only if the script carries them.
     assert!(
-        attrs.iter().any(|a| matches!(a.fg(), Colour::Rgb(..))),
-        "the script has no 24-bit colour: truecolour is untested on the machine",
+        attrs.iter().any(|a| matches!(a.fg(), Color::Rgb(..))),
+        "the script has no 24-bit color: truecolour is untested on the machine",
     );
     assert!(
         attrs.iter().any(|a| a.underline() != UNDERLINE_NONE),
@@ -1346,17 +1339,14 @@ fn sgr_reads_the_colon_forms_italic_and_underline_styles_and_color() {
     t.feed(b"\x1b[4:0;58;5;9mc");
     let c = t.cell(2, 0).attr;
     assert_eq!(c.underline(), UNDERLINE_NONE);
-    assert_eq!(c.ul, Some(Colour::Indexed(9)));
+    assert_eq!(c.ul, Some(Color::Indexed(9)));
     t.feed(b"\x1b[58:2::1:2:3;4:5md");
-    assert_eq!(t.cell(3, 0).attr.ul, Some(Colour::Rgb(1, 2, 3)));
+    assert_eq!(t.cell(3, 0).attr.ul, Some(Color::Rgb(1, 2, 3)));
     assert_eq!(t.cell(3, 0).attr.underline(), UNDERLINE_DASHED);
     t.feed(b"\x1b[59;38:2:4:5:6;48:5:17;4:4me");
     let e = t.cell(4, 0).attr;
     assert_eq!(e.ul, None);
-    assert_eq!(
-        (e.fg(), e.bg()),
-        (Colour::Rgb(4, 5, 6), Colour::Indexed(17))
-    );
+    assert_eq!((e.fg(), e.bg()), (Color::Rgb(4, 5, 6), Color::Indexed(17)));
     assert_eq!(e.underline(), UNDERLINE_DOTTED);
     t.feed(b"\x1b[0;1:5;31mf");
     let f = t.cell(5, 0).attr;
@@ -1381,7 +1371,7 @@ fn bold_and_italic_draw_the_atlas_faces() {
     let mut t = vt(4, 1);
     t.set_cursor_visible(false);
     t.feed(b"R\x1b[1mR\x1b[22;3mR\x1b[1mR");
-    let (fg, bg) = Attr::DEFAULT.colours();
+    let (fg, bg) = Attr::DEFAULT.colors();
     let faces = [
         &glyph_atlas::REGULAR,
         &glyph_atlas::BOLD,
@@ -1416,12 +1406,12 @@ fn bold_and_italic_draw_the_atlas_faces() {
 /// their rows, curly as a wave, dotted and dashed as runs that carry across the cell boundary,
 /// and SGR 58's color where it is set. Read from a blank cell, so every inked pixel is the line's.
 #[test]
-fn each_underline_style_draws_its_own_line_in_its_own_colour() {
+fn each_underline_style_draws_its_own_line_in_its_own_color() {
     let ink_rows = |seq: &[u8]| -> Vec<(u32, u32)> {
         let mut t = vt(2, 1);
         t.set_cursor_visible(false);
         t.feed(seq);
-        let (_, bg) = Attr::DEFAULT.colours();
+        let (_, bg) = Attr::DEFAULT.colors();
         (0..crate::CELL_H)
             .flat_map(|y| (0..2 * crate::CELL_W).map(move |x| (x, y)))
             .filter(|&(x, y)| t.pixel(x, y) != bg)
@@ -1455,8 +1445,8 @@ fn each_underline_style_draws_its_own_line_in_its_own_colour() {
     t.feed(b"\x1b[4;58;2;250;0;0m ");
     assert_eq!(t.pixel(0, u), 0x00fa_0000);
     t.feed(b"\r\x1b[59m ");
-    assert_eq!(t.pixel(0, u), Attr::DEFAULT.colours().0);
+    assert_eq!(t.pixel(0, u), Attr::DEFAULT.colors().0);
     // Concealed text hides its underline too, its own color included.
     t.feed(b"\r\x1b[8;58;2;250;0;0m ");
-    assert_eq!(t.pixel(0, u), Attr::DEFAULT.colours().1);
+    assert_eq!(t.pixel(0, u), Attr::DEFAULT.colors().1);
 }

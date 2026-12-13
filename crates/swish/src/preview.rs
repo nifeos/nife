@@ -552,7 +552,7 @@ fn write_resolver_row(
     out(b"                              held only on a boot whose lease named a name server\n");
 }
 
-/// The machine-level grants: the statistics page, the budget view, reboot, sync, the installer
+/// The machine-level grants: the statistics page, reboot, sync, the installer
 /// and the catalog (`nifeos/record:notes/shell/caps-preview.md`). `m` is the manifest the progenitor endows from.
 fn write_machine_rows(m: &moho_abi::grant::Manifest, out: &mut dyn FnMut(&[u8])) {
     // `m`, not `e.manifest`: a stage's manifest is narrowed by its verb before it is printed.
@@ -560,10 +560,6 @@ fn write_machine_rows(m: &moho_abi::grant::Manifest, out: &mut dyn FnMut(&[u8]))
         out(b"    cap 11 frame     machine  read-only. memory, run queue, interrupts, context\n");
         out(b"                              switches and busy time for the whole machine.\n");
         out(b"                              granted by default; the machine's owner can withhold it\n");
-    }
-    if m.job_budget {
-        out(b"    cap 12 region    share    ENUMERATE. this shell's job budget: how much is spent\n");
-        out(b"                              and on what. it cannot spend, split or destroy it\n");
     }
     // The reboot and sync rows come together (milestone 805 (`reboot` at the prompt)).
     if m.reboot {

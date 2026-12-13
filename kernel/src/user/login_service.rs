@@ -91,7 +91,7 @@ pub const F_TERM_WORKS: u64 = 1 << 8;
 pub const F_RUN_UNVOUCHED_NOT_GRANTABLE: u64 = 1 << 9;
 /// The sixth capability delivered [`RUN_UNVOUCHED_MAGIC`]. Set only by [`PRESENT_RUN_UNVOUCHED`].
 pub const F_RUN_UNVOUCHED_WORKS: u64 = 1 << 10;
-/// `OK` announced a sixth capability. Set by every behaviour that was sent one.
+/// `OK` announced a sixth capability. Set by every behavior that was sent one.
 pub const F_RUN_UNVOUCHED_ANNOUNCED: u64 = 1 << 11;
 /// The budget's `DESTROY` was refused `WrongState` while a pending-job child lived.
 pub const F_LOGOUT_REFUSED_WHILE_PENDING: u64 = 1 << 12;
@@ -438,11 +438,11 @@ fn grant_named_slots(tid: crate::thread::ThreadId) -> RendezvousId {
 pub fn client(
     image: &'static [u8],
     w: &Wiring,
-    behaviour: u64,
+    behavior: u64,
     identity: u64,
     secret: u64,
 ) -> [u64; 5] {
-    wait_client(spawn_client(image, w, behaviour, identity, secret))
+    wait_client(spawn_client(image, w, behavior, identity, secret))
 }
 
 /// One `login_test_client` run in flight: where its report arrives, and what [`wait_client`]
@@ -453,7 +453,7 @@ pub struct ClientRun {
     scratch: u64,
 }
 
-/// Spawn one `login_test_client` run at `behaviour` and return without waiting for it; pair with
+/// Spawn one `login_test_client` run at `behavior` and return without waiting for it; pair with
 /// [`wait_client`]. Two runs spawned this way reach the front door concurrently.
 ///
 /// `identity` and `secret` are `credential_contract::fixture` indices, separate so they compose:
@@ -461,7 +461,7 @@ pub struct ClientRun {
 pub fn spawn_client(
     image: &'static [u8],
     w: &Wiring,
-    behaviour: u64,
+    behavior: u64,
     identity: u64,
     secret: u64,
 ) -> ClientRun {
@@ -478,7 +478,7 @@ pub fn spawn_client(
         run(
             image,
             Spawn {
-                arg0: behaviour,
+                arg0: behavior,
                 arg1: identity,
                 arg2: secret,
                 grants: &[

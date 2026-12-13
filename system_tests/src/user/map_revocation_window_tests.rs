@@ -318,7 +318,7 @@ fn a_sweep_inside_a_map_into_leaves_no_mapping() {
 #[test_case]
 fn a_destroy_inside_a_memory_region_map_leaves_no_mapping() {
     static REPORT: Report = Report::new();
-    static NEIGHBOUR: AtomicU64 = AtomicU64::new(0);
+    static NEIGHBOR: AtomicU64 = AtomicU64::new(0);
 
     let region = crate::memory_region::create(4).expect("no region");
     let tables = crate::memory_region::create(8).expect("no page-table region");
@@ -330,7 +330,7 @@ fn a_destroy_inside_a_memory_region_map_leaves_no_mapping() {
             .expect("grant the tables");
         let region_slot = sched::grant(crate::capability_object::memory_region_capability(region))
             .expect("grant the region");
-        NEIGHBOUR.store(
+        NEIGHBOR.store(
             encode(call(
                 tables_slot,
                 moho_abi::memory_region::MAP,
@@ -373,7 +373,7 @@ fn a_destroy_inside_a_memory_region_map_leaves_no_mapping() {
         "the mapper never reached the seam, so no DESTROY landed inside its MAP",
     );
     assert_eq!(
-        NEIGHBOUR.load(Ordering::SeqCst),
+        NEIGHBOR.load(Ordering::SeqCst),
         0,
         "the page beside VA did not map, so the region under test would pay for page tables too",
     );

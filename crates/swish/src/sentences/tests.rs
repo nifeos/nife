@@ -159,7 +159,6 @@ fn a_refusal_in_a_child_names_what_was_not_passed() {
         ),
         (spawn_protocol::SPAWN_ENTROPY_NOT_PASSED, "entropy"),
         (spawn_protocol::SPAWN_NETWORK_NOT_PASSED, "network"),
-        (spawn_protocol::SPAWN_JOB_BUDGET_NOT_PASSED, "job budget"),
         (spawn_protocol::SPAWN_REBOOT_NOT_PASSED, "reboot"),
         (spawn_protocol::SPAWN_SYNC_NOT_PASSED, "sync"),
     ] {

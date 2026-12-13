@@ -10,7 +10,7 @@
 //! Name: provisional (the lane for milestone 23, 2026-10-19 UTC), for this module and every item
 //! in it. calef names things.
 
-use crate::cell::{Attr, Cell, Colour};
+use crate::cell::{Attr, Cell, Color};
 use crate::geometry::{MAXIMUM_CELLS, SCROLLBACK_CELLS};
 use crate::vt::MAXIMUM_PARAMS;
 
@@ -77,23 +77,23 @@ pub(crate) const KNOWN_ATTR_FLAGS_1: u32 = 0x3f;
 /// The most underline styles `Attr` defines: `0` none through `5` dashed.
 pub(crate) const MAXIMUM_UNDERLINE_STYLE: u32 = 5;
 
-pub(crate) const fn color_word(c: Colour) -> u32 {
+pub(crate) const fn color_word(c: Color) -> u32 {
     match c {
-        Colour::Indexed(i) => i as u32,
-        Colour::Rgb(r, g, b) => 1 << 24 | (r as u32) << 16 | (g as u32) << 8 | b as u32,
+        Color::Indexed(i) => i as u32,
+        Color::Rgb(r, g, b) => 1 << 24 | (r as u32) << 16 | (g as u32) << 8 | b as u32,
     }
 }
 
-pub(crate) const fn word_color(w: u32) -> Option<Colour> {
+pub(crate) const fn word_color(w: u32) -> Option<Color> {
     match w >> 24 {
-        0 if w <= 0xff => Some(Colour::Indexed(w as u8)),
-        1 => Some(Colour::Rgb((w >> 16) as u8, (w >> 8) as u8, w as u8)),
+        0 if w <= 0xff => Some(Color::Indexed(w as u8)),
+        1 => Some(Color::Rgb((w >> 16) as u8, (w >> 8) as u8, w as u8)),
         _ => None,
     }
 }
 
 /// An underline color's word: [`color_word`]'s, or kind `2` for none.
-pub(crate) const fn underline_word(c: Option<Colour>) -> u32 {
+pub(crate) const fn underline_word(c: Option<Color>) -> u32 {
     match c {
         Some(c) => color_word(c),
         None => 2 << 24,
@@ -101,7 +101,7 @@ pub(crate) const fn underline_word(c: Option<Colour>) -> u32 {
 }
 
 /// [`underline_word`] read back: `Some(None)` for kind `2`, `None` for a word no build writes.
-pub(crate) const fn word_underline(w: u32) -> Option<Option<Colour>> {
+pub(crate) const fn word_underline(w: u32) -> Option<Option<Color>> {
     if w == 2 << 24 {
         return Some(None);
     }

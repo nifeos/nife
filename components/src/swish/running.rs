@@ -1214,11 +1214,6 @@ pub(super) fn spawn(program: Program, e: Endowment, argv: Option<Argv>, hold: Op
             m.exit,
             rights::READ | rights::WRITE | rights::GRANT | rights::ENUMERATE,
         );
-        // And, for a program that declares a share view, this shell's budget narrowed to the right
-        // to enumerate it: `free` and `slabtop` then describe where the job's memory is.
-        if spawn_protocol::held_shares(program) {
-            delegate(BUDGET, rights::ENUMERATE | rights::GRANT);
-        }
     }
 
     // The progenitor narrows the budget to `SPEND_ONLY` in the child.
@@ -1233,6 +1228,7 @@ pub(super) fn spawn(program: Program, e: Endowment, argv: Option<Argv>, hold: Op
         }
     }
     delegate_machine_page(machine_wiring(&e));
+    delegate_ledger_page(passes_ledger_page(program));
 
     // One reader, one word: a real program's answer, or the progenitor's spawn-failed sentinel. A program
     // whose manifest says it writes **bytes** is the exception: its answer is a stream, so it is
@@ -1373,6 +1369,8 @@ fn plain_request(
             held: held.is_some(),
             // A program line never asks for an isolated child; only `swish -c` does.
             shell_child: false,
+            // Passed by the pass list, whatever the manifest declares (fork 9a).
+            ledger: passes_ledger_page(program),
         },
     )
 }

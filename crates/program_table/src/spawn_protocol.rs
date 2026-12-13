@@ -31,12 +31,14 @@ pub use crate::isolated_child::{
     SHELL_CHILD_ROLE, SHELL_CHILD_SLOTS, SHELL_CHILD_STARTED, SHELL_REQUEST_BADGE,
     SHELL_STATUS_BADGE, SPAWN_CHILD_BELOW_ROOT, SPAWN_CLOCK_NOT_PASSED,
     SPAWN_CONFIGURATION_NOT_PASSED, SPAWN_DOMAIN_NOT_PASSED, SPAWN_ENTROPY_NOT_PASSED,
-    SPAWN_JOB_BUDGET_NOT_PASSED, SPAWN_NETWORK_NOT_PASSED, SPAWN_NOT_IN_A_CHILD,
-    SPAWN_REBOOT_NOT_PASSED, SPAWN_SYNC_NOT_PASSED, ShellChildSlots, fits_in_isolated_child,
-    is_not_passed, is_shell_child_answer, pass_bit, pass_set, refuses_the_owners_console,
-    shell_child_region_label, shell_child_region_word, shell_request_badge, shell_request_label,
-    shell_status_badge, shell_status_label,
+    SPAWN_NETWORK_NOT_PASSED, SPAWN_NOT_IN_A_CHILD, SPAWN_REBOOT_NOT_PASSED, SPAWN_SYNC_NOT_PASSED,
+    ShellChildSlots, fits_in_isolated_child, is_not_passed, is_shell_child_answer, pass_bit,
+    pass_set, refuses_the_owners_console, shell_child_region_label, shell_child_region_word,
+    shell_request_badge, shell_request_label, shell_status_badge, shell_status_label,
 };
+/// **The session ledger page's slots**, which live in [`crate::ledger_page`] and are re-exported here so
+/// a caller reads the protocol in one place, as it does [`crate::isolated_child`]'s words.
+pub use crate::ledger_page;
 /// **The region request and its ceiling refusal**: [`region_request`](crate::region_request) is
 /// where they live, and every public name is re-exported here so a caller reads the protocol in one
 /// place.
@@ -160,7 +162,7 @@ const RUN_UNVOUCHED_BIT: u64 = 1 << 41;
 /// Name: ratified 2026-10-18.
 const PROGRAM_ARGUMENTS_BIT: u64 = 1 << 42;
 /// **The machine statistics page follows as one `SEND_CAPABILITY`, after every other delegated
-/// capability** (milestone 126 (the `procps` package), DECISIONS §225 (`free` sees the machine and
+/// capability but [`LEDGER_BIT`]'s** (milestone 126 (the `procps` package), DECISIONS §225 (`free` sees the machine and
 /// your share)). Set by a shell that holds the page at [`MACHINE_PAGE_SLOT`] when the program's
 /// manifest declares `machine_statistics`; the progenitor maps it read-only into the child and places it at
 /// `crate::MACHINE_SLOT`, then deletes its copy.
@@ -230,6 +232,16 @@ const RELEASE_BIT: u64 = 1 << 48;
 ///
 /// Name: provisional.
 const SHELL_CHILD_BIT: u64 = 1 << 49;
+
+/// **The session ledger page follows as one `SEND_CAPABILITY`, after every other delegated
+/// capability, the machine statistics page included** (nifeos/nife#4824, fork 9a ruled D on 2026-12-13 (UTC)). Set by a shell that holds its
+/// session's page ([`ledger_page::SHELL_SLOT`], or `SHELL_CHILD_SLOTS.ledger` in an isolated child)
+/// for a program on its pass list, never from the program's manifest: the spawner decides what it
+/// passes. The progenitor places it at [`ledger_page::SLOT`] with `READ` alone and maps it read-only
+/// at `ledger_page_contract::PAGE_VIRTUAL_ADDRESS`, then deletes its copy.
+///
+/// Name: provisional, minted 2026-12-13 (UTC) by lane/session-ledger-page.
+const LEDGER_BIT: u64 = 1 << 50;
 
 /// **Where a session holds the machine statistics page** (milestone 126, DECISIONS §225): `READ |
 /// GRANT`, so it can delegate it with `MACHINE_BIT` and not write it. A named slot probed at
@@ -875,7 +887,7 @@ pub struct Wiring {
     /// **The directory grant is a set of names**, on the grant page (milestone 205). See
     /// `NAMESET_BIT`.
     pub nameset: bool,
-    /// **The machine statistics page follows as the last delegated capability** (milestone 126).
+    /// **The machine statistics page follows the other delegated capabilities** (milestone 126).
     /// See `MACHINE_BIT`.
     pub machine: bool,
     /// **This is a graphical terminal launch, and no capability follows** (milestone 632
@@ -892,6 +904,9 @@ pub struct Wiring {
     /// budget is the last delegated capability, and [`SHELL_CHILD_SLOTS`] says what it is given.
     /// See `SHELL_CHILD_BIT`.
     pub shell_child: bool,
+    /// **The session ledger page follows as the last delegated capability** (fork 9a), after the machine page. See
+    /// `LEDGER_BIT`.
+    pub ledger: bool,
 }
 
 /// Build the three request words from a resolved endowment's parts.
@@ -945,6 +960,9 @@ pub fn request(program_id: u64, arg: u64, mem_pages: u64, w: Wiring) -> (u64, u6
     if w.shell_child {
         w2 |= SHELL_CHILD_BIT;
     }
+    if w.ledger {
+        w2 |= LEDGER_BIT;
+    }
     (program_id, arg, w2)
 }
 
@@ -968,19 +986,8 @@ pub fn wiring(w2: u64) -> Wiring {
         keyboard: w2 & KEYBOARD_BIT != 0,
         held: w2 & HELD_BIT != 0,
         shell_child: w2 & SHELL_CHILD_BIT != 0,
+        ledger: w2 & LEDGER_BIT != 0,
     }
-}
-
-/// **Whether a held job is also sent a view of the shell's budget** (milestone 933): when its
-/// program declares [`Manifest::job_budget`](crate::Manifest::job_budget), the third capability of the
-/// held group is the shell's budget narrowed to `ENUMERATE`, which becomes the job's share view
-/// (`free`'s `Yours:`) in place of the progenitor's pool. Both sides ask this one function, so the
-/// shell never sends a capability the progenitor does not read.
-///
-/// Name: provisional, minted 2026-10-27 (UTC) by lane milestone/933-every-job-built-like-a-supervised-job.
-#[must_use]
-pub const fn held_shares(program: crate::Program) -> bool {
-    program.manifest().job_budget
 }
 
 /// **The "release" request for job `label`** (`RELEASE_BIT`): the three words the shell sends
@@ -1662,7 +1669,7 @@ mod tests {
         assert_eq!(memory_grant_pages(w2), 0);
     }
 
-    /// **The fourteen flags are independent of each other and of the page count** (milestone 50 (pipes
+    /// **The seventeen flags are independent of each other and of the page count** (milestone 50 (pipes
     /// and redirection), §67 (a program's second stream is a declaration)'s fourth, milestone 31 (a
     /// capability shell) phase 3's fifth, DECISIONS §106 (the `terminal_sink_caretaker` narrowing)'s
     /// sixth, milestone 154 (a process that holds two directory capabilities)'s seventh, §219's
@@ -1673,7 +1680,7 @@ mod tests {
     /// progenitor take a capability for a data word (or the reverse) and hang rather than fail.
     #[test]
     fn the_wiring_flags_do_not_collide() {
-        for m in 0u32..1 << 16 {
+        for m in 0u32..1 << 17 {
             let b = |i: u32| m & (1 << i) != 0;
             let w = Wiring {
                 interruptible: b(0),
@@ -1692,6 +1699,7 @@ mod tests {
                 keyboard: b(13),
                 held: b(14),
                 shell_child: b(15),
+                ledger: b(16),
             };
             let (_, _, w2) = request(3, 0, 64, w);
             assert_eq!(wiring(w2), w, "{w:?}");
@@ -1758,6 +1766,7 @@ mod tests {
             keyboard: true,
             held: true,
             shell_child: true,
+            ledger: true,
         };
         let (_, w1, w2) = request(3, 2, 64, all);
         assert_eq!(released_label(3, w2), None, "a spawn is never a release");
@@ -1912,7 +1921,6 @@ mod tests {
             SPAWN_CONFIGURATION_NOT_PASSED,
             SPAWN_ENTROPY_NOT_PASSED,
             SPAWN_NETWORK_NOT_PASSED,
-            SPAWN_JOB_BUDGET_NOT_PASSED,
             SPAWN_REBOOT_NOT_PASSED,
             SPAWN_SYNC_NOT_PASSED,
         ];

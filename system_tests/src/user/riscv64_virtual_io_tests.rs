@@ -532,13 +532,13 @@ fn a_client_echoes_over_tcp_through_the_socket_contract() {
 /// (milestone 198 (a package manager) rung 3a): `uptime 0.1.0 riscv64`, genuine then tampered.
 #[test_case]
 fn a_package_fetched_over_http_is_accepted_only_by_the_image_digest() {
-    let catalogue = program(package_archive::CATALOG)
-        .expect("no package catalogue in the initial ramdisk: the archive build packs one");
+    let catalog = program(package_archive::CATALOG)
+        .expect("no package catalog in the initial ramdisk: the archive build packs one");
     let Some((report, net)) = virtual_io_service::start_package_fetch(
         net_stack_image(),
         NET_TEST_HTTP_PACKAGE,
-        catalogue.len() as u64,
-        catalogue,
+        catalog.len() as u64,
+        catalog,
     ) else {
         crate::testing::skip!("no virtio-net device attached");
     };
@@ -546,7 +546,7 @@ fn a_package_fetched_over_http_is_accepted_only_by_the_image_digest() {
     assert_eq!(
         genuine, NET_CLIENT_OK,
         "the package fetched over HTTP was not accepted (client code {genuine:#x}; \
-         {NET_CLIENT_DIGEST_REFUSED} means its digest disagreed with the image's catalogue)",
+         {NET_CLIENT_DIGEST_REFUSED} means its digest disagreed with the image's catalog)",
     );
     assert_eq!(
         tampered, NET_CLIENT_DIGEST_REFUSED,

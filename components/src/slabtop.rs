@@ -1,7 +1,7 @@
-//! **`slabtop`: where this prompt's job budget went, by kind of kernel object** (milestone 126 (the `procps` package),
+//! **`slabtop`: where this session's memory went, by kind of kernel object** (milestone 126 (the `procps` package),
 //! DECISIONS §225 (`free` sees the machine and your share), `crates/slabtop`).
 //!
-//! Six `MemoryRegion::USAGE` questions about one budget, and a table. Why this is what `slabtop`
+//! One read of the session's ledger page, and a table. Why this is what `slabtop`
 //! became on a kernel with no slab is `crates/slabtop`'s module docs.
 
 //! # Capability contract
@@ -10,15 +10,15 @@
 //! |---|---|---|
 //! | 0 | the output sink, `WRITE` | where the table goes |
 //! | 8 | the diagnostics sink, `WRITE` | where a refusal is said |
-//! | 12 | this prompt's job budget, `ENUMERATE` | every figure; it cannot spend, split or destroy |
+//! | 19 (`program_table::ledger_page::SLOT`) | this session's ledger page, `READ`, mapped read-only at `ledger_page_contract::PAGE_VIRTUAL_ADDRESS` | every figure; it holds no authority over the budget it describes |
 //!
-//! No machine page, which is the difference from `free`: this program describes a budget, not a
+//! No machine page, which is the difference from `free`: this program describes a session, not a
 //! machine.
 
 //! # EXAMPLES
 //! ```text
 //! $ slabtop
-//! job budget: 80 of 512 pages spent
+//! session: 80 of 512 pages spent
 //!    PAGES      KIB  SPENT ON
 //!       60      240  frames
 //!        4       16  threads
@@ -39,12 +39,11 @@
 #![allow(missing_docs)]
 #![no_main]
 
-use slabtop::Spending;
-use user_mode_runtime::{exit, is_granted, memory_region_usage, send};
+use program_table::ledger_page;
+use user_mode_runtime::{exit, is_granted, send};
 
 const REPORT: u64 = 0;
 const DIAG_SLOT: u64 = moho_abi::grant::DIAGNOSTICS_SLOT;
-const SHARE_SLOT: u64 = moho_abi::grant::SHARE_SLOT;
 
 // **The interfaces it links, and the version of each** (milestone 956 (the linked interfaces carry
 // checkable versions)): the progenitor refuses these bytes when their ABI entry is not the version
@@ -75,8 +74,16 @@ moho_abi::carry_interfaces!(&[
         version: moho_abi::entropy::VERSION
     },
     moho_abi::interfaces_note::DeclaredInterface {
+        id: moho_abi::file_system::INTERFACE_ID,
+        version: moho_abi::file_system::VERSION
+    },
+    moho_abi::interfaces_note::DeclaredInterface {
         id: moho_abi::grant::INTERFACE_ID,
         version: moho_abi::grant::VERSION
+    },
+    moho_abi::interfaces_note::DeclaredInterface {
+        id: moho_abi::program_argument::INTERFACE_ID,
+        version: moho_abi::program_argument::VERSION
     },
     moho_abi::interfaces_note::DeclaredInterface {
         id: moho_abi::socket::INTERFACE_ID,
@@ -90,6 +97,10 @@ moho_abi::carry_interfaces!(&[
         id: moho_abi::interfaces_note::INTERFACE_ID,
         version: moho_abi::interfaces_note::VERSION
     },
+    moho_abi::interfaces_note::DeclaredInterface {
+        id: ledger_page_contract::INTERFACE_ID,
+        version: ledger_page_contract::VERSION
+    },
 ]);
 
 user_mode_runtime::program_entry!(start);
@@ -97,21 +108,18 @@ user_mode_runtime::program_entry!(start);
 fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
     let has_diag = is_granted(DIAG_SLOT);
     let diag = if has_diag { DIAG_SLOT } else { REPORT };
-    let found = if is_granted(SHARE_SLOT) {
-        read().map_err(Some)
+    let found = if is_granted(ledger_page::SLOT) {
+        // SAFETY: the capability at `ledger_page::SLOT` is placed only alongside a read-only mapping
+        // of the same frame at `ledger_page_contract::PAGE_VIRTUAL_ADDRESS` (`system_initializer`'s spawn service does both
+        // from the one page the shell passed), and that mapping lives as long as this process.
+        unsafe { ledger_page_contract::read_mapped() }.map_err(|_| Some(()))
     } else {
         Err(None)
     };
     match found {
         Ok(_) => {}
-        Err(None) => write_on(
-            diag,
-            b"slabtop: this process holds no view of a job budget\n",
-        ),
-        Err(Some(_)) => write_on(
-            diag,
-            b"slabtop: the kernel refused to say what the job budget spent\n",
-        ),
+        Err(None) => write_on(diag, slabtop::NO_PAGE_SENTENCE),
+        Err(Some(())) => write_on(diag, slabtop::UNREADABLE_SENTENCE),
     }
     if has_diag {
         send(DIAG_SLOT, moho_abi::byte_sink::end_of_stream(), 0, 0);
@@ -121,23 +129,6 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
     }
     send(REPORT, moho_abi::byte_sink::end_of_stream(), 0, 0);
     exit();
-}
-
-/// Every figure the table needs, or the first refusal.
-fn read() -> Result<Spending, i64> {
-    Ok(Spending {
-        pages: usage(moho_abi::usage::SIZE_PAGES)?,
-        committed: usage(moho_abi::usage::COMMITTED)?,
-        frames: usage(moho_abi::usage::FRAMES)?,
-        threads: usage(moho_abi::usage::THREADS)?,
-        address_spaces: usage(moho_abi::usage::ADDRESS_SPACES)?,
-        rendezvous: usage(moho_abi::usage::RENDEZVOUS)?,
-    })
-}
-
-fn usage(record: u64) -> Result<u64, i64> {
-    let r = memory_region_usage(SHARE_SLOT, record);
-    if r < 0 { Err(r) } else { Ok(r as u64) }
 }
 
 /// Write bytes to an endpoint under the sink contract, sixteen at a time.

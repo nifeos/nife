@@ -94,6 +94,21 @@ fn start(role: u64, arg: u64, clock: u64) -> ! {
         user_mode_runtime::is_granted(spawn_protocol::SHELL_WAKE_SLOT),
         core::sync::atomic::Ordering::Relaxed,
     );
+    // The session ledger page's slot, which is the role's: an isolated child's table is laid out
+    // from 0 by `SHELL_CHILD_SLOTS`, the boot shell's has the named slot. See [`HOLDS_LEDGER_PAGE`].
+    let ledger_slot = if role == ROLE_CHILD {
+        spawn_protocol::SHELL_CHILD_SLOTS.ledger
+    } else {
+        spawn_protocol::ledger_page::SHELL_SLOT
+    };
+    HOLDS_LEDGER_PAGE.store(
+        if user_mode_runtime::is_granted(ledger_slot) {
+            ledger_slot
+        } else {
+            NO_LEDGER_PAGE
+        },
+        core::sync::atomic::Ordering::Relaxed,
+    );
     // After the probes, which must see the table as its builder left it. The two witness roles
     // hold no budget at slot 3.
     if !matches!(role, ROLE_NAVIGATE | ROLE_GLOB) {

@@ -566,7 +566,7 @@ const NET_CLIENT_BUDGET_PAGES: u64 = 16;
 const NET_CLIENT_STACK_PAGES: u64 = 6;
 
 /// The most pages of read-only blob a stack client can be handed (see
-/// `NET_CLIENT_CATALOGUE_VA`). One catalog line is about 93 bytes with its `sha256:` label, so one
+/// `NET_CLIENT_CATALOG_VA`). One catalog line is about 93 bytes with its `sha256:` label, so one
 /// page is some forty packages.
 const NET_CLIENT_BLOB_PAGES: u64 = 1;
 
@@ -589,10 +589,10 @@ pub fn start_net_stack(
 }
 
 /// Where a stack client finds a read-only blob its spawner handed it, when there is one. Must match
-/// `components/src/socket_test_client.rs`'s `CATALOGUE_VA`. The one blob is the image's package
-/// catalogue (`package_archive::CATALOG`), handed over as the progenitor's `ChildEndowment::blobs`
+/// `components/src/socket_test_client.rs`'s `CATALOG_VA`. The one blob is the image's package
+/// catalog (`package_archive::CATALOG`), handed over as the progenitor's `ChildEndowment::blobs`
 /// does for `login`.
-const NET_CLIENT_CATALOGUE_VA: u64 = moho_abi::layout::PAIR_PAGES
+const NET_CLIENT_CATALOG_VA: u64 = moho_abi::layout::PAIR_PAGES
     .page(memory_address_kinds::VirtualCpuAddress::new(
         0x0000_0000_00C0_0000,
     ))
@@ -600,16 +600,16 @@ const NET_CLIENT_CATALOGUE_VA: u64 = moho_abi::layout::PAIR_PAGES
     .get();
 
 /// Spawn the net server and a client that fetches a package over plain HTTP from the runners'
-/// package peer, checks it against `catalogue` (mapped into the client read-only), then fetches the
+/// package peer, checks it against `catalog` (mapped into the client read-only), then fetches the
 /// peer's tampered copy and must refuse it. `cli_arg` is the client's selector and `arg1` the
-/// catalogue's length; the two verdicts come back as the report's first two words.
+/// catalog's length; the two verdicts come back as the report's first two words.
 pub fn start_package_fetch(
     image: &'static [u8],
     cli_arg: u64,
     arg1: u64,
-    catalogue: &'static [u8],
+    catalog: &'static [u8],
 ) -> Option<(RendezvousId, Holding)> {
-    start_net_stack_with(image, cli_arg, arg1, Some(catalogue), false, NO_PORTS)
+    start_net_stack_with(image, cli_arg, arg1, Some(catalog), false, NO_PORTS)
 }
 
 fn start_net_stack_with(
@@ -639,7 +639,7 @@ fn start_net_stack_with(
 ///
 /// The client holds WRITE on `stack`, its own untyped, a report endpoint and
 /// [`NET_CLIENT_STACK_PAGES`] extra stack pages, and no heap; `blob`, if any, is mapped read-only at
-/// [`NET_CLIENT_CATALOGUE_VA`]. `arg0` and `arg1` mean whatever the client's `_start` says. Its
+/// [`NET_CLIENT_CATALOG_VA`]. `arg0` and `arg1` mean whatever the client's `_start` says. Its
 /// thread and regions are added to `held`, so one `release` ends the whole service.
 pub(super) fn spawn_stack_client(
     image: &'static [u8],
@@ -698,7 +698,7 @@ pub(super) fn spawn_stack_client(
                 );
             }
             maps[n_maps] = Mapping {
-                va: NET_CLIENT_CATALOGUE_VA + k as u64 * FRAME_BYTES,
+                va: NET_CLIENT_CATALOG_VA + k as u64 * FRAME_BYTES,
                 phys,
                 flags: Flags::user_read_only_data(),
             };

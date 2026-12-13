@@ -89,7 +89,7 @@ SELF = 'helpers/house_style.py'
 # hand: a new British form or imperial unit is fixed, not admitted.
 CEILINGS = {
     'british-markdown': 0,
-    'british-other': 999,
+    'british-other': 644,
     'imperial': 0,
 }
 

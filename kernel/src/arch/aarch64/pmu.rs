@@ -241,7 +241,7 @@ fn read_pmcr() -> u64 {
 /// firmware state differs), and a line about core 0 alone would hide it.
 pub(crate) fn print_summary() {
     let boot = cpu::id();
-    let mut initialised = 0;
+    let mut initialized = 0;
     let mut running = 0;
     let mut first_other: Option<(usize, CycleCounter)> = None;
     for cpu in 0..MAXIMUM_CPUS {
@@ -249,7 +249,7 @@ pub(crate) fn print_summary() {
         if o == CycleCounter::Unknown {
             continue;
         }
-        initialised += 1;
+        initialized += 1;
         if o == CycleCounter::Running {
             running += 1;
         }
@@ -265,13 +265,13 @@ pub(crate) fn print_summary() {
     let inherited = FIRMWARE_FILTER[boot].load(Ordering::Relaxed);
     match outcome_on(boot) {
         CycleCounter::Running => crate::println!(
-            "  cycles      : PMCCNTR_EL0 running on {running} of {initialised} cores ({checked} over \
+            "  cycles      : PMCCNTR_EL0 running on {running} of {initialized} cores ({checked} over \
              {elapsed} ticks at boot), {event_counters} event counters visible, PMCCFILTR_EL0 \
              {PMCCFILTR_COUNT_EL0_AND_EL1:#x} (EL0+EL1 counted, EL2 not)"
         ),
         CycleCounter::Stuck => crate::println!(
             "  cycles      : PMCCNTR_EL0 enabled but did not advance over {elapsed} ticks; refused \
-             ({running} of {initialised} cores running)"
+             ({running} of {initialized} cores running)"
         ),
         CycleCounter::NoPmuV3 => crate::println!(
             "  cycles      : no PMUv3 (ID_AA64DFR0_EL1.PMUVer {:#x}); ticks only",

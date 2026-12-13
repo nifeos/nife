@@ -166,7 +166,7 @@ fn claim_register(context: usize) -> *mut u32 {
 mod tests {
     //! Tests of the enable path. The lost update the lock closes cannot be reproduced on demand,
     //! so no test here would catch it; what is pinned is that the read-modify-write preserves its
-    //! neighbours, and that the lock restores the interrupt state. The rank is checked by every
+    //! neighbors, and that the lock restores the interrupt state. The rank is checked by every
     //! riscv virtio test, whose `enable` would panic with LOCK ORDER VIOLATION if it were wrong.
 
     use super::*;
@@ -183,7 +183,7 @@ mod tests {
     /// and the UART are in word 0, PCIe INTx in word 1), and nothing raises them. The word and the
     /// priorities are restored.
     #[test_case]
-    fn setting_one_enable_bit_leaves_its_neighbours_alone() {
+    fn setting_one_enable_bit_leaves_its_neighbors_alone() {
         if crate::memory::advanced_interrupt_architecture().is_some() {
             crate::testing::skip!("the AIA, not a PLIC, on this machine");
         }

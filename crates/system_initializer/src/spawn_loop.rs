@@ -2,6 +2,15 @@
 //! requests forever, with the caretaker, channel and file-service shapes it carries. Its design is
 //! `nifeos/record:notes/system-initializer.md`, "The spawn service".
 //!
+//! **Each session's ledger page** (nifeos/nife#4824, fork 9a, ruled D on 2026-12-13 (UTC)): the boot
+//! shell and every isolated child shell have one frame, retyped from that session's own budget when
+//! the session is built, and this service rewrites it from the budget's `MemoryRegion::USAGE`
+//! records before each job whose request carries it ([`Service::write_ledger`]). The shell passes its
+//! page by its pass list; this service places only what the shell passed, at
+//! `spawn_protocol::ledger_page::SLOT` with `READ` alone. The service keeps each session's budget
+//! capability whole, since nothing narrows a capability within its own table, and uses it only to
+//! ask `USAGE`.
+//!
 //! Name: provisional (milestone 843's lane, 2026-10-11 UTC).
 
 use super::*;
@@ -67,10 +76,15 @@ pub(super) struct Channels {
         reason = "held for the broker that will lend it; nothing hands it out yet"
     )]
     pub(super) remainder_pool: Option<u64>,
+    /// **The boot shell's session ledger page** (nifeos/nife#4824, fork 9a): the frame the service
+    /// writes and the shell's budget it reads the figures from, or `None` when the shell's budget
+    /// could not pay for the frame. See [`LedgerSource`].
+    pub(super) shell_ledger: Option<LedgerSource>,
     /// **The console session's arena** (fork 3 A of nifeos/nife#4824): the progenitor's copy of the
     /// shell's budget. What the console has charged is this region's `COMMITTED` watermark, and
     /// [`grant_region`](Service::grant_region) splits each job's region from it. Until J6 the
-    /// shell also splits from its own copy.
+    /// shell also splits from its own copy. The same capability as `shell_ledger`'s `budget`: the
+    /// console's ledger page is read from it.
     pub(super) console_arena: u64,
     /// **The session ledger**: each root session's ceiling, resolved at boot from
     /// [`ROOT_CEILINGS`] and checked against the pool. A request is admitted against it
@@ -137,7 +151,7 @@ pub(super) struct Channels {
     /// `<stem> <digest>` line per package the image vouches for (`package_archive::CATALOG`).
     /// Empty when the archive carried none or the table refused it, and then every
     /// `package install` is refused as not cataloged.
-    pub(super) catalogue: &'static str,
+    pub(super) catalog: &'static str,
     /// **The image's index sources**, measured (milestone 801 (packages over the internet)):
     /// `package_index::SOURCES_ENTRY`, copied to a package manager holding the index store. Empty
     /// when the archive carried none or the table refused it.
@@ -330,7 +344,6 @@ struct Wants {
     entropy: bool,
     network: bool,
     machine: bool,
-    share: bool,
     reboot: bool,
     sync: bool,
     console_input: bool,
@@ -347,7 +360,6 @@ impl Wants {
         let wants_entropy = manifest.is_some_and(|m| m.entropy);
         let wants_network = manifest.is_some_and(|m| m.network);
         let wants_machine = manifest.is_some_and(|m| m.machine_statistics);
-        let wants_share = manifest.is_some_and(|m| m.job_budget);
         // `program_table::image_can_carry` keeps this off every image, so only the built-in `reboot`.
         let wants_reboot = manifest.is_some_and(|m| m.reboot);
         let wants_sync = manifest.is_some_and(|m| m.sync);
@@ -358,7 +370,6 @@ impl Wants {
             entropy: wants_entropy,
             network: wants_network,
             machine: wants_machine,
-            share: wants_share,
             reboot: wants_reboot,
             sync: wants_sync,
             console_input: manifest.is_some_and(|m| m.console_input),
@@ -380,7 +391,6 @@ impl Wants {
             (self.config, spawn_protocol::SPAWN_CONFIGURATION_NOT_PASSED),
             (self.entropy, spawn_protocol::SPAWN_ENTROPY_NOT_PASSED),
             (self.network, spawn_protocol::SPAWN_NETWORK_NOT_PASSED),
-            (self.share, spawn_protocol::SPAWN_JOB_BUDGET_NOT_PASSED),
             (self.reboot, spawn_protocol::SPAWN_REBOOT_NOT_PASSED),
             (self.sync, spawn_protocol::SPAWN_SYNC_NOT_PASSED),
         ];
@@ -433,9 +443,9 @@ pub(super) struct DirWiring {
 struct NativeEndowment {
     in_order: [(u64, u64); 6],
     n: usize,
-    placed_buf: [(u64, u64, u64); 9],
+    placed_buf: [(u64, u64, u64); 10],
     placed_n: usize,
-    map_buf: [(u64, u64, u64); 4],
+    map_buf: [(u64, u64, u64); 5],
     map_n: usize,
 }
 
@@ -497,7 +507,7 @@ impl Service<'_> {
                 spawn_protocol::installer_approval(badge),
                 (w0, w1, w2),
                 &mut self.spawn,
-                (own_ut, table_generations, fs, self.c.catalogue),
+                (own_ut, table_generations, fs, self.c.catalog),
                 &mut self.fs_mapped,
             );
             return;
@@ -543,7 +553,7 @@ impl Service<'_> {
                     own_ut,
                     table_generations,
                     fs,
-                    catalog: self.c.catalogue,
+                    catalog: self.c.catalog,
                     manager: installed_programs::OWNER,
                     allowed: None,
                 },
@@ -636,6 +646,11 @@ impl Service<'_> {
                 return;
             }
         }
+        // **The session's figures, as of now** (fork 9a): written before the job is built, so the
+        // page a job maps already holds what its session had spent when it was asked for.
+        if req.wiring.ledger {
+            self.write_ledger(req.badge);
+        }
         if req.interruptible {
             // An image is never interruptible, so only the sentinel word can be due here.
             let elf = match program {
@@ -697,7 +712,7 @@ impl Service<'_> {
             None
         };
 
-        let delegated = receive_delegated(spawn, wiring, (mem_pages, prog));
+        let delegated = receive_delegated(spawn, wiring, mem_pages);
         // The run-unvouched proof (§219 gate D2) is the last message of any request that claimed it,
         // taken whether or not this one needs it so the caller's `SEND` never waits.
         let presented = wiring.run_unvouched && {
@@ -1255,7 +1270,7 @@ impl Service<'_> {
                 ),
                 (spawn_ep, label),
                 own_ut,
-                self.c.catalogue,
+                self.c.catalog,
                 delegated,
             ),
             _ => (None, None),
@@ -1546,7 +1561,7 @@ impl Service<'_> {
     }
 
     /// Place a native child's named slots: the second stream, the domain, entropy, the network,
-    /// the machine and share views, reboot, the board's PMIC route and sync, each where its manifest says and with the
+    /// the machine view, reboot, the board's PMIC route and sync, each where its manifest says and with the
     /// narrowest right that serves it. The slots and why each right is the one given are in
     /// `nifeos/record:notes/system-initializer/the-child-layouts.md`, "The native layout".
     fn named_slots(
@@ -1555,10 +1570,9 @@ impl Service<'_> {
         manifest: Option<moho_abi::grant::Manifest>,
         wants: &Wants,
         sync_ep: Option<u64>,
-    ) -> ([(u64, u64, u64); 9], usize) {
+    ) -> ([(u64, u64, u64); 10], usize) {
         let Channels {
             deaths,
-            jobs_ut,
             term_sink,
             entropy,
             network,
@@ -1570,7 +1584,7 @@ impl Service<'_> {
         // With no `2>` on the line the second stream goes to the terminal's own sink (§67 (a
         // program's second stream is a declaration, not a number)).
         let default_diag = term_sink.filter(|_| diag_slot.is_some());
-        let mut placed_buf = [(0u64, 0u64, 0u64); 9];
+        let mut placed_buf = [(0u64, 0u64, 0u64); 10];
         let mut placed_n = 0usize;
         if let (Some(ep), Some(slot)) = (req.delegated.diagnostics.or(default_diag), diag_slot) {
             placed_buf[placed_n] = (slot, ep, moho_abi::rights::WRITE);
@@ -1598,20 +1612,18 @@ impl Service<'_> {
             placed_buf[placed_n] = (moho_abi::grant::NETWORK_SLOT, ep, moho_abi::rights::WRITE);
             placed_n += 1;
         }
-        // The job pool with `ENUMERATE` alone answers `moho_abi::memory_region::USAGE` and nothing that
-        // spends, splits or destroys.
+        // The machine statistics page, `READ` alone.
         if let (true, Some(page)) = (wants.machine, req.delegated.machine_page) {
             placed_buf[placed_n] = (moho_abi::grant::MACHINE_SLOT, page, moho_abi::rights::READ);
             placed_n += 1;
         }
-        if wants.share {
-            // A held job's share is the shell's budget, which its regions are split from; every
-            // other job's is the progenitor's pool.
-            let share = req.delegated.share.unwrap_or(jobs_ut);
+        // **The session ledger page, only where the shell passed it** (nifeos/nife#4824, fork 9a):
+        // `READ` alone, and no manifest gates it, because the shell's pass list decides.
+        if let Some(page) = req.delegated.ledger_page {
             placed_buf[placed_n] = (
-                moho_abi::grant::SHARE_SLOT,
-                share,
-                moho_abi::rights::ENUMERATE,
+                spawn_protocol::ledger_page::SLOT,
+                page,
+                moho_abi::rights::READ,
             );
             placed_n += 1;
         }
@@ -1645,7 +1657,7 @@ impl Service<'_> {
         req: &Request,
         wants: &Wants,
         dir: &DirWiring,
-    ) -> ([(u64, u64, u64); 4], usize) {
+    ) -> ([(u64, u64, u64); 5], usize) {
         let Channels {
             clock_page,
             config_page,
@@ -1668,7 +1680,7 @@ impl Service<'_> {
             dir.channel.map_or(0, |f| f.page),
             moho_abi::address_space::MAP_READ_WRITE,
         )];
-        let mut map_buf = [(0u64, 0u64, 0u64); 4];
+        let mut map_buf = [(0u64, 0u64, 0u64); 5];
         let mut map_n = 0usize;
         if dir.narrowed.is_some() {
             map_buf[map_n] = dir_map[0];
@@ -1685,6 +1697,14 @@ impl Service<'_> {
         if let (true, Some(page)) = (wants.machine, req.delegated.machine_page) {
             map_buf[map_n] = (
                 machine_statistics_contract::PAGE_VIRTUAL_ADDRESS,
+                page,
+                moho_abi::address_space::MAP_READ_ONLY,
+            );
+            map_n += 1;
+        }
+        if let Some(page) = req.delegated.ledger_page {
+            map_buf[map_n] = (
+                ledger_page_contract::PAGE_VIRTUAL_ADDRESS,
                 page,
                 moho_abi::address_space::MAP_READ_ONLY,
             );
