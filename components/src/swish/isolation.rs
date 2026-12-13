@@ -241,7 +241,7 @@ fn wait_for_child(budget: u64) -> u64 {
                     }
                 }
             }
-            if let (true, Some(c)) = (interrupted, child.take()) {
+            if interrupted && let Some(c) = child.take() {
                 ended = true;
                 end_child(c, &mut budget);
             }
