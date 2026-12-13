@@ -16,6 +16,8 @@ does. A generation holds four kinds of line:
 default <program> <digest>                         the pointer: what the bare word runs
 grant <digest> network                             the owner granted those bytes the network
 grant <digest> zone <zone>                         ... and names in one resolver zone
+grant <digest> domain                              the owner granted those bytes the process domain
+grant <digest> machine_statistics                  ... and the machine statistics page
 answered console                                   how the answer was given, beside the record
 ```
 
@@ -45,8 +47,12 @@ pointers. A zone is spelled as the resolver spells it
 that spelling is provisional. Beyond `network` and `zone`, a grant may say `service`: run as a
 service, now and at every boot; the ask is note version 3's. It may say `dir <name> <r|rw>`: a
 directory the package may hold, with its rights. It may say `installer`: the installer endpoint,
-within the approval that allowed it. The grants are exactly a program's asks; a record never holds
-less.
+within the approval that allowed it. It may say `domain`: the process domain, the view of the
+processes the spawner supervises that `ps`, `pgrep` and `top` read; or `machine_statistics`: the
+machine statistics page (#4830, ruling B of 2026-12-13: the owner approves both at install, as the
+network, since a note's ask is only an ask). The lines sort bytewise by their kind word: `dir`,
+`domain`, `installer`, `machine_statistics`, `network`, `service`, `zone`. The grants are exactly a
+program's asks; a record never holds less.
 
 A grant whose digest names no row makes the table unreadable, as a pointer to nothing does. A
 narrowing writes the next generation without the line. A removal takes a removed row's grants with

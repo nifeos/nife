@@ -812,10 +812,12 @@ fn image_approval_text(
 }
 
 /// **The approval a test image is composed against** when its definition names none: one entry per
-/// package it carries, which allows nothing, except that the `fixtures` package may hold the network.
-/// The fixtures overreach on purpose (`unreachable_network_witness` asks for the network, entropy
-/// and the process domain, and is never given them), so the grant record would otherwise refuse
-/// every test image for asking past an approval nobody wrote. A release image has no `fixtures`
+/// package it carries, which allows nothing, except that the `fixtures` package may hold the network
+/// and the process domain. The fixtures overreach on purpose (`unreachable_network_witness` asks
+/// for the network, entropy and the process domain, and is never given them), so the grant record
+/// would otherwise refuse every test image for asking past an approval nobody wrote. The process
+/// domain is allowed since #4830 made it an owner-approved grant at install: the witness's note
+/// asks for it, and composition would otherwise refuse every test image. A release image has no `fixtures`
 /// package, so this never applies to one.
 ///
 /// Name: provisional, minted 2026-11-01 (UTC) by lane
@@ -826,7 +828,7 @@ fn test_approval_text<'a>(owners: impl Iterator<Item = &'a String>) -> String {
     for package in packages {
         text.push_str(&format!("\n[package.{package}]\n"));
         if package == "fixtures" {
-            text.push_str("network = true\n");
+            text.push_str("domain = true\nnetwork = true\n");
         }
         text.push_str("update = false\nremove = false\n");
     }
@@ -1346,6 +1348,8 @@ fn granted_name(grant: &installed_programs::Granted<'_>) -> String {
     use installed_programs::Granted;
     match grant {
         Granted::Network => "network".to_string(),
+        Granted::Domain => "the process domain".to_string(),
+        Granted::MachineStatistics => "machine statistics".to_string(),
         Granted::Service => "service".to_string(),
         Granted::Installer => "the installer endpoint".to_string(),
         Granted::Zone("") => "zone \".\" (the root)".to_string(),
