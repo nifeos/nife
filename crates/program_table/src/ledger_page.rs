@@ -39,7 +39,10 @@ const _: () = {
         SHELL_CONFIGURATION_SLOT,
         SYNC_SLOT,
     ];
-    assert!(slot_is_free(&taken, SLOT), "the ledger page's slot is a grant slot");
+    assert!(
+        slot_is_free(&taken, SLOT),
+        "the ledger page's slot is a grant slot"
+    );
 };
 
 /// Whether `slot` is absent from `taken`.
