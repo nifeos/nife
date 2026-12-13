@@ -29,6 +29,12 @@ const NET_TEST_UDP_TFTP: u64 = 4;
 const NET_TEST_TCP_ACCEPT: u64 = 5;
 const NET_TEST_HTTP_PACKAGE: u64 = 6;
 const NET_TEST_TCP_ACCEPT_UNHEARD: u64 = 12;
+/// **The wait bound the unheard accept asks for**, in milliseconds. It must equal `socket_test_client`'s
+/// `UNHEARD_ACCEPT_BOUND_MILLISECONDS`, the number the client sends; this is the same duplication
+/// the request number above already carries.
+///
+/// Name: provisional (lane/4820-socket-wait-bound, 2026-12-13 UTC).
+const NET_UNHEARD_ACCEPT_BOUND_MILLISECONDS: u64 = 1_000;
 /// `TEST_HTTP_PACKAGE`'s refusal word, reported for a package whose digest disagrees.
 const NET_CLIENT_DIGEST_REFUSED: u64 = 3;
 /// The one port the inbound gate is granted (milestone 107); the runners forward a host port to
@@ -575,8 +581,11 @@ fn a_client_echoes_over_tcp_through_the_socket_contract_pci() {
     net.release_or_fail("a net test's net_stack");
 }
 
-/// **An accept nobody answers ends at `net_stack`'s bound** (the riscv-cpu-net-flake lane,
-/// 2026-10-13 UTC). The aarch64 twin in `network_tests` carries the reasoning.
+/// **An accept nobody answers ends at the bound it asked for** (the riscv-cpu-net-flake lane,
+/// 2026-10-13 UTC; the 1 s bound, lane/4820-socket-wait-bound, 2026-12-13 UTC). One `ACCEPT` asks
+/// for a 1 s bound on a NIC nothing reaches. The wait must end by that bound, which takes two
+/// things: the stack honors the request's bound, and `nic_wait` takes the caller's deadline. The
+/// aarch64 twin in `network_tests` carries the rest of the reasoning.
 ///
 /// Falsification: replayable `system_tests/falsifications/user.riscv64_virtual_io_tests.an_accept_nobody_answers_ends_at_the_stacks_bound.patch`
 #[test_case]
@@ -601,8 +610,12 @@ fn an_accept_nobody_answers_ends_at_the_stacks_bound() {
         "an accept nobody could reach did not come back refused (client code {verdict:#x})",
     );
     assert!(
-        waited_milliseconds >= 15_000,
-        "the accept was refused after {waited_milliseconds} ms, before net_stack's 15 s bound",
+        waited_milliseconds >= NET_UNHEARD_ACCEPT_BOUND_MILLISECONDS,
+        "the accept was refused after {waited_milliseconds} ms, before the 1 s bound it asked for",
+    );
+    assert!(
+        waited_milliseconds < 15_000,
+        "the accept was refused after {waited_milliseconds} ms: net_stack waited its own 15 s bound, not the 1 s the client asked for",
     );
     // The LISTEN that preceded the accept needed the port grant, which a direct grant carries in
     // its device handoff record (milestone 1202), not in a spawn word.

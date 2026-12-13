@@ -38,6 +38,14 @@ const NET_TEST_TCP_ACCEPT: u64 = 5;
 const NET_TEST_HTTP_PACKAGE: u64 = 6;
 #[cfg(target_arch = "aarch64")]
 const NET_TEST_TCP_ACCEPT_UNHEARD: u64 = 12;
+#[cfg(target_arch = "aarch64")]
+/// **The wait bound the unheard accept asks for**, in milliseconds. It must equal `socket_test_client`'s
+/// `UNHEARD_ACCEPT_BOUND_MILLISECONDS`, the number the client sends; this is the same duplication
+/// the request number above already carries.
+///
+/// Name: provisional (lane/4820-socket-wait-bound, 2026-12-13 UTC).
+#[cfg(target_arch = "aarch64")]
+const NET_UNHEARD_ACCEPT_BOUND_MILLISECONDS: u64 = 1_000;
 /// `TEST_HTTP_PACKAGE`'s refusal word, reported for a package whose digest disagrees.
 #[cfg(target_arch = "aarch64")]
 const NET_CLIENT_DIGEST_REFUSED: u64 = 3;
@@ -168,12 +176,14 @@ fn a_client_completes_a_udp_round_trip_through_the_socket_contract_pci() {
     net.release_or_fail("a net test's net_stack");
 }
 
-/// **An accept nobody answers ends at `net_stack`'s bound** (the riscv-cpu-net-flake lane,
-/// 2026-10-13 UTC). One `ACCEPT` on the PCI NIC, which no `hostfwd` reaches, so no SYN arrives and
-/// smoltcp holds no timer. The stack's wait must end by its own 15 s bound and refuse, because
-/// `nic_wait` takes the caller's deadline; a wait that blocked for a frame would make this a 60 s
-/// watchdog, and the listener retries built on the bound would never run. x86_64 has no twin: its
-/// NIC is the polled `e1000e`, whose wait is a 1 ms sleep, so the bound holds there.
+/// **An accept nobody answers ends at the bound it asked for** (the riscv-cpu-net-flake lane,
+/// 2026-10-13 UTC; the 1 s bound, lane/4820-socket-wait-bound, 2026-12-13 UTC). One `ACCEPT` asks
+/// for a 1 s bound on the PCI NIC, which no `hostfwd` reaches, so no SYN arrives and smoltcp holds
+/// no timer. The wait must end by that bound, which takes two things: the stack honors the
+/// request's bound, and `nic_wait` takes the caller's deadline. A stack that ignored the bound
+/// would wait its own 15 s; a wait that blocked for a frame would make this a 60 s watchdog, and
+/// the listener retries built on the bound would never run. x86_64 has no twin: its NIC is the
+/// polled `e1000e`, whose wait is a 1 ms sleep, so the bound holds there.
 ///
 /// Falsification: replayable `system_tests/falsifications/user.network_tests.an_accept_nobody_answers_ends_at_the_stacks_bound.patch`
 #[cfg(target_arch = "aarch64")]
@@ -199,8 +209,12 @@ fn an_accept_nobody_answers_ends_at_the_stacks_bound() {
         "an accept nobody could reach did not come back refused (client code {verdict:#x})",
     );
     assert!(
-        waited_milliseconds >= 15_000,
-        "the accept was refused after {waited_milliseconds} ms, before net_stack's 15 s bound",
+        waited_milliseconds >= NET_UNHEARD_ACCEPT_BOUND_MILLISECONDS,
+        "the accept was refused after {waited_milliseconds} ms, before the 1 s bound it asked for",
+    );
+    assert!(
+        waited_milliseconds < 15_000,
+        "the accept was refused after {waited_milliseconds} ms: net_stack waited its own 15 s bound, not the 1 s the client asked for",
     );
     // The LISTEN that preceded the accept needed the port grant, which a direct grant carries in
     // its device handoff record (milestone 1202), not in a spawn word.

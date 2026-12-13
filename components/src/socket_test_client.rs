@@ -57,8 +57,10 @@ pub const TEST_TCP_DRAIN: u64 = 7;
 pub(crate) const TEST_SOCKET_GIVE: u64 = 9;
 pub(crate) const TEST_SOCKET_TAKE: u64 = 10;
 pub(crate) const TEST_UDP_TFTP_HELD: u64 = 11;
-/// **One `ACCEPT` that nobody answers**, on a NIC with no `hostfwd`: it must come back refused at
-/// `net_stack`'s bound rather than block. [`tcp_accept_unheard`] says why. Name: provisional, the
+/// **One `ACCEPT` that nobody answers**, on a NIC with no `hostfwd`: it must come back refused by
+/// the bound the client asked for, about 1 s, rather than block. A stack that ignored the bound
+/// would wait its own 15 s, and one whose wait ignored every deadline would hang into the
+/// watchdog. [`tcp_accept_unheard`] says why. Name: provisional, the
 /// riscv-cpu-net-flake lane, 2026-10-13 (UTC).
 pub(crate) const TEST_TCP_ACCEPT_UNHEARD: u64 = 12;
 /// **The badge forgery** (an eighth outsider pass at claim 34): open a UDP socket, try to mint a
@@ -292,9 +294,10 @@ fn open(operation: u64, which: usize, arg: u64) -> u64 {
 /// requires to name a real address.
 static ACCEPTED_PEER: AtomicU64 = AtomicU64::new(0);
 
-/// `ACCEPT` on the listener in `listener`, keeping the connection it hands back in `connection`.
-fn accept(listener: usize, connection: usize) -> u64 {
-    let (word, peer, socket) = call_receiving(held(listener), request(Operation::ACCEPT), 0);
+/// `ACCEPT` on the listener in `listener`, with `bound` as its argument word (`wait_bound`, or 0
+/// for the stack's own), keeping the connection it hands back in `connection`.
+fn accept(listener: usize, connection: usize, bound: u64) -> u64 {
+    let (word, peer, socket) = call_receiving(held(listener), request(Operation::ACCEPT), bound);
     ACCEPTED_PEER.store(peer, Ordering::Relaxed);
     let Some(socket) = socket else {
         return REPLY_ERROR;
@@ -731,10 +734,18 @@ fn tcp_accept_inbound() -> ! {
     done(OK);
 }
 
-/// **An accept nobody connects to ends at `net_stack`'s bound.** Listen on the granted port and
-/// accept once on a NIC no host process can reach: the stack's wait must end by its own 15 s bound
-/// with `REPLY_ERROR`, or every retry built on that bound ([`ACCEPT_TRIES`], `std_exerciser`'s) retries
-/// nothing. `OK` when refused, `0xE0C0`/`0xE0C1` if the listen or the refusal went wrong; how long
+/// **The wait bound [`tcp_accept_unheard`] asks for**: 1 s. Nothing can connect, so the wait is
+/// pure silence, and a short one proves the bound as well as 15 s did.
+///
+/// Name: provisional (lane/4820-socket-wait-bound, 2026-12-13 UTC).
+const UNHEARD_ACCEPT_BOUND_MILLISECONDS: u32 = 1_000;
+
+/// **An accept nobody connects to ends at the bound it asked for.** Listen on the granted port and
+/// accept once on a NIC no host process can reach, asking for a 1 s bound
+/// ([`UNHEARD_ACCEPT_BOUND_MILLISECONDS`]): the stack's wait must end by that bound with
+/// `REPLY_ERROR`. A stack that ignored the bound would wait its own 15 s, and one whose wait
+/// ignored every deadline would hang into the watchdog, and every retry built on the stack's
+/// bound ([`ACCEPT_TRIES`], `std_exerciser`'s) would retry nothing. `OK` when refused, `0xE0C0`/`0xE0C1` if the listen or the refusal went wrong; how long
 /// it took is the kernel test's to judge. See nifeos/record:notes/net/the-test-clients.md.
 ///
 /// Name: provisional, the riscv-cpu-net-flake lane, 2026-10-13 (UTC).
@@ -742,7 +753,12 @@ fn tcp_accept_unheard() -> ! {
     if open(request(Operation::LISTEN), LISTENER, LISTEN_PORT) != u64::from(PortClaim::GRANTED) {
         done(0xE0C0);
     }
-    if accept(LISTENER, CONNECTION) == REPLY_OK {
+    if accept(
+        LISTENER,
+        CONNECTION,
+        wait_bound(UNHEARD_ACCEPT_BOUND_MILLISECONDS),
+    ) == REPLY_OK
+    {
         done(0xE0C1); // somebody connected to a port nothing forwards to
     }
     let _ = close(LISTENER);
@@ -762,7 +778,7 @@ const ACCEPT_TRIES: usize = 5;
 fn serve_one_inbound(base: u64) {
     // `REPLY_ERROR` is the bounded wait expiring with the listener still armed (`net_stack`'s
     // `tcp_accept` re-arms on every exit), so a server that means to serve asks again.
-    if !(0..ACCEPT_TRIES).any(|_| accept(LISTENER, CONNECTION) == REPLY_OK) {
+    if !(0..ACCEPT_TRIES).any(|_| accept(LISTENER, CONNECTION, 0) == REPLY_OK) {
         done(base); // nobody connected within ACCEPT_TRIES of the server's bounded waits
     }
 
