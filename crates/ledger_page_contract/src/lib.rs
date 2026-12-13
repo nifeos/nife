@@ -386,7 +386,7 @@ mod tests {
         const {
             assert!(
                 PAGE_VIRTUAL_ADDRESS + 4096 <= machine_statistics_contract::PAGE_VIRTUAL_ADDRESS
-            )
-        };
+            );
+        }
     }
 }
