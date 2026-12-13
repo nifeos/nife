@@ -513,9 +513,8 @@ impl Service<'_> {
             return;
         }
         // The shell says a job it held is gone (milestone 933): its window, resolver grants and
-        // installer reply are free from now on, as `job_undertaker`'s message makes them, but only
-        // when the sender holds the label (nifeos/nife#4883): a label is a counter any badge on
-        // this endpoint can name. Nothing is answered either way, and nothing else is read.
+        // installer reply are free from now on, if the sender holds the label (nifeos/nife#4883).
+        // Nothing is answered either way, and nothing else is read.
         if let Some(label) = spawn_protocol::released_label(w0, w2) {
             self.spawn.release_from(badge, label);
             return;
@@ -1889,16 +1888,11 @@ impl Service<'_> {
         // A redirected or screen-narrowed child answers elsewhere, so the shell gets one ack here;
         // an unredirected child's own message is the shell's read, and a failure is the sentinel.
         if req.wiring.held {
-            // Its shell may release it from now on, and no other sender may (nifeos/nife#4883).
-            // `job_region` checked the room and nothing files an entry between, so a `false` cannot
-            // happen; if it did, the job would only be one nothing can release, which frees nothing
-            // early.
-            if ok {
-                self.spawn.hold_label(label, req.badge);
-            }
             // One answer, the label with it, then the job's `ThreadControlBlock` as the one message
             // after a good one, which the shell takes first (§309), so this `SEND` cannot strand.
             let (w0, w1, w2) = if ok {
+                // Its shell, and no other sender, may release it from now on (nifeos/nife#4883).
+                self.spawn.hold_label(label, req.badge);
                 spawn_protocol::held_answer(label)
             } else {
                 failure
