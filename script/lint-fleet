@@ -100,7 +100,7 @@ nife_check_branch_name_shape "$branch" lint || exit 1
 #     the record lived in this tree.
 #
 #     **The lane makes the edit, and this is the one exception to "a developer never edits
-#     design/"** (calef, 2026-08-23; reaffirmed and narrowed 2026-09-01, and now stated in
+#     design/"** (ruled 2026-08-23; reaffirmed and narrowed 2026-09-01, and now stated in
 #     AGENTS.md's developer role rather than only here). The original intent was the reverse: the
 #     lane would report the status and the integrator would land the flip separately. That was
 #     dropped because the check cannot tell who made an edit anyway, and because a status flip in

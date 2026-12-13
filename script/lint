@@ -2608,9 +2608,9 @@ def _security_audits():
     return len(re.findall(r'^\| \d{4}-\d\d-\d\d \| security \|.*\]\(', text, re.M))
 
 
-# The unsafe census (milestone 134), raised by calef on 2026-08-18 as one question: "how much
-# unsafe code is there in a code base, and is that something we should be monitoring and driving in
-# a particular direction over time?" A standalone census would have answered it with another
+# The unsafe census (milestone 134 (the register of measures: every number this kernel owes itself)), raised on 2026-08-18 as one question: how much
+# unsafe code is there in a code base, and is that something to monitor and drive in
+# a particular direction over time. A standalone census would have answered it with another
 # one-time number nobody re-takes, which is the failure this milestone exists to fix, so it is a
 # derivation here instead. See nifeos/record:notes/register-of-measures.md and nifeos/record:notes/unsafe-obligations.md.
 #
@@ -3787,8 +3787,8 @@ python3 helpers/house_style.py --check
 echo "==> §298 (a document states what is in force now), calef 2026-10-13"
 # lint-scope: both
 # lint-quick
-# calef ruled on 2026-10-13 (UTC): "We do not need the history in the text. That is what revision
-# control is for." helpers/history_ratchet.py counts the phrases that only a document's own history
+# Ruled 2026-10-13 (UTC): the history stays out of the text, because revision
+# control holds it. helpers/history_ratchet.py counts the phrases that only a document's own history
 # uses (supersede, "used to say", "was ... until" a date, "renamed from", "moved from" a document,
 # a Timeline heading, a history appendix) in Markdown, fails a count over its ceiling, and fails a
 # branch that adds any net against its merge base. Records of an event are out of scope: a
@@ -3937,16 +3937,16 @@ python3 helpers/observed_failing.py
 # fixtures, with no git and no cargo. The weekly workflow is the only thing that runs the real
 # measurement, so a change to these rules is checked here, where it lands.
 python3 helpers/interface_stability.py --selftest >/dev/null
-# Milestone 740 (the survivors a merged pull request adds are checked against a triage record), the inflow check (helpers/mutation_inflow.py): the key a survivor is
+# Milestone 740 (the survivors a merged pull request adds are checked against a triage record), the inflow check (vendor/crate-workflows/helpers/mutation_ledger.py): the key a survivor is
 # triaged under, what counts as new and as inflow, and that an untriaged one fails, against
 # fixtures with no git and no network. The weekly mutation workflow is the only thing that runs the
 # real check, so a change to these rules is verified here, where it lands.
-python3 helpers/mutation_inflow.py --selftest >/dev/null
+python3 vendor/crate-workflows/helpers/mutation_ledger.py --selftest >/dev/null
 # And every triage row still names a package. A crate renamed without a row in the rename table
 # strands its rows, and the weekly check files their survivors as unattributed instead of failing.
 echo "==> every mutation triage row names a package, through the rename table"
 # lint-scope: both
-python3 helpers/mutation_inflow.py orphans
+python3 vendor/crate-workflows/helpers/mutation_ledger.py orphans --settings notes/project-metrics/mutation-ledger.toml
 # Part 1 of the survivor proposal (a survivor accepted once is not accepted forever): the real-hole
 # count per crate is generated, not counted by hand, so the committed outputs must equal a
 # regeneration from the newest census and the triage file.
@@ -3988,13 +3988,13 @@ script/mutation-census --check-baseline >/dev/null
 # And the record's real-holes column round-trips: the census report is generated, not counted by
 # hand, and part 1 of the survivor proposal reads the trend out of it.
 script/mutation-census --selftest >/dev/null
-# Milestone 924 (provisional): the diff gate (helpers/mutation_diff_gate.py), the rules a
+# Milestone 924 (provisional): the diff gate (vendor/crate-workflows/helpers/mutation_ledger.py), the rules a
 # per-pull-request survivor must meet to merge: equivalent or gap clears, killed never does (the
 # gate just watched the mutant live), a timeout is untriaged the same as a survivor, an
 # incomplete run is exit 2 and the cap always fails. Against fixtures, with no git and no cargo.
 # The gate workflow is the only thing that runs the real decision, so a change to these rules is
 # verified here, where it lands.
-python3 helpers/mutation_diff_gate.py --selftest >/dev/null
+# Its selftest runs with the inflow check's above, in the one vendored module.
 # Part 2 of the survivor proposal (a survivor accepted once is not accepted forever) says
 # script/lint "checks each scoped exclusion" and fails "an entry whose function no longer exists
 # or whose named assertion is gone". helpers/mutation_exclusion_check.py is that check, and the
@@ -4104,13 +4104,13 @@ echo "==> em-dashes"
 # can be self-consistent without an exemption, and an exemption would be a hole someone later widens.
 #
 # **A blockquote line is quoted material, not the author's prose, and the rule does not reach it**
-# (calef, 2026-09-22: *"Quotes violating our style rules is acceptable. But not our own prose."*).
+# (ruled 2026-09-22: a quotation that violates the style rules is acceptable, and the tree's own prose is not).
 # This is a statement about what the rule was always for rather than a hole in it. The rule exists
 # so prose here reads as a person wrote it, and a quotation is by definition not the quoter's
 # writing; a tree that cannot reproduce a source's punctuation has to paraphrase it, and
 # paraphrasing a quotation is the failure this tree fears most. It is deliberately NOT an exemption
 # for any file, directory or corpus: a lane proposed exactly that, one exclusion per gate for the
-# review transcripts it had gathered, and calef refused it (*"I don't want to change the style rules"*)
+# review transcripts it had gathered, and the ruling refused it, since the style rules do not change,
 # because a rule with an exception per corpus is a list. This clause has no corpus in it and applies
 # to every file forever.
 #

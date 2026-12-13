@@ -43,7 +43,7 @@
 # after one, 50% in the hour before). The record is
 # notes/coes/2026-10-03-the-queue-judged-one-pull-request-at-a-time.md.
 #
-# calef ruled: "I don't want the job of watching the queue." So the arming, the re-arming, the
+# Ruled: the architect does not take the job of watching the queue. So the arming, the re-arming, the
 # enqueue of a stranded pull request, the stall comments, the stale-draft and stuck-check reports
 # and milestone 630 (a merge-queue ejection is caught before the queue, and recovered after it)'s ejection hold all went. A lane arms its own pull request in the same command
 # as `gh pr ready`. What none of them did was hand a problem to someone whose job it is, and that

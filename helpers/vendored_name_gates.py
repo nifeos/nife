@@ -525,7 +525,7 @@ def cap_main(argv):
                          'rebase, and set the ceiling to the merged count in this change, saying why')
         if bad:
             print('cap: the tree gained identifiers that abbreviate capability as cap '
-                  '(calef, 2026-10-06: "I don\'t think we should abbreviate capability as cap."):',
+                  '(ruled 2026-10-06: capability is not abbreviated as cap):',
                   file=sys.stderr)
             for b in bad:
                 print(f'  {b}', file=sys.stderr)

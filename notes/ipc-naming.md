@@ -129,7 +129,7 @@ Its limits are exactly the three points above, inverted. It does not scale to a 
 chain so no priority donation. The server's reply `SEND` blocks until the client reaches
 its `RECEIVE` (a real Reply cap delivers to a caller already parked, without blocking the server).
 
-We could go part of the way with the machinery we already have: a client could create a reply
+We could go part of the way with the machinery we already have. A client could create a reply
 rendezvous and pass a `SEND` cap to it *in the request* via `SEND_CAPABILITY`, so the server receives "reply
 here" alongside the message. That fixes anonymity without pre-wiring. It still would not be
 one-shot, and still would carry no call chain: those need real kernel support (a `Reply` object and
@@ -142,7 +142,7 @@ designed here rather than left implicit. But building a kernel `Call`/`Reply` pr
 violate DECISIONS §4 (the system call surface stays narrow and explicit):
 every server we have has a static client topology and the two-rendezvous pattern serves it.
 
-**Two triggers to build it.** *Functional:* the first server that must answer clients it was not
+Two triggers to build it. *Functional:* the first server that must answer clients it was not
 individually wired to (a general RPC service). *Safety:* the first reply whose correctness depends
 on going to this caller, or on being consumed exactly once. A pre-wired reply rendezvous is reusable
 and nameable, so nothing *structural* prevents a misrouted reply, a double

@@ -9,12 +9,12 @@ name: mutation gate
 #   helper rightly read as a broken run; the no-mutants pass below is that run's repair.
 
 # **A surviving mutant on a line this pull request changed cannot merge untriaged** (roadmap
-# 924, provisional: calef's ruling "Reopen, build it", 2026-10-15 UTC, on milestone 479 (a
+# 924, provisional: ruled 2026-10-15 UTC to reopen milestone 479 (a blocking `--in-diff` mutation gate) and build it (a
 # blocking `--in-diff` mutation gate)). `cargo mutants --in-diff` generates mutants only for
 # functions containing changed lines, so the run scales with the pull request rather than the
 # tree (milestone 517 (what fraction of survivor growth arrives on lines a pull request touched) measured it at four seconds on a documentation change and under two
 # minutes on the largest crate landing in six weeks). The verdict is
-# helpers/mutation_diff_gate.py's, against the same triage ledger the weekly inflow check reads:
+# vendor/crate-workflows/helpers/mutation_ledger.py's (`gate`), against the same triage ledger the weekly inflow check reads:
 # `equivalent` or `gap` clears a survivor, `killed` never does, a timeout is untriaged the same
 # as a survivor, a broken run and a capped run both fail.
 #
@@ -157,7 +157,7 @@ jobs:
   # for the proofs, for the same reason: two shards computing the diff's ends or its mutant count
   # separately could disagree, and the answer is a list of seconds' work. It resolves the diff,
   # passes a diff outside the corpus, lists the diff's mutants without building anything, and sets
-  # the shard count from that list (helpers/mutation_diff_gate.py `plan`). A diff with no mutants
+  # the shard count from that list (vendor/crate-workflows/helpers/mutation_ledger.py `plan`). A diff with no mutants
   # starts no shard at all, so a pull request with no Rust on its changed lines pays this job and
   # the aggregate's and nothing else.
   mutation-plan:
@@ -288,7 +288,7 @@ jobs:
             script/mutation --in-diff pr.diff --list > mutants.list
             count="$(grep -c . mutants.list || true)"
           fi
-          shards="$(python3 helpers/mutation_diff_gate.py plan --count "$count" \
+          shards="$(python3 vendor/crate-workflows/helpers/mutation_ledger.py plan --count "$count" \
                       --per-shard "$MUTANTS_PER_SHARD" --max-shards "$MAX_SHARDS")"
           echo "shards=$shards" >> "$GITHUB_OUTPUT"
           echo "shard_count=$(echo "$shards" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))')" >> "$GITHUB_OUTPUT"
@@ -351,7 +351,7 @@ jobs:
       BASE: ${{ needs['mutation-plan'].outputs.base }}
       TIP: ${{ needs['mutation-plan'].outputs.tip }}
       SHARD: ${{ matrix.shard }}/${{ needs['mutation-plan'].outputs.shard_count }}
-      # The row-expiry rule (helpers/mutation_diff_gate.py, A ROW EXPIRES WHEN ITS CODE CHANGES). Off
+      # The row-expiry rule (vendor/crate-workflows/helpers/mutation_ledger.py, A ROW EXPIRES WHEN ITS CODE CHANGES). Off
       # until the replay is ruled on; the flip is this one default.
       EXPIRE_ROWS: ${{ inputs.expire_rows || 'false' }}
     steps:
@@ -406,7 +406,7 @@ jobs:
           timeout --kill-after=30s "${CAP_MINUTES}m" \
             script/mutation --in-diff pr.diff --shard "$SHARD" --sharding round-robin || rc=$?
           if [ "$rc" = 124 ]; then
-            python3 helpers/mutation_diff_gate.py cap --minutes "$CAP_MINUTES" --summary "$GITHUB_STEP_SUMMARY"
+            python3 vendor/crate-workflows/helpers/mutation_ledger.py cap --minutes "$CAP_MINUTES" --summary "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
           if [ "$rc" != 0 ]; then
@@ -424,7 +424,8 @@ jobs:
           if [ "$EXPIRE_ROWS" = "true" ]; then
             expire=(--base-ref "$BASE")
           fi
-          python3 helpers/mutation_diff_gate.py gate \
+          python3 vendor/crate-workflows/helpers/mutation_ledger.py gate \
+            --settings notes/project-metrics/mutation-ledger.toml \
             --run-dir mutants.out --triage "$TRIAGE" --renames "$RENAMES" \
             --summary "$GITHUB_STEP_SUMMARY" "${expire[@]}"
 

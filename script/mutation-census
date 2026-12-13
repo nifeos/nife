@@ -157,6 +157,10 @@ import typing
 sys.path.insert(0, "helpers")
 import mutation_real_holes
 
+# The survivor model and the census arithmetic are the vendored module's, vendor/crate-workflows/helpers/mutation_ledger.py.
+sys.path.insert(0, "vendor/crate-workflows/helpers")
+import mutation_ledger
+
 RECORD = pathlib.Path("notes/project-metrics/mutation-census.csv")
 RENAMES = pathlib.Path("notes/project-metrics/mutation-census-renames.csv")
 FIELDS = ["census", "run", "crate", "tested", "caught", "missed", "timeout", "unviable", "real_holes"]
@@ -181,24 +185,6 @@ def usage():
         file=sys.stderr,
     )
     return 2
-
-
-def load_renames():
-    """old -> new, one hop. Missing file is not an error: an empty table compares raw names."""
-    chain = {}
-    if RENAMES.exists():
-        for row in csv.DictReader(RENAMES.open()):
-            chain[row["old"]] = row["new"]
-    return chain
-
-
-def resolve(name, chain):
-    """Follow the rename chain to today's name, stopping on a cycle rather than spinning."""
-    seen = set()
-    while name in chain and name not in seen:
-        seen.add(name)
-        name = chain[name]
-    return name
 
 
 def load_record():
@@ -235,23 +221,6 @@ def write_record(record):
                 )
 
 
-def viable(c):
-    return c["caught"] + c["missed"] + c["timeout"]
-
-
-def killed(c):
-    """Caught plus timeout over viable, as nifeos/record:notes/mutation-testing.md defines it."""
-    v = viable(c)
-    return 100.0 * (c["caught"] + c["timeout"]) / v if v else 0.0
-
-
-def total(crates):
-    t = collections.Counter()
-    for c in crates:
-        t.update(c)
-    return t
-
-
 def counts_from_dirs(dirs):
     """Per-crate counts from cargo-mutants run output, the same derivation script/mutation uses:
     each outcome file holds one mutant per line beginning with its source path, and the crate is the
@@ -284,10 +253,10 @@ def add(census, run, crates, holes=None):
         name: Row(run, c, "" if holes is None else str(holes.get(name, 0)))
         for name, c in crates.items()
     }
-    t = total(crates.values())
+    t = mutation_ledger.total(crates.values())
     print(
         f"==> {len(crates)} crates, {sum(t[k] for k in KINDS):,} mutants, "
-        f"{viable(t):,} viable, {killed(t):.1f}% killed, "
+        f"{mutation_ledger.viable(t):,} viable, {mutation_ledger.killed(t):.1f}% killed, "
         f"{sum(int(h) for h in (holes or {}).values()):,} real holes"
     )
     write_record(record)
@@ -392,14 +361,14 @@ def save_baseline(census):
         print(f"mutation-census: no {census} census in {RECORD}", file=sys.stderr)
         return 2
     rows = record[census]
-    chain = load_renames()
-    have = {resolve(name, chain) for name in rows}
+    chain = mutation_ledger.load_renames(RENAMES)
+    have = {mutation_ledger.resolve(name, chain) for name in rows}
     if BASELINE.exists():
         _, _, current = read_baseline(require_origin=False)
         lost = sorted(
             name for name in current
-            if resolve(name, chain) not in have
-            and any(pathlib.Path(d, resolve(name, chain), "src").is_dir() for d in (".", "crates"))
+            if mutation_ledger.resolve(name, chain) not in have
+            and any(pathlib.Path(d, mutation_ledger.resolve(name, chain), "src").is_dir() for d in (".", "crates"))
         )
         if lost:
             print(f"mutation-census: the {census} census lacks {', '.join(lost)}, which the current "
@@ -467,12 +436,12 @@ def show(census):
         row = crates[name]
         holes = row.real_holes or "-"
         print(f"{name:<44}{row.counts['caught']:>7}{row.counts['missed']:>8}{row.counts['timeout']:>9}"
-              f"{row.counts['unviable']:>10}{viable(row.counts):>8}{killed(row.counts):>8.1f}%"
+              f"{row.counts['unviable']:>10}{mutation_ledger.viable(row.counts):>8}{mutation_ledger.killed(row.counts):>8.1f}%"
               f"{holes:>12}")
-    t = total(row.counts for row in crates.values())
+    t = mutation_ledger.total(row.counts for row in crates.values())
     holes = total_holes(crates)
     print(f"{'TOTAL':<44}{t['caught']:>7}{t['missed']:>8}{t['timeout']:>9}{t['unviable']:>10}"
-          f"{viable(t):>8}{killed(t):>8.1f}%{holes:>12}")
+          f"{mutation_ledger.viable(t):>8}{mutation_ledger.killed(t):>8.1f}%{holes:>12}")
     return 0
 
 
@@ -491,7 +460,7 @@ def by_current_name(crates, chain):
     holes = collections.defaultdict(lambda: None)
     blank = set()
     for name, row in crates.items():
-        resolved = resolve(name, chain)
+        resolved = mutation_ledger.resolve(name, chain)
         out[resolved].update(row.counts)
         if row.real_holes == "":
             blank.add(resolved)
@@ -508,22 +477,22 @@ def compare(a, b):
         if census not in record:
             print(f"mutation-census: no census {census} on record", file=sys.stderr)
             return 2
-    chain = load_renames()
+    chain = mutation_ledger.load_renames(RENAMES)
     ca, ha = by_current_name(record[a], chain)
     cb, hb = by_current_name(record[b], chain)
     both = sorted(set(ca) & set(cb))
     only_a = sorted(set(ca) - set(cb))
     only_b = sorted(set(cb) - set(ca))
 
-    ta, tb = total(ca[k] for k in both), total(cb[k] for k in both)
-    rate_a, rate_b = killed(ta), killed(tb)
+    ta, tb = mutation_ledger.total(ca[k] for k in both), mutation_ledger.total(cb[k] for k in both)
+    rate_a, rate_b = mutation_ledger.killed(ta), mutation_ledger.killed(tb)
     holes_a = sum(ha[k] for k in both if ha[k] is not None and hb[k] is not None) \
         if all(ha[k] is not None and hb[k] is not None for k in both) else None
     holes_b = sum(hb[k] for k in both if ha[k] is not None and hb[k] is not None) \
         if holes_a is not None else None
     print(f"{len(both)} crates in both, {len(only_a)} only in {a}, {len(only_b)} only in {b}")
     print(f"killed {rate_a:.1f}% -> {rate_b:.1f}% over the crates in both ({rate_b - rate_a:+.2f} points)")
-    print(f"survivors {ta['missed']:,} -> {tb['missed']:,}, viable {viable(ta):,} -> {viable(tb):,}"
+    print(f"survivors {ta['missed']:,} -> {tb['missed']:,}, viable {mutation_ledger.viable(ta):,} -> {mutation_ledger.viable(tb):,}"
           + (f", real holes {holes_a:,} -> {holes_b:,}" if holes_a is not None else
              ", real holes - (a census recorded before the column)" if any(
                  ha[k] is None or hb[k] is None for k in both) else ""))
@@ -532,12 +501,10 @@ def compare(a, b):
     # The exact additive decomposition of the corpus move. Summed over crates this telescopes to
     # rate_b - rate_a, so the column is an attribution rather than a ranking: a crate's points are
     # what the corpus rate would have lost or gained had only that crate changed.
-    vb = viable(tb) or 1
+    vb = mutation_ledger.viable(tb) or 1
     rows = []
     for name in both:
-        ka = ca[name]["caught"] + ca[name]["timeout"]
-        kb = cb[name]["caught"] + cb[name]["timeout"]
-        pts = 100.0 * ((kb - ka) - (rate_a / 100.0) * (viable(cb[name]) - viable(ca[name]))) / vb
+        pts = mutation_ledger.points(ca[name], cb[name], rate_a, vb)
         rows.append((name, ca[name], cb[name], pts, ha[name], hb[name]))
     rows.sort(key=lambda r: -abs(r[3]))
 
@@ -548,16 +515,16 @@ def compare(a, b):
         holes = f"{xa:>7} ->{xb:>5}" if xa is not None and xb is not None else \
             f"{'-':>7} ->{'-':>5}" if xa is None and xb is None else \
             f"{xa if xa is not None else '-':>7} ->{xb if xb is not None else '-':>5}"
-        print(f"{name:<44}{viable(x):>7} ->{viable(y):>6}"
-              f"{killed(x):>11.1f}% ->{killed(y):>6.1f}%"
+        print(f"{name:<44}{mutation_ledger.viable(x):>7} ->{mutation_ledger.viable(y):>6}"
+              f"{mutation_ledger.killed(x):>11.1f}% ->{mutation_ledger.killed(y):>6.1f}%"
               f"{x['missed']:>9} ->{y['missed']:>5}{pts:>9.2f}{holes:>17}")
     for name in only_a:
         c = ca[name]
-        print(f"{name:<44}{viable(c):>7} ->{'-':>6}{killed(c):>11.1f}% ->{'-':>7}"
+        print(f"{name:<44}{mutation_ledger.viable(c):>7} ->{'-':>6}{mutation_ledger.killed(c):>11.1f}% ->{'-':>7}"
               f"{c['missed']:>9} ->{'-':>5}{'(gone)':>9}")
     for name in only_b:
         c = cb[name]
-        print(f"{name:<44}{'-':>7} ->{viable(c):>6}{'-':>12} ->{killed(c):>6.1f}%"
+        print(f"{name:<44}{'-':>7} ->{mutation_ledger.viable(c):>6}{'-':>12} ->{mutation_ledger.killed(c):>6.1f}%"
               f"{'-':>10} ->{c['missed']:>5}{'(new)':>9}")
     print()
     print("`points` sums to the corpus move above; a crate moves it by changing its own rate or by "
@@ -575,9 +542,9 @@ def listing():
     for census in sorted(record):
         crates = record[census]
         run = next(iter(crates.values())).run
-        t = total(row.counts for row in crates.values())
+        t = mutation_ledger.total(row.counts for row in crates.values())
         print(f"{census:<12}{run:<14}{len(crates):>7}{sum(t[k] for k in KINDS):>9}"
-              f"{viable(t):>8}{t['missed']:>10}{killed(t):>8.1f}%")
+              f"{mutation_ledger.viable(t):>8}{t['missed']:>10}{mutation_ledger.killed(t):>8.1f}%")
     return 0
 
 
@@ -615,14 +582,15 @@ def selftest():
     """Fixtures for the record's own column: the round-trip, a pre-column file, the report and the
     comparison, and a rename group whose blank member poisons the group's count. No git, no
     network, no census."""
-    global RECORD, load_renames
+    global RECORD, RENAMES
     import contextlib
     saved = RECORD
-    saved_renames = load_renames
+    saved_renames = RENAMES
     try:
         with tempfile.TemporaryDirectory() as tmp:
             RECORD = pathlib.Path(tmp) / "record.csv"
-            load_renames = lambda: {"od": "d"}
+            RENAMES = pathlib.Path(tmp) / "renames.csv"
+            RENAMES.write_text("old,new,commit,date\nod,d,,\n")
             record = {
                 "2026-10-26": {"c": Row("1", collections.Counter(caught=8, missed=2, timeout=0,
                                                                  unviable=1), "2"),
@@ -675,7 +643,7 @@ def selftest():
             assert "recorded before real holes were measured" in out.getvalue()
     finally:
         RECORD = saved
-        load_renames = saved_renames
+        RENAMES = saved_renames
     print("mutation-census: selftest ok")
     return 0
 

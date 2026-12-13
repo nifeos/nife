@@ -669,7 +669,7 @@ pub const MAXIMUM_POSITIONALS: usize = 4;
 /// because the manifest already answers it. Keeping them in order and letting [`plan_against`](crate::plan_against)
 /// place them is what makes that true in the code rather than only in the prose.
 ///
-/// Name: ratified 2026-10-18 (calef: "Approve the family").
+/// Name: ratified 2026-10-18.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub struct ParsedInvocation<'a> {
     /// The program name as typed (may not resolve).

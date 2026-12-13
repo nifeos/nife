@@ -158,7 +158,7 @@ pub enum CommandLine<'a> {
 /// token is which, it does not know what an RFC (Request for Comments) 3339 instant is. `None` is bare `touch`, which
 /// bumps `name`'s mtime to now with no assertion at all.
 ///
-/// Name: ratified 2026-10-18 (calef: "Approve the family").
+/// Name: ratified 2026-10-18.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 #[non_exhaustive]
 pub struct TouchOperands<'a> {
@@ -172,7 +172,7 @@ pub struct TouchOperands<'a> {
 /// than a limit anybody meets, and past it the line is [`Error::Unexpected`](crate::Error::Unexpected) rather than quietly
 /// short of an option the user typed.
 ///
-/// Name: ratified 2026-10-18 (calef: "Yes").
+/// Name: ratified 2026-10-18.
 pub const MAXIMUM_SHORT_OPTIONS: usize = 8;
 
 /// What a valid `run` resolves to: exactly the authority to hand the child, and nothing else.
@@ -211,7 +211,7 @@ pub struct Endowment {
     /// here has to know what any option means; the program and the manifest agree on the order, and
     /// a host test pins them (`moho_abi::grant::rm_options`).
     ///
-    /// Name: ratified 2026-10-18 (calef: "Yes").
+    /// Name: ratified 2026-10-18.
     pub short_options: u64,
     /// **What goes in the child's output slot**: the shell's own result endpoint,
     /// the pipe to the next stage, or a file sink. Reading this line is reading everything `>` and
@@ -283,7 +283,7 @@ pub struct FileGrant {
 /// a name set is the one answer that neither exhausts slots nor over-grants. A literal operand
 /// is the set of one.
 ///
-/// Name: ratified 2026-10-18 (calef: "Approve the family").
+/// Name: ratified 2026-10-18.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 #[non_exhaustive]
 pub struct DirectoryGrant {

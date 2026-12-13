@@ -1,5 +1,5 @@
 //! **The owner's grants**: the `grant` lines of a generation, read strictly (milestone 892 (a std
-//! program at the prompt holds the network and a resolver); calef's ruling "a" on #2405). The line
+//! program at the prompt holds the network and a resolver); ruled a on #2405). The line
 //! format is the crate's documentation's; this module is the type and its readers, split from the
 //! crate root under §266 (a Rust source file stays under 2,000 lines).
 //!

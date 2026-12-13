@@ -9,7 +9,7 @@
 //! shared: the operator takes them back with `PageFrame::REVOKE` between quiescing the old instance
 //! and endowing the new one. See `nifeos/record:notes/live-replacement.md`.
 //!
-//! Name: ratified 2026-10-18 (calef): "`hot_swap_contract` makes sense". "Swap" alone means paging in
+//! Name: ratified 2026-10-18. "Swap" alone means paging in
 //! OS vocabulary; milestone 23's word for live replacement is hot swap.
 
 // ===========================================================================================
@@ -651,7 +651,7 @@ pub const BROKER: Requirements = Requirements {
 /// contract: whether a component has state to move is decided by what it is, and two builds of one
 /// contract that disagreed about it would not be substitutable.
 ///
-/// Name: ratified 2026-10-18 (calef: "Yes"), for both the constant and the contract string
+/// Name: ratified 2026-10-18, for both the constant and the contract string
 /// `stateful_backend`.
 pub const STATEFUL_BACKEND: Requirements = Requirements {
     contract: "stateful_backend",
@@ -819,7 +819,7 @@ pub const NOTE_ABSORBED: u64 = 7;
 /// **An incoming stateful instance could not absorb the handoff page and is leaving.** `w1` =
 /// version, `w2` = the layout it found (`0` for no blob at all). The swap does not commit.
 ///
-/// Name: ratified 2026-10-18 (calef: "Approve both"), the negation of [`NOTE_ABSORBED`].
+/// Name: ratified 2026-10-18, the negation of [`NOTE_ABSORBED`].
 pub const NOTE_NOT_ABSORBED: u64 = 8;
 /// **The incumbent answered the quiesce the operator delegated** ([`ROLE_QUIESCER`]). `w1` = the
 /// answer's first word ([`QUIESCED`] from a healthy incumbent), `w2` = its second (requests served).
