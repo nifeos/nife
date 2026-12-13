@@ -37,6 +37,12 @@ pub use crate::isolated_child::{
     shell_child_region_label, shell_child_region_word, shell_request_badge, shell_request_label,
     shell_status_badge, shell_status_label,
 };
+/// **The region request and its ceiling refusal**: [`region_request`](crate::region_request) is
+/// where they live, and every public name is re-exported here so a caller reads the protocol in one
+/// place.
+pub use crate::region_request::{
+    SPAWN_AT_CEILING, at_ceiling, region_request, region_request_pages,
+};
 
 /// The interruptible bit, packed into the high half of the page-count word so one `SEND` still
 /// carries the whole request. `mem_pages` is a small count (`memory_grant_depleter`'s ceiling is
@@ -224,15 +230,6 @@ const RELEASE_BIT: u64 = 1 << 48;
 ///
 /// Name: provisional.
 const SHELL_CHILD_BIT: u64 = 1 << 49;
-
-/// **Not a spawn: the shell asks for a region for a job** (nifeos/nife#4784, J5). Word 0 is the page
-/// count, word 1 is zero, and the rest of word 2 is zero. The progenitor answers on the asker's
-/// result endpoint with one message. On a grant that message is `(SPAWN_OK, pages, 0)`, followed by
-/// one capability, the region itself with every right. On a refusal it is [`at_ceiling`] or
-/// `(SPAWN_FAILED, 0, 0)`. Bit 50 is `LEDGER_BIT` in nifeos/nife#4838 (J1), so this one is 51.
-///
-/// Name: provisional, minted 2026-12-13 (UTC) by lane/session-region-request.
-const REGION_BIT: u64 = 1 << 51;
 
 /// **Where a session holds the machine statistics page** (milestone 126, DECISIONS §225): `READ |
 /// GRANT`, so it can delegate it with `MACHINE_BIT` and not write it. A named slot probed at
@@ -1000,25 +997,6 @@ pub const fn released_label(w0: u64, w2: u64) -> Option<u64> {
     }
 }
 
-/// **The "region" request for `pages` pages** (`REGION_BIT`): the three words the shell sends to
-/// ask the spawn service for a job's region.
-///
-/// Name: provisional, minted 2026-12-13 (UTC) by lane/session-region-request.
-#[must_use]
-pub const fn region_request(pages: u64) -> (u64, u64, u64) {
-    (pages, 0, REGION_BIT)
-}
-
-/// **The page count a region request asks for, if this first message is one.** The progenitor asks
-/// it right after [`released_label`] and before [`activation`] and [`wiring`], because under the
-/// bit no other bit of word 2 means anything.
-///
-/// Name: provisional, minted 2026-12-13 (UTC) by lane/session-region-request.
-#[must_use]
-pub const fn region_request_pages(w0: u64, w2: u64) -> Option<u64> {
-    if w2 & REGION_BIT != 0 { Some(w0) } else { None }
-}
-
 /// **The progenitor's one answer to a held job**: `(SPAWN_OK, label, 0)` when the job started, and
 /// `(failure, 0, 0)` with one of the sentinels otherwise (milestone 933). The label is the number
 /// on the job's supervision capability; it comes back on the job's death message in the sixth
@@ -1356,23 +1334,6 @@ pub const SPAWN_TOO_LARGE: u64 = u64::MAX - 10;
 /// Name: provisional, minted 2026-12-09 (UTC) by lane/spawn-image-ceiling.
 pub const SPAWN_NO_MEMORY: u64 = u64::MAX - 11;
 
-/// **The progenitor's refusal of a region past the session's memory ceiling** (fork 6 A,
-/// 2026-12-12). Word 1 is the pages left under the ceiling, and word 2 is the pages asked. It is
-/// distinct from [`SPAWN_NO_MEMORY`]: there the caller's region ran out while an image was laid, and
-/// here the ceiling refused the region before anything was split. Nothing is split. Twenty-three
-/// below `u64::MAX`, for [`JOB_FAULTED`]'s reason.
-///
-/// Name: provisional, minted 2026-12-13 (UTC) by lane/session-region-request.
-pub const SPAWN_AT_CEILING: u64 = u64::MAX - 23;
-
-/// **The three words of [`SPAWN_AT_CEILING`]**: the word, then the pages left, then the pages asked.
-///
-/// Name: provisional, minted 2026-12-13 (UTC) by lane/session-region-request.
-#[must_use]
-pub const fn at_ceiling(left: u64, asked: u64) -> (u64, u64, u64) {
-    (SPAWN_AT_CEILING, left, asked)
-}
-
 /// **The three words of [`SPAWN_INTERFACE_UNDECLARED`]**: the word, then the kernel's `moho_abi`
 /// version word (`served`, breaking part in bits 31 to 16 and additions part in bits 15 to 0),
 /// then zero.
@@ -1459,49 +1420,6 @@ mod tests {
         let (_, _, spawn) = request(3, 0, 64, Wiring::default());
         assert_eq!(released_label(41, spawn), None);
         assert_eq!(held_answer(7), (SPAWN_OK, 7, 0));
-    }
-
-    /// A region request carries its page count and is told apart by its bit.
-    #[test]
-    fn a_region_request_round_trips() {
-        let (w0, w1, w2) = region_request(384);
-        assert_eq!(region_request_pages(w0, w2), Some(384));
-        assert_eq!(w1, 0);
-    }
-
-    /// Nothing else is a region request, so the progenitor's test of it never takes a spawn.
-    #[test]
-    fn no_other_request_is_a_region_request() {
-        let (w0, _, w2) = release(5);
-        assert_eq!(region_request_pages(w0, w2), None);
-        let (w0, _, w2) = activation_request(Activation::Install, 100);
-        assert_eq!(region_request_pages(w0, w2), None);
-        let all = Wiring {
-            interruptible: true,
-            sink: true,
-            source: true,
-            diagnostics: true,
-            directory_grant: true,
-            second_directory_grant: true,
-            screen: true,
-            image: true,
-            run_unvouched: true,
-            program_arguments: true,
-            nameset: true,
-            machine: true,
-            graphics: true,
-            keyboard: true,
-            held: true,
-            shell_child: true,
-        };
-        let (w0, _, w2) = request(3, 2, 64, all);
-        assert_eq!(region_request_pages(w0, w2), None);
-    }
-
-    /// The ceiling refusal carries the pages left, then the pages asked.
-    #[test]
-    fn the_at_ceiling_words_carry_left_then_asked() {
-        assert_eq!(at_ceiling(120, 384), (SPAWN_AT_CEILING, 120, 384));
     }
 
     /// **An approval is one of the activation verbs, and only the ones it serves are served**
