@@ -321,6 +321,7 @@ fn capabilities_on_a_pipeline_threads_the_page_to_the_stage_that_declares_it() {
         write_capabilities(
             b"printenv | wc",
             128,
+            false,
             ShellHoldings::default(),
             None,
             Some(page),
@@ -343,13 +344,13 @@ fn the_shells_config_view_is_one_row_and_it_cannot_pass_it_on() {
     let bytes = unusual_page();
     // SAFETY: as above.
     let page = unsafe { ConfigurationPage::new(&bytes) };
-    let with = shown(|o| write_holdings(128, ShellHoldings::default(), None, Some(page), o));
+    let with = shown(|o| write_holdings(128, false, ShellHoldings::default(), None, Some(page), o));
     assert!(
         with.contains("cap 21 frame     config     READ only, NOT delegable"),
         "{with}"
     );
     assert!(with.contains("TZ=America/Los_Angeles"), "{with}");
-    let without = shown(|o| write_holdings(128, ShellHoldings::default(), None, None, o));
+    let without = shown(|o| write_holdings(128, false, ShellHoldings::default(), None, None, o));
     assert!(!without.contains("config"), "{without}");
 }
 
@@ -558,6 +559,7 @@ fn capabilities_with_no_tail_is_the_shells_own_endowment() {
         write_capabilities(
             b"   ",
             128,
+            false,
             ShellHoldings::default(),
             None,
             None,
@@ -565,8 +567,38 @@ fn capabilities_with_no_tail_is_the_shells_own_endowment() {
             o,
         );
     });
-    let direct = shown(|o| write_holdings(128, ShellHoldings::default(), None, None, o));
+    let direct = shown(|o| write_holdings(128, false, ShellHoldings::default(), None, None, o));
     assert_eq!(tail, direct);
+}
+
+/// **The empty tail threads `asks_for_regions` through**: a shell that asks for its regions reads
+/// its own-region rows, not the budget row.
+#[test]
+fn capabilities_with_no_tail_says_whether_the_shell_asks_for_regions() {
+    let shown_with = |asks: bool| {
+        shown(|o| {
+            write_capabilities(
+                b"",
+                32,
+                asks,
+                ShellHoldings::default(),
+                None,
+                None,
+                &mut |_| Ok(NameSet::empty()),
+                o,
+            );
+        })
+    };
+    let asking = shown_with(true);
+    assert!(
+        asking.contains("this shell's own: its heap, endpoints and windows"),
+        "{asking}"
+    );
+    assert!(
+        asking.contains("comes from the spawn service, under this session's ceiling"),
+        "{asking}"
+    );
+    assert!(shown_with(false).contains("(initial)"));
 }
 
 #[test]
@@ -575,6 +607,7 @@ fn capabilities_previews_every_stage_of_a_pipeline() {
         write_capabilities(
             b"date | wc",
             128,
+            false,
             ShellHoldings::default(),
             None,
             None,
@@ -619,6 +652,7 @@ fn the_arg_line_follows_the_manifest_for_every_program() {
             write_capabilities(
                 line.as_bytes(),
                 128,
+                false,
                 holdings,
                 None,
                 None,
@@ -653,6 +687,7 @@ fn capabilities_refuses_a_pipeline_whose_stage_has_no_bytes_to_pipe() {
         write_capabilities(
             b"least_authority_demo 7 | wc",
             128,
+            false,
             ShellHoldings::default(),
             None,
             None,
@@ -672,6 +707,7 @@ fn capabilities_refuses_the_line_it_would_have_refused_at_the_prompt() {
         write_capabilities(
             b"wc report.txt",
             128,
+            false,
             ShellHoldings::default(),
             None,
             None,
@@ -689,6 +725,7 @@ fn capabilities_says_so_when_the_tail_is_not_an_invocation() {
         write_capabilities(
             b"help",
             128,
+            false,
             ShellHoldings::default(),
             None,
             None,
@@ -712,6 +749,7 @@ fn capabilities_of_a_timed_command_previews_the_command_itself() {
             write_capabilities(
                 line,
                 128,
+                false,
                 ShellHoldings::default(),
                 Some(5),
                 None,
@@ -773,6 +811,7 @@ fn capabilities_refuses_a_second_stream_the_program_never_declared() {
         write_capabilities(
             b"least_authority_demo 7 2> err.txt",
             128,
+            false,
             ShellHoldings::with_directory(),
             None,
             None,
@@ -822,6 +861,7 @@ fn the_jig_preview_shows_the_index_store_the_verb_holds_and_yields_it_to_a_desig
             write_capabilities(
                 line,
                 128,
+                false,
                 ShellHoldings::default(),
                 None,
                 None,

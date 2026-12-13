@@ -52,6 +52,14 @@ pub(super) const ROLE_CHILD: u64 = spawn_protocol::SHELL_CHILD_ROLE;
 pub(super) static IS_CHILD: core::sync::atomic::AtomicBool =
     core::sync::atomic::AtomicBool::new(false);
 
+/// **Whether this shell asks the spawn service for each region it splits** rather than carving it
+/// from slot 3: set once, in the `_ => interactive(arg)` arm, before `interactive` runs, as
+/// [`IS_CHILD`] is. Every other role keeps splitting from its own budget.
+///
+/// Name: provisional, minted 2026-12-13 (UTC) by lane/session-job-regions.
+pub(super) static ASKS_FOR_REGIONS: core::sync::atomic::AtomicBool =
+    core::sync::atomic::AtomicBool::new(false);
+
 user_mode_runtime::program_entry!(start);
 
 /// **The heads of this system's boot lines**, of which the shell prints the banner; the kernel and
@@ -107,7 +115,10 @@ fn start(role: u64, arg: u64, clock: u64) -> ! {
             IS_CHILD.store(true, core::sync::atomic::Ordering::Relaxed);
             child_shell(arg)
         }
-        _ => interactive(arg),
+        _ => {
+            ASKS_FOR_REGIONS.store(true, core::sync::atomic::Ordering::Relaxed);
+            interactive(arg)
+        }
     }
 }
 

@@ -51,6 +51,7 @@ pub(super) fn capabilities(nav: &mut Nav, tail: &[u8]) {
     swish::write_capabilities(
         tail,
         shell_budget_pages(),
+        super::entry::ASKS_FOR_REGIONS.load(core::sync::atomic::Ordering::Relaxed),
         holdings,
         clock,
         config,
