@@ -1761,10 +1761,10 @@ fn announce_remainder_pool(window: &OutputWindow, root_pages: i64, pool_pages: i
 /// [`refusal_console::say`]: `start_keystroke_sources` has deleted the UARTs by now, so that
 /// would be silent here.
 #[inline(never)]
-pub(super) fn check_session_ceilings(
+pub(super) fn check_ceilings(
     window: &OutputWindow,
     shell_budget_pages: u64,
-    graphical: bool,
+    screen: &GraphicalTerminalCapabilities,
     remainder_pool: Option<u64>,
 ) -> SessionLedger {
     fn put(line: &mut [u8; SENTENCE], at: &mut usize, bytes: &[u8]) {
@@ -1774,6 +1774,8 @@ pub(super) fn check_session_ceilings(
     fn number(line: &mut [u8; SENTENCE], at: &mut usize, value: u64) {
         *at += render_decimal(value, &mut line[*at..]);
     }
+    // The condition `launch_graphical_terminal` builds a session on.
+    let graphical = screen.gpu.is_some() && screen.session_ends.is_some();
     let pool_pages = remainder_pool.map_or(0, |pool| {
         usage(pool, moho_abi::usage::SIZE_PAGES).max(0) as u64
     });
@@ -1823,4 +1825,9 @@ pub(super) fn check_session_ceilings(
     put(&mut line, &mut at, b"-page pool\n");
     window.announce(&line[..at]);
     ledger
+}
+
+/// The size of `region` in pages, 0 when the kernel refuses to say.
+pub(super) fn size_in_pages(region: u64) -> u64 {
+    usage(region, moho_abi::usage::SIZE_PAGES).max(0) as u64
 }
