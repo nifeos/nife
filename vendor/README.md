@@ -202,7 +202,8 @@ a pinned copy so it runs the same words as the crates do, and the two cannot dri
   `helpers/prose_acronyms.toml` and `helpers/inflated_wording.toml`); the cargo-deny loop over every committed lockfile,
   `helpers/deny-each-lockfile.sh`; the job budget check `helpers/job_budget.py` and the file-length check
   `helpers/file_length.py` (which imports `helpers/exemptions_file.py`), with the files nife passes them; the CI helpers `helpers/scope-merge-base.sh`, `helpers/scope-merge-base-selftest.sh`,
-  `helpers/empty-diff-check.sh` and `helpers/empty-diff-selftest.sh`; the passive-voice counter `helpers/passive_voice.py`; the module-wide dead-code check `helpers/dead_code_suppression.py` and the shell signal-trap check `helpers/signal_traps.py`, with the files nife passes them; and the two licences. `script/vendor-verify` fails a file under `vendor/crate-workflows/` that the
+  `helpers/empty-diff-check.sh` and `helpers/empty-diff-selftest.sh`; the passive-voice counter `helpers/passive_voice.py`; the module-wide dead-code check `helpers/dead_code_suppression.py` and the shell signal-trap check `helpers/signal_traps.py`, with the files nife passes them; the clippy shim for `--cfg kani` (`helpers/kani-lint-shim/kani.rs` and
+  `kani_attributes.rs`); the loom runner `helpers/loom-check.sh`; and the two licences. `script/vendor-verify` fails a file under `vendor/crate-workflows/` that the
   list does not name, as it fails any unrecorded edit. No registry carries the template, so the pin
   says `registry = none` and `script/vendor-watch` reports its commits as the releases.
 - **Divergence from upstream, exhaustively:** none. The patch is empty. A change to a word or a
@@ -218,6 +219,7 @@ a pinned copy so it runs the same words as the crates do, and the two cannot dri
 - **The CI helpers:** `ci.yml`, `verify.yml`, `codeql.yml` and `empty-diff.yml`, `helpers/harness_change.py` and `script/lint` call
   the first four of them (the merge base a scope check diffs against, the empty-diff check and their selftests), and
   `helpers/prose_ratchet.py` imports the counter.
+- **The proof helpers:** script/lint builds its harness-clippy shim from vendor/crate-workflows/helpers/kani-lint-shim/, and script/interleaving-check runs vendor/crate-workflows/helpers/loom-check.sh once per crate. The crate list and the heavy-job slot stay in nife.
 - **What nife adds beside it** (`helpers/vendored_name_gates.py`), because the template has no
   counterpart: the ceilings and the net-growth half of the `cap` and unit ratchets, the tables of
   names a rule does not reach (`CAP_KEPT`, `CAP_KEPT_NAMES`, `UNIT_KEPT`,

@@ -441,7 +441,7 @@ python3 helpers/clippy_record.py crates/domain_name_resolution_contract/fuzz/cli
 # runs only when someone runs the proofs, which is ~20 minutes and therefore rarely; this runs on
 # every pull request for about a second.
 #
-# The price is the shim in helpers/kani-lint-shim/, because the harnesses are written against Kani's
+# The price is the shim in vendor/crate-workflows/helpers/kani-lint-shim/, because the harnesses are written against Kani's
 # intrinsics and a plain `--cfg kani` cannot compile them. Two crates, since an attribute macro can
 # only come from a proc-macro crate; read that directory for what the shim does and does not promise.
 # A clean pass here is not a proof, and `script/verify` remains the thing that proves.
@@ -452,11 +452,11 @@ echo "==> clippy: the Kani proof harnesses (--cfg kani)"
 shim=target/kani-lint-shim
 mkdir -p "$shim"
 attrs=$(rustc --print file-names --crate-type proc-macro --crate-name kani_attributes \
-    helpers/kani-lint-shim/kani_attributes.rs)
+    vendor/crate-workflows/helpers/kani-lint-shim/kani_attributes.rs)
 rustc --edition 2024 --crate-type proc-macro --crate-name kani_attributes \
-    helpers/kani-lint-shim/kani_attributes.rs --out-dir "$shim"
+    vendor/crate-workflows/helpers/kani-lint-shim/kani_attributes.rs --out-dir "$shim"
 rustc --edition 2024 --crate-type lib --crate-name kani \
-    helpers/kani-lint-shim/kani.rs --extern kani_attributes="$shim/$attrs" --out-dir "$shim"
+    vendor/crate-workflows/helpers/kani-lint-shim/kani.rs --extern kani_attributes="$shim/$attrs" --out-dir "$shim"
 # Same package selection as the host pass above, derived the same way
 # (helpers/host-excluded-crates.sh). `--all-targets` because a harness crate's
 # `cfg(test)` build compiles the harnesses too, and the two configurations are not the same
@@ -2453,7 +2453,7 @@ HARNESS = re.compile(r'^[ \t]*#\[kani::proof\b.*\][ \t]*$', re.M)
 # are separate `python3` heredocs in a shell script, so there is no scope they could share. A new
 # entry should be argued for rather than added, and it belongs in both.
 _HARNESS_EXEMPT = {
-    'helpers/kani-lint-shim/kani_attributes.rs',
+    'vendor/crate-workflows/helpers/kani-lint-shim/kani_attributes.rs',
     'vendor/redoxfs/src/node.rs',
 }
 
@@ -2471,7 +2471,7 @@ def _harness_hits():
     scope somebody last checked.
 
     The package list comes from the same `cargo metadata` walk this file's verify-table check uses,
-    with its EXEMPT set doing the work it already does: the `helpers/kani-lint-shim` source and
+    with its EXEMPT set doing the work it already does: the `vendor/crate-workflows/helpers/kani-lint-shim` source and
     `vendor/redoxfs` carry harnesses this suite has never run, and counting them would make the
     number describe a suite nobody executes.
     """
@@ -4749,7 +4749,7 @@ for p, rel in proved_packages(root, meta):
 # harness-clippy pass, and `vendor/redoxfs` is upstream code kept out of the workspace on purpose
 # (see the workspace Cargo.toml's own note). A new entry here should be argued for, not added.
 EXEMPT = {
-    "helpers/kani-lint-shim/kani_attributes.rs",
+    "vendor/crate-workflows/helpers/kani-lint-shim/kani_attributes.rs",
     "vendor/redoxfs/src/node.rs",
 }
 
