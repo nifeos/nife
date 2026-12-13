@@ -41,8 +41,8 @@
 # # Running sections side by side
 #
 # **At most NIFE_LINT_JOBS sections run at once.** The default is a quarter of the machine's cores,
-# at least 1 and at most 8, so a laptop with a few cores runs them one at a time exactly as
-# before, and an 80-core workstation runs eight. `NIFE_LINT_JOBS=1` is the old
+# at least 1 and at most 16, so a laptop with a few cores runs them one at a time exactly as
+# before, and an 80-core workstation runs sixteen. `NIFE_LINT_JOBS=1` is the old
 # loop, byte for byte: in order, each section's output straight to the terminal. Above 1:
 #
 # - **Output is replayed in plan order.** Each section writes to a file of its own, and this script
@@ -157,7 +157,7 @@ jobs=${NIFE_LINT_JOBS:-}
 if [ -z "$jobs" ]; then
     cpus=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)
     jobs=$((cpus / 4))
-    [ "$jobs" -le 8 ] || jobs=8
+    [ "$jobs" -le 16 ] || jobs=16
 fi
 case $jobs in
 '' | *[!0-9]* | 0) jobs=1 ;;
