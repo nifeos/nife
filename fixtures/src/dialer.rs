@@ -1,16 +1,13 @@
-//! A program that asks for the network and two resolver zones, and is refused them (milestone 892
-//! (a std program at the prompt holds the network and a resolver)).
+//! A program that asks for the network and two resolver zones, and holds them once installed
+//! with the owner's yes (milestone 892 (a std program at the prompt holds the network and a
+//! resolver)).
 //!
 //! The package is `dialer` (`packages/dialer.recipe.toml`). Its manifest note is version 2
 //! (`capability_manifest_note`'s zoned layout): the network, the zone `nife.test`, and the root
-//! zone. Installing it lists those asks; nothing records a grant of them yet, so the installed
-//! program is refused the network at the prompt and never runs.
+//! zone. Installing it with the owner's yes vouches for its bytes, and the vouch grants what the
+//! note asks, so run at the prompt it holds the network (slot 10).
 //! nifeos/record:notes/packages/the-test-programs.md has the transcript.
 
-//! # BUGS
-//!
-//! - Its body is reached only if the refusal breaks; it then says so and holds nothing else.
-//!
 //! Name: provisional, milestone 892's lane, 2026-10-19 (UTC).
 
 #![no_std]
@@ -92,13 +89,22 @@ moho_abi::carry_interfaces!(&[
     },
 ]);
 
+// The line below names the slot in prose; this keeps the prose honest if the constant moves.
+const _: () = assert!(moho_abi::grant::NETWORK_SLOT == 10);
+
 user_mode_runtime::program_entry!(start);
 
-/// The entry point, reached only if the refusal at the prompt breaks; it then says so.
+/// The entry point: says whether the network slot is held.
 ///
 /// Name: provisional, minted 2026-10-19 (UTC) by milestone/892-installed-programs-hold-the-network-and-zones.
 fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
-    say(b"dialer: RAN, though no grant of the network is recorded\n");
+    say(
+        if user_mode_runtime::is_granted(moho_abi::grant::NETWORK_SLOT) {
+            b"dialer: ran, holding the network (slot 10)\n"
+        } else {
+            b"dialer: ran, without the network\n"
+        },
+    );
     send(OUT, moho_abi::byte_sink::end_of_stream(), 0, 0);
     exit();
 }

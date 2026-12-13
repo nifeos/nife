@@ -20,13 +20,14 @@
 //! slots held: 0
 //! ```
 
-//! # Two ways to be run, one claim each
+//! # Three ways to be run
 //!
 //! By name it is a vouched program with an empty manifest, endowed the output alone. As
 //! `installed/unvouched` (`xtask/src/disk.rs`), stripped so no digest matches, it is bytes nobody
 //! vouched for, run by a session holding the run-unvouched capability, and must be endowed what the
 //! line delegated plus the clock and configuration pages (`program_table::UNVOUCHED_MANIFEST`):
-//! `slots held: 0 1 2`. Only a child the spawn service spawned can report what it was given.
+//! `slots held: 0 1 2`. Vouched at the owner's console, it holds what its note asks (the network,
+//! entropy and the domain). Only a child the spawn service spawned can report what it was given.
 
 //! # What its note asks
 //!
@@ -172,7 +173,7 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
         r if r < 0 => {
             b"network: refused, but not for want of a capability (slot 10 holds something)\n"
         }
-        _ => b"network: REACHED. a program that declared no network was handed one\n",
+        _ => b"network: REACHED (slot 10 answered)\n",
     });
     let (r0, _) = call(
         moho_abi::grant::ENTROPY_SLOT,
@@ -188,7 +189,7 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
         r if r < 0 => {
             b"entropy: refused, but not for want of a capability (slot 9 holds something)\n"
         }
-        _ => b"entropy: REACHED. a program that declared no entropy was handed it\n",
+        _ => b"entropy: REACHED (slot 9 answered)\n",
     });
     // `SURVEY` from cursor 0: an empty slot is `NoSuchSlot`, a view of a domain answers with a
     // cursor, and a capability without `ENUMERATE` is `NotPermitted`, which still means something
@@ -199,14 +200,14 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
         r if r < 0 => {
             b"domain: refused, but not for want of a capability (slot 7 holds something)\n"
         }
-        _ => b"domain: REACHED. a program that declared no process domain was handed one\n",
+        _ => b"domain: REACHED (slot 7 answered)\n",
     });
     // The reboot object answers only when it refuses, so a held one never gets here (see the
     // module documentation); `DeviceRefused` is a held one whose firmware said no.
     let r0 = user_mode_runtime::reboot(moho_abi::grant::REBOOT_SLOT);
     say(match r0 {
         r if r == no_slot => b"reboot: refused (no capability at slot 13)\n",
-        _ => b"reboot: REACHED. a program that declared no reboot was handed the reboot object\n",
+        _ => b"reboot: REACHED (slot 13 answered)\n",
     });
 
     say(&line[..n]);
