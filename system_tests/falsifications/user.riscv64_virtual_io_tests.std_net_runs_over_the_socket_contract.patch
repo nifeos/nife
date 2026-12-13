@@ -1,0 +1,32 @@
+Falsifies `system_tests::user::riscv64_virtual_io_tests::std_net_runs_over_the_socket_contract`.
+
+Architecture: riscv64
+
+One leg: the hunk is portable overlay code in `std::net`. The aarch64 twin carries the same patch, and
+x86_64 has no such test.
+
+The defect is `read_bound` returning 0 instead of the slot's read timeout, so every `RECEIVE` asks
+for the net server's own bound and `set_read_timeout` changes nothing on the wire. The read in
+`std_exerciser`'s `timeouts_hold` then waits the stack's own 15 s.
+
+Expected to fail: the exerciser's "under 15 s" assertion at `std_exerciser/src/main.rs:1234`, "the
+silent read ended after 15.014741808s: the net server waited its own 15 s bound, not the read timeout". The
+test then sees `timeouts ok` missing from the transcript and fails at
+`system_tests/src/user/std_tests.rs:165`. Confirmed red on 2026-12-13 (UTC) with `script/test
+--arch riscv64 --no-host --test std_net_runs_over_the_socket_contract`; green with the patch
+reverted in 2.4 s.
+
+diff --git a/patches/std-nife/overlay/std/src/sys/net/connection/nife.rs b/patches/std-nife/overlay/std/src/sys/net/connection/nife.rs
+index dd65a26300..269d209fa0 100644
+--- a/patches/std-nife/overlay/std/src/sys/net/connection/nife.rs
++++ b/patches/std-nife/overlay/std/src/sys/net/connection/nife.rs
+@@ -378,7 +378,8 @@ fn zero_timeout() -> io::Error {
+ 
+ /// The wait bound word of `id`'s read timeout, read under the lock before a `RECEIVE`.
+ fn read_bound(id: u64) -> u64 {
+-    lock().slots()[id as usize].read_timeout.map_or(0, wait_bound_of)
++    let _ = lock().slots()[id as usize].read_timeout.map_or(0, wait_bound_of);
++    0
+ }
+ 
+ /// Store `id`'s read timeout, refusing zero as std does.
