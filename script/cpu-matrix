@@ -55,7 +55,8 @@ fi
 # one (`NIFE_AIA=1`, helpers/qemu-runner-riscv64.sh): the interrupt controller is the machine's, not
 # the CPU's, but it is the same suite on a different QEMU, which is this script's whole job. CI
 # runs `rv64+aia` in its third shard (milestone 1065 (MSI replaces the interrupt lines on aarch64
-# and riscv64)). The spelling is provisional.
+# and riscv64)). The spelling is provisional. CI's matrix leaves out `rv64`, because `test-riscv64`
+# boots the same control on the same commit. The local default keeps it.
 MODELS="${CRICKER_CPU_MODELS:-rv64 sifive-u54 rva22s64 rva23s64 thead-c906}"
 if [ $# -gt 0 ]; then
     MODELS="$*"
