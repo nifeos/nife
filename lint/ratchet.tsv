@@ -65,7 +65,7 @@ typos	components/src/e1000e_transport.rs	1
 typos	components/src/entropy.rs	1
 typos	components/src/line_editor.rs	1
 typos	components/src/network_time_client.rs	2
-typos	components/src/spawner.rs	9
+typos	components/src/spawner.rs	1
 typos	components/src/sub_server_supervisor.rs	2
 typos	components/src/swish/navigation.rs	1
 typos	components/src/system_installer.rs	1
@@ -303,7 +303,7 @@ typos	system_tests/src/user/reap_tests.rs	1
 typos	system_tests/src/user/riscv64_virtual_io_tests.rs	2
 typos	system_tests/src/user/std_service.rs	1
 typos	system_tests/src/user/std_tests.rs	1
-typos	system_tests/src/user/supervision_tests.rs	7
+typos	system_tests/src/user/supervision_tests.rs	2
 typos	system_tests/src/user/system_log_tests.rs	2
 typos	system_tests/src/user/timer_tests.rs	1
 typos	system_tests/src/user/timetable_tests.rs	2
