@@ -210,9 +210,9 @@ fn the_checked_reading_refuses_what_the_lenient_one_reads_as_nothing() {
 #[test]
 fn a_descriptor_asking_the_network_and_two_zones_yields_three_asks_in_order() {
     const ZONES: &[&str] = &["a.test", "b.c.test"];
-    const DESC: [u8; capability_manifest_note::serviced_descriptor_size_bytes(ZONES)] =
+    const DESCRIPTOR: [u8; capability_manifest_note::serviced_descriptor_size_bytes(ZONES)] =
         capability_manifest_note::encode_serviced(&MANIFEST_NETWORK, ZONES, false);
-    let asks: Vec<Granted<'_>> = checked_asked_grants_of_note(&DESC).unwrap().collect();
+    let asks: Vec<Granted<'_>> = checked_asked_grants_of_note(&DESCRIPTOR).unwrap().collect();
     assert_eq!(
         asks,
         [
@@ -226,12 +226,12 @@ fn a_descriptor_asking_the_network_and_two_zones_yields_three_asks_in_order() {
 #[test]
 fn a_zone_byte_that_is_not_canonical_is_a_manifest_error() {
     const ZONES: &[&str] = &["a.test"];
-    const LEN: usize = capability_manifest_note::serviced_descriptor_size_bytes(ZONES);
-    let mut desc: [u8; LEN] =
+    const LENGTH_BYTES: usize = capability_manifest_note::serviced_descriptor_size_bytes(ZONES);
+    let mut desc: [u8; LENGTH_BYTES] =
         capability_manifest_note::encode_serviced(&MANIFEST_PLAIN, ZONES, false);
     // The service byte is last, so the last byte of the zone text is the one before; 0xff is
     // never UTF-8.
-    desc[LEN - 2] = 0xff;
+    desc[LENGTH_BYTES - 2] = 0xff;
     assert!(matches!(
         checked_asked_grants_of_note(&desc),
         Err(UnreadableNote::Manifest(_))
@@ -241,10 +241,10 @@ fn a_zone_byte_that_is_not_canonical_is_a_manifest_error() {
 #[test]
 fn a_truncated_descriptor_is_a_manifest_error() {
     const ZONES: &[&str] = &["a.test"];
-    const DESC: [u8; capability_manifest_note::serviced_descriptor_size_bytes(ZONES)] =
+    const DESCRIPTOR: [u8; capability_manifest_note::serviced_descriptor_size_bytes(ZONES)] =
         capability_manifest_note::encode_serviced(&MANIFEST_NETWORK, ZONES, false);
     assert!(matches!(
-        checked_asked_grants_of_note(&DESC[..10]),
+        checked_asked_grants_of_note(&DESCRIPTOR[..10]),
         Err(UnreadableNote::Manifest(_))
     ));
 }
