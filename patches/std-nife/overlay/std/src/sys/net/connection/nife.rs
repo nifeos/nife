@@ -48,6 +48,10 @@
 //! - **An expired connect and a refused one are one answer on the wire**
 //!   (`ConnectOutcome::REFUSED`). `connect_timeout` tells them apart by the time it waited, so a
 //!   refusal that arrives after the timeout has run reads as `TimedOut`.
+//! - **A timeout longer than 15 s ends at 15 s.** The net server caps every wait at its own bound
+//!   (`STACK_WAIT_BOUND_MILLISECONDS`). A read then reports `TimedOut`, and a connect to a silent
+//!   peer reports `ConnectionRefused`, because the wire has one answer for an expired connect and
+//!   a refused one. nifeos/nife#4870 tracks a separate answer.
 
 #![allow(dead_code)]
 
@@ -361,7 +365,8 @@ fn v4(addr: &SocketAddr) -> io::Result<(Ipv4Addr, u16)> {
 }
 
 /// The `wait_bound` word for a std timeout: whole milliseconds rounded up, so a wait never ends
-/// before the caller's duration, and at most `u32::MAX`. The net server caps it at its own bound.
+/// before the caller's duration, up to the net server's own 15 s, and at most `u32::MAX`. The net
+/// server caps it at its own bound.
 fn wait_bound_of(timeout: Duration) -> u64 {
     wait_bound(timeout.as_nanos().div_ceil(1_000_000).min(u32::MAX as u128) as u32)
 }

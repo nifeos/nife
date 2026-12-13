@@ -430,7 +430,8 @@ fn a_host_process_connects_to_the_guest_and_is_answered() {
 /// turn this line into `listen ok` and fail here, in a transcript comparison, rather than passing
 /// with more authority than it was given.
 #[cfg(target_arch = "aarch64")]
-const STD_NET_EXPECTED: &[u8] = b"std net on nife\nlisten refused\nudp ok\ntcp echo ok\n";
+const STD_NET_EXPECTED: &[u8] =
+    b"std net on nife\nlisten refused\nudp ok\ntcp echo ok\ntimeouts ok\n";
 
 /// The exact transcript the same binary prints when its stack **is** granted the listening port
 /// (milestone 64's inbound half). Four lines, and each is a separate claim: the granted port binds,

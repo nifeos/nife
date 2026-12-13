@@ -708,7 +708,8 @@ fn std_exerciser_image() -> &'static [u8] {
 /// The exact transcript `std_exerciser` prints when it is granted the network **and refused every
 /// listening port**. See the aarch64 twin for why `listen refused` is milestone 64's negative
 /// control and why it costs this boot nothing.
-const STD_NET_EXPECTED: &[u8] = b"std net on nife\nlisten refused\nudp ok\ntcp echo ok\n";
+const STD_NET_EXPECTED: &[u8] =
+    b"std net on nife\nlisten refused\nudp ok\ntcp echo ok\ntimeouts ok\n";
 
 /// The exact transcript the same binary prints when its stack **is** granted the listening port
 /// (milestone 64's inbound half). See the aarch64 twin for what each of the four lines claims.
