@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """No module-wide dead-code suppression, anywhere: the sweep script/lint runs, in one interpreter.
 
-    helpers/dead_code_suppression.py            # every tracked .rs file outside vendor/ and patches/
+    helpers/dead_code_suppression.py PATH...      # judge these files
     helpers/dead_code_suppression.py --selftest
 
-Milestone 41 (dead code: triage the suppressions, and un-blindfold the gate) and §38 (a suppression
-is scoped to an item and carries a reason, or it does not ship) are the rule and script/lint's section "module-wide dead-code
+The caller chooses the files: nife passes every tracked `.rs` file outside `vendor/` and `patches/`.
+
+nifeos/record milestone 41 (dead code: triage the suppressions, and un-blindfold the gate) and nifeos/record §38 (a suppression
+is scoped to an item and carries a reason, or it does not ship) are the rule and nife's `script/lint` section "module-wide dead-code
 suppression" is where it is explained. An inner attribute (`#![...]`) applies to the whole enclosing
 module or crate, so one that names `dead_code` or any `unused` lint is a blanket and never a
 decision about an item. The attribute is read bracket-matched, because `rustfmt` splits a long
@@ -13,13 +15,13 @@ decision about an item. The attribute is read bracket-matched, because `rustfmt`
 
 One exemption, and it is not dead code: an attribute whose whole list is
 `allow(unused_crate_dependencies)`. That lint is about the manifest and fires per target, and a bin
-target can only silence it crate-wide (milestone 609 (the system tests leave the kernel crate)).
+target can only silence it crate-wide (nifeos/record milestone 609 (the system tests leave the kernel crate)).
 
 Exit 0 when nothing is found, 1 with one `path:line: attribute` per hit on stdout, 3 when no .rs
-file was read at all (a wrong filter must not read as a pass; milestone 401 (a gate that selects the set it judges can pass by
+file was read at all (a wrong filter must not read as a pass; nifeos/record milestone 401 (a gate that selects the set it judges can pass by
 checking nothing)).
 
-Milestone 980 (script/lint stops paying per-item costs), part 4. This replaces one `awk` process per
+nifeos/record milestone 980 (script/lint stops paying per-item costs), part 4. This replaces one `awk` process per
 file (1,631 of them) and keeps its verdict: the same start rule, the same parenthesis count (every
 `(` and `)` on each line, strings included), the same two patterns, and a restart when a second `#![`
 opens before the first balances. A hit now carries its path on every line, where the awk printed it
@@ -28,9 +30,10 @@ on the first.
 Name: provisional, minted 2026-10-31 (UTC) by lane/980-dead-code-one-interpreter.
 """
 
+import os
 import re
-import subprocess
 import sys
+import tempfile
 
 # POSIX [[:space:]], which is what the awk it replaces matched: not Python's wider \s.
 SPACE = " \t\n\r\f\v"
@@ -56,17 +59,11 @@ def hits(text):
     return found
 
 
-def tracked():
-    out = subprocess.run(["git", "ls-files", "-z", "*.rs"], capture_output=True, check=True).stdout
-    names = [n.decode("utf-8", "surrogateescape") for n in out.split(b"\0") if n]
-    return [n for n in names if not n.startswith(("vendor/", "patches/"))]
-
-
-def sweep(read=None):
-    """`(files read, ["path:line: attribute", ...])` over the tracked tree."""
+def sweep(paths, read=None):
+    """`(files read, ["path:line: attribute", ...])` over the paths."""
     read = read or (lambda p: open(p, encoding="utf-8", errors="surrogateescape").read())
     seen, lines = 0, []
-    for path in tracked():
+    for path in paths:
         seen += 1
         lines += [f"{path}:{n}: {attr}" for n, attr in hits(read(path))]
     return seen, lines
@@ -92,20 +89,29 @@ def selftest():
          [(1, "#![allow(dead_code)]"), (3, "#![allow(unused)]")]),
     ]
     wrong = [name for name, text, want in cases if hits(text) != want]
+    with tempfile.TemporaryDirectory() as directory:
+        path = os.path.join(directory, "x.rs")
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write("#![allow(dead_code)]\n")
+        if sweep([path]) != (1, [f"{path}:1: #![allow(dead_code)]"]):
+            wrong.append("sweep over a path")
+        if main(["x"]) != 3 or main(["x", ""]) != 3:
+            wrong.append("main with no readable path")
     if wrong:
         print(f"dead-code-suppression selftest: wrong verdict on {wrong}", file=sys.stderr)
         return 1
-    print(f"dead-code-suppression selftest: {len(cases)} fixtures, each judged as expected")
+    print(f"dead-code-suppression selftest: {len(cases) + 2} fixtures, each judged as expected")
     return 0
 
 
 def main(argv):
     if argv[1:] == ["--selftest"]:
         return selftest()
-    if argv[1:]:
-        print("usage: dead_code_suppression.py [--selftest]", file=sys.stderr)
+    if any(a.startswith("-") for a in argv[1:]):
+        print("usage: dead_code_suppression.py [--selftest | PATH...]", file=sys.stderr)
         return 2
-    seen, lines = sweep()
+    paths = [p for p in argv[1:] if p]
+    seen, lines = sweep(paths)
     if seen == 0:
         return 3
     if lines:

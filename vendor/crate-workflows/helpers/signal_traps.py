@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Every shell trap on HUP, INT or TERM exits, or says why it does not.
 
-    helpers/signal_traps.py              # script/lint-fleet: fail on a handler that does not exit
+    helpers/signal_traps.py PATH...      # judge these files
     helpers/signal_traps.py --selftest   # fixtures, in memory
 
+The caller chooses the files and this helper keeps the shell scripts among them: nife passes every tracked file outside `vendor/`.
+
 A shell runs a trap's handler and then carries on from where it was. So `trap 'rm -rf "$tmp"' EXIT
-TERM` does not end a script on TERM: it removes the directory and runs the rest without it. A
-script/toolchain-bump written that way put the old pin back on TERM and then reported that every
+TERM` does not end a script on TERM: it removes the directory and runs the rest without it.
+nife's `script/toolchain-bump`, written that way, put the old pin back on TERM and then reported that every
 gate passed on the new one.
 
 The shape that passes:
@@ -33,7 +35,6 @@ Name: provisional, minted 2026-12-03 (UTC) by lane/signal-trap-audit; calef has 
 """
 import re
 import shlex
-import subprocess
 import sys
 
 SIGNALS = {"HUP", "INT", "TERM", "1", "2", "15"}
@@ -108,11 +109,10 @@ def problems(text):
     return out
 
 
-def shell_files():
-    """Each tracked shell script: a `.sh` name, a git hook, or a sh, bash, dash or ksh first line."""
-    listed = subprocess.run(["git", "ls-files", "-z"], check=True, capture_output=True, text=True)
-    for path in listed.stdout.split("\0"):
-        if not path or path.startswith("vendor/"):
+def shell_files(paths):
+    """Each of the paths that is a shell script: a `.sh` name, or a sh, bash, dash, ksh or zsh first line."""
+    for path in paths:
+        if not path:
             continue
         try:
             with open(path, "rb") as handle:
@@ -178,8 +178,15 @@ def selftest():
 def main():
     if sys.argv[1:] == ["--selftest"]:
         return selftest()
+    if any(a.startswith("-") for a in sys.argv[1:]):
+        print("usage: signal_traps.py [--selftest | PATH...]", file=sys.stderr)
+        return 2
+    paths = [p for p in sys.argv[1:] if p]
+    if not paths:
+        print("signal_traps: no path to judge", file=sys.stderr)
+        return 2
     count = 0
-    for path, text in shell_files():
+    for path, text in shell_files(paths):
         for number, what in problems(text):
             count += 1
             print(f"{path}:{number}: {what}", file=sys.stderr)
