@@ -142,7 +142,7 @@ designed here rather than left implicit. But building a kernel `Call`/`Reply` pr
 violate DECISIONS §4 (the system call surface stays narrow and explicit):
 every server we have has a static client topology and the two-rendezvous pattern serves it.
 
-**Two triggers to build it.** *Functional:* the first server that must answer clients it was not
+Two triggers to build it. *Functional:* the first server that must answer clients it was not
 individually wired to (a general RPC service). *Safety:* the first reply whose correctness depends
 on going to this caller, or on being consumed exactly once. A pre-wired reply rendezvous is reusable
 and nameable, so nothing *structural* prevents a misrouted reply, a double
