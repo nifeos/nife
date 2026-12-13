@@ -195,27 +195,16 @@ covers every worktree at once, the case that motivated the first hook.
 
 - `pre-push` runs `script/fmt --check` (~0.7 s) and refuses the push if rustfmt would change
   a file, because CI's `rustfmt` is a required check and a runner ten minutes later is the slowest
-  way to learn about a wrapped line. `git push --no-verify` bypasses it, deliberately: pushing a
-  work-in-progress branch for safekeeping is a legitimate reason, and the hook is a courtesy to
-  the queue rather than a rule about what may exist on a branch.
+  way to learn about a wrapped line. `.githooks/pre-push`'s header says when `--no-verify` is fair.
 - It then runs `script/lint --no-cargo` (every check that does not invoke cargo; clippy stays in
   CI). A push that changes no files, a claim, skips both. See
   [queue-ejection.md](https://github.com/nifeos/record/blob/main/notes/queue-ejection.md).
 - With `nife.fleet` set (by `script/claim`) it runs `helpers/pre-push-fleet.sh`. Without it, no
   `gh` or network.
-- `pre-commit`, `pre-merge-commit` and `pre-push` each call `.githooks/lane-owner`, which refuses
-  a commit, merge commit or push in a worktree whose lane's pull request names another owner on its
-  first line (nifeos/agent_workflow#22, ruled 2026-12-13 UTC). It compares that line with the
-  worktree's `git config --worktree lane.owner`, which `script/claim` sets, and does nothing where
-  that is unset, so a stranger's checkout runs no `gh` and needs no network. It allows when it
-  cannot ask: no `gh`, a detached HEAD, a remote that is not GitHub, no open pull request, or
-  GitHub unreachable. It asks GitHub at most once in 300 seconds per worktree and branch, caching
-  an allowing answer in `${XDG_CACHE_HOME:-$HOME/.cache}/git-lane-owner`; the header of
-  `.githooks/lane-owner` lists its BUGS. `helpers/lane-owner-selftest.sh .githooks` proves it in a
-  scratch repository, and `script/lint` runs that. The three hook files and the selftest are
-  copied byte for byte to the scaffold of partsfoundry/crate-workflows. `script/claim` takes the
-  owner from `NIFE_CLAIM_OWNER` (required of an agent; an opencode session's is derived from
-  `OPENCODE_SESSION_ID`; a person's claim writes `none`). The variable's name is provisional.
+- `pre-commit`, `pre-merge-commit` and `pre-push` call `.githooks/lane-owner`, which refuses a
+  commit or push when the lane's pull request names another owner than the worktree's
+  `lane.owner` (nifeos/agent_workflow#22). Its header says when it allows, how it caches and
+  its BUGS; `script/claim`'s usage names `NIFE_CLAIM_OWNER`.
 
 An existing clone installs it by rerunning `script/setup`, or by hand with the config line above.
 

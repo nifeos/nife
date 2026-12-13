@@ -158,14 +158,9 @@ answer, and decide the remediation separately, with the data in hand
 ## Pull requests and comments an agent writes
 
 - Every pull request and comment an agent writes opens with one line, first thing in the body:
-  `**Lane:** <branch or milestone>`. The board and the scripts use it to tie a pull request to
-  its lane. A lane's pull request also names its owner on that line,
-  `` **Lane:** `<branch>` · **Owner:** `<owner>` since <UTC time> ``, as
-  [nifeos/agent_workflow skills/queue, "The owner line"](https://github.com/nifeos/agent_workflow/blob/main/skills/queue/SKILL.md#the-owner-line)
-  defines it: read it before any edit in a worktree, and stop when it names another live owner
-  (ruled 2026-12-13 UTC, nifeos/agent_workflow#22). `script/claim` writes it, and the
-  repository's git hooks refuse a commit or push under another owner. No nifeos or partsfoundry repository requires a contribution to say that an agent wrote it;
-  saying so is the author's choice, neither required nor forbidden (ruled 2026-12-12 UTC).
+  `**Lane:** <branch or milestone>`. It ties a pull request to its lane; a lane's draft also names
+  its owner (developer-lane skill, nifeos/agent_workflow#22). No nifeos or partsfoundry repository requires a contribution to say that an agent wrote
+  it; saying so is the author's choice, neither required nor forbidden (ruled 2026-12-12 UTC).
 
 ## Measuring, pushing back, and correcting the record
 
