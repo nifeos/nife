@@ -123,8 +123,7 @@ in it makes symmetrically coming out. What the two independent writers bought:
   spec does not require it; it is just what everybody does.
 
 Re-emitting `sgdisk`'s table reproduces its bytes exactly, and *rebuilding* it from its parsed
-description with `GloballyUniqueIdPartitionTable::create` also reproduces its bytes exactly,
-which is the strongest available statement about the writer: not "our writer agrees with our reader"
+description with `GloballyUniqueIdPartitionTable::create` also reproduces its bytes exactly. This is the strongest available statement about the writer: not "our writer agrees with our reader"
 but "our writer agrees with gptfdisk".
 
 ## Hybrid MBRs are refused, deliberately

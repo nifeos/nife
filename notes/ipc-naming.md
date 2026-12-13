@@ -129,7 +129,7 @@ Its limits are exactly the three points above, inverted. It does not scale to a 
 chain so no priority donation. The server's reply `SEND` blocks until the client reaches
 its `RECEIVE` (a real Reply cap delivers to a caller already parked, without blocking the server).
 
-We could go part of the way with the machinery we already have: a client could create a reply
+We could go part of the way with the machinery we already have. A client could create a reply
 rendezvous and pass a `SEND` cap to it *in the request* via `SEND_CAPABILITY`, so the server receives "reply
 here" alongside the message. That fixes anonymity without pre-wiring. It still would not be
 one-shot, and still would carry no call chain: those need real kernel support (a `Reply` object and
