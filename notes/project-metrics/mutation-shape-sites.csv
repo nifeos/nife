@@ -177,19 +177,19 @@ system_log_contract,console::chunk,replace | with ^,crates/system_log_contract/s
 timetable,request,replace | with ^,crates/timetable/src/registration.rs,89,site,(seq << 8) | (operation & 0xff)
 timetable,verdict,replace | with ^,crates/timetable/src/registration.rs,123,site,"Admission::Unbacked(u) => KIND_UNBACKED | (unbacked_code(*u) << 2),"
 timetable,verdict,replace | with ^,crates/timetable/src/registration.rs,125,site,if kept { base | KEPT_PHASE } else { base }
-video_terminal,Color::resolve,replace | with ^,crates/video_terminal/src/cell.rs,44,site,"Color::Rgb(r, g, b) => (r as u32) << 16 | (g as u32) << 8 | b as u32,"
-video_terminal,Color::resolve,replace | with ^,crates/video_terminal/src/cell.rs,44,site,"Color::Rgb(r, g, b) => (r as u32) << 16 | (g as u32) << 8 | b as u32,"
-video_terminal,Color::resolve,replace | with ^,crates/video_terminal/src/cell.rs,48,site,cube_level(n / 36) << 16 | cube_level(n / 6 % 6) << 8 | cube_level(n % 6)
-video_terminal,Color::resolve,replace | with ^,crates/video_terminal/src/cell.rs,48,site,cube_level(n / 36) << 16 | cube_level(n / 6 % 6) << 8 | cube_level(n % 6)
-video_terminal,Color::resolve,replace | with ^,crates/video_terminal/src/cell.rs,52,site,v << 16 | v << 8 | v
-video_terminal,Color::resolve,replace | with ^,crates/video_terminal/src/cell.rs,52,site,v << 16 | v << 8 | v
+video_terminal,Colour::resolve,replace | with ^,crates/video_terminal/src/cell.rs,44,site,"Colour::Rgb(r, g, b) => (r as u32) << 16 | (g as u32) << 8 | b as u32,"
+video_terminal,Colour::resolve,replace | with ^,crates/video_terminal/src/cell.rs,44,site,"Colour::Rgb(r, g, b) => (r as u32) << 16 | (g as u32) << 8 | b as u32,"
+video_terminal,Colour::resolve,replace | with ^,crates/video_terminal/src/cell.rs,48,site,cube_level(n / 36) << 16 | cube_level(n / 6 % 6) << 8 | cube_level(n % 6)
+video_terminal,Colour::resolve,replace | with ^,crates/video_terminal/src/cell.rs,48,site,cube_level(n / 36) << 16 | cube_level(n / 6 % 6) << 8 | cube_level(n % 6)
+video_terminal,Colour::resolve,replace | with ^,crates/video_terminal/src/cell.rs,52,site,v << 16 | v << 8 | v
+video_terminal,Colour::resolve,replace | with ^,crates/video_terminal/src/cell.rs,52,site,v << 16 | v << 8 | v
 video_terminal,,replace << with >>,crates/video_terminal/src/cell.rs,80,literal,a zero feed or amount: 1 and 0
 video_terminal,midpoint,replace | with ^,crates/video_terminal/src/cell.rs,240,site,"channel_midpoint(a, b, 16) | channel_midpoint(a, b, 8) | channel_midpoint(a, b, 0)"
 video_terminal,midpoint,replace | with ^,crates/video_terminal/src/cell.rs,240,site,"channel_midpoint(a, b, 16) | channel_midpoint(a, b, 8) | channel_midpoint(a, b, 0)"
 video_terminal,,replace << with >>,crates/video_terminal/src/handoff.rs,70,literal,a zero feed or amount: 1 and 0
-video_terminal,color_word,replace | with ^,crates/video_terminal/src/handoff.rs,83,site,"Color::Rgb(r, g, b) => 1 << 24 | (r as u32) << 16 | (g as u32) << 8 | b as u32,"
-video_terminal,color_word,replace | with ^,crates/video_terminal/src/handoff.rs,83,site,"Color::Rgb(r, g, b) => 1 << 24 | (r as u32) << 16 | (g as u32) << 8 | b as u32,"
-video_terminal,color_word,replace | with ^,crates/video_terminal/src/handoff.rs,83,site,"Color::Rgb(r, g, b) => 1 << 24 | (r as u32) << 16 | (g as u32) << 8 | b as u32,"
+video_terminal,color_word,replace | with ^,crates/video_terminal/src/handoff.rs,83,site,"Colour::Rgb(r, g, b) => 1 << 24 | (r as u32) << 16 | (g as u32) << 8 | b as u32,"
+video_terminal,color_word,replace | with ^,crates/video_terminal/src/handoff.rs,83,site,"Colour::Rgb(r, g, b) => 1 << 24 | (r as u32) << 16 | (g as u32) << 8 | b as u32,"
+video_terminal,color_word,replace | with ^,crates/video_terminal/src/handoff.rs,83,site,"Colour::Rgb(r, g, b) => 1 << 24 | (r as u32) << 16 | (g as u32) << 8 | b as u32,"
 video_terminal,cell_words,replace | with ^,crates/video_terminal/src/handoff.rs,140,site,"c.ch as u32 | (c.attr.flags as u32) << 21 | (c.attr.underline as u32) << 28,"
 video_terminal,cell_words,replace | with ^,crates/video_terminal/src/handoff.rs,140,site,"c.ch as u32 | (c.attr.flags as u32) << 21 | (c.attr.underline as u32) << 28,"
 video_terminal,Vt::ground,replace | with ^,crates/video_terminal/src/vt.rs,564,site,self.utf8_code = (self.utf8_code << 6) | (b & 0x3f) as u32;

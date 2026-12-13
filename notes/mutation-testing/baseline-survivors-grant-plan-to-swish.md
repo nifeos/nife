@@ -161,7 +161,7 @@ The largest single block in the run: 64 real, 15 equivalent, none deferred. The 
 three ways.
 
 Geometry and color accessors were never called with a *number*. They were only compared against
-another value computed the same way. So `cols()`, `width()`, `height()`, `colors()` and
+another value computed the same way. So `cols()`, `width()`, `height()`, `colours()` and
 `to_pixels` could return a constant or swap an operator unnoticed.
 
 - A 6 by 3 grid separates `6*8` from `6+8` from `6/8`.
