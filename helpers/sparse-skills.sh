@@ -13,7 +13,7 @@
 # Every lane worktree checks out nife's tracked `.claude/skills/` symlinks, so each worktree the
 # maintainer reads added seven more entries, about 11k tokens of listing in every agent's context.
 #
-# How. A sparse checkout per worktree (git 2.36 or newer): `git sparse-checkout set --no-cone '/*'
+# How. A sparse checkout per worktree (git 2.35 or newer): `git sparse-checkout set --no-cone '/*'
 # '!/.claude/skills/'` leaves the directory out of the working tree and keeps it in the index and in
 # history, so `git add -A` stages no deletion, and the main checkout and the other worktrees are
 # untouched. `.claude/settings.json` and `.agents/skills/` stay checked out. A lane that edits
@@ -25,9 +25,9 @@
 # One line per worktree, in this order of checks: no such directory, the main checkout, no
 # .claude/skills tracked, already sparse, local changes under .claude/skills, an agents-index-check
 # that is not sparse-aware, and otherwise the change (or, with --dry-run, "would leave"). Git older
-# than 2.36 skips every worktree with one line. 2.36 is the first git whose `sparse-checkout set` in
-# a linked worktree keeps core.sparseCheckout in that worktree's own config; before it the setting
-# can land in the shared config and reach the main checkout.
+# than 2.35 skips every worktree with one line. 2.35 is the first git with `sparse-checkout set
+# --no-cone`; `set` writes core.sparseCheckout to the worktree's own config.worktree, so the main
+# checkout is untouched.
 #
 # Exit 0 when every worktree was handled or skipped. Exit 1 when a `git sparse-checkout set` failed
 # (an index lock held by a live lane, for one), after the other worktrees ran, with git's message
@@ -46,13 +46,13 @@
 #
 # Name: provisional, minted 2026-12-13 (UTC) by lane/worktree-skills-unlisted (nifeos/agent_workflow#40).
 
-git_older_than_2_36() {
+git_older_than_2_35() {
     v="$(git --version | sed 's/^git version //')"
     major="${v%%.*}"
     rest="${v#*.}"
     minor="${rest%%.*}"
     case "$major$minor" in *[!0-9]*) return 1 ;; esac
-    [ "$major" -lt 2 ] || { [ "$major" -eq 2 ] && [ "$minor" -lt 36 ]; }
+    [ "$major" -lt 2 ] || { [ "$major" -eq 2 ] && [ "$minor" -lt 35 ]; }
 }
 
 # Handle one worktree; sets rc to 1 when git failed.
@@ -228,8 +228,8 @@ case "${1:-}" in
     ;;
 esac
 
-if git_older_than_2_36; then
-    echo "sparse-skills: ${1:-all}: skipped (git $(git --version | sed 's/^git version //') is older than 2.36)"
+if git_older_than_2_35; then
+    echo "sparse-skills: skipped (git $(git --version | sed 's/^git version //') is older than 2.35)"
     exit 0
 fi
 
