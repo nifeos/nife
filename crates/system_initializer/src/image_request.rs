@@ -231,10 +231,10 @@ pub(super) struct ShellChildRoute {
     pub(super) ledger: Option<LedgerSource>,
 }
 
-/// **How many isolated child shells may be alive at once.** Each holds its own region of the job
-/// pool (a shell's image is the largest this boot builds) and one of the service's slots, so the
-/// count is small on purpose. A line's parent waits for its child, so one shell holds one child;
-/// this many is a boot whose sessions each isolate.
+/// **How many isolated child shells may be alive at once.** Each holds its own region of the
+/// console session's arena (a shell's image is the largest this boot builds) and one of the
+/// service's slots, so the count is small on purpose. A line's parent waits for its child, so one
+/// shell holds one child; this many is a boot whose sessions each isolate.
 const SHELL_CHILDREN_MAXIMUM: usize = 4;
 
 /// **What the spawn loop does with `net_stack`'s lease** (milestone 1180 (the boot takes its DHCP

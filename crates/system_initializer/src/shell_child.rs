@@ -9,6 +9,12 @@
 //! [`spawn_protocol::SHELL_CHILD_SLOTS`], so this file and the child's own reading of them are the
 //! whole endowment.
 //!
+//! # BUGS
+//!
+//! - The child's process region is charged to the console's ceiling with no virtual-machine test:
+//!   the prompt cannot read the ledger yet, so no line can tell this region's charge from the job
+//!   pool's. J9 of nifeos/nife#4824 adds the line.
+//!
 //! Name: provisional (milestone 52's lane, 2026-12-11 UTC).
 
 use super::*;
@@ -34,7 +40,6 @@ impl Service<'_> {
     pub(super) fn spawn_shell_child(&mut self, request: &Request) {
         // Read one field at a time rather than destructuring `Channels`: the values are the same,
         // and this way the names below say what each one is.
-        let jobs_region = self.c.jobs_ut;
         let terminal_sink = self.c.term_sink;
         let files = self.c.fs;
         let Request { wiring, .. } = *request;
@@ -106,10 +111,29 @@ impl Service<'_> {
                 reclaim(r);
             }
         };
-        let Some(region) = self
-            .spawn
-            .split(jobs_region, shell_child_region_pages(program))
-        else {
+        // **The child's process region, from the console's arena** (fork 2 A of nifeos/nife#4784):
+        // outside the slice, charged to the console's ceiling before it is split. The plain split is
+        // the one `grant_region` uses on the same arena, not `SpawnEndpoint::split`, which waits
+        // for reaps that never free arena pages.
+        let pages = shell_child_region_pages(program);
+        let committed = user_mode_runtime::memory_region_usage(
+            self.c.console_arena,
+            moho_abi::usage::COMMITTED,
+        );
+        if committed < 0 {
+            give_up(self, None, COULD_NOT_BUILD_THE_CHILD);
+            return;
+        }
+        if self
+            .c
+            .session_ledger
+            .admit(RootSession::Console, committed as u64, pages)
+            .is_err()
+        {
+            give_up(self, None, AT_THE_CEILING_FOR_A_SHELL);
+            return;
+        }
+        let Some(region) = memory_region_split(self.c.console_arena, pages).ok() else {
             give_up(self, None, NO_ROOM_FOR_A_SHELL);
             return;
         };
@@ -359,9 +383,13 @@ impl Service<'_> {
 const NOT_A_CHILD_REQUEST: &[u8] =
     b"  swish -c: the spawn service refused a request that was not an isolated child's\n";
 
-/// The job pool had no room for a child's region. See [`NOT_A_CHILD_REQUEST`].
+/// The console's memory has no room for a child's region. See [`NOT_A_CHILD_REQUEST`].
 const NO_ROOM_FOR_A_SHELL: &[u8] =
-    b"  swish -c: the job pool has no room for a child shell; nothing was run\n";
+    b"  swish -c: the console's memory has no room for a child shell; nothing was run\n";
+
+/// **Said when the child's process region would pass the console's ceiling** (fork 2 A of
+/// nifeos/nife#4784). See [`NOT_A_CHILD_REQUEST`].
+const AT_THE_CEILING_FOR_A_SHELL: &[u8] = b"  swish -c: this session is at its memory ceiling, with no room for a child shell; nothing was run\n";
 
 /// The region, the caretaker or the child itself could not be built. See [`NOT_A_CHILD_REQUEST`].
 const COULD_NOT_BUILD_THE_CHILD: &[u8] =
