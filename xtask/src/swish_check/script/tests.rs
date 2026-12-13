@@ -36,8 +36,9 @@ fn the_noteless_install_line_names_the_seeded_file() {
 /// ioping`'s (milestone 906 (ioping is packaged in basalt)), `hackbench` is `jig install
 /// hackbench`'s (milestone 907 (hackbench is packaged in basalt)), and `speedtest1` is `jig install
 /// sqlite`'s (milestone 897 (SQLite is packaged in basalt)). `alto` and `tenor` are the two
-/// programs of `duet` (milestone 919 (a package carries several programs)).
-const INSTALLED_BY_THE_SCRIPT: [&str; 12] = [
+/// programs of `duet` (milestone 919 (a package carries several programs)), and `dialer` runs once
+/// the owner's yes has installed it.
+const INSTALLED_BY_THE_SCRIPT: [&str; 13] = [
     "greeting",
     "noteless",
     "greeting@0.1.0",
@@ -50,6 +51,7 @@ const INSTALLED_BY_THE_SCRIPT: [&str; 12] = [
     "reach",
     "servant",
     "seeker",
+    "dialer",
 ];
 
 /// **The several-program packages' install lines name the files the seed writes** (milestone
