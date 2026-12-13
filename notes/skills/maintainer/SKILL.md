@@ -115,16 +115,14 @@ up only once it is under way, where a plan written beforehand cannot see it.
 ## The senior-model trial
 
 The senior engineer's model is on trial, Sonnet against Opus, on the design in
-nifeos/agent_workflow#60 (trial: Sonnet against Opus as senior engineer). Plan and code reviewers,
-junior engineers and the technical writer stay outside it. Whoever launches a new senior lane picks
-its model in this order:
+nifeos/agent_workflow#60 (trial: Sonnet against Opus as senior engineer). Whoever launches a new
+senior lane picks its model in this order:
 
-1. Decide whether the trial excludes the lane. A lane on a trust boundary or a security fix, a wire
-   format or an on-disk layout, an upstream submission or publish preparation, or an issue or pull
-   request labeled `needs-architect` is excluded: it runs on Opus, and its arm is `excluded`.
-   "EXCLUDED LANES" in nifeos/agent_workflow's
+1. Decide whether the trial excludes the lane. "EXCLUDED LANES" in nifeos/agent_workflow's
    [`script/senior_model`](https://github.com/nifeos/agent_workflow/blob/main/script/senior_model)
-   lists the same lanes and leaves this call to the launcher.
+   lists the lanes it excludes (security, wire formats and layouts, upstream, publishing,
+   `needs-architect`) and leaves this call to the launcher. An excluded lane runs on Opus, and its
+   arm is `excluded`.
 2. Mint the lane's agent UUID with nifeos/agent_workflow's `script/agent_id new --parent <your uuid>
    --line`, which prints the brief's first line.
 3. Choose the lane's kind, `kernel`, `crates` or `tooling`, by what its diff will change. The
@@ -137,11 +135,13 @@ its model in this order:
    when it ends, as the "Report" section of its definition says.
 
 When the lane ends, fill the two cells it leaves empty in its row, because only its launcher sees
-its usage: `limit_share`, the lane's share of the weekly subscription limit in percent, and
-`api_usd`, the same usage at API prices in US dollars. Take both from the usage the harness reports
-for the lane, summed over its launch and every resume. Other lanes append to the log meanwhile, so
-change the row with one in-place edit that reads and writes the file at once, never in an editor
-held open. The maintainer commits the log where it lives.
+its usage: `limit_share` and `api_usd`, in the units the log's own description gives. Take both
+from the usage the harness reports for the lane, summed over its launch and every resume. The
+lane's `notes` cell already carries the usage of the juniors and reviewers it launched. Change the
+row with one `sed -i` on that line, never in an editor held open. `sed -i` replaces the file, so a
+row another lane appends while it runs is lost: the window is short but not closed, and
+nifeos/agent_workflow#75 (lanes and the launcher write under one lock) tracks closing it. The
+maintainer commits the log where it lives.
 
 ### The attention log
 
