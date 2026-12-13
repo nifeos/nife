@@ -96,6 +96,8 @@ KEPT = {
     "crates/system_initializer/src/children.rs::start_supervision_tree": ({"question-shape"}, _ACTS),
     # Builds the contract program and answers whether it built.
     "xtask/src/farm/programs.rs::build_c_library_contract": ({"question-shape"}, _ACTS),
+    # Builds the std programs for the given targets, sweeps their aborts, and answers whether every step passed.
+    "xtask/src/farm/exerciser.rs::build_std_programs": ({"question-shape"}, _ACTS),
     # Build the file servers, write the boot's file disk, and read the disk and the installed
     # table back on the host; each answers whether it worked.
     "xtask/src/disk.rs::file_servers_build": ({"question-shape"}, _ACTS),
