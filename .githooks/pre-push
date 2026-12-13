@@ -66,8 +66,7 @@
 # `NIFE_PUSH_QUEUED=1 git push` overrides only the queued-branch check. In a worktree whose
 # `lane.owner` is set, never bypass this hook: `--no-verify` skips the lane-owner check, which is
 # a rule (nifeos/agent_workflow#22). Elsewhere, `git push --no-verify` is fair for a
-# work-in-progress branch pushed for safekeeping, since the queue checks are a courtesy to the
-# queue rather than a rule about what may exist on a branch.
+# work-in-progress branch pushed for safekeeping.
 
 root="$(git rev-parse --show-toplevel)"
 "$(dirname "$0")/lane-owner" pre-push || exit 1
