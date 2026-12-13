@@ -231,6 +231,13 @@ typos	kernel/src/user/install_service.rs	1
 typos	kernel/src/user/loader.rs	1
 typos	kernel/src/user/login_service.rs	2
 typos	kernel/src/virtual_io.rs	1
+typos	notes/project-metrics/ci-job-times.csv	248
+typos	notes/project-metrics/ci-log-baseline.csv	14
+typos	notes/project-metrics/falsification-times.tsv	1
+typos	notes/project-metrics/fatal-risks-colors.svg	4
+typos	notes/project-metrics/mutation-shape-sites.csv	11
+typos	notes/project-metrics/mutation-survivor-classes.csv	2
+typos	notes/project-metrics/mutation-triage.csv	9
 typos	packages/greeting-riscv64.recipe.toml	1
 typos	packages/greeting-x86_64.recipe.toml	1
 typos	packages/greeting.recipe.toml	1
