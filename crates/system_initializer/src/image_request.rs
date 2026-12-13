@@ -224,6 +224,11 @@ pub(super) struct ShellChildRoute {
     /// `swish -c --pass` list, nifeos/nife#4771). A job the child asks for is refused any declared
     /// authority outside it.
     pub(super) passed: u64,
+    /// **The child's own session ledger page** (nifeos/nife#4824, fork 9a): a frame retyped from the
+    /// child's budget, and that budget, kept so the page can be rewritten before each of the
+    /// child's jobs. Both are deleted when the route is forgotten, and the budget goes only with its
+    /// last copy in the service's table. `None` until [`SpawnEndpoint::hold_ledger`] fills it.
+    pub(super) ledger: Option<LedgerSource>,
 }
 
 /// **How many isolated child shells may be alive at once.** Each holds its own region of the job
@@ -305,6 +310,7 @@ impl SpawnEndpoint {
             status: None,
             below_root,
             passed,
+            ledger: None,
         };
         match self.children.iter_mut().find(|c| c.is_none()) {
             Some(slot) => {
@@ -329,6 +335,25 @@ impl SpawnEndpoint {
         }
     }
 
+    /// **Give the reserved route for `label` its session ledger page** (nifeos/nife#4824, fork 9a):
+    /// `frame`, retyped from the child's own budget, and `budget`, the capability the figures are read
+    /// from. The route owns both from here and deletes them when it is forgotten. `false` for a label
+    /// no live child carries, and the caller then deletes both itself.
+    pub(super) fn hold_ledger(&mut self, label: u64, frame: u64, budget: u64) -> bool {
+        match self
+            .children
+            .iter_mut()
+            .flatten()
+            .find(|r| r.label == label)
+        {
+            Some(route) => {
+                route.ledger = Some(LedgerSource { frame, budget });
+                true
+            }
+            None => false,
+        }
+    }
+
     /// **Forget the isolated child labeled `label`, and answer its parent**: at its reap, or for one
     /// that never started. The parent is answered the status the child reported
     /// ([`child_status`](Self::child_status)), or [`spawn_protocol::SHELL_CHILD_FAILED`] for a child
@@ -350,6 +375,10 @@ impl SpawnEndpoint {
         send(route.outer, status, 0, 0);
         if let Some(inner) = route.inner {
             capability_delete(inner);
+        }
+        if let Some(ledger) = route.ledger {
+            capability_delete(ledger.frame);
+            capability_delete(ledger.budget);
         }
     }
 

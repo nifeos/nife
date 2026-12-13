@@ -147,6 +147,10 @@ pub struct ShellChildSlots {
     /// `WRITE` on the spawn endpoint, badged [`shell_status_badge`] of the child's label: the one
     /// message a child sends when its line is done.
     pub status: u64,
+    /// `READ | GRANT` on this child's own session ledger page, a frame the service retypes from the
+    /// child's own budget; never its parent's (nifeos/nife#4824, fork 9a). The child passes it on,
+    /// by its pass list, to the jobs it runs.
+    pub ledger: u64,
 }
 
 /// The child's slots, as [`ShellChildSlots`] describes them.
@@ -159,6 +163,7 @@ pub const SHELL_CHILD_SLOTS: ShellChildSlots = ShellChildSlots {
     budget: 3,
     directory: 4,
     status: 5,
+    ledger: 6,
 };
 
 /// **The role word an isolated child shell is started with** (milestone 52): the first of its three

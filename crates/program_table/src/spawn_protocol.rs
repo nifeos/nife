@@ -157,7 +157,7 @@ const RUN_UNVOUCHED_BIT: u64 = 1 << 41;
 /// Name: ratified 2026-10-18 (calef: "Approve the family").
 const PROGRAM_ARGUMENTS_BIT: u64 = 1 << 42;
 /// **The machine statistics page follows as one `SEND_CAPABILITY`, after every other delegated
-/// capability** (milestone 126 (the `procps` package), DECISIONS §225 (`free` sees the machine and
+/// capability but [`LEDGER_BIT`]'s** (milestone 126 (the `procps` package), DECISIONS §225 (`free` sees the machine and
 /// your share)). Set by a shell that holds the page at [`MACHINE_PAGE_SLOT`] when the program's
 /// manifest declares `machine_statistics`; the progenitor maps it read-only into the child and places it at
 /// `crate::MACHINE_SLOT`, then deletes its copy.
@@ -227,6 +227,16 @@ const RELEASE_BIT: u64 = 1 << 48;
 ///
 /// Name: provisional.
 const SHELL_CHILD_BIT: u64 = 1 << 49;
+
+/// **The session ledger page follows as one `SEND_CAPABILITY`, after every other delegated
+/// capability, the machine statistics page included** (nifeos/nife#4824, fork 9a ruled D on 2026-12-13 (UTC)). Set by a shell that holds its
+/// session's page ([`ledger_page::SHELL_SLOT`], or `SHELL_CHILD_SLOTS.ledger` in an isolated child)
+/// for a program on its pass list, never from the program's manifest: the spawner decides what it
+/// passes. The progenitor places it at [`ledger_page::SLOT`] with `READ` alone and maps it read-only
+/// at [`ledger_page::PAGE_VIRTUAL_ADDRESS`], then deletes its copy.
+///
+/// Name: provisional, minted 2026-12-13 (UTC) by lane/session-ledger-page.
+const LEDGER_BIT: u64 = 1 << 50;
 
 /// **Where a session holds the machine statistics page** (milestone 126, DECISIONS §225): `READ |
 /// GRANT`, so it can delegate it with `MACHINE_BIT` and not write it. A named slot probed at
@@ -863,7 +873,7 @@ pub struct Wiring {
     /// **The directory grant is a set of names**, on the grant page (milestone 205). See
     /// `NAMESET_BIT`.
     pub nameset: bool,
-    /// **The machine statistics page follows as the last delegated capability** (milestone 126).
+    /// **The machine statistics page follows the other delegated capabilities** (milestone 126).
     /// See `MACHINE_BIT`.
     pub machine: bool,
     /// **This is a graphical terminal launch, and no capability follows** (milestone 632
@@ -880,6 +890,9 @@ pub struct Wiring {
     /// budget is the last delegated capability, and [`SHELL_CHILD_SLOTS`] says what it is given.
     /// See `SHELL_CHILD_BIT`.
     pub shell_child: bool,
+    /// **The session ledger page follows as the last delegated capability** (fork 9a), after the machine page. See
+    /// `LEDGER_BIT`.
+    pub ledger: bool,
 }
 
 /// Build the three request words from a resolved endowment's parts.
@@ -933,6 +946,9 @@ pub fn request(program_id: u64, arg: u64, mem_pages: u64, w: Wiring) -> (u64, u6
     if w.shell_child {
         w2 |= SHELL_CHILD_BIT;
     }
+    if w.ledger {
+        w2 |= LEDGER_BIT;
+    }
     (program_id, arg, w2)
 }
 
@@ -956,6 +972,7 @@ pub fn wiring(w2: u64) -> Wiring {
         keyboard: w2 & KEYBOARD_BIT != 0,
         held: w2 & HELD_BIT != 0,
         shell_child: w2 & SHELL_CHILD_BIT != 0,
+        ledger: w2 & LEDGER_BIT != 0,
     }
 }
 
@@ -1650,7 +1667,7 @@ mod tests {
         assert_eq!(memory_grant_pages(w2), 0);
     }
 
-    /// **The fourteen flags are independent of each other and of the page count** (milestone 50 (pipes
+    /// **The seventeen flags are independent of each other and of the page count** (milestone 50 (pipes
     /// and redirection), §67 (a program's second stream is a declaration)'s fourth, milestone 31 (a
     /// capability shell) phase 3's fifth, DECISIONS §106 (the `terminal_sink_caretaker` narrowing)'s
     /// sixth, milestone 154 (a process that holds two directory capabilities)'s seventh, §219's
@@ -1661,7 +1678,7 @@ mod tests {
     /// progenitor take a capability for a data word (or the reverse) and hang rather than fail.
     #[test]
     fn the_wiring_flags_do_not_collide() {
-        for m in 0u32..1 << 16 {
+        for m in 0u32..1 << 17 {
             let b = |i: u32| m & (1 << i) != 0;
             let w = Wiring {
                 interruptible: b(0),
@@ -1680,6 +1697,7 @@ mod tests {
                 keyboard: b(13),
                 held: b(14),
                 shell_child: b(15),
+                ledger: b(16),
             };
             let (_, _, w2) = request(3, 0, 64, w);
             assert_eq!(wiring(w2), w, "{w:?}");
@@ -1746,6 +1764,7 @@ mod tests {
             keyboard: true,
             held: true,
             shell_child: true,
+            ledger: true,
         };
         let (_, w1, w2) = request(3, 2, 64, all);
         assert_eq!(released_label(3, w2), None, "a spawn is never a release");

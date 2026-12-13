@@ -760,6 +760,7 @@ version = "0.1.0"
 dependencies = [
  "caretaker_start_conventions",
  "grant_plan",
+ "memory_address_kinds",
  "moho_abi",
 ]
 

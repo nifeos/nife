@@ -58,6 +58,7 @@ impl Service<'_> {
             && !wiring.graphics
             && !wiring.image
             && !wiring.machine
+            && !wiring.ledger
             && wiring.directory_grant
             && wiring.program_arguments
             && words.1.0 == spawn_protocol::SHELL_CHILD_ROLE
@@ -179,6 +180,11 @@ impl Service<'_> {
         let status_copy = badged(spawning, spawn_protocol::shell_status_badge(label)).ok();
         let fault = self.supervision(request, label);
         let budget = request.delegated.budget;
+        // **The child's own session ledger page** (nifeos/nife#4824, fork 9a): one frame retyped
+        // from the child's own budget, never its parent's. The child holds it at
+        // `SHELL_CHILD_SLOTS.ledger`; a child whose budget cannot pay for it holds none, and its
+        // jobs then say they hold no page.
+        let ledger = budget.and_then(|b| retype_page_frame(b).ok());
         let built = match (
             directory.narrowed,
             arguments,
@@ -212,19 +218,27 @@ impl Service<'_> {
                 ];
                 // Slot for slot, [`spawn_protocol::SHELL_CHILD_SLOTS`], which the child reads its
                 // whole endowment from: a slot left out is a capability it does not hold.
+                let capabilities = [
+                    (sink, moho_abi::rights::WRITE),
+                    (spawn_copy, moho_abi::rights::WRITE),
+                    (inner, moho_abi::rights::READ),
+                    (budget, moho_abi::rights::ALL),
+                    (directory_endpoint, moho_abi::rights::WRITE),
+                    (status_copy, moho_abi::rights::WRITE),
+                    // Slot 6, `SHELL_CHILD_SLOTS.ledger`, only when there is a page to place.
+                    (
+                        ledger.unwrap_or(0),
+                        moho_abi::rights::READ | moho_abi::rights::GRANT,
+                    ),
+                ];
+                let held = spawn_protocol::SHELL_CHILD_SLOTS.ledger as usize
+                    + usize::from(ledger.is_some());
                 build_child(
                     own_region,
                     region,
                     program,
                     &ChildEndowment {
-                        capabilities: &[
-                            (sink, moho_abi::rights::WRITE),
-                            (spawn_copy, moho_abi::rights::WRITE),
-                            (inner, moho_abi::rights::READ),
-                            (budget, moho_abi::rights::ALL),
-                            (directory_endpoint, moho_abi::rights::WRITE),
-                            (status_copy, moho_abi::rights::WRITE),
-                        ],
+                        capabilities: &capabilities[..held],
                         maps: &maps,
                         fault: Some(fault),
                         stack_pages: SHELL_STACK_PAGES,
@@ -239,6 +253,19 @@ impl Service<'_> {
         // carries; the third word is the clock slot, which a child holds none of (the pass set the
         // parent sent rode in that word on the wire, and is the route's, never the child's).
         let started = built.is_some_and(|child| start_child(child, start.0, start.1, 0));
+        // **The child's ledger page is kept only for a child that runs**: the route then owns the
+        // frame and the budget capability, and deletes both at the child's reap.
+        if started {
+            if let (Some(frame), Some(budget)) = (ledger, budget) {
+                if self.spawn.hold_ledger(label, frame, budget) {
+                    request.delegated.budget_kept.set(true);
+                } else {
+                    capability_delete(frame);
+                }
+            }
+        } else if let Some(frame) = ledger {
+            capability_delete(frame);
+        }
         // Every capability that was only the means of building goes now: the child holds its own
         // copies of what it was given.
         for copy in [spawn_copy, status_copy, arguments, fault]

@@ -1245,6 +1245,7 @@ pub(super) fn spawn(program: Program, e: Endowment, argv: Option<Argv>, hold: Op
         }
     }
     delegate_machine_page(machine_wiring(&e));
+    delegate_ledger_page(passes_ledger_page(program));
 
     // One reader, one word: a real program's answer, or the progenitor's spawn-failed sentinel. A program
     // whose manifest says it writes **bytes** is the exception: its answer is a stream, so it is
@@ -1385,6 +1386,8 @@ fn plain_request(
             held: held.is_some(),
             // A program line never asks for an isolated child; only `swish -c` does.
             shell_child: false,
+            // Passed by the pass list, whatever the manifest declares (fork 9a).
+            ledger: passes_ledger_page(program),
         },
     )
 }

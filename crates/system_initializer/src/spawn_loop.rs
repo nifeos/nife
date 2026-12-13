@@ -2,6 +2,15 @@
 //! requests forever, with the caretaker, channel and file-service shapes it carries. Its design is
 //! `nifeos/record:notes/system-initializer.md`, "The spawn service".
 //!
+//! **Each session's ledger page** (nifeos/nife#4824, fork 9a, ruled D on 2026-12-13 (UTC)): the boot
+//! shell and every isolated child shell have one frame, retyped from that session's own budget when
+//! the session is built, and this service rewrites it from the budget's `MemoryRegion::USAGE`
+//! records before each job whose request carries it ([`Service::write_ledger`]). The shell passes its
+//! page by its pass list; this service places only what the shell passed, at
+//! `spawn_protocol::ledger_page::SLOT` with `READ` alone. The service keeps each session's budget
+//! capability whole, since nothing narrows a capability within its own table, and uses it only to
+//! ask `USAGE`.
+//!
 //! Name: provisional (milestone 843's lane, 2026-10-11 UTC).
 
 use super::*;
@@ -67,6 +76,10 @@ pub(super) struct Channels {
         reason = "held for the broker that will lend it; nothing hands it out yet"
     )]
     pub(super) remainder_pool: Option<u64>,
+    /// **The boot shell's session ledger page** (nifeos/nife#4824, fork 9a): the frame the service
+    /// writes and the shell's budget it reads the figures from, or `None` when the shell's budget
+    /// could not pay for the frame. See [`LedgerSource`].
+    pub(super) shell_ledger: Option<LedgerSource>,
     /// READ on the wall clock, endowed to a child whose manifest declares one (DECISIONS §43).
     pub(super) clock_page: u64,
     /// READ on the inert-configuration page, endowed to a child whose manifest declares
@@ -424,9 +437,9 @@ pub(super) struct DirWiring {
 struct NativeEndowment {
     in_order: [(u64, u64); 6],
     n: usize,
-    placed_buf: [(u64, u64, u64); 9],
+    placed_buf: [(u64, u64, u64); 10],
     placed_n: usize,
-    map_buf: [(u64, u64, u64); 4],
+    map_buf: [(u64, u64, u64); 5],
     map_n: usize,
 }
 
@@ -620,6 +633,11 @@ impl Service<'_> {
                 send(req.answer, word, 0, 0);
                 return;
             }
+        }
+        // **The session's figures, as of now** (fork 9a): written before the job is built, so the
+        // page a job maps already holds what its session had spent when it was asked for.
+        if req.wiring.ledger {
+            self.write_ledger(req.badge);
         }
         if req.interruptible {
             // An image is never interruptible, so only the sentinel word can be due here.
@@ -1540,7 +1558,7 @@ impl Service<'_> {
         manifest: Option<moho_abi::grant::Manifest>,
         wants: &Wants,
         sync_ep: Option<u64>,
-    ) -> ([(u64, u64, u64); 9], usize) {
+    ) -> ([(u64, u64, u64); 10], usize) {
         let Channels {
             deaths,
             jobs_ut,
@@ -1555,7 +1573,7 @@ impl Service<'_> {
         // With no `2>` on the line the second stream goes to the terminal's own sink (§67 (a
         // program's second stream is a declaration, not a number)).
         let default_diag = term_sink.filter(|_| diag_slot.is_some());
-        let mut placed_buf = [(0u64, 0u64, 0u64); 9];
+        let mut placed_buf = [(0u64, 0u64, 0u64); 10];
         let mut placed_n = 0usize;
         if let (Some(ep), Some(slot)) = (req.delegated.diagnostics.or(default_diag), diag_slot) {
             placed_buf[placed_n] = (slot, ep, moho_abi::rights::WRITE);
@@ -1587,6 +1605,16 @@ impl Service<'_> {
         // spends, splits or destroys.
         if let (true, Some(page)) = (wants.machine, req.delegated.machine_page) {
             placed_buf[placed_n] = (moho_abi::grant::MACHINE_SLOT, page, moho_abi::rights::READ);
+            placed_n += 1;
+        }
+        // **The session ledger page, only where the shell passed it** (nifeos/nife#4824, fork 9a):
+        // `READ` alone, and no manifest gates it, because the shell's pass list decides.
+        if let Some(page) = req.delegated.ledger_page {
+            placed_buf[placed_n] = (
+                spawn_protocol::ledger_page::SLOT,
+                page,
+                moho_abi::rights::READ,
+            );
             placed_n += 1;
         }
         if wants.share {
@@ -1630,7 +1658,7 @@ impl Service<'_> {
         req: &Request,
         wants: &Wants,
         dir: &DirWiring,
-    ) -> ([(u64, u64, u64); 4], usize) {
+    ) -> ([(u64, u64, u64); 5], usize) {
         let Channels {
             clock_page,
             config_page,
@@ -1653,7 +1681,7 @@ impl Service<'_> {
             dir.channel.map_or(0, |f| f.page),
             moho_abi::address_space::MAP_READ_WRITE,
         )];
-        let mut map_buf = [(0u64, 0u64, 0u64); 4];
+        let mut map_buf = [(0u64, 0u64, 0u64); 5];
         let mut map_n = 0usize;
         if dir.narrowed.is_some() {
             map_buf[map_n] = dir_map[0];
@@ -1670,6 +1698,14 @@ impl Service<'_> {
         if let (true, Some(page)) = (wants.machine, req.delegated.machine_page) {
             map_buf[map_n] = (
                 machine_statistics_contract::PAGE_VIRTUAL_ADDRESS,
+                page,
+                moho_abi::address_space::MAP_READ_ONLY,
+            );
+            map_n += 1;
+        }
+        if let Some(page) = req.delegated.ledger_page {
+            map_buf[map_n] = (
+                spawn_protocol::ledger_page::PAGE_VIRTUAL_ADDRESS,
                 page,
                 moho_abi::address_space::MAP_READ_ONLY,
             );

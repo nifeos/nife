@@ -146,7 +146,7 @@ pub fn boot(
     let sh_budget = split_shell_budget(ut);
     // Meaningless without a first tree, whose page the second shares.
     let mounted_tree = mounted_tree.or(tree.disk_tree).filter(|_| w.with_fs);
-    let (shell, sh_clock_slot) = build_shell(&w, &sh_elf, chan, sh_budget);
+    let (shell, sh_clock_slot, shell_ledger) = build_shell(&w, &sh_elf, chan, sh_budget);
     finish_shell_endowment(g, shell.tcb, mounted_tree);
 
     // Free every boot cap the spawn service does not need, so the capability table has room to
@@ -160,7 +160,7 @@ pub fn boot(
         page: g.fs_page,
     });
 
-    let (kept, window) = give_away_budget(&w, shell.tcb, login.run_unvouched);
+    let (kept, window) = give_away_budget(&w, shell.tcb, login.run_unvouched, shell_ledger);
     print_self_test(&window, &self_test);
     tree.refusals.announce(&window);
     announce_outcomes(&window, &w, &spawnable, p.fs_scoped, &devices.entropy);
@@ -363,6 +363,7 @@ fn spawn_channels(
         jobs_ut: kept.jobs_ut,
         table_generations: kept.table_generations,
         remainder_pool: kept.remainder_pool,
+        shell_ledger: kept.shell_ledger,
         clock_page: w.g.clock_page,
         config_page: w.g.config_page,
         // The terminal's sink, if this initial ramdisk carried an adapter to serve it. This is

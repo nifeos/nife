@@ -146,6 +146,8 @@ NOT_A_FORMAT = {
     'domain_name_stub_resolver': 'RFC 1035, a format nife does not own, exchanged with name servers',
     'byte_glob': 'a pattern matcher on two byte strings, with no peer',
     'grant_plan': 'the shell\'s command-line planner; the format it plans to is moho_abi::grant\'s',
+    'program_table':
+        'nife\'s own side of the grant vocabulary and the spawn protocol\'s words, whose layouts the progenitor and the shell share; no peer reads them from outside nife',
     'moho_partition_types': 'a name for each partition type, for a host tool to print; the values are moho_abi::partition_type\'s',
     'globally_unique_id_partition_table':
         'UEFI\'s on-disk table, whose revision the header carries; nife does not own the format',

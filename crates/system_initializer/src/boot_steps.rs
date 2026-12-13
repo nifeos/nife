@@ -167,6 +167,8 @@ pub(super) struct Kept {
     pub(super) table_generations: u64,
     /// Every page of the root that nothing above took, or `None` when nothing was left.
     pub(super) remainder_pool: Option<u64>,
+    /// The boot shell's session ledger page, which the spawn service rewrites ([`LedgerSource`]).
+    pub(super) shell_ledger: Option<LedgerSource>,
 }
 
 /// Borrow the archive the kernel mapped, give back the loader's scratch pages, check the
@@ -1030,7 +1032,7 @@ pub(super) fn build_shell(
     sh_elf: &static_elf::Elf<'static>,
     chan: SpawnChannel,
     sh_budget: u64,
-) -> (supervision_contract::Child, u64) {
+) -> (supervision_contract::Child, u64, Option<LedgerSource>) {
     let (g, ut, with_fs) = (w.g, w.ut, w.with_fs);
     let mut sh_capabilities = [(0u64, 0u64); 6];
     let mut sh_maps = [(0u64, 0u64, 0u64); 5];
@@ -1102,7 +1104,32 @@ pub(super) fn build_shell(
             ..ChildEndowment::new(Retention::Nothing)
         },
     ));
-    capability_delete(sh_budget); // our copy; the shell holds its own now
+    // **The shell's session ledger page** (nifeos/nife#4824, fork 9a): one frame retyped from the
+    // shell's own budget and placed `READ | GRANT` at its named slot before it starts, so its
+    // `_start` probe is sound. Our copy of the budget stays, whole, beside the frame: nothing
+    // narrows a capability within this table, and the spawn service asks the budget `USAGE` before
+    // each job that carries the page. A budget that cannot pay for the frame leaves the shell with
+    // no page, and its jobs say so.
+    let ledger = retype_page_frame(sh_budget).ok().and_then(|frame| {
+        let placed = place_at(
+            shell.tcb,
+            frame,
+            moho_abi::rights::READ | moho_abi::rights::GRANT,
+            spawn_protocol::ledger_page::SHELL_SLOT,
+        );
+        if placed {
+            Some(LedgerSource {
+                frame,
+                budget: sh_budget,
+            })
+        } else {
+            capability_delete(frame);
+            None
+        }
+    });
+    if ledger.is_none() {
+        capability_delete(sh_budget); // our copy; the shell holds its own now
+    }
     if let Some(zero) = sh_window {
         capability_delete(zero.page); // the slice was only the means; the shell holds the mapping
     }
@@ -1114,7 +1141,7 @@ pub(super) fn build_shell(
         moho_abi::grant::SHELL_CONFIGURATION_SLOT,
     ));
     place_wake_notification(ut, shell.tcb);
-    (shell, sh_clock_slot)
+    (shell, sh_clock_slot, ledger)
 }
 
 /// **Bind a notification to the shell's thread and place it at
@@ -1620,6 +1647,7 @@ pub(super) fn give_away_budget(
     w: &Wiring,
     shell_tcb: u64,
     run_unvouched: Option<u64>,
+    shell_ledger: Option<LedgerSource>,
 ) -> (Kept, OutputWindow) {
     let ut = w.ut;
     let run_unvouched = run_unvouched.unwrap_or_else(|| {
@@ -1678,6 +1706,7 @@ pub(super) fn give_away_budget(
         jobs_ut,
         table_generations,
         remainder_pool,
+        shell_ledger,
     };
     (kept, window)
 }

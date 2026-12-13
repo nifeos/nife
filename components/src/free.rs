@@ -1,19 +1,20 @@
-//! **`free`: the machine's memory, and this prompt's share of it** (milestone 126 (the `procps` package), DECISIONS §225
+//! **`free`: the machine's memory, and this session's share of it** (milestone 126 (the `procps` package), DECISIONS §225
 //! (`free` sees the machine and your share), `crates/free`).
 //!
 //! Two reads and two sinks; what to print, with examples, is `crates/free`. Slot 0 is the output
 //! sink and slot 8 the diagnostics sink (both `WRITE`). Slot 11 is the machine statistics page
 //! (`READ`, also mapped read-only at `machine_statistics_contract::PAGE_VIRTUAL_ADDRESS`, written by the kernel
-//! alone) for the `Mem:` line. Slot 12 is the job pool behind `Yours:`, asked `MemoryRegion::USAGE`
-//! twice through a view narrowed to `ENUMERATE`, which answers what was spent and cannot spend,
-//! split or destroy. Neither view can change anything.
+//! alone) for the `Mem:` line. Slot 19 (`program_table::ledger_page::SLOT`) is the session's ledger
+//! page behind `Yours:` (`READ`, mapped read-only at `ledger_page::PAGE_VIRTUAL_ADDRESS`), which the
+//! spawn service writes from the session's budget and the shell passes on. Neither page can change
+//! anything.
 
 //! # BUGS
 //!
 //! `crates/free`'s, all of them: no cache columns because the kernel keeps none, no `Swap:` line
 //! because nife refuses paging out (pull request #1356), `Yours:` counts `free` itself, the two
-//! lines are read at slightly different moments, and `Yours:` is the machine's whole job pool,
-//! shared by every prompt and session, not one prompt's.
+//! lines are read at slightly different moments, and `Yours:` is as fresh as the spawn that started
+//! `free`.
 //!
 //! Name: ratified 2026-09-27 (calef, #1360's table), as milestone 126's `free` lane minted it.
 
@@ -25,14 +26,14 @@
 
 use core::sync::atomic::{AtomicBool, Ordering};
 
-use free::{MachineRefusal, Share, ShareRefusal};
+use free::{MachineRefusal, ShareRefusal};
 use machine_statistics_contract::Snapshot;
-use user_mode_runtime::{exit, is_granted, memory_region_usage, send};
+use program_table::ledger_page;
+use user_mode_runtime::{exit, is_granted, send};
 
 const REPORT: u64 = 0;
 const DIAG_SLOT: u64 = moho_abi::grant::DIAGNOSTICS_SLOT;
 const MACHINE_SLOT: u64 = moho_abi::grant::MACHINE_SLOT;
-const SHARE_SLOT: u64 = moho_abi::grant::SHARE_SLOT;
 
 static HAS_DIAG: AtomicBool = AtomicBool::new(false);
 
@@ -69,8 +70,16 @@ moho_abi::carry_interfaces!(&[
         version: moho_abi::entropy::VERSION
     },
     moho_abi::interfaces_note::DeclaredInterface {
+        id: moho_abi::file_system::INTERFACE_ID,
+        version: moho_abi::file_system::VERSION
+    },
+    moho_abi::interfaces_note::DeclaredInterface {
         id: moho_abi::grant::INTERFACE_ID,
         version: moho_abi::grant::VERSION
+    },
+    moho_abi::interfaces_note::DeclaredInterface {
+        id: moho_abi::program_argument::INTERFACE_ID,
+        version: moho_abi::program_argument::VERSION
     },
     moho_abi::interfaces_note::DeclaredInterface {
         id: moho_abi::socket::INTERFACE_ID,
@@ -100,31 +109,23 @@ fn start(_a0: u64, _a1: u64, _a2: u64) -> ! {
         Err(MachineRefusal::Withheld)
     };
     let machine = page.as_ref().map_err(|e| *e);
-    let share = if !is_granted(SHARE_SLOT) {
+    let session = if !is_granted(ledger_page::SLOT) {
         Err(ShareRefusal::NotHeld)
     } else {
-        usage(moho_abi::usage::SIZE_PAGES).and_then(|pages| {
-            usage(moho_abi::usage::COMMITTED).map(|committed| Share { pages, committed })
-        })
+        // SAFETY: the capability at `ledger_page::SLOT` is placed only alongside a read-only
+        // mapping of the same frame at `PAGE_VIRTUAL_ADDRESS` (`system_initializer`'s spawn service
+        // does both from the one page the shell passed), and that mapping lives as long as this
+        // process.
+        unsafe { ledger_page::read_mapped() }.map_err(|_| ShareRefusal::Unreadable)
     };
 
-    free::write_diagnostics(machine, share, &mut |b| write_on(diag_slot(), b));
+    free::write_diagnostics(machine, session, &mut |b| write_on(diag_slot(), b));
     if HAS_DIAG.load(Ordering::Relaxed) {
         send(DIAG_SLOT, moho_abi::byte_sink::end_of_stream(), 0, 0);
     }
-    free::write_report(machine, share, &mut |b| write_on(REPORT, b));
+    free::write_report(machine, session, &mut |b| write_on(REPORT, b));
     send(REPORT, moho_abi::byte_sink::end_of_stream(), 0, 0);
     exit();
-}
-
-/// One `MemoryRegion::USAGE` question about the job budget.
-fn usage(record: u64) -> Result<u64, ShareRefusal> {
-    let r = memory_region_usage(SHARE_SLOT, record);
-    if r < 0 {
-        Err(ShareRefusal::Refused(r))
-    } else {
-        Ok(r as u64)
-    }
 }
 
 fn diag_slot() -> u64 {

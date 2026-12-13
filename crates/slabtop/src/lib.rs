@@ -1,17 +1,18 @@
-//! **`slabtop`: where this prompt's job budget went, by kind of kernel object** (milestone 126 (the `procps` package),
+//! **`slabtop`: where this session's memory went, by kind of kernel object** (milestone 126 (the `procps` package),
 //! DECISIONS §225 (`free` sees the machine and your share)).
 //!
 //! This kernel has no slab (milestone 14 (kernel objects from untyped) removed its heap), so the
-//! question upstream `slabtop` asks of slab caches is asked of a budget: of the pages this prompt's
+//! question upstream `slabtop` asks of slab caches is asked of a session: of the pages this prompt's
 //! jobs have spent, how many went to threads, address spaces, rendezvous objects and plain frames.
-//! The figures are `MemoryRegion::USAGE` on a view of the budget narrowed to `ENUMERATE`, summed by
-//! the kernel over every job region carved from it. The logic lives here so it runs on the host;
-//! `components/src/slabtop.rs` asks the kernel seven questions and writes this.
+//! The figures are the session's ledger page (`program_table::ledger_page`), which the spawn service
+//! writes from `MemoryRegion::USAGE` on the session's budget, summed by the kernel over every job
+//! region carved from it. The logic lives here so it runs on the host; `components/src/slabtop.rs`
+//! reads the page and writes this.
 
 //! # EXAMPLES
 //! ```text
 //! $ slabtop
-//! job budget: 80 of 512 pages spent
+//! session: 80 of 512 pages spent
 //!    PAGES      KIB  SPENT ON
 //!       60      240  frames
 //!        4       16  threads
@@ -34,38 +35,32 @@
 #![cfg_attr(not(test), no_std)]
 
 use number_writer::write_right;
+use program_table::ledger_page::Ledger;
 
-/// What `MemoryRegion::USAGE` answered for each record, in pages.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Spending {
-    /// `SIZE`.
-    pub pages: u64,
-    /// `COMMITTED`.
-    pub committed: u64,
-    /// `FRAMES`, over the subtree.
-    pub frames: u64,
-    /// `THREADS`, over the subtree.
-    pub threads: u64,
-    /// `ADDRESS_SPACES`, over the subtree.
-    pub address_spaces: u64,
-    /// `RENDEZVOUS`, over the subtree.
-    pub rendezvous: u64,
-}
+/// **What `slabtop` says on its second stream when the session passed it no ledger page.**
+///
+/// Name: provisional, minted 2026-12-13 (UTC) by lane/session-ledger-page.
+pub const NO_PAGE_SENTENCE: &[u8] = b"slabtop: this process holds no session ledger page\n";
+
+/// **What `slabtop` says on its second stream when the page it holds is not one it reads.**
+///
+/// Name: provisional, minted 2026-12-13 (UTC) by lane/session-ledger-page.
+pub const UNREADABLE_SENTENCE: &[u8] = b"slabtop: the session ledger page is unreadable\n";
 
 /// The summary and the table, largest first. Ties keep the order above, so the output is
 /// deterministic for a test and for a person comparing two runs.
-pub fn write_report(s: &Spending, out: &mut dyn FnMut(&[u8])) {
-    out(b"job budget: ");
-    write_right(s.committed, 0, out);
+pub fn write_report(s: &Ledger, out: &mut dyn FnMut(&[u8])) {
+    out(b"session: ");
+    write_right(s.charged_pages(), 0, out);
     out(b" of ");
-    write_right(s.pages, 0, out);
+    write_right(s.ceiling_pages(), 0, out);
     out(b" pages spent\n");
     out(b"   PAGES      KIB  SPENT ON\n");
     let mut rows: [(u64, &[u8]); 4] = [
-        (s.frames, b"frames"),
-        (s.threads, b"threads"),
-        (s.address_spaces, b"address spaces"),
-        (s.rendezvous, b"rendezvous"),
+        (s.frames(), b"frames"),
+        (s.threads(), b"threads"),
+        (s.address_spaces(), b"address spaces"),
+        (s.rendezvous(), b"rendezvous"),
     ];
     // Stable, and four rows: an insertion sort says so more plainly than a dependency would.
     for i in 1..rows.len() {
@@ -88,25 +83,49 @@ pub fn write_report(s: &Spending, out: &mut dyn FnMut(&[u8])) {
 mod tests {
     use super::*;
 
-    fn shown(s: &Spending) -> String {
+    /// A ledger as the spawn service builds one: from `MemoryRegion::USAGE` answers.
+    fn spending(
+        (pages, committed): (u64, u64),
+        (frames, threads, address_spaces, rendezvous): (u64, u64, u64, u64),
+    ) -> Ledger {
+        Ledger::from_usage(|record| {
+            (match record {
+                moho_abi::usage::SIZE_PAGES => pages,
+                moho_abi::usage::COMMITTED => committed,
+                moho_abi::usage::FRAMES => frames,
+                moho_abi::usage::THREADS => threads,
+                moho_abi::usage::ADDRESS_SPACES => address_spaces,
+                moho_abi::usage::RENDEZVOUS => rendezvous,
+                _ => 0,
+            }) as i64
+        })
+        .unwrap()
+    }
+
+    fn shown(s: &Ledger) -> String {
         let mut v = Vec::new();
         write_report(s, &mut |b| v.extend_from_slice(b));
         String::from_utf8(v).unwrap()
     }
 
     #[test]
+    fn the_two_refusals_are_these_exact_sentences() {
+        assert_eq!(
+            NO_PAGE_SENTENCE,
+            b"slabtop: this process holds no session ledger page\n"
+        );
+        assert_eq!(
+            UNREADABLE_SENTENCE,
+            b"slabtop: the session ledger page is unreadable\n"
+        );
+    }
+
+    #[test]
     fn the_table_is_ranked_largest_first_with_the_budget_above_it() {
-        let s = Spending {
-            pages: 512,
-            committed: 80,
-            frames: 60,
-            threads: 4,
-            address_spaces: 4,
-            rendezvous: 2,
-        };
+        let s = spending((512, 80), (60, 4, 4, 2));
         assert_eq!(
             shown(&s),
-            "job budget: 80 of 512 pages spent\n\
+            "session: 80 of 512 pages spent\n\
              \x20  PAGES      KIB  SPENT ON\n\
              \x20     60      240  frames\n\
              \x20      4       16  threads\n\
@@ -117,7 +136,7 @@ mod tests {
 
     #[test]
     fn a_kind_with_nothing_spent_on_it_is_still_a_row() {
-        let out = shown(&Spending::default());
+        let out = shown(&spending((0, 0), (0, 0, 0, 0)));
         assert!(out.contains("       0        0  rendezvous"), "{out}");
     }
 
@@ -131,14 +150,7 @@ mod tests {
             for b in (0..4).filter(|b| *b != a) {
                 for c in (0..4).filter(|c| *c != a && *c != b) {
                     let d = 6 - a - b - c;
-                    let s = Spending {
-                        pages: 512,
-                        committed: 1,
-                        frames: values[a],
-                        threads: values[b],
-                        address_spaces: values[c],
-                        rendezvous: values[d],
-                    };
+                    let s = spending((512, 1), (values[a], values[b], values[c], values[d]));
                     let out = shown(&s);
                     let rows: Vec<(u64, String)> = out
                         .lines()
@@ -173,14 +185,7 @@ mod tests {
     /// rendezvous), so two runs of the same budget print the same page.
     #[test]
     fn equal_counts_keep_their_listed_order() {
-        let s = Spending {
-            pages: 8,
-            committed: 4,
-            frames: 1,
-            threads: 1,
-            address_spaces: 1,
-            rendezvous: 1,
-        };
+        let s = spending((8, 4), (1, 1, 1, 1));
         let out = shown(&s);
         let names: Vec<&str> = out.lines().skip(2).map(|l| l[19..].trim()).collect();
         assert_eq!(names, ["frames", "threads", "address spaces", "rendezvous"]);

@@ -2,6 +2,11 @@
 //! at `_start`, the clock slot it is told, its budget, the windows it maps and the proof that
 //! they are disjoint, and the delegations that hand a capability on to the progenitor.
 //!
+//! # BUGS
+//!
+//! - **The ledger page's pass list is built in** ([`swish::LEDGER_PAGE_PASS_LIST`]), so a package's
+//!   program cannot be added to it without a new build.
+//!
 //! Name: provisional (lane maintainer/split-parents-to-zero, 2026-10-13 UTC).
 
 use super::*;
@@ -105,6 +110,47 @@ pub(super) fn delegate_machine_page(wired: bool) {
     if wired {
         delegate(
             spawn_protocol::MACHINE_PAGE_SLOT,
+            moho_abi::rights::READ | moho_abi::rights::GRANT,
+        );
+    }
+}
+
+/// **The slot that holds this session's ledger page**, or [`NO_LEDGER_PAGE`] when it holds none
+/// (nifeos/nife#4824, fork 9a, ruled D on 2026-12-13 (UTC)): [`spawn_protocol::ledger_page::SHELL_SLOT`]
+/// in the boot shell, `SHELL_CHILD_SLOTS.ledger` in an isolated child, `READ | GRANT` in either. Probed
+/// once at [`_start`](crate::entry::_start), for [`HOLDS_RUN_UNVOUCHED`]'s reason, once the role
+/// word says which table this is. A slot, rather than a flag, because the two tables differ.
+///
+/// Name: provisional, minted 2026-12-13 (UTC) by lane/session-ledger-page.
+pub(super) static HOLDS_LEDGER_PAGE: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(NO_LEDGER_PAGE);
+
+/// The [`HOLDS_LEDGER_PAGE`] value meaning "no page": slot 0 is the terminal in every wiring, so no
+/// ledger page can legitimately be there.
+///
+/// Name: provisional, minted 2026-12-13 (UTC) by lane/session-ledger-page.
+pub(super) const NO_LEDGER_PAGE: u64 = 0;
+
+/// Whether a spawn of `e` sends the ledger page: the program is on the pass list
+/// ([`swish::LEDGER_PAGE_PASS_LIST`]) and this session holds a page. Whether the program's manifest
+/// asks makes no difference: the shell passes, and the spawn service places only what was passed.
+///
+/// Name: provisional, minted 2026-12-13 (UTC) by lane/session-ledger-page.
+pub(super) fn passes_ledger_page(program: Program) -> bool {
+    swish::passes_ledger_page(
+        program,
+        HOLDS_LEDGER_PAGE.load(core::sync::atomic::Ordering::Relaxed) != NO_LEDGER_PAGE,
+    )
+}
+
+/// **Send the session ledger page, the last delegated capability of a request that set
+/// `ledger`** (`spawn_protocol::LEDGER_BIT`), after the machine page. We keep our own copy.
+///
+/// Name: provisional, minted 2026-12-13 (UTC) by lane/session-ledger-page.
+pub(super) fn delegate_ledger_page(wired: bool) {
+    if wired {
+        delegate(
+            HOLDS_LEDGER_PAGE.load(core::sync::atomic::Ordering::Relaxed),
             moho_abi::rights::READ | moho_abi::rights::GRANT,
         );
     }

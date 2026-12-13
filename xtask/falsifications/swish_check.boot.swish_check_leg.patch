@@ -35,13 +35,15 @@ progenitor's own supervision tree: the same insertion, against the new lines abo
 Re-cut 2026-12-08 (UTC) by the moho_abi file system lane, after the display and keyboard grants
 became `Option<(DeviceGrant, u64)>` and `Option<DeviceGrant>` (lane/graphical-session-direct): the
 same seven placements, read through the grant's kind.
+Re-cut 2026-12-13 (UTC) by lane/session-ledger-page, when `build_shell` began to return the shell's
+ledger page too: the same insertion, against the new line above it.
 
 diff --git a/crates/system_initializer/src/boot_sequence.rs b/crates/system_initializer/src/boot_sequence.rs
 --- a/crates/system_initializer/src/boot_sequence.rs
 +++ b/crates/system_initializer/src/boot_sequence.rs
 @@ -144,6 +144,24 @@ pub fn boot(
      let mounted_tree = mounted_tree.or(tree.disk_tree).filter(|_| w.with_fs);
-     let (shell, sh_clock_slot) = build_shell(&w, &sh_elf, chan, sh_budget);
+     let (shell, sh_clock_slot, shell_ledger) = build_shell(&w, &sh_elf, chan, sh_budget);
      finish_shell_endowment(g, shell.tcb, mounted_tree);
 +    if let Some((gpu, surface)) = &devices.screen.gpu {
 +        use crate::devices::DeviceGrant as D;

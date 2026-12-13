@@ -3,9 +3,9 @@
 //!
 //! The program's logic, lifted out so it runs on the host; `components/src/free.rs` is the two
 //! reads and the two sinks. `Mem:` is the machine, from the machine statistics page
-//! (`crates/machine_statistics_contract`), which the owner can withhold. `Yours:` is the job pool
-//! this prompt's jobs are carved from, read through `MemoryRegion::USAGE` on a view narrowed to
-//! `ENUMERATE`: the limit that binds a program started here. Why both:
+//! (`crates/machine_statistics_contract`), which the owner can withhold. `Yours:` is this session's
+//! ledger page (`program_table::ledger_page`), which the spawn service writes from the session's
+//! budget and the shell passes on: the limit that binds a program started here. Why both:
 //! `nifeos/record:notes/process-view/the-machine-and-your-share.md`.
 
 //! # EXAMPLES
@@ -26,8 +26,8 @@
 //!   exists and is empty.
 //! - `Yours:` counts `free` itself, the way `ps` lists itself.
 //! - The two lines are read at slightly different moments, and neither is a snapshot of the other.
-//! - **`Yours:` is the machine's whole job pool (`jobs_ut`), not one prompt's**: one session sees
-//!   pages another spent, an accepted counting channel (a number, never a name).
+//! - **`Yours:` is as fresh as the spawn that started `free`**: the spawn service writes the page
+//!   before it builds the job, so pages spent since then are not in it.
 //! - **`Mem:`'s free column is the kernel's frame allocator, which the boot empties into the
 //!   progenitor's root region** but for the kernel's reserve (ruled 2026-12-12 UTC: user space is
 //!   not limited to a fixed share of memory). So it reads near that reserve on every machine, and
@@ -39,17 +39,8 @@
 #![cfg_attr(not(test), no_std)]
 
 use machine_statistics_contract::Snapshot;
-use number_writer::{write_right, write_signed};
-
-/// The job pool this prompt's jobs are carved from (the machine's one pool; see BUGS), as
-/// `MemoryRegion::USAGE` answered: pages held, and pages spent.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Share {
-    /// `moho_abi::usage::SIZE_PAGES`.
-    pub pages: u64,
-    /// `moho_abi::usage::COMMITTED`.
-    pub committed: u64,
-}
+use number_writer::write_right;
+use program_table::ledger_page::Ledger;
 
 /// Why there is no `Mem:` line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -66,17 +57,17 @@ pub type Machine<'a> = Result<&'a Snapshot, MachineRefusal>;
 /// Why there is no `Yours:` line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ShareRefusal {
-    /// No view of the budget was granted.
+    /// No session ledger page was passed.
     NotHeld,
-    /// The kernel refused the question, with this error code.
-    Refused(i64),
+    /// A page, and not one this program reads: a wrong magic or version.
+    Unreadable,
 }
 
 /// **The complaints, for the second stream**, one line each. Written before the report, under
 /// DECISIONS §67 (a program's second stream is a declaration)'s order.
 pub fn write_diagnostics(
     machine: Machine<'_>,
-    share: Result<Share, ShareRefusal>,
+    ledger: Result<Ledger, ShareRefusal>,
     out: &mut dyn FnMut(&[u8]),
 ) {
     match machine {
@@ -88,14 +79,10 @@ pub fn write_diagnostics(
             out(b"free: the machine statistics page is not one this program recognizes\n");
         }
     }
-    match share {
+    match ledger {
         Ok(_) => {}
-        Err(ShareRefusal::NotHeld) => out(b"free: this process holds no view of a job budget\n"),
-        Err(ShareRefusal::Refused(code)) => {
-            out(b"free: the kernel refused to say what the job budget spent (error ");
-            write_signed(code, out);
-            out(b")\n");
-        }
+        Err(ShareRefusal::NotHeld) => out(b"free: this process holds no session ledger page\n"),
+        Err(ShareRefusal::Unreadable) => out(b"free: the session ledger page is unreadable\n"),
     }
 }
 
@@ -104,11 +91,11 @@ pub fn write_diagnostics(
 /// than a header over no rows.
 pub fn write_report(
     machine: Machine<'_>,
-    share: Result<Share, ShareRefusal>,
+    ledger: Result<Ledger, ShareRefusal>,
     out: &mut dyn FnMut(&[u8]),
 ) {
     let seen = machine.ok();
-    if seen.is_none() && share.is_err() {
+    if seen.is_none() && ledger.is_err() {
         return;
     }
     out(b"              total        used        free\n");
@@ -117,10 +104,10 @@ pub fn write_report(
         let free = s.free_capacity_bytes() / 1024;
         row(b"Mem:  ", total, total.saturating_sub(free), free, out);
     }
-    if let Ok(sh) = share {
+    if let Ok(session) = ledger {
         let kibibytes = moho_abi::layout::PAGE_BYTES / 1024;
-        let total = sh.pages * kibibytes;
-        let used = sh.committed.min(sh.pages) * kibibytes;
+        let total = session.ceiling_pages() * kibibytes;
+        let used = session.charged_pages().min(session.ceiling_pages()) * kibibytes;
         row(b"Yours:", total, used, total - used, out);
     }
 }
@@ -147,7 +134,18 @@ mod tests {
         Snapshot::from_words(&w).unwrap()
     }
 
-    fn shown(m: Machine<'_>, s: Result<Share, ShareRefusal>) -> (String, String) {
+    /// A session ledger page with `pages` held and `committed` spent, built the way the spawn
+    /// service builds it: from `MemoryRegion::USAGE` answers.
+    fn session(pages: u64, committed: u64) -> Ledger {
+        Ledger::from_usage(|record| match record {
+            moho_abi::usage::SIZE_PAGES => pages as i64,
+            moho_abi::usage::COMMITTED => committed as i64,
+            _ => 0,
+        })
+        .unwrap()
+    }
+
+    fn shown(m: Machine<'_>, s: Result<Ledger, ShareRefusal>) -> (String, String) {
         let (mut out, mut diag) = (Vec::new(), Vec::new());
         write_diagnostics(m, s, &mut |b| diag.extend_from_slice(b));
         write_report(m, s, &mut |b| out.extend_from_slice(b));
@@ -159,13 +157,7 @@ mod tests {
 
     #[test]
     fn both_lines_read_as_upstream_free_does_plus_yours() {
-        let (out, diag) = shown(
-            Ok(&machine(32768, 27648)),
-            Ok(Share {
-                pages: 512,
-                committed: 80,
-            }),
-        );
+        let (out, diag) = shown(Ok(&machine(32768, 27648)), Ok(session(512, 80)));
         assert_eq!(
             out,
             "              total        used        free\n\
@@ -178,13 +170,7 @@ mod tests {
     /// §225's switch, seen from the reader: a withheld page is said, never printed as zeroes.
     #[test]
     fn a_withheld_machine_page_is_a_sentence_and_not_a_machine_of_zero_bytes() {
-        let (out, diag) = shown(
-            Err(MachineRefusal::Withheld),
-            Ok(Share {
-                pages: 512,
-                committed: 80,
-            }),
-        );
+        let (out, diag) = shown(Err(MachineRefusal::Withheld), Ok(session(512, 80)));
         assert!(!out.contains("Mem:"), "{out}");
         assert!(out.contains("Yours:"), "{out}");
         assert!(diag.contains("owner has not granted"), "{diag}");
@@ -194,22 +180,19 @@ mod tests {
     fn nothing_readable_prints_no_table_at_all() {
         let (out, diag) = shown(
             Err(MachineRefusal::Unrecognized),
-            Err(ShareRefusal::Refused(-3)),
+            Err(ShareRefusal::Unreadable),
         );
         assert_eq!(out, "");
         assert!(diag.contains("not one this program recognizes"), "{diag}");
-        assert!(diag.contains("(error -3)"), "{diag}");
+        assert!(
+            diag.contains("free: the session ledger page is unreadable\n"),
+            "{diag}"
+        );
     }
 
     #[test]
     fn a_budget_reporting_more_spent_than_held_does_not_underflow() {
-        let (out, _) = shown(
-            Err(MachineRefusal::Withheld),
-            Ok(Share {
-                pages: 4,
-                committed: 9,
-            }),
-        );
+        let (out, _) = shown(Err(MachineRefusal::Withheld), Ok(session(4, 9)));
         assert!(
             out.contains("Yours:          16          16           0"),
             "{out}"
@@ -217,8 +200,12 @@ mod tests {
     }
 
     #[test]
-    fn a_refusal_code_of_zero_prints_without_a_sign() {
-        let (_, diag) = shown(Err(MachineRefusal::Withheld), Err(ShareRefusal::Refused(0)));
-        assert!(diag.contains("(error 0)"), "{diag}");
+    fn a_session_without_the_page_says_so_in_exactly_one_sentence() {
+        let (out, diag) = shown(Err(MachineRefusal::Withheld), Err(ShareRefusal::NotHeld));
+        assert_eq!(out, "");
+        assert!(
+            diag.ends_with("free: this process holds no session ledger page\n"),
+            "{diag}"
+        );
     }
 }

@@ -607,6 +607,7 @@ dependencies = [
  "machine_statistics_contract",
  "moho_abi",
  "number_writer",
+ "program_table",
 ]
 
 [[package]]
@@ -1434,6 +1435,7 @@ version = "0.1.0"
 dependencies = [
  "moho_abi",
  "number_writer",
+ "program_table",
 ]
 
 [[package]]

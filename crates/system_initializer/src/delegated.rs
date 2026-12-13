@@ -29,6 +29,13 @@ pub(super) struct Delegated {
     pub(super) screen: Option<u64>,
     pub(super) budget: Option<u64>,
     pub(super) machine_page: Option<u64>,
+    /// The session ledger page the shell passed (`spawn_protocol::Wiring::ledger`, nifeos/nife#4824,
+    /// fork 9a), received last, after the machine page.
+    pub(super) ledger_page: Option<u64>,
+    /// **Whether the budget is now a route's** (nifeos/nife#4824, fork 9a): an isolated child's
+    /// budget stays in this service's table as the capability its ledger page is read from, so
+    /// [`release`](Delegated::release) leaves it for [`SpawnEndpoint::forget_child`].
+    pub(super) budget_kept: core::cell::Cell<bool>,
 }
 
 impl Delegated {
@@ -46,6 +53,7 @@ impl Delegated {
             self.screen,
             self.budget,
             self.machine_page,
+            self.ledger_page,
         ]
         .into_iter()
         .flatten()
@@ -55,6 +63,9 @@ impl Delegated {
     /// own, and the progenitor's table must not fill across a long session.
     pub(super) fn release(&self) {
         for s in self.arrived() {
+            if self.budget_kept.get() && Some(s) == self.budget {
+                continue;
+            }
             capability_delete(s);
         }
     }
@@ -62,7 +73,7 @@ impl Delegated {
 
 /// Receive the capabilities a request delegated, in protocol order (the interrupt pair, sink,
 /// source, diagnostics, the screen-narrowed tail's completion endpoint of §106, the `--mem` budget,
-/// the machine page), each only if it was promised, so both sides stay in lockstep.
+/// the machine page, the ledger page), each only if it was promised, so both sides stay in lockstep.
 pub(super) fn receive_delegated(
     spawn: &mut SpawnEndpoint,
     wiring: spawn_protocol::Wiring,
@@ -131,6 +142,11 @@ pub(super) fn receive_delegated(
     } else {
         None
     };
+    let ledger_page = if wiring.ledger {
+        opt_capability(spawn.receive_capability().1)
+    } else {
+        None
+    };
     Delegated {
         job_ut,
         job_fr,
@@ -142,5 +158,7 @@ pub(super) fn receive_delegated(
         screen,
         budget,
         machine_page,
+        ledger_page,
+        budget_kept: core::cell::Cell::new(false),
     }
 }
