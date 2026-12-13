@@ -44,7 +44,7 @@
 //! | 36 | 1 | option count | at most `moho_abi::grant::MAXIMUM_DECLARED_SHORT_OPTIONS` (16) |
 //! | 37 | 16 | option letters | the first *count* are the letters in bit order, the rest 0 |
 //! | 53 | 1 | `machine_statistics` | 0 or 1, the machine statistics page |
-//! | 54 | 1 | `job_budget` | 0 or 1, a view of the job budget |
+//! | 54 | 1 | zero | |
 //! | 55 | 1 | zero | |
 //!
 //! Byte 55 is the last zero.
@@ -387,7 +387,6 @@ pub const fn encode(m: &Manifest) -> [u8; DESCRIPTOR_BYTES] {
     out[ENTROPY] = m.entropy as u8;
     out[NETWORK] = m.network as u8;
     out[MACHINE] = m.machine_statistics as u8;
-    out[SHARE] = m.job_budget as u8;
     out[STARTUP] = match m.startup {
         StartupContract::Native => 0,
         StartupContract::Std => 1,
@@ -442,7 +441,7 @@ fn zero(d: &[u8], at: usize, len: usize) -> Result<(), Error> {
 /// #     file: FileGrantDeclaration::Forbidden, directory: DirectoryGrantDeclaration::Forbidden,
 /// #     short_options: NO_SHORT_OPTIONS, output: OutputDeclaration::Bytes, input: InputDeclaration::Forbidden,
 /// #     reports: true, interruptible: false, clock: false, domain: false, configuration: false,
-/// #     entropy: false, network: false, machine_statistics: false, job_budget: false, reboot: false, sync: false,
+/// #     entropy: false, network: false, machine_statistics: false, reboot: false, sync: false,
 /// #     installer: false, catalog: false, index_store: IndexStoreDeclaration::Forbidden,
 /// #     activation_directory: false, console_input: false, startup: StartupContract::Native,
 /// # };
@@ -503,6 +502,7 @@ pub fn decode(d: &[u8]) -> Result<Manifest, Error> {
     let output = decode_output(d)?;
     let input = decode_input(d)?;
     let startup = decode_startup(d)?;
+    zero(d, SHARE, 1)?;
     zero(d, TAIL, DESCRIPTOR_BYTES - TAIL)?;
     Ok(Manifest {
         program_argument,
@@ -520,7 +520,6 @@ pub fn decode(d: &[u8]) -> Result<Manifest, Error> {
         entropy: flag(d, ENTROPY)?,
         network: flag(d, NETWORK)?,
         machine_statistics: flag(d, MACHINE)?,
-        job_budget: flag(d, SHARE)?,
         // Never from a note: see `encode`.
         reboot: false,
         sync: false,
@@ -668,7 +667,7 @@ pub const fn zoned_descriptor_size_bytes(zones: &[&str]) -> usize {
 /// #     file: FileGrantDeclaration::Forbidden, directory: DirectoryGrantDeclaration::Forbidden,
 /// #     short_options: NO_SHORT_OPTIONS, output: OutputDeclaration::Bytes, input: InputDeclaration::Forbidden,
 /// #     reports: true, interruptible: false, clock: false, domain: false, configuration: false,
-/// #     entropy: false, network: false, machine_statistics: false, job_budget: false, reboot: false, sync: false,
+/// #     entropy: false, network: false, machine_statistics: false, reboot: false, sync: false,
 /// #     installer: false, catalog: false, index_store: IndexStoreDeclaration::Forbidden,
 /// #     activation_directory: false, console_input: false, startup: StartupContract::Native,
 /// # };
