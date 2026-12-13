@@ -102,7 +102,7 @@ pub const fn wakes(i: usize) -> u64 {
 /// It exists so that a reply carrying *some* value is not mistaken for a reply carrying the *right*
 /// value. A stale mailbox, a wake completed against the wrong parked receive, or a reply delivered
 /// to the wrong caller all produce a word; only the correct rendezvous produces this one. The
-/// constant is arbitrary and the multiply-xor is chosen so that neighbouring sequence numbers give
+/// constant is arbitrary and the multiply-xor is chosen so that neighboring sequence numbers give
 /// answers that share no low bits, which a truncated or half-written word would not survive.
 #[must_use]
 pub const fn answer(sent: u64) -> u64 {
@@ -171,11 +171,11 @@ mod tests {
         }
     }
 
-    /// **Neighbouring sequence numbers give unrelated answers**, which is the property that makes a
+    /// **Neighboring sequence numbers give unrelated answers**, which is the property that makes a
     /// wrong reply detectable rather than plausible. Checked against the two failures worth
     /// catching: an off-by-one delivery and a zeroed word.
     #[test]
-    fn a_neighbouring_sequence_number_does_not_give_a_similar_answer() {
+    fn a_neighboring_sequence_number_does_not_give_a_similar_answer() {
         for seq in [0u64, 1, 2, 1000, u64::MAX / 2] {
             assert_ne!(answer(seq), answer(seq.wrapping_add(1)));
             assert_ne!(answer(seq), 0, "a zeroed reply word must never be correct");
@@ -188,7 +188,7 @@ mod tests {
     ///
     /// Injectivity is the thing that makes a wrong reply *detectable*, and it is not something a
     /// handful of sampled pairs can show: a transform that only ever sets bits (`|` where this
-    /// writes `^`) passes every assertion above, because neighbouring answers still differ and
+    /// writes `^`) passes every assertion above, because neighboring answers still differ and
     /// none of them is zero, while quietly mapping many sequence numbers onto one word. The tell
     /// is cheap and total rather than sampled. A mask leaves its own bits standing in every
     /// output; a xor clears a bit as often as it sets one, so intersecting enough answers leaves

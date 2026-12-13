@@ -354,7 +354,7 @@ fn a_bitmap_font_and_a_vt_engine_put_readable_text_on_the_scanout() {
 /// publishes the byte in the compositor's input ring. The host
 /// presses `video_terminal::script::HOST_KEY` with `sendkey`. The driver holds no client endpoint
 /// and rings a content-free doorbell, so it cannot choose who receives a key. From the ring onward
-/// is `compositor_tests::focus_routes_a_keystroke_to_one_terminals_grid_and_not_its_neighbours`, at
+/// is `compositor_tests::focus_routes_a_keystroke_to_one_terminals_grid_and_not_its_neighbors`, at
 /// the seam of DECISIONS §33 (the compositor's authority is memory, not messages)
 /// (nifeos/record:notes/glyphs/terminal-and-proof.md).
 ///

@@ -6217,7 +6217,6 @@ crates/video_terminal/src/cell.rs::bg
 
 crates/video_terminal/src/cell.rs::blank
 
-crates/video_terminal/src/cell.rs::colours
 
 crates/video_terminal/src/cell.rs::fg
 
@@ -7747,7 +7746,6 @@ kernel/src/user/compositor_service.rs::ROLE_LIE_DAMAGE
 
 kernel/src/user/compositor_service.rs::ROLE_PROBE_INPUT
 
-kernel/src/user/compositor_service.rs::ROLE_PROBE_NEIGHBOUR
 
 kernel/src/user/compositor_service.rs::ROLE_PROBE_READ
 
@@ -7767,9 +7765,7 @@ kernel/src/user/compositor_service.rs::client_surface_digest
 
 kernel/src/user/compositor_service.rs::focused
 
-kernel/src/user/compositor_service.rs::neighbour_probe_phys
 
-kernel/src/user/compositor_service.rs::neighbour_probe_va
 
 kernel/src/user/compositor_service.rs::poison_screen_pixel
 

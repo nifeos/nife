@@ -529,7 +529,7 @@ mod tests {
     /// The point of decoding at all: [`crate::progress`] judges a screen exactly as it judges a
     /// wire, with nothing between them that knows which it is.
     #[test]
-    fn a_decoded_screen_is_judged_by_the_same_recogniser_as_a_serial_log() {
+    fn a_decoded_screen_is_judged_by_the_same_recognizer_as_a_serial_log() {
         let banner = "nife on x86_64 (long mode, ring 0, 4-level paging)";
         let decoded = read(&painted(80, 4, &format!("{banner}\n"))).expect("a readable dump");
 
@@ -667,7 +667,7 @@ mod tests {
     /// screen this reads.
     #[test]
     fn the_display_terminals_default_scheme_decodes_like_the_consoles() {
-        let (fg, bg) = video_terminal::Attr::DEFAULT.colours();
+        let (fg, bg) = video_terminal::Attr::DEFAULT.colors();
         let ink = [(fg >> 16) as u8, (fg >> 8) as u8, fg as u8];
         let paper = [(bg >> 16) as u8, (bg >> 8) as u8, bg as u8];
 

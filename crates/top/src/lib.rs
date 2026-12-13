@@ -201,7 +201,7 @@ mod tests {
     /// processes" on diagnostics and prints no table; this line is the output stream's half, and a
     /// caller that prints it is printing a truthful zero rather than nothing.
     #[test]
-    fn an_empty_domain_summarises_to_zero_of_everything() {
+    fn an_empty_domain_summarizes_to_zero_of_everything() {
         assert_eq!(
             shown(&[], 0),
             "up 00:00:00, 0 threads: 0 running, 0 ready, 0 blocked, 0 dead\n",

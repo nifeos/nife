@@ -4,7 +4,7 @@ use compositor::proto::wlist;
 use compositor::{Rect, SCENE, status};
 use compositor_service::{
     ROLE_CAPTURE, ROLE_FORGE_CTL, ROLE_INPUT, ROLE_LIE_DAMAGE, ROLE_PROBE_INPUT,
-    ROLE_PROBE_NEIGHBOUR, ROLE_PROBE_READ, ROLE_PROBE_SCREEN, ROLE_SMALL_DAMAGE, ROLE_VICTIM,
+    ROLE_PROBE_NEIGHBOR, ROLE_PROBE_READ, ROLE_PROBE_SCREEN, ROLE_SMALL_DAMAGE, ROLE_VICTIM,
     Wiring,
 };
 
@@ -156,9 +156,9 @@ fn assert_screen_is(w: &Wiring, committed: usize) {
 /// before and after, read by the kernel and by the victim held in a `CALL`; and a third client
 /// faults reading the screen's address. See nifeos/record:notes/system-test-modules/compositor-tests.md.
 ///
-/// Falsification: replayable `system_tests/falsifications/user.compositor_tests.a_client_holds_no_capability_for_its_neighbours_pixels_or_the_screen.patch`
+/// Falsification: replayable `system_tests/falsifications/user.compositor_tests.a_client_holds_no_capability_for_its_neighbors_pixels_or_the_screen.patch`
 #[test_case]
-fn a_client_holds_no_capability_for_its_neighbours_pixels_or_the_screen() {
+fn a_client_holds_no_capability_for_its_neighbors_pixels_or_the_screen() {
     const ATTACKER: usize = 0;
     const VICTIM: usize = 1;
     const PEEPER: usize = 2;
@@ -184,14 +184,14 @@ fn a_client_holds_no_capability_for_its_neighbours_pixels_or_the_screen() {
     // The attacker's address really is the neighbour's pixels. Without this the attack could
     // degenerate into poking an empty hole and still "pass".
     assert_eq!(
-        w.neighbour_probe_phys(ATTACKER),
+        w.neighbor_probe_phys(ATTACKER),
         w.client[VICTIM] + FRAME_BYTES,
         "the probe address is not the victim's first pixel frame: the allocation is not adjacent, \
          so this test would prove nothing about a neighbour",
     );
 
     let faults = USER_FAULTS.load(Ordering::Relaxed);
-    w.spawn_client(ATTACKER, ROLE_PROBE_INPUT | ROLE_PROBE_NEIGHBOUR);
+    w.spawn_client(ATTACKER, ROLE_PROBE_INPUT | ROLE_PROBE_NEIGHBOR);
 
     let [tag, errno, ..] = sched::ipc_receive(w.client_report[ATTACKER]);
     assert_eq!(
@@ -217,7 +217,7 @@ fn a_client_holds_no_capability_for_its_neighbours_pixels_or_the_screen() {
         status::WIN_PROBING,
         "the attacker never reached its probe"
     );
-    assert_eq!(probe_va, w.neighbour_probe_va(ATTACKER));
+    assert_eq!(probe_va, w.neighbor_probe_virtual_address(ATTACKER));
 
     assert!(
         wait_for(|| USER_FAULTS.load(Ordering::Relaxed) > faults),
@@ -335,9 +335,9 @@ fn a_client_with_no_input_grant_finds_nothing_in_the_input_slot() {
 /// attacker each because the first fault is fatal. The allocation is asserted contiguous, so each
 /// address is the victim's own frame, and each fault must be at exactly the address handed in.
 ///
-/// Falsification: replayable `system_tests/falsifications/user.compositor_tests.a_client_cannot_read_any_page_of_its_neighbours_it_can_name.patch`
+/// Falsification: replayable `system_tests/falsifications/user.compositor_tests.a_client_cannot_read_any_page_of_its_neighbors_it_can_name.patch`
 #[test_case]
-fn a_client_cannot_read_any_page_of_its_neighbours_it_can_name() {
+fn a_client_cannot_read_any_page_of_its_neighbors_it_can_name() {
     const ATTACKER: usize = 0;
     const VICTIM: usize = 1;
 
@@ -363,7 +363,7 @@ fn a_client_cannot_read_any_page_of_its_neighbours_it_can_name() {
         victim_frames >= 2,
         "a one-frame victim has no first and last pixel page to tell apart"
     );
-    let past_own_surface = w.neighbour_probe_va(ATTACKER) - FRAME_BYTES;
+    let past_own_surface = w.neighbor_probe_virtual_address(ATTACKER) - FRAME_BYTES;
 
     // Every page the victim owns, its control page and each pixel frame, is probed in turn.
     for k in 0..=victim_frames {
@@ -375,7 +375,7 @@ fn a_client_cannot_read_any_page_of_its_neighbours_it_can_name() {
         };
         let va = past_own_surface + k * FRAME_BYTES;
         let faults = USER_FAULTS.load(Ordering::Relaxed);
-        w.spawn_client_probing(ATTACKER, ROLE_PROBE_NEIGHBOUR | ROLE_PROBE_READ, va);
+        w.spawn_client_probing(ATTACKER, ROLE_PROBE_NEIGHBOR | ROLE_PROBE_READ, va);
         expect_painted(&w, ATTACKER);
         let [tag, probe_va, ..] = sched::ipc_receive(w.client_report[ATTACKER]);
         assert_eq!(
@@ -453,9 +453,9 @@ fn lie_to_the_compositor() -> (Wiring, u64, u64, [u32; 12], u64) {
 /// page (`STATUS`, `ACKED`), so the claim is that the *address* it writes never depends on what a
 /// client said; the control page is where a confused deputy would aim.
 ///
-/// Falsification: replayable `system_tests/falsifications/user.compositor_tests.a_lying_damage_rectangle_changes_nothing_of_its_neighbours.patch`
+/// Falsification: replayable `system_tests/falsifications/user.compositor_tests.a_lying_damage_rectangle_changes_nothing_of_its_neighbors.patch`
 #[test_case]
-fn a_lying_damage_rectangle_changes_nothing_of_its_neighbours() {
+fn a_lying_damage_rectangle_changes_nothing_of_its_neighbors() {
     const VICTIM: usize = 1;
     let (w, victim_slot, digest, ctl, display_region) = lie_to_the_compositor();
 
@@ -696,8 +696,10 @@ fn input_reaches_only_the_focused_client_and_focus_is_the_compositors_call() {
 /// memory, not messages)), and the compositor cannot tell a terminal from a `window` client. It
 /// uses the kernel's display stand-in, because a third `gpu_driver` would race the host's scanout
 /// check. See nifeos/record:notes/system-test-modules/compositor-tests.md.
+///
+/// Falsification: unfalsified. Renamed to the American spelling by record#609 F6.3; it carried no record before, and nobody has broken the code it guards to watch it go red.
 #[test_case]
-fn focus_routes_a_keystroke_to_one_terminals_grid_and_not_its_neighbours() {
+fn focus_routes_a_keystroke_to_one_terminals_grid_and_not_its_neighbors() {
     let (display, screen, display_region) = kernel_display();
     let mut w = compositor_service::start(2, 2, display, screen);
     wait_for_compositor(&w);

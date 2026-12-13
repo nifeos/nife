@@ -510,12 +510,12 @@ mod tests {
     /// **The writing mode through the real loop** (milestone 324), which is the half the pure
     /// tests in [`stop`](crate::stop) cannot reach: line assembly from a chunked stream, the
     /// escape's annotations landing in the same sink as the board's own bytes, and the session
-    /// ending on the acknowledgement rather than on the clock.
+    /// ending on the acknowledgment rather than on the clock.
     ///
     /// The board here is a transcript rather than silicon. No byte this test sends has ever
     /// reached one; see `stop`'s `BUGS`.
     #[test]
-    fn a_stop_mode_sends_one_byte_and_ends_on_the_boards_acknowledgement() {
+    fn a_stop_mode_sends_one_byte_and_ends_on_the_boards_acknowledgment() {
         let transcript = concat!(
             "U-Boot SPL 2021.10 (Feb 12 2023 - 20:24:34 +0800)\r\n",
             "Starting kernel ...\r\n",
@@ -596,7 +596,7 @@ mod tests {
     }
 
     #[test]
-    fn a_good_boot_is_recognised_and_stops_early() {
+    fn a_good_boot_is_recognized_and_stops_early() {
         let log = include_bytes!("../tests/fixtures/captured/vf2-2026-09-01-manual-boot.log");
         let mut sink = Vec::new();
         let policy = Policy {

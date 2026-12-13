@@ -718,7 +718,7 @@ fn terminal_text(ppm: &[u8]) -> Option<String> {
         .width;
     let scale = screen_console::ScreenConsole::scale_for_cell(width, video_terminal::CELL_W);
     let printable: Vec<u8> = (0x20..=0x7e).collect();
-    let (fg, bg) = video_terminal::Attr::DEFAULT.colours();
+    let (fg, bg) = video_terminal::Attr::DEFAULT.colors();
     let screen = serial_console::screen::decode_exact(
         ppm,
         video_terminal::CELL_W,

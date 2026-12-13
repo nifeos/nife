@@ -20,7 +20,7 @@
 
 //! # What the roles prove
 //!
-//! The probes ([`ROLE_PROBE_INPUT`], [`ROLE_PROBE_NEIGHBOUR`], [`ROLE_PROBE_SCREEN`]) each reach
+//! The probes ([`ROLE_PROBE_INPUT`], [`ROLE_PROBE_NEIGHBOR`], [`ROLE_PROBE_SCREEN`]) each reach
 //! for what an honest window was not granted and are refused or killed; [`ROLE_CAPTURE`] is granted
 //! the screen read-only and cannot deface it. Each role's constant says what it proves.
 //!
@@ -55,7 +55,7 @@ const BUDGET: u64 = 4;
 
 /// Where the kernel maps what this process is given. Must match `compositor_service`. **Every client
 /// uses the same addresses**, which is the point: two clients' surfaces are the same virtual address
-/// in different address spaces, so "the neighbour's surface" is not somewhere a client can reach by
+/// in different address spaces, so "the neighbor's surface" is not somewhere a client can reach by
 /// guessing.
 const CTL_VA: u64 = moho_abi::layout::PAIR_PAGES
     .page(memory_address_kinds::VirtualCpuAddress::new(
@@ -96,10 +96,10 @@ const ROLE_INPUT: u64 = 1 << 0;
 /// "there is nothing there", which is what no-ambient-authority reads like from the inside: not a
 /// permission error from a server that consulted a list.
 const ROLE_PROBE_INPUT: u64 = 1 << 1;
-/// Write at the address where its neighbour's pixels really do live, one page past its own grant.
+/// Write at the address where its neighbor's pixels really do live, one page past its own grant.
 /// The kernel hands it that address, so it is a perfectly informed attacker; it faults anyway,
 /// because the boundary is the mapping and not the layout.
-const ROLE_PROBE_NEIGHBOUR: u64 = 1 << 2;
+const ROLE_PROBE_NEIGHBOR: u64 = 1 << 2;
 /// Read the composed screen. It drew into that screen and cannot see it: there is no ambient
 /// display, and a screenshot is a capability.
 const ROLE_PROBE_SCREEN: u64 = 1 << 3;
@@ -109,10 +109,10 @@ const ROLE_PROBE_SCREEN: u64 = 1 << 3;
 const ROLE_CAPTURE: u64 = 1 << 4;
 const ROLE_VICTIM: u64 = 1 << 5;
 const ROLE_SMALL_DAMAGE: u64 = 1 << 6;
-/// With [`ROLE_PROBE_NEIGHBOUR`]: **read** the address instead of writing it (milestone 719 (compositor confinement claim 25)). A write
+/// With [`ROLE_PROBE_NEIGHBOR`]: **read** the address instead of writing it (milestone 719 (compositor confinement claim 25)). A write
 /// to a read-only page faults at the same address a write to an unmapped one does, so a
 /// write-only probe cannot tell "not mapped" from "mapped read-only", and a read-only exposure of a
-/// neighbour's pixels is the confidentiality breach.
+/// neighbor's pixels is the confidentiality breach.
 const ROLE_PROBE_READ: u64 = 1 << 7;
 /// Commit every damage rectangle in [`LIES`] (milestone 719), the compositor's one untrusted input.
 const ROLE_LIE_DAMAGE: u64 = 1 << 8;
@@ -248,7 +248,7 @@ fn commit(seq: &mut u32, damage: compositor::Rect) {
 
 user_mode_runtime::program_entry!(start);
 
-fn start(role: u64, neighbour_va: u64, _arg2: u64) -> ! {
+fn start(role: u64, neighbor_va: u64, _arg2: u64) -> ! {
     // `HELLO` first, for one reason: its reply cannot arrive until the compositor is serving the
     // doorbell, and the compositor publishes every control page before it starts serving. So the
     // rendezvous *is* the synchronization, and no client polls for a valid control page.
@@ -363,20 +363,20 @@ fn start(role: u64, neighbour_va: u64, _arg2: u64) -> ! {
         forge_control_page(&mut seq);
     }
 
-    if role & ROLE_PROBE_NEIGHBOUR != 0 {
-        send(REPORT, status::WIN_PROBING, neighbour_va, 0);
+    if role & ROLE_PROBE_NEIGHBOR != 0 {
+        send(REPORT, status::WIN_PROBING, neighbor_va, 0);
         // SAFETY: deliberately not safe. This is the milestone's central claim under test: the
-        // address is where a neighbour's pixels physically are, one page past our own grant, and it is
+        // address is where a neighbor's pixels physically are, one page past our own grant, and it is
         // not mapped here. The store must fault. If it does not, the report below fires and the test
         // fails loudly rather than passing quietly. With [`ROLE_PROBE_READ`] the access is a load
         // instead, which is the half a read-only mapping would not stop.
         if role & ROLE_PROBE_READ == 0 {
             // SAFETY: deliberately not safe; see above. The store must fault.
-            unsafe { core::ptr::write_volatile(neighbour_va as *mut u32, 0xBAD0_BAD0) };
+            unsafe { core::ptr::write_volatile(neighbor_va as *mut u32, 0xBAD0_BAD0) };
         }
         // SAFETY: as above; only reached if the write did not fault, which is a broken system.
-        let seen = unsafe { core::ptr::read_volatile(neighbour_va as *const u32) };
-        send(REPORT, status::WIN_ESCAPED, neighbour_va, seen as u64);
+        let seen = unsafe { core::ptr::read_volatile(neighbor_va as *const u32) };
+        send(REPORT, status::WIN_ESCAPED, neighbor_va, seen as u64);
     }
 
     if role & ROLE_PROBE_SCREEN != 0 {
