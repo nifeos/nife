@@ -656,21 +656,21 @@ fn a_pass_list_sets_the_childs_slice() {
 /// that size.
 #[test]
 fn a_slice_is_in_bounds_and_the_size_of_its_region() {
-    for (mem, size) in [
+    for (count, size) in [
         (448, 448),
         (144, 144),
         (u64::from(u32::MAX), u64::from(u32::MAX)),
     ] {
-        assert!(is_isolated_child_slice(mem, size), "{mem}");
+        assert!(is_isolated_child_slice(count, size), "{count}");
     }
-    for (mem, size) in [
+    for (count, size) in [
         (143, 143),
         (448, 447),
         (448, 449),
         (0, 0),
         (u64::from(u32::MAX) + 1, u64::from(u32::MAX) + 1),
     ] {
-        assert!(!is_isolated_child_slice(mem, size), "({mem}, {size})");
+        assert!(!is_isolated_child_slice(count, size), "({count}, {size})");
     }
 }
 

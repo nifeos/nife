@@ -110,17 +110,17 @@ pub const fn fits_in_isolated_child(slice_pages: u64, job_pages: u64) -> bool {
     job_pages <= isolated_child_job_pages(slice_pages)
 }
 
-/// **Whether a child request names a slice the spawn service may take**: `mem_pages` is in bounds
-/// ([`SHELL_CHILD_MINIMUM_PAGES`] to [`SHELL_CHILD_MAXIMUM_PAGES`]) and the delegated region is
-/// exactly that size. The service checks both, so a slice it accepts was granted, and charged, by
-/// `grant_region`.
+/// **Whether a child request names a slice the spawn service may take**: the page count is in
+/// bounds ([`SHELL_CHILD_MINIMUM_PAGES`] to [`SHELL_CHILD_MAXIMUM_PAGES`]) and the delegated region
+/// is exactly that size. The service checks both, so a slice it accepts was granted, and charged,
+/// by `grant_region`.
 ///
 /// Name: provisional, minted 2026-12-13 (UTC) by lane/swish-child-ceiling-slice.
 #[must_use]
-pub const fn is_isolated_child_slice(mem_pages: u64, size_pages: u64) -> bool {
-    mem_pages >= SHELL_CHILD_MINIMUM_PAGES
-        && mem_pages <= SHELL_CHILD_MAXIMUM_PAGES
-        && size_pages == mem_pages
+pub const fn is_isolated_child_slice(memory_pages: u64, size_pages: u64) -> bool {
+    memory_pages >= SHELL_CHILD_MINIMUM_PAGES
+        && memory_pages <= SHELL_CHILD_MAXIMUM_PAGES
+        && size_pages == memory_pages
 }
 
 /// **Whether the spawn service refuses a request because it would reach the owner's console**
