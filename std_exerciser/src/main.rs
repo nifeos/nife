@@ -1173,7 +1173,6 @@ fn udp_ok(sock: &UdpSocket) -> bool {
     true
 }
 
-/// Connect to the echo peer over TCP, send a payload, and read the echo back whole.
 /// **How long the timeout probe's read waits on the silent echo stream**: 1 s.
 ///
 /// Name: provisional (lane/4820-socket-wait-bound, 2026-12-13 UTC).
@@ -1237,6 +1236,7 @@ fn timeouts_hold() {
     );
 }
 
+/// Connect to the echo peer over TCP, send a payload, and read the echo back whole.
 fn tcp_echo_ok() -> bool {
     const MSG: &[u8] = b"nife-std-net!";
     let Ok(mut stream) = TcpStream::connect(ECHO_PEER) else {

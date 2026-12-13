@@ -16,11 +16,15 @@ fires, "WATCHDOG: no progress for ~60 s. Every core idle, every thread blocked".
 an_accept_nobody_answers_ends_at_the_stacks_bound`; green with the patch reverted in 1.36 s (the
 test now asks for a 1 s bound; the run was 15.4 s before).
 
+Re-cut on 2026-12-13 (UTC) after `service_until`'s deadline gained its extra millisecond, and confirmed red
+again: `script/test --arch riscv64 --no-host --test an_accept_nobody_answers_ends_at_the_stacks_bound`
+printed "WATCHDOG: no progress for ~60 s. Every core idle, every thread blocked: a lost-wakeup hang."
+
 diff --git a/components/src/socket_operations.rs b/components/src/socket_operations.rs
-index 10924f626e..e652e53a81 100644
+index 3783471a8b..9e366e3b90 100644
 --- a/components/src/socket_operations.rs
 +++ b/components/src/socket_operations.rs
-@@ -42,7 +42,7 @@ pub(crate) fn service_until(
+@@ -45,7 +45,7 @@ pub(crate) fn service_until(
              iface.poll(instant(), dev, sockets);
              return cond(sockets);
          }

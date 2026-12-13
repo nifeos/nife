@@ -721,6 +721,8 @@ const STD_LISTEN_EXPECTED: &[u8] =
 /// network, does a real UDP DNS query and a TCP echo round trip through `std::net`, whose PAL
 /// binds to `net_stack`'s contract, proving std's networking runs on the native ABI on both
 /// architectures (the §19 parity gate). Its stdout is reassembled and compared byte for byte.
+///
+/// Falsification: replayable `system_tests/falsifications/user.riscv64_virtual_io_tests.std_net_runs_over_the_socket_contract.patch`
 #[test_case]
 fn std_net_runs_over_the_socket_contract() {
     let Some((report, writer, net)) = virtual_io_service::start_net_std(

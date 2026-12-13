@@ -448,6 +448,8 @@ const STD_LISTEN_EXPECTED: &[u8] =
 /// `net honestly unsupported` gap from phase one: std's networking runs on the native ABI,
 /// reaching the same path the hand-written client does through std's blocking API. Its stdout
 /// is reassembled off the rendezvous and compared byte for byte, the `std_exerciser` discipline.
+///
+/// Falsification: replayable `system_tests/falsifications/user.network_tests.std_net_runs_over_the_socket_contract.patch`
 // RISC-V twin: `riscv64_virtual_io_tests::std_net_runs_over_the_socket_contract`. Gated here rather than
 // run twice: that module drives the same property on the other instruction set through the same
 // `block_driver` and `net_stack` binaries, and a second copy would double the suite's slowest tests
