@@ -57,6 +57,9 @@ lint_root="$(git rev-parse --show-toplevel)"
 
 # The documents the prose rules read (§212 and §213), NUL-separated: the list is helpers/prose_ratchet.py's
 # own documents(), so the scope has one source. Read by the prose section and the ratchet section.
+# The new checks read tracked files, crate-workflows' convention, so a lane's file is judged once it
+# is committed. `--documents`, `--appendices` and typos_counts.py read the working tree, so they
+# also see an untracked file.
 prose_documents() {
     python3 helpers/prose_ratchet.py --documents
 }
@@ -3684,7 +3687,7 @@ echo "==> the prose ratchet (§212 words, §213 sentences, bold and passives)"
 # word cap slipped twice in one day because nothing checked it: one lane moved facts into eight
 # notes already over the cap and every one of them grew.
 # Since nifeos/record#609 F6 D (ruled 2026-12-13 UTC) crate-workflows' prose_caps.py holds the limits
-# as a fixed check over prose_documents (the preamble's pathspec): 3,000 words (§212), a median
+# as a fixed check over prose_documents (the preamble's list): 3,000 words (§212), a median
 # sentence of 20 and a longest of 40 (§213 rules 1 and 2) and 4 bold spans per 1,000 words (§213
 # rule 3), with no exception marker (F6.1, F6.2, F6.6, F6.7). The passives (§213 rule 6, milestone
 # 952) are held in the ratchet section below.
@@ -3767,7 +3770,7 @@ echo "==> function length (§283: 100 code lines, no function exempt)"
 # .rs file outside vendor/, with no exemption. helpers/lint_ratchet.py and its clippy diagnostics stay
 # as the cross-check in the section above.
 git ls-files -z -- '*.rs' ':(exclude)vendor/' | xargs -0 python3 vendor/crate-workflows/helpers/function_length.py
-echo "==> the comment-block ratchet (calef's 40-line cap on a comment block, 2026-10-07; per-directory caps and in-body ceilings, milestone 929)"
+echo "==> the comment-block caps (calef's 40-line cap on a comment block, 2026-10-07; 20 lines under kernel/, milestone 929)"
 # lint-scope: code
 # Milestone 860 (comments state the constraint as it is now). calef ruled the ruling on 2026-10-07
 # (UTC), deciding fork (c) of nifeos/record:notes/comment-cost-2026-10-07.md (PR #1800), recorded as §267 (a
@@ -3808,19 +3811,20 @@ echo "==> American spelling and metric units (calef, 2026-10-06)"
 # with crate-workflows' fixed checks: typos_gate.sh at the en-us locale over the tracked Markdown
 # files (F6.4), british_spelling.py over the Rust names (F6.3) and imperial_units.py over every
 # tracked text file that is not vendored or generated (F6.5). The British forms outside Markdown
-# are counted by typos_counts.py in the ratchet section below. Quotations, external names and
-# product designations are in _typos.toml and imperial_units.py, not here.
+# are counted by typos_counts.py in the ratchet section below. Markdown has no quotation exemption
+# (record#609 F6.4); a name that must keep its British spelling is listed in `_typos.toml`.
+# The pathspec carries the exclusions, because a path given to typos by name bypasses extend-exclude.
 git ls-files -z -- '*.md' ':(exclude)vendor/' ':(exclude)patches/' |
     xargs -0 sh vendor/crate-workflows/helpers/typos_gate.sh .
 git ls-files -z -- '*.rs' ':(exclude)vendor/' | xargs -0 python3 vendor/crate-workflows/helpers/british_spelling.py
 symlinks="$(mktemp "${TMPDIR:-/tmp}/lint-symlinks.XXXXXX")"
+trap 'rm -f "$symlinks"' EXIT
 git ls-files -s | awk '$1 == "120000" { sub(/^[^\t]*\t/, ""); print }' | sort >"$symlinks"
 git grep -Il '' -- . ':(exclude)vendor/' ':(exclude)patches/' ':(exclude)target/' \
     ':(exclude)helpers/house_style.py' ':(exclude)*.lock' ':(exclude)*.csv' ':(exclude)*.tsv' \
     ':(exclude)*.svg' ':(exclude)*.rec' ':(exclude)*.expected.txt' ':(exclude)bench/**/*.log' |
     sort | comm -23 - "$symlinks" | tr '\n' '\0' |
     xargs -0 python3 vendor/crate-workflows/helpers/imperial_units.py
-rm -f "$symlinks"
 echo "==> the ratchet (counts that only fall: passives, spelling outside Markdown, in-body comments)"
 # lint-scope: both
 # lint-quick

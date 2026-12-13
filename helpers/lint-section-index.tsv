@@ -105,7 +105,7 @@ review-status	1	-	-	1	-	both	crate reviews keep one closed set of finding states
 -	1	-	-	0	-	code	the lint ratchet's selftest (clippy lints counted against their limit)
 -	0	main	host,aarch64,x86_64,x86_64_user,riscv64,redoxfs_host,glyph_atlas_generator,redoxfs_server,fuzz	0	-	code	the lint ratchet (the clippy sections' saved diagnostics, judged; no clippy of its own)
 -	1	-	-	0	-	code	function length (§283: 100 code lines, no function exempt)
--	1	-	-	0	-	code	the comment-block ratchet (calef's 40-line cap on a comment block, 2026-10-07; per-directory caps and in-body ceilings, milestone 929)
+-	1	-	-	0	-	code	the comment-block caps (calef's 40-line cap on a comment block, 2026-10-07; 20 lines under kernel/, milestone 929)
 -	1	-	-	1	-	code	the parent-index check (§282: when a file is split, the parent becomes an index)
 -	1	-	-	0	-	both	American spelling and metric units (calef, 2026-10-06)
 -	1	-	-	1	-	both	the ratchet (counts that only fall: passives, spelling outside Markdown, in-body comments)
