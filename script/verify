@@ -814,6 +814,8 @@ for c in $crates; do
         # features here: one `-Z <key>` for each key under `unstable` whose value is true, in key
         # order. The manifest stays the one source of the flag; a manifest with no such table adds
         # nothing. Without it a row whose harnesses use `#[kani::stub]` fails to compile to be listed.
+        # It does not read the table's `flags` (the kernel's `--ignore-global-asm`); no row in
+        # `KANI_APART` has them today, and a row that did would fail its listing loudly.
         listing_flags="$(python3 -c '
 import sys, tomllib
 try:
