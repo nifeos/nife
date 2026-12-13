@@ -17,7 +17,8 @@ use std::process::Command;
 
 use crate::host::{llvm_tool, run, runner_env, workspace_root};
 use crate::suite::{
-    attach_test_leg_devices, build_suite_programs, kernel_test_elf_with, prepare_aarch64_images,
+    ArchLegs, attach_test_leg_devices, build_suite_programs, kernel_test_elf_with,
+    prepare_aarch64_images,
 };
 use crate::{CONFINEMENT_ATTACKERS, TARGET};
 
@@ -40,7 +41,8 @@ pub(crate) fn coverage() -> bool {
     // SAFETY: `set_var` and `remove_var` are unsafe in edition 2024 because they race other
     // threads. xtask is single-threaded here, before any child is spawned.
     unsafe { std::env::remove_var("NIFE_ACCEL") };
-    if !build_suite_programs() {
+    // Coverage boots only the aarch64 image.
+    if !build_suite_programs(ArchLegs::AARCH64) {
         return false;
     }
     attach_test_leg_devices();

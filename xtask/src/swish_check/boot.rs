@@ -51,12 +51,14 @@ pub(super) fn swish_check_leg(arch: &str) -> bool {
             | Probe::GraphicalSessionReset
             | Probe::LostReschedule
             | Probe::WindowImage
+            | Probe::FaultRelay
     );
     if probe() == Probe::WindowImage {
         return window_image_boots(arch);
     }
     let first = match probe() {
         Probe::FileServiceRestart => FILE_SERVICE_RESTART_SCRIPT,
+        Probe::FaultRelay => FAULT_RELAY_SCRIPT,
         Probe::BlockDriverRestart => BLOCK_DRIVER_RESTART_SCRIPT,
         Probe::LingeringSession | Probe::GraphicalSessionReset => SWISH_CHECK_KEYBOARD_BOOT,
         _ => &SWISH_CHECK_SCRIPT,
@@ -579,10 +581,12 @@ fn transcript_failures(leg: &Leg, console: &Console, failed: &mut Vec<String>) -
         failed.extend(rg_walk_failure(arch, &transcript));
     }
     // Under a restart probe a kernel-reported kill is the point; what is checked instead is that
-    // the tree saw it and rebuilt the program.
+    // the tree saw it and rebuilt the program; under the fault-relay probe one kill is the point,
+    // and the verdict counts it.
     failed.extend(match probe() {
         Probe::FileServiceRestart => restart_failure(&transcript, CRASHING_LINE),
         Probe::BlockDriverRestart => restart_failure(&transcript, DRIVER_CRASHING_LINE),
+        Probe::FaultRelay => fault_relay_failure(&transcript),
         _ => kernel_fault_failure(&transcript),
     });
     failed.extend(resolver_refusal_failure(&transcript));

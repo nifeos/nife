@@ -30,8 +30,6 @@
 //!   only the child's own label is released: the spawn service keeps what it holds for the
 //!   child's jobs (a file window, a resolver grant) until the boot ends.
 //! - `^Z` does not reach the child: the wait reads only the `^C` count.
-//! - No virtual-machine gate checks the relay: swish-check fails any boot that kills a user thread,
-//!   so a job that faults on purpose cannot be in its script (nifeos/nife#4772).
 //! - A program with `^C` handling does not start in a child: the child's shell refuses it at
 //!   `start_supervised` with "this shell's memory budget is exhausted; nothing left to grant",
 //!   cause not yet measured, so the service's refusal of a child's console-input program has no
@@ -193,6 +191,11 @@ struct ChildRegion {
 /// and return it: a `swish::Status` code ([`spawn_protocol::is_shell_child_answer`]). `budget` is
 /// this shell's copy of the child's budget, destroyed here whatever happens, once the child is
 /// reaped or torn down.
+///
+/// Only a job the progenitor builds (a redirection, a pipeline stage, a program that answers in a
+/// word or runs by its path) reaches the relay; a job the child holds reports its own death to the
+/// child. `script/swish-check --fault-relay` gates the relay with a redirected job that traps on
+/// purpose: without the relay the child waits for ever and the prompt never comes back.
 ///
 /// **The wait is bounded** (ruled 2026-12-12 (UTC), nifeos/nife#4774): the receive ends every ten
 /// milliseconds on the notification bound to this thread ([`spawn_protocol::SHELL_WAKE_SLOT`]),

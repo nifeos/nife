@@ -72,6 +72,15 @@ pub(super) enum Probe {
     ///
     /// Name: provisional, minted 2026-12-12 (UTC) by lane/boot-memory-not-stranded.
     WindowImage,
+    /// `--fault-relay`: a job inside `swish -c` traps on purpose (`job_sleeper` with a wait too long
+    /// to count, its output redirected to a file, so that the progenitor builds it and the
+    /// undertaker reports it), and the boot must show exactly one kernel kill, the fault sentence
+    /// printed by the child, the line's failure, and a prompt that answers the next line
+    /// (milestone 52 (subshells without `fork`), nifeos/nife#4772). One boot, its own script. No kernel or program feature:
+    /// the trap is the fixture's own.
+    ///
+    /// Name: provisional, minted 2026-12-13 (UTC) by lane/swish-check-fault-relay.
+    FaultRelay,
 }
 
 /// How long after the first lost reschedule the stall report must print, in seconds: the kernel's
@@ -95,6 +104,7 @@ const PROBES: &[(&str, Probe)] = &[
     ("--direct-carve-refused", Probe::DirectCarveRefused),
     ("--lost-reschedule", Probe::LostReschedule),
     ("--window-image", Probe::WindowImage),
+    ("--fault-relay", Probe::FaultRelay),
 ];
 
 /// Every word `swish-check` reads; any other is refused. `--graphical` and `--graphical-serial`
@@ -113,6 +123,7 @@ const SWISH_CHECK_FLAGS: &[Flag] = &[
     Flag::Switch("--direct-carve-refused"),
     Flag::Switch("--lost-reschedule"),
     Flag::Switch("--window-image"),
+    Flag::Switch("--fault-relay"),
     Flag::Switch("--composed"),
     Flag::Switch("--graphical"),
     Flag::Switch("--graphical-serial"),
@@ -184,7 +195,8 @@ pub(super) fn probe_features() -> &'static str {
         | Probe::BlockDriverRestart
         | Probe::LingeringSession
         | Probe::GraphicalSessionReset
-        | Probe::WindowImage => "",
+        | Probe::WindowImage
+        | Probe::FaultRelay => "",
     }
 }
 
