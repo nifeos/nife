@@ -484,6 +484,7 @@ echo "==> fetching origin, so the branch starts from the real tip rather than a 
 git -C "$target" fetch origin
 
 echo "==> creating worktree at $worktree on branch $branch"
+created_branch=""
 if [ "$kind" = --continue ]; then
     # A branch left here by an earlier lane must be the one that was handed off, not behind or past it.
     if git -C "$target" rev-parse --verify --quiet "refs/heads/$branch" >/dev/null 2>&1; then
@@ -494,6 +495,7 @@ if [ "$kind" = --continue ]; then
         git -C "$target" worktree add "$worktree" "$branch"
     else
         git -C "$target" worktree add "$worktree" -b "$branch" --track "origin/$branch"
+        created_branch=yes
     fi
 else
     git -C "$target" worktree add "$worktree" -b "$branch" origin/main
@@ -545,7 +547,10 @@ fi
 
 if [ "$kind" = --continue ]; then
     python3 "$repo_root/helpers/issue_claim.py" owner-take --pull-request "$pr_url" --owner "$claim_owner" || {
-        echo "claim: could not take the owner line on $pr_url; the issue claim is given back" >&2
+        # The worktree this run cut goes too, and the branch only when this run created it.
+        git -C "$target" worktree remove --force "$worktree" || true
+        [ -z "$created_branch" ] || git -C "$target" branch -D "$branch" >/dev/null || true
+        echo "claim: could not take the owner line on $pr_url; the issue claim is given back and the worktree removed" >&2
         exit 1
     }
     if [ "$claim_owner" != none ]; then

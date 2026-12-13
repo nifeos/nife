@@ -258,7 +258,20 @@ sh "$work/clone/script/claim" lane/handed --continue --issue 12 --worktree "$wor
     && fail "--continue went on without the owner line"
 grep -q "could not take the owner line" "$work/out" || fail "no owner-take refusal ($(cat "$work/out"))"
 grep -q "drop --issue 12 --comment 55" "$work/steps" || fail "a failed owner-take kept the issue claim ($(cat "$work/steps"))"
-"$real_git" -C "$work/clone" worktree remove --force "$work/continued" 2>/dev/null || true
+# The worktree is gone, from the disk and from git's list; the local branch was there before, so it stays.
+[ ! -e "$work/continued" ] || fail "a failed owner-take left the worktree on disk"
+"$real_git" -C "$work/clone" worktree list --porcelain | grep -q "continued" && fail "a failed owner-take left the worktree in git's list"
+"$real_git" -C "$work/clone" rev-parse --verify --quiet refs/heads/lane/handed >/dev/null \
+    || fail "a failed owner-take deleted a branch it did not create"
+# A branch this run creates goes with the worktree.
+"$real_git" -C "$work/clone" branch -q -D lane/handed
+: > "$work/steps"
+sh "$work/clone/script/claim" lane/handed --continue --issue 12 --worktree "$work/continued" >"$work/out" 2>&1 \
+    && fail "--continue went on without the owner line, branch created"
+[ ! -e "$work/continued" ] || fail "a failed owner-take left the worktree on disk, branch created"
+"$real_git" -C "$work/clone" worktree list --porcelain | grep -q "continued" && fail "a failed owner-take left the worktree in git's list, branch created"
+"$real_git" -C "$work/clone" rev-parse --verify --quiet refs/heads/lane/handed >/dev/null \
+    && fail "a failed owner-take left the branch it created"
 rm "$work/bin/python3"
 
 # The claim commit is signed with the caller's model, never the tool. gh is the stub, so each run
