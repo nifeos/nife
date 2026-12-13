@@ -511,12 +511,11 @@ class Package:
     called the first one `printenv::proofs::...`, which is not a path Kani would answer to.
     """
 
-    def __init__(self, name, reldir, targets, has_global_asm):
+    def __init__(self, name, reldir, targets):
         self.name = name
         self.reldir = reldir            # "crates/page_tables", "kernel", "user"
         self.prefix = reldir + "/"
         self.targets = targets          # [(target_name, kind, rel_src_path), ...]
-        self.has_global_asm = has_global_asm
 
     @property
     def bins(self):
@@ -570,14 +569,7 @@ def packages():
             if src.startswith(".."):
                 continue
             targets.append((t["name"], t["kind"][0] if t["kind"] else "?", src))
-        # One `cargo kani` flag depends on this and it is derived rather than named, because a
-        # package list in this file is the defect milestone 212 exists to remove. Kani refuses a
-        # crate containing `global_asm!` outright unless told to ignore it, and `script/verify`
-        # carries the same exception for the same reason; see its `kernel)` case and
-        # nifeos/record:notes/kernel-proofs.md for what the resulting stubs do and do not cover.
-        asm = subprocess.run(["git", "-C", root, "grep", "-l", "global_asm!", "--", rel + "/*.rs"],
-                             capture_output=True, text=True).returncode == 0
-        out.append(Package(p["name"], rel, targets, asm))
+        out.append(Package(p["name"], rel, targets))
     out.sort(key=lambda p: -len(p.prefix))
     return out
 
@@ -789,11 +781,6 @@ def kernel_tests(pkgs=None):
     return out
 
 
-# Packages whose harnesses use `#[kani::stub]`, which Kani refuses without `-Z stubbing`.
-# `script/verify` passes the same flag for the same package.
-PACKAGES_THAT_STUB = {"domain_name_resolution_contract", "globally_unique_id_partition_table"}
-
-
 # Kernel records whose harness only an aarch64 host compiles (see the BUGS entry beside "The sweep
 # replays a harness only on a host whose architecture compiles it"). Keyed `package::qualified`.
 # Consulted only when Kani answers "Failed to match" on a host that is not aarch64. The name is
@@ -925,14 +912,10 @@ class Harness:
         Two package-shaped facts, both derived. A package of many binaries needs `--bin`, because
         `cargo kani -p components` compiles all 49 and fails on the first `#![no_std]` root that does not
         mention Kani; `script/verify` solves the same problem by deriving a `--bin` list, and a
-        sweep wants exactly one. A package carrying `global_asm!` needs it ignored, or Kani refuses
-        to compile the crate at all.
+        sweep wants exactly one. A flag a package needs (`--ignore-global-asm`, `-Z stubbing`) is in
+        its manifest's `[package.metadata.kani]`, which Kani reads from the directory it runs in.
         """
         argv = ["cargo", "kani", "-p", self.package]
-        if self.pkg.has_global_asm:
-            argv += ["-Z", "unstable-options", "--ignore-global-asm", "-Z", "stubbing"]
-        if self.package in PACKAGES_THAT_STUB:
-            argv += ["-Z", "stubbing"]
         if self.target is not None and self.target[1] == "bin" and len(self.pkg.bins) > 1:
             argv += ["--bin", self.target[0]]
         elif self.target is not None and self.target[1] == "lib" and self.pkg.bins:
@@ -1415,7 +1398,7 @@ def check_selftest():
                 path = "falsifications/%s.patch" % kind.__name__
                 with open(os.path.join(root, path), "w") as f:
                     f.write(head + "diff --git a/born b/born\n--- /dev/null\n+++ b/born\n@@ -0,0 +1 @@\n+x\n")
-                t = kind(Package("p", ".", [], False), ("t", "lib", "t.rs"), "f", "t.rs", 1, "replayable `%s`" % path, 1, [])
+                t = kind(Package("p", ".", []), ("t", "lib", "t.rs"), "f", "t.rs", 1, "replayable `%s`" % path, 1, [])
                 said = [p for p in check([], [], [t])[0] if "Architecture:` " in p]
                 if len(said) != int(problem is not None) or not all(problem in p for p in said):
                     print("falsifications --selftest: check(), %s, %s: wanted %r, got %r"

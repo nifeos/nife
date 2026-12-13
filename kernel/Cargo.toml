@@ -25,6 +25,14 @@ bench = false
 [lints]
 workspace = true
 
+# Kani reads this table from the manifest where it runs, so `cargo kani` and the falsification
+# replay (crate-workflows' falsify.py) need no flags for the kernel. The kernel carries `global_asm!`,
+# which Kani refuses unless it is ignored, and its harnesses stub the one-instruction wrappers under
+# `arch/` (`-Z stubbing`).
+[package.metadata.kani]
+flags = { ignore-global-asm = true }
+unstable = { unstable-options = true, stubbing = true }
+
 [dependencies]
 # No register crate on any target: aarch64's system registers are `arch/aarch64/instructions.rs`
 # and its device registers are named offsets in `drivers/`, as on riscv64 and x86_64, so a proof can
