@@ -106,6 +106,8 @@ usage: script/claim <branch-name> (--debt-paydown | --new-work) [--worktree <dir
                      notes on this project's worktree convention). The worktree root is
                      `<checkout name>-worktrees` beside the main checkout (`nife-worktrees` for nife,
                      `record-worktrees` for record's copy of this script); $NIFE_WORKTREES replaces it.
+                     A lane worktree leaves .claude/skills/ unchecked-out (helpers/sparse-skills.sh); a lane
+                     that edits it runs git sparse-checkout disable first.
   --title <text>    the draft pull request's title, and the text after "claim: " in the empty
                      commit. Default: the branch name itself; `gh pr edit` renames the pull
                      request later if a better title turns up mid-work.
@@ -499,6 +501,16 @@ if [ "$kind" = --continue ]; then
     fi
 else
     git -C "$target" worktree add "$worktree" -b "$branch" origin/main
+fi
+
+# A lane worktree leaves .claude/skills/ unchecked-out: Claude Code loads that directory the first
+# time a session touches a file under it, and every agent the session starts afterwards lists its
+# skills, so each worktree's copy added seven entries to every listing (nifeos/agent_workflow#40).
+# nife's skills are listed once, from the main checkout. The call is guarded by the helper's
+# presence because nifeos/record copies this script byte for byte and does not carry it yet.
+if [ -x "$repo_root/helpers/sparse-skills.sh" ]; then
+    "$repo_root/helpers/sparse-skills.sh" "$worktree" ||
+        echo "claim: warning: .claude/skills stays checked out in $worktree (helpers/sparse-skills.sh failed)" >&2
 fi
 
 # Lanes build without incremental compilation; the main checkout keeps it (2026-10-12 UTC,

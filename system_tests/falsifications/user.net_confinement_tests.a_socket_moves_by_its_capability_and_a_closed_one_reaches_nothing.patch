@@ -13,10 +13,17 @@ still reached a socket: ...")`. Confirmed red on 2026-10-07 (UTC) at
 --test a_socket_moves_by`: the giver's copy answered its probe (`0xe0b2`). The hunk is portable
 code, so one patch serves every leg; riscv64 and x86_64 were not replayed by hand.
 
+Re-cut on 2026-12-13 (UTC) against the wait bound's context in `socket_server.rs` (the
+`tcp_accept` call now passes the request's bound), and confirmed red again at
+`system_tests/src/user/net_confinement_tests.rs:318` on aarch64, with `script/test --arch aarch64
+--no-host --test a_socket_moves_by`: "a copy of a closed socket's capability still reached a
+socket: word 0xe0b2". The defect is the same.
+
 diff --git a/components/src/socket_server.rs b/components/src/socket_server.rs
+index 213189692b..e055ae09ea 100644
 --- a/components/src/socket_server.rs
 +++ b/components/src/socket_server.rs
-@@ -233,10 +233,7 @@
+@@ -239,10 +239,7 @@ pub(crate) fn server(mut dev: Nic, grant_word: u64) -> ! {
                  entry,
                  arg as usize,
              ),
@@ -26,5 +33,5 @@ diff --git a/components/src/socket_server.rs b/components/src/socket_server.rs
 -            }
 +            Operation::CLOSE => REPLY_OK,
              Operation::ACCEPT => {
-                 match tcp_accept(&mut iface, &mut dev, &mut sockets, &mut table, entry) {
+                 match tcp_accept(&mut iface, &mut dev, &mut sockets, &mut table, entry, bound) {
                      Ok((connection, peer)) => {

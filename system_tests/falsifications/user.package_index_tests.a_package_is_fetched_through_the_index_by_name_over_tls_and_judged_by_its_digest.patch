@@ -17,15 +17,19 @@ aarch64, riscv64 and x86_64, with `script/test --arch <a> --test a_package_is_fe
 and green on aarch64 with the patch reverted. The hunk is portable code, so one patch serves every
 leg.
 
+Confirmed red again on 2026-12-13 (UTC), after the exerciser's `connect` took over the dial, at
+`system_tests/src/user/package_index_tests.rs:178` on aarch64 with `script/test --arch aarch64
+--no-host --test a_package_is_fetched_through`; green with the patch reverted.
+
 diff --git a/pinned_tls_exerciser/src/bin/package_fetch_exerciser.rs b/pinned_tls_exerciser/src/bin/package_fetch_exerciser.rs
-index 272ab0d07..ab5f33fbc 100644
+index a4d862cd0f..96495278d1 100644
 --- a/pinned_tls_exerciser/src/bin/package_fetch_exerciser.rs
 +++ b/pinned_tls_exerciser/src/bin/package_fetch_exerciser.rs
-@@ -48,7 +48,7 @@ const PINNED_ROOT: &[u8] = include_bytes!("../../../pinned_tls_client/fixtures/p
- /// confinement claim) booted; `TcpStream::connect` on a slice of `SocketAddr` asks no resolver.
+@@ -71,7 +71,7 @@ fn connect(to: &[SocketAddr]) -> std::io::Result<TcpStream> {
+ /// confinement claim) booted; [`connect`] dials each `SocketAddr` and asks no resolver.
  fn get(server_name: &str, to: &[SocketAddr], path: &str) -> Result<Vec<u8>, String> {
      let peer = PinnedPeer::new(server_name, PINNED_ROOT).map_err(|e| format!("{e:?}"))?;
--    let tcp = TcpStream::connect(to).map_err(|e| format!("{:?}", e.kind()))?;
+-    let tcp = connect(to).map_err(|e| format!("{:?}", e.kind()))?;
 +    let tcp = TcpStream::connect((server_name, to[0].port())).map_err(|e| format!("{:?}", e.kind()))?;
      let session = Session::handshake(&peer, tcp).map_err(|e| format!("{e:?}"))?;
      let mut body = Vec::new();
