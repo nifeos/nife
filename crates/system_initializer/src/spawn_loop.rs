@@ -358,11 +358,13 @@ impl Wants {
 }
 
 impl Wants {
-    /// **The first service authority these declare, as the word that refuses it to a child**
-    /// (milestone 52 (subshells without `fork`)), or `None` when they declare none. The machine
-    /// page is not among them: the requesting shell delegates it, and a child holds none to send.
+    /// **The first service authority these declare and `passed` does not hold, as the word that
+    /// refuses it to a child** (milestone 52 (subshells without `fork`)), or `None` when they
+    /// declare none outside the set. `passed` is a pass set ([`spawn_protocol::PASSABLE`]'s bits).
+    /// The machine page is not among them: the requesting shell delegates it, and a child holds
+    /// none to send.
     /// The console's input is the owner's and is refused in `answer` with its own word.
-    const fn not_passed(self) -> Option<u64> {
+    const fn not_passed(self, passed: u64) -> Option<u64> {
         let refusals = [
             (self.clock, spawn_protocol::SPAWN_CLOCK_NOT_PASSED),
             (self.domain, spawn_protocol::SPAWN_DOMAIN_NOT_PASSED),
@@ -375,7 +377,7 @@ impl Wants {
         ];
         let mut i = 0;
         while i < refusals.len() {
-            if refusals[i].0 {
+            if refusals[i].0 && spawn_protocol::pass_bit(refusals[i].1) & passed == 0 {
                 return Some(refusals[i].1);
             }
             i += 1;
@@ -601,15 +603,16 @@ impl Service<'_> {
                 .map(Buildable::Parsed)
         };
 
-        // **A child holds no service authority** (milestone 52 (subshells without `fork`), ruled
-        // 2026-12-12 (UTC)): what it does not hold it cannot reach, so a job it asks for whose
-        // manifest declares one is refused, naming the first, before anything is built. A pass
-        // list on `swish -c` is the planned way to give a child some (nifeos/nife#4771).
-        if spawn_protocol::shell_request_label(req.badge).is_some()
-            && let Some(word) = Wants::of(job.manifest).not_passed()
-        {
-            send(req.answer, word, 0, 0);
-            return;
+        // **A child holds only what its parent passed** (`swish -c --pass`, milestone 52 (subshells
+        // without `fork`), ruled 2026-12-12 (UTC), nifeos/nife#4771): a declared authority outside
+        // that set is refused, naming the first, before anything is built; a passed one is granted
+        // by the manifest as for any job. A label with no route passes nothing.
+        if spawn_protocol::shell_request_label(req.badge).is_some() {
+            let passed = self.spawn.child_of(req.badge).map_or(0, |r| r.passed);
+            if let Some(word) = Wants::of(job.manifest).not_passed(passed) {
+                send(req.answer, word, 0, 0);
+                return;
+            }
         }
         if req.interruptible {
             // An image is never interruptible, so only the sentinel word can be due here.
