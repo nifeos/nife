@@ -17,6 +17,10 @@ work=$(mktemp -d)
 work=$(cd "$work" && pwd -P)
 trap 'rm -rf "$work"' EXIT
 export NIFE_WORKTREES="$work/worktrees"
+# The claim commit's trailer follows NIFE_CLAIM_MODEL and the caller's agent variables, so the cases
+# below fix both rather than read the caller's environment.
+export NIFE_CLAIM_MODEL='Claude Selftest 0'
+unset OPENCODE
 real_git=$(command -v git)
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 mkdir "$work/bin"
@@ -54,6 +58,12 @@ expect "issue, three slashes" 2 "takes N or owner/repo#N" "$branch" --new-work -
 expect "issue without a draft" 2 "with --no-claim" "$branch" --new-work --issue 12 --no-claim
 # Classified, but the name is a milestone near-miss: the shape refusal still fires.
 expect "classified, bad name" 1 "does not parse" milestone-1-x --debt-paydown
+# The claim commit names a model: an agent with none, the tool's name, or a bare name with no address
+# is refused before git runs.
+(NIFE_CLAIM_MODEL=; CLAUDECODE=1; export NIFE_CLAIM_MODEL CLAUDECODE; expect "agent with no model" 2 "set NIFE_CLAIM_MODEL" "$branch" --new-work) || exit 1
+(NIFE_CLAIM_MODEL=; CLAUDECODE=; OPENCODE=1; export NIFE_CLAIM_MODEL CLAUDECODE OPENCODE; expect "opencode with no model" 2 "set NIFE_CLAIM_MODEL" "$branch" --new-work) || exit 1
+(NIFE_CLAIM_MODEL='claude code'; export NIFE_CLAIM_MODEL; expect "the tool, not a model" 2 "names the tool" "$branch" --new-work) || exit 1
+(NIFE_CLAIM_MODEL='GLM 5.3'; export NIFE_CLAIM_MODEL; expect "a model with no address" 2 "has no address" "$branch" --new-work) || exit 1
 
 # A milestone number an open pull request holds is refused before git is touched. `gh pr list`
 # answers from $work/prs; every other gh call, and every git call, still records and fails. #1901's
@@ -72,6 +82,13 @@ out=$(sh "$claim" milestone/868-a-new-thing --new-work 2>&1)
 set -e
 grep -q '^git ' "$work/called" || fail "free number: never reached git ($out)"
 printf '%s' "$out" | grep -q "already held" && fail "free number: refused ($out)"
+rm -f "$work/called"
+# --no-claim makes no commit, so an agent with no model is not refused for it and reaches git.
+set +e
+out=$(NIFE_CLAIM_MODEL='' CLAUDECODE=1 sh "$claim" milestone/868-a-new-thing --new-work --no-claim 2>&1)
+set -e
+grep -q '^git ' "$work/called" || fail "no-claim with no model: never reached git ($out)"
+printf '%s' "$out" | grep -q "NIFE_CLAIM_MODEL" && fail "no-claim with no model: refused for the model ($out)"
 rm -f "$work/called"
 
 # A relative --worktree means the caller's directory, wherever the script lives. git answers
@@ -198,6 +215,29 @@ sh "$work/clone/script/claim" lane/handed --continue --issue 12 --worktree "$wor
     && fail "--continue passed a stopped claim"
 grep -qx "drop --issue 12 --comment 56" "$work/steps" || fail "a stopped --continue did not drop its claim ($(tail -2 "$work/steps"))"
 rm "$work/bin/python3"
+
+# The claim commit is signed with the caller's model, never the tool. gh is the stub, so each run
+# fails at the draft after the commit; the commit is what is read.
+signed() {
+    n=$1 model=$2 agent=$3
+    set +e
+    (GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com \
+        NIFE_CLAIM_MODEL=$model CLAUDECODE=$agent OPENCODE='' \
+        sh "$work/clone/script/claim" "lane/signed-$n" --new-work --worktree "$work/signed-$n" >"$work/out" 2>&1)
+    set -e
+    "$real_git" -C "$work/signed-$n" log -1 --format=%B > "$work/msg" || fail "signed $n: no claim commit ($(cat "$work/out"))"
+    head -1 "$work/msg" | grep -q '^claim: ' || fail "signed $n: HEAD is not the claim commit ($(cat "$work/msg"))"
+    grep -q "Claude Code" "$work/msg" && fail "signed $n: the message names the tool ($(cat "$work/msg"))"
+    "$real_git" -C "$work/clone" worktree remove --force "$work/signed-$n"
+    "$real_git" -C "$work/clone" branch -D "lane/signed-$n" >/dev/null
+}
+signed 1 'Claude Opus 5.5' 1
+[ "$(grep . "$work/msg" | tail -1)" = "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>" ] || fail "signed 1: wrong trailer ($(cat "$work/msg"))"
+signed 2 'GLM 5.3 <noreply@z.ai>' 1
+[ "$(grep . "$work/msg" | tail -1)" = "Co-Authored-By: GLM 5.3 <noreply@z.ai>" ] || fail "signed 2: wrong trailer ($(cat "$work/msg"))"
+signed 3 '' ''
+grep -q "Co-Authored-By" "$work/msg" && fail "signed 3: a person's claim has a trailer ($(cat "$work/msg"))"
+rm -f "$work/called"
 
 # A copy of this script in another repository (record carries one, byte for byte) names its lane
 # root for its own checkout, with no flag, and a bare --issue N asks about that checkout's origin
