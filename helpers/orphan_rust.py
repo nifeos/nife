@@ -33,7 +33,7 @@ of a `.rs` file.
 
 - A `mod` declared by a macro expansion (`mod $name;`) is not parsed. A file reached only that way
   reads as an orphan; allowlist it with the reason.
-- A file under no Cargo.toml (compiled by a bare `rustc`, like helpers/kani-lint-shim/) is out of
+- A file under no Cargo.toml (compiled by a bare `rustc`, like vendor/crate-workflows/helpers/kani-lint-shim/) is out of
   scope. Their count is printed by `--list`.
 - A declaration that exists but sits in a file that is itself unreachable does not count (the walk
   starts at roots), which is the intended behavior.
