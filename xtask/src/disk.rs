@@ -309,8 +309,9 @@ fn is_file_disk_kept(img: &str) -> bool {
 /// is not the package's: the installer reads the stem out of the header, which is the point of
 /// this being a plain file a person pointed at. Provisional; standing in for a download.
 ///
-/// It is `uptime`'s package, which the image also carries, so since DECISIONS §229
-/// (how a bare name reaches an installed program, 2026-09-27) the gate types it to prove install refuses an image program's name;
+/// It is `uptime`'s package, which the image also carries, so since DECISIONS
+/// §229 (how a bare name reaches an installed program) the gate types it to prove install refuses
+/// an image program's name;
 /// [`DOWNLOADED_NOTELESS`] is what it installs.
 pub(crate) const DOWNLOADED_PACKAGE: &str = "downloads/uptime.nifepkg";
 
