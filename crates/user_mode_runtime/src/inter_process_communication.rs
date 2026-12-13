@@ -126,9 +126,9 @@ pub fn receive(slot: u64) -> (u64, u64, u64) {
 /// Name: ratified 2026-11-20 (UTC); first minted, minted 2026-10-27 (UTC) by lane capability-sweep-6. Spelled out from
 /// `receive_cap` under the capability ruling of 2026-10-06 (UTC).
 pub fn receive_capability(slot: u64) -> (u64, u64, u64) {
-    // SAFETY: forwarded from `trap_call`'s contract; RECEIVE_CAPABILITY answers no more than the three words used.
-    let [w0, w1, w2, ..] = unsafe { trap_call(typed::rendezvous::receive_capability(slot)) };
-    (w0, w1, w2)
+    // SAFETY: forwarded from `trap_call`'s contract; RECEIVE_CAPABILITY answers six words.
+    let registers = unsafe { trap_call(typed::rendezvous::receive_capability(slot)) };
+    (registers[0], delivered_slot(&registers), registers[2])
 }
 
 /// **Mint a badged copy of the endpoint capability in `slot`**:
@@ -245,18 +245,17 @@ pub fn receive_message(slot: u64) -> Received {
 /// Name: ratified 2026-11-20 (UTC); first minted, minted 2026-11-15 (UTC) by lane/1112-outside-review-fixes.
 pub fn receive_capability_message(slot: u64) -> Received {
     // SAFETY: forwarded from `trap_call`'s contract; RECEIVE_CAPABILITY returns up to six words.
-    let [w0, w1, w2, badge, w4, label] =
-        unsafe { trap_call(typed::rendezvous::receive_capability(slot)) };
-    if w4 == moho_abi::notification::BOUND {
-        Received::Notification(w1)
+    let registers = unsafe { trap_call(typed::rendezvous::receive_capability(slot)) };
+    if registers[4] == moho_abi::notification::BOUND {
+        Received::Notification(registers[1])
     } else {
         Received::Message(Message {
-            w0,
-            w1,
-            w2,
-            badge,
-            label,
-            delivered: Delivered::decode(w1, w4),
+            w0: registers[0],
+            w1: registers[1],
+            w2: registers[2],
+            badge: registers[3],
+            label: registers[5],
+            delivered: Delivered::decode(&registers),
         })
     }
 }
@@ -463,11 +462,18 @@ pub enum Delivered {
     Nothing,
 }
 
+/// The slot a `RECEIVE_CAPABILITY` delivered: word 1.
+fn delivered_slot(registers: &[u64; 6]) -> u64 {
+    registers[1]
+}
+
 impl Delivered {
     /// Read `capability_word` (the kernel's `x1`) with `tag_word` (`x4`) beside it. Only `0` in `x4` makes a real slot a delegation; a bound
     /// notification's `tag_word` means `capability_word` is its word, not a slot, so it reads as
     /// [`Delivered::Nothing`] rather than as a capability to delete.
-    pub fn decode(capability_word: u64, tag_word: u64) -> Self {
+    pub(crate) fn decode(registers: &[u64; 6]) -> Self {
+        let capability_word = registers[1];
+        let tag_word = registers[4];
         if capability_word == moho_abi::rendezvous::NO_CAPABILITY {
             Delivered::Nothing
         } else if tag_word == moho_abi::rendezvous::REPLY_DELIVERED {
@@ -513,13 +519,12 @@ pub struct Request {
 /// server that answers with [`reply`] uses, because it is the only source of a [`Reply`].
 pub fn receive_request(slot: u64) -> Request {
     // SAFETY: forwarded from `trap_call`'s contract; RECEIVE_CAPABILITY returns five words.
-    let [w0, x1, w1, badge, x4, _] =
-        unsafe { trap_call(typed::rendezvous::receive_capability(slot)) };
+    let registers = unsafe { trap_call(typed::rendezvous::receive_capability(slot)) };
     Request {
-        w0,
-        w1,
-        badge,
-        delivered: Delivered::decode(x1, x4),
+        w0: registers[0],
+        w1: registers[2],
+        badge: registers[3],
+        delivered: Delivered::decode(&registers),
     }
 }
 
