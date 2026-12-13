@@ -7,7 +7,8 @@ description: >-
   gates, records and reports, and every edit, push or CI fix goes to a lane, however small), the
   top-up rule (when a developer
   finishes, launch the next work before writing the report; a conversation with an architect never
-  blocks the queue) and what bounds lane count (the collision surface, memory, disk). A top-level
+  blocks the queue), how a senior lane's model is picked in the senior-model trial, the attention
+  log, and what bounds lane count (the collision surface, memory, disk). A top-level
   session in this repository is the maintainer. Load the developer-lane skill as well, since a
   maintainer briefs against it.
 ---
@@ -93,7 +94,8 @@ launch them from a session in this repository, clone nifeos/agent_workflow and p
 user-level agents directory (`.claude/agents` in your home directory) at its `agents/` directory.
 This repository commits no copy and no link, so the definitions have one home.
 
-Ruled 2026-12-12 (UTC). A lane is a `senior-engineer` on Opus (Fable only when the architect asks):
+Ruled 2026-12-12 (UTC). A lane is a `senior-engineer`, on the model that the senior-model trial
+below gives it (Fable only when the architect asks):
 it claims, posts a specification on the pull request, and hands execution to `junior-engineer`
 agents on Sonnet, whose work it reviews. For risky work it has a fresh reviewer read its
 specification before the first handoff and its final head before arming (the plan and code reviews;
@@ -110,8 +112,48 @@ Planning stays with the maintainer. No separate planning agent sits between the 
 lane: the brief is the breakdown. Each handoff loses detail, and the hard part of a lane often shows
 up only once it is under way, where a plan written beforehand cannot see it.
 
-The routing runs as a two-week trial. The maintainer logs each lane's model, whether its work was
-sent back, and how many CI failures came before green, in the maintainers' off-tree lane log.
+## The senior-model trial
+
+The senior engineer's model is on trial, Sonnet against Opus, on the design in
+nifeos/agent_workflow#60 (trial: Sonnet against Opus as senior engineer). Plan and code reviewers,
+junior engineers and the technical writer stay outside it. Whoever launches a new senior lane picks
+its model in this order:
+
+1. Decide whether the trial excludes the lane. A lane on a trust boundary or a security fix, a wire
+   format or an on-disk layout, an upstream submission or publish preparation, or an issue or pull
+   request labeled `needs-architect` is excluded: it runs on Opus, and its arm is `excluded`.
+   "EXCLUDED LANES" in nifeos/agent_workflow's
+   [`script/senior_model`](https://github.com/nifeos/agent_workflow/blob/main/script/senior_model)
+   lists the same lanes and leaves this call to the launcher.
+2. Mint the lane's agent UUID with nifeos/agent_workflow's `script/agent_id new --parent <your uuid>
+   --line`, which prints the brief's first line.
+3. Choose the lane's kind, `kernel`, `crates` or `tooling`, by what its diff will change. The
+   docstring of `script/senior_model` defines each kind and settles a lane that spans two.
+4. For a lane the trial does not exclude, run `script/senior_model <agent-uuid> <kind>` from a
+   checkout of nifeos/agent_workflow. It prints `sonnet` or `opus`. That word is the lane's arm, and
+   the lane launches on that model. Never change the kind after the script has run.
+5. Write the brief with the work, the kind, the arm and the path of the maintainers' private trial
+   log. Every senior lane's brief names the log, excluded or not. The lane appends its own row
+   when it ends, as the "Report" section of its definition says.
+
+When the lane ends, fill the two cells it leaves empty in its row, because only its launcher sees
+its usage: `limit_share`, the lane's share of the weekly subscription limit in percent, and
+`api_usd`, the same usage at API prices in US dollars. Take both from the usage the harness reports
+for the lane, summed over its launch and every resume. Other lanes append to the log meanwhile, so
+change the row with one in-place edit that reads and writes the file at once, never in an editor
+held open. The maintainer commits the log where it lives.
+
+### The attention log
+
+Every question or report a maintainer brings to the architect from a lane gets a row in the
+maintainers' private attention log. This is a standing rule, in force whether or not the lane is in
+the trial. Append the row with `printf '...\n' >> <log>`, tab-separated, a cell for each column in
+the header's order: the date (UTC), the lane's branch, the pull request as `<owner>/<repo>#<N>`,
+the senior's model (`opus` or `sonnet`), and the reason. The reason is `decision` when the lane
+needed a ruling, `reframed` when the architect corrected the framing of the question, and `failure`
+when the lane failed and the architect had to hear of it.
+
+Public text never names either log or where it lives.
 
 ## A held finding gets one lane
 
