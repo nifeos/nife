@@ -5,7 +5,8 @@ which is the removed `ImageRefusal::NetworkNotGranted` check put back as
 `if declared.network { return Err(ImageRefusal::NotCarried); }` inside the vouched arm. The vouch
 no longer grants the network the note asks for (decision 339), and everything still compiles. Unvouched bytes are
 untouched (§219 (how the shell names an installed program to the spawner): a note from bytes nobody
-vouched for grants nothing).
+vouched for grants nothing), and an unvouched `std` program still hears its words as before (§170
+(how a foreign program is told what to do)), as the hunk's context shows.
 
 Expected to fail: `image_manifest(Some(asks), Vouch::Vouched)` returns `Err(NotCarried)` where the
 test wants `Ok(asks)`. `script/swish-check --arch aarch64` with the same patch fails the
