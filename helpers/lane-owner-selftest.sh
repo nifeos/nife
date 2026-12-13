@@ -26,9 +26,6 @@ trap 'rm -rf "$work"' EXIT
 export XDG_CACHE_HOME="$work/cache"
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX GIT_COMMON_DIR GIT_OBJECT_DIRECTORY
-# The scratch commits are no agent's, so a commit-msg hook beside these (which asks an agent's
-# commit for a trailer) has nothing to ask.
-unset CLAUDECODE OPENCODE
 
 mkdir "$work/bin"
 cat >"$work/bin/gh" <<STUB
@@ -52,7 +49,11 @@ git config extensions.worktreeConfig true
 git config user.name selftest
 git config user.email selftest@example.com
 git config commit.gpgsign false
-git config core.hooksPath "$hooks"
+# Only the four hooks under test run: a commit-msg hook beside them would ask every scratch commit
+# for a trailer.
+mkdir "$work/hooks"
+for name in lane-owner pre-commit pre-merge-commit pre-push; do cp -p "$hooks/$name" "$work/hooks/$name"; done
+git config core.hooksPath "$work/hooks"
 git remote add origin https://github.com/example/repo.git
 git init -q --bare "$work/remote.git"
 git remote add local "$work/remote.git"
