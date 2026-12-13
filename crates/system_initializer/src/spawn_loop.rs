@@ -1252,8 +1252,8 @@ impl Service<'_> {
     /// Make a package manager's installer endpoint and reply endpoint, and its copy of the
     /// image's catalog, each only when its manifest declares it; and say whether either failed.
     /// The installer is placed only for the owner's console, in the `std` layout (§270 (a package
-    /// manager holds an installer endpoint, not the spawn endpoint)); a child's request never
-    /// reaches here: `answer` refuses it first, as the spawn service's note says.
+    /// manager holds an installer endpoint, not the spawn endpoint)); `answer` refuses a child's
+    /// request first. See `nifeos/record:notes/system-initializer/the-spawn-service.md`.
     fn package_parts(
         &mut self,
         req: &Request,

@@ -423,23 +423,11 @@ fn an_isolated_child_holds_one_std_job_but_not_an_install() {
     assert!(!fits_in_isolated_child(larger));
 }
 
-/// **Each part only the owner's console holds is refused a child with its own word, read from the
-/// narrowed manifest**.
-///
-/// Falsification: replayable `crates/program_table/falsifications/tests.a_child_is_refused_each_owners_console_part_by_name.patch`
-#[test]
-fn a_child_is_refused_each_owners_console_part_by_name() {
+/// **Each part alone is refused a child with its own word**, on a hand-made manifest, because
+/// `ManifestAuthorities::INSTALLER` carries the console's input with it, so a `jig` verb never
+/// shows the installer word on its own.
+fn each_part_alone_is_refused_by_its_word(child: u64, base: Manifest) {
     use isolated_child::*;
-    let child = shell_request_badge(7);
-    let base = Program::Date.manifest();
-    let jig = Program::Jig.manifest();
-    let install = Program::Jig.narrowed_by_verb(&jig, Some(b"install"));
-    let list = Program::Jig.narrowed_by_verb(&jig, Some(b"list"));
-    let list_u = Program::Jig.narrowed_by_verb(&jig, Some(b"list -u"));
-    let update = Program::Jig.narrowed_by_verb(&jig, Some(b"update"));
-    // **Each part alone**, on a hand-made manifest, because `ManifestAuthorities::INSTALLER`
-    // carries the console's input with it, so a `jig` verb never shows the installer word on its
-    // own.
     for (m, word) in [
         (
             Manifest {
@@ -486,6 +474,23 @@ fn a_child_is_refused_each_owners_console_part_by_name() {
     ] {
         assert_eq!(owners_console_refusal(child, false, Some(&m)), Some(word));
     }
+}
+
+/// **Each part only the owner's console holds is refused a child with its own word, read from the
+/// narrowed manifest**.
+///
+/// Falsification: replayable `crates/program_table/falsifications/tests.a_child_is_refused_each_owners_console_part_by_name.patch`
+#[test]
+fn a_child_is_refused_each_owners_console_part_by_name() {
+    use isolated_child::*;
+    let child = shell_request_badge(7);
+    let base = Program::Date.manifest();
+    let jig = Program::Jig.manifest();
+    let install = Program::Jig.narrowed_by_verb(&jig, Some(b"install"));
+    let list = Program::Jig.narrowed_by_verb(&jig, Some(b"list"));
+    let list_u = Program::Jig.narrowed_by_verb(&jig, Some(b"list -u"));
+    let update = Program::Jig.narrowed_by_verb(&jig, Some(b"update"));
+    each_part_alone_is_refused_by_its_word(child, base);
     // **The first part the manifest declares is the one named**: `install` carries the console's
     // input above the installer, and `list` the catalog above the index store.
     assert_eq!(
@@ -532,7 +537,13 @@ fn a_child_is_refused_each_owners_console_part_by_name() {
         owners_console_refusal(shell_status_badge(7), false, Some(&install)),
         Some(SPAWN_NOT_IN_A_CHILD)
     );
-    // Every word this test meets is one of the family, and none of them is a not-passed word.
+    the_refusal_words_are_one_family();
+}
+
+/// **Every word `owners_console_refusal` answers is one of the family, and none is a not-passed
+/// word**.
+fn the_refusal_words_are_one_family() {
+    use isolated_child::*;
     for word in [
         SPAWN_NOT_IN_A_CHILD,
         SPAWN_INSTALLER_NOT_IN_A_CHILD,

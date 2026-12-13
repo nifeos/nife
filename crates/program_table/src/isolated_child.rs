@@ -388,12 +388,12 @@ pub const SPAWN_REBOOT_NOT_PASSED: u64 = u64::MAX - 21;
 /// Name: provisional.
 pub const SPAWN_SYNC_NOT_PASSED: u64 = u64::MAX - 22;
 
-/// **A request from an isolated child for a job whose manifest, narrowed by the line's verb,
-/// declares a part only the owner's console holds** (DECISIONS §221 (the boot prompt is the
-/// owner's console), step 3 fork A of nifeos/nife#4829, decided by the maintainer, provisional
-/// (2026-12-13)): the installer endpoint here, and each of its three siblings its own word. A
-/// child's parent did not hold any of them for the child to derive. Refused before anything is
-/// built, twenty-four to twenty-seven below `u64::MAX`, after
+/// **A request from any badge but the owner's console's (an isolated child's, in practice) for a job
+/// whose manifest, narrowed by the line's verb, declares a part only the owner's console holds**
+/// (DECISIONS §221 (the boot prompt is the owner's console), step 3 fork A of nifeos/nife#4829,
+/// decided by the maintainer, provisional (2026-12-13)): the installer endpoint here, and each of
+/// its three siblings its own word. A child's parent did not hold any of them for the child to
+/// derive. Refused before anything is built, twenty-four to twenty-seven below `u64::MAX`, after
 /// [`SPAWN_AT_CEILING`](crate::spawn_protocol::SPAWN_AT_CEILING)'s twenty-three, for
 /// [`JOB_FAULTED`](crate::spawn_protocol::JOB_FAULTED)'s reason. Nothing ran.
 ///
