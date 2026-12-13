@@ -155,10 +155,14 @@ VERIFY_STUB_LOG="$tmp/log" VERIFY_STUB_DIR="$tmp" NIFE_KANI_POOL=off \
 	NIFE_KANI_APART="$(printf 'domain_name_resolution_contract\tverification::b')" \
 	script/verify --only domain_name_resolution_contract >"$tmp/apart.out" 2>&1 ||
 	{ sed 's/^/  /' "$tmp/apart.out" >&2; fail "a held-apart row with flags failed"; }
-grep -q '^kani list -Z stubbing ' "$tmp/log" ||
-	{ sed 's/^/  /' "$tmp/log" >&2; fail "the listing dropped the row's -Z stubbing"; }
-grep -q '^kani -p domain_name_resolution_contract -Z stubbing --harness verification::a --harness verification::c --exact ' "$tmp/log" ||
-	{ sed 's/^/  /' "$tmp/log" >&2; fail "the first pass dropped the row's -Z stubbing"; }
-grep -q '^kani -p domain_name_resolution_contract -Z stubbing --harness verification::b --exact ' "$tmp/log" ||
-	{ sed 's/^/  /' "$tmp/log" >&2; fail "the held-apart pass dropped the row's -Z stubbing"; }
-echo "script/verify: a row held apart proves the rest, then each held harness alone, keeps the row's flags, and refuses a stale name"
+# The row's own flag (`-Z stubbing`) lives in the crate's manifest now, so a held-apart run neither
+# passes it again nor drops it from the listing: Kani reads it where it runs.
+grep -q '^kani list --format json' "$tmp/log" ||
+	{ sed 's/^/  /' "$tmp/log" >&2; fail "the listing was not the plain listing the manifest's flags apply to"; }
+grep -q '^kani -p domain_name_resolution_contract --harness verification::a --harness verification::c --exact ' "$tmp/log" ||
+	{ sed 's/^/  /' "$tmp/log" >&2; fail "the first pass was not every other harness, --exact, with no flag of its own"; }
+grep -q '^kani -p domain_name_resolution_contract --harness verification::b --exact ' "$tmp/log" ||
+	{ sed 's/^/  /' "$tmp/log" >&2; fail "the held-apart pass was not the one harness, --exact, with no flag of its own"; }
+grep -q 'stubbing' crates/domain_name_resolution_contract/Cargo.toml ||
+	fail "the crate's manifest no longer carries the row's -Z stubbing"
+echo "script/verify: a row held apart proves the rest, then each held harness alone, reads the row's flags from its manifest, and refuses a stale name"
