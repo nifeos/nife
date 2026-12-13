@@ -7,6 +7,20 @@
 
 use super::*;
 
+/// **A `swish -c` line whose child never ends**, so only a `^C` brings the prompt back
+/// (nifeos/nife#4774). [`SWISH_CHECK_INTERRUPTED`] names it.
+///
+/// Name: provisional, minted 2026-12-12 (UTC) by lane/swish-c-interrupt.
+pub(super) const CHILD_NEVER_ENDS: &str = "swish -c 'job_sleeper 0 --mem 4'";
+
+/// **A `swish -c` line whose child outlives many beats before its `^C`**: the gate presses `^C`
+/// only once the child has printed `/scopes` and 300 ms more have passed, so the region has arrived
+/// and about thirty of the parent's ten-millisecond beats have ended without a `^C`
+/// (nifeos/nife#4811). [`INTERRUPTED_LATE`] names the cue and the pause.
+///
+/// Name: provisional, minted 2026-12-13 (UTC) by lane/swish-c-interrupt.
+pub(super) const CHILD_OUTLIVES_BEATS: &str = "swish -c 'cd scopes ; pwd ; job_sleeper 0 --mem 4'";
+
 /// The scoped-block rows of [`SWISH_CHECK_SCRIPT`], in table order.
 pub(super) const LINES: &[Line] = &[
     // The block starts from the root so every `ls` below has one answer.
@@ -62,6 +76,35 @@ pub(super) const LINES: &[Line] = &[
     line(0, "swish -c pwd", &["/"]),
     line(0, "swish -c 'cd scopes ; pwd'", &["/scopes"]),
     line(0, "pwd", &["/"]),
+    // **`^C` reaches a child that never ends** (nifeos/nife#4774, ruled 2026-12-12 (UTC)): the
+    // parent's wait reads the `^C` count every ten milliseconds, and one `^C` reclaims the child's
+    // region and budget and releases its label, so the prompt comes back. This gate presses `^C`
+    // once the parent says the child runs ([`super::SWISH_CHECK_INTERRUPTED`]), which may be before
+    // the child has started; the sentence below is said either way, and the line after shows the
+    // prompt is this shell's again.
+    line(
+        0,
+        CHILD_NEVER_ENDS,
+        &["the child shell was torn down and its memory reclaimed"],
+    ),
+    line(0, "echo after the child", &["after the child"]),
+    // **A region kept across beats that end with no `^C`** is what lets this `^C` find the child:
+    // the gate waits for the child's `/scopes` and 300 ms more, so the parent has seen about thirty
+    // beats end first. The line above presses `^C` at once, which can come before the region.
+    line(
+        0,
+        CHILD_OUTLIVES_BEATS,
+        &[
+            "/scopes",
+            "^C: tearing the child shell down.",
+            "the child shell was torn down and its memory reclaimed",
+        ],
+    ),
+    line(
+        0,
+        "echo after the late interrupt",
+        &["after the late interrupt"],
+    ),
     // **The child's status is the line's**, as a scoped block's is its last command's: the
     // connectors around `swish -c` read the child, not the parent that waited for it.
     line(

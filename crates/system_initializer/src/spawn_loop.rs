@@ -472,8 +472,9 @@ impl Service<'_> {
         // again by a launch, which a session still held refuses.
         self.c.screen.retire_ended_session();
         // **An isolated child's last word** (milestone 52): its status, which is its parent's
-        // answer. Asked first, because it is a whole request in one message: the child sends it and
-        // exits, and nothing else it sends wears this badge.
+        // answer once the child is reaped (nifeos/nife#4785). Asked first, because it is a whole
+        // request in one message: the child sends it and exits, and nothing else it sends wears
+        // this badge.
         if let Some(label) = spawn_protocol::shell_status_label(badge) {
             self.spawn.child_status(label, w0);
             return;
@@ -499,9 +500,6 @@ impl Service<'_> {
             self.spawn.reaped(label);
             return;
         }
-        // An isolated child's request is answered where that child reads, not on the endpoint its
-        // parent is waiting on (milestone 52).
-        let answering = self.spawn.answer_for(badge, result_ep).unwrap_or(result_ep);
         // An edit to the installed-programs table, not a spawn: asked first, because under this bit
         // no other bit of word 2 means anything.
         if let Some(verb) = spawn_protocol::activation(w1, w2) {
@@ -517,7 +515,9 @@ impl Service<'_> {
                     0,
                     0,
                 );
-                send(answering, r0, r1, r2);
+                // Where that child reads, not the endpoint its parent waits on (milestone 52), and
+                // asked once the request is drained: a parent's release meanwhile leaves no route.
+                send(self.spawn.answer_to(badge, result_ep), r0, r1, r2);
                 return;
             }
             let answer = activate(
@@ -540,7 +540,7 @@ impl Service<'_> {
             );
             // Only a vouch arrives here, and a vouch's answer names no member and no holder.
             let (r0, r1, r2) = spawn_protocol::activation_reply(answer.status, answer.live, 0);
-            send(answering, r0, r1, r2);
+            send(result_ep, r0, r1, r2);
             return;
         }
         let req = self.read_request((w0, w1, w2), badge);
@@ -682,9 +682,9 @@ impl Service<'_> {
             receive(run_unvouched);
             true
         };
-        let answer = spawn
-            .answer_for(badge, self.c.result_ep)
-            .unwrap_or(self.c.result_ep);
+        // Asked after every receive: a child's request its parent released meanwhile has no
+        // route, and is answered nowhere rather than on the parent's endpoint.
+        let answer = spawn.answer_to(badge, self.c.result_ep);
         Request {
             w0,
             badge,

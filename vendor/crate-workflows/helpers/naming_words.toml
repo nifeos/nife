@@ -269,9 +269,11 @@ endings = ["re", "res"]
 # `bus` is there for the address of a device on a management or I/O bus, which a bus assigns and
 # no memory map holds (`SYSTEM_MANAGEMENT_BUS_ADDRESS`); `i2c` cannot stand in for it because the
 # name splitter reads `I2C` as three parts.
+# `unit` is the Devicetree Specification's own term (release 0.4, section 2.2.1) for the address of
+# a node in its parent bus's address space (`child_unit_address`), as specific as `bus`.
 [address_qualifiers]
 words = ["virtual", "physical", "bus", "mac", "ip", "ipv4", "ipv6", "i2c", "email", "socket", "network",
-         "ethernet", "peer", "relative", "block", "logical"]
+         "ethernet", "peer", "relative", "block", "logical", "unit"]
 
 # The views of an address: which side of a translation sees it. A view may stand between `virtual`
 # or `physical` and `address`, so a type that names one kind of address per view keeps the kind in

@@ -6,6 +6,7 @@
 
 mod background_speech;
 mod boot;
+mod cycle_verdict;
 mod gauge;
 mod large_image;
 mod launch;
@@ -21,6 +22,7 @@ use std::process::Command;
 
 use background_speech::*;
 use boot::*;
+use cycle_verdict::*;
 use gauge::*;
 use large_image::*;
 use launch::*;

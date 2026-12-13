@@ -8,6 +8,26 @@
 
 use super::*;
 
+/// **The lines after which this gate presses `^C`**, once the shell has said the job is running.
+/// Each runs until interrupted, so without the keystroke the prompt never comes back. A program
+/// here is also one `every_spawnable_program_has_a_swish_check_line` would otherwise have to excuse.
+pub(in crate::swish_check) const SWISH_CHECK_INTERRUPTED: [&str; 6] = [
+    "interrupt_heeder",
+    "interrupt_ignorer",
+    "wait",
+    "fg %1",
+    scope::CHILD_NEVER_ENDS,
+    scope::CHILD_OUTLIVES_BEATS,
+];
+
+/// **Lines whose `^C` waits for a cue and then a pause**, after the shell has said the job is
+/// running: `(line, cue, milliseconds)`. The cue is text the job prints that the typed line
+/// does not contain.
+///
+/// Name: provisional, minted 2026-12-13 (UTC) by lane/swish-c-interrupt.
+pub(in crate::swish_check) const INTERRUPTED_LATE: [(&str, &str, u64); 1] =
+    [(scope::CHILD_OUTLIVES_BEATS, "/scopes", 300)];
+
 /// The interrupt rows of [`SWISH_CHECK_SCRIPT`], in table order.
 pub(super) const LINES: &[Line] = &[
     // **A supervised job, interrupted**, under DECISIONS §24 (interrupting the foreground
