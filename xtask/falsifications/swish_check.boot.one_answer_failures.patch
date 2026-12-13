@@ -2,7 +2,7 @@ Falsifies `xtask::swish_check::boot::one_answer_failures`, at the `jig rollback 
 line that follows the owner's install and removal of seeker. Named for the function that compares
 each line's answer with what the line expects, as `swish_check.boot.swish_check_leg.patch` names
 itself for its leg: §134 (harness falsification record) keys a record on one function, and
-`swish_check_boot` already holds milestone 673's.
+`swish_check_boot` already holds milestone 673 (the confinement table lists the unvouched child)'s.
 
 Architecture: aarch64
 Line: jig rollback --within lab-runner
