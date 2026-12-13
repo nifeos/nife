@@ -253,19 +253,7 @@ impl Service<'_> {
         // carries; the third word is the clock slot, which a child holds none of (the pass set the
         // parent sent rode in that word on the wire, and is the route's, never the child's).
         let started = built.is_some_and(|child| start_child(child, start.0, start.1, 0));
-        // **The child's ledger page is kept only for a child that runs**: the route then owns the
-        // frame and the budget capability, and deletes both at the child's reap.
-        if started {
-            if let (Some(frame), Some(budget)) = (ledger, budget) {
-                if self.spawn.hold_ledger(label, frame, budget) {
-                    request.delegated.budget_kept.set(true);
-                } else {
-                    capability_delete(frame);
-                }
-            }
-        } else if let Some(frame) = ledger {
-            capability_delete(frame);
-        }
+        self.keep_child_ledger(request, (label, started), ledger, budget);
         // Every capability that was only the means of building goes now: the child holds its own
         // copies of what it was given.
         for copy in [spawn_copy, status_copy, arguments, fault]
@@ -290,6 +278,28 @@ impl Service<'_> {
             self.spawn.release(w);
         }
         started
+    }
+
+    /// **The child's ledger page is kept only for a child that runs**: the route then owns the
+    /// frame and the budget capability, and deletes both at the child's reap.
+    fn keep_child_ledger(
+        &mut self,
+        request: &Request,
+        (label, started): (u64, bool),
+        ledger: Option<u64>,
+        budget: Option<u64>,
+    ) {
+        if started {
+            if let (Some(frame), Some(budget)) = (ledger, budget) {
+                if self.spawn.hold_ledger(label, frame, budget) {
+                    request.delegated.budget_kept.set(true);
+                } else {
+                    capability_delete(frame);
+                }
+            }
+        } else if let Some(frame) = ledger {
+            capability_delete(frame);
+        }
     }
 
     /// **Say why `req`'s isolated child was not built, and answer its parent**: the reason on the
