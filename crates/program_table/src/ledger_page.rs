@@ -2,32 +2,47 @@
 //! and read by `free` and `slabtop`.**
 //!
 //! A session (the boot shell, or an isolated `swish -c` child) owns one region its jobs are carved
-//! from. The spawn service asks that region for its [`moho_abi::usage`] records and writes the
-//! answers into one frame, once before each job that carries the page is built. A program that holds
-//! the page maps it read-only at [`PAGE_VIRTUAL_ADDRESS`] and reads the figures with
-//! [`read_mapped`]; it needs no capability on the region itself.
+//! from. The spawn service asks it for its [`moho_abi::usage`] records and writes the answers into
+//! one frame before each job that carries the page is built. A program that holds the page maps it
+//! read-only at [`PAGE_VIRTUAL_ADDRESS`] and reads it with [`read_mapped`].
 //!
 //! **Fork 9a, ruled D on 2026-12-13 (UTC)** (nifeos/nife#4824): the page is a read-only memory
 //! capability that travels through nife's own spawn protocol, with no published `moho_abi` slot
-//! number. A program holds it only if its spawner passes it. The shell passes it by a pass list,
-//! never a drop list, as the `swish -c` ruling B of 2026-12-12 does for services. The page replaces
-//! the `moho_abi` view of the shell's budget that a manifest asked for (fork 7, ruled
-//! C on 2026-12-12 (UTC)).
+//! number. A program holds it only if its spawner passes it, by a pass list and never a drop list,
+//! as the `swish -c` ruling B of 2026-12-12 does for services. It replaces the `moho_abi` view of
+//! the shell's budget (fork 7, ruled C on 2026-12-12 (UTC)).
 //!
 //! **Who writes it:** the spawn service alone (`crates/system_initializer`). **Who reads it:** `free`
-//! and `slabtop`, through [`read_mapped`]. A shell holds its own session's page at [`SHELL_SLOT`]
-//! (the boot shell) or `SHELL_CHILD_SLOTS.ledger` (an isolated child); a job finds the page its
-//! shell passed at [`SLOT`].
+//! and `slabtop`. A shell holds its own session's page at [`SHELL_SLOT`] (the boot shell) or
+//! `SHELL_CHILD_SLOTS.ledger` (an isolated child); a job finds the page its shell passed at [`SLOT`].
+//! The layout is [`WORDS`] words, little-endian: the [`MAGIC`], the [`VERSION`], then one figure per
+//! word in the order of [`word`], in pages (objects for [`word::RENDEZVOUS`]).
 //!
-//! The layout is [`WORDS`] words of eight bytes, little-endian: the [`MAGIC`], the [`VERSION`], then
-//! one word per figure in the order of [`word`]. A figure is in pages, or in objects for
-//! [`word::RENDEZVOUS`], as the matching `moho_abi::usage` record reports it.
+//! **A numbered, versioned interface (ruled B′, 2026-12-13 (UTC)).** basalt is built from packages,
+//! so the spawn service, `free` and `slabtop` can be updated apart, and the page is an interface
+//! between them. It is interface [`INTERFACE_ID`] in the `Interface ids` table of milestone 0956
+//! (the linked interfaces carry checkable versions); `free` and `slabtop` declare the minimum
+//! [`VERSION`] they need and the loader checks it before they run (nifeos/nife#4625).
 //!
-//! Name: provisional, minted 2026-12-13 (UTC) by lane/session-ledger-page.
+//! # How the layout changes
+//!
+//! - A new figure takes the next word after [`word::RENDEZVOUS`] and raises [`VERSION_ADDITIONS`].
+//! - Within one breaking part, no word moves, goes, or changes meaning.
+//! - Any such change raises [`VERSION_BREAKING`], sets [`VERSION_ADDITIONS`] to 0 and re-mints
+//!   [`MAGIC`] with the new breaking part as its last digit, all in one change.
+//! - Before the first release, a break is allowed (ruled 2026-12-09).
+//!
+//! # BUGS
+//!
+//! The loader judges the `INTERFACES` note on the image path only; a program the spawn path takes
+//! from the boot archive is not judged (milestone 0956's first BUGS entry, unchanged here).
+//!
+//! Name: provisional, minted 2026-12-13 (UTC) by lane/session-ledger-page, as is the number.
 
 use core::sync::atomic::{AtomicU64, Ordering};
 
 use memory_address_kinds::VirtualCpuAddress;
+use moho_abi::interfaces_note::InterfaceVersion;
 use moho_abi::usage;
 
 /// **Where a program finds the page's capability in its own table**, `READ` alone.
@@ -96,10 +111,26 @@ const _: () = assert!(
 /// Name: provisional, minted 2026-12-13 (UTC) by lane/session-ledger-page.
 pub const MAGIC: [u8; 8] = *b"LEDGERP1";
 
-/// The layout version, in word 1.
+/// **The interface's number** in the `Interface ids` table of milestone 0956.
 ///
 /// Name: provisional, minted 2026-12-13 (UTC) by lane/session-ledger-page.
-pub const VERSION: u64 = 1;
+pub const INTERFACE_ID: u64 = 29;
+
+/// The breaking part of the layout version: a reader built against it reads no other.
+///
+/// Name: provisional, minted 2026-12-13 (UTC) by lane/session-ledger-page.
+pub const VERSION_BREAKING: u16 = 1;
+
+/// The additions part: how many figures were appended after [`word::RENDEZVOUS`].
+///
+/// Name: provisional, minted 2026-12-13 (UTC) by lane/session-ledger-page.
+pub const VERSION_ADDITIONS: u16 = 0;
+
+/// The layout version, breaking part in the high half, as `moho_abi` forms its own. Word 1 of the
+/// page holds it as `u64::from(VERSION)`.
+///
+/// Name: provisional, minted 2026-12-13 (UTC) by lane/session-ledger-page.
+pub const VERSION: u32 = (VERSION_BREAKING as u32) << 16 | VERSION_ADDITIONS as u32;
 
 /// Words in the page's content. The rest of the frame is zero.
 ///
@@ -158,7 +189,9 @@ const _: () = assert!(
 pub enum LedgerRefusal {
     /// The magic is not [`MAGIC`], or fewer than [`WORDS`] words were given: nothing wrote here.
     UnknownMagic,
-    /// The magic is right and the version is not [`VERSION`].
+    /// The version word does not fit in 32 bits, or the page's version cannot serve this build's
+    /// [`VERSION`]: another breaking part, or fewer additions than this build reads. Words past
+    /// [`WORDS`] are a newer writer's additions and are never read.
     UnknownVersion,
 }
 
@@ -250,7 +283,7 @@ impl Ledger {
     /// Name: provisional, minted 2026-12-13 (UTC) by lane/session-ledger-page.
     pub fn write(&self, page: &mut [u64]) {
         page[word::MAGIC] = u64::from_le_bytes(MAGIC);
-        page[word::VERSION] = VERSION;
+        page[word::VERSION] = u64::from(VERSION);
         page[word::SIZE_PAGES] = self.ceiling_pages;
         page[word::COMMITTED] = self.charged_pages;
         page[word::FRAMES] = self.frames;
@@ -264,14 +297,18 @@ impl Ledger {
     /// # Errors
     ///
     /// [`LedgerRefusal::UnknownMagic`] when the magic is wrong or `words` is short;
-    /// [`LedgerRefusal::UnknownVersion`] when the version is not [`VERSION`].
+    /// [`LedgerRefusal::UnknownVersion`] when the version word cannot serve [`VERSION`].
     ///
     /// Name: provisional, minted 2026-12-13 (UTC) by lane/session-ledger-page.
     pub fn read(words: &[u64]) -> Result<Ledger, LedgerRefusal> {
         if words.len() < WORDS || words[word::MAGIC] != u64::from_le_bytes(MAGIC) {
             return Err(LedgerRefusal::UnknownMagic);
         }
-        if words[word::VERSION] != VERSION {
+        let Ok(word) = u32::try_from(words[word::VERSION]) else {
+            return Err(LedgerRefusal::UnknownVersion);
+        };
+        let built = InterfaceVersion::from_word(VERSION);
+        if !built.is_served_by(InterfaceVersion::from_word(word)) {
             return Err(LedgerRefusal::UnknownVersion);
         }
         Ok(Ledger {
@@ -360,8 +397,22 @@ mod tests {
     fn a_page_of_another_version_is_refused_by_its_version() {
         let mut page = [0u64; WORDS];
         sample().write(&mut page);
-        page[word::VERSION] = VERSION + 1;
-        assert_eq!(read(&page), Err(LedgerRefusal::UnknownVersion));
+        for version in [2u64 << 16, 1, 0, 1 << 32 | u64::from(VERSION), u64::MAX] {
+            page[word::VERSION] = version;
+            assert_eq!(
+                read(&page),
+                Err(LedgerRefusal::UnknownVersion),
+                "{version:#x}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_page_with_more_additions_is_read_and_its_extra_words_ignored() {
+        let mut page = [0xFFFF_FFFFu64; 16];
+        sample().write(&mut page);
+        page[word::VERSION] = 1 << 16 | 5;
+        assert_eq!(read(&page), Ok(sample()));
     }
 
     #[test]
