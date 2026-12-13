@@ -17,7 +17,7 @@
 //!   or `^C` under `fg` tears it down.
 //! - A finished background job is reported when `jobs`, `wait` or `fg` next looks, not before the
 //!   prompt, since the shell is blocked reading the line.
-//! - Background jobs finishing out of order leave a hole in this shell's budget until the later
+//! - Background jobs finishing out of order leave a hole in this session's arena until the later
 //!   ones go (nifeos/record:notes/object-revocation.md, LIFO return of pages).
 //!
 //! Name: provisional 2026-10-11 (UTC), milestone 844's lane. calef deferred every module name

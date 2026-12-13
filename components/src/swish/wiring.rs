@@ -13,11 +13,14 @@ pub(super) const SPAWN: u64 = 1; // SEND a spawn request to the progenitor
 
 pub(super) const RESULT: u64 = 2; // RECEIVE a spawned program's answer
 
-pub(super) const BUDGET: u64 = 3; // our own untyped; SPLIT a grant off it for `--mem`
+/// **Slot 3.** For the interactive shell it is the shell's own region (see
+/// [`spawn_protocol::SHELL_OWN_REGION_PAGES`]): its heap, endpoints, timer and window tables are
+/// retyped from it, and nothing is split from it. For every other role it is that role's budget,
+/// which it splits grants and regions from.
+pub(super) const BUDGET: u64 = 3; // the interactive shell's own region; any other role's budget
 
-/// **The budget the progenitor granted us at boot**, in pages: half the memory free when this shell
-/// was built, and never less than [`spawn_protocol::SHELL_BUDGET_PAGES`]. `caps` prints the
-/// initial grant, read back from the region.
+/// **The size of slot 3**, in pages, read back from the region: the interactive shell's own region
+/// ([`spawn_protocol::SHELL_OWN_REGION_PAGES`]), or another role's budget. `caps` prints it.
 ///
 /// Name: provisional, minted 2026-12-09 (UTC) by lane/spawn-image-ceiling.
 pub(super) fn shell_budget_pages() -> u64 {

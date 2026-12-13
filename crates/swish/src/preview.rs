@@ -169,6 +169,7 @@ fn write_note_asks(declared: Option<moho_abi::grant::Manifest>, out: &mut dyn Fn
 pub fn write_capabilities(
     tail: &[u8],
     budget_pages: u64,
+    asks_for_regions: bool,
     holdings: ShellHoldings,
     clock: Option<u64>,
     config: Option<ConfigurationPage>,
@@ -177,7 +178,7 @@ pub fn write_capabilities(
 ) {
     let mut tail = tail.trim_ascii();
     if tail.is_empty() {
-        return write_holdings(budget_pages, holdings, clock, config, out);
+        return write_holdings(budget_pages, asks_for_regions, holdings, clock, config, out);
     }
     // `caps time <command>` previews the command. A loop, not recursion: this frame carries a
     // whole split `Line` by value, and `caps time time time date` is a line a person can type.

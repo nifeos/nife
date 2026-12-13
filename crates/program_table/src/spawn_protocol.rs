@@ -810,6 +810,15 @@ pub fn stored_words(records: &[u8], at: usize) -> (u64, u64, u64) {
 /// Name: provisional.
 pub const SHELL_BUDGET_PAGES: u64 = 128 + 1024 + crate::JOB_POOL_PAGES;
 
+/// **The interactive shell's own region**, in pages, which the progenitor carves first from the
+/// console arena and places at the shell's slot 3: its heap and the heap's page tables, its
+/// session-long endpoints, its watch timer, and the page tables of its job-frame window. Nothing
+/// is split from it, and every region a job uses is asked of the spawn service (nifeos/nife#4784,
+/// J6). The region is a split of the arena, so the session is charged for it.
+///
+/// Name: provisional, minted 2026-12-13 (UTC) by lane/session-job-regions.
+pub const SHELL_OWN_REGION_PAGES: u64 = 32;
+
 /// The page size an image is carried in. A frame is one page on every architecture this tree
 /// builds for.
 pub const IMAGE_PAGE: u64 = 4096;
