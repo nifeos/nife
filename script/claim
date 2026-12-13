@@ -73,6 +73,16 @@
 # opens no draft. The issue's own rules (a claim lock, `agent-ready`, `needs-bench`) are in
 # helpers/issue_claim.py. The flag's name is provisional, 2026-12-04 (UTC).
 #
+# # Why it writes the lane's owner
+#
+# Two agents wrote competing commits in one lane, and the collisions happened across machines and
+# between harnesses (ruled 2026-12-13 UTC, nifeos/agent_workflow#22). The draft's first line names
+# the lane's owner and the worktree records it (`git config --worktree lane.owner`), and the git
+# hooks in .githooks refuse a commit or push under another owner. The line's format is defined in
+# nifeos/agent_workflow, skills/queue/SKILL.md, "The owner line". Under opencode, which sets
+# OPENCODE_SESSION_ID in its shell, the owner is derived from it when NIFE_CLAIM_OWNER is unset; a
+# person's claim writes `none`. The variable's name, NIFE_CLAIM_OWNER, is provisional.
+#
 # See notes/scripts.md.
 
 set -eu
@@ -132,6 +142,11 @@ Environment:
                      'Claude Opus 5.5' (gets <noreply@anthropic.com>) or 'GLM 5.3 <noreply@z.ai>'.
                      Required of an agent (CLAUDECODE or OPENCODE set); a person's claim has no
                      trailer. 'Claude Code' is refused: it names the tool.
+  NIFE_CLAIM_OWNER  the lane owner the draft's first line names and the worktree records.
+                     Required of a Claude Code agent: the string `: lane-owner` answers, e.g.
+                     'claude-code@<host>/<agent id>'. An opencode session's is derived from
+                     OPENCODE_SESSION_ID when unset. A person's claim writes `none`. Checked for
+                     form, for this machine's host and for the harness (provisional name).
 EOF
 }
 
@@ -263,6 +278,47 @@ if [ "$make_claim" = yes ] && [ "$kind" != --continue ]; then
     fi
 fi
 
+# The lane's owner, decided before git, gh or the disk is touched, like the model. A claim of any
+# kind that makes a claim (--continue included) takes or writes it; --no-claim has none.
+claim_owner=""
+if [ "$make_claim" = yes ]; then
+    host="$(hostname | cut -d. -f1 | tr '[:upper:]' '[:lower:]')"
+    owner="${NIFE_CLAIM_OWNER:-}"
+    owner="${owner#"${owner%%[! ]*}"}"
+    owner="${owner%"${owner##*[! ]}"}"
+    if [ -z "$owner" ] && [ "${OPENCODE:-}" = 1 ] && [ -n "${OPENCODE_SESSION_ID:-}" ]; then
+        owner="opencode@$host/$OPENCODE_SESSION_ID"
+    fi
+    if [ -n "$owner" ]; then
+        printf '%s\n' "$owner" | grep -Eq '^(claude-code|opencode)@[a-z0-9][a-z0-9-]*/[A-Za-z0-9._-]+$' || {
+            echo "claim: NIFE_CLAIM_OWNER '$owner' is not <claude-code|opencode>@<host>/<id>, e.g. claude-code@$host/<agent id>" >&2
+            exit 2
+        }
+        owner_host="${owner#*@}"
+        owner_host="${owner_host%%/*}"
+        [ "$owner_host" = "$host" ] || {
+            echo "claim: NIFE_CLAIM_OWNER names host $owner_host, and this machine is $host" >&2
+            exit 2
+        }
+        case "$owner" in
+            claude-code@*) [ "${CLAUDECODE:-}" = 1 ] ;;
+            *) [ "${OPENCODE:-}" = 1 ] ;;
+        esac || {
+            echo "claim: NIFE_CLAIM_OWNER '$owner' names a harness this shell is not running under (CLAUDECODE=${CLAUDECODE:-}, OPENCODE=${OPENCODE:-})" >&2
+            exit 2
+        }
+        claim_owner="$owner"
+    elif [ "${CLAUDECODE:-}" = 1 ]; then
+        echo "claim: an agent's claim names its lane owner: run ': lane-owner' in Bash and set NIFE_CLAIM_OWNER to the string it answers, e.g. NIFE_CLAIM_OWNER='claude-code@$host/<agent id>' NIFE_CLAIM_MODEL='Claude Opus 5.5' script/claim ..." >&2
+        exit 2
+    elif [ "${OPENCODE:-}" = 1 ]; then
+        echo "claim: opencode sets OPENCODE_SESSION_ID in its shell and none is set here; set NIFE_CLAIM_OWNER='opencode@$host/<session id>'" >&2
+        exit 2
+    else
+        claim_owner=none
+    fi
+fi
+
 # The refusal this script exists for, and it runs first: before the worktree, before the branch,
 # before a single file changes on disk.
 nife_check_branch_name_shape "$branch" claim || exit 1
@@ -387,6 +443,10 @@ if [ -n "$issue_number" ]; then
             echo "claim: the draft is $pr_url; name a checkout of $pr_repo with --repo-dir" >&2
             exit 1 ;;
         esac
+        # Another live owner holds the lane: stop here, and the trap gives the issue claim back.
+        if [ "$make_claim" = yes ]; then
+            python3 "$repo_root/helpers/issue_claim.py" owner-check --pull-request "$pr_url" --owner "$claim_owner" || exit 1
+        fi
     fi
 fi
 
@@ -484,6 +544,14 @@ if [ "$make_claim" = no ]; then
 fi
 
 if [ "$kind" = --continue ]; then
+    python3 "$repo_root/helpers/issue_claim.py" owner-take --pull-request "$pr_url" --owner "$claim_owner" || {
+        echo "claim: could not take the owner line on $pr_url; the issue claim is given back" >&2
+        exit 1
+    }
+    if [ "$claim_owner" != none ]; then
+        git -C "$worktree" config extensions.worktreeConfig true
+        git -C "$worktree" config --worktree lane.owner "$claim_owner"
+    fi
     python3 "$repo_root/helpers/issue_claim.py" link --issue "$issue_number" \
         --comment "$issue_comment" --pull-request "$pr_url" ${issue_repo:+--repo "$issue_repo"} \
         || echo "claim: continuing $pr_url, but the claim comment does not name it yet" >&2
@@ -494,6 +562,7 @@ if [ "$kind" = --continue ]; then
 fi
 
 claim_text="${title:-$branch}"
+lane_line="$(python3 "$repo_root/helpers/issue_claim.py" owner-line --branch "$branch" --owner "$claim_owner")" || exit 1
 
 echo "==> claim: empty commit, push, draft pull request"
 (
@@ -509,10 +578,15 @@ $claim_trailer}"
     closes=""
     [ -n "$issue_number" ] && closes="
 Closes $issue_ref"
-    pr_url="$(gh pr create ${target_repo:+--repo "$target_repo"} --draft ${label:+--label "$label"} --title "$claim_text" --body "**Lane:** \`$branch\`
+    pr_url="$(gh pr create ${target_repo:+--repo "$target_repo"} --draft ${label:+--label "$label"} --title "$claim_text" --body "$lane_line
 
 Claim commit only so far. Classified at claim: \`${kind#--}\`.$closes")"
     echo "$pr_url"
+    # The worktree records who holds the lane, and the git hooks compare it with the draft's line.
+    if [ "$claim_owner" != none ]; then
+        git config extensions.worktreeConfig true
+        git config --worktree lane.owner "$claim_owner"
+    fi
     if [ -n "$issue_number" ]; then
         python3 "$repo_root/helpers/issue_claim.py" link --issue "$issue_number" \
             --comment "$issue_comment" --pull-request "$pr_url" ${issue_repo:+--repo "$issue_repo"} \
