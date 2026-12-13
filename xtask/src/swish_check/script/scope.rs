@@ -140,13 +140,27 @@ pub(super) const LINES: &[Line] = &[
     // **A child is not given the console's keyboard** (DECISIONS §221): a graphical terminal
     // session is refused for a child before anything is built. The boot shell's own
     // `graphical_terminal` line says there is no display, so this sentence is the child's refusal
-    // and not the boot's. A program that declares the console's input (`jig`) is refused the same
-    // way, but it cannot start in a child yet (nifeos/nife#4773), so it has no line here.
+    // and not the boot's. A program whose verb declares the console's input is refused the same
+    // way by the service, but every such verb is an installer's, which the child refuses first
+    // (below), so that refusal is checked on the host.
     line(
         0,
         "swish -c graphical_terminal || echo refused",
         &[
             "could not spawn (an isolated child is not given the console's keyboard or a graphical session)",
+            "refused",
+        ],
+    ),
+    // **A child holds one `std` job, and refuses by name what it cannot hold** (nifeos/nife#4773,
+    // ruled 2026-12-12 (UTC)): `jig list` is a `std` program narrowed to the catalog, and runs; an
+    // installer verb needs the two installer regions as well, and is refused before anything is
+    // split.
+    line(0, "swish -c 'jig list'", &["packages"]),
+    line(
+        0,
+        "swish -c 'jig install greeting' || echo refused",
+        &[
+            "refused: jig needs 2432 pages and an isolated child has 403 for a job; nothing was run",
             "refused",
         ],
     ),

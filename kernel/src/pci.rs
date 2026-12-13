@@ -1651,18 +1651,21 @@ fn bring_up_jh7110_port(number: jh7110_pci_express::PortNumber, tree_printed: &m
         }
     };
     print_jh7110_link(&brought_up);
-    let configured = jh7110_pci_express::root_port::configure(&mut controller, port.memory_32_bit);
-    let jh7110_pci_express::root_port::Configured::Forwarding {
-        bus_numbers,
-        memory_base_and_limit,
-    } = configured
-    else {
-        crate::println!("{JH7110_MARKER} root port does not forward: {configured:?}");
-        return;
-    };
+    let forwarding =
+        match jh7110_pci_express::root_port::configure(&mut controller, port.memory_32_bit) {
+            Ok(forwarding) => forwarding,
+            Err(refusal) => {
+                crate::println!("{JH7110_MARKER} root port does not forward: {refusal:?}");
+                return;
+            }
+        };
+    let window = forwarding.memory_window();
     crate::println!(
-        "{JH7110_MARKER} root port forwards: bus numbers {bus_numbers:#010x}, memory base and \
-         limit {memory_base_and_limit:#010x}"
+        "{JH7110_MARKER} root port forwards: buses {} to {}, memory {:#x}+{:#x}",
+        forwarding.secondary_bus(),
+        forwarding.subordinate_bus(),
+        window.physical_address,
+        window.size_bytes,
     );
     let buses = if brought_up.link_up {
         CONFIGURATION_BUSES

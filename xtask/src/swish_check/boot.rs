@@ -1153,7 +1153,7 @@ fn boot_claim_failures((arch, x86): (&str, bool), now: &dyn Fn() -> String) -> V
     // entropy on x86_64 and aarch64: RDSEED and RNDRRS)). A missing marker means only a missing
     // marker; the complaint names the string, never a capability state.
     // Why each claim is shaped so: nifeos/record:notes/swish-check-boot.md.
-    let claims: [(&str, &str, &str); 5] = [
+    let claims: [(&str, &str, &str); 6] = [
         (
             "giving the construction budget away",
             "construction budget dropped; retype answers NoSuchSlot",
@@ -1165,6 +1165,14 @@ fn boot_claim_failures((arch, x86): (&str, bool), now: &dyn Fn() -> String) -> V
             "keeping every page of its root",
             "pages kept; nothing stranded",
             "pages STRANDED",
+        ),
+        // Every boot says its session ceilings, and a table over the pool halts the boot with the
+        // negative sentence. The boot announces no shell budget figure to compare the console's
+        // against, so only the line's presence is required.
+        (
+            "its session ceilings",
+            SESSION_CEILINGS_POSITIVE,
+            SESSION_CEILINGS_NEGATIVE,
         ),
         (
             "measuring the programs it loads",

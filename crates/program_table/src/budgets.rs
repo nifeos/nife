@@ -73,6 +73,28 @@ pub const DIRECTORY_JOB_REGION_PAGES: u64 = 98;
 /// Name: provisional (milestone 933's lane).
 pub const JOB_POOL_PAGES: u64 = JOB_REGION_PAGES * 6 + STD_REGION_PAGES;
 
+/// **The first stage of a pipeline whose `std` region the job pool cannot hold beside the stages
+/// before it**, and what the pool has left for it, or `None` when every stage fits (nifeos/nife#4773).
+/// `std_region_pages` holds each stage's `std` region ([`named_std_region_pages`] of its manifest
+/// as the stage's verb narrowed it) and 0 for a stage that is not `std`. The stages of one pipeline
+/// run at once, each built from the spawn service's pool ([`JOB_POOL_PAGES`]), which holds one
+/// `std` region, so a second `std` stage, or an installer verb in a pipeline, can never be built;
+/// the shell refuses the line before anything is spawned rather than fail at that stage.
+///
+/// Name: provisional.
+#[must_use]
+pub fn first_std_stage_past_job_pool(std_region_pages: &[u64]) -> Option<(usize, u64)> {
+    let mut used = 0;
+    for (i, &pages) in std_region_pages.iter().enumerate() {
+        let left = JOB_POOL_PAGES - used;
+        if pages > left {
+            return Some((i, left));
+        }
+        used += pages;
+    }
+    None
+}
+
 /// **The region a job from the program table is built in**, in pages: the `std` region for a `std`
 /// program, else [`DIRECTORY_JOB_REGION_PAGES`] behind a directory grant and [`JOB_REGION_PAGES`]
 /// otherwise. `m` is the manifest after the line's verb narrowed it. The shell splits exactly this

@@ -30,10 +30,9 @@
 //!   only the child's own label is released: the spawn service keeps what it holds for the
 //!   child's jobs (a file window, a resolver grant) until the boot ends.
 //! - `^Z` does not reach the child: the wait reads only the `^C` count.
-//! - A program with `^C` handling does not start in a child: the child's shell refuses it at
-//!   `start_supervised` with "this shell's memory budget is exhausted; nothing left to grant",
-//!   cause not yet measured, so the service's refusal of a child's console-input program has no
-//!   virtual-machine test (nifeos/nife#4773).
+//! - The spawn service's refusal of a child's console-input program has no virtual-machine test:
+//!   every verb that declares console input is an installer verb, which the child's own budget
+//!   check refuses first. It keeps its host test (`refuses_the_owners_console`).
 //! - A child cannot isolate again, so a nested child's narrowing (the ruling's "a nested child
 //!   narrows further") has nothing to narrow yet; when nesting lands, the service intersects the
 //!   grandchild's set with its parent's route's set.

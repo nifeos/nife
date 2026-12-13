@@ -19,7 +19,7 @@ nobody watches.
 Name: provisional, minted 2026-10-07 (UTC) by milestone 808's lane, as are the CSV's name, the
 `near-budget` label and the chart `ci-jobs.svg`. A python helper under `helpers/`, outside
 `script/names`' scope, so this paragraph is its provenance. Refused: `job_budget_watch`, which
-names one of its two jobs and is one letter from `helpers/job-budget.py`.
+names one of its two jobs and is one letter from `vendor/crate-workflows/helpers/job_budget.py`.
 
 # WHY
 
@@ -168,7 +168,7 @@ DEFAULT_WINDOW_DAYS = 2
 # requests an hour; a busy day (about 100 runs) costs a few hundred.
 HEAL_DAYS = 7
 MARKER = "<!-- ci-job-times:job=%s -->"
-# The workflows the daily record reads. Wider than `helpers/job-budget.py`'s WORKFLOWS on purpose:
+# The workflows the daily record reads. Wider than `vendor/crate-workflows/helpers/job_budget.py`'s WORKFLOWS on purpose:
 # `verify.yml` is outside milestone 721's budget until its medians exist (that milestone's first
 # BUGS entry), and this record is where they come from. `sync` reads only the budgeted ones, since a
 # job with no budget has no line to cross.
@@ -198,10 +198,10 @@ ANCHOR = "ci.yml"
 
 
 def _load_budget_module():
-    """helpers/job-budget.py, whose file name has a hyphen and so cannot be imported by name. The
+    """crate-workflows' job_budget.py, vendored, which is loaded by path rather than imported by name. The
     budget, the warning line and the job parser come from there, so the two cannot disagree."""
     here = os.path.dirname(os.path.abspath(__file__))
-    spec = importlib.util.spec_from_file_location("job_budget", os.path.join(here, "job-budget.py"))
+    spec = importlib.util.spec_from_file_location("job_budget", os.path.join(here, "..", "vendor", "crate-workflows", "helpers", "job_budget.py"))
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
