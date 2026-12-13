@@ -124,7 +124,7 @@ source = "git+https://github.com/partsfoundry/byte_glob?rev=5e580786338eaab536f8
 name = "byte_sink_fixture"
 version = "0.1.0"
 dependencies = [
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
+ "moho_abi",
 ]
 
 [[package]]
@@ -146,7 +146,7 @@ name = "c_seam"
 version = "0.1.0"
 dependencies = [
  "memory_address_kinds",
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
+ "moho_abi",
 ]
 
 [[package]]
@@ -154,14 +154,14 @@ name = "capability_manifest_note"
 version = "0.1.0"
 dependencies = [
  "domain_name_resolution_contract",
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
+ "moho_abi",
 ]
 
 [[package]]
 name = "capability_plan"
 version = "0.1.0"
 dependencies = [
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
+ "moho_abi",
 ]
 
 [[package]]
@@ -174,7 +174,7 @@ name = "capability_witness_contract"
 version = "0.1.0"
 dependencies = [
  "memory_address_kinds",
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
+ "moho_abi",
  "startup_page_contract",
 ]
 
@@ -182,7 +182,7 @@ dependencies = [
 name = "caretaker_start_conventions"
 version = "0.1.0"
 dependencies = [
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
+ "moho_abi",
 ]
 
 [[package]]
@@ -251,7 +251,7 @@ dependencies = [
  "measured_boot",
  "memory_address_kinds",
  "memory_region_heap",
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
+ "moho_abi",
  "network_stack",
  "network_time_protocol",
  "nifefs",
@@ -297,7 +297,7 @@ name = "confined_system_call_fuzzer_contract"
 version = "0.1.0"
 dependencies = [
  "memory_address_kinds",
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
+ "moho_abi",
 ]
 
 [[package]]
@@ -433,14 +433,14 @@ dependencies = [
 name = "direct_memory_access_validator"
 version = "0.1.0"
 dependencies = [
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
+ "moho_abi",
 ]
 
 [[package]]
 name = "disk_tree"
 version = "0.1.0"
 dependencies = [
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
+ "moho_abi",
 ]
 
 [[package]]
@@ -481,7 +481,7 @@ dependencies = [
  "ethernet_link_state",
  "extensible_host_controller_interface",
  "memory_address_kinds",
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
+ "moho_abi",
  "non_volatile_memory_express",
  "pci_configuration_space",
  "startup_page_contract",
@@ -511,7 +511,7 @@ source = "git+https://github.com/partsfoundry/ethernet_link_state?rev=d608c86cd4
 name = "ext4_server"
 version = "0.0.0"
 dependencies = [
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
+ "moho_abi",
  "subtree_scope",
 ]
 
@@ -531,7 +531,7 @@ name = "file_system_fixture"
 version = "0.1.0"
 dependencies = [
  "caretaker_start_conventions",
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
+ "moho_abi",
 ]
 
 [[package]]
@@ -576,7 +576,7 @@ dependencies = [
  "login_contract",
  "memory_address_kinds",
  "memory_region_heap",
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
+ "moho_abi",
  "network_time_protocol",
  "nifefs",
  "primitive_benchmark_contract",
@@ -605,7 +605,7 @@ name = "free"
 version = "0.1.0"
 dependencies = [
  "machine_statistics_contract",
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
+ "moho_abi",
  "number_writer",
 ]
 
@@ -647,7 +647,7 @@ name = "grant_plan"
 version = "0.1.0"
 dependencies = [
  "byte_glob",
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
+ "moho_abi",
 ]
 
 [[package]]
@@ -688,7 +688,7 @@ version = "0.1.0"
 dependencies = [
  "capability_plan",
  "memory_address_kinds",
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
+ "moho_abi",
 ]
 
 [[package]]
@@ -737,7 +737,7 @@ version = "0.1.0"
 dependencies = [
  "measured_boot",
  "memory_address_kinds",
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
+ "moho_abi",
  "nifefs",
  "package_archive",
  "package_index",
@@ -886,7 +886,7 @@ dependencies = [
  "memory_corruption_canary_gate",
  "memory_regions",
  "minicov",
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
+ "moho_abi",
  "nifefs",
  "page_frames",
  "page_tables",
@@ -957,7 +957,7 @@ name = "login_contract"
 version = "0.1.0"
 dependencies = [
  "credential_contract",
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
+ "moho_abi",
 ]
 
 [[package]]
@@ -990,7 +990,7 @@ name = "machine_statistics_contract"
 version = "0.1.0"
 dependencies = [
  "memory_address_kinds",
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
+ "moho_abi",
 ]
 
 [[package]]
@@ -1048,7 +1048,7 @@ dependencies = [
 name = "memory_region_heap"
 version = "0.1.0"
 dependencies = [
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
+ "moho_abi",
  "talc",
  "user_mode_runtime",
 ]
@@ -1074,14 +1074,6 @@ dependencies = [
 [[package]]
 name = "moho_abi"
 version = "0.1.0-pre.2"
-source = "git+https://github.com/nifeos/moho_abi?rev=a910bfad8d944696e3c938626960923bfa68efa3#a910bfad8d944696e3c938626960923bfa68efa3"
-dependencies = [
- "memory_address_kinds",
-]
-
-[[package]]
-name = "moho_abi"
-version = "0.1.0-pre.2"
 source = "git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522#c6a8d260009b36b5dc911536c2d92d50c9562522"
 dependencies = [
  "memory_address_kinds",
@@ -1092,7 +1084,7 @@ name = "moho_partition_types"
 version = "0.1.0"
 dependencies = [
  "globally_unique_id_partition_table",
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
+ "moho_abi",
  "uuid",
 ]
 
@@ -1167,7 +1159,7 @@ version = "0.1.0"
 name = "page_tables"
 version = "0.1.0"
 dependencies = [
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
+ "moho_abi",
 ]
 
 [[package]]
@@ -1184,7 +1176,7 @@ name = "pgrep"
 version = "0.1.0"
 dependencies = [
  "byte_glob",
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
+ "moho_abi",
  "ps",
 ]
 
@@ -1198,7 +1190,7 @@ checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 name = "pmap"
 version = "0.1.0"
 dependencies = [
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
+ "moho_abi",
 ]
 
 [[package]]
@@ -1220,7 +1212,7 @@ dependencies = [
 name = "primitive_benchmark_contract"
 version = "0.1.0"
 dependencies = [
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
+ "moho_abi",
 ]
 
 [[package]]
@@ -1238,7 +1230,7 @@ version = "0.1.0"
 dependencies = [
  "driver_process_contract",
  "memory_address_kinds",
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
+ "moho_abi",
  "startup_page_contract",
  "static_elf",
  "supervision_contract",
@@ -1251,7 +1243,7 @@ version = "0.1.0"
 dependencies = [
  "capability_manifest_note",
  "installed_programs",
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
+ "moho_abi",
  "package_archive",
  "program_table",
  "static_elf",
@@ -1266,7 +1258,7 @@ dependencies = [
  "caretaker_start_conventions",
  "file_system_fixture",
  "grant_plan",
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
+ "moho_abi",
  "primitive_benchmark_contract",
  "std_runtime_contract",
 ]
@@ -1275,7 +1267,7 @@ dependencies = [
 name = "ps"
 version = "0.1.0"
 dependencies = [
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
+ "moho_abi",
 ]
 
 [[package]]
@@ -1440,7 +1432,7 @@ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 name = "slabtop"
 version = "0.1.0"
 dependencies = [
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
+ "moho_abi",
  "number_writer",
 ]
 
@@ -1473,14 +1465,14 @@ name = "soak_page"
 version = "0.1.0"
 dependencies = [
  "memory_address_kinds",
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
+ "moho_abi",
 ]
 
 [[package]]
 name = "socket_fixture"
 version = "0.1.0"
 dependencies = [
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
+ "moho_abi",
 ]
 
 [[package]]
@@ -1494,7 +1486,7 @@ name = "startup_page_contract"
 version = "0.1.0"
 dependencies = [
  "memory_address_kinds",
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
+ "moho_abi",
 ]
 
 [[package]]
@@ -1507,7 +1499,7 @@ name = "std_runtime_contract"
 version = "0.1.0"
 dependencies = [
  "memory_address_kinds",
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
+ "moho_abi",
 ]
 
 [[package]]
@@ -1526,9 +1518,9 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 [[package]]
 name = "subtree_scope"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/subtree_scope?rev=fbd0ad3b6a32181647eb80e09ccc4cc1c27cae69#fbd0ad3b6a32181647eb80e09ccc4cc1c27cae69"
+source = "git+https://github.com/nifeos/subtree_scope?rev=87bdfa335b96186d5238d9932aa304071560a045#87bdfa335b96186d5238d9932aa304071560a045"
 dependencies = [
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=a910bfad8d944696e3c938626960923bfa68efa3)",
+ "moho_abi",
 ]
 
 [[package]]
@@ -1536,7 +1528,7 @@ name = "supervision_contract"
 version = "0.1.0"
 dependencies = [
  "memory_address_kinds",
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
+ "moho_abi",
  "startup_page_contract",
 ]
 
@@ -1548,7 +1540,7 @@ dependencies = [
  "documentation",
  "grant_plan",
  "installed_programs",
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
+ "moho_abi",
  "program_table",
  "std_runtime_contract",
 ]
@@ -1594,7 +1586,7 @@ dependencies = [
  "machine_statistics_contract",
  "measured_boot",
  "memory_address_kinds",
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
+ "moho_abi",
  "nifefs",
  "package_archive",
  "package_index",
@@ -1615,7 +1607,7 @@ dependencies = [
 name = "system_log"
 version = "0.1.0"
 dependencies = [
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
+ "moho_abi",
  "system_log_contract",
 ]
 
@@ -1659,7 +1651,7 @@ dependencies = [
  "machine_statistics_contract",
  "measured_boot",
  "memory_address_kinds",
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
+ "moho_abi",
  "network_time_protocol",
  "nifefs",
  "package_archive",
@@ -1750,7 +1742,7 @@ version = "0.1.0"
 dependencies = [
  "grant_plan",
  "jiff",
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
+ "moho_abi",
  "periodic_deadline",
  "program_table",
 ]
@@ -1832,7 +1824,7 @@ name = "top"
 version = "0.1.0"
 dependencies = [
  "machine_statistics_contract",
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
+ "moho_abi",
  "ps",
  "uptime",
 ]
@@ -1902,7 +1894,7 @@ dependencies = [
  "globally_unique_id_partition_table",
  "machine_discovery",
  "measured_boot",
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
+ "moho_abi",
  "nifefs",
  "r-efi",
  "screen_console",
@@ -1934,7 +1926,7 @@ checksum = "dd3866d0dab687759c93eeee93809609e27f3ae531dfbbfe92c641f05b59687e"
 name = "uptime"
 version = "0.1.0"
 dependencies = [
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
+ "moho_abi",
 ]
 
 [[package]]
@@ -1942,7 +1934,7 @@ name = "user_mode_runtime"
 version = "0.1.0"
 dependencies = [
  "memory_address_kinds",
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
+ "moho_abi",
 ]
 
 [[package]]
@@ -1964,7 +1956,7 @@ dependencies = [
  "glyph_atlas",
  "line_editor",
  "memory_address_kinds",
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
+ "moho_abi",
 ]
 
 [[package]]
@@ -2063,7 +2055,7 @@ dependencies = [
  "installed_programs",
  "machine_discovery",
  "measured_boot",
- "moho_abi 0.1.0-pre.2 (git+https://github.com/nifeos/moho_abi?rev=c6a8d260009b36b5dc911536c2d92d50c9562522)",
+ "moho_abi",
  "moho_partition_types",
  "nifefs",
  "object",
