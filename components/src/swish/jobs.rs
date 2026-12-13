@@ -138,14 +138,12 @@ fn start_supervised(program: Program, e: Endowment, foreground: bool) -> Option<
     // it, so the frame goes back with the region: the kernel revokes this shell's mapping of it
     // when the region is destroyed, and this shell never touches that window again.
     let Some(job_ut) = memory_region_split(JOB_UNTYPED_PAGES) else {
-        failed();
-        print(b"  this shell's memory budget is exhausted; nothing left to grant\n");
+        out_of_budget();
         return None;
     };
     let Some(job_fr) = retype_page_frame(job_ut) else {
         capability_delete(job_ut);
-        failed();
-        print(b"  this shell's memory budget is exhausted; nothing left to grant\n");
+        out_of_budget();
         return None;
     };
 

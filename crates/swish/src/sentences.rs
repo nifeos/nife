@@ -380,6 +380,19 @@ pub fn write_past_job_pool(name: &[u8], needs: u64, left: u64, out: &mut dyn FnM
     out(b" left for this line; nothing was run\n");
 }
 
+/// **The sentence for a region the spawn service refused at the session's memory ceiling**
+/// (nifeos/nife#4784, J6; fork 6 A): it names the ceiling, the pages left under it and the pages
+/// asked, so a person knows the line asked for too much rather than that something broke.
+///
+/// Name: provisional, minted 2026-12-13 (UTC) by lane/session-job-regions.
+pub fn write_at_ceiling(left: u64, asked: u64, out: &mut dyn FnMut(&[u8])) {
+    out(b"  this session is at its memory ceiling: ");
+    write_num(left, out);
+    out(b" pages left, ");
+    write_num(asked, out);
+    out(b" asked\n");
+}
+
 /// Report what `program`, spawned, did, in terms of the grant it was given.
 pub fn write_outcome(program: Program, e: &Endowment, answer: u64, out: &mut dyn FnMut(&[u8])) {
     if was_not_spawned(answer) {

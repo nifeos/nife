@@ -734,9 +734,15 @@ fn read_at(dir: u64, handle: u64, offset: u64, out: &mut [u8]) -> Option<()> {
     Some(())
 }
 
+/// **Say that a region could not be had**, and fail the command: at the session's ceiling when
+/// the spawn service last refused there ([`swish::write_at_ceiling`]), otherwise that this shell's
+/// budget is spent.
 pub(super) fn out_of_budget() {
     failed();
-    print(b"  this shell's memory budget is exhausted; nothing left to grant\n");
+    match last_ceiling_refusal() {
+        Some((left, asked)) => swish::write_at_ceiling(left, asked, &mut print),
+        None => print(b"  this shell's memory budget is exhausted; nothing left to grant\n"),
+    }
 }
 
 /// **Open the file `path` names, for its bytes**, the way `<` would: walk the lead, open the last
@@ -1152,8 +1158,7 @@ pub(super) fn spawn(program: Program, e: Endowment, argv: Option<Argv>, hold: Op
         match memory_region_split(e.memory_grant_pages) {
             Some(slot) => Some(slot),
             None => {
-                failed();
-                print(b"  this shell's memory budget is exhausted; nothing left to grant\n");
+                out_of_budget();
                 if let Some(w) = &set_grant {
                     release_words_grant(w, true);
                 }
@@ -1171,8 +1176,7 @@ pub(super) fn spawn(program: Program, e: Endowment, argv: Option<Argv>, hold: Op
         Some(Hold { pages, background }) => match mint_held(pages) {
             Some(m) => (Some(m), background),
             None => {
-                failed();
-                print(b"  this shell's memory budget is exhausted; nothing left to grant\n");
+                out_of_budget();
                 if let Some(slot) = mem_slot {
                     release_region(slot);
                 }

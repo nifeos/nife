@@ -306,8 +306,7 @@ fn screen_for_tail(needs_screen: bool) -> Result<Option<u64>, ()> {
         match screen_rendezvous() {
             Some(ep) => Ok(Some(ep)),
             None => {
-                failed();
-                print(b"  this shell's memory budget is exhausted; nothing left to grant\n");
+                out_of_budget();
                 Err(())
             }
         }
@@ -406,9 +405,7 @@ fn mint_pipes(n: usize, feeds_head: bool) -> Option<(u64, [u64; line::MAXIMUM_ST
     // One region for the whole pipeline, so a line costs one SPLIT and one DESTROY however many
     // stages it has. Each joint's rendezvous is a page retyped out of it.
     let Some(region) = memory_region_split(PIPE_REGION_PAGES) else {
-        failed();
-        failed();
-        print(b"  this shell's memory budget is exhausted; nothing left to grant\n");
+        out_of_budget();
         return None;
     };
     let mut pipes = [0u64; line::MAXIMUM_STAGES];
