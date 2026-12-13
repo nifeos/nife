@@ -298,7 +298,7 @@ fn badge_of_every_message(ep: RendezvousId) -> u64 {
 }
 
 /// **A plain `SEND` arrives with the badge of the capability it went through, on `RECEIVE` and on
-/// `RECEIVE_CAPABILITY`, and an unbadged one still arrives with 0** (calef's ruling on #1494, 2026-10-03
+/// `RECEIVE_CAPABILITY`, and an unbadged one still arrives with 0** (ruling on #1494, 2026-10-03
 /// UTC, amending §230 (badged endpoint capabilities)).
 ///
 /// The consumer whose behaviour this changes is `redoxfs_server`, which reads `RECEIVE_CAPABILITY`'s badge to

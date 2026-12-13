@@ -37,7 +37,7 @@ the prompt reaches an installed program)) and never writes a pointer.
 
 ## Grant lines
 
-A `grant` line is the owner's grant (calef, 2026-10-19 UTC, on #2405: "a"), what milestone 911
+A `grant` line is the owner's grant (ruled a 2026-10-19 UTC, on #2405), what milestone 911
 (scripted installs grant only what the owner's approval file allows) calls the grant record. It is
 keyed on the executable's digest, one line per grant, sorted bytewise and each once, after the
 pointers. A zone is spelled as the resolver spells it

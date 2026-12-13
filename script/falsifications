@@ -2800,8 +2800,8 @@ def affected_packages(base, hs):
     return out
 
 
-# **Sharding the per-pull-request replay** (calef, 2026-10-06 UTC: "the full sweep should be
-# sharded now with a target for 20 minutes for our long pole"). `--plan-since` decides how many
+# **Sharding the per-pull-request replay** (ruled 2026-10-06 UTC: the full sweep is sharded with a target of
+# 20 minutes for the long pole). `--plan-since` decides how many
 # shards a diff needs and `--affected-since <base> --shard k/n` replays one of them; verify.yml runs
 # the first in its scope job, which already exists, so a diff that reaches nothing costs no runner
 # beyond that one. The shard count follows the diff: a change to one crate gets one shard, and a
@@ -2818,7 +2818,7 @@ def affected_packages(base, hs):
 # 1,050 s) and `machine_discovery` (16, about 1,060 s) were the cases that set this, each near 17.5
 # minutes against the 20.
 #
-# **17 minutes, not 20** (calef, 2026-10-07 UTC, on #1802: "Yes"). The weights were not the problem:
+# **17 minutes, not 20** (ruled 2026-10-07 UTC, on #1802). The weights were not the problem:
 # across 72 shard logs the records summed to 1.02 times their plan. The target was. LPT fills every
 # shard to the target, a job adds about 0.7 minutes of setup, and the slowest of three shards ran a
 # median 1.11 times its plan, so 19.8 planned became the 22.5-minute slowest shard verify waited on.

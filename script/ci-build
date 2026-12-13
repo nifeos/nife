@@ -113,8 +113,8 @@ cd "$(dirname "$0")/.."
 # xtask basalt-fetch` has fetched basalt's published package, and in CI it refuses to skip them.
 # The fetch is basalt's Release asset for each architecture, accepted only under the SHA-256
 # basalt's recipe records at the commit `xtask/basalt-pin` names, and ripgrep's own host build for the reference answer, pinned the
-# same way. calef, 2026-10-13 (UTC): "1 is preferable because that tests jig and basalt's delivery
-# mechanism as well."
+# same way. Ruled 2026-10-13 (UTC): option 1 is preferred, because it tests jig and basalt's delivery
+# mechanism as well.
 #
 # **CI runs `swish-check` as the three `ci` rows after it** (milestone 628 (provisional); the row
 # names are provisional): the aarch64 and riscv64 legs each on an arm64 runner, whose weakly

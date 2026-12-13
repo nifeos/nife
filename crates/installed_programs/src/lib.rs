@@ -21,7 +21,7 @@
 //!   pointers. Past it every reader refuses the table and every writer refuses to write it.
 //! - Nothing makes the `current` write atomic; a torn write on RedoxFS was not checked.
 //!
-//! Name: ratified 2026-10-18 (calef, "`installed_programs`"). Each row is a program, keyed by its
+//! Name: ratified 2026-10-18. Each row is a program, keyed by its
 //! executable's digest, that may run, and vouching goes through the same installer as install and
 //! remove, so "installed" covers every row.
 

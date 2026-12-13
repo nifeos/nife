@@ -339,8 +339,8 @@ fn disk_changes(before: &std::path::Path, after: &std::path::Path) -> Option<Vec
 /// **Build everything and write an empty disk**, which is what any gate starting from a bare
 /// machine needs. Shared with `cargo xtask rollback-boot`, which begins with the same install.
 pub(crate) fn prepare() -> bool {
-    // **An installed image is always a release build** (calef, 2026-10-03 UTC, the install boot
-    // slots: "keep 64 MiB with both fixes"). Every gate that begins here stages the file the
+    // **An installed image is always a release build** (ruled 2026-10-03 UTC, the install boot
+    // slots: keep 64 MiB with both fixes). Every gate that begins here stages the file the
     // installer writes into a slot, so the profile is set here and not left to a flag: a debug
     // image is 15 MB where release is a few, and the loader refuses to offer a debug image for
     // install at all (`uefi_loader::image::carries_debug_info`), so this gate would find no

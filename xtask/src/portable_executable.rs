@@ -5,7 +5,7 @@
 //! `riscv64imac-unknown-none-elf` and converted here, as systemd's `elf2efi` does, rather than by
 //! hand-writing a PE header in assembly (U-Boot, gnu-efi). **`object` reads the ELF and writes the
 //! PE, with every offset checked; the conversion is ours** (milestone 784 (reuse what the tree
-//! wrote), item (g), ruled by calef on 2026-10-21 (UTC): "B"). This file decides what no library
+//! wrote), item (g), ruled 2026-10-21 (UTC): B). This file decides what no library
 //! knows: which ELFs it will convert, where each segment goes, and what a relocation becomes.
 
 //! # What goes in and what comes out
@@ -28,8 +28,8 @@
 //! - **The PE timestamp is zero**, deliberately: the image is a function of the ELF, so two builds of
 //!   one ELF are byte-identical.
 //!
-//! Name: ratified 2026-10-07 (calef, pull request #1806's publish-ours review: "Yes, one per
-//! crate"), the format's own name spelled out under §154 (the acronym test is whether the phrase
+//! Name: ratified 2026-10-07 (pull request #1806's publish-ours review: one per
+//! crate), the format's own name spelled out under §154 (the acronym test is whether the phrase
 //! is spoken): "portable executable" is the specification title's phrase.
 
 use object::elf::{self, FileHeader64, ProgramHeader64};

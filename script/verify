@@ -684,8 +684,8 @@ fi
 # `machine_discovery` (the median largest `Verification Time` in each crate across the same 40
 # runs). The 2026-08-14 version of this paragraph said two shards was where this stopped because a
 # third bought nothing; that was true when `glob` alone was half the job, and stopped being true when
-# `machine_discovery` grew to match it. calef ruled on #1802 (2026-10-07 UTC): "Add a third prove
-# shard." Then on #1979 (2026-10-12 UTC): "A", prove goes from three shards to four, once
+# `machine_discovery` grew to match it. Ruled on #1802 (2026-10-07 UTC): add a third prove
+# shard. Then on #1979 (2026-10-12 UTC): option A, prove goes from three shards to four, once
 # re-falsify's two-worker replay left three prove shards (17.4 minutes slowest) as the build's long
 # pole. So CI runs four, at `glob`'s floor: two probe runs took 13.2 and 12.9 minutes slowest, for
 # no more runner-minutes than three. nifeos/record:notes/verification.md has the earlier numbers.

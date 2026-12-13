@@ -117,7 +117,7 @@ In order, and report each to the maintainer:
    The `tftp server is` line above it names the address the card expected. If that address moved,
    the fix is typed at the U-Boot prompt, which is calef's hands.
 2. The workload's start line (for the soak: `4 groups ... (24 user threads) on 4 online core(s)`).
-3. For a soak: **`wakerate` about `100 * harts`** (about 400 on radon), and `crossings` rising
+3. For a soak: `wakerate` about `100 * harts` (about 400 on radon), and `crossings` rising
    between beats. After the first census settles (one drift event in the first beat or two, then
    `drifted=0`), note crossings per second. A slow draw (about 0.5/s on radon, seen 2026-09-03)
    is a different experiment from a fast one (about 50 to 186/s). Report it and let the maintainer

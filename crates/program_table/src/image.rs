@@ -11,8 +11,8 @@ use crate::{
 };
 
 /// **What the progenitor endows a child whose bytes nobody vouched for**, when the caller presented
-/// the run-unvouched capability (DECISIONS §219 gate D2, ruled by calef 2026-09-26: *"Yes, allow
-/// the clock and config pages."*).
+/// the run-unvouched capability (DECISIONS §219 gate D2, ruled 2026-09-26: the unvouched manifest may
+/// allow the clock and config pages).
 ///
 /// The ruling in one value. Of the authorities the progenitor endows from a manifest rather than
 /// from the line, an unvouched child gets the two read-only pages and none of the rest. Everything
