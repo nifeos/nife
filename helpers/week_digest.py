@@ -63,7 +63,7 @@ def series_scope(series):
 def digest(old, new, series):
     """[(path, lines, [(sha, subject), ...])] for the five files that moved most, largest first."""
     scope = series_scope(series)
-    log = _git('log', '--numstat', '--format=%h %s', '%s..%s' % (old, new))
+    log = _git('log', '--no-merges', '--numstat', '--format=%h %s', '%s..%s' % (old, new))
     files, commits = {}, {}
     header = None
     for line in log.split('\n'):
@@ -71,7 +71,7 @@ def digest(old, new, series):
         if not line:
             continue
         parts = line.split('\t')
-        if len(parts) != 3 or any(p.startswith(('Merge pull request', 'C ')) for p in parts):
+        if len(parts) != 3 or any(p.startswith('C ') for p in parts):
             # A commit header is `sha subject` on one line; numstat rows are two numbers and a
             # path. A subject containing a tab would misparse, and no subject in this tree does.
             if '\t' not in line:

@@ -569,6 +569,16 @@ jobs:
   # shard, 45 to 70% of the budget. A fifth shard is one more `include` entry and one more row in
   # `script/ci-build`; the price of each is one more arm64 runner and its fixed cost, which the
   # arm64 pool's queue (this job's BUGS paragraph below) pays for in waiting.
+  #
+  # **Each shard builds the std farm for its own target only** (#4743, 2026-12-13 UTC). The suite
+  # built `std_exerciser`, `jig` and `mdr` for all three targets in every job, though a job boots
+  # one or two of them. `build_suite_programs` now builds the targets of the job's own legs. On
+  # the 16 merge groups after the four-way split the medians were 11.7 minutes for the aarch64
+  # shard, 9.5 for riscv64, 13.2 for the AMD-Vi shard and 11.3 for the PVH shard; the saving is
+  # about 105 seconds on a riscv64 job and 128 seconds on an x86_64 job, measured from the step
+  # log of merge-group run 49051173871. Expected, not yet measured: about 9.5, 7.4, 10.8 and 9.0
+  # minutes. The abort sweep reads what is on disk, so across a merge group the three kinds of
+  # shard between them still sweep all three targets.
   test-shard:
     name: test shard (${{ matrix.legs }})
     runs-on: ubuntu-26.04-arm
@@ -1699,6 +1709,15 @@ jobs:
   # minutes, 65% of the budget, at the price of one more arm64 runner and its 4.3-minute fixed
   # cost. A fourth shard is one more `include` entry.
   #
+  # **The control boots once, in test-riscv64, and each shard builds one target** (#4742, #4743,
+  # 2026-12-13 UTC). On the 16 merge groups after #4787 the shards took 13.4 to 13.7 minutes each,
+  # about 41 runner-minutes. `test-riscv64` boots `-cpu rv64` with `--no-host` on the same commit
+  # and runner type, so the matrix's `rv64` boot repeated it, as the host pass did before
+  # 2026-10-13. The std farm now builds only the job's own target, about 105 seconds saved per
+  # riscv64 job, and the REAP test's 20-second wait is gone. Expected, not yet measured: about
+  # 11.2 minutes for each of the two-model shards and 7.0 for the one-model shard, about 29
+  # runner-minutes for the three. `script/cpu-matrix` keeps `rv64` in its local default.
+  #
   # The required check keeps its name on the aggregate below, the same arrangement verify.yml's
   # header records for `verify (Kani proofs)`: a matrix renames its jobs, and a required name that
   # matches nothing blocks every pull request.
@@ -1714,13 +1733,13 @@ jobs:
       matrix:
         include:
           - shard: 1
-            models: rv64 sifive-u54
+            models: sifive-u54 rva22s64
           - shard: 2
-            models: rva22s64 rva23s64
+            models: rva23s64 thead-c906
           # `rv64+aia` is the control on the AIA machine (script/cpu-matrix): the one boot that
           # takes PCI interrupts by MSI on riscv64.
           - shard: 3
-            models: thead-c906 rv64+aia
+            models: rv64+aia
     # Up to two QEMU boots of the suite plus a std-farm build. Generous because a hung guest must fail loudly
     # rather than sit on the runner's 6-hour default, the same reason the test job has one.
     # 25 minutes is the 20-minute budget plus margin (calef, 2026-10-03

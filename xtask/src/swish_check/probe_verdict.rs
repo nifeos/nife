@@ -87,6 +87,50 @@ pub(super) fn restart_failure(transcript: &str, crashing_line: &str) -> Option<S
     })
 }
 
+/// **The fault-relay probe's verdict** (nifeos/nife#4772): exactly one kernel kill, and it after
+/// [`FAULT_RELAY_LINE`], the job `swish -c` runs that traps on purpose. Passes when the line ran and
+/// one line after it holds the kill report's first two tokens, in order, with none before it.
+/// Failures: the line never ran; no kill after it, so the relay was not exercised; a kill before
+/// it, or more than one kill in all. The child's fault sentence, its `failed` and the prompt's
+/// answer are the script's wanted phrases, read by `answer_failures`.
+///
+/// Name: provisional, minted 2026-12-13 (UTC) by lane/swish-check-fault-relay.
+pub(super) fn fault_relay_failure(transcript: &str) -> Option<String> {
+    let Some(at) = transcript.find(FAULT_RELAY_LINE) else {
+        return Some(format!(
+            "the fault-relay probe never ran {FAULT_RELAY_LINE:?}"
+        ));
+    };
+    let kills: Vec<(usize, &str)> = transcript
+        .lines()
+        .scan(0usize, |offset, line| {
+            let start = *offset;
+            *offset += line.len() + 1;
+            Some((start, line))
+        })
+        .filter(|(_, line)| {
+            line.find(KERNEL_FAULT_TOKENS[0])
+                .is_some_and(|first| line[first..].contains(KERNEL_FAULT_TOKENS[1]))
+        })
+        .collect();
+    let after = kills.iter().filter(|(start, _)| *start >= at).count();
+    if after == 0 {
+        return Some(format!(
+            "the job inside `swish -c` did not fault: no kernel kill after \
+             {FAULT_RELAY_LINE:?}, so the relay was not exercised"
+        ));
+    }
+    if kills.len() == 1 && after == 1 {
+        return None;
+    }
+    let extra = kills[1].1.trim_end();
+    Some(format!(
+        "the boot killed {} user threads; the fault-relay probe expects exactly one, the job it \
+         faults on purpose: {extra:?}",
+        kills.len()
+    ))
+}
+
 /// **Milestone 342's flood verdict** (milestone 342 (the kernel and the `console` server drive one
 /// UART from two address spaces, and nothing arbitrates)): every kernel flood line on a line of its
 /// own, or, for the detached control, how many were not. `None` when no flood probe is running.
@@ -111,3 +155,6 @@ pub(super) fn flood_failure(arch: &str, raw: &Mutex<String>) -> Option<String> {
         )
     })
 }
+
+#[cfg(test)]
+mod tests;
