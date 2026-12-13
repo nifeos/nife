@@ -49,7 +49,7 @@ within the approval that allowed it. The grants are exactly a program's asks; a 
 less.
 
 The spawn path reads no `grant` line: the progenitor does not read them for the network or the
-zones, because a vouched image is endowed from its manifest (decision 339, PROPOSED). The lines stay
+zones, because a vouched image is endowed from its manifest (decision 339). The lines stay
 written, and they bound a delegated rollback.
 
 A grant whose digest names no row makes the table unreadable, as a pointer to nothing does. A

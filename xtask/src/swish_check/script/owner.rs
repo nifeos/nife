@@ -28,9 +28,9 @@ pub(super) const LINES: &[Line] = &[
     // ruling's endowment (slots 0, 1 and 2). Vouching writes a generation that lists its digest,
     // so the same bytes are now judged vouched, on the manifest note they carry (milestone 597
     // (a program carries its manifest in an ELF note)). The witness's note asks for the network,
-    // entropy and the process domain, and the vouch grants what the note asks (decision 339,
-    // proposed), so vouched it holds all three. A rollback takes the vouch away and the census is
-    // D2's again: unvouched, the note's asks grant nothing and the bytes run.
+    // entropy and the process domain, and the vouch grants what the note asks (decision 339), so
+    // vouched it holds all three. A rollback takes the vouch away and the census is D2's again:
+    // unvouched, the note's asks grant nothing and the bytes run.
     line(
         0,
         "vouch installed/unvouched",

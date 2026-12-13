@@ -267,7 +267,7 @@ fn a_std_image_is_refused_for_each_thing_its_layout_cannot_hold() {
     assert!(!image_can_carry(&Manifest { domain: true, ..ok }));
 }
 
-/// **Vouched bytes asking for the network get it** (decision 339, proposed): the digest that
+/// **Vouched bytes asking for the network get it** (decision 339): the digest that
 /// vouched covers the note, so the vouch grants what the note asks, native or `std`. Unvouched
 /// bytes that ask still run, granted nothing, since §219 says their note is not asked.
 #[test]

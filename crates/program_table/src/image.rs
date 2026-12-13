@@ -103,7 +103,7 @@ pub enum ImageRefusal {
 
 /// **What the installed-programs table says about a file's bytes**: that it does not list their
 /// digest, or that it does. Vouching grants what the bytes' note asks, the network included
-/// (decision 339, proposed). A required argument of [`image_manifest`], so a caller cannot vouch
+/// (decision 339). A required argument of [`image_manifest`], so a caller cannot vouch
 /// for bytes without saying so.
 ///
 /// Name: provisional, milestone 892 (a std program at the prompt holds the network and a
