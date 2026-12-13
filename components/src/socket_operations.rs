@@ -237,7 +237,8 @@ pub(crate) fn tcp_listen(
 /// The handshaken smoltcp socket becomes a connection in a free entry with a new badge, never the
 /// listener in place; the listener keeps its badge and port and is re-armed on a fresh socket
 /// before this returns. Returns the connection's entry, or `REPLY_ERROR` for a full table, a socket
-/// that is not a listener, or no peer within its wait bound (the request's, at most `STACK_WAIT_BOUND_MILLISECONDS`). See
+/// that is not a listener, or no peer within its wait bound (the request's, at most
+/// `STACK_WAIT_BOUND_MILLISECONDS`). See
 /// nifeos/record:notes/net/the-inbound-half.md.
 ///
 /// BUGS: the backlog is one connection deep (smoltcp has no accept queue), so a peer arriving

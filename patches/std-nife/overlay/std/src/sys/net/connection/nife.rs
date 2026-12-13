@@ -45,9 +45,9 @@
 //!   the destination header, so a datagram can go to the other thread's address. Only a program
 //!   holding the process capability (to spawn) and sharing one socket by `Arc` or `&` is exposed:
 //!   `try_clone` refuses with `Unsupported`. notes/std/net.md has the account.
-//! - **An expired connect and a refused one are one answer on the wire** (`ConnectOutcome::REFUSED`).
-//!   `connect_timeout` tells them apart by the time it waited, so a refusal that arrives after the
-//!   timeout has run reads as `TimedOut`.
+//! - **An expired connect and a refused one are one answer on the wire**
+//!   (`ConnectOutcome::REFUSED`). `connect_timeout` tells them apart by the time it waited, so a
+//!   refusal that arrives after the timeout has run reads as `TimedOut`.
 
 #![allow(dead_code)]
 
@@ -108,7 +108,8 @@ struct Slot {
     // reported source of `recv_from` since the contract's RECEIVE does not carry the datagram source.
     peer: Option<(Ipv4Addr, u16)>,
     last_dst: Option<(Ipv4Addr, u16)>,
-    /// `set_read_timeout`'s duration, sent as each `RECEIVE`'s wait bound; `None` waits the net server's own bound.
+    /// `set_read_timeout`'s duration, sent as each `RECEIVE`'s wait bound; `None` waits the net
+    /// server's own bound.
     read_timeout: Option<Duration>,
 }
 

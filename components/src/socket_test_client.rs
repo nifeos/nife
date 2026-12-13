@@ -743,10 +743,11 @@ const UNHEARD_ACCEPT_BOUND_MILLISECONDS: u32 = 1_000;
 /// **An accept nobody connects to ends at the bound it asked for.** Listen on the granted port and
 /// accept once on a NIC no host process can reach, asking for a 1 s bound
 /// ([`UNHEARD_ACCEPT_BOUND_MILLISECONDS`]): the stack's wait must end by that bound with
-/// `REPLY_ERROR`. A stack that ignored the bound would wait its own 15 s, and one whose wait
-/// ignored every deadline would hang into the watchdog, and every retry built on the stack's
-/// bound ([`ACCEPT_TRIES`], `std_exerciser`'s) would retry nothing. `OK` when refused, `0xE0C0`/`0xE0C1` if the listen or the refusal went wrong; how long
-/// it took is the kernel test's to judge. See nifeos/record:notes/net/the-test-clients.md.
+/// `REPLY_ERROR`. A stack that ignored the bound would wait its own 15 s. A wait that ignored
+/// every deadline would hang into the watchdog, and every retry built on the stack's bound
+/// ([`ACCEPT_TRIES`], `std_exerciser`'s) would retry nothing. `OK` when refused,
+/// `0xE0C0`/`0xE0C1` if the listen or the refusal went wrong; how long it took is the kernel
+/// test's to judge. See nifeos/record:notes/net/the-test-clients.md.
 ///
 /// Name: provisional, the riscv-cpu-net-flake lane, 2026-10-13 (UTC).
 fn tcp_accept_unheard() -> ! {

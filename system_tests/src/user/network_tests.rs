@@ -38,10 +38,9 @@ const NET_TEST_TCP_ACCEPT: u64 = 5;
 const NET_TEST_HTTP_PACKAGE: u64 = 6;
 #[cfg(target_arch = "aarch64")]
 const NET_TEST_TCP_ACCEPT_UNHEARD: u64 = 12;
-#[cfg(target_arch = "aarch64")]
-/// **The wait bound the unheard accept asks for**, in milliseconds. It must equal `socket_test_client`'s
-/// `UNHEARD_ACCEPT_BOUND_MILLISECONDS`, the number the client sends; this is the same duplication
-/// the request number above already carries.
+/// **The wait bound the unheard accept asks for**, in milliseconds. It must equal
+/// `socket_test_client`'s `UNHEARD_ACCEPT_BOUND_MILLISECONDS`, the number the client sends; this
+/// is the same duplication the request number above already carries.
 ///
 /// Name: provisional (lane/4820-socket-wait-bound, 2026-12-13 UTC).
 #[cfg(target_arch = "aarch64")]
