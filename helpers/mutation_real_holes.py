@@ -11,7 +11,7 @@ computes it from the census's survivor list and the triage file, so the number c
     python3 helpers/mutation_real_holes.py check [--census DATE]   # fail when they differ from a regeneration
     python3 helpers/mutation_real_holes.py --selftest              # fixtures only; script/lint
 
-Inputs are the ones helpers/mutation_inflow.py reads, under its key and rename table: the committed
+Inputs are the ones vendor/crate-workflows/helpers/mutation_ledger.py reads, under its key and rename table: the committed
 survivor list notes/project-metrics/mutation-survivors/DATE.csv.gz (default: the newest) and
 notes/project-metrics/mutation-triage.csv. Outputs: notes/project-metrics/mutation-survivor-classes.csv
 (one row per survivor key) and notes/mutation-testing/survivor-classification.md (the per-crate table).
@@ -43,12 +43,12 @@ this one.
 A survivor of a crate that is no longer a package in the tree (through the rename table) is left
 out of both outputs and counted by crate under the table. The census is a dated measurement, and
 the tree no longer holds the crate's code, which moved to its own repository or was deleted; its
-triage rows go with it (`mutation_inflow.py orphans`).
+triage rows go with it (`mutation_ledger.py orphans`).
 
 BUGS
 
 - A crate renamed without a row in the rename table reads as departed, and its survivors leave the
-  table. The left-out line names it, and `mutation_inflow.py orphans` refuses its stranded triage
+  table. The left-out line names it, and `mutation_ledger.py orphans` refuses its stranded triage
   rows.
 - The caller and harness classes of a row whose `kind` is still `unclassified` come from keywords in
   the reason (CALLER_WORDS, HARNESS_WORDS). A reason that rests on callers without one of those words
@@ -69,7 +69,10 @@ import re
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-import mutation_inflow as mi  # noqa: E402
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "vendor/crate-workflows/helpers"))
+import mutation_ledger as mi  # noqa: E402
+
+SETTINGS = mi.load_settings(pathlib.Path(__file__).resolve().parents[1] / "notes/project-metrics/mutation-ledger.toml")
 SURVIVORS = pathlib.Path("notes/project-metrics/mutation-survivors")
 TRIAGE = pathlib.Path("notes/project-metrics/mutation-triage.csv")
 RENAMES = pathlib.Path("notes/project-metrics/mutation-census-renames.csv")
@@ -152,7 +155,7 @@ def normal(reason):
 def load(census=None, root="."):
     root = pathlib.Path(root)
     chain = mi.load_renames(root / RENAMES)
-    triage = mi.read_triage(root / TRIAGE, chain)
+    triage = mi.read_triage(root / TRIAGE, chain, home=SETTINGS.home, home_forms=SETTINGS.home_forms)
     if census is None:
         path = sorted((root / SURVIVORS).glob("*.csv.gz"))[-1]
     else:
@@ -247,8 +250,8 @@ def real_holes_from_shards(dirs, root="."):
     """
     root = pathlib.Path(root)
     chain = mi.load_renames(root / RENAMES)
-    triage = mi.read_triage(root / TRIAGE, chain)
-    counts = mi.counts(mi.read_shards(dirs), chain)
+    triage = mi.read_triage(root / TRIAGE, chain, home=SETTINGS.home, home_forms=SETTINGS.home_forms)
+    counts = mi.counts(mi.read_shards(dirs, by_module=SETTINGS.by_module), chain)
     return {crate: real(c) for crate, c in per_crate(classify(counts, triage)).items()}
 
 

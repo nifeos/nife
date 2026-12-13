@@ -74,7 +74,10 @@ import sys
 import typing
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-import mutation_inflow as mi  # noqa: E402
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "vendor/crate-workflows/helpers"))
+import mutation_ledger as mi  # noqa: E402
+
+SETTINGS = mi.load_settings(pathlib.Path(__file__).resolve().parents[1] / "notes/project-metrics/mutation-ledger.toml")
 
 OUT = pathlib.Path("notes/project-metrics/mutation-shape-sites.csv")
 # The mutations whose argument one line can decide; the site reads a chain of the swapped family.
@@ -320,7 +323,7 @@ def check(census, run, sha, dirs, out=None, root=".", reader=git_show):
         for raw in p.read_text().splitlines():
             if not raw.strip():
                 continue
-            crate, function, mutation, path, line_no = mi.parse_mutant(raw)
+            crate, function, mutation, path, line_no = mi.parse_mutant(raw, by_module=SETTINGS.by_module)
             if mutation in NOISE_SHAPES:
                 col = int(re.match(r"[^:]+:(\d+):(\d+):", raw).group(2))
                 sites[(path, line_no, col)] = (mi.resolve(crate, chain_renames), function, mutation)
