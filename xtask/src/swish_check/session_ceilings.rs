@@ -1,6 +1,6 @@
 //! **The session ceilings' line in the boot transcript**: the progenitor says its ceiling table
 //! fits the pool, or halts naming the sum (nifeos/nife#4839). Kept apart from `boot.rs`, which sits
-//! at §266's file-length ceiling.
+//! near the 2,000-line ceiling §266 (a Rust source file stays under 2,000 lines) sets.
 //!
 //! Name: provisional, minted 2026-12-13 (UTC) by lane/session-ceilings.
 
