@@ -1,7 +1,11 @@
-//! **The session ledger**: one record for each root session, holding its ceiling in pages and what
-//! it has charged against it, and the boot table that gives each kind of session its ceiling.
-//! The spawn service holds the ledger for the life of the boot. This step only keeps it: no
-//! request is charged and no region moves, so every boot that ran before runs the same.
+//! **The session ledger**: one record for each root session, holding its ceiling in pages, and the
+//! boot table that gives each kind of session its ceiling. The spawn service holds the ledger for
+//! the life of the boot.
+//!
+//! What a session has charged is its arena's watermark (`moho_abi::usage::COMMITTED`), which the
+//! kernel counts: every region the session holds is split from its arena, so the service keeps no
+//! copy of a region it grants and reads the watermark at each request ([`SessionLedger::admit`]).
+//! The console's arena is the shell's budget.
 //!
 //! Rulings (2026-12-12 UTC): fork 1 A, provisional, maintainer: a build-time table in this crate,
 //! one row for each kind of session, whose sum the boot checks against the pool, with today's
@@ -16,11 +20,12 @@
 //!   J6 of nifeos/nife#4824 returns that budget to the pool. The check asks whether a graphical
 //!   session fits beside the console in what the boot leaves to sessions.
 //!
-//! J5 to J8 of nifeos/nife#4824 begin charging the ledger.
-//!
 //! # BUGS
 //! - Until J6, the console's budget is split before the remainder pool and is counted as part of
 //!   the pool, so the check promises nothing the boot does not already hold.
+//! - The watermark charges a session for a hole under a live region until the regions above it go.
+//! - Until J6 of nifeos/nife#4824, the console shell also splits jobs from its arena itself, and
+//!   those splits count against its ceiling as any other would.
 //!
 //! Name: provisional, minted 2026-12-13 (UTC) by lane/session-ceilings.
 
@@ -64,6 +69,7 @@ pub(super) struct OverPool {
 
 /// A charge that would pass the ceiling.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[cfg_attr(not(test), allow(dead_code))] // The spawn service reads it in the next commit.
 pub(super) struct AtCeiling {
     /// Pages still free under the ceiling.
     pub(super) left: u64,
@@ -74,7 +80,6 @@ pub(super) struct AtCeiling {
 #[derive(Clone, Copy, Debug)]
 struct Record {
     ceiling: u64,
-    charged: u64,
 }
 
 /// **The ledger**: a record for each [`RootSession`] the boot has, none for one it does not.
@@ -104,36 +109,21 @@ impl SessionLedger {
         self.record(session).map(|record| record.ceiling)
     }
 
-    /// What `session` has charged, `None` when this boot has no such session.
-    #[cfg_attr(not(test), allow(dead_code))] // J5 of nifeos/nife#4824 reads it.
-    pub(super) fn charged(&self, session: RootSession) -> Option<u64> {
-        self.record(session).map(|record| record.charged)
-    }
-
-    /// Charge `pages` to `session`, refusing with [`AtCeiling`] when that passes its ceiling.
-    /// A session the boot does not have has a ceiling of 0.
-    #[cfg_attr(not(test), allow(dead_code))] // J5 of nifeos/nife#4824 calls it.
-    pub(super) fn charge(&mut self, session: RootSession, pages: u64) -> Result<(), AtCeiling> {
-        let Some(record) = self.slot(session) else {
-            return Err(AtCeiling {
-                left: 0,
-                asked: pages,
-            });
-        };
-        let left = record.ceiling - record.charged;
-        if pages > left {
-            return Err(AtCeiling { left, asked: pages });
+    /// **Whether `session` may take `asked` more pages when its arena has `committed` pages
+    /// spent.** The pages left are `ceiling.saturating_sub(committed)`, and `asked` over that is
+    /// refused with both figures. A session the boot does not have has a ceiling of 0.
+    #[cfg_attr(not(test), allow(dead_code))] // The spawn service calls it in the next commit.
+    pub(super) fn admit(
+        &self,
+        session: RootSession,
+        committed: u64,
+        asked: u64,
+    ) -> Result<(), AtCeiling> {
+        let left = self.ceiling(session).unwrap_or(0).saturating_sub(committed);
+        if asked > left {
+            return Err(AtCeiling { left, asked });
         }
-        record.charged += pages;
         Ok(())
-    }
-
-    /// Return `pages` to `session`, saturating at 0.
-    #[cfg_attr(not(test), allow(dead_code))] // J5 of nifeos/nife#4824 calls it.
-    pub(super) fn release(&mut self, session: RootSession, pages: u64) {
-        if let Some(record) = self.slot(session) {
-            record.charged = record.charged.saturating_sub(pages);
-        }
     }
 }
 
@@ -166,10 +156,7 @@ pub(super) fn resolve(
             });
         };
         sum = next;
-        *ledger.slot(session) = Some(Record {
-            ceiling: pages,
-            charged: 0,
-        });
+        *ledger.slot(session) = Some(Record { ceiling: pages });
     }
     if sum > pool_pages {
         return Err(OverPool {
@@ -193,7 +180,6 @@ mod tests {
     fn the_console_only() {
         let ledger = resolve(&TABLE, 1000, false, 1000).unwrap();
         assert_eq!(ledger.ceiling(RootSession::Console), Some(1000));
-        assert_eq!(ledger.charged(RootSession::Console), Some(0));
     }
 
     #[test]
@@ -201,7 +187,6 @@ mod tests {
         let ledger = resolve(&TABLE, 1000, true, 5000).unwrap();
         assert_eq!(ledger.ceiling(RootSession::Console), Some(1000));
         assert_eq!(ledger.ceiling(RootSession::GraphicalTerminal), Some(648));
-        assert_eq!(ledger.charged(RootSession::GraphicalTerminal), Some(0));
     }
 
     #[test]
@@ -232,34 +217,44 @@ mod tests {
     }
 
     #[test]
-    fn a_charge_stops_at_the_ceiling() {
-        let mut ledger = resolve(&TABLE, 10, false, 10).unwrap();
-        assert_eq!(ledger.charge(RootSession::Console, 10), Ok(()));
-        assert_eq!(ledger.charged(RootSession::Console), Some(10));
+    fn a_request_up_to_the_ceiling_is_admitted() {
+        let ledger = resolve(&TABLE, 100, false, 100).unwrap();
+        assert_eq!(ledger.admit(RootSession::Console, 60, 40), Ok(()));
+    }
+
+    #[test]
+    fn one_page_past_the_ceiling_is_refused_with_both_figures() {
+        let ledger = resolve(&TABLE, 100, false, 100).unwrap();
         assert_eq!(
-            ledger.charge(RootSession::Console, 1),
+            ledger.admit(RootSession::Console, 60, 41),
+            Err(AtCeiling {
+                left: 40,
+                asked: 41
+            })
+        );
+    }
+
+    #[test]
+    fn a_watermark_past_the_ceiling_leaves_nothing() {
+        let ledger = resolve(&TABLE, 100, false, 100).unwrap();
+        assert_eq!(
+            ledger.admit(RootSession::Console, 120, 1),
             Err(AtCeiling { left: 0, asked: 1 })
         );
     }
 
     #[test]
-    fn a_release_returns_to_zero_and_saturates() {
-        let mut ledger = resolve(&TABLE, 10, false, 10).unwrap();
-        ledger.charge(RootSession::Console, 7).unwrap();
-        ledger.release(RootSession::Console, 7);
-        assert_eq!(ledger.charged(RootSession::Console), Some(0));
-        ledger.release(RootSession::Console, 3);
-        assert_eq!(ledger.charged(RootSession::Console), Some(0));
+    fn a_session_the_boot_does_not_have_is_refused() {
+        let ledger = resolve(&TABLE, 100, false, 100).unwrap();
+        assert_eq!(
+            ledger.admit(RootSession::GraphicalTerminal, 0, 1),
+            Err(AtCeiling { left: 0, asked: 1 })
+        );
     }
 
     #[test]
     fn a_session_the_boot_does_not_have_answers_none() {
-        let mut ledger = resolve(&TABLE, 10, false, 10).unwrap();
+        let ledger = resolve(&TABLE, 10, false, 10).unwrap();
         assert_eq!(ledger.ceiling(RootSession::GraphicalTerminal), None);
-        assert_eq!(ledger.charged(RootSession::GraphicalTerminal), None);
-        assert_eq!(
-            ledger.charge(RootSession::GraphicalTerminal, 1),
-            Err(AtCeiling { left: 0, asked: 1 })
-        );
     }
 }
