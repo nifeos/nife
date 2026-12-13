@@ -1,7 +1,7 @@
 """Replay the row-expiry rule over merged pull requests: how many would it have stopped, and why.
 
 Part 2 of the proposal nifeos/record:design/roadmap/0954-a-survivor-accepted-once-is-not-accepted-forever.md.
-The diff gate's `--base-ref` rule (helpers/mutation_diff_gate.py) fails a survivor on a changed line
+The diff gate's `--base-ref` rule (vendor/crate-workflows/helpers/mutation_ledger.py) fails a survivor on a changed line
 whose triage row the pull request did not change. Before the workflow passes that flag, this script
 measures what it would have cost.
 
@@ -34,7 +34,10 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-import mutation_inflow as mi  # noqa: E402
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "vendor/crate-workflows/helpers"))
+import mutation_ledger as mi  # noqa: E402
+
+SETTINGS = mi.load_settings(pathlib.Path(__file__).resolve().parents[1] / "notes/project-metrics/mutation-ledger.toml")
 import mutation_real_holes as rh  # noqa: E402
 import pull_request_merges  # noqa: E402
 
@@ -134,7 +137,7 @@ def merged_prs(last, rev):
 
 
 def replay(last, census, rev):
-    chain = mi.load_renames(pathlib.Path(mi.__file__).resolve().parents[1] / "notes/project-metrics/mutation-census-renames.csv")
+    chain = mi.load_renames(pathlib.Path(__file__).resolve().parents[1] / "notes/project-metrics/mutation-census-renames.csv")
     _meta, merged, _t = rh.load(census)
     by_fn = collections.defaultdict(list)
     for (crate, function, mutation), n in merged.items():
