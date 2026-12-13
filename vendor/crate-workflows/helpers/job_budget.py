@@ -1,51 +1,47 @@
 #!/usr/bin/env python3
-"""A merge-group CI job has a wall-time budget, and nothing may exceed it quietly.
+"""A CI job has a wall-time budget, and nothing may exceed it quietly.
 
-    helpers/job-budget.py check <job> <started-epoch>   # the last step of every ci.yml job
-    helpers/job-budget.py lint                          # script/lint: every job carries the check
-    helpers/job-budget.py --selftest
+    helpers/job_budget.py check <job> <started-epoch>   # the last step of the heavy jobs
+    helpers/job_budget.py lint [WORKFLOW...]            # script/lint: every job carries the check
+                                                        # (the workflows default to this template's)
+    helpers/job_budget.py --selftest
 
-Milestone 721 (each merge-group CI job has a 20-minute budget), provisional
-number. calef ruled it 2026-10-03 UTC: "I think 20 minutes is a decent target").
+Ported from nife's helpers/job-budget.py (milestone 721, calef, 2026-10-03 UTC: "I think 20
+minutes is a decent target"), with nife's workflow files swapped for this template's. A crate
+repository raises a budget with one line and a reason in its own .github/ci-job-budgets.
 
 # WHY
 
-Nothing in the tree read CI wall time. The long merge-group job went from 12 to 22 minutes in one
-merge on 2026-09-19 and stayed there; when it hit its 30-minute bound the bound was raised to 45, one
-line that cost nothing, and on 2026-09-30 the job ran into the new bound 29 times. A budget of 20
-minutes would have failed the first 22.3-minute run, about 10.5 days earlier. An absolute number
-beat a relative one (1.5 times the trailing median fires, twice does not) because a reader can
-check a number.
+The failure this guards against is nife's, measured there (2026-09-19 to 2026-09-30): a job crept
+from 12 to 22 minutes, hit a 30-minute bound 29 times, and nothing in the tree read CI wall time
+until a budget with a warning line existed. The same creep happens on a crate's `clippy` or
+`mutation` job, and nobody watches a crate repository's run list.
 
 # THE RULE
 
-- Every job in `WORKFLOWS` (`ci.yml`, `verify.yml` and `mutation-gate.yml`) that checks out the
-  tree opens with a step that records `JOB_STARTED_AT`, and closes with an `if: always()` step
-  that runs `check`.
+- Every heavy job in this template's workflows opens with a step that records `JOB_STARTED_AT`,
+  and closes with an `if: always()` step that runs `check`.
 - `check` warns at 85% of the budget (17 of 20 minutes) and fails above it. The warning never
-  changes the exit status. It was 75% until milestone 808 (every gate accounts for its time) moved it
-  to the line §254 (a gate prints what each item cost, and a job near its budget warns rather than
-  fails) ruled, so the tree has one warning line and not two: this one on every run, and the
-  tracking issue `helpers/ci_job_times.py sync` opens when a merge-group run crosses the same line.
+  changes the exit status; it is one line on the run, beside the step summary below.
 - `check` also writes the job's time against its budget to the run's step summary, when
-  `GITHUB_STEP_SUMMARY` names one, so a reader of a run starts from the number (§254, Fork 3).
+  `GITHUB_STEP_SUMMARY` names one, so a reader of a run starts from the number.
 - The budget is `BUDGET_MINUTES` unless `.github/ci-job-budgets` raises it for that job. A line there
   is `<job> <minutes> <reason>`, and a line without a reason is refused, so a budget grows only by
   saying why in the diff that grows it.
 - `timeout-minutes` is set on every job and is at most the budget plus `MARGIN_MINUTES`, so creep
-  ends a job at 25 minutes rather than burning 45 a group. A job with no `timeout-minutes` gets
-  GitHub's six hours, which is how the old bound was never a bound.
+  ends a job at 25 minutes rather than burning an hour. A job with no `timeout-minutes` gets
+  GitHub's six hours, which is how nife's old bound was never a bound.
 - A job with no `actions/checkout` has no `helpers/` to run, so it is exempt from the two steps and
-  still needs the timeout. No ci.yml job is exempt today: `gate` checks out the tree for the
-  prose-only classifier (helpers/prose_only.py) since 2026-10-05.
+  still needs the timeout.
 
 `lint` is the rung-two mechanism: a new job added without the steps fails `script/lint`, so the
 budget does not depend on anyone remembering to give the next job one.
 
 # BUGS
 
-- `ci.yml`, `verify.yml` and `mutation-gate.yml` each have a job named `gate`, so the three share
-  one budget key. All run in seconds.
+- A crate repository has no merge-group medians to tune against, so the 20-minute default and the
+  85% warning line arrive by adoption from nife, not by measurement. `.github/ci-job-budgets` in
+  the caller is where a measured correction lands.
 - The clock starts at the job's first step, so runner provisioning and image setup before it are not
   counted. That is seconds, not minutes, on hosted runners.
 - A job that hits `timeout-minutes` is killed before its last step runs, so it reports the timeout
@@ -60,14 +56,13 @@ import time
 BUDGET_MINUTES = 20
 WARN_FRACTION = 0.85
 MARGIN_MINUTES = 5
-# mutation-gate.yml joined when its one job was split into shards (it ran under a 45-minute bound
-# with a 20-minute cap on the mutant run alone, outside this rule); each shard now holds the budget.
-WORKFLOWS = [".github/workflows/ci.yml", ".github/workflows/verify.yml",
-             ".github/workflows/mutation-gate.yml"]
+WORKFLOWS = [".github/workflows/check.yml", ".github/workflows/proofs.yml",
+             ".github/workflows/weekly.yml", ".github/workflows/fuzz.yml",
+             ".github/workflows/release.yml", ".github/workflows/mutation.yml"]
 RATCHET = ".github/ci-job-budgets"
 
 START_MARK = "JOB_STARTED_AT"
-CHECK_MARK = "helpers/job-budget.py check"
+CHECK_MARK = "helpers/job_budget.py check"
 
 
 def parse_ratchet(text):
@@ -208,7 +203,7 @@ def lint_workflow(path, text, ratchet):
     return problems
 
 
-def lint(root="."):
+def lint(root=".", workflows=WORKFLOWS):
     ratchet_text = ""
     try:
         with open(os.path.join(root, RATCHET)) as f:
@@ -217,12 +212,12 @@ def lint(root="."):
         pass
     ratchet, problems = parse_ratchet(ratchet_text)
     seen = set()
-    for wf in WORKFLOWS:
+    for wf in workflows:
         with open(os.path.join(root, wf)) as f:
             text = f.read()
         seen |= set(jobs_of(text))
         problems += lint_workflow(wf, text, ratchet)
-    problems += ["%s: %s names no job in %s" % (RATCHET, j, ", ".join(WORKFLOWS))
+    problems += ["%s: %s names no job in %s" % (RATCHET, j, ", ".join(workflows))
                  for j in ratchet if j not in seen]
     return problems
 
@@ -241,7 +236,7 @@ jobs:
       # a trailing comment
       - name: budget
         if: always()
-        run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+        run: python3 .crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
   gate:
     runs-on: x
     timeout-minutes: 10
@@ -297,6 +292,21 @@ def selftest():
     expect("timeout missing", len(lint_workflow("f", bad, {})), 1)
     expect("gate with no checkout is exempt from the steps", [p for p in lint_workflow("f", GOOD, {}) if "gate" in p], [])
 
+    # lint() reads the workflows it is given, not only this template's.
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        other = os.path.join(tmp, ".github", "workflows", "other.yml")
+        os.makedirs(os.path.dirname(other))
+        with open(other, "w") as f:
+            f.write(GOOD)
+        expect("other workflow, good", lint(tmp, [".github/workflows/other.yml"]), [])
+        no_budget = GOOD.replace(
+            "      # a trailing comment\n      - name: budget\n        if: always()\n"
+            '        run: python3 .crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"\n', "")
+        with open(other, "w") as f:
+            f.write(no_budget)
+        expect("other workflow, no budget step", bool(lint(tmp, [".github/workflows/other.yml"])), True)
+
     print("job-budget selftest: %s" % ("ok" if ok else "FAILED"))
     return 0 if ok else 1
 
@@ -321,8 +331,8 @@ def main(argv):
         print(msg)
         write_summary(argv[2], int(argv[3]), now, ratchet)
         return code
-    if argv[1:] == ["lint"]:
-        problems = lint()
+    if argv[1:2] == ["lint"]:
+        problems = lint(workflows=argv[2:] or WORKFLOWS)
         for p in problems:
             print("job-budget: " + p, file=sys.stderr)
         return 1 if problems else 0
