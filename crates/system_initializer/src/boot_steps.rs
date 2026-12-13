@@ -1756,43 +1756,17 @@ fn announce_remainder_pool(window: &OutputWindow, root_pages: i64, pool_pages: i
 
 /// **Check the boot ceiling table against the pool, and keep the ledger.** The pool is the
 /// remainder pool plus the console's budget (`shell_budget_pages`; J6 of nifeos/nife#4824 returns
-/// that budget to the pool). Halts through [`refusal_console::say`] when the sum of the ceilings
-/// exceeds it, as [`refuse_short_root`] does; otherwise says the ceilings on `window` and returns
-/// the ledger for the spawn service.
+/// that budget to the pool). Says the ceilings on `window` and returns the ledger for the spawn
+/// service; when their sum exceeds the pool, says so on `window` and halts. It does not use
+/// [`refusal_console::say`]: `start_keystroke_sources` has deleted the UARTs by now, so that
+/// would be silent here.
 #[inline(never)]
 pub(super) fn check_session_ceilings(
-    w: &Wiring,
     window: &OutputWindow,
     shell_budget_pages: u64,
     graphical: bool,
     remainder_pool: Option<u64>,
 ) -> SessionLedger {
-    let pool_pages = remainder_pool.map_or(0, |pool| {
-        usage(pool, moho_abi::usage::SIZE_PAGES).max(0) as u64
-    });
-    let pool = shell_budget_pages.saturating_add(pool_pages);
-    let ledger = match resolve(&ROOT_CEILINGS, shell_budget_pages, graphical, pool) {
-        Ok(ledger) => ledger,
-        Err(OverPool { ceilings, pool }) => {
-            let mut ceilings_text = [0u8; 20];
-            let mut pool_text = [0u8; 20];
-            let ceilings_len = render_decimal(ceilings, &mut ceilings_text);
-            let pool_len = render_decimal(pool, &mut pool_text);
-            refusal_console::say(
-                w.g,
-                w.serial_console_shape,
-                &[
-                    "\r\n  progenitor: the session ceilings add up to ",
-                    core::str::from_utf8(&ceilings_text[..ceilings_len]).unwrap_or("?"),
-                    " pages, more than the ",
-                    core::str::from_utf8(&pool_text[..pool_len]).unwrap_or("?"),
-                    "-page pool;\r\n  halting rather than promise memory the machine does not \
-                     have.\r\n",
-                ],
-            );
-            fail()
-        }
-    };
     fn put(line: &mut [u8; SENTENCE], at: &mut usize, bytes: &[u8]) {
         line[*at..*at + bytes.len()].copy_from_slice(bytes);
         *at += bytes.len();
@@ -1800,6 +1774,32 @@ pub(super) fn check_session_ceilings(
     fn number(line: &mut [u8; SENTENCE], at: &mut usize, value: u64) {
         *at += render_decimal(value, &mut line[*at..]);
     }
+    let pool_pages = remainder_pool.map_or(0, |pool| {
+        usage(pool, moho_abi::usage::SIZE_PAGES).max(0) as u64
+    });
+    let pool = shell_budget_pages.saturating_add(pool_pages);
+    let ledger = match resolve(&ROOT_CEILINGS, shell_budget_pages, graphical, pool) {
+        Ok(ledger) => ledger,
+        Err(OverPool { ceilings, pool }) => {
+            let mut line = [0u8; SENTENCE];
+            let mut at = 0;
+            put(
+                &mut line,
+                &mut at,
+                b"progenitor: the session ceilings add up to ",
+            );
+            number(&mut line, &mut at, ceilings);
+            put(&mut line, &mut at, b" pages, more than the ");
+            number(&mut line, &mut at, pool);
+            put(
+                &mut line,
+                &mut at,
+                b"-page pool; halting rather than promise memory the machine does not have.\n",
+            );
+            window.announce(&line[..at]);
+            fail()
+        }
+    };
     let mut line = [0u8; SENTENCE];
     let mut at = 0;
     put(

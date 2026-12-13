@@ -169,7 +169,7 @@ pub fn boot(
 
     let (kept, window) = give_away_budget(&w, shell.tcb, login.run_unvouched);
     let session_ledger =
-        check_session_ceilings(&w, &window, budget_pages, graphical, kept.remainder_pool);
+        check_session_ceilings(&window, budget_pages, graphical, kept.remainder_pool);
     print_self_test(&window, &self_test);
     tree.refusals.announce(&window);
     announce_outcomes(&window, &w, &spawnable, p.fs_scoped, &devices.entropy);
