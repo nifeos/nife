@@ -5,6 +5,7 @@ as their enforcement and no gate built, and the budget slipped twice on 2026-09-
 checked it: a lane moved facts into notes already over the cap and each note grew. This is the gate.
 
     python3 helpers/prose_ratchet.py --appendices     # what script/lint runs: only the orphan check
+    python3 helpers/prose_ratchet.py --documents      # what script/lint runs: the document list, NUL-separated
     python3 helpers/prose_ratchet.py --check          # every measure below, and the orphan check
     python3 helpers/prose_ratchet.py --report PATH..  # one document's measures, and why
     python3 helpers/prose_ratchet.py --bank           # lower the passive baseline to the tree; never raises
@@ -1282,6 +1283,12 @@ def appendices(paths=None):
     return 0
 
 
+def document_list(paths=None):
+    """`--documents`: `documents()` over the tracked tree (or `paths`, for the selftest), sorted,
+    as the bytes script/lint hands to xargs -0: each path ends in a NUL byte."""
+    return ''.join(f'{d}\0' for d in sorted(documents(tracked() if paths is None else paths)))
+
+
 def bank_passive(initialize=False):
     """Write the passive baseline. `initialize` writes every document over the limit, once; otherwise
     each row falls to the document's count, a row at or under the limit goes, and none is added."""
@@ -1482,6 +1489,9 @@ def selftest():
             failed.append('--appendices: an unlinked appendix must exit 1 and be named on stderr')
         if code2 != 0 or out2 != 'prose ratchet: every appendix linked\n' or err2:
             failed.append('--appendices: a linked appendix must exit 0 and print the one line')
+    # `--documents` lists the parent and its appendix, NUL-separated and sorted.
+    if document_list({'notes/x.md', 'notes/x/a.md', 'notes/other/b.md'}) != 'notes/x.md\0notes/x/a.md\0':
+        failed.append('--documents: a note and its appendix are both documents, NUL-terminated and sorted')
     grant = '<!-- prose-budget: exception. 1,234 words against a 3,000-word cap. 2026-09-24. Reason: x -->'
     if granted_words(grant) != 1234 or granted_words('`' + grant + '`') is not None:
         failed.append('the marker\'s granted word count')
@@ -1558,6 +1568,9 @@ def main(argv):
         return 0
     if argv[0] == '--appendices':
         return appendices()
+    if argv[0] == '--documents':
+        sys.stdout.write(document_list())
+        return 0
     if argv[0] == '--report':
         for path in argv[1:]:
             m = measured(path, open(path).read())

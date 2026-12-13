@@ -55,16 +55,10 @@ cd "$(dirname "$0")/.."
 # Read by more than one section, so it is set here: each section runs in a shell of its own.
 lint_root="$(git rev-parse --show-toplevel)"
 
-# The documents the prose rules read (§212 and §213), NUL-separated, as a pathspec: AGENTS.md, the
-# Markdown directly in each directory helpers/prose_ratchet.py's PROSE_DIRS names, and the two
-# appendix directories its documents() finds today (an appendix is a file under X/ beside X.md). The
-# list from this pathspec equals the list from documents(); an appendix directory added later is
-# named here in the change that adds it. Read by the prose section and the ratchet section.
+# The documents the prose rules read (§212 and §213), NUL-separated: the list is helpers/prose_ratchet.py's
+# own documents(), so the scope has one source. Read by the prose section and the ratchet section.
 prose_documents() {
-    git ls-files -z -- AGENTS.md ':(glob)briefs/*.md' ':(glob)design/*.md' \
-        ':(glob)design/decisions/*.md' ':(glob)design/roadmap/*.md' \
-        ':(glob)design/roadmap/proposals/*.md' ':(glob)notes/*.md' ':(glob)notes/coes/*.md' \
-        ':(glob)notes/globally-unique-id-partition-table/*.md' ':(glob)notes/video-terminal/*.md'
+    python3 helpers/prose_ratchet.py --documents
 }
 
 # The host pass excludes every crate that cannot compile for the host: `user_mode_runtime` (the EL0 system call
