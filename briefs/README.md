@@ -10,8 +10,8 @@ what a brief is for, not a concession to a weaker reader.
 
 ## A brief is for every reader, whatever its model
 
-A brief is not reserved for a cheaper model or for work a gate can check. calef, 2026-09-23:
-*"Why are the briefs reserved for just the low powered agents?"*
+A brief is not reserved for a cheaper model or for work a gate can check. Ruled 2026-09-23: briefs are
+for every agent, not only the low-powered ones.
 
 The evidence is [`notes/effort-levels.md`](https://github.com/nifeos/record/blob/main/notes/effort-levels.md): five
 `--effort` levels, twenty runs, one real query against this repository. Correctness was explained
@@ -31,9 +31,9 @@ any. `briefs/gate-a-lane.md` holds them for that reason, not because of anything
 
 On 2026-09-22 a delegated rebase cost $0.055, was correct first time, needed no redo, and
 replaced about thirteen of a maintainer's tool calls with four. It worked for one reason: the
-brief encoded judgement that had already been made. Take `main`'s baselines, never hand-merge
+brief encoded judgment that had already been made. Take `main`'s baselines, never hand-merge
 them, accept the retired index's deletion, and stop rather than guess at anything else. Following
-that is lookup, not judgement, and a brief is what turns judgement into something lookup can execute,
+that is lookup, not judgment, and a brief is what turns judgment into something lookup can execute,
 whoever or whatever is doing the looking up.
 
 Written from memory each time, a brief loses a clause a month, and the clause it loses is the one
@@ -58,7 +58,7 @@ half-hour run is spent on them. `briefs/gate-a-lane.md` has the order and the tr
 Work that recurs, whose failure modes are already known, and whose correctness a gate can check.
 Rebases, triage, sweeps, the boilerplate every lane's gating step repeats. Not a one-off design
 question, not prose a reader will trust on its own authority, not anything touching the system call
-surface or a wire format. Those stay judgement calls made fresh, by whoever is making them, because
+surface or a wire format. Those stay judgment calls made fresh, by whoever is making them, because
 no brief can encode a decision that has not been made yet.
 
 Whether the *executor* is a rented open-weight model or the session's own frontier model is a
@@ -105,5 +105,5 @@ new. The rebase brief is the worked example.
   never having delegated it. One sample so far, and it needed no redo.
 - [`notes/effort-levels.md`](https://github.com/nifeos/record/blob/main/notes/effort-levels.md) measured one task shape, a bounded read-only grep-and-tabulate query,
   and says nothing yet about whether a brief's payoff holds for a multi-step edit or a genuinely
-  ambiguous judgement call rather than an ambiguous instruction. Cited above as the best evidence
-  available, not as a settled generalisation.
+  ambiguous judgment call rather than an ambiguous instruction. Cited above as the best evidence
+  available, not as a settled generalization.

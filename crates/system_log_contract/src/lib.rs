@@ -14,7 +14,7 @@
 //! - Badges are 32 bits here, and the kernel's are 64: [`control::badge_fits`] refuses the rest.
 //! - A name is at most [`control::NAME_MAXIMUM`] bytes, and a longer one is cut at registration.
 //!
-//! Name: ratified 2026-10-18 (calef): "Yes". A wire contract for the system log.
+//! Name: ratified 2026-10-18. A wire contract for the system log.
 
 #![no_std]
 

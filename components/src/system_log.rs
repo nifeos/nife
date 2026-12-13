@@ -18,7 +18,7 @@
 //!   `crates/system_log` lends 250-byte lines); a ninth writer mid-line runs on the host only.
 //! - The flush deadline is the first forwarded line's, not the waiting line's ([`drain`]).
 //!
-//! Name: ratified 2026-10-06 (calef, "`system_log` ratified.", in conversation). §242 calls it "the
+//! Name: ratified 2026-10-06. §242 calls it "the
 //! log service"; the crate and program share `system_log` so a reader finds both with one grep.
 //! `starlog` was considered and deferred, not refused: an identity name fits the command people
 //! type to read the log, which does not exist yet, rather than the service.

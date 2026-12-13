@@ -29,7 +29,7 @@ that code line ends the run around it, so a table whose every row carries `// 0x
 block at all. Every tracked `.rs` file outside `vendor/`, plus untracked ones, so a lane's new file
 is judged before its first commit. A block of 40 lines is allowed; 41 is over.
 
-**The cap: 40 lines**, calef's "about 40" read off the measured distribution rather than chosen
+**The cap: 40 lines**, the ruled "about 40" read off the measured distribution rather than chosen
 before it. Measured 2026-10-09 (UTC) at `2d59ddde1` with the note's method, which counts a trailing
 comment as a one-line block: 28,950 blocks, median 2 lines, mean 4.77. Blocks over 40 hold
 19.8% of comment lines (the note, one day earlier, measured 20%); over 30 holds 24.5% and over 50

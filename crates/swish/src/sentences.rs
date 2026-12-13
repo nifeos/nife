@@ -166,9 +166,6 @@ pub fn image_refusal_sentence(r: program_table::ImageRefusal) -> &'static [u8] {
         program_table::ImageRefusal::ExceedsVouch => {
             b"  refused: nobody vouched for those bytes, and their manifest asks the line for more than unvouched bytes may hold\n"
         }
-        program_table::ImageRefusal::NetworkNotGranted => {
-            b"  refused: its manifest asks for the network, and no owner's grant of the network is recorded for it among the installed programs\n"
-        }
     }
 }
 

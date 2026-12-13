@@ -39,7 +39,7 @@ macro_rules! programs {
         /// Computed from the declarations, so it cannot be forgotten; until milestone 150 it was a
         /// literal a person widened, and forgetting to was the one edit nothing caught.
         ///
-        /// Name: ratified 2026-10-18 (calef: "Yes"), with [`Program`].
+        /// Name: ratified 2026-10-18, with [`Program`].
         pub const PROGRAM_COUNT: usize = one_past_highest(&[$($id),*]);
 
         const _: () = assert!(all_distinct_ids(&[$($id),*]), "two programs share a wire id");
@@ -163,7 +163,7 @@ programs! {
     /// speaks the type, not the name. A name that does not resolve is [`Error::NoSuchProgram`](crate::Error::NoSuchProgram), the
     /// "there is nothing there to name" shape of no-ambient-authority applied to programs themselves.
     ///
-    /// Name: ratified 2026-10-18 (calef: "Yes"), with `PROGRAM_COUNT` and `Endowment::program`.
+    /// Name: ratified 2026-10-18, with `PROGRAM_COUNT` and `Endowment::program`.
     pub enum Program {
         /// Squares its integer argument and reports the answer. Needs no memory grant.
         LeastAuthorityDemo { id: 0, name: "least_authority_demo" },

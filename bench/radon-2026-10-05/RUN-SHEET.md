@@ -178,7 +178,7 @@ LC_ALL=C grep -a 'site=reap' boot[67]-*.log | grep 'tasks=4 '                   
 ## After
 
 - Results go to `notes/job-mix/null-system-call-under-load.md` (761) and 766's roadmap block, and both
-  verdicts to fatal risk 4's line, whose colour is calef's.
+  verdicts to fatal risk 4's line, whose color is calef's.
 - Commit the cleaned logs, the netboot logs, `payloads.sha256` and `unaligned.patch` with the
   results; the `raw-*` logs need not be.
 - Then prune both worktrees (`radon-2026-10-05`, `radon-2026-10-05-unaligned`); neither holds code

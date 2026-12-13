@@ -1,0 +1,10 @@
+# Read by vendor/crate-workflows/helpers/mutation_ledger.py, through every subcommand's --settings.
+# The paths are relative to the repository root, where each caller runs it.
+triage = "notes/project-metrics/mutation-triage.csv"
+renames = "notes/project-metrics/mutation-census-renames.csv"
+survivors = "notes/project-metrics/mutation-survivors"
+carried = "notes/project-metrics/mutation-rowless-survivors.csv"
+baseline = "notes/project-metrics/mutation-triage-baseline.txt"
+by_module = ["driver_process_contract"]
+home = '^(?:milestone \d+|proposal [a-z0-9][a-z0-9-]*|BUGS \S+)$'
+home_forms = "`milestone N`, `proposal SLUG` or `BUGS PATH`"

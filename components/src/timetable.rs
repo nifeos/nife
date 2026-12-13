@@ -487,12 +487,9 @@ fn load_current(p: &Installed) -> Option<(static_elf::Elf<'static>, moho_abi::gr
         None => None,
         Some(d) => Some(capability_manifest_note::decode(d).ok()?),
     };
-    // Vouched: the live generation named these bytes, so they get what they declare, exactly as
-    // the progenitor endows an installed program run at the prompt. No network: a timetable endows
-    // none (`timetable::schedulable`), whatever the owner granted at the prompt.
-    let m =
-        program_table::image_manifest(declared, program_table::Vouch::Vouched { network: false })
-            .ok()?;
+    // Vouched, so they get what they declare; `timetable::schedulable` refuses the network, entropy
+    // and configuration whatever the note asks.
+    let m = program_table::image_manifest(declared, program_table::Vouch::Vouched).ok()?;
     timetable::schedulable(&m).then_some((elf, m))
 }
 

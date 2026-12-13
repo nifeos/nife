@@ -241,7 +241,7 @@ pub mod supervisor {
     pub const CHILD_DISPLAY_TERMINAL: u64 = 1;
     /// Lender → supervisor, a `SEND_CAPABILITY` on the swap endpoint carrying a `MemoryRegion` split
     /// from the machine's swap reserve ([`SWAP_RESERVE_PAGES`]), lent for the
-    /// next `SWAP` of [`CHILD_DISPLAY_TERMINAL`] (calef's ruling "D", 2026-10-19 UTC), with
+    /// next `SWAP` of [`CHILD_DISPLAY_TERMINAL`] (ruled D, 2026-10-19 UTC), with
     /// `GRANT`, because the replacement's map budget is split from it and delegated. The
     /// supervisor deletes its capability before it answers that `SWAP`, and the lender then
     /// `DESTROY`s the region, which revokes whatever was left mapped from it.
@@ -249,7 +249,7 @@ pub mod supervisor {
     /// Name: provisional, minted 2026-10-19 (UTC) by the lane for milestone 23.
     pub const LEND: u64 = 3;
     /// The machine's swap reserve, in pages (milestone 23 (a capability-routed component OS with
-    /// live replacement); calef's ruling "D" of 2026-10-19 (UTC)).
+    /// live replacement); ruled D 2026-10-19 (UTC)).
     ///
     /// Sized to the largest swappable instance plus its handoff, and held to
     /// `video_terminal::component::SWAP_PAGES` by `terminal_supervisor` at compile time. It sits

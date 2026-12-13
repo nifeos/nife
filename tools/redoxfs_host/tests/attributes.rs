@@ -1,7 +1,7 @@
 //! **The attribute half of the recovery witness** (milestone 57 (partitioning and formatting a real
 //! drive, and extended attributes)): metadata written by the FS server on one side, back on a real
-//! host file on the other. It answers calef's test of a backup, *if I am struggling to get the data
-//! off, the backup has failed at its job*, for the attributes a Time Machine sparsebundle keeps
+//! host file on the other. It answers the ruled test of a backup (a backup that cannot get the data
+//! off has failed at its job), for the attributes a Time Machine sparsebundle keeps
 //! Apple metadata in.
 //!
 //! The fixture is written by `redoxfs_server::Server`, the board's sans-IO core, never by a second

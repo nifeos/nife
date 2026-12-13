@@ -29,7 +29,7 @@ use super::*;
 ///
 /// Falsification: replayable `xtask/falsifications/swish_check.boot.swish_check_leg.patch`
 pub(super) fn swish_check_leg(arch: &str) -> bool {
-    // **Where the graphical launch rides** (2026-10-03 UTC, calef's ruling folding the
+    // **Where the graphical launch rides** (2026-10-03 UTC, the ruling folding the
     // `swish-check-graphical` job in; milestone 632 (graphics on demand)). `graphical_terminal` is a
     // plain spawn the shell waits on, so the launches are the last lines a boot is typed. The first boot
     // therefore stays GPU-less, which is what lets its `graphical_terminal` line require the

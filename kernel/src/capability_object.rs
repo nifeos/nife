@@ -630,8 +630,8 @@ pub fn notification_capability(id: crate::sched::NotificationId, rights: Rights)
 
 /// **The one reboot capability** (milestone 805), for the boot that grants it to the progenitor.
 ///
-/// Name: ratified 2026-10-06 (calef, #1783: "I don't think we should abbreviate capability as
-/// cap."), from `reboot_cap`.
+/// Name: ratified 2026-10-06 (#1783: capability is not abbreviated as
+/// cap), from `reboot_cap`.
 pub fn reboot_capability(rights: Rights) -> Capability {
     Capability::new(Object::Reboot, rights)
 }

@@ -57,7 +57,7 @@ BUGS
 
 - The function check is a declaration check, not a mutant check. It cannot see cargo-mutants'
   population: a function that exists but compiles into no test build passes here. The weekly
-  census and the diff gate (helpers/mutation_diff_gate.py) see the real population.
+  census and the diff gate (vendor/crate-workflows/helpers/mutation_ledger.py) see the real population.
 - `fn`, type and `const` names are searched in the file's raw text, comments included, so a
   comment that keeps a name can keep a stale entry green. The window is the whole file, with no
   module or cfg awareness: a `fn` of the entry's name inside a nested or `#[cfg]`-gated inline

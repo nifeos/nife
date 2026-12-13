@@ -89,7 +89,7 @@ const SCREEN_BIT: u64 = 1 << 37;
 /// it cannot delegate what a caretaker needs; it says what the grant is, and the progenitor builds
 /// the rest, copying the page into one from the job's region for [`IMAGE_BIT`]'s reason.
 ///
-/// Name: ratified 2026-10-18 (calef: "Approve the family").
+/// Name: ratified 2026-10-18.
 const DIRECTORY_GRANT_BIT: u64 = 1 << 36;
 
 /// **A second directory grant follows, for the same confined program** (milestone 154,
@@ -101,7 +101,7 @@ const DIRECTORY_GRANT_BIT: u64 = 1 << 36;
 /// and the progenitor does not decode it**: no manifest declares two directory operands
 /// (`nifeos/record:notes/two-trees.md`'s BUGS).
 ///
-/// Name: ratified 2026-10-18 (calef: "Approve the family").
+/// Name: ratified 2026-10-18.
 const SECOND_DIRECTORY_GRANT_BIT: u64 = 1 << 38;
 
 /// **The executable's bytes follow, as page frames the caller owns** (DECISIONS §219 option D,
@@ -159,7 +159,7 @@ const RUN_UNVOUCHED_BIT: u64 = 1 << 41;
 /// `std_runtime_contract::ARGS_SLOT` and mapped read-only at `ARGS_PAGE`: the bytes carry no
 /// authority. A program not on the `std` layout has the frame taken and dropped.
 ///
-/// Name: ratified 2026-10-18 (calef: "Approve the family").
+/// Name: ratified 2026-10-18.
 const PROGRAM_ARGUMENTS_BIT: u64 = 1 << 42;
 /// **The machine statistics page follows as one `SEND_CAPABILITY`, after every other delegated
 /// capability but [`LEDGER_BIT`]'s** (milestone 126 (the `procps` package), DECISIONS §225 (`free` sees the machine and
@@ -271,8 +271,8 @@ const _: () = assert!(SHELL_GPU_SLOT + 6 < RUN_UNVOUCHED_SLOT);
 
 /// **Where the boot shell holds its second mounted tree** (milestone 154's mechanism, milestone 834
 /// (ioping on nife and Linux)'s use): the disk tree's endpoint, `WRITE` and no `GRANT`, the
-/// read-only and uncached view of the NVMe disk calef ruled for the prompt (2026-10-18 21:36 UTC,
-/// "Yes, read-only at prompt"). Empty on a machine with no NVMe disk, which the shell's `_start`
+/// read-only and uncached view of the NVMe disk ruled for the prompt (2026-10-18 21:36 UTC:
+/// read-only at the prompt). Empty on a machine with no NVMe disk, which the shell's `_start`
 /// probe tells apart. Below the graphical block, so `caps`'s census runs from the configuration
 /// page (21) straight to 62.
 ///
@@ -506,8 +506,8 @@ pub enum ActivationStatus {
     /// and nothing was written. Provisional.
     NotServedHere = 14,
     /// **A removal or a rollback would undo a row another package manager installed**
-    /// (`installed_programs::can_edit`; calef's ruling of 2026-10-06 on milestone 809: a manager
-    /// "refuses to remove or roll back a row it did not install"). Nothing was written.
+    /// (`installed_programs::can_edit`; the ruling of 2026-10-06 on milestone 809: a manager
+    /// refuses to remove or roll back a row it did not install). Nothing was written.
     /// Provisional.
     NotYours = 15,
     /// **The approval does not allow this** (milestone 911 (scripted installs grant only what the
@@ -1036,7 +1036,7 @@ pub fn program_id(w0: u64) -> u64 {
 
 /// The integer argument from a received request (word 1).
 ///
-/// Name: ratified 2026-10-18 (calef: "Approve the family").
+/// Name: ratified 2026-10-18.
 pub fn program_argument(w1: u64) -> u64 {
     w1
 }
@@ -1044,7 +1044,7 @@ pub fn program_argument(w1: u64) -> u64 {
 /// The memory-grant page count from a received request (word 2). Non-zero means one delegated
 /// untyped capability follows the interrupt caps (if any) over `SEND_CAPABILITY` / `RECEIVE_CAPABILITY`.
 ///
-/// Name: ratified 2026-10-18 (calef: "Approve the family").
+/// Name: ratified 2026-10-18.
 pub fn memory_grant_pages(w2: u64) -> u64 {
     w2 & 0xffff_ffff
 }
@@ -1084,7 +1084,7 @@ pub const SPAWN_FAILED: u64 = u64::MAX;
 pub const JOB_FAULTED: u64 = u64::MAX - 1;
 
 /// **The badge on `job_undertaker`'s copy of the spawn endpoint** (milestone 685 (a job is finished
-/// when its memory is back), option A, ruled by calef 2026-10-06 UTC: "A looks right."). A message
+/// when its memory is back), option A, ruled 2026-10-06 UTC). A message
 /// on the spawn endpoint carrying this badge is a [`reaped`] message, never a request. Only the
 /// copy the progenitor minted can carry it, since the shell's is unbadged `WRITE` and `BADGE`
 /// needs `GRANT`; the kernel delivers the badge on every receive, so each one is checked.
@@ -1235,7 +1235,7 @@ pub const SPAWN_REFUSED_BY_MANIFEST: u64 = u64::MAX - 3;
 /// one's drivers gets [`SPAWN_DISPLAY_BUSY`]. Four below
 /// `u64::MAX`, for [`JOB_FAULTED`]'s reason.
 ///
-/// Mechanism: ruled 2026-10-04 (UTC, calef): the shell learns "no display" from this result word,
+/// Mechanism: ruled 2026-10-04 (UTC): the shell learns "no display" from this result word,
 /// not from a fact it is told at `_start`. Name: provisional (milestone 715, 2026-10-03); the
 /// ruling covered the mechanism only.
 pub const SPAWN_NO_DISPLAY: u64 = u64::MAX - 4;

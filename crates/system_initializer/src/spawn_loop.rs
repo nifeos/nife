@@ -1715,7 +1715,7 @@ impl Service<'_> {
 
     /// **The resolver badges job `label` is placed**, and whether one it should hold could not be
     /// granted (milestone 892): the table's one zone for a program in it, or an installed image's
-    /// granted zones, each asked for by its note (`granted_zones`), at most one per resolver slot.
+    /// zones, each its note asks for, at most one per resolver slot.
     fn resolvers_for(
         &mut self,
         req: &Request,
@@ -1729,7 +1729,7 @@ impl Service<'_> {
             out[0] = copy;
             return (out, failed);
         }
-        let (Some(digest), Some(program)) = (job.image_digest, program) else {
+        let (Some(_), Some(program)) = (job.image_digest, program) else {
             return (out, false);
         };
         let Ok(Some(note)) = program.note(
@@ -1741,18 +1741,19 @@ impl Service<'_> {
         let Ok(asked) = capability_manifest_note::zones(note) else {
             return (out, false);
         };
-        let (fs, budgets) = (self.c.fs, (self.c.own_ut, self.c.table_generations));
-        let (spawn, fs_mapped) = (&mut self.spawn, &mut self.fs_mapped);
         let (mut n, mut failed) = (0, false);
-        granted_zones((fs, budgets, fs_mapped), &digest, asked, |zone| {
+        for zone in asked.iter() {
             if failed || n == out.len() {
-                return;
+                break;
             }
-            let (copy, f) = spawn.resolver_for(label, Some(zone));
+            let Ok(zone) = core::str::from_utf8(zone) else {
+                continue;
+            };
+            let (copy, f) = self.spawn.resolver_for(label, Some(zone));
             out[n] = copy;
             n += 1;
             failed |= f;
-        });
+        }
         (out, failed)
     }
 

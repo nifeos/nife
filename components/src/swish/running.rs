@@ -485,25 +485,6 @@ fn plan_image(nav: &mut Nav, spec: ParsedInvocation) -> Option<PlannedImage> {
         ));
         return None;
     }
-    // **A note that asks for the network is judged on the vouch before anything is sent** (milestone
-    // 892): vouched bytes with no `grant` line for it are refused it, which the progenitor would
-    // answer only as `SPAWN_REFUSED_BY_MANIFEST`, so the shell hashes the file as `caps` does and
-    // says which grant is missing. Only such notes pay for the hash; the progenitor still judges its own copy.
-    if m.network {
-        let vouch = super::capabilities::file_digest(t, handle, size)
-            .and_then(|d| super::capabilities::live_generation_listing(nav, &d))
-            .map_or(program_table::Vouch::Unvouched, |v| {
-                program_table::Vouch::Vouched {
-                    network: v.network_granted,
-                }
-            });
-        if let Err(r) = program_table::image_manifest(declared, vouch) {
-            nav.close(handle);
-            refused();
-            print(swish::image_refusal_sentence(r));
-            return None;
-        }
-    }
     // **Expanded, or designated, once the note says which** (milestone 205): bytes that hear words
     // have their words designated rather than their patterns expanded, and only the note says
     // whether these do.
