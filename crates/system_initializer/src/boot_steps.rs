@@ -165,6 +165,9 @@ pub(super) struct Kept {
     pub(super) own_ut: u64,
     pub(super) jobs_ut: u64,
     pub(super) table_generations: u64,
+    /// **The console session's arena**: the progenitor's copy of the shell's budget (fork 3 A of
+    /// nifeos/nife#4824), which the spawn service splits each console job's region from.
+    pub(super) console_arena: u64,
     /// Every page of the root that nothing above took, or `None` when nothing was left.
     pub(super) remainder_pool: Option<u64>,
 }
@@ -1102,7 +1105,8 @@ pub(super) fn build_shell(
             ..ChildEndowment::new(Retention::Nothing)
         },
     ));
-    capability_delete(sh_budget); // our copy; the shell holds its own now
+    // Our copy stays: it is the console session's arena (nifeos/nife#4824 J5, fork 3 A), and the
+    // spawn service splits each job's region from it.
     if let Some(zero) = sh_window {
         capability_delete(zero.page); // the slice was only the means; the shell holds the mapping
     }
@@ -1113,7 +1117,32 @@ pub(super) fn build_shell(
         moho_abi::rights::READ,
         moho_abi::grant::SHELL_CONFIGURATION_SLOT,
     ));
+    place_wake_notification(ut, shell.tcb);
     (shell, sh_clock_slot)
+}
+
+/// **Bind a notification to the shell's thread and place it at
+/// [`spawn_protocol::SHELL_WAKE_SLOT`]** (nifeos/nife#4774, ruled 2026-12-12 (UTC)), before the
+/// shell starts: `BIND` takes `WRITE` on the thread, which we hold until `start_child` and the shell
+/// is never given. The shell arms a timer on it while it waits for an isolated child, so that
+/// receive ends every ten milliseconds and it can read the `^C` count; milestone 103 (the
+/// interrupt watch stops spinning) replaces the timer with the terminal's own signal. A boot that
+/// cannot make or bind one leaves the slot empty, and the shell's wait has no bound, as before.
+fn place_wake_notification(region: u64, shell_thread: u64) {
+    let Ok(wake) = retype_into_kernel_object_from(region, moho_abi::object_type::NOTIFICATION)
+    else {
+        return;
+    };
+    if user_mode_runtime::notification_bind(wake, shell_thread) == 0 {
+        // `READ` to drain it once the wait is over, `WRITE` to arm a timer on it.
+        let _ = place_at(
+            shell_thread,
+            wake,
+            moho_abi::rights::READ | moho_abi::rights::WRITE,
+            spawn_protocol::SHELL_WAKE_SLOT,
+        );
+    }
+    capability_delete(wake); // the shell's copy, and the binding, keep it
 }
 
 /// Hand the shell the machine statistics page (`READ | GRANT`, when [`GRANT_MACHINE_PAGE`]
@@ -1595,6 +1624,7 @@ pub(super) fn give_away_budget(
     w: &Wiring,
     shell_tcb: u64,
     run_unvouched: Option<u64>,
+    console_arena: u64,
 ) -> (Kept, OutputWindow) {
     let ut = w.ut;
     let run_unvouched = run_unvouched.unwrap_or_else(|| {
@@ -1652,6 +1682,7 @@ pub(super) fn give_away_budget(
         own_ut,
         jobs_ut,
         table_generations,
+        console_arena,
         remainder_pool,
     };
     (kept, window)
@@ -1727,4 +1758,82 @@ fn announce_remainder_pool(window: &OutputWindow, root_pages: i64, pool_pages: i
         put(&mut line, &mut at, b" pages STRANDED\n");
     }
     window.announce(&line[..at]);
+}
+
+/// **Check the boot ceiling table against the pool, and keep the ledger.** The pool is the
+/// remainder pool plus the console's budget (`shell_budget_pages`; J6 of nifeos/nife#4824 returns
+/// that budget to the pool). Says the ceilings on `window` and returns the ledger for the spawn
+/// service; when their sum exceeds the pool, says so on `window` and halts. It does not use
+/// [`refusal_console::say`]: `start_keystroke_sources` has deleted the UARTs by now, so that
+/// would be silent here.
+#[inline(never)]
+pub(super) fn check_ceilings(
+    window: &OutputWindow,
+    shell_budget_pages: u64,
+    screen: &GraphicalTerminalCapabilities,
+    remainder_pool: Option<u64>,
+) -> SessionLedger {
+    fn put(line: &mut [u8; SENTENCE], at: &mut usize, bytes: &[u8]) {
+        line[*at..*at + bytes.len()].copy_from_slice(bytes);
+        *at += bytes.len();
+    }
+    fn number(line: &mut [u8; SENTENCE], at: &mut usize, value: u64) {
+        *at += render_decimal(value, &mut line[*at..]);
+    }
+    // The condition `launch_graphical_terminal` builds a session on.
+    let graphical = screen.gpu.is_some() && screen.session_ends.is_some();
+    let pool_pages = remainder_pool.map_or(0, |pool| {
+        usage(pool, moho_abi::usage::SIZE_PAGES).max(0) as u64
+    });
+    let pool = shell_budget_pages.saturating_add(pool_pages);
+    let ledger = match resolve(&ROOT_CEILINGS, shell_budget_pages, graphical, pool) {
+        Ok(ledger) => ledger,
+        Err(OverPool { ceilings, pool }) => {
+            let mut line = [0u8; SENTENCE];
+            let mut at = 0;
+            put(
+                &mut line,
+                &mut at,
+                b"progenitor: the session ceilings add up to ",
+            );
+            number(&mut line, &mut at, ceilings);
+            put(&mut line, &mut at, b" pages, more than the ");
+            number(&mut line, &mut at, pool);
+            put(
+                &mut line,
+                &mut at,
+                b"-page pool; halting rather than promise memory the machine does not have.\n",
+            );
+            window.announce(&line[..at]);
+            fail()
+        }
+    };
+    let mut line = [0u8; SENTENCE];
+    let mut at = 0;
+    put(
+        &mut line,
+        &mut at,
+        b"progenitor: session ceilings: console ",
+    );
+    number(
+        &mut line,
+        &mut at,
+        ledger.ceiling(RootSession::Console).unwrap_or(0),
+    );
+    put(&mut line, &mut at, b" pages");
+    if let Some(pages) = ledger.ceiling(RootSession::GraphicalTerminal) {
+        put(&mut line, &mut at, b", graphical terminal ");
+        number(&mut line, &mut at, pages);
+        put(&mut line, &mut at, b" pages");
+    }
+    put(&mut line, &mut at, b", of a ");
+    number(&mut line, &mut at, pool);
+    put(&mut line, &mut at, b"-page pool\n");
+    window.announce(&line[..at]);
+    ledger
+}
+
+/// The size of `region` in pages, 0 when the kernel refuses to say.
+pub(super) fn size_in_pages(region: u64) -> u64 {
+    usage(region, moho_abi::usage::SIZE_PAGES).max(0) as u64
 }

@@ -17,11 +17,12 @@
 # job for the same reason.
 #
 # **One run per committed lockfile, discovered rather than listed**, because cargo-deny works one
-# graph at a time and the tree keeps growing workspaces of its own. It runs once per manifest
-# against the one shared deny.toml. One policy everywhere is the point: a licence we would refuse in
-# the kernel is not acceptable in the host tooling either. `script/audits` counts the same lockfiles
-# for its external-packages trigger, so the two read one set. One is skipped for a stated reason,
-# and a lockfile beside no Cargo.toml that is not it fails the run:
+# graph at a time and the tree keeps growing workspaces of its own. The loop is crate-workflows'
+# engine, vendored as vendor/crate-workflows/helpers/deny-each-lockfile.sh, and it runs once per
+# manifest against the one shared deny.toml. One policy everywhere is the point: a licence we would
+# refuse in the kernel is not acceptable in the host tooling either. `script/audits` counts the same
+# lockfiles for its external-packages trigger, so the two read one set. One is skipped for a stated
+# reason, and a lockfile beside no Cargo.toml that is not it fails the run:
 #
 #   - **vendor/** is somebody else's graph. vendor/redoxfs enters our builds only through
 #     redoxfs_server and tools/redoxfs_host, at the feature sets we actually build; checking it
@@ -38,9 +39,6 @@
 # what `recorded` claims. calef has not ruled on it. Introduced 2026-07-30 to run cargo-deny over
 # every workspace.
 
-set -e
-cd "$(dirname "$0")/.."
-
 # The version is PINNED in .cargo-deny-version, the same discipline as .qemu-version and
 # rust-toolchain.toml, and this one is a scar rather than caution. The first CI run of this script
 # failed instantly: the developer machine had 0.19.1, where `--config` belongs to the `check`
@@ -49,16 +47,6 @@ cd "$(dirname "$0")/.."
 # of them silently reading a different file. A tool whose verdict is a gate has to be the same tool
 # everywhere.
 #
-# Auto-install on absence or mismatch, the same trade script/coverage makes: script/bootstrap runs in
-# the CI test job, which must not spend minutes compiling a tool it never uses. CI installs a
-# prebuilt binary of the pinned version in the one job that needs it.
-pinned="$(cat .cargo-deny-version)"
-installed="$(cargo deny --version 2>/dev/null | awk '{print $2}')"
-if [ "$installed" != "$pinned" ]; then
-    echo "==> Installing cargo-deny $pinned (have: ${installed:-none})"
-    cargo install --locked "cargo-deny@$pinned"
-fi
-
 # -A unmatched-skip: deny.toml's `[bans] skip` list is written for the workspace that needs each
 # entry, and the same file is applied to every graph. A skip that is irrelevant to the workspace being
 # checked is expected, not a finding. (The mirror-image warning for the licence ALLOW-list is handled
@@ -68,26 +56,12 @@ fi
 # fuzz workspace. `[[licenses.exceptions]]` scopes NCSA to `libfuzzer-sys`, which exists in exactly
 # one graph, so every other run correctly reports that the exception went unused. Scoping
 # the exception to one crate is the strict choice; this is what it costs.
-#
-manifests=""
-for lock in $(git ls-files '*Cargo.lock'); do
-    dir="$(dirname "$lock")"
-    case "$dir/" in
-        vendor/*) continue ;;
-    esac
-    if [ ! -f "$dir/Cargo.toml" ]; then
-        echo "supply-chain: $lock has no Cargo.toml beside it, so cargo-deny cannot read its graph;" >&2
-        echo "  give it one, or skip it above with the reason nothing ships it" >&2
-        exit 1
-    fi
-    manifests="$manifests $dir/Cargo.toml"
-done
 
-for manifest in $manifests; do
-    echo "==> cargo-deny: $manifest"
-    cargo deny --manifest-path "$manifest" --all-features --config deny.toml \
-        check -A unmatched-skip -A license-exception-not-encountered
-done
+set -e
+cd "$(dirname "$0")/.."
+sh vendor/crate-workflows/helpers/deny-each-lockfile.sh \
+    --config deny.toml --version-file .cargo-deny-version --skip vendor/ \
+    --allow unmatched-skip --allow license-exception-not-encountered
 
 echo "==> vendored integrity"
 "$(dirname "$0")/vendor-verify"

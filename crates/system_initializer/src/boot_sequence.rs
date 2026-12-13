@@ -144,6 +144,8 @@ pub fn boot(
     // 4. The shell, holding its own untyped budget so `run --mem N` grants from memory that is the
     // shell's. Its slots, the filesystem's and the clock's among them, are [`build_shell`]'s.
     let sh_budget = split_shell_budget(ut);
+    // The size is fixed, so it holds at the session ceilings' check below.
+    let budget = size_in_pages(sh_budget);
     // Meaningless without a first tree, whose page the second shares.
     let mounted_tree = mounted_tree.or(tree.disk_tree).filter(|_| w.with_fs);
     let (shell, sh_clock_slot) = build_shell(&w, &sh_elf, chan, sh_budget);
@@ -160,7 +162,8 @@ pub fn boot(
         page: g.fs_page,
     });
 
-    let (kept, window) = give_away_budget(&w, shell.tcb, login.run_unvouched);
+    let (kept, window) = give_away_budget(&w, shell.tcb, login.run_unvouched, sh_budget);
+    let session_ledger = check_ceilings(&window, budget, &devices.screen, kept.remainder_pool);
     print_self_test(&window, &self_test);
     tree.refusals.announce(&window);
     announce_outcomes(&window, &w, &spawnable, p.fs_scoped, &devices.entropy);
@@ -176,7 +179,7 @@ pub fn boot(
         spawn_channels(
             &w,
             chan,
-            kept,
+            (kept, session_ledger),
             devices,
             p.sink_elf.is_some().then_some(term_sink),
             (fs, mounted_tree),
@@ -349,7 +352,7 @@ fn start_undertaker(own_ut: u64, reaper_elf: &static_elf::Elf<'static>, chan: Sp
 fn spawn_channels(
     w: &Wiring,
     chan: SpawnChannel,
-    kept: Kept,
+    (kept, session_ledger): (Kept, SessionLedger),
     devices: DeviceServices,
     term_sink: Option<u64>,
     (fs, mounted_tree): (Option<Fs>, Option<MountedTreeGrant>),
@@ -362,7 +365,9 @@ fn spawn_channels(
         own_ut: kept.own_ut,
         jobs_ut: kept.jobs_ut,
         table_generations: kept.table_generations,
+        console_arena: kept.console_arena,
         remainder_pool: kept.remainder_pool,
+        session_ledger,
         clock_page: w.g.clock_page,
         config_page: w.g.config_page,
         // The terminal's sink, if this initial ramdisk carried an adapter to serve it. This is

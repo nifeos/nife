@@ -30,7 +30,7 @@ carries a marked exception for that measure's decision. A document is held to th
 new or old: the baselines the word, sentence and bold measures once had emptied, and were removed.
 
 **The passive-voice half** (milestone 952, §213 rule 6, calef 2026-10-25 UTC: "Lets implement
-A."). `helpers/passive_voice.py` counts passives over the prose the sentence limits read (blocks,
+A."). `vendor/crate-workflows/helpers/passive_voice.py` counts passives over the prose the sentence limits read (blocks,
 quotes out, inline code one word). A document of at least 200 prose words over 2 per 1,000 fails,
 unless `lint/passive-baseline.tsv` holds a row for it, and then its count may not rise above the
 row nor above its count at the merge base. That file is its own: `--init-passive` wrote it once,
@@ -115,6 +115,8 @@ import sys
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+# The counter is crate-workflows', vendored (vendor/crate-workflows.pin).
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'vendor', 'crate-workflows', 'helpers'))
 import passive_voice  # noqa: E402
 import record_root  # noqa: E402
 # The block parser is the record's, read at the commit basalt pins.
@@ -994,7 +996,7 @@ PASSIVE_HEADER = """\
 # whose document has reached the limit. A row may be removed; a row may not be added and a count
 # may not rise (script/lint compares against the merge base). A document under 200 prose words is
 # not held to the density. A document absent from this file meets the limit outright, or carries
-# a marked writing-standards exception. helpers/passive_voice.py is the counter.
+# a marked writing-standards exception. vendor/crate-workflows/helpers/passive_voice.py is the counter.
 """
 
 
@@ -1443,8 +1445,7 @@ def selftest():
         failed.append('a quoted marker is not an exception')
     if exc_ok != {'prose-budget': None} or exc_bad.get('writing-standards') is None:
         failed.append('exception markers')
-    # The passive count (milestone 952): the counter's own cases, then the prose it reads.
-    failed += [f'helpers/passive_voice.py: {f}' for f in passive_voice.selftest()]
+    # The passive count (milestone 952): the prose it reads; the counter's own cases run in crate-workflows' lint, and script/vendor-verify proves nife holds those bytes.
     passive_cases = [
         ('a passive in prose counts', 'The row is checked by lint.', 1),
         ('a passive in inline code is not prose', 'Run `it is checked` now.', 0),

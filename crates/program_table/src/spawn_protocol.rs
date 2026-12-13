@@ -27,13 +27,21 @@
 /// here so a caller reads the protocol in one place.
 pub use crate::isolated_child::{
     ALL_PASSABLE, PASSABLE, SHELL_ARGUMENTS_PAGE, SHELL_CHILD_BUDGET_PAGES, SHELL_CHILD_FAILED,
+    SHELL_CHILD_FIXED_PAGES, SHELL_CHILD_HEADROOM_PAGES, SHELL_CHILD_JOB_PAGES, SHELL_CHILD_REGION,
     SHELL_CHILD_ROLE, SHELL_CHILD_SLOTS, SHELL_CHILD_STARTED, SHELL_REQUEST_BADGE,
     SHELL_STATUS_BADGE, SPAWN_CHILD_BELOW_ROOT, SPAWN_CLOCK_NOT_PASSED,
     SPAWN_CONFIGURATION_NOT_PASSED, SPAWN_DOMAIN_NOT_PASSED, SPAWN_ENTROPY_NOT_PASSED,
     SPAWN_JOB_BUDGET_NOT_PASSED, SPAWN_NETWORK_NOT_PASSED, SPAWN_NOT_IN_A_CHILD,
-    SPAWN_REBOOT_NOT_PASSED, SPAWN_SYNC_NOT_PASSED, ShellChildSlots, is_not_passed,
-    is_shell_child_answer, pass_bit, pass_set, shell_request_badge, shell_request_label,
+    SPAWN_REBOOT_NOT_PASSED, SPAWN_SYNC_NOT_PASSED, ShellChildSlots, fits_in_isolated_child,
+    is_not_passed, is_shell_child_answer, pass_bit, pass_set, refuses_the_owners_console,
+    shell_child_region_label, shell_child_region_word, shell_request_badge, shell_request_label,
     shell_status_badge, shell_status_label,
+};
+/// **The region request and its ceiling refusal**: [`region_request`](crate::region_request) is
+/// where they live, and every public name is re-exported here so a caller reads the protocol in one
+/// place.
+pub use crate::region_request::{
+    SPAWN_AT_CEILING, at_ceiling, region_request, region_request_pages,
 };
 
 /// The interruptible bit, packed into the high half of the page-count word so one `SEND` still
@@ -261,6 +269,21 @@ const _: () = assert!(SHELL_GPU_SLOT + 6 < RUN_UNVOUCHED_SLOT);
 ///
 /// Name: provisional (lane `lane/ioping-direct-io`, 2026-10-18 UTC).
 pub const MOUNTED_TREE_SLOT: u64 = 19;
+
+/// **Where the boot shell holds the notification bound to its own thread** (nifeos/nife#4774,
+/// ruled 2026-12-12 (UTC)): `READ | WRITE` on a notification the progenitor retypes and binds to
+/// the shell's thread before the shell starts, since `BIND` takes `WRITE` on the thread and the
+/// shell is given none on its own. The shell arms a timer on it while it waits for an isolated
+/// child, so that receive ends every ten milliseconds and the shell can read the terminal's `^C`
+/// count. Milestone 103 (the interrupt watch stops spinning) is the destination, where the
+/// terminal signals `^C` itself and the timer goes. Empty in any other shell, which the `_start`
+/// probe tells apart. Below the mounted tree, so `caps`'s census still runs from the
+/// configuration page (21) straight to 62.
+///
+/// Name: provisional, minted 2026-12-12 (UTC) by lane/swish-c-interrupt.
+pub const SHELL_WAKE_SLOT: u64 = 18;
+
+const _: () = assert!(SHELL_WAKE_SLOT < MOUNTED_TREE_SLOT);
 
 const _: () = assert!(MOUNTED_TREE_SLOT < MACHINE_PAGE_SLOT);
 const _: () = assert!(MOUNTED_TREE_SLOT < crate::SHELL_CONFIGURATION_SLOT);
@@ -1871,6 +1894,7 @@ mod tests {
             SPAWN_INTERFACE_UNKNOWN,
             SPAWN_TOO_LARGE,
             SPAWN_NO_MEMORY,
+            SPAWN_AT_CEILING,
             SPAWN_CHILD_BELOW_ROOT,
             SPAWN_NOT_IN_A_CHILD,
             SHELL_CHILD_STARTED,
@@ -1884,7 +1908,7 @@ mod tests {
             SPAWN_SYNC_NOT_PASSED,
         ];
         for (i, a) in all.iter().enumerate() {
-            assert!(*a > u64::MAX - 23, "{a:#x}");
+            assert!(*a > u64::MAX - 24, "{a:#x}");
             for b in &all[i + 1..] {
                 assert_ne!(a, b);
             }

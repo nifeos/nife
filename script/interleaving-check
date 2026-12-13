@@ -60,26 +60,32 @@
 # required status check (calef, 2026-10-04 UTC; ruleset 19596094). Measured 12.4 seconds by milestone
 # 232's audit on 2026-09-03 and 23.8 seconds on 2026-10-03, both cold, for all 26 harnesses. See
 # nifeos/record:notes/check-inventory.md.
-# Extra args go to `cargo test`, so `script/interleaving-check a_relaxed_pairing` runs one harness.
+# **Each crate runs through crate-workflows' helpers/loom-check.sh** (vendored; 0902 step 2c), which also fails a crate whose run passes no test. It takes no extra arguments: to run one harness, run
+# RUSTFLAGS="--cfg loom -D warnings" cargo test --release -p <crate> --lib <harness>.
 
 set -e
 # A heavy job: wait for one of the machine's heavy-job slots first (helpers/heavy_slot.py).
 . "$(dirname "$0")/../helpers/heavy-slot.sh"
 cd "$(dirname "$0")/.."
 
-# --cfg loom is what swaps the crate's atomics for loom's instrumented ones AND what activates the
+# loom-check.sh sets --cfg loom, which is what swaps the crate's atomics for loom's instrumented ones AND what activates the
 # `[target.'cfg(loom)'.dependencies]` table that makes loom available at all. It has to reach the
 # crate under test, so it goes in RUSTFLAGS rather than on the cargo invocation.
 #
-# -D warnings because script/lint cannot see this code. `cfg(loom)` is set here and nowhere else, so
+# It sets -D warnings because script/lint cannot see this code. `cfg(loom)` is set here and nowhere else, so
 # every harness in the tree is invisible to the clippy gate, which is exactly the blind spot
 # milestone 113 found in the Kani harnesses and built a shim to close. Here it costs one flag: this
 # script compiles the harnesses anyway, so it may as well be the thing that lints them.
 #
-# --release because the search is compute-bound and an unoptimised loom run is minutes where an
+# It builds with --release because the search is compute-bound and an unoptimised loom run is minutes where an
 # optimised one is seconds. Nothing here depends on debug assertions.
+if [ "$#" -ne 0 ]; then
+    echo "interleaving-check: takes no arguments; see the header for running one harness" >&2
+    exit 2
+fi
 echo "==> loom: the hand-rolled atomic protocols, every interleaving"
-RUSTFLAGS="--cfg loom -D warnings" cargo test --release \
-    -p work_steal_slot -p thread_wake_handshake -p memory_corruption_canary_gate \
-    -p memory_regions -p test_and_set_lock -p ticket_lock -p queue_lock -p address_space_sweep \
-    -p mapping_log_listing --lib "$@"
+for crate in work_steal_slot thread_wake_handshake memory_corruption_canary_gate \
+    memory_regions test_and_set_lock ticket_lock queue_lock address_space_sweep \
+    mapping_log_listing; do
+    sh vendor/crate-workflows/helpers/loom-check.sh "crates/$crate/Cargo.toml"
+done

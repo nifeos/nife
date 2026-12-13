@@ -4,7 +4,7 @@ baseline that only falls.
 calef ruled the ruling this gate holds on 2026-10-07 (UTC), deciding the forks of
 `notes/comment-cost-2026-10-07.md` (PR #1800, fork (c)), and ratified its sharper form the same
 day: "ratify #1800 Fork (c) in the sharper form". Milestone 860 (comments state the constraint as
-it is now) files the sweep and builds this gate. It copies `helpers/file_length_ratchet.py`'s
+it is now) files the sweep and builds this gate. It copies `helpers/file_length_ratchet.py` (retired 2026-12-13 for crate-workflows' `file_length.py`)'s
 pattern, §266 (a Rust source file stays under 2,000 lines)'s ratchet, which itself copies
 `helpers/prose_ratchet.py`'s, §212 (a prose budget)'s: a committed list that only shrinks, a
 comparison against the merge base, and a selftest that runs before the check.
