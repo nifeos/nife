@@ -54,17 +54,20 @@
 # Installed by `script/setup` via core.hooksPath, so it covers every worktree sharing this .git
 # (which is how lanes work) rather than needing per-worktree installation.
 #
-# **Without the opt-in this hook runs no `gh` command and needs no network** (milestone 889 (the
-# tree's gates stop depending on the fleet tooling), provisional). Asking GitHub whether a branch
-# is queued, or whether its pull request is ready, is a question about a lane in the fleet's merge
-# queue, and a stranger's push should pass or fail on the tree alone. The lane claim sets the opt-in
-# on the machine that cuts lanes; helpers/pre-push-fleet.sh has the rest. This file names no fleet
-# script by path, so script/lint's contract check (every `script/<name>` named here exists) holds
-# in a tree with the fleet tooling moved out.
+# **Without the opt-in the queue checks run no `gh` command and need no network; the lane-owner
+# check (.githooks/lane-owner) runs `gh` only in a worktree whose `lane.owner` is set** (milestone
+# 889 (the tree's gates stop depending on the fleet tooling), provisional). Asking GitHub whether a
+# branch is queued, or whether its pull request is ready, is a question about a lane in the fleet's
+# merge queue, and a stranger's push should pass or fail on the tree alone. The lane claim sets the
+# opt-in on the machine that cuts lanes; helpers/pre-push-fleet.sh has the rest. This file names no
+# fleet script by path, so script/lint's contract check (every `script/<name>` named here exists)
+# holds in a tree with the fleet tooling moved out.
 #
-# `NIFE_PUSH_QUEUED=1 git push` overrides only the queued-branch check. Bypass with `git push --no-verify` when you mean it: pushing a work-in-progress branch for
-# safekeeping is a legitimate reason, and this hook is a courtesy to the queue rather than a
-# rule about what may exist on a branch.
+# `NIFE_PUSH_QUEUED=1 git push` overrides only the queued-branch check. In a worktree whose
+# `lane.owner` is set, never bypass this hook: `--no-verify` skips the lane-owner check, which is
+# a rule (nifeos/agent_workflow#22). Elsewhere, `git push --no-verify` is fair for a
+# work-in-progress branch pushed for safekeeping, since the queue checks are a courtesy to the
+# queue rather than a rule about what may exist on a branch.
 
 root="$(git rev-parse --show-toplevel)"
 "$(dirname "$0")/lane-owner" pre-push || exit 1
