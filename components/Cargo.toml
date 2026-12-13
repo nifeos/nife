@@ -600,8 +600,8 @@ test = false
 bench = false
 
 # `free`, `vmstat` and `slabtop` (milestone 126, DECISIONS §225 (`free` sees the machine and your
-# share)): the machine statistics page and a view of this prompt's job budget narrowed to
-# `ENUMERATE`, in the three combinations the three questions need. The formatting is crates/free,
+# share)): the machine statistics page, and for `free` and `slabtop` the session's ledger page
+# (#4838). The formatting is crates/free,
 # crates/vmstat and crates/slabtop, host-tested; these are the reads and the sinks.
 [[bin]]
 name = "free"
