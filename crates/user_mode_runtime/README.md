@@ -84,6 +84,10 @@ cargo build --lib --target riscv64imac-unknown-none-elf
 
 ## BUGS
 
+- A capability receive cannot tell a refusal from a capability delivered into slot 0 by an unbadged
+  sender whose first word equals an error code. It reads both as a refusal, so it never hands back a
+  slot it was not given, and that capability stays in slot 0 unreported. An exact answer needs the
+  kernel to tag a delegation (#4828).
 - Nothing here runs a system call on the host; building the arms for all three targets and the
   kernel's own boot tests check them.
 - A program with its own panic handler does not invoke `panic_handler!`; the macro ignores the panic

@@ -121,14 +121,15 @@ pub fn receive(slot: u64) -> (u64, u64, u64) {
 /// message carried none. **For a program receiving a delegation**, whose `capability_slot` it then uses
 /// as the capability it expects. A server that answers a [`call`] receives with [`receive_request`]
 /// instead: `capability_slot` here is whatever the sender chose, a Reply only if the sender `CALL`ed, and
-/// [`reply`] takes the typed [`Reply`] only `receive_request` returns.
+/// [`reply`] takes the typed [`Reply`] only `receive_request` returns. A refusal returns
+/// [`moho_abi::rendezvous::NO_CAPABILITY`] as the slot and the error in `w0`.
 ///
 /// Name: ratified 2026-11-20 (UTC); first minted, minted 2026-10-27 (UTC) by lane capability-sweep-6. Spelled out from
 /// `receive_cap` under the capability ruling of 2026-10-06 (UTC).
 pub fn receive_capability(slot: u64) -> (u64, u64, u64) {
-    // SAFETY: forwarded from `trap_call`'s contract; RECEIVE_CAPABILITY answers no more than the three words used.
-    let [w0, w1, w2, ..] = unsafe { trap_call(typed::rendezvous::receive_capability(slot)) };
-    (w0, w1, w2)
+    // SAFETY: forwarded from `trap_call`'s contract; RECEIVE_CAPABILITY answers six words.
+    let registers = unsafe { trap_call(typed::rendezvous::receive_capability(slot)) };
+    (registers[0], delivered_slot(&registers), registers[2])
 }
 
 /// **Mint a badged copy of the endpoint capability in `slot`**:
@@ -240,23 +241,23 @@ pub fn receive_message(slot: u64) -> Received {
 /// **`RECEIVE_CAPABILITY` on the endpoint capability in `slot`, every word the kernel returns**:
 /// [`receive_message`] for a message that may carry a capability. `w1` is where the capability
 /// landed (or [`moho_abi::rendezvous::NO_CAPABILITY`]), and `delivered` types it by the kernel's `x4`,
-/// as [`receive_request`] does for a `CALL` server.
+/// as [`receive_request`] does for a `CALL` server. A refusal is a message whose `w0` is the error and
+/// whose `delivered` is [`Delivered::Nothing`].
 ///
 /// Name: ratified 2026-11-20 (UTC); first minted, minted 2026-11-15 (UTC) by lane/1112-outside-review-fixes.
 pub fn receive_capability_message(slot: u64) -> Received {
     // SAFETY: forwarded from `trap_call`'s contract; RECEIVE_CAPABILITY returns up to six words.
-    let [w0, w1, w2, badge, w4, label] =
-        unsafe { trap_call(typed::rendezvous::receive_capability(slot)) };
-    if w4 == moho_abi::notification::BOUND {
-        Received::Notification(w1)
+    let registers = unsafe { trap_call(typed::rendezvous::receive_capability(slot)) };
+    if registers[4] == moho_abi::notification::BOUND {
+        Received::Notification(registers[1])
     } else {
         Received::Message(Message {
-            w0,
-            w1,
-            w2,
-            badge,
-            label,
-            delivered: Delivered::decode(w1, w4),
+            w0: registers[0],
+            w1: registers[1],
+            w2: registers[2],
+            badge: registers[3],
+            label: registers[5],
+            delivered: Delivered::decode(&registers),
         })
     }
 }
@@ -463,12 +464,33 @@ pub enum Delivered {
     Nothing,
 }
 
+/// Whether a `RECEIVE_CAPABILITY`'s six words are a refusal: an [`moho_abi::Error`] code in word 0 and
+/// zero in words 1 to 5. A refused system call answers its error in word 0 and zeroes the rest
+/// (`moho_abi`'s crate documentation, "On a refusal word 0 is the Error"; decision 1128 step 10), so
+/// word 1 is not a slot there, though `0` reads as one. A delegation into slot 0 from an unbadged
+/// sender whose first word is an error code has the same words and reads as a refusal too (#4828).
+fn is_refusal(registers: &[u64; 6]) -> bool {
+    moho_abi::Error::try_from(registers[0] as i64).is_ok() && registers[1..].iter().all(|&w| w == 0)
+}
+
+/// The slot a `RECEIVE_CAPABILITY` delivered: word 1, or [`moho_abi::rendezvous::NO_CAPABILITY`]
+/// for a refusal.
+fn delivered_slot(registers: &[u64; 6]) -> u64 {
+    if is_refusal(registers) {
+        moho_abi::rendezvous::NO_CAPABILITY
+    } else {
+        registers[1]
+    }
+}
+
 impl Delivered {
-    /// Read `capability_word` (the kernel's `x1`) with `tag_word` (`x4`) beside it. Only `0` in `x4` makes a real slot a delegation; a bound
+    /// Read word 1 of a capability receive's `registers` (the kernel's `x1`) with word 4 (`x4`) beside it. Only `0` in `x4` makes a real slot a delegation; a bound
     /// notification's `tag_word` means `capability_word` is its word, not a slot, so it reads as
-    /// [`Delivered::Nothing`] rather than as a capability to delete.
-    pub fn decode(capability_word: u64, tag_word: u64) -> Self {
-        if capability_word == moho_abi::rendezvous::NO_CAPABILITY {
+    /// [`Delivered::Nothing`] rather than as a capability to delete. A refusal delivers nothing.
+    pub(crate) fn decode(registers: &[u64; 6]) -> Self {
+        let capability_word = registers[1];
+        let tag_word = registers[4];
+        if is_refusal(registers) || capability_word == moho_abi::rendezvous::NO_CAPABILITY {
             Delivered::Nothing
         } else if tag_word == moho_abi::rendezvous::REPLY_DELIVERED {
             Delivered::Reply(Reply(capability_word))
@@ -510,16 +532,16 @@ pub struct Request {
 
 /// **`RECEIVE_CAPABILITY` for a `CALL` server**: blocks
 /// until a message arrives and returns it with `x1` typed by the kernel's `x4`. The receive every
-/// server that answers with [`reply`] uses, because it is the only source of a [`Reply`].
+/// server that answers with [`reply`] uses, because it is the only source of a [`Reply`]. A refusal is
+/// a request whose `w0` is the error and whose `delivered` is [`Delivered::Nothing`].
 pub fn receive_request(slot: u64) -> Request {
     // SAFETY: forwarded from `trap_call`'s contract; RECEIVE_CAPABILITY returns five words.
-    let [w0, x1, w1, badge, x4, _] =
-        unsafe { trap_call(typed::rendezvous::receive_capability(slot)) };
+    let registers = unsafe { trap_call(typed::rendezvous::receive_capability(slot)) };
     Request {
-        w0,
-        w1,
-        badge,
-        delivered: Delivered::decode(x1, x4),
+        w0: registers[0],
+        w1: registers[2],
+        badge: registers[3],
+        delivered: Delivered::decode(&registers),
     }
 }
 
@@ -540,5 +562,46 @@ pub fn send_capability(slot: u64, capability_slot: u64, rights: u64, word_one: u
             rights,
             word_one,
         ))[0] as i64
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use moho_abi::rendezvous::{NO_CAPABILITY, REPLY_DELIVERED};
+
+    use super::*;
+
+    #[test]
+    fn a_refused_capability_receive_delivers_no_slot() {
+        let mut checked = 0;
+        for code in -1024i64..0 {
+            if moho_abi::Error::try_from(code).is_ok() {
+                let registers = [code as u64, 0, 0, 0, 0, 0];
+                assert_eq!(Delivered::decode(&registers), Delivered::Nothing);
+                assert_eq!(delivered_slot(&registers), NO_CAPABILITY);
+                checked += 1;
+            }
+        }
+        assert!(checked > 0);
+    }
+
+    #[test]
+    fn a_slot_zero_delivery_that_is_not_refusal_shaped_stays_a_delegation() {
+        for registers in [[5, 0, 0, 0, 0, 0], [(-3i64) as u64, 0, 0, 7, 0, 0]] {
+            assert_eq!(Delivered::decode(&registers), Delivered::Delegation(0));
+            assert_eq!(delivered_slot(&registers), 0);
+        }
+    }
+
+    #[test]
+    fn a_reply_and_a_plain_message_decode_as_before() {
+        assert_eq!(
+            Delivered::decode(&[1, 4, 0, 0, REPLY_DELIVERED, 0]),
+            Delivered::Reply(Reply(4))
+        );
+        assert_eq!(
+            Delivered::decode(&[1, NO_CAPABILITY, 0, 0, 0, 0]),
+            Delivered::Nothing
+        );
     }
 }
