@@ -62,10 +62,6 @@ const _: () = assert!(
     PAGE_VIRTUAL_ADDRESS.is_multiple_of(4096),
     "a mapping starts on a page boundary"
 );
-const _: () = assert!(
-    PAGE_VIRTUAL_ADDRESS + 4096 <= machine_statistics_contract::PAGE_VIRTUAL_ADDRESS,
-    "the ledger page sits below the machine statistics page"
-);
 
 /// The page's magic: the first eight bytes, read as one little-endian word.
 ///
@@ -383,5 +379,14 @@ mod tests {
             assert_eq!(got, None, "record {refused} refused");
         }
         assert!(Ledger::from_usage(|_| 0).is_some());
+    }
+
+    #[test]
+    fn the_page_sits_below_the_machine_statistics_page() {
+        const {
+            assert!(
+                PAGE_VIRTUAL_ADDRESS + 4096 <= machine_statistics_contract::PAGE_VIRTUAL_ADDRESS
+            )
+        };
     }
 }
