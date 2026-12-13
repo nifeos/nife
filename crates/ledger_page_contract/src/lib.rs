@@ -39,6 +39,8 @@
 //!
 //! Name: provisional, minted 2026-12-13 (UTC) by lane/session-ledger-page, as is the number.
 
+#![no_std]
+
 use core::sync::atomic::{AtomicU64, Ordering};
 
 use memory_address_kinds::VirtualCpuAddress;
