@@ -22,7 +22,7 @@ fn a_bound_name_prints_its_own_namespace_row() {
         *h.binds_mut() = binds;
         h
     };
-    let s = shown(|o| write_holdings(128, holdings, None, None, o));
+    let s = shown(|o| write_holdings(128, false, holdings, None, None, o));
     assert!(s.contains("namespace: names bound"), "{s}");
     assert!(s.contains("bind recent -> /logs/2026"), "{s}");
 
@@ -30,7 +30,7 @@ fn a_bound_name_prints_its_own_namespace_row() {
     // `holding_a_directory_changes_exactly_one_line_of_the_endowment` already pins for the
     // directory row itself.
     let empty = shown(|o| {
-        write_holdings(128, ShellHoldings::with_directory(), None, None, o);
+        write_holdings(128, false, ShellHoldings::with_directory(), None, None, o);
     });
     assert!(!empty.contains("namespace:"), "{empty}");
     assert!(!empty.contains("bind "), "{empty}");
@@ -39,9 +39,9 @@ fn a_bound_name_prints_its_own_namespace_row() {
 #[test]
 fn holding_a_directory_changes_exactly_one_line_of_the_endowment() {
     let with = shown(|o| {
-        write_holdings(128, ShellHoldings::with_directory(), None, None, o);
+        write_holdings(128, false, ShellHoldings::with_directory(), None, None, o);
     });
-    let without = shown(|o| write_holdings(128, ShellHoldings::default(), None, None, o));
+    let without = shown(|o| write_holdings(128, false, ShellHoldings::default(), None, None, o));
     let differing = with
         .lines()
         .zip(without.lines())
@@ -72,7 +72,7 @@ fn a_second_grant_prints_its_row_and_where_it_is_mounted() {
         h.set_mounted(MountedTree::mounted_at(at(&[b"media", b"usb"])));
         h
     };
-    let s = shown(|o| write_holdings(128, holdings, None, None, o));
+    let s = shown(|o| write_holdings(128, false, holdings, None, None, o));
     assert!(s.contains("cap 4  endpoint  directory"), "{s}");
     assert!(
         s.contains("cap 19 endpoint  directory  a second tree, mounted at /media/usb"),
@@ -80,7 +80,7 @@ fn a_second_grant_prints_its_row_and_where_it_is_mounted() {
     );
     assert!(s.contains("namespace: one tree"), "{s}");
     let one_grant = shown(|o| {
-        write_holdings(128, ShellHoldings::with_directory(), None, None, o);
+        write_holdings(128, false, ShellHoldings::with_directory(), None, None, o);
     });
     assert!(!one_grant.contains("namespace:"), "{one_grant}");
 }
@@ -102,6 +102,7 @@ fn a_mounted_tree_prints_as_paths_in_the_one_tree() {
         write_capabilities(
             b"rm /media/usb/old/x",
             128,
+            false,
             holdings,
             None,
             None,
@@ -117,7 +118,7 @@ fn a_mounted_tree_prints_as_paths_in_the_one_tree() {
     holdings
         .bind(b"here", holdings.working_directory())
         .expect("a free name");
-    let s = shown(|o| write_holdings(128, holdings, None, None, o));
+    let s = shown(|o| write_holdings(128, false, holdings, None, None, o));
     assert!(s.contains("bind here -> /media/usb/logs"), "{s}");
 }
 
@@ -130,17 +131,17 @@ fn a_mounted_tree_prints_as_paths_in_the_one_tree() {
 /// a table that printed only the object would have lost it.
 #[test]
 fn a_clock_is_one_row_and_it_says_the_shell_cannot_pass_it_on() {
-    let with = shown(|o| write_holdings(128, ShellHoldings::default(), Some(5), None, o));
+    let with = shown(|o| write_holdings(128, false, ShellHoldings::default(), Some(5), None, o));
     assert!(with.contains("cap 5  frame     clock"), "{with}");
     assert!(with.contains("NOT delegable"), "{with}");
 
     // The slot is the caller's to state rather than a constant here, because it moves with the
     // wiring: a shell granted no directory has one fewer capability under it.
-    let lower = shown(|o| write_holdings(128, ShellHoldings::default(), Some(4), None, o));
+    let lower = shown(|o| write_holdings(128, false, ShellHoldings::default(), Some(4), None, o));
     assert!(lower.contains("cap 4  frame     clock"), "{lower}");
 
     // And a shell granted none says what is missing.
-    let without = shown(|o| write_holdings(128, ShellHoldings::default(), None, None, o));
+    let without = shown(|o| write_holdings(128, false, ShellHoldings::default(), None, None, o));
     assert!(without.contains("was\n     granted none"), "{without}");
     assert!(without.contains("nothing to measure with"), "{without}");
 }
@@ -151,4 +152,30 @@ fn the_census_lists_exactly_the_slots_the_kernel_says_are_held() {
     assert_eq!(s, "  slots held: 0 1 2 22 30\n");
     let none = shown(|o| write_census(31, &|_| false, o));
     assert_eq!(none, "  slots held:\n");
+}
+
+/// **A shell that asks for its regions says slot 3 is its own**, and that every job's region comes
+/// from the spawn service, with the heap row still directly under the slot row.
+#[test]
+fn a_shell_that_asks_for_regions_says_its_slot_three_is_its_own() {
+    let s = shown(|o| write_holdings(32, true, ShellHoldings::default(), None, None, o));
+    let lines: std::vec::Vec<&str> = s.lines().collect();
+    let at = lines
+        .iter()
+        .position(|l| l.starts_with("    cap 3  untyped"))
+        .expect("a slot 3 row");
+    assert_eq!(
+        lines[at],
+        "    cap 3  untyped   32 pages  this shell's own: its heap, endpoints and windows"
+    );
+    assert!(lines[at + 1].contains("are the shell's own heap"), "{s}");
+    assert_eq!(
+        lines[at + 2],
+        "           every job's region and --mem grant comes from the spawn service, under this session's ceiling"
+    );
+    let budget = shown(|o| write_holdings(128, false, ShellHoldings::default(), None, None, o));
+    assert!(
+        budget.contains("the memory it grants with --mem (initial)"),
+        "{budget}"
+    );
 }

@@ -234,7 +234,7 @@ pub(super) fn release_argv(a: Argv, unsent: bool) {
 ///
 /// - The `DESTROY`'s answer is not read. A staging page holds no process, so one `DESTROY` is
 ///   enough; a region a job built in would not be.
-fn release_region(region: u64) {
+pub(super) fn release_region(region: u64) {
     user_mode_runtime::destroy_memory_region(region);
     capability_delete(region);
 }
@@ -715,9 +715,15 @@ fn read_at(dir: u64, handle: u64, offset: u64, out: &mut [u8]) -> Option<()> {
     Some(())
 }
 
+/// **Say that a region could not be had**, and fail the command: at the session's ceiling when
+/// the spawn service last refused there ([`swish::write_at_ceiling`]), otherwise that this shell's
+/// budget is spent.
 pub(super) fn out_of_budget() {
     failed();
-    print(b"  this shell's memory budget is exhausted; nothing left to grant\n");
+    match last_ceiling_refusal() {
+        Some((left, asked)) => swish::write_at_ceiling(left, asked, &mut print),
+        None => print(b"  this shell's memory budget is exhausted; nothing left to grant\n"),
+    }
 }
 
 /// **Open the file `path` names, for its bytes**, the way `<` would: walk the lead, open the last
@@ -867,25 +873,28 @@ pub(super) fn vouch(nav: &mut Nav, path: Option<&[u8]>) {
         nav.close_in(t, handle);
         return out_of_budget();
     };
+    // **Every region this line needs is made before its first message to the progenitor.** From
+    // J6 on, a region is a request whose answer arrives on `RESULT`, so a request made between
+    // the frames and the name would be read by the progenitor's activation handler, and one made
+    // while the exchange is open could read its answer as the region's. The progenitor's copy is
+    // this shell's to pay for (the image-bound ruling of 2026-12-09 UTC): a region of as many
+    // pages follows the frames, or a plain message where none could be split, which the
+    // progenitor answers `NoMemory`. The name follows on one `READ` frame, laid out as a
+    // caretaker's granted name is (milestone 1122 (every name travels on a page)); a plain
+    // message goes in its place where no page could be made, which the progenitor reads as a name
+    // nothing holds.
+    let lent = memory_region_split(pages);
+    let page = name_page(name);
     let (w0, w1, w2) = spawn_protocol::activation_request(Activation::Vouch, size);
     send(SPAWN, w0, w1, w2);
     let read_ok = send_frames(t.slot, handle, pages, staging);
     nav.close_in(t, handle);
-    // The progenitor's copy is this shell's to pay for (the image-bound ruling of 2026-12-09 UTC):
-    // a region of as many pages follows the frames, or a plain message where none could be split,
-    // which the progenitor answers `NoMemory`.
-    let lent = memory_region_split(pages);
     match lent {
         Some(r) => delegate(r, rights::ALL),
         None => {
             send(SPAWN, 0, 0, 0);
         }
     }
-    // The name follows on one `READ` frame, laid out as a caretaker's granted name is (milestone
-    // 1122 (every name travels on a page)). The frames are already sent, so something goes in the
-    // name's place whatever happens: a plain message where no page could be made, which the
-    // progenitor reads as a name nothing holds.
-    let page = name_page(name);
     match page {
         Some(p) => user_mode_runtime::send_capability(SPAWN, p.frame, rights::READ, 0),
         None => send(SPAWN, 0, 0, 0),
@@ -1130,8 +1139,7 @@ pub(super) fn spawn(program: Program, e: Endowment, argv: Option<Argv>, hold: Op
         match memory_region_split(e.memory_grant_pages) {
             Some(slot) => Some(slot),
             None => {
-                failed();
-                print(b"  this shell's memory budget is exhausted; nothing left to grant\n");
+                out_of_budget();
                 if let Some(w) = &set_grant {
                     release_words_grant(w, true);
                 }
@@ -1149,8 +1157,7 @@ pub(super) fn spawn(program: Program, e: Endowment, argv: Option<Argv>, hold: Op
         Some(Hold { pages, background }) => match mint_held(pages) {
             Some(m) => (Some(m), background),
             None => {
-                failed();
-                print(b"  this shell's memory budget is exhausted; nothing left to grant\n");
+                out_of_budget();
                 if let Some(slot) = mem_slot {
                     release_region(slot);
                 }
