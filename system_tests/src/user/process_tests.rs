@@ -930,10 +930,14 @@ fn a_reap_never_ends_a_live_thread_in_the_corpses_region() {
         1,
         "a refused REAP removed the unread death message",
     );
-    // An armed kill would end the spinner at its next preemption, well inside a second.
+    // An armed kill ends the spinner at its next preemption, and two seconds of ticks charged to
+    // the spinner itself are many preemptions, where a wait on progress ran to its 20-second
+    // backstop because the spinner always counts as progress.
     assert!(
-        !wait_for(1, || sched::with_binders(|b| b(spinner))
-            != sched::Binder::CanRun),
+        crate::testing::wait_on_thread(spinner, || {
+            sched::with_binders(|b| b(spinner)) != sched::Binder::CanRun
+        })
+        .is_err(),
         "a refused REAP ended the live thread in the corpse's region",
     );
     assert_eq!(

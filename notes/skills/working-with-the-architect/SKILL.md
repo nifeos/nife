@@ -6,8 +6,8 @@ description: >-
   to one, and before deciding whether a change is small enough to make yourself (it never is: every
   edit, push or CI fix goes to a lane). Holds how to bring a decision (plain background first, one
   decision at a time, recommendation first), how to report (short, outcome first, faithful about
-  failures), that the main session stays free for the conversation, how to refer to calef
-  (they/them), that a record states a decision and its date without quoting the decider, which
+  failures), that the main session stays free for the conversation, how to refer to an architect
+  (the pronouns in ARCHITECTS.md), that a record states a decision and its date without quoting the decider, which
   machine names may appear in public text, and what needs an architect versus
   what agents merge on standing authority. Points to the decisions and maintainer skills and §88
   (`needs-architect` as a required check) rather than restating them.
@@ -61,7 +61,7 @@ is the gate, and the [decisions skill](../decisions/SKILL.md) holds the label, t
 
 ## Words
 
-- Refer to calef as they/them (2026-10-25 UTC).
+- Refer to each architect by the pronouns in their row of [ARCHITECTS.md](../../../ARCHITECTS.md); where the cell is empty, use their name or they/them (2026-12-12 UTC).
 - Spell out contractions in prose written for nife: "do not", "it is", "cannot" (2026-10-25 UTC).
   This covers notes, roadmap blocks, decisions, pull request bodies and commit messages.
 - A record states the decision and its date. It does not quote the decider or name them as its

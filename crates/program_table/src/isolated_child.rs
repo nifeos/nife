@@ -6,24 +6,107 @@
 //! of their own so it stays under §266 (a Rust source file stays under 2,000 lines). Both sides of
 //! the exchange read them, so they live beside the rest of the protocol and move with it.
 //!
+//! The pass set is here too: what a child's parent passed it (ruled 2026-12-12 (UTC),
+//! nifeos/nife#4771).
+//!
 //! Name: provisional (milestone 52's lane, 2026-12-11 UTC).
+
+use crate::STD_REGION_PAGES;
+
+/// **What a running isolated child holds of its own budget before its first job's region**, in
+/// pages (milestone 52 (subshells without `fork`)). Measured on nifeos/nife#4773 under
+/// `script/swish-check --arch x86_64`, reading the budget's usage at each step: 9 for the shell's
+/// heap and that heap's tables, 34 for the image window's page tables (`IMAGE_TABLE_PAGES` in the
+/// shell, split once a shell and never given back), 1 for the page a job's arguments travel on, and
+/// 1 for the exit endpoint a held job reports on.
+///
+/// Name: provisional.
+pub const SHELL_CHILD_FIXED_PAGES: u64 = 9 + 34 + 1 + 1;
+
+/// **What an isolated child's budget holds beyond its fixed cost and one `std` region**, in pages:
+/// room for a redirection's or a pipeline's rendezvous region, a words grant's page or a small
+/// `--mem` grant beside the one job. Small on purpose: a reservation larger than the child needs is
+/// memory its parent cannot use while the child runs.
+///
+/// Name: provisional.
+pub const SHELL_CHILD_HEADROOM_PAGES: u64 = 19;
 
 /// **The budget an isolated child shell is split from its parent**, in pages (milestone 52,
 /// DECISIONS §160 (what a subshell copies)). The parent splits it off its own untyped and delegates
-/// it with every right, so the child's heap, its pipes and any `--mem` it grants come from memory
-/// that is the parent's; destroying the child's subtree returns what is left.
+/// it with every right, so the child's heap, its pipes, the region of each job it holds and any
+/// `--mem` it grants come from memory that is the parent's; destroying the child's subtree returns
+/// what is left.
 ///
-/// Counted from what a shell spends the day it starts, since every page a child can reach comes out
-/// of this one split: its 32 KiB heap and that heap's tables (about ten pages), the image window's
-/// page tables (33, once a shell, and every page a line's arguments and grant travel on is written
-/// through that window), the exit endpoint a held job reports on, and the region of a
-/// directory-granted held job ([`crate::DIRECTORY_JOB_REGION_PAGES`], 98) comes to about 146. 192
-/// is that with room for a redirection or a `--mem` grant. A child given less than 146 fails the
-/// first line that runs a program with a directory grant, saying its budget is spent, which is
-/// what a split of 128 does under QEMU.
+/// Three terms, so a change to any of them moves the budget with it:
+///
+/// - [`SHELL_CHILD_FIXED_PAGES`] (45), what the child holds before its first job's region;
+/// - [`STD_REGION_PAGES`] (384), the largest job region a child is meant to hold, a `std` program
+///   named from the table ([`crate::job_region_pages`]); every native region, 98 at most, fits in
+///   it;
+/// - [`SHELL_CHILD_HEADROOM_PAGES`] (19), for a redirection or a `--mem` grant beside that job.
+///
+/// 448 pages. What needs more is refused by the child before anything is split
+/// ([`fits_in_isolated_child`]): an installer verb, whose region adds two packages
+/// ([`crate::named_std_region_pages`]), and a file run by its path whose region and staging exceed
+/// [`SHELL_CHILD_JOB_PAGES`]. The parent's own budget is at least
+/// [`SHELL_BUDGET_PAGES`](crate::spawn_protocol::SHELL_BUDGET_PAGES), and the 1,024 pages of it set
+/// aside for the frames of a program it runs cover this.
+///
+/// This is the child's reservation, split whole for as long as the child runs, until the spawn
+/// service brokers memory with a ceiling for each session (ruled 2026-12-12 (UTC); a milestone of
+/// its own). Under the broker the same number is a child's default ceiling, and the pages are taken
+/// only as the child uses them.
 ///
 /// Name: provisional.
-pub const SHELL_CHILD_BUDGET_PAGES: u64 = 192;
+pub const SHELL_CHILD_BUDGET_PAGES: u64 =
+    SHELL_CHILD_FIXED_PAGES + STD_REGION_PAGES + SHELL_CHILD_HEADROOM_PAGES;
+
+/// **The most one job of an isolated child may take of its budget**, in pages: the budget less
+/// [`SHELL_CHILD_FIXED_PAGES`]. Its region, any `--mem` grant and, for a file run by its path, the
+/// staging frames it is sent through, all count.
+///
+/// Name: provisional.
+pub const SHELL_CHILD_JOB_PAGES: u64 = SHELL_CHILD_BUDGET_PAGES - SHELL_CHILD_FIXED_PAGES;
+
+// The parent pays for the child out of the 1,024 pages of its own budget set aside for the frames
+// of a program it runs (`SHELL_BUDGET_PAGES`), beside the 128 for grants and pipes and the job
+// pool it keeps for its own jobs.
+const _: () = assert!(
+    SHELL_CHILD_BUDGET_PAGES + 128 + crate::JOB_POOL_PAGES
+        <= crate::spawn_protocol::SHELL_BUDGET_PAGES
+);
+
+/// **Whether a job that takes `job_pages` of an isolated child's budget fits in it**
+/// ([`SHELL_CHILD_JOB_PAGES`]). The child asks before it splits anything, and refuses a job that
+/// does not fit with a sentence naming the program, rather than failing partway.
+///
+/// Name: provisional.
+#[must_use]
+pub const fn fits_in_isolated_child(job_pages: u64) -> bool {
+    job_pages <= SHELL_CHILD_JOB_PAGES
+}
+
+/// **Whether the spawn service refuses a request because it would reach the owner's console**
+/// (milestone 52, DECISIONS §221 (the boot prompt is the owner's console)): an isolated child's
+/// request (`badge` carries [`SHELL_REQUEST_BADGE`]) for a graphical terminal session, or for a
+/// program whose manifest, narrowed by the line's verb, declares the console's input. `narrowed`
+/// is the manifest the service grants from, so the refusal and the grant read the same one, and a
+/// verb that drops console input is not refused for it. Answered [`SPAWN_NOT_IN_A_CHILD`].
+///
+/// Name: provisional.
+#[must_use]
+pub const fn refuses_the_owners_console(
+    badge: u64,
+    graphical: bool,
+    narrowed: Option<&moho_abi::grant::Manifest>,
+) -> bool {
+    shell_request_label(badge).is_some()
+        && (graphical
+            || match narrowed {
+                Some(m) => m.console_input,
+                None => false,
+            })
+}
 
 /// **Where an isolated child shell reads the command line it was started with** (milestone 52):
 /// [`SHELL_CHILD_SLOTS`]'s arguments, one `moho_abi::program_argument` page mapped read-only. The
@@ -171,6 +254,45 @@ pub const SPAWN_CHILD_BELOW_ROOT: u64 = u64::MAX - 12;
 /// Name: provisional.
 pub const SHELL_CHILD_STARTED: u64 = u64::MAX - 13;
 
+/// **The capability with this word is the child's own region, and the word names the child**
+/// (nifeos/nife#4774, ruled 2026-12-12 (UTC)): the service sends its parent a `WRITE` copy of the
+/// region it built the child shell in, right after [`SHELL_CHILD_STARTED`], so a `^C` at the
+/// parent's prompt can end a child that never ends. The parent `DESTROY`s the region, which ends
+/// the child silently, then sends [`release`](crate::spawn_protocol::release) of the label this
+/// word carries, and the service answers [`SHELL_CHILD_FAILED`] for the child as it does for any
+/// child reaped without a status. The label is below 2³², as the badges' are
+/// ([`shell_request_badge`]).
+///
+/// The service's own copy goes as it sends this one, so the region still has one holder: the
+/// party that asked for the child. Neither a status nor a sentinel: the high bits are exactly this
+/// one, and every sentinel's are all set ([`shell_child_region_label`]).
+///
+/// Name: provisional, minted 2026-12-12 (UTC) by lane/swish-c-interrupt.
+pub const SHELL_CHILD_REGION: u64 = 1 << 62;
+
+/// The word the child labeled `label`'s region travels to its parent with
+/// ([`SHELL_CHILD_REGION`]).
+///
+/// Name: provisional, minted 2026-12-12 (UTC) by lane/swish-c-interrupt.
+#[must_use]
+pub const fn shell_child_region_word(label: u64) -> u64 {
+    SHELL_CHILD_REGION | (label & 0xffff_ffff)
+}
+
+/// **The label a region word carries**, or `None` for any word that is not one
+/// ([`SHELL_CHILD_REGION`]). The whole high half must be the marker alone, so no status code and
+/// no sentinel near `u64::MAX` reads as one.
+///
+/// Name: provisional, minted 2026-12-12 (UTC) by lane/swish-c-interrupt.
+#[must_use]
+pub const fn shell_child_region_label(word: u64) -> Option<u64> {
+    if word & !0xffff_ffff == SHELL_CHILD_REGION {
+        Some(word & 0xffff_ffff)
+    } else {
+        None
+    }
+}
+
 /// **A request from an isolated child for what only the owner's console is given** (milestone 52,
 /// DECISIONS §221 (the boot prompt is the owner's console)): a graphical terminal session, or a
 /// program whose manifest declares the console's input. Either would hand the child the keyboard
@@ -225,6 +347,66 @@ pub const SPAWN_SYNC_NOT_PASSED: u64 = u64::MAX - 22;
 #[must_use]
 pub const fn is_not_passed(answer: u64) -> bool {
     answer <= SPAWN_CLOCK_NOT_PASSED && answer >= SPAWN_SYNC_NOT_PASSED
+}
+
+/// **The authorities a parent can pass an isolated child, each with the word that refuses it**
+/// (milestone 52, ruled 2026-12-12 (UTC), B, nifeos/nife#4771). The name is what `swish -c --pass`
+/// takes, spelled as the `moho_abi::grant::Manifest` field that declares the authority; the word is
+/// the one the service answers when a job declares it and the child was not passed it.
+///
+/// The order is the order `Wants::not_passed` checks them in. Entry `i` is bit `1 << i` of a pass
+/// set, and the set rides in the third word of the child's role message (the `SHELL_CHILD_ROLE`
+/// message the shell sends the service), where the service checks it against [`ALL_PASSABLE`]. A
+/// name added here must be added to `grant_plan`'s `IsolateMalformed` sentence (a test checks it).
+/// The owner's console's own parts have no name here, so they can never be passed.
+///
+/// Name: provisional, minted 2026-12-13 (UTC) by lane/swish-c-pass.
+pub const PASSABLE: [(&[u8], u64); 8] = [
+    (b"clock", SPAWN_CLOCK_NOT_PASSED),
+    (b"domain", SPAWN_DOMAIN_NOT_PASSED),
+    (b"configuration", SPAWN_CONFIGURATION_NOT_PASSED),
+    (b"entropy", SPAWN_ENTROPY_NOT_PASSED),
+    (b"network", SPAWN_NETWORK_NOT_PASSED),
+    (b"job_budget", SPAWN_JOB_BUDGET_NOT_PASSED),
+    (b"reboot", SPAWN_REBOOT_NOT_PASSED),
+    (b"sync", SPAWN_SYNC_NOT_PASSED),
+];
+
+/// **The pass set that passes every authority in [`PASSABLE`]**: one bit each, so a role message
+/// whose third word has a bit outside it is not a child request.
+///
+/// Name: provisional, minted 2026-12-13 (UTC) by lane/swish-c-pass.
+pub const ALL_PASSABLE: u64 = 0xff;
+const _: () = assert!(ALL_PASSABLE == (1 << PASSABLE.len()) - 1);
+
+/// **The bit of a pass set that `refusal` is for**: the bit of the [`PASSABLE`] entry whose refusal
+/// word is `refusal`, or 0 when none is.
+///
+/// Name: provisional, minted 2026-12-13 (UTC) by lane/swish-c-pass.
+#[must_use]
+pub const fn pass_bit(refusal: u64) -> u64 {
+    let mut i = 0;
+    while i < PASSABLE.len() {
+        if PASSABLE[i].1 == refusal {
+            return 1 << i;
+        }
+        i += 1;
+    }
+    0
+}
+
+/// **The pass set a `--pass` list names**, or `None` when the list is empty or any comma-separated
+/// item is empty or not a name in [`PASSABLE`]. A name repeated is counted once.
+///
+/// Name: provisional, minted 2026-12-13 (UTC) by lane/swish-c-pass.
+#[must_use]
+pub fn pass_set(names: &[u8]) -> Option<u64> {
+    let mut set = 0;
+    for item in names.split(|&b| b == b',') {
+        let i = PASSABLE.iter().position(|(name, _)| *name == item)?;
+        set |= 1 << i;
+    }
+    Some(set)
 }
 
 /// **What the service answers a parent when its isolated child ends without a status** (milestone

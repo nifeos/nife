@@ -372,6 +372,21 @@ static WATCH_NOTIFICATION: core::sync::atomic::AtomicU64 = core::sync::atomic::A
 /// is milestone 103 (`^C` stops spinning: the shell's interrupt watch, blocking).
 /// `grant_plan::COOPERATIVE_GRACE_POLLS` counts loop iterations, so its 200 are two seconds of wall time.
 fn watch_pause() {
+    let Some(t) = watch_timer() else {
+        yield_now();
+        return;
+    };
+    let notification = WATCH_NOTIFICATION.load(core::sync::atomic::Ordering::Relaxed);
+    if sleep_until(t, notification, watch_beat_deadline()) < 0 {
+        yield_now();
+    }
+}
+
+/// **The watch loop's timer** ([`WATCH_TIMER`]), made on first use, or `None` when the budget
+/// refused it. The wait for an isolated child arms the same timer on another notification
+/// (`isolation`), which is sound because the two waits never overlap: arming replaces a pending
+/// deadline, and each wait cancels its own before it returns.
+pub(super) fn watch_timer() -> Option<u64> {
     use core::sync::atomic::Ordering::Relaxed;
     let mut t = WATCH_TIMER.load(Relaxed);
     if t == 0 {
@@ -382,14 +397,12 @@ fn watch_pause() {
         WATCH_TIMER.store(timer, Relaxed);
         t = timer;
     }
-    if t == u64::MAX {
-        yield_now();
-        return;
-    }
-    let deadline = counter_ticks() + counter_hertz() / 100;
-    if sleep_until(t, WATCH_NOTIFICATION.load(Relaxed), deadline) < 0 {
-        yield_now();
-    }
+    (t != u64::MAX).then_some(t)
+}
+
+/// **When the next beat of a watch ends**: ten milliseconds from now, in counter ticks.
+pub(super) fn watch_beat_deadline() -> u64 {
+    counter_ticks() + counter_hertz() / 100
 }
 
 /// Report a job that stopped on its own.
@@ -441,6 +454,19 @@ pub(super) fn reclaim(job_ut: u64) -> bool {
     swish::is_reclaimed_within(
         RECLAIM_PATIENCE_NANOSECONDS,
         || destroy_memory_region(job_ut),
+        monotonic_nanoseconds,
+        yield_now,
+    )
+}
+
+/// **Reclaim the region in `slot` and everything split or built from it** (decision 0321
+/// (reclaiming a whole region subtree)), retried as [`reclaim`] is: the first call closes the
+/// subtree and force-kills what runs in it, and `WrongState` answers until every resident has
+/// ended. Returns whether it came back. The slot is the caller's to delete.
+pub(super) fn reclaim_subtree(slot: u64) -> bool {
+    swish::is_reclaimed_within(
+        RECLAIM_PATIENCE_NANOSECONDS,
+        || user_mode_runtime::destroy_memory_region_subtree(slot),
         monotonic_nanoseconds,
         yield_now,
     )

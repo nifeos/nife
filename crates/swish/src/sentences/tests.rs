@@ -196,6 +196,20 @@ fn the_child_refusals_are_spawns_not_built() {
     assert!(!was_not_spawned(spawn_protocol::SHELL_CHILD_STARTED));
 }
 
+/// **A job too large for an isolated child, and a pipeline the job pool cannot hold, are refused
+/// with the program named and the two numbers** (nifeos/nife#4773).
+#[test]
+fn a_job_that_does_not_fit_is_refused_by_name() {
+    assert_eq!(
+        shown(|o| write_too_large_for_child(b"jig", 2432, o)),
+        "  refused: jig needs 2432 pages and an isolated child has 403 for a job; nothing was run\n"
+    );
+    assert_eq!(
+        shown(|o| write_past_job_pool(b"mdr", 384, 360, o)),
+        "  refused: mdr needs 384 pages for its std region and the job pool has 360 left for this line; nothing was run\n"
+    );
+}
+
 #[test]
 fn the_two_programs_that_answer_with_a_number_report_it_in_their_own_terms() {
     let mut e = endowment(Program::LeastAuthorityDemo);

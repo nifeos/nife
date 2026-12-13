@@ -89,21 +89,21 @@ fn the_isolated_child_keeps_its_whole_line_and_is_answered_before_the_split() {
     // The child's own `;` and `|` belong to the child, so the parent's routing must not split on
     // them: an operand split here would run `cd logs; ls | wc` as three things in the parent.
     match route(b"swish -c 'cd logs; ls | wc'") {
-        Route::Isolate(child) => assert_eq!(child, b"cd logs; ls | wc"),
+        Route::Isolate(child, 0) => assert_eq!(child, b"cd logs; ls | wc"),
         other => panic!("expected an isolated child, got {other:?}"),
     }
     // One word after `-c` is enough, quoted or not, and the quotes come off exactly once.
     match route(b"swish -c ls") {
-        Route::Isolate(child) => assert_eq!(child, b"ls"),
+        Route::Isolate(child, 0) => assert_eq!(child, b"ls"),
         other => panic!("expected an isolated child, got {other:?}"),
     }
     match route(b"  swish   -c   \"date\"  ") {
-        Route::Isolate(child) => assert_eq!(child, b"date"),
+        Route::Isolate(child, 0) => assert_eq!(child, b"date"),
         other => panic!("expected an isolated child, got {other:?}"),
     }
     // A quoted line is one word however many words are in it: that is what the quotes are for.
     match route(b"swish -c 'a b'") {
-        Route::Isolate(child) => assert_eq!(child, b"a b"),
+        Route::Isolate(child, 0) => assert_eq!(child, b"a b"),
         other => panic!("expected an isolated child, got {other:?}"),
     }
 }
@@ -116,6 +116,11 @@ fn a_malformed_isolated_child_is_refused_before_anything_runs() {
         b"swish -c ''",
         b"swish -x date",
         b"swish -c date | wc",
+        b"swish -c --pass installer date",
+        b"swish -c --pass , date",
+        b"swish -c --pass",
+        b"swish -c --pass clock",
+        b"swish --pass clock -c date",
     ] {
         match route(line) {
             Route::Cannot(r) => assert!(
@@ -124,5 +129,28 @@ fn a_malformed_isolated_child_is_refused_before_anything_runs() {
             ),
             other => panic!("expected a refusal for {line:?}, got {other:?}"),
         }
+    }
+}
+
+#[test]
+fn a_pass_list_becomes_a_set_of_bits_on_the_route() {
+    for (line, want, set) in [
+        (&b"swish -c --pass clock date"[..], &b"date"[..], 1),
+        (b"swish -c --pass clock,network 'a | b'", b"a | b", 0b1_0001),
+        (b"swish -c date", b"date", 0),
+    ] {
+        match route(line) {
+            Route::Isolate(child, got) => assert_eq!((child, got), (want, set), "{line:?}"),
+            other => panic!("expected an isolated child for {line:?}, got {other:?}"),
+        }
+    }
+    for line in [
+        &b"swish -c --pass installer date"[..],
+        b"swish -c --pass , date",
+    ] {
+        assert!(
+            matches!(route(line), Route::Cannot(Error::IsolateMalformed)),
+            "{line:?}"
+        );
     }
 }

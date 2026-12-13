@@ -3964,6 +3964,7 @@ python3 helpers/mutation_shape_sites.py stale
 # carried list of rowless survivors in the pull request that gives it a row.
 python3 helpers/mutation_survivor_rows.py --selftest >/dev/null
 python3 helpers/mutation_gate_replay.py --selftest >/dev/null
+python3 helpers/pull_request_merges.py --selftest >/dev/null
 echo "==> the mutation triage rows are classified and housed (a baseline that only falls)"
 # lint-scope: record
 python3 helpers/mutation_survivor_rows.py lint
