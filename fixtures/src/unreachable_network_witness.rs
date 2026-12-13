@@ -27,7 +27,9 @@
 //! vouched for, run by a session holding the run-unvouched capability, and must be endowed what the
 //! line delegated plus the clock and configuration pages (`program_table::UNVOUCHED_MANIFEST`):
 //! `slots held: 0 1 2`. Vouched at the owner's console, it holds what its note asks (the network,
-//! entropy and the domain). Only a child the spawn service spawned can report what it was given.
+//! entropy and the domain), and no clock or configuration pages, which only the unvouched manifest
+//! adds: `slots held: 0 7 9 10`. Only a child the spawn service spawned can report what it was
+//! given.
 
 //! # What its note asks
 //!

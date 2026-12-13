@@ -52,7 +52,7 @@ pub(super) const LINES: &[Line] = &[
             "entropy: REACHED (slot 9 answered)",
             "domain: REACHED (slot 7 answered)",
             "reboot: refused (no capability at slot 13)",
-            "slots held: 0 1 2 7 9 10\n",
+            "slots held: 0 7 9 10\n",
         ],
     ),
     line(1, "jig rollback", &["rolled back; generation 3 is live"]),
