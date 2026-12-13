@@ -3657,7 +3657,7 @@ echo "==> the prose ratchet (§212 words, §213 sentences, bold and passives)"
 # A document over a word, sentence or bold limit fails, unless it carries a marked exception with a
 # date and a reason. Those three measures have no baseline: it was emptied and removed.
 #
-# §213 rule 6 (milestone 952 (a passive-voice ratchet in lint), calef 2026-10-25 UTC) rides the same pass: helpers/passive_voice.py
+# §213 rule 6 (milestone 952 (a passive-voice ratchet in lint), calef 2026-10-25 UTC) rides the same pass: vendor/crate-workflows/helpers/passive_voice.py
 # counts passives, and a document over 2 per 1,000 prose words passes only while
 # lint/passive-baseline.tsv holds it and its count has not risen there or since the merge base. When a
 # document improves, `python3 helpers/prose_ratchet.py --bank` lowers its row.
