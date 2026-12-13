@@ -182,15 +182,15 @@ and priced it is notes/redoxfs-audit.md).
   `script/vendor-verify` asks the different question those cannot: not "does it still build" but
   "is this tree what we say it is".
 
-## crate-workflows, at upstream commit d00dda56653e
+## crate-workflows, at upstream commit 858d3d9d753d
 
 The naming gates every repository shares, from `partsfoundry/crate-workflows`, the template that crate
 and package repositories call. A gate that is not specific to nife lives once, there; nife carries
 a pinned copy so it runs the same words as the crates do, and the two cannot drift.
 
-- **Source:** GitHub's archive of upstream commit `d00dda56653e89bfe06d2a5651656edbd64e5f9e` (main). The
+- **Source:** GitHub's archive of upstream commit `858d3d9d753d7cf2ebd43aa35e0d88bd41d366e7` (main). The
   pin's sha256 is of the archive's uncompressed tar stream,
-  `4b31e74f819bce4194f796bd00a5a17b43884745d735b4865950272429a14691`.
+  `b2e42a9f4719f1b04825f618ee9678fd8a0b7c1ad5146e3ba7fa00980f4350b8`.
 - **What is vendored:** only the pin's `include` list: `helpers/naming_words.toml` (the words),
   `helpers/rust_names.py` (the Rust lexer), the checks `helpers/spelled_out.py`,
   `helpers/unit_symbols.py`, `helpers/british_spelling.py`, `helpers/service_model.py`,
@@ -201,7 +201,8 @@ a pinned copy so it runs the same words as the crates do, and the two cannot dri
   `helpers/english_words.txt` and `helpers/technical_words.txt` with `helpers/english_words.LICENSE`,
   `helpers/prose_acronyms.toml` and `helpers/inflated_wording.toml`); the cargo-deny loop over every committed lockfile,
   `helpers/deny-each-lockfile.sh`; the job budget check `helpers/job_budget.py` and the file-length check
-  `helpers/file_length.py` (which imports `helpers/exemptions_file.py`), with the files nife passes them; and the two licences. `script/vendor-verify` fails a file under `vendor/crate-workflows/` that the
+  `helpers/file_length.py` (which imports `helpers/exemptions_file.py`), with the files nife passes them; the CI helpers `helpers/scope-merge-base.sh`, `helpers/scope-merge-base-selftest.sh`,
+  `helpers/empty-diff-check.sh` and `helpers/empty-diff-selftest.sh`; the passive-voice counter `helpers/passive_voice.py`; and the two licences. `script/vendor-verify` fails a file under `vendor/crate-workflows/` that the
   list does not name, as it fails any unrecorded edit. No registry carries the template, so the pin
   says `registry = none` and `script/vendor-watch` reports its commits as the releases.
 - **Divergence from upstream, exhaustively:** none. The patch is empty. A change to a word or a
@@ -214,6 +215,9 @@ a pinned copy so it runs the same words as the crates do, and the two cannot dri
 - **The lockfile engine:** `script/supply-chain` calls `vendor/crate-workflows/helpers/deny-each-lockfile.sh`
   with nife's config, skip and allowed checks, and `vendor-verify` stays in nife because it is what
   proves this copy.
+- **The CI helpers:** `ci.yml`, `verify.yml`, `codeql.yml` and `empty-diff.yml`, `helpers/harness_change.py` and `script/lint` call
+  the first four of them (the merge base a scope check diffs against, the empty-diff check and their selftests), and
+  `helpers/prose_ratchet.py` imports the counter.
 - **What nife adds beside it** (`helpers/vendored_name_gates.py`), because the template has no
   counterpart: the ceilings and the net-growth half of the `cap` and unit ratchets, the tables of
   names a rule does not reach (`CAP_KEPT`, `CAP_KEPT_NAMES`, `UNIT_KEPT`,
