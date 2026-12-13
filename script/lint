@@ -3833,7 +3833,7 @@ echo "==> the ratchet (counts that only fall: passives, spelling outside Markdow
 # nifeos/record#609 F6 D (ruled 2026-12-13 UTC): a small debt is paid to zero and held by a fixed
 # check, and a large one opts into crate-workflows' ratchet.py, with one baseline, lint/ratchet.tsv.
 # Three counters feed it. passive_voice.py --counts reads the documents of prose_documents (§213
-# rule 6, milestone 952, at most 2 passives per 1,000 prose words); typos_counts.py reads the
+# rule 6, milestone 952 (a passive-voice ratchet in lint), at most 2 passives per 1,000 prose words); typos_counts.py reads the
 # tree's spelling (F6.3, A) and the lines for Markdown are dropped, because typos_gate.sh holds
 # Markdown at 0; in_body_comments.py counts the comment lines inside function bodies under kernel/
 # (milestone 929). A count may only fall: bank a fall with `python3

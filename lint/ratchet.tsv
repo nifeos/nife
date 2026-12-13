@@ -1,9 +1,9 @@
 # Counts that only fall: held by crate-workflows helpers/ratchet.py. Run `ratchet.py bank` to lower a row; nothing raises one.
 # nife's one baseline for large debts, nifeos/record#609 F6 D: a small debt is paid to zero and held by a
 # crate-workflows fixed check, and a large one opts into this ratchet. Three measures, one row each:
-#   passive  passives in a document over 2 per 1,000 prose words (passive_voice.py --counts, §213 rule 6)
+#   passive  passives in a document over 2 per 1,000 prose words (passive_voice.py --counts, §213 (writing standards) rule 6)
 #   typos    spelling findings in a file that is not Markdown, at the en-us locale (typos_counts.py)
-#   in-body  comment lines inside function bodies under kernel/ (in_body_comments.py, milestone 929)
+#   in-body  comment lines inside function bodies under kernel/ (in_body_comments.py, milestone 929 (comments across first-party Rust))
 # script/lint's "the ratchet" section feeds the three counters to ratchet.py check. A count only falls:
 # lower a row with `ratchet.py bank`. A row is dropped when its count reaches 0.
 in-body	kernel/	3431
