@@ -47,7 +47,7 @@
 
 #![no_std]
 
-use installed_programs::{Grant, Granted};
+use installed_programs::Granted;
 
 /// **Why a program's note could not be read**, as opposed to the program having none.
 ///
@@ -184,18 +184,6 @@ pub fn asked_grants_of<'b>(
             capability_manifest_note::asks_service(d).ok()?,
         ))
     }))
-}
-
-/// [`asked_grants_of`], keyed on the program's digest: what an install writes into the grant
-/// record, one `Grant` per ask, in the same order.
-///
-/// Name: provisional, minted 2026-10-29 (UTC) by lane
-/// milestone/909-item-3-composition-checks-the-approval. calef names public items.
-pub fn asked_grants<'b>(
-    p: &package_archive::Program<'b>,
-) -> impl Iterator<Item = Grant<'b>> + use<'b> {
-    let digest = p.digest;
-    asked_grants_of(p).map(move |what| Grant { digest, what })
 }
 
 #[cfg(test)]

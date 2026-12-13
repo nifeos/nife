@@ -1191,11 +1191,6 @@ fn install(
     // and updated from packages)), so this blocks no update; the prompt still refuses a name that
     // is both, because a later base can add a name a package holds.
     let image = |program: &str| Program::from_name(program.as_bytes()).is_some();
-    // The owner's grants, all or nothing: what each program's note asks of the network, the
-    // resolver zones and the service (milestone 892 (a std program at the prompt holds the
-    // network and a resolver); the service ask is milestone 911's, note version 3). `jig
-    // install` lists these asks and sends nothing without the owner's yes.
-    let granted = || got.programs().flat_map(|p| program_asks::asked_grants(&p));
     if let Some(refusal) = approval_gate(cx, &got, store) {
         return refusal;
     }
@@ -1203,16 +1198,7 @@ fn install(
     let mut new = match write_next(
         cx.next,
         table.len(),
-        |out| {
-            installed_programs::with_entries_granting(
-                table,
-                rows,
-                image,
-                granted,
-                Some(&answered),
-                out,
-            )
-        },
+        |out| installed_programs::with_entries_answered(table, rows, image, Some(&answered), out),
         |refused| refused.error == installed_programs::Error::TooSmall,
     ) {
         Ok(new) => new,

@@ -92,11 +92,6 @@ fn a_note_asking_the_network_and_one_zone_yields_both_in_record_order() {
         [Granted::Network, Granted::Zone("nife.test")],
         "the network, then the zones, as the record spells them"
     );
-    // The keyed form carries the same asks on the program's digest, which is what an install
-    // writes into the record.
-    let grants: Vec<installed_programs::Grant<'_>> = asked_grants(&p).collect();
-    assert_eq!(grants.len(), asks.len());
-    assert!(grants.iter().all(|g| g.digest == [7u8; 32]));
 }
 
 #[test]
