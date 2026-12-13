@@ -247,5 +247,5 @@ paths = ["notes/generational-names.md", "notes/generational-table-and-existing-c
 [[home]]
 status = "undecided"
 reason = "lint baselines and tool data; they leave with the lint that reads them, whose repository is not yet named"
-paths = ["lint/passive-baseline.tsv", "lint/comment-block-baseline.tsv",
+paths = ["lint/passive-baseline.tsv", "lint/comment-block-baseline.tsv", "lint/ratchet.tsv",
          "lint/module-block-baseline.txt", "lint/naming-rule-baseline.txt", "lint/removed.tsv"]
