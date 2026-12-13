@@ -281,7 +281,7 @@ const INSTALLER_HOLDERS: usize = 4;
 /// **How many held jobs' labels one requester may hold at once**: the boot shell, or one
 /// isolated child. swish lists eight background jobs and the foreground one
 /// (`swish::jobs::MAXIMUM_JOBS`); the rest is room for a job whose reclaim failed, which its
-/// shell never releases. A held spawn that would be one more is refused.
+/// shell never releases. One more takes the place of the holder's oldest.
 ///
 /// Name: provisional, minted 2026-12-13 (UTC) by lane/release-notice-holder-fix.
 const HELD_LABELS_PER_HOLDER: usize = 16;
@@ -618,31 +618,39 @@ impl SpawnEndpoint {
         self.children.iter().any(Option::is_none)
     }
 
-    /// **Whether `holder` may hold one more held job**: it is the boot shell (`0`) or a live
-    /// isolated child, it holds fewer than [`HELD_LABELS_PER_HOLDER`] labels, and the table has
-    /// a free entry. Any other badge holds nothing, so nothing is filed that no reap would clear.
+    /// **Whether `holder` may hold a held job**: it is the boot shell (`0`) or a live isolated
+    /// child. Any other badge holds nothing, so nothing is filed that no reap would clear.
     ///
     /// Name: provisional, minted 2026-12-13 (UTC) by lane/release-notice-holder-fix.
     pub(super) fn has_held_room(&self, holder: u64) -> bool {
-        let known = holder == 0 || self.child_of(holder).is_some();
-        let held = self
-            .holders
-            .iter()
-            .flatten()
-            .filter(|&&(_, h)| h == holder)
-            .count();
-        known && held < HELD_LABELS_PER_HOLDER && self.holders.iter().any(Option::is_none)
+        holder == 0 || self.child_of(holder).is_some()
     }
 
     /// **File `label` as held by `holder`**, when [`has_held_room`](Self::has_held_room) allows
-    /// it; `false`, filing nothing, otherwise.
+    /// it; `false`, filing nothing, otherwise. A holder that already holds
+    /// [`HELD_LABELS_PER_HOLDER`] labels gives up its oldest, the lowest label, whose release has
+    /// most likely been lost: a lost release must not refuse every later held spawn.
     ///
     /// Name: provisional, minted 2026-12-13 (UTC) by lane/release-notice-holder-fix.
     pub(super) fn hold_label(&mut self, label: u64, holder: u64) -> bool {
         if label == 0 || !self.has_held_room(holder) {
             return false;
         }
-        match self.holders.iter_mut().find(|e| e.is_none()) {
+        let held = self
+            .holders
+            .iter()
+            .flatten()
+            .filter(|&&(_, h)| h == holder)
+            .count();
+        let slot = if held < HELD_LABELS_PER_HOLDER {
+            self.holders.iter_mut().find(|e| e.is_none())
+        } else {
+            self.holders
+                .iter_mut()
+                .filter(|e| e.is_some_and(|(_, h)| h == holder))
+                .min_by_key(|e| e.map_or(u64::MAX, |(l, _)| l))
+        };
+        match slot {
             Some(entry) => {
                 *entry = Some((label, holder));
                 true
@@ -1823,12 +1831,27 @@ mod tests {
         assert!(!spawn.has_held_room(shell_request_badge(5)));
         assert!(!spawn.has_held_room(installer_badge(1)));
         assert!(!spawn.hold_label(0, 0));
+        assert!(spawn.hold_label(17, child));
         for l in 200..200 + HELD_LABELS_PER_HOLDER as u64 {
             assert!(spawn.hold_label(l, 0), "{l}");
         }
-        assert!(!spawn.has_held_room(0));
-        assert!(!spawn.hold_label(300, 0));
-        assert!(spawn.has_held_room(child));
+        // At its share the owner still holds one more, in place of its oldest, and the child's
+        // entry is untouched.
+        assert!(spawn.has_held_room(0));
+        assert!(spawn.hold_label(300, 0));
+        assert!(spawn.holds(0, 300));
+        assert!(!spawn.holds(0, 200), "the oldest gave way");
+        assert!(spawn.holds(0, 201));
+        assert!(spawn.holds(child, 17));
+        assert_eq!(
+            spawn
+                .holders
+                .iter()
+                .flatten()
+                .filter(|&&(_, h)| h == 0)
+                .count(),
+            HELD_LABELS_PER_HOLDER
+        );
     }
 
     #[test]

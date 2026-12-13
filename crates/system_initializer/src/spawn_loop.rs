@@ -1124,8 +1124,8 @@ impl Service<'_> {
     /// job is)), which the progenitor neither carves nor reclaims once the job runs; an image and an
     /// installer holder are held too, the caller paying for both (ruled 2026-12-09 UTC). A quiet
     /// job's output goes to a sink this boot may not have; the honest shell does not ask for one
-    /// then, and the build refuses it, with the shell's region given back. So does a held job one
-    /// more than its requester may hold ([`SpawnEndpoint::has_held_room`]).
+    /// then, and the build refuses it, with the shell's region given back. So does a held job from
+    /// a badge that can hold none ([`SpawnEndpoint::has_held_room`]).
     fn job_region(
         &mut self,
         req: &Request,
