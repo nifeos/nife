@@ -74,16 +74,21 @@
 # would buy a wall of `unfalsified` and teach nobody anything. A kernel test is counted here when it
 # carries a block, and the both-directions patch check is what keeps that honest: a patch under a
 # package's `falsifications/` must be claimed by a harness **or** by a test, and an unclaimed one is
-# still reported as rot.
+# still reported as rot. Opt-in holds for existing names only; a new name is held to the rule below.
 #
-# **Except a NEW confinement test** (calef, 2026-10-04 UTC; milestone 749 (a new confinement test
-# carries a falsification record)). `--check` fails a `#[test_case]` under `system_tests/src/user/`
-# whose function name carries `#[test_case]` nowhere in `git merge-base HEAD origin/main`, unless it
-# has a block (`unfalsified` is enough). New is decided by NAME, not by added lines, because moves
-# add lines: 147 `#[test_case]` lines were added in the 30 days to 2026-10-04, most of them the
-# system-tests split moving existing tests. A moved test keeps its name and passes; a renamed one
-# is new. With no merge base (a shallow clone), the ratchet says so and is skipped, as
-# `script/citations --ratchet` does. `--selftest` holds the fixtures.
+# **Every NEW `#[test_case]` needs a replayable record** (milestone 749 (a new confinement test
+# carries a falsification record) built the mechanism; nifeos/record#609 widened it, ruled 2026-12-13
+# UTC). `--check` fails a `#[test_case]` in any workspace package whose function name carries
+# `#[test_case]` nowhere in `git merge-base HEAD origin/main`, unless it has a block that says
+# `replayable` and names a patch whose basename ends in `.<name>.patch`. `unfalsified`, `attested`
+# and `unfalsifiable` are refused for a new name: the sweep cannot replay them, and a test the sweep
+# cannot replay does not land until it can. Existing names keep whatever record they have. New is
+# decided by NAME, not by added lines, because moves add lines: a moved test keeps its name and
+# passes, and a renamed one is new, so a rename keeps its patch by renaming the patch with it. The
+# ratchet checks only what a new name needs beyond `check()`, which reads the same record and holds
+# that the patch exists, that the claim holds and that `git apply --check` accepts it. With no merge
+# base (a shallow clone), the ratchet says so and is skipped, as `script/citations --ratchet` does.
+# `--selftest` holds the fixtures.
 #
 # **A host `#[test]` can carry one too** (milestone 742, opt-in): replayed with `cargo test -p <pkg>
 # --test <file> <name> --exact` (or `--lib`), red only on `running 1 test` and `1 failed`. Because
@@ -187,6 +192,11 @@
 #
 # BUGS.
 #
+# - **A new test whose name already exists in another file of the base passes the ratchet
+#   unchecked.** New is decided by name across every file, and 48 names are shared across files on
+#   main (2026-12-13 UTC), mostly per-architecture copies.
+# - **A `#[test_case]` outside every workspace package is outside the ratchet**, as it is outside
+#   the sweep.
 # - **Nothing forces the ratio upward.** Every harness may sit at `unfalsified` for ever while
 #   `--check` stays green. That is the honest cost of making the convention shippable against 141
 #   existing harnesses at all, and it is why the number that matters is the ratio rather than the
@@ -1190,13 +1200,11 @@ def swish_check_records_in(pkgs, rel):
     return out
 
 
-# The ratchet's scope (calef, 2026-10-04 UTC): where the confinement tests live.
-RATCHET_DIR = "system_tests/src/user/"
-
-
 def test_case_names(text):
-    """Every `#[test_case]` in one file's text: [(line, name, has_record)]. The walk `kernel_tests()`
-    does, without the module path, because the ratchet keys on the bare function name."""
+    """Every `#[test_case]` in one file's text: [(line, name, record)]. The walk `kernel_tests()`
+    does, without the module path, because the ratchet keys on the bare function name. `record` is
+    the text after `Falsification:`, stripped, or None when the test has no block. Its only caller
+    is `unrecorded_new_tests`."""
     lines = text.split("\n")
     out = []
     for i, line in enumerate(lines):
@@ -1215,11 +1223,13 @@ def test_case_names(text):
         k = i - 1
         while k >= 0 and ATTR.match(lines[k].strip()):
             k -= 1
-        has = False
+        record = None
         while k >= 0 and COMMENT.match(lines[k].strip()):
-            has = has or bool(RECORD.match(lines[k].strip()))
+            got = RECORD.match(lines[k].strip())
+            if got:
+                record = got.group(1).strip()
             k -= 1
-        out.append((i + 1, name, has))
+        out.append((i + 1, name, record))
     return out
 
 
@@ -1254,31 +1264,50 @@ def unfalsifiable_problem(where, name, reason):
             % (where, name, len(reason), UNFALSIFIABLE_REASON_MIN))
 
 
-def unrecorded_new_tests(base_files, head_files):
+def unrecorded_new_tests(base_files, head_files, prefixes):
     """The ratchet, as a pure function so `--selftest` can feed it fixtures.
 
-    `base_files` and `head_files` map a path to its text. A test is NEW when its function name
-    carries `#[test_case]` nowhere in the base, in any file: keyed on the NAME, not on added lines,
-    because a moved test adds lines (the 609 split moved most of the suite) and is not new. A
-    renamed test is new, which is right: its name is a claim nobody has falsified. Only files under
-    `RATCHET_DIR` are held to it. Returns ["path:line: ..."] for each new test with no block.
+    `base_files` and `head_files` map a path to its text; `prefixes` are the workspace packages'
+    path prefixes, and a head path counts only when it starts with one. A test is NEW when its
+    function name carries `#[test_case]` nowhere in the base, in any file: keyed on the NAME, not on
+    added lines, because a moved test adds lines and is not new. A renamed test is new, which is
+    right: its name is a claim nobody has falsified, and its patch follows it. A new test is
+    reported when it has no block, when its state is not `replayable`, or when the patch it names is
+    missing or its basename does not end in `.<name>.patch`. Existence of the patch, the claim and
+    `git apply --check` are `check()`'s, which reads the same record through `kernel_tests()`, so
+    this checks only what a new name needs beyond them. Returns ["path:line: ..."], one per test.
     """
     before = set()
     for text in base_files.values():
         before.update(n for _, n, _ in test_case_names(text))
     out = []
     for path in sorted(head_files):
-        if not path.startswith(RATCHET_DIR):
+        if not path.startswith(tuple(prefixes)):
             continue
-        for line, name, has in test_case_names(head_files[path]):
-            if name not in before and not has:
-                out.append("%s:%d: `%s` is a new confinement test with no `Falsification:` block. "
-                           "Add one above its `#[test_case]` (`unfalsified` is allowed; calef, "
-                           "2026-10-04 UTC, milestone 742's follow-on)." % (path, line, name))
+        for line, name, record in test_case_names(head_files[path]):
+            if name in before:
+                continue
+            if record is None:
+                what = "no block"
+            else:
+                words = record.split()
+                state = words[0].rstrip(".,;:") if words else ""
+                if state != "replayable":
+                    what = "`%s`" % state
+                else:
+                    patch = words[1].strip("`") if len(words) > 1 else ""
+                    if os.path.basename(patch).endswith(".%s.patch" % name):
+                        continue
+                    what = "a patch path that does not end in `.%s.patch`" % name
+            out.append("%s:%d: `%s` is a new kernel test (no `#[test_case]` of that name in the merge "
+                       "base), so it must carry `Falsification: replayable` with a patch that turns "
+                       "it red (nifeos/record#609, ruled 2026-12-13 UTC). It carries %s. A renamed "
+                       "test is new by name: rename its patch to follow the new name, or write one."
+                       % (path, line, name, what))
     return out
 
 
-def ratchet_problems():
+def ratchet_problems(pkgs):
     """Run the ratchet against `git merge-base HEAD origin/main`. Returns (problems, note)."""
     mb = subprocess.run(["git", "-C", root, "merge-base", "HEAD", "origin/main"],
                         capture_output=True, text=True)
@@ -1301,7 +1330,7 @@ def ratchet_problems():
                 out[path] = open(os.path.join(root, path), errors="replace").read()
         return out
 
-    return unrecorded_new_tests(files_at(base), files_at(None)), None
+    return unrecorded_new_tests(files_at(base), files_at(None), tuple(p.prefix for p in pkgs)), None
 
 
 def compile_selftest():
@@ -1546,24 +1575,35 @@ def selftest():
     if bad_heads or compile_selftest() or check_selftest():
         return 1
     old = "#[test_case]\nfn an_old_claim() {}\n"
+    pre = ("kernel/", "system_tests/")
+    patch = "falsifications/mods.a_new_claim.patch"
+
+    def new(record, name="a_new_claim", path="kernel/src/mm.rs"):
+        """Head files holding `old` plus one test, under `record` lines (a list) above it."""
+        body = "".join("/// Falsification: %s\n" % r for r in record)
+        return {path: old + body + "#[test_case]\nfn %s() {}\n" % name}
+    base = {"kernel/src/mm.rs": old}
     cases = [
-        ("a new test with no block fails",
-         {"system_tests/src/user/a.rs": old},
-         {"system_tests/src/user/a.rs": old + "#[test_case]\nfn a_new_claim() {}\n"}, 1),
-        ("a new test marked unfalsified passes",
-         {"system_tests/src/user/a.rs": old},
-         {"system_tests/src/user/a.rs": old + "/// Falsification: unfalsified. Nobody has.\n"
-                                            "#[test_case]\nfn a_new_claim() {}\n"}, 0),
-        ("an untouched existing test passes",
-         {"system_tests/src/user/a.rs": old}, {"system_tests/src/user/a.rs": old}, 0),
-        ("a moved test is not new",
-         {"kernel/src/user/a.rs": old}, {"system_tests/src/user/b.rs": old}, 0),
-        ("a new test outside the confinement directory is not held to it",
-         {}, {"kernel/src/mm.rs": "#[test_case]\nfn a_frame_test() {}\n"}, 0),
-        ("a block past another attribute still counts",
-         {}, {"system_tests/src/user/a.rs": "/// Falsification: unfalsified.\n"
-                                            "#[cfg(target_arch = \"x86_64\")]\n"
-                                            "#[test_case]\nfn x() {}\n"}, 0),
+        ("a new replayable test with its patch passes", base,
+         new(["replayable `%s`" % patch]), 0),
+        ("a new unfalsified test fails", base, new(["unfalsified. Nobody has."]), 1),
+        ("a new attested test fails", base, new(["attested 2026-12-13. Flipped it."]), 1),
+        ("a new unfalsifiable test fails", base, new(["unfalsifiable. " + "x" * 200]), 1),
+        ("a new test with no block fails", base, new([]), 1),
+        ("an untouched existing test passes", base, base, 0),
+        ("a moved test is not new", {"kernel/src/user/a.rs": old}, {"system_tests/src/user/b.rs": old}, 0),
+        ("a renamed test with its patch renamed passes", base,
+         new(["replayable `falsifications/mods.a_renamed_claim.patch`"], "a_renamed_claim"), 0),
+        ("a renamed test still naming the old patch fails", base,
+         new(["replayable `falsifications/mods.an_old_claim.patch`"], "a_renamed_claim"), 1),
+        ("a new test in kernel/src with no block fails", {},
+         {"kernel/src/mm.rs": "#[test_case]\nfn a_frame_test() {}\n"}, 1),
+        ("a new test under no prefix is not held", {},
+         {"crates/x/src/lib.rs": "#[test_case]\nfn a_frame_test() {}\n"}, 0),
+        ("a block past another attribute still counts", {},
+         {"kernel/src/mm.rs": "/// Falsification: replayable `%s`\n"
+                              "#[cfg(target_arch = \"x86_64\")]\n"
+                              "#[test_case]\nfn a_new_claim() {}\n" % patch}, 0),
     ]
     bad = 0
     long_reason = " ".join(["The operation takes no node, so no mistake in it can enqueue."] * 4)
@@ -1692,7 +1732,7 @@ def selftest():
                 print("falsifications --selftest: %s: wanted %s, got %s" % (what, want, got))
                 bad += 1
     for what, base, head, want in cases:
-        got = len(unrecorded_new_tests(base, head))
+        got = len(unrecorded_new_tests(base, head, pre))
         if got != want:
             print("falsifications --selftest: %s: wanted %d problem(s), got %d" % (what, want, got))
             bad += 1
@@ -3191,7 +3231,7 @@ if not hs:
 
 if mode == "--check":
     problems, gaps = check(hs, pkgs, kts)
-    new_problems, skipped = ratchet_problems()
+    new_problems, skipped = ratchet_problems(pkgs)
     problems += new_problems
     if skipped:
         print("  " + skipped)
