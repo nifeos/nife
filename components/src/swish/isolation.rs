@@ -23,8 +23,6 @@
 //!   is reaped and the endpoint is gone.
 //! - `^C` does not reach the child: this shell waits in a blocking receive and nothing wakes it on
 //!   the interrupt count, so a child that never ends holds the prompt (nifeos/nife#4774).
-//! - No virtual-machine gate checks the relay: swish-check fails any boot that kills a user thread,
-//!   so a job that faults on purpose cannot be in its script (nifeos/nife#4772).
 //! - A program with `^C` handling does not start in a child: the child's shell refuses it at
 //!   `start_supervised` with "this shell's memory budget is exhausted; nothing left to grant",
 //!   cause not yet measured, so the service's refusal of a child's console-input program has no
@@ -165,7 +163,9 @@ fn send_request(nav: &Nav, line: &[u8], name: &[u8]) -> Option<(Argv, Argv)> {
 }
 
 /// **Wait for the child's own word, relaying a fault on the way**, and return it: a
-/// `swish::Status` code ([`spawn_protocol::is_shell_child_answer`]).
+/// `swish::Status` code ([`spawn_protocol::is_shell_child_answer`]). `script/swish-check
+/// --fault-relay` gates the relay: a job inside the child traps on purpose, and the child must
+/// print the fault and fail its line.
 fn wait_for_child() -> u64 {
     // The service sends the child's result endpoint once the child starts (`SHELL_CHILD_STARTED`),
     // and a fault the undertaker reports here meanwhile, most likely the child's job's, is sent on
