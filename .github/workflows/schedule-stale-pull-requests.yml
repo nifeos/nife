@@ -1,0 +1,17 @@
+name: schedule stale pull requests
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  stale:
+    uses: nifeos/agent_workflow/.github/workflows/stale-pull-requests.yml@ba7cdf61a273b3cc1eb76d2b30a4c854b258434e
+    permissions:
+      issues: write
+      pull-requests: write
+    with:
+      exempt-labels: bump-blocked
