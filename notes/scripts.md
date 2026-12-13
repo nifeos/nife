@@ -203,8 +203,7 @@ covers every worktree at once, the case that motivated the first hook.
   `gh` or network.
 - `pre-commit`, `pre-merge-commit` and `pre-push` call `.githooks/lane-owner`, which refuses a
   commit or push when the lane's pull request names another owner than the worktree's
-  `lane.owner` (nifeos/agent_workflow#22). Its header says when it allows, how it caches and
-  its BUGS; `script/claim`'s usage names `NIFE_CLAIM_OWNER`.
+  `lane.owner` (nifeos/agent_workflow#22).
 
 An existing clone installs it by rerunning `script/setup`, or by hand with the config line above.
 
