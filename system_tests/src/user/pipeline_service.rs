@@ -578,8 +578,7 @@ fn spawn_service_stub(spawn_ep: RendezvousId, result: RendezvousId) -> ! {
 fn take_held(spawn_ep: RendezvousId) -> Option<RendezvousId> {
     let region = crate::sched::inter_process_communication_receive_capability(spawn_ep);
     let _ = crate::sched::delete_current_capability(region[1]);
-    let exit = take_rendezvous(spawn_ep);
-    exit
+    take_rendezvous(spawn_ep)
 }
 
 /// **A held job's one answer**: the label and then a capability standing in for the thread control
