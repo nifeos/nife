@@ -306,18 +306,7 @@ pub(super) fn run_image(nav: &mut Nav, spec: ParsedInvocation) {
         return;
     };
     let pages = spawn_protocol::image_pages(size);
-    // **What the file takes of this shell's budget**: its region, the frames it is staged through,
-    // and its `--mem` grant, as [`carve_image_grants`] splits them. An isolated child refuses a file
-    // that does not fit before it splits anything (nifeos/nife#4773).
-    let startup = if program_table::image_hears_words(&m) {
-        moho_abi::grant::StartupContract::Std
-    } else {
-        moho_abi::grant::StartupContract::Native
-    };
-    let needs = program_table::image_region_pages(pages, startup, program_table::JOB_REGION_PAGES)
-        + pages
-        + e.memory_grant_pages;
-    if child_cannot_hold(spec.program(), needs) {
+    if image_too_large_for_child(spec.program(), &m, &e, pages) {
         nav.close_in(t, handle);
         return;
     }
@@ -1090,6 +1079,26 @@ fn too_large_for_child(name: &[u8], pages: Option<u64>, e: &Endowment) -> bool {
         Some(pages) => child_cannot_hold(name, pages + e.memory_grant_pages),
         None => false,
     }
+}
+
+/// **Whether this shell is an isolated child that cannot hold a file run by its path**, having said
+/// so (nifeos/nife#4773). The file takes of this shell's budget its region, the frames it is staged
+/// through (`pages`), and its `--mem` grant, as [`carve_image_grants`] splits them.
+fn image_too_large_for_child(
+    name: &[u8],
+    m: &moho_abi::grant::Manifest,
+    e: &Endowment,
+    pages: u64,
+) -> bool {
+    let startup = if program_table::image_hears_words(m) {
+        moho_abi::grant::StartupContract::Std
+    } else {
+        moho_abi::grant::StartupContract::Native
+    };
+    let needs = program_table::image_region_pages(pages, startup, program_table::JOB_REGION_PAGES)
+        + pages
+        + e.memory_grant_pages;
+    child_cannot_hold(name, needs)
 }
 
 /// **Whether this shell is an isolated child that cannot hold a job taking `needs` pages of its
