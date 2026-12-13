@@ -1,17 +1,11 @@
 ---
 name: decisions
 description: >-
-  How nife decides, recommends, and takes a question to an architect. Load before choosing between
-  options, recommending one, or deciding how much care a choice deserves; and when something may
-  be an architect's call (a design fork, a wire format, a name, the system call surface, a new
-  dependency, a design/decisions/ section, a published number), when holding work for an
-  architect, adding the needs-architect label, writing a "## What I need from you" comment or a
-  PROPOSED decision file. Holds: move fast on what can be undone and be methodical on what cannot
-  (the test is who else has acted on it; delay costs; bet once risk is weighed); elegance and
-  performance beat implementation convenience (would I still choose it if both cost the same work?
-  if not, say the recommendation is about effort); how a ruling is asked (plain background first,
-  recommendation first, one decision at a time); the seven questions a fork answers before
-  reaching an architect; and why requesting a review from calef silently does nothing.
+  How nife decides and takes a question to an architect. Load before choosing between options or
+  recommending one, and when something may be an architect's call (a design fork, a wire format, a
+  name, the system call surface, a new dependency, a design/decisions/ section, a published number):
+  before holding work for one, adding needs-architect, writing a "## What I need from you" comment
+  or a PROPOSED decision file.
 ---
 
 # Deciding, and taking a decision to an architect

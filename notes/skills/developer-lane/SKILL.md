@@ -1,15 +1,9 @@
 ---
 name: developer-lane
 description: >-
-  Rules for a developer lane in nife: a subagent executing exactly one milestone in its own worktree
-  and branch. Load first, before any work in a lane, and when briefing one. Covers the claim
-  (script/claim, an empty commit and a draft pull request before any work), what a developer may
-  never do (merge, mint, edit nifeos/record:design/decisions/, design/ or AGENTS.md except its own roadmap block
-  or a ruling it was given),
-  never polling CI (end the turn with `WAITING [<owner>/<repo>:]<run_id>... on <what>`), when a lane stops, the
-  report and its handoff, where identified work must go (a proposed milestone or a BUGS entry), and
-  shared state (provisional section numbers, each worktree's own toolchain link, branches that hold
-  knowledge).
+  Rules for a developer lane in nife, one milestone in its own worktree and branch: the claim, what
+  a lane may never do, never polling CI, stops, the report and handoff, identified work and shared
+  state. Load first, before any work in a lane, and when briefing one.
 ---
 
 # The developer lane
