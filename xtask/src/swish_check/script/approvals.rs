@@ -157,6 +157,9 @@ pub(super) const LINES: &[Line] = &[
         (OWNERS_QUESTION, "y"),
         &["installed; generation"],
     ),
+    // The owner's yes is the vouch, and the vouch grants what the note asks, so the installed
+    // dialer holds the network.
+    line(1, "dialer", &["dialer: ran, holding the network (slot 10)"]),
     line(
         1,
         "jig rollback --within lab-runner",

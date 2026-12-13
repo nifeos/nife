@@ -28,10 +28,9 @@ pub(super) const LINES: &[Line] = &[
     // ruling's endowment (slots 0, 1 and 2). Vouching writes a generation that lists its digest,
     // so the same bytes are now judged vouched, on the manifest note they carry (milestone 597
     // (a program carries its manifest in an ELF note)). The witness's note asks for the network,
-    // and a vouch records no owner's grant of it (milestone 892 (a std program at the prompt holds
-    // the network and a resolver), "The network at install, ruled"), so vouched they are refused
-    // by name of that grant and nothing is spawned. A rollback takes the vouch away and the
-    // census is D2's again: unvouched, the note's asks grant nothing and the bytes run.
+    // entropy and the process domain, and the vouch grants what the note asks (decision 339), so
+    // vouched it holds all three. A rollback takes the vouch away and the census is D2's again:
+    // unvouched, the note's asks grant nothing and the bytes run.
     line(
         0,
         "vouch installed/unvouched",
@@ -49,8 +48,11 @@ pub(super) const LINES: &[Line] = &[
         0,
         crate::disk::INSTALLED_UNVOUCHED,
         &[
-            "refused: its manifest asks for the network, and no owner's grant of the network is \
-           recorded for it among the installed programs",
+            "network: REACHED (slot 10 answered)",
+            "entropy: REACHED (slot 9 answered)",
+            "domain: REACHED (slot 7 answered)",
+            "reboot: refused (no capability at slot 13)",
+            "slots held: 0 7 9 10\n",
         ],
     ),
     line(1, "jig rollback", &["rolled back; generation 3 is live"]),
