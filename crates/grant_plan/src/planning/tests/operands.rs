@@ -537,7 +537,7 @@ fn a_program_that_hears_words_is_planned_whatever_its_words_are() {
 fn the_isolation_form_carries_one_whole_command_line() {
     let tail = isolate_tail(b"swish -c 'echo a | wc'").expect("the line does not name swish");
     assert_eq!(tail, b"-c 'echo a | wc'");
-    assert_eq!(isolate_operand(tail), Ok(&b"echo a | wc"[..]));
+    assert_eq!(isolate_operand(tail), Ok((&b""[..], &b"echo a | wc"[..])));
     // A quoted first word still names the child, and another word is another command.
     assert_eq!(isolate_tail(b"'swish' -c date"), Some(&b"-c date"[..]));
     assert_eq!(isolate_tail(b"swishy -c ls"), None);
@@ -550,11 +550,11 @@ fn the_isolation_form_carries_one_whole_command_line() {
 #[test]
 fn a_quoted_word_inside_the_quoted_line_survives_the_parent() {
     let tail = isolate_tail(b"swish -c 'swish -c \"echo nested\"'").expect("the line names swish");
-    let inner = isolate_operand(tail).expect("one quoted word");
+    let (_, inner) = isolate_operand(tail).expect("one quoted word");
     assert_eq!(inner, b"swish -c \"echo nested\"");
     assert_eq!(
         isolate_operand(&inner[b"swish ".len()..]),
-        Ok(&b"echo nested"[..])
+        Ok((&b""[..], &b"echo nested"[..]))
     );
 }
 
@@ -569,5 +569,46 @@ fn a_quote_the_isolated_line_never_closes_is_reported_where_it_opens() {
     assert_eq!(
         isolate_operand(b"-c 'date"),
         Err(Error::UnclosedQuote { offset: 3 })
+    );
+}
+
+/// **`--pass` and its list sit between `-c` and the one word**, and the list is one word of its
+/// own: the form splits, and the names are the caller's to check.
+#[test]
+fn the_pass_list_is_one_word_between_the_flag_and_the_line() {
+    assert_eq!(
+        isolate_operand(b" -c --pass clock,network 'date'"),
+        Ok((&b"clock,network"[..], &b"date"[..]))
+    );
+    assert_eq!(
+        isolate_operand(b"-c --pass clock date"),
+        Ok((&b"clock"[..], &b"date"[..]))
+    );
+    // The list is kept as typed, empty items and all, for the caller to refuse.
+    assert_eq!(
+        isolate_operand(b"-c --pass clock,,sync date"),
+        Ok((&b"clock,,sync"[..], &b"date"[..]))
+    );
+    for tail in [
+        &b" -c --pass"[..],
+        b" -c --pass ",
+        b" -c --pass clock",
+        b" --pass clock -c date",
+        b" --pass clock",
+    ] {
+        assert_eq!(
+            isolate_operand(tail),
+            Err(Error::IsolateMalformed),
+            "{tail:?}"
+        );
+    }
+    assert_eq!(
+        isolate_operand(b" -c --pass clock 'date' wc"),
+        Err(Error::IsolateNotOneWord)
+    );
+    // The quote offset still points at the quote, past `--pass clock`.
+    assert_eq!(
+        isolate_operand(b" -c --pass clock 'date"),
+        Err(Error::UnclosedQuote { offset: 17 })
     );
 }

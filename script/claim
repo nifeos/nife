@@ -36,7 +36,8 @@
 # had: what does something takes a verb, what reports takes a noun. This script performs an action
 # rather than reads the tree back, so it takes the verb. Chosen for the word AGENTS.md and
 # helpers/lane-claim-check.sh already use for exactly this act, the empty commit plus draft pull
-# request that makes a lane visible before it has anything else to show. calef has not ruled on it.
+# request that makes a lane visible before it has anything else to show.
+# The name is not yet ratified.
 #
 # The claim commit carries a Co-Authored-By trailer because .githooks/commit-msg requires one of any
 # agent's commit; without it this script died at its own first commit (found 2026-10-05 UTC).
@@ -44,12 +45,12 @@
 # # Why it refuses an unclassified lane
 #
 # Every lane says at the claim whether it repays debt, with exactly one of `--debt-paydown` or
-# `--new-work`, and this refuses to run with neither or both (calef's ruling R1 on #1894,
+# `--new-work`, and this refuses to run with neither or both (ruling R1 on #1894,
 # 2026-10-10 UTC). An optional flag counted only the lanes whose briefer remembered it; a required
 # one is asked of every lane at the moment it knows its own purpose best. `--debt-paydown` opens
 # the draft with the `debt-paydown` label on; `--new-work` adds no label, and the draft's body
 # records which was chosen. nifeos/record:notes/debt-paydown.md has the definition. The name `debt-paydown`, as
-# label and flag, was ratified by calef on 2026-10-10 (UTC); `--new-work` is provisional.
+# label and flag, was ratified on 2026-10-10 (UTC); `--new-work` is provisional.
 # helpers/claim-selftest.sh, run by script/lint-fleet, holds the refusal to that.
 #
 # # Why it claims an issue too
@@ -188,7 +189,7 @@ fi
 # one retyped command here.
 if [ -z "$kind" ]; then
     echo "claim: say whether this lane repays debt: add --debt-paydown or --new-work" >&2
-    echo "  (definition in nifeos/record:notes/debt-paydown.md; calef's ruling R1 on #1894)" >&2
+    echo "  (definition in nifeos/record:notes/debt-paydown.md; ruling R1 on #1894, 2026-10-10 UTC)" >&2
     exit 2
 fi
 [ "$kind" = --debt-paydown ] && label=debt-paydown

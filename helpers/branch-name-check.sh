@@ -23,8 +23,8 @@
 #
 # Name: provisional, minted 2026-09-22 pulling this out of script/lint's check 4. Hyphenated and
 # unadorned like helpers/qemu-path.sh, the other sourced-not-run helper in this directory; a verb
-# phrase because it names an action (check a branch name) rather than a thing. calef has not ruled
-# on it.
+# phrase because it names an action (check a branch name) rather than a thing. The name is not yet
+# ratified.
 
 # nife_check_branch_name_shape <branch> [prefix]
 #

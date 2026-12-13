@@ -36,6 +36,7 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import mutation_inflow as mi  # noqa: E402
 import mutation_real_holes as rh  # noqa: E402
+import pull_request_merges  # noqa: E402
 
 TRIAGE = "notes/project-metrics/mutation-triage.csv"
 FN = re.compile(r"^(\s*)(?:pub(?:\([^)]*\))?\s+)?(?:(?:const|unsafe|async|default)\s+)*(?:extern\s+\"[^\"]*\"\s+)?fn\s+(\w+)")
@@ -120,14 +121,16 @@ def fn_name(function):
 
 
 def merged_prs(last, rev):
-    """[(number, merge sha)] newest first, from the first-parent merge commits of `rev`."""
-    out = []
-    for ln in git("log", "--first-parent", "--merges", "-n", str(last), "--format=%H %s", rev).splitlines():
-        sha, _, subject = ln.partition(" ")
-        m = re.match(r"Merge pull request #(\d+)", subject)
-        if m:
-            out.append((int(m.group(1)), sha))
-    return out
+    """[(number, merge sha)] newest first, from the first-parent merge commits of `rev`, in either form GitHub writes."""
+    found = pull_request_merges.merges(rev, limit=last, cwd=None)
+    late = pull_request_merges.unrecognized(found, pull_request_merges.NIFE_EVERY_MERGE_A_PULL_REQUEST_SINCE)
+    if late:
+        listed = "; ".join(f"{m.sha[:10]} {m.subject}" for m in late[:5])
+        raise SystemExit(
+            f"mutation_gate_replay: {len(late)} merge commit(s) on {rev}'s first-parent line name no pull request "
+            f"in either form GitHub writes (helpers/pull_request_merges.py): {listed}. Either the merge message "
+            "format changed again, or this is a branch with local merges: run it on main.")
+    return [(m.number, m.sha) for m in found if m.number is not None]
 
 
 def replay(last, census, rev):
