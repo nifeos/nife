@@ -47,6 +47,6 @@ fn cannot_bind_renders_the_bind_refusals_own_message() {
 fn the_heap_cap_is_named_in_kibibytes() {
     let say = shown(|o| write_say(Say::HeapFull, o));
     assert!(say.contains("its cap is 32 KiB"), "{say}");
-    let held = shown(|o| write_holdings(128, ShellHoldings::default(), None, None, o));
+    let held = shown(|o| write_holdings(128, false, ShellHoldings::default(), None, None, o));
     assert!(held.contains("the first 32 KiB of them"), "{held}");
 }

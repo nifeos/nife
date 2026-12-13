@@ -1037,6 +1037,13 @@ pub(super) fn build_shell(
     sh_budget: u64,
 ) -> (supervision_contract::Child, u64, Option<LedgerSource>) {
     let (g, ut, with_fs) = (w.g, w.ut, w.with_fs);
+    // The shell's own region, the arena's first carve: its heap, endpoints, timer and window
+    // tables come out of it, and nothing is split from it. Every job's region is asked of the
+    // spawn service, so the shell holds no budget to build a job from.
+    let own_region = must(memory_region_split(
+        sh_budget,
+        spawn_protocol::SHELL_OWN_REGION_PAGES,
+    ));
     let mut sh_capabilities = [(0u64, 0u64); 6];
     let mut sh_maps = [(0u64, 0u64, 0u64); 5];
     let mut capability_count = 0usize;
@@ -1047,8 +1054,8 @@ pub(super) fn build_shell(
     capability_count += 1;
     sh_capabilities[capability_count] = (chan.result_ep, moho_abi::rights::READ);
     capability_count += 1;
-    // Every right: what the shell retypes carries its budget's rights, and it lends them on.
-    sh_capabilities[capability_count] = (sh_budget, moho_abi::rights::ALL);
+    // Every right: what the shell retypes carries its region's rights, and it lends them on.
+    sh_capabilities[capability_count] = (own_region, moho_abi::rights::ALL);
     capability_count += 1;
     sh_maps[n_maps] = (
         SH_OUT_VA,
@@ -1109,10 +1116,10 @@ pub(super) fn build_shell(
     ));
     // **The shell's session ledger page** (nifeos/nife#4824, fork 9a): one frame retyped from the
     // shell's own budget and placed `READ | GRANT` at its named slot before it starts, so its
-    // `_start` probe is sound. Our copy of the budget stays, whole, beside the frame (it is also
-    // the console session's arena below): nothing narrows a capability within this table, and the
-    // spawn service asks the budget `USAGE` before each job that carries the page. A budget that cannot pay for the frame leaves the shell with
-    // no page, and its jobs say so.
+    // `_start` probe is sound. Our copy of the budget stays beside the frame (it is also the console
+    // session's arena below): nothing narrows a capability within this table, and the spawn service
+    // asks the budget `USAGE` before each job that carries the page. A budget that cannot pay for
+    // the frame leaves the shell with no page, and its jobs say so.
     let ledger = retype_page_frame(sh_budget).ok().and_then(|frame| {
         let placed = place_at(
             shell.tcb,
@@ -1130,8 +1137,10 @@ pub(super) fn build_shell(
             None
         }
     });
-    // Our copy stays: it is the console session's arena (nifeos/nife#4824 J5, fork 3 A), and the
-    // spawn service splits each job's region from it.
+    // Our copy of `sh_budget` stays: it is the console session's arena (nifeos/nife#4824 J5, fork
+    // 3 A), whose first carve is the shell's own region, and the spawn service splits each job's
+    // region from it. The shell's region is the shell's now, so our copy of it goes.
+    capability_delete(own_region);
     if let Some(zero) = sh_window {
         capability_delete(zero.page); // the slice was only the means; the shell holds the mapping
     }

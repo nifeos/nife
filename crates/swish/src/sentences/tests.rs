@@ -209,6 +209,16 @@ fn a_job_that_does_not_fit_is_refused_by_name() {
     );
 }
 
+/// **A region refused at the ceiling names the ceiling, the pages left and the pages asked**
+/// (fork 6 A). `script/swish-check` shows it on a real transcript.
+#[test]
+fn a_region_refused_at_the_ceiling_names_the_pages_left_and_asked() {
+    assert_eq!(
+        shown(|o| write_at_ceiling(120, 384, o)),
+        "  this session is at its memory ceiling: 120 pages left, 384 asked\n"
+    );
+}
+
 #[test]
 fn the_two_programs_that_answer_with_a_number_report_it_in_their_own_terms() {
     let mut e = endowment(Program::LeastAuthorityDemo);
