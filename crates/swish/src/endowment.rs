@@ -8,14 +8,17 @@ use super::*;
 /// **Write the shell's whole endowment**: the introspection that makes "reading one literal tells
 /// you a process's authority" real, pointed at the shell itself.
 ///
-/// `budget_pages` is what the progenitor granted at boot rather than what is left, because there is no system call
-/// that reports the remainder. The caller passes its own constant and the row says "(initial)".
+/// `budget_pages` is the size of slot 3 rather than what is left of it, because there is no system
+/// call that reports the remainder. With `asks_for_regions` slot 3 is the shell's own region, and
+/// the rows say that every job's region comes from the spawn service; without it, slot 3 is a
+/// budget and the row says "(initial)".
 ///
 /// `clock` is the slot holding this shell's read-only clock page, or `None` for a wiring that
 /// granted none (milestone 86 (`time`: the shell times a command)). A slot number rather than a
 /// boolean, because a shell wired without a filesystem has one fewer capability below it.
 pub fn write_holdings(
     budget_pages: u64,
+    asks_for_regions: bool,
     holdings: ShellHoldings,
     clock: Option<u64>,
     config: Option<ConfigurationPage>,
@@ -27,12 +30,19 @@ pub fn write_holdings(
     out(b"    cap 2  endpoint  result     read a spawned program's answer\n");
     out(b"    cap 3  untyped   ");
     write_num(budget_pages, out);
-    out(b" pages  the memory it grants with --mem (initial)\n");
+    if asks_for_regions {
+        out(b" pages  this shell's own: its heap, endpoints and windows\n");
+    } else {
+        out(b" pages  the memory it grants with --mem (initial)\n");
+    }
     // The heap is mapped from that budget first, so this row counts it (milestone 47 (navigation
     // and naming), calef's ruling).
     out(b"           the first ");
     write_num(HEAP_MAXIMUM_BYTES / 1024, out);
     out(b" KiB of them, and their page tables, are the shell's own heap\n");
+    if asks_for_regions {
+        out(b"           every job's region and --mem grant comes from the spawn service, under this session's ceiling\n");
+    }
     match (holdings.mounted(), holdings.holds_directory()) {
         (Some(sd), _) => {
             // Two rows, one tree: which tree serves a path is otherwise kept out of sight (calef,

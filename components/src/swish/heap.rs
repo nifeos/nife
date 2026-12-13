@@ -35,12 +35,12 @@ pub fn filled<T: Copy>(n: usize, x: T) -> Result<Room<T>, swish::Say> {
 }
 
 /// **This shell's heap** (milestone 47 (navigation and naming), calef's ruling of 2026-09-26).
-/// Capped at [`swish::HEAP_MAXIMUM_BYTES`] and mapped from [`BUDGET`] before any other carve, so a
+/// Capped at [`swish::HEAP_MAXIMUM_BYTES`] and mapped from slot 3 ([`BUDGET`]: the shell's own region, or a role's budget) before any other carve, so a
 /// leak exhausts the heap and never the budget children are built from.
 #[global_allocator]
 static HEAP: memory_region_heap::MemoryRegionHeap = memory_region_heap::MemoryRegionHeap::new();
 
-/// Wire the allocator to [`BUDGET`] and map the whole capped heap at once. First thing at `_start`,
+/// Wire the allocator to slot 3 (the shell's own region, or a role's budget) and map the whole capped heap at once. First thing at `_start`,
 /// for the roles whose slot 3 is a budget: the heap's pages and their page tables are then the
 /// budget's first retypes, under every later carve, which is what those carves' last-in first-out
 /// return needs (`MemoryRegionHeap::commit_all`). A budget too small to cover it leaves what did
