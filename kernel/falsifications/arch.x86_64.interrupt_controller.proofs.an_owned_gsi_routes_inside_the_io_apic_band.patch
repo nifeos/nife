@@ -1,8 +1,9 @@
 Falsifies `kernel::arch::x86_64::interrupt_controller::proofs::an_owned_gsi_routes_inside_the_io_apic_band`.
 
-The defect is the code milestone 308 (a second IO APIC's lines get vectors) replaced, put back:
-`gsi_vector` adds the GSI to `GSI_VECTOR_BASE` instead of adding the GSI's redirection index. The
-sum wraps in a `u8` for a GSI the part owns at a high base, so a line routes outside its band. The
+The defect is the code milestone 308 (a GSI reaches its vector by redirection index) replaced, put
+back: `gsi_vector` adds the GSI to `GSI_VECTOR_BASE` instead of adding the GSI's redirection
+index. The sum wraps in a `u8` for a GSI the part owns at a high base, so a line routes outside its
+band. The
 same defect turns the kernel test
 `tests::a_gsi_on_a_second_io_apic_routes_inside_the_band` red on a boot, and
 `arch.x86_64.interrupt_controller.tests.a_gsi_on_a_second_io_apic_routes_inside_the_band.patch`
