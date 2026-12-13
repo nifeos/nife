@@ -565,7 +565,15 @@ fn arm_watchdog() -> Option<Watchdog> {
     if !start_watchdog_clocks(&found, &sys) {
         return None;
     }
-    let load = jh7110_watchdog::load_for(WATCHDOG_RESET_AFTER_SECONDS, CORE_CLOCK_HERTZ)?;
+    let load = match jh7110_watchdog::load_for(WATCHDOG_RESET_AFTER_SECONDS, CORE_CLOCK_HERTZ) {
+        Ok(load) => load,
+        Err(error) => {
+            println!(
+                "{WATCHDOG_MARKER} NOT ARMED: no count for {WATCHDOG_RESET_AFTER_SECONDS} s at {CORE_CLOCK_HERTZ} Hz: {error}."
+            );
+            return None;
+        }
+    };
     // SAFETY: `memory::initialize` recorded this window only for a tree that names the watchdog,
     // and `mmu::map_everything` mapped its first page device-typed in the direct map.
     // `start_watchdog_clocks` has just read both clocks running and both resets released.

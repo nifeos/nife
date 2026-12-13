@@ -279,7 +279,7 @@ helpers/trunk-health-due-selftest.sh >/dev/null
 python3 helpers/repeat_issue.py --selftest >/dev/null
 
 echo "==> a shell trap on HUP, INT or TERM exits"
-python3 helpers/signal_traps.py --selftest
-python3 helpers/signal_traps.py
+python3 vendor/crate-workflows/helpers/signal_traps.py --selftest
+git ls-files -z -- ':(exclude)vendor/' | xargs -0 python3 vendor/crate-workflows/helpers/signal_traps.py
 
 echo "lint-fleet: all 29 checks of the fleet tooling passed"

@@ -6129,7 +6129,6 @@ crates/user_mode_runtime/src/inter_process_communication.rs::call
 
 crates/user_mode_runtime/src/inter_process_communication.rs::call_receiving
 
-crates/user_mode_runtime/src/inter_process_communication.rs::decode
 
 crates/user_mode_runtime/src/inter_process_communication.rs::into_reply
 

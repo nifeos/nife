@@ -1366,14 +1366,23 @@ PYEOF
 # riscv one would have been split the moment it grew a second condition.
 echo "==> module-wide dead-code suppression"
 # lint-scope: code
-# One interpreter reads every tracked .rs file (helpers/dead_code_suppression.py; it had been one
+# One interpreter reads every tracked .rs file (vendor/crate-workflows/helpers/dead_code_suppression.py; it had been one
 # awk per file). It exits 1 with the hits, 3 when it read no .rs files at all, and carries the
 # exemption for an attribute whose whole list is `unused_crate_dependencies`: that lint is about the
 # manifest, fires per target, and a bin target can only silence it crate-wide (milestone 609 (the
 # system tests leave the kernel crate)).
-python3 helpers/dead_code_suppression.py --selftest >/dev/null
+python3 vendor/crate-workflows/helpers/dead_code_suppression.py --selftest >/dev/null
+# nife's files: every tracked .rs file outside vendor/ and patches/. They are passed as arguments,
+# one per line, so the engine's own exit status (1 for a hit, 3 for no file) reaches the test below.
+rs_files="$(git -c core.quotePath=false ls-files -- '*.rs' ':(exclude)vendor/' ':(exclude)patches/')"
 status=0
-found=$(python3 helpers/dead_code_suppression.py) || status=$?
+old_ifs=$IFS
+IFS='
+'
+set -f
+found=$(python3 vendor/crate-workflows/helpers/dead_code_suppression.py $rs_files) || status=$?
+set +f
+IFS=$old_ifs
 if [ "$status" -eq 3 ]; then
     echo "lint: the dead-code sweep read no .rs files at all, so it judged nothing" >&2
     echo "(milestone 401). Either the filters above are wrong or this is not the repository." >&2
@@ -3407,10 +3416,10 @@ echo "tracked-but-ignored files: none"
 #     changes nothing is wrong in any repository, queue or none.
 echo "==> the empty-diff check"
 # lint-scope: code
-#     The empty-diff check (milestone 627 (a pull request that changes nothing does not merge), provisional number; helpers/empty-diff-check.sh): a merge
+#     The empty-diff check (milestone 627 (a pull request that changes nothing does not merge), provisional number; vendor/crate-workflows/helpers/empty-diff-check.sh): a merge
 #     whose tree equals its first parent's. Fixtures in throwaway repositories, the failing cases
 #     first-class, because a gate's green looks the same as a gate that cannot fire.
-"$(dirname "$0")/../helpers/empty-diff-selftest.sh"
+sh "$(dirname "$0")/../vendor/crate-workflows/helpers/empty-diff-selftest.sh"
 
 # 12b. **A workflow step that swallows its failure says where the failure goes** (milestone 641 (a
 #     mechanism that reports clean says over how many units, and zero is loud), provisional;
@@ -3657,7 +3666,7 @@ echo "==> the prose ratchet (§212 words, §213 sentences, bold and passives)"
 # A document over a word, sentence or bold limit fails, unless it carries a marked exception with a
 # date and a reason. Those three measures have no baseline: it was emptied and removed.
 #
-# §213 rule 6 (milestone 952 (a passive-voice ratchet in lint), calef 2026-10-25 UTC) rides the same pass: helpers/passive_voice.py
+# §213 rule 6 (milestone 952 (a passive-voice ratchet in lint), calef 2026-10-25 UTC) rides the same pass: vendor/crate-workflows/helpers/passive_voice.py
 # counts passives, and a document over 2 per 1,000 prose words passes only while
 # lint/passive-baseline.tsv holds it and its count has not risen there or since the merge base. When a
 # document improves, `python3 helpers/prose_ratchet.py --bank` lowers its row.
@@ -3679,11 +3688,13 @@ echo "==> the file-length ratchet (§266's 2,000-line ceiling on Rust files)"
 # (b) for the gate's matching rule, since replaced by no list at all: every file meets the ceiling. Nothing in
 # script/lint read a source file's length before this; the share of Rust lines in files over 2,000
 # sat between 17% and 24% for two months while the tree tripled, because a file got split only when
-# somebody noticed, which is rung zero. The rules, the baseline format and the failure messages
-# live in helpers/file_length_ratchet.py, whose header is the manual, as the prose check's is.
-# No file is over the ceiling, and none is exempt.
-python3 helpers/file_length_ratchet.py --selftest
-python3 helpers/file_length_ratchet.py --check
+# somebody noticed, which is rung zero.
+# §266 (a Rust source file stays under 2,000 lines), measured as wc -l measures, by crate-workflows'
+# vendored engine. nife judges every tracked or untracked .rs file outside vendor/; a list that
+# comes out empty fails, because the engine refuses to judge nothing.
+rs_files="$(git ls-files --cached --others --exclude-standard -- '*.rs' ':(exclude)vendor/' |
+    while IFS= read -r p; do [ -e "$p" ] && printf '%s\n' "$p"; done)"
+printf '%s\n' "$rs_files" | tr '\n' '\0' | xargs -0 python3 vendor/crate-workflows/helpers/file_length.py
 echo "==> the module-block ratchet (every module, document and pub item carries a Name: block; the unblocked list only shrinks)"
 # lint-scope: both
 # lint-quick
@@ -3876,9 +3887,10 @@ echo "==> the prose-only classifier"
 # lint-scope: code
 python3 helpers/prose_only.py --selftest >/dev/null
 echo "==> CI job wall-time budgets"
+# The three are nife's merge-group workflows; the engine is crate-workflows', vendored.
 # lint-scope: code
-python3 helpers/job-budget.py --selftest >/dev/null
-python3 helpers/job-budget.py lint
+python3 vendor/crate-workflows/helpers/job_budget.py --selftest >/dev/null
+python3 vendor/crate-workflows/helpers/job_budget.py lint .github/workflows/ci.yml .github/workflows/verify.yml .github/workflows/mutation-gate.yml
 # Every `script/ci-build` step in ci.yml runs under helpers/hang_evidence.py and its job uploads
 # what that leaves, so a hung step reports before timeout-minutes discards the job's log
 # (lane ci/hung-shard-leaves-evidence, provisional; #2413 kept no log of its hang).
@@ -4020,14 +4032,14 @@ python3 helpers/mutation_kernel_census.py --selftest >/dev/null
 # The merge-base resolution stays here, on purpose (milestone 889 kept this edge): ci.yml, verify.yml
 # and codeql.yml scope their prose-only skip with it, which is class-1 CI plumbing. The architect
 # label reading the same helper is a fleet item reading a tree one, the direction that needs no cut.
-# helpers/scope-merge-base.sh takes the merge base of HEAD against the base branch's CURRENT tip
+# vendor/crate-workflows/helpers/scope-merge-base.sh takes the merge base of HEAD against the base branch's CURRENT tip
 # rather than trusting the event payload's own base.sha, which goes stale the moment an unrelated
 # pull request merges into the base branch without a push to this one (#1416's false `dependency`
 # flag for #1405's toml addition). This selftest builds a throwaway repo under mktemp to reproduce
 # that exact shape, cheap enough (one `git init`, five commits) to run on every invocation here.
 echo "==> the shared scope/architect-label merge-base resolution"
 # lint-scope: code
-helpers/scope-merge-base-selftest.sh >/dev/null
+sh vendor/crate-workflows/helpers/scope-merge-base-selftest.sh >/dev/null
 
 # The heavy gates run only in the merge queue (provisional, ruled 2026-11-03 UTC): the draft gates of
 # ci.yml and verify.yml ask helpers/full_ci.py whether a run takes them. Its rules are fixtures here,

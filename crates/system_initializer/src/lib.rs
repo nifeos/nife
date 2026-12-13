@@ -52,6 +52,7 @@ mod non_volatile_memory_express_tree;
 mod refusal_console;
 mod self_test;
 mod served_interfaces;
+mod session_ledger;
 mod shell_child;
 mod spawn_loop;
 mod std_layout;
@@ -90,6 +91,7 @@ use program_table::job_windows::{ReapsDue, Windows};
 use program_table::root_growth::ROOT_GROWTH_MARGIN_PAGES;
 use program_table::{Program, spawn_protocol};
 use self_test::*;
+use session_ledger::{OverPool, ROOT_CEILINGS, RootSession, SessionLedger, resolve};
 use spawn_loop::*;
 use std_layout::{NO_RESOLVERS, Resolvers, StdGrants, StdLayout};
 // The tree's only loader, named here rather than qualified at every call.

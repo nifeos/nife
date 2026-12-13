@@ -132,7 +132,6 @@ PENDING: set[str] = set()
 # crate and the row names the module.
 FOLDED = {
     'moho_abi::interfaces_note': 'interfaces_note',
-    'moho_abi::jh7110_clock_and_reset': 'jh7110_clock_and_reset_contract',
     'moho_abi::program_start': 'user_mode_runtime',
 }
 

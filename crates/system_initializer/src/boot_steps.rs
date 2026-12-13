@@ -1782,3 +1782,81 @@ fn announce_remainder_pool(window: &OutputWindow, root_pages: i64, pool_pages: i
     }
     window.announce(&line[..at]);
 }
+
+/// **Check the boot ceiling table against the pool, and keep the ledger.** The pool is the
+/// remainder pool plus the console's budget (`shell_budget_pages`; J6 of nifeos/nife#4824 returns
+/// that budget to the pool). Says the ceilings on `window` and returns the ledger for the spawn
+/// service; when their sum exceeds the pool, says so on `window` and halts. It does not use
+/// [`refusal_console::say`]: `start_keystroke_sources` has deleted the UARTs by now, so that
+/// would be silent here.
+#[inline(never)]
+pub(super) fn check_ceilings(
+    window: &OutputWindow,
+    shell_budget_pages: u64,
+    screen: &GraphicalTerminalCapabilities,
+    remainder_pool: Option<u64>,
+) -> SessionLedger {
+    fn put(line: &mut [u8; SENTENCE], at: &mut usize, bytes: &[u8]) {
+        line[*at..*at + bytes.len()].copy_from_slice(bytes);
+        *at += bytes.len();
+    }
+    fn number(line: &mut [u8; SENTENCE], at: &mut usize, value: u64) {
+        *at += render_decimal(value, &mut line[*at..]);
+    }
+    // The condition `launch_graphical_terminal` builds a session on.
+    let graphical = screen.gpu.is_some() && screen.session_ends.is_some();
+    let pool_pages = remainder_pool.map_or(0, |pool| {
+        usage(pool, moho_abi::usage::SIZE_PAGES).max(0) as u64
+    });
+    let pool = shell_budget_pages.saturating_add(pool_pages);
+    let ledger = match resolve(&ROOT_CEILINGS, shell_budget_pages, graphical, pool) {
+        Ok(ledger) => ledger,
+        Err(OverPool { ceilings, pool }) => {
+            let mut line = [0u8; SENTENCE];
+            let mut at = 0;
+            put(
+                &mut line,
+                &mut at,
+                b"progenitor: the session ceilings add up to ",
+            );
+            number(&mut line, &mut at, ceilings);
+            put(&mut line, &mut at, b" pages, more than the ");
+            number(&mut line, &mut at, pool);
+            put(
+                &mut line,
+                &mut at,
+                b"-page pool; halting rather than promise memory the machine does not have.\n",
+            );
+            window.announce(&line[..at]);
+            fail()
+        }
+    };
+    let mut line = [0u8; SENTENCE];
+    let mut at = 0;
+    put(
+        &mut line,
+        &mut at,
+        b"progenitor: session ceilings: console ",
+    );
+    number(
+        &mut line,
+        &mut at,
+        ledger.ceiling(RootSession::Console).unwrap_or(0),
+    );
+    put(&mut line, &mut at, b" pages");
+    if let Some(pages) = ledger.ceiling(RootSession::GraphicalTerminal) {
+        put(&mut line, &mut at, b", graphical terminal ");
+        number(&mut line, &mut at, pages);
+        put(&mut line, &mut at, b" pages");
+    }
+    put(&mut line, &mut at, b", of a ");
+    number(&mut line, &mut at, pool);
+    put(&mut line, &mut at, b"-page pool\n");
+    window.announce(&line[..at]);
+    ledger
+}
+
+/// The size of `region` in pages, 0 when the kernel refuses to say.
+pub(super) fn size_in_pages(region: u64) -> u64 {
+    usage(region, moho_abi::usage::SIZE_PAGES).max(0) as u64
+}

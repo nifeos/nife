@@ -145,7 +145,7 @@ jh7110_clock_and_reset = "0.1.0"
 # The JH7110's PCI Express root complex (milestone 163 (the JH7110's PCIe root complex)), for
 # `drivers::jh7110_pci_express`: the bring-up sequence and the root port's bus and window words.
 # Pure logic; the volatile half is the kernel driver.
-jh7110_pci_express = { version = "0.1.0", path = "../crates/jh7110_pci_express" }
+jh7110_pci_express = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/jh7110_pci_express", rev = "e25b9ddfb9a593e4c231dfc3a77658f5085ee145" }
 # The PMIC route's standard-mode timing, which its starter derives and passes in the spawn words
 # (`kernel/src/user/power_management_chip_route_service.rs`); the kernel drives no I2C itself.
 designware_inter_integrated_circuit = { version = "0.1.0", path = "../crates/designware_inter_integrated_circuit" }
@@ -603,7 +603,7 @@ single_hart = []
 # riscv64 build whose soak arms the watchdog reaches it, and that is every riscv64 soak but an
 # `unwatched_soak_test` one. Not optional, because a cargo feature cannot add a dependency for one
 # target only, and the default is decided per target in `build.rs`.
-jh7110_watchdog = { version = "0.1.0", path = "../crates/jh7110_watchdog" }
+jh7110_watchdog = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/jh7110_watchdog", rev = "90a955afd6b7b46782006cb56a62dc7ec252a4d7" }
 
 [target.'cfg(target_arch = "x86_64")'.dependencies]
 # **The two-slot boot state, and the one token of it that crosses the handoff** (rung 2b of

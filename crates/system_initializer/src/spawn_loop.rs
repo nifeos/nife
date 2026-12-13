@@ -80,6 +80,14 @@ pub(super) struct Channels {
     /// writes and the shell's budget it reads the figures from, or `None` when the shell's budget
     /// could not pay for the frame. See [`LedgerSource`].
     pub(super) shell_ledger: Option<LedgerSource>,
+    /// **The session ledger**: each root session's ceiling and what it has charged, resolved at
+    /// boot from [`ROOT_CEILINGS`] and checked against the pool. Charged from J5 of
+    /// nifeos/nife#4824; nothing charges it yet.
+    #[expect(
+        dead_code,
+        reason = "charged from J5 of nifeos/nife#4824; nothing charges it yet"
+    )]
+    pub(super) session_ledger: SessionLedger,
     /// READ on the wall clock, endowed to a child whose manifest declares one (DECISIONS §43).
     pub(super) clock_page: u64,
     /// READ on the inert-configuration page, endowed to a child whose manifest declares

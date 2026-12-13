@@ -183,6 +183,13 @@ def resolve(name, chain):
     return name
 
 
+def is_package(name, root):
+    """Whether `root` holds a package called `name`: a directory `root/name` or `root/*/name` with
+    a `Cargo.toml` and a `src/`. `root` is a pathlib.Path."""
+    return any((d / "Cargo.toml").is_file() and (d / "src").is_dir()
+               for d in [root / name, *root.glob(f"*/{name}")])
+
+
 def orphans(triage_path, chain, root):
     """Triage-row crate names that, through the rename table, name no package in the tree.
 
@@ -197,10 +204,7 @@ def orphans(triage_path, chain, root):
     seen = set()
     for row in csv.DictReader(pathlib.Path(triage_path).open()):
         seen.add(resolve(row["crate"], chain).split("::")[0])
-    def present(name):
-        return any((d / "Cargo.toml").is_file() and (d / "src").is_dir()
-                   for d in [root / name, *root.glob(f"*/{name}")])
-    return sorted(n for n in seen if not present(n))
+    return sorted(n for n in seen if not is_package(n, root))
 
 
 def counts(mutants, chain):
