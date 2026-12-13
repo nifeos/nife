@@ -93,6 +93,10 @@ moho_abi::carry_interfaces!(&[
         id: moho_abi::interfaces_note::INTERFACE_ID,
         version: moho_abi::interfaces_note::VERSION
     },
+    moho_abi::interfaces_note::DeclaredInterface {
+        id: ledger_page_contract::INTERFACE_ID,
+        version: ledger_page_contract::VERSION
+    },
 ]);
 
 user_mode_runtime::program_entry!(start);

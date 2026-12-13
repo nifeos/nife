@@ -1411,6 +1411,48 @@ mod tests {
         );
     }
 
+    /// The session ledger page (interface 29) is one the progenitor provides, so `free` and
+    /// `slabtop` are judged against its version before they run.
+    const LEDGER: u64 = ledger_page_contract::INTERFACE_ID;
+    const LEDGER_VERSION: u32 = ledger_page_contract::VERSION;
+
+    #[test]
+    fn a_program_built_against_the_served_ledger_page_runs() {
+        assert_eq!(
+            refusal(
+                &image(&declaring_also(LEDGER, LEDGER_VERSION)),
+                moho_abi::VERSION
+            ),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn a_program_built_against_more_ledger_page_additions_is_refused_naming_it() {
+        let declared = LEDGER_VERSION + 1;
+        assert_eq!(
+            refusal(&image(&declaring_also(LEDGER, declared)), moho_abi::VERSION),
+            Err(program_table::spawn_protocol::interface_not_served(
+                29,
+                declared,
+                LEDGER_VERSION
+            ))
+        );
+    }
+
+    #[test]
+    fn a_program_built_against_another_ledger_page_breaking_part_is_refused() {
+        let declared = LEDGER_VERSION + (1 << 16);
+        assert_eq!(
+            refusal(&image(&declaring_also(LEDGER, declared)), moho_abi::VERSION),
+            Err(program_table::spawn_protocol::interface_not_served(
+                29,
+                declared,
+                LEDGER_VERSION
+            ))
+        );
+    }
+
     /// A program built against another breaking part of an interface the progenitor provides is
     /// refused at start, and the refusal names the interface and both versions rather than
     /// letting it misread the page.

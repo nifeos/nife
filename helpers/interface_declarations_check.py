@@ -107,7 +107,7 @@ PROVIDED = {
     'capability_manifest_note', 'moho_abi::counter_frequency', 'moho_abi::current_cpu',
     'moho_abi::environment', 'moho_abi::grant', 'moho_abi::program_argument', 'moho_abi::program_start',
     'moho_abi::interfaces_note', 'base_digest_contract', 'startup_page_contract',
-    'boot_information_contract',
+    'boot_information_contract', 'ledger_page_contract',
 }
 RETIRED_LIST = re.compile(r'\bconst RETIRED\s*:\s*\[u64;\s*\d+\]\s*=\s*\[([^\]]*)\]')
 
