@@ -95,20 +95,46 @@ pub fn checked_asked_grants_of<'b>(
     }
     let decoded = match note {
         None => None,
-        Some(d) => Some((
-            capability_manifest_note::decode(d)
-                .map_err(UnreadableNote::Manifest)?
-                .network,
-            capability_manifest_note::zones(d).map_err(UnreadableNote::Manifest)?,
-            capability_manifest_note::asks_service(d).map_err(UnreadableNote::Manifest)?,
-        )),
+        Some(d) => Some(decoded_of_note(d)?),
     };
-    if let Some((_, zones, _)) = decoded
-        && zones.iter().any(|z| core::str::from_utf8(z).is_err())
-    {
+    Ok(grants_of_decoded(decoded))
+}
+
+/// A note's descriptor, decoded: the network ask, the zones and the service ask. The one decoding
+/// half that [`checked_asked_grants_of`] and [`checked_asked_grants_of_note`] share, so the two
+/// cannot disagree about what a descriptor holds.
+fn decoded_of_note(
+    descriptor: &[u8],
+) -> Result<(bool, capability_manifest_note::Zones<'_>, bool), UnreadableNote> {
+    let network = capability_manifest_note::decode(descriptor)
+        .map_err(UnreadableNote::Manifest)?
+        .network;
+    let zones = capability_manifest_note::zones(descriptor).map_err(UnreadableNote::Manifest)?;
+    let service =
+        capability_manifest_note::asks_service(descriptor).map_err(UnreadableNote::Manifest)?;
+    if zones.iter().any(|z| core::str::from_utf8(z).is_err()) {
         return Err(UnreadableNote::ZoneNotText);
     }
-    Ok(grants_of_decoded(decoded))
+    Ok((network, zones, service))
+}
+
+/// **What a manifest note's descriptor asks for**, or why it cannot be read: the network, then the
+/// service ask, then each resolver zone, in the record's order. It is the decoding half of
+/// [`checked_asked_grants_of`], for a caller that already holds the descriptor and not the whole
+/// program (the delegated rollback reads a stored program's note a page at a time, and has no
+/// `Program` to hand over).
+///
+/// Refuses a descriptor that does not decode ([`UnreadableNote::Manifest`]). A zone that is not
+/// UTF-8 is refused there first, as `BadField`, because `decode` accepts canonical zones only; the
+/// [`UnreadableNote::ZoneNotText`] check after it cannot fire today and stays as a second line of
+/// defense.
+///
+/// Name: provisional, minted 2026-12-13 (UTC) by lane
+/// lane/table-writes-no-grant-lines. calef names public items.
+pub fn checked_asked_grants_of_note(
+    descriptor: &[u8],
+) -> Result<impl Iterator<Item = Granted<'_>> + use<'_>, UnreadableNote> {
+    Ok(grants_of_decoded(Some(decoded_of_note(descriptor)?)))
 }
 
 /// The grants a decoded note asks for, in the record's order. Shared by the spawn-path reading and
