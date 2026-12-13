@@ -60,7 +60,7 @@ pub(super) fn exerciser_target_directory(inherited: Option<&str>) -> (PathBuf, V
 /// [`exerciser_target_directory`], which names any override out loud. See nifeos/record:notes/std.md, "The
 /// toolchain: build-std against a patched rust-src".
 pub(crate) fn std_exerciser() -> bool {
-    std_exerciser_for(&STD_TARGETS)
+    build_std_programs(&STD_TARGETS)
 }
 
 /// **Build the std programs for the named `triples` only**, then run [`std_aborts`]: the body of
@@ -69,7 +69,7 @@ pub(crate) fn std_exerciser() -> bool {
 /// group the `test-aarch64`, `test-riscv64` and x86_64 shards between them sweep all three.
 ///
 /// Name: provisional, minted 2026-12-13 (UTC) by lane/ci-shard-budgets.
-pub(crate) fn std_exerciser_for(triples: &[&str]) -> bool {
+pub(crate) fn build_std_programs(triples: &[&str]) -> bool {
     if !std_src() {
         return false;
     }

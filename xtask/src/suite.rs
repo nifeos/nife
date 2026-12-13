@@ -28,7 +28,7 @@ use crate::disk_check::{
     blank_check_after_run, ext4_crash_disk_is_whole_after_run, file_disk_check_after_run,
     redoxfs_crash_check_after_run,
 };
-use crate::farm::std_exerciser_for;
+use crate::farm::build_std_programs;
 use crate::host::{
     cargo, cargo_test_counting_selected, flag_value, run, runner_env, selected_by, workspace_root,
 };
@@ -724,7 +724,7 @@ fn host_tests() -> bool {
 /// fails this gate instead of turning tests into skips.
 pub(crate) fn build_suite_programs(legs: ArchLegs) -> bool {
     crate::archive::PACKS_TEST_PROGRAMS.store(true, std::sync::atomic::Ordering::Relaxed);
-    if !std_exerciser_for(&legs.std_triples()) || !mkdisk() {
+    if !build_std_programs(&legs.std_triples()) || !mkdisk() {
         return false;
     }
     // Packed, so the suite's test may not skip for want of it (system_tests/build.rs).
