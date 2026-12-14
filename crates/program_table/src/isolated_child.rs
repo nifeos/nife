@@ -509,7 +509,7 @@ fn slice_pages(digits: &[u8]) -> Option<u64> {
     }
     let mut value = 0_u64;
     for &byte in digits {
-        if !(b'0'..=b'9').contains(&byte) {
+        if !byte.is_ascii_digit() {
             return None;
         }
         value = value * 10 + u64::from(byte - b'0');
