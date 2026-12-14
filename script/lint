@@ -15,7 +15,7 @@
 # first; `script/lint --section <id|name>` runs one section by its `# lint-id:` slug or exact name;
 # `script/lint --no-cargo` is the pre-push hook's set; `script/lint --clippy` stops after the last
 # clippy section; `script/lint --list` names every section. Sections run side by side, up to NIFE_LINT_JOBS at once (a quarter of
-# the cores, at most 8; 1 gives the old one-at-a-time loop). A section opts into the scheduler
+# the cores, at most 16; 1 gives the old one-at-a-time loop). A section opts into the scheduler
 # with comment lines (`# lint-lane:`, `# lint-waits-for:`, `# lint-target-dir:`, `# lint-quick`)
 # that helpers/lint-no-cargo.awk reads and helpers/lint-sections.sh's header explains. Every
 # section runs and the verdict is the same at any job count. Every section also carries
