@@ -781,6 +781,8 @@ fn a_pass_list_sets_the_childs_slice() {
         b"memory=0",
         b"memory=4294967296",
         b"memory=99999999999",
+        // An entry past 10 digits is refused even when its value is in bounds.
+        b"memory=00000000600",
         b"memory=",
         b"memory",
         b"memory=6x0",
