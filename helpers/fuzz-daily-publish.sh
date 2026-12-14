@@ -21,8 +21,11 @@
 # table therefore leaves out every range of a slot from that slot's first held window onward, read
 # from windows.tsv alone; ranges of other slots, and of the same slot before it, are published
 # (nifeos/record:design/roadmap/1016-the-clean-range-table-does-not-locate-a-held-seed.md). A held window is
-# any window whose status is neither `ok` nor `infrastructure`, so a status this script does not
-# know withholds its slot too. The seed totals in report.md still count every clean window.
+# any window whose status is neither `ok` nor `infrastructure`. A status the module does not know
+# makes the line malformed, and a malformed line withholds every slot it names, so an unknown status
+# still withholds its slot. The seed totals in report.md still count every clean window. A quiet
+# replay's verdict row (`helpers/fuzz_windows.py`) names a held window's first seed, so it is never a
+# clean range; it is well formed, and it counts in no window total.
 #
 # **The Filer line.** The filer (`fuzz-filer` in nifeos/fuzz-host) is a separate service, and a
 # disabled timer once left every other check green. The line gives host-local counts and times only:
@@ -80,17 +83,20 @@ mkdir -p "$out" "$state"
 # Columns: utc, driver, slot, first, ran, ms, status, commit. Rows are in the order the windows
 # ended, so a slot's rows after its first held one are the windows that ran after it.
 #
-# A row is well formed when it has those eight fields, each of its kind (`row_ok`). Every count below
-# reads well-formed rows only, and the report says how many lines it skipped. A line that is not
-# one, such as two rows run together after a write cut short, may hold a held window's status, so it
-# withholds every slot it names (the field after each driver name) from that line on, and every slot
-# when it names none.
+# A row is well formed when it has those eight fields, each of its kind (`row_ok`). `row_ok` mirrors
+# `problem` in helpers/fuzz_windows.py, and the selftest's parity case fails when the two disagree.
+# Every count below reads well-formed rows only, and the report says how many lines it skipped. A
+# line that is not one, such as two rows run together after a write cut short, may hold a held
+# window's status, so it withholds every slot it names (the field after each driver name) from that
+# line on, and every slot when it names none.
 row_ok='function row_ok() {
     return NF == 8 &&
         $1 ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z$/ &&
-        ($2 == "kernel-thread" || $2 == "confined") && $3 ~ /^([0-9]+|replay)$/ &&
-        $4 ~ /^[0-9]+$/ && $5 ~ /^[0-9]+$/ && $6 ~ /^[0-9]+$/ && $7 ~ /^[a-z][a-z-]*$/ &&
-        $8 ~ /^[0-9a-f]+$/
+        ($2 == "kernel-thread" || $2 == "confined") &&
+        $4 ~ /^[0-9]+$/ && $5 ~ /^[0-9]+$/ && $6 ~ /^[0-9]+$/ &&
+        $8 ~ /^[0-9a-f]+$/ && length($8) >= 4 && length($8) <= 40 &&
+        (($3 ~ /^[0-9]+$/ && $7 ~ /^(ok|infrastructure|held-finding|held-crash|held-hang|held-budget-expired)$/) ||
+         ($3 == "quiet-replay" && $7 ~ /^(replay-expired|replay-clean|replay-unconfirmed)$/))
 }'
 awk -F'\t' "$row_ok"'
     !row_ok() {
@@ -198,12 +204,12 @@ esac
     echo "Windows by status:"
     echo
     echo '```'
-    awk -F'\t' "$row_ok"' row_ok() { n[$7]++ } END { for (k in n) printf "%s %d\n", k, n[k] }' "$windows" | sort
+    awk -F'\t' "$row_ok"' row_ok() && $3 != "quiet-replay" { n[$7]++ } END { for (k in n) printf "%s %d\n", k, n[k] }' "$windows" | sort
     echo '```'
     echo
     echo "Malformed rows skipped: $malformed"
     echo
-    echo "Newest window: $(awk -F'\t' "$row_ok"' row_ok() { t = $1 } END { print t }' "$windows")"
+    echo "Newest window: $(awk -F'\t' "$row_ok"' row_ok() && $3 != "quiet-replay" { t = $1 } END { print t }' "$windows")"
     echo
     echo "$open_line Inputs are not published until the fix merges."
     echo
