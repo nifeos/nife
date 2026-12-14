@@ -28,11 +28,12 @@ the assertion line.
 Regenerated 2026-10-11 (UTC) for milestone 840 (the scheduler file is split along its seams):
 the same lines, moved out of `kernel/src/sched.rs` into `kernel/src/sched/rendezvous.rs` unchanged, so the defect is
 the same and only the path and line numbers differ.
+Regenerated 2026-12-14 (UTC) after 873e88f9fa moved the comment lines in its context into doc comments: the defect is the same and only the context and offsets differ, and it was replayed red on aarch64, riscv64 and x86_64 at the assertion below.
 
 diff --git a/kernel/src/sched/rendezvous.rs b/kernel/src/sched/rendezvous.rs
 --- a/kernel/src/sched/rendezvous.rs
 +++ b/kernel/src/sched/rendezvous.rs
-@@ -806,19 +806,8 @@ pub fn inter_process_communication_receive_capability(ep: RendezvousId) -> [u64;
+@@ -804,17 +804,8 @@ pub fn inter_process_communication_receive_capability(ep: RendezvousId) -> [u64;
              // receive, `moho_abi::rendezvous::REPLY_DELIVERED` when a CALL's Reply was installed
              // (milestone 706, written by `ipc_call_badged`), and `0` for every other delivery a
              // sender or the kernel's death path makes (milestone 151).
@@ -41,8 +42,6 @@ diff --git a/kernel/src/sched/rendezvous.rs b/kernel/src/sched/rendezvous.rs
 -            // the mailbox, so m[1] is the sender's chosen word; returning it would hand a sender a
 -            // slot number where a CALL server reads a reply slot. A bound-notification delivery is
 -            // exempt: its x4 == BOUND and its m[1] is the notification word, not a sender's choice.
--            // x5 is m[2], the sender's word 2 (a death's pc), only in the arm with no capability;
--            // with one, m[2] is 0 or a CALL's word 1, so x5 is 0.
              let m = t.mailbox;
 -            if t.capability_delivered || m[4] == moho_abi::notification::BOUND {
 -                [m[0], m[1], m[2], m[3], m[4], 0]
