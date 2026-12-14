@@ -58,8 +58,10 @@
 # **A held budget expiry is replayed once on a quiet host (#4903).** A wait that ran out its tick
 # budget is as likely the host as the kernel. `--quiet-replay` takes each held-budget-expired window
 # of the last 7 days that has no verdict and whose log is still in state/held/, at most 4, at most
-# once an hour. Before each it waits up to 10 minutes for the one-minute load average to fall below
-# half the online CPUs. It then replays the window in its own worktree, work/quiet-replay, at the
+# once every `NIFE_FUZZ_REPLAY_EVERY_SECONDS` seconds (default 3600). Before the first it waits up to
+# `NIFE_FUZZ_QUIET_WAIT_SECONDS` seconds (default 600) for the one-minute load average to fall below
+# half the online CPUs; once a wait runs out, it replays none of the windows it took and counts a
+# try against each. Otherwise it replays the window in its own worktree, work/quiet-replay, at the
 # window's commit: the log's replay seed alone, or the window's own range when it has none. The
 # verdict is a row of windows.tsv, defined in helpers/fuzz_windows.py: replay-expired, replay-clean
 # (finished, or ended with no budget expiry, which can be another fault), or replay-unconfirmed (an
