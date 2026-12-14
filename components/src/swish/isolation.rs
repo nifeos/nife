@@ -30,9 +30,10 @@
 //!   only the child's own label is released: the spawn service keeps what it holds for the
 //!   child's jobs (a file window, a resolver grant) until the boot ends.
 //! - `^Z` does not reach the child: the wait reads only the `^C` count.
-//! - The spawn service's refusal of a child's console-input program has no virtual-machine test:
-//!   every verb that declares console input is an installer verb, which the child's own budget
-//!   check refuses first. It keeps its host test (`refuses_the_owners_console`).
+//! - The spawn service's refusal of a child's console-input and installer programs has no
+//!   virtual-machine test: every verb that declares either is an installer verb, which the child's
+//!   own budget check refuses first. Both keep their host test
+//!   (`a_child_is_refused_each_owners_console_part_by_name`).
 //! - A child cannot isolate again, so a nested child's narrowing (the ruling's "a nested child
 //!   narrows further") has nothing to narrow yet; when nesting lands, the service intersects the
 //!   grandchild's set with its parent's route's set.

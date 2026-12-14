@@ -170,9 +170,11 @@ fn a_refusal_in_a_child_names_what_was_not_passed() {
     }
 }
 
-/// **A child's two other refusals are spawns not built too** (milestone 52 (subshells without
-/// `fork`)): a directory grant below the namespace root and a request for the console's keyboard
-/// each read as the progenitor's refusal, with the sentence that names it, at every drain.
+/// **A child's other refusals are spawns not built too** (milestone 52 (subshells without
+/// `fork`)): a directory grant below the namespace root, a request for the console's keyboard or a
+/// graphical session, the installer, the package catalog, the index store and the activation
+/// directory each read as the progenitor's refusal, with the sentence that names it, at every
+/// drain.
 #[test]
 fn the_child_refusals_are_spawns_not_built() {
     let program = Program::LeastAuthorityDemo;
@@ -184,6 +186,22 @@ fn the_child_refusals_are_spawns_not_built() {
         (
             spawn_protocol::SPAWN_NOT_IN_A_CHILD,
             "  could not spawn (an isolated child is not given the console's keyboard or a graphical session)\n",
+        ),
+        (
+            spawn_protocol::SPAWN_INSTALLER_NOT_IN_A_CHILD,
+            "  could not spawn (an isolated child is not given the installer)\n",
+        ),
+        (
+            spawn_protocol::SPAWN_CATALOG_NOT_IN_A_CHILD,
+            "  could not spawn (an isolated child is not given the package catalog)\n",
+        ),
+        (
+            spawn_protocol::SPAWN_INDEX_STORE_NOT_IN_A_CHILD,
+            "  could not spawn (an isolated child is not given the index store)\n",
+        ),
+        (
+            spawn_protocol::SPAWN_ACTIVATION_DIRECTORY_NOT_IN_A_CHILD,
+            "  could not spawn (an isolated child is not given the activation directory)\n",
         ),
     ] {
         assert!(was_not_spawned(answer));
