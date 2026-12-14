@@ -4031,7 +4031,7 @@ def selftest():
          'openrouter_free_models_router'),
         ('the older Free Models Router spelling has no row and stays a warned name',
          normalize_model('Free Models Router <noreply@anthropic.com>') in MODEL_TRAILERS, False),
-        ('every model column is labelled by its trailer',
+        ('every model column is labeled by its trailer',
          [model_label(s) for s in MODEL_SLUGS if s != 'other_models'],
          ['Opus 5', 'Opus 5.5', 'Opus 4.8', 'Sonnet 5', 'Fable 5', 'Fable 5.1', 'Sonnet 5.5',
           'Haiku 4.5', 'GLM 5.3', 'GLM 5.3 Flash', 'DeepSeek V4.1 Flash',
