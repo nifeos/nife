@@ -4,7 +4,9 @@ Milestone 586 (a prose ratchet in lint). calef ratified both decisions on 2026-0
 as their enforcement and no gate built, and the budget slipped twice on 2026-09-24 because nothing
 checked it: a lane moved facts into notes already over the cap and each note grew. This is the gate.
 
-    python3 helpers/prose_ratchet.py --check          # what script/lint runs
+    python3 helpers/prose_ratchet.py --appendices     # what script/lint runs: only the orphan check
+    python3 helpers/prose_ratchet.py --documents      # what script/lint runs: the document list, NUL-separated
+    python3 helpers/prose_ratchet.py --check          # every measure below, and the orphan check
     python3 helpers/prose_ratchet.py --report PATH..  # one document's measures, and why
     python3 helpers/prose_ratchet.py --bank           # lower the passive baseline to the tree; never raises
     python3 helpers/prose_ratchet.py --init-passive   # write the passive baseline (milestone 952 only)
@@ -52,6 +54,10 @@ siting), and it must be linked from `X.md` or from `X/README.md`. `X/README.md` 
 directory's provenance page, not an appendix, and is exempt. A thematic appendix directory
 (§212's permitted exception, `design/tenets/` today) is named in `THEMATIC_APPENDIX_DIRS` below and
 its files must be linked from its own `README.md`. An appendix nothing links to is a lost document.
+`--appendices` runs this check alone, prints each unlinked appendix on standard error and exits 1,
+else prints `prose ratchet: every appendix linked` and exits 0. script/lint calls that mode since
+nifeos/record#609 F6 D moved the measures to crate-workflows' `prose_caps.py` and the passive
+ratchet; crate-workflows has no check for the appendix links, so this one stays here.
 
 **What is counted, exactly**, because §213 records a first measurement that was wrong by ten words
 of median and a gate built on it would fail documents that pass:
@@ -1264,6 +1270,25 @@ def check():
     return docs, passive_held, excused, bad
 
 
+def appendices(paths=None):
+    """`--appendices`: the orphan check alone, over the tracked documents (or `paths`, for the
+    selftest). Each unlinked appendix goes to standard error and the exit is 1; with none, a line
+    on standard output and exit 0."""
+    bad = orphans(tracked() if paths is None else paths)
+    for line in bad:
+        print(line, file=sys.stderr)
+    if bad:
+        return 1
+    print('prose ratchet: every appendix linked')
+    return 0
+
+
+def document_list(paths=None):
+    """`--documents`: `documents()` over the tracked tree (or `paths`, for the selftest), sorted,
+    as the bytes script/lint hands to xargs -0: each path ends in a NUL byte."""
+    return ''.join(f'{d}\0' for d in sorted(documents(tracked() if paths is None else paths)))
+
+
 def bank_passive(initialize=False):
     """Write the passive baseline. `initialize` writes every document over the limit, once; otherwise
     each row falls to the document's count, a row at or under the limit goes, and none is added."""
@@ -1436,6 +1461,37 @@ def selftest():
         got = links_from(note)
         if 'notes/x/y.md' not in got or 'notes/x/z.md' in got:
             failed.append('links_from reads `nifeos/nife:<path>` as a link and no other repository')
+    # `--appendices` runs the orphan check alone: an unlinked appendix exits 1 and is named on
+    # standard error, a linked one exits 0 and prints the line script/lint shows.
+    import contextlib
+    import io
+    here = os.getcwd()
+    with tempfile.TemporaryDirectory() as tmp:
+        os.makedirs(os.path.join(tmp, 'notes', 'x'))
+        for rel, body in (('notes/x.md', 'A note.\n'), ('notes/x/a.md', 'An appendix.\n')):
+            with open(os.path.join(tmp, rel), 'w') as fh:
+                fh.write(body)
+        outcomes = []
+        try:
+            os.chdir(tmp)
+            for linked in (False, True):
+                if linked:
+                    with open('notes/x.md', 'w') as fh:
+                        fh.write('See [the appendix](x/a.md).\n')
+                out, err = io.StringIO(), io.StringIO()
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    code = appendices({'notes/x.md', 'notes/x/a.md'})
+                outcomes.append((code, out.getvalue(), err.getvalue()))
+        finally:
+            os.chdir(here)
+        (code, out, err), (code2, out2, err2) = outcomes
+        if code != 1 or out or 'notes/x/a.md: an appendix nothing links to' not in err:
+            failed.append('--appendices: an unlinked appendix must exit 1 and be named on stderr')
+        if code2 != 0 or out2 != 'prose ratchet: every appendix linked\n' or err2:
+            failed.append('--appendices: a linked appendix must exit 0 and print the one line')
+    # `--documents` lists the parent and its appendix, NUL-separated and sorted.
+    if document_list({'notes/x.md', 'notes/x/a.md', 'notes/other/b.md'}) != 'notes/x.md\0notes/x/a.md\0':
+        failed.append('--documents: a note and its appendix are both documents, NUL-terminated and sorted')
     grant = '<!-- prose-budget: exception. 1,234 words against a 3,000-word cap. 2026-09-24. Reason: x -->'
     if granted_words(grant) != 1234 or granted_words('`' + grant + '`') is not None:
         failed.append('the marker\'s granted word count')
@@ -1509,6 +1565,11 @@ def main(argv):
             return 1
         print(f'prose ratchet: {len(docs)} documents; {passive_held} over the passive limit and held to the passive baseline, '
               f'{excused} measures excused by a marked exception, every appendix linked')
+        return 0
+    if argv[0] == '--appendices':
+        return appendices()
+    if argv[0] == '--documents':
+        sys.stdout.write(document_list())
         return 0
     if argv[0] == '--report':
         for path in argv[1:]:

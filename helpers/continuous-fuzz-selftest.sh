@@ -7,9 +7,10 @@
 # install stops it with its own message; and a failed install writes no window row. Without the
 # step, the failing-install case below reaches the KVM refusal instead and the check fails. The
 # cases after it hold a window's verdict, a slot's seed file, and the disk bounds (the free-space
-# floor and the build directory's clears) against stub `df` and `du`. They also hold the row of
-# state/windows.tsv through helpers/fuzz_windows.py, with its fixture. A held window whose row
-# cannot be written keeps its seed and stops its slot.
+# floor and the build directory's clears) against stub `df` and `du`. Every case reads its free
+# space from that stub `df`, so none depends on the disk of the machine that runs it. They also hold
+# the row of state/windows.tsv through helpers/fuzz_windows.py, with its fixture. A held window
+# whose row cannot be written keeps its seed and stops its slot.
 
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -29,6 +30,18 @@ echo "error: stub toolchain install failed" >&2
 exit 1
 STUB
 chmod +x "$work/home/.cargo/bin/rustup"
+
+# A stub `df`, so that no case depends on the free space of the machine that runs it: the
+# supervisor refuses a window below its free-space floor. It reports the figure in the file
+# $STUB_FREE_KIB names (the disk cases below) and otherwise 100 GB, in 1024-byte blocks.
+cat > "$work/home/.cargo/bin/df" <<'STUB'
+#!/bin/sh
+free=97656250
+[ -z "${STUB_FREE_KIB:-}" ] || free=$(cat "$STUB_FREE_KIB")
+echo "Filesystem 1024-blocks Used Available Capacity Mounted on"
+echo "/dev/stub 100000000 1 $free 1% /"
+STUB
+chmod +x "$work/home/.cargo/bin/df"
 
 # run FAIL: run the supervisor against a stub rustup and a KVM device that does not exist, so that
 # a supervisor which got past the toolchain step stops at the KVM refusal and starts no guest.
@@ -366,16 +379,11 @@ set -e
 printf '%s' "$out" | grep -q -- '--once DRIVER SLOT (SLOT is a number)' || fail "slot word: no usage line ($out)"
 [ ! -e "$seeds/state/windows.tsv" ] || fail "slot word: a window row was written"
 
-# The disk bounds. A stub `df` reports the free space in $STUB_FREE_KIB and a stub `du` the size of a
-# build directory in $STUB_SIZE_KIB, both in 1024-byte blocks, so no test fills a disk.
+# The disk bounds. The stub `df` reports the free space in $STUB_FREE_KIB and a stub `du` the size
+# of a build directory in $STUB_SIZE_KIB, both in 1024-byte blocks, so no test fills a disk.
 disk="$work/disk"
 mkdir -p "$disk/home/.cargo/bin" "$disk/fuzz/work/0"
-cp "$work/home/.cargo/bin/rustup" "$work/home/.cargo/bin/qemu-system-x86_64" "$disk/home/.cargo/bin/"
-cat > "$disk/home/.cargo/bin/df" <<'STUB'
-#!/bin/sh
-echo "Filesystem 1024-blocks Used Available Capacity Mounted on"
-echo "/dev/stub 100000000 1 $(cat "$STUB_FREE_KIB") 1% /"
-STUB
+cp "$work/home/.cargo/bin/rustup" "$work/home/.cargo/bin/qemu-system-x86_64" "$work/home/.cargo/bin/df" "$disk/home/.cargo/bin/"
 cat > "$disk/home/.cargo/bin/du" <<'STUB'
 #!/bin/sh
 printf '%s\t%s\n' "$(cat "$STUB_SIZE_KIB")" "$2"
@@ -387,7 +395,7 @@ echo "$*" >> "$STUB_LOOKS"
 echo "stub look"
 exit 1
 STUB
-chmod +x "$disk/home/.cargo/bin/df" "$disk/home/.cargo/bin/du" "$disk/home/.cargo/bin/python3"
+chmod +x "$disk/home/.cargo/bin/du" "$disk/home/.cargo/bin/python3"
 kib() { echo $(($1 * 1000000000 / 1024)); }  # GIGABYTES, as the supervisor counts them
 # With `disk_exec=exec` (in a subshell started with `&`), the supervisor replaces that subshell, so
 # `$!` is the supervisor's own pid and `kill` reaches it rather than orphaning it.
@@ -489,7 +497,7 @@ cp "$here/../rust-toolchain.toml" "$stop/repo/"
 git -C "$stop/repo" init -q
 git -C "$stop/repo" add -A
 git -C "$stop/repo" -c user.name=selftest -c user.email=selftest@invalid commit -q -m selftest
-cp "$work/home/.cargo/bin/rustup" "$work/home/.cargo/bin/qemu-system-x86_64" "$stop/home/.cargo/bin/"
+cp "$work/home/.cargo/bin/rustup" "$work/home/.cargo/bin/qemu-system-x86_64" "$work/home/.cargo/bin/df" "$stop/home/.cargo/bin/"
 cat > "$stop/home/.cargo/bin/cargo" <<'STUB'
 #!/bin/sh
 # STUB_CARGO_MODE=sleep: say so and wait to be stopped; fail: exit 1 at once.

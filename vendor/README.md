@@ -182,15 +182,15 @@ and priced it is notes/redoxfs-audit.md).
   `script/vendor-verify` asks the different question those cannot: not "does it still build" but
   "is this tree what we say it is".
 
-## crate-workflows, at upstream commit f9eb340ce3a1
+## crate-workflows, at upstream commit 4f2b90c2116a
 
 The naming gates every repository shares, from `partsfoundry/crate-workflows`, the template that crate
 and package repositories call. A gate that is not specific to nife lives once, there; nife carries
 a pinned copy so it runs the same words as the crates do, and the two cannot drift.
 
-- **Source:** GitHub's archive of upstream commit `f9eb340ce3a1f7cdd02847dfae8b631b5854ce76` (main). The
+- **Source:** GitHub's archive of upstream commit `4f2b90c2116ab00de514c7d0e3240e8749f1c8cf` (main, after release v22). The
   pin's sha256 is of the archive's uncompressed tar stream,
-  `c0b1883530661c8e7ee265d47ab2a971ad50bfdf2b5d2279fc3a9b053f2a4982`.
+  `273a017d8716f9ed251709da8ca457e910e67bb01ab9a344602e7e925582ce7b`.
 - **What is vendored:** only the pin's `include` list: `helpers/naming_words.toml` (the words),
   `helpers/rust_names.py` (the Rust lexer), the checks `helpers/spelled_out.py`,
   `helpers/unit_symbols.py`, `helpers/british_spelling.py`, `helpers/service_model.py`,
@@ -202,7 +202,7 @@ a pinned copy so it runs the same words as the crates do, and the two cannot dri
   `helpers/prose_acronyms.toml` and `helpers/inflated_wording.toml`); the cargo-deny loop over every committed lockfile,
   `helpers/deny-each-lockfile.sh`; the job budget check `helpers/job_budget.py` and the file-length check
   `helpers/file_length.py` (which imports `helpers/exemptions_file.py`), with the files nife passes them; the CI helpers `helpers/scope-merge-base.sh`, `helpers/scope-merge-base-selftest.sh`,
-  `helpers/empty-diff-check.sh` and `helpers/empty-diff-selftest.sh`; the passive-voice counter `helpers/passive_voice.py`; the module-wide dead-code check `helpers/dead_code_suppression.py` and the shell signal-trap check `helpers/signal_traps.py`, with the files nife passes them; the triage-ledger survivor model `helpers/mutation_ledger.py`, with the settings file `notes/project-metrics/mutation-ledger.toml` nife passes it; the clippy shim for `--cfg kani` (`helpers/kani-lint-shim/kani.rs` and
+  `helpers/empty-diff-check.sh` and `helpers/empty-diff-selftest.sh`; the passive-voice counter `helpers/passive_voice.py`; the prose and spelling checks `helpers/prose_caps.py`, `helpers/typos_gate.sh`, `helpers/typos_counts.py` and `helpers/imperial_units.py`; the comment and function checks `helpers/comment_blocks.py`, `helpers/in_body_comments.py` and `helpers/function_length.py`; the opt-in ratchet `helpers/ratchet.py`, which holds `lint/ratchet.tsv`; the module-wide dead-code check `helpers/dead_code_suppression.py` and the shell signal-trap check `helpers/signal_traps.py`, with the files nife passes them; the triage-ledger survivor model `helpers/mutation_ledger.py`, with the settings file `notes/project-metrics/mutation-ledger.toml` nife passes it; the clippy shim for `--cfg kani` (`helpers/kani-lint-shim/kani.rs` and
   `kani_attributes.rs`); the loom runner `helpers/loom-check.sh`; and the two licences. `script/vendor-verify` fails a file under `vendor/crate-workflows/` that the
   list does not name, as it fails any unrecorded edit. No registry carries the template, so the pin
   says `registry = none` and `script/vendor-watch` reports its commits as the releases.

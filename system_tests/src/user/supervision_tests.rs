@@ -383,7 +383,7 @@ fn label_reporter(report: sched::RendezvousId, fault_ep: sched::RendezvousId) ->
 
 /// A child that faults at once, supervised on `fault_ep` with `label` stamped on its capability,
 /// the way a builder stamps it with `rendezvous::BADGE`. Returns `(tid, region)`.
-fn labelled_child(fault_ep: sched::RendezvousId, label: u64) -> (u64, u64) {
+fn labeled_child(fault_ep: sched::RendezvousId, label: u64) -> (u64, u64) {
     let region = crate::memory_region::create(16).expect("no region for the child");
     let fault = crate::capability_object::rendezvous_capability_badged(
         fault_ep,
@@ -435,8 +435,8 @@ fn reclaim_all(regions: &[u64]) {
 fn a_supervisor_tells_two_dead_children_apart_by_label() {
     // Corpses first: both are parked with their messages before anyone receives.
     let (fault_ep, report, re) = label_endpoints();
-    let (one, r1) = labelled_child(fault_ep, LABEL_ONE);
-    let (two, r2) = labelled_child(fault_ep, LABEL_TWO);
+    let (one, r1) = labeled_child(fault_ep, LABEL_ONE);
+    let (two, r2) = labeled_child(fault_ep, LABEL_TWO);
     assert!(
         super::wait_for(|| sched::rendezvous_waiting_senders(fault_ep) == 2),
         "the two children never parked their deaths on the supervision endpoint",
@@ -464,7 +464,7 @@ fn a_supervisor_tells_two_dead_children_apart_by_label() {
             super::wait_for(|| sched::rendezvous_waiting_receivers(fault_ep) == 1),
             "the supervisor never blocked in RECEIVE",
         );
-        let (child, region) = labelled_child(fault_ep, label);
+        let (child, region) = labeled_child(fault_ep, label);
         regions[i + 1] = region;
         let msg = sched::ipc_receive(report);
         assert_eq!(
@@ -492,7 +492,7 @@ fn a_supervisor_tells_two_dead_children_apart_by_label() {
 fn a_child_can_neither_learn_nor_forge_its_label() {
     let (fault_ep, report, re) = label_endpoints();
 
-    let (child, r1) = labelled_child(fault_ep, LABEL_ONE);
+    let (child, r1) = labeled_child(fault_ep, LABEL_ONE);
     let (slot_empty, carries_label) = sched::with_capability_table(child, |table| {
         let carries = table.iter().any(|(_, c)| {
             matches!(*c.object(), crate::capability_object::Object::Rendezvous(_, badge) if badge == LABEL_ONE)
