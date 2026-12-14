@@ -11,8 +11,7 @@
 //! caretaker built by descending from the tree root the service holds to the directory this shell
 //! stands in. The child therefore holds nothing its parent could not derive, and what it was not
 //! given it cannot reach (§160): it holds the service authorities its parent passed with `--pass`
-//! and no other, so the service refuses a job of its that declares one not passed (ruled
-//! 2026-12-12 (UTC)).
+//! and no other, so the service refuses a job of its that declares one not passed.
 //!
 //! # BUGS
 //!
