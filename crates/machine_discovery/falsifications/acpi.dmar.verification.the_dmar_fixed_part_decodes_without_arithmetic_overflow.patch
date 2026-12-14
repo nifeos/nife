@@ -15,10 +15,10 @@ now reads tables written by people who never heard of it.
 
 Expected to fail: the arithmetic-overflow check on `body[0] + 1`.
 
-diff --git a/crates/machine_discovery/src/acpi/dmar.rs b/crates/machine_discovery/src/acpi/dmar.rs
---- a/crates/machine_discovery/src/acpi/dmar.rs
-+++ b/crates/machine_discovery/src/acpi/dmar.rs
-@@ -40,7 +40,7 @@ pub fn parse_dmar(body: &[u8]) -> Result<Dmar, AcpiError> {
+diff --git a/src/acpi/dmar.rs b/src/acpi/dmar.rs
+--- a/src/acpi/dmar.rs
++++ b/src/acpi/dmar.rs
+@@ -78,7 +78,7 @@ pub fn parse_dmar(body: &[u8]) -> Result<Dmar, AcpiError> {
          return Err(AcpiError::Truncated);
      }
      Ok(Dmar {

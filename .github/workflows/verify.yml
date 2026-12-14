@@ -191,7 +191,7 @@ jobs:
           # On a push, `main` before it: a batch lands as one push, and `HEAD~1` is its last entry.
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
         run: |
-          base="$(helpers/scope-merge-base.sh \
+          base="$(sh vendor/crate-workflows/helpers/scope-merge-base.sh \
               "$BASE_REF" \
               "$BASE_SHA" 2>/dev/null || true)"
           [ -n "$base" ] || base="$(git merge-base HEAD origin/main 2>/dev/null || true)"
@@ -229,8 +229,8 @@ jobs:
       - name: Check the job's wall time against its budget
         if: always()
         run: |
-          if [ -f helpers/job-budget.py ]; then
-            python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+          if [ -f vendor/crate-workflows/helpers/job_budget.py ]; then
+            python3 vendor/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
           fi
 
   scope:
@@ -320,7 +320,7 @@ jobs:
           echo "count=$(echo "$plan" | tail -1)" >> "$GITHUB_OUTPUT"
       - name: Check the job's wall time against its budget
         if: always()
-        run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+        run: python3 vendor/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
 
   prove:
     name: prove (shard ${{ matrix.shard }}/6)
@@ -338,7 +338,7 @@ jobs:
     # A shard ran a 12.7-minute median and an 18.4 maximum over 284 pull-request runs, and a 21.1
     # maximum once in about 600 merge-group runs, to 2026-10-19 (UTC).
     # 25 minutes is the 20-minute budget plus margin, from milestone 721 (each merge-group CI job
-    # has a 20-minute budget). `helpers/job-budget.py` is the rule and `script/lint` holds it.
+    # has a 20-minute budget). `vendor/crate-workflows/helpers/job_budget.py` is the rule and `script/lint` holds it.
     timeout-minutes: 25
     strategy:
       # **Do not cancel the sibling.** One shard failing is a real result about its own crates, and
@@ -364,8 +364,8 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           save-if: ${{ github.event_name != 'merge_group' }}
-      # **Not cached, on a measurement** (2026-10-07 UTC, lane/cache-kani, after calef's "We should
-      # cache kani"). This step takes 8 to 20 seconds, mean 12, over 96 jobs in the 14 verify runs
+      # **Not cached, on a measurement** (2026-10-07 UTC, lane/cache-kani, after a request
+      # to cache Kani). This step takes 8 to 20 seconds, mean 12, over 96 jobs in the 14 verify runs
       # that installed Kani between 37581663864 and 37633221412, and 8 to 21 in falsifications.yml
       # and kani-reach.yml; the 2-to-3-minute figure the request was made on does not appear in any
       # of them. Run 37630636854's shard 1 splits it: `cargo install` 3 s (kani-verifier is a small
@@ -413,7 +413,7 @@ jobs:
           VERIFY_JOBS: 2
       - name: Check the job's wall time against its budget
         if: always()
-        run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+        run: python3 vendor/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
 
   # **The same `kernel` row, on the other host architecture** (milestone 304 (`cargo kani -p kernel`
   # only ever compiled one architecture, and it was the runner's)), and since milestone 587 (most CI
@@ -451,7 +451,7 @@ jobs:
     runs-on: ubuntu-26.04-arm
     # The whole job is about a minute (above).
     # 25 minutes is the 20-minute budget plus margin, from milestone 721 (each merge-group CI job
-    # has a 20-minute budget). `helpers/job-budget.py` is the rule and `script/lint` holds it.
+    # has a 20-minute budget). `vendor/crate-workflows/helpers/job_budget.py` is the rule and `script/lint` holds it.
     timeout-minutes: 25
     steps:
       - name: Start the job wall-time clock
@@ -474,7 +474,7 @@ jobs:
         run: script/verify --only kernel
       - name: Check the job's wall time against its budget
         if: always()
-        run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+        run: python3 vendor/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
 
   # **The same `kernel` row for riscv64**, which no hosted runner is (milestone 589, DECISIONS §218
   # (Kani for riscv64)). CBMC checks a goto program and does not care what it runs on; stock Kani
@@ -505,7 +505,7 @@ jobs:
     runs-on: ubuntu-26.04-arm
     # Cold about 3 minutes, warm under 1 (above).
     # 25 minutes is the 20-minute budget plus margin, from milestone 721 (each merge-group CI job
-    # has a 20-minute budget). `helpers/job-budget.py` is the rule and `script/lint` holds it.
+    # has a 20-minute budget). `vendor/crate-workflows/helpers/job_budget.py` is the rule and `script/lint` holds it.
     timeout-minutes: 25
     steps:
       - name: Start the job wall-time clock
@@ -536,7 +536,55 @@ jobs:
         run: script/verify-riscv64
       - name: Check the job's wall time against its budget
         if: always()
-        run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+        run: python3 vendor/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+
+  # **The riscv64 falsification records** (nifeos/record#609, Q1). A record whose patch declares
+  # `Architecture: riscv64` compiles only under the patched Kani, so it is replayed here, beside the
+  # proof row that builds that Kani (`script/verify-riscv64 --build-only`, cached the same way), with
+  # crate-workflows' engine's `--architecture riscv64 --cargo-kani`. Every other job reports those
+  # records hostless.
+  falsify-kernel-riscv64:
+    name: re-falsify the kernel on riscv64
+    needs: [gate, scope]
+    if: >-
+      always() &&
+      needs.scope.outputs.needed == 'true' &&
+      needs.gate.outputs.run != 'false' &&
+      (github.event_name == 'merge_group' || github.event_name == 'push' || needs.gate.outputs.heavy != 'false' || needs.gate.outputs.harness != 'false')
+    runs-on: ubuntu-26.04-arm
+    # The build is cached with the proof row's, cold about 3 minutes; the three replays take a few
+    # minutes warm. 25 minutes is the 20-minute budget plus margin (`job_budget.py` is the rule).
+    timeout-minutes: 25
+    steps:
+      - name: Start the job wall-time clock
+        run: echo "JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        id: checkout_first_1
+        timeout-minutes: 2
+        continue-on-error: true  # outcome: re-raised
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        timeout-minutes: 3
+        if: steps.checkout_first_1.outcome != 'success'
+      - name: Read the pinned Kani commit
+        id: kani
+        run: echo "pin=$(grep -v '^#' .kani-riscv64 | tr -d '[:space:]')" >> "$GITHUB_OUTPUT"
+      - name: Cache the pinned Kani
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/.cache/nife-kani-riscv64
+          key: kani-riscv64-ubuntu-26.04-${{ runner.os }}-${{ runner.arch }}-${{ steps.kani.outputs.pin }}-${{ hashFiles('script/verify-riscv64') }}
+      - name: Build the pinned Kani if the cache missed
+        run: script/verify-riscv64 --build-only
+      - name: Replay the riscv64 records
+        run: |
+          kani="$HOME/.cache/nife-kani-riscv64/kani"
+          PATH="$kani/cbmc/bin:$PATH" python3 vendor/crate-workflows/helpers/falsify.py \
+            --manifest-path kernel/Cargo.toml --architecture riscv64 \
+            --cargo-kani "$kani/src/scripts/cargo-kani"
+      - name: Check the job's wall time against its budget
+        if: always()
+        run: python3 vendor/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
 
   # The per-pull-request half of DECISIONS §134, and the half `script/mutation` has no equivalent
   # for. A lane that touches a harness or the code it covers re-falsifies **that harness only**,
@@ -572,8 +620,8 @@ jobs:
   # over 10 merge-group runs, it finished after both shards once (by about four minutes) and before
   # them nine times. It rides `scope.needed` so a documentation-only change does not pay for a Kani
   # install.
-  # **Sharded, sized by the diff** (calef, 2026-10-06 UTC: "I feel like the full sweep should be
-  # sharded now with a target for 20 minutes for our long pole"). The scope job runs
+  # **Sharded, sized by the diff** (ruled 2026-10-06 UTC: the full sweep is sharded with a target of
+  # 20 minutes for the long pole). The scope job runs
   # `script/falsifications --plan-since`, which packs the records this diff reaches into the fewest
   # shards whose estimated replay is at most 17 minutes (20 until calef ruled on #1802, 2026-10-07
   # UTC), weighed by each record's measured time (notes/project-metrics/falsification-times.tsv,
@@ -587,7 +635,7 @@ jobs:
   # to the full sweep was the other option and lost to this ruling: it would put an hour on the
   # merge queue's critical path, where the prove shards take 16 to 29 minutes.
   falsify-shard:
-    name: re-falsify (shard ${{ matrix.shard }}/${{ needs.scope.outputs.falsify-count }})
+    name: re-falsify (${{ matrix.entry.name }})
     needs: [gate, scope]
     if: >-
       !cancelled() &&
@@ -604,8 +652,10 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
+      # The plan's entries: a host-test shard (`kind` host) or a (package, shard) pair of Kani
+      # records (`kind` kani), from `script/falsifications --plan-since`.
       matrix:
-        shard: ${{ fromJSON(needs.scope.outputs.falsify-shards) }}
+        entry: ${{ fromJSON(needs.scope.outputs.falsify-shards) }}
     steps:
       - name: Start the job wall-time clock
         run: echo "JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
@@ -627,10 +677,18 @@ jobs:
       # Not cached; the `prove` job's comment has the measurement.
       - name: Install Kani
         run: script/kani-install
+      # A Kani record is replayed by crate-workflows' engine, one package and one shard at a time.
+      # A record whose patch declares another architecture is reported hostless on this arm64 runner.
+      - name: falsify.py --shard
+        if: matrix.entry.kind == 'kani'
+        run: |
+          python3 vendor/crate-workflows/helpers/falsify.py --manifest-path "${{ matrix.entry.manifest }}" \
+            --shard "${{ matrix.entry.shard }}/${{ matrix.entry.of }}"
       - name: script/falsifications --affected-since --shard
+        if: matrix.entry.kind == 'host'
         run: |
           script/falsifications --affected-since "${{ needs.scope.outputs.base }}" \
-            --shard "${{ matrix.shard }}/${{ needs.scope.outputs.falsify-count }}"
+            --shard "${{ matrix.entry.shard }}/${{ matrix.entry.of }}"
         # Two records at a time, each in its own worktree (maintainer/merge-group-critical-path,
         # 2026-10-12 UTC). This step replayed one record at a time on a 4-core runner, and at 16 to
         # 18 minutes it was the merge group's long pole. Two, not four, for the reason the `prove`
@@ -650,11 +708,11 @@ jobs:
         if: always() && hashFiles('target/time-record.tsv') != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: time-record-falsify-shard-${{ matrix.shard }}
+          name: time-record-falsify-shard-${{ strategy.job-index }}
           path: target/time-record.tsv
       - name: Check the job's wall time against its budget
         if: always()
-        run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+        run: python3 vendor/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
 
   # The name the rest of the tree knows this check by, kept stable over the matrix the way
   # `verify (Kani proofs)` stands over the prove shards. It reads one result and needs no runner
@@ -726,14 +784,14 @@ jobs:
         run: script/falsifications --compile-since "${{ needs.scope.outputs.base }}"
       - name: Check the job's wall time against its budget
         if: always()
-        run: python3 helpers/job-budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
+        run: python3 vendor/crate-workflows/helpers/job_budget.py check "${{ github.job }}" "$JOB_STARTED_AT"
 
   # **It reads `falsify-shard` itself, not the `falsify` job**, so a merge group waits for one
   # aggregate runner after the shards rather than two in a row. Its falsify case below is the
   # `falsify` job's judgment, kept identical; that job still reports its own name beside this one.
   verify:
     name: verify (Kani proofs)
-    needs: [gate, scope, prove, prove-kernel-aarch64, prove-kernel-riscv64, falsify-shard, compile-falsifications]
+    needs: [gate, scope, prove, prove-kernel-aarch64, prove-kernel-riscv64, falsify-kernel-riscv64, falsify-shard, compile-falsifications]
     # **`!cancelled()` is load-bearing.** Without it this job is skipped whenever a shard fails or the
     # scope job says the proofs are not needed, and a required check that never reports blocks the
     # merge forever, which nifeos/record:notes/repo-hardening.md names as the single most likely way to get this
@@ -797,6 +855,13 @@ jobs:
             success) echo "==> the kernel proved on riscv64 too" ;;
             skipped) echo "==> nothing in this change can reach a proof" ;;
             *)       echo "==> the riscv64 kernel row reported '$kernel_riscv64'" >&2; exit 1 ;;
+          esac
+          kernel_riscv64_falsify="${{ needs['falsify-kernel-riscv64'].result }}"
+          echo "falsify-kernel-riscv64: $kernel_riscv64_falsify"
+          case "$kernel_riscv64_falsify" in
+            success) echo "==> the riscv64 falsification records still turn their harnesses red" ;;
+            skipped) echo "==> nothing in this change can reach a proof" ;;
+            *)       echo "==> the riscv64 falsification job reported '$kernel_riscv64_falsify'" >&2; exit 1 ;;
           esac
           # The per-pull-request falsification (milestone 742, provisional), judged by the same
           # vocabulary: `skipped` is the scope job's documentation-only path, and anything but

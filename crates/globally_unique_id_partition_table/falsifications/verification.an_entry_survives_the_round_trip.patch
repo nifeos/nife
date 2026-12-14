@@ -4,12 +4,15 @@ The defect: `Entry::encode` writes the UTF-16 name units big-endian where `decod
 
 Expected to fail: the harness's `assert_eq!(Entry::decode(&bytes).encode(), bytes)`.
 
-diff --git a/crates/globally_unique_id_partition_table/src/entry.rs b/crates/globally_unique_id_partition_table/src/entry.rs
-index 04d4270c8..595f342c2 100644
---- a/crates/globally_unique_id_partition_table/src/entry.rs
-+++ b/crates/globally_unique_id_partition_table/src/entry.rs
-@@ -217,3 +217,3 @@ impl Entry {
+diff --git a/src/entry.rs b/src/entry.rs
+--- a/src/entry.rs
++++ b/src/entry.rs
+@@ -215,7 +215,7 @@ impl Entry {
+         bytes[at::ATTRIBUTES..at::ATTRIBUTES + 8].copy_from_slice(&self.attributes.to_le_bytes());
+         for (i, unit) in self.name.iter().enumerate() {
              let o = at::NAME + i * 2;
 -            bytes[o..o + 2].copy_from_slice(&unit.to_le_bytes());
 +            bytes[o..o + 2].copy_from_slice(&unit.to_be_bytes());
          }
+         bytes
+     }

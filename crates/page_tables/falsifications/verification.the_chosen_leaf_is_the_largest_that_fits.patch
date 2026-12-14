@@ -10,11 +10,10 @@ the machine offered 1 GiB ones.
 Expected to fail: `assert!(literal_size_bytes(size) >= want, ...)` with `candidate` and
 `largest` both `OneGibibyte` and a 1 GiB-aligned span of at least 1 GiB.
 
-diff --git a/crates/page_tables/src/page_size.rs b/crates/page_tables/src/page_size.rs
-index cf9e4a78a..5dcf805da 100644
---- a/crates/page_tables/src/page_size.rs
-+++ b/crates/page_tables/src/page_size.rs
-@@ -75,7 +75,7 @@ impl PageSize {
+diff --git a/src/page_size.rs b/src/page_size.rs
+--- a/src/page_size.rs
++++ b/src/page_size.rs
+@@ -77,7 +77,7 @@ impl PageSize {
              (virtual_address | physical_address) & (bytes - 1) == 0 && remaining >= bytes
          }
          let allowed = largest.levels_above_bottom();

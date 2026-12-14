@@ -19,8 +19,8 @@
 #   script/soak-test --watchdog --arch x86_64    # milestone 593: a healthy one never is, over 180s
 #   script/soak-test --no-watchdog --arch x86_64 # milestone 593: the plain soak with nothing to reset it
 #
-# **Every x86_64 soak arms the watchdog**, the plain one included (calef, 2026-09-26 UTC: "A soak
-# should reset itself when it freezes"); kernel/build.rs decides it, so `cargo xtask uefi-image
+# **Every x86_64 soak arms the watchdog**, the plain one included (ruled 2026-09-26 UTC: a soak
+# resets itself when it freezes); kernel/build.rs decides it, so `cargo xtask uefi-image
 # --features soak_test` gets it too. `--no-watchdog` builds `--features unwatched_soak_test`, the
 # opt-out, for a run where a wedge must stay a wedge on the console instead of becoming a reset.
 # Every riscv64 soak arms the JH7110's the same way. No QEMU board models it, so under `virt` the

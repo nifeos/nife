@@ -195,14 +195,15 @@ covers every worktree at once, the case that motivated the first hook.
 
 - `pre-push` runs `script/fmt --check` (~0.7 s) and refuses the push if rustfmt would change
   a file, because CI's `rustfmt` is a required check and a runner ten minutes later is the slowest
-  way to learn about a wrapped line. `git push --no-verify` bypasses it, deliberately: pushing a
-  work-in-progress branch for safekeeping is a legitimate reason, and the hook is a courtesy to
-  the queue rather than a rule about what may exist on a branch.
+  way to learn about a wrapped line. `.githooks/pre-push`'s header says when `--no-verify` is fair.
 - It then runs `script/lint --no-cargo` (every check that does not invoke cargo; clippy stays in
   CI). A push that changes no files, a claim, skips both. See
   [queue-ejection.md](https://github.com/nifeos/record/blob/main/notes/queue-ejection.md).
 - With `nife.fleet` set (by `script/claim`) it runs `helpers/pre-push-fleet.sh`. Without it, no
   `gh` or network.
+- `pre-commit`, `pre-merge-commit` and `pre-push` call `.githooks/lane-owner`, which refuses a
+  commit or push when the lane's pull request names another owner than the worktree's
+  `lane.owner` (nifeos/agent_workflow#22).
 
 An existing clone installs it by rerunning `script/setup`, or by hand with the config line above.
 

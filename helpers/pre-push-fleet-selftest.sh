@@ -24,6 +24,7 @@
 
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
+. "$here/live-process.sh"
 me="pre-push-fleet-selftest"
 unset NIFE_PUSH_QUEUED
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_CONFIG_PARAMETERS
@@ -41,6 +42,7 @@ g init -q
 g config user.name selftest
 g config user.email selftest@invalid
 cp "$here/../.githooks/pre-push" "$repo/.githooks/pre-push"
+cp "$here/../.githooks/lane-owner" "$repo/.githooks/lane-owner"
 cp "$here/pre-push-fleet.sh" "$here/push-queued-check.sh" "$here/push-rewrite-check.sh" "$here/stash-block.sh" "$here/end-descendants.sh" "$repo/helpers/"
 stub() { printf '#!/bin/sh\nexit %s\n' "$2" >"$repo/script/$1"; chmod +x "$repo/script/$1"; }
 stub fmt 0
@@ -109,7 +111,7 @@ kill -TERM "$pid"
 status=0
 wait "$pid" || status=$?
 child="$(cat "$FLEET_CHILD")"
-if kill -0 "$child" 2>/dev/null; then
+if process_is_live_after 5 "$child"; then
 	kill -KILL "$child"
 	fail "a TERM to the hook left script/lint-fleet's child running"
 fi

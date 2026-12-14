@@ -9,11 +9,10 @@ with one receiver, after the send rendezvouses with it. `is_idle` reads the tag,
 would call itself busy with nobody on it, and an object revocation or a teardown that waits for an
 idle rendezvous would wait for a thread that is not there.
 
-diff --git a/crates/inter_process_communication/src/rendezvous.rs b/crates/inter_process_communication/src/rendezvous.rs
-index bbfb7f5319..1b1278491f 100644
---- a/crates/inter_process_communication/src/rendezvous.rs
-+++ b/crates/inter_process_communication/src/rendezvous.rs
-@@ -440,11 +440,7 @@ impl<T: Arrival> Rendezvous<T> {
+diff --git a/src/rendezvous.rs b/src/rendezvous.rs
+--- a/src/rendezvous.rs
++++ b/src/rendezvous.rs
+@@ -401,11 +401,7 @@ impl<T: Arrival> Rendezvous<T> {
          let Waiting::Receivers(receivers) = &mut self.waiting else {
              return None;
          };

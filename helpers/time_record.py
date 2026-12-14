@@ -110,10 +110,10 @@ def parse(text):
 
 
 def _job_budget():
-    """helpers/job-budget.py, which owns the workflow's job and step parser. Loaded by path because
-    its file name has a hyphen."""
+    """crate-workflows' job_budget.py, vendored, which owns the workflow's job and step parser. Loaded by
+    path from the vendored tree."""
     here = os.path.dirname(os.path.abspath(__file__))
-    spec = importlib.util.spec_from_file_location("job_budget", os.path.join(here, "job-budget.py"))
+    spec = importlib.util.spec_from_file_location("job_budget", os.path.join(here, "..", "vendor", "crate-workflows", "helpers", "job_budget.py"))
     jb = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(jb)
     return jb

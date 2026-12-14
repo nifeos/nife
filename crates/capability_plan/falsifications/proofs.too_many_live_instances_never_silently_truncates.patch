@@ -5,14 +5,17 @@ then a quiet prefix, and a supervisor that swaps a service out sees fewer depend
 
 Expected to fail: the harness's `assert!(matches!(dependents(..), Err(TooManyLive { .. })))`: the call returns `Ok`.
 
-diff --git a/crates/capability_plan/src/lib.rs b/crates/capability_plan/src/lib.rs
-index 53c4931a2..4c2325e38 100644
---- a/crates/capability_plan/src/lib.rs
-+++ b/crates/capability_plan/src/lib.rs
-@@ -925,5 +925,3 @@ pub fn dependents(
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -747,9 +747,7 @@ pub fn dependents(
+     target_contract: &str,
+     live: &[LiveInstance],
  ) -> Result<Dependents, OrchestrationRefusal> {
 -    if live.len() > MAXIMUM_LIVE {
 -        return Err(OrchestrationRefusal::TooManyLive { asked: live.len() });
 -    }
 +    let live = &live[..live.len().min(MAXIMUM_LIVE)];
      let mut out = Dependents {
+         ids: [0; MAXIMUM_LIVE],
+         n: 0,

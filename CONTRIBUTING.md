@@ -170,7 +170,7 @@ has the commands.
 Landing is automatic once you arm it, which is the second half of that last command: an armed
 pull request lands through GitHub's merge queue when green, and the queue batches and rebases it, so
 you do not need to keep the branch current. Nothing arms it for you. A ready pull request left
-unarmed for 30 minutes, ejected from the queue, or conflicting with `main` is labelled
+unarmed for 30 minutes, ejected from the queue, or conflicting with `main` is labeled
 `needs-maintainer` by `merge-drain.yml`, for a maintainer to pick up. A pull request from a fork
 waits for a maintainer: its workflows need an approving click. The `needs-architect` label holds a pull request for an architect's decision, and a
 correction-of-error pull request gets that label automatically. If an agent writes a pull request,
@@ -229,7 +229,7 @@ is dual licensed the same way, with no additional terms. There is no CLA.
 - **This file is not a substitute for [`AGENTS.md`](AGENTS.md), and following only this file will get
   your first pull request sent back.** It names the five rules that most often cost a rewrite; there
   are more, and some of them (the ladder, the record-versus-code distinction, the worktree hazards)
-  are judgement rather than checklist. The split is deliberate: this file is for deciding whether to
+  are judgment rather than checklist. The split is deliberate: this file is for deciding whether to
   contribute, that one is for doing the work.
 - **`AGENTS.md` is about 40 KB and reads as a constitution rather than a manual**, which is a real cost to
   a first-time reader and is known. `CLAUDE.md` at the root is a symlink to it, kept so agent tooling

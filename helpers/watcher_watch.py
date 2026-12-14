@@ -30,7 +30,7 @@ A merge watcher is one of `WATCHERS`. It is reported when either holds:
 
 # THE FLOOR, AND WHY THE RULE IS NOT SIMPLY THREE INTERVALS
 
-calef ruled three intervals (15 minutes for a `*/5` cron) on 2026-10-03. Measured the same day over
+Three intervals (15 minutes for a `*/5` cron) were ruled on 2026-10-03. Measured the same day over
 the last runs the API still held, GitHub does not deliver that cron:
 
 | watcher | runs | median gap | p90 gap | longest gap |

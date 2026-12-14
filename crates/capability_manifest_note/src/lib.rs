@@ -44,7 +44,7 @@
 //! | 36 | 1 | option count | at most `moho_abi::grant::MAXIMUM_DECLARED_SHORT_OPTIONS` (16) |
 //! | 37 | 16 | option letters | the first *count* are the letters in bit order, the rest 0 |
 //! | 53 | 1 | `machine_statistics` | 0 or 1, the machine statistics page |
-//! | 54 | 1 | `job_budget` | 0 or 1, a view of the job budget |
+//! | 54 | 1 | zero | |
 //! | 55 | 1 | zero | |
 //!
 //! Byte 55 is the last zero.
@@ -80,7 +80,7 @@
 //! A manifest that asks for zones and no service stays version 2, so no existing digest changes;
 //! the service ask is the one thing only version 3 can say. Nothing here starts a service.
 //!
-//! Name: ratified 2026-10-18 (calef, "`capability_manifest_note`"). The descriptor is the capabilities
+//! Name: ratified 2026-10-18. The descriptor is the capabilities
 //! a program requests ("manifest" in the Android sense), and "note" separates the ELF-note encoding
 //! from `moho_abi::grant::Manifest`, the in-memory type. The owner string, the type number and the
 //! encoding are ratified separately; [`carry!`] and the public functions are provisional. Version
@@ -97,14 +97,14 @@ use moho_abi::grant::{
 /// The note's owner string, without its terminating null (NUL) byte: the name of the operating
 /// system that defines these notes, in lowercase, as `FreeBSD` and `GNU` name the owners of theirs.
 ///
-/// Name: ratified 2026-09-26 (calef, answering "Yes" to the maintainer, who relayed it to milestone 597's lane).
+/// Name: ratified 2026-09-26 (relayed to the lane of milestone 597 (a program carries its manifest in an ELF note) by the maintainer).
 pub const OWNER: &[u8] = b"nife"; // wire literal
 
 /// The note type that carries a manifest: `1`, "manifest".
 ///
 /// Types are per owner, so `1` collides with no other owner's notes.
 ///
-/// Name: ratified 2026-09-26 (calef, answering "Yes" to the maintainer, who relayed it to milestone 597's lane).
+/// Name: ratified 2026-09-26 (relayed to the lane of milestone 597 (a program carries its manifest in an ELF note) by the maintainer).
 pub const MANIFEST: u32 = 1;
 
 /// The first descriptor version: a version word, then little-endian fields in a fixed order, with
@@ -231,10 +231,9 @@ const STARTUP: usize = 35;
 const OPTION_COUNT: usize = 36;
 const OPTION_LETTERS: usize = 37;
 const MACHINE: usize = OPTION_LETTERS + MAXIMUM_DECLARED_SHORT_OPTIONS;
-const SHARE: usize = MACHINE + 1;
-const TAIL: usize = SHARE + 1;
+const TAIL: usize = MACHINE + 1;
 
-const _: () = assert!(TAIL + 1 == DESCRIPTOR_BYTES);
+const _: () = assert!(TAIL + 2 == DESCRIPTOR_BYTES);
 
 /// Four bytes at `at`, in order. `const` because a note is built at compile time, and a helper
 /// because four hand-written copies of this loop each hid an `at - i` that no value in the notes
@@ -387,7 +386,6 @@ pub const fn encode(m: &Manifest) -> [u8; DESCRIPTOR_BYTES] {
     out[ENTROPY] = m.entropy as u8;
     out[NETWORK] = m.network as u8;
     out[MACHINE] = m.machine_statistics as u8;
-    out[SHARE] = m.job_budget as u8;
     out[STARTUP] = match m.startup {
         StartupContract::Native => 0,
         StartupContract::Std => 1,
@@ -442,7 +440,7 @@ fn zero(d: &[u8], at: usize, len: usize) -> Result<(), Error> {
 /// #     file: FileGrantDeclaration::Forbidden, directory: DirectoryGrantDeclaration::Forbidden,
 /// #     short_options: NO_SHORT_OPTIONS, output: OutputDeclaration::Bytes, input: InputDeclaration::Forbidden,
 /// #     reports: true, interruptible: false, clock: false, domain: false, configuration: false,
-/// #     entropy: false, network: false, machine_statistics: false, job_budget: false, reboot: false, sync: false,
+/// #     entropy: false, network: false, machine_statistics: false, reboot: false, sync: false,
 /// #     installer: false, catalog: false, index_store: IndexStoreDeclaration::Forbidden,
 /// #     activation_directory: false, console_input: false, startup: StartupContract::Native,
 /// # };
@@ -520,7 +518,6 @@ pub fn decode(d: &[u8]) -> Result<Manifest, Error> {
         entropy: flag(d, ENTROPY)?,
         network: flag(d, NETWORK)?,
         machine_statistics: flag(d, MACHINE)?,
-        job_budget: flag(d, SHARE)?,
         // Never from a note: see `encode`.
         reboot: false,
         sync: false,
@@ -668,7 +665,7 @@ pub const fn zoned_descriptor_size_bytes(zones: &[&str]) -> usize {
 /// #     file: FileGrantDeclaration::Forbidden, directory: DirectoryGrantDeclaration::Forbidden,
 /// #     short_options: NO_SHORT_OPTIONS, output: OutputDeclaration::Bytes, input: InputDeclaration::Forbidden,
 /// #     reports: true, interruptible: false, clock: false, domain: false, configuration: false,
-/// #     entropy: false, network: false, machine_statistics: false, job_budget: false, reboot: false, sync: false,
+/// #     entropy: false, network: false, machine_statistics: false, reboot: false, sync: false,
 /// #     installer: false, catalog: false, index_store: IndexStoreDeclaration::Forbidden,
 /// #     activation_directory: false, console_input: false, startup: StartupContract::Native,
 /// # };
@@ -1581,6 +1578,22 @@ mod verb_tests {
         let mut over = d.clone();
         over[4..8].copy_from_slice(&257u32.to_le_bytes());
         assert_eq!(decode_verbs(&over), Err(Error::BadField(4)));
+    }
+
+    /// **A verb record that asks for the retired grant bit 6 is refused**: bit 6 was
+    /// `job_budget`'s, retired at grant 2.0 and never reused, so `ManifestAuthorities::from_bits`
+    /// refuses it and `decode_verbs` reports the record's grant word.
+    #[test]
+    fn a_verb_record_with_the_retired_grant_bit_is_refused() {
+        let mut d = std::vec![0u8; verbs_descriptor_size_bytes(1)];
+        d[..4].copy_from_slice(&VERBS_VERSION.to_le_bytes());
+        d[4..8].copy_from_slice(&1u32.to_le_bytes());
+        d[8..15].copy_from_slice(b"install");
+        d[8 + 16..8 + 18].copy_from_slice(&(1u16 << 6).to_le_bytes());
+        assert_eq!(
+            decode_verbs(&d),
+            Err(Error::BadField(8 + moho_abi::grant::MAXIMUM_VERB_BYTES))
+        );
     }
 
     /// **One table, one encoding**: every byte the layout fixes is checked, and the order too, so

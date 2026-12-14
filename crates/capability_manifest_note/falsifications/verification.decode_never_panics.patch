@@ -7,10 +7,10 @@ slices the fixed fields after; the patch removes both.
 
 Expected to fail: an index out of bounds in `decode`.
 
-diff --git a/crates/capability_manifest_note/src/lib.rs b/crates/capability_manifest_note/src/lib.rs
---- a/crates/capability_manifest_note/src/lib.rs
-+++ b/crates/capability_manifest_note/src/lib.rs
-@@ -396,17 +396,15 @@
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -471,7 +471,6 @@ pub fn decode(d: &[u8]) -> Result<Manifest, Error> {
          return Err(Error::NoVersion);
      }
      match u32::from_le_bytes([d[0], d[1], d[2], d[3]]) {
@@ -18,9 +18,7 @@ diff --git a/crates/capability_manifest_note/src/lib.rs b/crates/capability_mani
          BARE_VERSION => {}
          ZONED_VERSION => {
              check_zones(d)?;
-         }
-         SERVICED_VERSION => {
-             check_serviced(d)?;
+@@ -481,7 +480,6 @@ pub fn decode(d: &[u8]) -> Result<Manifest, Error> {
          }
          _ => return Err(Error::UnknownVersion),
      }

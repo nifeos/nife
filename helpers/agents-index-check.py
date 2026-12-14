@@ -4,8 +4,8 @@
 #     helpers/agents-index-check.py        # script/lint-fleet runs it; exit 1 on any disagreement
 #
 # Why this exists. On 2026-10-06 (UTC) the rules that only one kind of work needs moved out of
-# AGENTS.md into notes/skills/<name>/SKILL.md (calef's ruling: agent-agnostic, because "we expect
-# multiple agents and multiple contributors and who knows what their toolset will be"). From then on
+# AGENTS.md into notes/skills/<name>/SKILL.md (ruled: agent-agnostic, because the project expects
+# multiple agents and multiple contributors, and their toolsets are unknown). From then on
 # the same set of names is written in five places, and each one is how a different reader finds them:
 #
 #   1. the directories notes/skills/<name>/, each with a SKILL.md whose frontmatter `name` matches;
@@ -21,6 +21,9 @@
 # rung two). It also holds the Agent Skills specification's two hard limits that a tool may reject
 # a skill over: the name matches its directory, and the description is 1 to 1,024 characters.
 #
+# Lane worktrees leave .claude/skills/ unchecked-out (a sparse checkout; helpers/sparse-skills.sh), so
+# when that directory is absent the check reads the tracked symlinks from the index instead.
+#
 # Name: provisional, minted 2026-10-06 by lane/agents-md-skills; calef has not ruled on it.
 #
 # BUGS. It reads the frontmatter description by hand (no YAML library is guaranteed here), so it
@@ -30,11 +33,33 @@
 
 import os
 import re
+import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIR = 'notes/skills'
 LINK_DIRS = ('.claude/skills', '.agents/skills')
+# helpers/sparse-skills.sh looks for this line before it leaves .claude/skills/ unchecked-out in a
+# worktree, since only a check that reads the index can pass there. The marker's name is
+# provisional, minted 2026-12-13 (UTC) by lane/worktree-skills-unlisted.
+SPARSE_AWARE = True
+
+
+def git(*args):
+    r = subprocess.run(['git', '-C', ROOT, *args], capture_output=True, text=True)
+    return r.stdout if r.returncode == 0 else ''
+
+
+def index_links(ld):
+    # {name: target or None} for the entries the index lists under ld; a target is None unless the
+    # entry is a symlink (mode 120000), whose blob is its target.
+    out = {}
+    for line in git('ls-files', '-s', '--', ld).splitlines():
+        meta, path = line.split('\t', 1)
+        mode, sha, _stage = meta.split(' ')
+        name = path[len(ld) + 1:]
+        out[name] = git('cat-file', 'blob', sha) if mode == '120000' else None
+    return out
 
 
 def frontmatter(path):
@@ -100,13 +125,18 @@ def main():
 
     for ld in LINK_DIRS:
         p = os.path.join(ROOT, ld)
-        entries = set(os.listdir(p)) if os.path.isdir(p) else set()
+        if os.path.isdir(p):
+            entries = set(os.listdir(p))
+            targets = {n: os.readlink(os.path.join(p, n)) if os.path.islink(os.path.join(p, n)) else None
+                       for n in entries}
+        else:
+            targets = index_links(ld)
+            entries = set(targets)
         for n in sorted(names ^ entries):
             bad.append(f'{ld}/{n} ' + ('missing' if n in names else f'has no {DIR}/{n}'))
         for n in sorted(names & entries):
-            q = os.path.join(p, n)
             want = f'../../{DIR}/{n}'
-            if not os.path.islink(q) or os.readlink(q) != want:
+            if targets[n] != want:
                 bad.append(f'{ld}/{n} is not a symlink to {want}')
 
     if bad:

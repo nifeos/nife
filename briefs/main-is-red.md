@@ -1,6 +1,6 @@
 # `main` is red
 
-Hold the merge queue, land one fix alone, give the queue back. This brief holds the judgement;
+Hold the merge queue, land one fix alone, give the queue back. This brief holds the judgment;
 `helpers/queue-hold.sh` does the mechanical half. Provisional names, both of them.
 
 You are the maintainer session that noticed, or the one `helpers/trunk-health.sh` shouted at. Either
@@ -34,7 +34,7 @@ is fine.
 
 `helpers/merge-drain.sh` runs unattended as the `merge drain` Actions workflow every five minutes.
 It arms nothing (milestone 727 (a queue eviction goes to a maintainer session), provisional), and
-it dequeues anything labelled `held-for-red-trunk` that is still in the queue, so
+it dequeues anything labeled `held-for-red-trunk` that is still in the queue, so
 leave it running. What can still undo a hold is a lane arming a new pull request; re-run `hold` to
 sweep new arrivals.
 
@@ -100,7 +100,7 @@ The tell that this happened at all: `gh pr list --label held-for-red-trunk` is n
 
 **It does not become a watcher.** [`notes/merge-queue.md`](https://github.com/nifeos/record/blob/main/notes/merge-queue.md) argues that a queue reports and does not
 resolve, and deciding that a given failure is a real trunk failure, and which pull request is the
-fix, is exactly the judgement a watcher does not have. Every step above is a person's, and the script
+fix, is exactly the judgment a watcher does not have. Every step above is a person's, and the script
 exists only so that the steps a person gets wrong are typed once.
 
 Names minted here are provisional: `helpers/queue-hold.sh`, and the `held-for-red-trunk` label.

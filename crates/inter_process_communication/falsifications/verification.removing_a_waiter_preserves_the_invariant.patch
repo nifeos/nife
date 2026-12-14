@@ -13,11 +13,10 @@ The defect mints a second token with `unsafe`, because one token cannot be both 
 returned. That this takes an `unsafe` block a reviewer has to sign is the token doing its job; the
 harness is still shown to catch the result.
 
-diff --git a/crates/inter_process_communication/src/rendezvous.rs b/crates/inter_process_communication/src/rendezvous.rs
-index 4f624bd4b5..5a1d092745 100644
---- a/crates/inter_process_communication/src/rendezvous.rs
-+++ b/crates/inter_process_communication/src/rendezvous.rs
-@@ -391,6 +391,10 @@ impl<T: Arrival> Rendezvous<T> {
+diff --git a/src/rendezvous.rs b/src/rendezvous.rs
+--- a/src/rendezvous.rs
++++ b/src/rendezvous.rs
+@@ -344,6 +344,10 @@ impl<T: Arrival> Rendezvous<T> {
              .slot_free
              .remove(victim)
              .or_else(|| senders.needing_slot.remove(victim));

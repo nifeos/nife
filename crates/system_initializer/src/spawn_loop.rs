@@ -2,6 +2,15 @@
 //! requests forever, with the caretaker, channel and file-service shapes it carries. Its design is
 //! `nifeos/record:notes/system-initializer.md`, "The spawn service".
 //!
+//! **Each session's ledger page** (nifeos/nife#4824, fork 9a, ruled D on 2026-12-13 (UTC)): the boot
+//! shell and every isolated child shell have one frame, retyped from that session's own budget when
+//! the session is built, and this service rewrites it from the budget's `MemoryRegion::USAGE`
+//! records before each job whose request carries it ([`Service::write_ledger`]). The shell passes its
+//! page by its pass list; this service places only what the shell passed, at
+//! `spawn_protocol::ledger_page::SLOT` with `READ` alone. The service keeps each session's budget
+//! capability whole, since nothing narrows a capability within its own table, and uses it only to
+//! ask `USAGE`.
+//!
 //! Name: provisional (milestone 843's lane, 2026-10-11 UTC).
 
 use super::*;
@@ -67,6 +76,20 @@ pub(super) struct Channels {
         reason = "held for the broker that will lend it; nothing hands it out yet"
     )]
     pub(super) remainder_pool: Option<u64>,
+    /// **The boot shell's session ledger page** (nifeos/nife#4824, fork 9a): the frame the service
+    /// writes and the shell's budget it reads the figures from, or `None` when the shell's budget
+    /// could not pay for the frame. See [`LedgerSource`].
+    pub(super) shell_ledger: Option<LedgerSource>,
+    /// **The console session's arena** (fork 3 A of nifeos/nife#4824): the progenitor's copy of the
+    /// shell's budget. What the console has charged is this region's `COMMITTED` watermark, and
+    /// [`grant_region`](Service::grant_region) splits each job's region from it. Until J6 the
+    /// shell also splits from its own copy. The same capability as `shell_ledger`'s `budget`: the
+    /// console's ledger page is read from it.
+    pub(super) console_arena: u64,
+    /// **The session ledger**: each root session's ceiling, resolved at boot from
+    /// [`ROOT_CEILINGS`] and checked against the pool. A request is admitted against it
+    /// ([`SessionLedger::admit`]).
+    pub(super) session_ledger: SessionLedger,
     /// READ on the wall clock, endowed to a child whose manifest declares one (DECISIONS §43).
     pub(super) clock_page: u64,
     /// READ on the inert-configuration page, endowed to a child whose manifest declares
@@ -128,7 +151,7 @@ pub(super) struct Channels {
     /// `<stem> <digest>` line per package the image vouches for (`package_archive::CATALOG`).
     /// Empty when the archive carried none or the table refused it, and then every
     /// `package install` is refused as not cataloged.
-    pub(super) catalogue: &'static str,
+    pub(super) catalog: &'static str,
     /// **The image's index sources**, measured (milestone 801 (packages over the internet)):
     /// `package_index::SOURCES_ENTRY`, copied to a package manager holding the index store. Empty
     /// when the archive carried none or the table refused it.
@@ -271,10 +294,9 @@ pub(super) struct Request {
     pub(super) delegated: Delegated,
     pub(super) presented: bool,
     /// **Where this request is answered** (milestone 52 (subshells without `fork`)): the boot shell's
-    /// result endpoint for the
-    /// unbadged shell, and an isolated child's own for the programs it runs. Every answer a job's
-    /// output, a spawn's failure and a death reach goes here, so a child's jobs never write on the
-    /// endpoint its parent is waiting on.
+    /// result endpoint for the unbadged shell, and an isolated child's own for the programs it runs.
+    /// Every answer a job's output, a spawn's failure and a death reach goes here, so a child's jobs
+    /// never write on the endpoint its parent is waiting on.
     pub(super) answer: u64,
 }
 
@@ -321,7 +343,6 @@ struct Wants {
     entropy: bool,
     network: bool,
     machine: bool,
-    share: bool,
     reboot: bool,
     sync: bool,
     console_input: bool,
@@ -332,38 +353,27 @@ impl Wants {
     /// designates none of these, so no bit on the wire carries them. See
     /// nifeos/record:notes/system-initializer/the-spawn-service.md, "What a manifest declares that no command line can".
     fn of(manifest: Option<moho_abi::grant::Manifest>) -> Wants {
-        let wants_clock = manifest.is_some_and(|m| m.clock);
-        let wants_domain = manifest.is_some_and(|m| m.domain);
-        let wants_config = manifest.is_some_and(|m| m.configuration);
-        let wants_entropy = manifest.is_some_and(|m| m.entropy);
-        let wants_network = manifest.is_some_and(|m| m.network);
-        let wants_machine = manifest.is_some_and(|m| m.machine_statistics);
-        let wants_share = manifest.is_some_and(|m| m.job_budget);
-        // `program_table::image_can_carry` keeps this off every image, so only the built-in `reboot`.
-        let wants_reboot = manifest.is_some_and(|m| m.reboot);
-        let wants_sync = manifest.is_some_and(|m| m.sync);
         Wants {
-            clock: wants_clock,
-            domain: wants_domain,
-            config: wants_config,
-            entropy: wants_entropy,
-            network: wants_network,
-            machine: wants_machine,
-            share: wants_share,
-            reboot: wants_reboot,
-            sync: wants_sync,
+            clock: manifest.is_some_and(|m| m.clock),
+            domain: manifest.is_some_and(|m| m.domain),
+            config: manifest.is_some_and(|m| m.configuration),
+            entropy: manifest.is_some_and(|m| m.entropy),
+            network: manifest.is_some_and(|m| m.network),
+            machine: manifest.is_some_and(|m| m.machine_statistics),
+            // `program_table::image_can_carry` keeps this off every image, so only the built-in `reboot`.
+            reboot: manifest.is_some_and(|m| m.reboot),
+            sync: manifest.is_some_and(|m| m.sync),
             console_input: manifest.is_some_and(|m| m.console_input),
         }
     }
-}
 
-impl Wants {
     /// **The first service authority these declare and `passed` does not hold, as the word that
     /// refuses it to a child** (milestone 52 (subshells without `fork`)), or `None` when they
-    /// declare none outside the set. `passed` is a pass set ([`spawn_protocol::PASSABLE`]'s bits).
+    /// declare none outside the set. `passed` is a pass set ([`spawn_protocol::PASSABLE`]'s
+    /// bits), and this runs for every request against [`spawn_protocol::pass_ceiling`]'s answer.
     /// The machine page is not among them: the requesting shell delegates it, and a child holds
-    /// none to send.
-    /// The console's input is the owner's and is refused in `answer` with its own word.
+    /// none to send. The owner's console's own parts are refused in `answer` by
+    /// [`spawn_protocol::owners_console_refusal`], each with its own word.
     const fn not_passed(self, passed: u64) -> Option<u64> {
         let refusals = [
             (self.clock, spawn_protocol::SPAWN_CLOCK_NOT_PASSED),
@@ -371,7 +381,6 @@ impl Wants {
             (self.config, spawn_protocol::SPAWN_CONFIGURATION_NOT_PASSED),
             (self.entropy, spawn_protocol::SPAWN_ENTROPY_NOT_PASSED),
             (self.network, spawn_protocol::SPAWN_NETWORK_NOT_PASSED),
-            (self.share, spawn_protocol::SPAWN_JOB_BUDGET_NOT_PASSED),
             (self.reboot, spawn_protocol::SPAWN_REBOOT_NOT_PASSED),
             (self.sync, spawn_protocol::SPAWN_SYNC_NOT_PASSED),
         ];
@@ -424,9 +433,9 @@ pub(super) struct DirWiring {
 struct NativeEndowment {
     in_order: [(u64, u64); 6],
     n: usize,
-    placed_buf: [(u64, u64, u64); 9],
+    placed_buf: [(u64, u64, u64); 10],
     placed_n: usize,
-    map_buf: [(u64, u64, u64); 4],
+    map_buf: [(u64, u64, u64); 5],
     map_n: usize,
 }
 
@@ -488,16 +497,22 @@ impl Service<'_> {
                 spawn_protocol::installer_approval(badge),
                 (w0, w1, w2),
                 &mut self.spawn,
-                (own_ut, table_generations, fs, self.c.catalogue),
+                (own_ut, table_generations, fs, self.c.catalog),
                 &mut self.fs_mapped,
             );
             return;
         }
         // The shell says a job it held is gone (milestone 933): its window, resolver grants and
-        // installer reply are free from now on, as `job_undertaker`'s message makes them. Nothing
-        // is answered, and nothing else is read.
+        // installer reply are free from now on, if the sender holds the label (nifeos/nife#4883).
+        // Nothing is answered either way, and nothing else is read.
         if let Some(label) = spawn_protocol::released_label(w0, w2) {
-            self.spawn.reaped(label);
+            self.spawn.release_from(badge, label);
+            return;
+        }
+        // A shell asks for a job's region (nifeos/nife#4784, J5): a whole request in its first
+        // message, answered from the console's arena.
+        if let Some(pages) = spawn_protocol::region_request_pages(w0, w2) {
+            self.grant_region(badge, pages);
             return;
         }
         // An edit to the installed-programs table, not a spawn: asked first, because under this bit
@@ -528,7 +543,7 @@ impl Service<'_> {
                     own_ut,
                     table_generations,
                     fs,
-                    catalog: self.c.catalogue,
+                    catalog: self.c.catalog,
                     manager: installed_programs::OWNER,
                     allowed: None,
                 },
@@ -572,11 +587,11 @@ impl Service<'_> {
             return;
         }
         // **What only the owner's console is given** (DECISIONS §221 (the boot prompt is the
-        // owner's console), milestone 52): a graphical terminal session, refused a child before
-        // anything is laid or built. A program whose manifest declares the console's input is
-        // refused below, once the line's verb has narrowed the manifest.
-        if spawn_protocol::refuses_the_owners_console(req.badge, req.graphical(), None) {
-            send(req.answer, spawn_protocol::SPAWN_NOT_IN_A_CHILD, 0, 0);
+        // owner's console), milestone 52): a graphical session, refused a child before anything is
+        // built. A program's own parts are refused below, once its verb narrowed the manifest.
+        if let Some(word) = spawn_protocol::owners_console_refusal(req.badge, req.graphical(), None)
+        {
+            send(req.answer, word, 0, 0);
             return;
         }
         let loaded = self.lay_image(req);
@@ -601,25 +616,35 @@ impl Service<'_> {
                 .map(Buildable::Parsed)
         };
 
-        // **And a program whose manifest, narrowed by the line's verb, declares the console's
-        // input** (DECISIONS §221): it would reach the keyboard the person types on, which a
-        // child's parent did not hold for it. The manifest is the one the grant reads
-        // ([`Service::console_input`]), so a verb that drops console input is not refused for it
-        // (nifeos/nife#4773). Nothing is built.
-        if spawn_protocol::refuses_the_owners_console(req.badge, false, job.manifest.as_ref()) {
-            send(req.answer, spawn_protocol::SPAWN_NOT_IN_A_CHILD, 0, 0);
+        // **And a program whose manifest, narrowed by the line's verb, declares a part only the
+        // owner's console holds** (DECISIONS §221, step 3 fork A of nifeos/nife#4829): console
+        // input, the installer, the catalog, the index store and the activation directory all
+        // reach the console's own holdings. The first it declares is named with its own word. The
+        // manifest is the one the grant reads ([`Service::console_input`]), so a verb that drops a
+        // part is not refused for it (nifeos/nife#4773). Nothing is built.
+        if let Some(word) =
+            spawn_protocol::owners_console_refusal(req.badge, false, job.manifest.as_ref())
+        {
+            send(req.answer, word, 0, 0);
             return;
         }
-        // **A child holds only what its parent passed** (`swish -c --pass`, milestone 52 (subshells
-        // without `fork`), ruled 2026-12-12 (UTC), nifeos/nife#4771): a declared authority outside
-        // that set is refused, naming the first, before anything is built; a passed one is granted
-        // by the manifest as for any job. A label with no route passes nothing.
-        if spawn_protocol::shell_request_label(req.badge).is_some() {
-            let passed = self.spawn.child_of(req.badge).map_or(0, |r| r.passed);
-            if let Some(word) = Wants::of(job.manifest).not_passed(passed) {
-                send(req.answer, word, 0, 0);
-                return;
-            }
+        // **Every request is held to what its sender holds** (decision 339: a spawner cannot give
+        // what it lacks): the owner's console holds every bit, a child the pass set of its route
+        // (`swish -c --pass`, nifeos/nife#4771), and any other badge nothing. A declared authority
+        // outside that ceiling is refused, naming the first, before anything is built; one inside
+        // it is granted by the manifest as for any job.
+        let ceiling = spawn_protocol::pass_ceiling(
+            req.badge,
+            self.spawn.child_of(req.badge).map(|r| r.passed),
+        );
+        if let Some(word) = Wants::of(job.manifest).not_passed(ceiling) {
+            send(req.answer, word, 0, 0);
+            return;
+        }
+        // **The session's figures, as of now** (fork 9a): written before the job is built, so the
+        // page a job maps already holds what its session had spent when it was asked for.
+        if req.wiring.ledger {
+            self.write_ledger(req.badge);
         }
         if req.interruptible {
             // An image is never interruptible, so only the sentinel word can be due here.
@@ -682,7 +707,7 @@ impl Service<'_> {
             None
         };
 
-        let delegated = receive_delegated(spawn, wiring, (mem_pages, prog));
+        let delegated = receive_delegated(spawn, wiring, mem_pages);
         // The run-unvouched proof (§219 gate D2) is the last message of any request that claimed it,
         // taken whether or not this one needs it so the caller's `SEND` never waits.
         let presented = wiring.run_unvouched && {
@@ -995,8 +1020,8 @@ impl Service<'_> {
             manifest.is_some_and(|m| m.startup == moho_abi::grant::StartupContract::Std);
         let wants_installer = manifest.is_some_and(|m| m.installer);
         let (region, held_misfit) = self.job_region(req, manifest, (std_layout, wants_installer));
-        // The index store (milestone 801 (packages over the internet), ruling I2) takes the `std`
-        // layout's one directory slot, so only a line that named none, on the owner's console.
+        // The index store (milestone 801, ruling I2) takes the `std` layout's one directory slot:
+        // only a line that named none, on the owner's console; `answer` refuses a child's first.
         let store = manifest
             .and_then(|m| match m.activation_directory {
                 true => Some(ActivationGrant::ReadOnly),
@@ -1094,7 +1119,8 @@ impl Service<'_> {
     /// job is)), which the progenitor neither carves nor reclaims once the job runs; an image and an
     /// installer holder are held too, the caller paying for both (ruled 2026-12-09 UTC). A quiet
     /// job's output goes to a sink this boot may not have; the honest shell does not ask for one
-    /// then, and the build refuses it, with the shell's region given back.
+    /// then, and the build refuses it, with the shell's region given back. So does a held job from
+    /// a badge that can hold none ([`SpawnEndpoint::has_held_room`]).
     fn job_region(
         &mut self,
         req: &Request,
@@ -1103,7 +1129,9 @@ impl Service<'_> {
     ) -> (Option<u64>, bool) {
         let held_region = req.delegated.held.map(|(region, _)| region);
         let misfit = req.wiring.held
-            && (held_region.is_none() || (req.wiring.screen && self.c.term_sink.is_none()));
+            && (held_region.is_none()
+                || (req.wiring.screen && self.c.term_sink.is_none())
+                || !self.spawn.has_held_room(req.badge));
         let region = match (held_region, req.wiring.held) {
             (Some(held), _) => Some(held),
             (None, true) => None,
@@ -1216,8 +1244,8 @@ impl Service<'_> {
     /// Make a package manager's installer endpoint and reply endpoint, and its copy of the
     /// image's catalog, each only when its manifest declares it; and say whether either failed.
     /// The installer is placed only for the owner's console, in the `std` layout (§270 (a package
-    /// manager holds an installer endpoint, not the spawn endpoint)); see
-    /// `nifeos/record:notes/system-initializer/the-spawn-service.md`.
+    /// manager holds an installer endpoint, not the spawn endpoint)); `answer` refuses a child's
+    /// request first. See `nifeos/record:notes/system-initializer/the-spawn-service.md`.
     fn package_parts(
         &mut self,
         req: &Request,
@@ -1240,7 +1268,7 @@ impl Service<'_> {
                 ),
                 (spawn_ep, label),
                 own_ut,
-                self.c.catalogue,
+                self.c.catalog,
                 delegated,
             ),
             _ => (None, None),
@@ -1531,7 +1559,7 @@ impl Service<'_> {
     }
 
     /// Place a native child's named slots: the second stream, the domain, entropy, the network,
-    /// the machine and share views, reboot, the board's PMIC route and sync, each where its manifest says and with the
+    /// the machine view, reboot, the board's PMIC route and sync, each where its manifest says and with the
     /// narrowest right that serves it. The slots and why each right is the one given are in
     /// `nifeos/record:notes/system-initializer/the-child-layouts.md`, "The native layout".
     fn named_slots(
@@ -1540,10 +1568,9 @@ impl Service<'_> {
         manifest: Option<moho_abi::grant::Manifest>,
         wants: &Wants,
         sync_ep: Option<u64>,
-    ) -> ([(u64, u64, u64); 9], usize) {
+    ) -> ([(u64, u64, u64); 10], usize) {
         let Channels {
             deaths,
-            jobs_ut,
             term_sink,
             entropy,
             network,
@@ -1555,7 +1582,7 @@ impl Service<'_> {
         // With no `2>` on the line the second stream goes to the terminal's own sink (§67 (a
         // program's second stream is a declaration, not a number)).
         let default_diag = term_sink.filter(|_| diag_slot.is_some());
-        let mut placed_buf = [(0u64, 0u64, 0u64); 9];
+        let mut placed_buf = [(0u64, 0u64, 0u64); 10];
         let mut placed_n = 0usize;
         if let (Some(ep), Some(slot)) = (req.delegated.diagnostics.or(default_diag), diag_slot) {
             placed_buf[placed_n] = (slot, ep, moho_abi::rights::WRITE);
@@ -1583,20 +1610,18 @@ impl Service<'_> {
             placed_buf[placed_n] = (moho_abi::grant::NETWORK_SLOT, ep, moho_abi::rights::WRITE);
             placed_n += 1;
         }
-        // The job pool with `ENUMERATE` alone answers `moho_abi::memory_region::USAGE` and nothing that
-        // spends, splits or destroys.
+        // The machine statistics page, `READ` alone.
         if let (true, Some(page)) = (wants.machine, req.delegated.machine_page) {
             placed_buf[placed_n] = (moho_abi::grant::MACHINE_SLOT, page, moho_abi::rights::READ);
             placed_n += 1;
         }
-        if wants.share {
-            // A held job's share is the shell's budget, which its regions are split from; every
-            // other job's is the progenitor's pool.
-            let share = req.delegated.share.unwrap_or(jobs_ut);
+        // **The session ledger page, only where the shell passed it** (nifeos/nife#4824, fork 9a):
+        // `READ` alone, and no manifest gates it, because the shell's pass list decides.
+        if let Some(page) = req.delegated.ledger_page {
             placed_buf[placed_n] = (
-                moho_abi::grant::SHARE_SLOT,
-                share,
-                moho_abi::rights::ENUMERATE,
+                spawn_protocol::ledger_page::SLOT,
+                page,
+                moho_abi::rights::READ,
             );
             placed_n += 1;
         }
@@ -1630,7 +1655,7 @@ impl Service<'_> {
         req: &Request,
         wants: &Wants,
         dir: &DirWiring,
-    ) -> ([(u64, u64, u64); 4], usize) {
+    ) -> ([(u64, u64, u64); 5], usize) {
         let Channels {
             clock_page,
             config_page,
@@ -1653,7 +1678,7 @@ impl Service<'_> {
             dir.channel.map_or(0, |f| f.page),
             moho_abi::address_space::MAP_READ_WRITE,
         )];
-        let mut map_buf = [(0u64, 0u64, 0u64); 4];
+        let mut map_buf = [(0u64, 0u64, 0u64); 5];
         let mut map_n = 0usize;
         if dir.narrowed.is_some() {
             map_buf[map_n] = dir_map[0];
@@ -1675,12 +1700,20 @@ impl Service<'_> {
             );
             map_n += 1;
         }
+        if let Some(page) = req.delegated.ledger_page {
+            map_buf[map_n] = (
+                ledger_page_contract::PAGE_VIRTUAL_ADDRESS,
+                page,
+                moho_abi::address_space::MAP_READ_ONLY,
+            );
+            map_n += 1;
+        }
         (map_buf, map_n)
     }
 
     /// **The resolver badges job `label` is placed**, and whether one it should hold could not be
     /// granted (milestone 892): the table's one zone for a program in it, or an installed image's
-    /// granted zones, each asked for by its note (`granted_zones`), at most one per resolver slot.
+    /// zones, each its note asks for, at most one per resolver slot.
     fn resolvers_for(
         &mut self,
         req: &Request,
@@ -1694,7 +1727,7 @@ impl Service<'_> {
             out[0] = copy;
             return (out, failed);
         }
-        let (Some(digest), Some(program)) = (job.image_digest, program) else {
+        let (Some(_), Some(program)) = (job.image_digest, program) else {
             return (out, false);
         };
         let Ok(Some(note)) = program.note(
@@ -1706,18 +1739,19 @@ impl Service<'_> {
         let Ok(asked) = capability_manifest_note::zones(note) else {
             return (out, false);
         };
-        let (fs, budgets) = (self.c.fs, (self.c.own_ut, self.c.table_generations));
-        let (spawn, fs_mapped) = (&mut self.spawn, &mut self.fs_mapped);
         let (mut n, mut failed) = (0, false);
-        granted_zones((fs, budgets, fs_mapped), &digest, asked, |zone| {
+        for zone in asked.iter() {
             if failed || n == out.len() {
-                return;
+                break;
             }
-            let (copy, f) = spawn.resolver_for(label, Some(zone));
+            let Ok(zone) = core::str::from_utf8(zone) else {
+                continue;
+            };
+            let (copy, f) = self.spawn.resolver_for(label, Some(zone));
             out[n] = copy;
             n += 1;
             failed |= f;
-        });
+        }
         (out, failed)
     }
 
@@ -1852,6 +1886,8 @@ impl Service<'_> {
             // One answer, the label with it, then the job's `ThreadControlBlock` as the one message
             // after a good one, which the shell takes first (§309), so this `SEND` cannot strand.
             let (w0, w1, w2) = if ok {
+                // Its shell, and no other sender, may release it from now on (nifeos/nife#4883).
+                self.spawn.hold_label(label, req.badge);
                 spawn_protocol::held_answer(label)
             } else {
                 failure

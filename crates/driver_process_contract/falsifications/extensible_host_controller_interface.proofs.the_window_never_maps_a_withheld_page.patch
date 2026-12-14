@@ -7,10 +7,10 @@ boundary) no longer withholds that page. The line still reads as an overlap test
 Expected to fail: the harness's `assert!(!(a < e && s < a + len))`: the mask now contains a page the withheld
 range overlaps, which is the MSI-X table mapped into the driver.
 
-diff --git a/crates/driver_process_contract/src/extensible_host_controller_interface.rs b/crates/driver_process_contract/src/extensible_host_controller_interface.rs
---- a/crates/driver_process_contract/src/extensible_host_controller_interface.rs
-+++ b/crates/driver_process_contract/src/extensible_host_controller_interface.rs
-@@ -155,7 +155,7 @@
+diff --git a/src/extensible_host_controller_interface.rs b/src/extensible_host_controller_interface.rs
+--- a/src/extensible_host_controller_interface.rs
++++ b/src/extensible_host_controller_interface.rs
+@@ -348,7 +348,7 @@ pub fn register_window(
      let mut mask = 0u64;
      for page in 0..pages {
          let (start, end) = (page * PAGE_BYTES, (page + 1) * PAGE_BYTES);

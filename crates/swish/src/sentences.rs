@@ -166,9 +166,6 @@ pub fn image_refusal_sentence(r: program_table::ImageRefusal) -> &'static [u8] {
         program_table::ImageRefusal::ExceedsVouch => {
             b"  refused: nobody vouched for those bytes, and their manifest asks the line for more than unvouched bytes may hold\n"
         }
-        program_table::ImageRefusal::NetworkNotGranted => {
-            b"  refused: its manifest asks for the network, and no owner's grant of the network is recorded for it among the installed programs\n"
-        }
     }
 }
 
@@ -292,7 +289,7 @@ pub const fn was_not_spawned(answer: u64) -> bool {
         || answer == spawn_protocol::SPAWN_TOO_LARGE
         || answer == spawn_protocol::SPAWN_NO_MEMORY
         || answer == spawn_protocol::SPAWN_CHILD_BELOW_ROOT
-        || answer == spawn_protocol::SPAWN_NOT_IN_A_CHILD
+        || spawn_protocol::is_not_in_a_child(answer)
         || spawn_protocol::is_not_passed(answer)
 }
 
@@ -312,10 +309,20 @@ pub const fn spawn_failure_sentence(answer: u64) -> &'static [u8] {
         b"  could not spawn (that program is larger than this system builds)\n"
     } else if answer == spawn_protocol::SPAWN_NO_MEMORY {
         b"  could not spawn (the region this shell held for it is too small)\n"
+    } else if answer == spawn_protocol::SPAWN_AT_CEILING {
+        b"  could not spawn (this session is at its memory ceiling)\n"
     } else if answer == spawn_protocol::SPAWN_CHILD_BELOW_ROOT {
         b"  could not spawn (an isolated child below the namespace root cannot grant a directory)\n"
     } else if answer == spawn_protocol::SPAWN_NOT_IN_A_CHILD {
         b"  could not spawn (an isolated child is not given the console's keyboard or a graphical session)\n"
+    } else if answer == spawn_protocol::SPAWN_INSTALLER_NOT_IN_A_CHILD {
+        b"  could not spawn (an isolated child is not given the installer)\n"
+    } else if answer == spawn_protocol::SPAWN_CATALOG_NOT_IN_A_CHILD {
+        b"  could not spawn (an isolated child is not given the package catalog)\n"
+    } else if answer == spawn_protocol::SPAWN_INDEX_STORE_NOT_IN_A_CHILD {
+        b"  could not spawn (an isolated child is not given the index store)\n"
+    } else if answer == spawn_protocol::SPAWN_ACTIVATION_DIRECTORY_NOT_IN_A_CHILD {
+        b"  could not spawn (an isolated child is not given the activation directory)\n"
     } else if answer == spawn_protocol::SPAWN_CLOCK_NOT_PASSED {
         b"  could not spawn (clock not passed to this child)\n"
     } else if answer == spawn_protocol::SPAWN_DOMAIN_NOT_PASSED {
@@ -326,8 +333,6 @@ pub const fn spawn_failure_sentence(answer: u64) -> &'static [u8] {
         b"  could not spawn (entropy not passed to this child)\n"
     } else if answer == spawn_protocol::SPAWN_NETWORK_NOT_PASSED {
         b"  could not spawn (network not passed to this child)\n"
-    } else if answer == spawn_protocol::SPAWN_JOB_BUDGET_NOT_PASSED {
-        b"  could not spawn (job budget not passed to this child)\n"
     } else if answer == spawn_protocol::SPAWN_REBOOT_NOT_PASSED {
         b"  could not spawn (reboot not passed to this child)\n"
     } else if answer == spawn_protocol::SPAWN_SYNC_NOT_PASSED {
@@ -376,6 +381,19 @@ pub fn write_past_job_pool(name: &[u8], needs: u64, left: u64, out: &mut dyn FnM
     out(b" pages for its std region and the job pool has ");
     write_num(left, out);
     out(b" left for this line; nothing was run\n");
+}
+
+/// **The sentence for a region the spawn service refused at the session's memory ceiling**
+/// (nifeos/nife#4784, J6; fork 6 A): it names the ceiling, the pages left under it and the pages
+/// asked, so a person knows the line asked for too much rather than that something broke.
+///
+/// Name: provisional, minted 2026-12-13 (UTC) by lane/session-job-regions.
+pub fn write_at_ceiling(left: u64, asked: u64, out: &mut dyn FnMut(&[u8])) {
+    out(b"  this session is at its memory ceiling: ");
+    write_num(left, out);
+    out(b" pages left, ");
+    write_num(asked, out);
+    out(b" asked\n");
 }
 
 /// Report what `program`, spawned, did, in terms of the grant it was given.

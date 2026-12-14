@@ -1,7 +1,7 @@
 """Names meet the current naming rules: the gate, the ratchet on what does not yet, and the worklist.
 
-calef, 2026-10-18 (UTC): "Honestly I think we could automate making our existing unratified names
-meet our existing rules. But we need to continue to ratify and revise our rules." So the cycle is:
+Ruled 2026-10-18 (UTC): existing unratified names are made to meet the existing rules by
+automation, and the rules continue to be ratified and revised. So the cycle is:
 calef ratifies names and revises rules, a revised rule lands with its check here, and lanes rename
 unratified names that break it until they comply. A renamed name stays `provisional`. Nothing is
 ratified by rule.

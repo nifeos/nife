@@ -17,7 +17,7 @@ use crate::Sink;
 ///
 /// # Examples
 ///
-/// Colour on, which is what a terminal wants:
+/// Color on, which is what a terminal wants:
 ///
 /// ```
 /// # use documentation::{Sink, Style, render};
@@ -43,7 +43,7 @@ pub struct Style {
 }
 
 impl Style {
-    /// Eighty columns with colour, which is the serial console.
+    /// Eighty columns with color, which is the serial console.
     pub const DEFAULT: Style = Style {
         width: 80,
         color: true,
@@ -52,7 +52,7 @@ impl Style {
 
 /// A run of output that shares one terminal attribute.
 ///
-/// Every sequence here is one `video_terminal` draws: bold, the eight colours, the underline
+/// Every sequence here is one `video_terminal` draws: bold, the eight colors, the underline
 /// [`Attr::Emph`] uses and the strikethrough [`Attr::Strike`] uses.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Attr {

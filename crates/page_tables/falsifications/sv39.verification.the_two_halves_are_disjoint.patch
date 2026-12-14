@@ -13,11 +13,10 @@ for any `virtual_address` with bit 37 set and bits 63:38 clear, `0x20_0000_0000`
 **The half test is shared and the proof is not.** The `aarch64` record makes the low half an
 inclusive range and the `x86_64` one turns the high test into a fits-in-the-mask test.
 
-diff --git a/crates/page_tables/src/page_format.rs b/crates/page_tables/src/page_format.rs
-index 476dfcac4..b7877d4f1 100644
---- a/crates/page_tables/src/page_format.rs
-+++ b/crates/page_tables/src/page_format.rs
-@@ -117,7 +117,7 @@ pub trait PageFormat {
+diff --git a/src/page_format.rs b/src/page_format.rs
+--- a/src/page_format.rs
++++ b/src/page_format.rs
+@@ -136,7 +136,7 @@ pub trait PageFormat {
          let top = virtual_address >> Self::SPLIT_SHIFT;
          match half {
              Half::Low => top == 0,

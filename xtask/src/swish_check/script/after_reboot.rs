@@ -34,10 +34,11 @@ pub(in crate::swish_check) static SWISH_CHECK_AFTER_REBOOT: LazyLock<Vec<Line>> 
         [
     // **The shell holds no display device** (milestone 715 (provisional); row 32 of
     // nifeos/record:notes/confinement-claims.md). The spawn service keeps the gpu's four capabilities, which
-    // would otherwise sit from `spawn_protocol::SHELL_GPU_SLOT` (22), so " 21 62" asserts nothing sits
-    // between the configuration page (21) and the run-unvouched slot (62). On x86_64 this boot has
+    // would otherwise sit from `spawn_protocol::SHELL_GPU_SLOT` (22), so " 21 29 62" asserts nothing sits
+    // between the configuration page (21) and the session ledger page (29, `ledger_page::SHELL_SLOT`), or
+    // between that and the run-unvouched slot (62). On x86_64 this boot has
     // no gpu and the line holds trivially; that leg's gap is milestone 632 (graphics on demand)'s.
-    line(0, "caps", &["slots held: 0 1 2", " 21 62\n"]),
+    line(0, "caps", &["slots held: 0 1 2", " 21 29 62\n"]),
     line(
         1,
         "packages/noteless/0.1.0/noteless",
@@ -206,9 +207,9 @@ pub(in crate::swish_check) static SWISH_CHECK_AFTER_REBOOT: LazyLock<Vec<Line>> 
         "caps tenor",
         &["its manifest note asks for: output bytes\n"],
     ),
-    // **A name one package holds refuses another package whole** (calef, 2026-10-14 (UTC): "If
-    // two packages offer the same program name, refuse the second package. Need to remove the
-    // first one before installing the second one."). `solo` carries `bin/alto` too. The refusal
+    // **A name one package holds refuses another package whole** (ruled 2026-10-14 (UTC): if
+    // two packages offer the same program name, the second package is refused, and the
+    // first is removed before the second installs). `solo` carries `bin/alto` too. The refusal
     // names the program and its holder, and writes no generation.
     line(
         1,
@@ -218,8 +219,8 @@ pub(in crate::swish_check) static SWISH_CHECK_AFTER_REBOOT: LazyLock<Vec<Line>> 
              generation 7 is live",
         ],
     ),
-    // **`jig remove` names a package** (calef, 2026-10-14 (UTC): "jig remove should work on
-    // packages, not programs."): a program's name removes nothing, and the package's name takes
+    // **`jig remove` names a package** (ruled 2026-10-14 (UTC): `jig remove` works on
+    // packages, not programs): a program's name removes nothing, and the package's name takes
     // both programs, so neither bare word reaches anything after it.
     line(
         1,

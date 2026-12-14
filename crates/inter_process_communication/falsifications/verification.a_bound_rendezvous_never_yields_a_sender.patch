@@ -8,11 +8,10 @@ Expected to fail: `refused == usize::from(sender_was_queued)` when `seed` queued
 the closing `!matches!(e.receive(me), ReceiveVerdict::FromSender(..))`, because the driver's receive
 collects the parked sender and wakes holding its words.
 
-diff --git a/crates/inter_process_communication/src/rendezvous.rs b/crates/inter_process_communication/src/rendezvous.rs
-index 0dcb87d6d..0c389ce88 100644
---- a/crates/inter_process_communication/src/rendezvous.rs
-+++ b/crates/inter_process_communication/src/rendezvous.rs
-@@ -213,9 +213,7 @@ impl<T: Node> Rendezvous<T> {
+diff --git a/src/rendezvous.rs b/src/rendezvous.rs
+--- a/src/rendezvous.rs
++++ b/src/rendezvous.rs
+@@ -251,9 +251,7 @@ impl<T: Arrival> Rendezvous<T> {
      /// Name: ratified 2026-11-21 (UTC).
      pub fn bind_to_interrupt(&mut self, mut refuse: impl FnMut(Unqueued<T>)) {
          self.bound_to_interrupt = true;

@@ -142,7 +142,7 @@ pub(super) const LINES: &[Line] = &[
     // `graphical_terminal` line says there is no display, so this sentence is the child's refusal
     // and not the boot's. A program whose verb declares the console's input is refused the same
     // way by the service, but every such verb is an installer's, which the child refuses first
-    // (below), so that refusal is checked on the host.
+    // (below), and so is the installer; that refusal is checked on the host.
     line(
         0,
         "swish -c graphical_terminal || echo refused",
@@ -151,11 +151,35 @@ pub(super) const LINES: &[Line] = &[
             "refused",
         ],
     ),
-    // **A child holds one `std` job, and refuses by name what it cannot hold** (nifeos/nife#4773,
-    // ruled 2026-12-12 (UTC)): `jig list` is a `std` program narrowed to the catalog, and runs; an
-    // installer verb needs the two installer regions as well, and is refused before anything is
-    // split.
-    line(0, "swish -c 'jig list'", &["packages"]),
+    // **A child holds one `std` job, but not the owner's console's own parts** (nifeos/nife#4773,
+    // ruled 2026-12-12 (UTC), and step 3 fork A of nifeos/nife#4829): the catalog is the owner's
+    // console's own, so `jig list` is refused by name; `jig list -u` asks for the activation
+    // directory and `jig update` for the index store, each refused with its own word. An installer
+    // verb is refused by the child's own budget first, as before.
+    line(
+        0,
+        "swish -c 'jig list' || echo refused",
+        &[
+            "could not spawn (an isolated child is not given the package catalog)",
+            "refused",
+        ],
+    ),
+    line(
+        0,
+        "swish -c 'jig list -u' || echo refused",
+        &[
+            "could not spawn (an isolated child is not given the activation directory)",
+            "refused",
+        ],
+    ),
+    line(
+        0,
+        "swish -c 'jig update' || echo refused",
+        &[
+            "could not spawn (an isolated child is not given the index store)",
+            "refused",
+        ],
+    ),
     line(
         0,
         "swish -c 'jig install greeting' || echo refused",

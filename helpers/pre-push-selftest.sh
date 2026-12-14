@@ -16,10 +16,11 @@
 
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
+. "$here/live-process.sh"
 hook="$here/../.githooks/pre-push"
 me="pre-push-selftest"
 
-# A hook exports GIT_DIR, and this may run under one (helpers/scope-merge-base-selftest.sh has the
+# A hook exports GIT_DIR, and this may run under one (vendor/crate-workflows/helpers/scope-merge-base-selftest.sh has the
 # 2026-10-03 incident). Clear it so every command below acts on the throwaway repository.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_CONFIG_PARAMETERS
 
@@ -36,6 +37,7 @@ g init -q
 g config user.name selftest
 g config user.email selftest@invalid
 cp "$hook" "$repo/.githooks/pre-push"
+cp "$here/../.githooks/lane-owner" "$repo/.githooks/lane-owner"
 for s in fmt lint; do
 	printf '#!/bin/sh\nexit 0\n' >"$repo/script/$s"
 	chmod +x "$repo/script/$s"
@@ -211,7 +213,7 @@ os.execvp("sh", ["sh", ".githooks/pre-push", "origin", sys.argv[1]])' "file://$t
 	wait "$pid" 2>/dev/null || status=$?
 	left=
 	for half in "$(cat "$FLEET_DIR/pid.lint")" "$(cat "$FLEET_DIR/pid.pre-push-fleet.sh")"; do
-		if kill -0 "$half" 2>/dev/null; then
+		if process_is_live_after 5 "$half"; then
 			left="$left $half"
 			kill -KILL "$half"
 		fi

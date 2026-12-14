@@ -56,9 +56,9 @@
 #             Keyed on the pull request's head, so one comment per head and a new one after a push
 #             that does not fix it.
 #   orphan   a branch holding work that no open pull request carries, for `nm_orphan_hours` (2,
-#             the 2026-10-06 brief's figure) by its tip's committer date. calef, 2026-10-06 UTC: "It
-#             seems like we have some work trees that don't have PRs. That seems like a problem that
-#             leads to lack of visibility and progress on that work." Keyed on remote branches,
+#             the 2026-10-06 brief's figure) by its tip's committer date. Ruled 2026-10-06 UTC: a
+#             work tree with no pull request is a problem, because it leads to a lack of visibility
+#             and progress on that work. Keyed on remote branches,
 #             because they are the ledger every session can see. A branch is in scope unless it is
 #             `main` or a `gh-readonly-queue/*` candidate, and it holds work when its tip is not an
 #             ancestor of `main` (`compare.behindBy`, the commits it has that `main` lacks). Three
@@ -313,8 +313,8 @@ def nm_stale_draft($now; $blockers):
 # Each waits `$minutes` after the fact that started it, so a lane that labels and then asks, or
 # asks and then labels, is not caught between the two.
 #
-# The repair is asymmetric, by calef's ruling on #1792, 2026-10-06 (UTC): "Approve: the bot adds
-# labels itself and only flags removals." `ask-no-hold` and `surface-no-hold` set `hold`, and the
+# The repair is asymmetric, by the ruling on #1792, 2026-10-06 (UTC): the bot adds
+# labels itself and only flags removals. `ask-no-hold` and `surface-no-hold` set `hold`, and the
 # shell ADDS `needs-architect` itself, without `needs-maintainer`: a wrong add costs calef a glance.
 # `hold-no-ask` only flags: a wrong removal could let a pull request merge without his ruling, which
 # cannot be undone, so a maintainer checks before the label comes off. Nothing here ever removes

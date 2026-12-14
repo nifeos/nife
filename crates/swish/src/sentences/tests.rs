@@ -159,7 +159,6 @@ fn a_refusal_in_a_child_names_what_was_not_passed() {
         ),
         (spawn_protocol::SPAWN_ENTROPY_NOT_PASSED, "entropy"),
         (spawn_protocol::SPAWN_NETWORK_NOT_PASSED, "network"),
-        (spawn_protocol::SPAWN_JOB_BUDGET_NOT_PASSED, "job budget"),
         (spawn_protocol::SPAWN_REBOOT_NOT_PASSED, "reboot"),
         (spawn_protocol::SPAWN_SYNC_NOT_PASSED, "sync"),
     ] {
@@ -171,9 +170,11 @@ fn a_refusal_in_a_child_names_what_was_not_passed() {
     }
 }
 
-/// **A child's two other refusals are spawns not built too** (milestone 52 (subshells without
-/// `fork`)): a directory grant below the namespace root and a request for the console's keyboard
-/// each read as the progenitor's refusal, with the sentence that names it, at every drain.
+/// **A child's other refusals are spawns not built too** (milestone 52 (subshells without
+/// `fork`)): a directory grant below the namespace root, a request for the console's keyboard or a
+/// graphical session, the installer, the package catalog, the index store and the activation
+/// directory each read as the progenitor's refusal, with the sentence that names it, at every
+/// drain.
 #[test]
 fn the_child_refusals_are_spawns_not_built() {
     let program = Program::LeastAuthorityDemo;
@@ -185,6 +186,22 @@ fn the_child_refusals_are_spawns_not_built() {
         (
             spawn_protocol::SPAWN_NOT_IN_A_CHILD,
             "  could not spawn (an isolated child is not given the console's keyboard or a graphical session)\n",
+        ),
+        (
+            spawn_protocol::SPAWN_INSTALLER_NOT_IN_A_CHILD,
+            "  could not spawn (an isolated child is not given the installer)\n",
+        ),
+        (
+            spawn_protocol::SPAWN_CATALOG_NOT_IN_A_CHILD,
+            "  could not spawn (an isolated child is not given the package catalog)\n",
+        ),
+        (
+            spawn_protocol::SPAWN_INDEX_STORE_NOT_IN_A_CHILD,
+            "  could not spawn (an isolated child is not given the index store)\n",
+        ),
+        (
+            spawn_protocol::SPAWN_ACTIVATION_DIRECTORY_NOT_IN_A_CHILD,
+            "  could not spawn (an isolated child is not given the activation directory)\n",
         ),
     ] {
         assert!(was_not_spawned(answer));
@@ -207,6 +224,16 @@ fn a_job_that_does_not_fit_is_refused_by_name() {
     assert_eq!(
         shown(|o| write_past_job_pool(b"mdr", 384, 360, o)),
         "  refused: mdr needs 384 pages for its std region and the job pool has 360 left for this line; nothing was run\n"
+    );
+}
+
+/// **A region refused at the ceiling names the ceiling, the pages left and the pages asked**
+/// (fork 6 A). `script/swish-check` shows it on a real transcript.
+#[test]
+fn a_region_refused_at_the_ceiling_names_the_pages_left_and_asked() {
+    assert_eq!(
+        shown(|o| write_at_ceiling(120, 384, o)),
+        "  this session is at its memory ceiling: 120 pages left, 384 asked\n"
     );
 }
 

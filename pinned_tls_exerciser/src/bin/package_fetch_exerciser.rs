@@ -15,9 +15,10 @@
 //! - Only a test guards the rebinding fix outside the listed path: a caller could resolve again
 //!   and hand [`get`] the fresh answer; `package_index_tests`' rebinding assertion catches it.
 //! - Under slirp the client dials the checked public address, 192.0.2.1 (RFC 5737), for real, and
-//!   waits out the net server's 15 s connect bound.
+//!   waits out [`CONNECT_BOUND`].
 
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
+use std::time::Duration;
 
 use entropy_backend as _;
 use package_index::fixture::{
@@ -39,16 +40,38 @@ const SECOND_ROOT: &[u8] = include_bytes!("../../../pinned_tls_client/fixtures/s
 /// location's host must chain to is a question this lane put back on #1884.
 const PINNED_ROOT: &[u8] = include_bytes!("../../../pinned_tls_client/fixtures/pinned-root.der");
 
+/// **How long one connect waits for its peer**: 1 s. Every peer in the test answers within
+/// milliseconds. The rebinding probe dials 192.0.2.1 (RFC 5737), where nothing answers, so the
+/// probe ends at this bound and not at the net server's own 15 s.
+///
+/// Name: provisional (lane/4820-socket-wait-bound, 2026-12-13 UTC).
+const CONNECT_BOUND: Duration = Duration::from_secs(1);
+
+/// Connect to the first of `to` that answers within [`CONNECT_BOUND`], or return the last error
+/// (`InvalidInput` for an empty slice).
+fn connect(to: &[SocketAddr]) -> std::io::Result<TcpStream> {
+    let mut last = None;
+    for address in to {
+        match TcpStream::connect_timeout(address, CONNECT_BOUND) {
+            Ok(stream) => return Ok(stream),
+            Err(error) => last = Some(error),
+        }
+    }
+    Err(last.unwrap_or_else(|| {
+        std::io::Error::new(std::io::ErrorKind::InvalidInput, "no addresses to connect to")
+    }))
+}
+
 /// One `GET` over TLS, connected to one of `to` and speaking to `server_name`, pinned to the test
 /// root. The body, or why not.
 ///
 /// It takes addresses, never a name to resolve: `server_name` is for TLS alone (the server name
 /// sent and the name the certificate must carry). Connecting by name resolved a second time, and
 /// that second resolution is the rebinding escape milestone 871 (a sixth outsider pass attacks the
-/// confinement claim) booted; `TcpStream::connect` on a slice of `SocketAddr` asks no resolver.
+/// confinement claim) booted; [`connect`] dials each `SocketAddr` and asks no resolver.
 fn get(server_name: &str, to: &[SocketAddr], path: &str) -> Result<Vec<u8>, String> {
     let peer = PinnedPeer::new(server_name, PINNED_ROOT).map_err(|e| format!("{e:?}"))?;
-    let tcp = TcpStream::connect(to).map_err(|e| format!("{:?}", e.kind()))?;
+    let tcp = connect(to).map_err(|e| format!("{:?}", e.kind()))?;
     let session = Session::handshake(&peer, tcp).map_err(|e| format!("{e:?}"))?;
     let mut body = Vec::new();
     match session.get(path, |part| body.extend_from_slice(part)) {

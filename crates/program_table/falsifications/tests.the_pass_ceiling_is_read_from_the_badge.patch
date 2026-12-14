@@ -1,0 +1,29 @@
+Falsifies `program_table::tests::the_pass_ceiling_is_read_from_the_badge`.
+
+The defect: `pass_ceiling` answers `ALL_PASSABLE` for every badge, so a child is held to the
+owner's console's full set and a badge no route names is held to everything: the fail-open shape of
+a ceiling that never reads its arguments. The four new words and the pass-set check are unchanged,
+so everything compiles and the service still refuses a part only the owner's console holds.
+
+Expected to fail: `pass_ceiling(shell_request_badge(3), None)` answers `ALL_PASSABLE` where the
+test wants 0, and `pass_ceiling(shell_request_badge(3), Some(1))` answers `ALL_PASSABLE` where it
+wants 1.
+
+diff --git a/crates/program_table/src/isolated_child.rs b/crates/program_table/src/isolated_child.rs
+--- a/crates/program_table/src/isolated_child.rs
++++ b/crates/program_table/src/isolated_child.rs
+@@ -141,12 +141,6 @@
+ /// Name: provisional, minted 2026-12-13 (UTC) by lane/requester-held-to-holdings.
+ #[must_use]
+-pub const fn pass_ceiling(badge: u64, route_passed: Option<u64>) -> u64 {
+-    if badge == 0 {
+-        return ALL_PASSABLE;
+-    }
+-    match route_passed {
+-        Some(passed) => passed & ALL_PASSABLE,
+-        None => 0,
+-    }
++pub const fn pass_ceiling(_badge: u64, _route_passed: Option<u64>) -> u64 {
++    ALL_PASSABLE
+ }
+ 

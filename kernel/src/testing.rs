@@ -899,27 +899,8 @@ impl core::fmt::Display for EveryCoreTickBudget {
     }
 }
 
-/// **A budget in timer ticks charged to one thread, for a wait on that thread's work.**
-///
-/// It runs out once the thread has been charged `ticks` since it began, so a thread that runs and
-/// never finishes is reported, and a thread the host or the guest does not run holds it open. A
-/// host that stops the guest's virtual processors for seconds stops this count with them, where
-/// the counts of [`EveryCoreTickBudget`] can go on. A thread blocked for good takes no ticks and
-/// holds it open until `backstop_seconds` of the counter pass. Its `Display` ends in an
-/// [`EveryCoreTickBudget`]'s, which the fuzz host already folds.
-///
+#[doc = include_str!("testing/thread_tick_budget.md")]
 /// Name: provisional (lane/confined-fuzz-rendezvous-lost-reply, 2026-12-10 UTC).
-///
-/// # EXAMPLES
-///
-/// ```ignore
-/// // Two seconds of the fuzzer running, and at most twenty seconds of the counter.
-/// let mut budget = ThreadTickBudget::new(fuzzer, 200, 20);
-/// while !done() {
-///     assert!(!budget.is_expired(), "the fuzzer never parked: {budget}");
-///     crate::sched::yield_now();
-/// }
-/// ```
 #[cfg(any(test, feature = "system_tests"))]
 pub struct ThreadTickBudget {
     thread: crate::thread::ThreadId,
@@ -931,7 +912,8 @@ pub struct ThreadTickBudget {
 #[cfg(any(test, feature = "system_tests"))]
 impl ThreadTickBudget {
     /// Start a budget of `ticks` charged to `thread`, bounded by `backstop_seconds` of the counter.
-    /// The caller keeps `thread` alive for the budget's life ([`crate::sched::cpu_ticks_of`]).
+    /// The caller keeps `thread` alive for the budget's life ([`crate::sched::cpu_ticks_of`]), or
+    /// waits for its exit as [`wait_on_thread`] says.
     ///
     /// Name: provisional (lane/confined-fuzz-rendezvous-lost-reply, 2026-12-10 UTC).
     pub fn new(thread: crate::thread::ThreadId, ticks: u32, backstop_seconds: u64) -> Self {
@@ -1003,7 +985,10 @@ pub fn wait_on_every_core(mut done: impl FnMut() -> bool) -> Result<(), EveryCor
 
 /// Yield until `done()`, or until a [`ThreadTickBudget`] of two seconds' ticks charged to `thread`,
 /// bounded by twenty seconds of the counter, runs out: [`wait_on_every_core`] for a wait on what
-/// one thread does, which a host pause does not end. The caller keeps `thread` alive.
+/// one thread does, which a host pause does not end. The caller keeps `thread` alive, or waits for
+/// its exit (`done` true once `thread` is gone). A sample taken after the reap may read the slot's
+/// next occupant, but the wait gives up only when `done` is still false on its look after the
+/// sample, and a thread id carries a generation, so a misread can only end the wait with `Ok`.
 ///
 /// Name: provisional (lane/confined-fuzz-rendezvous-lost-reply, 2026-12-10 UTC).
 #[cfg(any(test, feature = "system_tests"))]

@@ -130,7 +130,7 @@ mod verification {
     /// is found by scanning memory for a string, so the checksum is all that stands between a
     /// coincidence and an address the kernel follows. Checking over `bytes.len()` rather than
     /// `RSDP_V1_LEN`, or after the revision branch, passes every test and lets 20 bytes through.
-    /// Falsification: replayable `crates/machine_discovery/falsifications/acpi.root.verification.an_rsdp_is_accepted_only_when_its_bytes_sum_to_zero.patch`
+    /// Falsification: replayable `falsifications/acpi.root.verification.an_rsdp_is_accepted_only_when_its_bytes_sum_to_zero.patch`
     #[kani::proof]
     fn an_rsdp_is_accepted_only_when_its_bytes_sum_to_zero() {
         let bytes: [u8; N] = kani::any();
@@ -152,7 +152,7 @@ mod verification {
     /// index at both pointer widths. The kernel bounds a loop over [`root_entry`] by
     /// [`root_entry_count`], so a disagreement at the last entry half-walks a table or ends it
     /// early. The `+ 1` that makes an inclusive count must be absent from exactly one of them.
-    /// Falsification: replayable `crates/machine_discovery/falsifications/acpi.root.verification.the_root_tables_entry_count_and_its_entry_reader_agree.patch`
+    /// Falsification: replayable `falsifications/acpi.root.verification.the_root_tables_entry_count_and_its_entry_reader_agree.patch`
     #[kani::proof]
     fn the_root_tables_entry_count_and_its_entry_reader_agree() {
         let body: [u8; N] = kani::any();

@@ -34,7 +34,7 @@ fn any_wait() -> Option<Wait> {
 /// Four later calls are run, which is a bound. Past it the claim rests on `wrapping_add` not
 /// returning to an earlier value in fewer than 2^64 steps.
 ///
-/// Falsification: replayable `kernel/falsifications/sched.rendezvous.verification.a_reply_answers_its_own_call_and_no_later_one.patch`
+/// Falsification: replayable `falsifications/sched.rendezvous.verification.a_reply_answers_its_own_call_and_no_later_one.patch`
 #[kani::proof]
 #[kani::unwind(6)]
 fn a_reply_answers_its_own_call_and_no_later_one() {
@@ -69,7 +69,7 @@ fn a_reply_answers_its_own_call_and_no_later_one() {
 /// parked as a receiver or a sender is still linked on a wait queue, and waking it would link it
 /// twice.
 ///
-/// Falsification: replayable `kernel/falsifications/sched.rendezvous.verification.only_a_thread_awaiting_a_reply_is_answered.patch`
+/// Falsification: replayable `falsifications/sched.rendezvous.verification.only_a_thread_awaiting_a_reply_is_answered.patch`
 #[kani::proof]
 fn only_a_thread_awaiting_a_reply_is_answered() {
     let wait = any_wait();

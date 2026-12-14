@@ -4,8 +4,8 @@
 #     script/nanny               # survey, then rebase every conflicting branch, then report
 #     script/nanny --survey      # the read-only half only
 #
-# Name: provisional, minted 2026-09-22 by the maintainer, taking calef's own word for the duty
-# ("nanny the merge queue"). Refused `queue`, which names the thing rather than the act and collides
+# Name: provisional, minted 2026-09-22 by the maintainer, named for the duty itself, nannying
+# the merge queue. Refused `queue`, which names the thing rather than the act and collides
 # with every other queue this tree grows; refused `drain`, which `helpers/merge-drain.sh` already
 # spends on the watcher that reports a stall. calef names scripts; expect this to change.
 #

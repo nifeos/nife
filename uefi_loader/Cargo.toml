@@ -104,7 +104,7 @@ boot_slot = { version = "0.1.0", path = "../crates/boot_slot" }
 # GPT reader in the one place in the tree that must agree with the installer byte for byte.
 globally_unique_id_partition_table = { version = "0.1.0", path = "../crates/globally_unique_id_partition_table" }
 # The boot slot's partition type, which the installer writes and the chooser looks for.
-moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "a910bfad8d944696e3c938626960923bfa68efa3" }
+moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "0e12eb9723522a22e31bea525afa8da3cdfd6c0c" }
 uuid = { version = "1.28.0", default-features = false }
 
 # **The device-tree reader this loader's writers are tested against, and the riscv64 loader's own
@@ -131,7 +131,7 @@ device_tree_patch = { version = "0.1.0", path = "../crates/device_tree_patch" }
 
 # **The UEFI bindings: every table, protocol, GUID and constant this loader speaks** (milestone 784
 # (reuse what the tree wrote), item (e)). A §46 (thin primitives or whole subsystems) decision,
-# ruled by calef on 2026-10-20 (UTC): "Yes". `r-efi` is a thin primitive: the specification's
+# ruled 2026-10-20 (UTC): yes. `r-efi` is a thin primitive: the specification's
 # structures in specification order, `no_std`, no dependencies of its own, and the binding Rust's
 # own UEFI targets use. Licensed MIT OR Apache-2.0 OR LGPL-2.1-or-later; this tree takes it under
 # MIT. What it does not define (RISC-V's boot protocol) is written beside its one caller, and where

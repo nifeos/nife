@@ -15,9 +15,11 @@
 #      same deadline and must NOT finish, so the holder is proved to hold (a pass of stage 2 means
 #      something).
 #   3. a row in KANI_APART proves in two passes: `--exact` over every listed harness but the one held
-#      apart, then that one alone; and a held-apart name the row no longer has fails the run. A row
-#      with its own flags (domain_name_resolution_contract's `-Z stubbing`) keeps them in the
-#      listing and in both passes.
+#      apart, then that one alone; and a held-apart name the row no longer has fails the run. The
+#      passes run from the package directory, where Kani reads `[package.metadata.kani]`, so they
+#      carry no flag; the listing, which does not read it, is given the manifest's `unstable` keys
+#      as `-Z` flags (domain_name_resolution_contract's `-Z stubbing`), and a manifest with no such
+#      table gives it none.
 #
 # Every stage uses the scratch slot directory, so none waits on, nor takes a unit of, a real job.
 # Run by script/lint.
@@ -150,15 +152,31 @@ if apart "$(printf 'page_tables\tverification::gone')"; then fail "a stale held-
 grep -q 'no longer has: verification::gone' "$tmp/apart.out" || fail "a stale held-apart name failed without naming it"
 grep -q '^kani -p page_tables --harness' "$tmp/log" && fail "a stale held-apart name still ran a proof"
 [ ! -e "$tmp/row/kani-list.json" ] || fail "a failed listing was left in the crate directory"
+# The row's own flag (`-Z stubbing`) lives in the crate's manifest, which the real runs read from the
+# package directory and `kani list` does not. So the listing is given the manifest's unstable
+# features, from a fixture manifest here, and the passes carry no flag of their own.
 : >"$tmp/log"
+printf '[package]\nname = "domain_name_resolution_contract"\n\n[package.metadata.kani]\nunstable = { stubbing = true, unstable-options = false }\n' >"$tmp/row/Cargo.toml"
 VERIFY_STUB_LOG="$tmp/log" VERIFY_STUB_DIR="$tmp" NIFE_KANI_POOL=off \
 	NIFE_KANI_APART="$(printf 'domain_name_resolution_contract\tverification::b')" \
 	script/verify --only domain_name_resolution_contract >"$tmp/apart.out" 2>&1 ||
-	{ sed 's/^/  /' "$tmp/apart.out" >&2; fail "a held-apart row with flags failed"; }
-grep -q '^kani list -Z stubbing ' "$tmp/log" ||
-	{ sed 's/^/  /' "$tmp/log" >&2; fail "the listing dropped the row's -Z stubbing"; }
-grep -q '^kani -p domain_name_resolution_contract -Z stubbing --harness verification::a --harness verification::c --exact ' "$tmp/log" ||
-	{ sed 's/^/  /' "$tmp/log" >&2; fail "the first pass dropped the row's -Z stubbing"; }
-grep -q '^kani -p domain_name_resolution_contract -Z stubbing --harness verification::b --exact ' "$tmp/log" ||
-	{ sed 's/^/  /' "$tmp/log" >&2; fail "the held-apart pass dropped the row's -Z stubbing"; }
-echo "script/verify: a row held apart proves the rest, then each held harness alone, keeps the row's flags, and refuses a stale name"
+	{ sed 's/^/  /' "$tmp/apart.out" >&2; fail "a held-apart row with a manifest flag failed"; }
+grep -q '^kani list -Z stubbing --format json' "$tmp/log" ||
+	{ sed 's/^/  /' "$tmp/log" >&2; fail "the listing did not carry the manifest's -Z stubbing"; }
+grep -q 'unstable-options' "$tmp/log" && fail "the listing carried a key whose value is false"
+grep -q '^kani -p domain_name_resolution_contract --harness verification::a --harness verification::c --exact ' "$tmp/log" ||
+	{ sed 's/^/  /' "$tmp/log" >&2; fail "the first pass was not every other harness, --exact, with no flag of its own"; }
+grep -q '^kani -p domain_name_resolution_contract --harness verification::b --exact ' "$tmp/log" ||
+	{ sed 's/^/  /' "$tmp/log" >&2; fail "the held-apart pass was not the one harness, --exact, with no flag of its own"; }
+# A manifest with no `unstable` table: the listing carries no -Z.
+: >"$tmp/log"
+printf '[package]\nname = "domain_name_resolution_contract"\n' >"$tmp/row/Cargo.toml"
+VERIFY_STUB_LOG="$tmp/log" VERIFY_STUB_DIR="$tmp" NIFE_KANI_POOL=off \
+	NIFE_KANI_APART="$(printf 'domain_name_resolution_contract\tverification::b')" \
+	script/verify --only domain_name_resolution_contract >"$tmp/apart.out" 2>&1 ||
+	{ sed 's/^/  /' "$tmp/apart.out" >&2; fail "a held-apart row with no unstable table failed"; }
+grep -q '^kani list --format json' "$tmp/log" ||
+	{ sed 's/^/  /' "$tmp/log" >&2; fail "the listing of a manifest with no unstable table was not plain"; }
+grep -q -- '-Z' "$tmp/log" && fail "a manifest with no unstable table still gave the listing a -Z"
+rm -f "$tmp/row/Cargo.toml"
+echo "script/verify: a row held apart proves the rest, then each held harness alone, reads the row's flags from its manifest, and refuses a stale name"

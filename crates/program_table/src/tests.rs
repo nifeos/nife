@@ -9,8 +9,9 @@ use grant_plan::{line_verb, write_argument_page};
 use moho_abi::grant::{Manifest, ShortOptions};
 
 use crate::spawn_protocol::{
-    ALL_PASSABLE, PASSABLE, SPAWN_CHILD_BELOW_ROOT, SPAWN_NOT_IN_A_CHILD, is_not_passed, pass_bit,
-    pass_set,
+    ALL_PASSABLE, PASSABLE, SPAWN_ACTIVATION_DIRECTORY_NOT_IN_A_CHILD,
+    SPAWN_CATALOG_NOT_IN_A_CHILD, SPAWN_CHILD_BELOW_ROOT, SPAWN_INDEX_STORE_NOT_IN_A_CHILD,
+    SPAWN_INSTALLER_NOT_IN_A_CHILD, SPAWN_NOT_IN_A_CHILD, is_not_passed, pass_bit, pass_set,
 };
 use crate::*;
 
@@ -31,24 +32,6 @@ fn the_region_a_job_is_held_in_has_exactly_the_pages_both_sides_count() {
     let std = Program::StdExerciser.manifest();
     assert_eq!(job_region_pages(&std, false), 384);
     assert_eq!(job_region_pages(&std, true), 384);
-}
-
-/// **A held job is sent the shell's budget as its share view only when its program declares one**:
-/// `free` and `slabtop` do, `date` and `ps` do not. Both sides ask this one function, so a wrong
-/// answer in either direction sends a capability nobody reads or reads one nobody sent.
-#[test]
-fn only_a_program_that_declares_a_share_view_is_sent_one() {
-    assert!(spawn_protocol::held_shares(Program::Free));
-    assert!(spawn_protocol::held_shares(Program::Slabtop));
-    assert!(!spawn_protocol::held_shares(Program::Date));
-    assert!(!spawn_protocol::held_shares(Program::Ps));
-    for p in Program::ALL {
-        assert_eq!(
-            spawn_protocol::held_shares(*p),
-            p.manifest().job_budget,
-            "{p:?}"
-        );
-    }
 }
 
 /// The `std` unvouched manifest is in the `std` layout, which is what makes it that manifest.
@@ -160,7 +143,6 @@ fn a_verb_narrows_and_never_widens() {
                 (narrowed.network, ManifestAuthorities::NETWORK),
                 (narrowed.domain, ManifestAuthorities::DOMAIN),
                 (narrowed.machine_statistics, ManifestAuthorities::MACHINE),
-                (narrowed.job_budget, ManifestAuthorities::SHARE),
                 (narrowed.installer, ManifestAuthorities::INSTALLER),
                 (narrowed.catalog, ManifestAuthorities::CATALOG),
                 (
@@ -203,8 +185,8 @@ fn a_verb_narrows_and_never_widens() {
 }
 
 /// **Exactly one program holds the installer endpoint, and it is a `std` program** (milestone
-/// 809 (the package client becomes a program), calef's 2026-10-06 ruling: "by default only
-/// `jig` holds the installer endpoint"). The progenitor places the endpoint, its reply
+/// 809 (the package client becomes a program), the 2026-10-06 ruling: by default only
+/// `jig` holds the installer endpoint). The progenitor places the endpoint, its reply
 /// endpoint and the catalog page in the `std` layout only, so a native program declaring
 /// either would be planned and not delivered; and no image may declare them.
 #[test]
@@ -366,12 +348,14 @@ fn the_index_store_opens_with_a_word_grants_rights() {
     );
 }
 
-/// **The eight not-passed words are exactly the run from fifteen to twenty-two below `u64::MAX`**
-/// (milestone 52 (subshells without `fork`), ruled 2026-12-12 (UTC)): the word on either side is
-/// another refusal, the console's ([`isolated_child::SPAWN_NOT_IN_A_CHILD`]) above and none below,
-/// so a range that slipped by one would name the wrong authority, or none.
+/// **The seven not-passed words are the run from fifteen to twenty-two below `u64::MAX`, less the
+/// retired twenty**
+/// (milestone 52 (subshells without `fork`), ruled 2026-12-12 (UTC)): the words on either side are
+/// other refusals, [`isolated_child::SPAWN_NOT_IN_A_CHILD`] above the run, and
+/// [`spawn_protocol::SPAWN_AT_CEILING`] and the four `SPAWN_*_NOT_IN_A_CHILD` words below it, so a
+/// range that slipped by one would name the wrong authority, or none.
 #[test]
-fn the_not_passed_words_are_one_run_of_eight() {
+fn the_not_passed_words_are_one_run_of_seven_and_a_retired_hole() {
     use isolated_child::*;
     for word in [
         SPAWN_CLOCK_NOT_PASSED,
@@ -379,12 +363,15 @@ fn the_not_passed_words_are_one_run_of_eight() {
         SPAWN_CONFIGURATION_NOT_PASSED,
         SPAWN_ENTROPY_NOT_PASSED,
         SPAWN_NETWORK_NOT_PASSED,
-        SPAWN_JOB_BUDGET_NOT_PASSED,
         SPAWN_REBOOT_NOT_PASSED,
         SPAWN_SYNC_NOT_PASSED,
     ] {
         assert!(is_not_passed(word), "{word:#x}");
     }
+    assert!(
+        !is_not_passed(u64::MAX - 20),
+        "the retired word is never an answer"
+    );
     assert!(!is_not_passed(SPAWN_NOT_IN_A_CHILD));
     assert!(!is_not_passed(SPAWN_SYNC_NOT_PASSED - 1));
     assert!(!is_not_passed(0));
@@ -418,7 +405,11 @@ fn an_isolated_child_holds_one_std_job_but_not_an_install() {
     let jig = Program::Jig.manifest();
     let list = Program::Jig.narrowed_by_verb(&jig, Some(b"list"));
     let install = Program::Jig.narrowed_by_verb(&jig, Some(b"install"));
+    let update = Program::Jig.narrowed_by_verb(&jig, Some(b"update"));
+    let list_u = Program::Jig.narrowed_by_verb(&jig, Some(b"list -u"));
     assert!(fits_in_isolated_child(job_region_pages(&list, false)));
+    assert!(fits_in_isolated_child(job_region_pages(&update, false)));
+    assert!(fits_in_isolated_child(job_region_pages(&list_u, false)));
     assert!(!fits_in_isolated_child(job_region_pages(&install, false)));
     assert!(fits_in_isolated_child(DIRECTORY_JOB_REGION_PAGES));
     assert!(fits_in_isolated_child(SHELL_CHILD_JOB_PAGES));
@@ -431,33 +422,167 @@ fn an_isolated_child_holds_one_std_job_but_not_an_install() {
     assert!(!fits_in_isolated_child(larger));
 }
 
-/// **The console refusal reads the manifest the verb narrowed** (nifeos/nife#4777): a child asking
-/// for `jig install`, whose installer carries the console's input, is refused, and `jig list`,
-/// whose verb drops it, is not. A graphical session is refused a child whatever it names, and the
-/// boot shell (badge 0) is refused nothing here.
+/// **Each part alone is refused a child with its own word**, on a hand-made manifest, because
+/// `ManifestAuthorities::INSTALLER` carries the console's input with it, so a `jig` verb never
+/// shows the installer word on its own.
+fn each_part_alone_is_refused_by_its_word(child: u64, base: Manifest) {
+    use isolated_child::*;
+    for (m, word) in [
+        (
+            Manifest {
+                console_input: true,
+                ..base
+            },
+            SPAWN_NOT_IN_A_CHILD,
+        ),
+        (
+            Manifest {
+                installer: true,
+                ..base
+            },
+            SPAWN_INSTALLER_NOT_IN_A_CHILD,
+        ),
+        (
+            Manifest {
+                catalog: true,
+                ..base
+            },
+            SPAWN_CATALOG_NOT_IN_A_CHILD,
+        ),
+        (
+            Manifest {
+                index_store: IndexStoreDeclaration::ReadOnly,
+                ..base
+            },
+            SPAWN_INDEX_STORE_NOT_IN_A_CHILD,
+        ),
+        (
+            Manifest {
+                index_store: IndexStoreDeclaration::ReadWrite,
+                ..base
+            },
+            SPAWN_INDEX_STORE_NOT_IN_A_CHILD,
+        ),
+        (
+            Manifest {
+                activation_directory: true,
+                ..base
+            },
+            SPAWN_ACTIVATION_DIRECTORY_NOT_IN_A_CHILD,
+        ),
+    ] {
+        assert_eq!(owners_console_refusal(child, false, Some(&m)), Some(word));
+    }
+}
+
+/// **Each part only the owner's console holds is refused a child with its own word, read from the
+/// narrowed manifest**.
+///
+/// Falsification: replayable `crates/program_table/falsifications/tests.a_child_is_refused_each_owners_console_part_by_name.patch`
 #[test]
-fn the_console_is_refused_a_child_by_its_narrowed_manifest() {
+fn a_child_is_refused_each_owners_console_part_by_name() {
     use isolated_child::*;
     let child = shell_request_badge(7);
+    let base = Program::Date.manifest();
     let jig = Program::Jig.manifest();
-    let list = Program::Jig.narrowed_by_verb(&jig, Some(b"list"));
     let install = Program::Jig.narrowed_by_verb(&jig, Some(b"install"));
-    assert!(jig.console_input);
-    assert!(!list.console_input);
-    assert!(install.console_input);
-    assert!(refuses_the_owners_console(child, false, Some(&install)));
-    assert!(!refuses_the_owners_console(child, false, Some(&list)));
-    assert!(!refuses_the_owners_console(child, false, None));
-    assert!(refuses_the_owners_console(child, true, None));
-    assert!(refuses_the_owners_console(child, true, Some(&list)));
-    for (graphical, m) in [(false, Some(&install)), (true, None), (false, Some(&list))] {
-        assert!(!refuses_the_owners_console(0, graphical, m));
+    let list = Program::Jig.narrowed_by_verb(&jig, Some(b"list"));
+    let list_u = Program::Jig.narrowed_by_verb(&jig, Some(b"list -u"));
+    let update = Program::Jig.narrowed_by_verb(&jig, Some(b"update"));
+    each_part_alone_is_refused_by_its_word(child, base);
+    // **The first part the manifest declares is the one named**: `install` carries the console's
+    // input above the installer, and `list` the catalog above the index store.
+    assert_eq!(
+        owners_console_refusal(child, false, Some(&install)),
+        Some(SPAWN_NOT_IN_A_CHILD)
+    );
+    assert_eq!(
+        owners_console_refusal(child, false, Some(&list)),
+        Some(SPAWN_CATALOG_NOT_IN_A_CHILD)
+    );
+    // **What item 7's lines rely on**, asserted before they are read.
+    assert!(list.catalog && !list.console_input);
+    assert!(!update.catalog && !update.installer && !update.console_input);
+    assert_ne!(update.index_store, IndexStoreDeclaration::Forbidden);
+    assert!(list_u.activation_directory && !list_u.catalog && !list_u.console_input);
+    assert_eq!(
+        owners_console_refusal(child, false, Some(&update)),
+        Some(SPAWN_INDEX_STORE_NOT_IN_A_CHILD)
+    );
+    assert_eq!(
+        owners_console_refusal(child, false, Some(&list_u)),
+        Some(SPAWN_ACTIVATION_DIRECTORY_NOT_IN_A_CHILD)
+    );
+    // **A manifest that holds none of them is refused nothing**, and a graphical session is
+    // refused a child whatever the manifest says.
+    assert_eq!(owners_console_refusal(child, false, Some(&base)), None);
+    assert_eq!(owners_console_refusal(child, false, None), None);
+    assert_eq!(
+        owners_console_refusal(child, true, None),
+        Some(SPAWN_NOT_IN_A_CHILD)
+    );
+    assert_eq!(
+        owners_console_refusal(child, true, Some(&list)),
+        Some(SPAWN_NOT_IN_A_CHILD)
+    );
+    // **The owner's console (badge 0) holds every part**, so it is refused none of them.
+    for m in [base, install, list, list_u, update] {
+        for graphical in [false, true] {
+            assert_eq!(owners_console_refusal(0, graphical, Some(&m)), None);
+        }
     }
-    assert!(!refuses_the_owners_console(
-        shell_status_badge(7),
-        false,
-        Some(&install)
-    ));
+    // **Any badge but 0 is refused, fail closed**, including a badge no route names.
+    assert_eq!(
+        owners_console_refusal(shell_status_badge(7), false, Some(&install)),
+        Some(SPAWN_NOT_IN_A_CHILD)
+    );
+    the_refusal_words_are_one_family();
+}
+
+/// **Every word `owners_console_refusal` answers is one of the family, and none is a not-passed
+/// word**.
+fn the_refusal_words_are_one_family() {
+    use isolated_child::*;
+    for word in [
+        SPAWN_NOT_IN_A_CHILD,
+        SPAWN_INSTALLER_NOT_IN_A_CHILD,
+        SPAWN_CATALOG_NOT_IN_A_CHILD,
+        SPAWN_INDEX_STORE_NOT_IN_A_CHILD,
+        SPAWN_ACTIVATION_DIRECTORY_NOT_IN_A_CHILD,
+    ] {
+        assert!(is_not_in_a_child(word), "{word:#x}");
+        assert!(!is_not_passed(word), "{word:#x}");
+    }
+    for word in [
+        SPAWN_CHILD_BELOW_ROOT,
+        spawn_protocol::SPAWN_AT_CEILING,
+        0,
+        u64::MAX,
+    ] {
+        assert!(!is_not_in_a_child(word), "{word:#x}");
+    }
+    for (_, refusal) in PASSABLE {
+        assert!(!is_not_in_a_child(refusal), "{refusal:#x}");
+    }
+}
+
+/// **What a request may be granted is read from its badge** (decision 339): the owner's console
+/// holds every passable authority, a child holds its route's pass set, and a badge no route names
+/// holds nothing.
+///
+/// Falsification: replayable `crates/program_table/falsifications/tests.the_pass_ceiling_is_read_from_the_badge.patch`
+#[test]
+fn the_pass_ceiling_is_read_from_the_badge() {
+    use isolated_child::*;
+    assert_eq!(pass_ceiling(0, None), ALL_PASSABLE);
+    assert_eq!(pass_ceiling(0, Some(0)), ALL_PASSABLE);
+    assert_eq!(pass_ceiling(shell_request_badge(3), Some(1)), 1);
+    assert_eq!(pass_ceiling(shell_request_badge(3), None), 0);
+    assert_eq!(pass_ceiling(shell_status_badge(3), None), 0);
+    assert_eq!(
+        pass_ceiling(shell_request_badge(3), Some(u64::MAX)),
+        ALL_PASSABLE
+    );
 }
 
 /// **The job pool holds one `std` stage of a pipeline** (nifeos/nife#4773): two `std` regions, or
@@ -525,13 +650,13 @@ fn a_region_word_carries_its_label_and_nothing_else_is_one() {
     }
 }
 
-/// **A `--pass` list names a set of the eight authorities**, one bit each in the order the service
+/// **A `--pass` list names a set of the seven authorities**, one bit each in the order the service
 /// checks them, and anything else names none.
 #[test]
 fn a_pass_list_names_a_set_of_passable_authorities() {
     assert_eq!(pass_set(b"clock"), Some(1));
     assert_eq!(pass_set(b"clock,network"), Some(0b1_0001));
-    assert_eq!(pass_set(b"sync,clock"), Some(0b1000_0001));
+    assert_eq!(pass_set(b"sync,clock"), Some(0b100_0001));
     assert_eq!(pass_set(b"clock,clock"), Some(1));
     let mut all = [0_u8; 128];
     let mut len = 0;
@@ -551,6 +676,7 @@ fn a_pass_list_names_a_set_of_passable_authorities() {
         b",clock",
         b"clock,,sync",
         b"installer",
+        b"job_budget",
         b"console_input",
         b"machine_statistics",
         b"Clock",
@@ -574,6 +700,10 @@ fn each_refusal_has_the_bit_of_its_entry() {
     }
     assert_eq!(pass_bit(SPAWN_CHILD_BELOW_ROOT), 0);
     assert_eq!(pass_bit(SPAWN_NOT_IN_A_CHILD), 0);
+    assert_eq!(pass_bit(SPAWN_INSTALLER_NOT_IN_A_CHILD), 0);
+    assert_eq!(pass_bit(SPAWN_CATALOG_NOT_IN_A_CHILD), 0);
+    assert_eq!(pass_bit(SPAWN_INDEX_STORE_NOT_IN_A_CHILD), 0);
+    assert_eq!(pass_bit(SPAWN_ACTIVATION_DIRECTORY_NOT_IN_A_CHILD), 0);
 }
 
 /// **The refusal that teaches the names lists every one of them**, so a name added to `PASSABLE`

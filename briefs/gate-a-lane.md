@@ -39,7 +39,7 @@ first.`), but that message is easy to miss under everything else a gate prints.
 
 ## What the ratchet actually wants: a gloss, on the same line, grounded in the target's own first line
 
-A `milestone N` or `§N` on a line your branch **adds** needs a gloss somewhere in that file, in the
+A `milestone N` or `§N` on a line your branch adds needs a gloss somewhere in that file, in the
 form:
 
     §92 (a caretaker is supervised by the client it serves)
@@ -136,7 +136,7 @@ lines):
 
     $ script/lint
     ...
-    naming: no -d names, no service-model words, contract crates spelled one way, branch prefix recognised,
+    naming: no -d names, no service-model words, contract crates spelled one way, branch prefix recognized,
             no #[path] module shared by two binaries, docs lowercase and hyphenated,
             every name carries its provenance, and exactly one block per file
     ...

@@ -9,6 +9,15 @@
 use super::boot_steps::*;
 use super::*;
 
+/// **The file service stays for the life of the boot**: a caretaker must hold it to attenuate a
+/// directory grant, and the shell's copy carries no `GRANT` (see the module's note).
+fn kept_file_service(w: &Wiring<'_>) -> Option<Fs> {
+    w.with_fs.then_some(Fs {
+        ep: w.g.fs_ep,
+        page: w.g.fs_page,
+    })
+}
+
 /// **Build the interactive system and become its spawn service.** Never returns: the last thing it
 /// does is park in `RECEIVE` on the shell's spawn channel for the life of the boot.
 ///
@@ -144,23 +153,22 @@ pub fn boot(
     // 4. The shell, holding its own untyped budget so `run --mem N` grants from memory that is the
     // shell's. Its slots, the filesystem's and the clock's among them, are [`build_shell`]'s.
     let sh_budget = split_shell_budget(ut);
+    // The size is fixed, so it holds at the session ceilings' check below.
+    let budget = size_in_pages(sh_budget);
     // Meaningless without a first tree, whose page the second shares.
     let mounted_tree = mounted_tree.or(tree.disk_tree).filter(|_| w.with_fs);
-    let (shell, sh_clock_slot) = build_shell(&w, &sh_elf, chan, sh_budget);
+    let (shell, sh_clock_slot, shell_ledger) = build_shell(&w, &sh_elf, chan, sh_budget);
     finish_shell_endowment(g, shell.tcb, mounted_tree);
 
     // Free every boot cap the spawn service does not need, so the capability table has room to
     // build a supervised child. Only the input frame here: `term_ep` is still delegated below (the
     // sink adapter's `WRITE`, the announcements' `CALL`) and `term_out` stages the announcements.
     capability_delete(term.input);
-    // The file service stays for the life of the boot: a caretaker must hold it to attenuate a
-    // directory grant, and the shell's copy carries no `GRANT` (see the module's note).
-    let fs = w.with_fs.then_some(Fs {
-        ep: g.fs_ep,
-        page: g.fs_page,
-    });
+    let fs = kept_file_service(&w);
 
-    let (kept, window) = give_away_budget(&w, shell.tcb, login.run_unvouched);
+    let (kept, window) =
+        give_away_budget(&w, shell.tcb, login.run_unvouched, sh_budget, shell_ledger);
+    let session_ledger = check_ceilings(&window, budget, &devices.screen, kept.remainder_pool);
     print_self_test(&window, &self_test);
     tree.refusals.announce(&window);
     announce_outcomes(&window, &w, &spawnable, p.fs_scoped, &devices.entropy);
@@ -176,7 +184,7 @@ pub fn boot(
         spawn_channels(
             &w,
             chan,
-            kept,
+            (kept, session_ledger),
             devices,
             p.sink_elf.is_some().then_some(term_sink),
             (fs, mounted_tree),
@@ -349,7 +357,7 @@ fn start_undertaker(own_ut: u64, reaper_elf: &static_elf::Elf<'static>, chan: Sp
 fn spawn_channels(
     w: &Wiring,
     chan: SpawnChannel,
-    kept: Kept,
+    (kept, session_ledger): (Kept, SessionLedger),
     devices: DeviceServices,
     term_sink: Option<u64>,
     (fs, mounted_tree): (Option<Fs>, Option<MountedTreeGrant>),
@@ -362,7 +370,10 @@ fn spawn_channels(
         own_ut: kept.own_ut,
         jobs_ut: kept.jobs_ut,
         table_generations: kept.table_generations,
+        console_arena: kept.console_arena,
         remainder_pool: kept.remainder_pool,
+        shell_ledger: kept.shell_ledger,
+        session_ledger,
         clock_page: w.g.clock_page,
         config_page: w.g.config_page,
         // The terminal's sink, if this initial ramdisk carried an adapter to serve it. This is
@@ -393,7 +404,7 @@ fn spawn_channels(
             .g
             .granted(w.g.power_management_chip_route)
             .then_some(w.g.power_management_chip_route),
-        catalogue: catalog,
+        catalog,
         index_sources,
         run_unvouched: kept.run_unvouched,
         early: w.early,

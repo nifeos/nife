@@ -54,11 +54,8 @@ fn any_root() -> u64 {
 /// The root and tag the MMU walks are the ones installed, as a round trip through
 /// [`ttbr0_value`], so a composer and decoder that disagree about a field fail it.
 ///
-/// Falsification: attested 2026-09-25. On patagonia with the patched Kani (pull request #1287, not yet merged).
-/// The shift in `current_root_pa` changed from 12 to 10: this goes red and its two siblings stay
-/// green. `attested` rather than `replayable` for the reason `script/falsifications` gives for
-/// every architecture-specific harness: the sweep compiles for its own host, which never
-/// compiles this file.
+/// Falsification: replayable `falsifications/arch.riscv64.mmu.proofs.the_live_root_is_the_root_that_was_installed.patch`
+/// A riscv64 replay runs it, with the patched Kani; its patch declares `Architecture: riscv64`, and any other run reports it hostless.
 #[kani::proof]
 #[kani::stub(super::super::instructions::read_satp, read_satp_model)]
 fn the_live_root_is_the_root_that_was_installed() {
@@ -80,10 +77,8 @@ fn the_live_root_is_the_root_that_was_installed() {
 /// The ASID probe counts exactly the bits the hardware kept, for every pattern including zero
 /// bits, and leaves `satp` as it found it, swept. Overcounting would share a tag unflushed.
 ///
-/// Falsification: attested 2026-09-25. On patagonia with the patched Kani, twice and one claim
-/// at a time: the readback shifted by `SATP_ASID_SHIFT - 1` (a miscount), and the restoring
-/// `csrw satp` and its sweep deleted. Each turns this red and leaves both siblings green.
-/// `attested` for the same reason as the harness above.
+/// Falsification: replayable `falsifications/arch.riscv64.mmu.proofs.the_asid_probe_counts_the_implemented_bits_and_puts_satp_back.patch`
+/// A riscv64 replay runs it, with the patched Kani; its patch declares `Architecture: riscv64`, and any other run reports it hostless.
 #[kani::proof]
 #[kani::stub(super::super::instructions::read_satp, read_satp_model)]
 #[kani::stub(super::super::instructions::write_satp, write_satp_model)]
@@ -119,9 +114,8 @@ fn the_asid_probe_counts_the_implemented_bits_and_puts_satp_back() {
 /// A switch to the kernel-only root, through [`deactivate_user`], sweeps the TLB exactly when
 /// the ASID cannot be trusted and writes nothing when that root is already live.
 ///
-/// Falsification: attested 2026-09-25. On patagonia with the patched Kani, twice: `write_satp`'s
-/// condition inverted (sweep only when trusted), and `switch_user_root`'s early return deleted.
-/// Each turns this red and leaves both siblings green. `attested` as above.
+/// Falsification: replayable `falsifications/arch.riscv64.mmu.proofs.a_switch_sweeps_the_tlb_exactly_when_the_asid_cannot_be_trusted.patch`
+/// A riscv64 replay runs it, with the patched Kani; its patch declares `Architecture: riscv64`, and any other run reports it hostless.
 #[kani::proof]
 #[kani::stub(super::super::instructions::read_satp, read_satp_model)]
 #[kani::stub(super::super::instructions::write_satp, write_satp_model)]

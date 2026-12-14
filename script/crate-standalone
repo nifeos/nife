@@ -10,8 +10,8 @@
 # runs long before a release and most of what it finds is not about publishing. calef names
 # scripts; expect this to change.
 #
-# **Why this exists.** calef, 2026-10-11 (UTC): *"As a gate for each of these milestones, I want to
-# ensure that we're exposing clean crates without nife assumptions."* A crate that passes every gate
+# **Why this exists.** Ruled 2026-10-11 (UTC): each of these milestones is gated on exposing clean crates
+# without nife assumptions. A crate that passes every gate
 # in this tree can still fail the day it moves: a path dependency on a sibling, a fixture read from
 # `../../device_tree_blob`, a license inherited from the workspace, a rustdoc that cites a section
 # a stranger cannot open. Each of those is invisible from inside the workspace and obvious from a

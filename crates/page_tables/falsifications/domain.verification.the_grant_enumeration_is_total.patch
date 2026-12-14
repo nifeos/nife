@@ -15,10 +15,10 @@ only thing in it that can fail and there is nothing else to fail first.
 The `grant_pages` half of the harness is untouched here; the `a_grant_the_domain_cannot_express_
 is_refused` record breaks that one.
 
-diff --git a/crates/page_tables/src/domain.rs b/crates/page_tables/src/domain.rs
---- a/crates/page_tables/src/domain.rs
-+++ b/crates/page_tables/src/domain.rs
-@@ -58,7 +58,7 @@
+diff --git a/src/domain.rs b/src/domain.rs
+--- a/src/domain.rs
++++ b/src/domain.rs
+@@ -61,7 +61,7 @@ pub fn grant_pages(r: DirectMemoryAccessRegion) -> Result<u64, MapError> {
  /// the enumeration is total for any region and index. Soundness rests on [`grant_pages`] flooring
  /// the count, and the whole-page test below is defense in depth (notes/paging.md).
  pub fn grant_page(r: DirectMemoryAccessRegion, i: u64) -> Option<u64> {

@@ -15,10 +15,10 @@ guaranteed zero on a machine whose SBI implementation is not QEMU's.
 
 Expected to fail: `assert!((1..=64).contains(&bits))`.
 
-diff --git a/crates/machine_discovery/src/riscv64.rs b/crates/machine_discovery/src/riscv64.rs
---- a/crates/machine_discovery/src/riscv64.rs
-+++ b/crates/machine_discovery/src/riscv64.rs
-@@ -948,7 +948,7 @@ impl CounterInfo {
+diff --git a/src/riscv64.rs b/src/riscv64.rs
+--- a/src/riscv64.rs
++++ b/src/riscv64.rs
+@@ -895,7 +895,7 @@ impl CounterInfo {
          CounterInfo {
              firmware: value >> 63 != 0,
              raw_csr: (value & 0xfff) as u16,

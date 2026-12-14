@@ -1,43 +1,4 @@
-//! **The machine statistics page: how the machine is doing, held as a capability rather than
-//! ambient.**
-//!
-//! One read-only page in which a kernel keeps its machine-wide counters: physical frames, and per
-//! cpu the ticks spent busy and idle, the context switches, the interrupts taken and the run queue.
-//! This crate is the one definition of where each word lives, so the kernel (the one writer) and
-//! every reader agree through a dependency and not through a copy of the layout. The page is
-//! granted to a program, never ambient.
-//!
-//! Each word is an `AtomicU64` the writer updates in place, one writer per word, with relaxed
-//! stores and no sequence counter. A reader loads the words one at a time, so **the words are not
-//! consistent with each other**: a sum of busy and idle ticks may mix two instants. [`Snapshot`] is
-//! one copy of the page taken once, and it carries that same limit. The design is deliberate. A reader that needs only each word's own value never waits for the
-//! writer, and the page needs no lock a read-only mapping could not take.
-//!
-//! # Layout
-//!
-//! The page is [`PAGE_WORDS`] words of eight bytes: a header line of [`word::LINE_WORDS`] words, then
-//! one such line per possible cpu. The header holds the magic at word 0, the frame size at 1, the
-//! tick rate at 2, and the total and free frame counts at 3 and 4. Words 5 to 7 of the header and
-//! words 6 and 7 of every cpu line are growth slots: the writer writes them zero and a reader
-//! ignores them. Defining one, like any change a reader can see, raises [`VERSION`]'s breaking part
-//! and re-mints [`MAGIC`]'s digit in one change. The page carries no version word: a reader's check
-//! is the magic, whose digit is the breaking part.
-//!
-//! The kernel writes the counters while readers read, so the page has no safe reader over its
-//! bytes: [`Snapshot::read`] and [`atomic_word`] take a pointer to the page's [`PAGE_WORDS`] atomic
-//! words, never an integer address, and [`Snapshot::read_mapped`] reads the page where a parent maps
-//! it.
-//!
-//! # BUGS
-//!
-//! - The words are not consistent with each other, and no sequence counter lets a reader detect
-//!   a torn read.
-//! - Busy time is not split into user and system time.
-//! - A sample's age is bounded by the writer's tick and not by the page: a counter the writer
-//!   publishes once per tick is up to one tick old, and a parked cpu keeps its last sample.
-//! - The line count is fixed at [`PROCESSOR_LINES`]; a machine with more cpus does not fit.
-//! - There is no swap, page-cache or block I/O counter.
-//!
+#![doc = include_str!("lib.md")]
 //! Name: ratified 2026-09-27, for the crate and for "the machine statistics
 //! page". §225 called it the machine memory page; it carries the scheduler's counters too, because
 //! `vmstat` needs them and a second page would be a second grant for one question.
@@ -528,7 +489,7 @@ mod verification {
     /// its word.** Over every page: a refusal exactly when the magic word differs, `OtherVersion`
     /// exactly when only its last byte does, and otherwise each header field and each cpu field
     /// equals its word, with `online` the nonzero test of the first word of the line.
-    /// Falsification: replayable `crates/machine_statistics_contract/falsifications/verification.the_reader_admits_exactly_the_pages_it_names.patch`
+    /// Falsification: replayable `falsifications/verification.the_reader_admits_exactly_the_pages_it_names.patch`
     #[kani::proof]
     #[kani::unwind(10)]
     fn the_reader_admits_exactly_the_pages_it_names() {
@@ -563,7 +524,7 @@ mod verification {
 
     /// **Every accessor of a snapshot of any admitted page returns without panicking**, and the
     /// byte totals saturate where the product would overflow.
-    /// Falsification: replayable `crates/machine_statistics_contract/falsifications/verification.every_reading_is_total_over_an_admitted_page.patch`
+    /// Falsification: replayable `falsifications/verification.every_reading_is_total_over_an_admitted_page.patch`
     #[kani::proof]
     #[kani::unwind(10)]
     fn every_reading_is_total_over_an_admitted_page() {
@@ -579,7 +540,7 @@ mod verification {
 
     /// **A built header followed by zeroes reads back as an empty page**: the frame size and tick
     /// rate it was built with, no online cpu, every total zero.
-    /// Falsification: replayable `crates/machine_statistics_contract/falsifications/verification.a_built_header_reads_back_as_an_empty_page.patch`
+    /// Falsification: replayable `falsifications/verification.a_built_header_reads_back_as_an_empty_page.patch`
     #[kani::proof]
     #[kani::unwind(10)]
     fn a_built_header_reads_back_as_an_empty_page() {

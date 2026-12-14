@@ -1,10 +1,8 @@
 ---
 name: worktree-commits
 description: >-
-  Committing in nife: load before committing, pushing or saving work aside in a lane worktree.
-  Never use git stash (the stash stack is shared machine-wide by every lane), and never rewrite a
-  commit once it is pushed: no reset, rebase, amend or force-push; bring main in with a merge. One
-  purpose per commit, the message says why, commit early and push.
+  Committing in nife. Load before committing, pushing or saving work aside in a lane worktree: never
+  git stash, never rewrite a commit once it is pushed, bring main in with a merge.
 ---
 
 # Commits, and git in a worktree

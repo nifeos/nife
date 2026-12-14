@@ -10,11 +10,15 @@ Expected to fail: the harness's `assert!(next_after(prev, period, now) >= prev +
 `now` in `prev ..= prev + period - 2`, where the function answers `prev + period - 1` and a
 schedule tightens by a nanosecond every time an entry is re-armed.
 
-diff --git a/crates/periodic_deadline/src/lib.rs b/crates/periodic_deadline/src/lib.rs
---- a/crates/periodic_deadline/src/lib.rs
-+++ b/crates/periodic_deadline/src/lib.rs
-@@ -439,3 +439,3 @@ pub const fn next_after(prev: u64, period: u64, now: u64) -> u64 {
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -51,7 +51,7 @@ pub const fn next_after(prev: u64, period: u64, now: u64) -> u64 {
+     if period == 0 {
+         return NEVER;
      }
 -    let first = prev.saturating_add(period);
 +    let first = prev.saturating_add(period - 1);
      if first > now {
+         return first;
+     }

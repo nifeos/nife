@@ -9,7 +9,7 @@ license.workspace = true
 workspace = true
 
 [dependencies]
-moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "a910bfad8d944696e3c938626960923bfa68efa3" }
+moho_abi = { version = "0.1.0-pre.2", git = "https://github.com/nifeos/moho_abi", rev = "0e12eb9723522a22e31bea525afa8da3cdfd6c0c" }
 # The processor-address type `moho_abi::layout` takes and returns.
 memory_address_kinds = { version = "0.1.0-pre.1", git = "https://github.com/partsfoundry/memory_address_kinds", rev = "708ac40ed8bbff77d27d8727938f4d90e5e0404d" }
 caretaker_start_conventions = { version = "0.1.0", path = "../caretaker_start_conventions" }
@@ -19,6 +19,7 @@ caretaker_start_conventions = { version = "0.1.0", path = "../caretaker_start_co
 self_test_contract = { version = "0.1.0", path = "../self_test_contract" }
 # The machine statistics page's address in a child (milestone 126 (the `procps` package), DECISIONS §225 (`free` sees the machine and your share)): one constant
 # the kernel's page and its readers agree on, so this progenitor maps it where they look.
+ledger_page_contract = { version = "0.1.0", path = "../ledger_page_contract" }
 machine_statistics_contract = { version = "0.1.0", path = "../machine_statistics_contract" }
 nifefs = { version = "0.1.0", path = "../nifefs" }
 # The console's kernel-line words (milestone 1180 (the boot takes its lease when it comes)): the
@@ -66,7 +67,7 @@ boot_information_contract = { version = "0.1.0", path = "../boot_information_con
 installed_programs = { version = "0.1.0", path = "../installed_programs" }
 # The package format and the installer's decision on bytes (`package_archive::installable`), for
 # `package install` (milestone 198 rung 3a's installer): the progenitor checks a package against
-# the image's catalogue and takes its program member out. Pure logic, bringing only `measured_boot`.
+# the image's catalog and takes its program member out. Pure logic, bringing only `measured_boot`.
 package_archive = { version = "0.1.0", path = "../package_archive" }
 # What a packaged program's note asks for, as the record's vocabulary (milestone 911 (scripted
 # installs grant only what the owner's approval file allows)): the one reading of the note, shared

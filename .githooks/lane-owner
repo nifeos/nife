@@ -1,0 +1,109 @@
+#!/bin/sh
+# lane-owner HOOK: refuse a commit, merge commit or push in a worktree whose lane another owner holds.
+#
+# Two agents wrote competing commits in one lane, and the collisions happened across machines and
+# between harnesses (ruled 2026-12-13 UTC, nifeos/agent_workflow#22). A rule hook that runs inside
+# one harness sees none of that, so this runs in git itself, for any harness. HOOK (pre-commit,
+# pre-merge-commit, pre-push) only labels the message. It never reads stdin.
+#
+# How it is wired: `git config core.hooksPath .githooks`, and `pre-commit`, `pre-merge-commit` and
+# `pre-push` there call it. The worktree's own `git config --worktree lane.owner` names who the
+# lane was taken for; the lane's open pull request names, on its first line, who holds it now. The
+# line's format is defined in nifeos/agent_workflow, skills/queue/SKILL.md, "The owner line"
+# (https://github.com/nifeos/agent_workflow/blob/main/skills/queue/SKILL.md#the-owner-line), and
+# is not restated here.
+#
+# It allows when:
+#   - `lane.owner` is unset (a person's checkout, every stranger's): nothing further runs, no gh,
+#     no network;
+#   - `gh` is not installed, HEAD is detached, or origin is not a GitHub repository;
+#   - `gh` fails (offline, not logged in);
+#   - no open pull request has the branch, or its first line names no owner, or names `none`, or
+#     names this worktree's `lane.owner`.
+# It refuses, exit 1, when the first line names another owner.
+#
+# GitHub is asked at most once in 300 seconds per worktree and branch: the answer is cached in
+# ${XDG_CACHE_HOME:-$HOME/.cache}/git-lane-owner, one file per worktree and branch, holding
+# `<epoch seconds> <field>`. Only an answer that allows is trusted from the cache.
+#
+# BUGS
+#   - Two processes in one worktree share `lane.owner`, so this cannot tell them apart; the rule
+#     hook and the read-before-edit rule in nifeos/agent_workflow cover that case.
+#   - An owner taken within 300 seconds of a cached allow passes until the entry ages out.
+#   - Offline it allows.
+#   - `--no-verify` skips it.
+#   - `--head` matches by branch name, so a fork's pull request on the same branch name could be
+#     read for this one.
+#
+# Self-test: helpers/lane-owner-selftest.sh, run by script/lint.
+
+hook="${1:-lane-owner}"
+
+owner="$(git config lane.owner 2>/dev/null || true)"
+[ -n "$owner" ] || exit 0
+command -v gh >/dev/null 2>&1 || exit 0
+branch="$(git symbolic-ref --quiet --short HEAD)" || exit 0
+
+url="$(git remote get-url origin 2>/dev/null)" || exit 0
+url="${url%/}"
+url="${url%.git}"
+case "$url" in
+    git@github.com:*) repo="${url#git@github.com:}" ;;
+    ssh://git@github.com/*) repo="${url#ssh://git@github.com/}" ;;
+    https://github.com/*) repo="${url#https://github.com/}" ;;
+    *) exit 0 ;;
+esac
+case "$repo" in
+    */*/*|*[!A-Za-z0-9._/-]*|/*|*/|'') exit 0 ;;
+    */*) ;;
+    *) exit 0 ;;
+esac
+
+# The cache key names the worktree and the branch, so two lanes never read each other's answer.
+now="$(date +%s)"
+top="$(git rev-parse --show-toplevel)"
+key="$(printf '%s\n%s\n' "$top" "$branch" | git hash-object --stdin)"
+cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/git-lane-owner"
+cache="$cache_dir/$key"
+
+# allows FIELD: succeeds when the first line's owner field lets this worktree commit.
+allows() {
+    [ "$1" = - ] || [ "$1" = none ] || [ "$1" = "$owner" ]
+}
+
+if [ -r "$cache" ]; then
+    read -r stamp cached <"$cache" || true
+    case "$stamp" in
+        ''|*[!0-9]*) ;;
+        *)
+            age=$((now - stamp))
+            if [ "$age" -ge 0 ] && [ "$age" -lt 300 ] && [ -n "$cached" ] && allows "$cached"; then
+                exit 0
+            fi ;;
+    esac
+fi
+
+line="$(gh pr list --repo "$repo" --head "$branch" --state open --limit 1 --json body --jq '.[0].body // "" | split("\n")[0]' 2>/dev/null)" || exit 0
+line="${line%"$(printf '\r')"}"
+
+field="$(printf '%s\n' "$line" | sed -n 's/.*\*\*Owner:\*\*[[:space:]]*`\{0,1\}\([^`[:space:]][^`[:space:]]*\).*/\1/p' | sed -n 1p)"
+[ -n "$field" ] || field=-
+
+{
+    mkdir -p "$cache_dir" &&
+        tmp="$(mktemp "$cache_dir/.tmp.XXXXXX")" &&
+        printf '%s %s\n' "$now" "$field" >"$tmp" &&
+        mv "$tmp" "$cache"
+} 2>/dev/null || true
+
+if allows "$field"; then
+    exit 0
+fi
+
+cat >&2 <<MSG
+$hook: refused. The open pull request for $branch names lane owner $field, and this
+  worktree's lane.owner is $owner. Two agents writing one lane make competing commits.
+  Stop and report the owner line; the maintainer or the shepherd releases a lane
+  (nifeos/agent_workflow, skills/queue/SKILL.md, "The owner line").
+MSG
+exit 1

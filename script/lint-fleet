@@ -100,7 +100,7 @@ nife_check_branch_name_shape "$branch" lint || exit 1
 #     the record lived in this tree.
 #
 #     **The lane makes the edit, and this is the one exception to "a developer never edits
-#     design/"** (calef, 2026-08-23; reaffirmed and narrowed 2026-09-01, and now stated in
+#     design/"** (ruled 2026-08-23; reaffirmed and narrowed 2026-09-01, and now stated in
 #     AGENTS.md's developer role rather than only here). The original intent was the reverse: the
 #     lane would report the status and the integrator would land the flip separately. That was
 #     dropped because the check cannot tell who made an edit anyway, and because a status flip in
@@ -197,6 +197,10 @@ python3 "$(dirname "$0")/../helpers/prune_worktrees.py" --selftest >/dev/null
 #     in every worktree, and a push that rewrites a pushed commit is refused. Throwaway repositories.
 "$(dirname "$0")/../helpers/stash-block.sh" --selftest >/dev/null
 "$(dirname "$0")/../helpers/push-rewrite-check.sh" --selftest >/dev/null
+#     Lane worktrees leave .claude/skills/ unchecked-out so the skill listing holds nife's skills once
+#     (helpers/sparse-skills.sh, name provisional; nifeos/agent_workflow#40), and the agents-index
+#     check reads the index there. Throwaway repositories and worktrees.
+"$(dirname "$0")/../helpers/sparse-skills.sh" --selftest >/dev/null
 
 #     The queued-branch push refusal (provisional milestone name: refuse a push to a queued branch;
 #     helpers/push-queued-check.sh, called from .githooks/pre-push): queued refuses, not queued
@@ -279,7 +283,7 @@ helpers/trunk-health-due-selftest.sh >/dev/null
 python3 helpers/repeat_issue.py --selftest >/dev/null
 
 echo "==> a shell trap on HUP, INT or TERM exits"
-python3 helpers/signal_traps.py --selftest
-python3 helpers/signal_traps.py
+python3 vendor/crate-workflows/helpers/signal_traps.py --selftest
+git ls-files -z -- ':(exclude)vendor/' | xargs -0 python3 vendor/crate-workflows/helpers/signal_traps.py
 
 echo "lint-fleet: all 29 checks of the fleet tooling passed"

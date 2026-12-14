@@ -15,10 +15,10 @@ Expected to fail: `assert!(!Sv39::is_block(Sv39::table_entry(physical_address)))
 zero in R/W/X is what marks it a pointer. This patch is the proof that the comment is enforced
 rather than merely written.
 
-diff --git a/crates/page_tables/src/sv39.rs b/crates/page_tables/src/sv39.rs
---- a/crates/page_tables/src/sv39.rs
-+++ b/crates/page_tables/src/sv39.rs
-@@ -83,7 +83,7 @@ impl PageFormat for Sv39 {
+diff --git a/src/sv39.rs b/src/sv39.rs
+--- a/src/sv39.rs
++++ b/src/sv39.rs
+@@ -94,7 +94,7 @@ impl PageFormat for Sv39 {
  
      fn table_entry(physical_address: u64, _level: usize) -> u64 {
          // A pointer PTE: PPN plus V, and R=W=X=0 (that zero is what marks it a pointer, not a leaf).

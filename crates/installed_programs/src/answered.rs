@@ -1,9 +1,7 @@
-//! **How the answer was given**: the `answered` line of a generation, written beside the grant
-//! record, never inside it (milestone 911 (scripted installs grant only what the owner's approval
-//! file allows)). The record says what the owner granted; this line says who answered: the owner's
-//! console, or an approval file by name and digest. It is one line per generation, after the
-//! grant lines, and it is the audit answer to "who allowed this?" that still lets two equal
-//! grants look the same to anything that compares them.
+//! **How the answer was given**: the `answered` line of a generation (milestone 911 (scripted
+//! installs grant only what the owner's approval file allows)). It says who answered: the owner's
+//! console, or an approval file by name and digest. It is one line per generation, after the rows
+//! and pointers, and it is the audit answer to "who allowed this?".
 //!
 //! Name: provisional, minted 2026-10-28 (UTC) by milestone/911-scripted-installs-approval-file.
 
@@ -99,23 +97,6 @@ pub(super) fn parse<'a>(mut words: impl Iterator<Item = &'a str>) -> Result<Answ
     }
 }
 
-/// **The grant record of `table`**: its grant lines' text, in the table's order. What milestone
-/// 911's Done-when row 4 compares across the paths: for the same grants, this text is
-/// byte-identical however the answer was given.
-///
-/// Name: provisional, minted 2026-10-28 (UTC) by milestone/911-scripted-installs-approval-file.
-pub fn record(table: &str) -> impl Iterator<Item = &str> {
-    table.lines().filter(|line| line.starts_with("grant "))
-}
-
-/// **Whether two tables' records are byte-identical**: the property milestone 911 holds between
-/// an interactive yes and a scripted install for the same grants.
-///
-/// Name: provisional, minted 2026-10-28 (UTC) by milestone/911-scripted-installs-approval-file.
-pub fn records_agree(a: &str, b: &str) -> bool {
-    record(a).eq(record(b))
-}
-
 /// **The table's `answered` line**, or `None` for a generation that records no answer: what the
 /// audit question ("who allowed this?") reads. Two of them are no single answer, as two default
 /// pointers for one program are none, and either table is refused.
@@ -137,7 +118,7 @@ pub fn answered(table: &str) -> Result<Option<Answered<'_>>, Error> {
                 found = Some(a);
             }
             Line::Malformed => return Err(Error::Malformed),
-            Line::Row { .. } | Line::Pointer { .. } | Line::Grant(_) => {}
+            Line::Row { .. } | Line::Pointer { .. } | Line::Grant => {}
         }
     }
     Ok(found)

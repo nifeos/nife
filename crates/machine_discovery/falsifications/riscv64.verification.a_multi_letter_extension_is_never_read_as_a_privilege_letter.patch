@@ -20,10 +20,10 @@ mode, on the machine where that already happened once.
 Expected to fail: the `assert_eq!` that appending `_sstc` changes nothing, on a run
 spelling `u` and no `s`.
 
-diff --git a/crates/machine_discovery/src/riscv64.rs b/crates/machine_discovery/src/riscv64.rs
---- a/crates/machine_discovery/src/riscv64.rs
-+++ b/crates/machine_discovery/src/riscv64.rs
-@@ -841,10 +841,7 @@ fn strip_base_prefix(value: &[u8]) -> &[u8] {
+diff --git a/src/riscv64.rs b/src/riscv64.rs
+--- a/src/riscv64.rs
++++ b/src/riscv64.rs
+@@ -847,10 +847,7 @@ fn strip_base_prefix(value: &[u8]) -> &[u8] {
  /// Only the run before the first `_` is scanned, so `_sstc` never reads as a bare `s`. See
  /// `nifeos/record:notes/visionfive2/hart-roster-stops.md`.
  pub fn supervisor_mode_claim(value: &[u8]) -> Option<bool> {

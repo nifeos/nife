@@ -602,7 +602,7 @@ mod proofs {
     /// raises another device's interrupt or none; no QEMU test sees a device id or LPI wide
     /// enough to show it. Assumes a 256-byte-aligned table below 2^52, which a page frame is.
     ///
-    /// Falsification: replayable `kernel/falsifications/drivers.interrupt_translation_service.proofs.every_command_names_exactly_what_it_was_given.patch`
+    /// Falsification: replayable `falsifications/drivers.interrupt_translation_service.proofs.every_command_names_exactly_what_it_was_given.patch`
     #[kani::proof]
     fn every_command_names_exactly_what_it_was_given() {
         let device: u32 = kani::any();
@@ -646,7 +646,7 @@ mod proofs {
     /// did not mean to give; one claiming more entries than its pages hold lets the ITS write
     /// past it.
     ///
-    /// Falsification: replayable `kernel/falsifications/drivers.interrupt_translation_service.proofs.a_flat_table_fits_its_pages_and_its_ceiling.patch`
+    /// Falsification: replayable `falsifications/drivers.interrupt_translation_service.proofs.a_flat_table_fits_its_pages_and_its_ceiling.patch`
     #[kani::proof]
     fn a_flat_table_fits_its_pages_and_its_ceiling() {
         let entry_size_bytes: u64 = kani::any();

@@ -88,9 +88,9 @@ SELF = 'helpers/house_style.py'
 # The counts on 2026-10-06, and since lowered by each sweep batch's `--bank`. Never raise one by
 # hand: a new British form or imperial unit is fixed, not admitted.
 CEILINGS = {
-    'british-markdown': 199,
-    'british-other': 1_812,
-    'imperial': 4,
+    'british-markdown': 0,
+    'british-other': 644,
+    'imperial': 0,
 }
 
 # --- what is out of scope -----------------------------------------------------------------------
@@ -469,7 +469,7 @@ def selftest():
         ('a.md', 'A grey whilst it is spelt.', {'british-markdown': 3}),
         ('a_colour.md', 'Nothing here.', {'british-markdown': 1}),
         ('a.md', 'It sat three feet from the switch, and 1.5 ft of cable.', {'imperial': 2}),
-        # calef, 2026-10-06 (UTC): "foot gun isn't imperial". `a` reads as a quantity, so this is
+        # Ruled 2026-10-06 (UTC): a foot gun is not an imperial measure. `a` reads as a quantity, so this is
         # the case the `guns?` lookahead exists for, hyphenated or not.
         ('a.md', 'It is a foot gun, a foot-gun, under the caller\'s feet, on small feet.', {}),
         ('a.md', 'A 3.5-inch drive bay in a 19-inch rack and a 3.5" drive.', {}),

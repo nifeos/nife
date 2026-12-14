@@ -107,7 +107,7 @@ PROVIDED = {
     'capability_manifest_note', 'moho_abi::counter_frequency', 'moho_abi::current_cpu',
     'moho_abi::environment', 'moho_abi::grant', 'moho_abi::program_argument', 'moho_abi::program_start',
     'moho_abi::interfaces_note', 'base_digest_contract', 'startup_page_contract',
-    'boot_information_contract',
+    'boot_information_contract', 'ledger_page_contract',
 }
 RETIRED_LIST = re.compile(r'\bconst RETIRED\s*:\s*\[u64;\s*\d+\]\s*=\s*\[([^\]]*)\]')
 
@@ -132,7 +132,6 @@ PENDING: set[str] = set()
 # crate and the row names the module.
 FOLDED = {
     'moho_abi::interfaces_note': 'interfaces_note',
-    'moho_abi::jh7110_clock_and_reset': 'jh7110_clock_and_reset_contract',
     'moho_abi::program_start': 'user_mode_runtime',
 }
 
@@ -146,6 +145,8 @@ NOT_A_FORMAT = {
     'domain_name_stub_resolver': 'RFC 1035, a format nife does not own, exchanged with name servers',
     'byte_glob': 'a pattern matcher on two byte strings, with no peer',
     'grant_plan': 'the shell\'s command-line planner; the format it plans to is moho_abi::grant\'s',
+    'program_table':
+        'nife\'s own side of the grant vocabulary and the spawn protocol\'s words, whose layouts the progenitor and the shell share; no peer reads them from outside nife',
     'moho_partition_types': 'a name for each partition type, for a host tool to print; the values are moho_abi::partition_type\'s',
     'globally_unique_id_partition_table':
         'UEFI\'s on-disk table, whose revision the header carries; nife does not own the format',

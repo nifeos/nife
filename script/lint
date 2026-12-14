@@ -15,7 +15,7 @@
 # first; `script/lint --section <id|name>` runs one section by its `# lint-id:` slug or exact name;
 # `script/lint --no-cargo` is the pre-push hook's set; `script/lint --clippy` stops after the last
 # clippy section; `script/lint --list` names every section. Sections run side by side, up to NIFE_LINT_JOBS at once (a quarter of
-# the cores, at most 8; 1 gives the old one-at-a-time loop). A section opts into the scheduler
+# the cores, at most 16; 1 gives the old one-at-a-time loop). A section opts into the scheduler
 # with comment lines (`# lint-lane:`, `# lint-waits-for:`, `# lint-target-dir:`, `# lint-quick`)
 # that helpers/lint-no-cargo.awk reads and helpers/lint-sections.sh's header explains. Every
 # section runs and the verdict is the same at any job count. Every section also carries
@@ -54,6 +54,15 @@ cd "$(dirname "$0")/.."
 
 # Read by more than one section, so it is set here: each section runs in a shell of its own.
 lint_root="$(git rev-parse --show-toplevel)"
+
+# The documents the prose rules read (§212 and §213), NUL-separated: the list is helpers/prose_ratchet.py's
+# own documents(), so the scope has one source. Read by the prose section and the ratchet section.
+# The new checks read tracked files, crate-workflows' convention, so a lane's file is judged once it
+# is committed. `--documents`, `--appendices` and typos_counts.py read the working tree, so they
+# also see an untracked file.
+prose_documents() {
+    python3 helpers/prose_ratchet.py --documents
+}
 
 # The host pass excludes every crate that cannot compile for the host: `user_mode_runtime` (the EL0 system call
 # runtime, inline `asm!` naming architecture registers) and everything that depends on it.
@@ -200,6 +209,9 @@ done
 # (the tree's gates stop depending on the fleet tooling), provisional): a throwaway repository, the
 # real hook, stubbed gates and a `gh` that fails if called. helpers/pre-push-selftest.sh says more.
 helpers/pre-push-selftest.sh >/dev/null
+# A process that has exited and waits to be reaped is not one left running (#4886); five
+# selftests ask helpers/live-process.sh. helpers/live-process-selftest.sh says more.
+helpers/live-process-selftest.sh >/dev/null
 # The hook's lint skip, proved at the hook: a marker skips a run it saw pass, every changed input
 # runs again, and every failure to key or record lands on a run (no cargo; the stubs are shells).
 # helpers/pre-push-lint-cache-selftest.sh says more.
@@ -217,6 +229,21 @@ echo "==> the commit-msg hook (an agent's commit carries a Co-Authored-By traile
     exit 1
 }
 helpers/commit-msg-selftest.sh >/dev/null
+
+echo "==> the lane-owner git hooks (a commit or push under another lane owner is refused)"
+# lint-scope: code
+# nifeos/agent_workflow#22 (ruled 2026-12-13 UTC): `.githooks/pre-commit`, `pre-merge-commit` and
+# `pre-push` refuse a commit or push in a worktree whose lane's pull request names another owner,
+# through `.githooks/lane-owner`. A hook that is deleted or loses its executable bit stops gating
+# with no signal, so the absence of any of them fails here, and the behavior is proved against a
+# scratch repository with a stub `gh` (no cargo, no network). helpers/lane-owner-selftest.sh says more.
+for lane_owner_hook in lane-owner pre-commit pre-merge-commit; do
+    [ -x "$lint_root/.githooks/$lane_owner_hook" ] || {
+        echo "lint: .githooks/$lane_owner_hook is missing or not executable, so a commit under another lane owner is no longer refused" >&2
+        exit 1
+    }
+done
+helpers/lane-owner-selftest.sh .githooks >/dev/null
 
 # The partition `--no-cargo` relies on, proved against fixtures (no tree, no cargo).
 helpers/lint-no-cargo-selftest.sh >/dev/null
@@ -441,7 +468,7 @@ python3 helpers/clippy_record.py crates/domain_name_resolution_contract/fuzz/cli
 # runs only when someone runs the proofs, which is ~20 minutes and therefore rarely; this runs on
 # every pull request for about a second.
 #
-# The price is the shim in helpers/kani-lint-shim/, because the harnesses are written against Kani's
+# The price is the shim in vendor/crate-workflows/helpers/kani-lint-shim/, because the harnesses are written against Kani's
 # intrinsics and a plain `--cfg kani` cannot compile them. Two crates, since an attribute macro can
 # only come from a proc-macro crate; read that directory for what the shim does and does not promise.
 # A clean pass here is not a proof, and `script/verify` remains the thing that proves.
@@ -452,11 +479,11 @@ echo "==> clippy: the Kani proof harnesses (--cfg kani)"
 shim=target/kani-lint-shim
 mkdir -p "$shim"
 attrs=$(rustc --print file-names --crate-type proc-macro --crate-name kani_attributes \
-    helpers/kani-lint-shim/kani_attributes.rs)
+    vendor/crate-workflows/helpers/kani-lint-shim/kani_attributes.rs)
 rustc --edition 2024 --crate-type proc-macro --crate-name kani_attributes \
-    helpers/kani-lint-shim/kani_attributes.rs --out-dir "$shim"
+    vendor/crate-workflows/helpers/kani-lint-shim/kani_attributes.rs --out-dir "$shim"
 rustc --edition 2024 --crate-type lib --crate-name kani \
-    helpers/kani-lint-shim/kani.rs --extern kani_attributes="$shim/$attrs" --out-dir "$shim"
+    vendor/crate-workflows/helpers/kani-lint-shim/kani.rs --extern kani_attributes="$shim/$attrs" --out-dir "$shim"
 # Same package selection as the host pass above, derived the same way
 # (helpers/host-excluded-crates.sh). `--all-targets` because a harness crate's
 # `cfg(test)` build compiles the harnesses too, and the two configurations are not the same
@@ -1366,14 +1393,23 @@ PYEOF
 # riscv one would have been split the moment it grew a second condition.
 echo "==> module-wide dead-code suppression"
 # lint-scope: code
-# One interpreter reads every tracked .rs file (helpers/dead_code_suppression.py; it had been one
+# One interpreter reads every tracked .rs file (vendor/crate-workflows/helpers/dead_code_suppression.py; it had been one
 # awk per file). It exits 1 with the hits, 3 when it read no .rs files at all, and carries the
 # exemption for an attribute whose whole list is `unused_crate_dependencies`: that lint is about the
 # manifest, fires per target, and a bin target can only silence it crate-wide (milestone 609 (the
 # system tests leave the kernel crate)).
-python3 helpers/dead_code_suppression.py --selftest >/dev/null
+python3 vendor/crate-workflows/helpers/dead_code_suppression.py --selftest >/dev/null
+# nife's files: every tracked .rs file outside vendor/ and patches/. They are passed as arguments,
+# one per line, so the engine's own exit status (1 for a hit, 3 for no file) reaches the test below.
+rs_files="$(git -c core.quotePath=false ls-files -- '*.rs' ':(exclude)vendor/' ':(exclude)patches/')"
 status=0
-found=$(python3 helpers/dead_code_suppression.py) || status=$?
+old_ifs=$IFS
+IFS='
+'
+set -f
+found=$(python3 vendor/crate-workflows/helpers/dead_code_suppression.py $rs_files) || status=$?
+set +f
+IFS=$old_ifs
 if [ "$status" -eq 3 ]; then
     echo "lint: the dead-code sweep read no .rs files at all, so it judged nothing" >&2
     echo "(milestone 401). Either the filters above are wrong or this is not the repository." >&2
@@ -2444,7 +2480,7 @@ HARNESS = re.compile(r'^[ \t]*#\[kani::proof\b.*\][ \t]*$', re.M)
 # are separate `python3` heredocs in a shell script, so there is no scope they could share. A new
 # entry should be argued for rather than added, and it belongs in both.
 _HARNESS_EXEMPT = {
-    'helpers/kani-lint-shim/kani_attributes.rs',
+    'vendor/crate-workflows/helpers/kani-lint-shim/kani_attributes.rs',
     'vendor/redoxfs/src/node.rs',
 }
 
@@ -2462,7 +2498,7 @@ def _harness_hits():
     scope somebody last checked.
 
     The package list comes from the same `cargo metadata` walk this file's verify-table check uses,
-    with its EXEMPT set doing the work it already does: the `helpers/kani-lint-shim` source and
+    with its EXEMPT set doing the work it already does: the `vendor/crate-workflows/helpers/kani-lint-shim` source and
     `vendor/redoxfs` carry harnesses this suite has never run, and counting them would make the
     number describe a suite nobody executes.
     """
@@ -2599,9 +2635,9 @@ def _security_audits():
     return len(re.findall(r'^\| \d{4}-\d\d-\d\d \| security \|.*\]\(', text, re.M))
 
 
-# The unsafe census (milestone 134), raised by calef on 2026-08-18 as one question: "how much
-# unsafe code is there in a code base, and is that something we should be monitoring and driving in
-# a particular direction over time?" A standalone census would have answered it with another
+# The unsafe census (milestone 134 (the register of measures: every number this kernel owes itself)), raised on 2026-08-18 as one question: how much
+# unsafe code is there in a code base, and is that something to monitor and drive in
+# a particular direction over time. A standalone census would have answered it with another
 # one-time number nobody re-takes, which is the failure this milestone exists to fix, so it is a
 # derivation here instead. See nifeos/record:notes/register-of-measures.md and nifeos/record:notes/unsafe-obligations.md.
 #
@@ -3272,6 +3308,18 @@ echo "==> every Kani harness carries a falsification record"
 # first: a green `--check` looks the same whether the ratchet works or matches nothing.
 "$(dirname "$0")/falsifications" --selftest
 "$(dirname "$0")/falsifications" --check
+#    **The Kani records are read a second time by crate-workflows' falsification engine**
+#    (nifeos/record#609, F5), package by package: a record names its patch from its crate, every
+#    harness carries a record, and each patch applies with no offset and no fuzz
+#    (`--exact-patches`). The package list is derived (`--kani-manifests`), never written here.
+for manifest in $("$(dirname "$0")/falsifications" --kani-manifests); do
+	python3 "$(dirname "$0")/../vendor/crate-workflows/helpers/falsify.py" --check --exact-patches \
+		--manifest-path "$manifest" >/dev/null || {
+		python3 "$(dirname "$0")/../vendor/crate-workflows/helpers/falsify.py" --check --exact-patches \
+			--manifest-path "$manifest"
+		exit 1
+	}
+done
 
 #    **And the stranger test's run record, for the same reason and with the same split**
 #    (milestone 117, 2026-08-18). `script/stranger-test --due` is the tripwire and lives in its own
@@ -3407,10 +3455,10 @@ echo "tracked-but-ignored files: none"
 #     changes nothing is wrong in any repository, queue or none.
 echo "==> the empty-diff check"
 # lint-scope: code
-#     The empty-diff check (milestone 627 (a pull request that changes nothing does not merge), provisional number; helpers/empty-diff-check.sh): a merge
+#     The empty-diff check (milestone 627 (a pull request that changes nothing does not merge), provisional number; vendor/crate-workflows/helpers/empty-diff-check.sh): a merge
 #     whose tree equals its first parent's. Fixtures in throwaway repositories, the failing cases
 #     first-class, because a gate's green looks the same as a gate that cannot fire.
-"$(dirname "$0")/../helpers/empty-diff-selftest.sh"
+sh "$(dirname "$0")/../vendor/crate-workflows/helpers/empty-diff-selftest.sh"
 
 # 12b. **A workflow step that swallows its failure says where the failure goes** (milestone 641 (a
 #     mechanism that reports clean says over how many units, and zero is loud), provisional;
@@ -3569,6 +3617,9 @@ KDEPEOF
 #     finding; an entry that stops being an orphan fails too.
 echo "==> every .rs file under a crate is declared by a module tree"
 # lint-scope: code
+# nifeos/record#609 F6 (ruled 2026-12-13 UTC) leaves this check in nife: crate-workflows' orphan_modules.py
+# never judges tests/, benches/, examples/, build.rs or include! files, which this one judges (67 files).
+# nife switches when partsfoundry/crate-workflows#216 lands.
 python3 "$(dirname "$0")/../helpers/orphan_rust.py" --selftest
 python3 "$(dirname "$0")/../helpers/orphan_rust.py"
 
@@ -3649,20 +3700,17 @@ echo "==> the prose ratchet (§212 words, §213 sentences, bold and passives)"
 # Milestone 586 (a prose ratchet in lint). §212 (a prose budget) and §213 (writing standards) were
 # ratified on 2026-09-23 with a ratchet as their enforcement and no gate built, and on 2026-09-24 the
 # word cap slipped twice in one day because nothing checked it: one lane moved facts into eight
-# notes already over the cap and every one of them grew. The measuring, the passive baseline and the orphan
-# check live in helpers/prose_ratchet.py, whose header is the manual. The document scope there is
-# shared with script/metrics' passive-voice chart, so the gate and the chart judge the same
-# files; the word count is `budget_words` (calef's ruling of 2026-10-13 UTC).
-#
-# A document over a word, sentence or bold limit fails, unless it carries a marked exception with a
-# date and a reason. Those three measures have no baseline: it was emptied and removed.
-#
-# §213 rule 6 (milestone 952 (a passive-voice ratchet in lint), calef 2026-10-25 UTC) rides the same pass: helpers/passive_voice.py
-# counts passives, and a document over 2 per 1,000 prose words passes only while
-# lint/passive-baseline.tsv holds it and its count has not risen there or since the merge base. When a
-# document improves, `python3 helpers/prose_ratchet.py --bank` lowers its row.
+# notes already over the cap and every one of them grew.
+# Since nifeos/record#609 F6 D (ruled 2026-12-13 UTC) crate-workflows' prose_caps.py holds the limits
+# as a fixed check over prose_documents (the preamble's list): 3,000 words (§212), a median
+# sentence of 20 and a longest of 40 (§213 rules 1 and 2) and 4 bold spans per 1,000 words (§213
+# rule 3), with no exception marker (F6.1, F6.2, F6.6, F6.7). The passives (§213 rule 6, milestone
+# 952) are held in the ratchet section below.
+# The appendix links stay in helpers/prose_ratchet.py: crate-workflows has no such check (§212: an
+# unlinked appendix is a lost document), so `--appendices` runs its orphan check alone.
 python3 helpers/prose_ratchet.py --selftest
-python3 helpers/prose_ratchet.py --check
+python3 helpers/prose_ratchet.py --appendices
+prose_documents | xargs -0 python3 vendor/crate-workflows/helpers/prose_caps.py
 echo "==> the removed-files index (lint/removed.tsv: each path absent, each sha real, no retired number returns)"
 # lint-scope: both
 # lint-quick
@@ -3679,11 +3727,13 @@ echo "==> the file-length ratchet (§266's 2,000-line ceiling on Rust files)"
 # (b) for the gate's matching rule, since replaced by no list at all: every file meets the ceiling. Nothing in
 # script/lint read a source file's length before this; the share of Rust lines in files over 2,000
 # sat between 17% and 24% for two months while the tree tripled, because a file got split only when
-# somebody noticed, which is rung zero. The rules, the baseline format and the failure messages
-# live in helpers/file_length_ratchet.py, whose header is the manual, as the prose check's is.
-# No file is over the ceiling, and none is exempt.
-python3 helpers/file_length_ratchet.py --selftest
-python3 helpers/file_length_ratchet.py --check
+# somebody noticed, which is rung zero.
+# §266 (a Rust source file stays under 2,000 lines), measured as wc -l measures, by crate-workflows'
+# vendored engine. nife judges every tracked or untracked .rs file outside vendor/; a list that
+# comes out empty fails, because the engine refuses to judge nothing.
+rs_files="$(git ls-files --cached --others --exclude-standard -- '*.rs' ':(exclude)vendor/' |
+    while IFS= read -r p; do [ -e "$p" ] && printf '%s\n' "$p"; done)"
+printf '%s\n' "$rs_files" | tr '\n' '\0' | xargs -0 python3 vendor/crate-workflows/helpers/file_length.py
 echo "==> the module-block ratchet (every module, document and pub item carries a Name: block; the unblocked list only shrinks)"
 # lint-scope: both
 # lint-quick
@@ -3727,7 +3777,15 @@ echo "==> the lint ratchet (the clippy sections' saved diagnostics, judged; no c
 # needs-cargo-output: judges target/lint-clippy, which the clippy sections above write
 # lint-waits-for: host,aarch64,x86_64,x86_64_user,riscv64,redoxfs_host,glyph_atlas_generator,redoxfs_server,fuzz
 python3 helpers/lint_ratchet.py --check target/lint-clippy
-echo "==> the comment-block ratchet (calef's 40-line cap on a comment block, 2026-10-07; per-directory caps and in-body ceilings, milestone 929)"
+echo "==> function length (§283: 100 code lines, no function exempt)"
+# lint-scope: code
+# §283 (a function is held to 100 code lines by a lint ratchet), calef 2026-10-09 UTC, milestone 888.
+# Since nifeos/record#609 F6 D (ruled 2026-12-13 UTC) crate-workflows' function_length.py decides: it
+# counts a function's code lines as clippy's `too_many_lines` does, from the text, over every tracked
+# .rs file outside vendor/, with no exemption. helpers/lint_ratchet.py and its clippy diagnostics stay
+# as the cross-check in the section above.
+git ls-files -z -- '*.rs' ':(exclude)vendor/' | xargs -0 python3 vendor/crate-workflows/helpers/function_length.py
+echo "==> the comment-block caps (calef's 40-line cap on a comment block, 2026-10-07; 20 lines under kernel/, milestone 929)"
 # lint-scope: code
 # Milestone 860 (comments state the constraint as it is now). calef ruled the ruling on 2026-10-07
 # (UTC), deciding fork (c) of nifeos/record:notes/comment-cost-2026-10-07.md (PR #1800), recorded as §267 (a
@@ -3736,17 +3794,16 @@ echo "==> the comment-block ratchet (calef's 40-line cap on a comment block, 202
 # nifeos/record:design/decisions/ cited by §N, and a cap of about 40 lines per comment block is held by a ratchet
 # that only falls. The cost the note measured is not the median two-line comment (a uniform sample
 # kept 80% of blocks as written) but the long tail: blocks over 40 lines hold a fifth of all comment
-# lines, 2.5 million tokens of comment in a 4.3 million token tree. The block definition (a run of
-# adjacent comment lines of one kind), the rules, the ceiling-not-exact-match argument and the
-# failure messages live in helpers/comment_block_ratchet.py, whose header is the manual, as the
-# other two ratchets' are. Its lexer is adapted from the note's own, so the gate and the
-# measurement read the same tree. The blocks over their directory's cap are held one row each in
-# lint/comment-block-baseline.tsv; they may only shrink, swept a milestone's worth at a time, and
-# an unlisted block meets the cap outright. Milestone 929 (comments across
-# first-party Rust) steps each directory's cap from 40 to 20 to 10 and holds its in-body comment
-# lines to a ceiling, in the same file.
-python3 helpers/comment_block_ratchet.py --selftest
-python3 helpers/comment_block_ratchet.py --check
+# lines, 2.5 million tokens of comment in a 4.3 million token tree. Milestone 929 (comments across
+# first-party Rust) stepped the cap under kernel/ from 40 to 20.
+# Since nifeos/record#609 F6 D (ruled 2026-12-13 UTC) crate-workflows' comment_blocks.py holds both
+# caps as fixed checks at 0, with no baseline: 20 lines under kernel/ and 40 everywhere else outside
+# vendor/. The in-body comment lines (milestone 929) are counted by in_body_comments.py into the
+# ratchet section below. A block over its cap only because of `SAFETY:` lines or a `Name:`
+# paragraph is counted here, as crate-workflows counts it.
+git ls-files -z -- 'kernel/*.rs' | xargs -0 python3 vendor/crate-workflows/helpers/comment_blocks.py --limit 20
+git ls-files -z -- '*.rs' ':(exclude)vendor/' ':(exclude)kernel/' |
+    xargs -0 python3 vendor/crate-workflows/helpers/comment_blocks.py
 echo "==> the parent-index check (§282: when a file is split, the parent becomes an index)"
 # lint-scope: code
 # lint-quick
@@ -3763,21 +3820,60 @@ python3 helpers/parent_index.py --check
 echo "==> American spelling and metric units (calef, 2026-10-06)"
 # lint-scope: both
 # calef ruled on 2026-10-06 (UTC) that the tree's prose and names use American spelling and its
-# measurements are metric. On that day the tree held about 3,900 British forms, so this is a
-# ratchet and not a cliff: helpers/house_style.py counts British spellings (typos' en-us locale,
-# plus a short list it misses) and imperial quantities, fails a count above its ceiling, and fails a
-# branch that adds any net of either against its merge base. A sweep in batches drives both counts
-# to zero, each batch lowering the ceilings with `--bank`; at zero, `locale = "en-us"` in
-# _typos.toml replaces the spelling half outright. Quotations on a `>` line, external names,
-# URLs, data files and product designations such as a 19-inch rack are permanent exclusions,
-# listed in the helper's header. Fixtures first, so a green check is not a counter matching nothing.
-python3 helpers/house_style.py --selftest
-python3 helpers/house_style.py --check
+# measurements are metric. On that day the tree held about 3,900 British forms and 5 imperial
+# quantities, so the check was a ratchet and not a cliff.
+# Since nifeos/record#609 F6 D (ruled 2026-12-13 UTC) this section holds the three paid debts at 0
+# with crate-workflows' fixed checks: typos_gate.sh at the en-us locale over the tracked Markdown
+# files (F6.4), british_spelling.py over the Rust names (F6.3) and imperial_units.py over every
+# tracked text file that is not vendored or generated (F6.5). The British forms outside Markdown
+# are counted by typos_counts.py in the ratchet section below. Markdown has no quotation exemption
+# (record#609 F6.4); a name that must keep its British spelling is listed in `_typos.toml`.
+# The pathspec carries the exclusions, because a path given to typos by name bypasses extend-exclude.
+git ls-files -z -- '*.md' ':(exclude)vendor/' ':(exclude)patches/' |
+    xargs -0 sh vendor/crate-workflows/helpers/typos_gate.sh .
+git ls-files -z -- '*.rs' ':(exclude)vendor/' | xargs -0 python3 vendor/crate-workflows/helpers/british_spelling.py
+symlinks="$(mktemp "${TMPDIR:-/tmp}/lint-symlinks.XXXXXX")"
+trap 'rm -f "$symlinks"' EXIT
+git ls-files -s | awk '$1 == "120000" { sub(/^[^\t]*\t/, ""); print }' | sort >"$symlinks"
+git grep -Il '' -- . ':(exclude)vendor/' ':(exclude)patches/' ':(exclude)target/' \
+    ':(exclude)helpers/house_style.py' ':(exclude)*.lock' ':(exclude)*.csv' ':(exclude)*.tsv' \
+    ':(exclude)*.svg' ':(exclude)*.rec' ':(exclude)*.expected.txt' ':(exclude)bench/**/*.log' |
+    sort | comm -23 - "$symlinks" | tr '\n' '\0' |
+    xargs -0 python3 vendor/crate-workflows/helpers/imperial_units.py
+echo "==> the ratchet (counts that only fall: passives, spelling outside Markdown, in-body comments)"
+# lint-scope: both
+# lint-quick
+# nifeos/record#609 F6 D (ruled 2026-12-13 UTC): a small debt is paid to zero and held by a fixed
+# check, and a large one opts into crate-workflows' ratchet.py, with one baseline, lint/ratchet.tsv.
+# Three counters feed it. passive_voice.py --counts reads the documents of prose_documents (§213
+# rule 6, milestone 952 (a passive-voice ratchet in lint), at most 2 passives per 1,000 prose words); typos_counts.py reads the
+# tree's spelling (F6.3, A) and the lines for Markdown are dropped, because typos_gate.sh holds
+# Markdown at 0; in_body_comments.py counts the comment lines inside function bodies under kernel/
+# (milestone 929). Each row is a ceiling (§266 (a Rust source file stays under 2,000 lines), section 3 (b)):
+# a count above its row fails and one below it passes. Bank a fall in the change that makes it, with
+# `python3 vendor/crate-workflows/helpers/ratchet.py bank --baseline lint/ratchet.tsv`, fed the same
+# counters; a fall left unbanked can be undone.
+# The merge base is taken as the comment-block ratchet took it: `git merge-base HEAD origin/main`,
+# and none when that is empty or is HEAD itself, which skips the rule that no row is added or raised.
+ratchet_counts="$(mktemp "${TMPDIR:-/tmp}/lint-ratchet.XXXXXX")"
+typos_all="$(mktemp "${TMPDIR:-/tmp}/lint-typos.XXXXXX")"
+trap 'rm -f "$ratchet_counts" "$typos_all"' EXIT
+prose_documents | xargs -0 python3 vendor/crate-workflows/helpers/passive_voice.py --counts >"$ratchet_counts"
+python3 vendor/crate-workflows/helpers/typos_counts.py . >"$typos_all"
+awk -F '\t' '$2 !~ /\.md$/' "$typos_all" >>"$ratchet_counts"
+git ls-files -z -- 'kernel/*.rs' |
+    xargs -0 python3 vendor/crate-workflows/helpers/in_body_comments.py kernel/ >>"$ratchet_counts"
+merge_base="$(git merge-base HEAD origin/main 2>/dev/null || true)"
+if [ -n "$merge_base" ] && [ "$merge_base" != "$(git rev-parse HEAD)" ]; then
+    python3 vendor/crate-workflows/helpers/ratchet.py check --baseline lint/ratchet.tsv --base "$merge_base" <"$ratchet_counts"
+else
+    python3 vendor/crate-workflows/helpers/ratchet.py check --baseline lint/ratchet.tsv <"$ratchet_counts"
+fi
 echo "==> §298 (a document states what is in force now), calef 2026-10-13"
 # lint-scope: both
 # lint-quick
-# calef ruled on 2026-10-13 (UTC): "We do not need the history in the text. That is what revision
-# control is for." helpers/history_ratchet.py counts the phrases that only a document's own history
+# Ruled 2026-10-13 (UTC): the history stays out of the text, because revision
+# control holds it. helpers/history_ratchet.py counts the phrases that only a document's own history
 # uses (supersede, "used to say", "was ... until" a date, "renamed from", "moved from" a document,
 # a Timeline heading, a history appendix) in Markdown, fails a count over its ceiling, and fails a
 # branch that adds any net against its merge base. Records of an event are out of scope: a
@@ -3876,9 +3972,10 @@ echo "==> the prose-only classifier"
 # lint-scope: code
 python3 helpers/prose_only.py --selftest >/dev/null
 echo "==> CI job wall-time budgets"
+# The three are nife's merge-group workflows; the engine is crate-workflows', vendored.
 # lint-scope: code
-python3 helpers/job-budget.py --selftest >/dev/null
-python3 helpers/job-budget.py lint
+python3 vendor/crate-workflows/helpers/job_budget.py --selftest >/dev/null
+python3 vendor/crate-workflows/helpers/job_budget.py lint .github/workflows/ci.yml .github/workflows/verify.yml .github/workflows/mutation-gate.yml
 # Every `script/ci-build` step in ci.yml runs under helpers/hang_evidence.py and its job uploads
 # what that leaves, so a hung step reports before timeout-minutes discards the job's log
 # (lane ci/hung-shard-leaves-evidence, provisional; #2413 kept no log of its hang).
@@ -3925,16 +4022,16 @@ python3 helpers/observed_failing.py
 # fixtures, with no git and no cargo. The weekly workflow is the only thing that runs the real
 # measurement, so a change to these rules is checked here, where it lands.
 python3 helpers/interface_stability.py --selftest >/dev/null
-# Milestone 740 (the survivors a merged pull request adds are checked against a triage record), the inflow check (helpers/mutation_inflow.py): the key a survivor is
+# Milestone 740 (the survivors a merged pull request adds are checked against a triage record), the inflow check (vendor/crate-workflows/helpers/mutation_ledger.py): the key a survivor is
 # triaged under, what counts as new and as inflow, and that an untriaged one fails, against
 # fixtures with no git and no network. The weekly mutation workflow is the only thing that runs the
 # real check, so a change to these rules is verified here, where it lands.
-python3 helpers/mutation_inflow.py --selftest >/dev/null
+python3 vendor/crate-workflows/helpers/mutation_ledger.py --selftest >/dev/null
 # And every triage row still names a package. A crate renamed without a row in the rename table
 # strands its rows, and the weekly check files their survivors as unattributed instead of failing.
 echo "==> every mutation triage row names a package, through the rename table"
 # lint-scope: both
-python3 helpers/mutation_inflow.py orphans
+python3 vendor/crate-workflows/helpers/mutation_ledger.py orphans --settings notes/project-metrics/mutation-ledger.toml
 # Part 1 of the survivor proposal (a survivor accepted once is not accepted forever): the real-hole
 # count per crate is generated, not counted by hand, so the committed outputs must equal a
 # regeneration from the newest census and the triage file.
@@ -3976,13 +4073,13 @@ script/mutation-census --check-baseline >/dev/null
 # And the record's real-holes column round-trips: the census report is generated, not counted by
 # hand, and part 1 of the survivor proposal reads the trend out of it.
 script/mutation-census --selftest >/dev/null
-# Milestone 924 (provisional): the diff gate (helpers/mutation_diff_gate.py), the rules a
+# Milestone 924 (provisional): the diff gate (vendor/crate-workflows/helpers/mutation_ledger.py), the rules a
 # per-pull-request survivor must meet to merge: equivalent or gap clears, killed never does (the
 # gate just watched the mutant live), a timeout is untriaged the same as a survivor, an
 # incomplete run is exit 2 and the cap always fails. Against fixtures, with no git and no cargo.
 # The gate workflow is the only thing that runs the real decision, so a change to these rules is
 # verified here, where it lands.
-python3 helpers/mutation_diff_gate.py --selftest >/dev/null
+# Its selftest runs with the inflow check's above, in the one vendored module.
 # Part 2 of the survivor proposal (a survivor accepted once is not accepted forever) says
 # script/lint "checks each scoped exclusion" and fails "an entry whose function no longer exists
 # or whose named assertion is gone". helpers/mutation_exclusion_check.py is that check, and the
@@ -4020,14 +4117,14 @@ python3 helpers/mutation_kernel_census.py --selftest >/dev/null
 # The merge-base resolution stays here, on purpose (milestone 889 kept this edge): ci.yml, verify.yml
 # and codeql.yml scope their prose-only skip with it, which is class-1 CI plumbing. The architect
 # label reading the same helper is a fleet item reading a tree one, the direction that needs no cut.
-# helpers/scope-merge-base.sh takes the merge base of HEAD against the base branch's CURRENT tip
+# vendor/crate-workflows/helpers/scope-merge-base.sh takes the merge base of HEAD against the base branch's CURRENT tip
 # rather than trusting the event payload's own base.sha, which goes stale the moment an unrelated
 # pull request merges into the base branch without a push to this one (#1416's false `dependency`
 # flag for #1405's toml addition). This selftest builds a throwaway repo under mktemp to reproduce
 # that exact shape, cheap enough (one `git init`, five commits) to run on every invocation here.
 echo "==> the shared scope/architect-label merge-base resolution"
 # lint-scope: code
-helpers/scope-merge-base-selftest.sh >/dev/null
+sh vendor/crate-workflows/helpers/scope-merge-base-selftest.sh >/dev/null
 
 # The heavy gates run only in the merge queue (provisional, ruled 2026-11-03 UTC): the draft gates of
 # ci.yml and verify.yml ask helpers/full_ci.py whether a run takes them. Its rules are fixtures here,
@@ -4092,13 +4189,13 @@ echo "==> em-dashes"
 # can be self-consistent without an exemption, and an exemption would be a hole someone later widens.
 #
 # **A blockquote line is quoted material, not the author's prose, and the rule does not reach it**
-# (calef, 2026-09-22: *"Quotes violating our style rules is acceptable. But not our own prose."*).
+# (ruled 2026-09-22: a quotation that violates the style rules is acceptable, and the tree's own prose is not).
 # This is a statement about what the rule was always for rather than a hole in it. The rule exists
 # so prose here reads as a person wrote it, and a quotation is by definition not the quoter's
 # writing; a tree that cannot reproduce a source's punctuation has to paraphrase it, and
 # paraphrasing a quotation is the failure this tree fears most. It is deliberately NOT an exemption
 # for any file, directory or corpus: a lane proposed exactly that, one exclusion per gate for the
-# review transcripts it had gathered, and calef refused it (*"I don't want to change the style rules"*)
+# review transcripts it had gathered, and the ruling refused it, since the style rules do not change,
 # because a rule with an exception per corpus is a list. This clause has no corpus in it and applies
 # to every file forever.
 #
@@ -4737,7 +4834,7 @@ for p, rel in proved_packages(root, meta):
 # harness-clippy pass, and `vendor/redoxfs` is upstream code kept out of the workspace on purpose
 # (see the workspace Cargo.toml's own note). A new entry here should be argued for, not added.
 EXEMPT = {
-    "helpers/kani-lint-shim/kani_attributes.rs",
+    "vendor/crate-workflows/helpers/kani-lint-shim/kani_attributes.rs",
     "vendor/redoxfs/src/node.rs",
 }
 
@@ -4832,17 +4929,6 @@ if git grep -nEi '(^|[^[:alnum:]_])(three|four|five|six|seven|eight|nine|ten|sev
 fi
 echo "halves: none counted above two"
 
-# Spelling, over prose AND code. The documentation is part of the deliverable here, so a typo in a
-# note is a defect in the product. Configuration and the honest assessment of what this found are in
-# _typos.toml.
-echo "==> spelling"
-# lint-scope: both
-if ! command -v typos >/dev/null 2>&1; then
-    echo "lint: typos not found; run script/bootstrap (it installs it)." >&2
-    exit 1
-fi
-typos
-echo "spelling: clean"
 
 # ShellCheck is a static analyzer and knows POSIX from bashisms, but it does not *run* a shell, so it
 # cannot catch a shell's own parser being wrong about syntax that is valid. `/bin/sh` on the dev Mac

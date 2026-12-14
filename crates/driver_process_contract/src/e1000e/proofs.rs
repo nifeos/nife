@@ -7,7 +7,7 @@ use super::*;
 
 /// **The handoff round-trips, and anything it accepts is page aligned with a unicast MAC.**
 ///
-/// Falsification: replayable `crates/driver_process_contract/falsifications/e1000e.proofs.the_handoff_round_trips_and_accepts_only_what_pack_can_make.patch`
+/// Falsification: replayable `falsifications/e1000e.proofs.the_handoff_round_trips_and_accepts_only_what_pack_can_make.patch`
 #[kani::proof]
 fn the_handoff_round_trips_and_accepts_only_what_pack_can_make() {
     let a0: u64 = kani::any();

@@ -7,11 +7,10 @@ taken out and put back, and the method reports a move that changed nothing. It i
 Expected to fail: the harness's `assert_eq!(moved, needed_slot && victim == sender_pointer)` when `seed`
 queued a slot-free sender and the victim is that sender.
 
-diff --git a/crates/inter_process_communication/src/rendezvous.rs b/crates/inter_process_communication/src/rendezvous.rs
-index 4f624bd4b5..981647547e 100644
---- a/crates/inter_process_communication/src/rendezvous.rs
-+++ b/crates/inter_process_communication/src/rendezvous.rs
-@@ -720,7 +720,11 @@ impl<T: Arrival> Rendezvous<T> {
+diff --git a/src/rendezvous.rs b/src/rendezvous.rs
+--- a/src/rendezvous.rs
++++ b/src/rendezvous.rs
+@@ -665,7 +665,11 @@ impl<T: Arrival> Rendezvous<T> {
          let Waiting::Senders(senders) = &mut self.waiting else {
              return false;
          };

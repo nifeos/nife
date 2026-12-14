@@ -83,8 +83,8 @@ def non_blank(text):
 
 # --- the unsafe census (milestone 134) -----------------------------------------------------------
 #
-# Raised by calef on 2026-08-18 as one question: "how much unsafe code is there in a code base, and
-# is that something we should be monitoring and driving in a particular direction over time?" See
+# Raised on 2026-08-18 as one question: how much unsafe code is there in a code base, and
+# is that something to monitor and drive in a particular direction over time. See
 # nifeos/record:notes/register-of-measures.md and nifeos/record:notes/unsafe-obligations.md.
 #
 # Shapes assumed, each checked against the real tree rather than against expectation:
@@ -369,10 +369,10 @@ FALSIFICATION = re.compile(
     r'\bFalsification:\s+(replayable|attested|unfalsifiable|unfalsified)\b')
 
 # Directories holding `#[kani::proof]` that belong to no workspace package, expressed as path
-# prefixes because that is all a text-only derivation has. `helpers/` is the `kani-lint-shim` source
-# `script/lint` compiles by hand; `patches/` is our `std` platform layer. `vendor/redoxfs` is the
-# third such file and is already outside every caller's file set.
-NOT_A_PACKAGE = ('helpers/', 'patches/')
+# prefixes because that is all a text-only derivation has. `patches/` is our `std` platform layer.
+# `vendor/` (`vendor/redoxfs`, and the `kani-lint-shim` vendored from crate-workflows) is already
+# outside every caller's file set.
+NOT_A_PACKAGE = ('patches/',)
 
 # Workspace roots apart from the main one whose harnesses `script/verify` proves, each a row of its
 # crate table run by `--manifest-path`. A workspace of its own keeps a dependency out of every

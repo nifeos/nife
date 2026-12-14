@@ -6,10 +6,9 @@ that it mapped anything. At the cap a request of no bytes needs no page, the run
 Expected to fail: `assert!(!run_succeeded(got, need_pages))` for a run of no pages against a
 request of none. Red in under a second on 2026-11-15.
 
-diff --git a/crates/memory_region_heap/src/growth.rs b/crates/memory_region_heap/src/growth.rs
-index 21337a449..a826a1ec6 100644
---- a/crates/memory_region_heap/src/growth.rs
-+++ b/crates/memory_region_heap/src/growth.rs
+diff --git a/src/growth.rs b/src/growth.rs
+--- a/src/growth.rs
++++ b/src/growth.rs
 @@ -42,7 +42,7 @@ pub(crate) fn growth_pages(committed: u64, maximum: u64, need: u64) -> Option<(u
  /// needed none: the caller retries after a `true`, and a retry after nothing changed would ask the
  /// same question forever.

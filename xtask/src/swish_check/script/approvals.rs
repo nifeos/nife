@@ -80,6 +80,35 @@ pub(super) const LINES: &[Line] = &[
         "seeker",
         &["seeker 0.1.0: holding the network and nife.test"],
     ),
+    // **A delegated rollback is bounded by the restored bytes' own asks** (decision 339 and the
+    // rollback ruling of 2026-12-13): the owner installs 0.2.0 beside 0.1.0 and removes the
+    // package, so the generation below the live one holds both rows and the live one holds
+    // neither. The restored 0.2.0 row's stored note asks `example.net`, which the approval in
+    // force does not allow, and its package name alone would have let it through. The owner then
+    // installs 0.1.0 again, so the lines after find what they found before.
+    asked(
+        1,
+        "jig install ./0.2.0/seeker.nifepkg",
+        (OWNERS_QUESTION, "y"),
+        &["installed; generation"],
+    ),
+    line(1, "jig remove seeker", &["removed; generation"]),
+    line(
+        1,
+        "jig rollback --within lab-runner",
+        &["refused: approval lab-runner does not allow seeker"],
+    ),
+    asked(
+        1,
+        "jig install ./seeker.nifepkg",
+        (OWNERS_QUESTION, "y"),
+        &["installed; generation"],
+    ),
+    line(
+        1,
+        "seeker",
+        &["seeker 0.1.0: holding the network and nife.test"],
+    ),
     // **A delegated endpoint cannot install a package outside its file** (Done-when 3): the
     // check is the progenitor's, under the badge, and the refusal names the package.
     line(
@@ -157,6 +186,9 @@ pub(super) const LINES: &[Line] = &[
         (OWNERS_QUESTION, "y"),
         &["installed; generation"],
     ),
+    // The owner's yes is the vouch, and the vouch grants what the note asks, so the installed
+    // dialer holds the network.
+    line(1, "dialer", &["dialer: ran, holding the network (slot 10)"]),
     line(
         1,
         "jig rollback --within lab-runner",

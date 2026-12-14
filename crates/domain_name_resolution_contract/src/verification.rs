@@ -53,7 +53,7 @@ fn zone_without_parsing(_text: &str) -> Result<Name, domain_name_stub_resolver::
 /// change was a `Granted`. The arithmetic the grant path leans on (the
 /// `u8` subtraction of the bytes received from the total, and the slice of the text buffer) is
 /// inside the run, so a wrap or an index past the buffer fails the proof.
-/// Falsification: replayable `crates/domain_name_resolution_contract/falsifications/verification.the_grant_table_grants_only_what_it_said.patch`
+/// Falsification: replayable `falsifications/verification.the_grant_table_grants_only_what_it_said.patch`
 #[kani::proof]
 // Ten covers every loop the run reaches: the eight entries a search walks, plus its end, and the
 // eight bytes a piece copies. Kani's unwinding checks fail the proof if any loop needs more.
@@ -106,7 +106,7 @@ fn the_grant_table_grants_only_what_it_said() {
 /// - `Granted(at)` leaves the badge in force in window `at`, and `check` against the root answers
 ///   `Ok(at)` or `OutsideZone`, never `NoGrant`.
 /// - Every other answer leaves the badge in force nowhere, and `check` answers `NoGrant`.
-/// Falsification: replayable `crates/domain_name_resolution_contract/falsifications/verification.the_one_message_zone_parses_or_is_refused.patch`
+/// Falsification: replayable `falsifications/verification.the_one_message_zone_parses_or_is_refused.patch`
 #[kani::proof]
 #[kani::unwind(10)]
 #[kani::stub(core::str::from_utf8, text_without_validation)]

@@ -6,12 +6,15 @@ stays green, but no input fills the buffer any more and the `cover` goes unsatis
 
 Expected to fail: the harness's `assert_eq!(n, core::cmp::min(CAP, start + bytes.len()))`. (The `cover` beside it goes unsatisfiable but does not turn Kani red; see the strengthening commit.)
 
-diff --git a/components/src/printenv.rs b/components/src/printenv.rs
-index c7b41c8fc..8060b5ccb 100644
---- a/components/src/printenv.rs
-+++ b/components/src/printenv.rs
-@@ -136,3 +136,3 @@ fn push(buf: &mut [u8; 96], n: &mut usize, bytes: &[u8]) {
+diff --git a/src/printenv.rs b/src/printenv.rs
+--- a/src/printenv.rs
++++ b/src/printenv.rs
+@@ -157,7 +157,7 @@ fn key_line(_page: &ConfigurationPage, key: &[u8], value: Option<&str>) {
+ /// know `bytes.len()` and `*n` are both trustworthy, and one of them comes from the page.
+ fn push(buf: &mut [u8; 96], n: &mut usize, bytes: &[u8]) {
      for &b in bytes {
 -        if *n < buf.len() {
 +        if *n + 1 < buf.len() {
              buf[*n] = b;
+             *n += 1;
+         }

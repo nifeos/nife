@@ -1,6 +1,6 @@
 # `jh7110_clock_and_reset`, `non_volatile_memory_express`, `screen_console`
 
-*Name: ratified 2026-10-18 (calef, "Approve all"). Refused `clock-and-reset-nvme-screen-console`.*
+*Name: ratified 2026-10-18. Refused `clock-and-reset-nvme-screen-console`.*
 
 The last lane of milestone 326 (nobody has been assigned to turn a mutation score upward) part 3,
 on 2026-09-21, and its re-derivation of what the part left. It verifies these three crates' rows in
@@ -167,7 +167,7 @@ missed, 3 unviable (98.2%). It does not match the 2026-09-19 census's 7, because
 
 `clear`'s whole body had never been inspected. Every test that calls `clear` then writes text
 covering the whole grid, so a stubbed `clear` and the real one produce the same final picture.
-`clear_paints_the_whole_surface_in_the_background_colour` poisons the buffer first, then checks
+`clear_paints_the_whole_surface_in_the_background_color` poisons the buffer first, then checks
 every pixel right after `clear`, before anything else runs.
 
 The `b'\r'` match arm had never been sent a carriage return. Deleting it falls through to the

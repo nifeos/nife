@@ -167,7 +167,7 @@ const CURRENT_CPU_WORD: u32 = (moho_abi::current_cpu::PAGE_VIRTUAL_ADDRESS.get()
 /// needs the core because the port grant lives in a per-core TSS bitmap. A thread that migrates
 /// away and back between the two reads is not caught; see nifeos/record:notes/x86-user-programs.md.
 ///
-/// Name: ratified 2026-10-03 (calef, reviewing the x86 port-out program builders: "The two port builders are ratified.").
+/// Name: ratified 2026-10-03 (reviewing the x86 port-out program builders: the two port builders are ratified).
 #[cfg(all(any(test, feature = "system_tests"), target_arch = "x86_64"))]
 pub const fn port_out_reporting_cpu(port: u16, val: u8, word: u32) -> [u32; 15] {
     let snd = (moho_abi::rendezvous::SEND as u32).to_le_bytes();
@@ -205,7 +205,7 @@ pub const fn port_out_reporting_cpu(port: u16, val: u8, word: u32) -> [u32; 15] 
 /// and faults at [`PORT_OUT_ON_CPU_WRONG_CPU_PC_OFFSET`]. The pc tells "landed on the wrong core"
 /// apart from "the `out` faulted".
 ///
-/// Name: ratified 2026-10-03 (calef, reviewing the x86 port-out program builders: "The two port builders are ratified.").
+/// Name: ratified 2026-10-03 (reviewing the x86 port-out program builders: the two port builders are ratified).
 #[cfg(all(any(test, feature = "system_tests"), target_arch = "x86_64"))]
 pub const fn port_out_on_cpu_then_exit(port: u16, val: u8, cpu: u8) -> [u32; 9] {
     let a = CURRENT_CPU_WORD.to_le_bytes();

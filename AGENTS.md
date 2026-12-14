@@ -158,9 +158,9 @@ answer, and decide the remediation separately, with the data in hand
 ## Pull requests and comments an agent writes
 
 - Every pull request and comment an agent writes opens with one line, first thing in the body:
-  `**Lane:** <branch or milestone>`. The board and the scripts use it to tie a pull request to its
-  lane. No nifeos or partsfoundry repository requires a contribution to say that an agent wrote it;
-  saying so is the author's choice, neither required nor forbidden (ruled 2026-12-12 UTC).
+  `**Lane:** <branch or milestone>`. It ties a pull request to its lane; a lane's draft also names
+  its owner (developer-lane skill, nifeos/agent_workflow#22). No nifeos or partsfoundry repository requires a contribution to say that an agent wrote
+  it; saying so is the author's choice, neither required nor forbidden (ruled 2026-12-12 UTC).
 
 ## Measuring, pushing back, and correcting the record
 
@@ -186,7 +186,7 @@ These come from `design/decisions/`. They are cheap to follow and expensive to r
 one buys is in [design/tenets/codebase-rules.md](https://github.com/nifeos/record/blob/main/design/tenets/codebase-rules.md).
 
 1. All architecture-specific code lives under `kernel/src/arch/`. Assembly, `asm!`, system
-   registers, CPU-specific behaviour. If you're writing `asm!` outside `arch/`, that is the bug.
+   registers, CPU-specific behavior. If you are writing `asm!` outside `arch/`, that is the bug.
 2. A driver never reaches into a kernel global. It gets what it needs passed in (a base address,
    later a DMA allocator, later an interrupt registration).
 3. The system call surface stays narrow and explicit. It is a boundary, not a habit.

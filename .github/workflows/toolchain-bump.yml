@@ -13,8 +13,8 @@ name: toolchain bump
 #      the compiler did not move them; when it cannot, a person re-records them on this branch,
 #      having read what moved. Either way the auto-merge this job armed takes it into the queue.
 #
-# **The default is to merge** (calef, 2026-09-24: "Our default should be to merge and we should only
-# block it if there is a compelling reason to."). Once the floors are re-recorded and CI is green, the
+# **The default is to merge** (ruled 2026-09-24: the default is to merge, and a bump is blocked
+# only for a compelling reason). Once the floors are re-recorded and CI is green, the
 # bump is not labelled `needs-architect` and enters the queue on the auto-merge this job arms when
 # it opens or readies the pull request (the merge drain stopped arming on 2026-10-03). Hold it
 # (the label, plus a `## What I need from you` comment carrying the evidence) only for a compelling

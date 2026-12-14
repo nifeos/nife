@@ -518,7 +518,7 @@ dependencies = [
 [[package]]
 name = "moho_abi"
 version = "0.1.0-pre.2"
-source = "git+https://github.com/nifeos/moho_abi?rev=a910bfad8d944696e3c938626960923bfa68efa3#a910bfad8d944696e3c938626960923bfa68efa3"
+source = "git+https://github.com/nifeos/moho_abi?rev=0e12eb9723522a22e31bea525afa8da3cdfd6c0c#0e12eb9723522a22e31bea525afa8da3cdfd6c0c"
 dependencies = [
  "memory_address_kinds",
 ]

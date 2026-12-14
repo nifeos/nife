@@ -21,7 +21,7 @@ and the job timeout is exactly the event that loses the evidence.
 # THE RULE
 
 - `run` reads the job's `timeout-minutes` from `ci.yml` (by `GITHUB_JOB`, through
-  `helpers/job-budget.py`'s parser) and `JOB_STARTED_AT` from the job's first step, and gives the
+  `vendor/crate-workflows/helpers/job_budget.py`'s parser) and `JOB_STARTED_AT` from the job's first step, and gives the
   command until `RESERVE_SECONDS` before the job would be killed. The deadline is the job's, not
   the step's, so a cold QEMU build earlier in the job shortens it rather than being forgotten.
 - The command's output passes through as it arrives and is kept whole in
@@ -79,7 +79,7 @@ UPLOAD_IF = "if: always() && hashFiles('target/hang-evidence/**') != ''"
 
 def _load_budget_module():
     here = os.path.dirname(os.path.abspath(__file__))
-    spec = importlib.util.spec_from_file_location("job_budget", os.path.join(here, "job-budget.py"))
+    spec = importlib.util.spec_from_file_location("job_budget", os.path.join(here, "..", "vendor", "crate-workflows", "helpers", "job_budget.py"))
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod

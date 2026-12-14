@@ -9,11 +9,15 @@ Expected to fail: the harness's `assert_eq!(allocator.index_of(frame), Some(i))`
 where the answer is either `None` (the inflated index is past `total`) or a different index, and
 a frame is filed under somebody else's bit.
 
-diff --git a/crates/page_frames/src/lib.rs b/crates/page_frames/src/lib.rs
---- a/crates/page_frames/src/lib.rs
-+++ b/crates/page_frames/src/lib.rs
-@@ -404,3 +404,3 @@
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -455,7 +455,7 @@ impl<'a> PageFrameAllocator<'a> {
+         if physical_address < self.base {
+             return None;
          }
 -        let i = ((physical_address - self.base) / FRAME_BYTES) as usize;
 +        let i = (physical_address / FRAME_BYTES) as usize;
          (i < self.total).then_some(i)
+     }
+ 

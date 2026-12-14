@@ -13,11 +13,10 @@ closures rather than in its body, so that assertion is where this property is
 actually stated. Confirmed: one failing check, located in this harness's
 `read64` closure at the line holding that assertion.
 
-diff --git a/crates/direct_memory_access_validator/src/lib.rs b/crates/direct_memory_access_validator/src/lib.rs
-index 9a6d0500..a049d19d 100644
---- a/crates/direct_memory_access_validator/src/lib.rs
-+++ b/crates/direct_memory_access_validator/src/lib.rs
-@@ -212,9 +212,6 @@ pub fn validate_and_shadow(
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -200,9 +200,6 @@ pub fn validate_and_shadow(
      while idx != to_idx {
          let slot = (idx % qsize) as u64;
          let head = read16(driver_avail + 4 + slot * 2);

@@ -1,0 +1,23 @@
+Falsifies `kernel::arch::aarch64::fp::proofs::every_cpacr_edit_changes_exactly_the_field_it_names`.
+
+The defect is `initialize`'s mask without `ZEN_AND_SMEN`: it closes `FPEN` and leaves the SVE and SME
+enables (`ZEN`, bits 17:16, and `SMEN`, bits 25:24) as the reset left them. A core whose firmware
+enabled either keeps it enabled, though the function's contract is to close FP, SVE and SME.
+
+Expected to fail: the harness's "the named field did not reach its value", for the `initialize` arm
+when the symbolic starting `CPACR_EL1` has any `ZEN` or `SMEN` bit set.
+
+Architecture: aarch64
+
+diff --git a/src/arch/aarch64/fp.rs b/src/arch/aarch64/fp.rs
+--- a/src/arch/aarch64/fp.rs
++++ b/src/arch/aarch64/fp.rs
+@@ -102,7 +102,7 @@ const ZEN_AND_SMEN: u64 = (0b11 << 16) | (0b11 << 24);
+ /// Name: provisional. Spelled out under the `init` ruling of 2026-10-26 (UTC), in
+ /// nifeos/record:design/naming/acronyms-and-abbreviations.md.
+ pub fn initialize() {
+-    instructions::write_cpacr_synchronized(instructions::read_cpacr() & !(FPEN | ZEN_AND_SMEN));
++    instructions::write_cpacr_synchronized(instructions::read_cpacr() & !FPEN);
+ }
+ 
+ /// Let the current core execute FP and SIMD instructions.

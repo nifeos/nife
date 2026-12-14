@@ -8,11 +8,10 @@ to `u32::MAX` and no receiver is queued. The one-queue assertion itself still ho
 goes red because `signal` panics in debug builds and wraps the count to zero in release builds,
 which loses every counted signal.
 
-diff --git a/crates/inter_process_communication/src/rendezvous.rs b/crates/inter_process_communication/src/rendezvous.rs
-index 0dcb87d6d..17754f6df 100644
---- a/crates/inter_process_communication/src/rendezvous.rs
-+++ b/crates/inter_process_communication/src/rendezvous.rs
-@@ -450,7 +450,7 @@ impl<T: Node> Rendezvous<T> {
+diff --git a/src/rendezvous.rs b/src/rendezvous.rs
+--- a/src/rendezvous.rs
++++ b/src/rendezvous.rs
+@@ -633,7 +633,7 @@ impl<T: Arrival> Rendezvous<T> {
          if let Some(receiver) = self.take_receiver() {
              Some(receiver)
          } else {

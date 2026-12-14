@@ -199,7 +199,7 @@ fn console_span_is_the_underlying_screens_span() {
 /// whole grid, so nothing ever looked at the screen right after a clear and before a write,
 /// which is the one moment a stubbed-out `clear` and the real one look different.
 #[test]
-fn clear_paints_the_whole_surface_in_the_background_colour() {
+fn clear_paints_the_whole_surface_in_the_background_color() {
     let (found, mut pixels) = screen(2, 2, 0, PixelOrder::Bgrx);
     pixels.fill(0xa5); // poison: a no-op clear would leave this untouched
     let mut console = ScreenConsole::new(found).expect("two by two cells");
@@ -573,11 +573,11 @@ fn the_two_pixel_orders_store_different_bytes_for_the_same_ink() {
         "#",
     );
     // FOREGROUND is grey, so its red and blue bytes are equal and the two orders agree. That is
-    // exactly why the check below uses a colour whose channels differ.
+    // exactly why the check below uses a color whose channels differ.
     assert_eq!(
         PixelOrder::Bgrx.store(0x0011_2233),
         0x0011_2233,
-        "bgrx stores a colour as written"
+        "bgrx stores a color as written"
     );
     assert_eq!(
         PixelOrder::Rgbx.store(0x0011_2233),

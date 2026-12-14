@@ -40,8 +40,8 @@ const VECTORS: &[&str] = &[
     "x25519mlkem768 exchange ok",
     "x25519 exchange ok",
     "entropy 0.4 ok",
-    // **The two real chains, which are why `rsa` is in the graph at all** (calef, 2026-09-20:
-    // "Take rsa"). `github.com` is ECDSA P-256 throughout and would have needed none of it; the
+    // **The two real chains, which are why `rsa` is in the graph at all** (ruled 2026-09-20:
+    // take `rsa`). `github.com` is ECDSA P-256 throughout and would have needed none of it; the
     // hosts that actually serve a release asset are RSA 2048 and RSA 4096, so a client without
     // these can reach the site and not the file.
     "chain objects.githubusercontent.com ok",

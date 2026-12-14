@@ -6,10 +6,9 @@ end and panics on hostile input.
 
 Expected to fail: the harness's `assert!(size <= block.len())`, on any header that passes the other
 checks and declares a size above 512.
-diff --git a/crates/globally_unique_id_partition_table/src/header.rs b/crates/globally_unique_id_partition_table/src/header.rs
-index 52fd00bd2..b674a2ff2 100644
---- a/crates/globally_unique_id_partition_table/src/header.rs
-+++ b/crates/globally_unique_id_partition_table/src/header.rs
+diff --git a/src/header.rs b/src/header.rs
+--- a/src/header.rs
++++ b/src/header.rs
 @@ -146,7 +146,7 @@ impl Header {
              return Err(Error::Revision(revision));
          }

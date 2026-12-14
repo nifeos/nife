@@ -11,7 +11,7 @@ computes it from the census's survivor list and the triage file, so the number c
     python3 helpers/mutation_real_holes.py check [--census DATE]   # fail when they differ from a regeneration
     python3 helpers/mutation_real_holes.py --selftest              # fixtures only; script/lint
 
-Inputs are the ones helpers/mutation_inflow.py reads, under its key and rename table: the committed
+Inputs are the ones vendor/crate-workflows/helpers/mutation_ledger.py reads, under its key and rename table: the committed
 survivor list notes/project-metrics/mutation-survivors/DATE.csv.gz (default: the newest) and
 notes/project-metrics/mutation-triage.csv. Outputs: notes/project-metrics/mutation-survivor-classes.csv
 (one row per survivor key) and notes/mutation-testing/survivor-classification.md (the per-crate table).
@@ -40,8 +40,16 @@ one crate, it cites a `crates/<other>` path, or it names an ALL_CAPS constant th
 source never mentions, so the reason was written for another crate and nobody has read it against
 this one.
 
+A survivor of a crate that is no longer a package in the tree (through the rename table) is left
+out of both outputs and counted by crate under the table. The census is a dated measurement, and
+the tree no longer holds the crate's code, which moved to its own repository or was deleted; its
+triage rows go with it (`mutation_ledger.py orphans`).
+
 BUGS
 
+- A crate renamed without a row in the rename table reads as departed, and its survivors leave the
+  table. The left-out line names it, and `mutation_ledger.py orphans` refuses its stranded triage
+  rows.
 - The caller and harness classes of a row whose `kind` is still `unclassified` come from keywords in
   the reason (CALLER_WORDS, HARNESS_WORDS). A reason that rests on callers without one of those words
   reads as `algebraic`. A row with a verified `kind` (`algebraic` or `caller`) never reads the
@@ -61,7 +69,10 @@ import re
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-import mutation_inflow as mi  # noqa: E402
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "vendor/crate-workflows/helpers"))
+import mutation_ledger as mi  # noqa: E402
+
+SETTINGS = mi.load_settings(pathlib.Path(__file__).resolve().parents[1] / "notes/project-metrics/mutation-ledger.toml")
 SURVIVORS = pathlib.Path("notes/project-metrics/mutation-survivors")
 TRIAGE = pathlib.Path("notes/project-metrics/mutation-triage.csv")
 RENAMES = pathlib.Path("notes/project-metrics/mutation-census-renames.csv")
@@ -144,7 +155,7 @@ def normal(reason):
 def load(census=None, root="."):
     root = pathlib.Path(root)
     chain = mi.load_renames(root / RENAMES)
-    triage = mi.read_triage(root / TRIAGE, chain)
+    triage = mi.read_triage(root / TRIAGE, chain, home=SETTINGS.home, home_forms=SETTINGS.home_forms)
     if census is None:
         path = sorted((root / SURVIVORS).glob("*.csv.gz"))[-1]
     else:
@@ -154,6 +165,23 @@ def load(census=None, root="."):
     for (crate, function, mutation), n in raw.items():
         merged[(mi.resolve(crate, chain), function, mutation)] += n
     return meta, merged, triage
+
+
+def departed(merged, root):
+    """(kept, gone): `merged` split by whether the survivor's crate is still a package under `root`.
+
+    `kept` holds the keys of present crates; `gone` counts the survivors of the others by crate.
+    `merged` keys are already resolved through the rename table, so a renamed crate stays.
+    """
+    root = pathlib.Path(root)
+    kept, gone = collections.Counter(), collections.Counter()
+    for key, n in merged.items():
+        name = key[0].split("::")[0]
+        if mi.is_package(name, root):
+            kept[key] = n
+        else:
+            gone[name] += n
+    return kept, gone
 
 
 def crate_source(crate, root):
@@ -222,8 +250,8 @@ def real_holes_from_shards(dirs, root="."):
     """
     root = pathlib.Path(root)
     chain = mi.load_renames(root / RENAMES)
-    triage = mi.read_triage(root / TRIAGE, chain)
-    counts = mi.counts(mi.read_shards(dirs), chain)
+    triage = mi.read_triage(root / TRIAGE, chain, home=SETTINGS.home, home_forms=SETTINGS.home_forms)
+    counts = mi.counts(mi.read_shards(dirs, by_module=SETTINGS.by_module), chain)
     return {crate: real(c) for crate, c in per_crate(classify(counts, triage)).items()}
 
 
@@ -235,7 +263,7 @@ def render_csv(rows):
     return buf.getvalue()
 
 
-def render_report(meta, rows):
+def render_report(meta, rows, gone=None):
     t = per_crate(rows)
     total = collections.Counter()
     for c in t.values():
@@ -249,10 +277,11 @@ def render_report(meta, rows):
             c["harness"], c["gap"], c["stale_killed"], c["unrowed"], c["unrowed_noise_candidate"],
             real(c), c["unclassified"], c["copied"]]) + " |"
 
+    held = " in the crates this tree holds" if gone else ""
     lines = [
         "# Survivor classification: real holes per crate",
         "",
-        f"The census of {meta['census']} (run {meta['run']}) has {total['missed']} missed mutants. "
+        f"The census of {meta['census']} (run {meta['run']}) has {total['missed']} missed mutants{held}. "
         f"{real(total)} are real holes and at most {real(total) + total['unrowed_noise_candidate']} "
         "if every unrowed or-versus-xor and shift candidate turns out to be a hole.",
         "",
@@ -267,8 +296,16 @@ def render_report(meta, rows):
     for crate in sorted(t, key=lambda k: (-real(t[k]), -t[k]["missed"], k)):
         lines.append(line(crate, t[crate]))
     lines.append(line("**all**", total))
+    lines.append("")
+    if gone:
+        names = ", ".join(f"`{c}` ({n})" for c, n in sorted(gone.items()))
+        lines += [
+            f"The census also counts {sum(gone.values())} missed mutants in crates that are no longer "
+            "packages in this tree, left out above because the tree no longer holds their code: "
+            f"{names}.",
+            "",
+        ]
     lines += [
-        "",
         "`noise` is the count of survivors whose operator is an or-versus-xor swap or a shift and whose "
         "row argues disjoint bits or a zero shift (including the rows that do not state it). "
         "`unclassified` counts survivors whose row has no verified kind yet; their class is the "
@@ -283,8 +320,9 @@ def render_report(meta, rows):
 
 def outputs(census, root="."):
     meta, merged, triage = load(census, root)
-    rows = classify(merged, triage, root)
-    return render_csv(rows), render_report(meta, rows), meta, rows
+    kept, gone = departed(merged, root)
+    rows = classify(kept, triage, root)
+    return render_csv(rows), render_report(meta, rows, gone), meta, rows, gone
 
 
 def main(argv):
@@ -294,15 +332,16 @@ def main(argv):
         print(__doc__.split("\n")[0], file=sys.stderr)
         return 2
     census = argv[argv.index("--census") + 1] if "--census" in argv else None
-    csv_text, md_text, meta, rows = outputs(census)
+    csv_text, md_text, meta, rows, gone = outputs(census)
     total = collections.Counter()
     for c in per_crate(rows).values():
         total.update(c)
     if argv[0] == "write":
         CLASSES_CSV.write_text(csv_text)
         REPORT_MD.write_text(md_text)
+        left = f", {sum(gone.values())} left out (no longer packages)" if gone else ""
         print(f"mutation_real_holes: census {meta['census']}: {total['missed']} missed, "
-              f"{real(total)} real holes")
+              f"{real(total)} real holes{left}")
         return 0
     stale = [str(p) for p, text in ((CLASSES_CSV, csv_text), (REPORT_MD, md_text))
              if not p.exists() or p.read_text() != text]
@@ -362,6 +401,24 @@ def selftest():
         (root / RENAMES).write_text("old,new,commit,date\nold_name,d,,\n")
         got = real_holes_from_shards([shard], root)
         assert got == {"c": 2, "d": 0}, got
+    # a crate that is no longer a package leaves the table and is counted under it
+    with tempfile.TemporaryDirectory() as tmp:
+        root = pathlib.Path(tmp)
+        (root / "keep/src").mkdir(parents=True)
+        (root / "keep/Cargo.toml").write_text("")
+        (root / "keep/src/lib.rs").write_text("")
+        merged = collections.Counter({("keep", "f", "replace + with -"): 1,
+                                      ("gone", "g", "replace + with -"): 3,
+                                      ("gone", "h", "replace + with -"): 1})
+        kept, gone = departed(merged, root)
+        assert gone == collections.Counter({"gone": 4}), gone
+        assert list(kept) == [("keep", "f", "replace + with -")], kept
+        meta = {"census": "2026-01-01", "run": "1"}
+        rows = classify(kept, {})
+        text = render_report(meta, rows, gone)
+        assert "`gone` (4)" in text and "in the crates this tree holds" in text, text
+        plain = render_report(meta, rows)
+        assert "`gone`" not in plain and "in the crates this tree holds" not in plain
     print("mutation_real_holes: selftest ok")
     return 0
 

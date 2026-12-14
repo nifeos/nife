@@ -97,7 +97,7 @@ fn the_palette_check_catches_every_fault_in_the_xterm_palette() {
 
 /// **Each property fires alone**, so a check that had collapsed two of them into one condition
 /// (or lost one outright) cannot hide behind a palette that fails all three at once. The base
-/// is sixteen colours built to pass: distinct channels, no permutations, nothing at `0xff`.
+/// is sixteen colors built to pass: distinct channels, no permutations, nothing at `0xff`.
 #[test]
 fn each_palette_property_fires_on_its_own_fault() {
     let mut clean = [0u32; 16];

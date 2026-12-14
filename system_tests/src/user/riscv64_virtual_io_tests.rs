@@ -29,6 +29,12 @@ const NET_TEST_UDP_TFTP: u64 = 4;
 const NET_TEST_TCP_ACCEPT: u64 = 5;
 const NET_TEST_HTTP_PACKAGE: u64 = 6;
 const NET_TEST_TCP_ACCEPT_UNHEARD: u64 = 12;
+/// **The wait bound the unheard accept asks for**, in milliseconds. It must equal
+/// `socket_test_client`'s `UNHEARD_ACCEPT_BOUND_MILLISECONDS`, the number the client sends; this
+/// is the same duplication the request number above already carries.
+///
+/// Name: provisional (lane/4820-socket-wait-bound, 2026-12-13 UTC).
+const NET_UNHEARD_ACCEPT_BOUND_MILLISECONDS: u64 = 1_000;
 /// `TEST_HTTP_PACKAGE`'s refusal word, reported for a package whose digest disagrees.
 const NET_CLIENT_DIGEST_REFUSED: u64 = 3;
 /// The one port the inbound gate is granted (milestone 107); the runners forward a host port to
@@ -532,13 +538,13 @@ fn a_client_echoes_over_tcp_through_the_socket_contract() {
 /// (milestone 198 (a package manager) rung 3a): `uptime 0.1.0 riscv64`, genuine then tampered.
 #[test_case]
 fn a_package_fetched_over_http_is_accepted_only_by_the_image_digest() {
-    let catalogue = program(package_archive::CATALOG)
-        .expect("no package catalogue in the initial ramdisk: the archive build packs one");
+    let catalog = program(package_archive::CATALOG)
+        .expect("no package catalog in the initial ramdisk: the archive build packs one");
     let Some((report, net)) = virtual_io_service::start_package_fetch(
         net_stack_image(),
         NET_TEST_HTTP_PACKAGE,
-        catalogue.len() as u64,
-        catalogue,
+        catalog.len() as u64,
+        catalog,
     ) else {
         crate::testing::skip!("no virtio-net device attached");
     };
@@ -546,7 +552,7 @@ fn a_package_fetched_over_http_is_accepted_only_by_the_image_digest() {
     assert_eq!(
         genuine, NET_CLIENT_OK,
         "the package fetched over HTTP was not accepted (client code {genuine:#x}; \
-         {NET_CLIENT_DIGEST_REFUSED} means its digest disagreed with the image's catalogue)",
+         {NET_CLIENT_DIGEST_REFUSED} means its digest disagreed with the image's catalog)",
     );
     assert_eq!(
         tampered, NET_CLIENT_DIGEST_REFUSED,
@@ -575,8 +581,11 @@ fn a_client_echoes_over_tcp_through_the_socket_contract_pci() {
     net.release_or_fail("a net test's net_stack");
 }
 
-/// **An accept nobody answers ends at `net_stack`'s bound** (the riscv-cpu-net-flake lane,
-/// 2026-10-13 UTC). The aarch64 twin in `network_tests` carries the reasoning.
+/// **An accept nobody answers ends at the bound it asked for** (the riscv-cpu-net-flake lane,
+/// 2026-10-13 UTC; the 1 s bound, lane/4820-socket-wait-bound, 2026-12-13 UTC). One `ACCEPT` asks
+/// for a 1 s bound on a NIC nothing reaches. The wait must end by that bound, which takes two
+/// things: the stack honors the request's bound, and `nic_wait` takes the caller's deadline. The
+/// aarch64 twin in `network_tests` carries the rest of the reasoning.
 ///
 /// Falsification: replayable `system_tests/falsifications/user.riscv64_virtual_io_tests.an_accept_nobody_answers_ends_at_the_stacks_bound.patch`
 #[test_case]
@@ -601,8 +610,12 @@ fn an_accept_nobody_answers_ends_at_the_stacks_bound() {
         "an accept nobody could reach did not come back refused (client code {verdict:#x})",
     );
     assert!(
-        waited_milliseconds >= 15_000,
-        "the accept was refused after {waited_milliseconds} ms, before net_stack's 15 s bound",
+        waited_milliseconds >= NET_UNHEARD_ACCEPT_BOUND_MILLISECONDS,
+        "the accept was refused after {waited_milliseconds} ms, before the 1 s bound it asked for",
+    );
+    assert!(
+        waited_milliseconds < 15_000,
+        "the accept was refused after {waited_milliseconds} ms: net_stack waited its own 15 s bound, not the 1 s the client asked for",
     );
     // The LISTEN that preceded the accept needed the port grant, which a direct grant carries in
     // its device handoff record (milestone 1202), not in a spawn word.
@@ -695,7 +708,8 @@ fn std_exerciser_image() -> &'static [u8] {
 /// The exact transcript `std_exerciser` prints when it is granted the network **and refused every
 /// listening port**. See the aarch64 twin for why `listen refused` is milestone 64's negative
 /// control and why it costs this boot nothing.
-const STD_NET_EXPECTED: &[u8] = b"std net on nife\nlisten refused\nudp ok\ntcp echo ok\n";
+const STD_NET_EXPECTED: &[u8] =
+    b"std net on nife\nlisten refused\nudp ok\ntcp echo ok\ntimeouts ok\n";
 
 /// The exact transcript the same binary prints when its stack **is** granted the listening port
 /// (milestone 64's inbound half). See the aarch64 twin for what each of the four lines claims.
@@ -707,6 +721,8 @@ const STD_LISTEN_EXPECTED: &[u8] =
 /// network, does a real UDP DNS query and a TCP echo round trip through `std::net`, whose PAL
 /// binds to `net_stack`'s contract, proving std's networking runs on the native ABI on both
 /// architectures (the §19 parity gate). Its stdout is reassembled and compared byte for byte.
+///
+/// Falsification: replayable `system_tests/falsifications/user.riscv64_virtual_io_tests.std_net_runs_over_the_socket_contract.patch`
 #[test_case]
 fn std_net_runs_over_the_socket_contract() {
     let Some((report, writer, net)) = virtual_io_service::start_net_std(

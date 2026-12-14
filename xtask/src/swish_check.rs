@@ -14,6 +14,7 @@ mod lease;
 mod probe_verdict;
 mod run;
 mod script;
+mod session_ceilings;
 mod transcript;
 mod usb_keyboard;
 mod usb_keyboard_lights;
@@ -32,6 +33,7 @@ use run::*;
 /// The verb `main.rs` dispatches to, from [`run`].
 pub(crate) use run::{probe_program_feature, swish_check};
 use script::*;
+use session_ceilings::*;
 use transcript::*;
 use usb_keyboard::*;
 use verdict::*;

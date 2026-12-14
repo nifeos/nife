@@ -3,8 +3,9 @@
 
     python3 exemptions_file.py --selftest
 
-Three gates have no other way to accept a finding: the file length cap (`file_length.py`), the
-function length limit (`function_length.py`) and the acronym rule (`prose_acronyms.py`). A
+Four gates have no other way to accept a finding: the file length cap (`file_length.py`), the
+function length limit (`function_length.py`), the acronym rule (`prose_acronyms.py`) and the
+orphan file rule (`orphan_modules.py`). A
 repository that carries code another project owns, such as a fork that sends its fixes upstream,
 cannot split or reword that code without making every fix unmergeable there. It lists each such
 finding in the gate's file under `.github/`, one entry per line: the fields the gate names, then the

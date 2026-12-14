@@ -6,11 +6,10 @@ so the reader would grant something other than what was asked.
 
 Expected to fail: the assertion that `decode` of the encoded manifest is the manifest again.
 
-diff --git a/crates/capability_manifest_note/src/lib.rs b/crates/capability_manifest_note/src/lib.rs
-index b61755828..e30a81925 100644
---- a/crates/capability_manifest_note/src/lib.rs
-+++ b/crates/capability_manifest_note/src/lib.rs
-@@ -387,7 +387,6 @@ pub const fn encode(m: &Manifest) -> [u8; DESCRIPTOR_BYTES] {
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -376,7 +376,6 @@ pub const fn encode(m: &Manifest) -> [u8; DESCRIPTOR_BYTES] {
      } = m.input
      {
          out[INPUT] = 1;

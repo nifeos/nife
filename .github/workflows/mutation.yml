@@ -32,8 +32,8 @@ name: mutation testing
 # unmeasured and the surviving report could say nothing about them, where a round-robin loss leaves
 # every crate with seven eighths of its mutants and a rate still worth reading.
 #
-# **The inflow check (milestone 740 (the survivors a merged pull request adds are checked against a triage record)), calef 2026-10-04 UTC: "Yes, build the inflow
-# check."** Fatal risk 3's ruled condition is that the survivors each merged pull request adds on its
+# **The inflow check (milestone 740 (the survivors a merged pull request adds are checked against a triage record)), ruled 2026-10-04 UTC: build the inflow
+# check.** Fatal risk 3's ruled condition is that the survivors each merged pull request adds on its
 # own lines are triaged, and until now nothing could tell. Two jobs after the report. `inflow` diffs
 # this census against the previous committed survivor list
 # (notes/project-metrics/mutation-survivors/), blames each new survivor to the pull request that
@@ -48,7 +48,8 @@ name: mutation testing
 # depending on someone running `script/mutation-census --add-run` before the artifacts expire. It
 # records only a complete census (all eight shards, `mutants` green): a partial one is a sample, and
 # a lost shard would read as a crate that got better and then worse. The logic is
-# helpers/mutation_inflow.py, whose docstring has the key and what counts as inflow.
+# vendor/crate-workflows/helpers/mutation_ledger.py (`check`), whose docstring has the key and what
+# counts as inflow; the settings it reads are notes/project-metrics/mutation-ledger.toml.
 #
 # BUGS: **this workflow had never once succeeded** before milestone 238. Four scheduled runs,
 # 2026-08-10 through 2026-08-31, every one red, found by milestone 232's audit (audit every check
@@ -358,7 +359,7 @@ jobs:
               echo '### Mutation inflow: not checked'
               echo
               echo "$n of 8 shards uploaded outcomes and the mutants job concluded \`${{ needs.mutants.result }}\`."
-              echo 'A partial census is a sample, so it is neither diffed nor recorded (helpers/mutation_inflow.py).'
+              echo 'A partial census is a sample, so it is neither diffed nor recorded (vendor/crate-workflows/helpers/mutation_ledger.py).'
             } >> "$GITHUB_STEP_SUMMARY"
           fi
 
@@ -370,7 +371,8 @@ jobs:
         continue-on-error: true  # outcome: re-raised
         run: |
           mapfile -t dirs < <(find shards -name missed.txt -exec dirname {} \; | sort)
-          python3 helpers/mutation_inflow.py check \
+          python3 vendor/crate-workflows/helpers/mutation_ledger.py check \
+            --settings notes/project-metrics/mutation-ledger.toml \
             --census "${{ steps.shards.outputs.census }}" --run "$GITHUB_RUN_ID" --sha "$GITHUB_SHA" \
             --snapshot-out "inflow/${{ steps.shards.outputs.census }}.csv.gz" \
             --summary "$GITHUB_STEP_SUMMARY" \
@@ -379,14 +381,14 @@ jobs:
       # The census-wide check (part 2 of the survivor proposal): every survivor key needs a live row,
       # not only the ones a merged pull request added. The 50 keys that lacked one when this was
       # written are carried in notes/project-metrics/mutation-rowless-survivors.csv, so this is red
-      # only for a new problem; helpers/mutation_survivor_rows.py has the rules and how to extend them.
+      # only for a new problem; vendor/crate-workflows/helpers/mutation_ledger.py (`census`) has the rules and how to extend them.
       - name: Check every survivor against the triage record
         id: rows
         if: steps.shards.outputs.complete == 'true'
         continue-on-error: true  # outcome: re-raised
         run: |
           mapfile -t dirs < <(find shards -name missed.txt -exec dirname {} \; | sort)
-          python3 helpers/mutation_survivor_rows.py census --summary "$GITHUB_STEP_SUMMARY" "${dirs[@]}"
+          python3 vendor/crate-workflows/helpers/mutation_ledger.py census --settings notes/project-metrics/mutation-ledger.toml --summary "$GITHUB_STEP_SUMMARY" "${dirs[@]}"
 
       - name: Keep this census's survivor list
         if: steps.shards.outputs.complete == 'true'

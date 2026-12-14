@@ -300,7 +300,7 @@ dependencies = [
 [[package]]
 name = "moho_abi"
 version = "0.1.0-pre.2"
-source = "git+https://github.com/nifeos/moho_abi?rev=a910bfad8d944696e3c938626960923bfa68efa3#a910bfad8d944696e3c938626960923bfa68efa3"
+source = "git+https://github.com/nifeos/moho_abi?rev=0e12eb9723522a22e31bea525afa8da3cdfd6c0c#0e12eb9723522a22e31bea525afa8da3cdfd6c0c"
 dependencies = [
  "memory_address_kinds",
 ]
@@ -502,7 +502,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 [[package]]
 name = "subtree_scope"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/subtree_scope?rev=fbd0ad3b6a32181647eb80e09ccc4cc1c27cae69#fbd0ad3b6a32181647eb80e09ccc4cc1c27cae69"
+source = "git+https://github.com/nifeos/subtree_scope?rev=24fba1776ed49c85ab9ca0f000a212e7bfcae89a#24fba1776ed49c85ab9ca0f000a212e7bfcae89a"
 dependencies = [
  "moho_abi",
 ]

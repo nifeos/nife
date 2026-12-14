@@ -26,6 +26,8 @@
 //! - No boot shows a base digest refusal's UART line: the kernel halts first; host tests cover it.
 //! - `refusal_console` copies `console`'s polled transmit per architecture rather than sharing it.
 //! - A grant the resolver refuses fails the spawn without saying why: nothing writes a line here.
+//! - No host test holds `activation::stored_asks_within` closed on a short read, since `activation`
+//!   has no host harness.
 //!
 //! Name: ratified 2026-08-04 (calef). `BootEndowment` ratified the same day.
 
@@ -46,11 +48,14 @@ mod generation_pages;
 mod image_loader;
 mod image_request;
 mod layout;
+mod ledger_page_source;
 mod measurement;
 mod non_volatile_memory_express_tree;
 mod refusal_console;
+mod region_grant;
 mod self_test;
 mod served_interfaces;
+mod session_ledger;
 mod shell_child;
 mod spawn_loop;
 mod std_layout;
@@ -77,6 +82,7 @@ pub use layout::{
     CHILD_STACK_PAGES, GRANT_MACHINE_PAGE, IMAGE_BUILD_CEILING_PAGES, JOBS_BUDGET_PAGES,
     PROGENITOR_RESERVED_PAGES, SHELL_STACK_PAGES, TABLE_GENERATIONS_PAGES,
 };
+use ledger_page_source::LedgerSource;
 use measurement::*;
 use moho_abi::file_system::directory;
 use moho_abi::{file_system as fs_operation, terminal as proto};
@@ -88,6 +94,7 @@ use program_table::job_windows::{ReapsDue, Windows};
 use program_table::root_growth::ROOT_GROWTH_MARGIN_PAGES;
 use program_table::{Program, spawn_protocol};
 use self_test::*;
+use session_ledger::{OverPool, ROOT_CEILINGS, RootSession, SessionLedger, resolve};
 use spawn_loop::*;
 use std_layout::{NO_RESOLVERS, Resolvers, StdGrants, StdLayout};
 // The tree's only loader, named here rather than qualified at every call.

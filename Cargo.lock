@@ -243,6 +243,7 @@ dependencies = [
  "jh7110_clock_and_reset_devices",
  "jh7110_entropy",
  "jiff",
+ "ledger_page_contract",
  "line_editor",
  "line_editor_component",
  "login_contract",
@@ -604,6 +605,7 @@ checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
 name = "free"
 version = "0.1.0"
 dependencies = [
+ "ledger_page_contract",
  "machine_statistics_contract",
  "moho_abi",
  "number_writer",
@@ -787,14 +789,16 @@ source = "git+https://github.com/partsfoundry/jh7110_entropy?rev=d7ec947cdb0634f
 
 [[package]]
 name = "jh7110_pci_express"
-version = "0.1.0"
+version = "0.1.0-pre.2"
+source = "git+https://github.com/partsfoundry/jh7110_pci_express?rev=808d7f977f32afc97d2722f6512eb87e100a26a9#808d7f977f32afc97d2722f6512eb87e100a26a9"
 dependencies = [
  "pci_configuration_space",
 ]
 
 [[package]]
 name = "jh7110_watchdog"
-version = "0.1.0"
+version = "0.1.0-pre.1"
+source = "git+https://github.com/partsfoundry/jh7110_watchdog?rev=90a955afd6b7b46782006cb56a62dc7ec252a4d7#90a955afd6b7b46782006cb56a62dc7ec252a4d7"
 dependencies = [
  "device_tree_blob",
  "jh7110_clock_and_reset",
@@ -912,6 +916,15 @@ name = "lazy_static"
 version = "1.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bbd2bcb4c963f2ddae06a2efc7e9f3591312473c50c6685e1f298068316e66fe"
+
+[[package]]
+name = "ledger_page_contract"
+version = "0.1.0"
+dependencies = [
+ "machine_statistics_contract",
+ "memory_address_kinds",
+ "moho_abi",
+]
 
 [[package]]
 name = "libc"
@@ -1072,7 +1085,7 @@ dependencies = [
 [[package]]
 name = "moho_abi"
 version = "0.1.0-pre.2"
-source = "git+https://github.com/nifeos/moho_abi?rev=a910bfad8d944696e3c938626960923bfa68efa3#a910bfad8d944696e3c938626960923bfa68efa3"
+source = "git+https://github.com/nifeos/moho_abi?rev=0e12eb9723522a22e31bea525afa8da3cdfd6c0c#0e12eb9723522a22e31bea525afa8da3cdfd6c0c"
 dependencies = [
  "memory_address_kinds",
 ]
@@ -1430,6 +1443,7 @@ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 name = "slabtop"
 version = "0.1.0"
 dependencies = [
+ "ledger_page_contract",
  "moho_abi",
  "number_writer",
 ]
@@ -1516,7 +1530,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 [[package]]
 name = "subtree_scope"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/subtree_scope?rev=fbd0ad3b6a32181647eb80e09ccc4cc1c27cae69#fbd0ad3b6a32181647eb80e09ccc4cc1c27cae69"
+source = "git+https://github.com/nifeos/subtree_scope?rev=24fba1776ed49c85ab9ca0f000a212e7bfcae89a#24fba1776ed49c85ab9ca0f000a212e7bfcae89a"
 dependencies = [
  "moho_abi",
 ]
@@ -1579,6 +1593,7 @@ dependencies = [
  "driver_process_contract",
  "graphics_contract",
  "installed_programs",
+ "ledger_page_contract",
  "line_editor_component",
  "login_contract",
  "machine_statistics_contract",

@@ -390,7 +390,7 @@ mod verification {
     use super::*;
 
     /// **An unconfined driver is admitted only with both the bench proof and the owner's word.**
-    /// Falsification: replayable `crates/machine_discovery/falsifications/unconfined_direct_memory_access.verification.an_unconfined_driver_is_admitted_only_with_both_the_proof_and_the_owners_word.patch`
+    /// Falsification: replayable `falsifications/unconfined_direct_memory_access.verification.an_unconfined_driver_is_admitted_only_with_both_the_proof_and_the_owners_word.patch`
     #[kani::proof]
     fn an_unconfined_driver_is_admitted_only_with_both_the_proof_and_the_owners_word() {
         let confined: bool = kani::any();

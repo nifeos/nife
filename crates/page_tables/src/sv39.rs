@@ -412,7 +412,7 @@ mod verification {
     use crate::{Half, PAGE_SIZE, PageSize};
 
     /// **The walk never indexes past a table** (three levels here).
-    /// Falsification: replayable `crates/page_tables/falsifications/sv39.verification.index_is_always_in_bounds.patch`
+    /// Falsification: replayable `falsifications/sv39.verification.index_is_always_in_bounds.patch`
     #[kani::proof]
     fn index_is_always_in_bounds() {
         let virtual_address: u64 = kani::any();
@@ -422,7 +422,7 @@ mod verification {
     }
 
     /// **The three indices and the offset tile the low 39 bits exactly.**
-    /// Falsification: replayable `crates/page_tables/falsifications/sv39.verification.the_indices_and_offset_tile_the_address.patch`
+    /// Falsification: replayable `falsifications/sv39.verification.the_indices_and_offset_tile_the_address.patch`
     #[kani::proof]
     fn the_indices_and_offset_tile_the_address() {
         let virtual_address: u64 = kani::any();
@@ -434,7 +434,7 @@ mod verification {
     }
 
     /// **Distinct pages take distinct paths** within the 39-bit VA.
-    /// Falsification: replayable `crates/page_tables/falsifications/sv39.verification.distinct_pages_take_distinct_paths.patch`
+    /// Falsification: replayable `falsifications/sv39.verification.distinct_pages_take_distinct_paths.patch`
     #[kani::proof]
     fn distinct_pages_take_distinct_paths() {
         let a: u64 = kani::any::<u64>() & 0x0000_007f_ffff_f000;
@@ -448,7 +448,7 @@ mod verification {
     }
 
     /// **The two halves are disjoint** at the Sv39 split (bit 38).
-    /// Falsification: replayable `crates/page_tables/falsifications/sv39.verification.the_two_halves_are_disjoint.patch`
+    /// Falsification: replayable `falsifications/sv39.verification.the_two_halves_are_disjoint.patch`
     #[kani::proof]
     fn the_two_halves_are_disjoint() {
         let virtual_address: u64 = kani::any();
@@ -459,7 +459,7 @@ mod verification {
     }
 
     /// **The user-VA gate admits exactly the aligned low half**, never the high one.
-    /// Falsification: replayable `crates/page_tables/falsifications/sv39.verification.the_user_va_gate_admits_only_the_aligned_low_half.patch`
+    /// Falsification: replayable `falsifications/sv39.verification.the_user_va_gate_admits_only_the_aligned_low_half.patch`
     #[kani::proof]
     fn the_user_va_gate_admits_only_the_aligned_low_half() {
         let virtual_address: u64 = kani::any();
@@ -482,7 +482,7 @@ mod verification {
     /// constants: a decoder or a constant that moved with the encoder would otherwise hide the
     /// defect (the trap `the_leaf_keeps_address_and_permissions_apart` records). Milestone 718
     /// (provisional) added it so §19 (architectural parity is a tenet) gate hold: this claim is proved on all three ISAs.
-    /// Falsification: replayable `crates/page_tables/falsifications/sv39.verification.no_encoded_leaf_is_both_writable_and_executable.patch`
+    /// Falsification: replayable `falsifications/sv39.verification.no_encoded_leaf_is_both_writable_and_executable.patch`
     #[kani::proof]
     fn no_encoded_leaf_is_both_writable_and_executable() {
         let physical_address: u64 = kani::any();
@@ -500,7 +500,7 @@ mod verification {
     /// every physical address and every `Flags` constructor. Literals for every bit position: the
     /// PPN is bits [53:10], and its low 9 (megapage) or 18 (gigapage) bits must be zero, or the
     /// hardware raises a misaligned-superpage fault on the first access.
-    /// Falsification: replayable `crates/page_tables/falsifications/sv39.verification.a_block_keeps_address_and_permissions_apart.patch`
+    /// Falsification: replayable `falsifications/sv39.verification.a_block_keeps_address_and_permissions_apart.patch`
     #[kani::proof]
     fn a_block_keeps_address_and_permissions_apart() {
         let physical_address: u64 = kani::any();
@@ -536,7 +536,7 @@ mod verification {
     }
 
     /// **No pointer PTE ever reads as a leaf**, for every address.
-    /// Falsification: replayable `crates/page_tables/falsifications/sv39.verification.a_table_entry_is_never_a_block.patch`
+    /// Falsification: replayable `falsifications/sv39.verification.a_table_entry_is_never_a_block.patch`
     #[kani::proof]
     fn a_table_entry_is_never_a_block() {
         let physical_address: u64 = kani::any();
@@ -544,7 +544,7 @@ mod verification {
     }
 
     /// **A leaf keeps the address and the permissions apart, and the permissions round-trip.**
-    /// Falsification: replayable `crates/page_tables/falsifications/sv39.verification.the_leaf_keeps_address_and_permissions_apart.patch`
+    /// Falsification: replayable `falsifications/sv39.verification.the_leaf_keeps_address_and_permissions_apart.patch`
     #[kani::proof]
     fn the_leaf_keeps_address_and_permissions_apart() {
         // Page-aligned physical address within Sv39's 56-bit physical space.

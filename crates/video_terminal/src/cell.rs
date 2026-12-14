@@ -6,48 +6,48 @@
 
 use super::*;
 
-/// **One colour a cell can name**: an entry in the 256-colour table, or a 24-bit value.
+/// **One color a cell can name**: an entry in the 256-color table, or a 24-bit value.
 ///
-/// The two are the two ways a program asks for colour (milestone 142, the 2026-09-26 pass): the
+/// The two are the two ways a program asks for color (milestone 142 (a text display good enough that people use it), the 2026-09-26 pass): the
 /// indexed form is what SGR 30..37, 90..97 and `38;5;n` carry, and the 24-bit form is what `38;2;r;g;b`
 /// carries, which is what every syntax highlighter emits and was this terminal's single largest gap.
 /// Four bytes, alignment one, so the rendition that holds two of them stays small.
 ///
 /// Name: provisional (milestone 142's lane, 2026-09-26). British spelling to match the rest of this
-/// crate ([`Attr::colours`], [`PALETTE`]'s doc).
+/// crate ([`Attr::colors`], [`PALETTE`]'s doc).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Colour {
-    /// An index into the 256-colour table: 0..16 are [`PALETTE`], 16..232 the 6x6x6 cube, 232..256
-    /// the grey ramp. See [`Colour::resolve`].
+pub enum Color {
+    /// An index into the 256-color table: 0..16 are [`PALETTE`], 16..232 the 6x6x6 cube, 232..256
+    /// the grey ramp. See [`Color::resolve`].
     Indexed(u8),
-    /// A 24-bit colour, red, green and blue.
+    /// A 24-bit color, red, green and blue.
     Rgb(u8, u8, u8),
 }
 
-/// One channel of the 256-colour cube at step `v` (0..6): `0, 0x5f, 0x87, 0xaf, 0xd7, 0xff`.
+/// One channel of the 256-color cube at step `v` (0..6): `0, 0x5f, 0x87, 0xaf, 0xd7, 0xff`.
 const fn cube_level(v: u32) -> u32 {
     if v == 0 { 0 } else { 0x37 + 40 * v }
 }
 
-impl Colour {
-    /// **The `0x00RRGGBB` word this colour paints**, in the surface's own pixel format.
+impl Color {
+    /// **The `0x00RRGGBB` word this color paints**, in the surface's own pixel format.
     ///
     /// The indexed range above sixteen is xterm's, computed rather than tabulated because it is
     /// arithmetic: the cube's six levels per channel are `0, 0x5f, 0x87, 0xaf, 0xd7, 0xff` (a step of
     /// 40 after an uneven first one), and the ramp is `0x08 + 10 * k` for 24 greys that stop short of
     /// both black and white, which the cube already has. Every emulator that implements `38;5;n`
-    /// agrees on these numbers, which is why a program's 256-colour theme looks the same here.
+    /// agrees on these numbers, which is why a program's 256-color theme looks the same here.
     ///
     /// Name: provisional (milestone 142's lane, 2026-09-26).
     pub const fn resolve(self) -> u32 {
         match self {
-            Colour::Rgb(r, g, b) => (r as u32) << 16 | (g as u32) << 8 | b as u32,
-            Colour::Indexed(i) if i < 16 => PALETTE[i as usize],
-            Colour::Indexed(i) if i < 232 => {
+            Color::Rgb(r, g, b) => (r as u32) << 16 | (g as u32) << 8 | b as u32,
+            Color::Indexed(i) if i < 16 => PALETTE[i as usize],
+            Color::Indexed(i) if i < 232 => {
                 let n = i as u32 - 16;
                 cube_level(n / 36) << 16 | cube_level(n / 6 % 6) << 8 | cube_level(n % 6)
             }
-            Colour::Indexed(i) => {
+            Color::Indexed(i) => {
                 let v = 0x08 + 10 * (i as u32 - 232);
                 v << 16 | v << 8 | v
             }
@@ -57,7 +57,7 @@ impl Colour {
 
 /// **How a cell is painted**: its colors, its face, and the lines drawn through and under it.
 ///
-/// Fourteen bytes: three [`Colour`]s (the underline's is optional and follows the foreground when
+/// Fourteen bytes: three [`Color`]s (the underline's is optional and follows the foreground when
 /// absent), a byte of flags and a byte of underline style. A [`Cell`] is twenty bytes with a
 /// `char` beside it; the cost is priced where it lands, in [`MAXIMUM_CELLS`]'s doc.
 ///
@@ -67,10 +67,10 @@ impl Colour {
 /// a smudge; at the atlas's 14x26 cell the weight shows, so the color no longer has to carry it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Attr {
-    pub(super) fg: Colour,
-    pub(super) bg: Colour,
+    pub(super) fg: Color,
+    pub(super) bg: Color,
     /// SGR 58's color, or `None` for SGR 59's default: the foreground the cell paints with.
-    pub(super) ul: Option<Colour>,
+    pub(super) ul: Option<Color>,
     pub(super) flags: u8,
     /// One of the `UNDERLINE_*` styles, `UNDERLINE_NONE` when not underlined.
     pub(super) underline: u8,
@@ -113,10 +113,10 @@ pub(super) const STRIKETHROUGH_ROW: u32 = glyph_atlas::STRIKETHROUGH_ROW;
 
 impl Attr {
     /// The rendition a reset terminal writes with.
-    pub const DEFAULT: Attr = Attr::new(Colour::Indexed(DEFAULT_FG), Colour::Indexed(DEFAULT_BG));
+    pub const DEFAULT: Attr = Attr::new(Color::Indexed(DEFAULT_FG), Color::Indexed(DEFAULT_BG));
 
-    /// A plain rendition: these two colours, and no flag set.
-    pub const fn new(fg: Colour, bg: Colour) -> Attr {
+    /// A plain rendition: these two colors, and no flag set.
+    pub const fn new(fg: Color, bg: Color) -> Attr {
         Attr {
             fg,
             bg,
@@ -151,17 +151,17 @@ impl Attr {
     }
 
     /// The foreground as it was set, before bold, dim or reverse are applied.
-    pub const fn fg(self) -> Colour {
+    pub const fn fg(self) -> Color {
         self.fg
     }
 
     /// The background as it was set, before reverse is applied.
-    pub const fn bg(self) -> Colour {
+    pub const fn bg(self) -> Color {
         self.bg
     }
 
-    /// Whether the reverse-video bit is set. See [`colours`](Self::colours) for what it does to
-    /// the actual paint colours.
+    /// Whether the reverse-video bit is set. See [`colors`](Self::colors) for what it does to
+    /// the actual paint colors.
     ///
     /// Name: provisional, flagged 2026-09-24 by the boolean-predicate pass
     /// (`nifeos/record:design/naming/functions-that-answer-yes-or-no.md`). It does not yet follow the Rust
@@ -194,7 +194,7 @@ impl Attr {
     }
 
     /// **The color an underline paints with**: SGR 58's, or the cell's own foreground (`fg`, as
-    /// [`colours`](Self::colours) resolved it) when none was set. A concealed cell hides its
+    /// [`colors`](Self::colors) resolved it) when none was set. A concealed cell hides its
     /// underline with its text.
     pub(crate) const fn underline_color(self, fg: u32) -> u32 {
         match self.ul {
@@ -213,14 +213,16 @@ impl Attr {
         self.has(STRIKETHROUGH)
     }
 
-    /// The `(foreground, background)` colours this rendition actually paints with, as
+    /// The `(foreground, background)` colors this rendition actually paints with, as
     /// `0x00RRGGBB` words. One place, so the cursor and the SGR path cannot disagree about what any
     /// flag means. In order:
     /// bold changes nothing (it is a face, see [`Attr`]); dim moves the foreground halfway to the
     /// background per channel in sRGB; reverse swaps the two; invisible paints the foreground in
     /// the post-reverse background, last, so the block cursor still shows on a concealed cell.
     /// Why sRGB is in notes/video-terminal.md, "Rendering".
-    pub const fn colours(self) -> (u32, u32) {
+    ///
+    /// Name: provisional, renamed 2026-12-13 (UTC) by lane/609-american-names to the house's American spelling.
+    pub const fn colors(self) -> (u32, u32) {
         let (mut f, mut b) = (self.fg.resolve(), self.bg.resolve());
         if self.has(DIM) {
             f = midpoint(f, b);

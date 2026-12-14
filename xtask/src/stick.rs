@@ -305,7 +305,7 @@ fn build_program(triple: &str, label: &str) -> Option<PathBuf> {
 /// `cargo xtask stick [--host <triple>]...` (always a release build)
 pub(super) fn stick() -> bool {
     let args: Vec<String> = std::env::args().skip(2).collect();
-    // **The stick is always release** (calef, 2026-10-03 UTC, the install boot slots). It is what
+    // **The stick is always release** (ruled 2026-10-03 UTC, the install boot slots). It is what
     // a person writes to a drive and what installs itself onto a disk, and a debug build is three
     // times the size and is refused for install by the loader. `--release` is accepted and means
     // nothing, so older command lines keep working.

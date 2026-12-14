@@ -10,11 +10,15 @@ Expected to fail: the harness's `assert!(id_len(w) == i)`, at any identity lengt
 above the lowest set, where a server parses a length the client never sent and reads the wrong
 run of bytes out of the shared page.
 
-diff --git a/crates/credential_contract/src/lib.rs b/crates/credential_contract/src/lib.rs
---- a/crates/credential_contract/src/lib.rs
-+++ b/crates/credential_contract/src/lib.rs
-@@ -242,3 +242,3 @@ pub const fn operation(w0: u64) -> u64 {
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -123,7 +123,7 @@ pub const fn operation(w0: u64) -> u64 {
+ /// The identity length a request word claims. Not yet checked against [`MAXIMUM_IDENTITY`]; that is
+ /// [`read`]'s job, and it is the reason [`read`] exists rather than two accessors.
  pub const fn id_len(w0: u64) -> usize {
 -    ((w0 >> 16) & 0xffff) as usize
 +    ((w0 >> 15) & 0xffff) as usize
  }
+ 
+ /// The secret length a request word claims. Same caveat as [`id_len`].

@@ -319,8 +319,8 @@ def main(argv):
     if not argv or argv[0] == '--check':
         now, bad = check()
         if bad:
-            print('history: the tree gained text about its own history (calef, 2026-10-13: "We do '
-                  'not need the history in the text. That is what revision control is for."):',
+            print('history: the tree gained text about its own history (ruled 2026-10-13: the '
+                  'history stays out of the text, because revision control holds it):',
                   file=sys.stderr)
             for b in bad:
                 print(f'  {b}', file=sys.stderr)

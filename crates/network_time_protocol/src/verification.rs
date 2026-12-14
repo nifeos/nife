@@ -12,7 +12,7 @@ const PROVED_NANOSECONDS: u64 = 1 << 16;
 
 /// **Nanoseconds survive the fixed-point conversion**, for every value under [`PROVED_NANOSECONDS`].
 /// See that constant for what is and is not covered and why.
-/// Falsification: replayable `crates/network_time_protocol/falsifications/verification.nanoseconds_survive_the_fixed_point.patch`
+/// Falsification: replayable `falsifications/verification.nanoseconds_survive_the_fixed_point.patch`
 #[kani::proof]
 fn nanoseconds_survive_the_fixed_point() {
     let nanoseconds: u32 = kani::any();
@@ -32,7 +32,7 @@ fn nanoseconds_survive_the_fixed_point() {
 /// It asserts the seconds; the nanoseconds are the sweep named on [`PROVED_NANOSECONDS`]. The halves
 /// compose because `from_unix` builds `(seconds << 32) | ticks` with `ticks < 2^32`, disjoint
 /// bits that `to_unix` reads back through separate accessors.
-/// Falsification: replayable `crates/network_time_protocol/falsifications/verification.the_era_pivot_is_exact_over_the_window.patch`
+/// Falsification: replayable `falsifications/verification.the_era_pivot_is_exact_over_the_window.patch`
 #[kani::proof]
 fn the_era_pivot_is_exact_over_the_window() {
     let seconds: u64 = kani::any();
@@ -48,7 +48,7 @@ fn the_era_pivot_is_exact_over_the_window() {
 /// is under 1e9. The second half is the clamp in [`ticks_to_nanoseconds`], and it matters because a
 /// nanosecond field of exactly 1e9 is the kind of thing that panics inside a `Duration`
 /// constructor three layers away from the packet that caused it.
-/// Falsification: replayable `crates/network_time_protocol/falsifications/verification.decoding_any_wire_value_is_total.patch`
+/// Falsification: replayable `falsifications/verification.decoding_any_wire_value_is_total.patch`
 #[kani::proof]
 fn decoding_any_wire_value_is_total() {
     let bits: u64 = kani::any();
@@ -59,7 +59,7 @@ fn decoding_any_wire_value_is_total() {
 /// **Out of range is refused, never aliased.** For every `seconds`, `from_unix` returns `Some` if
 /// and only if the value is inside the window. This is the other half of the era decision: the
 /// encoder does not quietly wrap a 2105 timestamp onto 1969.
-/// Falsification: replayable `crates/network_time_protocol/falsifications/verification.out_of_range_is_refused.patch`
+/// Falsification: replayable `falsifications/verification.out_of_range_is_refused.patch`
 #[kani::proof]
 fn out_of_range_is_refused() {
     let seconds: u64 = kani::any();
@@ -74,7 +74,7 @@ fn out_of_range_is_refused() {
 /// **Parse then serialize is the identity, on every 48-byte input there is.** Not "on a
 /// well-formed packet": there is no such qualifier, because parse judges nothing. That is what
 /// makes this provable over 2^384 inputs and what keeps every rejection in one function.
-/// Falsification: replayable `crates/network_time_protocol/falsifications/verification.parse_then_serialize_is_the_identity.patch`
+/// Falsification: replayable `falsifications/verification.parse_then_serialize_is_the_identity.patch`
 #[kani::proof]
 #[kani::unwind(49)]
 fn parse_then_serialize_is_the_identity() {
@@ -86,7 +86,7 @@ fn parse_then_serialize_is_the_identity() {
 /// **A reply whose origin field is not our nonce is always rejected**, over every packet an
 /// attacker could send. The load-bearing security check, proved rather than tested: no
 /// combination of the other 40 bytes gets a packet past it.
-/// Falsification: replayable `crates/network_time_protocol/falsifications/verification.an_unmatched_origin_is_always_rejected.patch`
+/// Falsification: replayable `falsifications/verification.an_unmatched_origin_is_always_rejected.patch`
 #[kani::proof]
 #[kani::unwind(49)]
 fn an_unmatched_origin_is_always_rejected() {
@@ -108,7 +108,7 @@ fn an_unmatched_origin_is_always_rejected() {
 /// then the delay is non-negative, so the ±δ/2 bound a client reasons with is never derived
 /// from a nonsense δ. This is the proof that a hostile packet cannot make the arithmetic
 /// misbehave, which is the property the `i128` intervals exist for.
-/// Falsification: replayable `crates/network_time_protocol/falsifications/verification.accepting_is_total_and_a_sample_is_coherent.patch`
+/// Falsification: replayable `falsifications/verification.accepting_is_total_and_a_sample_is_coherent.patch`
 #[kani::proof]
 #[kani::unwind(49)]
 fn accepting_is_total_and_a_sample_is_coherent() {
@@ -144,7 +144,7 @@ fn accepting_is_total_and_a_sample_is_coherent() {
 /// mode 4 reply with a stratum in 1 to 15, a non-zero transmit timestamp and a root distance under
 /// the maximum is accepted, and its delay is `(T4 - T1) - (T3 - T2)` and its offset
 /// `((T2 - T1) + (T3 - T4)) / 2`.
-/// Falsification: replayable `crates/network_time_protocol/falsifications/verification.a_consistent_exchange_is_accepted.patch`
+/// Falsification: replayable `falsifications/verification.a_consistent_exchange_is_accepted.patch`
 #[kani::proof]
 #[kani::unwind(49)]
 fn a_consistent_exchange_is_accepted() {
@@ -191,7 +191,7 @@ fn a_consistent_exchange_is_accepted() {
 /// overflow, and neither turns a positive interval negative or a negative one positive. The
 /// multiplication saturates before the division, so an interval no exchange can produce reads as
 /// a huge one of the same sign rather than wrapping onto the other.
-/// Falsification: replayable `crates/network_time_protocol/falsifications/verification.the_interval_conversions_are_total.patch`
+/// Falsification: replayable `falsifications/verification.the_interval_conversions_are_total.patch`
 #[kani::proof]
 fn the_interval_conversions_are_total() {
     let ticks: i128 = kani::any();

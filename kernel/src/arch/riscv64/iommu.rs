@@ -1037,7 +1037,7 @@ mod proofs {
     /// window's mask and pattern; without one, both stay off. See
     /// nifeos/record:notes/riscv-port/iommu.md.
     ///
-    /// Falsification: replayable `kernel/falsifications/arch.riscv64.iommu.proofs.the_iommu_is_handed_exactly_the_domain_the_kernel_built.patch`
+    /// Falsification: replayable `falsifications/arch.riscv64.iommu.proofs.the_iommu_is_handed_exactly_the_domain_the_kernel_built.patch`
     #[kani::proof]
     fn the_iommu_is_handed_exactly_the_domain_the_kernel_built() {
         let root: u64 = kani::any();
@@ -1144,7 +1144,7 @@ mod proofs {
     /// hart's file, exact; its memory-resident interrupt file is exact; and no reserved bit or
     /// `C` is set. See nifeos/record:notes/riscv-port/iommu.md.
     ///
-    /// Falsification: replayable `kernel/falsifications/arch.riscv64.iommu.proofs.a_device_raises_only_the_identity_its_entry_names.patch`
+    /// Falsification: replayable `falsifications/arch.riscv64.iommu.proofs.a_device_raises_only_the_identity_its_entry_names.patch`
     #[kani::proof]
     fn a_device_raises_only_the_identity_its_entry_names() {
         let interrupt_file: u64 = kani::any();
@@ -1191,7 +1191,7 @@ mod proofs {
     /// Each of the 2048 leaves maps its own GiB to itself, readable and writable, user, accessed
     /// and dirty, not executable, with no reserved bit set.
     ///
-    /// Falsification: replayable `kernel/falsifications/arch.riscv64.iommu.proofs.the_second_stage_is_the_identity.patch`
+    /// Falsification: replayable `falsifications/arch.riscv64.iommu.proofs.the_second_stage_is_the_identity.patch`
     #[kani::proof]
     fn the_second_stage_is_the_identity() {
         let index: u64 = kani::any();
@@ -1217,7 +1217,7 @@ mod proofs {
     /// `IOTINVAL.GVMA` and `IOTINVAL.VMA` with `GV` set, `PSCV` clear (illegal with `GVMA`), and
     /// `AV` set exactly when an address is given, which lands in `ADDR[63:12]` at bits `[61:10]`.
     ///
-    /// Falsification: replayable `kernel/falsifications/arch.riscv64.iommu.proofs.an_invalidation_names_exactly_this_device.patch`
+    /// Falsification: replayable `falsifications/arch.riscv64.iommu.proofs.an_invalidation_names_exactly_this_device.patch`
     #[kani::proof]
     fn an_invalidation_names_exactly_this_device() {
         let gvma: bool = kani::any();
@@ -1264,7 +1264,7 @@ mod proofs {
     /// places each in one root entry and inside its leaf's frame, and no two share a byte; and
     /// `IODIR.INVAL_DDT` decodes to exactly this device with DV set. See nifeos/record:notes/riscv-port/iommu.md.
     ///
-    /// Falsification: replayable `kernel/falsifications/arch.riscv64.iommu.proofs.no_device_can_reach_another_devices_context.patch`
+    /// Falsification: replayable `falsifications/arch.riscv64.iommu.proofs.no_device_can_reach_another_devices_context.patch`
     #[kani::proof]
     fn no_device_can_reach_another_devices_context() {
         let a: u32 = kani::any();
@@ -1329,7 +1329,7 @@ mod proofs {
     /// A lost PPN bit walks another frame as this device's contexts, and a set reserved bit makes
     /// the IOMMU refuse the whole leaf as misconfigured.
     ///
-    /// Falsification: replayable `kernel/falsifications/arch.riscv64.iommu.proofs.the_root_entry_names_exactly_the_leaf.patch`
+    /// Falsification: replayable `falsifications/arch.riscv64.iommu.proofs.the_root_entry_names_exactly_the_leaf.patch`
     #[kani::proof]
     fn the_root_entry_names_exactly_the_leaf() {
         let leaf: u64 = kani::any();

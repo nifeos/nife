@@ -8,6 +8,9 @@
     helpers/issue_claim.py drop    --issue N --comment ID [--repo OWNER/REPO]  # undo a claim never used
     helpers/issue_claim.py handoff --issue N [--repo OWNER/REPO]     # from the lane's worktree, to the bench
     helpers/issue_claim.py ready   [--repo OWNER/REPO]               # what this session may take
+    helpers/issue_claim.py owner-line  --branch B --owner O          # a lane's first line, printed
+    helpers/issue_claim.py owner-check --pull-request URL --owner O  # exit 1 when another owner holds it
+    helpers/issue_claim.py owner-take  --pull-request URL --owner O  # check, then write the owner
     helpers/issue_claim.py comment                                   # the workflow: /claim, /release
     helpers/issue_claim.py sweep   [--repo OWNER/REPO]               # the workflow: stale claims
     helpers/issue_claim.py --selftest                                # fixtures, no network
@@ -149,6 +152,10 @@ COMMAND = re.compile(r"^/(claim|release)\s*$", re.M)
 # A login or a branch goes into a marker field, so neither may carry a space or end the comment.
 SAFE_VALUE = re.compile(r"^[A-Za-z0-9._/#\[\]-]+$")
 PULL_URL = re.compile(r"^https://github\.com/([A-Za-z0-9._-]+/[A-Za-z0-9._-]+)/pull/([0-9]+)$")
+# The lane's owner is on its pull request's first line (nifeos/agent_workflow#22, ruled 2026-12-13
+# UTC); the format's home is nifeos/agent_workflow, skills/queue/SKILL.md, "The owner line".
+OWNER_FIELD = re.compile(r"\*\*Owner:\*\*\s*`?([^`\s]+)`?")
+OWNER_FORM = re.compile(r"^(claude-code|opencode)@[a-z0-9][a-z0-9-]*/[A-Za-z0-9._-]+$")
 
 
 class Claim:
@@ -341,6 +348,35 @@ def claim_body(holder, lane=None, pull_request=None, ready=False, assigned=False
                 f"comment. `/release` gives it up.")
         mark = marker("claim", holder=holder)
     return text + "\n\n" + mark
+
+
+def utc_minute(now):
+    return now.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
+
+
+def owner_line(branch, owner, now):
+    """A lane's first line: its branch, its owner and when it was taken."""
+    return f"**Lane:** `{branch}` \u00b7 **Owner:** `{owner}` since {utc_minute(now)}"
+
+
+def line_owner(body):
+    """The owner the body's first line names, or None (no body, no owner part, or a later line)."""
+    found = OWNER_FIELD.search((body or "").split("\n", 1)[0])
+    return found.group(1) if found else None
+
+
+def owner_takeable(current, me):
+    return current is None or current == "none" or current == me
+
+
+def with_owner(body, owner, now):
+    """The body with its first line naming owner; every later line is kept byte for byte."""
+    first, newline, rest = body.partition("\n")
+    if not first.startswith("**Lane:**"):
+        raise ValueError("the first line is not a `**Lane:**` line")
+    separator = " \u00b7 **Owner:**"
+    lane = first.split(separator, 1)[0] if separator in first else first.rstrip()
+    return f"{lane}{separator} `{owner}` since {utc_minute(now)}{newline}{rest}"
 
 
 # The GitHub side. Everything below calls `gh`; everything above is pure and tested by --selftest.
@@ -664,7 +700,84 @@ def command_release(repo, number, reason):
     put_back(repo, number, claim)
     post(repo, number, f"Released ({reason}). The label and assignee are as the claim found them.\n\n"
          + marker("release", holder=claim.holder))
+    release_lane_owner(claim, on_lane(claim.lane))
     return 0
+
+
+def read_pull(ref):
+    repo, number = ref.split("#", 1)
+    return repo, number, gh("api", f"repos/{repo}/pulls/{number}")
+
+
+def write_pull_body(repo, number, body):
+    gh("api", "-X", "PATCH", f"repos/{repo}/pulls/{number}", "--input", "-", data={"body": body})
+
+
+def command_owner_check(url, owner):
+    ref = pull_reference(url)
+    if ref is None:
+        print(f"issue_claim: {url} is not a pull request address", file=sys.stderr)
+        return 2
+    current = line_owner(read_pull(ref)[2].get("body"))
+    if owner_takeable(current, owner):
+        return 0
+    print(f"issue_claim: {url} is owned by {current}, not {owner}: stop and report the owner line "
+          '(nifeos/agent_workflow skills/queue, "The owner line")', file=sys.stderr)
+    return 1
+
+
+def command_owner_take(url, owner):
+    if command_owner_check(url, owner):
+        return 1
+    repo, number, pull = read_pull(pull_reference(url))
+    try:
+        body = with_owner(pull.get("body") or "", owner, datetime.now(timezone.utc))
+    except ValueError as reason:
+        print(f"issue_claim: {url}: {reason}; the owner line was not taken", file=sys.stderr)
+        return 1
+    write_pull_body(repo, number, body)
+    return 0
+
+
+def release_owner(pull_ref, now):
+    """Set an open lane draft's owner to `none`; any other pull request is left as it is."""
+    repo, number, pull = read_pull(pull_ref)
+    body = pull.get("body") or ""
+    if pull.get("state") == "open" and body.startswith("**Lane:**"):
+        write_pull_body(repo, number, with_owner(body, "none", now))
+
+
+def release_lane_owner(claim, in_lane):
+    """After a release comment: the draft's owner goes to `none`, and this worktree's lane.owner is cleared.
+
+    A failure here is a warning: the issue is already released.
+    """
+    if claim.pull is not None:
+        try:
+            release_owner(claim.pull, datetime.now(timezone.utc))
+        except (Failed, ValueError, KeyError, OSError) as failure:
+            print(f"issue_claim: warning: could not set the owner of {claim.pull} to none: {failure}",
+                  file=sys.stderr)
+    if not in_lane:
+        return
+    try:
+        status = subprocess.run(["git", "config", "--worktree", "--unset", "lane.owner"],
+                                capture_output=True, text=True).returncode
+    except OSError:
+        status = 1
+    if status not in (0, 5):
+        print("issue_claim: warning: could not clear this worktree's lane.owner", file=sys.stderr)
+
+
+def on_lane(lane):
+    """True when the current directory is a worktree on branch lane; any git failure means no."""
+    if not lane:
+        return False
+    try:
+        found = subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"], capture_output=True, text=True)
+    except OSError:
+        return False
+    return found.returncode == 0 and found.stdout.strip() == lane
 
 
 def handoff_refusal(claim, pulls, branch, head, clean, pull):
@@ -729,6 +842,7 @@ def command_handoff(repo, number):
          f"`{pull['head']['sha']}`, draft {claim.pull}. A session that reaches the bench continues "
          f"it with `{claim_command(repo, number, (claim.lane, claim.pull))}`.\n\n"
          + marker("release", holder=claim.holder, branch=claim.lane, pull=claim.pull))
+    release_lane_owner(claim, True)  # handoff_refusal checked that this worktree is on claim.lane
     return 0
 
 
@@ -941,9 +1055,41 @@ def selftest():
         raise AssertionError("an unsafe marker value is refused")
     except SystemExit:
         pass
+    selftest_owner_line()
     selftest_pickup(c, issue, lane, release)
     print("issue_claim: selftest passed")
     return 0
+
+
+def selftest_owner_line():
+    """The lane's owner line: its text, its reading and its rewriting."""
+    when = datetime(2026, 12, 13, 18, 0, 59, tzinfo=timezone.utc)
+    me, other = "claude-code@example-host/a1", "claude-code@example-host/a2"
+    line = f"**Lane:** `lane/x` \u00b7 **Owner:** `{me}` since 2026-12-13T18:00Z"
+    assert owner_line("lane/x", me, when) == line, "the owner line's exact text"
+    assert line_owner("**Lane:** `lane/x`") is None, "a lane-only line has no owner"
+    assert line_owner("**Lane:** `lane/x` \u00b7 **Owner:** `none` since 2026-12-13T18:00Z") == "none"
+    assert line_owner(line) == me, "an owner is read"
+    assert line_owner("") is None and line_owner(None) is None, "an empty body has none"
+    assert line_owner(f"**Lane:** `lane/x`\n**Owner:** `{me}`") is None, "only the first line counts"
+    rest = "\n\nbody  \n\nmore"
+    assert with_owner("**Lane:** `lane/x`  " + rest, me, when) == line + rest, "appended to a lane-only line"
+    assert with_owner(line + rest, other, when) == line.replace(me, other) + rest, \
+        "an existing owner is replaced and later lines kept"
+    for bad in ("", "Lane: x", "text\n**Lane:** `lane/x`"):
+        try:
+            with_owner(bad, me, when)
+            raise AssertionError("a body with no Lane line is refused")
+        except ValueError:
+            pass
+    assert owner_takeable(None, me) and owner_takeable("none", me) and owner_takeable(me, me)
+    assert not owner_takeable(other, me), "another live owner is not takeable"
+    for good in ("claude-code@example-host/a648788a6cd708341",
+                 "claude-code@example-host/session-0b0e4f2a-1c3d-4e5f-8a9b-0c1d2e3f4a5b",
+                 "opencode@example-host/ses_4f2a"):
+        assert OWNER_FORM.match(good), good
+    for bad in ("none", "person@example-host/x", "claude-code@Example-host/a1", "claude-code@example-host/"):
+        assert not OWNER_FORM.match(bad), bad
 
 
 def selftest_pickup(c, issue, lane, release):
@@ -1055,7 +1201,9 @@ def selftest_pickup(c, issue, lane, release):
 def selftest_claim(c, remote, clock):
     """command_claim, link, drop and handoff against a stand-in issue: labels, assignee, lock."""
     labels, pull_labels, assignees, thread, fail = {READY_LABEL, "bug"}, set(), set(), [], set()
-    pulls, state, pull = [], {"bench": False}, "https://github.com/o/r/pull/7"
+    owned = "**Lane:** `lane/a` \u00b7 **Owner:** `claude-code@example-host/a1` since 2026-12-13T18:00Z\n\nrest"
+    pulls, state, pull = [], {"bench": False, "pull_body": owned}, "https://github.com/o/r/pull/7"
+    git_calls = []
 
     def call(*args, data=None):
         path = next(a for a in args if a == "graphql" or a.startswith("repos/"))
@@ -1084,8 +1232,11 @@ def selftest_claim(c, remote, clock):
             return mine
         if path == "repos/o/r/issues/7":
             return {"labels": [{"name": n} for n in pull_labels]}
+        if path == "repos/o/r/pulls/7" and verb == "PATCH":
+            state["pull_body"] = data["body"]
+            return {}
         if path == "repos/o/r/pulls/7":
-            return {"state": "open", "draft": True, "html_url": pull, "base": {"repo": {"full_name": "o/r"}},
+            return {"body": state["pull_body"], "state": "open", "draft": True, "html_url": pull, "base": {"repo": {"full_name": "o/r"}},
                     "head": {"sha": "a" * 40, "ref": state.get("ref", "lane/a"),
                              "repo": {"full_name": state.get("from", "o/r")}}}
         held = pull_labels if "/issues/7/" in path else labels
@@ -1111,6 +1262,9 @@ def selftest_claim(c, remote, clock):
     class Git:
         @staticmethod
         def run(args, **_):
+            if args[1] == "config":
+                git_calls.append(args)
+                return type("Done", (), {"stdout": "", "returncode": 5})  # no such key: fine
             out = {"--abbrev-ref": "lane/a", "HEAD": "a" * 40, "--porcelain": ""}[args[2]]
             return type("Done", (), {"stdout": out, "returncode": 0})
 
@@ -1183,6 +1337,10 @@ def selftest_claim(c, remote, clock):
         command_link("o/r", 12, thread[0]["id"], pull)
         pulls.append(7)
         assert command_handoff("o/r", 12) == 0
+        assert state["pull_body"].startswith("**Lane:** `lane/a` \u00b7 **Owner:** `none` since "), \
+            "a handoff sets the owner to none"
+        assert state["pull_body"].endswith("\n\nrest") and line_owner(state["pull_body"]) == "none"
+        assert git_calls == [["git", "config", "--worktree", "--unset", "lane.owner"]], "and clears lane.owner"
         assert {READY_LABEL, BENCH_LABEL} <= labels and pull_labels == {BENCH_LABEL} and not assignees
         assert command_claim("o/r", 12, "lane/c") == 1, "a handoff refuses a new branch"
         for wrong in ({"from": "mallory/r"}, {"ref": "lane/z"}):
@@ -1323,6 +1481,12 @@ def main(argv):
         rest = rest[2:]
     if command == "comment":
         return command_comment()
+    if command == "owner-line" and {"branch", "owner"} <= opts.keys():
+        print(owner_line(opts["branch"], opts["owner"], datetime.now(timezone.utc)))
+        return 0
+    if command in ("owner-check", "owner-take") and {"pull-request", "owner"} <= opts.keys():
+        run = command_owner_check if command == "owner-check" else command_owner_take
+        return run(opts["pull-request"], opts["owner"])
     repo = opts.get("repo") or current_repo()
     if command == "sweep":
         return command_sweep(repo)

@@ -39,7 +39,7 @@ macro_rules! programs {
         /// Computed from the declarations, so it cannot be forgotten; until milestone 150 it was a
         /// literal a person widened, and forgetting to was the one edit nothing caught.
         ///
-        /// Name: ratified 2026-10-18 (calef: "Yes"), with [`Program`].
+        /// Name: ratified 2026-10-18, with [`Program`].
         pub const PROGRAM_COUNT: usize = one_past_highest(&[$($id),*]);
 
         const _: () = assert!(all_distinct_ids(&[$($id),*]), "two programs share a wire id");
@@ -163,7 +163,7 @@ programs! {
     /// speaks the type, not the name. A name that does not resolve is [`Error::NoSuchProgram`](crate::Error::NoSuchProgram), the
     /// "there is nothing there to name" shape of no-ambient-authority applied to programs themselves.
     ///
-    /// Name: ratified 2026-10-18 (calef: "Yes"), with `PROGRAM_COUNT` and `Endowment::program`.
+    /// Name: ratified 2026-10-18, with `PROGRAM_COUNT` and `Endowment::program`.
     pub enum Program {
         /// Squares its integer argument and reports the answer. Needs no memory grant.
         LeastAuthorityDemo { id: 0, name: "least_authority_demo" },
@@ -313,13 +313,13 @@ programs! {
         /// its fixed slot. Listing it here settles nothing about §219 (how the shell names an
         /// installed program to the spawner).
         StdExerciser { id: 16, name: "std_exerciser" },
-        /// **How much memory the machine has, and how much of this prompt's budget is spent**
+        /// **How much memory the machine has, and how much of this session's budget is spent**
         /// (milestone 126, DECISIONS §225 (`free` sees the machine and your share), `components/src/free.rs`, `crates/free`).
         ///
-        /// Two grants, and they are the ruling's two lines. [`Manifest::machine_statistics`](crate::Manifest::machine_statistics) is the machine
-        /// statistics page, which owner policy grants by default and can withhold; [`Manifest::job_budget`](crate::Manifest::job_budget)
-        /// is this prompt's job budget narrowed to `ENUMERATE`, which answers "yours". Neither can
-        /// change anything: the page is read-only and the budget view cannot spend.
+        /// Two pages, and they are the ruling's two lines. [`Manifest::machine_statistics`](crate::Manifest::machine_statistics) is the machine
+        /// statistics page, which owner policy grants by default and can withhold; the session
+        /// ledger page ([`crate::ledger_page`]) answers "yours", and the shell passes it on by its
+        /// pass list. Neither can change anything: both pages are read-only.
         ///
         /// Name: provisional, milestone 126's `free` lane, 2026-09-26. Upstream `procps`'s, for the
         /// program a reader types to ask this.
@@ -333,13 +333,14 @@ programs! {
         ///
         /// Name: provisional, milestone 126's `free` lane, 2026-09-26. Upstream `procps`'s.
         Vmstat { id: 18, name: "vmstat" },
-        /// **Where this prompt's job budget went, by kind of kernel object** (milestone 126,
+        /// **Where this session's memory went, by kind of kernel object** (milestone 126,
         /// DECISIONS §225, `components/src/slabtop.rs`, `crates/slabtop`).
         ///
         /// Upstream `slabtop` lists the kernel's slab caches. This kernel has none (milestone 14 (kernel objects from untyped)
         /// removed its heap and slab); kernel objects are carved from regions their holders own,
-        /// so §225 turned the question into `MemoryRegion::USAGE` asked per object type. It holds
-        /// the budget view alone, which is why it is not `free`: it does not see the machine.
+        /// so §225 turned the question into `MemoryRegion::USAGE` asked per object type, which the spawn
+        /// service writes into the session's ledger page. It holds that page alone, which is why it is
+        /// not `free`: it does not see the machine.
         ///
         /// Name: provisional, milestone 126's `free` lane, 2026-09-26, flagged harder than the other
         /// two: the upstream name promises a kernel-wide cache view, and this is one budget's

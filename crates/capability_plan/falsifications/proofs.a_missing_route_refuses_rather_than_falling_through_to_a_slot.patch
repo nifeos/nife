@@ -7,14 +7,17 @@ supervisor's construction budget in every program in this tree, so the child is 
 Expected to fail: the harness's `assert!(n0 == "a" && n1 == "b")`: `plan` returned `Ok` for a shape where one
 role was never routed.
 
-diff --git a/crates/capability_plan/src/lib.rs b/crates/capability_plan/src/lib.rs
-index 53c4931a2..ab7436b90 100644
---- a/crates/capability_plan/src/lib.rs
-+++ b/crates/capability_plan/src/lib.rs
-@@ -707,5 +707,3 @@ pub fn plan(reqs: &Requirements, provisions: &Provisions<'_>) -> Result<Plan, Re
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -549,9 +549,7 @@ pub fn plan(reqs: &Requirements, provisions: &Provisions<'_>) -> Result<Plan, Re
+     };
+ 
      for (i, need) in reqs.capabilities.iter().enumerate() {
 -        let Some(slot) = provisions.slot_for(need.role) else {
 -            return Err(Refusal::Unprovided { role: need.role });
 -        };
 +        let slot = provisions.slot_for(need.role).unwrap_or(0);
          out.capabilities[i] = (slot, need.direction.rights());
+     }
+ 

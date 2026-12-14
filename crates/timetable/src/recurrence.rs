@@ -1,5 +1,5 @@
 //! **Calendar entries: G5's grammar, each line exactly one RFC 5545 RRULE** (milestone 129
-//! (scheduled execution); calef ruled "G5 full" on 2026-09-26).
+//! (scheduled execution); ruled G5 full on 2026-09-26).
 //!
 //! A line parses into a [`Rule`], and [`next`] answers the first occurrence strictly after a
 //! minute. Every field RFC 5545 would derive from DTSTART is written in the line, so occurrences

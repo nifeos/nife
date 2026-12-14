@@ -39,8 +39,11 @@
 # request that makes a lane visible before it has anything else to show.
 # The name is not yet ratified.
 #
-# The claim commit carries a Co-Authored-By trailer because .githooks/commit-msg requires one of any
-# agent's commit; without it this script died at its own first commit (found 2026-10-05 UTC).
+# The claim commit of an agent carries a Co-Authored-By trailer because .githooks/commit-msg
+# requires one of any agent's commit (CLAUDECODE or OPENCODE set); without it this script died at its
+# own first commit (found 2026-10-05 UTC). The trailer names the model, never the tool, so
+# $NIFE_CLAIM_MODEL is required of an agent, and "Claude Code" is refused. A person's claim needs no
+# trailer and gets none. The refusals come before git, gh or the disk is touched.
 #
 # # Why it refuses an unclassified lane
 #
@@ -70,6 +73,16 @@
 # opens no draft. The issue's own rules (a claim lock, `agent-ready`, `needs-bench`) are in
 # helpers/issue_claim.py. The flag's name is provisional, 2026-12-04 (UTC).
 #
+# # Why it writes the lane's owner
+#
+# Two agents wrote competing commits in one lane, and the collisions happened across machines and
+# between harnesses (ruled 2026-12-13 UTC, nifeos/agent_workflow#22). The draft's first line names
+# the lane's owner and the worktree records it (`git config --worktree lane.owner`), and the git
+# hooks in .githooks refuse a commit or push under another owner. The line's format is defined in
+# nifeos/agent_workflow, skills/queue/SKILL.md, "The owner line". Under opencode, which sets
+# OPENCODE_SESSION_ID in its shell, the owner is derived from it when NIFE_CLAIM_OWNER is unset; a
+# person's claim writes `none`. The variable's name, NIFE_CLAIM_OWNER, is provisional.
+#
 # See notes/scripts.md.
 
 set -eu
@@ -93,6 +106,8 @@ usage: script/claim <branch-name> (--debt-paydown | --new-work) [--worktree <dir
                      notes on this project's worktree convention). The worktree root is
                      `<checkout name>-worktrees` beside the main checkout (`nife-worktrees` for nife,
                      `record-worktrees` for record's copy of this script); $NIFE_WORKTREES replaces it.
+                     A lane worktree leaves .claude/skills/ unchecked-out (helpers/sparse-skills.sh); a lane
+                     that edits it runs git sparse-checkout disable first.
   --title <text>    the draft pull request's title, and the text after "claim: " in the empty
                      commit. Default: the branch name itself; `gh pr edit` renames the pull
                      request later if a better title turns up mid-work.
@@ -123,6 +138,17 @@ usage: script/claim <branch-name> (--debt-paydown | --new-work) [--worktree <dir
                      `needs-bench` on it needs `git config nife.bench true` on this machine.
   --continue        take up an issue handed to the bench, on its branch and draft, in place of
                      --debt-paydown or --new-work. `helpers/issue_claim.py ready` lists them.
+
+Environment:
+  NIFE_CLAIM_MODEL  the model that signs the claim commit's Co-Authored-By trailer, e.g.
+                     'Claude Opus 5.5' (gets <noreply@anthropic.com>) or 'GLM 5.3 <noreply@z.ai>'.
+                     Required of an agent (CLAUDECODE or OPENCODE set); a person's claim has no
+                     trailer. 'Claude Code' is refused: it names the tool.
+  NIFE_CLAIM_OWNER  the lane owner the draft's first line names and the worktree records.
+                     Required of a Claude Code agent: the string `: lane-owner` answers, e.g.
+                     'claude-code@<host>/<agent id>'. An opencode session's is derived from
+                     OPENCODE_SESSION_ID when unset. A person's claim writes `none`. Checked for
+                     form, for this machine's host and for the harness (provisional name).
 EOF
 }
 
@@ -224,6 +250,75 @@ fi
 if [ "$kind" = --continue ] && [ -z "$issue" ]; then
     echo "claim: --continue takes up a handed-off issue; name it with --issue" >&2
     exit 2
+fi
+
+# The claim commit's trailer, decided before git, gh or the disk is touched. An agent names its model
+# (.githooks/commit-msg needs a trailer on an agent's commit, and the trailer names a model, never the
+# tool); a person's claim needs none.
+claim_trailer=""
+if [ "$make_claim" = yes ] && [ "$kind" != --continue ]; then
+    model="${NIFE_CLAIM_MODEL:-}"
+    # trim leading and trailing spaces
+    model="${model#"${model%%[! ]*}"}"
+    model="${model%"${model##*[! ]}"}"
+    if [ -n "$model" ]; then
+        case "$(printf '%s' "$model" | tr '[:upper:]' '[:lower:]')" in
+            "claude code")
+                echo "claim: NIFE_CLAIM_MODEL names the tool, not a model; name the model, e.g. NIFE_CLAIM_MODEL='Claude Opus 5.5'" >&2
+                exit 2 ;;
+        esac
+        case "$model" in
+            *'<'*) claim_trailer="Co-Authored-By: $model" ;;
+            "Claude "*) claim_trailer="Co-Authored-By: $model <noreply@anthropic.com>" ;;
+            *)
+                echo "claim: NIFE_CLAIM_MODEL '$model' has no address; give it whole, e.g. 'GLM 5.3 <noreply@z.ai>'" >&2
+                exit 2 ;;
+        esac
+    elif [ "${CLAUDECODE:-}" = 1 ] || [ "${OPENCODE:-}" = 1 ]; then
+        echo "claim: an agent's claim commit names its model: set NIFE_CLAIM_MODEL, e.g. NIFE_CLAIM_MODEL='Claude Opus 5.5' script/claim ..." >&2
+        exit 2
+    fi
+fi
+
+# The lane's owner, decided before git, gh or the disk is touched, like the model. A claim of any
+# kind that makes a claim (--continue included) takes or writes it; --no-claim has none.
+claim_owner=""
+if [ "$make_claim" = yes ]; then
+    host="$(hostname | cut -d. -f1 | tr '[:upper:]' '[:lower:]')"
+    owner="${NIFE_CLAIM_OWNER:-}"
+    owner="${owner#"${owner%%[! ]*}"}"
+    owner="${owner%"${owner##*[! ]}"}"
+    if [ -z "$owner" ] && [ "${OPENCODE:-}" = 1 ] && [ -n "${OPENCODE_SESSION_ID:-}" ]; then
+        owner="opencode@$host/$OPENCODE_SESSION_ID"
+    fi
+    if [ -n "$owner" ]; then
+        printf '%s\n' "$owner" | grep -Eq '^(claude-code|opencode)@[a-z0-9][a-z0-9-]*/[A-Za-z0-9._-]+$' || {
+            echo "claim: NIFE_CLAIM_OWNER '$owner' is not <claude-code|opencode>@<host>/<id>, e.g. claude-code@$host/<agent id>" >&2
+            exit 2
+        }
+        owner_host="${owner#*@}"
+        owner_host="${owner_host%%/*}"
+        [ "$owner_host" = "$host" ] || {
+            echo "claim: NIFE_CLAIM_OWNER names host $owner_host, and this machine is $host" >&2
+            exit 2
+        }
+        case "$owner" in
+            claude-code@*) [ "${CLAUDECODE:-}" = 1 ] ;;
+            *) [ "${OPENCODE:-}" = 1 ] ;;
+        esac || {
+            echo "claim: NIFE_CLAIM_OWNER '$owner' names a harness this shell is not running under (CLAUDECODE=${CLAUDECODE:-}, OPENCODE=${OPENCODE:-})" >&2
+            exit 2
+        }
+        claim_owner="$owner"
+    elif [ "${CLAUDECODE:-}" = 1 ]; then
+        echo "claim: an agent's claim names its lane owner: run ': lane-owner' in Bash and set NIFE_CLAIM_OWNER to the string it answers, e.g. NIFE_CLAIM_OWNER='claude-code@$host/<agent id>' NIFE_CLAIM_MODEL='Claude Opus 5.5' script/claim ..." >&2
+        exit 2
+    elif [ "${OPENCODE:-}" = 1 ]; then
+        echo "claim: opencode sets OPENCODE_SESSION_ID in its shell and none is set here; set NIFE_CLAIM_OWNER='opencode@$host/<session id>'" >&2
+        exit 2
+    else
+        claim_owner=none
+    fi
 fi
 
 # The refusal this script exists for, and it runs first: before the worktree, before the branch,
@@ -350,6 +445,10 @@ if [ -n "$issue_number" ]; then
             echo "claim: the draft is $pr_url; name a checkout of $pr_repo with --repo-dir" >&2
             exit 1 ;;
         esac
+        # Another live owner holds the lane: stop here, and the trap gives the issue claim back.
+        if [ "$make_claim" = yes ]; then
+            python3 "$repo_root/helpers/issue_claim.py" owner-check --pull-request "$pr_url" --owner "$claim_owner" || exit 1
+        fi
     fi
 fi
 
@@ -387,6 +486,7 @@ echo "==> fetching origin, so the branch starts from the real tip rather than a 
 git -C "$target" fetch origin
 
 echo "==> creating worktree at $worktree on branch $branch"
+created_branch=""
 if [ "$kind" = --continue ]; then
     # A branch left here by an earlier lane must be the one that was handed off, not behind or past it.
     if git -C "$target" rev-parse --verify --quiet "refs/heads/$branch" >/dev/null 2>&1; then
@@ -397,9 +497,20 @@ if [ "$kind" = --continue ]; then
         git -C "$target" worktree add "$worktree" "$branch"
     else
         git -C "$target" worktree add "$worktree" -b "$branch" --track "origin/$branch"
+        created_branch=yes
     fi
 else
     git -C "$target" worktree add "$worktree" -b "$branch" origin/main
+fi
+
+# A lane worktree leaves .claude/skills/ unchecked-out: Claude Code loads that directory the first
+# time a session touches a file under it, and every agent the session starts afterwards lists its
+# skills, so each worktree's copy added seven entries to every listing (nifeos/agent_workflow#40).
+# nife's skills are listed once, from the main checkout. The call is guarded by the helper's
+# presence because nifeos/record copies this script byte for byte and does not carry it yet.
+if [ -x "$repo_root/helpers/sparse-skills.sh" ]; then
+    "$repo_root/helpers/sparse-skills.sh" "$worktree" ||
+        echo "claim: warning: .claude/skills stays checked out in $worktree (helpers/sparse-skills.sh failed)" >&2
 fi
 
 # Lanes build without incremental compilation; the main checkout keeps it (2026-10-12 UTC,
@@ -447,6 +558,21 @@ if [ "$make_claim" = no ]; then
 fi
 
 if [ "$kind" = --continue ]; then
+    python3 "$repo_root/helpers/issue_claim.py" owner-take --pull-request "$pr_url" --owner "$claim_owner" || {
+        # The worktree this run cut goes too, and the branch only when this run created it.
+        removed="worktree $worktree"
+        git -C "$target" worktree remove --force "$worktree" || true
+        if [ -n "$created_branch" ]; then
+            git -C "$target" branch -D "$branch" >/dev/null || true
+            removed="$removed and branch $branch"
+        fi
+        echo "claim: could not take the owner line on $pr_url; the issue claim is given back and removed $removed" >&2
+        exit 1
+    }
+    if [ "$claim_owner" != none ]; then
+        git -C "$worktree" config extensions.worktreeConfig true
+        git -C "$worktree" config --worktree lane.owner "$claim_owner"
+    fi
     python3 "$repo_root/helpers/issue_claim.py" link --issue "$issue_number" \
         --comment "$issue_comment" --pull-request "$pr_url" ${issue_repo:+--repo "$issue_repo"} \
         || echo "claim: continuing $pr_url, but the claim comment does not name it yet" >&2
@@ -457,26 +583,31 @@ if [ "$kind" = --continue ]; then
 fi
 
 claim_text="${title:-$branch}"
+lane_line="$(python3 "$repo_root/helpers/issue_claim.py" owner-line --branch "$branch" --owner "$claim_owner")" || exit 1
 
 echo "==> claim: empty commit, push, draft pull request"
 (
     cd "$worktree"
     # .githooks/commit-msg refuses an agent's commit (CLAUDECODE or OPENCODE set) that has no
-    # Co-Authored-By trailer, and the claim is made by agents, so the bare message failed there and
-    # lanes pushed their claims by hand. `Claude Code` is the one tool-level value script/metrics
-    # already files under other_models; an empty claim commit carries no model's work, so naming the
-    # tool is accurate. $NIFE_CLAIM_MODEL names a model instead, e.g. "Claude Opus 5.5".
-    git commit --allow-empty -m "claim: $claim_text
+    # Co-Authored-By trailer, and the trailer names a model, never a tool: the trailer is computed
+    # above from $NIFE_CLAIM_MODEL, and an agent that sets none is refused before this point. A
+    # person's claim needs no trailer and gets none.
+    git commit --allow-empty -m "claim: $claim_text${claim_trailer:+
 
-Co-Authored-By: ${NIFE_CLAIM_MODEL:-Claude Code} <noreply@anthropic.com>"
+$claim_trailer}"
     git push -u origin HEAD
     closes=""
     [ -n "$issue_number" ] && closes="
 Closes $issue_ref"
-    pr_url="$(gh pr create ${target_repo:+--repo "$target_repo"} --draft ${label:+--label "$label"} --title "$claim_text" --body "**Lane:** \`$branch\`
+    pr_url="$(gh pr create ${target_repo:+--repo "$target_repo"} --draft ${label:+--label "$label"} --title "$claim_text" --body "$lane_line
 
 Claim commit only so far. Classified at claim: \`${kind#--}\`.$closes")"
     echo "$pr_url"
+    # The worktree records who holds the lane, and the git hooks compare it with the draft's line.
+    if [ "$claim_owner" != none ]; then
+        git config extensions.worktreeConfig true
+        git config --worktree lane.owner "$claim_owner"
+    fi
     if [ -n "$issue_number" ]; then
         python3 "$repo_root/helpers/issue_claim.py" link --issue "$issue_number" \
             --comment "$issue_comment" --pull-request "$pr_url" ${issue_repo:+--repo "$issue_repo"} \

@@ -100,7 +100,7 @@ mod verification {
     /// Could plausibly have been false: `<=` in place of `<` is fine here, but `length > 0`, or
     /// dropping the check because "firmware would not do that", is the shape of a change a reader
     /// makes while tidying, and the crate's own tests only exercise `length = 10` and `length = 60`.
-    /// Falsification: replayable `crates/machine_discovery/falsifications/acpi.sdt.verification.a_table_header_this_parser_accepts_always_has_a_body_length.patch`
+    /// Falsification: replayable `falsifications/acpi.sdt.verification.a_table_header_this_parser_accepts_always_has_a_body_length.patch`
     #[kani::proof]
     fn a_table_header_this_parser_accepts_always_has_a_body_length() {
         let bytes: [u8; N] = kani::any();

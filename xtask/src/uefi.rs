@@ -120,7 +120,7 @@ pub(crate) fn uefi_kernel(features: Option<&str>) -> Option<String> {
     if !RELEASE.load(Ordering::Relaxed) {
         return Some(built.display().to_string());
     }
-    // **A release image embeds a kernel with its DWARF and symbol table removed** (calef,
+    // **A release image embeds a kernel with its DWARF and symbol table removed** (ruled
     // 2026-10-03 and 2026-11-30 UTC): about 5.8 MB of a 7.5 MB ELF, and 170 to 250 KB more, that
     // nothing on the machine reads. Stripped before the loader embeds it, so the seal
     // (`refuse_an_unsealed_pair`, digests in `.rodata`, which `--strip-all` leaves alone) covers
@@ -718,7 +718,7 @@ fn terminal_text(ppm: &[u8]) -> Option<String> {
         .width;
     let scale = screen_console::ScreenConsole::scale_for_cell(width, video_terminal::CELL_W);
     let printable: Vec<u8> = (0x20..=0x7e).collect();
-    let (fg, bg) = video_terminal::Attr::DEFAULT.colours();
+    let (fg, bg) = video_terminal::Attr::DEFAULT.colors();
     let screen = serial_console::screen::decode_exact(
         ppm,
         video_terminal::CELL_W,

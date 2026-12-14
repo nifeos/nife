@@ -175,8 +175,7 @@ version odd (`(value >> 32) | 1`), so two different `u64`s decode to the same ke
 map holding one live entry named `0x3_0000_0001` resolves `from_ffi(0x2_0000_0001)` to that entry,
 though the map never minted `0x2_0000_0001`. Its documentation allows this ("the behavior is safe but
 unspecified" for a value that did not come from `as_ffi`), and for a game it does not matter. For a
-kernel that takes names from system call registers, it means two names reach one object, and nife's
-claim that nobody can forge a name would weaken to "nobody can forge one, except in the low bit of
+kernel that takes names from system call registers, it means two names reach one object. Nife's claim that nobody can forge a name would weaken to "nobody can forge one, except in the low bit of
 the generation". The harness that finds it:
 
 ```rust

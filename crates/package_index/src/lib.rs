@@ -31,8 +31,8 @@ use core::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 use measured_boot::{DIGEST_TEXT_LEN, Digest, digest_text, parse_digest};
 use package_archive::{CatalogMiss, Installable, Refusal, STEM_LEN, installable_as, matching_stem};
 
-/// **The one channel this tree names, provisionally** (Q4: "The lane ships one provisional channel
-/// name, and naming the channel is calef's"). basalt is a rolling distribution, so `rolling`.
+/// **The one channel this tree names, provisionally** (Q4: the lane ships one provisional channel
+/// name, and naming the channel belongs to an architect). basalt is a rolling distribution, so `rolling`.
 pub const PROVISIONAL_CHANNEL: &str = "rolling";
 
 /// The stand-in index's file name under `/<channel>/metadata/`. TUF's own files (`root.json`,
@@ -129,7 +129,7 @@ pub fn public_address(ip: [u8; 4]) -> bool {
 /// Name: ratified 2026-10-27 (#2797).
 pub const REDIRECT_PATH_MAXIMUM: usize = 2048;
 
-/// **How many redirects a fetch from a listed location follows: one** (calef, 2026-10-12 UTC, on
+/// **How many redirects a fetch from a listed location follows: one** (ruled 2026-10-12 UTC, on
 /// #2048, option C2). A Release download is one hop from `github.com` to the host that serves the
 /// bytes; a second is refused rather than followed, so a listed location cannot walk a client
 /// anywhere further than one step from where the signed index pointed. Name: provisional, as
@@ -541,8 +541,8 @@ fn entry(line: &str) -> Result<Entry<'_>, Option<LocationRefusal<'_>>> {
     if stem.is_empty() || stem.len() > STEM_LEN {
         return Err(None);
     }
-    // **A version dpkg could not order refuses the line** (calef, 2026-10-18 UTC: "Debian dpkg
-    // order"), so `jig update` keeps no copy that `jig list -u` would have to guess about.
+    // **A version dpkg could not order refuses the line** (ruled 2026-10-18 UTC: the order is Debian dpkg
+    // order), so `jig update` keeps no copy that `jig list -u` would have to guess about.
     let version = stem
         .rsplit_once('-')
         .and_then(|(rest, _architecture)| rest.rsplit_once('-'))

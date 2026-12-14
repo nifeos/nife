@@ -5,12 +5,15 @@ the `entry_size_bytes` bytes belong to nobody. Re-encoding writes the count's by
 
 Expected to fail: the harness's `assert_eq!(round_tripped[24..92], block[24..92])`.
 
-diff --git a/crates/globally_unique_id_partition_table/src/header.rs b/crates/globally_unique_id_partition_table/src/header.rs
-index 2495db796..34992b227 100644
---- a/crates/globally_unique_id_partition_table/src/header.rs
-+++ b/crates/globally_unique_id_partition_table/src/header.rs
-@@ -187,3 +187,3 @@ impl Header {
+diff --git a/src/header.rs b/src/header.rs
+--- a/src/header.rs
++++ b/src/header.rs
+@@ -185,7 +185,7 @@ impl Header {
+             ),
+             entry_array_logical_block_address: le64(block, at::ENTRY_ARRAY_LOGICAL_BLOCK_ADDRESS),
              entry_count: le32(block, at::ENTRY_COUNT),
 -            entry_size_bytes: le32(block, at::ENTRY_BYTES),
 +            entry_size_bytes: le32(block, at::ENTRY_COUNT),
              entry_array_crc: le32(block, at::ENTRY_ARRAY_CRC),
+         }
+     }

@@ -29,13 +29,23 @@ pub use crate::isolated_child::{
     ALL_PASSABLE, PASSABLE, SHELL_ARGUMENTS_PAGE, SHELL_CHILD_BUDGET_PAGES, SHELL_CHILD_FAILED,
     SHELL_CHILD_FIXED_PAGES, SHELL_CHILD_HEADROOM_PAGES, SHELL_CHILD_JOB_PAGES, SHELL_CHILD_REGION,
     SHELL_CHILD_ROLE, SHELL_CHILD_SLOTS, SHELL_CHILD_STARTED, SHELL_REQUEST_BADGE,
-    SHELL_STATUS_BADGE, SPAWN_CHILD_BELOW_ROOT, SPAWN_CLOCK_NOT_PASSED,
-    SPAWN_CONFIGURATION_NOT_PASSED, SPAWN_DOMAIN_NOT_PASSED, SPAWN_ENTROPY_NOT_PASSED,
-    SPAWN_JOB_BUDGET_NOT_PASSED, SPAWN_NETWORK_NOT_PASSED, SPAWN_NOT_IN_A_CHILD,
+    SHELL_STATUS_BADGE, SPAWN_ACTIVATION_DIRECTORY_NOT_IN_A_CHILD, SPAWN_CATALOG_NOT_IN_A_CHILD,
+    SPAWN_CHILD_BELOW_ROOT, SPAWN_CLOCK_NOT_PASSED, SPAWN_CONFIGURATION_NOT_PASSED,
+    SPAWN_DOMAIN_NOT_PASSED, SPAWN_ENTROPY_NOT_PASSED, SPAWN_INDEX_STORE_NOT_IN_A_CHILD,
+    SPAWN_INSTALLER_NOT_IN_A_CHILD, SPAWN_NETWORK_NOT_PASSED, SPAWN_NOT_IN_A_CHILD,
     SPAWN_REBOOT_NOT_PASSED, SPAWN_SYNC_NOT_PASSED, ShellChildSlots, fits_in_isolated_child,
-    is_not_passed, is_shell_child_answer, pass_bit, pass_set, refuses_the_owners_console,
-    shell_child_region_label, shell_child_region_word, shell_request_badge, shell_request_label,
-    shell_status_badge, shell_status_label,
+    is_not_in_a_child, is_not_passed, is_shell_child_answer, owners_console_refusal, pass_bit,
+    pass_ceiling, pass_set, shell_child_region_label, shell_child_region_word, shell_request_badge,
+    shell_request_label, shell_status_badge, shell_status_label,
+};
+/// **The session ledger page's slots**, which live in [`crate::ledger_page`] and are re-exported here so
+/// a caller reads the protocol in one place, as it does [`crate::isolated_child`]'s words.
+pub use crate::ledger_page;
+/// **The region request and its ceiling refusal**: [`region_request`](crate::region_request) is
+/// where they live, and every public name is re-exported here so a caller reads the protocol in one
+/// place.
+pub use crate::region_request::{
+    SPAWN_AT_CEILING, at_ceiling, region_request, region_request_pages,
 };
 
 /// The interruptible bit, packed into the high half of the page-count word so one `SEND` still
@@ -81,7 +91,7 @@ const SCREEN_BIT: u64 = 1 << 37;
 /// it cannot delegate what a caretaker needs; it says what the grant is, and the progenitor builds
 /// the rest, copying the page into one from the job's region for [`IMAGE_BIT`]'s reason.
 ///
-/// Name: ratified 2026-10-18 (calef: "Approve the family").
+/// Name: ratified 2026-10-18.
 const DIRECTORY_GRANT_BIT: u64 = 1 << 36;
 
 /// **A second directory grant follows, for the same confined program** (milestone 154,
@@ -93,7 +103,7 @@ const DIRECTORY_GRANT_BIT: u64 = 1 << 36;
 /// and the progenitor does not decode it**: no manifest declares two directory operands
 /// (`nifeos/record:notes/two-trees.md`'s BUGS).
 ///
-/// Name: ratified 2026-10-18 (calef: "Approve the family").
+/// Name: ratified 2026-10-18.
 const SECOND_DIRECTORY_GRANT_BIT: u64 = 1 << 38;
 
 /// **The executable's bytes follow, as page frames the caller owns** (DECISIONS §219 option D,
@@ -151,10 +161,10 @@ const RUN_UNVOUCHED_BIT: u64 = 1 << 41;
 /// `std_runtime_contract::ARGS_SLOT` and mapped read-only at `ARGS_PAGE`: the bytes carry no
 /// authority. A program not on the `std` layout has the frame taken and dropped.
 ///
-/// Name: ratified 2026-10-18 (calef: "Approve the family").
+/// Name: ratified 2026-10-18.
 const PROGRAM_ARGUMENTS_BIT: u64 = 1 << 42;
 /// **The machine statistics page follows as one `SEND_CAPABILITY`, after every other delegated
-/// capability** (milestone 126 (the `procps` package), DECISIONS §225 (`free` sees the machine and
+/// capability but [`LEDGER_BIT`]'s** (milestone 126 (the `procps` package), DECISIONS §225 (`free` sees the machine and
 /// your share)). Set by a shell that holds the page at [`MACHINE_PAGE_SLOT`] when the program's
 /// manifest declares `machine_statistics`; the progenitor maps it read-only into the child and places it at
 /// `crate::MACHINE_SLOT`, then deletes its copy.
@@ -225,6 +235,16 @@ const RELEASE_BIT: u64 = 1 << 48;
 /// Name: provisional.
 const SHELL_CHILD_BIT: u64 = 1 << 49;
 
+/// **The session ledger page follows as one `SEND_CAPABILITY`, after every other delegated
+/// capability, the machine statistics page included** (nifeos/nife#4824, fork 9a ruled D on 2026-12-13 (UTC)). Set by a shell that holds its
+/// session's page ([`ledger_page::SHELL_SLOT`], or `SHELL_CHILD_SLOTS.ledger` in an isolated child)
+/// for a program on its pass list, never from the program's manifest: the spawner decides what it
+/// passes. The progenitor places it at [`ledger_page::SLOT`] with `READ` alone and maps it read-only
+/// at `ledger_page_contract::PAGE_VIRTUAL_ADDRESS`, then deletes its copy.
+///
+/// Name: provisional, minted 2026-12-13 (UTC) by lane/session-ledger-page.
+const LEDGER_BIT: u64 = 1 << 50;
+
 /// **Where a session holds the machine statistics page** (milestone 126, DECISIONS §225): `READ |
 /// GRANT`, so it can delegate it with `MACHINE_BIT` and not write it. A named slot probed at
 /// `_start`, for [`RUN_UNVOUCHED_SLOT`]'s reasons.
@@ -253,8 +273,8 @@ const _: () = assert!(SHELL_GPU_SLOT + 6 < RUN_UNVOUCHED_SLOT);
 
 /// **Where the boot shell holds its second mounted tree** (milestone 154's mechanism, milestone 834
 /// (ioping on nife and Linux)'s use): the disk tree's endpoint, `WRITE` and no `GRANT`, the
-/// read-only and uncached view of the NVMe disk calef ruled for the prompt (2026-10-18 21:36 UTC,
-/// "Yes, read-only at prompt"). Empty on a machine with no NVMe disk, which the shell's `_start`
+/// read-only and uncached view of the NVMe disk ruled for the prompt (2026-10-18 21:36 UTC:
+/// read-only at the prompt). Empty on a machine with no NVMe disk, which the shell's `_start`
 /// probe tells apart. Below the graphical block, so `caps`'s census runs from the configuration
 /// page (21) straight to 62.
 ///
@@ -488,8 +508,8 @@ pub enum ActivationStatus {
     /// and nothing was written. Provisional.
     NotServedHere = 14,
     /// **A removal or a rollback would undo a row another package manager installed**
-    /// (`installed_programs::can_edit`; calef's ruling of 2026-10-06 on milestone 809: a manager
-    /// "refuses to remove or roll back a row it did not install"). Nothing was written.
+    /// (`installed_programs::can_edit`; the ruling of 2026-10-06 on milestone 809: a manager
+    /// refuses to remove or roll back a row it did not install). Nothing was written.
     /// Provisional.
     NotYours = 15,
     /// **The approval does not allow this** (milestone 911 (scripted installs grant only what the
@@ -804,6 +824,15 @@ pub fn stored_words(records: &[u8], at: usize) -> (u64, u64, u64) {
 /// Name: provisional.
 pub const SHELL_BUDGET_PAGES: u64 = 128 + 1024 + crate::JOB_POOL_PAGES;
 
+/// **The interactive shell's own region**, in pages, which the progenitor carves first from the
+/// console arena and places at the shell's slot 3: its heap and the heap's page tables, its
+/// session-long endpoints, its watch timer, and the page tables of its job-frame window. Nothing
+/// is split from it, and every region a job uses is asked of the spawn service (nifeos/nife#4784,
+/// J6). The region is a split of the arena, so the session is charged for it.
+///
+/// Name: provisional, minted 2026-12-13 (UTC) by lane/session-job-regions.
+pub const SHELL_OWN_REGION_PAGES: u64 = 32;
+
 /// The page size an image is carried in. A frame is one page on every architecture this tree
 /// builds for.
 pub const IMAGE_PAGE: u64 = 4096;
@@ -860,7 +889,7 @@ pub struct Wiring {
     /// **The directory grant is a set of names**, on the grant page (milestone 205). See
     /// `NAMESET_BIT`.
     pub nameset: bool,
-    /// **The machine statistics page follows as the last delegated capability** (milestone 126).
+    /// **The machine statistics page follows the other delegated capabilities** (milestone 126).
     /// See `MACHINE_BIT`.
     pub machine: bool,
     /// **This is a graphical terminal launch, and no capability follows** (milestone 632
@@ -877,6 +906,9 @@ pub struct Wiring {
     /// budget is the last delegated capability, and [`SHELL_CHILD_SLOTS`] says what it is given.
     /// See `SHELL_CHILD_BIT`.
     pub shell_child: bool,
+    /// **The session ledger page follows as the last delegated capability** (fork 9a), after the machine page. See
+    /// `LEDGER_BIT`.
+    pub ledger: bool,
 }
 
 /// Build the three request words from a resolved endowment's parts.
@@ -930,6 +962,9 @@ pub fn request(program_id: u64, arg: u64, mem_pages: u64, w: Wiring) -> (u64, u6
     if w.shell_child {
         w2 |= SHELL_CHILD_BIT;
     }
+    if w.ledger {
+        w2 |= LEDGER_BIT;
+    }
     (program_id, arg, w2)
 }
 
@@ -953,19 +988,8 @@ pub fn wiring(w2: u64) -> Wiring {
         keyboard: w2 & KEYBOARD_BIT != 0,
         held: w2 & HELD_BIT != 0,
         shell_child: w2 & SHELL_CHILD_BIT != 0,
+        ledger: w2 & LEDGER_BIT != 0,
     }
-}
-
-/// **Whether a held job is also sent a view of the shell's budget** (milestone 933): when its
-/// program declares [`Manifest::job_budget`](crate::Manifest::job_budget), the third capability of the
-/// held group is the shell's budget narrowed to `ENUMERATE`, which becomes the job's share view
-/// (`free`'s `Yours:`) in place of the progenitor's pool. Both sides ask this one function, so the
-/// shell never sends a capability the progenitor does not read.
-///
-/// Name: provisional, minted 2026-10-27 (UTC) by lane milestone/933-every-job-built-like-a-supervised-job.
-#[must_use]
-pub const fn held_shares(program: crate::Program) -> bool {
-    program.manifest().job_budget
 }
 
 /// **The "release" request for job `label`** (`RELEASE_BIT`): the three words the shell sends
@@ -1023,7 +1047,7 @@ pub fn program_id(w0: u64) -> u64 {
 
 /// The integer argument from a received request (word 1).
 ///
-/// Name: ratified 2026-10-18 (calef: "Approve the family").
+/// Name: ratified 2026-10-18.
 pub fn program_argument(w1: u64) -> u64 {
     w1
 }
@@ -1031,7 +1055,7 @@ pub fn program_argument(w1: u64) -> u64 {
 /// The memory-grant page count from a received request (word 2). Non-zero means one delegated
 /// untyped capability follows the interrupt caps (if any) over `SEND_CAPABILITY` / `RECEIVE_CAPABILITY`.
 ///
-/// Name: ratified 2026-10-18 (calef: "Approve the family").
+/// Name: ratified 2026-10-18.
 pub fn memory_grant_pages(w2: u64) -> u64 {
     w2 & 0xffff_ffff
 }
@@ -1071,7 +1095,7 @@ pub const SPAWN_FAILED: u64 = u64::MAX;
 pub const JOB_FAULTED: u64 = u64::MAX - 1;
 
 /// **The badge on `job_undertaker`'s copy of the spawn endpoint** (milestone 685 (a job is finished
-/// when its memory is back), option A, ruled by calef 2026-10-06 UTC: "A looks right."). A message
+/// when its memory is back), option A, ruled 2026-10-06 UTC). A message
 /// on the spawn endpoint carrying this badge is a [`reaped`] message, never a request. Only the
 /// copy the progenitor minted can carry it, since the shell's is unbadged `WRITE` and `BADGE`
 /// needs `GRANT`; the kernel delivers the badge on every receive, so each one is checked.
@@ -1222,7 +1246,7 @@ pub const SPAWN_REFUSED_BY_MANIFEST: u64 = u64::MAX - 3;
 /// one's drivers gets [`SPAWN_DISPLAY_BUSY`]. Four below
 /// `u64::MAX`, for [`JOB_FAULTED`]'s reason.
 ///
-/// Mechanism: ruled 2026-10-04 (UTC, calef): the shell learns "no display" from this result word,
+/// Mechanism: ruled 2026-10-04 (UTC): the shell learns "no display" from this result word,
 /// not from a fact it is told at `_start`. Name: provisional (milestone 715, 2026-10-03); the
 /// ruling covered the mechanism only.
 pub const SPAWN_NO_DISPLAY: u64 = u64::MAX - 4;
@@ -1647,7 +1671,7 @@ mod tests {
         assert_eq!(memory_grant_pages(w2), 0);
     }
 
-    /// **The fourteen flags are independent of each other and of the page count** (milestone 50 (pipes
+    /// **The seventeen flags are independent of each other and of the page count** (milestone 50 (pipes
     /// and redirection), §67 (a program's second stream is a declaration)'s fourth, milestone 31 (a
     /// capability shell) phase 3's fifth, DECISIONS §106 (the `terminal_sink_caretaker` narrowing)'s
     /// sixth, milestone 154 (a process that holds two directory capabilities)'s seventh, §219's
@@ -1658,7 +1682,7 @@ mod tests {
     /// progenitor take a capability for a data word (or the reverse) and hang rather than fail.
     #[test]
     fn the_wiring_flags_do_not_collide() {
-        for m in 0u32..1 << 16 {
+        for m in 0u32..1 << 17 {
             let b = |i: u32| m & (1 << i) != 0;
             let w = Wiring {
                 interruptible: b(0),
@@ -1677,6 +1701,7 @@ mod tests {
                 keyboard: b(13),
                 held: b(14),
                 shell_child: b(15),
+                ledger: b(16),
             };
             let (_, _, w2) = request(3, 0, 64, w);
             assert_eq!(wiring(w2), w, "{w:?}");
@@ -1743,6 +1768,7 @@ mod tests {
             keyboard: true,
             held: true,
             shell_child: true,
+            ledger: true,
         };
         let (_, w1, w2) = request(3, 2, 64, all);
         assert_eq!(released_label(3, w2), None, "a spawn is never a release");
@@ -1888,6 +1914,7 @@ mod tests {
             SPAWN_INTERFACE_UNKNOWN,
             SPAWN_TOO_LARGE,
             SPAWN_NO_MEMORY,
+            SPAWN_AT_CEILING,
             SPAWN_CHILD_BELOW_ROOT,
             SPAWN_NOT_IN_A_CHILD,
             SHELL_CHILD_STARTED,
@@ -1896,12 +1923,15 @@ mod tests {
             SPAWN_CONFIGURATION_NOT_PASSED,
             SPAWN_ENTROPY_NOT_PASSED,
             SPAWN_NETWORK_NOT_PASSED,
-            SPAWN_JOB_BUDGET_NOT_PASSED,
             SPAWN_REBOOT_NOT_PASSED,
             SPAWN_SYNC_NOT_PASSED,
+            SPAWN_INSTALLER_NOT_IN_A_CHILD,
+            SPAWN_CATALOG_NOT_IN_A_CHILD,
+            SPAWN_INDEX_STORE_NOT_IN_A_CHILD,
+            SPAWN_ACTIVATION_DIRECTORY_NOT_IN_A_CHILD,
         ];
         for (i, a) in all.iter().enumerate() {
-            assert!(*a > u64::MAX - 23, "{a:#x}");
+            assert!(*a > u64::MAX - 28, "{a:#x}");
             for b in &all[i + 1..] {
                 assert_ne!(a, b);
             }

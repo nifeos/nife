@@ -4,7 +4,9 @@ Milestone 586 (a prose ratchet in lint). calef ratified both decisions on 2026-0
 as their enforcement and no gate built, and the budget slipped twice on 2026-09-24 because nothing
 checked it: a lane moved facts into notes already over the cap and each note grew. This is the gate.
 
-    python3 helpers/prose_ratchet.py --check          # what script/lint runs
+    python3 helpers/prose_ratchet.py --appendices     # what script/lint runs: only the orphan check
+    python3 helpers/prose_ratchet.py --documents      # what script/lint runs: the document list, NUL-separated
+    python3 helpers/prose_ratchet.py --check          # every measure below, and the orphan check
     python3 helpers/prose_ratchet.py --report PATH..  # one document's measures, and why
     python3 helpers/prose_ratchet.py --bank           # lower the passive baseline to the tree; never raises
     python3 helpers/prose_ratchet.py --init-passive   # write the passive baseline (milestone 952 only)
@@ -29,8 +31,8 @@ which is §212's half alone.
 carries a marked exception for that measure's decision. A document is held to the limits outright,
 new or old: the baselines the word, sentence and bold measures once had emptied, and were removed.
 
-**The passive-voice half** (milestone 952, §213 rule 6, calef 2026-10-25 UTC: "Lets implement
-A."). `helpers/passive_voice.py` counts passives over the prose the sentence limits read (blocks,
+**The passive-voice half** (milestone 952, §213 rule 6, ruled 2026-10-25 UTC: implement
+option A). `vendor/crate-workflows/helpers/passive_voice.py` counts passives over the prose the sentence limits read (blocks,
 quotes out, inline code one word). A document of at least 200 prose words over 2 per 1,000 fails,
 unless `lint/passive-baseline.tsv` holds a row for it, and then its count may not rise above the
 row nor above its count at the merge base. That file is its own: `--init-passive` wrote it once,
@@ -52,13 +54,17 @@ siting), and it must be linked from `X.md` or from `X/README.md`. `X/README.md` 
 directory's provenance page, not an appendix, and is exempt. A thematic appendix directory
 (§212's permitted exception, `design/tenets/` today) is named in `THEMATIC_APPENDIX_DIRS` below and
 its files must be linked from its own `README.md`. An appendix nothing links to is a lost document.
+`--appendices` runs this check alone, prints each unlinked appendix on standard error and exits 1,
+else prints `prose ratchet: every appendix linked` and exits 0. script/lint calls that mode since
+nifeos/record#609 F6 D moved the measures to crate-workflows' `prose_caps.py` and the passive
+ratchet; crate-workflows has no check for the appendix links, so this one stays here.
 
 **What is counted, exactly**, because §213 records a first measurement that was wrong by ten words
 of median and a gate built on it would fail documents that pass:
 
 - §212's words are whitespace-separated tokens over the whole file, code, comments, frontmatter and
-  tables included, less a generated table: `budget_words` (calef, 2026-10-13 UTC, "Gate counts every
-  word").
+  tables included, less a generated table: `budget_words` (ruled 2026-10-13 UTC: the gate counts every
+  word).
 - For §213's measures, fenced code, HTML comments and YAML frontmatter are not prose and are
   stripped before anything. Its 200-word floor and its bold density count the prose words left.
 - Sentences are split on block boundaries first (blank lines, headings, list-item starts, table
@@ -83,9 +89,9 @@ of median and a gate built on it would fail documents that pass:
   a coin toss, and a new three-line README with one bold word would otherwise fail at 11 per 1,000.
   The longest-sentence limit applies to every document.
 
-**Bold is judged on density in any document a change touches** (calef, 2026-09-26 UTC: "4 bolds
-per 1000 is the right ratio for our written prose. That it was previously written without density
-is irrelevant. Bold should be rare."). A document whose content differs from the merge base must
+**Bold is judged on density in any document a change touches** (ruled 2026-09-26 UTC: 4 bolds
+per 1000 is the right ratio for the tree's written prose, whether or not the document was
+previously written with that density, because bold should be rare). A document whose content differs from the merge base must
 be at or under 4 bold per 1,000 words afterwards.
 This was built first as two counts, because density is bold over words and a lane that condenses a
 document raises it. The answer now is that whoever condenses a document removes its bold too.
@@ -95,9 +101,9 @@ Every document meets that limit, whether or not a change touches it (the backlog
 touch rule only makes the failure message name the change. "Touched" is the diff against the merge base this module already takes for its
 tight half, read with renames: a pure rename (100% similar) is not a touch, and an edit is.
 
-**A mechanical rename is not a touch either** (calef, 2026-09-27T05:23Z, ruling on the
-architect-role-census sweep, PR #1289: "a mechanical rename that adds no new sentence does not
-count as touching a document for the §212/§213 prose ratchet"). That sweep's own substitution
+**A mechanical rename is not a touch either** (ruled 2026-09-27T05:23Z on the
+architect-role-census sweep, PR #1289: a mechanical rename that adds no new sentence does not
+count as touching a document for the §212/§213 prose ratchet). That sweep's own substitution
 adds a word almost everywhere it lands ("calef's" to "an architect's"), which both the word-count
 ceiling and the bold-density touch rule read as growth though nobody wrote a new sentence.
 `RENAME_PAIRS` names the forms this sweep produces, each mapped back to the form it replaced, and
@@ -115,6 +121,8 @@ import sys
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+# The counter is crate-workflows', vendored (vendor/crate-workflows.pin).
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'vendor', 'crate-workflows', 'helpers'))
 import passive_voice  # noqa: E402
 import record_root  # noqa: E402
 # The block parser is the record's, read at the commit basalt pins.
@@ -137,8 +145,8 @@ def count_masked(text):
 
 # --- a mechanical rename is not a touch ---------------------------------------------------------
 #
-# calef ruled 2026-09-27T05:23Z, on the architect-role-census sweep (PR #1289): "a mechanical rename
-# that adds no new sentence does not count as touching a document for the §212/§213 prose ratchet."
+# Ruled 2026-09-27T05:23Z, on the architect-role-census sweep (PR #1289): a mechanical rename
+# that adds no new sentence does not count as touching a document for the §212/§213 prose ratchet.
 # That sweep's own substitution ("calef's" to "an architect's", and the forms below) adds a word
 # almost everywhere it lands, which the ceiling check and the touch rule both read as growth even
 # though nobody wrote a new sentence. `RENAME_PAIRS` is the explicit list the ruling asks for: a
@@ -239,8 +247,8 @@ def _flat(text):
 # `AGENTS.md`. Directly under, so `design/audit-reports/` and `design/journeys/` are out, as the
 # ratified figures had them.
 #
-# `design/roadmap/proposals/` is named outright (calef, 2026-10-06, UTC: "Lets ensure proposals
-# have the 3000 word limit and eliminate the exemption"). It was out, so a proposal could grow
+# `design/roadmap/proposals/` is named outright (ruled 2026-10-06, UTC: proposals
+# have the 3000 word limit and the exemption is eliminated). It was out, so a proposal could grow
 # past every limit and its promotion then needed a marked exception to land as a block. Those
 # exceptions are gone with it: a proposal meets the limits when it is written, and promotion is a
 # rename that the ratchet already reads as no new prose (`promotion_masked`).
@@ -357,7 +365,7 @@ def without_generated_tables(text):
 def budget_words(text):
     """§212's word count: whitespace-separated tokens over the whole file, generated tables out.
 
-    This gate's `words` measure (calef, 2026-10-13 UTC, "Gate counts every word"; §212 records
+    This gate's `words` measure (ruled 2026-10-13 UTC: the gate counts every word; §212 records
     it). §213's sentence and bold measures
     read prose only (`prose_lines`).
 
@@ -994,7 +1002,7 @@ PASSIVE_HEADER = """\
 # whose document has reached the limit. A row may be removed; a row may not be added and a count
 # may not rise (script/lint compares against the merge base). A document under 200 prose words is
 # not held to the density. A document absent from this file meets the limit outright, or carries
-# a marked writing-standards exception. helpers/passive_voice.py is the counter.
+# a marked writing-standards exception. vendor/crate-workflows/helpers/passive_voice.py is the counter.
 """
 
 
@@ -1262,6 +1270,25 @@ def check():
     return docs, passive_held, excused, bad
 
 
+def appendices(paths=None):
+    """`--appendices`: the orphan check alone, over the tracked documents (or `paths`, for the
+    selftest). Each unlinked appendix goes to standard error and the exit is 1; with none, a line
+    on standard output and exit 0."""
+    bad = orphans(tracked() if paths is None else paths)
+    for line in bad:
+        print(line, file=sys.stderr)
+    if bad:
+        return 1
+    print('prose ratchet: every appendix linked')
+    return 0
+
+
+def document_list(paths=None):
+    """`--documents`: `documents()` over the tracked tree (or `paths`, for the selftest), sorted,
+    as the bytes script/lint hands to xargs -0: each path ends in a NUL byte."""
+    return ''.join(f'{d}\0' for d in sorted(documents(tracked() if paths is None else paths)))
+
+
 def bank_passive(initialize=False):
     """Write the passive baseline. `initialize` writes every document over the limit, once; otherwise
     each row falls to the document's count, a row at or under the limit goes, and none is added."""
@@ -1434,6 +1461,37 @@ def selftest():
         got = links_from(note)
         if 'notes/x/y.md' not in got or 'notes/x/z.md' in got:
             failed.append('links_from reads `nifeos/nife:<path>` as a link and no other repository')
+    # `--appendices` runs the orphan check alone: an unlinked appendix exits 1 and is named on
+    # standard error, a linked one exits 0 and prints the line script/lint shows.
+    import contextlib
+    import io
+    here = os.getcwd()
+    with tempfile.TemporaryDirectory() as tmp:
+        os.makedirs(os.path.join(tmp, 'notes', 'x'))
+        for rel, body in (('notes/x.md', 'A note.\n'), ('notes/x/a.md', 'An appendix.\n')):
+            with open(os.path.join(tmp, rel), 'w') as fh:
+                fh.write(body)
+        outcomes = []
+        try:
+            os.chdir(tmp)
+            for linked in (False, True):
+                if linked:
+                    with open('notes/x.md', 'w') as fh:
+                        fh.write('See [the appendix](x/a.md).\n')
+                out, err = io.StringIO(), io.StringIO()
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    code = appendices({'notes/x.md', 'notes/x/a.md'})
+                outcomes.append((code, out.getvalue(), err.getvalue()))
+        finally:
+            os.chdir(here)
+        (code, out, err), (code2, out2, err2) = outcomes
+        if code != 1 or out or 'notes/x/a.md: an appendix nothing links to' not in err:
+            failed.append('--appendices: an unlinked appendix must exit 1 and be named on stderr')
+        if code2 != 0 or out2 != 'prose ratchet: every appendix linked\n' or err2:
+            failed.append('--appendices: a linked appendix must exit 0 and print the one line')
+    # `--documents` lists the parent and its appendix, NUL-separated and sorted.
+    if document_list({'notes/x.md', 'notes/x/a.md', 'notes/other/b.md'}) != 'notes/x.md\0notes/x/a.md\0':
+        failed.append('--documents: a note and its appendix are both documents, NUL-terminated and sorted')
     grant = '<!-- prose-budget: exception. 1,234 words against a 3,000-word cap. 2026-09-24. Reason: x -->'
     if granted_words(grant) != 1234 or granted_words('`' + grant + '`') is not None:
         failed.append('the marker\'s granted word count')
@@ -1443,8 +1501,7 @@ def selftest():
         failed.append('a quoted marker is not an exception')
     if exc_ok != {'prose-budget': None} or exc_bad.get('writing-standards') is None:
         failed.append('exception markers')
-    # The passive count (milestone 952): the counter's own cases, then the prose it reads.
-    failed += [f'helpers/passive_voice.py: {f}' for f in passive_voice.selftest()]
+    # The passive count (milestone 952): the prose it reads; the counter's own cases run in crate-workflows' lint, and script/vendor-verify proves nife holds those bytes.
     passive_cases = [
         ('a passive in prose counts', 'The row is checked by lint.', 1),
         ('a passive in inline code is not prose', 'Run `it is checked` now.', 0),
@@ -1508,6 +1565,11 @@ def main(argv):
             return 1
         print(f'prose ratchet: {len(docs)} documents; {passive_held} over the passive limit and held to the passive baseline, '
               f'{excused} measures excused by a marked exception, every appendix linked')
+        return 0
+    if argv[0] == '--appendices':
+        return appendices()
+    if argv[0] == '--documents':
+        sys.stdout.write(document_list())
         return 0
     if argv[0] == '--report':
         for path in argv[1:]:

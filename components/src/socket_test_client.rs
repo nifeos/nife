@@ -57,8 +57,10 @@ pub const TEST_TCP_DRAIN: u64 = 7;
 pub(crate) const TEST_SOCKET_GIVE: u64 = 9;
 pub(crate) const TEST_SOCKET_TAKE: u64 = 10;
 pub(crate) const TEST_UDP_TFTP_HELD: u64 = 11;
-/// **One `ACCEPT` that nobody answers**, on a NIC with no `hostfwd`: it must come back refused at
-/// `net_stack`'s bound rather than block. [`tcp_accept_unheard`] says why. Name: provisional, the
+/// **One `ACCEPT` that nobody answers**, on a NIC with no `hostfwd`: it must come back refused by
+/// the bound the client asked for, about 1 s, rather than block. A stack that ignored the bound
+/// would wait its own 15 s, and one whose wait ignored every deadline would hang into the
+/// watchdog. [`tcp_accept_unheard`] says why. Name: provisional, the
 /// riscv-cpu-net-flake lane, 2026-10-13 (UTC).
 pub(crate) const TEST_TCP_ACCEPT_UNHEARD: u64 = 12;
 /// **The badge forgery** (an eighth outsider pass at claim 34): open a UDP socket, try to mint a
@@ -292,9 +294,10 @@ fn open(operation: u64, which: usize, arg: u64) -> u64 {
 /// requires to name a real address.
 static ACCEPTED_PEER: AtomicU64 = AtomicU64::new(0);
 
-/// `ACCEPT` on the listener in `listener`, keeping the connection it hands back in `connection`.
-fn accept(listener: usize, connection: usize) -> u64 {
-    let (word, peer, socket) = call_receiving(held(listener), request(Operation::ACCEPT), 0);
+/// `ACCEPT` on the listener in `listener`, with `bound` as its argument word (`wait_bound`, or 0
+/// for the stack's own), keeping the connection it hands back in `connection`.
+fn accept(listener: usize, connection: usize, bound: u64) -> u64 {
+    let (word, peer, socket) = call_receiving(held(listener), request(Operation::ACCEPT), bound);
     ACCEPTED_PEER.store(peer, Ordering::Relaxed);
     let Some(socket) = socket else {
         return REPLY_ERROR;
@@ -731,18 +734,32 @@ fn tcp_accept_inbound() -> ! {
     done(OK);
 }
 
-/// **An accept nobody connects to ends at `net_stack`'s bound.** Listen on the granted port and
-/// accept once on a NIC no host process can reach: the stack's wait must end by its own 15 s bound
-/// with `REPLY_ERROR`, or every retry built on that bound ([`ACCEPT_TRIES`], `std_exerciser`'s) retries
-/// nothing. `OK` when refused, `0xE0C0`/`0xE0C1` if the listen or the refusal went wrong; how long
-/// it took is the kernel test's to judge. See nifeos/record:notes/net/the-test-clients.md.
+/// **The wait bound [`tcp_accept_unheard`] asks for**: 1 s. Nothing can connect, so the wait is
+/// pure silence, and a short one proves the bound as well as 15 s did.
+///
+/// Name: provisional (lane/4820-socket-wait-bound, 2026-12-13 UTC).
+const UNHEARD_ACCEPT_BOUND_MILLISECONDS: u32 = 1_000;
+
+/// **An accept nobody connects to ends at the bound it asked for.** Listen on the granted port and
+/// accept once on a NIC no host process can reach, asking for a 1 s bound
+/// ([`UNHEARD_ACCEPT_BOUND_MILLISECONDS`]): the stack's wait must end by that bound with
+/// `REPLY_ERROR`. A stack that ignored the bound would wait its own 15 s. A wait that ignored
+/// every deadline would hang into the watchdog, and every retry built on the stack's bound
+/// ([`ACCEPT_TRIES`], `std_exerciser`'s) would retry nothing. `OK` when refused,
+/// `0xE0C0`/`0xE0C1` if the listen or the refusal went wrong; how long it took is the kernel
+/// test's to judge. See nifeos/record:notes/net/the-test-clients.md.
 ///
 /// Name: provisional, the riscv-cpu-net-flake lane, 2026-10-13 (UTC).
 fn tcp_accept_unheard() -> ! {
     if open(request(Operation::LISTEN), LISTENER, LISTEN_PORT) != u64::from(PortClaim::GRANTED) {
         done(0xE0C0);
     }
-    if accept(LISTENER, CONNECTION) == REPLY_OK {
+    if accept(
+        LISTENER,
+        CONNECTION,
+        wait_bound(UNHEARD_ACCEPT_BOUND_MILLISECONDS),
+    ) == REPLY_OK
+    {
         done(0xE0C1); // somebody connected to a port nothing forwards to
     }
     let _ = close(LISTENER);
@@ -762,7 +779,7 @@ const ACCEPT_TRIES: usize = 5;
 fn serve_one_inbound(base: u64) {
     // `REPLY_ERROR` is the bounded wait expiring with the listener still armed (`net_stack`'s
     // `tcp_accept` re-arms on every exit), so a server that means to serve asks again.
-    if !(0..ACCEPT_TRIES).any(|_| accept(LISTENER, CONNECTION) == REPLY_OK) {
+    if !(0..ACCEPT_TRIES).any(|_| accept(LISTENER, CONNECTION, 0) == REPLY_OK) {
         done(base); // nobody connected within ACCEPT_TRIES of the server's bounded waits
     }
 
@@ -838,16 +855,16 @@ fn udp_bind_half() {
     let _ = close(CONNECTION);
 }
 
-/// Where the spawner maps the image's package catalogue (`package_archive::CATALOG`) for
+/// Where the spawner maps the image's package catalog (`package_archive::CATALOG`) for
 /// [`TEST_HTTP_PACKAGE`], read-only. The kernel test and this file must agree; see
-/// `kernel/src/user/virtual_io_service.rs`'s `NET_CLIENT_CATALOGUE_VA`.
-const CATALOGUE_VA: u64 = moho_abi::layout::PAIR_PAGES
+/// `kernel/src/user/virtual_io_service.rs`'s `NET_CLIENT_CATALOG_VA`.
+const CATALOG_VA: u64 = moho_abi::layout::PAIR_PAGES
     .page(memory_address_kinds::VirtualCpuAddress::new(
         0x0000_0000_00C0_0000,
     ))
     .start()
     .get();
-/// Reported in a word of its own when the fetched bytes did not match the catalogue's digest, which
+/// Reported in a word of its own when the fetched bytes did not match the catalog's digest, which
 /// is the refusal the tampered fetch must produce. Distinct from `OK` and from every stage failure,
 /// so a test asserting a refusal cannot be satisfied by a broken fetch.
 pub(crate) const DIGEST_REFUSED: u64 = 3;
@@ -857,20 +874,20 @@ use socket_fixture::{
 };
 
 /// **Rung 3a's fetch and verify** (milestone 198 (a package manager)): `GET` a package over plain
-/// HTTP, hash it as it arrives, and accept it only if the digest is the one the image's catalogue
+/// HTTP, hash it as it arrives, and accept it only if the digest is the one the image's catalog
 /// names. The genuine package must be accepted and the copy with one byte flipped refused, in one
 /// spawn (nifeos/record:notes/net/the-test-clients.md); the verdicts are the report's first two words. Plain HTTP
-/// is enough because the catalogue is an archive entry above the measurement table, vouched for by
+/// is enough because the catalog is an archive entry above the measurement table, vouched for by
 /// the kernel's trust root, and its digest never crossed the network (DECISIONS §195 (a reviewed
 /// recipe vouches for a package)). The body is never held, so a package costs one page of frame and
 /// the hash state. It proves the bytes; installing them is `nifeos/record:notes/packages.md`'s "Where this stops".
 ///
-/// `len` is the catalogue's length; the spawner maps it read-only at [`CATALOGUE_VA`].
+/// `len` is the catalog's length; the spawner maps it read-only at [`CATALOG_VA`].
 fn http_package(len: u64) -> ! {
-    // SAFETY: the spawner maps `len` bytes of catalogue at CATALOGUE_VA, read-only, for the life of
+    // SAFETY: the spawner maps `len` bytes of catalog at CATALOG_VA, read-only, for the life of
     // this client, and nothing writes them.
-    let catalogue = unsafe { core::slice::from_raw_parts(CATALOGUE_VA as *const u8, len as usize) };
-    let Ok(catalogue) = core::str::from_utf8(catalogue) else {
+    let catalog = unsafe { core::slice::from_raw_parts(CATALOG_VA as *const u8, len as usize) };
+    let Ok(catalog) = core::str::from_utf8(catalog) else {
         done(0xE090);
     };
     #[cfg(target_arch = "aarch64")]
@@ -879,7 +896,7 @@ fn http_package(len: u64) -> ! {
     const STEM: &str = "uptime-0.1.0-riscv64";
     #[cfg(target_arch = "x86_64")]
     const STEM: &str = "uptime-0.1.0-x86_64";
-    let Some(expected) = measured_boot::expected_in_manifest(catalogue, STEM) else {
+    let Some(expected) = measured_boot::expected_in_manifest(catalog, STEM) else {
         done(0xE091); // the image vouches for no such package, so nothing fetched could be run
     };
 
