@@ -252,9 +252,9 @@ const fn label_reporter_aarch64(method: u64) -> [u32; 39] {
         movz(4, 0),                            //
         movz(5, 0), // the label register, zero unless the kernel writes it
         movz(8, moho_abi::SYSTEM_CALL_INVOKE), //
-        SVC,        // RECEIVE: x0 = event, x1 = tid, x5 = label
+        SVC,        // the receive method: x0, x1 and x5 come back
         0xAA01_03E2, // mov x2, x1   (tid)
-        0xAA05_03E3, // mov x3, x5   (label)
+        0xAA05_03E3, // mov x3, x5   (x5)
         0xAA00_03E4, // mov x4, x0   (event)
         movz(0, 0), // slot 0: the report endpoint
         movz(1, moho_abi::rendezvous::SEND), //
@@ -296,9 +296,9 @@ const fn label_reporter_riscv64(method: u64) -> [u32; 39] {
         li(14, 0),                            // a4
         li(15, 0),                            // a5: the label register
         li(17, moho_abi::SYSTEM_CALL_INVOKE), // a7
-        ECALL,                                // RECEIVE: a0 = event, a1 = tid, a5 = label
+        ECALL,                                // the receive method: a0, a1 and a5 come back
         0x0005_8613,                          // mv a2, a1   (tid)
-        0x0007_8693,                          // mv a3, a5   (label)
+        0x0007_8693,                          // mv a3, a5   (a5)
         0x0005_0713,                          // mv a4, a0   (event)
         li(10, 0),                            // a0: slot 0, the report endpoint
         li(11, moho_abi::rendezvous::SEND),   // a1
