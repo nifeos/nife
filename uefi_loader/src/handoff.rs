@@ -24,6 +24,15 @@
 //! - **The map is passed through in firmware order, neither sorted nor coalesced.** UEFI promises
 //!   neither, and `machine_discovery::x86_64`'s own `BUGS` records that its consumer is where such
 //!   a check belongs.
+//! - **The settle token reaches only the `x86_64` kernel.** [`cmdline`] writes
+//!   `usb_settle_us=<microseconds>` when the boot volume carried the settle file
+//!   `\EFI\BOOT\usb_settle_us.txt`, and the PVH handoff is the only UEFI handoff with a
+//!   command line: aarch64 and riscv64 hand the kernel a device tree, whose `/chosen/bootargs`
+//!   carries the loader digests and no settle word. A bench that needs a rung on those
+//!   architectures waits on the device-tree path gaining the word (a scope gap under §19
+//!   (architectural parity is a tenet)). An image a chooser started has no device handle, so it
+//!   reads no settle file either; both gaps fail toward the kernel default, never toward a wrong
+//!   rung.
 
 /// `hvm_start_info`, version 1: the size this loader always writes.
 pub const START_INFO_LEN: usize = 56;
@@ -166,7 +175,8 @@ pub fn encode_module(addr: u64, size: u64) -> [u8; MODULE_ENTRY_LEN] {
 /// milestone 445 (the screen check stops sampling and starts asking), counted whether or not that
 /// feature is on so a caller's buffer has one length rather than two; then
 /// `boot_slot::cmdline::MAXIMUM_BYTES`, the slot token an installed machine's chooser writes and
-/// every other boot leaves off; then the loader's two digests,
+/// every other boot leaves off; then [`SETTLE_MAXIMUM_BYTES`], the USB probe settle token a boot
+/// volume file can ask for and every other boot leaves off; then the loader's two digests,
 /// `measured_boot::loader_digests::MAXIMUM_BYTES`, which every boot with an archive carries.
 pub const CMDLINE_LEN: usize = machine_discovery::framebuffer::Framebuffer::MAXIMUM_BYTES
     + 1
@@ -176,18 +186,98 @@ pub const CMDLINE_LEN: usize = machine_discovery::framebuffer::Framebuffer::MAXI
     + 1
     + boot_slot::medium::MAXIMUM_BYTES
     + 1
+    + SETTLE_MAXIMUM_BYTES
+    + 1
     + measured_boot::loader_digests::MAXIMUM_BYTES
     + 1;
 
+/// The kernel command line token that names the USB host probe settle wait in microseconds, e.g.
+/// `usb_settle_us=2000`. The spelling must match the kernel reader's token, because the kernel
+/// parses this token from the command line this module writes, and a second spelling here would
+/// name a wait nothing reads.
+///
+/// Name: provisional, minted 2026-12-14 (UTC) by lane/ultra-settle-ladder for the token the
+/// kernel parses. This lane reuses the spelling; considered `SETTLE_KEY` after
+/// `boot_slot::cmdline::KEY`, and refused because the kernel side already calls the whole
+/// `usb_settle_us=` the token.
+pub const SETTLE_TOKEN: &str = "usb_settle_us=";
+
+/// The longest the settle token can be: [`SETTLE_TOKEN`] and ten digits, the width of a `u32` at
+/// its largest.
+///
+/// Name: provisional, minted 2026-12-14 (UTC) by lane/uefi-settle-token-forwarding.
+pub const SETTLE_MAXIMUM_BYTES: usize = SETTLE_TOKEN.len() + 10;
+
+/// **Parse the settle wait in microseconds from the boot volume file's contents**, or `None` when
+/// the contents name no wait the loader may forward.
+///
+/// The file holds a plain value: ASCII whitespace at either end (the newline an editor adds, the
+/// carriage return a FAT text edit leaves) is trimmed, and what remains must be non-empty, ASCII
+/// digits only, at most ten of them, and no value past `u32::MAX`. Leading zeros name the same
+/// wait as the value without them. Anything else, an empty file, a sign, a second number, or a
+/// number past `u32::MAX`, is `None`, and the caller forwards no token, which leaves the kernel
+/// at its default. The digits only rule is the injection boundary: no file content can put a
+/// second word on the command line, because [`encode_settle_microseconds`] writes the parsed
+/// number back in decimal rather than copying the file.
+///
+/// Name: provisional, minted 2026-12-14 (UTC) by lane/uefi-settle-token-forwarding.
+pub fn parse_settle_microseconds(contents: &[u8]) -> Option<u32> {
+    let digits = contents.trim_ascii();
+    if digits.is_empty() || digits.len() > 10 {
+        return None;
+    }
+    let mut value: u32 = 0;
+    for &byte in digits {
+        if !byte.is_ascii_digit() {
+            return None;
+        }
+        value = value.checked_mul(10)?.checked_add(u32::from(byte - b'0'))?;
+    }
+    Some(value)
+}
+
+/// **Write the settle token for `value` microseconds into `out`**, returning its length, or 0
+/// when `out` is shorter than [`SETTLE_MAXIMUM_BYTES`]. Zero rather than a panic, for
+/// `boot_slot::cmdline::encode`'s reason: the caller is a bootloader, and a line without the
+/// token leaves the kernel at its default wait. The value is written in decimal from the number,
+/// never copied from the file it was parsed from, so the output holds digits and nothing else
+/// after the `=`.
+///
+/// Name: provisional, minted 2026-12-14 (UTC) by lane/uefi-settle-token-forwarding.
+pub fn encode_settle_microseconds(value: u32, out: &mut [u8]) -> usize {
+    if out.len() < SETTLE_MAXIMUM_BYTES {
+        return 0;
+    }
+    out[..SETTLE_TOKEN.len()].copy_from_slice(SETTLE_TOKEN.as_bytes());
+    let mut digits = [0u8; 10];
+    let mut n = 0usize;
+    let mut left = value;
+    loop {
+        digits[n] = b'0' + (left % 10) as u8;
+        left /= 10;
+        n += 1;
+        if left == 0 {
+            break;
+        }
+    }
+    for i in 0..n {
+        out[SETTLE_TOKEN.len() + i] = digits[n - 1 - i];
+    }
+    SETTLE_TOKEN.len() + n
+}
+
 /// **Write the kernel's boot command line**, NUL-terminated; returns its length without the NUL,
 /// or 0 when there is nothing to say (no screen, no chooser, no archive) and the caller writes
-/// none. Up to five words, in order: the screen (milestone 243; `None` with no graphics output);
+/// none. Up to six words, in order: the screen (milestone 243; `None` with no graphics output);
 /// the slot key `boot_slot::cmdline::KEY` and a digit, **only** when a chooser started this image;
 /// `boot_slot::medium::NVME` when this boot came from the NVMe disk; `SCREEN_HOLD` under the
-/// `screen_hold` feature; and `loader_digests`, the two digest words the build embedded beside the
-/// archive (`measured_boot::loader_digests`, milestone 695 (the kernel trusts two digests handed to
-/// it by the loader)), empty with no archive. Written here so a host test reads it back with the
-/// kernel's own parsers; nifeos/record:notes/x86-uefi-boot/loader-design.md has each word's contract.
+/// `screen_hold` feature; [`SETTLE_TOKEN`] and a decimal number, **only** when the boot volume
+/// carried a settle file naming one (`settle_microseconds`, parsed by
+/// [`parse_settle_microseconds`]); and `loader_digests`, the two digest words the build embedded
+/// beside the archive (`measured_boot::loader_digests`, milestone 695 (the kernel trusts two
+/// digests handed to it by the loader)), empty with no archive. Written here so a host test reads
+/// it back with the kernel's own parsers; nifeos/record:notes/x86-uefi-boot/loader-design.md has
+/// each word's contract.
 ///
 /// # Panics
 /// If `out` is shorter than [`CMDLINE_LEN`], or `loader_digests` is longer than the two words.
@@ -196,6 +286,7 @@ pub fn cmdline(
     screen: Option<&machine_discovery::framebuffer::Framebuffer>,
     from_slot: Option<u8>,
     on_nvme: bool,
+    settle_microseconds: Option<u32>,
     loader_digests: &str,
     out: &mut [u8],
 ) -> usize {
@@ -238,6 +329,17 @@ pub fn cmdline(
         let word = machine_discovery::framebuffer::SCREEN_HOLD.as_bytes();
         out[n..n + word.len()].copy_from_slice(word);
         n += word.len();
+    }
+
+    if let Some(value) = settle_microseconds {
+        let at = separate(out, n);
+        let written = encode_settle_microseconds(value, &mut out[at..]);
+        // Zero only when the buffer could not hold the token, which a `CMDLINE_LEN` buffer
+        // always can; advancing only on a write keeps a short buffer's line to the words before
+        // this one, with no dangling separator inside the returned length.
+        if written > 0 {
+            n = at + written;
+        }
     }
 
     if !loader_digests.is_empty() {
@@ -296,7 +398,7 @@ mod tests {
             order: PixelOrder::Bgrx,
         };
         let mut out = [0u8; CMDLINE_LEN];
-        let n = cmdline(Some(&screen), None, false, "", &mut out);
+        let n = cmdline(Some(&screen), None, false, None, "", &mut out);
         assert_eq!(
             out[n], 0,
             "the line is NUL-terminated at the length returned"
@@ -396,7 +498,7 @@ mod tests {
         for with_screen in [None, Some(&screen)] {
             for slot in [0u8, 1] {
                 let mut out = [0u8; CMDLINE_LEN];
-                let n = cmdline(with_screen, Some(slot), true, "", &mut out);
+                let n = cmdline(with_screen, Some(slot), true, None, "", &mut out);
                 assert_eq!(out[n], 0, "NUL-terminated at the length returned");
                 let line = core::str::from_utf8(&out[..n]).expect("ASCII");
                 assert_eq!(
@@ -429,7 +531,7 @@ mod tests {
         };
         let line = |screen: Option<&Framebuffer>, slot: Option<u8>| {
             let mut out = [0u8; CMDLINE_LEN];
-            let n = cmdline(screen, slot, false, "", &mut out);
+            let n = cmdline(screen, slot, false, None, "", &mut out);
             String::from_utf8(out[..n].to_vec()).unwrap()
         };
         let hold = if cfg!(feature = "screen_hold") {
@@ -460,7 +562,7 @@ mod tests {
     #[cfg(not(feature = "screen_hold"))]
     fn no_screen_and_no_chooser_is_an_empty_line_rather_than_a_blank_one() {
         let mut out = [0xAAu8; CMDLINE_LEN];
-        assert_eq!(cmdline(None, None, false, "", &mut out), 0);
+        assert_eq!(cmdline(None, None, false, None, "", &mut out), 0);
         assert_eq!(out[0], 0xAA, "nothing was written, not even a terminator");
     }
 
@@ -471,7 +573,7 @@ mod tests {
     fn the_boot_medium_is_on_the_line_only_for_a_boot_from_the_nvme_disk() {
         for (slot, on_nvme) in [(None, true), (Some(0), true), (None, false)] {
             let mut out = [0u8; CMDLINE_LEN];
-            let n = cmdline(None, slot, on_nvme, "", &mut out);
+            let n = cmdline(None, slot, on_nvme, None, "", &mut out);
             let line = core::str::from_utf8(&out[..n]).expect("ASCII");
             assert_eq!(boot_slot::medium::is_nvme(line), on_nvme, "{line:?}");
             assert_eq!(boot_slot::cmdline::parse(line), slot, "{line:?}");
@@ -513,7 +615,7 @@ mod tests {
             (None, Some(0), true),
         ] {
             let mut out = [0u8; CMDLINE_LEN];
-            let n = cmdline(with_screen, slot, on_nvme, &words, &mut out);
+            let n = cmdline(with_screen, slot, on_nvme, None, &words, &mut out);
             assert!(n > 0);
             let line = core::str::from_utf8(&out[..n]).expect("ASCII");
             assert_eq!(
@@ -525,6 +627,132 @@ mod tests {
             assert_eq!(boot_slot::medium::is_nvme(line), on_nvme, "{line:?}");
             assert_eq!(line.trim(), line, "{line:?}");
         }
+    }
+
+    /// **The settle file holds a plain digits value**, the ladder included: 0 is a wait of
+    /// nothing, and the line ending an editor leaves at the end of the file is not part of the
+    /// value.
+    #[test]
+    fn the_settle_file_parses_every_rung_and_an_editor_line_ending() {
+        assert_eq!(parse_settle_microseconds(b"0"), Some(0));
+        assert_eq!(parse_settle_microseconds(b"500"), Some(500));
+        assert_eq!(parse_settle_microseconds(b"1000"), Some(1000));
+        assert_eq!(parse_settle_microseconds(b"2000"), Some(2000));
+        assert_eq!(parse_settle_microseconds(b"500\n"), Some(500));
+        assert_eq!(parse_settle_microseconds(b"500\r\n"), Some(500));
+        assert_eq!(parse_settle_microseconds(b" 500 \t"), Some(500));
+        assert_eq!(parse_settle_microseconds(b"000500"), Some(500));
+        assert_eq!(parse_settle_microseconds(b"4294967295"), Some(u32::MAX));
+    }
+
+    /// **A settle file that is not digits only names no wait**, so the caller forwards no token
+    /// and the kernel keeps its default. The last cases are the injection shape: a second word
+    /// in the file, or the token itself written out in the file, parses to nothing because a
+    /// value is carried as a number and written back as a number.
+    #[test]
+    fn a_settle_file_that_is_not_digits_only_parses_to_nothing() {
+        let cases: &[&[u8]] = &[
+            b"",
+            b"   \n",
+            b"abc",
+            b"12x",
+            b"x12",
+            b"-500",
+            b"+500",
+            b"500 600",
+            b"500\n600",
+            b"5.0",
+            b"0x500",
+            b"4294967296",
+            b"9999999999",
+            b"usb_settle_us=500",
+            b"500\0",
+            // Arabic-Indic digits for 500 are bytes, not ASCII digits.
+            "٥٠٠".as_bytes(),
+        ];
+        for contents in cases {
+            assert_eq!(parse_settle_microseconds(contents), None, "{contents:?}");
+        }
+    }
+
+    /// The token is the key, an `=`, and the number in decimal, and a buffer too short for the
+    /// longest token holds nothing rather than a cut token.
+    #[test]
+    fn the_settle_token_is_the_number_in_decimal_and_nothing_else() {
+        for (value, want) in [
+            (0u32, "usb_settle_us=0"),
+            (500, "usb_settle_us=500"),
+            (2000, "usb_settle_us=2000"),
+            (u32::MAX, "usb_settle_us=4294967295"),
+        ] {
+            let mut out = [0u8; SETTLE_MAXIMUM_BYTES];
+            let n = encode_settle_microseconds(value, &mut out);
+            assert_eq!(&out[..n], want.as_bytes());
+        }
+        let mut short = [0u8; SETTLE_MAXIMUM_BYTES - 1];
+        assert_eq!(encode_settle_microseconds(0, &mut short), 0);
+    }
+
+    /// **Every rung reaches the line as exactly one word**, parsed from the file form an
+    /// operator edits, beside the screen, slot, medium and digest words, and every other
+    /// parser still reads its word back. A settle of 0 is a word carrying 0, not a missing
+    /// word: `Some(0)` and `None` differ on this line as they differ in the kernel, where 0
+    /// means no wait and absent means the default wait.
+    #[test]
+    fn every_settle_rung_is_one_word_on_the_line_and_the_other_words_still_read() {
+        use machine_discovery::framebuffer::{Framebuffer, PixelOrder};
+
+        let words = the_two_words();
+        let want = measured_boot::loader_digests::parse(&words).expect("the words parse");
+        let screen = Framebuffer {
+            base: 0x8000_0000,
+            width: 800,
+            height: 600,
+            stride: 3200,
+            order: PixelOrder::Bgrx,
+        };
+        for value in [0u32, 500, 1000, 2000] {
+            let parsed = parse_settle_microseconds(format!("{value}\r\n").as_bytes())
+                .expect("the file form parses");
+            let mut out = [0u8; CMDLINE_LEN];
+            let n = cmdline(Some(&screen), Some(1), true, Some(parsed), &words, &mut out);
+            assert_eq!(out[n], 0, "NUL-terminated at the length returned");
+            let line = core::str::from_utf8(&out[..n]).expect("ASCII");
+            let token = format!("usb_settle_us={value}");
+            assert!(
+                line.split_ascii_whitespace().any(|w| w == token),
+                "{line:?} carries {token:?}"
+            );
+            assert_eq!(line.matches(SETTLE_TOKEN).count(), 1, "{line:?}");
+            assert_eq!(
+                measured_boot::loader_digests::parse(line),
+                Ok(want),
+                "{line:?}"
+            );
+            assert_eq!(boot_slot::cmdline::parse(line), Some(1), "{line:?}");
+            assert!(boot_slot::medium::is_nvme(line), "{line:?}");
+            assert_eq!(Framebuffer::parse(line), Some(screen), "{line:?}");
+            assert_eq!(line.trim(), line, "{line:?}");
+            assert!(!line.contains("  "), "{line:?}");
+        }
+        // Absent is no settle word at all, and the rest of the line is unchanged.
+        let mut out = [0u8; CMDLINE_LEN];
+        let n = cmdline(Some(&screen), Some(1), true, None, &words, &mut out);
+        let line = core::str::from_utf8(&out[..n]).expect("ASCII");
+        assert!(!line.contains(SETTLE_TOKEN), "{line:?}");
+    }
+
+    /// **A settle word alone is the whole line** on a boot with no screen, no chooser and no
+    /// archive: the word does not wait for a framebuffer to exist before it can reach the
+    /// kernel. Skipped under `screen_hold`, which always has a word of its own, as the empty
+    /// line test above is.
+    #[test]
+    #[cfg(not(feature = "screen_hold"))]
+    fn a_settle_word_alone_is_the_whole_line() {
+        let mut out = [0u8; CMDLINE_LEN];
+        let n = cmdline(None, None, false, Some(0), "", &mut out);
+        assert_eq!(&out[..n], b"usb_settle_us=0");
+        assert_eq!(out[n], 0);
     }
 
     /// **The kernel reads the whole of the longest line**: its bound, `MAXIMUM_CMDLINE` in
@@ -552,7 +780,14 @@ mod tests {
             order: PixelOrder::Bgrx,
         };
         let mut out = [0u8; CMDLINE_LEN];
-        let n = cmdline(Some(&screen), Some(9), true, &the_two_words(), &mut out);
+        let n = cmdline(
+            Some(&screen),
+            Some(9),
+            true,
+            Some(u32::MAX),
+            &the_two_words(),
+            &mut out,
+        );
         assert!(
             n < CMDLINE_LEN,
             "{n} bytes and a NUL must fit {CMDLINE_LEN}"

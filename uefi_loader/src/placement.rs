@@ -252,6 +252,171 @@ pub(crate) fn place_boot_file(
     Some((base, length))
 }
 
+/// **The file on the boot volume that names the USB host probe settle wait for one boot**, in
+/// microseconds and digits only, beside the boot file itself.
+///
+/// The operator edits this plain value on the stick (or in the staged ESP directory) between
+/// boots, and the loader forwards it as the kernel command line token `usb_settle_us=<value>`;
+/// no file, or a file that is not digits only, forwards nothing and the kernel keeps its
+/// default wait. One file for one number, read once at boot, is the narrowest channel this
+/// loader already has: it opens its boot volume for its own file below, and a firmware boot
+/// option or a UEFI variable would ask the operator to edit firmware state the stick does not
+/// carry.
+///
+/// Name: provisional, minted 2026-12-14 (UTC) by lane/uefi-settle-token-forwarding. Considered
+/// `\EFI\BOOT\SETTLE.TXT` (an 8.3 name, shorter to type and less plain about what it holds) and
+/// the stick root beside `NIFE.TXT` (farther from the boot file the operator copies).
+#[cfg(target_arch = "x86_64")]
+pub(crate) const SETTLE_FILE_PATH: &str = "\\EFI\\BOOT\\usb_settle_us.txt";
+
+/// The largest settle file this loader will read. Ten digits name any `u32`, and the whitespace
+/// an editor adds fits beside them with room to spare; a larger file is refused as malformed
+/// rather than read in part, because a cut value would be a wrong rung read with confidence.
+#[cfg(target_arch = "x86_64")]
+const SETTLE_FILE_MAXIMUM: u64 = 64;
+
+/// **The settle wait the boot volume asks for**, in microseconds, or `None` when the boot asks
+/// for nothing the loader may forward.
+///
+/// Reads [`SETTLE_FILE_PATH`] off the volume this image came from, by the same steps
+/// [`place_boot_file`] reads that volume for this loader's own file, and deliberately as a
+/// separate walk rather than a shared one: there, each refused step is reported because the
+/// cost is an install that cannot happen; here, a missing file is the ordinary stick boot and
+/// stays silent, and only a file that is present and malformed is said out loud before the
+/// boot carries on at the kernel default. `None` also when there is no loaded image, no device
+/// handle (an image a chooser started from a buffer has none), or no filesystem on the volume:
+/// every refusal fails toward the default wait, and none of them fails the boot. Runs before
+/// `ExitBootServices`, while boot services can still open the volume. x86_64 only, because the
+/// PVH handoff is the only UEFI handoff with a command line to carry the token (see the BUGS
+/// in `uefi_loader::handoff`).
+#[cfg(target_arch = "x86_64")]
+pub(crate) fn usb_settle_microseconds_from_boot_file(
+    handle: Handle,
+    table: &SystemTable,
+    services: &BootServices,
+) -> Option<u32> {
+    let interface = boot_services::handle_protocol(services, handle, loaded_image::PROTOCOL_GUID)?;
+    // SAFETY: the firmware answered `HandleProtocol` with a pointer to its own
+    // `EFI_LOADED_IMAGE_PROTOCOL` for this image handle, which outlives boot services, as in
+    // `place_boot_file`.
+    let loaded = unsafe { &*interface.cast::<loaded_image::Protocol>() };
+    if loaded.device_handle.is_null() {
+        return None;
+    }
+    let interface = boot_services::handle_protocol(
+        services,
+        loaded.device_handle,
+        simple_file_system::PROTOCOL_GUID,
+    )?;
+    // SAFETY: as above, now for the volume this image came from.
+    let filesystem = interface.cast::<simple_file_system::Protocol>();
+
+    let mut root: *mut file::Protocol = ptr::null_mut();
+    // SAFETY: `filesystem` is the firmware's own protocol interface, and `open_volume` is its
+    // first method.
+    if unsafe { ((*filesystem).open_volume)(filesystem, &mut root) } != SUCCESS || root.is_null() {
+        return None;
+    }
+
+    let mut path = [0u16; 64];
+    let units = utf16(SETTLE_FILE_PATH, &mut path);
+    let mut file: *mut file::Protocol = ptr::null_mut();
+    // SAFETY: `root` is the firmware's open volume; `path` is NUL-terminated within its own
+    // buffer, and `Open` only reads it though its signature says `*mut`.
+    let opened = unsafe {
+        ((*root).open)(
+            root,
+            &mut file,
+            path[..units].as_mut_ptr(),
+            file::MODE_READ,
+            0,
+        )
+    };
+    if opened != SUCCESS || file.is_null() {
+        // No settle file on this volume: the ordinary boot, and silent.
+        // SAFETY: `root` is open and `close` is its own method.
+        unsafe { ((*root).close)(root) };
+        return None;
+    }
+
+    // Seek to the end and ask where that was, as `place_boot_file` sizes its file.
+    let mut length = 0u64;
+    // SAFETY: `file` is open; both calls are its own methods and `length` is ours.
+    let sized = unsafe {
+        ((*file).set_position)(file, FILE_POSITION_END) == SUCCESS
+            && ((*file).get_position)(file, &mut length) == SUCCESS
+            && ((*file).set_position)(file, 0) == SUCCESS
+    };
+    if !sized || length > SETTLE_FILE_MAXIMUM {
+        // SAFETY: both handles are open.
+        unsafe {
+            ((*file).close)(file);
+            ((*root).close)(root);
+        }
+        say_malformed_settle_file(table);
+        return None;
+    }
+
+    let mut contents = [0u8; SETTLE_FILE_MAXIMUM as usize];
+    let mut done = 0u64;
+    while done < length {
+        let mut want = (length - done) as usize;
+        // SAFETY: `contents` holds `SETTLE_FILE_MAXIMUM` bytes and `done` is below `length`,
+        // which the size check above kept at or below that bound.
+        let status = unsafe {
+            ((*file).read)(
+                file,
+                &mut want,
+                contents
+                    .as_mut_ptr()
+                    .cast::<core::ffi::c_void>()
+                    .add(done as usize),
+            )
+        };
+        if status != SUCCESS || want == 0 {
+            break;
+        }
+        done += want as u64;
+    }
+    // SAFETY: both handles are open and `close` is each one's own method.
+    unsafe {
+        ((*file).close)(file);
+        ((*root).close)(root);
+    }
+    if done != length {
+        say_malformed_settle_file(table);
+        return None;
+    }
+
+    match uefi_loader::handoff::parse_settle_microseconds(&contents[..length as usize]) {
+        Some(value) => {
+            say(table, "uefi_loader: usb_settle_us=");
+            say_decimal(table, value);
+            say(table, " from ");
+            say(table, SETTLE_FILE_PATH);
+            say(table, "\r\n");
+            Some(value)
+        }
+        None => {
+            say_malformed_settle_file(table);
+            None
+        }
+    }
+}
+
+/// Say that the settle file was present and named no wait the loader may forward, so the boot
+/// carries on at the kernel default. Spelled as the operator's next edit: a plain number of
+/// microseconds, digits only.
+#[cfg(target_arch = "x86_64")]
+fn say_malformed_settle_file(table: &SystemTable) {
+    say(table, "uefi_loader: ignoring ");
+    say(table, SETTLE_FILE_PATH);
+    say(
+        table,
+        ": digits only, in microseconds; the kernel default settle wait applies\r\n",
+    );
+}
+
 /// `AllocatePages(AllocateMaxAddress)` under [`arch::ALLOCATION_CEILING`], which is the highest
 /// physical address the kernel can reach before its own page tables are up.
 pub(crate) fn allocate_below(services: &BootServices, pages: usize, kind: u32) -> Option<u64> {
