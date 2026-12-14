@@ -76,7 +76,8 @@
 #                           slot whose file is empty or not a number stops and writes no row.
 #   state/windows.tsv       one row per window, appended whole under a lock (`append_row`). The
 #                           fields, every status word and the verdict row of a quiet replay are
-#                           defined in `helpers/fuzz_windows.py` and nowhere else.
+#                           defined in `helpers/fuzz_windows.py`; the daily report's row check
+#                           mirrors it, and that report's selftest holds the two together.
 #                           status is ok, infrastructure, or one of the held classes: held-finding (a
 #                           replay line), held-crash (a panic), held-hang (the bound), held-budget-expired
 #                           (a wait ran out its tick budget, with or without a replay line).
