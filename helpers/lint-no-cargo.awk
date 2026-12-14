@@ -45,7 +45,8 @@
 #                                    into target/lint-lanes/NAME instead of target/, so lanes that
 #                                    would queue on cargo's one build directory lock run side by
 #                                    side. A section that names a path under target/ must read
-#                                    ${CARGO_TARGET_DIR:-$PWD/target}.
+#                                    ${CARGO_TARGET_DIR:-$PWD/target}. Below four jobs the section's
+#                                    lane runs as lane `main` instead (helpers/lint-sections.sh).
 #         # lint-scope: SCOPE      what the section reads: `record` (only the design record:
 #                                  design/, notes/, briefs/, the root's AGENTS.md, ARCHITECTS.md and
 #                                  CLAUDE.md, .claude/), `code` (no record document; a tree-wide walk

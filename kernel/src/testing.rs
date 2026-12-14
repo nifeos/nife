@@ -912,7 +912,8 @@ pub struct ThreadTickBudget {
 #[cfg(any(test, feature = "system_tests"))]
 impl ThreadTickBudget {
     /// Start a budget of `ticks` charged to `thread`, bounded by `backstop_seconds` of the counter.
-    /// The caller keeps `thread` alive for the budget's life ([`crate::sched::cpu_ticks_of`]).
+    /// The caller keeps `thread` alive for the budget's life ([`crate::sched::cpu_ticks_of`]), or
+    /// waits for its exit as [`wait_on_thread`] says.
     ///
     /// Name: provisional (lane/confined-fuzz-rendezvous-lost-reply, 2026-12-10 UTC).
     pub fn new(thread: crate::thread::ThreadId, ticks: u32, backstop_seconds: u64) -> Self {
@@ -984,7 +985,10 @@ pub fn wait_on_every_core(mut done: impl FnMut() -> bool) -> Result<(), EveryCor
 
 /// Yield until `done()`, or until a [`ThreadTickBudget`] of two seconds' ticks charged to `thread`,
 /// bounded by twenty seconds of the counter, runs out: [`wait_on_every_core`] for a wait on what
-/// one thread does, which a host pause does not end. The caller keeps `thread` alive.
+/// one thread does, which a host pause does not end. The caller keeps `thread` alive, or waits for
+/// its exit (`done` true once `thread` is gone). A sample taken after the reap may read the slot's
+/// next occupant, but the wait gives up only when `done` is still false on its look after the
+/// sample, and a thread id carries a generation, so a misread can only end the wait with `Ok`.
 ///
 /// Name: provisional (lane/confined-fuzz-rendezvous-lost-reply, 2026-12-10 UTC).
 #[cfg(any(test, feature = "system_tests"))]
