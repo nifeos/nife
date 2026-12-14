@@ -139,7 +139,14 @@ fn receive_capability_collects_an_unread_death() {
     );
     assert_eq!(
         sched::inter_process_communication_receive_capability(fault_ep),
-        [EVENT_FAULT, NO_CAPABILITY, child, BAD_ADDR, 0, CODE_VA + FAULT_PC_OFFSET],
+        [
+            EVENT_FAULT,
+            NO_CAPABILITY,
+            child,
+            BAD_ADDR,
+            0,
+            CODE_VA + FAULT_PC_OFFSET
+        ],
         "the delivered words are not a death's",
     );
     assert!(
