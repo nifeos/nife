@@ -143,7 +143,6 @@ fn a_verb_narrows_and_never_widens() {
                 (narrowed.network, ManifestAuthorities::NETWORK),
                 (narrowed.domain, ManifestAuthorities::DOMAIN),
                 (narrowed.machine_statistics, ManifestAuthorities::MACHINE),
-                (narrowed.job_budget, ManifestAuthorities::SHARE),
                 (narrowed.installer, ManifestAuthorities::INSTALLER),
                 (narrowed.catalog, ManifestAuthorities::CATALOG),
                 (

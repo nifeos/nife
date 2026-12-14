@@ -9,7 +9,7 @@ Expected to fail: the harness expects a panic and none comes.
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -336,10 +336,6 @@ pub const fn encode(m: &Manifest) -> [u8; DESCRIPTOR_BYTES] {
+@@ -335,10 +335,6 @@ pub const fn encode(m: &Manifest) -> [u8; DESCRIPTOR_BYTES] {
          maximum_pages: maximum,
      } = m.memory_grant
      {

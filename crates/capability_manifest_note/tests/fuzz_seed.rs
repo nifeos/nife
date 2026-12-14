@@ -39,7 +39,6 @@ const OUTPUT_ONLY: Manifest = Manifest {
     entropy: false,
     network: false,
     machine_statistics: false,
-    job_budget: false,
     reboot: false,
     sync: false,
     installer: false,
