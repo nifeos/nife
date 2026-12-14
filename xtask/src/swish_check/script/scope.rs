@@ -224,16 +224,25 @@ pub(super) const LINES: &[Line] = &[
     line(0, "echo hello world > scopes/count.txt", &[]),
     line(0, "swish -c 'wc < scopes/count.txt'", &["1 2 12"]),
     // **A slice of its own, named by `memory=<pages>`** (nifeos/nife#4784, J7): the parent asks the
-    // spawn service for it, which admits it against the console's ceiling, and the child's room for
-    // a job follows the slice it was given. 200 pages leaves 154 for a job, so `jig list` (a `std`
-    // job) is refused by name before any request; 600 is granted whole and `wc`, a `std` job of 384
-    // pages that 200 cannot hold, runs in it (`jig list` cannot show the larger slice running,
-    // because an isolated child is not given the package catalog); a slice past the ceiling is
+    // spawn service for it, which admits it against the console's ceiling. The 200/600
+    // `std_exerciser` pair is one job the child holds itself, with no redirection (a redirection's
+    // stages come from the service's job pool and never meet the child's room check): at 200 the
+    // child refuses it for room, 200 less its 46 fixed pages leaving 154, and at 600 it runs. The
+    // `wc` line shows the service accepts a slice other than 448; a slice past the ceiling is
     // refused before the request is sent; and one below the least slice is malformed at the prompt.
     line(
         0,
-        "swish -c --pass memory=200 'jig list' || echo refused",
-        &["an isolated child has 154 for a job", "refused"],
+        "swish -c --pass clock,configuration,entropy,memory=200 'std_exerciser one' || echo refused",
+        &[
+            "std_exerciser needs",
+            "an isolated child has 154 for a job",
+            "refused",
+        ],
+    ),
+    line(
+        0,
+        "swish -c --pass clock,configuration,entropy,memory=600 'std_exerciser one'",
+        &["args [\"std_exerciser\", \"one\"]"],
     ),
     line(
         0,
