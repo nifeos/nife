@@ -11,16 +11,16 @@ Expected to fail: `std_tests::assert_a_kill_mid_transaction_recovers`'s "after a
 mid-transaction the file held 65 bytes that were neither payload whole", 65 being the length of
 `crash::INITIAL`. The test needs the ext4 crash boot, so replay it with
 `cargo xtask ext4-crash <arch>`, not a filtered `cargo xtask test`, under which it skips. Confirmed
-red on 2026-12-08 (UTC) on aarch64.
+red on 2026-12-14 (UTC) on aarch64, riscv64 and x86_64.
 
 diff --git a/tools/ext4_server_program/src/main.rs b/tools/ext4_server_program/src/main.rs
-index 0a9602a727..ffd8e5e687 100644
+index 0dcd582226..fd56fd1482 100644
 --- a/tools/ext4_server_program/src/main.rs
 +++ b/tools/ext4_server_program/src/main.rs
-@@ -383,7 +383,7 @@ fn start(first_argument: u64, crash_after_blocks: u64, crash_tear_bytes: u64) ->
+@@ -480,7 +480,7 @@ fn start(first_argument: u64, crash_after_blocks: u64, crash_tear_bytes: u64) ->
+         if file_system::operation(request.w0) == file_system::Operation::WRITE {
+             inject::note_write();
          }
-         // A capability receive puts the Reply's slot in `w1`, so the sender's second word, a rights
-         // mask, offset or length, is `w2`.
 -        let (r0, r1) = server.handle_and_commit(
 +        let (r0, r1) = server.handle(
              monotonic_nanoseconds(),
