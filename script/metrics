@@ -322,7 +322,8 @@ NAME_STATUSES = name_provenance.STATUSES
 # that the bucket is visible in the CSV, the value is named on stderr, and the invariant still
 # balances, so the reader is told rather than reassured.
 MODEL_SLUGS = ['opus_5', 'opus_5_5', 'opus_4_8', 'sonnet_5', 'fable_5', 'fable_5_1', 'sonnet_5_5',
-               'haiku_4_5', 'glm_5_3', 'glm_5_3_flash', 'other_models']
+               'haiku_4_5', 'glm_5_3', 'glm_5_3_flash', 'deepseek_v4_1_flash',
+               'openrouter_free_models_router', 'other_models']
 
 # Every trailer value this repository has ever carried, mapped to its column. Checked 2026-09-24
 # against all 5,487 commits: 2,934 carry a trailer and these seven spellings are all of them.
@@ -337,6 +338,14 @@ MODEL_SLUGS = ['opus_5', 'opus_5_5', 'opus_4_8', 'sonnet_5', 'fable_5', 'fable_5
 # forbids, so both tool names land in `other_models` as decisions rather than as unrecognized
 # values warned about on every run. `GLM-5.3-Flash` is a spelling of `GLM 5.3 Flash`, the same
 # model, and shares its column.
+# `DeepSeek V4.1 Flash` is the default junior under opencode. `OpenRouter Free Models Router` is the
+# trailer the launcher supplies for a junior on OpenRouter's free router, which does not say which
+# model answered, so the column counts the router and not a model (nifeos/agent_workflow#92). The
+# older spelling `Free Models Router <noreply@anthropic.com>` has no row: no commit in this
+# repository carries it, and one that did would mean its launcher did not supply the trailer,
+# which the warning below reports. The other spellings still warned about
+# (`DeepSeek V4.1 Flash Free`, `Auto Router` and others) wait on
+# https://github.com/nifeos/nife/issues/4920.
 MODEL_TRAILERS = {
     'Claude Opus 5': 'opus_5',
     'Claude Opus 5.5': 'opus_5_5',
@@ -349,6 +358,8 @@ MODEL_TRAILERS = {
     'GLM 5.3': 'glm_5_3',
     'GLM 5.3 Flash': 'glm_5_3_flash',
     'GLM-5.3-Flash': 'glm_5_3_flash',
+    'DeepSeek V4.1 Flash': 'deepseek_v4_1_flash',
+    'OpenRouter Free Models Router': 'openrouter_free_models_router',
     'Claude Code': 'other_models',
     'OpenCode': 'other_models',
 }
@@ -2817,14 +2828,15 @@ def series_of(rows, weeks, columns, scale=1.0, hues=None):
 
 # The model charts draw one labelled series per model in MODEL_SLUGS, in family order, so that a
 # model which starts signing commits is named on the chart the week it appears instead of being
-# folded into a grey band (ruled 2026-10-03 UTC: label the other models in W40; 302 commits of 730 sat in `other models`). The label is derived from the slug
-# (`sonnet_5_5` is `Sonnet 5.5`), so only the colour needs a row here, and a slug in MODEL_SLUGS
-# with no row is a SystemExit at import rather than a hidden band: the same loud-not-quiet rule as
-# MODEL_TRAILERS. `other_models` stays out of this table; it is the one bucket that means "a name
-# this tree has not classified", and it keeps its own band and its own warning.
+# folded into a grey band (ruled 2026-10-03 UTC: label the other models in W40; 302 commits of 730
+# sat in `other models`). The label is the model's first spelling in MODEL_TRAILERS (see
+# `model_label`), so only the colour needs a row here, and a slug in MODEL_SLUGS with no row is a
+# SystemExit at import rather than a hidden band: the same loud-not-quiet rule as MODEL_TRAILERS.
+# `other_models` stays out of this table; it is the one bucket that means "a name this tree has not
+# classified", and it keeps its own band and its own warning.
 #
-# One hue per family, a darker and a lighter step for the versions inside it, so 10 models read as
-# 5 families. Stack order is this table's order. (light, dark) pairs, chosen for each surface like
+# One hue per family, a darker and a lighter step for the versions inside it, so 12 models read as 7
+# families. Stack order is this table's order. (light, dark) pairs, chosen for each surface like
 # PALETTE_LIGHT. The blue, green, amber, pink and slate reuse validated palette hexes; the rest are
 # new. Checked 2026-10-03 UTC with an OKLab script, NOT the dataviz skill's six-check validator:
 # every stack-adjacent pair is 11.6 or more apart (x100; the palette's own target is 8) in both
@@ -2832,9 +2844,13 @@ def series_of(rows, weeks, columns, scale=1.0, hues=None):
 # the legend and each segment's <title>. Several light steps sit under 3:1 on white, the same relief
 # the palette comment above already relies on. The claim tan, checked the same way 2026-10-18 UTC,
 # sits on top of merge, 24.8 and 19.6 from it; in a week with no merge it would touch before the
-# convention at 8.7 and 7.7, which is the palette's target and no better. The shared palette has
-# eight slots and this chart needs up to fifteen series, so it carries its own hues the way the fatal-risks colours chart
-# does, rather than cycling or widening the eight that nine other charts depend on.
+# convention at 8.7 and 7.7, which is the palette's target and no better. The DeepSeek olive and the
+# OpenRouter crimson, checked the same way 2026-12-14 UTC, keep every stack-adjacent pair 11.6 or
+# more apart in both modes (OpenRouter against `other models` is 12.9 in dark mode, the closest);
+# the nearest non-adjacent pair they make is DeepSeek V4.1 Flash and Sonnet 5 in light mode, at
+# 10.4. The shared palette has eight slots and this chart needs up to seventeen series, so it
+# carries its own hues the way the fatal-risks colours chart does, rather than cycling or widening
+# the eight that nine other charts depend on.
 MODEL_HUES = {
     'opus_4_8':      ('#8fb8ec', '#2c5ea8'),
     'opus_5':        ('#2a78d6', '#3987e5'),
@@ -2846,6 +2862,8 @@ MODEL_HUES = {
     'haiku_4_5':     ('#0e9fb3', '#2bb5c9'),
     'glm_5_3':       ('#4a3aa7', '#9085e9'),
     'glm_5_3_flash': ('#a99fe6', '#5848b8'),
+    'deepseek_v4_1_flash': ('#7d9a12', '#a8c43a'),
+    'openrouter_free_models_router': ('#b8323a', '#f0868c'),
 }
 MODEL_BAND_HUES = {
     'other models':   ('#e87ba4', '#d55181'),
@@ -2857,12 +2875,17 @@ MODEL_BAND_HUES = {
 
 
 def model_label(slug):
-    """`sonnet_5_5` is `Sonnet 5.5`, `glm_5_3_flash` is `GLM 5.3 Flash`."""
-    words = slug.split('_')
-    name = words[0].upper() if words[0] == 'glm' else words[0].capitalize()
-    digits = [w for w in words[1:] if w.isdigit()]
-    rest = [w.capitalize() for w in words[1:] if not w.isdigit()]
-    return ' '.join([name, '.'.join(digits)] + rest)
+    """The chart label of a model column: its first spelling in MODEL_TRAILERS, without `Claude `.
+
+    `opus_5_5` is `Opus 5.5`, `glm_5_3_flash` is `GLM 5.3 Flash` and `deepseek_v4_1_flash` is
+    `DeepSeek V4.1 Flash`. A slug no trailer maps to has no label, and that is a SystemExit rather
+    than a guess, the same loud-not-quiet rule as MODEL_HUES.
+    """
+    for name, mapped in MODEL_TRAILERS.items():
+        if mapped == slug:
+            return name[len('Claude '):] if name.startswith('Claude ') else name
+    raise SystemExit('metrics: MODEL_SLUGS has %s but no MODEL_TRAILERS row maps to it, so it has '
+                     'no chart label' % slug)
 
 
 def model_chart(kind, with_merge):
@@ -3997,6 +4020,22 @@ def selftest():
          MODEL_TRAILERS[normalize_model('Claude Sonnet 5.5 <noreply@anthropic.com>')], 'sonnet_5_5'),
         ('Claude Haiku 4.5 has its own column, as signed in git',
          MODEL_TRAILERS[normalize_model('Claude Haiku 4.5 <noreply@anthropic.com>')], 'haiku_4_5'),
+        ('DeepSeek V4.1 Flash has its own column, as signed in git',
+         MODEL_TRAILERS[normalize_model('DeepSeek V4.1 Flash <noreply@deepseek.com>')],
+         'deepseek_v4_1_flash'),
+        ('DeepSeek V4.1 Flash through OpenRouter is the same column',
+         MODEL_TRAILERS[normalize_model('DeepSeek V4.1 Flash <noreply@openrouter.ai>')],
+         'deepseek_v4_1_flash'),
+        ('the OpenRouter free router has its own column, as the launcher signs it',
+         MODEL_TRAILERS[normalize_model('OpenRouter Free Models Router <noreply@openrouter.ai>')],
+         'openrouter_free_models_router'),
+        ('the older Free Models Router spelling has no row and stays a warned name',
+         normalize_model('Free Models Router <noreply@anthropic.com>') in MODEL_TRAILERS, False),
+        ('every model column is labelled by its trailer',
+         [model_label(s) for s in MODEL_SLUGS if s != 'other_models'],
+         ['Opus 5', 'Opus 5.5', 'Opus 4.8', 'Sonnet 5', 'Fable 5', 'Fable 5.1', 'Sonnet 5.5',
+          'Haiku 4.5', 'GLM 5.3', 'GLM 5.3 Flash', 'DeepSeek V4.1 Flash',
+          'OpenRouter Free Models Router']),
         ('a missing record is empty, not an error', absent, {}),
         ('the record names map to columns',
          [MODEL_TRAILERS[recorded[s]] for s in ('a' * 40, 'b' * 40)], ['glm_5_3', 'glm_5_3_flash']),
