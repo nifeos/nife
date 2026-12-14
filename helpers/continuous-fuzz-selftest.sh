@@ -366,6 +366,24 @@ rc=$?
 set -e
 [ "$rc" -eq 1 ] || fail "a missing file: check exited $rc, wanted 1"
 
+# The windows that wait for a quiet replay: each held budget expiry no verdict names, once, within
+# the horizon. The fixture's three are each judged, so none waits; without its verdicts all three
+# do, in order. A missing file waits for nothing.
+awaiting() { python3 -I "$here/fuzz_windows.py" awaiting-replay "$@"; }
+want "awaiting: the fixture" "$(awaiting "$fixture" 100000)" ""
+head -8 "$fixture" > "$work/unjudged"
+want "awaiting: no verdicts" "$(awaiting "$work/unjudged" 100000 | tr '\t\n' ' |')" \
+    "confined 11000000001 0123456789ab|kernel-thread 12000000013 0123456789ab|confined 13000000001 fedcba987654|"
+sed -n 6p "$fixture" >> "$work/unjudged"
+want "awaiting: a repeated row" "$(awaiting "$work/unjudged" 100000 | wc -l | tr -d ' ')" 3
+want "awaiting: past the horizon" "$(awaiting "$work/unjudged" 0)" ""
+want "awaiting: a missing file" "$(awaiting "$work/absent" 7)" ""
+set +e
+awaiting "$fixture" seven >/dev/null 2>&1
+rc=$?
+set -e
+[ "$rc" -eq 2 ] || fail "awaiting: a bad day count exited $rc, wanted 2"
+
 # A slot's word is not a window's slot: `--once` refuses a non-numeric slot before it runs anything,
 # so a held log cannot be written that no row the module accepts could ever match.
 rm -rf "$seeds/state" "$seeds/logs"
