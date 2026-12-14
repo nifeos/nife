@@ -3834,8 +3834,10 @@ echo "==> the ratchet (counts that only fall: passives, spelling outside Markdow
 # rule 6, milestone 952 (a passive-voice ratchet in lint), at most 2 passives per 1,000 prose words); typos_counts.py reads the
 # tree's spelling (F6.3, A) and the lines for Markdown are dropped, because typos_gate.sh holds
 # Markdown at 0; in_body_comments.py counts the comment lines inside function bodies under kernel/
-# (milestone 929). A count may only fall: bank a fall with `python3
-# vendor/crate-workflows/helpers/ratchet.py bank --baseline lint/ratchet.tsv`, fed the same counters.
+# (milestone 929). Each row is a ceiling (§266 (a Rust source file stays under two thousand lines), section 3 (b)):
+# a count above its row fails and one below it passes. Bank a fall in the change that makes it, with
+# `python3 vendor/crate-workflows/helpers/ratchet.py bank --baseline lint/ratchet.tsv`, fed the same
+# counters; a fall left unbanked can be undone.
 # The merge base is taken as the comment-block ratchet took it: `git merge-base HEAD origin/main`,
 # and none when that is empty or is HEAD itself, which skips the rule that no row is added or raised.
 ratchet_counts="$(mktemp "${TMPDIR:-/tmp}/lint-ratchet.XXXXXX")"
