@@ -182,15 +182,15 @@ and priced it is notes/redoxfs-audit.md).
   `script/vendor-verify` asks the different question those cannot: not "does it still build" but
   "is this tree what we say it is".
 
-## crate-workflows, at upstream commit efd76c7576ad
+## crate-workflows, at upstream commit 4f2b90c2116a
 
 The naming gates every repository shares, from `partsfoundry/crate-workflows`, the template that crate
 and package repositories call. A gate that is not specific to nife lives once, there; nife carries
 a pinned copy so it runs the same words as the crates do, and the two cannot drift.
 
-- **Source:** GitHub's archive of upstream commit `efd76c7576ad36c3ea11204dab1b31130ab87cd8` (main, release v22). The
+- **Source:** GitHub's archive of upstream commit `4f2b90c2116ab00de514c7d0e3240e8749f1c8cf` (main, after release v22). The
   pin's sha256 is of the archive's uncompressed tar stream,
-  `ea140827625cc050683ee2c5a8bbe54b14d7bfb463eb7ab71756b97b7798a98a`.
+  `273a017d8716f9ed251709da8ca457e910e67bb01ab9a344602e7e925582ce7b`.
 - **What is vendored:** only the pin's `include` list: `helpers/naming_words.toml` (the words),
   `helpers/rust_names.py` (the Rust lexer), the checks `helpers/spelled_out.py`,
   `helpers/unit_symbols.py`, `helpers/british_spelling.py`, `helpers/service_model.py`,

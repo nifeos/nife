@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""An opt-in ratchet for a caller's large debt: counts that only fall, held to a baseline file.
+"""An opt-in ratchet for a caller's large debt: rows that only fall, held in a baseline file.
 
     <counter> | python3 ratchet.py check --baseline FILE [--base REF]
     <counter> | python3 ratchet.py bank --baseline FILE
@@ -8,9 +8,10 @@
 
 Most debts here are paid to zero and held by a fixed limit with no baseline (`passive_voice.py`,
 `typos_gate.sh`, `file_length.py` and the rest). A caller whose debt is too large to pay in one
-change may hold it with this engine instead: every measure's count may only fall, and a fall is
-banked so it cannot be undone silently. A crate under the fixed limits never needs it, and no
-workflow in this repository calls it; a caller wires it into its own checks.
+change may hold it with this engine instead: no count may rise above its row, and a row only
+falls. Bank a fall with `bank` in the change that makes it: a fall left unbanked can be undone by
+a later change. A crate under the fixed limits never needs it, and no workflow in this repository
+calls it; a caller wires it into its own checks.
 
 **Input.** The counts arrive on standard input, one per line: `<measure>\\t<key>\\t<count>`. The
 measure names what is counted (`passive`, `typos`, `in-body`), the key is any text without a tab
@@ -29,8 +30,12 @@ counts as 0. The rules:
 
 1. A measured count above 0 with no row fails: new debt, bring it to 0.
 2. A measured count above its row fails: it grew, bring it back to the row.
-3. A row above its measured count fails: it fell, run `ratchet.py bank`. This keeps the baseline
-   equal to the tree, so a fix cannot be undone silently.
+3. A row whose measured count is 0 fails: the debt is paid, run `ratchet.py bank` to drop the
+   row, so dead rows cannot accumulate. A count below its row passes: each row is a ceiling, and
+   `bank` lowers it, in the same change or a later one. Two changes that each lower one row then
+   both pass when a merge queue tests them together; an exact match would fail that group, since
+   each change writes its own number and the merged tree is lower than either. The exception is a
+   group that pays a row to 0 together: it fails until `bank` drops the row.
 4. With `--base REF`, the baseline is read at `REF` (`git show REF:FILE`, run in the baseline's
    directory). A row that is not at `REF` fails (a row may not be added), and so does a row above
    its count at `REF` (a row may not rise). If the file does not exist at `REF`, this rule is
@@ -43,9 +48,10 @@ is now 0. It never adds a row and never raises one. It prints what it changed an
 It refuses (exit 1) when the file exists.
 
 A usage error exits 2. `--selftest` runs the fixtures: each check rule once passing and once
-failing, bank lowering, bank dropping a row, bank refusing to raise, init refusing an existing
-file, and a malformed input line exiting 2. The rule 4 fixtures build a throwaway git repository
-inside the selftest's own temporary directory.
+failing, bank lowering, a count below its row passing, two shrinking changes in one merge group
+passing, bank dropping a row, bank refusing to raise, init refusing an existing file, and a
+malformed input line exiting 2. The rule 4 fixtures build a throwaway git repository inside the
+selftest's own temporary directory.
 
 Name: provisional, from nifeos/record#609's lane (2026-12-13).
 """
@@ -56,7 +62,7 @@ import subprocess
 import sys
 import tempfile
 
-HEADER_LINE = ('# Counts that only fall: held by crate-workflows helpers/ratchet.py. '
+HEADER_LINE = ('# Rows that only fall: held by crate-workflows helpers/ratchet.py. '
                'Run `ratchet.py bank` to lower a row; nothing raises one.')
 COUNT = re.compile(r'[0-9]+')
 
@@ -110,7 +116,7 @@ def render(header, rows):
 
 
 def check(counts, rows, base_rows=None):
-    """The failure lines for the four rules, sorted by measure and key."""
+    """The failure lines for the four rules, sorted by measure and key. A count below its row passes."""
     bad = []
     for pair in sorted(set(counts) | set(rows)):
         measure, key = pair
@@ -122,9 +128,9 @@ def check(counts, rows, base_rows=None):
         elif now > row:
             bad.append(f'ratchet: {measure} {key}: {now} counted against a row of {row}: grew: '
                        f'bring it back to {row}')
-        elif row > now:
-            bad.append(f'ratchet: {measure} {key}: a row of {row} against {now} counted: fell: '
-                       f'run `ratchet.py bank`')
+        elif now == 0:
+            bad.append(f'ratchet: {measure} {key}: a row of {row} against 0 counted: paid: '
+                       f'run `ratchet.py bank` to drop the row')
     if base_rows is not None:
         for pair, row in sorted(rows.items()):
             measure, key = pair
@@ -278,14 +284,20 @@ def selftest():
         expect('rule 2 fails: a count above its row', code, 1)
         expect('rule 2 names both numbers and the remedy',
                ('6 counted against a row of 5' in err, 'bring it back to 5' in err), (True, True))
-        # Rule 3: fell, and an absent count is 0.
+        # Rule 3: a row is a ceiling; a row whose count is 0 is paid and fails.
         code, err = run(['check', '--baseline', path],
                         tsv(('passive', 'a.md', 4), ('passive', 'b.md', 3), ('typos', 'a.md', 2)))
-        expect('rule 3 fails: a row above its count', code, 1)
-        expect('rule 3 names the remedy', 'run `ratchet.py bank`' in err, True)
+        expect('rule 3 passes: a count below its row', (code, err), (0, ''))
+        code, err = run(['check', '--baseline', path],
+                        tsv(('passive', 'a.md', 1), ('passive', 'b.md', 1), ('typos', 'a.md', 1)))
+        expect('rule 3 passes: every count below its row', (code, err), (0, ''))
         code, err = run(['check', '--baseline', path], tsv(('passive', 'a.md', 5), ('passive', 'b.md', 3)))
         expect('rule 3 fails: an absent count is 0', (code, 'a row of 2 against 0 counted' in err),
                (1, True))
+        expect('rule 3 names the remedy', 'run `ratchet.py bank` to drop the row' in err, True)
+        code, err = run(['check', '--baseline', path],
+                        tsv(('passive', 'a.md', 5), ('passive', 'b.md', 3), ('typos', 'a.md', 0)))
+        expect('rule 3 fails: a count of 0 against a row', code, 1)
 
         # Rule 4 needs a git repository: a throwaway one in this temporary directory.
         repo = os.path.join(d, 'repo')
@@ -336,6 +348,23 @@ def selftest():
         expect('rule 4 fails: a row added', (code, 'a row may not be added' in err), (1, True))
         code, err = run4(tsv(('passive', 'a.md', 6), ('passive', 'b.md', 3)), 'v1')
         expect('rule 4 fails: a row raised', (code, 'a row may not rise' in err), (1, True))
+        # A merge group: at v1 the row is 5. Two changes each remove one passive line under
+        # a.md and each bank 4; the rows merge cleanly as text to 4, and the tree counts 3.
+        with open(tracked, 'w', encoding='utf-8') as fh:
+            fh.write(tsv(('passive', 'a.md', 4), ('passive', 'b.md', 3)))
+        code, err = run(['check', '--baseline', tracked, '--base', 'v1'],
+                        tsv(('passive', 'a.md', 3), ('passive', 'b.md', 3)))
+        expect('two shrinking changes in one group both pass', (code, err), (0, ''))
+        code, err = run(['check', '--baseline', tracked, '--base', 'v1'],
+                        tsv(('passive', 'a.md', 3), ('passive', 'b.md', 2)))
+        expect('a row lowered in the change passes with a count below it', (code, err), (0, ''))
+        # The exception: two changes each bank 1 against a row of 2; merged, the count is 0.
+        with open(tracked, 'w', encoding='utf-8') as fh:
+            fh.write(tsv(('passive', 'a.md', 5), ('passive', 'b.md', 1)))
+        code, err = run(['check', '--baseline', tracked, '--base', 'v1'],
+                        tsv(('passive', 'a.md', 5)))
+        expect('a group that pays a row to 0 fails until bank drops it',
+               (code, 'a row of 1 against 0 counted: paid' in err), (1, True))
         code, err = run4(tsv(('passive', 'a.md', 5)), 'before')
         expect('rule 4 is skipped when the file is not at REF', (code, err), (0, ''))
         code, err = run4(tsv(('passive', 'a.md', 5)), 'no-such-ref')
