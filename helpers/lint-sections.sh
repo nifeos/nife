@@ -215,10 +215,10 @@ while IFS="$tab" read -r id keep lane waits quick tdir name <&3; do
     fi
 done 3<"$dir/index"
 
-# Below 4 jobs every lane shares target/, so cargo holds one lock there and each lane whose sections
-# carry a target directory would queue on it while holding a job. Fold those lanes into `main`, in
-# plan order, so the pool is not left waiting behind them, and make a section that waited for one of
-# them wait for `main`.
+# Below 4 jobs every lane without its own workspace shares target/, so cargo holds one lock there
+# and each lane whose sections carry a target directory would queue on it while holding a job. Fold
+# those lanes into `main`, in plan order, so the pool is not left waiting behind them, and make a
+# section that waited for one of them wait for `main`.
 if [ "$jobs" -ge 2 ] && [ "$jobs" -le 3 ]; then
     awk -F"$tab" -v OFS="$tab" '
         NR == FNR { if ($2 != "-" && $4 != "-") folded[$2] = 1; next }

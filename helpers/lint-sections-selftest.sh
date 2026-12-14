@@ -8,7 +8,7 @@
 # A fixture lint script has four sections that fail on demand (a test, an `exit 3`, a plain
 # command under `set -e`, and one that runs a stubbed cargo) and one that reads a file an earlier
 # section wrote. For each of the 16 combinations of planted failures, in both `all` and `no-cargo`
-# mode, six things must hold:
+# mode, items 1 to 5 must hold; separate fixtures hold item 6:
 #   1. the helper exits non-zero exactly when the fixture run whole, as one `set -e` script, does;
 #   2. its summary names exactly the planted sections that run in that mode;
 #   3. the last section runs whatever failed before it;

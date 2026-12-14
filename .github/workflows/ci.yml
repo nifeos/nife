@@ -2131,9 +2131,9 @@ jobs:
       # as one lane, beside the pool and the own-workspace lanes (helpers/lint-sections.sh,
       # "Running sections side by side"); 4 would give each target triple its own build directory
       # and rebuild every dependency once per lane. 4 pinned cores of a shared machine: 846 s at
-      # 1 job and 366 s at 3. A step its hang deadline ends prints only the sections up to the
-      # hung one, since the rest are replayed in plan order (the hung section's `==>` line still
-      # prints at once).
+      # 1 job and 366 s at 3. When the hang deadline ends the step, the log holds only the
+      # sections up to the hung one, because output is replayed in plan order; the hung section's
+      # `==>` line still prints at once.
       - run: helpers/hang_evidence.py run -- script/ci-build lint
         env:
           NIFE_LINT_JOBS: "3"
