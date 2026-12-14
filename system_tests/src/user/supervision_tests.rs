@@ -125,7 +125,7 @@ fn a_faulting_child_reports_to_its_supervisor_and_is_reaped_then_respawned() {
 /// **`RECEIVE_CAPABILITY` collects an unread death as plain `RECEIVE` does.** The death is parked
 /// before the supervisor receives. Afterwards the corpse waits on nothing, so the hang dump does not
 /// show it queued, and it is reaped. The words are the documented ones: the event, no capability,
-/// the child, the faulting address, and a zero `x4`.
+/// the child, the faulting address, a zero `x4`, and the faulting pc in `x5`.
 ///
 /// Falsification: replayable `system_tests/falsifications/user.supervision_tests.receive_capability_collects_an_unread_death.patch`
 #[test_case]
@@ -139,7 +139,7 @@ fn receive_capability_collects_an_unread_death() {
     );
     assert_eq!(
         sched::inter_process_communication_receive_capability(fault_ep),
-        [EVENT_FAULT, NO_CAPABILITY, child, BAD_ADDR, 0],
+        [EVENT_FAULT, NO_CAPABILITY, child, BAD_ADDR, 0, CODE_VA + FAULT_PC_OFFSET],
         "the delivered words are not a death's",
     );
     assert!(

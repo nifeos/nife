@@ -266,8 +266,8 @@ pub enum ConductorMove {
     None,
     /// A parked receiver took `[word, 0, 0]`.
     Sent,
-    /// A queued sender was collected: its five words, shaped as `RECEIVE_CAPABILITY` returns them.
-    Took([u64; 5]),
+    /// A queued sender was collected: its six words, shaped as `RECEIVE_CAPABILITY` returns them.
+    Took([u64; 6]),
 }
 
 /// [`ConductorMove`]'s one operation. See the enum for the contract.
@@ -327,7 +327,7 @@ pub fn conductor_move(ep: RendezvousId, word: u64) -> ConductorMove {
                 // A pending interrupt signal, as `inter_process_communication_receive_capability` would report it.
                 inter_process_communication::ReceiveVerdict::Signal(token) => {
                     hold_token(token);
-                    ConductorMove::Took([1, NO_CAPABILITY, 0, 0, 0])
+                    ConductorMove::Took([1, NO_CAPABILITY, 0, 0, 0, 0])
                 }
                 inter_process_communication::ReceiveVerdict::Blocked => {
                     // This hold queued `current`; this hold takes it back, token and all.
@@ -347,8 +347,8 @@ pub fn conductor_move(ep: RendezvousId, word: u64) -> ConductorMove {
 /// Name: provisional, minted 2026-12-02 (UTC) by lane/confined-fuzzer-plain-receive-oracle.
 #[cfg(feature = "system_tests")]
 pub struct PlainTake {
-    /// The sender's words, shaped as [`ConductorMove::Took`]'s: `NO_CAPABILITY` in word 1, the
-    /// badge in word 3, and no tag.
+    /// The sender's words, shaped as the first five of [`ConductorMove::Took`]'s: `NO_CAPABILITY`
+    /// in word 1, the badge in word 3, and no tag.
     pub words: [u64; 5],
     /// The thread collected.
     pub sender: ThreadId,

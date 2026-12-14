@@ -63,7 +63,7 @@ fn a_one_shot_reply_answers_once_and_never_again() {
         wait_for(|| sched::rendezvous_waiting_senders(ep) == 1),
         "the caller never parked, so nothing proved the one-shot path",
     );
-    let [word, reply_slot, second, _badge, tag] =
+    let [word, reply_slot, second, _badge, tag, _x5] =
         sched::inter_process_communication_receive_capability(ep);
     assert_eq!(word, 0x1111, "the server read the wrong request word");
     assert_eq!(second, 0x2222, "the server read the wrong second word");

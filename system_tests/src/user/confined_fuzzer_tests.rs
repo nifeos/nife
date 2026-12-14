@@ -395,7 +395,7 @@ impl Conductor {
         match sched::conductor_move(ep, word) {
             sched::ConductorMove::None => false,
             sched::ConductorMove::Sent => true,
-            sched::ConductorMove::Took([_w0, x1, _w2, badge, _tag]) => {
+            sched::ConductorMove::Took([_w0, x1, _w2, badge, _tag, _x5]) => {
                 if badged && !self.known_badge(badge) {
                     escape!(
                         self,
