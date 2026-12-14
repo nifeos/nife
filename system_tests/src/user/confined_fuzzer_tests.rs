@@ -1479,9 +1479,9 @@ fn wind_down(seed: u64, conductor_region: u64, own: [u64; 2]) {
         }
         for (x, f) in c.fuzzers.iter().enumerate() {
             let tid = f.tid;
-            // The fuzzer's own ticks, so a host pause does not end the wait (the module's `BUGS`). Its
-            // exit is what the wait is for: `wait_on_thread` looks at `done` before it trusts a count
-            // read from the reaped slot, so the count is never read for a thread still in it.
+            // The fuzzer's own ticks, so a host pause does not end the wait (the module's `BUGS`).
+            // Its exit is what the wait is for; `wait_on_thread` says why a count read from the
+            // reaped slot cannot end the wait early.
             if let Err(budget) = wait_on_thread(tid, || !sched::is_thread_present(tid)) {
                 panic!("{BUDGET_EXPIRED_MARKER} fuzzer {x} did not exit: {budget}");
             }
