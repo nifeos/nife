@@ -16,7 +16,10 @@
 # A third dry run plants lines where a row cut short has the next row on its end, as the host's
 # windows.tsv held after a full disk. They must be skipped and counted, make no status of their
 # pieces, and withhold each slot they name. The Filer cases hold the open-cause line: causes parked
-# or to be filed and their held logs, apart from the held logs under causes already filed.
+# or to be filed and their held logs, apart from the held logs under causes already filed. The last
+# cases read the module's fixture: a quiet replay's verdict row is well formed, is never a clean
+# range and counts in no window total, and the report's malformed count matches
+# `python3 -I helpers/fuzz_windows.py check` on the same file.
 #
 # Name: provisional, minted 2026-11-01 (UTC) by lane/fuzz-publish-creates-state.
 set -eu
@@ -309,5 +312,57 @@ statuses="$(sed -n '/^Windows by status:/,/^Malformed/p' "$report" | grep -E '^[
 [ "$statuses" = "ok 7 " ] || fail "joined rows: statuses are '$statuses', want only the 7 whole ok rows"
 grep -q '^| confined | 3 | 30 |$' "$report" || fail "joined rows: the confined total counts a malformed row: $(cat "$report")"
 grep -q '^Newest window: 2000-01-01T00:00:10Z$' "$report" || fail "joined rows: the newest window is not the newest whole row"
+
+# The verdict rows. The module's fixture holds the eight window rows and three quiet replays, each
+# verdict naming a held-budget-expired row by its first seed. A verdict row is well formed, it is
+# never a clean range, and it counts in no window total; a verdict slot with a window status is
+# malformed, and it still leaves the table alone.
+fixture="$here/fuzz-windows-fixtures/example-rows.tsv"
+NIFE_FUZZ_HOME="$work/verdicts"
+export NIFE_FUZZ_HOME
+mkdir -p "$NIFE_FUZZ_HOME/state"
+cp "$fixture" "$NIFE_FUZZ_HOME/state/windows.tsv"
+"$here/fuzz-daily-publish.sh" >/dev/null 2>"$work/stderr" || fail "verdict rows: exited non-zero: $(cat "$work/stderr")"
+report="$NIFE_FUZZ_HOME/out/$today/report.md"
+ranges="$NIFE_FUZZ_HOME/out/$today/clean-ranges.tsv"
+clean="$(printf 'kernel-thread\t10000000000\t1000\t0123456789ab')"
+grep -q '^Malformed rows skipped: 0$' "$report" || fail "verdict rows: the verdict rows are not well formed: $(cat "$report")"
+[ "$(cat "$ranges")" = "$clean" ] || fail "verdict rows: the clean range table is '$(cat "$ranges")', want only the one clean window"
+statuses="$(sed -n '/^Windows by status:/,/^Malformed/p' "$report" | grep -E '^[a-z-]+ [0-9]+$' | tr '\n' ' ')"
+[ "$statuses" = "held-budget-expired 3 held-crash 1 held-finding 1 held-hang 1 infrastructure 1 ok 1 " ] \
+    || fail "verdict rows: statuses are '$statuses', want the eight window rows and no replay"
+! printf '%s' "$statuses" | grep -q 'replay-' || fail "verdict rows: a replay status is counted as a window"
+grep -q '^Newest window: 2026-12-14T00:07:00Z$' "$report" \
+    || fail "verdict rows: the newest window is not the newest window row: $(cat "$report")"
+printf '2026-12-14T05:00:00Z\tconfined\tquiet-replay\t11000000001\t0\t1\tok\t0123456789ab\n' >> "$NIFE_FUZZ_HOME/state/windows.tsv"
+"$here/fuzz-daily-publish.sh" >/dev/null 2>"$work/stderr" || fail "verdict rows, a window status on the replay slot: exited non-zero: $(cat "$work/stderr")"
+grep -q '^Malformed rows skipped: 1$' "$report" \
+    || fail "verdict rows: a verdict slot with a window status is not malformed: $(cat "$report")"
+[ "$(cat "$ranges")" = "$clean" ] || fail "verdict rows: the malformed line changed the clean range table: $(cat "$ranges")"
+
+# Parity: the report's row check and the module's accept exactly the same lines. The file holds the
+# fixture, the five rows the continuous-fuzz selftest refuses, the two lines its check case calls
+# malformed, a slot word the module does not allow, and an empty line.
+parity="$work/parity"
+mkdir -p "$parity/state"
+{
+    cat "$fixture"
+    printf '2026-12-01T00:00:00Z\tconfined\t0\t5\t5\t60000\tbogus\tabcdef1\n'
+    printf '2026-12-01T00:00:00Z\tconfined\tquiet-replay\t5\t5\t60000\tok\tabcdef1\n'
+    printf '2026-12-01T00:00:00Z\tconfined\t0\t5\t5\t60000\treplay-clean\tabcdef1\n'
+    printf '2026-12-01T00:00:00Z\tconfined\t0\t12x\t5\t60000\tok\tabcdef1\n'
+    printf '2026-12-01T00:00:00Z\tconfined\t0\t5\t5\t60000\tok\tXYZ\n'
+    printf '2026-12-01T00:00:00Z\tconf\n'
+    printf '2026-12-14T00:00:00Z\tkernel-thread\t0\t10000000000\t1000\t61000\tok\tabcd\rX\n'
+    printf '2026-12-01T00:00:00Z\tconfined\treplay\t5\t5\t60000\tok\tabcdef1\n'
+    printf '\n'
+} > "$parity/state/windows.tsv"
+said="$(python3 -I "$here/fuzz_windows.py" check "$parity/state/windows.tsv")" || true
+[ "${said##*, }" = "9 malformed" ] || fail "parity: the module counts '${said##*, }', want '9 malformed'"
+NIFE_FUZZ_HOME="$parity"
+export NIFE_FUZZ_HOME
+"$here/fuzz-daily-publish.sh" >/dev/null 2>"$work/stderr" || fail "parity: exited non-zero: $(cat "$work/stderr")"
+[ "$(sed -n 's/^Malformed rows skipped: //p' "$parity/out/$today/report.md")" = 9 ] \
+    || fail "parity: the report counts $(sed -n 's/^Malformed rows skipped: //p' "$parity/out/$today/report.md"), the module 9"
 
 echo "fuzz-daily-publish-selftest: ok"
