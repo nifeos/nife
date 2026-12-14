@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """An opt-in ratchet for a caller's large debt: rows that only fall, held in a baseline file.
 
-    <counter> | python3 ratchet.py check --baseline FILE [--base REF]
+    <counter> | python3 ratchet.py check --baseline FILE [--base REF] [--base-counts FILE]
     <counter> | python3 ratchet.py bank --baseline FILE
     <counter> | python3 ratchet.py init --baseline FILE
     python3 ratchet.py --selftest
@@ -9,9 +9,8 @@
 Most debts here are paid to zero and held by a fixed limit with no baseline (`passive_voice.py`,
 `typos_gate.sh`, `file_length.py` and the rest). A caller whose debt is too large to pay in one
 change may hold it with this engine instead: no count may rise above its row, and a row only
-falls. Bank a fall with `bank` in the change that makes it: a fall left unbanked can be undone by
-a later change. A crate under the fixed limits never needs it, and no workflow in this repository
-calls it; a caller wires it into its own checks.
+falls. A crate under the fixed limits never needs it, and no workflow in this repository calls
+it; a caller wires it into its own checks.
 
 **Input.** The counts arrive on standard input, one per line: `<measure>\\t<key>\\t<count>`. The
 measure names what is counted (`passive`, `typos`, `in-body`), the key is any text without a tab
@@ -40,6 +39,23 @@ counts as 0. The rules:
    directory). A row that is not at `REF` fails (a row may not be added), and so does a row above
    its count at `REF` (a row may not rise). If the file does not exist at `REF`, this rule is
    skipped, which is how a caller first adopts the engine. A `REF` that git cannot resolve exits 2.
+5. With `--base-counts FILE`, `FILE` holds the counts the caller measured on the base tree. A
+   measured count above its count in `FILE` fails: it grew against the base, bring it back to that
+   count. An absent count in `FILE` is 0, and a count equal to or below its base count passes.
+   This rule runs beside rules 1 to 4 and never replaces one, so a count that breaks rule 2 and
+   rule 5 prints both lines. `bank` and `init` do not accept the option.
+
+**Base counts.** With `--base-counts FILE`, an unbanked fall cannot be undone: a count that rises
+back above its count at the base fails. The counts at the base need the counter, which belongs to
+the caller, so the caller runs the head tree's own counter on the base tree and passes what it
+measures:
+
+    git worktree add "$tmp/base" "$BASE_REF"
+    (cd "$tmp/base" && "$head_tree/<counter>") > "$tmp/base-counts.tsv"
+    <counter> | python3 helpers/ratchet.py check --baseline FILE --base "$BASE_REF" --base-counts "$tmp/base-counts.tsv"
+
+Without `--base-counts`, bank a fall with `bank` in the change that makes it: a fall left unbanked
+can be undone by a later change.
 
 **bank** rewrites the file with each row lowered to its measured count and drops a row whose count
 is now 0. It never adds a row and never raises one. It prints what it changed and exits 0.
@@ -51,9 +67,12 @@ A usage error exits 2. `--selftest` runs the fixtures: each check rule once pass
 failing, bank lowering, a count below its row passing, two shrinking changes in one merge group
 passing, bank dropping a row, bank refusing to raise, init refusing an existing file, and a
 malformed input line exiting 2. The rule 4 fixtures build a throwaway git repository inside the
-selftest's own temporary directory.
+selftest's own temporary directory. The rule 5 fixtures cover a count that grew against the base,
+a count equal to its base count, a count below it, an absent base count, rule 2 and rule 5 failing
+together, `--base` and `--base-counts` together, a base counts file that cannot be read, a
+malformed base counts line, and the option refused by `bank`, by `init` and without a value.
 
-Name: provisional, from nifeos/record#609's lane (2026-12-13).
+Name: provisional, from nifeos/record#609's lane (2026-12-13); the option `--base-counts` is provisional, from partsfoundry/crate-workflows#225's lane (2026-12-14).
 """
 
 import os
@@ -78,13 +97,13 @@ def parse_line(line, where):
     return (parts[0], parts[1]), int(parts[2])
 
 
-def parse_counts(text):
-    """{(measure, key): count} from standard input's text."""
+def parse_counts(text, where='input'):
+    """{(measure, key): count} from `text`, naming `where` in a failure."""
     out = {}
     for n, line in enumerate(text.splitlines(), 1):
-        pair, count = parse_line(line, f'input line {n}')
+        pair, count = parse_line(line, f'{where} line {n}')
         if pair in out:
-            raise Bad(f'input line {n}: repeats {pair[0]} {pair[1]!r}')
+            raise Bad(f'{where} line {n}: repeats {pair[0]} {pair[1]!r}')
         out[pair] = count
     return out
 
@@ -115,8 +134,8 @@ def render(header, rows):
     return '\n'.join(lines) + '\n' if lines else ''
 
 
-def check(counts, rows, base_rows=None):
-    """The failure lines for the four rules, sorted by measure and key. A count below its row passes."""
+def check(counts, rows, base_rows=None, base_counts=None):
+    """The failure lines for the five rules, sorted by measure and key. A count below its row passes."""
     bad = []
     for pair in sorted(set(counts) | set(rows)):
         measure, key = pair
@@ -140,6 +159,13 @@ def check(counts, rows, base_rows=None):
             elif row > base_rows[pair]:
                 bad.append(f'ratchet: {measure} {key}: a row of {row} against {base_rows[pair]} '
                            f'at the base: a row may not rise')
+    if base_counts is not None:
+        for pair in sorted(counts):
+            measure, key = pair
+            then = base_counts.get(pair, 0)
+            if counts[pair] > then:
+                bad.append(f'ratchet: {measure} {key}: {counts[pair]} counted against {then} at '
+                           f'the base: grew against the base: bring it back to {then}')
     return bad
 
 
@@ -181,13 +207,15 @@ def main(argv, stdin=None):
     if not args or args[0] not in ('check', 'bank', 'init'):
         return usage()
     command, rest = args[0], args[1:]
-    baseline = base = None
+    baseline = base = base_counts_file = None
     i = 0
     while i < len(rest):
         if rest[i] == '--baseline' and i + 1 < len(rest):
             baseline = rest[i + 1]
         elif rest[i] == '--base' and command == 'check' and i + 1 < len(rest):
             base = rest[i + 1]
+        elif rest[i] == '--base-counts' and command == 'check' and i + 1 < len(rest):
+            base_counts_file = rest[i + 1]
         else:
             return usage()
         i += 2
@@ -220,7 +248,15 @@ def main(argv, stdin=None):
             text = base_text(baseline, base)
             if text is not None:
                 base_rows = parse_baseline(text, f'{baseline} at {base}')[1]
-        bad = check(counts, rows, base_rows)
+        base_counts = None
+        if base_counts_file is not None:
+            try:
+                with open(base_counts_file, encoding='utf-8') as fh:
+                    text = fh.read()
+            except OSError as e:
+                raise Bad(f'--base-counts {base_counts_file}: cannot read it: {e.strerror}')
+            base_counts = parse_counts(text, base_counts_file)
+        bad = check(counts, rows, base_rows, base_counts)
     except Bad as e:
         print(f'ratchet: {e}', file=sys.stderr)
         return 2
@@ -369,6 +405,66 @@ def selftest():
         expect('rule 4 is skipped when the file is not at REF', (code, err), (0, ''))
         code, err = run4(tsv(('passive', 'a.md', 5)), 'no-such-ref')
         expect('a REF git cannot resolve exits 2', code, 2)
+
+        # Rule 5: a count may not grow against the base.
+        write(base_file)
+
+        def bc(text):
+            name = os.path.join(d, 'base-counts.tsv')
+            with open(name, 'w', encoding='utf-8') as fh:
+                fh.write(text)
+            return name
+
+        grew = tsv(('passive', 'a.md', 5), ('passive', 'b.md', 3), ('typos', 'a.md', 2))
+        fell = tsv(('passive', 'a.md', 4), ('passive', 'b.md', 3), ('typos', 'a.md', 2))
+        code, err = run(['check', '--baseline', path], grew)
+        expect('rule 5 is off without the option: the fall is undone', (code, err), (0, ''))
+        code, err = run(['check', '--baseline', path, '--base-counts', bc(fell)], grew)
+        expect('rule 5 fails: a count that grew against the base', code, 1)
+        expect('rule 5 names both numbers and the remedy',
+               ('5 counted against 4 at the base' in err, 'grew against the base' in err),
+               (True, True))
+        code, err = run(['check', '--baseline', path, '--base-counts', bc(grew)], grew)
+        expect('rule 5 passes: a count equal to its base count', (code, err), (0, ''))
+        code, err = run(['check', '--baseline', path, '--base-counts', bc(base_file)],
+                        tsv(('passive', 'a.md', 4), ('passive', 'b.md', 3), ('typos', 'a.md', 2)))
+        expect('rule 5 passes: a count below its base count', (code, err), (0, ''))
+        code, err = run(['check', '--baseline', path,
+                         '--base-counts', bc(tsv(('passive', 'a.md', 5), ('passive', 'b.md', 3)))],
+                        tsv(('passive', 'a.md', 5), ('passive', 'b.md', 3), ('typos', 'a.md', 1)))
+        expect('rule 5 fails: an absent base count is 0',
+               (code, '1 counted against 0 at the base' in err), (1, True))
+        code, err = run(['check', '--baseline', path, '--base-counts', bc(fell)],
+                        tsv(('passive', 'a.md', 6), ('passive', 'b.md', 3), ('typos', 'a.md', 2)))
+        expect('rule 2 and rule 5 print both lines',
+               (code, 'grew: bring it back to 5' in err, 'grew against the base' in err),
+               (1, True, True))
+        # With --base REF as well: v1's row for a.md is 5, so rule 4 passes and rule 5 alone fails.
+        with open(tracked, 'w', encoding='utf-8') as fh:
+            fh.write(tsv(('passive', 'a.md', 5)))
+        code, err = run(['check', '--baseline', tracked, '--base', 'v1',
+                         '--base-counts', bc(tsv(('passive', 'a.md', 4)))],
+                        tsv(('passive', 'a.md', 5)))
+        expect('rule 4 passes and rule 5 fails beside it',
+               (code, 'grew against the base' in err, 'may not' in err), (1, True, False))
+        code, err = run(['check', '--baseline', tracked, '--base', 'v1',
+                         '--base-counts', bc(tsv(('passive', 'a.md', 5)))],
+                        tsv(('passive', 'a.md', 5)))
+        expect('rule 4 and rule 5 pass together', (code, err), (0, ''))
+        code, err = run(['check', '--baseline', path,
+                         '--base-counts', os.path.join(d, 'no-base-counts.tsv')], grew)
+        expect('rule 5 exits 2 on a file it cannot read',
+               (code, '--base-counts' in err), (2, True))
+        code, err = run(['check', '--baseline', path, '--base-counts', bc('passive\ta.md\tx\n')], grew)
+        expect('rule 5 exits 2 on a malformed base line',
+               (code, 'base-counts.tsv line 1' in err), (2, True))
+        expect('a --base-counts with no value exits 2',
+               run(['check', '--baseline', path, '--base-counts'], grew)[0], 2)
+        expect('bank does not accept --base-counts',
+               run(['bank', '--baseline', path, '--base-counts', bc(base_file)], grew)[0], 2)
+        expect('init does not accept --base-counts',
+               run(['init', '--baseline', os.path.join(d, 'fresh-base-counts.tsv'),
+                    '--base-counts', bc(base_file)], grew)[0], 2)
 
         # bank.
         write('# header kept\n' + base_file)
