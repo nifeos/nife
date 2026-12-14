@@ -401,19 +401,19 @@ pub fn start_net_stack(
     start_with_client(image, cli_arg, 0, None, listen_grant)
 }
 
-/// `virtual_io_service::start_package_fetch`'s client, `catalogue` mapped into it read-only, over the
+/// `virtual_io_service::start_package_fetch`'s client, `catalog` mapped into it read-only, over the
 /// `e1000e` server instead of the virtio one.
 pub fn start_package_fetch(
     image: &'static [u8],
     cli_arg: u64,
     arg1: u64,
-    catalogue: &'static [u8],
+    catalog: &'static [u8],
 ) -> Result<(RendezvousId, Wiring), Absent> {
     start_with_client(
         image,
         cli_arg,
         arg1,
-        Some(catalogue),
+        Some(catalog),
         moho_abi::socket::NO_PORT_GRANT,
     )
 }

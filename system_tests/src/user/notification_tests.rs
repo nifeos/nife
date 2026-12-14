@@ -217,8 +217,10 @@ fn a_signal_counted_while_elsewhere_ends_the_next_receive_at_once() {
 /// **`WAIT` blocks, a signal wakes it with exactly its bits, and a notification destroyed under a
 /// waiter answers `Gone`** rather than leaving it asleep for the life of the machine: the region
 /// sweep aborts a notification's waiters as it aborts a rendezvous's.
+///
+/// Falsification: unfalsified. Renamed to the American spelling by record#609 F6.3; it carried no record before, and nobody has broken the code it guards to watch it go red.
 #[test_case]
-fn wait_blocks_until_signalled_and_a_destroyed_notification_answers_gone() {
+fn wait_blocks_until_signaled_and_a_destroyed_notification_answers_gone() {
     static WOKE: AtomicU64 = AtomicU64::new(0);
     static ORPHANED: AtomicU64 = AtomicU64::new(0);
 
@@ -595,8 +597,8 @@ fn a_program_binds_a_notification_and_receive_tells_a_signal_from_a_forgery() {
         wait_for(|| sched::rendezvous_waiting_receivers(ep) == 1),
         "the binder never blocked in RECEIVE"
     );
-    let (signalled, _) = invoke(slot, moho_abi::notification::SIGNAL, 0x1_0000);
-    assert_eq!(signalled, Ok(0));
+    let (signaled, _) = invoke(slot, moho_abi::notification::SIGNAL, 0x1_0000);
+    assert_eq!(signaled, Ok(0));
     let m = sched::ipc_receive(report);
     assert_eq!(
         [m[0], m[1], m[2]],

@@ -197,6 +197,10 @@ python3 "$(dirname "$0")/../helpers/prune_worktrees.py" --selftest >/dev/null
 #     in every worktree, and a push that rewrites a pushed commit is refused. Throwaway repositories.
 "$(dirname "$0")/../helpers/stash-block.sh" --selftest >/dev/null
 "$(dirname "$0")/../helpers/push-rewrite-check.sh" --selftest >/dev/null
+#     Lane worktrees leave .claude/skills/ unchecked-out so the skill listing holds nife's skills once
+#     (helpers/sparse-skills.sh, name provisional; nifeos/agent_workflow#40), and the agents-index
+#     check reads the index there. Throwaway repositories and worktrees.
+"$(dirname "$0")/../helpers/sparse-skills.sh" --selftest >/dev/null
 
 #     The queued-branch push refusal (provisional milestone name: refuse a push to a queued branch;
 #     helpers/push-queued-check.sh, called from .githooks/pre-push): queued refuses, not queued

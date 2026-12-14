@@ -1,11 +1,9 @@
 ---
 name: qemu-hygiene
 description: >-
-  QEMU hygiene in nife: load before running QEMU by hand (a demo, a boot, an interactive run) and
-  after any session that ran it. Every interactive or demo run is bounded with
-  helpers/qemu-bounded.sh, since timeout(1) is absent on macOS and perl alarm does not work on QEMU.
-  Covers why halt() uses wfi, and how to find and kill a leaked QEMU without killing someone else's
-  gate (pgrep -l qemu, walk the parent chain, lsof target/nifefs.img).
+  QEMU hygiene in nife. Load before running QEMU by hand (a demo, a boot, an interactive run) and
+  after any session that ran it: bound every run with helpers/qemu-bounded.sh, and find a leaked
+  QEMU without killing another lane's gate.
 ---
 
 # Never leave QEMU running

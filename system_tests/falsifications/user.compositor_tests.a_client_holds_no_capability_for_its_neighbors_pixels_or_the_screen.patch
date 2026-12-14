@@ -1,4 +1,4 @@
-Falsifies `system_tests::user::compositor_tests::a_client_holds_no_capability_for_its_neighbours_pixels_or_the_screen`.
+Falsifies `system_tests::user::compositor_tests::a_client_holds_no_capability_for_its_neighbors_pixels_or_the_screen`.
 
 Architecture: aarch64
 
@@ -15,7 +15,7 @@ Expected to fail: `assert!(wait_for(|| USER_FAULTS.load(Ordering::Relaxed) > fau
 wrote at {probe_va:#x}, its neighbour's pixels, and was NOT stopped")`.
 
 **The two preconditions above it stay green, which is what gives the red its meaning.** The
-test first requires that `neighbour_probe_phys(ATTACKER)` really is the victim's first pixel
+test first requires that `neighbor_probe_phys(ATTACKER)` really is the victim's first pixel
 frame, so the probe cannot degenerate into poking an empty hole, and then that the attacker
 reported `WIN_PROBING` at exactly the address it was handed. Both still hold under the patch:
 the allocation is unchanged and the address is unchanged. Only the mapping moved.

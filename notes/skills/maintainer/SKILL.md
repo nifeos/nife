@@ -1,15 +1,9 @@
 ---
 name: maintainer
 description: >-
-  The maintainer and steward roles in nife: load before briefing a lane, launching or resuming
+  The maintainer and steward roles in nife. Load before briefing a lane, launching or resuming
   developers, choosing how many lanes to run, gating or merging a lane's pull request, pruning
-  worktrees, or reporting queue depth. Holds that lanes do the work (a top-level session briefs,
-  gates, records and reports, and every edit, push or CI fix goes to a lane, however small), the
-  top-up rule (when a developer
-  finishes, launch the next work before writing the report; a conversation with an architect never
-  blocks the queue) and what bounds lane count (the collision surface, memory, disk). A top-level
-  session in this repository is the maintainer. Load the developer-lane skill as well, since a
-  maintainer briefs against it.
+  worktrees, or reporting queue depth; a top-level session in nife is the maintainer.
 ---
 
 # The maintainer and the steward
@@ -95,11 +89,13 @@ This repository commits no copy and no link, so the definitions have one home.
 
 Ruled 2026-12-12 (UTC). A lane is a `senior-engineer` on Opus (Fable only when the architect asks):
 it claims, posts a specification on the pull request, and hands execution to `junior-engineer`
-agents on Sonnet, whose work it reviews. For risky work it has a fresh reviewer read its
-specification before the first handoff and its final head before arming (the plan and code reviews;
-`agents/senior-engineer.md` in nifeos/agent_workflow, step 5, says when). `lane` launches the same definition. A brief states the
-work and what done looks like; the definition carries the standing rules (the claim, no stash, no
-`--no-verify`, no rewritten pushes, no CI polling, public text, when to stop).
+agents on the model that its definition's handoff step picks, and reviews their work. For risky
+work it has a fresh reviewer read its specification before the first handoff and its final head
+before arming (the plan and code reviews). Its definition is `agents/senior-engineer.md` in
+nifeos/agent_workflow: step 5 says when a review is due, and step 6 which model a junior runs on.
+`lane` launches the same definition. A brief states the work and what done looks like; the
+definition carries the standing rules (the claim, no stash, no `--no-verify`, no rewritten pushes,
+no CI polling, public text, when to stop).
 
 - Purely mechanical work (a pin bump, merging main in, a re-arm, recording a ruling word for word)
   goes straight to a `junior-engineer`, with the specification in the brief.

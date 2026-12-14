@@ -309,7 +309,7 @@ impl Vt {
         {
             attr = attr.with(REVERSE, !attr.reverse());
         }
-        let (fg, bg) = attr.colours();
+        let (fg, bg) = attr.colors();
         let (gx, gy) = (x % crate::CELL_W, y % crate::CELL_H);
         // Line renditions ink the whole cell width, gutters included, and patterned underlines
         // read the screen's `x`, so both run unbroken across cells.
@@ -865,35 +865,35 @@ impl Vt {
                 28 => a.with(INVISIBLE, false),
                 29 => a.with(STRIKETHROUGH, false),
                 30..=37 => Attr {
-                    fg: Colour::Indexed(p as u8 - 30),
+                    fg: Color::Indexed(p as u8 - 30),
                     ..a
                 },
                 39 => Attr {
-                    fg: Colour::Indexed(DEFAULT_FG),
+                    fg: Color::Indexed(DEFAULT_FG),
                     ..a
                 },
                 40..=47 => Attr {
-                    bg: Colour::Indexed(p as u8 - 40),
+                    bg: Color::Indexed(p as u8 - 40),
                     ..a
                 },
                 49 => Attr {
-                    bg: Colour::Indexed(DEFAULT_BG),
+                    bg: Color::Indexed(DEFAULT_BG),
                     ..a
                 },
                 59 => Attr { ul: None, ..a },
                 90..=97 => Attr {
-                    fg: Colour::Indexed(p as u8 - 90 + 8),
+                    fg: Color::Indexed(p as u8 - 90 + 8),
                     ..a
                 },
                 100..=107 => Attr {
-                    bg: Colour::Indexed(p as u8 - 100 + 8),
+                    bg: Color::Indexed(p as u8 - 100 + 8),
                     ..a
                 },
                 38 | 48 | 58 => {
                     let found = if subs > 0 {
                         self.colon_color(i, subs)
                     } else {
-                        self.extended_colour(i, n)
+                        self.extended_color(i, n)
                     };
                     let Some((color, used)) = found else {
                         return;
@@ -920,7 +920,7 @@ impl Vt {
 
     /// The color named by the parameters from `i` onward, after a `38`, `48` or `58`, and how
     /// many parameters it used. `None` for a malformed one; see [`Vt::sgr`].
-    fn extended_colour(&self, i: usize, n: usize) -> Option<(Colour, usize)> {
+    fn extended_color(&self, i: usize, n: usize) -> Option<(Color, usize)> {
         let component = |k: usize| -> Option<u8> {
             if i + k < n {
                 u8::try_from(self.params[i + k]).ok()
@@ -929,21 +929,21 @@ impl Vt {
             }
         };
         match self.params.get(i).filter(|_| i < n)? {
-            5 => Some((Colour::Indexed(component(1)?), 2)),
-            2 => Some((Colour::Rgb(component(1)?, component(2)?, component(3)?), 4)),
+            5 => Some((Color::Indexed(component(1)?), 2)),
+            2 => Some((Color::Rgb(component(1)?, component(2)?, component(3)?), 4)),
             _ => None,
         }
     }
 
-    /// The colon form of [`Vt::extended_colour`]: the `subs` sub-parameters at `i`, all of which
+    /// The colon form of [`Vt::extended_color`]: the `subs` sub-parameters at `i`, all of which
     /// it uses. `2:r:g:b`, or `2:cs:r:g:b` with the color-space slot (usually empty) ignored, or
     /// `5:n`.
-    fn colon_color(&self, i: usize, subs: usize) -> Option<(Colour, usize)> {
+    fn colon_color(&self, i: usize, subs: usize) -> Option<(Color, usize)> {
         let at = |k: usize| u8::try_from(self.params[i + k]).ok();
         let color = match (self.params[i], subs) {
-            (5, 2) => Colour::Indexed(at(1)?),
-            (2, 4) => Colour::Rgb(at(1)?, at(2)?, at(3)?),
-            (2, 5) => Colour::Rgb(at(2)?, at(3)?, at(4)?),
+            (5, 2) => Color::Indexed(at(1)?),
+            (2, 4) => Color::Rgb(at(1)?, at(2)?, at(3)?),
+            (2, 5) => Color::Rgb(at(2)?, at(3)?, at(4)?),
             _ => return None,
         };
         Some((color, subs))

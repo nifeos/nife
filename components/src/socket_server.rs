@@ -214,6 +214,8 @@ pub(crate) fn server(mut dev: Nic, grant_word: u64) -> ! {
             dev.trace.connecting();
         }
         let closed_tcp = tcp && operation == Operation::CLOSE;
+        // `Operation::decode` has already refused bits 63:32.
+        let bound = moho_abi::socket::wait_bound_milliseconds(arg);
         let rep = match operation {
             Operation::SEND_TO => udp_sendto(
                 &mut iface,
@@ -223,8 +225,12 @@ pub(crate) fn server(mut dev: Nic, grant_word: u64) -> ! {
                 entry,
                 arg as usize,
             ),
-            Operation::RECEIVE => sock_receive(&mut iface, &mut dev, &mut sockets, &table, entry),
-            Operation::CONNECT => tcp_connect(&mut iface, &mut dev, &mut sockets, &table, entry),
+            Operation::RECEIVE => {
+                sock_receive(&mut iface, &mut dev, &mut sockets, &table, entry, bound)
+            }
+            Operation::CONNECT => {
+                tcp_connect(&mut iface, &mut dev, &mut sockets, &table, entry, bound)
+            }
             Operation::SEND => tcp_send(
                 &mut iface,
                 &mut dev,
@@ -238,7 +244,7 @@ pub(crate) fn server(mut dev: Nic, grant_word: u64) -> ! {
                 REPLY_OK
             }
             Operation::ACCEPT => {
-                match tcp_accept(&mut iface, &mut dev, &mut sockets, &mut table, entry) {
+                match tcp_accept(&mut iface, &mut dev, &mut sockets, &mut table, entry, bound) {
                     Ok((connection, peer)) => {
                         table.hand_over(&mut sockets, to, connection, REPLY_OK, peer);
                         continue;

@@ -9,7 +9,7 @@
 #[cfg(doc)]
 use super::*;
 
-/// **The sixteen ANSI colours**, normal then bright, as `0x00RRGGBB` words: Solarized Dark from
+/// **The sixteen ANSI colors**, normal then bright, as `0x00RRGGBB` words: Solarized Dark from
 /// Schoonover's table (§104 (the rich-text font is DejaVu Sans Mono, and the palette is
 /// Solarized)), but entry 14 is `0x93a1a0`, one unit off, so it passes the gate
 /// (`PaletteFaults`). See notes/video-terminal/palette-keymap-and-script.md.
@@ -17,7 +17,7 @@ use super::*;
 /// # BUGS
 ///
 /// - The defaults are ANSI 7 on ANSI 0, `base2` on `base02`, not Solarized's `base0` on `base03`.
-/// - The gate guards the sixteen, not every colour a cell can hold; the scanout comparison does.
+/// - The gate guards the sixteen, not every color a cell can hold; the scanout comparison does.
 /// - Whether one changed number still leaves this "Solarized" is calef's question under §104.
 pub const PALETTE: [u32; 16] = [
     0x0007_3642, // 0 black: base02
@@ -53,7 +53,7 @@ const _: () = assert!(
 
 /// **What makes a palette a test instrument**, one field per property milestone 141 (a palette
 /// worth looking at, and a gate that lets it be one) names, each closing one way a corrupted pixel
-/// could land on a different legal colour. They are this tree's reconstruction, not a
+/// could land on a different legal color. They are this tree's reconstruction, not a
 /// specification; a fourth failure mode nobody has named would pass them. See
 /// notes/video-terminal/palette-keymap-and-script.md.
 ///
@@ -65,7 +65,7 @@ struct PaletteFaults {
     /// bug in the blit leaves such an entry untouched.
     repeated_channel: u16,
     /// Pairs of entries related by a channel permutation, the identity included, so a duplicated
-    /// entry counts: swapping channels turns one legal colour into the other.
+    /// entry counts: swapping channels turns one legal color into the other.
     permuted_pairs: u8,
     /// Channels (bit 0 red, 1 green, 2 blue) at `0xff` in more than one entry: a saturating write
     /// or a dropped shift tends to pin a channel at `0xff`.
@@ -80,7 +80,7 @@ impl PaletteFaults {
     };
 }
 
-/// The three channels of a `0x00RRGGBB` word, sorted, so two colours that are channel
+/// The three channels of a `0x00RRGGBB` word, sorted, so two colors that are channel
 /// permutations of each other compare equal. A three-element sorting network, because a `const fn`
 /// cannot call `sort`.
 const fn sorted_channels(c: u32) -> [u8; 3] {

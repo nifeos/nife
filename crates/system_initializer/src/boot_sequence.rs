@@ -404,7 +404,7 @@ fn spawn_channels(
             .g
             .granted(w.g.power_management_chip_route)
             .then_some(w.g.power_management_chip_route),
-        catalogue: catalog,
+        catalog,
         index_sources,
         run_unvouched: kept.run_unvouched,
         early: w.early,

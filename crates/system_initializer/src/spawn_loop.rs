@@ -151,7 +151,7 @@ pub(super) struct Channels {
     /// `<stem> <digest>` line per package the image vouches for (`package_archive::CATALOG`).
     /// Empty when the archive carried none or the table refused it, and then every
     /// `package install` is refused as not cataloged.
-    pub(super) catalogue: &'static str,
+    pub(super) catalog: &'static str,
     /// **The image's index sources**, measured (milestone 801 (packages over the internet)):
     /// `package_index::SOURCES_ENTRY`, copied to a package manager holding the index store. Empty
     /// when the archive carried none or the table refused it.
@@ -508,16 +508,16 @@ impl Service<'_> {
                 spawn_protocol::installer_approval(badge),
                 (w0, w1, w2),
                 &mut self.spawn,
-                (own_ut, table_generations, fs, self.c.catalogue),
+                (own_ut, table_generations, fs, self.c.catalog),
                 &mut self.fs_mapped,
             );
             return;
         }
         // The shell says a job it held is gone (milestone 933): its window, resolver grants and
-        // installer reply are free from now on, as `job_undertaker`'s message makes them. Nothing
-        // is answered, and nothing else is read.
+        // installer reply are free from now on, if the sender holds the label (nifeos/nife#4883).
+        // Nothing is answered either way, and nothing else is read.
         if let Some(label) = spawn_protocol::released_label(w0, w2) {
-            self.spawn.reaped(label);
+            self.spawn.release_from(badge, label);
             return;
         }
         // A shell asks for a job's region (nifeos/nife#4784, J5): a whole request in its first
@@ -554,7 +554,7 @@ impl Service<'_> {
                     own_ut,
                     table_generations,
                     fs,
-                    catalog: self.c.catalogue,
+                    catalog: self.c.catalog,
                     manager: installed_programs::OWNER,
                     allowed: None,
                 },
@@ -1130,7 +1130,8 @@ impl Service<'_> {
     /// job is)), which the progenitor neither carves nor reclaims once the job runs; an image and an
     /// installer holder are held too, the caller paying for both (ruled 2026-12-09 UTC). A quiet
     /// job's output goes to a sink this boot may not have; the honest shell does not ask for one
-    /// then, and the build refuses it, with the shell's region given back.
+    /// then, and the build refuses it, with the shell's region given back. So does a held job from
+    /// a badge that can hold none ([`SpawnEndpoint::has_held_room`]).
     fn job_region(
         &mut self,
         req: &Request,
@@ -1139,7 +1140,9 @@ impl Service<'_> {
     ) -> (Option<u64>, bool) {
         let held_region = req.delegated.held.map(|(region, _)| region);
         let misfit = req.wiring.held
-            && (held_region.is_none() || (req.wiring.screen && self.c.term_sink.is_none()));
+            && (held_region.is_none()
+                || (req.wiring.screen && self.c.term_sink.is_none())
+                || !self.spawn.has_held_room(req.badge));
         let region = match (held_region, req.wiring.held) {
             (Some(held), _) => Some(held),
             (None, true) => None,
@@ -1276,7 +1279,7 @@ impl Service<'_> {
                 ),
                 (spawn_ep, label),
                 own_ut,
-                self.c.catalogue,
+                self.c.catalog,
                 delegated,
             ),
             _ => (None, None),
@@ -1894,6 +1897,8 @@ impl Service<'_> {
             // One answer, the label with it, then the job's `ThreadControlBlock` as the one message
             // after a good one, which the shell takes first (§309), so this `SEND` cannot strand.
             let (w0, w1, w2) = if ok {
+                // Its shell, and no other sender, may release it from now on (nifeos/nife#4883).
+                self.spawn.hold_label(label, req.badge);
                 spawn_protocol::held_answer(label)
             } else {
                 failure

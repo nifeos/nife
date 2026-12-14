@@ -114,13 +114,13 @@
 <path class="seg s5" d="M567.5,198.5 V118.6 Q567.5,114.6 571.5,114.6 H593.3 Q597.3,114.6 597.3,118.6 V198.5 Z"><title>2026W49, No provenance block: 3785</title></path>
 <text class="mut" x="582.4" y="342" font-size="10" text-anchor="middle">2026W49</text>
 <text class="fg val" x="582.4" y="109.6" font-size="10" text-anchor="middle">9447</text>
-<rect class="seg s0" x="612.6" y="291.9" width="29.8" height="32.1"><title>2026W50, Ratified: 1450</title></rect>
+<rect class="seg s0" x="612.6" y="291.9" width="29.8" height="32.1"><title>2026W50, Ratified: 1449</title></rect>
 <rect class="seg s2" x="612.6" y="291.1" width="29.8" height="0.8"><title>2026W50, Recorded: 35</title></rect>
-<rect class="seg s3" x="612.6" y="180.7" width="29.8" height="110.4"><title>2026W50, Provisional: 4981</title></rect>
-<rect class="seg s4" x="612.6" y="180.6" width="29.8" height="0.0"><title>2026W50, Unrecorded: 1</title></rect>
-<path class="seg s5" d="M612.6,180.6 V101.3 Q612.6,97.3 616.6,97.3 H638.3 Q642.3,97.3 642.3,101.3 V180.6 Z"><title>2026W50, No provenance block: 3762</title></path>
+<rect class="seg s3" x="612.6" y="182.6" width="29.8" height="108.5"><title>2026W50, Provisional: 4895</title></rect>
+<rect class="seg s4" x="612.6" y="182.6" width="29.8" height="0.0"><title>2026W50, Unrecorded: 1</title></rect>
+<path class="seg s5" d="M612.6,182.6 V103.2 Q612.6,99.2 616.6,99.2 H638.3 Q642.3,99.2 642.3,103.2 V182.6 Z"><title>2026W50, No provenance block: 3761</title></path>
 <text class="mut" x="627.5" y="342" font-size="10" text-anchor="middle">2026W50</text>
-<text class="fg val" x="627.5" y="92.3" font-size="10" text-anchor="middle">10229</text>
+<text class="fg val" x="627.5" y="94.2" font-size="10" text-anchor="middle">10141</text>
 <rect class="s5" x="672" y="64" width="11" height="11" rx="2"/>
 <text class="fg" y="74" font-size="11"><tspan x="689" dy="0">No provenance block</tspan></text>
 <rect class="s4" x="672" y="83" width="11" height="11" rx="2"/>
