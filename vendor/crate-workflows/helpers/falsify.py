@@ -51,8 +51,10 @@ package of one target runs `cargo kani --harness <qualified> --exact` as before.
 (`kani_shards.py`) does not yet choose a target, so it does not take such a package.
 
 A replay runs under `run_bounded`, which starts it in its own session and, past `--limit`, sends
-SIGTERM to the whole process group, then SIGKILL 10 s later, so `cbmc` does not outlive the
-replay. A timeout still fails the record.
+SIGTERM to every process in that session, then SIGKILL 10 s later, so `cbmc` does not outlive the
+replay, nor does a descendant that moved to another process group. A descendant that started its
+own session is not killed; if it holds the output, the read stops DRAIN_SECONDS (5 s) after the
+kill. A timeout still fails the record.
 
 A harness only some hosts compile is declared in its patch's prose head, the text before the first
 `diff --git ` line, by one line `Architecture: aarch64` or `Architecture: aarch64, x86_64` naming
@@ -125,6 +127,7 @@ TARGET_TRIPLES = {'aarch64': 'aarch64-unknown-linux-gnu', 'riscv64': 'riscv64gc-
 HOST_LAUNCHER = ('cargo', 'kani')
 ARCH_DECL = re.compile(r'^Architecture:[ \t]*(\w+(?:[ \t]*,[ \t]*\w+)*)[ \t]*$')
 NOT_COMPILED = 'Failed to match the following harness'
+DRAIN_SECONDS = 5
 
 
 def patch_architectures(text):
@@ -428,10 +431,18 @@ def run_bounded(argv, limit, cwd, env=None):
     """Run `argv` in `cwd` for at most `limit` seconds, stdout and stderr merged. Returns
     (returncode, output, elapsed, timed_out); the return code is None when it timed out.
 
-    The whole process group is killed, not the child. `subprocess.run(timeout=...)` kills only the
+    The whole session is killed, not the child. `subprocess.run(timeout=...)` kills only the
     process it started, which is `cargo`; `cbmc` is a grandchild and would go on holding a core and
     several gigabytes after the replay had moved on. The child therefore starts its own session,
-    and on expiry the group gets SIGTERM, then SIGKILL after 10 s for whatever ignored it.
+    and on expiry every live process in that session (`signal_session`) gets SIGTERM, then SIGKILL
+    after 10 s for whatever ignored it, repeated until none is left or 10 s more pass. A
+    descendant that moved to a new process group is still in the session and dies with it.
+    The group is signaled first, so a host whose `ps` fails still kills the group, and the
+    output's last line says the session could not be listed.
+
+    A descendant that started a session of its own (`setsid`) cannot be found from this one and
+    is not killed. If it holds the output pipe, the read after the kill stops after
+    DRAIN_SECONDS, keeps what was read, and the output's last line says so.
     """
     start = time.monotonic()
     p = subprocess.Popen(argv, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -441,22 +452,106 @@ def run_bounded(argv, limit, cwd, env=None):
         out, _ = p.communicate(timeout=limit)
         return p.returncode, out, time.monotonic() - start, False
     except subprocess.TimeoutExpired:
-        for sig in (signal.SIGTERM, signal.SIGKILL):
+        note = ''
+
+        def kill(sig):
+            """Signal the child's process group, which needs no listing, then its session.
+            Returns how many session members were signaled; 0 once the session cannot be listed."""
+            nonlocal note
             try:
                 os.killpg(p.pid, sig)
-            except ProcessLookupError:
-                break
+            except (ProcessLookupError, PermissionError):
+                pass
+            if note:
+                return 0
             try:
-                p.wait(timeout=10)
-                break
-            except subprocess.TimeoutExpired:
-                continue
+                return signal_session(p.pid, sig)
+            except (OSError, RuntimeError) as e:
+                note = ('\nrun_bounded: the session could not be listed (%s); only the process group '
+                        'was killed\n' % e)
+                return 0
+
+        kill(signal.SIGTERM)
         try:
-            os.killpg(p.pid, signal.SIGKILL)  # a descendant that outlived the child
-        except ProcessLookupError:
+            p.wait(timeout=10)
+        except subprocess.TimeoutExpired:
             pass
-        out, _ = p.communicate()
-        return None, out or '', time.monotonic() - start, True
+        deadline = time.monotonic() + 10
+        while kill(signal.SIGKILL) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        try:
+            out, _ = p.communicate(timeout=DRAIN_SECONDS)
+        except subprocess.TimeoutExpired as held:
+            raw = held.output or b''
+            out = raw.decode('utf-8', 'replace') if isinstance(raw, bytes) else raw
+            p.stdout.close()
+            p.wait()
+            out += ('\nrun_bounded: a process outside the session still held the output after the '
+                    'kill; stopped reading after %d s\n' % DRAIN_SECONDS)
+        return None, (out or '') + note, time.monotonic() - start, True
+
+
+def live_group_processes(process_group_id):
+    """The pids of the processes in process group `process_group_id` that have not exited, sorted.
+
+    A zombie has exited and holds no core or memory, and its parent, which may be a subreaper this
+    program does not own, reaps it in its own time, so it is not counted. `run_bounded` kills the
+    child's process group, so this is the set it must leave empty.
+    """
+    r = subprocess.run(['ps', '-e', '-o', 'pid=,pgid=,stat='], capture_output=True, text=True)
+    if r.returncode != 0:
+        raise RuntimeError('ps -e -o pid=,pgid=,stat= exited %d: %s' % (r.returncode, r.stderr.strip()))
+    pids = []
+    for line in r.stdout.splitlines():
+        fields = line.split()
+        if len(fields) != 3:
+            continue
+        pid, pgid, stat = fields
+        if pgid == str(process_group_id) and not stat.startswith('Z'):
+            pids.append(int(pid))
+    return sorted(pids)
+
+
+def live_session_processes(session_id):
+    """The pids of the processes in session `session_id` that have not exited, sorted.
+
+    macOS `ps` cannot print a session id, so `ps` lists every process and `os.getsid` reads each
+    one's session; both work on Linux and macOS. A process that exits between the two is skipped,
+    and a zombie is not counted, as in `live_group_processes`.
+    """
+    r = subprocess.run(['ps', '-e', '-o', 'pid=,stat='], capture_output=True, text=True)
+    if r.returncode != 0:
+        raise RuntimeError('ps -e -o pid=,stat= exited %d: %s' % (r.returncode, r.stderr.strip()))
+    pids = []
+    for line in r.stdout.splitlines():
+        fields = line.split()
+        if len(fields) != 2 or fields[1].startswith('Z'):
+            continue
+        pid = int(fields[0])
+        try:
+            if os.getsid(pid) == session_id:
+                pids.append(pid)
+        except (ProcessLookupError, PermissionError):
+            continue
+    return sorted(pids)
+
+
+def signal_session(session_id, sig):
+    """Send `sig` to every live process in session `session_id`; returns how many were sent.
+
+    Each pid's session is read again just before its signal, so a pid that exited and was reused
+    by a process outside the session after the listing is not signaled.
+    """
+    sent = 0
+    for pid in live_session_processes(session_id):
+        try:
+            if os.getsid(pid) != session_id:
+                continue
+            os.kill(pid, sig)
+            sent += 1
+        except (ProcessLookupError, PermissionError):
+            continue
+    return sent
 
 
 def replay_loom(root, recs, limit, targets):
@@ -472,12 +567,15 @@ def replay_loom(root, recs, limit, targets):
                   f'{apply_in.stderr.strip()}', file=sys.stderr)
             bad = True
             continue
-        code, out, _elapsed, timed_out = run_bounded(
-            ['cargo', 'test', '--release', '--lib', qualified, '--', '--exact'], limit, root, env)
         try:
+            code, out, _elapsed, timed_out = run_bounded(
+                ['cargo', 'test', '--release', '--lib', qualified, '--', '--exact'], limit, root, env)
             if timed_out:
                 print(f'falsify: {qualified}: exceeded {limit}s; raise --limit only with a reason',
                       file=sys.stderr)
+                for note_line in out.splitlines():
+                    if note_line.startswith('run_bounded: '):
+                        print(f'falsify: {qualified}: {note_line}', file=sys.stderr)
                 bad = True
             else:
                 verdict, detail = loom_verdict(out)
@@ -697,13 +795,16 @@ def replay(root, recs, limit, targets, arch=None, launcher=HOST_LAUNCHER, target
             continue
         qualified = module_prefix(f, root, targets) + name
         started = time.time()
-        _code, out, _elapsed, timed_out = run_bounded(
-            kani_argv(f, root, targets, qualified, launcher, triple), limit, root)
         try:
+            _code, out, _elapsed, timed_out = run_bounded(
+                kani_argv(f, root, targets, qualified, launcher, triple), limit, root)
             m = VERDICT.search(out)
             if timed_out:
                 print(f'falsify: {qualified}: exceeded {limit}s; raise --limit only with a reason',
                       file=sys.stderr)
+                for note_line in out.splitlines():
+                    if note_line.startswith('run_bounded: '):
+                        print(f'falsify: {qualified}: {note_line}', file=sys.stderr)
                 bad = True
             elif m is None:
                 declared = None
@@ -1000,8 +1101,93 @@ fn check_add() {
         expect('a timeout is reported', (code, expired), (None, True))
         expect('the timeout ends the run promptly', time.monotonic() - started < 30, True)
         leader = out.split()[0]
-        alive = subprocess.run(['ps', '-e', '-o', 'sid='], capture_output=True, text=True).stdout.split()
-        expect('no process with that session id remains', leader in alive, False)
+        deadline = time.monotonic() + 5
+        while True:
+            remaining = live_group_processes(int(leader))
+            if not remaining or time.monotonic() > deadline:
+                break
+            time.sleep(0.05)
+        expect('no live process in that process group remains', remaining, [])
+        # A child that has exited but is not reaped (a zombie) is not a live process.
+        zombie = subprocess.Popen(['sh', '-c', 'exit 0'], start_new_session=True)
+        deadline = time.monotonic() + 10
+        stat = ''
+        while True:
+            stat = subprocess.run(['ps', '-o', 'stat=', '-p', str(zombie.pid)],
+                                  capture_output=True, text=True).stdout.strip()
+            if stat.startswith('Z') or time.monotonic() > deadline:
+                break
+            time.sleep(0.05)
+        expect('the unreaped child is a zombie', stat.startswith('Z'), True)
+        expect('a zombie is not a live process of its group', live_group_processes(zombie.pid), [])
+        running = subprocess.Popen(['sleep', '300'], start_new_session=True)
+        expect('a running child is a live process of its group',
+               live_group_processes(running.pid), [running.pid])
+        running.kill()
+        running.wait()
+        zombie.wait()
+        # A descendant that moves to a new process group is still in the session, and dies with it.
+        escape = ('import os, time; os.setpgid(0, 0); print(os.getpid(), os.getpgrp(), flush=True); '
+                  'time.sleep(45)')
+        started = time.monotonic()
+        code, out, elapsed, expired = run_bounded(
+            ['sh', '-c', 'echo $$; "$0" -c "$1" & exec sleep 45', sys.executable, escape], 3, root)
+        expect('a group escape times out', (code, expired), (None, True))
+        expect('a group escape does not hang the run', time.monotonic() - started < 30, True)
+        lines = out.split()
+        expect('the group escape printed the leader, its pid and its group', len(lines) >= 3, True)
+        if len(lines) >= 3:
+            expect('the escapee leads its own process group', lines[1], lines[2])
+            deadline = time.monotonic() + 5
+            while True:
+                remaining = live_session_processes(int(lines[0]))
+                if not remaining or time.monotonic() > deadline:
+                    break
+                time.sleep(0.05)
+            expect('no live process in that session remains', remaining, [])
+            try:
+                os.kill(int(lines[1]), signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        # A descendant that starts its own session holding the output does not hang the run.
+        escape = 'import os, time; os.setsid(); print(os.getpid(), flush=True); time.sleep(45)'
+        started = time.monotonic()
+        code, out, elapsed, expired = run_bounded(
+            ['sh', '-c', 'echo $$; "$0" -c "$1" & exec sleep 45', sys.executable, escape], 3, root)
+        expect('a session escape times out', (code, expired), (None, True))
+        expect('a session escape does not hang the run', time.monotonic() - started < 30, True)
+        expect('the output says a process outside the session held it',
+               'run_bounded: a process outside the session' in out, True)
+        lines = out.split()
+        if len(lines) >= 2 and lines[1].isdigit():
+            try:
+                os.kill(int(lines[1]), signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        # When the session cannot be listed, the process group is still killed, and the output says so.
+        def unlisted(session_id):
+            raise RuntimeError('ps is not available')
+        listed = globals()['live_session_processes']
+        globals()['live_session_processes'] = unlisted
+        try:
+            started = time.monotonic()
+            code, out, elapsed, expired = run_bounded(
+                ['sh', '-c', 'echo $$; sleep 45 & exec sleep 45'], 3, root)
+        finally:
+            globals()['live_session_processes'] = listed
+        expect('an unlisted session times out', (code, expired), (None, True))
+        expect('an unlisted session does not hang the run', time.monotonic() - started < 30, True)
+        expect('the output says, on its own line, that the session could not be listed',
+               '\nrun_bounded: the session could not be listed' in out, True)
+        lines = out.split()
+        if lines and lines[0].isdigit():
+            deadline = time.monotonic() + 5
+            while True:
+                remaining = live_group_processes(int(lines[0]))
+                if not remaining or time.monotonic() > deadline:
+                    break
+                time.sleep(0.05)
+            expect('the process group is still killed', remaining, [])
         code, out, elapsed, expired = run_bounded(['sh', '-c', 'echo out; echo err >&2; exit 3'], 5, root)
         expect('output is merged, the exit code kept', (code, sorted(out.split()), expired),
                (3, ['err', 'out'], False))

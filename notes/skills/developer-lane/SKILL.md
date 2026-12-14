@@ -91,8 +91,10 @@ The maintainer side of the same queue is in [the maintainer](../maintainer/SKILL
   every failure it names (it runs all sections and lists them all at the end), and fix them
   together.
 
-A developer's final report ends by handing off: what its work unblocked, and what it found that
-wants a lane of its own.
+A developer's final report opens with its `From: <agent uuid> · To: <parent uuid>` line, as
+"Agent IDs" in the [nifeos/agent_workflow README](https://github.com/nifeos/agent_workflow#agent-ids)
+defines it. It ends by handing off: what its work unblocked, and what it found that wants a lane
+of its own.
 
 What a lane writes into the tree states what is true when it merges. What it changed, what that
 replaced and why go in its commit messages and pull request body, never in the document (§298, a

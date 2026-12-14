@@ -116,18 +116,18 @@ fn build(
     attempt: u64,
     label: u64,
 ) -> bool {
-    let labelled = badge(CHILDFAULT, label);
-    if labelled < 0 {
+    let labeled = badge(CHILDFAULT, label);
+    if labeled < 0 {
         return false; // a zero label, which BADGE refuses, or a full capability table
     }
-    let labelled = labelled as u64;
-    let built = build_labelled((elf, scratch), program, attempt, labelled);
-    capability_delete(labelled);
+    let labeled = labeled as u64;
+    let built = build_labeled((elf, scratch), program, attempt, labeled);
+    capability_delete(labeled);
     built
 }
 
 /// [`build`] with the labelled supervision capability already minted in slot `fault`.
-fn build_labelled(
+fn build_labeled(
     (elf, scratch): (&static_elf::Elf, u64),
     program: &Supervised,
     attempt: u64,

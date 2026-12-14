@@ -136,11 +136,10 @@ junior and reviewer the lane launched, `rework_links` the later lanes that fixed
 defects, and the trial's analysis adds both to reach the total cost that nifeos/agent_workflow#60
 measures. How a token count is converted into a share of the weekly limit and into US dollars is
 not yet settled; nifeos/agent_workflow#87 (how a lane's token count becomes `limit_share` and
-`api_usd`) tracks it. Change the
-row with one `sed -i` on that line, never in an editor held open. `sed -i` replaces the file, so a
-row another lane appends while it runs is lost: the window is short but not closed, and
-nifeos/agent_workflow#75 (lanes and the launcher write under one lock) tracks closing it. The
-maintainer commits the log where it lives.
+`api_usd`) tracks it. Change the row with
+`script/trial_log set --log <path> --match repo=<repo> --match pr=<N> -- limit_share=<v> api_usd=<v>`
+(or `TRIAL_LOG` in place of `--log`), run from a checkout of nifeos/agent_workflow, never with
+`sed -i` or an editor. The maintainer commits the log where it lives.
 
 ### The attention log
 

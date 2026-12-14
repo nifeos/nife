@@ -26,9 +26,11 @@
 //!   `IPC_TABLES` lock builds in the same second, mostly as other guests started or exited. Every
 //!   core's ticks went on accruing across such a pause, so a budget of them ran out on a fuzzer
 //!   that had not run (signature `1fc0510a81e1`, and once per build the setup wait `never parked
-//!   on its conductor channel`). Both waits now count the waited-on fuzzer's own ticks, which a
-//!   pause stops. A fuzzer blocked for good, as on a lost reply, takes none, and is reported only
-//!   at the 20 s backstop.
+//!   on its conductor channel`). The step, setup and exit waits count the waited-on fuzzer's own
+//!   ticks, which a pause stops; a fuzzer blocked for good, as on a lost reply, takes none and is
+//!   reported only at the 20 s backstop. The wind-down's region reclaims wait on no one thread:
+//!   `wait_on_progress` gives up no sooner than two seconds of every core's ticks, and runs on
+//!   while another thread can still move.
 //! - `step_and_settle` checks its budget after the yield without looking again for a completed
 //!   step, so a step that completes during the last yield before the budget runs out is still
 //!   reported as an expiry. This narrows the window of the entry above but does not explain why a
@@ -58,15 +60,11 @@ use crate::capability_object::{
     rendezvous_capability_badged,
 };
 use crate::sched::{self, RendezvousId, current_capability, delete_current_capability};
-use crate::testing::{BUDGET_EXPIRED_MARKER, ThreadTickBudget, wait_on_every_core, wait_on_thread};
+use crate::testing::{
+    BUDGET_EXPIRED_MARKER, ThreadTickBudget, WAIT_ON_EVERY_CORE_SECONDS, wait_on_progress,
+    wait_on_thread,
+};
 use crate::thread::{CallId, State, ThreadId, Wait, WaitRole};
-
-/// [`wait_on_every_core`] for a site whose message has nothing to add to it. A fuzzer may run on
-/// another core, which the host can deschedule while this one runs. See
-/// nifeos/record:notes/kernel-test-harness.md.
-fn wait_for(done: impl FnMut() -> bool) -> bool {
-    wait_on_every_core(done).is_ok()
-}
 
 const SLOTS: usize = moho_abi::CAPABILITY_TABLE_SLOTS as usize;
 /// Fuzzer A, fuzzer B, and the witness.
@@ -1497,10 +1495,12 @@ fn wind_down(seed: u64, conductor_region: u64, own: [u64; 2]) {
         }
         for (x, f) in c.fuzzers.iter().enumerate() {
             let tid = f.tid;
-            assert!(
-                wait_for(|| !sched::is_thread_present(tid)),
-                "{BUDGET_EXPIRED_MARKER} fuzzer {x} did not exit"
-            );
+            // The fuzzer's own ticks, so a host pause does not end the wait (the module's `BUGS`).
+            // Its exit is what the wait is for; `wait_on_thread` says why a count read from the
+            // reaped slot cannot end the wait early.
+            if let Err(budget) = wait_on_thread(tid, || !sched::is_thread_present(tid)) {
+                panic!("{BUDGET_EXPIRED_MARKER} fuzzer {x} did not exit: {budget}");
+            }
         }
     }
     let (children, children_n) = {
@@ -1511,19 +1511,27 @@ fn wind_down(seed: u64, conductor_region: u64, own: [u64; 2]) {
     };
     // Children before parents, newest first, so a grandchild frees before the child it was carved
     // from; a child the fuzzer already destroyed itself is skipped by its stale name.
+    // A reclaim waits on no one thread. `wait_on_progress` gives up no sooner than two seconds of
+    // every core's ticks, and runs on while another thread can still move (the module's `BUGS`).
     for &r in children[..children_n].iter().rev() {
-        if crate::memory_region::region_bounds(r).is_some() {
-            assert!(
-                wait_for(|| sched::reclaim_region(r).is_ok()),
-                "{BUDGET_EXPIRED_MARKER} seed {seed:#x}: child region {r:#x} did not reclaim"
+        if crate::memory_region::region_bounds(r).is_some()
+            && let Err(budget) = wait_on_progress(WAIT_ON_EVERY_CORE_SECONDS, || {
+                sched::reclaim_region(r).is_ok()
+            })
+        {
+            panic!(
+                "{BUDGET_EXPIRED_MARKER} seed {seed:#x}: child region {r:#x} did not reclaim: {budget}"
             );
         }
     }
     for r in [conductor_region, own[0], own[1]] {
-        if crate::memory_region::region_bounds(r).is_some() {
-            assert!(
-                wait_for(|| sched::reclaim_region(r).is_ok()),
-                "{BUDGET_EXPIRED_MARKER} seed {seed:#x}: region {r:#x} did not reclaim"
+        if crate::memory_region::region_bounds(r).is_some()
+            && let Err(budget) = wait_on_progress(WAIT_ON_EVERY_CORE_SECONDS, || {
+                sched::reclaim_region(r).is_ok()
+            })
+        {
+            panic!(
+                "{BUDGET_EXPIRED_MARKER} seed {seed:#x}: region {r:#x} did not reclaim: {budget}"
             );
         }
     }

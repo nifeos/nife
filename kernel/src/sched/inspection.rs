@@ -106,8 +106,9 @@ pub fn current_cpu_ticks() -> u64 {
 }
 
 /// The ticks charged to thread `tid` so far, for a test that waits on another thread's running
-/// time. The counter belongs to `tid`'s slot, so the caller keeps `tid` alive while it reads: a
-/// reaped slot reads as its next occupant's count.
+/// time. The counter belongs to `tid`'s slot, so the caller keeps `tid` alive while it reads, or
+/// tolerates a reaped slot reading as its next occupant's count (a wait for `tid`'s exit,
+/// [`crate::testing::wait_on_thread`]).
 ///
 /// Name: provisional (lane/confined-fuzz-rendezvous-lost-reply, 2026-12-10 UTC).
 #[cfg(any(test, feature = "system_tests"))]
