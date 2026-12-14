@@ -356,7 +356,7 @@ fn a_call_server_tells_its_reply_from_a_delegation_on_both_arrival_orders() {
         let server = move || {
             round.held_before.store(held() as u64, Ordering::SeqCst);
             for _ in 0..2 {
-                let [w0, x1, _w1, _badge, x4] =
+                let [w0, x1, _w1, _badge, x4, _x5] =
                     sched::inter_process_communication_receive_capability(ep);
                 if w0 == CallServerRound::DELEGATION {
                     round.delegation_x4.store(x4, Ordering::SeqCst);

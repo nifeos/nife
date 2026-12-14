@@ -125,7 +125,7 @@ fn a_faulting_child_reports_to_its_supervisor_and_is_reaped_then_respawned() {
 /// **`RECEIVE_CAPABILITY` collects an unread death as plain `RECEIVE` does.** The death is parked
 /// before the supervisor receives. Afterwards the corpse waits on nothing, so the hang dump does not
 /// show it queued, and it is reaped. The words are the documented ones: the event, no capability,
-/// the child, the faulting address, and a zero `x4`.
+/// the child, the faulting address, a zero `x4`, and the faulting pc in `x5`.
 ///
 /// Falsification: replayable `system_tests/falsifications/user.supervision_tests.receive_capability_collects_an_unread_death.patch`
 #[test_case]
@@ -139,7 +139,14 @@ fn receive_capability_collects_an_unread_death() {
     );
     assert_eq!(
         sched::inter_process_communication_receive_capability(fault_ep),
-        [EVENT_FAULT, NO_CAPABILITY, child, BAD_ADDR, 0],
+        [
+            EVENT_FAULT,
+            NO_CAPABILITY,
+            child,
+            BAD_ADDR,
+            0,
+            CODE_VA + FAULT_PC_OFFSET
+        ],
         "the delivered words are not a death's",
     );
     assert!(
@@ -201,16 +208,32 @@ fn a_clean_exit_reports_the_exit_event_not_a_fault() {
 /// plain `RECEIVE` on slot 1, and `SEND`s `[tid, label, event]` on slot 0, which is `[w1, r5, w0]`
 /// of what it received, with register 5 zeroed again first because `SEND` defines no bit in word
 /// 5 (decision 1128 step 10). Two rounds, then argument words 1 to 5 zeroed and `SYSTEM_CALL_EXIT`, which
-/// defines word 0 alone.
+/// defines word 0 alone. Each round's receive is the method the builder is given, `RECEIVE` here.
 ///
 /// It is a hand-assembled stub rather than a program because what is under test is one register on
 /// three architectures, and a stub names it outright: `x5`, `a5`, `r9`.
 #[cfg(target_arch = "aarch64")]
-const LABEL_REPORTER_STUB: &[u32] = &label_reporter_aarch64();
+const LABEL_REPORTER_STUB: &[u32] = &label_reporter_aarch64(moho_abi::rendezvous::RECEIVE);
 #[cfg(target_arch = "riscv64")]
-const LABEL_REPORTER_STUB: &[u32] = &label_reporter_riscv64();
+const LABEL_REPORTER_STUB: &[u32] = &label_reporter_riscv64(moho_abi::rendezvous::RECEIVE);
 #[cfg(target_arch = "x86_64")]
-const LABEL_REPORTER_STUB: &[u32] = &label_reporter_x86_64();
+const LABEL_REPORTER_STUB: &[u32] = &label_reporter_x86_64(moho_abi::rendezvous::RECEIVE);
+
+/// [`LABEL_REPORTER_STUB`] with `RECEIVE_CAPABILITY` for `RECEIVE`: each round reports
+/// `[x1, x5, x0]`, which for a plain `SEND` is `[NO_CAPABILITY, word 2, word 0]`.
+#[cfg(target_arch = "aarch64")]
+const WORD_2_REPORTER_STUB: &[u32] =
+    &label_reporter_aarch64(moho_abi::rendezvous::RECEIVE_CAPABILITY);
+/// [`LABEL_REPORTER_STUB`] with `RECEIVE_CAPABILITY` for `RECEIVE`: each round reports
+/// `[x1, x5, x0]`, which for a plain `SEND` is `[NO_CAPABILITY, word 2, word 0]`.
+#[cfg(target_arch = "riscv64")]
+const WORD_2_REPORTER_STUB: &[u32] =
+    &label_reporter_riscv64(moho_abi::rendezvous::RECEIVE_CAPABILITY);
+/// [`LABEL_REPORTER_STUB`] with `RECEIVE_CAPABILITY` for `RECEIVE`: each round reports
+/// `[x1, x5, x0]`, which for a plain `SEND` is `[NO_CAPABILITY, word 2, word 0]`.
+#[cfg(target_arch = "x86_64")]
+const WORD_2_REPORTER_STUB: &[u32] =
+    &label_reporter_x86_64(moho_abi::rendezvous::RECEIVE_CAPABILITY);
 
 /// `movz xd, #imm` (aarch64).
 #[cfg(target_arch = "aarch64")]
@@ -219,19 +242,19 @@ const fn movz(rd: u32, imm: u64) -> u32 {
 }
 
 #[cfg(target_arch = "aarch64")]
-const fn label_reporter_aarch64() -> [u32; 39] {
+const fn label_reporter_aarch64(method: u64) -> [u32; 39] {
     const SVC: u32 = 0xD400_0001;
     let round = [
-        movz(0, 1),                             // slot 1: the supervision endpoint
-        movz(1, moho_abi::rendezvous::RECEIVE), //
-        movz(2, 0),                             //
-        movz(3, 0),                             //
-        movz(4, 0),                             //
+        movz(0, 1),                            // slot 1: the supervision endpoint
+        movz(1, method),                       //
+        movz(2, 0),                            //
+        movz(3, 0),                            //
+        movz(4, 0),                            //
         movz(5, 0), // the label register, zero unless the kernel writes it
         movz(8, moho_abi::SYSTEM_CALL_INVOKE), //
-        SVC,        // RECEIVE: x0 = event, x1 = tid, x5 = label
+        SVC,        // the receive method: x0, x1 and x5 come back
         0xAA01_03E2, // mov x2, x1   (tid)
-        0xAA05_03E3, // mov x3, x5   (label)
+        0xAA05_03E3, // mov x3, x5   (x5)
         0xAA00_03E4, // mov x4, x0   (event)
         movz(0, 0), // slot 0: the report endpoint
         movz(1, moho_abi::rendezvous::SEND), //
@@ -263,25 +286,25 @@ const fn li(rd: u32, imm: u64) -> u32 {
 }
 
 #[cfg(target_arch = "riscv64")]
-const fn label_reporter_riscv64() -> [u32; 39] {
+const fn label_reporter_riscv64(method: u64) -> [u32; 39] {
     const ECALL: u32 = 0x0000_0073;
     let round = [
-        li(10, 1),                             // a0: slot 1, the supervision endpoint
-        li(11, moho_abi::rendezvous::RECEIVE), // a1
-        li(12, 0),                             // a2
-        li(13, 0),                             // a3
-        li(14, 0),                             // a4
-        li(15, 0),                             // a5: the label register
-        li(17, moho_abi::SYSTEM_CALL_INVOKE),  // a7
-        ECALL,                                 // RECEIVE: a0 = event, a1 = tid, a5 = label
-        0x0005_8613,                           // mv a2, a1   (tid)
-        0x0007_8693,                           // mv a3, a5   (label)
-        0x0005_0713,                           // mv a4, a0   (event)
-        li(10, 0),                             // a0: slot 0, the report endpoint
-        li(11, moho_abi::rendezvous::SEND),    // a1
-        li(15, 0),                             // a5: SEND defines no bit in word 5
-        li(17, moho_abi::SYSTEM_CALL_INVOKE),  // a7
-        ECALL,                                 // SEND [tid, label, event]
+        li(10, 1),                            // a0: slot 1, the supervision endpoint
+        li(11, method),                       // a1
+        li(12, 0),                            // a2
+        li(13, 0),                            // a3
+        li(14, 0),                            // a4
+        li(15, 0),                            // a5: the label register
+        li(17, moho_abi::SYSTEM_CALL_INVOKE), // a7
+        ECALL,                                // the receive method: a0, a1 and a5 come back
+        0x0005_8613,                          // mv a2, a1   (tid)
+        0x0007_8693,                          // mv a3, a5   (a5)
+        0x0005_0713,                          // mv a4, a0   (event)
+        li(10, 0),                            // a0: slot 0, the report endpoint
+        li(11, moho_abi::rendezvous::SEND),   // a1
+        li(15, 0),                            // a5: SEND defines no bit in word 5
+        li(17, moho_abi::SYSTEM_CALL_INVOKE), // a7
+        ECALL,                                // SEND [tid, label, event]
     ];
     let mut out = [0u32; 39];
     let mut i = 0;
@@ -304,14 +327,14 @@ const fn label_reporter_riscv64() -> [u32; 39] {
 /// `rsi`, `rdx`, `r10`, `r8` and `r9` zeroed and `mov eax, SYSTEM_CALL_EXIT; system call`, which
 /// fill the last word exactly.
 #[cfg(target_arch = "x86_64")]
-const fn label_reporter_x86_64() -> [u32; 32] {
+const fn label_reporter_x86_64(method: u64) -> [u32; 32] {
     let snd = (moho_abi::rendezvous::SEND as u32).to_le_bytes();
-    let rcv = (moho_abi::rendezvous::RECEIVE as u32).to_le_bytes();
+    let rcv = (method as u32).to_le_bytes();
     let inv = (moho_abi::SYSTEM_CALL_INVOKE as u32).to_le_bytes();
     let ext = (moho_abi::SYSTEM_CALL_EXIT as u32).to_le_bytes();
     let round: [u8; 54] = [
         0xBF, 0x01, 0x00, 0x00, 0x00, // mov edi, 1 (slot 1: the supervision endpoint)
-        0xBE, rcv[0], rcv[1], rcv[2], rcv[3], // mov esi, RECEIVE
+        0xBE, rcv[0], rcv[1], rcv[2], rcv[3], // mov esi, the receive method
         0x31, 0xD2, // xor edx, edx
         0x45, 0x31, 0xD2, // xor r10d, r10d
         0x45, 0x31, 0xC0, // xor r8d, r8d
@@ -361,9 +384,13 @@ const fn label_reporter_x86_64() -> [u32; 32] {
 const LABEL_ONE: u64 = 0x1abe_0001;
 const LABEL_TWO: u64 = 0x1abe_0002;
 
-/// Build [`LABEL_REPORTER_STUB`] reporting on `report` and receiving on `fault_ep`, unsupervised,
+/// Build the reporter stub `stub` reporting on `report` and receiving on `endpoint`, unsupervised,
 /// in its own region. Returns `(tid, region)`.
-fn label_reporter(report: sched::RendezvousId, fault_ep: sched::RendezvousId) -> (u64, u64) {
+fn label_reporter(
+    stub: &[u32],
+    report: sched::RendezvousId,
+    endpoint: sched::RendezvousId,
+) -> (u64, u64) {
     let region = crate::memory_region::create(16).expect("no region for the supervisor stub");
     let capabilities = [
         crate::capability_object::rendezvous_capability(
@@ -371,14 +398,11 @@ fn label_reporter(report: sched::RendezvousId, fault_ep: sched::RendezvousId) ->
             crate::capability_object::Rights::WRITE,
         ),
         crate::capability_object::rendezvous_capability(
-            fault_ep,
+            endpoint,
             crate::capability_object::Rights::READ,
         ),
     ];
-    (
-        build_child_with(region, LABEL_REPORTER_STUB, &capabilities, None),
-        region,
-    )
+    (build_child_with(region, stub, &capabilities, None), region)
 }
 
 /// A child that faults at once, supervised on `fault_ep` with `label` stamped on its capability,
@@ -441,7 +465,7 @@ fn a_supervisor_tells_two_dead_children_apart_by_label() {
         super::wait_for(|| sched::rendezvous_waiting_senders(fault_ep) == 2),
         "the two children never parked their deaths on the supervision endpoint",
     );
-    let (_sup, rs) = label_reporter(report, fault_ep);
+    let (_sup, rs) = label_reporter(LABEL_REPORTER_STUB, report, fault_ep);
     let mut heard = [sched::ipc_receive(report), sched::ipc_receive(report)];
     heard.sort_unstable_by_key(|m| m[1]);
     assert_eq!(
@@ -457,7 +481,7 @@ fn a_supervisor_tells_two_dead_children_apart_by_label() {
 
     // Supervisor first: it is blocked in RECEIVE when each child dies.
     let (fault_ep, report, re) = label_endpoints();
-    let (_sup, rs) = label_reporter(report, fault_ep);
+    let (_sup, rs) = label_reporter(LABEL_REPORTER_STUB, report, fault_ep);
     let mut regions = [rs, 0, 0, re];
     for (i, label) in [LABEL_TWO, LABEL_ONE].into_iter().enumerate() {
         assert!(
@@ -521,7 +545,7 @@ fn a_child_can_neither_learn_nor_forge_its_label() {
     );
     let forger = build_child_with(forger_region, REPORT_STUB, &[forged], None);
 
-    let (_sup, rs) = label_reporter(report, fault_ep);
+    let (_sup, rs) = label_reporter(LABEL_REPORTER_STUB, report, fault_ep);
     let heard = [sched::ipc_receive(report), sched::ipc_receive(report)];
     let real = heard
         .iter()
@@ -542,6 +566,85 @@ fn a_child_can_neither_learn_nor_forge_its_label() {
          (the forger {forger} sent through a capability badged with it)",
     );
     reclaim_all(&[r1, forger_region, rs, re]);
+}
+
+/// Word 0, word 1 and word 2 of round `round` (1 or 2). Distinctive, and nothing like a slot.
+const fn round_words(round: u64) -> [u64; 3] {
+    [0x2a00 + round, 0x2a10 + round, 0x2a20 + round]
+}
+
+/// Run [`WORD_2_REPORTER_STUB`] for two rounds of a plain `SEND` on one endpoint and check
+/// that each round's `RECEIVE_CAPABILITY` answered `[NO_CAPABILITY, word 2, word 0]`. When
+/// `sender_first` is true, round 1's sender is parked before the stub exists (the collected
+/// path) and round 2 meets a parked stub; otherwise round 1 meets a parked stub and round 2's
+/// sender parks while the stub is still reporting round 1, so the stub collects it.
+fn word_2_reaches_receive_capability(sender_first: bool) {
+    let (endpoint, report, re) = label_endpoints();
+    let one;
+    let two;
+    let rs;
+    if sender_first {
+        sched::spawn(move || sched::ipc_send(endpoint, round_words(1))).expect("no sender thread");
+        assert!(
+            super::wait_for(|| sched::rendezvous_waiting_senders(endpoint) == 1),
+            "round 1's sender never parked",
+        );
+        let (_stub, region) = label_reporter(WORD_2_REPORTER_STUB, report, endpoint);
+        rs = region;
+        one = sched::ipc_receive(report);
+        assert!(
+            super::wait_for(|| sched::rendezvous_waiting_receivers(endpoint) == 1),
+            "the stub never parked for round 2",
+        );
+        sched::ipc_send(endpoint, round_words(2));
+        two = sched::ipc_receive(report);
+    } else {
+        let (_stub, region) = label_reporter(WORD_2_REPORTER_STUB, report, endpoint);
+        rs = region;
+        assert!(
+            super::wait_for(|| sched::rendezvous_waiting_receivers(endpoint) == 1),
+            "the stub never parked for round 1",
+        );
+        sched::ipc_send(endpoint, round_words(1));
+        sched::spawn(move || sched::ipc_send(endpoint, round_words(2))).expect("no sender thread");
+        assert!(
+            super::wait_for(|| sched::rendezvous_waiting_senders(endpoint) == 1),
+            "round 2's sender never parked",
+        );
+        one = sched::ipc_receive(report);
+        two = sched::ipc_receive(report);
+    }
+    for (heard, round) in [(one, 1), (two, 2)] {
+        assert_eq!(
+            [heard[0], heard[1], heard[2]],
+            [NO_CAPABILITY, round_words(round)[2], round_words(round)[0]],
+            "round {round}'s RECEIVE_CAPABILITY did not answer [x1, x5, x0] = [NO_CAPABILITY, word 2, word 0]",
+        );
+    }
+    reclaim_all(&[rs, re]);
+}
+
+/// **A `RECEIVE_CAPABILITY` that collects a parked plain `SEND` answers its word 2 in `x5`**
+/// (nifeos/nife#4889, option A). Round 1 is the collected path (`collected_sender_delivery`);
+/// round 2 meets the parked stub.
+///
+/// Falsification: replayable `system_tests/falsifications/user.supervision_tests.receive_capability_answers_word_2_from_a_parked_sender.patch`
+///
+/// Name: provisional, minted 2026-12-14 (UTC) by lane/4889-receive-capability-word-2. A test name states its claim as a sentence.
+#[test_case]
+fn receive_capability_answers_word_2_from_a_parked_sender() {
+    word_2_reaches_receive_capability(true);
+}
+
+/// **A plain `SEND` that meets a parked `RECEIVE_CAPABILITY` reaches it with its word 2 in `x5`**
+/// (nifeos/nife#4889, option A). Round 1 is the parked path; round 2 is collected.
+///
+/// Falsification: replayable `system_tests/falsifications/user.supervision_tests.receive_capability_answers_word_2_to_a_parked_receiver.patch`
+///
+/// Name: provisional, minted 2026-12-14 (UTC) by lane/4889-receive-capability-word-2. A test name states its claim as a sentence.
+#[test_case]
+fn receive_capability_answers_word_2_to_a_parked_receiver() {
+    word_2_reaches_receive_capability(false);
 }
 
 // ===========================================================================================

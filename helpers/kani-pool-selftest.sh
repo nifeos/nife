@@ -23,8 +23,9 @@
 #      a weight outlives the code it measured.
 #   8. script/verify --only weighs its own row: a fixture table gives `page_tables` one unit, so
 #      VERIFY_JOBS=2 on a four-unit pool admits two runs and the third waits for two units. The
-#      row's path is .kani-version, a file no lane edits in passing. Fails if the measurement does
-#      not reach the run.
+#      row's path is .kani-version, a file no lane edits in passing. The third run starts only once
+#      the first two hold their two then four units, observed in `--status`. Fails if the
+#      measurement does not reach the run.
 #   9. a run waiting for the pool holds no heavy slot: with two slots and a pool that fits one run, a
 #      holder and two waiting runs leave a slot free, and a job that needs only a slot starts while
 #      they wait. Fails if a waiting run holds a slot it does nothing with, which on 2026-11-14 held
@@ -113,6 +114,9 @@ until_true() {
 	done
 }
 starts() { [ "$(grep -c '^start' "$tmp/events")" -ge "$1" ]; }
+# units_held <n>: the pool reports exactly <n> Kani units held, as `heavy_slot.py --status` reads them from the
+# lock files. It inherits the stage's NIFE_VERIFY_MEMORY_BYTES and NIFE_HEAVY_SLOT_DIR.
+units_held() { python3 "$root/helpers/heavy_slot.py" --status | grep -q " Kani units .*, $1 held;"; }
 # run3_decided: the third run either printed that it waits, or got its units and started a proof.
 run3_decided() { grep -q "waiting for" "$tmp/run3.out" || starts 3; }
 
@@ -122,7 +126,8 @@ run3_decided() { grep -q "waiting for" "$tmp/run3.out" || starts 3; }
 #
 # three: start three `script/verify --only page_tables` runs one at a time, each only once the one before
 # it holds a proof, hold all of them until the third has either said it waits or started, then
-# release them and join. A third run that starts without waiting still ends the stage, and the
+# release them and join. When UNITS_PER_RUN is set, run i+1 starts only once runs 1 to i hold
+# i * UNITS_PER_RUN units, observed in `--status`, since a proof started is not a unit held. A third run that starts without waiting still ends the stage, and the
 # stage's own assertion then fails on what it saw.
 three() {
 	rm -f "$tmp/go"
@@ -130,7 +135,12 @@ three() {
 	for i in 1 2 3; do
 		"$root/script/verify" --only page_tables >"$tmp/run$i.out" 2>&1 &
 		pids="$pids $!"
-		if [ "$i" -lt 3 ]; then until_true "run $i to start its proof" starts "$i"; fi
+		if [ "$i" -lt 3 ]; then
+			until_true "run $i to start its proof" starts "$i"
+			if [ -n "${UNITS_PER_RUN:-}" ]; then
+				until_true "runs 1 to $i to hold $((i * UNITS_PER_RUN)) units" units_held "$((i * UNITS_PER_RUN))"
+			fi
+		fi
 	done
 	if [ "${GITHUB_ACTIONS:-}" = true ]; then
 		until_true "all three runs to start" starts 3
@@ -246,7 +256,7 @@ printf 'row\tpath\ttree\tkani\tpeak_mib\npage_tables\t.kani-version\t%s\t%s\t150
 	"$(git -C "$root" rev-parse HEAD:.kani-version)" "$(tr -d '[:space:]' <"$root/.kani-version")" >"$tmp/peaks.tsv"
 pids=""
 unset NIFE_KANI_HARNESS_GIB
-(NIFE_KANI_PEAKS="$tmp/peaks.tsv" NIFE_VERIFY_MEMORY_BYTES=$POOL4 VERIFY_JOBS=2 three)
+(UNITS_PER_RUN=2 NIFE_KANI_PEAKS="$tmp/peaks.tsv" NIFE_VERIFY_MEMORY_BYTES=$POOL4 VERIFY_JOBS=2 three)
 [ "$(peak "$tmp/events")" -eq 2 ] || fail "stage 8: peak $(peak "$tmp/events"), want 2 runs of two one-unit harnesses on four units"
 grep -q "waiting for 2 of 4 Kani units" "$tmp/run3.out" ||
 	fail "stage 8: the third run did not wait for its measured two units: $(cat "$tmp/run3.out")"

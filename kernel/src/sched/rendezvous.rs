@@ -402,8 +402,9 @@ pub(super) fn collected_without_serving(sched: &mut IpcTables, sender: ThreadId)
 /// ruling R3).
 ///
 /// Beside the mailbox, so only a death pays for the sixth word. Only a plain `RECEIVE` by a user
-/// thread gets it, and no ordinary message writes it, so a child cannot forge one. See
-/// nifeos/record:notes/scheduler/rendezvous.md.
+/// thread gets it, and no ordinary message writes it there, so a child cannot forge one. A
+/// `RECEIVE_CAPABILITY` gets the sender's word 2 in the same register instead (nifeos/nife#4889).
+/// See nifeos/record:notes/scheduler/rendezvous.md.
 ///
 /// The caller holds `IPC_TABLES`.
 ///
@@ -636,11 +637,12 @@ pub(super) fn file_next_senders_capability(
 }
 
 /// **Finish a receive that collected `sender`**, whose capability (if it carried one) is already
-/// filed at `slot` by [`file_next_senders_capability`]. Returns the five words as
+/// filed at `slot` by [`file_next_senders_capability`]. Returns the six words as
 /// `RECEIVE_CAPABILITY` returns them: `x0` word 0, `x1` the slot, `x2` word 1 (0 for a
 /// `SEND_CAPABILITY`), `x3` the sender's badge (milestone 599), and `x4`
 /// `moho_abi::rendezvous::REPLY_DELIVERED` exactly when `x1` is this caller's Reply (milestone
-/// 706), else 0.
+/// 706), else 0. `x5` is the sender's word 2 when no capability came, and `0` when one did
+/// (nifeos/nife#4889).
 ///
 /// A caller's staged capability is the one-shot Reply the kernel minted for its `CALL` (§12), and
 /// it stays blocked awaiting its answer. A `SEND_CAPABILITY` sender's send is complete, so it is
@@ -655,7 +657,7 @@ pub(super) fn collected_sender_delivery(
     sched: &mut IpcTables,
     sender: ThreadId,
     slot: u64,
-) -> [u64; 5] {
+) -> [u64; 6] {
     let s = sched.threads.get_mut(sender).unwrap();
     let msg = s.mailbox;
     let capability = s.outgoing_capability.take();
@@ -672,6 +674,7 @@ pub(super) fn collected_sender_delivery(
             msg[1],
             msg[3],
             moho_abi::rendezvous::REPLY_DELIVERED,
+            0,
         ];
     }
     if s.handshake.state == State::Dead {
@@ -682,14 +685,19 @@ pub(super) fn collected_sender_delivery(
         trace::record(trace::Event::Served, sender, 4);
         wake(sched, sender);
     }
-    [msg[0], slot, msg[1], msg[3], 0]
+    debug_assert!(
+        slot == NO_CAPABILITY || msg[2] == 0,
+        "a capability-carrying sender parked a word 2"
+    );
+    [msg[0], slot, msg[1], msg[3], 0, msg[2]]
 }
 
 /// **Receive a data word and, if one was sent, a capability.** The mirror of [`inter_process_communication_send_capability`], and
-/// the receiver's half of delegation. Returns `[data, received_slot, w1, badge]`, where
+/// the receiver's half of delegation. Returns `[data, received_slot, w1, badge, tag, w2]`, where
 /// `received_slot` is where an incoming capability landed in *our* capability table, or [`NO_CAPABILITY`]
 /// if the message carried none, and `badge` is the badge on the endpoint capability the sender
-/// invoked (milestone 599, provisional; 0 when the sender's capability was unbadged).
+/// invoked (milestone 599, provisional; 0 when the sender's capability was unbadged). `w2` is the
+/// sender's word 2 when the message carried no capability, and 0 otherwise (nifeos/nife#4889).
 ///
 /// A capability-carrying send and this share the ordinary sender/receiver queues, so either side
 /// may arrive first, exactly as with the plain path.
@@ -710,7 +718,7 @@ pub(super) fn collected_sender_delivery(
     target_os = "none",
     unsafe(link_section = ".text.hot.sched.ipc_receive_capability")
 )]
-pub fn inter_process_communication_receive_capability(ep: RendezvousId) -> [u64; 5] {
+pub fn inter_process_communication_receive_capability(ep: RendezvousId) -> [u64; 6] {
     let immediate = {
         let mut guard = IPC_TABLES.lock();
         let sched = guard.as_mut().expect("no scheduler");
@@ -718,7 +726,7 @@ pub fn inter_process_communication_receive_capability(ep: RendezvousId) -> [u64;
 
         let Some(rendezvous) = rendezvous_of(sched, ep) else {
             set_ipc_aborted(sched, current);
-            return [0, 0, 0, 0, 0]; // stale rendezvous: aborted, system call layer errors
+            return [0, 0, 0, 0, 0, 0]; // stale rendezvous: aborted, system call layer errors
         };
         // One lookup for the binding test and the token, as in `ipc_receive`.
         let me = sched.threads.get_mut(current).expect("running thread");
@@ -729,7 +737,8 @@ pub fn inter_process_communication_receive_capability(ep: RendezvousId) -> [u64;
         // The binding's receive-side half, exactly as in `ipc_receive`.
         if bound && let Some(word) = take_bound_signal(sched, current) {
             hold_token(token);
-            Some(bound_delivery(word))
+            let b = bound_delivery(word);
+            Some([b[0], b[1], b[2], b[3], b[4], 0])
         } else {
             // What the sender this receive would collect carries is filed first, and the insert
             // is the check (architect ruling, 2026-12-09 UTC, option B). A full table passes over
@@ -743,7 +752,7 @@ pub fn inter_process_communication_receive_capability(ep: RendezvousId) -> [u64;
                     Err(token) => {
                         hold_token(token);
                         set_receive_table_full(sched, current);
-                        return [0, 0, 0, 0, 0]; // refused: the system call layer answers TableFull
+                        return [0, 0, 0, 0, 0, 0]; // refused: the system call layer answers TableFull
                     }
                 },
             };
@@ -751,7 +760,7 @@ pub fn inter_process_communication_receive_capability(ep: RendezvousId) -> [u64;
                 // An interrupt signal is not a delegation; it carries no capability and no badge.
                 inter_process_communication::ReceiveVerdict::Signal(me) => {
                     hold_token(me);
-                    Some([1, NO_CAPABILITY, 0, 0, 0])
+                    Some([1, NO_CAPABILITY, 0, 0, 0, 0])
                 }
                 inter_process_communication::ReceiveVerdict::FromSender(sender, me) => {
                     hold_token(me);
@@ -802,9 +811,9 @@ pub fn inter_process_communication_receive_capability(ep: RendezvousId) -> [u64;
             // exempt: its x4 == BOUND and its m[1] is the notification word, not a sender's choice.
             let m = t.mailbox;
             if t.capability_delivered || m[4] == moho_abi::notification::BOUND {
-                m
+                [m[0], m[1], m[2], m[3], m[4], 0]
             } else {
-                [m[0], NO_CAPABILITY, m[1], m[3], 0]
+                [m[0], NO_CAPABILITY, m[1], m[3], 0, m[2]]
             }
         }
     }

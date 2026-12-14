@@ -97,6 +97,7 @@ pub(super) fn rendezvous_send_capability(
 }
 
 /// `Rendezvous::RECEIVE_CAPABILITY`, which takes READ like `RECEIVE`.
+/// `x5` is the sender's word 2 when no capability came, else 0 (nifeos/nife#4889).
 #[inline(always)]
 pub(super) fn rendezvous_receive_capability(
     frame: &mut TrapFrame,
@@ -117,6 +118,7 @@ pub(super) fn rendezvous_receive_capability(
     frame.set_arg(2, msg[2]);
     frame.set_arg(3, msg[3]);
     frame.set_arg(4, msg[4]);
+    frame.set_arg(5, msg[5]);
     Ok(msg[0] as i64)
 }
 
