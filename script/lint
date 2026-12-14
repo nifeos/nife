@@ -3869,7 +3869,7 @@ trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 trap 'git -C "$lint_root" worktree remove --force "$base_tree" 2>/dev/null || true; rm -rf "$ratchet_counts" "$base_counts" "$typos_all" "$base_tree"' EXIT
-# The three counters over the tree in the current directory, always with this tree's helpers.
+# The three counters over the tree whose top level is the current directory, always with this tree's helpers.
 ratchet_counters() {
     prose_documents |
         xargs -0 python3 "$lint_root/vendor/crate-workflows/helpers/passive_voice.py" --counts
