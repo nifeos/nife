@@ -11,11 +11,10 @@ between that and the hardware.
 Expected to fail: `assert_eq!(block & 0x000f_ffff_ffff_f000 & !address_bits, 0, ...)`
 for any `physical_address` with a bit set between 12 and the block's alignment.
 
-diff --git a/crates/page_tables/src/x86_64.rs b/crates/page_tables/src/x86_64.rs
-index b10f0b4b8..436e79c45 100644
---- a/crates/page_tables/src/x86_64.rs
-+++ b/crates/page_tables/src/x86_64.rs
-@@ -212,7 +212,7 @@ impl PageFormat for Ia32e {
+diff --git a/src/x86_64.rs b/src/x86_64.rs
+--- a/src/x86_64.rs
++++ b/src/x86_64.rs
+@@ -220,7 +220,7 @@ impl PageFormat for Ia32e {
          match size {
              PageSize::FourKibibytes => Some(Self::leaf_entry(physical_address, flags)),
              PageSize::TwoMebibytes | PageSize::OneGibibyte => Some(

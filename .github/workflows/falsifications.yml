@@ -64,6 +64,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       shards: ${{ steps.plan.outputs.shards }}
+      kani: ${{ steps.kani.outputs.entries }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         id: checkout_first_1
@@ -83,6 +84,16 @@ jobs:
           plan="$(script/falsifications --plan-sweep)"
           echo "$plan"
           echo "shards=$(echo "$plan" | tail -1)" >> "$GITHUB_OUTPUT"
+
+      # The Kani records are replayed by crate-workflows' engine, one package at a time
+      # (`falsify.py --manifest-path <package>/Cargo.toml --shard K/N`), and the engine counts each
+      # package's shards (`--plan`). The entries are (package, shard) pairs.
+      - name: Plan the Kani shards
+        id: kani
+        run: |
+          plan="$(script/falsifications --plan-kani)"
+          echo "$plan"
+          echo "entries=$(echo "$plan" | tail -1)" >> "$GITHUB_OUTPUT"
 
   sweep:
     name: replay the recorded falsifications (shard ${{ matrix.shard }})
@@ -201,6 +212,44 @@ jobs:
           name: falsification-sweep-${{ matrix.shard }}
           path: ${{ runner.temp }}/sweep-${{ matrix.shard }}.txt
           if-no-files-found: warn
+
+  # **The Kani records, replayed by crate-workflows' engine** (nifeos/record#609, F5). One job per
+  # (package, shard) pair, on arm64: a record whose patch declares another architecture
+  # (`Architecture: x86_64`, `riscv64`) is reported hostless here, and `sweep-x86_64` and verify.yml's
+  # riscv64 job replay those. A shard that does not turn its harness red fails the job, so a finding
+  # is a red scheduled run, as the sweep above.
+  kani:
+    name: replay the Kani records (${{ matrix.entry.name }})
+    needs: plan
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 120
+    if: ${{ needs.plan.outputs.kani != '[]' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        entry: ${{ fromJSON(needs.plan.outputs.kani) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        id: checkout_first_1
+        timeout-minutes: 2
+        continue-on-error: true  # outcome: re-raised
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        timeout-minutes: 3
+        if: steps.checkout_first_1.outcome != 'success'
+
+      - name: Install the pinned toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+
+      - name: Install Kani
+        run: script/kani-install
+
+      - name: Replay the shard
+        run: |
+          python3 vendor/crate-workflows/helpers/falsify.py --manifest-path "${{ matrix.entry.manifest }}" \
+            --shard "${{ matrix.entry.shard }}/${{ matrix.entry.of }}"
 
   # **The measured times verify.yml packs its re-falsify shards by** (calef, 2026-10-06 UTC, a
   # 20-minute target per shard, 17 since #1802 on 2026-10-07). `script/falsifications --record-times` merges this sweep's
@@ -384,9 +433,9 @@ jobs:
           if-no-files-found: warn
 
   sweep-x86_64:
-    name: replay the attested records an arm64 host cannot
+    name: replay the Kani records an arm64 host cannot
     runs-on: ubuntu-26.04
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         id: checkout_first_1
@@ -405,18 +454,21 @@ jobs:
       - name: Install Kani
         run: script/kani-install
 
-      - name: Sweep the attested records
+      # The kernel is the one package with `Architecture: x86_64` records. The engine replays every
+      # kernel record on this host and reports the ones that declare another architecture hostless.
+      - name: Replay the kernel records on x86_64
         shell: bash
         run: |
           set -o pipefail
           uname -m
-          script/falsifications --sweep-attested 2>&1 | tee "$RUNNER_TEMP/sweep-x86.txt"
+          python3 vendor/crate-workflows/helpers/falsify.py --manifest-path kernel/Cargo.toml 2>&1 \
+            | tee "$RUNNER_TEMP/sweep-x86.txt"
 
       - name: Publish the report
         if: always()
         run: |
           {
-            echo '### Attested records replayed on x86_64'
+            echo '### Kernel Kani records replayed on x86_64'
             echo
             echo '```'
             cat "$RUNNER_TEMP/sweep-x86.txt" || echo '(the sweep produced no output)'

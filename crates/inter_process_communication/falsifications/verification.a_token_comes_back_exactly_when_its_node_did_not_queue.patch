@@ -10,11 +10,10 @@ collected sender's token onto its own TCB (`sched::hold_token`) and the sender's
 handed the receiver's, so one thread would hold two tokens for the same node: the double-queue the
 token exists to make impossible.
 
-diff --git a/crates/inter_process_communication/src/rendezvous.rs b/crates/inter_process_communication/src/rendezvous.rs
-index 0dcb87d6d..0ef2ebbcb 100644
---- a/crates/inter_process_communication/src/rendezvous.rs
-+++ b/crates/inter_process_communication/src/rendezvous.rs
-@@ -400,7 +400,7 @@ impl<T: Node> Rendezvous<T> {
+diff --git a/src/rendezvous.rs b/src/rendezvous.rs
+--- a/src/rendezvous.rs
++++ b/src/rendezvous.rs
+@@ -559,7 +559,7 @@ impl<T: Arrival> Rendezvous<T> {
              self.pending -= 1;
              ReceiveVerdict::Signal(me)
          } else if let Some(sender) = self.take_sender() {

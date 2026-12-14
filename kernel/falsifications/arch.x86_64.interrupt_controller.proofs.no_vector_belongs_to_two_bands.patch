@@ -1,0 +1,24 @@
+Falsifies `kernel::arch::x86_64::interrupt_controller::proofs::no_vector_belongs_to_two_bands`.
+
+The defect raises `MAXIMUM_REDIRECTION_ENTRIES` by one, the one-character edit to the constant whose
+own doc makes the disjointness claim. The device band then reaches `MSI_VECTOR_BASE`, so the
+last vector an IO APIC line may take is also the first MSI vector.
+
+Expected to fail: the harness's claim that no vector is both an IO APIC line and an MSI ("a vector
+cannot be both an IO APIC line and an MSI"), together with its sibling, for an entry count at the
+cap.
+
+Architecture: x86_64
+
+diff --git a/src/arch/x86_64/interrupt_controller.rs b/src/arch/x86_64/interrupt_controller.rs
+--- a/src/arch/x86_64/interrupt_controller.rs
++++ b/src/arch/x86_64/interrupt_controller.rs
+@@ -336,7 +336,7 @@ pub const MSI_VECTOR_BASE: u8 = 0xc0;
+ /// could report 256. It bounds [`is_device_vector`] and [`initialize_io_apic`]'s mask loop, and
+ /// keeps [`gsi_vector`]'s base plus index inside the band, the claim
+ /// `proofs::an_owned_gsi_routes_inside_the_io_apic_band` checks.
+-const MAXIMUM_REDIRECTION_ENTRIES: u32 = (MSI_VECTOR_BASE - GSI_VECTOR_BASE) as u32;
++const MAXIMUM_REDIRECTION_ENTRIES: u32 = (MSI_VECTOR_BASE - GSI_VECTOR_BASE) as u32 + 1;
+ 
+ /// How many MSI vectors are handed out, as the first offset from [`MSI_VECTOR_BASE`] not yet
+ /// handed out. Only [`alloc_msi_vector`] raises it, under [`MSI_GRANTS`], and only once the vector's

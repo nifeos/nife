@@ -13,6 +13,7 @@
 
 here="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
 root="$(dirname "$here")"
+. "$here/live-process.sh"
 me="$(basename "$0")"
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/preflight-arm-check-selftest.XXXXXX")" || exit 1
 trap 'rm -rf "$tmp"' EXIT
@@ -225,7 +226,7 @@ rc=$?
 # Only this run's own processes are looked at: the stub lint wrote its pid and its child's to a file.
 [ -s "$tmp/slow/pids" ] || { echo "$me: the slow lint did not run" >&2; fail=1; }
 for pid in $(cat "$tmp/slow/pids" 2>/dev/null); do
-	if kill -0 "$pid" 2>/dev/null; then echo "$me: a lint past its bound left process $pid behind" >&2; kill -9 "$pid" 2>/dev/null; fail=1; fi
+	if process_is_live_after 5 "$pid"; then echo "$me: a lint past its bound left process $pid behind" >&2; kill -9 "$pid" 2>/dev/null; fail=1; fi
 done
 if grep -qs STALE-BLOCK "$tmp/slow/work/.git/info/exclude"; then echo "$me: a lint past its bound left its info/exclude block" >&2; fail=1; fi
 [ "$(git -C "$tmp/slow/work" worktree list | wc -l | tr -d " ")" = 1 ] || { echo "$me: a lint past its bound left the stack worktree" >&2; fail=1; }

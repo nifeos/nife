@@ -20,18 +20,12 @@ left-hand number is the whole milestone in one integer. 58 is `0x3a`, the vector
 part based at global interrupt 200 is routed to; **2 is the NMI**, which is where GSI 210 went
 before, because `0x30 + 210` is `0x102` and a `u8` keeps the low byte.
 
-**This patch stands for the Kani harness too**, `proofs::an_owned_gsi_routes_inside_the_io_apic_band`,
-which it also turns red. Attested on cordoba, 2026-09-16, x86_64 Linux, `script/verify --only
-kernel`: 3 of 4 harnesses SUCCESSFUL and that one FAILED, on **both** assertions inside its `if let`
-(the band one and the `is_device_vector` agreement one; `interrupt_controller.rs:1164` and `interrupt_controller.rs:1168` at the
-revision measured, and the messages rather than the numbers are what to grep for). Without the patch
-the same command is 4 of 4 SUCCESSFUL with 131 checks on that harness. That harness records
-`attested` rather than `replayable` and points here, because a
-`#[kani::proof]` compiles for the HOST and `kernel/src/arch/mod.rs` selects its subtree by
-`#[cfg(target_arch)]`, so a `replayable` record on an x86_64 harness turns `--sweep kernel` red
-on every machine in this project but cordoba. A kernel test names its architecture and boots
-QEMU, which is why the replayable half of milestone 308's evidence is this one. See
-`script/falsifications`' BUGS, where the same constraint is recorded from the sweep's side.
+**The same defect turns the Kani harness red too**, `proofs::an_owned_gsi_routes_inside_the_io_apic_band`,
+on both assertions inside its `if let` (the band one and the `is_device_vector` agreement one; the
+messages are what to grep for). That harness has its own replayable record and its own patch,
+`falsifications/arch.x86_64.interrupt_controller.proofs.an_owned_gsi_routes_inside_the_io_apic_band.patch`,
+cut from the crate the way crate-workflows' engine reads it. This patch is the boot test's, and
+stays from the repository root.
 
 **What this record does not cover**, and it is the limitation the milestone itself is about:
 no machine here has a second IO APIC, so the numbers above are a synthetic base and entry

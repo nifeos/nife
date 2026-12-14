@@ -749,12 +749,6 @@ for c in $crates; do
     desc="$(printf '%s\n' "$CRATES" | awk -F'\t' -v c="$c" '$1 == c { print $3 }')"
     home="$(printf '%s\n' "$KANI_HOMES" | awk -F'\t' -v c="${c%%::*}" '$1 == c { print $2 }')"
     case "$c" in
-        kernel) extra="-Z unstable-options --ignore-global-asm -Z stubbing" ;;
-        # The bookkeeping harness stubs the zone parse (`#[kani::stub]`), which needs the flag on the
-        # command line; the crate-level Cargo.toml setting did not reach this path in CI.
-        domain_name_resolution_contract) extra="-Z stubbing" ;;
-        # Two of the `parse` totality harnesses stub a function (`#[kani::stub]`).
-        globally_unique_id_partition_table) extra="-Z stubbing" ;;
         # `components` is many `[[bin]]` targets and one package, so a bare `cargo kani -p components`
         # compiles all of them. Kani refuses every `#![no_std]` crate root that does not mention it
         # ("Failed to detect Kani functions"), so that run fails on the first binary carrying no
@@ -800,9 +794,12 @@ for c in $crates; do
     apart="$(printf '%s\n' "$KANI_APART" | awk -F'\t' -v c="$c" '$1 == c { print $2 }')"
     case " $* " in *" --harness "*) apart="" ;; esac
     if [ -n "$apart" ]; then
-        # Both passes and the listing keep the row's own flags (`-Z stubbing` for a row whose
-        # harness uses `#[kani::stub]`; without it the crate does not compile under Kani). Flags that
-        # select targets would fight `--exact`, so a row with those cannot be split.
+        # The passes run from the package directory (`home`), where Kani reads the manifest's
+        # `[package.metadata.kani]` (`-Z stubbing` for a row whose harness uses `#[kani::stub]`), so
+        # they carry no flag of their own. The listing is given the manifest's `unstable` keys as `-Z`
+        # flags below, because `kani list` does not read the table; it carries only `unstable`, so a
+        # row whose manifest sets `flags` cannot yet be held apart. Flags that select targets would
+        # fight `--exact`, so a row with those cannot be split.
         case " $extra " in *" --harness "*|*" --bin "*|*" --lib "*)
             echo "script/verify: KANI_APART cannot split $c, whose flags select targets: $extra" >&2
             exit 2 ;;
@@ -812,8 +809,23 @@ for c in $crates; do
         # writes kani-list.json there.
         dir="$(cargo metadata --no-deps --format-version 1 \
             | python3 -c 'import json, os, sys; m = json.load(sys.stdin); print(next(os.path.dirname(p["manifest_path"]) for p in m["packages"] if p["name"] == sys.argv[1]))' "$c")"
+        # `cargo kani list` does not read the manifest's `[package.metadata.kani]`, which the real runs
+        # do (they run from the package directory), so the listing is given the table's unstable
+        # features here: one `-Z <key>` for each key under `unstable` whose value is true, in key
+        # order. The manifest stays the one source of the flag; a manifest with no such table adds
+        # nothing. Without it a row whose harnesses use `#[kani::stub]` fails to compile to be listed.
+        # It does not read the table's `flags` (the kernel's `--ignore-global-asm`); no row in
+        # `KANI_APART` has them today, and a row that did would fail its listing loudly.
+        listing_flags="$(python3 -c '
+import sys, tomllib
+try:
+    table = tomllib.load(open(sys.argv[1] + "/Cargo.toml", "rb"))["package"]["metadata"]["kani"]["unstable"]
+except (OSError, KeyError, ValueError):
+    table = {}
+print(" ".join("-Z " + key for key, on in table.items() if on is True))
+' "$dir")"
         # shellcheck disable=SC2086
-        (cd "$dir" && kani list $extra --format json >/dev/null) || exit 1
+        (cd "$dir" && kani list $extra $listing_flags --format json >/dev/null) || exit 1
         rest="$(python3 - "$dir/kani-list.json" "$apart" <<'PY'
 import json, sys
 listed = json.load(open(sys.argv[1]))["standard-harnesses"]

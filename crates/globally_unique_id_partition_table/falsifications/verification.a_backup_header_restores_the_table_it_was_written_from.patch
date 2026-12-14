@@ -6,10 +6,9 @@ header is lost would be restored from a backup that names the wrong array.
 
 Expected to fail: the harness's assertion that the backup's array lies after the last usable block,
 on any disk large enough to hold the table: the array named is the primary's, at block 2.
-diff --git a/crates/globally_unique_id_partition_table/src/table.rs b/crates/globally_unique_id_partition_table/src/table.rs
-index 0e923df03..05ff5f500 100644
---- a/crates/globally_unique_id_partition_table/src/table.rs
-+++ b/crates/globally_unique_id_partition_table/src/table.rs
+diff --git a/src/table.rs b/src/table.rs
+--- a/src/table.rs
++++ b/src/table.rs
 @@ -509,7 +509,6 @@ impl<'a> PartitionTable<'a> {
          Header {
              my_logical_block_address: self.header.alternate_logical_block_address,

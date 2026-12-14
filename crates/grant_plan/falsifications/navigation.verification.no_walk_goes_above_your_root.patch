@@ -4,10 +4,10 @@ The defect: a `..` at the root is skipped instead of refused, so a walk that pas
 
 Expected to fail: the harness's `assert_eq!(result, Err(PathError::AtYourRoot))`.
 
-diff --git a/crates/grant_plan/src/navigation.rs b/crates/grant_plan/src/navigation.rs
---- a/crates/grant_plan/src/navigation.rs
-+++ b/crates/grant_plan/src/navigation.rs
-@@ -492,7 +492,9 @@
+diff --git a/src/navigation.rs b/src/navigation.rs
+--- a/src/navigation.rs
++++ b/src/navigation.rs
+@@ -528,7 +528,9 @@ impl DirectoryPath {
          let mut next = *self;
          for step in steps {
              match step {

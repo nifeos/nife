@@ -15,11 +15,10 @@ One token cannot be both pushed and returned, so the defect is written the only 
 by minting a second token with `unsafe`. That this takes an `unsafe` block a reviewer has to sign
 is the token doing its job; the harness is still shown to catch the result.
 
-diff --git a/crates/inter_process_communication/src/rendezvous.rs b/crates/inter_process_communication/src/rendezvous.rs
-index 4f624bd4b5..f994cb755a 100644
---- a/crates/inter_process_communication/src/rendezvous.rs
-+++ b/crates/inter_process_communication/src/rendezvous.rs
-@@ -608,6 +608,8 @@ impl<T: Arrival> Rendezvous<T> {
+diff --git a/src/rendezvous.rs b/src/rendezvous.rs
+--- a/src/rendezvous.rs
++++ b/src/rendezvous.rs
+@@ -559,6 +559,8 @@ impl<T: Arrival> Rendezvous<T> {
              self.pending -= 1;
              ReceiveVerdict::Signal(me)
          } else if let Some(sender) = self.take_sender() {

@@ -6,10 +6,9 @@ grant after the table said it did.
 Expected to fail: `assert_eq!(after, Some(at))` on `Control::Granted`, in a run of one message that
 carries a whole zone the stubbed parse accepts.
 
-diff --git a/crates/domain_name_resolution_contract/src/grants.rs b/crates/domain_name_resolution_contract/src/grants.rs
-index e64e5b7c4..be1d95168 100644
---- a/crates/domain_name_resolution_contract/src/grants.rs
-+++ b/crates/domain_name_resolution_contract/src/grants.rs
+diff --git a/src/grants.rs b/src/grants.rs
+--- a/src/grants.rs
++++ b/src/grants.rs
 @@ -270,7 +270,6 @@ impl Grants {
          match zone {
              Some(zone) => {

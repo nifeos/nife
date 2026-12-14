@@ -11,6 +11,7 @@
 
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
+. "$here/live-process.sh"
 sup="$here/continuous-fuzz.sh"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -395,16 +396,10 @@ stop_check_clean() { # NAME
     [ "$stop_rc" -eq 0 ] || fail "$1: exit $stop_rc, wanted 0 ($(cat "$stop/journal"))"
     [ ! -e "$stop/fuzz/state/windows.tsv" ] || fail "$1: a window row was written: $(cat "$stop/fuzz/state/windows.tsv")"
     ls "$stop/fuzz/state/held"/* >/dev/null 2>&1 && fail "$1: a log was held"
-    # A process that was signaled answers `kill -0` until it has exited and been reaped, which on a
-    # loaded host can come after the supervisor's own exit. Give it a few seconds to go; a stub
-    # still there after that is a leak.
+    # A signaled process can take a few seconds to exit on a loaded host, so it gets 5 s. One that
+    # has exited and waits for a late-reaping subreaper is not live (helpers/live-process.sh).
     stub_pid="$(cat "$stop/cargo-pid")"
-    waited=0
-    while kill -0 "$stub_pid" 2>/dev/null && [ "$waited" -lt 10 ]; do
-        sleep 0.5
-        waited=$((waited + 1))
-    done
-    ! kill -0 "$stub_pid" 2>/dev/null || fail "$1: the stub build outlived the supervisor by more than 5 s"
+    ! process_is_live_after 5 "$stub_pid" || fail "$1: the stub build outlived the supervisor by more than 5 s"
     want "$1 seed kept" "$(cat "$stop/fuzz/state/next-0")" "10000000000"
 }
 

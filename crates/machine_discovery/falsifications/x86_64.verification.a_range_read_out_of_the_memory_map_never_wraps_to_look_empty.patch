@@ -15,10 +15,10 @@ into rung two.
 
 Expected to fail: `assert!(e.end() >= e.addr)`.
 
-diff --git a/crates/machine_discovery/src/x86_64.rs b/crates/machine_discovery/src/x86_64.rs
---- a/crates/machine_discovery/src/x86_64.rs
-+++ b/crates/machine_discovery/src/x86_64.rs
-@@ -217,7 +217,7 @@ impl MemoryEntry {
+diff --git a/src/x86_64.rs b/src/x86_64.rs
+--- a/src/x86_64.rs
++++ b/src/x86_64.rs
+@@ -181,7 +181,7 @@ impl MemoryEntry {
      /// One past the last byte, saturating rather than wrapping so a malformed entry claiming a size
      /// near `u64::MAX` cannot make a range look empty.
      pub const fn end(&self) -> u64 {

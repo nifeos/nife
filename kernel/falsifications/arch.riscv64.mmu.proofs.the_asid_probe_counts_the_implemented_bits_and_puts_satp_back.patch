@@ -1,0 +1,25 @@
+Falsifies `kernel::arch::riscv64::mmu::proofs::the_asid_probe_counts_the_implemented_bits_and_puts_satp_back`.
+
+The defect shifts the probe's readback by `SATP_ASID_SHIFT - 1` in place of `SATP_ASID_SHIFT`, so
+it counts one bit of the PPN's top in the tag's place and drops the tag's top bit. The count is
+wrong by the bit that moved in or out, and an overcount would let two address spaces share a tag
+without a flush.
+
+Expected to fail: the harness's "the probe miscounted".
+
+Needs the patched Kani (built by `script/verify-riscv64 --build-only`) and a replay with `--architecture riscv64`.
+
+Architecture: riscv64
+
+diff --git a/src/arch/riscv64/mmu.rs b/src/arch/riscv64/mmu.rs
+--- a/src/arch/riscv64/mmu.rs
++++ b/src/arch/riscv64/mmu.rs
+@@ -370,7 +370,7 @@ fn probe_asid_bits() -> usize {
+     // SAFETY: `original` is the value the hardware was walking a moment ago.
+     unsafe { instructions::write_satp(original) };
+     instructions::sfence_vma_all();
+-    let implemented = (readback >> SATP_ASID_SHIFT) & ((1 << SATP_ASID_WIDTH) - 1);
++    let implemented = (readback >> (SATP_ASID_SHIFT - 1)) & ((1 << SATP_ASID_WIDTH) - 1);
+     // WARL bits need not be contiguous, so count them rather than assume a low-bit mask.
+     implemented.count_ones() as usize
+ }

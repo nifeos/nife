@@ -245,11 +245,8 @@ mod proofs {
     ///
     /// [`initialize`] closes FP, SVE and SME; [`enable`] and [`disable`] touch `FPEN` alone.
     ///
-    /// Falsification: attested 2026-09-25. On patagonia (aarch64 host), three times and one edit at
-    /// a time: `initialize`'s mask without `ZEN_AND_SMEN`, `enable` writing `FPEN >> 1` (half the
-    /// field), and `disable` clearing `FPEN | ZEN_AND_SMEN`. Each turns this red. `attested` rather
-    /// than `replayable` for the reason `script/falsifications` gives for every
-    /// architecture-specific harness.
+    /// Falsification: replayable `falsifications/arch.aarch64.fp.proofs.every_cpacr_edit_changes_exactly_the_field_it_names.patch`
+    /// An aarch64 host replays it; its patch declares `Architecture: aarch64`, and any other host reports it hostless.
     #[kani::proof]
     #[kani::stub(super::super::instructions::read_cpacr, read_cpacr_model)]
     #[kani::stub(

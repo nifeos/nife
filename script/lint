@@ -200,6 +200,9 @@ done
 # (the tree's gates stop depending on the fleet tooling), provisional): a throwaway repository, the
 # real hook, stubbed gates and a `gh` that fails if called. helpers/pre-push-selftest.sh says more.
 helpers/pre-push-selftest.sh >/dev/null
+# A process that has exited and waits to be reaped is not one left running (#4886); five
+# selftests ask helpers/live-process.sh. helpers/live-process-selftest.sh says more.
+helpers/live-process-selftest.sh >/dev/null
 # The hook's lint skip, proved at the hook: a marker skips a run it saw pass, every changed input
 # runs again, and every failure to key or record lands on a run (no cargo; the stubs are shells).
 # helpers/pre-push-lint-cache-selftest.sh says more.
@@ -3296,6 +3299,18 @@ echo "==> every Kani harness carries a falsification record"
 # first: a green `--check` looks the same whether the ratchet works or matches nothing.
 "$(dirname "$0")/falsifications" --selftest
 "$(dirname "$0")/falsifications" --check
+#    **The Kani records are read a second time by crate-workflows' falsification engine**
+#    (nifeos/record#609, F5), package by package: a record names its patch from its crate, every
+#    harness carries a record, and each patch applies with no offset and no fuzz
+#    (`--exact-patches`). The package list is derived (`--kani-manifests`), never written here.
+for manifest in $("$(dirname "$0")/falsifications" --kani-manifests); do
+	python3 "$(dirname "$0")/../vendor/crate-workflows/helpers/falsify.py" --check --exact-patches \
+		--manifest-path "$manifest" >/dev/null || {
+		python3 "$(dirname "$0")/../vendor/crate-workflows/helpers/falsify.py" --check --exact-patches \
+			--manifest-path "$manifest"
+		exit 1
+	}
+done
 
 #    **And the stranger test's run record, for the same reason and with the same split**
 #    (milestone 117, 2026-08-18). `script/stranger-test --due` is the tripwire and lives in its own

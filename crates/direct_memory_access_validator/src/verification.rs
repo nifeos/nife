@@ -17,7 +17,7 @@ const Q: usize = QUEUE_ENTRIES as usize;
 /// overflow and `base <= physical_address` and `physical_address + len <= base + size`. This is the arithmetic the
 /// whole boundary rests on, quantified over all 2^256 input combinations at once, and it also
 /// proves totality (the hardened checked adds never panic on any input).
-/// Falsification: replayable `crates/direct_memory_access_validator/falsifications/verification.in_region_is_sound.patch`
+/// Falsification: replayable `falsifications/verification.in_region_is_sound.patch`
 #[kani::proof]
 fn in_region_is_sound() {
     let base: u64 = kani::any();
@@ -57,7 +57,7 @@ fn in_region_is_sound() {
 /// the device-readable TX shape are both covered) and every region, if [`is_descriptor_allowed`]
 /// accepts it then it carries no indirect flag and its whole buffer is in-region. This is the
 /// per-descriptor core of the walk, isolated so it is proved without any loop.
-/// Falsification: replayable `crates/direct_memory_access_validator/falsifications/verification.an_accepted_descriptor_is_confined.patch`
+/// Falsification: replayable `falsifications/verification.an_accepted_descriptor_is_confined.patch`
 #[kani::proof]
 fn an_accepted_descriptor_is_confined() {
     let base: u64 = kani::any();
@@ -239,7 +239,7 @@ fn walk(mem: &ChainMem, head: u16) -> bool {
 /// indirect descriptors, any chain the queue can hold, and no access past the table. One head loses
 /// no coverage, because the outer loop only repeats it per head, bounded by
 /// [`an_oversized_batch_is_refused`]. See `nifeos/record:notes/dma/validator.md`.
-/// Falsification: replayable `crates/direct_memory_access_validator/falsifications/verification.validate_and_shadow_confines_every_chain.patch`
+/// Falsification: replayable `falsifications/verification.validate_and_shadow_confines_every_chain.patch`
 #[kani::proof]
 #[kani::unwind(10)]
 fn validate_and_shadow_confines_every_chain() {
@@ -258,7 +258,7 @@ fn validate_and_shadow_confines_every_chain() {
 /// [`validate_and_shadow`] returns false having read and written nothing: the memory closures
 /// panic if called, so reaching one is a proof failure. This is the outer-loop bound the
 /// single-head main theorem factors out.
-/// Falsification: replayable `crates/direct_memory_access_validator/falsifications/verification.an_oversized_batch_is_refused.patch`
+/// Falsification: replayable `falsifications/verification.an_oversized_batch_is_refused.patch`
 #[kani::proof]
 fn an_oversized_batch_is_refused() {
     let from: u16 = kani::any();
@@ -289,7 +289,7 @@ fn an_oversized_batch_is_refused() {
 /// copy is aimed at an arbitrary address, and what the device reads from the shadow is unchanged.
 /// It cannot see the crate's `BUGS`, a device reading the shadow between the two `write64`s of one
 /// descriptor: the model has no concurrent reader. See `nifeos/record:notes/dma/validator.md`.
-/// Falsification: replayable `crates/direct_memory_access_validator/falsifications/verification.a_descriptor_mutated_after_validation_cannot_reach_the_device.patch`
+/// Falsification: replayable `falsifications/verification.a_descriptor_mutated_after_validation_cannot_reach_the_device.patch`
 #[kani::proof]
 #[kani::unwind(10)]
 fn a_descriptor_mutated_after_validation_cannot_reach_the_device() {
@@ -349,7 +349,7 @@ const OUTER_SIZE: u64 = 0x1000;
 /// a `qsize`-entry table. `#[kani::unwind(11)]` is one more than the walk can need, so Kani proves
 /// termination: a hostile `avail.idx` cannot hold the `DEVICES` lock with interrupts masked. See
 /// `nifeos/record:notes/dma/validator.md`.
-/// Falsification: replayable `crates/direct_memory_access_validator/falsifications/verification.the_outer_walk_stays_inside_the_rings_and_terminates.patch`
+/// Falsification: replayable `falsifications/verification.the_outer_walk_stays_inside_the_rings_and_terminates.patch`
 #[kani::proof]
 #[kani::unwind(11)]
 fn the_outer_walk_stays_inside_the_rings_and_terminates() {
@@ -463,7 +463,7 @@ fn the_outer_walk_stays_inside_the_rings_and_terminates() {
 /// in both the driver region and the shadow, so validating one queue never reads or writes
 /// another's rings. For any two distinct in-range queues, the lower queue's whole ring area ends
 /// before the higher queue's block begins, and a queue's ring area fits inside its own block.
-/// Falsification: replayable `crates/direct_memory_access_validator/falsifications/verification.distinct_queues_occupy_disjoint_blocks.patch`
+/// Falsification: replayable `falsifications/verification.distinct_queues_occupy_disjoint_blocks.patch`
 #[kani::proof]
 fn distinct_queues_occupy_disjoint_blocks() {
     let q1: u16 = kani::any();

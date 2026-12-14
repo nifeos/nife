@@ -5,12 +5,15 @@ the start of the era-0 window.
 
 Expected to fail: the harness's `assert_eq!(encoded.is_some(), secs <= MAXIMUM_UNIX_SECONDS && ..)` at `secs == MAXIMUM_UNIX_SECONDS + 1`.
 
-diff --git a/crates/network_time_protocol/src/lib.rs b/crates/network_time_protocol/src/lib.rs
-index 209f6bae5..2c0746497 100644
---- a/crates/network_time_protocol/src/lib.rs
-+++ b/crates/network_time_protocol/src/lib.rs
-@@ -302,3 +302,3 @@ impl Timestamp {
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -192,7 +192,7 @@ impl Timestamp {
+     /// conversion is only ever the identity's inverse inside the window, so outside it we return
+     /// nothing instead of a value that would decode to a date 136 years off.
      pub const fn from_unix(seconds: u64, nanoseconds: u32) -> Option<Timestamp> {
 -        if nanoseconds as u64 >= NANOSECONDS_PER_SECOND || seconds > MAXIMUM_UNIX_SECONDS {
 +        if nanoseconds as u64 >= NANOSECONDS_PER_SECOND || seconds > MAXIMUM_UNIX_SECONDS + 1 {
              return None;
+         }
+         // Wrapping is correct and intended here: for secs in range, the sum exceeds 2^32 exactly

@@ -9,10 +9,10 @@ base, address and length at once.
 
 Expected to fail: `assert!(offset + len <= N as u64)`, or the slice index inside `read`.
 
-diff --git a/crates/machine_discovery/src/acpi/region.rs b/crates/machine_discovery/src/acpi/region.rs
---- a/crates/machine_discovery/src/acpi/region.rs
-+++ b/crates/machine_discovery/src/acpi/region.rs
-@@ -123,7 +123,7 @@
+diff --git a/src/acpi/region.rs b/src/acpi/region.rs
+--- a/src/acpi/region.rs
++++ b/src/acpi/region.rs
+@@ -125,7 +125,7 @@ impl<'a> DirectMapRegion<'a> {
              .checked_sub(self.first)
              .ok_or(RegionError::OutsideRegion)?;
          let offset_end = end - self.first;

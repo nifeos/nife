@@ -6,11 +6,10 @@ starter never confined.
 
 Expected to fail: the harness's `assert!(h.data_plane_physical_address.is_multiple_of(PAGE_BYTES))`.
 
-diff --git a/crates/driver_process_contract/src/virtual_io.rs b/crates/driver_process_contract/src/virtual_io.rs
-index 88bb5b174..d2caedef6 100644
---- a/crates/driver_process_contract/src/virtual_io.rs
-+++ b/crates/driver_process_contract/src/virtual_io.rs
-@@ -471,8 +471,7 @@ impl HandOff {
+diff --git a/src/virtual_io.rs b/src/virtual_io.rs
+--- a/src/virtual_io.rs
++++ b/src/virtual_io.rs
+@@ -547,8 +547,7 @@ impl HandOff {
              && inside(interrupt_status)
              && (notify_off_multiplier == 0
                  || (notify_off_multiplier.is_power_of_two() && notify_off_multiplier >= 2))

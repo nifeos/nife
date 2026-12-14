@@ -10,11 +10,15 @@ Expected to fail: the harness's `assert!(next <= now + period)`, for any `now` w
 from `prev` is not a multiple of the period, where the answer overshoots by `r` and a scheduler
 that fell behind drifts further behind on every pass.
 
-diff --git a/crates/periodic_deadline/src/lib.rs b/crates/periodic_deadline/src/lib.rs
---- a/crates/periodic_deadline/src/lib.rs
-+++ b/crates/periodic_deadline/src/lib.rs
-@@ -454,3 +454,3 @@ pub const fn next_after(prev: u64, period: u64, now: u64) -> u64 {
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -60,7 +60,7 @@ pub const fn next_after(prev: u64, period: u64, now: u64) -> u64 {
+     // (notes/periodic-deadline-proofs.md).
+     // `now >= first > prev`, so the subtraction cannot wrap, and `r < period`, so `now - r` cannot.
      let r = (now - prev) % period;
 -    (now - r).saturating_add(period)
 +    (now + r).saturating_add(period)
  }
+ 
+ // Machine-checked proofs (Kani). Behind `#[cfg(kani)]`, so an ordinary build or test never sees

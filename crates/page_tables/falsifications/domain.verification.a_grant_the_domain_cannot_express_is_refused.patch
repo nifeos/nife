@@ -15,10 +15,10 @@ smallest being `base = 2^64 - 4096` with `size = 4096`.
 The alignment guard above it is broken by the `an_enumerated_page_lies_inside_the_grant` record
 instead.
 
-diff --git a/crates/page_tables/src/domain.rs b/crates/page_tables/src/domain.rs
---- a/crates/page_tables/src/domain.rs
-+++ b/crates/page_tables/src/domain.rs
-@@ -71,9 +71,6 @@ pub fn grant_pages(r: DirectMemoryAccessRegion) -> Result<u64, MapError> {
+diff --git a/src/domain.rs b/src/domain.rs
+--- a/src/domain.rs
++++ b/src/domain.rs
+@@ -50,9 +50,6 @@ pub fn grant_pages(r: DirectMemoryAccessRegion) -> Result<u64, MapError> {
      if !r.base.is_multiple_of(PAGE_SIZE) {
          return Err(MapError::Misaligned);
      }

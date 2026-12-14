@@ -17,10 +17,10 @@ function in `lib.rs`, and DECISIONS §19 has each ISA state the property itself.
 `aarch64` and `sv39` records break the same function in two other ways; the three
 patches are not copies.
 
-diff --git a/crates/page_tables/src/page_format.rs b/crates/page_tables/src/page_format.rs
---- a/crates/page_tables/src/page_format.rs
-+++ b/crates/page_tables/src/page_format.rs
-@@ -44,7 +44,7 @@
+diff --git a/src/page_format.rs b/src/page_format.rs
+--- a/src/page_format.rs
++++ b/src/page_format.rs
+@@ -46,7 +46,7 @@ pub enum Half {
  /// assert_eq!(PAGE_SIZE, 4096);
  /// ```
  pub fn is_user_page_virtual_address<F: PageFormat>(virtual_address: u64) -> bool {

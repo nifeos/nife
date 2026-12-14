@@ -5,11 +5,15 @@ base the kernel could never have produced is accepted and the process aims its r
 
 Expected to fail: the harness's alignment assertion, on any odd base.
 
-diff --git a/crates/driver_process_contract/src/e1000e.rs b/crates/driver_process_contract/src/e1000e.rs
---- a/crates/driver_process_contract/src/e1000e.rs
-+++ b/crates/driver_process_contract/src/e1000e.rs
-@@ -113,3 +113,3 @@ impl Handoff {
+diff --git a/src/e1000e.rs b/src/e1000e.rs
+--- a/src/e1000e.rs
++++ b/src/e1000e.rs
+@@ -163,7 +163,7 @@ impl Handoff {
+     ///
+     /// Name: provisional. No ruling covers it.
      pub fn unpack(arg0: u64, arg1: u64) -> Option<Handoff> {
 -        if arg0 & 0xffff != ROLE_TAG || arg1 == 0 || !arg1.is_multiple_of(PAGE_BYTES) {
 +        if arg0 & 0xffff != ROLE_TAG || arg1 == 0 {
              return None;
+         }
+         let b = (arg0 >> 16).to_le_bytes();

@@ -18,9 +18,9 @@ realistic geometries whose tokens are far shorter than the worst case.
 Expected to fail: the bounds check inside `encode`'s `put` closure, on a base near
 `u64::MAX` with three ten-digit fields.
 
-diff --git a/crates/machine_discovery/src/framebuffer.rs b/crates/machine_discovery/src/framebuffer.rs
---- a/crates/machine_discovery/src/framebuffer.rs
-+++ b/crates/machine_discovery/src/framebuffer.rs
+diff --git a/src/framebuffer.rs b/src/framebuffer.rs
+--- a/src/framebuffer.rs
++++ b/src/framebuffer.rs
 @@ -87,7 +87,7 @@ impl Framebuffer {
      /// of the old 64 unnoticed, and one byte of headroom is a trap for whoever adds a field.
      ///

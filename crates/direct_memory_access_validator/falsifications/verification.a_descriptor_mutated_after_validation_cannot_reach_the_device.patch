@@ -24,10 +24,9 @@ sees a double fetch.
 What it does not reach: the crate's `BUGS` entry, a device reading the shadow between the two
 `write64`s of one descriptor. Nothing here models a concurrent reader.
 
-diff --git a/crates/direct_memory_access_validator/src/lib.rs b/crates/direct_memory_access_validator/src/lib.rs
-index bb71bac08..5461a9f9f 100644
---- a/crates/direct_memory_access_validator/src/lib.rs
-+++ b/crates/direct_memory_access_validator/src/lib.rs
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
 @@ -272,8 +272,8 @@ fn shadow_one_head(
          // Copy the validated descriptor into the shadow, byte-for-byte. From here the device reads
          // this, not the driver's copy.

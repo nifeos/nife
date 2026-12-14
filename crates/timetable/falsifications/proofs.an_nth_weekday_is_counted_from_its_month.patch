@@ -4,11 +4,10 @@ The defect: the week of the month is counted from day 0, so the 7th, 14th, 21st 
 
 Expected to fail: the `assert_eq!` against counting, at `dom == 7` for `n == 1`.
 
-diff --git a/crates/timetable/src/recurrence.rs b/crates/timetable/src/recurrence.rs
-index e0cdeb116..9386eaa22 100644
---- a/crates/timetable/src/recurrence.rs
-+++ b/crates/timetable/src/recurrence.rs
-@@ -201,7 +201,7 @@ pub fn month_day_matches(on: MonthDay, dom: u8, dow: u8, month_len: u8) -> bool
+diff --git a/src/recurrence.rs b/src/recurrence.rs
+--- a/src/recurrence.rs
++++ b/src/recurrence.rs
+@@ -217,7 +217,7 @@ pub(crate) fn month_day_matches(on: MonthDay, dom: u8, dow: u8, month_len: u8) -
          MonthDay::Nth(n, want) => {
              dow == want
                  && if n > 0 {

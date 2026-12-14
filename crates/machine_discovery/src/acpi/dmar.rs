@@ -725,7 +725,7 @@ mod verification {
     /// table over. Stated twice because the two walks are separate encodings: a one-byte length of
     /// at least two against a `u16` length of at least four. `len < 2` copied from the MADT lets a
     /// four-byte header claiming two re-read its own first half forever.
-    /// Falsification: replayable `crates/machine_discovery/falsifications/acpi.dmar.verification.the_dmar_walk_terminates_and_stays_inside_the_body.patch`
+    /// Falsification: replayable `falsifications/acpi.dmar.verification.the_dmar_walk_terminates_and_stays_inside_the_body.patch`
     #[kani::proof]
     #[kani::unwind(12)]
     fn the_dmar_walk_terminates_and_stays_inside_the_body() {
@@ -746,7 +746,7 @@ mod verification {
     /// byte. `kernel/src/arch/x86_64/machine.rs` calls [`parse_dmar`] directly on firmware bytes,
     /// and QEMU always writes 38, so no table a test copies reaches the edge. Milestone 319 records
     /// the defect this found.
-    /// Falsification: replayable `crates/machine_discovery/falsifications/acpi.dmar.verification.the_dmar_fixed_part_decodes_without_arithmetic_overflow.patch`
+    /// Falsification: replayable `falsifications/acpi.dmar.verification.the_dmar_fixed_part_decodes_without_arithmetic_overflow.patch`
     #[kani::proof]
     fn the_dmar_fixed_part_decodes_without_arithmetic_overflow() {
         let body: [u8; N] = kani::any();

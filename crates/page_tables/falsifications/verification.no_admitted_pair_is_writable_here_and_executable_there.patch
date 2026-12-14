@@ -14,11 +14,10 @@ Replayed on 2026-10-31 (UTC) with `cargo kani --harness
 no_admitted_pair_is_writable_here_and_executable_there` in `crates/page_tables`: one failure at that
 assertion. The host test `only_writable_beside_executable_makes_the_pair` fails under it too.
 
-diff --git a/crates/page_tables/src/flags.rs b/crates/page_tables/src/flags.rs
-index 66104f9f4..9ca9fcea6 100644
---- a/crates/page_tables/src/flags.rs
-+++ b/crates/page_tables/src/flags.rs
-@@ -183,7 +183,7 @@ impl Flags {
+diff --git a/src/flags.rs b/src/flags.rs
+--- a/src/flags.rs
++++ b/src/flags.rs
+@@ -215,7 +215,7 @@ impl Flags {
      pub const fn makes_writable_executable_pair(self, other: Flags) -> bool {
          let self_executable = self.is_user_executable() || self.is_kernel_executable();
          let other_executable = other.is_user_executable() || other.is_kernel_executable();

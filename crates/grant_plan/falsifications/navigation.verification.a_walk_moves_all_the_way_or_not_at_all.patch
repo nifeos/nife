@@ -4,10 +4,10 @@ The defect: a walk refused for a name that is not one keeps the steps it took be
 
 Expected to fail: the harness's `assert!(is_same_position(&here, &before))` on a refused walk.
 
-diff --git a/crates/grant_plan/src/navigation.rs b/crates/grant_plan/src/navigation.rs
---- a/crates/grant_plan/src/navigation.rs
-+++ b/crates/grant_plan/src/navigation.rs
-@@ -493,7 +493,14 @@
+diff --git a/src/navigation.rs b/src/navigation.rs
+--- a/src/navigation.rs
++++ b/src/navigation.rs
+@@ -529,7 +529,14 @@ impl DirectoryPath {
          for step in steps {
              match step {
                  Step::Up => next.ascend()?,

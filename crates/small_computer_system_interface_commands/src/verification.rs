@@ -15,7 +15,7 @@ fn reply<const N: usize>() -> ([u8; N], usize) {
     (bytes, length)
 }
 
-/// Falsification: replayable `crates/small_computer_system_interface_commands/falsifications/verification.inquiry_parse_is_total_and_reads_each_field_from_its_offset.patch`
+/// Falsification: replayable `falsifications/verification.inquiry_parse_is_total_and_reads_each_field_from_its_offset.patch`
 /// The standard `INQUIRY` parse never panics on any reply up to 40 bytes, accepts exactly the
 /// replies of 36 bytes or more, and reads the qualifier, type, `RMB` bit, version, response data
 /// format, additional length and the three identification strings from their `SPC-4` offsets.
@@ -50,7 +50,7 @@ fn inquiry_parse_is_total_and_reads_each_field_from_its_offset() {
     }
 }
 
-/// Falsification: replayable `crates/small_computer_system_interface_commands/falsifications/verification.read_capacity_10_parse_is_total_and_sends_the_sentinel_to_read_capacity_16.patch`
+/// Falsification: replayable `falsifications/verification.read_capacity_10_parse_is_total_and_sends_the_sentinel_to_read_capacity_16.patch`
 /// The `READ CAPACITY (10)` parse never panics on any reply up to 10 bytes. It accepts exactly the
 /// replies of 8 bytes or more whose block length (bytes 4 to 7) is not zero. A last address
 /// (bytes 0 to 3) of `0xFFFF_FFFF` answers `NeedsReadCapacity16`, and any other is the capacity,
@@ -90,7 +90,7 @@ fn read_capacity_10_parse_is_total_and_sends_the_sentinel_to_read_capacity_16() 
     }
 }
 
-/// Falsification: replayable `crates/small_computer_system_interface_commands/falsifications/verification.read_capacity_16_parse_is_total_and_its_block_count_never_overflows.patch`
+/// Falsification: replayable `falsifications/verification.read_capacity_16_parse_is_total_and_its_block_count_never_overflows.patch`
 /// The `READ CAPACITY (16)` parse never panics on any reply up to 16 bytes. It accepts exactly the
 /// replies of 12 bytes or more whose block length (bytes 8 to 11) is not zero and whose last
 /// address (bytes 0 to 7) is not `u64::MAX`, reads both big-endian, and its block count is the
@@ -129,7 +129,7 @@ fn read_capacity_16_parse_is_total_and_its_block_count_never_overflows() {
     }
 }
 
-/// Falsification: replayable `crates/small_computer_system_interface_commands/falsifications/verification.sense_parse_is_total_and_reads_each_format_from_its_own_offsets.patch`
+/// Falsification: replayable `falsifications/verification.sense_parse_is_total_and_reads_each_format_from_its_own_offsets.patch`
 /// The sense data parse never panics on any reply up to 20 bytes. It accepts only response codes
 /// `0x70` to `0x73` (bits 6 to 0 of byte 0). Fixed format is accepted exactly when 14 bytes
 /// arrived and the additional sense length (byte 7) covers byte 13, and reads the key from byte 2
@@ -176,7 +176,7 @@ fn sense_parse_is_total_and_reads_each_format_from_its_own_offsets() {
     }
 }
 
-/// Falsification: replayable `crates/small_computer_system_interface_commands/falsifications/verification.mode_parameter_headers_are_total_and_read_write_protect_from_the_device_specific_byte.patch`
+/// Falsification: replayable `falsifications/verification.mode_parameter_headers_are_total_and_read_write_protect_from_the_device_specific_byte.patch`
 /// Both mode parameter header parses never panic on any reply up to 10 bytes. `MODE SENSE (6)`'s
 /// accepts exactly 4 bytes or more with a mode data length (byte 0) of at least 3, and reads
 /// write protect from bit 7 of byte 2. `MODE SENSE (10)`'s accepts exactly 8 bytes or more with a

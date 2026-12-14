@@ -289,7 +289,7 @@ pub const fn was_not_spawned(answer: u64) -> bool {
         || answer == spawn_protocol::SPAWN_TOO_LARGE
         || answer == spawn_protocol::SPAWN_NO_MEMORY
         || answer == spawn_protocol::SPAWN_CHILD_BELOW_ROOT
-        || answer == spawn_protocol::SPAWN_NOT_IN_A_CHILD
+        || spawn_protocol::is_not_in_a_child(answer)
         || spawn_protocol::is_not_passed(answer)
 }
 
@@ -315,6 +315,14 @@ pub const fn spawn_failure_sentence(answer: u64) -> &'static [u8] {
         b"  could not spawn (an isolated child below the namespace root cannot grant a directory)\n"
     } else if answer == spawn_protocol::SPAWN_NOT_IN_A_CHILD {
         b"  could not spawn (an isolated child is not given the console's keyboard or a graphical session)\n"
+    } else if answer == spawn_protocol::SPAWN_INSTALLER_NOT_IN_A_CHILD {
+        b"  could not spawn (an isolated child is not given the installer)\n"
+    } else if answer == spawn_protocol::SPAWN_CATALOG_NOT_IN_A_CHILD {
+        b"  could not spawn (an isolated child is not given the package catalog)\n"
+    } else if answer == spawn_protocol::SPAWN_INDEX_STORE_NOT_IN_A_CHILD {
+        b"  could not spawn (an isolated child is not given the index store)\n"
+    } else if answer == spawn_protocol::SPAWN_ACTIVATION_DIRECTORY_NOT_IN_A_CHILD {
+        b"  could not spawn (an isolated child is not given the activation directory)\n"
     } else if answer == spawn_protocol::SPAWN_CLOCK_NOT_PASSED {
         b"  could not spawn (clock not passed to this child)\n"
     } else if answer == spawn_protocol::SPAWN_DOMAIN_NOT_PASSED {

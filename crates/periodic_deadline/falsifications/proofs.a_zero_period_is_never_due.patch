@@ -10,12 +10,16 @@ Expected to fail: the harness's `assert_eq!(next_after(prev, 0, now), u64::MAX)`
 answer (`prev` is returned when `prev > now`) or on the remainder operation, which Kani reports
 as a division by zero on the path where it is reached.
 
-diff --git a/crates/periodic_deadline/src/lib.rs b/crates/periodic_deadline/src/lib.rs
---- a/crates/periodic_deadline/src/lib.rs
-+++ b/crates/periodic_deadline/src/lib.rs
-@@ -436,5 +436,2 @@ impl<'a> Registry<'a> {
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -48,9 +48,6 @@ pub const NEVER: u64 = u64::MAX;
+ /// assert_eq!(next_after(103, 10, 1_000) % 10, 3);
+ /// ```
  pub const fn next_after(prev: u64, period: u64, now: u64) -> u64 {
 -    if period == 0 {
 -        return NEVER;
 -    }
      let first = prev.saturating_add(period);
+     if first > now {
+         return first;

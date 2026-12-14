@@ -5,12 +5,15 @@ ticks truncate back to 0 ns.
 
 Expected to fail: the harness's `assert_eq!(ticks_to_nanoseconds(nanoseconds_to_ticks(nanos)), nanos)`.
 
-diff --git a/crates/network_time_protocol/src/lib.rs b/crates/network_time_protocol/src/lib.rs
-index 209f6bae5..5bf2f844d 100644
---- a/crates/network_time_protocol/src/lib.rs
-+++ b/crates/network_time_protocol/src/lib.rs
-@@ -416,3 +416,3 @@ const fn nanoseconds_to_ticks(nanos: u32) -> u32 {
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -263,7 +263,7 @@ const fn nanoseconds_to_ticks(nanoseconds: u32) -> u32 {
+ /// decodes to a sub-second a `Duration` will accept, rather than one in 2<sup>31</sup> hostile
+ /// packets producing a nanosecond field of 1e9 for something downstream to trip over.
  const fn ticks_to_nanoseconds(ticks: u32) -> u32 {
 -    let n = ((ticks as u64 * NANOSECONDS_PER_SECOND) + (TICKS_PER_SECOND / 2)) / TICKS_PER_SECOND;
 +    let n = (ticks as u64 * NANOSECONDS_PER_SECOND) / TICKS_PER_SECOND;
      if n >= NANOSECONDS_PER_SECOND {
+         (NANOSECONDS_PER_SECOND - 1) as u32
+     } else {

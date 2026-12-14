@@ -16,6 +16,7 @@
 
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
+. "$here/live-process.sh"
 hook="$here/../.githooks/pre-push"
 me="pre-push-selftest"
 
@@ -212,7 +213,7 @@ os.execvp("sh", ["sh", ".githooks/pre-push", "origin", sys.argv[1]])' "file://$t
 	wait "$pid" 2>/dev/null || status=$?
 	left=
 	for half in "$(cat "$FLEET_DIR/pid.lint")" "$(cat "$FLEET_DIR/pid.pre-push-fleet.sh")"; do
-		if kill -0 "$half" 2>/dev/null; then
+		if process_is_live_after 5 "$half"; then
 			left="$left $half"
 			kill -KILL "$half"
 		fi

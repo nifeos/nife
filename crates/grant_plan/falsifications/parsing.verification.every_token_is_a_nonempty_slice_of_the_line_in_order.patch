@@ -4,10 +4,10 @@ The defect: the tokenizer stores a token even when the scan stopped where it sta
 
 Expected to fail: the harness's `assert!(!t.is_empty())`.
 
-diff --git a/crates/grant_plan/src/parsing.rs b/crates/grant_plan/src/parsing.rs
---- a/crates/grant_plan/src/parsing.rs
-+++ b/crates/grant_plan/src/parsing.rs
-@@ -138,10 +138,8 @@
+diff --git a/src/parsing.rs b/src/parsing.rs
+--- a/src/parsing.rs
++++ b/src/parsing.rs
+@@ -146,10 +146,8 @@ fn split_tokens<'a, 'b>(line: &'a [u8], out: &'b mut [&'a [u8]]) -> (&'b [&'a [u
              c.step(line[i]);
              i += 1;
          }

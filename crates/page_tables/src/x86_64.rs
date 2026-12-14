@@ -920,7 +920,7 @@ mod verification {
     /// is built from, so widening the root mask or moving a field fails here instead of moving the
     /// check with it. A refused root must be one the 51:12 field cannot hold; an accepted one must
     /// read back whole, so a mask that narrowed the root silently fails too.
-    /// Falsification: replayable `crates/page_tables/falsifications/x86_64.verification.no_amd_vi_device_table_entry_sets_a_reserved_bit.patch`
+    /// Falsification: replayable `falsifications/x86_64.verification.no_amd_vi_device_table_entry_sets_a_reserved_bit.patch`
     #[kani::proof]
     fn no_amd_vi_device_table_entry_sets_a_reserved_bit() {
         const ROOT_BITS: u64 = 0x000f_ffff_ffff_f000;
@@ -963,7 +963,7 @@ mod verification {
     }
 
     /// **The walk never indexes past a table** (four levels here).
-    /// Falsification: replayable `crates/page_tables/falsifications/x86_64.verification.index_is_always_in_bounds.patch`
+    /// Falsification: replayable `falsifications/x86_64.verification.index_is_always_in_bounds.patch`
     #[kani::proof]
     fn index_is_always_in_bounds() {
         let virtual_address: u64 = kani::any();
@@ -973,7 +973,7 @@ mod verification {
     }
 
     /// **The four indices and the offset tile the low 48 bits exactly.**
-    /// Falsification: replayable `crates/page_tables/falsifications/x86_64.verification.the_indices_and_offset_tile_the_address.patch`
+    /// Falsification: replayable `falsifications/x86_64.verification.the_indices_and_offset_tile_the_address.patch`
     #[kani::proof]
     fn the_indices_and_offset_tile_the_address() {
         let virtual_address: u64 = kani::any();
@@ -986,7 +986,7 @@ mod verification {
     }
 
     /// **Distinct pages take distinct paths** within the 48-bit VA.
-    /// Falsification: replayable `crates/page_tables/falsifications/x86_64.verification.distinct_pages_take_distinct_paths.patch`
+    /// Falsification: replayable `falsifications/x86_64.verification.distinct_pages_take_distinct_paths.patch`
     #[kani::proof]
     fn distinct_pages_take_distinct_paths() {
         let a: u64 = kani::any::<u64>() & 0x0000_ffff_ffff_f000;
@@ -1001,7 +1001,7 @@ mod verification {
     }
 
     /// **The two halves are disjoint** at the canonical split (bit 47).
-    /// Falsification: replayable `crates/page_tables/falsifications/x86_64.verification.the_two_halves_are_disjoint.patch`
+    /// Falsification: replayable `falsifications/x86_64.verification.the_two_halves_are_disjoint.patch`
     #[kani::proof]
     fn the_two_halves_are_disjoint() {
         let virtual_address: u64 = kani::any();
@@ -1013,7 +1013,7 @@ mod verification {
 
     /// **The user-VA gate admits exactly the aligned low half**, never the high one, and never
     /// the top page of the low half, which `Ia32e` keeps unmapped.
-    /// Falsification: replayable `crates/page_tables/falsifications/x86_64.verification.the_user_va_gate_admits_only_the_aligned_low_half.patch`
+    /// Falsification: replayable `falsifications/x86_64.verification.the_user_va_gate_admits_only_the_aligned_low_half.patch`
     #[kani::proof]
     fn the_user_va_gate_admits_only_the_aligned_low_half() {
         let virtual_address: u64 = kani::any();
@@ -1030,7 +1030,7 @@ mod verification {
     }
 
     /// **A leaf keeps the address and the permissions apart, and the permissions round-trip.**
-    /// Falsification: replayable `crates/page_tables/falsifications/x86_64.verification.the_leaf_keeps_address_and_permissions_apart.patch`
+    /// Falsification: replayable `falsifications/x86_64.verification.the_leaf_keeps_address_and_permissions_apart.patch`
     #[kani::proof]
     fn the_leaf_keeps_address_and_permissions_apart() {
         let physical_address: u64 = kani::any();
@@ -1058,7 +1058,7 @@ mod verification {
     /// **No encoded leaf is both writable and executable**, over every constructor. The W^X
     /// property is enforced by the portable `Flags` constructors; this proves the x86 encoder does
     /// not reintroduce the combination while translating them.
-    /// Falsification: replayable `crates/page_tables/falsifications/x86_64.verification.no_encoded_leaf_is_both_writable_and_executable.patch`
+    /// Falsification: replayable `falsifications/x86_64.verification.no_encoded_leaf_is_both_writable_and_executable.patch`
     #[kani::proof]
     fn no_encoded_leaf_is_both_writable_and_executable() {
         let physical_address: u64 = kani::any();
@@ -1080,7 +1080,7 @@ mod verification {
     /// No assumption on `physical_address`: masking it down to the block's alignment and the 52-bit field is the
     /// encoder's job, and a stray bit below the alignment is a reserved-bit fault (bits 20:13 or
     /// 29:13) or a different memory type (bit 12, `PAT`), so the claim is over every `u64`.
-    /// Falsification: replayable `crates/page_tables/falsifications/x86_64.verification.a_block_keeps_address_and_permissions_apart.patch`
+    /// Falsification: replayable `falsifications/x86_64.verification.a_block_keeps_address_and_permissions_apart.patch`
     #[kani::proof]
     fn a_block_keeps_address_and_permissions_apart() {
         let physical_address: u64 = kani::any();
@@ -1119,7 +1119,7 @@ mod verification {
     /// **No table pointer ever reads as a block**, for every address: `table_entry` keeps `PS`
     /// clear, so the walk never stops early at an entry that points at a table and never takes a
     /// table's frame for 2 MiB of mapped memory.
-    /// Falsification: replayable `crates/page_tables/falsifications/x86_64.verification.a_table_entry_is_never_a_block.patch`
+    /// Falsification: replayable `falsifications/x86_64.verification.a_table_entry_is_never_a_block.patch`
     #[kani::proof]
     fn a_table_entry_is_never_a_block() {
         let physical_address: u64 = kani::any();
@@ -1133,7 +1133,7 @@ mod verification {
     /// transaction on a reserved bit. Every assertion is a literal, because a check through the
     /// encoder's own constants holds for every value they take. See notes/paging.md, "Reserved
     /// bits are spelled as literals".
-    /// Falsification: replayable `crates/page_tables/falsifications/x86_64.verification.no_vtd_entry_ever_sets_a_reserved_bit.patch`
+    /// Falsification: replayable `falsifications/x86_64.verification.no_vtd_entry_ever_sets_a_reserved_bit.patch`
     #[kani::proof]
     fn no_vtd_entry_ever_sets_a_reserved_bit() {
         // The address field, bits 51:12, written out rather than cited.

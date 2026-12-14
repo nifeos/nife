@@ -11,7 +11,7 @@ use super::*;
 /// **A cacheable request lands in a class that holds it**: the class is a valid index, its blocks
 /// are at least `size` bytes and under one grid step more, and a request over [`MAXIMUM_CLASS_BYTES`] or over
 /// [`GRID_BYTES`]-aligned has no class.
-/// Falsification: replayable `crates/allocation_cache/falsifications/verification.a_request_lands_in_a_class_that_holds_it.patch`
+/// Falsification: replayable `falsifications/verification.a_request_lands_in_a_class_that_holds_it.patch`
 #[kani::proof]
 fn a_request_lands_in_a_class_that_holds_it() {
     let size: usize = kani::any();
@@ -32,7 +32,7 @@ fn a_request_lands_in_a_class_that_holds_it() {
 /// **[`heap_layout`] never shrinks, empties or unaligns a request**: its alignment is the
 /// request's, its size is at least one byte and at least the request's, and a request with a class
 /// gets exactly the class's layout.
-/// Falsification: replayable `crates/allocation_cache/falsifications/verification.the_heap_layout_is_never_empty_or_smaller.patch`
+/// Falsification: replayable `falsifications/verification.the_heap_layout_is_never_empty_or_smaller.patch`
 #[kani::proof]
 fn the_heap_layout_is_never_empty_or_smaller() {
     let size: usize = kani::any();
@@ -53,7 +53,7 @@ fn the_heap_layout_is_never_empty_or_smaller() {
 /// **A pop returns the block last pushed, and the cached bytes are the sum**: two blocks pushed to
 /// one class come back newest first and then `None`, the count follows each step, and the bytes
 /// the cache reports are the class's size times the count.
-/// Falsification: replayable `crates/allocation_cache/falsifications/verification.a_pop_returns_the_block_last_pushed.patch`
+/// Falsification: replayable `falsifications/verification.a_pop_returns_the_block_last_pushed.patch`
 #[kani::proof]
 #[kani::unwind(18)]
 fn a_pop_returns_the_block_last_pushed() {
@@ -82,7 +82,7 @@ fn a_pop_returns_the_block_last_pushed() {
 
 /// **A class never holds more than [`BLOCKS_PER_CLASS`] blocks**: after that many pushes the next
 /// one is refused and handed back unchanged, and the count stays at the bound.
-/// Falsification: replayable `crates/allocation_cache/falsifications/verification.a_class_never_holds_more_than_its_bound.patch`
+/// Falsification: replayable `falsifications/verification.a_class_never_holds_more_than_its_bound.patch`
 #[kani::proof]
 #[kani::unwind(18)]
 fn a_class_never_holds_more_than_its_bound() {
@@ -112,7 +112,7 @@ fn a_class_never_holds_more_than_its_bound() {
 /// **A push to one class leaves every other class alone**: for any two classes, the class pushed to
 /// holds one block, the other holds none unless it is the same class, and the bytes are the one
 /// block's size.
-/// Falsification: replayable `crates/allocation_cache/falsifications/verification.a_push_to_one_class_leaves_the_others_alone.patch`
+/// Falsification: replayable `falsifications/verification.a_push_to_one_class_leaves_the_others_alone.patch`
 #[kani::proof]
 #[kani::unwind(18)]
 fn a_push_to_one_class_leaves_the_others_alone() {

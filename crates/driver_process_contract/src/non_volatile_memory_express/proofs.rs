@@ -13,7 +13,7 @@ use super::*;
 /// unprivileged data plane makes this the only channel by which the data plane learns its own
 /// geometry, so a shift expression that was not its own inverse would be a
 /// driver addressing the wrong LBA with nothing in between to notice.
-/// Falsification: replayable `crates/driver_process_contract/falsifications/non_volatile_memory_express.proofs.the_spawn_handoff_round_trips.patch`
+/// Falsification: replayable `falsifications/non_volatile_memory_express.proofs.the_spawn_handoff_round_trips.patch`
 #[kani::proof]
 fn the_spawn_handoff_round_trips() {
     let h = Handoff {
@@ -35,7 +35,7 @@ fn the_spawn_handoff_round_trips() {
 /// constant exists: a stride the spec permits and QEMU never reports computes a doorbell offset
 /// outside the one page of BAR0 the EL0 data plane is mapped, which is the one arithmetic error in
 /// this driver that reaches hardware.
-/// Falsification: replayable `crates/driver_process_contract/falsifications/non_volatile_memory_express.proofs.an_accepted_handoff_keeps_its_doorbells_inside_the_mapped_page.patch`
+/// Falsification: replayable `falsifications/non_volatile_memory_express.proofs.an_accepted_handoff_keeps_its_doorbells_inside_the_mapped_page.patch`
 #[kani::proof]
 fn an_accepted_handoff_keeps_its_doorbells_inside_the_mapped_page() {
     let words: [u64; 2] = [kani::any(), kani::any()];

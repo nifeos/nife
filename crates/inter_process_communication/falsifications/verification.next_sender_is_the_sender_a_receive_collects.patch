@@ -8,11 +8,10 @@ Expected to fail: the harness's `assert!(peeked.is_none())` when `pending > 0` a
 queued. The receive returns `Signal`, while the peek named the sender, so a receiver that filed
 that sender's capability first would hold a copy of a capability it never collected.
 
-diff --git a/crates/inter_process_communication/src/rendezvous.rs b/crates/inter_process_communication/src/rendezvous.rs
-index bbfb7f5319..93338a9525 100644
---- a/crates/inter_process_communication/src/rendezvous.rs
-+++ b/crates/inter_process_communication/src/rendezvous.rs
-@@ -684,9 +684,6 @@ impl<T: Arrival> Rendezvous<T> {
+diff --git a/src/rendezvous.rs b/src/rendezvous.rs
+--- a/src/rendezvous.rs
++++ b/src/rendezvous.rs
+@@ -645,9 +645,6 @@ impl<T: Arrival> Rendezvous<T> {
      ///
      /// Name: provisional, minted 2026-12-09 (UTC) by lane ipc-full-table-refuses.
      pub fn next_sender(&self) -> Option<NonNull<T>> {

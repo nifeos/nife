@@ -19,10 +19,9 @@ because a harness that cited the constant would move with it. `aarch64.rs` and `
 carry the same rewrite for the same reason; this crate's `no_vtd_entry_ever_sets_a_reserved_bit`
 was already written this way.
 
-diff --git a/crates/page_tables/src/sv39.rs b/crates/page_tables/src/sv39.rs
-index 92dfec7f1..641aea96f 100644
---- a/crates/page_tables/src/sv39.rs
-+++ b/crates/page_tables/src/sv39.rs
+diff --git a/src/sv39.rs b/src/sv39.rs
+--- a/src/sv39.rs
++++ b/src/sv39.rs
 @@ -30,7 +30,7 @@ const D: u64 = 1 << 7; // Dirty
  const SW_DEVICE: u64 = 1 << 8;
  

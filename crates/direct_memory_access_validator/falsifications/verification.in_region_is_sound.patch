@@ -15,10 +15,9 @@ u64::MAX`. The two `assert!(physical_address >= base)` statements around it stay
 is what makes this a falsification of the containment claim rather than of the
 harness.
 
-diff --git a/crates/direct_memory_access_validator/src/lib.rs b/crates/direct_memory_access_validator/src/lib.rs
-index bb71bac08..bf2e041d2 100644
---- a/crates/direct_memory_access_validator/src/lib.rs
-+++ b/crates/direct_memory_access_validator/src/lib.rs
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
 @@ -37,7 +37,7 @@ pub const F_INDIRECT: u16 = 4;
  /// See the `in_region_is_sound` proof and nifeos/record:notes/dma/validator.md.
  pub fn is_in_region(base: u64, size: u64, physical_address: u64, len: u64) -> bool {

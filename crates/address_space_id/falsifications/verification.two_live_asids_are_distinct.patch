@@ -9,11 +9,15 @@ Expected to fail: the harness's `assert_ne!(x, y)`, on a word with a hole in it,
 count lands on a bit that is already set, the `|=` changes nothing, and the next allocation
 returns the same ASID. Two live address spaces then share a TLB tag.
 
-diff --git a/crates/address_space_id/src/lib.rs b/crates/address_space_id/src/lib.rs
---- a/crates/address_space_id/src/lib.rs
-+++ b/crates/address_space_id/src/lib.rs
-@@ -100,3 +100,3 @@ impl Allocator {
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -57,7 +57,7 @@ impl Allocator {
+     pub fn alloc(&mut self) -> Option<u16> {
+         for (i, word) in self.bitmap.iter_mut().enumerate() {
              if *word != u64::MAX {
 -                let bit = word.trailing_ones() as usize;
 +                let bit = word.count_ones() as usize;
                  *word |= 1 << bit;
+                 return Some((i * 64 + bit) as u16);
+             }

@@ -18,10 +18,9 @@ is checked as each descriptor lands, so those two carry it. Confirmed: Kani
 reports exactly two failing checks, at `ChainMem::write64` lines 468 and 472,
 which are those two assertions and nothing else.
 
-diff --git a/crates/direct_memory_access_validator/src/lib.rs b/crates/direct_memory_access_validator/src/lib.rs
-index bb71bac08..faffd9dfb 100644
---- a/crates/direct_memory_access_validator/src/lib.rs
-+++ b/crates/direct_memory_access_validator/src/lib.rs
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
 @@ -260,6 +260,11 @@ fn shadow_one_head(
              word: read64(src + 8),
          };
