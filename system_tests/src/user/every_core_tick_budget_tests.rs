@@ -1,7 +1,7 @@
-//! `testing::EveryCoreTickBudget` and `testing::wait_on_every_core`, the seeded fuzz drivers' wait:
-//! a core that runs nothing holds the wait open, a machine that runs and still does not finish ends
-//! it, and the backstop bounds it. `testing::ThreadTickBudget` and `testing::wait_on_thread`, the
-//! confined fuzzer's wait on one fuzzer, the same for one thread's running time. See
+//! `testing::EveryCoreTickBudget` and `testing::wait_on_every_core`, a wait on another core's work:
+//! a core that runs nothing holds the wait open, a machine that runs and still does not finish
+//! ends it, and the backstop bounds it. `testing::ThreadTickBudget` and `testing::wait_on_thread`,
+//! the fuzz drivers' wait on one thread, the same for one thread's running time. See
 //! nifeos/record:notes/kernel-test-harness.md.
 //!
 //! A host that stops running one vCPU looks, from inside the guest, like a core that takes no ticks

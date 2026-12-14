@@ -958,8 +958,8 @@ impl core::fmt::Display for ThreadTickBudget {
 
 /// Yield until `done()`, or until an [`EveryCoreTickBudget`] of two seconds' ticks on every online
 /// core, bounded by twenty seconds of the counter, runs out. `Err` carries the budget, whose
-/// `Display` is the observation it decided on. The seeded fuzz drivers and
-/// `Holding::release` wait with this
+/// `Display` is the observation it decided on. `Holding::release` waits with this, and
+/// `Stage::wait_on` in the system call fuzzer builds the same budget
 /// (nifeos/record:notes/kernel-test-harness.md).
 ///
 /// Name: provisional (lane/fuzz-deadlines-count-guest-progress, 2026-10-31 UTC).
