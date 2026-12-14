@@ -635,9 +635,9 @@ replay_one() {
     case "$r_ms" in '' | *[!0-9]*) r_ms=0 ;; esac
     classify "$r_log" "$r_rc" "$r_from"
     case "$status" in
-        held-budget-expired) r_verdict=replay-expired ;;
-        infrastructure) r_verdict=replay-unconfirmed ;;
-        *) r_verdict=replay-clean ;;
+        held-budget-expired) r_verdict="replay-expired" ;;
+        infrastructure) r_verdict="replay-unconfirmed" ;;
+        *) r_verdict="replay-clean" ;;
     esac
     r_ran="$ran"
     case "$r_ran" in '' | *[!0-9]*) r_ran=0 ;; esac
