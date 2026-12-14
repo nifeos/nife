@@ -685,8 +685,6 @@ pub(super) fn collected_sender_delivery(
         trace::record(trace::Event::Served, sender, 4);
         wake(sched, sender);
     }
-    // x5 is the sender's word 2 (a death's pc). A sender that carried a capability
-    // (`SEND_CAPABILITY` or a `CALL`) parked with 0 there, so no branch is needed.
     debug_assert!(
         slot == NO_CAPABILITY || msg[2] == 0,
         "a capability-carrying sender parked a word 2"
@@ -811,8 +809,6 @@ pub fn inter_process_communication_receive_capability(ep: RendezvousId) -> [u64;
             // the mailbox, so m[1] is the sender's chosen word; returning it would hand a sender a
             // slot number where a CALL server reads a reply slot. A bound-notification delivery is
             // exempt: its x4 == BOUND and its m[1] is the notification word, not a sender's choice.
-            // x5 is m[2], the sender's word 2 (a death's pc), only in the arm with no capability;
-            // with one, m[2] is 0 or a CALL's word 1, so x5 is 0.
             let m = t.mailbox;
             if t.capability_delivered || m[4] == moho_abi::notification::BOUND {
                 [m[0], m[1], m[2], m[3], m[4], 0]

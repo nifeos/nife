@@ -97,6 +97,7 @@ pub(super) fn rendezvous_send_capability(
 }
 
 /// `Rendezvous::RECEIVE_CAPABILITY`, which takes READ like `RECEIVE`.
+/// `x5` is the sender's word 2 when no capability came, else 0 (nifeos/nife#4889).
 #[inline(always)]
 pub(super) fn rendezvous_receive_capability(
     frame: &mut TrapFrame,
@@ -112,8 +113,7 @@ pub(super) fn rendezvous_receive_capability(
     }
     // x1 the slot the capability landed in or `NO_CAPABILITY`, x2 the second word, x3 the sender's
     // badge. x4 is `BOUND`, `REPLY_DELIVERED` (§245 (a `CALL` server tells a Reply from a
-    // delegation)) or 0, and is the one register no sender can write. x5 the sender's word 2 when
-    // no capability came, else 0 (nifeos/nife#4889).
+    // delegation)) or 0, and is the one register no sender can write.
     frame.set_arg(1, msg[1]);
     frame.set_arg(2, msg[2]);
     frame.set_arg(3, msg[3]);
