@@ -50,7 +50,8 @@
 # A window that fails to build, or fails without any of those signs, is infrastructure: it backs off,
 # and after five in a row the supervisor exits non-zero so systemd restarts it. So is a window whose
 # seed range is not one (`valid_range`): `sweep` refuses to build it, and a guest that panics because
-# it could not parse the range it was built with is not held (`range_refused`).
+# it could not parse the range it was built with is not held (`range_refused`). A held window whose
+# row cannot be written keeps its seed and stops its slot.
 #
 # **A stop is not a failure.** TERM (or INT) to the supervisor, which is what `systemctl stop` sends,
 # ends it with status 0 once every worker and the bounded runs under it have ended. The supervisor
@@ -305,7 +306,7 @@ read_seed() {
 
 # Append one row to `state/windows.tsv` through helpers/fuzz_windows.py, which defines the row and
 # holds the file's lock. Returns non-zero, with a message on stderr, when the row is refused or could
-# not be written.
+# not be written. A held window whose row is not written keeps its seed and stops its slot (`window`).
 append_row() {
     python3 -I "$root/helpers/fuzz_windows.py" append "$state/windows.tsv" "$@"
 }
@@ -419,8 +420,9 @@ sweep() {
 }
 
 # One window. Prints the status word on stdout; everything else goes to the log. The word `refused`
-# means the slot must stop: its seed file could not be read, or the seed after this window could not
-# be recorded. A refused window that never started writes no row.
+# means the slot must stop: its seed file could not be read, the seed after this window could not be
+# recorded, or a held window's row could not be recorded. A refused window that never started writes
+# no row.
 window() {
     driver="$1"
     slot="$2"
@@ -448,18 +450,31 @@ window() {
         return 0
     fi
     ms=$((($(date +%s) - start) * 1000))
+    # A wall clock that stepped back gives a negative time; the row records 0 rather than be refused.
+    case "$ms" in '' | *[!0-9]*) ms=0 ;; esac
 
     classify "$log" "$rc" "$first"
+    # A replay seed below the first seed gives a negative count; the row records 0 rather than be
+    # refused.
+    case "$ran" in '' | *[!0-9]*) ran=0 ;; esac
 
     recorded=1
-    write_seed "$slot" "$next" || recorded=0
-    append_row "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$driver" "$slot" "$first" "$ran" "$ms" "$status" "$commit" \
-        || echo "continuous-fuzz: slot $slot: could not record the window's row in state/windows.tsv; the file keeps the rows it had" >&2
+    if append_row "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$driver" "$slot" "$first" "$ran" "$ms" "$status" "$commit"; then
+        write_seed "$slot" "$next" || recorded=0
+    else
+        echo "continuous-fuzz: slot $slot: could not record the window's row in state/windows.tsv; the file keeps the rows it had" >&2
+        case "$status" in
+            # A held window with no row would leave the report nothing to withhold the slot by, and
+            # its later clean ranges would locate the held seed: the slot keeps its seed and stops.
+            held-*) recorded=0 ;;
+            *) write_seed "$slot" "$next" || recorded=0 ;;
+        esac
+    fi
     case "$status" in
         held-*) mv "$log" "$state/held/" ;;
         ok) ls -t "$home/logs/$slot"/*.log 2>/dev/null | tail -n +21 | xargs -r rm -f ;;
     esac
-    # The row stands, since the window ran; the slot stops, since its next window would repeat it.
+    # The slot stops: its next window would repeat this one, or a held window has no row.
     [ "$recorded" -eq 1 ] || status=refused
     echo "$status"
 }
@@ -468,7 +483,7 @@ window() {
 # move. A worker that exited instead would end the supervisor, and the four slots with
 # it.
 park() {
-    echo "continuous-fuzz: slot $1 stopped: its seed file is unusable (see the line above); the other slots go on" >&2
+    echo "continuous-fuzz: slot $1 stopped: its seed file is unusable or a held window's row was not recorded (see the line above); the other slots go on" >&2
     while [ ! -e "$drain" ] && [ "$stopping" -eq 0 ]; do sleep 10; done
     exit 0
 }

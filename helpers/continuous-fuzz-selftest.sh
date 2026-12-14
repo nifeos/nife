@@ -8,7 +8,8 @@
 # step, the failing-install case below reaches the KVM refusal instead and the check fails. The
 # cases after it hold a window's verdict, a slot's seed file, and the disk bounds (the free-space
 # floor and the build directory's clears) against stub `df` and `du`. They also hold the row of
-# state/windows.tsv through helpers/fuzz_windows.py, with its fixture.
+# state/windows.tsv through helpers/fuzz_windows.py, with its fixture. A held window whose row
+# cannot be written keeps its seed and stops its slot.
 
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -143,6 +144,7 @@ exit 0
 STUB
 cat > "$work/home/.cargo/bin/cargo" <<'STUB'
 #!/bin/sh
+[ -z "${STUB_CARGO_SAY:-}" ] || echo "$STUB_CARGO_SAY"
 exit 1
 STUB
 chmod +x "$work/home/.cargo/bin/qemu-system-x86_64" "$work/home/.cargo/bin/cargo"
@@ -157,6 +159,7 @@ once() { # SEED-FILE-TEXT
     set +e
     out=$(HOME="$work/home" NIFE_FUZZ_HOME="$seeds" NIFE_FUZZ_KVM_DEVICE=/dev/null \
         STUB_CALLS=/dev/null NIFE_RUSTUP_ATTEMPTS=1 NIFE_RUSTUP_BACKOFF=0 \
+        STUB_CARGO_SAY="${say:-}" \
         "$sup" --once kernel-thread 0 2>&1)
     rc=$?
     set -e
@@ -167,6 +170,44 @@ once 12345
 [ "$rc" -eq 0 ] || fail "good seed: exit $rc ($out)"
 want "good seed row" "$(cut -f3,4,7 "$seeds/state/windows.tsv")" "0	12345	infrastructure"
 want "good seed next" "$(cat "$seeds/state/next-0")" "12346"
+
+# A held window's row is written: the row names the replay seed, the slot moves one past it, and
+# the log is held.
+say='system call fuzzer: seed 0x1 step 1: a slot differs (replay: NIFE_SYSTEM_CALL_FUZZ_SEEDS=12350:1)'
+once 12345
+say=
+[ "$rc" -eq 0 ] || fail "held row: exit $rc ($out)"
+want "held row" "$(cut -f3,4,5,7 "$seeds/state/windows.tsv")" "0	12345	5	held-finding"
+want "held row next" "$(cat "$seeds/state/next-0")" "12351"
+want "held row log" "$(ls "$seeds/state/held" | wc -l | tr -d ' ')" 1
+
+# A replay seed below the first seed gives a negative count; the row records `ran` 0 rather than be
+# refused, so a held window still leaves the row the daily report withholds its slot by.
+say='system call fuzzer: seed 0x1 step 1: a slot differs (replay: NIFE_SYSTEM_CALL_FUZZ_SEEDS=12300:1)'
+once 12345
+say=
+[ "$rc" -eq 0 ] || fail "negative count: exit $rc ($out)"
+want "negative count row" "$(cut -f4,5,7 "$seeds/state/windows.tsv")" "12345	0	held-finding"
+
+# A held window whose row cannot be written: the slot keeps its seed and stops, since a later clean
+# range would locate the held seed with no row to withhold it by. `once` removes the state, so the
+# directory that makes the append fail is made here, in the body `once` uses.
+say='system call fuzzer: seed 0x1 step 1: a slot differs (replay: NIFE_SYSTEM_CALL_FUZZ_SEEDS=12350:1)'
+rm -rf "$seeds/state" "$seeds/logs"
+mkdir -p "$seeds/state"
+printf '%s' 12345 > "$seeds/state/next-0"
+mkdir -p "$seeds/state/windows.tsv"
+set +e
+out=$(HOME="$work/home" NIFE_FUZZ_HOME="$seeds" NIFE_FUZZ_KVM_DEVICE=/dev/null \
+    STUB_CALLS=/dev/null NIFE_RUSTUP_ATTEMPTS=1 NIFE_RUSTUP_BACKOFF=0 STUB_CARGO_SAY="$say" \
+    "$sup" --once kernel-thread 0 2>&1)
+rc=$?
+set -e
+say=
+[ "$rc" -eq 1 ] || fail "held row not written: exit $rc, wanted 1 ($out)"
+printf '%s' "$out" | grep -q "could not record the window's row" || fail "held row not written: no message ($out)"
+want "held row not written seed kept" "$(cat "$seeds/state/next-0")" "12345"
+want "held row not written log" "$(ls "$seeds/state/held" | wc -l | tr -d ' ')" 1
 
 # An empty seed file, as every slot's was after the write below failed on the host: the slot stops
 # with a message, writes no row, and leaves the file as it found it. Before the fix the window read
