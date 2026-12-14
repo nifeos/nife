@@ -326,8 +326,8 @@ MODEL_SLUGS = ['opus_5', 'opus_5_5', 'opus_4_8', 'sonnet_5', 'fable_5', 'fable_5
                'openrouter_free_models_router', 'opus_4_5', 'sonnet_4_6',
                'deepseek_v4_1_flash_1017', 'nemotron_3_5_super_vl', 'other_models']
 
-# Every trailer value this repository has ever carried, mapped to its column. Checked 2026-09-24
-# against all 5,487 commits: 2,934 carry a trailer and these seven spellings are all of them.
+# Every trailer spelling on main has a row here or, below, a reason for having none. On
+# 2026-09-24, 2,934 of the 5,487 commits carried a trailer, in seven spellings.
 # `Claude Opus 5.5` joined the same day, when the tree switched to it: until it had a row here every
 # commit it signed fell into `other_models`, which is the warning below doing its job.
 # `Claude Code` is the tool rather than a model. It is the default `script/claim` signs its empty
