@@ -57,11 +57,13 @@ lint_root="$(git rev-parse --show-toplevel)"
 
 # The documents the prose rules read (§212 and §213), NUL-separated: the list is helpers/prose_ratchet.py's
 # own documents(), so the scope has one source. Read by the prose section and the ratchet section.
+# It names the helper by $lint_root, so the ratchet section can run it from a checkout of the base,
+# where it lists the base's documents.
 # The new checks read tracked files, crate-workflows' convention, so a lane's file is judged once it
 # is committed. `--documents`, `--appendices` and typos_counts.py read the working tree, so they
 # also see an untracked file.
 prose_documents() {
-    python3 helpers/prose_ratchet.py --documents
+    python3 "$lint_root/helpers/prose_ratchet.py" --documents
 }
 
 # The host pass excludes every crate that cannot compile for the host: `user_mode_runtime` (the EL0 system call
@@ -3850,23 +3852,43 @@ echo "==> the ratchet (counts that only fall: passives, spelling outside Markdow
 # rule 6, milestone 952 (a passive-voice ratchet in lint), at most 2 passives per 1,000 prose words); typos_counts.py reads the
 # tree's spelling (F6.3, A) and the lines for Markdown are dropped, because typos_gate.sh holds
 # Markdown at 0; in_body_comments.py counts the comment lines inside function bodies under kernel/
-# (milestone 929). Each row is a ceiling (§266 (a Rust source file stays under 2,000 lines), section 3 (b)):
-# a count above its row fails and one below it passes. Bank a fall in the change that makes it, with
-# `python3 vendor/crate-workflows/helpers/ratchet.py bank --baseline lint/ratchet.tsv`, fed the same
-# counters; a fall left unbanked can be undone.
-# The merge base is taken as the comment-block ratchet took it: `git merge-base HEAD origin/main`,
-# and none when that is empty or is HEAD itself, which skips the rule that no row is added or raised.
+# (milestone 929). Each row is a ceiling (§266 (a Rust source file stays under 2,000 lines), section 3 (b)): a count
+# above its row fails and one below it passes. A count also may not grow against the base (the same
+# section): the three counters, this tree's own, run again on a checkout of the base with this
+# tree's _typos.toml, and their counts go to ratchet.py check as --base-counts, so a fall left
+# unbanked cannot be undone by a later change. Bank a fall with `python3
+# vendor/crate-workflows/helpers/ratchet.py bank --baseline lint/ratchet.tsv`, fed the same counters,
+# to lower its row. The base is `git merge-base HEAD origin/main`, which in a merge group is the
+# target branch's tip. When it is empty or is HEAD itself, the section skips both the rule that no
+# row is added or raised and the base counts.
 ratchet_counts="$(mktemp "${TMPDIR:-/tmp}/lint-ratchet.XXXXXX")"
+base_counts="$(mktemp "${TMPDIR:-/tmp}/lint-ratchet-base.XXXXXX")"
 typos_all="$(mktemp "${TMPDIR:-/tmp}/lint-typos.XXXXXX")"
-trap 'rm -f "$ratchet_counts" "$typos_all"' EXIT
-prose_documents | xargs -0 python3 vendor/crate-workflows/helpers/passive_voice.py --counts >"$ratchet_counts"
-python3 vendor/crate-workflows/helpers/typos_counts.py . >"$typos_all"
-awk -F '\t' '$2 !~ /\.md$/' "$typos_all" >>"$ratchet_counts"
-git ls-files -z -- 'kernel/*.rs' |
-    xargs -0 python3 vendor/crate-workflows/helpers/in_body_comments.py kernel/ >>"$ratchet_counts"
+base_tree="$(mktemp -d "${TMPDIR:-/tmp}/lint-ratchet-tree.XXXXXX")"
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'git -C "$lint_root" worktree remove --force "$base_tree" 2>/dev/null || true; rm -rf "$ratchet_counts" "$base_counts" "$typos_all" "$base_tree"' EXIT
+# The three counters over the tree in the current directory, always with this tree's helpers.
+ratchet_counters() {
+    prose_documents |
+        xargs -0 python3 "$lint_root/vendor/crate-workflows/helpers/passive_voice.py" --counts
+    python3 "$lint_root/vendor/crate-workflows/helpers/typos_counts.py" . >"$typos_all"
+    awk -F '\t' '$2 !~ /\.md$/' "$typos_all"
+    git ls-files -z -- 'kernel/*.rs' |
+        xargs -0 python3 "$lint_root/vendor/crate-workflows/helpers/in_body_comments.py" kernel/
+}
+ratchet_counters >"$ratchet_counts"
 merge_base="$(git merge-base HEAD origin/main 2>/dev/null || true)"
 if [ -n "$merge_base" ] && [ "$merge_base" != "$(git rev-parse HEAD)" ]; then
-    python3 vendor/crate-workflows/helpers/ratchet.py check --baseline lint/ratchet.tsv --base "$merge_base" <"$ratchet_counts"
+    git -C "$lint_root" -c core.hooksPath=/dev/null worktree add --detach --quiet "$base_tree" "$merge_base"
+    cp "$lint_root/_typos.toml" "$base_tree/_typos.toml"
+    (
+        cd "$base_tree"
+        ratchet_counters
+    ) >"$base_counts"
+    python3 vendor/crate-workflows/helpers/ratchet.py check --baseline lint/ratchet.tsv --base "$merge_base" \
+        --base-counts "$base_counts" <"$ratchet_counts"
 else
     python3 vendor/crate-workflows/helpers/ratchet.py check --baseline lint/ratchet.tsv <"$ratchet_counts"
 fi
