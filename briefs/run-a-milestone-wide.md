@@ -51,8 +51,8 @@ Two lanes in one source file is a conflict resolved by hand. Prevent it before t
 4. Hand each lane its scope file in its brief. A lane edits nothing outside it, and a file it finds
    that wants work goes to the residual lane's list through the maintainer, not into its own diff.
 
-The shared baseline is the collision surface a partition does not remove. In milestone 929 it was
-`lint/comment-block-baseline.tsv`, which every lane's paydown changes. Its helper's `--bank`
+The shared baseline is the collision surface a partition does not remove. Today it is
+`lint/ratchet.tsv`, which every lane's paydown changes. Its `ratchet.py bank`
 rewrites the whole file, so two lanes that bank conflict on every row. The rule for a run:
 
 - A lane never runs a whole-file rewrite of a shared baseline. It edits its own rows by hand, the

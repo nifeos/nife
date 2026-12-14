@@ -55,6 +55,15 @@ cd "$(dirname "$0")/.."
 # Read by more than one section, so it is set here: each section runs in a shell of its own.
 lint_root="$(git rev-parse --show-toplevel)"
 
+# The documents the prose rules read (§212 and §213), NUL-separated: the list is helpers/prose_ratchet.py's
+# own documents(), so the scope has one source. Read by the prose section and the ratchet section.
+# The new checks read tracked files, crate-workflows' convention, so a lane's file is judged once it
+# is committed. `--documents`, `--appendices` and typos_counts.py read the working tree, so they
+# also see an untracked file.
+prose_documents() {
+    python3 helpers/prose_ratchet.py --documents
+}
+
 # The host pass excludes every crate that cannot compile for the host: `user_mode_runtime` (the EL0 system call
 # runtime, inline `asm!` naming architecture registers) and everything that depends on it.
 #
@@ -3608,6 +3617,9 @@ KDEPEOF
 #     finding; an entry that stops being an orphan fails too.
 echo "==> every .rs file under a crate is declared by a module tree"
 # lint-scope: code
+# nifeos/record#609 F6 (ruled 2026-12-13 UTC) leaves this check in nife: crate-workflows' orphan_modules.py
+# never judges tests/, benches/, examples/, build.rs or include! files, which this one judges (67 files).
+# nife switches when partsfoundry/crate-workflows#216 lands.
 python3 "$(dirname "$0")/../helpers/orphan_rust.py" --selftest
 python3 "$(dirname "$0")/../helpers/orphan_rust.py"
 
@@ -3688,20 +3700,17 @@ echo "==> the prose ratchet (§212 words, §213 sentences, bold and passives)"
 # Milestone 586 (a prose ratchet in lint). §212 (a prose budget) and §213 (writing standards) were
 # ratified on 2026-09-23 with a ratchet as their enforcement and no gate built, and on 2026-09-24 the
 # word cap slipped twice in one day because nothing checked it: one lane moved facts into eight
-# notes already over the cap and every one of them grew. The measuring, the passive baseline and the orphan
-# check live in helpers/prose_ratchet.py, whose header is the manual. The document scope there is
-# shared with script/metrics' passive-voice chart, so the gate and the chart judge the same
-# files; the word count is `budget_words` (calef's ruling of 2026-10-13 UTC).
-#
-# A document over a word, sentence or bold limit fails, unless it carries a marked exception with a
-# date and a reason. Those three measures have no baseline: it was emptied and removed.
-#
-# §213 rule 6 (milestone 952 (a passive-voice ratchet in lint), calef 2026-10-25 UTC) rides the same pass: vendor/crate-workflows/helpers/passive_voice.py
-# counts passives, and a document over 2 per 1,000 prose words passes only while
-# lint/passive-baseline.tsv holds it and its count has not risen there or since the merge base. When a
-# document improves, `python3 helpers/prose_ratchet.py --bank` lowers its row.
+# notes already over the cap and every one of them grew.
+# Since nifeos/record#609 F6 D (ruled 2026-12-13 UTC) crate-workflows' prose_caps.py holds the limits
+# as a fixed check over prose_documents (the preamble's list): 3,000 words (§212), a median
+# sentence of 20 and a longest of 40 (§213 rules 1 and 2) and 4 bold spans per 1,000 words (§213
+# rule 3), with no exception marker (F6.1, F6.2, F6.6, F6.7). The passives (§213 rule 6, milestone
+# 952) are held in the ratchet section below.
+# The appendix links stay in helpers/prose_ratchet.py: crate-workflows has no such check (§212: an
+# unlinked appendix is a lost document), so `--appendices` runs its orphan check alone.
 python3 helpers/prose_ratchet.py --selftest
-python3 helpers/prose_ratchet.py --check
+python3 helpers/prose_ratchet.py --appendices
+prose_documents | xargs -0 python3 vendor/crate-workflows/helpers/prose_caps.py
 echo "==> the removed-files index (lint/removed.tsv: each path absent, each sha real, no retired number returns)"
 # lint-scope: both
 # lint-quick
@@ -3768,7 +3777,15 @@ echo "==> the lint ratchet (the clippy sections' saved diagnostics, judged; no c
 # needs-cargo-output: judges target/lint-clippy, which the clippy sections above write
 # lint-waits-for: host,aarch64,x86_64,x86_64_user,riscv64,redoxfs_host,glyph_atlas_generator,redoxfs_server,fuzz
 python3 helpers/lint_ratchet.py --check target/lint-clippy
-echo "==> the comment-block ratchet (calef's 40-line cap on a comment block, 2026-10-07; per-directory caps and in-body ceilings, milestone 929)"
+echo "==> function length (§283: 100 code lines, no function exempt)"
+# lint-scope: code
+# §283 (a function is held to 100 code lines by a lint ratchet), calef 2026-10-09 UTC, milestone 888.
+# Since nifeos/record#609 F6 D (ruled 2026-12-13 UTC) crate-workflows' function_length.py decides: it
+# counts a function's code lines as clippy's `too_many_lines` does, from the text, over every tracked
+# .rs file outside vendor/, with no exemption. helpers/lint_ratchet.py and its clippy diagnostics stay
+# as the cross-check in the section above.
+git ls-files -z -- '*.rs' ':(exclude)vendor/' | xargs -0 python3 vendor/crate-workflows/helpers/function_length.py
+echo "==> the comment-block caps (calef's 40-line cap on a comment block, 2026-10-07; 20 lines under kernel/, milestone 929)"
 # lint-scope: code
 # Milestone 860 (comments state the constraint as it is now). calef ruled the ruling on 2026-10-07
 # (UTC), deciding fork (c) of nifeos/record:notes/comment-cost-2026-10-07.md (PR #1800), recorded as §267 (a
@@ -3777,17 +3794,16 @@ echo "==> the comment-block ratchet (calef's 40-line cap on a comment block, 202
 # nifeos/record:design/decisions/ cited by §N, and a cap of about 40 lines per comment block is held by a ratchet
 # that only falls. The cost the note measured is not the median two-line comment (a uniform sample
 # kept 80% of blocks as written) but the long tail: blocks over 40 lines hold a fifth of all comment
-# lines, 2.5 million tokens of comment in a 4.3 million token tree. The block definition (a run of
-# adjacent comment lines of one kind), the rules, the ceiling-not-exact-match argument and the
-# failure messages live in helpers/comment_block_ratchet.py, whose header is the manual, as the
-# other two ratchets' are. Its lexer is adapted from the note's own, so the gate and the
-# measurement read the same tree. The blocks over their directory's cap are held one row each in
-# lint/comment-block-baseline.tsv; they may only shrink, swept a milestone's worth at a time, and
-# an unlisted block meets the cap outright. Milestone 929 (comments across
-# first-party Rust) steps each directory's cap from 40 to 20 to 10 and holds its in-body comment
-# lines to a ceiling, in the same file.
-python3 helpers/comment_block_ratchet.py --selftest
-python3 helpers/comment_block_ratchet.py --check
+# lines, 2.5 million tokens of comment in a 4.3 million token tree. Milestone 929 (comments across
+# first-party Rust) stepped the cap under kernel/ from 40 to 20.
+# Since nifeos/record#609 F6 D (ruled 2026-12-13 UTC) crate-workflows' comment_blocks.py holds both
+# caps as fixed checks at 0, with no baseline: 20 lines under kernel/ and 40 everywhere else outside
+# vendor/. The in-body comment lines (milestone 929) are counted by in_body_comments.py into the
+# ratchet section below. A block over its cap only because of `SAFETY:` lines or a `Name:`
+# paragraph is counted here, as crate-workflows counts it.
+git ls-files -z -- 'kernel/*.rs' | xargs -0 python3 vendor/crate-workflows/helpers/comment_blocks.py --limit 20
+git ls-files -z -- '*.rs' ':(exclude)vendor/' ':(exclude)kernel/' |
+    xargs -0 python3 vendor/crate-workflows/helpers/comment_blocks.py
 echo "==> the parent-index check (§282: when a file is split, the parent becomes an index)"
 # lint-scope: code
 # lint-quick
@@ -3804,16 +3820,55 @@ python3 helpers/parent_index.py --check
 echo "==> American spelling and metric units (calef, 2026-10-06)"
 # lint-scope: both
 # calef ruled on 2026-10-06 (UTC) that the tree's prose and names use American spelling and its
-# measurements are metric. On that day the tree held about 3,900 British forms, so this is a
-# ratchet and not a cliff: helpers/house_style.py counts British spellings (typos' en-us locale,
-# plus a short list it misses) and imperial quantities, fails a count above its ceiling, and fails a
-# branch that adds any net of either against its merge base. A sweep in batches drives both counts
-# to zero, each batch lowering the ceilings with `--bank`; at zero, `locale = "en-us"` in
-# _typos.toml replaces the spelling half outright. Quotations on a `>` line, external names,
-# URLs, data files and product designations such as a 19-inch rack are permanent exclusions,
-# listed in the helper's header. Fixtures first, so a green check is not a counter matching nothing.
-python3 helpers/house_style.py --selftest
-python3 helpers/house_style.py --check
+# measurements are metric. On that day the tree held about 3,900 British forms and 5 imperial
+# quantities, so the check was a ratchet and not a cliff.
+# Since nifeos/record#609 F6 D (ruled 2026-12-13 UTC) this section holds the three paid debts at 0
+# with crate-workflows' fixed checks: typos_gate.sh at the en-us locale over the tracked Markdown
+# files (F6.4), british_spelling.py over the Rust names (F6.3) and imperial_units.py over every
+# tracked text file that is not vendored or generated (F6.5). The British forms outside Markdown
+# are counted by typos_counts.py in the ratchet section below. Markdown has no quotation exemption
+# (record#609 F6.4); a name that must keep its British spelling is listed in `_typos.toml`.
+# The pathspec carries the exclusions, because a path given to typos by name bypasses extend-exclude.
+git ls-files -z -- '*.md' ':(exclude)vendor/' ':(exclude)patches/' |
+    xargs -0 sh vendor/crate-workflows/helpers/typos_gate.sh .
+git ls-files -z -- '*.rs' ':(exclude)vendor/' | xargs -0 python3 vendor/crate-workflows/helpers/british_spelling.py
+symlinks="$(mktemp "${TMPDIR:-/tmp}/lint-symlinks.XXXXXX")"
+trap 'rm -f "$symlinks"' EXIT
+git ls-files -s | awk '$1 == "120000" { sub(/^[^\t]*\t/, ""); print }' | sort >"$symlinks"
+git grep -Il '' -- . ':(exclude)vendor/' ':(exclude)patches/' ':(exclude)target/' \
+    ':(exclude)helpers/house_style.py' ':(exclude)*.lock' ':(exclude)*.csv' ':(exclude)*.tsv' \
+    ':(exclude)*.svg' ':(exclude)*.rec' ':(exclude)*.expected.txt' ':(exclude)bench/**/*.log' |
+    sort | comm -23 - "$symlinks" | tr '\n' '\0' |
+    xargs -0 python3 vendor/crate-workflows/helpers/imperial_units.py
+echo "==> the ratchet (counts that only fall: passives, spelling outside Markdown, in-body comments)"
+# lint-scope: both
+# lint-quick
+# nifeos/record#609 F6 D (ruled 2026-12-13 UTC): a small debt is paid to zero and held by a fixed
+# check, and a large one opts into crate-workflows' ratchet.py, with one baseline, lint/ratchet.tsv.
+# Three counters feed it. passive_voice.py --counts reads the documents of prose_documents (§213
+# rule 6, milestone 952 (a passive-voice ratchet in lint), at most 2 passives per 1,000 prose words); typos_counts.py reads the
+# tree's spelling (F6.3, A) and the lines for Markdown are dropped, because typos_gate.sh holds
+# Markdown at 0; in_body_comments.py counts the comment lines inside function bodies under kernel/
+# (milestone 929). Each row is a ceiling (§266 (a Rust source file stays under 2,000 lines), section 3 (b)):
+# a count above its row fails and one below it passes. Bank a fall in the change that makes it, with
+# `python3 vendor/crate-workflows/helpers/ratchet.py bank --baseline lint/ratchet.tsv`, fed the same
+# counters; a fall left unbanked can be undone.
+# The merge base is taken as the comment-block ratchet took it: `git merge-base HEAD origin/main`,
+# and none when that is empty or is HEAD itself, which skips the rule that no row is added or raised.
+ratchet_counts="$(mktemp "${TMPDIR:-/tmp}/lint-ratchet.XXXXXX")"
+typos_all="$(mktemp "${TMPDIR:-/tmp}/lint-typos.XXXXXX")"
+trap 'rm -f "$ratchet_counts" "$typos_all"' EXIT
+prose_documents | xargs -0 python3 vendor/crate-workflows/helpers/passive_voice.py --counts >"$ratchet_counts"
+python3 vendor/crate-workflows/helpers/typos_counts.py . >"$typos_all"
+awk -F '\t' '$2 !~ /\.md$/' "$typos_all" >>"$ratchet_counts"
+git ls-files -z -- 'kernel/*.rs' |
+    xargs -0 python3 vendor/crate-workflows/helpers/in_body_comments.py kernel/ >>"$ratchet_counts"
+merge_base="$(git merge-base HEAD origin/main 2>/dev/null || true)"
+if [ -n "$merge_base" ] && [ "$merge_base" != "$(git rev-parse HEAD)" ]; then
+    python3 vendor/crate-workflows/helpers/ratchet.py check --baseline lint/ratchet.tsv --base "$merge_base" <"$ratchet_counts"
+else
+    python3 vendor/crate-workflows/helpers/ratchet.py check --baseline lint/ratchet.tsv <"$ratchet_counts"
+fi
 echo "==> §298 (a document states what is in force now), calef 2026-10-13"
 # lint-scope: both
 # lint-quick
@@ -4874,17 +4929,6 @@ if git grep -nEi '(^|[^[:alnum:]_])(three|four|five|six|seven|eight|nine|ten|sev
 fi
 echo "halves: none counted above two"
 
-# Spelling, over prose AND code. The documentation is part of the deliverable here, so a typo in a
-# note is a defect in the product. Configuration and the honest assessment of what this found are in
-# _typos.toml.
-echo "==> spelling"
-# lint-scope: both
-if ! command -v typos >/dev/null 2>&1; then
-    echo "lint: typos not found; run script/bootstrap (it installs it)." >&2
-    exit 1
-fi
-typos
-echo "spelling: clean"
 
 # ShellCheck is a static analyzer and knows POSIX from bashisms, but it does not *run* a shell, so it
 # cannot catch a shell's own parser being wrong about syntax that is valid. `/bin/sh` on the dev Mac

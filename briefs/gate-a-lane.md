@@ -39,7 +39,7 @@ first.`), but that message is easy to miss under everything else a gate prints.
 
 ## What the ratchet actually wants: a gloss, on the same line, grounded in the target's own first line
 
-A `milestone N` or `§N` on a line your branch **adds** needs a gloss somewhere in that file, in the
+A `milestone N` or `§N` on a line your branch adds needs a gloss somewhere in that file, in the
 form:
 
     §92 (a caretaker is supervised by the client it serves)
