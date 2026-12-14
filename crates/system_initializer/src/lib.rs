@@ -100,7 +100,7 @@ use std_layout::{NO_RESOLVERS, Resolvers, StdGrants, StdLayout};
 // The tree's only loader, named here rather than qualified at every call.
 use supervision_contract::{ChildEndowment, Retention};
 use user_mode_runtime::{
-    Message, address_space_layout_into, call, capability_delete, is_granted, map_page_frame,
-    receive, receive_capability_message, receive_message, retype_into_kernel_object,
-    retype_into_page_frame, send, send_capability, slice_page_frame,
+    Delivered, Message, address_space_layout_into, call, capability_delete, is_granted,
+    map_page_frame, receive, receive_capability_message, receive_message,
+    retype_into_kernel_object, retype_into_page_frame, send, send_capability, slice_page_frame,
 };
