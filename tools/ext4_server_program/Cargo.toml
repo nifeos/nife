@@ -56,7 +56,7 @@ caretaker_start_conventions = { version = "0.1.0", path = "../../crates/caretake
 # The scope crate `ext4_server` enforces subtree grants with, named directly because the program
 # carries the note that says so, and the note it carries (`carry_subtree_grants!`): the progenitor
 # then gives its clients a bound badge rather than a caretaker, as it does `redoxfs_server`'s.
-subtree_scope = { version = "0.1.0", git = "https://github.com/nifeos/subtree_scope", rev = "87bdfa335b96186d5238d9932aa304071560a045" }
+subtree_scope = { version = "0.1.0", git = "https://github.com/nifeos/subtree_scope", rev = "24fba1776ed49c85ab9ca0f000a212e7bfcae89a" }
 # The formatter's partition table reader, the one `mkfs` and `disk_surveyor` read with.
 globally_unique_id_partition_table = { version = "0.1.0", path = "../../crates/globally_unique_id_partition_table" }
 capability_manifest_note = { version = "0.1.0", path = "../../crates/capability_manifest_note" }
