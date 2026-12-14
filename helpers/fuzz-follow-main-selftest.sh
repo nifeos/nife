@@ -104,7 +104,7 @@ g() { git -c user.name=selftest -c user.email=selftest@invalid -c commit.gpgsign
 # and C shares no history with A, as a rewritten main would not.
 up="$STUB_UPSTREAM"
 mkdir -p "$up/helpers/systemd"
-for f in continuous-fuzz.sh fuzz-follow-main.py qemu-bounded.sh qemu-path.sh rustup-retry.sh \
+for f in continuous-fuzz.sh fuzz-follow-main.py fuzz_windows.py qemu-bounded.sh qemu-path.sh rustup-retry.sh \
     qemu-runner-x86_64.sh; do
     cp -p "$here/$f" "$up/helpers/$f"
 done
