@@ -1014,9 +1014,9 @@ def models_by_week(rev):
         if names:
             # **A commit with more than one trailer is counted once, under the first, and named on
             # stderr.** Counting it twice would break the invariant this function asserts, and
-            # splitting a commit in half would put a fraction in a column of counts. Measured
-            # 2026-09-24: no commit in this repository carries two, so the rule has never fired and
-            # the warning is what would tell us it started to.
+            # splitting a commit in half would put a fraction in a column of counts. Four commits
+            # on main carry two (measured 2026-12-14 UTC), and the warning names each one on every
+            # run.
             if len(names) > 1:
                 unknown.setdefault('(%d trailers on one commit) %s' % (len(names), sha), 0)
                 unknown['(%d trailers on one commit) %s' % (len(names), sha)] += 1
