@@ -7,7 +7,7 @@ use super::{SECTORS_PER_BLOCK, Window};
 
 /// No block request the server translates reaches a sector outside its window.
 ///
-/// Falsification: replayable `crates/driver_process_contract/falsifications/designware_mobile_storage.proofs.a_served_block_never_leaves_its_window.patch`
+/// Falsification: replayable `falsifications/designware_mobile_storage.proofs.a_served_block_never_leaves_its_window.patch`
 #[kani::proof]
 fn a_served_block_never_leaves_its_window() {
     let w = Window {

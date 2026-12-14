@@ -12,11 +12,10 @@ Expected to fail: `assert_eq!(supervising_rendezvous, Some(invoked), "reaped thr
 rendezvous")` in the `Reap::Permitted` arm, on any `supervising_rendezvous` that is `None` or
 names some other rendezvous while `dead` holds.
 
-diff --git a/kernel/src/sched/region_reaping.rs b/kernel/src/sched/region_reaping.rs
-index db941b37d..d747771ec 100644
---- a/kernel/src/sched/region_reaping.rs
-+++ b/kernel/src/sched/region_reaping.rs
-@@ -383,6 +383,7 @@ const fn reap_decision(
+diff --git a/src/sched/region_reaping.rs b/src/sched/region_reaping.rs
+--- a/src/sched/region_reaping.rs
++++ b/src/sched/region_reaping.rs
+@@ -561,6 +561,7 @@ const fn reap_decision(
                  Reap::StillAlive
              }
          }

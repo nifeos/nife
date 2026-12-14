@@ -13,10 +13,10 @@ makes it read as though it had already been checked.
 
 Expected to fail: the bounds check on `table[source as usize]`.
 
-diff --git a/crates/machine_discovery/src/acpi/madt.rs b/crates/machine_discovery/src/acpi/madt.rs
---- a/crates/machine_discovery/src/acpi/madt.rs
-+++ b/crates/machine_discovery/src/acpi/madt.rs
-@@ -285,7 +285,6 @@ pub fn isa_interrupt_table(body: &[u8]) -> [IsaInterruptRouting; ISA_INTERRUPT_COUNT] {
+diff --git a/src/acpi/madt.rs b/src/acpi/madt.rs
+--- a/src/acpi/madt.rs
++++ b/src/acpi/madt.rs
+@@ -387,7 +387,6 @@ pub fn isa_interrupt_table(body: &[u8]) -> [IsaInterruptRouting; ISA_INTERRUPT_C
              flags,
          } = entry
              && bus == ISA_BUS

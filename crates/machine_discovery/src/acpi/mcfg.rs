@@ -61,7 +61,7 @@ mod verification {
     /// window whose end precedes its start answers zero rather than underflowing. The second
     /// clause pins the arithmetic to 32 devices x 8 functions x 4 KiB per bus, inclusive at both
     /// ends, so an off-by-one either way fails it.
-    /// Falsification: replayable `crates/machine_discovery/falsifications/acpi.mcfg.verification.an_ecam_windows_size_is_total_and_counts_one_mebibyte_per_bus.patch`
+    /// Falsification: replayable `falsifications/acpi.mcfg.verification.an_ecam_windows_size_is_total_and_counts_one_mebibyte_per_bus.patch`
     #[kani::proof]
     fn an_ecam_windows_size_is_total_and_counts_one_mebibyte_per_bus() {
         let start_bus: u8 = kani::any();

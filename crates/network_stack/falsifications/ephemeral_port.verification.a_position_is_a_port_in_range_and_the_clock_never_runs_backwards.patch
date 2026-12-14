@@ -5,11 +5,10 @@ past `HIGHEST_PORT`.
 
 Expected to fail: the harness's range assertion on the port.
 
-diff --git a/crates/network_stack/src/ephemeral_port.rs b/crates/network_stack/src/ephemeral_port.rs
-index 4ff507d82..9a1e2923e 100644
---- a/crates/network_stack/src/ephemeral_port.rs
-+++ b/crates/network_stack/src/ephemeral_port.rs
-@@ -79,7 +79,7 @@ fn clock(milliseconds: u64) -> u64 {
+diff --git a/src/ephemeral_port.rs b/src/ephemeral_port.rs
+--- a/src/ephemeral_port.rs
++++ b/src/ephemeral_port.rs
+@@ -95,7 +95,7 @@ fn clock(milliseconds: u64) -> u64 {
  }
  
  fn port_at(position: u64) -> u16 {

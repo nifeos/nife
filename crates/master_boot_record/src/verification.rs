@@ -6,7 +6,7 @@
 
 use super::*;
 
-/// Falsification: replayable `crates/master_boot_record/falsifications/verification.the_scratch_range_never_touches_a_partition_or_sector_zero.patch`
+/// Falsification: replayable `falsifications/verification.the_scratch_range_never_touches_a_partition_or_sector_zero.patch`
 /// No partition table makes the write test's range touch a partition or sector 0.
 ///
 #[kani::proof]
@@ -33,7 +33,7 @@ fn the_scratch_range_never_touches_a_partition_or_sector_zero() {
     }
 }
 
-/// Falsification: replayable `crates/master_boot_record/falsifications/verification.the_master_boot_record_parse_is_total_and_reads_each_entry_from_its_own_bytes.patch`
+/// Falsification: replayable `falsifications/verification.the_master_boot_record_parse_is_total_and_reads_each_entry_from_its_own_bytes.patch`
 /// The MBR parse is total on any sector 0 a card holds. It accepts exactly the sectors that end in
 /// the signature, and each entry it returns is the type byte and the two little-endian words at
 /// that entry's own offsets, so a partition's extent is what the card wrote and nothing else. An
@@ -87,7 +87,7 @@ fn the_master_boot_record_parse_is_total_and_reads_each_entry_from_its_own_bytes
 /// Stated against the layout as the specification gives it (the four records at 446, the
 /// signature at 510), not against the validator's own helpers, so the proof is not the code
 /// compared with itself.
-/// Falsification: replayable `crates/master_boot_record/falsifications/verification.the_protective_master_boot_record_check_is_total.patch`
+/// Falsification: replayable `falsifications/verification.the_protective_master_boot_record_check_is_total.patch`
 #[kani::proof]
 #[kani::unwind(5)]
 fn the_protective_master_boot_record_check_is_total() {

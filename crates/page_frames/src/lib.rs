@@ -529,7 +529,7 @@ mod verification {
     /// **`containing` rounds down to an aligned frame that holds the address.** For every address,
     /// the frame it names is aligned, sits at or below the address, and the address is within the
     /// 4 KiB it covers.
-    /// Falsification: replayable `crates/page_frames/falsifications/verification.containing_rounds_down_within_a_frame.patch`
+    /// Falsification: replayable `falsifications/verification.containing_rounds_down_within_a_frame.patch`
     #[kani::proof]
     fn containing_rounds_down_within_a_frame() {
         let physical_address: u64 = kani::any();
@@ -541,7 +541,7 @@ mod verification {
 
     /// **The bitmap is always big enough.** `bitmap_size_bytes(n)` gives enough bytes to hold one bit per
     /// frame, for every frame count. An undersized bitmap would index out of bounds in `get`/`set`.
-    /// Falsification: replayable `crates/page_frames/falsifications/verification.bitmap_bytes_covers_every_frame.patch`
+    /// Falsification: replayable `falsifications/verification.bitmap_bytes_covers_every_frame.patch`
     #[kani::proof]
     fn bitmap_bytes_covers_every_frame() {
         let frames: usize = kani::any();
@@ -552,7 +552,7 @@ mod verification {
     /// **`PageFrame` address and bitmap index are inverses.** A frame at `base + i * FRAME_BYTES`, for any
     /// in-range `i`, maps back to index `i`. This is what makes the allocator's naming unambiguous:
     /// no two indices share an address and no address is misfiled.
-    /// Falsification: replayable `crates/page_frames/falsifications/verification.index_of_inverts_frame_addressing.patch`
+    /// Falsification: replayable `falsifications/verification.index_of_inverts_frame_addressing.patch`
     #[kani::proof]
     fn index_of_inverts_frame_addressing() {
         let base: u64 = kani::any();
@@ -578,7 +578,7 @@ mod verification {
     /// **Two allocations are never the same frame.** Over any bitmap state, if two back-to-back
     /// `alloc`s both succeed they return distinct physical frames. This is the property the whole
     /// isolation story rests on: the allocator cannot hand one physical page to two owners.
-    /// Falsification: replayable `crates/page_frames/falsifications/verification.two_allocations_are_distinct.patch`
+    /// Falsification: replayable `falsifications/verification.two_allocations_are_distinct.patch`
     #[kani::proof]
     #[kani::unwind(9)]
     fn two_allocations_are_distinct() {
@@ -603,7 +603,7 @@ mod verification {
     /// nobody said were RAM, and handing it out would put a page table or a heap block over them.
     /// The end is compared in `u128`, so a range that wraps the address space is held to its true
     /// end and not a saturated one.
-    /// Falsification: replayable `crates/page_frames/falsifications/verification.mark_free_frees_only_whole_frames_inside_the_range.patch`
+    /// Falsification: replayable `falsifications/verification.mark_free_frees_only_whole_frames_inside_the_range.patch`
     #[kani::proof]
     #[kani::unwind(9)]
     fn mark_free_frees_only_whole_frames_inside_the_range() {
@@ -635,7 +635,7 @@ mod verification {
 
     /// **An allocated frame is aligned and in range.** Whatever the bitmap holds, a frame `alloc`
     /// returns is frame-aligned and lies within `[base, base + total * FRAME_BYTES)`.
-    /// Falsification: replayable `crates/page_frames/falsifications/verification.an_allocated_frame_is_aligned_and_in_range.patch`
+    /// Falsification: replayable `falsifications/verification.an_allocated_frame_is_aligned_and_in_range.patch`
     #[kani::proof]
     #[kani::unwind(9)]
     fn an_allocated_frame_is_aligned_and_in_range() {
@@ -660,7 +660,7 @@ mod verification {
     /// it overlaps `[start, start + bytes)`: a region that ends mid-frame still owns that frame, and
     /// no frame it does not touch is claimed. The end is compared in `u128`, so a range that wraps
     /// the address space is held to its true end.
-    /// Falsification: replayable `crates/page_frames/falsifications/verification.mark_used_claims_exactly_the_frames_the_range_touches.patch`
+    /// Falsification: replayable `falsifications/verification.mark_used_claims_exactly_the_frames_the_range_touches.patch`
     #[kani::proof]
     #[kani::unwind(9)]
     fn mark_used_claims_exactly_the_frames_the_range_touches() {
@@ -692,7 +692,7 @@ mod verification {
     /// **The `used` counter is the number of set bits, after any one operation.** From any bitmap
     /// whose counter agrees, `mark_free`, `mark_used`, `alloc`, `alloc_contiguous` or `free` of a
     /// used frame leaves the counter equal to the popcount, which is what `Stats::free_frames` reports.
-    /// Falsification: replayable `crates/page_frames/falsifications/verification.the_used_count_is_the_number_of_set_bits.patch`
+    /// Falsification: replayable `falsifications/verification.the_used_count_is_the_number_of_set_bits.patch`
     #[kani::proof]
     #[kani::unwind(9)]
     fn the_used_count_is_the_number_of_set_bits() {
@@ -728,7 +728,7 @@ mod verification {
     /// **A successful `alloc_contiguous` returns a run that was all free and is now all used.**
     /// For every bitmap and every count, the `count` frames from the one returned were each free
     /// before the call and are each used after it.
-    /// Falsification: replayable `crates/page_frames/falsifications/verification.a_contiguous_run_was_free_and_is_now_used.patch`
+    /// Falsification: replayable `falsifications/verification.a_contiguous_run_was_free_and_is_now_used.patch`
     #[kani::proof]
     #[kani::unwind(9)]
     fn a_contiguous_run_was_free_and_is_now_used() {
@@ -760,7 +760,7 @@ mod verification {
     /// one frame past an aligned boundary (so a frame's index and its address disagree), the first
     /// frame's physical address is a multiple of the alignment and each of the `count` frames was
     /// free before the call and is used after it.
-    /// Falsification: replayable `crates/page_frames/falsifications/verification.an_aligned_run_is_aligned_was_free_and_is_now_used.patch`
+    /// Falsification: replayable `falsifications/verification.an_aligned_run_is_aligned_was_free_and_is_now_used.patch`
     #[kani::proof]
     #[kani::unwind(10)]
     fn an_aligned_run_is_aligned_was_free_and_is_now_used() {

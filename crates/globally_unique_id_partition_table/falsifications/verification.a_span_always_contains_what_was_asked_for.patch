@@ -6,10 +6,9 @@ them to find the end wraps around to the start of the disk.
 
 Expected to fail: the harness's `assert!(u128::from(s.first_block) + u128::from(s.blocks) <= u128::from(u64::MAX))`,
 on an offset in the last block of the address space with a length that reaches past it.
-diff --git a/crates/globally_unique_id_partition_table/src/span.rs b/crates/globally_unique_id_partition_table/src/span.rs
-index c32845331..9a9602893 100644
---- a/crates/globally_unique_id_partition_table/src/span.rs
-+++ b/crates/globally_unique_id_partition_table/src/span.rs
+diff --git a/src/span.rs b/src/span.rs
+--- a/src/span.rs
++++ b/src/span.rs
 @@ -52,9 +52,6 @@ impl Span {
          };
          let blocks = last / transfer_size_bytes + 1;

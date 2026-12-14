@@ -8,11 +8,10 @@ the pending bit of Linux's queued spinlock lets one taker do.
 Expected to fail: the harness's `assert!(earliest.is_none(), "a fast-path take passed a waiter in
 line")`, after a release that leaves a slot at the front of the line.
 
-diff --git a/crates/queue_lock/src/lib.rs b/crates/queue_lock/src/lib.rs
-index 8cc28a645d..5ddf9adcfb 100644
---- a/crates/queue_lock/src/lib.rs
-+++ b/crates/queue_lock/src/lib.rs
-@@ -443,9 +443,7 @@ impl<T: ?Sized, P: Parking, const SLOTS: usize> QueueLock<T, P, SLOTS> {
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -425,9 +425,7 @@ impl<T: ?Sized, P: Parking, const SLOTS: usize> QueueLock<T, P, SLOTS> {
      /// with the Release of the last release, so this holder sees everything the last one wrote.
      #[inline(always)]
      fn take_if_free(&self) -> bool {

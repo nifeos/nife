@@ -16,11 +16,10 @@ diff against the old phrasing and watching it stay green. Stating the claim as
 `s.delay.0 >= 0` puts it in terms the implementation does not choose. The same rewrite
 covers `transmit`, whose `is_zero` guard had the identical shape.
 
-diff --git a/crates/network_time_protocol/src/lib.rs b/crates/network_time_protocol/src/lib.rs
-index eaff3d855..9d5f997e8 100644
---- a/crates/network_time_protocol/src/lib.rs
-+++ b/crates/network_time_protocol/src/lib.rs
-@@ -349,7 +349,7 @@ impl Interval {
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -350,7 +350,7 @@ impl Interval {
  
      /// Is this interval negative?
      pub const fn is_negative(self) -> bool {

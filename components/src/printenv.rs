@@ -232,7 +232,7 @@ mod proofs {
     /// moves. The unwind bound is `bytes.len() == 4`; nifeos/record:notes/user-proofs.md, "What is proved today",
     /// says why four bytes meet the boundary every way it can be met.
     ///
-    /// Falsification: replayable `components/falsifications/proofs.push_never_writes_past_the_buffer_it_was_given.patch`
+    /// Falsification: replayable `falsifications/proofs.push_never_writes_past_the_buffer_it_was_given.patch`
     #[kani::proof]
     fn push_never_writes_past_the_buffer_it_was_given() {
         let mut buf = [UNTOUCHED; CAP];
@@ -268,7 +268,7 @@ mod proofs {
     /// The `cover` alone cannot go red (Kani 0.67.0 passes an unsatisfiable one), so the assertion
     /// states the same boundary as a check: `push` takes exactly as many bytes as fit. See
     /// nifeos/record:notes/user-proofs/what-kani-could-not-do.md, "Two traps in printenv's harnesses".
-    /// Falsification: replayable `components/falsifications/proofs.the_buffer_can_be_filled_exactly.patch`
+    /// Falsification: replayable `falsifications/proofs.the_buffer_can_be_filled_exactly.patch`
     #[kani::proof]
     fn the_buffer_can_be_filled_exactly() {
         let mut buf = [UNTOUCHED; CAP];

@@ -17,10 +17,10 @@ both read the same saturating product. That is what a prover is for.
 
 Expected to fail: `assert!(span as u128 >= pixels)`, on a width above `2^30 - 1`.
 
-diff --git a/crates/machine_discovery/src/framebuffer.rs b/crates/machine_discovery/src/framebuffer.rs
---- a/crates/machine_discovery/src/framebuffer.rs
-+++ b/crates/machine_discovery/src/framebuffer.rs
-@@ -94,7 +94,7 @@ impl Framebuffer {
+diff --git a/src/framebuffer.rs b/src/framebuffer.rs
+--- a/src/framebuffer.rs
++++ b/src/framebuffer.rs
+@@ -97,7 +97,7 @@ impl Framebuffer {
      /// description read out of a boot handoff gets.
      #[must_use]
      pub const fn span(&self) -> Option<usize> {

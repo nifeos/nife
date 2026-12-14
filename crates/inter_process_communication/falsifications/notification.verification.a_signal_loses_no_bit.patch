@@ -7,11 +7,10 @@ whatever accumulated while the bound thread was elsewhere. It reads naturally, b
 Expected to fail: `assert_eq!(delivered | n.word, before | bits)` whenever the word was non-zero
 before a bound-receiving signal.
 
-diff --git a/crates/inter_process_communication/src/notification.rs b/crates/inter_process_communication/src/notification.rs
-index c20bff922..6386474ae 100644
---- a/crates/inter_process_communication/src/notification.rs
-+++ b/crates/inter_process_communication/src/notification.rs
-@@ -182,7 +182,7 @@ impl<T: Node> Notification<T> {
+diff --git a/src/notification.rs b/src/notification.rs
+--- a/src/notification.rs
++++ b/src/notification.rs
+@@ -218,7 +218,7 @@ impl<T: Node> Notification<T> {
              // of what is pending. `| self.word` would be a no-op, and writing it would hide that.
              SignalVerdict::Woke(waiter, bits)
          } else if bound_receiving {

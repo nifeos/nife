@@ -20,6 +20,7 @@
 
 set -eu
 cd "$(dirname "$0")/.."
+. helpers/live-process.sh
 work="$(mktemp -d "${TMPDIR:-/tmp}/lint-sections-selftest.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 fail() { echo "lint-sections-selftest: (jobs ${NIFE_LINT_JOBS:-default}) $1" >&2; exit 1; }
@@ -281,7 +282,7 @@ for jobs in 1 4; do
     status=0
     wait "$pid" || status=$?
     [ "$status" -eq 143 ] || fail "a TERM ended the run with $status, not 143"
-    if kill -0 "$(cat "$OUT/s2.pid")" 2>/dev/null; then fail "a TERM left a section running"; fi
+    if process_is_live_after 5 "$(cat "$OUT/s2.pid")"; then fail "a TERM left a section running"; fi
     [ -z "$(ls "$work/tmp")" ] || fail "a TERM left $(ls "$work/tmp")"
 done
 echo "lint-sections-selftest: ok"

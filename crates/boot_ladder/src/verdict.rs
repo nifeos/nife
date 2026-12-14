@@ -1321,7 +1321,7 @@ mod tests {
 mod verification {
     use super::*;
 
-    /// Falsification: replayable `crates/boot_ladder/falsifications/verdict.verification.a_count_is_read_without_overflow.patch`
+    /// Falsification: replayable `falsifications/verdict.verification.a_count_is_read_without_overflow.patch`
     /// **Reading a count never overflows, however many digits arrive.** Twenty digits overflow a
     /// 64-bit count, so the bound is one digit longer than that. Other bytes end the count at the
     /// first one, which the segment harness below covers.
@@ -1338,7 +1338,7 @@ mod verification {
         }
     }
 
-    /// Falsification: replayable `crates/boot_ladder/falsifications/verdict.verification.a_segment_is_read_without_panicking.patch`
+    /// Falsification: replayable `falsifications/verdict.verification.a_segment_is_read_without_panicking.patch`
     /// **Reading one list segment never panics and returns only plain names**, whatever bytes
     /// follow its marker, so a name list holds nothing a reader could mistake for the grammar. The
     /// marker is one byte, so the bound leaves room for names after it.

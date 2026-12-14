@@ -12,11 +12,12 @@ Confirmed red on 2026-12-01 (UTC) on an x86_64 host (5 of 34 checks failed).
 The harness belongs to milestone 1068 (the kernel turns interrupt remapping on where an IOMMU
 offers it).
 
-diff --git a/kernel/src/arch/x86_64/amd_vi.rs b/kernel/src/arch/x86_64/amd_vi.rs
-index 605290f6e..5886a1cf9 100644
---- a/kernel/src/arch/x86_64/amd_vi.rs
-+++ b/kernel/src/arch/x86_64/amd_vi.rs
-@@ -202,7 +202,7 @@ const fn with_interrupt_half(direct_memory_access: u64, interrupts: u64) -> u64
+Architecture: x86_64
+
+diff --git a/src/arch/x86_64/amd_vi.rs b/src/arch/x86_64/amd_vi.rs
+--- a/src/arch/x86_64/amd_vi.rs
++++ b/src/arch/x86_64/amd_vi.rs
+@@ -204,7 +204,7 @@ const fn with_interrupt_half(direct_memory_access: u64, interrupts: u64) -> u64
  /// the root field; [`Unit::grant_interrupt`] panics on one that does not. Name: provisional
  /// (milestone 1068).
  const fn remapping_through(old: u64, table: u64) -> u64 {

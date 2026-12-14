@@ -7,11 +7,15 @@ never reads.
 Expected to fail: the harness's `assert_eq!(allocator.used, set_bits)`, on a run of two or more frames.
 `Stats::free` then reports frames that are not free, which the kernel prints and a test boots on.
 
-diff --git a/crates/page_frames/src/lib.rs b/crates/page_frames/src/lib.rs
---- a/crates/page_frames/src/lib.rs
-+++ b/crates/page_frames/src/lib.rs
-@@ -306,3 +306,3 @@
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -305,7 +305,7 @@ impl<'a> PageFrameAllocator<'a> {
+                 for j in run_start..run_start + count {
+                     self.set(j, true);
                  }
 -                self.used += count;
 +                self.used += 1;
                  return Some(PageFrame(self.base + run_start as u64 * FRAME_BYTES));
+             }
+         }

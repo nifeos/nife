@@ -6,10 +6,10 @@ grammar.
 
 Expected to fail: the assertion that every byte of the returned names is plain.
 
-diff --git a/crates/boot_ladder/src/verdict.rs b/crates/boot_ladder/src/verdict.rs
---- a/crates/boot_ladder/src/verdict.rs
-+++ b/crates/boot_ladder/src/verdict.rs
-@@ -716,8 +716,6 @@
+diff --git a/src/verdict.rs b/src/verdict.rs
+--- a/src/verdict.rs
++++ b/src/verdict.rs
+@@ -742,8 +742,6 @@ fn count_names(bytes: &[u8], start: usize, end: usize) -> Result<usize, Error> {
              }
              names += 1;
              name_start = at + 1;

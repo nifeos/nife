@@ -10,10 +10,10 @@ cursor, where the walk spends its whole budget and one read more.
 
 Replayed red on 2026-12-10 (UTC) by milestone/1248-list-cursor-is-a-user-address.
 
-diff --git a/crates/page_tables/src/next_mapped.rs b/crates/page_tables/src/next_mapped.rs
---- a/crates/page_tables/src/next_mapped.rs
-+++ b/crates/page_tables/src/next_mapped.rs
-@@ -68,7 +68,7 @@
+diff --git a/src/next_mapped.rs b/src/next_mapped.rs
+--- a/src/next_mapped.rs
++++ b/src/next_mapped.rs
+@@ -72,7 +72,7 @@ pub(crate) fn next_mapped_in<F: PageFormat>(
          if virtual_address >= F::LOW_HALF_MAPPING_END {
              return Ok(NextMapped::End);
          }

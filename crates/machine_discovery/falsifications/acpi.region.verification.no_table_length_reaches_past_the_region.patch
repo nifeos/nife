@@ -8,10 +8,10 @@ region, which this defect still refuses, so they stay green while the property i
 
 Expected to fail: `assert_eq!(table.body.len() as u64 + SDT_HEADER_LEN as u64, length)`.
 
-diff --git a/crates/machine_discovery/src/acpi/region.rs b/crates/machine_discovery/src/acpi/region.rs
---- a/crates/machine_discovery/src/acpi/region.rs
-+++ b/crates/machine_discovery/src/acpi/region.rs
-@@ -141,7 +141,7 @@
+diff --git a/src/acpi/region.rs b/src/acpi/region.rs
+--- a/src/acpi/region.rs
++++ b/src/acpi/region.rs
+@@ -145,7 +145,7 @@ impl<'a> DirectMapRegion<'a> {
              .map_err(|_| TableRefusal::HeaderOutsideRegion)?;
          let header = parse_sdt_header(header_bytes).map_err(TableRefusal::BadHeader)?;
          let whole = self

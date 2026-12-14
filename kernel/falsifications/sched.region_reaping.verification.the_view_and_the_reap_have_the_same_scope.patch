@@ -25,11 +25,10 @@ untouched). So this patch is evidence that the assertion is wired to the
 predicate, and it is not evidence that the harness discriminates: a recorded
 falsification proves the harness catches THAT defect and not the class.
 
-diff --git a/kernel/src/sched/region_reaping.rs b/kernel/src/sched/region_reaping.rs
-index db941b37d..8755b80cf 100644
---- a/kernel/src/sched/region_reaping.rs
-+++ b/kernel/src/sched/region_reaping.rs
-@@ -376,13 +376,7 @@ const fn reap_decision(
+diff --git a/src/sched/region_reaping.rs b/src/sched/region_reaping.rs
+--- a/src/sched/region_reaping.rs
++++ b/src/sched/region_reaping.rs
+@@ -554,13 +554,7 @@ const fn reap_decision(
      dead: bool,
  ) -> Reap {
      match supervising_rendezvous {

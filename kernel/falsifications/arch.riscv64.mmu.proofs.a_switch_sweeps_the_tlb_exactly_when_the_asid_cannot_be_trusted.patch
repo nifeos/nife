@@ -1,0 +1,24 @@
+Falsifies `kernel::arch::riscv64::mmu::proofs::a_switch_sweeps_the_tlb_exactly_when_the_asid_cannot_be_trusted`.
+
+The defect inverts the condition in `write_satp`: it sweeps the TLB only when the tag can be
+trusted, and skips the sweep exactly when it cannot. An untrusted tag then keeps two address
+spaces apart in no way at all, and the switch leaves stale entries live.
+
+Expected to fail: the harness's "swept a trusted switch, or left an untrusted one unswept".
+
+Needs the patched Kani (built by `script/verify-riscv64 --build-only`) and a replay with `--architecture riscv64`.
+
+Architecture: riscv64
+
+diff --git a/src/arch/riscv64/mmu.rs b/src/arch/riscv64/mmu.rs
+--- a/src/arch/riscv64/mmu.rs
++++ b/src/arch/riscv64/mmu.rs
+@@ -59,7 +59,7 @@ unsafe fn write_satp(satp: u64) {
+     // forwards, it does not weaken.
+     unsafe { instructions::write_satp(satp) };
+ 
+-    if !asid_tagging_is_trusted() {
++    if asid_tagging_is_trusted() {
+         // The tag cannot keep two spaces apart here, so only a full sweep makes the switch safe.
+         instructions::sfence_vma_all();
+     }

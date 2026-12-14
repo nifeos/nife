@@ -4,10 +4,10 @@ The defect: `grant::pack_name` copies the wrong byte into the second word.
 
 Expected to fail: `assert!(&out[..n] == name)` for a name longer than eight bytes.
 
-diff --git a/crates/caretaker_start_conventions/src/grant.rs b/crates/caretaker_start_conventions/src/grant.rs
---- a/crates/caretaker_start_conventions/src/grant.rs
-+++ b/crates/caretaker_start_conventions/src/grant.rs
-@@ -64,7 +64,7 @@
+diff --git a/src/grant.rs b/src/grant.rs
+--- a/src/grant.rs
++++ b/src/grant.rs
+@@ -81,7 +81,7 @@ pub const fn pack_name(name: &[u8]) -> Option<(u64, u64)> {
          i += 1;
      }
      while i < name.len() {

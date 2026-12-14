@@ -1,30 +1,24 @@
 Falsifies `kernel::system_call::proofs::every_page_between_the_checked_ends_is_itself_a_user_page`.
 
-The defect is the widening the harness's doc names as the thing that would break it silently: the
-user addresses stop being a contiguous prefix of the address space. The gate,
-`is_user_page_virtual_address`, also admits the band at `top == 2` (the address shifted right by
-`SPLIT_SHIFT`), as a second user island. The widening is in the gate itself, not in the half test
-alone, because the gate's own `LOW_HALF_MAPPING_END` bound would refuse an island beyond the low
-half by itself. Both ends of a run can then sit in user bands while the pages between them (band 1)
-are not user pages, and the map loop, which checks only the two ends, walks straight through them.
-The patch is in `crates/page_tables`, the code the harness's guard model calls, so the harness is
-untouched.
+The defect makes `run_end_virtual_address` return an end one page short: the run's last page is
+`va + (count - 2) * PAGE_SIZE` for a run of two pages or more, and the run of one page is unchanged.
+The guard the harness models checks that end and `va`, and the map loop walks to the true last page,
+which the guard never looked at. The widening of the user half that the harness's doc names as the
+thing that would break it silently is one way to reach a bad page; an end the guard did not check is
+another, and it is the one in this crate, where the patch can reach it.
 
-Expected to fail: the harness's last assertion, `is_user_page_virtual_address(page_va)` ("every page the map loop touches is an
-aligned user-half page"), at the middle page `k` the solver picks.
+Expected to fail: the harness's first assertion, "no page of the run is computed past the end the
+guard checked", at the last page `k = count - 1` the solver picks.
 
-diff --git a/crates/page_tables/src/page_format.rs b/crates/page_tables/src/page_format.rs
---- a/crates/page_tables/src/page_format.rs
-+++ b/crates/page_tables/src/page_format.rs
-@@ -46,9 +46,9 @@ pub enum Half {
- /// assert_eq!(PAGE_SIZE, 4096);
- /// ```
- pub fn is_user_page_virtual_address<F: PageFormat>(virtual_address: u64) -> bool {
--    F::is_in_half(Half::Low, virtual_address)
-+    (F::is_in_half(Half::Low, virtual_address) && virtual_address < F::LOW_HALF_MAPPING_END
-+        || virtual_address >> F::SPLIT_SHIFT == 2)
-         && virtual_address.is_multiple_of(PAGE_SIZE)
--        && virtual_address < F::LOW_HALF_MAPPING_END
+diff --git a/src/system_call/address_space.rs b/src/system_call/address_space.rs
+--- a/src/system_call/address_space.rs
++++ b/src/system_call/address_space.rs
+@@ -218,7 +218,7 @@ fn address_space_unmap(name: u64, va: u64) -> Result<i64, Error> {
+ ///
+ /// Name: ratified 2026-11-11 (UTC). Refused `run_end_va` (`va` abbreviates "virtual address").
+ pub(super) fn run_end_virtual_address(va: u64, count: u64) -> Option<u64> {
+-    va.checked_add(count.checked_sub(1)?.checked_mul(page_tables::PAGE_SIZE)?)
++    va.checked_add(count.checked_sub(1)?.saturating_sub(1).checked_mul(page_tables::PAGE_SIZE)?)
  }
  
- /// **The seam between the shared walk and a hardware page-table format.**
+ /// The error a mapping method answers for a page it could not map: `NotPermitted` when the space

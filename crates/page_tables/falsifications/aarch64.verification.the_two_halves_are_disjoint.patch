@@ -14,11 +14,10 @@ symbolic `virtual_address`, so the solver is free to find it.
 `lib.rs`. The `sv39` record moves the sign bit and the `x86_64` one turns the equality into a
 fits-in-the-mask test, so the three break it in three ways.
 
-diff --git a/crates/page_tables/src/page_format.rs b/crates/page_tables/src/page_format.rs
-index 476dfcac4..8fe2ef54a 100644
---- a/crates/page_tables/src/page_format.rs
-+++ b/crates/page_tables/src/page_format.rs
-@@ -116,7 +116,7 @@ pub trait PageFormat {
+diff --git a/src/page_format.rs b/src/page_format.rs
+--- a/src/page_format.rs
++++ b/src/page_format.rs
+@@ -135,7 +135,7 @@ pub trait PageFormat {
      fn is_in_half(half: Half, virtual_address: u64) -> bool {
          let top = virtual_address >> Self::SPLIT_SHIFT;
          match half {

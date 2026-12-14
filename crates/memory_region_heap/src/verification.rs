@@ -20,7 +20,7 @@ use crate::growth::*;
 /// against refusing sources and asserts them after each step. The bound on `got` is the loop
 /// in `grow`, which maps at most `want_pages`; `a_grow_maps_no_more_pages_than_it_planned`
 /// counts the calls.
-/// Falsification: replayable `crates/memory_region_heap/falsifications/verification.a_grow_never_commits_past_the_maximum.patch`
+/// Falsification: replayable `falsifications/verification.a_grow_never_commits_past_the_maximum.patch`
 #[kani::proof]
 fn a_grow_never_commits_past_the_maximum() {
     let committed: u64 = kani::any();
@@ -49,7 +49,7 @@ fn a_grow_never_commits_past_the_maximum() {
 /// **A grow at the cap is a refusal, whatever the request.** With the cap reached, the plan
 /// either refuses or plans no page, and a run of no page never succeeds, so `alloc` cannot
 /// retry forever.
-/// Falsification: replayable `crates/memory_region_heap/falsifications/verification.a_grow_at_the_maximum_is_a_refusal.patch`
+/// Falsification: replayable `falsifications/verification.a_grow_at_the_maximum_is_a_refusal.patch`
 #[kani::proof]
 fn a_grow_at_the_maximum_is_a_refusal() {
     let maximum: u64 = kani::any();
@@ -73,7 +73,7 @@ fn a_grow_at_the_maximum_is_a_refusal() {
 /// The `assume` bounds the first run's bookkeeping by one page: `talc`'s figure for the default
 /// binning is 1,575 bytes on a 64-bit target, and `the_first_heap_fits_in_one_page` asserts it
 /// stays under a page.
-/// Falsification: replayable `crates/memory_region_heap/falsifications/verification.the_bytes_a_grow_asks_for_never_overflow.patch`
+/// Falsification: replayable `falsifications/verification.the_bytes_a_grow_asks_for_never_overflow.patch`
 #[kani::proof]
 fn the_bytes_a_grow_asks_for_never_overflow() {
     let size: usize = kani::any();

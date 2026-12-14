@@ -6,10 +6,9 @@ the write test would overwrite it with a pattern before restoring it.
 
 Expected to fail: the harness's `assert!(!e.contains(sector))`, on any table with a used entry
 starting at 2 or above and `k == count - 1`.
-diff --git a/crates/master_boot_record/src/record.rs b/crates/master_boot_record/src/record.rs
-index 25833f86c..993ba4be1 100644
---- a/crates/master_boot_record/src/record.rs
-+++ b/crates/master_boot_record/src/record.rs
+diff --git a/src/record.rs b/src/record.rs
+--- a/src/record.rs
++++ b/src/record.rs
 @@ -149,7 +149,7 @@ impl MasterBootRecord {
              return None;
          }

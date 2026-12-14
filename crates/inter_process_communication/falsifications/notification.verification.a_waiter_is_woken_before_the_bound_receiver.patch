@@ -6,11 +6,10 @@ the notification itself. Both deliveries are "a wake", which is why the order is
 Expected to fail: the `SignalVerdict::ToBound(_) => assert!(!had_waiter && bound)` arm, with a waiter
 seeded and `bound` true.
 
-diff --git a/crates/inter_process_communication/src/notification.rs b/crates/inter_process_communication/src/notification.rs
-index c20bff922..9f0234c1a 100644
---- a/crates/inter_process_communication/src/notification.rs
-+++ b/crates/inter_process_communication/src/notification.rs
-@@ -177,14 +177,12 @@ impl<T: Node> Notification<T> {
+diff --git a/src/notification.rs b/src/notification.rs
+--- a/src/notification.rs
++++ b/src/notification.rs
+@@ -213,14 +213,12 @@ impl<T: Node> Notification<T> {
          if bits == 0 {
              return SignalVerdict::Empty;
          }

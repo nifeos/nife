@@ -3,7 +3,7 @@ use super::*;
 /// A successful carve stays within budget, does not overflow, and strictly progresses (so the
 /// run it hands out, `[parent_watermark, new)`, is fresh and disjoint from every earlier carve).
 /// A refused carve is exactly: empty, overflowing, or beyond budget.
-/// Falsification: replayable `crates/memory_regions/falsifications/proofs.split_stays_within_budget_and_progresses.patch`
+/// Falsification: replayable `falsifications/proofs.split_stays_within_budget_and_progresses.patch`
 #[kani::proof]
 fn split_stays_within_budget_and_progresses() {
     let parent_pages: u64 = kani::any();
@@ -43,7 +43,7 @@ fn split_stays_within_budget_and_progresses() {
 /// pages is refused.** The retype count's whole contract, over every watermark and every count.
 /// A refusal is exactly "empty or does not fit": the table does not move, which its own host test
 /// shows.
-/// Falsification: replayable `crates/memory_regions/falsifications/proofs.a_retyped_run_is_the_pages_asked_for_and_zero_is_refused.patch`
+/// Falsification: replayable `falsifications/proofs.a_retyped_run_is_the_pages_asked_for_and_zero_is_refused.patch`
 #[kani::proof]
 fn a_retyped_run_is_the_pages_asked_for_and_zero_is_refused() {
     let pages: u64 = kani::any();
@@ -76,7 +76,7 @@ fn a_retyped_run_is_the_pages_asked_for_and_zero_is_refused() {
 /// **The no-double-free crux:** a region with a live object or a live child refuses; a root frees
 /// to the allocator; and a child NEVER frees to the allocator (its pages return to the parent).
 /// So a page reaches the allocator only through the root that owns it, exactly once.
-/// Falsification: replayable `crates/memory_regions/falsifications/proofs.destroy_never_frees_a_child_to_the_allocator.patch`
+/// Falsification: replayable `falsifications/proofs.destroy_never_frees_a_child_to_the_allocator.patch`
 #[kani::proof]
 fn destroy_never_frees_a_child_to_the_allocator() {
     let pinned: bool = kani::any();
@@ -114,7 +114,7 @@ fn destroy_never_frees_a_child_to_the_allocator() {
 /// (not quiescent) leaves it where the last-in-first-out rule put it. Together with
 /// `split_stays_within_budget_and_progresses`, that is why a page carved after a reclaim is one
 /// nothing else holds.
-/// Falsification: replayable `crates/memory_regions/falsifications/proofs.coalescing_never_reclaims_a_held_page.patch`
+/// Falsification: replayable `falsifications/proofs.coalescing_never_reclaims_a_held_page.patch`
 #[kani::proof]
 fn coalescing_never_reclaims_a_held_page() {
     let watermark: u64 = kani::any();
@@ -410,7 +410,7 @@ impl Run {
 
 /// **A carve the table refuses moves nothing**: no page, no pin, no child and no count, in the
 /// refused region or any other, whichever limit refused it, from any state.
-/// Falsification: replayable `crates/memory_regions/falsifications/proofs.a_refused_carve_moves_nothing.patch`
+/// Falsification: replayable `falsifications/proofs.a_refused_carve_moves_nothing.patch`
 #[kani::proof]
 #[kani::unwind(9)]
 fn a_refused_carve_moves_nothing() {
@@ -439,7 +439,7 @@ fn a_refused_carve_moves_nothing() {
 
 /// **A split the table refuses moves nothing**: no page, no pin, no child and no count, in the
 /// refused region or any other, whichever limit refused it, from any state.
-/// Falsification: replayable `crates/memory_regions/falsifications/proofs.a_refused_split_moves_nothing.patch`
+/// Falsification: replayable `falsifications/proofs.a_refused_split_moves_nothing.patch`
 #[kani::proof]
 #[kani::unwind(9)]
 fn a_refused_split_moves_nothing() {
@@ -470,7 +470,7 @@ fn a_refused_split_moves_nothing() {
 /// Its own harness rather than a branch of
 /// [`a_refused_split_moves_nothing`], whose model a symbolic full table makes too large to check
 /// in 12 GiB.
-/// Falsification: replayable `crates/memory_regions/falsifications/proofs.a_split_refused_for_a_full_table_moves_nothing.patch`
+/// Falsification: replayable `falsifications/proofs.a_split_refused_for_a_full_table_moves_nothing.patch`
 #[kani::proof]
 #[kani::unwind(9)]
 fn a_split_refused_for_a_full_table_moves_nothing() {
@@ -493,7 +493,7 @@ fn a_split_refused_for_a_full_table_moves_nothing() {
 
 /// **A carve keeps every region's live count exactly what its subtree holds, and never above its
 /// ceiling**, kind by kind, from any state that held it.
-/// Falsification: replayable `crates/memory_regions/falsifications/proofs.a_carve_keeps_every_count_exact_and_under_its_ceiling.patch`
+/// Falsification: replayable `falsifications/proofs.a_carve_keeps_every_count_exact_and_under_its_ceiling.patch`
 #[kani::proof]
 #[kani::unwind(9)]
 fn a_carve_keeps_every_count_exact_and_under_its_ceiling() {
@@ -523,7 +523,7 @@ fn a_carve_keeps_every_count_exact_and_under_its_ceiling() {
 /// ceiling**, kind by kind, from any state that held it, and the child it makes starts in such a
 /// state: nothing counted, and a sixteenth of its root's ceilings. A root starts there too, so
 /// every region of every tree does.
-/// Falsification: replayable `crates/memory_regions/falsifications/proofs.a_split_keeps_every_count_exact_and_under_its_ceiling.patch`
+/// Falsification: replayable `falsifications/proofs.a_split_keeps_every_count_exact_and_under_its_ceiling.patch`
 #[kani::proof]
 #[kani::unwind(9)]
 fn a_split_keeps_every_count_exact_and_under_its_ceiling() {
@@ -567,7 +567,7 @@ fn a_split_keeps_every_count_exact_and_under_its_ceiling() {
 
 /// **A release keeps every region's live count exactly what its subtree holds**, kind by kind,
 /// from any state that held it.
-/// Falsification: replayable `crates/memory_regions/falsifications/proofs.a_release_keeps_every_count_exact.patch`
+/// Falsification: replayable `falsifications/proofs.a_release_keeps_every_count_exact.patch`
 #[kani::proof]
 #[kani::unwind(9)]
 fn a_release_keeps_every_count_exact() {
@@ -589,7 +589,7 @@ fn a_release_keeps_every_count_exact() {
 /// regions where it was, from any state of a root and a child, even when the child holds objects
 /// of that kind that a release from the root could otherwise take. The release from a leaf, which
 /// has no such count to take, is [`a_release_keeps_every_count_exact`]'s.
-/// Falsification: replayable `crates/memory_regions/falsifications/proofs.a_release_of_nothing_held_moves_nothing.patch`
+/// Falsification: replayable `falsifications/proofs.a_release_of_nothing_held_moves_nothing.patch`
 #[kani::proof]
 #[kani::unwind(9)]
 fn a_release_of_nothing_held_moves_nothing() {
@@ -662,7 +662,7 @@ fn read_every_report_of(table: &RegionTable<2>, root: RegionKey) {
 /// past the shard's memory. Returning a grandchild is not one of them: that proof is
 /// [`a_return_keeps_every_run_inside_its_parents_spent_part`]'s, which runs a root, a child and a
 /// grandchild from any state with the same overflow checks.
-/// Falsification: replayable `crates/memory_regions/falsifications/proofs.a_root_the_table_accepts_never_overflows_retyping_a_run.patch`
+/// Falsification: replayable `falsifications/proofs.a_root_the_table_accepts_never_overflows_retyping_a_run.patch`
 #[kani::proof]
 #[kani::unwind(5)]
 fn a_root_the_table_accepts_never_overflows_retyping_a_run() {
@@ -676,7 +676,7 @@ fn a_root_the_table_accepts_never_overflows_retyping_a_run() {
 
 /// **No call on a root the table accepts panics, whatever its page range (retype an object
 /// page)**: see [`a_root_the_table_accepts_never_overflows_retyping_a_run`].
-/// Falsification: replayable `crates/memory_regions/falsifications/proofs.a_root_the_table_accepts_never_overflows_retyping_an_object_page.patch`
+/// Falsification: replayable `falsifications/proofs.a_root_the_table_accepts_never_overflows_retyping_an_object_page.patch`
 #[kani::proof]
 #[kani::unwind(5)]
 fn a_root_the_table_accepts_never_overflows_retyping_an_object_page() {
@@ -691,7 +691,7 @@ fn a_root_the_table_accepts_never_overflows_retyping_an_object_page() {
 /// **No call on a root the table accepts panics, whatever its page range (retype in a child)**: a
 /// root within 256 pages of the top, any split size, a retype in the child and an unpin. See
 /// [`a_root_the_table_accepts_never_overflows_retyping_a_run`].
-/// Falsification: replayable `crates/memory_regions/falsifications/proofs.a_root_the_table_accepts_never_overflows_retyping_in_a_child.patch`
+/// Falsification: replayable `falsifications/proofs.a_root_the_table_accepts_never_overflows_retyping_in_a_child.patch`
 #[kani::proof]
 #[kani::unwind(9)]
 fn a_root_the_table_accepts_never_overflows_retyping_in_a_child() {
@@ -709,7 +709,7 @@ fn a_root_the_table_accepts_never_overflows_retyping_in_a_child() {
 /// **No call on a root the table accepts panics, whatever its page range (return a child)**: a root
 /// within 256 pages of the top, any split size, and the claim and return of the child. See
 /// [`a_root_the_table_accepts_never_overflows_retyping_a_run`].
-/// Falsification: replayable `crates/memory_regions/falsifications/proofs.a_root_the_table_accepts_never_overflows_returning_a_child.patch`
+/// Falsification: replayable `falsifications/proofs.a_root_the_table_accepts_never_overflows_returning_a_child.patch`
 #[kani::proof]
 #[kani::unwind(9)]
 fn a_root_the_table_accepts_never_overflows_returning_a_child() {
@@ -739,7 +739,7 @@ fn a_root_the_table_accepts_never_overflows_returning_a_child() {
 /// which replays every call sequence of up to five calls and checks the same rule after each call.
 /// The covers below keep the assumption from emptying the proof: a state with retyped pages below
 /// a live grandchild and one with them above it both reach the claim.
-/// Falsification: replayable `crates/memory_regions/falsifications/proofs.a_return_keeps_every_run_inside_its_parents_spent_part.patch`
+/// Falsification: replayable `falsifications/proofs.a_return_keeps_every_run_inside_its_parents_spent_part.patch`
 #[kani::proof]
 #[kani::unwind(9)]
 fn a_return_keeps_every_run_inside_its_parents_spent_part() {
@@ -819,7 +819,7 @@ fn a_return_keeps_every_run_inside_its_parents_spent_part() {
 /// tree in which the root has carved nothing itself and nothing else was split below it,
 /// releasing what was reaped and reclaiming the grandchild and then the child leaves the root's
 /// live counts at zero for every kind.
-/// Falsification: replayable `crates/memory_regions/falsifications/proofs.a_reclaimed_region_tree_leaves_no_count_behind.patch`
+/// Falsification: replayable `falsifications/proofs.a_reclaimed_region_tree_leaves_no_count_behind.patch`
 #[kani::proof]
 #[kani::unwind(9)]
 fn a_reclaimed_region_tree_leaves_no_count_behind() {
@@ -856,7 +856,7 @@ fn a_reclaimed_region_tree_leaves_no_count_behind() {
 /// kind and a split in any region of it are refused, and no page, pin, child or count moves
 /// anywhere. This is what lets a reclaim reap a span and then claim it with nothing built in
 /// between.
-/// Falsification: replayable `crates/memory_regions/falsifications/proofs.a_closing_region_tree_refuses_every_creation_and_moves_nothing.patch`
+/// Falsification: replayable `falsifications/proofs.a_closing_region_tree_refuses_every_creation_and_moves_nothing.patch`
 #[kani::proof]
 #[kani::unwind(9)]
 fn a_closing_region_tree_refuses_every_creation_and_moves_nothing() {
@@ -881,7 +881,7 @@ fn a_closing_region_tree_refuses_every_creation_and_moves_nothing() {
 /// child as a child (its pages go back to the root, never to the allocator). The root's live
 /// counts are then exactly what it retyped for itself, kind by kind, so the one ancestor walk of
 /// the claim gave back every count of the two regions removed.
-/// Falsification: replayable `crates/memory_regions/falsifications/proofs.a_reclaimed_whole_tree_gives_every_count_back_above_it.patch`
+/// Falsification: replayable `falsifications/proofs.a_reclaimed_whole_tree_gives_every_count_back_above_it.patch`
 #[kani::proof]
 #[kani::unwind(9)]
 fn a_reclaimed_whole_tree_gives_every_count_back_above_it() {

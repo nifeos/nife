@@ -14,10 +14,10 @@ wrote.
 
 Expected to fail: `assert!(is_checksum_ok(&bytes[..RSDP_V1_LEN]))`.
 
-diff --git a/crates/machine_discovery/src/acpi/root.rs b/crates/machine_discovery/src/acpi/root.rs
---- a/crates/machine_discovery/src/acpi/root.rs
-+++ b/crates/machine_discovery/src/acpi/root.rs
-@@ -54,9 +54,6 @@ pub fn parse_rsdp(bytes: &[u8]) -> Result<Rsdp, AcpiError> {
+diff --git a/src/acpi/root.rs b/src/acpi/root.rs
+--- a/src/acpi/root.rs
++++ b/src/acpi/root.rs
+@@ -50,9 +50,6 @@ pub fn parse_rsdp(bytes: &[u8]) -> Result<Rsdp, AcpiError> {
      if &bytes[0..8] != RSDP_SIGNATURE {
          return Err(AcpiError::BadSignature);
      }

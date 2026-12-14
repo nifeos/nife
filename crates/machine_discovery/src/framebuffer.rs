@@ -294,7 +294,7 @@ mod verification {
     /// ties [`Framebuffer::MAXIMUM_BYTES`] to what [`Framebuffer::encode`] writes, and an overrun is
     /// a panic in a `no_std` UEFI application. One more field, a longer order token or non-shortest
     /// hex breaks it, and no test can enumerate the widest `u64`.
-    /// Falsification: replayable `crates/machine_discovery/falsifications/framebuffer.verification.an_encoded_token_never_exceeds_the_maximum_it_advertises.patch`
+    /// Falsification: replayable `falsifications/framebuffer.verification.an_encoded_token_never_exceeds_the_maximum_it_advertises.patch`
     #[kani::proof]
     #[kani::unwind(18)]
     fn an_encoded_token_never_exceeds_the_maximum_it_advertises() {
@@ -320,7 +320,7 @@ mod verification {
     /// is sound: the stride covers a row of pixels, for every `u32` triple, including those where
     /// `width * 4` overflows a `u32`. A red result here once came from a `u64` product that reached
     /// `2^64` against correct code, so read the counterexample before trusting the colour.
-    /// Falsification: replayable `crates/machine_discovery/falsifications/framebuffer.verification.an_accepted_span_covers_every_pixel_the_geometry_describes.patch`
+    /// Falsification: replayable `falsifications/framebuffer.verification.an_accepted_span_covers_every_pixel_the_geometry_describes.patch`
     #[kani::proof]
     fn an_accepted_span_covers_every_pixel_the_geometry_describes() {
         let screen = Framebuffer {
@@ -343,7 +343,7 @@ mod verification {
     /// shortest-form digits behind `0x` and the reader refuses more than sixteen digits; nothing
     /// else says the two bounds are one bound. A reader one digit short would read the token as no
     /// screen at all, and a base above 2^60 is real on firmware that relocates its windows.
-    /// Falsification: replayable `crates/machine_discovery/falsifications/framebuffer.verification.every_hex_field_the_loader_writes_is_one_the_kernel_reads_back.patch`
+    /// Falsification: replayable `falsifications/framebuffer.verification.every_hex_field_the_loader_writes_is_one_the_kernel_reads_back.patch`
     #[kani::proof]
     #[kani::unwind(18)]
     fn every_hex_field_the_loader_writes_is_one_the_kernel_reads_back() {

@@ -29,6 +29,12 @@ semicolon_if_nothing_returned = "warn"
 manual_let_else = "warn"
 doc_markdown = "warn"
 
+# A harness stubs a function (`#[kani::stub]`), which Kani refuses without `-Z stubbing`. Kani reads
+# this table from the manifest where it runs, so script/verify and the falsification replay run this
+# crate from its own directory and pass no flag.
+[package.metadata.kani]
+unstable = { stubbing = true }
+
 [dependencies]
 # The identifier every entry and the header carry. This crate owns only how a GPT stores one
 # (mixed-endian, `guid::from_disk`/`to_disk`); the type and its text form are RFC 9562's, taken

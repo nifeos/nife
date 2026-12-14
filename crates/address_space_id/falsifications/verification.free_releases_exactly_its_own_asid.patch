@@ -9,11 +9,15 @@ bit))`, which is the "only its own bit" half of the claim. Sixty-three live addr
 silently become allocatable again while still running, which is the aliasing the other proof in
 this module rules out and this one is what stops arriving by the back door.
 
-diff --git a/crates/address_space_id/src/lib.rs b/crates/address_space_id/src/lib.rs
---- a/crates/address_space_id/src/lib.rs
-+++ b/crates/address_space_id/src/lib.rs
-@@ -114,3 +114,3 @@ impl Allocator {
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -77,7 +77,7 @@ impl Allocator {
+             "ASID freed while not allocated: a second free could take it from its next owner"
+         );
          if asid != 0 && (asid as usize) < ASIDS {
 -            self.bitmap[asid as usize / 64] &= !(1 << (asid as usize % 64));
 +            self.bitmap[asid as usize / 64] &= 1 << (asid as usize % 64);
          }
+     }
+ }

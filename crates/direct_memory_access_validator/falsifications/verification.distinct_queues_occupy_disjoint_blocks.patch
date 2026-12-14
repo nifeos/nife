@@ -23,10 +23,9 @@ assert!(RINGS_END_OFFSET_BYTES <= RING_BLOCK_BYTES) }`, deliberately, so the lay
 error is a build failure rather than a proof failure. A patch expressing it would
 not compile, and a falsification that does not run proves nothing.
 
-diff --git a/crates/direct_memory_access_validator/src/lib.rs b/crates/direct_memory_access_validator/src/lib.rs
-index 1ab08e12f..754c256c9 100644
---- a/crates/direct_memory_access_validator/src/lib.rs
-+++ b/crates/direct_memory_access_validator/src/lib.rs
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
 @@ -302,8 +302,8 @@ pub const MAXIMUM_QUEUES: u64 = 2;
  /// descriptor table, available ring, and used ring sit at `queue_block(q)` plus
  /// `DESCRIPTOR_TABLE_OFFSET_BYTES`, `AVAILABLE_RING_OFFSET_BYTES` and `USED_RING_OFFSET_BYTES`,

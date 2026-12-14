@@ -13,10 +13,10 @@ The mode word is written out in the harness rather than fetched from `kind.mode(
 calls to fill it, so the two sides cannot move together (measured blind before milestone 211 (a
 harness that states its property through the function under test cannot see that function break)).
 
-diff --git a/crates/capability_plan/src/lib.rs b/crates/capability_plan/src/lib.rs
---- a/crates/capability_plan/src/lib.rs
-+++ b/crates/capability_plan/src/lib.rs
-@@ -112,8 +112,8 @@
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -112,8 +112,8 @@ impl PageKind {
      /// programs its device asks for read/write.
      pub const fn mode(self) -> u64 {
          match self {

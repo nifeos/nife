@@ -42,7 +42,7 @@ fn the_seeded_sender_needs_a_slot(e: &Rendezvous<N>) -> bool {
 
 /// **A send preserves the one-queue invariant**: a tag that names a queue names one with a
 /// thread on it, after a rendezvous that took the last receiver as much as after a block.
-/// Falsification: replayable `crates/inter_process_communication/falsifications/verification.send_preserves_the_invariant.patch`
+/// Falsification: replayable `falsifications/verification.send_preserves_the_invariant.patch`
 #[kani::proof]
 fn send_preserves_the_invariant() {
     let (mut s, mut r, mut me) = (N::new(), N::new(), N::new());
@@ -56,7 +56,7 @@ fn send_preserves_the_invariant() {
 
 /// **A receive preserves the one-queue invariant**, the mirror of
 /// `send_preserves_the_invariant`: collecting the last sender returns the tag to `Nobody`.
-/// Falsification: replayable `crates/inter_process_communication/falsifications/verification.receive_preserves_the_invariant.patch`
+/// Falsification: replayable `falsifications/verification.receive_preserves_the_invariant.patch`
 #[kani::proof]
 fn receive_preserves_the_invariant() {
     let (mut s, mut r, mut me) = (N::new(), N::new(), N::new());
@@ -72,7 +72,7 @@ fn receive_preserves_the_invariant() {
 /// takes no node, so no slip in it can enqueue anything; what it can get wrong is the count. With
 /// `seed`'s symbolic `pending`, a plain `pending + 1` overflows at `u32::MAX` and Kani's overflow
 /// check turns this harness red, which is why the count saturates.
-/// Falsification: replayable `crates/inter_process_communication/falsifications/verification.signal_preserves_the_invariant.patch`
+/// Falsification: replayable `falsifications/verification.signal_preserves_the_invariant.patch`
 #[kani::proof]
 fn signal_preserves_the_invariant() {
     let (mut s, mut r) = (N::new(), N::new());
@@ -89,7 +89,7 @@ fn signal_preserves_the_invariant() {
 /// after any one further send, signal or receive, a receive is never [`ReceiveVerdict::FromSender`].
 /// `unwind(3)` is sound for `removing_a_waiter_preserves_the_invariant`'s reason: `seed` queues at
 /// most one waiter, and Kani checks the unwinding assertion.
-/// Falsification: replayable `crates/inter_process_communication/falsifications/verification.a_bound_rendezvous_never_yields_a_sender.patch`
+/// Falsification: replayable `falsifications/verification.a_bound_rendezvous_never_yields_a_sender.patch`
 #[kani::proof]
 #[kani::unwind(3)]
 fn a_bound_rendezvous_never_yields_a_sender() {
@@ -134,7 +134,7 @@ fn a_bound_rendezvous_never_yields_a_sender() {
 /// **A send rendezvouses exactly when a receiver was waiting**, and with exactly *that*
 /// receiver, else blocks. On a rendezvous bound to an interrupt (§101 (notification objects)), the
 /// send is refused and changes nothing; removing the refusal turns both `!bound` assertions red.
-/// Falsification: replayable `crates/inter_process_communication/falsifications/verification.send_rendezvous_iff_a_receiver_waited.patch`
+/// Falsification: replayable `falsifications/verification.send_rendezvous_iff_a_receiver_waited.patch`
 #[kani::proof]
 fn send_rendezvous_iff_a_receiver_waited() {
     let (mut s, mut r, mut me) = (N::new(), N::new(), N::new());
@@ -174,7 +174,7 @@ fn send_rendezvous_iff_a_receiver_waited() {
 /// caller's own.** For both operations over every seeded state, the verdict that holds no token
 /// for the caller is the one that grew the caller's queue, and every other verdict hands back the
 /// caller's token. The kernel files that token on the running thread's TCB (`sched::hold_token`).
-/// Falsification: replayable `crates/inter_process_communication/falsifications/verification.a_token_comes_back_exactly_when_its_node_did_not_queue.patch`
+/// Falsification: replayable `falsifications/verification.a_token_comes_back_exactly_when_its_node_did_not_queue.patch`
 #[kani::proof]
 fn a_token_comes_back_exactly_when_its_node_did_not_queue() {
     let (mut s, mut r, mut me) = (N::new(), N::new(), N::new());
@@ -218,7 +218,7 @@ fn a_token_comes_back_exactly_when_its_node_did_not_queue() {
 /// the victim is not on must leave it exactly as it was. `unwind(3)` is sound because `seed` queues at
 /// most one waiter and Kani checks the unwinding assertion. See
 /// `notes/inter-process-communication.md` ("The rendezvous harnesses").
-/// Falsification: replayable `crates/inter_process_communication/falsifications/verification.removing_a_waiter_preserves_the_invariant.patch`
+/// Falsification: replayable `falsifications/verification.removing_a_waiter_preserves_the_invariant.patch`
 #[kani::proof]
 #[kani::unwind(3)]
 fn removing_a_waiter_preserves_the_invariant() {
@@ -255,7 +255,7 @@ fn removing_a_waiter_preserves_the_invariant() {
 /// **A pending signal is taken before a queued sender.** A receive drains a counted signal
 /// first, so an async signal delivered with nobody waiting is never lost behind a later
 /// synchronous sender.
-/// Falsification: replayable `crates/inter_process_communication/falsifications/verification.receive_drains_a_pending_signal_first.patch`
+/// Falsification: replayable `falsifications/verification.receive_drains_a_pending_signal_first.patch`
 #[kani::proof]
 fn receive_drains_a_pending_signal_first() {
     let (mut s, mut r, mut me) = (N::new(), N::new(), N::new());
@@ -274,7 +274,7 @@ fn receive_drains_a_pending_signal_first() {
 /// later receive can produce it again, so the Reply capability is the only name for the caller.
 /// One waiter covers the general case, because the decision depends only on whether a queue is
 /// empty. Separately, a blocked thread cannot run, so it cannot queue itself a second time.
-/// Falsification: replayable `crates/inter_process_communication/falsifications/verification.a_collected_sender_is_forgotten.patch`
+/// Falsification: replayable `falsifications/verification.a_collected_sender_is_forgotten.patch`
 #[kani::proof]
 fn a_collected_sender_is_forgotten() {
     let (mut s, mut r, mut me, mut me2) = (N::new(), N::new(), N::new(), N::new());
@@ -301,7 +301,7 @@ fn a_collected_sender_is_forgotten() {
 /// [`ReceiveVerdict::FromSender`], and `None` exactly when that receive returns anything else. A
 /// receiver that files the named sender's capability before receiving relies on this, so the
 /// capability it filed belongs to the sender it then collects.
-/// Falsification: replayable `crates/inter_process_communication/falsifications/verification.next_sender_is_the_sender_a_receive_collects.patch`
+/// Falsification: replayable `falsifications/verification.next_sender_is_the_sender_a_receive_collects.patch`
 #[kani::proof]
 fn next_sender_is_the_sender_a_receive_collects() {
     let (mut s, mut r, mut me) = (N::new(), N::new(), N::new());
@@ -318,7 +318,7 @@ fn next_sender_is_the_sender_a_receive_collects() {
 
 /// **A slot-free receive preserves the one-queue invariant**: neither the overtake nor the refusal
 /// leaves a tag naming an empty queue, or a receiver queued while a sender waits.
-/// Falsification: replayable `crates/inter_process_communication/falsifications/verification.receive_slot_free_preserves_the_invariant.patch`
+/// Falsification: replayable `falsifications/verification.receive_slot_free_preserves_the_invariant.patch`
 #[kani::proof]
 fn receive_slot_free_preserves_the_invariant() {
     let (mut s, mut r, mut me) = (N::new(), N::new(), N::new());
@@ -334,7 +334,7 @@ fn receive_slot_free_preserves_the_invariant() {
 /// one does and nothing else could be taken**: no pending signal and no slot-free sender. The
 /// refusal changes nothing and hands the receiver its own token back, so the kernel can answer
 /// `TableFull` with the refused sender still queued, untouched, where it was.
-/// Falsification: replayable `crates/inter_process_communication/falsifications/verification.a_slot_free_receive_takes_no_sender_that_needs_a_slot.patch`
+/// Falsification: replayable `falsifications/verification.a_slot_free_receive_takes_no_sender_that_needs_a_slot.patch`
 #[kani::proof]
 fn a_slot_free_receive_takes_no_sender_that_needs_a_slot() {
     let (mut s, mut r, mut me) = (N::new(), N::new(), N::new());
@@ -373,7 +373,7 @@ fn a_slot_free_receive_takes_no_sender_that_needs_a_slot() {
 /// **A receive takes the sender that arrived first, and a slot-free receive the slot-free one**,
 /// with one sender in each queue in either order and the arrival counter anywhere, wrapped or not.
 /// `next_sender` names the same sender a plain receive collects.
-/// Falsification: replayable `crates/inter_process_communication/falsifications/verification.a_receive_takes_the_sender_that_arrived_first.patch`
+/// Falsification: replayable `falsifications/verification.a_receive_takes_the_sender_that_arrived_first.patch`
 #[kani::proof]
 fn a_receive_takes_the_sender_that_arrived_first() {
     let (mut free, mut needing, mut me) = (N::new(), N::new(), N::new());
@@ -422,7 +422,7 @@ fn a_receive_takes_the_sender_that_arrived_first() {
 /// sender that waited in the slot-needing queue, and changes no one's turn**: the sender a receive
 /// would take is the same before and after. `unwind(3)` is sound for
 /// `removing_a_waiter_preserves_the_invariant`'s reason.
-/// Falsification: replayable `crates/inter_process_communication/falsifications/verification.a_sender_moved_to_the_slot_free_queue_keeps_its_turn.patch`
+/// Falsification: replayable `falsifications/verification.a_sender_moved_to_the_slot_free_queue_keeps_its_turn.patch`
 #[kani::proof]
 #[kani::unwind(3)]
 fn a_sender_moved_to_the_slot_free_queue_keeps_its_turn() {

@@ -15,10 +15,10 @@ Injectivity is the property with the least obvious consequence of the four, and 
 because `Mapper::map` refuses a second write to a live leaf: without it a perfectly legal grant
 fails its own build with `AlreadyMapped`, which reads as a caller error and is not one.
 
-diff --git a/crates/page_tables/src/domain.rs b/crates/page_tables/src/domain.rs
---- a/crates/page_tables/src/domain.rs
-+++ b/crates/page_tables/src/domain.rs
-@@ -58,7 +58,7 @@
+diff --git a/src/domain.rs b/src/domain.rs
+--- a/src/domain.rs
++++ b/src/domain.rs
+@@ -61,7 +61,7 @@ pub fn grant_pages(r: DirectMemoryAccessRegion) -> Result<u64, MapError> {
  /// the enumeration is total for any region and index. Soundness rests on [`grant_pages`] flooring
  /// the count, and the whole-page test below is defense in depth (notes/paging.md).
  pub fn grant_page(r: DirectMemoryAccessRegion, i: u64) -> Option<u64> {

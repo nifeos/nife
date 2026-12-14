@@ -7,12 +7,15 @@ as a negative number of nanoseconds.
 Expected to fail: both of the harness's sign assertions, `assert!(ticks < 0 || (nanoseconds >= 0 &&
 microseconds >= 0))` on a positive interval that wraps negative and its mirror on a negative one.
 
-diff --git a/crates/network_time_protocol/src/lib.rs b/crates/network_time_protocol/src/lib.rs
-index c2fdbec48..f3c8ce74d 100644
---- a/crates/network_time_protocol/src/lib.rs
-+++ b/crates/network_time_protocol/src/lib.rs
-@@ -341,3 +341,3 @@ impl Interval {
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -340,7 +340,7 @@ impl Interval {
+     /// interval no exchange can produce (above about 1.7 x 10<sup>29</sup> ticks) reads as the
+     /// largest value rather than panicking or wrapping.
      pub const fn nanoseconds(self) -> i128 {
 -        self.0.saturating_mul(NANOSECONDS_PER_SECOND as i128) / TICKS_PER_SECOND as i128
 +        self.0.wrapping_mul(NANOSECONDS_PER_SECOND as i128) / TICKS_PER_SECOND as i128
      }
+ 
+     /// The interval in microseconds, truncated toward zero. For logging, where nanoseconds are noise.

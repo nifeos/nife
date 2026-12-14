@@ -2,7 +2,7 @@
 
 use crate::direct_memory_access::region_contains;
 
-/// Falsification: replayable `crates/jh7110_audio_output/falsifications/verification.an_accepted_range_lies_inside_the_region.patch`
+/// Falsification: replayable `falsifications/verification.an_accepted_range_lies_inside_the_region.patch`
 /// **The range check accepts exactly the ranges that fit.** For every base, size, address and
 /// length, [`region_contains`] answers yes exactly when the range's first byte is at or above the
 /// base, its end is at or below the region's end, and neither end wraps `u64`. The harness sums

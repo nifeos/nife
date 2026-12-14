@@ -8,11 +8,15 @@ Expected to fail: the harness's `assert!(f.physical_address().is_multiple_of(FRA
 other than zero, where `alloc` returns an address inside the first frame of the region rather
 than the frame it reserved the bit for.
 
-diff --git a/crates/page_frames/src/lib.rs b/crates/page_frames/src/lib.rs
---- a/crates/page_frames/src/lib.rs
-+++ b/crates/page_frames/src/lib.rs
-@@ -268,3 +268,3 @@
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -268,7 +268,7 @@ impl<'a> PageFrameAllocator<'a> {
+         self.set(i, true);
+         self.used += 1;
          self.hint = i + 1;
 -        Some(PageFrame(self.base + i as u64 * FRAME_BYTES))
 +        Some(PageFrame(self.base + i as u64))
      }
+ 
+     /// Allocate `count` **physically contiguous** frames, and return the first.

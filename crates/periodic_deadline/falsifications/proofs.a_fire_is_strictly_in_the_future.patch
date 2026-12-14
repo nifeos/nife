@@ -8,11 +8,15 @@ scheduler hits every time it wakes on the beat instead of late.
 Expected to fail: the harness's `assert!(next > now)`, at `prev + period == now`, where the
 function returns `now` itself and the same occurrence fires again on the next poll.
 
-diff --git a/crates/periodic_deadline/src/lib.rs b/crates/periodic_deadline/src/lib.rs
---- a/crates/periodic_deadline/src/lib.rs
-+++ b/crates/periodic_deadline/src/lib.rs
-@@ -440,3 +440,3 @@ pub const fn next_after(prev: u64, period: u64, now: u64) -> u64 {
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -52,7 +52,7 @@ pub const fn next_after(prev: u64, period: u64, now: u64) -> u64 {
+         return NEVER;
+     }
      let first = prev.saturating_add(period);
 -    if first > now {
 +    if first >= now {
          return first;
+     }
+     // Snap `now` back onto the beat and add one period, rather than counting the periods that went

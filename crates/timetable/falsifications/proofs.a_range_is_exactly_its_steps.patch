@@ -4,11 +4,10 @@ The defect: a range whose end is not its last step is accepted, so the product f
 
 Expected to fail: the `assert_eq!(fires, in_range)`, at a time after `end` in the end hour.
 
-diff --git a/crates/timetable/src/recurrence.rs b/crates/timetable/src/recurrence.rs
-index bb0523f64..30e93b947 100644
---- a/crates/timetable/src/recurrence.rs
-+++ b/crates/timetable/src/recurrence.rs
-@@ -534,7 +534,7 @@ pub fn range(start: u16, end: u16, step: u16) -> Result<(u32, u64), Refusal> {
+diff --git a/src/recurrence.rs b/src/recurrence.rs
+--- a/src/recurrence.rs
++++ b/src/recurrence.rs
+@@ -550,7 +550,7 @@ pub fn range(start: u16, end: u16, step: u16) -> Result<(u32, u64), Refusal> {
          } else {
              None
          };

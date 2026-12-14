@@ -14,10 +14,10 @@ because `is_block` on this format is exactly `entry & TABLE_OR_PAGE == 0`.
 Note that the same bit at L3 means PAGE, which is why this one bit carries two names in the
 source; the harness pins the meaning that matters above the leaf.
 
-diff --git a/crates/page_tables/src/aarch64.rs b/crates/page_tables/src/aarch64.rs
---- a/crates/page_tables/src/aarch64.rs
-+++ b/crates/page_tables/src/aarch64.rs
-@@ -133,7 +133,7 @@ impl PageFormat for Aarch64 {
+diff --git a/src/aarch64.rs b/src/aarch64.rs
+--- a/src/aarch64.rs
++++ b/src/aarch64.rs
+@@ -162,7 +162,7 @@ impl PageFormat for Aarch64 {
          // A table descriptor: address plus valid/table bits, no attributes. Permissions on an
          // intermediate table would be an additional restriction on everything beneath it; we want
          // the leaf to be the single source of truth.

@@ -12,10 +12,12 @@ device's")`, and `no other field is set`.
 
 The sibling harnesses stay green under this patch: none of them builds a command.
 
-diff --git a/kernel/src/arch/riscv64/iommu.rs b/kernel/src/arch/riscv64/iommu.rs
---- a/kernel/src/arch/riscv64/iommu.rs
-+++ b/kernel/src/arch/riscv64/iommu.rs
-@@ -449,7 +449,7 @@
+Architecture: aarch64
+
+diff --git a/src/arch/riscv64/iommu.rs b/src/arch/riscv64/iommu.rs
+--- a/src/arch/riscv64/iommu.rs
++++ b/src/arch/riscv64/iommu.rs
+@@ -449,7 +449,7 @@ fn iotinval_gscid(gvma: bool, gscid: u16, address: Option<u64>) -> (u64, u64) {
      };
      let dword0 = opcode
          | CMD_IOTINVAL_GSCID_VALID
