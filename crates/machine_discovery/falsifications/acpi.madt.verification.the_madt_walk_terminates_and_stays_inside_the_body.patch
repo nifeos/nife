@@ -15,10 +15,10 @@ stays green, because the only malformed lengths they write are zero and 200.
 Expected to fail: `assert!(it.at >= last + 2)`, and with a deeper unwind the
 `seen <= N / 2` bound behind it.
 
-diff --git a/crates/machine_discovery/src/acpi/madt.rs b/crates/machine_discovery/src/acpi/madt.rs
---- a/crates/machine_discovery/src/acpi/madt.rs
-+++ b/crates/machine_discovery/src/acpi/madt.rs
-@@ -143,7 +143,7 @@ impl Iterator for MadtEntries<'_> {
+diff --git a/src/acpi/madt.rs b/src/acpi/madt.rs
+--- a/src/acpi/madt.rs
++++ b/src/acpi/madt.rs
+@@ -196,7 +196,7 @@ impl<'a> Iterator for EntryWalk<'a> {
          // A zero (or absurdly short) length is a malformed table, and continuing would either loop
          // forever or read the next entry from the middle of this one. Stop, which reports the
          // entries read so far rather than inventing more.

@@ -7,11 +7,10 @@ Expected to fail: the harness's `assert!(e.next_sender() == Some(first))` (and t
 when the symbolic counter starts at `u64::MAX`: the second sender's stamp wraps to 0 and compares
 as the older one.
 
-diff --git a/crates/inter_process_communication/src/rendezvous.rs b/crates/inter_process_communication/src/rendezvous.rs
-index 4f624bd4b5..e7ae3d2047 100644
---- a/crates/inter_process_communication/src/rendezvous.rs
-+++ b/crates/inter_process_communication/src/rendezvous.rs
-@@ -485,7 +485,7 @@ impl<T: Arrival> Rendezvous<T> {
+diff --git a/src/rendezvous.rs b/src/rendezvous.rs
+--- a/src/rendezvous.rs
++++ b/src/rendezvous.rs
+@@ -435,7 +435,7 @@ impl<T: Arrival> Rendezvous<T> {
                  *T::arrival(needing_slot).as_ptr(),
              )
          };

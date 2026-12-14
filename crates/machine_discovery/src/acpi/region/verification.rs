@@ -17,7 +17,7 @@ const TABLE_N: usize = SDT_HEADER_LEN + 4;
 /// values that wrap, a read that succeeds returns exactly `len` bytes lying inside the bytes the
 /// region holds, at the offset `at - first`. This is the property every firmware number in the
 /// walk relies on, and it holds for the full `u64` range of each input.
-/// Falsification: replayable `crates/machine_discovery/falsifications/acpi.region.verification.no_read_leaves_the_region.patch`
+/// Falsification: replayable `falsifications/acpi.region.verification.no_read_leaves_the_region.patch`
 #[kani::proof]
 fn no_read_leaves_the_region() {
     let buffer: [u8; N] = kani::any();
@@ -40,7 +40,7 @@ fn no_read_leaves_the_region() {
 /// and the whole-table read and the checksum run over it. For every table bytes and every base,
 /// a table that is returned has a body exactly as long as the length its header states less the
 /// header, and that length fits inside the region from the table's address.
-/// Falsification: replayable `crates/machine_discovery/falsifications/acpi.region.verification.no_table_length_reaches_past_the_region.patch`
+/// Falsification: replayable `falsifications/acpi.region.verification.no_table_length_reaches_past_the_region.patch`
 #[kani::proof]
 #[kani::unwind(42)]
 fn no_table_length_reaches_past_the_region() {

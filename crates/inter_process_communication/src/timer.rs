@@ -307,7 +307,7 @@ mod verification {
     /// **The cache is never later than an armed deadline**, across every operation the kernel
     /// performs on it: arm (and lower), cancel (and leave it), or walk (and recompute), starting
     /// from any sound cache, which includes a stale-low one a cancel left behind.
-    /// Falsification: replayable `crates/inter_process_communication/falsifications/timer.verification.the_cache_is_never_later_than_an_armed_deadline.patch`
+    /// Falsification: replayable `falsifications/timer.verification.the_cache_is_never_later_than_an_armed_deadline.patch`
     #[kani::proof]
     #[kani::unwind(5)]
     fn the_cache_is_never_later_than_an_armed_deadline() {
@@ -340,7 +340,7 @@ mod verification {
     /// deadline is at or before `now` fires; one after it is untouched, deadline and all. The pass
     /// ends with the exact earliest deadline left. And a tick the cache calls not due really has
     /// nothing due, so skipping the walk skips nothing.
-    /// Falsification: replayable `crates/inter_process_communication/falsifications/timer.verification.a_walk_fires_exactly_the_due_timers.patch`
+    /// Falsification: replayable `falsifications/timer.verification.a_walk_fires_exactly_the_due_timers.patch`
     #[kani::proof]
     #[kani::unwind(5)]
     fn a_walk_fires_exactly_the_due_timers() {
@@ -371,7 +371,7 @@ mod verification {
     /// **An expiry pass reads each timer once**, however many are due: the bound that keeps the
     /// kernel's tick linear in the timer count. A walk that restarts from the first timer after
     /// each firing reads up to six times here and fails this.
-    /// Falsification: replayable `crates/inter_process_communication/falsifications/timer.verification.an_expiry_pass_reads_each_timer_once.patch`
+    /// Falsification: replayable `falsifications/timer.verification.an_expiry_pass_reads_each_timer_once.patch`
     #[kani::proof]
     #[kani::unwind(5)]
     fn an_expiry_pass_reads_each_timer_once() {
@@ -384,7 +384,7 @@ mod verification {
     /// **A canceled or re-armed timer never fires its old deadline.** Arm for `d1` with target
     /// 1, then either cancel or re-arm for `d2` with target 2; at any later `now` the timer yields
     /// target 1 never, and target 2 exactly when `d2` has passed.
-    /// Falsification: replayable `crates/inter_process_communication/falsifications/timer.verification.a_canceled_or_rearmed_timer_never_fires_stale.patch`
+    /// Falsification: replayable `falsifications/timer.verification.a_canceled_or_rearmed_timer_never_fires_stale.patch`
     #[kani::proof]
     fn a_canceled_or_rearmed_timer_never_fires_stale() {
         let mut t: Timer<u8> = Timer::new();

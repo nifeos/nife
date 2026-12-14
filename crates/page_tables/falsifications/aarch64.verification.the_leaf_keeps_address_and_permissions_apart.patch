@@ -19,11 +19,10 @@ The same rewrite added the address-field assertion, which catches the encoder/de
 moving together; `sv39.verification.the_leaf_keeps_address_and_permissions_apart.patch`
 records that half.
 
-diff --git a/crates/page_tables/src/aarch64.rs b/crates/page_tables/src/aarch64.rs
-index b6d7a0a8..e6ba17d1 100644
---- a/crates/page_tables/src/aarch64.rs
-+++ b/crates/page_tables/src/aarch64.rs
-@@ -137,7 +137,7 @@ impl PageFormat for Aarch64 {
+diff --git a/src/aarch64.rs b/src/aarch64.rs
+--- a/src/aarch64.rs
++++ b/src/aarch64.rs
+@@ -167,7 +167,7 @@ impl PageFormat for Aarch64 {
  
      fn leaf_entry(physical_address: u64, flags: Flags) -> u64 {
          // At L3, `0b11` means PAGE, not TABLE. Same bits, different meaning by level.

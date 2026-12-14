@@ -100,7 +100,7 @@ mod verification {
     /// **Zero is never handed out**, from any reachable allocator state. State is modeled
     /// symbolically: any bitmap with bit 0 set, which is every state `new` + any operation
     /// sequence can produce, since `alloc` only sets bits and `free` refuses ASID 0.
-    /// Falsification: replayable `crates/address_space_id/falsifications/verification.the_kernel_asid_is_never_allocated.patch`
+    /// Falsification: replayable `falsifications/verification.the_kernel_asid_is_never_allocated.patch`
     #[kani::proof]
     fn the_kernel_asid_is_never_allocated() {
         let mut a = Allocator {
@@ -115,7 +115,7 @@ mod verification {
 
     /// **Two allocations never alias.** From any state, two back-to-back allocs return distinct
     /// numbers: alloc claims the bit before returning, so the second scan cannot find it.
-    /// Falsification: replayable `crates/address_space_id/falsifications/verification.two_live_asids_are_distinct.patch`
+    /// Falsification: replayable `falsifications/verification.two_live_asids_are_distinct.patch`
     #[kani::proof]
     fn two_live_asids_are_distinct() {
         let mut a = Allocator {
@@ -128,7 +128,7 @@ mod verification {
 
     /// **Free really frees, and only its own bit.** From any state with `asid` live, freeing it
     /// makes it allocatable again and leaves every other bit exactly as it was.
-    /// Falsification: replayable `crates/address_space_id/falsifications/verification.free_releases_exactly_its_own_asid.patch`
+    /// Falsification: replayable `falsifications/verification.free_releases_exactly_its_own_asid.patch`
     #[kani::proof]
     fn free_releases_exactly_its_own_asid() {
         let mut a = Allocator {

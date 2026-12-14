@@ -5,12 +5,15 @@ Two buffers that differ only in the top bit of one byte then have the same CRC.
 
 Expected to fail: the harness's `assert_ne!(crc::crc32(&bytes), before)`.
 
-diff --git a/crates/globally_unique_id_partition_table/src/crc.rs b/crates/globally_unique_id_partition_table/src/crc.rs
-index c1e8f547e..ca320dfda 100644
---- a/crates/globally_unique_id_partition_table/src/crc.rs
-+++ b/crates/globally_unique_id_partition_table/src/crc.rs
-@@ -57,3 +57,3 @@ fn update(mut crc: u32, bytes: &[u8]) -> u32 {
+diff --git a/src/crc.rs b/src/crc.rs
+--- a/src/crc.rs
++++ b/src/crc.rs
+@@ -55,7 +55,7 @@ pub(crate) fn crc32_pieces(pieces: &[&[u8]]) -> u32 {
+ /// One pass of the table loop over `bytes`, carrying `crc` in its internal (un-complemented) form.
+ fn update(mut crc: u32, bytes: &[u8]) -> u32 {
      for &b in bytes {
 -        crc = TABLE[((crc ^ b as u32) & 0xff) as usize] ^ (crc >> 8);
 +        crc = TABLE[((crc ^ (b & 0x7f) as u32) & 0xff) as usize] ^ (crc >> 8);
      }
+     crc
+ }

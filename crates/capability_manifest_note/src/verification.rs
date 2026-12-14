@@ -14,7 +14,7 @@ use super::*;
 /// decode to one manifest, so no two readers can disagree about which bytes meant what. The
 /// unwind bound is the 56-byte comparison, plus one.
 ///
-/// Falsification: replayable `crates/capability_manifest_note/falsifications/verification.a_decoded_manifest_encodes_back_to_its_bytes.patch`
+/// Falsification: replayable `falsifications/verification.a_decoded_manifest_encodes_back_to_its_bytes.patch`
 #[kani::proof]
 #[kani::unwind(57)]
 fn a_decoded_manifest_encodes_back_to_its_bytes() {
@@ -27,7 +27,7 @@ fn a_decoded_manifest_encodes_back_to_its_bytes() {
 /// **`decode` never panics, at any length up to one past the layout.** The bytes come from a
 /// file anyone could have written.
 ///
-/// Falsification: replayable `crates/capability_manifest_note/falsifications/verification.decode_never_panics.patch`
+/// Falsification: replayable `falsifications/verification.decode_never_panics.patch`
 #[kani::proof]
 #[kani::unwind(18)]
 fn decode_never_panics() {
@@ -55,7 +55,7 @@ fn decode_never_panics() {
 /// instead, every variant measured ran out of memory under a 12 GiB cap: the walk is then unrolled
 /// for every count and every length at once.
 ///
-/// Falsification: replayable `crates/capability_manifest_note/falsifications/verification.decode_never_panics_through_a_serviced_descriptor.patch`
+/// Falsification: replayable `falsifications/verification.decode_never_panics_through_a_serviced_descriptor.patch`
 #[kani::proof]
 #[kani::unwind(18)]
 fn decode_never_panics_through_a_serviced_descriptor() {
@@ -109,7 +109,7 @@ fn zone_walk_never_panics(count: u8, lengths: &[u8]) {
 /// when it accepts, built here over the same records, because through `decode_verbs`'s own result
 /// Kani cannot see that the table's length is fixed, and the run did not finish in 15 minutes.
 ///
-/// Falsification: replayable `crates/capability_manifest_note/falsifications/verification.a_decoded_verb_table_finds_each_verb.patch`
+/// Falsification: replayable `falsifications/verification.a_decoded_verb_table_finds_each_verb.patch`
 #[kani::proof]
 #[kani::unwind(18)]
 // The version bytes are copied by index for the same reason as in `zone_walk_never_panics`.
@@ -153,7 +153,7 @@ fn finds_each_verb(d: &[u8]) {
 
 /// **`decode_subtree_grants` never panics**, at any length up to one past its 8 bytes.
 ///
-/// Falsification: replayable `crates/capability_manifest_note/falsifications/verification.decode_subtree_grants_never_panics.patch`
+/// Falsification: replayable `falsifications/verification.decode_subtree_grants_never_panics.patch`
 #[kani::proof]
 #[kani::unwind(10)]
 fn decode_subtree_grants_never_panics() {
@@ -258,7 +258,7 @@ fn any_manifest() -> Manifest {
 /// that one manifest has exactly one encoding, so a note the compiler put in a program is a note
 /// the reader accepts.
 ///
-/// Falsification: replayable `crates/capability_manifest_note/falsifications/verification.an_encoded_manifest_decodes_to_itself.patch`
+/// Falsification: replayable `falsifications/verification.an_encoded_manifest_decodes_to_itself.patch`
 #[kani::proof]
 #[kani::unwind(18)]
 fn an_encoded_manifest_decodes_to_itself() {
@@ -270,7 +270,7 @@ fn an_encoded_manifest_decodes_to_itself() {
 /// refuse, so a program cannot build a note its reader rejects. A panic in `encode` is a compile
 /// error in the constant `carry!` evaluates.
 ///
-/// Falsification: replayable `crates/capability_manifest_note/falsifications/verification.an_inverted_memory_grant_does_not_encode.patch`
+/// Falsification: replayable `falsifications/verification.an_inverted_memory_grant_does_not_encode.patch`
 #[kani::proof]
 #[kani::should_panic]
 fn an_inverted_memory_grant_does_not_encode() {

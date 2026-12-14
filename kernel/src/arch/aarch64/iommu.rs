@@ -649,7 +649,7 @@ mod proofs {
     /// bypass. QEMU's RAM is below 4 GiB, so no test sees either. Assumes a page-frame root and a
     /// 64-byte-aligned descriptor, which `attach`'s callers establish.
     ///
-    /// Falsification: replayable `kernel/falsifications/arch.aarch64.iommu.proofs.the_smmu_is_handed_exactly_the_tables_the_kernel_built.patch`
+    /// Falsification: replayable `falsifications/arch.aarch64.iommu.proofs.the_smmu_is_handed_exactly_the_tables_the_kernel_built.patch`
     #[kani::proof]
     fn the_smmu_is_handed_exactly_the_tables_the_kernel_built() {
         let ttb: u64 = kani::any();
@@ -701,7 +701,7 @@ mod proofs {
     /// below the width, places each inside one level-one descriptor and inside its leaf's frame,
     /// and no two ids share a byte of either leaf.
     ///
-    /// Falsification: replayable `kernel/falsifications/arch.aarch64.iommu.proofs.no_stream_can_reach_another_streams_tables.patch`
+    /// Falsification: replayable `falsifications/arch.aarch64.iommu.proofs.no_stream_can_reach_another_streams_tables.patch`
     #[kani::proof]
     fn no_stream_can_reach_another_streams_tables() {
         let a: u32 = kani::any();
@@ -745,7 +745,7 @@ mod proofs {
     /// read a leaf larger than the frame; a lost high half walks another table. The configuration
     /// word must tell the SMMU the same width and split the kernel indexes by.
     ///
-    /// Falsification: replayable `kernel/falsifications/arch.aarch64.iommu.proofs.the_level_one_table_names_exactly_the_leaf.patch`
+    /// Falsification: replayable `falsifications/arch.aarch64.iommu.proofs.the_level_one_table_names_exactly_the_leaf.patch`
     #[kani::proof]
     fn the_level_one_table_names_exactly_the_leaf() {
         let leaf: u64 = kani::any();

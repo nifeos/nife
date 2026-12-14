@@ -5,12 +5,15 @@ era 1 (2036 onward) but are read as era 0 and saturate to zero.
 
 Expected to fail: the harness's `assert_eq!(t.to_unix().0, secs)` for a second after the 2036 rollover.
 
-diff --git a/crates/network_time_protocol/src/lib.rs b/crates/network_time_protocol/src/lib.rs
-index 209f6bae5..f6a7a7876 100644
---- a/crates/network_time_protocol/src/lib.rs
-+++ b/crates/network_time_protocol/src/lib.rs
-@@ -343,3 +343,3 @@ impl Timestamp {
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -216,7 +216,7 @@ impl Timestamp {
+     /// nearest-era rule is worse.
+     pub const fn to_unix(self) -> (u64, u32) {
          let s = self.seconds() as u64;
 -        let seconds = if s >= (1 << 31) {
 +        let seconds = if s >= (1 << 30) {
              // Era 0. UNIX_EPOCH_DELTA_SECONDS > 2^31, so this subtraction stays non-negative only for s at or
+             // above the delta; below it (1968 to 1970) the instant predates the Unix epoch and we
+             // saturate at 0 rather than return a negative second. That range is unreachable from

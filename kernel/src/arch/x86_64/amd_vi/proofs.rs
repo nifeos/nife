@@ -7,10 +7,8 @@ use super::*;
 /// (`SupIOPF` clear), fixed delivery, no EOI cycle, physical destination, not a guest's, the
 /// destination in bits 15:8, the vector in 23:16, and the reserved byte zero.
 ///
-/// Falsification: attested 2026-12-01. `kernel/falsifications/arch.x86_64.amd_vi.proofs.an_interrupt_entry_delivers_exactly_the_vector_granted.patch`
-/// The record is `attested` rather than `replayable` because a `#[kani::proof]` compiles for
-/// the host and only an x86_64 host compiles this module; the `sweep-x86_64` job in
-/// `.github/workflows/falsifications.yml` replays it with `--sweep-attested`.
+/// Falsification: replayable `falsifications/arch.x86_64.amd_vi.proofs.an_interrupt_entry_delivers_exactly_the_vector_granted.patch`
+/// An x86_64 host replays it; its patch declares `Architecture: x86_64`, and any other host reports it hostless.
 #[kani::proof]
 fn an_interrupt_entry_delivers_exactly_the_vector_granted() {
     let vector: u8 = kani::any();
@@ -40,8 +38,8 @@ fn an_interrupt_entry_delivers_exactly_the_vector_granted() {
 /// `IntCtl` 10b, and clears `IG` and every pass bit. A confinement or a quarantine keeps the
 /// interrupt half it found, and neither DMA entry `page_tables::AmdVi` builds touches a field.
 ///
-/// Falsification: attested 2026-12-01. `kernel/falsifications/arch.x86_64.amd_vi.proofs.the_interrupt_fields_are_what_table_7_says.patch`
-/// The record is `attested` for the reason the proof above gives.
+/// Falsification: replayable `falsifications/arch.x86_64.amd_vi.proofs.the_interrupt_fields_are_what_table_7_says.patch`
+/// An x86_64 host replays it; its patch declares `Architecture: x86_64`, and any other host reports it hostless.
 #[kani::proof]
 fn the_interrupt_fields_are_what_table_7_says() {
     const fn bits(high: u32, low: u32) -> u64 {

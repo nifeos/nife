@@ -21,7 +21,7 @@ fn any_size() -> PageSize {
 /// and lies wholly inside what is left of the span**, and is never larger than the caller
 /// allowed, for every page-aligned `virtual_address`, `physical_address` and length. With this, the blocks cover no byte
 /// the equivalent run of pages would not.
-/// Falsification: replayable `crates/page_tables/falsifications/verification.a_chosen_leaf_is_aligned_and_inside_the_span.patch`
+/// Falsification: replayable `falsifications/verification.a_chosen_leaf_is_aligned_and_inside_the_span.patch`
 #[kani::proof]
 fn a_chosen_leaf_is_aligned_and_inside_the_span() {
     let virtual_address: u64 = kani::any();
@@ -60,7 +60,7 @@ fn a_chosen_leaf_is_aligned_and_inside_the_span() {
 /// every size the caller allowed that would have fitted, the choice is at least that large.
 /// Soundness alone is satisfied by always answering 4 KiB, which is correct and is exactly the
 /// direct map this milestone exists to stop building.
-/// Falsification: replayable `crates/page_tables/falsifications/verification.the_chosen_leaf_is_the_largest_that_fits.patch`
+/// Falsification: replayable `falsifications/verification.the_chosen_leaf_is_the_largest_that_fits.patch`
 #[kani::proof]
 fn the_chosen_leaf_is_the_largest_that_fits() {
     let virtual_address: u64 = kani::any();
@@ -90,7 +90,7 @@ fn the_chosen_leaf_is_the_largest_that_fits() {
 /// Stated in raw bits written as literals (write is bit 0, user execute bit 2, kernel execute bit
 /// 3), never through `is_writable` or the access constants: a predicate that drifted with its own
 /// helpers would otherwise prove itself.
-/// Falsification: replayable `crates/page_tables/falsifications/verification.no_admitted_pair_is_writable_here_and_executable_there.patch`
+/// Falsification: replayable `falsifications/verification.no_admitted_pair_is_writable_here_and_executable_there.patch`
 #[kani::proof]
 fn no_admitted_pair_is_writable_here_and_executable_there() {
     let a = Flags::from_access(kani::any());

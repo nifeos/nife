@@ -6,10 +6,10 @@ EL0 data plane is mapped, the case the constant exists to prevent.
 
 Expected to fail: the harness's `assert!((0x1000..0x2000).contains(&off))`.
 
-diff --git a/crates/driver_process_contract/src/non_volatile_memory_express.rs b/crates/driver_process_contract/src/non_volatile_memory_express.rs
---- a/crates/driver_process_contract/src/non_volatile_memory_express.rs
-+++ b/crates/driver_process_contract/src/non_volatile_memory_express.rs
-@@ -157,8 +157,7 @@
+diff --git a/src/non_volatile_memory_express.rs b/src/non_volatile_memory_express.rs
+--- a/src/non_volatile_memory_express.rs
++++ b/src/non_volatile_memory_express.rs
+@@ -505,8 +505,7 @@ impl Handoff {
          let dstrd = (words[0] >> 32) as u32;
          let blocks_per_transfer = (words[0] >> 16) as u16;
          let entries = words[0] as u16;

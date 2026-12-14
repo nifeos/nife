@@ -5,11 +5,12 @@ sub-second field a `Duration` constructor would later refuse.
 
 Expected to fail: the harness's `assert!((nanos as u64) < NANOSECONDS_PER_SECOND)`.
 
-diff --git a/crates/network_time_protocol/src/lib.rs b/crates/network_time_protocol/src/lib.rs
-index 209f6bae5..a4497cd30 100644
---- a/crates/network_time_protocol/src/lib.rs
-+++ b/crates/network_time_protocol/src/lib.rs
-@@ -417,7 +417,3 @@ const fn ticks_to_nanoseconds(ticks: u32) -> u32 {
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -264,11 +264,7 @@ const fn nanoseconds_to_ticks(nanoseconds: u32) -> u32 {
+ /// packets producing a nanosecond field of 1e9 for something downstream to trip over.
+ const fn ticks_to_nanoseconds(ticks: u32) -> u32 {
      let n = ((ticks as u64 * NANOSECONDS_PER_SECOND) + (TICKS_PER_SECOND / 2)) / TICKS_PER_SECOND;
 -    if n >= NANOSECONDS_PER_SECOND {
 -        (NANOSECONDS_PER_SECOND - 1) as u32
@@ -18,3 +19,5 @@ index 209f6bae5..a4497cd30 100644
 -    }
 +    n as u32
  }
+ 
+ /// **The NTP short format**: 16 bits of seconds, 16 of fraction. Used for root delay and root

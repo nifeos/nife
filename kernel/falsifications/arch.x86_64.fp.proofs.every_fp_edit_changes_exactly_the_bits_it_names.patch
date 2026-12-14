@@ -10,15 +10,16 @@ or-ing, `init` setting `CR4_OSFXSR` alone).
 Expected to fail: the assertion "a CR0 bit moved that is not FP's", for the `disable` arm, when the
 symbolic starting `CR0` has any bit set outside `CR0_TS`.
 
-Needs an x86_64 host: a `#[kani::proof]` compiles for the host and `kernel/src/arch/mod.rs` selects
-`arch/x86_64/` by `#[cfg(target_arch)]`. Replayed by `script/falsifications --sweep-attested kernel`
-(the `sweep-x86_64` job in `.github/workflows/falsifications.yml`).
+Needs an x86_64 host: a harness compiles for the host, and `kernel/src/arch/mod.rs` selects
+`arch/x86_64/` by `#[cfg(target_arch)]`. The `Architecture:` line below says so, and any other host
+reports the record hostless.
 
-diff --git a/kernel/src/arch/x86_64/fp.rs b/kernel/src/arch/x86_64/fp.rs
-index 552036ee6..335d71b67 100644
---- a/kernel/src/arch/x86_64/fp.rs
-+++ b/kernel/src/arch/x86_64/fp.rs
-@@ -167,7 +167,7 @@ pub fn is_enabled() -> bool {
+Architecture: x86_64
+
+diff --git a/src/arch/x86_64/fp.rs b/src/arch/x86_64/fp.rs
+--- a/src/arch/x86_64/fp.rs
++++ b/src/arch/x86_64/fp.rs
+@@ -145,7 +145,7 @@ pub(crate) fn is_enabled() -> bool {
  /// module header on CVE-2018-3665.
  pub fn disable() {
      // SAFETY: sets `TS` alone; every other bit goes back as read.

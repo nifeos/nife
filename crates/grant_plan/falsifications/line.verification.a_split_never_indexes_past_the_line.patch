@@ -4,10 +4,10 @@ The defect: the output operator reads the byte after it, to tell `>` from `>>`, 
 
 Expected to fail: the bounds check on `line[i + 1]` inside `read_redirections`.
 
-diff --git a/crates/grant_plan/src/line.rs b/crates/grant_plan/src/line.rs
---- a/crates/grant_plan/src/line.rs
-+++ b/crates/grant_plan/src/line.rs
-@@ -417,7 +417,7 @@
+diff --git a/src/line.rs b/src/line.rs
+--- a/src/line.rs
++++ b/src/line.rs
+@@ -447,7 +447,7 @@ fn read_redirections<'a>(
          let (side, append, width) = match line[i] {
              b'<' => (GrantSide::In, false, 1),
              b'>' => {

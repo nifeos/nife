@@ -957,7 +957,7 @@ mod verification {
     /// QEMU writes `_sstc` and the JH7110 dtsi `_smstateen`, and a scan past the first `_` would
     /// turn the `Some(false)` that refuses the S7 into `Some(true)`;
     /// [`crate::cpu_list::Cpu::is_startable`] has no second opinion.
-    /// Falsification: replayable `crates/machine_discovery/falsifications/riscv64.verification.a_multi_letter_extension_is_never_read_as_a_privilege_letter.patch`
+    /// Falsification: replayable `falsifications/riscv64.verification.a_multi_letter_extension_is_never_read_as_a_privilege_letter.patch`
     #[kani::proof]
     #[kani::unwind(16)]
     fn a_multi_letter_extension_is_never_read_as_a_privilege_letter() {
@@ -993,7 +993,7 @@ mod verification {
     /// [`CounterInfo::bits`] has the shape of the DMAR's host address width, a firmware field
     /// defined as one less than the value wanted. A `u8` return would overflow at 255, which
     /// `from_raw`'s `& 0x3f` mask keeps out of reach; the proof holds both halves together.
-    /// Falsification: replayable `crates/machine_discovery/falsifications/riscv64.verification.a_counter_width_is_widened_before_the_specifications_off_by_one_is_undone.patch`
+    /// Falsification: replayable `falsifications/riscv64.verification.a_counter_width_is_widened_before_the_specifications_off_by_one_is_undone.patch`
     #[kani::proof]
     fn a_counter_width_is_widened_before_the_specifications_off_by_one_is_undone() {
         let value: u64 = kani::any();

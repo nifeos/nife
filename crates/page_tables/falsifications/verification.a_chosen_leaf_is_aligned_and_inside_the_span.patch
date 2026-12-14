@@ -11,11 +11,10 @@ the span still reads back correctly.
 Expected to fail: `assert!(bytes <= remaining, ...)`, for any aligned `virtual_address` and `physical_address`
 with less than a block remaining.
 
-diff --git a/crates/page_tables/src/page_size.rs b/crates/page_tables/src/page_size.rs
-index cf9e4a78a..412431440 100644
---- a/crates/page_tables/src/page_size.rs
-+++ b/crates/page_tables/src/page_size.rs
-@@ -72,7 +72,7 @@ impl PageSize {
+diff --git a/src/page_size.rs b/src/page_size.rs
+--- a/src/page_size.rs
++++ b/src/page_size.rs
+@@ -74,7 +74,7 @@ impl PageSize {
              size: PageSize,
          ) -> bool {
              let bytes = size.size_bytes();

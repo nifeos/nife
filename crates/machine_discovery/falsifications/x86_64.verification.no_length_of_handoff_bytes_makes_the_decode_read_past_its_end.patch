@@ -17,10 +17,10 @@ length between the two is the gap this defect lives in.
 
 Expected to fail: the bounds check inside `u64(bytes, 40)`.
 
-diff --git a/crates/machine_discovery/src/x86_64.rs b/crates/machine_discovery/src/x86_64.rs
---- a/crates/machine_discovery/src/x86_64.rs
-+++ b/crates/machine_discovery/src/x86_64.rs
-@@ -120,9 +120,6 @@ impl BootInfo {
+diff --git a/src/x86_64.rs b/src/x86_64.rs
+--- a/src/x86_64.rs
++++ b/src/x86_64.rs
+@@ -84,9 +84,6 @@ impl BootInfo {
          // would be reading whatever the loader left after its own last field, which is exactly the
          // kind of plausible garbage this crate exists to keep out of the kernel.
          let (memmap, memmap_entries) = if version >= 1 {

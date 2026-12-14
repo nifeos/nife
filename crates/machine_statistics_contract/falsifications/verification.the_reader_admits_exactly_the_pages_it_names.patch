@@ -6,10 +6,10 @@ shortened compare still catches, so the defect is invisible to them.
 
 Expected to fail: the harness's `assert!(admitted)` in the arm that returned a page, on a page whose magic differs only in bytes 4 to 6.
 
-diff --git a/crates/machine_statistics_contract/src/lib.rs b/crates/machine_statistics_contract/src/lib.rs
---- a/crates/machine_statistics_contract/src/lib.rs
-+++ b/crates/machine_statistics_contract/src/lib.rs
-@@ -327,7 +327,7 @@
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -291,7 +291,7 @@ impl Snapshot {
          // The magic check before any counter word is trusted: a page written by another generation
          // reads as no page at all rather than as words in the wrong places.
          let magic = words[word::header::MAGIC].to_le_bytes();

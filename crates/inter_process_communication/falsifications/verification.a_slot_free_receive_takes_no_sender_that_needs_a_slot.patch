@@ -7,11 +7,10 @@ capability has nowhere to go.
 Expected to fail: the harness's `assert!(sender == sender_pointer && !needs_slot && pending == 0)` when `seed`
 queued a sender that needs a slot: the receive collects it.
 
-diff --git a/crates/inter_process_communication/src/rendezvous.rs b/crates/inter_process_communication/src/rendezvous.rs
-index 4f624bd4b5..f1801db326 100644
---- a/crates/inter_process_communication/src/rendezvous.rs
-+++ b/crates/inter_process_communication/src/rendezvous.rs
-@@ -629,7 +629,7 @@ impl<T: Arrival> Rendezvous<T> {
+diff --git a/src/rendezvous.rs b/src/rendezvous.rs
+--- a/src/rendezvous.rs
++++ b/src/rendezvous.rs
+@@ -580,7 +580,7 @@ impl<T: Arrival> Rendezvous<T> {
          if self.pending > 0 {
              self.pending -= 1;
              Ok(ReceiveVerdict::Signal(me))

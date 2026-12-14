@@ -343,7 +343,7 @@ mod verification {
     use crate::{Half, PAGE_SIZE, PageSize};
 
     /// **The walk never indexes past a table.** For every address and level, the index is < 512.
-    /// Falsification: replayable `crates/page_tables/falsifications/aarch64.verification.index_is_always_in_bounds.patch`
+    /// Falsification: replayable `falsifications/aarch64.verification.index_is_always_in_bounds.patch`
     #[kani::proof]
     fn index_is_always_in_bounds() {
         let virtual_address: u64 = kani::any();
@@ -354,7 +354,7 @@ mod verification {
 
     /// **The four indices and the offset tile the address exactly**, which is what proves the shift
     /// arithmetic: if two levels shared a bit, two addresses could walk to one entry.
-    /// Falsification: replayable `crates/page_tables/falsifications/aarch64.verification.the_indices_and_offset_tile_the_address.patch`
+    /// Falsification: replayable `falsifications/aarch64.verification.the_indices_and_offset_tile_the_address.patch`
     #[kani::proof]
     fn the_indices_and_offset_tile_the_address() {
         let virtual_address: u64 = kani::any();
@@ -368,7 +368,7 @@ mod verification {
 
     /// **Distinct pages take distinct paths.** Two page-aligned addresses with the same four indices
     /// are the same page: the arithmetic core of address-space isolation.
-    /// Falsification: replayable `crates/page_tables/falsifications/aarch64.verification.distinct_pages_take_distinct_paths.patch`
+    /// Falsification: replayable `falsifications/aarch64.verification.distinct_pages_take_distinct_paths.patch`
     #[kani::proof]
     fn distinct_pages_take_distinct_paths() {
         let a: u64 = kani::any::<u64>() & ADDR_MASK;
@@ -383,7 +383,7 @@ mod verification {
     }
 
     /// **The two halves are disjoint.** No address belongs to both the low and high half.
-    /// Falsification: replayable `crates/page_tables/falsifications/aarch64.verification.the_two_halves_are_disjoint.patch`
+    /// Falsification: replayable `falsifications/aarch64.verification.the_two_halves_are_disjoint.patch`
     #[kani::proof]
     fn the_two_halves_are_disjoint() {
         let virtual_address: u64 = kani::any();
@@ -394,7 +394,7 @@ mod verification {
     }
 
     /// **The user-VA gate admits exactly the aligned low half**, and never the high one.
-    /// Falsification: replayable `crates/page_tables/falsifications/aarch64.verification.the_user_va_gate_admits_only_the_aligned_low_half.patch`
+    /// Falsification: replayable `falsifications/aarch64.verification.the_user_va_gate_admits_only_the_aligned_low_half.patch`
     #[kani::proof]
     fn the_user_va_gate_admits_only_the_aligned_low_half() {
         let virtual_address: u64 = kani::any();
@@ -417,7 +417,7 @@ mod verification {
     /// constants: a decoder or a constant that moved with the encoder would otherwise hide the
     /// defect (the trap `the_leaf_keeps_address_and_permissions_apart` records). Milestone 718
     /// (provisional) added it so §19 (architectural parity is a tenet) gate hold: this claim is proved on all three ISAs.
-    /// Falsification: replayable `crates/page_tables/falsifications/aarch64.verification.no_encoded_leaf_is_both_writable_and_executable.patch`
+    /// Falsification: replayable `falsifications/aarch64.verification.no_encoded_leaf_is_both_writable_and_executable.patch`
     #[kani::proof]
     fn no_encoded_leaf_is_both_writable_and_executable() {
         let physical_address: u64 = kani::any();
@@ -435,7 +435,7 @@ mod verification {
     /// for every physical address and every `Flags` constructor, at both block sizes. Literals for
     /// every bit position: bits [1:0] are `0b01` (valid, not a table), the address is [47:21] for
     /// an L2 block and [47:30] for an L1 block, and what lies below it is `RES0`.
-    /// Falsification: replayable `crates/page_tables/falsifications/aarch64.verification.a_block_keeps_address_and_permissions_apart.patch`
+    /// Falsification: replayable `falsifications/aarch64.verification.a_block_keeps_address_and_permissions_apart.patch`
     #[kani::proof]
     fn a_block_keeps_address_and_permissions_apart() {
         let physical_address: u64 = kani::any();
@@ -468,7 +468,7 @@ mod verification {
     }
 
     /// **No table descriptor ever reads as a block**, for every address.
-    /// Falsification: replayable `crates/page_tables/falsifications/aarch64.verification.a_table_entry_is_never_a_block.patch`
+    /// Falsification: replayable `falsifications/aarch64.verification.a_table_entry_is_never_a_block.patch`
     #[kani::proof]
     fn a_table_entry_is_never_a_block() {
         let physical_address: u64 = kani::any();
@@ -482,7 +482,7 @@ mod verification {
     /// `leaf_entry` writes address + attributes + valid/type; `entry_physical_address` and `leaf_flags` read the two
     /// halves back exactly. No permission bit can redirect the address, no address bit can grant a
     /// permission, and decoding a freshly-encoded leaf returns the same `Flags`.
-    /// Falsification: replayable `crates/page_tables/falsifications/aarch64.verification.the_leaf_keeps_address_and_permissions_apart.patch`
+    /// Falsification: replayable `falsifications/aarch64.verification.the_leaf_keeps_address_and_permissions_apart.patch`
     #[kani::proof]
     fn the_leaf_keeps_address_and_permissions_apart() {
         let physical_address: u64 = kani::any();

@@ -15,12 +15,10 @@ it is stated as a predicate and again as an agreement with the reap, so a single
 widening is caught twice. It is not caught by anything in the `reap_decision`
 harnesses, which this patch leaves untouched.
 
-diff --git a/kernel/src/sched/region_reaping.rs b/kernel/src/sched/region_reaping.rs
-index db941b37d..b06419f00 100644
---- a/kernel/src/sched/region_reaping.rs
-+++ b/kernel/src/sched/region_reaping.rs
-@@ -395,8 +395,8 @@ const fn reap_decision(
- /// the domain.
+diff --git a/src/sched/region_reaping.rs b/src/sched/region_reaping.rs
+--- a/src/sched/region_reaping.rs
++++ b/src/sched/region_reaping.rs
+@@ -704,7 +704,7 @@ fn closes_region_for_collect(
  const fn survey_includes(
      supervising_rendezvous: Option<RendezvousId>,
 -    invoked_rendezvous: RendezvousId,

@@ -7,10 +7,10 @@ release build). Real pages carry small numbers, so no host test with honest valu
 Expected to fail: the multiplication overflow check in `total_bytes`, on any admitted page whose
 total frames and frame size overflow when multiplied.
 
-diff --git a/crates/machine_statistics_contract/src/lib.rs b/crates/machine_statistics_contract/src/lib.rs
---- a/crates/machine_statistics_contract/src/lib.rs
-+++ b/crates/machine_statistics_contract/src/lib.rs
-@@ -406,7 +406,7 @@
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -370,7 +370,7 @@ impl Snapshot {
      /// Name: ratified 2026-11-19 (UTC). Units spelled out.
      #[must_use]
      pub fn total_bytes(&self) -> u64 {

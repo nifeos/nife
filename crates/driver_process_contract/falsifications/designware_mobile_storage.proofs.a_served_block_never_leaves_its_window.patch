@@ -7,10 +7,10 @@ partition's, or the boot partition's.
 Expected to fail: `assert!(logical_block_address + span <= w.first + w.sectors)`, on any request
 ending one block past the window.
 
-diff --git a/crates/driver_process_contract/src/designware_mobile_storage.rs b/crates/driver_process_contract/src/designware_mobile_storage.rs
---- a/crates/driver_process_contract/src/designware_mobile_storage.rs
-+++ b/crates/driver_process_contract/src/designware_mobile_storage.rs
-@@ -58,7 +58,7 @@
+diff --git a/src/designware_mobile_storage.rs b/src/designware_mobile_storage.rs
+--- a/src/designware_mobile_storage.rs
++++ b/src/designware_mobile_storage.rs
+@@ -93,7 +93,7 @@ impl Window {
          let Some(end) = block.checked_add(count) else {
              return None;
          };

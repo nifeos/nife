@@ -5,11 +5,10 @@ than `BLOCKS_PER_CLASS`.
 
 Expected to fail: the harness's claim that the push after the bound is refused and handed back.
 
-diff --git a/crates/allocation_cache/src/lib.rs b/crates/allocation_cache/src/lib.rs
-index 5558eb4ef..b1f47d9ea 100644
---- a/crates/allocation_cache/src/lib.rs
-+++ b/crates/allocation_cache/src/lib.rs
-@@ -284,7 +284,7 @@ impl Cache {
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -300,7 +300,7 @@ impl Cache {
      /// crate documentation says so.
      #[doc(alias = "tcache_put")]
      pub unsafe fn push(&mut self, class: Class, block: NonNull<u8>) -> Result<(), NonNull<u8>> {

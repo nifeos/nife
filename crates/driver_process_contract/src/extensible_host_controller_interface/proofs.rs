@@ -7,7 +7,7 @@ use super::*;
 
 /// **No page that overlaps a withheld range is ever in the mask**, for any capability values,
 /// any BAR size and any one withheld range: the MSI-X table is never mapped into the driver.
-/// Falsification: replayable `crates/driver_process_contract/falsifications/extensible_host_controller_interface.proofs.the_window_never_maps_a_withheld_page.patch`
+/// Falsification: replayable `falsifications/extensible_host_controller_interface.proofs.the_window_never_maps_a_withheld_page.patch`
 #[kani::proof]
 #[kani::unwind(18)]
 fn the_window_never_maps_a_withheld_page() {
@@ -35,7 +35,7 @@ fn the_window_never_maps_a_withheld_page() {
 }
 
 /// **The handoff round-trips, and anything `unpack` accepts is a layout the driver can use.**
-/// Falsification: replayable `crates/driver_process_contract/falsifications/extensible_host_controller_interface.proofs.the_handoff_round_trips.patch`
+/// Falsification: replayable `falsifications/extensible_host_controller_interface.proofs.the_handoff_round_trips.patch`
 #[kani::proof]
 fn the_handoff_round_trips() {
     let w: [u64; 3] = kani::any();

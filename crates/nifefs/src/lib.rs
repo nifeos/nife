@@ -594,7 +594,7 @@ mod verification {
     /// [`Fs::entry_bounds`] rather than restating it: milestone 213 (a harness that re-implements
     /// the code instead of calling it proves nothing about the code). The two equalities are the
     /// format: an entry names an absolute block of [`BLOCK`] bytes. See notes/nifefs.md.
-    /// Falsification: replayable `crates/nifefs/falsifications/verification.the_validation_implies_reads_slice_is_in_bounds.patch`
+    /// Falsification: replayable `falsifications/verification.the_validation_implies_reads_slice_is_in_bounds.patch`
     #[kani::proof]
     fn the_validation_implies_reads_slice_is_in_bounds() {
         let start_block: u32 = kani::any();
@@ -627,7 +627,7 @@ mod verification {
     /// BUGS: one record per harness (§134 (a harness carries a machine-replayable falsification
     /// record)), so the weakened guard replaced #1217's magic-before-length reordering, which
     /// still goes red under this bound (1.1 s) and is the cheaper replay if one is needed.
-    /// Falsification: replayable `crates/nifefs/falsifications/verification.a_short_image_is_refused_not_indexed.patch`
+    /// Falsification: replayable `falsifications/verification.a_short_image_is_refused_not_indexed.patch`
     #[kani::proof]
     #[kani::unwind(9)]
     fn a_short_image_is_refused_not_indexed() {

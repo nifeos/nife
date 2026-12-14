@@ -14,10 +14,10 @@ file's tests write a zero length and nothing else, so they stay green.
 
 Expected to fail: `assert!(it.at >= last + 4)`.
 
-diff --git a/crates/machine_discovery/src/acpi/dmar.rs b/crates/machine_discovery/src/acpi/dmar.rs
---- a/crates/machine_discovery/src/acpi/dmar.rs
-+++ b/crates/machine_discovery/src/acpi/dmar.rs
-@@ -115,7 +115,7 @@ impl Iterator for DmarStructures<'_> {
+diff --git a/src/acpi/dmar.rs b/src/acpi/dmar.rs
+--- a/src/acpi/dmar.rs
++++ b/src/acpi/dmar.rs
+@@ -153,7 +153,7 @@ impl Iterator for DmarStructures<'_> {
          }
          let kind = u16(self.body, self.at);
          let len = u16(self.body, self.at + 2) as usize;

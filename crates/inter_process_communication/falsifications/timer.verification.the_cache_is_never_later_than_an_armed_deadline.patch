@@ -7,11 +7,10 @@ one timer is armed, which is every single-consumer test.
 Expected to fail: `cache_is_sound` after an arm, whenever another timer was already armed earlier
 than the new deadline: that timer's expiry is now invisible to the tick.
 
-diff --git a/crates/inter_process_communication/src/timer.rs b/crates/inter_process_communication/src/timer.rs
-index ac047e1..5ae9035 100644
---- a/crates/inter_process_communication/src/timer.rs
-+++ b/crates/inter_process_communication/src/timer.rs
-@@ -147,7 +147,7 @@ impl<T: Copy> Timer<T> {
+diff --git a/src/timer.rs b/src/timer.rs
+--- a/src/timer.rs
++++ b/src/timer.rs
+@@ -144,7 +144,7 @@ impl<T: Copy> Timer<T> {
  ///
  /// Name: ratified 2026-11-21 (UTC).
  pub fn lowered(cached: u64, deadline: u64) -> u64 {

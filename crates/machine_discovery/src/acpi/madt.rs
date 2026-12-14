@@ -418,7 +418,7 @@ mod verification {
     /// and a length past the end reads the next entry out of the middle of this one. The unwind
     /// bound is what proves termination. `len < 1` for `len < 2`, or `>=` for `>` in the bound
     /// check, keeps every test green.
-    /// Falsification: replayable `crates/machine_discovery/falsifications/acpi.madt.verification.the_madt_walk_terminates_and_stays_inside_the_body.patch`
+    /// Falsification: replayable `falsifications/acpi.madt.verification.the_madt_walk_terminates_and_stays_inside_the_body.patch`
     #[kani::proof]
     #[kani::unwind(20)]
     fn the_madt_walk_terminates_and_stays_inside_the_body() {
@@ -447,7 +447,7 @@ mod verification {
     /// Could plausibly have been false: the guard sits in the middle of a four-clause `let`-chain
     /// added in one commit, and a reader rewriting that chain as a `match` on the entry has to carry
     /// it across by hand. The existing test covers `source = 200` and nothing else.
-    /// Falsification: replayable `crates/machine_discovery/falsifications/acpi.madt.verification.no_override_writes_outside_the_sixteen_legacy_interrupts.patch`
+    /// Falsification: replayable `falsifications/acpi.madt.verification.no_override_writes_outside_the_sixteen_legacy_interrupts.patch`
     #[kani::proof]
     #[kani::unwind(20)]
     fn no_override_writes_outside_the_sixteen_legacy_interrupts() {

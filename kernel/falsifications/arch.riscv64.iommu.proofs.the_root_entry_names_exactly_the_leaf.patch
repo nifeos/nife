@@ -12,10 +12,12 @@ and harness compiled on their own.
 The sibling harness `no_device_can_reach_another_devices_context` stays green under this patch:
 it places devices and never builds a root entry.
 
-diff --git a/kernel/src/arch/riscv64/iommu.rs b/kernel/src/arch/riscv64/iommu.rs
---- a/kernel/src/arch/riscv64/iommu.rs
-+++ b/kernel/src/arch/riscv64/iommu.rs
-@@ -206,7 +206,7 @@
+Architecture: aarch64
+
+diff --git a/src/arch/riscv64/iommu.rs b/src/arch/riscv64/iommu.rs
+--- a/src/arch/riscv64/iommu.rs
++++ b/src/arch/riscv64/iommu.rs
+@@ -328,7 +328,7 @@ fn directory_position(rid: u32, dc_size_bytes: u64) -> Option<DirectoryPosition>
  ///
  /// Name: provisional.
  fn non_leaf_entry(leaf: u64) -> u64 {

@@ -24,6 +24,7 @@
 
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
+. "$here/live-process.sh"
 me="pre-push-fleet-selftest"
 unset NIFE_PUSH_QUEUED
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_CONFIG_PARAMETERS
@@ -110,7 +111,7 @@ kill -TERM "$pid"
 status=0
 wait "$pid" || status=$?
 child="$(cat "$FLEET_CHILD")"
-if kill -0 "$child" 2>/dev/null; then
+if process_is_live_after 5 "$child"; then
 	kill -KILL "$child"
 	fail "a TERM to the hook left script/lint-fleet's child running"
 fi

@@ -293,12 +293,8 @@ mod proofs {
     /// reads back what the last one did**, from every starting value. A mask one bit wide of its
     /// mark would turn off paging or write protection, which QEMU mostly does not show.
     ///
-    /// Falsification: attested 2026-10-05. `kernel/falsifications/arch.x86_64.fp.proofs.every_fp_edit_changes_exactly_the_bits_it_names.patch`
-    /// First replayed by run 37368707083 of that workflow. It makes `disable` store `CR0_TS` alone, which is the harness's second named mutation. The record
-    /// is `attested` rather than `replayable` because a `#[kani::proof]` compiles for the host and
-    /// only an x86_64 host compiles this module (`script/falsifications`' BUGS); the `sweep-x86_64`
-    /// job in `.github/workflows/falsifications.yml` replays it with `--sweep-attested` and goes red
-    /// if the harness survives.
+    /// Falsification: replayable `falsifications/arch.x86_64.fp.proofs.every_fp_edit_changes_exactly_the_bits_it_names.patch`
+    /// An x86_64 host replays it; its patch declares `Architecture: x86_64`, and any other host reports it hostless.
     #[kani::proof]
     #[kani::stub(super::super::instructions::read_cr0, read_cr0_model)]
     #[kani::stub(super::super::instructions::write_cr0, write_cr0_model)]

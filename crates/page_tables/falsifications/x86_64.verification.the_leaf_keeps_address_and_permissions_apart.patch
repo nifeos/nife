@@ -17,11 +17,10 @@ The same rewrite added the address-field assertion, which catches the encoder an
 decoder moving together; `sv39.verification.the_leaf_keeps_address_and_permissions_apart.patch`
 records that half.
 
-diff --git a/crates/page_tables/src/x86_64.rs b/crates/page_tables/src/x86_64.rs
-index fc3c0dd4..d87a4e96 100644
---- a/crates/page_tables/src/x86_64.rs
-+++ b/crates/page_tables/src/x86_64.rs
-@@ -131,7 +131,7 @@ impl PageFormat for Ia32e {
+diff --git a/src/x86_64.rs b/src/x86_64.rs
+--- a/src/x86_64.rs
++++ b/src/x86_64.rs
+@@ -176,7 +176,7 @@ impl PageFormat for Ia32e {
      }
  
      fn leaf_entry(physical_address: u64, flags: Flags) -> u64 {
