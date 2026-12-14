@@ -19,7 +19,7 @@ trap 'rm -rf "$work"' EXIT
 export NIFE_WORKTREES="$work/worktrees"
 # The claim commit's trailer follows NIFE_CLAIM_MODEL and the caller's agent variables, so the cases
 # below fix both rather than read the caller's environment.
-export NIFE_CLAIM_MODEL='Claude Selftest 0'
+export NIFE_CLAIM_MODEL='Claude Opus 5.5'
 # The lane owner follows NIFE_CLAIM_OWNER, this machine's host and the harness (CLAUDECODE or
 # OPENCODE), so these are fixed too (nifeos/agent_workflow#22).
 host="$(hostname | cut -d. -f1 | tr '[:upper:]' '[:lower:]')"
@@ -63,12 +63,15 @@ expect "issue, three slashes" 2 "takes N or owner/repo#N" "$branch" --new-work -
 expect "issue without a draft" 2 "with --no-claim" "$branch" --new-work --issue 12 --no-claim
 # Classified, but the name is a milestone near-miss: the shape refusal still fires.
 expect "classified, bad name" 1 "does not parse" milestone-1-x --debt-paydown
-# The claim commit names a model: an agent with none, the tool's name, or a bare name with no address
-# is refused before git runs.
+# The claim commit names a model: an agent with none, the tool's name, or a model with no row in the
+# table is refused before git runs.
 (NIFE_CLAIM_MODEL=; CLAUDECODE=1; export NIFE_CLAIM_MODEL CLAUDECODE; expect "agent with no model" 2 "set NIFE_CLAIM_MODEL" "$branch" --new-work) || exit 1
 (NIFE_CLAIM_MODEL=; CLAUDECODE=; OPENCODE=1; export NIFE_CLAIM_MODEL CLAUDECODE OPENCODE; expect "opencode with no model" 2 "set NIFE_CLAIM_MODEL" "$branch" --new-work) || exit 1
 (NIFE_CLAIM_MODEL='claude code'; export NIFE_CLAIM_MODEL; expect "the tool, not a model" 2 "names the tool" "$branch" --new-work) || exit 1
-(NIFE_CLAIM_MODEL='GLM 5.3'; export NIFE_CLAIM_MODEL; expect "a model with no address" 2 "has no address" "$branch" --new-work) || exit 1
+(NIFE_CLAIM_MODEL='Free Models Router'; export NIFE_CLAIM_MODEL; expect "a model with no row" 2 "not in script/claim's table" "$branch" --new-work) || exit 1
+(NIFE_CLAIM_MODEL='Free Models Router <noreply@anthropic.com>'; export NIFE_CLAIM_MODEL; expect "a row-less name under another address" 2 "not in script/claim's table" "$branch" --new-work) || exit 1
+(NIFE_CLAIM_MODEL='Claude Opus 5.5 <noreply@deepseek.com>'; export NIFE_CLAIM_MODEL; expect "a row's name with another address" 2 "not in script/claim's table" "$branch" --new-work) || exit 1
+(NIFE_CLAIM_MODEL='Claude Opus 9'; export NIFE_CLAIM_MODEL; expect "a Claude name with no row" 2 "not in script/claim's table" "$branch" --new-work) || exit 1
 # The lane owner is named too: an agent with none, a malformed one, another host's, or one for
 # another harness is refused before git runs.
 (NIFE_CLAIM_OWNER=; export NIFE_CLAIM_OWNER; expect "claude code with no owner" 2 "set NIFE_CLAIM_OWNER" "$branch" --new-work) || exit 1
@@ -304,6 +307,10 @@ grep -q "Co-Authored-By" "$work/msg" && fail "signed 3: a person's claim has a t
 # opencode derives its owner from the session id its shell sets.
 signed 4 'GLM 5.3 <noreply@z.ai>' '' 1 '' "opencode@$host/ses_selftest"
 [ "$(grep . "$work/msg" | tail -1)" = "Co-Authored-By: GLM 5.3 <noreply@z.ai>" ] || fail "signed 4: wrong trailer ($(cat "$work/msg"))"
+signed 5 'DeepSeek V4.1 Flash' '' 1 '' "opencode@$host/ses_selftest"
+[ "$(grep . "$work/msg" | tail -1)" = "Co-Authored-By: DeepSeek V4.1 Flash <noreply@deepseek.com>" ] || fail "signed 5: wrong trailer ($(cat "$work/msg"))"
+signed 6 'OpenRouter Free Models Router <noreply@openrouter.ai>' '' 1 '' "opencode@$host/ses_selftest"
+[ "$(grep . "$work/msg" | tail -1)" = "Co-Authored-By: OpenRouter Free Models Router <noreply@openrouter.ai>" ] || fail "signed 6: wrong trailer ($(cat "$work/msg"))"
 rm -f "$work/called"
 
 # A copy of this script in another repository (record carries one, byte for byte) names its lane
