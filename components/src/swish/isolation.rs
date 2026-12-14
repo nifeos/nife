@@ -1,9 +1,8 @@
-//! **The isolated child** (milestone 52 (subshells without `fork`), DECISIONS §160 (what a subshell
-//! copies)): `swish -c
-//! '<line>'` runs its line in a real child shell process, started by the spawn service with only
-//! what this shell derives from what it holds. The reading is `grant_plan`'s and the routing is
-//! `swish::route`'s, both host-tested; this is the running, since the capabilities are this
-//! shell's to split and delegate.
+//! **The isolated child** (milestone 52 (subshells without `fork`), DECISIONS §160 (what a
+//! subshell copies)): `swish -c '<line>'` runs its line in a real child shell process, started by
+//! the spawn service with only what this shell derives from what it holds. The reading is
+//! `grant_plan`'s and the routing is `swish::route`'s, both host-tested; this is the running,
+//! since the capabilities are this shell's to split and delegate.
 //!
 //! The parent delegates exactly one capability, the child's budget split off its own, and the
 //! service derives the rest: the child's sink, its badged spawn and status copies, its result

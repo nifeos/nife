@@ -50,7 +50,9 @@
 # A window that fails to build, or fails without any of those signs, is infrastructure: it backs off,
 # and after five in a row the supervisor exits non-zero so systemd restarts it. So is a window whose
 # seed range is not one (`valid_range`): `sweep` refuses to build it, and a guest that panics because
-# it could not parse the range it was built with is not held (`range_refused`).
+# it could not parse the range it was built with is not held (`range_refused`). A held window whose
+# row cannot be written keeps its seed and stops its slot. Its log stays in state/held/ with no row;
+# the filer refuses a log with no row, and a person files it.
 #
 # **A stop is not a failure.** TERM (or INT) to the supervisor, which is what `systemctl stop` sends,
 # ends it with status 0 once every worker and the bounded runs under it have ended. The supervisor
@@ -74,8 +76,10 @@
 #   work/<slot>/            the slot's worktree
 #   state/next-<slot>       the next first seed for the slot, replaced by rename (`write_seed`). A
 #                           slot whose file is empty or not a number stops and writes no row.
-#   state/windows.tsv       one row per window: utc, driver, slot, first, ran, ms, status, commit,
-#                           each appended whole under a lock (`append_row`).
+#   state/windows.tsv       one row per window, appended whole under a lock (`append_row`). The
+#                           fields, every status word and the verdict row of a quiet replay are
+#                           defined in `helpers/fuzz_windows.py`; the daily report's row check
+#                           mirrors it, and that report's selftest holds the two together.
 #                           status is ok, infrastructure, or one of the held classes: held-finding (a
 #                           replay line), held-crash (a panic), held-hang (the bound), held-budget-expired
 #                           (a wait ran out its tick budget, with or without a replay line).
@@ -301,34 +305,11 @@ read_seed() {
     echo "$seed"
 }
 
-# Append the row $1 (no newline) to `state/windows.tsv` as one whole line, or leave the file as it
-# was. Four slots append to the one file. A plain `>>` wrote a row in pieces when the disk was full
-# (2026-11-20), and the next slot's row then landed on the end of the unterminated piece, so the file
-# held lines like a status field running into the next row's time. Here the row is written under an
-# exclusive lock on the file (flock, released when the process ends, so a killed slot leaves no stale
-# lock); a file whose last byte is not a newline gets one first, so a piece left by an older writer
-# stays a line of its own that readers skip; and a write that fails partway is cut back to the size
-# the file had. Returns non-zero, with Python's message on stderr, when the row could not be written.
+# Append one row to `state/windows.tsv` through helpers/fuzz_windows.py, which defines the row and
+# holds the file's lock. Returns non-zero, with a message on stderr, when the row is refused or could
+# not be written. A held window whose row is not written keeps its seed and stops its slot (`window`).
 append_row() {
-    python3 -I -c '
-import fcntl, os, sys
-path, data = sys.argv[1], sys.argv[2].encode() + b"\n"
-fd = os.open(path, os.O_RDWR | os.O_APPEND | os.O_CREAT, 0o644)
-try:
-    fcntl.flock(fd, fcntl.LOCK_EX)
-    size = os.fstat(fd).st_size
-    if size and os.pread(fd, 1, size - 1) != b"\n":
-        data = b"\n" + data
-    try:
-        done = 0
-        while done < len(data):
-            done += os.write(fd, data[done:])
-    except OSError:
-        os.ftruncate(fd, size)
-        raise
-finally:
-    os.close(fd)
-' "$state/windows.tsv" "$1"
+    python3 -I "$root/helpers/fuzz_windows.py" append "$state/windows.tsv" "$@"
 }
 
 # Return 0 when `$1:$2` is a seed range a driver accepts: two decimal numbers, the count above zero.
@@ -440,8 +421,9 @@ sweep() {
 }
 
 # One window. Prints the status word on stdout; everything else goes to the log. The word `refused`
-# means the slot must stop: its seed file could not be read, or the seed after this window could not
-# be recorded. A refused window that never started writes no row.
+# means the slot must stop: its seed file could not be read, the seed after this window could not be
+# recorded, or a held window's row could not be recorded. A refused window that never started writes
+# no row.
 window() {
     driver="$1"
     slot="$2"
@@ -469,19 +451,31 @@ window() {
         return 0
     fi
     ms=$((($(date +%s) - start) * 1000))
+    # A wall clock that stepped back gives a negative time; the row records 0 rather than be refused.
+    case "$ms" in '' | *[!0-9]*) ms=0 ;; esac
 
     classify "$log" "$rc" "$first"
+    # A replay seed below the first seed gives a negative count; the row records 0 rather than be
+    # refused.
+    case "$ran" in '' | *[!0-9]*) ran=0 ;; esac
 
     recorded=1
-    write_seed "$slot" "$next" || recorded=0
-    append_row "$(printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s' \
-        "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$driver" "$slot" "$first" "$ran" "$ms" "$status" "$commit")" \
-        || echo "continuous-fuzz: slot $slot: could not record the window's row in state/windows.tsv; the file keeps the rows it had" >&2
+    if append_row "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$driver" "$slot" "$first" "$ran" "$ms" "$status" "$commit"; then
+        write_seed "$slot" "$next" || recorded=0
+    else
+        echo "continuous-fuzz: slot $slot: could not record the window's row in state/windows.tsv; the file keeps the rows it had" >&2
+        case "$status" in
+            # A held window with no row would leave the report nothing to withhold the slot by, and
+            # its later clean ranges would locate the held seed: the slot keeps its seed and stops.
+            held-*) recorded=0 ;;
+            *) write_seed "$slot" "$next" || recorded=0 ;;
+        esac
+    fi
     case "$status" in
         held-*) mv "$log" "$state/held/" ;;
         ok) ls -t "$home/logs/$slot"/*.log 2>/dev/null | tail -n +21 | xargs -r rm -f ;;
     esac
-    # The row stands, since the window ran; the slot stops, since its next window would repeat it.
+    # The slot stops: its next window would repeat this one, or a held window has no row.
     [ "$recorded" -eq 1 ] || status=refused
     echo "$status"
 }
@@ -490,7 +484,7 @@ window() {
 # move. A worker that exited instead would end the supervisor, and the four slots with
 # it.
 park() {
-    echo "continuous-fuzz: slot $1 stopped: its seed file is unusable (see the line above); the other slots go on" >&2
+    echo "continuous-fuzz: slot $1 stopped: its seed file is unusable or a held window's row was not recorded (see the line above); the other slots go on" >&2
     while [ ! -e "$drain" ] && [ "$stopping" -eq 0 ]; do sleep 10; done
     exit 0
 }
@@ -576,10 +570,11 @@ if [ "${1:-}" = --valid-range ]; then
 fi
 
 if [ "${1:-}" = --append-row ]; then
-    # Append one row to state/windows.tsv as a window does; the selftest runs several at once.
-    [ $# -eq 2 ] || { echo "usage: $0 --append-row ROW" >&2; exit 2; }
+    # Append one row as a window does; the selftest runs several at once and some the module refuses.
+    [ $# -eq 9 ] || { echo "usage: $0 --append-row UTC DRIVER SLOT FIRST RAN MS STATUS COMMIT" >&2; exit 2; }
     mkdir -p "$state"
-    append_row "$2"
+    shift
+    append_row "$@"
     exit
 fi
 
@@ -598,9 +593,12 @@ if [ "${1:-}" = --bound-target ]; then
 fi
 
 if [ "${1:-}" = --once ]; then
+    [ $# -eq 3 ] || { echo "usage: $0 --once DRIVER SLOT" >&2; exit 2; }
+    case "$3" in
+        '' | *[!0-9]*) echo "usage: $0 --once DRIVER SLOT (SLOT is a number)" >&2; exit 2 ;;
+    esac
     ensure_toolchain || exit 1
     refuse_without_kvm || exit 1
-    [ $# -eq 3 ] || { echo "usage: $0 --once DRIVER SLOT" >&2; exit 2; }
     mkdir -p "$state"
     [ ! -d "$home/work/$3" ] || bound_target "$home/work/$3" "$3"
     has_room || { echo "continuous-fuzz: refusing to start a window: free space under $home is below the $free_floor GB floor (NIFE_FUZZ_FREE_FLOOR_GIGABYTES)" >&2; exit 1; }
