@@ -1006,12 +1006,12 @@ impl Stage {
         sched::thread_death_disposition(self.tids[a]).map(|d| d.state)
     }
 
-    /// Wait until `done`, as [`crate::testing::wait_on_every_core`] does, except that a tick budget that runs out
-    /// while actor `a` is runnable (`Ready` or `Running`) waits on to the backstop. A runnable
-    /// actor was woken and is on its way; a lost wake leaves it `Blocked`, which still fails at the
-    /// budget. Ticks are not an actor's progress: on a busy host both cores take their two seconds
-    /// of ticks while a runnable actor reads back a few of its 64 slots, and it answers some
-    /// seconds later.
+    /// Wait until `done`, as [`crate::testing::wait_on_every_core`] does, except that a tick budget
+    /// that runs out while actor `a` is runnable (`Ready` or `Running`) waits on to the backstop. A
+    /// runnable actor was woken and is on its way; a lost wake leaves it `Blocked`, which still
+    /// fails at the budget. Ticks are not an actor's progress: on a busy host both cores take their
+    /// two seconds of ticks while a runnable actor reads back a few of its 64 slots, and it answers
+    /// some seconds later.
     fn wait_on(&self, a: usize, mut done: impl FnMut() -> bool) -> Result<(), Expired> {
         let mut budget = EveryCoreTickBudget::new(
             (WAIT_ON_EVERY_CORE_SECONDS * crate::arch::timer::TICK_HERTZ) as u32,
@@ -1259,9 +1259,10 @@ impl Run<'_> {
         }
         let woken = self.model.teardown();
         let region = self.world.region;
-        // A reclaim waits on no one thread. No actor lives in the region, so the reclaim succeeds or is
-        // refused for good. `wait_on_progress` gives up no sooner than two seconds of every core's
-        // ticks, as `wait_on_every_core` did, and runs on while another thread can still move.
+        // A reclaim waits on no one thread. No actor lives in the region, so the reclaim succeeds
+        // or is refused for good. `wait_on_progress` gives up no sooner than two seconds of every
+        // core's ticks, as `wait_on_every_core` did, and runs on while another thread can still
+        // move.
         if let Err(budget) = wait_on_progress(WAIT_ON_EVERY_CORE_SECONDS, || {
             sched::reclaim_region(region).is_ok()
         }) {
