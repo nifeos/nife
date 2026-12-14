@@ -120,7 +120,7 @@ dependencies = [
 [[package]]
 name = "subtree_scope"
 version = "0.1.0"
-source = "git+https://github.com/nifeos/subtree_scope?rev=24fba1776ed49c85ab9ca0f000a212e7bfcae89a#24fba1776ed49c85ab9ca0f000a212e7bfcae89a"
+source = "git+https://github.com/nifeos/subtree_scope?rev=fdf2ee7e00ed97f43a62b526acf5e91a7a495623#fdf2ee7e00ed97f43a62b526acf5e91a7a495623"
 dependencies = [
  "moho_abi",
 ]
