@@ -1,0 +1,20 @@
+Falsifies `system_tests::user::supervision_tests::receive_capability_answers_word_2_to_a_parked_receiver`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect: the parked path's no-capability arm answers 0 in `x5` (its sixth element `m[2]` becomes `0`).
+
+Expected to fail: round 1's assertion, "round 1's RECEIVE_CAPABILITY did not answer [x1, x5, x0] = [NO_CAPABILITY, word 2, word 0]" (replayed on aarch64, riscv64 and x86_64, 2026-12-14 UTC).
+
+diff --git a/kernel/src/sched/rendezvous.rs b/kernel/src/sched/rendezvous.rs
+--- a/kernel/src/sched/rendezvous.rs
++++ b/kernel/src/sched/rendezvous.rs
+@@ -817,7 +817,7 @@ pub fn inter_process_communication_receive_capability(ep: RendezvousId) -> [u64;
+             if t.capability_delivered || m[4] == moho_abi::notification::BOUND {
+                 [m[0], m[1], m[2], m[3], m[4], 0]
+             } else {
+-                [m[0], NO_CAPABILITY, m[1], m[3], 0, m[2]]
++                [m[0], NO_CAPABILITY, m[1], m[3], 0, 0]
+             }
+         }
+     }

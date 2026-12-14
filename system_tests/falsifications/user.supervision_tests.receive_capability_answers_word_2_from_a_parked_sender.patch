@@ -1,0 +1,21 @@
+Falsifies `system_tests::user::supervision_tests::receive_capability_answers_word_2_from_a_parked_sender`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect: `collected_sender_delivery` answers 0 in `x5` (its final expression's sixth element `msg[2]`
+becomes `0`), so a collected plain `SEND` loses its word 2 again.
+
+Expected to fail: round 1's assertion, "round 1's RECEIVE_CAPABILITY did not answer [x1, x5, x0] = [NO_CAPABILITY, word 2, word 0]" (replayed on aarch64, riscv64 and x86_64, 2026-12-14 UTC).
+
+diff --git a/kernel/src/sched/rendezvous.rs b/kernel/src/sched/rendezvous.rs
+--- a/kernel/src/sched/rendezvous.rs
++++ b/kernel/src/sched/rendezvous.rs
+@@ -691,7 +691,7 @@ pub(super) fn collected_sender_delivery(
+         slot == NO_CAPABILITY || msg[2] == 0,
+         "a capability-carrying sender parked a word 2"
+     );
+-    [msg[0], slot, msg[1], msg[3], 0, msg[2]]
++    [msg[0], slot, msg[1], msg[3], 0, 0]
+ }
+ 
+ /// **Receive a data word and, if one was sent, a capability.** The mirror of [`inter_process_communication_send_capability`], and

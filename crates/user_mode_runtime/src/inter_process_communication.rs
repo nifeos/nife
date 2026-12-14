@@ -256,7 +256,7 @@ pub fn receive_capability_message(slot: u64) -> Received {
             w1: registers[1],
             w2: registers[2],
             badge: registers[3],
-            label: registers[5],
+            label: 0, // x5 is word 2 here, not a label: nifeos/nife#4906 reads it.
             delivered: Delivered::decode(&registers),
         })
     }
