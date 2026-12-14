@@ -1,0 +1,44 @@
+# A bare-metal riscv64 payload for the VisionFive 2 that runs the `jh7110_clock_and_reset` crate's
+# board checks for partsfoundry/jh7110_clock_and_reset issues 32 and 49 and prints one
+# machine-readable line per result. U-Boot's `booti` enters it the way it enters the kernel, so the
+# board's network-first boot script serves it with no typing at the prompt. Its own workspace: it is
+# built for one bare-metal target with its own link script, and it pins the crate at the commit under
+# test rather than the commit the kernel uses. Modelled on tools/jh7110_entropy_board_check.
+# Name: provisional.
+[package]
+name = "jh7110_clock_board_check"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "MIT OR Apache-2.0"
+
+[[bin]]
+name = "jh7110_clock_board_check"
+path = "src/main.rs"
+test = false
+bench = false
+
+[dependencies]
+# The commit under test: partsfoundry/jh7110_clock_and_reset main at 2026-12-14 UTC, whose manifest
+# still reads version 0.1.0. The v0.1.0 tag predates the ISP/VOUT plans (#49), the teardown plans
+# (#33) and the generic rate tree (#36), so the pin is the commit, not the tag. `build.sh
+# --crate-commit <sha>` replaces it for one build without editing this file; the payload prints
+# whichever commit it was built against.
+jh7110_clock_and_reset = { version = "0.1.0", git = "https://github.com/partsfoundry/jh7110_clock_and_reset", rev = "bf1f6394d422acb6a143c99ddf2b9d2ca4f8b702" }
+device_tree_blob = { version = "0.1.0-pre.4", git = "https://github.com/partsfoundry/device_tree_blob", rev = "40d36eb956fe44ae2815610e4867515ba7c5dcac" }
+
+[features]
+# Replaces the register windows with a software model, so the whole run, the log and the checker can
+# be rehearsed under QEMU `virt`, which has no JH7110. A modeled run says so on its first line, and
+# the checker refuses it as a board result.
+model = []
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+panic = "abort"
+opt-level = 2
+debug = false
+
+[workspace]
