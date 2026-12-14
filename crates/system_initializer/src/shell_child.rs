@@ -112,29 +112,8 @@ impl Service<'_> {
             }
         };
         // **The child's process region, from the console's arena** (fork 2 A of nifeos/nife#4784):
-        // outside the slice, charged to the console's ceiling before it is split. The plain split is
-        // the one `grant_region` uses on the same arena, not `SpawnEndpoint::split`, which waits
-        // for reaps that never free arena pages.
-        let pages = shell_child_region_pages(program);
-        let committed = user_mode_runtime::memory_region_usage(
-            self.c.console_arena,
-            moho_abi::usage::COMMITTED,
-        );
-        if committed < 0 {
-            give_up(self, None, COULD_NOT_BUILD_THE_CHILD);
-            return;
-        }
-        if self
-            .c
-            .session_ledger
-            .admit(RootSession::Console, committed as u64, pages)
-            .is_err()
-        {
-            give_up(self, None, AT_THE_CEILING_FOR_A_SHELL);
-            return;
-        }
-        let Some(region) = memory_region_split(self.c.console_arena, pages).ok() else {
-            give_up(self, None, NO_ROOM_FOR_A_SHELL);
+        // outside the slice, and charged to the console's ceiling before it is split.
+        let Some(region) = self.child_region_from_arena(program, label) else {
             return;
         };
         // **The child's result endpoint, minted from its own region.** The service keeps the
@@ -179,6 +158,48 @@ impl Service<'_> {
         );
         self.say_lost_send(sent, b"region");
         capability_delete(region);
+    }
+
+    /// **The region the isolated child shell `program` is built in**, split from the console's
+    /// arena after it is charged to the console's ceiling (fork 2 A of nifeos/nife#4784), or `None`
+    /// with the reason said and the route `label` forgotten.
+    ///
+    /// The plain split is the one [`grant_region`](Service::grant_region) uses on the same arena,
+    /// not [`SpawnEndpoint::split`], which waits for reaps that never free arena pages.
+    fn child_region_from_arena(
+        &mut self,
+        program: &static_elf::Elf<'_>,
+        label: u64,
+    ) -> Option<u64> {
+        let give_up = |service: &mut Self, why: &[u8]| {
+            service.say_refusal(why);
+            service.spawn.forget_child(label);
+        };
+        let pages = shell_child_region_pages(program);
+        let committed = user_mode_runtime::memory_region_usage(
+            self.c.console_arena,
+            moho_abi::usage::COMMITTED,
+        );
+        if committed < 0 {
+            give_up(self, COULD_NOT_BUILD_THE_CHILD);
+            return None;
+        }
+        if self
+            .c
+            .session_ledger
+            .admit(RootSession::Console, committed as u64, pages)
+            .is_err()
+        {
+            give_up(self, AT_THE_CEILING_FOR_A_SHELL);
+            return None;
+        }
+        match memory_region_split(self.c.console_arena, pages) {
+            Ok(region) => Some(region),
+            Err(()) => {
+                give_up(self, NO_ROOM_FOR_A_SHELL);
+                None
+            }
+        }
     }
 
     /// **Build the isolated child shell in `region` and start it** with its parent's `START` words

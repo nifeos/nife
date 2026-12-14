@@ -76,8 +76,9 @@ pub const SHELL_CHILD_JOB_PAGES: u64 = SHELL_CHILD_BUDGET_PAGES - SHELL_CHILD_FI
 pub const SHELL_CHILD_MINIMUM_PAGES: u64 =
     SHELL_CHILD_FIXED_PAGES + crate::DIRECTORY_JOB_REGION_PAGES;
 
-/// **The most a slice may ask**, in pages: the bound [`spawn_protocol::region_request`] already
-/// applies to a count. A `--pass memory=<pages>` entry above it is malformed.
+/// **The most a slice may ask**, in pages: the bound the region request already applies to a
+/// count ([`crate::spawn_protocol::region_request`]). A `--pass memory=<pages>` entry above it is
+/// malformed.
 ///
 /// Name: provisional, minted 2026-12-13 (UTC) by lane/swish-child-ceiling-slice.
 pub const SHELL_CHILD_MAXIMUM_PAGES: u64 = u32::MAX as u64;
