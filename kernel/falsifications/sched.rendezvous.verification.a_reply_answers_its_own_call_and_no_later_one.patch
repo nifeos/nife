@@ -8,7 +8,7 @@ Expected to fail: `an answered call accepts a second answer`.
 diff --git a/src/sched/rendezvous.rs b/src/sched/rendezvous.rs
 --- a/src/sched/rendezvous.rs
 +++ b/src/sched/rendezvous.rs
-@@ -963,7 +963,8 @@ fn accept_answer(wait_on: Option<Wait>, call: &mut CallId, presented: CallId) ->
+@@ -972,7 +972,8 @@ fn accept_answer(wait_on: Option<Wait>, call: &mut CallId, presented: CallId) ->
  /// Name: provisional, minted 2026-12-09 (UTC) by lane ipc-full-table-refuses.
  #[inline(always)]
  fn awaits_answer(wait_on: Option<Wait>, call: CallId, presented: CallId) -> bool {

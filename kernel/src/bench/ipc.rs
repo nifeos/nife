@@ -107,7 +107,7 @@ pub(super) fn call_reply() {
 
     sched::spawn(move || {
         loop {
-            let m = sched::inter_process_communication_receive_capability(ep); // [word, reply_slot, word2]
+            let m = sched::inter_process_communication_receive_capability(ep); // [word, reply_slot, word1, badge, tag, word2]
             if m[0] == u64::MAX {
                 break;
             }

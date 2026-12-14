@@ -1,6 +1,6 @@
-# toolchain: nightly-2026-12-09
-# date: 2026-12-12
-# why: nife#4770: two sender queues with arrival stamps, so a receive into a full capability table takes the oldest sender that needs no slot (ruled 2026-12-12 UTC, option B): riscv64 ipc_call_reply +5.1%, aarch64 +4.5%, x86_64 +3.6%; Rendezvous::receive forced inline so x86_64 keeps it in .text.hot
+# toolchain: nightly-2026-12-13
+# date: 2026-12-14
+# why: RECEIVE_CAPABILITY answers the sender's word 2 in x5 (nifeos/nife#4889, option A, ruled 2026-12-14 UTC): one more register store on its return path and a sixth word on its collected and parked paths
 # bench/fastpath-aarch64.txt: an upper bound on the IPC fastpath's instruction footprint.
 # Written by script/fastpath-footprint --save. Updating this file is a statement that a
 # footprint change is intended and understood; do it in the commit that causes it.
@@ -10,7 +10,7 @@
 # milestone 188 phase 1 because the system runs the second and this gate measured only the
 # first. `ipc_fastpath` is DERIVED, the worse of the two, kept under its old name because
 # the tree cites it; it is not checked separately. Both shapes and `system_call_entry` are.
-ipc_send_receive 6152
-ipc_call_reply 8676
-ipc_fastpath 8676
-system_call_entry 1724
+ipc_send_receive 6188
+ipc_call_reply 8752
+ipc_fastpath 8752
+system_call_entry 1760
