@@ -51,7 +51,8 @@
 # and after five in a row the supervisor exits non-zero so systemd restarts it. So is a window whose
 # seed range is not one (`valid_range`): `sweep` refuses to build it, and a guest that panics because
 # it could not parse the range it was built with is not held (`range_refused`). A held window whose
-# row cannot be written keeps its seed and stops its slot.
+# row cannot be written keeps its seed and stops its slot. Its log stays in state/held/ with no row;
+# the filer refuses a log with no row, and a person files it.
 #
 # **A stop is not a failure.** TERM (or INT) to the supervisor, which is what `systemctl stop` sends,
 # ends it with status 0 once every worker and the bounded runs under it have ended. The supervisor

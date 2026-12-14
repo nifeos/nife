@@ -189,6 +189,39 @@ say=
 [ "$rc" -eq 0 ] || fail "negative count: exit $rc ($out)"
 want "negative count row" "$(cut -f4,5,7 "$seeds/state/windows.tsv")" "12345	0	held-finding"
 
+# A wall clock that steps back gives a negative time; the row records 0 rather than be refused, so a
+# held window still leaves its row. A stub `date` answers `+%s` from a counter that makes each read
+# one second earlier, and every other form of the command is the real date.
+realdate="$(command -v date)"
+mkdir -p "$work/backclock"
+cat > "$work/backclock/date" <<STUB
+#!/bin/sh
+# A wall clock that steps back one second on every \`+%s\` read; every other form is the real date.
+if [ "\$1" = "+%s" ]; then
+    n=\$(cat "\$STUB_CLOCK" 2>/dev/null || echo 0)
+    echo \$((n + 1)) > "\$STUB_CLOCK"
+    echo \$((2000000000 - n))
+    exit 0
+fi
+exec $realdate "\$@"
+STUB
+chmod +x "$work/backclock/date"
+say='system call fuzzer: seed 0x1 step 1: a slot differs (replay: NIFE_SYSTEM_CALL_FUZZ_SEEDS=12350:1)'
+rm -rf "$seeds/state" "$seeds/logs"
+mkdir -p "$seeds/state"
+printf '%s' 12345 > "$seeds/state/next-0"
+rm -f "$work/backclock/count"
+set +e
+out=$(PATH="$work/backclock:$PATH" HOME="$work/home" NIFE_FUZZ_HOME="$seeds" NIFE_FUZZ_KVM_DEVICE=/dev/null \
+    STUB_CALLS=/dev/null NIFE_RUSTUP_ATTEMPTS=1 NIFE_RUSTUP_BACKOFF=0 STUB_CARGO_SAY="$say" \
+    STUB_CLOCK="$work/backclock/count" "$sup" --once kernel-thread 0 2>&1)
+rc=$?
+set -e
+say=
+[ "$rc" -eq 0 ] || fail "back clock: exit $rc ($out)"
+want "back clock row" "$(cut -f4,6,7 "$seeds/state/windows.tsv")" "12345	0	held-finding"
+want "back clock next" "$(cat "$seeds/state/next-0")" "12351"
+
 # A held window whose row cannot be written: the slot keeps its seed and stops, since a later clean
 # range would locate the held seed with no row to withhold it by. `once` removes the state, so the
 # directory that makes the append fail is made here, in the body `once` uses.
