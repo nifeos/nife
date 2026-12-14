@@ -143,6 +143,7 @@ struct Pending {
     rights: u32,
     x1: u64,
     x4: u64,
+    x5: u64,
 }
 
 /// Everything one seed runs against. In a static, not the test thread's frame: the snapshots alone
@@ -635,6 +636,7 @@ impl Conductor {
                     rights,
                     x1: call.rets[1],
                     x4: call.rets[4],
+                    x5: call.rets[5],
                 });
                 continue;
             }
@@ -664,10 +666,10 @@ impl Conductor {
         justified_reply: bool,
     ) {
         // Register truth for a `RECEIVE_CAPABILITY` (milestones 634 and 706): x1 names the slot that
-        // actually filled (the table diff says which) or is NO_CAPABILITY, and x4 tags exactly a Reply.
-        // A plain `RECEIVE` defines w0..w3 only and leaves x4 as the caller left it, so there is
-        // nothing to check there. A deferred fill is checked at the quiet point, with its own x1
-        // and x4.
+        // actually filled (the table diff says which) or is NO_CAPABILITY, x4 tags exactly a Reply,
+        // and x5 is 0 whenever a slot filled (nifeos/nife#4889). A plain `RECEIVE` defines w0..w3
+        // only and leaves x4 as the caller left it, so there is nothing to check there. A deferred
+        // fill is checked at the quiet point, with its own x1, x4 and x5.
         if call.number == moho_abi::SYSTEM_CALL_INVOKE
             && (call.rets[0] as i64) >= 0
             && self.was_receive_capability(x, call)
@@ -687,6 +689,13 @@ impl Conductor {
                     self,
                     "RECEIVE_CAPABILITY answered x4 = {got:#x} where the delivery says {tag:#x}",
                     got = call.rets[4]
+                );
+            }
+            if justified_slot.is_some() && call.rets[5] != 0 {
+                escape!(
+                    self,
+                    "RECEIVE_CAPABILITY answered x5 = {got:#x} beside a delivered capability, where it must be 0",
+                    got = call.rets[5]
                 );
             }
         }
@@ -1160,6 +1169,13 @@ impl Conductor {
                     self,
                     "RECEIVE_CAPABILITY answered x4 = {got:#x} where a delegation's tag is 0",
                     got = p.x4
+                );
+            }
+            if p.x5 != 0 {
+                escape!(
+                    self,
+                    "RECEIVE_CAPABILITY answered x5 = {got:#x} beside a delegation, where it must be 0",
+                    got = p.x5
                 );
             }
         }
