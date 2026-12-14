@@ -349,20 +349,20 @@ pub const VOUCH_USAGE: &[u8] =
 /// What a malformed `user` line is answered with, changing nothing (milestone 152 (durable delegation)).
 pub const USER_USAGE: &[u8] = b"  user suspend <name> | user resume <name>\n";
 
-/// **What an isolated child says of a job its budget cannot hold** (nifeos/nife#4773, ruled
+/// **What an isolated child says of a job its slice cannot hold** (nifeos/nife#4773, ruled
 /// 2026-12-12 (UTC)), before it splits anything: `name` as the line typed it, the pages the job
-/// would take of the child's budget, and what a child has for one job
-/// ([`spawn_protocol::SHELL_CHILD_JOB_PAGES`]). An installer verb and a file run by its path whose
-/// image is more than a few pages are the jobs that meet it.
+/// would take of the child's slice, and `room`, what the child's slice has for one job
+/// ([`spawn_protocol::isolated_child_job_pages`]). An installer verb and a file run by its path
+/// whose image is more than a few pages are the jobs that meet it.
 ///
 /// Name: provisional.
-pub fn write_too_large_for_child(name: &[u8], needs: u64, out: &mut dyn FnMut(&[u8])) {
+pub fn write_too_large_for_child(name: &[u8], needs: u64, room: u64, out: &mut dyn FnMut(&[u8])) {
     out(b"  refused: ");
     out(name);
     out(b" needs ");
     write_num(needs, out);
     out(b" pages and an isolated child has ");
-    write_num(spawn_protocol::SHELL_CHILD_JOB_PAGES, out);
+    write_num(room, out);
     out(b" for a job; nothing was run\n");
 }
 

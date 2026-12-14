@@ -218,8 +218,12 @@ fn the_child_refusals_are_spawns_not_built() {
 #[test]
 fn a_job_that_does_not_fit_is_refused_by_name() {
     assert_eq!(
-        shown(|o| write_too_large_for_child(b"jig", 2432, o)),
-        "  refused: jig needs 2432 pages and an isolated child has 403 for a job; nothing was run\n"
+        shown(|o| write_too_large_for_child(b"jig", 2432, 402, o)),
+        "  refused: jig needs 2432 pages and an isolated child has 402 for a job; nothing was run\n"
+    );
+    assert_eq!(
+        shown(|o| write_too_large_for_child(b"jig", 2432, 554, o)),
+        "  refused: jig needs 2432 pages and an isolated child has 554 for a job; nothing was run\n"
     );
     assert_eq!(
         shown(|o| write_past_job_pool(b"mdr", 384, 360, o)),
