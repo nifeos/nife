@@ -294,10 +294,9 @@ pub(super) struct Request {
     pub(super) delegated: Delegated,
     pub(super) presented: bool,
     /// **Where this request is answered** (milestone 52 (subshells without `fork`)): the boot shell's
-    /// result endpoint for the
-    /// unbadged shell, and an isolated child's own for the programs it runs. Every answer a job's
-    /// output, a spawn's failure and a death reach goes here, so a child's jobs never write on the
-    /// endpoint its parent is waiting on.
+    /// result endpoint for the unbadged shell, and an isolated child's own for the programs it runs.
+    /// Every answer a job's output, a spawn's failure and a death reach goes here, so a child's jobs
+    /// never write on the endpoint its parent is waiting on.
     pub(super) answer: u64,
 }
 
@@ -354,30 +353,20 @@ impl Wants {
     /// designates none of these, so no bit on the wire carries them. See
     /// nifeos/record:notes/system-initializer/the-spawn-service.md, "What a manifest declares that no command line can".
     fn of(manifest: Option<moho_abi::grant::Manifest>) -> Wants {
-        let wants_clock = manifest.is_some_and(|m| m.clock);
-        let wants_domain = manifest.is_some_and(|m| m.domain);
-        let wants_config = manifest.is_some_and(|m| m.configuration);
-        let wants_entropy = manifest.is_some_and(|m| m.entropy);
-        let wants_network = manifest.is_some_and(|m| m.network);
-        let wants_machine = manifest.is_some_and(|m| m.machine_statistics);
-        // `program_table::image_can_carry` keeps this off every image, so only the built-in `reboot`.
-        let wants_reboot = manifest.is_some_and(|m| m.reboot);
-        let wants_sync = manifest.is_some_and(|m| m.sync);
         Wants {
-            clock: wants_clock,
-            domain: wants_domain,
-            config: wants_config,
-            entropy: wants_entropy,
-            network: wants_network,
-            machine: wants_machine,
-            reboot: wants_reboot,
-            sync: wants_sync,
+            clock: manifest.is_some_and(|m| m.clock),
+            domain: manifest.is_some_and(|m| m.domain),
+            config: manifest.is_some_and(|m| m.configuration),
+            entropy: manifest.is_some_and(|m| m.entropy),
+            network: manifest.is_some_and(|m| m.network),
+            machine: manifest.is_some_and(|m| m.machine_statistics),
+            // `program_table::image_can_carry` keeps this off every image, so only the built-in `reboot`.
+            reboot: manifest.is_some_and(|m| m.reboot),
+            sync: manifest.is_some_and(|m| m.sync),
             console_input: manifest.is_some_and(|m| m.console_input),
         }
     }
-}
 
-impl Wants {
     /// **The first service authority these declare and `passed` does not hold, as the word that
     /// refuses it to a child** (milestone 52 (subshells without `fork`)), or `None` when they
     /// declare none outside the set. `passed` is a pass set ([`spawn_protocol::PASSABLE`]'s
