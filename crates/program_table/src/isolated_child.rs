@@ -6,8 +6,8 @@
 //! of their own so it stays under §266 (a Rust source file stays under 2,000 lines). Both sides of
 //! the exchange read them, so they live beside the rest of the protocol and move with it.
 //!
-//! The pass set is here too: what a child's parent passed it (ruled 2026-12-12 (UTC),
-//! nifeos/nife#4771).
+//! The pass list is here too: what a child's parent passed it, and the size of its slice (ruled
+//! 2026-12-12 (UTC), nifeos/nife#4771).
 //!
 //! Name: provisional (milestone 52's lane, 2026-12-11 UTC).
 
@@ -50,12 +50,11 @@ pub const SHELL_CHILD_HEADROOM_PAGES: u64 = 18;
 /// 448 pages. What needs more is refused by the child before anything is split
 /// ([`fits_in_isolated_child`]): an installer verb, whose region adds two packages
 /// ([`crate::named_std_region_pages`]), and a file run by its path whose region and staging exceed
-/// [`SHELL_CHILD_JOB_PAGES`]. The parent's own budget is at least
-/// [`SHELL_BUDGET_PAGES`](crate::spawn_protocol::SHELL_BUDGET_PAGES), and the 1,024 pages of it set
-/// aside for the frames of a program it runs cover this.
+/// [`SHELL_CHILD_JOB_PAGES`].
 ///
-/// The slice is charged whole while the child runs, and freed when its parent destroys it (fork 2 A
-/// of nifeos/nife#4784).
+/// The parent asks the spawn service for the slice, which charges it whole to the console's
+/// ceiling while the child runs; it is freed when the parent destroys it (fork 2 A of
+/// nifeos/nife#4784).
 ///
 /// Name: provisional.
 pub const SHELL_CHILD_BUDGET_PAGES: u64 =
@@ -91,14 +90,6 @@ pub const SHELL_CHILD_MAXIMUM_PAGES: u64 = u32::MAX as u64;
 pub const fn isolated_child_job_pages(slice_pages: u64) -> u64 {
     slice_pages.saturating_sub(SHELL_CHILD_FIXED_PAGES)
 }
-
-// The parent pays for the child out of the 1,024 pages of its own budget set aside for the frames
-// of a program it runs (`SHELL_BUDGET_PAGES`), beside the 128 for grants and pipes and the job
-// pool it keeps for its own jobs.
-const _: () = assert!(
-    SHELL_CHILD_BUDGET_PAGES + 128 + crate::JOB_POOL_PAGES
-        <= crate::spawn_protocol::SHELL_BUDGET_PAGES
-);
 
 /// **Whether a job that takes `job_pages` of a slice fits in it**: `job_pages` no more than
 /// [`isolated_child_job_pages`] of `slice_pages`. The child asks before it splits anything, passing

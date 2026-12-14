@@ -54,7 +54,11 @@ impl Service<'_> {
         // size, a directory and a line, and in the third word the authorities its parent passed.
         // The memory word is the slice's size, and the delegated region must be exactly that size.
         // Nothing else may ride along, since what the child holds is written here and not planned
-        // from what the request asked for.
+        // from what the request asked for. A delegated region of 144 pages or more is one
+        // `grant_region` split from the console's arena and charged to its ceiling: the boot shell
+        // is the one unbadged holder of this endpoint, every other region the service hands it is
+        // sent without `GRANT`, and its own budget is 32 pages, so a change to what the boot shell
+        // holds must keep that true.
         let shaped = request.badge == 0
             && request.prog == Some(Program::Swish)
             && !wiring.interruptible
