@@ -218,18 +218,28 @@ pub(super) const LINES: &[Line] = &[
         "swish -c --pass installer date || echo refused",
         &["names what the child is passed", "refused"],
     ),
+    // **What a child at the root does hold still works.** `wc` is a spawned program reading bytes
+    // the child's shell streams in, and `rm` is given a directory the child's caretaker derives,
+    // so neither asks the service for an authority of its own. The file is gone afterwards.
+    line(0, "echo hello world > scopes/count.txt", &[]),
+    line(0, "swish -c 'wc < scopes/count.txt'", &["1 2 12"]),
     // **A slice of its own, named by `memory=<pages>`** (nifeos/nife#4784, J7): the parent asks the
     // spawn service for it, which admits it against the console's ceiling, and the child's room for
     // a job follows the slice it was given. 200 pages leaves 154 for a job, so `jig list` (a `std`
-    // job) is refused by name; 600 is granted whole and `jig list` runs; a slice past the ceiling
-    // is refused before the request is sent; and one below the least slice is malformed at the
-    // prompt.
+    // job) is refused by name before any request; 600 is granted whole and `wc`, a `std` job of 384
+    // pages that 200 cannot hold, runs in it (`jig list` cannot show the larger slice running,
+    // because an isolated child is not given the package catalog); a slice past the ceiling is
+    // refused before the request is sent; and one below the least slice is malformed at the prompt.
     line(
         0,
         "swish -c --pass memory=200 'jig list' || echo refused",
         &["an isolated child has 154 for a job", "refused"],
     ),
-    line(0, "swish -c --pass memory=600 'jig list'", &["packages"]),
+    line(
+        0,
+        "swish -c --pass memory=600 'wc < scopes/count.txt'",
+        &["1 2 12"],
+    ),
     line(
         0,
         "swish -c --pass memory=4000000 'echo never' || echo refused",
@@ -244,11 +254,6 @@ pub(super) const LINES: &[Line] = &[
         "swish -c --pass memory=143 date || echo refused",
         &["names what the child is passed", "refused"],
     ),
-    // **What a child at the root does hold still works.** `wc` is a spawned program reading bytes
-    // the child's shell streams in, and `rm` is given a directory the child's caretaker derives,
-    // so neither asks the service for an authority of its own. The file is gone afterwards.
-    line(0, "echo hello world > scopes/count.txt", &[]),
-    line(0, "swish -c 'wc < scopes/count.txt'", &["1 2 12"]),
     line(0, "echo gone > scopes/doomed", &[]),
     line(
         0,
