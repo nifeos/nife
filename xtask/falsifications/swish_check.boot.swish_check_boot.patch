@@ -31,13 +31,13 @@ unvouched image's domain request is believed exactly as the manifest's own. The 
 cites §92 (a caretaker is supervised by the client it serves), the supervision the region split
 serves.
 
-Re-cut 2026-12-13 (UTC) by lane/requester-held-to-holdings, when every request's pass set
-came from `pass_ceiling`, which removed the block this hunk quoted.
+Re-cut by lane/requester-held-to-holdings, when every request's pass set came from `pass_ceiling`
+and `Wants::of` built its literal without locals; each removed the lines a hunk quoted.
 
 diff --git a/crates/system_initializer/src/spawn_loop.rs b/crates/system_initializer/src/spawn_loop.rs
 --- a/crates/system_initializer/src/spawn_loop.rs
 +++ b/crates/system_initializer/src/spawn_loop.rs
-@@ -326,6 +326,7 @@
+@@ -325,6 +325,7 @@ struct Resolved {
      /// grant only what the owner's approval file allows)), as the line's `--within <name>` said.
      within: [u8; 32],
      within_len: Option<usize>,
@@ -45,19 +45,20 @@ diff --git a/crates/system_initializer/src/spawn_loop.rs b/crates/system_initial
  }
  
  impl Resolved {
-@@ -353,9 +354,9 @@
+@@ -352,10 +353,10 @@ impl Wants {
      /// Read each declaration from the program's own manifest, never from the request: a person
      /// designates none of these, so no bit on the wire carries them. See
      /// nifeos/record:notes/system-initializer/the-spawn-service.md, "What a manifest declares that no command line can".
 -    fn of(manifest: Option<moho_abi::grant::Manifest>) -> Wants {
 +    fn of(manifest: Option<moho_abi::grant::Manifest>, unvouched: bool) -> Wants {
-         let wants_clock = manifest.is_some_and(|m| m.clock);
--        let wants_domain = manifest.is_some_and(|m| m.domain);
-+        let wants_domain = manifest.is_some_and(|m| m.domain) || unvouched;
-         let wants_config = manifest.is_some_and(|m| m.configuration);
-         let wants_entropy = manifest.is_some_and(|m| m.entropy);
-         let wants_network = manifest.is_some_and(|m| m.network);
-@@ -648,7 +649,7 @@
+         Wants {
+             clock: manifest.is_some_and(|m| m.clock),
+-            domain: manifest.is_some_and(|m| m.domain),
++            domain: manifest.is_some_and(|m| m.domain) || unvouched,
+             config: manifest.is_some_and(|m| m.configuration),
+             entropy: manifest.is_some_and(|m| m.entropy),
+             network: manifest.is_some_and(|m| m.network),
+@@ -637,7 +638,7 @@ impl Service<'_> {
              req.badge,
              self.spawn.child_of(req.badge).map(|r| r.passed),
          );
@@ -66,7 +67,7 @@ diff --git a/crates/system_initializer/src/spawn_loop.rs b/crates/system_initial
              send(req.answer, word, 0, 0);
              return;
          }
-@@ -955,6 +956,7 @@
+@@ -944,6 +945,7 @@ impl Service<'_> {
              verb_len,
              within,
              within_len,
@@ -74,7 +75,7 @@ diff --git a/crates/system_initializer/src/spawn_loop.rs b/crates/system_initial
          }
      }
  
-@@ -1024,7 +1026,7 @@
+@@ -1013,7 +1015,7 @@ impl Service<'_> {
      fn spawn_job(&mut self, req: &Request, job: &Resolved, program: Option<Buildable>) {
          let own_ut = self.c.own_ut;
          let manifest = job.manifest;
