@@ -1498,25 +1498,25 @@ fn wind_down(seed: u64, conductor_region: u64, own: [u64; 2]) {
     // A reclaim waits on no one thread. `wait_on_progress` gives up no sooner than two seconds of
     // every core's ticks, and runs on while another thread can still move (the module's `BUGS`).
     for &r in children[..children_n].iter().rev() {
-        if crate::memory_region::region_bounds(r).is_some() {
-            if let Err(budget) = wait_on_progress(WAIT_ON_EVERY_CORE_SECONDS, || {
+        if crate::memory_region::region_bounds(r).is_some()
+            && let Err(budget) = wait_on_progress(WAIT_ON_EVERY_CORE_SECONDS, || {
                 sched::reclaim_region(r).is_ok()
-            }) {
-                panic!(
-                    "{BUDGET_EXPIRED_MARKER} seed {seed:#x}: child region {r:#x} did not reclaim: {budget}"
-                );
-            }
+            })
+        {
+            panic!(
+                "{BUDGET_EXPIRED_MARKER} seed {seed:#x}: child region {r:#x} did not reclaim: {budget}"
+            );
         }
     }
     for r in [conductor_region, own[0], own[1]] {
-        if crate::memory_region::region_bounds(r).is_some() {
-            if let Err(budget) = wait_on_progress(WAIT_ON_EVERY_CORE_SECONDS, || {
+        if crate::memory_region::region_bounds(r).is_some()
+            && let Err(budget) = wait_on_progress(WAIT_ON_EVERY_CORE_SECONDS, || {
                 sched::reclaim_region(r).is_ok()
-            }) {
-                panic!(
-                    "{BUDGET_EXPIRED_MARKER} seed {seed:#x}: region {r:#x} did not reclaim: {budget}"
-                );
-            }
+            })
+        {
+            panic!(
+                "{BUDGET_EXPIRED_MARKER} seed {seed:#x}: region {r:#x} did not reclaim: {budget}"
+            );
         }
     }
 }
