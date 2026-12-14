@@ -345,11 +345,12 @@ echo "==> apt-install writes a mirror source when the image has no Ubuntu source
 # A stub apt-get and a scratch apt directory: run 48369081293 had no source the helper recognized.
 helpers/apt-install-selftest.sh >/dev/null
 
-echo "==> the continuous fuzz supervisor installs the pinned toolchain once, before any slot"
+echo "==> the continuous fuzz supervisor: its toolchain install, its stop and its windows.tsv rows"
 # lint-scope: code
 # A stub rustup, no network, no KVM. Four slots that each downloaded a newer pin at once collided on
 # the host's first start; this holds the one serial install, its clear failure and its absence of
-# window rows. helpers/continuous-fuzz-selftest.sh says more.
+# window rows. helpers/continuous-fuzz-selftest.sh says more, and it also holds the row against
+# helpers/fuzz-windows-fixtures/example-rows.tsv.
 helpers/continuous-fuzz-selftest.sh >/dev/null
 
 echo "==> the fuzz host follows only a green, fast-forward main and installs no unit file"

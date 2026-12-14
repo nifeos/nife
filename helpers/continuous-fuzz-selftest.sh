@@ -7,7 +7,8 @@
 # install stops it with its own message; and a failed install writes no window row. Without the
 # step, the failing-install case below reaches the KVM refusal instead and the check fails. The
 # cases after it hold a window's verdict, a slot's seed file, and the disk bounds (the free-space
-# floor and the build directory's clears) against stub `df` and `du`.
+# floor and the build directory's clears) against stub `df` and `du`. They also hold the row of
+# state/windows.tsv through helpers/fuzz_windows.py, with its fixture.
 
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -198,8 +199,9 @@ want "write file" "$(cat "$seeds/state/next-0")" "12346"
 rows="$work/rows"
 mkdir -p "$rows/state"
 row() { printf '2026-12-01T00:00:00Z\tconfined\t%s\t%s\t5\t60000\tok\tabcdef1' "$1" "$2"; }
+put() { h=$1; shift; NIFE_FUZZ_HOME="$h" "$sup" --append-row "$@"; }
 for slot in 0 1 2 3; do
-    (n=0; while [ "$n" -lt 40 ]; do NIFE_FUZZ_HOME="$rows" "$sup" --append-row "$(row "$slot" "$n")"; n=$((n + 1)); done) &
+    (n=0; while [ "$n" -lt 40 ]; do put "$rows" 2026-12-01T00:00:00Z confined "$slot" "$n" 5 60000 ok abcdef1; n=$((n + 1)); done) &
 done
 wait
 want "concurrent rows" "$(wc -l < "$rows/state/windows.tsv" | tr -d ' ')" 160
@@ -207,17 +209,88 @@ want "concurrent rows whole" "$(awk -F'\t' 'NF != 8' "$rows/state/windows.tsv" |
 # A row an older writer cut short, with no newline: the next row starts a line of its own, so the
 # piece stays one malformed line that readers skip, and the new row is whole.
 printf '2026-11-21T16:09:00Z\tconfined\t1\t5\t0\t100\tinfrastructur' > "$rows/state/windows.tsv"
-NIFE_FUZZ_HOME="$rows" "$sup" --append-row "$(row 2 7)"
+put "$rows" 2026-12-01T00:00:00Z confined 2 7 5 60000 ok abcdef1
 want "piece then row" "$(sed -n 2p "$rows/state/windows.tsv")" "$(row 2 7)"
 want "piece kept apart" "$(wc -l < "$rows/state/windows.tsv" | tr -d ' ')" 2
 # A write that fails leaves the file as it was, with no piece of the row in it.
 cp "$rows/state/windows.tsv" "$rows/before"
 set +e
-out=$(trap '' XFSZ; ulimit -f 0; NIFE_FUZZ_HOME="$rows" "$sup" --append-row "$(row 3 8)" 2>&1)
+out=$(trap '' XFSZ; ulimit -f 0; put "$rows" 2026-12-01T00:00:00Z confined 3 8 5 60000 ok abcdef1 2>&1)
 rc=$?
 set -e
 [ "$rc" -ne 0 ] || fail "failed row write: exit 0 ($out)"
 cmp -s "$rows/before" "$rows/state/windows.tsv" || fail "failed row write: the file changed: $(cat "$rows/state/windows.tsv")"
+
+# A row the module refuses never reaches the file: the eight fields are checked before the file is
+# opened. Each case exits 2 and leaves windows.tsv byte for byte as it was, and a verdict row is
+# taken only with a verdict status and the quiet-replay slot.
+refuses_row() { # NAME, then the eight fields
+    name="$1"; shift
+    cp "$rows/state/windows.tsv" "$rows/before"
+    set +e
+    out=$(put "$rows" "$@" 2>&1)
+    rc=$?
+    set -e
+    [ "$rc" -eq 2 ] || fail "refused row ($name): exit $rc, wanted 2 ($out)"
+    printf '%s' "$out" | grep -q 'fuzz_windows: refusing the row' || fail "refused row ($name): no refusal ($out)"
+    cmp -s "$rows/before" "$rows/state/windows.tsv" || fail "refused row ($name): the file changed"
+}
+refuses_row "status bogus" 2026-12-01T00:00:00Z confined 0 5 5 60000 bogus abcdef1
+refuses_row "slot quiet-replay with ok" 2026-12-01T00:00:00Z confined quiet-replay 5 5 60000 ok abcdef1
+refuses_row "slot 0 with replay-clean" 2026-12-01T00:00:00Z confined 0 5 5 60000 replay-clean abcdef1
+refuses_row "first seed 12x" 2026-12-01T00:00:00Z confined 0 12x 5 60000 ok abcdef1
+refuses_row "commit XYZ" 2026-12-01T00:00:00Z confined 0 5 5 60000 ok XYZ
+lines="$(wc -l < "$rows/state/windows.tsv" | tr -d ' ')"
+put "$rows" 2026-12-01T00:00:00Z confined quiet-replay 5 5 60000 replay-expired abcdef1 \
+    || fail "refused rows: a verdict row was refused"
+want "verdict row added" "$(wc -l < "$rows/state/windows.tsv" | tr -d ' ')" $((lines + 1))
+
+# The example rows: the module prints one of each status, the fixture is that output byte for byte,
+# and the module reads the fixture back as eleven rows. A change to the row is a change to the
+# filer's contract, so it rewrites the fixture and changes the reader in nifeos/fuzz-host with it.
+fixture="$here/fuzz-windows-fixtures/example-rows.tsv"
+python3 -I "$here/fuzz_windows.py" examples > "$work/examples"
+cmp -s "$work/examples" "$fixture" || fail "the example rows differ from helpers/fuzz-windows-fixtures/example-rows.tsv; a change to the row is a change to the filer's contract: rewrite the fixture with 'python3 -I helpers/fuzz_windows.py examples > helpers/fuzz-windows-fixtures/example-rows.tsv' and change nifeos/fuzz-host's reader with it"
+set +e
+said=$(python3 -I "$here/fuzz_windows.py" check "$fixture")
+rc=$?
+set -e
+[ "$rc" -eq 0 ] || fail "example rows: check exited $rc ($said)"
+want "example rows check" "$said" "11 rows, 0 malformed"
+want "example rows statuses" "$(cut -f7 "$fixture" | sort -u | tr '\n' ' ')" \
+    "held-budget-expired held-crash held-finding held-hang infrastructure ok replay-clean replay-expired replay-unconfirmed "
+# A line that is not a row: a cut piece, and a carriage return inside a commit, which awk and the
+# filer refuse and Python's text mode would have split away.
+checks_1() { # NAME FILE WANT
+    set +e
+    said=$(python3 -I "$here/fuzz_windows.py" check "$2")
+    rc=$?
+    set -e
+    [ "$rc" -eq 1 ] || fail "$1: check exited $rc, wanted 1 ($said)"
+    want "$1 check" "$said" "$3"
+}
+{ sed -n 1p "$fixture"; printf '2026-12-01T00:00:00Z\tconf\n'; } > "$work/short"
+checks_1 "a cut piece" "$work/short" "1 rows, 1 malformed"
+printf '2026-12-14T00:00:00Z\tkernel-thread\t0\t10000000000\t1000\t61000\tok\tabcd\rX\n' > "$work/cr"
+checks_1 "a carriage return in the commit" "$work/cr" "0 rows, 1 malformed"
+set +e
+python3 -I "$here/fuzz_windows.py" check "$work/absent" >/dev/null 2>&1
+rc=$?
+set -e
+[ "$rc" -eq 1 ] || fail "a missing file: check exited $rc, wanted 1"
+
+# A slot's word is not a window's slot: `--once` refuses a non-numeric slot before it runs anything,
+# so a held log cannot be written that no row the module accepts could ever match.
+rm -rf "$seeds/state" "$seeds/logs"
+set +e
+out=$(HOME="$work/home" NIFE_FUZZ_HOME="$seeds" NIFE_FUZZ_KVM_DEVICE=/dev/null \
+    STUB_CALLS=/dev/null NIFE_RUSTUP_ATTEMPTS=1 NIFE_RUSTUP_BACKOFF=0 \
+    "$sup" --once kernel-thread replay 2>&1)
+rc=$?
+set -e
+[ "$rc" -eq 2 ] || fail "slot word: exit $rc, wanted 2 ($out)"
+printf '%s' "$out" | grep -q -- '--once DRIVER SLOT (SLOT is a number)' || fail "slot word: no usage line ($out)"
+[ ! -e "$seeds/state/windows.tsv" ] || fail "slot word: a window row was written"
 
 # The disk bounds. A stub `df` reports the free space in $STUB_FREE_KIB and a stub `du` the size of a
 # build directory in $STUB_SIZE_KIB, both in 1024-byte blocks, so no test fills a disk.
@@ -337,7 +410,7 @@ disk_env NIFE_FUZZ_TARGET_CAP_GIGABYTES=11 "$sup" --bound-target 0 >/dev/null 2>
 # windows in a row, and records five rows.
 stop="$work/stop"
 mkdir -p "$stop/repo/helpers" "$stop/home/.cargo/bin"
-cp "$here/continuous-fuzz.sh" "$here/qemu-bounded.sh" "$here/qemu-path.sh" "$here/rustup-retry.sh" "$stop/repo/helpers/"
+cp "$here/continuous-fuzz.sh" "$here/qemu-bounded.sh" "$here/qemu-path.sh" "$here/rustup-retry.sh" "$here/fuzz_windows.py" "$stop/repo/helpers/"
 cp "$here/../rust-toolchain.toml" "$stop/repo/"
 git -C "$stop/repo" init -q
 git -C "$stop/repo" add -A
