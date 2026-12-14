@@ -1,0 +1,24 @@
+Falsifies `kernel::storage_bench_steps::tests::the_extended_capacity_in_mebibytes_rounds_down_at_its_boundaries`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect divides by twice a mebibyte: the capacity conversion uses `1 << 21` where a mebibyte
+is `1 << 20`, so every count reads back at half its size and 2048 sectors reads as zero mebibytes
+instead of one.
+
+Expected to fail: `assert_eq!(extended_card_specific_data_capacity_mebibytes(2048), 1)`.
+Confirmed red on 2026-12-14 (UTC) on riscv64 with `script/test --arch riscv64 --test
+the_extended_capacity_in_mebibytes_rounds_down_at_its_boundaries`: left 0, right 1 (1 of 1).
+
+diff --git a/kernel/src/storage_bench_steps.rs b/kernel/src/storage_bench_steps.rs
+--- a/kernel/src/storage_bench_steps.rs
++++ b/kernel/src/storage_bench_steps.rs
+@@ -314,7 +314,7 @@ impl ExtendedCardSpecificDataFields {
+ /// Name: provisional, minted 2026-12-14 (UTC) by lane/storage-emmc-identification-log. The
+ /// register's name spelled out, then the unit spelled out.
+ pub(crate) const fn extended_card_specific_data_capacity_mebibytes(sector_count: u32) -> u64 {
+-    sector_count as u64 * BLOCK_BYTES as u64 / (1 << 20)
++    sector_count as u64 * BLOCK_BYTES as u64 / (1 << 21)
+ }
+
+ /// **The bus mode `bus_width_byte` selects**, JEDEC JESD84-B51 Table 145 read over bits 3:0 of
