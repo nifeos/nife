@@ -42,8 +42,11 @@
 # The claim commit of an agent carries a Co-Authored-By trailer because .githooks/commit-msg
 # requires one of any agent's commit (CLAUDECODE or OPENCODE set); without it this script died at its
 # own first commit (found 2026-10-05 UTC). The trailer names the model, never the tool, so
-# $NIFE_CLAIM_MODEL is required of an agent, and "Claude Code" is refused. A person's claim needs no
-# trailer and gets none. The refusals come before git, gh or the disk is touched.
+# $NIFE_CLAIM_MODEL is required of an agent, and "Claude Code" is refused. The trailer comes whole
+# from the table `claim_trailers`, which NIFE_CLAIM_MODEL names a row of; a model with no row is
+# refused, since a model that composes its own trailer signed under another provider's address
+# (nifeos/agent_workflow#92). A person's claim needs no trailer and gets none. The refusals come
+# before git, gh or the disk is touched.
 #
 # # Why it refuses an unclassified lane
 #
@@ -140,8 +143,9 @@ usage: script/claim <branch-name> (--debt-paydown | --new-work) [--worktree <dir
                      --debt-paydown or --new-work. `helpers/issue_claim.py ready` lists them.
 
 Environment:
-  NIFE_CLAIM_MODEL  the model that signs the claim commit's Co-Authored-By trailer, e.g.
-                     'Claude Opus 5.5' (gets <noreply@anthropic.com>) or 'GLM 5.3 <noreply@z.ai>'.
+  NIFE_CLAIM_MODEL  the model that signs the claim commit's Co-Authored-By trailer: a row of the
+                     table claim_trailers in this script, by its name ('Claude Opus 5.5') or whole
+                     ('Claude Opus 5.5 <noreply@anthropic.com>'). A model with no row is refused.
                      Required of an agent (CLAUDECODE or OPENCODE set); a person's claim has no
                      trailer. 'Claude Code' is refused: it names the tool.
   NIFE_CLAIM_OWNER  the lane owner the draft's first line names and the worktree records.
@@ -252,6 +256,17 @@ if [ "$kind" = --continue ] && [ -z "$issue" ]; then
     exit 2
 fi
 
+# The trailer of each model an agent may claim as, one `<name> <<address>>` per line. Whatever
+# launches a model supplies its whole trailer and nothing composes one (nifeos/agent_workflow#92,
+# ruled 2026-12-14), so NIFE_CLAIM_MODEL names a row, by its name alone or whole, and a model with
+# no row is refused. A new model gets its row here.
+claim_trailers='Claude Opus 5.5 <noreply@anthropic.com>
+Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude Haiku 5.5 <noreply@anthropic.com>
+DeepSeek V4.1 Flash <noreply@deepseek.com>
+GLM 5.3 <noreply@z.ai>
+OpenRouter Free Models Router <noreply@openrouter.ai>'
+
 # The claim commit's trailer, decided before git, gh or the disk is touched. An agent names its model
 # (.githooks/commit-msg needs a trailer on an agent's commit, and the trailer names a model, never the
 # tool); a person's claim needs none.
@@ -267,13 +282,20 @@ if [ "$make_claim" = yes ] && [ "$kind" != --continue ]; then
                 echo "claim: NIFE_CLAIM_MODEL names the tool, not a model; name the model, e.g. NIFE_CLAIM_MODEL='Claude Opus 5.5'" >&2
                 exit 2 ;;
         esac
-        case "$model" in
-            *'<'*) claim_trailer="Co-Authored-By: $model" ;;
-            "Claude "*) claim_trailer="Co-Authored-By: $model <noreply@anthropic.com>" ;;
-            *)
-                echo "claim: NIFE_CLAIM_MODEL '$model' has no address; give it whole, e.g. 'GLM 5.3 <noreply@z.ai>'" >&2
-                exit 2 ;;
-        esac
+        row=""
+        while IFS= read -r line; do
+            if [ "$line" = "$model" ] || [ "${line% <*}" = "$model" ]; then
+                row="$line"
+                break
+            fi
+        done <<EOF
+$claim_trailers
+EOF
+        if [ -z "$row" ]; then
+            echo "claim: NIFE_CLAIM_MODEL '$model' is not in script/claim's table of trailers; give the name and address your launcher gave you, e.g. NIFE_CLAIM_MODEL='Claude Opus 5.5 <noreply@anthropic.com>', or add the model's row to claim_trailers" >&2
+            exit 2
+        fi
+        claim_trailer="Co-Authored-By: $row"
     elif [ "${CLAUDECODE:-}" = 1 ] || [ "${OPENCODE:-}" = 1 ]; then
         echo "claim: an agent's claim commit names its model: set NIFE_CLAIM_MODEL, e.g. NIFE_CLAIM_MODEL='Claude Opus 5.5' script/claim ..." >&2
         exit 2
