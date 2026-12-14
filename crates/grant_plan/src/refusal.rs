@@ -481,7 +481,7 @@ impl ScopedBlock {
             ScopedBlock::IsolateMalformed => {
                 "an isolated child runs one command line: 'swish -c ''<commands>''', and '--pass' \
                  before it names what the child is passed: clock, domain, configuration, entropy, \
-                 network, reboot or sync"
+                 network, reboot or sync, and memory=<pages> for its memory, 144 pages or more"
             }
             ScopedBlock::IsolateNotOneWord => {
                 "'swish -c' takes one word, the whole command line: quote what the child runs"

@@ -9,6 +9,12 @@
 //! [`spawn_protocol::SHELL_CHILD_SLOTS`], so this file and the child's own reading of them are the
 //! whole endowment.
 //!
+//! # BUGS
+//!
+//! - The child's process region is charged to the console's ceiling with no virtual-machine test:
+//!   the prompt cannot read the ledger yet, so no line can tell this region's charge from the job
+//!   pool's. J9 of nifeos/nife#4824 adds the line.
+//!
 //! Name: provisional (milestone 52's lane, 2026-12-11 UTC).
 
 use super::*;
@@ -34,7 +40,6 @@ impl Service<'_> {
     pub(super) fn spawn_shell_child(&mut self, request: &Request) {
         // Read one field at a time rather than destructuring `Channels`: the values are the same,
         // and this way the names below say what each one is.
-        let jobs_region = self.c.jobs_ut;
         let terminal_sink = self.c.term_sink;
         let files = self.c.fs;
         let Request { wiring, .. } = *request;
@@ -45,9 +50,15 @@ impl Service<'_> {
             self.refuse_shell_child(request, NOT_A_CHILD_REQUEST);
             return;
         };
-        // **Only the boot shell isolates**, and only with this request: its role word, its budget,
-        // a directory and a line, and in the third word the set its parent passed. Nothing else may ride along, since what the child holds is
-        // written here and not planned from what the request asked for.
+        // **Only the boot shell isolates**, and only with this request: its role word, its slice's
+        // size, a directory and a line, and in the third word the authorities its parent passed.
+        // The memory word is the slice's size, and the delegated region must be exactly that size.
+        // Nothing else may ride along, since what the child holds is written here and not planned
+        // from what the request asked for. A delegated region of 144 pages or more is one
+        // `grant_region` split from the console's arena and charged to its ceiling: the boot shell
+        // is the one unbadged holder of this endpoint, every other region the service hands it is
+        // sent without `GRANT`, and its own budget is 32 pages, so a change to what the boot shell
+        // holds must keep that true.
         let shaped = request.badge == 0
             && request.prog == Some(Program::Swish)
             && !wiring.interruptible
@@ -63,10 +74,11 @@ impl Service<'_> {
             && wiring.program_arguments
             && words.1.0 == spawn_protocol::SHELL_CHILD_ROLE
             && words.1.2 & !spawn_protocol::ALL_PASSABLE == 0
-            && request.mem_pages == spawn_protocol::SHELL_CHILD_BUDGET_PAGES
+            && request.delegated.budget.is_some_and(|b| {
+                spawn_protocol::is_isolated_child_slice(request.mem_pages, region_size_pages(b))
+            })
             && request.args_seen.is_some()
             && request.grant_seen.is_some()
-            && request.delegated.budget.is_some()
             && terminal_sink.is_some()
             && files.is_some()
             && self.spawn.has_child_room();
@@ -103,11 +115,9 @@ impl Service<'_> {
                 reclaim(r);
             }
         };
-        let Some(region) = self
-            .spawn
-            .split(jobs_region, shell_child_region_pages(program))
-        else {
-            give_up(self, None, NO_ROOM_FOR_A_SHELL);
+        // **The child's process region, from the console's arena** (fork 2 A of nifeos/nife#4784):
+        // outside the slice, and charged to the console's ceiling before it is split.
+        let Some(region) = self.child_region_from_arena(program, label) else {
             return;
         };
         // **The child's result endpoint, minted from its own region.** The service keeps the
@@ -152,6 +162,48 @@ impl Service<'_> {
         );
         self.say_lost_send(sent, b"region");
         capability_delete(region);
+    }
+
+    /// **The region the isolated child shell `program` is built in**, split from the console's
+    /// arena after it is charged to the console's ceiling (fork 2 A of nifeos/nife#4784), or `None`
+    /// with the reason said and the route `label` forgotten.
+    ///
+    /// The plain split is the one [`grant_region`](Service::grant_region) uses on the same arena,
+    /// not [`SpawnEndpoint::split`], which waits for reaps that never free arena pages.
+    fn child_region_from_arena(
+        &mut self,
+        program: &static_elf::Elf<'_>,
+        label: u64,
+    ) -> Option<u64> {
+        let give_up = |service: &mut Self, why: &[u8]| {
+            service.say_refusal(why);
+            service.spawn.forget_child(label);
+        };
+        let pages = shell_child_region_pages(program);
+        let committed = user_mode_runtime::memory_region_usage(
+            self.c.console_arena,
+            moho_abi::usage::COMMITTED,
+        );
+        if committed < 0 {
+            give_up(self, COULD_NOT_BUILD_THE_CHILD);
+            return None;
+        }
+        if self
+            .c
+            .session_ledger
+            .admit(RootSession::Console, committed as u64, pages)
+            .is_err()
+        {
+            give_up(self, AT_THE_CEILING_FOR_A_SHELL);
+            return None;
+        }
+        match memory_region_split(self.c.console_arena, pages) {
+            Ok(region) => Some(region),
+            Err(()) => {
+                give_up(self, NO_ROOM_FOR_A_SHELL);
+                None
+            }
+        }
     }
 
     /// **Build the isolated child shell in `region` and start it** with its parent's `START` words
@@ -356,13 +408,28 @@ impl Service<'_> {
 const NOT_A_CHILD_REQUEST: &[u8] =
     b"  swish -c: the spawn service refused a request that was not an isolated child's\n";
 
-/// The job pool had no room for a child's region. See [`NOT_A_CHILD_REQUEST`].
+/// The console's memory has no room for a child's region. See [`NOT_A_CHILD_REQUEST`].
 const NO_ROOM_FOR_A_SHELL: &[u8] =
-    b"  swish -c: the job pool has no room for a child shell; nothing was run\n";
+    b"  swish -c: the console's memory has no room for a child shell; nothing was run\n";
+
+/// **Said when the child's process region would pass the console's ceiling** (fork 2 A of
+/// nifeos/nife#4784). See [`NOT_A_CHILD_REQUEST`].
+const AT_THE_CEILING_FOR_A_SHELL: &[u8] = b"  swish -c: this session is at its memory ceiling, with no room for a child shell; nothing was run\n";
 
 /// The region, the caretaker or the child itself could not be built. See [`NOT_A_CHILD_REQUEST`].
 const COULD_NOT_BUILD_THE_CHILD: &[u8] =
     b"  swish -c: the spawn service could not build a child shell\n";
+
+/// **The size of the region in capability `slot`**, in pages, or 0 when the usage answer is
+/// negative. The spawn service reads it to check that the child's delegated region is exactly the
+/// size its request names.
+fn region_size_pages(slot: u64) -> u64 {
+    u64::try_from(user_mode_runtime::memory_region_usage(
+        slot,
+        moho_abi::usage::SIZE_PAGES,
+    ))
+    .unwrap_or(0)
+}
 
 /// **The region an isolated child shell is built in**, in pages (milestone 52):
 /// [`program_table::isolated_child_region_pages`] over the child's own image's segments and the

@@ -184,7 +184,7 @@ pub(super) const LINES: &[Line] = &[
         0,
         "swish -c 'jig install greeting' || echo refused",
         &[
-            "refused: jig needs 2432 pages and an isolated child has 403 for a job; nothing was run",
+            "refused: jig needs 2432 pages and an isolated child has 402 for a job; nothing was run",
             "refused",
         ],
     ),
@@ -223,6 +223,46 @@ pub(super) const LINES: &[Line] = &[
     // so neither asks the service for an authority of its own. The file is gone afterwards.
     line(0, "echo hello world > scopes/count.txt", &[]),
     line(0, "swish -c 'wc < scopes/count.txt'", &["1 2 12"]),
+    // **A slice of its own, named by `memory=<pages>`** (nifeos/nife#4784, J7): the parent asks the
+    // spawn service for it, which admits it against the console's ceiling. The 200/600
+    // `std_exerciser` pair is one job the child holds itself, with no redirection (a redirection's
+    // stages come from the service's job pool and never meet the child's room check): at 200 the
+    // child refuses it for room, 200 less its 46 fixed pages leaving 154, and at 600 it runs. The
+    // `wc` line shows the service accepts a slice other than 448; a slice past the ceiling is
+    // refused before the request is sent; and one below the least slice is malformed at the prompt.
+    line(
+        0,
+        "swish -c --pass clock,configuration,entropy,memory=200 'std_exerciser one' || echo refused",
+        &[
+            "std_exerciser needs",
+            "an isolated child has 154 for a job",
+            "refused",
+        ],
+    ),
+    line(
+        0,
+        "swish -c --pass clock,configuration,entropy,memory=600 'std_exerciser one'",
+        &["args [\"std_exerciser\", \"one\"]"],
+    ),
+    line(
+        0,
+        "swish -c --pass memory=600 'wc < scopes/count.txt'",
+        &["1 2 12"],
+    ),
+    line(
+        0,
+        "swish -c --pass memory=4000000 'echo never' || echo refused",
+        &[
+            "this session is at its memory ceiling:",
+            "4000000 asked",
+            "refused",
+        ],
+    ),
+    line(
+        0,
+        "swish -c --pass memory=143 date || echo refused",
+        &["names what the child is passed", "refused"],
+    ),
     line(0, "echo gone > scopes/doomed", &[]),
     line(
         0,
