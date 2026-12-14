@@ -2127,7 +2127,16 @@ jobs:
         run: |
           command -v cargo-machete >/dev/null || cargo install cargo-machete --locked
           command -v typos        >/dev/null || cargo install typos-cli     --locked
+      # The runner has 4 cores, where the default gives 1. At 3 the lanes that share target/ run
+      # as one lane, beside the pool and the own-workspace lanes (helpers/lint-sections.sh,
+      # "Running sections side by side"); 4 would give each target triple its own build directory
+      # and rebuild every dependency once per lane. 4 pinned cores of a shared machine: 846 s at
+      # 1 job and 366 s at 3. A step its hang deadline ends prints only the sections up to the
+      # hung one, since the rest are replayed in plan order (the hung section's `==>` line still
+      # prints at once).
       - run: helpers/hang_evidence.py run -- script/ci-build lint
+        env:
+          NIFE_LINT_JOBS: "3"
       # **The violation ledger, as its own step** (milestone 341 (give the three instruments nothing
       # runs a caller), §174 (a caller for each of the three uncalled instruments)). It is a
       # `local` row of `script/ci-build` that takes 0.07 seconds, so it rides in this job rather than

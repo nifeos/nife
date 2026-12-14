@@ -41,8 +41,8 @@
 # # Running sections side by side
 #
 # **At most NIFE_LINT_JOBS sections run at once.** The default is a quarter of the machine's cores,
-# at least 1 and at most 16, so a laptop with a few cores runs them one at a time exactly as
-# before, and an 80-core workstation runs sixteen. `NIFE_LINT_JOBS=1` is the old
+# at least 1 and at most 16, so a laptop with a few cores runs them one at a time exactly as before
+# (ci.yml's `lint` job sets 3), and an 80-core workstation runs sixteen. `NIFE_LINT_JOBS=1` is the old
 # loop, byte for byte: in order, each section's output straight to the terminal. Above 1:
 #
 # - **Output is replayed in plan order.** Each section writes to a file of its own, and this script
