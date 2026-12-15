@@ -25,8 +25,8 @@
 //!   neither, and `machine_discovery::x86_64`'s own `BUGS` records that its consumer is where such
 //!   a check belongs.
 //! - **The settle token reaches only the `x86_64` kernel.** [`cmdline`] writes
-//!   `usb_settle_us=<microseconds>` when the boot volume carried the settle file
-//!   `\EFI\BOOT\usb_settle_us.txt`, and the PVH handoff is the only UEFI handoff with a
+//!   `usb_settle_microseconds=<microseconds>` when the boot volume carried the settle file
+//!   `\EFI\BOOT\usb_settle_microseconds.txt`, and the PVH handoff is the only UEFI handoff with a
 //!   command line: aarch64 and riscv64 hand the kernel a device tree, whose `/chosen/bootargs`
 //!   carries the loader digests and no settle word. A bench that needs a rung on those
 //!   architectures waits on the device-tree path gaining the word (a scope gap under §19
@@ -192,15 +192,17 @@ pub const CMDLINE_LEN: usize = machine_discovery::framebuffer::Framebuffer::MAXI
     + 1;
 
 /// The kernel command line token that names the USB host probe settle wait in microseconds, e.g.
-/// `usb_settle_us=2000`. The spelling must match the kernel reader's token, because the kernel
+/// `usb_settle_microseconds=2000`. The spelling must match the kernel reader's token, because the kernel
 /// parses this token from the command line this module writes, and a second spelling here would
 /// name a wait nothing reads.
 ///
 /// Name: provisional, minted 2026-12-14 (UTC) by lane/ultra-settle-ladder for the token the
-/// kernel parses. This lane reuses the spelling; considered `SETTLE_KEY` after
-/// `boot_slot::cmdline::KEY`, and refused because the kernel side already calls the whole
-/// `usb_settle_us=` the token.
-pub const SETTLE_TOKEN: &str = "usb_settle_us=";
+/// kernel parses. Respelt to `usb_settle_microseconds=` under the architect ruling on
+/// nifeos/nife#4943, 2026-12-14 (UTC), because `_us` does not follow the Units rule in
+/// `design/naming.md` (the unit is spelled out). Considered `SETTLE_KEY` after
+/// `boot_slot::cmdline::KEY`, and refused because the whole `usb_settle_microseconds=` is the
+/// token the kernel reader scans the command line for.
+pub const SETTLE_TOKEN: &str = "usb_settle_microseconds=";
 
 /// The longest the settle token can be: [`SETTLE_TOKEN`] and ten digits, the width of a `u32` at
 /// its largest.
@@ -665,7 +667,7 @@ mod tests {
             b"0x500",
             b"4294967296",
             b"9999999999",
-            b"usb_settle_us=500",
+            b"usb_settle_microseconds=500",
             b"500\0",
             // Arabic-Indic digits for 500 are bytes, not ASCII digits.
             "٥٠٠".as_bytes(),
@@ -680,10 +682,10 @@ mod tests {
     #[test]
     fn the_settle_token_is_the_number_in_decimal_and_nothing_else() {
         for (value, want) in [
-            (0u32, "usb_settle_us=0"),
-            (500, "usb_settle_us=500"),
-            (2000, "usb_settle_us=2000"),
-            (u32::MAX, "usb_settle_us=4294967295"),
+            (0u32, "usb_settle_microseconds=0"),
+            (500, "usb_settle_microseconds=500"),
+            (2000, "usb_settle_microseconds=2000"),
+            (u32::MAX, "usb_settle_microseconds=4294967295"),
         ] {
             let mut out = [0u8; SETTLE_MAXIMUM_BYTES];
             let n = encode_settle_microseconds(value, &mut out);
@@ -718,7 +720,7 @@ mod tests {
             let n = cmdline(Some(&screen), Some(1), true, Some(parsed), &words, &mut out);
             assert_eq!(out[n], 0, "NUL-terminated at the length returned");
             let line = core::str::from_utf8(&out[..n]).expect("ASCII");
-            let token = format!("usb_settle_us={value}");
+            let token = format!("usb_settle_microseconds={value}");
             assert!(
                 line.split_ascii_whitespace().any(|w| w == token),
                 "{line:?} carries {token:?}"
@@ -751,7 +753,7 @@ mod tests {
     fn a_settle_word_alone_is_the_whole_line() {
         let mut out = [0u8; CMDLINE_LEN];
         let n = cmdline(None, None, false, Some(0), "", &mut out);
-        assert_eq!(&out[..n], b"usb_settle_us=0");
+        assert_eq!(&out[..n], b"usb_settle_microseconds=0");
         assert_eq!(out[n], 0);
     }
 

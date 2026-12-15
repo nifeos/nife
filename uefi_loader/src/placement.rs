@@ -256,7 +256,7 @@ pub(crate) fn place_boot_file(
 /// microseconds and digits only, beside the boot file itself.
 ///
 /// The operator edits this plain value on the stick (or in the staged ESP directory) between
-/// boots, and the loader forwards it as the kernel command line token `usb_settle_us=<value>`;
+/// boots, and the loader forwards it as the kernel command line token `usb_settle_microseconds=<value>`;
 /// no file, or a file that is not digits only, forwards nothing and the kernel keeps its
 /// default wait. One file for one number, read once at boot, is the narrowest channel this
 /// loader already has: it opens its boot volume for its own file below, and a firmware boot
@@ -267,7 +267,7 @@ pub(crate) fn place_boot_file(
 /// `\EFI\BOOT\SETTLE.TXT` (an 8.3 name, shorter to type and less plain about what it holds) and
 /// the stick root beside `NIFE.TXT` (farther from the boot file the operator copies).
 #[cfg(target_arch = "x86_64")]
-pub(crate) const SETTLE_FILE_PATH: &str = "\\EFI\\BOOT\\usb_settle_us.txt";
+pub(crate) const SETTLE_FILE_PATH: &str = "\\EFI\\BOOT\\usb_settle_microseconds.txt";
 
 /// The largest settle file this loader will read. Ten digits name any `u32`, and the whitespace
 /// an editor adds fits beside them with room to spare; a larger file is refused as malformed
@@ -390,7 +390,7 @@ pub(crate) fn usb_settle_microseconds_from_boot_file(
 
     match uefi_loader::handoff::parse_settle_microseconds(&contents[..length as usize]) {
         Some(value) => {
-            say(table, "uefi_loader: usb_settle_us=");
+            say(table, "uefi_loader: usb_settle_microseconds=");
             say_decimal(table, value);
             say(table, " from ");
             say(table, SETTLE_FILE_PATH);

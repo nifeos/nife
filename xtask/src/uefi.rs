@@ -304,7 +304,7 @@ pub(crate) fn uefi_stage_archive(
     } else {
         eprintln!("  on the bench: copy that file to a FAT32 stick as /EFI/BOOT/BOOTX64.EFI");
         eprintln!(
-            "  optional, per boot: put a digits only wait in microseconds in /EFI/BOOT/usb_settle_us.txt beside it"
+            "  optional, per boot: put a digits only wait in microseconds in /EFI/BOOT/usb_settle_microseconds.txt beside it"
         );
     }
     true
