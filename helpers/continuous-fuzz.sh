@@ -5,6 +5,7 @@
 #     helpers/continuous-fuzz.sh              run forever, 4 guests (NIFE_FUZZ_GUESTS)
 #     helpers/continuous-fuzz.sh --once DRIVER SLOT   one sweep window, then print the verdict
 #     helpers/continuous-fuzz.sh --check-kvm  say whether a window could start, and why not
+#     helpers/continuous-fuzz.sh --quiet-replay  one replay drain, when due (the selftest's)
 #
 # DRIVER is `kernel-thread` (milestone 752 (a seeded system call driver with a shadow model)) or
 # `confined` (milestone 779 (fuzz the surface a confined process can reach)). Guests alternate
@@ -54,6 +55,20 @@
 # row cannot be written keeps its seed and stops its slot. Its log stays in state/held/ with no row;
 # the filer refuses a log with no row, and a person files it.
 #
+# **A held budget expiry is replayed once on a quiet host (#4903).** A wait that ran out its tick
+# budget is as likely the host as the kernel. `--quiet-replay` takes each held-budget-expired window
+# of the last 7 days that has no verdict and whose log is still in state/held/, at most 4, at most
+# once every `NIFE_FUZZ_REPLAY_EVERY_SECONDS` seconds (default 3600). Before the first it waits up to
+# `NIFE_FUZZ_QUIET_WAIT_SECONDS` seconds (default 600) for the one-minute load average to fall below
+# half the online CPUs; once a wait runs out, it replays none of the windows it took and counts a
+# try against each. Otherwise it replays the window in its own worktree, work/quiet-replay, at the
+# window's commit: the log's replay seed alone, or the window's own range when it has none. The
+# verdict is a row of windows.tsv, defined in helpers/fuzz_windows.py: replay-expired, replay-clean
+# (finished, or ended with no budget expiry, which can be another fault), or replay-unconfirmed (an
+# infrastructure result, or a host not quiet in 3 tries). The replay's log goes to
+# logs/quiet-replay/ and is not held. Only the selftest runs it until the supervisor drains its
+# slots for it (#4923); never run it beside the unit.
+#
 # **A stop is not a failure.** TERM (or INT) to the supervisor, which is what `systemctl stop` sends,
 # ends it with status 0 once every worker and the bounded runs under it have ended. The supervisor
 # sends TERM down the tree itself, so a stop by hand reaches the guest as a stop by systemd does.
@@ -74,6 +89,7 @@
 #
 # State, all under `$NIFE_FUZZ_HOME` (default `$HOME/fuzz`):
 #   work/<slot>/            the slot's worktree
+#   work/quiet-replay/      the replay's worktree, left at the last replayed commit
 #   state/next-<slot>       the next first seed for the slot, replaced by rename (`write_seed`). A
 #                           slot whose file is empty or not a number stops and writes no row.
 #   state/windows.tsv       one row per window, appended whole under a lock (`append_row`). The
@@ -84,8 +100,13 @@
 #                           replay line), held-crash (a panic), held-hang (the bound), held-budget-expired
 #                           (a wait ran out its tick budget, with or without a replay line).
 #   state/held/             held logs (private)
+#   state/quiet-replay-tries one line per try a held window was not replayed for a busy host
+#   state/quiet-replay-last when the last drain that ran replays started, seconds since the epoch
+#   state/quiet-replay-pending the windows one drain takes; it holds seeds and lives only while the
+#                           drain runs
 #   state/toolchain-<slot>  the pinned toolchain the slot's `target/` was built with (`bound_target`)
 #   logs/<slot>/            the last logs of clean windows (the newest 20)
+#   logs/quiet-replay/      the newest 20 replay logs, mode 700
 #
 # Name: provisional, minted 2026-11-01 (UTC) by lane/continuous-fuzzing-host. calef has not ruled on it.
 # `--write-seed`, `write_seed`, `read_seed`, `park` and the status word `refused`: provisional, minted
@@ -95,6 +116,12 @@
 # `NIFE_FUZZ_FREE_FLOOR_GIGABYTES`, `NIFE_FUZZ_TARGET_CAP_GIGABYTES`, `--has-room`, `--bound-target`,
 # `has_room`, `bound_target` and `state/toolchain-<slot>`: provisional, minted 2026-11-23 (UTC) by lane
 # fuzz-host-disk-bound. No architect has ruled on them.
+# `replay_seed`, `host_quiet`, `wait_quiet`, `replay_due`, `pending_replays`, `count_try`,
+# `replay_one`, `quiet_replays`, `--quiet-replay`, `NIFE_FUZZ_REPLAY_EVERY_SECONDS`,
+# `NIFE_FUZZ_QUIET_WAIT_SECONDS`, `NIFE_FUZZ_LOADAVG`, `work/quiet-replay`,
+# `state/quiet-replay-tries`, `state/quiet-replay-last`, `state/quiet-replay-pending` and
+# `logs/quiet-replay/`: provisional, minted 2026-12-14 (UTC) by lane lane/quiet-replay-run. No
+# architect has ruled on them.
 
 set -eu
 
@@ -122,6 +149,19 @@ stride=1000000000
 # How often, at most, the supervisor looks for a newer green main (seconds; 0 turns it off).
 follow_every="${NIFE_FUZZ_FOLLOW_EVERY:-300}"
 drain="$state/follow-drain"
+# The quiet replay of a held budget expiry (#4903): at most one drain for it an hour (seconds; 0
+# turns replays off), at most 4 replays a drain, at most 3 tries for a host that is not quiet, and
+# only windows of the last 7 days. Quiet is the one-minute load average below half the online
+# CPUs, waited for at most quiet_wait seconds.
+replay_every="${NIFE_FUZZ_REPLAY_EVERY_SECONDS:-3600}"
+quiet_wait="${NIFE_FUZZ_QUIET_WAIT_SECONDS:-600}"
+# The file the load average is read from; a variable only so that the selftest can make a host
+# quiet or busy.
+loadavg="${NIFE_FUZZ_LOADAVG:-/proc/loadavg}"
+replays_per_drain=4
+replay_tries=3
+replay_horizon_days=7
+tab="$(printf '\t')"
 # Seconds between the supervisor's looks at its workers, and a slot's back-off after a failed window.
 tick="${NIFE_FUZZ_TICK:-10}"
 failure_backoff="${NIFE_FUZZ_FAILURE_BACKOFF:-60}"
@@ -137,6 +177,14 @@ for limit in "$free_floor" "$target_cap"; do
     case "$limit" in
         '' | *[!0-9]*)
             echo "continuous-fuzz: NIFE_FUZZ_FREE_FLOOR_GIGABYTES and NIFE_FUZZ_TARGET_CAP_GIGABYTES take a whole number of gigabytes" >&2
+            exit 2
+            ;;
+    esac
+done
+for limit in "$replay_every" "$quiet_wait"; do
+    case "$limit" in
+        '' | *[!0-9]*)
+            echo "continuous-fuzz: NIFE_FUZZ_REPLAY_EVERY_SECONDS and NIFE_FUZZ_QUIET_WAIT_SECONDS take a whole number of seconds" >&2
             exit 2
             ;;
     esac
@@ -327,6 +375,11 @@ valid_range() {
 # selftest checks this pattern against both). `classify` reads such a panic as infrastructure.
 range_refused='NIFE_[A-Z_]*_FUZZ_SEEDS(: a bad (first seed|count)| is <first>:<count>)'
 
+# Print the seed of the first `replay:` line in log $1, or nothing when it has none.
+replay_seed() {
+    sed -n 's/.*replay: NIFE_[A-Z_]*=\([0-9][0-9]*\):1.*/\1/p' "$1" | head -1
+}
+
 # Read a window's verdict from its log and exit status, and set `status`, `ran` and `next`.
 classify() {
     log="$1"
@@ -337,7 +390,7 @@ classify() {
     next=$((first + 1))
     # The driver's own end line: `<n> seeds, <ms> ms (...)`.
     line="$(grep -E '(system call|confined) fuzzer: [0-9]+ seeds, ' "$log" | tail -1 || true)"
-    replay="$(sed -n 's/.*replay: NIFE_[A-Z_]*=\([0-9][0-9]*\):1.*/\1/p' "$log" | head -1)"
+    replay="$(replay_seed "$log")"
     # A wait that ran out its tick budget says so first (`BUDGET_EXPIRED_MARKER` in kernel/src/testing.rs,
     # which the selftest checks against this word). It is held like a finding, but apart from one: it
     # is a guest that was not given its time, not a disagreement with the model. It may carry a
@@ -489,6 +542,151 @@ park() {
     exit 0
 }
 
+# Return 0 when the host is quiet: the one-minute load average, the first field of $loadavg,
+# below half the online CPUs. A load or CPU count that cannot be read is not quiet. getconf, not
+# nproc, which macOS lacks.
+host_quiet() {
+    r_cpus="$(getconf _NPROCESSORS_ONLN 2>/dev/null)" || return 1
+    case "$r_cpus" in '' | *[!0-9]*) return 1 ;; esac
+    [ -r "$loadavg" ] || return 1
+    awk -v cpus="$r_cpus" 'NR == 1 { quiet = ($1 ~ /^[0-9]+(\.[0-9]+)?$/ && $1 + 0 < cpus / 2) }
+        END { exit !quiet }' "$loadavg"
+}
+
+# Return 0 once the host is quiet, checking every 10 s for at most quiet_wait seconds; 1 when it
+# never was, or a stop came first.
+wait_quiet() {
+    r_waited=0
+    while :; do
+        host_quiet && return 0
+        [ "$r_waited" -lt "$quiet_wait" ] || return 1
+        [ "${stopped:-0}" -eq 0 ] || return 1
+        sleep 10 || true
+        r_waited=$((r_waited + 10))
+    done
+}
+
+# Return 0 when a replay drain may run: replays are on, and the last drain that ran replays
+# (state/quiet-replay-last, seconds since the epoch) is at least replay_every seconds ago. A
+# missing or unreadable file is a drain long ago.
+replay_due() {
+    [ "$replay_every" -gt 0 ] || return 1
+    r_last="$(cat "$state/quiet-replay-last" 2>/dev/null)" || r_last=0
+    case "$r_last" in '' | *[!0-9]*) r_last=0 ;; esac
+    [ $(($(date +%s) - r_last)) -ge "$replay_every" ]
+}
+
+# Print, one per line and tab-separated, the driver, first seed, commit and held log of each held
+# budget expiry that waits for a quiet replay: helpers/fuzz_windows.py names the windows of the
+# last replay_horizon_days days that no verdict names, and a window whose log is no longer in
+# state/held/ (the filer archived its cause) is left out. The newest log of a first seed is taken.
+# This output holds seeds: it goes to a file under state/ and never to the journal.
+pending_replays() {
+    python3 -I "$root/helpers/fuzz_windows.py" awaiting-replay "$state/windows.tsv" "$replay_horizon_days" |
+        while IFS="$tab" read -r r_driver r_first r_commit; do
+            r_log="$(ls "$state/held/"*"-$r_first.log" 2>/dev/null | tail -1)"
+            [ -n "$r_log" ] || continue
+            printf '%s\t%s\t%s\t%s\n' "$r_driver" "$r_first" "$r_commit" "$r_log"
+        done
+}
+
+# Count one try against a held window the host was not quiet for ($1 driver, $2 first seed, $3
+# commit), and on its replay_tries-th write its verdict `replay-unconfirmed`.
+count_try() {
+    printf '%s\t%s\t%s\n' "$1" "$2" "$3" >> "$state/quiet-replay-tries" || return 0
+    r_tries="$(grep -c -x -F "$1$tab$2$tab$3" "$state/quiet-replay-tries")" || r_tries=0
+    [ "$r_tries" -ge "$replay_tries" ] || return 0
+    if append_row "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" quiet-replay "$2" 0 0 replay-unconfirmed "$3"; then
+        echo "continuous-fuzz: quiet replay of a held $1 window at $3: replay-unconfirmed (the host was not quiet in $replay_tries tries)"
+    fi
+}
+
+# Replay one held budget expiry in the replay's own worktree, work/quiet-replay, at the window's
+# commit, and write its verdict row. The reproducer is the held log's replay seed alone, or the
+# window's own range when the log has no replay line. The worktree is checked out with --force
+# and never put back, so a checkout a stop cut short is undone by the next replay and touches no
+# slot. The replay's log goes to logs/quiet-replay/, which keeps the newest 20; it is the evidence
+# for a held log, not a finding of its own, so it is not held. A replay cut short by a stop writes
+# no verdict.
+replay_one() {
+    r_seed="$(replay_seed "$4")"
+    if [ -n "$r_seed" ]; then r_from="$r_seed"; r_count=1; else r_from="$2"; r_count="$ask"; fi
+    r_dir="$home/work/quiet-replay"
+    r_log="$home/logs/quiet-replay/$(date -u +%Y%m%dT%H%M%SZ)-$2.log"
+    r_start="$(date +%s)"
+    if { [ -d "$r_dir" ] || git -C "$root" worktree add --detach "$r_dir" HEAD; } > "$r_log" 2>&1 \
+        && git -C "$r_dir" checkout --quiet --force --detach "$3" >> "$r_log" 2>&1; then
+        bound_target "$r_dir" quiet-replay
+        set +e
+        # A toolchain that could not be installed is a build that could not run.
+        if (cd "$r_dir" && "$root/helpers/rustup-retry.sh" show active-toolchain) >> "$r_log" 2>&1; then
+            sweep "$r_dir" "$1" "$r_from" "$r_count" "quiet replay" >> "$r_log" 2>&1
+            r_rc=$?
+        else
+            r_rc=125
+        fi
+        set -e
+    else
+        r_rc=125
+    fi
+    if [ "${stopped:-0}" -eq 1 ]; then
+        rm -f "$r_log"
+        return 0
+    fi
+    r_ms=$((($(date +%s) - r_start) * 1000))
+    case "$r_ms" in '' | *[!0-9]*) r_ms=0 ;; esac
+    classify "$r_log" "$r_rc" "$r_from"
+    case "$status" in
+        held-budget-expired) r_verdict="replay-expired" ;;
+        infrastructure) r_verdict="replay-unconfirmed" ;;
+        *) r_verdict="replay-clean" ;;
+    esac
+    r_ran="$ran"
+    case "$r_ran" in '' | *[!0-9]*) r_ran=0 ;; esac
+    if append_row "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" quiet-replay "$2" "$r_ran" "$r_ms" "$r_verdict" "$3"; then
+        echo "continuous-fuzz: quiet replay of a held $1 window at $3: $r_verdict"
+    else
+        echo "continuous-fuzz: quiet replay: could not record the verdict in state/windows.tsv; the window is replayed again at a later drain" >&2
+    fi
+    ls -t "$home/logs/quiet-replay"/*.log 2>/dev/null | tail -n +21 | xargs -r rm -f
+}
+
+# One replay drain, with every slot stopped: record its time, then take the held budget
+# expiries that wait, oldest first, at most replays_per_drain of them. Before each the host must
+# be quiet within quiet_wait seconds; once it is not, each window left of those this drain takes
+# counts a try and none is replayed. A stop ends the drain between replays and writes nothing
+# for the replay it cut short.
+quiet_replays() {
+    { printf '%s\n' "$(date +%s)" > "$state/quiet-replay-last.tmp" \
+        && mv -f "$state/quiet-replay-last.tmp" "$state/quiet-replay-last"; } 2>/dev/null || {
+        rm -f "$state/quiet-replay-last.tmp"
+        echo "continuous-fuzz: quiet replay: could not record this drain's time in state/quiet-replay-last" >&2
+    }
+    refuse_without_kvm || return 0
+    mkdir -p "$state/held" "$home/logs/quiet-replay" "$home/work"
+    # The replay logs hold seeds, as the held logs do.
+    chmod 700 "$state/held" "$home/logs/quiet-replay"
+    pending_replays > "$state/quiet-replay-pending"
+    r_taken=0
+    r_busy=0
+    while IFS="$tab" read -r r_driver r_first r_commit r_held <&3; do
+        [ "$r_taken" -lt "$replays_per_drain" ] || break
+        [ "${stopped:-0}" -eq 0 ] || break
+        r_taken=$((r_taken + 1))
+        if [ "$r_busy" -eq 0 ] && ! wait_quiet; then
+            [ "${stopped:-0}" -eq 0 ] || break
+            r_busy=1
+            echo "continuous-fuzz: quiet replay: the host was not quiet within $quiet_wait s; the held windows left wait for the next drain"
+        fi
+        if [ "$r_busy" -eq 1 ]; then
+            count_try "$r_driver" "$r_first" "$r_commit"
+        else
+            replay_one "$r_driver" "$r_first" "$r_commit" "$r_held" < /dev/null
+        fi
+    done 3< "$state/quiet-replay-pending"
+    rm -f "$state/quiet-replay-pending"
+}
+
 # Print the pids of every process below $1.
 # shellcheck disable=SC2329  # called from the stop trap
 list_descendants() {
@@ -589,6 +787,16 @@ if [ "${1:-}" = --bound-target ]; then
     [ $# -eq 2 ] || { echo "usage: $0 --bound-target SLOT" >&2; exit 2; }
     mkdir -p "$state"
     bound_target "$home/work/$2" "$2"
+    exit 0
+fi
+
+if [ "${1:-}" = --quiet-replay ]; then
+    # One replay drain, when one is due. The selftest runs it; never run it beside the unit,
+    # whose slots it would compete with for the host it needs quiet.
+    [ $# -eq 1 ] || { echo "usage: $0 --quiet-replay" >&2; exit 2; }
+    mkdir -p "$state"
+    replay_due || { echo "continuous-fuzz: no quiet replay is due"; exit 0; }
+    quiet_replays
     exit 0
 fi
 

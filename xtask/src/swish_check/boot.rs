@@ -717,6 +717,8 @@ impl OptionalPrograms {
                 || [RG_WALK_CD, RG_WALK_PREVIEW, RG_WALK_LINE].contains(&line))
                 && !self.rg_built)
             || ((line.starts_with("std_exerciser")
+                // A `swish -c` line runs it inside a child, so it names the program in its quotes.
+                || line.contains("'std_exerciser ")
                 // The line after `std_exerciser redirected > args.txt` reads the file it wrote, so
                 // it goes with it; until 2026-10-03 it stayed and failed every local run that had
                 // not built the exerciser ("no such name in this directory").
