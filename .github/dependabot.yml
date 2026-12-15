@@ -102,6 +102,7 @@ updates:
       - "/tools/ext4_server_program"
       - "/tools/host_reordering_litmus"
       - "/tools/jh7110_entropy_board_check"
+      - "/tools/jh7110_clock_board_check"
     schedule:
       interval: weekly
     open-pull-requests-limit: 5

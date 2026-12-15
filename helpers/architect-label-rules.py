@@ -5872,7 +5872,7 @@ def selftest():
     # One that does not parse adds nothing, so its pin fetches nothing and rule 3 fires.
     got = pinned_dependencies(['[dependencies.a]\ngit = "https://github.com/partsfoundry/a"\n'
                                'rev = "' + 'a' * 40 + '"\n',
-                               'm = { a = 1, }\n[dependencies.b]\ngit = "https://github.com/partsfoundry/b"\n'
+                               'm = { a = 1,, }\n[dependencies.b]\ngit = "https://github.com/partsfoundry/b"\n'
                                'rev = "' + 'b' * 40 + '"\n'])
     ok = got == {'a': [('https://github.com/partsfoundry/a', 'a' * 40)]}
     print(f"  {'ok  ' if ok else 'FAIL'}  pins: a pin in a table of its own is read, one that does not parse is not")
