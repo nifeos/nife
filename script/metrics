@@ -915,6 +915,36 @@ def merges_by_week(rev):
     return counts
 
 
+def trailer_warnings(signed):
+    """The lines `models_by_week` prints on stderr about trailers, from each attributed commit.
+
+    `signed` holds one `(sha, names)` pair per commit counted under a model column, with `names`
+    normalized and in trailer order. Two lines, because they answer two questions. The first names
+    each first trailer that has no `MODEL_TRAILERS` row: that commit is counted in `other_models`,
+    and the table is missing a row. The second names each commit that carries more than one
+    trailer: it is counted once, under its first, and every one of its names may have a row, so it
+    is not a never-seen name. A commit whose first name has no row and that carries two trailers is
+    on both lines. A later trailer with no row is counted nowhere and is named on the second line.
+    """
+    unseen = {}
+    multiple = []
+    for sha, names in signed:
+        if names[0] not in MODEL_TRAILERS:
+            unseen[names[0]] = unseen.get(names[0], 0) + 1
+        if len(names) > 1:
+            multiple.append('%s (%s)' % (sha[:10], ', '.join(names)))
+    lines = []
+    if unseen:
+        lines.append('metrics: %d commit trailer value(s) this script has never seen, counted in '
+                     'other_models: %s' % (sum(unseen.values()),
+                                           '; '.join('%s (%d)' % (k, v)
+                                                     for k, v in sorted(unseen.items()))))
+    if multiple:
+        lines.append('metrics: %d commit(s) carry more than one Co-Authored-By trailer, each '
+                     'counted once under its first: %s' % (len(multiple), '; '.join(sorted(multiple))))
+    return lines
+
+
 def models_by_week(rev):
     """Commits and lines by the model that signed them, per ISO week, from git alone.
 
@@ -967,7 +997,7 @@ def models_by_week(rev):
     """
     slugs = MODEL_SLUGS + MODEL_EXTRA
     weeks = {}
-    unknown = {}
+    signed = []
 
     def bucket(week):
         return weeks.setdefault(week, {s: 0 for s in slugs})
@@ -1012,18 +1042,13 @@ def models_by_week(rev):
             row['claim'] += 1
             continue
         if names:
-            # **A commit with more than one trailer is counted once, under the first, and named on
-            # stderr.** Counting it twice would break the invariant this function asserts, and
-            # splitting a commit in half would put a fraction in a column of counts. Four commits
-            # on main carry two (measured 2026-12-14 UTC), and the warning names each one on every
-            # run.
-            if len(names) > 1:
-                unknown.setdefault('(%d trailers on one commit) %s' % (len(names), sha), 0)
-                unknown['(%d trailers on one commit) %s' % (len(names), sha)] += 1
-            slug = MODEL_TRAILERS.get(names[0])
-            if slug is None:
-                unknown[names[0]] = unknown.get(names[0], 0) + 1
-                slug = MODEL_UNKNOWN
+            # **A commit with more than one trailer is counted once, under the first.** Counting
+            # it twice would break the invariant this function asserts, and splitting a commit in
+            # half would put a fraction in a column of counts. Four commits on main carry two
+            # (measured 2026-12-14 UTC); `trailer_warnings` names each on a line of its own, apart
+            # from the never-seen line, since every name on such a commit may have a row.
+            signed.append((sha, names))
+            slug = MODEL_TRAILERS.get(names[0], MODEL_UNKNOWN)
             row[slug] += 1
             row[_model_col('lines', slug)] = row.get(_model_col('lines', slug), 0) + churn
         elif first_trailer is not None and when < first_trailer:
@@ -1033,12 +1058,9 @@ def models_by_week(rev):
             row['unattributed'] += 1
             row['model_lines_unattributed'] = row.get('model_lines_unattributed', 0) + churn
 
-    if unknown:
-        # Named, never swallowed. See MODEL_TRAILERS.
-        print('metrics: %d commit trailer value(s) this script has never seen, counted in '
-              'other_models: %s' % (sum(unknown.values()),
-                                    '; '.join('%s (%d)' % (k, v) for k, v in sorted(unknown.items()))),
-              file=sys.stderr)
+    # Named, never swallowed. See MODEL_TRAILERS.
+    for line in trailer_warnings(signed):
+        print(line, file=sys.stderr)
 
     out = {}
     for week, row in weeks.items():
@@ -3853,6 +3875,29 @@ def _drift_restate_cases():
     ]
 
 
+def _trailer_warning_cases():
+    """`trailer_warnings` keeps a commit with two known trailers off the never-seen line."""
+    opus, sonnet, unseen = 'Claude Opus 5.5', 'Claude Sonnet 5.5', 'Unlisted Model 9'
+    multiple = ('metrics: 1 commit(s) carry more than one Co-Authored-By trailer, each counted '
+                'once under its first: ')
+    never = ('metrics: 1 commit trailer value(s) this script has never seen, counted in '
+             'other_models: ')
+    return [
+        ('a commit with two known trailers is on the multiple-trailer line only',
+         trailer_warnings([('a' * 40, [opus, sonnet])]),
+         [multiple + 'aaaaaaaaaa (Claude Opus 5.5, Claude Sonnet 5.5)']),
+        ('a single unseen trailer is on the never-seen line only',
+         trailer_warnings([('b' * 40, [unseen])]),
+         [never + 'Unlisted Model 9 (1)']),
+        ('an unseen first trailer on a two-trailer commit is on both lines',
+         trailer_warnings([('c' * 40, [unseen, opus])]),
+         [never + 'Unlisted Model 9 (1)',
+          multiple + 'cccccccccc (Unlisted Model 9, Claude Opus 5.5)']),
+        ('known single trailers print nothing',
+         trailer_warnings([('d' * 40, [opus]), ('e' * 40, [sonnet])]), []),
+    ]
+
+
 def selftest():
     rows = {}
     chain = [('2026W01', {'kernel_code_lines': '100'}),
@@ -4137,6 +4182,7 @@ def selftest():
     cases += _fatal_risk_cases()
     cases += _decision_cases()
     cases += _ratchet_debt_cases()
+    cases += _trailer_warning_cases()
     failed = [(name, got, want) for name, got, want in cases if got != want]
     for name, got, want in failed:
         print('metrics selftest: %s\n  got  %r\n  want %r' % (name, got, want), file=sys.stderr)
