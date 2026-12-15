@@ -10,7 +10,9 @@
 # floor and the build directory's clears) against stub `df` and `du`. Every case reads its free
 # space from that stub `df`, so none depends on the disk of the machine that runs it. They also hold
 # the row of state/windows.tsv through helpers/fuzz_windows.py, with its fixture. A held window
-# whose row cannot be written keeps its seed and stops its slot.
+# whose row cannot be written keeps its seed and stops its slot. The last cases hold the quiet
+# replay of a held budget expiry, through `--quiet-replay` against a stub cargo and a load average
+# from a file.
 
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -157,7 +159,13 @@ exit 0
 STUB
 cat > "$work/home/.cargo/bin/cargo" <<'STUB'
 #!/bin/sh
-[ -z "${STUB_CARGO_SAY:-}" ] || echo "$STUB_CARGO_SAY"
+# STUB_CARGO_XTASK_OK: the archive build succeeds, so the test build runs with the seed range set.
+# STUB_CARGO_SEEDS: the test build records the seed range and the commit it was asked to build.
+if [ "$1" = xtask ] && [ -n "${STUB_CARGO_XTASK_OK:-}" ]; then exit 0; fi
+[ -z "${STUB_CARGO_SEEDS:-}" ] || echo "${NIFE_SYSTEM_CALL_FUZZ_SEEDS:-}${NIFE_CONFINED_FUZZ_SEEDS:-} $(git rev-parse HEAD)" >> "$STUB_CARGO_SEEDS"
+# On stderr, which reaches the window's log whichever build prints it (the test build's stdout
+# goes to its JSON file).
+[ -z "${STUB_CARGO_SAY:-}" ] || echo "$STUB_CARGO_SAY" >&2
 exit 1
 STUB
 chmod +x "$work/home/.cargo/bin/qemu-system-x86_64" "$work/home/.cargo/bin/cargo"
@@ -366,6 +374,24 @@ rc=$?
 set -e
 [ "$rc" -eq 1 ] || fail "a missing file: check exited $rc, wanted 1"
 
+# The windows that wait for a quiet replay: each held budget expiry no verdict names, once, within
+# the horizon. The fixture's three are each judged, so none waits; without its verdicts all three
+# do, in order. A missing file waits for nothing.
+awaiting() { python3 -I "$here/fuzz_windows.py" awaiting-replay "$@"; }
+want "awaiting: the fixture" "$(awaiting "$fixture" 100000)" ""
+head -8 "$fixture" > "$work/unjudged"
+want "awaiting: no verdicts" "$(awaiting "$work/unjudged" 100000 | tr '\t\n' ' |')" \
+    "confined 11000000001 0123456789ab|kernel-thread 12000000013 0123456789ab|confined 13000000001 fedcba987654|"
+sed -n 6p "$fixture" >> "$work/unjudged"
+want "awaiting: a repeated row" "$(awaiting "$work/unjudged" 100000 | wc -l | tr -d ' ')" 3
+want "awaiting: past the horizon" "$(awaiting "$work/unjudged" 0)" ""
+want "awaiting: a missing file" "$(awaiting "$work/absent" 7)" ""
+set +e
+awaiting "$fixture" seven >/dev/null 2>&1
+rc=$?
+set -e
+[ "$rc" -eq 2 ] || fail "awaiting: a bad day count exited $rc, wanted 2"
+
 # A slot's word is not a window's slot: `--once` refuses a non-numeric slot before it runs anything,
 # so a held log cannot be written that no row the module accepts could ever match.
 rm -rf "$seeds/state" "$seeds/logs"
@@ -378,6 +404,127 @@ set -e
 [ "$rc" -eq 2 ] || fail "slot word: exit $rc, wanted 2 ($out)"
 printf '%s' "$out" | grep -q -- '--once DRIVER SLOT (SLOT is a number)' || fail "slot word: no usage line ($out)"
 [ ! -e "$seeds/state/windows.tsv" ] || fail "slot word: a window row was written"
+
+# The quiet replay of a held budget expiry. `--quiet-replay` runs one drain against the stubs:
+# /dev/null for KVM, a load average from a file, and a stub cargo whose archive build succeeds and
+# whose test build records the range and commit it was given, prints what the case says, and
+# fails, as a guest's output would read. The replay's worktree is a throwaway repository with two
+# commits, standing at the newer, so that no worktree is added to this clone; every held window
+# is at the older, so a replay that did not check it out is caught.
+qr="$work/replay"
+mkdir -p "$qr/work/quiet-replay"
+git -C "$qr/work/quiet-replay" init -q
+git -C "$qr/work/quiet-replay" -c user.name=selftest -c user.email=selftest@invalid commit -q --allow-empty -m one
+git -C "$qr/work/quiet-replay" -c user.name=selftest -c user.email=selftest@invalid commit -q --allow-empty -m two
+qr_old="$(git -C "$qr/work/quiet-replay" rev-parse --short HEAD~1)"
+qr_old_full="$(git -C "$qr/work/quiet-replay" rev-parse HEAD~1)"
+qr_reset() {
+    rm -rf "$qr/state" "$qr/logs" "$qr/seeds"
+    mkdir -p "$qr/state/held"
+    chmod 700 "$qr/state/held"
+    : > "$qr/seeds"
+}
+qr_held() { # DRIVER FIRST UTC LOG-TEXT: a held budget expiry's row, and its log unless LOG-TEXT is -
+    NIFE_FUZZ_HOME="$qr" "$sup" --append-row "$3" "$1" 0 "$2" 0 61000 held-budget-expired "$qr_old"
+    [ "$4" = - ] || printf '%s\n' "$4" > "$qr/state/held/20261214T000000Z-$2.log"
+}
+qr_run() { # LOAD: one drain, with the one-minute load average LOAD
+    printf '%s 0.00 0.00 1/100 1\n' "$1" > "$qr/loadavg"
+    rm -f "$qr/state/quiet-replay-last"
+    set +e
+    out=$(HOME="$work/home" NIFE_FUZZ_HOME="$qr" NIFE_FUZZ_KVM_DEVICE=/dev/null STUB_CALLS=/dev/null \
+        NIFE_RUSTUP_ATTEMPTS=1 NIFE_RUSTUP_BACKOFF=0 NIFE_FUZZ_LOADAVG="$qr/loadavg" NIFE_FUZZ_QUIET_WAIT_SECONDS=0 \
+        STUB_CARGO_XTASK_OK=1 STUB_CARGO_SEEDS="$qr/seeds" STUB_CARGO_SAY="${say:-}" \
+        "$sup" --quiet-replay 2>&1)
+    rc=$?
+    set -e
+    [ "$rc" -eq 0 ] || fail "quiet replay: exit $rc ($out)"
+}
+# A driver's line TEXT with its replay suffix for VARIABLE (the seed variable's name without
+# its NIFE_ prefix) and SEED, as the drivers print it.
+qr_line() { printf '%s (replay: NIFE_%s=%s:1)' "$3" "$1" "$2"; }
+verdicts() { awk -F'\t' '$3 == "quiet-replay"' "$qr/state/windows.tsv" | cut -f2,4,5,7,8; }
+now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+marker_line="system call fuzzer: seed 0x1 step 1: $marker teardown should have woken actor 1"
+
+# A wait that runs out its budget again: the held log's replay seed alone, at the window's commit,
+# is replay-expired; no slot's worktree is touched; the replay's log is kept, private, and not
+# held.
+qr_reset
+qr_held kernel-thread 30000000000 "$now" "$(qr_line SYSTEM_CALL_FUZZ_SEEDS 30000000005 "$marker_line")"
+say="$(qr_line SYSTEM_CALL_FUZZ_SEEDS 30000000005 "$marker_line")"
+qr_run 0.00
+say=
+want "qr: expired seeds" "$(cat "$qr/seeds")" "30000000005:1 $qr_old_full"
+want "qr: expired verdict" "$(verdicts)" "kernel-thread	30000000000	0	replay-expired	$qr_old"
+[ ! -e "$qr/work/0" ] || fail "qr: a slot's worktree was made"
+want "qr: its log" "$(ls "$qr/logs/quiet-replay" | wc -l | tr -d ' ')" 1
+want "qr: its log private" "$(ls -ld "$qr/logs/quiet-replay" | cut -c1-10)" "drwx------"
+want "qr: nothing new held" "$(ls "$qr/state/held" | wc -l | tr -d ' ')" 1
+# Once judged, a window is never replayed again.
+qr_run 0.00
+want "qr: once" "$(cat "$qr/seeds")" "30000000005:1 $qr_old_full"
+want "qr: once verdict" "$(verdicts | wc -l | tr -d ' ')" 1
+
+# A held log with no replay line replays the window's own range; a guest that ends with no budget
+# expiry is replay-clean.
+qr_reset
+qr_held confined 30000000000 "$now" "panicked at x: $marker actor 2 neither finished nor parked"
+say="$(qr_line CONFINED_FUZZ_SEEDS 30000000003 'confined fuzzer: seed 0x1 step 1: a slot differs')"
+qr_run 0.00
+say=
+want "qr: clean seeds" "$(cat "$qr/seeds")" "30000000000:1000000 $qr_old_full"
+want "qr: clean verdict" "$(verdicts)" "confined	30000000000	3	replay-clean	$qr_old"
+
+# A replay that cannot build is replay-unconfirmed.
+qr_reset
+qr_held kernel-thread 30000000000 "$now" "$marker_line"
+qr_run 0.00
+want "qr: unbuilt verdict" "$(verdicts)" "kernel-thread	30000000000	0	replay-unconfirmed	$qr_old"
+
+# A busy host replays nothing and counts a try; the third try is replay-unconfirmed, with no time.
+qr_reset
+qr_held kernel-thread 30000000000 "$now" "$marker_line"
+qr_run 1000000.00
+want "qr: busy seeds" "$(cat "$qr/seeds")" ""
+want "qr: busy verdict" "$(verdicts)" ""
+want "qr: busy tries" "$(wc -l < "$qr/state/quiet-replay-tries" | tr -d ' ')" 1
+qr_run 1000000.00
+want "qr: busy twice" "$(verdicts)" ""
+qr_run 1000000.00
+want "qr: busy three times" "$(verdicts | cut -f1,2,3,4)" "kernel-thread	30000000000	0	replay-unconfirmed"
+want "qr: busy three times ms" "$(awk -F'\t' '$3 == "quiet-replay" { print $6 }' "$qr/state/windows.tsv")" 0
+
+# At most four a drain; the rest wait for the next.
+qr_reset
+for n in 1 2 3 4 5 6; do qr_held confined "3000000000$n" "$now" "$marker_line"; done
+qr_run 0.00
+want "qr: four a drain" "$(verdicts | wc -l | tr -d ' ')" 4
+qr_run 0.00
+want "qr: the rest next" "$(verdicts | wc -l | tr -d ' ')" 6
+
+# No replay for a window whose log the filer has archived, or one older than the horizon.
+qr_reset
+qr_held confined 30000000000 "$now" -
+qr_held confined 30000000001 2000-01-01T00:00:00Z "$marker_line"
+qr_run 0.00
+want "qr: none taken" "$(cat "$qr/seeds")" ""
+want "qr: none judged" "$(verdicts)" ""
+[ ! -e "$qr/state/quiet-replay-tries" ] || fail "qr: none taken, yet a try was counted"
+
+# One drain an hour: the drain records its time, and another within the hour does nothing.
+qr_reset
+qr_held kernel-thread 30000000000 "$now" "$marker_line"
+date +%s > "$qr/state/quiet-replay-last"
+set +e
+out=$(HOME="$work/home" NIFE_FUZZ_HOME="$qr" NIFE_FUZZ_KVM_DEVICE=/dev/null STUB_CALLS=/dev/null \
+    NIFE_FUZZ_LOADAVG="$qr/loadavg" NIFE_FUZZ_QUIET_WAIT_SECONDS=0 STUB_CARGO_XTASK_OK=1 STUB_CARGO_SEEDS="$qr/seeds" \
+    "$sup" --quiet-replay 2>&1)
+rc=$?
+set -e
+[ "$rc" -eq 0 ] || fail "qr: not due: exit $rc ($out)"
+printf '%s' "$out" | grep -q 'no quiet replay is due' || fail "qr: not due: no line ($out)"
+want "qr: not due" "$(verdicts)" ""
 
 # The disk bounds. The stub `df` reports the free space in $STUB_FREE_KIB and a stub `du` the size
 # of a build directory in $STUB_SIZE_KIB, both in 1024-byte blocks, so no test fills a disk.
