@@ -4,6 +4,7 @@
     python3 -I helpers/fuzz_windows.py append PATH UTC DRIVER SLOT FIRST RAN MS STATUS COMMIT
     python3 -I helpers/fuzz_windows.py examples
     python3 -I helpers/fuzz_windows.py check PATH
+    python3 -I helpers/fuzz_windows.py awaiting-replay PATH DAYS
 
 `append` writes one row to PATH as a window does, checking it first. helpers/continuous-fuzz.sh
 writes every row through it. The readers are helpers/fuzz-daily-publish.sh, whose `row_ok` mirrors
@@ -21,14 +22,22 @@ is QUIET_REPLAY_SLOT and its status is one of VERDICT_STATUSES. Its key is VERDI
 row names the held window it judges by those three fields, which are the held row's own, while its
 `utc`, `ran` and `ms` are the replay's.
 
+`awaiting-replay` prints the key of each `held-budget-expired` window of the last DAYS days that no
+verdict row names yet, one per line, tab-separated, which is how helpers/continuous-fuzz.sh finds
+the windows to replay; it prints held seeds, so its output goes to the supervisor and never to a log
+or a public text.
+
 Name: provisional, minted 2026-12-14 (UTC) by lane/quiet-replay-budget-expiry. No architect has
 ruled on them: `helpers/fuzz_windows.py`, its constants `FIELDS`, `DRIVERS`, `WINDOW_STATUSES`,
 `VERDICT_STATUSES`, `QUIET_REPLAY_SLOT` and `VERDICT_KEY`, its functions `problem`, `parse_row`,
 `format_row`, `append` and `examples`, its subcommands `append`, `examples` and `check`, and the
 fixture `helpers/fuzz-windows-fixtures/example-rows.tsv`. The words `quiet-replay`,
 `replay-expired`, `replay-clean` and `replay-unconfirmed` are #4903's, provisional there.
+`awaiting_replay` and the subcommand `awaiting-replay`: provisional, minted 2026-12-14 (UTC) by
+lane/quiet-replay-run.
 """
 
+import datetime
 import fcntl
 import os
 import re
@@ -165,6 +174,39 @@ def examples():
     return [format_row(row) for row in rows]
 
 
+def awaiting_replay(lines, now, days):
+    """Return the VERDICT_KEY values of the held budget expiries `lines` holds that wait for a replay.
+
+    The values are `(driver, first, commit)`, the key a verdict row names its held window by. The
+    `held-budget-expired` window rows `lines` holds that no verdict row names, whose `utc` is at most
+    `days` days before `now`, each once, in the order of its first such row.
+
+    `lines` are strings, each one line of the file with or without its newline; a line `parse_row`
+    refuses is skipped. `now` is an aware UTC `datetime`. A verdict row names a window whatever its
+    own age.
+    """
+    rows = [row for row in (parse_row(line) for line in lines) if row is not None]
+    judged = set()
+    for row in rows:
+        if row["status"] in VERDICT_STATUSES:
+            judged.add(tuple(row[field] for field in VERDICT_KEY))
+    waiting = []
+    for row in rows:
+        if row["status"] != "held-budget-expired":
+            continue
+        key = tuple(row[field] for field in VERDICT_KEY)
+        if key in judged or key in waiting:
+            continue
+        try:
+            time = datetime.datetime.strptime(row["utc"], "%Y-%m-%dT%H:%M:%SZ").replace(
+                tzinfo=datetime.timezone.utc)
+        except ValueError:
+            continue
+        if now - time <= datetime.timedelta(days=days):
+            waiting.append(key)
+    return waiting
+
+
 def check(path):
     """Print the row and malformed counts of `path`, and return 0, or 1 when a line is malformed.
 
@@ -201,10 +243,11 @@ def check(path):
 
 
 def usage():
-    """Print the three subcommands' usage on stderr."""
+    """Print the four subcommands' usage on stderr."""
     print("usage: fuzz_windows.py append PATH UTC DRIVER SLOT FIRST RAN MS STATUS COMMIT\n"
           "       fuzz_windows.py examples\n"
-          "       fuzz_windows.py check PATH", file=sys.stderr)
+          "       fuzz_windows.py check PATH\n"
+          "       fuzz_windows.py awaiting-replay PATH DAYS", file=sys.stderr)
 
 
 def main(argv):
@@ -235,6 +278,32 @@ def main(argv):
             usage()
             return 2
         return check(argv[1])
+    if argv and argv[0] == "awaiting-replay":
+        if len(argv) != 3 or re.fullmatch("[0-9]+", argv[2]) is None:
+            usage()
+            return 2
+        path = argv[1]
+        try:
+            with open(path, "rb") as handle:
+                data = handle.read()
+        except FileNotFoundError:
+            return 0
+        except OSError as failure:
+            print("fuzz_windows: %s: %s" % (path, failure.strerror), file=sys.stderr)
+            return 1
+        pieces = data.split(b"\n")
+        if pieces and not pieces[-1]:
+            pieces.pop()
+        lines = []
+        for piece in pieces:
+            try:
+                lines.append(piece.decode("utf-8"))
+            except UnicodeDecodeError:
+                continue
+        now = datetime.datetime.now(datetime.timezone.utc)
+        for key in awaiting_replay(lines, now, int(argv[2])):
+            print("%s\t%s\t%s" % key)
+        return 0
     usage()
     return 2
 
