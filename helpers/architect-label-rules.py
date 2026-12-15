@@ -32,7 +32,10 @@ and each identifier the diff renames at its declaration read under its new name 
 `diff_renames`), moved no number, error or byte, so rules 1, 3, 4 and 6 are quiet on it (rule 3
 on its whole crate). And `--against` keeps a finding only when the diff from every merge base
 yields it, and drops one in a file that an open pull request carrying `architect-ruled` (and not
-`held-by-lane`) holds byte for byte at the same base (`drop_ruled`).
+`held-by-lane`) holds byte for byte at the same base (`drop_ruled`). A pull request that already
+carries `architect-ruled` or `held-by-lane` is answered: `--against` returns nothing for it before
+it runs `git` (`--label`), and a dependency finding is kept once per package even when several
+manifests make the same change (`drop_manifest_echoes`, both nife#4947).
 
 # The six rules (the brief's wording; this file is the one place that has to agree with it)
 
@@ -87,11 +90,19 @@ yields it, and drops one in a file that an open pull request carrying `architect
    for a crate named in the base tree's `crates/publish-allowlist.txt` does not fire (a plain
    version requirement only; a `git`, `registry`, `package` or `path` key in it still reads as
    before). The allowlist is read from the base, so a pull request cannot approve itself by adding
-   its own crate to it. A third-party crate, and a first-party crate not on the allowlist, fire.
+   its own crate to it. A third-party crate fires, and so does a first-party crate not on the
+   allowlist unless the lock evidence below proves it moved to its own registry release.
    The same crates may also move their source from a git dependency on their `partsfoundry` or
    `nifeos` repository to that plain crates.io requirement, in a manifest and in the lock, without
-   firing (nife#4577 did so for `generational_table`). Any other source change still fires: to a
-   foreign git, a path, another registry or a `package` rename.
+   firing (nife#4577 did so for `generational_table`). Since nife#4947 that holds for every pinned
+   first-party crate, allowlisted or not, when the diff's own evidence proves the move is to that
+   crate's registry release: the head lock entry carries
+   `registry+https://github.com/rust-lang/crates.io-index` and a checksum, and its base source is
+   a git pin on one of our repositories for the same package name. Where the evidence is
+   incomplete the rule fires, and the question says which of the two it reads the change as, a
+   move to that crate's own registry release or a move away from our crate. Any other source
+   change still fires: to a foreign git, a path, another registry or a `package` rename, and a pin
+   on a look-alike organization such as `partsfoundry-fork` is third-party.
 3. **format-crate**: a version constant, magic value, or documented on-disk layout moved in a crate
    that is classified, from its own head content, as a format crate: it declares a `pub const`
    ending in `VERSION` or `MAGIC`, or its module doc carries a markdown table with a `version`
@@ -898,6 +909,13 @@ def _pin_of(value):
 
 
 SOURCE_KEYS = ('git', 'rev', 'branch', 'tag', 'registry', 'registry-index', 'package')
+# What a source change looks like when the rule cannot yet prove which of the two it is (nife#4947):
+# a first-party pin replaced by crates.io is a move to that crate's own registry release only when
+# the lock also records a crates.io checksum; anything else that keeps a first-party name but
+# changes where it comes from is a move away.
+REGISTRY_RELEASE_DOUBT = ("which reads as a move to that crate's own registry release, but the lock "
+                          "shows no crates.io checksum for it")
+MOVE_AWAY = 'which reads as a move away from our crate, not to its registry release'
 # Where a dependency comes from, when nothing in it names a source or when the source is one this
 # rule approves by itself: crates.io under its own name, one of our own crates pinned at a full
 # commit (its rev may move), and a path inside the tree (its code is in the diff).
@@ -1084,7 +1102,7 @@ def is_first_party_git_source(source):
 
 def source_changes(head_text, base_text, path, base_path=None, known_sources=frozenset(),
                    known_overrides=frozenset(), head_links=None, base_links=None,
-                   allowlist=frozenset()):
+                   allowlist=frozenset(), releases=frozenset()):
     """[detail] for each change of where cargo fetches code between two readings of a Cargo.toml.
 
     Each dependency is read per table, so one that moves to another table is a new entry there.
@@ -1094,7 +1112,10 @@ def source_changes(head_text, base_text, path, base_path=None, known_sources=fro
     crates.io, or is one of `QUIET_SOURCES` and so is all it now has: moving a crate between an
     in-tree path and our own pin stays quiet; so does a crate on the publish `allowlist` leaving a
     git dependency on one of our own repositories for a plain crates.io requirement, ruled
-    2026-12-07 UTC). A dependency removed outright changes nothing.
+    2026-12-07 UTC, or for a name in `releases`, the crates a lock in this diff proves moved to
+    their own registry release). A dependency removed outright changes nothing. Where the rule
+    cannot prove which of the two it sees (nife#4947), the detail says which one it reads the
+    change as, so the question names that doubt.
     And every `[patch]` or `[replace]` entry added, changed or removed, unless it is added or
     changed to an entry some base manifest already holds (`known_overrides`, the shared patch of
     a vendored crate)."""
@@ -1103,15 +1124,22 @@ def source_changes(head_text, base_text, path, base_path=None, known_sources=fro
     out = []
     for table, name in sorted(head[0]):
         now, before = head[0][table, name], base[0].get((table, name), set())
+        first_party_before = any(is_first_party_git_source(source) for source in before)
         for source in sorted(now - before - QUIET_SOURCES - {CRATES_IO}):
             if (name, source) not in known_sources:
-                out.append(f'{name} from {source}')
+                # A first-party name fetched from somewhere new: say that the rule reads it as a
+                # move away from our crate, so the architect answers that doubt, not a general one.
+                out.append(f'{name} from {source}, {MOVE_AWAY}' if first_party_before
+                           else f'{name} from {source}')
         if before:
             for source in sorted(before - now - {CRATES_IO}):
                 if source in QUIET_SOURCES and now <= QUIET_SOURCES:
                     continue
-                if name in allowlist and now == {CRATES_IO} and is_first_party_git_source(source):
-                    continue  # our own published crate leaves our git for crates.io
+                if now == {CRATES_IO} and is_first_party_git_source(source):
+                    if name in allowlist or name in releases:
+                        continue  # our own crate at its own registry release (#4947)
+                    out.append(f'{name} no longer from {source}, {REGISTRY_RELEASE_DOUBT}')
+                    continue
                 out.append(f'{name} no longer from {source}')
     for entry in sorted(set(head[1]) | set(base[1])):
         if entry in head[1] and (entry, head[1][entry]) in known_overrides:
@@ -1273,15 +1301,62 @@ def lock_sources(text):
     return out
 
 
+def lock_checksums(text):
+    """{name: {checksum}} from one Cargo.lock's packages, each checksum a non-empty string.
+
+    A crates.io entry carries the checksum its release published; a git or path entry carries
+    none. `registry_release_names` reads the pair as the proof that a crate moved to its own
+    registry release (nife#4947). A lock that does not parse yields {}.
+    """
+    try:
+        doc = tomllib.loads(text.removeprefix('\ufeff'))
+    except tomllib.TOMLDecodeError:
+        return {}
+    out = {}
+    packages = doc.get('package', [])
+    for package in packages if isinstance(packages, list) else [packages]:
+        if not isinstance(package, dict):
+            continue
+        name, checksum = package.get('name'), package.get('checksum')
+        if isinstance(name, str) and isinstance(checksum, str) and checksum:
+            out.setdefault(name, set()).add(checksum)
+    return out
+
+
+def registry_release_names(files):
+    """Names a Cargo.lock in this diff moves from one of our git pins to crates.io with a checksum.
+
+    The evidence nife#4947 names: the head lock entry's source is
+    `registry+https://github.com/rust-lang/crates.io-index`, it carries a checksum, and its base
+    source is a git pin on one of our repositories for the same package name. Then a manifest that
+    replaces that pin with a plain crates.io requirement is taking the crate's own release, not
+    changing where an approved crate comes from, so rule 2 stays quiet on both files. A pin on a
+    look-alike organization (`partsfoundry-fork`) is not one of ours and is not in this set.
+    """
+    names = set()
+    for fd in files:
+        if not fd['path'].endswith('Cargo.lock') or fd.get('deleted'):
+            continue
+        head_text, base_text = '\n'.join(head_lines(fd)), '\n'.join(base_lines(fd))
+        head, base = lock_sources(head_text) or {}, lock_sources(base_text) or {}
+        checksums = lock_checksums(head_text)
+        for name, now in head.items():
+            before = base.get(name, set())
+            if (CRATES_IO in now and CRATES_IO not in before and checksums.get(name)
+                    and any(is_first_party_git_source(source) for source in before)):
+                names.add(name)
+    return frozenset(names)
+
+
 def lock_source_changes(head_text, base_text, known_lock_sources=frozenset(),
-                        allowlist=frozenset()):
+                        allowlist=frozenset(), releases=frozenset()):
     """[detail] for each source a Cargo.lock gains between base and head: a package whose name the
     base already holds taking a source it did not (a git commit moved, crates.io given up for
     another registry, a crate leaving our pin or a path for crates.io), or a new package from
     anywhere but crates.io. Moving onto our pin or a path stays quiet, as in a manifest, and so
     does a (name, source) some base lock already records (`known_lock_sources`), and a crate on
-    the publish `allowlist` that leaves a git source on one of our own repositories for crates.io
-    (ruled 2026-12-07 UTC)."""
+    the publish `allowlist`, or in `releases`, that leaves a git source on one of our own
+    repositories for crates.io (ruled 2026-12-07 UTC; nife#4947)."""
     head, base = lock_sources(head_text) or {}, lock_sources(base_text) or {}
     out = []
     for name in sorted(head):
@@ -1291,9 +1366,17 @@ def lock_source_changes(head_text, base_text, known_lock_sources=frozenset(),
                 continue  # a new crates.io package: the manifest's version test judges it
             if source != CRATES_IO and (name, source) in known_lock_sources:
                 continue  # crates.io is judged per lock: a move onto it from our pin fires
-            if (source == CRATES_IO and name in allowlist and before
-                    and all(is_first_party_git_source(b) or b == CRATES_IO for b in before)):
-                continue  # our own published crate leaves our git for crates.io
+            first_party_before = any(is_first_party_git_source(b) for b in (before or ()))
+            if (source == CRATES_IO and before and first_party_before
+                    and all(is_first_party_git_source(b) or b == CRATES_IO for b in before)
+                    and (name in allowlist or name in releases)):
+                continue  # our own crate at its own registry release (#4947)
+            if source == CRATES_IO and first_party_before:
+                out.append(f'{name} from crates.io, in the lock, {REGISTRY_RELEASE_DOUBT}')
+                continue
+            if source != CRATES_IO and first_party_before:
+                out.append(f'{name} from {source}, in the lock, {MOVE_AWAY}')
+                continue
             out.append(f'{name} from {source}, in the lock')
     return out
 
@@ -1518,8 +1601,9 @@ def rule_links(out, known, links):
             out.append(('dependency', path, f'a symbolic link from {target!r}, read by cargo'))
 
 
-def rule_dependency(fd, out, known, links):
-    """Rule 2 on one file; `links` is the head's symbolic links (`head_links`)."""
+def rule_dependency(fd, out, known, links, releases=frozenset()):
+    """Rule 2 on one file; `links` is the head's symbolic links (`head_links`) and `releases` the
+    names a lock in this diff proves moved to their own registry release (`registry_release_names`)."""
     if fd['path'] in links and not fd.get('deleted'):
         if links[fd['path']] is GITLINK and changed_lines(fd):
             # A submodule added or moved to another commit: code no diff of this repository
@@ -1536,7 +1620,7 @@ def rule_dependency(fd, out, known, links):
             if fd['lines']:
                 rule_dependency({'path': old_path, 'deleted': True,
                                  'lines': [('-', text) for op, text in fd['lines'] if op != '+']},
-                                out, known, links)
+                                out, known, links, releases)
             elif old_kind == 'Cargo.lock':
                 out.append(('dependency', old_path, f'the lock renamed away to {fd["path"]}'))
             elif old_kind == 'Cargo.toml':
@@ -1577,7 +1661,7 @@ def rule_dependency(fd, out, known, links):
             out.append(('dependency', fd['path'], 'the lock does not parse as TOML 1.0'))
             return
         for detail in lock_source_changes(head_text, '\n'.join(base_lines(fd)),
-                                          known.lock_sources, known.allowlist):
+                                          known.lock_sources, known.allowlist, releases):
             out.append(('dependency', fd['path'], detail))
         return
     if fd['path'].endswith(CARGO_CONFIG_PATHS):
@@ -1624,7 +1708,7 @@ def rule_dependency(fd, out, known, links):
         return
     for detail in source_changes('\n'.join(head), '\n'.join(base), fd['path'],
                                  fd.get('old_path'), known.sources, known.overrides,
-                                 links, known.links, known.allowlist):
+                                 links, known.links, known.allowlist, releases):
         out.append(('dependency', fd['path'], detail))
 
 
@@ -2563,9 +2647,13 @@ DIFF_COMMAND = ('-c', 'core.quotePath=false', '-c', 'diff.noprefix=false',
                 '--unified=1000000')
 
 
-def evaluate_against(main, head, ruled_heads=()):
+def evaluate_against(main, head, ruled_heads=(), labels=()):
     """The findings of `head` against `main`, read from every merge base; one kept only when every
     base yields it (same rule, same file), and when no open ruled pull request covers it.
+
+    A pull request that already carries `architect-ruled` or `held-by-lane` (`labels`) is answered:
+    nothing is read and no finding is returned, whatever its diff still matches. The check comes
+    before any `git` call, so a caller pays only the interpreter's start (nife#4947).
 
     A change the pull request makes shows in the diff from each base. A change main made, which a
     branch carries because it merged a branch main also merged, shows only from a base that
@@ -2574,6 +2662,8 @@ def evaluate_against(main, head, ruled_heads=()):
     the intersection none of the six fires. `ruled_heads` is [(number, head)] for the open pull
     requests `drop_ruled` reads. Returns (findings, covered), or None when there is no merge base.
     """
+    if {'architect-ruled', 'held-by-lane'} & set(labels):
+        return [], []
     bases = merge_bases(main, head)
     if not bases:
         return None
@@ -2589,7 +2679,7 @@ def evaluate_against(main, head, ruled_heads=()):
                                head, base, ruled, git_blob)
         runs.append(kept)
         covered.extend(cov)
-    return drop_lock_echoes(keep_common(runs)), covered
+    return drop_manifest_echoes(drop_lock_echoes(keep_common(runs))), covered
 
 
 def evaluate(diff_text, known=None, pinned=None):
@@ -2598,14 +2688,33 @@ def evaluate(diff_text, known=None, pinned=None):
     out = []
     files = parse_diff(diff_text)
     ctx = Context(files, pinned)
+    releases = registry_release_names(files)
     rule_format_crate_diff(files, out, ctx)
     links = head_links(files, known.links)
     rule_links(out, known, links)
     for fd in files:
         for rule in RULES:
             rule(fd, out, ctx)
-        rule_dependency(fd, out, known, links)
+        rule_dependency(fd, out, known, links, releases)
     return out
+
+
+def drop_manifest_echoes(out):
+    """`out` with the same dependency finding kept once, where several manifests ask it.
+
+    A workspace that declares one dependency in more than one manifest (a root and a crate, say)
+    gives the same name and the same change in each, so the labeler asked one question two or
+    three times in one pull request (nife#4947). The first reading in diff order is kept; a
+    different detail for the same name, and every lock or configuration finding, stays."""
+    seen, kept = set(), []
+    for rule, path, detail in out:
+        if rule == 'dependency' and path.endswith('Cargo.toml'):
+            key = (detail.split(' ', 1)[0], detail)
+            if key in seen:
+                continue
+            seen.add(key)
+        kept.append((rule, path, detail))
+    return kept
 
 
 def drop_lock_echoes(out):
@@ -2617,7 +2726,7 @@ def drop_lock_echoes(out):
             if rule == 'dependency' and path.endswith('Cargo.toml') and ' no longer from ' in detail}
     return [(rule, path, detail) for rule, path, detail in out
             if not (rule == 'dependency' and path.endswith('Cargo.lock')
-                    and detail.endswith(f' from {CRATES_IO}, in the lock')
+                    and f' from {CRATES_IO}, in the lock' in detail
                     and detail.split(' ', 1)[0] in left)]
 
 
@@ -5794,6 +5903,52 @@ diff --git a/kernel/src/revoke.rs b/kernel/src/revoke.rs
  fn g() {}
 +fn h() -> Result<(), Error> { Err(Error::Busy) }
 """, None),
+    ("dependency source: a first-party pin moving to its own registry release stays quiet, in every manifest that names it (nife#4947)", """\
+diff --git a/kernel/Cargo.toml b/kernel/Cargo.toml
+--- a/kernel/Cargo.toml
++++ b/kernel/Cargo.toml
+@@ -1,2 +1,2 @@
+ [dependencies]
+-jh7110_pci_express = { git = "https://github.com/partsfoundry/jh7110_pci_express", rev = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
++jh7110_pci_express = "0.1.0"
+diff --git a/crates/machine_discovery/Cargo.toml b/crates/machine_discovery/Cargo.toml
+--- a/crates/machine_discovery/Cargo.toml
++++ b/crates/machine_discovery/Cargo.toml
+@@ -1,2 +1,2 @@
+ [dependencies]
+-jh7110_pci_express = { git = "https://github.com/partsfoundry/jh7110_pci_express", rev = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
++jh7110_pci_express = "0.1.0"
+diff --git a/Cargo.lock b/Cargo.lock
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -1,4 +1,5 @@
+ [[package]]
+ name = "jh7110_pci_express"
+ version = "0.1.0"
+-source = "git+https://github.com/partsfoundry/jh7110_pci_express?rev=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "31b799be51d7ec657cb9de461ee1c9b291196af222848aa0cccdef03b7f521e1"
+""", None, KnownDeps(locks=['[[package]]\nname = "jh7110_pci_express"\nversion = "0.1.0"\n'])),
+
+    ("dependency source: a pin on the look-alike organization partsfoundry-fork is still third-party and fires (nife#4947)", """\
+diff --git a/kernel/Cargo.toml b/kernel/Cargo.toml
+--- a/kernel/Cargo.toml
++++ b/kernel/Cargo.toml
+@@ -1,2 +1,2 @@
+ [dependencies]
+-jh7110_watchdog = { git = "https://github.com/partsfoundry-fork/jh7110_watchdog", rev = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
++jh7110_watchdog = "0.1.0"
+diff --git a/Cargo.lock b/Cargo.lock
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -1,4 +1,5 @@
+ [[package]]
+ name = "jh7110_watchdog"
+ version = "0.1.0"
+-source = "git+https://github.com/partsfoundry-fork/jh7110_watchdog?rev=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "4dca777482a03121edf160b9a1dde52f1ff2fe48e6ad6b69b65f951f22645068"
+""", 'dependency', KnownDeps(locks=['[[package]]\nname = "jh7110_watchdog"\nversion = "0.1.0"\n'])),
 ]
 
 
@@ -5809,6 +5964,10 @@ ASK_FIXTURES = [
     ("decisions: CLAUDE.md: (CLAUDE.md edited)", "this edit to CLAUDE.md"),
     ("system-call-error: kernel/src/system_call.rs: return Err(Error::BadPointer);", "which error"),
     ("unexamined: no base to diff against, so no rule read this pull request", "could not read"),
+    ("dependency: kernel/Cargo.toml: bar no longer from our crate pinned at a full commit, " + REGISTRY_RELEASE_DOUBT,
+     "move to that crate's own registry release"),
+    ("dependency: kernel/Cargo.toml: bar from git \"https://example.com/bar\", " + MOVE_AWAY,
+     "move away from our crate"),
 ]
 
 
@@ -5857,11 +6016,32 @@ def selftest():
         '@@ -1,4 +1,4 @@\n [[package]]\n name = "bar"\n version = "0.1.0"\n'
         '-source = "git+https://github.com/partsfoundry/bar?rev=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"\n+source = "registry+https://github.com/rust-lang/crates.io-index"\n',
         KnownDeps(locks=['[[package]]\nname = "bar"\nversion = "0.1.0"\n'])))
+    # No checksum in the lock, so the rule cannot prove the release and asks, naming its doubt.
     ok = [(path, detail) for rule, path, detail in got if rule == 'dependency'] == [
-        ('Cargo.toml', 'bar no longer from ' + OUR_PIN)]
+        ('Cargo.toml', 'bar no longer from ' + OUR_PIN + ', ' + REGISTRY_RELEASE_DOUBT)]
     print(f"  {'ok  ' if ok else 'FAIL'}  sources: a crate leaving our pin for crates.io is asked once")
     if not ok:
         bad.append(f"one ask per move: {got!r}")
+    # The same change in two manifests is one question, once per package (nife#4947).
+    both = ('diff --git a/kernel/Cargo.toml b/kernel/Cargo.toml\n'
+            '--- a/kernel/Cargo.toml\n+++ b/kernel/Cargo.toml\n@@ -1,1 +1,3 @@\n'
+            ' [dependencies]\n+\n+brand_new = "1.0"\n'
+            'diff --git a/crates/machine_discovery/Cargo.toml b/crates/machine_discovery/Cargo.toml\n'
+            '--- a/crates/machine_discovery/Cargo.toml\n'
+            '+++ b/crates/machine_discovery/Cargo.toml\n@@ -1,1 +1,3 @@\n'
+            ' [dependencies]\n+\n+brand_new = "1.0"\n')
+    got = drop_manifest_echoes(evaluate(both))
+    ok = got == [('dependency', 'kernel/Cargo.toml', 'brand_new 1.0')]
+    print(f"  {'ok  ' if ok else 'FAIL'}  sources: one package named in two manifests is asked once")
+    if not ok:
+        bad.append(f"one ask per package: {got!r}")
+    # A pull request that already carries either label is answered: nothing is read (nife#4947).
+    for label in ('architect-ruled', 'held-by-lane'):
+        got = evaluate_against('no-such-main', 'no-such-head', labels=[label])
+        ok = got == ([], [])
+        print(f"  {'ok  ' if ok else 'FAIL'}  labels: {label} means the question is answered")
+        if not ok:
+            bad.append(f"label {label}: {got!r}")
     # A source finding stands beside a version finding on the same name, so the question names it.
     got = source_changes('[dependencies]\nx = { version = "2", git = "https://example.com/x" }\n',
                          '[dependencies]\nx = "1"\n', 'Cargo.toml')
@@ -5872,7 +6052,7 @@ def selftest():
     # One that does not parse adds nothing, so its pin fetches nothing and rule 3 fires.
     got = pinned_dependencies(['[dependencies.a]\ngit = "https://github.com/partsfoundry/a"\n'
                                'rev = "' + 'a' * 40 + '"\n',
-                               'm = { a = 1,, }\n[dependencies.b]\ngit = "https://github.com/partsfoundry/b"\n'
+                               'm = { a = 1, }\n[dependencies.b]\ngit = "https://github.com/partsfoundry/b"\n'
                                'rev = "' + 'b' * 40 + '"\n'])
     ok = got == {'a': [('https://github.com/partsfoundry/a', 'a' * 40)]}
     print(f"  {'ok  ' if ok else 'FAIL'}  pins: a pin in a table of its own is read, one that does not parse is not")
@@ -6076,9 +6256,11 @@ USAGE = (
     "usage: python3 helpers/architect-label-rules.py [--selftest]\n"
     "  --selftest   run the fixtures above; no stdin, no network\n"
     "  --base-rev REV   with a diff on stdin: rule 2 skips a dependency REV already has\n"
-    "  --against MAIN HEAD [--ruled N:REV]...   diff HEAD from every merge base with MAIN itself\n"
-    "               (no stdin), print what every base yields less what the ruled pull request N\n"
-    "               at REV already carries; exits 4 when MAIN and HEAD share no merge base\n"
+    "  --against MAIN HEAD [--ruled N:REV]... [--label NAME]...\n"
+    "               diff HEAD from every merge base with MAIN itself (no stdin), print what every\n"
+    "               base yields less what the ruled pull request N at REV already carries; a PR\n"
+    "               whose --label is architect-ruled or held-by-lane yields nothing; exits 4 when\n"
+    "               MAIN and HEAD share no merge base\n"
     "  --ask        read this tool's own report on stdin, print each finding's question for calef\n"
     "  --diff-command   print the git diff command whose output the rules read (add BASE HEAD)\n"
     "  (no args)    read a unified diff on stdin, print each rule that fired, "
@@ -6096,15 +6278,20 @@ def main(argv):
         print(shlex.join(['git', *DIFF_COMMAND]))
         return 0
     if len(argv) >= 3 and argv[0] == '--against':
-        ruled, rest = [], argv[3:]
-        while rest[:1] == ['--ruled'] and len(rest) >= 2 and ':' in rest[1]:
-            number, _, rev = rest[1].partition(':')
-            ruled.append((number, rev))
+        ruled, labels, rest = [], [], argv[3:]
+        while rest:
+            if rest[:1] == ['--ruled'] and len(rest) >= 2 and ':' in rest[1]:
+                number, _, rev = rest[1].partition(':')
+                ruled.append((number, rev))
+            elif rest[:1] == ['--label'] and len(rest) >= 2:
+                labels.append(rest[1])
+            else:
+                break
             rest = rest[2:]
         if rest:
             print(USAGE, file=sys.stderr)
             return 2
-        result = evaluate_against(argv[1], argv[2], ruled)
+        result = evaluate_against(argv[1], argv[2], ruled, labels)
         if result is None:
             print(f"architect-label-rules: {argv[1]} and {argv[2]} share no merge base",
                   file=sys.stderr)
@@ -6123,7 +6310,7 @@ def main(argv):
         print(USAGE, file=sys.stderr)
         return 2
     diff_text = sys.stdin.read()
-    matches = drop_lock_echoes(evaluate(diff_text, known))
+    matches = drop_manifest_echoes(drop_lock_echoes(evaluate(diff_text, known)))
     for rule, path, detail in matches:
         print(f"{rule}: {path}: {detail}")
     return 0 if matches else 1
