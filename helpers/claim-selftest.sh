@@ -20,12 +20,12 @@ export NIFE_WORKTREES="$work/worktrees"
 # The claim commit's trailer follows NIFE_CLAIM_MODEL and the caller's agent variables, so the cases
 # below fix both rather than read the caller's environment.
 export NIFE_CLAIM_MODEL='Claude Opus 5.5'
-# The lane owner follows NIFE_CLAIM_OWNER, this machine's host and the harness (CLAUDECODE or
-# OPENCODE), so these are fixed too (nifeos/agent_workflow#22).
+# The lane owner follows NIFE_CLAIM_OWNER, this machine's host and the harness (CLAUDECODE,
+# OPENCODE or HERMES_SESSION_ID), so these are fixed too (nifeos/agent_workflow#22).
 host="$(hostname | cut -d. -f1 | tr '[:upper:]' '[:lower:]')"
 export NIFE_CLAIM_OWNER="claude-code@$host/selftest"
 export CLAUDECODE=1
-unset OPENCODE OPENCODE_SESSION_ID
+unset OPENCODE OPENCODE_SESSION_ID HERMES_SESSION_ID
 real_git=$(command -v git)
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 mkdir "$work/bin"
@@ -79,6 +79,11 @@ expect "classified, bad name" 1 "does not parse" milestone-1-x --debt-paydown
 (NIFE_CLAIM_OWNER=not-an-owner; export NIFE_CLAIM_OWNER; expect "a malformed owner" 2 "not-an-owner" "$branch" --new-work) || exit 1
 (NIFE_CLAIM_OWNER=claude-code@another-host/a1; export NIFE_CLAIM_OWNER; expect "another host's owner" 2 "another-host" "$branch" --new-work) || exit 1
 (NIFE_CLAIM_OWNER="opencode@$host/a1"; OPENCODE=; export NIFE_CLAIM_OWNER OPENCODE; expect "a harness mismatch" 2 "harness" "$branch" --new-work) || exit 1
+# A hermes owner needs HERMES_SESSION_ID in this shell, and an owner for another harness is refused
+# under Hermes alone. The fixed per-agent uuid is the string a Hermes lane passes.
+hermes_uuid=79d53cf9-ed3d-4823-a5a2-96ded2b3f82e
+(NIFE_CLAIM_OWNER="hermes@$host/$hermes_uuid"; CLAUDECODE='' HERMES_SESSION_ID=''; export NIFE_CLAIM_OWNER CLAUDECODE HERMES_SESSION_ID; expect "a hermes owner without the session variable" 2 "HERMES_SESSION_ID" "$branch" --new-work) || exit 1
+(NIFE_CLAIM_OWNER="opencode@$host/a1"; CLAUDECODE='' OPENCODE='' HERMES_SESSION_ID=ses_selftest; export NIFE_CLAIM_OWNER CLAUDECODE OPENCODE HERMES_SESSION_ID; expect "an opencode owner under hermes alone" 2 "opencode harness" "$branch" --new-work) || exit 1
 
 # A milestone number an open pull request holds is refused before git is touched. `gh pr list`
 # answers from $work/prs; every other gh call, and every git call, still records and fails. #1901's
@@ -281,11 +286,11 @@ rm "$work/bin/python3"
 # The claim commit is signed with the caller's model, never the tool. gh is the stub, so each run
 # fails at the draft after the commit; the commit is what is read.
 signed() {
-    n=$1 model=$2 agent=$3 opencode=$4 owner=$5 want=$6
+    n=$1 model=$2 agent=$3 opencode=$4 owner=$5 want=$6 hermes=${7:-}
     set +e
     (GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com \
         NIFE_CLAIM_MODEL=$model CLAUDECODE=$agent OPENCODE=$opencode OPENCODE_SESSION_ID=${opencode:+ses_selftest} \
-        NIFE_CLAIM_OWNER=$owner \
+        HERMES_SESSION_ID=$hermes NIFE_CLAIM_OWNER=$owner \
         sh "$work/clone/script/claim" "lane/signed-$n" --new-work --worktree "$work/signed-$n" >"$work/out" 2>&1)
     set -e
     "$real_git" -C "$work/signed-$n" log -1 --format=%B > "$work/msg" || fail "signed $n: no claim commit ($(cat "$work/out"))"
@@ -311,6 +316,11 @@ signed 5 'DeepSeek V4.1 Flash' '' 1 '' "opencode@$host/ses_selftest"
 [ "$(grep . "$work/msg" | tail -1)" = "Co-Authored-By: DeepSeek V4.1 Flash <noreply@deepseek.com>" ] || fail "signed 5: wrong trailer ($(cat "$work/msg"))"
 signed 6 'OpenRouter Free Models Router <noreply@openrouter.ai>' '' 1 '' "opencode@$host/ses_selftest"
 [ "$(grep . "$work/msg" | tail -1)" = "Co-Authored-By: OpenRouter Free Models Router <noreply@openrouter.ai>" ] || fail "signed 6: wrong trailer ($(cat "$work/msg"))"
+# A Hermes lane passes its fixed per-agent owner, and a session id is the fallback when it names none.
+signed 7 'DeepSeek V4.1 Flash' '' '' "hermes@$host/$hermes_uuid" "hermes@$host/$hermes_uuid" ses_fixed
+[ "$(grep . "$work/msg" | tail -1)" = "Co-Authored-By: DeepSeek V4.1 Flash <noreply@deepseek.com>" ] || fail "signed 7: wrong trailer ($(cat "$work/msg"))"
+signed 8 'DeepSeek V4.1 Flash' '' '' '' "hermes@$host/ses_hermes" ses_hermes
+[ "$(grep . "$work/msg" | tail -1)" = "Co-Authored-By: DeepSeek V4.1 Flash <noreply@deepseek.com>" ] || fail "signed 8: wrong trailer ($(cat "$work/msg"))"
 rm -f "$work/called"
 
 # A copy of this script in another repository (record carries one, byte for byte) names its lane
