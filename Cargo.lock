@@ -166,8 +166,9 @@ dependencies = [
 
 [[package]]
 name = "capability_table"
-version = "0.1.0-pre.3"
-source = "git+https://github.com/partsfoundry/capability_table?rev=2046879e5986f5107c05bdbdca49b2dbe377d9d4#2046879e5986f5107c05bdbdca49b2dbe377d9d4"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "303edd76fff7178edb568c3eedfd6b1554de362c7b5e411cddf38cf963e5f1af"
 
 [[package]]
 name = "capability_witness_contract"
