@@ -314,6 +314,9 @@ signed 5 'DeepSeek V4.1 Flash' '' 1 '' "opencode@$host/ses_selftest"
 signed 6 'OpenRouter Free Models Router <noreply@openrouter.ai>' '' 1 '' "opencode@$host/ses_selftest"
 [ "$(grep . "$work/msg" | tail -1)" = "Co-Authored-By: OpenRouter Free Models Router <noreply@openrouter.ai>" ] || fail "signed 6: wrong trailer ($(cat "$work/msg"))"
 rm -f "$work/called"
+# A top-level session's owner string names its session as the id.
+signed 7 'Claude Opus 5.5' 1 '' "claude-code@$host/session-0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d" "claude-code@$host/session-0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d"
+[ "$(grep . "$work/msg" | tail -1)" = "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>" ] || fail "signed 7: wrong trailer ($(cat "$work/msg"))"
 
 # A repository whose label set lacks debt-paydown no longer stops the claim (nife#4932): the label
 # is asked about before git, and the draft opens without it, with a warning. The cases from here to
