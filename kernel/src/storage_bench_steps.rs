@@ -82,6 +82,15 @@ pub(crate) const CURRENT_BUFFER_PHYSICAL_ADDRESS_REGISTER: u32 = 0x098;
 /// reads it straight after each read, for its transcript, and [`TransferWatch`] times its bits.
 pub(crate) const RAW_INTERRUPT_STATUS_REGISTER: u32 = 0x044;
 
+/// **Card Detect Register** (OpenBSD's `SDMMC_CDETECT`, the databook's `CDETECT`, offset `0x050`):
+/// bit 0 clear means a card is in the slot. The bench reads it raw for its transcript, before and
+/// after identification, and [`is_card_present`] turns that reading into present or absent.
+///
+/// Name: provisional, minted 2026-12-14 (UTC) by lane/storage-emmc-identification-log. The
+/// databook's register, spelled out, as the driver's own private copy is.
+#[doc(alias = "CDETECT")]
+pub(crate) const CARD_DETECT_REGISTER: u32 = 0x050;
+
 /// **FIFO full** (`STATUS_FIFO_FULL`, the databook's `fifo_full`, which `dwmmc-host` keeps): the
 /// FIFO is full.
 #[cfg(feature = "storage_read_matrix")]
@@ -91,6 +100,16 @@ const STATUS_QUEUE_FULL: u32 = 1 << 3;
 /// words are filled, bits 29:17 of `STATUS_REGISTER`.
 pub(crate) const fn queue_count(status: u32) -> u32 {
     (status >> 17) & 0x1fff
+}
+
+/// **Is a card in the slot**, from a raw `CDETECT` reading: bit 0 clear means present (active
+/// low, slot 0 of the databook). This is the driver's own `is_card_present` reading, taken over a
+/// value the bench has already read for its transcript.
+///
+/// Name: provisional, minted 2026-12-14 (UTC) by lane/storage-emmc-identification-log. A
+/// question over the reading, as the driver's own method is named.
+pub(crate) const fn is_card_present(card_detect: u32) -> bool {
+    card_detect & 1 == 0
 }
 
 /// **Where the data FIFO is**, given `VERID`: the databook puts it at `0x200` from release 2.40a
@@ -256,7 +275,8 @@ pub struct ExtendedCardSpecificDataFields {
     pub revision: u8,
     /// `DEVICE_TYPE`, byte 196: the bus speed modes the device supports.
     pub device_type: u8,
-    /// `BUS_WIDTH`, byte 183: 0 one line, 1 four, 2 eight, 5 and 6 the double data rate widths.
+    /// `BUS_WIDTH`, byte 183: 0 one line, 1 four, 2 eight, 5 four double data rate, 6 eight
+    /// double data rate (bits 3:0; see [`extended_card_specific_data_bus_width_mode`]).
     pub bus_width: u8,
     /// `HS_TIMING`, byte 185.
     pub high_speed_timing: u8,
@@ -284,6 +304,35 @@ impl ExtendedCardSpecificDataFields {
             boot_size_multiplier: r[226],
             replay_protected_size_multiplier: r[168],
         }
+    }
+}
+
+/// **The capacity `sector_count` names, in mebibytes**: `sector_count` blocks of 512 bytes,
+/// divided by 2^20 and rounded down, as the bench's transcript has always printed it. A count
+/// under one mebibyte therefore reads as zero here, and the sector count beside it stays exact.
+///
+/// Name: provisional, minted 2026-12-14 (UTC) by lane/storage-emmc-identification-log. The
+/// register's name spelled out, then the unit spelled out.
+pub(crate) const fn extended_card_specific_data_capacity_mebibytes(sector_count: u32) -> u64 {
+    sector_count as u64 * BLOCK_BYTES as u64 / (1 << 20)
+}
+
+/// **The bus mode `bus_width_byte` selects**, JEDEC JESD84-B51 Table 145 read over bits 3:0 of
+/// byte 183 (bit 7 is the enhanced strobe flag, bits 6:4 are reserved): 0 is 1-bit, 1 is 4-bit,
+/// 2 is 8-bit, 5 is 4-bit double data rate and 6 is 8-bit double data rate. Any other low nibble
+/// is reserved and reads as such; the raw byte is printed beside this, so a reserved or strobe
+/// value still shows in the transcript.
+///
+/// Name: provisional, minted 2026-12-14 (UTC) by lane/storage-emmc-identification-log. The
+/// register and field spelled out, then what the value holds.
+pub(crate) const fn extended_card_specific_data_bus_width_mode(bus_width_byte: u8) -> &'static str {
+    match bus_width_byte & 0x0f {
+        0 => "1-bit",
+        1 => "4-bit",
+        2 => "8-bit",
+        5 => "4-bit DDR",
+        6 => "8-bit DDR",
+        _ => "reserved value",
     }
 }
 
@@ -923,6 +972,67 @@ mod tests {
         });
     }
 
+    /// A raw `CDETECT` reading says a card is present exactly when bit 0 is clear, whatever the
+    /// other bits hold: 0 reads present, every odd value absent, every even value present.
+    ///
+    /// Falsification: replayable `kernel/falsifications/storage_bench_steps.tests.is_card_present_reads_only_bit_zero_of_card_detect.patch`
+    #[test_case]
+    fn is_card_present_reads_only_bit_zero_of_card_detect() {
+        assert!(is_card_present(0));
+        assert!(!is_card_present(1));
+        assert!(is_card_present(2));
+        assert!(!is_card_present(3));
+        assert!(is_card_present(0xffff_fffe));
+        assert!(!is_card_present(u32::MAX));
+    }
+
+    /// The capacity in mebibytes is the sector count in 512 byte blocks, rounded down: nothing
+    /// under 2048 sectors reaches one mebibyte, 2048 is exactly one, and the largest count a
+    /// register can hold does not overflow.
+    ///
+    /// Falsification: replayable `kernel/falsifications/storage_bench_steps.tests.the_extended_capacity_in_mebibytes_rounds_down_at_its_boundaries.patch`
+    #[test_case]
+    fn the_extended_capacity_in_mebibytes_rounds_down_at_its_boundaries() {
+        assert_eq!(extended_card_specific_data_capacity_mebibytes(0), 0);
+        assert_eq!(extended_card_specific_data_capacity_mebibytes(1), 0);
+        assert_eq!(extended_card_specific_data_capacity_mebibytes(2047), 0);
+        assert_eq!(extended_card_specific_data_capacity_mebibytes(2048), 1);
+        assert_eq!(extended_card_specific_data_capacity_mebibytes(2049), 1);
+        assert_eq!(
+            extended_card_specific_data_capacity_mebibytes(u32::MAX),
+            2_097_151
+        );
+    }
+
+    /// Every bus mode `BUS_WIDTH` can name, every reserved low nibble, and the enhanced strobe
+    /// bit (bit 7) set over both a named mode and a reserved one: the mode follows bits 3:0.
+    ///
+    /// Falsification: replayable `kernel/falsifications/storage_bench_steps.tests.the_extended_bus_width_mode_follows_its_low_nibble.patch`
+    #[test_case]
+    fn the_extended_bus_width_mode_follows_its_low_nibble() {
+        for (byte, mode) in [
+            (0x00, "1-bit"),
+            (0x01, "4-bit"),
+            (0x02, "8-bit"),
+            (0x05, "4-bit DDR"),
+            (0x06, "8-bit DDR"),
+            (0x80, "1-bit"),
+            (0x86, "8-bit DDR"),
+            (0x03, "reserved value"),
+            (0x04, "reserved value"),
+            (0x07, "reserved value"),
+            (0x0f, "reserved value"),
+            (0x87, "reserved value"),
+            (0xff, "reserved value"),
+        ] {
+            assert_eq!(
+                extended_card_specific_data_bus_width_mode(byte),
+                mode,
+                "byte {byte:#04x}"
+            );
+        }
+    }
+
     /// The `EXT_CSD` fields come from their JESD84 byte offsets, the sector count little-endian.
     #[test_case]
     fn the_extended_card_specific_data_fields_are_read_from_their_offsets() {
@@ -947,6 +1057,38 @@ mod tests {
                 boot_size_multiplier: 32,
                 replay_protected_size_multiplier: 4,
             }
+        );
+    }
+
+    /// Extreme registers decode to extreme fields, with nothing read past the register: all zero
+    /// is a zero sector count at the 1-bit mode, and all ones is the largest sector count, every
+    /// one byte field at its largest, and a reserved bus mode.
+    ///
+    /// Falsification: replayable `kernel/falsifications/storage_bench_steps.tests.extreme_registers_decode_to_extreme_fields.patch`
+    #[test_case]
+    fn extreme_registers_decode_to_extreme_fields() {
+        let zero = ExtendedCardSpecificDataFields::from_register(&[0u8; BLOCK_BYTES]);
+        assert_eq!(zero.sector_count, 0);
+        assert_eq!(
+            extended_card_specific_data_bus_width_mode(zero.bus_width),
+            "1-bit"
+        );
+        let ones = ExtendedCardSpecificDataFields::from_register(&[0xffu8; BLOCK_BYTES]);
+        assert_eq!(ones.sector_count, u32::MAX);
+        assert_eq!(
+            (
+                ones.revision,
+                ones.device_type,
+                ones.high_speed_timing,
+                ones.partition_config,
+                ones.boot_size_multiplier,
+                ones.replay_protected_size_multiplier,
+            ),
+            (0xff, 0xff, 0xff, 0xff, 0xff, 0xff)
+        );
+        assert_eq!(
+            extended_card_specific_data_bus_width_mode(ones.bus_width),
+            "reserved value"
         );
     }
 

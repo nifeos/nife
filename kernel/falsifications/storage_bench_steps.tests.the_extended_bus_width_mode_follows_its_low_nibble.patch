@@ -1,0 +1,25 @@
+Falsifies `kernel::storage_bench_steps::tests::the_extended_bus_width_mode_follows_its_low_nibble`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect swaps the two double data rate labels: byte value 5 reads as 8-bit double data rate and
+value 6 reads as 4-bit double data rate, the reverse of the JEDEC table.
+
+Expected to fail: the case for byte `0x05`, expecting `"4-bit DDR"`.
+Confirmed red on 2026-12-14 (UTC) on riscv64 with `script/test --arch riscv64 --test
+the_extended_bus_width_mode_follows_its_low_nibble`: byte 0x05 gave "8-bit DDR" (1 of 1).
+
+diff --git a/kernel/src/storage_bench_steps.rs b/kernel/src/storage_bench_steps.rs
+--- a/kernel/src/storage_bench_steps.rs
++++ b/kernel/src/storage_bench_steps.rs
+@@ -330,8 +330,8 @@ pub(crate) const fn extended_card_specific_data_bus_width_mode(bus_width_byte: u
+         0 => "1-bit",
+         1 => "4-bit",
+         2 => "8-bit",
+-        5 => "4-bit DDR",
+-        6 => "8-bit DDR",
++        5 => "8-bit DDR",
++        6 => "4-bit DDR",
+         _ => "reserved value",
+     }
+ }

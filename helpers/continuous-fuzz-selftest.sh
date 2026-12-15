@@ -335,10 +335,10 @@ refuses_row "slot quiet-replay with ok" 2026-12-01T00:00:00Z confined quiet-repl
 refuses_row "slot 0 with replay-clean" 2026-12-01T00:00:00Z confined 0 5 5 60000 replay-clean abcdef1
 refuses_row "first seed 12x" 2026-12-01T00:00:00Z confined 0 12x 5 60000 ok abcdef1
 refuses_row "commit XYZ" 2026-12-01T00:00:00Z confined 0 5 5 60000 ok XYZ
-window_rows="$(wc -l < "$rows/state/windows.tsv" | tr -d ' ')"
+row_count="$(wc -l < "$rows/state/windows.tsv" | tr -d ' ')"
 put "$rows" 2026-12-01T00:00:00Z confined quiet-replay 5 5 60000 replay-expired abcdef1 \
     || fail "refused rows: a verdict row was refused"
-want "verdict row added" "$(wc -l < "$rows/state/windows.tsv" | tr -d ' ')" $((window_rows + 1))
+want "verdict row added" "$(wc -l < "$rows/state/windows.tsv" | tr -d ' ')" $((row_count + 1))
 
 # The example rows: the module prints one of each status, the fixture is that output byte for byte,
 # and the module reads the fixture back as eleven rows. A change to the row is a change to the
