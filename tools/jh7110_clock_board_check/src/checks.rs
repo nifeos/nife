@@ -129,22 +129,35 @@ pub(crate) fn run(hart: u64, device_tree: u64) {
     sys_plan(&mut windows, "sd0", SD_IO_BRING_UP[0]);
     sys_plan(&mut windows, "sd1", SD_IO_BRING_UP[1]);
     sys_plan(&mut windows, "pcie", PCI_EXPRESS_SYSTEM_BRING_UP);
+    // Issues 49 and 33: the ISP and VOUT pipelines, up, down and up again.
+    isp_vout_pipelines(&mut windows);
+
+    ungated_readings(&mut windows);
+    device_ids(&mut windows);
+    rates(&mut windows);
+
+    record(format_args!("end complete=1"));
+}
+
+/// The ISP and VOUT pipelines (issues 49 and 33): the SYS parents and the device halves up,
+/// down and up again, device half first and SYS parents second in each direction.
+fn isp_vout_pipelines(windows: &mut Windows) {
     // Issue 49: the parents in SYS, then the camera receiver and the display controller.
     sys_plan(
-        &mut windows,
+        windows,
         "isp_system_1",
         IMAGE_SIGNAL_PROCESSOR_SYSTEM_BRING_UP,
     );
-    sys_plan(&mut windows, "vout_system_1", VIDEO_OUTPUT_SYSTEM_BRING_UP);
+    sys_plan(windows, "vout_system_1", VIDEO_OUTPUT_SYSTEM_BRING_UP);
     domain_plan(
-        &mut windows,
+        windows,
         WindowId::ImageSignalProcessor,
         &IMAGE_SIGNAL_PROCESSOR,
         "csi_receiver_1",
         MIPI_CAMERA_SERIAL_INTERFACE_RECEIVER_BRING_UP,
     );
     domain_plan(
-        &mut windows,
+        windows,
         WindowId::VideoOutput,
         &VIDEO_OUTPUT,
         "display_controller_1",
@@ -153,51 +166,45 @@ pub(crate) fn run(hart: u64, device_tree: u64) {
     // Issues 33 and 49: each device half down first, then its SYS parents, and both pipelines
     // up again, as gmac0 answers a bring-up, a teardown and a second bring-up.
     domain_tear_down(
-        &mut windows,
+        windows,
         WindowId::ImageSignalProcessor,
         &IMAGE_SIGNAL_PROCESSOR,
         "csi_receiver",
         MIPI_CAMERA_SERIAL_INTERFACE_RECEIVER_TEAR_DOWN,
     );
     sys_tear_down(
-        &mut windows,
+        windows,
         "isp_system",
         IMAGE_SIGNAL_PROCESSOR_SYSTEM_TEAR_DOWN,
     );
     domain_tear_down(
-        &mut windows,
+        windows,
         WindowId::VideoOutput,
         &VIDEO_OUTPUT,
         "display_controller",
         DISPLAY_CONTROLLER_TEAR_DOWN,
     );
-    sys_tear_down(&mut windows, "vout_system", VIDEO_OUTPUT_SYSTEM_TEAR_DOWN);
+    sys_tear_down(windows, "vout_system", VIDEO_OUTPUT_SYSTEM_TEAR_DOWN);
     sys_plan(
-        &mut windows,
+        windows,
         "isp_system_2",
         IMAGE_SIGNAL_PROCESSOR_SYSTEM_BRING_UP,
     );
-    sys_plan(&mut windows, "vout_system_2", VIDEO_OUTPUT_SYSTEM_BRING_UP);
+    sys_plan(windows, "vout_system_2", VIDEO_OUTPUT_SYSTEM_BRING_UP);
     domain_plan(
-        &mut windows,
+        windows,
         WindowId::ImageSignalProcessor,
         &IMAGE_SIGNAL_PROCESSOR,
         "csi_receiver_2",
         MIPI_CAMERA_SERIAL_INTERFACE_RECEIVER_BRING_UP,
     );
     domain_plan(
-        &mut windows,
+        windows,
         WindowId::VideoOutput,
         &VIDEO_OUTPUT,
         "display_controller_2",
         DISPLAY_CONTROLLER_BRING_UP,
     );
-
-    ungated_readings(&mut windows);
-    device_ids(&mut windows);
-    rates(&mut windows);
-
-    record(format_args!("end complete=1"));
 }
 
 /// The board and firmware lines (item c of the brief): the root model's and first compatible
