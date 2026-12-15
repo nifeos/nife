@@ -207,10 +207,18 @@ def values_for(got, dropped):
     values["S1"] = plan_value(got, "sd0_bring_up")
     values["S2"] = plan_value(got, "sd1_bring_up")
     values["S3"] = plan_value(got, "pcie_bring_up")
-    values["I1"] = plan_value(got, "isp_system_bring_up")
-    values["I2"] = plan_value(got, "vout_system_bring_up")
-    values["I3"] = plan_value(got, "csi_receiver_bring_up")
-    values["I4"] = plan_value(got, "display_controller_bring_up")
+    values["I1"] = plan_value(got, "isp_system_bring_up_1")
+    values["I2"] = plan_value(got, "vout_system_bring_up_1")
+    values["I3"] = plan_value(got, "csi_receiver_bring_up_1")
+    values["I4"] = plan_value(got, "display_controller_bring_up_1")
+    values["I5"] = plan_value(got, "csi_receiver_tear_down", "tear_down")
+    values["I6"] = plan_value(got, "isp_system_tear_down", "tear_down")
+    values["I7"] = plan_value(got, "display_controller_tear_down", "tear_down")
+    values["I8"] = plan_value(got, "vout_system_tear_down", "tear_down")
+    values["I9"] = plan_value(got, "isp_system_bring_up_2")
+    values["I10"] = plan_value(got, "vout_system_bring_up_2")
+    values["I11"] = plan_value(got, "csi_receiver_bring_up_2")
+    values["I12"] = plan_value(got, "display_controller_bring_up_2")
     return values
 
 
@@ -257,6 +265,14 @@ def verdict(row, value, allow_model):
         "I2": lambda: need(steps=7, was_already_up=0, readbacks=7, ok=1),
         "I3": lambda: need(steps=11, was_already_up=0, readbacks=11, ok=1),
         "I4": lambda: need(steps=8, was_already_up=0, readbacks=8, ok=1),
+        "I5": lambda: need(steps=11, was_already_down=0, readbacks=11, ok=1),
+        "I6": lambda: need(steps=6, was_already_down=0, readbacks=6, ok=1),
+        "I7": lambda: need(steps=8, was_already_down=0, readbacks=8, ok=1),
+        "I8": lambda: need(steps=7, was_already_down=0, readbacks=7, ok=1),
+        "I9": lambda: need(steps=6, was_already_up=0, readbacks=6, ok=1),
+        "I10": lambda: need(steps=7, was_already_up=0, readbacks=7, ok=1),
+        "I11": lambda: need(steps=11, was_already_up=0, readbacks=11, ok=1),
+        "I12": lambda: need(steps=8, was_already_up=0, readbacks=8, ok=1),
         "N1": lambda: need(isp0=0, isp1=0, isp7=0),
         "N2": lambda: need(present=8),
         "N3": lambda: need(vout1=0),
@@ -265,7 +281,7 @@ def verdict(row, value, allow_model):
         "D2": lambda: device_word_ok(value),
         "T1": lambda: (int(value) > 0) if re.fullmatch(r"\d+", value or "") else False,
         "T2": lambda: at_least("ok", 3),
-        "T3": lambda: need(records=6, raw=1),
+        "T3": lambda: need(records=14, raw=1),
         "E1": lambda: need(plan_errors=0),
         "E2": lambda: need(refused=0, gated_short=0),
         "A1": lambda: at_least("writes", 1),
@@ -398,14 +414,34 @@ def synthetic_log(model=0, steps_taken=8):
     out.append("tear_down plan=gmac0_tear_down plan_steps=8 steps_taken=8 was_already_down=0")
     readbacks("gmac0_tear_down", "tear_down", [108, 109, 111, 2, 3, 5], [0, 1])
     bring("gmac0_bring_up_2", 8, [108, 109, 111, 2, 3, 5], [0, 1])
+    def down(plan, steps, clocks, resets):
+        out.append(f"tear_down plan={plan} plan_steps={steps} steps_taken={steps} "
+                   "was_already_down=0")
+        readbacks(plan, "tear_down", clocks, resets)
+
     for plan, steps, clocks, resets in [
         ("sd0_bring_up", 3, [40, 41], [60]),
         ("sd1_bring_up", 3, [43, 44], [61]),
         ("pcie_bring_up", 2, [150], [100]),
-        ("isp_system_bring_up", 6, [30, 31, 32], [40, 41, 42]),
-        ("vout_system_bring_up", 7, [33, 34, 35, 36, 37], [43, 44]),
-        ("csi_receiver_bring_up", 11, [6, 8, 9, 10, 11], [0, 1, 2, 3, 4, 5]),
-        ("display_controller_bring_up", 8, [4, 5, 6, 7, 8], [8, 10, 11]),
+        ("isp_system_bring_up_1", 6, [30, 31, 32], [40, 41, 42]),
+        ("vout_system_bring_up_1", 7, [33, 34, 35, 36, 37], [43, 44]),
+        ("csi_receiver_bring_up_1", 11, [6, 8, 9, 10, 11], [0, 1, 2, 3, 4, 5]),
+        ("display_controller_bring_up_1", 8, [4, 5, 6, 7, 8], [8, 10, 11]),
+    ]:
+        gated(plan, "sys", steps)
+        bring(plan, steps, clocks, resets)
+    for plan, steps, clocks, resets in [
+        ("csi_receiver_tear_down", 11, [6, 8, 9, 10, 11], [0, 1, 2, 3, 4, 5]),
+        ("isp_system_tear_down", 6, [30, 31, 32], [40, 41, 42]),
+        ("display_controller_tear_down", 8, [4, 5, 6, 7, 8], [8, 10, 11]),
+        ("vout_system_tear_down", 7, [33, 34, 35, 36, 37], [43, 44]),
+    ]:
+        down(plan, steps, clocks, resets)
+    for plan, steps, clocks, resets in [
+        ("isp_system_bring_up_2", 6, [30, 31, 32], [40, 41, 42]),
+        ("vout_system_bring_up_2", 7, [33, 34, 35, 36, 37], [43, 44]),
+        ("csi_receiver_bring_up_2", 11, [6, 8, 9, 10, 11], [0, 1, 2, 3, 4, 5]),
+        ("display_controller_bring_up_2", 8, [4, 5, 6, 7, 8], [8, 10, 11]),
     ]:
         gated(plan, "sys", steps)
         bring(plan, steps, clocks, resets)
@@ -416,6 +452,10 @@ def synthetic_log(model=0, steps_taken=8):
     out.append("pll2 word_2c=0x000b8000 word_30=0x00000000 word_34=0x00000002 hertz=1188000000 base=0x13030000")
     out += [f"rate clock=sys{i} index={i} word=0x80000001 divider=1 mux=0 enabled=1 hertz=594000000"
             for i in (5, 6, 7, 8, 9, 11)]
+    out += [f"rate clock=isp{i} index={i} word=0x80000001 divider=1 mux=0 enabled=1 hertz=594000000"
+            for i in (0, 1, 6, 8)]
+    out += [f"rate clock=vout{i} index={i} word=0x80000001 divider=1 mux=0 enabled=1 hertz=594000000"
+            for i in (0, 1, 4, 5)]
     out.append("end complete=1")
     return "\n".join(record_line(p) for p in out) + "\n"
 
@@ -444,7 +484,7 @@ def selftest():
     # The template file and this checker agree on the row ids.
     assert set(template_rows()) == {r for r in (
         "R1 R2 R3 R4 R5 R6 R7 R8 R9 W1 P1 P2 P3 P4 G1 G2 G3 G4 G5 S1 S2 S3 I1 I2 I3 I4 "
-        "N1 N2 N3 N4 D1 D2 T1 T2 T3 E1 E2 A1".split())}
+        "I5 I6 I7 I8 I9 I10 I11 I12 N1 N2 N3 N4 D1 D2 T1 T2 T3 E1 E2 A1".split())}
 
 
 def main(argv):

@@ -5,8 +5,10 @@
 //! no typing at the prompt. It powers the ISP and VOUT domains on through the PMU (issue 49), then
 //! runs each bring-up plan in [`checks`] from a gated, reset-held start: `gmac0` through a
 //! bring-up, a teardown and a second bring-up (issues 32 and 33), the SD/MMC and PCIe plans
-//! (issue 32), the ISP and VOUT parents with the camera receiver and display controller (issue 49),
-//! and a rate section that prices clocks from the words as firmware left them (issue 36). Every
+//! (issue 32), the ISP and VOUT parents with the camera receiver and display controller through
+//! a bring-up, a teardown and a second bring-up each (issues 33 and 49), and a rate section
+//! that prices SYS, always-on, ISP and VOUT clocks from the words as firmware left them
+//! (issue 36). Every
 //! line is `board-check: <record> *<crc32>`, so the checker (`results.py`) can drop a line the
 //! serial link damaged rather than misread it. When the run ends it parks the hart; the board
 //! needs a power cycle before the next run.

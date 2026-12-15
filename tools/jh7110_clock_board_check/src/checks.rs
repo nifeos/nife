@@ -3,10 +3,11 @@
 //! One boot runs them all. The PMU powers the ISP and VOUT domains on first, since neither window
 //! answers until its domain is on. Each bring-up plan then runs from a gated, reset-held start the
 //! payload drives itself (every clock the plan enables gated off, every reset it releases
-//! asserted), so a walk that answers `was_already_up=0` did the work itself. `gmac0` answers a
-//! bring-up, a teardown and a second bring-up. After each walk the payload reads back every clock
-//! word and reset status word the plan names. The last section reads the SYS, STG and always-on
-//! clock words as firmware left them and computes three or more clocks with `clock_hertz` (issue 36).
+//! asserted), so a walk that answers `was_already_up=0` did the work itself. `gmac0` and each of
+//! the ISP and VOUT pipelines answer a bring-up, a teardown and a second bring-up. After each
+//! walk the payload reads back every clock word and reset status word the plan names. The last
+//! section reads the SYS, STG, always-on, ISP and VOUT clock words as firmware left them and
+//! computes clocks in every domain with `clock_hertz` (issue 36).
 //! `results.py` lists every record and the pass criterion it applies.
 //!
 //! Name: provisional.
@@ -14,13 +15,15 @@
 use device_tree_blob::{DeviceTreeBlob, Region};
 use jh7110_clock_and_reset::{
     CLOCK_ENABLE, ClockId, ClockSourceRates, ClockWord, ClockWords, DISPLAY_CONTROLLER_BRING_UP,
-    Domain, Error, GMAC0_BRING_UP, GMAC0_TEAR_DOWN, Gmac0Step, IMAGE_SIGNAL_PROCESSOR,
-    IMAGE_SIGNAL_PROCESSOR_SYSTEM_BRING_UP, InterIntegratedCircuitClockWords,
-    MIPI_CAMERA_SERIAL_INTERFACE_RECEIVER_BRING_UP, PCI_EXPRESS_SYSTEM_BRING_UP, Plan, RateClock,
+    DISPLAY_CONTROLLER_TEAR_DOWN, Domain, Error, GMAC0_BRING_UP, GMAC0_TEAR_DOWN, Gmac0Step,
+    IMAGE_SIGNAL_PROCESSOR, IMAGE_SIGNAL_PROCESSOR_SYSTEM_BRING_UP,
+    IMAGE_SIGNAL_PROCESSOR_SYSTEM_TEAR_DOWN, InterIntegratedCircuitClockWords,
+    MIPI_CAMERA_SERIAL_INTERFACE_RECEIVER_BRING_UP,
+    MIPI_CAMERA_SERIAL_INTERFACE_RECEIVER_TEAR_DOWN, PCI_EXPRESS_SYSTEM_BRING_UP, Plan, RateClock,
     RateError, RegisterAccess, SD_IO_BRING_UP, SYSTEM, SYSTEM_CONTROLLER_BASE_PHYSICAL_ADDRESS,
-    Step, TearDownStep, VIDEO_OUTPUT, VIDEO_OUTPUT_SYSTEM_BRING_UP,
-    advanced_extensible_interface_configuration_0_hertz, bring_up, bring_up_gmac0, clock_hertz,
-    is_deasserted, tear_down_gmac0,
+    Step, TearDownPlan, TearDownStep, VIDEO_OUTPUT, VIDEO_OUTPUT_SYSTEM_BRING_UP,
+    VIDEO_OUTPUT_SYSTEM_TEAR_DOWN, advanced_extensible_interface_configuration_0_hertz, bring_up,
+    bring_up_gmac0, clock_hertz, is_deasserted, tear_down, tear_down_gmac0,
 };
 
 use crate::console::record;
@@ -52,6 +55,9 @@ const PD_VOUT_MASK: u32 = 1 << 4;
 const SYSTEM_CLOCKS: usize = 190;
 const SYSTEM_TOP_GROUP_CLOCKS: usize = 29;
 const ALWAYS_ON_CLOCKS: usize = 14;
+/// ISP and VOUT clock counts, from the crate's rate tables.
+const IMAGE_SIGNAL_PROCESSOR_CLOCKS: usize = 14;
+const VIDEO_OUTPUT_CLOCKS: usize = 18;
 
 /// A region that holds nothing, the starting value of each lookup buffer.
 const EMPTY_REGION: Region = Region::new(0, 0);
@@ -126,22 +132,64 @@ pub(crate) fn run(hart: u64, device_tree: u64) {
     // Issue 49: the parents in SYS, then the camera receiver and the display controller.
     sys_plan(
         &mut windows,
-        "isp_system",
+        "isp_system_1",
         IMAGE_SIGNAL_PROCESSOR_SYSTEM_BRING_UP,
     );
-    sys_plan(&mut windows, "vout_system", VIDEO_OUTPUT_SYSTEM_BRING_UP);
+    sys_plan(&mut windows, "vout_system_1", VIDEO_OUTPUT_SYSTEM_BRING_UP);
     domain_plan(
         &mut windows,
         WindowId::ImageSignalProcessor,
         &IMAGE_SIGNAL_PROCESSOR,
-        "csi_receiver",
+        "csi_receiver_1",
         MIPI_CAMERA_SERIAL_INTERFACE_RECEIVER_BRING_UP,
     );
     domain_plan(
         &mut windows,
         WindowId::VideoOutput,
         &VIDEO_OUTPUT,
+        "display_controller_1",
+        DISPLAY_CONTROLLER_BRING_UP,
+    );
+    // Issues 33 and 49: each device half down first, then its SYS parents, and both pipelines
+    // up again, as gmac0 answers a bring-up, a teardown and a second bring-up.
+    domain_tear_down(
+        &mut windows,
+        WindowId::ImageSignalProcessor,
+        &IMAGE_SIGNAL_PROCESSOR,
+        "csi_receiver",
+        MIPI_CAMERA_SERIAL_INTERFACE_RECEIVER_TEAR_DOWN,
+    );
+    sys_tear_down(
+        &mut windows,
+        "isp_system",
+        IMAGE_SIGNAL_PROCESSOR_SYSTEM_TEAR_DOWN,
+    );
+    domain_tear_down(
+        &mut windows,
+        WindowId::VideoOutput,
+        &VIDEO_OUTPUT,
         "display_controller",
+        DISPLAY_CONTROLLER_TEAR_DOWN,
+    );
+    sys_tear_down(&mut windows, "vout_system", VIDEO_OUTPUT_SYSTEM_TEAR_DOWN);
+    sys_plan(
+        &mut windows,
+        "isp_system_2",
+        IMAGE_SIGNAL_PROCESSOR_SYSTEM_BRING_UP,
+    );
+    sys_plan(&mut windows, "vout_system_2", VIDEO_OUTPUT_SYSTEM_BRING_UP);
+    domain_plan(
+        &mut windows,
+        WindowId::ImageSignalProcessor,
+        &IMAGE_SIGNAL_PROCESSOR,
+        "csi_receiver_2",
+        MIPI_CAMERA_SERIAL_INTERFACE_RECEIVER_BRING_UP,
+    );
+    domain_plan(
+        &mut windows,
+        WindowId::VideoOutput,
+        &VIDEO_OUTPUT,
+        "display_controller_2",
         DISPLAY_CONTROLLER_BRING_UP,
     );
 
@@ -419,8 +467,10 @@ fn sys_plan(
         "sd0" => "sd0_bring_up",
         "sd1" => "sd1_bring_up",
         "pcie" => "pcie_bring_up",
-        "isp_system" => "isp_system_bring_up",
-        "vout_system" => "vout_system_bring_up",
+        "isp_system_1" => "isp_system_bring_up_1",
+        "isp_system_2" => "isp_system_bring_up_2",
+        "vout_system_1" => "vout_system_bring_up_1",
+        "vout_system_2" => "vout_system_bring_up_2",
         _ => "sys_bring_up",
     };
     gate_start(windows, WindowId::System, &SYSTEM, name, plan.steps());
@@ -443,6 +493,37 @@ fn sys_plan(
     readbacks_bring_up(windows, WindowId::System, &SYSTEM, name, plan.steps());
 }
 
+/// Runs one SYS-domain teardown plan, logging the walk's writes, then reads back every word the
+/// plan names.
+fn sys_tear_down(
+    windows: &mut Windows,
+    stem: &str,
+    plan: TearDownPlan<'static, jh7110_clock_and_reset::System>,
+) {
+    let name: &'static str = match stem {
+        "isp_system" => "isp_system_tear_down",
+        "vout_system" => "vout_system_tear_down",
+        _ => "sys_tear_down",
+    };
+    windows.begin_plan(name);
+    let outcome = tear_down(&SYSTEM, plan, windows, MAX_STATUS_READS);
+    windows.end_plan();
+    match outcome {
+        Ok(down) => record(format_args!(
+            "tear_down plan={name} plan_steps={} steps_taken={} was_already_down={}",
+            plan.steps().len(),
+            down.steps_taken(),
+            u32::from(down.was_already_down())
+        )),
+        Err(error) => record(format_args!(
+            "plan_error plan={name} step_index={} error={}",
+            error.step_index(),
+            error_kind(error.error())
+        )),
+    }
+    readbacks_tear_down(windows, WindowId::System, &SYSTEM, name, plan.steps());
+}
+
 /// Runs one single-domain bring-up plan from a gated start, as `sys_plan` does for SYS.
 fn domain_plan<D>(
     windows: &mut Windows,
@@ -454,8 +535,10 @@ fn domain_plan<D>(
     Windows: RegisterAccess<D>,
 {
     let name: &'static str = match stem {
-        "csi_receiver" => "csi_receiver_bring_up",
-        "display_controller" => "display_controller_bring_up",
+        "csi_receiver_1" => "csi_receiver_bring_up_1",
+        "csi_receiver_2" => "csi_receiver_bring_up_2",
+        "display_controller_1" => "display_controller_bring_up_1",
+        "display_controller_2" => "display_controller_bring_up_2",
         _ => "domain_bring_up",
     };
     gate_start(windows, id, domain, name, plan.steps());
@@ -476,6 +559,40 @@ fn domain_plan<D>(
         )),
     }
     readbacks_bring_up(windows, id, domain, name, plan.steps());
+}
+
+/// Runs one single-domain teardown plan, as `sys_tear_down` does for SYS.
+fn domain_tear_down<D>(
+    windows: &mut Windows,
+    id: WindowId,
+    domain: &Domain<D>,
+    stem: &str,
+    plan: TearDownPlan<'static, D>,
+) where
+    Windows: RegisterAccess<D>,
+{
+    let name: &'static str = match stem {
+        "csi_receiver" => "csi_receiver_tear_down",
+        "display_controller" => "display_controller_tear_down",
+        _ => "domain_tear_down",
+    };
+    windows.begin_plan(name);
+    let outcome = tear_down(domain, plan, windows, MAX_STATUS_READS);
+    windows.end_plan();
+    match outcome {
+        Ok(down) => record(format_args!(
+            "tear_down plan={name} plan_steps={} steps_taken={} was_already_down={}",
+            plan.steps().len(),
+            down.steps_taken(),
+            u32::from(down.was_already_down())
+        )),
+        Err(error) => record(format_args!(
+            "plan_error plan={name} step_index={} error={}",
+            error.step_index(),
+            error_kind(error.error())
+        )),
+    }
+    readbacks_tear_down(windows, id, domain, name, plan.steps());
 }
 
 /// The gmac0 cycle: a gated start and a bring-up, a teardown, and a second bring-up (issues 32
@@ -641,10 +758,11 @@ fn device_ids(windows: &mut Windows) {
     ));
 }
 
-/// Issue 36's board half: the SYS, STG and always-on clock words as firmware left them, PLL2's
-/// rate from its syscon words, and `clock_hertz` for the oscillator and PLL2 rooted SYS chain
-/// (`bus_root`, `nocstg_bus`, `axi_cfg0`, `stg_axiahb`, `ahb0`, `apb_bus`). Each candidate prints
-/// its raw word, divider and multiplexer beside the rate, or the refusal kind.
+/// Issue 36's board half: the SYS, STG, always-on, ISP and VOUT clock words as firmware left
+/// them, PLL2's rate from its syscon words, and `clock_hertz` for the oscillator and PLL2
+/// rooted SYS chain (`bus_root`, `nocstg_bus`, `axi_cfg0`, `stg_axiahb`, `ahb0`, `apb_bus`)
+/// and for ISP and VOUT clocks through their SYS parents. Each candidate prints its raw word,
+/// divider and multiplexer beside the rate, or the refusal kind.
 fn rates(windows: &mut Windows) {
     let mut system_words = [0u32; SYSTEM_CLOCKS];
     for (index, word) in system_words.iter_mut().enumerate() {
@@ -657,6 +775,14 @@ fn rates(windows: &mut Windows) {
     let mut aon_words = [0u32; ALWAYS_ON_CLOCKS];
     for (index, word) in aon_words.iter_mut().enumerate() {
         *word = windows.read(WindowId::AlwaysOn, (index as u32) * 4);
+    }
+    let mut isp_words = [0u32; IMAGE_SIGNAL_PROCESSOR_CLOCKS];
+    for (index, word) in isp_words.iter_mut().enumerate() {
+        *word = windows.read(WindowId::ImageSignalProcessor, (index as u32) * 4);
+    }
+    let mut vout_words = [0u32; VIDEO_OUTPUT_CLOCKS];
+    for (index, word) in vout_words.iter_mut().enumerate() {
+        *word = windows.read(WindowId::VideoOutput, (index as u32) * 4);
     }
 
     let syscon_2c = windows.read(WindowId::SystemController, 0x2c);
@@ -682,27 +808,68 @@ fn rates(windows: &mut Windows) {
     let words = ClockWords::new()
         .with_system(&system_words)
         .with_system_top_group(&stg_words)
-        .with_always_on(&aon_words);
+        .with_always_on(&aon_words)
+        .with_image_signal_processor(&isp_words)
+        .with_video_output(&vout_words);
     let mut source_rates = ClockSourceRates::new(OSCILLATOR_HERTZ);
     source_rates.phase_locked_loop_2_hertz = pll2_hertz;
 
     for index in [5u32, 6, 7, 8, 9, 11] {
-        let word_bits = system_words[index as usize];
-        let word = ClockWord::from_bits(word_bits);
-        match clock_hertz(RateClock::System(index), &words, &source_rates) {
-            Ok(hertz) => record(format_args!(
-                "rate clock=sys{index} index={index} word={word_bits:#010x} divider={} mux={} enabled={} hertz={hertz}",
-                word.divider(),
-                (word_bits >> 24) & 0x3f,
-                u32::from(word.is_enabled()),
-            )),
-            Err(error) => record(format_args!(
-                "rate_error clock=sys{index} index={index} word={word_bits:#010x} divider={} mux={} error={}",
-                word.divider(),
-                (word_bits >> 24) & 0x3f,
-                rate_error_kind(&error),
-            )),
-        }
+        price_clock(
+            "sys",
+            index,
+            system_words[index as usize],
+            RateClock::System(index),
+            &words,
+            &source_rates,
+        );
+    }
+    for index in [0u32, 1, 6, 8] {
+        price_clock(
+            "isp",
+            index,
+            isp_words[index as usize],
+            RateClock::ImageSignalProcessor(index),
+            &words,
+            &source_rates,
+        );
+    }
+    for index in [0u32, 1, 4, 5] {
+        price_clock(
+            "vout",
+            index,
+            vout_words[index as usize],
+            RateClock::VideoOutput(index),
+            &words,
+            &source_rates,
+        );
+    }
+}
+
+/// Prices one clock with `clock_hertz`, printing its raw word, divider and multiplexer beside
+/// the rate, or the refusal kind.
+fn price_clock(
+    tag: &str,
+    index: u32,
+    word_bits: u32,
+    clock: RateClock,
+    words: &ClockWords,
+    source_rates: &ClockSourceRates,
+) {
+    let word = ClockWord::from_bits(word_bits);
+    match clock_hertz(clock, words, source_rates) {
+        Ok(hertz) => record(format_args!(
+            "rate clock={tag}{index} index={index} word={word_bits:#010x} divider={} mux={} enabled={} hertz={hertz}",
+            word.divider(),
+            (word_bits >> 24) & 0x3f,
+            u32::from(word.is_enabled()),
+        )),
+        Err(error) => record(format_args!(
+            "rate_error clock={tag}{index} index={index} word={word_bits:#010x} divider={} mux={} error={}",
+            word.divider(),
+            (word_bits >> 24) & 0x3f,
+            rate_error_kind(&error),
+        )),
     }
 }
 

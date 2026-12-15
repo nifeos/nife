@@ -24,10 +24,18 @@
 | S1 | SD/MMC slot 0 bring-up, from a gated start (issue 32) | _ | 3 steps taken, up readbacks | _ |
 | S2 | SD/MMC slot 1 bring-up, from a gated start (issue 32) | _ | 3 steps taken, up readbacks | _ |
 | S3 | PCIe system bring-up, from a gated start (issue 32) | _ | 2 steps taken, up readbacks | _ |
-| I1 | ISP system bring-up over SYS (issue 49) | _ | 6 steps taken, up readbacks | _ |
-| I2 | VOUT system bring-up over SYS (issue 49) | _ | 7 steps taken, up readbacks | _ |
-| I3 | camera receiver bring-up over the ISP window (issue 49) | _ | 11 steps taken, up readbacks | _ |
-| I4 | display controller bring-up over the VOUT window (issue 49) | _ | 8 steps taken, up readbacks | _ |
+| I1 | ISP system bring-up 1 over SYS, from a gated start (issue 49) | _ | 6 steps taken, up readbacks | _ |
+| I2 | VOUT system bring-up 1 over SYS, from a gated start (issue 49) | _ | 7 steps taken, up readbacks | _ |
+| I3 | camera receiver bring-up 1 over the ISP window, from a gated start (issue 49) | _ | 11 steps taken, up readbacks | _ |
+| I4 | display controller bring-up 1 over the VOUT window, from a gated start (issue 49) | _ | 8 steps taken, up readbacks | _ |
+| I5 | camera receiver teardown over the ISP window (issue 33) | _ | 11 steps taken, down readbacks | _ |
+| I6 | ISP system teardown over SYS (issue 33) | _ | 6 steps taken, down readbacks | _ |
+| I7 | display controller teardown over the VOUT window (issue 33) | _ | 8 steps taken, down readbacks | _ |
+| I8 | VOUT system teardown over SYS (issue 33) | _ | 7 steps taken, down readbacks | _ |
+| I9 | ISP system bring-up 2 over SYS, after the teardown (issue 33) | _ | 6 steps taken, up readbacks | _ |
+| I10 | VOUT system bring-up 2 over SYS, after the teardown (issue 33) | _ | 7 steps taken, up readbacks | _ |
+| I11 | camera receiver bring-up 2 over the ISP window, after the teardown (issue 33) | _ | 11 steps taken, up readbacks | _ |
+| I12 | display controller bring-up 2 over the VOUT window, after the teardown (issue 33) | _ | 8 steps taken, up readbacks | _ |
 | N1 | ISP ungated dividers bit 31 (clocks 0, 1, 7: DOM4_APB_FUNC, MIPI_RX0_PXL, VIN_SYS) | _ | bit31=0 each | _ |
 | N2 | ISP no-gate readings printed for clocks 0-5, 7, 12 | _ | 8 readings | _ |
 | N3 | VOUT ungated divider bit 31 (clock 1: DC8200_PIX) | _ | bit31=0 | _ |
@@ -35,8 +43,8 @@
 | D1 | camera receiver first word at 0x1980_0000 | _ | neither zero nor all ones | _ |
 | D2 | display controller first word at 0x2940_0000 | _ | neither zero nor all ones | _ |
 | T1 | PLL2 rate computed from its syscon words (issue 36) | _ | greater than zero | _ |
-| T2 | clocks priced by clock_hertz with the oscillator and PLL2 supplied (issue 36) | _ | at least 3 of the 6 candidates | _ |
-| T3 | every rate or rate_error record carries the raw word, divider and mux | _ | all 6 records carry all three | _ |
+| T2 | clocks priced by clock_hertz with the oscillator and PLL2 supplied (issue 36) | _ | at least 3 of the 14 candidates | _ |
+| T3 | every rate or rate_error record carries the raw word, divider and mux | _ | all 14 records carry all three | _ |
 | E1 | walk refusals (plan_error records) | _ | none | _ |
 | E2 | refused readbacks and gated starts that fell short | _ | none | _ |
 | A1 | walk writes logged as access records | _ | at least one, count recorded | _ |
