@@ -95,7 +95,7 @@ fn clean_to_coherency(start: u64, end: u64) {
 /// Exit boot services and enter the kernel. Returns only on failure, with a console.
 // The argument list is the x86_64 `hand_over`'s, kept in step on purpose: one signature per arch
 // arm of the same seam, with the parameters this architecture does not use yet carried under
-// their own names (see the two `None`s below).
+// their own names (see the notes below).
 #[allow(clippy::too_many_arguments)]
 pub fn hand_over(
     handle: Handle,
@@ -120,6 +120,12 @@ pub fn hand_over(
     _from_slot: Option<u8>,
     // The boot medium token (`boot_slot::medium`) is x86_64 only, like the chooser.
     _on_nvme: bool,
+    // **Always `None` here**, and that is a scope note (DECISIONS §19 (architectural parity is a
+    // tenet)) rather than an unused parameter. The settle token rides the PVH command line, and a
+    // device-tree handoff has no command line: its `/chosen/bootargs` carries the loader digests
+    // only. The gap and its direction are recorded in `uefi_loader::handoff` BUGS; when the
+    // device-tree path gains the word, this parameter is where the request arrives.
+    _settle_microseconds: Option<u32>,
 ) -> Result<(), &'static str> {
     if kernel.end > ALLOCATION_CEILING + 1 {
         return Err("the kernel is linked above what its own boot map reaches");
