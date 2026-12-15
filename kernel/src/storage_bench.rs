@@ -667,9 +667,9 @@ fn print_identity(slot: &Slot, id: &Identity, depth: u32) {
 /// probe reads any block. The raw CID and CSD words go out in the driver's own word order beside
 /// the decoded identification, so the fields the driver does not expose stay readable from the
 /// transcript. `CDETECT` is read again here, raw, with the card identified, so a transcript shows
-/// whether the line follows the card. The `EXT_CSD` fields and bytes are the register identification
-/// read, which the driver keeps on the card; the bench issues no second read, so the line carries no
-/// `R1` status word.
+/// whether the line follows the card. The `EXT_CSD` fields and bytes are the register that
+/// identification read, which the driver keeps on the card; the bench issues no second read, so the
+/// line carries no `R1` status word.
 fn print_card(slot: &Slot, host: &mut HostController<Window>, c: &Card) {
     let card_id = c.card_id();
     let name = card_id
@@ -751,8 +751,8 @@ fn print_card(slot: &Slot, host: &mut HostController<Window>, c: &Card) {
 }
 
 /// Print one `EXT_CSD` register as sixteen lines of thirty-two lowercase hex bytes, the register
-/// identification read and the driver keeps on the card. The decoded fields on the line above come
-/// from the same bytes.
+/// that identification read and the driver keeps on the card. The decoded fields on the line above
+/// come from the same bytes.
 fn print_extended_card_specific_data_bytes(slot: &Slot, register: &[u8; BLOCK_BYTES]) {
     for (index, chunk) in register.chunks(32).enumerate() {
         crate::print!(

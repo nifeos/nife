@@ -277,6 +277,9 @@ pub(crate) const fn extended_card_specific_data_capacity_mebibytes(sector_count:
 /// is reserved and reads as such; the raw byte is printed beside this, so a reserved or strobe
 /// value still shows in the transcript.
 ///
+/// The crate decodes the same nibble to its own enum; the bench keeps these strings because they
+/// are the transcript's evidence, and a crate rename must not move them unnoticed.
+///
 /// Name: provisional, minted 2026-12-14 (UTC) by lane/storage-emmc-identification-log. The
 /// register and field spelled out, then what the value holds.
 pub(crate) const fn extended_card_specific_data_bus_width_mode(bus_width_byte: u8) -> &'static str {
