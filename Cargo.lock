@@ -484,7 +484,7 @@ dependencies = [
  "memory_address_kinds",
  "moho_abi",
  "non_volatile_memory_express",
- "pci_configuration_space 0.1.0-pre.2",
+ "pci_configuration_space",
  "startup_page_contract",
 ]
 
@@ -793,7 +793,7 @@ version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "31b799be51d7ec657cb9de461ee1c9b291196af222848aa0cccdef03b7f521e1"
 dependencies = [
- "pci_configuration_space 0.1.0",
+ "pci_configuration_space",
 ]
 
 [[package]]
@@ -893,7 +893,7 @@ dependencies = [
  "nifefs",
  "page_frames",
  "page_tables",
- "pci_configuration_space 0.1.0-pre.2",
+ "pci_configuration_space",
  "periodic_deadline",
  "primitive_benchmark_contract",
  "program_table",
@@ -994,7 +994,7 @@ dependencies = [
  "jh7110_clock_and_reset",
  "jh7110_entropy",
  "jh7110_pci_express",
- "pci_configuration_space 0.1.0-pre.2",
+ "pci_configuration_space",
 ]
 
 [[package]]
@@ -1173,11 +1173,6 @@ version = "0.1.0"
 dependencies = [
  "moho_abi",
 ]
-
-[[package]]
-name = "pci_configuration_space"
-version = "0.1.0-pre.2"
-source = "git+https://github.com/partsfoundry/pci_configuration_space?rev=50485b72c84376250084f55a5c497b2bc95e1c17#50485b72c84376250084f55a5c497b2bc95e1c17"
 
 [[package]]
 name = "pci_configuration_space"
