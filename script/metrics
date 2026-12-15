@@ -323,10 +323,11 @@ NAME_STATUSES = name_provenance.STATUSES
 # balances, so the reader is told rather than reassured.
 MODEL_SLUGS = ['opus_5', 'opus_5_5', 'opus_4_8', 'sonnet_5', 'fable_5', 'fable_5_1', 'sonnet_5_5',
                'haiku_4_5', 'glm_5_3', 'glm_5_3_flash', 'deepseek_v4_1_flash',
-               'openrouter_free_models_router', 'other_models']
+               'openrouter_free_models_router', 'opus_4_5', 'sonnet_4_6',
+               'deepseek_v4_1_flash_1017', 'nemotron_3_5_super_vl', 'other_models']
 
-# Every trailer value this repository has ever carried, mapped to its column. Checked 2026-09-24
-# against all 5,487 commits: 2,934 carry a trailer and these seven spellings are all of them.
+# Every trailer spelling on main has a row here or, below, a reason for having none. On
+# 2026-09-24, 2,934 of the 5,487 commits carried a trailer, in seven spellings.
 # `Claude Opus 5.5` joined the same day, when the tree switched to it: until it had a row here every
 # commit it signed fell into `other_models`, which is the warning below doing its job.
 # `Claude Code` is the tool rather than a model. It is the default `script/claim` signs its empty
@@ -343,9 +344,23 @@ MODEL_SLUGS = ['opus_5', 'opus_5_5', 'opus_4_8', 'sonnet_5', 'fable_5', 'fable_5
 # model answered, so the column counts the router and not a model (nifeos/agent_workflow#92). The
 # older spelling `Free Models Router <noreply@anthropic.com>` has no row: no commit in this
 # repository carries it, and one that did would mean its launcher did not supply the trailer,
-# which the warning below reports. The other spellings still warned about
-# (`DeepSeek V4.1 Flash Free`, `Auto Router` and others) wait on
-# https://github.com/nifeos/nife/issues/4920.
+# which the warning below reports.
+# Every other spelling on main has an answer, judged by what the trailer names and not by what
+# probably ran (https://github.com/nifeos/nife/issues/4920). `Claude Opus 4.5`,
+# `Claude Sonnet 4.6`, `DeepSeek V4.1 Flash 1017` and `nemotron-3.5-super-vl` each name a version
+# no other column counts, so each has its own. `1017` names a snapshot; the unsuffixed trailer
+# does not show which snapshot ran (the launcher signs the 1017 snapshot unsuffixed;
+# nifeos/agent_workflow#96), so folding the named one into it could merge two versions.
+# `DeepSeek V4.1 Flash Free` adds a price, not a version, so it shares the unsuffixed column, as a
+# context window shares Opus 5's. An address that names another provider than the name, such as
+# `<noreply@opencode.ai>` on the DeepSeek and Nemotron spellings, is the gateway's and says
+# nothing about which model ran. `Auto Router` and `openrouter/auto` are OpenRouter's auto router,
+# which does not say which model answered, and `Claude Sonnet` names no version, so all three are
+# decisions filed under `other_models`, as `OpenCode` is; a column for the auto router itself
+# would need a ruling like the free router's. `sonnet` and `claude-opus-5-5` sign only claim
+# commits, which `models_by_week` buckets before it reads a trailer, so they have no row: one
+# would count nothing, and a non-empty commit signed so would mean its launcher did not supply the
+# trailer.
 MODEL_TRAILERS = {
     'Claude Opus 5': 'opus_5',
     'Claude Opus 5.5': 'opus_5_5',
@@ -359,9 +374,17 @@ MODEL_TRAILERS = {
     'GLM 5.3 Flash': 'glm_5_3_flash',
     'GLM-5.3-Flash': 'glm_5_3_flash',
     'DeepSeek V4.1 Flash': 'deepseek_v4_1_flash',
+    'DeepSeek V4.1 Flash Free': 'deepseek_v4_1_flash',
     'OpenRouter Free Models Router': 'openrouter_free_models_router',
+    'Claude Opus 4.5': 'opus_4_5',
+    'Claude Sonnet 4.6': 'sonnet_4_6',
+    'DeepSeek V4.1 Flash 1017': 'deepseek_v4_1_flash_1017',
+    'nemotron-3.5-super-vl': 'nemotron_3_5_super_vl',
     'Claude Code': 'other_models',
     'OpenCode': 'other_models',
+    'Auto Router': 'other_models',
+    'openrouter/auto': 'other_models',
+    'Claude Sonnet': 'other_models',
 }
 MODEL_UNKNOWN = 'other_models'
 
@@ -991,9 +1014,9 @@ def models_by_week(rev):
         if names:
             # **A commit with more than one trailer is counted once, under the first, and named on
             # stderr.** Counting it twice would break the invariant this function asserts, and
-            # splitting a commit in half would put a fraction in a column of counts. Measured
-            # 2026-09-24: no commit in this repository carries two, so the rule has never fired and
-            # the warning is what would tell us it started to.
+            # splitting a commit in half would put a fraction in a column of counts. Four commits
+            # on main carry two (measured 2026-12-14 UTC), and the warning names each one on every
+            # run.
             if len(names) > 1:
                 unknown.setdefault('(%d trailers on one commit) %s' % (len(names), sha), 0)
                 unknown['(%d trailers on one commit) %s' % (len(names), sha)] += 1
@@ -2835,7 +2858,7 @@ def series_of(rows, weeks, columns, scale=1.0, hues=None):
 # `other_models` stays out of this table; it is the one bucket that means "a name this tree has not
 # classified", and it keeps its own band and its own warning.
 #
-# One hue per family, a darker and a lighter step for the versions inside it, so 12 models read as 7
+# One hue per family, a darker and a lighter step for the versions inside it, so 16 models read as 8
 # families. Stack order is this table's order. (light, dark) pairs, chosen for each surface like
 # PALETTE_LIGHT. The blue, green, amber, pink and slate reuse validated palette hexes; the rest are
 # new. Checked 2026-10-03 UTC with an OKLab script, NOT the dataviz skill's six-check validator:
@@ -2848,13 +2871,20 @@ def series_of(rows, weeks, columns, scale=1.0, hues=None):
 # OpenRouter crimson, checked the same way 2026-12-14 UTC, keep every stack-adjacent pair 11.6 or
 # more apart in both modes (OpenRouter against `other models` is 12.9 in dark mode, the closest);
 # the nearest non-adjacent pair they make is DeepSeek V4.1 Flash and Sonnet 5 in light mode, at
-# 10.4. The shared palette has eight slots and this chart needs up to seventeen series, so it
+# 10.4. Opus 4.5, Sonnet 4.6 and the DeepSeek 1017 snapshot take a step in their family, and the
+# Nemotron plum starts a family; checked the same way 2026-12-14 UTC, every stack-adjacent pair they
+# make is 12.0 or more apart in both modes (Nemotron against the OpenRouter crimson in dark mode,
+# the closest), and the nearest non-adjacent pairs they make are Sonnet 4.6 and before the
+# convention in light mode, at 10.0, and Fable 5.1 and DeepSeek V4.1 Flash 1017 in dark mode, at
+# 9.4. The shared palette has eight slots and this chart needs up to twenty-one series, so it
 # carries its own hues the way the fatal-risks colours chart does, rather than cycling or widening
 # the eight that nine other charts depend on.
 MODEL_HUES = {
+    'opus_4_5':      ('#0b2a5e', '#c2dafa'),
     'opus_4_8':      ('#8fb8ec', '#2c5ea8'),
     'opus_5':        ('#2a78d6', '#3987e5'),
     'opus_5_5':      ('#174a94', '#7db3f5'),
+    'sonnet_4_6':    ('#8fd9b6', '#0a5236'),
     'sonnet_5':      ('#1baf7a', '#199e70'),
     'sonnet_5_5':    ('#0b6b47', '#58d0a2'),
     'fable_5':       ('#eda100', '#c98500'),
@@ -2863,6 +2893,8 @@ MODEL_HUES = {
     'glm_5_3':       ('#4a3aa7', '#9085e9'),
     'glm_5_3_flash': ('#a99fe6', '#5848b8'),
     'deepseek_v4_1_flash': ('#7d9a12', '#a8c43a'),
+    'deepseek_v4_1_flash_1017': ('#3f4a08', '#e2ec9c'),
+    'nemotron_3_5_super_vl': ('#782a86', '#cf8ad8'),
     'openrouter_free_models_router': ('#b8323a', '#f0868c'),
 }
 MODEL_BAND_HUES = {
@@ -4031,11 +4063,38 @@ def selftest():
          'openrouter_free_models_router'),
         ('the older Free Models Router spelling has no row and stays a warned name',
          normalize_model('Free Models Router <noreply@anthropic.com>') in MODEL_TRAILERS, False),
+        ('Claude Opus 4.5 has its own column, as signed in git',
+         MODEL_TRAILERS[normalize_model('Claude Opus 4.5 <noreply@anthropic.com>')], 'opus_4_5'),
+        ('Claude Sonnet 4.6 has its own column, as signed in git',
+         MODEL_TRAILERS[normalize_model('Claude Sonnet 4.6 <noreply@anthropic.com>')],
+         'sonnet_4_6'),
+        ('the DeepSeek V4.1 Flash 1017 snapshot has its own column, not the unsuffixed one',
+         MODEL_TRAILERS[normalize_model('DeepSeek V4.1 Flash 1017 <noreply@deepseek.com>')],
+         'deepseek_v4_1_flash_1017'),
+        ('nemotron through opencode has its own column, the address being the gateway\'s',
+         MODEL_TRAILERS[normalize_model('nemotron-3.5-super-vl <noreply@opencode.ai>')],
+         'nemotron_3_5_super_vl'),
+        ('DeepSeek V4.1 Flash Free shares the unsuffixed column, under either address',
+         [MODEL_TRAILERS[normalize_model('DeepSeek V4.1 Flash Free <noreply@%s>' % a)]
+          for a in ('opencode.ai', 'deepseek.com')],
+         ['deepseek_v4_1_flash', 'deepseek_v4_1_flash']),
+        ('the auto router and a versionless Claude Sonnet are decisions filed under other_models',
+         [MODEL_TRAILERS[normalize_model(t)] for t in (
+             'Auto Router <noreply@openrouter.ai>',
+             'Auto Router (openrouter) <noreply@openrouter.ai>',
+             'openrouter/auto <noreply@openrouter.ai>',
+             'Claude Sonnet <noreply@anthropic.com>')],
+         ['other_models'] * 4),
+        ('the spellings that sign only claim commits have no row',
+         [normalize_model(t) in MODEL_TRAILERS for t in (
+             'sonnet <noreply@anthropic.com>', 'claude-opus-5-5 <noreply@anthropic.com>')],
+         [False, False]),
         ('every model column is labeled by its trailer',
          [model_label(s) for s in MODEL_SLUGS if s != 'other_models'],
          ['Opus 5', 'Opus 5.5', 'Opus 4.8', 'Sonnet 5', 'Fable 5', 'Fable 5.1', 'Sonnet 5.5',
           'Haiku 4.5', 'GLM 5.3', 'GLM 5.3 Flash', 'DeepSeek V4.1 Flash',
-          'OpenRouter Free Models Router']),
+          'OpenRouter Free Models Router', 'Opus 4.5', 'Sonnet 4.6', 'DeepSeek V4.1 Flash 1017',
+          'nemotron-3.5-super-vl']),
         ('a missing record is empty, not an error', absent, {}),
         ('the record names map to columns',
          [MODEL_TRAILERS[recorded[s]] for s in ('a' * 40, 'b' * 40)], ['glm_5_3', 'glm_5_3_flash']),
