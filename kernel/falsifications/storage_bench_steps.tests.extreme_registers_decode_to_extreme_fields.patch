@@ -1,0 +1,24 @@
+Falsifies `kernel::storage_bench_steps::tests::extreme_registers_decode_to_extreme_fields`.
+
+Architecture: aarch64, riscv64, x86_64
+
+The defect truncates the sector count to three bytes: `from_register` masks `SEC_COUNT` with
+`0x00ff_ffff`, so a register of all ones yields 16777215 sectors instead of the largest count a
+32-bit field can hold, 4294967295.
+
+Expected to fail: `assert_eq!(ones.sector_count, u32::MAX)`.
+Confirmed red on 2026-12-14 (UTC) on riscv64 with `script/test --arch riscv64 --test
+extreme_registers_decode_to_extreme_fields`: left 16777215, right 4294967295 (1 of 1).
+
+diff --git a/kernel/src/storage_bench_steps.rs b/kernel/src/storage_bench_steps.rs
+--- a/kernel/src/storage_bench_steps.rs
++++ b/kernel/src/storage_bench_steps.rs
+@@ -295,7 +295,7 @@ impl ExtendedCardSpecificDataFields {
+     #[must_use]
+     pub const fn from_register(r: &[u8; BLOCK_BYTES]) -> Self {
+         Self {
+-            sector_count: u32::from_le_bytes([r[212], r[213], r[214], r[215]]),
++            sector_count: u32::from_le_bytes([r[212], r[213], r[214], r[215]]) & 0x00ff_ffff,
+             revision: r[192],
+             device_type: r[196],
+             bus_width: r[183],
