@@ -22,13 +22,14 @@ const LINE_BYTES: usize = 1024;
 /// Name: provisional, minted 2026-12-14 (UTC) by lane/ultra-settle-ladder.
 const DEFAULT_SETTLE_MICROSECONDS: u32 = 1_000 * 1_000;
 
-/// The kernel command line token that names the settle wait in microseconds, e.g. `usb_settle_us=2000`.
+/// The kernel command line token that names the settle wait in microseconds, e.g.
+/// `usb_settle_microseconds=2000`.
 ///
 /// Name: provisional, minted 2026-12-14 (UTC) by lane/ultra-settle-ladder.
-const SETTLE_TOKEN: &str = "usb_settle_us=";
+const SETTLE_TOKEN: &str = "usb_settle_microseconds=";
 
 /// **The settle wait the bench asked for**, in microseconds, recorded at boot from the kernel
-/// command line token `usb_settle_us=<value>`.
+/// command line token `usb_settle_microseconds=<value>`.
 ///
 /// Name: provisional, minted 2026-12-14 (UTC) by lane/ultra-settle-ladder.
 static SETTLE_MICROSECONDS: AtomicU32 = AtomicU32::new(DEFAULT_SETTLE_MICROSECONDS);
