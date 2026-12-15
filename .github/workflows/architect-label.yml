@@ -166,12 +166,13 @@ jobs:
         run: |
           # **Live labels, not the payload** (the payload snapshot lost a race on #1712, 2026-10-05:
           # `architect-ruled` at 19:24:14Z, `needs-architect` re-added by this job at 19:24:35Z).
-          # This is the early exit; the add step below asks again, since the diff takes time.
+          # The rules helper owns the skip and checks it before it runs any `git`, so a labeled
+          # pull request costs only the interpreter's start and a caller cannot forget it: a PR
+          # that already carries either label is answered and yields nothing (nife#4947).
+          on=""
           if on="$(helpers/architect-ruled.sh "$PR_NUMBER" "$GITHUB_REPOSITORY")"; then
             echo "architect-label: $on is on this PR; an architect has already ruled" >&2
             echo "architect-label: on its surface, so this run is not re-adding needs-architect." >&2
-            echo "add=false" >> "$GITHUB_OUTPUT"
-            exit 0
           fi
           # The base branch's live tip (`vendor/crate-workflows/helpers/scope-merge-base.sh` has why, #1416), the
           # payload's sha only if that ref is missing. The rules diff HEAD from EVERY merge base
@@ -189,6 +190,10 @@ jobs:
           for pair in $(helpers/architect-ruled-heads.sh "$GITHUB_REPOSITORY" "$PR_NUMBER"); do
             set -- "$@" --ruled "$pair"
           done
+          # A label on this pull request itself comes last, after the ruled heads reset `$@`.
+          if [ -n "$on" ]; then
+            set -- "$@" --label "$on"
+          fi
           # **A run that examined nothing routes to a person; it never reads as "no rule fired"**
           # (milestone 641 (a mechanism that reports clean says over how many units, and zero is
           # loud), provisional). The rules helper crashes with 3 and exits 4 when there is no
