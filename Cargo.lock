@@ -797,8 +797,9 @@ dependencies = [
 
 [[package]]
 name = "jh7110_watchdog"
-version = "0.1.0-pre.1"
-source = "git+https://github.com/partsfoundry/jh7110_watchdog?rev=90a955afd6b7b46782006cb56a62dc7ec252a4d7#90a955afd6b7b46782006cb56a62dc7ec252a4d7"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9c943d8af8dceaa760f8ce53b580fcff814c14322e7dffa54af443e481e0e901"
 dependencies = [
  "device_tree_blob",
  "jh7110_clock_and_reset",
