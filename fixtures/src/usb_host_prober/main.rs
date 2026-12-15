@@ -47,7 +47,10 @@ user_mode_runtime::program_entry!(start);
 
 // Index exception (2026-12-03): the program's entry point, which only names its modules' work.
 fn start(arg0: u64, arg1: u64, arg2: u64) -> ! {
-    match Handoff::unpack([arg0, arg1, arg2]).map(Host::bring_up) {
+    // Word 2 carries the settle wait in microseconds for the probe (lane/ultra-settle-ladder);
+    // `Handoff::unpack` requires it to be zero, so pass zero there and the value to `bring_up`.
+    let settle_microseconds = u32::try_from(arg2).unwrap_or(0);
+    match Handoff::unpack([arg0, arg1, 0]).map(|h| Host::bring_up(h, settle_microseconds)) {
         Some(Ok(mut host)) => walk::walk_controller(&mut host),
         Some(Err((step, detail))) => line!("controller refused: {step:?} {detail:#x}"),
         None => line!("controller refused: not a handoff"),
