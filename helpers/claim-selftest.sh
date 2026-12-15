@@ -313,6 +313,70 @@ signed 6 'OpenRouter Free Models Router <noreply@openrouter.ai>' '' 1 '' "openco
 [ "$(grep . "$work/msg" | tail -1)" = "Co-Authored-By: OpenRouter Free Models Router <noreply@openrouter.ai>" ] || fail "signed 6: wrong trailer ($(cat "$work/msg"))"
 rm -f "$work/called"
 
+# A repository whose label set lacks debt-paydown no longer stops the claim (nife#4932): the label
+# is asked about before git, and the draft opens without it, with a warning. The cases from here to
+# H run a copy of the script in the scratch clone, where a claim can go through. gh is a stub over
+# $work/labels and $work/called, `git` on PATH is the real one, and `python3` is real except in H.
+cat > "$work/bin/gh" <<'GH_STUB'
+#!/bin/sh
+work=$(cd "$(dirname "$0")/.." && pwd)
+case "$1 $2" in
+"label list")
+    cat "$work/labels"
+    exit 0 ;;
+"pr create")
+    echo "gh $*" >> "$work/called"
+    prev=
+    for a in "$@"; do
+        if [ "$prev" = --label ] && ! grep -qxF -- "$a" "$work/labels"; then
+            echo "could not add label: '$a' not found" >&2
+            exit 1
+        fi
+        prev=$a
+    done
+    if [ -e "$work/pr-fail" ]; then rm -f "$work/pr-fail"; exit 1; fi
+    echo https://github.com/o/r/pull/9
+    exit 0 ;;
+esac
+echo "gh $*" >> "$work/called"
+exit 97
+GH_STUB
+chmod +x "$work/bin/gh"
+
+claim_case() {
+    GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com \
+        GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com \
+        sh "$work/clone/script/claim" "$@"
+}
+drop_case() {
+    "$real_git" -C "$work/clone" worktree remove --force "$work/$1" >/dev/null 2>&1 || true
+    "$real_git" -C "$work/clone" branch -D "lane/$1" >/dev/null 2>&1 || true
+}
+
+# A, a repository with no label: the draft opens without it.
+printf 'bug\n' > "$work/labels"
+: > "$work/called"
+set +e; out=$(claim_case lane/nolabel --debt-paydown --worktree "$work/nolabel" 2>&1); st=$?; set -e
+[ "$st" -eq 0 ] || fail "A: a repository without the label exited $st ($out)"
+printf '%s' "$out" | grep -q "has no debt-paydown label" || fail "A: no warning about the missing label ($out)"
+draft="$(grep '^gh pr create ' "$work/called" 2>/dev/null || true)"
+[ -n "$draft" ] || fail "A: no draft was opened ($out)"
+printf '%s' "$draft" | grep -q -- '--label' && fail "A: the draft asked for a label ($draft)"
+drop_case nolabel
+
+# B, a repository with the label: the draft asks for it.
+printf 'debt-paydown\n' > "$work/labels"
+: > "$work/called"
+set +e; out=$(claim_case lane/withlabel --debt-paydown --worktree "$work/withlabel" 2>&1); st=$?; set -e
+[ "$st" -eq 0 ] || fail "B: the claim exited $st ($out)"
+printf '%s' "$out" | grep -q "has no debt-paydown label" && fail "B: warned about a label the repository has ($out)"
+grep -q -- '--label debt-paydown' "$work/called" || fail "B: the draft did not ask for the label ($(cat "$work/called"))"
+drop_case withlabel
+
+printf '#!/bin/sh\necho "gh $*" >> "%s/called"\nexit 97\n' "$work" > "$work/bin/gh"
+sh "$claim" milestone/9999-claim-selftest --new-work --repo-dir "$work/rec/record" >/dev/null 2>&1 || true
+grep -q '^gh pr list' "$work/called" 2>/dev/null && fail "--repo-dir: another repository was checked against nife's milestones"
+
 # A copy of this script in another repository (record carries one, byte for byte) names its lane
 # root for its own checkout, with no flag, and a bare --issue N asks about that checkout's origin
 # whatever directory the script runs from.

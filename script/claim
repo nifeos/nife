@@ -54,8 +54,9 @@
 # `--new-work`, and this refuses to run with neither or both (ruling R1 on #1894,
 # 2026-10-10 UTC). An optional flag counted only the lanes whose briefer remembered it; a required
 # one is asked of every lane at the moment it knows its own purpose best. `--debt-paydown` opens
-# the draft with the `debt-paydown` label on; `--new-work` adds no label, and the draft's body
-# records which was chosen. nifeos/record:notes/debt-paydown.md has the definition. The name `debt-paydown`, as
+# the draft with the `debt-paydown` label on where the repository has one, and without it, with a
+# warning, where it has none (the label is never created here); `--new-work` adds no label, and
+# the draft's body records which was chosen. nifeos/record:notes/debt-paydown.md has the definition. The name `debt-paydown`, as
 # label and flag, was ratified on 2026-10-10 (UTC); `--new-work` is provisional.
 # helpers/claim-selftest.sh, run by script/lint-fleet, holds the refusal to that.
 #
@@ -127,7 +128,8 @@ usage: script/claim <branch-name> (--debt-paydown | --new-work) [--worktree <dir
                      .cargo/config.toml.
   --debt-paydown    the work repairs, cleans up, fixes a record or brings the tree up to a
                      standard it already has (nifeos/record:notes/debt-paydown.md); the draft gets the
-                     debt-paydown label. Exactly one of this or --new-work is required.
+                     debt-paydown label where the repository has one (a warning where not).
+                     Exactly one of this or --new-work is required.
   --new-work        anything else: a capability, a milestone's first build, a proposal, a
                      measurement. No label. Exactly one of this or --debt-paydown is required.
   --no-claim        stop once the branch and worktree exist. Skip the empty commit, the push, and
@@ -428,6 +430,20 @@ milestone/[0-9]*-*)
   fi
     ;;
 esac
+
+# A repository with no such label (the partsfoundry crates have none) made `gh pr create --label`
+# fail after the claim commit was pushed, and the claim stopped there (nife#4932). The label is
+# asked about before git is touched; when the repository has none, or gh cannot say, the draft
+# opens without it and the body still records the classification. The label is never created here:
+# it is the repository's setting, not the claim's.
+if [ -n "$label" ] && [ "$make_claim" = yes ]; then
+    repo_labels="$(cd "$target" && gh label list ${target_repo:+--repo "$target_repo"} --search "$label" \
+        --limit 100 --json name --jq '.[].name' 2>/dev/null)" || repo_labels=""
+    if ! printf '%s\n' "$repo_labels" | grep -qx -- "$label"; then
+        echo "claim: warning: ${target_repo:-this repository} has no $label label (or gh could not list its labels); the draft opens without it, and its body still records $label" >&2
+        label=""
+    fi
+fi
 
 # The issue is checked and claimed here, before git, so a held issue costs one retyped command and
 # a lost race costs nothing. The claim comment is taken back if the script dies before the draft.
