@@ -19,12 +19,12 @@ test = false
 bench = false
 
 [dependencies]
-# The commit under test: partsfoundry/jh7110_clock_and_reset main at 2026-12-14 UTC, whose manifest
-# still reads version 0.1.0. The v0.1.0 tag predates the ISP/VOUT plans (#49), the teardown plans
-# (#33) and the generic rate tree (#36), so the pin is the commit, not the tag. `build.sh
-# --crate-commit <sha>` replaces it for one build without editing this file; the payload prints
-# whichever commit it was built against.
-jh7110_clock_and_reset = { version = "0.1.0", git = "https://github.com/partsfoundry/jh7110_clock_and_reset", rev = "bf1f6394d422acb6a143c99ddf2b9d2ca4f8b702" }
+# The commit under test: partsfoundry/jh7110_clock_and_reset main at 2026-12-14 UTC, past the
+# 0.1.1 release, with the ISP and VOUT plans (issue 49), the teardown plans (issue 33) and the
+# generic rate tree (issue 36) all landed. The pin is the commit, not the tag, so a board run
+# names the exact tree it exercised. `build.sh --crate-commit <sha>` replaces it for one build
+# without editing this file; the payload prints whichever commit it was built against.
+jh7110_clock_and_reset = { version = "0.1.1", git = "https://github.com/partsfoundry/jh7110_clock_and_reset", rev = "00cb8c5c174a361f1e69b721e58cbf4bd996b4b7" }
 device_tree_blob = { version = "0.1.0-pre.4", git = "https://github.com/partsfoundry/device_tree_blob", rev = "40d36eb956fe44ae2815610e4867515ba7c5dcac" }
 
 [features]

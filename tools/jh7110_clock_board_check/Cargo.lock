@@ -9,8 +9,8 @@ source = "git+https://github.com/partsfoundry/device_tree_blob?rev=40d36eb956fe4
 
 [[package]]
 name = "jh7110_clock_and_reset"
-version = "0.1.0"
-source = "git+https://github.com/partsfoundry/jh7110_clock_and_reset?rev=bf1f6394d422acb6a143c99ddf2b9d2ca4f8b702#bf1f6394d422acb6a143c99ddf2b9d2ca4f8b702"
+version = "0.1.1"
+source = "git+https://github.com/partsfoundry/jh7110_clock_and_reset?rev=00cb8c5c174a361f1e69b721e58cbf4bd996b4b7#00cb8c5c174a361f1e69b721e58cbf4bd996b4b7"
 
 [[package]]
 name = "jh7110_clock_board_check"
