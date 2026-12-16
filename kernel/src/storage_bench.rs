@@ -732,17 +732,17 @@ fn print_card(slot: &Slot, host: &mut HostController<Window>, c: &Card) {
         say!(
             slot,
             "EXT_CSD: SEC_COUNT {} ({} MiB), EXT_CSD_REV {}, DEVICE_TYPE {:#04x}, BUS_WIDTH {} ({}), HS_TIMING {}, PARTITION_CONFIG {:#04x}, BOOT_SIZE_MULT {} ({} KiB per boot partition), RPMB_SIZE_MULT {}",
-            fields.sector_count,
-            bench::extended_card_specific_data_capacity_mebibytes(fields.sector_count),
-            fields.revision,
-            fields.device_type,
-            fields.bus_width,
-            bench::extended_card_specific_data_bus_width_mode(fields.bus_width),
-            fields.high_speed_timing,
-            fields.partition_configuration,
-            fields.boot_size_multiplier,
-            u32::from(fields.boot_size_multiplier) * 128,
-            fields.replay_protected_size_multiplier,
+            fields.sector_count(),
+            bench::extended_card_specific_data_capacity_mebibytes(fields.sector_count()),
+            fields.revision(),
+            fields.device_type(),
+            fields.bus_width(),
+            bench::extended_card_specific_data_bus_width_mode(fields.bus_width()),
+            fields.high_speed_timing(),
+            fields.partition_configuration(),
+            fields.boot_size_multiplier(),
+            u32::from(fields.boot_size_multiplier()) * 128,
+            fields.replay_protected_size_multiplier(),
         );
         print_extended_card_specific_data_bytes(slot, register);
     } else {
