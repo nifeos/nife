@@ -927,6 +927,8 @@ pub(crate) fn bring_up_memory(info: &BootInfo) -> usize {
     crate::trust::record_loader_digests(cmdline(info).map(str::as_bytes));
     // And the owner's words the DMA gate reads (`unconfined_device`); x86 names no board.
     crate::unconfined_device::record(cmdline(info).map(str::as_bytes), None);
+    #[cfg(feature = "usb_host_probe")]
+    crate::usb_host_probe::record(cmdline(info).map(str::as_bytes));
 
     crate::memory::bring_up_page_frames(&ram[..count], &forbidden[..forbidden_count]);
     count

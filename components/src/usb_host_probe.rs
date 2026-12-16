@@ -12,3 +12,4 @@
 pub mod inquiry;
 pub mod log;
 pub mod permitted;
+pub mod settle;
