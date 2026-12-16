@@ -26,8 +26,6 @@
 //! - No boot shows a base digest refusal's UART line: the kernel halts first; host tests cover it.
 //! - `refusal_console` copies `console`'s polled transmit per architecture rather than sharing it.
 //! - A grant the resolver refuses fails the spawn without saying why: nothing writes a line here.
-//! - No host test holds `activation::stored_asks_within` closed on a short read, since `activation`
-//!   has no host harness.
 //!
 //! Name: ratified 2026-08-04 (calef). `BootEndowment` ratified the same day.
 
