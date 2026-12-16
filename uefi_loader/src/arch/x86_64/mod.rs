@@ -112,8 +112,8 @@ pub fn discover(table: &SystemTable, services: &BootServices) -> Result<Found, &
 /// **Everything from "the kernel and the archive are placed" to "the kernel is running".**
 /// Returns only on failure, and only while there is still a console to say so on.
 // Every argument is a distinct fact this boot learned (the devices found, the images placed, which
-// slot started us and from what medium), and the two `Option`s among them have independent
-// meanings; a struct would carry the same nine names one call deeper.
+// slot started us and from what medium, and what wait the boot volume asked for), and the `Option`s
+// among them have independent meanings; a struct would carry the same ten names one call deeper.
 #[allow(clippy::too_many_arguments)]
 pub fn hand_over(
     handle: Handle,
@@ -130,6 +130,10 @@ pub fn hand_over(
     // **Whether this boot came from the NVMe disk**, which is the only boot whose kernel may mount
     // it (`boot_slot::medium`; calef's ruling on PR #1652, 2026-10-04 UTC).
     on_nvme: bool,
+    // **The USB host probe settle wait this boot asked for**, in microseconds, when the boot
+    // volume carried a digits only settle file (`placement::SETTLE_FILE_PATH`). `None` forwards
+    // no token, and the kernel keeps its default wait.
+    settle_microseconds: Option<u32>,
 ) -> Result<(), &'static str> {
     reserve_ap_page(table, services);
     let mut handoff = allocate_handoff(services)?;
@@ -171,7 +175,13 @@ pub fn hand_over(
 
     // --- From here the firmware is gone. No console, no allocation, no going back. ---
     let written = write_memory_map(&handoff, final_bytes);
-    let cmdline = write_cmdline(&found, from_slot, on_nvme, handoff.cmdline_at);
+    let cmdline = write_cmdline(
+        &found,
+        from_slot,
+        on_nvme,
+        settle_microseconds,
+        handoff.cmdline_at,
+    );
     write_start_info(&handoff, &found, module, boot_file, written, cmdline);
     paint_last_word(found.screen);
 
@@ -337,7 +347,13 @@ fn write_memory_map(handoff: &Handoff, final_bytes: usize) -> usize {
 
 /// Write the boot command line into page 0 of the handoff block, after `ExitBootServices`.
 /// Returns its address, or 0 when there is nothing to put on it.
-fn write_cmdline(found: &Found, from_slot: Option<u8>, on_nvme: bool, cmdline_at: u64) -> u64 {
+fn write_cmdline(
+    found: &Found,
+    from_slot: Option<u8>,
+    on_nvme: bool,
+    settle_microseconds: Option<u32>,
+    cmdline_at: u64,
+) -> u64 {
     // The command line, NUL-terminated, in the page reserved for it above. Written after
     // `ExitBootServices` like everything else in this section: it names memory this loader already
     // owns and needs no firmware call, so there is nothing here that could invalidate the map key.
@@ -352,6 +368,7 @@ fn write_cmdline(found: &Found, from_slot: Option<u8>, on_nvme: bool, cmdline_at
         found.screen.as_ref(),
         from_slot,
         on_nvme,
+        settle_microseconds,
         crate::embedded::LOADER_DIGESTS,
         &mut token,
     );

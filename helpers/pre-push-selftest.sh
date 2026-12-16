@@ -118,7 +118,7 @@ chmod +x "$repo/script/lint"
 g add -A
 g commit -q -m stubs
 after="$(g rev-parse HEAD)"
-reset_fleet() { rm -f "$FLEET_DIR"/*; }
+reset_fleet() { rm -f "${FLEET_DIR:?}"/*; }
 
 reset_fleet
 if ! push >"$tmp/out" 2>&1; then

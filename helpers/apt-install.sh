@@ -35,6 +35,12 @@
 # checks them against the archive keys the image already trusts, so a mirror can withhold a package
 # but cannot alter one. This script never passes `trusted=yes` or `--allow-unauthenticated`.
 #
+# One package never comes from apt. `shellcheck` is installed from its upstream release by
+# helpers/install-shellcheck.sh, which holds the version and the archive's SHA-256 (#4954): the
+# archive's version moves with no commit, and a gate whose binary version is not in the tree changes
+# its verdict with no diff. A call that names it passes every other package to apt as before, and a
+# call that names only it installs the pin and nothing else.
+#
 # The workflows that install with apt on hosted runners call this; `git grep apt-install.sh .github`
 # lists them.
 #
@@ -50,6 +56,20 @@ if [ "$#" -eq 0 ]; then
     echo "usage: helpers/apt-install.sh <package>..." >&2
     exit 2
 fi
+
+# The `shellcheck` package is the one that does not come from apt (helpers/install-shellcheck.sh
+# says why). Take it out of the apt list and let the pin install it at the end.
+pinned_shellcheck=no
+apt_packages=
+for package in "$@"; do
+    if [ "$package" = shellcheck ]; then
+        pinned_shellcheck=yes
+    else
+        apt_packages="$apt_packages $package"
+    fi
+done
+# shellcheck disable=SC2086 # a package name holds no space, so the list splits on purpose.
+set -- $apt_packages
 
 mirror=http://mirrors.edge.kernel.org/ubuntu/
 retries='-o Acquire::Retries=3'
@@ -170,15 +190,21 @@ download_packages() {
     $as_root timeout -k 10 "$download_seconds" apt-get $retries install -y --download-only "$@"
 }
 
-if [ -z "$(ubuntu_files)" ]; then
-    switch_to_mirror "the image has no Ubuntu archive source it recognizes"
-elif ! ubuntu_resolves || ! update; then
-    switch_to_mirror "the runner's Ubuntu archive is unreachable"
+if [ "$#" -gt 0 ]; then
+    if [ -z "$(ubuntu_files)" ]; then
+        switch_to_mirror "the image has no Ubuntu archive source it recognizes"
+    elif ! ubuntu_resolves || ! update; then
+        switch_to_mirror "the runner's Ubuntu archive is unreachable"
+    fi
+
+    if [ "$switched" = yes ]; then
+        install_packages "$@"
+    elif ! download_packages "$@" || ! install_packages "$@"; then
+        switch_to_mirror "the packages could not be fetched from the runner's Ubuntu archive within $download_seconds s, or did not install"
+        install_packages "$@"
+    fi
 fi
 
-if [ "$switched" = yes ]; then
-    install_packages "$@"
-elif ! download_packages "$@" || ! install_packages "$@"; then
-    switch_to_mirror "the packages could not be fetched from the runner's Ubuntu archive within $download_seconds s, or did not install"
-    install_packages "$@"
+if [ "$pinned_shellcheck" = yes ]; then
+    "$(dirname "$0")/install-shellcheck.sh"
 fi
