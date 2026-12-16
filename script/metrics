@@ -347,7 +347,7 @@ MODEL_SLUGS = ['opus_5', 'opus_5_5', 'opus_4_8', 'sonnet_5', 'fable_5', 'fable_5
 # spelling. A router names no single build, so it has no snapshot form and the row names none: a
 # trailer states the build that ran where one answers, the rule nifeos/agent_workflow#96 records.
 # The shorter row folds the spelling into that column; without it the same commits would count
-# under their own name in `other_models`, so the row is an optimisation and not a requirement.
+# under their own name in `other_models`, so the row is an optimization and not a requirement.
 # Every other spelling on main folds by what the trailer names and not by what probably ran
 # (https://github.com/nifeos/nife/issues/4920). `Claude Opus 4.5`,
 # `Claude Sonnet 4.6`, `DeepSeek V4.1 Flash 1017` and `nemotron-3.5-super-vl` each name a version
@@ -2897,7 +2897,7 @@ def series_of(rows, weeks, columns, scale=1.0, hues=None):
 # folded into a grey band (ruled 2026-10-03 UTC: label the other models in W40; 302 commits of 730
 # sat in `other models`). The label is the model's first spelling in MODEL_TRAILERS (see
 # `model_label`), so only the colour needs a row here, and a slug in MODEL_SLUGS with no row is a
-# SystemExit at import rather than a hidden band, because a band with no colour cannot be drawn.
+# SystemExit at import rather than a hidden band, because a band with no color cannot be drawn.
 # `other_models` stays out of this table; it is the one bucket that means "a name no row folds",
 # and it keeps its own band.
 #
